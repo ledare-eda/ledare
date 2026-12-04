@@ -26,7 +26,9 @@ use descriptor_answers_rust_proto::ledare::DescriptorAnswers;
 use electromigration_report_rust_proto::ledare::{ElectromigrationReport, SteeredSplit};
 use em_network::entering::{self, Finger, Inlets, Read};
 use em_network::measuring::{self, Derive, Derived, Entering, FLOOR, State};
-use em_network::{Cell, CutRule, Face, Name, Pin, Raised as Built, Rules, Shape};
+use em_network::{
+    Cell, CutRule, Face, MESH_ASPECT, MESH_SIZE, Name, Pin, Raised as Built, Rules, Shape,
+};
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use ledare_literals::quoted;
 use pdk_rust_proto::ledare::Pdk;
@@ -41,10 +43,6 @@ use tech::Tech;
 #[cfg(test)]
 #[path = "check_tests.rs"]
 mod tests;
-
-/// The bounds of a mesh's cells (mesh.py's `MESH_SIZE`, `MESH_ASPECT`).
-const MESH_SIZE: f64 = 1.0;
-const MESH_ASPECT: f64 = 3.0;
 
 /// The catalogue's field of the electromigration limits, which names their
 /// fills (check_estimates.py's `ELECTROMIGRATION`).

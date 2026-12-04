@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Piece-anchored, sparse, width-adaptive, 2:1-balanced quadtree refinement
-//! (with exact scaled `i128` dyadic coordinates, centered `f64` fallback,
-//! fixed physical halos, multi-pin bisection, synchronous-snapshot pin-`Face`
-//! isolation, and orientation-symmetric no-size-refinement splitting).
+//! in exact scaled `i128` dyadic coordinates (with fixed physical halos,
+//! multi-pin bisection, synchronous-snapshot pin-`Face` isolation, and
+//! orientation-symmetric no-size-refinement splitting).
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -33,12 +33,15 @@ pub(crate) const QUADTREE_COARSE_LOG2: u8 = 3;
 /// Hard pre-allocation cap on quadtree nodes visited/allocated for one piece.
 pub const MOST_QUADTREE_NODES: usize = 1 << 25;
 
-/// Optional test override shifting the piece-local quadtree root anchor for
-/// isolated discretization phase-shift sweeps without altering geometry.
-#[derive(Clone, Copy, Debug)]
+/// Optional test override shifting the piece-local quadtree root anchor in
+/// exact quarter-nanometre steps for isolated discretization phase-shift
+/// sweeps without altering geometry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RootAnchorOverride {
-    pub shift_x: f64,
-    pub shift_y: f64,
+    /// Piece-local X root shift in quarter-nanometres (`shift_nm = shift_x_qnm / 4`).
+    pub shift_x_qnm: i64,
+    /// Piece-local Y root shift in quarter-nanometres (`shift_nm = shift_y_qnm / 4`).
+    pub shift_y_qnm: i64,
     pub pad_coarse: bool,
 }
 
@@ -134,42 +137,17 @@ impl PieceFeatures {
             qx0, qy0, qx1, qy1, cur_level, h_fine_s, false, true, false, sh, visits,
         )
     }
-
-    pub(crate) fn any_cut_halo_f64(
-        &self,
-        q: &[f64; 4],
-        cur_level: u8,
-        h_fine: f64,
-        space: &CoordSpace,
-    ) -> bool {
-        self.cut_left_edges
-            .any_cut_edge_in_f64(q, cur_level, h_fine, true, false, true, space)
-            || self
-                .cut_right_edges
-                .any_cut_edge_in_f64(q, cur_level, h_fine, true, true, false, space)
-            || self
-                .cut_bottom_edges
-                .any_cut_edge_in_f64(q, cur_level, h_fine, false, false, true, space)
-            || self
-                .cut_top_edges
-                .any_cut_edge_in_f64(q, cur_level, h_fine, false, true, false, space)
-    }
 }
 
-/// One final leaf box handed to leaf clipping, in either exact `2^-scale_shift`
-/// piece-local scaled units (`origin`-relative) or centered `f64` coordinates.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum LeafBox {
-    Exact([i128; 4]),
-    Float([f64; 4]),
-}
+/// One final leaf box handed to leaf clipping, in exact `2^-scale_shift`
+/// piece-local scaled units relative to `origin`.
+pub(crate) type LeafBox = [i128; 4];
 
 /// Output of quadtree refinement (or the no-size-refinement path).
 pub(crate) struct BuiltQuadtree {
     pub(crate) space: CoordSpace,
     pub(crate) leaves: Vec<LeafBox>,
-    pub(crate) use_sliver_floor: bool,
-    pub(crate) h_fine: f64,
+    pub(crate) h_fine: Option<Dyadic>,
     pub(crate) aspect: f64,
     pub(crate) odd_pin_x_flanks: Vec<LineKey>,
     pub(crate) odd_pin_y_flanks: Vec<LineKey>,
@@ -177,25 +155,14 @@ pub(crate) struct BuiltQuadtree {
 
 /// Size-adaptive target level `0 <= lvl <= max_k` satisfying
 /// `W_FACTOR * h_fine * 2^lvl <= min_dim_nm`.
-pub(crate) fn adaptive_target_level(
-    min_dim_nm: i128,
-    h_fine: f64,
-    dyadic: Option<Dyadic>,
-    max_k: u8,
-) -> u8 {
+pub(crate) fn adaptive_target_level(min_dim_nm: i128, dyadic: Dyadic, max_k: u8) -> u8 {
+    let rhs = S384::from_i128(min_dim_nm).mul(S384::from_i128(1i128 << dyadic.m));
     let mut best = 0u8;
     for lvl in 1..=max_k {
-        let fits = match dyadic {
-            Some(d) => {
-                let lhs = S384::from_i128(W_FACTOR)
-                    .mul(S384::from_i128(d.k))
-                    .mul(S384::from_u64(1u64 << lvl));
-                let rhs = S384::from_i128(min_dim_nm).mul(S384::from_i128(1i128 << d.m));
-                lhs <= rhs
-            }
-            None => (W_FACTOR as f64) * (h_fine * (1u64 << lvl) as f64) <= min_dim_nm as f64,
-        };
-        if fits {
+        let lhs = S384::from_i128(W_FACTOR)
+            .mul(S384::from_i128(dyadic.k))
+            .mul(S384::from_u64(1u64 << lvl));
+        if lhs <= rhs {
             best = lvl;
         } else {
             break;
@@ -213,19 +180,17 @@ fn clamp_feature_rect(r: LocalIRect, lo_x: i128, hi_x: i128, lo_y: i128, hi_y: i
     }
 }
 
-fn feature_clamp_window(bound: Rect, h_fine: f64, max_k: u8) -> (i128, i128, i128, i128) {
+fn feature_clamp_window(
+    bound: Rect,
+    h_fine: Option<Dyadic>,
+    max_k: u8,
+) -> (i128, i128, i128, i128) {
     let w = i128::from(bound.x1) - i128::from(bound.x0);
     let h = i128::from(bound.y1) - i128::from(bound.y0);
     let max_span = w.max(h);
-    let pad_h = if h_fine.is_finite() && h_fine > 0.0 {
-        let hc = h_fine * (1u64 << max_k) as f64;
-        if hc.is_finite() && hc < (i128::MAX / 8) as f64 {
-            (hc.ceil() as i128).saturating_mul(4)
-        } else {
-            max_span.saturating_mul(2)
-        }
-    } else {
-        0
+    let pad_h = match h_fine {
+        Some(d) => d.ceil_scaled_pow2(u32::from(max_k)).saturating_mul(4),
+        None => 0,
     };
     let pad = max_span.max(pad_h).saturating_add(4);
     (-pad, w.saturating_add(pad), -pad, h.saturating_add(pad))
@@ -290,8 +255,7 @@ fn collect_feature_rects(
     h_bvh: &StripBvh,
     v_bvh: &StripBvh,
     clamp: (i128, i128, i128, i128),
-    h_fine: f64,
-    dyadic: Option<Dyadic>,
+    h_fine: Option<Dyadic>,
     coarse_log2: u8,
     x_crit_int: &mut Vec<i128>,
     y_crit_int: &mut Vec<i128>,
@@ -324,10 +288,9 @@ fn collect_feature_rects(
             continue;
         }
         let min_dim = (local.x1 - local.x0).min(local.y1 - local.y0);
-        let lvl = if h_fine.is_finite() && h_fine > 0.0 {
-            adaptive_target_level(min_dim, h_fine, dyadic, coarse_log2)
-        } else {
-            0
+        let lvl = match h_fine {
+            Some(d) => adaptive_target_level(min_dim, d, coarse_log2),
+            None => 0,
         };
         if 0 < local.x0 && local.x0 < w {
             x_crit_int.push(local.x0);
@@ -446,7 +409,7 @@ pub(crate) fn build_piece_features(
     cuts: &[Rect],
     faces: &[Rect],
     world_pins_doubled: &[(i128, i128)],
-    h_fine: f64,
+    h_fine: Option<Dyadic>,
     coarse_log2: u8,
     shapes_count: usize,
 ) -> Result<PieceFeatures, MeshError> {
@@ -575,7 +538,7 @@ pub(crate) fn build_piece_features_with_budgets(
     cuts: &[Rect],
     faces: &[Rect],
     world_pins_doubled: &[(i128, i128)],
-    h_fine: f64,
+    h_fine: Option<Dyadic>,
     coarse_log2: u8,
     shapes_count: usize,
     work_left: &mut usize,
@@ -585,7 +548,6 @@ pub(crate) fn build_piece_features_with_budgets(
     let origin = (bound.x0, bound.y0);
     let w = i128::from(bound.x1) - i128::from(bound.x0);
     let h = i128::from(bound.y1) - i128::from(bound.y0);
-    let dyadic = Dyadic::from_positive_f64(h_fine);
     let clamp = feature_clamp_window(bound, h_fine, coarse_log2);
     let cuts_count = cuts.len();
 
@@ -611,7 +573,6 @@ pub(crate) fn build_piece_features_with_budgets(
         &v_bvh,
         clamp,
         h_fine,
-        dyadic,
         coarse_log2,
         &mut x_crit_int,
         &mut y_crit_int,
@@ -629,7 +590,6 @@ pub(crate) fn build_piece_features_with_budgets(
         &v_bvh,
         clamp,
         h_fine,
-        dyadic,
         coarse_log2,
         &mut x_crit_int,
         &mut y_crit_int,
@@ -701,21 +661,8 @@ pub(crate) fn build_piece_features_with_budgets(
     })
 }
 
-fn validate_size_and_aspect(max_span: i128, h_fine: f64, aspect: f64) -> Result<(), Raised> {
-    if h_fine == 0.0 {
-        return Err(Raised::ZeroDivision("float division by zero".to_string()));
-    }
-    if h_fine.is_nan() {
-        return Err(Raised::Value(
-            "cannot convert float NaN to integer".to_string(),
-        ));
-    }
-    if h_fine.is_finite() && ((max_span as f64) / h_fine).is_infinite() {
-        return Err(Raised::Overflow(
-            "cannot convert float infinity to integer".to_string(),
-        ));
-    }
-    if aspect < 0.0 {
+fn validate_aspect(aspect: f64) -> Result<(), Raised> {
+    if aspect.is_nan() || aspect < 0.0 {
         return Err(Raised::Value(format!("a mesh's aspect of {aspect}")));
     }
     Ok(())
@@ -724,13 +671,13 @@ fn validate_size_and_aspect(max_span: i128, h_fine: f64, aspect: f64) -> Result<
 /// Sound pre-allocation cell lower bound over `H_strips` and `V_strips`:
 /// every cell overlapping a strip `s` has area `<= h_max(w(s))^2`, so
 /// `max(sum_{H} area / h_max^2, sum_{V} area / h_max^2) <= #emitted_cells`.
-fn strip_cell_lower_bound(union: &PieceUnion, h_fine: f64, coarse_log2: u8) -> f64 {
-    let dyadic = Dyadic::from_positive_f64(h_fine);
+fn strip_cell_lower_bound(union: &PieceUnion, dyadic: Dyadic, coarse_log2: u8) -> f64 {
+    let h_fine = dyadic.to_f64();
     let mut lb_h = 0.0f64;
     for r in &union.h_strips {
         let wx = i128::from(r.x1) - i128::from(r.x0);
         let dy = i128::from(r.y1) - i128::from(r.y0);
-        let lvl = adaptive_target_level(wx, h_fine, dyadic, coarse_log2);
+        let lvl = adaptive_target_level(wx, dyadic, coarse_log2);
         let h_max = h_fine * (1u64 << lvl) as f64;
         lb_h += (wx as f64 / h_max) * (dy as f64 / h_max);
     }
@@ -738,64 +685,27 @@ fn strip_cell_lower_bound(union: &PieceUnion, h_fine: f64, coarse_log2: u8) -> f
     for r in &union.v_strips {
         let dx = i128::from(r.x1) - i128::from(r.x0);
         let wy = i128::from(r.y1) - i128::from(r.y0);
-        let lvl = adaptive_target_level(wy, h_fine, dyadic, coarse_log2);
+        let lvl = adaptive_target_level(wy, dyadic, coarse_log2);
         let h_max = h_fine * (1u64 << lvl) as f64;
         lb_v += (dx as f64 / h_max) * (wy as f64 / h_max);
     }
     lb_h.max(lb_v).ceil()
 }
 
-fn p_bound_for(h_fine: f64) -> u32 {
-    if 2.0 * h_fine < 1.0 {
-        0
-    } else {
-        (2.0 * h_fine).log2().floor() as u32 + 1
-    }
-}
-
-/// Root coordinate frame for positive finite `h_fine`, supporting `O(1)`
-/// dynamic rescaling of exact `i128` coordinates as `p_max` grows and `O(1)`
-/// fallback to centered `f64` if exact headroom is exceeded.
+/// Exact scaled-`i128` root coordinate frame for a dyadic `h_fine`, reusing
+/// trailing zeros of `side_s` as `p_max` grows and rescaling on demand.
 #[derive(Clone, Debug)]
 struct QuadtreeFrame {
     space: CoordSpace,
     root_depth: u32,
     coarse_log2: u8,
-    h_fine: f64,
+    dyadic: Dyadic,
     p_max: u32,
     p_bound: u32,
-    exact: Option<ExactFrame>,
-    shift_x_f64: f64,
-    shift_y_f64: f64,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct ExactFrame {
-    dyadic: Dyadic,
-    scale_shift: u32,
     h_fine_s: i128,
     side_s: i128,
     rx0_s: i128,
     ry0_s: i128,
-}
-
-fn exact_shift_at_scale(shift: f64, scale_shift: u32) -> Option<i128> {
-    if shift == 0.0 {
-        return Some(0);
-    }
-    if !shift.is_finite() {
-        return None;
-    }
-    let abs = shift.abs();
-    let d = Dyadic::from_positive_f64(abs)?;
-    if d.m > scale_shift {
-        return None;
-    }
-    let mag = d.k.checked_shl(scale_shift - d.m)?;
-    if mag >= MAX_EXACT_SCALED_MAG / 4 {
-        return None;
-    }
-    Some(if shift < 0.0 { -mag } else { mag })
 }
 
 fn root_depth_exact(max_span: i128, d: Dyadic, coarse_log2: u8, pad_coarse: bool) -> Option<u32> {
@@ -816,206 +726,142 @@ fn root_depth_exact(max_span: i128, d: Dyadic, coarse_log2: u8, pad_coarse: bool
     None
 }
 
-fn root_depth_f64(
-    max_span: i128,
-    h_fine: f64,
-    coarse_log2: u8,
-    pad_coarse: bool,
-) -> Result<u32, Raised> {
-    let h_coarse = h_fine * (1u64 << coarse_log2) as f64;
-    let req = if pad_coarse {
-        max_span as f64 + 2.0 * h_coarse
-    } else {
-        max_span as f64
-    };
-    if !req.is_finite() {
-        return Err(Raised::Overflow(
-            "cannot convert float infinity to integer".to_string(),
-        ));
-    }
-    let mut depth = 0u32;
-    loop {
-        let side = h_fine * 2.0_f64.powi(depth as i32);
-        if !side.is_finite() {
-            return Err(Raised::Overflow(
-                "cannot convert float infinity to integer".to_string(),
-            ));
-        }
-        if side >= req {
-            return Ok(depth);
-        }
-        if depth >= 120 {
-            return Err(Raised::Overflow(
-                "cannot convert float infinity to integer".to_string(),
-            ));
-        }
-        depth += 1;
-    }
-}
-
 impl QuadtreeFrame {
     fn new(
         bound: Rect,
-        h_fine: f64,
+        d: Dyadic,
         coarse_log2: u8,
         anchor: Option<RootAnchorOverride>,
     ) -> Result<Self, Raised> {
+        let overflow = || {
+            Raised::Overflow("a mesh's root coordinate frame exceeds exact headroom".to_string())
+        };
         let w = i128::from(bound.x1) - i128::from(bound.x0);
         let h = i128::from(bound.y1) - i128::from(bound.y0);
         let max_span = w.max(h);
-        let (shift_x, shift_y, pad_coarse) = match anchor {
-            Some(a) => (a.shift_x, a.shift_y, a.pad_coarse),
-            None => (0.0, 0.0, false),
+        let (shift_x_qnm, shift_y_qnm, pad_coarse) = match anchor {
+            Some(a) => (a.shift_x_qnm, a.shift_y_qnm, a.pad_coarse),
+            None => (0, 0, false),
         };
-        let p_bound = p_bound_for(h_fine);
-
-        if let Some(d) = Dyadic::from_positive_f64(h_fine)
-            && d.m <= MAX_EXACT_FRAC_BITS
-            && let Some(root_depth) = root_depth_exact(max_span, d, coarse_log2, pad_coarse)
-        {
-            let sh = d.m + 2;
-            if let (Some(sx), Some(sy), Some(h_fine_s)) = (
-                exact_shift_at_scale(shift_x, sh),
-                exact_shift_at_scale(shift_y, sh),
-                d.k.checked_shl(2),
-            ) && let Some(side_s) = h_fine_s.checked_shl(root_depth)
-                && let Some(cx_s) = w.checked_shl(sh - 1)
-                && let Some(cy_s) = h.checked_shl(sh - 1)
-                && let Some(span_s) = max_span.checked_shl(sh)
-            {
-                let rx0_s = cx_s - (side_s >> 1) + sx;
-                let ry0_s = cy_s - (side_s >> 1) + sy;
-                let max_mag = rx0_s
-                    .unsigned_abs()
-                    .max((rx0_s + side_s).unsigned_abs())
-                    .max(ry0_s.unsigned_abs())
-                    .max((ry0_s + side_s).unsigned_abs())
-                    .max(span_s.unsigned_abs());
-                if max_mag <= (MAX_EXACT_SCALED_MAG as u128) {
-                    return Ok(Self {
-                        space: CoordSpace::new_exact(bound, sh),
-                        root_depth,
-                        coarse_log2,
-                        h_fine,
-                        p_max: 0,
-                        p_bound,
-                        exact: Some(ExactFrame {
-                            dyadic: d,
-                            scale_shift: sh,
-                            h_fine_s,
-                            side_s,
-                            rx0_s,
-                            ry0_s,
-                        }),
-                        shift_x_f64: shift_x,
-                        shift_y_f64: shift_y,
-                    });
-                }
-            }
+        if d.m > MAX_EXACT_FRAC_BITS {
+            return Err(overflow());
         }
-
-        let root_depth = root_depth_f64(max_span, h_fine, coarse_log2, pad_coarse)?;
+        let root_depth =
+            root_depth_exact(max_span, d, coarse_log2, pad_coarse).ok_or_else(overflow)?;
+        let sh = d.m + 2;
+        let sx = i128::from(shift_x_qnm)
+            .checked_shl(sh - 2)
+            .ok_or_else(overflow)?;
+        let sy = i128::from(shift_y_qnm)
+            .checked_shl(sh - 2)
+            .ok_or_else(overflow)?;
+        let h_fine_s = d.k.checked_shl(2).ok_or_else(overflow)?;
+        let side_s = h_fine_s.checked_shl(root_depth).ok_or_else(overflow)?;
+        let cx_s = w.checked_shl(sh - 1).ok_or_else(overflow)?;
+        let cy_s = h.checked_shl(sh - 1).ok_or_else(overflow)?;
+        let span_s = max_span.checked_shl(sh).ok_or_else(overflow)?;
+        let rx0_s = cx_s
+            .checked_sub(side_s >> 1)
+            .and_then(|v| v.checked_add(sx))
+            .ok_or_else(overflow)?;
+        let ry0_s = cy_s
+            .checked_sub(side_s >> 1)
+            .and_then(|v| v.checked_add(sy))
+            .ok_or_else(overflow)?;
+        let rx1_s = rx0_s.checked_add(side_s).ok_or_else(overflow)?;
+        let ry1_s = ry0_s.checked_add(side_s).ok_or_else(overflow)?;
+        let max_mag = rx0_s
+            .unsigned_abs()
+            .max(rx1_s.unsigned_abs())
+            .max(ry0_s.unsigned_abs())
+            .max(ry1_s.unsigned_abs())
+            .max(span_s.unsigned_abs());
+        if max_mag > (MAX_EXACT_SCALED_MAG as u128) {
+            return Err(overflow());
+        }
         Ok(Self {
-            space: CoordSpace::new_float(bound),
+            space: CoordSpace::new_exact(bound, sh),
             root_depth,
             coarse_log2,
-            h_fine,
+            dyadic: d,
             p_max: 0,
-            p_bound,
-            exact: None,
-            shift_x_f64: shift_x,
-            shift_y_f64: shift_y,
+            p_bound: d.p_bound(),
+            h_fine_s,
+            side_s,
+            rx0_s,
+            ry0_s,
         })
     }
 
-    /// Ensures coordinates at `depth` (including its midpoint) are representable
-    /// in exact `i128`, rescaling `p_max` by `<<= 1` or falling back cleanly to
-    /// centered `f64` when exact headroom is exceeded.
-    fn ensure_depth(&mut self, depth: u32) {
+    /// Ensures coordinates at `depth` (including its midpoint) remain exact
+    /// multiples of 4 in scaled `i128`, reusing trailing zeros of `side_s`
+    /// before shifting `scale_shift` up and refusing with `Overflow` if exact
+    /// headroom is exceeded.
+    fn ensure_depth(&mut self, depth: u32) -> Result<(), Raised> {
         if depth <= self.root_depth + self.p_max {
-            return;
+            return Ok(());
+        }
+        if depth >= 120 {
+            return Err(Raised::Overflow(
+                "a mesh's refinement depth exceeds exact coordinate headroom".to_string(),
+            ));
         }
         let need_p = depth - self.root_depth;
-        let delta = need_p - self.p_max;
-        self.p_max = need_p;
-        if let Some(ex) = self.exact {
-            let new_m_p = ex.dyadic.m + self.p_max;
-            let new_sh = ex.scale_shift + delta;
-            let span_ok = self
+        let need_tz = depth + 2;
+        let have_tz = self.side_s.trailing_zeros();
+        if need_tz <= have_tz {
+            self.p_max = need_p;
+            return Ok(());
+        }
+        let delta = need_tz - have_tz;
+        let new_sh = self.space.scale_shift + delta;
+        let span_ok = new_sh <= MAX_EXACT_FRAC_BITS + 2
+            && self
                 .space
                 .width
                 .max(self.space.height)
                 .checked_shl(new_sh)
                 .is_some_and(|v| v <= MAX_EXACT_SCALED_MAG);
-            let shifted = (|| {
-                let h_fine_s = ex.h_fine_s.checked_shl(delta)?;
-                let side_s = ex.side_s.checked_shl(delta)?;
-                let rx0_s = ex.rx0_s.checked_shl(delta)?;
-                let ry0_s = ex.ry0_s.checked_shl(delta)?;
-                let max_mag = rx0_s
-                    .unsigned_abs()
-                    .max((rx0_s + side_s).unsigned_abs())
-                    .max(ry0_s.unsigned_abs())
-                    .max((ry0_s + side_s).unsigned_abs());
-                (max_mag <= MAX_EXACT_SCALED_MAG as u128).then_some(ExactFrame {
-                    dyadic: ex.dyadic,
-                    scale_shift: new_sh,
-                    h_fine_s,
-                    side_s,
-                    rx0_s,
-                    ry0_s,
-                })
-            })();
-            if new_m_p <= MAX_EXACT_FRAC_BITS
-                && span_ok
-                && let Some(next_ex) = shifted
-            {
-                self.exact = Some(next_ex);
-                self.space.scale_shift = Some(new_sh);
-            } else {
-                self.exact = None;
-                self.space.scale_shift = None;
-            }
-        }
+        let shifted = (|| {
+            let h_fine_s = self.h_fine_s.checked_shl(delta)?;
+            let side_s = self.side_s.checked_shl(delta)?;
+            let rx0_s = self.rx0_s.checked_shl(delta)?;
+            let ry0_s = self.ry0_s.checked_shl(delta)?;
+            let rx1_s = rx0_s.checked_add(side_s)?;
+            let ry1_s = ry0_s.checked_add(side_s)?;
+            let max_mag = rx0_s
+                .unsigned_abs()
+                .max(rx1_s.unsigned_abs())
+                .max(ry0_s.unsigned_abs())
+                .max(ry1_s.unsigned_abs());
+            (max_mag <= MAX_EXACT_SCALED_MAG as u128).then_some((h_fine_s, side_s, rx0_s, ry0_s))
+        })();
+        let Some((h_fine_s, side_s, rx0_s, ry0_s)) = shifted.filter(|_| span_ok) else {
+            return Err(Raised::Overflow(
+                "a mesh's refined coordinates exceed exact headroom".to_string(),
+            ));
+        };
+        self.p_max = need_p;
+        self.h_fine_s = h_fine_s;
+        self.side_s = side_s;
+        self.rx0_s = rx0_s;
+        self.ry0_s = ry0_s;
+        self.space.scale_shift = new_sh;
+        Ok(())
     }
 
     fn leaf_box(&self, depth: u32, gx: u128, gy: u128) -> LeafBox {
-        if let Some(ex) = self.exact {
-            let h_s = ex.side_s >> depth;
-            let qx0 = ex.rx0_s + (gx as i128) * h_s;
-            let qy0 = ex.ry0_s + (gy as i128) * h_s;
-            LeafBox::Exact([qx0, qy0, qx0 + h_s, qy0 + h_s])
-        } else {
-            let exp = self.root_depth as i32 - depth as i32;
-            let h = self.h_fine * 2.0_f64.powi(exp);
-            let (qx0, qx1, qy0, qy1) = if depth == 0 {
-                let half = 0.5 * h;
-                (-half, half, -half, half)
-            } else {
-                let half = 1u128 << (depth - 1);
-                let x0 = ((gx as i128 - half as i128) as f64) * h;
-                let x1 = ((gx as i128 + 1 - half as i128) as f64) * h;
-                let y0 = ((gy as i128 - half as i128) as f64) * h;
-                let y1 = ((gy as i128 + 1 - half as i128) as f64) * h;
-                (x0, x1, y0, y1)
-            };
-            LeafBox::Float([
-                qx0 + self.shift_x_f64,
-                qy0 + self.shift_y_f64,
-                qx1 + self.shift_x_f64,
-                qy1 + self.shift_y_f64,
-            ])
-        }
+        let h_s = self.side_s >> depth;
+        let qx0 = self.rx0_s + (gx as i128) * h_s;
+        let qy0 = self.ry0_s + (gy as i128) * h_s;
+        [qx0, qy0, qx0 + h_s, qy0 + h_s]
     }
 
     fn overlaps_u(&self, depth: u32, gx: u128, gy: u128, features: &PieceFeatures) -> bool {
-        match self.leaf_box(depth, gx, gy) {
-            LeafBox::Exact([qx0, qy0, qx1, qy1]) => {
-                let sh = self.exact.expect("exact").scale_shift;
-                features.h_bvh.overlaps_scaled(qx0, qy0, qx1, qy1, sh)
-            }
-            LeafBox::Float(q) => features.h_bvh.overlaps_centered_f64(&q, &self.space),
-        }
+        let [qx0, qy0, qx1, qy1] = self.leaf_box(depth, gx, gy);
+        features
+            .h_bvh
+            .overlaps_scaled(qx0, qy0, qx1, qy1, self.space.scale_shift)
     }
 
     fn needs_top_down_refine(
@@ -1033,90 +879,41 @@ impl QuadtreeFrame {
             return true;
         }
         let cur_level = lvl as u8;
-        match self.leaf_box(depth, gx, gy) {
-            LeafBox::Exact([qx0, qy0, qx1, qy1]) => {
-                let ex = self.exact.expect("exact");
-                let sh = ex.scale_shift;
-                let hf = ex.h_fine_s;
-                let h_s = qx1 - qx0;
-                if features.pin_bvh.any_in_open_scaled(
-                    qx0 - hf,
-                    qy0 - hf,
-                    qx1 + hf,
-                    qy1 + hf,
-                    sh - 1,
-                ) {
-                    return true;
-                }
-                if features.concave_bvh.any_in_open_scaled(
-                    qx0 - hf,
-                    qy0 - hf,
-                    qx1 + hf,
-                    qy1 + hf,
-                    sh,
-                ) {
-                    return true;
-                }
-                if features.any_cut_halo_scaled(qx0, qy0, qx1, qy1, cur_level, hf, sh) {
-                    return true;
-                }
-                if features
-                    .v_face_edges
-                    .any_vertical_in_scaled(qx0, qy0, qx1, qy1, cur_level, sh)
-                    || features
-                        .h_face_edges
-                        .any_horizontal_in_scaled(qx0, qy0, qx1, qy1, cur_level, sh)
-                {
-                    return true;
-                }
-                let w_limit = W_FACTOR * h_s;
-                features
-                    .h_bvh
-                    .has_width_below_scaled(qx0, qy0, qx1, qy1, sh, w_limit)
-                    || features
-                        .v_bvh
-                        .has_width_below_scaled(qx0, qy0, qx1, qy1, sh, w_limit)
-            }
-            LeafBox::Float(q) => {
-                let hf = self.h_fine;
-                let h_nm = q[2] - q[0];
-                if features.pin_bvh.any_in_open_f64(
-                    q[0] - hf,
-                    q[1] - hf,
-                    q[2] + hf,
-                    q[3] + hf,
-                    true,
-                    &self.space,
-                ) {
-                    return true;
-                }
-                if features.concave_bvh.any_in_open_f64(
-                    q[0] - hf,
-                    q[1] - hf,
-                    q[2] + hf,
-                    q[3] + hf,
-                    false,
-                    &self.space,
-                ) {
-                    return true;
-                }
-                if features.any_cut_halo_f64(&q, cur_level, hf, &self.space) {
-                    return true;
-                }
-                if features
-                    .v_face_edges
-                    .any_vertical_in_f64(&q, cur_level, &self.space)
-                    || features
-                        .h_face_edges
-                        .any_horizontal_in_f64(&q, cur_level, &self.space)
-                {
-                    return true;
-                }
-                let w_limit = (W_FACTOR as f64) * h_nm;
-                features.h_bvh.has_width_below_f64(&q, &self.space, w_limit)
-                    || features.v_bvh.has_width_below_f64(&q, &self.space, w_limit)
-            }
+        let [qx0, qy0, qx1, qy1] = self.leaf_box(depth, gx, gy);
+        let sh = self.space.scale_shift;
+        let hf = self.h_fine_s;
+        let h_s = qx1 - qx0;
+        if features
+            .pin_bvh
+            .any_in_open_scaled(qx0 - hf, qy0 - hf, qx1 + hf, qy1 + hf, sh - 1)
+        {
+            return true;
         }
+        if features
+            .concave_bvh
+            .any_in_open_scaled(qx0 - hf, qy0 - hf, qx1 + hf, qy1 + hf, sh)
+        {
+            return true;
+        }
+        if features.any_cut_halo_scaled(qx0, qy0, qx1, qy1, cur_level, hf, sh) {
+            return true;
+        }
+        if features
+            .v_face_edges
+            .any_vertical_in_scaled(qx0, qy0, qx1, qy1, cur_level, sh)
+            || features
+                .h_face_edges
+                .any_horizontal_in_scaled(qx0, qy0, qx1, qy1, cur_level, sh)
+        {
+            return true;
+        }
+        let w_limit = W_FACTOR * h_s;
+        features
+            .h_bvh
+            .has_width_below_scaled(qx0, qy0, qx1, qy1, sh, w_limit)
+            || features
+                .v_bvh
+                .has_width_below_scaled(qx0, qy0, qx1, qy1, sh, w_limit)
     }
 }
 
@@ -1170,19 +967,11 @@ fn top_down_leaves(
 }
 
 fn leaf_closed_contains_pin(leaf: LeafBox, pin: (i128, i128), space: &CoordSpace) -> bool {
-    match leaf {
-        LeafBox::Exact([qx0, qy0, qx1, qy1]) => {
-            let sh = space.scale_shift.expect("exact scale");
-            let px = pin.0 << (sh - 1);
-            let py = pin.1 << (sh - 1);
-            qx0 <= px && px <= qx1 && qy0 <= py && py <= qy1
-        }
-        LeafBox::Float(q) => {
-            let px = (pin.0 - space.width) as f64 * 0.5;
-            let py = (pin.1 - space.height) as f64 * 0.5;
-            q[0] <= px && px <= q[2] && q[1] <= py && py <= q[3]
-        }
-    }
+    let [qx0, qy0, qx1, qy1] = leaf;
+    let sh = space.scale_shift;
+    let px = pin.0 << (sh - 1);
+    let py = pin.1 << (sh - 1);
+    qx0 <= px && px <= qx1 && qy0 <= py && py <= qy1
 }
 
 fn leaf_overlaps_face_and_u(
@@ -1193,69 +982,34 @@ fn leaf_overlaps_face_and_u(
     work_left: &mut usize,
 ) -> Result<bool, MeshError> {
     let budget_err = |()| node_budget_err(MOST_QUADTREE_NODES + 1, features);
-    match leaf {
-        LeafBox::Exact([qx0, qy0, qx1, qy1]) => {
-            let sh = space.scale_shift.expect("exact scale");
-            let ix0 = qx0.max(face.x0 << sh);
-            let iy0 = qy0.max(face.y0 << sh);
-            let ix1 = qx1.min(face.x1 << sh);
-            let iy1 = qy1.min(face.y1 << sh);
-            if ix0 >= ix1 || iy0 >= iy1 {
-                return Ok(false);
-            }
-            match features.v_bvh.len().cmp(&features.h_bvh.len()) {
-                std::cmp::Ordering::Less => features
-                    .v_bvh
-                    .overlaps_scaled_budgeted(ix0, iy0, ix1, iy1, sh, work_left)
-                    .map_err(budget_err),
-                std::cmp::Ordering::Greater => features
-                    .h_bvh
-                    .overlaps_scaled_budgeted(ix0, iy0, ix1, iy1, sh, work_left)
-                    .map_err(budget_err),
-                std::cmp::Ordering::Equal => {
-                    let h_hit = features
-                        .h_bvh
-                        .overlaps_scaled_budgeted(ix0, iy0, ix1, iy1, sh, work_left)
-                        .map_err(budget_err)?;
-                    let v_hit = features
-                        .v_bvh
-                        .overlaps_scaled_budgeted(ix0, iy0, ix1, iy1, sh, work_left)
-                        .map_err(budget_err)?;
-                    Ok(h_hit || v_hit)
-                }
-            }
-        }
-        LeafBox::Float(q) => {
-            let f = face.to_centered_f64(space);
-            let ix0 = q[0].max(f[0]);
-            let iy0 = q[1].max(f[1]);
-            let ix1 = q[2].min(f[2]);
-            let iy1 = q[3].min(f[3]);
-            if ix0 >= ix1 || iy0 >= iy1 {
-                return Ok(false);
-            }
-            let iq = [ix0, iy0, ix1, iy1];
-            match features.v_bvh.len().cmp(&features.h_bvh.len()) {
-                std::cmp::Ordering::Less => features
-                    .v_bvh
-                    .overlaps_centered_f64_budgeted(&iq, space, work_left)
-                    .map_err(budget_err),
-                std::cmp::Ordering::Greater => features
-                    .h_bvh
-                    .overlaps_centered_f64_budgeted(&iq, space, work_left)
-                    .map_err(budget_err),
-                std::cmp::Ordering::Equal => {
-                    let h_hit = features
-                        .h_bvh
-                        .overlaps_centered_f64_budgeted(&iq, space, work_left)
-                        .map_err(budget_err)?;
-                    let v_hit = features
-                        .v_bvh
-                        .overlaps_centered_f64_budgeted(&iq, space, work_left)
-                        .map_err(budget_err)?;
-                    Ok(h_hit || v_hit)
-                }
-            }
+    let [qx0, qy0, qx1, qy1] = leaf;
+    let sh = space.scale_shift;
+    let ix0 = qx0.max(face.x0 << sh);
+    let iy0 = qy0.max(face.y0 << sh);
+    let ix1 = qx1.min(face.x1 << sh);
+    let iy1 = qy1.min(face.y1 << sh);
+    if ix0 >= ix1 || iy0 >= iy1 {
+        return Ok(false);
+    }
+    match features.v_bvh.len().cmp(&features.h_bvh.len()) {
+        std::cmp::Ordering::Less => features
+            .v_bvh
+            .overlaps_scaled_budgeted(ix0, iy0, ix1, iy1, sh, work_left)
+            .map_err(budget_err),
+        std::cmp::Ordering::Greater => features
+            .h_bvh
+            .overlaps_scaled_budgeted(ix0, iy0, ix1, iy1, sh, work_left)
+            .map_err(budget_err),
+        std::cmp::Ordering::Equal => {
+            let h_hit = features
+                .h_bvh
+                .overlaps_scaled_budgeted(ix0, iy0, ix1, iy1, sh, work_left)
+                .map_err(budget_err)?;
+            let v_hit = features
+                .v_bvh
+                .overlaps_scaled_budgeted(ix0, iy0, ix1, iy1, sh, work_left)
+                .map_err(budget_err)?;
+            Ok(h_hit || v_hit)
         }
     }
 }
@@ -1270,7 +1024,7 @@ fn refine_pin_exit_leaves(
     features: &PieceFeatures,
     allocated: &mut usize,
 ) -> Result<Vec<QtKey>, MeshError> {
-    if features.pins.is_empty() || frame.root_depth == 0 || frame.root_depth >= 126 {
+    if features.pins.is_empty() || frame.root_depth == 0 || frame.root_depth >= 119 {
         return Ok(leaves);
     }
     let target_d = frame.root_depth + 1;
@@ -1282,21 +1036,13 @@ fn refine_pin_exit_leaves(
             continue;
         }
         hit.clear();
-        match frame.leaf_box(d, gx, gy) {
-            LeafBox::Exact([qx0, qy0, qx1, qy1]) => {
-                let sh = frame.exact.expect("exact").scale_shift;
-                features
-                    .pin_bvh
-                    .collect_in_closed_scaled(qx0, qy0, qx1, qy1, sh - 1, &mut hit);
-            }
-            LeafBox::Float(q) => {
-                features
-                    .pin_bvh
-                    .collect_in_closed_f64(&q, true, &frame.space, &mut hit);
-            }
-        }
+        let [qx0, qy0, qx1, qy1] = frame.leaf_box(d, gx, gy);
+        let sh = frame.space.scale_shift;
+        features
+            .pin_bvh
+            .collect_in_closed_scaled(qx0, qy0, qx1, qy1, sh - 1, &mut hit);
         if !hit.is_empty() {
-            frame.ensure_depth(target_d);
+            frame.ensure_depth(target_d).map_err(MeshError::Raised)?;
             for (ix, iy) in [(0u128, 0u128), (1, 0), (0, 1), (1, 1)] {
                 let (cx, cy) = ((gx << 1) | ix, (gy << 1) | iy);
                 if frame.overlaps_u(target_d, cx, cy, features) {
@@ -1320,28 +1066,24 @@ fn bisect_multi_pin_leaves(
     if features.pins.len() < 2 {
         return Ok(leaves);
     }
-    let max_depth = (frame.root_depth + frame.p_bound + 2).min(126);
+    let max_depth = frame
+        .root_depth
+        .saturating_add(frame.p_bound)
+        .saturating_add(2)
+        .min(119);
     let mut stack = leaves;
     let mut out = Vec::with_capacity(stack.len());
     let mut hit = Vec::new();
     while let Some((d, gx, gy)) = stack.pop() {
         hit.clear();
-        match frame.leaf_box(d, gx, gy) {
-            LeafBox::Exact([qx0, qy0, qx1, qy1]) => {
-                let sh = frame.exact.expect("exact").scale_shift;
-                features
-                    .pin_bvh
-                    .collect_in_closed_scaled(qx0, qy0, qx1, qy1, sh - 1, &mut hit);
-            }
-            LeafBox::Float(q) => {
-                features
-                    .pin_bvh
-                    .collect_in_closed_f64(&q, true, &frame.space, &mut hit);
-            }
-        }
+        let [qx0, qy0, qx1, qy1] = frame.leaf_box(d, gx, gy);
+        let sh = frame.space.scale_shift;
+        features
+            .pin_bvh
+            .collect_in_closed_scaled(qx0, qy0, qx1, qy1, sh - 1, &mut hit);
         if hit.len() >= 2 && d < max_depth {
             let cd = d + 1;
-            frame.ensure_depth(cd);
+            frame.ensure_depth(cd).map_err(MeshError::Raised)?;
             for (ix, iy) in [(0u128, 0u128), (1, 0), (0, 1), (1, 1)] {
                 let (cx, cy) = ((gx << 1) | ix, (gy << 1) | iy);
                 if frame.overlaps_u(cd, cx, cy, features) {
@@ -1409,13 +1151,16 @@ fn collect_box_overlapping_faces(
     features: &PieceFeatures,
 ) -> Result<(), MeshError> {
     out.clear();
-    let ok = match lb {
-        LeafBox::Exact([qx0, qy0, qx1, qy1]) => {
-            let sh = space.scale_shift.expect("exact scale");
-            face_bvh.collect_overlapping_scaled_budgeted(qx0, qy0, qx1, qy1, sh, out, work_left)
-        }
-        LeafBox::Float(q) => face_bvh.collect_overlapping_f64_budgeted(&q, space, out, work_left),
-    };
+    let [qx0, qy0, qx1, qy1] = lb;
+    let ok = face_bvh.collect_overlapping_scaled_budgeted(
+        qx0,
+        qy0,
+        qx1,
+        qy1,
+        space.scale_shift,
+        out,
+        work_left,
+    );
     if !ok {
         return Err(node_budget_err(MOST_QUADTREE_NODES + 1, features));
     }
@@ -1434,7 +1179,7 @@ fn split_marked_quadtree_leaves(
     work_left: &mut usize,
 ) -> Result<(), MeshError> {
     let max_cd = marked.iter().map(|k| k.0 + 1).max().unwrap_or(0);
-    frame.ensure_depth(max_cd);
+    frame.ensure_depth(max_cd).map_err(MeshError::Raised)?;
 
     let mut replacement: HashMap<QtKey, Vec<QtKey>> = HashMap::with_capacity(marked.len());
     let mut affected_faces: BTreeSet<usize> = BTreeSet::new();
@@ -1498,7 +1243,11 @@ fn isolate_pin_faces_quadtree(
         return Ok(leaves);
     }
 
-    let max_depth = (frame.root_depth + frame.p_bound + 2).min(126);
+    let max_depth = frame
+        .root_depth
+        .saturating_add(frame.p_bound)
+        .saturating_add(2)
+        .min(119);
     let mut active_faces: Vec<usize> = pairs.iter().map(|&(_, fi)| fi).collect();
     active_faces.sort_unstable();
     active_faces.dedup();
@@ -1562,9 +1311,8 @@ fn isolate_pin_faces_quadtree(
                     features,
                     face,
                     pin,
-                    frame.h_fine,
+                    Some(frame.dyadic),
                     aspect,
-                    true,
                     work_left,
                 )? {
                     has_unshorted = true;
@@ -1605,38 +1353,21 @@ fn isolate_pin_faces_quadtree(
 }
 
 fn edge_crosses_u(frame: &QuadtreeFrame, leaf: QtKey, dir: u8, features: &PieceFeatures) -> bool {
-    match frame.leaf_box(leaf.0, leaf.1, leaf.2) {
-        LeafBox::Exact([qx0, qy0, qx1, qy1]) => {
-            let sh = frame.exact.expect("exact").scale_shift;
-            match dir {
-                0 => features
-                    .h_bvh
-                    .crosses_vertical_edge_scaled(qx0, qy0, qy1, sh),
-                1 => features
-                    .h_bvh
-                    .crosses_vertical_edge_scaled(qx1, qy0, qy1, sh),
-                2 => features
-                    .v_bvh
-                    .crosses_horizontal_edge_scaled(qy0, qx0, qx1, sh),
-                _ => features
-                    .v_bvh
-                    .crosses_horizontal_edge_scaled(qy1, qx0, qx1, sh),
-            }
-        }
-        LeafBox::Float(q) => match dir {
-            0 => features
-                .h_bvh
-                .crosses_vertical_edge_f64(q[0], q[1], q[3], &frame.space),
-            1 => features
-                .h_bvh
-                .crosses_vertical_edge_f64(q[2], q[1], q[3], &frame.space),
-            2 => features
-                .v_bvh
-                .crosses_horizontal_edge_f64(q[1], q[0], q[2], &frame.space),
-            _ => features
-                .v_bvh
-                .crosses_horizontal_edge_f64(q[3], q[0], q[2], &frame.space),
-        },
+    let [qx0, qy0, qx1, qy1] = frame.leaf_box(leaf.0, leaf.1, leaf.2);
+    let sh = frame.space.scale_shift;
+    match dir {
+        0 => features
+            .h_bvh
+            .crosses_vertical_edge_scaled(qx0, qy0, qy1, sh),
+        1 => features
+            .h_bvh
+            .crosses_vertical_edge_scaled(qx1, qy0, qy1, sh),
+        2 => features
+            .v_bvh
+            .crosses_horizontal_edge_scaled(qy0, qx0, qx1, sh),
+        _ => features
+            .v_bvh
+            .crosses_horizontal_edge_scaled(qy1, qx0, qx1, sh),
     }
 }
 
@@ -1724,33 +1455,18 @@ fn collect_odd_pin_flanks(
     if features.pins.is_empty() {
         return (x_flanks, y_flanks);
     }
+    let sh = space.scale_shift;
     let mut hit = Vec::new();
-    for &leaf in leaves {
+    for &[qx0, qy0, qx1, qy1] in leaves {
         hit.clear();
-        match leaf {
-            LeafBox::Exact([qx0, qy0, qx1, qy1]) => {
-                let sh = space.scale_shift.expect("exact scale");
-                features
-                    .pin_bvh
-                    .collect_in_closed_scaled(qx0, qy0, qx1, qy1, sh - 1, &mut hit);
-                if !hit.is_empty() {
-                    x_flanks.push(LineKey::Exact(ExactCoord::from_scaled(qx0, sh)));
-                    x_flanks.push(LineKey::Exact(ExactCoord::from_scaled(qx1, sh)));
-                    y_flanks.push(LineKey::Exact(ExactCoord::from_scaled(qy0, sh)));
-                    y_flanks.push(LineKey::Exact(ExactCoord::from_scaled(qy1, sh)));
-                }
-            }
-            LeafBox::Float(q) => {
-                features
-                    .pin_bvh
-                    .collect_in_closed_f64(&q, true, space, &mut hit);
-                if !hit.is_empty() {
-                    x_flanks.push(LineKey::from_f64(q[0]));
-                    x_flanks.push(LineKey::from_f64(q[2]));
-                    y_flanks.push(LineKey::from_f64(q[1]));
-                    y_flanks.push(LineKey::from_f64(q[3]));
-                }
-            }
+        features
+            .pin_bvh
+            .collect_in_closed_scaled(qx0, qy0, qx1, qy1, sh - 1, &mut hit);
+        if !hit.is_empty() {
+            x_flanks.push(ExactCoord::from_scaled(qx0, sh));
+            x_flanks.push(ExactCoord::from_scaled(qx1, sh));
+            y_flanks.push(ExactCoord::from_scaled(qy0, sh));
+            y_flanks.push(ExactCoord::from_scaled(qy1, sh));
         }
     }
     x_flanks.sort_unstable();
@@ -1760,149 +1476,90 @@ fn collect_odd_pin_flanks(
     (x_flanks, y_flanks)
 }
 
-fn rescale_exact_leaf_box(b: &mut LeafBox, old_space: CoordSpace, new_sh: Option<u32>) {
-    let LeafBox::Exact([ax0, ay0, ax1, ay1]) = *b else {
-        return;
-    };
-    if new_sh.is_some() {
-        *b = LeafBox::Exact([ax0 << 1, ay0 << 1, ax1 << 1, ay1 << 1]);
-    } else {
-        let sh = old_space.scale_shift.expect("exact scale");
-        let to_cf = |v: i128, along_x: bool| -> f64 {
-            let span = if along_x {
-                old_space.width
-            } else {
-                old_space.height
-            };
-            let num = 2 * v - (span << sh);
-            python_format::true_divide_wide(num, 2i128 << sh)
-        };
-        *b = LeafBox::Float([
-            to_cf(ax0, true),
-            to_cf(ay0, false),
-            to_cf(ax1, true),
-            to_cf(ay1, false),
-        ]);
-    }
-}
-
-fn advance_scale_if_odd(b: LeafBox, space: &mut CoordSpace) -> Option<(CoordSpace, Option<u32>)> {
-    let LeafBox::Exact([x0, y0, x1, y1]) = b else {
-        return None;
-    };
+fn advance_scale_if_odd(b: LeafBox, space: &mut CoordSpace) -> Result<bool, Raised> {
+    let [x0, y0, x1, y1] = b;
     let w = x1 - x0;
     let h = y1 - y0;
     let split_x = w >= h;
     let split_y = h >= w;
     if (!split_x || w % 2 == 0) && (!split_y || h % 2 == 0) {
-        return None;
+        return Ok(false);
     }
-    let old_space = *space;
-    let sh = old_space.scale_shift.expect("exact scale");
-    let new_sh = sh + 1;
-    let max_span = old_space.width.max(old_space.height);
-    let can_scale = new_sh <= MAX_EXACT_FRAC_BITS + 2
-        && max_span
+    let new_sh = space.scale_shift + 1;
+    let max_span = space.width.max(space.height);
+    if new_sh > MAX_EXACT_FRAC_BITS + 2
+        || max_span
             .checked_shl(new_sh)
-            .is_some_and(|v| v <= MAX_EXACT_SCALED_MAG);
-    space.scale_shift = can_scale.then_some(new_sh);
-    Some((old_space, space.scale_shift))
+            .is_none_or(|v| v > MAX_EXACT_SCALED_MAG)
+    {
+        return Err(Raised::Overflow(
+            "a mesh's refined coordinates exceed exact headroom".to_string(),
+        ));
+    }
+    space.scale_shift = new_sh;
+    Ok(true)
 }
 
-fn ensure_even_span(boxes: &mut [LeafBox], space: &mut CoordSpace, target_idx: usize) {
-    if let Some((old_space, new_sh)) = advance_scale_if_odd(boxes[target_idx], space) {
+fn ensure_even_span(
+    boxes: &mut [LeafBox],
+    space: &mut CoordSpace,
+    target_idx: usize,
+) -> Result<(), Raised> {
+    if advance_scale_if_odd(boxes[target_idx], space)? {
         for b in boxes.iter_mut() {
-            rescale_exact_leaf_box(b, old_space, new_sh);
+            *b = [b[0] << 1, b[1] << 1, b[2] << 1, b[3] << 1];
         }
     }
+    Ok(())
 }
 
 fn ensure_even_span_slots(
     slots: &mut [Option<LeafBox>],
     space: &mut CoordSpace,
     target_idx: usize,
-) {
+) -> Result<(), Raised> {
     let Some(target) = slots[target_idx] else {
-        return;
+        return Ok(());
     };
-    if let Some((old_space, new_sh)) = advance_scale_if_odd(target, space) {
+    if advance_scale_if_odd(target, space)? {
         for b in slots.iter_mut().flatten() {
-            rescale_exact_leaf_box(b, old_space, new_sh);
+            *b = [b[0] << 1, b[1] << 1, b[2] << 1, b[3] << 1];
         }
     }
+    Ok(())
 }
 
 fn symmetric_split_box(b: LeafBox) -> Vec<LeafBox> {
-    match b {
-        LeafBox::Exact([x0, y0, x1, y1]) => {
-            let w = x1 - x0;
-            let h = y1 - y0;
-            match w.cmp(&h) {
-                std::cmp::Ordering::Greater => {
-                    let xm = x0 + (w >> 1);
-                    vec![
-                        LeafBox::Exact([x0, y0, xm, y1]),
-                        LeafBox::Exact([xm, y0, x1, y1]),
-                    ]
-                }
-                std::cmp::Ordering::Less => {
-                    let ym = y0 + (h >> 1);
-                    vec![
-                        LeafBox::Exact([x0, y0, x1, ym]),
-                        LeafBox::Exact([x0, ym, x1, y1]),
-                    ]
-                }
-                std::cmp::Ordering::Equal => {
-                    let xm = x0 + (w >> 1);
-                    let ym = y0 + (h >> 1);
-                    vec![
-                        LeafBox::Exact([x0, y0, xm, ym]),
-                        LeafBox::Exact([xm, y0, x1, ym]),
-                        LeafBox::Exact([x0, ym, xm, y1]),
-                        LeafBox::Exact([xm, ym, x1, y1]),
-                    ]
-                }
-            }
+    let [x0, y0, x1, y1] = b;
+    let w = x1 - x0;
+    let h = y1 - y0;
+    match w.cmp(&h) {
+        std::cmp::Ordering::Greater => {
+            let xm = x0 + (w >> 1);
+            vec![[x0, y0, xm, y1], [xm, y0, x1, y1]]
         }
-        LeafBox::Float([x0, y0, x1, y1]) => {
-            let w = x1 - x0;
-            let h = y1 - y0;
-            if w > h {
-                let xm = (x0 + x1) * 0.5;
-                vec![
-                    LeafBox::Float([x0, y0, xm, y1]),
-                    LeafBox::Float([xm, y0, x1, y1]),
-                ]
-            } else if h > w {
-                let ym = (y0 + y1) * 0.5;
-                vec![
-                    LeafBox::Float([x0, y0, x1, ym]),
-                    LeafBox::Float([x0, ym, x1, y1]),
-                ]
-            } else {
-                let xm = (x0 + x1) * 0.5;
-                let ym = (y0 + y1) * 0.5;
-                vec![
-                    LeafBox::Float([x0, y0, xm, ym]),
-                    LeafBox::Float([xm, y0, x1, ym]),
-                    LeafBox::Float([x0, ym, xm, y1]),
-                    LeafBox::Float([xm, ym, x1, y1]),
-                ]
-            }
+        std::cmp::Ordering::Less => {
+            let ym = y0 + (h >> 1);
+            vec![[x0, y0, x1, ym], [x0, ym, x1, y1]]
+        }
+        std::cmp::Ordering::Equal => {
+            let xm = x0 + (w >> 1);
+            let ym = y0 + (h >> 1);
+            vec![
+                [x0, y0, xm, ym],
+                [xm, y0, x1, ym],
+                [x0, ym, xm, y1],
+                [xm, ym, x1, y1],
+            ]
         }
     }
 }
 
 fn box_can_subdivide(b: LeafBox, space: &CoordSpace) -> bool {
-    match b {
-        LeafBox::Exact([x0, y0, x1, y1]) => {
-            let sh = space.scale_shift.expect("exact scale");
-            let max_s = (x1 - x0).max(y1 - y0);
-            // Guaranteed separated once span < 0.5 nm (`1 << (sh - 1)`).
-            max_s >= (1i128 << (sh - 1))
-        }
-        LeafBox::Float([x0, y0, x1, y1]) => (x1 - x0).max(y1 - y0) >= 0.5,
-    }
+    let [x0, y0, x1, y1] = b;
+    let max_s = (x1 - x0).max(y1 - y0);
+    // Guaranteed separated once span < 0.5 nm (`1 << (scale_shift - 1)`).
+    max_s >= (1i128 << (space.scale_shift - 1))
 }
 
 fn check_no_size_live_cells(
@@ -1936,24 +1593,19 @@ fn bisect_no_size_multi_pins(
     let mut hit = Vec::new();
     loop {
         let mut to_split: Vec<usize> = Vec::new();
-        for (idx, &b) in boxes.iter().enumerate() {
-            if !box_can_subdivide(b, space) {
+        for (idx, &[x0, y0, x1, y1]) in boxes.iter().enumerate() {
+            if !box_can_subdivide([x0, y0, x1, y1], space) {
                 continue;
             }
             hit.clear();
-            match b {
-                LeafBox::Exact([x0, y0, x1, y1]) => {
-                    let sh = space.scale_shift.expect("exact scale");
-                    features
-                        .pin_bvh
-                        .collect_in_closed_scaled(x0, y0, x1, y1, sh - 1, &mut hit);
-                }
-                LeafBox::Float(q) => {
-                    features
-                        .pin_bvh
-                        .collect_in_closed_f64(&q, true, space, &mut hit);
-                }
-            }
+            features.pin_bvh.collect_in_closed_scaled(
+                x0,
+                y0,
+                x1,
+                y1,
+                space.scale_shift - 1,
+                &mut hit,
+            );
             if hit.len() >= 2 {
                 to_split.push(idx);
             }
@@ -1962,7 +1614,7 @@ fn bisect_no_size_multi_pins(
             return Ok(boxes);
         }
         for &idx in &to_split {
-            ensure_even_span(&mut boxes, space, idx);
+            ensure_even_span(&mut boxes, space, idx).map_err(MeshError::Raised)?;
         }
         let split_set: HashSet<usize> = to_split.into_iter().collect();
         let mut live = boxes.len();
@@ -1996,7 +1648,7 @@ fn split_marked_no_size_slots(
     work_left: &mut usize,
 ) -> Result<(), MeshError> {
     for &idx in marked {
-        ensure_even_span_slots(slots, space, idx);
+        ensure_even_span_slots(slots, space, idx).map_err(MeshError::Raised)?;
     }
     let mut replacement: HashMap<usize, Vec<usize>> = HashMap::with_capacity(marked.len());
     let mut affected_faces: BTreeSet<usize> = BTreeSet::new();
@@ -2049,7 +1701,6 @@ fn isolate_no_size_pin_faces(
     boxes: Vec<LeafBox>,
     space: &mut CoordSpace,
     features: &PieceFeatures,
-    h_fine: f64,
     aspect: f64,
     most: usize,
     allocated: &mut usize,
@@ -2111,9 +1762,8 @@ fn isolate_no_size_pin_faces(
                     features,
                     face,
                     pin,
-                    h_fine,
+                    None,
                     aspect,
-                    false,
                     work_left,
                 )? {
                     has_unshorted = true;
@@ -2155,22 +1805,11 @@ fn isolate_no_size_pin_faces(
 
 fn build_no_size_refinement(
     features: &PieceFeatures,
-    h_fine: f64,
     aspect: f64,
     most: usize,
     isolation_work_left: &mut usize,
 ) -> Result<BuiltQuadtree, MeshError> {
-    let w = i128::from(features.bound.x1) - i128::from(features.bound.x0);
-    let h = i128::from(features.bound.y1) - i128::from(features.bound.y0);
-    let mut space = if w
-        .max(h)
-        .checked_shl(2)
-        .is_some_and(|v| v <= MAX_EXACT_SCALED_MAG)
-    {
-        CoordSpace::new_exact(features.bound, 2)
-    } else {
-        CoordSpace::new_float(features.bound)
-    };
+    let mut space = CoordSpace::new_exact(features.bound, 2);
     let boxes = initial_no_size_subrects(&space, features, most, isolation_work_left)?;
     let mut allocated = boxes.len();
     let boxes = bisect_no_size_multi_pins(boxes, &mut space, features, most, &mut allocated)?;
@@ -2178,7 +1817,6 @@ fn build_no_size_refinement(
         boxes,
         &mut space,
         features,
-        h_fine,
         aspect,
         most,
         &mut allocated,
@@ -2188,8 +1826,7 @@ fn build_no_size_refinement(
     Ok(BuiltQuadtree {
         space,
         leaves: boxes,
-        use_sliver_floor: false,
-        h_fine,
+        h_fine: None,
         aspect,
         odd_pin_x_flanks,
         odd_pin_y_flanks,
@@ -2197,13 +1834,13 @@ fn build_no_size_refinement(
 }
 
 /// Builds the locally refined, width-adaptive, 2:1-balanced quadtree (or the
-/// no-size-refinement decomposition when `h_fine < 0.0` or `h_fine` is
-/// infinite) for one connected piece.
+/// no-size-refinement decomposition when `h_fine` is `None`) for one connected
+/// piece in exact scaled `i128` coordinates.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn build_quadtree(
     union: &PieceUnion,
     features: &PieceFeatures,
-    h_fine: f64,
+    h_fine: Option<Dyadic>,
     aspect: f64,
     most: usize,
     coarse_log2: u8,
@@ -2226,23 +1863,20 @@ pub(crate) fn build_quadtree(
 fn build_quadtree_with_isolation_work(
     union: &PieceUnion,
     features: &PieceFeatures,
-    h_fine: f64,
+    h_fine: Option<Dyadic>,
     aspect: f64,
     most: usize,
     coarse_log2: u8,
     anchor: Option<RootAnchorOverride>,
     isolation_work_left: &mut usize,
 ) -> Result<BuiltQuadtree, MeshError> {
-    let w = i128::from(union.bound.x1) - i128::from(union.bound.x0);
-    let h = i128::from(union.bound.y1) - i128::from(union.bound.y0);
-    let max_span = w.max(h);
-    validate_size_and_aspect(max_span, h_fine, aspect).map_err(MeshError::Raised)?;
+    validate_aspect(aspect).map_err(MeshError::Raised)?;
 
-    if h_fine < 0.0 || h_fine.is_infinite() {
-        return build_no_size_refinement(features, h_fine, aspect, most, isolation_work_left);
-    }
+    let Some(dyadic) = h_fine else {
+        return build_no_size_refinement(features, aspect, most, isolation_work_left);
+    };
 
-    let lb = strip_cell_lower_bound(union, h_fine, coarse_log2);
+    let lb = strip_cell_lower_bound(union, dyadic, coarse_log2);
     if lb > most as f64 {
         return Err(MeshError::Memory(MeshMemoryError::Cells {
             most,
@@ -2255,7 +1889,7 @@ fn build_quadtree_with_isolation_work(
     }
 
     let mut frame =
-        QuadtreeFrame::new(union.bound, h_fine, coarse_log2, anchor).map_err(MeshError::Raised)?;
+        QuadtreeFrame::new(union.bound, dyadic, coarse_log2, anchor).map_err(MeshError::Raised)?;
     let mut allocated = 0usize;
     let leaves = top_down_leaves(&frame, features, &mut allocated)?;
     let leaves = refine_pin_exit_leaves(&mut frame, leaves, features, &mut allocated)?;
@@ -2280,8 +1914,7 @@ fn build_quadtree_with_isolation_work(
     Ok(BuiltQuadtree {
         space: frame.space,
         leaves: leaf_boxes,
-        use_sliver_floor: true,
-        h_fine,
+        h_fine: Some(dyadic),
         aspect,
         odd_pin_x_flanks,
         odd_pin_y_flanks,

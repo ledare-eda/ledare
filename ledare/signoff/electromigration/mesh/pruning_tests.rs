@@ -7,7 +7,8 @@ use geometry::Rect;
 
 use crate::Raised;
 use crate::mesh::{
-    DiagonalBudget, LayerSections, MOST_CELLS, OrthoBudget, Run, Span, meshed, meshed_raw_for_test,
+    DiagonalBudget, LayerSections, MOST_CELLS, MeshSize, OrthoBudget, Run, Span, meshed,
+    meshed_raw_for_test,
 };
 
 fn rect(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
@@ -15,7 +16,7 @@ fn rect(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
 }
 
 fn diagonals_of(rects: &[Rect]) -> Vec<Span> {
-    meshed(rects, 280.0, 3.0, &[], MOST_CELLS)
+    meshed(rects, MeshSize::int(280), 3.0, &[], MOST_CELLS)
         .expect("meshed")
         .sections
         .into_iter()
@@ -42,7 +43,7 @@ fn diagonal_falling_and_rising_corner_overlaps() {
     );
     let rising_mesh = meshed(
         &[rect(0, 9700, 10000, 11200), rect(9700, 0, 11200, 10000)],
-        280.0,
+        MeshSize::int(280),
         3.0,
         &[],
         MOST_CELLS,
@@ -147,7 +148,7 @@ fn diagonal_cross_junction_and_comb_pruning() {
         rect(500, -4900, 1500, -4700),
         rect(500, 4700, 1500, 4900),
     ];
-    let cross_diags: Vec<Span> = meshed(&cross, 500.0, 2.0, &cross_cuts, MOST_CELLS)
+    let cross_diags: Vec<Span> = meshed(&cross, MeshSize::int(500), 2.0, &cross_cuts, MOST_CELLS)
         .unwrap()
         .sections
         .into_iter()
@@ -202,7 +203,14 @@ fn pruning_uses_portable_hypot_length() {
         rect(-1_000_000_000_000_000, dy - native_hypot_len, dx, dy),
         rect(0, 0, dx + 6_000_000_000_000_000, dy + 6_000_000_000_000_000),
     ];
-    let kept = meshed(&kept_rects, 1e17, 100.0, &[], MOST_CELLS).expect("meshed");
+    let kept = meshed(
+        &kept_rects,
+        MeshSize::int(100_000_000_000_000_000),
+        100.0,
+        &[],
+        MOST_CELLS,
+    )
+    .expect("meshed");
     let kept_diags: Vec<Span> = kept
         .sections
         .iter()
@@ -215,7 +223,14 @@ fn pruning_uses_portable_hypot_length() {
         rect(-1_000_000_000_000_000, dy - reported_len, dx, dy),
         rect(0, 0, dx + 6_000_000_000_000_000, dy + 6_000_000_000_000_000),
     ];
-    let pruned = meshed(&pruned_rects, 1e17, 100.0, &[], MOST_CELLS).expect("meshed");
+    let pruned = meshed(
+        &pruned_rects,
+        MeshSize::int(100_000_000_000_000_000),
+        100.0,
+        &[],
+        MOST_CELLS,
+    )
+    .expect("meshed");
     let pruned_diags: Vec<Span> = pruned
         .sections
         .iter()
@@ -235,7 +250,7 @@ fn diagonal_discovery_respects_zero_step_budget() {
     };
     let res = meshed_raw_for_test(
         &[rect(0, 0, 100_000, 2), rect(50_000, 1, 100_000, 4)],
-        100_000.0,
+        MeshSize::int(100_000),
         3.0,
         &[],
         &[],
@@ -260,7 +275,7 @@ fn kcl_pruning_is_isolated_from_diagonal_budget() {
     let mut disc_budget = DiagonalBudget::default();
     let raw = meshed_raw_for_test(
         &prunable_corner,
-        200.0,
+        MeshSize::int(200),
         2.0,
         &[],
         &[],

@@ -7,7 +7,7 @@ fn rect(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
     Rect { x0, y0, x1, y1 }
 }
 
-fn mesh_of(rects: &[Rect], size: f64, aspect: f64, cuts: &[Rect]) -> Mesh {
+fn mesh_of(rects: &[Rect], size: MeshSize, aspect: f64, cuts: &[Rect]) -> Mesh {
     meshed(rects, size, aspect, cuts, MOST_CELLS).expect("meshed")
 }
 
@@ -50,7 +50,7 @@ fn rules() -> Rules {
 /// A cell's edge is `x + w * s / p`, in that order: `w * (s / p)` differs.
 #[test]
 fn a_cell_s_edges_are_in_the_python_s_order() {
-    let mesh = mesh_of(&[rect(0, 0, 7, 1)], f64::INFINITY, 3.0, &[]);
+    let mesh = mesh_of(&[rect(0, 0, 7, 1)], MeshSize::Unbounded, 3.0, &[]);
     assert_eq!(mesh.cells.len(), 3);
     let third = f64::from_bits(0x4002_aaaa_aaaa_aaab);
     assert_eq!(mesh.cells[0][2], third);
@@ -221,8 +221,9 @@ fn its_cells_tile_the_metal_within_their_bounds() {
         rect(3000, 385, 6000, 1400),
     ];
     let coarse_mult = (1u64 << mesh::QUADTREE_COARSE_LOG2) as f64;
-    for (size, aspect) in [(280.0, 3.0), (140.0, 1.5)] {
-        let mesh = mesh_of(&rects, size, aspect, &[]);
+    for (size_nm, aspect) in [(280u64, 3.0), (140, 1.5)] {
+        let size = size_nm as f64;
+        let mesh = mesh_of(&rects, MeshSize::int(size_nm), aspect, &[]);
         let area: f64 = (mesh.cells.iter())
             .map(|[x0, y0, x1, y1]| (x1 - x0) * (y1 - y0))
             .sum();
@@ -246,7 +247,7 @@ fn its_cells_tile_the_metal_within_their_bounds() {
 /// is, and what a rectangle overlaps.
 #[test]
 fn a_wires_cells_faces_and_cross_sections() {
-    let found = mesh_of(&[rect(0, 0, 1000, 200)], 250.0, 3.0, &[]);
+    let found = mesh_of(&[rect(0, 0, 1000, 200)], MeshSize::int(250), 3.0, &[]);
     let mut expected_cells: Vec<[f64; 4]> = Vec::new();
     for x in [0.0, 250.0, 500.0, 750.0] {
         for y in [0.0, 100.0] {
@@ -309,7 +310,7 @@ fn a_wires_cells_faces_and_cross_sections() {
 #[test]
 fn a_cuts_edges_clip_cells_within_the_metal() {
     let cuts = [rect(-100, 50, 100, 150), rect(1500, 0, 1700, 200)];
-    let found = mesh_of(&[rect(0, 0, 1000, 200)], f64::INFINITY, 3.0, &cuts);
+    let found = mesh_of(&[rect(0, 0, 1000, 200)], MeshSize::Unbounded, 3.0, &cuts);
     let xs: std::collections::BTreeSet<u64> = found
         .cells
         .iter()
@@ -333,7 +334,7 @@ fn a_cuts_edges_clip_cells_within_the_metal() {
 
 #[test]
 fn a_long_block_is_split_along_its_length() {
-    let found = mesh_of(&[rect(0, 0, 1000, 200)], f64::INFINITY, 3.0, &[]);
+    let found = mesh_of(&[rect(0, 0, 1000, 200)], MeshSize::Unbounded, 3.0, &[]);
     assert_eq!(
         found.cells,
         vec![[0.0, 0.0, 500.0, 200.0], [500.0, 0.0, 1000.0, 200.0]]
@@ -362,7 +363,7 @@ fn a_cross_section_runs_from_edge_to_edge() {
         low,
         high,
     };
-    let wide = mesh_of(&[rect(0, 0, 1000, 800)], 500.0, 3.0, &[]);
+    let wide = mesh_of(&[rect(0, 0, 1000, 800)], MeshSize::int(500), 3.0, &[]);
     assert_eq!(
         spans(&wide),
         vec![axis(Axis::X, 500.0, 0, 800), axis(Axis::Y, 400.0, 0, 1000)]
@@ -370,7 +371,7 @@ fn a_cross_section_runs_from_edge_to_edge() {
     assert!(wide.sections.iter().all(|s| s.faces.len() == 2));
     let apart = mesh_of(
         &[rect(0, 0, 1000, 200), rect(0, 400, 1000, 600)],
-        500.0,
+        MeshSize::int(500),
         3.0,
         &[],
     );
@@ -380,7 +381,7 @@ fn a_cross_section_runs_from_edge_to_edge() {
     );
     let corner = mesh_of(
         &[rect(0, 0, 1000, 200), rect(800, 0, 1000, 1000)],
-        5000.0,
+        MeshSize::int(5000),
         3.0,
         &[],
     );
@@ -544,51 +545,55 @@ fn a_cut_across_two_shapes() {
 // Past 2^53 nm, where grid lines round together: what the Python's
 // arithmetic raised, raised before anything is allocated.
 
-fn infinity() -> Raised {
-    Raised::Overflow("cannot convert float infinity to integer".to_string())
-}
-
 /// Lines that round to one float in world coordinates collapse a cell's edges
 /// and are refused with `Overflow`.
 #[test]
 fn a_rectangle_of_no_width_raises_as_math_ceil_did() {
     let at = 1i64 << 60;
-    let found = meshed(&[rect(at, 0, at + 1024, 1000)], 1.0, 3.0, &[], MOST_CELLS);
+    let found = meshed(
+        &[rect(at, 0, at + 1024, 1000)],
+        MeshSize::UNIT,
+        3.0,
+        &[],
+        MOST_CELLS,
+    );
     assert!(
         matches!(found, Err(Raised::Overflow(ref msg)) if msg.contains("fall or collapse")),
         "{found:?}"
     );
     // Its height across, the same.
-    let found = meshed(&[rect(0, at, 1000, at + 1024)], 1.0, 3.0, &[], MOST_CELLS);
+    let found = meshed(
+        &[rect(0, at, 1000, at + 1024)],
+        MeshSize::UNIT,
+        3.0,
+        &[],
+        MOST_CELLS,
+    );
     assert!(
         matches!(found, Err(Raised::Overflow(ref msg)) if msg.contains("fall or collapse")),
         "{found:?}"
     );
 }
 
-/// A non-finite span/size quotient, NaN, or zero size raises with the same
-/// error kinds; a negative size refines nothing.
+/// An exact dyadic shift beyond exact headroom raises `Overflow`, NaN aspect
+/// raises `Value`, and `MeshSize::Unbounded` refines nothing by size.
 #[test]
-fn a_count_of_lines_raises_as_the_python_did() {
+fn exact_mesh_size_bounds_and_unbounded_behavior() {
     let piece = [rect(0, 0, 10, 10)];
-    assert_eq!(
-        meshed(&piece, 1e-310, 3.0, &[], MOST_CELLS).map(|_| ()),
-        Err(infinity())
-    );
-    assert_eq!(
-        meshed(&piece, f64::NAN, 3.0, &[], MOST_CELLS).map(|_| ()),
-        Err(Raised::Value(
-            "cannot convert float NaN to integer".to_string()
-        ))
-    );
-    for size in [0.0, -0.0] {
-        assert_eq!(
-            meshed(&piece, size, 3.0, &[], MOST_CELLS).map(|_| ()),
-            Err(Raised::ZeroDivision("float division by zero".to_string()))
-        );
-    }
-    let neg = meshed(&piece, -1.0, 3.0, &[], MOST_CELLS).expect("negative size");
-    assert_eq!(neg.cells, vec![[0.0, 0.0, 10.0, 10.0]]);
+    let tiny = MeshSize::Dyadic {
+        num: std::num::NonZeroU64::new(1).expect("nonzero"),
+        shift: 200,
+    };
+    assert!(matches!(
+        meshed(&piece, tiny, 3.0, &[], MOST_CELLS),
+        Err(Raised::Overflow(_))
+    ));
+    assert!(matches!(
+        meshed(&piece, MeshSize::UNIT, f64::NAN, &[], MOST_CELLS),
+        Err(Raised::Value(_))
+    ));
+    let unbounded = meshed(&piece, MeshSize::Unbounded, 3.0, &[], MOST_CELLS).expect("unbounded");
+    assert_eq!(unbounded.cells, vec![[0.0, 0.0, 10.0, 10.0]]);
 }
 
 /// Counts past the bounds are refused before anything is allocated: quadtree
@@ -600,32 +605,44 @@ fn counts_past_the_bounds_raise_a_memory_error() {
     }
     assert!(memory(meshed(
         &[rect(0, 0, 1 << 40, 10)],
-        1.0,
+        MeshSize::UNIT,
         3.0,
         &[],
         MOST_CELLS
     )));
-    let grid = meshed(&[rect(0, 0, 1 << 15, 1 << 16)], 1.0, 3.0, &[], MOST_CELLS);
+    let grid = meshed(
+        &[rect(0, 0, 1 << 15, 1 << 16)],
+        MeshSize::UNIT,
+        3.0,
+        &[],
+        MOST_CELLS,
+    );
     assert!(memory(grid));
     let tall = meshed(
         &[rect(0, 0, 1, 1_000_000_000)],
-        f64::INFINITY,
+        MeshSize::Unbounded,
         3.0,
         &[],
         MOST_CELLS,
     );
     assert!(memory(tall));
     // The cells left to the cell's other nets bound each mesh.
-    let few = meshed(&[rect(0, 0, 1000, 100)], f64::INFINITY, 3.0, &[], 3);
+    let few = meshed(&[rect(0, 0, 1000, 100)], MeshSize::Unbounded, 3.0, &[], 3);
     assert!(memory(few));
-    assert!(meshed(&[rect(0, 0, 1000, 100)], f64::INFINITY, 3.0, &[], 4).is_ok());
+    assert!(meshed(&[rect(0, 0, 1000, 100)], MeshSize::Unbounded, 3.0, &[], 4).is_ok());
 }
 
 /// A negative aspect, which no caller passes and of which the Python made
 /// blocks of no cells, is refused.
 #[test]
 fn a_negative_aspect_is_refused() {
-    let found = meshed(&[rect(0, 0, 1000, 100)], 1e12, -1.0, &[], MOST_CELLS);
+    let found = meshed(
+        &[rect(0, 0, 1000, 100)],
+        MeshSize::int(1_000_000_000_000),
+        -1.0,
+        &[],
+        MOST_CELLS,
+    );
     assert!(matches!(found, Err(Raised::Value(_))));
 }
 
@@ -640,7 +657,7 @@ fn a_piece_of_no_cell_raises_an_index_error() {
             Vec::new(),
         ),
         &rules(),
-        1e9,
+        MeshSize::int(1_000_000_000),
         MESH_ASPECT,
         None,
     );
@@ -665,7 +682,7 @@ fn a_cut_grown_past_64_bits_raises_as_rect_grown_did() {
             Vec::new(),
         ),
         &rules(),
-        1e9,
+        MeshSize::int(1_000_000_000),
         MESH_ASPECT,
         None,
     );
@@ -687,7 +704,14 @@ fn a_pin_s_end_past_64_bits_raises_as_rect_did() {
         rect: rect(x0, 0, x1, 2),
     };
     let c = cell(vec![shape("m1", rect(x0, 0, x1, 4096), "a")], vec![pin]);
-    let found = networks(&c, &rules(), 1e9, MESH_ASPECT, None).expect("exact pin lookup succeeds");
+    let found = networks(
+        &c,
+        &rules(),
+        MeshSize::int(1_000_000_000),
+        MESH_ASPECT,
+        None,
+    )
+    .expect("exact pin lookup succeeds");
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].pins.len(), 1);
 
@@ -704,7 +728,7 @@ fn a_pin_s_end_past_64_bits_raises_as_rect_did() {
         c.pins.iter().collect(),
         &test_rules,
         &implants,
-        1e9,
+        MeshSize::int(1_000_000_000),
         MESH_ASPECT,
         Vec::new(),
         LayerSections::CurrentDensity(1.0),
@@ -826,13 +850,21 @@ pub(crate) fn peak_of<T>(f: impl FnOnce() -> T) -> (T, usize) {
 /// extreme aspect splits refuse without allocating large buffers.
 #[test]
 fn a_count_is_refused_before_what_it_counts_is_allocated() {
-    let (grid, held) = peak_of(|| meshed(&[rect(0, 0, 1 << 25, 33)], 1.0, 3.0, &[], MOST_CELLS));
+    let (grid, held) = peak_of(|| {
+        meshed(
+            &[rect(0, 0, 1 << 25, 33)],
+            MeshSize::UNIT,
+            3.0,
+            &[],
+            MOST_CELLS,
+        )
+    });
     assert!(matches!(grid, Err(Raised::Memory(_))), "{grid:?}");
     assert!(held < 64 << 10, "{held} bytes");
     let (tall, held) = peak_of(|| {
         meshed(
             &[rect(0, 0, 1, 1_000_000_000)],
-            f64::INFINITY,
+            MeshSize::Unbounded,
             3.0,
             &[],
             MOST_CELLS,
@@ -840,33 +872,47 @@ fn a_count_is_refused_before_what_it_counts_is_allocated() {
     });
     assert!(matches!(tall, Err(Raised::Memory(_))), "{tall:?}");
     assert!(held < 64 << 10, "{held} bytes");
-    let (long, held) = peak_of(|| meshed(&[rect(0, 0, 1 << 40, 10)], 1.0, 3.0, &[], MOST_CELLS));
+    let (long, held) = peak_of(|| {
+        meshed(
+            &[rect(0, 0, 1 << 40, 10)],
+            MeshSize::UNIT,
+            3.0,
+            &[],
+            MOST_CELLS,
+        )
+    });
     assert!(matches!(long, Err(Raised::Memory(_))), "{long:?}");
     assert!(held < 64 << 10, "{held} bytes");
     // A mesh that passes holds what it makes.
-    let (fine, held) = peak_of(|| meshed(&[rect(0, 0, 100_000, 20)], 10.0, 3.0, &[], MOST_CELLS));
+    let (fine, held) = peak_of(|| {
+        meshed(
+            &[rect(0, 0, 100_000, 20)],
+            MeshSize::int(10),
+            3.0,
+            &[],
+            MOST_CELLS,
+        )
+    });
     let n_cells = fine.expect("meshed").cells.len();
     assert!(n_cells >= 10_000, "expected >= 10_000 cells, got {n_cells}");
     assert!(held > n_cells * 32, "{held} bytes");
 }
 
-/// A negative aspect's refusal comes after the size's errors, which keep
-/// the Python's precedence.
+/// A negative aspect's refusal comes after an exact cell-size headroom
+/// overflow.
 #[test]
 fn the_size_s_errors_come_before_a_negative_aspect_s() {
     let piece = [rect(0, 0, 1000, 100)];
-    assert_eq!(
-        meshed(&piece, 0.0, -1.0, &[], MOST_CELLS).map(|_| ()),
-        Err(Raised::ZeroDivision("float division by zero".to_string()))
-    );
-    assert_eq!(
-        meshed(&piece, f64::NAN, -1.0, &[], MOST_CELLS).map(|_| ()),
-        Err(Raised::Value(
-            "cannot convert float NaN to integer".to_string()
-        ))
-    );
+    let tiny = MeshSize::Dyadic {
+        num: std::num::NonZeroU64::new(1).expect("nonzero"),
+        shift: 200,
+    };
     assert!(matches!(
-        meshed(&piece, 1e12, -1.0, &[], MOST_CELLS),
+        meshed(&piece, tiny, -1.0, &[], MOST_CELLS),
+        Err(Raised::Overflow(_))
+    ));
+    assert!(matches!(
+        meshed(&piece, MeshSize::int(1_000_000_000_000), -1.0, &[], MOST_CELLS),
         Err(Raised::Value(words)) if words.contains("aspect")
     ));
 }
@@ -948,7 +994,14 @@ fn many_disjoint_pinned_pieces_avoid_quadratic_obstacle_scans() {
 #[test]
 fn sound_post_cut_pruning_rules_match_kcl_bounds() {
     let diag_spans = |shapes: Vec<Shape>| -> Vec<Span> {
-        let nets = networks(&cell(shapes, Vec::new()), &rules(), 1.0, 3.0, None).expect("networks");
+        let nets = networks(
+            &cell(shapes, Vec::new()),
+            &rules(),
+            MeshSize::UNIT,
+            3.0,
+            None,
+        )
+        .expect("networks");
         nets[0]
             .sections
             .iter()
@@ -1041,9 +1094,10 @@ fn networks_without_sections_matches_full_networks_bit_for_bit() {
         rect(600, 300, 1200, 900),
     ];
     let cuts = [rect(100, 100, 200, 200), rect(1700, 1100, 1800, 1200)];
-    let full_mesh = meshed(&rects, 250.0, 3.0, &cuts, MOST_CELLS).expect("full mesh");
+    let full_mesh = meshed(&rects, MeshSize::int(250), 3.0, &cuts, MOST_CELLS).expect("full mesh");
     let no_sec_mesh =
-        mesh::meshed_with_sections(&rects, 250.0, 3.0, &cuts, MOST_CELLS, false).expect("mesh");
+        mesh::meshed_with_sections(&rects, MeshSize::int(250), 3.0, &cuts, MOST_CELLS, false)
+            .expect("mesh");
     assert!(!full_mesh.sections.is_empty());
     assert!(no_sec_mesh.sections.is_empty());
     assert_eq!(no_sec_mesh.origin, full_mesh.origin);
@@ -1177,7 +1231,7 @@ fn builder_budgets_poly_end_remapping_and_diagonal_sorting() {
         Vec::new(),
         &poly_rules,
         &implants,
-        5.0,
+        MeshSize::int(5),
         3.0,
         Vec::new(),
         LayerSections::KeepAllDiagonals,
@@ -1213,7 +1267,7 @@ fn builder_budgets_poly_end_remapping_and_diagonal_sorting() {
         Vec::new(),
         &poly_rules,
         &implants,
-        5.0,
+        MeshSize::int(5),
         3.0,
         Vec::new(),
         LayerSections::KeepAllDiagonals,
@@ -1243,7 +1297,7 @@ fn builder_budgets_poly_end_remapping_and_diagonal_sorting() {
         Vec::new(),
         &poly_rules,
         &implants,
-        5.0,
+        MeshSize::int(5),
         3.0,
         Vec::new(),
         LayerSections::KeepAllDiagonals,
@@ -1279,8 +1333,8 @@ fn fallback_min_width_past_2_to_53_is_invariant_to_buried_and_split_rects() {
             rects.iter().map(|&r| shape("m1", r, "a")).collect(),
             Vec::new(),
         );
-        let mut nets =
-            networks(&c, &no_min_rules, 1.0, 3.0, None).expect("networks should succeed");
+        let mut nets = networks(&c, &no_min_rules, MeshSize::UNIT, 3.0, None)
+            .expect("networks should succeed");
         assert_eq!(nets.len(), 1);
         nets.pop().expect("one network")
     };
@@ -1340,8 +1394,14 @@ fn sparse_l_rail_and_corridor_networks_build_cleanly() {
         l_rail.push(shape("m1", rect(t, 100, t + 100, 200), "a"));
         l_rail.push(shape("m1", rect(100, t, 200, t + 100), "a"));
     }
-    let built_l = networks(&cell(l_rail, Vec::new()), &rules(), 1.0, 3.0, None)
-        .expect("sparse L-rail networks");
+    let built_l = networks(
+        &cell(l_rail, Vec::new()),
+        &rules(),
+        MeshSize::UNIT,
+        3.0,
+        None,
+    )
+    .expect("sparse L-rail networks");
     assert_eq!(built_l.len(), 1);
     assert_eq!(built_l[0].nodes, 24_603);
     assert!(
@@ -1361,8 +1421,14 @@ fn sparse_l_rail_and_corridor_networks_build_cleanly() {
         inv_l.push(shape("m1", rect(t, v + 100, t + 100, v + 200), "a"));
         inv_l.push(shape("m1", rect(v + 100, t, v + 200, t + 100), "a"));
     }
-    let built_inv =
-        networks(&cell(inv_l, Vec::new()), &rules(), 1.0, 3.0, None).expect("n=500 networks");
+    let built_inv = networks(
+        &cell(inv_l, Vec::new()),
+        &rules(),
+        MeshSize::UNIT,
+        3.0,
+        None,
+    )
+    .expect("n=500 networks");
     assert_eq!(built_inv.len(), 1);
     assert_eq!(built_inv[0].nodes, 3_005);
     assert!(
@@ -1385,8 +1451,14 @@ fn sparse_l_rail_and_corridor_networks_build_cleanly() {
     corridor.push(shape("m1", rect(200, y, 300, y + 100), "a"));
     corridor.push(shape("m1", rect(0, y + 100, 300, y + 200), "a"));
     corridor.push(shape("m1", rect(0, y + 200, 100, y + 300), "a"));
-    let built_corridor =
-        networks(&cell(corridor, Vec::new()), &rules(), 1.0, 3.0, None).expect("corridor networks");
+    let built_corridor = networks(
+        &cell(corridor, Vec::new()),
+        &rules(),
+        MeshSize::UNIT,
+        3.0,
+        None,
+    )
+    .expect("corridor networks");
     assert_eq!(built_corridor.len(), 1);
     assert_eq!(built_corridor[0].nodes, 72_010);
     assert!(
@@ -1410,9 +1482,9 @@ fn nested_and_comb_past_2_to_53_networks_match_without_sections() {
         .map(|k| shape("m1", rect(b + k, k, b + 800 - k, 800 - k), "a"))
         .collect();
     let nested_cell = cell(nested, Vec::new());
-    let without = networks_without_sections(&nested_cell, &no_min_rules, 1.0, 3.0, None)
+    let without = networks_without_sections(&nested_cell, &no_min_rules, MeshSize::UNIT, 3.0, None)
         .expect("networks_without_sections on 400 nested rects");
-    let with = networks(&nested_cell, &no_min_rules, 1.0, 3.0, None)
+    let with = networks(&nested_cell, &no_min_rules, MeshSize::UNIT, 3.0, None)
         .expect("networks on 400 nested rects");
     assert_eq!(without.len(), 1);
     assert_eq!(with.len(), 1);
@@ -1437,13 +1509,30 @@ fn nested_and_comb_past_2_to_53_networks_match_without_sections() {
     }
     let bare_cell = cell(bare_comb, Vec::new());
     let buried_cell = cell(buried_comb, Vec::new());
-    let bare_net = networks(&bare_cell, &no_min_rules, 100_000.0, f64::INFINITY, None)
-        .expect("bare comb networks");
-    let buried_net = networks(&buried_cell, &no_min_rules, 100_000.0, f64::INFINITY, None)
-        .expect("buried comb networks");
-    let buried_no_sec =
-        networks_without_sections(&buried_cell, &no_min_rules, 100_000.0, f64::INFINITY, None)
-            .expect("buried comb networks_without_sections");
+    let bare_net = networks(
+        &bare_cell,
+        &no_min_rules,
+        MeshSize::int(100_000),
+        f64::INFINITY,
+        None,
+    )
+    .expect("bare comb networks");
+    let buried_net = networks(
+        &buried_cell,
+        &no_min_rules,
+        MeshSize::int(100_000),
+        f64::INFINITY,
+        None,
+    )
+    .expect("buried comb networks");
+    let buried_no_sec = networks_without_sections(
+        &buried_cell,
+        &no_min_rules,
+        MeshSize::int(100_000),
+        f64::INFINITY,
+        None,
+    )
+    .expect("buried comb networks_without_sections");
     assert_eq!(buried_net[0].a, bare_net[0].a);
     assert_eq!(buried_net[0].b, bare_net[0].b);
     assert_eq!(buried_net[0].sections, bare_net[0].sections);
@@ -1458,8 +1547,13 @@ fn nested_and_comb_past_2_to_53_networks_match_without_sections() {
 #[test]
 fn memory_diagnostics_include_piece_context_counts_and_top_contributors() {
     // Standalone `meshed` pre-allocation strip bound reports cell count, bbox, shape/cut counts.
-    let Err(Raised::Memory(msg_x)) = meshed(&[rect(0, 0, 1 << 30, 100)], 1.0, 3.0, &[], MOST_CELLS)
-    else {
+    let Err(Raised::Memory(msg_x)) = meshed(
+        &[rect(0, 0, 1 << 30, 100)],
+        MeshSize::UNIT,
+        3.0,
+        &[],
+        MOST_CELLS,
+    ) else {
         panic!("expected x-span pre-allocation MemoryError");
     };
     assert!(
@@ -1469,8 +1563,13 @@ fn memory_diagnostics_include_piece_context_counts_and_top_contributors() {
             && msg_x.contains("1 shapes, 0 cuts"),
         "{msg_x}"
     );
-    let Err(Raised::Memory(msg_y)) = meshed(&[rect(0, 0, 100, 1 << 30)], 1.0, 3.0, &[], MOST_CELLS)
-    else {
+    let Err(Raised::Memory(msg_y)) = meshed(
+        &[rect(0, 0, 100, 1 << 30)],
+        MeshSize::UNIT,
+        3.0,
+        &[],
+        MOST_CELLS,
+    ) else {
         panic!("expected y-span pre-allocation MemoryError");
     };
     assert!(
@@ -1484,7 +1583,7 @@ fn memory_diagnostics_include_piece_context_counts_and_top_contributors() {
     // Standalone `meshed` diagonal finalization refusal includes cell and leaf counts.
     // Concave corners (800, 500) and (1000, 100) form an unpruned diagonal of width sqrt(200^2+400^2) < 500.
     let narrow_corner = [rect(0, 0, 1000, 500), rect(800, 100, 1800, 600)];
-    let corner_mesh = mesh_of(&narrow_corner, 100.0, 3.0, &[]);
+    let corner_mesh = mesh_of(&narrow_corner, MeshSize::int(100), 3.0, &[]);
     let corner_cells = format!("{} cells across ", corner_mesh.cells.len());
     let mut zero_diag = DiagonalBudget::with_limits(
         MOST_RAW_DIAGONALS,
@@ -1494,7 +1593,7 @@ fn memory_diagnostics_include_piece_context_counts_and_top_contributors() {
     );
     let Err(Raised::Memory(msg_standalone_diag)) = mesh::meshed_with_sections_and_budget(
         &narrow_corner,
-        100.0,
+        MeshSize::int(100),
         3.0,
         &[],
         MOST_CELLS,
@@ -1516,7 +1615,7 @@ fn memory_diagnostics_include_piece_context_counts_and_top_contributors() {
     // once leaf subdivision passes `most` during final cell emission.
     let Err(Raised::Memory(msg_prealloc)) = meshed(
         &[rect(0, 0, 1000, 100)],
-        f64::INFINITY,
+        MeshSize::Unbounded,
         3.0,
         &[rect(100, 10, 200, 90)],
         3,
@@ -1532,7 +1631,7 @@ fn memory_diagnostics_include_piece_context_counts_and_top_contributors() {
     );
     let Err(Raised::Memory(msg_cells)) = meshed(
         &[rect(0, 0, 1000, 100)],
-        f64::INFINITY,
+        MeshSize::Unbounded,
         3.0,
         &[rect(100, 10, 200, 90)],
         10,
@@ -1556,7 +1655,7 @@ fn memory_diagnostics_include_piece_context_counts_and_top_contributors() {
             Vec::new(),
         ),
         &unit_rules,
-        1.0,
+        MeshSize::UNIT,
         3.0,
         None,
     ) else {
@@ -1575,7 +1674,7 @@ fn memory_diagnostics_include_piece_context_counts_and_top_contributors() {
             Vec::new(),
         ),
         &rules(),
-        1.0,
+        MeshSize::UNIT,
         3.0,
         None,
     ) else {
@@ -1601,7 +1700,7 @@ fn memory_diagnostics_include_piece_context_counts_and_top_contributors() {
             Vec::new(),
         ),
         &elbow_rules,
-        1.0,
+        MeshSize::UNIT,
         20_000.0,
         None,
     ) else {
@@ -1622,7 +1721,7 @@ fn memory_diagnostics_include_piece_context_counts_and_top_contributors() {
             Vec::new(),
         ),
         &rules(),
-        1.0,
+        MeshSize::UNIT,
         3.0,
         None,
     ) else {
@@ -1659,7 +1758,7 @@ fn memory_diagnostics_include_piece_context_counts_and_top_contributors() {
     let Err(Stopped::Raised(Raised::Memory(msg_collect))) = each_network_with_budgets(
         &multi,
         &grid_rules,
-        1.0,
+        MeshSize::UNIT,
         3.0,
         None,
         LayerSections::CurrentDensity(1.0),
@@ -1699,7 +1798,7 @@ fn memory_diagnostics_include_piece_context_counts_and_top_contributors() {
     let Err(Stopped::Raised(Raised::Memory(msg_lead))) = each_network_with_budgets(
         &small_then_big,
         &grid_rules,
-        1.0,
+        MeshSize::UNIT,
         3.0,
         None,
         LayerSections::CurrentDensity(1.0),
@@ -1797,7 +1896,8 @@ fn streaming_and_collecting_cell_budgets_behave_as_specified() {
         ],
         Vec::new(),
     );
-    let expected = networks(&two_nets, &grid_rules, 1.0, 3.0, None).expect("default networks");
+    let expected =
+        networks(&two_nets, &grid_rules, MeshSize::UNIT, 3.0, None).expect("default networks");
     assert_eq!(expected.len(), 2);
     assert_eq!((expected[0].nodes, expected[1].nodes), (64, 64));
 
@@ -1810,7 +1910,7 @@ fn streaming_and_collecting_cell_budgets_behave_as_specified() {
     let Err(Stopped::Raised(Raised::Memory(msg))) = each_network_with_budgets(
         &two_nets,
         &grid_rules,
-        1.0,
+        MeshSize::UNIT,
         3.0,
         None,
         LayerSections::CurrentDensity(1.0),
@@ -1835,7 +1935,7 @@ fn streaming_and_collecting_cell_budgets_behave_as_specified() {
     each_network_with_budgets(
         &two_nets,
         &grid_rules,
-        1.0,
+        MeshSize::UNIT,
         3.0,
         None,
         LayerSections::CurrentDensity(1.0),
@@ -1858,7 +1958,7 @@ fn streaming_and_collecting_cell_budgets_behave_as_specified() {
     let Err(Stopped::Raised(Raised::Memory(msg_net))) = each_network_with_budgets(
         &two_nets,
         &grid_rules,
-        1.0,
+        MeshSize::UNIT,
         3.0,
         None,
         LayerSections::CurrentDensity(1.0),
@@ -1884,7 +1984,7 @@ fn streaming_and_collecting_cell_budgets_behave_as_specified() {
     let Err(Stopped::Raised(Raised::Memory(msg_total))) = each_network_with_budgets(
         &two_nets,
         &grid_rules,
-        1.0,
+        MeshSize::UNIT,
         3.0,
         None,
         LayerSections::CurrentDensity(1.0),
@@ -1914,7 +2014,7 @@ fn streaming_and_collecting_cell_budgets_behave_as_specified() {
         each_network_with_budgets(
             &huge_piece,
             &huge_rules,
-            f64::INFINITY,
+            MeshSize::Unbounded,
             1e-4,
             None,
             LayerSections::None,
@@ -1946,7 +2046,7 @@ fn streaming_and_collecting_cell_budgets_behave_as_specified() {
         each_network_with_budgets(
             &two_tall,
             &huge_rules,
-            f64::INFINITY,
+            MeshSize::Unbounded,
             1.0,
             None,
             LayerSections::None,
@@ -1998,7 +2098,7 @@ fn streaming_diagonal_budgets_split_storage_and_work_across_all_four_counters() 
         Vec::new(),
         &diag_rules,
         &implants,
-        1.0,
+        MeshSize::UNIT,
         3.0,
         Vec::new(),
         LayerSections::KeepAllDiagonals,
@@ -2034,7 +2134,7 @@ fn streaming_diagonal_budgets_split_storage_and_work_across_all_four_counters() 
         each_network_with_budgets(
             c,
             &diag_rules,
-            1.0,
+            MeshSize::UNIT,
             3.0,
             None,
             LayerSections::KeepAllDiagonals,
@@ -2246,7 +2346,7 @@ fn streaming_without_sections_charges_canonicalization_to_step_budget() {
     let Err(Stopped::Raised(Raised::Memory(msg_auto))) = each_network_with_budgets(
         &one_net,
         &rules_auto,
-        1.0,
+        MeshSize::UNIT,
         3.0,
         None,
         LayerSections::None,
@@ -2276,7 +2376,7 @@ fn streaming_without_sections_charges_canonicalization_to_step_budget() {
     let Err(Stopped::Raised(Raised::Memory(msg_auto_cut))) = each_network_with_budgets(
         &with_cut,
         &rules_auto,
-        1.0,
+        MeshSize::UNIT,
         3.0,
         None,
         LayerSections::None,
@@ -2296,7 +2396,7 @@ fn streaming_without_sections_charges_canonicalization_to_step_budget() {
     each_network_with_budgets(
         &one_net,
         &rules_auto,
-        1.0,
+        MeshSize::UNIT,
         3.0,
         None,
         LayerSections::None,
@@ -2312,7 +2412,7 @@ fn streaming_without_sections_charges_canonicalization_to_step_budget() {
     let Err(Stopped::Raised(Raised::Memory(msg_grid))) = each_network_with_budgets(
         &one_net,
         &rules_fixed,
-        1.0,
+        MeshSize::UNIT,
         3.0,
         None,
         LayerSections::None,
@@ -2331,7 +2431,7 @@ fn streaming_without_sections_charges_canonicalization_to_step_budget() {
     each_network_with_budgets(
         &one_net,
         &rules_fixed,
-        1.0,
+        MeshSize::UNIT,
         3.0,
         None,
         LayerSections::None,
@@ -2365,7 +2465,7 @@ fn streaming_without_sections_charges_canonicalization_to_step_budget() {
         if each_network_with_budgets(
             &one_net,
             &rules_fixed,
-            1.0,
+            MeshSize::UNIT,
             3.0,
             None,
             LayerSections::None,
@@ -2388,7 +2488,7 @@ fn streaming_without_sections_charges_canonicalization_to_step_budget() {
     let Err(Stopped::Raised(Raised::Memory(msg_two))) = each_network_with_budgets(
         &two_nets,
         &rules_fixed,
-        1.0,
+        MeshSize::UNIT,
         3.0,
         None,
         LayerSections::None,
@@ -2438,7 +2538,7 @@ fn streaming_without_sections_charges_canonicalization_to_step_budget() {
         two_pieces_one_net.pins.iter().collect(),
         &diag_rules,
         &implants,
-        1.0,
+        MeshSize::UNIT,
         3.0,
         Vec::new(),
         LayerSections::KeepAllDiagonals,
@@ -2464,7 +2564,7 @@ fn streaming_without_sections_charges_canonicalization_to_step_budget() {
     let Err(Stopped::Raised(Raised::Memory(msg_layer))) = each_network_with_budgets(
         &two_pieces_one_net,
         &diag_rules,
-        1.0,
+        MeshSize::UNIT,
         3.0,
         None,
         LayerSections::KeepAllDiagonals,
@@ -2510,7 +2610,7 @@ fn streaming_without_sections_charges_canonicalization_to_step_budget() {
     let Err(Stopped::Raised(Raised::Memory(msg_bounded))) = each_network_with_budgets(
         &big_cell,
         &rules_auto,
-        1.0,
+        MeshSize::UNIT,
         3.0,
         None,
         LayerSections::None,
@@ -2580,7 +2680,8 @@ fn nested_disconnected_rings_assign_pins_and_faces_without_quadratic_work() {
     };
     let mut rules = rules();
     rules.min_width_nm.insert("m1".to_string(), 200);
-    let nets = networks_without_sections(&c, &rules, 4.0, 3.0, None).expect("nested rings");
+    let nets =
+        networks_without_sections(&c, &rules, MeshSize::int(4), 3.0, None).expect("nested rings");
     assert_eq!(nets.len(), 1);
     assert_eq!(nets[0].pins.len(), 300);
     assert_eq!(nets[0].contacts.len(), 300);

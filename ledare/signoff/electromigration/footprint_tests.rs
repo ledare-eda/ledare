@@ -8,8 +8,8 @@ use geometry::Rect;
 use super::*;
 use crate::{
     Builder, Cell, CellBudgets, CutRule, DiagonalBudget, Index, LayerSections, MESH_ASPECT,
-    MESH_SIZE, MOST_CELLS, MOST_ENTRIES, NetworkBudgets, Pin, Raised, Rules, Shape, Stopped,
-    each_network_with_budgets, mesh, meshed, networks, regions,
+    MESH_SIZE, MOST_CELLS, MOST_ENTRIES, MeshSize, NetworkBudgets, Pin, Raised, Rules, Shape,
+    Stopped, each_network_with_budgets, mesh, meshed, networks, regions,
 };
 
 fn has_cell_x_edge(m: &mesh::Mesh, x: f64) -> bool {
@@ -82,7 +82,7 @@ fn build_builder<'a>(
     rules: &'a Rules,
     region_of: &'a HashMap<usize, usize>,
     implants: &'a Index,
-    size: f64,
+    size: MeshSize,
     aspect: f64,
 ) -> Builder<'a> {
     let members: Vec<usize> = (0..cell.shapes.len())
@@ -154,7 +154,7 @@ fn filled_grid_is_footprinted_and_preserves_cut_shapes() {
     let raw_cuts: Vec<Rect> = via_indices.iter().map(|&k| cell.shapes[k].rect).collect();
     let raw_mesh = meshed(
         &[rect(0, 0, 10_000, 10_000)],
-        1000.0,
+        MeshSize::int(1000),
         3.0,
         &raw_cuts,
         MOST_CELLS,
@@ -1068,11 +1068,18 @@ fn exact_pin_lookup_retains_boundary_exit_when_footprinted() {
     let rules = base_rules(1, 1, 1);
     let region_of = regions(&test_cell.shapes);
     let implants = Index::default();
-    let builder = build_builder(&test_cell, &rules, &region_of, &implants, 7.0, 3.0);
+    let builder = build_builder(
+        &test_cell,
+        &rules,
+        &region_of,
+        &implants,
+        MeshSize::int(7),
+        3.0,
+    );
     assert_eq!(planned_cuts(&builder).len(), 1);
     assert!(planned_cuts(&builder)[0].footprinted_below);
     assert!(planned_cuts(&builder)[0].footprinted_above);
-    let built = networks(&test_cell, &rules, 7.0, 3.0, None)
+    let built = networks(&test_cell, &rules, MeshSize::int(7), 3.0, None)
         .expect("networks must succeed without dropping the pin exit");
     assert_eq!(built[0].pins.len(), 1);
     assert_eq!(built[0].pins[0].len(), 3, "all three exits present");
@@ -1121,8 +1128,8 @@ fn overlap_collection_deduplicates_stacked_shapes_and_cuts() {
     assert_eq!(built_with_cand[0].cuts.len(), 151);
 }
 
-/// Extreme subnormal cell size `1e-308` overflows `max(W, H) / h_fine` and
-/// refuses cleanly with `Raised::Overflow`.
+/// Extreme sub-attometer dyadic cell size (`2^-200 nm`) overflows exact
+/// coordinate headroom and refuses cleanly with `Raised::Overflow`.
 #[test]
 fn extreme_small_cell_size_raises_overflow_with_footprints() {
     let sq = rect(0, 0, 3, 3);
@@ -1137,11 +1144,15 @@ fn extreme_small_cell_size_raises_overflow_with_footprints() {
         faces: Vec::new(),
     };
     let rules = base_rules(1, 1, 1);
+    let tiny = MeshSize::Dyadic {
+        num: std::num::NonZeroU64::new(1).expect("nonzero"),
+        shift: 200,
+    };
     let err =
-        networks(&test_cell, &rules, 1e-308, 3.0, None).expect_err("must refuse 1e-308 cell size");
+        networks(&test_cell, &rules, tiny, 3.0, None).expect_err("must refuse 2^-200 cell size");
     assert!(
         matches!(err, Raised::Overflow(_)),
-        "expected Overflow for 3.0 / 1e-308; got {err:?}"
+        "expected Overflow for 2^-200 cell size; got {err:?}"
     );
 }
 
@@ -1322,8 +1333,14 @@ fn piece_cut_collection_bounds_zero_hit_bvh_visits_on_diagonal_cross_bars() {
         faces: Vec::new(),
     };
     let crossing_rules = base_rules(1, 1, 1);
-    let crossing_err = networks(&crossing_cell, &crossing_rules, 1e-8, MESH_ASPECT, None)
-        .expect_err("strip 0 must refuse at mesh cell/node cap");
+    let crossing_err = networks(
+        &crossing_cell,
+        &crossing_rules,
+        MeshSize::inv_pow2(27),
+        MESH_ASPECT,
+        None,
+    )
+    .expect_err("strip 0 must refuse at mesh cell/node cap");
     assert!(
         matches!(
             crossing_err,
@@ -1425,7 +1442,7 @@ fn dense_cut_grid_clusters_in_bounded_visits_and_preserves_fast_mesh_refusal() {
         );
     }
 
-    // End-to-end with min_width = 1 and size = 1e-8: refuses promptly before meshing.
+    // End-to-end with min_width = 1 and size = 2^-27: refuses promptly before meshing.
     let mut dense_shapes = Vec::with_capacity(2 + grid_cuts.len());
     dense_shapes.push(shape("m1", rect(0, 0, 2000, 2000), "a"));
     dense_shapes.push(shape("m2", rect(0, 0, 2000, 2000), "a"));
@@ -1438,8 +1455,14 @@ fn dense_cut_grid_clusters_in_bounded_visits_and_preserves_fast_mesh_refusal() {
         faces: Vec::new(),
     };
     let dense_rules = base_rules(1, 1, 10);
-    let err = networks(&dense_cell, &dense_rules, 1e-8, MESH_ASPECT, None)
-        .expect_err("size = 1e-8 must refuse at mesh cell/node cap");
+    let err = networks(
+        &dense_cell,
+        &dense_rules,
+        MeshSize::inv_pow2(27),
+        MESH_ASPECT,
+        None,
+    )
+    .expect_err("size = 2^-27 must refuse at mesh cell/node cap");
     assert!(
         matches!(
             err,
@@ -1475,7 +1498,7 @@ fn dense_cut_grid_clusters_in_bounded_visits_and_preserves_fast_mesh_refusal() {
         Vec::new(),
         &small_rules,
         &implants,
-        1e-8,
+        MeshSize::inv_pow2(27),
         MESH_ASPECT,
         Vec::new(),
         LayerSections::CurrentDensity(1.0),
@@ -1620,4 +1643,99 @@ fn cluster_rects_within_gap_rejects_below_n_minus_one_after_validation() {
     });
     assert!(matches!(err, Err(Raised::Overflow(_))));
     assert!(!bvh_built.get());
+}
+
+/// Level-by-level `RectBvh` queries and `Builder::new_with_plan_visits`
+/// consume identical visit counts and agree on pass/refuse across all eight
+/// dihedral transforms (`D_4`) of two separated upper plates over one lower
+/// plate with a cut on one upper plate.
+#[test]
+fn cut_planning_visit_budget_is_reflection_invariant_across_upper_plates() {
+    let xform_rect = |r: Rect, op: u8| -> Rect {
+        let pts = [(r.x0, r.y0), (r.x1, r.y1)];
+        let map = |(x, y): (i64, i64)| -> (i64, i64) {
+            let (x, y) = if (op & 4) != 0 { (y, x) } else { (x, y) };
+            let x = if (op & 1) != 0 { -x } else { x };
+            let y = if (op & 2) != 0 { -y } else { y };
+            (x, y)
+        };
+        let (ax, ay) = map(pts[0]);
+        let (bx, by) = map(pts[1]);
+        rect(ax.min(bx), ay.min(by), ax.max(bx), ay.max(by))
+    };
+
+    let plates = [rect(0, 0, 1000, 1000), rect(2000, 0, 3000, 1000)];
+    let query = rect(100, 100, 300, 300);
+    let mut direct_spent = Vec::new();
+    for op in 0..8u8 {
+        let t_plates: Vec<(Rect, usize)> = plates
+            .iter()
+            .enumerate()
+            .map(|(i, &r)| (xform_rect(r, op), i))
+            .collect();
+        let t_query = xform_rect(query, op);
+        let bvh = RectBvh::build(t_plates);
+        let mut visits = 100usize;
+        let hit = bvh
+            .any_overlapping_budgeted(&t_query, &mut visits, |_| false, |_, _, _| true)
+            .expect("sufficient budget");
+        assert!(hit, "op {op} must find overlap");
+        direct_spent.push(100 - visits);
+    }
+    assert!(
+        direct_spent.iter().all(|&v| v == direct_spent[0]),
+        "RectBvh::any_overlapping_budgeted visits varied across D_4: {direct_spent:?}"
+    );
+
+    let base_shapes = [
+        ("m1", rect(0, 0, 3000, 1000)),
+        ("m2", rect(0, 0, 1000, 1000)),
+        ("m2", rect(2000, 0, 3000, 1000)),
+        ("via1", rect(100, 100, 300, 300)),
+        ("via1", rect(400, 100, 600, 300)),
+    ];
+    let rules = base_rules(1000, 1000, 200);
+    let implants = Index::default();
+
+    for cap in 0..=20usize {
+        let mut outcomes = Vec::new();
+        for op in 0..8u8 {
+            let shapes: Vec<Shape> = base_shapes
+                .iter()
+                .map(|&(layer, r)| shape(layer, xform_rect(r, op), "a"))
+                .collect();
+            let c = Cell {
+                shapes,
+                pins: Vec::new(),
+                faces: Vec::new(),
+            };
+            let region_of = regions(&c.shapes);
+            let members: Vec<usize> = (0..c.shapes.len()).collect();
+            let mut cells_left = MOST_CELLS;
+            let mut diag = DiagonalBudget::default();
+            let builder = Builder::new_with_plan_visits(
+                "a",
+                &c,
+                members,
+                &region_of,
+                Vec::new(),
+                &rules,
+                &implants,
+                MESH_SIZE,
+                MESH_ASPECT,
+                Vec::new(),
+                LayerSections::CurrentDensity(1.0),
+                None,
+                &mut cells_left,
+                &mut diag,
+                cap,
+            )
+            .expect("meshing succeeds");
+            outcomes.push(builder.planned_cuts.is_some());
+        }
+        assert!(
+            outcomes.iter().all(|&ok| ok == outcomes[0]),
+            "plan_visits={cap} differed across D_4 orientations: {outcomes:?}"
+        );
+    }
 }

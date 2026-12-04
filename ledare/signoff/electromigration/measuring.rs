@@ -30,7 +30,7 @@
 //! wires and its conductances.
 
 use std::collections::hash_map::DefaultHasher;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 
 use electromigration_report_rust_proto::ledare::{LayerCurrent, NetCurrent, WireCurrent};
@@ -38,6 +38,8 @@ use geometry::Rect;
 use signoff_numpy::{sum, sum_sparse};
 use tech::{Resistances, Reversing, Tech};
 
+#[cfg(test)]
+use crate::Index;
 pub use crate::diagonal_groups::MOST_GROUPING_STEPS;
 use crate::diagonal_groups::{DiagSeg, group_diagonals};
 use crate::exact::next_up_pos;
@@ -46,8 +48,8 @@ use crate::mesh::{Axis, Span};
 use crate::solve::{self, Factored};
 use crate::worst::{self, Kept, Matrix, Named, Names};
 use crate::{
-    Amount, Cell, Exit, Index, LayerSections, Network, NetworkBudgets, Raised, Rules, Section,
-    Sets, each_network_with_budgets, map_index_error,
+    Amount, Cell, Exit, LayerSections, MeshSize, Network, NetworkBudgets, Raised, Rules, Section,
+    Sets, each_network_with_budgets,
 };
 
 /// A current smaller than this, in amperes, 1 pA, is none (entering.py's
@@ -81,6 +83,10 @@ pub(crate) const SOLVE_BUDGET_BYTES: usize = 64 * 1024 * 1024;
 /// Soft per-tile buffer cap covering both the switching `response` matrix and
 /// `figures_over`'s per-tile four-figure output arrays (256 MiB).
 pub(crate) const RESPONSE_BUDGET_BYTES: usize = 256 * 1024 * 1024;
+
+/// Maximum operation budget for axis-aligned over-limit wire grouping on a
+/// single layer before refusing cleanly.
+pub const MOST_WIRE_GROUP_OPS: usize = 1 << 26;
 
 /// Number of derived regions read per streaming chunk in `no_pin`.
 const NO_PIN_CHUNK: usize = 16;
@@ -782,7 +788,7 @@ pub fn measure_entering(
     tech: &Tech,
     temperature_c: f64,
     states: &[Entering],
-    size: f64,
+    size: MeshSize,
     aspect: f64,
 ) -> Result<(Vec<NetCurrent>, Vec<String>), Refused> {
     let states: Vec<State<'_>> = states.iter().map(State::Held).collect();
@@ -810,7 +816,7 @@ pub fn measure_states(
     tech: &Tech,
     temperature_c: f64,
     states: &[State<'_>],
-    size: f64,
+    size: MeshSize,
     aspect: f64,
 ) -> Result<(Vec<NetCurrent>, Vec<String>), Refused> {
     measure_states_with_budgets(
@@ -834,7 +840,7 @@ pub(crate) fn measure_states_with_budgets(
     tech: &Tech,
     temperature_c: f64,
     states: &[State<'_>],
-    size: f64,
+    size: MeshSize,
     aspect: f64,
     budgets: NetworkBudgets,
 ) -> Result<(Vec<NetCurrent>, Vec<String>), Refused> {
@@ -860,7 +866,7 @@ pub(crate) fn measure_states_with_options(
     tech: &Tech,
     temperature_c: f64,
     states: &[State<'_>],
-    size: f64,
+    size: MeshSize,
     aspect: f64,
     budgets: NetworkBudgets,
     options: SolveOptions,
@@ -3205,6 +3211,15 @@ pub fn wires(
     ks: &[usize],
     drawn: &Drawn<'_>,
 ) -> Result<Vec<Vec<usize>>, Raised> {
+    wires_with_budget(network, ks, drawn, MOST_WIRE_GROUP_OPS)
+}
+
+fn wires_with_budget(
+    network: &Network,
+    ks: &[usize],
+    drawn: &Drawn<'_>,
+    op_budget: usize,
+) -> Result<Vec<Vec<usize>>, Raised> {
     let mut sets = Sets::default();
     for _ in ks {
         sets.add();
@@ -3212,60 +3227,17 @@ pub fn wires(
     let sections: Vec<&Section> = ks.iter().map(|&k| &network.sections[k]).collect();
     if let Some(first) = sections.first() {
         let rects = drawn.rects(&first.layer);
-        let mut index = Index::default();
-        for (k, rect) in rects.iter().enumerate() {
-            index.add(k, rect).map_err(|err| {
-                map_index_error(
-                    || {
-                        format!(
-                            "net {}, layer {} ({} shapes, wire grouping index)",
-                            network.net,
-                            first.layer,
-                            rects.len(),
-                        )
-                    },
-                    err,
-                )
-            })?;
-        }
+        let mut ops_left = op_budget;
         for axis in [Axis::X, Axis::Y] {
-            let mut on: Vec<(usize, f64, i64, i64)> = (0..sections.len())
-                .filter_map(|i| match sections[i].span {
-                    Span::Axis {
-                        axis: a,
-                        at,
-                        low,
-                        high,
-                    } if a == axis => Some((i, at, low, high)),
-                    _ => None,
-                })
-                .collect();
-            on.sort_by(|a, b| {
-                a.1.partial_cmp(&b.1)
-                    .unwrap_or(std::cmp::Ordering::Equal)
-                    .then_with(|| a.2.cmp(&b.2))
-            });
-            // The last cross-section of each run yet, by its place in `ks`.
-            let mut runs: Vec<(usize, f64, i64, i64)> = Vec::new();
-            for (i, at, low_i, high_i) in on {
-                let mut joined = Vec::new();
-                for &(j, last_at, last_low, last_high) in &runs {
-                    let (low, high) = (low_i.max(last_low), high_i.min(last_high));
-                    let strip = Strip {
-                        axis,
-                        first: last_at,
-                        last: at,
-                        low,
-                        high,
-                    };
-                    if high > low && covered(rects, &index, &strip) {
-                        sets.union(i, j);
-                        joined.push(j);
-                    }
-                }
-                runs.retain(|&(j, _, _, _)| !joined.contains(&j));
-                runs.push((i, at, low_i, high_i));
-            }
+            group_axis_wires(
+                &sections,
+                rects,
+                axis,
+                &mut sets,
+                &mut ops_left,
+                &network.net,
+                &first.layer,
+            )?;
         }
         // Intersecting or endpoint-sharing diagonal cross-sections cross the
         // same stepped corner neck and belong to one wire.
@@ -3306,8 +3278,679 @@ pub fn wires(
         .collect())
 }
 
+fn charge_wire_ops(
+    ops_left: &mut usize,
+    cost: usize,
+    net: &str,
+    layer: &str,
+) -> Result<(), Raised> {
+    if cost > *ops_left {
+        return Err(Raised::Memory(format!(
+            "net {net}, layer {layer}: wire grouping exceeded operation budget ({MOST_WIRE_GROUP_OPS})"
+        )));
+    }
+    *ops_left -= cost;
+    Ok(())
+}
+
+/// Segment tree over compressed transverse cells `[ts[j], ts[j + 1]]` tracking
+/// for every cell the start coordinate of its current unbroken covered run (or
+/// `LongCoord::MAX` while uncovered), supporting `O(log M)` worst-case range
+/// cover updates (`+1`/`-1`) and `range_max` queries.
+struct WireGapTree {
+    min_cov: Vec<i32>,
+    lazy_cov: Vec<i32>,
+    min_cov_start: Vec<LongCoord>,
+    max_pos_start: Vec<LongCoord>,
+    lazy_min_start: Vec<Option<LongCoord>>,
+}
+
+impl WireGapTree {
+    fn new(m: usize) -> Self {
+        let cap = m.max(1).saturating_mul(4);
+        Self {
+            min_cov: vec![0; cap],
+            lazy_cov: vec![0; cap],
+            min_cov_start: vec![LongCoord::MAX; cap],
+            max_pos_start: vec![LongCoord::MIN; cap],
+            lazy_min_start: vec![None; cap],
+        }
+    }
+
+    fn push(&mut self, u: usize) {
+        let dc = self.lazy_cov[u];
+        let ms = self.lazy_min_start[u].take();
+        if dc == 0 && ms.is_none() {
+            return;
+        }
+        self.lazy_cov[u] = 0;
+        let l = u * 2;
+        let r = u * 2 + 1;
+        let child_mn = self.min_cov[l].min(self.min_cov[r]);
+        for c in [l, r] {
+            let is_min = self.min_cov[c] == child_mn;
+            self.min_cov[c] += dc;
+            self.lazy_cov[c] += dc;
+            if is_min && let Some(val) = ms {
+                self.min_cov_start[c] = val;
+                self.lazy_min_start[c] = Some(val);
+            }
+        }
+    }
+
+    fn pull(&mut self, u: usize) {
+        let l = u * 2;
+        let r = u * 2 + 1;
+        let min_l = self.min_cov[l];
+        let min_r = self.min_cov[r];
+        let mn = min_l.min(min_r);
+        self.min_cov[u] = mn;
+        let mut mn_start = LongCoord::MIN;
+        let mut hi_start = self.max_pos_start[l].max(self.max_pos_start[r]);
+        if min_l == mn {
+            mn_start = mn_start.max(self.min_cov_start[l]);
+        } else {
+            hi_start = hi_start.max(self.min_cov_start[l]);
+        }
+        if min_r == mn {
+            mn_start = mn_start.max(self.min_cov_start[r]);
+        } else {
+            hi_start = hi_start.max(self.min_cov_start[r]);
+        }
+        self.min_cov_start[u] = mn_start;
+        self.max_pos_start[u] = hi_start;
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn update(
+        &mut self,
+        u: usize,
+        nl: usize,
+        nr: usize,
+        ql: usize,
+        qr: usize,
+        delta: i32,
+        pos: LongCoord,
+        ops_left: &mut usize,
+        net: &str,
+        layer: &str,
+    ) -> Result<(), Raised> {
+        charge_wire_ops(ops_left, 1, net, layer)?;
+        if ql <= nl && nr <= qr {
+            let old_min = self.min_cov[u];
+            let new_min = old_min + delta;
+            self.min_cov[u] = new_min;
+            self.lazy_cov[u] += delta;
+            if delta > 0 && old_min == 0 {
+                self.min_cov_start[u] = pos;
+                self.lazy_min_start[u] = Some(pos);
+            } else if delta < 0 && new_min == 0 {
+                self.min_cov_start[u] = LongCoord::MAX;
+                self.lazy_min_start[u] = Some(LongCoord::MAX);
+            }
+            return Ok(());
+        }
+        self.push(u);
+        let mid = nl + (nr - nl) / 2;
+        if ql < mid {
+            self.update(u * 2, nl, mid, ql, qr, delta, pos, ops_left, net, layer)?;
+        }
+        if qr > mid {
+            self.update(u * 2 + 1, mid, nr, ql, qr, delta, pos, ops_left, net, layer)?;
+        }
+        self.pull(u);
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn range_max(
+        &mut self,
+        u: usize,
+        nl: usize,
+        nr: usize,
+        ql: usize,
+        qr: usize,
+        ops_left: &mut usize,
+        net: &str,
+        layer: &str,
+    ) -> Result<LongCoord, Raised> {
+        charge_wire_ops(ops_left, 1, net, layer)?;
+        if ql <= nl && nr <= qr {
+            return Ok(self.min_cov_start[u].max(self.max_pos_start[u]));
+        }
+        self.push(u);
+        let mid = nl + (nr - nl) / 2;
+        let mut out = LongCoord::MIN;
+        if ql < mid {
+            out = out.max(self.range_max(u * 2, nl, mid, ql, qr, ops_left, net, layer)?);
+        }
+        if qr > mid {
+            out = out.max(self.range_max(u * 2 + 1, mid, nr, ql, qr, ops_left, net, layer)?);
+        }
+        Ok(out)
+    }
+}
+
+/// Active-run metadata stored by `WireSweepIndex`.
+#[derive(Clone, Copy)]
+struct SweepRun {
+    section: usize,
+    at: LongCoord,
+    low: usize,
+    high: usize,
+    active: bool,
+}
+
+/// Canonical segment-tree index partitioning active wire runs into the four
+/// interval-overlap classes so every inserted entry is popped and either
+/// matched or permanently expired at most once across the longitudinal sweep.
+struct WireSweepIndex {
+    m: usize,
+    runs: Vec<SweepRun>,
+    /// Contained-run buckets (`li <= l_j < h_j <= hi`) at ancestors of `l_j`,
+    /// ordered by `(h_j, run_id)`.
+    contained: Vec<BTreeSet<(usize, usize)>>,
+    /// Covering-run buckets (`l_j <= li < hi <= h_j`) at canonical nodes of
+    /// `[l_j, h_j)`, ordered by `(at_j, run_id)`.
+    covering: Vec<BTreeSet<(LongCoord, usize)>>,
+    /// Left-overhang buckets (`l_j < nl <= h_j - 1 < nr`) at ancestors of
+    /// `h_j - 1`, ordered by `(at_j, run_id)`.
+    overhang_left: Vec<BTreeSet<(LongCoord, usize)>>,
+    /// Right-overhang buckets (`nl <= l_j < nr < h_j`) at ancestors of `l_j`,
+    /// ordered by `(at_j, run_id)`.
+    overhang_right: Vec<BTreeSet<(LongCoord, usize)>>,
+}
+
+impl WireSweepIndex {
+    fn new(m: usize, capacity: usize) -> Self {
+        let cap = m.max(1).saturating_mul(4);
+        Self {
+            m,
+            runs: Vec::with_capacity(capacity),
+            contained: vec![BTreeSet::new(); cap],
+            covering: vec![BTreeSet::new(); cap],
+            overhang_left: vec![BTreeSet::new(); cap],
+            overhang_right: vec![BTreeSet::new(); cap],
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn insert_run(
+        &mut self,
+        section: usize,
+        at: LongCoord,
+        low: usize,
+        high: usize,
+        ops_left: &mut usize,
+        net: &str,
+        layer: &str,
+    ) -> Result<(), Raised> {
+        let id = self.runs.len();
+        self.runs.push(SweepRun {
+            section,
+            at,
+            low,
+            high,
+            active: true,
+        });
+        let m = self.m;
+        self.insert_ancestors_low(1, 0, m, low, high, at, id, ops_left, net, layer)?;
+        self.insert_ancestors_high(1, 0, m, low, high, at, id, ops_left, net, layer)?;
+        self.insert_canonical_cover(1, 0, m, low, high, at, id, ops_left, net, layer)?;
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn insert_ancestors_low(
+        &mut self,
+        mut u: usize,
+        mut nl: usize,
+        mut nr: usize,
+        low: usize,
+        high: usize,
+        at: LongCoord,
+        id: usize,
+        ops_left: &mut usize,
+        net: &str,
+        layer: &str,
+    ) -> Result<(), Raised> {
+        loop {
+            charge_wire_ops(ops_left, 1, net, layer)?;
+            self.contained[u].insert((high, id));
+            if nr < high {
+                charge_wire_ops(ops_left, 1, net, layer)?;
+                self.overhang_right[u].insert((at, id));
+            }
+            if nl + 1 == nr {
+                return Ok(());
+            }
+            let mid = nl + (nr - nl) / 2;
+            if low < mid {
+                u *= 2;
+                nr = mid;
+            } else {
+                u = u * 2 + 1;
+                nl = mid;
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn insert_ancestors_high(
+        &mut self,
+        mut u: usize,
+        mut nl: usize,
+        mut nr: usize,
+        low: usize,
+        high: usize,
+        at: LongCoord,
+        id: usize,
+        ops_left: &mut usize,
+        net: &str,
+        layer: &str,
+    ) -> Result<(), Raised> {
+        let last = high - 1;
+        loop {
+            if low < nl {
+                charge_wire_ops(ops_left, 1, net, layer)?;
+                self.overhang_left[u].insert((at, id));
+            }
+            if nl + 1 == nr {
+                return Ok(());
+            }
+            let mid = nl + (nr - nl) / 2;
+            if last < mid {
+                u *= 2;
+                nr = mid;
+            } else {
+                u = u * 2 + 1;
+                nl = mid;
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn insert_canonical_cover(
+        &mut self,
+        u: usize,
+        nl: usize,
+        nr: usize,
+        ql: usize,
+        qr: usize,
+        at: LongCoord,
+        id: usize,
+        ops_left: &mut usize,
+        net: &str,
+        layer: &str,
+    ) -> Result<(), Raised> {
+        if ql <= nl && nr <= qr {
+            charge_wire_ops(ops_left, 1, net, layer)?;
+            self.covering[u].insert((at, id));
+            return Ok(());
+        }
+        let mid = nl + (nr - nl) / 2;
+        if ql < mid {
+            self.insert_canonical_cover(u * 2, nl, mid, ql, qr, at, id, ops_left, net, layer)?;
+        }
+        if qr > mid {
+            self.insert_canonical_cover(u * 2 + 1, mid, nr, ql, qr, at, id, ops_left, net, layer)?;
+        }
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn query_and_union(
+        &mut self,
+        section: usize,
+        at: LongCoord,
+        li: usize,
+        hi: usize,
+        gap_tree: &mut WireGapTree,
+        sets: &mut Sets,
+        canonical: &mut Vec<(usize, usize, usize)>,
+        ops_left: &mut usize,
+        net: &str,
+        layer: &str,
+    ) -> Result<(), Raised> {
+        canonical.clear();
+        collect_canonical_nodes(1, 0, self.m, li, hi, canonical);
+        self.query_contained(
+            section, at, hi, canonical, gap_tree, sets, ops_left, net, layer,
+        )?;
+        self.query_covering(section, at, li, hi, gap_tree, sets, ops_left, net, layer)?;
+        self.query_overhang_left(
+            section, at, li, canonical, gap_tree, sets, ops_left, net, layer,
+        )?;
+        self.query_overhang_right(
+            section, at, hi, canonical, gap_tree, sets, ops_left, net, layer,
+        )?;
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn query_contained(
+        &mut self,
+        section: usize,
+        at: LongCoord,
+        hi: usize,
+        canonical: &[(usize, usize, usize)],
+        gap_tree: &mut WireGapTree,
+        sets: &mut Sets,
+        ops_left: &mut usize,
+        net: &str,
+        layer: &str,
+    ) -> Result<(), Raised> {
+        let m = self.m;
+        for &(u, _, _) in canonical {
+            while let Some(&(h_j, id)) = self.contained[u].first() {
+                if h_j > hi {
+                    break;
+                }
+                self.contained[u].pop_first();
+                charge_wire_ops(ops_left, 1, net, layer)?;
+                let run = self.runs[id];
+                if !run.active {
+                    continue;
+                }
+                if run.at == at
+                    || gap_tree.range_max(1, 0, m, run.low, run.high, ops_left, net, layer)?
+                        <= run.at
+                {
+                    sets.union(section, run.section);
+                    self.runs[id].active = false;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn query_covering(
+        &mut self,
+        section: usize,
+        at: LongCoord,
+        li: usize,
+        hi: usize,
+        gap_tree: &mut WireGapTree,
+        sets: &mut Sets,
+        ops_left: &mut usize,
+        net: &str,
+        layer: &str,
+    ) -> Result<(), Raised> {
+        let m = self.m;
+        let thresh = gap_tree
+            .range_max(1, 0, m, li, hi, ops_left, net, layer)?
+            .min(at);
+        let (mut u, mut nl, mut nr) = (1usize, 0usize, m);
+        loop {
+            while let Some(&(at_j, id)) = self.covering[u].last() {
+                if at_j < thresh {
+                    break;
+                }
+                self.covering[u].pop_last();
+                charge_wire_ops(ops_left, 1, net, layer)?;
+                let run = self.runs[id];
+                if run.active {
+                    sets.union(section, run.section);
+                    self.runs[id].active = false;
+                }
+            }
+            if nl + 1 == nr {
+                return Ok(());
+            }
+            let mid = nl + (nr - nl) / 2;
+            if li < mid {
+                u *= 2;
+                nr = mid;
+            } else {
+                u = u * 2 + 1;
+                nl = mid;
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn query_overhang_left(
+        &mut self,
+        section: usize,
+        at: LongCoord,
+        li: usize,
+        canonical: &[(usize, usize, usize)],
+        gap_tree: &mut WireGapTree,
+        sets: &mut Sets,
+        ops_left: &mut usize,
+        net: &str,
+        layer: &str,
+    ) -> Result<(), Raised> {
+        let m = self.m;
+        for &(u, nl, _) in canonical {
+            let prefix_max = if nl == li {
+                LongCoord::MIN
+            } else {
+                gap_tree.range_max(1, 0, m, li, nl, ops_left, net, layer)?
+            };
+            let thresh = prefix_max.min(at);
+            while let Some(&(at_j, id)) = self.overhang_left[u].last() {
+                if at_j < thresh {
+                    break;
+                }
+                self.overhang_left[u].pop_last();
+                charge_wire_ops(ops_left, 1, net, layer)?;
+                let run = self.runs[id];
+                if !run.active {
+                    continue;
+                }
+                if run.at == at
+                    || gap_tree.range_max(1, 0, m, nl, run.high, ops_left, net, layer)? <= run.at
+                {
+                    sets.union(section, run.section);
+                    self.runs[id].active = false;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn query_overhang_right(
+        &mut self,
+        section: usize,
+        at: LongCoord,
+        hi: usize,
+        canonical: &[(usize, usize, usize)],
+        gap_tree: &mut WireGapTree,
+        sets: &mut Sets,
+        ops_left: &mut usize,
+        net: &str,
+        layer: &str,
+    ) -> Result<(), Raised> {
+        let m = self.m;
+        for &(u, _, nr) in canonical {
+            let suffix_max = if nr == hi {
+                LongCoord::MIN
+            } else {
+                gap_tree.range_max(1, 0, m, nr, hi, ops_left, net, layer)?
+            };
+            let thresh = suffix_max.min(at);
+            while let Some(&(at_j, id)) = self.overhang_right[u].last() {
+                if at_j < thresh {
+                    break;
+                }
+                self.overhang_right[u].pop_last();
+                charge_wire_ops(ops_left, 1, net, layer)?;
+                let run = self.runs[id];
+                if !run.active {
+                    continue;
+                }
+                if run.at == at
+                    || gap_tree.range_max(1, 0, m, run.low, nr, ops_left, net, layer)? <= run.at
+                {
+                    sets.union(section, run.section);
+                    self.runs[id].active = false;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+fn collect_canonical_nodes(
+    u: usize,
+    nl: usize,
+    nr: usize,
+    ql: usize,
+    qr: usize,
+    out: &mut Vec<(usize, usize, usize)>,
+) {
+    if ql <= nl && nr <= qr {
+        out.push((u, nl, nr));
+        return;
+    }
+    let mid = nl + (nr - nl) / 2;
+    if ql < mid {
+        collect_canonical_nodes(u * 2, nl, mid, ql, qr, out);
+    }
+    if qr > mid {
+        collect_canonical_nodes(u * 2 + 1, mid, nr, ql, qr, out);
+    }
+}
+
+/// Group all axis-aligned cross-sections along `axis` connected by unbroken
+/// drawn metal across their transverse overlap using a longitudinal sweep.
+fn group_axis_wires(
+    sections: &[&Section],
+    rects: &[Rect],
+    axis: Axis,
+    sets: &mut Sets,
+    ops_left: &mut usize,
+    net: &str,
+    layer: &str,
+) -> Result<(), Raised> {
+    let mut on: Vec<(usize, f64, LongCoord, i64, i64)> = (0..sections.len())
+        .filter_map(|i| match sections[i].span {
+            Span::Axis {
+                axis: a,
+                at,
+                low,
+                high,
+            } if a == axis && high > low => Some((i, at, LongCoord::from_f64(at), low, high)),
+            _ => None,
+        })
+        .collect();
+    if on.len() <= 1 {
+        return Ok(());
+    }
+    on.sort_by(|a, b| {
+        a.1.partial_cmp(&b.1)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.3.cmp(&b.3))
+    });
+    let min_at = on[0].2;
+    let max_at = on[on.len() - 1].2;
+    let min_low = on.iter().map(|e| e.3).min().unwrap_or(0);
+    let max_high = on.iter().map(|e| e.4).max().unwrap_or(0);
+    let mut relevant: Vec<(LongCoord, LongCoord, i64, i64)> = Vec::new();
+    if min_at < max_at {
+        for r in rects {
+            let (rl0, rl1, rt0, rt1) = match axis {
+                Axis::X => (
+                    LongCoord::from_i64(r.x0),
+                    LongCoord::from_i64(r.x1),
+                    r.y0,
+                    r.y1,
+                ),
+                Axis::Y => (
+                    LongCoord::from_i64(r.y0),
+                    LongCoord::from_i64(r.y1),
+                    r.x0,
+                    r.x1,
+                ),
+            };
+            if rl0 < rl1
+                && rt0 < rt1
+                && rl0 < max_at
+                && min_at < rl1
+                && rt0 < max_high
+                && min_low < rt1
+            {
+                relevant.push((rl0, rl1, rt0.max(min_low), rt1.min(max_high)));
+            }
+        }
+    }
+    let mut ts: Vec<i64> = Vec::with_capacity(
+        on.len()
+            .saturating_mul(2)
+            .saturating_add(relevant.len().saturating_mul(2)),
+    );
+    for &(_, _, _, low, high) in &on {
+        ts.push(low);
+        ts.push(high);
+    }
+    for &(_, _, rt0, rt1) in &relevant {
+        ts.push(rt0);
+        ts.push(rt1);
+    }
+    ts.sort_unstable();
+    ts.dedup();
+    let m = ts.len() - 1;
+    let setup_cost = on
+        .len()
+        .saturating_add(relevant.len())
+        .saturating_add(m.saturating_mul(128));
+    charge_wire_ops(ops_left, setup_cost, net, layer)?;
+    let mut events: Vec<(LongCoord, i32, usize, usize)> =
+        Vec::with_capacity(relevant.len().saturating_mul(2));
+    for &(rl0, rl1, rt0, rt1) in &relevant {
+        let j0 = ts.binary_search(&rt0).expect("rect low present");
+        let j1 = ts.binary_search(&rt1).expect("rect high present");
+        events.push((rl0, 1, j0, j1));
+        events.push((rl1, -1, j0, j1));
+    }
+    // Process rectangle additions (+1) before removals (-1) at equal
+    // coordinates so abutting rectangles leave no synthetic zero-cover gap.
+    events.sort_unstable_by(|a, b| a.0.cmp(&b.0).then_with(|| b.1.cmp(&a.1)));
+    let mut gap_tree = WireGapTree::new(m);
+    let mut sweep = WireSweepIndex::new(m, on.len());
+    let mut canonical: Vec<(usize, usize, usize)> = Vec::new();
+    let (mut ev_idx, mut sec_idx) = (0usize, 0usize);
+    while sec_idx < on.len() {
+        let at_l = on[sec_idx].2;
+        while ev_idx < events.len() && events[ev_idx].0 < at_l {
+            let (pos, delta, j0, j1) = events[ev_idx];
+            gap_tree.update(1, 0, m, j0, j1, delta, pos, ops_left, net, layer)?;
+            ev_idx += 1;
+        }
+        while sec_idx < on.len() && on[sec_idx].2 == at_l {
+            let (section, _, _, low_i, high_i) = on[sec_idx];
+            let li = ts.binary_search(&low_i).expect("section low present");
+            let hi = ts.binary_search(&high_i).expect("section high present");
+            sweep.query_and_union(
+                section,
+                at_l,
+                li,
+                hi,
+                &mut gap_tree,
+                sets,
+                &mut canonical,
+                ops_left,
+                net,
+                layer,
+            )?;
+            sweep.insert_run(section, at_l, li, hi, ops_left, net, layer)?;
+            sec_idx += 1;
+        }
+        while ev_idx < events.len() && events[ev_idx].0 == at_l {
+            let (pos, delta, j0, j1) = events[ev_idx];
+            gap_tree.update(1, 0, m, j0, j1, delta, pos, ops_left, net, layer)?;
+            ev_idx += 1;
+        }
+    }
+    Ok(())
+}
+
 /// The rectangle between two cross-sections of a run: from line `first` to
 /// line `last` of `axis`, from exact integer `low` to `high` along them.
+#[cfg(test)]
 struct Strip {
     axis: Axis,
     first: f64,
@@ -3327,6 +3970,16 @@ struct LongCoord {
 }
 
 impl LongCoord {
+    const MIN: Self = Self {
+        floor: i128::MIN,
+        frac_bits: 0,
+    };
+
+    const MAX: Self = Self {
+        floor: i128::MAX,
+        frac_bits: u64::MAX,
+    };
+
     fn from_i64(v: i64) -> Self {
         Self {
             floor: i128::from(v),
@@ -3335,7 +3988,12 @@ impl LongCoord {
     }
 
     fn from_f64(v: f64) -> Self {
-        if v.abs() >= (1u64 << 52) as f64 {
+        if v.is_nan() {
+            Self {
+                floor: 0,
+                frac_bits: 0,
+            }
+        } else if v.abs() >= (1u64 << 52) as f64 {
             let clamped = v.clamp((i128::MIN / 2) as f64, (i128::MAX / 2) as f64);
             Self {
                 floor: clamped as i128,
@@ -3362,12 +4020,14 @@ impl LongCoord {
 /// Segment tree over elementary transverse intervals `[ts[j], ts[j + 1]]`
 /// maintaining the exact union covered length in `i128` for `O(M log M)`
 /// sweep-line strip coverage queries.
+#[cfg(test)]
 struct CoveredSegTree<'a> {
     ts: &'a [i64],
     count: Vec<i32>,
     covered_len: Vec<i128>,
 }
 
+#[cfg(test)]
 impl<'a> CoveredSegTree<'a> {
     fn new(ts: &'a [i64]) -> Self {
         let k = ts.len().saturating_sub(1).max(1);
@@ -3408,6 +4068,7 @@ impl<'a> CoveredSegTree<'a> {
 /// worst.py's `_covered`: whether `rects` cover `strip` via an exact
 /// `O(M log M)` sweep-line and covered-length segment tree with no `f64`
 /// rounding on transverse spans or rectangle edges.
+#[cfg(test)]
 fn covered(rects: &[Rect], index: &Index, strip: &Strip) -> bool {
     if strip.high <= strip.low {
         return false;

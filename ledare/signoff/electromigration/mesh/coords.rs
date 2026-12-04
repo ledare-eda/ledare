@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Piece-local scaled exact-integer (`i128`) and centered `f64` coordinate
-//! representations, exact dyadic decomposition of `h_fine`, exact rational
-//! line keys, world `f64` cell-edge emission with collapse detection, exact
-//! piece-local overlap areas and doubled-integer pin containment, and a static
-//! 2D BVH over emitted piece-local cells.
+//! Piece-local scaled exact-integer (`i128`) coordinate representations,
+//! exact dyadic [`MeshSize`], exact rational line keys, world `f64` cell-edge
+//! emission with collapse detection, exact piece-local overlap areas and
+//! doubled-integer pin containment, and a static 2D BVH over emitted
+//! piece-local cells.
 
 use std::cmp::Ordering;
+use std::num::NonZeroU64;
 
 use geometry::Rect;
 
@@ -16,8 +17,7 @@ use crate::exact::S384;
 use crate::{Amount, Raised};
 
 /// Maximum binary fraction shift `m + p_max` kept in exact scaled `i128`
-/// coordinates (`scale = 4 * 2^(m + p_max)`). Beyond this (or for non-dyadic
-/// sizes such as `0.3`), piece-local geometry uses centered `f64` coordinates.
+/// coordinates (`scale = 4 * 2^(m + p_max)`).
 pub(crate) const MAX_EXACT_FRAC_BITS: u32 = 40;
 
 /// Safe magnitude ceiling for scaled `i128` coordinates so additions,
@@ -25,9 +25,98 @@ pub(crate) const MAX_EXACT_FRAC_BITS: u32 = 40;
 /// overflow `i128`.
 pub(crate) const MAX_EXACT_SCALED_MAG: i128 = 1i128 << 96;
 
-/// Exact positive dyadic decomposition `value = k / 2^m` with `k > 0` odd and
-/// `m >= 0` minimal, when representable within [`MAX_EXACT_FRAC_BITS`] and
-/// `i128` headroom.
+/// Exact dyadic mesh-size target: either [`MeshSize::Unbounded`] (skipping
+/// size-based quadtree refinement) or a positive dyadic rational `num / 2^shift`
+/// (as a multiplier of a layer's minimum width in `networks`, or directly in
+/// nanometres in `meshed`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MeshSize {
+    /// Skip size-based refinement; split only along feature boundaries, pin
+    /// isolation, and aspect ratio.
+    Unbounded,
+    /// Positive exact dyadic target `num / 2^shift` (`shift <= MAX_EXACT_FRAC_BITS`).
+    Dyadic { num: NonZeroU64, shift: u8 },
+}
+
+impl MeshSize {
+    /// Unit multiplier (`1`, i.e., `1 * min_width_nm` in `networks` or `1 nm`
+    /// in `meshed`).
+    pub const UNIT: Self = Self::int(1);
+
+    /// Positive exact integer mesh size (`n > 0`).
+    pub const fn int(n: u64) -> Self {
+        Self::dyadic(n, 0)
+    }
+
+    /// Positive exact dyadic mesh size `num / 2^shift` (`num > 0`,
+    /// `shift <= MAX_EXACT_FRAC_BITS as u8`), reduced so `shift == 0` or `num`
+    /// is odd.
+    pub const fn dyadic(num: u64, shift: u8) -> Self {
+        assert!(num > 0, "MeshSize numerator must be positive");
+        assert!(
+            (shift as u32) <= MAX_EXACT_FRAC_BITS,
+            "MeshSize shift exceeds exact coordinate headroom"
+        );
+        let tz = num.trailing_zeros();
+        let drop = if tz < shift as u32 { tz } else { shift as u32 };
+        let reduced_num = num >> drop;
+        let reduced_shift = shift - (drop as u8);
+        Self::Dyadic {
+            num: NonZeroU64::new(reduced_num).expect("nonzero"),
+            shift: reduced_shift,
+        }
+    }
+
+    /// Exact power-of-two reciprocal `1 / 2^shift` (`shift <= MAX_EXACT_FRAC_BITS`).
+    pub const fn inv_pow2(shift: u8) -> Self {
+        Self::dyadic(1, shift)
+    }
+
+    /// Converts a piece-local nanometre `MeshSize` into an exact [`Dyadic`]
+    /// target (`Ok(None)` for [`Self::Unbounded`]).
+    pub(crate) fn into_dyadic(self) -> Result<Option<Dyadic>, Raised> {
+        self.scale_nm(1)
+    }
+
+    /// Scales a dimensionless multiplier by an integer base length `least > 0`
+    /// in nanometres into an exact [`Dyadic`] target (`Ok(None)` for
+    /// [`Self::Unbounded`]).
+    pub(crate) fn scale_nm(self, least: i128) -> Result<Option<Dyadic>, Raised> {
+        let Self::Dyadic { num, shift } = self else {
+            return Ok(None);
+        };
+        if least <= 0 {
+            return Err(Raised::Value(format!(
+                "a mesh's base width must be positive, got {least}"
+            )));
+        }
+        if u32::from(shift) > MAX_EXACT_FRAC_BITS {
+            return Err(Raised::Overflow(format!(
+                "a mesh's binary scale shift {shift} exceeds exact headroom ({MAX_EXACT_FRAC_BITS})"
+            )));
+        }
+        let prod = u128::from(num.get())
+            .checked_mul(least as u128)
+            .ok_or_else(|| {
+                Raised::Overflow("a mesh's cell size exceeds exact headroom".to_string())
+            })?;
+        let drop = prod.trailing_zeros().min(u32::from(shift));
+        let k_u128 = prod >> drop;
+        let m = u32::from(shift) - drop;
+        if k_u128 >= (MAX_EXACT_SCALED_MAG as u128) {
+            return Err(Raised::Overflow(
+                "a mesh's cell size exceeds exact headroom".to_string(),
+            ));
+        }
+        Ok(Some(Dyadic {
+            k: k_u128 as i128,
+            m,
+        }))
+    }
+}
+
+/// Exact positive dyadic nanometre target `value = k / 2^m` with `k > 0`,
+/// `m <= MAX_EXACT_FRAC_BITS`, and either `m == 0` or `k` odd.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Dyadic {
     pub(crate) k: i128,
@@ -35,37 +124,38 @@ pub(crate) struct Dyadic {
 }
 
 impl Dyadic {
-    pub(crate) fn from_positive_f64(value: f64) -> Option<Self> {
-        if !value.is_finite() || value <= 0.0 {
-            return None;
+    /// Converts `k / 2^m` to `f64` with single rounding.
+    pub(crate) fn to_f64(self) -> f64 {
+        if self.m == 0 {
+            self.k as f64
+        } else {
+            python_format::true_divide_wide(self.k, 1i128 << self.m)
         }
-        let bits = value.to_bits();
-        let biased_exp = ((bits >> 52) & 0x7ff) as i32;
-        let frac = bits & ((1u64 << 52) - 1);
-        let (mut mant, mut exp) = if biased_exp == 0 {
-            (frac, -1074i32)
+    }
+
+    /// Maximum halvings below `h_fine` before leaf side drops below `0.5 nm`
+    /// (`k / 2^(m + p) < 1/2`), computed in exact integer arithmetic.
+    pub(crate) fn p_bound(self) -> u32 {
+        debug_assert!(self.k > 0);
+        let bits = 128 - self.k.leading_zeros();
+        (bits + 1).saturating_sub(self.m)
+    }
+
+    /// Ceiling of `k * 2^shift / 2^m` as an `i128`, saturated to `i128::MAX / 4`.
+    pub(crate) fn ceil_scaled_pow2(self, shift: u32) -> i128 {
+        if shift >= self.m {
+            self.k
+                .checked_shl(shift - self.m)
+                .map_or(i128::MAX / 4, |v| v.min(i128::MAX / 4))
         } else {
-            ((1u64 << 52) | frac, biased_exp - 1023 - 52)
-        };
-        let tz = mant.trailing_zeros() as i32;
-        mant >>= tz;
-        exp += tz;
-        if exp >= 0 {
-            let shift = exp as u32;
-            if shift > 62 {
-                return None;
+            let down = self.m - shift;
+            if down >= 127 {
+                1
+            } else {
+                let mask = (1i128 << down) - 1;
+                let q = self.k >> down;
+                if (self.k & mask) != 0 { q + 1 } else { q }
             }
-            let k = i128::from(mant).checked_shl(shift)?;
-            (k < MAX_EXACT_SCALED_MAG).then_some(Self { k, m: 0 })
-        } else {
-            let m = (-exp) as u32;
-            if m > MAX_EXACT_FRAC_BITS {
-                return None;
-            }
-            Some(Self {
-                k: i128::from(mant),
-                m,
-            })
         }
     }
 }
@@ -271,100 +361,54 @@ pub(crate) fn exact_midpoint_side_of_diagonal(
     }
 }
 
-/// Canonical total-order key for a vertical or horizontal mesh-face line.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum LineKey {
-    Exact(ExactCoord),
-    Float(u64),
-}
+/// Canonical total-order key for a vertical or horizontal mesh-face line:
+/// always an exact piece-local rational coordinate.
+pub(crate) type LineKey = ExactCoord;
 
-impl LineKey {
-    pub(crate) fn from_f64(v: f64) -> Self {
-        let norm = if v == 0.0 { 0.0 } else { v };
-        Self::Float(norm.to_bits())
+impl ExactCoord {
+    pub(crate) fn to_centered_in(self, space: &CoordSpace, along_x: bool) -> f64 {
+        self.to_centered_f64(if along_x { space.width } else { space.height })
     }
 
-    pub(crate) fn to_local_f64(self) -> f64 {
-        match self {
-            Self::Exact(c) => c.to_local_f64(),
-            Self::Float(bits) => f64::from_bits(bits),
-        }
-    }
-
-    pub(crate) fn to_centered_f64(self, space: &CoordSpace, along_x: bool) -> f64 {
-        match self {
-            Self::Exact(c) => c.to_centered_f64(if along_x { space.width } else { space.height }),
-            Self::Float(bits) => f64::from_bits(bits),
-        }
+    pub(crate) fn to_world_in(self, space: &CoordSpace, along_x: bool) -> f64 {
+        self.to_world_f64(if along_x {
+            space.origin.0
+        } else {
+            space.origin.1
+        })
     }
 
     pub(crate) fn span_f64(lo: Self, hi: Self) -> f64 {
-        match (lo, hi) {
-            (Self::Exact(a), Self::Exact(b)) => {
-                if a.den == b.den {
-                    return python_format::true_divide_wide(b.num - a.num, a.den);
-                }
-                if let (Some(bn), Some(an), Some(den)) = (
-                    b.num.checked_mul(a.den),
-                    a.num.checked_mul(b.den),
-                    a.den.checked_mul(b.den),
-                ) && let Some(num) = bn.checked_sub(an)
-                {
-                    return python_format::true_divide_wide(num, den);
-                }
-                let qa = a.num.div_euclid(a.den);
-                let ra = a.num.rem_euclid(a.den);
-                let qb = b.num.div_euclid(b.den);
-                let rb = b.num.rem_euclid(b.den);
-                let int_diff = qb - qa;
-                let frac_diff = python_format::true_divide_wide(rb, b.den)
-                    - python_format::true_divide_wide(ra, a.den);
-                (int_diff as f64) + frac_diff
-            }
-            (Self::Float(a), Self::Float(b)) => f64::from_bits(b) - f64::from_bits(a),
-            _ => hi.to_local_f64() - lo.to_local_f64(),
+        if lo.den == hi.den {
+            return python_format::true_divide_wide(hi.num - lo.num, lo.den);
         }
-    }
-
-    pub(crate) fn to_world_f64(self, space: &CoordSpace, along_x: bool) -> f64 {
-        match self {
-            Self::Exact(c) => c.to_world_f64(if along_x {
-                space.origin.0
-            } else {
-                space.origin.1
-            }),
-            Self::Float(bits) => space.centered_f64_to_world(f64::from_bits(bits), along_x),
+        if let (Some(bn), Some(an), Some(den)) = (
+            hi.num.checked_mul(lo.den),
+            lo.num.checked_mul(hi.den),
+            lo.den.checked_mul(hi.den),
+        ) && let Some(num) = bn.checked_sub(an)
+        {
+            return python_format::true_divide_wide(num, den);
         }
+        let qa = lo.num.div_euclid(lo.den);
+        let ra = lo.num.rem_euclid(lo.den);
+        let qb = hi.num.div_euclid(hi.den);
+        let rb = hi.num.rem_euclid(hi.den);
+        let int_diff = qb - qa;
+        let frac_diff = python_format::true_divide_wide(rb, hi.den)
+            - python_format::true_divide_wide(ra, lo.den);
+        (int_diff as f64) + frac_diff
     }
 }
 
-impl Ord for LineKey {
-    fn cmp(&self, other: &Self) -> Ordering {
-        match (*self, *other) {
-            (Self::Exact(a), Self::Exact(b)) => a.cmp(&b),
-            (Self::Float(a), Self::Float(b)) => f64::from_bits(a).total_cmp(&f64::from_bits(b)),
-            (Self::Exact(_), Self::Float(_)) => Ordering::Less,
-            (Self::Float(_), Self::Exact(_)) => Ordering::Greater,
-        }
-    }
-}
-
-impl PartialOrd for LineKey {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-/// Coordinate frame of one meshed piece.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// Coordinate frame of one meshed piece in exact scaled `i128` piece-local
+/// coordinates (`scale = 1 << scale_shift`, relative to `origin = (bx0, by0)`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct CoordSpace {
     pub(crate) origin: (i64, i64),
     pub(crate) width: i128,
     pub(crate) height: i128,
-    /// `Some(scale_shift)` in exact `i128` mode (`scale = 1 << scale_shift`,
-    /// coordinates relative to `origin`); `None` in centered `f64` mode
-    /// (coordinates centered on `(bx0 + bx1) / 2, (by0 + by1) / 2`).
-    pub(crate) scale_shift: Option<u32>,
+    pub(crate) scale_shift: u32,
 }
 
 impl Default for CoordSpace {
@@ -373,7 +417,7 @@ impl Default for CoordSpace {
             origin: (0, 0),
             width: 0,
             height: 0,
-            scale_shift: Some(2),
+            scale_shift: 2,
         }
     }
 }
@@ -473,16 +517,7 @@ impl CoordSpace {
             origin: (bound.x0, bound.y0),
             width: i128::from(bound.x1) - i128::from(bound.x0),
             height: i128::from(bound.y1) - i128::from(bound.y0),
-            scale_shift: Some(scale_shift),
-        }
-    }
-
-    pub(crate) fn new_float(bound: Rect) -> Self {
-        Self {
-            origin: (bound.x0, bound.y0),
-            width: i128::from(bound.x1) - i128::from(bound.x0),
-            height: i128::from(bound.y1) - i128::from(bound.y0),
-            scale_shift: None,
+            scale_shift,
         }
     }
 
@@ -510,16 +545,6 @@ impl CoordSpace {
         sum_half_int_and_f64(-o2, world)
     }
 
-    pub(crate) fn centered_f64_to_world(&self, local: f64, along_x: bool) -> f64 {
-        let (orig, span) = if along_x {
-            (self.origin.0, self.width)
-        } else {
-            (self.origin.1, self.height)
-        };
-        let o2 = 2 * i128::from(orig) + span;
-        sum_half_int_and_f64(o2, local)
-    }
-
     pub(crate) fn doubled_world_to_centered_f64(&self, world2: i128, along_x: bool) -> f64 {
         let (orig, span) = if along_x {
             (self.origin.0, self.width)
@@ -531,20 +556,18 @@ impl CoordSpace {
     }
 }
 
-/// Piece-local geometry of one emitted mesh cell.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum LocalCell {
-    Exact {
-        base_x: i128,
-        span_x: i128,
-        s: u32,
-        p: u32,
-        base_y: i128,
-        span_y: i128,
-        t: u32,
-        q: u32,
-    },
-    Float([f64; 4]),
+/// Piece-local exact rational geometry of one emitted mesh cell (`base + idx * span / count`
+/// divided by `2^scale_shift` along each axis).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct LocalCell {
+    pub(crate) base_x: i128,
+    pub(crate) span_x: i128,
+    pub(crate) s: u32,
+    pub(crate) p: u32,
+    pub(crate) base_y: i128,
+    pub(crate) span_y: i128,
+    pub(crate) t: u32,
+    pub(crate) q: u32,
 }
 
 fn exact_interval_nums(base: i128, span: i128, idx: u32, count: u32) -> (i128, i128) {
@@ -616,136 +639,54 @@ impl LocalCell {
         along_x: bool,
         at: LineKey,
     ) -> (f64, f64) {
-        if let (
-            Self::Exact {
-                base_x,
-                span_x,
-                s,
-                p,
-                base_y,
-                span_y,
-                t,
-                q,
-            },
-            LineKey::Exact(at_ec),
-        ) = (*self, at)
-        {
-            let sh = space.scale_shift.expect("exact scale");
-            let (base, span, idx, count) = if along_x {
-                (base_x, span_x, s, p)
-            } else {
-                (base_y, span_y, t, q)
-            };
-            let e0 = ExactCoord::from_sub_edge(base, span, idx, count, sh);
-            let e1 = ExactCoord::from_sub_edge(base, span, idx + 1, count, sh);
-            return (
-                LineKey::span_f64(LineKey::Exact(at_ec), LineKey::Exact(e0)),
-                LineKey::span_f64(LineKey::Exact(at_ec), LineKey::Exact(e1)),
-            );
-        }
-        let b = self.centered_f64_box(space);
-        let at_c = at.to_centered_f64(space, along_x);
-        if along_x {
-            (b[0] - at_c, b[2] - at_c)
+        let sh = space.scale_shift;
+        let (base, span, idx, count) = if along_x {
+            (self.base_x, self.span_x, self.s, self.p)
         } else {
-            (b[1] - at_c, b[3] - at_c)
-        }
+            (self.base_y, self.span_y, self.t, self.q)
+        };
+        let e0 = ExactCoord::from_sub_edge(base, span, idx, count, sh);
+        let e1 = ExactCoord::from_sub_edge(base, span, idx + 1, count, sh);
+        (ExactCoord::span_f64(at, e0), ExactCoord::span_f64(at, e1))
     }
 
-    /// Returns the cell's transverse-axis endpoints as exact `LineKey::Exact`
-    /// when `exact_trans` is true (preserving 1 nm chords even on `2^54 + 8`
-    /// pieces where centered `f64` endpoints would collapse) or centered
-    /// `LineKey::Float` otherwise.
-    pub(crate) fn transverse_keys(
-        &self,
-        space: &CoordSpace,
-        along_x: bool,
-        exact_trans: bool,
-    ) -> (LineKey, LineKey) {
-        if exact_trans
-            && let Self::Exact {
-                base_x,
-                span_x,
-                s,
-                p,
-                base_y,
-                span_y,
-                t,
-                q,
-            } = *self
-        {
-            let sh = space.scale_shift.expect("exact scale");
-            let (base, span, idx, count) = if along_x {
-                (base_y, span_y, t, q)
-            } else {
-                (base_x, span_x, s, p)
-            };
-            return (
-                LineKey::Exact(ExactCoord::from_sub_edge(base, span, idx, count, sh)),
-                LineKey::Exact(ExactCoord::from_sub_edge(base, span, idx + 1, count, sh)),
-            );
-        }
-        let b = self.centered_f64_box(space);
-        if along_x {
-            (LineKey::from_f64(b[1]), LineKey::from_f64(b[3]))
+    /// Returns the cell's exact transverse-axis endpoints as [`LineKey`].
+    pub(crate) fn transverse_keys(&self, space: &CoordSpace, along_x: bool) -> (LineKey, LineKey) {
+        let sh = space.scale_shift;
+        let (base, span, idx, count) = if along_x {
+            (self.base_y, self.span_y, self.t, self.q)
         } else {
-            (LineKey::from_f64(b[0]), LineKey::from_f64(b[2]))
-        }
+            (self.base_x, self.span_x, self.s, self.p)
+        };
+        (
+            ExactCoord::from_sub_edge(base, span, idx, count, sh),
+            ExactCoord::from_sub_edge(base, span, idx + 1, count, sh),
+        )
     }
 
     pub(crate) fn local_f64_box(&self, space: &CoordSpace) -> [f64; 4] {
-        match *self {
-            Self::Exact {
-                base_x,
-                span_x,
-                s,
-                p,
-                base_y,
-                span_y,
-                t,
-                q,
-            } => {
-                let sh = space.scale_shift.expect("exact scale");
-                let x0 = ExactCoord::from_sub_edge(base_x, span_x, s, p, sh).to_local_f64();
-                let x1 = ExactCoord::from_sub_edge(base_x, span_x, s + 1, p, sh).to_local_f64();
-                let y0 = ExactCoord::from_sub_edge(base_y, span_y, t, q, sh).to_local_f64();
-                let y1 = ExactCoord::from_sub_edge(base_y, span_y, t + 1, q, sh).to_local_f64();
-                [x0, y0, x1, y1]
-            }
-            Self::Float(b) => b,
-        }
+        let sh = space.scale_shift;
+        let x0 =
+            ExactCoord::from_sub_edge(self.base_x, self.span_x, self.s, self.p, sh).to_local_f64();
+        let x1 = ExactCoord::from_sub_edge(self.base_x, self.span_x, self.s + 1, self.p, sh)
+            .to_local_f64();
+        let y0 =
+            ExactCoord::from_sub_edge(self.base_y, self.span_y, self.t, self.q, sh).to_local_f64();
+        let y1 = ExactCoord::from_sub_edge(self.base_y, self.span_y, self.t + 1, self.q, sh)
+            .to_local_f64();
+        [x0, y0, x1, y1]
     }
 
     pub(crate) fn to_world_f64_checked(self, space: &CoordSpace) -> Result<[f64; 4], Raised> {
-        let [wx0, wy0, wx1, wy1] = match self {
-            Self::Exact {
-                base_x,
-                span_x,
-                s,
-                p,
-                base_y,
-                span_y,
-                t,
-                q,
-            } => {
-                let sh = space.scale_shift.expect("exact scale");
-                let x0 = ExactCoord::from_sub_edge(base_x, span_x, s, p, sh)
-                    .to_world_f64(space.origin.0);
-                let x1 = ExactCoord::from_sub_edge(base_x, span_x, s + 1, p, sh)
-                    .to_world_f64(space.origin.0);
-                let y0 = ExactCoord::from_sub_edge(base_y, span_y, t, q, sh)
-                    .to_world_f64(space.origin.1);
-                let y1 = ExactCoord::from_sub_edge(base_y, span_y, t + 1, q, sh)
-                    .to_world_f64(space.origin.1);
-                [x0, y0, x1, y1]
-            }
-            Self::Float([x0, y0, x1, y1]) => [
-                space.centered_f64_to_world(x0, true),
-                space.centered_f64_to_world(y0, false),
-                space.centered_f64_to_world(x1, true),
-                space.centered_f64_to_world(y1, false),
-            ],
-        };
+        let sh = space.scale_shift;
+        let wx0 = ExactCoord::from_sub_edge(self.base_x, self.span_x, self.s, self.p, sh)
+            .to_world_f64(space.origin.0);
+        let wx1 = ExactCoord::from_sub_edge(self.base_x, self.span_x, self.s + 1, self.p, sh)
+            .to_world_f64(space.origin.0);
+        let wy0 = ExactCoord::from_sub_edge(self.base_y, self.span_y, self.t, self.q, sh)
+            .to_world_f64(space.origin.1);
+        let wy1 = ExactCoord::from_sub_edge(self.base_y, self.span_y, self.t + 1, self.q, sh)
+            .to_world_f64(space.origin.1);
         if !wx0.is_finite()
             || !wy0.is_finite()
             || !wx1.is_finite()
@@ -768,166 +709,83 @@ impl LocalCell {
         world_y2: i128,
         space: &CoordSpace,
     ) -> bool {
-        match *self {
-            Self::Exact {
-                base_x,
-                span_x,
-                s,
-                p,
-                base_y,
-                span_y,
-                t,
-                q,
-            } => {
-                let sh = space.scale_shift.expect("exact scale");
-                let dx2 = world_x2 - 2 * i128::from(space.origin.0);
-                let dy2 = world_y2 - 2 * i128::from(space.origin.1);
-                exact_closed_contains_1d(base_x, span_x, s, p, dx2, sh)
-                    && exact_closed_contains_1d(base_y, span_y, t, q, dy2, sh)
-            }
-            Self::Float([x0, y0, x1, y1]) => {
-                let px = space.doubled_world_to_centered_f64(world_x2, true);
-                let py = space.doubled_world_to_centered_f64(world_y2, false);
-                x0 <= px && px <= x1 && y0 <= py && py <= y1
-            }
-        }
+        let sh = space.scale_shift;
+        let dx2 = world_x2 - 2 * i128::from(space.origin.0);
+        let dy2 = world_y2 - 2 * i128::from(space.origin.1);
+        exact_closed_contains_1d(self.base_x, self.span_x, self.s, self.p, dx2, sh)
+            && exact_closed_contains_1d(self.base_y, self.span_y, self.t, self.q, dy2, sh)
     }
 
     /// Symmetric piece-centered `f64` box `[-W/2, +W/2] × [-H/2, +H/2]` for
     /// `D_4`-invariant spatial tree keys.
     pub(crate) fn centered_f64_box(&self, space: &CoordSpace) -> [f64; 4] {
-        match *self {
-            Self::Exact {
-                base_x,
-                span_x,
-                s,
-                p,
-                base_y,
-                span_y,
-                t,
-                q,
-            } => {
-                let sh = space.scale_shift.expect("exact scale");
-                let edge_c = |base: i128, span: i128, idx: u32, cnt: u32, piece: i128| -> f64 {
-                    let c128 = i128::from(cnt);
-                    let scaled = base.checked_mul(c128).and_then(|a| {
-                        i128::from(idx)
-                            .checked_mul(span)
-                            .and_then(|b| a.checked_add(b))
-                    });
-                    let w_scaled = piece.checked_shl(sh).and_then(|w| w.checked_mul(c128));
-                    let den = c128.checked_shl(sh + 1);
-                    if let (Some(sc), Some(ws), Some(d)) = (scaled, w_scaled, den)
-                        && let Some(n2) = sc.checked_mul(2)
-                        && let Some(num) = n2.checked_sub(ws)
-                    {
-                        return python_format::true_divide_wide(num, d);
-                    }
-                    let local = python_format::true_divide_wide(
-                        base * c128 + i128::from(idx) * span,
-                        c128 << sh,
-                    );
-                    local - (piece as f64) * 0.5
-                };
-                [
-                    edge_c(base_x, span_x, s, p, space.width),
-                    edge_c(base_y, span_y, t, q, space.height),
-                    edge_c(base_x, span_x, s + 1, p, space.width),
-                    edge_c(base_y, span_y, t + 1, q, space.height),
-                ]
+        let sh = space.scale_shift;
+        let edge_c = |base: i128, span: i128, idx: u32, cnt: u32, piece: i128| -> f64 {
+            let c128 = i128::from(cnt);
+            let scaled = base.checked_mul(c128).and_then(|a| {
+                i128::from(idx)
+                    .checked_mul(span)
+                    .and_then(|b| a.checked_add(b))
+            });
+            let w_scaled = piece.checked_shl(sh).and_then(|w| w.checked_mul(c128));
+            let den = c128.checked_shl(sh + 1);
+            if let (Some(sc), Some(ws), Some(d)) = (scaled, w_scaled, den)
+                && let Some(n2) = sc.checked_mul(2)
+                && let Some(num) = n2.checked_sub(ws)
+            {
+                return python_format::true_divide_wide(num, d);
             }
-            Self::Float(b) => b,
-        }
+            let local =
+                python_format::true_divide_wide(base * c128 + i128::from(idx) * span, c128 << sh);
+            local - (piece as f64) * 0.5
+        };
+        [
+            edge_c(self.base_x, self.span_x, self.s, self.p, space.width),
+            edge_c(self.base_y, self.span_y, self.t, self.q, space.height),
+            edge_c(self.base_x, self.span_x, self.s + 1, self.p, space.width),
+            edge_c(self.base_y, self.span_y, self.t + 1, self.q, space.height),
+        ]
     }
 
     pub(crate) fn overlaps_world_rect(&self, rect: &Rect, space: &CoordSpace) -> bool {
-        match *self {
-            Self::Exact {
-                base_x,
-                span_x,
-                s,
-                p,
-                base_y,
-                span_y,
-                t,
-                q,
-            } => {
-                let sh = space.scale_shift.expect("exact scale");
-                let rx0 = i128::from(rect.x0) - i128::from(space.origin.0);
-                let rx1 = i128::from(rect.x1) - i128::from(space.origin.0);
-                let ry0 = i128::from(rect.y0) - i128::from(space.origin.1);
-                let ry1 = i128::from(rect.y1) - i128::from(space.origin.1);
-                exact_open_overlaps_1d(base_x, span_x, s, p, rx0, rx1, sh)
-                    && exact_open_overlaps_1d(base_y, span_y, t, q, ry0, ry1, sh)
-            }
-            Self::Float([x0, y0, x1, y1]) => {
-                let rx0 = space.world_int_to_centered_f64(rect.x0, true);
-                let rx1 = space.world_int_to_centered_f64(rect.x1, true);
-                let ry0 = space.world_int_to_centered_f64(rect.y0, false);
-                let ry1 = space.world_int_to_centered_f64(rect.y1, false);
-                x0 < rx1 && rx0 < x1 && y0 < ry1 && ry0 < y1
-            }
-        }
+        let sh = space.scale_shift;
+        let rx0 = i128::from(rect.x0) - i128::from(space.origin.0);
+        let rx1 = i128::from(rect.x1) - i128::from(space.origin.0);
+        let ry0 = i128::from(rect.y0) - i128::from(space.origin.1);
+        let ry1 = i128::from(rect.y1) - i128::from(space.origin.1);
+        exact_open_overlaps_1d(self.base_x, self.span_x, self.s, self.p, rx0, rx1, sh)
+            && exact_open_overlaps_1d(self.base_y, self.span_y, self.t, self.q, ry0, ry1, sh)
     }
 
     /// Exact piece-local overlap area between this cell and `rect`, preserving
     /// translation invariance even past `2^52 nm`.
     pub(crate) fn local_overlap_area(&self, rect: &Rect, space: &CoordSpace) -> Amount {
-        match *self {
-            Self::Exact {
-                base_x,
-                span_x,
-                s,
-                p,
-                base_y,
-                span_y,
-                t,
-                q,
-            } => {
-                let sh = space.scale_shift.expect("exact scale");
-                let rx0 = i128::from(rect.x0) - i128::from(space.origin.0);
-                let rx1 = i128::from(rect.x1) - i128::from(space.origin.0);
-                let ry0 = i128::from(rect.y0) - i128::from(space.origin.1);
-                let ry1 = i128::from(rect.y1) - i128::from(space.origin.1);
-                if let (Some((ow, xd)), Some((oh, yd))) = (
-                    exact_overlap_1d(base_x, span_x, s, p, rx0, rx1, sh),
-                    exact_overlap_1d(base_y, span_y, t, q, ry0, ry1, sh),
-                ) {
-                    if ow == 0 || oh == 0 {
-                        return Amount::Int(0);
-                    }
-                    if ow % xd == 0
-                        && oh % yd == 0
-                        && let Some(area) = (ow / xd).checked_mul(oh / yd)
-                    {
-                        return Amount::Int(area);
-                    }
-                    return Amount::Float(
-                        python_format::true_divide_wide(ow, xd)
-                            * python_format::true_divide_wide(oh, yd),
-                    );
-                }
-                let b = self.local_f64_box(space);
-                let w = (b[2].min(rx1 as f64) - b[0].max(rx0 as f64)).max(0.0);
-                let h = (b[3].min(ry1 as f64) - b[1].max(ry0 as f64)).max(0.0);
-                Amount::Float(w * h)
+        let sh = space.scale_shift;
+        let rx0 = i128::from(rect.x0) - i128::from(space.origin.0);
+        let rx1 = i128::from(rect.x1) - i128::from(space.origin.0);
+        let ry0 = i128::from(rect.y0) - i128::from(space.origin.1);
+        let ry1 = i128::from(rect.y1) - i128::from(space.origin.1);
+        if let (Some((ow, xd)), Some((oh, yd))) = (
+            exact_overlap_1d(self.base_x, self.span_x, self.s, self.p, rx0, rx1, sh),
+            exact_overlap_1d(self.base_y, self.span_y, self.t, self.q, ry0, ry1, sh),
+        ) {
+            if ow == 0 || oh == 0 {
+                return Amount::Int(0);
             }
-            Self::Float([x0, y0, x1, y1]) => {
-                let rx0 = space.world_int_to_centered_f64(rect.x0, true);
-                let rx1 = space.world_int_to_centered_f64(rect.x1, true);
-                let ry0 = space.world_int_to_centered_f64(rect.y0, false);
-                let ry1 = space.world_int_to_centered_f64(rect.y1, false);
-                if x0 <= rx0 && rx1 <= x1 && y0 <= ry0 && ry1 <= y1 {
-                    let (w, h) = rect.spans();
-                    if let Some(area) = w.checked_mul(h) {
-                        return Amount::Int(area);
-                    }
-                }
-                let ow = (x1.min(rx1) - x0.max(rx0)).max(0.0);
-                let oh = (y1.min(ry1) - y0.max(ry0)).max(0.0);
-                Amount::Float(ow * oh)
+            if ow % xd == 0
+                && oh % yd == 0
+                && let Some(area) = (ow / xd).checked_mul(oh / yd)
+            {
+                return Amount::Int(area);
             }
+            return Amount::Float(
+                python_format::true_divide_wide(ow, xd) * python_format::true_divide_wide(oh, yd),
+            );
         }
+        let b = self.local_f64_box(space);
+        let w = (b[2].min(rx1 as f64) - b[0].max(rx0 as f64)).max(0.0);
+        let h = (b[3].min(ry1 as f64) - b[1].max(ry0 as f64)).max(0.0);
+        Amount::Float(w * h)
     }
 
     /// Exact side (`-1` Low, `0` Tied, `+1` High) of this cell's center relative
@@ -945,168 +803,70 @@ impl LocalCell {
         let y_hi = y0.max(y1);
         let dx = i128::from(x1) - i128::from(x0);
         let h = i128::from(y_hi) - i128::from(y_lo);
-        match *self {
-            Self::Exact {
-                base_x,
-                span_x,
-                s,
-                p,
-                base_y,
-                span_y,
-                t,
-                q,
-            } => {
-                let sh = space.scale_shift.expect("exact scale");
-                let (cx0, cx1) = exact_interval_nums(base_x, span_x, s, p);
-                let (cy0, cy1) = exact_interval_nums(base_y, span_y, t, q);
-                let sx_diag = (i128::from(x0) - i128::from(space.origin.0))
-                    + (i128::from(x1) - i128::from(space.origin.0));
-                let sy_diag = (i128::from(y_lo) - i128::from(space.origin.1))
-                    + (i128::from(y_hi) - i128::from(space.origin.1));
-                let scale_x = S384::from_u64(u64::from(p)).mul(S384::from_i128(1i128 << sh));
-                let scale_y = S384::from_u64(u64::from(q)).mul(S384::from_i128(1i128 << sh));
-                let ox = S384::from_i128(cx0)
-                    .add(S384::from_i128(cx1))
-                    .sub(S384::from_i128(sx_diag).mul(scale_x));
-                let oy = S384::from_i128(cy0)
-                    .add(S384::from_i128(cy1))
-                    .sub(S384::from_i128(sy_diag).mul(scale_y));
-                let tx = ox.mul(S384::from_i128(h)).mul(S384::from_u64(u64::from(q)));
-                let ty = oy
-                    .mul(S384::from_i128(dx))
-                    .mul(S384::from_u64(u64::from(p)));
-                let ord = if rising {
-                    tx.cmp(&ty)
-                } else {
-                    tx.add(ty).cmp(&S384::ZERO)
-                };
-                match ord {
-                    Ordering::Less => -1,
-                    Ordering::Equal => 0,
-                    Ordering::Greater => 1,
-                }
-            }
-            Self::Float([cx0, cy0, cx1, cy1]) => {
-                let xp = space.world_int_to_centered_f64(x0, true);
-                let xq = space.world_int_to_centered_f64(x1, true);
-                let yl = space.world_int_to_centered_f64(y_lo, false);
-                let yh = space.world_int_to_centered_f64(y_hi, false);
-                let ox = (cx0 - xp) + (cx1 - xq);
-                let oy = (cy0 - yl) + (cy1 - yh);
-                let val = if rising {
-                    ox * (h as f64) - oy * (dx as f64)
-                } else {
-                    ox * (h as f64) + oy * (dx as f64)
-                };
-                if val < 0.0 {
-                    -1
-                } else if val > 0.0 {
-                    1
-                } else {
-                    0
-                }
-            }
+        let sh = space.scale_shift;
+        let (cx0, cx1) = exact_interval_nums(self.base_x, self.span_x, self.s, self.p);
+        let (cy0, cy1) = exact_interval_nums(self.base_y, self.span_y, self.t, self.q);
+        let sx_diag = (i128::from(x0) - i128::from(space.origin.0))
+            + (i128::from(x1) - i128::from(space.origin.0));
+        let sy_diag = (i128::from(y_lo) - i128::from(space.origin.1))
+            + (i128::from(y_hi) - i128::from(space.origin.1));
+        let scale_x = S384::from_u64(u64::from(self.p)).mul(S384::from_i128(1i128 << sh));
+        let scale_y = S384::from_u64(u64::from(self.q)).mul(S384::from_i128(1i128 << sh));
+        let ox = S384::from_i128(cx0)
+            .add(S384::from_i128(cx1))
+            .sub(S384::from_i128(sx_diag).mul(scale_x));
+        let oy = S384::from_i128(cy0)
+            .add(S384::from_i128(cy1))
+            .sub(S384::from_i128(sy_diag).mul(scale_y));
+        let tx = ox
+            .mul(S384::from_i128(h))
+            .mul(S384::from_u64(u64::from(self.q)));
+        let ty = oy
+            .mul(S384::from_i128(dx))
+            .mul(S384::from_u64(u64::from(self.p)));
+        let ord = if rising {
+            tx.cmp(&ty)
+        } else {
+            tx.add(ty).cmp(&S384::ZERO)
+        };
+        match ord {
+            Ordering::Less => -1,
+            Ordering::Equal => 0,
+            Ordering::Greater => 1,
         }
     }
 
-    pub(crate) fn exact_bounds(&self, space: &CoordSpace) -> Option<[ExactCoord; 4]> {
-        match *self {
-            Self::Exact {
-                base_x,
-                span_x,
-                s,
-                p,
-                base_y,
-                span_y,
-                t,
-                q,
-            } => {
-                let sh = space.scale_shift.expect("exact scale");
-                Some([
-                    ExactCoord::from_sub_edge(base_x, span_x, s, p, sh),
-                    ExactCoord::from_sub_edge(base_y, span_y, t, q, sh),
-                    ExactCoord::from_sub_edge(base_x, span_x, s + 1, p, sh),
-                    ExactCoord::from_sub_edge(base_y, span_y, t + 1, q, sh),
-                ])
-            }
-            Self::Float(_) => None,
-        }
+    pub(crate) fn exact_bounds(&self, space: &CoordSpace) -> [ExactCoord; 4] {
+        let sh = space.scale_shift;
+        [
+            ExactCoord::from_sub_edge(self.base_x, self.span_x, self.s, self.p, sh),
+            ExactCoord::from_sub_edge(self.base_y, self.span_y, self.t, self.q, sh),
+            ExactCoord::from_sub_edge(self.base_x, self.span_x, self.s + 1, self.p, sh),
+            ExactCoord::from_sub_edge(self.base_y, self.span_y, self.t + 1, self.q, sh),
+        ]
     }
 
     pub(crate) fn side_of_line_key(&self, at: LineKey, along_x: bool, space: &CoordSpace) -> i8 {
-        match (*self, at) {
-            (
-                Self::Exact {
-                    base_x,
-                    span_x,
-                    s,
-                    p,
-                    base_y,
-                    span_y,
-                    t,
-                    q,
-                },
-                LineKey::Exact(coord),
-            ) => {
-                let sh = space.scale_shift.expect("exact scale");
-                let (base, span, idx, count) = if along_x {
-                    (base_x, span_x, s, p)
-                } else {
-                    (base_y, span_y, t, q)
-                };
-                let (lo, hi) = exact_interval_nums(base, span, idx, count);
-                let cell_den = S384::from_u64(u64::from(count)).mul(S384::from_i128(1i128 << sh));
-                let s_lo = S384::from_i128(lo).mul(S384::from_i128(coord.den));
-                let s_hi = S384::from_i128(hi).mul(S384::from_i128(coord.den));
-                let s_at = S384::from_i128(coord.num).mul(cell_den);
-                if s_hi <= s_at {
-                    -1
-                } else if s_lo >= s_at {
-                    1
-                } else {
-                    match s_lo.add(s_hi).cmp(&s_at.add(s_at)) {
-                        Ordering::Less => -1,
-                        Ordering::Equal => 0,
-                        Ordering::Greater => 1,
-                    }
-                }
-            }
-            (Self::Float([x0, y0, x1, y1]), LineKey::Float(bits)) => {
-                let (lo, hi) = if along_x { (x0, x1) } else { (y0, y1) };
-                let at_f = f64::from_bits(bits);
-                if hi <= at_f {
-                    -1
-                } else if lo >= at_f {
-                    1
-                } else {
-                    let diff = (lo - at_f) + (hi - at_f);
-                    if diff < 0.0 {
-                        -1
-                    } else if diff > 0.0 {
-                        1
-                    } else {
-                        0
-                    }
-                }
-            }
-            _ => {
-                let b = self.local_f64_box(space);
-                let (lo, hi) = if along_x { (b[0], b[2]) } else { (b[1], b[3]) };
-                let at_f = at.to_local_f64();
-                if hi <= at_f {
-                    -1
-                } else if lo >= at_f {
-                    1
-                } else {
-                    let diff = (lo - at_f) + (hi - at_f);
-                    if diff < 0.0 {
-                        -1
-                    } else if diff > 0.0 {
-                        1
-                    } else {
-                        0
-                    }
-                }
+        let sh = space.scale_shift;
+        let (base, span, idx, count) = if along_x {
+            (self.base_x, self.span_x, self.s, self.p)
+        } else {
+            (self.base_y, self.span_y, self.t, self.q)
+        };
+        let (lo, hi) = exact_interval_nums(base, span, idx, count);
+        let cell_den = S384::from_u64(u64::from(count)).mul(S384::from_i128(1i128 << sh));
+        let s_lo = S384::from_i128(lo).mul(S384::from_i128(at.den));
+        let s_hi = S384::from_i128(hi).mul(S384::from_i128(at.den));
+        let s_at = S384::from_i128(at.num).mul(cell_den);
+        if s_hi <= s_at {
+            -1
+        } else if s_lo >= s_at {
+            1
+        } else {
+            match s_lo.add(s_hi).cmp(&s_at.add(s_at)) {
+                Ordering::Less => -1,
+                Ordering::Equal => 0,
+                Ordering::Greater => 1,
             }
         }
     }
@@ -1119,47 +879,26 @@ impl LocalCell {
         along_x: bool,
         space: &CoordSpace,
     ) -> bool {
-        match (*self, at) {
+        let sh = space.scale_shift;
+        let ((ab, aspan, ai, ac), (tb, tspan, ti, tc)) = if along_x {
             (
-                Self::Exact {
-                    base_x,
-                    span_x,
-                    s,
-                    p,
-                    base_y,
-                    span_y,
-                    t,
-                    q,
-                },
-                LineKey::Exact(coord),
-            ) => {
-                let sh = space.scale_shift.expect("exact scale");
-                let ((ab, aspan, ai, ac), (tb, tspan, ti, tc)) = if along_x {
-                    ((base_x, span_x, s, p), (base_y, span_y, t, q))
-                } else {
-                    ((base_y, span_y, t, q), (base_x, span_x, s, p))
-                };
-                if !exact_open_overlaps_1d(tb, tspan, ti, tc, lo_int, hi_int, sh) {
-                    return false;
-                }
-                let (alo, ahi) = exact_interval_nums(ab, aspan, ai, ac);
-                let aden = S384::from_u64(u64::from(ac)).mul(S384::from_i128(1i128 << sh));
-                let s_at = S384::from_i128(coord.num).mul(aden);
-                S384::from_i128(alo).mul(S384::from_i128(coord.den)) < s_at
-                    && s_at < S384::from_i128(ahi).mul(S384::from_i128(coord.den))
-            }
-            (Self::Float([x0, y0, x1, y1]), LineKey::Float(bits)) => {
-                let at_f = f64::from_bits(bits);
-                let lo_f = space.local_int_to_centered_f64(lo_int, !along_x);
-                let hi_f = space.local_int_to_centered_f64(hi_int, !along_x);
-                if along_x {
-                    x0 < at_f && at_f < x1 && y0 < hi_f && lo_f < y1
-                } else {
-                    y0 < at_f && at_f < y1 && x0 < hi_f && lo_f < x1
-                }
-            }
-            _ => false,
+                (self.base_x, self.span_x, self.s, self.p),
+                (self.base_y, self.span_y, self.t, self.q),
+            )
+        } else {
+            (
+                (self.base_y, self.span_y, self.t, self.q),
+                (self.base_x, self.span_x, self.s, self.p),
+            )
+        };
+        if !exact_open_overlaps_1d(tb, tspan, ti, tc, lo_int, hi_int, sh) {
+            return false;
         }
+        let (alo, ahi) = exact_interval_nums(ab, aspan, ai, ac);
+        let aden = S384::from_u64(u64::from(ac)).mul(S384::from_i128(1i128 << sh));
+        let s_at = S384::from_i128(at.num).mul(aden);
+        S384::from_i128(alo).mul(S384::from_i128(at.den)) < s_at
+            && s_at < S384::from_i128(ahi).mul(S384::from_i128(at.den))
     }
 }
 

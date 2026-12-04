@@ -6,19 +6,22 @@ use std::collections::{BTreeMap, HashMap};
 use geometry::Rect;
 use tech::Tech;
 
-use super::{
-    LeafBox, QUADTREE_COARSE_LOG2, RootAnchorOverride, build_piece_features, build_quadtree,
-};
+use super::{QUADTREE_COARSE_LOG2, RootAnchorOverride, build_piece_features, build_quadtree};
 use crate::figures::{Period, over_periods};
 use crate::measuring::{Entering, Solved, measure_entering};
+use crate::mesh::coords::Dyadic;
 use crate::mesh::ortho::{OrthoBudget, RootGraph};
 use crate::mesh::pruning::{MAX_PRUNE_SCAN, MAX_PRUNE_WITNESSES, WitnessIndex};
 use crate::mesh::union_sweep::build_piece_union;
 use crate::mesh::{
-    Axis, DiagonalBudget, LayerSections, MOST_CELLS, Span, meshed, meshed_raw_for_test,
+    Axis, DiagonalBudget, LayerSections, MOST_CELLS, MeshSize, Span, meshed, meshed_raw_for_test,
 };
 use crate::worst::{Matrix, ROUNDING, TIES};
 use crate::{Amount, Cell, CutRule, Face, Network, Pin, Raised, Rules, Shape, networks};
+
+fn dyadic_int(n: u64) -> Option<Dyadic> {
+    MeshSize::int(n).into_dyadic().expect("dyadic")
+}
 
 fn rect(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
     Rect { x0, y0, x1, y1 }
@@ -229,7 +232,7 @@ fn close_opposite_side_stubs_coboundary_captures_exact_current() {
         }],
     };
     let rules = unit_rules(230);
-    let nets = networks(&cell, &rules, 1.0, 3.0, None).expect("networks");
+    let nets = networks(&cell, &rules, MeshSize::UNIT, 3.0, None).expect("networks");
     let currents = solve_section_currents_ma(&nets[0], 1, 1.0);
     let between: Vec<(Span, f64)> = currents
         .iter()
@@ -269,7 +272,7 @@ fn ring_arm_t_junction_compact_cut_and_pin_merged_chords() {
         rect(0, 4, 4, 8),
         rect(8, 4, 12, 8),
     ];
-    let ring_mesh = meshed(&ring, 2.0, 3.0, &[], MOST_CELLS).expect("ring mesh");
+    let ring_mesh = meshed(&ring, MeshSize::int(2), 3.0, &[], MOST_CELLS).expect("ring mesh");
     let arm_sections: Vec<Span> = ring_mesh
         .sections
         .iter()
@@ -313,7 +316,7 @@ fn ring_arm_t_junction_compact_cut_and_pin_merged_chords() {
             rect: rect(-3, 3, 0, 4),
         }],
     };
-    let t_nets = networks(&t_cell, &unit_rules(2), 1.0, 3.0, None).expect("T-junction");
+    let t_nets = networks(&t_cell, &unit_rules(2), MeshSize::UNIT, 3.0, None).expect("T-junction");
     let t_currents = solve_section_currents_ma(&t_nets[0], 1, 1.0);
     let east_arm: Vec<f64> = t_currents
         .iter()
@@ -358,7 +361,8 @@ fn ring_arm_t_junction_compact_cut_and_pin_merged_chords() {
                 rect: rect(1000, 0, 1200, 400),
             }],
         };
-        let bus_nets = networks(&bus_cell, &unit_rules(200), 1.0, 3.0, None).expect("bus");
+        let bus_nets =
+            networks(&bus_cell, &unit_rules(200), MeshSize::UNIT, 3.0, None).expect("bus");
         let bus_cur = solve_section_currents_ma(&bus_nets[0], 1, 1.0);
         let flanking_m1: Vec<f64> = bus_nets[0]
             .sections
@@ -393,7 +397,8 @@ fn ring_arm_t_junction_compact_cut_and_pin_merged_chords() {
             rect: rect(0, 0, 100, 200),
         }],
     };
-    let pin_nets = networks(&pin_chord, &unit_rules(200), 1.0, 3.0, None).expect("pin on chord");
+    let pin_nets =
+        networks(&pin_chord, &unit_rules(200), MeshSize::UNIT, 3.0, None).expect("pin on chord");
     let pin_cur = solve_section_currents_ma(&pin_nets[0], 1, 1.0);
     let west_of_pin: Vec<f64> = pin_cur
         .iter()
@@ -436,7 +441,7 @@ fn staggered_vias_corner_to_corner_zero_shorting() {
         }],
     };
     let rules = rules_of(&tech, &cell);
-    let nets = networks(&cell, &rules, 1.0, 3.0, None).expect("staggered vias");
+    let nets = networks(&cell, &rules, MeshSize::UNIT, 3.0, None).expect("staggered vias");
     let net = &nets[0];
     assert_eq!(net.cuts.len(), 2);
     // Cut 0 is via1 (above -> m2), Cut 1 is via2 (below -> m2): their m2 nodes
@@ -488,8 +493,14 @@ fn pin_separation_face_isolation_translation_and_no_size_refinement() {
         }],
         faces: Vec::new(),
     };
-    let vd_nets = networks(&vd_cell, &rules_of(&tech, &vd_cell), 1.0, 3.0, None)
-        .expect("pin over head contacts");
+    let vd_nets = networks(
+        &vd_cell,
+        &rules_of(&tech, &vd_cell),
+        MeshSize::UNIT,
+        3.0,
+        None,
+    )
+    .expect("pin over head contacts");
     assert_eq!(vd_nets.len(), 1);
     assert_eq!(vd_nets[0].pins.len(), 1);
 
@@ -519,7 +530,8 @@ fn pin_separation_face_isolation_translation_and_no_size_refinement() {
             ],
             faces: Vec::new(),
         };
-        let built = networks(&c, &unit_rules(h_fine), 1.0, 3.0, None).expect("pin separation");
+        let built =
+            networks(&c, &unit_rules(h_fine), MeshSize::UNIT, 3.0, None).expect("pin separation");
         let mid0 = built[0].pins[0][0].nodes[0];
         let mid1 = built[0].pins[1][0].nodes[0];
         assert_ne!(
@@ -552,7 +564,8 @@ fn pin_separation_face_isolation_translation_and_no_size_refinement() {
             },
         ],
     };
-    let abut_nets = networks(&abut_cell, &unit_rules(280), 1.0, 3.0, None).expect("abutting");
+    let abut_nets =
+        networks(&abut_cell, &unit_rules(280), MeshSize::UNIT, 3.0, None).expect("abutting");
     let c1 = solve_section_currents_ma(&abut_nets[0], 1, 1.0);
     let c2 = solve_section_currents_ma(&abut_nets[0], 2, 1.0);
     assert!(
@@ -591,7 +604,8 @@ fn pin_separation_face_isolation_translation_and_no_size_refinement() {
             },
         ],
     };
-    let sq_nets = networks(&sq_cell, &unit_rules(280), 1.0, 3.0, None).expect("sq faces");
+    let sq_nets =
+        networks(&sq_cell, &unit_rules(280), MeshSize::UNIT, 3.0, None).expect("sq faces");
     let sq_c1 = solve_section_currents_ma(&sq_nets[0], 1, 1.0);
     let sq_c2 = solve_section_currents_ma(&sq_nets[0], 2, 1.0);
     let at_70 = sq_c1
@@ -639,7 +653,7 @@ fn pin_separation_face_isolation_translation_and_no_size_refinement() {
     let net_ab = networks(
         &make_sync(vec![f_bot.clone(), f_left.clone()]),
         &unit_rules(140),
-        1.0,
+        MeshSize::UNIT,
         3.0,
         None,
     )
@@ -647,7 +661,7 @@ fn pin_separation_face_isolation_translation_and_no_size_refinement() {
     let net_ba = networks(
         &make_sync(vec![f_left, f_bot]),
         &unit_rules(140),
-        1.0,
+        MeshSize::UNIT,
         3.0,
         None,
     )
@@ -678,7 +692,7 @@ fn pin_separation_face_isolation_translation_and_no_size_refinement() {
             rect: rect(0, 0, 280, 280),
         }],
     };
-    let cut_face_nets = networks(&cut_face_cell, &unit_rules(280), 1.0, 3.0, None)
+    let cut_face_nets = networks(&cut_face_cell, &unit_rules(280), MeshSize::UNIT, 3.0, None)
         .expect("cut-covered face builds cleanly");
     assert!(
         cut_face_nets[0].sections.iter().all(|s| s.layer != "m1"),
@@ -710,8 +724,10 @@ fn pin_separation_face_isolation_translation_and_no_size_refinement() {
         }],
         faces: Vec::new(),
     };
-    let n0 = networks(&unshifted_pin, &unit_rules(2), 1.0, 3.0, None).expect("unshifted pin");
-    let n1 = networks(&shifted_pin, &unit_rules(2), 1.0, 3.0, None).expect("shifted pin");
+    let n0 =
+        networks(&unshifted_pin, &unit_rules(2), MeshSize::UNIT, 3.0, None).expect("unshifted pin");
+    let n1 =
+        networks(&shifted_pin, &unit_rules(2), MeshSize::UNIT, 3.0, None).expect("shifted pin");
     assert_eq!(n0[0].nodes, n1[0].nodes);
     assert_eq!(n0[0].pins[0][0].nodes, n1[0].pins[0][0].nodes);
 
@@ -735,17 +751,36 @@ fn pin_separation_face_isolation_translation_and_no_size_refinement() {
             rect: rect(shift, 0, shift + 6, 2),
         }],
     };
-    let nf0 = networks(&unshifted_face, &unit_rules(6), 0.25, 3.0, None).expect("unshifted face");
-    let nf1 = networks(&shifted_face, &unit_rules(6), 0.25, 3.0, None).expect("shifted face");
+    let nf0 = networks(
+        &unshifted_face,
+        &unit_rules(6),
+        MeshSize::inv_pow2(2),
+        3.0,
+        None,
+    )
+    .expect("unshifted face");
+    let nf1 = networks(
+        &shifted_face,
+        &unit_rules(6),
+        MeshSize::inv_pow2(2),
+        3.0,
+        None,
+    )
+    .expect("shifted face");
     assert_eq!(nf0[0].contacts, nf1[0].contacts);
 
     // 8. No-size-refinement path:
-    // (a) 100 x 1 at aspect = 3, size = +inf and -1.0 -> 34 cells
-    for sz in [f64::INFINITY, -1.0] {
-        let m = meshed(&[rect(0, 0, 100, 1)], sz, 3.0, &[], MOST_CELLS).expect("100x1");
-        assert_eq!(m.cells.len(), 34, "size={sz} must emit 34 cells");
-    }
-    // (b) U = F = [0, 2]^2 with centered pin (1, 1), size = +inf, aspect = 3 ->
+    // (a) 100 x 1 at aspect = 3, MeshSize::Unbounded -> 34 cells
+    let m = meshed(
+        &[rect(0, 0, 100, 1)],
+        MeshSize::Unbounded,
+        3.0,
+        &[],
+        MOST_CELLS,
+    )
+    .expect("100x1");
+    assert_eq!(m.cells.len(), 34, "Unbounded must emit 34 cells");
+    // (b) U = F = [0, 2]^2 with centered pin (1, 1), size = Unbounded, aspect = 3 ->
     // 16 equal 0.5 x 0.5 squares invariant under transposition.
     let sym_inf = Cell {
         shapes: vec![shape("m1", rect(0, 0, 2, 2), "a")],
@@ -761,7 +796,8 @@ fn pin_separation_face_isolation_translation_and_no_size_refinement() {
             rect: rect(0, 0, 2, 2),
         }],
     };
-    let sym_nets = networks(&sym_inf, &unit_rules(2), f64::INFINITY, 3.0, None).expect("sym inf");
+    let sym_nets =
+        networks(&sym_inf, &unit_rules(2), MeshSize::Unbounded, 3.0, None).expect("sym inf");
     // 16 equal 0.5 x 0.5 squares (24 interior FVM faces) with the 4 center
     // squares meeting at (1, 1) merged by the pin exit -> 13 electrical nodes.
     assert_eq!(
@@ -787,7 +823,7 @@ fn ten_nm_sliver_stress_and_two_to_one_leaf_balance() {
         rect(0, 0, 10_000, 10_000),
         rect(10_000, 4_000, 10_010, 6_000),
     ];
-    let m = meshed(&rects, 230.0, 3.0, &[], MOST_CELLS).expect("sliver plate");
+    let m = meshed(&rects, MeshSize::int(230), 3.0, &[], MOST_CELLS).expect("sliver plate");
     assert!(
         m.cells.len() < 500,
         "10 nm sliver on 10 um plate should produce O(10^2) cells, got {}",
@@ -810,7 +846,7 @@ fn ten_nm_sliver_stress_and_two_to_one_leaf_balance() {
         &cuts,
         &[],
         &pins,
-        230.0,
+        dyadic_int(230),
         QUADTREE_COARSE_LOG2,
         complex.len(),
     )
@@ -818,7 +854,7 @@ fn ten_nm_sliver_stress_and_two_to_one_leaf_balance() {
     let qt = build_quadtree(
         &union,
         &features,
-        230.0,
+        dyadic_int(230),
         3.0,
         MOST_CELLS,
         QUADTREE_COARSE_LOG2,
@@ -826,21 +862,17 @@ fn ten_nm_sliver_stress_and_two_to_one_leaf_balance() {
     )
     .expect("quadtree");
 
+    let scale = (1u128 << qt.space.scale_shift) as f64;
     let boxes_f64: Vec<[f64; 4]> = qt
         .leaves
         .iter()
-        .map(|lb| match (*lb, qt.space.scale_shift) {
-            (LeafBox::Exact(e), Some(shift)) => {
-                let scale = (1u128 << shift) as f64;
-                [
-                    e[0] as f64 / scale,
-                    e[1] as f64 / scale,
-                    e[2] as f64 / scale,
-                    e[3] as f64 / scale,
-                ]
-            }
-            (LeafBox::Float(f), _) => f,
-            _ => unreachable!(),
+        .map(|e| {
+            [
+                e[0] as f64 / scale,
+                e[1] as f64 / scale,
+                e[2] as f64 / scale,
+                e[3] as f64 / scale,
+            ]
         })
         .collect();
 
@@ -1672,7 +1704,7 @@ fn rotation_and_reflection_raw_readout_and_ordered_replay_invariance() {
         }
     };
 
-    for size in [1.0, 0.5] {
+    for size in [MeshSize::UNIT, MeshSize::inv_pow2(1)] {
         let base_net = networks(&base, &rules, size, 3.0, None).expect("base net");
         let (base_unit_sec, base_unit_cut) =
             solve_section_and_cut_currents_ma(&base_net[0], 1, 1.0);
@@ -1725,14 +1757,14 @@ fn rotation_and_reflection_raw_readout_and_ordered_replay_invariance() {
         for t in [Transform::Rot90, Transform::FlipX, Transform::FlipY] {
             let xform = transform_cell(t, &base);
             let x_net = networks(&xform, &rules, size, 3.0, None).expect("xform net");
-            assert_eq!(x_net[0].nodes, base_net[0].nodes, "{t:?} size={size}");
+            assert_eq!(x_net[0].nodes, base_net[0].nodes, "{t:?} size={size:?}");
             let mut x_factors = x_net[0].face_factor.clone();
             x_factors.sort_by(f64::total_cmp);
             assert_eq!(x_factors.len(), base_factors.len());
             for (a, b) in base_factors.iter().zip(&x_factors) {
                 assert!(
                     (a - b).abs() <= 1e-12 * a.abs().max(1.0),
-                    "{t:?} size={size}: factor {a} vs {b}"
+                    "{t:?} size={size:?}: factor {a} vs {b}"
                 );
             }
 
@@ -1769,7 +1801,7 @@ fn rotation_and_reflection_raw_readout_and_ordered_replay_invariance() {
             for vals in exp_sec_map.values_mut() {
                 vals.sort_by(|a, b| a.0.total_cmp(&b.0));
             }
-            assert_eq!(x_sec_map.len(), exp_sec_map.len(), "{t:?} size={size}");
+            assert_eq!(x_sec_map.len(), exp_sec_map.len(), "{t:?} size={size:?}");
             for (k, exp_vals) in &exp_sec_map {
                 let got_vals = x_sec_map
                     .get(k)
@@ -1778,12 +1810,12 @@ fn rotation_and_reflection_raw_readout_and_ordered_replay_invariance() {
                 for ((g_dc, g_sw), (e_dc, e_sw)) in got_vals.iter().zip(exp_vals) {
                     assert!(
                         (g_dc - e_dc).abs() <= 1e-12 * e_dc.abs().max(1.0),
-                        "{t:?} size={size} {k:?} DC: {g_dc} vs {e_dc}"
+                        "{t:?} size={size:?} {k:?} DC: {g_dc} vs {e_dc}"
                     );
                     for f in 0..4 {
                         assert!(
                             (g_sw[f] - e_sw[f]).abs() <= 1e-12 * e_sw[f].abs().max(1e-3),
-                            "{t:?} size={size} {k:?} sw fig {f}: {} vs {}",
+                            "{t:?} size={size:?} {k:?} sw fig {f}: {} vs {}",
                             g_sw[f],
                             e_sw[f]
                         );
@@ -1815,12 +1847,12 @@ fn rotation_and_reflection_raw_readout_and_ordered_replay_invariance() {
                 for ((g_dc, g_sw), (e_dc, e_sw)) in got_vals.iter().zip(exp_vals) {
                     assert!(
                         (g_dc - e_dc).abs() <= 1e-12 * e_dc.abs().max(1.0),
-                        "{t:?} size={size} cut {k:?} DC: {g_dc} vs {e_dc}"
+                        "{t:?} size={size:?} cut {k:?} DC: {g_dc} vs {e_dc}"
                     );
                     for f in 0..4 {
                         assert!(
                             (g_sw[f] - e_sw[f]).abs() <= 1e-12 * e_sw[f].abs().max(1e-3),
-                            "{t:?} size={size} cut {k:?} sw fig {f}: {} vs {}",
+                            "{t:?} size={size:?} cut {k:?} sw fig {f}: {} vs {}",
                             g_sw[f],
                             e_sw[f]
                         );
@@ -1862,7 +1894,7 @@ fn rotation_and_reflection_raw_readout_and_ordered_replay_invariance() {
                 let xr = xl.worst.judged_ratio.unwrap_or(xl.worst.ratio);
                 assert!(
                     (br - xr).abs() <= (ROUNDING + TIES) * br.abs().max(1.0),
-                    "{t:?} size={size} layer {}: judged worst ratio {br} vs {xr}",
+                    "{t:?} size={size:?} layer {}: judged worst ratio {br} vs {xr}",
                     bl.layer
                 );
                 assert_eq!(bl.worst.state, xl.worst.state);
@@ -1884,7 +1916,7 @@ fn rotation_and_reflection_raw_readout_and_ordered_replay_invariance() {
                     let xor = xo.judged_ratio.unwrap_or(xo.ratio);
                     assert!(
                         (bor - xor).abs() <= (ROUNDING + TIES) * bor.abs().max(1.0),
-                        "{t:?} size={size} layer {} over judged ratio {bor} vs {xor}",
+                        "{t:?} size={size:?} layer {} over judged ratio {bor} vs {xor}",
                         bl.layer
                     );
                     assert_eq!(bo.state, xo.state);
@@ -1966,8 +1998,9 @@ fn diagonal_reflection_four_fixtures() {
         }],
     };
     let neck_flip = transform_cell(Transform::FlipX, &neck);
-    let n_orig = networks(&neck, &unit_rules(100), 1.0, 3.0, None).expect("neck orig");
-    let n_flip = networks(&neck_flip, &unit_rules(100), 1.0, 3.0, None).expect("neck flip");
+    let n_orig = networks(&neck, &unit_rules(100), MeshSize::UNIT, 3.0, None).expect("neck orig");
+    let n_flip =
+        networks(&neck_flip, &unit_rules(100), MeshSize::UNIT, 3.0, None).expect("neck flip");
     let mut diag_orig: Vec<f64> = solve_section_currents_ma(&n_orig[0], 1, 1.0)
         .into_iter()
         .filter(|(s, _)| matches!(s, Span::Diagonal { .. }))
@@ -2013,7 +2046,7 @@ fn diagonal_reflection_four_fixtures() {
         }],
     };
     let diags_of = |c: &Cell| -> Vec<Span> {
-        networks(c, &unit_rules(200), 1.0, 3.0, None)
+        networks(c, &unit_rules(200), MeshSize::UNIT, 3.0, None)
             .expect("path")
             .pop()
             .unwrap()
@@ -2080,7 +2113,7 @@ fn diagonal_reflection_four_fixtures() {
                 y1: 2,
             },
         };
-        let built = networks(c, &nine_rules, f64::INFINITY, 3.0, None)
+        let built = networks(c, &nine_rules, MeshSize::Unbounded, 3.0, None)
             .expect("9-cell")
             .pop()
             .unwrap();
@@ -2126,11 +2159,18 @@ fn diagonal_reflection_four_fixtures() {
             },
         ],
     };
-    let cw_orig = networks(&collapsed_witness, &unit_rules(200), 1.0, 3.0, None).expect("cw orig");
+    let cw_orig = networks(
+        &collapsed_witness,
+        &unit_rules(200),
+        MeshSize::UNIT,
+        3.0,
+        None,
+    )
+    .expect("cw orig");
     let cw_flip = networks(
         &transform_cell(Transform::FlipX, &collapsed_witness),
         &unit_rules(200),
-        1.0,
+        MeshSize::UNIT,
         3.0,
         None,
     )
@@ -2189,7 +2229,7 @@ fn diagonal_reflection_four_fixtures() {
             let raw_faces: Vec<Rect> = cell.faces.iter().map(|f| f.rect).collect();
             let raw = meshed_raw_for_test(
                 &raw_rects,
-                f64::INFINITY,
+                MeshSize::Unbounded,
                 f64::INFINITY,
                 &[],
                 &raw_faces,
@@ -2299,17 +2339,17 @@ fn padded_root_anchor_override_preserves_area_across_shifts() {
         faces: Vec::new(),
     };
     let rules = unit_rules(250);
-    for sx in [0.0, 62.5, 250.0, 1000.0] {
-        for sy in [0.0, 125.0, 750.0] {
+    for sx_qnm in [0i64, 250, 1000, 4000] {
+        for sy_qnm in [0i64, 500, 3000] {
             let nets = crate::networks_without_sections_with_anchor(
                 &cell,
                 &rules,
-                1.0,
+                MeshSize::UNIT,
                 3.0,
                 None,
                 Some(RootAnchorOverride {
-                    shift_x: sx,
-                    shift_y: sy,
+                    shift_x_qnm: sx_qnm,
+                    shift_y_qnm: sy_qnm,
                     pad_coarse: true,
                 }),
             )
@@ -2365,7 +2405,7 @@ fn straddling_via_array_chord_does_not_wrap_around_perimeter() {
             array_space_nm: 0,
         },
     );
-    let nets = networks(&cell, &rules, 1.0, 3.0, None).expect("straddling via array");
+    let nets = networks(&cell, &rules, MeshSize::UNIT, 3.0, None).expect("straddling via array");
     let net = &nets[0];
     // No m1 vertical section should lie strictly inside the compact footprint
     // x in (2000, 3200).
@@ -2438,7 +2478,7 @@ fn double_sided_comb_orthogonal_split_pruning_is_effective_and_symmetric() {
         },
     );
     let diag_count = |cell: &Cell| -> usize {
-        let nets = networks(cell, &rules, 1.0, 3.0, None).expect("comb");
+        let nets = networks(cell, &rules, MeshSize::UNIT, 3.0, None).expect("comb");
         nets[0]
             .sections
             .iter()
@@ -2507,7 +2547,7 @@ fn ortho_split_pruner_preserves_rising_horizontal_sign_and_rejects_leaking_strad
         crate::each_network_with_budgets(
             cell,
             &rules,
-            1.0,
+            MeshSize::UNIT,
             3.0,
             None,
             mode,
@@ -2591,7 +2631,7 @@ fn ortho_split_pruner_preserves_rising_horizontal_sign_and_rejects_leaking_strad
         crate::each_network_with_budgets(
             &notched,
             &rules,
-            1.0,
+            MeshSize::UNIT,
             3.0,
             None,
             mode,
@@ -2664,7 +2704,7 @@ fn ortho_split_pruner_preserves_exact_axis_width_past_2_to_53() {
         crate::each_network_with_budgets(
             &cell,
             &rules,
-            f64::INFINITY,
+            MeshSize::Unbounded,
             f64::INFINITY,
             None,
             mode,
@@ -2744,7 +2784,7 @@ fn critical_chord_rejects_geometrically_straddling_cut_even_when_center_is_one_s
         }],
     };
     let rules = unit_rules(4);
-    let built = networks(&cell, &rules, 1.0, 3.0, None).expect("build");
+    let built = networks(&cell, &rules, MeshSize::UNIT, 3.0, None).expect("build");
     let has_x3 = built[0].sections.iter().any(|s| {
         s.layer == "m1"
             && matches!(
@@ -2771,7 +2811,7 @@ fn poly_fixed_offset_sampling_runs_near_linear_and_charges_ortho_budget() {
     let bar = rect(0, 0, 2, 16_384);
     let raw = meshed_raw_for_test(
         &[bar],
-        1.0,
+        MeshSize::UNIT,
         3.0,
         &[],
         &[],
@@ -2900,7 +2940,7 @@ fn poly_fixed_offset_sampling_runs_near_linear_and_charges_ortho_budget() {
     }
     let raw_comb = meshed_raw_for_test(
         &comb,
-        1_000.0,
+        MeshSize::int(1_000),
         3.0,
         &[],
         &[],
@@ -2977,7 +3017,7 @@ fn poly_fixed_offset_sampling_runs_near_linear_and_charges_ortho_budget() {
 /// positive-size and no-size modes.
 #[test]
 fn pin_face_isolation_handles_many_separated_pins_and_faces_without_quadratic_scans() {
-    let measure_work = |n: i64, h_fine: f64| -> (usize, usize) {
+    let measure_work = |n: i64, h_fine: Option<Dyadic>| -> (usize, usize) {
         let pitch: i64 = 400;
         let bar = rect(0, 0, n * pitch, 200);
         let mut face_rects = Vec::with_capacity(n as usize);
@@ -3008,7 +3048,7 @@ fn pin_face_isolation_handles_many_separated_pins_and_faces_without_quadratic_sc
         .expect("indexed isolation must stay well within sub-quadratic work cap");
         (cap - work_left, qt.leaves.len())
     };
-    for h_fine in [200.0, f64::INFINITY] {
+    for h_fine in [dyadic_int(200), None] {
         // Use exact powers of two (`1,024` and `2,048`) so both bars share
         // identical root-anchor alignment relative to the `400 nm` pitch.
         let (work_1k, leaves_1k) = measure_work(1_024, h_fine);
@@ -3019,11 +3059,11 @@ fn pin_face_isolation_handles_many_separated_pins_and_faces_without_quadratic_sc
         let ratio = (work_2k as f64) / (work_1k as f64);
         assert!(
             ratio < 2.5,
-            "h_fine={h_fine}: expected near-linear scaling (< 2.5x), got {work_1k} -> {work_2k} ({ratio:.2}x)"
+            "h_fine={h_fine:?}: expected near-linear scaling (< 2.5x), got {work_1k} -> {work_2k} ({ratio:.2}x)"
         );
         assert!(
             work_2k < 1_500_000,
-            "h_fine={h_fine}: expected total work < 1_500_000 (vs >= 4M quadratic), got {work_2k}"
+            "h_fine={h_fine:?}: expected total work < 1_500_000 (vs >= 4M quadratic), got {work_2k}"
         );
     }
 
@@ -3053,13 +3093,13 @@ fn pin_face_isolation_handles_many_separated_pins_and_faces_without_quadratic_sc
         faces,
     };
     let rules = unit_rules(200);
-    for size in [1.0, f64::INFINITY] {
+    for size in [MeshSize::UNIT, MeshSize::Unbounded] {
         let built =
             crate::networks_without_sections(&cell, &rules, size, 3.0, None).expect("isolated bar");
         assert_eq!(built.len(), 1);
         assert!(
             built[0].nodes > (n as usize) * 2,
-            "size={size}: every pin/face pair must remain isolated without shorting"
+            "size={size:?}: every pin/face pair must remain isolated without shorting"
         );
     }
 }
@@ -3091,11 +3131,12 @@ fn pin_face_isolation_avoids_quadratic_clipping_grid_before_cell_limit() {
             )
         })
         .collect();
-    // Single quadtree leaf (`h_fine = 10_000.0` exact and `10_000.1` centered f64):
+    // Single quadtree leaf (`10_000 nm` integer and `10_000.5 nm` fractional dyadic):
     // full Cartesian clipping would have `>= 1000 x 1000 = 1_000_000` subrects,
     // exceeding `max_cells = 50_000`. Isolation must avoid materializing that
     // grid and stay well below 100_000 work units, then clipping must refuse.
-    for h_fine in [10_000.0, 10_000.1] {
+    for size in [MeshSize::int(10_000), MeshSize::dyadic(20_001, 1)] {
+        let h_fine = size.into_dyadic().expect("dyadic");
         let features = build_piece_features(&union, &[], &face_rects, &pin_pts, h_fine, 1, 0)
             .expect("features");
         let cap = 100_000usize;
@@ -3113,11 +3154,11 @@ fn pin_face_isolation_avoids_quadratic_clipping_grid_before_cell_limit() {
         .expect("isolation must probe without materializing quadratic subrect grid");
         assert!(
             cap - work_left < cap,
-            "h_fine={h_fine}: isolation must stay within linear work bound"
+            "size={size:?}: isolation must stay within linear work bound"
         );
         let err = meshed_raw_for_test(
             &[square],
-            h_fine,
+            size,
             3.0,
             &[],
             &face_rects,
@@ -3128,15 +3169,15 @@ fn pin_face_isolation_avoids_quadratic_clipping_grid_before_cell_limit() {
         )
         .err()
         .expect("clipping must refuse 1M-subrect grid against max_cells=50_000");
-        assert!(matches!(err, Raised::Memory(_)), "h_fine={h_fine}: {err:?}");
+        assert!(matches!(err, Raised::Memory(_)), "size={size:?}: {err:?}");
     }
 }
 
-/// Centered `f64` world-edge conversion must round `o2 / 2 + local` once without
-/// truncating high bits on large shift counts, preserving exact edges past `2^53`
-/// and exact `Mesh::at` queries near small powers of two.
+/// World-edge conversion rounds `o2 / 2 + local` without truncating high bits
+/// on large shift counts, preserving exact edges past `2^53` and exact
+/// `Mesh::at` queries near small powers of two for fractional dyadic sizes.
 #[test]
-fn centered_f64_world_edges_avoid_double_rounding_past_2_to_53() {
+fn dyadic_world_edges_avoid_double_rounding_past_2_to_53() {
     assert_eq!(
         crate::mesh::coords::sum_half_int_and_f64(-24, 2f64.powi(-125)),
         -12.0,
@@ -3149,7 +3190,7 @@ fn centered_f64_world_edges_avoid_double_rounding_past_2_to_53() {
     );
     let tiny_mesh = meshed_raw_for_test(
         &[rect(0, 0, 24, 24)],
-        24.1,
+        MeshSize::dyadic(49, 1),
         3.0,
         &[],
         &[rect(0, 0, 12, 24)],
@@ -3158,8 +3199,7 @@ fn centered_f64_world_edges_avoid_double_rounding_past_2_to_53() {
         LayerSections::None,
         &mut DiagonalBudget::default(),
     )
-    .expect("centered f64 [0,24]^2 mesh");
-    assert!(!tiny_mesh.mesh.is_exact_coords());
+    .expect("dyadic [0,24]^2 mesh");
     let hits = tiny_mesh.mesh.at(2f64.powi(-125), 12.0);
     assert!(
         hits.iter()
@@ -3172,7 +3212,7 @@ fn centered_f64_world_edges_avoid_double_rounding_past_2_to_53() {
     let face = rect(t + 2, 0, t + 4, 2);
     let raw = meshed_raw_for_test(
         &[bar],
-        6.1,
+        MeshSize::dyadic(13, 1),
         3.0,
         &[],
         &[face],
@@ -3182,10 +3222,6 @@ fn centered_f64_world_edges_avoid_double_rounding_past_2_to_53() {
         &mut DiagonalBudget::default(),
     )
     .expect("representable world edges T+2 and T+4 must not falsely overflow");
-    assert!(
-        !raw.mesh.is_exact_coords(),
-        "h_fine=6.1 must exercise the centered f64 fallback"
-    );
     let exp_lo = (t + 2) as f64;
     let exp_hi = (t + 4) as f64;
     assert!(
@@ -3212,7 +3248,7 @@ fn poly_sampling_tolerance_is_reflection_invariant_on_long_narrow_bar() {
         }
         let raw = meshed_raw_for_test(
             &rects,
-            f64::INFINITY,
+            MeshSize::Unbounded,
             f64::INFINITY,
             &[],
             &faces,
@@ -3280,7 +3316,7 @@ fn poly_tied_diagonal_charges_section_ends_for_both_emitted_variants() {
     let faces = vec![rect(100, 100, 200, 200)];
     let raw = meshed_raw_for_test(
         &rects,
-        100.0,
+        MeshSize::int(100),
         3.0,
         &[],
         &faces,
@@ -3403,7 +3439,7 @@ fn collapsed_diagonal_tie_budget_is_reflection_invariant() {
         }
         meshed_raw_for_test(
             &rects,
-            100.0,
+            MeshSize::int(100),
             3.0,
             &[],
             &faces,
@@ -3537,7 +3573,7 @@ fn collapsed_ortho_tie_budget_is_reflection_invariant() {
         }
         meshed_raw_for_test(
             &rects,
-            200.0,
+            MeshSize::int(200),
             3.0,
             &[],
             &faces,
@@ -3670,7 +3706,7 @@ fn ortho_split_pruner_caps_merged_root_member_scans() {
     };
     let diag_count = |cell: &Cell| -> usize {
         let rules = unit_rules(100);
-        networks(cell, &rules, 1.0, 3.0, None)
+        networks(cell, &rules, MeshSize::UNIT, 3.0, None)
             .expect("networks")
             .into_iter()
             .next()
@@ -3712,8 +3748,8 @@ fn ortho_split_pruner_caps_merged_root_member_scans() {
     );
 }
 
-/// The no-size-refinement path (`h_fine = +∞` and `h_fine = -1.0`) must enforce
-/// `most` (`max_cells`) before materializing a quadratic crossing-strip grid.
+/// The no-size-refinement path (`MeshSize::Unbounded`) must enforce `most`
+/// (`max_cells`) before materializing a quadratic crossing-strip grid.
 #[test]
 fn no_size_crossing_strips_refuses_before_quadratic_allocation() {
     let square = [rect(0, 0, 10_000, 10_000)];
@@ -3723,38 +3759,36 @@ fn no_size_crossing_strips_refuses_before_quadratic_allocation() {
         faces.push(rect(lo, 0, lo + 1, 10_000));
         faces.push(rect(0, lo, 10_000, lo + 1));
     }
-    for h_fine in [f64::INFINITY, -1.0] {
-        let mut diag_budget = DiagonalBudget::default();
-        let err = match crate::mesh::meshed_raw_detailed(
-            &square,
-            h_fine,
-            3.0,
-            &[],
-            &faces,
-            &[],
-            50_000,
-            LayerSections::None,
-            QUADTREE_COARSE_LOG2,
-            None,
-            &mut diag_budget,
-        ) {
-            Ok(_) => {
-                panic!("expected cell-limit refusal on 2000x2000 crossing strips (h={h_fine})")
-            }
-            Err(e) => e,
-        };
-        assert!(
-            matches!(
-                err,
-                crate::mesh::MeshError::Memory(crate::mesh::MeshMemoryError::Cells {
-                    most: 50_000,
-                    counted,
-                    ..
-                }) if counted > 50_000.0
-            ),
-            "expected MeshMemoryError::Cells past 50_000 for h_fine={h_fine}"
-        );
-    }
+    let mut diag_budget = DiagonalBudget::default();
+    let err = match crate::mesh::meshed_raw_detailed(
+        &square,
+        MeshSize::Unbounded,
+        3.0,
+        &[],
+        &faces,
+        &[],
+        50_000,
+        LayerSections::None,
+        QUADTREE_COARSE_LOG2,
+        None,
+        &mut diag_budget,
+    ) {
+        Ok(_) => {
+            panic!("expected cell-limit refusal on 2000x2000 crossing strips (Unbounded)")
+        }
+        Err(e) => e,
+    };
+    assert!(
+        matches!(
+            err,
+            crate::mesh::MeshError::Memory(crate::mesh::MeshMemoryError::Cells {
+                most: 50_000,
+                counted,
+                ..
+            }) if counted > 50_000.0
+        ),
+        "expected MeshMemoryError::Cells past 50_000 for Unbounded"
+    );
 }
 
 /// Ordinary leaf clipping on nested source faces `[i, 4N - i] × [0, 1]` must
@@ -3768,12 +3802,20 @@ fn nested_faces_clip_in_near_linear_work_and_attachment_respects_contact_budget(
         let faces: Vec<Rect> = (0..n).map(|i| rect(i, 0, 4 * n - i, 1)).collect();
         let mut diag_budget = DiagonalBudget::default();
         let union = build_piece_union(&wire, &mut diag_budget).expect("union");
-        let features = build_piece_features(&union, &[], &faces, &[], 1.0, QUADTREE_COARSE_LOG2, 1)
-            .expect("features");
+        let features = build_piece_features(
+            &union,
+            &[],
+            &faces,
+            &[],
+            dyadic_int(1),
+            QUADTREE_COARSE_LOG2,
+            1,
+        )
+        .expect("features");
         let qt = build_quadtree(
             &union,
             &features,
-            1.0,
+            dyadic_int(1),
             3.0,
             MOST_CELLS,
             QUADTREE_COARSE_LOG2,
@@ -3836,13 +3878,13 @@ fn nested_faces_clip_in_near_linear_work_and_attachment_respects_contact_budget(
             .collect(),
     };
     let rules = unit_rules(1);
-    let err = crate::networks_with_face_contact_limit(&cell, &rules, 1.0, 3.0, 5_000)
+    let err = crate::networks_with_face_contact_limit(&cell, &rules, MeshSize::UNIT, 3.0, 5_000)
         .expect_err("source attachment must refuse past contact limit");
     assert!(
         matches!(&err, Raised::Memory(msg) if msg.contains("source attachment")),
         "expected source attachment memory refusal, got {err:?}"
     );
-    let ok = crate::networks_with_face_contact_limit(&cell, &rules, 1.0, 3.0, 500_000)
+    let ok = crate::networks_with_face_contact_limit(&cell, &rules, MeshSize::UNIT, 3.0, 500_000)
         .expect("ample contact limit must succeed");
     assert_eq!(ok[0].contacts.len(), n as usize);
 }
@@ -3965,11 +4007,11 @@ fn poly_boundary_stencil_selects_incident_cell_under_reflection_on_long_bar() {
     let w: i64 = 1i64 << 52;
     let bar = [rect(0, 0, w, 2)];
 
-    let sample_exterior = |faces: &[Rect], at_local: f64, expect_box: [f64; 4]| {
+    let sample_exterior = |faces: &[Rect], at_local: i128, expect_box: [f64; 4]| {
         let mut diag_budget = DiagonalBudget::default();
         let raw = meshed_raw_for_test(
             &bar,
-            f64::INFINITY,
+            MeshSize::Unbounded,
             f64::INFINITY,
             &[],
             faces,
@@ -3989,20 +4031,14 @@ fn poly_boundary_stencil_selects_incident_cell_under_reflection_on_long_bar() {
             &std::collections::HashSet::new(),
         );
         let mut acc = BTreeMap::new();
-        let at_centered = raw
-            .mesh
-            .space
-            .local_int_to_centered_f64(at_local as i128, true);
-        let lo_centered = raw.mesh.space.local_int_to_centered_f64(0, false);
-        let hi_centered = raw.mesh.space.local_int_to_centered_f64(2, false);
         let covered = crate::mesh::ortho::sample_line_weights(
             &raw.mesh,
             &raw.face_geom,
             &graph,
             Axis::X,
-            at_centered,
-            lo_centered,
-            hi_centered,
+            at_local,
+            0,
+            2,
             &mut acc,
             &mut |_| Ok(()),
         )
@@ -4024,14 +4060,14 @@ fn poly_boundary_stencil_selects_incident_cell_under_reflection_on_long_bar() {
     // Original: cells `[0, 1]`, `[1, 2]`, `[2, 2^52]`; exterior sample at `x = 0`.
     sample_exterior(
         &[rect(0, 0, 1, 2), rect(1, 0, 2, 2)],
-        0.0,
+        0,
         [0.0, 0.0, 1.0, 2.0],
     );
     // Reflected in X: cells `[0, 2^52 - 2]`, `[2^52 - 2, 2^52 - 1]`, `[2^52 - 1, 2^52]`;
     // exterior sample at `x = 2^52`.
     sample_exterior(
         &[rect(w - 2, 0, w - 1, 2), rect(w - 1, 0, w, 2)],
-        w as f64,
+        i128::from(w),
         [(w - 1) as f64, 0.0, w as f64, 2.0],
     );
 
@@ -4044,7 +4080,7 @@ fn poly_boundary_stencil_selects_incident_cell_under_reflection_on_long_bar() {
     let mut diag_budget_u = DiagonalBudget::default();
     let raw_u = meshed_raw_for_test(
         &u_shapes,
-        f64::INFINITY,
+        MeshSize::Unbounded,
         f64::INFINITY,
         &[],
         &u_faces,
@@ -4068,9 +4104,9 @@ fn poly_boundary_stencil_selects_incident_cell_under_reflection_on_long_bar() {
         &raw_u.face_geom,
         &graph_u,
         Axis::X,
-        raw_u.mesh.space.local_int_to_centered_f64(2, true),
-        raw_u.mesh.space.local_int_to_centered_f64(0, false),
-        raw_u.mesh.space.local_int_to_centered_f64(2, false),
+        2,
+        0,
+        2,
         &mut acc_u,
         &mut |_| Ok(()),
     )
@@ -4108,7 +4144,7 @@ fn ortho_split_pruner_ignores_distant_comb_fingers_and_caps_probe_visits() {
         let mut diag_budget = DiagonalBudget::default();
         let raw = meshed_raw_for_test(
             &rects,
-            f64::INFINITY,
+            MeshSize::Unbounded,
             f64::INFINITY,
             &[],
             &[rect(28, 10, 32, 20)],
@@ -4229,7 +4265,7 @@ fn translated_axis_span_preserves_em_density_and_verdict_past_2_to_53() {
             &tech,
             125.0,
             &[dc],
-            f64::INFINITY,
+            MeshSize::Unbounded,
             f64::INFINITY,
         )
         .expect("measure_entering");
@@ -4283,7 +4319,7 @@ fn standalone_mesh_at_finds_both_cells_on_reported_edge_past_2_to_53() {
     let t: i64 = 1i64 << 53;
     let mesh = meshed(
         &[rect(t + 1, 0, t + 8, 1)],
-        f64::INFINITY,
+        MeshSize::Unbounded,
         2.0,
         &[],
         MOST_CELLS,
@@ -4335,8 +4371,8 @@ fn no_size_comb_refuses_incrementally_at_caller_cell_cap() {
     }
     let mut diag_budget = DiagonalBudget::default();
     let union = build_piece_union(&rects, &mut diag_budget).expect("union");
-    let features = build_piece_features(&union, &[], &faces, &[], f64::INFINITY, 3, rects.len())
-        .expect("features");
+    let features =
+        build_piece_features(&union, &[], &faces, &[], None, 3, rects.len()).expect("features");
     // Verify that every individual strip in BOTH `h_bvh` and `v_bvh` has
     // strictly fewer grid cells than `most`, so only the cumulative union cap
     // can trigger refusal.
@@ -4394,8 +4430,8 @@ fn nested_faces_top_down_refinement_is_polylog_and_pin_isolation_meters_strips()
         faces.push(rect(bar_w - 40, 0, bar_w, 40));
         let mut diag_budget = DiagonalBudget::default();
         let union = build_piece_union(&bar, &mut diag_budget).expect("union");
-        let features =
-            build_piece_features(&union, &[], &faces, &[], 50.0, 3, bar.len()).expect("features");
+        let features = build_piece_features(&union, &[], &faces, &[], dyadic_int(50), 3, bar.len())
+            .expect("features");
         let sh = 2u32;
         let mut total_visits = 0usize;
         for step in 0..32i128 {
@@ -4433,12 +4469,13 @@ fn nested_faces_top_down_refinement_is_polylog_and_pin_isolation_meters_strips()
     let pin = (20i128, 20i128);
     let face = rect(0, 0, 20, 20);
     let features =
-        build_piece_features(&union, &[], &[face], &[pin], 100.0, 3, comb.len()).expect("features");
+        build_piece_features(&union, &[], &[face], &[pin], dyadic_int(100), 3, comb.len())
+            .expect("features");
     let mut full_work = super::MOST_QUADTREE_NODES;
     super::build_quadtree_with_isolation_work(
         &union,
         &features,
-        100.0,
+        dyadic_int(100),
         3.0,
         MOST_CELLS,
         3,
@@ -4450,7 +4487,14 @@ fn nested_faces_top_down_refinement_is_polylog_and_pin_isolation_meters_strips()
     assert!(needed > 1, "expected nonzero metered isolation work");
     let mut tight = 1usize;
     let err = super::build_quadtree_with_isolation_work(
-        &union, &features, 100.0, 3.0, MOST_CELLS, 3, None, &mut tight,
+        &union,
+        &features,
+        dyadic_int(100),
+        3.0,
+        MOST_CELLS,
+        3,
+        None,
+        &mut tight,
     );
     assert!(
         matches!(
@@ -4491,7 +4535,8 @@ fn broad_faces_source_attachment_avoids_bucket_scan_and_meters_mesh_bvh() {
     };
     // With `face_contact_limit = 50`, `RectBvh` refuses in `O(limit)` visits
     // before collecting all 250 broad faces.
-    let err = crate::networks_with_face_contact_limit(&cell, &rules, f64::INFINITY, 100.0, 50);
+    let err =
+        crate::networks_with_face_contact_limit(&cell, &rules, MeshSize::Unbounded, 100.0, 50);
     assert!(
         matches!(err, Err(Raised::Memory(ref msg)) if msg.contains("source attachment")),
         "expected source attachment budget refusal"
@@ -4512,7 +4557,7 @@ fn inter_subrect_face_emission_is_linear_on_hanging_interface() {
         let mut diag_budget = DiagonalBudget::default();
         let raw = meshed_raw_for_test(
             &rects,
-            f64::INFINITY,
+            MeshSize::Unbounded,
             2.0,
             &[],
             &faces,
@@ -4547,8 +4592,8 @@ fn d4_symmetric_clip_work_and_local_diag_line_predicate_at_2_to_54() {
     let clip_cost = |rects: &[Rect], faces: &[Rect]| -> usize {
         let mut diag_budget = DiagonalBudget::default();
         let union = build_piece_union(rects, &mut diag_budget).expect("union");
-        let features = build_piece_features(&union, &[], faces, &[], f64::INFINITY, 3, rects.len())
-            .expect("features");
+        let features =
+            build_piece_features(&union, &[], faces, &[], None, 3, rects.len()).expect("features");
         let space = crate::mesh::coords::CoordSpace::new_exact(union.bound, 2);
         let mut work = super::MOST_QUADTREE_NODES;
         let subs =
@@ -4617,7 +4662,7 @@ fn poly_stencil_preserves_1nm_interval_on_2_to_52_bar_and_avoids_quadratic_neigh
         let mut diag_budget = DiagonalBudget::default();
         let raw = meshed_raw_for_test(
             &bar,
-            f64::INFINITY,
+            MeshSize::Unbounded,
             f64::INFINITY,
             &[],
             &faces,
@@ -4641,9 +4686,9 @@ fn poly_stencil_preserves_1nm_interval_on_2_to_52_bar_and_avoids_quadratic_neigh
             &raw.face_geom,
             &graph,
             Axis::X,
-            raw.mesh.space.local_int_to_centered_f64(1, true),
-            raw.mesh.space.local_int_to_centered_f64(0, false),
-            raw.mesh.space.local_int_to_centered_f64(h as i128, false),
+            1,
+            0,
+            i128::from(h),
             &mut acc,
             &mut |_| Ok(()),
         )
@@ -4693,7 +4738,7 @@ fn poly_stencil_preserves_1nm_interval_on_2_to_52_bar_and_avoids_quadratic_neigh
         let mut diag_budget = DiagonalBudget::default();
         let raw = meshed_raw_for_test(
             &rects,
-            f64::INFINITY,
+            MeshSize::Unbounded,
             f64::INFINITY,
             &[],
             &faces,
@@ -4718,11 +4763,9 @@ fn poly_stencil_preserves_1nm_interval_on_2_to_52_bar_and_avoids_quadratic_neigh
             &raw.face_geom,
             &graph,
             Axis::X,
-            raw.mesh.space.local_int_to_centered_f64(150, true),
-            raw.mesh.space.local_int_to_centered_f64(0, false),
-            raw.mesh
-                .space
-                .local_int_to_centered_f64((10 * k) as i128, false),
+            150,
+            0,
+            i128::from(10 * k),
             &mut acc,
             &mut |n| {
                 steps += n;
@@ -4761,7 +4804,7 @@ fn ortho_split_pruner_caps_corner_check_neighbor_scans() {
     let mut diag_budget = DiagonalBudget::default();
     let raw = meshed_raw_for_test(
         &rects,
-        f64::INFINITY,
+        MeshSize::Unbounded,
         f64::INFINITY,
         &[],
         &faces,
@@ -4836,7 +4879,7 @@ fn poly_sampling_preserves_adjacent_f64_1nm_interval_on_2_to_54_bar() {
         let mut diag_budget = DiagonalBudget::default();
         let raw = meshed_raw_for_test(
             &bar,
-            f64::INFINITY,
+            MeshSize::Unbounded,
             f64::INFINITY,
             &[],
             &faces,
@@ -4860,9 +4903,9 @@ fn poly_sampling_preserves_adjacent_f64_1nm_interval_on_2_to_54_bar() {
             &raw.face_geom,
             &graph,
             Axis::X,
-            raw.mesh.space.local_int_to_centered_f64(1, true),
-            raw.mesh.space.local_int_to_centered_f64(0, false),
-            raw.mesh.space.local_int_to_centered_f64(h as i128, false),
+            1,
+            0,
+            i128::from(h),
             &mut acc,
             &mut |_| Ok(()),
         )
@@ -4907,10 +4950,11 @@ fn d4_symmetric_equal_strip_l_clipping_bfs_overlap_and_world_rect_bvh() {
     let clip_work = |rects: &[Rect], faces: &[Rect]| -> usize {
         let mut diag_budget = DiagonalBudget::default();
         let union = build_piece_union(rects, &mut diag_budget).expect("union");
-        let features =
-            build_piece_features(&union, &[], faces, &[], 8.0, 3, rects.len()).expect("features");
+        let features = build_piece_features(&union, &[], faces, &[], dyadic_int(8), 3, rects.len())
+            .expect("features");
         assert_eq!(features.h_bvh.len(), features.v_bvh.len());
-        let qt = build_quadtree(&union, &features, 8.0, 3.0, MOST_CELLS, 3, None).expect("qt");
+        let qt =
+            build_quadtree(&union, &features, dyadic_int(8), 3.0, MOST_CELLS, 3, None).expect("qt");
         let mut work = super::MOST_QUADTREE_NODES;
         crate::mesh::clip::clip_and_build_mesh_with_work(&qt, &features, MOST_CELLS, &mut work)
             .expect("clip");
@@ -5060,7 +5104,7 @@ fn poly_fixed_offset_samples_stay_distinct_at_2_to_54_for_half_nm_offset() {
         }
         let raw = meshed_raw_for_test(
             &[bar],
-            f64::INFINITY,
+            MeshSize::Unbounded,
             f64::INFINITY,
             &[],
             &[face],
@@ -5195,7 +5239,7 @@ fn feature_preparation_deduplicates_and_meters_twin_rail_gap_faces() {
         &[],
         &dup_faces,
         &[],
-        10.0,
+        dyadic_int(10),
         3,
         rects.len(),
         &mut dup_work,
@@ -5215,7 +5259,7 @@ fn feature_preparation_deduplicates_and_meters_twin_rail_gap_faces() {
         &[],
         &distinct_faces,
         &[],
-        10.0,
+        dyadic_int(10),
         3,
         rects.len(),
         &mut tight_work,
@@ -5280,11 +5324,18 @@ fn d4_invariance_isolation_probe_staircase_limits_piece_assign_and_union_budget(
         let tf = [d4_rect(l_face, 16, op)];
         let tp = [d4_pin2(l_pin, 16, op)];
         let union = build_piece_union(&tr, &mut DiagonalBudget::default()).expect("L union");
-        let features =
-            build_piece_features(&union, &[], &tf, &tp, 16.0, 3, tr.len()).expect("L features");
+        let features = build_piece_features(&union, &[], &tf, &tp, dyadic_int(16), 3, tr.len())
+            .expect("L features");
         let mut work = 100_000usize;
         super::build_quadtree_with_isolation_work(
-            &union, &features, 16.0, 3.0, MOST_CELLS, 3, None, &mut work,
+            &union,
+            &features,
+            dyadic_int(16),
+            3.0,
+            MOST_CELLS,
+            3,
+            None,
+            &mut work,
         )
         .expect("L isolation");
         100_000 - work
@@ -5305,8 +5356,7 @@ fn d4_invariance_isolation_probe_staircase_limits_piece_assign_and_union_budget(
     let stair_outcome = |op: usize, budget: usize| -> (u8, usize) {
         let tr: Vec<Rect> = stair.iter().map(|&r| d4_rect(r, 30, op)).collect();
         let union = build_piece_union(&tr, &mut DiagonalBudget::default()).expect("stair union");
-        let features =
-            build_piece_features(&union, &[], &[], &[], f64::INFINITY, 3, tr.len()).expect("f");
+        let features = build_piece_features(&union, &[], &[], &[], None, 3, tr.len()).expect("f");
         let space = crate::mesh::coords::CoordSpace::new_exact(union.bound, 2);
         let mut work = budget;
         let err = crate::mesh::clip::initial_no_size_subrects(&space, &features, 3, &mut work)
@@ -5397,8 +5447,8 @@ fn cut_halo_refinement_is_polylog_across_alternating_gap_cuts() {
             cuts.push(rect(x0, y0, x1, y0 + 20));
         }
         let union = build_piece_union(&bar, &mut DiagonalBudget::default()).expect("bar union");
-        let features =
-            build_piece_features(&union, &cuts, &[], &[], 10.0, 3, bar.len()).expect("features");
+        let features = build_piece_features(&union, &cuts, &[], &[], dyadic_int(10), 3, bar.len())
+            .expect("features");
         let sh = 2u32;
         let hf = 10i128 << sh;
         let (gap_hit, visits) = features.any_cut_halo_scaled_visits(
@@ -5440,7 +5490,8 @@ fn cut_halo_refinement_is_polylog_across_alternating_gap_cuts() {
     let wide_cut = [rect(200, 200, 1_800, 1_800)];
     let union = build_piece_union(&plate, &mut DiagonalBudget::default()).expect("plate union");
     let features =
-        build_piece_features(&union, &wide_cut, &[], &[], 100.0, 3, plate.len()).expect("features");
+        build_piece_features(&union, &wide_cut, &[], &[], dyadic_int(100), 3, plate.len())
+            .expect("features");
     let sh = 2u32;
     let (inside_hit, _) = features.any_cut_halo_scaled_visits(
         600 << sh,
@@ -5596,8 +5647,9 @@ fn clipping_equal_strip_size_tie_preserves_cells_vs_work_precedence_under_d4() {
                 let leaf = d4_rect(rect(0, 0, 50, 50), 60, op);
                 let union =
                     build_piece_union(&tr, &mut DiagonalBudget::default()).expect("tie union");
-                let features = build_piece_features(&union, &[], &tf, &[], 50.0, 3, tr.len())
-                    .expect("tie features");
+                let features =
+                    build_piece_features(&union, &[], &tf, &[], dyadic_int(50), 3, tr.len())
+                        .expect("tie features");
                 if ci == 0 {
                     assert_eq!(features.h_bvh.len(), features.v_bvh.len());
                 }
@@ -5658,7 +5710,7 @@ fn poly_sampling_preserves_1nm_chord_on_2_to_54_plus_8_l_shape() {
         "expected centered f64 endpoints for y=[0, 1] to collapse on 2^54 + 8 piece"
     );
 
-    let eval_drop = |shapes: &[Rect], chord_x: f64, h_fine: f64| -> f64 {
+    let eval_drop = |shapes: &[Rect], chord_x: f64, h_fine: MeshSize| -> f64 {
         let mut diag_budget = DiagonalBudget::default();
         let raw = meshed_raw_for_test(
             shapes,
@@ -5672,10 +5724,6 @@ fn poly_sampling_preserves_1nm_chord_on_2_to_54_plus_8_l_shape() {
             &mut diag_budget,
         )
         .expect("exact L-shape mesh");
-        assert!(
-            raw.mesh.space.scale_shift.is_some(),
-            "L-shape must remain in exact coordinate mode"
-        );
         let graph = RootGraph::build(
             &raw.mesh,
             0,
@@ -5741,16 +5789,270 @@ fn poly_sampling_preserves_1nm_chord_on_2_to_54_plus_8_l_shape() {
         (pot(high_w) - pot(low_w)).abs()
     };
 
-    for h_fine in [f64::INFINITY, (1u64 << 50) as f64] {
+    for h_fine in [MeshSize::Unbounded, MeshSize::int(1u64 << 50)] {
         let d_orig = eval_drop(&orig, 2.0, h_fine);
         let d_refl = eval_drop(&reflected, 18.0, h_fine);
         assert!(
             (d_orig - 1.0).abs() < 1e-9,
-            "h_fine={h_fine}: expected 1.0 V fixed-offset drop on original L-shape, got {d_orig}"
+            "h_fine={h_fine:?}: expected 1.0 V fixed-offset drop on original L-shape, got {d_orig}"
         );
         assert!(
             (d_refl - 1.0).abs() < 1e-9,
-            "h_fine={h_fine}: expected 1.0 V fixed-offset drop on reflected L-shape, got {d_refl}"
+            "h_fine={h_fine:?}: expected 1.0 V fixed-offset drop on reflected L-shape, got {d_refl}"
         );
     }
+}
+
+/// Meshing `[0, 0, 40, 1] ∪ [0, 1, 8, 2^54 + 8]` with `h_fine = 2^63` stays in
+/// exact scaled-integer coordinates: the 1 nm arm is never silently dropped.
+/// Orientations placing the 1 nm arm at representable world `[0, 1]` succeed
+/// and preserve the exact 1 nm cell, while orientations rotating the 1 nm arm
+/// to unrepresentable world `[2^54 + 7, 2^54 + 8]` refuse with
+/// `Raised::Overflow` on world-edge collapse instead of silently discarding it.
+#[test]
+fn huge_dyadic_target_preserves_1nm_arm_in_exact_coords() {
+    let riser_h = (1i64 << 54) + 8;
+    let base_rects = [rect(0, 0, 40, 1), rect(0, 1, 8, riser_h)];
+    // Midpoint of the `[8, 40] × [0, 1]` 1 nm arm in doubled world coords.
+    let base_arm_mid2 = (48i128, 1i128);
+    let d4_geom = |op: usize| -> (Vec<Rect>, (i128, i128)) {
+        let xform = |(x, y): (i128, i128)| -> (i128, i128) {
+            let (mut px, mut py) = (x, y);
+            if op & 4 != 0 {
+                px = -px;
+            }
+            for _ in 0..(op & 3) {
+                let (nx, ny) = (-py, px);
+                px = nx;
+                py = ny;
+            }
+            (px, py)
+        };
+        let raw_rects: Vec<[i128; 4]> = base_rects
+            .iter()
+            .map(|r| {
+                let (ax, ay) = xform((i128::from(r.x0), i128::from(r.y0)));
+                let (bx, by) = xform((i128::from(r.x1), i128::from(r.y1)));
+                [ax.min(bx), ay.min(by), ax.max(bx), ay.max(by)]
+            })
+            .collect();
+        let min_x = raw_rects.iter().map(|r| r[0]).min().unwrap();
+        let min_y = raw_rects.iter().map(|r| r[1]).min().unwrap();
+        let shifted: Vec<Rect> = raw_rects
+            .into_iter()
+            .map(|r| {
+                rect(
+                    (r[0] - min_x) as i64,
+                    (r[1] - min_y) as i64,
+                    (r[2] - min_x) as i64,
+                    (r[3] - min_y) as i64,
+                )
+            })
+            .collect();
+        let (mx2, my2) = xform(base_arm_mid2);
+        (shifted, (mx2 - 2 * min_x, my2 - 2 * min_y))
+    };
+
+    let mut expected_cells = None;
+    let mut ok_count = 0usize;
+    let mut overflow_count = 0usize;
+    for op in 0..8 {
+        let (tr, (mx2, my2)) = d4_geom(op);
+        let arm_at_origin = mx2 == 1 || my2 == 1;
+        let res = meshed(
+            &tr,
+            MeshSize::int(1u64 << 63),
+            f64::INFINITY,
+            &[],
+            MOST_CELLS,
+        );
+        if arm_at_origin {
+            ok_count += 1;
+            let mesh = res
+                .unwrap_or_else(|e| panic!("representable 1 nm arm failed for D_4 op={op}: {e:?}"));
+            match expected_cells {
+                None => expected_cells = Some(mesh.cells.len()),
+                Some(n) => assert_eq!(
+                    mesh.cells.len(),
+                    n,
+                    "cell count drifted for D_4 op={op}: got {}, expected {n}",
+                    mesh.cells.len()
+                ),
+            }
+            let arm_cells = mesh.at_exact(mx2, my2);
+            assert_eq!(
+                arm_cells.len(),
+                1,
+                "1 nm arm lost under huge dyadic target for D_4 op={op}: cells={:?}",
+                mesh.cells
+            );
+            let c = mesh.cells[arm_cells[0]];
+            let w = (c[2] - c[0]).abs();
+            let h = (c[3] - c[1]).abs();
+            let (lo_side, hi_side) = (w.min(h), w.max(h));
+            assert!(
+                (lo_side - 1.0).abs() < 1e-9 && hi_side >= 32.0 - 1e-9,
+                "1 nm arm cell dimensions corrupted for D_4 op={op}: box={c:?}"
+            );
+        } else {
+            overflow_count += 1;
+            let err = res.expect_err("1 nm arm at 2^54+7..2^54+8 must refuse world-edge collapse");
+            assert!(
+                matches!(err, Raised::Overflow(_)),
+                "expected Overflow on collapsed world edge for D_4 op={op}, got {err:?}"
+            );
+        }
+    }
+    assert_eq!((ok_count, overflow_count), (4, 4));
+}
+
+/// Bisecting a huge power-of-two root square (`h_fine = 2^62`) to separate two
+/// pins `1 nm` (or `0.5 nm`) apart consumes trailing zeros of the root side
+/// instead of overflowing `scale_shift`, isolating both pins in exact integer
+/// coordinates across all 8 `D_4` orientations.
+#[test]
+fn trailing_zero_bisection_on_large_power_of_two_target_stays_exact() {
+    let base_piece = [rect(0, 0, 100, 100)];
+    let d4_pin2 = |(x2, y2): (i128, i128), op: usize| -> (i128, i128) {
+        let s2 = 200i128;
+        let (mut x, mut y) = (x2, y2);
+        if op & 4 != 0 {
+            x = s2 - x;
+        }
+        for _ in 0..(op & 3) {
+            let (nx, ny) = (s2 - y, x);
+            x = nx;
+            y = ny;
+        }
+        (x, y)
+    };
+    for pin_pair in [((20i128, 50i128), (22i128, 50i128)), ((20, 50), (21, 50))] {
+        let mut expected_cells = None;
+        for op in 0..8 {
+            let p0 = d4_pin2(pin_pair.0, op);
+            let p1 = d4_pin2(pin_pair.1, op);
+            let mut diag_budget = DiagonalBudget::default();
+            let raw = meshed_raw_for_test(
+                &base_piece,
+                MeshSize::int(1u64 << 62),
+                f64::INFINITY,
+                &[],
+                &[],
+                &[p0, p1],
+                MOST_CELLS,
+                LayerSections::None,
+                &mut diag_budget,
+            )
+            .unwrap_or_else(|e| {
+                panic!("trailing-zero bisection failed for pins={pin_pair:?}, op={op}: {e:?}")
+            });
+            match expected_cells {
+                None => expected_cells = Some(raw.mesh.cells.len()),
+                Some(n) => assert_eq!(
+                    raw.mesh.cells.len(),
+                    n,
+                    "cell count drifted for pins={pin_pair:?}, op={op}"
+                ),
+            }
+            let c0 = raw.mesh.at_exact(p0.0, p0.1);
+            let c1 = raw.mesh.at_exact(p1.0, p1.1);
+            assert!(
+                !c0.is_empty() && !c1.is_empty(),
+                "pin lookup failed for pins={pin_pair:?}, op={op}"
+            );
+            assert!(
+                c0.iter().all(|a| !c1.contains(a)),
+                "distinct pins must not share a mesh cell after bisection: c0={c0:?}, c1={c1:?}"
+            );
+        }
+    }
+}
+
+/// Multi-leaf clipping across symmetric leaves where one quadrant triggers a
+/// `Cells` refusal and an opposite quadrant burns heavy feature work must
+/// return identical `(error_kind, remaining_work)` across all 8 `D_4`
+/// orientations and every tight work budget.
+#[test]
+fn multi_leaf_clipping_refusal_precedence_is_d4_invariant() {
+    let d4_rect = |r: Rect, span: i64, op: usize| -> Rect {
+        let mut pts = [(r.x0, r.y0), (r.x1, r.y1)];
+        if op & 4 != 0 {
+            for (x, _) in &mut pts {
+                *x = span - *x;
+            }
+        }
+        for _ in 0..(op & 3) {
+            for (x, y) in &mut pts {
+                let (nx, ny) = (span - *y, *x);
+                *x = nx;
+                *y = ny;
+            }
+        }
+        rect(
+            pts[0].0.min(pts[1].0),
+            pts[0].1.min(pts[1].1),
+            pts[0].0.max(pts[1].0),
+            pts[0].1.max(pts[1].1),
+        )
+    };
+    // 200 x 200 square with `h_fine = 100` -> 4 symmetric 100 x 100 quadrant leaves:
+    // - Quadrant (0, 0): 10x10 grid of faces -> ~400 cells, quickly tripping `most = 100`.
+    // - Quadrant (1, 1): 45 thin parallel vertical strips -> ~91 cells (below `most = 100`)
+    //   with higher boundary-query work.
+    let square = [rect(0, 0, 200, 200)];
+    let mut base_faces = Vec::new();
+    for k in 0..10i64 {
+        base_faces.push(rect(k * 10, 0, k * 10 + 5, 100));
+        base_faces.push(rect(0, k * 10, 100, k * 10 + 5));
+    }
+    for k in 0..45i64 {
+        base_faces.push(rect(101 + k * 2, 100, 102 + k * 2, 200));
+    }
+    let run_case = |op: usize, budget: usize| -> (u8, usize) {
+        let tr: Vec<Rect> = square.iter().map(|&r| d4_rect(r, 200, op)).collect();
+        let tf: Vec<Rect> = base_faces.iter().map(|&r| d4_rect(r, 200, op)).collect();
+        let union = build_piece_union(&tr, &mut DiagonalBudget::default()).expect("union");
+        let features = build_piece_features(&union, &[], &tf, &[], dyadic_int(100), 3, tr.len())
+            .expect("features");
+        let qt = build_quadtree(&union, &features, dyadic_int(100), 3.0, MOST_CELLS, 3, None)
+            .expect("qt");
+        assert_eq!(qt.leaves.len(), 4);
+        let mut work = budget;
+        let err = match crate::mesh::clip::clip_and_build_mesh_with_work(
+            &qt, &features, 100, &mut work,
+        ) {
+            Ok(_) => panic!("quadrant (0,0) exceeds cell cap=100"),
+            Err(e) => e,
+        };
+        let kind = match err {
+            crate::mesh::MeshError::Memory(crate::mesh::MeshMemoryError::Cells { .. }) => 1,
+            crate::mesh::MeshError::Memory(crate::mesh::MeshMemoryError::QuadtreeNodes {
+                ..
+            }) => 2,
+            _ => 3,
+        };
+        (kind, work)
+    };
+
+    let mut saw_work = false;
+    let mut saw_cells = false;
+    for budget in (0..=4_000).step_by(37) {
+        let base = run_case(0, budget);
+        if base.0 == 1 {
+            saw_cells = true;
+        } else if base.0 == 2 {
+            saw_work = true;
+        }
+        for op in 1..8 {
+            assert_eq!(
+                base,
+                run_case(op, budget),
+                "multi-leaf refusal precedence drifted at budget={budget}, D_4 op={op}"
+            );
+        }
+    }
+    assert!(
+        saw_work && saw_cells,
+        "multi-leaf budget sweep must span both Work and Cells refusal outcomes"
+    );
 }

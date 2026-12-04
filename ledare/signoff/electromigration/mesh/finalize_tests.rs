@@ -7,7 +7,7 @@ use geometry::Rect;
 
 use crate::exact::sort_budgeted_by;
 use crate::mesh::{
-    DiagonalBudget, LayerSections, MOST_CELLS, MOST_DIAGONAL_STEPS, OrthoBudget, Span,
+    DiagonalBudget, LayerSections, MOST_CELLS, MOST_DIAGONAL_STEPS, MeshSize, OrthoBudget, Span,
     collect_specials, meshed, meshed_raw_for_test,
 };
 use crate::tests::peak_of;
@@ -31,7 +31,7 @@ fn diagonal_1d_strip_matches_2d_cell_scan() {
             true,
         ),
     ] {
-        let mesh = meshed(&rects, 150.0, 2.0, &[], MOST_CELLS).expect("meshed");
+        let mesh = meshed(&rects, MeshSize::int(150), 2.0, &[], MOST_CELLS).expect("meshed");
         let diag = mesh
             .sections
             .iter()
@@ -89,7 +89,7 @@ fn diagonal_budget_caps_steps_diagonals_and_faces() {
     assert!(matches!(
         meshed_raw_for_test(
             &staircase,
-            200.0,
+            MeshSize::int(200),
             2.0,
             &[],
             &[],
@@ -106,7 +106,7 @@ fn diagonal_budget_caps_steps_diagonals_and_faces() {
     };
     let raw = meshed_raw_for_test(
         &staircase,
-        200.0,
+        MeshSize::int(200),
         2.0,
         &[],
         &[],
@@ -144,7 +144,7 @@ fn diagonal_budget_caps_steps_diagonals_and_faces() {
     };
     let raw = meshed_raw_for_test(
         &staircase,
-        200.0,
+        MeshSize::int(200),
         2.0,
         &[],
         &[],
@@ -186,7 +186,7 @@ fn exhausted_step_budget_fails_collect_specials_and_finalize() {
     let mut after_discovery = DiagonalBudget::default();
     let raw = meshed_raw_for_test(
         &staircase,
-        200.0,
+        MeshSize::int(200),
         2.0,
         &[],
         &[],
@@ -263,7 +263,7 @@ fn poly_boundary_weights_charge_faces_left_before_allocating() {
     let mut poly_disc = DiagonalBudget::default();
     let poly_raw = meshed_raw_for_test(
         &poly_pair,
-        2.0,
+        MeshSize::int(2),
         3.0,
         &[],
         &[],
@@ -367,7 +367,7 @@ fn poly_boundary_weight_finalization_budget_is_deterministic() {
         let mut build_budget = DiagonalBudget::default();
         let raw = meshed_raw_for_test(
             &corner,
-            2.0,
+            MeshSize::int(2),
             3.0,
             &[],
             &[],
@@ -408,7 +408,7 @@ fn poly_boundary_weight_finalization_budget_is_deterministic() {
         let mut build_budget = DiagonalBudget::default();
         let raw = meshed_raw_for_test(
             &corner,
-            2.0,
+            MeshSize::int(2),
             3.0,
             &[],
             &[],
@@ -478,7 +478,7 @@ fn flipped_cut_coboundary_finalization_budget_is_deterministic() {
         let mut build_budget = DiagonalBudget::default();
         let raw = meshed_raw_for_test(
             &corner,
-            4.0,
+            MeshSize::int(4),
             3.0,
             &cut,
             &[],

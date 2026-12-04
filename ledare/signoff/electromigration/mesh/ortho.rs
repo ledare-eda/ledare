@@ -288,38 +288,23 @@ pub(crate) struct ExtractedOrtho {
     pub(crate) full_clean_y: HashMap<(LineKey, i128, i128), CleanChordMeta>,
 }
 
-pub(crate) fn line_key_from_local_int(v: i128, along_x: bool, space: &CoordSpace) -> LineKey {
-    if space.scale_shift.is_some() {
-        LineKey::Exact(ExactCoord::from_int(v))
-    } else {
-        LineKey::from_f64(space.local_int_to_centered_f64(v, along_x))
-    }
+pub(crate) fn line_key_from_local_int(v: i128) -> LineKey {
+    ExactCoord::from_int(v)
 }
 
 pub(crate) fn interior_chords_at_budgeted(
     at: LineKey,
     axis: Axis,
-    space: &CoordSpace,
     features: &PieceFeatures,
     take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
 ) -> Result<Vec<(i128, i128)>, Raised> {
-    match (axis, at) {
-        (Axis::X, LineKey::Exact(c)) => features
+    match axis {
+        Axis::X => features
             .h_bvh
-            .interior_chords_at_x_exact_budgeted(c, take_steps),
-        (Axis::Y, LineKey::Exact(c)) => features
+            .interior_chords_at_x_exact_budgeted(at, take_steps),
+        Axis::Y => features
             .v_bvh
-            .interior_chords_at_y_exact_budgeted(c, take_steps),
-        (Axis::X, LineKey::Float(bits)) => features.h_bvh.interior_chords_at_x_f64_budgeted(
-            f64::from_bits(bits),
-            space,
-            take_steps,
-        ),
-        (Axis::Y, LineKey::Float(bits)) => features.v_bvh.interior_chords_at_y_f64_budgeted(
-            f64::from_bits(bits),
-            space,
-            take_steps,
-        ),
+            .interior_chords_at_y_exact_budgeted(at, take_steps),
     }
 }
 
@@ -377,64 +362,24 @@ fn natural_chain_covering(
     None
 }
 
-fn spec_side_of_axis(spec: &SpecialNode, at: LineKey, axis: Axis, space: &CoordSpace) -> i8 {
-    let along_x = axis == Axis::X;
-    if let (Some(ex), LineKey::Exact(c)) = (spec.exact_box, at) {
-        let (lo, hi) = if along_x {
-            (ex[0], ex[2])
-        } else {
-            (ex[1], ex[3])
-        };
-        exact_midpoint_side_of_axis(lo, hi, c)
+fn spec_side_of_axis(spec: &SpecialNode, at: LineKey, axis: Axis) -> i8 {
+    let ex = spec.exact_box;
+    let (lo, hi) = if axis == Axis::X {
+        (ex[0], ex[2])
     } else {
-        let (lo, hi) = if along_x {
-            (spec.local_box[0], spec.local_box[2])
-        } else {
-            (spec.local_box[1], spec.local_box[3])
-        };
-        let at_f = match at {
-            LineKey::Float(bits) => f64::from_bits(bits),
-            LineKey::Exact(c) => {
-                let _ = space;
-                c.to_local_f64()
-            }
-        };
-        let diff = (lo - at_f) + (hi - at_f);
-        if diff < 0.0 {
-            -1
-        } else if diff > 0.0 {
-            1
-        } else {
-            0
-        }
-    }
+        (ex[1], ex[3])
+    };
+    exact_midpoint_side_of_axis(lo, hi, at)
 }
 
-fn spec_stays_in_strip(
-    spec: &SpecialNode,
-    lo_int: i128,
-    hi_int: i128,
-    axis: Axis,
-    space: &CoordSpace,
-) -> bool {
-    let trans_is_x = axis == Axis::Y;
-    if let Some(ex) = spec.exact_box {
-        let (t0, t1) = if trans_is_x {
-            (ex[0], ex[2])
-        } else {
-            (ex[1], ex[3])
-        };
-        t0 >= ExactCoord::from_int(lo_int) && t1 <= ExactCoord::from_int(hi_int)
+fn spec_stays_in_strip(spec: &SpecialNode, lo_int: i128, hi_int: i128, axis: Axis) -> bool {
+    let ex = spec.exact_box;
+    let (t0, t1) = if axis == Axis::Y {
+        (ex[0], ex[2])
     } else {
-        let (t0, t1) = if trans_is_x {
-            (spec.local_box[0], spec.local_box[2])
-        } else {
-            (spec.local_box[1], spec.local_box[3])
-        };
-        let lo_f = space.local_int_to_centered_f64(lo_int, trans_is_x);
-        let hi_f = space.local_int_to_centered_f64(hi_int, trans_is_x);
-        t0 >= lo_f && t1 <= hi_f
-    }
+        (ex[1], ex[3])
+    };
+    t0 >= ExactCoord::from_int(lo_int) && t1 <= ExactCoord::from_int(hi_int)
 }
 
 fn spec_pin_blocks_axis(spec: &SpecialNode, at: LineKey, axis: Axis, space: &CoordSpace) -> bool {
@@ -450,20 +395,9 @@ fn spec_pin_blocks_axis(spec: &SpecialNode, at: LineKey, axis: Axis, space: &Coo
     let (mut has_low, mut has_high) = (false, false);
     for &(wx2, wy2) in &spec.pins {
         let d2 = if along_x { wx2 } else { wy2 } - 2 * i128::from(orig);
-        let side = match at {
-            LineKey::Exact(c) => {
-                let lhs =
-                    crate::exact::S384::from_i128(d2).mul(crate::exact::S384::from_i128(c.den));
-                let rhs = crate::exact::S384::from_i128(c.num).mul(crate::exact::S384::from_u64(2));
-                lhs.cmp(&rhs)
-            }
-            LineKey::Float(bits) => {
-                let span = if along_x { space.width } else { space.height };
-                let p_f = (d2 - span) as f64 * 0.5;
-                p_f.total_cmp(&f64::from_bits(bits))
-            }
-        };
-        match side {
+        let lhs = crate::exact::S384::from_i128(d2).mul(crate::exact::S384::from_i128(at.den));
+        let rhs = crate::exact::S384::from_i128(at.num).mul(crate::exact::S384::from_u64(2));
+        match lhs.cmp(&rhs) {
             std::cmp::Ordering::Less => has_low = true,
             std::cmp::Ordering::Greater => has_high = true,
             std::cmp::Ordering::Equal => return true,
@@ -482,19 +416,11 @@ struct ChordVariant {
 }
 
 fn cell_axis_bounds(mesh: &Mesh, cell: usize, along_x: bool) -> (LineKey, LineKey) {
-    if let Some(eb) = mesh.local_cells[cell].exact_bounds(&mesh.space) {
-        if along_x {
-            (LineKey::Exact(eb[0]), LineKey::Exact(eb[2]))
-        } else {
-            (LineKey::Exact(eb[1]), LineKey::Exact(eb[3]))
-        }
+    let eb = mesh.local_cells[cell].exact_bounds(&mesh.space);
+    if along_x {
+        (eb[0], eb[2])
     } else {
-        let b = mesh.local_cells[cell].local_f64_box(&mesh.space);
-        if along_x {
-            (LineKey::from_f64(b[0]), LineKey::from_f64(b[2]))
-        } else {
-            (LineKey::from_f64(b[1]), LineKey::from_f64(b[3]))
-        }
+        (eb[1], eb[3])
     }
 }
 
@@ -565,8 +491,8 @@ fn build_chord_variant(
     budget: &mut OrthoBudget,
 ) -> Result<Option<ChordVariant>, Raised> {
     let along_x = axis == Axis::X;
-    let lo_key = line_key_from_local_int(lo_int, !along_x, &mesh.space);
-    let hi_key = line_key_from_local_int(hi_int, !along_x, &mesh.space);
+    let lo_key = line_key_from_local_int(lo_int);
+    let hi_key = line_key_from_local_int(hi_int);
     let (root_mask, clean_meta, cut_or_pin_straddles) = collect_chord_root_masks(
         mesh,
         graph,
@@ -608,7 +534,7 @@ fn build_chord_variant(
                 let Some(&spec) = special_by_local.get(&u) else {
                     return Ok(None);
                 };
-                if !spec_stays_in_strip(spec, lo_int, hi_int, axis, &mesh.space)
+                if !spec_stays_in_strip(spec, lo_int, hi_int, axis)
                     || spec_pin_blocks_axis(spec, at, axis, &mesh.space)
                 {
                     return Ok(None);
@@ -619,7 +545,7 @@ fn build_chord_variant(
                         local_cells.push(c);
                     }
                 }
-                let s = spec_side_of_axis(spec, at, axis, &mesh.space);
+                let s = spec_side_of_axis(spec, at, axis);
                 if s == 0 { tie_side } else { s }
             }
         };
@@ -830,16 +756,15 @@ fn collect_sample_cells(
     delta: f64,
     lo: LineKey,
     hi: LineKey,
-    exact_trans: bool,
     bvh_pad: f64,
     rel_tol: f64,
     trans_pad: f64,
     take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
 ) -> Result<(Vec<SampleCell>, Vec<LineKey>), Raised> {
     let along_x = axis == Axis::X;
-    let at_c = at.to_centered_f64(&mesh.space, along_x);
-    let lo_c = lo.to_centered_f64(&mesh.space, !along_x);
-    let hi_c = hi.to_centered_f64(&mesh.space, !along_x);
+    let at_c = at.to_centered_in(&mesh.space, along_x);
+    let lo_c = lo.to_centered_in(&mesh.space, !along_x);
+    let hi_c = hi.to_centered_in(&mesh.space, !along_x);
     let query = if along_x {
         [
             at_c - bvh_pad,
@@ -864,7 +789,7 @@ fn collect_sample_cells(
     let mut breaks: Vec<LineKey> = vec![lo, hi];
     for c in cands {
         let cell_geom = mesh.local_cells[c];
-        let (t0, t1) = cell_geom.transverse_keys(&mesh.space, along_x, exact_trans);
+        let (t0, t1) = cell_geom.transverse_keys(&mesh.space, along_x);
         if !(t0 < hi && lo < t1) {
             continue;
         }
@@ -905,10 +830,10 @@ fn collect_sample_cells(
 
 /// Samples potential weights along a fixed vertical (`axis == Axis::X`) or
 /// horizontal (`axis == Axis::Y`) line at `at + delta` (evaluating normal-axis
-/// cell intervals relative to `at` and keeping transverse endpoints exact in
-/// exact-coordinate mode so 1 nm chords and small fixed offsets never collapse
-/// on `2^54 nm` pieces), sweeping active cells in strict `O(K log K)` time via
-/// per-role gap-ordered min-heaps with lazy expiration under `take_steps`.
+/// cell intervals relative to `at` and keeping transverse endpoints exact so
+/// 1 nm chords and small fixed offsets never collapse on `2^54 nm` pieces),
+/// sweeping active cells in strict `O(K log K)` time via per-role gap-ordered
+/// min-heaps with lazy expiration under `take_steps`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn sample_line_weights_at(
     mesh: &Mesh,
@@ -933,28 +858,10 @@ pub(crate) fn sample_line_weights_at(
     };
     let span_tol = (at_span * 4.0 * f64::EPSILON).max(1e-9);
     let bvh_pad = span_tol + delta.abs();
-    let exact_normal = matches!(at, LineKey::Exact(_)) && mesh.space.scale_shift.is_some();
-    let exact_trans = matches!(lo, LineKey::Exact(_))
-        && matches!(hi, LineKey::Exact(_))
-        && mesh.space.scale_shift.is_some();
-    let rel_tol = if exact_normal {
-        (delta.abs().max(1.0) * 4.0 * f64::EPSILON).max(1e-9)
-    } else {
-        span_tol
-    };
+    let rel_tol = (delta.abs().max(1.0) * 4.0 * f64::EPSILON).max(1e-9);
     let trans_pad = (trans_span * 4.0 * f64::EPSILON).max(1e-9);
     let (entries, breaks) = collect_sample_cells(
-        mesh,
-        axis,
-        at,
-        delta,
-        lo,
-        hi,
-        exact_trans,
-        bvh_pad,
-        rel_tol,
-        trans_pad,
-        take_steps,
+        mesh, axis, at, delta, lo, hi, bvh_pad, rel_tol, trans_pad, take_steps,
     )?;
 
     let mut covered = 0.0f64;
@@ -1048,9 +955,9 @@ pub(crate) fn sample_line_weights(
     face_geom: &[FaceGeom],
     graph: &RootGraph,
     axis: Axis,
-    at_centered: f64,
-    lo_centered: f64,
-    hi_centered: f64,
+    at_local: i128,
+    lo_local: i128,
+    hi_local: i128,
     acc: &mut BTreeMap<i64, f64>,
     take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
 ) -> Result<f64, Raised> {
@@ -1059,10 +966,10 @@ pub(crate) fn sample_line_weights(
         face_geom,
         graph,
         axis,
-        LineKey::from_f64(at_centered),
+        ExactCoord::from_int(at_local),
         0.0,
-        LineKey::from_f64(lo_centered),
-        LineKey::from_f64(hi_centered),
+        ExactCoord::from_int(lo_local),
+        ExactCoord::from_int(hi_local),
         acc,
         take_steps,
     )
@@ -1086,7 +993,6 @@ fn sample_inside_cell(
     take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
 ) -> Result<(), Raised> {
     let along_x = axis == Axis::X;
-    let exact_trans = matches!(ya, LineKey::Exact(_)) && mesh.space.scale_shift.is_some();
     let rc = graph.root_to_global[graph.cell_root[cell]] as i64;
     let dy = LineKey::span_f64(ya, yb);
     if strict_cache.as_ref().is_none_or(|c| c.cell != cell) {
@@ -1112,16 +1018,8 @@ fn sample_inside_cell(
                     continue;
                 }
                 let nb = if toward_pos { mesh.b[f] } else { mesh.a[f] };
-                let (flo, fhi) = if exact_trans {
-                    (fg.lo, fg.hi)
-                } else {
-                    (
-                        LineKey::from_f64(fg.lo.to_centered_f64(&mesh.space, !along_x)),
-                        LineKey::from_f64(fg.hi.to_centered_f64(&mesh.space, !along_x)),
-                    )
-                };
-                if fhi > flo {
-                    nbr_spans.push((flo, fhi, nb));
+                if fg.hi > fg.lo {
+                    nbr_spans.push((fg.lo, fg.hi, nb));
                 }
             }
             take_steps(sort_step_cost(nbr_spans.len()))?;
@@ -1216,21 +1114,13 @@ fn compute_poly_axis_ends(
 ) -> Result<Option<PolyEnds>, Raised> {
     let along_x = axis == Axis::X;
     let Some((dist_lo, dist_hi)) = (if along_x {
-        features.h_bvh.chord_clearances_at_x_budgeted(
-            at,
-            lo_int,
-            hi_int,
-            &mesh.space,
-            &mut |n| budget.take_steps(n),
-        )?
+        features
+            .h_bvh
+            .chord_clearances_at_x_budgeted(at, lo_int, hi_int, &mut |n| budget.take_steps(n))?
     } else {
-        features.v_bvh.chord_clearances_at_y_budgeted(
-            at,
-            lo_int,
-            hi_int,
-            &mesh.space,
-            &mut |n| budget.take_steps(n),
-        )?
+        features
+            .v_bvh
+            .chord_clearances_at_y_budgeted(at, lo_int, hi_int, &mut |n| budget.take_steps(n))?
     }) else {
         return Ok(None);
     };
@@ -1238,8 +1128,8 @@ fn compute_poly_axis_ends(
     if !d.is_finite() || d <= 0.0 {
         return Ok(None);
     }
-    let lo_key = line_key_from_local_int(lo_int, !along_x, &mesh.space);
-    let hi_key = line_key_from_local_int(hi_int, !along_x, &mesh.space);
+    let lo_key = line_key_from_local_int(lo_int);
+    let hi_key = line_key_from_local_int(hi_int);
     let mut low_acc = BTreeMap::new();
     let mut high_acc = BTreeMap::new();
     let low_len = sample_line_weights_at(
@@ -1340,7 +1230,7 @@ fn make_axis_span(axis: Axis, at: LineKey, lo_int: i128, hi_int: i128, space: &C
     let high = i64::try_from(i128::from(trans_origin) + hi_int).expect("axis span high in i64");
     Span::Axis {
         axis,
-        at: at.to_world_f64(space, along_x),
+        at: at.to_world_in(space, along_x),
         low,
         high,
     }
@@ -1364,17 +1254,15 @@ fn extract_natural_axis_runs(
     witnesses: &mut WitnessTracker,
     out: &mut Vec<BuiltOrthoSection>,
 ) -> Result<NaturalAxisCoverage, Raised> {
-    let along_x = axis == Axis::X;
     let mut covered: HashSet<(LineKey, i128, i128)> = HashSet::new();
     let mut full_clean: HashMap<(LineKey, i128, i128), CleanChordMeta> = HashMap::new();
     for (&at, faces_on_line) in line_faces {
         budget.take_steps(faces_on_line.len().max(1))?;
-        let chords = interior_chords_at_budgeted(at, axis, &mesh.space, features, &mut |n| {
-            budget.take_steps(n)
-        })?;
+        let chords =
+            interior_chords_at_budgeted(at, axis, features, &mut |n| budget.take_steps(n))?;
         for (lo_int, hi_int) in chords {
-            let lo_key = line_key_from_local_int(lo_int, !along_x, &mesh.space);
-            let hi_key = line_key_from_local_int(hi_int, !along_x, &mesh.space);
+            let lo_key = line_key_from_local_int(lo_int);
+            let hi_key = line_key_from_local_int(hi_int);
             let Some(chain) = natural_chain_covering(faces_on_line, face_geom, lo_key, hi_key)
             else {
                 continue;
@@ -1426,7 +1314,7 @@ fn collect_chord_cells(
     budget: &mut OrthoBudget,
 ) -> Result<Vec<usize>, Raised> {
     let along_x = axis == Axis::X;
-    let at_c = at.to_centered_f64(&mesh.space, along_x);
+    let at_c = at.to_centered_in(&mesh.space, along_x);
     let lo_c = mesh.space.local_int_to_centered_f64(lo_int, !along_x);
     let hi_c = mesh.space.local_int_to_centered_f64(hi_int, !along_x);
     let span = (mesh.space.width as f64).max(mesh.space.height as f64);
@@ -1450,8 +1338,8 @@ fn collect_chord_cells(
         }
     }
     if let Some(on_line) = line_faces.get(&at) {
-        let lo_key = line_key_from_local_int(lo_int, !along_x, &mesh.space);
-        let hi_key = line_key_from_local_int(hi_int, !along_x, &mesh.space);
+        let lo_key = line_key_from_local_int(lo_int);
+        let hi_key = line_key_from_local_int(hi_int);
         let start = on_line.partition_point(|&f| face_geom[f].hi <= lo_key);
         for &f in &on_line[start..] {
             let fg = face_geom[f];
@@ -1591,9 +1479,8 @@ fn complete_critical_axis_chords(
     let is_poly = poly_min_width_nm.is_some();
     for &at in crit_keys {
         budget.take_steps(1)?;
-        let chords = interior_chords_at_budgeted(at, axis, &mesh.space, features, &mut |n| {
-            budget.take_steps(n)
-        })?;
+        let chords =
+            interior_chords_at_budgeted(at, axis, features, &mut |n| budget.take_steps(n))?;
         for (lo_int, hi_int) in chords {
             if covered.contains(&(at, lo_int, hi_int)) {
                 continue;
@@ -1718,7 +1605,7 @@ pub(crate) fn extract_ortho_sections(
     let mut x_crit: Vec<LineKey> = features
         .x_crit_int
         .iter()
-        .map(|&v| line_key_from_local_int(v, true, &mesh.space))
+        .map(|&v| line_key_from_local_int(v))
         .chain(odd_pin_x_flanks.iter().copied())
         .collect();
     x_crit.sort_unstable();
@@ -1727,7 +1614,7 @@ pub(crate) fn extract_ortho_sections(
     let mut y_crit: Vec<LineKey> = features
         .y_crit_int
         .iter()
-        .map(|&v| line_key_from_local_int(v, false, &mesh.space))
+        .map(|&v| line_key_from_local_int(v))
         .chain(odd_pin_y_flanks.iter().copied())
         .collect();
     y_crit.sort_unstable();

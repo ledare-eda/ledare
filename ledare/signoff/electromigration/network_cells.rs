@@ -9,7 +9,9 @@
 //! their goldens (record_network_goldens.rs).
 
 use em_network::entering::{self, plates};
-use em_network::{Cell, Face, MESH_ASPECT, MESH_SIZE, Network, Pin, Raised, Shape, networks};
+use em_network::{
+    Cell, Face, MESH_ASPECT, MESH_SIZE, MeshSize, Network, Pin, Raised, Shape, networks,
+};
 use geometry::Rect;
 use pdk_rust_proto::ledare::Pdk;
 use tech::Tech;
@@ -120,7 +122,7 @@ impl Sketch {
     pub fn built(
         &self,
         tech: &Tech,
-        size: f64,
+        size: MeshSize,
         aspect: f64,
         poly: bool,
         entries: &[entering::Face],

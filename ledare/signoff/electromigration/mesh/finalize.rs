@@ -39,21 +39,12 @@ pub(super) enum OutsideSide {
 pub(super) fn cell_outside_box_side(mesh: &Mesh, cell: usize, diag: &DiagonalCut) -> OutsideSide {
     let y_lo = diag.y0.min(diag.y1);
     let y_hi = diag.y0.max(diag.y1);
-    let (is_left, is_right, is_below, is_above) =
-        if let Some([ex0, ey0, ex1, ey1]) = mesh.local_cells[cell].exact_bounds(&mesh.space) {
-            let bx0 = ExactCoord::from_int(i128::from(diag.x0) - i128::from(mesh.space.origin.0));
-            let bx1 = ExactCoord::from_int(i128::from(diag.x1) - i128::from(mesh.space.origin.0));
-            let by0 = ExactCoord::from_int(i128::from(y_lo) - i128::from(mesh.space.origin.1));
-            let by1 = ExactCoord::from_int(i128::from(y_hi) - i128::from(mesh.space.origin.1));
-            (ex1 <= bx0, ex0 >= bx1, ey1 <= by0, ey0 >= by1)
-        } else {
-            let b = mesh.local_cells[cell].local_f64_box(&mesh.space);
-            let bx0 = mesh.space.world_int_to_centered_f64(diag.x0, true);
-            let bx1 = mesh.space.world_int_to_centered_f64(diag.x1, true);
-            let by0 = mesh.space.world_int_to_centered_f64(y_lo, false);
-            let by1 = mesh.space.world_int_to_centered_f64(y_hi, false);
-            (b[2] <= bx0, b[0] >= bx1, b[3] <= by0, b[1] >= by1)
-        };
+    let [ex0, ey0, ex1, ey1] = mesh.local_cells[cell].exact_bounds(&mesh.space);
+    let bx0 = ExactCoord::from_int(i128::from(diag.x0) - i128::from(mesh.space.origin.0));
+    let bx1 = ExactCoord::from_int(i128::from(diag.x1) - i128::from(mesh.space.origin.0));
+    let by0 = ExactCoord::from_int(i128::from(y_lo) - i128::from(mesh.space.origin.1));
+    let by1 = ExactCoord::from_int(i128::from(y_hi) - i128::from(mesh.space.origin.1));
+    let (is_left, is_right, is_below, is_above) = (ex1 <= bx0, ex0 >= bx1, ey1 <= by0, ey0 >= by1);
     if diag.rising {
         if (is_left && is_below) || (is_right && is_above) {
             OutsideSide::Ambiguous
@@ -98,41 +89,15 @@ fn cell_init_side(
 }
 
 pub(super) fn spec_side_of_diagonal(spec: &SpecialNode, diag: &DiagonalCut, mesh: &Mesh) -> i8 {
-    if let Some(ex) = spec.exact_box {
-        exact_midpoint_side_of_diagonal(
-            ex,
-            diag.x0,
-            diag.y0,
-            diag.x1,
-            diag.y1,
-            diag.rising,
-            mesh.space.origin,
-        )
-    } else {
-        let y_lo = diag.y0.min(diag.y1);
-        let y_hi = diag.y0.max(diag.y1);
-        let xp = mesh.space.world_int_to_centered_f64(diag.x0, true);
-        let xq = mesh.space.world_int_to_centered_f64(diag.x1, true);
-        let yl = mesh.space.world_int_to_centered_f64(y_lo, false);
-        let yh = mesh.space.world_int_to_centered_f64(y_hi, false);
-        let dx = (i128::from(diag.x1) - i128::from(diag.x0)) as f64;
-        let h = (i128::from(y_hi) - i128::from(y_lo)) as f64;
-        let [cx0, cy0, cx1, cy1] = spec.local_box;
-        let ox = (cx0 - xp) + (cx1 - xq);
-        let oy = (cy0 - yl) + (cy1 - yh);
-        let val = if diag.rising {
-            ox * h - oy * dx
-        } else {
-            ox * h + oy * dx
-        };
-        if val < 0.0 {
-            -1
-        } else if val > 0.0 {
-            1
-        } else {
-            0
-        }
-    }
+    exact_midpoint_side_of_diagonal(
+        spec.exact_box,
+        diag.x0,
+        diag.y0,
+        diag.x1,
+        diag.y1,
+        diag.rising,
+        mesh.space.origin,
+    )
 }
 
 fn compact_cut_entries(
@@ -444,7 +409,7 @@ fn sample_open_port(
             &mut |n| budget.take_steps(n),
         )?
     };
-    let at_key = LineKey::Exact(ExactCoord::from_int(at_int));
+    let at_key = ExactCoord::from_int(at_int);
     let mut total = 0.0;
     for (c0, c1) in chords {
         let s0 = c0.max(lo_int);
@@ -452,8 +417,8 @@ fn sample_open_port(
         if s1 <= s0 {
             continue;
         }
-        let lo_key = line_key_from_local_int(s0, !along_x, &mesh.space);
-        let hi_key = line_key_from_local_int(s1, !along_x, &mesh.space);
+        let lo_key = line_key_from_local_int(s0);
+        let hi_key = line_key_from_local_int(s1);
         total += sample_line_weights_at(
             mesh,
             face_geom,

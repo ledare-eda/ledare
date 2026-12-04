@@ -5,8 +5,8 @@ use std::collections::{HashMap, HashSet};
 
 use super::*;
 use crate::mesh::{
-    DiagonalBudget, LayerSections, MOST_CELLS, MOST_DIAGONAL_STEPS, OrthoBudget, RawMesh, Span,
-    brute_force_visible_diagonals, meshed, meshed_raw_for_test,
+    DiagonalBudget, LayerSections, MOST_CELLS, MOST_DIAGONAL_STEPS, MeshSize, OrthoBudget, RawMesh,
+    Span, brute_force_visible_diagonals, meshed, meshed_raw_for_test,
 };
 
 fn rect(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
@@ -137,7 +137,7 @@ fn diagonal_exact_integer_endpoints_past_2_to_53() {
         rect(b - 1000, -100, b + 8, 6),
         rect(b + 1, 0, b + 1002, 100),
     ];
-    let mesh = meshed(&even_piece, 100.0, 3.0, &[], MOST_CELLS).expect("meshed");
+    let mesh = meshed(&even_piece, MeshSize::int(100), 3.0, &[], MOST_CELLS).expect("meshed");
     let mesh_diags: Vec<Span> = mesh
         .sections
         .iter()
@@ -164,7 +164,7 @@ fn buried_edge_past_2_to_53_does_not_change_diagonal_width() {
         rect(b + 5, 4, b + 8, 12),
     ];
     let diag_spans = |rects: &[Rect], cuts: &[Rect]| -> Vec<Span> {
-        let m = meshed(rects, 100.0, f64::INFINITY, cuts, MOST_CELLS).expect("meshed");
+        let m = meshed(rects, MeshSize::int(100), f64::INFINITY, cuts, MOST_CELLS).expect("meshed");
         m.sections
             .iter()
             .map(|s| s.span)
@@ -210,7 +210,7 @@ fn exact_i64_hidden_visible_diagonal_past_2_to_53() {
     let mut budget = DiagonalBudget::default();
     let raw_hidden = meshed_raw_for_test(
         &hidden_visible,
-        100.0,
+        MeshSize::int(100),
         f64::INFINITY,
         &[],
         &[],
@@ -254,7 +254,7 @@ fn exact_i64_hidden_visible_diagonal_past_2_to_53() {
     }));
     let finalized_with_cut = meshed(
         &hidden_visible,
-        100.0,
+        MeshSize::int(100),
         f64::INFINITY,
         &[rect(b + 4, 1, b + 8, 2), rect(b + 4, 0, b + 8, 1)],
         MOST_CELLS,
@@ -286,7 +286,7 @@ fn exact_i64_rejects_spurious_outside_diagonal_past_2_to_53() {
     let mut budget = DiagonalBudget::default();
     let raw_spurious = meshed_raw_for_test(
         &spurious_outside,
-        100.0,
+        MeshSize::int(100),
         f64::INFINITY,
         &[],
         &[],
@@ -342,7 +342,7 @@ fn exact_i64_split_rectangle_invariance_past_2_to_53() {
         let mut b1 = DiagonalBudget::default();
         let r1 = meshed_raw_for_test(
             &unsplit,
-            100.0,
+            MeshSize::int(100),
             f64::INFINITY,
             &[],
             &[],
@@ -355,7 +355,7 @@ fn exact_i64_split_rectangle_invariance_past_2_to_53() {
         let mut b2 = DiagonalBudget::default();
         let r2 = meshed_raw_for_test(
             &split_rects,
-            100.0,
+            MeshSize::int(100),
             f64::INFINITY,
             &[],
             &[],
@@ -368,8 +368,14 @@ fn exact_i64_split_rectangle_invariance_past_2_to_53() {
         assert_eq!(to_spans(&r1), expected_span, "unsplit mode {mode:?}");
         assert_eq!(to_spans(&r2), expected_span, "split mode {mode:?}");
     }
-    let finalized_split =
-        meshed(&split_rects, 100.0, f64::INFINITY, &[], MOST_CELLS).expect("split meshed");
+    let finalized_split = meshed(
+        &split_rects,
+        MeshSize::int(100),
+        f64::INFINITY,
+        &[],
+        MOST_CELLS,
+    )
+    .expect("split meshed");
     let diag_spans: Vec<Span> = finalized_split
         .sections
         .iter()
@@ -397,7 +403,7 @@ fn exact_i64_sparse_grid_past_2_to_53_avoids_dense_scan() {
     let mut sparse_budget = DiagonalBudget::default();
     let sparse_raw = meshed_raw_for_test(
         &sparse_hi,
-        100.0,
+        MeshSize::int(100),
         3.0,
         &[],
         &[],
@@ -440,9 +446,11 @@ fn inexact_split_buried_and_collapsed_diagonal_past_2_to_53() {
     ];
 
     for aspect in [3.0, f64::INFINITY] {
-        let m_base = meshed(&base_x, 100.0, aspect, &[], MOST_CELLS).expect("base_x");
-        let m_split = meshed(&split_x, 100.0, aspect, &[], MOST_CELLS).expect("split_x");
-        let m_buried = meshed(&buried_x, 100.0, aspect, &[], MOST_CELLS).expect("buried_x");
+        let m_base = meshed(&base_x, MeshSize::int(100), aspect, &[], MOST_CELLS).expect("base_x");
+        let m_split =
+            meshed(&split_x, MeshSize::int(100), aspect, &[], MOST_CELLS).expect("split_x");
+        let m_buried =
+            meshed(&buried_x, MeshSize::int(100), aspect, &[], MOST_CELLS).expect("buried_x");
         assert_eq!(m_split.cells, m_base.cells, "split_x cells aspect={aspect}");
         assert_eq!(
             m_split.sections, m_base.sections,
@@ -473,8 +481,9 @@ fn inexact_split_buried_and_collapsed_diagonal_past_2_to_53() {
         );
         assert_eq!(diags[0].length().to_bits(), 32.0_f64.sqrt().to_bits());
 
-        let my_base = meshed(&base_y, 100.0, aspect, &[], MOST_CELLS).expect("base_y");
-        let my_split = meshed(&split_y, 100.0, aspect, &[], MOST_CELLS).expect("split_y");
+        let my_base = meshed(&base_y, MeshSize::int(100), aspect, &[], MOST_CELLS).expect("base_y");
+        let my_split =
+            meshed(&split_y, MeshSize::int(100), aspect, &[], MOST_CELLS).expect("split_y");
         assert_eq!(
             my_split.cells, my_base.cells,
             "split_y cells aspect={aspect}"
@@ -494,7 +503,7 @@ fn inexact_split_buried_and_collapsed_diagonal_past_2_to_53() {
             let mut budget = DiagonalBudget::default();
             let err = meshed_raw_for_test(
                 &collapsed,
-                100.0,
+                MeshSize::int(100),
                 aspect,
                 &[],
                 &[],
@@ -551,7 +560,7 @@ fn rounded_boundary_concave_corner_raises_overflow_not_panic() {
             let mut budget = DiagonalBudget::default();
             let err = meshed_raw_for_test(
                 &rects,
-                2.0,
+                MeshSize::int(2),
                 f64::INFINITY,
                 &[],
                 &[],
@@ -587,7 +596,7 @@ fn nested_redundant_rectangles_past_2_to_53_do_not_exhaust_budget() {
         let mut budget = DiagonalBudget::default();
         let raw = meshed_raw_for_test(
             &nested,
-            1000.0,
+            MeshSize::int(1000),
             3.0,
             &[],
             &[],
@@ -611,7 +620,7 @@ fn nested_redundant_rectangles_past_2_to_53_do_not_exhaust_budget() {
     let mut corner_budget = DiagonalBudget::default();
     let raw_corner = meshed_raw_for_test(
         &nested_corner,
-        1000.0,
+        MeshSize::int(1000),
         3.0,
         &[],
         &[],
@@ -659,7 +668,7 @@ fn comb_with_many_buried_rects_past_2_to_53_stays_o_n_log_n() {
         let mut bare_budget = DiagonalBudget::default();
         let bare_raw = meshed_raw_for_test(
             &bare_comb,
-            100_000.0,
+            MeshSize::int(100_000),
             f64::INFINITY,
             &[],
             &[],
@@ -674,7 +683,7 @@ fn comb_with_many_buried_rects_past_2_to_53_stays_o_n_log_n() {
         let mut buried_budget = DiagonalBudget::default();
         let buried_raw = meshed_raw_for_test(
             &buried_comb,
-            100_000.0,
+            MeshSize::int(100_000),
             f64::INFINITY,
             &[],
             &[],

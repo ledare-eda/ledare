@@ -1660,7 +1660,7 @@ fn matching_symmetry_phase_shift_and_asymmetric_tail() {
     let named = HashMap::from([("vss".to_string(), "vss".to_string())]);
     let measure_spread_pct = |cell: Cell,
                               inlets: Vec<Inlet>,
-                              size: f64,
+                              size: em_network::MeshSize,
                               anchor: Option<em_network::RootAnchorOverride>|
      -> f64 {
         let mut wiring = Wiring::new(cell, rules.clone(), gf180(), 7.0, inlets, HashSet::new());
@@ -1680,36 +1680,40 @@ fn matching_symmetry_phase_shift_and_asymmetric_tail() {
 
     // 1. Pure symmetry: mirrored and 90-degree rotated pairs measure 0.000% spread.
     let (sym_cell, sym_inlets) = build_pair(None, false);
-    let spread_0 = measure_spread_pct(sym_cell.clone(), sym_inlets.clone(), 1.0, None);
+    let spread_0 = measure_spread_pct(
+        sym_cell.clone(),
+        sym_inlets.clone(),
+        em_network::MeshSize::UNIT,
+        None,
+    );
     assert!(
         spread_0 < 1e-10,
         "mirrored pair must have 0.000% spread: spread={spread_0}%"
     );
     let (rot_cell, rot_inlets) = build_pair(None, true);
-    let spread_90 = measure_spread_pct(rot_cell, rot_inlets, 1.0, None);
+    let spread_90 = measure_spread_pct(rot_cell, rot_inlets, em_network::MeshSize::UNIT, None);
     assert!(
         spread_90 < 1e-10,
         "90-degree rotated pair must have 0.000% spread: spread={spread_90}%"
     );
 
     // 2. Isolated numerical discretization phase-shift sweep across the full
-    // 32 x 32 quarter-step lattice covering `[0, h_coarse)^2` in `h_fine / 4`
+    // 32 x 32 quarter-nm lattice covering `[0, h_coarse)^2` in `h_fine / 4`
     // increments with an offset-padded root: mismatch must stay < 0.5%.
-    let h_fine = rules.min_width_nm["m1"] as f64;
-    let step = h_fine * 0.25;
+    let h_fine_nm = rules.min_width_nm["m1"];
     let mut max_phase_spread_pct = 0.0f64;
     let mut evaluated = 0usize;
-    for ix in 0..32usize {
-        let sx = (ix as f64) * step;
-        for iy in 0..32usize {
-            let sy = (iy as f64) * step;
+    for ix in 0..32i64 {
+        let sx_qnm = ix * h_fine_nm;
+        for iy in 0..32i64 {
+            let sy_qnm = iy * h_fine_nm;
             let spread_pct = measure_spread_pct(
                 sym_cell.clone(),
                 sym_inlets.clone(),
-                1.0,
+                em_network::MeshSize::UNIT,
                 Some(em_network::RootAnchorOverride {
-                    shift_x: sx,
-                    shift_y: sy,
+                    shift_x_qnm: sx_qnm,
+                    shift_y_qnm: sy_qnm,
                     pad_coarse: true,
                 }),
             );
@@ -1724,10 +1728,20 @@ fn matching_symmetry_phase_shift_and_asymmetric_tail() {
     );
 
     // 3. Physical asymmetric-tail test: asymmetric m1 extension on one end of the
-    // shared bus agrees with a `size = 0.25` fine reference mesh within < 0.5%.
+    // shared bus agrees with a `size = 1/4` fine reference mesh within < 0.5%.
     let (tail_cell, tail_inlets) = build_pair(Some(rect(0, 16_000, 6_000, 22_000)), false);
-    let spread_def = measure_spread_pct(tail_cell.clone(), tail_inlets.clone(), 1.0, None);
-    let spread_fine = measure_spread_pct(tail_cell, tail_inlets, 0.25, None);
+    let spread_def = measure_spread_pct(
+        tail_cell.clone(),
+        tail_inlets.clone(),
+        em_network::MeshSize::UNIT,
+        None,
+    );
+    let spread_fine = measure_spread_pct(
+        tail_cell,
+        tail_inlets,
+        em_network::MeshSize::inv_pow2(2),
+        None,
+    );
     assert!(
         (spread_def - spread_fine).abs() < 0.5,
         "asymmetric-tail spread {spread_def:.4}% differed from size=0.25 fine reference {spread_fine:.4}% by >= 0.5%"

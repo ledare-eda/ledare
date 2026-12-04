@@ -31,7 +31,7 @@ pub mod worst;
 pub use mesh::{
     Axis, LayerSections, MOST_CELLS, MOST_DIAGONAL_FACES, MOST_DIAGONAL_STEPS, MOST_DIAGONALS,
     MOST_NET_CELLS, MOST_ORTHO_STEPS, MOST_QUADTREE_NODES, MOST_RAW_DIAGONALS, MOST_SECTION_FACES,
-    MOST_TOTAL_CELLS, MOST_TOTAL_DIAGONAL_STEPS, MOST_TOTAL_RAW_DIAGONALS, Mesh,
+    MOST_TOTAL_CELLS, MOST_TOTAL_DIAGONAL_STEPS, MOST_TOTAL_RAW_DIAGONALS, Mesh, MeshSize,
     RootAnchorOverride, Span, meshed,
 };
 use mesh::{
@@ -39,8 +39,9 @@ use mesh::{
     PieceMeshCounts, QUADTREE_COARSE_LOG2, RawMesh, format_float_count,
 };
 
-/// The bounds of a mesh's cells (mesh.py's `MESH_SIZE`, `MESH_ASPECT`).
-pub const MESH_SIZE: f64 = 1.0;
+/// The bounds of a mesh's cells (`MESH_SIZE` = unit multiplier of each layer's
+/// minimum width, `MESH_ASPECT` = 3.0).
+pub const MESH_SIZE: MeshSize = MeshSize::UNIT;
 pub const MESH_ASPECT: f64 = 3.0;
 
 /// A cut layer's rule as the network reads it: the layers below it and
@@ -1027,7 +1028,7 @@ impl<'src> NetBudget<'_, 'src> {
 pub fn networks(
     cell: &Cell,
     rules: &Rules,
-    size: f64,
+    size: MeshSize,
     aspect: f64,
     nets: Option<&HashSet<String>>,
 ) -> Result<Vec<Network>, Raised> {
@@ -1062,7 +1063,7 @@ pub fn networks(
 pub fn networks_without_sections(
     cell: &Cell,
     rules: &Rules,
-    size: f64,
+    size: MeshSize,
     aspect: f64,
     nets: Option<&HashSet<String>>,
 ) -> Result<Vec<Network>, Raised> {
@@ -1074,7 +1075,7 @@ pub fn networks_without_sections(
 pub fn networks_without_sections_with_anchor(
     cell: &Cell,
     rules: &Rules,
-    size: f64,
+    size: MeshSize,
     aspect: f64,
     nets: Option<&HashSet<String>>,
     anchor: Option<RootAnchorOverride>,
@@ -1110,7 +1111,7 @@ pub fn networks_without_sections_with_anchor(
 pub fn each_network<E>(
     cell: &Cell,
     rules: &Rules,
-    size: f64,
+    size: MeshSize,
     aspect: f64,
     nets: Option<&HashSet<String>>,
     sink: impl FnMut(Network) -> Result<(), E>,
@@ -1137,7 +1138,7 @@ pub fn each_network<E>(
 pub fn each_network_with_sections<E>(
     cell: &Cell,
     rules: &Rules,
-    size: f64,
+    size: MeshSize,
     aspect: f64,
     nets: Option<&HashSet<String>>,
     default_sections: LayerSections,
@@ -1163,7 +1164,7 @@ pub fn each_network_with_sections<E>(
 pub fn each_network_with_budgets<E>(
     cell: &Cell,
     rules: &Rules,
-    size: f64,
+    size: MeshSize,
     aspect: f64,
     nets: Option<&HashSet<String>>,
     default_sections: LayerSections,
@@ -1190,7 +1191,7 @@ pub fn each_network_with_budgets<E>(
 pub(crate) fn networks_with_face_contact_limit(
     cell: &Cell,
     rules: &Rules,
-    size: f64,
+    size: MeshSize,
     aspect: f64,
     face_contact_limit: usize,
 ) -> Result<Vec<Network>, Raised> {
@@ -1223,7 +1224,7 @@ pub(crate) fn networks_with_face_contact_limit(
 fn each_network_with_budgets_and_anchor<E>(
     cell: &Cell,
     rules: &Rules,
-    size: f64,
+    size: MeshSize,
     aspect: f64,
     nets: Option<&HashSet<String>>,
     default_sections: LayerSections,
@@ -1536,7 +1537,7 @@ fn group_layer_features<'a>(faces: &[&'a Face], pins: &[&'a Pin]) -> LayerFeatur
 
 #[derive(Clone, Copy)]
 struct MeshConfig {
-    size: f64,
+    size: MeshSize,
     aspect: f64,
 }
 
@@ -1789,7 +1790,7 @@ impl<'a> Builder<'a> {
         pins: Vec<&'a Pin>,
         rules: &'a Rules,
         implants: &'a Index,
-        size: f64,
+        size: MeshSize,
         aspect: f64,
         faces: Vec<&'a Face>,
         default_sections: LayerSections,
@@ -1826,7 +1827,7 @@ impl<'a> Builder<'a> {
         pins: Vec<&'a Pin>,
         rules: &'a Rules,
         implants: &'a Index,
-        size: f64,
+        size: MeshSize,
         aspect: f64,
         faces: Vec<&'a Face>,
         default_sections: LayerSections,
@@ -1868,7 +1869,7 @@ impl<'a> Builder<'a> {
         pins: Vec<&'a Pin>,
         rules: &'a Rules,
         implants: &'a Index,
-        size: f64,
+        size: MeshSize,
         aspect: f64,
         faces: Vec<&'a Face>,
         default_sections: LayerSections,
@@ -1904,7 +1905,7 @@ impl<'a> Builder<'a> {
         pins: Vec<&'a Pin>,
         rules: &'a Rules,
         implants: &'a Index,
-        size: f64,
+        size: MeshSize,
         aspect: f64,
         faces: Vec<&'a Face>,
         default_sections: LayerSections,
@@ -2075,7 +2076,7 @@ impl<'a> Builder<'a> {
         } else {
             union.least_piece
         };
-        let cell_size = (least as f64) * config.size;
+        let cell_size = config.size.scale_nm(least)?;
         let most = budget.most_cells();
         mesh::meshed_raw_from_union(
             union,
@@ -2268,7 +2269,6 @@ impl<'a> Builder<'a> {
         accepted_footprints_total: &mut usize,
         budget: &mut NetBudget<'_, 'a>,
     ) -> Result<(RawMesh, usize), Raised> {
-        let (pw, ph) = bound.spans();
         let fp_result = if !piece_accepted.is_empty() {
             let planned_slice = self.planned_cuts.as_deref().unwrap_or(&[]);
             let mut fp_cuts: Vec<Rect> =
@@ -2292,7 +2292,7 @@ impl<'a> Builder<'a> {
                 layer_sections,
                 budget,
             ) {
-                Ok(raw) if raw.mesh.is_exact_coords() || pw.max(ph) < (1i128 << 51) => {
+                Ok(raw) => {
                     if let Some(planned_mut) = self.planned_cuts.as_mut() {
                         for &cid in piece_accepted {
                             planned_mut[candidate_arrays[cid]].mark_footprinted_on(layer);

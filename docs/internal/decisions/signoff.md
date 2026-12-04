@@ -4931,11 +4931,13 @@ attribution remain unchanged:
 - *Symmetric obstacle disjointness:* indexes every non-candidate raw projected
   cut in `joining_indices(L)` (singletons, unattached raw cuts, and cuts
   attached to a different `below_layer`) together with every candidate compact
-  array's bounding box `B'` on `L` in a static 2D `RectBvh`, and rejects
-  `(A, L)` if `B` strictly overlaps any obstacle not owned by `A` (rejecting
-  overlapping candidates symmetrically regardless of array order and keeping
-  staggered corner-to-corner landings such as `preamp_gf180mcuD`'s `vss` `m2`
-  unshorted).
+  array's bounding box `B'` on `L` in a static `D_4`-symmetric rank-partition 2D
+  `RectBvh` queried via level-by-level BFS (with multi-child/multi-item
+  dual-tree clustering so visit-budget refusals remain invariant under rotations
+  and reflections), and rejects `(A, L)` if `B` strictly overlaps any obstacle
+  not owned by `A` (rejecting overlapping candidates symmetrically regardless of
+  array order and keeping staggered corner-to-corner landings such as
+  `preamp_gf180mcuD`'s `vss` `m2` unshorted).
 - *Exact doubled-integer closed pin-exit exclusion:* indexes every pin exit on
   `(net, L)` in exact doubled integer coordinates `(x2, y2)` inside an
   `ExactPointBvh` and rejects `(A, L)` if any pin exit lies in closed `B`
@@ -5023,37 +5025,46 @@ and 270° concave corners) under explicit pre-allocation budgets
 (`MOST_QUADTREE_NODES`, `MOST_NET_CELLS` / `total_cells_left`,
 `MOST_ORTHO_STEPS`, `MOST_SECTION_FACES`):
 
-- *Coordinate frame and exact pin lookup:* For positive finite `h_fine`, a root
-  square of side `S = 2^D * h_fine >= max(W, H_box)` is anchored symmetrically
-  on the union bounding-box midpoint `(cx, cy)` in piece-local coordinates
-  relative to `origin = (bx0, by0)`. Whenever `h_fine = k / 2^m` is exact dyadic
-  and `scale = 4 * 2^(m + p_max)` stays within `i128` headroom (rescaled on
-  demand as pin refinement grows `p_max`), all quadtree edges, leaf midpoints,
-  `∂U`/`∂B_k`/`∂F_k`, and doubled-integer pin exits `(dx2, dy2)` remain exact in
-  `i128`; non-dyadic `h_fine` or spans past `i128` headroom fall back cleanly to
-  centered `f64` relative to `(cx, cy)` using exact single-rounding conversion
-  between centered and world coordinates (avoiding double-rounding past
-  `2^53 nm`). FVM conductances, adjacency, `Mesh::local_overlap_area`,
-  `Mesh::over`, `Mesh::over_budgeted`, and `Mesh::at_exact(x2, y2)` run in
-  piece-local coordinates, `Span::Axis` stores exact `i64` chord endpoints
-  `(low, high)` (matching `Span::Diagonal`) alongside its single-rounded world
-  `f64` line coordinate `at` (so electrical networks, `Mesh::at_exact`,
-  orthogonal chord widths, EM current-density verdicts, and exact `i64`
-  transverse wire-grouping overlaps remain translation-invariant past `2^53 nm`,
-  while `Span::cmp_key` and longitudinal wire-grouping strip bounds use the
-  world `f64` `at` compared against exact integer `Rect` edges via an
-  `O(M log M)` sweep-line covered-length segment tree in `covered()`), and
-  standalone `Mesh::at(x, y)` uses exact centered conversion with ULP-widened
-  query padding so it matches every cell whose reported closed world `f64`
-  rectangle `self.cells[k]` contains `(x, y)`, while refusing with
-  `Raised::Overflow` if any emitted world `f64` cell edge falls or collapses.
-  Negative finite or infinite `h_fine` bypasses quadtree sizing, starts from
-  `[bx0, bx1] × [by0, by1]`, enforces `most.min(MOST_QUADTREE_NODES)`
-  incrementally as occupied grid slices accumulate and charges clipping work
-  symmetrically before materializing initial subrectangles, and applies
-  leaf-local `∂U`/`∂B_k`/`∂F_k` clipping, orientation-symmetric multi-pin and
-  pin-`Face` splitting (splitting both axes into 4 equal child squares on square
-  ties), and `divisions(long, short, aspect)` without the `h_fine` sliver floor.
+- *Coordinate frame, exact `MeshSize`, and exact pin lookup:* Mesh sizing uses
+  the exact `MeshSize` enum (`Unbounded` |
+  `Dyadic { num: NonZeroU64, shift: u8 }`, with `MESH_SIZE = MeshSize::UNIT`).
+  For `MeshSize::Dyadic`, a root square of side
+  `S = 2^D * h_fine >= max(W, H_box)` is anchored symmetrically on the union
+  bounding-box midpoint `(cx, cy)` in piece-local coordinates relative to
+  `origin = (bx0, by0)` in unconditional exact scaled `i128`
+  (`scale = 2^scale_shift`, initialized from `shift + 2` and reusing trailing
+  zeros of the scaled root side during bisection before increasing
+  `scale_shift`, refusing with `Raised::Overflow` if `shift` or required
+  `scale_shift` exceeds `i128` headroom). There is no centered-`f64` coordinate
+  fallback: all quadtree edges, leaf midpoints, `∂U`/`∂B_k`/`∂F_k`,
+  doubled-integer pin exits `(dx2, dy2)`, and canonical `LineKey` (`ExactCoord`)
+  face/section keys remain exact in `i128`. FVM conductances, adjacency,
+  `Mesh::local_overlap_area`, `Mesh::over`, `Mesh::over_budgeted`, and
+  `Mesh::at_exact(x2, y2)` run in piece-local exact coordinates, `Span::Axis`
+  stores exact `i64` chord endpoints `(low, high)` (matching `Span::Diagonal`)
+  alongside its single-rounded world `f64` line coordinate `at` (so electrical
+  networks, `Mesh::at_exact`, orthogonal chord widths, EM current-density
+  verdicts, and exact `i64` transverse wire-grouping overlaps remain
+  translation-invariant past `2^53 nm`), and standalone `Mesh::at(x, y)` uses
+  exact centered conversion with ULP-widened query padding so it matches every
+  cell whose reported closed world `f64` rectangle `self.cells[k]` contains
+  `(x, y)`, while refusing with `Raised::Overflow` if any emitted world `f64`
+  cell edge falls or collapses. `MeshSize::Unbounded` bypasses quadtree sizing,
+  starts from `[bx0, bx1] × [by0, by1]`, enforces
+  `most.min(MOST_QUADTREE_NODES)` incrementally as occupied grid slices
+  accumulate and charges clipping work symmetrically before materializing
+  initial subrectangles, and applies leaf-local `∂U`/`∂B_k`/`∂F_k` clipping,
+  orientation-symmetric multi-pin and pin-`Face` splitting (splitting both axes
+  into 4 equal child squares on square ties), and
+  `divisions(long, short, aspect)` without the `h_fine` sliver floor.
+  Axis-aligned over-limit wire grouping (`measuring.rs::wires`) replaces
+  pairwise active-run scanning with a worst-case
+  `O((N + R) log M (log M + log N))` longitudinal sweep combining a lazy
+  min-cover `WireGapTree` (tracking each transverse interval's latest `0 -> 1`
+  metal-cover start in `O(log M)` per rectangle event) and a 4-class canonical
+  segment tree (`contained`, `covering`, `overhang_left`, `overhang_right`)
+  budgeted by `MOST_WIRE_GROUP_OPS`, so wide combs, disjoint islands, C-shapes,
+  alternating checkerboards, and staggered stubbed spines stay sub-quadratic.
 - *Refinement rules, fixed halos, `D_4`-symmetric BVHs, and 2:1 balancing
   (`W_FACTOR = 4`, `K = 3`):* Every piece-local and per-layer spatial BVH
   (`StripBvh`, `Point2dBvh`, `LocalRectBvh`, `LocalCellBvh`, `SpecialTree`,
@@ -5114,14 +5125,17 @@ and 270° concave corners) under explicit pre-allocation budgets
   work outcomes commutatively), deduplicate snapped grid strips and insert them
   atomically in `D_4`-invariant `(cells, max_dim, d_lo, d_hi)` symmetry buckets
   of at most 16 boxes with order-independent single-strip cap pre-checks,
-  `D_4`-invariant slice orientation, and incremental `most` enforcement (so
-  `Cells` vs. work-budget refusal precedence stays invariant across all
-  rotations and reflections), emit inter-subrectangle faces in a single linear
-  two-pointer sweep, charge all clipping work against `MOST_QUADTREE_NODES`, and
-  attach source faces in `Builder::faces` via a `D_4`-symmetric per-layer
-  `WorldRectBvh` (avoiding bucket-index scans across broad faces and preserving
-  visit budgets under 90° rotation) bounded on both spatial visits and emitted
-  contacts against `MOST_ENTRIES`.
+  `D_4`-invariant slice orientation, and incremental `most` enforcement (and
+  multi-leaf clipping groups leaves into `D_4`-invariant
+  `(max_span, min_span, d_lo, d_hi)` symmetry buckets evaluated under a fair
+  shared work pool with commutative `Cells` vs. work precedence so refusal
+  precedence stays invariant across all rotations and reflections), emit
+  inter-subrectangle faces in a single linear two-pointer sweep, charge all
+  clipping work against `MOST_QUADTREE_NODES`, and attach source faces in
+  `Builder::faces` via a `D_4`-symmetric per-layer `WorldRectBvh` (avoiding
+  bucket-index scans across broad faces and preserving visit budgets under 90°
+  rotation) bounded on both spatial visits and emitted contacts against
+  `MOST_ENTRIES`.
 - *Final-root orthogonal cross-sections and conservative diagonal pruning:*
   Natural collinear edge-to-edge chains and critical-coordinate chords (`∂U`,
   `∂B_k`, `∂F_k`, and pin coordinates) are extracted on the final electrical
@@ -5136,7 +5150,7 @@ and 270° concave corners) under explicit pre-allocation budgets
   reflection-invariant). Fixed-offset `poly` `SectionEnds` sampling computes
   exact integer-span chord clearances via `StripBvh`, keeps transverse chord
   endpoints, breakpoints, cell intervals, and neighbor face spans as exact
-  `LineKey::Exact` in exact-coordinate mode (preserving `1 nm` chords even when
+  `ExactCoord` (`LineKey`) coordinates (preserving `1 nm` chords even when
   centered `f64` endpoints collapse on `2^54 + 8` pieces), and evaluates
   normal-axis cell bounds relative to the chord line `at` against `±d` (so small
   offsets such as `±0.5 nm` stay distinct and preserve full interpolation
@@ -5188,17 +5202,21 @@ anchor-offset measurements are recorded in
 
 *Rejected:* retaining the piece-global Cartesian grid and raising `MOST_CELLS`
 alone (keeps quadratic line-projection memory and slow solves on large arrays);
-globally raising `MESH_SIZE` (coarsens minimum-width wires equally with wide
-plates); fixed-axis slabs or global 1-span splitting (orientation-asymmetric);
-subdividing every contact below `h_fine` solely to shrink the conservative
-`voltage_divider` `narrow_poly` head drop (quadruples cells on
-multi-thousand-contact power stages while the default mesh already converges
-cleanly under halving with zero verdict flips); wrapping orthogonal chords
-around straddling cut/via roots (overcounts perpendicular branch inflow divided
-by bus width); emitting non-root-clean partial chords through straddled contacts
-(breaks KCL and creates large mesh-halving jumps on bar-contacted poly resistor
-heads); and raising `K` to `4` when `K = 3` already matches every existing block
-byte-for-byte.
+accepting arbitrary `f64` mesh targets with a centered-`f64` coordinate fallback
+(can silently discard thin metal arms past `2^53 nm` when centered floats
+collapse and duplicates the entire quadtree/clipping geometry path); pairwise
+active-run scanning in over-limit wire grouping (`O(N^2)` on wide combs and
+staggered stubbed spines); globally raising `MESH_SIZE` (coarsens minimum-width
+wires equally with wide plates); fixed-axis slabs or global 1-span splitting
+(orientation-asymmetric); subdividing every contact below `h_fine` solely to
+shrink the conservative `voltage_divider` `narrow_poly` head drop (quadruples
+cells on multi-thousand-contact power stages while the default mesh already
+converges cleanly under halving with zero verdict flips); wrapping orthogonal
+chords around straddling cut/via roots (overcounts perpendicular branch inflow
+divided by bus width); emitting non-root-clean partial chords through straddled
+contacts (breaks KCL and creates large mesh-halving jumps on bar-contacted poly
+resistor heads); and raising `K` to `4` when `K = 3` already matches every
+existing block byte-for-byte.
 
 **A switching block's wires are held over the period that each activity's
 transient ends with, through a 0 V source at each terminal of its devices,

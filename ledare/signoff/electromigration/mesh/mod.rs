@@ -30,7 +30,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use geometry::Rect;
 
 use self::clip::{FaceGeom, clip_and_build_mesh};
-use self::coords::{CoordSpace, ExactCoord, LineKey, LocalCell, LocalCellBvh};
+pub use self::coords::MeshSize;
+use self::coords::{CoordSpace, Dyadic, ExactCoord, LineKey, LocalCell, LocalCellBvh};
 use self::discovery::{DiagonalCut, find_diagonals_from_h_strips};
 pub(crate) use self::ortho::{BuiltOrthoSection, OrthoBudget, RootGraph, extract_ortho_sections};
 pub use self::ortho::{MOST_ORTHO_STEPS, MOST_SECTION_FACES};
@@ -38,7 +39,7 @@ pub use self::quadtree::{MOST_QUADTREE_NODES, RootAnchorOverride};
 pub(crate) use self::quadtree::{
     PieceFeatures, QUADTREE_COARSE_LOG2, build_piece_features, build_quadtree,
 };
-pub(crate) use self::strip_bvh::WorldRectBvh;
+pub(crate) use self::strip_bvh::{WorldRectBvh, partition_symmetric_i128, world_rect_sym_key};
 #[cfg(test)]
 pub(crate) use self::union_sweep::canonical_min_feature_nm;
 pub(crate) use self::union_sweep::{PieceUnion, build_piece_union};
@@ -625,10 +626,6 @@ impl Mesh {
         self.local_cells[cell].local_overlap_area(rect, &self.space)
     }
 
-    pub(crate) fn is_exact_coords(&self) -> bool {
-        self.space.scale_shift.is_some()
-    }
-
     pub(crate) fn bound(&self) -> Rect {
         Rect {
             x0: self.space.origin.0,
@@ -666,9 +663,8 @@ pub(crate) struct RawMesh {
 pub(crate) struct SpecialNode {
     pub(crate) root: usize,
     pub(crate) cells: Vec<usize>,
-    pub(crate) local_box: [f64; 4],
     pub(crate) centered_box: [f64; 4],
-    pub(crate) exact_box: Option<[ExactCoord; 4]>,
+    pub(crate) exact_box: [ExactCoord; 4],
     pub(crate) pins: Vec<(i128, i128)>,
 }
 
@@ -692,7 +688,7 @@ pub(crate) struct FinalizedSections {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn meshed_raw_detailed(
     rects: &[Rect],
-    size: f64,
+    size: MeshSize,
     aspect: f64,
     cuts: &[Rect],
     faces: &[Rect],
@@ -703,6 +699,7 @@ pub(crate) fn meshed_raw_detailed(
     anchor: Option<RootAnchorOverride>,
     budget: &mut DiagonalBudget,
 ) -> Result<RawMesh, MeshError> {
+    let h_fine = size.into_dyadic().map_err(MeshError::Raised)?;
     let bound_est = Rect::bounding(rects.iter().copied()).expect("a piece has shapes");
     let union = build_piece_union(rects, budget).map_err(|err| match err {
         Raised::Memory(message) => MeshError::Memory(MeshMemoryError::Diagonal {
@@ -717,7 +714,7 @@ pub(crate) fn meshed_raw_detailed(
     meshed_raw_from_union(
         union,
         rects.len(),
-        size,
+        h_fine,
         aspect,
         cuts,
         faces,
@@ -736,7 +733,7 @@ pub(crate) fn meshed_raw_detailed(
 pub(crate) fn meshed_raw_from_union(
     union: PieceUnion,
     shapes_count: usize,
-    size: f64,
+    h_fine: Option<Dyadic>,
     aspect: f64,
     cuts: &[Rect],
     faces: &[Rect],
@@ -752,11 +749,11 @@ pub(crate) fn meshed_raw_from_union(
         cuts,
         faces,
         world_pins_doubled,
-        size,
+        h_fine,
         coarse_log2,
         shapes_count,
     )?;
-    let qt = build_quadtree(&union, &features, size, aspect, most, coarse_log2, anchor)?;
+    let qt = build_quadtree(&union, &features, h_fine, aspect, most, coarse_log2, anchor)?;
     let leaves = qt.leaves.len();
     let clipped = clip_and_build_mesh(&qt, &features, most)?;
 
@@ -820,36 +817,23 @@ pub(crate) fn collect_specials(
         } else {
             Vec::new()
         };
-        let mut local_box = mesh.local_cells[cells[0]].local_f64_box(&mesh.space);
         let mut centered_box = mesh.local_cells[cells[0]].centered_f64_box(&mesh.space);
         let mut exact_box = mesh.local_cells[cells[0]].exact_bounds(&mesh.space);
         for &c in &cells[1..] {
-            let b = mesh.local_cells[c].local_f64_box(&mesh.space);
-            local_box[0] = local_box[0].min(b[0]);
-            local_box[1] = local_box[1].min(b[1]);
-            local_box[2] = local_box[2].max(b[2]);
-            local_box[3] = local_box[3].max(b[3]);
             let cb = mesh.local_cells[c].centered_f64_box(&mesh.space);
             centered_box[0] = centered_box[0].min(cb[0]);
             centered_box[1] = centered_box[1].min(cb[1]);
             centered_box[2] = centered_box[2].max(cb[2]);
             centered_box[3] = centered_box[3].max(cb[3]);
-            if let (Some(eb), Some(ex)) = (
-                &mut exact_box,
-                mesh.local_cells[c].exact_bounds(&mesh.space),
-            ) {
-                eb[0] = eb[0].min(ex[0]);
-                eb[1] = eb[1].min(ex[1]);
-                eb[2] = eb[2].max(ex[2]);
-                eb[3] = eb[3].max(ex[3]);
-            } else {
-                exact_box = None;
-            }
+            let ex = mesh.local_cells[c].exact_bounds(&mesh.space);
+            exact_box[0] = exact_box[0].min(ex[0]);
+            exact_box[1] = exact_box[1].min(ex[1]);
+            exact_box[2] = exact_box[2].max(ex[2]);
+            exact_box[3] = exact_box[3].max(ex[3]);
         }
         specials.push(SpecialNode {
             root,
             cells,
-            local_box,
             centered_box,
             exact_box,
             pins,
@@ -935,7 +919,7 @@ impl RawMesh {
 /// Standalone mesher for tests and isolated piece analysis.
 pub fn meshed(
     rects: &[Rect],
-    size: f64,
+    size: MeshSize,
     aspect: f64,
     cuts: &[Rect],
     most: usize,
@@ -946,7 +930,7 @@ pub fn meshed(
 /// As [`meshed`], building cross-section runs only when `with_sections` is true.
 pub(crate) fn meshed_with_sections(
     rects: &[Rect],
-    size: f64,
+    size: MeshSize,
     aspect: f64,
     cuts: &[Rect],
     most: usize,
@@ -959,7 +943,7 @@ pub(crate) fn meshed_with_sections(
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn meshed_with_sections_and_budget(
     rects: &[Rect],
-    size: f64,
+    size: MeshSize,
     aspect: f64,
     cuts: &[Rect],
     most: usize,
@@ -1045,7 +1029,7 @@ pub(crate) fn meshed_with_sections_and_budget(
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn meshed_raw_for_test(
     rects: &[Rect],
-    size: f64,
+    size: MeshSize,
     aspect: f64,
     cuts: &[Rect],
     faces: &[Rect],

@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use em_network::{Axis, CutRule, Face, Pin, Section, Shape, Span};
+use em_network::{Axis, CutRule, Face, MeshSize, Pin, Section, Shape, Span};
 use geometry::Rect;
 
 use super::*;
@@ -138,7 +138,7 @@ fn measured(
         &tech,
         states,
         SHEETS,
-        1.0,
+        MeshSize::UNIT,
         3.0,
     )
 }
@@ -580,8 +580,17 @@ fn at_tt(state: &str, amperes: &[(i64, f64)], left_out: &[(i64, f64)]) -> Enteri
 fn measured_on_gf180(cell: &Cell, states: &[Entering]) -> (Vec<Run>, Vec<Problem>) {
     let tech = Tech::new(gf180()).expect("gf180mcuD's rules");
     let rules = rules_of(&tech, cell);
-    measure_poly_entering(cell, &[], &rules, &tech, states, POLY_SHEETS, 1.0, 3.0)
-        .expect("measured")
+    measure_poly_entering(
+        cell,
+        &[],
+        &rules,
+        &tech,
+        states,
+        POLY_SHEETS,
+        MeshSize::UNIT,
+        3.0,
+    )
+    .expect("measured")
 }
 
 /// The first of `runs` of the most of `key`, as Python's `max` finds it.
@@ -757,7 +766,12 @@ fn diagonal_poly_run_drop_and_verdict_stay_consistent_on_refinement() {
     let expected_w = 0.25_f64.hypot(0.25);
 
     let mut drops = Vec::new();
-    for size in [1.0, 0.5, 0.25, 0.125] {
+    for size in [
+        MeshSize::UNIT,
+        MeshSize::inv_pow2(1),
+        MeshSize::inv_pow2(2),
+        MeshSize::inv_pow2(3),
+    ] {
         let (runs, problems) = measure_poly_entering(
             &cell,
             &[],
@@ -769,12 +783,12 @@ fn diagonal_poly_run_drop_and_verdict_stay_consistent_on_refinement() {
             3.0,
         )
         .expect("measured");
-        assert!(problems.is_empty(), "size {size}: {problems:?}");
+        assert!(problems.is_empty(), "size {size:?}: {problems:?}");
         let diag = runs
             .iter()
             .find(|r| (r.narrowest_um - expected_w).abs() < 1e-6)
-            .unwrap_or_else(|| panic!("size {size}: no diagonal run in {runs:?}"));
-        assert!((diag.ma() - 1.0).abs() < 1e-4, "size {size}: {diag:?}");
+            .unwrap_or_else(|| panic!("size {size:?}: no diagonal run in {runs:?}"));
+        assert!((diag.ma() - 1.0).abs() < 1e-4, "size {size:?}: {diag:?}");
         drops.push(diag.drop_mv);
     }
     // Physical box-boundary drop converges (~0.38 mV at 1 ohm/sq, 1 mA)
@@ -798,7 +812,7 @@ fn diagonal_poly_run_drop_and_verdict_stay_consistent_on_refinement() {
         high: 3.0,
         low: 3.0,
     };
-    for size in [1.0, 0.5, 0.25] {
+    for size in [MeshSize::UNIT, MeshSize::inv_pow2(1), MeshSize::inv_pow2(2)] {
         let (runs, problems) = measure_poly_entering(
             &cell,
             &[],
@@ -810,12 +824,12 @@ fn diagonal_poly_run_drop_and_verdict_stay_consistent_on_refinement() {
             3.0,
         )
         .expect("measured");
-        assert!(problems.is_empty(), "size {size}: {problems:?}");
+        assert!(problems.is_empty(), "size {size:?}: {problems:?}");
         let diag = runs
             .iter()
             .find(|r| (r.narrowest_um - expected_w).abs() < 1e-6)
             .expect("diagonal run");
-        assert!(diag.drop_mv > 1.0, "size {size}: {}", diag.drop_mv);
+        assert!(diag.drop_mv > 1.0, "size {size:?}: {}", diag.drop_mv);
     }
 }
 
@@ -873,9 +887,9 @@ fn poly_voltage_drop_keeps_all_visible_diagonals_without_density_pruning() {
 
     let tech = Tech::new(gf180()).expect("gf180mcuD's rules");
     let sheets = Sheets {
-        typical: 5.1,
-        high: 5.1,
-        low: 5.1,
+        typical: 5.2,
+        high: 5.2,
+        low: 5.2,
     };
     let state = at_tt("on", &[(1, MA), (2, -MA)], &[]);
     let expected_w = 0.3_f64.hypot(0.15);
@@ -883,7 +897,6 @@ fn poly_voltage_drop_keeps_all_visible_diagonals_without_density_pruning() {
     let run_once = |extra_zero_face: bool| -> f64 {
         let cell = build_cell(extra_zero_face);
         let rules = rules_of(&tech, &cell);
-        let min_w = rules.min_width_nm["poly"] as f64;
         let (runs, problems) = measure_poly_entering(
             &cell,
             &[],
@@ -891,7 +904,7 @@ fn poly_voltage_drop_keeps_all_visible_diagonals_without_density_pruning() {
             &tech,
             std::slice::from_ref(&state),
             sheets,
-            100.0 / min_w,
+            MeshSize::inv_pow2(2),
             3.0,
         )
         .expect("measured");
@@ -989,7 +1002,7 @@ fn unmeasurable_metal_diagonal_does_not_block_poly_checks() {
             &tech,
             std::slice::from_ref(&state),
             sheets,
-            1.0,
+            MeshSize::UNIT,
             3.0,
         )
         .expect("poly check must not fail on an unmeasurable m1 diagonal");
@@ -1058,13 +1071,23 @@ fn measure_poly_entering_streams_nets_and_checks_budgets_and_held() {
         ],
     };
     let rules = rules_of(&tech, &two_cell);
-    let built = em_network::networks(&two_cell, &rules, 1.0, 3.0, None).expect("networks");
+    let built =
+        em_network::networks(&two_cell, &rules, MeshSize::UNIT, 3.0, None).expect("networks");
     assert_eq!(built.len(), 2);
     assert_eq!(built[0].nodes, built[1].nodes);
     let states = [at("on", &[(1, 1e-3), (2, 2e-3)])];
 
-    let baseline = measure_poly_entering(&two_cell, &[], &rules, &tech, &states, SHEETS, 1.0, 3.0)
-        .expect("baseline measure_poly_entering");
+    let baseline = measure_poly_entering(
+        &two_cell,
+        &[],
+        &rules,
+        &tech,
+        &states,
+        SHEETS,
+        MeshSize::UNIT,
+        3.0,
+    )
+    .expect("baseline measure_poly_entering");
     assert_eq!(baseline.0.len(), 2);
     assert!(baseline.1.is_empty());
 
@@ -1074,7 +1097,7 @@ fn measure_poly_entering_streams_nets_and_checks_budgets_and_held() {
     while each_network_with_budgets(
         &two_cell,
         &rules,
-        1.0,
+        MeshSize::UNIT,
         3.0,
         Some(&only_a),
         LayerSections::None,
@@ -1105,7 +1128,7 @@ fn measure_poly_entering_streams_nets_and_checks_budgets_and_held() {
         &tech,
         &states,
         SHEETS,
-        1.0,
+        MeshSize::UNIT,
         3.0,
         streaming_budgets,
     )
@@ -1125,7 +1148,7 @@ fn measure_poly_entering_streams_nets_and_checks_budgets_and_held() {
         &tech,
         &states,
         SHEETS,
-        1.0,
+        MeshSize::UNIT,
         3.0,
         collecting_budgets,
     );
@@ -1151,7 +1174,7 @@ fn measure_poly_entering_streams_nets_and_checks_budgets_and_held() {
         &tech,
         &states,
         SHEETS,
-        1.0,
+        MeshSize::UNIT,
         3.0,
         total_fail_budgets,
     );
@@ -1176,7 +1199,7 @@ fn measure_poly_entering_streams_nets_and_checks_budgets_and_held() {
         &tech,
         &states,
         SHEETS,
-        1.0,
+        MeshSize::UNIT,
         3.0,
     );
     assert!(
@@ -1261,7 +1284,7 @@ fn drops_batch_matches_unchunked_on_nan_and_multi_chunk() {
     let (cell, region) = run(true);
     let tech = Tech::new(gf180()).expect("gf180");
     let rules = rules_of(&tech, &cell);
-    let nets = em_network::networks(&cell, &rules, 1.0, 3.0, None).expect("networks");
+    let nets = em_network::networks(&cell, &rules, MeshSize::UNIT, 3.0, None).expect("networks");
     let network = &nets[0];
     let ks: Vec<usize> = (0..network.sections.len())
         .filter(|&k| network.sections[k].layer == POLY)
@@ -1382,7 +1405,7 @@ fn poly_chunked_parity_neg_zero_dedup_and_non_finite_fallbacks() {
         &tech,
         &states,
         SHEETS,
-        1.0,
+        MeshSize::UNIT,
         3.0,
         NetworkBudgets::streaming(),
         SolveOptions::default(),
@@ -1396,7 +1419,7 @@ fn poly_chunked_parity_neg_zero_dedup_and_non_finite_fallbacks() {
             &tech,
             &states,
             SHEETS,
-            1.0,
+            MeshSize::UNIT,
             3.0,
             NetworkBudgets::streaming(),
             SolveOptions {
@@ -1506,7 +1529,7 @@ fn fixed_offset_poly_sampling_continuity_and_neumann_boundary() {
         &tech,
         &states,
         SHEETS,
-        1.0,
+        MeshSize::UNIT,
         3.0,
     )
     .expect("size 1.0");
@@ -1517,7 +1540,7 @@ fn fixed_offset_poly_sampling_continuity_and_neumann_boundary() {
         &tech,
         &states,
         SHEETS,
-        0.5,
+        MeshSize::inv_pow2(1),
         3.0,
     )
     .expect("size 0.5");
@@ -1587,7 +1610,8 @@ fn fixed_offset_poly_sampling_continuity_and_neumann_boundary() {
         }],
     };
     let short_rules = rules_of(&tech, &short_poly);
-    let nets = em_network::networks(&short_poly, &short_rules, 1.0, 3.0, None).expect("short net");
+    let nets = em_network::networks(&short_poly, &short_rules, MeshSize::UNIT, 3.0, None)
+        .expect("short net");
     let poly_ends: Vec<_> = nets[0]
         .section_ends
         .iter()
@@ -1616,7 +1640,7 @@ fn fixed_offset_poly_sampling_continuity_and_neumann_boundary() {
         &tech,
         &[at("on", &[(42, 1e-3)])],
         SHEETS,
-        1.0,
+        MeshSize::UNIT,
         3.0,
     )
     .expect("short poly measure");
@@ -1649,7 +1673,7 @@ fn fixed_offset_poly_sampling_continuity_and_neumann_boundary() {
             rect: rect(0, 0, 60, 180),
         }],
     };
-    let n_nets = em_network::networks(&neumann_cell, &short_rules, 1.0, 3.0, None)
+    let n_nets = em_network::networks(&neumann_cell, &short_rules, MeshSize::UNIT, 3.0, None)
         .expect("neumann poly net");
     let at_60 = n_nets[0]
         .section_ends

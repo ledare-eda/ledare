@@ -42,9 +42,10 @@ use em_network::measuring::{
 };
 use em_network::worst::{BatchRecorder, Names, over};
 use em_network::{
-    Cell, Exit, LayerSections, Network, NetworkBudgets, Raised, Rules, Stopped,
+    Cell, Exit, LayerSections, MeshSize, Network, NetworkBudgets, Raised, Rules, Stopped,
     each_network_with_budgets,
 };
+pub use em_network::{MESH_ASPECT, MESH_SIZE};
 use signoff_numpy::sum;
 use tech::{Resistances, Tech};
 
@@ -157,7 +158,7 @@ pub fn measure_poly_entering(
     tech: &Tech,
     states: &[Entering],
     poly: Sheets,
-    size: f64,
+    size: MeshSize,
     aspect: f64,
 ) -> Result<(Vec<Run>, Vec<Problem>), Refused> {
     measure_poly_entering_with_budgets(
@@ -181,7 +182,7 @@ fn measure_poly_entering_with_budgets(
     tech: &Tech,
     states: &[Entering],
     poly: Sheets,
-    size: f64,
+    size: MeshSize,
     aspect: f64,
     budgets: NetworkBudgets,
 ) -> Result<(Vec<Run>, Vec<Problem>), Refused> {
@@ -207,7 +208,7 @@ fn measure_poly_entering_with_options(
     tech: &Tech,
     states: &[Entering],
     poly: Sheets,
-    size: f64,
+    size: MeshSize,
     aspect: f64,
     budgets: NetworkBudgets,
     options: SolveOptions,

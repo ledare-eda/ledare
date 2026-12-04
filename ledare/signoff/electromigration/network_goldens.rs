@@ -16,11 +16,11 @@ pub const GOLDENS: &[(&str, &str)] = &[
     ),
     (
         "plates",
-        "e52d0161c345c4b89728554a3ea1fd616cc565b3ccc3b15a8324fc4d6de0d908",
+        "3e9b796c2f58c709eab587d875fb32edb5286212593f6036d89cc7c1189d7469",
     ),
     (
         "plates, a nanometre off",
-        "a58167558f6e3d9e555761933be3d8d310057b46b8ef9c5b904c060a7d8ce3db",
+        "fd7f8b13f8a5af193c51c0075d3657a3e722fe77828163c7c178889b4668a4c1",
     ),
     (
         "poly",

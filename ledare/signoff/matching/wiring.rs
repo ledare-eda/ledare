@@ -140,7 +140,7 @@ pub struct Wiring {
     #[cfg(test)]
     peak_cached_factor_nodes: usize,
     #[cfg(test)]
-    mesh_size: f64,
+    mesh_size: em_network::MeshSize,
     #[cfg(test)]
     anchor: Option<em_network::RootAnchorOverride>,
 }
@@ -179,7 +179,7 @@ impl Wiring {
     }
 
     #[cfg(test)]
-    pub(crate) fn set_mesh_size(&mut self, size: f64) {
+    pub(crate) fn set_mesh_size(&mut self, size: em_network::MeshSize) {
         self.mesh_size = size;
         self.networks.clear();
         self.dead_end_regions.clear();

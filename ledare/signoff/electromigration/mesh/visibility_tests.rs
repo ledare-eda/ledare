@@ -5,8 +5,8 @@ use std::collections::{HashMap, HashSet};
 
 use super::*;
 use crate::mesh::{
-    DiagonalBudget, LayerSections, MOST_CELLS, MOST_DIAGONAL_STEPS, OrthoBudget, Span, meshed,
-    meshed_raw_for_test,
+    DiagonalBudget, LayerSections, MOST_CELLS, MOST_DIAGONAL_STEPS, MeshSize, OrthoBudget, Span,
+    meshed, meshed_raw_for_test,
 };
 
 fn rect(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
@@ -20,7 +20,7 @@ fn rect(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
 #[test]
 fn diagonal_corner_grazing_hole_visibility() {
     let diagonals = |rects: &[Rect]| -> Vec<Span> {
-        meshed(rects, 280.0, 3.0, &[], MOST_CELLS)
+        meshed(rects, MeshSize::int(280), 3.0, &[], MOST_CELLS)
             .expect("meshed")
             .sections
             .into_iter()
@@ -106,7 +106,7 @@ fn non_staggered_corner_pairs_do_not_exhaust_diagonal_budget() {
         let mut budget = DiagonalBudget::default();
         let raw = meshed_raw_for_test(
             &rects,
-            500.0,
+            MeshSize::int(500),
             3.0,
             &[],
             &[],
@@ -129,7 +129,7 @@ fn non_staggered_corner_pairs_do_not_exhaust_diagonal_budget() {
         let mut budget = DiagonalBudget::default();
         let raw = meshed_raw_for_test(
             &rects,
-            500.0,
+            MeshSize::int(500),
             3.0,
             &[],
             &[],
@@ -188,7 +188,7 @@ fn sparse_l_rail_tabs_do_not_scan_empty_grid() {
         let mut budget = DiagonalBudget::default();
         let raw = meshed_raw_for_test(
             &rects,
-            100.0,
+            MeshSize::int(100),
             3.0,
             &[],
             &[],
@@ -215,7 +215,7 @@ fn sparse_l_rail_tabs_do_not_scan_empty_grid() {
         let mut budget = DiagonalBudget::default();
         let raw = meshed_raw_for_test(
             &with_diag,
-            100.0,
+            MeshSize::int(100),
             3.0,
             &[],
             &[],
@@ -251,7 +251,7 @@ fn sparse_l_rail_tabs_do_not_scan_empty_grid() {
     let mut plus_budget = DiagonalBudget::default();
     let plus_raw = meshed_raw_for_test(
         &sparse_plus,
-        10_000.0,
+        MeshSize::int(10_000),
         100.0,
         &[],
         &[],
@@ -285,7 +285,7 @@ fn sparse_l_rail_tabs_do_not_scan_empty_grid() {
     let mut sub_budget = DiagonalBudget::default();
     let sub_raw = meshed_raw_for_test(
         &subdivided,
-        100.0,
+        MeshSize::int(100),
         3.0,
         &[],
         &[],
@@ -329,7 +329,7 @@ fn sparse_inverted_l_rail_does_not_exhaust_diagonal_budget() {
         let mut budget = DiagonalBudget::default();
         let raw = meshed_raw_for_test(
             &rects_500,
-            100.0,
+            MeshSize::int(100),
             3.0,
             &[],
             &[],
@@ -355,7 +355,7 @@ fn sparse_inverted_l_rail_does_not_exhaust_diagonal_budget() {
         let mut budget = DiagonalBudget::default();
         let raw = meshed_raw_for_test(
             &rects_4100,
-            100.0,
+            MeshSize::int(100),
             3.0,
             &[],
             &[],
@@ -381,7 +381,7 @@ fn sparse_inverted_l_rail_does_not_exhaust_diagonal_budget() {
         let mut budget = DiagonalBudget::default();
         let raw = meshed_raw_for_test(
             &rects_4100,
-            100.0,
+            MeshSize::int(100),
             3.0,
             &[],
             &[],
@@ -431,7 +431,7 @@ fn trapezoid_funnel_matches_brute_force_on_all_4x4_grids_and_holes() {
         let mut budget = DiagonalBudget::default();
         let raw = meshed_raw_for_test(
             &rects,
-            1000.0,
+            MeshSize::int(1000),
             100.0,
             &[],
             &[],
@@ -475,7 +475,7 @@ fn trapezoid_funnel_matches_brute_force_on_all_4x4_grids_and_holes() {
         let mut budget = DiagonalBudget::default();
         let raw = meshed_raw_for_test(
             &rects,
-            10_000.0,
+            MeshSize::int(10_000),
             100.0,
             &[],
             &[],
@@ -516,7 +516,7 @@ fn sparse_corridor_with_sources_and_bottleneck_does_not_exhaust_budget() {
         let mut budget = DiagonalBudget::default();
         let raw = meshed_raw_for_test(
             &corridor,
-            100.0,
+            MeshSize::int(100),
             3.0,
             &[],
             &[],
@@ -553,7 +553,7 @@ fn sparse_corridor_with_sources_and_bottleneck_does_not_exhaust_budget() {
     let mut small_budget = DiagonalBudget::default();
     let small_raw = meshed_raw_for_test(
         &small_stubbed,
-        100_000.0,
+        MeshSize::int(100_000),
         100.0,
         &[],
         &[],
@@ -575,7 +575,7 @@ fn sparse_corridor_with_sources_and_bottleneck_does_not_exhaust_budget() {
     let mut big_budget = DiagonalBudget::default();
     let big_raw = meshed_raw_for_test(
         &big_stubbed,
-        100_000.0,
+        MeshSize::int(100_000),
         100.0,
         &[],
         &[],
@@ -646,7 +646,7 @@ fn left_shadowed_blocker_corridor_prunes_in_polylog_steps() {
         let mut budget = DiagonalBudget::default();
         let raw = meshed_raw_for_test(
             &small,
-            1e12,
+            MeshSize::int(1_000_000_000_000),
             f64::INFINITY,
             &[],
             &[],
@@ -672,7 +672,7 @@ fn left_shadowed_blocker_corridor_prunes_in_polylog_steps() {
         let mut budget = DiagonalBudget::default();
         let raw = meshed_raw_for_test(
             &large_left,
-            1e12,
+            MeshSize::int(1_000_000_000_000),
             f64::INFINITY,
             &[],
             &[],
@@ -732,7 +732,7 @@ fn right_shadowed_blocker_corridor_prunes_in_polylog_steps() {
         let mut budget = DiagonalBudget::default();
         let raw = meshed_raw_for_test(
             &small_r,
-            1e12,
+            MeshSize::int(1_000_000_000_000),
             f64::INFINITY,
             &[],
             &[],
@@ -757,7 +757,7 @@ fn right_shadowed_blocker_corridor_prunes_in_polylog_steps() {
     let mut right_budget = DiagonalBudget::default();
     let raw_right = meshed_raw_for_test(
         &large_right,
-        1e12,
+        MeshSize::int(1_000_000_000_000),
         f64::INFINITY,
         &[],
         &[],
@@ -815,7 +815,7 @@ fn nested_case_a_b_blocker_trap_prunes_in_polylog_steps() {
     let mut small_trap_budget = DiagonalBudget::default();
     let raw_small_trap = meshed_raw_for_test(
         &small_trap,
-        1e12,
+        MeshSize::int(1_000_000_000_000),
         f64::INFINITY,
         &[],
         &[],
@@ -831,7 +831,7 @@ fn nested_case_a_b_blocker_trap_prunes_in_polylog_steps() {
     let mut trap_budget = DiagonalBudget::default();
     let raw_trap = meshed_raw_for_test(
         &large_trap,
-        1e12,
+        MeshSize::int(1_000_000_000_000),
         f64::INFINITY,
         &[],
         &[],

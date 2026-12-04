@@ -20,7 +20,7 @@ use std::collections::HashMap;
 
 use geometry::Rect;
 
-use super::coords::{CoordSpace, ExactCoord, LineKey, LocalDiagLine};
+use super::coords::{ExactCoord, LineKey, LocalDiagLine};
 use super::discovery::DiagonalCut;
 use super::finalize::{OutsideSide, cell_outside_box_side, spec_side_of_diagonal};
 use super::ortho::{
@@ -86,27 +86,8 @@ fn box_union_f64(a: &[f64; 4], b: &[f64; 4]) -> [f64; 4] {
     ]
 }
 
-fn spans_from_boxes(
-    local_box: [f64; 4],
-    exact_box: Option<[ExactCoord; 4]>,
-) -> ((LineKey, LineKey), (LineKey, LineKey)) {
-    if let Some(eb) = exact_box {
-        (
-            (LineKey::Exact(eb[0]), LineKey::Exact(eb[2])),
-            (LineKey::Exact(eb[1]), LineKey::Exact(eb[3])),
-        )
-    } else {
-        (
-            (
-                LineKey::from_f64(local_box[0]),
-                LineKey::from_f64(local_box[2]),
-            ),
-            (
-                LineKey::from_f64(local_box[1]),
-                LineKey::from_f64(local_box[3]),
-            ),
-        )
-    }
+fn spans_from_exact(eb: [ExactCoord; 4]) -> ((LineKey, LineKey), (LineKey, LineKey)) {
+    ((eb[0], eb[2]), (eb[1], eb[3]))
 }
 
 struct SourcedRoot {
@@ -160,7 +141,7 @@ impl SourcedTree {
             }
             if let Some(si) = special_opt {
                 let spec = &specials[si];
-                let (span_x, span_y) = spans_from_boxes(spec.local_box, spec.exact_box);
+                let (span_x, span_y) = spans_from_exact(spec.exact_box);
                 roots.push(SourcedRoot {
                     centered_box: spec.centered_box,
                     span_x,
@@ -170,10 +151,9 @@ impl SourcedTree {
                     any_pin: !spec.pins.is_empty(),
                 });
             } else {
-                let local_box = mesh.local_cells[c].local_f64_box(&mesh.space);
                 let centered_box = mesh.local_cells[c].centered_f64_box(&mesh.space);
-                let exact_box = mesh.local_cells[c].exact_bounds(&mesh.space);
-                let (span_x, span_y) = spans_from_boxes(local_box, exact_box);
+                let (span_x, span_y) =
+                    spans_from_exact(mesh.local_cells[c].exact_bounds(&mesh.space));
                 roots.push(SourcedRoot {
                     centered_box,
                     span_x,
@@ -274,42 +254,10 @@ impl SourcedTree {
     }
 }
 
-fn line_key_window_to_local_ints(
-    a: LineKey,
-    b: LineKey,
-    trans_is_x: bool,
-    space: &CoordSpace,
-) -> (i128, i128) {
-    match (a, b) {
-        (LineKey::Exact(ea), LineKey::Exact(eb)) => {
-            let lo = ea.num.div_euclid(ea.den);
-            let hi = -((-eb.num).div_euclid(eb.den));
-            (lo, hi)
-        }
-        (LineKey::Float(ba), LineKey::Float(bb)) => {
-            let span = if trans_is_x {
-                space.width
-            } else {
-                space.height
-            };
-            let half = (span as f64) * 0.5;
-            let pad = ((span as f64) * 4.0 * f64::EPSILON).ceil() as i128 + 2;
-            let fa = f64::from_bits(ba) + half;
-            let fb = f64::from_bits(bb) + half;
-            let lo = if fa.is_finite() && fa.abs() < (1i128 << 100) as f64 {
-                (fa.floor() as i128).saturating_sub(pad)
-            } else {
-                i128::MIN / 2
-            };
-            let hi = if fb.is_finite() && fb.abs() < (1i128 << 100) as f64 {
-                (fb.ceil() as i128).saturating_add(pad)
-            } else {
-                i128::MAX / 2
-            };
-            (lo, hi)
-        }
-        _ => (i128::MIN / 2, i128::MAX / 2),
-    }
+fn line_key_window_to_local_ints(a: LineKey, b: LineKey) -> (i128, i128) {
+    let lo = a.num.div_euclid(a.den);
+    let hi = -((-b.num).div_euclid(b.den));
+    (lo, hi)
 }
 
 /// Queries every maximal interior chord along `at` overlapping `(a, b)` via a
@@ -324,7 +272,6 @@ fn query_clean_contained_window(
     b: LineKey,
     tight_lo: LineKey,
     tight_hi: LineKey,
-    mesh: &Mesh,
     features: &PieceFeatures,
     full_clean: &HashMap<(LineKey, i128, i128), CleanChordMeta>,
     probe_steps_left: &mut usize,
@@ -332,8 +279,7 @@ fn query_clean_contained_window(
     if a >= b {
         return Some((0, 0, CleanChordMeta::collinear(at)));
     }
-    let trans_is_x = axis == Axis::Y;
-    let (win_lo, win_hi) = line_key_window_to_local_ints(a, b, trans_is_x, &mesh.space);
+    let (win_lo, win_hi) = line_key_window_to_local_ints(a, b);
     let mut take = |n: usize| -> Result<(), Raised> {
         if n > *probe_steps_left {
             *probe_steps_left = 0;
@@ -343,39 +289,21 @@ fn query_clean_contained_window(
             Ok(())
         }
     };
-    let raw = match (axis, at) {
-        (Axis::X, LineKey::Exact(c)) => features
+    let raw = match axis {
+        Axis::X => features
             .h_bvh
-            .interior_chords_closed_window_x_exact_budgeted(c, win_lo, win_hi, &mut take),
-        (Axis::Y, LineKey::Exact(c)) => features
+            .interior_chords_closed_window_x_exact_budgeted(at, win_lo, win_hi, &mut take),
+        Axis::Y => features
             .v_bvh
-            .interior_chords_closed_window_y_exact_budgeted(c, win_lo, win_hi, &mut take),
-        (Axis::X, LineKey::Float(bits)) => {
-            features.h_bvh.interior_chords_closed_window_x_f64_budgeted(
-                f64::from_bits(bits),
-                win_lo,
-                win_hi,
-                &mesh.space,
-                &mut take,
-            )
-        }
-        (Axis::Y, LineKey::Float(bits)) => {
-            features.v_bvh.interior_chords_closed_window_y_f64_budgeted(
-                f64::from_bits(bits),
-                win_lo,
-                win_hi,
-                &mesh.space,
-                &mut take,
-            )
-        }
+            .interior_chords_closed_window_y_exact_budgeted(at, win_lo, win_hi, &mut take),
     }
     .ok()?;
     let mut total_w = 0u128;
     let mut count = 0usize;
     let mut out = CleanChordMeta::collinear(at);
     for (lo_int, hi_int) in raw {
-        let lo_key = line_key_from_local_int(lo_int, trans_is_x, &mesh.space);
-        let hi_key = line_key_from_local_int(hi_int, trans_is_x, &mesh.space);
+        let lo_key = line_key_from_local_int(lo_int);
+        let hi_key = line_key_from_local_int(hi_int);
         if hi_key <= a || lo_key >= b {
             continue;
         }
@@ -705,8 +633,8 @@ fn corners_clean_for_split(
     let span = (mesh.space.width as f64).max(mesh.space.height as f64);
     let pad = (span * 1e-11).max(1e-9);
     for (cx_key, cy_key, check_lo_x, check_lo_y) in corners {
-        let cx = cx_key.to_centered_f64(&mesh.space, true);
-        let cy = cy_key.to_centered_f64(&mesh.space, false);
+        let cx = cx_key.to_centered_in(&mesh.space, true);
+        let cy = cy_key.to_centered_in(&mesh.space, false);
         let q = [cx - pad, cy - pad, cx + pad, cy + pad];
         corner_cands.clear();
         if !mesh
@@ -723,9 +651,8 @@ fn corners_clean_for_split(
             if !mesh.local_cells[c].overlaps_world_rect(b_rect, &mesh.space) {
                 continue;
             }
-            let local_box = mesh.local_cells[c].local_f64_box(&mesh.space);
-            let exact_box = mesh.local_cells[c].exact_bounds(&mesh.space);
-            let ((sx0, sx1), (sy0, sy1)) = spans_from_boxes(local_box, exact_box);
+            let ((sx0, sx1), (sy0, sy1)) =
+                spans_from_exact(mesh.local_cells[c].exact_bounds(&mesh.space));
             let touches_corner = sx0 <= cx_key && cx_key <= sx1 && sy0 <= cy_key && cy_key <= sy1;
             if !touches_corner {
                 continue;
@@ -868,7 +795,6 @@ impl<'a> OrthoSplitPruner<'a> {
             b,
             tight_lo,
             tight_hi,
-            self.mesh,
             self.features,
             full_clean,
             probe_steps_left,
@@ -1097,26 +1023,10 @@ impl<'a> OrthoSplitPruner<'a> {
         multi_factor: f64,
     ) -> bool {
         let box_keys = [
-            line_key_from_local_int(
-                i128::from(b_rect.x0) - i128::from(self.mesh.space.origin.0),
-                true,
-                &self.mesh.space,
-            ),
-            line_key_from_local_int(
-                i128::from(b_rect.y0) - i128::from(self.mesh.space.origin.1),
-                false,
-                &self.mesh.space,
-            ),
-            line_key_from_local_int(
-                i128::from(b_rect.x1) - i128::from(self.mesh.space.origin.0),
-                true,
-                &self.mesh.space,
-            ),
-            line_key_from_local_int(
-                i128::from(b_rect.y1) - i128::from(self.mesh.space.origin.1),
-                false,
-                &self.mesh.space,
-            ),
+            line_key_from_local_int(i128::from(b_rect.x0) - i128::from(self.mesh.space.origin.0)),
+            line_key_from_local_int(i128::from(b_rect.y0) - i128::from(self.mesh.space.origin.1)),
+            line_key_from_local_int(i128::from(b_rect.x1) - i128::from(self.mesh.space.origin.0)),
+            line_key_from_local_int(i128::from(b_rect.y1) - i128::from(self.mesh.space.origin.1)),
         ];
         let Some(win) = compute_split_windows(
             &self.sourced_tree,

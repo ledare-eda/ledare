@@ -292,7 +292,7 @@ fn measured(
         &tech,
         125.0,
         states,
-        1.0,
+        MeshSize::UNIT,
         3.0,
     )
 }
@@ -370,7 +370,7 @@ fn a_contact_of_no_resistance() {
         &tech,
         125.0,
         &states,
-        1.0,
+        MeshSize::UNIT,
         3.0,
     );
     assert!(
@@ -398,12 +398,19 @@ fn holders_of_fewer_shapes_than_the_cell_s() {
 fn network_of(cell: &Cell, net: &str) -> Network {
     let tech = Tech::new(gf180()).expect("gf180mcuD's rules");
     let mut found = None;
-    crate::each_network(cell, &rules_of(&tech, cell), 1.0, 3.0, None, |n| {
-        if n.net == net {
-            found = Some(n);
-        }
-        Ok::<(), Raised>(())
-    })
+    crate::each_network(
+        cell,
+        &rules_of(&tech, cell),
+        MeshSize::UNIT,
+        3.0,
+        None,
+        |n| {
+            if n.net == net {
+                found = Some(n);
+            }
+            Ok::<(), Raised>(())
+        },
+    )
     .map_err(|_| ())
     .expect("the networks");
     found.expect("the net's network")
@@ -660,7 +667,16 @@ fn the_solve_s_refusals() {
     let tech = Tech::new(pdk).expect("the rules");
     let (cell, states) = fed();
     let rules = rules_of(&tech, &cell);
-    let found = measure_entering(&cell, &[], &rules, &tech, 125.0, &states, 1.0, 3.0);
+    let found = measure_entering(
+        &cell,
+        &[],
+        &rules,
+        &tech,
+        125.0,
+        &states,
+        MeshSize::UNIT,
+        3.0,
+    );
     assert!(
         matches!(found, Err(Refused::Solve(solve::Error::NotFinite(_)))),
         "{found:?}"
@@ -1151,7 +1167,7 @@ fn report_of(
     name: &str,
     cell: &Sketch,
     states: &[Entering],
-    size: f64,
+    size: MeshSize,
 ) -> (ElectromigrationReport, Vec<String>) {
     let tech = Tech::new(gf180()).expect("gf180mcuD's rules");
     let drawn = cell.cell();
@@ -1494,21 +1510,21 @@ fn cuts_that_meet_at_a_corner_on_a_pad() {
     }
     cell.add("m3", rect(370, -50, 650, 10000), "a");
     cell.pin("a", "m3", rect(370, 9000, 650, 10000));
-    for size in [1.0, 0.5] {
+    for size in [MeshSize::UNIT, MeshSize::inv_pow2(1)] {
         let (report, problems) = report_of(
             "landing",
             &cell,
             &[held_at("on", TT, &[(region, 0.1 * MA)])],
             size,
         );
-        assert!(problems.is_empty(), "{size}: {problems:?}");
+        assert!(problems.is_empty(), "{size:?}: {problems:?}");
         let m2 = &layer_of(&report, "a", "m2").worst;
         assert!(
             almost(m2.value_ma, 0.05 / 0.8, 9),
-            "{size}: {}",
+            "{size:?}: {}",
             m2.value_ma
         );
-        assert_eq!(m2.width_um, 0.8, "{size}");
+        assert_eq!(m2.width_um, 0.8, "{size:?}");
     }
 }
 
@@ -3062,8 +3078,12 @@ fn a_diagonal_cross_section_measures_all_four_corner_orientations() {
             cell.add("via2", cut, "a");
         }
         cell.pin("a", layer, pin);
-        let (report, problems) =
-            report_of("corner", &cell, &[held_at("on", TT, &[(region, MA)])], 1.0);
+        let (report, problems) = report_of(
+            "corner",
+            &cell,
+            &[held_at("on", TT, &[(region, MA)])],
+            MeshSize::UNIT,
+        );
         assert!(problems.is_empty(), "{problems:?}");
         let net = report.nets.iter().find(|n| n.net == "a").expect("net a");
         net.layers
@@ -3202,8 +3222,12 @@ fn a_buried_shape_under_a_pin_column_does_not_narrow_the_metal() {
     cell.add("m3", pad, "vss");
     cell.add("m3", column, "vss");
     cell.pin("vss", "m3", rect(-218580, 0, -218080, 300));
-    let (report, problems) =
-        report_of("dac_vss", &cell, &[held_at("on", TT, &[(region, MA)])], 1.0);
+    let (report, problems) = report_of(
+        "dac_vss",
+        &cell,
+        &[held_at("on", TT, &[(region, MA)])],
+        MeshSize::UNIT,
+    );
     assert!(problems.is_empty(), "{problems:?}");
     let net = report.nets.iter().find(|n| n.net == "vss").expect("vss");
     let m3 = net.layers.iter().find(|l| l.layer == "m3").expect("m3");
@@ -3232,7 +3256,7 @@ fn staggered_opposite_side_pads_on_a_rail_are_measured_not_refused() {
         "staggered_across",
         &across,
         &[held_at("on", TT, &[(region, MA)])],
-        1.0,
+        MeshSize::UNIT,
     );
     assert!(problems.is_empty(), "{problems:?}");
     let m1 = &report.nets[0].layers[0].worst;
@@ -3252,7 +3276,7 @@ fn staggered_opposite_side_pads_on_a_rail_are_measured_not_refused() {
         "staggered_along",
         &along,
         &[held_at("on", TT, &[(region, MA)])],
-        1.0,
+        MeshSize::UNIT,
     );
     assert!(problems.is_empty(), "{problems:?}");
     let m1 = &report.nets[0].layers[0].worst;
@@ -3274,9 +3298,19 @@ fn a_diagonal_neck_in_a_parallel_loop_converges_on_halving() {
     cell.add("m1", rect(0, 6500, 11200, 8000), "a");
     cell.pin("a", "m1", rect(9700, 6500, 11200, 8000));
 
-    let (coarse, problems) = report_of("loop", &cell, &[held_at("on", TT, &[(region, MA)])], 1.0);
+    let (coarse, problems) = report_of(
+        "loop",
+        &cell,
+        &[held_at("on", TT, &[(region, MA)])],
+        MeshSize::UNIT,
+    );
     assert!(problems.is_empty(), "{problems:?}");
-    let (fine, problems) = report_of("loop", &cell, &[held_at("on", TT, &[(region, MA)])], 0.5);
+    let (fine, problems) = report_of(
+        "loop",
+        &cell,
+        &[held_at("on", TT, &[(region, MA)])],
+        MeshSize::inv_pow2(1),
+    );
     assert!(problems.is_empty(), "{problems:?}");
     let w_coarse = &coarse.nets[0].layers[0].worst;
     let w_fine = &fine.nets[0].layers[0].worst;
@@ -3306,7 +3340,7 @@ fn stepped_corner_groups_one_wire_and_cut_in_overlap_stays_whole() {
         "stepped",
         &stepped,
         &[held_at("on", TT, &[(region, MA)])],
-        1.0,
+        MeshSize::UNIT,
     );
     assert!(problems.is_empty(), "{problems:?}");
     let m1 = &report.nets[0].layers[0];
@@ -3318,7 +3352,7 @@ fn stepped_corner_groups_one_wire_and_cut_in_overlap_stays_whole() {
     );
 
     // A via1 sitting inside a 0.3 x 0.3 um corner overlap on m1 (with an m2
-    // cap carrying no exit current): at both size=1.0 and size=0.5 (which
+    // cap carrying no exit current): at both unit and half mesh size (which
     // subdivides the 0.26 x 0.26 um via1 into 2x2 cells), the diagonal still
     // measures the full 1 mA / 0.424 um.
     let mut with_via = Sketch::default();
@@ -3329,14 +3363,14 @@ fn stepped_corner_groups_one_wire_and_cut_in_overlap_stays_whole() {
     with_via.add("m2", rect(9600, 1100, 10100, 1600), "a");
     with_via.pin("a", "m1", rect(9700, 10200, 11200, 11200));
     let diag = 0.3_f64.hypot(0.3);
-    for size in [1.0, 0.5] {
+    for size in [MeshSize::UNIT, MeshSize::inv_pow2(1)] {
         let (report, problems) = report_of(
             "via_in_corner",
             &with_via,
             &[held_at("on", TT, &[(region, MA)])],
             size,
         );
-        assert!(problems.is_empty(), "size {size}: {problems:?}");
+        assert!(problems.is_empty(), "size {size:?}: {problems:?}");
         let m1 = report.nets[0]
             .layers
             .iter()
@@ -3344,12 +3378,12 @@ fn stepped_corner_groups_one_wire_and_cut_in_overlap_stays_whole() {
             .expect("m1");
         assert!(
             (m1.worst.width_um - diag).abs() < 1e-9,
-            "size {size}: {:?}",
+            "size {size:?}: {:?}",
             m1.worst
         );
         assert!(
             (m1.worst.value_ma - 1.0 / diag).abs() < 1e-6,
-            "size {size}: {:?}",
+            "size {size:?}: {:?}",
             m1.worst
         );
     }
@@ -3372,23 +3406,23 @@ fn diagonal_cut_handles_shorted_pins_arrays_and_wide_cuts_and_refuses_unmeasurab
     high_pin.add("m1", rect(0, 0, 10000, 1500), "a");
     high_pin.add("m1", rect(9700, 1200, 11200, 11200), "a");
     high_pin.pin("a", "m1", rect(9830, 1410, 9870, 1450));
-    for size in [1.0, 0.5] {
+    for size in [MeshSize::UNIT, MeshSize::inv_pow2(1)] {
         let (report, problems) = report_of(
             "high_pin",
             &high_pin,
             &[held_at("on", TT, &[(region, MA)])],
             size,
         );
-        assert!(problems.is_empty(), "size {size}: {problems:?}");
+        assert!(problems.is_empty(), "size {size:?}: {problems:?}");
         let m1 = layer_of(&report, "a", "m1");
         assert!(
             (m1.worst.width_um - diag_300).abs() < 1e-9,
-            "size {size}: {:?}",
+            "size {size:?}: {:?}",
             m1.worst
         );
         assert!(
             (m1.worst.value_ma - 1.0 / diag_300).abs() < 1e-6,
-            "size {size}: {:?}",
+            "size {size:?}: {:?}",
             m1.worst
         );
     }
@@ -3403,23 +3437,23 @@ fn diagonal_cut_handles_shorted_pins_arrays_and_wide_cuts_and_refuses_unmeasurab
     two_vias.add("via1", rect(9870, 1370, 9990, 1490), "a");
     two_vias.add("m2", rect(9600, 1100, 10100, 1600), "a");
     two_vias.pin("a", "m1", rect(9700, 10200, 11200, 11200));
-    for size in [1.0, 0.5] {
+    for size in [MeshSize::UNIT, MeshSize::inv_pow2(1)] {
         let (report, problems) = report_of(
             "two_vias",
             &two_vias,
             &[held_at("on", TT, &[(region, MA)])],
             size,
         );
-        assert!(problems.is_empty(), "size {size}: {problems:?}");
+        assert!(problems.is_empty(), "size {size:?}: {problems:?}");
         let m1 = layer_of(&report, "a", "m1");
         assert!(
             (m1.worst.width_um - diag_300).abs() < 1e-9,
-            "size {size}: {:?}",
+            "size {size:?}: {:?}",
             m1.worst
         );
         assert!(
             (m1.worst.value_ma - 1.0 / diag_300).abs() < 1e-6,
-            "size {size}: {:?}",
+            "size {size:?}: {:?}",
             m1.worst
         );
     }
@@ -3434,23 +3468,23 @@ fn diagonal_cut_handles_shorted_pins_arrays_and_wide_cuts_and_refuses_unmeasurab
     wide_cut.add("via1", rect(9600, 1250, 10100, 1450), "a");
     wide_cut.add("m2", rect(9500, 1100, 10200, 1600), "a");
     wide_cut.pin("a", "m1", rect(9700, 10200, 11200, 11200));
-    for size in [1.0, 0.5] {
+    for size in [MeshSize::UNIT, MeshSize::inv_pow2(1)] {
         let (report, problems) = report_of(
             "wide_cut",
             &wide_cut,
             &[held_at("on", TT, &[(region, MA)])],
             size,
         );
-        assert!(problems.is_empty(), "size {size}: {problems:?}");
+        assert!(problems.is_empty(), "size {size:?}: {problems:?}");
         let m1 = layer_of(&report, "a", "m1");
         assert!(
             (m1.worst.width_um - diag_300).abs() < 1e-9,
-            "size {size}: {:?}",
+            "size {size:?}: {:?}",
             m1.worst
         );
         assert!(
             (m1.worst.value_ma - 1.0 / diag_300).abs() < 1e-6,
-            "size {size}: {:?}",
+            "size {size:?}: {:?}",
             m1.worst
         );
     }
@@ -3468,7 +3502,7 @@ fn diagonal_cut_handles_shorted_pins_arrays_and_wide_cuts_and_refuses_unmeasurab
     let built = crate::networks(
         &opposite_pins.cell(),
         &rules_of(&tech, &opposite_pins.cell()),
-        1.0,
+        MeshSize::UNIT,
         3.0,
         None,
     );
@@ -3488,7 +3522,7 @@ fn diagonal_cut_handles_shorted_pins_arrays_and_wide_cuts_and_refuses_unmeasurab
     let built = crate::networks(
         &all_shorted.cell(),
         &rules_of(&tech, &all_shorted.cell()),
-        1.0,
+        MeshSize::UNIT,
         3.0,
         None,
     );
@@ -3518,7 +3552,7 @@ fn orthogonal_cutset_pruning_keeps_worst_diagonal_section() {
         "split_arms",
         &split_arms,
         &[held_at("on", TT, &[(r_lo, 0.15 * MA), (r_hi, 0.15 * MA)])],
-        1.0,
+        MeshSize::UNIT,
     );
     assert!(problems.is_empty(), "{problems:?}");
     let m1 = layer_of(&report, "a", "m1");
@@ -3548,7 +3582,7 @@ fn orthogonal_cutset_pruning_keeps_worst_diagonal_section() {
             TT,
             &[(r_w, MA), (r_s, MA), (r_n, -MA), (r_e, -MA)],
         )],
-        1.0,
+        MeshSize::UNIT,
     );
     assert!(problems.is_empty(), "{problems:?}");
     let m1 = layer_of(&report, "a", "m1");
@@ -3623,7 +3657,7 @@ fn opposing_staircase_grouping_and_exact_crosses() {
     let built = crate::networks(
         &stair.cell(),
         &rules_of(&tech, &stair.cell()),
-        16.0,
+        MeshSize::int(16),
         3.0,
         None,
     )
@@ -3654,7 +3688,7 @@ fn opposing_staircase_grouping_and_exact_crosses() {
         "staircase32",
         &stair,
         &[held_at("on", TT, &[(r_in, 50.0 * MA)])],
-        16.0,
+        MeshSize::int(16),
     );
     assert!(problems.is_empty(), "{problems:?}");
     let m1 = layer_of(&report, "a", "m1");
@@ -3743,7 +3777,7 @@ fn bidirectional_non_subadditive_diagonal_is_not_pruned() {
             &tech,
             125.0,
             &[state],
-            1.0,
+            MeshSize::UNIT,
             3.0,
         )
         .expect("measure_entering");
@@ -3808,7 +3842,7 @@ fn bidirectional_non_subadditive_diagonal_is_not_pruned() {
         &tech,
         125.0,
         &[over_at("tie", TT, &tie_times, &[(r_n, tie_i)])],
-        1.0,
+        MeshSize::UNIT,
         3.0,
     )
     .expect("measure_entering");
@@ -3854,7 +3888,7 @@ fn high_coordinate_axis_span_preserves_exact_width_and_verdict() {
             "high_y_staircase",
             &s,
             &[held_at("on", TT, &[(r_in, 5.1e-6)])],
-            1.0,
+            MeshSize::UNIT,
         );
         assert!(problems.is_empty(), "{problems:?}");
         report
@@ -3920,7 +3954,7 @@ fn over_limit_wire_grouping_does_not_merge_1nm_overlap_across_gap_past_2_to_53()
             "gap_wires",
             &s,
             &[held_at("on", TT, &[(r_left, 4.5e-6), (r_right, 4.5e-6)])],
-            f64::INFINITY,
+            MeshSize::Unbounded,
         );
         assert!(problems.is_empty(), "{problems:?}");
         layer_of(&report, "a", "m1").over.len()
@@ -4086,7 +4120,8 @@ fn measure_states_streaming_budgets_problem_order_and_held_bounds() {
         ],
     );
     let two_rules = rules_of(&tech, &two_cell);
-    let built_two = crate::networks(&two_cell, &two_rules, 1.0, 3.0, None).expect("networks");
+    let built_two =
+        crate::networks(&two_cell, &two_rules, MeshSize::UNIT, 3.0, None).expect("networks");
     assert_eq!(built_two.len(), 2);
     // Find each net's exact pre-cut raw mesh cell count via a single-net probe
     // (cuts merge multiple cells under a contact into fewer electrical nodes).
@@ -4104,7 +4139,7 @@ fn measure_states_streaming_budgets_problem_order_and_held_bounds() {
             let ok = crate::each_network_with_budgets(
                 &two_cell,
                 &two_rules,
-                1.0,
+                MeshSize::UNIT,
                 3.0,
                 Some(&only),
                 crate::mesh::LayerSections::CurrentDensity(1.0),
@@ -4129,8 +4164,17 @@ fn measure_states_streaming_budgets_problem_order_and_held_bounds() {
 
     let dc_state = entering(None, &[(r_a, vec![1e-3]), (r_b, vec![1e-3])]);
     let states = [State::Held(&dc_state)];
-    let baseline = measure_states(&two_cell, &[], &two_rules, &tech, 125.0, &states, 1.0, 3.0)
-        .expect("baseline measure_states");
+    let baseline = measure_states(
+        &two_cell,
+        &[],
+        &two_rules,
+        &tech,
+        125.0,
+        &states,
+        MeshSize::UNIT,
+        3.0,
+    )
+    .expect("baseline measure_states");
 
     // Streaming passes when combined cells > net_cells but <= total_cells.
     let streaming_budgets = NetworkBudgets {
@@ -4145,7 +4189,7 @@ fn measure_states_streaming_budgets_problem_order_and_held_bounds() {
         &tech,
         125.0,
         &states,
-        1.0,
+        MeshSize::UNIT,
         3.0,
         streaming_budgets,
     )
@@ -4165,7 +4209,7 @@ fn measure_states_streaming_budgets_problem_order_and_held_bounds() {
         &tech,
         125.0,
         &states,
-        1.0,
+        MeshSize::UNIT,
         3.0,
         collecting_budgets,
     );
@@ -4191,7 +4235,7 @@ fn measure_states_streaming_budgets_problem_order_and_held_bounds() {
         &tech,
         125.0,
         &states,
-        1.0,
+        MeshSize::UNIT,
         3.0,
         total_fail_budgets,
     );
@@ -4216,7 +4260,7 @@ fn measure_states_streaming_budgets_problem_order_and_held_bounds() {
         &tech,
         125.0,
         &states,
-        1.0,
+        MeshSize::UNIT,
         3.0,
     );
     assert!(
@@ -4245,7 +4289,7 @@ fn measure_states_streaming_budgets_problem_order_and_held_bounds() {
         &tech,
         125.0,
         &states,
-        1.0,
+        MeshSize::UNIT,
         3.0,
     );
     assert!(
@@ -4263,7 +4307,7 @@ fn measure_states_streaming_budgets_problem_order_and_held_bounds() {
         &tech,
         125.0,
         &states,
-        1.0,
+        MeshSize::UNIT,
         3.0,
     )
     .expect("exact held length must pass");
@@ -4321,7 +4365,7 @@ fn measure_states_streaming_budgets_problem_order_and_held_bounds() {
         &tech,
         125.0,
         &[s0, s1],
-        1.0,
+        MeshSize::UNIT,
         3.0,
     )
     .expect("problems reported");
@@ -4956,7 +5000,7 @@ fn chunked_solves_edge_cases_validation_and_bit_parity() {
         &tech,
         125.0,
         &refs,
-        1.0,
+        MeshSize::UNIT,
         3.0,
         NetworkBudgets::streaming(),
         SolveOptions::default(),
@@ -4970,7 +5014,7 @@ fn chunked_solves_edge_cases_validation_and_bit_parity() {
             &tech,
             125.0,
             &refs,
-            1.0,
+            MeshSize::UNIT,
             3.0,
             NetworkBudgets::streaming(),
             SolveOptions {
@@ -5055,7 +5099,7 @@ fn chunked_solves_edge_cases_validation_and_bit_parity() {
         &tech,
         125.0,
         &[one_dc, one_sw],
-        1.0,
+        MeshSize::UNIT,
         3.0,
     )
     .expect("all-grounded exit in measure_states");
@@ -5520,7 +5564,7 @@ fn response_tiling_aligned_bit_parity_and_output_figure_sizing() {
             &tech,
             125.0,
             &states_vec,
-            1.0,
+            MeshSize::UNIT,
             3.0,
             NetworkBudgets::streaming(),
             SolveOptions::default(),
@@ -5534,7 +5578,7 @@ fn response_tiling_aligned_bit_parity_and_output_figure_sizing() {
                 &tech,
                 125.0,
                 &states_vec,
-                1.0,
+                MeshSize::UNIT,
                 3.0,
                 NetworkBudgets::streaming(),
                 SolveOptions {
@@ -5549,4 +5593,260 @@ fn response_tiling_aligned_bit_parity_and_output_figure_sizing() {
             );
         }
     }
+}
+
+/// Longitudinal-sweep wire grouping matches the brute-force `covered()` oracle
+/// across C-shapes, abutting rectangles, nested equal-`at` spans, and 200
+/// randomized multi-axis cases, while staying subquadratic on combs with many
+/// disjoint teeth, disconnected islands, staggered stubbed spines, and
+/// alternating checkerboards, and refusing cleanly when `op_budget` expires.
+#[test]
+fn over_limit_wire_grouping_handles_many_disjoint_teeth_islands_stubbed_spine_and_c_shapes() {
+    let brute_wires = |rects: &[Rect], sections: &[Section]| -> Vec<Vec<usize>> {
+        let mut sets = Sets::default();
+        for _ in sections {
+            sets.add();
+        }
+        let mut index = Index::default();
+        for (k, r) in rects.iter().enumerate() {
+            index.add(k, r).expect("index add");
+        }
+        for axis in [Axis::X, Axis::Y] {
+            let mut on: Vec<(usize, f64, i64, i64)> = (0..sections.len())
+                .filter_map(|i| match sections[i].span {
+                    Span::Axis {
+                        axis: a,
+                        at,
+                        low,
+                        high,
+                    } if a == axis => Some((i, at, low, high)),
+                    _ => None,
+                })
+                .collect();
+            on.sort_by(|a, b| {
+                a.1.partial_cmp(&b.1)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+                    .then_with(|| a.2.cmp(&b.2))
+            });
+            let mut runs: Vec<(usize, f64, i64, i64)> = Vec::new();
+            for (i, at, low_i, high_i) in on {
+                let mut joined = Vec::new();
+                for &(j, last_at, last_low, last_high) in &runs {
+                    let (low, high) = (low_i.max(last_low), high_i.min(last_high));
+                    let strip = Strip {
+                        axis,
+                        first: last_at,
+                        last: at,
+                        low,
+                        high,
+                    };
+                    if high > low && covered(rects, &index, &strip) {
+                        sets.union(i, j);
+                        joined.push(j);
+                    }
+                }
+                runs.retain(|&(j, _, _, _)| !joined.contains(&j));
+                runs.push((i, at, low_i, high_i));
+            }
+        }
+        let mut order = Vec::new();
+        let mut groups: HashMap<usize, Vec<usize>> = HashMap::new();
+        for i in 0..sections.len() {
+            let root = sets.find(i);
+            groups
+                .entry(root)
+                .or_insert_with(|| {
+                    order.push(root);
+                    Vec::new()
+                })
+                .push(i);
+        }
+        order
+            .into_iter()
+            .map(|r| groups.remove(&r).unwrap_or_default())
+            .collect()
+    };
+
+    let run_sweep = |rects: &[Rect], sections: Vec<Section>| -> Vec<Vec<usize>> {
+        let cell = Cell {
+            shapes: rects
+                .iter()
+                .map(|&r| crate::Shape {
+                    layer: "m1".into(),
+                    rect: r,
+                    net: "a".into(),
+                })
+                .collect(),
+            pins: Vec::new(),
+            faces: Vec::new(),
+        };
+        let net = Network {
+            net: "a".to_string(),
+            shapes: vec![("m1".to_string(), (0..rects.len()).collect())],
+            sections,
+            ..Default::default()
+        };
+        let ks: Vec<usize> = (0..net.sections.len()).collect();
+        let drawn = Drawn::of(&net, &cell, &[]);
+        wires(&net, &ks, &drawn).expect("wires")
+    };
+
+    let ax = |axis: Axis, at: f64, low: i64, high: i64| Section {
+        layer: "m1".to_string(),
+        span: Span::Axis {
+            axis,
+            at,
+            low,
+            high,
+        },
+    };
+
+    // 1. C-shape with interior hole, abutting rectangles, and nested equal-`at` spans.
+    let c_rects = vec![
+        rect(0, 0, 10, 10),
+        rect(10, 0, 20, 2),
+        rect(10, 8, 20, 10),
+        rect(20, 0, 30, 10),
+    ];
+    let c_sections = vec![
+        ax(Axis::X, 5.0, 0, 10),
+        ax(Axis::X, 15.0, 0, 2),
+        ax(Axis::X, 15.0, 8, 10),
+        ax(Axis::X, 25.0, 0, 10),
+        ax(Axis::X, 25.0, 1, 5),
+        ax(Axis::X, 25.0, 6, 10),
+    ];
+    assert_eq!(
+        run_sweep(&c_rects, c_sections.clone()),
+        brute_wires(&c_rects, &c_sections),
+        "C-shape + equal-at nested parity mismatch"
+    );
+    // Nested equal-`at` spans without metal (`A=[0,10], B=[1,5], C=[6,12]` at x=5):
+    // B joins A and removes A, so C must stay separate from {A, B}.
+    let nested_same_at = vec![
+        ax(Axis::X, 5.0, 0, 10),
+        ax(Axis::X, 5.0, 1, 5),
+        ax(Axis::X, 5.0, 6, 12),
+    ];
+    assert_eq!(
+        run_sweep(&[], nested_same_at.clone()),
+        vec![vec![0, 1], vec![2]]
+    );
+    assert_eq!(
+        run_sweep(&[], nested_same_at.clone()),
+        brute_wires(&[], &nested_same_at)
+    );
+
+    // 2. 200 randomized multi-axis cases against the brute-force `covered()` oracle.
+    let mut seed: u64 = 0x51A0_9988_7766_5544;
+    let mut next_u64 = || -> u64 {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed
+    };
+    for case in 0..200usize {
+        let nr = (next_u64() % 18) as usize;
+        let mut rects = Vec::with_capacity(nr);
+        for _ in 0..nr {
+            let x0 = (next_u64() % 16) as i64;
+            let x1 = x0 + 1 + (next_u64() % 8) as i64;
+            let y0 = (next_u64() % 16) as i64;
+            let y1 = y0 + 1 + (next_u64() % 8) as i64;
+            rects.push(rect(x0, y0, x1, y1));
+        }
+        let ns = 2 + (next_u64() % 24) as usize;
+        let mut secs = Vec::with_capacity(ns);
+        for _ in 0..ns {
+            let axis = if (next_u64() & 1) == 0 {
+                Axis::X
+            } else {
+                Axis::Y
+            };
+            let at = (next_u64() % 32) as f64 * 0.5;
+            let lo = (next_u64() % 16) as i64;
+            let hi = lo + 1 + (next_u64() % 10) as i64;
+            secs.push(ax(axis, at, lo, hi));
+        }
+        assert_eq!(
+            run_sweep(&rects, secs.clone()),
+            brute_wires(&rects, &secs),
+            "randomized wire grouping mismatch on case {case}"
+        );
+    }
+
+    // 3. Large adversarial stress geometries (all subquadratic):
+    // (a) 4,000 disjoint comb teeth;
+    let n = 4_000i64;
+    let comb_rects: Vec<Rect> = (0..n).map(|k| rect(0, 2 * k, 100, 2 * k + 1)).collect();
+    let comb_secs: Vec<Section> = (0..n)
+        .flat_map(|k| {
+            [
+                ax(Axis::X, 10.0, 2 * k, 2 * k + 1),
+                ax(Axis::X, 90.0, 2 * k, 2 * k + 1),
+            ]
+        })
+        .collect();
+    assert_eq!(run_sweep(&comb_rects, comb_secs).len(), n as usize);
+
+    // (b) 4,000 disconnected islands on the same transverse band;
+    let island_rects: Vec<Rect> = (0..n).map(|k| rect(4 * k, 0, 4 * k + 2, 10)).collect();
+    let island_secs: Vec<Section> = (0..n)
+        .map(|k| ax(Axis::X, (4 * k + 1) as f64, 0, 10))
+        .collect();
+    assert_eq!(run_sweep(&island_rects, island_secs).len(), n as usize);
+
+    // (c) Staggered stubbed spine: solid spine [0, 1) with increasingly tall
+    //     disconnected teeth [0, k + 2) at x = 2k + 0.5;
+    let mut spine_rects = vec![rect(0, 0, 2 * n + 10, 1)];
+    let mut spine_secs = Vec::with_capacity(n as usize + 1);
+    for k in 0..n {
+        spine_rects.push(rect(2 * k, 1, 2 * k + 1, k + 2));
+        spine_secs.push(ax(Axis::X, 2.0 * (k as f64) + 0.5, 0, k + 2));
+    }
+    assert_eq!(
+        run_sweep(&spine_rects, spine_secs.clone()).len(),
+        n as usize
+    );
+    // Adding a single spine-only section [0, 1) at the far right joins all N teeth.
+    spine_secs.push(ax(Axis::X, 2.0 * (n as f64) + 5.0, 0, 1));
+    assert_eq!(run_sweep(&spine_rects, spine_secs).len(), 1);
+
+    // (d) Checkerboard: 500 permanent strips crossed by 500 wide alternating rects;
+    let cb = 500i64;
+    let mut cb_rects = Vec::with_capacity((cb * 2) as usize);
+    for k in 0..cb {
+        cb_rects.push(rect(0, 2 * k, 4 * cb + 10, 2 * k + 1));
+        cb_rects.push(rect(4 * k, 0, 4 * k + 2, 2 * cb));
+    }
+    let mut cb_secs = Vec::with_capacity((cb * 2) as usize);
+    for k in 0..cb {
+        cb_secs.push(ax(Axis::X, (4 * k) as f64 + 0.5, 0, 2 * cb));
+        cb_secs.push(ax(Axis::X, (4 * k) as f64 + 1.5, 0, 2 * cb));
+    }
+    assert_eq!(run_sweep(&cb_rects, cb_secs).len(), cb as usize);
+
+    // 4. Operation budget exhaustion refuses cleanly with `Raised::Memory`.
+    let tiny_cell = Cell {
+        shapes: vec![crate::Shape {
+            layer: "m1".into(),
+            rect: rect(0, 0, 100, 10),
+            net: "a".into(),
+        }],
+        pins: Vec::new(),
+        faces: Vec::new(),
+    };
+    let tiny_net = Network {
+        net: "a".to_string(),
+        shapes: vec![("m1".to_string(), vec![0])],
+        sections: vec![ax(Axis::X, 10.0, 0, 10), ax(Axis::X, 90.0, 0, 10)],
+        ..Default::default()
+    };
+    let tiny_drawn = Drawn::of(&tiny_net, &tiny_cell, &[]);
+    let err = wires_with_budget(&tiny_net, &[0, 1], &tiny_drawn, 8)
+        .expect_err("tiny operation budget must refuse");
+    assert!(
+        matches!(err, Raised::Memory(ref msg) if msg.contains("operation budget")),
+        "expected MemoryError on operation budget, got {err:?}"
+    );
 }
