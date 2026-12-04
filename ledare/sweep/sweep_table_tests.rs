@@ -668,7 +668,7 @@ fn a_keys_failure_in_its_runs_field() {
         (("v", "butted_taps"), "the reports' analysis failed"),
         (("v", "lvs"), "netgen stopped"),
     ]);
-    let placed = record::by_field(Vec::new(), given.clone(), &keyed);
+    let placed = record::by_field(Vec::new(), given.clone(), &BTreeMap::new(), &keyed);
     assert_eq!(
         placed.failures,
         failures(&[
@@ -681,19 +681,27 @@ fn a_keys_failure_in_its_runs_field() {
         placed.named,
         failures(&[
             (
-                ("v", "butted_taps and high_voltage_wells"),
+                ("v", "entries of butted_taps and high_voltage_wells"),
                 "the reports' analysis failed"
             ),
-            (("v", "device_sizes and guard_rings"), "geometry stopped"),
             (
-                ("v", "supply_voltage and custom_geometry"),
+                ("v", "run of device_sizes and guard_rings"),
+                "geometry stopped"
+            ),
+            (
+                ("v", "runs of supply_voltage and custom_geometry"),
                 "supply stopped"
             ),
         ])
     );
 
-    // Without the PDK's entry: each key by itself, in no field.
-    let placed = record::by_field(Vec::new(), given, &record::Keyed::default());
+    // Without the PDK's entry: each entry by itself, in no field.
+    let placed = record::by_field(
+        Vec::new(),
+        given,
+        &BTreeMap::new(),
+        &record::Keyed::default(),
+    );
     assert_eq!(
         placed.failures,
         failures(&[(("v", "lvs"), "netgen stopped")])
@@ -701,23 +709,27 @@ fn a_keys_failure_in_its_runs_field() {
     let mut record = assembled(&["v"], &Vec::new(), &placed.failures, &BTreeMap::new());
     record::name_failures(&mut record, &placed.named);
     let only = &record.variants[0];
-    assert_eq!(only.check_errors["drc"], "magic stopped");
-    assert_eq!(only.check_errors["antenna"], "magic stopped");
-    assert_eq!(only.check_errors["tap_distance"], "signoff stopped");
-    assert_eq!(only.check_errors["other runs"], "supply stopped");
+    assert_eq!(only.check_errors["entry of drc"], "magic stopped");
+    assert_eq!(only.check_errors["entry of antenna"], "magic stopped");
+    assert_eq!(
+        only.check_errors["entry of tap_distance"],
+        "signoff stopped"
+    );
+    assert_eq!(only.check_errors["entry of other runs"], "supply stopped");
+    assert!(!only.check_errors.contains_key("drc"));
     assert!(!only.high_voltage_wells.is_set());
     record.pdk_error = "the analysis of //pdk:pdk failed".to_owned();
     let text = table(&record, true);
     for line in [
-        "\n  v, antenna: magic stopped\n",
-        "\n  v, DRC: magic stopped\n",
-        "\n  v, tap_distance: signoff stopped\n",
+        "\n  v, entry of antenna: magic stopped\n",
+        "\n  v, entry of drc: magic stopped\n",
+        "\n  v, entry of tap_distance: signoff stopped\n",
     ] {
         assert!(text.contains(line), "{text}");
     }
     assert!(record::pdk_lines(&record).join("\n").contains(
         "PDK: the sweep's entry of its PDK failed to build, so a check that failed to build is \
-             named by its key"
+             named by its entry"
     ));
 }
 
@@ -757,6 +769,7 @@ fn a_runs_failure_is_never_a_healthy_runs() {
     let placed = record::by_field(
         vec![("v".to_owned(), "voltages".to_owned(), signoff.clone())],
         failures(&[(("v", "_runs"), "it reserves 768 MB")]),
+        &BTreeMap::new(),
         &keyed,
     );
     assert_eq!(
@@ -772,6 +785,247 @@ fn a_runs_failure_is_never_a_healthy_runs() {
     let only = &record.variants[0];
     assert!(only.signoff.is_set() && only.signoff.errors.is_empty());
     assert_eq!(only.voltages.error, "it reserves 768 MB");
+}
+
+/// A failure of a run that fills no field, a secondary geometric tool's
+/// under the key `voltages`, beside the voltages' family's run under
+/// `supply_voltage`, which built: named `run of voltages`, which no field is,
+/// so that the `volts` column stands on the report that built, never
+/// `error`.
+#[test]
+fn a_fieldless_runs_failure_is_no_fields() {
+    let directory = Directory::new();
+    let voltages = directory.write("v_voltages.binpb", b"");
+    let keyed = record::Keyed {
+        keys: BTreeMap::from([
+            (
+                ("v".to_owned(), "voltages".to_owned()),
+                record::parsed(
+                    "ledare.SweepKey",
+                    "key: \"voltages\" status: \"run\" runs { tool: \"geometric\" keys: \"voltages\" \
+                     report: \"v_geometric/voltages/report.binpb\" }",
+                    "key",
+                )
+                .unwrap(),
+            ),
+            (
+                ("v".to_owned(), "_runs".to_owned()),
+                record::parsed(
+                    "ledare.SweepKey",
+                    "key: \"_runs\" status: \"run\" runs { tool: \"voltages_tool\" \
+                     field: \"voltages\" keys: \"supply_voltage\" report: \"v_voltages.binpb\" }",
+                    "key",
+                )
+                .unwrap(),
+            ),
+        ]),
+        pdk: None,
+    };
+    let placed = record::by_field(
+        vec![("v".to_owned(), "_runs".to_owned(), voltages.clone())],
+        failures(&[(("v", "voltages"), "geometry stopped")]),
+        &BTreeMap::new(),
+        &keyed,
+    );
+    assert_eq!(
+        placed.reports,
+        vec![("v".to_owned(), "voltages".to_owned(), voltages)]
+    );
+    assert!(placed.failures.is_empty(), "{:?}", placed.failures);
+    let mut record = assembled(&["v"], &placed.reports, &placed.failures, &BTreeMap::new());
+    record::name_failures(&mut record, &placed.named);
+    let only = &record.variants[0];
+    assert!(only.voltages.is_set() && only.voltages.error.is_empty());
+    assert_eq!(only.check_errors["run of voltages"], "geometry stopped");
+    assert!(!only.check_errors.contains_key("voltages"));
+    let text = table(&record, true);
+    let row = split(text.lines().nth(1).unwrap());
+    assert_ne!(row[8], "error", "{text}");
+    assert!(
+        text.contains("\n  v, run of voltages: geometry stopped"),
+        "{text}"
+    );
+}
+
+/// A variant's entry of the other runs that failed, read of a build's
+/// events: its runs' reports that built, which Bazel names in the entry's
+/// incomplete output group, placed as any other, as the geometric run's that
+/// fills `signoff`; and the failure in the field of the one run whose report
+/// didn't build, the voltages' run's under `supply_voltage`. Of a variant
+/// whose two runs failed, each failed action of its sign-off reports target
+/// the failure of the run that writes its output; of one whose failure no
+/// action of the target tells, the runs named together.
+#[test]
+fn a_failed_entrys_runs_that_built_stand() {
+    let directory = Directory::new();
+    std::fs::create_dir_all(directory.path().join("p")).unwrap();
+    let mut manifest = SweepManifest {
+        sweep: "@@//p:s".to_owned(),
+        pdk: "gf180mcuD".to_owned(),
+        variants: vec!["a".to_owned(), "b".to_owned(), "c".to_owned()],
+        ..Default::default()
+    };
+    let configuration = json!({"id": "c0ffee"});
+    let mut written: Vec<Value> = Vec::new();
+    let file = |path: &Path| json!({"name": path.file_name().unwrap().to_string_lossy(), "uri": uri(path)});
+    let failed_action = |variant: &str, family: &str, said: &str| {
+        let output =
+            format!("bazel-out/k8-fastbuild/bin/p/s_{variant}_gf180mcuD_{family}_report.binpb");
+        let owner = format!("//p:s_{variant}_gf180mcuD_signoff_reports");
+        let stderr = directory.write(&format!("stderr-{variant}-{family}"), said.as_bytes());
+        (
+            json!({
+                "id": {"actionCompleted": {
+                    "primaryOutput": output,
+                    "label": owner,
+                    "configuration": configuration,
+                }},
+                "action": {
+                    "exitCode": 1,
+                    "stderr": {"name": "stderr", "uri": uri(&stderr)},
+                    "label": owner,
+                    "type": "LedareSignoffFault",
+                    "failureDetail": {"message": "its action failed"},
+                },
+            }),
+            json!({"actionCompleted": {
+                "primaryOutput": output,
+                "label": owner,
+                "configuration": configuration,
+            }}),
+        )
+    };
+    for variant in ["a", "b", "c"] {
+        let label = format!("//p:s_{variant}+_runs_entry");
+        manifest.entries.push(SweepEntry {
+            label: format!("@@{label}"),
+            variant: variant.to_owned(),
+            check: "_runs".to_owned(),
+            ..Default::default()
+        });
+        let own = directory.write(
+            &format!("s_{variant}+_runs_entry.txtpb"),
+            format!(
+                "key: \"_runs\"\nstatus: \"run\"\n\
+                 reports: \"@@//p:s_{variant}_gf180mcuD_signoff_reports\"\n\
+                 runs {{ tool: \"custom\" field: \"signoff\" keys: \"custom_geometry\" \
+                 report: \"p/s_{variant}_gf180mcuD_signoff_report.binpb\" }}\n\
+                 runs {{ tool: \"greedy\" field: \"voltages\" keys: \"supply_voltage\" \
+                 report: \"p/s_{variant}_gf180mcuD_voltages_report.binpb\" }}\n"
+            )
+            .as_bytes(),
+        );
+        let mut built = vec![file(&own)];
+        let mut children = Vec::new();
+        match variant {
+            // The geometric run built; the voltages' run faulted.
+            "a" => {
+                let signoff = directory.write("p/s_a_gf180mcuD_signoff_report.binpb", b"");
+                built.push(file(&signoff));
+                let (action, child) = failed_action("a", "voltages", "it reserves 768 MB");
+                written.push(action);
+                children.push(child);
+            }
+            // Both faulted, each by an action of its own.
+            "b" => {
+                for (family, said) in [
+                    ("signoff", "geometry stopped"),
+                    ("voltages", "it reserves 768 MB"),
+                ] {
+                    let (action, child) = failed_action("b", family, said);
+                    written.push(action);
+                    children.push(child);
+                }
+            }
+            // Both failed by a stage that is no action of the target.
+            _ => {
+                let stderr = directory.write("stderr-stage", b"ngspice stopped");
+                let output = "bazel-out/k8-fastbuild/bin/q/stage.binpb";
+                written.push(json!({
+                    "id": {"actionCompleted": {
+                        "primaryOutput": output,
+                        "label": "//q:stage",
+                        "configuration": configuration,
+                    }},
+                    "action": {
+                        "exitCode": 1,
+                        "stderr": {"name": "stderr", "uri": uri(&stderr)},
+                        "label": "//q:stage",
+                        "type": "LedareSimulate",
+                        "failureDetail": {"message": "its action failed"},
+                    },
+                }));
+                children.push(json!({"actionCompleted": {
+                    "primaryOutput": output,
+                    "label": "//q:stage",
+                    "configuration": configuration,
+                }}));
+            }
+        }
+        written.push(json!({
+            "id": {"namedSet": {"id": variant}},
+            "namedSetOfFiles": {"files": built},
+        }));
+        written.push(json!({
+            "id": {"targetCompleted": {"label": label, "configuration": configuration}},
+            "children": children,
+            "completed": {
+                "outputGroup": [{"name": "default", "fileSets": [{"id": variant}], "incomplete": true}],
+                "failureDetail": {"message": "its action failed"},
+            },
+        }));
+    }
+    let manifest_path = directory.write(
+        "s_manifest.txtpb",
+        record::text("ledare.SweepManifest", &manifest).as_bytes(),
+    );
+    let lines: String = written
+        .iter()
+        .map(|event| format!("{}\n", serde_json::to_string(event).unwrap()))
+        .collect();
+    let events = directory.write("events.json", lines.as_bytes());
+    let table = directory.path().join("s.txt");
+    let record_path = directory.path().join("s.txtpb");
+    run(
+        &arguments(&[
+            "--block=//b:block".to_owned(),
+            "--pdk=gf180mcuD".to_owned(),
+            "--pool-check=voltages|ledare.signoff.voltages.voltages_program|".to_owned(),
+            format!("--events={}", events.display()),
+            format!("--manifest={}", manifest_path.display()),
+            format!("--table={}", table.display()),
+            format!("--record={}", record_path.display()),
+        ]),
+        &mut Vec::new(),
+    )
+    .expect("it runs");
+    let found: SweepReport = record::parsed(
+        "ledare.SweepReport",
+        &std::fs::read_to_string(&record_path).unwrap(),
+        "record",
+    )
+    .unwrap();
+    let a = variant(&found, "a");
+    assert_eq!(a.error, "");
+    assert!(a.signoff.is_set() && a.signoff.errors.is_empty(), "{a:?}");
+    assert!(a.voltages.error.contains("it reserves 768 MB"), "{a:?}");
+    assert!(a.check_errors.is_empty(), "{:?}", a.check_errors);
+    let b = variant(&found, "b");
+    assert!(b.voltages.error.contains("it reserves 768 MB"), "{b:?}");
+    assert!(!b.voltages.error.contains("geometry stopped"));
+    assert_eq!(b.signoff.errors.len(), 1, "{b:?}");
+    assert!(b.signoff.errors[0].reason.contains("geometry stopped"));
+    assert!(!b.signoff.errors[0].reason.contains("768 MB"));
+    let c = variant(&found, "c");
+    assert!(!c.signoff.is_set() && !c.voltages.is_set(), "{c:?}");
+    assert!(
+        c.check_errors["runs of custom_geometry and supply_voltage"].contains("ngspice stopped"),
+        "{:?}",
+        c.check_errors
+    );
+    let text = std::fs::read_to_string(&table).unwrap();
+    let row = split(text.lines().nth(1).unwrap());
+    assert_eq!((row[0], row[8]), ("a", "error"), "{text}");
 }
 
 /// A report of a key's entry whose own file didn't build, or the event file
@@ -825,7 +1079,7 @@ fn a_report_whose_entrys_file_is_missing() {
             pdk: None,
         },
     ] {
-        let placed = record::by_field(given.clone(), BTreeMap::new(), &keyed);
+        let placed = record::by_field(given.clone(), BTreeMap::new(), &BTreeMap::new(), &keyed);
         assert!(
             placed.failures.is_empty() && placed.named.is_empty(),
             "{placed:?}"
@@ -879,7 +1133,7 @@ fn a_report_whose_entrys_file_is_missing() {
     assert!(only.lvs.netlists_match);
     assert!(!only.drc.is_set());
     assert!(!only.voltages.is_set());
-    for key in ["antenna", "voltages"] {
+    for key in ["entry of antenna", "entry of voltages"] {
         assert!(
             only.check_errors[key].contains("names the run whose report"),
             "{:?}",

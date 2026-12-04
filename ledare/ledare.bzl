@@ -6424,11 +6424,11 @@ def _sweep_own_file(ctx, message, fields):
 # (`_sweep_runs_entry_test`): no key's, as a key begins with a letter.
 _SWEEP_RUNS = "_runs"
 
-def _sweep_key(key, status, title = "", reason = "", runs = []):
+def _sweep_key(key, status, title = "", reason = "", runs = [], reports = ""):
     """A `SweepKey`, as `proto.encode_text` takes it: its fields that are set."""
     return struct(**{
         name: value
-        for name, value in [("key", key), ("status", status), ("title", title), ("reason", reason), ("runs", runs)]
+        for name, value in [("key", key), ("status", status), ("title", title), ("reason", reason), ("runs", runs), ("reports", reports)]
         if value
     })
 
@@ -6472,10 +6472,11 @@ def _sweep_key_entry_impl(ctx):
     # run's alone; a run that no key that the sweep tabulates answers is the
     # variant's entry of the other runs' (`_sweep_runs_entry_test`).
     projected = _sweep_projected(ctx, reports, [entry.run] if entry and entry.run else [])
+    owner = str(ctx.attr.reports.label)
     if entry == None:
-        said = _sweep_key(key, "unlisted", runs = projected.runs)
+        said = _sweep_key(key, "unlisted", runs = projected.runs, reports = owner)
     else:
-        said = _sweep_key(key, entry.status, entry.title, entry.reason, runs = projected.runs)
+        said = _sweep_key(key, entry.status, entry.title, entry.reason, runs = projected.runs, reports = owner)
     return _sweep_entry_test_result(ctx, key, projected.files, own = _sweep_own_file(ctx, "SweepKey", said))
 
 def _sweep_other_runs(runs, keys):
@@ -6485,7 +6486,7 @@ def _sweep_other_runs(runs, keys):
 def _sweep_runs_entry_impl(ctx):
     reports = ctx.attr.reports[LedareSignoffReportsInfo]
     projected = _sweep_projected(ctx, reports, _sweep_other_runs(reports.runs, ctx.attr.keys))
-    said = _sweep_key(_SWEEP_RUNS, "run" if projected.runs else "", runs = projected.runs)
+    said = _sweep_key(_SWEEP_RUNS, "run" if projected.runs else "", runs = projected.runs, reports = str(ctx.attr.reports.label))
     return _sweep_entry_test_result(ctx, _SWEEP_RUNS, projected.files, own = _sweep_own_file(ctx, "SweepKey", said))
 
 # A sweep's entry, `<sweep>_<variant>_<check>_entry`: a test of one report of

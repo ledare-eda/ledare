@@ -535,36 +535,72 @@ impl Keyed {
     }
 }
 
-/// Keys named together, as a failure of a run that fills no field, or of an
-/// entry of several runs, is named once: `a`, `a and b`, `a, b and c`; or
-/// `check`'s own name, where none is.
-fn keys_name(keys: &[&str], check: &str) -> String {
+/// Keys together: `a`, `a and b`, `a, b and c`.
+fn keys_together(keys: &[&str]) -> String {
     match keys {
-        [] => check_name(check),
+        [] => String::new(),
         [one] => (*one).to_owned(),
         [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
     }
 }
 
-/// The name of `check`'s entry where no run names it: the key, or of the
-/// variant's entry of the other runs, `other runs`.
-fn check_name(check: &str) -> String {
-    if check == OTHER_RUNS {
-        "other runs".to_owned()
-    } else {
-        check.to_owned()
+// The names of failures that no field of the record holds, in its
+// `check_errors`, each of words with a space, which no field of
+// `VariantReport` and no key holds, so that the table never reads one as a
+// field's column's failure.
+
+/// Of a run that fills no field: `run of <its keys>`.
+fn run_name(run: &SweepRun) -> String {
+    let keys: Vec<&str> = run.keys.iter().map(String::as_str).collect();
+    format!("run of {}", keys_together(&keys))
+}
+
+/// Of several runs of one entry, which of them failed it can't be told:
+/// `runs of <their keys>`.
+fn runs_name(runs: &[&SweepRun]) -> String {
+    let mut keys: Vec<&str> = Vec::new();
+    for key in runs.iter().flat_map(|run| &run.keys) {
+        if !keys.contains(&key.as_str()) {
+            keys.push(key);
+        }
+    }
+    format!("runs of {}", keys_together(&keys))
+}
+
+/// Of entries whose runs no file names, or that build no run:
+/// `entry of <key>`, `entries of <keys>`, or of the variant's entry of the
+/// other runs, `entry of other runs`.
+fn entries_name(checks: &[&str]) -> String {
+    let named: Vec<&str> = checks
+        .iter()
+        .map(|check| {
+            if *check == OTHER_RUNS {
+                "other runs"
+            } else {
+                check
+            }
+        })
+        .collect();
+    match named.as_slice() {
+        [one] => format!("entry of {one}"),
+        _ => format!("entries of {}", keys_together(&named)),
     }
 }
 
-/// The keys of `runs`, each once, in their order.
-fn keys_of(runs: &[SweepRun]) -> Vec<&str> {
-    let mut found: Vec<&str> = Vec::new();
-    for key in runs.iter().flat_map(|run| &run.keys) {
-        if !found.contains(&key.as_str()) {
-            found.push(key);
-        }
+/// Whether `output`, a failed action's primary output by its path in the
+/// action's tree (`bazel-out/<configuration>/bin/...`), is one that the run
+/// whose report is `report`, its path in the output tree, writes: each of a
+/// run's outputs begins with its report's stem, as `<prefix>_voltages_` or
+/// `<target>/<key>/` (ledare/signoff_reports.bzl).
+fn writes(output: &str, report: &str) -> bool {
+    let Some(stem) = report.strip_suffix("report.binpb") else {
+        return false;
+    };
+    let tail = output.split_once("/bin/").map_or(output, |(_, tail)| tail);
+    match tail.strip_prefix("external/") {
+        Some(rest) => format!("../{rest}").starts_with(stem),
+        None => tail.starts_with(stem),
     }
-    found
 }
 
 /// Whether `path`, a report's path on disk or in an action, is the file of
@@ -608,7 +644,8 @@ fn joined(found: BTreeMap<(String, String), Vec<String>>) -> Failures {
 }
 
 /// The reports of a sweep's entries, each (variant, check, path), and their
-/// failures, by (variant, check), placed in the record.
+/// failures, by (variant, check), with each failure's causes (`causes`, of
+/// a build's events), placed in the record.
 ///
 /// An entry of Ledare's own report goes by its check (`OWN_CHECKS`). Any
 /// other's report goes in the field of the run that its own file names it of,
@@ -617,18 +654,35 @@ fn joined(found: BTreeMap<(String, String), Vec<String>>) -> Failures {
 /// never by the key's name, so that no report is read as another's message.
 /// Each run's report goes once, though each of its keys' entries built it,
 /// and a run's that fills no field, as another run of its family fills it,
-/// nowhere; where no file tells its run, the entry is named by itself with
-/// why, and the reader goes on.
+/// nowhere; where no file tells its run, the entry is named with why, and the
+/// reader goes on. A report that an entry that failed built, of a run beside
+/// one that failed, goes as any other.
 ///
-/// A failure of an entry is its runs', as each entry builds the runs that it
-/// names: of one run, in the field that it fills, or named by its keys where
-/// it fills none; of several, as the variant's entry of the other runs may
-/// build, named by all their keys together, as which of them failed the
-/// entry can't be told, and never in a field. A status entry, which builds no
-/// run, gives its failure to no run: where no other entry of the variant
-/// says it, it is named by the status entries' keys together. Where no file
-/// names an entry's runs, its failure is named by the entry.
-pub fn by_field(reports: Reports, failures: Failures, keyed: &Keyed) -> Placed {
+/// A failure of an entry is the failure of its runs whose reports didn't
+/// build, as its own file names them by their reports' paths: of one run, in
+/// the field that it fills, or, where it fills none, named by its keys (`run
+/// of ...`); of several, each failed action of the entry's sign-off reports
+/// target the failure of the run that writes its output, and what no action
+/// tells of the failed runs, named by their keys together (`runs of ...`),
+/// never in a field. A status entry, which builds no run, gives its failure
+/// to no run: where no other entry of the variant says it, it is named by the
+/// status entries together (`entries of ...`). Where no file names an entry's
+/// runs, its failure is named by the entry (`entry of ...`). No such name is
+/// a field's, so that no failure of a run that fills none marks a field's
+/// column.
+pub fn by_field(
+    reports: Reports,
+    failures: Failures,
+    causes: &BTreeMap<(String, String), Vec<crate::events::Said>>,
+    keyed: &Keyed,
+) -> Placed {
+    let mut built: BTreeMap<(String, String), Vec<PathBuf>> = BTreeMap::new();
+    for (variant, check, path) in &reports {
+        built
+            .entry((variant.clone(), check.clone()))
+            .or_default()
+            .push(path.clone());
+    }
     let mut placed: Reports = Vec::new();
     let mut fields = BTreeMap::new();
     let mut named = BTreeMap::new();
@@ -674,31 +728,121 @@ pub fn by_field(reports: Reports, failures: Failures, keyed: &Keyed) -> Placed {
                     placed.push(found);
                 }
             }
-            Err(why) => add(&mut named, (variant, check_name(&check)), why),
+            Err(why) => add(&mut named, (variant, entries_name(&[&check])), why),
         }
     }
     let mut statuses: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+    let none = Vec::new();
     for ((variant, check), said) in failures {
         if OWN_CHECKS.contains(&check.as_str()) {
             add(&mut fields, (variant, check), said);
             continue;
         }
-        match keyed.runs(&variant, &check) {
-            None => add(&mut named, (variant, check_name(&check)), said),
-            Some(([], _)) => {
-                let keys = statuses.entry((variant, said)).or_default();
-                if !keys.contains(&check) {
-                    keys.push(check);
-                }
+        let Some((runs, own)) = keyed.runs(&variant, &check) else {
+            add(&mut named, (variant, entries_name(&[&check])), said);
+            continue;
+        };
+        if runs.is_empty() {
+            let keys = statuses.entry((variant, said)).or_default();
+            if !keys.contains(&check) {
+                keys.push(check);
             }
-            Some(([run], _)) if !run.field.is_empty() => {
-                add(&mut fields, (variant, run.field.clone()), said);
+            continue;
+        }
+        let place = |run: &SweepRun| -> (String, String) {
+            if run.field.is_empty() {
+                (variant.clone(), run_name(run))
+            } else {
+                (variant.clone(), run.field.clone())
             }
-            Some((runs, _)) => add(
-                &mut named,
-                (variant, keys_name(&keys_of(runs), &check)),
-                said,
-            ),
+        };
+        let add_to = |found: &mut BTreeMap<_, Vec<String>>,
+                      named: &mut BTreeMap<_, Vec<String>>,
+                      run: &SweepRun,
+                      words: String| {
+            if run.field.is_empty() {
+                add(named, place(run), words);
+            } else {
+                add(found, place(run), words);
+            }
+        };
+
+        // The runs whose reports didn't build, by their paths in its own
+        // file; else, or where every report built, every run.
+        let paths = built
+            .get(&(variant.clone(), check.clone()))
+            .unwrap_or(&none);
+        let mut failed: Vec<&SweepRun> = if own {
+            runs.iter()
+                .filter(|run| !paths.iter().any(|path| is_report(path, &run.report)))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        if failed.is_empty() {
+            failed = runs.iter().collect();
+        }
+        if let [run] = failed.as_slice() {
+            add_to(&mut fields, &mut named, run, said);
+            continue;
+        }
+
+        // Of several, each failed action of the entry's sign-off reports
+        // target the failure of the run that writes its output.
+        let owner = if own {
+            keyed
+                .keys
+                .get(&(variant.clone(), check.clone()))
+                .map(|found| crate::events::canonical(&found.reports))
+                .unwrap_or_default()
+        } else {
+            String::new()
+        };
+        let told = causes.get(&(variant.clone(), check.clone()));
+        let mut untold: Vec<String> = Vec::new();
+        let mut identified: Vec<(&SweepRun, Vec<String>)> = Vec::new();
+        for cause in told.map_or(&[][..], Vec::as_slice) {
+            let run = cause.action.as_ref().and_then(|(label, output)| {
+                (!owner.is_empty() && *label == owner)
+                    .then(|| failed.iter().find(|run| writes(output, &run.report)))
+                    .flatten()
+            });
+            match run {
+                Some(run) => match identified
+                    .iter_mut()
+                    .find(|(found, _)| std::ptr::eq(*found, *run))
+                {
+                    Some((_, words)) => words.push(cause.words.clone()),
+                    None => identified.push((run, vec![cause.words.clone()])),
+                },
+                None => untold.push(cause.words.clone()),
+            }
+        }
+        if told.is_none_or(Vec::is_empty) {
+            untold.push(said);
+        }
+        for (run, words) in &identified {
+            add_to(&mut fields, &mut named, run, words.join("\n"));
+        }
+        if !untold.is_empty() {
+            let mut rest: Vec<&SweepRun> = failed
+                .iter()
+                .copied()
+                .filter(|run| {
+                    !identified
+                        .iter()
+                        .any(|(found, _)| std::ptr::eq(*found, *run))
+                })
+                .collect();
+            if rest.is_empty() {
+                rest = failed.clone();
+            }
+            let words = untold.join("\n");
+            if let [run] = rest.as_slice() {
+                add_to(&mut fields, &mut named, run, words);
+            } else {
+                add(&mut named, (variant.clone(), runs_name(&rest)), words);
+            }
         }
     }
     for ((variant, said), keys) in statuses {
@@ -708,7 +852,7 @@ pub fn by_field(reports: Reports, failures: Failures, keyed: &Keyed) -> Placed {
             .any(|((found, _), words)| *found == variant && words.contains(&said));
         if !told {
             let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
-            add(&mut named, (variant, keys_name(&keys, "")), said);
+            add(&mut named, (variant, entries_name(&keys)), said);
         }
     }
     Placed {
@@ -838,7 +982,7 @@ pub fn pdk_lines(report: &SweepReport) -> Vec<String> {
     vec![
         String::new(),
         "PDK: the sweep's entry of its PDK failed to build, so a check that failed to build is \
-         named by its key, and `volts` holds the voltages to no figure of the block's for its \
+         named by its entry, and `volts` holds the voltages to no figure of the block's for its \
          transients:"
             .to_owned(),
         format!("  {}", crate::render::last_line(&report.pdk_error)),

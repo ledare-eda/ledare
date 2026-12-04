@@ -45,7 +45,7 @@ message SweepReport {
   // Of a sweep of Bazel targets: why its entry of its PDK,
   // `<sweep>_pdk_entry` (`SweepPdk`), failed to build, as its reader read
   // the build's events; empty where it built. The reader then names a check
-  // that failed to build by its key alone, and `volts` holds the voltages to
+  // that failed to build by its entry alone, and `volts` holds the voltages to
   // no figure of the block's for its transients. The table says so under it.
   string pdk_error = 7;
 }
@@ -227,6 +227,10 @@ message SweepKey {
   // sign-off reports is built by one entry of the sweep, a key's entries of
   // one run each, and a failure of an entry is its runs'.
   repeated SweepRun runs = 5;
+  // The label of the sign-off reports target whose runs these are, whose
+  // actions they are: a failed action of it names, by its output, the run
+  // that wrote it, of an entry of several. Empty in `SweepPdk`.
+  string reports = 6;
 }
 
 // A run whose report a sweep's entry of a key builds.

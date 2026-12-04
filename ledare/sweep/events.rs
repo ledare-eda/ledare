@@ -127,8 +127,19 @@ pub struct Read {
     pub reports: Vec<(String, String, PathBuf)>,
     pub entries: Vec<(String, String, PathBuf)>,
     pub failures: BTreeMap<(String, String), String>,
+    pub causes: BTreeMap<(String, String), Vec<Said>>,
     pub errors: BTreeMap<String, String>,
     pub digests: BTreeMap<PathBuf, String>,
+}
+
+/// One cause of an entry's failure, as `failures` joins them: its words, and
+/// of a failed action, its owner's label and its primary output's path, by
+/// which the reader tells the run of an entry of several that wrote it
+/// (`record::by_field`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Said {
+    pub action: Option<(String, String)>,
+    pub words: String,
 }
 
 /// The name of an entry's own file, `<name>.txtpb`, of its label.
@@ -507,6 +518,11 @@ pub fn read(path: &Path, manifest: &SweepManifest) -> Result<Read, Error> {
     }
     let mut sets: HashMap<String, Value> = HashMap::new();
     let mut built: Ordered<(String, String), Vec<String>> = Ordered::new();
+    // Of each entry whose build failed, the named sets of its default
+    // outputs that built, which Bazel names in an incomplete output group: a
+    // run's report that built beside one that failed, and the entry's own
+    // file.
+    let mut partial: Ordered<(String, String), Vec<String>> = Ordered::new();
     let mut causes: Ordered<(String, String), Vec<Cause>> = Ordered::new();
     // Each aborted target's words, by its event's kind, label and
     // configuration id, so that two configurations of one label keep their
@@ -652,8 +668,23 @@ pub fn read(path: &Path, manifest: &SweepManifest) -> Result<Read, Error> {
                 }
                 continue;
             }
-            // Its build failed: the failed actions that it waited on, its
-            // root causes, are its children.
+            // Its build failed: what of its default outputs built, and the
+            // failed actions that it waited on, its root causes, its
+            // children.
+            let ids = partial.setdefault(place, Vec::new);
+            for group in list(completed, "outputGroup")
+                .iter()
+                .filter_map(Value::as_object)
+            {
+                if group.get("name").and_then(Value::as_str) == Some("default") {
+                    ids.extend(
+                        list(group, "fileSets")
+                            .iter()
+                            .filter_map(Value::as_object)
+                            .map(|fileset| string(fileset, "id")),
+                    );
+                }
+            }
             let named = causes.setdefault(place, Vec::new);
             let before = named.len();
             for child in event
@@ -739,6 +770,24 @@ pub fn read(path: &Path, manifest: &SweepManifest) -> Result<Read, Error> {
                 .collect(),
         );
     }
+    // What built of an entry that failed: each readable report, as a run's
+    // that built beside a run that failed, and its own file, which names its
+    // runs; why another can't be read is its build's failure already.
+    let mut partly_built: HashSet<(String, String)> = HashSet::new();
+    for (place, ids) in &partial.entries {
+        if ids.is_empty() || place.1 == PARAMETERS || built.contains(place) {
+            continue;
+        }
+        let own = own_name(&labels[place]);
+        for (path, _) in located_reports(&sets, ids).0 {
+            if path.file_name().and_then(|name| name.to_str()) != Some(own.as_str()) {
+                reports.push((place.0.clone(), place.1.clone(), path));
+                partly_built.insert(place.clone());
+            } else if place.0.is_empty() || is_status(&path).is_ok() {
+                owned.push((place.0.clone(), place.1.clone(), path));
+            }
+        }
+    }
     for (place, (reason, description)) in &stopped.entries {
         let analysed = causes.get(place).is_some_and(|named| {
             named
@@ -817,8 +866,14 @@ pub fn read(path: &Path, manifest: &SweepManifest) -> Result<Read, Error> {
     let built_variants: HashSet<&String> = built
         .entries
         .iter()
-        .filter(|(place, _)| !NOT_REPORTS.contains(&place.1.as_str()) && !statuses.contains(place))
-        .map(|((variant, _), _)| variant)
+        .map(|(place, _)| place)
+        .filter(|place| !NOT_REPORTS.contains(&place.1.as_str()) && !statuses.contains(place))
+        .chain(
+            partly_built
+                .iter()
+                .filter(|place| !NOT_REPORTS.contains(&place.1.as_str())),
+        )
+        .map(|(variant, _)| variant)
         .collect();
     let whole: HashSet<&String> = causes
         .entries
@@ -827,9 +882,11 @@ pub fn read(path: &Path, manifest: &SweepManifest) -> Result<Read, Error> {
         .filter(|variant| !built_variants.contains(variant))
         .collect();
     let mut failures = BTreeMap::new();
+    let mut each = BTreeMap::new();
     let mut errors: Ordered<String, Vec<String>> = Ordered::new();
     for ((variant, check), named) in &causes.entries {
         let mut mine = Vec::new();
+        let mut told: Vec<Said> = Vec::new();
         for cause in named {
             let owner = match cause {
                 Cause::Analysis(_, label, _) | Cause::Action(label, _, _) => own.get(label),
@@ -842,11 +899,20 @@ pub fn read(path: &Path, manifest: &SweepManifest) -> Result<Read, Error> {
                     found.push(words);
                 }
             } else {
-                mine.push(said(cause));
+                let words = said(cause);
+                told.push(Said {
+                    action: match cause {
+                        Cause::Action(label, output, _) => Some((label.clone(), output.clone())),
+                        _ => None,
+                    },
+                    words: words.clone(),
+                });
+                mine.push(words);
             }
         }
         if !mine.is_empty() {
             failures.insert((variant.clone(), check.clone()), mine.join("\n"));
+            each.insert((variant.clone(), check.clone()), told);
         }
     }
     Ok(Read {
@@ -854,6 +920,7 @@ pub fn read(path: &Path, manifest: &SweepManifest) -> Result<Read, Error> {
         entries: owned,
         digests,
         failures,
+        causes: each,
         errors: errors
             .entries
             .into_iter()

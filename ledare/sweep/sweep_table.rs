@@ -426,6 +426,7 @@ pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
     }
     let mut variants = args.variants.clone();
     let mut failures = BTreeMap::new();
+    let mut causes = BTreeMap::new();
     let mut errors = BTreeMap::new();
     let mut digests = BTreeMap::new();
     let mut estimate_paths: Vec<PathBuf> = args
@@ -458,6 +459,7 @@ pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
         reports.extend(found.reports);
         entries.extend(found.entries);
         failures = found.failures;
+        causes = found.causes;
         errors = found.errors;
         digests = found.digests;
         // The sweep's own estimates' and its PDK's entries' failures, apart
@@ -498,7 +500,7 @@ pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
         }
     }
     let keyed = record::Keyed::read(&entries)?;
-    let placed = record::by_field(variant_reports, failures, &keyed);
+    let placed = record::by_field(variant_reports, failures, &causes, &keyed);
     let children = args
         .children
         .iter()
