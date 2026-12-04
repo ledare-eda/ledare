@@ -25,6 +25,12 @@ load(
     _validate_pdk_checks_and_pools = "validate_pdk_checks_and_pools",
     _write_pdk_list = "write_pdk_list",
 )
+load(
+    "//ledare:pdk_tools.bzl",
+    _PdkLayoutToolInfo = "PdkLayoutToolInfo",
+    _ledare_layout_tool = "ledare_layout_tool",
+    _validate_pdk_layout_tool = "validate_pdk_layout_tool",
+)
 load("//ledare:runfiles.bzl", "rlocationpath")
 load("//ledare/pdk:answers.bzl", "ANSWERS")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
@@ -32,12 +38,15 @@ load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_ac
 visibility("public")
 
 # Re-exported so a PDK package can load `ledare_pdk`, `ledare_check`,
-# `ledare_check_tool` and `ledare_pool` from `//ledare:pdk.bzl`.
+# `ledare_check_tool`, `ledare_pool` and `ledare_layout_tool` from
+# `//ledare:pdk.bzl`.
 PdkCheckInfo = _PdkCheckInfo
 PdkCheckToolInfo = _PdkCheckToolInfo
+PdkLayoutToolInfo = _PdkLayoutToolInfo
 PdkPoolInfo = _PdkPoolInfo
 ledare_check = _ledare_check
 ledare_check_tool = _ledare_check_tool
+ledare_layout_tool = _ledare_layout_tool
 ledare_pool = _ledare_pool
 
 _LEDARE_REPO = Label("//ledare:internal").repo_name
@@ -51,7 +60,8 @@ PdkInfo = provider(
         "descriptor": "Compiled `ledare.Pdk` `.binpb` File.",
         "estimate_read_files": "Dict from estimate name to its `_read.binpb` File.",
         "estimates": "Sorted list of estimate names (keys of `ESTIMATES`) that this PDK has.",
-        "fill_files": "Depset of Files for the PDK's fill generator.",
+        "extraction": "Optional `PdkLayoutToolInfo` (`kind == \"extraction\"`) for parasitic layout extraction, or None.",
+        "fill": "Optional `PdkLayoutToolInfo` (`kind == \"fill\"`) for layout fill and mirrored-fill counting, or None.",
         "guideline_matching_rules": "Sorted list of matching rule names whose published basis is a guideline on this PDK.",
         "installed": "List of `struct(label = <str>, files = <depset of Files>)` for the PDK's installed tree and copies of its models, which `no_dependency_test` forbids from check programs.",
         "invariant_left_out": "Dict from Ledare invariant key (such as `\"matching\"`) to list of `struct(what, reason, guideline)` omissions.",
@@ -59,12 +69,12 @@ PdkInfo = provider(
         "layer_properties": "Depset of Files for KLayout layer properties (`.lyp` and root marker).",
         "layer_properties_file": "The PDK's KLayout layer properties (`.lyp`) File, or None.",
         "list": "Compiled `ledare.PdkList` `.binpb` File for this PDK's checks and pools.",
+        "lvs": "Optional `PdkLayoutToolInfo` (`kind == \"lvs\"`) for layout-versus-schematic verification, or None.",
         "manifest": "Compiled `ledare.PdkManifest` `.binpb` File with `EXEC_PATH` paths for build actions.",
         "mismatch_models": "Directory File of Ledare's mismatch copy of the PDK's models, or None.",
         "model_bins": "Compiled `ledare.ModelBins` `.binpb` File, or None.",
         "models": "Directory File of Ledare's copy of the PDK's models, or None.",
         "name": "The PDK's short name (`pdk_name`, defaulting to the target's name), held equal to the descriptor's `name` field by a validation action.",
-        "physical_verification": "Depset of Files for Magic/netgen extraction and LVS.",
         "pools": "List of `PdkPoolInfo` providers in the order declared on `ledare_pdk.pools`.",
         "root": "The PDK's `PDK_ROOT` marker File, or None.",
         "runfiles_manifest": "Compiled `ledare.PdkManifest` `.binpb` File with `RLOCATION_PATH` paths for tests and `bazel run` binaries.",
@@ -308,6 +318,10 @@ def _ledare_pdk_impl(ctx):
 
     layer_properties_file = _layer_properties_file(ctx)
 
+    extraction = _validate_pdk_layout_tool(ctx, "extraction", ctx.attr.extraction, "extraction")
+    lvs = _validate_pdk_layout_tool(ctx, "lvs", ctx.attr.lvs, "lvs")
+    fill = _validate_pdk_layout_tool(ctx, "fill", ctx.attr.fill, "fill")
+
     checks = [target[_PdkCheckInfo] for target in ctx.attr.checks]
     pools = [target[_PdkPoolInfo] for target in ctx.attr.pools]
     _validate_pdk_checks_and_pools(ctx, checks, pools, estimates)
@@ -384,7 +398,8 @@ def _ledare_pdk_impl(ctx):
             descriptor = descriptor,
             estimate_read_files = estimate_read_files,
             estimates = estimates,
-            fill_files = depset(ctx.files.fill_files),
+            extraction = extraction,
+            fill = fill,
             guideline_matching_rules = guideline_matching_rules,
             installed = installed,
             invariant_left_out = invariant_left_out,
@@ -392,12 +407,12 @@ def _ledare_pdk_impl(ctx):
             layer_properties = depset(ctx.files.layer_properties),
             layer_properties_file = layer_properties_file,
             list = pdk_list,
+            lvs = lvs,
             manifest = manifest,
             mismatch_models = ctx.file.mismatch_models,
             model_bins = ctx.file.model_bins,
             models = ctx.file.models,
             name = pdk_name,
-            physical_verification = depset(ctx.files.physical_verification),
             pools = pools,
             root = ctx.file.root,
             runfiles_manifest = runfiles_manifest,
@@ -441,9 +456,13 @@ PDK's files, models, answers, estimates and guideline basis through `PdkInfo`.
         "estimates": attr.string_list(
             doc = "Names of estimates (keys of `ESTIMATES`) that this PDK has. Inferred from `estimate_read_files` when omitted.",
         ),
-        "fill_files": attr.label_list(
-            allow_files = True,
-            doc = "Files for the PDK's fill generator.",
+        "extraction": attr.label(
+            providers = [_PdkLayoutToolInfo],
+            doc = "Optional parasitic extraction layout tool (`ledare_layout_tool` with `kind = \"extraction\"`).",
+        ),
+        "fill": attr.label(
+            providers = [_PdkLayoutToolInfo],
+            doc = "Optional layout fill tool (`ledare_layout_tool` with `kind = \"fill\"`).",
         ),
         "guideline_matching_rules": attr.string_list(
             doc = "Matching rule names whose published basis is a guideline on this PDK.",
@@ -458,6 +477,10 @@ PDK's files, models, answers, estimates and guideline basis through `PdkInfo`.
 file, which the manifest names, and the PDK's `PDK_ROOT` marker, which the GDS
 view still reads. A group of several `.lyp` files, such as a default and a debug
 palette, is refused; pass the default alone.""",
+        ),
+        "lvs": attr.label(
+            providers = [_PdkLayoutToolInfo],
+            doc = "Optional LVS layout tool (`ledare_layout_tool` with `kind = \"lvs\"`).",
         ),
         "matching_left_out": attr.string_dict(
             doc = "Rule-level omissions shown on Ledare's `matching` invariant line in the sign-off table, mapping subject (`what`) to rest of sentence (`reason`).",
@@ -479,10 +502,6 @@ palette, is refused; pass the default alone.""",
         ),
         "pdk_name": attr.string(
             doc = "The PDK's short name. Defaults to the target's name (`ctx.label.name`).",
-        ),
-        "physical_verification": attr.label_list(
-            allow_files = True,
-            doc = "Magic and netgen setup files for extraction and LVS.",
         ),
         "pools": attr.label_list(
             providers = [_PdkPoolInfo],

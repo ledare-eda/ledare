@@ -719,3 +719,215 @@ block_with_pdk = rule(
         "pdk": attr.label(mandatory = True, providers = [PdkInfo]),
     },
 )
+
+def _check_exec_executable(errors, what, files_to_run, expected_file):
+    if files_to_run == None or files_to_run.executable == None:
+        errors.append("%s must set executable (expected %s)" % (what, expected_file.owner))
+        return
+    actual = files_to_run.executable
+    if (
+        actual.owner != expected_file.owner or
+        actual.short_path != expected_file.short_path or
+        actual.path != expected_file.path
+    ):
+        errors.append(
+            "%s executable mismatch: got %s (%s), expected %s (%s)" % (
+                what,
+                actual.owner,
+                actual.path,
+                expected_file.owner,
+                expected_file.path,
+            ),
+        )
+
+def _pdk_layout_tools_agreement_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    info = target[PdkInfo]
+    errors = []
+
+    expected_extraction_files = sorted({f.short_path: True for f in ctx.files.expected_extraction_files}.keys())
+    expected_lvs_files = sorted({f.short_path: True for f in ctx.files.expected_lvs_files}.keys())
+    expected_fill_files = sorted({f.short_path: True for f in ctx.files.expected_fill_files}.keys())
+
+    # Forbidden PDK files (whole installed tree and model copies, excluding
+    # the files explicitly allowed for these layout tools), mirroring
+    # `//ledare/layout:physical_verification_pdk_files_test`.
+    allowed_paths = {
+        path: True
+        for path in expected_extraction_files + expected_lvs_files + expected_fill_files
+    }
+    forbidden_paths = {}
+    for group in info.installed:
+        for f in group.files.to_list():
+            if f.short_path not in allowed_paths:
+                forbidden_paths[f.short_path] = group.label
+
+    if info.extraction == None:
+        errors.append("PdkInfo.extraction must be set")
+    else:
+        ext = info.extraction
+        _check_eq(errors, "extraction.kind", "extraction", ext.kind)
+        _check_eq(errors, "extraction.mnemonic", "LedareExtract", ext.mnemonic)
+        _check_eq(errors, "extraction.progress_message", "Extracting the layout of %{label}", ext.progress_message)
+        _check_eq(errors, "extraction.mirrored_program", None, ext.mirrored_program)
+        _check_eq(errors, "extraction.mirrored_mnemonic", "", ext.mirrored_mnemonic)
+        _check_eq(errors, "extraction.mirrored_progress_message", "", ext.mirrored_progress_message)
+        _check_exec_executable(errors, "extraction.program", ext.program, ctx.executable._expected_extract)
+        _check_eq(errors, "extraction.tools keys", ["magic"], sorted(ext.tools.keys()))
+        if "magic" in ext.tools:
+            _check_exec_executable(errors, "extraction.tools[magic]", ext.tools["magic"], ctx.executable._expected_magic)
+        ext_files = sorted({f.short_path: True for f in ext.files.to_list()}.keys())
+        _check_eq(errors, "extraction.files", expected_extraction_files, ext_files)
+        _check_eq(errors, "extraction.config", [], [f.short_path for f in ext.config.to_list()])
+        for path in ext_files:
+            if path in forbidden_paths:
+                errors.append("extraction.files carries forbidden %s (%s)" % (forbidden_paths[path], path))
+
+    if info.lvs == None:
+        errors.append("PdkInfo.lvs must be set")
+    else:
+        lvs = info.lvs
+        _check_eq(errors, "lvs.kind", "lvs", lvs.kind)
+        _check_eq(errors, "lvs.mnemonic", "LedareLvs", lvs.mnemonic)
+        _check_eq(errors, "lvs.progress_message", "Comparing the layout of %{label} with its schematic", lvs.progress_message)
+        _check_eq(errors, "lvs.mirrored_program", None, lvs.mirrored_program)
+        _check_eq(errors, "lvs.mirrored_mnemonic", "", lvs.mirrored_mnemonic)
+        _check_eq(errors, "lvs.mirrored_progress_message", "", lvs.mirrored_progress_message)
+        _check_exec_executable(errors, "lvs.program", lvs.program, ctx.executable._expected_lvs)
+        _check_eq(errors, "lvs.tools keys", ["magic", "netgen"], sorted(lvs.tools.keys()))
+        if "magic" in lvs.tools:
+            _check_exec_executable(errors, "lvs.tools[magic]", lvs.tools["magic"], ctx.executable._expected_magic)
+        if "netgen" in lvs.tools:
+            _check_exec_executable(errors, "lvs.tools[netgen]", lvs.tools["netgen"], ctx.executable._expected_netgen)
+        lvs_files = sorted({f.short_path: True for f in lvs.files.to_list()}.keys())
+        _check_eq(errors, "lvs.files", expected_lvs_files, lvs_files)
+        _check_eq(errors, "lvs.config", [], [f.short_path for f in lvs.config.to_list()])
+        for path in lvs_files:
+            if path in forbidden_paths:
+                errors.append("lvs.files carries forbidden %s (%s)" % (forbidden_paths[path], path))
+
+    if info.fill == None:
+        errors.append("PdkInfo.fill must be set")
+    else:
+        fill = info.fill
+        _check_eq(errors, "fill.kind", "fill", fill.kind)
+        _check_eq(errors, "fill.mnemonic", "LedareFill", fill.mnemonic)
+        _check_eq(errors, "fill.progress_message", "Filling the layout of %{label} with its PDK's fill", fill.progress_message)
+        _check_eq(errors, "fill.mirrored_mnemonic", "LedareFillMirrored", fill.mirrored_mnemonic)
+        _check_eq(errors, "fill.mirrored_progress_message", "Counting mirrored-across-middle fill of %{label}", fill.mirrored_progress_message)
+        _check_exec_executable(errors, "fill.program", fill.program, ctx.executable._expected_fill)
+        _check_exec_executable(errors, "fill.mirrored_program", fill.mirrored_program, ctx.executable._expected_fill_mirrored)
+        _check_eq(errors, "fill.tools keys", ["klayout", "magic"], sorted(fill.tools.keys()))
+        if "klayout" in fill.tools:
+            _check_exec_executable(errors, "fill.tools[klayout]", fill.tools["klayout"], ctx.executable._expected_klayout)
+        if "magic" in fill.tools:
+            _check_exec_executable(errors, "fill.tools[magic]", fill.tools["magic"], ctx.executable._expected_magic)
+        fill_files = sorted({f.short_path: True for f in fill.files.to_list()}.keys())
+        _check_eq(errors, "fill.files", expected_fill_files, fill_files)
+        _check_eq(errors, "fill.config", [], [f.short_path for f in fill.config.to_list()])
+        for path in fill_files:
+            if path in forbidden_paths:
+                errors.append("fill.files carries forbidden %s (%s)" % (forbidden_paths[path], path))
+
+    asserts.equals(env, [], errors, "layout tools agreement errors:\n" + "\n".join(errors))
+    return analysistest.end(env)
+
+pdk_layout_tools_agreement_test = analysistest.make(
+    _pdk_layout_tools_agreement_impl,
+    attrs = {
+        "expected_extraction_files": attr.label_list(allow_files = True, mandatory = True),
+        "expected_fill_files": attr.label_list(allow_files = True, mandatory = True),
+        "expected_lvs_files": attr.label_list(allow_files = True, mandatory = True),
+        "_expected_extract": attr.label(
+            cfg = "exec",
+            default = "//ledare/layout/extraction:extract_program",
+            executable = True,
+        ),
+        "_expected_fill": attr.label(
+            cfg = "exec",
+            default = "//ledare/layout/fill:fill_program",
+            executable = True,
+        ),
+        "_expected_fill_mirrored": attr.label(
+            cfg = "exec",
+            default = "//ledare/layout/fill:fill_mirrored_program",
+            executable = True,
+        ),
+        "_expected_klayout": attr.label(
+            cfg = "exec",
+            default = "//third_party/klayout:strmrun",
+            executable = True,
+        ),
+        "_expected_lvs": attr.label(
+            cfg = "exec",
+            default = "//ledare/signoff/lvs:lvs_program",
+            executable = True,
+        ),
+        "_expected_magic": attr.label(
+            cfg = "exec",
+            default = "//third_party/magic",
+            executable = True,
+        ),
+        "_expected_netgen": attr.label(
+            cfg = "exec",
+            default = "//tools/netgen",
+            executable = True,
+        ),
+    },
+)
+
+def _layout_tool_action_impl(ctx):
+    env = analysistest.begin(ctx)
+    actions = analysistest.target_actions(env)
+    matched = [a for a in actions if a.mnemonic == ctx.attr.mnemonic]
+    asserts.equals(
+        env,
+        1,
+        len(matched),
+        "expected one %s action, got %d (%s)" % (
+            ctx.attr.mnemonic,
+            len(matched),
+            [a.mnemonic for a in actions],
+        ),
+    )
+    if len(matched) == 1:
+        action = matched[0]
+        asserts.equals(
+            env,
+            ctx.executable.expected_program.path,
+            action.argv[0],
+            "%s should execute %s" % (ctx.attr.mnemonic, ctx.executable.expected_program.path),
+        )
+        for flag, tool_target in sorted(ctx.attr.expected_tool_flags.items()):
+            expected_arg = flag + "=" + tool_target[DefaultInfo].files_to_run.executable.path
+            asserts.true(
+                env,
+                expected_arg in action.argv,
+                "%s argv %s should contain %s" % (ctx.attr.mnemonic, action.argv, expected_arg),
+            )
+        inputs = {f.short_path: True for f in action.inputs.to_list()}
+        for f in ctx.files.expected_inputs:
+            asserts.true(
+                env,
+                f.short_path in inputs,
+                "%s inputs should contain %s" % (ctx.attr.mnemonic, f.short_path),
+            )
+        for f in ctx.files.forbidden_inputs:
+            asserts.false(
+                env,
+                f.short_path in inputs,
+                "%s inputs must not contain %s" % (ctx.attr.mnemonic, f.short_path),
+            )
+    return analysistest.end(env)
+
+layout_tool_action_test = analysistest.make(
+    _layout_tool_action_impl,
+    attrs = {
+        "expected_inputs": attr.label_list(allow_files = True),
+        "expected_program": attr.label(cfg = "exec", executable = True, mandatory = True),
+        "expected_tool_flags": attr.string_keyed_label_dict(cfg = "exec"),
+        "forbidden_inputs": attr.label_list(allow_files = True),
+        "mnemonic": attr.string(mandatory = True),
+    },
+)

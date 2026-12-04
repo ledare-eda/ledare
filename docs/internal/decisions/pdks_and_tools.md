@@ -464,21 +464,50 @@ fix (prevents checking individual commits and proposed fixes); changing the Ciel
 pin to select a primitive revision (also moves open_pdks and other upstream
 inputs).
 
+**A PDK names its layout tools: extraction, LVS and fill are `PdkInfo` fields,
+each a configured tool of a closed kind (proposals/pdk_packages.md, step 3.1).**
+`ledare_layout_tool` and `PdkLayoutToolInfo` (`ledare/pdk_tools.bzl`,
+re-exported from `ledare/pdk.bzl`) declare a layout tool closed by `kind`
+(`extraction`, `lvs`, or `fill`), carrying `program` (and `mirrored_program` for
+`fill`), `tools` (`magic`, `netgen`, `klayout`, each `cfg = "exec"`), `files`
+(the PDK files the tool reads), `config` (empty until each tool reads its own
+configuration), and action mnemonics and progress messages. `ledare_pdk` takes
+optional `extraction`, `lvs`, and `fill` attributes—validating each target's
+`kind` at analysis—and exposes them on `PdkInfo` in place of the removed
+`physical_verification` and `fill_files` fields; a circuit-only PDK needs none,
+while `block_layout`, `layout_lvs`, and `layout_extraction` fail at analysis
+naming the PDK and missing kind if their tool is unset. Thin toolbox macros
+(`magic_extraction` in `ledare/toolbox/extraction/defs.bzl`, `netgen_lvs` in
+`ledare/toolbox/lvs/defs.bzl`, and `pdk_fill` in `ledare/toolbox/fill/defs.bzl`)
+default to public aliases of today's executables so executable paths, command
+lines, inputs, outputs, and `actionKey`s remain unchanged while removing every
+private tool attribute from `ledare/layout/layout.bzl`. *Rejected:* keeping
+private fixed tool attributes on the layout rules (couples the framework to
+toolbox targets and prevents a PDK from naming its own tools); Bazel toolchain
+resolution (`proposals/pdk_packages.md`, decision 1: `ledare_pdk` returning
+`PdkInfo` supports per-target multi-PDK builds without global flags); defining
+an open layout-tool CLI interface in step 3.1 (today's three programs have
+distinct command lines, and keeping them unchanged avoids reruns until each tool
+moves onto its own configuration).
+
 **DRC, LVS and extraction depend on the PDK's files that their tools read, not
 on the PDK's whole tree, nor on Ledare's copies of its models.** DRC reads the
 package's deck configuration and, of the PDK's files, KLayout's decks and
 Magic's setup, which the DRC package names (`//third_party/drc:resources`),
-while extraction and LVS read Ledare's descriptor and Magic's and netgen's
-setup, which `//pdks/<pdk>:<pdk>_physical_verification` holds (`<variant>_magic`
-and `<variant>_netgen` in third_party/pdk/ciel.bzl), with the parasitic
-extraction's patched copy of the tech file (`<variant>_magic_extraction`;
-signoff.md, "The parasitic extraction reads a copy of a PDK's Magic tech file,
-..."); none reads Ledare's model copies. Magic's rc file adds the PDK's
-libraries' layouts to its search path, which Magic never opens, as it reads
-every cell of a layout from its GDS. What simulates in its process, as tests and
-sweeps do, carries `<pdk>_physical_verification` through `:<pdk>`, so that its
-files are in each of their sandboxes and runfiles trees, and the checks'
-planning and reports the descriptor alone (netlists_and_simulation.md, "A spec
+while extraction, LVS and fill take their PDK files from the PDK's configured
+layout tool targets (`//pdks/<pdk>:extraction`, `:lvs`, `:fill`, exposed on
+`PdkInfo.{extraction,lvs,fill}.files`): Magic's and netgen's setup
+(`<variant>_magic` and `<variant>_netgen` in third_party/pdk/ciel.bzl) with the
+parasitic extraction's patched copy of the tech file
+(`<variant>_magic_extraction`; signoff.md, "The parasitic extraction reads a
+copy of a PDK's Magic tech file, ...") for extraction and LVS, and the PDK's
+fill generator files (`<variant>_magic` or `<variant>_klayout_fill`) for fill;
+none reads Ledare's model copies. Magic's rc file adds the PDK's libraries'
+layouts to its search path, which Magic never opens, as it reads every cell of a
+layout from its GDS. Test targets that invoke tools directly still carry the
+`testonly` `//pdks/<pdk>:<pdk>_physical_verification` and `<pdk>_fill_files`
+libraries (and `<pdk>_library` for simulating tests), while the checks' planning
+and reports read the descriptor alone (netlists_and_simulation.md, "A spec
 check's simulations and reports are rules ..."); a test that reads the PDK's own
 models depends on `<pdk>_model_sources`, and one that runs the PDK's KLayout LVS
 deck on what Ledare draws, `<pdk>_klayout_lvs` (GF180MCU's gf180mcu.lvs and
@@ -492,14 +521,17 @@ compares the top cell's pins (third_party/pdk/sky130_klayout_lvs_top_pins.patch;
 signoff.md, "The devices that Ledare draws ...").
 `//ledare/layout:physical_verification_pdk_files_test` holds that DRC's, LVS's
 and the extraction's programs carry nothing else of a PDK's tree, nor a copy of
-the models, and each block's `name_check_imports_test` that the programs of its
-checks carry no PDK file at all, both judged at analysis. The DRC tests read the
-PDK's answers from `//pdks/<pdk>:<pdk>_signoff` ("A sign-off answer is in a file
-that only its readers load, ..."), and `:<pdk>` adds the copies for what
-simulates, so that a change to the copies reruns no block's DRC, LVS or
-extraction, as it reran every one on both PDKs while `:<pdk>` held them (commit
-69ae9a662). *Rejected:* one target with the copies (every change to them reruns
-every layout's checks); the PDK's tree but KLayout's technology files, as
+the models, `//ledare/tests/pdk_packages_test:<pdk>_layout_tools_agreement_test`
+holds that each PDK's `:extraction`, `:lvs`, and `:fill` tool targets carry only
+their expected files and nothing else of the installed tree or model copies, and
+each block's `name_check_imports_test` that the programs of its checks carry no
+PDK file at all, all judged at analysis. The DRC tests read the PDK's answers
+from `//pdks/<pdk>:<pdk>_signoff` ("A sign-off answer is in a file that only its
+readers load, ..."), and `:<pdk>_library` adds the copies for what simulates, so
+that a change to the copies reruns no block's DRC, LVS or extraction, as it
+reran every one on both PDKs while `:<pdk>` held them (commit 69ae9a662).
+*Rejected:* one target with the copies (every change to them reruns every
+layout's checks); the PDK's tree but KLayout's technology files, as
 `<pdk>_physical_verification` and the DRC package held it (sky130A's 2,792
 files, of which 45 are Magic's and netgen's setup: the rest, which none of them
 opens, xschem's symbols, the libraries' Magic layouts and LibreLane's files

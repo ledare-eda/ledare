@@ -17,9 +17,10 @@ load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:layout_check_test.bzl", "check_arguments_test")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_pdk", "ledare_variant", "ledare_verification", "rules_for_tests")
-load("//ledare:pdk.bzl", "ledare_check", "ledare_check_tool", "ledare_pool")
+load("//ledare:pdk.bzl", "ledare_check", "ledare_check_tool", "ledare_layout_tool", "ledare_pool")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:values.bzl", "ledare_values")
+load("//ledare/layout:layout.bzl", "block_layout", "layout_extraction", "layout_lvs")
 load("//ledare/pdk:answers.bzl", "ANSWERS")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//ledare/tests:pdks.bzl", "PDKS", "PDK_ESTIMATES", "PDK_TARGETS")
@@ -30,7 +31,9 @@ load(
     ":pdk_packages_test.bzl",
     "block_with_pdk",
     "checks_metadata_file",
+    "layout_tool_action_test",
     "pdk_default_runfiles_test",
+    "pdk_layout_tools_agreement_test",
     "pdk_list_provider_test",
     "pdk_render_runfiles_test",
     "pdk_tools_agreement_rejects_swapped_planners_test",
@@ -2003,23 +2006,16 @@ ledare_pdk(
         name: "//pdks/sky130A:sky130A_%s_read.binpb" % name
         for name in PDK_ESTIMATES["sky130A"]
     },
-    fill_files = [
-        "@sky130//:PDK_ROOT",
-        "@sky130//:sky130A_magic",
-    ],
+    extraction = "//pdks/sky130A:extraction",
+    fill = "//pdks/sky130A:fill",
     guideline_matching_rules = [],
     installed = ["@sky130//:sky130A"],
     layer_properties = ["//pdks/sky130A:sky130A_klayout_layer_files"],
+    lvs = "//pdks/sky130A:lvs",
     mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
     model_bins = "//pdks/sky130A:sky130A_model_bins_binpb",
     models = "//pdks/sky130A:sky130A_models",
     pdk_name = "sky130A",
-    physical_verification = [
-        "@sky130//:PDK_ROOT",
-        "@sky130//:sky130A_magic",
-        "@sky130//:sky130A_magic_extraction",
-        "@sky130//:sky130A_netgen",
-    ],
     pools = [
         "//pdks/sky130A:electromigration_pool",
         "//pdks/sky130A:channel_pool",
@@ -2306,23 +2302,16 @@ _RUNS_FIXTURE_CHECKS = {
             estimate: "//pdks/sky130A:sky130A_%s_read.binpb" % estimate
             for estimate in PDK_ESTIMATES["sky130A"]
         },
-        fill_files = [
-            "@sky130//:PDK_ROOT",
-            "@sky130//:sky130A_magic",
-        ],
+        extraction = "//pdks/sky130A:extraction",
+        fill = "//pdks/sky130A:fill",
         guideline_matching_rules = [],
         installed = ["@sky130//:sky130A"],
         layer_properties = ["//pdks/sky130A:sky130A_klayout_layer_files"],
+        lvs = "//pdks/sky130A:lvs",
         mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
         model_bins = "//pdks/sky130A:sky130A_model_bins_binpb",
         models = "//pdks/sky130A:sky130A_models",
         pdk_name = "sky130A",
-        physical_verification = [
-            "@sky130//:PDK_ROOT",
-            "@sky130//:sky130A_magic",
-            "@sky130//:sky130A_magic_extraction",
-            "@sky130//:sky130A_netgen",
-        ],
         pools = [
             "//pdks/sky130A:electromigration_pool",
             "//pdks/sky130A:channel_pool",
@@ -2615,23 +2604,16 @@ ledare_pdk(
         estimate: "//pdks/sky130A:sky130A_%s_read.binpb" % estimate
         for estimate in PDK_ESTIMATES["sky130A"]
     },
-    fill_files = [
-        "@sky130//:PDK_ROOT",
-        "@sky130//:sky130A_magic",
-    ],
+    extraction = "//pdks/sky130A:extraction",
+    fill = "//pdks/sky130A:fill",
     guideline_matching_rules = [],
     installed = ["@sky130//:sky130A"],
     layer_properties = ["//pdks/sky130A:sky130A_klayout_layer_files"],
+    lvs = "//pdks/sky130A:lvs",
     mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
     model_bins = "//pdks/sky130A:sky130A_model_bins_binpb",
     models = "//pdks/sky130A:sky130A_models",
     pdk_name = "sky130A",
-    physical_verification = [
-        "@sky130//:PDK_ROOT",
-        "@sky130//:sky130A_magic",
-        "@sky130//:sky130A_magic_extraction",
-        "@sky130//:sky130A_netgen",
-    ],
     pools = [
         "//pdks/sky130A:electromigration_pool",
         "//pdks/sky130A:channel_pool",
@@ -2777,6 +2759,517 @@ rust_test(
         "@crates//:roxmltree",
         "@rules_rust//rust/runfiles",
     ],
+)
+
+# 16. Step 3.1: `ledare_layout_tool`, `PdkLayoutToolInfo`, `PdkInfo`'s
+# `extraction`, `lvs` and `fill`, real-PDK agreement (including forbidden PDK
+# file checks mirroring `physical_verification_pdk_files_test`), custom-tool
+# action wiring, and missing-tool / misconfigured-tool refusals at analysis.
+pdk_layout_tools_agreement_test(
+    name = "sky130A_layout_tools_agreement_test",
+    expected_extraction_files = [
+        "@sky130//:PDK_ROOT",
+        "@sky130//:sky130A_magic",
+        "@sky130//:sky130A_magic_extraction",
+        "@sky130//:sky130A_netgen",
+    ],
+    expected_fill_files = [
+        "@sky130//:PDK_ROOT",
+        "@sky130//:sky130A_magic",
+    ],
+    expected_lvs_files = [
+        "@sky130//:PDK_ROOT",
+        "@sky130//:sky130A_magic",
+        "@sky130//:sky130A_magic_extraction",
+        "@sky130//:sky130A_netgen",
+    ],
+    target_under_test = "//pdks/sky130A",
+)
+
+pdk_layout_tools_agreement_test(
+    name = "gf180mcuD_layout_tools_agreement_test",
+    expected_extraction_files = [
+        "@gf180mcu//:PDK_ROOT",
+        "@gf180mcu//:gf180mcuD_magic",
+        "@gf180mcu//:gf180mcuD_magic_extraction",
+        "@gf180mcu//:gf180mcuD_netgen",
+    ],
+    expected_fill_files = [
+        "@gf180mcu//:PDK_ROOT",
+        "@gf180mcu//:gf180mcuD_klayout_fill",
+    ],
+    expected_lvs_files = [
+        "@gf180mcu//:PDK_ROOT",
+        "@gf180mcu//:gf180mcuD_magic",
+        "@gf180mcu//:gf180mcuD_magic_extraction",
+        "@gf180mcu//:gf180mcuD_netgen",
+    ],
+    target_under_test = "//pdks/gf180mcuD",
+)
+
+[
+    py_binary(
+        name = bin_name,
+        srcs = ["dummy.py"],
+        main = "dummy.py",
+        python_version = PYTHON_VERSION,
+        tags = ["manual"],
+    )
+    for bin_name in (
+        "fixture_extract_bin",
+        "fixture_fill_bin",
+        "fixture_fill_mirrored_bin",
+        "fixture_klayout_bin",
+        "fixture_lvs_bin",
+        "fixture_magic_bin",
+        "fixture_netgen_bin",
+    )
+]
+
+ledare_layout_tool(
+    name = "custom_extraction_tool",
+    config = ["child.bench"],
+    files = ["child.spec"],
+    kind = "extraction",
+    mnemonic = "FixtureExtract",
+    program = ":fixture_extract_bin",
+    tags = ["manual"],
+    tools = {"magic": ":fixture_magic_bin"},
+)
+
+ledare_layout_tool(
+    name = "custom_lvs_tool",
+    config = ["child.bench"],
+    files = ["parent.proto"],
+    kind = "lvs",
+    mnemonic = "FixtureLvs",
+    program = ":fixture_lvs_bin",
+    tags = ["manual"],
+    tools = {
+        "magic": ":fixture_magic_bin",
+        "netgen": ":fixture_netgen_bin",
+    },
+)
+
+ledare_layout_tool(
+    name = "custom_fill_tool",
+    config = ["child.bench"],
+    files = ["parameters.txtpb"],
+    kind = "fill",
+    mirrored_mnemonic = "FixtureFillMirrored",
+    mirrored_program = ":fixture_fill_mirrored_bin",
+    mnemonic = "FixtureFill",
+    program = ":fixture_fill_bin",
+    tags = ["manual"],
+    tools = {
+        "klayout": ":fixture_klayout_bin",
+        "magic": ":fixture_magic_bin",
+    },
+)
+
+ledare_pdk(
+    name = "custom_layout_tools_pdk",
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    extraction = ":custom_extraction_tool",
+    fill = ":custom_fill_tool",
+    lvs = ":custom_lvs_tool",
+    pdk_name = "sky130A",
+    tags = ["manual"],
+)
+
+block_with_pdk(
+    name = "custom_layout_tools_block",
+    block = ":omitted_hazard_block_library",
+    pdk = ":custom_layout_tools_pdk",
+    tags = ["manual"],
+)
+
+block_layout(
+    name = "custom_layout_tools_layout",
+    block = ":custom_layout_tools_block",
+    cells = "custom_layout_tools_cells.binpb",
+    circuit = "custom_layout_tools_circuit.binpb",
+    drawing = "custom_layout_tools_drawing.binpb",
+    gds = "custom_layout_tools_layout.gds",
+    parameters_binary = ":omitted_hazard_block_sky130A_parameters_binary",
+    pdk = "sky130A",
+    schematic_circuit = ":omitted_hazard_block_sky130A_schematic_circuit",
+    spice = "custom_layout_tools.spice",
+    tags = ["manual"],
+)
+
+layout_lvs(
+    name = "custom_layout_tools_lvs",
+    layout = ":custom_layout_tools_layout",
+    netgen_report = "custom_layout_tools_lvs.report",
+    report = "custom_layout_tools_lvs_report.binpb",
+    tags = ["manual"],
+)
+
+layout_extraction(
+    name = "custom_layout_tools_extraction",
+    extracted = "custom_layout_tools_extracted.spice",
+    layout = ":custom_layout_tools_layout",
+    tags = ["manual"],
+)
+
+layout_tool_action_test(
+    name = "custom_fill_action_wired_test",
+    expected_inputs = ["parameters.txtpb"],
+    expected_program = ":fixture_fill_bin",
+    expected_tool_flags = {
+        "--klayout": ":fixture_klayout_bin",
+        "--magic": ":fixture_magic_bin",
+    },
+    forbidden_inputs = ["child.bench"],
+    mnemonic = "FixtureFill",
+    target_under_test = ":custom_layout_tools_layout",
+)
+
+layout_tool_action_test(
+    name = "custom_fill_mirrored_action_wired_test",
+    expected_inputs = ["parameters.txtpb"],
+    expected_program = ":fixture_fill_mirrored_bin",
+    expected_tool_flags = {
+        "--klayout": ":fixture_klayout_bin",
+        "--magic": ":fixture_magic_bin",
+    },
+    forbidden_inputs = ["child.bench"],
+    mnemonic = "FixtureFillMirrored",
+    target_under_test = ":custom_layout_tools_layout",
+)
+
+layout_tool_action_test(
+    name = "custom_lvs_action_wired_test",
+    expected_inputs = ["parent.proto"],
+    expected_program = ":fixture_lvs_bin",
+    expected_tool_flags = {
+        "--magic": ":fixture_magic_bin",
+        "--netgen": ":fixture_netgen_bin",
+    },
+    forbidden_inputs = ["child.bench"],
+    mnemonic = "FixtureLvs",
+    target_under_test = ":custom_layout_tools_lvs",
+)
+
+layout_tool_action_test(
+    name = "custom_extraction_action_wired_test",
+    expected_inputs = ["child.spec"],
+    expected_program = ":fixture_extract_bin",
+    expected_tool_flags = {
+        "--magic": ":fixture_magic_bin",
+    },
+    forbidden_inputs = ["child.bench"],
+    mnemonic = "FixtureExtract",
+    target_under_test = ":custom_layout_tools_extraction",
+)
+
+# Missing layout tools on a PDK fail the corresponding layout rule at analysis,
+# naming the PDK and the kind, while rules whose tool is set still analyse.
+ledare_pdk(
+    name = "no_fill_pdk",
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    extraction = ":custom_extraction_tool",
+    lvs = ":custom_lvs_tool",
+    pdk_name = "sky130A",
+    tags = ["manual"],
+)
+
+block_with_pdk(
+    name = "no_fill_block",
+    block = ":omitted_hazard_block_library",
+    pdk = ":no_fill_pdk",
+    tags = ["manual"],
+)
+
+block_layout(
+    name = "no_fill_layout",
+    block = ":no_fill_block",
+    cells = "no_fill_cells.binpb",
+    circuit = "no_fill_circuit.binpb",
+    drawing = "no_fill_drawing.binpb",
+    gds = "no_fill.gds",
+    parameters_binary = ":omitted_hazard_block_sky130A_parameters_binary",
+    pdk = "sky130A",
+    schematic_circuit = ":omitted_hazard_block_sky130A_schematic_circuit",
+    spice = "no_fill.spice",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "layout_missing_fill_tool_refused_test",
+    message = "PDK sky130A (@@//ledare/tests/pdk_packages_test:no_fill_pdk) names no fill layout tool",
+    target_under_test = ":no_fill_layout",
+)
+
+ledare_pdk(
+    name = "no_lvs_pdk",
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    extraction = ":custom_extraction_tool",
+    fill = ":custom_fill_tool",
+    pdk_name = "sky130A",
+    tags = ["manual"],
+)
+
+block_with_pdk(
+    name = "no_lvs_block",
+    block = ":omitted_hazard_block_library",
+    pdk = ":no_lvs_pdk",
+    tags = ["manual"],
+)
+
+block_layout(
+    name = "no_lvs_layout",
+    block = ":no_lvs_block",
+    cells = "no_lvs_cells.binpb",
+    circuit = "no_lvs_circuit.binpb",
+    drawing = "no_lvs_drawing.binpb",
+    gds = "no_lvs.gds",
+    parameters_binary = ":omitted_hazard_block_sky130A_parameters_binary",
+    pdk = "sky130A",
+    schematic_circuit = ":omitted_hazard_block_sky130A_schematic_circuit",
+    spice = "no_lvs.spice",
+    tags = ["manual"],
+)
+
+layout_lvs(
+    name = "no_lvs_report",
+    layout = ":no_lvs_layout",
+    netgen_report = "no_lvs.report",
+    report = "no_lvs_report.binpb",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "layout_missing_lvs_tool_refused_test",
+    message = "PDK sky130A (@@//ledare/tests/pdk_packages_test:no_lvs_pdk) names no lvs layout tool",
+    target_under_test = ":no_lvs_report",
+)
+
+ledare_pdk(
+    name = "no_extraction_pdk",
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    fill = ":custom_fill_tool",
+    lvs = ":custom_lvs_tool",
+    pdk_name = "sky130A",
+    tags = ["manual"],
+)
+
+block_with_pdk(
+    name = "no_extraction_block",
+    block = ":omitted_hazard_block_library",
+    pdk = ":no_extraction_pdk",
+    tags = ["manual"],
+)
+
+block_layout(
+    name = "no_extraction_layout",
+    block = ":no_extraction_block",
+    cells = "no_extraction_cells.binpb",
+    circuit = "no_extraction_circuit.binpb",
+    drawing = "no_extraction_drawing.binpb",
+    gds = "no_extraction.gds",
+    parameters_binary = ":omitted_hazard_block_sky130A_parameters_binary",
+    pdk = "sky130A",
+    schematic_circuit = ":omitted_hazard_block_sky130A_schematic_circuit",
+    spice = "no_extraction.spice",
+    tags = ["manual"],
+)
+
+layout_extraction(
+    name = "no_extraction_netlist",
+    extracted = "no_extraction_extracted.spice",
+    layout = ":no_extraction_layout",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "layout_missing_extraction_tool_refused_test",
+    message = "PDK sky130A (@@//ledare/tests/pdk_packages_test:no_extraction_pdk) names no extraction layout tool",
+    target_under_test = ":no_extraction_netlist",
+)
+
+# Wrong tool kind wired on `ledare_pdk` is refused at analysis.
+ledare_pdk(
+    name = "wrong_extraction_kind_pdk",
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    extraction = ":custom_lvs_tool",
+    pdk_name = "sky130A",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "wrong_extraction_kind_refused_test",
+    message = "`extraction` (@@//ledare/tests/pdk_packages_test:custom_lvs_tool) has kind \"lvs\", expected \"extraction\"",
+    target_under_test = ":wrong_extraction_kind_pdk",
+)
+
+ledare_pdk(
+    name = "wrong_lvs_kind_pdk",
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    lvs = ":custom_extraction_tool",
+    pdk_name = "sky130A",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "wrong_lvs_kind_refused_test",
+    message = "`lvs` (@@//ledare/tests/pdk_packages_test:custom_extraction_tool) has kind \"extraction\", expected \"lvs\"",
+    target_under_test = ":wrong_lvs_kind_pdk",
+)
+
+ledare_pdk(
+    name = "wrong_fill_kind_pdk",
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    fill = ":custom_extraction_tool",
+    pdk_name = "sky130A",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "wrong_fill_kind_refused_test",
+    message = "`fill` (@@//ledare/tests/pdk_packages_test:custom_extraction_tool) has kind \"extraction\", expected \"fill\"",
+    target_under_test = ":wrong_fill_kind_pdk",
+)
+
+# Intrinsic `ledare_layout_tool` validation refusals.
+ledare_layout_tool(
+    name = "bad_extraction_with_mirrored",
+    kind = "extraction",
+    mirrored_program = ":fixture_fill_mirrored_bin",
+    mnemonic = "LedareExtract",
+    program = ":fixture_extract_bin",
+    tags = ["manual"],
+    tools = {"magic": ":fixture_magic_bin"},
+)
+
+fails_to_build_test(
+    name = "layout_tool_extraction_mirrored_refused_test",
+    message = "kind \"extraction\" cannot set `mirrored_program`, `mirrored_mnemonic`, or `mirrored_progress_message`",
+    target_under_test = ":bad_extraction_with_mirrored",
+)
+
+ledare_layout_tool(
+    name = "bad_extraction_missing_magic",
+    kind = "extraction",
+    mnemonic = "LedareExtract",
+    program = ":fixture_extract_bin",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "layout_tool_extraction_missing_magic_refused_test",
+    message = "kind \"extraction\" requires tools magic (missing: magic)",
+    target_under_test = ":bad_extraction_missing_magic",
+)
+
+ledare_layout_tool(
+    name = "bad_extraction_extra_tool",
+    kind = "extraction",
+    mnemonic = "LedareExtract",
+    program = ":fixture_extract_bin",
+    tags = ["manual"],
+    tools = {
+        "magic": ":fixture_magic_bin",
+        "netgen": ":fixture_netgen_bin",
+    },
+)
+
+fails_to_build_test(
+    name = "layout_tool_extraction_extra_tool_refused_test",
+    message = "kind \"extraction\" accepts only tools magic (unexpected: netgen)",
+    target_under_test = ":bad_extraction_extra_tool",
+)
+
+ledare_layout_tool(
+    name = "bad_lvs_missing_netgen",
+    kind = "lvs",
+    mnemonic = "LedareLvs",
+    program = ":fixture_lvs_bin",
+    tags = ["manual"],
+    tools = {"magic": ":fixture_magic_bin"},
+)
+
+fails_to_build_test(
+    name = "layout_tool_lvs_missing_netgen_refused_test",
+    message = "kind \"lvs\" requires tools magic, netgen (missing: netgen)",
+    target_under_test = ":bad_lvs_missing_netgen",
+)
+
+ledare_layout_tool(
+    name = "bad_fill_missing_mirrored_program",
+    kind = "fill",
+    mirrored_mnemonic = "LedareFillMirrored",
+    mnemonic = "LedareFill",
+    program = ":fixture_fill_bin",
+    tags = ["manual"],
+    tools = {
+        "klayout": ":fixture_klayout_bin",
+        "magic": ":fixture_magic_bin",
+    },
+)
+
+fails_to_build_test(
+    name = "layout_tool_fill_missing_mirrored_program_refused_test",
+    message = "kind \"fill\" requires `mirrored_program`",
+    target_under_test = ":bad_fill_missing_mirrored_program",
+)
+
+ledare_layout_tool(
+    name = "bad_fill_missing_mirrored_mnemonic",
+    kind = "fill",
+    mirrored_program = ":fixture_fill_mirrored_bin",
+    mnemonic = "LedareFill",
+    program = ":fixture_fill_bin",
+    tags = ["manual"],
+    tools = {
+        "klayout": ":fixture_klayout_bin",
+        "magic": ":fixture_magic_bin",
+    },
+)
+
+fails_to_build_test(
+    name = "layout_tool_fill_missing_mirrored_mnemonic_refused_test",
+    message = "kind \"fill\" requires `mirrored_mnemonic`",
+    target_under_test = ":bad_fill_missing_mirrored_mnemonic",
+)
+
+ledare_layout_tool(
+    name = "bad_fill_missing_klayout",
+    kind = "fill",
+    mirrored_mnemonic = "LedareFillMirrored",
+    mirrored_program = ":fixture_fill_mirrored_bin",
+    mnemonic = "LedareFill",
+    program = ":fixture_fill_bin",
+    tags = ["manual"],
+    tools = {"magic": ":fixture_magic_bin"},
+)
+
+fails_to_build_test(
+    name = "layout_tool_fill_missing_klayout_refused_test",
+    message = "kind \"fill\" requires tools klayout, magic (missing: klayout)",
+    target_under_test = ":bad_fill_missing_klayout",
+)
+
+py_library(
+    name = "non_executable_tool_target",
+    srcs = ["dummy.py"],
+    tags = ["manual"],
+)
+
+ledare_layout_tool(
+    name = "bad_tool_non_executable",
+    kind = "extraction",
+    mnemonic = "LedareExtract",
+    program = ":fixture_extract_bin",
+    tags = ["manual"],
+    tools = {"magic": ":non_executable_tool_target"},
+)
+
+fails_to_build_test(
+    name = "layout_tool_non_executable_tool_refused_test",
+    message = "tools[\"magic\"] (@@//ledare/tests/pdk_packages_test:non_executable_tool_target) must be an executable target",
+    target_under_test = ":bad_tool_non_executable",
 )
 
 license_check(name = "license_query")

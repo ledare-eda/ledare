@@ -243,3 +243,80 @@ a PDK records on Ledare's `matching` invariant go on `ledare_pdk` through
 `matching_left_out` (rule-level) and `matching_left_out_guidelines`
 (guideline-level), and are compiled into `PdkList.invariant_left_out` in natural
 subject order.
+
+## Layout tools
+
+A PDK that supports drawn layouts declares its parasitic extraction, LVS, and
+fill tools on `ledare_pdk` through the optional `extraction`, `lvs`, and `fill`
+attributes (exposed as `PdkInfo.extraction`, `PdkInfo.lvs`, and `PdkInfo.fill`).
+A circuit-only PDK needs none of them; a layout rule (`block_layout`,
+`layout_lvs`, or `layout_extraction`) on a PDK that omits the tool of its kind
+fails at analysis, naming the PDK and the missing kind.
+
+Each layout tool is a `ledare_layout_tool` target (loaded from
+`@ledare//ledare:pdk.bzl`, returning `PdkLayoutToolInfo`), closed by `kind`
+(`"extraction"`, `"lvs"`, or `"fill"`):
+
+- **`program`** (and **`mirrored_program`** for `kind = "fill"`): the tool's
+  executables, in exec configuration.
+- **`tools`**: external EDA executables required by the kind (`magic` for
+  `extraction`; `magic` and `netgen` for `lvs`; `klayout` and `magic` for
+  `fill`), each in exec configuration.
+- **`files`**: the PDK files the tool reads (such as Magic/netgen setup or fill
+  generator scripts), declared by label rather than copied into the PDK package.
+- **`config`**: tool-specific configuration files (empty until each tool moves
+  onto its own configuration).
+- **`mnemonic`**, **`progress_message`** (and **`mirrored_mnemonic`**,
+  **`mirrored_progress_message`** for `kind = "fill"`): Bazel action metadata.
+
+Ledare's toolbox provides thin macros wrapping its bundled executables so a PDK
+package passes only its PDK files (and, later, tool configuration):
+
+| Macro | Package | Kind | Purpose |
+| -- | -- | -- | -- |
+| `magic_extraction` | `@ledare//ledare/toolbox/extraction:defs.bzl` | `extraction` | Wraps Ledare's Magic parasitic extraction executable and Magic |
+| `netgen_lvs` | `@ledare//ledare/toolbox/lvs:defs.bzl` | `lvs` | Wraps Ledare's Magic + netgen LVS executable, Magic, and netgen |
+| `pdk_fill` | `@ledare//ledare/toolbox/fill:defs.bzl` | `fill` | Wraps Ledare's fill and mirrored-fill executables, KLayout, and Magic |
+
+Example declaration in a PDK package:
+
+```starlark
+load("@ledare//ledare:pdk.bzl", "ledare_pdk")
+load("@ledare//ledare/toolbox/extraction:defs.bzl", "magic_extraction")
+load("@ledare//ledare/toolbox/fill:defs.bzl", "pdk_fill")
+load("@ledare//ledare/toolbox/lvs:defs.bzl", "netgen_lvs")
+
+magic_extraction(
+    name = "extraction",
+    files = [
+        "@my_pdk//:PDK_ROOT",
+        "@my_pdk//:magic_setup",
+    ],
+)
+
+netgen_lvs(
+    name = "lvs",
+    files = [
+        "@my_pdk//:PDK_ROOT",
+        "@my_pdk//:magic_setup",
+        "@my_pdk//:netgen_setup",
+    ],
+)
+
+pdk_fill(
+    name = "fill",
+    files = [
+        "@my_pdk//:PDK_ROOT",
+        "@my_pdk//:fill_scripts",
+    ],
+)
+
+ledare_pdk(
+    name = "my_pdk",
+    descriptor = ":my_pdk_descriptor_binpb",
+    extraction = ":extraction",
+    fill = ":fill",
+    lvs = ":lvs",
+    ...
+)
+```
