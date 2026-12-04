@@ -265,7 +265,9 @@ through.** A module of SPICE text (`ExternalSpice`), an extracted layout's from
 Magic's ext2spice, as the extraction names its nets and gives its transistors
 their diffusion, or a tool's copy of one, is parsed by
 ledare/circuit/external_spice.py, which refuses anything else, naming the module
-and the line. Its form: comment lines, which begin with `*`; one `.subckt` with
+and the line; the deck compiler writes an extracted block's cards of the
+extraction's typed result, which the module's text is the card writer's text of
+(next entry). Its form: comment lines, which begin with `*`; one `.subckt` with
 its pins, continued only by `+` lines right after it, and its `.ends`; and R, C,
 X and D cards of words separated by one blank, with an end comment, ` ;` and
 anything after it. Its vocabulary is an allowlist of what the producers write,
@@ -326,13 +328,15 @@ written forms found that those, and only those, join or crash, but for a name
 under an instance that the instance has no node of yet, which is the same form.
 
 The extraction parses Magic's text by the grammar before anything reads it;
-every reader of an extracted netlist reads the parsed cards (the extraction's
-own steps, `floating.eliminate`, `names`, `places`, `parasitics`, the symmetry
-check, dut's `coupling`, `extracted.block` and `diagnostic`, `stress.fingers`,
-the simulator's nodes and diodes, and the tools that derive a copy), and reads
-Ledare's marks from its comment lines; and the netlister writes the cards that
-it parsed, one per line, the `.subckt` card on one, with its rewrites done on
-them (the scale of the estimate of the stress, a gradient's shift, a Monte Carlo
+every reader of an extracted netlist reads its cards: those of the extraction's
+typed result where it is given one (next entry), else those parsed of its text
+(the extraction's own steps, `floating.eliminate`, `names`, `places`,
+`parasitics`, dut's `coupling`, `extracted.block` and `diagnostic`,
+`stress.fingers` and the tools that derive a copy, which read the text, the
+block under test's or the extraction's), and reads Ledare's marks from the
+message's fields or the text's comment lines; and the netlister writes those
+cards, one per line, the `.subckt` card on one, with its rewrites done on them
+(the scale of the estimate of the stress, a gradient's shift, a Monte Carlo
 sample's units), never a comment or the text as it is. ngspice reads a number
 two ways: an R or a C card's value and a D card's parameter as the integer of
 its digits times pow(10, n) (inpeval.c, `INPevaluate`), and an X card's
@@ -378,6 +382,89 @@ as `nf` and `m`, would need modelling in every reader); Ledare's readers reading
 a value as ngspice reads a card's (a reading would then depend on the card's
 kind, for differences in the last bits that no check can see, and the extracted
 netlists' sums of capacitance would change in them).
+
+**Code that reads an extracted netlist reads its typed result, and a block made
+of one keeps the text that the card writer writes of it, which names its
+module.** The extraction writes a typed result (signoff.md, "The extraction
+writes a typed result, ..."), and its readers read it
+(proposals/pdk_packages.md, step 3):
+
+- The block under test (ledare/spec/dut/dut.py, `--extraction`) is made of the
+  message (ledare/layout/extracted.py, `of_extraction`): it holds the message's
+  GDS hash to the LVS report and refuses its names check's words (signoff.md,
+  "Post-layout results need a layout that passes LVS"), and writes the module's
+  text from the message by the card writer (ledare/circuit/extraction_cards.rs,
+  through the PyO3 module `ledare.circuit._extraction_cards`), renamed to the
+  module and in the schematic's order of its ports, as it renamed the
+  extraction's text before, and parsed by the grammar with the PDK's vocabulary,
+  which refuses what it refused. It carries the message beside the module, in
+  its fixture (`compile.Annotated.extraction`).
+- The deck compiler takes an extracted module's cards of the message, the card
+  writer's netlist of it renamed alike (ledare/sim/compile/extracted.rs). It
+  refuses a fixture whose extraction's pins aren't the module's ports, before it
+  renames them (`extraction_ports`), and one whose module's text isn't the text
+  of those cards. Its cache parses the module's text with the PDK's vocabulary,
+  as before, and gives every reader the message's cards where they are the cards
+  that it parsed, refusing them where they aren't (`SpiceCache::extracted`,
+  `get_or_parse`): the netlister, the stress, a gradient's shift, a sample's
+  units, the probes, the diodes and the noise's resistors. Then stress.rs,
+  probed.rs and net_names read what they read before. The text alone doesn't pin
+  the cards: a comment line of a card's words writes as the card's line, so a
+  deck of the message would leave out a capacitor that the text, which the
+  pool's identity binds, holds (the review of the change that made this).
+- The runner's probe walk takes an extracted module's nodes of the message's
+  cards, refusing an extraction whose pins aren't the module's ports or whose
+  cards aren't those that the grammar parses of the module's text, so that no
+  probe resolves to a node that the deck hasn't (ledare/spec/runner/lookup.rs,
+  probed.rs's `extraction_nodes`).
+- The symmetry check's planner and readings take a block's message
+  (`--extraction`; signoff/symmetry/calibration_files.rs): the pool's identity
+  binds the card writer's text of it, the bytes of the SPICE text that the
+  extraction writes, and its naming is the message's field. Before anything is
+  planned or read, the calibration holds the message as the deck compiler does:
+  its ports and pins to the schematic's ports, and its cards to those that the
+  grammar parses of its text with the PDK's vocabulary
+  (signoff/measure/symmetry_plan.rs, `validated_cards`), and the readings record
+  those cards. A test's fixture's netlist stays text (`--extracted`) until the
+  fixtures are typed.
+- Each reader holds the message to its pins and its text by the same functions
+  (ledare/sim/compile/probed.rs: `extraction_ports`, `extracted_cards`,
+  `same_cards`), so that no reader takes a card or a pin that the text, which
+  names the module and binds a pool's identity, doesn't hold. The block under
+  test takes no card of the message but those that the grammar parses of the
+  card writer's text of it, held to the schematic's ports.
+- A runner pool's identity hashes its first round's compile inputs without the
+  messages (ledare/spec/runner/rounds.rs, `without_extractions`), which the
+  modules' texts bind already: the compiler compiles a message's cards only
+  where they are those that the grammar parses of its module's text, and the
+  module's ports, so that equal texts are equal decks.
+
+The module keeps its text because the text names it: every testbench's name is
+its circuit's content hash, the extracted module's body included
+(ledare/spec/runner/testbench.rs, the compiler's `driven` and `structure`), so a
+module without its text would rename every testbench of an extracted block,
+change every deck of one and simulate every post-layout session again. A step
+that simulates everything again anyway, as the proposal's step 6 does, can name
+the module by its typed result. The message is beside the module, in the compile
+protocol, not a body of the circuit's `Module`: the circuit's format is linked
+by the extraction's program, LVS's and every sign-off report's, and imported by
+every Python program of a circuit, which a new body would run again for the same
+outputs, where the compile protocol's readers, the compiler, the runner, the
+planners and the views, run again anyway. Measured in the change that made it:
+the requests, compiled decks, plans and merges of every pool are the bytes that
+they were, and no simulation, merge, extraction or report ran again. *Rejected:*
+the message as the circuit `Module`'s body, the proposal's first plan (above);
+the module without its text (above); a pool's identity of the message too (every
+post-layout pool's plans would change, in their identity alone, and every merge
+would run again, for the same decks); the message held to the module's text by
+the text that it writes alone (a card and a comment line of its words write the
+same line); the compiler writing the module's text of the message and parsing it
+back, in place of its cards (the text would stay the compiler's source of the
+cards); a card writer of the block under test's own, in Python (two writers,
+which agree only by a test, where one agrees by construction); the SPICE text in
+the block under test until step 6, which would spare its compilations' and
+plannings' run (the proposal's step 6, already its riskiest, would then carry
+the extraction's format too).
 
 **Ledare reads the PDKs' model text with ngspice's own reader, a program built
 from ngspice's source, and refuses what it doesn't expect as a card that it

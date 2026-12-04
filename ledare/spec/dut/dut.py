@@ -7,8 +7,10 @@ decisions/specs.md, "What only Python builds of a spec check's block,
 ..."): the block under test, built from its generator and parameters on
 the PDK, or extracted from its layout, with the places of its fingers
 from the cells that its layout action drew, and of an extracted block its
-units and the scale of Ledare's estimate of each finger's stress
-(ledare/spec/dut/block.py, `with_places`, `with_stress`);
+units, the scale of Ledare's estimate of each finger's stress
+(ledare/spec/dut/block.py, `with_places`, `with_stress`) and the
+extraction's typed result, whose cards the deck compiler writes
+(`Annotated.extraction`);
 its parameters and its use's requirements in binary; the PDK's
 descriptor; Ledare's estimates of a mismatch that a Monte Carlo sample
 deals, of the block's choices (`estimates.dealt`); the coefficients of its
@@ -36,12 +38,15 @@ data doesn't declare:
         --parameters-file=<path> --requirements-file=<path>
         --requirements-type=blocks.ota.OtaRequirements
         [--descriptors=<path>] [--cells=<path>]
-        [--extracted=<path> --lvs=<path>]
+        [--extraction=<path> --lvs=<path>]
         [--taken-estimates=<path> ...] [--process=<module>]
         --out=<path>
 
 Files are named by their paths, as a Bazel action names them, the block's
-generator by its generator file's (ledare/block.py). Each
+generator by its generator file's (ledare/block.py); `--extraction` is the
+extraction's typed result, a binary `ledare.Extraction`
+(ledare/circuit/extraction.proto), of the layout whose LVS report `--lvs`
+is (`extracted.of_extraction`). Each
 `--taken-estimates` is the block's extraction's file of what it takes of
 Ledare's estimates of a kind on the process, a mismatch's and a stress's
 (`TakenEstimates`), the names that it declines and its own figures, without
@@ -63,7 +68,7 @@ from google.protobuf import descriptor_pb2, message_factory, symbol_database
 from google.protobuf.message import Message
 
 from ledare import child, parameters, taken_estimates
-from ledare.circuit import external_spice, symmetry
+from ledare.circuit import external_spice, extraction_pb2, symmetry
 from ledare.layout import cell_pb2, extracted, names, parasitics
 from ledare.layout.cell import Cell
 from ledare.pdk import estimate_part_pb2, stress_estimates
@@ -270,6 +275,7 @@ def block_under_test(
     overrides: Mapping[str, float],
     process: str | None,
     cases: bool,
+    extraction: extraction_pb2.Extraction | None = None,
 ) -> dut_pb2.BlockUnderTest:
     """What the runner reads of the block `label`, whose generator,
     `reference`, made `schematic` of `parameters` on `pdk`: `dut`, the
@@ -283,7 +289,9 @@ def block_under_test(
     tests read it, so that it draws no layout that they don't read;
     with the cases of its code, that its generator is deterministic and
     that its extracted fingers can be placed, where `cases` (a check's, not
-    a sweep's)."""
+    a sweep's); and of a block made of `extraction`, the extraction's typed
+    result (`extracted.of_extraction`), the message beside its module
+    (`Annotated.extraction`), whose cards the deck compiler writes."""
     netlist = (
         spec_report_pb2.SpecReport.EXTRACTED
         if lvs is not None
@@ -326,6 +334,16 @@ def block_under_test(
         # layout alike.
         schematic=schematic.package,
     )
+    if extraction is not None:
+        annotated = [
+            entry for entry in found.dut.annotated if entry.module == dut.module.name
+        ]
+        entry = (
+            annotated[0]
+            if annotated
+            else found.dut.annotated.add(module=dut.module.name)
+        )
+        entry.extraction.CopyFrom(extraction)
     size = layout_size(area)
     if size is not None:
         found.area.CopyFrom(size().area)
@@ -376,14 +394,14 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--requirements-type", required=True)
     parser.add_argument("--descriptors")
     parser.add_argument("--cells")
-    parser.add_argument("--extracted")
+    parser.add_argument("--extraction")
     parser.add_argument("--lvs")
     parser.add_argument("--taken-estimates", action="append", default=[])
     parser.add_argument("--process")
     parser.add_argument("--out", required=True)
     args = parser.parse_args(argv)
-    if bool(args.extracted) != bool(args.lvs):
-        parser.error("--extracted and --lvs go together")
+    if bool(args.extraction) != bool(args.lvs):
+        parser.error("--extraction and --lvs go together")
 
     pdk = pdk_lib.from_manifest(Path(args.pdk_manifest))
     estimated = estimates_lib.load(
@@ -417,10 +435,14 @@ def main(argv: Sequence[str]) -> int:
             )
         cell = read_cell(library)
     dut = schematic
-    if args.extracted:
+    extraction = None
+    if args.extraction:
         lvs = lvs_report_pb2.LvsReport.FromString(Path(args.lvs).read_bytes())
+        extraction = extraction_pb2.Extraction.FromString(
+            Path(args.extraction).read_bytes()
+        )
         try:
-            dut = extracted.block(schematic, Path(args.extracted).read_text(), lvs, pdk)
+            dut = extracted.of_extraction(schematic, extraction, lvs, pdk)
         except extracted.UnverifiedError as error:
             print(
                 f"Not simulated: {error}. See {args.block}_{pdk.name}_lvs for "
@@ -455,6 +477,7 @@ def main(argv: Sequence[str]) -> int:
         overrides=overrides,
         process=args.process,
         cases=True,
+        extraction=extraction,
     )
     Path(args.out).write_bytes(found.SerializeToString(deterministic=True))
     return 0

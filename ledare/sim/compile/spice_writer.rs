@@ -23,7 +23,9 @@ use external_spice::{Spice, Vocabulary};
 use ledare_literals::quoted;
 use pdk_rust_proto::ledare::{DiodeSpice, Pdk, Simulation, SourceDrain, SpiceGeometry, simulation};
 
+use crate::extracted::Extracted;
 use crate::gradient::{self, Gradient, Parameter, Place, Polarity, Shifted};
+use crate::probed::same_cards;
 use crate::stress::{self, Mosfets, Stressed};
 
 /// What a netlist of a Monte Carlo sample writes of its devices' random values,
@@ -768,9 +770,16 @@ struct CacheEntry {
 /// Bounded per-batch LRU cache of parsed [`external_spice::Spice`] modules,
 /// keyed on `(module, spice, vocabulary(pdk))`. Replaces Python's module-global
 /// `_PARSED` without global mutable state.
+///
+/// The cards of a fixture's extracted modules, of their blocks' extractions
+/// ([`SpiceCache::extracted`]), it gives where they are the cards that the
+/// grammar parses of their text, which is the card writer's text of them
+/// (ledare/sim/compile/extracted.rs), so that every reader of an extracted
+/// module's cards reads the message's, and refuses where they aren't.
 pub struct SpiceCache {
     capacity: usize,
     entries: VecDeque<CacheEntry>,
+    extracted: HashMap<String, Arc<Extracted>>,
     hits: usize,
     misses: usize,
 }
@@ -790,9 +799,18 @@ impl SpiceCache {
         Self {
             capacity,
             entries: VecDeque::with_capacity(capacity),
+            extracted: HashMap::new(),
             hits: 0,
             misses: 0,
         }
+    }
+
+    /// Gives the cards of `found`, a fixture's extracted modules by name
+    /// (`ExtractedFixture::extracted`), of a module whose text is the text of
+    /// its cards, where they are the cards that the grammar parses of it,
+    /// until the next fixture's.
+    pub fn extracted(&mut self, found: &HashMap<String, Arc<Extracted>>) {
+        self.extracted.clone_from(found);
     }
 
     pub fn len(&self) -> usize {
@@ -812,8 +830,41 @@ impl SpiceCache {
     }
 
     /// Parses `spice` for `module` under `pdk`'s vocabulary, returning a
-    /// cached [`Arc<Spice>`] on hit. Parse errors are never cached.
+    /// cached [`Arc<Spice>`] on hit. Parse errors are never cached. Of an
+    /// extracted module whose text `spice` is ([`SpiceCache::extracted`]),
+    /// its extraction's cards, where they are the cards that the grammar
+    /// parses of the text, as a pool's identity binds the text
+    /// (ledare/spec/runner/rounds.rs, `without_extractions`); refused, naming
+    /// the module, where they aren't, as where a card of the extraction is a
+    /// comment line that the text writes as a card's line.
     pub fn get_or_parse(
+        &mut self,
+        module: &str,
+        spice: &str,
+        pdk: Option<&Pdk>,
+    ) -> Result<Arc<Spice>, String> {
+        let parsed = self.parse(module, spice, pdk)?;
+        let Some(found) = (self.extracted.get(module)).filter(|found| found.text == spice) else {
+            return Ok(parsed);
+        };
+        if Arc::ptr_eq(&parsed, &found.spice) {
+            return Ok(parsed);
+        }
+        same_cards(module, &found.spice, &parsed)?;
+        let cards = Arc::clone(&found.spice);
+        // The parse's entry keeps the extraction's cards, the same, so that
+        // the next reader's are held to them by their pointers.
+        if let Some(entry) = self.entries.back_mut()
+            && Arc::ptr_eq(&entry.parsed, &parsed)
+        {
+            entry.parsed = Arc::clone(&cards);
+        }
+        Ok(cards)
+    }
+
+    /// The text `spice` of `module` parsed under `pdk`'s vocabulary, of the
+    /// cache where it holds it, its entry the last used.
+    fn parse(
         &mut self,
         module: &str,
         spice: &str,

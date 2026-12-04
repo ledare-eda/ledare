@@ -39,6 +39,8 @@ use circuit_rust_proto::ledare::{Device, Mosfet, Package, device};
 use compile_rust_proto::ledare::sim as compile;
 use data_spec_rust_proto::ledare::spec::DataSpec;
 use estimate_part_rust_proto::ledare::EstimatePart;
+use external_spice::Spice;
+use extraction_rust_proto::ledare::Extraction;
 use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::WorkflowState;
 use quantity_rust_proto::ledare::Quantity;
@@ -51,6 +53,7 @@ use signoff_measure::transform::{
 };
 use signoff_symmetry::calibration::Request;
 use signoff_symmetry::{groups, report};
+use sim_compile_probed::{extraction_ports, same_cards};
 use symmetry_readings_rust_proto::ledare::SymmetryReadings;
 use symmetry_readings_rust_proto::ledare::symmetry_readings::{
     Card, Item, Netlist, Terminals as Recorded, item,
@@ -266,17 +269,20 @@ pub(crate) fn estimate_error(error: estimates::Error) -> Fault {
 /// What a block's symmetry pool is of, as its planner and its readings'
 /// writer are given it: the block's target; the PDK's descriptor and the
 /// circuit that the layout action drew, each as read; the netlist
-/// extracted from the layout, its text; the spec of data's hooks, the
-/// block's parameters and its use's requirements, the first and last of a
-/// block with a spec; Ledare's estimates of a mismatch on the process, each
-/// the part that programs read, in order; the names of those that the block
-/// declines and its own figures' arguments, `<estimate>|<value>`.
+/// extracted from the layout, its text, and of a block, the extraction's
+/// typed result, which the text is the card writer's of; the spec of data's
+/// hooks, the block's parameters and its use's requirements, the first and
+/// last of a block with a spec; Ledare's estimates of a mismatch on the
+/// process, each the part that programs read, in order; the names of those
+/// that the block declines and its own figures' arguments,
+/// `<estimate>|<value>`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Given {
     pub block: String,
     pub pdk: Vec<u8>,
     pub circuit: Vec<u8>,
     pub extracted: String,
+    pub extraction: Option<Extraction>,
     pub spec: Option<Vec<u8>>,
     pub parameters: Vec<u8>,
     pub requirements: Option<Vec<u8>>,
@@ -300,6 +306,11 @@ pub struct Calibration {
     pub pdk: Pdk,
     pub package: Package,
     pub spice: String,
+    /// Of a block, its extraction's cards, of which `spice` is the card
+    /// writer's text, those that the grammar parses of it
+    /// (`validated_cards`), which the readings record; none of a fixture's
+    /// netlist, which is its text alone.
+    pub cards: Option<Spice>,
     /// The spec's hooks, of a block whose groups ask for the drops, which
     /// alone read its DC states (plan.py's `instance`): a spec of data's
     /// (`DataSpecHooks`), or a test's own.
@@ -321,6 +332,33 @@ pub struct Calibration {
     /// (mirror.py's `needs_operating_point` and `needs_units`).
     pub(crate) needs_operating_point: bool,
     pub(crate) needs_units: bool,
+}
+
+/// The cards of a block's extraction, `extraction`, of which `spice` is the
+/// card writer's text, of `package`'s top module on `pdk`, as the deck
+/// compiler and the runner's probe walk hold an extraction
+/// (ledare/sim/compile/probed.rs): refused where its ports or its `.subckt`
+/// card's pins aren't the schematic's ports (`extraction_ports`), or where
+/// its cards aren't those that the grammar parses of the text with the PDK's
+/// vocabulary (`same_cards`), so that the readings record the cards that the
+/// pool's identity, which binds the text, is of, and none of a pin that the
+/// schematic hasn't.
+fn validated_cards(
+    pdk: &Pdk,
+    package: &Package,
+    spice: &str,
+    extraction: &Extraction,
+) -> Result<Spice, Fault> {
+    let top = (package.modules.iter())
+        .find(|module| module.name == package.top)
+        .ok_or_else(|| value_error(format!("the circuit has no module {}", package.top)))?;
+    extraction_ports(top, extraction).map_err(value_error)?;
+    let cards = extraction_cards::spice(extraction).map_err(|found| value_error(found.0))?;
+    let vocabulary = external_spice::vocabulary(Some(pdk)).map_err(value_error)?;
+    let parsed = external_spice::parse(&package.top, spice, &vocabulary, false)
+        .map_err(|error| raised(Class::SpiceError, error.0))?;
+    same_cards(&package.top, &cards, &parsed).map_err(value_error)?;
+    Ok(cards)
 }
 
 /// Whether the comparison asks anything of `package`'s groups: the drops,
@@ -393,6 +431,10 @@ impl Calibration {
         hooks: Option<Box<dyn HooksSource>>,
         samples: u32,
     ) -> Result<Calibration, Fault> {
+        let cards = match &given.extraction {
+            Some(extraction) => Some(validated_cards(&pdk, &package, &spice, extraction)?),
+            None => None,
+        };
         let needs_operating_point = groups::needs_operating_point(&package).map_err(of_symmetry)?;
         let hooks = if compared(&package)? { hooks } else { None };
         // What the block takes of Ledare's estimates (taken.py's
@@ -439,6 +481,7 @@ impl Calibration {
             pdk,
             package,
             spice,
+            cards,
             hooks,
             estimated,
             declined,
@@ -510,9 +553,14 @@ impl Calibration {
         Ok(found)
     }
 
-    /// The extracted netlist parsed with the PDK's vocabulary, as the
-    /// readings record it (`netlist_part` of `external_spice.parse`).
+    /// The extracted netlist as the readings record it (`netlist_part`): of
+    /// a block, its extraction's cards, those that the grammar parses of its
+    /// text (`validated_cards`); of a fixture, its text parsed with the
+    /// PDK's vocabulary (`external_spice.parse`).
     pub fn netlist(&self) -> Result<Netlist, Fault> {
+        if let Some(cards) = &self.cards {
+            return Ok(netlist_part(cards));
+        }
         let vocabulary = external_spice::vocabulary(Some(&self.pdk)).map_err(value_error)?;
         let parsed = external_spice::parse(&self.package.top, &self.spice, &vocabulary, false)
             .map_err(|error| raised(Class::SpiceError, error.0))?;

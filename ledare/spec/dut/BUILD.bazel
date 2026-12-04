@@ -145,6 +145,7 @@ py_library(
         "//ledare:taken_estimates",
         "//ledare/circuit",
         "//ledare/circuit:external_spice",
+        "//ledare/circuit:extraction_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:extracted",

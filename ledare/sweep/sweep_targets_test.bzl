@@ -41,9 +41,9 @@ _OUTPUT_ATTRIBUTES = {
 _INPUT_ATTRIBUTES = {
     "genrule": ["srcs"],
     "py_test": ["data"],
-    "spec_simulations": ["extracted", "lvs"],
+    "spec_simulations": ["lvs"],
     "_layout_render": ["gds"],
-    "_spec_round": ["extracted", "lvs"],
+    "_spec_round": ["lvs"],
 }
 
 def _targets_impl(ctx):

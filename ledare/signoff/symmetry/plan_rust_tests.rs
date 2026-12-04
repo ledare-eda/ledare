@@ -5,18 +5,24 @@
 //! refused, and plan.py's
 //! order of refusals of its files: an extracted netlist that doesn't name
 //! its nets as the schematic does, before the calibration; and, at the
-//! last stage, a calibration that isn't done.
+//! last stage, a calibration that isn't done. A block's extraction plans
+//! what the SPICE text that the extraction writes of it planned.
 
 use std::path::{Path, PathBuf};
 
-use buffa::{EnumValue, Message};
+use buffa::{EnumValue, Message, MessageField};
 use circuit_rust_proto::ledare::match_group::Electrical;
 use circuit_rust_proto::ledare::{
     Device, Intent, MatchGroup, Module, Netlist, Package, PdkCapacitor, Port, device, intent,
     module, port,
 };
+use extraction_rust_proto::ledare::Extraction;
+use extraction_rust_proto::ledare::extraction::{
+    Card, Device as ExtractedDevice, OwnFill, Text, card,
+};
 
 use super::*;
+use crate::calibration_files::Extracted;
 
 fn argv(words: &[&str]) -> Vec<OsString> {
     words.iter().map(OsString::from).collect()
@@ -69,7 +75,7 @@ fn its_command_line_is_read_strictly() {
                 block: "//b:b".to_string(),
                 pdk: "gf180mcuD".to_string(),
                 descriptor: path("d"),
-                extracted: path("e"),
+                extracted: Extracted::Text(path("e")),
                 circuit: path("c"),
                 parameters: path("p"),
                 spec: Some(path("s")),
@@ -203,7 +209,7 @@ fn planned(here: &Path, spice: &str, last: bool) -> Given {
             block: "//tests:array".to_string(),
             pdk: "gf180mcuD".to_string(),
             descriptor: file("descriptor.binpb", &runfile("GF180MCUD_DESCRIPTOR")),
-            extracted: file("extracted.spice", spice.as_bytes()),
+            extracted: Extracted::Text(file("extracted.spice", spice.as_bytes())),
             circuit: file("circuit.binpb", &array.encode_to_vec()),
             parameters: file("parameters.binpb", b""),
             ..Default::default()
@@ -246,6 +252,150 @@ fn a_netlist_not_named_is_refused_and_the_last_stage_is_done() {
     assert_eq!(
         plan(&planned(&here, &spice, true)).unwrap_err(),
         value_error("symmetry calibration exceeded its allocated stages")
+    );
+    assert!(!here.join("plan.binpb").exists());
+}
+
+/// The extraction of the array whose text `array` gives, as the extraction
+/// writes it, of no mark but the GDS's hash and its own fill.
+fn array_extraction() -> Extraction {
+    let device = |name: &str, b: &str| Card {
+        name: name.to_string(),
+        element: Some(card::Element::Device(Box::new(ExtractedDevice {
+            cell: "cap_mim_2f0fF".to_string(),
+            nets: vec!["top".to_string(), b.to_string()],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let pins = || vec!["top".to_string(), "b1".to_string(), "b2".to_string()];
+    Extraction {
+        gds_sha256: "123".to_string(),
+        subcircuit: "array".to_string(),
+        ports: pins(),
+        cards: vec![
+            device("XC10", "b1"),
+            device("XC20", "b2"),
+            device("XC21", "b2"),
+        ],
+        own_fill: MessageField::some(OwnFill::default()),
+        text: MessageField::some(Text {
+            pins: pins(),
+            widths: vec![3],
+            ends: vec![".ends".to_string()],
+            tail: vec![String::new()],
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+/// A block's extraction plans what the SPICE text that the extraction
+/// writes of it planned, the plan and every request the same bytes, as the
+/// pool's identity binds the text's bytes and the readings record its
+/// cards.
+#[test]
+fn a_blocks_extraction_plans_what_its_text_planned() {
+    let (_, spice) = array();
+    let marked = format!(
+        "* ledare: extracted from the GDS with sha256 123\n\
+         * ledare: own fill 0 squares, 0 stated exclusions\n{spice}"
+    );
+    let message = array_extraction();
+    assert_eq!(extraction_cards::text(&message).unwrap(), marked);
+    let of_text = directory("of_text");
+    plan(&planned(&of_text, &marked, false)).unwrap();
+    let of_message = directory("of_message");
+    let mut given = planned(&of_message, "", false);
+    let path = of_message.join("extraction.binpb");
+    std::fs::write(&path, message.encode_to_vec()).unwrap();
+    given.files.extracted = Extracted::Extraction(path);
+    plan(&given).unwrap();
+    let read = |here: &Path, name: &str| std::fs::read(here.join(name)).unwrap();
+    assert_eq!(
+        read(&of_message, "plan.binpb"),
+        read(&of_text, "plan.binpb")
+    );
+    let requests = |here: &Path| {
+        let mut found: Vec<(std::ffi::OsString, Vec<u8>)> =
+            std::fs::read_dir(here.join("requests"))
+                .unwrap()
+                .map(|entry| {
+                    let entry = entry.unwrap();
+                    (entry.file_name(), std::fs::read(entry.path()).unwrap())
+                })
+                .collect();
+        found.sort();
+        found
+    };
+    assert_eq!(requests(&of_message), requests(&of_text));
+    assert_eq!(requests(&of_text).len(), 4);
+}
+
+/// The planning of the array of its block's extraction, `message`, in
+/// `here`, at its first stage.
+fn planned_of(here: &Path, message: &Extraction) -> Given {
+    let mut given = planned(here, "", false);
+    let path = here.join("extraction.binpb");
+    std::fs::write(&path, message.encode_to_vec()).unwrap();
+    given.files.extracted = Extracted::Extraction(path);
+    given
+}
+
+/// The review of 3.3's case: the array's MIMs as comment lines of their
+/// words, which the text writes as the MIMs' lines, so that the text and the
+/// pool's identity are those of the MIMs, are refused before anything is
+/// planned, as the readings would record a netlist of no MIM.
+#[test]
+fn an_extractions_cards_that_its_text_doesnt_mean_are_refused() {
+    let mut message = array_extraction();
+    for (found, line) in message.cards.iter_mut().zip([
+        "XC10 top b1 cap_mim_2f0fF",
+        "XC20 top b2 cap_mim_2f0fF",
+        "XC21 top b2 cap_mim_2f0fF",
+    ]) {
+        *found = Card {
+            element: Some(card::Element::Comment(line.to_string())),
+            ..Default::default()
+        };
+    }
+    assert_eq!(
+        extraction_cards::text(&message).unwrap(),
+        extraction_cards::text(&array_extraction()).unwrap()
+    );
+    let here = directory("commented");
+    assert_eq!(
+        plan(&planned_of(&here, &message)).unwrap_err(),
+        value_error(
+            "array: its extraction's cards aren't the cards that the grammar parses of its text"
+        )
+    );
+    assert!(!here.join("plan.binpb").exists());
+}
+
+/// The review of 3.3's case: an extraction whose ports and `.subckt` pins
+/// name a pin that the schematic hasn't is refused before anything is
+/// planned.
+#[test]
+fn an_extraction_of_other_pins_than_its_schematics_is_refused() {
+    let mut message = array_extraction();
+    let frame = message.text.as_option_mut().expect("its frame");
+    for pin in frame.pins.iter_mut() {
+        if pin == "b2" {
+            *pin = "ghost_review_probe".to_string();
+        }
+    }
+    for pin in message.ports.iter_mut() {
+        if pin == "b2" {
+            *pin = "ghost_review_probe".to_string();
+        }
+    }
+    let here = directory("ghost");
+    assert_eq!(
+        plan(&planned_of(&here, &message)).unwrap_err(),
+        value_error(
+            "array: its extraction's ports top b1 ghost_review_probe aren't its ports top b1 b2"
+        )
     );
     assert!(!here.join("plan.binpb").exists());
 }

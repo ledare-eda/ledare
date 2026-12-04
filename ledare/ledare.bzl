@@ -4062,7 +4062,7 @@ _layout_reference = rule(
     },
 )
 
-def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extracted = None, lvs = None, process_libraries = [], test_tags = [], without_cells = False, stages = DEFAULT_STAGES, tests = []):
+def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extraction = None, lvs = None, process_libraries = [], test_tags = [], without_cells = False, stages = DEFAULT_STAGES, tests = []):
     """A check of `block` against its spec on `pdk`: its reports and its tests.
 
     Its simulations and its reports come from the block's LedareBlockInfo at
@@ -4092,8 +4092,9 @@ def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extract
       layout: The block's `name_<pdk>_layout`, for a block with a layout,
         whose cells the check and its planning read, before layout and
         after it.
-      extracted: The extracted netlist, for a check after layout.
-      lvs: The LVS report of the layout, with `extracted`.
+      extraction: The layout's `name_<pdk>_extraction`, whose typed result
+        the block under test is made of, for a check after layout.
+      lvs: The LVS report of the layout, with `extraction`.
       process_libraries: The block's `_block_libraries` of the gradients'
         module that its spec of data assumes, which its `dut` program
         imports by name, where it has a spec.
@@ -4110,20 +4111,20 @@ def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extract
     Returns:
       The label of its reports, `<name>_report`.
     """
-    report = _spec_check_report(name, block, schematic, pdk, shard_count, layout, extracted, lvs, process_libraries, test_tags, without_cells, stages, tests)
+    report = _spec_check_report(name, block, schematic, pdk, shard_count, layout, extraction, lvs, process_libraries, test_tags, without_cells, stages, tests)
     _spec_arguments(
         name = name + "_arguments",
         testonly = True,
         block = block,
         pdk = pdk,
-        postlayout = bool(extracted),
+        postlayout = bool(extraction),
         reports = report,
         tags = ["manual"],
         visibility = _package_default(),
     )
     data = ":" + name + "_arguments"
     _check_test(
-        "postlayout" if extracted else "spec",
+        "postlayout" if extraction else "spec",
         name = name,
         size = "small",
         main_module = "ledare.spec.reading",
@@ -4135,7 +4136,7 @@ def _spec_check(name, block, schematic, pdk, shard_count, layout = None, extract
     )
     return report
 
-def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, extracted = None, lvs = None, process_libraries = [], test_tags = [], without_cells = False, stages = DEFAULT_STAGES, tests = [], dut_module = "ledare.spec.dut.dut", dut_deps = []):
+def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, extraction = None, lvs = None, process_libraries = [], test_tags = [], without_cells = False, stages = DEFAULT_STAGES, tests = [], dut_module = "ledare.spec.dut.dut", dut_deps = []):
     """A spec check's simulations and reports, without the spec test.
 
     With the reports, their own test, `<name>_report_text_test`, which holds
@@ -4187,7 +4188,7 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
         pdk = pdk,
         dut = ":" + dut,
         layout = layout,
-        extracted = extracted,
+        extraction = extraction,
         lvs = lvs,
         tags = ["manual"],
         visibility = _package_default(),
@@ -4206,7 +4207,7 @@ def _spec_check_report(name, block, schematic, pdk, shard_count, layout = None, 
         visibility = _package_default(),
     )
     _check_test(
-        "postlayout" if extracted else "spec",
+        "postlayout" if extraction else "spec",
         name = name + "_report_text_test",
         size = "small",
         main_module = "ledare.spec.report_text",
@@ -10182,7 +10183,7 @@ def _block_checks(
                 pdk = pdk,
                 shard_count = shard_count,
                 layout = drawn_layout,
-                extracted = name + "_" + pdk + "_extracted.spice",
+                extraction = name + "_" + pdk + "_extraction",
                 lvs = name + "_" + pdk + "_lvs_report.binpb",
                 process_libraries = process_libraries,
                 test_tags = test_tags,

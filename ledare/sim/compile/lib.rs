@@ -9,6 +9,7 @@
 
 pub mod adapt;
 pub mod deck;
+pub mod extracted;
 pub mod gradient;
 pub mod mismatch;
 pub mod netlister;
@@ -24,6 +25,8 @@ pub use sim_compile_probed as probed;
 mod adapt_tests;
 #[cfg(test)]
 mod deck_tests;
+#[cfg(test)]
+mod extracted_tests;
 #[cfg(test)]
 mod leaves_tests;
 #[cfg(test)]

@@ -18,6 +18,7 @@
 //! hold the PDK, full fixtures and per-call conditions, which advances,
 //! extractions, decoding and the deck compiler read.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use buffa::{Message, MessageField};
@@ -43,6 +44,38 @@ pub struct First {
     pub calls: BTreeMap<String, protocol::Requests>,
     pub compile_inputs: BTreeMap<String, protocol::CompileInputs>,
     types: BTreeMap<String, String>,
+}
+
+/// `inputs` without the typed results of its fixtures' extracted modules
+/// (`Annotated.extraction`), and without an annotation that holds nothing
+/// else, which a pool's identity binds in their place: each such module's
+/// text is what the module's decks are of, as the deck compiler compiles an
+/// extraction's cards only where they are the cards that the grammar parses
+/// of the text, of the module's ports (ledare/sim/compile/extracted.rs,
+/// spice_writer.rs's `SpiceCache`), so that a pool's plans are the bytes
+/// that they were before the extraction was typed (proposals/pdk_packages.md,
+/// step 3).
+fn without_extractions(inputs: &protocol::CompileInputs) -> Cow<'_, protocol::CompileInputs> {
+    let extracted = |fixture: &compile::Fixture| {
+        (fixture.annotated.iter()).any(|annotated| annotated.extraction.is_set())
+    };
+    if !inputs.fixtures.values().any(extracted) {
+        return Cow::Borrowed(inputs);
+    }
+    let mut found = inputs.clone();
+    for fixture in found.fixtures.values_mut() {
+        for annotated in &mut fixture.annotated {
+            annotated.extraction = MessageField::none();
+        }
+        fixture.annotated.retain(|annotated| {
+            *annotated
+                != compile::Annotated {
+                    module: annotated.module.clone(),
+                    ..Default::default()
+                }
+        });
+    }
+    Cow::Owned(found)
 }
 
 impl First {
@@ -99,12 +132,13 @@ impl First {
     /// The pool's identity, which each round's plan holds, as a Python
     /// plan holds its catalog's: the hash of the first round's calls and
     /// compile inputs, each type's name and its requests' and compile inputs'
-    /// bytes, in the types' order.
+    /// bytes, in the types' order, the compile inputs' without the typed
+    /// results of their fixtures' extracted modules (`without_extractions`).
     pub fn identity(&self) -> String {
         let mut hash = Sha256::new();
         for (name, requests) in &self.calls {
             let req_bytes = requests.encode_to_vec();
-            let input_bytes = self.compile_inputs[name].encode_to_vec();
+            let input_bytes = without_extractions(&self.compile_inputs[name]).encode_to_vec();
             hash.update(name.as_bytes());
             hash.update([0]);
             hash.update((req_bytes.len() as u64).to_le_bytes());

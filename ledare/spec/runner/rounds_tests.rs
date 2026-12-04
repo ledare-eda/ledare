@@ -749,6 +749,47 @@ fn identity_covers_both_requests_and_compile_inputs() {
     assert_ne!(base.identity(), changed.identity());
 }
 
+/// The pool's identity binds its fixtures' extracted modules by their texts,
+/// which the deck compiler holds to their extractions, not by the typed
+/// results that ride beside them: a fixture that gives them has the
+/// identity of one that doesn't, an annotation of nothing else but an
+/// extraction included, while what else an annotation holds changes it.
+#[test]
+fn identity_leaves_out_extracted_modules_typed_results() {
+    let annotated = |first: &mut First, scale: f64, extracted: bool| {
+        let inputs = first.compile_inputs.get_mut("probe").expect("probe");
+        let fixture = inputs.fixtures.values_mut().next().expect("a fixture");
+        let mut found = vec![
+            compile::Annotated {
+                module: "amp".to_string(),
+                stress_scale: Some(scale),
+                ..Default::default()
+            },
+            compile::Annotated {
+                module: "other".to_string(),
+                ..Default::default()
+            },
+        ];
+        if extracted {
+            for annotation in &mut found {
+                annotation.extraction.get_or_insert_default().subcircuit = "amp".to_string();
+            }
+        } else {
+            found.pop();
+        }
+        fixture.annotated.extend(found);
+    };
+    let mut base = first();
+    annotated(&mut base, 1.5, false);
+    let mut extracted = first();
+    annotated(&mut extracted, 1.5, true);
+    assert_ne!(base.compile_inputs, extracted.compile_inputs);
+    assert_eq!(base.identity(), extracted.identity());
+    let mut scaled = first();
+    annotated(&mut scaled, 2.0, true);
+    assert_ne!(base.identity(), scaled.identity());
+}
+
 /// The block under test, `tests::dut`'s amplifier, given directly or as
 /// the child X1 of a wrapper, the extracted block at `scale` of Ledare's
 /// estimate of each finger's stress, or at none, as

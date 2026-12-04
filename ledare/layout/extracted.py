@@ -14,6 +14,13 @@ block, so a block is only made of an extracted netlist together with a
 passing LVS report of the same layout: same cell, same GDS, and only if its
 nets have the schematic's names (see `extracted_marks.naming_error`).
 `verified.extract_verified` runs both and makes the block.
+
+The block under test is made of the extraction's typed result
+(ledare/circuit/extraction.proto, `of_extraction`): its marks are the
+message's fields, and its module's text is the card writer's of the
+message (ledare/circuit/extraction_cards.rs), renamed, which names the
+module as before, while the deck compiler takes its cards of the message,
+which the block under test carries beside it (ledare/spec/dut/dut.py).
 """
 
 from __future__ import annotations
@@ -24,7 +31,13 @@ from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
 
-from ledare.circuit import circuit_pb2, external_spice, validate
+from ledare.circuit import (
+    _extraction_cards,
+    circuit_pb2,
+    external_spice,
+    extraction_pb2,
+    validate,
+)
 from ledare.circuit.external_spice import Spice
 from ledare.layout import extracted_marks
 from ledare.pdk.pdk import Pdk
@@ -57,12 +70,29 @@ def require_lvs(lvs: lvs_report_pb2.LvsReport) -> None:
 def _verify(schematic: Block, spice: str, lvs: lvs_report_pb2.LvsReport) -> None:
     """Raises UnverifiedError unless `lvs` passes and is of the layout of
     `schematic` that `spice` was extracted from."""
+    _verified(
+        schematic,
+        extracted_marks.extracted_from(spice),
+        extracted_marks.naming_error(spice),
+        lvs,
+    )
+
+
+def _verified(
+    schematic: Block,
+    extracted_from: str | None,
+    problem: str | None,
+    lvs: lvs_report_pb2.LvsReport,
+) -> None:
+    """Raises UnverifiedError unless `lvs` passes and is of the layout of
+    `schematic` whose GDS's SHA-256, `extracted_from`, an extracted netlist
+    names, and ExtractedError where the netlist doesn't name its nets as the
+    schematic does, for `problem`."""
     require_lvs(lvs)
     if lvs.cell != schematic.name:
         raise UnverifiedError(
             f"the LVS report is of {lvs.cell}, not {schematic.name}", lvs
         )
-    extracted_from = extracted_marks.extracted_from(spice)
     if extracted_from is None:
         raise UnverifiedError(
             "the extracted netlist doesn't say which GDS it is of; extract it "
@@ -76,7 +106,6 @@ def _verify(schematic: Block, spice: str, lvs: lvs_report_pb2.LvsReport) -> None
             f"({extracted_from})",
             lvs,
         )
-    problem = extracted_marks.naming_error(spice)
     if problem is not None:
         raise ExtractedError(
             f"the extracted netlist doesn't name its nets as the schematic does: "
@@ -127,6 +156,43 @@ def block(
     ExtractedError if `spice` doesn't name its nets as the schematic does,
     or is outside the grammar of what the netlister writes (`_parsed`)."""
     _verify(schematic, spice, lvs)
+    return _block(schematic, spice, pdk)
+
+
+def of_extraction(
+    schematic: Block,
+    extraction: extraction_pb2.Extraction,
+    lvs: lvs_report_pb2.LvsReport,
+    pdk: Pdk,
+) -> Block:
+    """A block of `extraction`, the typed result of the extraction of
+    `schematic`'s layout on `pdk`, whose LVS report is `lvs`, as `block`
+    makes one of its text, refusing it alike: where `lvs` doesn't pass, or
+    isn't of the GDS whose hash the message names, where the message's
+    nets aren't named as the schematic's (its `naming_problem`, its lines
+    as `extracted_marks.naming_error` reads them of its text), and where
+    its cards, as the card writer writes them, are outside the grammar.
+    Its module's text is the card writer's text of the message, renamed,
+    which the deck compiler holds the message to."""
+    problem = extraction.naming_problem.splitlines()
+    _verified(
+        schematic,
+        extraction.gds_sha256 or None,
+        "\n".join(problem) if problem else None,
+        lvs,
+    )
+    try:
+        spice = _extraction_cards.text(extraction.SerializeToString(deterministic=True))
+    except ValueError as error:
+        raise ExtractedError(str(error)) from None
+    return _block(schematic, spice, pdk)
+
+
+def _block(schematic: Block, spice: str, pdk: Pdk) -> Block:
+    """The block of `spice`, the verified extracted netlist of `schematic`'s
+    layout on `pdk`: refused where it is outside the grammar of what the
+    netlister writes (`_parsed`), or isn't the schematic's subcircuit with
+    its ports."""
     parsed = _parsed(schematic.name, spice, pdk)
     if parsed.subckt != schematic.name:
         raise ExtractedError(

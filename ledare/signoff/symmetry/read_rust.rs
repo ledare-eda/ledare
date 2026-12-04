@@ -9,24 +9,33 @@
 //! and its pool:
 //!
 //!     read_rust --block=<target> --pdk=<name> --descriptor=<path>
-//!         --extracted=<path> --circuit=<path> --parameters-file=<path>
+//!         (--extraction=<path> | --extracted=<path>) --circuit=<path>
+//!         --parameters-file=<path>
 //!         [--spec-file=<path> --requirements-file=<path>]
 //!         [--estimate=<path> ...] [--taken-estimates=<path> ...]
 //!         [--stress-coefficients=<path> ...]
 //!         --simulation-manifest=<path> [--simulation-results=<path> ...]
 //!         [--simulation-mismatch-results=<path> ...] --readings=<path>
 //!
-//! It refuses an extracted netlist that doesn't name its nets as the
+//! The netlist extracted from the layout is a block's extraction's typed
+//! result (`--extraction`), or a test's fixture's text (`--extracted`). It
+//! refuses an extracted netlist that doesn't name its nets as the
 //! schematic does, as the pool's planning does (plan_rust.rs); reduces the
 //! calibration that the pool measured, from its terminal plan,
 //! `--simulation-manifest`, and its results, each session held to what it
 //! read back; records what the spec says of its typical DC state; and
-//! parses the netlist with the PDK's vocabulary, in read.py's order (the
-//! crate's `written`). What it fails with it writes to stderr,
+//! records the netlist, a block's extraction's cards or a fixture's text
+//! parsed with the PDK's vocabulary, in read.py's order (the crate's
+//! `written`). What it fails with it writes to stderr,
 //! `<class>: <words>`, and exits 1; a command line that it doesn't read,
 //! its usage, exiting 2.
 
 mod calibration_files;
+
+/// What the readings say of an extracted netlist that doesn't name its nets
+/// as the schematic does, before why (the extraction's marks.rs,
+/// `naming_problem`).
+const UNNAMED: &str = "The extracted netlist doesn't name its nets as the schematic does: ";
 
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -36,7 +45,7 @@ use calibration_files::{Files, block_options, files};
 use preparation_rust_proto::ledare::spec::Preparation;
 use signoff_command::{Help, Option_, Program, Refused, Stored, Style, parse_with};
 use signoff_prepared::{Fault, decoded, value_error};
-use symmetry_measure::symmetry_plan::{Calibration, text};
+use symmetry_measure::symmetry_plan::Calibration;
 use symmetry_measure::symmetry_readings::written;
 
 /// The program's options: the block's and its pool's (`block_options`),
@@ -84,12 +93,12 @@ fn arguments(argv: &[OsString]) -> Result<Given, Refused> {
 fn read(given: &Given) -> Result<(), Fault> {
     let files = &given.files;
     let (pdk, pdk_bytes) = calibration_files::pdk(files)?;
-    let spice = text(&calibration_files::read(&files.extracted)?)?;
-    if let Some(problem) = extraction::marks::naming_problem(&spice) {
-        return Err(value_error(problem));
+    let (spice, unnamed, extraction) = calibration_files::extracted(files)?;
+    if let Some(problem) = unnamed {
+        return Err(value_error(format!("{UNNAMED}{problem}")));
     }
     let (package, circuit) = calibration_files::circuit(files)?;
-    let found = calibration_files::given(files, pdk_bytes, circuit, &spice)?;
+    let found = calibration_files::given(files, pdk_bytes, circuit, &spice, extraction)?;
     let calibration = Calibration::new(&found, pdk.clone(), package, spice)?;
     let planned: Preparation = decoded(&calibration_files::read(&given.manifest)?)?;
     // SAFETY: the results' directories that the command line names are the
