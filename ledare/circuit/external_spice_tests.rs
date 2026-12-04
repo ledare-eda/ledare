@@ -107,9 +107,9 @@ fn a_text_outside_the_grammar_is_refused_in_the_pythons_words() {
          'X1 a b nfet z=1'"
     );
     assert_eq!(
-        refused(".subckt top a\nC1 a b 1n\n.ends\n", false),
-        "m: line 2 has a value whose scale's suffix the grammar doesn't have on an C card ('f' \
-         or 'p'): 1n: 'C1 a b 1n'"
+        refused(".subckt top a\nC1 a b 1u\n.ends\n", false),
+        "m: line 2 has a value whose scale's suffix the grammar doesn't have on an C card ('f', \
+         'p' or 'n'): 1u: 'C1 a b 1u'"
     );
     assert_eq!(
         refused(".subckt top a\nR1 a b 1m\n.ends\n", false),
@@ -120,7 +120,7 @@ fn a_text_outside_the_grammar_is_refused_in_the_pythons_words() {
         parse(
             "m",
             ".subckt top a\nX1 a b c c nfet w=0.1m l=93.59999f\nD1 a c diode area=0.1n \
-             pj=2n\n.ends\n",
+             pj=2n\nC1 a b 0.12n\n.ends\n",
             &cells(),
             false,
         )

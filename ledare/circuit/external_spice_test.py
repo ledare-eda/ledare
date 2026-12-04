@@ -118,19 +118,22 @@ class ParseTest(unittest.TestCase):
     def test_each_scale_that_magic_writes_a_parameter_in(self) -> None:
         """Magic's ext2spice chooses a parameter's suffix by its magnitude:
         a shared diffusion of 0.36 um by 0.26 um in femto, a diode's area
-        over 100 um^2 in nano and a width over 100 um in milli."""
+        over 100 um^2 in nano, a width over 100 um in milli and a
+        capacitance over 100 pF in nano."""
         cards = (
             "X5 vin a b vss nfet_03v3 ad=0.1584p pd=1.6u as=93.59999f ps=0.88u "
             "w=0.36u l=2u",
             "X6 vin a b vss nfet_03v3 ad=0.12345n pd=0.20072m w=0.1m l=0.5u",
             "D7 vss y diode_nd2ps_03v3 pj=40u area=0.1n",
+            "C8 vin vss 0.12n",
         )
         text = ".subckt dut a\n" + "\n".join(cards) + "\n.ends\n"
-        x5, x6, d7 = parse("dut", text, _GF180).cards
+        x5, x6, d7, c8 = parse("dut", text, _GF180).cards
         self.assertAlmostEqual(number(x5.parameters["as"], -12), 0.09359999)
         self.assertAlmostEqual(number(x6.parameters["ad"], -12), 123.45)
         self.assertAlmostEqual(number(x6.parameters["w"], -6), 100.0)
         self.assertAlmostEqual(number(d7.parameters["area"], -12), 100.0)
+        self.assertAlmostEqual(number(c8.value, -12), 120.0)
 
     def test_magics_own_names(self) -> None:
         """Magic's text, before the extraction names its nets, has the
@@ -276,7 +279,7 @@ class ParseTest(unittest.TestCase):
             ([".subckt dut a", "R0 a b 1f"], 2, "suffix"),
             ([".subckt dut a", "R0 a b 1u"], 2, "suffix"),
             ([".subckt dut a", "C0 a b 1u"], 2, "suffix"),
-            ([".subckt dut a", "C0 a b 1n"], 2, "suffix"),
+            ([".subckt dut a", "C0 a b 1m"], 2, "suffix"),
             ([".subckt dut a", "R0 a b 1m"], 2, "suffix"),
             ([".subckt dut a", "C0 a b 1e309"], 2, "isn't a number"),
             ([".subckt dut a", "C0 a b 1e-100f"], 2, "isn't a number"),

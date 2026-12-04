@@ -467,7 +467,7 @@ fn words<'a>(module: &str, number: usize, line: &'a str) -> Result<Vec<&'a str>,
 fn suffixes(kind: char) -> (&'static [Option<char>], &'static str) {
     match kind {
         'R' => (&[None], "none"),
-        'C' => (&[None, Some('f'), Some('p')], "'f' or 'p'"),
+        'C' => (&[None, Some('f'), Some('p'), Some('n')], "'f', 'p' or 'n'"),
         _ => (
             &[None, Some('f'), Some('p'), Some('n'), Some('u'), Some('m')],
             "'f', 'p', 'n', 'u' or 'm'",

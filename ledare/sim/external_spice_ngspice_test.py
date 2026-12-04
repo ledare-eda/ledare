@@ -83,7 +83,7 @@ _MANTISSAS = (
 _EXPONENTS = ("", "e-3", "e+3", "e-05", "e+12", "e-99", "e+99", "e-34")
 # The suffixes that each position has.
 _PARAMETERS = ("", "f", "p", "n", "u", "m")
-_SUFFIXES = {"R": ("",), "C": ("", "f", "p"), "X": _PARAMETERS, "D": _PARAMETERS}
+_SUFFIXES = {"R": ("",), "C": ("", "f", "p", "n"), "X": _PARAMETERS, "D": _PARAMETERS}
 # ngspice's powers of ten of the suffixes (inpeval.c).
 _POWERS = {"t": 12, "g": 9, "meg": 6, "k": 3, "m": -3, "u": -6, "n": -9, "p": -12}
 _POWERS |= {"f": -15, "a": -18}

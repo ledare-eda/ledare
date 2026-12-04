@@ -67,11 +67,11 @@ The grammar:
   digits, with one "." between two of them or none, then perhaps an
   exponent, "e", a sign and one or two digits, then perhaps a scale's suffix:
   none on an R card, whose value ngspice reads otherwise (`4k7`, and
-  neither `f` nor `a`), "f" or "p" on a C card, and "f", "p", "n", "u" or
-  "m" on a parameter, all in lower case. Magic's ext2spice chooses a
-  parameter's suffix by its magnitude (`esSIvalue`), so an area under
-  0.1 um^2 is in femto, `93.59999f`, and one over 100 um^2 in nano, and a
-  length over 100 um in milli. An R card's is at least 1 milliohm,
+  neither `f` nor `a`), "f", "p" or "n" on a C card, and "f", "p", "n",
+  "u" or "m" on a parameter, all in lower case. Magic's ext2spice chooses a
+  value's suffix by its magnitude (`esSIvalue`), so an area under 0.1 um^2
+  is in femto, `93.59999f`, one over 100 um^2 in nano, a length over
+  100 um in milli and a capacitance of 100 pF or more in nano. An R card's is at least 1 milliohm,
   Magic's least, as ngspice raises a resistance below 1e-12 ohm to it. Its producers write no more (Magic's `%g`,
   Python's `.9g`, `.6g`, `repr` and `.17g`, which writes 21 digits at most),
   and an exponent of two digits at most keeps every value well inside a
@@ -113,7 +113,7 @@ _DIGITS = 21
 _PARAMETER_SUFFIXES = ("", "f", "p", "n", "u", "m")
 _SUFFIXES = {
     "R": ("",),
-    "C": ("", "f", "p"),
+    "C": ("", "f", "p", "n"),
     "X": _PARAMETER_SUFFIXES,
     "D": _PARAMETER_SUFFIXES,
 }
