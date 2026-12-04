@@ -428,6 +428,7 @@ def dummy_exclude(
     bad: bool,
     area_width: float | None = None,
     area_height: float | None = None,
+    corner_gap: float = 0,
 ) -> None:
     """Isolate the NDMY width, area and mutual-spacing checks."""
     library = gdstk.Library(unit=1e-6, precision=1e-9)
@@ -460,6 +461,11 @@ def dummy_exclude(
             area_height if area_height is not None else (150.005 if bad else 150),
             5,
         )
+    elif kind == "area_corner":
+        width = area_width if area_width is not None else 100
+        height = area_height if area_height is not None else (75.005 if bad else 75)
+        _box(cell, 111, 0, 0, width, 75, 5)
+        _box(cell, 111, width + corner_gap, 75, 2 * width + corner_gap, 75 + height, 5)
     else:
         raise ValueError(kind)
     library.write_gds(str(path), timestamp=datetime.datetime(2000, 1, 1))
