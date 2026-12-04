@@ -2024,7 +2024,7 @@ pub fn drawn_in(
     least: LeastRows,
     children: &Children<'_>,
     row: &Instances,
-    fill_groups: &[Vec<String>],
+    fill_groups: &[crate::native::FillGroup],
 ) -> Result<Drawn> {
     let code = located(&row.source, &instances_repr(row));
     let refused = |words: String| Error::Rows(format!("{code}: {words}"));
@@ -2092,7 +2092,7 @@ pub fn drawn_in(
             mirrored,
             turn,
             orientation: oriented(mirrored, turn),
-            fill: fill_groups.iter().position(|g| g.contains(name)),
+            fill: fill_groups.iter().position(|g| g.instances.contains(name)),
         });
     }
     if row.right.is_some() {

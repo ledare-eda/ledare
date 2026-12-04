@@ -113,11 +113,12 @@ message Checked {
   repeated string problems = 2;
 }
 
-// An area stated fill-sensitive (`Layout.exclude_fill`): its members and its
-// reason.
+// An area stated fill-sensitive (`Layout.exclude_fill`): its block (or legacy
+// passive device) members, its passive rows by name, and its reason.
 message FillExclusion {
   repeated string members = 1;
   string why = 2;
+  repeated string rows = 3;
 }
 
 // A cell that a row of cells placed (layout.py's `_RowCell`): its instance's

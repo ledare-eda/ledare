@@ -772,7 +772,13 @@ fn cells(
     }
     met(drawing, inputs, expanded, said, rows)?;
     for excluded in &expanded.fill_exclusions {
-        exclude_fill(drawing, module, &excluded.members, &excluded.why)?;
+        exclude_fill(
+            drawing,
+            module,
+            &excluded.members,
+            &excluded.rows,
+            &excluded.why,
+        )?;
     }
     Ok(())
 }
@@ -1060,10 +1066,14 @@ pub fn span(x0: i64, x1: i64) -> i128 {
     i128::from(x1) - i128::from(x0)
 }
 
-/// `exclude_fill(members, why=why)` as fill_exclusion.py's `__str__` wrote
-/// it.
-fn exclusion_words(members: &[String], why: &str) -> String {
-    let names: Vec<String> = members.iter().map(|m| format!("\"{m}\"")).collect();
+/// `exclude_fill(members_and_rows, why=why)` as fill_exclusion.py's `__str__`
+/// wrote it.
+fn exclusion_words(members: &[String], rows: &[String], why: &str) -> String {
+    let names: Vec<String> = members
+        .iter()
+        .chain(rows)
+        .map(|m| format!("\"{m}\""))
+        .collect();
     format!(
         "exclude_fill({}, why={})",
         names.join(", "),
@@ -1071,22 +1081,50 @@ fn exclusion_words(members: &[String], why: &str) -> String {
     )
 }
 
-/// The area of `members` stated fill-sensitive for `why`, as
-/// `Layout.exclude_fill` states it, refused in its words: no member, a
-/// member that isn't a name or is named twice, no reason, a member that is
-/// no resistor, capacitor or block of the schematic's, or a member of
-/// another statement.
+/// The passive rows (rows of resistors, of a capacitor or of capacitor units)
+/// declared in `drawing`, by name.
+fn passive_row_names(drawing: &Drawing) -> Vec<String> {
+    use placement_rust_proto::ledare::rows::{declared_row::Row as R, value::Value as V};
+    let Some(Object::Rows(declarations)) = drawing.rows.native.as_ref().map(|n| &n.rows) else {
+        return Vec::new();
+    };
+    declarations
+        .frames
+        .iter()
+        .flat_map(|f| &f.rows)
+        .filter_map(|row| {
+            let value = match &row.row {
+                Some(R::Resistors(r)) => r.name.as_option(),
+                Some(R::Capacitors(c)) => c.name.as_option(),
+                Some(R::CapacitorUnits(u)) => u.name.as_option(),
+                _ => None,
+            }?;
+            match &value.value {
+                Some(V::Str(s)) => Some(s.clone()),
+                _ => None,
+            }
+        })
+        .collect()
+}
+
+/// The area of `members` and passive `rows` stated fill-sensitive for `why`,
+/// as `Layout.exclude_fill` states it, refused in its words: no member or row,
+/// a name that is blank or named twice, no reason, a member that is no
+/// resistor, capacitor or block of the schematic's, a row that is no passive
+/// row of the drawing's, or a member or row of another statement.
 fn exclude_fill(
     drawing: &mut Drawing,
     module: &Module,
     members: &[String],
+    rows: &[String],
     why: &str,
 ) -> Result<(), Failure> {
     let name = &module.name;
-    let words = exclusion_words(members, why);
-    if members.is_empty()
+    let words = exclusion_words(members, rows, why);
+    if (members.is_empty() && rows.is_empty())
         || members
             .iter()
+            .chain(rows)
             .any(|m| m.is_empty() || m.chars().all(python_format::is_space))
     {
         return Err(Failure::Refused(format!(
@@ -1096,6 +1134,10 @@ fn exclude_fill(
     let mut twice: Vec<&String> = members
         .iter()
         .filter(|m| members.iter().filter(|n| n == m).count() > 1)
+        .chain(
+            rows.iter()
+                .filter(|r| rows.iter().filter(|n| n == r).count() > 1),
+        )
         .collect();
     twice.sort();
     twice.dedup();
@@ -1138,20 +1180,42 @@ fn exclude_fill(
                 "{name}: {words}: {member} is not a resistor, capacitor or block of {name}"
             )));
         }
-        if let Some((other, why)) = drawing
+        if let Some(other) = drawing
             .fill_exclusions
             .iter()
-            .find(|(m, _)| m.contains(member))
+            .find(|e| e.members.contains(member))
         {
             return Err(Failure::Refused(format!(
                 "{name}: {words}: {member} is in {}'s area already",
-                exclusion_words(other, why)
+                exclusion_words(&other.members, &other.rows, &other.why)
             )));
         }
     }
-    drawing
-        .fill_exclusions
-        .push((members.to_vec(), why.to_string()));
+    if !rows.is_empty() {
+        let known_rows = passive_row_names(drawing);
+        for row in rows {
+            if !known_rows.contains(row) {
+                return Err(Failure::Refused(format!(
+                    "{name}: {words}: {row} is not a passive row of {name}"
+                )));
+            }
+            if let Some(other) = drawing
+                .fill_exclusions
+                .iter()
+                .find(|e| e.rows.contains(row))
+            {
+                return Err(Failure::Refused(format!(
+                    "{name}: {words}: {row} is in {}'s area already",
+                    exclusion_words(&other.members, &other.rows, &other.why)
+                )));
+            }
+        }
+    }
+    drawing.fill_exclusions.push(draw_rows::FillExclusion {
+        members: members.to_vec(),
+        rows: rows.to_vec(),
+        why: why.to_string(),
+    });
     Ok(())
 }
 

@@ -978,13 +978,15 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
                 source: Some(format!("{}:{}", inputs.file(), call.line(&meet.place))),
             }));
         }
-        // The rows whose fill exclusions merge, each of its list, and of
-        // each capacitor whose units a row that it names holds, every row
-        // taken that holds one, as `Layout.exclude_fill` takes a capacitor
-        // whole; a group of its members each, which the placement keeps no
-        // fill marker's space within.
-        let mut fill_groups = Vec::new();
-        for fill in &recorder.fills {
+        // The rows whose fill exclusions merge, each of its list; where a
+        // statement naming a passive row spans another statement's passive row
+        // in one frame's stack, refuse at the statement before anything is
+        // drawn (a statement of placed blocks alone draws bridges, which
+        // `finish` checks). Each becomes a `FillGroup` of its instances and
+        // passive rows, which the placement keeps no fill marker's space within.
+        let mut passive_owner: std::collections::BTreeMap<&str, usize> =
+            std::collections::BTreeMap::new();
+        for (idx, fill) in recorder.fills.iter().enumerate() {
             if let Some(missing) = fill
                 .rows
                 .iter()
@@ -995,28 +997,58 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
                     format!("`exclude_fill` names `{missing}`, which is no row of {lists}"),
                 ));
             }
-            for (name, _, native) in &all_rows {
-                let Native::CapacitorUnits(units) = native else {
-                    continue;
-                };
-                if fill.rows.contains(name) {
-                    continue;
-                }
-                if let Some(capacitor) =
-                    units.names().into_iter().find(|c| fill.members.contains(c))
-                {
-                    return Err(call.host.fail(
-                        &fill.place,
-                        format!(
-                            "`exclude_fill` names a row that holds units of {capacitor}, and not \
-                             `{name}`, which holds others: name every row that holds a \
-                             capacitor's units, as the capacitor is one member, whole"
-                        ),
-                    ));
+            for row in &fill.passive_rows {
+                passive_owner.entry(row.as_str()).or_insert(idx);
+            }
+        }
+        let mut fill_groups = Vec::new();
+        for (idx, fill) in recorder.fills.iter().enumerate() {
+            if !fill.passive_rows.is_empty() {
+                for (_, names, _) in &framed {
+                    let positions: Vec<usize> = names
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, name)| fill.rows.iter().any(|r| r == *name))
+                        .map(|(k, _)| k)
+                        .collect();
+                    let (Some(&first), Some(&last)) = (positions.first(), positions.last()) else {
+                        continue;
+                    };
+                    if first + 1 >= last {
+                        continue;
+                    }
+                    for &mid_name in &names[(first + 1)..last] {
+                        if let Some(&other_idx) = passive_owner.get(mid_name)
+                            && other_idx != idx
+                        {
+                            let other = &recorder.fills[other_idx];
+                            let first_name = names[first];
+                            let last_name = names[last];
+                            let list = |rows: &[String]| {
+                                rows.iter()
+                                    .map(|r| format!("`{r}`"))
+                                    .collect::<Vec<_>>()
+                                    .join(", ")
+                            };
+                            return Err(call.host.fail(
+                                &fill.place,
+                                format!(
+                                    "this `exclude_fill` ({}) spans `{mid_name}`, which the \
+                                     `exclude_fill` ({}) at line {} names: a statement with a \
+                                     passive row draws one box from `{first_name}` to \
+                                     `{last_name}`, which would cover `{mid_name}`'s exclusion",
+                                    list(&fill.rows),
+                                    list(&other.rows),
+                                    call.line(&other.place),
+                                ),
+                            ));
+                        }
+                    }
                 }
             }
             fill_groups.push(message::FillGroup {
                 instances: fill.members.clone(),
+                rows: fill.passive_rows.clone(),
                 ..Default::default()
             });
         }

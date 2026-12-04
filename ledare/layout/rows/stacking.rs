@@ -824,15 +824,10 @@ pub fn native_offsets(
     Ok(native_offsets_abutting(tech, least_rows, built, gaps, &[], &[])?.0)
 }
 
-/// Whether rows `j` and `i` of `built` keep no space between their fill
-/// exclusions: passive rows of one `exclude_fill` (`groups`, each row's
-/// group by index, bottom up; none where it holds no more), whose
-/// exclusions the layout merges over whatever stands between them.
-fn merged(groups: &[Option<usize>], j: usize, i: usize) -> bool {
-    matches!(
-        (groups.get(j).copied().flatten(), groups.get(i).copied().flatten()),
-        (Some(a), Some(b)) if a == b
-    )
+/// The `exclude_fill` group of row `k` in `built`, where it is a passive row
+/// that one names (`groups`, bottom up).
+fn group_of(groups: &[Option<usize>], k: usize) -> Option<usize> {
+    groups.get(k).copied().flatten()
 }
 
 /// The rows' offsets as [`native_offsets`] places them, but two rows of
@@ -977,8 +972,13 @@ fn stacked(
                 gap = gap.max(cells).max(tap_array_gap(tech, of(a), of(b))?);
             }
             _ => {
-                let fills = merged(groups, i - 1, i);
-                let passive = passive_gap(tech, of(a), of(b), fills)?;
+                let passive = passive_gap(
+                    tech,
+                    of(a),
+                    of(b),
+                    group_of(groups, i - 1),
+                    group_of(groups, i),
+                )?;
                 gap = gap.max(passive).max(tap_array_gap(tech, of(a), of(b))?);
             }
         }
@@ -1075,7 +1075,7 @@ fn beyond_passives(
             continue;
         }
         let a = of(&built[j]);
-        let gap = passive_gap(tech, a, b, merged(groups, j, i))?;
+        let gap = passive_gap(tech, a, b, group_of(groups, j), group_of(groups, i))?;
         let least = reached(
             wide(offsets[j]) + wide(top(a)?) + wide(gap) - wide(bottom(b)?),
             "a row",
@@ -1414,7 +1414,7 @@ pub fn passive_bounds(
                 continue;
             }
             let a = of(&built[j]);
-            let gap = passive_gap(tech, a, b, merged(groups, j, i))?;
+            let gap = passive_gap(tech, a, b, group_of(groups, j), group_of(groups, i))?;
             let least = reached(wide(top(a)?) + wide(gap) - wide(bottom(b)?), "a row")?;
             found.push(Bound {
                 lower: j,
@@ -1547,18 +1547,44 @@ fn tap_array_gap(tech: &Tech, a: Of<'_>, b: Of<'_>) -> Result<i64> {
 /// passive rows: the rules between their shapes, with a row of transistors'
 /// or taps' implant and well as far as they reach past its diffusion
 /// ([`reaching`]), on every layer that has a rule, but none between the
-/// PDK's fill exclusions where `merged`, two passive rows of one
-/// `exclude_fill`, whose exclusions the layout merges; a MIM capacitor's
-/// top plates kept from the layers that they must not straddle
-/// ([`plates_clear`]); and the passive rows' clearances, which the other's
-/// shapes that each holds keep from its bounding box ([`drawings_clear`]).
-fn passive_gap(tech: &Tech, a: Of<'_>, b: Of<'_>, merged: bool) -> Result<i64> {
-    let (lower, upper) = (
+/// PDK's fill exclusions where `group_a` and `group_b` are the same
+/// `exclude_fill`, whose exclusions the layout merges; where they are of
+/// two statements, or one is in a statement and already carries the
+/// exclusion layer (as a row of capacitor units whose legs reach past its
+/// plates' exclusions), each stated row's exclusion spans its drawn bound
+/// as `excluded_areas` draws it; a MIM capacitor's top plates kept from the
+/// layers that they must not straddle ([`plates_clear`]); and the passive
+/// rows' clearances, which the other's shapes that each holds keep from its
+/// bounding box ([`drawings_clear`]).
+fn passive_gap(
+    tech: &Tech,
+    a: Of<'_>,
+    b: Of<'_>,
+    group_a: Option<usize>,
+    group_b: Option<usize>,
+) -> Result<i64> {
+    let (mut lower, mut upper) = (
         stacked_shapes(tech, a, None)?,
         stacked_shapes(tech, b, None)?,
     );
     let (a_top, b_bottom) = (top(a)?, bottom(b)?);
     let fill = &tech.pdk().layout.fill_exclusion;
+    let merged = matches!((group_a, group_b), (Some(x), Some(y)) if x == y);
+    if !merged && !fill.is_empty() {
+        let both_stated = group_a.is_some() && group_b.is_some();
+        if let Of::Drawing(d) = a
+            && group_a.is_some()
+            && (both_stated || lower.iter().any(|s| s.layer == *fill))
+        {
+            lower.push(Shape::new(fill, d.bbox()?, ""));
+        }
+        if let Of::Drawing(d) = b
+            && group_b.is_some()
+            && (both_stated || upper.iter().any(|s| s.layer == *fill))
+        {
+            upper.push(Shape::new(fill, d.bbox()?, ""));
+        }
+    }
     let space = |tech: &Tech, la: &str, lb: &str| {
         if merged && la == fill && lb == fill {
             return Ok(0);

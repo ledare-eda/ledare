@@ -90,10 +90,18 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
     let matched: BTreeSet<String> = request.matched.iter().cloned().collect();
     let current: Vec<Vec<String>> = request.current.iter().map(|m| m.members.clone()).collect();
     let rows = rows_digest(request);
-    let fill_groups: Vec<Vec<String>> = request
+    let fill_groups: Vec<native::FillGroup> = request
         .declarations
         .as_option()
-        .map(|d| d.fill_groups.iter().map(|g| g.instances.clone()).collect())
+        .map(|d| {
+            d.fill_groups
+                .iter()
+                .map(|g| native::FillGroup {
+                    instances: g.instances.clone(),
+                    rows: g.rows.clone(),
+                })
+                .collect()
+        })
         .unwrap_or_default();
     let given = Given {
         tech: &tech,

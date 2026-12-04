@@ -2673,6 +2673,7 @@ impl<'a> Checker<'a> {
         let mut met: BTreeSet<(Of, &str)> = BTreeSet::new();
         let mut passed: BTreeSet<Id> = BTreeSet::new();
         let mut excluded: BTreeSet<Id> = BTreeSet::new();
+        let mut duplicate_excluded = false;
         let metals = &self.facts.pdk.metals;
         let routed: BTreeSet<&str> = metals.iter().skip(1).map(String::as_str).collect();
         for s in statements {
@@ -3086,6 +3087,7 @@ impl<'a> Checker<'a> {
                 StatementKind::ExcludeFill { rows } => {
                     for &row in rows {
                         if !excluded.insert(row) {
+                            duplicate_excluded = true;
                             self.fail(
                                 range,
                                 format!(
@@ -3098,6 +3100,9 @@ impl<'a> Checker<'a> {
                     }
                 }
             }
+        }
+        if !duplicate_excluded {
+            self.exclude_fill_spans();
         }
         // The nets of `single_cuts`: no `cuts` on their joins, and their
         // partners and images named too.
@@ -3128,6 +3133,82 @@ impl<'a> Checker<'a> {
         }
         if !single.is_empty() {
             self.cuts_of_single(&single);
+        }
+    }
+
+    /// A statement that names a passive row draws one box from its first row
+    /// to its last. Where another statement's passive row stands between them
+    /// in one frame's stack, refuse at the statement before anything is drawn.
+    /// A statement of placed blocks alone draws bridges, which `finish` checks.
+    fn exclude_fill_spans(&mut self) {
+        let is_passive = |row: Id| {
+            matches!(
+                self.v.thing(row).def,
+                Def::Resistors(_) | Def::Capacitors(_)
+            )
+        };
+        let contributes = |row: Id| match &self.v.thing(row).def {
+            Def::Cells(cells) => cells.subcell.is_none(),
+            Def::Resistors(_) | Def::Capacitors(_) => true,
+            _ => false,
+        };
+        let mut fills: Vec<(&str, Span, &[Id], bool)> = Vec::new();
+        let mut passive_owner: BTreeMap<Id, usize> = BTreeMap::new();
+        for s in &self.v.statements {
+            let StatementKind::ExcludeFill { rows } = &s.kind else {
+                continue;
+            };
+            let idx = fills.len();
+            let has_passive = rows.iter().any(|&r| is_passive(r));
+            for &r in rows {
+                if is_passive(r) {
+                    passive_owner.entry(r).or_insert(idx);
+                }
+            }
+            fills.push((s.text.as_str(), s.range, rows.as_slice(), has_passive));
+        }
+        for (idx, &(text, range, rows, has_passive)) in fills.iter().enumerate() {
+            if !has_passive {
+                continue;
+            }
+            for &frame in &self.v.frames {
+                let stack = &self.v.frame(frame).rows;
+                let positions: Vec<usize> = stack
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, r)| rows.contains(r) && contributes(**r))
+                    .map(|(k, _)| k)
+                    .collect();
+                let (Some(&first), Some(&last)) = (positions.first(), positions.last()) else {
+                    continue;
+                };
+                if first + 1 >= last {
+                    continue;
+                }
+                for mid in (first + 1)..last {
+                    let mid_row = stack[mid];
+                    if rows.contains(&mid_row) {
+                        continue;
+                    }
+                    if let Some(&other_idx) = passive_owner.get(&mid_row)
+                        && other_idx != idx
+                    {
+                        let other_text = fills[other_idx].0;
+                        self.fail(
+                            range,
+                            format!(
+                                "{text} spans {}, which {other_text} names: a statement with a \
+                                 passive row draws one box from {} to {}, which would cover {}'s \
+                                 exclusion",
+                                self.name(mid_row),
+                                self.name(stack[first]),
+                                self.name(stack[last]),
+                                self.name(mid_row),
+                            ),
+                        );
+                    }
+                }
+            }
         }
     }
 

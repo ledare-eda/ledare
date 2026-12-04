@@ -516,8 +516,86 @@ fn a_subcells_block_is_drawn_at_its_own_path() {
 #[test]
 fn an_exclusion_is_written_as_python_writes_it() {
     assert_eq!(
-        exclusion_words(&["R1".to_string(), "X2".to_string()], "matched"),
+        exclusion_words(&["R1".to_string(), "X2".to_string()], &[], "matched"),
         "exclude_fill(\"R1\", \"X2\", why='matched')"
+    );
+    assert_eq!(
+        exclusion_words(&["X1".to_string()], &["cap".to_string()], "merged"),
+        "exclude_fill(\"X1\", \"cap\", why='merged')"
+    );
+    assert_eq!(
+        exclusion_words(&[], &["r0".to_string(), "r1".to_string()], "rows"),
+        "exclude_fill(\"r0\", \"r1\", why='rows')"
+    );
+}
+
+#[test]
+fn exclude_fill_validates_passive_rows_and_refuses_duplicates() {
+    use placement_rust_proto::ledare::rows::{
+        CapacitorUnits, Declarations, DeclaredFrame, DeclaredRow, Value, declared_row, value,
+    };
+    let str_val = |s: &str| {
+        buffa::MessageField::some(Value {
+            value: Some(value::Value::Str(s.to_string())),
+            ..Default::default()
+        })
+    };
+    let unit_row = |name: &str| DeclaredRow {
+        row: Some(declared_row::Row::CapacitorUnits(Box::new(
+            CapacitorUnits {
+                name: str_val(name),
+                places: vec!["C0".into()],
+                legs: str_val("down"),
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    };
+    let declarations = Declarations {
+        frames: vec![DeclaredFrame {
+            rows: vec![unit_row("r0"), unit_row("r1")],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut drawing = Drawing::default();
+    drawing.rows.native = Some(draw_state::Native {
+        rows: Object::Rows(Box::new(declarations)),
+        placed: None,
+    });
+    let module = Module {
+        name: "arr".into(),
+        ..Default::default()
+    };
+    // Two statements naming different passive rows of one capacitor both pass.
+    assert!(exclude_fill(&mut drawing, &module, &[], &["r0".into()], "top").is_ok());
+    assert!(exclude_fill(&mut drawing, &module, &[], &["r1".into()], "bot").is_ok());
+    assert_eq!(drawing.fill_exclusions.len(), 2);
+    // Naming an already-excluded row in a second statement is refused naming both.
+    let err = exclude_fill(&mut drawing, &module, &[], &["r0".into()], "again").unwrap_err();
+    assert_eq!(
+        err.said(),
+        "arr: exclude_fill(\"r0\", why='again'): r0 is in exclude_fill(\"r0\", why='top')'s area \
+         already"
+    );
+    // Naming an unknown row is refused.
+    let err = exclude_fill(&mut drawing, &module, &[], &["missing".into()], "bad").unwrap_err();
+    assert_eq!(
+        err.said(),
+        "arr: exclude_fill(\"missing\", why='bad'): missing is not a passive row of arr"
+    );
+    // Naming the same row twice in one statement is refused.
+    let err = exclude_fill(
+        &mut drawing,
+        &module,
+        &[],
+        &["r0".into(), "r0".into()],
+        "dup",
+    )
+    .unwrap_err();
+    assert_eq!(
+        err.said(),
+        "arr: exclude_fill(\"r0\", \"r0\", why='dup'): names r0 twice"
     );
 }
 

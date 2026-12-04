@@ -3373,6 +3373,44 @@ layout(
             .collect::<Vec<_>>(),
         ["`cap` is excluded from the fill twice: name each row once, in one `exclude_fill`"]
     );
+
+    // A statement naming a passive row spans from its first row to its last;
+    // where another statement's passive row stands between them in the frame's
+    // stack, the front end refuses at the spanning statement, naming both.
+    let spanned = text.replace(
+        "exclude_fill(arrays, chain, cap, why = \"cells and passives keep the fill out\"),",
+        "exclude_fill(arrays, cap, why = \"outer\"),\n        exclude_fill(chain, why = \"middle\"),",
+    );
+    let doc_spanned = read(&spanned, &schema).unwrap();
+    let report_spanned = check_variants(&spanned, &doc_spanned, &variants);
+    assert!(report_spanned.passed.is_empty());
+    assert_eq!(report_spanned.diagnostics.len(), 1);
+    let msg = &report_spanned.diagnostics[0].message;
+    assert!(
+        msg.contains("exclude_fill(arrays, cap, why = \"outer\")")
+            && msg.contains("`chain`")
+            && msg.contains("exclude_fill(chain, why = \"middle\")"),
+        "{msg}"
+    );
+    // The diagnostic points at the spanning statement, not the middle one.
+    let span = report_spanned.diagnostics[0].range;
+    assert_eq!(
+        &spanned[span.start as usize..span.end as usize],
+        "exclude_fill(arrays, cap, why = \"outer\")"
+    );
+
+    // An unnamed passive row between two rows of one statement is allowed.
+    let unnamed_middle = text.replace(
+        "exclude_fill(arrays, chain, cap, why = \"cells and passives keep the fill out\"),",
+        "exclude_fill(arrays, cap, why = \"outer\"),",
+    );
+    let doc_unnamed = read(&unnamed_middle, &schema).unwrap();
+    let report_unnamed = check_variants(&unnamed_middle, &doc_unnamed, &variants);
+    assert!(
+        report_unnamed.diagnostics.is_empty(),
+        "{:?}",
+        report_unnamed.diagnostics
+    );
 }
 
 /// The pair's facts with a MIM capacitor on each drain to vss, C1 on outn

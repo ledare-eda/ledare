@@ -84,11 +84,11 @@ pub(crate) struct MeetStated {
 pub(crate) struct FillStated {
     /// The rows' names, as given.
     pub rows: Vec<String>,
-    /// Their members, row by row: a row of cells' instances, left to right,
-    /// and a passive row's devices, each once, a capacitor whose units
-    /// several of the rows hold among them, as `Layout.exclude_fill` takes
-    /// each member once.
+    /// The instances of its rows of cells, row by row, left to right, each
+    /// once.
     pub members: Vec<String>,
+    /// The names of its passive rows, in the order written, each once.
+    pub passive_rows: Vec<String>,
     /// Its reason.
     pub why: String,
     /// The call of `exclude_fill`.
@@ -437,6 +437,7 @@ impl Recorder {
             .into_iter()
             .map(|fill| FillExclusion {
                 members: fill.members,
+                rows: fill.passive_rows,
                 why: fill.why,
                 ..Default::default()
             })

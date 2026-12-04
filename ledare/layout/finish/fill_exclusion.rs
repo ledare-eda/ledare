@@ -361,6 +361,101 @@ pub fn bridges(areas: &[Rect], space: i64) -> Result<Vec<Rect>, String> {
         .collect())
 }
 
+/// An area drawn for one `exclude_fill` statement, as [`overlapping`] reads
+/// it: its statement's index among the cell's statements, its statement's
+/// words, the placed blocks that the statement names, and the area's
+/// rectangle (a box or a bridge).
+#[derive(Clone, Copy, Debug)]
+pub struct DrawnArea<'a> {
+    pub statement: usize,
+    pub words: &'a str,
+    pub members: &'a [String],
+    pub rect: Rect,
+}
+
+/// One fill exclusion stated by a placed block or flattened subcell, as
+/// [`overlapping`] reads it: `owner` is the top-level placement's name
+/// (`""` for shapes already flattened onto the cell's own shapes), `path` is
+/// the composed path with any nested placement and `Shape.scope` (`"X1"`,
+/// `"X1/held/single"`, `"held/single"`), `cell` is the placed block's cell
+/// name (`""` for subcells, whose rows add no member to `exclude_fill`), and
+/// `rect` is the exclusion rectangle where it stands in this cell.
+#[derive(Clone, Copy, Debug)]
+pub struct StatedExclusion<'a> {
+    pub owner: &'a str,
+    pub path: &'a str,
+    pub cell: &'a str,
+    pub rect: Rect,
+}
+
+/// What of `areas`, each `exclude_fill` statement's drawn boxes or bridges,
+/// overlaps or touches (`Rect::meets`) an exclusion that another statement
+/// states or one that a placed block or flattened subcell among `stated`
+/// states which the statement doesn't name: each conflict once, naming both
+/// (decisions/layout_library.md, "A block states where the foundry's fill is
+/// kept out, ...").
+pub fn overlapping(areas: &[DrawnArea<'_>], stated: &[StatedExclusion<'_>]) -> Vec<String> {
+    let mut problems = Vec::new();
+    let mut seen_pairs: HashSet<(usize, usize)> = HashSet::new();
+    for (i, a) in areas.iter().enumerate() {
+        for b in &areas[i + 1..] {
+            if a.statement == b.statement || !a.rect.meets(&b.rect) {
+                continue;
+            }
+            let pair = if a.statement < b.statement {
+                (a.statement, b.statement)
+            } else {
+                (b.statement, a.statement)
+            };
+            if !seen_pairs.insert(pair) {
+                continue;
+            }
+            let how = if a.rect.overlaps(&b.rect) {
+                "overlaps"
+            } else {
+                "touches"
+            };
+            problems.push(format!(
+                "{}'s area, {}, {how} {}'s area, {}: each `exclude_fill` keeps its own area apart \
+                 from another's",
+                a.words, a.rect, b.words, b.rect
+            ));
+        }
+    }
+    let mut seen_stated: HashSet<(usize, &str)> = HashSet::new();
+    for a in areas {
+        for s in stated {
+            if !s.owner.is_empty() && a.members.iter().any(|m| m == s.owner) {
+                continue;
+            }
+            if !a.rect.meets(&s.rect) {
+                continue;
+            }
+            if !seen_stated.insert((a.statement, s.path)) {
+                continue;
+            }
+            let how = if a.rect.overlaps(&s.rect) {
+                "overlaps"
+            } else {
+                "touches"
+            };
+            if s.cell.is_empty() {
+                problems.push(format!(
+                    "{}'s area, {}, {how} {}'s stated exclusion at {}: keep them apart",
+                    a.words, a.rect, s.path, s.rect
+                ));
+            } else {
+                problems.push(format!(
+                    "{}'s area, {}, {how} {} ({})'s stated exclusion at {}, which it doesn't \
+                     name: name {} in the statement to merge its area, or keep them apart",
+                    a.words, a.rect, s.path, s.cell, s.rect, s.owner
+                ));
+            }
+        }
+    }
+    problems
+}
+
 /// What breaks the fill exclusion's space, `space` on its layer, `layer`,
 /// in a finished cell's `shapes`, as `Cell.flat` gives them, its
 /// statements' `areas` among them: two of the layer's shapes that face

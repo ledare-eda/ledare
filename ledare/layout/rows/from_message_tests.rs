@@ -461,6 +461,7 @@ fn a_field_of_no_name_is_left_out_but_in_the_meets_and_fill_groups() {
     clean.meets = vec![message::Meet::default()];
     clean.fill_groups = vec![message::FillGroup {
         instances: vec!["X1".to_string()],
+        rows: vec!["upper".to_string()],
         ..Default::default()
     }];
     let mut marked = clean.clone();

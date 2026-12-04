@@ -107,7 +107,16 @@ pub fn describe(outputs: &Outputs, file: &str, text: &str) -> String {
         );
     }
     for group in &outputs.declarations.fill_groups {
-        let _ = writeln!(out, "  fill group {}", group.instances.join(", "));
+        let target = match (group.instances.is_empty(), group.rows.is_empty()) {
+            (_, true) => group.instances.join(", "),
+            (true, false) => format!("rows {}", group.rows.join(", ")),
+            (false, false) => format!(
+                "{}; rows {}",
+                group.instances.join(", "),
+                group.rows.join(", ")
+            ),
+        };
+        let _ = writeln!(out, "  fill group {target}");
     }
     out.push_str("rows' statements:\n");
     for statement in &outputs.statements.statements {

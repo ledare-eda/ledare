@@ -2052,11 +2052,11 @@ fn exclude_fill_of_passive_rows_and_cells_writes_their_fill_exclusions() {
 "
         )
     };
-    let excluded = |found: &Expanded| -> Vec<(Vec<String>, String)> {
+    let excluded = |found: &Expanded| -> Vec<(Vec<String>, Vec<String>, String)> {
         found
             .fill_exclusions
             .iter()
-            .map(|f| (f.members.clone(), f.why.clone()))
+            .map(|f| (f.members.clone(), f.rows.clone(), f.why.clone()))
             .collect()
     };
 
@@ -2068,7 +2068,8 @@ fn exclude_fill_of_passive_rows_and_cells_writes_their_fill_exclusions() {
     assert_eq!(
         excluded(&passives),
         [(
-            vec!["R1".into(), "R2".into(), "C1".into()],
+            vec![],
+            vec!["chain".into(), "cap".into()],
             "passive rows alone".into()
         )]
     );
@@ -2081,13 +2082,8 @@ fn exclude_fill_of_passive_rows_and_cells_writes_their_fill_exclusions() {
     assert_eq!(
         excluded(&mixed),
         [(
-            vec![
-                "X1".into(),
-                "X2".into(),
-                "R1".into(),
-                "R2".into(),
-                "C1".into()
-            ],
+            vec!["X1".into(), "X2".into()],
+            vec!["chain".into(), "cap".into()],
             "cells and passives together".into()
         )]
     );

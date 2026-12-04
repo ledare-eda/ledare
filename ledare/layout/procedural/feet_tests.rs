@@ -139,24 +139,61 @@ fn the_rows_taken_hold_each_capacitors_units_and_their_centroids() {
 }
 
 #[test]
-fn exclude_fill_takes_passive_rows_and_every_row_of_a_capacitors_units() {
+fn exclude_fill_names_passive_rows_and_may_split_a_capacitor_across_statements() {
     let rows = "upper = capacitor_units(\"upper\", \"CU CV\", legs = \"down\")\n\
                 lower = capacitor_units(\"lower\", \"CV CU\", legs = \"down\")\n";
     let found = outcome(&format!(
         "{rows}exclude_fill(\"upper\", \"lower\", why = \"the units' own, merged\")\n\
          place_rows([upper, lower])"
     ));
-    assert!(found.contains("CU, CV"), "{found}");
-    let found = error(&format!(
-        "{rows}exclude_fill(\"upper\", why = \"the units' own, merged\")\n\
+    assert!(found.contains("fill group rows upper, lower"), "{found}");
+    assert!(
+        found.contains("rows upper, lower: the units' own, merged"),
+        "{found}"
+    );
+    // One row of a capacitor may be excluded alone, or its rows split across
+    // several statements: each row is named by its row name, not its devices.
+    let single = outcome(&format!(
+        "{rows}exclude_fill(\"upper\", why = \"upper half alone\")\n\
          place_rows([upper, lower])"
     ));
+    assert!(single.contains("fill group rows upper"), "{single}");
+    assert!(single.contains("rows upper: upper half alone"), "{single}");
+    let split = outcome(&format!(
+        "{rows}exclude_fill(\"upper\", why = \"upper half\")\n\
+         exclude_fill(\"lower\", why = \"lower half\")\n\
+         place_rows([upper, lower])"
+    ));
+    assert!(split.contains("fill group rows upper\n"), "{split}");
+    assert!(split.contains("fill group rows lower\n"), "{split}");
+    // A statement naming a passive row spans from its first row to its last;
+    // where another statement's passive row stands between them in the frame's
+    // stack, the host refuses at the spanning statement, naming both.
+    let interleaved = error(
+        "r0 = capacitor_units(\"r0\", \"CU\", legs = \"down\")\n\
+         r1 = capacitor_units(\"r1\", \"CV\", legs = \"down\")\n\
+         r2 = capacitor_units(\"r2\", \"CU CV\", legs = \"down\")\n\
+         exclude_fill(\"r0\", \"r2\", why = \"outer\")\n\
+         exclude_fill(\"r1\", why = \"middle\")\n\
+         place_rows([r0, r1, r2])",
+    );
     assert!(
-        found.contains(
-            "`exclude_fill` names a row that holds units of CV, and not `lower`, which holds \
-             others"
-        ),
-        "{found}"
+        interleaved.contains("this `exclude_fill` (`r0`, `r2`) spans `r1`")
+            && interleaved.contains("`exclude_fill` (`r1`) at line"),
+        "{interleaved}"
+    );
+    // A passive row that no statement names between two rows of one statement
+    // is covered as today (like a rail between two rows of a capacitor).
+    let unnamed_middle = outcome(
+        "r0 = capacitor_units(\"r0\", \"CU\", legs = \"down\")\n\
+         r1 = capacitor_units(\"r1\", \"CV\", legs = \"down\")\n\
+         r2 = capacitor_units(\"r2\", \"CU CV\", legs = \"down\")\n\
+         exclude_fill(\"r0\", \"r2\", why = \"outer\")\n\
+         place_rows([r0, r1, r2], gaps = [exact_gap(\"r0\", \"r1\", 5000), exact_gap(\"r1\", \"r2\", 5000)])",
+    );
+    assert!(
+        unnamed_middle.contains("fill group rows r0, r2"),
+        "{unnamed_middle}"
     );
     let found = error(
         "exclude_fill(\"units\", why = \"before\")\n\

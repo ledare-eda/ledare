@@ -151,14 +151,16 @@ message Meeting {
   uint32 end = 6;
 }
 
-// An `exclude_fill` of the diagram.
+// An `exclude_fill` of the diagram or script.
 message FillExclusion {
-  // The instances of its rows of cells and the devices of its passive rows,
-  // row by row, in the order of their patterns, which `Layout.exclude_fill`
-  // takes as its members.
+  // The instances of its rows of cells, row by row, in the order of their
+  // patterns, which `Layout.exclude_fill` takes as its block members.
   repeated string members = 1;
   // Its reason.
   string why = 2;
+  // The names of its passive rows, in the order written, each once, which
+  // `Layout.exclude_fill` unions as drawn.
+  repeated string rows = 3;
 }
 
 // What a search freed.

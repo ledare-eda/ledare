@@ -217,6 +217,17 @@ pub struct Frame {
     pub images: Vec<RowImage>,
 }
 
+/// The members and passive rows of one `exclude_fill` group
+/// (`Declarations.fill_groups`): rows of cells' instances, whose cells'
+/// fill markers keep no space from each other's (`instances::drawn_in`),
+/// and passive rows' names, whose fill exclusions keep none where no row
+/// of cells stands between them ([`fill_groups`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FillGroup {
+    pub instances: Vec<String>,
+    pub rows: Vec<String>,
+}
+
 /// What the placement reads beside the declarations: the PDK's rules and
 /// the rows' figures that the layout keeps at the PDK's least; the
 /// schematic's MOSFETs, PDK resistors, PDK capacitors and PDK diodes, by
@@ -247,10 +258,10 @@ pub struct Given<'a> {
     pub rows: (u64, u64),
     /// The `exclude_fill` groups (`Declarations.fill_groups`): rows of
     /// cells' instances, whose cells' fill markers keep no space from each
-    /// other's (`instances::drawn_in`), and passive rows' devices, whose
+    /// other's (`instances::drawn_in`), and passive rows' names, whose
     /// rows' fill exclusions keep none where no row of cells stands between
     /// them ([`fill_groups`]).
-    pub fill_groups: &'a [Vec<String>],
+    pub fill_groups: &'a [FillGroup],
 }
 
 /// Why the rows can't be placed: the rows' own problems of one frame's
@@ -1671,17 +1682,20 @@ fn units_counted(given: &Given<'_>, rows: &[&CapacitorUnits], what: &str) -> Pla
 }
 
 /// For each of `rows`, bottom up, the `exclude_fill` that names it, where
-/// it is a passive row that one names (`Given::fill_groups`, by its
-/// devices): two rows of one, neighbours or not, keep no space between
+/// it is a passive row that one names (`Given::fill_groups`, by its row's
+/// name): two rows of one, neighbours or not, keep no space between
 /// their fill exclusions, which the layout merges over what stands between
 /// them (`stacking::native_offsets_abutting`).
 fn fill_groups(given: &Given<'_>, rows: &[Native]) -> Vec<Option<usize>> {
     let group = |row: &Native| -> Option<usize> {
-        let devices = row.passives()?;
+        row.passives()?;
+        let Value::Str(name) = row.name_value() else {
+            return None;
+        };
         given
             .fill_groups
             .iter()
-            .position(|g| devices.iter().any(|d| g.contains(d)))
+            .position(|g| g.rows.iter().any(|r| r == &name))
     };
     rows.iter().rev().map(group).collect()
 }

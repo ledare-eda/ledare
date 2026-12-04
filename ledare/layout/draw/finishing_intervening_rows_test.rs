@@ -31,7 +31,7 @@ use circuit_rust_proto::ledare::{
     Device, Module, Mosfet, Netlist, Package, PdkCapacitor, Polarity, Port, device, module, port,
 };
 use draw_inputs::{Inputs, Source};
-use draw_rows::Drawing;
+use draw_rows::{Drawing, FillExclusion};
 use pdk_rust_proto::ledare::Pdk;
 use placement_rust_proto::ledare::rows::{
     Capacitors, Declarations, DeclaredFrame, DeclaredRow, Names, Taps, Transistors, Value,
@@ -270,7 +270,7 @@ fn intervening_refusals(
     tag: &str,
     sides: &[(i64, i64)],
     rows: Vec<DeclaredRow>,
-    fill_exclusions: Vec<(Vec<String>, String)>,
+    fill_exclusions: Vec<FillExclusion>,
 ) -> Vec<String> {
     let (mut drawing, mut inputs) = drawn(tag, sides, rows);
     drawing.fill_exclusions = fill_exclusions;
@@ -417,10 +417,11 @@ fn a_fill_exclusion_within_80_um_one_way_needs_none() {
 #[test]
 fn a_stated_fill_excluded_area() {
     let sides = [(82, 41), (82, 41)];
-    let exclude = vec![(
-        vec!["CC1".to_string(), "CC2".to_string()],
-        "a test of a stated area's tie".to_string(),
-    )];
+    let exclude = vec![FillExclusion {
+        members: Vec::new(),
+        rows: vec!["cc1".to_string(), "cc2".to_string()],
+        why: "a test of a stated area's tie".to_string(),
+    }];
 
     // The statement reaches `finish` alone (`fill_exclusions`), not the
     // rows' placement's groups, so the two capacitors keep NDMY's 20 um

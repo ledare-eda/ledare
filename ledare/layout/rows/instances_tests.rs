@@ -2264,13 +2264,14 @@ fn placed_as(
         subcells: &BTreeMap::new(),
     };
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
-    drawn_in(
-        tech,
-        LeastRows::default(),
-        &children,
-        &row(&names),
-        fill_groups,
-    )
+    let groups: Vec<crate::native::FillGroup> = fill_groups
+        .iter()
+        .map(|instances| crate::native::FillGroup {
+            instances: instances.clone(),
+            rows: Vec::new(),
+        })
+        .collect();
+    drawn_in(tech, LeastRows::default(), &children, &row(&names), &groups)
 }
 
 /// `library`'s cell with a pin of n on m2 over `bbox`, which sets its box,

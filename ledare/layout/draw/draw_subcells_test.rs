@@ -4008,3 +4008,352 @@ fn fill_exclusion_limit_keeps_flattened_subcell_scope() {
         parent_problems[0]
     );
 }
+
+#[test]
+fn overlapping_keeps_flattened_subcell_scope() {
+    // Two-level nested subcells (`held` flattening `single`, which draws a MIM
+    // capacitor `C1` with its own `exclude_fill`) on gf180mcuD:
+    // - in `top_with_caps`, a statement over passive rows above and below `held`
+    //   refuses in `excluded_areas` naming `held/single` (not `held` alone);
+    // - placing the finished `mim` block (whose flattened PMNDMY carries scope
+    //   `held/single`) as `X1` in a parent cell between two passive rows of one
+    //   statement refuses naming `X1/held/single (mim)` and `name X1`.
+    let tech = tech_of("GF180MCUD");
+    let cap_ports = |a: &str, b: &str| {
+        vec![
+            port_msg(
+                a,
+                port::Direction::INOUT,
+                port::Role::SIGNAL,
+                port::Edge::EDGE_UNSPECIFIED,
+            ),
+            port_msg(
+                b,
+                port::Direction::INOUT,
+                port::Role::SIGNAL,
+                port::Edge::EDGE_UNSPECIFIED,
+            ),
+        ]
+    };
+
+    // Level 2 subcell `single` draws C1 and states `exclude_fill` on its row.
+    let mim_mod = Module {
+        name: "mim".into(),
+        kind: EnumValue::from(module::Kind::MANUFACTURABLE),
+        ports: cap_ports("ca", "cb"),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["ca".into(), "cb".into()],
+            devices: vec![mim_capacitor_device(&tech, "C1", "ca", "cb", 6_000)],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let mim_pkg = Package {
+        top: "mim".into(),
+        modules: vec![mim_mod.clone()],
+        ..Default::default()
+    };
+    let single_part = part_msg("single", &["C1"], &[], &[], &["ca", "cb"]);
+    let single_inputs = Inputs {
+        source: Source::Diagram(PathBuf::from("overlap_nested.stk")),
+        part: Some(single_part.clone()),
+        message: "Empty".into(),
+        parameters: empty_parameters(),
+        tech: Tech::new(tech.pdk().clone()).expect("tech"),
+        package: mim_pkg.clone(),
+        children: Children::new([]),
+        subcells: Vec::new(),
+        declarations: frame_decls(vec![capacitors_row("caps", "C1", "left")], Vec::new()),
+        statements: Statements::default(),
+    };
+    let (mut single_drawing, mut single_inputs, _, single_placed) =
+        place_inputs(single_inputs, "overlap_single");
+    for c in &single_placed.rows.as_option().expect("rows").rows[0].contacts {
+        let s = c.shape.as_option().expect("cap contact");
+        add_pin(
+            &mut single_drawing,
+            &s.net,
+            &s.layer,
+            rect_of(s.rect.as_option()),
+        );
+    }
+    unwrap_ok(
+        applied::said(
+            &mut single_drawing,
+            &single_inputs,
+            &Expanded {
+                fill_exclusions: vec![FillExclusion {
+                    rows: vec!["caps".into()],
+                    why: "single cap".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            &said_of("single"),
+        ),
+        "exclude single caps",
+    );
+    let single_res = finish_ok(&mut single_drawing, &mut single_inputs);
+    let single_sub = Subcell {
+        part: MessageField::some(single_part),
+        cells: MessageField::some(library_of(&single_res)),
+        ..Default::default()
+    };
+
+    // Level 1 subcell `held` places `single` and flattens it (`pmndmy` scope = `single`).
+    let held_part = part_msg("held", &["C1"], &[], &["single"], &["ca", "cb"]);
+    let held_inputs = Inputs {
+        source: Source::Diagram(PathBuf::from("overlap_nested.stk")),
+        part: Some(held_part.clone()),
+        message: "Empty".into(),
+        parameters: empty_parameters(),
+        tech: Tech::new(tech.pdk().clone()).expect("tech"),
+        package: mim_pkg.clone(),
+        children: Children::new([]),
+        subcells: vec![single_sub],
+        declarations: frame_decls(vec![instances_row("x", &["single"], &[], &[])], Vec::new()),
+        statements: Statements::default(),
+    };
+    let (mut held_drawing, mut held_inputs, _, held_placed) =
+        place_inputs(held_inputs, "overlap_held");
+    pin_contacts(
+        &mut held_drawing,
+        held_placed.rows.as_option().expect("rows"),
+        &[("x.single.ca", "ca"), ("x.single.cb", "cb")],
+    );
+    let held_res = finish_ok(&mut held_drawing, &mut held_inputs);
+    let held_lib = library_of(&held_res);
+
+    // Case 1: block places `held` directly between two passive rows named in one
+    // `exclude_fill`; `excluded_areas` refuses naming `held/single`.
+    let mut top_ports = cap_ports("ca", "cb");
+    top_ports.extend(cap_ports("ua", "ub"));
+    top_ports.extend(cap_ports("la", "lb"));
+    let top_mod = Module {
+        name: "top_overlap".into(),
+        kind: EnumValue::from(module::Kind::MANUFACTURABLE),
+        ports: top_ports,
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec![
+                "ca".into(),
+                "cb".into(),
+                "ua".into(),
+                "ub".into(),
+                "la".into(),
+                "lb".into(),
+            ],
+            devices: vec![
+                mim_capacitor_device(&tech, "C1", "ca", "cb", 6_000),
+                mim_capacitor_device(&tech, "CU", "ua", "ub", 5_000),
+                mim_capacitor_device(&tech, "CL", "la", "lb", 5_000),
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let top_inputs = Inputs {
+        source: Source::Diagram(PathBuf::from("overlap_top.stk")),
+        part: None,
+        message: "Empty".into(),
+        parameters: empty_parameters(),
+        tech: Tech::new(tech.pdk().clone()).expect("tech"),
+        package: Package {
+            top: "top_overlap".into(),
+            modules: vec![top_mod],
+            ..Default::default()
+        },
+        children: Children::new([]),
+        subcells: vec![Subcell {
+            part: MessageField::some(held_part.clone()),
+            cells: MessageField::some(held_lib.clone()),
+            ..Default::default()
+        }],
+        declarations: frame_decls(
+            vec![
+                capacitors_row("upper", "CU", "left"),
+                instances_row("mid", &["held"], &[], &[]),
+                capacitors_row("lower", "CL", "left"),
+            ],
+            Vec::new(),
+        ),
+        statements: Statements::default(),
+    };
+    let (mut top_drawing, mut top_inputs, _, top_placed) =
+        place_inputs(top_inputs, "overlap_top_subcell");
+    let top_rows = top_placed.rows.as_option().expect("rows");
+    for row in &top_rows.rows {
+        for c in &row.contacts {
+            let s = c.shape.as_option().expect("contact");
+            add_pin(
+                &mut top_drawing,
+                &s.net,
+                &s.layer,
+                rect_of(s.rect.as_option()),
+            );
+        }
+    }
+    unwrap_ok(
+        applied::said(
+            &mut top_drawing,
+            &top_inputs,
+            &Expanded {
+                fill_exclusions: vec![FillExclusion {
+                    rows: vec!["upper".into(), "lower".into()],
+                    why: "outer rows".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            &said_of("top_overlap"),
+        ),
+        "exclude outer rows over subcell",
+    );
+    let (top_res, failure) = checked(&mut top_drawing, &mut top_inputs);
+    assert!(failure.is_none(), "unexpected failure: {failure:?}");
+    let subcell_problems = step_problems(&top_res, "excluded_areas");
+    assert_eq!(subcell_problems.len(), 1, "{subcell_problems:?}");
+    assert!(
+        subcell_problems[0].contains("outer rows")
+            && subcell_problems[0].contains("held/single's stated exclusion"),
+        "expected refusal naming held/single, got: {}",
+        subcell_problems[0]
+    );
+
+    // Case 2: finish `mim` (flattening `held/single` into `mim`'s shapes),
+    // then place `mim` as `X1` in `parent` between `upper` and `lower`.
+    let mim_top_inputs = Inputs {
+        source: Source::Diagram(PathBuf::from("overlap_mim.stk")),
+        part: None,
+        message: "Empty".into(),
+        parameters: empty_parameters(),
+        tech: Tech::new(tech.pdk().clone()).expect("tech"),
+        package: mim_pkg,
+        children: Children::new([]),
+        subcells: vec![Subcell {
+            part: MessageField::some(held_part),
+            cells: MessageField::some(held_lib),
+            ..Default::default()
+        }],
+        declarations: frame_decls(vec![instances_row("y", &["held"], &[], &[])], Vec::new()),
+        statements: Statements::default(),
+    };
+    let (mut mim_drawing, mut mim_inputs, _, mim_placed) =
+        place_inputs(mim_top_inputs, "overlap_mim_ok");
+    pin_contacts(
+        &mut mim_drawing,
+        mim_placed.rows.as_option().expect("rows"),
+        &[("y.held.ca", "ca"), ("y.held.cb", "cb")],
+    );
+    let mim_res = finish_ok(&mut mim_drawing, &mut mim_inputs);
+    let child_bytes = written_file(&mim_res, "--cells").to_vec();
+
+    let mut parent_ports = cap_ports("pa", "pb");
+    parent_ports.extend(cap_ports("ua", "ub"));
+    parent_ports.extend(cap_ports("la", "lb"));
+    let parent_mod = Module {
+        name: "parent_overlap".into(),
+        kind: EnumValue::from(module::Kind::MANUFACTURABLE),
+        ports: parent_ports,
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec![
+                "pa".into(),
+                "pb".into(),
+                "ua".into(),
+                "ub".into(),
+                "la".into(),
+                "lb".into(),
+            ],
+            devices: vec![
+                mim_capacitor_device(&tech, "CU", "ua", "ub", 5_000),
+                mim_capacitor_device(&tech, "CL", "la", "lb", 5_000),
+            ],
+            instances: vec![Instance {
+                name: "X1".into(),
+                module: "mim".into(),
+                connections: vec![
+                    Connection {
+                        port: "ca".into(),
+                        net: "pa".into(),
+                        ..Default::default()
+                    },
+                    Connection {
+                        port: "cb".into(),
+                        net: "pb".into(),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let parent_inputs = Inputs {
+        source: Source::Diagram(PathBuf::from("overlap_parent.stk")),
+        part: None,
+        message: "Empty".into(),
+        parameters: empty_parameters(),
+        tech: Tech::new(tech.pdk().clone()).expect("tech"),
+        package: Package {
+            top: "parent_overlap".into(),
+            modules: vec![parent_mod, mim_mod],
+            ..Default::default()
+        },
+        children: Children::new([Child::new(
+            library_of(&mim_res),
+            child_bytes,
+            "//test:mim".to_string(),
+        )]),
+        subcells: Vec::new(),
+        declarations: frame_decls(
+            vec![
+                capacitors_row("upper", "CU", "left"),
+                instances_row("mid", &["X1"], &[], &[]),
+                capacitors_row("lower", "CL", "left"),
+            ],
+            Vec::new(),
+        ),
+        statements: Statements::default(),
+    };
+    let (mut parent_drawing, mut parent_inputs, _, parent_placed) =
+        place_inputs(parent_inputs, "overlap_parent_x1");
+    let parent_rows = parent_placed.rows.as_option().expect("rows");
+    for row in &parent_rows.rows {
+        for c in &row.contacts {
+            let s = c.shape.as_option().expect("contact");
+            add_pin(
+                &mut parent_drawing,
+                &s.net,
+                &s.layer,
+                rect_of(s.rect.as_option()),
+            );
+        }
+    }
+    unwrap_ok(
+        applied::said(
+            &mut parent_drawing,
+            &parent_inputs,
+            &Expanded {
+                fill_exclusions: vec![FillExclusion {
+                    rows: vec!["upper".into(), "lower".into()],
+                    why: "outer rows".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            &said_of("parent_overlap"),
+        ),
+        "exclude outer rows over X1",
+    );
+    let (parent_res, failure) = checked(&mut parent_drawing, &mut parent_inputs);
+    assert!(failure.is_none(), "unexpected failure: {failure:?}");
+    let parent_problems = step_problems(&parent_res, "excluded_areas");
+    assert_eq!(parent_problems.len(), 1, "{parent_problems:?}");
+    assert!(
+        parent_problems[0].contains("outer rows")
+            && parent_problems[0].contains("X1/held/single (mim)'s stated exclusion")
+            && parent_problems[0].contains("name X1 in the statement"),
+        "expected refusal naming X1/held/single (mim), got: {}",
+        parent_problems[0]
+    );
+}

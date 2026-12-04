@@ -35,11 +35,21 @@ fn a_length_in_um_is_written_as_python_writes_it() {
 fn an_exclusion_is_written_as_fill_exclusion_py_writes_it() {
     let statement = checks::Exclusion {
         members: vec!["R1".into(), "X2".into()],
+        rows: Vec::new(),
         why: "it's matched".into(),
     };
     assert_eq!(
         statement.to_string(),
         "exclude_fill(\"R1\", \"X2\", why='it\\'s matched')"
+    );
+    let with_rows = checks::Exclusion {
+        members: vec!["X1".into()],
+        rows: vec!["r0".into(), "r1".into()],
+        why: "merged".into(),
+    };
+    assert_eq!(
+        with_rows.to_string(),
+        "exclude_fill(\"X1\", \"r0\", \"r1\", why='merged')"
     );
 }
 

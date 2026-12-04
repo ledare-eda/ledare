@@ -100,33 +100,39 @@ fn cells_row(
     }
 }
 
-/// The members of the row named `name`, the argument `argument`, that a
-/// row's word declared, which `exclude_fill` states: a row of cells'
-/// instances, left to right, or a passive row's devices, each once; or the
-/// call's failure, naming the nearest, or the row's kind where it is
+/// What one row argument to `exclude_fill` contributes: a row of cells'
+/// instances (left to right), or a passive row's own name.
+enum FillRow {
+    Cells(Vec<String>),
+    Passive(String),
+}
+
+/// What the row named `name`, the argument `argument`, contributes to
+/// `exclude_fill`: a row of cells' instances, left to right, or a passive
+/// row's name (a row of resistors, of a capacitor or of capacitor units);
+/// or the call's failure, naming the nearest, or the row's kind where it is
 /// neither.
-fn fill_members(call: &Call, argument: &str, name: &str) -> starlark::Result<Vec<String>> {
+fn fill_row(call: &Call, argument: &str, name: &str) -> starlark::Result<FillRow> {
     let passive = {
         let recorder = Layout::of(call.host).recorder.borrow();
-        recorder.row(name).and_then(|row| match &row.row {
-            Native::Resistors(r) => Some(r.names()),
-            Native::Capacitors(c) => Some(c.names.clone()),
-            Native::CapacitorUnits(u) => Some(u.names()),
-            Native::Diodes(d) => Some(d.names.clone()),
-            _ => None,
+        recorder.row(name).is_some_and(|row| {
+            matches!(
+                &row.row,
+                Native::Resistors(_) | Native::Capacitors(_) | Native::CapacitorUnits(_)
+            )
         })
     };
-    if let Some(devices) = passive {
-        return Ok(devices);
+    if passive {
+        return Ok(FillRow::Passive(name.to_string()));
     }
     let (cells, _, _) = cells_row(
         call,
         argument,
         name,
-        "`exclude_fill` merges the fill exclusions of rows of cells' cells and passive rows' \
-         devices",
+        "`exclude_fill` merges the fill exclusions of rows of cells, resistors, capacitors or \
+         capacitor units",
     )?;
-    Ok(cells.names())
+    Ok(FillRow::Cells(cells.names()))
 }
 
 /// What a row of cells' pattern is, as a refusal says it.
@@ -756,10 +762,10 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
     /// The rows of cells and passive rows `rows`, by their names, whose
     /// fill exclusions merge over the gaps between them, for the reason
     /// `why` (Stick's `exclude_fill`, `Layout.exclude_fill` of their
-    /// instances and their passive devices, each once); stated before
-    /// `place_rows`, which keeps no fill marker's space between two of their
-    /// cells, and checks that it names every row that holds a unit of a
-    /// capacitor of its rows (rows.rs).
+    /// instances and passive rows, each once); stated before `place_rows`,
+    /// which keeps no fill marker's space between two of their cells or
+    /// passive rows, and checks that no statement naming a passive row spans
+    /// another statement's passive row in one frame's stack (rows.rs).
     fn exclude_fill<'v>(
         #[starlark(args)] args: UnpackTuple<Value<'v>>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
@@ -800,6 +806,7 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
         }
         let mut rows: Vec<String> = Vec::new();
         let mut members: Vec<String> = Vec::new();
+        let mut passive_rows: Vec<String> = Vec::new();
         for (i, value) in args.items.iter().enumerate() {
             let argument = format!("row {}", i + 1);
             let name = str_of(
@@ -808,7 +815,7 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
                 *value,
                 "a row of cells' or a passive row's name, a str",
             )?;
-            let found = fill_members(&call, &argument, name)?;
+            let found = fill_row(&call, &argument, name)?;
             let recorder = Layout::of(call.host).recorder.borrow();
             let earlier = recorder
                 .fills
@@ -824,9 +831,18 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
                 )));
             }
             rows.push(name.to_string());
-            for member in found {
-                if !members.contains(&member) {
-                    members.push(member);
+            match found {
+                FillRow::Cells(instances) => {
+                    for member in instances {
+                        if !members.contains(&member) {
+                            members.push(member);
+                        }
+                    }
+                }
+                FillRow::Passive(row_name) => {
+                    if !passive_rows.contains(&row_name) {
+                        passive_rows.push(row_name);
+                    }
                 }
             }
         }
@@ -837,6 +853,7 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
             .push(FillStated {
                 rows,
                 members,
+                passive_rows,
                 why,
                 place: call.place,
             });
