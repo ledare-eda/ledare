@@ -28,6 +28,7 @@ use em_network::entering::{self, Finger, Inlets, Read};
 use em_network::measuring::{self, Derive, Derived, Entering, FLOOR, State};
 use em_network::{Cell, CutRule, Face, Name, Pin, Raised as Built, Rules, Shape};
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
+use geometry::Rect;
 use ledare_literals::quoted;
 use pdk_rust_proto::ledare::Pdk;
 use python_format::format_g;
@@ -285,6 +286,15 @@ fn overflow(_: Overflow) -> Failure {
 pub struct Flat {
     pub shapes: Vec<Shape>,
     pub paths: Vec<String>,
+    /// Each flat shape's net as its own cell names it (`message.net`), before
+    /// a parent instance binds child ports together.
+    pub local_nets: Vec<Name>,
+    /// Placed cells whose composed placement turns them a quarter
+    /// (`rotation % 180 != 0`).
+    pub quarter_cells: HashSet<String>,
+    /// Capacitor top plates whose cell records them as turned 90/270 degrees,
+    /// transformed into the top cell's coordinates, keyed by `(path, rect)`.
+    pub turned_plates: HashSet<(String, Rect)>,
     pub held: Vec<(String, String)>,
     pub pins: Vec<Pin>,
     pub nets: Nets,
@@ -341,7 +351,8 @@ impl Flat {
             names.insert(made.clone());
             made
         };
-        let (mut shapes, mut paths, mut held) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut shapes, mut paths, mut local_nets, mut held) =
+            (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for flat in tree.flat(0) {
             let flat = flat.map_err(overflow)?;
             let message = flat.message(tree);
@@ -352,6 +363,7 @@ impl Flat {
                 net: name(&nets.net(path, &message.net)),
             });
             paths.push(path.to_string());
+            local_nets.push(name(&message.net));
             held.push(if path.is_empty() {
                 (String::new(), String::new())
             } else {
@@ -363,6 +375,33 @@ impl Flat {
                 (instance.to_string(), net)
             });
         }
+        let mut placements: HashMap<String, geometry::Transform> = HashMap::new();
+        for placed in tree.placed(0, "") {
+            let (path, _, transform) = placed.map_err(overflow)?;
+            placements.insert(path.to_string(), transform);
+        }
+        let identity = geometry::Transform {
+            x: 0,
+            y: 0,
+            rotation: 0,
+            mirror: false,
+        };
+        let mut quarter_cells: HashSet<String> = HashSet::new();
+        let mut turned_plates: HashSet<(String, Rect)> = HashSet::new();
+        for (path, at) in tree.walk(0, "") {
+            let placement = placements.get(&*path).copied().unwrap_or(identity);
+            if placement.rotation % 180 != 0 {
+                quarter_cells.insert(path.to_string());
+            }
+            for turned in &tree.geometry(at).turned {
+                for plate in &turned.plates {
+                    let rect = placement
+                        .checked_rect(&cell_tree::rect(Some(plate)))
+                        .ok_or_else(|| overflow(Overflow))?;
+                    turned_plates.insert((path.to_string(), rect));
+                }
+            }
+        }
         let pins = (tree.geometry(0).pins.iter())
             .map(|pin| Pin {
                 net: name(&pin.net),
@@ -373,6 +412,9 @@ impl Flat {
         Ok(Flat {
             shapes,
             paths,
+            local_nets,
+            quarter_cells,
+            turned_plates,
             held,
             pins,
             nets,
@@ -489,6 +531,9 @@ pub fn inlets_holding_with_modules(
     let read = Read {
         shapes: &flat.shapes,
         paths: &flat.paths,
+        local_nets: &flat.local_nets,
+        quarter_cells: &flat.quarter_cells,
+        turned_plates: &flat.turned_plates,
         unread: None,
         walk: &walk,
         package,
@@ -1180,7 +1225,8 @@ fn measure_entering(
 /// plates on `pdk`, then those of `entries`, where a device's current
 /// enters its poly, as the poly checks mesh it.
 pub fn cell_of(flat: &Flat, pdk: &Pdk, entries: &[entering::Face]) -> Result<Cell, Failure> {
-    let plates = entering::plates(&flat.shapes, &pdk.layout).map_err(built)?;
+    let plates = entering::plates_in_flat(&flat.shapes, &flat.local_nets, &flat.paths, &pdk.layout)
+        .map_err(built)?;
     let faces = (plates.into_iter())
         .flat_map(|(a, b)| [a, b])
         .chain(entries.iter().cloned())

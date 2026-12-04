@@ -201,15 +201,20 @@ reader of a passive taking those in parallel right. They don't:
   units** (`ledare/signoff/matching/wiring.rs`;
   `ledare/signoff/electromigration/entering.rs`), built for the whole cell
   before any current is known. They pair plates and strips with the devices of
-  the cell at their path by the nets as the block joins them: each capacitor on
-  a pair of nets has an inlet at every plate on them, its share the plate's
-  area, and each resistor one at every strip, its share one over their number.
-  So a member's inlets stand at the plates of anything in parallel with it.
+  the cell at their path by the cell's local nets, and tell parallel passives of
+  different sizes or classes apart by their dimensions and distinguishing
+  markers (resistor body/strip markers and capacitor plate markers), so
+  parent-tied child ports and unlike parallel devices do not collide; devices of
+  the same cell and size on the same local nets still pool their strips or
+  plates (each capacitor sharing by plate area, each resistor one over their
+  number). So a member's inlets stand at the plates or strips of another
+  same-cell, same-size passive in parallel with it.
 - **The electromigration and poly current checks hold wires by those shares.**
-  Resistors of two sizes or classes in parallel draw unlike currents and are
-  given like ones a strip. Capacitors of two sizes share by area, where both
-  PDKs' MIM models have a perimeter's term too, and sky130A's a series
-  resistance that goes with the plate's shape.
+  Resistors of different sizes or classes in parallel now get their own strips'
+  currents, and capacitors of different sizes get their own plates' currents;
+  same-cell, same-size parallel resistors share their strips equally, and
+  same-cell, same-size parallel capacitors share their plates by drawn top-plate
+  area.
 - **The symmetry test's drops sum the currents of an `A+B`** by each member's
   own terminal on the net (`ledare/signoff/symmetry/compare.rs`,
   `extracted_terminals`; `ledare/signoff/symmetry/groups.rs`, `potentials`), so
@@ -232,9 +237,8 @@ reader of a passive taking those in parallel right. They don't:
   recognition doesn't read.
 
 Some of these give wrong figures today, in a block with resistors in parallel
-whose recognition doesn't run: the strips' equal shares, the drops' equal
-allocation across extracted cards of different sizes, and the matched cuts'
-strips.
+whose recognition doesn't run: the drops' equal allocation across extracted
+cards of different sizes, and the matched cuts' strips.
 
 The symmetry test names devices in parallel on the flat nets `A+B`, either way
 round, and reports one of the block's own groups that asks for an electrical
@@ -877,14 +881,15 @@ Each entry is rewritten by the step that changes it, not by this proposal.
 
 - **Passives in parallel in one module, through the sign-off checks.** It takes
   one identity of a passive in parallel for every reader: the recognition's, by
-  size, order and, of a strip, class and the `hres` marker; the inlets', so that
-  each device's current enters its own plates and strips; the drops', so
-  extracted cards of different sizes take their own shares instead of equal
-  ones; the matched cuts'; compactness's allowed devices; an item of the routing
-  over resistors that names a pool; and the recognition run whatever groups are
-  checked. Then a group with a member in parallel can be measured or listed as
-  not checked, which three revisions of this proposal tried to say first. It
-  would also right the figures that are wrong today for resistors in parallel
+  size, order and, of a strip, class and the `hres` marker; the inlets' for
+  same-size, same-class parallel passives in one module (so `same wiring` tells
+  their units apart); the drops', so extracted cards of different sizes take
+  their own shares instead of equal ones; the matched cuts'; compactness's
+  allowed devices; an item of the routing over resistors that names a pool; and
+  the recognition run whatever groups are checked. Then a group with a member in
+  parallel can be measured or listed as not checked, which three revisions of
+  this proposal tried to say first. It would also right the remaining figures
+  that are wrong today for resistors in parallel
   ([above](#passives-in-parallel-in-the-sign-off-checks)). A proposal of its
   own, which this one's reading is the start of.
 - **A pair whose members stand in two tiles, and tiles in a grid about one

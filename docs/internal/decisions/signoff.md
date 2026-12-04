@@ -5240,15 +5240,37 @@ shape of a net on the top plate's layer of the PDK's capacitor rules, and the
 bottom plate's (terminal b), the shapes of a net on its layer that the top plate
 overlaps, under it, a face of its own under each top plate, so that two
 capacitors that share a bottom plate let each its current in under its own top
-plates (`plates`, a `Face` each). A device of several multipliers shares its
-current by its top plates' areas, and several on the same nets share theirs
-alike, as resistors share their strips. The plates' metal then carries it to
-their cuts and pins, the bottom plate's held to its metal's limit and the top
-plate's reported, as no source limits it. A capacitor that draws current where
-the cell has none of its plates fails, as a resistor without strips does. A
-resistor, a capacitor or a diode (below) that draws less than 1 pA at every time
-draws none, where it has its strips, its plates or its diffusions too, as the
-check reads "draws current" for that refusal (`FLOOR`): at a DC state a
+plates (`plates`, a `Face` each). When multiple capacitor layouts share a
+top-plate layer and have distinguishing markers, every top plate must match one
+layout's distinguishing marker signature, which identifies the matching
+capacitor class(es) and selects the required bottom layer even when only a
+different candidate bottom layer overlaps (reporting a missing bottom plate if
+the matched layout's layer is absent, or missing or conflicting markers if the
+markers match no layout; inlet matching then restricts the plate to those
+matched classes even when only one schematic subgroup shares its drawn layers).
+A device of several multipliers shares its current by its top plates' areas, and
+several of the same cell, size and local nets in one cell share theirs alike, as
+resistors of the same cell, size and local nets share their strips: strips and
+plates are matched within each placed cell by its own local nets (so ports a
+parent ties together do not collide), with drawing-rule presence and drawn
+layers validated for every strip and plate (evaluating each resistor body/head
+layer pair separately so unrelated shapes on another head layer do not mask a
+valid strip, and resolving multi-layer strip candidates by device class, size
+and distinguishing markers). Whenever multiple drawable subgroups share the same
+local nets and drawn layers, exact ordered `(width, length)` dimensions (from
+strip direction for resistors, and from placement rotation and turn records for
+capacitors) and distinguishing markers (such as GF180MCU's `hres` and `pplus`
+between `ppolyf_u_1k` and `ppolyf_u`) are enforced to tell them apart (with
+distinguishing resistor body/strip markers also validated across all drawable
+classes sharing the same local nets and body layer, even when only one head
+layer is drawn, while leaving single-subgroup dimension shortfalls to
+`matching`'s `unit devices` and `dummies` rules). The plates' metal then carries
+it to their cuts and pins, the bottom plate's held to its metal's limit and the
+top plate's reported, as no source limits it. A capacitor that draws current
+where the cell has none of its plates fails, as a resistor without strips does.
+A resistor, a capacitor or a diode (below) that draws less than 1 pA at every
+time draws none, where it has its strips, its plates or its diffusions too, as
+the check reads "draws current" for that refusal (`FLOOR`): at a DC state a
 capacitor carries only the simulator's rounding, and a resistor in series with
 one, as the Miller OTA's nulling resistor, femtoamperes. Placed, the Miller
 OTA's compensation capacitor's rounding, about 0.1 pA on sky130A, differs at
@@ -5298,19 +5320,22 @@ n-well, enters at a diffusion that its cell draws, of its size and on its net,
 under its class's marker and in its class's implant, outside every n-well or in
 one as its junction is; the substrate's or the well's terminal at the tap
 nearest it of that substrate, outside every n-well, or of that well, whose net
-must be the diode's other terminal's. Diodes of one class, size and pair of nets
-in one cell share their diffusions by area, as they are in parallel there, and
-no others: complementary protection diodes on one signal, an N+ and a P+ diode
-of one size, which share GF180MCU's DIODE_MK, are told apart by their implants,
-and two P+ diodes to two wells by their wells' taps
-(signoff/electromigration/entering_test.py). One that draws current where the
-cell has none of its diffusions fails, as a capacitor without plates does.
-*Rejected:* matching by net, size and marker alone (it gave one diode's current
-to another's diffusion, so that the contacts and wiring of the one that carries
-the most saw too little); refusing a diode that draws current (its junction's
-displacement current in an activity is real, and every activity of a block with
-one would fail); a diode's whole current at its tap alone (the diffusion's
-contacts and metal carry it).
+must be the diode's other terminal's: by local net when drawn in the same cell,
+and across hierarchy by a labeled child n-well or a unique child-local well or
+substrate binding on that tap's net in their nearest shared cell, falling back
+to the top-level net (refusing ambiguity across distinct child wells). Diodes of
+one class, size and pair of local nets in one cell share their diffusions by
+area, as they are in parallel there, and no others: complementary protection
+diodes on one signal, an N+ and a P+ diode of one size, which share GF180MCU's
+DIODE_MK, are told apart by their implants, and two P+ diodes to two wells by
+their wells' taps (signoff/electromigration/entering_cases_tests.rs). One that
+draws current where the cell has none of its diffusions fails, as a capacitor
+without plates does. *Rejected:* matching by net, size and marker alone (it gave
+one diode's current to another's diffusion, so that the contacts and wiring of
+the one that carries the most saw too little); refusing a diode that draws
+current (its junction's displacement current in an activity is real, and every
+activity of a block with one would fail); a diode's whole current at its tap
+alone (the diffusion's contacts and metal carry it).
 
 **A block of blocks is measured flat, its children's wires carrying its
 currents, and every shortfall that it finds is its own, in a child's cell too.**

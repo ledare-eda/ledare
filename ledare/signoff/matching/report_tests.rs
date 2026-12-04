@@ -298,7 +298,8 @@ fn reference_flat_of(
         names.insert(made.clone());
         made
     };
-    let (mut shapes, mut paths, mut held) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut shapes, mut paths, mut local_nets, mut held) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for flat in tree.flat(0) {
         let flat = flat.map_err(|_| {
             CellFailure::Raised(signoff_readings::Raised::new(
@@ -314,6 +315,7 @@ fn reference_flat_of(
             net: name(&nets.net(path, &message.net)),
         });
         paths.push(path.to_string());
+        local_nets.push(name(&message.net));
         held.push(if path.is_empty() {
             (String::new(), String::new())
         } else {
@@ -324,6 +326,44 @@ fn reference_flat_of(
                 .net(below, &message.net);
             (instance.to_string(), net)
         });
+    }
+    let mut placements: HashMap<String, geometry::Transform> = HashMap::new();
+    for placed in tree.placed(0, "") {
+        let (path, _, transform) = placed.map_err(|_| {
+            CellFailure::Raised(signoff_readings::Raised::new(
+                signoff_readings::Class::OverflowError,
+                "a coordinate past the 64 bits that a Rect or a Transform holds".to_string(),
+            ))
+        })?;
+        placements.insert(path.to_string(), transform);
+    }
+    let identity = geometry::Transform {
+        x: 0,
+        y: 0,
+        rotation: 0,
+        mirror: false,
+    };
+    let mut quarter_cells: HashSet<String> = HashSet::new();
+    let mut turned_plates: HashSet<(String, geometry::Rect)> = HashSet::new();
+    for (path, at) in tree.walk(0, "") {
+        let placement = placements.get(&*path).copied().unwrap_or(identity);
+        if placement.rotation % 180 != 0 {
+            quarter_cells.insert(path.to_string());
+        }
+        for turned in &tree.geometry(at).turned {
+            for plate in &turned.plates {
+                let rect = placement
+                    .checked_rect(&cell_tree::rect(Some(plate)))
+                    .ok_or_else(|| {
+                        CellFailure::Raised(signoff_readings::Raised::new(
+                            signoff_readings::Class::OverflowError,
+                            "a coordinate past the 64 bits that a Rect or a Transform holds"
+                                .to_string(),
+                        ))
+                    })?;
+                turned_plates.insert((path.to_string(), rect));
+            }
+        }
     }
     let pins = (tree.geometry(0).pins.iter())
         .map(|pin| em_network::Pin {
@@ -336,6 +376,9 @@ fn reference_flat_of(
         signoff_electromigration::Flat {
             shapes,
             paths,
+            local_nets,
+            quarter_cells,
+            turned_plates,
             held,
             pins,
             nets: dummy_empty_nets(),
@@ -1705,6 +1748,9 @@ fn reference_per_sibling_read(
             let read = em_network::entering::Read {
                 shapes: &flat.shapes,
                 paths: &flat.paths,
+                local_nets: &flat.local_nets,
+                quarter_cells: &flat.quarter_cells,
+                turned_plates: &flat.turned_plates,
                 unread: None,
                 walk: &walk,
                 package,
@@ -3789,4 +3835,182 @@ fn eager_child_read_errors_preserve_first_instance_order() {
         assert_eq!(stats.child_reads, 2, "{order_label}");
         assert_eq!(stats.alone_rule_measures, 0, "{order_label}");
     }
+}
+
+/// When a parent ties two ports of a child together, non-parallel matched
+/// resistors inside the child still keep separate inlets on their shared net
+/// so `same wiring` reports their actual wire-resistance spread instead of
+/// collapsing to 0 %.
+#[test]
+fn same_wiring_keeps_child_resistors_separate_when_parent_ties_ports() {
+    use cell_rust_proto::ledare::{
+        Cell as CellMessage, Geometry, Library, Pin as PinMessage, Placement, cell as cell_body,
+    };
+    use circuit_rust_proto::ledare::{
+        Connection, Instance, Intent, MatchGroup, PdkResistor, Port, match_group,
+    };
+
+    let pdk = gf180_pdk();
+    let res_rule = &pdk.layout.resistors[0];
+    let res_class = &pdk.resistor_classes[0].name;
+    let rdev = |name: &str, a: &str| Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::PdkResistor(Box::new(PdkResistor {
+            a: a.to_string(),
+            b: "mid".to_string(),
+            body: "vss".to_string(),
+            device_class: res_class.clone(),
+            cell: res_rule.cell.clone(),
+            width_nm: 1000,
+            length_nm: 4000,
+            multiplier: 1,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let child_mod = Module {
+        name: "sub".to_string(),
+        ports: ["p1", "p2", "mid", "vss"]
+            .iter()
+            .map(|n| Port {
+                name: (*n).to_string(),
+                ..Default::default()
+            })
+            .collect(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["p1".into(), "p2".into(), "mid".into(), "vss".into()],
+            devices: vec![rdev("R0", "p1"), rdev("R1", "p2")],
+            intents: vec![Intent {
+                kind: Some(intent::Kind::Match(Box::new(MatchGroup {
+                    members: vec!["R0".into(), "R1".into()],
+                    geometry: vec![match_group::Geometry::EQUAL_WIRING.into()],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let conn = |port: &str, net: &str| Connection {
+        port: port.to_string(),
+        net: net.to_string(),
+        ..Default::default()
+    };
+    let top_mod = Module {
+        name: "top".to_string(),
+        ports: ["vdd", "out", "vss"]
+            .iter()
+            .map(|n| Port {
+                name: (*n).to_string(),
+                ..Default::default()
+            })
+            .collect(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["vdd".into(), "out".into(), "vss".into()],
+            instances: vec![Instance {
+                name: "X1".to_string(),
+                module: "sub".to_string(),
+                connections: vec![
+                    conn("p1", "vdd"),
+                    conn("p2", "vdd"),
+                    conn("mid", "out"),
+                    conn("vss", "vss"),
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    // R0 at x=0..1000 sits right next to the `out` pin; R1 at x=40000..41000
+    // reaches the `out` pin through a long narrow m1 wire so their wiring
+    // resistances on `mid` differ sharply.
+    let child_shapes = vec![
+        shape_msg(&res_rule.body, "", 0, 0, 1000, 4000),
+        shape_msg(&res_rule.head, "p1", 0, -600, 1000, 0),
+        shape_msg(&res_rule.head, "mid", 0, 4000, 1000, 4600),
+        shape_msg("contact", "mid", 390, 4190, 610, 4410),
+        shape_msg("m1", "mid", 0, 4000, 1000, 4600),
+        shape_msg(&res_rule.body, "", 40000, 0, 41000, 4000),
+        shape_msg(&res_rule.head, "p2", 40000, -600, 41000, 0),
+        shape_msg(&res_rule.head, "mid", 40000, 4000, 41000, 4600),
+        shape_msg("contact", "mid", 40390, 4190, 40610, 4410),
+        shape_msg("m1", "mid", 1000, 4150, 41000, 4450),
+    ];
+    let child_cell = CellMessage {
+        name: "sub".to_string(),
+        body: Some(cell_body::Body::Geometry(Box::new(Geometry {
+            shapes: child_shapes,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let top_cell = CellMessage {
+        name: "top".to_string(),
+        body: Some(cell_body::Body::Geometry(Box::new(Geometry {
+            placements: vec![Placement {
+                name: "X1".to_string(),
+                cell: "sub".to_string(),
+                ..Default::default()
+            }],
+            pins: vec![PinMessage {
+                net: "out".to_string(),
+                layer: "m1".to_string(),
+                rect: buffa::MessageField::some(CellRect {
+                    x0: 0,
+                    y0: 4000,
+                    x1: 1000,
+                    y1: 4600,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let library = Library {
+        cells: vec![child_cell, top_cell],
+        top: "top".to_string(),
+        pdk: pdk.name.clone(),
+        ..Default::default()
+    };
+    let tree = Tree::read(library.encode_to_vec()).expect("valid tree");
+    let package = Package {
+        modules: vec![top_mod, child_mod],
+        top: "top".to_string(),
+        ..Default::default()
+    };
+    let given = Given {
+        package: &package,
+        pdk: &pdk,
+        sizes: None,
+        estimated: Vec::new(),
+        tested: HashSet::new(),
+        foreign: None,
+    };
+    let found = report(&tree, &given, || Ok(Some(10.0))).expect("matching report");
+    let group = found
+        .groups
+        .iter()
+        .find(|g| g.name == "X1:R0/R1")
+        .expect("child matched group");
+    let same_wiring = group
+        .rules
+        .iter()
+        .find(|r| r.rule == "same wiring")
+        .expect("same wiring rule");
+    assert!(
+        !same_wiring.passed,
+        "R0 and R1 have grossly asymmetric m1 wiring on mid; same wiring must fail: {same_wiring:?}"
+    );
+    assert!(
+        same_wiring.value.is_finite() && same_wiring.value > same_wiring.limit,
+        "expected a finite spread above limit (not a disconnected member), got {same_wiring:?}"
+    );
+    assert!(
+        same_wiring.detail.contains("out"),
+        "expected same wiring detail to name net out, got {same_wiring:?}"
+    );
 }
