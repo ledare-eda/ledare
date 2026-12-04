@@ -175,26 +175,17 @@ py_test(
 ]
 
 _OTHER_CHECKS = (
-    "diode_bias",
-    "electromigration",
-    "high_voltage_wells",
-    "hot_carriers",
     "lvs",
     "matching",
-    "narrow_poly",
-    "poly_currents",
-    "preferred_resistor_currents",
-    "resistor_currents",
     "symmetry",
-    "voltages",
 )
 
-# Exercises the fill-count, sign-off report, check, and view binaries directly
-# via rewritten argument files (not the Bazel build graph) to verify that an
-# exiting-1 comparison generator degrades cleanly and deterministically on
-# `one_frame`, while missing tools and corrupt inputs stay fatal
-# (count_failure_test.py). Small: runs only Rust binaries and a stub failing
-# generator script against `one_frame`'s already-built artifacts.
+# Exercises the fill-count, sign-off report, judge, invariant checks, and view
+# binaries directly via rewritten argument files (not the Bazel build graph) to
+# verify that an exiting-1 comparison generator degrades cleanly and
+# deterministically on `one_frame`, while missing tools and corrupt inputs stay
+# fatal (count_failure_test.py). Small: runs only Rust binaries and a stub
+# failing generator script against `one_frame`'s already-built artifacts.
 py_test(
     name = "count_failure_test",
     size = "small",
@@ -202,7 +193,7 @@ py_test(
     args = [
         "--fill-mirrored-program=$(rlocationpath //ledare/layout/fill:fill_mirrored_program)",
         "--signoff-report-program=$(rlocationpath //ledare/signoff:report)",
-        "--answers-reading=$(rlocationpath //ledare/signoff/answers_tests:answers_reading)",
+        "--judge=$(rlocationpath //ledare/signoff/judge)",
         "--reading=$(rlocationpath //ledare/signoff/reading_tests:reading)",
         "--signoff-table=$(rlocationpath //ledare/signoff/table:signoff_table)",
         "--signoff-data=$(rlocationpath //ledare/signoff/table:signoff_data)",
@@ -225,7 +216,6 @@ py_test(
                 pdk,
                 PDK_TARGETS[pdk].runfiles_manifest,
             ),
-            "--drc-args=%s=$(rlocationpath :one_frame_%s_drc_arguments)" % (pdk, pdk),
             "--signoff-args=%s=$(rlocationpath :one_frame_%s_signoff_arguments)" % (pdk, pdk),
         )
     ] + [
@@ -237,7 +227,7 @@ py_test(
         ":one_frame_signoff_table_arguments",
         "//ledare/layout/fill:fill_mirrored_program",
         "//ledare/signoff:report",
-        "//ledare/signoff/answers_tests:answers_reading",
+        "//ledare/signoff/judge",
         "//ledare/signoff/reading_tests:reading",
         "//ledare/signoff/table:signoff_data",
         "//ledare/signoff/table:signoff_table",
@@ -248,7 +238,6 @@ py_test(
         for target in (
             ":one_frame_%s_cells.binpb" % pdk,
             ":one_frame_%s_circuit.binpb" % pdk,
-            ":one_frame_%s_drc_arguments" % pdk,
             ":one_frame_%s_fill_removed" % pdk,
             ":one_frame_%s_gds_files" % pdk,
             ":one_frame_%s_signoff_arguments" % pdk,

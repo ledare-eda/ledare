@@ -44,6 +44,7 @@ struct LoadedDrcRun {
     config_reported: HashSet<(String, i32)>,
     config_failed_keys: HashSet<String>,
     package_guidelines: PackageGuidelines,
+    has_g13_rules: bool,
     has_lyrdb: bool,
 }
 
@@ -53,7 +54,13 @@ pub(crate) struct DrcRunCache {
     runs: HashMap<(String, String), LoadedDrcRun>,
     written_reports: usize,
     copied_files: HashSet<String>,
+    /// The runs, by the same key, of which an entry has been judged, so
+    /// that a run's count integrity failure is reported on its first.
+    count_judged: HashSet<(String, String)>,
 }
+
+/// How `drc_problems` begins a report-level count integrity failure.
+const COUNT_PROBLEM: &str = "the report counts ";
 
 /// Maps a configured `drc.Deck.id` to `DeckRules.Deck` kind, matching
 /// `ledare/signoff/drc/adapter.rs`.
@@ -229,6 +236,7 @@ impl DrcRunCache {
             let loaded_cat = catalogues.get_for_pdk(manifest_rlocation, expected_pdk)?;
             let catalogue = &loaded_cat.catalogue;
             let whole = &loaded_cat.signoff;
+            let has_g13_rules = loaded_cat.has_g13_rules;
             let mut checks: Vec<&str> = vec![DRC];
             checks.extend(
                 catalogue::hazards(catalogue)
@@ -306,6 +314,7 @@ impl DrcRunCache {
                     config_reported,
                     config_failed_keys,
                     package_guidelines,
+                    has_g13_rules,
                     has_lyrdb,
                 },
             );
@@ -322,7 +331,6 @@ pub(crate) fn judge_drc_entry(
     entry: &CheckEntry,
     entry_args: Option<&EntryArgs>,
     all_args: &ParsedArgs,
-    has_drc_entry_in_list: bool,
     drc_cache: &mut DrcRunCache,
     catalogues: &mut CatalogueCache,
     outputs: &Path,
@@ -384,6 +392,9 @@ pub(crate) fn judge_drc_entry(
         ));
     }
 
+    let first_of_run = drc_cache
+        .count_judged
+        .insert((report_rlocation.to_owned(), manifest_rlocation.to_owned()));
     let run = drc_cache.load_or_get(
         expected_pdk,
         report_rlocation,
@@ -443,21 +454,17 @@ pub(crate) fn judge_drc_entry(
         }
     }
 
+    // A report-level count integrity failure (`drc_problems` attributes it
+    // to `drc`) is the run's, not one key's: it is reported once, on the
+    // first of the run's entries that this invocation judges, whatever else
+    // the PDK lists. So a run that answers `drc` and `antenna` reports it
+    // once, and a filter that selects `antenna` alone still catches it.
+    let is_count = |problem: &&String| problem.starts_with(COUNT_PROBLEM);
     if let Some(found) = run.problems_by_key.get(key) {
-        problems.extend(found.iter().cloned());
+        problems.extend(found.iter().filter(|p| !is_count(p)).cloned());
     }
-
-    // If `drc` is not listed by this PDK, preserve any report-level count
-    // integrity failure that `drc_problems` attributed to `drc`.
-    if key != DRC
-        && !has_drc_entry_in_list
-        && let Some(drc_found) = run.problems_by_key.get(DRC)
-    {
-        for problem in drc_found {
-            if problem.starts_with("the report counts ") {
-                problems.push(problem.clone());
-            }
-        }
+    if first_of_run && let Some(drc_found) = run.problems_by_key.get(DRC) {
+        problems.extend(drc_found.iter().filter(is_count).cloned());
     }
 
     // Package-deck guidelines belong to the `drc` entry.
@@ -476,12 +483,23 @@ pub(crate) fn judge_drc_entry(
                 &format!("DRC --signoff-report {path}"),
             )?;
         }
-        problems.extend(drc_guideline_problems(
+        let needs_g13_signoff = run.has_g13_rules
+            || !run.package_guidelines.relaxed_widths.is_empty()
+            || !run.package_guidelines.end_pads.is_empty();
+        let guideline_problems = drc_guideline_problems(
             &run.report,
             &run.package_guidelines,
             &guideline_refs,
             signoff_report,
-        )?);
+        )?;
+        let missing_g13_report = "G13: the geometric sign-off it needs has no report";
+        if signoff_report.is_none()
+            && needs_g13_signoff
+            && !guideline_problems.iter().any(|p| p == missing_g13_report)
+        {
+            problems.push(missing_g13_report.to_owned());
+        }
+        problems.extend(guideline_problems);
     }
 
     let heading = if key == DRC {

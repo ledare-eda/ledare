@@ -14,14 +14,18 @@ PDK's compiled files through its `PdkInfo` provider.
 > [!NOTE] `ledare_pdk`'s `checks`, `pools`, `matching_left_out`, and
 > `matching_left_out_guidelines` attributes declare and validate check-list
 > metadata (compiled into `<name>_list.binpb` on `PdkInfo.list` and the `list`
-> output group). Exceptions extraction, validation, `unfinished` checking and
-> the sign-off tables read `PdkInfo.list`. A block's sign-off report actions run
-> through each listed tool's executable and action traits, one run of each tool
-> in the block's `<block>_<pdk>_signoff_reports` target, with an output group of
-> each check's key. Until the block's sign-off test judges every entry and
-> sweeps read the list, a block keeps its per-check tests, and a report that
-> they read of a check that the list answers by no tool is a run of Ledare's own
-> tool; the reports' programs still read the PDK's sign-off catalogue.
+> output group). Exceptions extraction, validation, `unfinished` checking, the
+> sign-off tables, and `<block>_<pdk>_signoff` (and
+> `<variant>_<pdk>_circuit_signoff` for no-layout sweep variants) read
+> `PdkInfo.list`. A block's sign-off report actions run through each listed
+> tool's executable and action traits, one run of each tool in
+> `<block>_<pdk>_signoff_reports`, with an output group per check key
+> (`--output_groups=<key>`), and `<block>_<pdk>_signoff` judges every listed
+> entry with one JUnit case per entry and `--test_filter=<key>` support (a
+> filter naming no listed key passes). Until sweeps read the list and report
+> programs move to per-tool configurations, a report family that a PDK leaves
+> unimplemented still has a transitional run for the sweep and table, and report
+> programs still read the PDK's sign-off catalogue.
 
 Ledare's own invariants—shorts, opens and floating conductors (`Layout.finish`),
 LVS (`lvs`), geometric matching (`matching`), electrical symmetry and matched
@@ -192,10 +196,12 @@ circuit-mode variants), input traits (`reads_cells`, `reads_circuit`,
 `reads_children`, `reads_periods`, `reads_signoff`, `answers_set`,
 `reads_pools`, `plans_pool`), of a `"pool_check"` the readings that its program
 reads (`readings`, required: one of the pools' readings, and of one of Ledare's
-programs its own), and any `config` files the tool's action reads. A `memory_mb`
-other than 0, 512 or 1024 fails that tool's runs alone, in each block's sign-off
-reports. Entries that name one configured tool share one run of it, whatever
-their order in `checks`.
+programs its own), and any `config` files carried on the tool. None of the
+built-in tools' report actions read `config`; for `"drc"`, the sign-off judge
+reads `config` (the PDK's compiled `drc.Decks` proto) to verify which decks ran,
+so changing `config` never reruns DRC. A `memory_mb` other than 0, 512 or 1024
+fails that tool's runs alone, in each block's sign-off reports. Entries that
+name one configured tool share one run of it, whatever their order in `checks`.
 
 `ledare_pool` declares a layout simulation pool's `kind`, optional
 `opt_out_key`, `figures` files, declared `estimates`, `planner` executable, and
@@ -208,7 +214,7 @@ estimates:
 
 | Macro | Shape / kind | Purpose |
 | -- | -- | -- |
-| `drc_tool` | `drc` | Wraps Ledare's bundled DRC runner and report adapter (leave `config` empty for the bundled runner, which currently supports only the repository's bundled PDKs) |
+| `drc_tool` | `drc` | Wraps Ledare's bundled DRC runner and report adapter; pass the PDK's compiled `drc.Decks` proto in `config` for the sign-off judge's deck verification (the bundled runner currently supports only the repository's bundled PDKs) |
 | `signoff_tool` | `signoff` | Wraps the geometric and circuit sign-off program |
 | `electromigration_tool` | `pool_check` | Wraps the wire and cut current report program; plans the `electromigration` pool |
 | `voltages_tool` | `pool_check` | Wraps the device terminal voltages report program |

@@ -209,6 +209,7 @@ filegroup(
 
 drc_tool(
     name = "drc_tool",
+    config = ["//third_party/drc/gf180mcuD:decks"],
 )
 
 signoff_tool(

@@ -126,41 +126,41 @@ their values against their limits and the state or activity, the condition and
 the figure at which each is worst, so a sweep of a supply's width shows what
 each width buys.
 
-`signoff` and `volts` count what the block's sign-off tests would find, in two
-columns, as there are two kinds of test. `signoff` is the checks of the
-variant's cell and circuit, as `:<block>_<pdk>_signoff` holds them: the tap
-distance, the well bias, the device sizes, the tap contacts, the contact
-coverage, the redundant cuts, the matched cuts, the MOS capacitors' gate area,
-the speed-critical fanout and the routing over resistors. `volts` is the checks
-that read the electromigration check's simulations beside it, as
-`:<block>_<pdk>_voltages`, `_resistor_currents`, `_preferred_resistor_currents`,
-`_poly_currents`, `_narrow_poly`, `_hot_carriers`, `_diode_bias` and
-`_high_voltage_wells` hold them, at every condition that `em` simulates: each
-device's terminals against the PDK's voltage figures, and each well on a net
-above the PDK's voltage under its marker, at every DC state and over every
-activity's period, each resistor's current per µm of its width at the DC states,
-against the PDK's figure and against the current that it prefers, a guideline,
-each run of poly's current per µm of its width at the DC states, against the
-PDK's figure, and its width where its DC drop is critical, against a
-guideline's, each MOSFET at its class's least length, against hot carriers'
-figures, a guideline's, and each diode's forward bias, against its junction's
-figure, a rule's. Each is `ok`, or how many shortfalls its checks find, as the
-block's exceptions file keys them, with those that it lists, as `em` counts its
-own: a hazard's item, `tap_distance: M3`; a node and the cause that put the
-voltages of devices on it over their figures, `y: overshoot`, as a block lists
-them, or an item that no node puts there, `core: supply`; a resistor; a net; a
-device and a finding, `M3: V_DS`; a diode, `D1`, which no block lists. `volts`
-holds the voltages to the block's own figure for a class's transients where its
-exceptions file gives one (`transient_figure`), as its voltage test does, so
-that an item within it counts nothing, and to Ledare's estimates whatever the
-block declines or overrides of them. It is `-` if nothing was measured: no check
-ran, as the PDK answers each unchecked (which the sign-off table doesn't list),
-or, for `volts`, a spec that declares no DC state and no activity, which the
-sign-off table rates Unchecked; and `error` if a check couldn't measure, which
-its report explains (a use that states no lifetime, say). The inverter's 2 of
-`volts` above are the hot carrier check's, `MN: V_DS` and `MP: V_DS`: each
-device, at its class's least length, conducts above half of its class's most
-|V_DS|, Ledare's rough estimate, as the block lists them.
+`signoff` and `volts` count what the block's sign-off test
+(`:<block>_<pdk>_signoff`) would find, in two columns, by report family.
+`signoff` is the checks of the variant's cell and circuit: the tap distance, the
+well bias, the device sizes, the tap contacts, the contact coverage, the
+redundant cuts, the matched cuts, the MOS capacitors' gate area, the
+speed-critical fanout and the routing over resistors. `volts` is the checks that
+read the electromigration check's simulations beside it (`voltages`,
+`resistor_currents`, `preferred_resistor_currents`, `poly_currents`,
+`narrow_poly`, `hot_carriers`, `diode_bias` and `high_voltage_wells` in
+`:<block>_<pdk>_signoff`), at every condition that `em` simulates: each device's
+terminals against the PDK's voltage figures, and each well on a net above the
+PDK's voltage under its marker, at every DC state and over every activity's
+period, each resistor's current per µm of its width at the DC states, against
+the PDK's figure and against the current that it prefers, a guideline, each run
+of poly's current per µm of its width at the DC states, against the PDK's
+figure, and its width where its DC drop is critical, against a guideline's, each
+MOSFET at its class's least length, against hot carriers' figures, a
+guideline's, and each diode's forward bias, against its junction's figure, a
+rule's. Each is `ok`, or how many shortfalls its checks find, as the block's
+exceptions file keys them, with those that it lists, as `em` counts its own: a
+hazard's item, `tap_distance: M3`; a node and the cause that put the voltages of
+devices on it over their figures, `y: overshoot`, as a block lists them, or an
+item that no node puts there, `core: supply`; a resistor; a net; a device and a
+finding, `M3: V_DS`; a diode, `D1`, which no block lists. `volts` holds the
+voltages to the block's own figure for a class's transients where its exceptions
+file gives one (`transient_figure`), as its voltage test does, so that an item
+within it counts nothing, and to Ledare's estimates whatever the block declines
+or overrides of them. It is `-` if nothing was measured: no check ran, as the
+PDK answers each unchecked (which the sign-off table doesn't list), or, for
+`volts`, a spec that declares no DC state and no activity, which the sign-off
+table rates Unchecked; and `error` if a check couldn't measure, which its report
+explains (a use that states no lifetime, say). The inverter's 2 of `volts` above
+are the hot carrier check's, `MN: V_DS` and `MP: V_DS`: each device, at its
+class's least length, conducts above half of its class's most |V_DS|, Ledare's
+rough estimate, as the block lists them.
 
 A spec that measures its offset under gradients across the die gives what a
 layout buys in the spec's own terms, the offset per unit of gradient, as columns
@@ -327,17 +327,18 @@ the table lists under "Spec errors": the runner's words for a block under test
 without a layout's cells, "... has no layout cells, so its spec can't measure
 its layout". Leave such a test out (`tests`, or a `verification` without it), or
 keep the layout. Each variant has a circuit-only sign-off of its circuit from
-its schematic, the runs of `<name>_<variant>_<pdk>_circuit_signoff_reports`: the
-circuit's sign-off, the well bias, the device sizes, the MOS capacitors' gate
-area and the speed-critical fanout, which the table shows as `signoff` (on
-sky130A, which answers the well bias unchecked, against Ledare's rough estimate
-of it, which the legend names); and the checks that read the electromigration
-check's pool and no drawn cells, the diode bias, the hot carriers, the preferred
-resistor currents, the resistor currents and the voltages, the pool simulated
-from that circuit, which it shows as `volts`. So a screening sweep of sizes and
-bias meets the voltage figures before any layout. The table has no size, DRC,
-LVS, `sym`, `match` or `em` column, and each measurement's cell is the
-schematic's alone. The inverter on gf180mcuD at its parameters:
+its schematic, the runs of `<name>_<variant>_<pdk>_circuit_signoff_reports`
+(judged by `<name>_<variant>_<pdk>_circuit_signoff`): the circuit's sign-off,
+the well bias, the device sizes, the MOS capacitors' gate area and the
+speed-critical fanout, which the table shows as `signoff` (on sky130A, which
+answers the well bias unchecked, against Ledare's rough estimate of it, which
+the legend names); and the checks that read the electromigration check's pool
+and no drawn cells, the diode bias, the hot carriers, the preferred resistor
+currents, the resistor currents and the voltages, the pool simulated from that
+circuit, which it shows as `volts`. So a screening sweep of sizes and bias meets
+the voltage figures before any layout. The table has no size, DRC, LVS, `sym`,
+`match` or `em` column, and each measurement's cell is the schematic's alone.
+The inverter on gf180mcuD at its parameters:
 
 ```
 variant  signoff  volts  delay   energy  energy_budget  output_high  output_low  peak_gain  switching_threshold

@@ -603,10 +603,13 @@ in `BUILD.bazel` is held equal to the file's unfinishing processes.
 [Details](decisions/signoff.md#reports-and-their-tests);
 [declines and overrides](decisions/blocks.md#all-blocks).
 
-**Every layout is checked by signoff DRC and LVS.** Post-layout results require
-passing LVS for the layout from which they were extracted; simulation alone
-cannot establish that the circuit is the intended one.
-[Details](decisions/signoff.md#post-layout-specs).
+**Every layout is checked by signoff DRC and LVS.** DRC runs in
+`:<block>_<pdk>_signoff_reports` (`--output_groups=drc`) and is judged by
+`:<block>_<pdk>_signoff` (`//blocks:signoff_tests --test_filter=drc`); LVS runs
+and is judged as Ledare's own invariant (`:<block>_<pdk>_lvs`,
+`//blocks:lvs_tests`). Post-layout results require passing LVS for the layout
+from which they were extracted; simulation alone cannot establish that the
+circuit is the intended one. [Details](decisions/signoff.md#post-layout-specs).
 
 **A layout's wires and cuts are held to the PDK's electromigration limits**, and
 to Ledare's estimates of those that its source leaves out, at the DC states and

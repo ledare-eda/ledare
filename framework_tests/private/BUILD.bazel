@@ -2270,21 +2270,11 @@ check_arguments_test(
 # Ledare's own, so that a dependency that the macro adds to them fails here.
 _READING_TESTS = [
     "",
-    "_diode_bias",
-    "_drc",
-    "_electromigration",
-    "_high_voltage_wells",
-    "_hot_carriers",
     "_lvs",
     "_matching",
-    "_narrow_poly",
-    "_poly_currents",
     "_postlayout",
-    "_preferred_resistor_currents",
-    "_resistor_currents",
     "_signoff",
     "_symmetry",
-    "_voltages",
 ]
 
 no_dependency_test(

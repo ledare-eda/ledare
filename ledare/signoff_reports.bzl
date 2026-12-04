@@ -67,7 +67,8 @@ report family: `drc`, `signoff`, or a pool check's tool's `readings`),
 family's run in `families` and under `<target>/<key>/` for another), `files`
 (DRC's directory of the decks' files, or None), `outputs` (every File that
 it writes and its readers read), `config` (a depset of the tool's
-configuration Files, which no action of it reads) and `transitional`.""",
+configuration Files, which no action of it reads), `faulted` (whether its
+outputs come from an action that fails, saying why) and `transitional`.""",
     },
 )
 
@@ -100,7 +101,7 @@ def _faulted_run(ctx, tool, keys, family, stem, why):
         files = ctx.actions.declare_directory(stem + "files")
         outputs.append(files)
     _fault(ctx, outputs, "%s: %s, of %s: %s" % (ctx.label, ", ".join(keys) or family, tool.label, why))
-    return struct(report = report, files = files, outputs = outputs)
+    return struct(report = report, files = files, outputs = outputs, faulted = True)
 
 def _memory(tool):
     """The memory that a tool's action reserves, as `single_cpu_action` takes it."""
@@ -142,7 +143,7 @@ def _signoff_run(ctx, tool, drawn, stem, circuit_only):
     report = ctx.actions.declare_file(stem + "report.binpb")
     if not answers:
         _fault(ctx, [report], "%s: %s reads the PDK's `signoff` answers, which %s has none of" % (ctx.label, tool.label, pdk_info.name))
-        return struct(report = report, files = None, outputs = [report])
+        return struct(report = report, files = None, outputs = [report], faulted = True)
     bins = [pdk_info.model_bins] if pdk_info.model_bins != None else []
     if circuit_only:
         single_cpu_action(
@@ -224,7 +225,7 @@ def _pool_check_run(ctx, tool, family, info, found, pdk, prefix, stem, planned):
 
     def refuse(why):
         _fault(ctx, [report], "%s: %s, of %s: %s" % (ctx.label, family, tool.label, why))
-        return done
+        return struct(report = report, files = None, outputs = [report], faulted = True)
 
     if tool.reads_cells and not found.cells:
         return refuse("it reads the layout's cells, so it has no report of a circuit alone")
@@ -368,6 +369,7 @@ def _signoff_reports_impl(ctx):
             files = made.files,
             outputs = made.outputs,
             config = tool.config,
+            faulted = getattr(made, "faulted", False),
             transitional = transitional,
         )
         runs.append(run)

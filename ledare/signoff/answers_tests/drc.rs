@@ -82,6 +82,7 @@ pub struct LoadedCatalogue {
     pub descriptor_pdk: String,
     pub catalogue: DynamicMessage,
     pub signoff: Signoff,
+    pub has_g13_rules: bool,
 }
 
 /// The PDK's whole catalogue of answers, read from the PDK manifest at
@@ -89,14 +90,22 @@ pub struct LoadedCatalogue {
 /// `signoff`, its sign-off file, each of its known fields alone, merged, as
 /// the descriptor's fields of `DescriptorSignoff` are `Signoff`'s of the same
 /// numbers; the PdkError of a sign-off file that answers one of them. Returns
-/// `(manifest_pdk, descriptor_pdk, catalogue_bytes, merged_signoff)`.
-fn load_answers(manifest_rlocation: &str) -> Result<(String, String, Vec<u8>, Signoff), Raised> {
+/// `(manifest_pdk, descriptor_pdk, catalogue_bytes, merged_signoff, has_g13_rules)`.
+fn load_answers(
+    manifest_rlocation: &str,
+) -> Result<(String, String, Vec<u8>, Signoff, bool), Raised> {
     let manifest_path = runfile(manifest_rlocation)?;
     let manifest = LoadedManifest::load(&manifest_path).map_err(manifest_raised)?;
     let manifest_pdk = manifest.name().to_owned();
     let descriptor_path = manifest.descriptor_path().map_err(manifest_raised)?;
     let descriptor: Pdk = decoded(&bytes_of(&descriptor_path)?, "Pdk")?;
     let descriptor_pdk = descriptor.name.clone();
+    let has_g13_rules = descriptor.layout.as_option().is_some_and(|rules| {
+        rules.relaxed_line_width_percent.is_some()
+            || rules.relaxed_end_cap_percent.is_some()
+            || rules.relaxed_enclosure_percent.is_some()
+            || rules.relaxed_space_percent.is_some()
+    });
     let file_bytes = match manifest.signoff_path() {
         Ok(signoff_path) => {
             let bytes = known(&bytes_of(&signoff_path)?, "Signoff")?;
@@ -117,12 +126,12 @@ fn load_answers(manifest_rlocation: &str) -> Result<(String, String, Vec<u8>, Si
         .unwrap_or_default();
     whole.extend_from_slice(&file_bytes);
     let merged: Signoff = decoded(&whole, "Signoff")?;
-    Ok((manifest_pdk, descriptor_pdk, whole, merged))
+    Ok((manifest_pdk, descriptor_pdk, whole, merged, has_g13_rules))
 }
 
 #[cfg(test)]
 fn answers(manifest_rlocation: &str) -> Result<(Vec<u8>, Signoff), Raised> {
-    let (_, _, whole, merged) = load_answers(manifest_rlocation)?;
+    let (_, _, whole, merged, _) = load_answers(manifest_rlocation)?;
     Ok((whole, merged))
 }
 
@@ -207,7 +216,7 @@ fn listed_declines(paths: &[&str]) -> Result<Vec<guidelines::Decline>, Raised> {
 /// Loads the PDK's whole catalogue of answers along with its manifest and
 /// descriptor PDK names.
 pub fn load_catalogue(manifest_rlocation: &str) -> Result<LoadedCatalogue, Raised> {
-    let (manifest_pdk, descriptor_pdk, catalogue_bytes, signoff) =
+    let (manifest_pdk, descriptor_pdk, catalogue_bytes, signoff, has_g13_rules) =
         load_answers(manifest_rlocation)?;
     let catalogue = catalogue::read(&catalogue_bytes).ok_or_else(|| {
         Raised::new(
@@ -220,6 +229,7 @@ pub fn load_catalogue(manifest_rlocation: &str) -> Result<LoadedCatalogue, Raise
         descriptor_pdk,
         catalogue,
         signoff,
+        has_g13_rules,
     })
 }
 

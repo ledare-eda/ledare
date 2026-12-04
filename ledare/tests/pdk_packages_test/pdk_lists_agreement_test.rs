@@ -28,7 +28,7 @@ use signoff_table::words::title as table_title;
 /// Ledare's four invariant keys in `CHECKS`, which no PDK list may declare.
 const INVARIANTS: [&str; 4] = ["drops", "matching", "postlayout", "symmetry"];
 
-/// Checks answered by `ledare/signoff/program` (`_SIGNOFF_CHECKS` in `ledare.bzl`).
+/// Checks answered by `ledare/signoff/program`.
 const SIGNOFF_CHECKS: [&str; 14] = [
     "tap_distance",
     "well_bias",
