@@ -689,11 +689,11 @@ impl RawMesh {
             return Ok(());
         }
         cands.clear();
-        let visited = self
-            .mesh
+        self.mesh
             .cell_bvh
-            .collect_overlapping_diagonal_line(&line, cands);
-        budget.take_steps(visited.max(1))?;
+            .collect_overlapping_diagonal_line_with_charge(&line, cands, &mut |steps| {
+                budget.take_steps(steps)
+            })?;
         let b_cells: Vec<usize> = cands
             .iter()
             .copied()

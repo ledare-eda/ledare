@@ -2168,6 +2168,7 @@ impl WorldRectBvh {
         idx
     }
 
+    #[cfg(test)]
     pub(crate) fn collect_overlapping_budgeted(
         &self,
         query: &Rect,

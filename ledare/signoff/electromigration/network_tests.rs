@@ -2685,4 +2685,46 @@ fn nested_disconnected_rings_assign_pins_and_faces_without_quadratic_work() {
     assert_eq!(nets.len(), 1);
     assert_eq!(nets[0].pins.len(), 300);
     assert_eq!(nets[0].contacts.len(), 300);
+
+    // 2,000 distinct-key faces on the innermost plate surrounded by the same
+    // 250 outer rings: carrying owning piece IDs from drawn-shape assignment
+    // into `Builder::faces` avoids scanning `2,000 × 251 = 502,000` piece
+    // bounding boxes, so a tight `face_contact_limit = 100_000` succeeds.
+    let mut ring_shapes = vec![shape("m1", rect(0, 0, 12_000, 12_000), "a")];
+    for r in 1..=250i64 {
+        let d = r * 400;
+        let w = 200;
+        ring_shapes.push(shape("m1", rect(-d, -d, 12_000 + d, -d + w), "a"));
+        ring_shapes.push(shape(
+            "m1",
+            rect(-d, 12_000 + d - w, 12_000 + d, 12_000 + d),
+            "a",
+        ));
+        ring_shapes.push(shape("m1", rect(-d, -d + w, -d + w, 12_000 + d - w), "a"));
+        ring_shapes.push(shape(
+            "m1",
+            rect(12_000 + d - w, -d + w, 12_000 + d, 12_000 + d - w),
+            "a",
+        ));
+    }
+    let many_faces: Vec<Face> = (1..=2_000i64)
+        .map(|k| Face {
+            key: k,
+            plate: 0,
+            layer: "m1".into(),
+            rect: rect(4_000, 4_000, 4_200, 4_200),
+        })
+        .collect();
+    let ring_cell = Cell {
+        shapes: ring_shapes,
+        pins: Vec::new(),
+        faces: many_faces,
+    };
+    let ring_nets =
+        networks_with_face_contact_limit(&ring_cell, &rules, MeshSize::Unbounded, 3.0, 100_000)
+            .expect(
+                "source attachment must reuse owning piece IDs instead of scanning ring bboxes",
+            );
+    assert_eq!(ring_nets.len(), 1);
+    assert_eq!(ring_nets[0].contacts.len(), 2_000);
 }

@@ -6275,3 +6275,133 @@ fn build_piece_features_charges_input_len_before_scanning_or_reserving() {
         assert_eq!(work, 0);
     }
 }
+
+/// `LocalCellBvh` queries in `poly` sampling, orthogonal chord completion, and
+/// diagonal finalization must charge traversal levels and leaf batches before
+/// appending candidates so tight step budgets refuse without collecting
+/// thousands of cell indices.
+#[test]
+fn section_extraction_charges_cell_bvh_traversal_before_appending_candidates() {
+    let bar = [rect(0, 0, 2, 30_000)];
+    let split_face = [rect(0, 0, 1, 30_000)];
+    let mut diag_budget = DiagonalBudget::default();
+    let raw = meshed_raw_for_test(
+        &bar,
+        MeshSize::Unbounded,
+        3.0,
+        &[],
+        &split_face,
+        &[],
+        MOST_CELLS,
+        LayerSections::None,
+        &mut diag_budget,
+    )
+    .expect("long split bar mesh");
+    assert!(
+        raw.mesh.cells.len() >= 10_000,
+        "expected >= 10,000 cells, got {}",
+        raw.mesh.cells.len()
+    );
+
+    // 1. Direct BVH queries with `steps_left = 1` refuse at depth 1 with ZERO
+    //    candidates appended.
+    let full_query = [-2.0, -15_001.0, 2.0, 15_001.0];
+    let mut cands = Vec::new();
+    let mut left = 1usize;
+    let res =
+        raw.mesh
+            .cell_bvh
+            .collect_touching_with_charge(&full_query, &mut cands, &mut |cost| {
+                if cost > left {
+                    left = 0;
+                    Err(())
+                } else {
+                    left -= cost;
+                    Ok(())
+                }
+            });
+    assert!(res.is_err());
+    assert!(
+        cands.is_empty(),
+        "tight step budget must refuse before appending any cell candidates: len={}",
+        cands.len()
+    );
+
+    let diag_line = crate::mesh::coords::LocalDiagLine::new(&raw.mesh.space, 0, 0, 2, 30_000, true);
+    let mut diag_cands = Vec::new();
+    let mut d_left = 1usize;
+    let d_res = raw
+        .mesh
+        .cell_bvh
+        .collect_overlapping_diagonal_line_with_charge(&diag_line, &mut diag_cands, &mut |cost| {
+            if cost > d_left {
+                d_left = 0;
+                Err(())
+            } else {
+                d_left -= cost;
+                Ok(())
+            }
+        });
+    assert!(d_res.is_err());
+    assert!(
+        diag_cands.is_empty(),
+        "diagonal BVH query must refuse before appending candidates: len={}",
+        diag_cands.len()
+    );
+
+    // 2. End-to-end `sample_line_weights` with 1 step left refuses immediately
+    //    without charging more than 1 step.
+    let graph = RootGraph::build(
+        &raw.mesh,
+        0,
+        &mut |n| n,
+        &std::collections::HashSet::new(),
+        &HashMap::new(),
+        &std::collections::HashSet::new(),
+    );
+    let mut acc = BTreeMap::new();
+    let mut sample_left = 1usize;
+    let sample_res = crate::mesh::ortho::sample_line_weights(
+        &raw.mesh,
+        &raw.face_geom,
+        &graph,
+        Axis::X,
+        1,
+        0,
+        30_000,
+        &mut acc,
+        &mut |cost| {
+            if cost > sample_left {
+                sample_left = 0;
+                Err(Raised::Memory("step cap".into()))
+            } else {
+                sample_left -= cost;
+                Ok(())
+            }
+        },
+    );
+    assert!(sample_res.is_err());
+    assert!(acc.is_empty());
+
+    // 3. End-to-end `extract_ortho_sections` with tight `OrthoBudget` refuses
+    //    cleanly.
+    let mut tight_ortho = OrthoBudget {
+        steps_left: 5,
+        ..OrthoBudget::default()
+    };
+    let ortho_res = crate::mesh::ortho::extract_ortho_sections(
+        &raw.mesh,
+        &raw.face_geom,
+        &raw.x_line_faces,
+        &raw.y_line_faces,
+        &graph,
+        &[],
+        &raw.features,
+        &raw.odd_pin_x_flanks,
+        &raw.odd_pin_y_flanks,
+        0,
+        Some(1.0),
+        &mut tight_ortho,
+    );
+    assert!(ortho_res.is_err());
+}

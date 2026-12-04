@@ -1145,44 +1145,82 @@ impl LocalCellBvh {
         visited
     }
 
+    /// Collects cells whose closed centered box touches `query` via
+    /// level-by-level BFS, charging every depth level and every emitted leaf
+    /// batch via `charge` before appending to `out` or materializing the next
+    /// level.
+    pub(crate) fn collect_touching_with_charge<E>(
+        &self,
+        query: &[f64; 4],
+        out: &mut Vec<usize>,
+        charge: &mut impl FnMut(usize) -> Result<(), E>,
+    ) -> Result<(), E> {
+        if self.nodes.is_empty() {
+            return charge(1);
+        }
+        charge(1)?;
+        let mut level = vec![0usize];
+        while !level.is_empty() {
+            let mut leaf_hits = 0usize;
+            let mut next_count = 0usize;
+            for &idx in &level {
+                let node = &self.nodes[idx];
+                if !f64_boxes_touch(&node.bbox, query) {
+                    continue;
+                }
+                if node.is_leaf {
+                    leaf_hits = leaf_hits.saturating_add(node.len as usize);
+                } else {
+                    next_count = next_count.saturating_add(node.len as usize);
+                }
+            }
+            if leaf_hits > 0 {
+                charge(leaf_hits)?;
+                out.reserve(leaf_hits);
+                for &idx in &level {
+                    let node = &self.nodes[idx];
+                    if node.is_leaf && f64_boxes_touch(&node.bbox, query) {
+                        out.extend_from_slice(self.leaf_slice(node));
+                    }
+                }
+            }
+            if next_count == 0 {
+                break;
+            }
+            charge(next_count)?;
+            let mut next = Vec::with_capacity(next_count);
+            for &idx in &level {
+                let node = &self.nodes[idx];
+                if !node.is_leaf && f64_boxes_touch(&node.bbox, query) {
+                    self.push_children(node, &mut next);
+                }
+            }
+            level = next;
+        }
+        Ok(())
+    }
+
     pub(crate) fn collect_touching_budgeted(
         &self,
         query: &[f64; 4],
         out: &mut Vec<usize>,
         visits_left: &mut usize,
     ) -> bool {
-        if self.nodes.is_empty() {
-            return true;
-        }
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            if *visits_left == 0 {
-                return false;
-            }
-            *visits_left -= 1;
-            let node = &self.nodes[idx];
-            if !f64_boxes_touch(&node.bbox, query) {
-                continue;
-            }
-            if node.is_leaf {
-                let items = self.leaf_slice(node);
-                let extra = items.len().saturating_sub(1);
-                if extra > *visits_left {
-                    *visits_left = 0;
-                    return false;
-                }
-                *visits_left -= extra;
-                out.extend_from_slice(items);
+        self.collect_touching_with_charge(query, out, &mut |cost| {
+            if cost > *visits_left {
+                *visits_left = 0;
+                Err(())
             } else {
-                self.push_children(node, &mut stack);
+                *visits_left -= cost;
+                Ok(())
             }
-        }
-        true
+        })
+        .is_ok()
     }
 
     /// Budgeted variant of [`Self::collect_overlapping`], charging both BVH
-    /// node visits and emitted cell indices.
+    /// node visits and emitted cell indices per BFS level before appending or
+    /// materializing the next level.
     pub(crate) fn collect_overlapping_budgeted(
         &self,
         query: &[f64; 4],
@@ -1193,57 +1231,111 @@ impl LocalCellBvh {
         if self.nodes.is_empty() {
             return true;
         }
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            if *visits_left == 0 {
+        if *visits_left == 0 {
+            return false;
+        }
+        *visits_left -= 1;
+        let mut level = vec![0usize];
+        while !level.is_empty() {
+            let mut leaf_hits = 0usize;
+            let mut next_count = 0usize;
+            for &idx in &level {
+                let node = &self.nodes[idx];
+                if !f64_boxes_overlap(&node.bbox, query) {
+                    continue;
+                }
+                if node.is_leaf {
+                    leaf_hits = leaf_hits.saturating_add(node.len as usize);
+                } else {
+                    next_count = next_count.saturating_add(node.len as usize);
+                }
+            }
+            if leaf_hits > *hits_left {
+                *hits_left = 0;
                 return false;
             }
-            *visits_left -= 1;
-            let node = &self.nodes[idx];
-            if !f64_boxes_overlap(&node.bbox, query) {
-                continue;
-            }
-            if node.is_leaf {
-                let items = self.leaf_slice(node);
-                if items.len() > *hits_left {
-                    *hits_left = 0;
-                    return false;
+            *hits_left -= leaf_hits;
+            if leaf_hits > 0 {
+                out.reserve(leaf_hits);
+                for &idx in &level {
+                    let node = &self.nodes[idx];
+                    if node.is_leaf && f64_boxes_overlap(&node.bbox, query) {
+                        out.extend_from_slice(self.leaf_slice(node));
+                    }
                 }
-                *hits_left -= items.len();
-                out.extend_from_slice(items);
-            } else {
-                self.push_children(node, &mut stack);
             }
+            if next_count == 0 {
+                break;
+            }
+            if next_count > *visits_left {
+                *visits_left = 0;
+                return false;
+            }
+            *visits_left -= next_count;
+            let mut next = Vec::with_capacity(next_count);
+            for &idx in &level {
+                let node = &self.nodes[idx];
+                if !node.is_leaf && f64_boxes_overlap(&node.bbox, query) {
+                    self.push_children(node, &mut next);
+                }
+            }
+            level = next;
         }
         true
     }
 
     /// Collects cells overlapping `line.query` whose closure may intersect the
-    /// diagonal line `line`, returning the number of visited BVH nodes.
-    pub(crate) fn collect_overlapping_diagonal_line(
+    /// diagonal line `line` via level-by-level BFS, charging every depth level
+    /// and leaf batch via `charge` before appending to `out` or materializing
+    /// the next level.
+    pub(crate) fn collect_overlapping_diagonal_line_with_charge<E>(
         &self,
         line: &LocalDiagLine,
         out: &mut Vec<usize>,
-    ) -> usize {
+        charge: &mut impl FnMut(usize) -> Result<(), E>,
+    ) -> Result<(), E> {
         if self.nodes.is_empty() {
-            return 0;
+            return charge(1);
         }
-        let mut visited = 0usize;
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            visited += 1;
-            let node = &self.nodes[idx];
-            if !line.box_may_cross(&node.bbox) {
-                continue;
+        charge(1)?;
+        let mut level = vec![0usize];
+        while !level.is_empty() {
+            let mut leaf_hits = 0usize;
+            let mut next_count = 0usize;
+            for &idx in &level {
+                let node = &self.nodes[idx];
+                if !line.box_may_cross(&node.bbox) {
+                    continue;
+                }
+                if node.is_leaf {
+                    leaf_hits = leaf_hits.saturating_add(node.len as usize);
+                } else {
+                    next_count = next_count.saturating_add(node.len as usize);
+                }
             }
-            if node.is_leaf {
-                out.extend_from_slice(self.leaf_slice(node));
-            } else {
-                self.push_children(node, &mut stack);
+            if leaf_hits > 0 {
+                charge(leaf_hits)?;
+                out.reserve(leaf_hits);
+                for &idx in &level {
+                    let node = &self.nodes[idx];
+                    if node.is_leaf && line.box_may_cross(&node.bbox) {
+                        out.extend_from_slice(self.leaf_slice(node));
+                    }
+                }
             }
+            if next_count == 0 {
+                break;
+            }
+            charge(next_count)?;
+            let mut next = Vec::with_capacity(next_count);
+            for &idx in &level {
+                let node = &self.nodes[idx];
+                if !node.is_leaf && line.box_may_cross(&node.bbox) {
+                    self.push_children(node, &mut next);
+                }
+            }
+            level = next;
         }
-        visited
+        Ok(())
     }
 }

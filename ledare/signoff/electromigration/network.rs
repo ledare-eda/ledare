@@ -1351,6 +1351,9 @@ struct Builder<'a> {
     rules: &'a Rules,
     implants: &'a Index,
     faces: Vec<&'a Face>,
+    /// Owning piece indices on `faces[fi].layer` for each `fi` in `0..faces.len()`,
+    /// recorded directly during per-layer drawn-shape BVH feature assignment.
+    face_pieces: Vec<Vec<usize>>,
     node_layers: Vec<&'a str>,
     /// The wire layers' member shapes, by layer in the order first found.
     rects: Vec<(&'a str, Vec<usize>)>,
@@ -1510,18 +1513,19 @@ fn index_members<'a>(
 }
 
 struct LayerFeatures<'a> {
-    faces: HashMap<&'a str, Vec<Rect>>,
+    faces: HashMap<&'a str, Vec<(usize, Rect)>>,
     pins: HashMap<&'a str, Vec<(i128, i128)>>,
 }
 
-/// Groups all `Face` rectangles and exact doubled-integer `Pin` exits by wire
-/// layer unconditionally (independent of `LayerSections`) so sectionless and
-/// sectioned builds produce identical meshes, cells, faces, contacts, and pins.
+/// Groups all `Face` rectangles (paired with their index in `faces`) and exact
+/// doubled-integer `Pin` exits by wire layer unconditionally (independent of
+/// `LayerSections`) so sectionless and sectioned builds produce identical
+/// meshes, cells, faces, contacts, and pins.
 fn group_layer_features<'a>(faces: &[&'a Face], pins: &[&'a Pin]) -> LayerFeatures<'a> {
-    let mut by_face: HashMap<&'a str, Vec<Rect>> = HashMap::new();
+    let mut by_face: HashMap<&'a str, Vec<(usize, Rect)>> = HashMap::new();
     let mut by_pin: HashMap<&'a str, Vec<(i128, i128)>> = HashMap::new();
-    for &f in faces {
-        by_face.entry(&*f.layer).or_default().push(f.rect);
+    for (fi, &f) in faces.iter().enumerate() {
+        by_face.entry(&*f.layer).or_default().push((fi, f.rect));
     }
     for &p in pins {
         let entry = by_pin.entry(&*p.layer).or_default();
@@ -1687,8 +1691,9 @@ fn assign_layer_features_to_pieces(
     piece_count: usize,
     shape_count: usize,
     layer_shape_bvh: &mesh::WorldRectBvh,
-    layer_faces: &[Rect],
+    layer_faces: &[(usize, Rect)],
     layer_pins: &[(i128, i128)],
+    face_pieces: &mut [Vec<usize>],
 ) -> Result<AssignedLayerFeatures, Raised> {
     let mut faces_by_piece: Vec<Vec<Rect>> = vec![Vec::new(); piece_count];
     let mut pins_by_piece: Vec<Vec<(i128, i128)>> = vec![Vec::new(); piece_count];
@@ -1704,7 +1709,7 @@ fn assign_layer_features_to_pieces(
     let mut hit_pieces = Vec::new();
     let mut stamp = 0usize;
 
-    for &face in layer_faces {
+    for &(fi, face) in layer_faces {
         stamp += 1;
         hit_pieces.clear();
         layer_shape_bvh
@@ -1728,9 +1733,11 @@ fn assign_layer_features_to_pieces(
                     layer_faces.len(),
                 )),
             })?;
+        hit_pieces.sort_unstable();
         for &g_idx in &hit_pieces {
             faces_by_piece[g_idx].push(face);
         }
+        face_pieces[fi].clone_from(&hit_pieces);
     }
 
     for &(x2, y2) in layer_pins {
@@ -1925,6 +1932,7 @@ impl<'a> Builder<'a> {
             pins,
             rules,
             implants,
+            face_pieces: vec![Vec::new(); faces.len()],
             faces,
             node_layers: indexed.node_layers,
             rects: Vec::new(),
@@ -2510,6 +2518,7 @@ impl<'a> Builder<'a> {
                 &assign_bvh,
                 layer_faces,
                 layer_pins,
+                &mut self.face_pieces,
             )?
         } else {
             AssignedLayerFeatures {
@@ -3011,33 +3020,14 @@ impl<'a> Builder<'a> {
         let mut visits_left = limit;
         let mut contacts_left = limit;
         let faces = self.faces.clone();
-        let mut layer_bvhs: HashMap<&str, mesh::WorldRectBvh> = HashMap::new();
-        for face in &faces {
-            let layer: &str = &face.layer;
-            layer_bvhs.entry(layer).or_insert_with(|| {
-                let items: Vec<(Rect, usize)> = self
-                    .meshes
-                    .get(layer)
-                    .map(|meshes| {
-                        meshes
-                            .iter()
-                            .enumerate()
-                            .map(|(idx, (raw, _))| (raw.mesh.bound(), idx))
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                mesh::WorldRectBvh::build(items)
-            });
-        }
-        let mut near_indices: Vec<usize> = Vec::new();
-        for face in &faces {
+        let face_pieces = std::mem::take(&mut self.face_pieces);
+        for (fi, face) in faces.iter().enumerate() {
             let r = face.rect;
             let mut found = Vec::new();
-            near_indices.clear();
             let layer: &str = &face.layer;
-            if let Some(bvh) = layer_bvhs.get(layer)
-                && !bvh.collect_overlapping_budgeted(&r, &mut near_indices, &mut visits_left)
-            {
+            let owners = &face_pieces[fi];
+            let step_cost = owners.len().max(1);
+            if step_cost > visits_left {
                 return Err(Raised::Memory(format!(
                     "net {}, layer {} ({} faces, source attachment): too many spatial \
                      visits (more than {limit} visits)",
@@ -3046,9 +3036,9 @@ impl<'a> Builder<'a> {
                     faces.len(),
                 )));
             }
-            near_indices.sort_unstable();
+            visits_left -= step_cost;
             if let Some(meshes) = self.meshes.get(layer) {
-                for &idx in &near_indices {
+                for &idx in owners {
                     let (raw, first) = &meshes[idx];
                     let cells = raw
                         .mesh

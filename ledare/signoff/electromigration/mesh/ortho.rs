@@ -781,9 +781,8 @@ fn collect_sample_cells(
         ]
     };
     let mut cands = Vec::new();
-    let visited = mesh.cell_bvh.collect_touching(&query, &mut cands);
-    take_steps(visited.max(1))?;
-    take_steps(cands.len())?;
+    mesh.cell_bvh
+        .collect_touching_with_charge(&query, &mut cands, take_steps)?;
 
     let mut entries: Vec<SampleCell> = Vec::with_capacity(cands.len());
     let mut breaks: Vec<LineKey> = vec![lo, hi];
@@ -1325,8 +1324,8 @@ fn collect_chord_cells(
         [lo_c - pad, at_c - pad, hi_c + pad, at_c + pad]
     };
     let mut cands = Vec::new();
-    let visited = mesh.cell_bvh.collect_touching(&query, &mut cands);
-    budget.take_steps(visited.max(cands.len()).max(1))?;
+    mesh.cell_bvh
+        .collect_touching_with_charge(&query, &mut cands, &mut |steps| budget.take_steps(steps))?;
 
     let mut seen: HashSet<usize> = HashSet::new();
     let mut s_chord = Vec::new();

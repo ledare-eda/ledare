@@ -626,15 +626,6 @@ impl Mesh {
         self.local_cells[cell].local_overlap_area(rect, &self.space)
     }
 
-    pub(crate) fn bound(&self) -> Rect {
-        Rect {
-            x0: self.space.origin.0,
-            y0: self.space.origin.1,
-            x1: (i128::from(self.space.origin.0) + self.space.width) as i64,
-            y1: (i128::from(self.space.origin.1) + self.space.height) as i64,
-        }
-    }
-
     pub(super) fn face(&mut self, a: usize, b: usize, factor: f64) -> usize {
         self.a.push(a);
         self.b.push(b);

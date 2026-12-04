@@ -5135,11 +5135,11 @@ and 270° concave corners) under explicit pre-allocation budgets
   shared work pool with commutative `Cells` vs. work precedence so refusal
   precedence stays invariant across all rotations and reflections), emit
   inter-subrectangle faces in a single linear two-pointer sweep, charge all
-  clipping work against `MOST_QUADTREE_NODES`, and attach source faces in
-  `Builder::faces` via a `D_4`-symmetric per-layer `WorldRectBvh` (avoiding
-  bucket-index scans across broad faces and preserving visit budgets under 90°
-  rotation) bounded on both spatial visits and emitted contacts against
-  `MOST_ENTRIES`.
+  clipping work against `MOST_QUADTREE_NODES`, and carry each `Face`'s exact
+  owning piece indices straight from per-layer drawn-shape `WorldRectBvh`
+  feature assignment into `Builder::faces` (avoiding both bucket-index scans
+  across broad faces and bounding-box rescans across nested disconnected rings),
+  bounded on both spatial visits and emitted contacts against `MOST_ENTRIES`.
 - *Final-root orthogonal cross-sections and conservative diagonal pruning:*
   Natural collinear edge-to-edge chains and critical-coordinate chords (`∂U`,
   `∂B_k`, `∂F_k`, and pin coordinates) are extracted on the final electrical
