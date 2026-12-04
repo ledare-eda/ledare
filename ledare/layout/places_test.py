@@ -17,12 +17,15 @@ program's Rust binaries (`placed_rows_testing.stick_placed`)."""
 
 from __future__ import annotations
 
+import math
+import re
 import tempfile
 import unittest
 from collections import Counter, defaultdict
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
+from ledare import units as ledare_units
 from ledare.circuit import circuit_pb2, external_spice
 from ledare.circuit.external_spice import Spice
 from ledare.layout import placed_rows_testing, places
@@ -41,12 +44,15 @@ from ledare.schematic.schematic import (
     Block,
     Netlist,
     ground,
+    inout,
     inp,
     out,
 )
 from ledare.sim import kernel
+from ledare.sim.compile import netlister_testing
 from ledare.sim.gradient import Place
-from ledare.spec.conditions import nominal
+from ledare.sim.mismatch import Unit, Units
+from ledare.spec.conditions import Condition, nominal
 from ledare.spec.measurements.framework.measured import compiled
 from ledare.spec.measurements.framework.protocol import fixture_proto
 from ledare.spec.measurements.measurement_type import Op, Simulation
@@ -357,7 +363,7 @@ class ExtractedTest(unittest.TestCase):
             f"X21 bias.t2 outp.t2 vss.t9 {resistor}",
             f"X22 outn.t3 bias.t3 vss.t9 {resistor}",
             f"X23 outp.t4 bias.t4 vss.t9 {resistor}",
-            "X24 outp.t5 outn.t5 sky130_fd_pr__cap_mim_m3_1 l=2 w=2",
+            "X24 outn.t5 outp.t5 sky130_fd_pr__cap_mim_m3_1 l=2 w=2",
         ]
         text = "\n".join([*spice[:-1], *passives, spice[-1]])
         found = places.units(_parsed(pdk, text), block.package, pdk, fingers)
@@ -402,7 +408,7 @@ class ExtractedTest(unittest.TestCase):
             f"X21 bias.t2 outp.t2 vss.t9 {resistor}",
             f"X22 outn.t3 bias.t3 vss.t9 {resistor}",
             f"X23 outp.t4 bias.t4 vss.t9 {resistor}",
-            "X24 outp.t5 outn.t5 cap_mim_2f0_m4m5_noshield c_width=5u c_length=5u",
+            "X24 outn.t5 outp.t5 cap_mim_2f0_m4m5_noshield c_width=5u c_length=5u",
         ]
         text = "\n".join([*spice[:-1], *passives, spice[-1]])
         parsed = _parsed(pdk, text)
@@ -588,6 +594,804 @@ class AttachTest(unittest.TestCase):
             ValueError, r"other_\w+ isn't the block whose cell this is, pair_"
         ):
             block.places()
+
+
+def _passive_spice(
+    pdk: Pdk, name: str, pins: Sequence[str], cards: Sequence[str]
+) -> Spice:
+    """An extracted subcircuit of `cards` on `pins`, parsed with `pdk`'s
+    vocabulary."""
+    text = "\n".join([f".subckt {name} {' '.join(pins)}", *cards, f".ends {name}"])
+    return external_spice.parse(
+        name, text + "\n", external_spice.vocabulary(pdk.descriptor)
+    )
+
+
+def _cap_card(
+    pdk: Pdk, instance: str, top: str, bottom: str, w_um: float, l_um: float
+) -> str:
+    """An extracted MIM capacitor card in `pdk`'s syntax."""
+    cap = pdk.capacitor_class("mim").descriptor
+    cell = cap.extracted_cell or cap.cell
+    suffix = "u" if pdk.descriptor.simulation.length_unit_m == 1 else ""
+    return (
+        f"{instance} {top} {bottom} {cell} "
+        f"{cap.spice.width}={w_um:g}{suffix} {cap.spice.length}={l_um:g}{suffix}"
+    )
+
+
+def _res_card(
+    pdk: Pdk,
+    instance: str,
+    class_name: str,
+    a: str,
+    b: str,
+    body: str,
+    l_um: float,
+    w_um: float | None = None,
+) -> str:
+    """An extracted resistor card of `class_name` in `pdk`'s syntax."""
+    res = pdk.resistor_class(class_name).descriptor
+    suffix = "u" if pdk.descriptor.simulation.length_unit_m == 1 else ""
+    params: list[str] = []
+    if res.spice.width:
+        width = (res.min_width_nm / 1000) if w_um is None else w_um
+        params.append(f"{res.spice.width}={width:g}{suffix}")
+    params.append(f"{res.spice.length}={l_um:g}{suffix}")
+    return f"{instance} {a} {b} {body} {res.cell} {' '.join(params)}"
+
+
+def _alterparams(deck: str) -> dict[str, float]:
+    """The first seed's `alterparam ledare_mm_<n>=<value>` lines in `deck`."""
+    found: dict[str, float] = {}
+    for line in deck.splitlines():
+        match = re.fullmatch(r"alterparam (ledare_mm_\d+)=([-+0-9.eE]+)", line.strip())
+        if match is not None and match.group(1) not in found:
+            found[match.group(1)] = float(match.group(2))
+    return found
+
+
+class ParallelPassivesUnitsTest(unittest.TestCase):
+    """Step 1 of parallel passives: `places.units` pools extracted passives
+    by cell, nets (ordered for capacitors, unordered ends plus body for
+    resistors) and size in whole nm, and deals each pool's cards in netlist
+    order to its schematic devices by path."""
+
+    def setUp(self) -> None:
+        self.gf = pdk_testing.load("gf180mcuD")
+        self.sky = pdk_testing.load("sky130A")
+
+    def test_two_capacitors_same_size_same_nets_pooled(self) -> None:
+        for pdk, side in ((self.gf, 5), (self.sky, 2)):
+            with self.subTest(pdk=pdk.name):
+                cap = pdk.capacitor_class("mim").capacitor(
+                    w=ledare_units.um(side), l=ledare_units.um(side)
+                )
+                netlist = Netlist()
+                # Added in reverse name order to verify dealing sorts by path.
+                netlist.add("C2", cap, a="top", b="bot")
+                netlist.add("C1", cap, a="top", b="bot")
+                block = netlist.build("caps", [inout("top"), inout("bot")])
+                spice = _passive_spice(
+                    pdk,
+                    block.name,
+                    ("top", "bot"),
+                    [
+                        _cap_card(pdk, "X10", "top.t1", "bot.t1", side, side),
+                        _cap_card(pdk, "X11", "top.t2", "bot.t2", side, side),
+                    ],
+                )
+                found = places.units(spice, block.package, pdk, ())
+                cell = pdk.capacitor_class("mim").descriptor.cell
+                self.assertEqual(
+                    found,
+                    [
+                        Unit("X10", "C1", 0, cell),
+                        Unit("X11", "C2", 0, cell),
+                    ],
+                )
+
+    def test_two_capacitors_two_sizes_same_nets_separate(self) -> None:
+        for pdk, small, big in ((self.gf, 5, 8), (self.sky, 2, 4)):
+            with self.subTest(pdk=pdk.name):
+                mim = pdk.capacitor_class("mim")
+                netlist = Netlist()
+                netlist.add(
+                    "C1",
+                    mim.capacitor(w=ledare_units.um(small), l=ledare_units.um(small)),
+                    a="top",
+                    b="bot",
+                )
+                netlist.add(
+                    "C2",
+                    mim.capacitor(w=ledare_units.um(small), l=ledare_units.um(big)),
+                    a="top",
+                    b="bot",
+                )
+                netlist.add(
+                    "C3",
+                    mim.capacitor(w=ledare_units.um(big), l=ledare_units.um(small)),
+                    a="top",
+                    b="bot",
+                )
+                block = netlist.build("caps", [inout("top"), inout("bot")])
+                spice = _passive_spice(
+                    pdk,
+                    block.name,
+                    ("top", "bot"),
+                    [
+                        _cap_card(pdk, "X0", "top.t0", "bot.t0", big, small),
+                        _cap_card(pdk, "X1", "top.t1", "bot.t1", small, big),
+                        _cap_card(pdk, "X2", "top.t2", "bot.t2", small, small),
+                    ],
+                )
+                found = places.units(spice, block.package, pdk, ())
+                by_instance = {u.instance: (u.device, u.index) for u in found}
+                self.assertEqual(
+                    by_instance,
+                    {"X0": ("C3", 0), "X1": ("C2", 0), "X2": ("C1", 0)},
+                )
+
+    def test_two_capacitors_back_to_back_by_plate_order(self) -> None:
+        for pdk, side in ((self.gf, 5), (self.sky, 2)):
+            with self.subTest(pdk=pdk.name):
+                cap = pdk.capacitor_class("mim").capacitor(
+                    w=ledare_units.um(side), l=ledare_units.um(side)
+                )
+                netlist = Netlist()
+                netlist.add("C1", cap, a="x", b="y")
+                netlist.add("C2", cap, a="y", b="x")
+                block = netlist.build("back_to_back", [inout("x"), inout("y")])
+                spice = _passive_spice(
+                    pdk,
+                    block.name,
+                    ("x", "y"),
+                    [
+                        _cap_card(pdk, "X0", "y.t0", "x.t0", side, side),
+                        _cap_card(pdk, "X1", "x.t1", "y.t1", side, side),
+                    ],
+                )
+                found = places.units(spice, block.package, pdk, ())
+                by_instance = {u.instance: (u.device, u.index) for u in found}
+                self.assertEqual(by_instance, {"X0": ("C2", 0), "X1": ("C1", 0)})
+
+    def test_two_resistors_same_size_and_body_either_way_round_pooled(self) -> None:
+        cases = (
+            (self.gf, "poly_p", 1.0),
+            (self.sky, "poly_high", None),
+        )
+        for pdk, cls_name, width_um in cases:
+            with self.subTest(pdk=pdk.name):
+                cls = pdk.resistor_class(cls_name)
+                r5 = cls.resistor(
+                    l=ledare_units.um(5),
+                    w=None if width_um is None else ledare_units.um(width_um),
+                )
+                r8 = cls.resistor(
+                    l=ledare_units.um(8),
+                    w=None if width_um is None else ledare_units.um(width_um),
+                )
+                netlist = Netlist()
+                netlist.add("R2", r5, a="b", b="a", body="vss")
+                netlist.add("R1", r5, a="a", b="b", body="vss")
+                netlist.add("R3", r8, a="a", b="b", body="vss")
+                block = netlist.build("res", [inout("a"), inout("b"), ground("vss")])
+                spice = _passive_spice(
+                    pdk,
+                    block.name,
+                    ("a", "b", "vss"),
+                    [
+                        _res_card(
+                            pdk, "X0", cls_name, "b.t0", "a.t0", "vss.t0", 8, width_um
+                        ),
+                        _res_card(
+                            pdk, "X1", cls_name, "b.t1", "a.t1", "vss.t1", 5, width_um
+                        ),
+                        _res_card(
+                            pdk, "X2", cls_name, "a.t2", "b.t2", "vss.t2", 5, width_um
+                        ),
+                    ],
+                )
+                found = places.units(spice, block.package, pdk, ())
+                by_instance = {u.instance: (u.device, u.index) for u in found}
+                self.assertEqual(
+                    by_instance,
+                    {"X0": ("R3", 0), "X1": ("R1", 0), "X2": ("R2", 0)},
+                )
+
+    def test_two_resistors_different_body_nets_or_cells_separate(self) -> None:
+        # Different body nets.
+        r = self.gf.resistor_class("poly_p").resistor(
+            w=ledare_units.um(1), l=ledare_units.um(5)
+        )
+        netlist = Netlist()
+        netlist.add("R1", r, a="a", b="b", body="vss")
+        netlist.add("R2", r, a="a", b="b", body="vdd")
+        block = netlist.build(
+            "bodies", [inout("a"), inout("b"), ground("vss"), inout("vdd")]
+        )
+        spice = _passive_spice(
+            self.gf,
+            block.name,
+            ("a", "b", "vss", "vdd"),
+            [
+                _res_card(self.gf, "X0", "poly_p", "b.t0", "a.t0", "vdd.t0", 5, 1.0),
+                _res_card(self.gf, "X1", "poly_p", "a.t1", "b.t1", "vss.t1", 5, 1.0),
+            ],
+        )
+        by_instance = {
+            u.instance: (u.device, u.index)
+            for u in places.units(spice, block.package, self.gf, ())
+        }
+        self.assertEqual(by_instance, {"X0": ("R2", 0), "X1": ("R1", 0)})
+
+        # Different cells on the same nets and body, both varying (one estimated).
+        netlist2 = Netlist()
+        netlist2.add(
+            "R1",
+            self.gf.resistor_class("poly_p").resistor(
+                w=ledare_units.um(1), l=ledare_units.um(5)
+            ),
+            a="a",
+            b="b",
+            body="vss",
+        )
+        netlist2.add(
+            "R2",
+            self.gf.resistor_class("poly_high").resistor(
+                w=ledare_units.um(1), l=ledare_units.um(5)
+            ),
+            a="a",
+            b="b",
+            body="vss",
+        )
+        block2 = netlist2.build("cells", [inout("a"), inout("b"), ground("vss")])
+        spice2 = _passive_spice(
+            self.gf,
+            block2.name,
+            ("a", "b", "vss"),
+            [
+                _res_card(self.gf, "X0", "poly_high", "b.t0", "a.t0", "vss.t0", 5, 1.0),
+                _res_card(self.gf, "X1", "poly_p", "a.t1", "b.t1", "vss.t1", 5, 1.0),
+            ],
+        )
+        by_instance2 = {
+            u.instance: (u.device, u.index, u.cell)
+            for u in places.units(
+                spice2, block2.package, self.gf, (), estimated=["ppolyf_u_1k"]
+            )
+        }
+        self.assertEqual(
+            by_instance2,
+            {"X0": ("R2", 0, "ppolyf_u_1k"), "X1": ("R1", 0, "ppolyf_u")},
+        )
+
+    def test_tied_end_dummies_of_either_kind_pooled_by_size(self) -> None:
+        # Tied-end dummy capacitors: two of one size pooled, third of another separate.
+        mim = self.gf.capacitor_class("mim")
+        netlist = Netlist()
+        netlist.add(
+            "CD2",
+            mim.capacitor(w=ledare_units.um(5), l=ledare_units.um(5)),
+            a="vss",
+            b="vss",
+        )
+        netlist.add(
+            "CD1",
+            mim.capacitor(w=ledare_units.um(5), l=ledare_units.um(5)),
+            a="vss",
+            b="vss",
+        )
+        netlist.add(
+            "CD3",
+            mim.capacitor(w=ledare_units.um(5), l=ledare_units.um(8)),
+            a="vss",
+            b="vss",
+        )
+        block = netlist.build("cap_dummies", [ground("vss")])
+        spice = _passive_spice(
+            self.gf,
+            block.name,
+            ("vss",),
+            [
+                _cap_card(self.gf, "X0", "vss.t0", "vss.t1", 5, 8),
+                _cap_card(self.gf, "X1", "vss.t2", "vss.t3", 5, 5),
+                _cap_card(self.gf, "X2", "vss.t4", "vss.t5", 5, 5),
+            ],
+        )
+        by_instance = {
+            u.instance: (u.device, u.index)
+            for u in places.units(spice, block.package, self.gf, ())
+        }
+        self.assertEqual(
+            by_instance, {"X0": ("CD3", 0), "X1": ("CD1", 0), "X2": ("CD2", 0)}
+        )
+
+        # Tied-end dummy resistors, both variable-width (gf180mcuD) and fixed-width (sky130A).
+        for pdk, cls_name, width_um in (
+            (self.gf, "poly_p", 1.0),
+            (self.sky, "poly_high", None),
+        ):
+            with self.subTest(pdk=pdk.name):
+                r = pdk.resistor_class(cls_name).resistor(
+                    l=ledare_units.um(5),
+                    w=None if width_um is None else ledare_units.um(width_um),
+                )
+                rnet = Netlist()
+                rnet.add("RD2", r, a="vss", b="vss", body="vss")
+                rnet.add("RD1", r, a="vss", b="vss", body="vss")
+                rblock = rnet.build("res_dummies", [ground("vss")])
+                rspice = _passive_spice(
+                    pdk,
+                    rblock.name,
+                    ("vss",),
+                    [
+                        _res_card(
+                            pdk,
+                            "X0",
+                            cls_name,
+                            "vss.t0",
+                            "vss.t1",
+                            "vss.t2",
+                            5,
+                            width_um,
+                        ),
+                        _res_card(
+                            pdk,
+                            "X1",
+                            cls_name,
+                            "vss.t3",
+                            "vss.t4",
+                            "vss.t5",
+                            5,
+                            width_um,
+                        ),
+                    ],
+                )
+                found = {
+                    u.instance: (u.device, u.index)
+                    for u in places.units(rspice, rblock.package, pdk, ())
+                }
+                self.assertEqual(found, {"X0": ("RD1", 0), "X1": ("RD2", 0)})
+
+    def test_child_capacitor_with_joined_ports_pooled_as_tied_end(self) -> None:
+        cap = self.gf.capacitor_class("mim").capacitor(
+            w=ledare_units.um(5), l=ledare_units.um(5)
+        )
+        child_net = Netlist()
+        child_net.add("C", cap, a="p", b="q")
+        child = child_net.build("leaf", [inout("p"), inout("q")])
+
+        parent_net = Netlist()
+        parent_net.add("X1", child, p="vss", q="vss")
+        parent_net.add("CD", cap, a="vss", b="vss")
+        parent = parent_net.build("joined", [ground("vss")])
+
+        spice = _passive_spice(
+            self.gf,
+            parent.name,
+            ("vss",),
+            [
+                _cap_card(self.gf, "X0", "vss.t0", "vss.t1", 5, 5),
+                _cap_card(self.gf, "X1", "vss.t2", "vss.t3", 5, 5),
+            ],
+        )
+        found = places.units(spice, parent.package, self.gf, ())
+        cell = self.gf.capacitor_class("mim").descriptor.cell
+        self.assertEqual(
+            {(u.instance, u.device, u.index, u.cell) for u in found},
+            {("X0", "CD", 0, cell), ("X1", "X1/C", 0, cell)},
+        )
+
+    def test_two_children_capacitors_on_same_parent_nets_pooled(self) -> None:
+        cap = self.gf.capacitor_class("mim").capacitor(
+            w=ledare_units.um(5), l=ledare_units.um(5)
+        )
+        child_net = Netlist()
+        child_net.add("C", cap, a="top", b="bot")
+        child = child_net.build("leaf", [inout("top"), inout("bot")])
+
+        parent_net = Netlist()
+        parent_net.add("X2", child, top="top", bot="b0")
+        parent_net.add("X1", child, top="top", bot="b0")
+        parent = parent_net.build("children", [inout("top"), inout("b0")])
+
+        spice = _passive_spice(
+            self.gf,
+            parent.name,
+            ("top", "b0"),
+            [
+                _cap_card(self.gf, "X10", "top.t0", "b0.t0", 5, 5),
+                _cap_card(self.gf, "X11", "top.t1", "b0.t1", 5, 5),
+            ],
+        )
+        found = places.units(spice, parent.package, self.gf, ())
+        by_instance = {u.instance: (u.device, u.index) for u in found}
+        self.assertEqual(by_instance, {"X10": ("X1/C", 0), "X11": ("X2/C", 0)})
+
+    def test_multipliers_three_and_one_interleaved_keep_deck_draws(self) -> None:
+        """Two capacitors of multipliers 3 and 1 in one pool, their four cards
+        in an interleaved order: each device's indices are dealt to one card,
+        and the post-layout Monte Carlo deck deals the same set of draws as
+        before layout."""
+        for pdk, side in ((self.gf, 5), (self.sky, 2)):
+            with self.subTest(pdk=pdk.name):
+                mim = pdk.capacitor_class("mim")
+                netlist = Netlist()
+                netlist.add(
+                    "C1",
+                    mim.capacitor(
+                        w=ledare_units.um(side), l=ledare_units.um(side), multiplier=3
+                    ),
+                    a="top",
+                    b="vss",
+                )
+                netlist.add(
+                    "C2",
+                    mim.capacitor(
+                        w=ledare_units.um(side), l=ledare_units.um(side), multiplier=1
+                    ),
+                    a="top",
+                    b="vss",
+                )
+                schematic = netlist.build("pool", [inout("top"), ground("vss")])
+
+                # Four cards in an order that interleaves C1 and C2's layout units.
+                ext_name = f"{schematic.name}_extracted"
+                cards = [
+                    _cap_card(pdk, "X_c1_a", "top.t0", "vss.t0", side, side),
+                    _cap_card(pdk, "X_c2", "top.t1", "vss.t1", side, side),
+                    _cap_card(pdk, "X_c1_b", "top.t2", "vss.t2", side, side),
+                    _cap_card(pdk, "X_c1_c", "top.t3", "vss.t3", side, side),
+                ]
+                wires = [
+                    f"R{net}_{k} {net}.t{k} {net} 1"
+                    for k in range(4)
+                    for net in ("top", "vss")
+                ]
+                ext_text = (
+                    "\n".join(
+                        [
+                            f".subckt {ext_name} top vss",
+                            *cards,
+                            *wires,
+                            f".ends {ext_name}",
+                        ]
+                    )
+                    + "\n"
+                )
+                parsed = external_spice.parse(
+                    ext_name, ext_text, external_spice.vocabulary(pdk.descriptor)
+                )
+                dealt_units = places.units(parsed, schematic.package, pdk, ())
+                self.assertEqual(
+                    [(u.instance, u.device, u.index) for u in dealt_units],
+                    [
+                        ("X_c1_a", "C1", 0),
+                        ("X_c2", "C1", 1),
+                        ("X_c1_b", "C1", 2),
+                        ("X_c1_c", "C2", 0),
+                    ],
+                )
+
+                # Build schematic and post-layout testbenches and check deck draws.
+                def make_bench(dut: Block) -> Block:
+                    bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+                    bench.add("VIN", parts.vsource(1.0), p="in", n="gnd")
+                    bench.add("RS", parts.resistor(1e4), a="in", b="top")
+                    bench.add("DUT", dut, top="top", vss="gnd")
+                    return bench.build("bench", [ground("gnd")])
+
+                pre_bench = make_bench(schematic)
+                before_ids = {
+                    unit
+                    for draw in netlister_testing.dealt(
+                        pre_bench.package, pdk.descriptor
+                    )
+                    for unit in draw
+                }
+                mm_params = {
+                    c.cell: [
+                        *c.parameters,
+                        *([c.added.parameter] if c.HasField("added") else []),
+                    ]
+                    for c in pdk.descriptor.simulation.mismatch_cells
+                }
+                after_ids = {
+                    f"DUT/{u.device}#{u.index}:{param}"
+                    for u in dealt_units
+                    for param in mm_params[u.cell]
+                }
+                self.assertEqual(before_ids, after_ids)
+
+                ext_module = circuit_pb2.Module(
+                    name=ext_name,
+                    kind=circuit_pb2.Module.MANUFACTURABLE,
+                    ports=schematic.module.ports,
+                    external_spice=circuit_pb2.ExternalSpice(
+                        subckt=ext_name, spice=ext_text
+                    ),
+                )
+                extracted = Block(
+                    circuit_pb2.Package(top=ext_name, modules=[ext_module]),
+                    schematic=schematic,
+                    units=Units(lambda: dealt_units),
+                    stress_scale=(
+                        0.0
+                        if pdk.descriptor.simulation.HasField("stress_subcircuits")
+                        else None
+                    ),
+                )
+                post_bench = make_bench(extracted)
+                cond = Condition(pdk=pdk, sample=1, mismatch=True)
+                (pre_planned,) = compiled(
+                    fixture_proto(pre_bench),
+                    [simulation_proto(Simulation(analyses=(Op(),)))],
+                    cond,
+                    session_seeds=(1,),
+                )
+                (post_planned,) = compiled(
+                    fixture_proto(post_bench),
+                    [simulation_proto(Simulation(analyses=(Op(),)))],
+                    cond,
+                    session_seeds=(1,),
+                )
+                pre_draws = _alterparams(pre_planned.request.deck)
+                post_draws = _alterparams(post_planned.request.deck)
+                self.assertEqual(len(pre_draws), 2)
+                self.assertEqual(len(post_draws), 4)
+                # Pre-layout C1 (m=3) is the sum of its three unit draws over sqrt(3);
+                # C2 (m=1) is its single unit draw.
+                c1_from_post = (
+                    post_draws["ledare_mm_0"]
+                    + post_draws["ledare_mm_1"]
+                    + post_draws["ledare_mm_2"]
+                ) / math.sqrt(3)
+                self.assertAlmostEqual(
+                    c1_from_post, pre_draws["ledare_mm_0"], places=10
+                )
+                self.assertAlmostEqual(
+                    post_draws["ledare_mm_3"], pre_draws["ledare_mm_1"], places=10
+                )
+
+    def test_pool_count_mismatch_is_one_error_naming_pool(self) -> None:
+        mim = self.gf.capacitor_class("mim")
+        netlist = Netlist()
+        netlist.add(
+            "C1",
+            mim.capacitor(w=ledare_units.um(5), l=ledare_units.um(5), multiplier=3),
+            a="top",
+            b="bot",
+        )
+        netlist.add(
+            "C2",
+            mim.capacitor(w=ledare_units.um(5), l=ledare_units.um(5), multiplier=1),
+            a="top",
+            b="bot",
+        )
+        block = netlist.build("pool", [inout("top"), inout("bot")])
+
+        # Too few cards (3 instead of 4): one error naming the pool.
+        few = _passive_spice(
+            self.gf,
+            block.name,
+            ("top", "bot"),
+            [_cap_card(self.gf, f"X{k}", "top.t0", "bot.t0", 5, 5) for k in range(3)],
+        )
+        with self.assertRaises(places.PlacesError) as caught:
+            places.units(few, block.package, self.gf, ())
+        self.assertEqual(len(caught.exception.problems), 1)
+        self.assertIn("C1, C2", caught.exception.problems[0])
+        self.assertIn("4 units", caught.exception.problems[0])
+        self.assertIn("3 in the extracted netlist", caught.exception.problems[0])
+
+        # Too many cards (5 instead of 4): one error naming the pool.
+        many = _passive_spice(
+            self.gf,
+            block.name,
+            ("top", "bot"),
+            [_cap_card(self.gf, f"X{k}", "top.t0", "bot.t0", 5, 5) for k in range(5)],
+        )
+        with self.assertRaises(places.PlacesError) as caught:
+            places.units(many, block.package, self.gf, ())
+        self.assertEqual(len(caught.exception.problems), 1)
+        self.assertIn("C1, C2", caught.exception.problems[0])
+        self.assertIn("4 units", caught.exception.problems[0])
+        self.assertIn("5 in the extracted netlist", caught.exception.problems[0])
+
+        # Empty pool where another pool on the same flat nets of another size has its cards.
+        sized_net = Netlist()
+        sized_net.add(
+            "C1",
+            mim.capacitor(w=ledare_units.um(5), l=ledare_units.um(5)),
+            a="top",
+            b="bot",
+        )
+        sized_net.add(
+            "C2",
+            mim.capacitor(w=ledare_units.um(5), l=ledare_units.um(8)),
+            a="top",
+            b="bot",
+        )
+        sized_block = sized_net.build("sized", [inout("top"), inout("bot")])
+        only_first = _passive_spice(
+            self.gf,
+            sized_block.name,
+            ("top", "bot"),
+            [_cap_card(self.gf, "X0", "top.t0", "bot.t0", 5, 5)],
+        )
+        with self.assertRaises(places.PlacesError) as caught:
+            places.units(only_first, sized_block.package, self.gf, ())
+        self.assertEqual(len(caught.exception.problems), 1)
+        self.assertIn("C2", caught.exception.problems[0])
+        self.assertIn("0 in the extracted netlist", caught.exception.problems[0])
+
+        # Empty pool where another pool on the same flat nets the other way round has its cards.
+        flip_net = Netlist()
+        flip_net.add(
+            "C1",
+            mim.capacitor(w=ledare_units.um(5), l=ledare_units.um(5)),
+            a="top",
+            b="bot",
+        )
+        flip_net.add(
+            "C2",
+            mim.capacitor(w=ledare_units.um(5), l=ledare_units.um(5)),
+            a="bot",
+            b="top",
+        )
+        flip_block = flip_net.build("flip", [inout("top"), inout("bot")])
+        only_forward = _passive_spice(
+            self.gf,
+            flip_block.name,
+            ("top", "bot"),
+            [_cap_card(self.gf, "X0", "top.t0", "bot.t0", 5, 5)],
+        )
+        with self.assertRaises(places.PlacesError) as caught:
+            places.units(only_forward, flip_block.package, self.gf, ())
+        self.assertEqual(len(caught.exception.problems), 1)
+        self.assertIn("C2", caught.exception.problems[0])
+        self.assertIn("0 in the extracted netlist", caught.exception.problems[0])
+
+    def test_missing_or_unmatched_size_and_passthrough_cards(self) -> None:
+        mim = self.gf.capacitor_class("mim")
+        netlist = Netlist()
+        netlist.add(
+            "C1",
+            mim.capacitor(w=ledare_units.um(5), l=ledare_units.um(5)),
+            a="top",
+            b="bot",
+        )
+        netlist.add(
+            "C2",
+            mim.capacitor(w=ledare_units.um(5), l=ledare_units.um(8)),
+            a="top",
+            b="bot",
+        )
+        block = netlist.build("caps", [inout("top"), inout("bot")])
+        cap_cell = mim.descriptor.extracted_cell
+
+        # Missing width, missing length, missing both: each refused by card name.
+        for card, expected_param in (
+            (f"X0 top.t0 bot.t0 {cap_cell} c_length=5u", "c_width"),
+            (f"X1 top.t0 bot.t0 {cap_cell} c_width=5u", "c_length"),
+            (f"X2 top.t0 bot.t0 {cap_cell}", "c_width or c_length"),
+        ):
+            with self.subTest(card=card):
+                spice = _passive_spice(self.gf, block.name, ("top", "bot"), [card])
+                with self.assertRaises(places.PlacesError) as caught:
+                    places.units(spice, block.package, self.gf, ())
+                name = card.split()[0]
+                self.assertTrue(
+                    any(
+                        name in p and expected_param in p
+                        for p in caught.exception.problems
+                    ),
+                    caught.exception.problems,
+                )
+
+        # Fixed-width sky130A resistor missing its length parameter: refused by card name.
+        sky_res = Netlist()
+        sky_res.add(
+            "R1",
+            self.sky.resistor_class("poly_high").resistor(l=ledare_units.um(5)),
+            a="a",
+            b="b",
+            body="vss",
+        )
+        sky_res_block = sky_res.build(
+            "sky_res", [inout("a"), inout("b"), ground("vss")]
+        )
+        no_len = _passive_spice(
+            self.sky,
+            sky_res_block.name,
+            ("a", "b", "vss"),
+            ["X7 a.t0 b.t0 vss.t0 sky130_fd_pr__res_high_po_0p35"],
+        )
+        with self.assertRaises(places.PlacesError) as caught:
+            places.units(no_len, sky_res_block.package, self.sky, ())
+        self.assertTrue(
+            any("X7" in p and "has no l" in p for p in caught.exception.problems),
+            caught.exception.problems,
+        )
+
+        # Card of no candidate's size: refused naming the card and the sizes.
+        wrong_size = _passive_spice(
+            self.gf,
+            block.name,
+            ("top", "bot"),
+            [
+                _cap_card(self.gf, "X0", "top.t0", "bot.t0", 5, 5),
+                _cap_card(self.gf, "X9", "top.t1", "bot.t1", 5, 6),
+            ],
+        )
+        with self.assertRaises(places.PlacesError) as caught:
+            places.units(wrong_size, block.package, self.gf, ())
+        self.assertTrue(
+            any(
+                "X9" in p and "5 by 6 um" in p and "5 by 5 um" in p and "5 by 8 um" in p
+                for p in caught.exception.problems
+            ),
+            caught.exception.problems,
+        )
+
+        # Extra capacitor card with plates reversed beside valid cards: refused by card name.
+        reversed_extra = _passive_spice(
+            self.gf,
+            block.name,
+            ("top", "bot"),
+            [
+                _cap_card(self.gf, "X0", "top.t0", "bot.t0", 5, 5),
+                _cap_card(self.gf, "X1", "top.t1", "bot.t1", 5, 8),
+                _cap_card(self.gf, "X8", "bot.t2", "top.t2", 5, 5),
+            ],
+        )
+        with self.assertRaises(places.PlacesError) as caught:
+            places.units(reversed_extra, block.package, self.gf, ())
+        self.assertTrue(
+            any("X8" in p and "opposite order" in p for p in caught.exception.problems),
+            caught.exception.problems,
+        )
+
+        # Card that no schematic device's key matches: left to the names check.
+        unmatched = _passive_spice(
+            self.gf,
+            block.name,
+            ("top", "bot"),
+            [
+                _cap_card(self.gf, "X0", "top.t0", "bot.t0", 5, 5),
+                _cap_card(self.gf, "X1", "top.t1", "bot.t1", 5, 8),
+                _cap_card(self.gf, "X99", "other1", "other2", 5, 5),
+            ],
+        )
+        found = places.units(unmatched, block.package, self.gf, ())
+        self.assertEqual(
+            {u.instance: u.device for u in found}, {"X0": "C1", "X1": "C2"}
+        )
+
+        # Cell that doesn't vary (ppolyf_u_1k on gf180mcuD without `estimated`):
+        # left out even in parallel and without size parameters.
+        non_varying_net = Netlist()
+        r = self.gf.resistor_class("poly_high").resistor(
+            w=ledare_units.um(1), l=ledare_units.um(5)
+        )
+        non_varying_net.add("R1", r, a="a", b="b", body="vss")
+        non_varying_net.add("R2", r, a="a", b="b", body="vss")
+        non_varying = non_varying_net.build(
+            "non_varying", [inout("a"), inout("b"), ground("vss")]
+        )
+        non_varying_spice = _passive_spice(
+            self.gf,
+            non_varying.name,
+            ("a", "b", "vss"),
+            [
+                "X0 a.t0 b.t0 vss.t0 ppolyf_u_1k",
+                "X1 a.t1 b.t1 vss.t1 ppolyf_u_1k",
+            ],
+        )
+        self.assertEqual(
+            places.units(non_varying_spice, non_varying.package, self.gf, ()), []
+        )
 
 
 if __name__ == "__main__":
