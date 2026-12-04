@@ -7,11 +7,12 @@ SPDX-License-Identifier: Apache-2.0
 
 Status: proposed on 2026-12-04, based on `main` at `4835ead63`. Revised after
 Sol xhigh's reviews of `28844bb77` (round 1), `40c490b19` (round 2), `9cd2547af`
-(round 3), `933aba509` (round 4) and `51fb95b65` (round 5). Rounds 1 to 4 each
-found the sign-off checks' reading of passives in parallel harder than the last
-revision had it, and round 4's revision took that part out
-([Left for later](#left-for-later)); the steps were renumbered then. No
-production code has been changed.
+(round 3), `933aba509` (round 4) and `51fb95b65` (round 5), and approved at
+`2d37a1db3` (round 6), whose one remaining note, that the advice to write one
+device asks for one cell, is taken. Rounds 1 to 4 each found the sign-off
+checks' reading of passives in parallel harder than the last revision had it,
+and round 4's revision took that part out ([Left for later](#left-for-later));
+the steps were renumbered then. No production code has been changed.
 [Where the code stands](#where-the-code-stands) is read from the code, in part
 by three read-only audits and the reviews, whose claims were checked against the
 source; nothing was built or run for it ([Risks](#risks), "What reading can't
@@ -600,8 +601,8 @@ stay refused ([Left for later](#left-for-later)).
 
 The recognition's refusal of two capacitors on the same plates' nets the same
 way round stays, and its words gain what the schematic's author can do where one
-capacitor can stand for the two: they are of one size. Two back to back are
-recognised as today, and two of two sizes are refused without the advice.
+capacitor can stand for the two: they are of one cell and size. Two back to back
+are recognised as today, and two of two sizes are refused without the advice.
 
 ```text
 top plate at (-58, 254.86)-(-53, 259.86) um (from top to b6) is C6_1 or C6_10,
@@ -611,10 +612,11 @@ sum, which a layout may draw in several subcells and fill exclusions, unless
 an intent needs the two apart
 ```
 
-The docs say the same of a schematic: two capacitors of one size on the same
-plates' nets the same way round, or two resistors of one size and body net on
-the same two nets, are one device with a multiplier, where no intent needs the
-two apart; an intent that named both for no other reason names the one, or goes.
+The docs say the same of a schematic: two capacitors of one cell and size on the
+same plates' nets the same way round, or two resistors of one cell, size and
+body net on the same two nets, are one device with a multiplier, where no intent
+needs the two apart; an intent that named both for no other reason names the
+one, or goes.
 
 ## Steps
 
