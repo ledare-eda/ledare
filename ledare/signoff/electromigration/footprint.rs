@@ -906,6 +906,9 @@ pub(crate) fn cluster_rects_within_gap(
     if gap < 0 || rects.len() == 1 {
         return Ok(Some(arrays));
     }
+    if *visit_budget == 0 {
+        return Ok(None);
+    }
     let bvh = RectBvh::build(
         rects
             .iter()
@@ -1185,6 +1188,22 @@ impl AttachedTerminal {
     }
 }
 
+/// Exact unconditional lower bound on the budget steps `partition_on_grid`
+/// must charge for `pins` and `attached_cuts` alone (terminal collection,
+/// cut-to-cut pass, and outer pin scan), independent of grid lines.
+fn min_partition_steps(num_pins: usize, attached_cuts: &[AttachedTerminal]) -> usize {
+    attached_cuts
+        .iter()
+        .map(|t| {
+            if t.proven_disjoint {
+                1
+            } else {
+                t.rects.len().saturating_mul(3)
+            }
+        })
+        .fold(num_pins, usize::saturating_add)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn partition_cut_to_cut(
     num_pins: usize,
@@ -1199,6 +1218,10 @@ fn partition_cut_to_cut(
 ) -> Option<()> {
     if cut_cut_items.is_empty() {
         return Some(());
+    }
+    if *step_budget < cut_cut_items.len().saturating_mul(2) {
+        *step_budget = 0;
+        return None;
     }
     let cut_cut_bvh = RectBvh::build_tagged(cut_cut_items);
     for (ai, attached) in attached_cuts.iter().enumerate() {
@@ -1303,6 +1326,10 @@ fn partition_block_pins(
                 }
             }
         } else {
+            if *step_budget < dedup_boxes.len() {
+                *step_budget = 0;
+                return None;
+            }
             let items: Vec<(Rect, usize, usize)> = dedup_boxes
                 .iter()
                 .map(|&((s0, s1, t0, t1), rep)| {
@@ -1448,6 +1475,10 @@ fn partition_block_pin_cuts(
             }
         }
     } else {
+        if *step_budget < partial_cuts.len() {
+            *step_budget = 0;
+            return None;
+        }
         let bvh = pin_box_bvh.get_or_insert_with(|| {
             let items: Vec<(Rect, usize, usize)> = dedup_boxes
                 .iter()
@@ -1508,6 +1539,10 @@ fn partition_on_grid(
         return None;
     }
     let num_pins = pins.len();
+    if *step_budget < min_partition_steps(num_pins, attached_cuts) {
+        *step_budget = 0;
+        return None;
+    }
     let num_terms = num_pins + attached_cuts.len();
     let mut uf = Sets::default();
     for _ in 0..num_terms {
@@ -1560,10 +1595,12 @@ fn partition_on_grid(
         &mut uf,
         step_budget,
     )?;
-    let pin_cut_bvh = RectBvh::build_tagged(pin_cut_items);
 
     let mut pins_by_block: BTreeMap<(usize, usize), Vec<usize>> = BTreeMap::new();
     for (pi, &(px, py)) in pins.iter().enumerate() {
+        if !charge_step(step_budget) {
+            return None;
+        }
         for i in mesh::mesh_ranges(px, px, xs, true) {
             for j in mesh::mesh_ranges(py, py, ys, true) {
                 if inside.is_inside_budgeted(i, j, xs, ys, step_budget).ok()? {
@@ -1573,6 +1610,7 @@ fn partition_on_grid(
         }
     }
 
+    let mut pin_cut_bvh: Option<RectBvh> = None;
     for ((i, j), block_pins) in pins_by_block {
         let (x, y) = (xs[i], ys[j]);
         let (w, h) = (xs[i + 1] - x, ys[j + 1] - y);
@@ -1593,12 +1631,17 @@ fn partition_on_grid(
             &mut present,
             step_budget,
         )?;
-        if dedup_boxes.is_empty() {
+        if dedup_boxes.is_empty() || (pin_cut_bvh.is_none() && pin_cut_items.is_empty()) {
             continue;
         }
+        if *step_budget == 0 {
+            return None;
+        }
+        let bvh = pin_cut_bvh
+            .get_or_insert_with(|| RectBvh::build_tagged(std::mem::take(&mut pin_cut_items)));
         partition_block_pin_cuts(
             attached_cuts,
-            &pin_cut_bvh,
+            bvh,
             x,
             xs[i + 1],
             y,
@@ -1626,10 +1669,12 @@ fn partition_on_grid(
 /// Computes `Π_fp` from `prepared_fp` first and only invokes `build_raw` and
 /// `mesh::build_1d_grid_lines` to compute `Π_raw` (using local block
 /// subdivisions around `pins_p` without allocating a 2D raw `inside` grid) if
-/// `Π_fp` completes with remaining `step_budget`. Charges all work to the
-/// caller's shared layer-wide `step_budget` and returns `false` conservatively
-/// if `MOST_LINES` is exceeded, `step_budget` is exhausted, or any raw grid or
-/// block-division check fails.
+/// `Π_fp` completes with at least the minimum `step_budget` required for the
+/// raw pass (`build_raw` must preserve `attached_fp`'s `proven_disjoint` flags
+/// and unfootprinted rectangle counts). Charges all work to the caller's shared
+/// layer-wide `step_budget` and returns `false` conservatively if `MOST_LINES`
+/// is exceeded, `step_budget` is exhausted, or any raw grid or block-division
+/// check fails.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn verify_piece_terminal_partition(
     piece: &[Rect],
@@ -1647,7 +1692,9 @@ pub(crate) fn verify_piece_terminal_partition(
     if pins_p.is_empty() {
         return true;
     }
-    if *step_budget == 0 {
+    let min_pass_steps = min_partition_steps(pins_p.len(), attached_fp);
+    if *step_budget < min_pass_steps.saturating_mul(2) {
+        *step_budget = 0;
         return false;
     }
     let Some(pi_fp) = partition_on_grid(
@@ -1664,11 +1711,16 @@ pub(crate) fn verify_piece_terminal_partition(
     ) else {
         return false;
     };
-    if *step_budget == 0 {
+    if *step_budget < min_pass_steps {
+        *step_budget = 0;
         return false;
     }
     let (attached_raw, raw_cuts_p) = build_raw();
     debug_assert_eq!(attached_fp.len(), attached_raw.len());
+    debug_assert_eq!(
+        min_pass_steps,
+        min_partition_steps(pins_p.len(), &attached_raw)
+    );
     let Some((xs_raw, ys_raw)) = mesh::build_1d_grid_lines(piece, &raw_cuts_p, cell_size) else {
         return false;
     };

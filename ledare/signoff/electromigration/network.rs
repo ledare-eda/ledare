@@ -2291,7 +2291,12 @@ impl<'a> Builder<'a> {
         if pins_p.is_empty() {
             return true;
         }
-        if *partition_budget == 0 {
+        let min_accepted_steps = piece_accepted
+            .len()
+            .saturating_add(pins_p.len())
+            .saturating_mul(2);
+        if *partition_budget < min_accepted_steps {
+            *partition_budget = 0;
             return false;
         }
         let planned_slice = self.planned_cuts.as_deref().unwrap_or(&[]);
@@ -2411,7 +2416,11 @@ impl<'a> Builder<'a> {
         ) else {
             return Ok(None);
         };
-        if !pins_p.is_empty() && *layer_partition_budget == 0 {
+        let min_accepted_steps = piece_accepted
+            .len()
+            .saturating_add(pins_p.len())
+            .saturating_mul(2);
+        if !pins_p.is_empty() && *layer_partition_budget < min_accepted_steps {
             return Ok(None);
         }
         let planned_slice = self.planned_cuts.as_deref().unwrap_or(&[]);

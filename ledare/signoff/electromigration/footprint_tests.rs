@@ -2054,79 +2054,36 @@ fn large_gap_clustering_is_symmetric_and_bucket_phase_independent() {
 }
 
 /// Visiting pin blocks in deterministic `(i, j)` order guarantees identical
-/// union-dependent BVH pruning and exact remaining budget across repeated runs,
-/// even when a boundary pin joins cut terminals across multiple blocks.
+/// union-dependent BVH pruning and exact remaining budget across repeated runs.
+///
+/// With A cuts `(2,2)-(6,6)` + `(0,10)-(1,11)`, B cuts `(4,0)-(8,2)` +
+/// `(4,6)-(8,8)`, grid size `2`, and pins `(5,2)` and `(5,5)`:
+/// - In prescribed `(i, j)` order, seam pin `(5,2)` spans `y=[0,2]` and
+///   `y=[2,4]`, merging A and B before block `y=[4,6]` (`(5,5)`) runs, so
+///   B's subtree (`[4,8]×[0,8]`, which overlaps `[4,6]×[4,6]`) is pruned by
+///   `uniform_tag` without descending into B's leaves.
+/// - Reversing which block runs first (mirroring the seam to `(5,6)` and
+///   placing the interior pin at `(5,3)` in `y=[2,4]`, which runs before
+///   `y=[4,6]`/`y=[6,8]`) visits B's leaves first and spends strictly more
+///   steps, proving this fixture distinguishes block-iteration order.
 #[test]
 fn partition_on_grid_pin_block_order_and_budget_are_deterministic() {
-    let piece = vec![rect(0, 0, 12_000, 12_000)];
-    let cut_a = AttachedTerminal::from_rects(
-        vec![
-            rect(500, 500, 700, 700),
-            rect(900, 500, 1_100, 700),
-            rect(500, 2_500, 700, 2_700),
-        ],
-        false,
-    );
-    let cut_b = AttachedTerminal::from_rects(
-        vec![
-            rect(1_500, 500, 1_700, 700),
-            rect(1_900, 500, 2_100, 700),
-            rect(3_500, 3_500, 3_700, 3_700),
-        ],
-        false,
-    );
-    let cut_c = AttachedTerminal::from_rects(
-        vec![
-            rect(5_500, 5_500, 5_700, 5_700),
-            rect(7_500, 7_500, 7_700, 7_700),
-        ],
-        false,
-    );
-    let attached = vec![cut_a, cut_b, cut_c];
+    let piece = vec![rect(0, 0, 10, 12)];
+    let cut_a = AttachedTerminal::from_rects(vec![rect(2, 2, 6, 6), rect(0, 10, 1, 11)], false);
+    let cut_b = AttachedTerminal::from_rects(vec![rect(4, 0, 8, 2), rect(4, 6, 8, 8)], false);
+    let attached = vec![cut_a, cut_b];
     let mut grid_cuts = Vec::new();
     for term in &attached {
         grid_cuts.extend(term.rects.iter().copied());
     }
-    let (xs, ys) = crate::mesh::build_1d_grid_lines(&piece, &grid_cuts, 1_000.0).expect("1d grid");
+    let (xs, ys) = crate::mesh::build_1d_grid_lines(&piece, &grid_cuts, 2.0).expect("1d grid");
     let layer_shape_bvh = RectBvh::build_tagged(vec![(piece[0], 0, 0)]);
     let shape_to_piece = vec![0usize];
-    // Pins span multiple `(i, j)` grid blocks, including boundary points on
-    // shared block seams that join cut terminals during earlier blocks.
-    let pins = vec![
-        (1_100.0, 700.0),
-        (1_500.0, 500.0),
-        (3_600.0, 3_600.0),
-        (5_600.0, 5_600.0),
-        (7_600.0, 7_600.0),
-        (9_500.0, 9_500.0),
-    ];
-
-    let initial_budget = 50_000usize;
-    let mut first_budget = initial_budget;
-    let first_part = partition_on_grid(
-        &pins,
-        &attached,
-        &xs,
-        &ys,
-        3.0,
-        InsideLookup::PieceBvh {
-            layer_shape_bvh: &layer_shape_bvh,
-            shape_to_piece: &shape_to_piece,
-            piece_idx: 0,
-        },
-        &layer_shape_bvh,
-        &shape_to_piece,
-        0,
-        &mut first_budget,
-    )
-    .expect("sufficient budget");
-    let spent = initial_budget - first_budget;
-    assert!(spent > 0, "partition check must charge steps");
-
-    for _ in 0..32 {
+    let run_with_pins = |pins: &[(f64, f64)]| -> (TerminalPartition, usize) {
+        let initial_budget = 50_000usize;
         let mut budget = initial_budget;
         let part = partition_on_grid(
-            &pins,
+            pins,
             &attached,
             &xs,
             &ys,
@@ -2142,30 +2099,68 @@ fn partition_on_grid_pin_block_order_and_budget_are_deterministic() {
             &mut budget,
         )
         .expect("sufficient budget");
+        (part, initial_budget - budget)
+    };
+
+    // Prescribed `(i, j)` order: seam `(5,2)` precedes `(5,5)`, pruning B's
+    // subtree in block `y=[4,6]`.
+    let pins_seam_first = vec![(5.0, 2.0), (5.0, 5.0)];
+    let (first_part, spent_seam_first) = run_with_pins(&pins_seam_first);
+    // Seam `(5,6)` lies in `y=[4,6]`/`y=[6,8]`, AFTER interior `(5,3)` in
+    // `y=[2,4]`, so block `y=[2,4]` descends into both of B's leaves first.
+    let pins_interior_first = vec![(5.0, 6.0), (5.0, 3.0)];
+    let (other_part, spent_interior_first) = run_with_pins(&pins_interior_first);
+
+    assert_eq!(
+        first_part.roots[2], first_part.roots[3],
+        "seam pin (5,2) merges terminals A and B"
+    );
+    assert_eq!(
+        other_part.roots[2], other_part.roots[3],
+        "seam pin (5,6) also merges terminals A and B"
+    );
+    assert!(
+        spent_seam_first < spent_interior_first,
+        "prescribed (i, j) order must prune B's subtree after seam (5,2) merges A and B \
+         (seam-first spent {spent_seam_first} vs interior-first spent {spent_interior_first})"
+    );
+
+    for _ in 0..32 {
+        let (part, spent) = run_with_pins(&pins_seam_first);
         assert_eq!(part, first_part);
         assert_eq!(
-            budget, first_budget,
-            "remaining partition budget must be invariant across runs"
+            spent, spent_seam_first,
+            "prescribed (i, j) order must spend the exact pruned step count on every run"
         );
     }
 }
 
-/// `verify_piece_terminal_partition` checks the compact grid partition first
-/// and skips raw terminal/grid construction whenever the shared step budget is
-/// already exhausted or runs out during the compact pass.
+/// `verify_piece_terminal_partition` checks known minimum step requirements
+/// before `Π_fp` and before `build_raw`, and `partition_on_grid` short-circuits
+/// before building BVHs whenever the remaining step budget cannot cover the
+/// next mandatory pass.
 #[test]
 fn verify_piece_terminal_partition_skips_raw_when_budget_exhausted() {
     use std::cell::Cell as StdCell;
 
-    let piece = vec![rect(0, 0, 8_000, 4_000)];
-    let raw_array = vec![
+    let piece = vec![rect(0, 0, 12_000, 4_000)];
+    let raw_array_a = vec![
         rect(1_000, 1_000, 1_200, 1_200),
         rect(1_400, 1_000, 1_600, 1_200),
         rect(1_000, 1_400, 1_200, 1_600),
         rect(1_400, 1_400, 1_600, 1_600),
     ];
-    let bound = Rect::bounding(raw_array.iter().copied()).expect("array bound");
-    let fp_cuts = vec![bound];
+    let raw_array_b = vec![
+        rect(8_000, 1_000, 8_200, 1_200),
+        rect(8_400, 1_000, 8_600, 1_200),
+        rect(8_000, 1_400, 8_200, 1_600),
+        rect(8_400, 1_400, 8_600, 1_600),
+    ];
+    let bound_a = Rect::bounding(raw_array_a.iter().copied()).expect("array a bound");
+    let bound_b = Rect::bounding(raw_array_b.iter().copied()).expect("array b bound");
+    let fp_cuts = vec![bound_a, bound_b];
+    let mut raw_cuts = raw_array_a.clone();
+    raw_cuts.extend(raw_array_b.iter().copied());
     let mut diag = DiagonalBudget::default();
     let prepared_fp =
         crate::mesh::prepare_grid(&piece, 500.0, 3.0, &fp_cuts, MOST_CELLS, true, &mut diag)
@@ -2173,12 +2168,21 @@ fn verify_piece_terminal_partition_skips_raw_when_budget_exhausted() {
             .expect("prepare compact grid");
     let layer_shape_bvh = RectBvh::build_tagged(vec![(piece[0], 0, 0)]);
     let shape_to_piece = vec![0usize];
-    let pins_p = vec![(500.0, 2_000.0), (6_500.0, 2_000.0)];
-    let attached_fp = vec![AttachedTerminal {
-        rects: vec![bound],
-        bound,
-        proven_disjoint: true,
-    }];
+    let pins_p = vec![(500.0, 2_000.0), (10_500.0, 2_000.0)];
+    let attached_fp = vec![
+        AttachedTerminal {
+            rects: vec![bound_a],
+            bound: bound_a,
+            proven_disjoint: true,
+        },
+        AttachedTerminal {
+            rects: vec![bound_b],
+            bound: bound_b,
+            proven_disjoint: true,
+        },
+    ];
+    let min_pass_steps = min_partition_steps(pins_p.len(), &attached_fp);
+    assert_eq!(min_pass_steps, 4);
 
     // Measure the exact cost of the compact partition alone.
     let mut probe_budget = 100_000usize;
@@ -2196,11 +2200,21 @@ fn verify_piece_terminal_partition_skips_raw_when_budget_exhausted() {
     )
     .expect("compact partition succeeds");
     let fp_exact_steps = 100_000 - probe_budget;
-    assert!(fp_exact_steps > 1);
+    assert!(fp_exact_steps > min_pass_steps);
 
-    // 0 budget, mid-compact exhaustion, and exact compact exhaustion must all
-    // return false without invoking the lazy raw builder.
-    for start_budget in [0usize, 1, fp_exact_steps - 1, fp_exact_steps] {
+    // Budgets below the two-pass minimum, mid-compact budgets, exact compact
+    // exhaustion, and budgets leaving fewer than `min_pass_steps` steps after
+    // the compact pass (including 1, 2, or 3 steps left for 2 terminals + 2
+    // pins) must all reject without invoking the lazy raw builder.
+    for start_budget in [
+        0usize,
+        1,
+        min_pass_steps * 2 - 1,
+        fp_exact_steps - 1,
+        fp_exact_steps,
+        fp_exact_steps + 1,
+        fp_exact_steps + min_pass_steps - 1,
+    ] {
         let mut budget = start_budget;
         let raw_built = StdCell::new(false);
         let ok = verify_piece_terminal_partition(
@@ -2210,12 +2224,19 @@ fn verify_piece_terminal_partition_skips_raw_when_budget_exhausted() {
             || {
                 raw_built.set(true);
                 (
-                    vec![AttachedTerminal {
-                        rects: raw_array.clone(),
-                        bound,
-                        proven_disjoint: true,
-                    }],
-                    raw_array.clone(),
+                    vec![
+                        AttachedTerminal {
+                            rects: raw_array_a.clone(),
+                            bound: bound_a,
+                            proven_disjoint: true,
+                        },
+                        AttachedTerminal {
+                            rects: raw_array_b.clone(),
+                            bound: bound_b,
+                            proven_disjoint: true,
+                        },
+                    ],
+                    raw_cuts.clone(),
                 )
             },
             &prepared_fp,
@@ -2234,6 +2255,27 @@ fn verify_piece_terminal_partition_skips_raw_when_budget_exhausted() {
         assert_eq!(budget, 0);
     }
 
+    // With one proven-disjoint terminal and one pin on the piece, tight budgets
+    // that expire before querying `pin_cut_bvh` fail cleanly with zero budget
+    // remaining.
+    for tiny in 0usize..=4 {
+        let mut budget = tiny;
+        let part = partition_on_grid(
+            &pins_p[..1],
+            &attached_fp[..1],
+            &prepared_fp.xs,
+            &prepared_fp.ys,
+            3.0,
+            InsideLookup::Prepared(&prepared_fp),
+            &layer_shape_bvh,
+            &shape_to_piece,
+            0,
+            &mut budget,
+        );
+        assert!(part.is_none(), "tiny budget {tiny} must return None");
+        assert_eq!(budget, 0);
+    }
+
     // With sufficient budget, raw verification runs and succeeds.
     let mut full_budget = 100_000usize;
     let raw_built = StdCell::new(false);
@@ -2244,12 +2286,19 @@ fn verify_piece_terminal_partition_skips_raw_when_budget_exhausted() {
         || {
             raw_built.set(true);
             (
-                vec![AttachedTerminal {
-                    rects: raw_array.clone(),
-                    bound,
-                    proven_disjoint: true,
-                }],
-                raw_array.clone(),
+                vec![
+                    AttachedTerminal {
+                        rects: raw_array_a.clone(),
+                        bound: bound_a,
+                        proven_disjoint: true,
+                    },
+                    AttachedTerminal {
+                        rects: raw_array_b.clone(),
+                        bound: bound_b,
+                        proven_disjoint: true,
+                    },
+                ],
+                raw_cuts.clone(),
             )
         },
         &prepared_fp,
@@ -2262,7 +2311,7 @@ fn verify_piece_terminal_partition_skips_raw_when_budget_exhausted() {
     );
     assert!(ok);
     assert!(raw_built.get());
-    assert!(full_budget < 100_000 - fp_exact_steps);
+    assert!(full_budget < 100_000 - fp_exact_steps - min_pass_steps);
 }
 
 /// When the shared layer pin-lookup budget is already zero on a pinned layer,

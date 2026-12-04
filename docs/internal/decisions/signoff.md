@@ -4804,16 +4804,24 @@ attribution remain unchanged:
   cut rectangles whenever a pin block overlaps `B`), so large pinned buses such
   as a 1,024-unit MIM array (`159,744` cuts) stay well inside the layer-wide
   `2 * MAX_PARTITION_STEPS` terminal-partition budget while unfootprinted arrays
-  still use uniform-tag BVH pruning under the same shared budget (conservatively
-  falling back to individual cuts on `P` if `MOST_LINES`, the partition budget,
-  any grid check, or speculative `prepare_grid` for `M_fp` fails, so diagnostics
-  describe the raw attempt without charging discarded `M_fp` cells to
-  `CellBudgets` or spending `DiagonalBudget`). Piece-cut overlap collection runs
-  one piece at a time against a cut `RectBvh` with subtree stamp propagation
-  (`collect_overlapping_items_stamped_budgeted`), deduplicating stacked shapes
-  within a piece, enforcing shared layer-wide `MOST_ENTRIES` visit and pair
-  caps, and letting an earlier piece's `MOST_LINES` refusal fire ahead of later
-  pieces' overlap work.
+  still use uniform-tag BVH pruning under the same shared budget, visiting pin
+  blocks in deterministic `(i, j)` `BTreeMap` order and checking the known
+  minimum remaining steps before `prepare_grid`, BVH construction, or raw grid
+  generation (conservatively falling back to individual cuts on `P` if
+  `MOST_LINES`, the partition budget, any grid check, or speculative
+  `prepare_grid` for `M_fp` fails, so diagnostics describe the raw attempt
+  without charging discarded `M_fp` cells to `CellBudgets` or spending
+  `DiagonalBudget`). While all geometric eligibility checks and dual-tree cut
+  clustering are invariant under 90° rotation and X/Y reflection,
+  terminal-partition verification matches the active Cartesian mesher's exact
+  `M_fp` and `M_raw` sub-cell lookup in each orientation, so non-dyadic `f64`
+  sub-cell rounding can accept a footprint in one orientation and fall back in
+  its reflection while preserving the raw terminal partition in both. Piece-cut
+  overlap collection runs one piece at a time against a cut `RectBvh` with
+  subtree stamp propagation (`collect_overlapping_items_stamped_budgeted`),
+  deduplicating stacked shapes within a piece, enforcing shared layer-wide
+  `MOST_ENTRIES` visit and pair caps, and letting an earlier piece's
+  `MOST_LINES` refusal fire ahead of later pieces' overlap work.
 - *Exact `i128`/`u128` `L_∞` distance cover:* grows every cut in `A.shapes` by
   `±ceil(A.gap / 2)` in `i128`, clips to `B`, and verifies
   `exact_union_area_u128 == B.wide_area()` so hollow rings and sparse L-shapes
