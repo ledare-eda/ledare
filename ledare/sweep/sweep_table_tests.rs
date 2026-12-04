@@ -449,6 +449,190 @@ fn its_action() {
     );
 }
 
+/// `<name>_all`'s action of entries of keys of the PDK's list, each with its
+/// own file (`--entry`): each run's report fills the field that its key's
+/// file names once, though two keys of the run built it; a key whose run's
+/// family another run fills, nothing; a key that the PDK lists as
+/// unimplemented carries its status into the field that it names, which
+/// holds why it had nothing to measure, no report, and one of another field
+/// nothing; and the sweep's entry of its PDK gives the block's own label,
+/// which the record names, and the block's figures for its transients.
+#[test]
+fn the_entries_of_keys() {
+    let directory = Directory::new();
+    let table = directory.path().join("keys.txt");
+    let record_path = directory.path().join("keys.txtpb");
+    let mut given = vec![
+        "--block=//b:alias".to_owned(),
+        "--pdk=gf180mcuD".to_owned(),
+        "--pool-check=voltages|ledare.signoff.voltages.voltages_program|".to_owned(),
+        "--variant=v".to_owned(),
+        format!("--table={}", table.display()),
+        format!("--record={}", record_path.display()),
+    ];
+    let mut found = reports(&directory, "v");
+    let drc = found.remove(1).2;
+    for (variant, check, path) in found {
+        given.push(format!("--report={variant}|{check}|{}", path.display()));
+    }
+    let voltages = directory.write("v_voltages.binpb", b"");
+    for (key, text, report) in [
+        (
+            "drc",
+            "key: \"drc\"\nstatus: \"run\"\nfield: \"drc\"\n",
+            Some(&drc),
+        ),
+        (
+            "antenna",
+            "key: \"antenna\"\nstatus: \"run\"\nfield: \"drc\"\n",
+            Some(&drc),
+        ),
+        (
+            "voltages",
+            "key: \"voltages\"\nstatus: \"run\"\n",
+            Some(&voltages),
+        ),
+        (
+            "high_voltage_wells",
+            "key: \"high_voltage_wells\"\nstatus: \"unimplemented\"\nreason: \"no rule\"\n",
+            None,
+        ),
+        (
+            "butted_taps",
+            "key: \"butted_taps\"\nstatus: \"unimplemented\"\n",
+            None,
+        ),
+        (
+            "poly_currents",
+            "key: \"poly_currents\"\nstatus: \"not_run\"\n",
+            None,
+        ),
+        (
+            "diode_bias",
+            "key: \"diode_bias\"\nstatus: \"unlisted\"\n",
+            None,
+        ),
+    ] {
+        let own = directory.write(&format!("v_{key}_entry.txtpb"), text.as_bytes());
+        given.push(format!("--entry=v|{key}|{}", own.display()));
+        if let Some(path) = report {
+            given.push(format!("--report=v|{key}|{}", path.display()));
+        }
+    }
+    let figures = directory.write(
+        "transient_figures.binpb",
+        &TransientFigures::default().encode_to_vec(),
+    );
+    let pdk = directory.write(
+        "s_pdk_entry.txtpb",
+        b"pdk: \"gf180mcuD\"\nblock: \"//b:block\"\n",
+    );
+    given.push(format!("--entry=|pdk|{}", pdk.display()));
+    given.push(format!("--report=|pdk|{}", figures.display()));
+    run(&arguments(&given), &mut Vec::new()).expect("it runs");
+    let written: SweepReport = record::parsed(
+        "ledare.SweepReport",
+        &std::fs::read_to_string(&record_path).unwrap(),
+        "record",
+    )
+    .unwrap();
+    assert_eq!(written.block, "//b:block");
+    assert_eq!(written.pdk_error, "");
+    let only = variant(&written, "v");
+    assert_eq!(only.drc.cell, "c");
+    assert!(only.check_errors.is_empty());
+    assert!(!only.voltages.is_set());
+    assert!(!only.poly_currents.is_set());
+    assert_eq!(
+        (
+            only.high_voltage_wells.pdk.as_str(),
+            only.high_voltage_wells.unchecked.as_str(),
+            only.high_voltage_wells.cell.as_str(),
+        ),
+        (
+            "gf180mcuD",
+            "gf180mcuD lists it as unimplemented: no rule",
+            ""
+        )
+    );
+    assert_eq!(only.diode_bias.unchecked, "gf180mcuD doesn't list it");
+    let text = std::fs::read_to_string(&table).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(
+        split(lines[1]),
+        ["v", "-", "0", "ok", "-", "-", "-", "-", "-", "0"]
+    );
+}
+
+/// Each failure of a key's entry in the field that its run's report fills,
+/// as the PDK's entry names it where the key's own file didn't build, once,
+/// though each key of the run failed alike; a key of a status in the field
+/// that it names, or nowhere; and, where nothing names its field, as the
+/// PDK's entry didn't build either, by itself, the table listing it under
+/// "Check errors" and saying under it that the PDK's entry failed.
+#[test]
+fn a_keys_failure_in_its_runs_field() {
+    let pdk: sweep_rust_proto::ledare::SweepPdk = record::parsed(
+        "ledare.SweepPdk",
+        "pdk: \"gf180mcuD\"\n\
+         keys { key: \"drc\" status: \"run\" field: \"drc\" }\n\
+         keys { key: \"antenna\" status: \"run\" field: \"drc\" }\n\
+         keys { key: \"tap_distance\" status: \"run\" field: \"signoff\" }\n\
+         keys { key: \"well_bias\" status: \"run\" field: \"signoff\" }\n\
+         keys { key: \"high_voltage_wells\" status: \"unimplemented\" }\n\
+         keys { key: \"butted_taps\" status: \"unimplemented\" }\n",
+        "pdk",
+    )
+    .unwrap();
+    let keyed = record::Keyed {
+        pdk: Some(pdk),
+        ..Default::default()
+    };
+    let given = failures(&[
+        (("v", "drc"), "magic stopped"),
+        (("v", "antenna"), "magic stopped"),
+        (("v", "tap_distance"), "signoff stopped"),
+        (("v", "well_bias"), "signoff stopped"),
+        (("v", "high_voltage_wells"), "the reports' analysis failed"),
+        (("v", "butted_taps"), "the reports' analysis failed"),
+        (("v", "lvs"), "netgen stopped"),
+    ]);
+    let (_, placed) = record::by_field(Vec::new(), given.clone(), &keyed);
+    assert_eq!(
+        placed,
+        failures(&[
+            (("v", "drc"), "magic stopped"),
+            (("v", "high_voltage_wells"), "the reports' analysis failed"),
+            (("v", "lvs"), "netgen stopped"),
+            (("v", "signoff"), "signoff stopped"),
+        ])
+    );
+
+    // Without the PDK's entry: each key in the field that it names, else
+    // by itself.
+    let (_, named) = record::by_field(Vec::new(), given, &record::Keyed::default());
+    let mut record = assembled(&["v"], &Vec::new(), &named, &BTreeMap::new());
+    assert_eq!(record.variants[0].check_errors["drc"], "magic stopped");
+    assert_eq!(record.variants[0].check_errors["antenna"], "magic stopped");
+    assert_eq!(
+        record.variants[0].check_errors["tap_distance"],
+        "signoff stopped"
+    );
+    record.pdk_error = "the analysis of //pdk:pdk failed".to_owned();
+    let text = table(&record, true);
+    for line in [
+        "\n  v, antenna: magic stopped\n",
+        "\n  v, DRC: magic stopped\n",
+        "\n  v, tap_distance: signoff stopped\n",
+    ] {
+        assert!(text.contains(line), "{text}");
+    }
+    assert!(record::pdk_lines(&record).join("\n").contains(
+        "PDK: the sweep's entry of its PDK failed to build, so a check that failed to build is \
+             named by its key"
+    ));
+}
+
 /// Of a sweep that draws no layout (`--no-layout`): no column of a layout's
 /// checks, `signoff` and `volts` beside the measurements, each of which is
 /// the schematic's alone; a check of the circuit that failed to build in

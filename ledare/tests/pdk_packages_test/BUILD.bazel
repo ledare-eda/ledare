@@ -2380,8 +2380,8 @@ _RUNS_FIXTURES = {
 # A pool check's run reads the readings that its tool states, whatever key
 # the list's first entry of it has: one run of the voltage tool answers
 # `supply_voltage` and `voltages`, reads the voltage check's readings and
-# writes today's report, which both keys' output groups hold, and no
-# transitional run writes it again. Two DRC tools each run: the one that
+# writes today's report, which both keys' output groups hold, and no other
+# run writes it again. Two DRC tools each run: the one that
 # answers `drc` keeps today's outputs, whatever comes before it, and the other
 # writes in a directory of its own under the target's, by its key.
 signoff_runs_test(
@@ -2608,10 +2608,10 @@ fails_to_build_test(
 
 # 15. Step 2.8: `signoff_arguments` and wired `//ledare/signoff/judge`.
 # Verifies secondary DRC run paths, `--pool-check=` when an entry's key differs
-# from its tool's readings family (`supply_voltage` -> `voltages`), passing the
-# sign-off family's report (including a transitional run's) to `drc` when a PDK
-# lists no geometric sign-off tool, and end-to-end judge JUnit XML and
-# `--test_filter` behaviour on `omitted_hazard_block`.
+# from its tool's readings family (`supply_voltage` -> `voltages`), no sign-off
+# report for `drc` when a PDK lists no geometric sign-off tool (so the DRC
+# judge fails a G13 judgment that needs one), and end-to-end judge JUnit XML
+# and `--test_filter` behaviour on `omitted_hazard_block`.
 ledare_pdk(
     name = "drc_only_pdk",
     answers = {
@@ -2676,7 +2676,6 @@ check_arguments_test(
         "--config=$(rlocationpath //third_party/drc/sky130A:decks)",
         ("--listed=drc|" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/omitted_hazard_block_exceptions_extract/sky130A/drc.binpb"),
         ("--listed-guidelines=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/omitted_hazard_block_exceptions_extract/sky130A/guidelines.binpb"),
-        ("--signoff-report=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/drc_only_sky130A_signoff_report.binpb"),
     ],
     data = [
         ":drc_only_pdk_list.binpb",

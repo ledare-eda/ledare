@@ -435,6 +435,110 @@ fn a_variant_whose_parameters_alone_built_failed_whole() {
     );
 }
 
+/// The entries of keys of the PDK's list: each names its own file after
+/// itself, `<name>.txtpb`, apart from the report of the run that answers
+/// it, which two keys of one run name alike; a key that no run answers is
+/// its own file alone, a status, no report, so that a variant of which only
+/// such entries built, whose own target failed, failed whole, its error
+/// once; and the sweep's entry of its PDK, of no variant, its own file and
+/// the block's figures, a report.
+#[test]
+fn the_entries_of_keys_and_their_statuses() {
+    let directory = Directory::new();
+    let mut manifest = manifest();
+    for (variant, check) in [
+        ("a", "antenna"),
+        ("a", "high_voltage_wells"),
+        ("c", "high_voltage_wells"),
+        ("", "pdk"),
+    ] {
+        let name = if variant.is_empty() {
+            format!("s_{check}_entry")
+        } else {
+            format!("s_{variant}_{check}_entry")
+        };
+        manifest.entries.push(SweepEntry {
+            label: format!("@@{PACKAGE}:{name}"),
+            variant: variant.to_owned(),
+            check: check.to_owned(),
+            ..Default::default()
+        });
+    }
+    let drc = directory.write("s_a_gf180mcuD_drc_report.binpb", b"");
+    let own = |name: &str, text: &str| directory.write(&format!("{name}.txtpb"), text.as_bytes());
+    let a_drc = own(
+        "s_a_drc_entry",
+        "key: \"drc\"\nstatus: \"run\"\nrun: \"//pdk:drc_tool\"\nfield: \"drc\"\n",
+    );
+    let a_antenna = own(
+        "s_a_antenna_entry",
+        "key: \"antenna\"\nstatus: \"run\"\nrun: \"//pdk:drc_tool\"\nfield: \"drc\"\n",
+    );
+    let unimplemented =
+        "key: \"high_voltage_wells\"\nstatus: \"unimplemented\"\nreason: \"none\"\n";
+    let a_wells = own("s_a_high_voltage_wells_entry", unimplemented);
+    let c_wells = own("s_c_high_voltage_wells_entry", unimplemented);
+    let pdk = own("s_pdk_entry", "pdk: \"gf180mcuD\"\nblock: \"//b:block\"\n");
+    let figures = directory.write("transient_figures.binpb", b"");
+    let written = [
+        named("0", &[a_drc.clone(), drc.clone()]),
+        built("//p:s_a_drc_entry", "0"),
+        named("1", &[a_antenna.clone(), drc.clone()]),
+        built("//p:s_a_antenna_entry", "1"),
+        named("2", std::slice::from_ref(&a_wells)),
+        built("//p:s_a_high_voltage_wells_entry", "2"),
+        named("3", std::slice::from_ref(&c_wells)),
+        built("//p:s_c_high_voltage_wells_entry", "3"),
+        named("4", &[pdk.clone(), figures.clone()]),
+        built("//p:s_pdk_entry", "4"),
+        analysis("//p:s_c", "the variant's own target", configuration()),
+        aborted(
+            "//p:s_c_drc_entry",
+            &["//p:s_c"],
+            configuration(),
+            "ANALYSIS_FAILURE",
+        ),
+        aborted(
+            "//p:s_c_lvs_entry",
+            &["//p:s_c"],
+            configuration(),
+            "ANALYSIS_FAILURE",
+        ),
+    ];
+    let lines: String = written
+        .iter()
+        .map(|event| format!("{}\n", serde_json::to_string(event).unwrap()))
+        .collect();
+    let path = directory.write("events.json", lines.as_bytes());
+    let found = read(&path, &manifest).expect("the event file reads");
+    assert_eq!(
+        found.reports,
+        vec![
+            report("a", "drc", &drc),
+            report("a", "antenna", &drc),
+            report("", "pdk", &figures),
+        ]
+    );
+    assert_eq!(
+        found.entries,
+        vec![
+            report("a", "drc", &a_drc),
+            report("a", "antenna", &a_antenna),
+            report("a", "high_voltage_wells", &a_wells),
+            report("c", "high_voltage_wells", &c_wells),
+            report("", "pdk", &pdk),
+        ]
+    );
+    assert_eq!(found.failures, BTreeMap::new());
+    assert_eq!(
+        found.errors,
+        BTreeMap::from([(
+            "c".to_owned(),
+            "the analysis of //p:s_c failed: Error in fail: the variant's own target".to_owned()
+        )])
+    );
+}
+
 /// A named set of `files`, each with the digest and the length that the
 /// event file records of it, as Bazel writes them, or none.
 fn named_with(named: &str, files: &[(&Path, Option<&str>, Option<&str>)]) -> Value {

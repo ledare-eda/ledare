@@ -31,7 +31,7 @@ use std::path::{Path, PathBuf};
 
 use python_format::splitlines;
 use serde_json::{Map, Value};
-use sweep_rust_proto::ledare::SweepManifest;
+use sweep_rust_proto::ledare::{SweepKey, SweepManifest};
 
 use crate::render::{Error, strip};
 
@@ -61,14 +61,23 @@ const ANALYSIS: [&str; 2] = ["ANALYSIS_FAILURE", "LOADING_FAILURE"];
 
 /// The checks of a sweep's entries that are no report of a variant: its
 /// merged parameters, whose digest its record holds
-/// (`VariantReport.parameters_sha256`), and the sweep's own estimates, of
-/// no variant. A variant of which only these built built no report, as the
-/// rule of a variant that failed whole counts them.
-pub const NOT_REPORTS: [&str; 2] = [PARAMETERS, "estimates"];
+/// (`VariantReport.parameters_sha256`), and the sweep's own estimates and
+/// its PDK's entry, of no variant. A variant of which only these built, or
+/// its keys' status entries (`SweepKey`), which say a key's status and no
+/// result, built no report, as the rule of a variant that failed whole
+/// counts them.
+pub const NOT_REPORTS: [&str; 3] = [PARAMETERS, "estimates", PDK];
 
 /// The check of a variant's entry of its merged parameters on the process,
 /// whose file's digest its record holds.
 pub const PARAMETERS: &str = "parameters";
+
+/// The check of the sweep's entry of its PDK (`SweepPdk`), of no variant.
+pub const PDK: &str = "pdk";
+
+/// The status of a key's entry whose run answers the key, whose report the
+/// entry builds; every other is a status, no report.
+pub const RUN: &str = "run";
 
 /// What a remote build of a sweep needs, so that the event file names its
 /// reports by their local paths, which it downloads (docs/sweeps.md).
@@ -105,18 +114,39 @@ pub fn canonical(label: &str) -> String {
 }
 
 /// What an event file says of a sweep's entries: each file of each entry
-/// that built, its variant, its check and its path; each entry's failure
-/// that is its own report's, its words, by variant and check; and each
-/// variant's own failure, its words, by variant; and of each variant's
-/// merged parameters' file among the reports, the SHA-256 of the bytes that
-/// the reader read of it, by its path, which the record holds
-/// (`parameters_files`).
+/// that built, its variant, its check and its path, a report's
+/// (`reports`), or the entry's own, of a key's entry (`SweepKey`) or of
+/// the PDK's (`SweepPdk`), which it names after itself, `<name>.txtpb`
+/// (`entries`); each entry's failure that is its own report's, its words,
+/// by variant and check; and each variant's own failure, its words, by
+/// variant; and of each variant's merged parameters' file among the
+/// reports, the SHA-256 of the bytes that the reader read of it, by its
+/// path, which the record holds (`parameters_files`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Read {
     pub reports: Vec<(String, String, PathBuf)>,
+    pub entries: Vec<(String, String, PathBuf)>,
     pub failures: BTreeMap<(String, String), String>,
     pub errors: BTreeMap<String, String>,
     pub digests: BTreeMap<PathBuf, String>,
+}
+
+/// The name of an entry's own file, `<name>.txtpb`, of its label.
+fn own_name(label: &str) -> String {
+    let name = label.rsplit_once(':').map_or(label, |(_, name)| name);
+    format!("{name}.txtpb")
+}
+
+/// The status that a key's entry's own file says, a `SweepKey`'s, or why
+/// it can't be read.
+fn status_of(path: &Path) -> Result<String, String> {
+    let text = std::fs::read_to_string(path)
+        .map_err(|error| format!("its file {} can't be read: {error}", path.display()))?;
+    let key: SweepKey =
+        crate::record::parsed("ledare.SweepKey", &text, &path.display().to_string()).map_err(
+            |Error(words)| format!("its file {} can't be read: {words}", path.display()),
+        )?;
+    Ok(key.status)
 }
 
 /// A map that keeps its keys in the order that first named them, as
@@ -660,12 +690,17 @@ pub fn read(path: &Path, manifest: &SweepManifest) -> Result<Read, Error> {
         }
     }
 
-    // What built: each readable report, and of an entry whose report can't
-    // be read, why, as its failure, which no report it built overrides.
+    // What built: each readable report, and each entry's own file, which it
+    // names after itself, of a key's entry, whose status a key that no run
+    // answers is, and of the PDK's; and of an entry whose report or file
+    // can't be read, why, as its failure, which no report it built
+    // overrides.
     let mut reports = Vec::new();
+    let mut owned = Vec::new();
+    let mut statuses: HashSet<(String, String)> = HashSet::new();
     let mut digests = BTreeMap::new();
     for (place, ids) in &built.entries {
-        let (readable, unread) = if place.1 == PARAMETERS {
+        let (readable, mut unread) = if place.1 == PARAMETERS {
             let (found, unread) = parameters_files(&sets, ids, sha256(&digest_function));
             let mut paths = Vec::new();
             for (path, digest) in found {
@@ -676,11 +711,26 @@ pub fn read(path: &Path, manifest: &SweepManifest) -> Result<Read, Error> {
         } else {
             report_files(&sets, ids)
         };
-        reports.extend(
-            readable
-                .into_iter()
-                .map(|path| (place.0.clone(), place.1.clone(), path)),
-        );
+        let own = own_name(&labels[place]);
+        for path in readable {
+            if path.file_name().and_then(|name| name.to_str()) != Some(own.as_str()) {
+                reports.push((place.0.clone(), place.1.clone(), path));
+                continue;
+            }
+            if !place.0.is_empty() {
+                match status_of(&path) {
+                    Ok(status) if status != RUN => {
+                        statuses.insert(place.clone());
+                    }
+                    Ok(_) => {}
+                    Err(words) => {
+                        unread.push(words);
+                        continue;
+                    }
+                }
+            }
+            owned.push((place.0.clone(), place.1.clone(), path));
+        }
         causes.put(
             place,
             unread
@@ -762,11 +812,12 @@ pub fn read(path: &Path, manifest: &SweepManifest) -> Result<Read, Error> {
     // building, as a failed merge of its requirements keeps its layout's
     // checks. An entry that is no report (`NOT_REPORTS`), as its merged
     // parameters', which build before most of its own targets can fail,
-    // isn't one.
+    // isn't one, nor is a key's status entry, which says the key's status
+    // alone.
     let built_variants: HashSet<&String> = built
         .entries
         .iter()
-        .filter(|((_, check), _)| !NOT_REPORTS.contains(&check.as_str()))
+        .filter(|(place, _)| !NOT_REPORTS.contains(&place.1.as_str()) && !statuses.contains(place))
         .map(|((variant, _), _)| variant)
         .collect();
     let whole: HashSet<&String> = causes
@@ -800,6 +851,7 @@ pub fn read(path: &Path, manifest: &SweepManifest) -> Result<Read, Error> {
     }
     Ok(Read {
         reports,
+        entries: owned,
         digests,
         failures,
         errors: errors

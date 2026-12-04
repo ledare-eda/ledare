@@ -42,6 +42,12 @@ message SweepReport {
   // `estimate_overrides` are read from, failed, as its reader read the
   // build's events; empty where it built. The table says so under it.
   string estimates_error = 6;
+  // Of a sweep of Bazel targets: why its entry of its PDK,
+  // `<sweep>_pdk_entry` (`SweepPdk`), failed to build, as its reader read
+  // the build's events; empty where it built. The reader then names a check
+  // that failed to build by its key alone, and `volts` holds the voltages to
+  // no figure of the block's for its transients. The table says so under it.
+  string pdk_error = 7;
 }
 
 message VariantReport {
@@ -172,14 +178,74 @@ message SweepManifest {
   repeated SweepOwnTarget own = 5;
 }
 
-// A sweep's entry: a test target whose default output is one report of a
-// variant, the table's entry in its row and its check's column.
+// A sweep's entry: a test target whose default outputs are one report of a
+// variant, the table's entry in its row and its check's column, or of a key
+// of the PDK's list, that key's file (`SweepKey`) and the report of the run
+// that answers it; or the sweep's entry of its PDK (`SweepPdk`).
 message SweepEntry {
   // As `str` of a Label gives it.
   string label = 1;
+  // The variant, or "" for an entry of the sweep's own: its estimates' or
+  // its PDK's.
   string variant = 2;
-  // The field of `VariantReport` that the report fills, or "layout".
+  // The field of `VariantReport` that the report fills, or "layout"; or
+  // the key of the PDK's list, whose file says which field its run's
+  // report fills; or "estimates" or "pdk", of the sweep's own.
   string check = 3;
+}
+
+// What a sweep's entry of a key of the PDK's list,
+// `<sweep>_<variant>_<key>_entry`, says of the key on its variant, in its
+// file `<sweep>_<variant>_<key>_entry.txtpb`, which it writes at analysis
+// from the variant's sign-off reports (`LedareSignoffReportsInfo`): the
+// key's status, and of a key that a run answers, the run and the field of
+// `VariantReport` that the run's report fills, which the entry builds
+// beside it. The reader groups the keys by their runs, so that each field
+// holds its run's report once, as before the entries were a key's; and it
+// takes a key of another status as no report, never as a pass or a
+// failure. Of the sweep's entry of its PDK (`SweepPdk`), the same of each
+// key on every variant of the sweep.
+message SweepKey {
+  string key = 1;
+  // "run", where a run of a tool answers it; "unimplemented", which the
+  // PDK lists with no tool, with its reason; "spec_held", which the
+  // block's spec holds; "not_run", which a circuit alone doesn't answer,
+  // of a sweep that draws no layout; or "unlisted", which the PDK doesn't
+  // list.
+  string status = 2;
+  // The PDK's words for it, its entry's `title`.
+  string title = 3;
+  // Why the PDK leaves it unimplemented, or why a circuit alone doesn't
+  // answer it.
+  string reason = 4;
+  // Of "run": the label of the tool whose run answers it, one run of each
+  // tool, so that two keys of one run name it alike.
+  string run = 5;
+  // Of "run": the field of `VariantReport` that the run's report fills,
+  // its report family (`drc`, `signoff`, or a pool check's readings), or
+  // empty where another run of its family fills that field.
+  string field = 6;
+}
+
+// What a sweep's PDK gives its reader, `<sweep>_pdk_entry.txtpb`, which the
+// sweep's entry of its PDK writes at analysis from the block's `PdkInfo`,
+// beside the block's figures for its devices' transients on the PDK, which
+// it builds: so that the reader, which depends on no `PdkInfo`, reads them
+// where the entry built and does without where it didn't, naming each key
+// by itself.
+message SweepPdk {
+  string pdk = 1;
+  // The block's label, as its own target names it (LedareBlockInfo's
+  // `block`), which the record names (`SweepReport.block`): the reader,
+  // which is given the label by which the sweep names its block, as an
+  // alias, takes this one where the entry built.
+  string block = 4;
+  // Each key that the sweep tabulates, in the sweep's order, as each of its
+  // variants' sign-off reports answers it.
+  repeated SweepKey keys = 2;
+  // Each key of the PDK's list that the sweep doesn't tabulate, in the
+  // list's order.
+  repeated SweepKey untabulated = 3;
 }
 
 // A target of a variant's own: its `name`, its code without its layout's,

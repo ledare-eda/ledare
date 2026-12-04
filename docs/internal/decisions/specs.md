@@ -5706,32 +5706,32 @@ rail, ..."), a small set that covers them, as
 signoff/voltages/voltages_words.rs's `cover` chooses it, and by its item an item
 that no node puts there. `volts` holds the voltages to the block's own figure
 for a class's transients where it gives one, as its voltage test does, an item
-within it counting no entry (decided by the user on commit ca077a802):
-ledare.bzl gives the sweep the block's extracted transient figures
-(`--transient-figures=<pdk>|<rlocation>`, from its exceptions file), and the
-voltages' function of their shortfalls holds the report to them as the test does
-(`voltages_reading::hold`), which leaves the report as it was, so that the
-record keeps what the check measured. So the column counts against what the
-block's voltage test holds the voltages to, the block's own figure included, and
-counts what the block lists: a listing accepts a shortfall, which the column
-still counts, where a figure says what falls short. A sweep's variants take the
-figures of the target whose sweep it is, as they take its spec: a block's, or a
-`ledare_variant`'s, which states its own and doesn't inherit its block's
-(blocks.md, "A variant is made from its block's target, ..."). What the block
-takes of Ledare's estimates of a check's figures the sweep doesn't get, as
-before (its extraction's files of the kinds of estimates that an action reads
-hold none of them): `volts` and `signoff` count against the estimates whatever
-the block declines or overrides of them, which the user left as it was in
-choosing that `volts` hold the block's own figure for its transients. A column
-reads `-` where nothing was measured: no check of it ran, as the PDK answers
-each unchecked, or, for `volts`, the spec declares no DC state and no activity;
-as neither reads `known_violations` or `unchecked`, each counts what the block
-lists. A sweep without layout, which draws none, runs the well bias, which reads
-the circuit, and the checks that read the pool but those that read the drawn
-cells ("A sweep of Bazel targets without layout, ..."), so that a screening
-sweep of sizes and bias meets the voltage figures before any layout. With a
-layout, the columns simulate nothing more than `em`; a sweep without layout,
-which runs no `em`, simulates the pool for `volts`, which
+within it counting no entry (decided by the user on commit ca077a802): the
+sweep's entry of its PDK builds the block's extracted transient figures, from
+its exceptions file, which its reader and `<name>_all` read ("A sweep's entries
+of the sign-off are one for each key ..."), and the voltages' function of their
+shortfalls holds the report to them as the test does (`voltages_reading::hold`),
+which leaves the report as it was, so that the record keeps what the check
+measured. So the column counts against what the block's voltage test holds the
+voltages to, the block's own figure included, and counts what the block lists: a
+listing accepts a shortfall, which the column still counts, where a figure says
+what falls short. A sweep's variants take the figures of the target whose sweep
+it is, as they take its spec: a block's, or a `ledare_variant`'s, which states
+its own and doesn't inherit its block's (blocks.md, "A variant is made from its
+block's target, ..."). What the block takes of Ledare's estimates of a check's
+figures the sweep doesn't get, as before (its extraction's files of the kinds of
+estimates that an action reads hold none of them): `volts` and `signoff` count
+against the estimates whatever the block declines or overrides of them, which
+the user left as it was in choosing that `volts` hold the block's own figure for
+its transients. A column reads `-` where nothing was measured: no check of it
+ran, as the PDK answers each unchecked, or, for `volts`, the spec declares no DC
+state and no activity; as neither reads `known_violations` or `unchecked`, each
+counts what the block lists. A sweep without layout, which draws none, runs the
+well bias, which reads the circuit, and the checks that read the pool but those
+that read the drawn cells ("A sweep of Bazel targets without layout, ..."), so
+that a screening sweep of sizes and bias meets the voltage figures before any
+layout. With a layout, the columns simulate nothing more than `em`; a sweep
+without layout, which runs no `em`, simulates the pool for `volts`, which
 proposals/done/signoff.md's step 9 measured of the in-process sweep's
 `schematic_only`, a cost that the user approved with Commit 8172e1ee7
 (2026-10-31), which could be revisited. *Rejected:* one column for both, a
@@ -5793,22 +5793,24 @@ ledare/spec/simulation.bzl), and a tool that reads cells has no run of a circuit
 alone. Each such attribute, and `without_cells`, is set only where it applies,
 so that every other target's attributes and actions are as they were, which the
 pool gate and `aquery` of the inverter's and the buffer's targets showed. The
-sweep's entries are the spec check before layout, the circuit's sign-off as its
-`signoff`, and each of those checks; its table, given `--no-layout`, has no
-column of a layout's checks, and those checks alone count in `volts`. A
-variant's own sign-off table and views read no circuit-only report, as they are
-a layout's; their arguments take `drawn` too (`_signoff_table_arguments`), so
-that a variant that draws none states no `--layout` and its table is a block's
-without a layout, rather than asking for the DRC report that it has none of,
-which failed each such variant's manual `signoff_table_consistency_test` until
-step 3; every other block's and variant's arguments, of `drawn` True, are as
-they were. *Rejected:* the layout's sign-off report alone (decision 6's other
-option), which draws the layout; the variant's `has_layout = False`, which its
-parameters refuse of a block with a layout, and which would run no sign-off; a
-LedareLayoutInfo without cells in the place of the circuit, on which a rule that
-reads cells would fail on a None, where `circuit` names what it is; a table's
-column dropped where no variant has its report, which a drawn sweep whose every
-DRC report failed to build would lose with its `error`.
+sweep's entries are the spec check before layout and one of each key that a
+circuit alone may answer, whose runs' reports are the circuit's sign-off, as its
+`signoff`, and each of those checks ("A sweep's entries of the sign-off are one
+for each key ..."); its table, given `--no-layout`, has no column of a layout's
+checks, and those checks alone count in `volts`. A variant's own sign-off table
+and views read no circuit-only report, as they are a layout's; their arguments
+take `drawn` too (`_signoff_table_arguments`), so that a variant that draws none
+states no `--layout` and its table is a block's without a layout, rather than
+asking for the DRC report that it has none of, which failed each such variant's
+manual `signoff_table_consistency_test` until step 3; every other block's and
+variant's arguments, of `drawn` True, are as they were. *Rejected:* the layout's
+sign-off report alone (decision 6's other option), which draws the layout; the
+variant's `has_layout = False`, which its parameters refuse of a block with a
+layout, and which would run no sign-off; a LedareLayoutInfo without cells in the
+place of the circuit, on which a rule that reads cells would fail on a None,
+where `circuit` names what it is; a table's column dropped where no variant has
+its report, which a drawn sweep whose every DRC report failed to build would
+lose with its `error`.
 
 **A sweep of Bazel targets checks the spec's tests that its `tests` names alone,
 `test_<name>`, by the runner's `--test`, which its variants' spec checks' pools
@@ -5897,6 +5899,72 @@ parameters, which its own targets hold); the parameters' files as the reader's
 data (`bazel run` of the reader would build them, and fail where a merge did,
 which the reader must run to report); a digest of the decoded message (a file's
 bytes are what a tool is given).
+
+**A sweep's entries of the sign-off are one for each key of the PDK's list that
+it tabulates, each projecting the report of the run that answers it or saying
+the key's status, beside one entry of its PDK, so that its reader depends on no
+`PdkInfo` (proposals/pdk_packages.md, "Sweeps"; step 2's 2.10).** The keys are
+named when the BUILD file loads, as entries are targets: `_SWEPT_KEYS` in
+ledare.bzl, the 25 keys that the toolbox's tools answer today, every key of the
+sign-off but Ledare's invariants, whose reports keep entries of their own
+(`lvs`, `extracted`, `symmetry`, `matching`), and of a sweep that draws no
+layout the 19 that a circuit alone may answer (`_CIRCUIT_KEYS`: not DRC's, nor
+those of the pool checks that read the cells or plan the pool). Each variant's
+`<sweep>_<variant>_<key>_entry` (`_sweep_key_entry_test`) writes, at analysis,
+its own file, `<entry>.txtpb`, a `SweepKey` (sweep.proto) of the key's status on
+the variant, from its sign-off reports' provider (`LedareSignoffReportsInfo`),
+and of a key that a run answers the run, by its tool's label, and the field of
+the record that the run's report fills, its family's where it is the family's
+run (`families`); its default outputs are that file and the run's report, so
+that a failed run fails the entries of its own keys alone, `drc`'s and
+`antenna`'s both. A key that the PDK doesn't list (`unlisted`), lists as
+unimplemented or as held by the block's spec, or whose tool has no circuit's
+mode in a sweep that draws no layout (`not_run`), is a status entry, its file
+alone: the reader takes it as no report, as it takes the parameters' entry
+(`NOT_REPORTS` in events.rs), so that a variant of which only such entries built
+and whose own target failed fails whole, its error once; and carries an
+unimplemented, spec-held or unlisted status into the record's field that the key
+names, of those whose report holds why a check had nothing to measure (the pool
+checks' and the electromigration check's, `CARRIED` in record.rs), as its
+process and "gf180mcuD lists it as unimplemented: <reason>" in its `unchecked`,
+which the table reads as no result, `-`; a `not_run` status, and a key of no
+such field, carry nothing. The reader and `<name>_all`'s action group the keys
+by their runs, by those files (`record::by_field`), so that the record and the
+table keep their formats: each field holds its run's report once, though two
+keys' entries built it, and each failure once, in its run's field, as the PDK's
+entry names the field of a key whose own file didn't build; where nothing names
+it, the key is named by itself in `check_errors`, which the table lists under
+"Check errors". The sweep's `<sweep>_pdk_entry` (`_sweep_pdk_entry_test`) writes
+a `SweepPdk` from the block's provider: the block's own label, each key's
+status, words, run and field as its variants' sign-off reports answer it
+(`signoff_runs` in ledare/signoff_reports.bzl, which the reports' rule runs
+too), and the keys that the PDK lists and the sweep doesn't tabulate; and its
+default outputs hold the block's figures for its transients. The reader's
+arguments name the block by the label that the sweep gives, as a string, and no
+file of the block's (`_sweep_reader_arguments`), and the reader reads the PDK's
+entry by the build's events, where it built, for the block's own label, as of a
+block named by an alias, the figures that `volts` counts by, and the fields of
+failed keys; where it didn't, the record's `pdk_error` and a line under the
+table say so, each failed key is named by itself and `volts` counts by no
+figure. `rules_for_tests.sweep`'s stand-ins of a variant's sign-off reports are
+by the record's field, which a key's entry whose run fills it projects. With the
+per-report entries went the sign-off reports' transitional runs of a report
+family that the PDK's list answers by no tool: gf180mcuD's records hold the
+high-voltage wells' and the preferred resistor currents' status, no report's
+cell, declared states or well count, and every sweep's table is the same bytes.
+*Rejected:* an entry of each report, by run, which keeps the count of entries
+but ties the sweep to the toolbox's grouping when the BUILD file loads (the
+plan's choice, after the design's text); the key's run in the manifest (written
+when the BUILD file loads, it can't know a run); the reader reading `PdkInfo`
+for the words, the statuses or the figures (an analysis failure of the PDK would
+keep it from reading the build's events); a field of the record for each key's
+status (every record would change, and the table has no place for it); keeping
+the transitional runs for sweeps (each ran a check that the PDK says nothing
+checks); the block's label from its provider in the reader's arguments, or from
+the sweep's label alone in the record (the first depends on the block, the
+second names an alias, as estimates_test's `parent_elsewhere`, where the record
+names the block); the figures in the reader's runfiles, as before (`bazel run`
+of the reader would build the block's extraction, which may be what failed).
 
 ## Area, power and delay
 

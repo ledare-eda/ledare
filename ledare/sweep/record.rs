@@ -21,7 +21,7 @@ use cell_library::BodyRead;
 use exceptions_rust_proto::ledare::TakenEstimates;
 use geometry::{Rect, Transform};
 use spec_report_rust_proto::ledare::SpecReport;
-use sweep_rust_proto::ledare::{SweepReport, VariantReport};
+use sweep_rust_proto::ledare::{SweepKey, SweepPdk, SweepReport, VariantReport};
 
 use crate::render::{Error, UNBUILT};
 use crate::textproto;
@@ -425,7 +425,15 @@ pub fn assemble(
     }
     for ((name, check), words) in failures {
         let at = of(&mut report, name);
-        record_failure(&mut report.variants[at], check, words, pdk)?;
+        if holder(check).is_ok() {
+            record_failure(&mut report.variants[at], check, words, pdk)?;
+        } else {
+            // A key whose field the reader can't tell, as the PDK's entry
+            // didn't build, named by itself (`by_field`).
+            report.variants[at]
+                .check_errors
+                .insert(check.clone(), words.clone());
+        }
     }
     for (name, words) in errors {
         let at = of(&mut report, name);
@@ -438,6 +446,239 @@ pub fn assemble(
             .insert(field.clone(), label.clone());
     }
     Ok(report)
+}
+
+/// Reports' files, each (variant, check, path).
+pub type Reports = Vec<(String, String, PathBuf)>;
+
+/// Failures' words, by (variant, check).
+pub type Failures = BTreeMap<(String, String), String>;
+
+/// What a sweep's entries of keys of the PDK's list say: each variant's
+/// key's file, by (variant, key), and the sweep's PDK's entry's file, where
+/// it built.
+#[derive(Clone, Debug, Default)]
+pub struct Keyed {
+    pub keys: BTreeMap<(String, String), SweepKey>,
+    pub pdk: Option<SweepPdk>,
+}
+
+/// Where a key's report, or its failure, goes in a variant's record.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Place {
+    /// The field of `VariantReport` that its run's report fills, or, where
+    /// the reader can't tell it, the key itself, by which a failure is
+    /// named (`assemble`).
+    Field(String),
+    /// None: a run whose family's field another run fills, or a status,
+    /// which carries no field's report.
+    Nowhere,
+}
+
+impl Keyed {
+    /// The files of the entries of keys of variants, `entries`, each
+    /// (variant, check, path): a key's `SweepKey` of each variant's, and
+    /// the PDK's `SweepPdk` of the sweep's own (`events::PDK`).
+    pub fn read(entries: &[(String, String, PathBuf)]) -> Result<Keyed, Error> {
+        let mut keyed = Keyed::default();
+        for (variant, check, path) in entries {
+            let text = String::from_utf8(read(path)?)
+                .map_err(|_| Error(format!("{}: not UTF-8", path.display())))?;
+            let what = path.display().to_string();
+            if variant.is_empty() && check == crate::events::PDK {
+                keyed.pdk = Some(parsed("ledare.SweepPdk", &text, &what)?);
+            } else {
+                keyed.keys.insert(
+                    (variant.clone(), check.clone()),
+                    parsed("ledare.SweepKey", &text, &what)?,
+                );
+            }
+        }
+        Ok(keyed)
+    }
+
+    /// What is known of `key`: of `variant`'s entry, else of the PDK's, else
+    /// of another variant's, which the PDK's list gives each alike.
+    fn known(&self, variant: &str, key: &str) -> Option<&SweepKey> {
+        self.keys
+            .get(&(variant.to_owned(), key.to_owned()))
+            .or_else(|| {
+                self.pdk
+                    .as_ref()
+                    .and_then(|pdk| pdk.keys.iter().find(|found| found.key == key))
+            })
+            .or_else(|| {
+                self.keys
+                    .iter()
+                    .find(|((_, found), _)| found == key)
+                    .map(|(_, found)| found)
+            })
+    }
+
+    /// Where `check` of `variant` goes: Ledare's own report, in its field;
+    /// a key that a run answers, in the field that its run's report fills;
+    /// a key of another status, which fills no field with a report, only
+    /// the status (`carry_statuses`), nowhere; and a key of which nothing
+    /// is known, as no file of it built, in its field where it names one,
+    /// else named by itself.
+    fn place(&self, variant: &str, check: &str) -> Place {
+        match self.known(variant, check) {
+            Some(found) if found.status == crate::events::RUN => {
+                if found.field.is_empty() {
+                    Place::Nowhere
+                } else {
+                    Place::Field(found.field.clone())
+                }
+            }
+            Some(found) if carried(&found.key) => Place::Field(found.key.clone()),
+            Some(_) => Place::Nowhere,
+            None => Place::Field(check.to_owned()),
+        }
+    }
+}
+
+/// The reports of a sweep's entries, each (variant, check, path), and their
+/// failures, by (variant, check), by the fields of the record that they
+/// fill: an entry of a key's, by the field that its run's report fills
+/// (`Keyed::place`), each run's report once, though each of its keys'
+/// entries built it, and each failure's words once, though each key of the
+/// run failed alike; and every other entry's by its check. A run's report
+/// that fills no field, as another run of its family fills it, is left
+/// out; its failure is named by its key, so that none is lost.
+pub fn by_field(reports: Reports, failures: Failures, keyed: &Keyed) -> (Reports, Failures) {
+    let mut placed: Reports = Vec::new();
+    for (variant, check, path) in reports {
+        if !keyed.keys.contains_key(&(variant.clone(), check.clone())) {
+            placed.push((variant, check, path));
+            continue;
+        }
+        let Place::Field(field) = keyed.place(&variant, &check) else {
+            continue;
+        };
+        let found = (variant, field, path);
+        if !placed.contains(&found) {
+            placed.push(found);
+        }
+    }
+    let mut words: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+    for ((variant, check), said) in failures {
+        let field = match keyed.place(&variant, &check) {
+            Place::Field(field) => field,
+            Place::Nowhere => {
+                match keyed.known(&variant, &check) {
+                    // A status entry's failure says nothing of a report, as
+                    // the key has none, and the variant's sign-off reports'
+                    // failure that kept it is its run keys' too.
+                    Some(found) if found.status != crate::events::RUN => continue,
+                    _ => check,
+                }
+            }
+        };
+        let found = words.entry((variant, field)).or_default();
+        if !found.contains(&said) {
+            found.push(said);
+        }
+    }
+    let failures = words
+        .into_iter()
+        .map(|(place, said)| (place, said.join("\n")))
+        .collect();
+    (placed, failures)
+}
+
+/// The fields of a variant's record that a key of the PDK's list names,
+/// whose report holds the process and why it had nothing to measure
+/// (`unchecked`): a key that no run answers, which the PDK lists as
+/// unimplemented, holds by the block's spec, or doesn't list, carries its
+/// status there, as before the entries were a key's (`carry_statuses`).
+const CARRIED: [&str; 9] = [
+    "electromigration",
+    "voltages",
+    "resistor_currents",
+    "high_voltage_wells",
+    "preferred_resistor_currents",
+    "poly_currents",
+    "narrow_poly",
+    "hot_carriers",
+    "diode_bias",
+];
+
+fn carried(key: &str) -> bool {
+    CARRIED.contains(&key)
+}
+
+/// Why a key of `status` had nothing to measure on `pdk`, in the words of
+/// its field's `unchecked`.
+fn status_words(pdk: &str, found: &SweepKey) -> String {
+    match found.status.as_str() {
+        "unimplemented" if found.reason.is_empty() => format!("{pdk} lists it as unimplemented"),
+        "unimplemented" => format!("{pdk} lists it as unimplemented: {}", found.reason),
+        "spec_held" => format!("{pdk} holds it by the block's spec"),
+        "unlisted" => format!("{pdk} doesn't list it"),
+        other => format!("{pdk} gives it no run: {other}"),
+    }
+}
+
+/// Each key of a variant that no run answers, carried into the record as
+/// a status, never as a result: in the field that the key names, of those
+/// that hold why a check had nothing to measure (`CARRIED`), its process and
+/// why, which the table reads as no result, where no report or failure of
+/// the variant fills it and the variant didn't fail whole. A key that the
+/// variant's mode doesn't run (`not_run`), and one of another field, carry
+/// nothing.
+pub fn carry_statuses(report: &mut SweepReport, keyed: &Keyed, pdk: &str) {
+    macro_rules! carry {
+        ($variant:expr, $field:ident, $words:expr) => {
+            if !$variant.$field.is_set() {
+                let found = $variant.$field.get_or_insert_default();
+                found.pdk = pdk.to_owned();
+                found.unchecked = $words;
+            }
+        };
+    }
+    for ((name, key), found) in &keyed.keys {
+        if found.status == crate::events::RUN || found.status == "not_run" || !carried(key) {
+            continue;
+        }
+        let Some(variant) = report
+            .variants
+            .iter_mut()
+            .find(|variant| variant.name == *name)
+        else {
+            continue;
+        };
+        if !variant.error.is_empty() {
+            continue;
+        }
+        let words = status_words(pdk, found);
+        match key.as_str() {
+            "electromigration" => carry!(variant, electromigration, words),
+            "voltages" => carry!(variant, voltages, words),
+            "resistor_currents" => carry!(variant, resistor_currents, words),
+            "high_voltage_wells" => carry!(variant, high_voltage_wells, words),
+            "preferred_resistor_currents" => carry!(variant, preferred_resistor_currents, words),
+            "poly_currents" => carry!(variant, poly_currents, words),
+            "narrow_poly" => carry!(variant, narrow_poly, words),
+            "hot_carriers" => carry!(variant, hot_carriers, words),
+            _ => carry!(variant, diode_bias, words),
+        }
+    }
+}
+
+/// The lines under the table that say that the sweep's entry of its PDK
+/// failed to build, or none.
+pub fn pdk_lines(report: &SweepReport) -> Vec<String> {
+    if report.pdk_error.is_empty() {
+        return Vec::new();
+    }
+    vec![
+        String::new(),
+        "PDK: the sweep's entry of its PDK failed to build, so a check that failed to build is \
+         named by its key, and `volts` holds the voltages to no figure of the block's for its \
+         transients:"
+            .to_owned(),
+        format!("  {}", crate::render::last_line(&report.pdk_error)),
+    ]
 }
 
 /// The SHA-256 of `bytes`, in lowercase hex, as `hashlib.sha256` gives

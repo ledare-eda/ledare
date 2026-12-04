@@ -20,11 +20,17 @@ per-check report targets into `<block>_<pdk>_signoff_reports` without rerunning
 cached reports (done: 2,825 fewer targets, no report rerun, the tables the same)
 and the per-check tests into `<block>_<pdk>_signoff` (done: ~6,970 fewer
 targets, 9,179 fewer than baseline, no report/answers/plan/simulation rerun, the
-tables the same); layout pools, sweeps, `ledare_estimate`, the toolbox moves
-(planners and each check family with its per-tool configuration), catalogue
-removal, and Gate M's custom PDK follow in order. Revised on 2026-12-01 after an
-independent review, which found readers of a PDK's facts that the design had
-given no place
+tables the same), then a sweep's entries, one for each key that it tabulates on
+the sign-off reports target, with status entries, an entry of its PDK and a
+reader that depends on no `PdkInfo`, and the transitional runs gone (done: 267
+more targets, 41,102 to 41,369; no report/answers/plan/simulation rerun; every
+sweep's table and `//blocks:tables` the same, gf180mcuD's sweep records holding
+its two unimplemented checks' statuses where transitional reports were); layout
+pools, the sweep's attribution fixture and its guarantee in words,
+`ledare_estimate`, the toolbox moves (planners and each check family with its
+per-tool configuration), catalogue removal, and Gate M's custom PDK follow in
+order. Revised on 2026-12-01 after an independent review, which found readers of
+a PDK's facts that the design had given no place
 ([What crosses the boundary today](#what-crosses-the-boundary-today)).
 
 Revised again on 2026-12-03, as three pieces of work have landed since:

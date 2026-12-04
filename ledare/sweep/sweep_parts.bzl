@@ -302,8 +302,9 @@ def sweep_targets(name, variants, pdk, checks, has_layout = True, layout = True,
     """Every target that a sweep declares, and each file that they name as an output, by whose it is.
 
     The sweep's own: its suite, `name`, its table, its record's target, its
-    manifest and its reader's arguments, and of its own exceptions file its
-    facts, their extraction, its merge and its entry; each variant's, its
+    manifest, its entry of its PDK and its reader's arguments, and of its own
+    exceptions file its facts, their extraction, its merge and its entry;
+    each variant's, its
     targets (`variant_targets`) and their outputs (`variant_outputs`), its
     values on the process and its entries; each child variant's, the same but
     entries, with its values; and each placement's parent's, of a test's sweep
@@ -344,7 +345,7 @@ def sweep_targets(name, variants, pdk, checks, has_layout = True, layout = True,
             found.setdefault(name, []).append(whose)
         (outputs if files else targets).extend(names)
 
-    own = ["", "all", "manifest", "table", "table_arguments"]
+    own = ["", "all", "manifest", "pdk_entry", "table", "table_arguments"]
     if exceptions:
         own += ["facts", "exceptions_extract", "estimates", "estimates_entry"]
     declare([name + ("_" + suffix if suffix else "") for suffix in own], "the sweep")

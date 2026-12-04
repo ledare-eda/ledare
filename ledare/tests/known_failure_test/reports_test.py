@@ -290,17 +290,14 @@ class ReportsTest(unittest.TestCase):
         )
 
     def test_the_checks_beside_the_voltage_check(self) -> None:
-        """The resistor current test, its guideline's and the high-voltage
-        wells', which read the pool as the voltage test does, of a block
-        without a resistor or an n-well: though its spec declares no DC
-        state and no activity, each passes without an opt-out, and with the
-        electromigration check's, which each follows, and refuses an entry,
-        as nothing is at risk."""
-        for check, item, subject in (
-            ("resistor_currents", "R1|1.2", "resistor"),
-            ("preferred_resistor_currents", "R1|1.2", "resistor"),
-            ("high_voltage_wells", "vdd|", "n-well"),
-        ):
+        """The resistor current test, which reads the pool as the voltage
+        test does, of a block without a resistor: though its spec declares
+        no DC state and no activity, it passes without an opt-out, and with
+        the electromigration check's, which it follows, and refuses an
+        entry, as nothing is at risk. gf180mcuD lists the preferred resistor
+        currents and the high-voltage wells as unimplemented, so they have
+        no report there."""
+        for check, item, subject in (("resistor_currents", "R1|1.2", "resistor"),):
             with self.subTest(check=check):
 
                 def test(
@@ -530,8 +527,6 @@ if __name__ == "__main__":
         "electromigration",
         "voltages",
         "resistor_currents",
-        "preferred_resistor_currents",
-        "high_voltage_wells",
     ):
         parser.add_argument("--" + flag, required=True)
     for flag in ("unfinished-drc", "unfinished-signoff", "unfinished-postlayout"):

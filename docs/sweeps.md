@@ -284,6 +284,21 @@ report that it kept. A solver stage that two variants' reports share is each
 one's failure. An entry that Bazel stopped for another reason than a failure, as
 `SKIPPED`, says so where its report didn't build.
 
+The suite's entries are a variant's spec checks, its layout, LVS, symmetry and
+matching, its parameters, and one of each key of the PDK's sign-off list that
+the sweep tabulates, `<name>_<variant>_<key>_entry`, whose output is the report
+of the run that answers the key in the variant's
+`<name>_<variant>_<pdk>_signoff_reports`: DRC's run answers `drc` and `antenna`,
+so a DRC action that fails fails both, and every other report of the variant
+stands. A key that the PDK doesn't list, or lists as unimplemented, has no run:
+its entry says so, and is no result, never a pass or a failure. The table shows
+`-` for it, and the record holds the PDK's reason in the check's field, as
+`unchecked: "gf180mcuD lists it as unimplemented: ..."`. The sweep's own
+`<name>_pdk_entry` gives the reader what the PDK's list says of each key and the
+block's figures for its transients, which `volts` counts by; where it fails to
+build, the table says so under it, and names a check that failed to build by its
+key.
+
 ## Results
 
 - The table, the reader's or `<name>_all.txt`, as above.
@@ -334,11 +349,13 @@ speed-critical fanout, which the table shows as `signoff` (on sky130A, which
 answers the well bias unchecked, against Ledare's rough estimate of it, which
 the legend names); and the checks that read the electromigration check's pool
 and no drawn cells, the diode bias, the hot carriers, the preferred resistor
-currents, the resistor currents and the voltages, the pool simulated from that
-circuit, which it shows as `volts`. So a screening sweep of sizes and bias meets
-the voltage figures before any layout. The table has no size, DRC, LVS, `sym`,
-`match` or `em` column, and each measurement's cell is the schematic's alone.
-The inverter on gf180mcuD at its parameters:
+currents, the resistor currents and the voltages, each that the PDK's list
+answers by a tool, the pool simulated from that circuit, which it shows as
+`volts`. Its entries are those of the keys that a circuit alone may answer. So a
+screening sweep of sizes and bias meets the voltage figures before any layout.
+The table has no size, DRC, LVS, `sym`, `match` or `em` column, and each
+measurement's cell is the schematic's alone. The inverter on gf180mcuD at its
+parameters:
 
 ```
 variant  signoff  volts  delay   energy  energy_budget  output_high  output_low  peak_gain  switching_threshold
