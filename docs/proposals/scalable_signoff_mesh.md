@@ -1472,15 +1472,18 @@ a full orthogonal section. Stage 3 integrates PR #80 cleanly and soundly:
        admits a valid certificate (so X/Y reflection swapping `D_L ↔ D_H` always
        reaches the same prune/keep decision!). When `{D_L, D_H}` does not
        collapse, each emitted variant `D_v ∈ {D_L, D_H}` is evaluated
-       independently. Symmetrically, for every collapsed `Span::Axis` section
-       `S_i` (where `{C_L, C_H}` collapsed to `C_L` in Section 3.5) that passes
-       the symmetric witness face cap `max(|C_L|, |C_H|) <= MAX_PRUNE_FACES`
-       (and the piece-level `MAX_PRUNE_INDEX_FACES` witness-storage pre-check
-       below), retain **both** KCL-equivalent face sets
-       `{faces(C_L), faces(C_H)}` as the witness family for `S_i` (with the
-       identical reported length `S_i.length()`), allowing a certificate to use
-       either `C_L` or `C_H` for `S_i`; sections exceeding `MAX_PRUNE_FACES` on
-       either `C_L` or `C_H` never retain `C_H` and are never indexed.
+       independently. Symmetrically, when
+       `0 < piece_diagonals.len() <= MAX_PRUNED_DIAGONALS`, for every collapsed
+       `Span::Axis` section `S_i` (where `{C_L, C_H}` collapsed to `C_L` in
+       Section 3.5) that passes the symmetric witness face cap
+       `max(|C_L|, |C_H|) <= MAX_PRUNE_FACES` (and the piece-level
+       `MAX_PRUNE_INDEX_FACES` witness-storage pre-check below), temporarily
+       retain **both** KCL-equivalent face sets `{faces(C_L), faces(C_H)}` as
+       the witness family for `S_i` (with the identical reported length
+       `S_i.length()`), allowing a certificate to use either `C_L` or `C_H` for
+       `S_i`; pieces with zero or `> MAX_PRUNED_DIAGONALS` candidates and
+       sections exceeding `MAX_PRUNE_FACES` on either `C_L` or `C_H` never
+       retain `C_H` and are never indexed.
      - **Certificate definition:** A diagonal variant `D` is certified by a set
        of `1 <= k <= MAX_PRUNE_K` (default `MAX_PRUNE_K = 2`) **actually
        emitted** `Span::Axis` sections `{S_1, ..., S_k}` (choosing one
@@ -1518,22 +1521,27 @@ a full orthogonal section. Stage 3 integrates PR #80 cleanly and soundly:
      that reverses under reflection. Instead, bound every phase of pruning
      strictly with **rotation- and reflection-invariant graph-cardinality and
      incidence pre-checks** isolated from `DiagonalBudget`:
-     1. **Piece-level diagonal-count and witness-index pre-checks:** Only build
-        witness indexes when `0 < piece_diagonals.len() <= MAX_PRUNED_DIAGONALS`
-        (default `4,096`). Before retaining non-emitted `C_H` face lists or
-        indexing any witness family, apply the symmetric cap
-        `max(|C_L|, |C_H|) <= MAX_PRUNE_FACES` (`256`)—any emitted `Span::Axis`
-        section exceeding `MAX_PRUNE_FACES` on either `C_L` or `C_H` is
-        immediately excluded from witness retention and index construction (so a
-        million-face section never allocates retained `C_H` faces or enters the
-        index). Track `total_witness_faces = ∑_S witness_faces(S)` over those
-        eligible sections (counting `|C_L| + |C_H|` when collapsed with
-        `C_L != C_H`, else `|C_L|`, stopping further `C_H` retention if the
-        monotone sum exceeds `MAX_PRUNE_INDEX_FACES = 1 << 18 = 262,144`). If
-        `piece_diagonals.len() > MAX_PRUNED_DIAGONALS` **or**
-        `total_witness_faces > MAX_PRUNE_INDEX_FACES`, drop any retained `C_H`
-        lists, allocate **no** witness indexes, and skip pruning uniformly for
-        **all** diagonals on that piece (keeping all of them).
+     1. **Piece-level diagonal-count and witness-index pre-checks:** Use the
+        same `0 < piece_diagonals.len() <= MAX_PRUNED_DIAGONALS` (default
+        `4,096`, known from `meshed_raw` before post-cut orthogonal extraction,
+        matching `network.rs:1327`) gate for **both** non-emitted `C_H` witness
+        retention and witness-index construction. When that gate holds, apply
+        the symmetric cap `max(|C_L|, |C_H|) <= MAX_PRUNE_FACES` (`256`) before
+        retaining any `C_H` face list or indexing any witness family—any emitted
+        `Span::Axis` section exceeding `MAX_PRUNE_FACES` on either `C_L` or
+        `C_H` is immediately excluded (so a million-face section never allocates
+        retained `C_H` faces or enters the index). Track
+        `total_witness_faces = ∑_S witness_faces(S)` over those eligible
+        sections (counting `|C_L| + |C_H|` when collapsed with `C_L != C_H`,
+        else `|C_L|`, stopping further `C_H` retention if the monotone sum
+        exceeds `MAX_PRUNE_INDEX_FACES = 1 << 18 = 262,144`). Whenever
+        `piece_diagonals.len() == 0`,
+        `piece_diagonals.len() > MAX_PRUNED_DIAGONALS`, **or**
+        `total_witness_faces > MAX_PRUNE_INDEX_FACES`, drop any staged `C_H`
+        lists immediately, allocate **no** witness indexes, and skip pruning
+        uniformly for **all** diagonals on that piece (keeping all of them); all
+        staged `C_H` lists and witness indexes are likewise dropped as soon as
+        the piece's diagonal finalization completes.
      2. **Per-variant symmetric face, ball-incidence, adjacency-scan, and
         witness pre-checks:** For a diagonal variant `D`:
         - **Face-list cap (`MAX_PRUNE_FACES = 256`):** If
