@@ -1422,12 +1422,13 @@ fn memory_diagnostics_include_piece_context_counts_and_top_contributors() {
     assert!(
         msg_y.contains("y axis")
             && msg_y.contains(&MOST_LINES.to_string())
+            && msg_y.contains("101 x grid lines")
             && msg_y.contains(" um")
             && msg_y.contains("1 shapes, 0 cuts"),
         "{msg_y}"
     );
 
-    // Standalone `meshed` MOST_BLOCKS includes block count, bbox, shapes, cuts.
+    // Standalone `meshed` MOST_BLOCKS includes block count, grid lines, bbox, shapes, cuts.
     let Err(Raised::Memory(msg_blocks)) = meshed(
         &[rect(0, 0, 1 << 23, 33)],
         1.0,
@@ -1440,9 +1441,45 @@ fn memory_diagnostics_include_piece_context_counts_and_top_contributors() {
     assert!(
         msg_blocks.contains(&MOST_BLOCKS.to_string())
             && msg_blocks.contains("blocks")
+            && msg_blocks.contains("grid lines")
             && msg_blocks.contains(" um")
             && msg_blocks.contains("1 shapes, 1 cuts"),
         "{msg_blocks}"
+    );
+
+    // Standalone `meshed` diagonal finalization refusal includes cell, block, and grid-line counts.
+    // Concave corners (800, 500) and (1000, 100) form an unpruned diagonal of width sqrt(200^2+400^2) < 500.
+    let narrow_corner = [rect(0, 0, 1000, 500), rect(800, 100, 1800, 600)];
+    let corner_mesh = mesh_of(&narrow_corner, 100.0, 3.0, &[]);
+    let corner_counts = format!(
+        "{} cells across {} blocks, {}x{} grid lines",
+        corner_mesh.cells.len(),
+        corner_mesh.blocks.len(),
+        corner_mesh.xs.len(),
+        corner_mesh.ys.len(),
+    );
+    let mut zero_diag = DiagonalBudget::with_limits(
+        MOST_RAW_DIAGONALS,
+        0,
+        MOST_DIAGONAL_FACES,
+        MOST_DIAGONAL_STEPS,
+    );
+    let Err(Raised::Memory(msg_standalone_diag)) = mesh::meshed_with_sections_and_budget(
+        &narrow_corner,
+        100.0,
+        3.0,
+        &[],
+        MOST_CELLS,
+        true,
+        &mut zero_diag,
+    ) else {
+        panic!("expected standalone diagonal finalization MemoryError");
+    };
+    assert!(
+        msg_standalone_diag.contains("diagonal cross-sections")
+            && msg_standalone_diag.contains("2 shapes, 0 cuts")
+            && msg_standalone_diag.contains(&corner_counts),
+        "{msg_standalone_diag}"
     );
 
     // Standalone `meshed` cell cap includes `most`, piece bbox, shapes, cuts, blocks, grid lines.
@@ -1527,6 +1564,32 @@ fn memory_diagnostics_include_piece_context_counts_and_top_contributors() {
             && net_entries.contains("1 shapes, 0 cuts")
             && net_entries.contains(" um"),
         "{net_entries}"
+    );
+
+    // Piece-index MOST_ENTRIES refusal runs after meshing and includes cell, block, and line counts.
+    let mut elbow_rules = rules();
+    elbow_rules.min_width_nm.insert("m1".into(), 10_000_000);
+    let Err(Raised::Memory(piece_entries)) = networks(
+        &cell(
+            vec![
+                shape("m1", rect(0, 0, 10_000_000, 1_000), "elbow"),
+                shape("m1", rect(0, 0, 1_000, 10_000_000), "elbow"),
+            ],
+            Vec::new(),
+        ),
+        &elbow_rules,
+        1.0,
+        20_000.0,
+        None,
+    ) else {
+        panic!("expected piece-index MOST_ENTRIES MemoryError");
+    };
+    assert!(
+        piece_entries.contains("net elbow, layer m1, piece (0, 0)-(10000, 10000) um")
+            && piece_entries
+                .contains("2 shapes, 0 cuts; 3 cells across 3 blocks, 3x3 grid lines, piece index")
+            && piece_entries.contains(&MOST_ENTRIES.to_string()),
+        "{piece_entries}"
     );
 
     let Err(Raised::Memory(implant_entries)) = networks(
@@ -2135,8 +2198,38 @@ fn streaming_without_sections_charges_canonicalization_to_step_budget() {
     assert!(
         msg_auto.contains("net a, layer m1")
             && msg_auto.contains("diagonal step limits exceeded")
+            && msg_auto.contains("on piece ")
             && msg_auto.contains("2 shapes, 0 cuts"),
         "{msg_auto}"
+    );
+    // Minimum-width canonicalization reports the piece's actual overlapping cut count.
+    let with_cut = cell(
+        vec![
+            shape("m1", rect(base, 0, base + 10, 10), "a"),
+            shape("m1", rect(base + 10, 0, base + 20, 10), "a"),
+            shape("via", rect(base + 2, 2, base + 8, 8), "a"),
+            shape("m2", rect(base, 0, base + 10, 10), "a"),
+        ],
+        Vec::new(),
+    );
+    let Err(Stopped::Raised(Raised::Memory(msg_auto_cut))) = each_network_with_budgets(
+        &with_cut,
+        &rules_auto,
+        1.0,
+        3.0,
+        None,
+        LayerSections::None,
+        None,
+        zero_steps_stream,
+        |_| Ok::<(), ()>(()),
+    ) else {
+        panic!("streaming without sections must charge layer_min_width_nm with joining cuts");
+    };
+    assert!(
+        msg_auto_cut.contains("net a, layer m1")
+            && msg_auto_cut.contains("on piece ")
+            && msg_auto_cut.contains("2 shapes, 1 cuts"),
+        "{msg_auto_cut}"
     );
     // Collecting preserves existing behavior with LayerSections::None.
     each_network_with_budgets(
@@ -2249,5 +2342,78 @@ fn streaming_without_sections_charges_canonicalization_to_step_budget() {
             && msg_two.contains("cumulative cell-wide diagonal limit")
             && msg_two.contains("steps"),
         "{msg_two}"
+    );
+
+    // Layer-wide diagonal preparation on a multi-piece layer labels layer scope explicitly
+    // (not `on piece`) and reports the layer's combined cell and block counts.
+    let mut diag_rules = rules();
+    diag_rules.min_width_nm.insert("m1".into(), 100);
+    let two_pieces_one_net = cell(
+        vec![
+            shape("m1", rect(0, 0, 1000, 300), "a"),
+            shape("m1", rect(700, 200, 1700, 500), "a"),
+            shape("m1", rect(5000, 0, 6000, 300), "a"),
+            shape("m1", rect(5700, 200, 6700, 500), "a"),
+        ],
+        vec![Pin {
+            net: "a".into(),
+            layer: "m1".into(),
+            rect: rect(100, 50, 200, 150),
+        }],
+    );
+    let region_of = regions(&two_pieces_one_net.shapes);
+    let implants = Index::default();
+    let mut cells_left = MOST_CELLS;
+    let mut probe_new = DiagonalBudget::default();
+    let probe_builder = Builder::new(
+        "a",
+        &two_pieces_one_net,
+        (0..two_pieces_one_net.shapes.len()).collect(),
+        &region_of,
+        two_pieces_one_net.pins.iter().collect(),
+        &diag_rules,
+        &implants,
+        1.0,
+        3.0,
+        Vec::new(),
+        LayerSections::KeepAllDiagonals,
+        None,
+        &mut cells_left,
+        &mut probe_new,
+    )
+    .expect("probe two-piece builder");
+    let total_cells: usize = probe_builder.meshes["m1"]
+        .iter()
+        .map(|(raw, _)| raw.mesh.cells.len())
+        .sum();
+    let total_blocks: usize = probe_builder.meshes["m1"]
+        .iter()
+        .map(|(raw, _)| raw.mesh.blocks.len())
+        .sum();
+    let steps_before_build = MOST_DIAGONAL_STEPS - probe_new.steps_left;
+    let layer_prep_budget = NetworkBudgets {
+        net_diagonal_steps: steps_before_build,
+        total_diagonal_steps: steps_before_build.saturating_mul(2),
+        ..NetworkBudgets::streaming()
+    };
+    let Err(Stopped::Raised(Raised::Memory(msg_layer))) = each_network_with_budgets(
+        &two_pieces_one_net,
+        &diag_rules,
+        1.0,
+        3.0,
+        None,
+        LayerSections::KeepAllDiagonals,
+        None,
+        layer_prep_budget,
+        |_| Ok::<(), ()>(()),
+    ) else {
+        panic!("expected layer-wide diagonal preparation refusal on two-piece net");
+    };
+    assert!(
+        msg_layer.contains("net a, layer m1")
+            && msg_layer.contains("on layer (2 pieces in (0, 0)-(6.7, 0.5) um; 4 shapes, 0 cuts;")
+            && msg_layer.contains(&format!("{total_cells} cells across {total_blocks} blocks"))
+            && !msg_layer.contains("on piece"),
+        "{msg_layer}"
     );
 }

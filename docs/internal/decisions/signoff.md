@@ -4676,14 +4676,17 @@ into each piece before any cell allocation and charging canonicalization near
 cross-sections (`LayerSections::None`). Collecting APIs (`networks`,
 `networks_without_sections`) hold every net simultaneously and therefore retain
 the cumulative `MOST_CELLS = 1 << 24` and `DiagonalBudget::default()` caps.
-Every `Raised::Memory` refusal reports the offending net, layer, piece bounding
-box in µm, shape and cut counts, available grid/cell/block/line/entry/diagonal
-counts, and (for cumulative cell caps) the top three `(net, layer)` contributors
-by cell count. *Rejected:* holding all built nets in `Vec<Network>` during
-measurement (peaks resident memory at the sum of every net in the cell);
-resetting all counters per net without cell-wide work guards (allows unbounded
-multi-net CPU time on pathological layouts); or lifting the cumulative cap on
-collecting APIs (still allocates every net at once).
+Mesh, diagonal, and spatial-index `Raised::Memory` refusals report the available
+scope and counts at the point of refusal: net and layer (or implant layer for
+cell-wide implant indexing), piece bounding box in µm for per-piece refusals (or
+explicit layer/rectangle context for layer-wide and index refusals), shape and
+cut counts, available grid-line/block/cell/entry/diagonal counts, and (for
+cumulative cell caps) the top three `(net, layer)` contributors by cell count.
+*Rejected:* holding all built nets in `Vec<Network>` during measurement (peaks
+resident memory at the sum of every net in the cell); resetting all counters per
+net without cell-wide work guards (allows unbounded multi-net CPU time on
+pathological layouts); or lifting the cumulative cap on collecting APIs (still
+allocates every net at once).
 
 **A switching block's wires are held over the period that each activity's
 transient ends with, through a 0 V source at each terminal of its devices,

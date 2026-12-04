@@ -627,6 +627,35 @@ impl CellBudgets {
     }
 }
 
+#[derive(Clone, Copy)]
+enum RefusalScope {
+    Piece(Rect),
+    Layer { bound: Option<Rect>, pieces: usize },
+}
+
+impl RefusalScope {
+    fn format_loc(self, shapes: usize, cuts: usize, mesh: Option<PieceMeshCounts>) -> String {
+        let counts = mesh
+            .map(|m| format!("; {}", m.format()))
+            .unwrap_or_default();
+        match self {
+            Self::Piece(b) => format!("on piece {b} ({shapes} shapes, {cuts} cuts{counts})"),
+            Self::Layer {
+                bound: Some(b),
+                pieces: 1,
+            } => format!("on layer (1 piece {b}; {shapes} shapes, {cuts} cuts{counts})"),
+            Self::Layer {
+                bound: Some(b),
+                pieces,
+            } => format!("on layer ({pieces} pieces in {b}; {shapes} shapes, {cuts} cuts{counts})"),
+            Self::Layer {
+                bound: None,
+                pieces,
+            } => format!("on layer ({pieces} pieces; {shapes} shapes, {cuts} cuts{counts})"),
+        }
+    }
+}
+
 /// Active cell and diagonal budget state for the single net currently being
 /// meshed and built.
 struct NetBudget<'a> {
@@ -749,20 +778,14 @@ impl NetBudget<'_> {
         &self,
         net: &str,
         layer: &str,
-        bound: Option<Rect>,
+        scope: RefusalScope,
         shapes: usize,
         cuts: usize,
         mesh: Option<PieceMeshCounts>,
         refusal: DiagonalRefusal,
     ) -> String {
         let config = self.cell.config;
-        let counts = mesh
-            .map(|m| format!("; {}", m.format()))
-            .unwrap_or_default();
-        let loc = match bound {
-            Some(b) => format!("on piece {b} ({shapes} shapes, {cuts} cuts{counts})"),
-            None => format!("({shapes} shapes, {cuts} cuts{counts})"),
-        };
+        let loc = scope.format_loc(shapes, cuts, mesh);
         match refusal.kind {
             DiagonalLimitKind::Steps => {
                 let net_spent = self.steps_start - self.diag.steps_left;
@@ -883,7 +906,7 @@ impl NetBudget<'_> {
         &mut self,
         net: &str,
         layer: &str,
-        bound: Option<Rect>,
+        scope: RefusalScope,
         shapes: usize,
         cuts: usize,
         mesh: Option<PieceMeshCounts>,
@@ -894,18 +917,12 @@ impl NetBudget<'_> {
                 if let Some(refusal) = self.diag.exceeded.take() {
                     Raised::Memory(
                         self.format_diagonal_refusal(
-                            net, layer, bound, shapes, cuts, mesh, refusal,
+                            net, layer, scope, shapes, cuts, mesh, refusal,
                         ),
                     )
                 } else {
-                    let counts = mesh
-                        .map(|m| format!("; {}", m.format()))
-                        .unwrap_or_default();
-                    let loc = match bound {
-                        Some(b) => format!(" on piece {b} ({shapes} shapes, {cuts} cuts{counts})"),
-                        None => format!(" ({shapes} shapes, {cuts} cuts{counts})"),
-                    };
-                    Raised::Memory(format!("net {net}, layer {layer}: {msg}{loc}"))
+                    let loc = scope.format_loc(shapes, cuts, mesh);
+                    Raised::Memory(format!("net {net}, layer {layer}: {msg} {loc}"))
                 }
             }
             other => other,
@@ -1361,6 +1378,7 @@ fn layer_min_width_nm(
     configured_min_width_nm: i64,
     piece_rects: &[Rect],
     groups: &[Vec<usize>],
+    joining_cuts: &[Rect],
     size: f64,
     layer_sections: LayerSections,
     budget: &mut NetBudget<'_>,
@@ -1386,8 +1404,20 @@ fn layer_min_width_nm(
                 mesh::canonical_min_feature_nm(&piece, &mut local_budget)
             };
             result.map_err(|err| {
-                let bound = Rect::bounding(piece.iter().copied());
-                budget.map_diagonal_error(net, layer, bound, piece.len(), 0, None, err)
+                let bound = Rect::bounding(piece.iter().copied()).expect("a piece has shapes");
+                let cuts = joining_cuts
+                    .iter()
+                    .filter(|cut| piece.iter().any(|r| cut.overlaps(r)))
+                    .count();
+                budget.map_diagonal_error(
+                    net,
+                    layer,
+                    RefusalScope::Piece(bound),
+                    piece.len(),
+                    cuts,
+                    None,
+                    err,
+                )
             })?
         } else {
             None
@@ -1552,6 +1582,7 @@ impl<'a> Builder<'a> {
         let piece_rects: Vec<Rect> = ks.iter().map(|&k| self.shapes[k].rect).collect();
         let layer_sections = self.layer_sections(layer);
         let groups = geometry::regions(&piece_rects);
+        let joining_cuts = self.joining(layer);
         let configured = self.rules.min_width_nm.get(layer).copied().unwrap_or(0);
         let least = layer_min_width_nm(
             self.net,
@@ -1559,11 +1590,11 @@ impl<'a> Builder<'a> {
             configured,
             &piece_rects,
             &groups,
+            &joining_cuts,
             config.size,
             layer_sections,
             budget,
         )?;
-        let joining_cuts = self.joining(layer);
         let mut joining = Index::default();
         for (k, cut) in joining_cuts.iter().enumerate() {
             joining.add(k, cut).map_err(|err| {
@@ -1645,7 +1676,7 @@ impl<'a> Builder<'a> {
                     } => budget.map_diagonal_error(
                         self.net,
                         layer,
-                        Some(bound),
+                        RefusalScope::Piece(bound),
                         shapes,
                         cuts,
                         mesh,
@@ -1667,11 +1698,12 @@ impl<'a> Builder<'a> {
                 map_index_error(
                     || {
                         format!(
-                            "net {}, layer {}, piece {bound} ({} shapes, {} cuts, piece index)",
+                            "net {}, layer {}, piece {bound} ({} shapes, {} cuts; {}, piece index)",
                             self.net,
                             layer,
                             piece.len(),
                             cuts.len(),
+                            PieceMeshCounts::from_mesh(&raw.mesh).format(),
                         )
                     },
                     err,
@@ -2115,7 +2147,10 @@ impl<'a> Builder<'a> {
             budget.map_diagonal_error(
                 self.net,
                 layer,
-                bound,
+                RefusalScope::Layer {
+                    bound,
+                    pieces: pieces.len(),
+                },
                 shapes,
                 cuts,
                 layer_mesh_counts(pieces),
@@ -2166,7 +2201,7 @@ impl<'a> Builder<'a> {
                         budget.map_diagonal_error(
                             self.net,
                             layer,
-                            Some(meta.bound),
+                            RefusalScope::Piece(meta.bound),
                             meta.shapes,
                             meta.cuts,
                             Some(PieceMeshCounts::from_mesh(mesh)),
@@ -2185,7 +2220,10 @@ impl<'a> Builder<'a> {
                     budget.map_diagonal_error(
                         self.net,
                         layer,
-                        bound,
+                        RefusalScope::Layer {
+                            bound,
+                            pieces: pieces.len(),
+                        },
                         shapes,
                         cuts,
                         layer_mesh_counts(pieces),

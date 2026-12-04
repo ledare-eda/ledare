@@ -266,6 +266,7 @@ pub(crate) enum MeshMemoryError {
     Lines {
         axis: Axis,
         lines: f64,
+        x_lines: Option<i128>,
         bound: Rect,
         shapes: usize,
         cuts: usize,
@@ -302,15 +303,21 @@ impl MeshMemoryError {
             Self::Lines {
                 axis,
                 lines,
+                x_lines,
                 bound,
                 shapes,
                 cuts,
-            } => format!(
-                "more than {MOST_LINES} grid lines along the {} axis (at least {} lines) \
-                 on piece {bound} ({shapes} shapes, {cuts} cuts)",
-                axis.name(),
-                format_float_count(*lines),
-            ),
+            } => {
+                let x_ctx = x_lines
+                    .map(|nx| format!("; {nx} x grid lines"))
+                    .unwrap_or_default();
+                format!(
+                    "more than {MOST_LINES} grid lines along the {} axis (at least {} lines{x_ctx}) \
+                     on piece {bound} ({shapes} shapes, {cuts} cuts)",
+                    axis.name(),
+                    format_float_count(*lines),
+                )
+            }
             Self::Blocks {
                 columns,
                 rows,
@@ -318,9 +325,11 @@ impl MeshMemoryError {
                 shapes,
                 cuts,
             } => format!(
-                "a mesh's grid of {columns} by {rows} ({} blocks), more than {MOST_BLOCKS} \
-                 blocks, on piece {bound} ({shapes} shapes, {cuts} cuts)",
+                "a mesh's grid of {columns} by {rows} ({} blocks, {}x{} grid lines), more than \
+                 {MOST_BLOCKS} blocks, on piece {bound} ({shapes} shapes, {cuts} cuts)",
                 columns * rows,
+                columns + 1,
+                rows + 1,
             ),
             Self::Cells {
                 most,
@@ -791,6 +800,19 @@ pub(crate) fn meshed_with_sections(
     with_sections: bool,
 ) -> Result<Mesh, Raised> {
     let mut budget = DiagonalBudget::default();
+    meshed_with_sections_and_budget(rects, size, aspect, cuts, most, with_sections, &mut budget)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn meshed_with_sections_and_budget(
+    rects: &[Rect],
+    size: f64,
+    aspect: f64,
+    cuts: &[Rect],
+    most: usize,
+    with_sections: bool,
+    budget: &mut DiagonalBudget,
+) -> Result<Mesh, Raised> {
     let mut extra_obstacles = LazyRectTree::empty();
     let sections = if with_sections {
         LayerSections::CurrentDensity(1.0)
@@ -805,13 +827,14 @@ pub(crate) fn meshed_with_sections(
         &mut extra_obstacles,
         most,
         sections,
-        &mut budget,
+        budget,
     )?;
     if with_sections && !raw.diagonals.is_empty() {
         let bound = Rect::bounding(rects.iter().copied());
+        let counts = PieceMeshCounts::from_mesh(&raw.mesh).format();
         let enrich = |err: Raised| match (err, bound) {
             (Raised::Memory(msg), Some(bound)) => Raised::Memory(format!(
-                "{msg} on piece {bound} ({} shapes, {} cuts)",
+                "{msg} on piece {bound} ({} shapes, {} cuts; {counts})",
                 rects.len(),
                 cuts.len(),
             )),
@@ -838,7 +861,7 @@ pub(crate) fn meshed_with_sections(
             &mut |k| nodes.find(k),
             &cut_roots,
             &HashMap::new(),
-            &mut budget,
+            budget,
         )
         .map_err(enrich)?;
         let mut face_tree = LazyRectTree::empty();
@@ -851,7 +874,7 @@ pub(crate) fn meshed_with_sections(
                 &specials,
                 &mut face_tree,
                 sections,
-                &mut budget,
+                budget,
             )
             .map_err(enrich)?;
         for item in built {
@@ -987,19 +1010,21 @@ fn prepare_grid(
     };
     let x_edges = edges(&spans(true, mesh_rects), &spans(true, cuts));
     let y_edges = edges(&spans(false, mesh_rects), &spans(false, cuts));
-    let map_parts = |axis: Axis, err: PartsError| match err {
+    let map_parts = |axis: Axis, x_lines: Option<i128>, err: PartsError| match err {
         PartsError::Raised(raised) => MeshError::Raised(raised),
         PartsError::TooManyLines(lines) => MeshError::Memory(MeshMemoryError::Lines {
             axis,
             lines,
+            x_lines,
             bound,
             shapes: rects.len(),
             cuts: cuts.len(),
         }),
     };
-    let x_parts = parts(&x_edges, size).map_err(|err| map_parts(Axis::X, err))?;
-    let y_parts = parts(&y_edges, size).map_err(|err| map_parts(Axis::Y, err))?;
+    let x_parts = parts(&x_edges, size).map_err(|err| map_parts(Axis::X, None, err))?;
     let columns: i128 = x_parts.iter().sum();
+    let y_parts =
+        parts(&y_edges, size).map_err(|err| map_parts(Axis::Y, Some(columns + 1), err))?;
     let rows: i128 = y_parts.iter().sum();
     if columns * rows > MOST_BLOCKS as i128 {
         return Err(MeshError::Memory(MeshMemoryError::Blocks {
