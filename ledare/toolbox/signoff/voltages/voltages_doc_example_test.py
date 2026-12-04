@@ -61,14 +61,14 @@ class VoltagesDocExampleTest(unittest.TestCase):
         blocks = _STARLARK_BLOCK.findall(doc_text)
         doc_configs: list[dict[str, object]] = []
         doc_tools: list[dict[str, object]] = []
-        doc_estimates: set[str] = set()
+        doc_estimates: dict[str, dict[str, object]] = {}
         for block in blocks:
             doc_configs.extend(_calls_by_func(block, "voltages_config"))
             doc_tools.extend(_calls_by_func(block, "voltages_tool"))
             for est in _calls_by_func(block, "ledare_estimate"):
                 name = est.get("name")
                 if isinstance(name, str):
-                    doc_estimates.add(f":{name}")
+                    doc_estimates[f":{name}"] = est
 
         self.assertEqual(
             len(doc_configs),
@@ -105,7 +105,16 @@ class VoltagesDocExampleTest(unittest.TestCase):
         self.assertEqual(Path(doc_cfg["src"]).name, Path(real_cfg["src"]).name)
 
         # Every entry in `estimates` must name a `ledare_estimate` target shown
-        # in docs/pdks.md (providing PdkEstimateInfo), never a raw file.
+        # in docs/pdks.md whose full attributes (including `file`) match the
+        # real Bazel-built `ledare_estimate` target in BUILD.bazel.
+        build_estimates: dict[str, dict[str, object]] = {}
+        for est in _calls_by_func(build_text, "ledare_estimate"):
+            name = est.get("name")
+            if isinstance(name, str):
+                build_estimates[f":{name}"] = {
+                    k: v for k, v in est.items() if k != "testonly"
+                }
+
         estimates = doc_cfg["estimates"]
         assert isinstance(estimates, list)
         self.assertTrue(estimates)
@@ -115,11 +124,23 @@ class VoltagesDocExampleTest(unittest.TestCase):
                 doc_estimates,
                 f"voltages_config estimate {label!r} is not declared by a ledare_estimate(...) in docs/pdks.md ({sorted(doc_estimates)})",
             )
+            self.assertIn(
+                label,
+                build_estimates,
+                f"voltages_config estimate {label!r} is not built by BUILD.bazel ({sorted(build_estimates)})",
+            )
+            self.assertEqual(
+                doc_estimates[label],
+                build_estimates[label],
+                f"docs/pdks.md ledare_estimate({label}) attributes do not match built target",
+            )
 
-        # The built voltages_tool points at the built voltages_config target.
+        # The built voltages_tool matches the documented attributes and config.
         build_tools = _calls_by_func(build_text, "voltages_tool")
         self.assertEqual(len(build_tools), 1)
-        self.assertEqual(doc_tool["config"], build_tools[0]["config"])
+        real_tool = {k: v for k, v in build_tools[0].items() if k != "testonly"}
+        self.assertEqual(set(doc_tool.keys()), set(real_tool.keys()))
+        self.assertEqual(doc_tool["config"], real_tool["config"])
 
         # And the real voltages_config target actually built and filled both figures.
         built = voltages_config_pb2.VoltagesConfig.FromString(

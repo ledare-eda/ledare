@@ -96,9 +96,38 @@ def _sample_own(*, include_nmos: bool = True) -> pdk_pb2.Voltages:
     )
 
 
+def _sample_em() -> pdk_pb2.Electromigration:
+    return pdk_pb2.Electromigration(
+        source="manual",
+        limits=pdk_pb2.ElectromigrationRules(
+            columns=[
+                pdk_pb2.CurrentLimits(
+                    temperature=quantity_pb2.Quantity(value=90.0, unit="degC"),
+                    limits=[
+                        pdk_pb2.CurrentLimit(
+                            layer="m1",
+                            unidirectional=quantity_pb2.Quantity(
+                                value=1.0, unit="mA/um"
+                            ),
+                        )
+                    ],
+                )
+            ],
+        ),
+    )
+
+
 def _make_estimate(
-    name: str, voltages: pdk_pb2.Voltages
+    name: str,
+    voltages: pdk_pb2.Voltages | None = None,
+    *,
+    electromigration: pdk_pb2.Electromigration | None = None,
 ) -> estimate_part_pb2.EstimatePart:
+    signoff = pdk_pb2.DescriptorSignoff()
+    if voltages is not None:
+        signoff.voltages.CopyFrom(voltages)
+    if electromigration is not None:
+        signoff.electromigration.CopyFrom(electromigration)
     return estimate_part_pb2.EstimatePart(
         name=name,
         phrase="test phrase",
@@ -106,15 +135,20 @@ def _make_estimate(
         basis=estimate_part_pb2.OTHER_PDK_RULE,
         firmness=estimate_part_pb2.ROUGH,
         source="other PDK",
-        signoff=pdk_pb2.DescriptorSignoff(voltages=voltages),
+        signoff=signoff,
     )
 
 
 def _run_python(
     own: pdk_pb2.Voltages,
     estimates: Sequence[estimate_part_pb2.EstimatePart],
+    *,
+    electromigration: pdk_pb2.Electromigration | None = None,
 ) -> tuple[pdk_pb2.Voltages, list[estimated_figure_pb2.EstimatedFigure]] | str:
-    descriptor_signoff = pdk_pb2.DescriptorSignoff(voltages=own)
+    descriptor_signoff = pdk_pb2.DescriptorSignoff(
+        voltages=own,
+        electromigration=electromigration or _sample_em(),
+    )
     try:
         filled = check_estimates.filled(descriptor_signoff, estimates)
     except check_estimates.FillError as err:
@@ -127,7 +161,7 @@ def _run_rust(
     estimates: Sequence[estimate_part_pb2.EstimatePart],
     *,
     pdk: str = "synthetic",
-) -> voltages_config_pb2.VoltagesConfig | str:
+) -> bytes | str:
     filler = _rlocation("FILL_VOLTAGES")
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -147,7 +181,7 @@ def _run_rust(
         proc = subprocess.run(args, capture_output=True, text=True, check=False)
         if proc.returncode != 0:
             return proc.stderr.strip()
-        return voltages_config_pb2.VoltagesConfig.FromString(out_path.read_bytes())
+        return out_path.read_bytes()
 
 
 class FillVoltagesParityTest(unittest.TestCase):
@@ -157,25 +191,29 @@ class FillVoltagesParityTest(unittest.TestCase):
         estimates: Sequence[estimate_part_pb2.EstimatePart],
         *,
         pdk: str = "synthetic",
+        electromigration: pdk_pb2.Electromigration | None = None,
     ) -> voltages_config_pb2.VoltagesConfig:
-        py_result = _run_python(own, estimates)
+        py_result = _run_python(own, estimates, electromigration=electromigration)
         rs_result = _run_rust(own, estimates, pdk=pdk)
         self.assertNotIsInstance(py_result, str, f"Python failed: {py_result}")
         self.assertNotIsInstance(rs_result, str, f"Rust failed: {rs_result}")
         assert isinstance(py_result, tuple)
-        assert isinstance(rs_result, voltages_config_pb2.VoltagesConfig)
+        assert isinstance(rs_result, bytes)
         py_answers, py_fills = py_result
-        self.assertEqual(
-            rs_result.own.SerializeToString(deterministic=True),
-            own.SerializeToString(deterministic=True),
+        expected = voltages_config_pb2.VoltagesConfig(
+            own=own,
+            answers=py_answers,
+            fills=py_fills,
         )
+        expected_bytes = expected.SerializeToString(deterministic=True)
         self.assertEqual(
-            rs_result.answers.SerializeToString(deterministic=True),
-            py_answers.SerializeToString(deterministic=True),
-            f"answers mismatch:\nRust:\n{rs_result.answers}\nPython:\n{py_answers}",
+            rs_result,
+            expected_bytes,
+            f"raw VoltagesConfig bytes mismatch:\n"
+            f"Rust ({len(rs_result)} B): {rs_result!r}\n"
+            f"Python ({len(expected_bytes)} B): {expected_bytes!r}",
         )
-        self.assertEqual(list(rs_result.fills), py_fills)
-        return rs_result
+        return voltages_config_pb2.VoltagesConfig.FromString(rs_result)
 
     def _assert_same_refusal(
         self,
@@ -420,6 +458,144 @@ class FillVoltagesParityTest(unittest.TestCase):
         )
         self._assert_same_refusal(deck_own, [dup], "answers by deck")
 
+    def test_noop_electromigration_part_beside_voltages_and_alone(self) -> None:
+        own = _sample_own()
+        # Empty `electromigration { limits {} }` beside voltage figures is a
+        # no-op in Python against the full descriptor and still writes the
+        # voltage fill.
+        beside = _make_estimate(
+            "estimated_with_empty_em",
+            pdk_pb2.Voltages(
+                limits=pdk_pb2.VoltageFigures(
+                    mosfets=[
+                        pdk_pb2.MosfetVoltages(
+                            device_class="core",
+                            nmos=pdk_pb2.TerminalVoltages(forward_bias=_at_most(0.3)),
+                        )
+                    ]
+                )
+            ),
+            electromigration=pdk_pb2.Electromigration(
+                limits=pdk_pb2.ElectromigrationRules(),
+            ),
+        )
+        self._assert_same_success(own, [beside])
+
+        # Standalone no-op `electromigration { limits {} }` succeeds with no fills.
+        alone = _make_estimate(
+            "estimated_only_empty_em",
+            electromigration=pdk_pb2.Electromigration(
+                limits=pdk_pb2.ElectromigrationRules(),
+            ),
+        )
+        self._assert_same_success(own, [alone])
+
+    def test_invalid_electromigration_parts_are_refused_like_python(self) -> None:
+        own = _sample_own()
+        valid_voltages = pdk_pb2.Voltages(
+            limits=pdk_pb2.VoltageFigures(
+                mosfets=[
+                    pdk_pb2.MosfetVoltages(
+                        device_class="core",
+                        nmos=pdk_pb2.TerminalVoltages(forward_bias=_at_most(0.3)),
+                    )
+                ]
+            )
+        )
+        # Empty electromigration (no `limits` oneof set).
+        self._assert_same_refusal(
+            own,
+            [
+                _make_estimate(
+                    "estimated_em_nothing",
+                    valid_voltages,
+                    electromigration=pdk_pb2.Electromigration(),
+                )
+            ],
+            "gives the electromigration limits' nothing, which are the PDK's: an estimate gives columns of limits alone",
+        )
+        # Stray source on electromigration.
+        self._assert_same_refusal(
+            own,
+            [
+                _make_estimate(
+                    "estimated_em_source",
+                    valid_voltages,
+                    electromigration=pdk_pb2.Electromigration(
+                        source="override",
+                        limits=pdk_pb2.ElectromigrationRules(),
+                    ),
+                )
+            ],
+            "gives the electromigration limits' source, which are the PDK's: an estimate gives columns of limits alone",
+        )
+        # Stray guideline on electromigration.
+        self._assert_same_refusal(
+            own,
+            [
+                _make_estimate(
+                    "estimated_em_guideline",
+                    valid_voltages,
+                    electromigration=pdk_pb2.Electromigration(
+                        guideline=True,
+                        limits=pdk_pb2.ElectromigrationRules(),
+                    ),
+                )
+            ],
+            "gives the electromigration limits' guideline, which are the PDK's: an estimate gives columns of limits alone",
+        )
+        # Stray unlimited layer on electromigration.limits.
+        self._assert_same_refusal(
+            own,
+            [
+                _make_estimate(
+                    "estimated_em_unlimited",
+                    valid_voltages,
+                    electromigration=pdk_pb2.Electromigration(
+                        limits=pdk_pb2.ElectromigrationRules(unlimited=["m1"]),
+                    ),
+                )
+            ],
+            "gives the electromigration limits' unlimited, which are the PDK's: an estimate gives columns of limits alone",
+        )
+        # Unchecked electromigration answer.
+        self._assert_same_refusal(
+            own,
+            [
+                _make_estimate(
+                    "estimated_em_unchecked",
+                    valid_voltages,
+                    electromigration=pdk_pb2.Electromigration(
+                        unchecked=pdk_pb2.Unchecked(reason="none"),
+                    ),
+                )
+            ],
+            "gives the electromigration limits' unchecked, which are the PDK's: an estimate gives columns of limits alone",
+        )
+        # Electromigration with an invalid column (at or below hottest) fails in both.
+        bad_col = _make_estimate(
+            "estimated_em_col",
+            valid_voltages,
+            electromigration=pdk_pb2.Electromigration(
+                limits=pdk_pb2.ElectromigrationRules(
+                    columns=[
+                        pdk_pb2.CurrentLimits(
+                            temperature=quantity_pb2.Quantity(value=85.0, unit="degC"),
+                            limits=[
+                                pdk_pb2.CurrentLimit(
+                                    layer="m1",
+                                    unidirectional=quantity_pb2.Quantity(
+                                        value=1.0, unit="mA/um"
+                                    ),
+                                )
+                            ],
+                        )
+                    ]
+                )
+            ),
+        )
+        self._assert_same_refusal(own, [bad_col], "estimated_em_col gives")
+
     def test_real_pdks_match_python(self) -> None:
         for pdk, desc_var, est_vars in (
             (
@@ -441,7 +617,12 @@ class FillVoltagesParityTest(unittest.TestCase):
                     )
                     for var in est_vars
                 ]
-                self._assert_same_success(desc.signoff.voltages, parts, pdk=pdk)
+                self._assert_same_success(
+                    desc.signoff.voltages,
+                    parts,
+                    pdk=pdk,
+                    electromigration=desc.signoff.electromigration,
+                )
 
 
 if __name__ == "__main__":
