@@ -599,55 +599,71 @@ fn the_search_across_asks_what_reading_every_pair_asks() {
 
 #[test]
 fn the_search_across_asks_what_reading_every_pair_asks_at_the_edges() {
-    // Pairs at their space exactly and a nm nearer, side by side and one
-    // above the other; a shape whose ends run backwards across; shapes
-    // spanning 64 bits across; and a move past the placement's reach,
-    // which both refuse alike.
+    // Rows one above the other, each case's move as both ask it: at m1's
+    // space exactly and a nm nearer, up and across; a shape whose ends run
+    // backwards across, below and above; shapes across the whole of 64
+    // bits; and a move past the placement's reach, which both refuse.
+    // Side by side, each case turned, the same.
     let tech = tech("sky130A");
     let least = LeastRows::default();
-    let space = space(&tech, least, "m1", "m1", &["m1"].into()).expect("m1's space");
+    let s = space(&tech, least, "m1", "m1", &["m1"].into()).expect("m1's space");
     let m1 = |x0: i64, y0: i64, x1: i64, y1: i64| Shape::new("m1", Rect::new(x0, y0, x1, y1), "n");
     let reach = crate::stacking::REACH;
-    let cases: Vec<(Vec<Shape>, Vec<Shape>)> = vec![
-        // At the space across, which asks nothing, and a nm nearer.
+    let lower = m1(0, 0, 500, 500);
+    // Each case's shapes below and above, and the move asked up, or none
+    // where it is refused.
+    let cases: Vec<(Vec<Shape>, Vec<Shape>, Option<i64>)> = vec![
+        // Up: the space apart, and a nm nearer.
         (
-            vec![m1(0, 0, 500, 500)],
-            vec![m1(500 + space, 0, 900 + space, 1000)],
+            vec![lower.clone()],
+            vec![m1(0, 500 + s, 500, 1000 + s)],
+            Some(0),
         ),
         (
-            vec![m1(0, 0, 500, 500)],
-            vec![m1(499 + space, 0, 900 + space, 1000)],
+            vec![lower.clone()],
+            vec![m1(0, 499 + s, 500, 1000 + s)],
+            Some(1),
+        ),
+        // Across: the space apart, which faces nothing, and a nm nearer.
+        (
+            vec![lower.clone()],
+            vec![m1(500 + s, 500, 900 + s, 1000)],
+            Some(0),
         ),
         (
-            vec![m1(0, 0, 500, 500)],
-            vec![m1(-400 - space, 0, -space, 1000)],
+            vec![lower.clone()],
+            vec![m1(499 + s, 500, 900 + s, 1000)],
+            Some(s),
         ),
+        // Ends across that run backwards, above and below.
+        (vec![lower.clone()], vec![m1(400, 500, 100, 1000)], Some(s)),
         (
-            vec![m1(0, 0, 500, 500)],
-            vec![m1(-400 - space, 0, 1 - space, 1000)],
+            vec![m1(500, 0, 0, 500)],
+            vec![m1(100, 500, 400, 1000)],
+            Some(if 100 < s { s } else { 0 }),
         ),
-        // Ends that run backwards across.
-        (vec![m1(0, 0, 500, 500)], vec![m1(700, 0, 300, 1000)]),
-        (vec![m1(500, 0, 0, 500)], vec![m1(100, 0, 400, 1000)]),
-        // Across 64 bits.
+        // Across the whole of 64 bits, either way.
         (
             vec![m1(i64::MIN, 0, i64::MAX, 500)],
             vec![
-                m1(i64::MIN, 0, i64::MIN + 10, 1000),
-                m1(i64::MAX - 10, 0, i64::MAX, 1000),
+                m1(i64::MIN, 500, i64::MIN + 10, 1000),
+                m1(i64::MAX - 10, 500, i64::MAX, 1000),
             ],
+            Some(s),
         ),
         (
             vec![
                 m1(i64::MIN, 0, i64::MIN + 10, 500),
                 m1(i64::MAX - 10, 0, i64::MAX, 500),
             ],
-            vec![m1(i64::MIN, 0, i64::MAX, 1000)],
+            vec![m1(i64::MIN, 500, i64::MAX, 1000)],
+            Some(s),
         ),
         // A move past the reach.
         (
             vec![m1(0, reach, 500, reach + 500)],
             vec![m1(0, -reach, 500, 0)],
+            None,
         ),
     ];
     let turned = |shapes: &[Shape]| -> Vec<Shape> {
@@ -660,26 +676,17 @@ fn the_search_across_asks_what_reading_every_pair_asks_at_the_edges() {
             .collect()
     };
     let none = |_: usize, _: usize| false;
-    let mut refused = 0;
-    for (k, (first, second)) in cases.iter().enumerate() {
+    for (k, (first, second, asked)) in cases.iter().enumerate() {
         for up in [true, false] {
             let (first, second) = if up {
-                (turned(first), turned(second))
-            } else {
                 (first.clone(), second.clone())
+            } else {
+                (turned(first), turned(second))
             };
             let found = apart(&tech, least, &first, &second, up, &none);
             let every = apart_every_pair(&tech, least, &first, &second, up, &none);
             assert_eq!(found, every, "case {k} up {up}");
-            refused += usize::from(found.is_err());
+            assert_eq!(found.ok(), *asked, "case {k} up {up}");
         }
     }
-    // Side by side, the first four ask nothing at the space and a nm a nm
-    // nearer.
-    let side = |first: &[Shape], second: &[Shape]| {
-        apart(&tech, least, first, second, false, &none).expect("apart")
-    };
-    assert_eq!(side(&cases[0].0, &cases[0].1), 0);
-    assert_eq!(side(&cases[1].0, &cases[1].1), 1);
-    assert!(refused >= 1, "{refused} refused");
 }
