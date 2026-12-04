@@ -204,7 +204,7 @@ def main(argv: Sequence[str]) -> int:
     extraction = extraction_pb2.Extraction.FromString(
         Path(args.extraction).read_bytes()
     )
-    original = extracted.of_extraction(schematic, extraction, lvs, pdk)
+    original = extracted.of_extraction(schematic, extraction, lvs, pdk).block
     dut, _, _, _ = derived(original, pdk, params.cc_multiplier)
     found = under_test(params, requirements, schematic, dut, pdk, estimated)
     Path(args.out).write_bytes(found.SerializeToString(deterministic=True))

@@ -3,11 +3,12 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
@@ -37,24 +38,102 @@ py_proto_library(
     deps = [":config_proto"],
 )
 
+# The toolbox's parasitic extraction in Rust, which replaced extraction.py
+# (docs/proposals/done/layout_in_rust.md, step 11c): the flattening of the
+# layout's GDS that Magic reads, the same bytes as extraction.py's `_flat`
+# wrote with gdstk (flat.rs), and the extraction (extract.rs), the same
+# netlist as extraction.py's but its diffusions, whose marks are the fields
+# of the extraction's typed result. It moved here from ledare/layout/extraction
+# when the symmetry check no longer linked it (proposals/pdk_packages.md,
+# step 3).
+rust_library(
+    name = "extraction",
+    srcs = [
+        "diffusions.rs",
+        "diffusions_tests.rs",
+        "extract.rs",
+        "extract_tests.rs",
+        "extraction.rs",
+        "flat.rs",
+        "flat_tests.rs",
+        "floating.rs",
+        "named.rs",
+        "python_cases_tests.rs",
+        "readers.rs",
+        "regions.rs",
+    ],
+    crate_root = "extraction.rs",
+    edition = RUST_EDITION,
+    deps = [
+        "//ledare:literals_rust",
+        "//ledare:python_format_rust",
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:external_spice_rust",
+        "//ledare/circuit:net_names_rust",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:eda_rust",
+        "//ledare/layout/devices:turned_rust",
+        "//ledare/layout/gds",
+        "//ledare/layout/gds:gdstk_held",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "//third_party/cpython:math",
+        "@crates//:sha2",
+    ],
+)
+
+rust_test(
+    name = "extraction_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":extraction",
+    # Each PDK's descriptor and Magic's extraction rules of it, which the
+    # device records' classes are held to (readers.rs's `device_problem`),
+    # and the Python's recorded cases (python_cases_tests.rs).
+    data = [
+        "testdata/python_strips.binpb",
+        ":python_cases",
+    ] + [PDK_TARGETS[pdk].descriptor_binpb for pdk in PDKS] + [
+        PDK_TARGETS[pdk].magic_extraction
+        for pdk in PDKS
+    ],
+    edition = RUST_EDITION,
+    env = {
+        pdk.upper(): "$(rlocationpath %s)" % PDK_TARGETS[pdk].descriptor_binpb
+        for pdk in PDKS
+    } | {
+        "PYTHON_CASES": "$(rlocationpath :python_cases)",
+        "PYTHON_STRIPS": "$(rlocationpath testdata/python_strips.binpb)",
+    } | {
+        pdk.upper() + "_MAGIC": "$(rlocationpaths %s)" % PDK_TARGETS[pdk].magic_extraction
+        for pdk in PDKS
+    },
+    deps = [
+        ":python_cases_rust_proto",
+        "//ledare/circuit:extraction_cards_rust",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # The toolbox's parasitic extraction, which a PDK's `magic_extraction` tool
 # names and the layout's extraction action runs (`LedareExtract`), and a
-# sweep and the tests as a process (ledare/layout/extraction_check.py): its
-# steps (extract.rs) of the crate ledare/layout/extraction's, which stays
-# there, unedited, while the symmetry check links it, and the card writer of
-# the extraction's typed result (ledare/circuit/extraction_cards.rs). Its
-# action passes the PDK's descriptor, its root, its extraction tool's
-# configuration and the files that the tool names as inputs.
+# sweep and the tests as a process (ledare/layout/extraction_check.py): the
+# crate `extraction`'s steps (extract.rs), and the card writer of the
+# extraction's typed result (ledare/circuit/extraction_cards.rs). Its action
+# passes the PDK's descriptor, its root, its extraction tool's configuration
+# and the files that the tool names as inputs.
 rust_binary(
     name = "extract_program",
-    srcs = [
-        "extract.rs",
-        "extract_main.rs",
-    ],
-    crate_root = "extract_main.rs",
+    srcs = ["extract_main.rs"],
     edition = RUST_EDITION,
     deps = [
         ":config_rust_proto",
+        ":extraction",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
@@ -64,7 +143,6 @@ rust_binary(
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:eda_rust",
         "//ledare/layout/devices:turned_rust",
-        "//ledare/layout/extraction",
         "//ledare/layout/gds",
         "//ledare/pdk:manifest_rust",
         "//ledare/pdk:pdk_rust_proto",
@@ -96,18 +174,46 @@ rust_test(
     },
 )
 
-# The card writer's marks, which the program writes, against the crate
-# ledare/layout/extraction's, whose readers the symmetry check reads them by
-# while the crate stays there unedited.
-rust_test(
-    name = "marks_agreement_test",
-    size = "small",
-    srcs = ["marks_agreement_test.rs"],
+# Each transistor's diffusion of a layout, as the crate figures it, for the
+# test that holds it to the fingers' SA and SB
+# (//ledare/layout:extraction_fingers_test).
+rust_binary(
+    name = "diffusion_probe",
+    srcs = ["diffusion_probe.rs"],
     edition = RUST_EDITION,
     deps = [
-        "//ledare/circuit:extraction_cards_rust",
-        "//ledare/layout/extraction",
+        ":extraction",
+        "//ledare:literals_rust",
+        "//ledare:python_format_rust",
+        "//ledare/layout/gds",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
     ],
+)
+
+# What extraction.py and floating.py gave of each input that their tests
+# and the parities' fixtures fed them, recorded from the live Python before
+# step 11d-2b deleted it (testdata/python_cases.txtpb's header says where
+# and how), which the crate's tests hold the Rust to (python_cases_tests.rs).
+proto_library(
+    name = "python_cases_proto",
+    testonly = True,
+    srcs = ["python_cases.proto"],
+)
+
+buffa_rust_library(
+    name = "python_cases_rust_proto",
+    testonly = True,
+    proto = ":python_cases_proto",
+)
+
+binary_proto(
+    name = "python_cases",
+    testonly = True,
+    src = "testdata/python_cases.txtpb",
+    out = "python_cases.binpb",
+    message = "ledare.toolbox.extraction.PythonCases",
+    proto = ":python_cases_proto",
 )
 
 # The descriptor's fields of the parasitic extraction's Magic rc file,

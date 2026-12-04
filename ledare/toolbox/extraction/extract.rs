@@ -1,38 +1,73 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The extraction that the toolbox's program runs: a layout extracted with
-//! its parasitics, flat, with the net names of its schematic, step by step
-//! as the crate ledare/layout/extraction's extract.rs extracts it, each
-//! refusal Python's, of the crate's steps: the GDS flattened (`flat`) and
-//! extracted by Magic with resistance, with the rc file of the extraction
-//! tool's configuration (`Tools::rc`), Magic's netlist parsed by the grammar
-//! of external SPICE, its transistors' points and its MIM capacitors' plates
-//! read (`readers`), a copy with every net labelled extracted again, the
-//! diodes in the netlists' units (`in_netlist_units`), the floating fill
-//! taken out (`floating`), the nets named (`named`) and checked against the
-//! schematic (`net_names::check`), the turned MIM capacitors swapped back
-//! (`turned::intended`), each transistor's diffusion figured of the flat
-//! layout (`diffusions`), and what else it found (`Found`), which the
-//! program writes as the marks of its message's fields.
-//!
-//! The crate's own `extract_parasitics`, which reads the descriptor's rc
-//! file and writes the text with its marks, stays as it is, unrun, until
-//! the crate moves here (proposals/pdk_packages.md, step 3): the symmetry
-//! check's programs link the crate, and any edit of its code, a function
-//! that they never call included, changes their bytes, which every block's
-//! symmetry planning and readings would run again for.
+//! A layout extracted with its parasitics, flat, with the net names of its
+//! schematic, as the toolbox's extraction program runs it, step by step in
+//! extraction.py's order, each refusal Python's (its docstring said why each
+//! step): the GDS flattened (`flat`) and extracted by Magic with resistance,
+//! with the rc file of the extraction tool's configuration (`Tools::rc`),
+//! Magic's netlist parsed by the grammar of external SPICE, its transistors'
+//! points and its MIM capacitors' plates read (`readers`), a copy with every
+//! net labelled extracted again, the diodes in the netlists' units
+//! (`in_netlist_units`), the floating fill taken out (`floating`), the nets
+//! named (`named`) and checked against the schematic (`net_names::check`),
+//! the turned MIM capacitors swapped back (`turned::intended`), each
+//! transistor's diffusion figured of the flat layout (`diffusions`), and what
+//! else it found (`Found`), which the program writes as the fields of the
+//! extraction's typed result, and its text by the card writer
+//! (ledare/circuit/extraction_cards.rs).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use eda::ToolError;
+use circuit_rust_proto::ledare::{Device, Package};
+use eda::{Failure, ToolError};
 use external_spice::{Item, Spice};
-use extraction::extract::{Schematic, Stop, in_netlist_units, stated_exclusions};
-use extraction::{diffusions, flat, floating, named, readers};
-use net_names::{Card, NAMES_ERROR};
+use net_names::{Card, NAMES_ERROR, Raised};
 use pdk_rust_proto::ledare::Pdk;
 use sha2::{Digest, Sha256};
+
+use crate::{diffusions, flat, floating, named, readers};
+
+/// Why the extraction failed: a tool, eda.py's ToolError, or what Python
+/// raised, the class by its traceback's name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Stop {
+    Tool(String),
+    Raised(String, String),
+}
+
+impl From<Raised> for Stop {
+    fn from(raised: Raised) -> Stop {
+        Stop::Raised(raised.class, raised.words)
+    }
+}
+
+impl From<eda::Raised> for Stop {
+    fn from(raised: eda::Raised) -> Stop {
+        Stop::Raised(raised.class.to_string(), raised.words)
+    }
+}
+
+impl From<Failure> for Stop {
+    fn from(failure: Failure) -> Stop {
+        match failure {
+            Failure::Tool(ToolError(words)) => Stop::Tool(words),
+            Failure::Raised(raised) => Stop::from(raised),
+        }
+    }
+}
+
+impl From<flat::Failure> for Stop {
+    fn from(failure: flat::Failure) -> Stop {
+        match failure {
+            flat::Failure::Tool(words) => Stop::Tool(words),
+            flat::Failure::Raised(raised) => Stop::from(raised),
+            flat::Failure::Refused(words) => Stop::Raised("refused".to_string(), words),
+            flat::Failure::Touching(words) => Stop::Tool(words),
+        }
+    }
+}
 
 fn value_error(words: String) -> Stop {
     Stop::Raised("ValueError".to_string(), words)
@@ -52,6 +87,15 @@ pub struct Tools {
     /// extraction, where it has one (decisions/signoff.md, "The parasitic
     /// extraction reads a copy of a PDK's Magic tech file, ...").
     pub rc: String,
+}
+
+/// What the extraction checks the netlist's names against: the schematic
+/// that the layout is of, the dummies that its cells report, by module, and
+/// the top plates of its MIM capacitors that stand turned a quarter.
+pub struct Schematic<'a> {
+    pub package: Option<&'a Package>,
+    pub dummies: HashMap<String, Vec<Device>>,
+    pub turned: Vec<turned::Box4>,
 }
 
 /// What else the extraction found, beside its netlist, which the program
@@ -195,6 +239,94 @@ fn text(path: &Path) -> Result<String, Stop> {
     Ok(eda::read_text(path)?)
 }
 
+/// `spice`, a netlist that Magic extracted with its parasitics, parsed,
+/// with each diode's area and perimeter divided by what Magic multiplies
+/// them by beyond the netlists' units (eda.py's `extracted_in_netlist_units`):
+/// each a number as ngspice reads a parameter, divided, and written as
+/// Python's repr writes it; a card of a cell whose class has neither factor
+/// past 1, or that lacks its area or its perimeter, as it is.
+///
+/// # Errors
+///
+/// What Python raised of a card without its parts or a value that isn't a
+/// number.
+pub fn in_netlist_units(spice: &Spice, pdk: &Pdk) -> Result<Spice, Raised> {
+    let mut classes = HashMap::new();
+    for class in &pdk.diode_classes {
+        let given = &class.spice;
+        // Each factor below 1 refused, whatever the other: the descriptor's
+        // rules refuse it, and Python divided by it, 0 a ZeroDivisionError.
+        for (what, factor) in [
+            ("area", given.extracted_area_factor),
+            ("perimeter", given.extracted_perimeter_factor),
+        ] {
+            if factor < 1 {
+                return Err(Raised::new(
+                    "refused",
+                    format!(
+                        "the diode class of {} has an extracted {what} factor of {factor}, where \
+                         it is 1 at least",
+                        class.cell
+                    ),
+                ));
+            }
+        }
+        if given.extracted_area_factor > 1 || given.extracted_perimeter_factor > 1 {
+            classes.insert(class.cell.as_str(), &**given);
+        }
+    }
+    let mut body = Vec::with_capacity(spice.body.len());
+    for item in &spice.body {
+        let Item::Card(card) = item else {
+            body.push(item.clone());
+            continue;
+        };
+        let given = if "XD".contains(Card::kind(card)?) {
+            classes.get(Card::value(card)?)
+        } else {
+            None
+        };
+        let Some(given) = given else {
+            body.push(item.clone());
+            continue;
+        };
+        // `{area: its factor, perimeter: its factor}`, the perimeter's where
+        // both are one name.
+        let mut factors: HashMap<&str, i64> = HashMap::new();
+        factors.insert(&given.area, given.extracted_area_factor);
+        factors.insert(&given.perimeter, given.extracted_perimeter_factor);
+        let values = card.parameters();
+        let value_of = |name: &str| values.iter().find(|(known, _)| *known == name).map(|p| p.1);
+        if value_of(&given.area).is_none() || value_of(&given.perimeter).is_none() {
+            body.push(item.clone());
+            continue;
+        }
+        let mut words = Vec::with_capacity(card.words.len());
+        for word in &card.words {
+            let name = word.split_once('=').map_or(word.as_str(), |(name, _)| name);
+            match (factors.get(name), value_of(name)) {
+                (Some(&factor), Some(value)) => {
+                    let divided = net_names::number(value, 0)? / factor as f64;
+                    words.push(format!("{name}={}", ledare_literals::float(divided)));
+                }
+                // A word of a factor's name that no parameter gives: the
+                // KeyError of `values[name]`.
+                (Some(_), None) => {
+                    return Err(Raised::new("KeyError", ledare_literals::quoted(name)));
+                }
+                _ => words.push(word.clone()),
+            }
+        }
+        let mut card = card.clone();
+        card.words = words;
+        body.push(Item::Card(card));
+    }
+    Ok(Spice {
+        body,
+        ..spice.clone()
+    })
+}
+
 /// The cells that Magic extracts devices of `pdk` as, where they differ
 /// from the schematic's, and the schematic's (eda.py's `extracted_cells`).
 fn extracted_cells(pdk: &Pdk) -> HashMap<String, String> {
@@ -202,6 +334,120 @@ fn extracted_cells(pdk: &Pdk) -> HashMap<String, String> {
         .filter(|c| !c.extracted_cell.is_empty())
         .map(|c| (c.extracted_cell.clone(), c.cell.clone()))
         .collect()
+}
+
+/// How many areas the cells of the GDS `bytes`, the block's own and its
+/// blocks', state fill-sensitive, each where it lands (extraction.py's
+/// `_stated_exclusions`): each cell's shapes on the first of the PDK's
+/// stated exclusions' layers, times the ways that it is placed from the
+/// top, each reference once whatever its array, counted down the
+/// hierarchy, not walked path by path.
+///
+/// # Errors
+///
+/// What the crate `gds` doesn't read, a GDS of other than one top cell, as
+/// Python refused to unpack it, and a count past 64 bits, which Python's
+/// ints would have held.
+pub fn stated_exclusions(bytes: &[u8], pdk: &Pdk) -> Result<u64, Stop> {
+    let rules = &pdk.layout;
+    let names: HashSet<&str> = rules
+        .stated_fill_exclusions
+        .iter()
+        .take(1)
+        .map(String::as_str)
+        .collect();
+    let layers: HashSet<(i32, i32)> = (rules.layers.iter())
+        .filter(|layer| names.contains(layer.name.as_str()))
+        .map(|layer| (layer.gds.layer, layer.gds.datatype))
+        .collect();
+    let library =
+        gds::read(bytes).map_err(|error| Stop::Raised("refused".to_string(), error.to_string()))?;
+    let tops = library.tops();
+    let [top] = tops[..] else {
+        return Err(value_error(if tops.len() > 1 {
+            "too many values to unpack (expected 1)".to_string()
+        } else {
+            "not enough values to unpack (expected 1, got 0)".to_string()
+        }));
+    };
+    let indices = library.indices();
+    let structures = &library.structures;
+    // The cells under the top, each after every cell that places it, by a
+    // walk of the hierarchy's own; and how many ways each is placed.
+    let mut order: Vec<usize> = Vec::new();
+    let mut state: HashMap<usize, bool> = HashMap::new();
+    let root = indices[top.name.as_str()];
+    let children = |at: usize| -> Vec<usize> {
+        (structures[at].elements.iter())
+            .filter_map(|e| match &e.kind {
+                gds::ElementKind::Reference(r) => indices.get(r.structure.as_str()).copied(),
+                _ => None,
+            })
+            .collect()
+    };
+    let mut stack: Vec<(usize, Vec<usize>, usize)> = vec![(root, children(root), 0)];
+    state.insert(root, true);
+    while let Some((at, placed, next)) = stack.last_mut() {
+        let Some(&child) = placed.get(*next) else {
+            state.insert(*at, false);
+            order.push(*at);
+            stack.pop();
+            continue;
+        };
+        *next += 1;
+        match state.get(&child) {
+            Some(true) => {
+                return Err(Stop::Raised(
+                    "RecursionError".to_string(),
+                    "maximum recursion depth exceeded".to_string(),
+                ));
+            }
+            Some(false) => {}
+            None => {
+                state.insert(child, true);
+                stack.push((child, children(child), 0));
+            }
+        }
+    }
+    order.reverse();
+    let mut ways: HashMap<usize, u64> = HashMap::from([(root, 1)]);
+    for &at in &order {
+        let mine = ways.get(&at).copied().unwrap_or(0);
+        for child in children(at) {
+            let held = ways.entry(child).or_insert(0);
+            *held = held.checked_add(mine).ok_or_else(|| {
+                Stop::Raised("refused".to_string(), "a count past 64 bits".to_string())
+            })?;
+        }
+    }
+    let suffix = "_fill";
+    let mut count: u64 = 0;
+    for &at in &order {
+        let cell = &structures[at];
+        let polygons = (cell.elements.iter()).filter_map(|e| match &e.kind {
+            gds::ElementKind::Boundary(b) => Some((b.layer, b.datatype)),
+            gds::ElementKind::Box(b) => Some((b.layer, b.box_type)),
+            _ => None,
+        });
+        if cell.name.ends_with(suffix) {
+            continue;
+        }
+        let own = polygons
+            .filter(|&(l, d)| layers.contains(&(i32::from(l), i32::from(d))))
+            .count() as u64;
+        let placed = if at == root {
+            1
+        } else {
+            ways.get(&at).copied().unwrap_or(0)
+        };
+        count = own
+            .checked_mul(placed)
+            .and_then(|n| count.checked_add(n))
+            .ok_or_else(|| {
+                Stop::Raised("refused".to_string(), "a count past 64 bits".to_string())
+            })?;
+    }
+    Ok(count)
 }
 
 /// The pins of `spice`'s subcircuit that no element uses (extraction.py's
@@ -533,4 +779,24 @@ fn intended(
         body,
         ..spice.clone()
     })
+}
+
+/// The dummies that the cells of `cells` report, by module, as
+/// reported_dummies.py's `of_library` gave them: of cells of one name,
+/// the last's dummies.
+#[must_use]
+pub fn reported_dummies(cells: &cell_rust_proto::ledare::Library) -> HashMap<String, Vec<Device>> {
+    let mut found: BTreeMap<usize, (String, Vec<Device>)> = BTreeMap::new();
+    let mut at: HashMap<&str, usize> = HashMap::new();
+    for (k, cell) in cells.cells.iter().enumerate() {
+        let Some(cell_rust_proto::ledare::cell::Body::Geometry(geometry)) = &cell.body else {
+            continue;
+        };
+        if geometry.dummies.is_empty() {
+            continue;
+        }
+        let place = *at.entry(cell.name.as_str()).or_insert(k);
+        found.insert(place, (cell.name.clone(), geometry.dummies.clone()));
+    }
+    found.into_values().collect()
 }

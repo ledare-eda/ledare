@@ -398,7 +398,14 @@ writes a typed result, ..."), and its readers read it
   module and in the schematic's order of its ports, as it renamed the
   extraction's text before, and parsed by the grammar with the PDK's vocabulary,
   which refuses what it refused. It carries the message beside the module, in
-  its fixture (`compile.Annotated.extraction`).
+  its fixture (`compile.Annotated.extraction`). It reads its fingers' places and
+  units, the fingers that Ledare's estimate of a finger's stress shifts, its
+  wiring's coupling and what its netlist rests on of the message
+  (`extracted.Extracted`; ledare/spec/dut/block.py and dut.py): of its cards,
+  those that the grammar parses of the card writer's text, renamed to the
+  module, and of its fields, the devices' points, the estimated squares and the
+  own fill, in place of the module's text and its marks. A block made of text, a
+  script's, a test's or a fixture's (`extracted.block`), is read of its text.
 - The deck compiler takes an extracted module's cards of the message, the card
   writer's netlist of it renamed alike (ledare/sim/compile/extracted.rs). It
   refuses a fixture whose extraction's pins aren't the module's ports, before it

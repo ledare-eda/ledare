@@ -1986,7 +1986,7 @@ datatype before Magic reads the GDS, and drops the fill's marks
 (`FillLayer.extracted_as`; the dummy diffusion is the substrate, and the dummy
 poly over it is left out), refusing first a square that touches a drawn shape of
 its conductor (the next entry). Each square is then a node that only capacitors
-touch, which ledare/layout/extraction/floating.rs takes out of the netlist: a
+touch, which ledare/toolbox/extraction/floating.rs takes out of the netlist: a
 charge-neutral conductor f leaves C_if·C_jf/ΣC_f between each two of its
 neighbours i and j, the Schur complement of the capacitance matrix, exact in any
 order of elimination, which it takes the node with fewest neighbours first, so
@@ -2040,7 +2040,7 @@ coupling to).
 the conductor that it reads the square as.** It checks the flattened geometry,
 each point as it is written, before the fill moves onto the drawn datatypes,
 after which a square and a wire are one conductor that nothing can tell apart
-(ledare/layout/extraction/flat.rs's `touching`, `FillLayers::apart`): a closed
+(ledare/toolbox/extraction/flat.rs's `touching`, `FillLayers::apart`): a closed
 square that shares a point with a closed shape, along an edge, at a corner,
 across one or inside it, in integers, the shapes found in buckets of their
 boxes. Its words name the GDS, the square's layer and box, the conductor by its
@@ -2104,40 +2104,45 @@ the message can't hold as it is, and writes the text from the message alone
 message in the output group `extraction` and as
 `LedareExtractionInfo.extraction`, and keeps the text as the target's file, of
 the same bytes as before, for the readers that read it still, scripts, tests and
-fixtures, until they read the message too. The block under test, the deck
-compiler, the runner's probe walk and the symmetry check read the message
+fixtures, until they read the message too. The block under test, its places,
+units, coupling and what its netlist rests on included, the deck compiler, the
+runner's probe walk and the symmetry check read the message
 (netlists_and_simulation.md, "Code that reads an extracted netlist reads its
 typed result, ..."). framework_tests/private's `extraction_message_test` holds
 every block's text to the text that the card writer writes of its message, byte
 for byte, and to the message's cards, lines and all, as the grammar parses them.
-The program's steps are the toolbox's (ledare/toolbox/extraction/extract.rs), of
-the crate ledare/layout/extraction's, whose own `extract_parasitics` stays
-unedited and unrun until the crate moves to the toolbox: the symmetry check's
-programs link the crate, and LLD keeps the exception tables of the functions
-that `--gc-sections` drops, so an edit of any function of the crate, one that
-they never call included, changes their bytes (editing extract.rs alone moved
-`plan_rust`'s `.gcc_except_table` by 92 bytes), which reruns every block's
-symmetry planning and readings. *Rejected:* a message of the typed fields alone,
-the text's frame left to the text (the symmetry check's readings record the
-parsed netlist whole, its head, lines and end comments, so a reader of the
-message couldn't keep their bytes); the message parsed back from the text (the
-text would be its source, not its copy); reading Magic's `.ext` files into the
-message, past its SPICE (a port of Magic's reader and ext2spice, where Ledare
-writes its own message over the grammar that it reads Magic's netlist by); the
-format in `ledare/toolbox` (framework code reads it, as DrcReport stays the
-framework's); a node's name read as the schematic's path (the proposal's
-decision 26); values as floats (a deck would write other digits); editing the
-crate's `extract_parasitics` in place (above).
+The program's steps are one pipeline, the toolbox crate's
+(ledare/toolbox/extraction, `extract.rs`). The crate was
+ledare/layout/extraction and kept an unrun copy of the steps and of the marks'
+writers until the symmetry check read the message and no longer linked it: LLD
+keeps the exception tables of the functions that `--gc-sections` drops, so an
+edit of any function of a crate that a program links, one that it never calls
+included, changes the program's bytes (editing extract.rs alone moved
+`plan_rust`'s `.gcc_except_table` by 92 bytes), which reran every block's
+symmetry planning and readings. Then the crate moved to the toolbox, the copy
+and the writers went, and only the extraction's program, its tests and probes
+link it. *Rejected:* a message of the typed fields alone, the text's frame left
+to the text (the symmetry check's readings record the parsed netlist whole, its
+head, lines and end comments, so a reader of the message couldn't keep their
+bytes); the message parsed back from the text (the text would be its source, not
+its copy); reading Magic's `.ext` files into the message, past its SPICE (a port
+of Magic's reader and ext2spice, where Ledare writes its own message over the
+grammar that it reads Magic's netlist by); the format in `ledare/toolbox`
+(framework code reads it, as DrcReport stays the framework's); a node's name
+read as the schematic's path (the proposal's decision 26); values as floats (a
+deck would write other digits); editing the crate while the symmetry check
+linked it (above).
 
-**An extracted netlist's marks live apart from the EDA tool runners, as fields
-of the extraction's message.** `layout/extracted_marks.py` owns the comment
-prefixes' readers of the text, `extracted_from`, `naming_error` and
-`device_points`. The extraction's program writes the marks of its message's
-fields, by the card writer (ledare/circuit/extraction_cards.rs's `marks`), as
-the text's first lines; layout/extraction/marks.rs keeps the readers that the
-symmetry check links, and its own copy of the writers, which
-`//ledare/toolbox/extraction:marks_agreement_test` holds to the card writer's,
-until the crate moves to the toolbox; `extracted.py` and `places.py` read them
+**An extracted netlist's marks are fields of the extraction's message, and their
+text's readers live apart from the EDA tool runners.** The extraction's program
+writes the marks of its message's fields, by the card writer
+(ledare/circuit/extraction_cards.rs's `marks`), as the text's first lines. The
+block under test (`extracted.of_extraction`) and the symmetry check read the
+fields. `layout/extracted_marks.py` owns the comment prefixes' readers of the
+text, `extracted_from`, `naming_error`, `device_points`, `estimated_squares` and
+`own_fill`, for a block made of text, a script's, a test's or a fixture's, and
+the symmetry check's fixtures read the names check's lines by
+`calibration_files::naming_error`. `extracted.py` and `places.py` read them
 without importing eda.py, so an edit of how DRC, LVS or extraction runs doesn't
 rerun the spec checks' planning and reports when the extracted netlist and LVS
 report stay the same. `//ledare/spec:extracted_marks_imports_test` holds that
@@ -2161,9 +2166,9 @@ capacitors' sizes; LVS's first action
 (`ledare/toolbox/lvs/reference_netlist.rs`) writes the reference netlist that
 LVS compares the layout with from the drawn circuit exposed on
 `LedareLayoutInfo`; the extraction's program
-(`toolbox/extraction/extract_main.rs`, of the crate `layout/extraction`'s steps)
-flattens the GDS, extracts it with parasitics, running Magic by `eda.rs`, and
-names its nets; `toolbox/lvs/lvs_check.py` runs LVS's program as a process
+(`toolbox/extraction/extract_main.rs`, of the crate `toolbox/extraction`'s
+steps) flattens the GDS, extracts it with parasitics, running Magic by `eda.rs`,
+and names its nets; `toolbox/lvs/lvs_check.py` runs LVS's program as a process
 (`lvs_report`), and `layout/extraction_check.py` the extraction's
 (`extract_parasitics`); and `verified.py` runs both (`extract_verified`) with
 the schematic, the SPICE writer and the dummies, which neither action uses. The
@@ -2894,7 +2899,7 @@ channel ends it, as a finger's does); metres on every PDK (above).
 **The diffusions' figures read the flat layout's booleans exactly, by slabs of
 intervals of Ledare's own, which refuse a shape that isn't rectilinear and read
 a hole as the shapes have it.** The figures (`_diffusions`, now
-ledare/layout/extraction/diffusions.rs) read gdstk's booleans of the diffusion,
+ledare/toolbox/extraction/diffusions.rs) read gdstk's booleans of the diffusion,
 poly, tap and contact shapes: a union, an intersection, a difference, and their
 polygons. Every such shape of the 217 flattened layouts is rectilinear on whole
 nm, 316 of gf180mcuD's gates with their pads not rectangles (proposals/done/

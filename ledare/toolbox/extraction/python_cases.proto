@@ -9,7 +9,7 @@
 
 syntax = "proto3";
 
-package ledare.layout.extraction;
+package ledare.toolbox.extraction;
 
 message PythonCases {
   repeated DiffusionCase diffusions = 1;

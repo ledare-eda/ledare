@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """extracted_marks.py's readers held to what the extraction writes in Rust
-(layout/extraction/marks.rs), field for field: each mark written by
-//ledare/layout/extraction:marks_lines of fields that the test chooses, and
+(circuit/extraction_cards.rs's `marks`), field for field: each mark written
+by //ledare/layout:marks_lines of fields that the test chooses, and
 read back by its reader, with no binding; and the two marks that
 extracted_marks.py's `own_fill_line` and `estimated_squares_line` wrote
 too, until deletion F, as the lines that they wrote."""
@@ -18,7 +18,7 @@ from python.runfiles import runfiles
 from ledare.layout import extracted_marks as marks
 from ledare.runfiles import own_path
 
-PROGRAM = own_path("ledare/layout/extraction/marks_lines")
+PROGRAM = own_path("ledare/layout/marks_lines")
 
 
 def _written(*options: str) -> str:

@@ -189,8 +189,49 @@ fn an_extractions_naming_problem_of_several_lines() {
         Some("net a is missing\nnet b is missing")
     );
     assert_eq!(
-        extraction::marks::naming_error(&text).as_deref(),
+        calibration_files::naming_error(&text).as_deref(),
         problem.as_deref()
     );
     assert_eq!(found, Some(unnamed("net a is missing\nnet b is missing\n")));
+}
+
+/// Replaces extracted_marks_test.py's
+/// `test_naming_problem_keeps_all_its_lines`, of a fixture's text: every
+/// line of the problem, in order, without its mark, whatever marks lie
+/// between; a mark on the first line is the GDS's line's place, not the
+/// problem's.
+#[test]
+fn a_naming_problem_keeps_all_its_lines() {
+    assert_eq!(
+        calibration_files::naming_error(
+            "* ledare: extracted from the GDS with sha256 123\n\
+             * ledare: not named as the schematic: net a is missing\n\
+             * ledare: device X4 at -9820 17420\n\
+             * ledare: not named as the schematic: net b is missing\n\
+             .subckt cell a b\n"
+        ),
+        Some("net a is missing\nnet b is missing".to_string())
+    );
+    assert_eq!(
+        calibration_files::naming_error(
+            "* ledare: not named as the schematic: on the first line\r\n\
+             * ledare: not named as the schematic: after a CRLF\r\n\
+             * ledare: not named as the schematic: \n"
+        ),
+        Some("after a CRLF\n".to_string())
+    );
+}
+
+/// Replaces extracted_marks_test.py's `test_unmarked_netlists`, of the
+/// naming problem: none where no line after the first is marked.
+#[test]
+fn an_unmarked_netlist_has_no_naming_problem() {
+    for spice in [
+        "",
+        ".subckt cell a y\nR0 a y 1k\n.ends\n",
+        "* ledare: not named as the schematic: net a is missing\n.subckt cell a\n",
+        "* ledare: extracted\n  * ledare: not named as the schematic: indented\n",
+    ] {
+        assert_eq!(calibration_files::naming_error(spice), None, "{spice:?}");
+    }
 }

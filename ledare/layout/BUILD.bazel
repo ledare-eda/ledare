@@ -5,7 +5,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:parallel.bzl", "parallel_py_test")
@@ -1098,7 +1098,7 @@ py_test(
     name = "extraction_fingers_test",
     size = "small",
     srcs = ["extraction_fingers_test.py"],
-    data = ["//ledare/layout/extraction:diffusion_probe"],
+    data = ["//ledare/toolbox/extraction:diffusion_probe"],
     python_version = PYTHON_VERSION,
     deps = [
         ":cells",
@@ -2375,13 +2375,24 @@ py_test(
     ],
 )
 
+# An extracted netlist's marks as the extraction writes them, by the card
+# writer's writers, of the fields given, for the test that holds
+# extracted_marks.py's readers to read them back (extracted_marks_rust_test).
+rust_binary(
+    name = "marks_lines",
+    testonly = True,
+    srcs = ["marks_lines.rs"],
+    edition = RUST_EDITION,
+    deps = ["//ledare/circuit:extraction_cards_rust"],
+)
+
 # extracted_marks.py's readers held to what the extraction writes in Rust,
 # field for field, with no binding.
 py_test(
     name = "extracted_marks_rust_test",
     size = "small",
     srcs = ["extracted_marks_rust_test.py"],
-    data = ["//ledare/layout/extraction:marks_lines"],
+    data = [":marks_lines"],
     python_version = PYTHON_VERSION,
     deps = [
         ":extracted_marks",

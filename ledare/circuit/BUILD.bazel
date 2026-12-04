@@ -92,10 +92,8 @@ rust_library(
     crate_name = "net_names",
     crate_root = "net_names.rs",
     edition = RUST_EDITION,
-    # Its readers alone: the symmetry check and the extraction, the crate's
-    # and the toolbox's program's.
+    # Its readers alone: the symmetry check and the toolbox's extraction.
     visibility = [
-        "//ledare/layout/extraction:__pkg__",
         "//ledare/signoff/symmetry:__pkg__",
         "//ledare/toolbox/extraction:__pkg__",
     ],

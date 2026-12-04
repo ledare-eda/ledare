@@ -7,7 +7,7 @@
 
 # The Python extraction's recorded cases keep a case a line for review, as
 # they were recorded (the file's header says where and how).
-ledare/layout/extraction/testdata/python_cases.txtpb rules-lint-ignored
+ledare/toolbox/extraction/testdata/python_cases.txtpb rules-lint-ignored
 
 # DRC coverage documents are generated and checked against their generator.
 third_party/drc/*/coverage.md rules-lint-ignored

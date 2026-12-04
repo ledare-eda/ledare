@@ -35,6 +35,7 @@ from ledare.circuit import canonical, circuit_pb2, external_spice
 from ledare.layout import cell_pb2, child_cells, extracted_marks, places
 from ledare.layout.cell import Cell, from_library
 from ledare.layout.child_cells import ChildLayout, Drawer
+from ledare.layout.extracted import Extracted
 from ledare.layout.fingers import FingerError
 from ledare.pdk import estimate_part_pb2, stress_estimates
 from ledare.pdk import estimates as estimates_lib
@@ -332,6 +333,7 @@ def record_resting(
     stressed: Sequence[estimate_part_pb2.EstimatePart] = (),
     declined: Collection[str] = (),
     overrides: Mapping[str, float] = {},
+    extracted: Extracted | None = None,
 ) -> None:
     """Records in `report` what `dut`'s netlist on `pdk` rests on that the
     PDK doesn't publish, or leaves out of what its models read
@@ -348,28 +350,27 @@ def record_resting(
     schematic's with transistors, the stress of the diffusion's length on a
     PDK whose models have it, or each of `stressed` that the block doesn't
     decline, as a schematic's fingers have no SA and SB. Each shard of a
-    check records it alike."""
+    check records it alike. Of a block of an extraction's typed result, the
+    counts are `extracted`'s, the message's fields, in place of the marks
+    of `dut`'s module's text, and its cards too (`stress_uses`)."""
     del report.resting[:]
     mosfets = _has_mosfets(dut)
     if report.netlist == spec_report_pb2.SpecReport.EXTRACTED:
         module = dut.module
-        counted = (
-            extracted_marks.estimated_squares(module.external_spice.spice)
-            if module.HasField("external_spice")
-            else None
-        )
+        counted: extracted_marks.EstimatedSquares | None = None
+        filled: extracted_marks.OwnFill | None = None
+        if extracted is not None:
+            counted, filled = extracted.estimated_squares, extracted.own_fill
+        elif module.HasField("external_spice"):
+            counted = extracted_marks.estimated_squares(module.external_spice.spice)
+            filled = extracted_marks.own_fill(module.external_spice.spice)
         if counted is not None and counted.estimated:
             report.resting.append(estimated_squares(counted))
-        filled = (
-            extracted_marks.own_fill(module.external_spice.spice)
-            if module.HasField("external_spice")
-            else None
-        )
         if filled is not None:
             report.resting.extend(own_fill(pdk, filled))
         report.resting.extend(
             stress_words(e, declined, overrides)
-            for e, _ in stress_uses(dut, pdk, stressed, declined, overrides)
+            for e, _ in stress_uses(dut, pdk, stressed, declined, overrides, extracted)
         )
     elif mosfets:
         if pdk.descriptor.simulation.diffusion_stress:
@@ -387,19 +388,26 @@ def stress_uses(
     stressed: Sequence[estimate_part_pb2.EstimatePart],
     declined: Collection[str] = (),
     overrides: Mapping[str, float] = {},
+    extracted: Extracted | None = None,
 ) -> list[tuple[estimate_part_pb2.EstimatePart, int]]:
     """Of an extracted netlist, `dut` on `pdk`, each of `stressed` with how
     many of its fingers it shifts, or would, where the block declines it
     (`stress.fingers`): each that shifts one, and each that the block
     declines or scales though none is of its classes; none of a
-    schematic's, whose fingers have no SA and SB."""
+    schematic's, whose fingers have no SA and SB. Its fingers are those of
+    `extracted`'s cards, the message's, of a block of an extraction's typed
+    result, else of its module's text, parsed."""
     module = dut.module
     if not module.HasField("external_spice") or not stressed:
         return []
-    spice = external_spice.parse(
-        module.name,
-        module.external_spice.spice,
-        external_spice.vocabulary(pdk.descriptor),
+    spice = (
+        extracted.cards
+        if extracted is not None
+        else external_spice.parse(
+            module.name,
+            module.external_spice.spice,
+            external_spice.vocabulary(pdk.descriptor),
+        )
     )
     found = []
     for estimate in stressed:
@@ -443,6 +451,7 @@ def record_stressed(
     stressed: Sequence[estimate_part_pb2.EstimatePart],
     declined: Collection[str] = (),
     overrides: Mapping[str, float] = {},
+    extracted: Extracted | None = None,
 ) -> None:
     """Records in `report` each of `stressed`, Ledare's estimates of a
     finger's stress that the models leave out, that the fingers of `dut`,
@@ -451,10 +460,12 @@ def record_stressed(
     takes of it (`chosen_stress`, `SpecReport.stressed`), so that the spec
     test can refuse a choice that nothing rests on, or a scale that is the
     estimate's own, and the tests and tables say each choice's reason. Each
-    shard of a check records it alike."""
+    shard of a check records it alike. Of a block of an extraction's typed
+    result, its fingers are `extracted`'s cards' (`stress_uses`)."""
     del report.stressed[:]
     for estimate, count in sorted(
-        stress_uses(dut, pdk, stressed, declined, overrides), key=lambda u: u[0].name
+        stress_uses(dut, pdk, stressed, declined, overrides, extracted),
+        key=lambda u: u[0].name,
     ):
         report.stressed.append(chosen_stress(estimate, count, declined, overrides))
 
@@ -564,6 +575,7 @@ def with_places(
     pdk: pdk_lib.Pdk,
     *,
     estimated: Sequence[estimate_part_pb2.EstimatePart],
+    extracted: Extracted | None = None,
 ) -> Block:
     """`dut`, with the places of its fingers if the block has a layout,
     `cell` (`drawn_cell` or `read_cell`), whose modules are `package`'s, the
@@ -571,8 +583,15 @@ def with_places(
     extracted netlist, from the points of its devices there too, and its
     units, those of the cells of `estimated`, Ledare's estimates of a
     mismatch, too (see ledare/layout/places.py). They are found when a
-    test first simulates under a gradient or a sample deals them."""
+    test first simulates under a gradient or a sample deals them. Of a
+    block of an extraction's typed result, its devices and their points are
+    `extracted`'s, the message's cards and fields, in place of its module's
+    text and marks."""
     if cell is None:
         return dut
     cells = [estimate.mismatch.cell for estimate in estimated]
-    return places.attach(dut, cell, package, pdk, cells)
+    if extracted is None:
+        return places.attach(dut, cell, package, pdk, cells)
+    return places.attach(
+        dut, cell, package, pdk, cells, extracted.cards, extracted.points
+    )

@@ -1109,6 +1109,13 @@ the header and of the netlist to the message, the deck compiler among them,
 which writes the same cards from it; that the decks' bytes are the same is what
 step 3's MR shows.
 
+Until step 6, an extracted block's module keeps its SPICE text, the card
+writer's of the message, beside the message. Every testbench's name is a hash of
+its circuit, the module's text included, so a module without it would rename
+every post-layout testbench and simulate it again; and a body of the message in
+`circuit.proto` would run every program that reads the circuit again, for the
+same outputs. Step 6 simulates everything again anyway, and drops the text.
+
 ### The simulator
 
 A simulator is two programs, run by Ledare's rules:
@@ -1489,11 +1496,12 @@ Steps 4 to 6 are written on Arrow's results.
    alias of the runner and Ledare's DRC logic, DRC's run kept two actions, the
    decks' run and its adaptation; the tools' part of `Verification` out of
    `pdk.proto`; the extraction's result as a typed message, and its readers on
-   it. The fill tool's interface is what
-   [fill_under_parents.md](done/fill_under_parents.md) builds, which is built
-   first. Reruns DRC, LVS, extraction and fill, every reader of an extraction,
-   and the deck compilations. No simulation, where the decks keep their bytes,
-   as the step moves no model, kernel or path of a solver action.
+   it, the extracted module keeping its SPICE text until step 6
+   ([The extraction's result](#the-extractions-result)). The fill tool's
+   interface is what [fill_under_parents.md](done/fill_under_parents.md) builds,
+   which is built first. Reruns DRC, LVS, extraction and fill, every reader of
+   an extraction, and the deck compilations. No simulation, where the decks keep
+   their bytes, as the step moves no model, kernel or path of a solver action.
 4. **The ngspice simulator as a package, behind `PdkInfo`.** The deck compiler,
    the merge tool, the kernel and the models' rules move to
    `ledare/toolbox/ngspice`, and `Simulation`, the cell devices and the models'
@@ -1536,7 +1544,9 @@ Steps 4 to 6 are written on Arrow's results.
    writing their units and the read-back into the session's directory; the map
    of model sets in the merge's, the providers' and the readers' places; the
    runner and the sign-off checks' pools on them, the in-process callers too,
-   and step 4's three exceptions gone. It waited for
+   and step 4's three exceptions gone; and the extracted module without its
+   SPICE text, which step 3 kept
+   ([The extraction's result](#the-extractions-result)). It waited for
    [measurement_api.md](done/measurement_api.md)'s steps 7 and 8, which have
    since left one deck compiler, so it waits only for steps 4 and 5. Reruns
    every simulation and every reader of a result: every request's bytes and

@@ -254,7 +254,7 @@ the same way.
 
 - **Who uses it:** listing.rs (the tests' judges read the value of an
   `--estimate-figure` and a `--transient-figure`'s peak and duty),
-  signoff/lvs/lvs.rs (Magic's values), layout/extraction/readers.rs (the
+  signoff/lvs/lvs.rs (Magic's values), toolbox/extraction/readers.rs (the
   extraction tools' values) and signoff/measure/symmetry_plan.rs (the symmetry
   planner's `--estimate-override` values, since measurement_api's step 7). 19d-5
   made its digits ASCII. pool_program.rs holds a narrower copy of its own,

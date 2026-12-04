@@ -20,15 +20,18 @@ The block under test is made of the extraction's typed result
 message's fields, and its module's text is the card writer's of the
 message (ledare/circuit/extraction_cards.rs), renamed, which names the
 module as before, while the deck compiler takes its cards of the message,
-which the block under test carries beside it (ledare/spec/dut/dut.py).
+which the block under test carries beside it (ledare/spec/dut/dut.py), and
+the block under test reads its devices' places, its coupling and what its
+netlist rests on of the message's cards and fields (`Extracted`). A block
+made of SPICE text (`block`, `from_files`) is read of its text.
 """
 
 from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Callable, Sequence
-from dataclasses import replace
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from ledare.circuit import (
@@ -133,18 +136,19 @@ def parsed(block: Block, pdk: Pdk) -> Spice:
     return _parsed(block.module.name, block.module.external_spice.spice, pdk)
 
 
-def _renamed(spice: Spice, name: str, pins: Sequence[str] | None = None) -> str:
-    """The text of `spice`'s subcircuit renamed `name`, and its pins
-    `pins`, in the place of its own, one for one, where they're given; its
-    comment lines, its cards and the lines of its `.subckt` card as they
-    are, and a newline at its end."""
-    renamed = replace(
+def _renamed(spice: Spice, name: str, pins: Sequence[str] | None = None) -> Spice:
+    """`spice`'s subcircuit renamed `name`, and its pins `pins`, in the
+    place of its own, one for one, where they're given; its comment lines,
+    its cards and the lines of its `.subckt` card as they are, and its text
+    ending in a newline (`Spice.text`): the cards that the grammar parses
+    of that text, as it splits the text at its newlines alone."""
+    return replace(
         spice,
         subckt=name,
         pins=spice.pins if pins is None else tuple(pins),
         ends=(spice.ends[0], name) if len(spice.ends) == 2 else spice.ends,
+        tail=spice.tail if spice.tail[-1:] == ("",) else (*spice.tail, ""),
     )
-    return "\n".join(renamed.text().splitlines()) + "\n"
 
 
 def block(
@@ -156,7 +160,28 @@ def block(
     ExtractedError if `spice` doesn't name its nets as the schematic does,
     or is outside the grammar of what the netlister writes (`_parsed`)."""
     _verify(schematic, spice, lvs)
-    return _block(schematic, spice, pdk)
+    return _block(schematic, spice, pdk)[0]
+
+
+@dataclass(frozen=True)
+class Extracted:
+    """A block of an extraction's typed result, `block` (`of_extraction`),
+    with what the block under test reads of the result in place of the
+    block's module's text and its marks (ledare/spec/dut/block.py): its
+    cards, the card writer's netlist of the message, parsed and renamed to
+    the module, which are those that the grammar parses of the module's
+    text; the points of its transistors' channels, in nm, by device; how
+    many transistors' squares rest on Ledare's estimate, None of a netlist
+    without transistors; the block's own fill that it took out; and the
+    message, `extraction`, which the block under test carries beside its
+    module (`Annotated.extraction`)."""
+
+    block: Block
+    extraction: extraction_pb2.Extraction
+    cards: Spice
+    points: Mapping[str, tuple[int, int]]
+    estimated_squares: extracted_marks.EstimatedSquares | None
+    own_fill: extracted_marks.OwnFill
 
 
 def of_extraction(
@@ -164,7 +189,7 @@ def of_extraction(
     extraction: extraction_pb2.Extraction,
     lvs: lvs_report_pb2.LvsReport,
     pdk: Pdk,
-) -> Block:
+) -> Extracted:
     """A block of `extraction`, the typed result of the extraction of
     `schematic`'s layout on `pdk`, whose LVS report is `lvs`, as `block`
     makes one of its text, refusing it alike: where `lvs` doesn't pass, or
@@ -173,7 +198,8 @@ def of_extraction(
     as `extracted_marks.naming_error` reads them of its text), and where
     its cards, as the card writer writes them, are outside the grammar.
     Its module's text is the card writer's text of the message, renamed,
-    which the deck compiler holds the message to."""
+    which the deck compiler holds the message to; with what the block
+    under test reads of the message (`Extracted`)."""
     problem = extraction.naming_problem.splitlines()
     _verified(
         schematic,
@@ -185,14 +211,31 @@ def of_extraction(
         spice = _extraction_cards.text(extraction.SerializeToString(deterministic=True))
     except ValueError as error:
         raise ExtractedError(str(error)) from None
-    return _block(schematic, spice, pdk)
+    made, cards = _block(schematic, spice, pdk)
+    squares = extraction.estimated_squares
+    return Extracted(
+        block=made,
+        extraction=extraction,
+        cards=cards,
+        points={point.device: (point.x_nm, point.y_nm) for point in extraction.points},
+        estimated_squares=(
+            extracted_marks.EstimatedSquares(
+                squares.estimated, squares.transistors, squares.ohms
+            )
+            if extraction.HasField("estimated_squares")
+            else None
+        ),
+        own_fill=extracted_marks.OwnFill(
+            extraction.own_fill.squares, extraction.own_fill.stated_exclusions
+        ),
+    )
 
 
-def _block(schematic: Block, spice: str, pdk: Pdk) -> Block:
+def _block(schematic: Block, spice: str, pdk: Pdk) -> tuple[Block, Spice]:
     """The block of `spice`, the verified extracted netlist of `schematic`'s
-    layout on `pdk`: refused where it is outside the grammar of what the
-    netlister writes (`_parsed`), or isn't the schematic's subcircuit with
-    its ports."""
+    layout on `pdk`, and its module's cards, renamed to it (`_renamed`):
+    refused where it is outside the grammar of what the netlister writes
+    (`_parsed`), or isn't the schematic's subcircuit with its ports."""
     parsed = _parsed(schematic.name, spice, pdk)
     if parsed.subckt != schematic.name:
         raise ExtractedError(
@@ -207,17 +250,16 @@ def _block(schematic: Block, spice: str, pdk: Pdk) -> Block:
     # The subcircuit is renamed so that a netlist can have both the schematic
     # and the extracted layout of a block.
     name = f"{schematic.name}_extracted"
+    renamed = _renamed(parsed, name, list(ports))
     module = circuit_pb2.Module(
         name=name,
         kind=circuit_pb2.Module.MANUFACTURABLE,
         ports=schematic.module.ports,
-        external_spice=circuit_pb2.ExternalSpice(
-            subckt=name, spice=_renamed(parsed, name, list(ports))
-        ),
+        external_spice=circuit_pb2.ExternalSpice(subckt=name, spice=renamed.text()),
     )
     package = circuit_pb2.Package(top=name, modules=[module])
     validate.validate(package)
-    return Block(package, schematic=schematic)
+    return Block(package, schematic=schematic), renamed
 
 
 def from_files(
@@ -279,7 +321,7 @@ def diagnostic(
     module.external_spice.subckt = module.name
     module.external_spice.spice = (
         f"* UNVERIFIED DIAGNOSTIC ONLY: {label}; not physical acceptance\n"
-        + _renamed(spice, module.name)
+        + _renamed(spice, module.name).text()
     )
     package = circuit_pb2.Package(top=module.name, modules=[module])
     validate.validate(package)

@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-# proto-file: ledare/layout/extraction/python_cases.proto
-# proto-message: ledare.layout.extraction.PythonCases
+# proto-file: ledare/toolbox/extraction/python_cases.proto
+# proto-message: ledare.toolbox.extraction.PythonCases
 
 # What extraction.py and floating.py gave of every input that their tests and
 # the parities' fixtures fed them, a case a line, and python_strips.binpb the

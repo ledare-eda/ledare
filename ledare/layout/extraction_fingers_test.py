@@ -6,7 +6,7 @@ SB that fingers.py measures of its drawn finger (`Finger.sa`, `sb`),
 which the matching test's same diffusion lengths compares: on each case
 of rows_check_test, on both PDKs, written to GDS as gds.py writes a
 layout and figured by the crate's diffusions of its flat copy
-(//ledare/layout/extraction:diffusion_probe, `--layout`). Where a tap is
+(//ledare/toolbox/extraction:diffusion_probe, `--layout`). Where a tap is
 butted to a run's end, the extraction's run goes on through it to its far
 edge, as the active area does, where the finger's run of diffusion
 stops at the tap (decisions/signoff.md, "Each finger's sa and sb
@@ -58,7 +58,7 @@ def _butted(finger: Finger, taps: list[Rect]) -> tuple[int, int]:
 
 
 # The crate's diffusions of a layout's flat copy, in the runfiles.
-PROBE = own_path("ledare/layout/extraction/diffusion_probe")
+PROBE = own_path("ledare/toolbox/extraction/diffusion_probe")
 
 
 def _extracted(
