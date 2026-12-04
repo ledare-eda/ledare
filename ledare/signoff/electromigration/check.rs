@@ -541,18 +541,9 @@ type Amperes = Vec<f64>;
 /// Each device's currents, by name, its terminals' each, in their order.
 type Currents<'a> = Vec<(&'a str, Vec<(&'a str, Amperes)>)>;
 
-/// inlets.py's `Inlets.entering`: the current that enters each region at
-/// `at`, whose devices draw `measured`, a DC state's or each at each time
-/// of an activity's period, each a vector of one value or of one at each
-/// time, broadcast to the period's times as measure.py broadcast them;
-/// none of a resistor, a capacitor or a diode that draws less than 1 pA at
-/// every time, whose currents' sizes it gives apart. Reports a current that
-/// it reads that isn't finite, a device of another kind than those it
-/// places that draws current, and a passive that draws current where the
-/// cell has none of its parts.
-pub fn entering_of(inlets: &Inlets, at: &At, measured: &Measured) -> Result<Entering, Failure> {
-    let (currents, times): (Currents<'_>, Option<&Vec<f64>>) = match measured {
-        Measured::Held(devices) => (
+fn measured_currents(measured: &Measured) -> Result<(Currents<'_>, Option<&Vec<f64>>), Failure> {
+    match measured {
+        Measured::Held(devices) => Ok((
             (devices.iter())
                 .map(|(d, t)| {
                     (
@@ -562,8 +553,8 @@ pub fn entering_of(inlets: &Inlets, at: &At, measured: &Measured) -> Result<Ente
                 })
                 .collect(),
             None,
-        ),
-        Measured::Cycled { times, currents } => (
+        )),
+        Measured::Cycled { times, currents } => Ok((
             (currents.iter())
                 .map(|(d, t)| {
                     (
@@ -573,31 +564,29 @@ pub fn entering_of(inlets: &Inlets, at: &At, measured: &Measured) -> Result<Ente
                 })
                 .collect(),
             Some(times),
-        ),
-        Measured::Stored(_) => {
-            return Err(Raised::new(
-                Class::ValueError,
-                "a period that names its plot's rows is read where it is measured \
-                 (StoredEntering), not held",
-            )
-            .into());
-        }
-    };
-    let by_device: HashMap<&str, &Vec<(&str, Amperes)>> =
-        currents.iter().map(|(d, t)| (*d, t)).collect();
-    let kinds: HashMap<&str, Option<&str>> =
-        inlets.kinds.iter().map(|(n, k)| (n.as_str(), *k)).collect();
-    let passives: HashMap<&str, &str> = (inlets.passives.iter())
-        .map(|(n, w)| (n.as_str(), w.as_str()))
-        .collect();
-    let draws = |terminals: Option<&&Vec<(&str, Amperes)>>| -> bool {
-        terminals.is_some_and(|t| t.iter().any(|(_, a)| a.iter().any(|v| v.abs() >= FLOOR)))
-    };
-    // The terminals whose currents let current in.
-    let fed: HashSet<(&str, &str)> = (inlets.inlets.iter())
-        .map(|i| (i.device.as_str(), i.terminal.as_str()))
-        .collect();
-    for (name, device) in &currents {
+        )),
+        Measured::Stored(_) => Err(Raised::new(
+            Class::ValueError,
+            "a period that names its plot's rows is read where it is measured \
+             (StoredEntering), not held",
+        )
+        .into()),
+    }
+}
+
+fn device_draws(terminals: Option<&&Vec<(&str, Amperes)>>) -> bool {
+    terminals.is_some_and(|t| t.iter().any(|(_, a)| a.iter().any(|v| v.abs() >= FLOOR)))
+}
+
+fn validate_device_currents(
+    currents: &Currents<'_>,
+    by_device: &HashMap<&str, &Vec<(&str, Amperes)>>,
+    kinds: &HashMap<&str, Option<&str>>,
+    passives: &HashMap<&str, &str>,
+    fed: &HashSet<(&str, &str)>,
+    cycled: bool,
+) -> Result<(), Failure> {
+    for (name, device) in currents {
         let Some(&Some(kind)) = kinds.get(name) else {
             continue;
         };
@@ -610,7 +599,7 @@ pub fn entering_of(inlets: &Inlets, at: &At, measured: &Measured) -> Result<Ente
                 return Err(Failure::Reported(format!(
                     "{name}'s current into its {terminal} is {}{}, not a finite current",
                     python_float(*bad),
-                    if times.is_some() {
+                    if cycled {
                         " at a time of the period"
                     } else {
                         ""
@@ -621,18 +610,27 @@ pub fn entering_of(inlets: &Inlets, at: &At, measured: &Measured) -> Result<Ente
         if placed(kind) {
             continue;
         }
-        if draws(by_device.get(name)) {
+        if device_draws(by_device.get(name)) {
             return Err(Failure::Reported(format!(
                 "{name}, a {kind}, draws current, and the check knows only how MOSFETs', \
                  resistors', capacitors' and diodes' enters their nets"
             )));
         }
     }
-    let drawn: HashSet<&str> = inlets.drawn.iter().map(String::as_str).collect();
+    Ok(())
+}
+
+fn validate_drawn_passives(
+    drawn_names: &[String],
+    passives: &HashMap<&str, &str>,
+    kinds: &HashMap<&str, Option<&str>>,
+    by_device: &HashMap<&str, &Vec<(&str, Amperes)>>,
+) -> Result<(), Failure> {
+    let drawn: HashSet<&str> = drawn_names.iter().map(String::as_str).collect();
     let mut sorted: Vec<(&str, &str)> = passives.iter().map(|(n, w)| (*n, *w)).collect();
     sorted.sort();
     for (name, what) in sorted {
-        if !drawn.contains(name) && draws(by_device.get(name)) {
+        if !drawn.contains(name) && device_draws(by_device.get(name)) {
             let kind = kinds.get(name).copied().flatten().unwrap_or("");
             return Err(Failure::Reported(format!(
                 "{name}, {what}, draws current, and the cell has none of its {}",
@@ -640,58 +638,103 @@ pub fn entering_of(inlets: &Inlets, at: &At, measured: &Measured) -> Result<Ente
             )));
         }
     }
+    Ok(())
+}
+
+/// Each current broadcast to the period's times, as measuring.rs's
+/// `by_region` broadcasts what enters each region, by NumPy's
+/// `broadcast_to`'s rule: one sample to every time, its ValueError, in
+/// NumPy's words, of another number.
+fn broadcast_amperes(a: &Amperes, width: usize) -> Result<Amperes, Failure> {
+    match a.len() {
+        n if n == width => Ok(a.clone()),
+        1 => Ok(vec![a[0]; width]),
+        n => Err(Raised::new(
+            Class::ValueError,
+            format!(
+                "operands could not be broadcast together with remapped shapes \
+                 [original->remapped]: ({n},)  and requested shape ({width},)"
+            ),
+        )
+        .into()),
+    }
+}
+
+fn add_region_amperes(
+    sums: &mut Dict<i64, Amperes>,
+    region: i64,
+    width: usize,
+    by: &Amperes,
+    f: impl Fn(f64, f64) -> f64,
+) {
+    let held = sums
+        .get(&region)
+        .cloned()
+        .unwrap_or_else(|| vec![0.0; width]);
+    let next: Amperes = held.iter().zip(by).map(|(s, a)| f(*s, *a)).collect();
+    sums.insert(region, next);
+}
+
+/// inlets.py's `Inlets.entering`: the current that enters each region at
+/// `at`, whose devices draw `measured`, a DC state's or each at each time
+/// of an activity's period, each a vector of one value or of one at each
+/// time, broadcast to the period's times as measure.py broadcast them;
+/// none of a resistor, a capacitor or a diode that draws less than 1 pA at
+/// every time, whose currents' sizes it gives apart. Reports a current that
+/// it reads that isn't finite, a device of another kind than those it
+/// places that draws current, and a passive that draws current where the
+/// cell has none of its parts.
+pub fn entering_of(inlets: &Inlets, at: &At, measured: &Measured) -> Result<Entering, Failure> {
+    let (currents, times) = measured_currents(measured)?;
+    let by_device: HashMap<&str, &Vec<(&str, Amperes)>> =
+        currents.iter().map(|(d, t)| (*d, t)).collect();
+    let kinds: HashMap<&str, Option<&str>> =
+        inlets.kinds.iter().map(|(n, k)| (n.as_str(), *k)).collect();
+    let passives: HashMap<&str, &str> = (inlets.passives.iter())
+        .map(|(n, w)| (n.as_str(), w.as_str()))
+        .collect();
+    // The terminals whose currents let current in.
+    let fed: HashSet<(&str, &str)> = (inlets.inlets.iter())
+        .map(|i| (i.device.as_str(), i.terminal.as_str()))
+        .collect();
+    validate_device_currents(
+        &currents,
+        &by_device,
+        &kinds,
+        &passives,
+        &fed,
+        times.is_some(),
+    )?;
+    validate_drawn_passives(&inlets.drawn, &passives, &kinds, &by_device)?;
     let quiet: HashSet<&str> = (passives.keys())
         .copied()
-        .filter(|name| !draws(by_device.get(name)))
+        .filter(|name| !device_draws(by_device.get(name)))
         .collect();
     let width = times.map_or(1, Vec::len);
-    // Each current broadcast to the period's times, as measuring.rs's
-    // `by_region` broadcasts what enters each region, by NumPy's
-    // `broadcast_to`'s rule: one sample to every time, its ValueError, in
-    // NumPy's words, of another number.
-    let broadcast = |a: &Amperes| -> Result<Amperes, Failure> {
-        match a.len() {
-            n if n == width => Ok(a.clone()),
-            1 => Ok(vec![a[0]; width]),
-            n => Err(Raised::new(
-                Class::ValueError,
-                format!(
-                    "operands could not be broadcast together with remapped shapes \
-                     [original->remapped]: ({n},)  and requested shape ({width},)"
-                ),
-            )
-            .into()),
-        }
-    };
     // Each region's sums, from Python's float 0, in the order first met.
     let mut found: Dict<i64, Amperes> = Dict::new();
     let mut gross: Dict<i64, Amperes> = Dict::new();
     let mut left_out: Dict<i64, Amperes> = Dict::new();
-    let add =
-        |sums: &mut Dict<i64, Amperes>, region: i64, by: &Amperes, f: &dyn Fn(f64, f64) -> f64| {
-            let held = sums
-                .get(&region)
-                .cloned()
-                .unwrap_or_else(|| vec![0.0; width]);
-            let next: Amperes = held.iter().zip(by).map(|(s, a)| f(*s, *a)).collect();
-            sums.insert(region, next);
-        };
     for inlet in &inlets.inlets {
         let current = match (by_device.get(inlet.device.as_str()))
             .and_then(|t| t.iter().rev().find(|(name, _)| *name == inlet.terminal))
         {
-            Some((_, a)) => broadcast(a)?,
+            Some((_, a)) => broadcast_amperes(a, width)?,
             None => vec![0.0; width],
         };
         let (part, parts) = (as_float(inlet.part), as_float(inlet.parts));
         let amperes: Amperes = current.iter().map(|a| a * part / parts).collect();
         if quiet.contains(inlet.device.as_str()) {
-            add(&mut left_out, inlet.region, &amperes, &|s, a| s + a.abs());
+            add_region_amperes(&mut left_out, inlet.region, width, &amperes, |s, a| {
+                s + a.abs()
+            });
             continue;
         }
         // Into the net, out of the device.
-        add(&mut found, inlet.region, &amperes, &|s, a| s - a);
-        add(&mut gross, inlet.region, &amperes, &|s, a| s + a.abs());
+        add_region_amperes(&mut found, inlet.region, width, &amperes, |s, a| s - a);
+        add_region_amperes(&mut gross, inlet.region, width, &amperes, |s, a| {
+            s + a.abs()
+        });
     }
     Ok(Entering {
         state: at.state.clone(),

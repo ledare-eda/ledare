@@ -1617,6 +1617,130 @@ struct MeshConfig {
     aspect: f64,
 }
 
+fn map_piece_mesh_error<'a>(
+    net: &str,
+    layer: &'a str,
+    budget: &mut NetBudget<'_, 'a>,
+    err: MeshError,
+) -> Raised {
+    match err {
+        MeshError::Raised(raised) => raised,
+        MeshError::Memory(mem) => match mem {
+            MeshMemoryError::Lines { .. } | MeshMemoryError::Blocks { .. } => Raised::Memory(
+                format!("net {net}, layer {layer}: {}", mem.format_standalone()),
+            ),
+            MeshMemoryError::Cells {
+                counted,
+                blocks,
+                x_lines,
+                y_lines,
+                bound,
+                shapes,
+                cuts,
+                ..
+            } => Raised::Memory(budget.format_cells_refusal(
+                net, layer, bound, shapes, cuts, counted, blocks, x_lines, y_lines,
+            )),
+            MeshMemoryError::Diagonal {
+                message,
+                bound,
+                shapes,
+                cuts,
+                mesh,
+            } => budget.map_diagonal_error(
+                net,
+                layer,
+                RefusalScope::Piece(bound),
+                shapes,
+                Some(cuts),
+                mesh,
+                Raised::Memory(message),
+            ),
+        },
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn mesh_layer_piece<'a>(
+    net: &str,
+    layer: &'a str,
+    piece: &[Rect],
+    joining: &Index,
+    joining_cuts: &[Rect],
+    seen_cuts: &mut [bool],
+    least: i128,
+    config: MeshConfig,
+    layer_sections: LayerSections,
+    layer_obstacles: &mut LazyRectTree<'_>,
+    budget: &mut NetBudget<'_, 'a>,
+) -> Result<(RawMesh, PieceMeta), Raised> {
+    let mut under: Vec<usize> = (piece.iter())
+        .flat_map(|r| {
+            let found: Vec<usize> = (joining.near(r).into_iter())
+                .filter(|&k| joining_cuts[k].overlaps(r))
+                .collect();
+            found
+        })
+        .collect();
+    under.sort_unstable();
+    under.dedup();
+    for &k in &under {
+        seen_cuts[k] = true;
+    }
+    let cuts: Vec<Rect> = under.iter().map(|&k| joining_cuts[k]).collect();
+    let bound = Rect::bounding(piece.iter().copied()).expect("a piece has shapes");
+    let most = budget.most_cells();
+    let charge_canonical = layer_sections.has_sections() || budget.cell.config.streaming;
+    let raw = mesh::meshed_raw_detailed(
+        piece,
+        least as f64 * config.size,
+        config.aspect,
+        &cuts,
+        layer_obstacles,
+        most,
+        layer_sections,
+        charge_canonical,
+        &mut budget.diag,
+    )
+    .map_err(|err| map_piece_mesh_error(net, layer, budget, err))?;
+    budget.record_piece_cells(layer, raw.mesh.cells.len());
+    // A piece whose grid lines all round to one float has no
+    // cell, where network.py took its first node's index.
+    if raw.mesh.cells.is_empty() {
+        return Err(Raised::Index("list index out of range".to_string()));
+    }
+    let meta = PieceMeta {
+        bound,
+        shapes: piece.len(),
+        cuts: cuts.len(),
+    };
+    Ok((raw, meta))
+}
+
+fn add_piece_place(
+    places: &mut Index,
+    net: &str,
+    layer: &str,
+    piece_idx: usize,
+    meta: &PieceMeta,
+    mesh: &Mesh,
+) -> Result<(), Raised> {
+    places.add(piece_idx, &meta.bound).map_err(|err| {
+        map_index_error(
+            || {
+                format!(
+                    "net {net}, layer {layer}, piece {} ({} shapes, {} cuts; {}, piece index)",
+                    meta.bound,
+                    meta.shapes,
+                    meta.cuts,
+                    PieceMeshCounts::from_mesh(mesh).format(),
+                )
+            },
+            err,
+        )
+    })
+}
+
 impl<'a> Builder<'a> {
     fn layer_sections(&self, layer: &str) -> LayerSections {
         layer_section_mode(self.default_sections, self.section_overrides, layer)
@@ -1716,6 +1840,32 @@ impl<'a> Builder<'a> {
         Ok(builder)
     }
 
+    fn build_cut_index(
+        &self,
+        layer: &str,
+        shape_count: usize,
+        joining_cuts: &[Rect],
+    ) -> Result<Index, Raised> {
+        let mut joining = Index::default();
+        for (k, cut) in joining_cuts.iter().enumerate() {
+            joining.add(k, cut).map_err(|err| {
+                map_index_error(
+                    || {
+                        format!(
+                            "net {}, layer {} ({} shapes, {} cuts, cut index)",
+                            self.net,
+                            layer,
+                            shape_count,
+                            joining_cuts.len(),
+                        )
+                    },
+                    err,
+                )
+            })?;
+        }
+        Ok(joining)
+    }
+
     fn mesh_layer(
         &mut self,
         layer: &'a str,
@@ -1740,23 +1890,7 @@ impl<'a> Builder<'a> {
             layer_sections,
             budget,
         )?;
-        let mut joining = Index::default();
-        for (k, cut) in joining_cuts.iter().enumerate() {
-            joining.add(k, cut).map_err(|err| {
-                map_index_error(
-                    || {
-                        format!(
-                            "net {}, layer {} ({} shapes, {} cuts, cut index)",
-                            self.net,
-                            layer,
-                            piece_rects.len(),
-                            joining_cuts.len(),
-                        )
-                    },
-                    err,
-                )
-            })?;
-        }
+        let joining = self.build_cut_index(layer, piece_rects.len(), &joining_cuts)?;
         let layer_faces = obstacles.faces.get(layer).map(Vec::as_slice).unwrap_or(&[]);
         let layer_pins = obstacles.pins.get(layer).map(Vec::as_slice).unwrap_or(&[]);
         let mut layer_obstacles = build_layer_obstacles(layer_sections, layer_faces, layer_pins);
@@ -1766,103 +1900,32 @@ impl<'a> Builder<'a> {
         let places = self.places.entry(layer).or_default();
         for group in groups {
             let piece: Vec<Rect> = group.iter().map(|&k| piece_rects[k]).collect();
-            let mut under: Vec<usize> = (piece.iter())
-                .flat_map(|r| {
-                    let found: Vec<usize> = (joining.near(r).into_iter())
-                        .filter(|&k| joining_cuts[k].overlaps(r))
-                        .collect();
-                    found
-                })
-                .collect();
-            under.sort_unstable();
-            under.dedup();
-            for &k in &under {
-                seen_cuts[k] = true;
-            }
-            let cuts: Vec<Rect> = under.iter().map(|&k| joining_cuts[k]).collect();
-            let bound = Rect::bounding(piece.iter().copied()).expect("a piece has shapes");
-            let most = budget.most_cells();
-            let charge_canonical = layer_sections.has_sections() || budget.cell.config.streaming;
-            let raw = mesh::meshed_raw_detailed(
+            let (raw, meta) = mesh_layer_piece(
+                self.net,
+                layer,
                 &piece,
-                least as f64 * config.size,
-                config.aspect,
-                &cuts,
-                &mut layer_obstacles,
-                most,
+                &joining,
+                &joining_cuts,
+                &mut seen_cuts,
+                least,
+                config,
                 layer_sections,
-                charge_canonical,
-                &mut budget.diag,
-            )
-            .map_err(|err| match err {
-                MeshError::Raised(raised) => raised,
-                MeshError::Memory(mem) => match mem {
-                    MeshMemoryError::Lines { .. } | MeshMemoryError::Blocks { .. } => {
-                        Raised::Memory(format!(
-                            "net {}, layer {layer}: {}",
-                            self.net,
-                            mem.format_standalone(),
-                        ))
-                    }
-                    MeshMemoryError::Cells {
-                        counted,
-                        blocks,
-                        x_lines,
-                        y_lines,
-                        bound,
-                        shapes,
-                        cuts,
-                        ..
-                    } => Raised::Memory(budget.format_cells_refusal(
-                        self.net, layer, bound, shapes, cuts, counted, blocks, x_lines, y_lines,
-                    )),
-                    MeshMemoryError::Diagonal {
-                        message,
-                        bound,
-                        shapes,
-                        cuts,
-                        mesh,
-                    } => budget.map_diagonal_error(
-                        self.net,
-                        layer,
-                        RefusalScope::Piece(bound),
-                        shapes,
-                        Some(cuts),
-                        mesh,
-                        Raised::Memory(message),
-                    ),
-                },
-            })?;
-            budget.record_piece_cells(layer, raw.mesh.cells.len());
-            // A piece whose grid lines all round to one float has no
-            // cell, where network.py took its first node's index.
-            if raw.mesh.cells.is_empty() {
-                return Err(Raised::Index("list index out of range".to_string()));
-            }
+                &mut layer_obstacles,
+                budget,
+            )?;
             let first = self.nodes.parent.len();
             for _ in &raw.mesh.cells {
                 self.nodes.add();
             }
-            places.add(layer_meshes.len(), &bound).map_err(|err| {
-                map_index_error(
-                    || {
-                        format!(
-                            "net {}, layer {}, piece {bound} ({} shapes, {} cuts; {}, piece index)",
-                            self.net,
-                            layer,
-                            piece.len(),
-                            cuts.len(),
-                            PieceMeshCounts::from_mesh(&raw.mesh).format(),
-                        )
-                    },
-                    err,
-                )
-            })?;
-            layer_piece_meta.push(PieceMeta {
-                bound,
-                shapes: piece.len(),
-                cuts: cuts.len(),
-            });
+            add_piece_place(
+                places,
+                self.net,
+                layer,
+                layer_meshes.len(),
+                &meta,
+                &raw.mesh,
+            )?;
+            layer_piece_meta.push(meta);
             layer_meshes.push((raw, first));
         }
         self.meshes.insert(layer, layer_meshes);

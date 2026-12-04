@@ -1313,6 +1313,403 @@ pub(crate) fn response_tile_rows(
     }
 }
 
+/// Reads each switching activity's flat current wave and records its carried
+/// bounds and per-region nonzero activity mask before dropping the waveform.
+fn collect_switching_waves(ats: &Ats<'_>, regions: &[i64]) -> Result<Vec<Switching>, Refused> {
+    let mut waves: Vec<Switching> = Vec::with_capacity(ats.switching.len());
+    for &i in ats.switching {
+        let (times, flat) = wave_currents_only(ats, i, regions)?;
+        let points = times.len();
+        let width = flat.len().checked_div(regions.len()).unwrap_or(0);
+        let carried = carried_over_flat(&times, regions.len(), width, &flat);
+        let switched = (0..regions.len())
+            .map(|k| flat[k * width..(k + 1) * width].iter().any(|&v| v != 0.0))
+            .collect();
+        waves.push(Switching {
+            i,
+            points,
+            carried,
+            switched,
+        });
+    }
+    Ok(waves)
+}
+
+/// What the net carries: the larger of what its regions let in and what they
+/// draw, at a DC state, and that averaged over an activity's period, with its
+/// most at any time.
+fn net_carried_bounds(
+    into: &[Vec<f64>],
+    dc_count: usize,
+    waves: &[Switching],
+) -> Result<(f64, f64), Raised> {
+    let mut carried: Vec<(f64, f64)> = (0..dc_count)
+        .map(|j| {
+            let column: Vec<f64> = into.iter().map(|row| row[j]).collect();
+            let positive: Vec<f64> = column.iter().copied().filter(|&v| v > 0.0).collect();
+            let negative: Vec<f64> = column.iter().filter(|&&v| v < 0.0).map(|v| -v).collect();
+            let steady = python_max(sum(&positive), sum(&negative));
+            (steady, steady)
+        })
+        .collect();
+    for found in waves {
+        carried.push(found.carried.clone()?);
+    }
+    let amperes = python_max_of(carried.iter().map(|c| c.0), 0.0);
+    let most = python_max_of(carried.iter().map(|c| c.1), 0.0);
+    Ok((amperes, most))
+}
+
+struct ComponentFeeds<'a> {
+    member: Vec<bool>,
+    ons: Vec<usize>,
+    dc_here: Vec<usize>,
+    here: Vec<usize>,
+    share: HashMap<usize, f64>,
+    active: Vec<&'a Switching>,
+}
+
+fn component_feeds<'a>(
+    network: &Network,
+    component: &[usize],
+    feeds: &Feeds,
+    into: &[Vec<f64>],
+    dc_count: usize,
+    waves: &'a [Switching],
+    on_entries: &mut Vec<(usize, f64)>,
+) -> ComponentFeeds<'a> {
+    let mut member = vec![false; network.nodes];
+    for &n in component {
+        member[n] = true;
+    }
+    let mut on_pos = vec![usize::MAX; feeds.nodes.len()];
+    let mut ons = Vec::new();
+    for (n, &node) in feeds.nodes.iter().enumerate() {
+        if member[node as usize] {
+            on_pos[n] = ons.len();
+            ons.push(n);
+        }
+    }
+    let dc_here: Vec<usize> = (0..dc_count)
+        .filter(|&j| ons.iter().any(|&n| into[n][j] != 0.0))
+        .collect();
+    let mut here: Vec<usize> = Vec::new();
+    let mut share: HashMap<usize, f64> = HashMap::new();
+    for k in 0..feeds.regions.len() {
+        on_entries.clear();
+        let mut nonzero = false;
+        for &(n, s) in &feeds.region_shares[k] {
+            let pos = on_pos[n];
+            if pos != usize::MAX {
+                if s != 0.0 {
+                    nonzero = true;
+                }
+                on_entries.push((pos, s));
+            }
+        }
+        if nonzero {
+            here.push(k);
+            share.insert(k, sum_sparse(ons.len(), on_entries));
+        }
+    }
+    let active: Vec<&Switching> = (waves.iter())
+        .filter(|found| here.iter().any(|&k| found.switched[k]))
+        .collect();
+    ComponentFeeds {
+        member,
+        ons,
+        dc_here,
+        here,
+        share,
+        active,
+    }
+}
+
+fn resolve_component_exits(
+    network: &Network,
+    feeds: &Feeds,
+    comp: &ComponentFeeds<'_>,
+    ats: &Ats<'_>,
+    into: &[Vec<f64>],
+    sizes: &[Vec<f64>],
+    problems: &mut Vec<String>,
+) -> Result<Vec<Exit>, Raised> {
+    let leaving = exits(network, &comp.member)?;
+    if !leaving.is_empty() {
+        return Ok(leaving);
+    }
+    let piece = Piece {
+        feeds,
+        ons: &comp.ons,
+        here: &comp.here,
+        share: &comp.share,
+    };
+    let at_states = DcState {
+        into,
+        sizes,
+        dc_here: &comp.dc_here,
+    };
+    problems.extend(no_pin(network, &piece, ats, &at_states, &comp.active)?);
+    let mut is_switched = vec![false; feeds.regions.len()];
+    for &k in &comp.here {
+        if comp.active.iter().any(|found| found.switched[k]) {
+            is_switched[k] = true;
+        }
+    }
+    let first = comp.ons.iter().copied().find(|&n| {
+        comp.dc_here.iter().any(|&j| into[n][j] != 0.0)
+            || feeds.node_shares[n]
+                .iter()
+                .any(|&(k, s)| is_switched[k] && s != 0.0)
+    });
+    let Some(first) = first else {
+        let words = "index 0 is out of bounds for axis 0 with size 0";
+        return Err(Raised::Index(words.to_string()));
+    };
+    Ok(vec![Exit {
+        nodes: vec![feeds.nodes[first]],
+        name: "no pin, so what enters it leaves through its other terminals".to_string(),
+    }])
+}
+
+struct ExitRun<'a> {
+    network: &'a Network,
+    feeds: &'a Feeds,
+    comp: &'a ComponentFeeds<'a>,
+    net: &'a Net,
+    named: &'static str,
+    exit_name: &'a str,
+    options: SolveOptions,
+}
+
+fn measure_exit_dc(
+    run: &ExitRun<'_>,
+    solved: &Solved,
+    dc: &[usize],
+    into: &[Vec<f64>],
+    worst: &mut Worst,
+) -> Result<(), Refused> {
+    let dedup = solved.deduplicate_selected_columns(
+        &run.feeds.nodes,
+        &run.comp.ons,
+        run.comp.dc_here.len(),
+        |n, c| into[n][run.comp.dc_here[c]],
+    );
+    if dedup.kept.is_empty() {
+        return Ok(());
+    }
+    let first = worst.by.len() as i64;
+    let n_sec = run.network.sections.len();
+    let n_cut = run.network.cuts.len();
+    let mut sec_rec =
+        worst::BatchRecorder::new(n_sec, matrix(&run.net.dc_section_limits, n_sec, 1), first)?;
+    let mut cut_rec =
+        worst::BatchRecorder::new(n_cut, matrix(&run.net.dc_cut_limits, n_cut, 1), first)?;
+    let mut readout_buf = Vec::new();
+    let max_rows = n_sec.max(n_cut);
+    // Per-column live buffers: reused `readout_buf` (`max_rows`),
+    // `BatchRecorder`'s `current` and `limit` (`2 * max_rows`),
+    // plus `Names::add_rows`'s `sizes` scratch (`1` double/col).
+    let dc_overhead = if max_rows > 0 {
+        max_rows
+            .saturating_mul(3)
+            .saturating_add(1)
+            .saturating_mul(std::mem::size_of::<f64>())
+    } else {
+        0
+    };
+    solved.solve_chunks_columns(
+        &dedup,
+        |n, c| into[n][run.comp.dc_here[c]],
+        dc_overhead,
+        run.options.solve_chunk,
+        |k_range, pot_chunk| -> Result<(), Refused> {
+            let count = k_range.len();
+            let buf_len = max_rows
+                .checked_mul(count)
+                .ok_or_else(|| Raised::Memory("DC readout size overflow".to_string()))?;
+            readout_buf.clear();
+            if readout_buf.capacity() < buf_len {
+                readout_buf.try_reserve_exact(buf_len).map_err(|_| {
+                    Raised::Memory(format!(
+                        "Unable to allocate DC readout buffer ({max_rows} x {count})"
+                    ))
+                })?;
+            }
+            for s in 0..n_sec {
+                let unit = run.net.units.per_section[s];
+                for local in 0..count {
+                    readout_buf.push((solved.read_section(pot_chunk, s, local) * unit).abs());
+                }
+            }
+            sec_rec.push(&mut worst.section.names, matrix(&readout_buf, n_sec, count))?;
+            readout_buf.clear();
+            for c in 0..n_cut {
+                let unit = run.net.units.per_cut[c];
+                for local in 0..count {
+                    readout_buf.push((solved.read_cut(pot_chunk, c, local) * unit).abs());
+                }
+            }
+            cut_rec.push(&mut worst.cut.names, matrix(&readout_buf, n_cut, count))?;
+            Ok(())
+        },
+    )?;
+    worst.by.extend(dedup.kept.iter().map(|&k| {
+        (
+            dc[run.comp.dc_here[k]],
+            run.named,
+            run.exit_name.to_string(),
+            0,
+        )
+    }));
+    sec_rec.finish(worst.section.kept())?;
+    cut_rec.finish(worst.cut.kept())?;
+    Ok(())
+}
+
+fn record_tile_figures(
+    found: Vec<Vec<f64>>,
+    r0: usize,
+    r1: usize,
+    n_sec: usize,
+    first_by: i64,
+    net: &Net,
+    worst: &mut Worst,
+) -> Result<(), Raised> {
+    let sec_r0 = r0.min(n_sec);
+    let sec_r1 = r1.min(n_sec);
+    let sec_rows = sec_r1 - sec_r0;
+    let cut_r0 = r0.saturating_sub(n_sec);
+    let cut_r1 = r1.saturating_sub(n_sec);
+    let cut_rows = cut_r1 - cut_r0;
+    for (p, figures) in found.into_iter().enumerate() {
+        let period_first = first_by + (p * FIGURES) as i64;
+        let (sec_figs, cut_figs) = figures.split_at(sec_rows * FIGURES);
+        if sec_rows > 0 {
+            worst.section.record_range(
+                sec_r0,
+                matrix(sec_figs, sec_rows, FIGURES),
+                matrix(
+                    &net.section_limits[sec_r0 * FIGURES..sec_r1 * FIGURES],
+                    sec_rows,
+                    FIGURES,
+                ),
+                period_first,
+            )?;
+        }
+        if cut_rows > 0 {
+            worst.cut.record_range(
+                cut_r0,
+                matrix(cut_figs, cut_rows, FIGURES),
+                matrix(
+                    &net.cut_limits[cut_r0 * FIGURES..cut_r1 * FIGURES],
+                    cut_rows,
+                    FIGURES,
+                ),
+                period_first,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+fn measure_exit_switching(
+    run: &ExitRun<'_>,
+    solved: &Solved,
+    ats: &Ats<'_>,
+    worst: &mut Worst,
+) -> Result<(), Refused> {
+    let regions_count = run.comp.here.len();
+    let col_entries = |c: usize| run.feeds.region_shares[run.comp.here[c]].as_slice();
+    let dedup = solved.deduplicate_sparse(&run.feeds.nodes, regions_count, col_entries);
+    let within: Vec<i64> = run
+        .comp
+        .here
+        .iter()
+        .map(|&k| run.feeds.regions[k])
+        .collect();
+    let n_sec = run.network.sections.len();
+    let n_cut = run.network.cuts.len();
+    let total_rows = n_sec + n_cut;
+    if total_rows == 0 {
+        solved.solve_chunks_sparse(
+            &dedup,
+            &run.feeds.nodes,
+            col_entries,
+            run.options.solve_chunk,
+            |_, _| Ok::<(), Refused>(()),
+        )?;
+        let _ = figures_over(&[], &run.comp.active, &within, ats)?;
+        for period in &run.comp.active {
+            worst
+                .by
+                .extend((0..FIGURES).map(|f| (period.i, run.named, run.exit_name.to_string(), f)));
+        }
+        return Ok(());
+    }
+    solved.validate_rhs_sparse(&dedup, &run.feeds.nodes, col_entries)?;
+    let tile_height = response_tile_rows(
+        total_rows,
+        regions_count,
+        run.comp.active.len(),
+        run.options.response_tile,
+    );
+    let resp_elems = tile_height
+        .checked_mul(regions_count)
+        .ok_or_else(|| Raised::Memory("response tile buffer size overflow".to_string()))?;
+    let mut response = Vec::new();
+    response.try_reserve_exact(resp_elems).map_err(|_| {
+        Raised::Memory(format!(
+            "Unable to allocate {} bytes for response tile ({tile_height} x {regions_count})",
+            resp_elems.saturating_mul(std::mem::size_of::<f64>())
+        ))
+    })?;
+    response.resize(resp_elems, 0.0);
+    let first_by = worst.by.len() as i64;
+    for period in &run.comp.active {
+        worst
+            .by
+            .extend((0..FIGURES).map(|f| (period.i, run.named, run.exit_name.to_string(), f)));
+    }
+    let mut r0 = 0usize;
+    while r0 < total_rows {
+        let r1 = (r0 + tile_height).min(total_rows);
+        let tile_rows = r1 - r0;
+        let tile_buf = &mut response[..tile_rows * regions_count];
+        solved.solve_chunks_sparse(
+            &dedup,
+            &run.feeds.nodes,
+            col_entries,
+            run.options.solve_chunk,
+            |k_range, pot_chunk| -> Result<(), Refused> {
+                for (local, k) in k_range.enumerate() {
+                    let cols = &dedup.cols_of_kept[k];
+                    for row_in_tile in 0..tile_rows {
+                        let global_row = r0 + row_in_tile;
+                        let val = if global_row < n_sec {
+                            solved.read_section(pot_chunk, global_row, local)
+                                * run.net.units.per_section[global_row]
+                        } else {
+                            let cut_idx = global_row - n_sec;
+                            solved.read_cut(pot_chunk, cut_idx, local)
+                                * run.net.units.per_cut[cut_idx]
+                        };
+                        let row_offset = row_in_tile * regions_count;
+                        for &c in cols {
+                            tile_buf[row_offset + c] = val;
+                        }
+                    }
+                }
+                Ok(())
+            },
+        )?;
+        let found = figures_over(tile_buf, &run.comp.active, &within, ats)?;
+        record_tile_figures(found, r0, r1, n_sec, first_by, run.net, worst)?;
+        r0 = r1;
+    }
+    Ok(())
+}
+
 /// One net's measuring, its worst kept: what it carries, and what is kept
 /// of its rows; None where it carries less than `FLOOR` or has no edge.
 /// Its problems are added to `problems`.
@@ -1333,350 +1730,53 @@ fn measure_net(
     // single flat current buffer without materializing `gross` or `left_out`,
     // kept of it what it carries and which regions it enters, and dropped;
     // what reading a wave refuses stops it before what it carries is judged.
-    let mut waves: Vec<Switching> = Vec::with_capacity(ats.switching.len());
-    for &i in ats.switching {
-        let (times, flat) = wave_currents_only(ats, i, regions)?;
-        let points = times.len();
-        let width = flat.len().checked_div(regions.len()).unwrap_or(0);
-        let carried = carried_over_flat(&times, regions.len(), width, &flat);
-        let switched = (0..regions.len())
-            .map(|k| flat[k * width..(k + 1) * width].iter().any(|&v| v != 0.0))
-            .collect();
-        waves.push(Switching {
-            i,
-            points,
-            carried,
-            switched,
-        });
-    }
-    // What the net carries: the larger of what its regions let in and
-    // what they draw, at a DC state, and that averaged over an activity's
-    // period, with its most at any time.
-    let mut carried: Vec<(f64, f64)> = (0..dc.len())
-        .map(|j| {
-            let column: Vec<f64> = into.iter().map(|row| row[j]).collect();
-            let positive: Vec<f64> = column.iter().copied().filter(|&v| v > 0.0).collect();
-            let negative: Vec<f64> = column.iter().filter(|&&v| v < 0.0).map(|v| -v).collect();
-            let steady = python_max(sum(&positive), sum(&negative));
-            (steady, steady)
-        })
-        .collect();
-    for found in &waves {
-        carried.push(found.carried.clone()?);
-    }
-    let amperes = python_max_of(carried.iter().map(|c| c.0), 0.0);
-    let most = python_max_of(carried.iter().map(|c| c.1), 0.0);
+    let waves = collect_switching_waves(ats, regions)?;
+    let (amperes, most) = net_carried_bounds(&into, dc.len(), &waves)?;
     if network.a.is_empty() || most < FLOOR {
         return Ok(None);
     }
-    let mut section_limits = Vec::with_capacity(network.sections.len() * FIGURES);
-    for s in &network.sections {
-        section_limits.extend(reading.limit(&s.layer, "")?);
-    }
-    let mut cut_limits = Vec::with_capacity(network.cuts.len() * FIGURES);
-    for c in &network.cuts {
-        cut_limits.extend(reading.limit(&c.layer, &c.below)?);
-    }
-    let dc_section_limits: Vec<f64> = section_limits.iter().step_by(FIGURES).copied().collect();
-    let dc_cut_limits: Vec<f64> = cut_limits.iter().step_by(FIGURES).copied().collect();
+    let net = Net::load(network, reading)?;
     let mut worst = Worst {
         section: Store::of(network.sections.len())?,
         cut: Store::of(network.cuts.len())?,
         by: Vec::new(),
     };
-    let net = Net {
-        units: Units::of(network),
-        section_limits,
-        cut_limits,
-        dc_section_limits,
-        dc_cut_limits,
-    };
     let mut on_entries: Vec<(usize, f64)> = Vec::new();
     for component in components(network) {
-        let mut member = vec![false; network.nodes];
-        for &n in &component {
-            member[n] = true;
-        }
-        let mut on_pos = vec![usize::MAX; feeds.nodes.len()];
-        let mut ons = Vec::new();
-        for (n, &node) in feeds.nodes.iter().enumerate() {
-            if member[node as usize] {
-                on_pos[n] = ons.len();
-                ons.push(n);
-            }
-        }
-        let dc_here: Vec<usize> = (0..dc.len())
-            .filter(|&j| ons.iter().any(|&n| into[n][j] != 0.0))
-            .collect();
-        let mut here: Vec<usize> = Vec::new();
-        let mut share: HashMap<usize, f64> = HashMap::new();
-        for k in 0..regions.len() {
-            on_entries.clear();
-            let mut nonzero = false;
-            for &(n, s) in &feeds.region_shares[k] {
-                let pos = on_pos[n];
-                if pos != usize::MAX {
-                    if s != 0.0 {
-                        nonzero = true;
-                    }
-                    on_entries.push((pos, s));
-                }
-            }
-            if nonzero {
-                here.push(k);
-                share.insert(k, sum_sparse(ons.len(), &on_entries));
-            }
-        }
-        let active: Vec<&Switching> = (waves.iter())
-            .filter(|found| here.iter().any(|&k| found.switched[k]))
-            .collect();
-        if dc_here.is_empty() && active.is_empty() {
+        let comp = component_feeds(
+            network,
+            &component,
+            &feeds,
+            &into,
+            dc.len(),
+            &waves,
+            &mut on_entries,
+        );
+        if comp.dc_here.is_empty() && comp.active.is_empty() {
             continue;
         }
-        let mut leaving = exits(network, &member)?;
-        if leaving.is_empty() {
-            let piece = Piece {
-                feeds: &feeds,
-                ons: &ons,
-                here: &here,
-                share: &share,
-            };
-            let at_states = DcState {
-                into: &into,
-                sizes: &sizes,
-                dc_here: &dc_here,
-            };
-            problems.extend(no_pin(network, &piece, ats, &at_states, &active)?);
-            let mut is_switched = vec![false; regions.len()];
-            for &k in &here {
-                if active.iter().any(|found| found.switched[k]) {
-                    is_switched[k] = true;
-                }
-            }
-            let first = ons.iter().copied().find(|&n| {
-                dc_here.iter().any(|&j| into[n][j] != 0.0)
-                    || feeds.node_shares[n]
-                        .iter()
-                        .any(|&(k, s)| is_switched[k] && s != 0.0)
-            });
-            let Some(first) = first else {
-                let words = "index 0 is out of bounds for axis 0 with size 0";
-                return Err(Raised::Index(words.to_string()).into());
-            };
-            leaving = vec![Exit {
-                nodes: vec![feeds.nodes[first]],
-                name: "no pin, so what enters it leaves through its other terminals".to_string(),
-            }];
-        }
+        let leaving =
+            resolve_component_exits(network, &feeds, &comp, ats, &into, &sizes, problems)?;
         for (resistances, named) in RESISTANCES {
             let conductances = conductances(network, reading.tech, resistances, None)?;
             for exit in &leaving {
                 let grounded: Vec<usize> = exit.nodes.iter().map(|&n| n as usize).collect();
-                let solved = Solved::of(network, &component, &member, &grounded, &conductances)?;
-                let by = |i: usize, figure: usize| (i, named, exit.name.clone(), figure);
-                if !dc_here.is_empty() {
-                    let dedup = solved.deduplicate_selected_columns(
-                        &feeds.nodes,
-                        &ons,
-                        dc_here.len(),
-                        |n, c| into[n][dc_here[c]],
-                    );
-                    if !dedup.kept.is_empty() {
-                        let first = worst.by.len() as i64;
-                        let n_sec = network.sections.len();
-                        let n_cut = network.cuts.len();
-                        let mut sec_rec = worst::BatchRecorder::new(
-                            n_sec,
-                            matrix(&net.dc_section_limits, n_sec, 1),
-                            first,
-                        )?;
-                        let mut cut_rec = worst::BatchRecorder::new(
-                            n_cut,
-                            matrix(&net.dc_cut_limits, n_cut, 1),
-                            first,
-                        )?;
-                        let mut readout_buf = Vec::new();
-                        let max_rows = n_sec.max(n_cut);
-                        // Per-column live buffers: reused `readout_buf` (`max_rows`),
-                        // `BatchRecorder`'s `current` and `limit` (`2 * max_rows`),
-                        // plus `Names::add_rows`'s `sizes` scratch (`1` double/col).
-                        let dc_overhead = if max_rows > 0 {
-                            max_rows
-                                .saturating_mul(3)
-                                .saturating_add(1)
-                                .saturating_mul(std::mem::size_of::<f64>())
-                        } else {
-                            0
-                        };
-                        solved.solve_chunks_columns(
-                            &dedup,
-                            |n, c| into[n][dc_here[c]],
-                            dc_overhead,
-                            options.solve_chunk,
-                            |k_range, pot_chunk| -> Result<(), Refused> {
-                                let count = k_range.len();
-                                let buf_len = max_rows.checked_mul(count).ok_or_else(|| {
-                                    Raised::Memory("DC readout size overflow".to_string())
-                                })?;
-                                readout_buf.clear();
-                                if readout_buf.capacity() < buf_len {
-                                    readout_buf.try_reserve_exact(buf_len).map_err(|_| {
-                                        Raised::Memory(format!(
-                                            "Unable to allocate DC readout buffer ({max_rows} x \
-                                             {count})"
-                                        ))
-                                    })?;
-                                }
-                                for s in 0..n_sec {
-                                    let unit = net.units.per_section[s];
-                                    for local in 0..count {
-                                        readout_buf.push(
-                                            (solved.read_section(pot_chunk, s, local) * unit).abs(),
-                                        );
-                                    }
-                                }
-                                sec_rec.push(
-                                    &mut worst.section.names,
-                                    matrix(&readout_buf, n_sec, count),
-                                )?;
-                                readout_buf.clear();
-                                for c in 0..n_cut {
-                                    let unit = net.units.per_cut[c];
-                                    for local in 0..count {
-                                        readout_buf.push(
-                                            (solved.read_cut(pot_chunk, c, local) * unit).abs(),
-                                        );
-                                    }
-                                }
-                                cut_rec.push(
-                                    &mut worst.cut.names,
-                                    matrix(&readout_buf, n_cut, count),
-                                )?;
-                                Ok(())
-                            },
-                        )?;
-                        worst
-                            .by
-                            .extend(dedup.kept.iter().map(|&k| by(dc[dc_here[k]], 0)));
-                        sec_rec.finish(worst.section.kept())?;
-                        cut_rec.finish(worst.cut.kept())?;
-                    }
+                let solved =
+                    Solved::of(network, &component, &comp.member, &grounded, &conductances)?;
+                let run = ExitRun {
+                    network,
+                    feeds: &feeds,
+                    comp: &comp,
+                    net: &net,
+                    named,
+                    exit_name: &exit.name,
+                    options,
+                };
+                if !comp.dc_here.is_empty() {
+                    measure_exit_dc(&run, &solved, dc, &into, &mut worst)?;
                 }
-                if !active.is_empty() {
-                    let regions_count = here.len();
-                    let col_entries = |c: usize| feeds.region_shares[here[c]].as_slice();
-                    let dedup = solved.deduplicate_sparse(&feeds.nodes, regions_count, col_entries);
-                    let within: Vec<i64> = here.iter().map(|&k| regions[k]).collect();
-                    let n_sec = network.sections.len();
-                    let n_cut = network.cuts.len();
-                    let total_rows = n_sec + n_cut;
-                    if total_rows == 0 {
-                        solved.solve_chunks_sparse(
-                            &dedup,
-                            &feeds.nodes,
-                            col_entries,
-                            options.solve_chunk,
-                            |_, _| Ok::<(), Refused>(()),
-                        )?;
-                        let _ = figures_over(&[], &active, &within, ats)?;
-                        for period in &active {
-                            worst.by.extend((0..FIGURES).map(|f| by(period.i, f)));
-                        }
-                    } else {
-                        solved.validate_rhs_sparse(&dedup, &feeds.nodes, col_entries)?;
-                        let tile_height = response_tile_rows(
-                            total_rows,
-                            regions_count,
-                            active.len(),
-                            options.response_tile,
-                        );
-                        let resp_elems =
-                            tile_height.checked_mul(regions_count).ok_or_else(|| {
-                                Raised::Memory("response tile buffer size overflow".to_string())
-                            })?;
-                        let mut response = Vec::new();
-                        response.try_reserve_exact(resp_elems).map_err(|_| {
-                            Raised::Memory(format!(
-                                "Unable to allocate {} bytes for response tile ({tile_height} x \
-                                 {regions_count})",
-                                resp_elems.saturating_mul(std::mem::size_of::<f64>())
-                            ))
-                        })?;
-                        response.resize(resp_elems, 0.0);
-                        let first_by = worst.by.len() as i64;
-                        for period in &active {
-                            worst.by.extend((0..FIGURES).map(|f| by(period.i, f)));
-                        }
-                        let mut r0 = 0usize;
-                        while r0 < total_rows {
-                            let r1 = (r0 + tile_height).min(total_rows);
-                            let tile_rows = r1 - r0;
-                            let tile_buf = &mut response[..tile_rows * regions_count];
-                            solved.solve_chunks_sparse(
-                                &dedup,
-                                &feeds.nodes,
-                                col_entries,
-                                options.solve_chunk,
-                                |k_range, pot_chunk| -> Result<(), Refused> {
-                                    for (local, k) in k_range.enumerate() {
-                                        let cols = &dedup.cols_of_kept[k];
-                                        for row_in_tile in 0..tile_rows {
-                                            let global_row = r0 + row_in_tile;
-                                            let val = if global_row < n_sec {
-                                                solved.read_section(pot_chunk, global_row, local)
-                                                    * net.units.per_section[global_row]
-                                            } else {
-                                                let cut_idx = global_row - n_sec;
-                                                solved.read_cut(pot_chunk, cut_idx, local)
-                                                    * net.units.per_cut[cut_idx]
-                                            };
-                                            let row_offset = row_in_tile * regions_count;
-                                            for &c in cols {
-                                                tile_buf[row_offset + c] = val;
-                                            }
-                                        }
-                                    }
-                                    Ok(())
-                                },
-                            )?;
-                            let found = figures_over(tile_buf, &active, &within, ats)?;
-                            let sec_r0 = r0.min(n_sec);
-                            let sec_r1 = r1.min(n_sec);
-                            let sec_rows = sec_r1 - sec_r0;
-                            let cut_r0 = r0.saturating_sub(n_sec);
-                            let cut_r1 = r1.saturating_sub(n_sec);
-                            let cut_rows = cut_r1 - cut_r0;
-                            for (p, figures) in found.into_iter().enumerate() {
-                                let period_first = first_by + (p * FIGURES) as i64;
-                                let (sec_figs, cut_figs) = figures.split_at(sec_rows * FIGURES);
-                                if sec_rows > 0 {
-                                    worst.section.record_range(
-                                        sec_r0,
-                                        matrix(sec_figs, sec_rows, FIGURES),
-                                        matrix(
-                                            &net.section_limits[sec_r0 * FIGURES..sec_r1 * FIGURES],
-                                            sec_rows,
-                                            FIGURES,
-                                        ),
-                                        period_first,
-                                    )?;
-                                }
-                                if cut_rows > 0 {
-                                    worst.cut.record_range(
-                                        cut_r0,
-                                        matrix(cut_figs, cut_rows, FIGURES),
-                                        matrix(
-                                            &net.cut_limits[cut_r0 * FIGURES..cut_r1 * FIGURES],
-                                            cut_rows,
-                                            FIGURES,
-                                        ),
-                                        period_first,
-                                    )?;
-                                }
-                            }
-                            r0 = r1;
-                        }
-                    }
+                if !comp.active.is_empty() {
+                    measure_exit_switching(&run, &solved, ats, &mut worst)?;
                 }
             }
         }
@@ -1692,6 +1792,28 @@ struct Net {
     cut_limits: Vec<f64>,
     dc_section_limits: Vec<f64>,
     dc_cut_limits: Vec<f64>,
+}
+
+impl Net {
+    fn load(network: &Network, reading: &mut Reading<'_>) -> Result<Self, Refused> {
+        let mut section_limits = Vec::with_capacity(network.sections.len() * FIGURES);
+        for s in &network.sections {
+            section_limits.extend(reading.limit(&s.layer, "")?);
+        }
+        let mut cut_limits = Vec::with_capacity(network.cuts.len() * FIGURES);
+        for c in &network.cuts {
+            cut_limits.extend(reading.limit(&c.layer, &c.below)?);
+        }
+        let dc_section_limits: Vec<f64> = section_limits.iter().step_by(FIGURES).copied().collect();
+        let dc_cut_limits: Vec<f64> = cut_limits.iter().step_by(FIGURES).copied().collect();
+        Ok(Self {
+            units: Units::of(network),
+            section_limits,
+            cut_limits,
+            dc_section_limits,
+            dc_cut_limits,
+        })
+    }
 }
 
 /// The figures over each of `active`'s periods of the rows of `response`,
@@ -1834,19 +1956,27 @@ fn zero_vec(len: usize, what: &str) -> Result<Vec<f64>, Raised> {
     Ok(buf)
 }
 
-/// The problems of a piece of `network`'s metal that no pin leads out of:
-/// at each DC state and activity that lets current into it, what doesn't
-/// add up to nothing (measure.py's no-exit balance).
-fn no_pin(
+struct NoPinBalance {
+    left: Vec<f64>,
+    scale: Vec<f64>,
+    left_out: Vec<f64>,
+}
+
+fn no_pin_broadcast_err(times: usize, len: usize) -> Raised {
+    Raised::Value(format!(
+        "operands could not be broadcast together with shapes ({times},) ({len},) "
+    ))
+}
+
+fn no_pin_dc_problems(
     network: &Network,
     piece: &Piece<'_>,
     ats: &Ats<'_>,
     at_states: &DcState<'_>,
-    active: &[&Switching],
-) -> Result<Vec<String>, Raised> {
+    problems: &mut Vec<String>,
+) -> Result<(), Raised> {
     let (feeds, ons) = (piece.feeds, piece.ons);
     let (states, dc) = (ats.states, ats.dc);
-    let mut problems = Vec::new();
     // What the floor left out of the piece at each DC state, which the
     // balance tolerates: `feeds.shares[on] @ rested(...)`, a row for each
     // node on it (with exact non-finite dense fallback).
@@ -1896,117 +2026,150 @@ fn no_pin(
             ));
         }
     }
+    Ok(())
+}
+
+fn accumulate_held_no_pin(
+    piece: &Piece<'_>,
+    ats: &Ats<'_>,
+    period_i: usize,
+    held: &Entering,
+    times: usize,
+    bal: &mut NoPinBalance,
+) -> Result<(), Raised> {
+    let feeds = piece.feeds;
+    // Full `&feeds.regions` validation scope in O(1) extra memory.
+    validate_by_region(&feeds.regions, times, |_, r| {
+        ats.amperes[period_i].get(&r).copied()
+    })?;
+    validate_by_region(&feeds.regions, times, |_, r| {
+        held.gross.get(&r).map(Vec::as_slice)
+    })?;
+    for &k in piece.here {
+        let r = feeds.regions[k];
+        let lo = held.left_out.get(&r).map(Vec::as_slice);
+        if let Some(v) = lo
+            && v.len() != times
+            && v.len() != 1
+        {
+            return Err(no_pin_broadcast_err(times, v.len()));
+        }
+        let s = piece.share[&k];
+        accum_weighted(
+            &mut bal.left,
+            s,
+            ats.amperes[period_i].get(&r).copied(),
+            times,
+        );
+        accum_weighted(
+            &mut bal.scale,
+            s,
+            held.gross.get(&r).map(Vec::as_slice),
+            times,
+        );
+        accum_weighted(&mut bal.left_out, s, lo, times);
+    }
+    Ok(())
+}
+
+fn accumulate_derived_no_pin(
+    piece: &Piece<'_>,
+    derived: &dyn Derive,
+    times: usize,
+    bal: &mut NoPinBalance,
+) -> Result<(), Raised> {
+    let feeds = piece.feeds;
+    // Full `&feeds.regions` validation and exact `piece.here`
+    // accumulation streamed in bounded `NO_PIN_CHUNK`-region chunks.
+    let width = derived.points();
+    let mut first_amp_err: Option<Raised> = None;
+    let mut first_gross_err: Option<Raised> = None;
+    let mut first_lo_err: Option<Raised> = None;
+    let mut here_pos = 0usize;
+    if feeds.regions.is_empty() {
+        let _ = derived.regions(&[])?;
+    } else {
+        let mut chunk_start = 0usize;
+        while chunk_start < feeds.regions.len() {
+            let chunk_end = (chunk_start + NO_PIN_CHUNK).min(feeds.regions.len());
+            let chunk_regions = &feeds.regions[chunk_start..chunk_end];
+            let rows = derived.regions(chunk_regions)?;
+            if first_amp_err.is_none()
+                && let Err(err) =
+                    validate_by_region(chunk_regions, width, |idx, _| rows.amperes[idx].as_deref())
+            {
+                first_amp_err = Some(err);
+            }
+            if first_gross_err.is_none()
+                && let Err(err) =
+                    validate_by_region(chunk_regions, width, |idx, _| rows.gross[idx].as_deref())
+            {
+                first_gross_err = Some(err);
+            }
+            while here_pos < piece.here.len() && piece.here[here_pos] < chunk_end {
+                let k = piece.here[here_pos];
+                here_pos += 1;
+                let local = k - chunk_start;
+                if let Some(v) = rows.left_out[local].as_deref()
+                    && v.len() != times
+                    && v.len() != 1
+                    && first_lo_err.is_none()
+                {
+                    first_lo_err = Some(no_pin_broadcast_err(times, v.len()));
+                }
+                if first_amp_err.is_none() && first_gross_err.is_none() && first_lo_err.is_none() {
+                    let s = piece.share[&k];
+                    accum_weighted(&mut bal.left, s, rows.amperes[local].as_deref(), width);
+                    accum_weighted(&mut bal.scale, s, rows.gross[local].as_deref(), width);
+                    accum_weighted(&mut bal.left_out, s, rows.left_out[local].as_deref(), times);
+                }
+            }
+            chunk_start = chunk_end;
+        }
+    }
+    let _ = derived.times()?;
+    if let Some(err) = first_amp_err {
+        return Err(err);
+    }
+    if let Some(err) = first_gross_err {
+        return Err(err);
+    }
+    if let Some(err) = first_lo_err {
+        return Err(err);
+    }
+    Ok(())
+}
+
+/// The problems of a piece of `network`'s metal that no pin leads out of:
+/// at each DC state and activity that lets current into it, what doesn't
+/// add up to nothing (measure.py's no-exit balance).
+fn no_pin(
+    network: &Network,
+    piece: &Piece<'_>,
+    ats: &Ats<'_>,
+    at_states: &DcState<'_>,
+    active: &[&Switching],
+) -> Result<Vec<String>, Raised> {
+    let mut problems = Vec::new();
+    no_pin_dc_problems(network, piece, ats, at_states, &mut problems)?;
     debug_assert!(piece.here.windows(2).all(|w| w[0] < w[1]));
     for period in active {
-        let at = &states[period.i];
+        let at = &ats.states[period.i];
         let times = period.points;
-        let mut left = zero_vec(times, "no_pin left")?;
-        let mut scale = zero_vec(times, "no_pin scale")?;
-        let mut left_out = zero_vec(times, "no_pin left_out")?;
+        let mut bal = NoPinBalance {
+            left: zero_vec(times, "no_pin left")?,
+            scale: zero_vec(times, "no_pin scale")?,
+            left_out: zero_vec(times, "no_pin left_out")?,
+        };
         match *at {
             State::Held(held) => {
-                // Full `&feeds.regions` validation scope in O(1) extra memory.
-                validate_by_region(&feeds.regions, times, |_, r| {
-                    ats.amperes[period.i].get(&r).copied()
-                })?;
-                validate_by_region(&feeds.regions, times, |_, r| {
-                    held.gross.get(&r).map(Vec::as_slice)
-                })?;
-                for &k in piece.here {
-                    let r = feeds.regions[k];
-                    let lo = held.left_out.get(&r).map(Vec::as_slice);
-                    if let Some(v) = lo
-                        && v.len() != times
-                        && v.len() != 1
-                    {
-                        return Err(Raised::Value(format!(
-                            "operands could not be broadcast together with shapes ({times},) \
-                             ({},) ",
-                            v.len()
-                        )));
-                    }
-                    let s = piece.share[&k];
-                    accum_weighted(&mut left, s, ats.amperes[period.i].get(&r).copied(), times);
-                    accum_weighted(&mut scale, s, held.gross.get(&r).map(Vec::as_slice), times);
-                    accum_weighted(&mut left_out, s, lo, times);
-                }
+                accumulate_held_no_pin(piece, ats, period.i, held, times, &mut bal)?;
             }
             State::Derived(derived) => {
-                // Full `&feeds.regions` validation and exact `piece.here`
-                // accumulation streamed in bounded `NO_PIN_CHUNK`-region chunks.
-                let width = derived.points();
-                let mut first_amp_err: Option<Raised> = None;
-                let mut first_gross_err: Option<Raised> = None;
-                let mut first_lo_err: Option<Raised> = None;
-                let mut here_pos = 0usize;
-                if feeds.regions.is_empty() {
-                    let _ = derived.regions(&[])?;
-                } else {
-                    let mut chunk_start = 0usize;
-                    while chunk_start < feeds.regions.len() {
-                        let chunk_end = (chunk_start + NO_PIN_CHUNK).min(feeds.regions.len());
-                        let chunk_regions = &feeds.regions[chunk_start..chunk_end];
-                        let rows = derived.regions(chunk_regions)?;
-                        if first_amp_err.is_none()
-                            && let Err(err) = validate_by_region(chunk_regions, width, |idx, _| {
-                                rows.amperes[idx].as_deref()
-                            })
-                        {
-                            first_amp_err = Some(err);
-                        }
-                        if first_gross_err.is_none()
-                            && let Err(err) = validate_by_region(chunk_regions, width, |idx, _| {
-                                rows.gross[idx].as_deref()
-                            })
-                        {
-                            first_gross_err = Some(err);
-                        }
-                        while here_pos < piece.here.len() && piece.here[here_pos] < chunk_end {
-                            let k = piece.here[here_pos];
-                            here_pos += 1;
-                            let local = k - chunk_start;
-                            if let Some(v) = rows.left_out[local].as_deref()
-                                && v.len() != times
-                                && v.len() != 1
-                                && first_lo_err.is_none()
-                            {
-                                first_lo_err = Some(Raised::Value(format!(
-                                    "operands could not be broadcast together with shapes \
-                                     ({times},) ({},) ",
-                                    v.len()
-                                )));
-                            }
-                            if first_amp_err.is_none()
-                                && first_gross_err.is_none()
-                                && first_lo_err.is_none()
-                            {
-                                let s = piece.share[&k];
-                                accum_weighted(&mut left, s, rows.amperes[local].as_deref(), width);
-                                accum_weighted(&mut scale, s, rows.gross[local].as_deref(), width);
-                                accum_weighted(
-                                    &mut left_out,
-                                    s,
-                                    rows.left_out[local].as_deref(),
-                                    times,
-                                );
-                            }
-                        }
-                        chunk_start = chunk_end;
-                    }
-                }
-                let _ = derived.times()?;
-                if let Some(err) = first_amp_err {
-                    return Err(err);
-                }
-                if let Some(err) = first_gross_err {
-                    return Err(err);
-                }
-                if let Some(err) = first_lo_err {
-                    return Err(err);
-                }
+                accumulate_derived_no_pin(piece, derived, times, &mut bal)?;
             }
         }
-        if let Some(left) = unbalanced(&left, &scale, &left_out)? {
+        if let Some(left) = unbalanced(&bal.left, &bal.scale, &bal.left_out)? {
             problems.push(format!(
                 "{}: {} uA enters a piece of {}'s metal that no pin leads out of, at its worst time",
                 at.describe(),
