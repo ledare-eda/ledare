@@ -1213,14 +1213,17 @@ that no other deck has shown, and stays open should one show it); a wider
 `KCL_TOLERANCE`, or an exception that states the imbalance (the balance found
 the simulator's error, of 1 % of a net's current, which either would pass on to
 every figure read of the transient); a period that holds its transient, whose
-solver `metered_transient` sets on its copy (a request that names one solver and
-is simulated on another, changed where nothing says so); a refusal of a metered
-transient that doesn't name SPARSE, by the deck compiler (it can't tell a
-metered testbench from another, as sign-off joins the sources in before the
-compiler has the netlist, and KLU isn't known to fail one: it passed the check's
-balance at 5 of the block's 15 conditions) or by `metered_transient` (`period`
-alone makes what it would refuse, so it would guard a state that the period's
-type leaves out).
+solver `metered_transient` sets on its copy (the period's request names no
+solver and its simulation's names SPARSE, which the function's comment said and
+the request that a reader of the period has didn't); a refusal of a metered
+transient that doesn't name SPARSE, by the deck compiler (its fixture is one
+like any other, whose netlist sign-off has joined the sources into already:
+their names are generated, but nothing of the request states that its testbench
+is a metered copy; and KLU fails some such transients and not others, so the
+compiler has none to refuse as one that can't hold: at 5 of the block's 15
+conditions what KLU left was within the check's balance) or by
+`metered_transient` (`period` alone makes what it would refuse, so it would
+guard a state that the period's type leaves out).
 
 **Probes walk the circuit.** A probe is the path to a net, `DUT.X1.mid`. It used
 to be split at dots, so a net named after a terminal (`DUT.M1.d`) became

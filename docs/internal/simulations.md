@@ -43,11 +43,12 @@ Measure::Period(name) => {
 ```
 
 `period` gives the activity's testbench and timing, and `metered_transient`
-builds the transient of them, the one place that makes it. It gives the
-transient the time from which its readers read it, the period's start, in the
-deck compiler's `Tran.read_from`, which only sign-off's planners set; the
-compiler has ngspice store it from two greatest steps before that, or whole
-(`ledare/sim/compile/stored.rs`;
+builds the transient of them, the one place that makes it. Where the period's
+start is above 0 it gives the transient the time from which its readers read it,
+that start, in the deck compiler's `Tran.read_from`, which only sign-off's
+planners set, and none where the period starts with its transient, which is then
+read whole; the compiler has ngspice store it from two greatest steps before
+that time, or whole (`ledare/sim/compile/stored.rs`;
 [decision](decisions/netlists_and_simulation.md#the-simulator), "An activity's
 transient is stored from ..."). It names SPARSE in the compiler's `Tran.solver`,
 which too only sign-off's planners set, and the compiler selects it for the

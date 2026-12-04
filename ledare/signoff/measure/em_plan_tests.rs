@@ -858,15 +858,16 @@ fn physics_a_metered_transient_of_a_nested_block() {
         unit: Some("s".to_string()),
         ..Default::default()
     };
+    let (step, greatest, stop) = (10e-12, 20e-12, 9e-9);
     let period = Period {
         fixture: compile::Fixture {
             testbench: MessageField::some(bench.clone()),
             ..Default::default()
         },
-        step_s: 10e-12,
-        max_step_s: Some(20e-12),
+        step_s: step,
+        max_step_s: Some(greatest),
         start_s: 0.0,
-        stop_s: 9e-9,
+        stop_s: stop,
     };
     let metered = metered_transient(&period, &dut, &condition, false).expect("the metered copy");
     // The bench itself by a transient of the period's steps that names no
@@ -877,9 +878,9 @@ fn physics_a_metered_transient_of_a_nested_block() {
         plan: compile::Simulation {
             analyses: vec![compile::Analysis {
                 kind: Some(compile::analysis::Kind::Tran(Box::new(compile::Tran {
-                    step: MessageField::some(seconds(10e-12)),
-                    stop: MessageField::some(seconds(9e-9)),
-                    max_step: MessageField::some(seconds(20e-12)),
+                    step: MessageField::some(seconds(step)),
+                    stop: MessageField::some(seconds(stop)),
+                    max_step: MessageField::some(seconds(greatest)),
                     method: EnumValue::from(compile::tran::Method::TRAPEZOIDAL),
                     ..Default::default()
                 }))),
