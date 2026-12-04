@@ -625,7 +625,7 @@ fn the_reader_renders_the_others_where_the_estimates_failed() {
     assert!(text.starts_with("variant  size µm  DRC  LVS"));
     assert!(text.contains("\na        -        0    ok"), "{text}");
     assert!(text.contains(
-        "Estimates: the sweep's own declines and overrides of Ledare's estimates failed to build, \
+        "Estimates: the sweep's own declines and overrides of the PDK package's estimates failed to build, \
          so the legend can't say which are the sweep's:\n  s_exceptions.txtpb:9: estimate_decline: \
          no estimate 'estimated_nothing' on gf180mcuD\n"
     ));

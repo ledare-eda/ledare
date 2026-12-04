@@ -90,9 +90,9 @@ options:
   --child CHILDREN      variant|field|label, each variant's child variant
   --target TARGETS      variant|label, each variant's own target, which its spec reports name
   --sweep-estimates-file SWEEP_ESTIMATES_FILE
-                        what the sweep's own file declines and overrides of Ledare's estimates
-                        of a kind, a TakenEstimates, by its path, of the table's action; the
-                        reader reads them by the build's events
+                        what the sweep's own file declines and overrides of the PDK package's
+                        estimates of a kind, a TakenEstimates, by its path, of the table's action;
+                        the reader reads them by the build's events
   --table TABLE         where to write the table
   --record RECORD       where to write the record, a SweepReport";
 

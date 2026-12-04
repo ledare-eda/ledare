@@ -87,19 +87,39 @@ CHECK_TOOL_SHAPES = ["drc", "signoff", "pool_check"]
 
 ESTIMATE_FILLS = ["mismatch", "stress", "signoff"]
 
-# The `ledare.Signoff` fields whose answers an `ANSWERS` set fills from
-# `fills = "signoff"` estimates (`ledare/pdk/answers.bzl`).
+# The `ledare.Signoff` catalogue fields that `check_estimates.filled` can fill
+# from `fills = "signoff"` estimates: every field of `ledare.Signoff`
+# (`ledare/pdk/signoff.proto`) outside `check_estimates.DRAWN` whose message
+# (directly or through a singular sub-message, such as `matching.sizes`) holds
+# an `answer` or `figure` oneof. Held in exact sync with the proto descriptor
+# by `//ledare/pdk:estimates_test`.
 ESTIMATE_ANSWER_FIELDS = (
+    "aging",
+    "antenna",
+    "butted_taps",
     "contact_coverage",
+    "density_gradients",
+    "device_sizes",
+    "diode_bias",
     "electromigration",
+    "guard_rings",
+    "high_voltage_wells",
     "hot_carriers",
     "matching",
     "mos_capacitor_area",
     "narrow_poly",
     "poly_currents",
+    "preferred_resistor_currents",
     "redundant_cuts",
+    "resistor_currents",
+    "routing_over_resistors",
+    "self_heating",
+    "source_tap_distance",
     "speed_critical_fanout",
+    "stress_migration",
+    "substrate_injection",
     "tap_contacts",
+    "u_shaped_diffusion",
     "voltages",
     "well_bias",
 )

@@ -44,15 +44,21 @@ def _unsimulated_impl(ctx):
 _unsimulated_test = unittest.make(_unsimulated_impl)
 
 def _estimates_impl(ctx):
-    """Tests estimate kinds and that `ESTIMATE_ANSWER_FIELDS` matches `ANSWERS`."""
+    """Tests estimate kinds and that `ESTIMATE_ANSWER_FIELDS` covers `ANSWERS`."""
     env = unittest.begin(ctx)
     asserts.equals(env, ["mismatch", "planned", "stress"], ESTIMATE_KINDS)
-    from_answers = sorted({
-        field: True
-        for traits in ANSWERS.values()
-        for field in traits.answers_fields
-    }.keys())
-    asserts.equals(env, from_answers, list(ESTIMATE_ANSWER_FIELDS))
+    asserts.equals(
+        env,
+        sorted({field: True for field in ESTIMATE_ANSWER_FIELDS}.keys()),
+        list(ESTIMATE_ANSWER_FIELDS),
+    )
+    for traits in ANSWERS.values():
+        for field in traits.answers_fields:
+            asserts.true(
+                env,
+                field in ESTIMATE_ANSWER_FIELDS,
+                "%r from ANSWERS must be in ESTIMATE_ANSWER_FIELDS" % field,
+            )
     return unittest.end(env)
 
 _estimates_test = unittest.make(_estimates_impl)

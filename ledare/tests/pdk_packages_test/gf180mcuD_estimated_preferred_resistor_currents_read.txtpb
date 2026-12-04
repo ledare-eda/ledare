@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/pdk/estimates.proto
+# proto-message: ledare.PdkEstimate
+
+# Read-part fixture for a sign-off estimate filling a catalogue field
+# (`preferred_resistor_currents`, unchecked on gf180mcuD) that no dedicated
+# `ANSWERS` set selects, only the `table` answers set.
+
+name: "estimated_preferred_resistor_currents"
+phrase: "preferred resistor current"
+missing: "GF180MCU states no preferred current for its resistors"
+basis: OTHER_PDK_FIGURE
+firmness: ROUGH
+source: "SkyWater's res_high_po preferred use"
+signoff {
+  preferred_resistor_currents {
+    source: "SkyWater's device details, res_high_po: its preferred use"
+    guideline: true
+    limits {
+      kind: PREFERRED_USE
+      resistors {
+        device_class: "poly_high"
+        at_most { value: 0.1 unit: "mA/um" }
+      }
+    }
+  }
+}

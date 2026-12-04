@@ -11,6 +11,7 @@ load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare:pdk.bzl", "pdk_test_catalog")
+load("//ledare:pdk_checks.bzl", "ESTIMATE_ANSWER_FIELDS")
 load(
     "//ledare/tests:pdks.bzl",
     "PDKS",
@@ -794,6 +795,9 @@ py_test(
     srcs = ["estimates_test.py"],
     args = sorted(PDKS),
     data = [PDK_TARGETS[pdk].estimates_binpb for pdk in PDKS],
+    env = {
+        "ESTIMATE_ANSWER_FIELDS": ",".join(ESTIMATE_ANSWER_FIELDS),
+    },
     python_version = PYTHON_VERSION,
     deps = [
         ":check_estimates",

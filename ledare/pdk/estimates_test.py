@@ -23,12 +23,14 @@ Usage: estimates_test.py <pdk> ...
 from __future__ import annotations
 
 import math
+import os
 import re
 import sys
 import unittest
 from pathlib import Path
 from unittest import mock
 
+from google.protobuf.descriptor import Descriptor
 from python.runfiles import runfiles
 
 from ledare import runfiles as ledare_runfiles
@@ -149,7 +151,42 @@ def _gives(definition: str, parameter: str, value: str) -> bool:
     return re.search(pattern, definition, re.IGNORECASE) is not None
 
 
+def _has_fillable_oneof(descriptor: Descriptor) -> bool:
+    """Whether `descriptor` (directly or through a non-repeated sub-message, as
+    `MatchingFigures.sizes`) holds an `answer` or `figure` oneof that
+    `check_estimates.filled` can fill."""
+    if any(name in descriptor.oneofs_by_name for name in ("answer", "figure")):
+        return True
+    return any(
+        not field.is_repeated
+        and field.message_type is not None
+        and _has_fillable_oneof(field.message_type)
+        for field in descriptor.fields
+    )
+
+
 class EstimatesTest(unittest.TestCase):
+    def test_estimate_answer_fields_match_signoff_catalogue(self) -> None:
+        """`ESTIMATE_ANSWER_FIELDS` in `ledare/pdk_checks.bzl` equals the
+        sorted set of `ledare.Signoff` catalogue fields fillable by
+        `check_estimates.filled` (every hazard outside `check_estimates.DRAWN`,
+        plus non-hazard fields with a fillable answer oneof such as
+        `matching`)."""
+        catalogue = signoff_pb2.Signoff.DESCRIPTOR
+        assert catalogue is not None
+        expected = sorted(
+            field.name
+            for field in catalogue.fields
+            if field.name not in check_estimates.DRAWN
+            and not field.is_repeated
+            and field.message_type is not None
+            and _has_fillable_oneof(field.message_type)
+        )
+        declared = [
+            name for name in os.environ["ESTIMATE_ANSWER_FIELDS"].split(",") if name
+        ]
+        self.assertEqual(declared, expected)
+
     def _list_entries(self, pdk: str) -> dict[str, list_pb2.EstimateEntry]:
         return {entry.name: entry for entry in pdk_testing.pdk_list(pdk).estimates}
 

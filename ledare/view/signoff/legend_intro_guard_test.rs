@@ -26,9 +26,9 @@ the row says where a tolerance or the block's own figure still holds it. Not lis
 checks, as pads, ESD and the seal ring, and what the PDK can't support in the block. More in `docs/writing_a_block.md`, \"Sign-off tables\".";
 
 const EXPECTED_ESTIMATES_INTRO: &str = "A line against the PDK package's estimate, rough or not, is \
-held to a figure recorded among the PDK package's estimates, where the PDK publishes none, and \
-is not the foundry's sign-off; one against the block's own figure, to the figure that its \
-exceptions file gives in the estimate's place.";
+held to a figure that the PDK package records where the PDK publishes none, and is not the \
+foundry's sign-off; one against the block's own figure, to the figure that its exceptions file \
+gives in the estimate's place.";
 
 const EXPECTED_OWN_TRANSIENTS_INTRO: &str = "A line with transients against the block's own figure \
 holds its devices' transients past their DC voltage figures to a peak and a time past them per \

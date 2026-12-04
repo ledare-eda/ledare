@@ -2933,7 +2933,7 @@ rated against it, "Well bias: OK, against the PDK package's rough estimate", or
 in part, "Voltages: gate and channel: Not OK, V_GB against the PDK package's
 rough estimate", Not OK so only where an item that the estimate holds falls
 short, and what checked it is the estimate, with why the PDK has none: such a
-line is held to a figure recorded among the PDK package's estimates
+line is held to a figure that the PDK package records
 (`pdks/<pdk>/<pdk>_estimates.txtpb` for the bundled PDKs), not the foundry's
 sign-off, as the table's introduction says wherever one is; declined, it is
 Unchecked, with the reason; overridden, "against the block's own figure, in
