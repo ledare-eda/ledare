@@ -31,6 +31,7 @@ exports_files(
     visibility = [
         "//ledare/signoff:__subpackages__",
         "//ledare/tests/verification_test:__pkg__",
+        "//ledare/toolbox/signoff:__subpackages__",
     ],
 )
 
@@ -83,6 +84,7 @@ _SPECS = {
         visibility = [
             "//ledare/layout:__pkg__",
             "//ledare/signoff:__subpackages__",
+            "//ledare/toolbox/signoff:__subpackages__",
         ],
         deps = messages[0],
     )
@@ -98,6 +100,7 @@ py_library(
         "//ledare/layout:__pkg__",
         "//ledare/signoff:__subpackages__",
         "//ledare/sweep:__pkg__",
+        "//ledare/toolbox/signoff:__subpackages__",
     ],
     deps = [
         "//ledare:runfiles",

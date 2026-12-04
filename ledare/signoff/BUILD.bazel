@@ -233,7 +233,7 @@ no_dependency_test(
     size = "small",
     forbidden = ["ledare/pdk/signoff_pb2.py"],
     forbidden_targets = [":hazards_extension_pyo3"],
-    programs = ["//ledare/signoff/voltages:voltages_report"],
+    programs = ["//ledare/toolbox/signoff/voltages:voltages_report"],
     why = "The voltage check reads none of the PDK's sign-off answers, so its program may not carry the catalogue's messages or the extensions that compile in its descriptors: what it shares with the sign-off checks goes in an extension of its own, as items.py's (proposals/done/layout_in_rust.md, step 14a)",
 )
 
@@ -252,7 +252,7 @@ no_target_test(
         ":hazards_rust",
         ":report_rust",
         # The catalogue's schema, which only a reader of the sign-off file
-        # links, the diode bias's program among them.
+        # links.
         "//ledare/pdk:signoff_rust_proto",
         ":boxes_rust",
         "//ledare/signoff/butted_taps:butted_taps_rust",
@@ -272,7 +272,7 @@ no_target_test(
         "//ledare/signoff/u_shaped_diffusion:u_shaped_diffusion_rust",
         "//ledare/signoff/well_bias:well_bias_rust",
     ],
-    programs = ["//ledare/signoff/voltages:voltages_report"],
+    programs = ["//ledare/toolbox/signoff/voltages:voltages_report"],
     why = "The voltage check's program may not link the catalogue's crates, through any extension: what it shares with the sign-off checks is a crate whose binding links no crate that a reader mustn't load (proposals/done/layout_in_rust.md, Decided 15)",
 )
 
@@ -312,8 +312,8 @@ no_target_test(
         "//ledare/signoff/tap_distance:tap_distance_rust",
         "//ledare/signoff/u_shaped_diffusion:u_shaped_diffusion_rust",
         "//ledare/signoff/well_bias:well_bias_rust",
-        "//ledare/signoff/voltages:voltages_rust",
-        "//ledare/signoff/diode_bias:diode_bias_rust",
+        "//ledare/toolbox/signoff/diode_bias:diode_bias_rust",
+        "//ledare/toolbox/signoff/voltages:voltages_rust",
     ],
     programs = [
         "//ledare/signoff/answers_tests:answers_reading",
@@ -366,7 +366,7 @@ no_target_test(
     ],
     programs = [
         "//ledare/signoff/reading_tests:reading",
-        "//ledare/signoff/voltages:voltages_report",
+        "//ledare/toolbox/signoff/voltages:voltages_report",
     ],
 )
 
@@ -378,12 +378,12 @@ no_target_test(
     size = "small",
     expected = True,
     forbidden = [
-        "//ledare/signoff/voltages:voltages_rust",
-        "//ledare/signoff/diode_bias:diode_bias_rust",
+        "//ledare/toolbox/signoff/diode_bias:diode_bias_rust",
+        "//ledare/toolbox/signoff/voltages:voltages_rust",
     ],
     programs = [
-        "//ledare/signoff/voltages:voltages_report",
-        "//ledare/signoff/diode_bias:diode_bias_report",
+        "//ledare/toolbox/signoff/diode_bias:diode_bias_report",
+        "//ledare/toolbox/signoff/voltages:voltages_report",
     ],
 )
 
@@ -854,7 +854,10 @@ rust_library(
     crate_name = "signoff_items",
     crate_root = "items.rs",
     edition = RUST_EDITION,
-    visibility = ["//ledare/signoff:__subpackages__"],
+    visibility = [
+        "//ledare/signoff:__subpackages__",
+        "//ledare/toolbox/signoff:__subpackages__",
+    ],
 )
 
 rust_test(
@@ -970,7 +973,10 @@ rust_library(
     crate_name = "signoff_holding",
     crate_root = "holding.rs",
     edition = RUST_EDITION,
-    visibility = ["//ledare/signoff:__subpackages__"],
+    visibility = [
+        "//ledare/signoff:__subpackages__",
+        "//ledare/toolbox/signoff:__subpackages__",
+    ],
     deps = ["//third_party/numpy:signoff_numpy"],
 )
 
@@ -1140,7 +1146,8 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:answers_files",
         "//ledare/pdk:testing",
-        "//ledare/signoff/voltages:voltages_program",
+        "//ledare/toolbox/signoff:config_files",
+        "//ledare/toolbox/signoff/voltages:voltages_program",
         "//pdks/gf180mcuD:gf180mcuD_library",
         "//third_party/python:protobuf",
     ],
@@ -1168,13 +1175,14 @@ py_test(
         "//ledare/pdk:check_estimates",
         "//ledare/pdk:signoff",
         "//ledare/pdk:testing",
-        "//ledare/signoff/diode_bias:diode_bias_program",
         "//ledare/signoff/diode_bias:diode_bias_report_py_pb2",
         "//ledare/signoff/resistor_currents:preferred_resistor_currents_program",
         "//ledare/signoff/resistor_currents:resistor_currents_program",
-        "//ledare/signoff/voltages:voltages_program",
         "//ledare/signoff/voltages:voltages_report_py_pb2",
         "//ledare/spec:conditions",
+        "//ledare/toolbox/signoff:config_files",
+        "//ledare/toolbox/signoff/diode_bias:diode_bias_program",
+        "//ledare/toolbox/signoff/voltages:voltages_program",
         "//pdks/gf180mcuD:gf180mcuD_library",
         "//pdks/gf180mcuD:gf180mcuD_signoff",
         "//pdks/sky130A:sky130A_library",
@@ -1302,7 +1310,7 @@ rust_library(
     edition = RUST_EDITION,
     visibility = [
         "//ledare/signoff:__subpackages__",
-        "//ledare/toolbox/signoff/pools:__pkg__",
+        "//ledare/toolbox/signoff:__subpackages__",
     ],
     deps = [
         ":readings_rust",
@@ -1369,7 +1377,7 @@ rust_library(
     edition = RUST_EDITION,
     visibility = [
         "//ledare/signoff:__subpackages__",
-        "//ledare/toolbox/signoff/pools:__pkg__",
+        "//ledare/toolbox/signoff:__subpackages__",
     ],
     deps = [
         ":readings_rust_proto",
@@ -1427,7 +1435,10 @@ rust_library(
     srcs = ["passive_corner_testing.rs"],
     crate_name = "passive_corner_reports",
     edition = RUST_EDITION,
-    visibility = ["//ledare/signoff:__subpackages__"],
+    visibility = [
+        "//ledare/signoff:__subpackages__",
+        "//ledare/toolbox/signoff:__subpackages__",
+    ],
     deps = [
         ":readings_rust",
         ":readings_rust_proto",
@@ -1450,16 +1461,17 @@ rust_test(
     args = ["--test-threads=1"],
     data = [
         ":conformance_fixture_files",
-        "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_program",
         "//ledare/signoff/poly_currents:narrow_poly_report_program",
         "//ledare/signoff/poly_currents:poly_currents_report_program",
         "//ledare/signoff/resistor_currents:preferred_resistor_currents_report_program",
         "//ledare/signoff/resistor_currents:resistor_currents_report_program",
-        "//ledare/signoff/voltages:voltages_report_program",
+        "//ledare/toolbox/signoff/high_voltage_wells:high_voltage_wells_report_program",
+        "//ledare/toolbox/signoff/voltages:voltages_report_program",
         "//pdks/gf180mcuD:gf180mcuD_narrow_poly_answers",
         "//pdks/gf180mcuD:gf180mcuD_poly_currents_answers",
         "//pdks/gf180mcuD:gf180mcuD_pool_answers",
-        "//pdks/gf180mcuD:gf180mcuD_voltages_answers",
+        "//pdks/gf180mcuD:gf180mcuD_voltages_config",
+        "//pdks/sky130A:sky130A_high_voltage_wells_binpb",
         "//pdks/sky130A:sky130A_pool_answers",
     ],
     edition = RUST_EDITION,
@@ -1468,14 +1480,15 @@ rust_test(
         "GF180MCUD_NARROW_POLY_ANSWERS": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_narrow_poly_answers)",
         "GF180MCUD_POLY_CURRENTS_ANSWERS": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_poly_currents_answers)",
         "GF180MCUD_POOL_ANSWERS": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_pool_answers)",
-        "GF180MCUD_VOLTAGES_ANSWERS": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_voltages_answers)",
-        "HIGH_VOLTAGE_WELLS_PROGRAM": "$(rlocationpath //ledare/signoff/high_voltage_wells:high_voltage_wells_report_program)",
+        "GF180MCUD_VOLTAGES_CONFIG": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_voltages_config)",
+        "HIGH_VOLTAGE_WELLS_PROGRAM": "$(rlocationpath //ledare/toolbox/signoff/high_voltage_wells:high_voltage_wells_report_program)",
         "NARROW_POLY_PROGRAM": "$(rlocationpath //ledare/signoff/poly_currents:narrow_poly_report_program)",
         "POLY_CURRENTS_PROGRAM": "$(rlocationpath //ledare/signoff/poly_currents:poly_currents_report_program)",
         "PREFERRED_RESISTOR_CURRENTS_PROGRAM": "$(rlocationpath //ledare/signoff/resistor_currents:preferred_resistor_currents_report_program)",
         "RESISTOR_CURRENTS_PROGRAM": "$(rlocationpath //ledare/signoff/resistor_currents:resistor_currents_report_program)",
+        "SKY130A_HIGH_VOLTAGE_WELLS_CONFIG": "$(rlocationpath //pdks/sky130A:sky130A_high_voltage_wells_binpb)",
         "SKY130A_POOL_ANSWERS": "$(rlocationpath //pdks/sky130A:sky130A_pool_answers)",
-        "VOLTAGES_PROGRAM": "$(rlocationpath //ledare/signoff/voltages:voltages_report_program)",
+        "VOLTAGES_PROGRAM": "$(rlocationpath //ledare/toolbox/signoff/voltages:voltages_report_program)",
     },
     deps = [
         ":passive_corner_reports",
@@ -1504,6 +1517,13 @@ _POOL_CHECK_SOURCES = [":rust_sources"] + [
         "hot_carriers",
         "poly_currents",
         "resistor_currents",
+        "voltages",
+    ]
+] + [
+    "//ledare/toolbox/signoff/%s:rust_sources" % package
+    for package in [
+        "diode_bias",
+        "high_voltage_wells",
         "voltages",
     ]
 ]
@@ -1578,7 +1598,10 @@ py_library(
     name = "fresh_processes",
     testonly = True,
     srcs = ["fresh_processes.py"],
-    visibility = ["//ledare/signoff:__subpackages__"],
+    visibility = [
+        "//ledare/signoff:__subpackages__",
+        "//ledare/toolbox/signoff:__subpackages__",
+    ],
 )
 
 # The readings of each check that reads the pool, of a block's spec and of
@@ -1611,15 +1634,15 @@ py_library(
 # them the same reruns no report (proposals/done/layout_in_rust.md, step
 # 16c); and the readings' program does link them, so that the test can tell.
 _READING_REPORTS = [
-    "//ledare/signoff/diode_bias:diode_bias_report",
     "//ledare/signoff/electromigration:electromigration_report",
-    "//ledare/signoff/high_voltage_wells:high_voltage_wells_report",
     "//ledare/signoff/hot_carriers:hot_carriers_report",
     "//ledare/signoff/poly_currents:narrow_poly_report",
     "//ledare/signoff/poly_currents:poly_currents_report",
     "//ledare/signoff/resistor_currents:preferred_resistor_currents_report",
     "//ledare/signoff/resistor_currents:resistor_currents_report",
-    "//ledare/signoff/voltages:voltages_report",
+    "//ledare/toolbox/signoff/diode_bias:diode_bias_report",
+    "//ledare/toolbox/signoff/high_voltage_wells:high_voltage_wells_report",
+    "//ledare/toolbox/signoff/voltages:voltages_report",
 ]
 
 _RUST_BENCHES = [
@@ -1678,7 +1701,6 @@ py_test(
         "//ledare/pdk:signoff",
         "//ledare/pdk:testing",
         "//ledare/schematic",
-        "//ledare/signoff/diode_bias:diode_bias_program",
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:entering",
         "//ledare/signoff/electromigration:inverter_pools",
@@ -1687,8 +1709,10 @@ py_test(
         "//ledare/signoff/electromigration:testing_py_pb2",
         "//ledare/signoff/electromigration:use",
         "//ledare/signoff/hot_carriers:channel_readings_py_pb2",
-        "//ledare/signoff/voltages:voltages_program",
         "//ledare/spec",
+        "//ledare/toolbox/signoff:config_files",
+        "//ledare/toolbox/signoff/diode_bias:diode_bias_program",
+        "//ledare/toolbox/signoff/voltages:voltages_program",
         "//pdks/gf180mcuD:gf180mcuD_library",
         "//pdks/gf180mcuD:gf180mcuD_signoff",
         "//third_party/python:protobuf",
@@ -2380,7 +2404,10 @@ py_test(
 # (report_goldens.py, check_fixtures.bzl).
 exports_files(
     ["report_goldens.py"],
-    visibility = ["//ledare/signoff:__subpackages__"],
+    visibility = [
+        "//ledare/signoff:__subpackages__",
+        "//ledare/toolbox/signoff:__subpackages__",
+    ],
 )
 
 # It judges the program's output against what a package expects: tagged
@@ -2479,15 +2506,16 @@ py_binary(
         "//ledare/schematic:testing",
         "//ledare/signoff/electromigration:at",
         "//ledare/signoff/electromigration:entering",
-        "//ledare/signoff/high_voltage_wells:high_voltage_wells_program",
         "//ledare/signoff/poly_currents",
         "//ledare/signoff/poly_currents:poly_currents_program",
         "//ledare/signoff/poly_currents:poly_currents_report_py_pb2",
         "//ledare/signoff/resistor_currents:preferred_resistor_currents_program",
         "//ledare/signoff/resistor_currents:resistor_currents_program",
-        "//ledare/signoff/voltages:voltages_program",
         "//ledare/signoff/voltages:voltages_report_py_pb2",
         "//ledare/spec:conditions",
+        "//ledare/toolbox/signoff:config_files",
+        "//ledare/toolbox/signoff/high_voltage_wells:high_voltage_wells_program",
+        "//ledare/toolbox/signoff/voltages:voltages_program",
         "@pypi//numpy",
     ],
 )
@@ -2654,7 +2682,6 @@ py_library(
             ":pool_readings",
             ":programs",
             ":report_py_pb2",
-            ":signoff",
             ":reports_py_pb2",
             "//ledare/layout:cells",
             "//ledare/layout:gds",
@@ -2665,8 +2692,6 @@ py_library(
             "//ledare/signoff/drc:klayout_report",
             "//ledare/signoff/electromigration",
             "//ledare/signoff/electromigration:limits",
-            # As the resistor currents' below.
-            "//ledare/signoff/high_voltage_wells:high_voltage_wells_program",
             "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_py_pb2",
             "//ledare/signoff/lvs:lvs_report_py_pb2",
             "//ledare/signoff/matching:matching_program",
@@ -2681,8 +2706,6 @@ py_library(
             # output root alone.
             "//ledare/signoff/resistor_currents:resistor_currents_program",
             "//ledare/signoff/resistor_currents:resistor_currents_report_py_pb2",
-            # As the resistor currents'.
-            "//ledare/signoff/voltages:voltages_program",
             "//ledare/signoff/voltages:voltages_report_py_pb2",
             "//ledare/spec:conditions",
             PDK_TARGETS[pdk].signoff_lib,

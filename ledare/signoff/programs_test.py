@@ -24,7 +24,8 @@ from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import PdkError
 from ledare.runfiles import own_path
 from ledare.signoff import programs
-from ledare.signoff.voltages import voltages_program
+from ledare.toolbox.signoff import config_files
+from ledare.toolbox.signoff.voltages import voltages_program
 
 
 class RaisedTest(unittest.TestCase):
@@ -215,7 +216,7 @@ class RunTest(unittest.TestCase):
                     "--block=//t:b",
                     "--readings={empty}",
                     "--pool-answers={empty}",
-                    "--answers={empty}",
+                    "--config={empty}",
                     "--report={report}",
                 ]
             )
@@ -235,7 +236,7 @@ class RunTest(unittest.TestCase):
                     "--block=//t:b",
                     "--readings={empty}",
                     "--pool-answers={empty}",
-                    "--answers={empty}",
+                    "--config={empty}",
                     "--report={report}",
                 ]
             )
@@ -263,7 +264,7 @@ class RunTest(unittest.TestCase):
                     "--block=//t:b",
                     "--readings={empty}",
                     f"--pool-answers={answers_files.path('gf180mcuD', 'pool')}",
-                    f"--answers={answers_files.path('gf180mcuD', 'voltages')}",
+                    f"--config={config_files.voltages('gf180mcuD')}",
                     f"--report={directory}",
                 ],
                 {
@@ -338,7 +339,7 @@ class RunTest(unittest.TestCase):
                     "--block=//t:b",
                     "--readings={empty}",
                     "--pool-answers={empty}",
-                    "--answers={empty}",
+                    "--config={empty}",
                     "--report={report}",
                 ],
                 {
@@ -374,7 +375,7 @@ class RunTest(unittest.TestCase):
                             "--block=//t:b",
                             "--readings={readings}",
                             f"--pool-answers={answers_files.path('gf180mcuD', 'pool')}",
-                            f"--answers={answers_files.path('gf180mcuD', 'voltages')}",
+                            f"--config={config_files.voltages('gf180mcuD')}",
                             "--report={report}",
                         ],
                         {

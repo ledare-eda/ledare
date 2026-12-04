@@ -259,6 +259,11 @@ def _pool_check_run(ctx, tool, family, info, found, pdk, prefix, stem, planned):
     if tool.reads_signoff and not pdk_info.signoff:
         return refuse("it reads the PDK's sign-off file, which %s has none of" % pdk_info.name)
 
+    # Toolbox checks that no longer use the transitional `answers_set` or
+    # `reads_signoff` read their compiled configuration files directly via
+    # `--config`, in the tool's declared order.
+    config_files = [] if tool.answers_set or tool.reads_signoff else tool.config.to_list()
+
     # What the check reads of the block's spec and the pool, its readings,
     # in place of them, and, of a check whose readings hold the activities'
     # periods, the results directories whose plots they name, every stage's,
@@ -282,12 +287,13 @@ def _pool_check_run(ctx, tool, family, info, found, pdk, prefix, stem, planned):
                ] + ["--descriptor=" + f.path for f in pdk_files[:1]] +
                ["--signoff=" + f.path for f in pdk_files[1:]] +
                ["--pool-answers=" + f.path for f in pool_answers] +
-               ["--answers=" + f.path for f in answers] + [
+               ["--answers=" + f.path for f in answers] +
+               ["--config=" + f.path for f in config_files] + [
             "--readings=" + readings.path,
             "--report=" + report.path,
         ] + ["%s=%s" % (flag, result.path) for flag, result in named],
-        inputs = cells + [drawn.circuit, readings] + pool_answers + answers + pdk_files +
-                 [result for _, result in named],
+        inputs = cells + [drawn.circuit, readings] + pool_answers + answers + config_files +
+                 pdk_files + [result for _, result in named],
         outputs = [report],
         mnemonic = tool.mnemonic,
         progress_message = tool.progress_message,

@@ -109,8 +109,9 @@ layout_action_test(
         "--block=//ledare/tests/transient_figures_test:kicked",
     ],
     environment = SINGLE_CPU_ENV,
-    executable = "ledare/signoff/voltages/voltages_report",
+    executable = "ledare/toolbox/signoff/voltages/voltages_report",
     input_targets = {
+        "--config": PDK_TARGETS["sky130A"].voltages_config,
         "--descriptor": PDK_TARGETS["sky130A"].descriptor_binpb,
     },
     inputs = {

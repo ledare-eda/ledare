@@ -1,0 +1,140 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+# proto-file: ledare/pdk/pdk.proto
+# proto-message: ledare.Voltages
+#
+# Voltage check configuration for gf180mcuD. Held equal to `signoff.voltages`
+# in `gf180mcuD.txtpb` until 2.18 drops the descriptor's copy.
+
+source: "GF180MCU design manual, 14.1"
+limits {
+  kind: RELIABILITY
+  mosfets {
+    device_class: "core"
+    # 14.1.4.2: 3.63 V for thin oxide; 14.1.2: Vddmax, 1.1 x 3.3 V.
+    nmos {
+      gate_source { at_most { value: 3.63 unit: "V" } }
+      gate_drain { at_most { value: 3.63 unit: "V" } }
+      gate_body { at_most { value: 3.63 unit: "V" } }
+      drain_source { at_most { value: 3.63 unit: "V" } }
+      forward_bias {
+        unchecked {
+          reason: "GF180MCU's design manual gives no figure for a junction's bias"
+        }
+      }
+      reverse_bias {
+        unchecked {
+          reason: "GF180MCU's design manual gives no figure for a junction's bias"
+        }
+      }
+    }
+    pmos {
+      gate_source { at_most { value: 3.63 unit: "V" } }
+      gate_drain { at_most { value: 3.63 unit: "V" } }
+      gate_body { at_most { value: 3.63 unit: "V" } }
+      drain_source { at_most { value: 3.63 unit: "V" } }
+      forward_bias {
+        unchecked {
+          reason: "GF180MCU's design manual gives no figure for a junction's bias"
+        }
+      }
+      reverse_bias {
+        unchecked {
+          reason: "GF180MCU's design manual gives no figure for a junction's bias"
+        }
+      }
+    }
+  }
+  mosfets {
+    device_class: "thick_oxide"
+    # §14.1.4.2 gives 6.5 V and 6 V for the two thick-gate processes.
+    # Use the lower limit, 6 V, for nfet_06v0 and pfet_06v0, which the
+    # descriptor uses at 5 V. The 5 V process's nfet_05v0 and
+    # pfet_05v0 need the V5_XTOR marker.
+    # 14.1.2: Vddmax, 1.1 x 6 V, the devices' supply in that process.
+    nmos {
+      gate_source { at_most { value: 6.0 unit: "V" } }
+      gate_drain { at_most { value: 6.0 unit: "V" } }
+      gate_body { at_most { value: 6.0 unit: "V" } }
+      drain_source { at_most { value: 6.6 unit: "V" } }
+      forward_bias {
+        unchecked {
+          reason: "GF180MCU's design manual gives no figure for a junction's bias"
+        }
+      }
+      reverse_bias {
+        unchecked {
+          reason: "GF180MCU's design manual gives no figure for a junction's bias"
+        }
+      }
+    }
+    pmos {
+      gate_source { at_most { value: 6.0 unit: "V" } }
+      gate_drain { at_most { value: 6.0 unit: "V" } }
+      gate_body { at_most { value: 6.0 unit: "V" } }
+      drain_source { at_most { value: 6.6 unit: "V" } }
+      forward_bias {
+        unchecked {
+          reason: "GF180MCU's design manual gives no figure for a junction's bias"
+        }
+      }
+      reverse_bias {
+        unchecked {
+          reason: "GF180MCU's design manual gives no figure for a junction's bias"
+        }
+      }
+    }
+  }
+  resistors {
+    device_class: "poly_high"
+    # 6.1A gives the 1 kOhm/sq poly resistor its sheet resistance and
+    # coefficients, and no voltage.
+    across {
+      unchecked {
+        reason: "GF180MCU's electrical specifications give its 1 kOhm/sq poly "
+                "resistor no voltage"
+      }
+    }
+  }
+  resistors {
+    device_class: "poly_p"
+    # 5.1 gives the unsalicided P+ poly its sheet resistance, and no
+    # section a voltage.
+    across {
+      unchecked {
+        reason: "GF180MCU's electrical specifications give its unsalicided p+ "
+                "poly resistor no voltage"
+      }
+    }
+  }
+  capacitors {
+    device_class: "mim"
+    # 6.2(c), the 2 fF/um^2 MIM (option B's): "Max Operating voltage
+    # across MIM Cap", 6.6 V (docs/analog/spice/elec_specs/tables_clear/
+    # 6_Passive_Elements6.csv).
+    across {
+      at_most { value: 6.6 unit: "V" }
+      source: "GF180MCU electrical specifications, 6.2(c), for the MIM capacitor"
+    }
+  }
+  # The diodes: neither the manual nor the electrical specifications
+  # give a junction a voltage; 5's junction breakdown voltages are
+  # characterisation minimums, as BVDSS is.
+  diodes {
+    device_class: "ndiode"
+    across {
+      unchecked {
+        reason: "GF180MCU's design manual gives no figure for a junction's bias"
+      }
+    }
+  }
+  diodes {
+    device_class: "pdiode"
+    across {
+      unchecked {
+        reason: "GF180MCU's design manual gives no figure for a junction's bias"
+      }
+    }
+  }
+}

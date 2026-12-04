@@ -30,6 +30,7 @@ load(
     "preferred_resistor_currents_tool",
     "resistor_currents_tool",
     "signoff_tool",
+    "voltages_config",
     "voltages_tool",
 )
 load("//LICENSES:lint.bzl", "license_check")
@@ -48,10 +49,13 @@ exports_files(
     [
         "sky130A.txtpb",
         "sky130A_cell_devices.txtpb",
+        "sky130A_diode_bias.txtpb",
         "sky130A_estimates.txtpb",
         "sky130A_fill.txtpb",
+        "sky130A_high_voltage_wells.txtpb",
         "sky130A_lvs.txtpb",
         "sky130A_signoff.txtpb",
+        "sky130A_voltages.txtpb",
     ],
     visibility = ["//visibility:private"],
 )
@@ -398,9 +402,16 @@ electromigration_tool(
     config = [":sky130A_electromigration_answers"],
 )
 
+voltages_config(
+    name = "sky130A_voltages_config",
+    src = "sky130A_voltages.txtpb",
+    estimates = [":estimated_gate_body_voltage"],
+    pdk = "sky130A",
+)
+
 voltages_tool(
     name = "voltages_tool",
-    config = [":sky130A_voltages_answers"],
+    config = [":sky130A_voltages_config"],
 )
 
 resistor_currents_tool(
@@ -413,9 +424,17 @@ preferred_resistor_currents_tool(
     config = [":sky130A_signoff_binpb"],
 )
 
+binary_proto(
+    name = "sky130A_high_voltage_wells_binpb",
+    src = "sky130A_high_voltage_wells.txtpb",
+    out = "sky130A_high_voltage_wells.binpb",
+    message = "ledare.HighVoltageWells",
+    proto = "//ledare/pdk:signoff_proto",
+)
+
 high_voltage_wells_tool(
     name = "high_voltage_wells_tool",
-    config = [":sky130A_signoff_binpb"],
+    config = [":sky130A_high_voltage_wells_binpb"],
 )
 
 poly_currents_tool(
@@ -433,11 +452,19 @@ hot_carriers_tool(
     config = [":sky130A_hot_carriers_answers"],
 )
 
+binary_proto(
+    name = "sky130A_diode_bias_binpb",
+    src = "sky130A_diode_bias.txtpb",
+    out = "sky130A_diode_bias.binpb",
+    message = "ledare.DiodeBias",
+    proto = "//ledare/pdk:signoff_proto",
+)
+
 diode_bias_tool(
     name = "diode_bias_tool",
     config = [
-        ":sky130A_signoff_binpb",
-        ":sky130A_voltages_answers",
+        ":sky130A_diode_bias_binpb",
+        ":sky130A_voltages_config",
     ],
 )
 

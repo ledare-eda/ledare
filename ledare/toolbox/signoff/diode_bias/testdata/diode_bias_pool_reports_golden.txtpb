@@ -1,0 +1,1107 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/signoff/report_golden.proto
+# proto-message: ledare.ReportGoldens
+#
+# The reports of the fixtures of
+#   //ledare/toolbox/signoff/diode_bias:diode_bias_pool_reports_golden_test
+# whole, as their checks' programs wrote them. After a change that is meant
+# to change them, update this file with
+#   bazel run //ledare/toolbox/signoff/diode_bias:diode_bias_pool_reports_golden_test -- --update
+reports {
+  name: "action_gf180mcuD:diode_bias"
+  diode_bias {
+    cell: "protected_inverter_b26777e17c0f"
+    pdk: "gf180mcuD"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    source: "GF180MCU design manual, ANT.16"
+    kind: RELIABILITY
+    figures_source: "GF180MCU design manual, 14.1"
+    diodes: 2
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 3.3 V"
+    states: "midway"
+    findings {
+      item: "D1"
+      device_class: "ndiode"
+      junction: "core: nmos"
+      volts: -1.65
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      beyond_v: -3.6499999999999998e-06
+      limit_v: 0.3
+      estimate: "estimated_forward_bias"
+    }
+    findings {
+      item: "D2"
+      device_class: "pdiode"
+      junction: "core: pmos"
+      volts: -1.65
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.3 V"
+      beyond_v: -6.9499999999999995e-06
+      limit_v: 0.1
+      estimate: "estimated_forward_bias"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: nmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      held: 1
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: pmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      held: 1
+    }
+    rule: "ANT.16"
+  }
+}
+reports {
+  name: "below_gf180mcuD:diode_bias"
+  diode_bias {
+    cell: "protected_inverter_b26777e17c0f"
+    pdk: "gf180mcuD"
+    declared: "the DC state midway"
+    declared: "the activity cycling"
+    source: "GF180MCU design manual, ANT.16"
+    kind: RELIABILITY
+    figures_source: "GF180MCU design manual, 14.1"
+    diodes: 2
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V"
+    states: "midway"
+    activities: "cycling"
+    findings {
+      item: "D1"
+      device_class: "ndiode"
+      junction: "core: nmos"
+      volts: 0.5
+      state: "midway"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      beyond_v: 0.4999975
+      limit_v: 0.3
+      ratio: 1.6666666666666667
+      over: true
+      estimate: "estimated_forward_bias"
+    }
+    findings {
+      item: "D2"
+      device_class: "pdiode"
+      junction: "core: pmos"
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      time_s: 4.999999999999999e-10
+      beyond_v: -5.469999999999999e-06
+      limit_v: 0.1
+      estimate: "estimated_forward_bias"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: nmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      held: 1
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: pmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      held: 1
+    }
+    rule: "ANT.16"
+  }
+}
+reports {
+  name: "chain_gf180mcuD:diode_bias"
+  diode_bias {
+    cell: "protected_chain_0554ebda85e1"
+    pdk: "gf180mcuD"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    source: "GF180MCU design manual, ANT.16"
+    kind: RELIABILITY
+    figures_source: "GF180MCU design manual, 14.1"
+    diodes: 4
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V"
+    states: "midway"
+    findings {
+      item: "X1:D1"
+      device_class: "ndiode"
+      junction: "core: nmos"
+      volts: -1.4849999999999999
+      state: "midway"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      beyond_v: -3.4849999999999997e-06
+      limit_v: 0.3
+      estimate: "estimated_forward_bias"
+    }
+    findings {
+      item: "X1:D2"
+      device_class: "pdiode"
+      junction: "core: pmos"
+      volts: -1.4849999999999999
+      state: "midway"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      beyond_v: -6.455e-06
+      limit_v: 0.1
+      estimate: "estimated_forward_bias"
+    }
+    findings {
+      item: "X2:D1"
+      device_class: "ndiode"
+      junction: "core: nmos"
+      volts: -3.3699999999999997
+      state: "midway"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      beyond_v: -5.369999999999999e-06
+      limit_v: 0.3
+      estimate: "estimated_forward_bias"
+    }
+    findings {
+      item: "X2:D2"
+      device_class: "pdiode"
+      junction: "core: pmos"
+      volts: 0.40000000000000036
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      beyond_v: 0.3999916599999999
+      limit_v: 0.1
+      ratio: 4.0000000000000036
+      over: true
+      estimate: "estimated_forward_bias"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: nmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      held: 2
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: pmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      held: 2
+    }
+    rule: "ANT.16"
+  }
+}
+reports {
+  name: "dc_only_gf180mcuD:diode_bias"
+  diode_bias {
+    cell: "protected_inverter_b26777e17c0f"
+    pdk: "gf180mcuD"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    source: "GF180MCU design manual, ANT.16"
+    kind: RELIABILITY
+    figures_source: "GF180MCU design manual, 14.1"
+    diodes: 2
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V"
+    states: "midway"
+    findings {
+      item: "D1"
+      device_class: "ndiode"
+      junction: "core: nmos"
+      volts: -1.4849999999999999
+      state: "midway"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      beyond_v: -3.4849999999999997e-06
+      limit_v: 0.3
+      estimate: "estimated_forward_bias"
+    }
+    findings {
+      item: "D2"
+      device_class: "pdiode"
+      junction: "core: pmos"
+      volts: -1.4849999999999999
+      state: "midway"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      beyond_v: -6.455e-06
+      limit_v: 0.1
+      estimate: "estimated_forward_bias"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: nmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      held: 1
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: pmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      held: 1
+    }
+    rule: "ANT.16"
+  }
+}
+reports {
+  name: "dc_state_sky130A:diode_bias"
+  diode_bias {
+    cell: "protected_inverter_6fe606197085"
+    pdk: "sky130A"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    source: "SkyWater\'s antenna rules, the EGAR condition and its AntennaDiode definition"
+    kind: MODEL_VALIDITY
+    figures_source: "SkyWater\'s device details: the operating voltages where the SPICE models are valid"
+    diodes: 2
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd 1.62, 1.8 and 1.98 V"
+    states: "midway"
+    findings {
+      item: "D1"
+      device_class: "ndiode"
+      junction: "core: nmos"
+      volts: -0.81
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.62 V"
+      beyond_v: -2.8099999999999998e-06
+      limit_v: 0.3
+    }
+    findings {
+      item: "D2"
+      device_class: "pdiode"
+      junction: "core: pmos"
+      volts: -0.81
+      state: "midway"
+      condition: "tt, 90 °C, vdd 1.62 V"
+      beyond_v: -4.43e-06
+      limit_v: 0.1
+    }
+    rule: "AntennaDiode"
+  }
+}
+reports {
+  name: "idle_gf180mcuD:diode_bias"
+  diode_bias {
+    cell: "protected_inverter_b26777e17c0f"
+    pdk: "gf180mcuD"
+    no_operating_point: "idle"
+    no_activity: "idle"
+    unchecked: "its spec declares no DC state and no activity: idle; idle"
+    diodes: 2
+  }
+}
+reports {
+  name: "input_gf180mcuD:diode_bias"
+  diode_bias {
+    cell: "protected_input_2bb245244a1c"
+    pdk: "gf180mcuD"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    source: "GF180MCU design manual, ANT.16"
+    kind: RELIABILITY
+    figures_source: "GF180MCU design manual, 14.1"
+    diodes: 2
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V"
+    states: "midway"
+    findings {
+      item: "D1"
+      device_class: "ndiode"
+      junction: "core: nmos"
+      volts: -1.4849999999999999
+      state: "midway"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      beyond_v: -3.4849999999999997e-06
+      limit_v: 0.3
+      estimate: "estimated_forward_bias"
+    }
+    findings {
+      item: "D2"
+      device_class: "pdiode"
+      junction: "core: pmos"
+      volts: -1.4849999999999999
+      state: "midway"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      beyond_v: -6.455e-06
+      limit_v: 0.1
+      estimate: "estimated_forward_bias"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: nmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      held: 1
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: pmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      held: 1
+    }
+    rule: "ANT.16"
+  }
+}
+reports {
+  name: "kicked_gf180mcuD:diode_bias"
+  diode_bias {
+    cell: "protected_inverter_b26777e17c0f"
+    pdk: "gf180mcuD"
+    declared: "the DC state midway"
+    declared: "the activity cycling"
+    source: "GF180MCU design manual, ANT.16"
+    kind: RELIABILITY
+    figures_source: "GF180MCU design manual, 14.1"
+    diodes: 2
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V"
+    states: "midway"
+    activities: "cycling"
+    findings {
+      item: "D1"
+      device_class: "ndiode"
+      junction: "core: nmos"
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      time_s: 0.0
+      beyond_v: -2e-06
+      limit_v: 0.3
+      estimate: "estimated_forward_bias"
+    }
+    findings {
+      item: "D2"
+      device_class: "pdiode"
+      junction: "core: pmos"
+      volts: 0.40000000000000036
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      time_s: 4.999999999999999e-10
+      beyond_v: 0.3936579999999999
+      limit_v: 0.1
+      ratio: 4.0000000000000036
+      over: true
+      estimate: "estimated_forward_bias"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: nmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      held: 1
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: pmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      held: 1
+    }
+    rule: "ANT.16"
+  }
+}
+reports {
+  name: "nmos_gf180mcuD:diode_bias"
+  diode_bias {
+    cell: "protected_nmos_14432e50eede"
+    pdk: "gf180mcuD"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    source: "GF180MCU design manual, ANT.16"
+    kind: RELIABILITY
+    figures_source: "GF180MCU design manual, 14.1"
+    diodes: 1
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V"
+    states: "midway"
+    findings {
+      item: "D1"
+      device_class: "pdiode"
+      junction: "core: pmos"
+      volts: -1.4849999999999999
+      state: "midway"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      beyond_v: -6.455e-06
+      limit_v: 0.1
+      estimate: "estimated_forward_bias"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: pmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      held: 1
+    }
+    rule: "ANT.16"
+  }
+}
+reports {
+  name: "no_diode_gf180mcuD:diode_bias"
+  diode_bias {
+    cell: "inverter_2edc2e07017b"
+    pdk: "gf180mcuD"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    source: "GF180MCU design manual, ANT.16"
+    kind: RELIABILITY
+    figures_source: "GF180MCU design manual, 14.1"
+    rule: "ANT.16"
+  }
+}
+reports {
+  name: "reverse_gf180mcuD:diode_bias"
+  diode_bias {
+    cell: "protected_inverter_b26777e17c0f"
+    pdk: "gf180mcuD"
+    declared: "the DC state midway"
+    declared: "the activity cycling"
+    source: "GF180MCU design manual, ANT.16"
+    kind: RELIABILITY
+    figures_source: "GF180MCU design manual, 14.1"
+    diodes: 2
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V"
+    states: "midway"
+    activities: "cycling"
+    findings {
+      item: "D1"
+      device_class: "ndiode"
+      junction: "core: nmos"
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      time_s: 0.0
+      beyond_v: -2e-06
+      limit_v: 0.3
+      estimate: "estimated_forward_bias"
+    }
+    findings {
+      item: "D2"
+      device_class: "pdiode"
+      junction: "core: pmos"
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      time_s: 4.999999999999999e-10
+      beyond_v: -6.455e-06
+      limit_v: 0.1
+      estimate: "estimated_forward_bias"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: nmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      held: 1
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: pmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      held: 1
+    }
+    rule: "ANT.16"
+  }
+}
+reports {
+  name: "simulated_cycling_gf180mcuD:diode_bias"
+  diode_bias {
+    cell: "protected_inverter_b26777e17c0f"
+    pdk: "gf180mcuD"
+    declared: "the activity cycling"
+    no_operating_point: "CMOS logic: no current at rest but leakage"
+    source: "GF180MCU design manual, ANT.16"
+    kind: RELIABILITY
+    figures_source: "GF180MCU design manual, 14.1"
+    diodes: 2
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V"
+    activities: "cycling"
+    findings {
+      item: "D1"
+      device_class: "ndiode"
+      junction: "core: nmos"
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      time_s: 0.0
+      beyond_v: -2e-06
+      limit_v: 0.3
+      estimate: "estimated_forward_bias"
+    }
+    findings {
+      item: "D2"
+      device_class: "pdiode"
+      junction: "core: pmos"
+      state: "cycling"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      time_s: 5.205e-10
+      beyond_v: -0.002972
+      limit_v: 0.1
+      estimate: "estimated_forward_bias"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: nmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      held: 1
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: pmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      held: 1
+    }
+    rule: "ANT.16"
+  }
+}
+reports {
+  name: "simulated_dc_gf180mcuD:diode_bias"
+  diode_bias {
+    cell: "protected_inverter_b26777e17c0f"
+    pdk: "gf180mcuD"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    source: "GF180MCU design manual, ANT.16"
+    kind: RELIABILITY
+    figures_source: "GF180MCU design manual, 14.1"
+    diodes: 2
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V"
+    states: "midway"
+    findings {
+      item: "D1"
+      device_class: "ndiode"
+      junction: "core: nmos"
+      volts: -1.4849999999999999
+      state: "midway"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      beyond_v: -3.4849999999999997e-06
+      limit_v: 0.3
+      estimate: "estimated_forward_bias"
+    }
+    findings {
+      item: "D2"
+      device_class: "pdiode"
+      junction: "core: pmos"
+      volts: -1.4849999999999999
+      state: "midway"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      beyond_v: -6.455e-06
+      limit_v: 0.1
+      estimate: "estimated_forward_bias"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: nmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      held: 1
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: pmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      held: 1
+    }
+    rule: "ANT.16"
+  }
+}
+reports {
+  name: "unanswered_gf180mcuD:diode_bias"
+  diode_bias {
+    cell: "protected_inverter_b26777e17c0f"
+    pdk: "gf180mcuD"
+    declared: "the DC state midway"
+    declared: "the activity cycling"
+    unchecked: "gf180mcuD answers it unchecked: no rule"
+    diodes: 2
+    unanswered: true
+  }
+}
+reports {
+  name: "unjoined_gf180mcuD:diode_bias"
+  diode_bias {
+    cell: "protected_inverter_b26777e17c0f"
+    pdk: "gf180mcuD"
+    declared: "the DC state midway"
+    declared: "the activity cycling"
+    error: "gf180mcuD\'s diode class pdiode names no device class whose junction its own is (DiodeClass.junction_class: \'\')"
+    source: "GF180MCU design manual, ANT.16"
+    kind: RELIABILITY
+    figures_source: "GF180MCU design manual, 14.1"
+    diodes: 2
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V"
+    states: "midway"
+    activities: "cycling"
+    rule: "ANT.16"
+  }
+}
+reports {
+  name: "input_gf180mcuD:voltages"
+  voltages {
+    cell: "protected_input_2bb245244a1c"
+    pdk: "gf180mcuD"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    kind: RELIABILITY
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V"
+    supply_v: 3.63
+    states: "midway"
+    supplies {
+      item: "ndiode: supply"
+      device: "ndiode"
+      device_class: "ndiode"
+      quantity: "supply"
+      volts: 3.63
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    supplies {
+      item: "pdiode: supply"
+      device: "pdiode"
+      device_class: "pdiode"
+      quantity: "supply"
+      volts: 3.63
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "D1: V_AC"
+      device: "D1"
+      device_class: "ndiode"
+      kind: "diode"
+      quantity: "V_AC"
+      volts: 1.815
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "D2: V_AC"
+      device: "D2"
+      device_class: "pdiode"
+      kind: "diode"
+      quantity: "V_AC"
+      volts: 1.815
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: nmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: pmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "thick_oxide: nmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "thick_oxide: pmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "poly_high"
+      field: "across"
+      estimate: "estimated_poly_resistor_voltage"
+      phrase: "poly resistors\' voltage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s res_high_po"
+      missing: "GF180MCU\'s electrical specifications give its poly resistors no voltage"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "poly_p"
+      field: "across"
+      estimate: "estimated_poly_resistor_voltage"
+      phrase: "poly resistors\' voltage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s res_high_po"
+      missing: "GF180MCU\'s electrical specifications give its poly resistors no voltage"
+    }
+    junction_diodes {
+      estimate: "estimated_forward_bias"
+      figure: "core: nmos"
+      diodes: 1
+    }
+    junction_diodes {
+      estimate: "estimated_forward_bias"
+      figure: "core: pmos"
+      diodes: 1
+    }
+    latchup_marked: true
+    device_count: 2
+    latchup_mark_source: "GF180MCU\'s 14.3"
+  }
+}
+reports {
+  name: "nmos_gf180mcuD:voltages"
+  voltages {
+    cell: "protected_nmos_14432e50eede"
+    pdk: "gf180mcuD"
+    declared: "the DC state midway"
+    no_activity: "the inverter held midway, biased at DC"
+    kind: RELIABILITY
+    source: "GF180MCU design manual, 14.1"
+    conditions: "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V"
+    supply_v: 3.63
+    states: "midway"
+    supplies {
+      item: "core: supply"
+      device: "core"
+      device_class: "core"
+      quantity: "supply"
+      volts: 3.63
+      limit_v: 3.63
+      ratio: 1.0
+      bound: "V_GS"
+      bound: "V_GD"
+      bound: "V_GB"
+      bound: "V_DS"
+      sources: "GF180MCU design manual, 14.1"
+    }
+    supplies {
+      item: "pdiode: supply"
+      device: "pdiode"
+      device_class: "pdiode"
+      quantity: "supply"
+      volts: 3.63
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "D1: V_AC"
+      device: "D1"
+      device_class: "pdiode"
+      kind: "diode"
+      quantity: "V_AC"
+      volts: 1.815
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MN: V_GS"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GS"
+      volts: 1.815
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      limit_v: 3.63
+      ratio: 0.5
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN: V_GD"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GD"
+      volts: 1.815
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      limit_v: 3.63
+      ratio: 0.5
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN: V_GB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_GB"
+      volts: 1.815
+      state: "midway"
+      condition: "tt, 125 °C, vdd 3.63 V"
+      limit_v: 3.63
+      ratio: 0.5
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN: V_DS"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "V_DS"
+      state: "midway"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      limit_v: 3.63
+      sources: "GF180MCU design manual, 14.1"
+    }
+    terminals {
+      item: "MN: forward V_SB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "forward V_SB"
+      state: "midway"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      limit_v: 0.3
+      beyond_v: -2e-06
+      estimate: "estimated_forward_bias"
+    }
+    terminals {
+      item: "MN: forward V_DB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "forward V_DB"
+      state: "midway"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      limit_v: 0.3
+      beyond_v: -2e-06
+      estimate: "estimated_forward_bias"
+    }
+    terminals {
+      item: "MN: reverse V_SB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "reverse V_SB"
+      state: "midway"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    terminals {
+      item: "MN: reverse V_DB"
+      device: "MN"
+      device_class: "core"
+      kind: "nmos"
+      quantity: "reverse V_DB"
+      state: "midway"
+      condition: "tt, 125 °C, vdd 2.97 V"
+      unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: nmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+      held: 2
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "core: pmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "thick_oxide: nmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "thick_oxide: pmos"
+      field: "forward_bias"
+      estimate: "estimated_forward_bias"
+      phrase: "junctions\' forward bias"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s"
+      missing: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "poly_high"
+      field: "across"
+      estimate: "estimated_poly_resistor_voltage"
+      phrase: "poly resistors\' voltage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s res_high_po"
+      missing: "GF180MCU\'s electrical specifications give its poly resistors no voltage"
+    }
+    estimated {
+      hazard: "voltages"
+      figure: "poly_p"
+      field: "across"
+      estimate: "estimated_poly_resistor_voltage"
+      phrase: "poly resistors\' voltage"
+      firmness: "Ledare\'s rough estimate"
+      estimated: "Ledare\'s roughly estimated"
+      basis: "another PDK\'s model range"
+      source: "SKY130\'s res_high_po"
+      missing: "GF180MCU\'s electrical specifications give its poly resistors no voltage"
+    }
+    junction_diodes {
+      estimate: "estimated_forward_bias"
+      figure: "core: pmos"
+      diodes: 1
+    }
+    latchup_marked: true
+    device_count: 2
+    latchup_mark_source: "GF180MCU\'s 14.3"
+  }
+}

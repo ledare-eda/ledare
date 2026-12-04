@@ -237,6 +237,7 @@ pub struct Reads {
     pub signoff: bool,
     pub answers: Option<PathBuf>,
     pub pool_answers: Option<PathBuf>,
+    pub configs: Vec<PathBuf>,
 }
 
 /// The check of the program at `program` on the fixture `case` on `pdk`,
@@ -269,6 +270,9 @@ pub fn on_fixture(
     }
     if let Some(path) = &reads.pool_answers {
         arguments.push(format!("--pool-answers={}", path.display()));
+    }
+    for path in &reads.configs {
+        arguments.push(format!("--config={}", path.display()));
     }
     Check {
         program,

@@ -17,6 +17,19 @@ LedareProgramInfo = provider(
     },
 )
 
+PdkCheckProgramInfo = provider(
+    doc = """Which pool readings one of the toolbox's pool-check report
+    programs reads, which it states (`check_program`) and `ledare_check_tool`
+    (`ledare/pdk_checks.bzl`) holds a `pool_check` tool's `readings` to: a
+    program given another check's readings, of the same message, would find
+    nothing in them and pass with nothing checked (proposals/pdk_packages.md,
+    "Step 2's toolbox split", 2.14). Forwarded through `exec_program`.""",
+    fields = {
+        "program": "Label: the toolbox program target that states `readings`.",
+        "readings": "The key of the pool's readings file (`POOL_READINGS`) that this program reads.",
+    },
+)
+
 def _exec_program_impl(ctx):
     program = ctx.attr.program[DefaultInfo].files_to_run.executable
     executable = ctx.actions.declare_file(ctx.label.name)
@@ -26,10 +39,13 @@ def _exec_program_impl(ctx):
     )
     inner = ctx.attr.program
     builder = inner[LedareProgramInfo].builder if LedareProgramInfo in inner else program.owner
-    return [
+    providers = [
         DefaultInfo(executable = executable, files = depset([executable]), runfiles = runfiles),
         LedareProgramInfo(builder = builder),
     ]
+    if PdkCheckProgramInfo in inner:
+        providers.append(inner[PdkCheckProgramInfo])
+    return providers
 
 # `program`, a binary, as the action that runs it builds it, under this
 # target's name in its package's runfiles, where programs.py's `run` finds it.

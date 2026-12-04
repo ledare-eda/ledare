@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/pdk/pdk.proto
+# proto-message: ledare.Voltages
+#
+# Synthetic voltage check configuration used to build the `voltages_config`
+# example in docs/pdks.md (`voltages_doc_example_test`).
+
+source: "Example PDK voltage ratings"
+limits {
+  kind: RELIABILITY
+  mosfets {
+    device_class: "core"
+    nmos {
+      gate_source { at_most { value: 1.95 unit: "V" } }
+      gate_drain { at_most { value: 1.95 unit: "V" } }
+      gate_body { unchecked { reason: "Not stated in example ratings" } }
+      drain_source { at_most { value: 1.95 unit: "V" } }
+      forward_bias { at_most { value: 0.3 unit: "V" } }
+      reverse_bias { at_most { value: 1.95 unit: "V" } }
+    }
+    pmos {
+      gate_source { at_most { value: 1.95 unit: "V" } }
+      gate_drain { at_most { value: 1.95 unit: "V" } }
+      gate_body { unchecked { reason: "Not stated in example ratings" } }
+      drain_source { at_most { value: 1.95 unit: "V" } }
+      forward_bias { at_most { value: 0.1 unit: "V" } }
+      reverse_bias { at_most { value: 1.95 unit: "V" } }
+    }
+  }
+}

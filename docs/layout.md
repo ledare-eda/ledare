@@ -2635,12 +2635,12 @@ one lists its net and layer for the check in its exceptions file
 (`known_violation` under `electromigration`), `"vdd: m3"`, with the worst ratio
 to its limit that it accepts (`at_most`; see
 [writing_a_block.md](writing_a_block.md#build)). The voltage check,
-`<block>_<pdk>_voltages_report.binpb` (`ledare/signoff/voltages/voltages.rs`),
-reads none of the layout but its circuit: the voltages across each device's
-terminals at the DC states, from the electromigration check's simulations, and
-the use's highest supply against each class of its devices, held to the PDK's
-figures. So does the resistor current check,
-`<block>_<pdk>_resistor_currents_report.binpb`
+`<block>_<pdk>_voltages_report.binpb`
+(`ledare/toolbox/signoff/voltages/voltages.rs`), reads none of the layout but
+its circuit: the voltages across each device's terminals at the DC states, from
+the electromigration check's simulations, and the use's highest supply against
+each class of its devices, held to the PDK's figures. So does the resistor
+current check, `<block>_<pdk>_resistor_currents_report.binpb`
 (`ledare/signoff/resistor_currents/resistor_currents.rs`): each resistor's
 current per µm of its width at the DC states; and its guideline's,
 `<block>_<pdk>_preferred_resistor_currents_report.binpb`, the same currents
@@ -2659,19 +2659,19 @@ of its own, which saves each device's static drain current, a guideline
 (GF180MCU's 14.1.4.1 a, b and e, at Ledare's rough estimates), b of the devices
 that the block states aging-critical. The diode bias check,
 `<block>_<pdk>_diode_bias_report.binpb`
-(`ledare/signoff/diode_bias/diode_bias.rs`), reads the circuit alone: each
-diode's anode less its cathode at the DC states and over the activities'
+(`ledare/toolbox/signoff/diode_bias/diode_bias.rs`), reads the circuit alone:
+each diode's anode less its cathode at the DC states and over the activities'
 periods, against the forward bias that the voltage check allows its junction, a
 rule. The high-voltage wells' check,
 `<block>_<pdk>_high_voltage_wells_report.binpb`
-(`ledare/signoff/high_voltage_wells/high_voltage_wells.rs`), reads the cells
-too: each well's net, from the taps in it, its voltage at the DC states and over
-the activities' periods at the supply that the PDK's rule states, and whether
-the PDK's marker covers it where the net is above the PDK's voltage (SKY130's
-hvi over an n-well above 1.8 V at its nominal supply). Each of these checks but
-the electromigration check holds what a block may not have, which its report
-counts, flat: the voltage check the PDK's devices, the resistor current checks
-the resistors, the poly checks the cells' poly, the hot carrier check the
+(`ledare/toolbox/signoff/high_voltage_wells/high_voltage_wells.rs`), reads the
+cells too: each well's net, from the taps in it, its voltage at the DC states
+and over the activities' periods at the supply that the PDK's rule states, and
+whether the PDK's marker covers it where the net is above the PDK's voltage
+(SKY130's hvi over an n-well above 1.8 V at its nominal supply). Each of these
+checks but the electromigration check holds what a block may not have, which its
+report counts, flat: the voltage check the PDK's devices, the resistor current
+checks the resistors, the poly checks the cells' poly, the hot carrier check the
 MOSFETs, the diode bias check the diodes and the high-voltage wells' check the
 cells' n-wells. A block without it passes, with nothing at risk, and names the
 check in no `unchecked` entry of its exceptions file, which the test refuses;

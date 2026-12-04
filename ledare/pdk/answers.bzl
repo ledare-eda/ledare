@@ -65,9 +65,6 @@ ANSWERS = {
     # takes one (proposals/done/signoff_table_in_rust.md, "The answers: a set of
     # the table's own").
     "table": struct(catalogue = True, answers_fields = (), all_signoff = True, planned = False),
-    # The voltage check's and the diode bias check's, which holds a diode to
-    # the voltage check's figure of its junction, read alike.
-    "voltages": struct(catalogue = False, answers_fields = ("voltages",), all_signoff = False, planned = False),
 }
 
 def _select_estimates(estimates, answers):

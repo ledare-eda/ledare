@@ -24,12 +24,12 @@ PDK_TARGETS = {
             "pool": "//pdks/gf180mcuD:gf180mcuD_pool_answers",
             "signoff": "//pdks/gf180mcuD:gf180mcuD_signoff_answers",
             "table": "//pdks/gf180mcuD:gf180mcuD_table_answers",
-            "voltages": "//pdks/gf180mcuD:gf180mcuD_voltages_answers",
         },
         cell_devices_binpb = "//pdks/gf180mcuD:gf180mcuD_cell_devices_binpb",
         descriptor = "//pdks/gf180mcuD:descriptor",
         descriptor_binpb = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
         descriptor_lib = "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        diode_bias_config = "//pdks/gf180mcuD:gf180mcuD_diode_bias_binpb",
         estimate_targets = {
             "estimated_contact_coverage": "//pdks/gf180mcuD:estimated_contact_coverage",
             "estimated_diffusion_stress": "//pdks/gf180mcuD:estimated_diffusion_stress",
@@ -111,6 +111,7 @@ PDK_TARGETS = {
         stress_coefficients_binpb = {
             "estimated_diffusion_stress": "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_coefficients_binpb",
         },
+        voltages_config = "//pdks/gf180mcuD:gf180mcuD_voltages_config",
     ),
     "sky130A": struct(
         answers = {
@@ -122,12 +123,12 @@ PDK_TARGETS = {
             "pool": "//pdks/sky130A:sky130A_pool_answers",
             "signoff": "//pdks/sky130A:sky130A_signoff_answers",
             "table": "//pdks/sky130A:sky130A_table_answers",
-            "voltages": "//pdks/sky130A:sky130A_voltages_answers",
         },
         cell_devices_binpb = "//pdks/sky130A:sky130A_cell_devices_binpb",
         descriptor = "//pdks/sky130A:descriptor",
         descriptor_binpb = "//pdks/sky130A:sky130A_descriptor_binpb",
         descriptor_lib = "//pdks/sky130A:sky130A_descriptor",
+        diode_bias_config = "//pdks/sky130A:sky130A_diode_bias_binpb",
         estimate_targets = {
             "estimated_electromigration_at_125c": "//pdks/sky130A:estimated_electromigration_at_125c",
             "estimated_gate_body_voltage": "//pdks/sky130A:estimated_gate_body_voltage",
@@ -195,6 +196,7 @@ PDK_TARGETS = {
         fill = "//pdks/sky130A:fill",
         fill_config = "//pdks/sky130A:sky130A_fill_binpb",
         fill_files = "//pdks/sky130A:sky130A_fill_files",
+        high_voltage_wells_config = "//pdks/sky130A:sky130A_high_voltage_wells_binpb",
         installed = "@sky130//:sky130A",
         klayout_layer_files = "//pdks/sky130A:sky130A_klayout_layer_files",
         klayout_lvs = "//pdks/sky130A:sky130A_klayout_lvs",
@@ -217,6 +219,7 @@ PDK_TARGETS = {
         signoff_lib = "//pdks/sky130A:sky130A_signoff",
         stress_coefficients = {},
         stress_coefficients_binpb = {},
+        voltages_config = "//pdks/sky130A:sky130A_voltages_config",
     ),
 }
 

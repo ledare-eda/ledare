@@ -39,7 +39,8 @@ process before step 16j:
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from pathlib import Path
 from typing import assert_never
 
 import numpy as np
@@ -61,7 +62,6 @@ from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Currents
 from ledare.signoff.fixture_files import Fixture, PoolFixture, Program
 from ledare.signoff.flat_devices import flat_devices
-from ledare.signoff.high_voltage_wells import high_voltage_wells_program
 from ledare.signoff.poly_currents import (
     poly_currents,
     poly_currents_program,
@@ -80,8 +80,11 @@ from ledare.signoff.resistor_currents import (
     preferred_resistor_currents_program,
     resistor_currents_program,
 )
-from ledare.signoff.voltages import voltages_program, voltages_report_pb2
+from ledare.signoff.voltages import voltages_report_pb2
 from ledare.spec.conditions import SUPPLY_CLASS, Condition
+from ledare.toolbox.signoff import config_files
+from ledare.toolbox.signoff.high_voltage_wells import high_voltage_wells_program
+from ledare.toolbox.signoff.voltages import voltages_program
 
 
 def _of(fixture: hazard_fixtures.Fixture, pdk: pdk_lib.Pdk) -> Fixture:
@@ -503,6 +506,23 @@ def _poly(name: str) -> PoolFixture:
 # reads, each of its hazard, which read the PDK's sign-off file, and the
 # high-voltage wells' the drawn cells too; and the poly checks', which read
 # the drawn cells and their own answers.
+def _hv_wells_configs(fixture: PoolFixture) -> Sequence[bytes | Path]:
+    if fixture.signoff is not None:
+        return (fixture.signoff.high_voltage_wells.SerializeToString(),)
+    try:
+        return (config_files.high_voltage_wells(fixture.pdk.name),)
+    except FileNotFoundError:
+        return (
+            signoff_lib.file_of(fixture.pdk).high_voltage_wells.SerializeToString(),
+        )
+
+
+def _voltages_configs(fixture: PoolFixture) -> Sequence[bytes | Path]:
+    if fixture.answers is not None:
+        return (fixture.answers.SerializeToString(),)
+    return (config_files.voltages(fixture.pdk.name),)
+
+
 PROGRAMS: Mapping[str, Program] = {
     resistor_currents_program.HAZARD: Program(
         resistor_currents_program.PROGRAM,
@@ -516,8 +536,9 @@ PROGRAMS: Mapping[str, Program] = {
     ),
     high_voltage_wells_program.HAZARD: Program(
         high_voltage_wells_program.PROGRAM,
-        signoff=True,
+        signoff=False,
         cells=True,
+        configs=_hv_wells_configs,
         report=high_voltage_wells_program.REPORT,
     ),
     **{
@@ -533,7 +554,7 @@ PROGRAMS: Mapping[str, Program] = {
     _VOLTAGES: Program(
         voltages_program.PROGRAM,
         signoff=False,
-        answers="voltages",
+        configs=_voltages_configs,
         report=voltages_program.REPORT,
     ),
 }

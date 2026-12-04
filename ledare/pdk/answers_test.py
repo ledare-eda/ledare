@@ -46,7 +46,6 @@ _SETS: dict[str, tuple[bool, tuple[str, ...] | None, bool]] = {
     "narrow_poly": (True, ("narrow_poly",), False),
     "poly_currents": (True, ("poly_currents",), False),
     "hot_carriers": (True, ("hot_carriers",), False),
-    "voltages": (False, ("voltages",), False),
     "pool": (False, (), True),
     "electromigration": (False, ("electromigration",), True),
     # The sign-off table's: every sign-off estimate declared on the PDK.

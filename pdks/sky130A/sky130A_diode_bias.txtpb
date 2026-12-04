@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+# proto-file: ledare/pdk/signoff.proto
+# proto-message: ledare.DiodeBias
+#
+# Diode bias check configuration for sky130A. Held equal to `diode_bias` in
+# `sky130A_signoff.txtpb` until 2.18 drops the catalogue's copy.
+
+source: "SkyWater's antenna rules, the EGAR condition and its AntennaDiode definition"
+limits { rule: "AntennaDiode" }
