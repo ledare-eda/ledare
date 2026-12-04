@@ -539,9 +539,15 @@ impl<'a> Net<'a> {
         let n_cut = network.cuts.len();
         let max_rows = n_sec.max(n_cut).max(inside.len());
         let max_temp = n_sec.max(n_cut).saturating_mul(2).max(inside.len());
-        let poly_overhead = max_rows
-            .saturating_add(max_temp)
-            .saturating_mul(std::mem::size_of::<f64>());
+        // Include `Names::add`'s `sizes` scratch (`1` double/col) when nonempty.
+        let poly_overhead = if max_rows > 0 {
+            max_rows
+                .saturating_add(max_temp)
+                .saturating_add(1)
+                .saturating_mul(std::mem::size_of::<f64>())
+        } else {
+            0
+        };
         let mut each_buf: Vec<f64> = Vec::new();
         for (resistances, named) in RESISTANCES {
             let sheet = Some(self.poly.at(resistances));

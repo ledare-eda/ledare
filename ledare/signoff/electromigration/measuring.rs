@@ -1275,12 +1275,13 @@ impl Units {
     }
 }
 
-/// Bytes per concatenated `sections ++ cuts` row across both the switching
-/// `response` buffer (`regions` doubles) and `figures_over`'s per-tile
-/// four-figure output arrays (`2 * FIGURES * n_act` doubles, accounting for
-/// `found` and `by_key`).
+/// Bytes per concatenated `sections ++ cuts` row across the larger of the
+/// integration peak (`response` + `found` + `by_key`: `regions + 2 * FIGURES * n_act`)
+/// and the recording peak (`response` + `found` + `record_range`'s `current` and
+/// `limit`: `regions + (n_act + 2) * FIGURES`).
 pub(crate) fn response_bytes_per_row(regions_count: usize, n_act: usize) -> usize {
-    let figures_doubles = 2usize.saturating_mul(FIGURES).saturating_mul(n_act);
+    let figure_copies = n_act.saturating_mul(2).max(n_act.saturating_add(2));
+    let figures_doubles = FIGURES.saturating_mul(figure_copies);
     regions_count
         .saturating_add(figures_doubles)
         .saturating_mul(std::mem::size_of::<f64>())
@@ -1491,7 +1492,17 @@ fn measure_net(
                         )?;
                         let mut readout_buf = Vec::new();
                         let max_rows = n_sec.max(n_cut);
-                        let dc_overhead = max_rows.saturating_mul(3 * std::mem::size_of::<f64>());
+                        // Per-column live buffers: reused `readout_buf` (`max_rows`),
+                        // `BatchRecorder`'s `current` and `limit` (`2 * max_rows`),
+                        // plus `Names::add_rows`'s `sizes` scratch (`1` double/col).
+                        let dc_overhead = if max_rows > 0 {
+                            max_rows
+                                .saturating_mul(3)
+                                .saturating_add(1)
+                                .saturating_mul(std::mem::size_of::<f64>())
+                        } else {
+                            0
+                        };
                         solved.solve_chunks_with_overhead(
                             &dedup,
                             dc_overhead,

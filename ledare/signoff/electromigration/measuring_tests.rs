@@ -5154,8 +5154,15 @@ fn streaming_no_pin_validation_scope_and_edge_cases() {
 /// `2 * FIGURES * n_act` output-figure buffers on high-activity low-region nets.
 #[test]
 fn response_tiling_aligned_bit_parity_and_output_figure_sizing() {
-    // 1. Output-figure-aware sizing on high-activity low-region nets.
+    // 1. Output-figure-aware sizing: `n_act == 1` is governed by recording's
+    //    `(n_act + 2) * FIGURES` peak (`found` + `record_range`'s `current` & `limit`),
+    //    while `n_act >= 2` is governed by integration's `2 * FIGURES * n_act` peak.
+    assert_eq!(response_bytes_per_row(1, 1), (1 + 3 * FIGURES) * 8);
+    assert_eq!(response_bytes_per_row(1, 2), (1 + 4 * FIGURES) * 8);
     assert_eq!(response_bytes_per_row(1, 100), (1 + 2 * FIGURES * 100) * 8);
+    let tile_single_act = response_tile_rows(10_000_000, 1, 1, None);
+    assert_eq!(tile_single_act % 4, 0);
+    assert!(tile_single_act * response_bytes_per_row(1, 1) <= RESPONSE_BUDGET_BYTES);
     let tile_hi_act = response_tile_rows(1_000_000, 1, 100, None);
     assert_eq!(tile_hi_act % 4, 0);
     assert!(tile_hi_act >= 4);

@@ -174,7 +174,69 @@ impl Names {
                 self.rows.len()
             )));
         }
-        for (i, &row) in rows.iter().enumerate() {
+        self.add_rows(rows.iter().copied(), current, value, limit, first)
+    }
+
+    /// As [`Names::add`] over the contiguous row range
+    /// `row_start..row_start + current.rows`, avoiding index-list and
+    /// duplicate-check allocations.
+    fn add_range(
+        &mut self,
+        row_start: usize,
+        current: Matrix<'_>,
+        value: Matrix<'_>,
+        limit: Matrix<'_>,
+        first: i64,
+    ) -> Result<(), Raised> {
+        let rows = current.rows;
+        let columns = current.columns;
+        let shaped = |m: &Matrix<'_>| m.whole() && m.rows == rows && m.columns == columns;
+        if !(shaped(&current) && shaped(&value) && shaped(&limit)) {
+            return Err(Raised::Value(
+                "figures, values and limits of a row for each of the rows, alike".to_string(),
+            ));
+        }
+        if columns > 0 && first.checked_add(columns as i64 - 1).is_none() {
+            return Err(Raised::Value(
+                "columns past what an int64 names".to_string(),
+            ));
+        }
+        let Some(row_end) = row_start.checked_add(rows) else {
+            return Err(Raised::Index(format!(
+                "index {row_start} is out of bounds for axis 0 with size {}",
+                self.rows.len()
+            )));
+        };
+        if row_end > self.rows.len() {
+            return Err(Raised::Index(format!(
+                "index {} is out of bounds for axis 0 with size {}",
+                row_start.max(self.rows.len()),
+                self.rows.len()
+            )));
+        }
+        self.add_rows(row_start..row_end, current, value, limit, first)
+    }
+
+    fn add_rows(
+        &mut self,
+        rows: impl Iterator<Item = usize>,
+        current: Matrix<'_>,
+        value: Matrix<'_>,
+        limit: Matrix<'_>,
+        first: i64,
+    ) -> Result<(), Raised> {
+        let columns = current.columns;
+        let mut sizes = Vec::new();
+        if columns > 0 {
+            sizes.try_reserve_exact(columns).map_err(|_| {
+                Raised::Memory(format!(
+                    "Unable to allocate {} for an array with shape ({columns},) and data type \
+                     float64",
+                    size_to_string(columns as u128 * 8),
+                ))
+            })?;
+        }
+        for (i, row) in rows.enumerate() {
             let named = &mut self.rows[row];
             let finite = |c: usize| current.at(i, c).is_finite();
             if named.first.is_none()
@@ -189,9 +251,10 @@ impl Names {
             }
             // NumPy's `max` of the row's sizes and its `maximum` with the
             // largest yet, a NaN's payload kept as theirs.
-            let sizes: Vec<f64> = (0..columns)
-                .map(|c| if finite(c) { value.at(i, c).abs() } else { 0.0 })
-                .collect();
+            sizes.clear();
+            for c in 0..columns {
+                sizes.push(if finite(c) { value.at(i, c).abs() } else { 0.0 });
+            }
             if let Some(most) = max(&sizes) {
                 named.largest = maximum(named.largest, most);
             }
@@ -369,8 +432,25 @@ pub fn record_range(
     }
     let limit_of =
         |r: usize, c: usize| limits.at(if limit_rows == 1 { 0 } else { r }, c % limits.columns);
-    let mut current = Vec::with_capacity(rows * columns);
-    let mut limit = Vec::with_capacity(rows * columns);
+    let total = rows
+        .checked_mul(columns)
+        .ok_or_else(|| Raised::Memory("record_range buffer size overflow".to_string()))?;
+    let mut current = Vec::new();
+    current.try_reserve_exact(total).map_err(|_| {
+        Raised::Memory(format!(
+            "Unable to allocate {} for an array with shape ({rows}, {columns}) and data type \
+             float64",
+            size_to_string(total as u128 * 8),
+        ))
+    })?;
+    let mut limit = Vec::new();
+    limit.try_reserve_exact(total).map_err(|_| {
+        Raised::Memory(format!(
+            "Unable to allocate {} for an array with shape ({rows}, {columns}) and data type \
+             float64",
+            size_to_string(total as u128 * 8),
+        ))
+    })?;
     for r in 0..rows {
         for c in 0..columns {
             let (v, l) = (value.at(r, c), limit_of(r, c));
@@ -403,8 +483,7 @@ pub fn record_range(
             kept.by[r] = first + column as i64;
         }
     }
-    let row_indices: Vec<usize> = (row_start..row_end).collect();
-    names.add(&row_indices, current, value, limit, first)
+    names.add_range(row_start, current, value, limit, first)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -434,7 +513,6 @@ pub struct BatchRecorder<'a> {
     first: i64,
     pushed: usize,
     state: Vec<BatchRow>,
-    every: Vec<usize>,
 }
 
 impl<'a> BatchRecorder<'a> {
@@ -453,7 +531,6 @@ impl<'a> BatchRecorder<'a> {
                 first,
                 pushed: 0,
                 state: Vec::new(),
-                every: Vec::new(),
             });
         }
         if limits.columns == 0 {
@@ -487,20 +564,12 @@ impl<'a> BatchRecorder<'a> {
                 band: VecDeque::new(),
             },
         );
-        let mut every = Vec::new();
-        every.try_reserve_exact(rows).map_err(|_| {
-            Raised::Memory(format!(
-                "Unable to allocate batch recorder row index buffer for {rows} rows"
-            ))
-        })?;
-        every.extend(0..rows);
         Ok(Self {
             rows,
             limits,
             first,
             pushed: 0,
             state,
-            every,
         })
     }
 
@@ -570,8 +639,8 @@ impl<'a> BatchRecorder<'a> {
             }
         }
         let chunk_first = self.first + self.pushed as i64;
-        names.add(
-            &self.every,
+        names.add_range(
+            0,
             Matrix {
                 values: &current,
                 rows: self.rows,
