@@ -809,6 +809,37 @@ signoff_runs_test = analysistest.make(
     },
 )
 
+def _sweep_key_entry_projection_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    if ctx.attr.files:
+        asserts.equals(env, sorted(ctx.attr.files), _in_package(target, target[DefaultInfo].files.to_list()), "%s's default outputs" % target.label)
+    written = [
+        action
+        for action in analysistest.target_actions(env)
+        if action.mnemonic == "FileWrite" and [f for f in action.outputs.to_list() if f.extension == "txtpb"]
+    ]
+    asserts.equals(env, 1, len(written), "%s writes its own file once" % target.label)
+    if written:
+        for line in ctx.attr.said:
+            asserts.true(env, line in written[0].content, "%s's own file says %r:\n%s" % (target.label, line, written[0].content))
+        for line in ctx.attr.unsaid:
+            asserts.false(env, line in written[0].content, "%s's own file doesn't say %r:\n%s" % (target.label, line, written[0].content))
+    return analysistest.end(env)
+
+# Tests a sweep's entry (`rules_for_tests.sweep_key_entry`, `sweep_runs_entry`
+# or `sweep_pdk_entry`): that its default outputs are exactly `files`, where
+# given, its own file and the reports that it projects, by their paths in the
+# package; and that its own file says each of `said` and none of `unsaid`.
+sweep_key_entry_projection_test = analysistest.make(
+    _sweep_key_entry_projection_impl,
+    attrs = {
+        "files": attr.string_list(),
+        "said": attr.string_list(),
+        "unsaid": attr.string_list(),
+    },
+)
+
 def _block_with_pdk_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     pdk = ctx.attr.pdk[PdkInfo]

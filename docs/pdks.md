@@ -22,10 +22,10 @@ PDK's compiled files through its `PdkInfo` provider.
 > `<block>_<pdk>_signoff_reports`, with an output group per check key
 > (`--output_groups=<key>`), and `<block>_<pdk>_signoff` judges every listed
 > entry with one JUnit case per entry and `--test_filter=<key>` support (a
-> filter naming no listed key passes). Until sweeps read the list and report
-> programs move to per-tool configurations, a report family that a PDK leaves
-> unimplemented still has a transitional run for the sweep and table, and report
-> programs still read the PDK's sign-off catalogue.
+> filter naming no listed key passes). A check that a PDK leaves unimplemented,
+> or doesn't list, has no run and no report; a sweep's entry of its key says its
+> status. Until report programs move to per-tool configurations, they still read
+> the PDK's sign-off catalogue.
 
 Ledare's own invariants—shorts, opens and floating conductors (`Layout.finish`),
 LVS (`lvs`), geometric matching (`matching`), electrical symmetry and matched

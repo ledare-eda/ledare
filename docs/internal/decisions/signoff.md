@@ -95,21 +95,22 @@ that run's report, so that `--output_groups=drc` builds DRC's run alone, every
 run's report as its default outputs, and a provider, `LedareSignoffReportsInfo`,
 of each key's run, status and words, and of each run, which the tables, the
 tests' arguments and a sweep's entries read in place of each per-check target,
-an entry by its report's run's projection. A fault that the rule finds in one
-run, a reading that the pool has no file of, an answers' set that the PDK has
-none of, a memory that no action may reserve of a tool of any shape, negative
-ones among them, which the tool's own analysis leaves to the rule, declares that
-run's outputs from an action that fails with the message (`LedareSignoffFault`),
-naming the run's keys, in place of failing the target's analysis, so that the
-other runs and their readers build. A sweep's variant that draws no layout has
-its circuit-only sign-off reports, `name_<pdk>_circuit_signoff_reports`, the
-runs of the tools that have a circuit's mode. Transitionally, until step 2's 2.8
-and 2.10 drop the per-check tests and the sweeps' per-report entries, a report
-family of today's (`drc`, `signoff` and each pool check's readings) that the
-list answers by no tool is a run of the toolbox's own tool
-(`transitional_<family>_tool`), as gf180mcuD's unimplemented high-voltage wells
-and preferred resistor currents are, so that those readers read the reports that
-they read before. *Rejected:* a target per run, declared when BUILD files load
+an entry of each key by its run's report's projection (specs.md, "A sweep's
+entries of the sign-off are one for each key ..."). A fault that the rule finds
+in one run, a reading that the pool has no file of, an answers' set that the PDK
+has none of, a memory that no action may reserve of a tool of any shape,
+negative ones among them, which the tool's own analysis leaves to the rule,
+declares that run's outputs from an action that fails with the message
+(`LedareSignoffFault`), naming the run's keys, in place of failing the target's
+analysis, so that the other runs and their readers build. A sweep's variant that
+draws no layout has its circuit-only sign-off reports,
+`name_<pdk>_circuit_signoff_reports`, the runs of the tools that have a
+circuit's mode. A report family that the list answers by no tool, as gf180mcuD's
+unimplemented high-voltage wells and preferred resistor currents, has no run and
+no report: from step 2's 2.7 to its 2.10, while the per-check tests and the
+sweeps' per-report entries read every family's report, such a family was a
+transitional run of the toolbox's own tool (`transitional_<family>_tool`), which
+went with them. *Rejected:* a target per run, declared when BUILD files load
 (the PDK's list is read at analysis, and a target per check is what the folding
 saves: −2,825 targets); one action for every check (decision 21, as the decks
 answer two keys in one run and an edit of one tool's configuration would rerun
@@ -143,25 +144,23 @@ them as textproto to its undeclared outputs with KLayout's `drc/drc.lyrdb`, and
 honours `--test_filter=<key>` (a filter naming no listed key passes per decision
 22). Ledare's own invariants (`lvs`, `symmetry`, `matching`) keep their own
 report and test targets (`name_<pdk>_<check>`, small, reading their reports and
-writing textproto and netgen's report to their undeclared outputs). Transitional
-runs of unimplemented families stay in `signoff_reports` only until step 2's
-2.10 moves sweeps off per-report families. So a check runs once, for its test
-and for whatever else reads its report: the sign-off table ("Ledare renders
-every block's and variant's sign-off table, ..."), a parent's test that reads
-its children's (framework_feedback.md). A test judges as the check in a test
-did, so making a check an action changes no verdict. As of a spec check,
-`bazel build` of a test runs its check. A sweep's variants are checked by their
-own targets, the block's actions of each check, whose reports its table reads
-(specs.md, "Sweeps run the block's own spec, ..."); the in-process sweep, whose
-variants had no targets, called the functions that the actions call, and went at
-proposals/done/bazel_sweeps.md's step 3. *Rejected:* the checks in their tests,
-writing to the undeclared outputs (no other target can read a test's outputs, so
-the table could be checked only by hand, from `bazel-testlogs`, which keeps the
-last report that passed); a test that measures again what the action measured
-(each check twice); textproto reports (LVS's are binary, as programs read them;
-people read the test's); keeping a per-check test target for each PDK-listed
-check (about 7,400 targets across tests, arguments and suites, and tied to
-loading-time check lists).
+writing textproto and netgen's report to their undeclared outputs). So a check
+runs once, for its test and for whatever else reads its report: the sign-off
+table ("Ledare renders every block's and variant's sign-off table, ..."), a
+parent's test that reads its children's (framework_feedback.md). A test judges
+as the check in a test did, so making a check an action changes no verdict. As
+of a spec check, `bazel build` of a test runs its check. A sweep's variants are
+checked by their own targets, the block's actions of each check, whose reports
+its table reads (specs.md, "Sweeps run the block's own spec, ..."); the
+in-process sweep, whose variants had no targets, called the functions that the
+actions call, and went at proposals/done/bazel_sweeps.md's step 3. *Rejected:*
+the checks in their tests, writing to the undeclared outputs (no other target
+can read a test's outputs, so the table could be checked only by hand, from
+`bazel-testlogs`, which keeps the last report that passed); a test that measures
+again what the action measured (each check twice); textproto reports (LVS's are
+binary, as programs read them; people read the test's); keeping a per-check test
+target for each PDK-listed check (about 7,400 targets across tests, arguments
+and suites, and tied to loading-time check lists).
 
 **A check's action measures, and its test judges by what the block lists.** What
 the block lists, and what its children list (in their exceptions files), reaches

@@ -55,6 +55,11 @@ use crate::render::{Counting, Error, PoolCheck};
 /// which its record names (`ledare_sweep`'s `exceptions`).
 const ESTIMATES: (&str, &str) = ("", "estimates");
 
+/// The sweep's own entry, of no variant's, of its PDK: its file of what the
+/// PDK gives (`SweepPdk`), its own, and the block's figures for its
+/// transients, its report.
+const PDK: (&str, &str) = ("", events::PDK);
+
 /// The tests' programs that count a check's shortfalls, by their paths in
 /// the runfiles, in Ledare's repository by its module's name.
 const READING: &str = "ledare/ledare/signoff/reading_tests/reading";
@@ -62,8 +67,8 @@ const ANSWERS: &str = "ledare/ledare/signoff/answers_tests/answers_reading";
 
 const USAGE: &str = "usage: sweep_table [-h] --block BLOCK --pdk PDK [--pool-check POOL_CHECKS] \
 [--no-layout] [--transient-figures TRANSIENT_FIGURES] [--transient-figures-file \
-TRANSIENT_FIGURES_FILE] [--variant VARIANTS] [--report REPORTS] [--events EVENTS] [--manifest \
-MANIFEST] [--child CHILDREN] [--target TARGETS] [--sweep-estimates-file SWEEP_ESTIMATES_FILE] \
+TRANSIENT_FIGURES_FILE] [--variant VARIANTS] [--report REPORTS] [--entry ENTRIES] [--events \
+EVENTS] [--manifest MANIFEST] [--child CHILDREN] [--target TARGETS] [--sweep-estimates-file SWEEP_ESTIMATES_FILE] \
 [--table TABLE] [--record RECORD]";
 
 const HELP: &str = "Writes the table of a sweep of Bazel targets (ledare_sweep).
@@ -83,6 +88,8 @@ options:
                         the same, by its path, of the table's action
   --variant VARIANTS    the sweep's variants, in its order, of the table's action
   --report REPORTS      variant|check|path, each file of each report, of the table's action
+  --entry ENTRIES       variant|check|path, each entry's own file, of a key's entry or the
+                        PDK's, of the table's action
   --events EVENTS       a build's event file (--build_event_json_file), which the reader reads
                         by the manifest
   --manifest MANIFEST   the sweep's manifest, `<name>_manifest.txtpb`, by its path in the
@@ -97,7 +104,7 @@ options:
   --record RECORD       where to write the record, a SweepReport";
 
 /// The options that take a value, and the one that takes none.
-const VALUED: [&str; 15] = [
+const VALUED: [&str; 16] = [
     "--block",
     "--pdk",
     "--pool-check",
@@ -105,6 +112,7 @@ const VALUED: [&str; 15] = [
     "--transient-figures-file",
     "--variant",
     "--report",
+    "--entry",
     "--events",
     "--manifest",
     "--child",
@@ -127,6 +135,7 @@ pub struct Arguments {
     pub transient_figures_file: Option<String>,
     pub variants: Vec<String>,
     pub reports: Vec<String>,
+    pub entries: Vec<String>,
     pub events: Option<String>,
     pub manifest: Option<String>,
     pub children: Vec<String>,
@@ -292,6 +301,7 @@ pub fn parse(argv: &[String]) -> Result<Arguments, Stop> {
             "--transient-figures-file" => found.transient_figures_file = Some(value),
             "--variant" => found.variants.push(value),
             "--report" => found.reports.push(value),
+            "--entry" => found.entries.push(value),
             "--events" => found.events = Some(value),
             "--manifest" => found.manifest = Some(value),
             "--child" => found.children.push(value),
@@ -345,15 +355,16 @@ fn decoded<M: Message + Default>(bytes: &[u8], path: &Path) -> Result<M, Stop> {
 }
 
 /// The block's own figures for its devices' transients, by device class,
-/// from its extraction's file of them (`TransientFigures`), as the tests'
-/// program reads them (`BlockTransientFigures`), each class once, at its
-/// last figure, in the order that first names it; none without a file.
-pub fn figures_of(path: Option<&Path>) -> Result<BlockTransientFigures, Stop> {
+/// from its extraction's file of them (`TransientFigures`), its path and the
+/// bytes that the reader read of it, as the tests' program reads them
+/// (`BlockTransientFigures`), each class once, at its last figure, in the
+/// order that first names it; none without a file.
+pub fn figures_of(file: Option<(&Path, &[u8])>) -> Result<BlockTransientFigures, Stop> {
     let mut figures = BlockTransientFigures::default();
-    let Some(path) = path else {
+    let Some((path, bytes)) = file else {
         return Ok(figures);
     };
-    let found: TransientFigures = decoded(&read(path)?, path)?;
+    let found: TransientFigures = decoded(bytes, path)?;
     for figure in &found.figures {
         let held = BlockTransientFigure {
             device_class: figure.device_class.clone(),
@@ -372,6 +383,14 @@ pub fn figures_of(path: Option<&Path>) -> Result<BlockTransientFigures, Stop> {
         }
     }
     Ok(figures)
+}
+
+/// `words` after the lines that `into` holds, each a line of its own.
+fn joined(into: &mut String, words: &str) {
+    if !into.is_empty() {
+        into.push('\n');
+    }
+    into.push_str(words);
 }
 
 /// `found` split as Python's `found.split("|", 2)` unpacked into three,
@@ -394,9 +413,15 @@ fn split3(found: &str) -> Result<(String, String, String), Stop> {
 /// The program, on its parsed arguments: its table and its record written
 /// where they are asked for, and the table printed of an event file.
 pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
-    let figures_path = match (&args.transient_figures_file, &args.transient_figures) {
-        (Some(file), _) if !file.is_empty() => Some(PathBuf::from(file)),
-        (_, Some(runfile)) if !runfile.is_empty() => Some(located(runfile)?),
+    // Each report's file, of the arguments or of a build's events, read when
+    // it is parsed, one file at a time, and what the table needs of it kept,
+    // never its bytes (`record::Loaded`), so that the reader holds one file's
+    // bytes at a time, and each file once, though several entries name it; of
+    // a build's events, its bytes held to the build's digest of it each time.
+    // Each entry's own file, which names its runs, parsed once, as given.
+    let mut figures = match (&args.transient_figures_file, &args.transient_figures) {
+        (Some(file), _) if !file.is_empty() => Some(record::Loaded::given(PathBuf::from(file))),
+        (_, Some(runfile)) if !runfile.is_empty() => Some(record::Loaded::given(located(runfile)?)),
         _ => None,
     };
     let pool_checks = args
@@ -407,18 +432,27 @@ pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
     let mut reports = Vec::new();
     for found in &args.reports {
         let (variant, check, path) = split3(found)?;
-        reports.push((variant, check, PathBuf::from(path)));
+        reports.push((variant, check, record::Loaded::given(PathBuf::from(path))));
+    }
+    let mut owns = Vec::new();
+    for found in &args.entries {
+        let (variant, check, path) = split3(found)?;
+        let own = record::Own::read(&variant, &check, &record::Loaded::given(path.into()))?;
+        owns.push((variant, check, own));
     }
     let mut variants = args.variants.clone();
     let mut failures = BTreeMap::new();
+    let mut causes = BTreeMap::new();
+    let mut diagnostics = BTreeMap::new();
+    let mut sweep = None;
     let mut errors = BTreeMap::new();
-    let mut digests = BTreeMap::new();
-    let mut estimate_paths: Vec<PathBuf> = args
+    let mut estimate_files: Vec<record::Loaded> = args
         .sweep_estimates_files
         .iter()
-        .map(PathBuf::from)
+        .map(|path| record::Loaded::given(PathBuf::from(path)))
         .collect();
     let mut estimates_error = String::new();
+    let mut pdk_error = String::new();
     let events = args.events.as_deref().filter(|events| !events.is_empty());
     if let Some(events) = events {
         let Some(manifest) = args
@@ -439,20 +473,20 @@ pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
             &manifest_path.display().to_string(),
         )?;
         let found = events::read(&user_path(events), &manifest)?;
-        // The sweep's own estimates, where they built, and why not, apart
-        // from the variants' reports, so that every other check renders.
-        for (variant, check, path) in found.reports {
-            if (variant.as_str(), check.as_str()) == ESTIMATES {
-                estimate_paths.push(path);
-            } else {
-                reports.push((variant, check, path));
-            }
-        }
+        reports.extend(found.reports);
+        owns.extend(found.entries);
         failures = found.failures;
+        causes = found.causes;
+        diagnostics = found.diagnostics;
+        sweep = Some((manifest.sweep.clone(), manifest.pdk.clone()));
         errors = found.errors;
-        digests = found.digests;
+        // The sweep's own estimates' and its PDK's entries' failures, apart
+        // from the variants' reports', so that every other check renders.
         estimates_error = failures
             .remove(&(ESTIMATES.0.to_owned(), ESTIMATES.1.to_owned()))
+            .unwrap_or_default();
+        pdk_error = failures
+            .remove(&(PDK.0.to_owned(), PDK.1.to_owned()))
             .unwrap_or_default();
         // Each of the manifest's that the arguments don't name, as
         // sweep_table.py's comprehension of them chose them.
@@ -465,35 +499,86 @@ pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
                 .cloned(),
         );
     }
+    // The sweep's own estimates, and the block's figures for its transients
+    // of its PDK's entry, where they built, apart from the variants'
+    // reports; and what each key's entry and the PDK's say, by which each
+    // key's report and failure fill the field of the record that its run's
+    // report fills.
+    let mut variant_reports = Vec::new();
+    for (variant, check, file) in reports {
+        let place = (variant.as_str(), check.as_str());
+        if place == ESTIMATES {
+            estimate_files.push(file);
+        } else if place == PDK {
+            if figures.is_none() {
+                figures = Some(file);
+            }
+        } else {
+            variant_reports.push((variant, check, file));
+        }
+    }
+    let mut keyed = record::Keyed::of(owns);
+    if let Some((label, pdk)) = &sweep {
+        keyed.of_sweep(label, pdk);
+    }
+    let placed = record::by_field(variant_reports, failures, &causes, &keyed);
     let children = args
         .children
         .iter()
         .map(|found| split3(found))
         .collect::<Result<Vec<_>, _>>()?;
+    // Of a build's events, a file whose bytes aren't the build's when the
+    // reader reads them, as a later build replaced it after the reader
+    // verified it, is its entry's failure, as one that the events name that
+    // didn't build.
     let mut estimates = Vec::new();
-    for path in &estimate_paths {
-        estimates.push(decoded::<TakenEstimates>(&read(path)?, path)?);
+    for file in &estimate_files {
+        match file.taken()? {
+            Ok(bytes) => estimates.push(decoded::<TakenEstimates>(&bytes, &file.path)?),
+            Err(why) => joined(&mut estimates_error, &why),
+        }
     }
+    let figures = match &figures {
+        None => figures_of(None)?,
+        Some(file) => match file.taken()? {
+            Ok(bytes) => figures_of(Some((&file.path, &bytes)))?,
+            Err(why) => {
+                joined(&mut pdk_error, &why);
+                figures_of(None)?
+            }
+        },
+    };
+    // The block's own label, which the PDK's entry states, else the one
+    // that the sweep names it by.
+    let block = keyed
+        .pdk
+        .as_ref()
+        .map(|pdk| pdk.block.clone())
+        .filter(|block| !block.is_empty())
+        .unwrap_or_else(|| args.block.clone());
     let mut report = record::assemble(
-        &args.block,
+        &block,
         &args.pdk,
         &variants,
-        &reports,
-        &failures,
+        &placed.reports,
+        &placed.failures,
         &errors,
         &children,
         &estimates,
-        &digests,
     )?;
+    record::name_failures(&mut report, &placed.named);
+    record::name_diagnostics(&mut report, &diagnostics);
+    record::carry_statuses(&mut report, &keyed, &args.pdk);
     record::name_targets(&mut report, &args.targets)?;
     report.estimates_error = estimates_error;
+    report.pdk_error = pdk_error;
     // The tests' programs, by their paths in the runfiles, or as named
     // where they aren't, which a count then can't run, as the in-process sweep's
     // `counted` says.
     let counting = Counting {
         reading: own_runfile(READING).unwrap_or_else(|| PathBuf::from(READING)),
         answers: own_runfile(ANSWERS).unwrap_or_else(|| PathBuf::from(ANSWERS)),
-        figures: figures_of(figures_path.as_deref())?.encode_to_vec(),
+        figures: figures.encode_to_vec(),
     };
     let mut lines = vec![render::table(
         &report,
@@ -503,6 +588,7 @@ pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
     )?];
     lines.extend(record::child_lines(&report));
     lines.extend(record::estimates_lines(&report));
+    lines.extend(record::pdk_lines(&report));
     let text = lines.join("\n");
     let write = |path: &str, bytes: &[u8]| {
         let path = user_path(path);

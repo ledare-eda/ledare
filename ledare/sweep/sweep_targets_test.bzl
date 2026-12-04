@@ -93,10 +93,13 @@ def _sweep_targets_test_impl(name, visibility, sweep, placements):
     variants = list(manifest["variants"])
     pdk = manifest["pdk"]
     checks = {}
+    keys = {}
     for entry in manifest.get("entries", []):
-        _, variant, check = entry.split("|")
+        label, variant, check = entry.split("|")
         if variant:
-            checks[check] = None
+            # An entry of a key of the PDK's list is `<variant>+<key>_entry`
+            # (`sweep_entry_name`).
+            (keys if "+" in label.rpartition(":")[2] else checks)[check] = None
     children = {}
     without = {}
     for found in table.get("children", []):
@@ -118,6 +121,7 @@ def _sweep_targets_test_impl(name, visibility, sweep, placements):
         variants,
         pdk,
         list(checks),
+        keys = list(keys),
         has_layout = not rules["%s_%s_%s_parameters" % (sweep, variants[0], pdk)].get("layoutless"),
         layout = table.get("layout", True),
         children = children,

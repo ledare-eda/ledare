@@ -223,10 +223,17 @@ fn wired_judge_matches_omitted_pdk_list_and_filters() {
     );
 }
 
+/// A PDK that lists DRC and no geometric sign-off tool has no sign-off run,
+/// so its `drc` entry is given no sign-off report, and the DRC judge fails a
+/// G13 decline, which needs one, saying so rather than passing it.
 #[test]
-fn drc_only_pdk_judges_g13_decline_via_transitional_signoff_report() {
+fn drc_only_pdk_fails_g13_without_a_signoff_report() {
     let args_rloc = std::env::var("DRC_ONLY_SIGNOFF_ARGS").expect("missing DRC_ONLY_SIGNOFF_ARGS");
     let orig_args = fs::read_to_string(runfile_path(&args_rloc)).expect("read drc_only args");
+    assert!(
+        !orig_args.contains("--signoff-report="),
+        "a PDK without a sign-off tool gives `drc` no sign-off report:\n{orig_args}"
+    );
 
     let tmp = std::env::var_os("TEST_TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
     let work = tmp.join("drc_only_g13");
@@ -274,12 +281,12 @@ fn drc_only_pdk_judges_g13_decline_via_transitional_signoff_report() {
     );
     assert_eq!(
         code, 1,
-        "drc_only PDK must reject bogus G13 decline via transitional SignoffReport\nstdout:\n{stdout}\nstderr:\n{stderr}"
+        "drc_only PDK must fail a G13 decline without a SignoffReport\nstdout:\n{stdout}\nstderr:\n{stderr}"
     );
     assert_eq!(outcomes["drc"].0, "failure", "outcomes={outcomes:?}");
     let msg = outcomes["drc"].1.as_deref().unwrap_or("");
     assert!(
-        msg.contains("G13: findings differ") && msg.contains("found {}"),
-        "expected G13 pinned-count mismatch from transitional SignoffReport, got {msg:?}\nstdout:\n{stdout}"
+        msg.contains("G13: the geometric sign-off it needs has no report"),
+        "expected the missing sign-off report's failure, got {msg:?}\nstdout:\n{stdout}"
     );
 }

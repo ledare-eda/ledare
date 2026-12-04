@@ -4,7 +4,7 @@
 //! The Rust sign-off table's inputs of the mismatched block, as its crate
 //! reads them from the file of arguments that `_signoff_table_arguments`
 //! writes (ledare/ledare.bzl): that the file and the crate agree, every
-//! report there and decoded, the spec's shards compiled to binary, the
+//! report of a run of the PDK's list there and decoded, the spec's shards compiled to binary, the
 //! answers of the table's set and the descriptor of the block's process,
 //! KLayout's rules of DRC's files, and what the block lists, with its
 //! reasons whole.
@@ -43,11 +43,6 @@ fn the_crate_reads_the_blocks_inputs() {
         reports.electromigration.as_ref().map(|r| &r.cell),
         reports.voltages.as_ref().map(|r| &r.cell),
         reports.resistor_currents.as_ref().map(|r| &r.cell),
-        reports
-            .preferred_resistor_currents
-            .as_ref()
-            .map(|r| &r.cell),
-        reports.high_voltage_wells.as_ref().map(|r| &r.cell),
         reports.poly_currents.as_ref().map(|r| &r.cell),
         reports.narrow_poly.as_ref().map(|r| &r.cell),
         reports.hot_carriers.as_ref().map(|r| &r.cell),
@@ -56,6 +51,10 @@ fn the_crate_reads_the_blocks_inputs() {
     for (at, cell) in cells.iter().enumerate() {
         assert!(cell.is_some_and(|cell| !cell.is_empty()), "report {at}");
     }
+    // gf180mcuD lists these as unimplemented: no run, no report, and the
+    // table no line of them among the findings.
+    assert!(reports.preferred_resistor_currents.is_none());
+    assert!(reports.high_voltage_wells.is_none());
     assert_eq!(reports.signoff.as_ref().map(|r| &r.cell), Some(&drc.cell));
     assert!(!reports.drc_rules.is_empty(), "KLayout's rules");
     assert!(!reports.spec.is_empty() && !reports.postlayout.is_empty());

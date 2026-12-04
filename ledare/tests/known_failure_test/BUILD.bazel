@@ -366,8 +366,6 @@ ledare_block(
             (
                 "drc",
                 "electromigration",
-                "high_voltage_wells",
-                "preferred_resistor_currents",
                 "resistor_currents",
                 "signoff",
                 "voltages",
@@ -408,8 +406,6 @@ py_test(
         "--electromigration=$(rlocationpath :mismatched_gf180mcuD_electromigration_report)",
         "--voltages=$(rlocationpath :mismatched_gf180mcuD_voltages_report)",
         "--resistor_currents=$(rlocationpath :mismatched_gf180mcuD_resistor_currents_report)",
-        "--preferred_resistor_currents=$(rlocationpath :mismatched_gf180mcuD_preferred_resistor_currents_report)",
-        "--high_voltage_wells=$(rlocationpath :mismatched_gf180mcuD_high_voltage_wells_report)",
         "--unfinished-drc=gf180mcuD=$(rlocationpath :unfinished_gf180mcuD_drc_report)",
         "--unfinished-drc=sky130A=$(rlocationpath :unfinished_sky130A_drc_report)",
         "--unfinished-signoff=gf180mcuD=$(rlocationpath :unfinished_gf180mcuD_signoff_report)",
@@ -420,9 +416,7 @@ py_test(
     data = [
         ":mismatched_gf180mcuD_drc_report",
         ":mismatched_gf180mcuD_electromigration_report",
-        ":mismatched_gf180mcuD_high_voltage_wells_report",
         ":mismatched_gf180mcuD_matching_report",
-        ":mismatched_gf180mcuD_preferred_resistor_currents_report",
         ":mismatched_gf180mcuD_resistor_currents_report",
         ":mismatched_gf180mcuD_signoff_report",
         ":mismatched_gf180mcuD_symmetry_report",
@@ -1174,7 +1168,8 @@ check_arguments_test(
 # which the table's binary reads, the spec's before layout first and after
 # it last, each compiled to binary by the arguments' rule, DRC's with its
 # files, the layout's circuit, and the extracted exception and guideline
-# files on that process.
+# files on that process. A report family that the PDK lists as
+# unimplemented has no run, so no report (`_UNIMPLEMENTED_CHECKS_BY_PDK`).
 _TABLE_REPORTS = [
     ("spec", "report_0.txtpb"),
     ("lvs", "lvs_report.binpb"),
@@ -1269,6 +1264,7 @@ check_arguments_test(
                 ("--report=%s|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_signoff_table_arguments_%s_%s_report_0.binpb") % (check, pdk, check) if check in ("spec", "postlayout") else ("--report=%s|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_%s_%s") % (check, pdk, file)
             )
             for check, file in _TABLE_REPORTS
+            if check not in _UNIMPLEMENTED_CHECKS_BY_PDK[pdk]
         ] + [
             ("--listed=%s|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/%s/%s.binpb") % (check, pdk, check)
             for check in _TABLE_CHECK_KEYS
@@ -2015,8 +2011,9 @@ rules_for_tests.signoff_arguments(
 
 # The reports of the checks that read the electromigration check's pool
 # beside the voltage check, build actions as the voltage check's, each with
-# its own program and mnemonic, the high-voltage wells' with the cells that
-# the layout action drew; without the target's opt-out or what it lists.
+# its own program and mnemonic; without the target's opt-out or what it
+# lists. gf180mcuD lists the high-voltage wells as unimplemented, so its
+# sign-off reports make no action of them.
 layout_action_test(
     name = "mismatched_resistor_currents_report_test",
     absent = [
@@ -2091,43 +2088,6 @@ layout_action_test(
     },
     mnemonic = "LedareHotCarriersReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_hot_carriers_report.binpb"},
-    target_under_test = ":mismatched_gf180mcuD_signoff_reports",
-)
-
-layout_action_test(
-    name = "mismatched_high_voltage_wells_report_test",
-    absent = [
-        "--channel-results",
-        "--child",
-        "--generator",
-        "--listed",
-        "--parameters-file",
-        "--requirements-file",
-        "--simulation-manifest",
-        "--spec",
-    ],
-    arguments = [
-        "report",
-        "--pdk=gf180mcuD",
-        "--block=//ledare/tests/known_failure_test:mismatched",
-    ],
-    environment = SINGLE_CPU_ENV,
-    executable = "ledare/signoff/high_voltage_wells/high_voltage_wells_report",
-    files = [
-        "--simulation-mismatch-results=ledare/sim/sessions/solve/mismatch_results#2",
-        "--simulation-results=ledare/sim/sessions/solve/results#2",
-    ],
-    input_targets = {
-        "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
-        "--signoff": PDK_TARGETS["gf180mcuD"].signoff_binpb,
-    },
-    inputs = {
-        "--cells": "ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb",
-        "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
-        "--readings": "ledare/tests/known_failure_test/mismatched_gf180mcuD_high_voltage_wells_readings.binpb",
-    },
-    mnemonic = "LedareHighVoltageWellsReport",
-    outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_high_voltage_wells_report.binpb"},
     target_under_test = ":mismatched_gf180mcuD_signoff_reports",
 )
 
@@ -2399,9 +2359,9 @@ layout_action_test(
 # outputs alone, from an action that fails with the rule's message, in place of
 # the target's analysis: the block's sign-off reports given no answers of the
 # pool's programs, which every pool check but the electromigration check reads,
-# declare each of those eight runs from an action that fails, and DRC's, the
-# sign-off checks', the electromigration check's and its answers' actions as the
-# block's own do.
+# declare each of the six runs of those that gf180mcuD's list answers by a tool
+# from an action that fails, and DRC's, the sign-off checks', the
+# electromigration check's and its answers' actions as the block's own do.
 rules_for_tests.signoff_reports(
     name = "mismatched_faulted_signoff_reports",
     testonly = True,
@@ -2414,7 +2374,7 @@ rules_for_tests.signoff_reports(
 
 signoff_fault_test(
     name = "signoff_fault_test",
-    faults = 8,
+    faults = 6,
     runs = [
         "LedareAnswers",
         "LedareDrc",

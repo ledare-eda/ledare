@@ -21,7 +21,6 @@ load("//ledare/pdk:answers.bzl", "ANSWERS", "ANSWERS_TOOL_ATTR", "answers_action
 load("//ledare/spec:simulation.bzl", "drawn_or_circuit")
 load(":block_info.bzl", "LedareBlockInfo", "check_process")
 load(":internal.bzl", "INTERNAL")
-load(":pdk_checks.bzl", "PdkCheckToolInfo")
 load(":single_cpu.bzl", "single_cpu_action")
 
 visibility(INTERNAL)
@@ -49,26 +48,23 @@ struct of `status`, `title`, `reason` and `run`: `status` is "run" for an
 entry whose tool ran, with its run; "unimplemented" (with the PDK's
 `reason`) and "spec_held", which have no run; and "not_run", with why, for
 an entry whose tool reads a layout of a circuit alone.""",
-        "families": """Dict from each of today's report families, `drc`,
-`signoff` and each pool check's readings, to the run whose report its readers
-read under today's per-check names: of the list's runs of the family, the one
-that answers the family's own key, or else most keys, then by its tool's
-label, or, where the list names none for it, a transitional run of the
-toolbox's tool,
-so that the per-check tests, the tables and a sweep's entries read the reports
-that they read before. Step 2's 2.8 and 2.10 drop the readers and the
-transitional runs.""",
+        "families": """Dict from each report family that a run of the list
+answers, `drc`, `signoff` or a pool check's readings, to the run whose report
+keeps today's per-check names: of the list's runs of the family, the one that
+answers the family's own key, or else most keys, then by its tool's label
+(`signoff_runs`). The sign-off table reads each family's report, and a
+sweep's record holds it in its field of `VariantReport` named by the family;
+a family that the list answers by no tool has no run and no report.""",
         "pdk": "The process.",
-        "runs": """The runs, in the list's order and then the transitional
-runs', each a struct of `tool` (the tool's Label), `shape`, `keys` (the
-list's keys that it answers, empty for a transitional run), `family` (its
-report family: `drc`, `signoff`, or a pool check's tool's `readings`),
-`report` (the File that a table and a test read, under today's name for the
-family's run in `families` and under `<target>/<key>/` for another), `files`
-(DRC's directory of the decks' files, or None), `outputs` (every File that
-it writes and its readers read), `config` (a depset of the tool's
-configuration Files, which no action of it reads), `faulted` (whether its
-outputs come from an action that fails, saying why) and `transitional`.""",
+        "runs": """The runs, in the list's order, each a struct of `tool`
+(the tool's Label), `shape`, `keys` (the list's keys that it answers),
+`family` (its report family: `drc`, `signoff`, or a pool check's tool's
+`readings`), `report` (the File that a table and a test read, under today's
+name for the family's run in `families` and under `<target>/<key>/` for
+another), `files` (DRC's directory of the decks' files, or None), `outputs`
+(every File that it writes and its readers read), `config` (a depset of the
+tool's configuration Files, which no action of it reads) and `faulted`
+(whether its outputs come from an action that fails, saying why).""",
     },
 )
 
@@ -319,6 +315,73 @@ def _legacy(family, groups):
         key = lambda group: (family not in group.keys, -len(group.keys), str(group.tool.label)),
     )[0]
 
+def signoff_runs(pdk_info, circuit_only):
+    """The runs of a PDK's list, as a block's sign-off reports declare them.
+
+    The list's entries, each a key's status and words, and the tools that
+    they name, grouped by tool target in the list's order, one run of each
+    (decision 21), each with its report family and whether it is the
+    family's run whose report keeps today's names (`_legacy`). A function of
+    the list alone, so that a sweep's entry of the PDK states what each of
+    its variants' sign-off reports runs without reading one.
+
+    Args:
+      pdk_info: The PDK's PdkInfo.
+      circuit_only: Whether the runs are of a circuit alone, a sweep's
+        variant that draws no layout, which a tool runs only where it and
+        the entry have a circuit's mode.
+
+    Returns:
+      A struct of `entries`, a dict from each key of the list, in its
+      order, to a struct of `status` ("run", "unimplemented", "spec_held"
+      or "not_run"), `title`, `reason` and `tool` (the PdkCheckToolInfo of
+      a key that a run answers, else None); and `groups`, the runs, in the
+      list's order, each a struct of `tool`, `keys`, `family`, `legacy` and
+      `report`, the report's path after the target's prefix, `<prefix>`,
+      of a target named `<prefix>_signoff_reports` (of a circuit alone,
+      `<prefix>_circuit_signoff_reports`), as `_signoff_reports_impl` names
+      it.
+    """
+    entries = {}
+    grouped = {}
+    for entry in pdk_info.checks:
+        if entry.kind != "tool":
+            entries[entry.key] = struct(status = entry.kind, title = entry.title, reason = entry.unimplemented_reason, tool = None)
+            continue
+        tool = entry.tool
+        if circuit_only and not (tool.circuit_mode and entry.circuit_mode):
+            entries[entry.key] = struct(status = "not_run", title = entry.title, reason = "it reads a layout, which a circuit alone has none of", tool = None)
+            continue
+        group = grouped.get(tool.label)
+        if group == None:
+            group = struct(tool = tool, keys = [])
+            grouped[tool.label] = group
+        group.keys.append(entry.key)
+        entries[entry.key] = struct(status = "run", title = entry.title, reason = "", tool = tool)
+
+    # Of each family, the run whose report keeps today's paths
+    # (`_legacy`).
+    by_family = {}
+    for group in grouped.values():
+        by_family.setdefault(_family(group.tool), []).append(group)
+    legacy_runs = {family: _legacy(family, groups).tool.label for family, groups in by_family.items()}
+    groups = []
+    for group in grouped.values():
+        family = _family(group.tool)
+        legacy = legacy_runs[family] == group.tool.label
+        if legacy:
+            stem = "_circuit_signoff_" if family == "signoff" and circuit_only else "_" + family + "_"
+        else:
+            stem = ("_circuit_signoff_reports/" if circuit_only else "_signoff_reports/") + sorted(group.keys)[0] + "/"
+        groups.append(struct(
+            tool = group.tool,
+            keys = group.keys,
+            family = family,
+            legacy = legacy,
+            report = stem + "report.binpb",
+        ))
+    return struct(entries = entries, groups = groups)
+
 def _signoff_reports_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     found = drawn_or_circuit(ctx.label, info, ctx.attr.layout, ctx.attr.circuit)
@@ -327,31 +390,17 @@ def _signoff_reports_impl(ctx):
     pdk_info = info.pdks[pdk]
     circuit_only = ctx.attr.circuit != None
     prefix = ctx.attr.prefix
-
-    # The list's entries, and the tools that they name, grouped by tool
-    # target in the list's order: one run of each (decision 21).
-    entries = {}
-    grouped = {}
-    for entry in pdk_info.checks:
-        if entry.kind != "tool":
-            entries[entry.key] = struct(status = entry.kind, title = entry.title, reason = entry.unimplemented_reason, run = None)
-            continue
-        tool = entry.tool
-        if circuit_only and not (tool.circuit_mode and entry.circuit_mode):
-            entries[entry.key] = struct(status = "not_run", title = entry.title, reason = "it reads a layout, which a circuit alone has none of", run = None)
-            continue
-        group = grouped.get(tool.label)
-        if group == None:
-            group = struct(tool = tool, keys = [])
-            grouped[tool.label] = group
-        group.keys.append(entry.key)
-        entries[entry.key] = struct(status = "run", title = entry.title, reason = "", run = None)
+    listed = signoff_runs(pdk_info, circuit_only)
+    entries = {
+        key: struct(status = entry.status, title = entry.title, reason = entry.reason, run = None)
+        for key, entry in listed.entries.items()
+    }
 
     planned = {}
     runs = []
     families = {}
 
-    def declare(tool, keys, family, stem, legacy, transitional):
+    def declare(tool, keys, family, stem):
         if _memory(tool) not in (512, 1024):
             made = _faulted_run(ctx, tool, keys, family, stem, "it reserves %d MB, where an action reserves 512 or 1024" % tool.memory_mb)
         elif tool.shape == "drc":
@@ -370,11 +419,8 @@ def _signoff_reports_impl(ctx):
             outputs = made.outputs,
             config = tool.config,
             faulted = getattr(made, "faulted", False),
-            transitional = transitional,
         )
         runs.append(run)
-        if legacy:
-            families[family] = run
         return run
 
     # Of each family, the run whose report keeps today's paths,
@@ -384,35 +430,18 @@ def _signoff_reports_impl(ctx):
     # (and of DRC `files`, `report_run.binpb` and `report_run_files`): the
     # list's keys are unique and of `[a-z][a-z0-9_]*`, so no two runs' paths
     # meet, and the list's order changes none of them.
-    by_family = {}
-    for group in grouped.values():
-        by_family.setdefault(_family(group.tool), []).append(group)
-    legacy_runs = {family: _legacy(family, groups).tool.label for family, groups in by_family.items()}
-
     def legacy_stem(family):
         if family == "signoff" and circuit_only:
             return prefix + "_circuit_signoff_"
         return prefix + "_" + family + "_"
 
-    for group in grouped.values():
-        family = _family(group.tool)
-        legacy = legacy_runs[family] == group.tool.label
-        stem = legacy_stem(family) if legacy else "%s/%s/" % (ctx.label.name, sorted(group.keys)[0])
-        run = declare(group.tool, group.keys, family, stem, legacy, False)
+    for group in listed.groups:
+        stem = legacy_stem(group.family) if group.legacy else "%s/%s/" % (ctx.label.name, sorted(group.keys)[0])
+        run = declare(group.tool, group.keys, group.family, stem)
+        if group.legacy:
+            families[group.family] = run
         for key in group.keys:
             entries[key] = struct(status = "run", title = entries[key].title, reason = "", run = run)
-
-    # Today's report families that no tool of the list answers, each a
-    # transitional run of the toolbox's own tool, so that today's per-check
-    # readers read the reports that they read before (step 2's 2.7; 2.8
-    # and 2.10 drop the readers, and these with them).
-    for family, target in ctx.attr._transitional_tools.items():
-        tool = target[PdkCheckToolInfo]
-        if family in families:
-            continue
-        if circuit_only and not tool.circuit_mode:
-            continue
-        declare(tool, [], family, legacy_stem(family), True, True)
 
     outputs = depset([output for run in runs for output in run.outputs])
     groups = {
@@ -457,24 +486,6 @@ signoff_reports = rule(
         "prefix": attr.string(mandatory = True),
         # The pools' readings, `name_<pdk>_electromigration_readings`.
         "readings": attr.label(providers = [LedareReadingsInfo]),
-        # The toolbox's tool of each of today's report families, which runs
-        # a family that the PDK's list answers by no tool, transitionally.
-        "_transitional_tools": attr.string_keyed_label_dict(
-            default = {
-                "diode_bias": Label("//ledare/toolbox/signoff:transitional_diode_bias_tool"),
-                "drc": Label("//ledare/toolbox/signoff:transitional_drc_tool"),
-                "electromigration": Label("//ledare/toolbox/signoff:transitional_electromigration_tool"),
-                "high_voltage_wells": Label("//ledare/toolbox/signoff:transitional_high_voltage_wells_tool"),
-                "hot_carriers": Label("//ledare/toolbox/signoff:transitional_hot_carriers_tool"),
-                "narrow_poly": Label("//ledare/toolbox/signoff:transitional_narrow_poly_tool"),
-                "poly_currents": Label("//ledare/toolbox/signoff:transitional_poly_currents_tool"),
-                "preferred_resistor_currents": Label("//ledare/toolbox/signoff:transitional_preferred_resistor_currents_tool"),
-                "resistor_currents": Label("//ledare/toolbox/signoff:transitional_resistor_currents_tool"),
-                "signoff": Label("//ledare/toolbox/signoff:transitional_signoff_tool"),
-                "voltages": Label("//ledare/toolbox/signoff:transitional_voltages_tool"),
-            },
-            providers = [PdkCheckToolInfo],
-        ),
     }),
 )
 

@@ -258,6 +258,14 @@ names each report by its local path, which the reader reads, rather than by its
 remote URI (`bytestream://...`); the reports are top-level outputs, which Bazel
 downloads by default (`--remote_download_outputs=toplevel`). The reader names a
 report that it can't read, in its column, never leaving it out without a word.
+It holds each file that the events name of an entry, its reports and its file of
+its runs alike, to the digest that the build's events record of it, by SHA-256
+(Bazel's default), SHA-384 or SHA-512, and parses only bytes that it holds to
+that digest, one file at a time; a file whose event records no digest, or of a
+build with another `--digest_function`, as BLAKE3, it can't verify, and names as
+its entry's failure, never taking a file by its length alone. A report that it
+can't place, as no file names its run, it names by its path under the table, in
+the check errors.
 
 Bazel schedules the work: `--jobs` bounds it, as for any build, and a variant
 runs its actions as the block's do, one CPU each. A variant takes about as long
@@ -283,6 +291,36 @@ merge of its requirements leaves its layout's checks, it is the failure of each
 report that it kept. A solver stage that two variants' reports share is each
 one's failure. An entry that Bazel stopped for another reason than a failure, as
 `SKIPPED`, says so where its report didn't build.
+
+The suite's entries are a variant's spec checks, its layout, LVS, symmetry and
+matching, its parameters, and one of each key of the PDK's sign-off list that
+the sweep tabulates, `<name>_<variant>+<key>_entry`, whose output is the report
+of the run that answers the key in the variant's
+`<name>_<variant>_<pdk>_signoff_reports`: DRC's run answers `drc` and `antenna`,
+so a DRC action that fails fails both, and every other report of the variant
+stands. A run that no key the sweep tabulates answers, as one of a key of the
+PDK's own, as `custom_geometry` or `supply_voltage`, is built by the variant's
+`<name>_<variant>+_runs_entry`, so the sweep builds every run of the PDK's list.
+The record holds each run's report by its family, in the field of
+`VariantReport` named by it: `drc`, `signoff`, or a pool check's, as `voltages`,
+whatever key the PDK gives the run, as the reader finds each report's run in the
+entries' files, a report that an entry that failed built among them, each held
+to the digest that the build's events record of it. A run failed exactly where
+its report didn't build, and its failure is in its field, never in another
+run's, with the words of the failed action that wrote it where the build names
+one; where a run fills no field, or nothing tells which of several runs failed,
+it is under `Check errors` as `run of <keys>` or `runs of <keys>`, which no
+column is. A key that no run answers has no report: its entry says so, and is no
+result, never a pass or a failure. The table shows `-` for it, and where the key
+names one of the fields that hold why a check had nothing to measure,
+`electromigration` and the checks that `volts` counts, and no run fills that
+field, the record holds the PDK's status there, its process and words alone, as
+`unchecked: "gf180mcuD lists it as unimplemented: ..."`; a key of another field,
+as a sign-off hazard's, and one that a sweep without layout doesn't answer,
+carry none. The sweep's own `<name>_pdk_entry` gives the reader what the PDK's
+list says of each key and the block's figures for its transients, which `volts`
+counts by; where it fails to build, the table says so under it, and names a
+check that failed to build by its entry.
 
 ## Results
 
@@ -334,11 +372,13 @@ speed-critical fanout, which the table shows as `signoff` (on sky130A, which
 answers the well bias unchecked, against Ledare's rough estimate of it, which
 the legend names); and the checks that read the electromigration check's pool
 and no drawn cells, the diode bias, the hot carriers, the preferred resistor
-currents, the resistor currents and the voltages, the pool simulated from that
-circuit, which it shows as `volts`. So a screening sweep of sizes and bias meets
-the voltage figures before any layout. The table has no size, DRC, LVS, `sym`,
-`match` or `em` column, and each measurement's cell is the schematic's alone.
-The inverter on gf180mcuD at its parameters:
+currents, the resistor currents and the voltages, each that the PDK's list
+answers by a tool, the pool simulated from that circuit, which it shows as
+`volts`. Its entries are those of the keys that a circuit alone may answer. So a
+screening sweep of sizes and bias meets the voltage figures before any layout.
+The table has no size, DRC, LVS, `sym`, `match` or `em` column, and each
+measurement's cell is the schematic's alone. The inverter on gf180mcuD at its
+parameters:
 
 ```
 variant  signoff  volts  delay   energy  energy_budget  output_high  output_low  peak_gain  switching_threshold

@@ -33,6 +33,7 @@ use python_format::splitlines;
 use serde_json::{Map, Value};
 use sweep_rust_proto::ledare::SweepManifest;
 
+use crate::record::{Loaded, Own, is_signoff};
 use crate::render::{Error, strip};
 
 /// A cause of an entry's failure, each by the event that names it.
@@ -61,14 +62,23 @@ const ANALYSIS: [&str; 2] = ["ANALYSIS_FAILURE", "LOADING_FAILURE"];
 
 /// The checks of a sweep's entries that are no report of a variant: its
 /// merged parameters, whose digest its record holds
-/// (`VariantReport.parameters_sha256`), and the sweep's own estimates, of
-/// no variant. A variant of which only these built built no report, as the
-/// rule of a variant that failed whole counts them.
-pub const NOT_REPORTS: [&str; 2] = [PARAMETERS, "estimates"];
+/// (`VariantReport.parameters_sha256`), and the sweep's own estimates and
+/// its PDK's entry, of no variant. A variant of which only these built, or
+/// its keys' status entries (`SweepKey`), which say a key's status and no
+/// result, built no report, as the rule of a variant that failed whole
+/// counts them.
+pub const NOT_REPORTS: [&str; 3] = [PARAMETERS, "estimates", PDK];
 
 /// The check of a variant's entry of its merged parameters on the process,
 /// whose file's digest its record holds.
 pub const PARAMETERS: &str = "parameters";
+
+/// The check of the sweep's entry of its PDK (`SweepPdk`), of no variant.
+pub const PDK: &str = "pdk";
+
+/// The status of a key's entry whose run answers the key, whose report the
+/// entry builds; every other is a status, no report.
+pub const RUN: &str = "run";
 
 /// What a remote build of a sweep needs, so that the event file names its
 /// reports by their local paths, which it downloads (docs/sweeps.md).
@@ -104,19 +114,40 @@ pub fn canonical(label: &str) -> String {
     }
 }
 
-/// What an event file says of a sweep's entries: each file of each entry
-/// that built, its variant, its check and its path; each entry's failure
-/// that is its own report's, its words, by variant and check; and each
-/// variant's own failure, its words, by variant; and of each variant's
-/// merged parameters' file among the reports, the SHA-256 of the bytes that
-/// the reader read of it, by its path, which the record holds
-/// (`parameters_files`).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// What an event file says of a sweep's entries: each report of each entry
+/// that built, its variant, its check, its path and what the build's events
+/// record of it (`Loaded`), which the reader held its bytes to and holds them
+/// to again when the record parses them (`reports`); each entry's own file,
+/// of a key's entry (`SweepKey`) or of the PDK's (`SweepPdk`), which it names
+/// after itself, `<name>.txtpb`, parsed of the bytes that the reader read of
+/// it once and held to the build's digest of it (`entries`); each entry's
+/// failure that is its own report's, its words, by variant and check; each
+/// variant's entry's diagnostic of its own file, by variant and check; and
+/// each variant's own failure, its words, by variant.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Read {
-    pub reports: Vec<(String, String, PathBuf)>,
+    pub reports: Vec<(String, String, Loaded)>,
+    pub entries: Vec<(String, String, Own)>,
     pub failures: BTreeMap<(String, String), String>,
+    pub causes: BTreeMap<(String, String), Vec<Said>>,
+    pub diagnostics: BTreeMap<(String, String), String>,
     pub errors: BTreeMap<String, String>,
-    pub digests: BTreeMap<PathBuf, String>,
+}
+
+/// One cause of an entry's failure, as `failures` joins them: its words, and
+/// of a failed action, its owner's label and its primary output's path, by
+/// which the reader tells the run of an entry of several that wrote it
+/// (`record::by_field`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Said {
+    pub action: Option<(String, String)>,
+    pub words: String,
+}
+
+/// The name of an entry's own file, `<name>.txtpb`, of its label.
+fn own_name(label: &str) -> String {
+    let name = label.rsplit_once(':').map_or(label, |(_, name)| name);
+    format!("{name}.txtpb")
 }
 
 /// A map that keeps its keys in the order that first named them, as
@@ -311,85 +342,245 @@ fn files<'a>(sets: &'a HashMap<String, Value>, ids: &[String]) -> Vec<&'a Map<St
     found
 }
 
-/// The reports among the files of the named sets `ids`, an entry's
-/// default outputs: those that the reader can read, by their local paths,
-/// and why each other can't be.
-fn report_files(sets: &HashMap<String, Value>, ids: &[String]) -> (Vec<PathBuf>, Vec<String>) {
-    let (found, unread) = located_reports(sets, ids);
-    (found.into_iter().map(|(path, _)| path).collect(), unread)
+/// A file that the reader can't take, by its name in the event file, or ""
+/// where none is named, and why.
+type Unread = (String, String);
+
+/// What the build's events record of a file that they name of an entry: its
+/// name there, its length, where they record one, and its digest, by the
+/// build's digest function, which the bytes that the reader reads of it must
+/// match, each time that it reads them (`Recorded::judge`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Recorded {
+    name: String,
+    length: Option<u64>,
+    digest: String,
+    function: DigestFunction,
 }
 
-/// The merged parameters' files among the files of the named sets `ids`,
-/// a variant's entry `parameters`, each with the SHA-256 of the bytes of
-/// one read of it, which the record holds as the variant's; and why each
-/// other can't be read. A file whose bytes aren't those that the event file
-/// records of it, its `length` and its `digest`, isn't the one that the
-/// build wrote, as a later build may have replaced it at its path: that is
-/// its entry's failure, and the record holds no digest of it. Bazel writes
-/// `digest` by the build's digest function, which `sha256` says is
-/// SHA-256: of another, as BLAKE3, whose digest no crate of the reader's
-/// computes, its length alone is compared. Of an event file that records
-/// no digest of a file, the bytes that are at its path are taken, as the
-/// reader takes a report's.
-fn parameters_files(
-    sets: &HashMap<String, Value>,
-    ids: &[String],
-    sha256: bool,
-) -> (Vec<(PathBuf, String)>, Vec<String>) {
-    let (found, mut unread) = located_reports(sets, ids);
-    let mut readable = Vec::new();
-    for (path, file) in found {
-        let name = string(file, "name");
-        let bytes = match std::fs::read(&path) {
-            Ok(bytes) => bytes,
-            Err(error) => {
-                unread.push(format!(
-                    "its file {name} at {} can't be read: {error}",
-                    path.display()
-                ));
-                continue;
-            }
-        };
-        let digest = crate::record::sha256_hex(&bytes);
-        let recorded = string(file, "digest");
-        let length = match file.get("length") {
-            Some(Value::String(length)) => length.parse::<u64>().ok(),
-            Some(Value::Number(length)) => length.as_u64(),
-            _ => None,
-        };
+impl Recorded {
+    /// Whether the file at `path`, of `length` bytes, whose digest by the
+    /// build's digest function is `found`, where the reader computed one, is
+    /// the one that the build wrote, or why not. A file whose bytes aren't
+    /// those that the events record of it, its `length` and its `digest`,
+    /// isn't the one that the build wrote, as a later build may have replaced
+    /// it at its path. Bazel writes `digest` by the build's digest function
+    /// (`DigestFunction`): of one that the reader computes, SHA-256, SHA-384
+    /// or SHA-512, the digest and the length are compared; a file of no
+    /// digest, or of another function, as BLAKE3, whose digest no crate of
+    /// the reader's computes, can't be verified, which is its failure, never a
+    /// file taken by its length alone.
+    pub fn judge(&self, path: &Path, length: u64, found: Option<&str>) -> Result<(), String> {
+        let name = &self.name;
         let mut differs = Vec::new();
-        if let Some(length) = length
-            && length != bytes.len() as u64
+        if let Some(recorded) = self.length
+            && recorded != length
         {
-            differs.push(format!("{} bytes, not the build's {length}", bytes.len()));
+            differs.push(format!("{length} bytes, not the build's {recorded}"));
         }
-        if sha256 && !recorded.is_empty() && recorded != digest {
+        if let Some(found) = found
+            && found != self.digest
+        {
             differs.push(format!(
-                "its sha256 {digest}, not the build's digest {recorded}"
+                "its {} {found}, not the build's digest {}",
+                self.function.name(),
+                self.digest
             ));
         }
-        if differs.is_empty() {
-            readable.push((path, digest));
-        } else {
-            unread.push(format!(
+        if !differs.is_empty() {
+            return Err(format!(
                 "its file {name} at {} isn't the one that the build wrote: {}; a later build may \
                  have replaced it: build the sweep again",
                 path.display(),
                 differs.join(", ")
             ));
         }
+        if self.digest.is_empty() {
+            return Err(format!(
+                "its file {name} at {} can't be verified: the event file records no digest of it",
+                path.display()
+            ));
+        }
+        if found.is_none() {
+            return Err(format!(
+                "its file {name} at {} can't be verified: the build's digest function, {}, is \
+                 none that the reader computes (SHA-256, SHA-384, SHA-512): build the sweep with \
+                 --digest_function=sha256",
+                path.display(),
+                self.function.name()
+            ));
+        }
+        Ok(())
     }
-    (readable, unread)
+
+    /// The digest of `bytes` by the build's digest function, where the
+    /// events record one and the reader computes it.
+    pub fn digest_of(&self, bytes: &[u8]) -> Option<String> {
+        if self.digest.is_empty() {
+            return None;
+        }
+        self.function.digest(bytes)
+    }
+
+    /// Why a file at `path` that the reader can't read can't be read.
+    pub fn unread(&self, path: &Path, error: &str) -> String {
+        format!(
+            "its file {} at {} can't be read: {error}",
+            self.name,
+            path.display()
+        )
+    }
 }
 
-/// Whether `function`, a build's `--digest_function`, as Bazel takes its
-/// value, in any case, is SHA-256, or none, Bazel's default.
-fn sha256(function: &str) -> bool {
-    let name: String = function
-        .chars()
-        .filter(|c| *c != '-' && *c != '_')
+/// Of each file whose digest the reader computed, by its path, its length
+/// and its digest by the build's digest function, or why it can't be read:
+/// each file read once, in pieces, its bytes kept by no one, though several
+/// entries name it, as each entry of a run's keys names its report.
+type Hashed = HashMap<PathBuf, Result<(u64, String), String>>;
+
+/// The files that the named sets `ids`, an entry's default outputs, name,
+/// each with what the events record of it (`Loaded`), not yet held to it;
+/// and why each other can't be read, as a remote build's.
+fn listed_files(
+    sets: &HashMap<String, Value>,
+    ids: &[String],
+    function: &DigestFunction,
+) -> (Vec<Loaded>, Vec<Unread>) {
+    let (found, unread) = located_reports(sets, ids);
+    let listed = found
+        .into_iter()
+        .map(|(path, file)| Loaded {
+            path,
+            recorded: Some(Recorded {
+                name: string(file, "name"),
+                length: match file.get("length") {
+                    Some(Value::String(length)) => length.parse::<u64>().ok(),
+                    Some(Value::Number(length)) => length.as_u64(),
+                    _ => None,
+                },
+                digest: string(file, "digest"),
+                function: function.clone(),
+            }),
+        })
         .collect();
-    name.is_empty() || name.eq_ignore_ascii_case("sha256")
+    (listed, unread)
+}
+
+/// Whether `file`, a report that the events name of an entry, is the one
+/// that the build wrote, or why not (`Recorded::judge`): its bytes read in
+/// pieces and hashed, each file once (`hashed`), and kept by no one, as the
+/// record reads them again when it parses them and holds them to the same
+/// digest (`record::Loaded::bytes`). Each file that the events name of an
+/// entry is held to what they record of it, of every entry, its reports and
+/// its own file alike, whatever else they name of it, so that no file that
+/// another build put at its path is placed as this one's.
+fn verified(file: &Loaded, hashed: &mut Hashed) -> Result<(), String> {
+    let Some(recorded) = &file.recorded else {
+        return Ok(());
+    };
+    let path = &file.path;
+    if recorded.digest.is_empty() || matches!(recorded.function, DigestFunction::Other(_)) {
+        let length = std::fs::metadata(path)
+            .map_err(|error| recorded.unread(path, &error.to_string()))?
+            .len();
+        return recorded.judge(path, length, None);
+    }
+    let (length, found) = hashed
+        .entry(path.clone())
+        .or_insert_with(|| {
+            recorded
+                .function
+                .of_file(path)
+                .map_err(|error| error.to_string())
+        })
+        .clone()
+        .map_err(|error| recorded.unread(path, &error))?;
+    recorded.judge(path, length, Some(&found))
+}
+
+/// A build's digest function, its startup option `--digest_function`, as
+/// Bazel takes its value, in any case, by which it writes each file's
+/// `digest`: none, Bazel's default, is SHA-256.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum DigestFunction {
+    Sha256,
+    Sha384,
+    Sha512,
+    /// One that no crate of the reader's computes, as BLAKE3, by its name.
+    Other(String),
+}
+
+impl DigestFunction {
+    fn of(function: &str) -> DigestFunction {
+        let name: String = function
+            .chars()
+            .filter(|c| *c != '-' && *c != '_')
+            .collect::<String>()
+            .to_ascii_lowercase();
+        match name.as_str() {
+            "" | "sha256" => DigestFunction::Sha256,
+            "sha384" => DigestFunction::Sha384,
+            "sha512" => DigestFunction::Sha512,
+            _ => DigestFunction::Other(function.to_owned()),
+        }
+    }
+
+    fn name(&self) -> &str {
+        match self {
+            DigestFunction::Sha256 => "sha256",
+            DigestFunction::Sha384 => "sha384",
+            DigestFunction::Sha512 => "sha512",
+            DigestFunction::Other(name) => name,
+        }
+    }
+
+    /// The digest of `bytes`, in lowercase hex, as Bazel writes it, or None
+    /// of a function that the reader doesn't compute.
+    fn digest(&self, bytes: &[u8]) -> Option<String> {
+        use sha2::Digest;
+        match self {
+            DigestFunction::Sha256 => Some(hex(&sha2::Sha256::digest(bytes))),
+            DigestFunction::Sha384 => Some(hex(&sha2::Sha384::digest(bytes))),
+            DigestFunction::Sha512 => Some(hex(&sha2::Sha512::digest(bytes))),
+            DigestFunction::Other(_) => None,
+        }
+    }
+
+    /// The length of the file at `path` and its digest, as `digest` gives
+    /// it, of its bytes read in pieces, none of them kept; of a function that
+    /// the reader doesn't compute, its length and no digest.
+    fn of_file(&self, path: &Path) -> std::io::Result<(u64, String)> {
+        match self {
+            DigestFunction::Sha256 => streamed::<sha2::Sha256>(path),
+            DigestFunction::Sha384 => streamed::<sha2::Sha384>(path),
+            DigestFunction::Sha512 => streamed::<sha2::Sha512>(path),
+            DigestFunction::Other(_) => Ok((std::fs::metadata(path)?.len(), String::new())),
+        }
+    }
+}
+
+/// `digest` in lowercase hex, as Bazel writes it.
+fn hex(digest: &[u8]) -> String {
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// The length of the file at `path` and its digest by `D`, of its bytes
+/// read in pieces of 64 KiB, none of them kept.
+fn streamed<D: sha2::Digest>(path: &Path) -> std::io::Result<(u64, String)> {
+    use std::io::Read;
+    let mut file = std::fs::File::open(path)?;
+    let mut hasher = D::new();
+    let mut piece = vec![0_u8; 1 << 16];
+    let mut length = 0_u64;
+    loop {
+        let read = file.read(&mut piece)?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&piece[..read]);
+        length += read as u64;
+    }
+    Ok((length, hex(&hasher.finalize())))
 }
 
 /// A report's local path with what the event file says of its file.
@@ -401,7 +592,7 @@ type Located<'a> = (PathBuf, &'a Map<String, Value>);
 fn located_reports<'a>(
     sets: &'a HashMap<String, Value>,
     ids: &[String],
-) -> (Vec<Located<'a>>, Vec<String>) {
+) -> (Vec<Located<'a>>, Vec<Unread>) {
     let mut readable = Vec::new();
     let mut unread = Vec::new();
     for file in files(sets, ids) {
@@ -411,19 +602,26 @@ fn located_reports<'a>(
         }
         let uri = string(file, "uri");
         match local(&uri) {
-            None => unread.push(format!(
-                "the event file names its report {name} at {uri}: {REMOTE}"
+            None => unread.push((
+                name.clone(),
+                format!("the event file names its report {name} at {uri}: {REMOTE}"),
             )),
-            Some(path) if !path.exists() => unread.push(format!(
-                "its report {name} is no longer at {}, which a later build or a clean may have \
-                 removed: build the sweep again",
-                path.display()
+            Some(path) if !path.exists() => unread.push((
+                name.clone(),
+                format!(
+                    "its report {name} is no longer at {}, which a later build or a clean may \
+                     have removed: build the sweep again",
+                    path.display()
+                ),
             )),
             Some(path) => readable.push((path, file)),
         }
     }
     if readable.is_empty() && unread.is_empty() {
-        unread.push("the event file names no report of it".to_owned());
+        unread.push((
+            String::new(),
+            "the event file names no report of it".to_owned(),
+        ));
     }
     (readable, unread)
 }
@@ -477,6 +675,11 @@ pub fn read(path: &Path, manifest: &SweepManifest) -> Result<Read, Error> {
     }
     let mut sets: HashMap<String, Value> = HashMap::new();
     let mut built: Ordered<(String, String), Vec<String>> = Ordered::new();
+    // Of each entry whose build failed, the named sets of its default
+    // outputs that built, which Bazel names in an incomplete output group: a
+    // run's report that built beside one that failed, and the entry's own
+    // file.
+    let mut partial: Ordered<(String, String), Vec<String>> = Ordered::new();
     let mut causes: Ordered<(String, String), Vec<Cause>> = Ordered::new();
     // Each aborted target's words, by its event's kind, label and
     // configuration id, so that two configurations of one label keep their
@@ -622,8 +825,23 @@ pub fn read(path: &Path, manifest: &SweepManifest) -> Result<Read, Error> {
                 }
                 continue;
             }
-            // Its build failed: the failed actions that it waited on, its
-            // root causes, are its children.
+            // Its build failed: what of its default outputs built, and the
+            // failed actions that it waited on, its root causes, its
+            // children.
+            let ids = partial.setdefault(place, Vec::new);
+            for group in list(completed, "outputGroup")
+                .iter()
+                .filter_map(Value::as_object)
+            {
+                if group.get("name").and_then(Value::as_str) == Some("default") {
+                    ids.extend(
+                        list(group, "fileSets")
+                            .iter()
+                            .filter_map(Value::as_object)
+                            .map(|fileset| string(fileset, "id")),
+                    );
+                }
+            }
             let named = causes.setdefault(place, Vec::new);
             let before = named.len();
             for child in event
@@ -660,34 +878,137 @@ pub fn read(path: &Path, manifest: &SweepManifest) -> Result<Read, Error> {
         }
     }
 
-    // What built: each readable report, and of an entry whose report can't
-    // be read, why, as its failure, which no report it built overrides.
+    // What built: each report that the build wrote, held to the build's
+    // digest of it, its bytes kept by no one, as the record reads them again
+    // when it parses them and holds them to the same digest; and each entry's
+    // own file, which it names after itself, of a key's entry, whose status a
+    // key that no run answers is, and of the PDK's, parsed of the bytes that
+    // the reader read of it once and held to the build's digest of it; and of
+    // an entry whose report or file can't be read, why, as its failure, which
+    // no report it built overrides. Of an entry of a variant's sign-off
+    // (`record::is_signoff`, as the manifest names it), its own file, its
+    // file of its runs, that can't be read, isn't the build's, or that the
+    // event file doesn't name, is a diagnostic of the entry's, never its
+    // failure: its reports stand, as the PDK's entry names their runs
+    // (`record::by_field`).
     let mut reports = Vec::new();
-    let mut digests = BTreeMap::new();
+    let mut owned = Vec::new();
+    let mut statuses: HashSet<(String, String)> = HashSet::new();
+    let mut diagnostics: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+    let function = DigestFunction::of(&digest_function);
+    let mut hashed = Hashed::new();
+    let is_own =
+        |name: &Path, own: &str| name.file_name().and_then(|name| name.to_str()) == Some(own);
+    let unnamed = |own: &str| format!("the event file names no file {own} of it");
     for (place, ids) in &built.entries {
-        let (readable, unread) = if place.1 == PARAMETERS {
-            let (found, unread) = parameters_files(&sets, ids, sha256(&digest_function));
-            let mut paths = Vec::new();
-            for (path, digest) in found {
-                digests.insert(path.clone(), digest);
-                paths.push(path);
+        let own = own_name(&labels[place]);
+        let signoff = is_signoff(&place.0, &place.1);
+        let (listed, unread) = listed_files(&sets, ids, &function);
+        let mut named_own = false;
+        let mut failed = Vec::new();
+        for (name, words) in unread {
+            if is_own(Path::new(&name), &own) {
+                named_own = true;
+                if signoff {
+                    diagnostics.entry(place.clone()).or_default().push(words);
+                    continue;
+                }
             }
-            (paths, unread)
-        } else {
-            report_files(&sets, ids)
-        };
-        reports.extend(
-            readable
-                .into_iter()
-                .map(|path| (place.0.clone(), place.1.clone(), path)),
-        );
+            failed.push(words);
+        }
+        for file in listed {
+            if !is_own(&file.path, &own) {
+                match verified(&file, &mut hashed) {
+                    Ok(()) => reports.push((place.0.clone(), place.1.clone(), file)),
+                    Err(words) => failed.push(words),
+                }
+                continue;
+            }
+            named_own = true;
+            match Own::read(&place.0, &place.1, &file) {
+                Ok(found) => {
+                    if signoff && matches!(&found, Own::Key(key) if key.runs.is_empty()) {
+                        statuses.insert(place.clone());
+                    }
+                    owned.push((place.0.clone(), place.1.clone(), found));
+                }
+                Err(Error(words)) if signoff => {
+                    diagnostics.entry(place.clone()).or_default().push(words);
+                }
+                Err(Error(words)) => failed.push(words),
+            }
+        }
+        if signoff && !named_own {
+            diagnostics
+                .entry(place.clone())
+                .or_default()
+                .push(unnamed(&own));
+        }
         causes.put(
             place,
-            unread
+            failed
                 .into_iter()
                 .map(|words| Cause::Unread(labels[place].clone(), words))
                 .collect(),
         );
+    }
+    // What built of an entry of a variant's sign-off that failed, as the
+    // manifest names it, whatever else the event file names of it: each
+    // report that the build wrote, as a run's that built beside a run that
+    // failed, and its own file, which names its runs, where the event file
+    // names it, else a diagnostic, its reports placed by the PDK's entry's
+    // names of their runs; and why a report that its build names can't be
+    // read, as a later build replaced it, beside its failure, and its own
+    // file's, a diagnostic. Of an entry of another kind, as a spec check's of
+    // shards, nothing, so that it shows its failure alone, as before the
+    // entries were a key's.
+    let mut partly_built: HashSet<(String, String)> = HashSet::new();
+    for (place, ids) in &partial.entries {
+        if ids.is_empty() || built.contains(place) || !is_signoff(&place.0, &place.1) {
+            continue;
+        }
+        let own = own_name(&labels[place]);
+        let (listed, unread) = listed_files(&sets, ids, &function);
+        let mut named_own = false;
+        let mut refused = Vec::new();
+        for file in listed {
+            if !is_own(&file.path, &own) {
+                match verified(&file, &mut hashed) {
+                    Ok(()) => {
+                        reports.push((place.0.clone(), place.1.clone(), file));
+                        partly_built.insert(place.clone());
+                    }
+                    Err(words) => refused.push(words),
+                }
+                continue;
+            }
+            named_own = true;
+            match Own::read(&place.0, &place.1, &file) {
+                Ok(found) => owned.push((place.0.clone(), place.1.clone(), found)),
+                Err(Error(words)) => diagnostics.entry(place.clone()).or_default().push(words),
+            }
+        }
+        let named = causes.setdefault(place, Vec::new);
+        for (name, words) in unread {
+            if is_own(Path::new(&name), &own) {
+                named_own = true;
+                diagnostics.entry(place.clone()).or_default().push(words);
+                continue;
+            }
+            refused.push(words);
+        }
+        for words in refused {
+            let cause = Cause::Unread(labels[place].clone(), words);
+            if !named.contains(&cause) {
+                named.push(cause);
+            }
+        }
+        if !named_own {
+            diagnostics
+                .entry(place.clone())
+                .or_default()
+                .push(unnamed(&own));
+        }
     }
     for (place, (reason, description)) in &stopped.entries {
         let analysed = causes.get(place).is_some_and(|named| {
@@ -762,12 +1083,19 @@ pub fn read(path: &Path, manifest: &SweepManifest) -> Result<Read, Error> {
     // building, as a failed merge of its requirements keeps its layout's
     // checks. An entry that is no report (`NOT_REPORTS`), as its merged
     // parameters', which build before most of its own targets can fail,
-    // isn't one.
+    // isn't one, nor is a key's status entry, which says the key's status
+    // alone.
     let built_variants: HashSet<&String> = built
         .entries
         .iter()
-        .filter(|((_, check), _)| !NOT_REPORTS.contains(&check.as_str()))
-        .map(|((variant, _), _)| variant)
+        .map(|(place, _)| place)
+        .filter(|place| !NOT_REPORTS.contains(&place.1.as_str()) && !statuses.contains(place))
+        .chain(
+            partly_built
+                .iter()
+                .filter(|place| !NOT_REPORTS.contains(&place.1.as_str())),
+        )
+        .map(|(variant, _)| variant)
         .collect();
     let whole: HashSet<&String> = causes
         .entries
@@ -776,9 +1104,11 @@ pub fn read(path: &Path, manifest: &SweepManifest) -> Result<Read, Error> {
         .filter(|variant| !built_variants.contains(variant))
         .collect();
     let mut failures = BTreeMap::new();
+    let mut each = BTreeMap::new();
     let mut errors: Ordered<String, Vec<String>> = Ordered::new();
     for ((variant, check), named) in &causes.entries {
         let mut mine = Vec::new();
+        let mut told: Vec<Said> = Vec::new();
         for cause in named {
             let owner = match cause {
                 Cause::Analysis(_, label, _) | Cause::Action(label, _, _) => own.get(label),
@@ -791,17 +1121,38 @@ pub fn read(path: &Path, manifest: &SweepManifest) -> Result<Read, Error> {
                     found.push(words);
                 }
             } else {
-                mine.push(said(cause));
+                let words = said(cause);
+                told.push(Said {
+                    action: match cause {
+                        Cause::Action(label, output, _) => Some((label.clone(), output.clone())),
+                        _ => None,
+                    },
+                    words: words.clone(),
+                });
+                mine.push(words);
             }
         }
         if !mine.is_empty() {
             failures.insert((variant.clone(), check.clone()), mine.join("\n"));
+            each.insert((variant.clone(), check.clone()), told);
         }
     }
     Ok(Read {
         reports,
-        digests,
+        entries: owned,
         failures,
+        causes: each,
+        diagnostics: diagnostics
+            .into_iter()
+            .map(|(place, words)| {
+                let said = format!(
+                    "the reader can't read {}'s file of its runs: {}",
+                    labels[&place],
+                    words.join("\n")
+                );
+                (place, said)
+            })
+            .collect(),
         errors: errors
             .entries
             .into_iter()
