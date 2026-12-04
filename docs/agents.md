@@ -28,7 +28,7 @@ guides that apply to your task:
 | Understand rows, pins, passives, layout checks, failures, and goldens | [layout.md](layout.md) |
 | Understand routing lowering semantics, statements, and limits | [lowering.md](lowering.md) |
 | Check which analog layout techniques Ledare supports and checks | [layout_coverage.md](layout_coverage.md) |
-| Configure a PDK package, its sign-off check list, tools, and pools | [pdks.md](pdks.md) |
+| Declare a PDK package's sign-off check list, tool, and pool metadata | [pdks.md](pdks.md) |
 | Explore device sizes with a sweep | [sweeps.md](sweeps.md) |
 
 ## Core rules

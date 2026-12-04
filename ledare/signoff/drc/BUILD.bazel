@@ -232,7 +232,6 @@ rust_binary(
     name = "drc_adapt",
     srcs = ["adapt.rs"],
     edition = RUST_EDITION,
-    visibility = ["//visibility:public"],
     deps = [
         ":adapter_rust",
         "//ledare:os_error_rust",

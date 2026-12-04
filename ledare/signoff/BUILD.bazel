@@ -1974,7 +1974,6 @@ py_test(
 alias(
     name = "report",
     actual = "//ledare/signoff/program:signoff",
-    visibility = ["//visibility:public"],
 )
 
 # Ledare's estimates of the sign-off checks' figures that the PDKs leave

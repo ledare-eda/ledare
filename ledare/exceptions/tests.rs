@@ -1549,24 +1549,32 @@ fn resistor_and_poly_and_high_voltage_and_hot_carriers() {
         assert_follows(check);
     }
 
-    for check in ["poly_currents", "narrow_poly"] {
-        for item in ["vdd", "X1/mid", "X1/X3/mid"] {
-            assert_eq!(
-                problems(&entry_text(
-                    "known_violation",
-                    check,
-                    "gf180mcuD",
-                    item,
-                    Some("1.2"),
-                    WHY,
-                )),
-                Vec::<String>::new()
+    for (check, kind, wrong_kind) in [
+        ("poly_currents", "known_violation", "guideline_decline"),
+        ("narrow_poly", "guideline_decline", "known_violation"),
+    ] {
+        for pdk in ["gf180mcuD", "sky130A"] {
+            for item in ["vdd", "X1/mid", "X1/X3/mid"] {
+                assert_eq!(
+                    problems(&entry_text(kind, check, pdk, item, Some("1.2"), WHY)),
+                    Vec::<String>::new(),
+                    "{check} ({kind}) on {pdk} should accept {item}"
+                );
+            }
+            let expected_wrong = if kind == "guideline_decline" {
+                "lists guideline"
+            } else {
+                "lists rule"
+            };
+            assert_one(
+                &problems(&entry_text(wrong_kind, check, pdk, "vdd", Some("1.2"), WHY)),
+                &[expected_wrong, &format!("use {kind}")],
             );
         }
         for item in ["vdd: poly", "X1:mid", "v dd", "/vdd"] {
             assert_one(
                 &problems(&entry_text(
-                    "known_violation",
+                    kind,
                     check,
                     "gf180mcuD",
                     item,
@@ -1577,14 +1585,7 @@ fn resistor_and_poly_and_high_voltage_and_hot_carriers() {
             );
         }
         assert_one(
-            &problems(&entry_text(
-                "known_violation",
-                check,
-                "gf180mcuD",
-                "vdd",
-                None,
-                WHY,
-            )),
+            &problems(&entry_text(kind, check, "gf180mcuD", "vdd", None, WHY)),
             &["has no at_most", &format!("which {check} holds")],
         );
         assert_follows(check);

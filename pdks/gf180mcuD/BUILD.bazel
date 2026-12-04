@@ -209,7 +209,6 @@ filegroup(
 
 drc_tool(
     name = "drc_tool",
-    config = [":gf180mcuD_signoff_binpb"],
 )
 
 signoff_tool(
@@ -581,6 +580,7 @@ ledare_pdk(
         "hot_carriers",
         "matched_cuts",
         "mos_capacitor_area",
+        "narrow_poly",
         "redundant_cuts",
         "source_tap_distance",
         "speed_critical_fanout",

@@ -18,10 +18,10 @@ def drc_tool(name, config = [], **kwargs):
     ledare_check_tool(
         name = name,
         shape = "drc",
-        program = Label("//third_party/drc:check"),
+        program = Label("//ledare/toolbox/signoff:drc_check"),
         mnemonic = "LedareDrc",
         progress_message = "Checking the layout of %{label} by its PDK's DRC decks",
-        adapter = Label("//ledare/signoff/drc:drc_adapt"),
+        adapter = Label("//ledare/toolbox/signoff:drc_adapt"),
         adapter_mnemonic = "LedareDrcAdapt",
         adapter_progress_message = "Adapting the DRC report of %{label}",
         reads_cells = True,
@@ -34,7 +34,7 @@ def signoff_tool(name, config = [], **kwargs):
     ledare_check_tool(
         name = name,
         shape = "signoff",
-        program = Label("//ledare/signoff:report"),
+        program = Label("//ledare/toolbox/signoff:signoff_report"),
         mnemonic = "LedareSignoff",
         progress_message = "Checking the cells of %{label} for what sign-off checks",
         circuit_mode = True,
@@ -51,7 +51,7 @@ def electromigration_tool(name, config = [], **kwargs):
     ledare_check_tool(
         name = name,
         shape = "pool_check",
-        program = Label("//ledare/signoff/electromigration:electromigration_report"),
+        program = Label("//ledare/toolbox/signoff:electromigration_report"),
         mnemonic = "LedareElectromigrationReport",
         progress_message = "Measuring the current in the wires of %{label}",
         memory_mb = 1024,
@@ -71,7 +71,7 @@ def voltages_tool(name, config = [], **kwargs):
     ledare_check_tool(
         name = name,
         shape = "pool_check",
-        program = Label("//ledare/signoff/voltages:voltages_report"),
+        program = Label("//ledare/toolbox/signoff:voltages_report"),
         mnemonic = "LedareVoltagesReport",
         progress_message = "Measuring the voltages across the devices of %{label}",
         memory_mb = 512,
@@ -89,7 +89,7 @@ def resistor_currents_tool(name, config = [], **kwargs):
     ledare_check_tool(
         name = name,
         shape = "pool_check",
-        program = Label("//ledare/signoff/resistor_currents:resistor_currents_report"),
+        program = Label("//ledare/toolbox/signoff:resistor_currents_report"),
         mnemonic = "LedareResistorCurrentsReport",
         progress_message = "Measuring the current in the resistors of %{label}",
         memory_mb = 512,
@@ -107,7 +107,7 @@ def preferred_resistor_currents_tool(name, config = [], **kwargs):
     ledare_check_tool(
         name = name,
         shape = "pool_check",
-        program = Label("//ledare/signoff/resistor_currents:preferred_resistor_currents_report"),
+        program = Label("//ledare/toolbox/signoff:preferred_resistor_currents_report"),
         mnemonic = "LedarePreferredResistorCurrentsReport",
         progress_message = "Holding the resistors of %{label} to the current that the PDK prefers",
         memory_mb = 512,
@@ -125,7 +125,7 @@ def high_voltage_wells_tool(name, config = [], **kwargs):
     ledare_check_tool(
         name = name,
         shape = "pool_check",
-        program = Label("//ledare/signoff/high_voltage_wells:high_voltage_wells_report"),
+        program = Label("//ledare/toolbox/signoff:high_voltage_wells_report"),
         mnemonic = "LedareHighVoltageWellsReport",
         progress_message = "Measuring the voltages of the wells of %{label}",
         memory_mb = 512,
@@ -143,7 +143,7 @@ def poly_currents_tool(name, config = [], **kwargs):
     ledare_check_tool(
         name = name,
         shape = "pool_check",
-        program = Label("//ledare/signoff/poly_currents:poly_currents_report"),
+        program = Label("//ledare/toolbox/signoff:poly_currents_report"),
         mnemonic = "LedarePolyCurrentsReport",
         progress_message = "Measuring the current in the poly of %{label}",
         memory_mb = 1024,
@@ -160,7 +160,7 @@ def narrow_poly_tool(name, config = [], **kwargs):
     ledare_check_tool(
         name = name,
         shape = "pool_check",
-        program = Label("//ledare/signoff/poly_currents:narrow_poly_report"),
+        program = Label("//ledare/toolbox/signoff:narrow_poly_report"),
         mnemonic = "LedareNarrowPolyReport",
         progress_message = "Measuring the width and the DC drop of the poly of %{label}",
         memory_mb = 1024,
@@ -177,7 +177,7 @@ def hot_carriers_tool(name, config = [], **kwargs):
     ledare_check_tool(
         name = name,
         shape = "pool_check",
-        program = Label("//ledare/signoff/hot_carriers:hot_carriers_report"),
+        program = Label("//ledare/toolbox/signoff:hot_carriers_report"),
         mnemonic = "LedareHotCarriersReport",
         progress_message = "Holding the least-length MOSFETs of %{label} to hot carriers' figures",
         memory_mb = 512,
@@ -194,7 +194,7 @@ def diode_bias_tool(name, config = [], **kwargs):
     ledare_check_tool(
         name = name,
         shape = "pool_check",
-        program = Label("//ledare/signoff/diode_bias:diode_bias_report"),
+        program = Label("//ledare/toolbox/signoff:diode_bias_report"),
         mnemonic = "LedareDiodeBiasReport",
         progress_message = "Holding the diodes of %{label} reverse-biased",
         memory_mb = 512,
@@ -216,8 +216,8 @@ def electromigration_pool(name, figures = [], estimates = [], opt_out_key = "ele
         opt_out_key = opt_out_key,
         figures = figures,
         estimates = estimates,
-        planner = Label("//ledare/signoff/electromigration:plan_rust"),
-        readings_program = Label("//ledare/signoff:pool_readings_rust"),
+        planner = Label("//ledare/toolbox/signoff:electromigration_planner"),
+        readings_program = Label("//ledare/toolbox/signoff:pool_readings"),
         **kwargs
     )
 
@@ -229,6 +229,6 @@ def channel_pool(name, figures = [], estimates = [], opt_out_key = "", **kwargs)
         opt_out_key = opt_out_key,
         figures = figures,
         estimates = estimates,
-        planner = Label("//ledare/signoff/hot_carriers:plan_rust"),
+        planner = Label("//ledare/toolbox/signoff:channel_planner"),
         **kwargs
     )

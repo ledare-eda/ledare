@@ -214,7 +214,6 @@ filegroup(
 
 drc_tool(
     name = "drc_tool",
-    config = [":sky130A_signoff_binpb"],
 )
 
 signoff_tool(
@@ -570,6 +569,7 @@ ledare_pdk(
         "hot_carriers",
         "matched_cuts",
         "mos_capacitor_area",
+        "narrow_poly",
         "preferred_resistor_currents",
         "redundant_cuts",
         "routing_over_resistors",

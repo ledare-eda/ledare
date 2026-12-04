@@ -27,6 +27,7 @@ load(
     "pdk_default_runfiles_test",
     "pdk_list_provider_test",
     "pdk_render_runfiles_test",
+    "pdk_tools_agreement_rejects_swapped_planners_test",
     "pdk_tools_agreement_test",
     "pdk_validation_wired_test",
 )
@@ -1621,6 +1622,43 @@ pdk_tools_agreement_test(
 pdk_tools_agreement_test(
     name = "gf180mcuD_tools_agreement_test",
     target_under_test = "//pdks/gf180mcuD",
+)
+
+# Guard against planner swaps: both pool planners share basename `plan_rust`,
+# so `pdk_tools_agreement_test` compares canonical executable owners and paths.
+ledare_pool(
+    name = "swapped_em_pool",
+    figures = ["//pdks/gf180mcuD:gf180mcuD_pool_answers"],
+    kind = "electromigration",
+    opt_out_key = "electromigration",
+    planner = "//ledare/toolbox/signoff:channel_planner",
+    readings_program = "//ledare/toolbox/signoff:pool_readings",
+    tags = ["manual"],
+)
+
+ledare_pool(
+    name = "swapped_channel_pool",
+    figures = ["//pdks/gf180mcuD:gf180mcuD_pool_answers"],
+    kind = "channel",
+    planner = "//ledare/toolbox/signoff:electromigration_planner",
+    tags = ["manual"],
+)
+
+ledare_pdk(
+    name = "swapped_planners_pdk",
+    answers = {"pool": "//pdks/gf180mcuD:gf180mcuD_pool_answers"},
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    pdk_name = "gf180mcuD",
+    pools = [
+        ":swapped_em_pool",
+        ":swapped_channel_pool",
+    ],
+    tags = ["manual"],
+)
+
+pdk_tools_agreement_rejects_swapped_planners_test(
+    name = "pdk_tools_agreement_rejects_swapped_planners_test",
+    target_under_test = ":swapped_planners_pdk",
 )
 
 license_check(name = "license_query")

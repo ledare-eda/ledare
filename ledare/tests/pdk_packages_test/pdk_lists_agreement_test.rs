@@ -513,16 +513,9 @@ fn verify_pdk(pdk: &str, list_env: &str, table_answers_env: &str, meta: &Metadat
     }
 
     // Verify PdkInfo.guideline_checks agrees with the filled catalogue's
-    // guideline flags except for `narrow_poly`, which `Signoff.narrow_poly`
-    // marks `guideline: true` on both PDKs (for the sign-off table) while
-    // `guideline_checks` and `guideline_basis_test` omit it today.
-    let mut guidelines_without_narrow_poly = implemented_guidelines.clone();
-    assert!(
-        guidelines_without_narrow_poly.remove("narrow_poly"),
-        "{pdk}: narrow_poly should have guideline basis"
-    );
+    // guideline flags across every implemented check.
     assert_eq!(
-        guidelines_without_narrow_poly, meta.pdk_guideline_checks[pdk],
+        implemented_guidelines, meta.pdk_guideline_checks[pdk],
         "{pdk}: guideline basis disagrees with PdkInfo.guideline_checks"
     );
 

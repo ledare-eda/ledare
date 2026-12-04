@@ -10,4 +10,85 @@ package(
 
 exports_files(["tools.bzl"])
 
+# Public toolbox aliases for Ledare's sign-off check programs, pool planners,
+# and pool readings runner. Exporting them here keeps internal targets like
+# `//ledare/signoff/drc:drc_adapt` and `//ledare/signoff:report` inside
+# `//ledare:internal` while letting PDK packages instantiate toolbox macros
+# from outside `//ledare/...`.
+
+alias(
+    name = "drc_check",
+    actual = "//third_party/drc:check",
+)
+
+alias(
+    name = "drc_adapt",
+    actual = "//ledare/signoff/drc:drc_adapt",
+)
+
+alias(
+    name = "signoff_report",
+    actual = "//ledare/signoff:report",
+)
+
+alias(
+    name = "electromigration_report",
+    actual = "//ledare/signoff/electromigration:electromigration_report",
+)
+
+alias(
+    name = "voltages_report",
+    actual = "//ledare/signoff/voltages:voltages_report",
+)
+
+alias(
+    name = "resistor_currents_report",
+    actual = "//ledare/signoff/resistor_currents:resistor_currents_report",
+)
+
+alias(
+    name = "preferred_resistor_currents_report",
+    actual = "//ledare/signoff/resistor_currents:preferred_resistor_currents_report",
+)
+
+alias(
+    name = "high_voltage_wells_report",
+    actual = "//ledare/signoff/high_voltage_wells:high_voltage_wells_report",
+)
+
+alias(
+    name = "poly_currents_report",
+    actual = "//ledare/signoff/poly_currents:poly_currents_report",
+)
+
+alias(
+    name = "narrow_poly_report",
+    actual = "//ledare/signoff/poly_currents:narrow_poly_report",
+)
+
+alias(
+    name = "hot_carriers_report",
+    actual = "//ledare/signoff/hot_carriers:hot_carriers_report",
+)
+
+alias(
+    name = "diode_bias_report",
+    actual = "//ledare/signoff/diode_bias:diode_bias_report",
+)
+
+alias(
+    name = "electromigration_planner",
+    actual = "//ledare/signoff/electromigration:plan_rust",
+)
+
+alias(
+    name = "channel_planner",
+    actual = "//ledare/signoff/hot_carriers:plan_rust",
+)
+
+alias(
+    name = "pool_readings",
+    actual = "//ledare/signoff:pool_readings_rust",
+)
+
 license_check(name = "license_query")
