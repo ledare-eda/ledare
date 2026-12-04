@@ -8560,7 +8560,8 @@ def _pool_readings_impl(ctx):
     # Output the readings for the PDK's listed tools that read the
     # electromigration pool (and, transitionally, any unimplemented pool-check
     # entries whose pools are listed, keeping all 9 readings on the bundled
-    # PDKs while transitional runs and readings baselines exist).
+    # PDKs until step 2.13 narrows them to listed tools when it reruns every
+    # readings action).
     needed = {}
     for entry in pdk_info.checks:
         if entry.kind == "tool" and entry.tool.shape == "pool_check" and "electromigration" in entry.tool.reads_pools:

@@ -24,6 +24,7 @@ load("//ledare/layout:layout.bzl", "block_layout", "layout_extraction", "layout_
 load("//ledare/pdk:answers.bzl", "ANSWERS", "pdk_answers")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//ledare/spec:simulation.bzl", "channel_pool", "electromigration_pool")
+load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//ledare/tests:pdks.bzl", "PDKS", "PDK_ESTIMATES", "PDK_TARGETS")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//ledare/toolbox/signoff:tools.bzl", "drc_tool")
@@ -4145,7 +4146,10 @@ ledare_block(
     parameters_files = {"sky130A": "parameters.txtpb"},
     parameters_message = "ledare.NoParameters",
     pdks = {"sky130A": ":no_layout_pools_pdk"},
+    requirements_files = {"sky130A": "voltages_pool_requirements.txtpb"},
     schematic = "omitted_hazard.schi",
+    verification = ":voltages_pool_verification",
+    deps = [":parent_py_pb2"],
 )
 
 [
@@ -4168,7 +4172,7 @@ ledare_block(
 electromigration_pool(
     name = "no_layout_pools_direct_em_pool",
     answers = ":no_layout_pools_block_sky130A_pool_answers",
-    block = ":no_layout_pools_block_library",
+    block = ":no_layout_pools_block",
     layout = ":no_layout_pools_block_sky130A_layout",
     tags = ["manual"],
 )
@@ -4176,7 +4180,7 @@ electromigration_pool(
 channel_pool(
     name = "no_layout_pools_direct_channel_pool",
     answers = ":no_layout_pools_block_sky130A_pool_answers",
-    block = ":no_layout_pools_block_library",
+    block = ":no_layout_pools_block",
     layout = ":no_layout_pools_block_sky130A_layout",
     tags = ["manual"],
 )
@@ -4462,6 +4466,159 @@ signoff_runs_test(
     },
     fault_words = "must be a .binpb file, got not_binpb_answers.txt",
     target_under_test = ":txt_answers_signoff_reports",
+)
+
+# 18f. A one-variant `ledare_sweep` on `no_layout_pools_block` (`well_bias`,
+# no layout pools) in both layout (`layout = True`) and circuit-only
+# (`layout = False`) forms analyses and builds its entries cleanly: variant
+# pool targets declare zero actions, unlisted keys produce status entries
+# (`status: "unlisted"`), `well_bias` runs and populates `signoff`, and the
+# sweep record carries the unlisted pool checks as statuses (`unchecked`).
+ledare_sweep(
+    name = "no_layout_pools_sweep",
+    block = ":no_layout_pools_block",
+    pdk = "sky130A",
+    variants = {"base": json.encode({})},
+)
+
+ledare_sweep(
+    name = "no_layout_pools_circuit_sweep",
+    block = ":no_layout_pools_block",
+    layout = False,
+    pdk = "sky130A",
+    variants = {"base": json.encode({})},
+)
+
+[
+    unlisted_pool_target_test(
+        name = sweep + "_zero_actions_" + suffix + "_test",
+        target_under_test = ":%s_base_sky130A_%s" % (sweep, suffix),
+    )
+    for sweep in ("no_layout_pools_sweep", "no_layout_pools_circuit_sweep")
+    for suffix in (
+        "pool_answers",
+        "electromigration_simulations",
+        "hot_carriers_simulations",
+        "electromigration_readings",
+    )
+]
+
+[
+    sweep_key_entry_projection_test(
+        name = "no_layout_pools_sweep_" + key + "_entry_test",
+        files = ["no_layout_pools_sweep_base+" + key + "_entry.txtpb"],
+        said = [
+            'key: "%s"' % key,
+            'status: "unlisted"',
+        ],
+        target_under_test = ":no_layout_pools_sweep_base+" + key + "_entry",
+        unsaid = ["runs"],
+    )
+    for key in (
+        "drc",
+        "electromigration",
+        "hot_carriers",
+        "voltages",
+    )
+]
+
+sweep_key_entry_projection_test(
+    name = "no_layout_pools_sweep_well_bias_entry_test",
+    files = [
+        "no_layout_pools_sweep_base+well_bias_entry.txtpb",
+        "no_layout_pools_sweep_base_sky130A_signoff_report.binpb",
+    ],
+    said = [
+        'key: "well_bias"',
+        'status: "run"',
+        'field: "signoff"',
+    ],
+    target_under_test = ":no_layout_pools_sweep_base+well_bias_entry",
+)
+
+sweep_key_entry_projection_test(
+    name = "no_layout_pools_sweep_runs_entry_test",
+    files = ["no_layout_pools_sweep_base+_runs_entry.txtpb"],
+    said = ['key: "_runs"'],
+    target_under_test = ":no_layout_pools_sweep_base+_runs_entry",
+    unsaid = [
+        "runs {",
+        "tool:",
+    ],
+)
+
+[
+    sweep_key_entry_projection_test(
+        name = "no_layout_pools_circuit_sweep_" + key + "_entry_test",
+        files = ["no_layout_pools_circuit_sweep_base+" + key + "_entry.txtpb"],
+        said = [
+            'key: "%s"' % key,
+            'status: "unlisted"',
+        ],
+        target_under_test = ":no_layout_pools_circuit_sweep_base+" + key + "_entry",
+        unsaid = ["runs"],
+    )
+    for key in (
+        "diode_bias",
+        "hot_carriers",
+        "voltages",
+    )
+]
+
+sweep_key_entry_projection_test(
+    name = "no_layout_pools_circuit_sweep_well_bias_entry_test",
+    files = [
+        "no_layout_pools_circuit_sweep_base+well_bias_entry.txtpb",
+        "no_layout_pools_circuit_sweep_base_sky130A_circuit_signoff_report.binpb",
+    ],
+    said = [
+        'key: "well_bias"',
+        'status: "run"',
+        'field: "signoff"',
+    ],
+    target_under_test = ":no_layout_pools_circuit_sweep_base+well_bias_entry",
+)
+
+sweep_key_entry_projection_test(
+    name = "no_layout_pools_circuit_sweep_runs_entry_test",
+    files = ["no_layout_pools_circuit_sweep_base+_runs_entry.txtpb"],
+    said = ['key: "_runs"'],
+    target_under_test = ":no_layout_pools_circuit_sweep_base+_runs_entry",
+    unsaid = [
+        "runs {",
+        "tool:",
+    ],
+)
+
+build_test(
+    name = "no_layout_pools_sweep_build_test",
+    targets = [
+        ":no_layout_pools_sweep_all",
+        ":no_layout_pools_sweep_table",
+        ":no_layout_pools_circuit_sweep_all",
+        ":no_layout_pools_circuit_sweep_table",
+    ],
+)
+
+rust_test(
+    name = "no_layout_pools_sweep_test",
+    size = "small",
+    srcs = ["no_layout_pools_sweep_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        ":no_layout_pools_circuit_sweep_all",
+        ":no_layout_pools_sweep_all",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "CIRCUIT_SWEEP_ALL": "$(rlocationpaths :no_layout_pools_circuit_sweep_all)",
+        "LAYOUT_SWEEP_ALL": "$(rlocationpaths :no_layout_pools_sweep_all)",
+    },
+    deps = [
+        "//ledare/sweep:sweep_rust_proto",
+        "//ledare/sweep:sweep_table_rust",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 license_check(name = "license_query")
