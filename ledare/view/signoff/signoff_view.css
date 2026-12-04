@@ -989,16 +989,20 @@ details.left-out > dl.rest {
   margin-top: 6px;
 }
 
+details.left-out > .unchecked-pdk,
 details.left-out > .not-listed {
   margin-top: 6px;
 }
 
-details.left-out > dl.rest + .not-listed {
+details.left-out > dl.rest ~ .unchecked-pdk,
+details.left-out > dl.rest ~ .not-listed,
+details.left-out > .unchecked-pdk ~ .not-listed {
   margin-top: 8px;
   padding-top: 7px;
   border-top: 1px solid var(--so-line);
 }
 
+.unchecked-pdk h5,
 .not-listed h5 {
   margin: 0 0 2px;
   font-size: 11px;
@@ -1006,6 +1010,10 @@ details.left-out > dl.rest + .not-listed {
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--so-ink2);
+}
+
+.unchecked-pdk h5 {
+  margin-bottom: 5px;
 }
 
 .not-listed p {

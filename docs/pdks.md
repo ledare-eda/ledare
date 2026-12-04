@@ -136,7 +136,9 @@ Each `ledare_check` target states one metadata entry in the PDK's list:
 - **Key and title.** `key` defaults to the target's name (`name`). Keys must
   match `[a-z][a-z0-9_]*` (valid as `--test_filter` patterns and Bazel output
   groups) and must not collide with Ledare's reserved keys (`symmetry`, `drops`,
-  `matching`, `postlayout`, `lvs`, `extraction`, `Layout.finish`, `spec`,
+  `matching`, `matching_guidance`, `postlayout`, `lvs`, `extraction`, `layout`,
+  `Layout.finish`, `fill_removed`, `fill_mirrored`, `gaps_alike`, `g13`,
+  `g13_end_cap`, `g13_enclosure`, `g13_space`, `rows_diff`, `rows_poly`, `spec`,
   `signoff`, `default`, `pdk_names`, `gate_artifacts`, `guidelines`,
   `transient_figures`), begin with `_` or `estimates_`, or end with
   `_estimates`. `title` is the single-line human-readable name for the check.
@@ -168,7 +170,9 @@ Every `ledare_check` sets **exactly one** of three entry kinds:
    `drc_tool`, and the geometric/circuit checks reference `signoff_tool`).
 2. **Unimplemented (`unimplemented_reason`)**: records a hazard that matters on
    the PDK with nothing checking it yet. Unimplemented entries have no tool, no
-   exceptions, and cannot set `unfinished = True`.
+   exceptions, and cannot set `unfinished = True`; they never appear as rows
+   among a block's findings and are listed only in the closed bottom section
+   ("Unchecked by the PDK") of the sign-off table and sign-off view.
 3. **Spec-held guideline (`spec_held`)**: records a foundry guideline held by a
    limit of the block's spec (`"SUPPLY_WIRING"` or `"RESISTOR_SIZE"`), with
    `basis = "guideline"`, `source`, optional `ledger_key`, and purpose

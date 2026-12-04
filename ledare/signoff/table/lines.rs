@@ -36,7 +36,7 @@ use list_rust_proto::ledare::{
 use rules_rust_proto::drc::{GuidelinePurpose, PurposeAttribution, PurposeSource};
 use signoff_rust_proto::ledare::{Omission, Signoff, SpecHeldGuideline};
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Basis, Family, Item, Line, Purpose, Rating,
+    Basis, Family, Item, Line, Purpose, Rating, UnimplementedEntry,
 };
 
 use crate::arguments::Block;
@@ -48,12 +48,12 @@ use crate::fill::{fill_mirrored_line, fill_removed_line};
 use crate::heading::marked;
 use crate::high_voltage_wells::high_voltage_wells_line;
 use crate::hot_carriers::hot_carriers_line;
-use crate::inputs::{ProcessInputs, Reports};
+use crate::inputs::ProcessInputs;
 use crate::matching::matching_lines_with_list;
 use crate::poly::poly_currents_line;
 use crate::relaxed::{G13, ROWS, g13_line, gaps_alike_line, rows_line};
 use crate::resistor_currents::resistor_currents_line;
-use crate::signoff::{signoff_line, unanswered_line, unimplemented_line};
+use crate::signoff::signoff_line;
 use crate::spec::spec_line;
 use crate::spec_held::spec_held_lines;
 use crate::symmetry::symmetry_lines;
@@ -122,21 +122,6 @@ impl Slot {
             Composed::Listed(line) => Some(line.as_ref()),
             Composed::Unlisted => None,
         }
-    }
-}
-
-/// Whether `reports` carries a pool check report for `hazard`.
-fn has_own_report(hazard: &str, reports: &Reports) -> bool {
-    match hazard {
-        "electromigration" => reports.electromigration.is_some(),
-        "resistor_currents" => reports.resistor_currents.is_some(),
-        "preferred_resistor_currents" => reports.preferred_resistor_currents.is_some(),
-        "high_voltage_wells" => reports.high_voltage_wells.is_some(),
-        "poly_currents" => reports.poly_currents.is_some(),
-        "narrow_poly" => reports.narrow_poly.is_some(),
-        "hot_carriers" => reports.hot_carriers.is_some(),
-        "diode_bias" => reports.diode_bias.is_some(),
-        _ => false,
     }
 }
 
@@ -537,35 +522,32 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
         let answer = answers_by_key.get(hazard).and_then(|a| a.as_ref());
         let mut line = match &entry.kind {
             Some(CheckKind::SpecHeld(_)) => continue,
-            Some(CheckKind::Unimplemented(unimpl)) => {
-                if !answers_by_key.contains_key(hazard) {
-                    if !block.layout && entry.reads_layout {
-                        continue;
-                    }
-                    unimplemented_line(hazard, &entry.title, &unimpl.reason)?
-                } else {
-                    if hazard == "voltages" && block.layout && reports.voltages.is_some() {
-                        let report = need(&reports.voltages, "voltages")?;
-                        let circuit = reports.circuit.as_ref();
-                        for line in voltages_lines(report, block, &inputs.listed, circuit)? {
-                            let kept = line.result.starts_with("Fails: ");
-                            let rating = if kept { line.rating } else { UNLISTED.into() };
-                            let mut line =
-                                titled_voltage_line(Line { rating, ..line }, &entry.title);
-                            if is_guideline {
-                                line = as_guideline(hazard, &inputs.answers, line)?;
-                            }
-                            found.push(Slot::line(line));
-                        }
-                        continue;
-                    }
-                    let mine = if block.layout && has_own_report(hazard, reports) {
-                        own(hazard, block, inputs)?
-                    } else {
-                        None
-                    };
-                    unanswered_line(hazard, &unimpl.reason, mine, &inputs.listed, &inputs.pdk)?
+            Some(CheckKind::Unimplemented(_)) => {
+                // Decision 27 of proposals/pdk_packages.md: a key the PDK
+                // lists as unimplemented gets no row among findings, whatever
+                // reports or exceptions exist; it is carried only in
+                // `ProcessTable.unimplemented` for the closed bottom section.
+                if !block.layout && entry.reads_layout {
+                    continue;
                 }
+                let check = if entry.title.is_empty() {
+                    title(hazard)?
+                } else {
+                    entry.title.clone()
+                };
+                let basis = if is_guideline {
+                    Basis::GUIDELINE
+                } else {
+                    Basis::RULE
+                };
+                found.push(Slot {
+                    family: Family::UNANSWERED,
+                    key: entry.key.clone(),
+                    basis,
+                    check,
+                    composed: Composed::Unlisted,
+                });
+                continue;
             }
             Some(CheckKind::Tool(_)) if !block.layout => continue,
             Some(CheckKind::Tool(tool)) => {
@@ -710,5 +692,48 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
             found.extend(held.into_iter().map(Slot::line));
         }
     }
+    // Decision 27 holds on every path, not only the list's own entries: a row
+    // that another family keys by an unimplemented entry's key, such as the
+    // output of a DRC guideline deck whose guideline ID is that key, has no
+    // place among findings either. The entry's own slot is Unlisted.
+    let unimplemented: HashSet<&str> = inputs
+        .list
+        .checks
+        .iter()
+        .filter(|entry| matches!(entry.kind, Some(CheckKind::Unimplemented(_))))
+        .map(|entry| entry.key.as_str())
+        .collect();
+    found.retain(|slot| slot.listed().is_none() || !unimplemented.contains(slot.key.as_str()));
     Ok(found)
+}
+
+/// Every unimplemented check entry declared on `inputs.list` that applies to
+/// `block` (skipping `reads_layout` entries when `block.layout` is false), in
+/// `PdkList` order, for the closed bottom section of the sign-off table and
+/// view.
+pub fn unimplemented_entries(
+    block: &Block,
+    inputs: &ProcessInputs,
+) -> Result<Vec<UnimplementedEntry>, String> {
+    let mut out = Vec::new();
+    for entry in &inputs.list.checks {
+        let Some(CheckKind::Unimplemented(unimpl)) = &entry.kind else {
+            continue;
+        };
+        if !block.layout && entry.reads_layout {
+            continue;
+        }
+        let check = if entry.title.is_empty() {
+            title(&entry.key)?
+        } else {
+            entry.title.clone()
+        };
+        out.push(UnimplementedEntry {
+            key: entry.key.clone(),
+            check,
+            reason: unimpl.reason.clone(),
+            ..Default::default()
+        });
+    }
+    Ok(out)
 }

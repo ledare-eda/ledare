@@ -1102,10 +1102,21 @@ _RESERVED_KEYS = [
     ("symmetry", "symmetry"),
     ("drops", "drops"),
     ("matching", "matching"),
+    ("matching_guidance", "matching_guidance"),
     ("postlayout", "postlayout"),
     ("lvs", "lvs"),
     ("extraction", "extraction"),
+    ("layout", "layout"),
     ("layout_finish", "Layout.finish"),
+    ("fill_removed", "fill_removed"),
+    ("fill_mirrored", "fill_mirrored"),
+    ("gaps_alike", "gaps_alike"),
+    ("g13", "g13"),
+    ("g13_end_cap", "g13_end_cap"),
+    ("g13_enclosure", "g13_enclosure"),
+    ("g13_space", "g13_space"),
+    ("rows_diff", "rows_diff"),
+    ("rows_poly", "rows_poly"),
     ("spec", "spec"),
     ("signoff", "signoff"),
     ("pdk_names", "pdk_names"),
@@ -1326,14 +1337,15 @@ fails_to_build_test(
     target_under_test = ":pool_opt_out_follows_refused_pdk",
 )
 
-# Invalid PDK names (path segments, hyphens, leading digits) are refused at
-# analysis time on `ledare_pdk`.
+# Invalid PDK names (path segments, leading digits, leading hyphens, pipes)
+# are refused at analysis time on `ledare_pdk`.
 _BAD_PDK_NAMES = [
     ("dot", "."),
     ("dotdot", ".."),
     ("slash", "a/b"),
     ("leading_digit", "1pdk"),
-    ("hyphen", "bad-pdk"),
+    ("leading_hyphen", "-pdk"),
+    ("pipe", "a|b"),
 ]
 
 [
@@ -1346,7 +1358,7 @@ _BAD_PDK_NAMES = [
         ),
         fails_to_build_test(
             name = "bad_pdk_name_refused_" + slug + "_test",
-            message = "must match [A-Za-z][A-Za-z0-9_]*",
+            message = "must match [A-Za-z][A-Za-z0-9_-]*",
             target_under_test = ":bad_pdk_name_pdk_" + slug,
         ),
     )
@@ -2027,6 +2039,66 @@ rust_test(
         "SIGNOFF_DATA": "$(rlocationpath :omitted_hazard_block_sky130A_signoff_data)",
         "SIGNOFF_TABLE_BIN": "$(rlocationpath :omitted_hazard_block_signoff_table)",
         "SIGNOFF_VIEW": "$(rlocationpath :omitted_hazard_block_sky130A_signoff_view)",
+    },
+    deps = [
+        "//ledare/signoff/table:signoff_table_rust",
+        "//ledare/signoff/table:signoff_table_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# 13. Decisions 27 and 28 end-to-end fixture PDK with a hyphenated name
+# (`ihp-sg13g2`), built through `ledare_pdk`, `validate_pdk_name`,
+# `exceptions_extract`, schematic elaboration, the sign-off table, data,
+# consistency test, and sign-off view, with an unimplemented check that must
+# appear only in the folded bottom section.
+ledare_check(
+    name = "hyphen_pdk_esd_clamps",
+    key = "esd_clamps",
+    reads_layout = False,
+    title = "ESD clamps",
+    unimplemented_reason = "Checked at chip pad-ring assembly",
+)
+
+ledare_pdk(
+    name = "ihp-sg13g2",
+    answers = {
+        "table": "//pdks/sky130A:sky130A_table_answers",
+    },
+    checks = [
+        "//pdks/sky130A:tap_distance",
+        ":hyphen_pdk_esd_clamps",
+    ],
+    descriptor = "ihp_sg13g2.txtpb",
+    signoff = "//pdks/sky130A:sky130A_signoff_binpb",
+)
+
+ledare_block(
+    name = "hyphen_pdk_block",
+    exceptions = "ihp_sg13g2_exceptions.txtpb",
+    parameters_files = {"ihp-sg13g2": "parameters.txtpb"},
+    parameters_message = "ledare.NoParameters",
+    pdks = {"ihp-sg13g2": ":ihp-sg13g2"},
+    schematic = "omitted_hazard.schi",
+)
+
+rust_test(
+    name = "hyphen_pdk_test",
+    size = "small",
+    srcs = ["hyphen_pdk_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        ":hyphen_pdk_block_ihp-sg13g2_schematic_circuit",
+        ":hyphen_pdk_block_ihp-sg13g2_signoff_data",
+        ":hyphen_pdk_block_ihp-sg13g2_signoff_view",
+        ":hyphen_pdk_block_signoff_table",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "SIGNOFF_DATA": "$(rlocationpath :hyphen_pdk_block_ihp-sg13g2_signoff_data)",
+        "SIGNOFF_TABLE_BIN": "$(rlocationpath :hyphen_pdk_block_signoff_table)",
+        "SIGNOFF_VIEW": "$(rlocationpath :hyphen_pdk_block_ihp-sg13g2_signoff_view)",
     },
     deps = [
         "//ledare/signoff/table:signoff_table_rust",

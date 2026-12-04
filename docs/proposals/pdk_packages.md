@@ -690,10 +690,14 @@ A PDK lists its checks, each a target of `ledare_check`. Each entry states:
 The sign-off table lists the PDK's entries and Ledare's own invariants. It has
 no line for something that the PDK doesn't list.
 
-An unimplemented entry has no verdict. The table shows it with the PDK's reason,
-no exceptions file lists a shortfall of it, and it marks no block unfinished. So
-a PDK that lists DRC as unimplemented, or doesn't list it, has blocks that build
-and that other blocks use, with that gap in their tables. LVS and the
+An unimplemented entry has no verdict and never appears as a row among a block's
+findings. Both the Markdown sign-off table and the sign-off view list each of
+the PDK's unimplemented entries with its title and reason only in their closed
+folded section at the bottom ("Unchecked by the PDK"), no exceptions file lists
+a shortfall of it, and it marks no block unfinished
+([The user's decisions](#the-users-decisions), 27). So a PDK that lists DRC as
+unimplemented, or doesn't list it, has blocks that build and that other blocks
+use, with that gap recorded only in the folded bottom section. LVS and the
 post-layout spec gate a block's use on every PDK, as Ledare's invariants.
 
 Ledare's own invariants are not a PDK's to list, as they are the block's
@@ -3535,8 +3539,8 @@ optional flag lets it set the flag then.
 
 ## The user's decisions
 
-All of 2026-11-30, but 9 and 10, of 2026-12-01, 11 to 25, of 2026-12-03, and 26,
-of 2026-12-04.
+All of 2026-11-30, but 9 and 10, of 2026-12-01, 11 to 25, of 2026-12-03, and 26
+to 30, of 2026-12-04.
 
 01. **A rule and a provider, not toolchain resolution.** "Maybe just a
     ledare_pdk rule making a PdkInfo is basically all I want/need here."
@@ -3722,3 +3726,31 @@ with the reviewer's argument against the second:
     node the same label before and after layout, but would show a flat net that
     happens to be named `XX1.mid`, of no instance `X1`, as the net `mid` inside
     `X1`.
+
+Of four questions on step 2's details raised on 2026-12-04, the user decided the
+first in their own words and agreed with the orchestrating agent's
+recommendations on the other three ("For the rest I think your recommendations
+are good"):
+
+27. **A PDK's unimplemented entries are not shown among a block's findings.** "I
+    think it would be good if these unchecked things are not shown prominently.
+    It's not the fault of the block that this is unchecked, and someone who
+    works in a PDK will quickly start seeing this as repeated noise in the
+    report. Not at all is preferable to showing it alongside other findings imo.
+    But it could be good to show it at the very bottom of the report under the
+    folded thingy there or something along those lines." Both the sign-off view
+    (inside its closed bottom `left-out` `<details>`) and the Markdown sign-off
+    table (inside a closed `<details>` at its end) list each of the PDK's
+    unimplemented entries with its title and reason under "Unchecked by the
+    PDK", never as rows among findings.
+28. **A PDK's name may contain a hyphen,** as IHP's open PDK is named
+    `ihp-sg13g2`, widening the `pdk_name` grammar to `[A-Za-z][A-Za-z0-9_-]*` in
+    `ledare/pdk.bzl` and `ledare/pdk/validate_pdk_name.rs`. The user agreed with
+    the orchestrating agent's recommendation.
+29. **The list rules' attribute names stand,** as they are: `title`,
+    `reads_layout`, `reads_spec`, `shortfall_uses_figure`,
+    `unimplemented_reason`, `ledare_pool.opt_out_key`, `ledare_pdk.checks` and
+    `pools`, and so on. The user agreed with the recommendation.
+30. **`narrow_poly` is a guideline on both bundled PDKs** (`gf180mcuD` and
+    `sky130A`), accepted by `guideline_decline`; a downstream PDK may still
+    declare `narrow_poly` as a rule. The user agreed with the recommendation.

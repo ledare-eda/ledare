@@ -237,10 +237,43 @@ test("mounts live Alpine view with zero errors, tab-reachable host, no focus bar
   assert.equal(legendWrap.classList.contains("shut"), true);
   assert.equal(sr.querySelector(".legend-box"), null);
 
-  // Bottom drawer holds both left-out entries (with count) and "Not listed".
+  // Bottom drawer holds left-out entries (with count), "Unchecked by the PDK",
+  // and "Not listed".
   const leftOut = sr.querySelector("details.left-out.inspector");
   assert.ok(leftOut);
+  assert.equal(leftOut.open, false);
   assert.equal(leftOut.querySelector("summary .count").textContent, "2");
+  const uncheckedPdk = leftOut.querySelector(".unchecked-pdk");
+  assert.ok(uncheckedPdk);
+  assert.equal(
+    uncheckedPdk.querySelector("h5").textContent,
+    "Unchecked by the PDK",
+  );
+  const uncheckedItems = Array.from(
+    uncheckedPdk.querySelectorAll(".rest-item"),
+  ).map((el) => ({
+    check: el.querySelector("dt").textContent,
+    reason: el.querySelector("dd").textContent,
+    codes: Array.from(el.querySelectorAll("dd code")).map((c) => c.textContent),
+  }));
+  assert.deepEqual(uncheckedItems, [
+    {
+      check: "Aging",
+      reason: "SkyWater gives no figure for hot carriers, BTI or TDDB",
+      codes: ["BTI", "TDDB"],
+    },
+    {
+      check: "Self-heating",
+      reason: "SkyWater gives no thermal resistances",
+      codes: [],
+    },
+  ]);
+  // Unimplemented entries never appear as rows among findings.
+  const tableChecks = Array.from(sr.querySelectorAll("tr.row .cname")).map(
+    (el) => el.textContent,
+  );
+  assert.ok(!tableChecks.includes("Aging"));
+  assert.ok(!tableChecks.includes("Self-heating"));
   assert.ok(
     leftOut.querySelector(".not-listed h5").textContent === "Not listed",
   );
@@ -1267,6 +1300,7 @@ test("bottom drawer stays present for Not listed with no count badge when no pas
   const parsed = JSON.parse(PAGE_HTML.slice(start, end));
   assert.ok(parsed.left_out_ok.length > 0);
   parsed.left_out_ok = [];
+  parsed.unimplemented = [];
   const emptyLoHtml =
     PAGE_HTML.slice(0, start) + JSON.stringify(parsed) + PAGE_HTML.slice(end);
   const { dom, problems } = await loadHtml(emptyLoHtml);
@@ -1281,6 +1315,7 @@ test("bottom drawer stays present for Not listed with no count badge when no pas
     "no 0 count badge when left_out_ok is empty",
   );
   assert.equal(leftOut.querySelector("dl.rest"), null);
+  assert.equal(leftOut.querySelector(".unchecked-pdk"), null);
   assert.equal(
     leftOut.querySelector(".not-listed h5").textContent,
     "Not listed",
@@ -1331,6 +1366,9 @@ test("without Alpine, fragment retains readable static fallback holding Check, R
     "The DRC package's guideline deck (DF.1b); for manufacturing yield",
     "Poly spacing",
     "Left out of checks that pass",
+    "Unchecked by the PDK",
+    "Aging",
+    "SkyWater gives no figure for hot carriers, BTI or TDDB",
     "Not listed",
   ]) {
     assert.ok(

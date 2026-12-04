@@ -707,33 +707,6 @@ pub fn unanswered_line(
     )))
 }
 
-/// The visible line of an unimplemented check declared on `PdkList` that has
-/// no counterpart in today's catalogue (such as a PDK listing `drc` as
-/// unimplemented): rated `Unsupported`, showing the PDK's reason.
-pub fn unimplemented_line(hazard: &str, check_title: &str, reason: &str) -> Result<Line, String> {
-    let name = if check_title.is_empty() {
-        title(hazard)?
-    } else {
-        check_title.to_string()
-    };
-    let left_out = LeftOut {
-        what: vec![hazard.to_string()],
-        why: reason.to_string(),
-        whose: Whose::PDK.into(),
-        ..LeftOut::default()
-    };
-    Ok(Line {
-        family: Family::UNANSWERED.into(),
-        key: hazard.to_string(),
-        ..single(
-            &name,
-            "",
-            sentence(reason.to_string(), left_out),
-            Rating::UNSUPPORTED,
-        )
-    })
-}
-
 /// Whether two figures are alike, a NaN alike with a NaN.
 fn same(a: f64, b: f64) -> bool {
     a.to_bits() == b.to_bits()

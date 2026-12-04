@@ -248,6 +248,17 @@ pub fn fallback(model: &PageModel) -> Markup {
                         }
                     }
                 }
+                @if !model.unimplemented.is_empty() {
+                    div.unchecked-pdk {
+                        h5 { "Unchecked by the PDK" }
+                        dl.rest {
+                            @for entry in &model.unimplemented {
+                                dt { (entry.check) }
+                                dd { (render_rich(&entry.reason)) }
+                            }
+                        }
+                    }
+                }
                 div.not-listed {
                     h5 { "Not listed" }
                     p { (NOT_LISTED_WORDS) }
@@ -441,6 +452,19 @@ fn live_with_notes(has_notes: bool) -> Markup {
                                             template x-for="(e, ei) in lo.entries" x-bind:key="ei" {
                                                 div.lo-line x-effect="mountRich($el, e.words)" {}
                                             }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        template x-if="unimplemented.length > 0" {
+                            div.unchecked-pdk {
+                                h5 { "Unchecked by the PDK" }
+                                dl.rest {
+                                    template x-for="u in unimplemented" x-bind:key="u.key" {
+                                        div.rest-item {
+                                            dt x-text="u.check" {}
+                                            dd x-effect="mountRich($el, u.reason)" {}
                                         }
                                     }
                                 }

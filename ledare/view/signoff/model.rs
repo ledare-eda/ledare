@@ -566,6 +566,10 @@ pub struct PageModel {
     /// Omissions (`LeftOut` sentences) carried by lines rated `OK`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub left_out_ok: Vec<LeftOutOkModel>,
+    /// Checks that the PDK lists as unimplemented (`ProcessTable.unimplemented`),
+    /// shown only in the closed bottom disclosure panel.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unimplemented: Vec<UnimplementedModel>,
     /// Placed items split into shortfalls (`over == true`) and the rest
     /// (`over == false`), each grouped by line in attention order (Rules
     /// before Guidelines) for the "On the layout" tab (`None` when
@@ -1166,6 +1170,18 @@ pub struct LeftOutOkModel {
     pub entries: Vec<LeftOutModel>,
 }
 
+/// One check that the PDK lists as unimplemented (`ProcessTable.unimplemented`),
+/// shown in the closed bottom disclosure panel under "Unchecked by the PDK".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct UnimplementedModel {
+    /// Stable key from `UnimplementedEntry.key` for Alpine `x-bind:key`.
+    pub key: String,
+    /// Human-readable check title.
+    pub check: String,
+    /// Pre-parsed reason runs for `mountRich`.
+    pub reason: RichText,
+}
+
 /// Selects `pdk`'s `ProcessTable` from `table`.
 ///
 /// # Errors
@@ -1316,6 +1332,16 @@ pub fn build_with_layout(
         (None, None)
     };
 
+    let unimplemented: Vec<UnimplementedModel> = process
+        .unimplemented
+        .iter()
+        .map(|entry| UnimplementedModel {
+            key: entry.key.clone(),
+            check: entry.check.clone(),
+            reason: RichText::parse(&entry.reason),
+        })
+        .collect();
+
     Ok(PageModel {
         block,
         block_label: table.block.clone(),
@@ -1331,6 +1357,7 @@ pub fn build_with_layout(
         tabs,
         parts,
         left_out_ok,
+        unimplemented,
         layout_groups,
         layout_unplaced,
     })

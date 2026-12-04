@@ -1103,6 +1103,32 @@ pub fn consistent(table: &SignoffTable) -> Vec<String> {
         found.push("its introduction isn't its lines'".to_string());
     }
     for process in &table.processes {
+        let mut unimpl_keys: std::collections::HashSet<&str> = std::collections::HashSet::new();
+        for entry in &process.unimplemented {
+            if entry.key.trim().is_empty() {
+                found.push(format!(
+                    "{}: an unimplemented entry has an empty key",
+                    process.pdk
+                ));
+            } else if !unimpl_keys.insert(entry.key.as_str()) {
+                found.push(format!(
+                    "{}: duplicate unimplemented entry {:?}",
+                    process.pdk, entry.key
+                ));
+            }
+            if entry.check.trim().is_empty() {
+                found.push(format!(
+                    "{} {}: unimplemented entry has an empty title",
+                    process.pdk, entry.key
+                ));
+            }
+            if entry.reason.trim().is_empty() {
+                found.push(format!(
+                    "{} {}: unimplemented entry has an empty reason",
+                    process.pdk, entry.key
+                ));
+            }
+        }
         for part in &process.parts {
             if summary(&part.lines) != (part.summary.clone(), part.counts.clone()) {
                 found.push(format!(
@@ -1112,6 +1138,12 @@ pub fn consistent(table: &SignoffTable) -> Vec<String> {
             }
             for line in &part.lines {
                 let at = format!("{} {}", process.pdk, line.check);
+                if unimpl_keys.contains(line.key.as_str()) {
+                    found.push(format!(
+                        "{at}: unimplemented entry {:?} must not appear as a row among findings",
+                        line.key
+                    ));
+                }
                 if line.basis != part.basis {
                     found.push(format!("{at}: its basis isn't its part's"));
                 }

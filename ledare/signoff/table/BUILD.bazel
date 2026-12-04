@@ -267,6 +267,7 @@ rust_binary(
     deps = [
         ":signoff_table_rust",
         ":signoff_table_rust_proto",
+        "//ledare/pdk:list_rust_proto",
         "@crates//:buffa",
     ],
 )

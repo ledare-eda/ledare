@@ -950,3 +950,100 @@ fn the_reviews_contract_cases() {
         l.items[0].accepted_as = "vdd: m2".into();
     });
 }
+
+/// `consistent` holds `ProcessTable.unimplemented` to non-empty unique keys,
+/// titles and reasons, and unconditionally refuses any findings row (normal or
+/// failing) that shares a key with an unimplemented entry.
+#[test]
+fn consistent_validates_unimplemented_entries() {
+    use signoff_table_rust_proto::ledare::signoff::table::UnimplementedEntry;
+
+    let tap = crate::signoff::signoff_line(
+        "tap_distance",
+        "source",
+        false,
+        &report_rust_proto::ledare::SignoffReport::default(),
+        &crate::inputs::Listed::default(),
+        &crate::arguments::Block::default(),
+    )
+    .expect("tap_distance line");
+    let em_fail = crate::electromigration::electromigration_line(
+        &electromigration_report_rust_proto::ledare::ElectromigrationReport {
+            error: "the simulation pool failed".into(),
+            ..Default::default()
+        },
+        "source",
+        false,
+        &crate::inputs::Listed::default(),
+        &crate::arguments::Block::default(),
+    )
+    .expect("failing electromigration line");
+    assert!(
+        em_fail
+            .sentences
+            .iter()
+            .any(|s| matches!(s.of, Some(Says::Failure(_)))),
+        "fixture must carry a Says::Failure sentence"
+    );
+
+    let base = || {
+        let mut tbl = table_of(&[Slot::line(tap.clone()), Slot::line(em_fail.clone())]);
+        tbl.processes[0].unimplemented = vec![UnimplementedEntry {
+            key: "aging".into(),
+            check: "Aging".into(),
+            reason: "No aging model".into(),
+            ..Default::default()
+        }];
+        tbl
+    };
+    assert_eq!(consistent(&base()), Vec::<String>::new());
+
+    let mut empty_key = base();
+    empty_key.processes[0].unimplemented[0].key.clear();
+    assert!(
+        consistent(&empty_key)
+            .iter()
+            .any(|p| p.contains("empty key"))
+    );
+
+    let mut dup = base();
+    let cloned = dup.processes[0].unimplemented[0].clone();
+    dup.processes[0].unimplemented.push(cloned);
+    assert!(
+        consistent(&dup)
+            .iter()
+            .any(|p| p.contains("duplicate unimplemented entry"))
+    );
+
+    let mut empty_title = base();
+    empty_title.processes[0].unimplemented[0].check = "   ".into();
+    assert!(
+        consistent(&empty_title)
+            .iter()
+            .any(|p| p.contains("empty title"))
+    );
+
+    let mut empty_reason = base();
+    empty_reason.processes[0].unimplemented[0].reason.clear();
+    assert!(
+        consistent(&empty_reason)
+            .iter()
+            .any(|p| p.contains("empty reason"))
+    );
+
+    let mut normal_collision = base();
+    normal_collision.processes[0].unimplemented[0].key = "tap_distance".into();
+    assert!(
+        consistent(&normal_collision)
+            .iter()
+            .any(|p| p.contains("must not appear as a row among findings"))
+    );
+
+    let mut failing_collision = base();
+    failing_collision.processes[0].unimplemented[0].key = "electromigration".into();
+    assert!(
+        consistent(&failing_collision)
+            .iter()
+            .any(|p| p.contains("must not appear as a row among findings"))
+    );
+}
