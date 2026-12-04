@@ -4,7 +4,7 @@
 //! A net's resistor network, built from a flat cell's shapes and pins, as
 //! network.py's `networks` built it (proposals/done/layout_in_rust.md, step 16g):
 //! each piece of its metal on each layer meshed on its own edges and its
-//! cuts' (mesh.rs), each face between two cells an edge; each cut, or
+//! cuts' (`mesh/`), each face between two cells an edge; each cut, or
 //! compact array of cuts, a resistor; the nodes where currents enter, the
 //! contacts on diffusion, taps and poly by their region and the cells of a
 //! capacitor's plates; the cross-sections; and the points where the current
@@ -18,7 +18,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use geometry::Rect;
 
+pub(crate) mod diagonal_groups;
 pub mod entering;
+pub(crate) mod exact;
 pub mod figures;
 pub mod measuring;
 pub mod mesh;
@@ -637,11 +639,186 @@ fn pin_exits(r: &Rect) -> [PinExit; 3] {
     [((x, y), (x2, y2), "middle"), ends[0], ends[1]]
 }
 
+fn rect_f64(r: &Rect) -> [f64; 4] {
+    [r.x0 as f64, r.y0 as f64, r.x1 as f64, r.y1 as f64]
+}
+
+fn layer_section_mode(
+    default_sections: LayerSections,
+    overrides: Option<&HashMap<String, LayerSections>>,
+    layer: &str,
+) -> LayerSections {
+    overrides
+        .and_then(|map| map.get(layer).copied())
+        .unwrap_or(default_sections)
+}
+
+struct IndexedMembers<'a> {
+    index: HashMap<&'a str, Index>,
+    node_layers: Vec<&'a str>,
+    rects: Vec<(&'a str, Vec<usize>)>,
+}
+
+/// Builds the per-layer shape index, non-wire node layers, and wire-layer
+/// member lists in the order first encountered.
+fn index_members<'a>(
+    shapes: &'a [Shape],
+    members: &[usize],
+    rules: &'a Rules,
+) -> Result<IndexedMembers<'a>, Raised> {
+    let mut index: HashMap<&'a str, Index> = HashMap::new();
+    for &k in members {
+        index
+            .entry(&*shapes[k].layer)
+            .or_default()
+            .add(k, &shapes[k].rect)?;
+    }
+    let wires: HashSet<&str> = rules.wires.iter().map(String::as_str).collect();
+    let node_layers: Vec<&'a str> = (rules.node_layers.iter())
+        .map(String::as_str)
+        .filter(|layer| !wires.contains(layer))
+        .collect();
+    let mut rects: Vec<(&'a str, Vec<usize>)> = Vec::new();
+    let mut rects_at: HashMap<&'a str, usize> = HashMap::new();
+    for &k in members {
+        let layer = &*shapes[k].layer;
+        if wires.contains(layer) {
+            let at = *rects_at.entry(layer).or_insert_with(|| {
+                rects.push((layer, Vec::new()));
+                rects.len() - 1
+            });
+            rects[at].1.push(k);
+        }
+    }
+    Ok(IndexedMembers {
+        index,
+        node_layers,
+        rects,
+    })
+}
+
+struct DensityObstacles<'a> {
+    faces: HashMap<&'a str, Vec<&'a Face>>,
+    pins: HashMap<&'a str, Vec<&'a Pin>>,
+}
+
+/// Groups faces and pins on layers using `CurrentDensity` section pruning.
+fn group_density_obstacles<'a>(
+    faces: &[&'a Face],
+    pins: &[&'a Pin],
+    default_sections: LayerSections,
+    overrides: Option<&HashMap<String, LayerSections>>,
+) -> DensityObstacles<'a> {
+    let mut by_face: HashMap<&'a str, Vec<&'a Face>> = HashMap::new();
+    let mut by_pin: HashMap<&'a str, Vec<&'a Pin>> = HashMap::new();
+    for &f in faces {
+        if matches!(
+            layer_section_mode(default_sections, overrides, &f.layer),
+            LayerSections::CurrentDensity(_)
+        ) {
+            by_face.entry(&*f.layer).or_default().push(f);
+        }
+    }
+    for &p in pins {
+        if matches!(
+            layer_section_mode(default_sections, overrides, &p.layer),
+            LayerSections::CurrentDensity(_)
+        ) {
+            by_pin.entry(&*p.layer).or_default().push(p);
+        }
+    }
+    DensityObstacles {
+        faces: by_face,
+        pins: by_pin,
+    }
+}
+
+/// Resolves a wire layer's minimum feature width, falling back to the
+/// narrowest drawn feature across its pieces when the PDK rule leaves it zero.
+fn layer_min_width_nm(
+    configured_min_width_nm: i64,
+    piece_rects: &[Rect],
+    groups: &[Vec<usize>],
+    size: f64,
+    layer_sections: LayerSections,
+    diagonal_budget: &mut DiagonalBudget,
+) -> Result<i128, Raised> {
+    if configured_min_width_nm != 0 {
+        return Ok(i128::from(configured_min_width_nm));
+    }
+    let mut best: Option<i128> = None;
+    let mut local_budget = DiagonalBudget::default();
+    for group in groups {
+        let piece_least = if group.len() >= 2
+            && size != 0.0
+            && !size.is_nan()
+            && group
+                .iter()
+                .any(|&k| exact::near_f64_limit(&piece_rects[k]))
+        {
+            let piece: Vec<Rect> = group.iter().map(|&k| piece_rects[k]).collect();
+            let active_budget: &mut DiagonalBudget = if layer_sections.has_sections() {
+                diagonal_budget
+            } else {
+                &mut local_budget
+            };
+            mesh::canonical_min_feature_nm(&piece, active_budget)?
+        } else {
+            None
+        };
+        let found = piece_least.unwrap_or_else(|| {
+            group
+                .iter()
+                .map(|&k| {
+                    let (w, h) = piece_rects[k].spans();
+                    w.min(h)
+                })
+                .min()
+                .unwrap_or(0)
+        });
+        best = Some(best.map_or(found, |cur| cur.min(found)));
+    }
+    Ok(best.unwrap_or(0))
+}
+
+/// Builds a lazy BVH of face and pin-exit obstacles for `CurrentDensity`
+/// diagonal pruning on one wire layer.
+fn build_layer_obstacles<'b>(
+    layer_sections: LayerSections,
+    layer_faces: &'b [&'b Face],
+    layer_pins: &'b [&'b Pin],
+) -> LazyRectTree<'b> {
+    if !matches!(layer_sections, LayerSections::CurrentDensity(_))
+        || (layer_faces.is_empty() && layer_pins.is_empty())
+    {
+        return LazyRectTree::empty();
+    }
+    let count = layer_faces
+        .len()
+        .saturating_add(layer_pins.len().saturating_mul(3));
+    LazyRectTree::lazy(count, move || {
+        let mut extra = Vec::with_capacity(count);
+        for f in layer_faces {
+            extra.push(rect_f64(&f.rect));
+        }
+        for p in layer_pins {
+            for ((px, py), _, _) in pin_exits(&p.rect) {
+                extra.push([px, py, px, py]);
+            }
+        }
+        extra
+    })
+}
+
+#[derive(Clone, Copy)]
+struct MeshConfig {
+    size: f64,
+    aspect: f64,
+}
+
 impl<'a> Builder<'a> {
     fn layer_sections(&self, layer: &str) -> LayerSections {
-        self.section_overrides
-            .and_then(|map| map.get(layer).copied())
-            .unwrap_or(self.default_sections)
+        layer_section_mode(self.default_sections, self.section_overrides, layer)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -662,47 +839,8 @@ impl<'a> Builder<'a> {
         diagonal_budget: &mut DiagonalBudget,
     ) -> Result<Builder<'a>, Raised> {
         let shapes = &cell.shapes;
-        let mut index: HashMap<&str, Index> = HashMap::new();
-        for &k in &members {
-            index
-                .entry(&*shapes[k].layer)
-                .or_default()
-                .add(k, &shapes[k].rect)?;
-        }
-        let wires: HashSet<&str> = rules.wires.iter().map(String::as_str).collect();
-        let node_layers: Vec<&str> = (rules.node_layers.iter())
-            .map(String::as_str)
-            .filter(|layer| !wires.contains(layer))
-            .collect();
-        let mut rects: Vec<(&str, Vec<usize>)> = Vec::new();
-        let mut rects_at: HashMap<&str, usize> = HashMap::new();
-        for &k in &members {
-            let layer = &*shapes[k].layer;
-            if wires.contains(layer) {
-                let at = *rects_at.entry(layer).or_insert_with(|| {
-                    rects.push((layer, Vec::new()));
-                    rects.len() - 1
-                });
-                rects[at].1.push(k);
-            }
-        }
-        let mode_of = |layer: &str| {
-            section_overrides
-                .and_then(|map| map.get(layer).copied())
-                .unwrap_or(default_sections)
-        };
-        let mut faces_by_layer: HashMap<&'a str, Vec<&'a Face>> = HashMap::new();
-        let mut pins_by_layer: HashMap<&'a str, Vec<&'a Pin>> = HashMap::new();
-        for &f in &faces {
-            if matches!(mode_of(&f.layer), LayerSections::CurrentDensity(_)) {
-                faces_by_layer.entry(&*f.layer).or_default().push(f);
-            }
-        }
-        for &p in &pins {
-            if matches!(mode_of(&p.layer), LayerSections::CurrentDensity(_)) {
-                pins_by_layer.entry(&*p.layer).or_default().push(p);
-            }
-        }
+        let indexed = index_members(shapes, &members, rules)?;
+        let obstacles = group_density_obstacles(&faces, &pins, default_sections, section_overrides);
         let mut builder = Builder {
             net,
             shapes,
@@ -712,8 +850,8 @@ impl<'a> Builder<'a> {
             rules,
             implants,
             faces,
-            index,
-            node_layers,
+            index: indexed.index,
+            node_layers: indexed.node_layers,
             rects: Vec::new(),
             nodes: Sets::default(),
             meshes: BTreeMap::new(),
@@ -727,122 +865,86 @@ impl<'a> Builder<'a> {
             default_sections,
             section_overrides,
         };
-        let mut sorted = rects.clone();
+        let mut sorted = indexed.rects.clone();
         sorted.sort_by(|a, b| a.0.cmp(b.0));
-        let rect_f64 = |r: &Rect| [r.x0 as f64, r.y0 as f64, r.x1 as f64, r.y1 as f64];
+        let config = MeshConfig { size, aspect };
         for (layer, ks) in &sorted {
-            let layer: &'a str = layer;
-            let piece_rects: Vec<Rect> = ks.iter().map(|&k| shapes[k].rect).collect();
-            let layer_sections = builder.layer_sections(layer);
-            let groups = geometry::regions(&piece_rects);
-            let least = match rules.min_width_nm.get(layer).copied().unwrap_or(0) {
-                0 => {
-                    let mut best: Option<i128> = None;
-                    let mut local_budget = DiagonalBudget::default();
-                    for group in &groups {
-                        let piece_least = if group.len() >= 2
-                            && size != 0.0
-                            && !size.is_nan()
-                            && group.iter().any(|&k| mesh::near_f64_limit(&piece_rects[k]))
-                        {
-                            let piece: Vec<Rect> = group.iter().map(|&k| piece_rects[k]).collect();
-                            let active_budget: &mut DiagonalBudget =
-                                if layer_sections.has_sections() {
-                                    &mut *diagonal_budget
-                                } else {
-                                    &mut local_budget
-                                };
-                            mesh::canonical_min_feature_nm(&piece, active_budget)?
-                        } else {
-                            None
-                        };
-                        let found = piece_least.unwrap_or_else(|| {
-                            group
-                                .iter()
-                                .map(|&k| {
-                                    let (w, h) = piece_rects[k].spans();
-                                    w.min(h)
-                                })
-                                .min()
-                                .unwrap_or(0)
-                        });
-                        best = Some(best.map_or(found, |cur| cur.min(found)));
-                    }
-                    best.unwrap_or(0)
-                }
-                least => i128::from(least),
-            };
-            let joining_cuts = builder.joining(layer);
-            let mut joining = Index::default();
-            for (k, cut) in joining_cuts.iter().enumerate() {
-                joining.add(k, cut)?;
-            }
-            let layer_faces = faces_by_layer.get(layer).map(Vec::as_slice).unwrap_or(&[]);
-            let layer_pins = pins_by_layer.get(layer).map(Vec::as_slice).unwrap_or(&[]);
-            let mut layer_obstacles = if matches!(layer_sections, LayerSections::CurrentDensity(_))
-                && (!layer_faces.is_empty() || !layer_pins.is_empty())
-            {
-                let count = layer_faces
-                    .len()
-                    .saturating_add(layer_pins.len().saturating_mul(3));
-                LazyRectTree::lazy(count, move || {
-                    let mut extra = Vec::with_capacity(count);
-                    for f in layer_faces {
-                        extra.push(rect_f64(&f.rect));
-                    }
-                    for p in layer_pins {
-                        for ((px, py), _, _) in pin_exits(&p.rect) {
-                            extra.push([px, py, px, py]);
-                        }
-                    }
-                    extra
-                })
-            } else {
-                LazyRectTree::empty()
-            };
-            let mut layer_meshes = Vec::new();
-            let places = builder.places.entry(layer).or_default();
-            for group in groups {
-                let piece: Vec<Rect> = group.iter().map(|&k| piece_rects[k]).collect();
-                let mut under: Vec<usize> = (piece.iter())
-                    .flat_map(|r| {
-                        let found: Vec<usize> = (joining.near(r).into_iter())
-                            .filter(|&k| joining_cuts[k].overlaps(r))
-                            .collect();
-                        found
-                    })
-                    .collect();
-                under.sort_unstable();
-                under.dedup();
-                let cuts: Vec<Rect> = under.iter().map(|&k| joining_cuts[k]).collect();
-                let bound = Rect::bounding(piece.iter().copied()).expect("a piece has shapes");
-                let raw = mesh::meshed_raw(
-                    &piece,
-                    least as f64 * size,
-                    aspect,
-                    &cuts,
-                    &mut layer_obstacles,
-                    *cells_left,
-                    layer_sections,
-                    diagonal_budget,
-                )?;
-                *cells_left -= raw.mesh.cells.len();
-                // A piece whose grid lines all round to one float has no
-                // cell, where network.py took its first node's index.
-                if raw.mesh.cells.is_empty() {
-                    return Err(Raised::Index("list index out of range".to_string()));
-                }
-                let first = builder.nodes.parent.len();
-                for _ in &raw.mesh.cells {
-                    builder.nodes.add();
-                }
-                places.add(layer_meshes.len(), &bound)?;
-                layer_meshes.push((raw, first));
-            }
-            builder.meshes.insert(layer, layer_meshes);
+            builder.mesh_layer(layer, ks, &obstacles, config, cells_left, diagonal_budget)?;
         }
-        builder.rects = rects;
+        builder.rects = indexed.rects;
         Ok(builder)
+    }
+
+    fn mesh_layer(
+        &mut self,
+        layer: &'a str,
+        ks: &[usize],
+        obstacles: &DensityObstacles<'a>,
+        config: MeshConfig,
+        cells_left: &mut usize,
+        diagonal_budget: &mut DiagonalBudget,
+    ) -> Result<(), Raised> {
+        let piece_rects: Vec<Rect> = ks.iter().map(|&k| self.shapes[k].rect).collect();
+        let layer_sections = self.layer_sections(layer);
+        let groups = geometry::regions(&piece_rects);
+        let configured = self.rules.min_width_nm.get(layer).copied().unwrap_or(0);
+        let least = layer_min_width_nm(
+            configured,
+            &piece_rects,
+            &groups,
+            config.size,
+            layer_sections,
+            diagonal_budget,
+        )?;
+        let joining_cuts = self.joining(layer);
+        let mut joining = Index::default();
+        for (k, cut) in joining_cuts.iter().enumerate() {
+            joining.add(k, cut)?;
+        }
+        let layer_faces = obstacles.faces.get(layer).map(Vec::as_slice).unwrap_or(&[]);
+        let layer_pins = obstacles.pins.get(layer).map(Vec::as_slice).unwrap_or(&[]);
+        let mut layer_obstacles = build_layer_obstacles(layer_sections, layer_faces, layer_pins);
+        let mut layer_meshes = Vec::new();
+        let places = self.places.entry(layer).or_default();
+        for group in groups {
+            let piece: Vec<Rect> = group.iter().map(|&k| piece_rects[k]).collect();
+            let mut under: Vec<usize> = (piece.iter())
+                .flat_map(|r| {
+                    let found: Vec<usize> = (joining.near(r).into_iter())
+                        .filter(|&k| joining_cuts[k].overlaps(r))
+                        .collect();
+                    found
+                })
+                .collect();
+            under.sort_unstable();
+            under.dedup();
+            let cuts: Vec<Rect> = under.iter().map(|&k| joining_cuts[k]).collect();
+            let bound = Rect::bounding(piece.iter().copied()).expect("a piece has shapes");
+            let raw = mesh::meshed_raw(
+                &piece,
+                least as f64 * config.size,
+                config.aspect,
+                &cuts,
+                &mut layer_obstacles,
+                *cells_left,
+                layer_sections,
+                diagonal_budget,
+            )?;
+            *cells_left -= raw.mesh.cells.len();
+            // A piece whose grid lines all round to one float has no
+            // cell, where network.py took its first node's index.
+            if raw.mesh.cells.is_empty() {
+                return Err(Raised::Index("list index out of range".to_string()));
+            }
+            let first = self.nodes.parent.len();
+            for _ in &raw.mesh.cells {
+                self.nodes.add();
+            }
+            places.add(layer_meshes.len(), &bound)?;
+            layer_meshes.push((raw, first));
+        }
+        self.meshes.insert(layer, layer_meshes);
+        Ok(())
     }
 
     /// `_joining`: the net's cuts that join wire layer `layer` to another.
@@ -1206,6 +1308,99 @@ impl<'a> Builder<'a> {
         Ok([middle, low, high])
     }
 
+    fn density_faces_by_layer(
+        &self,
+        meshes: &BTreeMap<&'a str, Vec<(RawMesh, usize)>>,
+    ) -> HashMap<&'a str, Vec<Rect>> {
+        let needs_faces = meshes.iter().any(|(layer, pieces)| {
+            matches!(self.layer_sections(layer), LayerSections::CurrentDensity(_))
+                && pieces.iter().any(|(raw, _)| !raw.diagonals.is_empty())
+        });
+        if !needs_faces {
+            return HashMap::new();
+        }
+        let mut by_layer: HashMap<&'a str, Vec<Rect>> = HashMap::new();
+        for &f in &self.faces {
+            if matches!(
+                self.layer_sections(&f.layer),
+                LayerSections::CurrentDensity(_)
+            ) {
+                by_layer.entry(&*f.layer).or_default().push(f.rect);
+            }
+        }
+        by_layer
+    }
+
+    fn assemble_layer(
+        &mut self,
+        layer: &str,
+        pieces: &[(RawMesh, usize)],
+        inputs: &LayerBuildInputs<'_>,
+        numbers: &mut NodeNumbers,
+        graph: &mut AssembledGraph,
+        diagonal_budget: &mut DiagonalBudget,
+    ) -> Result<(), Raised> {
+        graph.layers.push(layer.to_string());
+        let layer_index = graph.layers.len() as i64 - 1;
+        let layer_sections = self.layer_sections(layer);
+        let with_layer_sections = layer_sections.has_sections();
+        let any_diagonals =
+            with_layer_sections && pieces.iter().any(|(raw, _)| !raw.diagonals.is_empty());
+        let mut diag_ctx = prepare_layer_diagonals(
+            layer,
+            self.net,
+            layer_sections,
+            any_diagonals,
+            inputs,
+            &mut self.nodes,
+            diagonal_budget,
+        )?;
+        let mut found: Vec<BuiltSection> = Vec::new();
+        for (raw, first) in pieces {
+            let mesh = &raw.mesh;
+            let offset = graph.face_layer.len();
+            graph
+                .face_layer
+                .extend(std::iter::repeat_n(layer_index, mesh.a.len()));
+            graph.factors.extend(&mesh.factor);
+            for &k in &mesh.a {
+                graph.a.push(numbers.number(&mut self.nodes, first + k));
+            }
+            for &k in &mesh.b {
+                graph.b.push(numbers.number(&mut self.nodes, first + k));
+            }
+            if !with_layer_sections {
+                continue;
+            }
+            found.extend(mesh.sections.iter().map(|s| {
+                BuiltSection {
+                    span: s.span,
+                    faces: s
+                        .faces
+                        .iter()
+                        .map(|&(f, sign)| (offset + f, sign))
+                        .collect(),
+                    ends: None,
+                }
+            }));
+            if !raw.diagonals.is_empty() {
+                found.extend(finalize_piece_diagonals(
+                    raw,
+                    *first,
+                    offset,
+                    &mut diag_ctx,
+                    &mut self.nodes,
+                    numbers,
+                    diagonal_budget,
+                )?);
+            }
+        }
+        if with_layer_sections {
+            graph.sections.append_layer(layer, found, diagonal_budget)?;
+        }
+        Ok(())
+    }
+
     fn build(mut self, diagonal_budget: &mut DiagonalBudget) -> Result<Network, Raised> {
         self.cuts()?;
         self.faces();
@@ -1214,253 +1409,45 @@ impl<'a> Builder<'a> {
         for pin in pins {
             exits.push(self.pin(pin)?);
         }
-        let mut numbers: HashMap<usize, i64> = HashMap::new();
-        let mut number = |nodes: &mut Sets, node: usize| -> i64 {
-            let root = nodes.find(node);
-            let next = numbers.len() as i64;
-            *numbers.entry(root).or_insert(next)
-        };
+        let mut numbers = NodeNumbers::default();
         let ends = std::mem::take(&mut self.ends);
-        let mut a: Vec<i64> = ends
-            .iter()
-            .map(|&(below, _)| number(&mut self.nodes, below))
-            .collect();
-        let mut b: Vec<i64> = ends
-            .iter()
-            .map(|&(_, above)| number(&mut self.nodes, above))
-            .collect();
-        let mut layers = Vec::new();
-        let mut face_layer: Vec<i64> = Vec::new();
-        let mut factors: Vec<f64> = Vec::new();
-        let mut sections = Vec::new();
-        let mut section_ends = Vec::new();
-        let (mut rows, mut columns, mut signs) = (Vec::new(), Vec::new(), Vec::new());
+        let mut graph = AssembledGraph::with_cut_ends(&mut self.nodes, &mut numbers, ends);
         let meshes = std::mem::take(&mut self.meshes);
-        let pin_points = std::mem::take(&mut self.pin_points);
-        let cut_nodes = std::mem::take(&mut self.cut_nodes);
-        let faces_by_layer: HashMap<&'a str, Vec<Rect>> = if meshes.iter().any(|(layer, pieces)| {
-            matches!(self.layer_sections(layer), LayerSections::CurrentDensity(_))
-                && pieces.iter().any(|(raw, _)| !raw.diagonals.is_empty())
-        }) {
-            let mut by_layer: HashMap<&'a str, Vec<Rect>> = HashMap::new();
-            for &f in &self.faces {
-                if matches!(
-                    self.layer_sections(&f.layer),
-                    LayerSections::CurrentDensity(_)
-                ) {
-                    by_layer.entry(&*f.layer).or_default().push(f.rect);
-                }
-            }
-            by_layer
-        } else {
-            HashMap::new()
+        let inputs = LayerBuildInputs {
+            pin_points: std::mem::take(&mut self.pin_points),
+            cut_nodes: std::mem::take(&mut self.cut_nodes),
+            faces_by_layer: self.density_faces_by_layer(&meshes),
         };
-        struct BuiltSection {
-            span: Span,
-            faces: Vec<(usize, i8)>,
-            ends: Option<(WeightedEnd, WeightedEnd)>,
-        }
         for (layer, pieces) in &meshes {
-            layers.push(layer.to_string());
-            let layer_sections = self.layer_sections(layer);
-            let with_layer_sections = layer_sections.has_sections();
-            let any_diagonals =
-                with_layer_sections && pieces.iter().any(|(raw, _)| !raw.diagonals.is_empty());
-            let mut pins_by_root: HashMap<usize, Vec<(i128, i128)>> = HashMap::new();
-            let mut cut_roots: HashSet<usize> = HashSet::new();
-            let mut layer_face_tree = if any_diagonals {
-                if let Some(layer_pins) = pin_points.get(*layer) {
-                    diagonal_budget.take_steps(layer_pins.len())?;
-                    for &(node, pt) in layer_pins {
-                        let root = self.nodes.find(node);
-                        pins_by_root.entry(root).or_default().push(pt);
-                    }
-                }
-                if let Some(layer_cuts) = cut_nodes.get(*layer) {
-                    diagonal_budget.take_steps(layer_cuts.len())?;
-                    for &node in layer_cuts {
-                        cut_roots.insert(self.nodes.find(node));
-                    }
-                }
-                let layer_faces = faces_by_layer.get(*layer).map(Vec::as_slice).unwrap_or(&[]);
-                if matches!(layer_sections, LayerSections::CurrentDensity(_))
-                    && !layer_faces.is_empty()
-                {
-                    LazyRectTree::lazy(layer_faces.len(), move || {
-                        layer_faces
-                            .iter()
-                            .map(|r| [r.x0 as f64, r.y0 as f64, r.x1 as f64, r.y1 as f64])
-                            .collect()
-                    })
-                } else {
-                    LazyRectTree::empty()
-                }
-            } else {
-                LazyRectTree::empty()
-            };
-            let mut found: Vec<BuiltSection> = Vec::new();
-            for (raw, first) in pieces {
-                let mesh = &raw.mesh;
-                let offset = face_layer.len();
-                face_layer.extend(std::iter::repeat_n(layers.len() as i64 - 1, mesh.a.len()));
-                factors.extend(&mesh.factor);
-                for &k in &mesh.a {
-                    a.push(number(&mut self.nodes, first + k));
-                }
-                for &k in &mesh.b {
-                    b.push(number(&mut self.nodes, first + k));
-                }
-                if !with_layer_sections {
-                    continue;
-                }
-                found.extend(mesh.sections.iter().map(|s| {
-                    BuiltSection {
-                        span: s.span,
-                        faces: s
-                            .faces
-                            .iter()
-                            .map(|&(f, sign)| (offset + f, sign))
-                            .collect(),
-                        ends: None,
-                    }
-                }));
-                if !raw.diagonals.is_empty() {
-                    let specials = mesh::collect_specials(
-                        mesh,
-                        *first,
-                        &mut |n| self.nodes.find(n),
-                        &cut_roots,
-                        &pins_by_root,
-                        diagonal_budget,
-                    )?;
-                    let built = raw.finalize_diagonals(
-                        layer,
-                        self.net,
-                        *first,
-                        &mut |n| self.nodes.find(n),
-                        &specials,
-                        &mut layer_face_tree,
-                        layer_sections,
-                        diagonal_budget,
-                    )?;
-                    for item in built {
-                        let mut map_end =
-                            |nodes: &mut Sets,
-                             end: Vec<(usize, f64)>,
-                             budget: &mut DiagonalBudget|
-                             -> Result<Vec<(i64, f64)>, Raised> {
-                                budget.take_steps(end.len())?;
-                                let mut mapped: Vec<(i64, f64)> = end
-                                    .into_iter()
-                                    .map(|(root, w)| (number(nodes, root), w))
-                                    .collect();
-                                mesh::sort_budgeted_by(
-                                    &mut mapped,
-                                    |a, b| a.0.cmp(&b.0),
-                                    || budget.take_step(),
-                                )?;
-                                Ok(mapped)
-                            };
-                        let ends = if item.low_end.is_empty() && item.high_end.is_empty() {
-                            None
-                        } else {
-                            let low = map_end(&mut self.nodes, item.low_end, diagonal_budget)?;
-                            let high = map_end(&mut self.nodes, item.high_end, diagonal_budget)?;
-                            Some((low, high))
-                        };
-                        found.push(BuiltSection {
-                            span: item.run.span,
-                            faces: item
-                                .run
-                                .faces
-                                .into_iter()
-                                .map(|(f, sign)| (offset + f, sign))
-                                .collect(),
-                            ends,
-                        });
-                    }
-                }
-            }
-            if with_layer_sections {
-                // Orthogonal sections always precede diagonal sections under
-                // `Span::cmp_key`; keep orthogonal sorting untouched while
-                // budgeting all diagonal section ordering across pieces.
-                let mut ortho = Vec::new();
-                let mut diags = Vec::new();
-                for item in found {
-                    if matches!(item.span, Span::Diagonal { .. }) {
-                        diags.push(item);
-                    } else {
-                        ortho.push(item);
-                    }
-                }
-                ortho.sort_by(|x, y| x.span.cmp_key(y.span));
-                let mut diag_order: Vec<usize> = (0..diags.len()).collect();
-                if diag_order.len() > 1 {
-                    diagonal_budget.take_steps(diag_order.len())?;
-                    mesh::sort_budgeted_by(
-                        &mut diag_order,
-                        |&a, &b| diags[a].span.cmp_key(diags[b].span),
-                        || diagonal_budget.take_step(),
-                    )?;
-                }
-                let mut diag_slots: Vec<Option<BuiltSection>> =
-                    diags.into_iter().map(Some).collect();
-                let ordered = ortho.into_iter().chain(
-                    diag_order
-                        .into_iter()
-                        .map(|i| diag_slots[i].take().expect("unique diagonal index")),
-                );
-                for item in ordered {
-                    let section = sections.len();
-                    rows.extend(std::iter::repeat_n(section as i64, item.faces.len()));
-                    columns.extend(item.faces.iter().map(|&(f, _)| f as i64));
-                    signs.extend(item.faces.iter().map(|&(_, sign)| sign));
-                    if let Some((low, high)) = item.ends {
-                        section_ends.push(SectionEnds { section, low, high });
-                    }
-                    sections.push(Section {
-                        layer: layer.to_string(),
-                        span: item.span,
-                    });
-                }
-            }
+            self.assemble_layer(
+                layer,
+                pieces,
+                &inputs,
+                &mut numbers,
+                &mut graph,
+                diagonal_budget,
+            )?;
         }
-        let pins: Vec<[Exit; 3]> = (exits.into_iter())
-            .map(|exits| {
-                exits.map(|e| Exit {
-                    nodes: e
-                        .nodes
-                        .iter()
-                        .map(|&n| number(&mut self.nodes, n as usize))
-                        .collect(),
-                    name: e.name,
-                })
-            })
-            .collect();
-        let contacts: Vec<(i64, Vec<(i64, Amount)>)> = (std::mem::take(&mut self.contacts)
-            .into_iter())
-        .map(|(region, found)| {
-            let found = (found.into_iter())
-                .map(|(node, amount)| (number(&mut self.nodes, node), amount))
-                .collect();
-            (region, found)
-        })
-        .collect();
+        let pins = finalize_pins(&mut self.nodes, &mut numbers, exits);
+        let contacts = finalize_contacts(
+            &mut self.nodes,
+            &mut numbers,
+            std::mem::take(&mut self.contacts),
+        );
         Ok(Network {
             net: self.net.to_string(),
             nodes: numbers.len(),
-            a,
-            b,
+            a: graph.a,
+            b: graph.b,
             cuts: self.cuts,
-            layers,
-            face_layer,
-            face_factor: factors,
-            sections,
-            rows,
-            columns,
-            signs,
-            section_ends,
+            layers: graph.layers,
+            face_layer: graph.face_layer,
+            face_factor: graph.factors,
+            sections: graph.sections.sections,
+            rows: graph.sections.rows,
+            columns: graph.sections.columns,
+            signs: graph.sections.signs,
+            section_ends: graph.sections.section_ends,
             shapes: (self.rects.into_iter())
                 .map(|(layer, ks)| (layer.to_string(), ks))
                 .collect(),
@@ -1468,6 +1455,298 @@ impl<'a> Builder<'a> {
             contacts,
         })
     }
+}
+
+/// Assigns contiguous integer node IDs to union-find roots in first-seen order.
+#[derive(Default)]
+struct NodeNumbers {
+    by_root: HashMap<usize, i64>,
+}
+
+impl NodeNumbers {
+    fn number(&mut self, nodes: &mut Sets, node: usize) -> i64 {
+        let root = nodes.find(node);
+        let next = self.by_root.len() as i64;
+        *self.by_root.entry(root).or_insert(next)
+    }
+
+    fn len(&self) -> usize {
+        self.by_root.len()
+    }
+}
+
+struct BuiltSection {
+    span: Span,
+    faces: Vec<(usize, i8)>,
+    ends: Option<(WeightedEnd, WeightedEnd)>,
+}
+
+#[derive(Default)]
+struct AssembledSections {
+    sections: Vec<Section>,
+    rows: Vec<i64>,
+    columns: Vec<i64>,
+    signs: Vec<i8>,
+    section_ends: Vec<SectionEnds>,
+}
+
+impl AssembledSections {
+    /// Orders one wire layer's orthogonal and diagonal sections and appends
+    /// their sparse face incidence rows and optional diagonal boundary ends.
+    fn append_layer(
+        &mut self,
+        layer: &str,
+        found: Vec<BuiltSection>,
+        diagonal_budget: &mut DiagonalBudget,
+    ) -> Result<(), Raised> {
+        // Orthogonal sections always precede diagonal sections under
+        // `Span::cmp_key`; keep orthogonal sorting untouched while
+        // budgeting all diagonal section ordering across pieces.
+        let mut ortho = Vec::new();
+        let mut diags = Vec::new();
+        for item in found {
+            if matches!(item.span, Span::Diagonal { .. }) {
+                diags.push(item);
+            } else {
+                ortho.push(item);
+            }
+        }
+        ortho.sort_by(|x, y| x.span.cmp_key(y.span));
+        let mut diag_order: Vec<usize> = (0..diags.len()).collect();
+        if diag_order.len() > 1 {
+            diagonal_budget.take_steps(diag_order.len())?;
+            exact::sort_budgeted_by(
+                &mut diag_order,
+                |&a, &b| diags[a].span.cmp_key(diags[b].span),
+                || diagonal_budget.take_step(),
+            )?;
+        }
+        let mut diag_slots: Vec<Option<BuiltSection>> = diags.into_iter().map(Some).collect();
+        let ordered = ortho.into_iter().chain(
+            diag_order
+                .into_iter()
+                .map(|i| diag_slots[i].take().expect("unique diagonal index")),
+        );
+        for item in ordered {
+            let section = self.sections.len();
+            self.rows
+                .extend(std::iter::repeat_n(section as i64, item.faces.len()));
+            self.columns
+                .extend(item.faces.iter().map(|&(f, _)| f as i64));
+            self.signs.extend(item.faces.iter().map(|&(_, sign)| sign));
+            if let Some((low, high)) = item.ends {
+                self.section_ends.push(SectionEnds { section, low, high });
+            }
+            self.sections.push(Section {
+                layer: layer.to_string(),
+                span: item.span,
+            });
+        }
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+struct AssembledGraph {
+    a: Vec<i64>,
+    b: Vec<i64>,
+    layers: Vec<String>,
+    face_layer: Vec<i64>,
+    factors: Vec<f64>,
+    sections: AssembledSections,
+}
+
+impl AssembledGraph {
+    fn with_cut_ends(
+        nodes: &mut Sets,
+        numbers: &mut NodeNumbers,
+        ends: Vec<(usize, usize)>,
+    ) -> Self {
+        let a: Vec<i64> = ends
+            .iter()
+            .map(|&(below, _)| numbers.number(nodes, below))
+            .collect();
+        let b: Vec<i64> = ends
+            .iter()
+            .map(|&(_, above)| numbers.number(nodes, above))
+            .collect();
+        Self {
+            a,
+            b,
+            ..Self::default()
+        }
+    }
+}
+
+struct LayerBuildInputs<'a> {
+    pin_points: HashMap<String, Vec<PinPoint>>,
+    cut_nodes: HashMap<String, Vec<usize>>,
+    faces_by_layer: HashMap<&'a str, Vec<Rect>>,
+}
+
+struct LayerDiagonalContext<'b> {
+    layer: &'b str,
+    net: &'b str,
+    layer_sections: LayerSections,
+    pins_by_root: HashMap<usize, Vec<(i128, i128)>>,
+    cut_roots: HashSet<usize>,
+    face_tree: LazyRectTree<'b>,
+}
+
+/// Resolves pin and cut union-find roots and prepares the lazy face obstacle
+/// BVH for one wire layer's diagonal finalization.
+fn prepare_layer_diagonals<'b>(
+    layer: &'b str,
+    net: &'b str,
+    layer_sections: LayerSections,
+    any_diagonals: bool,
+    inputs: &'b LayerBuildInputs<'_>,
+    nodes: &mut Sets,
+    diagonal_budget: &mut DiagonalBudget,
+) -> Result<LayerDiagonalContext<'b>, Raised> {
+    let mut pins_by_root: HashMap<usize, Vec<(i128, i128)>> = HashMap::new();
+    let mut cut_roots: HashSet<usize> = HashSet::new();
+    let face_tree = if any_diagonals {
+        if let Some(layer_pins) = inputs.pin_points.get(layer) {
+            diagonal_budget.take_steps(layer_pins.len())?;
+            for &(node, pt) in layer_pins {
+                let root = nodes.find(node);
+                pins_by_root.entry(root).or_default().push(pt);
+            }
+        }
+        if let Some(layer_cuts) = inputs.cut_nodes.get(layer) {
+            diagonal_budget.take_steps(layer_cuts.len())?;
+            for &node in layer_cuts {
+                cut_roots.insert(nodes.find(node));
+            }
+        }
+        let layer_faces = inputs
+            .faces_by_layer
+            .get(layer)
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        if matches!(layer_sections, LayerSections::CurrentDensity(_)) && !layer_faces.is_empty() {
+            LazyRectTree::lazy(layer_faces.len(), move || {
+                layer_faces.iter().map(rect_f64).collect()
+            })
+        } else {
+            LazyRectTree::empty()
+        }
+    } else {
+        LazyRectTree::empty()
+    };
+    Ok(LayerDiagonalContext {
+        layer,
+        net,
+        layer_sections,
+        pins_by_root,
+        cut_roots,
+        face_tree,
+    })
+}
+
+fn map_section_end(
+    nodes: &mut Sets,
+    numbers: &mut NodeNumbers,
+    end: Vec<(usize, f64)>,
+    budget: &mut DiagonalBudget,
+) -> Result<WeightedEnd, Raised> {
+    budget.take_steps(end.len())?;
+    let mut mapped: Vec<(i64, f64)> = end
+        .into_iter()
+        .map(|(root, w)| (numbers.number(nodes, root), w))
+        .collect();
+    exact::sort_budgeted_by(&mut mapped, |a, b| a.0.cmp(&b.0), || budget.take_step())?;
+    Ok(mapped)
+}
+
+/// Finalizes one meshed piece's candidate diagonals against merged electrical
+/// nodes and maps their optional exterior boundary averages to final node IDs.
+fn finalize_piece_diagonals(
+    raw: &RawMesh,
+    first: usize,
+    offset: usize,
+    ctx: &mut LayerDiagonalContext<'_>,
+    nodes: &mut Sets,
+    numbers: &mut NodeNumbers,
+    budget: &mut DiagonalBudget,
+) -> Result<Vec<BuiltSection>, Raised> {
+    let specials = mesh::collect_specials(
+        &raw.mesh,
+        first,
+        &mut |n| nodes.find(n),
+        &ctx.cut_roots,
+        &ctx.pins_by_root,
+        budget,
+    )?;
+    let built = raw.finalize_diagonals(
+        ctx.layer,
+        ctx.net,
+        first,
+        &mut |n| nodes.find(n),
+        &specials,
+        &mut ctx.face_tree,
+        ctx.layer_sections,
+        budget,
+    )?;
+    let mut found = Vec::with_capacity(built.len());
+    for item in built {
+        let ends = if item.low_end.is_empty() && item.high_end.is_empty() {
+            None
+        } else {
+            let low = map_section_end(nodes, numbers, item.low_end, budget)?;
+            let high = map_section_end(nodes, numbers, item.high_end, budget)?;
+            Some((low, high))
+        };
+        found.push(BuiltSection {
+            span: item.run.span,
+            faces: item
+                .run
+                .faces
+                .into_iter()
+                .map(|(f, sign)| (offset + f, sign))
+                .collect(),
+            ends,
+        });
+    }
+    Ok(found)
+}
+
+fn finalize_pins(
+    nodes: &mut Sets,
+    numbers: &mut NodeNumbers,
+    exits: Vec<[Exit; 3]>,
+) -> Vec<[Exit; 3]> {
+    exits
+        .into_iter()
+        .map(|exits| {
+            exits.map(|e| Exit {
+                nodes: e
+                    .nodes
+                    .iter()
+                    .map(|&n| numbers.number(nodes, n as usize))
+                    .collect(),
+                name: e.name,
+            })
+        })
+        .collect()
+}
+
+fn finalize_contacts(
+    nodes: &mut Sets,
+    numbers: &mut NodeNumbers,
+    contacts: Vec<(i64, Vec<(usize, Amount)>)>,
+) -> Vec<(i64, Vec<(i64, Amount)>)> {
+    contacts
+        .into_iter()
+        .map(|(region, found)| {
+            let found = found
+                .into_iter()
+                .map(|(node, amount)| (numbers.number(nodes, node), amount))
+                .collect();
+            (region, found)
+        })
+        .collect()
 }
 
 #[cfg(test)]

@@ -47,21 +47,34 @@ py_proto_library(
     deps = [":simulation_proto"],
 )
 
-# A net's mesh and resistor network in Rust (network.rs, mesh.rs), which
-# the check's program, the poly checks' and the matching check's build,
-# and a piece of it factored by sign-off's sparse crate (solve.rs), which
-# the check's measuring solves with (measuring.rs; proposals/done/layout_in_rust.md,
-# steps 16g and 16j).
+# A net's mesh and resistor network in Rust (network.rs, mesh/, exact.rs,
+# diagonal_groups.rs), which the check's program, the poly checks' and the
+# matching check's build, and a piece of it factored by sign-off's sparse
+# crate (solve.rs), which the check's measuring solves with (measuring.rs;
+# proposals/done/layout_in_rust.md, steps 16g and 16j).
 rust_library(
     name = "network_rust",
     srcs = [
+        "diagonal_groups.rs",
+        "diagonal_groups_tests.rs",
         "entering.rs",
         "entering_tests.rs",
+        "exact.rs",
         "figures.rs",
         "figures_tests.rs",
         "measuring.rs",
         "measuring_tests.rs",
-        "mesh.rs",
+        "mesh/discovery.rs",
+        "mesh/finalize.rs",
+        "mesh/finalize_tests.rs",
+        "mesh/mod.rs",
+        "mesh/pruning.rs",
+        "mesh/pruning_tests.rs",
+        "mesh/trees.rs",
+        "mesh/union_sweep.rs",
+        "mesh/union_sweep_tests.rs",
+        "mesh/visibility.rs",
+        "mesh/visibility_tests.rs",
         "network.rs",
         "network_tests.rs",
         "solve.rs",
@@ -152,7 +165,7 @@ rust_binary(
 
 rust_test(
     name = "network_rust_test",
-    # Medium, as four times its fastbuild time (~49 s across 190 tests,
+    # Medium, as four times its fastbuild time (~59 s across 210 tests,
     # including corridor, comb, and Bentley-Ottmann stress regressions)
     # passes small's 60 s (decisions/netlists_and_simulation.md, "Test sizes").
     size = "medium",
@@ -1148,7 +1161,7 @@ license_check(name = "license_query")
 # holds to naming no passive corner.
 filegroup(
     name = "rust_sources",
-    srcs = glob(["*.rs"]),
+    srcs = glob(["**/*.rs"]),
     visibility = ["//ledare/signoff:__pkg__"],
 )
 

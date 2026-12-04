@@ -20,7 +20,9 @@ use std::collections::{BTreeMap, HashMap};
 use std::hash::Hash;
 
 use buffa::Enumeration;
-use circuit_rust_proto::ledare::{Device, Module, Package, device, module};
+use circuit_rust_proto::ledare::{
+    Device, Module, Package, PdkCapacitor, PdkDiode, PdkResistor, device, module,
+};
 use geometry::Rect;
 use pdk_rust_proto::ledare::{LayoutRules, diode_class::Junction};
 
@@ -409,36 +411,28 @@ pub fn inlets_of(read: &Read<'_>, poly: bool, held_heads: bool) -> Result<Inlets
     inlets_of_with_modules(read, &modules, poly, held_heads)
 }
 
-/// As [`inlets_of`], reading the circuit's modules from `modules`, a map by
-/// name holding the last module of each name in `read.package`.
-pub fn inlets_of_with_modules(
-    read: &Read<'_>,
-    modules: &HashMap<&str, &Module>,
-    poly: bool,
-    held_heads: bool,
-) -> Result<Inlets, Refused> {
-    let shapes = read.shapes;
-    let paths = read.paths;
-    let net_of = |path: &str, net: &str| top_net(read.ends, path, net);
-    let region_of = regions(shapes);
-    // A shape of no region, as the Python's dict lookup refused it.
-    let region = |k: usize| -> Result<i64, Raised> {
-        region_of
-            .get(&k)
-            .map(|&r| r as i64)
-            .ok_or(Raised::Key(k as i64))
-    };
-    let mut faces: Vec<Face> = Vec::new();
-    let face = |faces: &mut Vec<Face>, plate: usize, rect: Rect| -> i64 {
-        let key = (2 * shapes.len() + faces.len()) as i64;
-        faces.push(Face {
-            key,
-            plate,
-            layer: "poly".to_string(),
-            rect,
-        });
-        key
-    };
+type Of<'p, T> = Vec<(String, &'p T)>;
+
+fn make_inlet(device: &str, terminal: &str, region: i64, part: Amount, parts: Amount) -> Inlet {
+    Inlet {
+        device: device.to_string(),
+        terminal: terminal.to_string(),
+        region,
+        part,
+        parts,
+    }
+}
+
+fn finger_name(f: &Finger) -> String {
+    if f.path.is_empty() {
+        f.device.clone()
+    } else {
+        format!("{}/{}", f.path, f.device)
+    }
+}
+
+/// Indexes tap shapes by net and poly shapes in the spatial `Gates` index.
+fn index_taps_and_polys(shapes: &[Shape]) -> (HashMap<&str, Vec<usize>>, Gates) {
     let mut taps: HashMap<&str, Vec<usize>> = HashMap::new();
     let mut polys = Gates::default();
     for (k, shape) in shapes.iter().enumerate() {
@@ -449,10 +443,22 @@ pub fn inlets_of_with_modules(
             polys.add(k, &shape.rect);
         }
     }
-    // Each placed cell's module's devices, by its path, and their kinds by
-    // their flat names.
-    let mut placed: Ordered<String, &[Device]> = Ordered::new();
-    for (path, name) in read.walk {
+    (taps, polys)
+}
+
+/// Each placed cell's module's devices by path and each device's kind by flat
+/// name, each in the order first encountered.
+struct PlacedModules<'m> {
+    placed: Ordered<String, &'m [Device]>,
+    kinds: Ordered<String, Option<&'static str>>,
+}
+
+fn placed_modules<'m>(
+    walk: &[(String, String)],
+    modules: &HashMap<&str, &'m Module>,
+) -> PlacedModules<'m> {
+    let mut placed: Ordered<String, &'m [Device]> = Ordered::new();
+    for (path, name) in walk {
         if let Some(m) = modules.get(name.as_str()) {
             let devices: &[Device] = match &m.body {
                 Some(module::Body::Netlist(netlist)) => &netlist.devices,
@@ -467,98 +473,30 @@ pub fn inlets_of_with_modules(
             kinds.insert(cell_tree::flat_name(path, &d.name), kind_of(d));
         }
     }
-    let mut found: Vec<Inlet> = Vec::new();
-    let mut entries: Vec<Rect> = Vec::new();
-    let every = read.fingers.ok_or(Refused::Fingers)?;
-    let finger_name = |f: &Finger| -> String {
-        if f.path.is_empty() {
-            f.device.clone()
-        } else {
-            format!("{}/{}", f.path, f.device)
-        }
-    };
-    let mut counted: HashMap<String, i128> = HashMap::new();
-    for finger in every {
-        if !finger.dummy {
-            *counted.entry(finger_name(finger)).or_default() += 1;
-        }
-    }
-    let mut bulks: HashMap<(&str, &str), &str> = HashMap::new();
-    for (path, devices) in placed.iter() {
-        for d in devices.iter() {
-            if let Some(device::Kind::Mosfet(m)) = &d.kind {
-                bulks.insert((path.as_str(), d.name.as_str()), m.b.as_str());
-            }
-        }
-    }
-    let inlet = |device: &str, terminal: &str, region: i64, part: Amount, parts: Amount| Inlet {
-        device: device.to_string(),
-        terminal: terminal.to_string(),
-        region,
-        part,
-        parts,
-    };
-    for finger in every {
-        if finger.dummy {
-            continue;
-        }
-        let parts = Amount::Int(counted.get(&finger_name(finger)).copied().unwrap_or(0));
-        let name = cell_tree::flat_name(&finger.path, &finger.device);
-        for (terminal, diffusion) in [
-            ("s", finger.source_diffusion),
-            ("d", finger.drain_diffusion),
-        ] {
-            found.push(inlet(
-                &name,
-                terminal,
-                region(diffusion)?,
-                Amount::Float(1.0),
-                parts,
-            ));
-            entries.push(finger.channel);
-        }
-        let Some(gate) = polys.first_over(&finger.channel, shapes) else {
-            return Err(Refused::Raised(Raised::Electromigration(format!(
-                "{}'s finger at {} has no poly with a net over it, its gate",
-                finger_name(finger),
-                finger.channel
-            ))));
-        };
-        let entry = if poly {
-            face(&mut faces, gate, finger.channel)
-        } else {
-            region(gate)?
-        };
-        found.push(inlet(&name, "g", entry, Amount::Float(1.0), parts));
-        entries.push(finger.channel);
-        let bulk_name = bulks
-            .get(&(finger.path.as_str(), finger.device.as_str()))
-            .copied()
-            .unwrap_or("");
-        let bulk = net_of(&finger.path, bulk_name);
-        let tap = nearest_tap(
-            &finger.channel,
-            taps.get(bulk.as_str()).map_or(&[][..], Vec::as_slice),
-            shapes,
-        );
-        if let Some(tap) = tap {
-            found.push(inlet(&name, "b", region(tap)?, Amount::Float(1.0), parts));
-            entries.push(finger.channel);
-        }
-    }
+    PlacedModules { placed, kinds }
+}
+
+/// Passive devices grouped by cell path, plus their human-readable descriptions
+/// in the order first encountered.
+struct PassiveDevices<'m> {
+    passives: Ordered<String, String>,
+    resistors: HashMap<String, Of<'m, PdkResistor>>,
+    capacitors: HashMap<String, Of<'m, PdkCapacitor>>,
+    diodes: BTreeMap<String, Of<'m, PdkDiode>>,
+}
+
+fn collect_passives<'m>(
+    placed: &Ordered<String, &'m [Device]>,
+    ends: &HashMap<(String, String), String>,
+) -> PassiveDevices<'m> {
     let mut passives: Ordered<String, String> = Ordered::new();
-    let mut drawn: Vec<String> = Vec::new();
-    type Of<'p, T> = Vec<(String, &'p T)>;
-    let mut resistors: HashMap<String, Of<'_, circuit_rust_proto::ledare::PdkResistor>> =
-        HashMap::new();
-    let mut capacitors: HashMap<String, Of<'_, circuit_rust_proto::ledare::PdkCapacitor>> =
-        HashMap::new();
-    let mut diodes: BTreeMap<String, Of<'_, circuit_rust_proto::ledare::PdkDiode>> =
-        BTreeMap::new();
+    let mut resistors: HashMap<String, Of<'m, PdkResistor>> = HashMap::new();
+    let mut capacitors: HashMap<String, Of<'m, PdkCapacitor>> = HashMap::new();
+    let mut diodes: BTreeMap<String, Of<'m, PdkDiode>> = BTreeMap::new();
     for (path, devices) in placed.iter() {
         for d in devices.iter() {
             let name = cell_tree::flat_name(path, &d.name);
-            let net = |n: &str| net_of(path, n);
+            let net = |n: &str| top_net(ends, path, n);
             match &d.kind {
                 Some(device::Kind::PdkResistor(r)) => {
                     resistors
@@ -588,48 +526,199 @@ pub fn inlets_of_with_modules(
             }
         }
     }
-    let rules = read.rules;
-    // The Python first read the shapes' names as text here.
-    if read.unread.is_some() {
-        return Err(Refused::Unread);
+    PassiveDevices {
+        passives,
+        resistors,
+        capacitors,
+        diodes,
     }
-    let strips = strips(shapes, rules)?;
-    let holds: HashMap<&str, bool> = (read.holds.iter())
-        .map(|(name, holds)| (name.as_str(), *holds))
-        .collect();
-    let mut held: Vec<i64> = Vec::new();
-    // The strips by the path of the cell that draws them and their heads'
-    // nets, in the order first found.
-    let mut by_nets: Ordered<StripsKey, Vec<Strip>> = Ordered::new();
-    for &(first, second, body) in &strips {
-        let mut nets: Vec<String> = vec![
-            shapes[first].net.to_string(),
-            shapes[second].net.to_string(),
-        ];
-        nets.sort();
-        nets.dedup();
-        let key = (paths[body].clone(), nets);
-        match by_nets.values.get_mut(&key) {
-            Some(those) => those.push((first, second, body)),
-            None => by_nets.insert(key, vec![(first, second, body)]),
+}
+
+/// Shared spatial indices and output accumulators while building a cell's
+/// `Inlets` in the Python's exact order.
+struct Collector<'a> {
+    read: &'a Read<'a>,
+    poly: bool,
+    held_heads: bool,
+    region_of: HashMap<usize, usize>,
+    taps: HashMap<&'a str, Vec<usize>>,
+    polys: Gates,
+    inlets: Vec<Inlet>,
+    drawn: Vec<String>,
+    faces: Vec<Face>,
+    entries: Vec<Rect>,
+    held: Vec<i64>,
+}
+
+impl<'a> Collector<'a> {
+    fn new(read: &'a Read<'a>, poly: bool, held_heads: bool) -> Self {
+        let region_of = regions(read.shapes);
+        let (taps, polys) = index_taps_and_polys(read.shapes);
+        Self {
+            read,
+            poly,
+            held_heads,
+            region_of,
+            taps,
+            polys,
+            inlets: Vec::new(),
+            drawn: Vec::new(),
+            faces: Vec::new(),
+            entries: Vec::new(),
+            held: Vec::new(),
         }
     }
-    let mut groups: Vec<_> = by_nets.iter().collect();
-    groups.sort_by(|a, b| a.0.cmp(b.0));
-    for ((path, nets), found_strips) in groups {
-        let path: &str = path;
-        let mut names: Vec<(String, &circuit_rust_proto::ledare::PdkResistor)> =
-            (resistors.get(path).map_or(&[][..], Vec::as_slice).iter())
-                .filter(|(_, r)| {
-                    let mut ends = vec![net_of(path, &r.a), net_of(path, &r.b)];
-                    ends.sort();
-                    ends.dedup();
-                    &ends == nets
-                })
-                .map(|(n, r)| (n.clone(), *r))
-                .collect();
+
+    fn net_of(&self, path: &str, net: &str) -> String {
+        top_net(self.read.ends, path, net)
+    }
+
+    /// A shape of no region, as the Python's dict lookup refused it.
+    fn region(&self, k: usize) -> Result<i64, Raised> {
+        self.region_of
+            .get(&k)
+            .map(|&r| r as i64)
+            .ok_or(Raised::Key(k as i64))
+    }
+
+    fn add_poly_face(&mut self, plate: usize, rect: Rect) -> i64 {
+        let key = (2 * self.read.shapes.len() + self.faces.len()) as i64;
+        self.faces.push(Face {
+            key,
+            plate,
+            layer: "poly".to_string(),
+            rect,
+        });
+        key
+    }
+
+    fn add_mosfet_inlets(&mut self, placed: &Ordered<String, &[Device]>) -> Result<(), Refused> {
+        let shapes = self.read.shapes;
+        let every = self.read.fingers.ok_or(Refused::Fingers)?;
+        let mut counted: HashMap<String, i128> = HashMap::new();
+        for finger in every {
+            if !finger.dummy {
+                *counted.entry(finger_name(finger)).or_default() += 1;
+            }
+        }
+        let mut bulks: HashMap<(&str, &str), &str> = HashMap::new();
+        for (path, devices) in placed.iter() {
+            for d in devices.iter() {
+                if let Some(device::Kind::Mosfet(m)) = &d.kind {
+                    bulks.insert((path.as_str(), d.name.as_str()), m.b.as_str());
+                }
+            }
+        }
+        for finger in every {
+            if finger.dummy {
+                continue;
+            }
+            let parts = Amount::Int(counted.get(&finger_name(finger)).copied().unwrap_or(0));
+            let name = cell_tree::flat_name(&finger.path, &finger.device);
+            for (terminal, diffusion) in [
+                ("s", finger.source_diffusion),
+                ("d", finger.drain_diffusion),
+            ] {
+                self.inlets.push(make_inlet(
+                    &name,
+                    terminal,
+                    self.region(diffusion)?,
+                    Amount::Float(1.0),
+                    parts,
+                ));
+                self.entries.push(finger.channel);
+            }
+            let Some(gate) = self.polys.first_over(&finger.channel, shapes) else {
+                return Err(Refused::Raised(Raised::Electromigration(format!(
+                    "{}'s finger at {} has no poly with a net over it, its gate",
+                    finger_name(finger),
+                    finger.channel
+                ))));
+            };
+            let entry = if self.poly {
+                self.add_poly_face(gate, finger.channel)
+            } else {
+                self.region(gate)?
+            };
+            self.inlets
+                .push(make_inlet(&name, "g", entry, Amount::Float(1.0), parts));
+            self.entries.push(finger.channel);
+            let bulk_name = bulks
+                .get(&(finger.path.as_str(), finger.device.as_str()))
+                .copied()
+                .unwrap_or("");
+            let bulk = self.net_of(&finger.path, bulk_name);
+            let tap = nearest_tap(
+                &finger.channel,
+                self.taps.get(bulk.as_str()).map_or(&[][..], Vec::as_slice),
+                shapes,
+            );
+            if let Some(tap) = tap {
+                self.inlets.push(make_inlet(
+                    &name,
+                    "b",
+                    self.region(tap)?,
+                    Amount::Float(1.0),
+                    parts,
+                ));
+                self.entries.push(finger.channel);
+            }
+        }
+        Ok(())
+    }
+
+    fn add_resistor_inlets(
+        &mut self,
+        resistors: &HashMap<String, Of<'_, PdkResistor>>,
+    ) -> Result<(), Refused> {
+        let shapes = self.read.shapes;
+        let paths = self.read.paths;
+        let found_strips = strips(shapes, self.read.rules)?;
+        let holds: HashMap<&str, bool> = (self.read.holds.iter())
+            .map(|(name, holds)| (name.as_str(), *holds))
+            .collect();
+        // The strips by the path of the cell that draws them and their heads'
+        // nets, sorted by key, each group in the order first found.
+        let mut by_nets: BTreeMap<StripsKey, Vec<Strip>> = BTreeMap::new();
+        for &(first, second, body) in &found_strips {
+            let mut nets: Vec<String> = vec![
+                shapes[first].net.to_string(),
+                shapes[second].net.to_string(),
+            ];
+            nets.sort();
+            nets.dedup();
+            by_nets
+                .entry((paths[body].clone(), nets))
+                .or_default()
+                .push((first, second, body));
+        }
+        for ((path, nets), group_strips) in &by_nets {
+            let in_path = resistors.get(path).map_or(&[][..], Vec::as_slice);
+            self.add_resistor_group(path, nets, group_strips, in_path, &holds)?;
+        }
+        Ok(())
+    }
+
+    fn add_resistor_group(
+        &mut self,
+        path: &str,
+        nets: &[String],
+        found_strips: &[Strip],
+        resistors_in_path: &[(String, &PdkResistor)],
+        holds: &HashMap<&str, bool>,
+    ) -> Result<(), Refused> {
+        let shapes = self.read.shapes;
+        let mut names: Vec<(String, &PdkResistor)> = (resistors_in_path.iter())
+            .filter(|(_, r)| {
+                let mut ends = vec![self.net_of(path, &r.a), self.net_of(path, &r.b)];
+                ends.sort();
+                ends.dedup();
+                ends.as_slice() == nets
+            })
+            .map(|(n, r)| (n.clone(), *r))
+            .collect();
         names.sort_by(|a, b| a.0.cmp(&b.0));
-        drawn.extend(names.iter().map(|(n, _)| n.clone()));
+        self.drawn.extend(names.iter().map(|(n, _)| n.clone()));
         let expected: i128 = names.iter().map(|(_, r)| i128::from(r.multiplier)).sum();
         if found_strips.len() as i128 != expected {
             let listed: Vec<&str> = names.iter().map(|(n, _)| n.as_str()).collect();
@@ -646,7 +735,7 @@ pub fn inlets_of_with_modules(
                 }
             ))));
         }
-        let whole_heads = held_heads
+        let whole_heads = self.held_heads
             && !names.is_empty()
             && names
                 .iter()
@@ -656,29 +745,29 @@ pub fn inlets_of_with_modules(
             let heads = [first, second];
             let mut entry: HashMap<usize, i64> = HashMap::new();
             for h in heads {
-                let key = if poly && &*shapes[h].layer == "poly" {
+                let key = if self.poly && &*shapes[h].layer == "poly" {
                     let rect = if whole_heads {
                         shapes[h].rect
                     } else {
                         edge(&shapes[body].rect, &shapes[h].rect)
                     };
-                    face(&mut faces, h, rect)
+                    self.add_poly_face(h, rect)
                 } else {
-                    region(h)?
+                    self.region(h)?
                 };
                 entry.insert(h, key);
             }
             if whole_heads {
-                held.extend(
+                self.held.extend(
                     heads
                         .iter()
-                        .filter(|&&h| poly && &*shapes[h].layer == "poly")
+                        .filter(|&&h| self.poly && &*shapes[h].layer == "poly")
                         .map(|h| entry[h]),
                 );
             }
             for (name, device) in &names {
                 for (terminal, end) in [("a", &device.a), ("b", &device.b)] {
-                    let net = net_of(path, end);
+                    let net = self.net_of(path, end);
                     // Its ends' nets are its strips' heads', by the filter
                     // above: the Python's `next` found one.
                     let Some(&first_head) = heads.iter().find(|&&h| *shapes[h].net == *net) else {
@@ -689,139 +778,207 @@ pub fn inlets_of_with_modules(
                     if nets.len() == 1 && terminal == "b" {
                         head = heads[1];
                     }
-                    found.push(inlet(
+                    self.inlets.push(make_inlet(
                         name,
                         terminal,
                         entry[&head],
                         Amount::Float(1.0),
                         count,
                     ));
-                    entries.push(edge(&shapes[body].rect, &shapes[head].rect));
+                    self.entries
+                        .push(edge(&shapes[body].rect, &shapes[head].rect));
                 }
-                let body_net = net_of(path, &device.body);
+                let body_net = self.net_of(path, &device.body);
                 let tap = nearest_tap(
                     &shapes[body].rect,
-                    taps.get(body_net.as_str()).map_or(&[][..], Vec::as_slice),
+                    self.taps
+                        .get(body_net.as_str())
+                        .map_or(&[][..], Vec::as_slice),
                     shapes,
                 );
                 if let Some(tap) = tap {
-                    found.push(inlet(name, "body", region(tap)?, Amount::Float(1.0), count));
-                    entries.push(shapes[body].rect);
+                    self.inlets.push(make_inlet(
+                        name,
+                        "body",
+                        self.region(tap)?,
+                        Amount::Float(1.0),
+                        count,
+                    ));
+                    self.entries.push(shapes[body].rect);
                 }
             }
         }
+        Ok(())
     }
-    // Each top plate and its bottom plate, by the path of the cell that
-    // draws them and their nets.
-    let mut by_plates: BTreeMap<PlatesKey, Vec<(Face, Face)>> = BTreeMap::new();
-    for (top, bottom) in plates(shapes, rules)? {
-        let key = (
-            paths[top.plate].clone(),
-            shapes[top.plate].net.to_string(),
-            shapes[bottom.plate].net.to_string(),
-        );
-        by_plates.entry(key).or_default().push((top, bottom));
+
+    fn add_capacitor_inlets(
+        &mut self,
+        capacitors: &HashMap<String, Of<'_, PdkCapacitor>>,
+    ) -> Result<(), Refused> {
+        let shapes = self.read.shapes;
+        let paths = self.read.paths;
+        // Each top plate and its bottom plate, by the path of the cell that
+        // draws them and their nets.
+        let mut by_plates: BTreeMap<PlatesKey, Vec<(Face, Face)>> = BTreeMap::new();
+        for (top, bottom) in plates(shapes, self.read.rules)? {
+            let key = (
+                paths[top.plate].clone(),
+                shapes[top.plate].net.to_string(),
+                shapes[bottom.plate].net.to_string(),
+            );
+            by_plates.entry(key).or_default().push((top, bottom));
+        }
+        for ((path, a, b), pairs) in &by_plates {
+            let path: &str = path;
+            let mut named: Vec<(&String, i128)> =
+                (capacitors.get(path).map_or(&[][..], Vec::as_slice).iter())
+                    .filter(|(_, c)| self.net_of(path, &c.a) == *a && self.net_of(path, &c.b) == *b)
+                    .map(|(n, c)| (n, i128::from(c.multiplier)))
+                    .collect();
+            named.sort_by(|x, y| x.0.cmp(y.0));
+            let names: Vec<&String> = named.iter().map(|(n, _)| *n).collect();
+            self.drawn.extend(names.iter().map(|n| (*n).clone()));
+            let expected: i128 = named.iter().map(|(_, m)| m).sum();
+            if pairs.len() as i128 != expected {
+                let listed: Vec<&str> = names.iter().map(|n| n.as_str()).collect();
+                return Err(Refused::Raised(Raised::Electromigration(format!(
+                    "the cell has {} capacitor top plates of {a} over bottom plates of {b}{}, \
+                     where the module's capacitors on them ({}) have {expected}",
+                    pairs.len(),
+                    within(path),
+                    if listed.is_empty() {
+                        "none".to_string()
+                    } else {
+                        listed.join(", ")
+                    }
+                ))));
+            }
+            let whole = summed(pairs.iter().map(|(top, _)| area(&top.rect)))?;
+            for name in &names {
+                for (top, bottom) in pairs {
+                    let part = Amount::Int(area(&top.rect)?);
+                    self.inlets
+                        .push(make_inlet(name, "a", top.key, part, Amount::Int(whole)));
+                    self.inlets
+                        .push(make_inlet(name, "b", bottom.key, part, Amount::Int(whole)));
+                    self.entries.extend([top.rect, top.rect]);
+                }
+            }
+        }
+        Ok(())
     }
-    for ((path, a, b), pairs) in &by_plates {
-        let path: &str = path;
-        let mut named: Vec<(&String, i128)> =
-            (capacitors.get(path).map_or(&[][..], Vec::as_slice).iter())
-                .filter(|(_, c)| net_of(path, &c.a) == *a && net_of(path, &c.b) == *b)
-                .map(|(n, c)| (n, i128::from(c.multiplier)))
-                .collect();
-        named.sort_by(|x, y| x.0.cmp(y.0));
-        let names: Vec<&String> = named.iter().map(|(n, _)| *n).collect();
-        drawn.extend(names.iter().map(|n| (*n).clone()));
-        let expected: i128 = named.iter().map(|(_, m)| m).sum();
-        if pairs.len() as i128 != expected {
-            let listed: Vec<&str> = names.iter().map(|n| n.as_str()).collect();
-            return Err(Refused::Raised(Raised::Electromigration(format!(
-                "the cell has {} capacitor top plates of {a} over bottom plates of {b}{}, \
-                 where the module's capacitors on them ({}) have {expected}",
-                pairs.len(),
-                within(path),
-                if listed.is_empty() {
-                    "none".to_string()
+
+    fn add_diode_inlets(
+        &mut self,
+        diodes: &BTreeMap<String, Of<'_, PdkDiode>>,
+    ) -> Result<(), Refused> {
+        let shapes = self.read.shapes;
+        // By path, sorted, as the Python sorted them.
+        for (path, placed_diodes) in diodes {
+            let drawings = diode_diffusions(
+                shapes,
+                self.read.paths,
+                self.read.rules,
+                &self.taps,
+                path,
+                self.read.junctions,
+            );
+            for (name, device) in placed_diodes {
+                let (junction, inner, outer) = sides(self.read.junctions, device);
+                let (inner_end, outer_end) = if inner == "a" {
+                    (&device.a, &device.c)
                 } else {
-                    listed.join(", ")
+                    (&device.c, &device.a)
+                };
+                let net = self.net_of(path, inner_end);
+                let other = self.net_of(path, outer_end);
+                let mut size = [i128::from(device.width_nm), i128::from(device.length_nm)];
+                size.sort();
+                let diffusions: Vec<(usize, usize)> = (drawings.iter())
+                    .filter(|(k, _, nets)| {
+                        let (w, h) = shapes[*k].rect.spans();
+                        let mut drawn_size = [w, h];
+                        drawn_size.sort();
+                        nets.0 == device.cell
+                            && nets.1 == net
+                            && nets.2 == other
+                            && drawn_size == size
+                    })
+                    .map(|(k, tap, _)| (*k, *tap))
+                    .collect();
+                if junction.is_none() || diffusions.is_empty() {
+                    continue;
                 }
-            ))));
-        }
-        let whole = summed(pairs.iter().map(|(top, _)| area(&top.rect)))?;
-        for name in &names {
-            for (top, bottom) in pairs {
-                let part = Amount::Int(area(&top.rect)?);
-                found.push(inlet(name, "a", top.key, part, Amount::Int(whole)));
-                found.push(inlet(name, "b", bottom.key, part, Amount::Int(whole)));
-                entries.extend([top.rect, top.rect]);
+                self.drawn.push(name.clone());
+                let whole = summed(diffusions.iter().map(|(k, _)| area(&shapes[*k].rect)))?;
+                for (k, tap) in diffusions {
+                    let part = area(&shapes[k].rect)?;
+                    self.inlets.push(make_inlet(
+                        name,
+                        inner,
+                        self.region(k)?,
+                        Amount::Int(part),
+                        Amount::Int(whole),
+                    ));
+                    self.entries.push(shapes[k].rect);
+                    self.inlets.push(make_inlet(
+                        name,
+                        outer,
+                        self.region(tap)?,
+                        Amount::Int(part),
+                        Amount::Int(whole),
+                    ));
+                    self.entries.push(shapes[k].rect);
+                }
             }
+        }
+        Ok(())
+    }
+
+    fn finish(
+        mut self,
+        kinds: Ordered<String, Option<&'static str>>,
+        passives: Ordered<String, String>,
+    ) -> Inlets {
+        self.drawn.sort();
+        self.drawn.dedup();
+        self.held.sort_unstable();
+        self.held.dedup();
+        Inlets {
+            inlets: self.inlets,
+            kinds: kinds.iter().map(|(k, v)| (k.clone(), *v)).collect(),
+            passives: passives
+                .iter()
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect(),
+            drawn: self.drawn,
+            faces: self.faces,
+            entries: self.entries,
+            held: self.held,
         }
     }
-    // By path, sorted, as the Python sorted them.
-    for (path, placed_diodes) in &diodes {
-        let drawings = diode_diffusions(shapes, paths, rules, &taps, path, read.junctions);
-        for (name, device) in placed_diodes {
-            let (junction, inner, outer) = sides(read.junctions, device);
-            let (inner_end, outer_end) = if inner == "a" {
-                (&device.a, &device.c)
-            } else {
-                (&device.c, &device.a)
-            };
-            let net = net_of(path, inner_end);
-            let other = net_of(path, outer_end);
-            let mut size = [i128::from(device.width_nm), i128::from(device.length_nm)];
-            size.sort();
-            let diffusions: Vec<(usize, usize)> = (drawings.iter())
-                .filter(|(k, _, nets)| {
-                    let (w, h) = shapes[*k].rect.spans();
-                    let mut drawn_size = [w, h];
-                    drawn_size.sort();
-                    nets.0 == device.cell && nets.1 == net && nets.2 == other && drawn_size == size
-                })
-                .map(|(k, tap, _)| (*k, *tap))
-                .collect();
-            if junction.is_none() || diffusions.is_empty() {
-                continue;
-            }
-            drawn.push(name.clone());
-            let whole = summed(diffusions.iter().map(|(k, _)| area(&shapes[*k].rect)))?;
-            for (k, tap) in diffusions {
-                let part = area(&shapes[k].rect)?;
-                found.push(inlet(
-                    name,
-                    inner,
-                    region(k)?,
-                    Amount::Int(part),
-                    Amount::Int(whole),
-                ));
-                entries.push(shapes[k].rect);
-                found.push(inlet(
-                    name,
-                    outer,
-                    region(tap)?,
-                    Amount::Int(part),
-                    Amount::Int(whole),
-                ));
-                entries.push(shapes[k].rect);
-            }
-        }
+}
+
+/// As [`inlets_of`], reading the circuit's modules from `modules`, a map by
+/// name holding the last module of each name in `read.package`.
+pub fn inlets_of_with_modules(
+    read: &Read<'_>,
+    modules: &HashMap<&str, &Module>,
+    poly: bool,
+    held_heads: bool,
+) -> Result<Inlets, Refused> {
+    let mut collector = Collector::new(read, poly, held_heads);
+    let PlacedModules { placed, kinds } = placed_modules(read.walk, modules);
+    collector.add_mosfet_inlets(&placed)?;
+    let passives = collect_passives(&placed, read.ends);
+    // The Python first read the shapes' names as text here.
+    if read.unread.is_some() {
+        return Err(Refused::Unread);
     }
-    drawn.sort();
-    drawn.dedup();
-    held.sort_unstable();
-    held.dedup();
-    Ok(Inlets {
-        inlets: found,
-        kinds: kinds.iter().map(|(k, v)| (k.clone(), *v)).collect(),
-        passives: passives
-            .iter()
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect(),
-        drawn,
-        faces,
-        entries,
-        held,
-    })
+    collector.add_resistor_inlets(&passives.resistors)?;
+    collector.add_capacitor_inlets(&passives.capacitors)?;
+    collector.add_diode_inlets(&passives.diodes)?;
+    Ok(collector.finish(kinds, passives.passives))
 }
 
 /// `_strips`: each resistor strip of `shapes`, the indices of a head at
