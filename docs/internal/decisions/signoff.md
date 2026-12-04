@@ -2867,10 +2867,13 @@ ends, either way round), so a label on the wrong wire, a net without a label, or
 a schematic device missing from the netlist is a naming problem: the extraction
 writes its netlist with a mark of why (`extracted_marks.naming_error`), and the
 post-layout and symmetry checks fail on it (below). Devices in parallel on the
-same nets can't be told apart, and are one. The layout step writes the block's
-circuit (`name_<pdk>_circuit.binpb`) for it. *Rejected:* trusting the labels (a
-label on the wrong wire would give a net the wrong name, and a bench would probe
-the wrong node, with nothing to say so).
+same nets can't be told apart by the names check, and are one (`names.matched`
+keeps the same key; post-layout mismatch dealing narrows passive candidates by
+size in whole nm and, for a capacitor, plate order, and checks each pool's count
+against the schematic). The layout step writes the block's circuit
+(`name_<pdk>_circuit.binpb`) for it. *Rejected:* trusting the labels (a label on
+the wrong wire would give a net the wrong name, and a bench would probe the
+wrong node, with nothing to say so).
 
 **Nets are extracted with only the pins labelled, then renamed.** Magic builds a
 net's resistor network around its labels: a labelled net keeps its node, and its

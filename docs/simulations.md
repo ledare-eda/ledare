@@ -79,22 +79,27 @@ and deals mismatch and no process variation. Each device's mismatch is dealt
 from k and the device's identity, its path of instances and, after layout, which
 of its units it is, so that a layout change that keeps a device keeps its
 values, and the same sample before and after layout differs by what the layout
-does, to first order: a device's units, alike and in parallel, are ranked by
-where its fingers are or, for a resistor or a capacitor, in the extracted
-netlist's order, so a change that reorders them exchanges their values and
-leaves the device's sum. Complete SKY130 sessions retain their eight seeds,
-including unused seeds in the final session. Sample counts and statistical
-reductions do not depend on scheduling. Nominal results and mismatch samples
-remain different requests, and mismatch samples simulate in solver actions of
-their own, with the copy of the models that takes each device's values from its
-instance. Where a PDK's models draw no mismatch of a cell, the samples deal the
-PDK's own where its other models draw it, as gf180mcuD's unsalicided p+ poly
-resistor's; else one from the PDK's documented matching or, where it documents
-none, from Ledare's estimate, as gf180mcuD's 1 kOhm a square poly resistor's, or
-the block's own figure in its place, or none where the block declines it
-([BUILD](writing_a_block.md#build)). The spec's report, its test and its tables
-name Ledare's reading of the documented matching and Ledare's estimate, with the
-tests that rest on them, and not the PDK's own figure that the copy puts back.
+does, to first order: a MOSFET's fingers are ranked by where they stand, and
+resistors or capacitors that an extracted card can't be told apart among — of
+one cell and size on the same flat nets (for a capacitor, with its top and
+bottom plates in order; for a resistor, its two ends either way round and its
+body net) — are pooled and their extracted cards dealt in the netlist's order to
+the pool's devices by name, each as many as its multiplier, so that every
+schematic unit's draw is dealt to one card and a change that reorders them
+exchanges their values and leaves the pool's sum. Complete SKY130 sessions
+retain their eight seeds, including unused seeds in the final session. Sample
+counts and statistical reductions do not depend on scheduling. Nominal results
+and mismatch samples remain different requests, and mismatch samples simulate in
+solver actions of their own, with the copy of the models that takes each
+device's values from its instance. Where a PDK's models draw no mismatch of a
+cell, the samples deal the PDK's own where its other models draw it, as
+gf180mcuD's unsalicided p+ poly resistor's; else one from the PDK's documented
+matching or, where it documents none, from Ledare's estimate, as gf180mcuD's 1
+kOhm a square poly resistor's, or the block's own figure in its place, or none
+where the block declines it ([BUILD](writing_a_block.md#build)). The spec's
+report, its test and its tables name Ledare's reading of the documented matching
+and Ledare's estimate, with the tests that rest on them, and not the PDK's own
+figure that the copy puts back.
 
 `gradients(...)` measures the sixteen signed cases in the framework's stable
 order (`ledare/spec/gradient_cases.bzl`), each a gradient of threshold or of

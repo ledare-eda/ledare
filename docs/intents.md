@@ -152,15 +152,17 @@ body nets); two capacitors back to back are recognised, and tied-end dummies
 Separately, the block's post-layout spec check, when it builds the shared
 fixture for its tests, maps each extracted passive whose cell the PDK lists for
 mismatch or has a loaded Ledare mismatch estimate for (even if the block
-declines that estimate) to its schematic device on the flat netlist by cell,
-unordered end nets and a resistor's body net, without size, and refuses any
-passive whose key more than one schematic device shares: two capacitors of one
-cell on the same two nets (even of different sizes, back to back, or tied-end
-dummies on one net), two resistors of one cell and body net on the same two nets
-(even of different sizes or tied-end dummies on one net), and passives of one
-cell (and body net, for resistors) that a parent joins in parallel across child
-instances. Such a refusal stops even nominal tests. Where no intent needs two
-alike passives apart, write two capacitors of one cell and size on the same
+declines that estimate) by pooling schematic passives on the flat netlist that
+an extracted card can't be told apart among — capacitors by cell, ordered top
+and bottom plates' nets and size in whole nm; resistors by cell, unordered end
+nets, body net and size in whole nm — and dealing each pool's cards in netlist
+order to its devices by name, each as many as its multiplier
+([simulations.md](simulations.md#populations)). So passives of different sizes,
+back-to-back capacitors, tied-end dummies, and passives joined in parallel
+across child instances all pass post-layout simulation, while a card missing its
+size, of no candidate's plate order or size, or a pool whose count differs from
+its multipliers' sum is refused (even for nominal tests). Where no intent needs
+two alike passives apart, write two capacitors of one cell and size on the same
 plates' nets the same way round, or two resistors of one cell, size and body net
 on the same two nets, as one device with a multiplier; replace the two names
 with the merged device in any matched group that still has two or more distinct
