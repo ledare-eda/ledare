@@ -909,3 +909,100 @@ fn solve_column_with_preserves_logical_column_in_not_finite_diagnostics() {
         ))
     );
 }
+
+#[test]
+fn solve_columns_with_supports_partial_chunks_offsets_and_validates_bounds() {
+    let f = factored(400, &mesh(20, 7));
+    let n = f.n();
+    let total_cols = 5;
+    let mut batch = vec![0.0; n * total_cols];
+    for c in 0..total_cols {
+        batch[c * n + (c * 53) % n] = 1.0 + c as f64 * 0.25;
+        batch[c * n + (c * 17 + 3) % n] = -0.5;
+    }
+    let mut expected = batch.clone();
+    f.solve(&mut expected, total_cols).unwrap();
+
+    // Workspace sized for 2 columns handles full chunks of 2 and trailing chunk of 1,
+    // plus a 0-column no-op, matching the batch solve bit-for-bit.
+    let mut workspace = f.workspace(2).unwrap();
+    let mut chunk_buf = vec![0.0; n * 2];
+    for &(offset, cols) in &[(0usize, 2usize), (2, 2), (4, 1)] {
+        let slice = &mut chunk_buf[..n * cols];
+        slice.copy_from_slice(&batch[offset * n..(offset + cols) * n]);
+        f.solve_columns_with(slice, cols, offset, &mut workspace)
+            .unwrap();
+        let want = &expected[offset * n..(offset + cols) * n];
+        assert_eq!(
+            slice.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+            want.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+            "offset={offset}, cols={cols}"
+        );
+    }
+    f.solve_columns_with(&mut [], 0, 5, &mut workspace).unwrap();
+
+    // Rejects columns > workspace.columns.
+    let mut three = vec![0.0; n * 3];
+    assert!(matches!(
+        f.solve_columns_with(&mut three, 3, 0, &mut workspace),
+        Err(Error::Shape(_))
+    ));
+
+    // Rejects wrong workspace.n.
+    let small = factored(3, &[(0, 1, 1.0), (1, 2, 1.0)]);
+    let mut wrong_n = small.workspace(2).unwrap();
+    assert!(matches!(
+        f.solve_columns_with(&mut chunk_buf[..n], 1, 0, &mut wrong_n),
+        Err(Error::Shape(_))
+    ));
+
+    // Rejects column_offset + columns overflow (even with valid rhs length).
+    assert!(matches!(
+        f.solve_columns_with(&mut chunk_buf[..n], 1, usize::MAX, &mut workspace),
+        Err(Error::Shape(_))
+    ));
+    assert!(matches!(
+        f.solve_columns_with(&mut chunk_buf, 2, usize::MAX - 1, &mut workspace),
+        Err(Error::Shape(_))
+    ));
+
+    // Rejects rhs length mismatch.
+    assert!(matches!(
+        f.solve_columns_with(&mut chunk_buf[..n - 1], 1, 0, &mut workspace),
+        Err(Error::Shape(_))
+    ));
+
+    // Logical column offsets in Error::NotFinite for both RHS and solution overflow.
+    let tiny = Factored::new(2, &[0, 1, 2], &[0, 1], &[1.0, 1e-310], &[0, 1]).unwrap();
+    let mut tiny_ws = tiny.workspace(3).unwrap();
+    let mut bad_rhs = vec![1.0, 0.0, 0.0, f64::NAN];
+    assert_eq!(
+        tiny.solve_columns_with(&mut bad_rhs, 2, 4, &mut tiny_ws),
+        Err(Error::NotFinite(
+            "right-hand side 5's value 1 is NaN".to_string()
+        ))
+    );
+    let mut overflow_rhs = vec![1.0, 0.0, 0.0, 1.0];
+    assert_eq!(
+        tiny.solve_columns_with(&mut overflow_rhs, 2, 7, &mut tiny_ws),
+        Err(Error::NotFinite(
+            "solution 8's value 1 overflowed to inf".to_string()
+        ))
+    );
+
+    // Empty n == 0 matrix accepts empty rhs with columns <= workspace.columns and
+    // rejects columns > workspace.columns or column_offset overflow.
+    let empty = Factored::new(0, &[0], &[], &[], &[]).unwrap();
+    let mut empty_ws = empty.workspace(2).unwrap();
+    empty
+        .solve_columns_with(&mut [], 2, 10, &mut empty_ws)
+        .unwrap();
+    assert!(matches!(
+        empty.solve_columns_with(&mut [], 3, 0, &mut empty_ws),
+        Err(Error::Shape(_))
+    ));
+    assert!(matches!(
+        empty.solve_columns_with(&mut [], 1, usize::MAX, &mut empty_ws),
+        Err(Error::Shape(_))
+    ));
+}

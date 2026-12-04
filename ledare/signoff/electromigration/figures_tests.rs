@@ -899,3 +899,24 @@ fn no_rows_no_periods_and_no_regions() {
         assert_eq!(figures, &vec![0.0; 2 * 4]);
     }
 }
+
+/// The single-period fast path skips bit-key deduplication while producing the
+/// exact same figures and `Seen` counts as multi-period integration.
+#[test]
+fn single_period_fast_path_matches_multi_period_bit_for_bit() {
+    let w = [0.0, 2.0, -1.5, 0.5, 1.0, -2.0, 0.25, 0.0];
+    let times = [0.0, 1.0, 2.0, 3.0];
+    let response = [1.0, -0.5, 0.25, 2.0, -1.0, 0.75, 0.0, 1.0, 0.5, -0.25];
+    let p = period_of(&w, &times);
+    let mut seen_single = Seen::default();
+    let single = over_periods_seen(matrix(&response, 2), &[p], &mut seen_single);
+    let mut seen_dup = Seen::default();
+    let dup = over_periods_seen(matrix(&response, 2), &[p, p], &mut seen_dup);
+    assert_eq!(seen_single, seen_dup);
+    assert_eq!(seen_single.periods, 1);
+    assert_eq!(single.len(), 1);
+    assert_eq!(
+        single[0].iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+        dup[0].iter().map(|v| v.to_bits()).collect::<Vec<_>>()
+    );
+}

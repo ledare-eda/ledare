@@ -11,6 +11,8 @@
 //! which the report names it by (decisions/signoff.md, "Of tied
 //! places, the first is named, apart from what is judged").
 
+use std::collections::VecDeque;
+
 use crate::Raised;
 use signoff_numpy::{max, maximum};
 
@@ -261,6 +263,19 @@ pub struct Kept<'a> {
     pub by: &'a mut [i64],
 }
 
+/// Converts raw figure `v` against limit `l` using `worst::record`'s exact
+/// positive / signed-zero / negative-or-NaN rule.
+#[inline]
+fn converted(v: f64, l: f64) -> f64 {
+    if l > 0.0 {
+        v / l
+    } else if l == 0.0 {
+        v
+    } else {
+        f64::NEG_INFINITY
+    }
+}
+
 /// worst.py's `record` of one kind of row: each row's figures, `value` a
 /// row each and a column for each state, condition, set of resistances,
 /// exit and figure from `first` on, against `limits`, a row each whose
@@ -275,6 +290,19 @@ pub struct Kept<'a> {
 pub fn record(
     kept: Kept<'_>,
     names: &mut Names,
+    value: Matrix<'_>,
+    limits: Matrix<'_>,
+    first: i64,
+) -> Result<(), Raised> {
+    record_range(kept, names, 0, value, limits, first)
+}
+
+/// As [`record`], recording into rows `row_start..row_start + value.rows` of
+/// `names`, with `kept` holding the matching sub-slices of length `value.rows`.
+pub fn record_range(
+    kept: Kept<'_>,
+    names: &mut Names,
+    row_start: usize,
     value: Matrix<'_>,
     limits: Matrix<'_>,
     first: i64,
@@ -326,10 +354,16 @@ pub fn record(
             )));
         }
     }
-    if names.len() < rows {
+    let Some(row_end) = row_start.checked_add(rows) else {
+        return Err(Raised::Index(format!(
+            "index {row_start} is out of bounds for axis 0 with size {}",
+            names.len()
+        )));
+    };
+    if names.len() < row_end {
         return Err(Raised::Index(format!(
             "index {} is out of bounds for axis 0 with size {}",
-            names.len(),
+            row_start.max(names.len()),
             names.len()
         )));
     }
@@ -340,13 +374,7 @@ pub fn record(
     for r in 0..rows {
         for c in 0..columns {
             let (v, l) = (value.at(r, c), limit_of(r, c));
-            current.push(if l > 0.0 {
-                v / l
-            } else if l == 0.0 {
-                v
-            } else {
-                f64::NEG_INFINITY
-            });
+            current.push(converted(v, l));
             limit.push(l);
         }
     }
@@ -375,8 +403,279 @@ pub fn record(
             kept.by[r] = first + column as i64;
         }
     }
-    let every: Vec<usize> = (0..rows).collect();
-    names.add(&every, current, value, limit, first)
+    let row_indices: Vec<usize> = (row_start..row_end).collect();
+    names.add(&row_indices, current, value, limit, first)
+}
+
+#[derive(Clone, Copy, Debug)]
+struct BatchEntry {
+    col: usize,
+    current: f64,
+    value: f64,
+    limit: f64,
+}
+
+#[derive(Clone, Debug)]
+struct BatchRow {
+    first_col: Option<BatchEntry>,
+    has_nan: bool,
+    most: f64,
+    band: VecDeque<BatchEntry>,
+}
+
+/// Full-batch-exact streaming recorder for [`record`] across chunked column
+/// batches: streams each chunk into [`Names::add`] left-to-right while tracking
+/// each row's column-0 fallback, NaN presence, running maximum, and strict
+/// running-maximum `ROUNDING` candidate band so [`BatchRecorder::finish`]
+/// matches unchunked [`record`] bit-for-bit.
+pub struct BatchRecorder<'a> {
+    rows: usize,
+    limits: Matrix<'a>,
+    first: i64,
+    pushed: usize,
+    state: Vec<BatchRow>,
+    every: Vec<usize>,
+}
+
+impl<'a> BatchRecorder<'a> {
+    /// Creates a recorder for `rows` rows against repeating `limits`, whose
+    /// columns begin at logical `by` index `first`.
+    pub fn new(rows: usize, limits: Matrix<'a>, first: i64) -> Result<Self, Raised> {
+        if !limits.whole() {
+            return Err(Raised::Value(
+                "figures or limits whose values aren't their rows' and columns'".to_string(),
+            ));
+        }
+        if rows == 0 {
+            return Ok(Self {
+                rows: 0,
+                limits,
+                first,
+                pushed: 0,
+                state: Vec::new(),
+                every: Vec::new(),
+            });
+        }
+        if limits.columns == 0 {
+            return Err(Raised::ZeroDivision(
+                "integer division or modulo by zero".to_string(),
+            ));
+        }
+        if first < 0 {
+            return Err(Raised::Value(
+                "columns past what an int64 names".to_string(),
+            ));
+        }
+        if limits.rows != rows && limits.rows != 1 {
+            return Err(Raised::Value(format!(
+                "limits of {} rows and {} columns for figures of {rows} rows",
+                limits.rows, limits.columns
+            )));
+        }
+        let mut state = Vec::new();
+        state.try_reserve_exact(rows).map_err(|_| {
+            Raised::Memory(format!(
+                "Unable to allocate batch recorder state for {rows} rows"
+            ))
+        })?;
+        state.resize(
+            rows,
+            BatchRow {
+                first_col: None,
+                has_nan: false,
+                most: f64::NEG_INFINITY,
+                band: VecDeque::new(),
+            },
+        );
+        let mut every = Vec::new();
+        every.try_reserve_exact(rows).map_err(|_| {
+            Raised::Memory(format!(
+                "Unable to allocate batch recorder row index buffer for {rows} rows"
+            ))
+        })?;
+        every.extend(0..rows);
+        Ok(Self {
+            rows,
+            limits,
+            first,
+            pushed: 0,
+            state,
+            every,
+        })
+    }
+
+    /// Streams the next chunk of columns (`value`: `rows × chunk_columns`) into
+    /// `names` and updates each row's full-batch selection state.
+    pub fn push(&mut self, names: &mut Names, value: Matrix<'_>) -> Result<(), Raised> {
+        if !value.whole() || value.rows != self.rows {
+            return Err(Raised::Value(
+                "figures or limits whose values aren't their rows' and columns'".to_string(),
+            ));
+        }
+        if self.rows == 0 || value.columns == 0 {
+            return Ok(());
+        }
+        let columns = value.columns;
+        let next_pushed = self
+            .pushed
+            .checked_add(columns)
+            .ok_or_else(|| Raised::Value("columns past what an int64 names".to_string()))?;
+        let last_offset = i64::try_from(next_pushed - 1)
+            .map_err(|_| Raised::Value("columns past what an int64 names".to_string()))?;
+        if self.first.checked_add(last_offset).is_none() {
+            return Err(Raised::Value(
+                "columns past what an int64 names".to_string(),
+            ));
+        }
+        if names.len() < self.rows {
+            return Err(Raised::Index(format!(
+                "index {} is out of bounds for axis 0 with size {}",
+                names.len(),
+                names.len()
+            )));
+        }
+        let total = self.rows.checked_mul(columns).ok_or_else(|| {
+            Raised::Memory("batch recorder chunk buffer size overflow".to_string())
+        })?;
+        let mut current = Vec::new();
+        current.try_reserve_exact(total).map_err(|_| {
+            Raised::Memory(format!(
+                "Unable to allocate {} for an array with shape ({}, {columns}) and data type \
+                 float64",
+                size_to_string(total as u128 * 8),
+                self.rows
+            ))
+        })?;
+        let mut limit = Vec::new();
+        limit.try_reserve_exact(total).map_err(|_| {
+            Raised::Memory(format!(
+                "Unable to allocate {} for an array with shape ({}, {columns}) and data type \
+                 float64",
+                size_to_string(total as u128 * 8),
+                self.rows
+            ))
+        })?;
+        let limit_rows = self.limits.rows;
+        let limit_cols = self.limits.columns;
+        let limit_of = |r: usize, c: usize| {
+            self.limits
+                .at(if limit_rows == 1 { 0 } else { r }, c % limit_cols)
+        };
+        for r in 0..self.rows {
+            for local_c in 0..columns {
+                let col = self.pushed + local_c;
+                let (v, l) = (value.at(r, local_c), limit_of(r, col));
+                current.push(converted(v, l));
+                limit.push(l);
+            }
+        }
+        let chunk_first = self.first + self.pushed as i64;
+        names.add(
+            &self.every,
+            Matrix {
+                values: &current,
+                rows: self.rows,
+                columns,
+            },
+            value,
+            Matrix {
+                values: &limit,
+                rows: self.rows,
+                columns,
+            },
+            chunk_first,
+        )?;
+        let grown = 1.0 + ROUNDING;
+        for r in 0..self.rows {
+            let row = &mut self.state[r];
+            for local_c in 0..columns {
+                let col = self.pushed + local_c;
+                let idx = r * columns + local_c;
+                let cur = current[idx];
+                let val = value.values[idx];
+                let lim = limit[idx];
+                if row.first_col.is_none() {
+                    row.first_col = Some(BatchEntry {
+                        col,
+                        current: cur,
+                        value: val,
+                        limit: lim,
+                    });
+                }
+                if cur.is_nan() {
+                    row.has_nan = true;
+                } else if cur > row.most {
+                    row.most = cur;
+                    row.band.push_back(BatchEntry {
+                        col,
+                        current: cur,
+                        value: val,
+                        limit: lim,
+                    });
+                    while let Some(front) = row.band.front() {
+                        if front.current * grown < row.most {
+                            row.band.pop_front();
+                        } else {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        self.pushed = next_pushed;
+        Ok(())
+    }
+
+    /// Commits each row's full-batch winner into `kept` using `worst::record`'s
+    /// exact `ROUNDING`, `NaN`, and empty-band fallback semantics.
+    pub fn finish(self, kept: Kept<'_>) -> Result<(), Raised> {
+        if self.rows == 0 {
+            return Ok(());
+        }
+        if self.pushed == 0 {
+            return Err(Raised::Value(
+                "zero-size array to reduction operation maximum which has no identity".to_string(),
+            ));
+        }
+        if !self.pushed.is_multiple_of(self.limits.columns) {
+            return Err(Raised::Value(format!(
+                "limits of {} rows and {} columns for figures of {} rows and {} columns",
+                self.limits.rows, self.limits.columns, self.rows, self.pushed
+            )));
+        }
+        for (name, length) in [
+            ("key", kept.key.len()),
+            ("value", kept.value.len()),
+            ("limit", kept.limit.len()),
+            ("by", kept.by.len()),
+        ] {
+            if length != self.rows {
+                return Err(Raised::Value(format!(
+                    "{length} kept {name}s for {} rows",
+                    self.rows
+                )));
+            }
+        }
+        let grown = 1.0 + ROUNDING;
+        for (r, row) in self.state.iter().enumerate() {
+            let first_entry = row.first_col.as_ref().expect("pushed > 0");
+            let chosen = if row.has_nan {
+                first_entry
+            } else {
+                match row.band.front() {
+                    Some(front) if front.current * grown >= row.most => front,
+                    _ => first_entry,
+                }
+            };
+            if chosen.current > kept.key[r] * grown && chosen.value > 0.0 {
+                kept.key[r] = chosen.current;
+                kept.value[r] = chosen.value;
+                kept.limit[r] = chosen.limit;
+                kept.by[r] = self.first + chosen.col as i64;
+            }
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]

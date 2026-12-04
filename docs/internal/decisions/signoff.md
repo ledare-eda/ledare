@@ -4688,6 +4688,49 @@ counters per net without cell-wide work guards (allows unbounded multi-net CPU
 time on pathological layouts); or lifting the cumulative cap on collecting APIs
 (still allocates every net at once).
 
+**Electromigration and poly solves store feed shares sparsely, chunk right-hand
+sides and switching response rows under explicit byte budgets, and stream
+derived waveforms flat without changing any report bit.** `Feeds` stores sorted
+sparse `(region_idx, share)` rows (`node_shares`) and transposed
+`(node_idx, share)` columns (`region_shares`), accumulating duplicate
+`(node, region)` contacts in exact `network.contacts` order, preserving
+`0.0 * non_finite -> NaN` via a dense fallback when any share or region value is
+non-finite, and computing per-component region share sums with
+`signoff_numpy::sum_sparse` matching `signoff_numpy::sum` bit-for-bit across
+`BUFFER = 8192`, `n < 8`, `8..=128`, `> 128`, and NaN payload selection in
+`O(nnz * log(len))` time. `Solved` deduplicates columns by sparse bit keys
+(omitting only `+0.0`, keeping `-0.0` distinct), preserves `size == 0`
+all-grounded metadata before short-circuiting workspace allocation, validates
+all kept RHS columns in logical order before solving any chunk (so an earlier
+chunk's solution overflow cannot mask a later column's non-finite RHS), and
+solves chunks of width `B = (SOLVE_BUDGET_BYTES / per_col).clamp(1, kept)` via
+`sparse::Factored::solve_columns_with` with `SOLVE_BUDGET_BYTES = 64 MiB` and
+`per_col` accounting for the chunk RHS, faer's solve workspace
+(`2 * size.next_multiple_of(64) * 8`), and per-column DC readout/recorder
+buffers (`3 * max(n_sec, n_cut) * 8`, plus `2 * active_runs * 8` for poly).
+`worst::BatchRecorder` and `poly::DropsBatch` keep full-batch rounding-band,
+`NaN`, and fallback semantics exact across chunks while streaming into
+`Names::add`. Switching passes read currents into one flat `regions × points`
+buffer via `Derive::amperes_flat` (`StoredEntering::amperes_flat` reads Arrow
+series for all matching inlets including quiet ones so read errors match
+`regions()`, skips quiet accumulation immediately, and falls back on mismatched
+lengths before calling `times()`), `figures::over_periods_seen` skips
+deduplication key allocation when `periods.len() == 1`, `no_pin` streams full
+`&feeds.regions` validation in 16-region chunks into three 1D `times`-length
+accumulators, and switching `response` evaluation tiles concatenated
+`sections ++ cuts` rows in 4-row-aligned tiles (`LANES = 4`) sized by
+`RESPONSE_BUDGET_BYTES = 256 MiB` and
+`bytes_per_row = (regions + 2 * FIGURES * n_act) * 8` so both the response
+matrix and per-tile four-figure outputs stay bounded, recording into
+`Store::record_range`. *Rejected:* dense `nodes × regions` feed tables and dense
+all-column RHS/potential allocations (quadratic on large supply meshes and
+multi-condition runs); naively applying `worst::record` or `Drops::add` per
+chunk (changes tie-band selection on gradual ramps and lets a finite chunk
+overwrite `most` before a later `NaN`); skipping unattached regions in `no_pin`
+(drops broadcast-length errors on unattached regions); and tiling `response` by
+`regions * 8` alone without counting `figures_over`'s `2 * FIGURES * n_act`
+per-row output buffers (under-bounds memory on high-activity low-region nets).
+
 **A switching block's wires are held over the period that each activity's
 transient ends with, through a 0 V source at each terminal of its devices,
 placed in the testbench.** An activity (specs.md, "Hooks, DC states and

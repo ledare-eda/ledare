@@ -353,16 +353,16 @@ fn what_a_net_s_nodes_carry() {
 /// for each.
 #[test]
 fn a_piece_s_left_out_of_its_own_nodes() {
-    let feeds = Feeds {
-        nodes: vec![0, 1, 2, 3],
-        regions: vec![10, 11],
-        shares: vec![
+    let feeds = Feeds::from_dense(
+        vec![0, 1, 2, 3],
+        vec![10, 11],
+        vec![
             vec![1.0, 0.0],
             vec![0.5, 0.0],
             vec![0.0, 1.0],
             vec![0.0, 0.5],
         ],
-    };
+    );
     let mut state = at("on", &[]);
     state.left_out = [(10, vec![2e-13]), (11, vec![4e-13])].into_iter().collect();
     let out = left_out_on(&feeds, &[2, 3], &[0], &[state]);
@@ -374,11 +374,7 @@ fn a_piece_s_left_out_of_its_own_nodes() {
 /// sum (`exactly`) where a value isn't finite.
 #[test]
 fn regions_that_feed_one_node_sum_in_their_order() {
-    let feeds = Feeds {
-        nodes: vec![0],
-        regions: vec![10, 11, 12],
-        shares: vec![vec![0.37, 0.37, 0.37]],
-    };
+    let feeds = Feeds::from_dense(vec![0], vec![10, 11, 12], vec![vec![0.37, 0.37, 0.37]]);
     let below = f64::from_bits(1e-12f64.to_bits() - 1);
     let values = [1e-6, below, -1e-6];
     let into = product(&feeds, &[0], |_, r| values[(r - 10) as usize]);
@@ -1165,4 +1161,269 @@ fn measure_poly_entering_streams_nets_and_checks_budgets_and_held() {
         ),
         "{held_err:?}"
     );
+}
+
+/// `DropsBatch` matches unchunked `Drops::add` bit-for-bit on `[1.0, NaN]`,
+/// `[NaN, 1.0]`, and multi-chunk (`B = 1`, `B = 2`) spreads (both `most`/`by`
+/// and `names`/`namings`).
+#[test]
+fn drops_batch_matches_unchunked_on_nan_and_multi_chunk() {
+    let mk_drops = |n: usize| Drops {
+        most: vec![-1.0; n],
+        by: vec![None; n],
+        names: Names::new(n).expect("names"),
+        namings: Vec::new(),
+    };
+    let of = |c: usize| (c, "typical", format!("exit-{c}"));
+
+    // 1. `[1.0, NaN]` and `[NaN, 1.0]` split across chunk width 1:
+    //    `DropsBatch` must NOT commit `1.0` when a later chunk has `NaN`!
+    for (label, cols) in [
+        ("finite_then_nan", vec![1.0, f64::NAN]),
+        ("nan_then_finite", vec![f64::NAN, 1.0]),
+        ("finite_tie_and_max", vec![1.0, 2.0, 2.0, 0.5, 3.0]),
+        ("all_negative", vec![-3.0, -2.0]),
+    ] {
+        let mut batched = mk_drops(1);
+        let mut batch = DropsBatch::new(1);
+        for &v in &cols {
+            batch
+                .push(&mut batched, &[0], &[v], 1, &of)
+                .expect("push chunk");
+        }
+        batch.finish(&mut batched, &[0], &of);
+
+        // Reference unchunked logic matching `Drops::add`.
+        let mut unchunked = mk_drops(1);
+        if let Some(c) = argmax(&cols)
+            && cols[c] > unchunked.most[0]
+        {
+            unchunked.most[0] = cols[c];
+            unchunked.by[0] = Some(of(c));
+        }
+        let zeros = vec![0.0; cols.len()];
+        unchunked
+            .names
+            .add(
+                &[0],
+                matrix(&cols, 1, cols.len()),
+                matrix(&cols, 1, cols.len()),
+                matrix(&zeros, 1, cols.len()),
+                0,
+            )
+            .expect("names.add");
+        unchunked.namings.extend((0..cols.len()).map(&of));
+
+        assert_eq!(
+            batched.most[0].to_bits(),
+            unchunked.most[0].to_bits(),
+            "{label}"
+        );
+        assert_eq!(batched.by, unchunked.by, "{label}");
+        assert_eq!(batched.namings, unchunked.namings, "{label}");
+        let z_b = batched.names.zero();
+        let z_u = unchunked.names.zero();
+        assert_eq!(z_b.to_bits(), z_u.to_bits(), "{label}");
+        assert_eq!(
+            batched.names.named(0, z_b, false),
+            unchunked.names.named(0, z_u, false),
+            "{label}"
+        );
+    }
+
+    // 2. Direct parity between `DropsBatch` (chunk widths 1 and 2) and unchunked
+    //    `Drops::add` on a real solved poly network via `Sides`.
+    let (cell, region) = run(true);
+    let tech = Tech::new(gf180()).expect("gf180");
+    let rules = rules_of(&tech, &cell);
+    let nets = em_network::networks(&cell, &rules, 1.0, 3.0, None).expect("networks");
+    let network = &nets[0];
+    let ks: Vec<usize> = (0..network.sections.len())
+        .filter(|&k| network.sections[k].layer == POLY)
+        .collect();
+    let drawn = Drawn::of(network, &cell, &[]);
+    let groups = wires(network, &ks, &drawn).expect("wires");
+    let (low, high) = averaging(network, &ks).expect("averaging");
+    let row_of: HashMap<usize, usize> = ks.iter().enumerate().map(|(r, &k)| (k, r)).collect();
+    let rows: Vec<Vec<usize>> = groups
+        .iter()
+        .map(|g| g.iter().map(|k| row_of[k]).collect())
+        .collect();
+    let inside: Vec<usize> = (0..groups.len()).collect();
+    let run_rows = rows_inside(&rows, &inside);
+    let comp = measuring::components(network)
+        .into_iter()
+        .next()
+        .expect("comp");
+    let mut member = vec![false; network.nodes];
+    for &n in &comp {
+        member[n] = true;
+    }
+    let exit = measuring::exits(network, &member).expect("exits")[0].clone();
+    let grounded: Vec<usize> = exit.nodes.iter().map(|&n| n as usize).collect();
+    let g = measuring::conductances(network, &tech, Resistances::Typical, Some(SHEETS.typical))
+        .expect("g");
+    let solved = Solved::of(network, &comp, &member, &grounded, &g).expect("solved");
+    let feeds = Feeds::of(network);
+    let currents = [1e-3, 1.5e-3, 0.5e-3, 2e-3, 2.5e-3];
+    let entering = product(&feeds, &(0..currents.len()).collect::<Vec<_>>(), |i, r| {
+        if r == region { currents[i] } else { 0.0 }
+    });
+    let found = solved
+        .potentials(&feeds.nodes, &entering)
+        .expect("potentials");
+    let sides = Sides {
+        solved: &solved,
+        found: &found,
+        low: &low,
+        high: &high,
+    };
+    let mut ref_drops = mk_drops(groups.len());
+    ref_drops
+        .add(&sides, &run_rows, &inside, &of)
+        .expect("unchunked Drops::add");
+
+    let dedup = solved.deduplicate_columns(&feeds.nodes, currents.len(), |n, c| entering[n][c]);
+    for chunk_w in [1usize, 2] {
+        let mut got = mk_drops(groups.len());
+        let mut batch = DropsBatch::new(inside.len());
+        solved
+            .solve_chunks(
+                &dedup,
+                Some(chunk_w),
+                |k_range, pot_chunk| -> Result<(), Refused> {
+                    let count = k_range.len();
+                    let mut spreads = Vec::with_capacity(inside.len() * count);
+                    let mut each = Vec::new();
+                    for run in &run_rows {
+                        for local in 0..count {
+                            each.clear();
+                            for &r in *run {
+                                each.push(low[r].iter().fold(0.0, |s, &(n, v)| {
+                                    s + v * solved.potential_in_chunk(pot_chunk, n, local)
+                                }));
+                            }
+                            for &r in *run {
+                                each.push(high[r].iter().fold(0.0, |s, &(n, v)| {
+                                    s + v * solved.potential_in_chunk(pot_chunk, n, local)
+                                }));
+                            }
+                            spreads.push((extreme(&each, true) - extreme(&each, false)) * 1e3);
+                        }
+                    }
+                    batch.push(&mut got, &inside, &spreads, count, &of)?;
+                    Ok(())
+                },
+            )
+            .expect("chunked drops");
+        batch.finish(&mut got, &inside, &of);
+        assert_eq!(got.most, ref_drops.most, "chunk_w={chunk_w}");
+        assert_eq!(got.by, ref_drops.by, "chunk_w={chunk_w}");
+        assert_eq!(got.namings, ref_drops.namings, "chunk_w={chunk_w}");
+        let z_g = got.names.zero();
+        let z_r = ref_drops.names.zero();
+        assert_eq!(z_g.to_bits(), z_r.to_bits(), "chunk_w={chunk_w}");
+        for i in 0..groups.len() {
+            assert_eq!(
+                got.names.named(i, z_g, false),
+                ref_drops.names.named(i, z_r, false),
+                "chunk_w={chunk_w} run={i}"
+            );
+        }
+    }
+}
+
+/// Chunked `measure_poly_entering_with_options` (forced `B = 1` and `B = 2`
+/// across 5 distinct states) matches unchunked bit-for-bit, `-0.0` from
+/// `exact_dot` is preserved in sparse RHS deduplication keys, and
+/// `exactly_sparse` / `left_out_on` fall back on non-finite omitted regions.
+#[test]
+fn poly_chunked_parity_neg_zero_dedup_and_non_finite_fallbacks() {
+    // 1. Forced B = 1 and B = 2 bit-for-bit parity on 5 distinct states.
+    let (cell, region) = run(true);
+    let tech = Tech::new(gf180()).expect("gf180");
+    let rules = rules_of(&tech, &cell);
+    let states: Vec<Entering> = [1.0, 1.2, 0.8, 1.5, 1.0 + 1e-8]
+        .iter()
+        .enumerate()
+        .map(|(i, scale)| at(&format!("s{i}"), &[(region, scale * MA)]))
+        .collect();
+    let baseline = measure_poly_entering_with_options(
+        &cell,
+        &[],
+        &rules,
+        &tech,
+        &states,
+        SHEETS,
+        1.0,
+        3.0,
+        NetworkBudgets::streaming(),
+        SolveOptions::default(),
+    )
+    .expect("baseline");
+    for b in [1usize, 2] {
+        let got = measure_poly_entering_with_options(
+            &cell,
+            &[],
+            &rules,
+            &tech,
+            &states,
+            SHEETS,
+            1.0,
+            3.0,
+            NetworkBudgets::streaming(),
+            SolveOptions {
+                solve_chunk: Some(b),
+                response_tile: None,
+            },
+        )
+        .expect("chunked");
+        assert_eq!(got, baseline, "B={b} must match bit-for-bit");
+    }
+
+    // 2. `-0.0` from `exact_dot` (tiny negative subnormal product underflowing
+    //    to `-0.0`) stays distinct from `+0.0` in sparse RHS deduplication keys.
+    let neg_zero = em_network::figures::exact_dot(&[(0.5, -f64::from_bits(1))]);
+    assert_eq!(neg_zero.to_bits(), (-0.0f64).to_bits());
+    let net_2 = Network {
+        net: "a".to_string(),
+        nodes: 2,
+        a: vec![0],
+        b: vec![1],
+        ..Default::default()
+    };
+    let solved = Solved::of(&net_2, &[0, 1], &[true, true], &[1], &[1.0]).expect("solved");
+    let dedup = solved.deduplicate_columns(&[0], 3, |_, c| match c {
+        0 => 0.0,
+        1 => neg_zero,
+        _ => 0.0,
+    });
+    assert_eq!(dedup.kept, [0, 1]);
+    assert_eq!(dedup.inverse, [0, 1, 0]);
+
+    // 3. `exactly_sparse` returns `None` on a non-finite value at an omitted
+    //    region or a non-finite stored share; `left_out_on` falls back to
+    //    `0.0 * non_finite -> NaN` on an omitted region.
+    assert_eq!(
+        exactly_sparse(&[(0, 1.0)], &[2.0, f64::INFINITY], false),
+        None
+    );
+    assert_eq!(exactly_sparse(&[(0, f64::NAN)], &[2.0, 3.0], true), None);
+    assert_eq!(exactly_sparse(&[(0, 0.5)], &[2.0, 3.0], true), Some(1.0));
+    let feeds = Feeds::from_dense(
+        vec![0, 1],
+        vec![10, 11],
+        vec![vec![1.0, 0.0], vec![0.0, 1.0]],
+    );
+    let mut state = at("on", &[]);
+    state.left_out = [(10, vec![1e-12]), (11, vec![f64::INFINITY])]
+        .into_iter()
+        .collect();
+    let out = left_out_on(&feeds, &[0, 1], &[0], &[state]);
+    assert!(
+        out[0][0].is_nan(),
+        "0.0 * inf on omitted region must be NaN: {:?}",
+        out[0][0]
+    );
+    assert_eq!(out[1][0], f64::INFINITY);
 }
