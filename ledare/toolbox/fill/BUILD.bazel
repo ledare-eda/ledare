@@ -1,26 +1,336 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
+load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
 load("//LICENSES:lint.bzl", "license_check")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load(":fill_config_test.bzl", "pdk_fill_tool_config")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//visibility:public"],
+    default_visibility = ["//ledare:internal"],
 )
 
-exports_files(["defs.bzl"])
+exports_files(
+    ["defs.bzl"],
+    visibility = ["//visibility:public"],
+)
 
-# Public toolbox aliases for Ledare's fill and mirrored-fill executables.
-# Exporting them here keeps `//ledare/layout/fill:*` inside `//ledare:internal`
-# without changing executable paths.
-alias(
+# Configuration schema for Ledare's fill tool (`pdk_fill`): the PDK's fill
+# generator (KLayout script or Magic fill style), with paths relative to
+# `PDK_ROOT`. Reuses `ledare.KlayoutFill` and `ledare.MagicFill` from
+# `pdk.proto` until the descriptor is stripped.
+proto_library(
+    name = "config_proto",
+    srcs = ["config.proto"],
+    visibility = ["//visibility:public"],
+    deps = ["//ledare/pdk:pdk_proto"],
+)
+
+buffa_rust_library(
+    name = "config_rust_proto",
+    proto = ":config_proto",
+    deps = ["//ledare/pdk:pdk_rust_proto"],
+)
+
+# Each block's own fill, from its PDK's generator (`FillConfig`), and the marks
+# that keep a chip's fill off it (fill.rs, mirrored.rs), each placement of a
+# block's pruned under its placers' metal (pruned.rs): a drawn GDS filled
+# through the crate `gds` and the PDKs' generators, which the crate `eda` runs.
+# `:fill_program` runs it as the layout's fill action.
+rust_library(
+    name = "fill_rust",
+    srcs = [
+        "fill.rs",
+        "fill_tests.rs",
+        "mirrored.rs",
+        "mirrored_tests.rs",
+        "pruned.rs",
+        "pruned_tests.rs",
+        "region_rects.rs",
+        "region_rects_tests.rs",
+    ],
+    crate_name = "fill",
+    crate_root = "fill.rs",
+    edition = RUST_EDITION,
+    deps = [
+        ":config_rust_proto",
+        "//ledare:literals_rust",
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:eda_rust",
+        "//ledare/layout/fill:fill_mirrored_rust_proto",
+        "//ledare/layout/fill:fill_removed_rust_proto",
+        "//ledare/layout/gds",
+        "//ledare/pdk:pdk_rust_proto",
+        "//third_party/gdstk:gdsii",
+        "//third_party/gdstk:repetition",
+        "@crates//:sha2",
+    ],
+)
+
+rust_test(
+    name = "fill_rust_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":fill_rust",
+    edition = RUST_EDITION,
+    deps = ["@crates//:buffa"],
+)
+
+# The layout's fill action (ledare/layout/layout.bzl): the PDK's fill of a
+# drawn layout. Its action passes the PDK's manifest, tool configuration
+# (`FillConfig`), and fill files as inputs.
+rust_binary(
     name = "fill_program",
-    actual = "//ledare/layout/fill:fill_program",
+    srcs = ["fill_main.rs"],
+    edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":config_rust_proto",
+        ":fill_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:eda_rust",
+        "//ledare/pdk:manifest_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+    ],
 )
 
-alias(
-    name = "fill_mirrored_program",
-    actual = "//ledare/layout/fill:fill_mirrored_program",
+# The program's arguments, each read as the system gave it, and its refusal of
+# invalid `FillConfig` paths before touching GDS.
+rust_test(
+    name = "fill_program_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":fill_program",
+    data = [":fill_program"],
+    edition = RUST_EDITION,
+    env = {
+        "FILL_PROGRAM": "$(rlocationpath :fill_program)",
+    },
+    deps = ["@rules_rust//rust/runfiles"],
 )
+
+# Separate build action (`LedareFillMirrored`, ledare/layout/layout.bzl) that
+# counts the top cell's own fill polygons mirrored across the middle against
+# across the axis alone, consumed only by sign-off so a failure can never block
+# writing the filled GDS or running extraction, DRC or LVS.
+rust_binary(
+    name = "fill_mirrored_program",
+    srcs = ["fill_mirrored_main.rs"],
+    edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":config_rust_proto",
+        ":fill_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:eda_rust",
+        "//ledare/layout/fill:fill_mirrored_rust_proto",
+        "//ledare/pdk:manifest_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "fill_mirrored_program_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":fill_mirrored_program",
+    data = [":fill_mirrored_program"],
+    edition = RUST_EDITION,
+    env = {
+        "FILL_MIRRORED_PROGRAM": "$(rlocationpath :fill_mirrored_program)",
+    },
+    deps = ["@rules_rust//rust/runfiles"],
+)
+
+# What the fill's tests on the PDKs' own generators share
+# (fill_testing.rs): fixtures drawn and filled by `:fill_program`, run as the
+# layout's fill action runs it, read back by the crate `gds`.
+rust_library(
+    name = "fill_testing_rust",
+    testonly = True,
+    srcs = ["fill_testing.rs"],
+    crate_name = "fill_testing",
+    edition = RUST_EDITION,
+    deps = [
+        ":config_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/fill:fill_mirrored_rust_proto",
+        "//ledare/layout/fill:fill_removed_rust_proto",
+        "//ledare/layout/gds",
+        "//ledare/layout/gds:gdstk_held",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Exposes each built-in PDK's `FillConfig` via `PdkInfo.fill.config` (not a
+# hard-coded label) for the agreement test and generator tests.
+[
+    pdk_fill_tool_config(
+        name = pdk + "_fill_tool_config",
+        testonly = True,
+        pdk = PDK_TARGETS[pdk].pdk,
+    )
+    for pdk in PDKS
+]
+
+# Holds each built-in PDK's `PdkInfo.fill.config` (`FillConfig`) equal to the
+# still-retained `Pdk.verification.fill` generator fields, validates its path
+# relative to `PDK_ROOT`, and verifies the referenced file exists under
+# `PDK_ROOT` in `PdkInfo.fill.files`.
+rust_test(
+    name = "fill_config_agreement_test",
+    size = "small",
+    srcs = ["fill_config_agreement_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        target
+        for pdk in PDKS
+        for target in (
+            PDK_TARGETS[pdk].descriptor_binpb,
+            PDK_TARGETS[pdk].runfiles_manifest,
+            ":" + pdk + "_fill_tool_config",
+        )
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "PDKS": ",".join(sorted(PDKS)),
+    } | {
+        pdk.upper() + "_DESCRIPTOR": "$(rlocationpath %s)" % PDK_TARGETS[pdk].descriptor_binpb
+        for pdk in PDKS
+    } | {
+        pdk.upper() + "_FILL_CONFIG": "$(rlocationpath :%s_fill_tool_config)" % pdk
+        for pdk in PDKS
+    } | {
+        pdk.upper() + "_MANIFEST": "$(rlocationpath %s)" % PDK_TARGETS[pdk].runfiles_manifest
+        for pdk in PDKS
+    },
+    deps = [
+        ":config_rust_proto",
+        ":fill_rust",
+        "//ledare/pdk:manifest_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# The runfiles that a test of the fill on a PDK's own generator runs and
+# reads, by the names that fill_testing.rs reads them by.
+_FILL_TEST_DATA = [
+    ":fill_mirrored_program",
+    ":fill_program",
+    "//third_party/klayout:strmrun",
+    "//third_party/magic",
+]
+
+# A block's fill by each PDK's own generator, on small fixtures: its ring,
+# marks, mirrored fill, the boundaries that a mirrored fill's
+# images would hide, a parent's, and a placed block's under its placers'
+# metal (fill_generators_test.rs). Small: 13 s on either PDK.
+[
+    rust_test(
+        name = "fill_generators_test_" + pdk,
+        size = "small",
+        srcs = ["fill_generators_test.rs"],
+        # One thread, as every test uses one CPU unless it declares more
+        # (decisions/netlists_and_simulation.md).
+        args = ["--test-threads=1"],
+        data = _FILL_TEST_DATA + [
+            ":" + pdk + "_fill_tool_config",
+            PDK_TARGETS[pdk].descriptor_binpb,
+            PDK_TARGETS[pdk].fill_files,
+            PDK_TARGETS[pdk].runfiles_manifest,
+        ],
+        edition = RUST_EDITION,
+        env = {
+            "DESCRIPTOR": "$(rlocationpath %s)" % PDK_TARGETS[pdk].descriptor_binpb,
+            "FILL_CONFIG": "$(rlocationpath :%s_fill_tool_config)" % pdk,
+            "FILL_MIRRORED_PROGRAM": "$(rlocationpath :fill_mirrored_program)",
+            "FILL_PROGRAM": "$(rlocationpath :fill_program)",
+            "KLAYOUT": "$(rlocationpath //third_party/klayout:strmrun)",
+            "MAGIC": "$(rlocationpath //third_party/magic)",
+            "PDK": pdk,
+            "PDK_MANIFEST": "$(rlocationpath %s)" % PDK_TARGETS[pdk].runfiles_manifest,
+        },
+        deps = [
+            ":fill_testing_rust",
+            "//ledare/layout/gds",
+            "//ledare/pdk:pdk_rust_proto",
+        ],
+    )
+    for pdk in ("gf180mcuD", "sky130A")
+]
+
+# Each PDK's root, beside which its tech files are, as the fill's program
+# finds it, and the files of its generator that fill_pattern_test.rs reads.
+_PDK_ROOTS = {
+    "gf180mcuD": "@gf180mcu//:PDK_ROOT",
+    "sky130A": "@sky130//:PDK_ROOT",
+}
+
+_PDK_FILL_FILES = {
+    "gf180mcuD": [],
+    "sky130A": ["@sky130//:sky130A_magic"],
+}
+
+# A block's fill by each PDK's own generator, on fixtures of the test's
+# own, against the pattern of the PDK's fill rules that the rules index
+# answers as held by the generator's construction, and on gf180mcuD their
+# spaces from what a block draws: a block's fill, mirrored and not, and a
+# parent's; and on both, a placed block's fill kept the generator's distance
+# from its parent's wires (fill_pattern_test.rs). Small: 12 s on gf180mcuD,
+# 1 s on sky130A.
+[
+    rust_test(
+        name = "fill_pattern_test_" + pdk,
+        size = "small",
+        srcs = ["fill_pattern_test.rs"],
+        # One thread, as every test uses one CPU unless it declares more
+        # (decisions/netlists_and_simulation.md).
+        args = ["--test-threads=1"],
+        data = _FILL_TEST_DATA + _PDK_FILL_FILES[pdk] + [
+            ":" + pdk + "_fill_tool_config",
+            PDK_TARGETS[pdk].descriptor_binpb,
+            PDK_TARGETS[pdk].fill_files,
+            PDK_TARGETS[pdk].runfiles_manifest,
+            _PDK_ROOTS[pdk],
+        ],
+        edition = RUST_EDITION,
+        env = {
+            "DESCRIPTOR": "$(rlocationpath %s)" % PDK_TARGETS[pdk].descriptor_binpb,
+            "FILL_CONFIG": "$(rlocationpath :%s_fill_tool_config)" % pdk,
+            "FILL_PROGRAM": "$(rlocationpath :fill_program)",
+            "KLAYOUT": "$(rlocationpath //third_party/klayout:strmrun)",
+            "MAGIC": "$(rlocationpath //third_party/magic)",
+            "PDK": pdk,
+            "PDK_MANIFEST": "$(rlocationpath %s)" % PDK_TARGETS[pdk].runfiles_manifest,
+            "PDK_ROOT": "$(rlocationpath %s)" % _PDK_ROOTS[pdk],
+        },
+        # The spaces' tests run on gf180mcuD alone: SkyWater states no
+        # space of its fill's from other layers.
+        rustc_flags = ["--cfg=fill_spaces"] if pdk == "gf180mcuD" else [],
+        deps = [
+            ":config_rust_proto",
+            ":fill_testing_rust",
+            "//ledare/layout/gds",
+            "//ledare/layout/gds:gdstk_held",
+            "//ledare/pdk:pdk_rust_proto",
+        ],
+    )
+    for pdk in ("gf180mcuD", "sky130A")
+]
 
 license_check(name = "license_query")

@@ -47,6 +47,7 @@ exports_files(
         "gf180mcuD.txtpb",
         "gf180mcuD_cell_devices.txtpb",
         "gf180mcuD_estimates.txtpb",
+        "gf180mcuD_fill.txtpb",
         "gf180mcuD_lvs.txtpb",
         "gf180mcuD_signoff.txtpb",
     ],
@@ -345,8 +346,17 @@ netgen_lvs(
     ],
 )
 
+binary_proto(
+    name = "gf180mcuD_fill_binpb",
+    src = "gf180mcuD_fill.txtpb",
+    out = "gf180mcuD_fill.binpb",
+    message = "ledare.toolbox.fill.FillConfig",
+    proto = "//ledare/toolbox/fill:config_proto",
+)
+
 pdk_fill(
     name = "fill",
+    config = ":gf180mcuD_fill_binpb",
     files = [
         "@gf180mcu//:PDK_ROOT",
         "@gf180mcu//:gf180mcuD_klayout_fill",

@@ -10,9 +10,10 @@
 //! judge the file that the program wrote with their own code, not the
 //! program's.
 //!
-//! The program, the PDK's generators and its descriptor are runfiles that
-//! the test's environment names: `FILL_PROGRAM`, `KLAYOUT`, `MAGIC` and
-//! `DESCRIPTOR`, and `PDK` the PDK's name.
+//! The program, the PDK's generators, its fill tool configuration and its
+//! descriptor are runfiles that the test's environment names: `FILL_PROGRAM`,
+//! `FILL_CONFIG`, `KLAYOUT`, `MAGIC` and `DESCRIPTOR`, and `PDK` the PDK's
+//! name.
 //!
 //! Each placement of a drawn cell names its instance `X<k>`, `k` its index
 //! among its placer's placements, as Ledare's GDS writer names an instance
@@ -26,6 +27,7 @@ use std::process::Command;
 use buffa::Message;
 use cell_rust_proto::ledare::{Geometry, Library as Cells, Placement, cell};
 use circuit_rust_proto::ledare::{Intent, Module, Netlist, Package, SymmetryPair, intent, module};
+use config_rust_proto::ledare::toolbox::fill::FillConfig;
 use fill_mirrored_rust_proto::ledare::fill::FillMirrored;
 use fill_removed_rust_proto::ledare::fill::FillRemoved;
 use gds::{Boundary, Element, ElementKind, Library, Point, Property, Reference, Structure};
@@ -83,6 +85,13 @@ pub fn pdk_name() -> String {
 pub fn descriptor() -> Pdk {
     let bytes = std::fs::read(runfile("DESCRIPTOR")).expect("the descriptor");
     Pdk::decode_from_slice(&bytes).expect("the descriptor decodes")
+}
+
+/// The PDK's fill tool configuration (`FillConfig`).
+#[must_use]
+pub fn fill_config() -> FillConfig {
+    let bytes = std::fs::read(runfile("FILL_CONFIG")).expect("the fill config");
+    FillConfig::decode_from_slice(&bytes).expect("the fill config decodes")
 }
 
 /// The PDK's layer of `name`, as GDS numbers it.
@@ -316,6 +325,7 @@ pub fn filled_with(
             "--pdk-manifest={}",
             runfile("PDK_MANIFEST").display()
         ))
+        .arg(format!("--config={}", runfile("FILL_CONFIG").display()))
         .arg(format!("--klayout={}", runfile("KLAYOUT").display()))
         .arg(format!("--magic={}", runfile("MAGIC").display()))
         .arg(format!("--gds={}", at.join("out.gds").display()))
@@ -420,6 +430,7 @@ pub fn filled_and_counted(
             "--pdk-manifest={}",
             runfile("PDK_MANIFEST").display()
         ))
+        .arg(format!("--config={}", runfile("FILL_CONFIG").display()))
         .arg(format!("--klayout={}", runfile("KLAYOUT").display()))
         .arg(format!("--magic={}", runfile("MAGIC").display()))
         .arg(format!("--gds={}", at.join("out.gds").display()))
@@ -505,6 +516,7 @@ pub fn filled_and_counted(
             "--pdk-manifest={}",
             runfile("PDK_MANIFEST").display()
         ))
+        .arg(format!("--config={}", runfile("FILL_CONFIG").display()))
         .arg(format!("--klayout={}", klayout.display()))
         .arg(format!("--magic={}", magic.display()))
         .arg(format!(

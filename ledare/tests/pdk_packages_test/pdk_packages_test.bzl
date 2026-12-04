@@ -987,7 +987,12 @@ def _pdk_layout_tools_agreement_impl(ctx):
             _check_exec_executable(errors, "fill.tools[magic]", fill.tools["magic"], ctx.executable._expected_magic)
         fill_files = sorted({f.short_path: True for f in fill.files.to_list()}.keys())
         _check_eq(errors, "fill.files", expected_fill_files, fill_files)
-        _check_eq(errors, "fill.config", [], [f.short_path for f in fill.config.to_list()])
+        _check_eq(
+            errors,
+            "fill.config",
+            [ctx.file.expected_fill_config.short_path],
+            [f.short_path for f in fill.config.to_list()],
+        )
         for path in fill_files:
             if path in forbidden_paths:
                 errors.append("fill.files carries forbidden %s (%s)" % (forbidden_paths[path], path))
@@ -1001,6 +1006,8 @@ pdk_layout_tools_agreement_test = analysistest.make(
         # The extraction tool's configuration, its one `config` file.
         "expected_extraction_config": attr.label(allow_single_file = True, mandatory = True),
         "expected_extraction_files": attr.label_list(allow_files = True, mandatory = True),
+        # The fill tool's configuration, its one `config` file.
+        "expected_fill_config": attr.label(allow_single_file = True, mandatory = True),
         "expected_fill_files": attr.label_list(allow_files = True, mandatory = True),
         # The LVS tool's configuration, its one `config` file.
         "expected_lvs_config": attr.label(allow_single_file = True, mandatory = True),
@@ -1012,12 +1019,12 @@ pdk_layout_tools_agreement_test = analysistest.make(
         ),
         "_expected_fill": attr.label(
             cfg = "exec",
-            default = "//ledare/layout/fill:fill_program",
+            default = "//ledare/toolbox/fill:fill_program",
             executable = True,
         ),
         "_expected_fill_mirrored": attr.label(
             cfg = "exec",
-            default = "//ledare/layout/fill:fill_mirrored_program",
+            default = "//ledare/toolbox/fill:fill_mirrored_program",
             executable = True,
         ),
         "_expected_klayout": attr.label(
@@ -1104,7 +1111,7 @@ layout_tool_action_test = analysistest.make(
     _layout_tool_action_impl,
     attrs = {
         # Flags whose value is a file's path, each the file of its target:
-        # extraction's and LVS's `--config`.
+        # extraction's, LVS's, and fill's `--config`.
         "expected_file_flags": attr.string_keyed_label_dict(allow_files = True),
         "expected_inputs": attr.label_list(allow_files = True),
         "expected_program": attr.label(cfg = "exec", executable = True, mandatory = True),

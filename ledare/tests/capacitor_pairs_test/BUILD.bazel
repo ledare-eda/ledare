@@ -191,7 +191,7 @@ py_test(
     size = "small",
     srcs = ["count_failure_test.py"],
     args = [
-        "--fill-mirrored-program=$(rlocationpath //ledare/layout/fill:fill_mirrored_program)",
+        "--fill-mirrored-program=$(rlocationpath //ledare/toolbox/fill:fill_mirrored_program)",
         "--signoff-report-program=$(rlocationpath //ledare/signoff:report)",
         "--judge=$(rlocationpath //ledare/signoff/judge)",
         "--reading=$(rlocationpath //ledare/signoff/reading_tests:reading)",
@@ -208,6 +208,10 @@ py_test(
             "--cells=%s=$(rlocationpath :one_frame_%s_cells.binpb)" % (pdk, pdk),
             "--circuit=%s=$(rlocationpath :one_frame_%s_circuit.binpb)" % (pdk, pdk),
             "--fill-removed=%s=$(rlocationpath :one_frame_%s_fill_removed)" % (pdk, pdk),
+            "--fill-config=%s=$(rlocationpath %s)" % (
+                pdk,
+                PDK_TARGETS[pdk].fill_config,
+            ),
             "--answers=%s=$(rlocationpath %s)" % (
                 pdk,
                 pdk_answers_target(pdk, "signoff"),
@@ -225,12 +229,12 @@ py_test(
     ],
     data = [
         ":one_frame_signoff_table_arguments",
-        "//ledare/layout/fill:fill_mirrored_program",
         "//ledare/signoff:report",
         "//ledare/signoff/judge",
         "//ledare/signoff/reading_tests:reading",
         "//ledare/signoff/table:signoff_data",
         "//ledare/signoff/table:signoff_table",
+        "//ledare/toolbox/fill:fill_mirrored_program",
         "//ledare/view/signoff:signoff_view",
     ] + [
         target
@@ -242,6 +246,7 @@ py_test(
             ":one_frame_%s_gds_files" % pdk,
             ":one_frame_%s_signoff_arguments" % pdk,
             PDK_TARGETS[pdk].descriptor_binpb,
+            PDK_TARGETS[pdk].fill_config,
             PDK_TARGETS[pdk].model_bins_binpb,
             pdk_answers_target(pdk, "signoff"),
             PDK_TARGETS[pdk].signoff_binpb,

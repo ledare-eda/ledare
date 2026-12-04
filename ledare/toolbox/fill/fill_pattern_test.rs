@@ -85,12 +85,13 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::OnceLock;
 
+use config_rust_proto::ledare::toolbox::fill::fill_config::Generator;
 use fill_testing::{
-    Box4, Drawn, Plan, Rect, cell, descriptor, filled, gds_layer, holder, nm, nm_box, runfile,
+    Box4, Drawn, Plan, Rect, cell, descriptor, fill_config, filled, gds_layer, holder, nm, nm_box,
+    runfile,
 };
 use gds::{ElementKind, Library, Reference};
 use pdk_rust_proto::ledare::Pdk;
-use pdk_rust_proto::ledare::fill::Generator;
 
 /// A box in µm, x0, y0, x1, y1.
 type Um4 = (f64, f64, f64, f64);
@@ -531,7 +532,8 @@ fn slots(lines: &[&str]) -> Option<[i64; 8]> {
 fn magic_passes(pdk: &Pdk) -> &'static BTreeMap<String, Vec<Pass>> {
     static PASSES: OnceLock<BTreeMap<String, Vec<Pass>>> = OnceLock::new();
     PASSES.get_or_init(|| {
-        let Some(Generator::Magic(magic)) = &pdk.verification.fill.generator else {
+        let config = fill_config();
+        let Some(Generator::Magic(magic)) = &config.generator else {
             panic!("{} fills by no Magic style", pdk.name);
         };
         let root = runfile("PDK_ROOT");
@@ -1376,9 +1378,9 @@ mod pruned {
     /// corner, else along each axis, as Magic grows a shape. On gf180mcuD,
     /// 2 µm (DM.3) and 1 µm (DM.4 to DM.7), as DRC measures; on sky130A, 3
     /// µm from both, as the coarser passes that Ledare keeps keep from the
-    /// layers beside (the descriptor's `MagicFill`), along each axis.
-    fn distances(pdk: &Pdk) -> (i64, i64, bool) {
-        match pdk.verification.fill.generator {
+    /// layers beside (`FillConfig`'s `MagicFill`), along each axis.
+    fn distances(_pdk: &Pdk) -> (i64, i64, bool) {
+        match fill_config().generator {
             Some(Generator::Klayout(_)) => (2000, 1000, true),
             _ => (3000, 3000, false),
         }

@@ -27,8 +27,8 @@ rust_library(
     crate_name = "gdstk_gdsii",
     edition = RUST_EDITION,
     visibility = [
-        "//ledare/layout/fill:__pkg__",
         "//ledare/layout/gds:__pkg__",
+        "//ledare/toolbox/fill:__pkg__",
     ],
 )
 
@@ -38,8 +38,8 @@ rust_library(
     crate_name = "gdstk_repetition",
     edition = RUST_EDITION,
     visibility = [
-        "//ledare/layout/fill:__pkg__",
         "//ledare/layout/model:__pkg__",
+        "//ledare/toolbox/fill:__pkg__",
     ],
 )
 

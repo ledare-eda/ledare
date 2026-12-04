@@ -677,7 +677,7 @@ const NESTED: (f64, f64, f64, f64) = BOX;
 
 /// How far the PDK's generator keeps its metal fill from a shape on the
 /// same metal, in nm: on gf180mcuD 2 µm (DM.3), on sky130A 3 µm, as Ledare
-/// keeps the style's coarser passes (the descriptor's `MagicFill`).
+/// keeps the style's coarser passes (`FillConfig.magic`).
 fn reach() -> i64 {
     if fill_testing::pdk_name() == "gf180mcuD" {
         2000

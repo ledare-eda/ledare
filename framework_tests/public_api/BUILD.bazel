@@ -181,8 +181,8 @@ channel_pool(
     testonly = True,
 )
 
-# Exercises public visibility of the layout toolbox macros and LVS config
-# schema from outside `//ledare:internal`.
+# Exercises public visibility of the layout toolbox macros and config schemas
+# from outside `//ledare:internal`.
 magic_extraction(
     name = "public_magic_extraction",
     testonly = True,
@@ -198,6 +198,7 @@ netgen_lvs(
 pdk_fill(
     name = "public_pdk_fill",
     testonly = True,
+    config = "//pdks/gf180mcuD:gf180mcuD_fill_binpb",
 )
 
 build_test(
@@ -210,6 +211,7 @@ build_test(
         ":public_netgen_lvs",
         ":public_pdk_fill",
         ":public_signoff_tool",
+        "//ledare/toolbox/fill:config_proto",
         "//ledare/toolbox/lvs:config_proto",
     ],
 )

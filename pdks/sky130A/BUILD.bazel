@@ -49,6 +49,7 @@ exports_files(
         "sky130A.txtpb",
         "sky130A_cell_devices.txtpb",
         "sky130A_estimates.txtpb",
+        "sky130A_fill.txtpb",
         "sky130A_lvs.txtpb",
         "sky130A_signoff.txtpb",
     ],
@@ -365,8 +366,17 @@ netgen_lvs(
     ],
 )
 
+binary_proto(
+    name = "sky130A_fill_binpb",
+    src = "sky130A_fill.txtpb",
+    out = "sky130A_fill.binpb",
+    message = "ledare.toolbox.fill.FillConfig",
+    proto = "//ledare/toolbox/fill:config_proto",
+)
+
 pdk_fill(
     name = "fill",
+    config = ":sky130A_fill_binpb",
     files = [
         "@sky130//:PDK_ROOT",
         "@sky130//:sky130A_magic",
