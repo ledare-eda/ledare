@@ -486,26 +486,27 @@ descriptor hazard misplaced in `<pdk>_signoff.txtpb` — live in
 error that names a PDK's file names its textproto, which a human edits. Each
 `binary_proto` action passes only its own `proto_library`'s transitive
 descriptor sets (`pdk_proto` alone for descriptors), so that an edit of
-signoff.proto reruns no descriptor's compile. The textprotos are private to
-ledare/pdk (`exports_files(..., visibility = ["//visibility:private"])`), as
-Bazel 9 exports to every package a source file that a rule names, so that a
-target elsewhere that names one fails with a visibility error, and in the
-package only the compiles read them: an aquery finds no other action with one
-among its inputs or runfiles (commit 333a32fbf). A block's parameters and
-requirements reach its programs written again by an action, its parameters also
-where the block merges no values (blocks.md, "`ledare_block` states a block's
-loading-time facts, ..."), as textprotos, the format of every block's built
-parameters; the other textprotos are goldens, qualification tables and fixtures,
-each read by a few tests, and sweeps' inputs, which `bazel run` reads.
-*Rejected:* the textprotos in the runfiles, as they were (an edit of a comment
-reran every program that loads them); protoc's `--encode` (its errors name the
-file as `input`, `input:3:9`); a Python compiler per message (Python on the
-build path, and duplicated textproto compilation beside
-`//tools/proto:binary_proto`); the textprotos visible, as Bazel exports them by
-default (a target elsewhere could read one again, and rerun on every comment,
-without a word); a block's built parameters compiled too (every reader of a
-block's parameters, the merge, the sweeps and the tools that print them, reads
-them as text, and writing a block's file again spares as much).
+signoff.proto reruns no descriptor's compile. The descriptor and sign-off
+textprotos are private to their PDK's package, `pdks/<pdk>`
+(`exports_files(..., visibility = ["//visibility:private"])`), as Bazel 9
+exports to every package a source file that a rule names, so that a target
+elsewhere that names one fails with a visibility error, and in the package only
+the compiles read them: an aquery finds no other action with one among its
+inputs or runfiles (commit 333a32fbf). A block's parameters and requirements
+reach its programs written again by an action, its parameters also where the
+block merges no values (blocks.md, "`ledare_block` states a block's loading-time
+facts, ..."), as textprotos, the format of every block's built parameters; the
+other textprotos are goldens, qualification tables and fixtures, each read by a
+few tests, and sweeps' inputs, which `bazel run` reads. *Rejected:* the
+textprotos in the runfiles, as they were (an edit of a comment reran every
+program that loads them); protoc's `--encode` (its errors name the file as
+`input`, `input:3:9`); a Python compiler per message (Python on the build path,
+and duplicated textproto compilation beside `//tools/proto:binary_proto`); the
+textprotos visible, as Bazel exports them by default (a target elsewhere could
+read one again, and rerun on every comment, without a word); a block's built
+parameters compiled too (every reader of a block's parameters, the merge, the
+sweeps and the tools that print them, reads them as text, and writing a block's
+file again spares as much).
 
 **The devices that ngspice builds of each subcircuit cell are a file of their
 own per PDK, `<pdk>_cell_devices.txtpb`, of a message of their own

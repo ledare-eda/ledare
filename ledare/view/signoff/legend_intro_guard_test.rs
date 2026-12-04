@@ -26,7 +26,7 @@ the row says where a tolerance or the block's own figure still holds it. Not lis
 checks, as pads, ESD and the seal ring, and what the PDK can't support in the block. More in `docs/writing_a_block.md`, \"Sign-off tables\".";
 
 const EXPECTED_ESTIMATES_INTRO: &str = "A line against Ledare's estimate, rough or not, is held to a \
-figure that Ledare chose where the PDK publishes none (the PDK's estimates file), and \
+figure recorded in Ledare's estimates file for that PDK, where the PDK publishes none, and \
 is not the foundry's sign-off; one against the block's own figure, to the figure that its \
 exceptions file gives in the estimate's place.";
 

@@ -25,7 +25,7 @@ from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.signoff.hazards import hazards
 
-# Every PDK descriptor in ledare/pdk.
+# The PDKs covered by these descriptor tests.
 _PDKS = ("gf180mcuD", "sky130A")
 
 # The layers that layouts use on every PDK (see `Layer` in pdk.proto).
