@@ -1917,8 +1917,8 @@ One `exclude_fill` statement over passive rows draws one exclusion, a single
 bounding box, over its rows. A statement that names a row of capacitor units
 must name every row that holds a unit of the same capacitor (the capacitor is
 one member, whole), so all of a capacitor's units stand under one exclusion. On
-gf180mcuD, DRC limits a merged NDMY shape to at most DE.3's area, 15,000 µm²,
-which the single exclusion over a large capacitor's rows exceeds.
+gf180mcuD, `finish` and DRC limit a merged NDMY shape to at most DE.3's area,
+15,000 µm², which the single exclusion over a large capacitor's rows exceeds.
 
 A block that a parent places states its own areas. A statement naming placed
 blocks alone merges their areas where the PDK asks areas nearer each other than
@@ -1934,8 +1934,16 @@ further into a block or that names a block that states no area, as a block drawn
 elsewhere, and holds the fill exclusion that the cell and its blocks draw,
 merged, the blocks', the boxes and its own devices', to the space, notches
 within one piece included: a box near the cell's own MIM's NDMY is refused, and
-a statement that names the MIM too joins them. A block drawn elsewhere's own
-exclusion is the block's DRC's to hold, at sign-off.
+a statement that names the MIM too joins them. Where the PDK caps the area of
+one merged fill exclusion (GF180MCU's DE.3, 15,000 µm²; SKY130 has no such
+limit), `finish` also merges every shape of the exclusion's layer across the
+finished cell — the cell's own units' and statements' boxes, and placed blocks'
+and subcells' at any depth, joining shapes that overlap, abut or meet at a
+corner — and refuses each piece whose merged area (excluding holes) exceeds the
+limit, naming the rule, the area against the limit, the statements whose boxes
+are in the piece and the placed cells by their paths. A block drawn elsewhere
+has no shapes for `finish` to read, so its own exclusion is the block's DRC's to
+hold, at sign-off.
 
 #### For an integrator
 
@@ -1979,12 +1987,13 @@ keeps its shapes from those edges (see
 [Cells that abut their neighbours](#cells-that-abut-their-neighbours)), every
 schematic device is drawn with all its fingers, every instance is placed, shapes
 and placements are on the PDK's grid, the fill exclusions cover the bottom
-plates and the stated areas alone and no parent's shape stands over a block's
-own fill (see [Fill](#fill)), and that the shapes connect as their nets say: a
-short names both nets and where they touch, an open names the net and its
-pieces, and taps of two nets in one n-well or in the substrate short the nets
-through it. Blocks placed in the cell are checked with it, their own nets named
-by their path (`X1/n3`). These checks take milliseconds; DRC and LVS
+plates and the stated areas alone, keep their space and stay within the PDK's
+largest merged exclusion area, and no parent's shape stands over a block's own
+fill (see [Fill](#fill)), and that the shapes connect as their nets say: a short
+names both nets and where they touch, an open names the net and its pieces, and
+taps of two nets in one n-well or in the substrate short the nets through it.
+Blocks placed in the cell are checked with it, their own nets named by their
+path (`X1/n3`). These checks take milliseconds; DRC and LVS
 (`:<block>_<pdk>_signoff --test_filter=drc`, `:<block>_<pdk>_lvs`) are what
 decides.
 
