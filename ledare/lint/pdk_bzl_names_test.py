@@ -105,6 +105,7 @@ class PdkBzlNamesTest(unittest.TestCase):
             '    "pdk": attr.string(doc = "gf180mcuD"),\n'
             "})\n"
             'BAD_PDK = "sky130A"\n'
+            'BAD_UPPER = "GF180MCU"\n'
             'BAD_PKG = "//pdks/other:target"\n'
             'BAD_PATH = "pdks/other/file.binpb"\n'
         )
@@ -118,9 +119,10 @@ class PdkBzlNamesTest(unittest.TestCase):
             [
                 (5, "sky130"),
                 (5, "sky130A"),
-                (6, "//pdks"),
-                (6, "pdks/"),
+                (6, "gf180mcu"),
+                (7, "//pdks"),
                 (7, "pdks/"),
+                (8, "pdks/"),
             ],
         )
 

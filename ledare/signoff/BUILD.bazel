@@ -1479,6 +1479,7 @@ rust_test(
 # The package's Rust sources, of what the pool checks share among them.
 filegroup(
     name = "rust_sources",
+    testonly = True,
     srcs = glob(["*.rs"]),
 )
 

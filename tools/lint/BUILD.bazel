@@ -299,4 +299,14 @@ py_test(
     deps = ["@rules_python//python/runfiles"],
 )
 
+# Fixture outside `ledare/` forwarding a PDK target, for `//ledare/lint`'s
+# analysis test that a non-test `ledare` target cannot reach a PDK transitively
+# through `data`.
+filegroup(
+    name = "pdk_names_outside_ledare_fixture",
+    srcs = ["//pdks/sky130A:descriptor"],
+    tags = ["manual"],
+    visibility = ["//ledare/lint:__pkg__"],
+)
+
 license_check(name = "license_query")

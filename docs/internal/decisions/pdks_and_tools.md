@@ -211,11 +211,11 @@ checked-in source file in another directory).
 
 **Ledare's non-test code names no PDK or PDK package, and only `testonly`
 targets of `ledare` may depend on a PDK package (approved by the user,
-2026-11-05; extended in proposals/pdk_packages.md, step 1 part 3).** Each PDK is
-a package of its own under `pdks/<pdk>/` (Apache-2.0) holding its descriptor,
-sign-off catalogue, cell devices, estimates, model copies, model bins, answers,
-rules index, and `ledare_pdk` target; `ledare/pdk/` holds only shared protos,
-readers, and rules, and `ledare/pdk/pdks.bzl` is removed. Neither
+2026-11-05; extended in proposals/pdk_packages.md, step 1 parts 3 and 4).** Each
+PDK is a package of its own under `pdks/<pdk>/` (Apache-2.0) holding its
+descriptor, sign-off catalogue, cell devices, estimates, model copies, model
+bins, answers, rules index, and `ledare_pdk` target; `ledare/pdk/` holds only
+shared protos, readers, and rules, and `ledare/pdk/pdks.bzl` is removed. Neither
 `ledare/listing.bzl`'s `ESTIMATES` nor `ledare/pdk/answers.bzl` lists PDK names
 or builds labels from a PDK's name (`pdk_answers` takes explicit targets). A
 PDK's facts are in its descriptor, sign-off file, estimates and rules index. The
@@ -233,29 +233,46 @@ its ledger, which its report carries (signoff.md, "The sign-off table names
 guideline checks in words in Check ..."). The `pdk_names` aspect
 (ledare/lint/pdk_names.bzl) holds both the naming and dependency rules, applied
 to every build in this repository's `.bazelrc` with its output group, as ty's
-aspect is, so that `bazel test //...` fails on a name or forbidden dependency,
-and following `deps`, so that building a binary checks its libraries. The aspect
-reads its descriptors from the label flag `//ledare/lint:pdk_descriptors`, which
-defaults to the empty `//ledare/lint:no_pdk_descriptors` (so downstream modules
-emit no actions and incur no PDK dependency without setting anything in their
-`.bazelrc`); this repository's `.bazelrc` sets it to `//pdks:descriptors`. Of a
-target in an ledare package of the main repository, but one that is `testonly`
-or a test or that `ledare_block` tags as a block's code (`block-code`): it fails
-analysis if any rule attribute depends on a target returning `PdkInfo` or in the
-PDK packages given by `//ledare/lint:pdk_descriptors`; and when descriptors are
-set, it reads a `py_library`'s or `py_binary`'s own source files in one action,
-pdk_names.py, against the PDKs' names, families, and package prefixes derived
-from the flag's descriptors, failing a rule of another kind with Python sources
-at analysis, as they would go unread. `//ledare/lint:pdk_bzl_names_test`
-enforces the same naming rule across every non-test `.bzl` file in `ledare/`
-(allowing `ledare/internal.bzl` alone to grant `//pdks/...` visibility while
-still forbidding it from naming any PDK or specific PDK package) and asserts
-that `ledare/pdk/pdks.bzl` does not exist. A docstring, a Starlark `doc = ...`
-keyword argument, another string that stands alone as a statement, or a comment
-may name a PDK, as pdk.py's example does; so may a test, a `testonly` fixture, a
-block, whose layout may differ on one PDK, and a file that the build writes from
-data, as the estimates' listings from listing.bzl's `ESTIMATES`. Its one
-trade-off: a `manual` target, which `//...` leaves out, is read only when
+aspect is, so that `bazel test //...` fails on a name or forbidden dependency.
+It follows every label attribute (`attr_aspects = ["*"]`) and carries a depset
+of reachable PDK targets (`_PdkClosureInfo`) across targets inside and outside
+`ledare/`, so a non-test target in `ledare/` fails analysis if it reaches a
+`PdkInfo` target or a target in the PDK packages given by
+`//ledare/lint:pdk_descriptors` through `data` or any other attribute, even
+through an intermediate target outside `ledare/`. Its `propagation_predicate`
+stops propagation into external repositories (which cannot depend on the main
+repository's packages), repository-defined Starlark `*_test` rules (such as
+`analysistest` wrappers whose `target_under_test` points at `manual` or
+deliberately failing fixtures), and `sessions_solve` (a `testonly` rule entered
+under per-round `//ledare/sim/sessions:which` transitions), keeping full-repo
+analysis bounded. The aspect reads its descriptors from the label flag
+`//ledare/lint:pdk_descriptors` (`cfg = "exec"`), which defaults to the empty
+`//ledare/lint:no_pdk_descriptors` (so downstream modules emit no actions and
+incur no PDK dependency without setting anything in their `.bazelrc`); this
+repository's `.bazelrc` sets it to `//pdks:descriptors`. Dependency exemptions
+apply only to targets outside `ledare/`, `testonly` targets, and `*_test` rules:
+targets tagged as block code (`block-code`) are exempt from the source scan
+alone, not from the dependency check. When descriptors are set, each non-exempt
+target in `ledare/` runs one `PdkNames` action (`ledare/lint/pdk_names.py`) that
+compares PDK names, families, and package prefixes case-insensitively across
+string literals and identifiers (outside comments) of Python (`py_library`,
+`py_binary`), Rust (`rust_library`, `rust_binary`, `rust_shared_library`,
+`rust_proc_macro`, `rust_static_library`, traversing from `crate_root` and
+skipping `#[cfg(test)]` items and out-of-line `#[cfg(test)] mod ...;` modules),
+JavaScript/MJS (`js_library`, `js_binary`, `js_run_binary`), and C/C++
+(`cc_library`, `cc_binary`, both `srcs` and `hdrs`), plus `cmd`, `cmd_bash`,
+`cmd_bat`, and `cmd_ps` of `genrule` targets; any other non-exempt rule kind
+carrying `.py`, `.rs`, `.js`, `.mjs`, or C/C++ source files fails closed at
+analysis. `//ledare/lint:pdk_bzl_names_test` enforces the same case-insensitive
+naming rule across every non-test `.bzl` file in `ledare/` (allowing
+`ledare/internal.bzl` alone to grant `//pdks/...` visibility while still
+forbidding it from naming any PDK or specific PDK package) and asserts that
+`ledare/pdk/pdks.bzl` does not exist. A docstring, a Starlark `doc = ...`
+keyword argument, a Rust `#[doc = ...]` attribute, another standalone Python
+string statement, or a comment may name a PDK, as pdk.py's example does; so may
+a test, a `testonly` fixture, a block's sources, and a file that the build
+writes from data, as the estimates' listings from listing.bzl's `ESTIMATES`. Its
+one trade-off: a `manual` target that nothing built depends on is read only when
 something builds it. Guideline check and matching-rule sets live on each PDK's
 `ledare_pdk` target (`PdkInfo.guideline_checks` and
 `PdkInfo.guideline_matching_rules`, checked against the PDKs' files by
@@ -268,7 +285,13 @@ unseen); the files that the programs reach from a few roots (rules_index.py,
 which only a test loads, is out of their reach); a check of the names in code
 against a central `pdks.bzl` list (a new PDK would still edit code for its
 data); the DRC action given the PDK's end pads' guideline (every DRC would rerun
-on an edit of the sign-off file, which only its readers load).
+on an edit of the sign-off file, which only its readers load); filename
+heuristics for skipping Rust test files in `rust_library` `srcs` (fragile and
+misses un-gated helpers compiled into production; crate-root traversal skipping
+`#[cfg(test)]` follows Rust's actual module graph); propagating `pdk_names` into
+`sessions_solve` or repo-defined `analysistest` rules (causes `pdk_names`'s
+attributes to reconfigure once per simulation round or analysis-test fixture and
+executes deliberately failing `manual` fixtures).
 
 **SKY130 and GF180MCU from the start.** Two PDKs keep the framework honest.
 GF180MCU uses the same tools but differs in voltages, metal stacks and model
