@@ -9,24 +9,23 @@ Status: proposed on 2026-12-03, based on `main` at `334c78472` (after PR #78's
 matching-report solver/memory improvements and PR #80's diagonal cross-section
 support). Revised after Sol xhigh's reviews of `98ac35ef3` (round 1),
 `a7368d5a7` (round 2), `cc6bc8ae4` (round 3), `c79cc0da7` (round 4), `6abe57979`
-(round 5), `a4c80ebac` (round 6), and `44c482497` (round 7), closing: Stage-1
-`Derive::amperes_flat` quiet-inlet skip order, exact `wave()` error precedence,
-`places[k] == None` handling, and full-scope bounded streaming `no_pin`; Stage-2
-open-channel via-grid physics and bidirectional `Π_fp == Π_raw`; Stage-3
-synchronous snapshot-round adaptive pin-`Face` refinement (order- and
-transpose-invariant, with verified 1,024-unit GF180MCU counts of `119,227`
-`top`-net / `452,091` total cells), separated geometric pin-`Face` isolation vs.
-final-root readout eligibility (including equipotential cuts covering a `Face`
-and pin), piece-local `Builder::faces()` overlap areas, emitted-edge dyadic
+(round 5), `a4c80ebac` (round 6), `44c482497` (round 7), and `45d1f09e9` (round
+8), closing: Stage-1 `Derive::amperes_flat` quiet-inlet skip order, exact
+`wave()` error precedence, `places[k] == None` handling, and full-scope bounded
+streaming `no_pin`; Stage-2 open-channel via-grid physics and bidirectional
+`Π_fp == Π_raw`; Stage-3 synchronous snapshot-round adaptive pin-`Face`
+refinement (with symmetric 4-way square splits on the no-size-refinement path
+and verified 1,024-unit GF180MCU counts of `119,227` `top`-net / `452,091` total
+cells), separated geometric pin-`Face` isolation vs. final-root readout
+eligibility, piece-local `Builder::faces()` overlap areas, emitted-edge dyadic
 world bound `2^(53 - q_emit)` using `v_2(p)` across all `aspect` split counts
-`p`, dynamic `4 * 2^(m + p_max)` `i128` scale, bounding-box no-size-refinement
-path, chord-wide `poly` clearance and Neumann stencil, `∂_G(R)`
-collapse/pruning, per-stage candidate validation for Criterion 5's chained
-`worst::record`/`first_worst` and `first_named`/`naming()` selections, and full
-Criteria 2–7 gating on PR 5. No production code has been changed yet; the
-1,024-unit cell counts match independent integer-coordinate simulations of the
-exact specified quadtree and canonical `∂U`/`∂B_k`/`∂F_k` clipping rules over
-the concrete fixture geometry.
+`p`, dynamic `4 * 2^(m + p_max)` `i128` scale, chord-wide `poly` clearance and
+Neumann stencil, `∂_G(R)` collapse/pruning, Criterion 5 ordered-replay /
+branch-validated bidirectional / limit-margin verdict gates, and full Criteria
+2–7 gating on PR 5. No production code has been changed yet; the 1,024-unit cell
+counts match independent integer-coordinate simulations of the exact specified
+quadtree and canonical `∂U`/`∂B_k`/`∂F_k` clipping rules over the concrete
+fixture geometry.
 
 ## What
 
@@ -940,8 +939,12 @@ For every connected piece `rects` of a wire layer (with Stage-2 cut footprints
     completely and start from a **single covering root box equal to `U`'s exact
     integer bounding box `[bx0, bx1] × [by0, by1]`**. Apply leaf-local
     union-boundary, cut-boundary, and `Face`-boundary clipping (Section 3.4),
-    bisect any clipped sub-rectangle holding two or more distinct pin exits
-    until every cell holds at most one distinct pin exit, and run
+    subdivide any clipped sub-rectangle holding two or more distinct pin exits
+    (and run synchronous-round pin-`Face` isolation) using the
+    orientation-symmetric split rule—bisect `x` when `w > h`, bisect `y` when
+    `h > w`, and **split on both midlines into 4 equal child squares when
+    `w == h`** (no fixed-axis tie-break)—until every cell holds at most one
+    distinct pin exit and no `(p, F)` pair qualifies, and run
     `divisions(long, short, aspect)` with **no `h_fine` sliver floor
     (`effective_short = short`)**—matching legacy `parts()` keeping each
     interval and `divisions()` (`mesh.rs:456`, e.g., a `100 × 1` rectangle at
@@ -1114,7 +1117,12 @@ graded transition outward):
        left `Face`s, evaluating both faces on the same snapshot marks SW, SE,
        and NW together in round 1 regardless of `Face` order or transposition.
        (On the no-size-refinement path, likewise evaluate all `(p, F)` pairs on
-       the same snapshot and bisect the union of marked cells each round.)
+       the same snapshot and split the union of marked cells each round using
+       the orientation-symmetric split rule: bisect `x` if `w > h`, bisect `y`
+       if `h > w`, and split on both midlines into 4 equal child squares if
+       `w == h`—so e.g. `U = F = [0, 2]²` with a centered pin `(1, 1)` and
+       `size = +inf` splits into 4 then 16 squares with exact 90°-rotation and
+       transpose symmetry.)
    - **Concave corner of `∂U`:** refine to `h_fine` whenever `Q` grown by fixed
      radius **`h_fine`** holds a concave corner (2:1 balance then grades
      smoothly from `h_fine` → `2 * h_fine` → `4 * h_fine` outward without
@@ -1725,9 +1733,11 @@ Per-stage merge gates:
        lookup (`[1,2]²` shifted by `2^52 nm`) + translated `Face` overlap
        weights (four `1.5 nm` cells shifted by `2^52 nm` keeping exact
        piece-local `1.5 nm` shares) + no-size-refinement `100 × 1` at
-       `aspect = 3` and `size = +inf` / `-1.0` (`34` cells): exact expected
-       terminal partitions and unshorted readouts with zero spurious zero-ohm
-       pin shorts.
+       `aspect = 3` and `size = +inf` / `-1.0` (`34` cells) and
+       `U = F = [0, 2]²` with centered pin `(1, 1)`, `size = +inf`, `aspect = 3`
+       (symmetric 4-way square splits yielding 16 equal squares invariant under
+       transposition): exact expected terminal partitions and unshorted readouts
+       with zero spurious zero-ohm pin shorts.
      - **PR #80 diagonal constrictions** (two `1.5 µm` wires overlapping
        `0.3 × 0.3 µm`, stepped corners, `poly` diagonal voltage drops): exact
        same diagonal endpoints, zero unsound pruning under `∂_G(R)` validation,
@@ -1761,45 +1771,57 @@ Per-stage merge gates:
    - **Physical asymmetric-tail test:** A symmetric pair on a shared wide bus
      with an asymmetric tail agrees with a `size = 0.25` fine reference mesh
      within `< 0.5%`.
-5. **90° rotation and X/Y reflection invariance (raw-readout vs. per-stage
-   selection gates):** Under dyadic `size` (`1.0`, `0.5`) within the
-   representable world-`f64` range `|coord| <= 2^(53 - q_emit) nm`
+5. **90° rotation and X/Y reflection invariance (raw-readout vs. ordered-replay
+   report gates):** Under dyadic `size` (`1.0`, `0.5`) within the representable
+   world-`f64` range `|coord| <= 2^(53 - q_emit) nm`
    (`q_emit = m + max(1, p_max) + v2_max`, where `v2_max` is the maximum 2-adic
-   valuation across all emitted `aspect` split counts `p`), validate each stage
+   valuation across all emitted `aspect` split counts `p`), validate each layer
    separately under 90° rotation and X/Y reflection:
    - **Per-element raw readouts (`<= 1e-12` relative):** Mesh cell count,
      piece-local FVM resistance network, `same_wiring` resistances, and every
      corresponding transformed raw section and cut readout across every
-     transformed `(state, resistance, exit, figure)` candidate (DC plus all
-     sign-reversal-invariant switching figures: `average`, `each direction`,
-     `rms`, and `bidirectional` whenever positive and negative waveform peaks do
-     not tie exactly) match within solver rounding (`<= 1e-12` relative).
-   - **Judged-selection chain (`worst::record` → `first_worst`) and verdicts:**
-     Because reflection can reorder both pin exits (affecting `worst::record`,
-     `worst.rs:363`, `ROUNDING = 1e-9`) and sections/cuts (affecting
-     `first_worst`, `measuring.rs:1856`, `ROUNDING = 1e-9`), validate each stage
-     against its own candidates: each `store.key[k]` is a valid `ROUNDING`
-     winner over that element's own transformed candidates, `first_worst` picks
-     a valid `ROUNDING` winner over `store.key` preserving over-limit status
-     (two chained `1e-9` tolerances can compound to `< 2e-9` relative across
-     both stages), and report pass/fail verdicts remain identical.
-   - **Named-selection chain (`first_named` → `naming()`):** Because
-     `first_named` (`measuring.rs:1765`) selects a section/cut tied with the
-     judged element under `ties::tied` (`TIES = 1e-6`, or both `<= zero`
-     near-zero) and `naming()` (`measuring.rs:3058`) then selects a candidate on
-     that element under `ties::tied` (`TIES = 1e-6`, or both `<= zero`
-     near-zero, preserving `over` and falling back to judged if non-finite), two
-     chained `1e-6` tolerances can compound to `< 2e-6` relative. Validate each
-     stage against its own candidates (including the `<= zero` near-zero tie
-     rule), and verify that every emitted named figure (`worst.value_ma`,
-     `worst.limit_ma`, `worst.ratio`) matches the corresponding transformed raw
-     readout of the specific `(section/cut, state, resistance, exit, figure)` it
-     describes within `<= 1e-12` relative. *(And `figures.rs`'s existing
-     `higher` tie-breaker breaks exact equal positive/negative waveform peaks in
-     favor of `+`, `figures.rs:250, 349`, so an asymmetric tied-peak waveform
-     such as `[1, 1, -1, 1]` changes its bidirectional figure when negated by
-     reflection—an existing `figures.rs` property outside this proposal's
-     scope.)*
+     transformed `(state, resistance, exit, figure)` candidate match within
+     solver rounding (`<= 1e-12` relative) for DC, `average`, `each direction`,
+     and `rms`. For `bidirectional` (`figures.rs:250, 349`), because `higher`
+     can flip branch direction across a solver-rounding perturbation whenever
+     positive and negative peak magnitudes are nearly tied (e.g.
+     `[1+δ, 1+δ, -1, 1+δ]` vs. reflected `[-1+δ, -1+δ, 1, -1+δ]` with
+     `δ = 1e-13`), require `<= 1e-12` relative equality whenever the waveform's
+     positive and negative peak ordering is stable beyond solver error
+     (`|peak_+ - peak_-| > 1e-10 * max(peak_+, peak_-)`), and when peak ordering
+     is ambiguous within that band, validate the emitted bidirectional figure
+     directly against `figures.rs`'s selected branch formula.
+   - **Report-level ordered selection replay and provenance:** Because the
+     existing report selectors are intentionally preserved unchanged and
+     reflection reorders both pin exits (`measuring.rs:415`) and sections/cuts:
+     - `worst::record` (`worst.rs:363`) applies `ROUNDING = 1e-9` both within
+       each batch and when replacing a previously stored key (so e.g. stored
+       `1.0` followed by `[1.0 + 0.8e-9, 1.0 + 1.7e-9]` legitimately retains
+       `1.0`, and two pin-exit candidates straddling `1.0` within `ROUNDING`
+       such as `0.9999999998` and `1.0000000002` can flip a verdict when exit
+       order reverses);
+     - `first_worst` (`measuring.rs:1856`) selects the earliest section/cut
+       within `ROUNDING` of the retained `store.key` maximum (preserving
+       over-limit status); and
+     - `first_named` (`measuring.rs:1765`) and `Names::named` / `naming()`
+       (`worst.rs:227`, `measuring.rs:3058`) apply the near-zero shortcut only
+       when the largest finite-key candidate's absolute value is `<= zero`, and
+       otherwise search the `TIES = 1e-6` band tied with the row maximum for a
+       candidate of the judged verdict (falling back to the judged candidate if
+       none qualifies or non-finite). Therefore, replay the exact ordered
+       `worst::record` → `first_worst` → `first_named` → `Names::named` /
+       `naming()` decision sequence over the transformed raw candidates (in the
+       transformed fixture's exit and section order) and assert that the
+       report's judged and named entries match that replay, AND assert that
+       every emitted judged/named figure (`value_ma`, `limit_ma`, `ratio`)
+       matches the corresponding transformed raw readout of the specific
+       `(section/cut, state, resistance, exit, figure)` it describes within
+       `<= 1e-12` relative.
+   - **Pass/fail verdict invariance:** Assert identical pass/fail verdicts under
+     90° rotation and X/Y reflection on all test fixtures whose worst ratios
+     clear the `1.0` limit by margin `> 1e-7` (preventing existing
+     `worst::record` straddling-`1.0` exit-order flips from being confounded
+     with mesh asymmetry).
 6. **Reproducible in-tree 1,024-unit GF180MCU MIM array scaling gate (Stage 3b /
    PR 5):** On the exact synthetic fixture specified in Section 3.4 (`16 × 64`
    plates of `10,075 × 10,390 nm` at `12,000 × 12,000 nm` pitch, 64-row `m5`
