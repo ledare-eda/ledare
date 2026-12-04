@@ -96,20 +96,20 @@ _GDS_FILES = [
     for pdk in pdks
 ]
 
-# Every block's layout, as a query finds them through the blocks' DRC
-# tests, which every layout has, as each block's suite of them gathers its
-# package's tests by their tag (//blocks:drc_tests): what the round trip
-# holds `_GDS_LAYOUTS` to, so that a layout left out of it fails the test
-# rather than escape it.
+# Every block's layout, as a query finds them through the blocks' LVS
+# tests, which every layout has on every PDK as Ledare's invariant, as each
+# block's suite of them gathers its package's tests by their tag
+# (//blocks:lvs_tests): what the round trip holds `_GDS_LAYOUTS` to, so that
+# a layout left out of it fails the test rather than escape it.
 genquery(
     name = "gds_layouts",
     testonly = True,
-    expression = "kind(block_layout, deps(//blocks:drc_tests))",
-    scope = ["//blocks:drc_tests"],
+    expression = "kind(block_layout, deps(//blocks:lvs_tests))",
+    scope = ["//blocks:lvs_tests"],
 )
 
 # Every layout block and variant in the block packages aggregated by
-# `//blocks:drc_tests` opts into `layout_golden` so Ledare's own example blocks
+# `//blocks:lvs_tests` opts into `layout_golden` so Ledare's own example blocks
 # keep pinning framework drawing behavior even though `layout_golden` is
 # optional for downstream projects. Subtracting `labels(layouts, ...)` from
 # `_golden_arguments` (rather than transitive `deps(...)`) ensures a child block
@@ -117,9 +117,9 @@ genquery(
 genquery(
     name = "blocks_missing_layout_goldens",
     testonly = True,
-    expression = "kind(block_layout, deps(//blocks:drc_tests)) - labels(layouts, kind(_golden_arguments, deps(//blocks:layout_golden_tests)))",
+    expression = "kind(block_layout, deps(//blocks:lvs_tests)) - labels(layouts, kind(_golden_arguments, deps(//blocks:layout_golden_tests)))",
     scope = [
-        "//blocks:drc_tests",
+        "//blocks:lvs_tests",
         "//blocks:layout_golden_tests",
     ],
 )
