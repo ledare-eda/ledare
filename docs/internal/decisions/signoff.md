@@ -2963,11 +2963,19 @@ keeps the test running for its other parasitics (see "The symmetry test reads
 `symmetry` and `drops`, ..."). Each mirrored capacitance comparison is named by
 the lexicographically first of the two net pairs regardless of whether a 0 fF
 side has a capacitor card, so omitting zero-valued fill cards cannot flip a
-comparison's name or invalidate an exception. *Rejected:* comparing each net's
-total resistance (the pair test did; it says nothing about where the resistance
-is); comparing the geometry (only parasitics say what the circuit sees, and the
-routing of nets that cross the axis isn't symmetric); the resistance from the
-pin only (on a net on the axis, its pin is on one side).
+comparison's name or invalidate an exception. A downstream target that
+previously listed a one-sided capacitance mismatch under the second pair's name
+(because the lexicographically first pair already lacked a card) migrates by
+renaming that `known_violation` entry to the canonical name reported by the
+symmetry test's failure message ("the mirror image of `<canonical>`, by which
+the check names their comparison"); no in-repo block is affected. *Rejected:*
+comparing each net's total resistance (the pair test did; it says nothing about
+where the resistance is); comparing the geometry (only parasitics say what the
+circuit sees, and the routing of nets that cross the axis isn't symmetric); the
+resistance from the pin only (on a net on the axis, its pin is on one side);
+accepting mirror-image names in `known_violations` (reverses the strict
+canonical naming rule in "The symmetry test reads `symmetry` and `drops`, ..."
+and allows ambiguous exception names).
 
 **Resistances between terminals come from a sparse factorization of the net's
 network.** The symmetry test compares the effective resistance between two
