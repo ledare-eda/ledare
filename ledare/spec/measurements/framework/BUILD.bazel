@@ -385,6 +385,7 @@ py_test(
         "//ledare/sim:readback",
         "//ledare/sim:session_py_pb2",
         "//ledare/sim:session_testing",
+        "//ledare/sim/compile:compile_py_pb2",
         "//ledare/spec:conditions",
         "//ledare/spec:preparation",
         "//ledare/spec/measurements",

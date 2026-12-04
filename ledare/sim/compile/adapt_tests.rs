@@ -19,8 +19,8 @@ use pdk_rust_proto::ledare::Pdk;
 use quantity_rust_proto::ledare::Quantity;
 
 use crate::adapt::{
-    Analysis, Condition, Drive, IntegrationMethod, NOISE_MAX_HZ, NOISE_MIN_HZ, Simulation,
-    condition_of, driven, extract_fixture, simulation_of,
+    Analysis, Condition, Drive, IntegrationMethod, MatrixSolver, NOISE_MAX_HZ, NOISE_MIN_HZ,
+    Simulation, condition_of, driven, extract_fixture, simulation_of,
 };
 use crate::gradient::{Gradient, Parameter, Place, Polarity};
 use crate::mismatch::{Estimated, Unit};
@@ -1295,10 +1295,15 @@ fn simulation_of_converts_all_analyses_and_refuses_invalid() {
     }
     match &sim.analyses[3] {
         Analysis::Tran {
-            max_step_s, method, ..
+            max_step_s,
+            method,
+            solver,
+            ..
         } => {
             assert_eq!(*max_step_s, None);
             assert_eq!(*method, IntegrationMethod::Trapezoidal);
+            // A transient that names no solver solves on the deck's.
+            assert_eq!(*solver, MatrixSolver::Klu);
         }
         other => panic!("unexpected {other:?}"),
     }
@@ -1390,6 +1395,37 @@ fn simulation_of_converts_all_analyses_and_refuses_invalid() {
         })
         .unwrap_err(),
         "a transient's method 99 is unspecified or unknown"
+    );
+
+    // A transient's solver: SPARSE where it names it, the deck's where it
+    // names none; refused of a value that the compiler doesn't know.
+    let on = |solver: EnumValue<compile::tran::Solver>| {
+        simulation_of(&compile::Simulation {
+            analyses: vec![compile::Analysis {
+                kind: Some(compile::analysis::Kind::Tran(Box::new(compile::Tran {
+                    step: MessageField::some(qty(1e-9, "s")),
+                    stop: MessageField::some(qty(1e-6, "s")),
+                    method: EnumValue::Known(compile::tran::Method::TRAPEZOIDAL),
+                    solver,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        })
+    };
+    for (named, expected) in [
+        (compile::tran::Solver::SOLVER_UNSPECIFIED, MatrixSolver::Klu),
+        (compile::tran::Solver::SPARSE, MatrixSolver::Sparse),
+    ] {
+        match &on(EnumValue::Known(named)).expect("a transient").analyses[0] {
+            Analysis::Tran { solver, .. } => assert_eq!(*solver, expected),
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+    assert_eq!(
+        on(EnumValue::Unknown(99)).unwrap_err(),
+        "a transient's solver 99 is unknown"
     );
 
     // A transient read from a later time: read with it; refused from

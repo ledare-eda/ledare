@@ -8,7 +8,9 @@ proposals/done/measurement_api.md deleted it, recorded
 (ledare/signoff/record_python.py): each check's readings of the inverter's
 pool and of its channels (`diode_both_gf180mcuD_pool`), to those that the
 Python read in process (`pool_readings.in_process`), whole and by their
-digests; the symmetry check's of a mirror whose extracted netlist is
+digests, or, of the checks that hold its activity, to the Rust programs'
+own, recorded again as the metered transient's solver moved them
+(`_DIODE_BOTH`); the symmetry check's of a mirror whose extracted netlist is
 written out (`mirror_gf180mcuD_calibration`,
 `mirror_unbiased_gf180mcuD_calibration`), to the readings that the
 Python's calibration and readings' program wrote (`calibration.catalog`,
@@ -51,26 +53,38 @@ GF180 = pdk_testing.load("gf180mcuD")
 _PACKAGE = "ledare/signoff"
 
 # Each check's readings of the inverter under the spec diode_both, at the
-# 25 conditions of its use at 125 °C, as the Python read them in process
+# 25 conditions of its use at 125 °C: each file's SHA-256 and size, as six
+# of them are 755 kB. The checks that read the same parts of the pool and
+# the spec have the same bytes. Those of narrow_poly and poly_currents,
+# which hold the DC state alone, are as the Python read them in process
 # (`pool_readings.in_process`), recorded at main 42ba7b2ea on x86_64 before
-# step 8 of proposals/done/measurement_api.md deleted it: each file's SHA-256
-# and size, as six of them are 755 kB. The checks that read the same parts
-# of the pool and the spec have the same bytes.
+# step 8 of proposals/done/measurement_api.md deleted it. The other seven
+# hold the activity's period too, which the metered transient's solver
+# moved (SPARSE; decisions/netlists_and_simulation.md, "An activity's
+# metered transient solves on SPARSE ..."), so they are recorded again, on
+# x86_64, of the Rust programs' readings at commit 433c9912f of pull
+# request #111 (the same file's "Historical simulation byte hashes ..."):
+# each DC state's reading still the Python's bytes, and each period's
+# figures within 1.9e-15 of their series' largest of the Python's in the
+# voltages (diode_bias, high_voltage_wells, voltages), 1.82e-13 in the
+# currents (electromigration, preferred_resistor_currents,
+# resistor_currents) and 5.18e-15 in the hot carrier check's channels, the
+# times the same.
 _DIODE_BOTH = {
     "diode_bias": (
-        "17cb8655ba77228f492b94f6f0e4eb24157d7356cc252d39c43e827a6a4e2975",
+        "56a1be00a7329da0773c8cb9d2441b475499bd3ee7771d36cfc8f19d892a8840",
         754687,
     ),
     "electromigration": (
-        "27cac2517e1fb268bfce36605363bac9513be80424e24bbe415e6fb138c7b37c",
+        "c1c441370ae625f7cf10b9b4cb2f70e5bfbce7e8c251f3d27ef79c40f93cece2",
         754469,
     ),
     "high_voltage_wells": (
-        "17cb8655ba77228f492b94f6f0e4eb24157d7356cc252d39c43e827a6a4e2975",
+        "56a1be00a7329da0773c8cb9d2441b475499bd3ee7771d36cfc8f19d892a8840",
         754687,
     ),
     "hot_carriers": (
-        "ce3b8221931e13a4e297923339b053f43956bf9268f17b950f58b43a822c7520",
+        "0d7cfbb67c41660c70fe94675f4a8b2ab01f195800312a318e87ed212c0b0d5e",
         592475,
     ),
     "narrow_poly": (
@@ -82,15 +96,15 @@ _DIODE_BOTH = {
         5759,
     ),
     "preferred_resistor_currents": (
-        "d2fd861f53aa4cf1631ff4e0d31f5d55d907446258afda17d6188489a9f63fa2",
+        "599245852fbba5c3f225cb7bc5a941cc925c501291845a8b9359e1aa408a7013",
         754687,
     ),
     "resistor_currents": (
-        "d2fd861f53aa4cf1631ff4e0d31f5d55d907446258afda17d6188489a9f63fa2",
+        "599245852fbba5c3f225cb7bc5a941cc925c501291845a8b9359e1aa408a7013",
         754687,
     ),
     "voltages": (
-        "17cb8655ba77228f492b94f6f0e4eb24157d7356cc252d39c43e827a6a4e2975",
+        "56a1be00a7329da0773c8cb9d2441b475499bd3ee7771d36cfc8f19d892a8840",
         754687,
     ),
 }
@@ -108,7 +122,8 @@ def _testdata(name: str) -> Path:
 
 def _diode_both_recorded(check: str) -> PoolReadings | HotCarriersReadings:
     """`check`'s readings of the inverter under the spec diode_both as the
-    Python read them, recorded whole, compressed."""
+    Python read them, or as recorded again (`_DIODE_BOTH`), recorded whole,
+    compressed."""
     kind = (
         HotCarriersReadings if pool_readings.READERS[check].channels else PoolReadings
     )
@@ -128,7 +143,8 @@ class ReadingsTest(unittest.TestCase):
         """Every check's readings of the inverter's DC state and activity at
         each condition of its use, and the hot carrier check's of its
         channels too, written by the Rust programs, are the bytes that the
-        Python read of the same spec in process, its own pool's, as their
+        Python read of the same spec in process, its own pool's, or those
+        recorded again of the checks that hold the activity, as their
         digests and sizes pin them (`_DIODE_BOTH`), on x86, where they were
         recorded; their recording whole, each figure within a simulation's
         last digits of its CPU's elsewhere (recordings_held.py); and what

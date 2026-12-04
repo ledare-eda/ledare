@@ -525,17 +525,18 @@ every simulation keeps of its operating point", describes to the byte
 nets, which adds to the deck's list; an `op` at the last analysis's tolerance
 and on its matrix solver, as that analysis solved its own operating point, so
 that it is as likely to converge (`reltol=1e-6`, or a gradient's tolerances,
-after an `Op` or a `Dc`; `reltol=1e-3` after the others; SPARSE after a
-`Noise`), whose messages go to a file of the session's (`op >& <file>`); where
-ngspice's `sim_status` says that it converged, its `write` and a `show` by
-device letters, and where not, the marker of none, `no_operating_point` written
-as the failed solve's plot's one vector and the listing's one line "no operating
-point"; then `sim_status` as the analyses left it, by which ngspice exits, the
-options as they were, and `delete all` and the deck's own `save` lines, which
-put the list back. Each output's path is named once, in a variable, as the merge
-tool counts the paths that a request's lines write. So a capture that fails, as
-where no Newton iteration from the circuit's DC values converges though a sweep
-of one of them did (a source of 1e300 V,
+after an `Op` or a `Dc`; `reltol=1e-3` after the others; SPARSE after a `Noise`
+and after a transient that names it, an activity's metered one), whose messages
+go to a file of the session's (`op >& <file>`); where ngspice's `sim_status`
+says that it converged, its `write` and a `show` by device letters, and where
+not, the marker of none, `no_operating_point` written as the failed solve's
+plot's one vector and the listing's one line "no operating point"; then
+`sim_status` as the analyses left it, by which ngspice exits, the options as
+they were, and `delete all` and the deck's own `save` lines, which put the list
+back. Each output's path is named once, in a variable, as the merge tool counts
+the paths that a request's lines write. So a capture that fails, as where no
+Newton iteration from the circuit's DC values converges though a sweep of one of
+them did (a source of 1e300 V,
 ledare/spec/measurements/framework/captured_test.py), keeps every analysis's
 output to the byte and fails no session: the kernel fails one on any line of
 ngspice's log that begins as an error, or a missing output, and a failed `op`
@@ -850,7 +851,9 @@ each analysis's command says `option reltol=...` first, as ngspice keeps it
 across analyses, as a transient says its method (next entry). A `Noise` analysis
 runs on SPARSE and restores KLU (`option sparse` before the analysis and
 `option klu` after it), as ngspice 47 refuses noise simulation with KLU (entry
-below). A test checks that ngspice reports KLU as its solver, as it ignores an
+below), and so does an activity's metered transient, whose currents KLU leaves
+out of balance (the entry "An activity's metered transient solves on SPARSE
+..."). A test checks that ngspice reports KLU as its solver, as it ignores an
 option that it doesn't know, and SPARSE for `Noise` followed by KLU for an
 analysis after it. *Rejected:* KLU at the default tolerance throughout (above);
 the gradient's tolerances for every `Op` and `Dc` (every static solver action
@@ -1127,6 +1130,100 @@ ngspice's default greatest step of a fiftieth as a number (it may read back
 other than ngspice computes it); the field on the measurement API's `Tran` (a
 spec's readers read whole transients, and every spec pool's requests would be
 open to change).
+
+**An activity's metered transient solves on SPARSE, and so does the operating
+point kept after it.** Sign-off's planners name a transient's solver in the deck
+compiler's `Tran.solver` (compile.proto): SPARSE of the one transient that they
+plan, an activity's of its metered testbench, which they build with its solver
+where the metered copy is made (em_plan.rs's `metered_transient`, which the
+electromigration check's pool and the hot carrier check's both plan through): an
+activity's period holds its timing and no transient (`Period`), so no request
+for a metered transient names another solver, and none is changed after it is
+made. The compiler selects it after the transient's other options and restores
+KLU after the transient (`option sparse`, `tran ...`, `option klu`), as it does
+of a `Noise`, and the operating point kept after a request's last analysis
+solves on that analysis's solver (the entry "Every simulation keeps an operating
+point ..."), so on SPARSE after such a transient, restoring KLU after itself.
+The deck still says `.options klu`, and a transient that names no solver has the
+lines that it had: the measurement API's `Tran` has no such field, so no spec
+pool's request changes, and every electromigration and hot carrier pool's
+activities simulate again.
+
+A metered testbench joins each terminal of the block's devices to its net
+through a 0 V source (signoff.md, "A switching block's wires are held over the
+period ..."), so a net inside the block joins sources alone, and its row of the
+simulator's matrix is the sum of their currents: a solution holds it to the
+rounding of that sum, whatever the tolerances. KLU's didn't. A downstream
+block's control logic, 466 MOSFETs through 1,864 sources at 15 conditions on
+gf180mcuD, was left up to 59 nA at a net whose largest current was 6.6 µA then,
+at 10 of the conditions more than the electromigration check's balance takes
+(`KCL_TOLERANCE` of the currents' sizes, and 1 pA), which failed its test with
+every wire within its limits. At the worst condition and time of that net, where
+the two solvers' stored times are within 2e-15 s of each other, its voltage was
+0.16 mV from SPARSE's and a terminal's current 48 nA of 2.3 µA. KLU's transients
+took other steps than SPARSE's at every condition, so over the conditions the
+two are compared at the times that both store to the bit, a third to a half of
+each transient's: there they differ by up to 62 µV and 9.4 nA at the 12
+conditions where both take as many steps, and by up to 2.5 mV and 82 µA at the 3
+where KLU takes more. At a step of 10 ps ngspice aborted one condition's
+transient on KLU, its timestep too small. On SPARSE the same decks leave under
+2e-17 A at each of the 202 such nets at every condition, take the same time, 4
+to 5 s each, and solve their operating points without the gmin stepping that 12
+of the 15 took on KLU (2026-12-04, ngspice 47). Neither of the two ordinary
+transients that were compared shows the defect: the same block's spec's
+transient before layout, of 41,927 points, is SPARSE's within 7e-14 V on KLU in
+the same 18 s, and the Miller OTA's extracted transient on sky130A within 8e-10
+V. A metered testbench holds no extraction's wiring, where SPARSE takes twice
+KLU's time or more (below): the pools meter the block's schematic's devices in
+its activity's testbench. Nothing enforces that, as `metered` copies the
+testbench's other instances as they are, so a pool that came to meter an
+extracted netlist would pay SPARSE's time on it. ngspice gives KLU its `pivrel`,
+1e-3, as its pivot tolerance (klusmp.c's `SMPreorder`), by which KLU keeps a
+diagonal entry as its pivot where it is a thousandth of its column's largest,
+and it factors again on that order through the transient (`klu_refactor`, which
+chooses no pivot); beside a terminal's node's own conductance its column holds
+the source's 1. With `pivrel` at 0.1 or at 1 KLU left under 2e-14 A and under
+2e-17 A at those nets, so the pivots that the tolerance admits are what leaves
+the currents.
+
+A planner's test simulates an activity's transient as planned, of a shift
+register of 10 flip-flops, 200 MOSFETs, and holds each net inside it to 1e-14 A
+at every stored time
+(`physics_a_metered_transients_currents_balance_at_each_net_inside`,
+em_plan_tests.rs): on KLU ngspice left 1.2 nA there and aborted that transient
+at 2.5 ns, on an arm64 Mac, though what KLU leaves varies with the order of a
+deck's lines, and of the same register at 8 flip-flops it left nothing. The deck
+compiler's tests hold the lines (deck_tests.rs), and decks_ngspice_test.py's
+`SolverTest` that ngspice reports SPARSE for such a transient and for the point
+kept after it and KLU for an analysis after it, and that of an RC, which either
+solver solves, the transient and the analyses after it are the same as with the
+transient on KLU. *Rejected:* a greater `pivrel` in every deck (KLU's time on
+extracted netlists is why the decks select it, and the Miller OTA's extracted
+transient on sky130A took 3.3 s, 4.8 s at `pivrel=0.1` and 23 s at 1, against
+SPARSE's 6.6 s; every simulation of every block would run again); a greater
+`pivrel` for the metered transient alone (at 0.1 KLU left a thousand times what
+SPARSE does, 0.01 aborted one of the block's transients that 1e-3 hadn't, and
+KLU's operating points took gmin stepping at any); SPARSE for every deck (the
+same block's transient after layout took 227 s on KLU and hadn't ended on SPARSE
+after 540 s); SPARSE as the metered deck's own solver line (the solver is an
+analysis's, as a `Noise`'s is, which a request's other analyses don't share); a
+patch of ngspice's KLU interface that factors anew where a refactorization's
+pivots grow (`klu_rgrowth`; it changes the simulator of every deck, for a defect
+that no other deck has shown, and stays open should one show it); a wider
+`KCL_TOLERANCE`, or an exception that states the imbalance (the balance found
+the simulator's error, of 1 % of a net's current, which either would pass on to
+every figure read of the transient); a period that holds its transient, whose
+solver `metered_transient` sets on its copy (the period's request names no
+solver and its simulation's names SPARSE, which the function's comment said and
+the request that a reader of the period has didn't); a refusal of a metered
+transient that doesn't name SPARSE, by the deck compiler (its fixture is one
+like any other, whose netlist sign-off has joined the sources into already:
+their names are generated, but nothing of the request states that its testbench
+is a metered copy; and KLU fails some such transients and not others, so the
+compiler has none to refuse as one that can't hold: at 5 of the block's 15
+conditions what KLU left was within the check's balance) or by
+`metered_transient` (`period` alone makes what it would refuse, so it would
+guard a state that the period's type leaves out).
 
 **Probes walk the circuit.** A probe is the path to a net, `DUT.X1.mid`. It used
 to be split at dots, so a net named after a terminal (`DUT.M1.d`) became
@@ -2196,7 +2293,26 @@ reader on the current host. Keep the historical hashes unchanged and check them
 on x86 as well. Replacing them with new outputs would lose the migration's
 reference; applying them across CPUs would reject valid numerical differences.
 The existing parsed sign-off recordings hold their figures within their stated
-tolerance off x86.
+tolerance off x86. A change that means to change what a simulation computes
+can't keep the hashes of the files that it reaches. The first was the metered
+transient's solver (the entry "An activity's metered transient solves on SPARSE
+..."), which moved the readings of an activity's period: by the solvers' last
+digits in the fixtures' recordings, at most 2e-13 of a series' largest figure,
+and by more in the double-tail comparator's, up to 1.2e-6 of a series' largest
+figure on sky130A, on x86, where a current of 13 µA moved by 28 pA, 2.1e-6 of
+itself, at the time that its latch decides. That is read as the latch amplifying
+the solvers' last-digit difference, which no measurement here shows directly:
+the two solvers' times are the same, both balance that transient's currents to
+their rounding (on arm64), and the move is a thousandth of the transient's
+tolerance, 1e-3. Such files' hashes are recorded again, on x86, of what the
+programs then write, and each says so beside it, with the change that moved it
+(python_baselines.proto's `Readings.rerecorded`, and the comment of
+fixture_pools_test.py's `_DIODE_BOTH`); the files that the change doesn't reach
+keep the Python's hashes, and the parsed recordings that it reaches are recorded
+again by their packages' recorders, on x86 too. *Rejected:* dropping the moved
+files from the tests (nothing would then hold them on x86, where a change of a
+byte that nothing meant shows); a tolerance on x86 in place of the bytes (the
+bytes are what the hashes hold).
 
 ## Test sizes
 

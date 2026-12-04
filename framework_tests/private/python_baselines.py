@@ -3,11 +3,13 @@
 
 """Real blocks' sign-off pools, each readings file held to what the Python
 programs wrote of the same pool, recorded once (python_baselines.txtpb,
-`PythonBaselines`), by its SHA-256 and its size, read from its file as it
-is hashed, whole where its readings share values, as a pool's group's do
-(`_whole`): every readings file that its Bazel actions wrote, its readings
-targets' files (`of_actions`); and what differs from the recording, each
-file by what it is of (`differences`)."""
+`PythonBaselines`), or, of a file that a change meant to move, to what the
+programs then wrote, recorded again (`Readings.rerecorded`), by its SHA-256
+and its size, read from its file as it is hashed, whole where its readings
+share values, as a pool's group's do (`_whole`): every readings file that
+its Bazel actions wrote, its readings targets' files (`of_actions`); and
+what differs from the recording, each file by what it is of
+(`differences`)."""
 
 from __future__ import annotations
 
@@ -269,7 +271,8 @@ def differences(pool: python_baselines_pb2.Pool, found: Sequence[Found]) -> list
     wrote, by what it is of, and `pool`'s recording: each that either
     lacks of those that every pool has (`required`), or has beyond them, or
     has twice, and each file whose bytes aren't those recorded, by their
-    size and SHA-256. Empty where none does."""
+    size and SHA-256, which the Python wrote, or the programs since where the
+    file was recorded again (`Readings.rerecorded`). Empty where none does."""
     names = required()
     listed = [readings.of for readings in pool.readings]
     wrote = [name for name, _ in found]
@@ -298,9 +301,14 @@ def differences(pool: python_baselines_pb2.Pool, found: Sequence[Found]) -> list
             continue
         sha256, size = _whole(readings.of, path)
         if (sha256, size) != (readings.sha256, readings.size):
+            wrote = (
+                "the programs, recorded again, wrote"
+                if readings.rerecorded
+                else "the Python wrote"
+            )
             problems.append(
                 f"{readings.of} differs from {readings.target}'s: {size} bytes "
-                f"of SHA-256 {sha256}, where the Python wrote {readings.size} of "
+                f"of SHA-256 {sha256}, where {wrote} {readings.size} of "
                 f"{readings.sha256}"
             )
     return problems

@@ -6,14 +6,18 @@
 //! pool's answers: the pool's entries, the conditions that it plans at, its
 //! first stage's plan and requests, a DC state's stages after it, its
 //! catalog of the stages', its state's bytes, which are the Python's, and
-//! each refusal by its words. One case simulates, `physics_`: an
-//! activity's metered transient of a nested block, by the solver's kernel
-//! (layout_pools_physics_test).
+//! each refusal by its words. The cases named `physics_` simulate, by the
+//! solver's kernel (layout_pools_physics_test): an activity's metered
+//! transient of a nested block, a stored transient against the whole one,
+//! and the balance of a shift register's currents at each net inside it.
 
 use std::collections::BTreeMap;
 
 use buffa::{EnumValue, Message, MessageField, MessageName};
-use circuit_rust_proto::ledare::{Package, Pulse, SourceValue, device, module, source_value};
+use circuit_rust_proto::ledare::{
+    Device, IdealCapacitor, Mosfet, Package, Polarity, Pulse, SourceValue, device, module, port,
+    source_value,
+};
 use dc_terminals_rust_proto::ledare::DcTerminalsState;
 use dc_terminals_rust_proto::ledare::dc_terminals_state::{TerminalCurrents, TerminalVolts};
 use descriptor_answers_rust_proto::ledare::DescriptorAnswers;
@@ -39,13 +43,83 @@ use spec_fixtures::compile;
 
 use super::{
     EXCEEDED, Electromigration, Period, catalog, conditions, metered_transient, state_bytes,
-    transient, workflow,
+    workflow,
 };
 use crate::layout_pool::{Catalog, Entry, Measure, Measuring, Pooled};
 use crate::pools_testing::{
     Fixed, Scratch, gf180, given, operating_point, runfile, runfile_path, write_result,
 };
-use crate::testing::{analysis, fed, mirror, nested, pulsed};
+use crate::testing::{
+    analysis, bench, dc, fed, ground, inout, instance, mirror, module, nested, package, port,
+    pulsed, unit, vsource,
+};
+
+/// The solver that the one analysis of `simulation`, a transient, names.
+fn solver_of(simulation: &Simulation) -> compile::tran::Solver {
+    let [analysis] = &simulation.plan.analyses[..] else {
+        panic!("one analysis")
+    };
+    let Some(compile::analysis::Kind::Tran(tran)) = &analysis.kind else {
+        panic!("a transient")
+    };
+    match tran.solver {
+        EnumValue::Known(solver) => solver,
+        EnumValue::Unknown(value) => panic!("a solver that the proto has none of: {value}"),
+    }
+}
+
+/// An activity's metered transient is its period's, on SPARSE: the one
+/// analysis of its request, of the period's steps, stopping where it stops,
+/// of its greatest step where it states one, by the trapezoidal rule, and
+/// read from the period's start where that is above 0, whether or not the
+/// request saves every device's currents. A period names no solver, and
+/// nothing else makes the request.
+#[test]
+fn a_metered_transient_is_its_periods_on_sparse() {
+    let dut = nested();
+    let condition = planned_at(1).remove(0);
+    let seconds = |value: f64| {
+        MessageField::some(Quantity {
+            value: Some(value),
+            unit: Some("s".to_string()),
+            ..Default::default()
+        })
+    };
+    for (max_step_s, start_s) in [(None, 7e-9), (Some(20e-12), 0.0)] {
+        let period = Period {
+            fixture: compile::Fixture {
+                testbench: MessageField::some(pulsing()),
+                ..Default::default()
+            },
+            step_s: 10e-12,
+            max_step_s,
+            start_s,
+            stop_s: 9e-9,
+        };
+        let expected = compile::Analysis {
+            kind: Some(compile::analysis::Kind::Tran(Box::new(compile::Tran {
+                step: seconds(10e-12),
+                stop: seconds(9e-9),
+                max_step: max_step_s.map_or_else(MessageField::none, seconds),
+                method: EnumValue::from(compile::tran::Method::TRAPEZOIDAL),
+                read_from: if start_s > 0.0 {
+                    seconds(start_s)
+                } else {
+                    MessageField::none()
+                },
+                solver: EnumValue::from(compile::tran::Solver::SPARSE),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        for device_currents in [false, true] {
+            let metered =
+                metered_transient(&period, &dut, &condition, device_currents).expect("the copy");
+            assert_eq!(metered.plan.analyses, std::slice::from_ref(&expected));
+            assert_eq!(metered.plan.device_currents, device_currents);
+        }
+    }
+}
 
 /// The conditions of the mirror's use, 125 °C at the nominal supply, the
 /// first `most` of them.
@@ -238,9 +312,8 @@ fn the_first_stage_plans_each_state_and_activity() {
                     complete: true,
                     sessions: vec![session(
                         &metered,
-                        &[
-                            "option reltol=1e-3\noption method=trap\ntran 1e-11 2e-08 9.98e-09 1e-11"
-                        ],
+                        &["option reltol=1e-3\noption method=trap\noption sparse\n\
+                             tran 1e-11 2e-08 9.98e-09 1e-11\noption klu"],
                         &["transient analysis"],
                     )],
                     stages: 1,
@@ -785,30 +858,34 @@ fn physics_a_metered_transient_of_a_nested_block() {
         unit: Some("s".to_string()),
         ..Default::default()
     };
+    let (step, greatest, stop) = (10e-12, 20e-12, 9e-9);
     let period = Period {
         fixture: compile::Fixture {
             testbench: MessageField::some(bench.clone()),
             ..Default::default()
         },
-        transient: compile::Analysis {
-            kind: Some(compile::analysis::Kind::Tran(Box::new(compile::Tran {
-                step: MessageField::some(seconds(10e-12)),
-                stop: MessageField::some(seconds(9e-9)),
-                max_step: MessageField::some(seconds(20e-12)),
-                method: EnumValue::from(compile::tran::Method::TRAPEZOIDAL),
-                ..Default::default()
-            }))),
-            ..Default::default()
-        },
+        step_s: step,
+        max_step_s: Some(greatest),
         start_s: 0.0,
-        stop_s: 9e-9,
+        stop_s: stop,
     };
     let metered = metered_transient(&period, &dut, &condition, false).expect("the metered copy");
+    // The bench itself by a transient of the period's steps that names no
+    // solver, as a bench's own names none, so on the decks', KLU.
     let plain = Simulation {
         fixture: period.fixture.clone(),
         condition: condition_proto(&condition),
         plan: compile::Simulation {
-            analyses: vec![period.transient.clone()],
+            analyses: vec![compile::Analysis {
+                kind: Some(compile::analysis::Kind::Tran(Box::new(compile::Tran {
+                    step: MessageField::some(seconds(step)),
+                    stop: MessageField::some(seconds(stop)),
+                    max_step: MessageField::some(seconds(greatest)),
+                    method: EnumValue::from(compile::tran::Method::TRAPEZOIDAL),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
             probes: vec!["DUT.X1.mid".to_string()],
             ..Default::default()
         },
@@ -864,6 +941,220 @@ fn physics_a_metered_transient_of_a_nested_block() {
     }
 }
 
+/// A shift register of `bits` flip-flops, each two latches of transmission
+/// gates and inverters that its own two inverters clock from clk: bit `b`
+/// takes its input, d or the bit before's output, into its first latch
+/// while clk is low and gives it to its output, q of the last bit, when clk
+/// rises. Its MOSFETs are a finger each, the NMOS 0.6 by 0.28 um and the
+/// PMOS 1.2 by 0.28 um, in the order that it builds them, M0 on. Logic of
+/// stacked latches, as an activity's metered transient simulates it.
+fn register(bits: usize) -> Package {
+    let mut devices: Vec<Device> = Vec::new();
+    let mut nets: Vec<String> = ["d", "clk", "q", "vdd", "vss"].map(str::to_string).to_vec();
+    let mut place = |polarity: Polarity, [d, g, s]: [&str; 3]| {
+        let name = format!("M{}", devices.len());
+        let nmos = polarity == Polarity::NMOS;
+        devices.push(Device {
+            name,
+            kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+                d: d.to_string(),
+                g: g.to_string(),
+                s: s.to_string(),
+                b: if nmos { "vss" } else { "vdd" }.to_string(),
+                finger_width_nm: if nmos { 600 } else { 1200 },
+                length_nm: 280,
+                ..unit(polarity)
+            }))),
+            ..Default::default()
+        });
+    };
+    for bit in 0..bits {
+        let net = |name: &str| format!("f{bit}{name}");
+        let [cn, c, m1, m2, m3, s1, s3] = ["cn", "c", "m1", "m2", "m3", "s1", "s3"].map(net);
+        let input = if bit == 0 {
+            "d".to_string()
+        } else {
+            format!("q{bit}")
+        };
+        let output = if bit + 1 == bits {
+            "q".to_string()
+        } else {
+            format!("q{}", bit + 1)
+        };
+        let mut inverter = |a: &str, y: &str| {
+            place(Polarity::NMOS, [y, a, "vss"]);
+            place(Polarity::PMOS, [y, a, "vdd"]);
+        };
+        inverter("clk", &cn);
+        inverter(&cn, &c);
+        inverter(&m1, &m2);
+        inverter(&m2, &m3);
+        inverter(&s1, &output);
+        inverter(&output, &s3);
+        // A transmission gate from a to y, on while `on` is high.
+        let mut gate = |a: &str, y: &str, on: &str, off: &str| {
+            place(Polarity::NMOS, [y, on, a]);
+            place(Polarity::PMOS, [y, off, a]);
+        };
+        gate(&input, &m1, &cn, &c);
+        gate(&m3, &m1, &c, &cn);
+        gate(&m2, &s1, &c, &cn);
+        gate(&s3, &s1, &cn, &c);
+        nets.extend([cn, c, m1, m2, m3, s1, s3]);
+        if bit + 1 < bits {
+            nets.push(output);
+        }
+    }
+    let nets: Vec<&str> = nets.iter().map(String::as_str).collect();
+    package(
+        "register",
+        vec![module(
+            "register",
+            module::Kind::MANUFACTURABLE,
+            vec![
+                inout("d"),
+                port("clk", port::Direction::INOUT, port::Role::CLOCK),
+                inout("q"),
+                port("vdd", port::Direction::INOUT, port::Role::SUPPLY),
+                ground("vss"),
+            ],
+            &nets,
+            vec![],
+            devices,
+        )],
+    )
+}
+
+/// The register clocked every 8 ns from 2 ns, its input a pulse two clock
+/// periods long from 5 ns, every four, every edge 0.2 ns, at 3.3 V, with 20
+/// fF on its output.
+fn clocked(dut: &Package) -> Package {
+    let pulse = |delay_s: f64, width_s: f64, period_s: f64| SourceValue {
+        transient: Some(source_value::Transient::Pulse(Box::new(Pulse {
+            initial: 0.0,
+            pulsed: 3.3,
+            delay_s,
+            rise_s: 0.2e-9,
+            fall_s: 0.2e-9,
+            width_s,
+            period_s,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    bench(
+        "clocked",
+        dut,
+        &["gnd", "vdd", "clk", "d", "q"],
+        vec![instance(
+            "DUT",
+            &dut.top,
+            &[
+                ("d", "d"),
+                ("clk", "clk"),
+                ("q", "q"),
+                ("vdd", "vdd"),
+                ("vss", "gnd"),
+            ],
+        )],
+        vec![
+            vsource("VDD", "vdd", "gnd", dc(3.3)),
+            vsource("VCK", "clk", "gnd", pulse(2e-9, 3.8e-9, 8e-9)),
+            vsource("VD", "d", "gnd", pulse(5e-9, 15.8e-9, 32e-9)),
+            Device {
+                name: "CL".to_string(),
+                kind: Some(device::Kind::IdealCapacitor(Box::new(IdealCapacitor {
+                    a: "q".to_string(),
+                    b: "gnd".to_string(),
+                    farads: 20e-15,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+    )
+}
+
+/// An activity's metered transient, which solves on SPARSE
+/// (`metered_transient`), leaves no current at a net inside the block: of a
+/// shift register of 10 flip-flops clocked in its bench, 200 MOSFETs
+/// through 800 0 V sources, the currents into the terminals on each net
+/// that joins devices alone add up to nothing at every stored time, to the
+/// rounding of their sum, as each such net's row of the simulator's matrix
+/// holds its 0 V sources' currents alone. On the decks' solver, KLU,
+/// ngspice 47 leaves 1.2 nA at such a net of this register and aborts its
+/// transient with its timestep too small at 2.5 ns, on an arm64 Mac
+/// (2026-12-04; decisions/netlists_and_simulation.md, "An activity's
+/// metered transient solves on SPARSE ..."), so this fails where the
+/// metered transient solves on it; what KLU leaves varies with the order of
+/// a deck's lines, and of this register at 8 flip-flops it leaves nothing.
+#[test]
+fn physics_a_metered_transients_currents_balance_at_each_net_inside() {
+    let dut = register(10);
+    let bench = clocked(&dut);
+    let condition = planned_at(1).remove(0);
+    // Four clock periods, the last two the activity's period.
+    let (step, stop, start) = (20e-12, 34e-9, 18e-9);
+    let period = Period {
+        fixture: compile::Fixture {
+            testbench: MessageField::some(bench.clone()),
+            ..Default::default()
+        },
+        step_s: step,
+        max_step_s: Some(500e-12),
+        start_s: start,
+        stop_s: stop,
+    };
+    let metered = metered_transient(&period, &dut, &condition, false).expect("the metered copy");
+    assert_eq!(solver_of(&metered), compile::tran::Solver::SPARSE);
+    let sessions = simulated(vec![metered], "balance");
+    let result = &sessions[0][0];
+    let times = result.x().expect("the times");
+    // Stored from before the period, to the transient's end.
+    assert!(times.len() > 30, "{}", times.len());
+    assert!(times[0] < start && times[times.len() - 1] >= stop - step);
+    let currents = metered_currents(&bench, &dut, result).expect("the currents");
+    assert_eq!(currents.iter().count(), 200);
+    // Each net inside the block, with the currents into the terminals on it.
+    let Some(module::Body::Netlist(netlist)) = &dut.modules[0].body else {
+        panic!("the register's netlist")
+    };
+    let mut inside: BTreeMap<&str, Vec<&Vec<f64>>> = BTreeMap::new();
+    for placed in &netlist.devices {
+        let Some(device::Kind::Mosfet(mosfet)) = &placed.kind else {
+            panic!("a MOSFET")
+        };
+        let terminals = currents.get(&placed.name).expect("the device's currents");
+        for (terminal, net) in [
+            ("d", &mosfet.d),
+            ("g", &mosfet.g),
+            ("s", &mosfet.s),
+            ("b", &mosfet.b),
+        ] {
+            if !["d", "clk", "q", "vdd", "vss"].contains(&net.as_str()) {
+                inside
+                    .entry(net.as_str())
+                    .or_default()
+                    .push(terminals.get(&terminal.to_string()).expect("its current"));
+            }
+        }
+    }
+    // Seven nets of each flip-flop and the net from each to the next.
+    assert_eq!(inside.len(), 10 * 7 + 9);
+    let mut most: f64 = 0.0;
+    for (net, series) in &inside {
+        for (point, at) in times.iter().enumerate() {
+            let total: f64 = series.iter().map(|values| values[point]).sum();
+            assert!(total.abs() < 1e-14, "{net} at {at} s: {total} A");
+            for values in series {
+                most = most.max(values[point].abs());
+            }
+        }
+    }
+    // The register switches over the period: its nets carry tens of uA.
+    assert!(most > 10e-6, "{most}");
+}
+
 /// A reader of each device's terminals' series of a metered transient.
 type Read = fn(&Package, &Package, &Analysis) -> Result<Terminals<Vec<f64>>, Raised>;
 
@@ -884,9 +1175,9 @@ fn bits(series: &Terminals<Vec<f64>>) -> Vec<(String, String, Vec<u64>)> {
         .collect()
 }
 
-/// An activity's transient as its planner plans it (`transient`) and the deck
-/// compiler stores it reads as
-/// the whole transient does, to the bit, by every reader of an activity's
+/// An activity's metered transient as its planner plans it
+/// (`metered_transient`) and the deck compiler stores it reads as the same
+/// transient read whole does, to the bit, by every reader of an activity's
 /// results: each device's terminals' currents and voltages over the period
 /// (`period`, as the electromigration check's readings read them) and each
 /// MOSFET's channel (`channels_of`, the hot carrier check's), simulated by
@@ -901,8 +1192,18 @@ fn physics_a_stored_transient_reads_as_the_whole() {
     let bench = pulsing();
     let condition = planned_at(1).remove(0);
     let (step, stop, start) = (10e-12, 7.2e-9, 7.05e-9);
-    let kept = transient(step, stop, None, start);
-    let Some(compile::analysis::Kind::Tran(tran)) = &kept.kind else {
+    let activity = Period {
+        fixture: compile::Fixture {
+            testbench: MessageField::some(bench.clone()),
+            ..Default::default()
+        },
+        step_s: step,
+        max_step_s: None,
+        start_s: start,
+        stop_s: stop,
+    };
+    let kept = metered_transient(&activity, &dut, &condition, true).expect("the stored");
+    let Some(compile::analysis::Kind::Tran(tran)) = &kept.plan.analyses[0].kind else {
         panic!("a transient")
     };
     assert_eq!(
@@ -914,27 +1215,12 @@ fn physics_a_stored_transient_reads_as_the_whole() {
     // which span is below the step, and of the whole transient above it.
     let from = start - 2.0 * step;
     assert!((stop - from) / 50.0 < step && stop / 50.0 > step);
+    // The same request but for where it is read from, so read whole.
     let mut whole = kept.clone();
-    if let Some(compile::analysis::Kind::Tran(tran)) = &mut whole.kind {
+    if let Some(compile::analysis::Kind::Tran(tran)) = &mut whole.plan.analyses[0].kind {
         tran.read_from = MessageField::none();
     }
-    let fixture = compile::Fixture {
-        testbench: MessageField::some(bench.clone()),
-        ..Default::default()
-    };
-    let of = |transient: compile::Analysis| Period {
-        fixture: fixture.clone(),
-        transient,
-        start_s: start,
-        stop_s: stop,
-    };
-    let sessions = simulated(
-        vec![
-            metered_transient(&of(whole), &dut, &condition, true).expect("the whole"),
-            metered_transient(&of(kept), &dut, &condition, true).expect("the stored"),
-        ],
-        "stored",
-    );
+    let sessions = simulated(vec![whole, kept], "stored");
     let [whole, kept] = [&sessions[0][0], &sessions[1][0]];
     let (all, part) = (whole.x().expect("its times"), kept.x().expect("its times"));
     assert!(
