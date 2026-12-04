@@ -18,7 +18,8 @@ use external_spice::{Card as Parsed, Item, Spice};
 use net_names::{Card, Raised};
 
 /// What `eliminate` took out: the floating nodes, and the pairs of the
-/// other nodes whose capacitance it added to or added.
+/// other nodes whose capacitance it added to or wrote a new card for
+/// (excluding omitted sub-`LEAST_FARADS` pairs).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Taken {
     pub nodes: usize,
@@ -114,9 +115,10 @@ fn pair(a: &str, b: &str) -> (String, String) {
 /// substrate's, where no pin is), and what was taken (floating.py's
 /// `eliminate`): a capacitor between two kept nodes keeps its card, with
 /// what the floating nodes added; a pair that had none gets a card after the
-/// last capacitor, `Cf` and a number its name, the pairs by name. A
-/// capacitance under the least that it writes as itself is written 0, its
-/// card kept.
+/// last capacitor, `Cf` and a number its name, the pairs by name. A new
+/// pair's capacitance under the least that it writes as itself is omitted
+/// where both of its nodes appear on another card; where either would
+/// otherwise appear on none, it is written 0.
 ///
 /// # Errors
 ///
@@ -230,20 +232,71 @@ pub fn eliminate(spice: &Spice, kept: &HashSet<String>) -> Result<(Spice, Taken)
         .filter(|(key, _)| !written_pairs.contains(*key))
         .map(|(key, &c)| (key, c))
         .collect();
-    let cards: Vec<Item> = (new.into_iter().enumerate())
-        .map(|(k, ((a, b), c))| {
-            Item::Card(Parsed {
-                words: vec![format!("Cf{k}"), a.clone(), b.clone(), written(c)],
-                line: 0,
-                comment: String::new(),
-            })
+    // Coverage count for each node on a written card: initialized to 1 for
+    // every node already present on a kept card in `body` or on a nonzero
+    // (`>= LEAST_FARADS`) new fill coupling, so nonzero pairs pre-cover their
+    // endpoints before any zero pair is considered.
+    let mut count: HashMap<&str, usize> = body
+        .iter()
+        .filter_map(|item| match item {
+            Item::Card(card) => Some(card),
+            Item::Comment(_) => None,
         })
+        .flat_map(Card::nodes)
+        .map(|node| (node, 1usize))
         .collect();
+    for ((a, b), &c) in &new {
+        if c >= LEAST_FARADS {
+            count.insert(a.as_str(), 1);
+            count.insert(b.as_str(), 1);
+        }
+    }
+    let mut dropped = 0usize;
+    let mut zero_kept: Vec<(&str, &str)> = Vec::new();
+    for ((a, b), &c) in &new {
+        if c < LEAST_FARADS {
+            let a = a.as_str();
+            let b = b.as_str();
+            if count.get(a).copied().unwrap_or(0) > 0 && count.get(b).copied().unwrap_or(0) > 0 {
+                dropped += 1;
+                continue;
+            }
+            *count.entry(a).or_insert(0) += 1;
+            *count.entry(b).or_insert(0) += 1;
+            zero_kept.push((a, b));
+        }
+    }
+    // Prune provisionally retained zero cards whose endpoints are both covered
+    // by other cards (for example, `a-b` after `a-c` and `b-d` are retained).
+    // Pruning only lowers counts and never lowers a count below 1, so one pass
+    // leaves a minimal cover in which every retained zero card is necessary.
+    let mut retained_zero: HashSet<(&str, &str)> = HashSet::new();
+    for (a, b) in zero_kept {
+        if count[a] > 1 && count[b] > 1 {
+            *count.get_mut(a).expect("counted node") -= 1;
+            *count.get_mut(b).expect("counted node") -= 1;
+            dropped += 1;
+        } else {
+            retained_zero.insert((a, b));
+        }
+    }
+    let mut cards: Vec<Item> = Vec::new();
+    for ((a, b), c) in new {
+        if c < LEAST_FARADS && !retained_zero.contains(&(a.as_str(), b.as_str())) {
+            continue;
+        }
+        let k = cards.len();
+        cards.push(Item::Card(Parsed {
+            words: vec![format!("Cf{k}"), a.clone(), b.clone(), written(c)],
+            line: 0,
+            comment: String::new(),
+        }));
+    }
     let at = last.map_or(body.len(), |k| k + 1);
     body.splice(at..at, cards);
     let taken = Taken {
         nodes: gone.len(),
-        pairs: added.len(),
+        pairs: added.len() - dropped,
     };
     Ok((
         Spice {

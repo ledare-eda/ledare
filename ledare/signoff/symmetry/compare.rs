@@ -508,15 +508,18 @@ pub fn compare(
         })
     };
 
-    // Each pair's capacitance in fF, of `parasitics`' farads.
+    // Each pair's capacitance in fF, of `parasitics`' farads. Canonicalize each
+    // mirrored comparison as `(first, second)` with `first < second` so the
+    // comparison's name, orientation, and order don't depend on whether a 0 fF
+    // pair has a capacitor card in the extracted netlist.
     let capacitances: HashMap<BTreeSet<String>, f64> = parasitics::capacitances(cards, &known)?
         .into_iter()
         .map(|(pair, farads)| (pair, farads / 1e-15))
         .collect();
-    let mut pairs: Vec<&BTreeSet<String>> = capacitances.keys().collect();
-    pairs.sort();
-    let mut done: HashSet<BTreeSet<String>> = HashSet::new();
-    for pair in pairs {
+    let mut keys: Vec<&BTreeSet<String>> = capacitances.keys().collect();
+    keys.sort();
+    let mut compared_pairs: BTreeSet<(BTreeSet<String>, BTreeSet<String>)> = BTreeSet::new();
+    for pair in keys {
         let nets: Vec<&str> = pair.iter().map(String::as_str).collect();
         let Some(mirrored) = mirrors.through(&nets) else {
             continue;
@@ -525,20 +528,31 @@ pub fn compare(
             .iter()
             .map(|net| mirrored.net(net).to_string())
             .collect();
-        if image == *pair || done.contains(pair) {
+        if image == *pair {
             continue;
         }
-        let imaged: Vec<&str> = image.iter().map(String::as_str).collect();
-        if !required(package, Kind::Capacitance, &nets, &imaged)? {
+        let canonical = if image < *pair {
+            (image, (*pair).clone())
+        } else {
+            ((*pair).clone(), image)
+        };
+        if compared_pairs.contains(&canonical) {
             continue;
         }
+        let first_nets: Vec<&str> = canonical.0.iter().map(String::as_str).collect();
+        let second_nets: Vec<&str> = canonical.1.iter().map(String::as_str).collect();
+        if !required(package, Kind::Capacitance, &first_nets, &second_nets)? {
+            continue;
+        }
+        compared_pairs.insert(canonical);
+    }
+    for (first, second) in &compared_pairs {
         let values = (
-            capacitances[pair],
-            capacitances.get(&image).copied().unwrap_or(0.0),
+            capacitances.get(first).copied().unwrap_or(0.0),
+            capacitances.get(second).copied().unwrap_or(0.0),
         );
-        let (quantity, mirror) = (capacitance(pair), capacitance(&image));
-        let (of, mirror_of) = (capacitance_of(pair), capacitance_of(&image));
-        done.insert(image);
+        let (quantity, mirror) = (capacitance(first), capacitance(second));
+        let (of, mirror_of) = (capacitance_of(first), capacitance_of(second));
         check(
             &mut found,
             (&quantity, &of),

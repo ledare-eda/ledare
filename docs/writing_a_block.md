@@ -1555,14 +1555,18 @@ by default. It reads two checks from the target's exceptions file (below):
 `symmetry`, a parasitic that differs from its mirror image's, as the report
 names it, `capacitance between M1.d and vss`, and a group's coupling,
 `M0/M1/M2: same coupling`; and `drops`, a group whose drops fall short, or whose
-members are off at the typical state, `M1/M2`. It passes if exactly those fall
-short, each with why (`known_violation` with `check: "symmetry"` or `"drops"`).
-The drops are a check of their own, as they alone read a DC state: a block whose
-spec declares none, and whose groups ask for them, names them in an `unchecked`
-entry once (`check: "drops"`), which the test requires there and refuses where
-the spec declares a DC state or no group asks for the drops, and it reports them
-unchecked. Without symmetric or mirrored pairs, or matched groups, it passes
-trivially.
+members are off at the typical state, `M1/M2`. A mirrored capacitance comparison
+is always named by the lexicographically first of the two net pairs, even when
+that side is `0 fF` and has no capacitor card in the extracted netlist; if a
+`known_violation` entry lists the mirror-image name, the symmetry test fails and
+names the canonical comparison to copy in its place. It passes if exactly those
+fall short, each with why (`known_violation` with `check: "symmetry"` or
+`"drops"`). The drops are a check of their own, as they alone read a DC state: a
+block whose spec declares none, and whose groups ask for them, names them in an
+`unchecked` entry once (`check: "drops"`), which the test requires there and
+refuses where the spec declares a DC state or no group asks for the drops, and
+it reports them unchecked. Without symmetric or mirrored pairs, or matched
+groups, it passes trivially.
 
 The electromigration test holds the current in the layout's wires and cuts, at
 each DC state and over each activity's period that the spec declares, simulated
