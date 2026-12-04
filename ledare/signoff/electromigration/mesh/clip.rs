@@ -1090,50 +1090,68 @@ fn emit_cells(
     Ok((world_cells, local_cells))
 }
 
+type InternalSectionMeta<'a> = (
+    &'a mut Vec<FaceGeom>,
+    &'a mut BTreeMap<LineKey, Vec<usize>>,
+    &'a mut BTreeMap<LineKey, Vec<usize>>,
+);
+
+type AxisSectionMeta<'a> = (&'a mut Vec<FaceGeom>, &'a mut BTreeMap<LineKey, Vec<usize>>);
+
 fn emit_internal_faces(
     kept: &[KeptSubRect],
     space: &CoordSpace,
     mesh: &mut Mesh,
-    face_geom: &mut Vec<FaceGeom>,
-    x_line_faces: &mut BTreeMap<LineKey, Vec<usize>>,
-    y_line_faces: &mut BTreeMap<LineKey, Vec<usize>>,
+    mut section_meta: Option<InternalSectionMeta<'_>>,
 ) {
     for sr in kept {
         if sr.p > 1 {
             let factor = sr.cell_h / sr.cell_w;
             for s in 0..sr.p - 1 {
-                let at = sr.x_key(s + 1, space);
-                let bucket = x_line_faces.entry(at).or_default();
-                for t in 0..sr.q {
-                    let f = mesh.face(sr.cell_index(s, t), sr.cell_index(s + 1, t), factor);
-                    let lo = sr.y_key(t, space);
-                    let hi = sr.y_key(t + 1, space);
-                    face_geom.push(FaceGeom {
-                        axis: Axis::X,
-                        at,
-                        lo,
-                        hi,
-                    });
-                    bucket.push(f);
+                if let Some((face_geom, x_line_faces, _)) = section_meta.as_mut() {
+                    let at = sr.x_key(s + 1, space);
+                    let bucket = x_line_faces.entry(at).or_default();
+                    for t in 0..sr.q {
+                        let f = mesh.face(sr.cell_index(s, t), sr.cell_index(s + 1, t), factor);
+                        let lo = sr.y_key(t, space);
+                        let hi = sr.y_key(t + 1, space);
+                        face_geom.push(FaceGeom {
+                            axis: Axis::X,
+                            at,
+                            lo,
+                            hi,
+                        });
+                        bucket.push(f);
+                    }
+                } else {
+                    for t in 0..sr.q {
+                        mesh.face(sr.cell_index(s, t), sr.cell_index(s + 1, t), factor);
+                    }
                 }
             }
         }
         if sr.q > 1 {
             let factor = sr.cell_w / sr.cell_h;
             for t in 0..sr.q - 1 {
-                let at = sr.y_key(t + 1, space);
-                let bucket = y_line_faces.entry(at).or_default();
-                for s in 0..sr.p {
-                    let f = mesh.face(sr.cell_index(s, t), sr.cell_index(s, t + 1), factor);
-                    let lo = sr.x_key(s, space);
-                    let hi = sr.x_key(s + 1, space);
-                    face_geom.push(FaceGeom {
-                        axis: Axis::Y,
-                        at,
-                        lo,
-                        hi,
-                    });
-                    bucket.push(f);
+                if let Some((face_geom, _, y_line_faces)) = section_meta.as_mut() {
+                    let at = sr.y_key(t + 1, space);
+                    let bucket = y_line_faces.entry(at).or_default();
+                    for s in 0..sr.p {
+                        let f = mesh.face(sr.cell_index(s, t), sr.cell_index(s, t + 1), factor);
+                        let lo = sr.x_key(s, space);
+                        let hi = sr.x_key(s + 1, space);
+                        face_geom.push(FaceGeom {
+                            axis: Axis::Y,
+                            at,
+                            lo,
+                            hi,
+                        });
+                        bucket.push(f);
+                    }
+                } else {
+                    for s in 0..sr.p {
+                        mesh.face(sr.cell_index(s, t), sr.cell_index(s, t + 1), factor);
+                    }
                 }
             }
         }
@@ -1147,14 +1165,12 @@ struct SideRun {
     sr_idx: usize,
 }
 
-#[allow(clippy::too_many_arguments)]
 fn emit_inter_subrect_faces_axis(
     kept: &[KeptSubRect],
     space: &CoordSpace,
     axis: Axis,
     mesh: &mut Mesh,
-    face_geom: &mut Vec<FaceGeom>,
-    line_faces: &mut BTreeMap<LineKey, Vec<usize>>,
+    mut section_meta: Option<AxisSectionMeta<'_>>,
 ) {
     let mut neg_sides: BTreeMap<LineKey, Vec<SideRun>> = BTreeMap::new();
     let mut pos_sides: BTreeMap<LineKey, Vec<SideRun>> = BTreeMap::new();
@@ -1191,7 +1207,9 @@ fn emit_inter_subrect_faces_axis(
         right_runs.sort_unstable_by_key(|a| a.lo);
         let (mut li, mut ca) = (0usize, 0u32);
         let (mut ri, mut cb) = (0usize, 0u32);
-        let bucket = line_faces.entry(at).or_default();
+        let mut bucket = section_meta
+            .as_mut()
+            .map(|(fg, lf)| (&mut **fg, lf.entry(at).or_default()));
         while li < left_runs.len() && ri < right_runs.len() {
             let lr = left_runs[li];
             let rr = right_runs[ri];
@@ -1247,13 +1265,15 @@ fn emit_inter_subrect_faces_axis(
                         Axis::Y => (sr_a.cell_index(ca, sr_a.q - 1), sr_b.cell_index(cb, 0)),
                     };
                     let f = mesh.face(cell_a, cell_b, shared / gap);
-                    face_geom.push(FaceGeom {
-                        axis,
-                        at,
-                        lo: ov_lo,
-                        hi: ov_hi,
-                    });
-                    bucket.push(f);
+                    if let Some((face_geom, line_bucket)) = bucket.as_mut() {
+                        face_geom.push(FaceGeom {
+                            axis,
+                            at,
+                            lo: ov_lo,
+                            hi: ov_hi,
+                        });
+                        line_bucket.push(f);
+                    }
                 }
                 if a_hi < b_hi {
                     ca += 1;
@@ -1283,20 +1303,24 @@ fn emit_inter_subrect_faces_axis(
 /// Clips all quadtree leaves against canonical `∂U`, `∂B_k`, `∂F_k`, and
 /// single-pin critical chords, applies local aspect subdivision, checks world
 /// `f64` cell edge monotonicity, and builds all internal and inter-leaf FVM
-/// faces plus the `LocalCellBvh`.
+/// faces plus the `LocalCellBvh`. When `record_sections` is false, section
+/// geometry (`face_geom`, `x_line_faces`, `y_line_faces`) is left empty while
+/// emitting identical electrical FVM faces.
 pub(crate) fn clip_and_build_mesh(
     qt: &BuiltQuadtree,
     features: &PieceFeatures,
     most: usize,
+    record_sections: bool,
 ) -> Result<ClippedMesh, MeshError> {
     let mut work_left = MOST_QUADTREE_NODES;
-    clip_and_build_mesh_with_work(qt, features, most, &mut work_left)
+    clip_and_build_mesh_with_work(qt, features, most, record_sections, &mut work_left)
 }
 
 pub(crate) fn clip_and_build_mesh_with_work(
     qt: &BuiltQuadtree,
     features: &PieceFeatures,
     most: usize,
+    record_sections: bool,
     work_left: &mut usize,
 ) -> Result<ClippedMesh, MeshError> {
     let (kept, total_cells) = collect_kept_subrects(qt, features, most, work_left)?;
@@ -1317,35 +1341,37 @@ pub(crate) fn clip_and_build_mesh_with_work(
     let mut face_geom = Vec::new();
     let mut x_line_faces: BTreeMap<LineKey, Vec<usize>> = BTreeMap::new();
     let mut y_line_faces: BTreeMap<LineKey, Vec<usize>> = BTreeMap::new();
-    emit_internal_faces(
-        &kept,
-        &qt.space,
-        &mut mesh,
-        &mut face_geom,
-        &mut x_line_faces,
-        &mut y_line_faces,
-    );
-    emit_inter_subrect_faces_axis(
-        &kept,
-        &qt.space,
-        Axis::X,
-        &mut mesh,
-        &mut face_geom,
-        &mut x_line_faces,
-    );
-    emit_inter_subrect_faces_axis(
-        &kept,
-        &qt.space,
-        Axis::Y,
-        &mut mesh,
-        &mut face_geom,
-        &mut y_line_faces,
-    );
-    for faces in x_line_faces.values_mut() {
-        faces.sort_unstable_by(|&fa, &fb| face_geom[fa].lo.cmp(&face_geom[fb].lo));
-    }
-    for faces in y_line_faces.values_mut() {
-        faces.sort_unstable_by(|&fa, &fb| face_geom[fa].lo.cmp(&face_geom[fb].lo));
+    if record_sections {
+        emit_internal_faces(
+            &kept,
+            &qt.space,
+            &mut mesh,
+            Some((&mut face_geom, &mut x_line_faces, &mut y_line_faces)),
+        );
+        emit_inter_subrect_faces_axis(
+            &kept,
+            &qt.space,
+            Axis::X,
+            &mut mesh,
+            Some((&mut face_geom, &mut x_line_faces)),
+        );
+        emit_inter_subrect_faces_axis(
+            &kept,
+            &qt.space,
+            Axis::Y,
+            &mut mesh,
+            Some((&mut face_geom, &mut y_line_faces)),
+        );
+        for faces in x_line_faces.values_mut() {
+            faces.sort_unstable_by(|&fa, &fb| face_geom[fa].lo.cmp(&face_geom[fb].lo));
+        }
+        for faces in y_line_faces.values_mut() {
+            faces.sort_unstable_by(|&fa, &fb| face_geom[fa].lo.cmp(&face_geom[fb].lo));
+        }
+    } else {
+        emit_internal_faces(&kept, &qt.space, &mut mesh, None);
+        emit_inter_subrect_faces_axis(&kept, &qt.space, Axis::X, &mut mesh, None);
+        emit_inter_subrect_faces_axis(&kept, &qt.space, Axis::Y, &mut mesh, None);
     }
     Ok(ClippedMesh {
         mesh,

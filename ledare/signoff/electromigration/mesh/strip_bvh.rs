@@ -2303,6 +2303,63 @@ impl WorldRectBvh {
         Ok(())
     }
 
+    /// Returns whether any indexed rectangle strictly overlaps `query`,
+    /// traversing level-by-level in BFS order and stopping at the first depth
+    /// containing a hitting leaf so visit accounting stays `D_4`-invariant and
+    /// pre-charged before allocating the next level.
+    pub(crate) fn any_overlapping_budgeted(
+        &self,
+        query: &Rect,
+        visits_left: &mut usize,
+    ) -> Result<bool, OverlapBudgetExceeded> {
+        if query.x0 >= query.x1 || query.y0 >= query.y1 || self.nodes.is_empty() {
+            return Ok(false);
+        }
+        if !charge_budget(visits_left, 1) {
+            return Err(OverlapBudgetExceeded::Visits);
+        }
+        let mut level = vec![0usize];
+        let mut next = Vec::new();
+        while !level.is_empty() {
+            let mut found = false;
+            let mut next_count = 0usize;
+            for &idx in &level {
+                let node = &self.nodes[idx];
+                if !node.bbox.overlaps(query) {
+                    continue;
+                }
+                if node.is_leaf {
+                    if node.bbox.x0 < node.bbox.x1 && node.bbox.y0 < node.bbox.y1 {
+                        found = true;
+                    }
+                } else {
+                    next_count = next_count.saturating_add(node.len as usize);
+                }
+            }
+            if found {
+                return Ok(true);
+            }
+            if next_count == 0 {
+                return Ok(false);
+            }
+            if !charge_budget(visits_left, next_count) {
+                return Err(OverlapBudgetExceeded::Visits);
+            }
+            next.clear();
+            next.reserve(next_count);
+            for &idx in &level {
+                let node = &self.nodes[idx];
+                if !node.is_leaf && node.bbox.overlaps(query) {
+                    let children =
+                        &self.child_pool[node.start as usize..(node.start + node.len) as usize];
+                    next.extend_from_slice(children);
+                }
+            }
+            std::mem::swap(&mut level, &mut next);
+        }
+        Ok(false)
+    }
+
     pub(crate) fn collect_distinct_tags_overlapping_budgeted(
         &self,
         query: &Rect,
@@ -2312,6 +2369,9 @@ impl WorldRectBvh {
         pairs_left: &mut usize,
         out: &mut Vec<usize>,
     ) -> Result<(), OverlapBudgetExceeded> {
+        if query.x0 >= query.x1 || query.y0 >= query.y1 {
+            return Ok(());
+        }
         self.collect_distinct_tags_bfs_budgeted(
             |bbox| bbox.overlaps(query),
             stamp,

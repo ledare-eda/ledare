@@ -1220,19 +1220,20 @@ impl LocalCellBvh {
 
     /// Budgeted variant of [`Self::collect_overlapping`], charging both BVH
     /// node visits and emitted cell indices per BFS level before appending or
-    /// materializing the next level.
+    /// materializing the next level, distinguishing spatial visit exhaustion
+    /// from candidate-hit exhaustion.
     pub(crate) fn collect_overlapping_budgeted(
         &self,
         query: &[f64; 4],
         out: &mut Vec<usize>,
         visits_left: &mut usize,
         hits_left: &mut usize,
-    ) -> bool {
+    ) -> Result<(), crate::footprint::OverlapBudgetExceeded> {
         if self.nodes.is_empty() {
-            return true;
+            return Ok(());
         }
         if *visits_left == 0 {
-            return false;
+            return Err(crate::footprint::OverlapBudgetExceeded::Visits);
         }
         *visits_left -= 1;
         let mut level = vec![0usize];
@@ -1252,7 +1253,7 @@ impl LocalCellBvh {
             }
             if leaf_hits > *hits_left {
                 *hits_left = 0;
-                return false;
+                return Err(crate::footprint::OverlapBudgetExceeded::Pairs);
             }
             *hits_left -= leaf_hits;
             if leaf_hits > 0 {
@@ -1269,7 +1270,7 @@ impl LocalCellBvh {
             }
             if next_count > *visits_left {
                 *visits_left = 0;
-                return false;
+                return Err(crate::footprint::OverlapBudgetExceeded::Visits);
             }
             *visits_left -= next_count;
             let mut next = Vec::with_capacity(next_count);
@@ -1281,7 +1282,7 @@ impl LocalCellBvh {
             }
             level = next;
         }
-        true
+        Ok(())
     }
 
     /// Collects cells overlapping `line.query` whose closure may intersect the

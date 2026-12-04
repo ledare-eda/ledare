@@ -737,8 +737,17 @@ fn a_pin_s_end_past_64_bits_raises_as_rect_did() {
         &mut diag_budget,
     )
     .expect("builder");
+    let mut visits = MOST_ENTRIES;
     assert_eq!(
-        builder.at_exact("m1", 2 * i128::from(i64::MAX), 2),
+        builder.at_exact_in_pieces(
+            "m1",
+            &[0],
+            2 * i128::from(i64::MAX),
+            2,
+            1,
+            MOST_ENTRIES,
+            &mut visits,
+        ),
         Err(Raised::Overflow(
             "9223372036854775808: an edge past the 64 bits that a Rect holds".to_string()
         ))
@@ -2680,16 +2689,18 @@ fn nested_disconnected_rings_assign_pins_and_faces_without_quadratic_work() {
     };
     let mut rules = rules();
     rules.min_width_nm.insert("m1".to_string(), 200);
-    let nets =
-        networks_without_sections(&c, &rules, MeshSize::int(4), 3.0, None).expect("nested rings");
+    let nets = networks_with_face_contact_limit(&c, &rules, MeshSize::int(4), 3.0, 100_000)
+        .expect("nested rings must reuse owning piece IDs for both pin and face attachment");
     assert_eq!(nets.len(), 1);
     assert_eq!(nets[0].pins.len(), 300);
     assert_eq!(nets[0].contacts.len(), 300);
 
-    // 2,000 distinct-key faces on the innermost plate surrounded by the same
-    // 250 outer rings: carrying owning piece IDs from drawn-shape assignment
-    // into `Builder::faces` avoids scanning `2,000 × 251 = 502,000` piece
-    // bounding boxes, so a tight `face_contact_limit = 100_000` succeeds.
+    // 2,000 distinct-key faces and 2,000 pins on the innermost plate surrounded
+    // by the same 250 outer rings: carrying owning piece IDs from drawn-shape
+    // assignment into both `Builder::faces` and `Builder::pins` avoids scanning
+    // `2,000 × 251 = 502,000` piece bounding boxes for faces and
+    // `2,000 × 4 × 251 = 2,008,000` piece queries for pins, so a tight
+    // `face_contact_limit = 100_000` succeeds.
     let mut ring_shapes = vec![shape("m1", rect(0, 0, 12_000, 12_000), "a")];
     for r in 1..=250i64 {
         let d = r * 400;
@@ -2715,16 +2726,204 @@ fn nested_disconnected_rings_assign_pins_and_faces_without_quadratic_work() {
             rect: rect(4_000, 4_000, 4_200, 4_200),
         })
         .collect();
+    let many_pins: Vec<Pin> = (0..2_000)
+        .map(|_| Pin {
+            net: "a".into(),
+            layer: "m1".into(),
+            rect: rect(6_000, 6_000, 6_200, 6_200),
+        })
+        .collect();
     let ring_cell = Cell {
         shapes: ring_shapes,
-        pins: Vec::new(),
+        pins: many_pins,
         faces: many_faces,
     };
-    let ring_nets =
-        networks_with_face_contact_limit(&ring_cell, &rules, MeshSize::Unbounded, 3.0, 100_000)
-            .expect(
-                "source attachment must reuse owning piece IDs instead of scanning ring bboxes",
-            );
+    let ring_nets = networks_with_face_contact_limit(
+        &ring_cell,
+        &rules,
+        MeshSize::Unbounded,
+        3.0,
+        100_000,
+    )
+    .expect("face and pin attachment must reuse owning piece IDs instead of scanning ring bboxes");
     assert_eq!(ring_nets.len(), 1);
     assert_eq!(ring_nets[0].contacts.len(), 2_000);
+    assert_eq!(ring_nets[0].pins.len(), 2_000);
+}
+
+#[test]
+fn attachment_distinguishes_visit_and_contact_budget_refusals() {
+    let mut rules = rules();
+    rules.min_width_nm.insert("m1".to_string(), 100);
+
+    // 1. Single-cell square + one covering face + `limit = 1`: owner lookup
+    //    spends the sole visit, so cell-BVH root entry hits the visit cap while
+    //    the contact cap still has 1 entry left.
+    let single_cell = Cell {
+        shapes: vec![shape("m1", rect(0, 0, 100, 100), "a")],
+        pins: Vec::new(),
+        faces: vec![Face {
+            key: 1,
+            plate: 0,
+            layer: "m1".into(),
+            rect: rect(0, 0, 100, 100),
+        }],
+    };
+    let Err(Raised::Memory(visit_msg)) =
+        networks_with_face_contact_limit(&single_cell, &rules, MeshSize::Unbounded, 3.0, 1)
+    else {
+        panic!("expected spatial-visit budget refusal on limit=1");
+    };
+    assert!(
+        visit_msg.contains("source attachment")
+            && visit_msg.contains("too many spatial visits (more than 1 visits)"),
+        "expected spatial-visit diagnostic, got: {visit_msg}"
+    );
+
+    // 2. 4-cell bar + one covering face with ample visit budget and tight
+    //    3-contact cap: cell-BVH traversal succeeds and leaf hits exceed the
+    //    contact budget, reporting `too many face-cell contacts`.
+    let four_cell = Cell {
+        shapes: vec![shape("m1", rect(0, 0, 400, 100), "a")],
+        pins: Vec::new(),
+        faces: vec![Face {
+            key: 1,
+            plate: 0,
+            layer: "m1".into(),
+            rect: rect(0, 0, 400, 100),
+        }],
+    };
+    let region_of = regions(&four_cell.shapes);
+    let implants = Index::default();
+    let mut cells_left = MOST_CELLS;
+    let mut diag_budget = DiagonalBudget::default();
+    let mut builder = Builder::new(
+        "a",
+        &four_cell,
+        vec![0],
+        &region_of,
+        Vec::new(),
+        &rules,
+        &implants,
+        MeshSize::Unbounded,
+        1.0,
+        four_cell.faces.iter().collect(),
+        LayerSections::None,
+        None,
+        &mut cells_left,
+        &mut diag_budget,
+    )
+    .expect("builder");
+    builder.face_visit_limit = 100;
+    builder.face_contact_limit = 3;
+    let Err(Raised::Memory(contact_msg)) = builder.build(&mut diag_budget) else {
+        panic!("expected face-cell contact budget refusal on 4-cell bar with contact limit=3");
+    };
+    assert!(
+        contact_msg.contains("source attachment")
+            && contact_msg.contains("too many face-cell contacts (more than 3 entries)"),
+        "expected face-cell contact diagnostic, got: {contact_msg}"
+    );
+
+    // 3. Direct `Mesh::over_budgeted` check for both `Visits` and `Pairs`.
+    let bar_mesh = crate::mesh::meshed(
+        &[rect(0, 0, 400, 100)],
+        MeshSize::Unbounded,
+        1.0,
+        &[],
+        crate::mesh::MOST_CELLS,
+    )
+    .expect("4-cell bar mesh");
+    assert_eq!(bar_mesh.cells.len(), 4);
+    let mut v0 = 0usize;
+    let mut h10 = 10usize;
+    assert_eq!(
+        bar_mesh.over_budgeted(&rect(0, 0, 400, 100), &mut v0, &mut h10),
+        Err(crate::footprint::OverlapBudgetExceeded::Visits)
+    );
+    let mut v10 = 10usize;
+    let mut h3 = 3usize;
+    assert_eq!(
+        bar_mesh.over_budgeted(&rect(0, 0, 400, 100), &mut v10, &mut h3),
+        Err(crate::footprint::OverlapBudgetExceeded::Pairs)
+    );
+
+    // 4. Pin attachment with `limit = 1` refuses cleanly on spatial visits.
+    let single_pin = Cell {
+        shapes: vec![shape("m1", rect(0, 0, 100, 100), "a")],
+        pins: vec![Pin {
+            net: "a".into(),
+            layer: "m1".into(),
+            rect: rect(20, 20, 80, 80),
+        }],
+        faces: Vec::new(),
+    };
+    let Err(Raised::Memory(pin_msg)) =
+        networks_with_face_contact_limit(&single_pin, &rules, MeshSize::Unbounded, 3.0, 1)
+    else {
+        panic!("expected pin-attachment spatial-visit refusal on limit=1");
+    };
+    assert!(
+        pin_msg.contains("pin attachment")
+            && pin_msg.contains("too many spatial visits (more than 1 visits)"),
+        "expected pin-attachment visit diagnostic, got: {pin_msg}"
+    );
+
+    // 5. `WorldRectBvh::any_overlapping_budgeted` is `D_4`-invariant in both
+    //    answer and visit count and rejects edge-touching / empty queries.
+    let base_items = [
+        (rect(0, 0, 10, 10), 0usize),
+        (rect(20, 0, 30, 10), 1),
+        (rect(40, 20, 50, 30), 2),
+        (rect(10, 40, 20, 50), 3),
+        (rect(30, 30, 40, 40), 4),
+    ];
+    let d4_rect = |r: Rect, op: usize| -> Rect {
+        let mut pts = [(r.x0, r.y0), (r.x1, r.y1)];
+        for (x, y) in &mut pts {
+            if op & 4 != 0 {
+                *x = 60 - *x;
+            }
+            for _ in 0..(op & 3) {
+                let (nx, ny) = (60 - *y, *x);
+                *x = nx;
+                *y = ny;
+            }
+        }
+        rect(
+            pts[0].0.min(pts[1].0),
+            pts[0].1.min(pts[1].1),
+            pts[0].0.max(pts[1].0),
+            pts[0].1.max(pts[1].1),
+        )
+    };
+    for query in [
+        rect(22, 2, 28, 8),   // strict hit
+        rect(10, 0, 20, 10),  // edge-touching only (miss)
+        rect(25, 0, 25, 10),  // degenerate empty width (miss)
+        rect(55, 55, 58, 58), // disjoint miss
+    ] {
+        let mut baseline = None;
+        for op in 0..8 {
+            let items: Vec<(Rect, usize)> = base_items
+                .iter()
+                .map(|&(r, t)| (d4_rect(r, op), t))
+                .collect();
+            let bvh = crate::mesh::WorldRectBvh::build(items);
+            let q = d4_rect(query, op);
+            let mut v = 1_000usize;
+            let got = bvh.any_overlapping_budgeted(&q, &mut v).expect("query");
+            let used = 1_000 - v;
+            match baseline {
+                None => baseline = Some((got, used)),
+                Some(exp) => assert_eq!(
+                    (got, used),
+                    exp,
+                    "any_overlapping_budgeted drifted at op={op}, query={query:?}"
+                ),
+            }
+        }
+        let expected_hit = query == rect(22, 2, 28, 8);
+        assert_eq!(baseline.unwrap().0, expected_hit, "query={query:?}");
+    }
 }

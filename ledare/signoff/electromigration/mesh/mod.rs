@@ -547,20 +547,29 @@ impl Mesh {
         found
     }
 
-    /// Exact piece-local closed-cell lookup for doubled-integer pin exit
-    /// coordinates `(world_x2, world_y2)`, invariant to translation even past
-    /// `2^52 nm`.
-    pub(crate) fn at_exact(&self, world_x2: i128, world_y2: i128) -> Vec<usize> {
+    /// Budgeted variant of [`Self::at_exact`], charging BVH traversal and
+    /// candidate cell hits before filtering exact piece-local containment.
+    pub(crate) fn at_exact_budgeted(
+        &self,
+        world_x2: i128,
+        world_y2: i128,
+        visits_left: &mut usize,
+    ) -> Result<Vec<usize>, ()> {
         if self.cells.is_empty() {
-            return Vec::new();
+            return Ok(Vec::new());
         }
         let cx = self.space.doubled_world_to_centered_f64(world_x2, true);
         let cy = self.space.doubled_world_to_centered_f64(world_y2, false);
         let span = (self.space.width as f64).max(self.space.height as f64);
         let pad = (cx.abs().max(cy.abs()).max(span) * 1e-11).max(1e-9);
         let mut cands = Vec::new();
-        self.cell_bvh
-            .collect_touching(&[cx - pad, cy - pad, cx + pad, cy + pad], &mut cands);
+        if !self.cell_bvh.collect_touching_budgeted(
+            &[cx - pad, cy - pad, cx + pad, cy + pad],
+            &mut cands,
+            visits_left,
+        ) {
+            return Err(());
+        }
         let mut found: Vec<usize> = cands
             .into_iter()
             .filter(|&k| {
@@ -568,7 +577,17 @@ impl Mesh {
             })
             .collect();
         found.sort_unstable();
-        found
+        Ok(found)
+    }
+
+    /// Exact piece-local closed-cell lookup for doubled-integer pin exit
+    /// coordinates `(world_x2, world_y2)`, invariant to translation even past
+    /// `2^52 nm`.
+    #[cfg(test)]
+    pub(crate) fn at_exact(&self, world_x2: i128, world_y2: i128) -> Vec<usize> {
+        let mut v = usize::MAX;
+        self.at_exact_budgeted(world_x2, world_y2, &mut v)
+            .expect("unlimited at_exact")
     }
 
     /// Budgeted variant of [`Self::over`], charging both BVH node visits and
@@ -578,7 +597,7 @@ impl Mesh {
         rect: &Rect,
         visits_left: &mut usize,
         hits_left: &mut usize,
-    ) -> Result<Vec<usize>, ()> {
+    ) -> Result<Vec<usize>, crate::footprint::OverlapBudgetExceeded> {
         if rect.x0 >= rect.x1 || rect.y0 >= rect.y1 || self.cells.is_empty() {
             return Ok(Vec::new());
         }
@@ -596,14 +615,12 @@ impl Mesh {
             * 1e-11)
             .max(1e-9);
         let mut cands = Vec::new();
-        if !self.cell_bvh.collect_overlapping_budgeted(
+        self.cell_bvh.collect_overlapping_budgeted(
             &[rx0 - pad, ry0 - pad, rx1 + pad, ry1 + pad],
             &mut cands,
             visits_left,
             hits_left,
-        ) {
-            return Err(());
-        }
+        )?;
         let mut found: Vec<usize> = cands
             .into_iter()
             .filter(|&k| self.local_cells[k].overlaps_world_rect(rect, &self.space))
@@ -746,7 +763,7 @@ pub(crate) fn meshed_raw_from_union(
     )?;
     let qt = build_quadtree(&union, &features, h_fine, aspect, most, coarse_log2, anchor)?;
     let leaves = qt.leaves.len();
-    let clipped = clip_and_build_mesh(&qt, &features, most)?;
+    let clipped = clip_and_build_mesh(&qt, &features, most, sections.has_sections())?;
 
     let diagonals = find_diagonals_from_h_strips(&union.h_strips, sections, budget).map_err(
         |err| match err {

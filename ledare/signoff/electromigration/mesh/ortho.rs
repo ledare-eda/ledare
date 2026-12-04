@@ -1302,7 +1302,7 @@ fn extract_natural_axis_runs(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn collect_chord_cells(
+pub(crate) fn collect_chord_cells(
     mesh: &Mesh,
     face_geom: &[FaceGeom],
     line_faces: &BTreeMap<LineKey, Vec<usize>>,

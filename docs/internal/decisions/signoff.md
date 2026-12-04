@@ -5134,12 +5134,17 @@ and 270° concave corners) under explicit pre-allocation budgets
   `(max_span, min_span, d_lo, d_hi)` symmetry buckets evaluated under a fair
   shared work pool with commutative `Cells` vs. work precedence so refusal
   precedence stays invariant across all rotations and reflections), emit
-  inter-subrectangle faces in a single linear two-pointer sweep, charge all
-  clipping work against `MOST_QUADTREE_NODES`, and carry each `Face`'s exact
-  owning piece indices straight from per-layer drawn-shape `WorldRectBvh`
-  feature assignment into `Builder::faces` (avoiding both bucket-index scans
-  across broad faces and bounding-box rescans across nested disconnected rings),
-  bounded on both spatial visits and emitted contacts against `MOST_ENTRIES`.
+  inter-subrectangle faces in a single linear two-pointer sweep (omitting
+  `FaceGeom` and line-face maps completely when `LayerSections::None` is
+  requested while emitting identical electrical FVM faces), charge all clipping
+  work against `MOST_QUADTREE_NODES`, and carry exact owning piece indices
+  straight from per-layer drawn-shape `WorldRectBvh` feature assignment into
+  both `Builder::faces` and `Builder::pins` (including `D_4`-invariant
+  level-by-level `any_overlapping_budgeted` checks for pin-rectangle coverage
+  and metered `Mesh::at_exact_budgeted` lookups for pin exits, avoiding
+  bucket-index scans across broad faces and bounding-box rescans across nested
+  disconnected rings), distinguishing spatial visit exhaustion from face-cell
+  contact exhaustion against `MOST_ENTRIES`.
 - *Final-root orthogonal cross-sections and conservative diagonal pruning:*
   Natural collinear edge-to-edge chains and critical-coordinate chords (`∂U`,
   `∂B_k`, `∂F_k`, and pin coordinates) are extracted on the final electrical

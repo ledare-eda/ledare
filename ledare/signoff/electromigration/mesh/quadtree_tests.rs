@@ -3828,6 +3828,7 @@ fn nested_faces_clip_in_near_linear_work_and_attachment_respects_contact_budget(
             &qt,
             &features,
             MOST_CELLS,
+            false,
             &mut work_left,
         )
         .expect("clip");
@@ -3835,7 +3836,7 @@ fn nested_faces_clip_in_near_linear_work_and_attachment_respects_contact_budget(
         // Tight clip-work budget strictly below `used` must refuse cleanly.
         let mut tight = used / 2;
         let refused = crate::mesh::clip::clip_and_build_mesh_with_work(
-            &qt, &features, MOST_CELLS, &mut tight,
+            &qt, &features, MOST_CELLS, false, &mut tight,
         );
         assert!(
             matches!(
@@ -4563,7 +4564,7 @@ fn inter_subrect_face_emission_is_linear_on_hanging_interface() {
             &faces,
             &[],
             MOST_CELLS,
-            LayerSections::None,
+            LayerSections::KeepAllDiagonals,
             &mut diag_budget,
         )
         .expect("hanging interface mesh");
@@ -4744,7 +4745,7 @@ fn poly_stencil_preserves_1nm_interval_on_2_to_52_bar_and_avoids_quadratic_neigh
             &faces,
             &[],
             MOST_CELLS,
-            LayerSections::None,
+            LayerSections::KeepAllDiagonals,
             &mut diag_budget,
         )
         .expect("hanging neighbor mesh");
@@ -4956,8 +4957,10 @@ fn d4_symmetric_equal_strip_l_clipping_bfs_overlap_and_world_rect_bvh() {
         let qt =
             build_quadtree(&union, &features, dyadic_int(8), 3.0, MOST_CELLS, 3, None).expect("qt");
         let mut work = super::MOST_QUADTREE_NODES;
-        crate::mesh::clip::clip_and_build_mesh_with_work(&qt, &features, MOST_CELLS, &mut work)
-            .expect("clip");
+        crate::mesh::clip::clip_and_build_mesh_with_work(
+            &qt, &features, MOST_CELLS, false, &mut work,
+        )
+        .expect("clip");
         super::MOST_QUADTREE_NODES - work
     };
     let orig_rects = [rect(0, 0, 16, 4), rect(0, 4, 8, 16)];
@@ -5720,7 +5723,7 @@ fn poly_sampling_preserves_1nm_chord_on_2_to_54_plus_8_l_shape() {
             &[],
             &[],
             MOST_CELLS,
-            LayerSections::None,
+            LayerSections::KeepAllDiagonals,
             &mut diag_budget,
         )
         .expect("exact L-shape mesh");
@@ -6019,7 +6022,7 @@ fn multi_leaf_clipping_refusal_precedence_is_d4_invariant() {
         assert_eq!(qt.leaves.len(), 4);
         let mut work = budget;
         let err = match crate::mesh::clip::clip_and_build_mesh_with_work(
-            &qt, &features, 100, &mut work,
+            &qt, &features, 100, false, &mut work,
         ) {
             Ok(_) => panic!("quadrant (0,0) exceeds cell cap=100"),
             Err(e) => e,
@@ -6081,7 +6084,7 @@ fn quarter_nm_anchor_shift_without_pad_coarse_preserves_full_metal_area() {
             Some(anchor),
         )
         .expect("shifted quadtree");
-        let clipped = crate::mesh::clip::clip_and_build_mesh(&qt, &features, MOST_CELLS)
+        let clipped = crate::mesh::clip::clip_and_build_mesh(&qt, &features, MOST_CELLS, false)
             .expect("shifted clip");
         let area: f64 = clipped
             .mesh
@@ -6141,7 +6144,7 @@ fn collect_kept_subrects_charges_leaf_ordering_before_allocating() {
     for budget in [0usize, order_cost.saturating_sub(1)] {
         let mut work = budget;
         let err = match crate::mesh::clip::clip_and_build_mesh_with_work(
-            &qt, &features, MOST_CELLS, &mut work,
+            &qt, &features, MOST_CELLS, false, &mut work,
         ) {
             Ok(_) => panic!("budget={budget} < order_cost={order_cost} must refuse"),
             Err(e) => e,
@@ -6293,7 +6296,7 @@ fn section_extraction_charges_cell_bvh_traversal_before_appending_candidates() {
         &split_face,
         &[],
         MOST_CELLS,
-        LayerSections::None,
+        LayerSections::KeepAllDiagonals,
         &mut diag_budget,
     )
     .expect("long split bar mesh");
@@ -6383,8 +6386,32 @@ fn section_extraction_charges_cell_bvh_traversal_before_appending_candidates() {
     assert!(sample_res.is_err());
     assert!(acc.is_empty());
 
-    // 3. End-to-end `extract_ortho_sections` with tight `OrthoBudget` refuses
-    //    cleanly.
+    // 3. Direct chord-completion query `collect_chord_cells` with tight
+    //    `OrthoBudget` refuses inside `cell_bvh.collect_touching_with_charge`
+    //    before collecting thousands of cells along the 30,000 nm chord.
+    let mut chord_budget = OrthoBudget {
+        steps_left: 5,
+        ..OrthoBudget::default()
+    };
+    let chord_res = crate::mesh::ortho::collect_chord_cells(
+        &raw.mesh,
+        &raw.face_geom,
+        &raw.x_line_faces,
+        Axis::X,
+        crate::mesh::coords::ExactCoord::from_int(1),
+        0,
+        30_000,
+        &mut chord_budget,
+    );
+    assert!(chord_res.is_err());
+    assert!(
+        chord_budget.steps_left < 5,
+        "collect_chord_cells must spend traversal steps before refusing: left={}",
+        chord_budget.steps_left
+    );
+
+    // 4. End-to-end `extract_ortho_sections` with tight `OrthoBudget` refuses
+    //    cleanly (both with natural runs and when reaching chord completion).
     let mut tight_ortho = OrthoBudget {
         steps_left: 5,
         ..OrthoBudget::default()
@@ -6404,4 +6431,108 @@ fn section_extraction_charges_cell_bvh_traversal_before_appending_candidates() {
         &mut tight_ortho,
     );
     assert!(ortho_res.is_err());
+
+    let empty_lines = BTreeMap::new();
+    let mut completion_ortho = OrthoBudget {
+        steps_left: 16,
+        ..OrthoBudget::default()
+    };
+    let completion_res = crate::mesh::ortho::extract_ortho_sections(
+        &raw.mesh,
+        &raw.face_geom,
+        &empty_lines,
+        &empty_lines,
+        &graph,
+        &[],
+        &raw.features,
+        &raw.odd_pin_x_flanks,
+        &raw.odd_pin_y_flanks,
+        0,
+        None,
+        &mut completion_ortho,
+    );
+    assert!(completion_res.is_err());
+    assert!(
+        completion_ortho.steps_left < 16,
+        "chord-completion path must charge steps before refusing: left={}",
+        completion_ortho.steps_left
+    );
+}
+
+/// Sectionless meshing (`LayerSections::None`) must emit bit-for-bit identical
+/// cells and electrical FVM faces (`a`, `b`, `factor`) as sectioned meshing
+/// while allocating zero cross-section metadata (`face_geom`, `x_line_faces`,
+/// `y_line_faces`).
+#[test]
+fn sectionless_meshing_omits_section_metadata_while_preserving_electrical_faces() {
+    let shapes = [rect(0, 0, 200, 20), rect(0, 20, 40, 240)];
+    let cuts = [rect(10, 4, 22, 16)];
+    let faces = [rect(120, 0, 150, 20)];
+    let pins = [(20i128, 300i128)];
+
+    let mut b_none = DiagonalBudget::default();
+    let raw_none = meshed_raw_for_test(
+        &shapes,
+        MeshSize::int(16),
+        3.0,
+        &cuts,
+        &faces,
+        &pins,
+        MOST_CELLS,
+        LayerSections::None,
+        &mut b_none,
+    )
+    .expect("sectionless mesh");
+
+    let mut b_sec = DiagonalBudget::default();
+    let raw_sec = meshed_raw_for_test(
+        &shapes,
+        MeshSize::int(16),
+        3.0,
+        &cuts,
+        &faces,
+        &pins,
+        MOST_CELLS,
+        LayerSections::CurrentDensity(1.0),
+        &mut b_sec,
+    )
+    .expect("sectioned mesh");
+
+    assert!(!raw_sec.mesh.a.is_empty());
+    assert!(!raw_sec.face_geom.is_empty());
+    assert!(!raw_sec.x_line_faces.is_empty());
+    assert!(!raw_sec.y_line_faces.is_empty());
+
+    assert_eq!(raw_none.mesh.cells, raw_sec.mesh.cells);
+    assert_eq!(raw_none.mesh.a, raw_sec.mesh.a);
+    assert_eq!(raw_none.mesh.b, raw_sec.mesh.b);
+    assert_eq!(raw_none.mesh.factor, raw_sec.mesh.factor);
+
+    assert!(raw_none.face_geom.is_empty());
+    assert_eq!(raw_none.face_geom.capacity(), 0);
+    assert!(raw_none.x_line_faces.is_empty());
+    assert!(raw_none.y_line_faces.is_empty());
+
+    // Long aspect-subdivided bar (exercises internal faces at high cell count)
+    // also omits all section metadata under `LayerSections::None`.
+    let long_bar = [rect(0, 0, 30_000, 1)];
+    let mut b_bar = DiagonalBudget::default();
+    let raw_bar = meshed_raw_for_test(
+        &long_bar,
+        MeshSize::Unbounded,
+        3.0,
+        &[],
+        &[],
+        &[],
+        MOST_CELLS,
+        LayerSections::None,
+        &mut b_bar,
+    )
+    .expect("sectionless long bar");
+    assert_eq!(raw_bar.mesh.cells.len(), 10_000);
+    assert_eq!(raw_bar.mesh.a.len(), 9_999);
+    assert!(raw_bar.face_geom.is_empty());
+    assert_eq!(raw_bar.face_geom.capacity(), 0);
+    assert!(raw_bar.x_line_faces.is_empty());
+    assert!(raw_bar.y_line_faces.is_empty());
 }

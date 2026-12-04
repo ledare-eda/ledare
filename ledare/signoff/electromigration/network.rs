@@ -1294,6 +1294,7 @@ fn each_network_with_budgets_and_anchor<E>(
             anchor,
             &mut net_budget,
         )?;
+        builder.face_visit_limit = face_contact_limit;
         builder.face_contact_limit = face_contact_limit;
         let built = builder.build_with_budget(&mut net_budget)?;
         net_budget.finish();
@@ -1354,6 +1355,12 @@ struct Builder<'a> {
     /// Owning piece indices on `faces[fi].layer` for each `fi` in `0..faces.len()`,
     /// recorded directly during per-layer drawn-shape BVH feature assignment.
     face_pieces: Vec<Vec<usize>>,
+    /// Whether `pins[pi].rect` overlaps any drawn shape on `pins[pi].layer`,
+    /// recorded during per-layer drawn-shape BVH feature assignment.
+    pin_has_under: Vec<bool>,
+    /// Owning piece indices on `pins[pi].layer` for each of `pins[pi]`'s three
+    /// exits, recorded during per-layer drawn-shape BVH feature assignment.
+    pin_exit_pieces: Vec<[Vec<usize>; 3]>,
     node_layers: Vec<&'a str>,
     /// The wire layers' member shapes, by layer in the order first found.
     rects: Vec<(&'a str, Vec<usize>)>,
@@ -1387,6 +1394,7 @@ struct Builder<'a> {
     default_sections: LayerSections,
     section_overrides: Option<&'a HashMap<String, LayerSections>>,
     anchor_override: Option<RootAnchorOverride>,
+    face_visit_limit: usize,
     face_contact_limit: usize,
 }
 
@@ -1512,29 +1520,40 @@ fn index_members<'a>(
     Ok(IndexedMembers { node_layers, rects })
 }
 
+type IndexedPinExit = (usize, usize, (i128, i128));
+
 struct LayerFeatures<'a> {
     faces: HashMap<&'a str, Vec<(usize, Rect)>>,
+    pin_rects: HashMap<&'a str, Vec<(usize, Rect)>>,
+    pin_exits: HashMap<&'a str, Vec<IndexedPinExit>>,
     pins: HashMap<&'a str, Vec<(i128, i128)>>,
 }
 
-/// Groups all `Face` rectangles (paired with their index in `faces`) and exact
-/// doubled-integer `Pin` exits by wire layer unconditionally (independent of
-/// `LayerSections`) so sectionless and sectioned builds produce identical
-/// meshes, cells, faces, contacts, and pins.
+/// Groups all `Face` rectangles (paired with their index in `faces`), `Pin`
+/// rectangles, and exact doubled-integer `Pin` exits by wire layer
+/// unconditionally (independent of `LayerSections`) so sectionless and
+/// sectioned builds produce identical meshes, cells, faces, contacts, and pins.
 fn group_layer_features<'a>(faces: &[&'a Face], pins: &[&'a Pin]) -> LayerFeatures<'a> {
     let mut by_face: HashMap<&'a str, Vec<(usize, Rect)>> = HashMap::new();
+    let mut by_pin_rect: HashMap<&'a str, Vec<(usize, Rect)>> = HashMap::new();
+    let mut by_pin_exit: HashMap<&'a str, Vec<IndexedPinExit>> = HashMap::new();
     let mut by_pin: HashMap<&'a str, Vec<(i128, i128)>> = HashMap::new();
     for (fi, &f) in faces.iter().enumerate() {
         by_face.entry(&*f.layer).or_default().push((fi, f.rect));
     }
-    for &p in pins {
-        let entry = by_pin.entry(&*p.layer).or_default();
-        for (_, exact, _) in pin_exits(&p.rect) {
-            entry.push(exact);
+    for (pi, &p) in pins.iter().enumerate() {
+        by_pin_rect.entry(&*p.layer).or_default().push((pi, p.rect));
+        let exit_entry = by_pin_exit.entry(&*p.layer).or_default();
+        let pin_entry = by_pin.entry(&*p.layer).or_default();
+        for (ei, (_, exact, _)) in pin_exits(&p.rect).into_iter().enumerate() {
+            exit_entry.push((pi, ei, exact));
+            pin_entry.push(exact);
         }
     }
     LayerFeatures {
         faces: by_face,
+        pin_rects: by_pin_rect,
+        pin_exits: by_pin_exit,
         pins: by_pin,
     }
 }
@@ -1692,12 +1711,15 @@ fn assign_layer_features_to_pieces(
     shape_count: usize,
     layer_shape_bvh: &mesh::WorldRectBvh,
     layer_faces: &[(usize, Rect)],
-    layer_pins: &[(i128, i128)],
+    layer_pin_rects: &[(usize, Rect)],
+    layer_pin_exits: &[IndexedPinExit],
     face_pieces: &mut [Vec<usize>],
+    pin_has_under: &mut [bool],
+    pin_exit_pieces: &mut [[Vec<usize>; 3]],
 ) -> Result<AssignedLayerFeatures, Raised> {
     let mut faces_by_piece: Vec<Vec<Rect>> = vec![Vec::new(); piece_count];
     let mut pins_by_piece: Vec<Vec<(i128, i128)>> = vec![Vec::new(); piece_count];
-    if layer_faces.is_empty() && layer_pins.is_empty() {
+    if layer_faces.is_empty() && layer_pin_rects.is_empty() && layer_pin_exits.is_empty() {
         return Ok(AssignedLayerFeatures {
             faces_by_piece,
             pins_by_piece,
@@ -1740,7 +1762,19 @@ fn assign_layer_features_to_pieces(
         face_pieces[fi].clone_from(&hit_pieces);
     }
 
-    for &(x2, y2) in layer_pins {
+    for &(pi, pin_rect) in layer_pin_rects {
+        pin_has_under[pi] = layer_shape_bvh
+            .any_overlapping_budgeted(&pin_rect, &mut visits_left)
+            .map_err(|_| {
+                Raised::Memory(format!(
+                    "net {net}, layer {layer} ({shape_count} shapes, {} pins, piece-pin \
+                     assignment): too many spatial visits (more than {MOST_ENTRIES} visits)",
+                    layer_pin_rects.len(),
+                ))
+            })?;
+    }
+
+    for &(pi, ei, (x2, y2)) in layer_pin_exits {
         stamp += 1;
         hit_pieces.clear();
         layer_shape_bvh
@@ -1757,17 +1791,19 @@ fn assign_layer_features_to_pieces(
                 footprint::OverlapBudgetExceeded::Visits => Raised::Memory(format!(
                     "net {net}, layer {layer} ({shape_count} shapes, {} pin exits, piece-pin \
                      assignment): too many spatial visits (more than {MOST_ENTRIES} visits)",
-                    layer_pins.len(),
+                    layer_pin_exits.len(),
                 )),
                 footprint::OverlapBudgetExceeded::Pairs => Raised::Memory(format!(
                     "net {net}, layer {layer} ({shape_count} shapes, {} pin exits, piece-pin \
                      assignment): too many piece-pin hits (more than {MOST_ENTRIES} entries)",
-                    layer_pins.len(),
+                    layer_pin_exits.len(),
                 )),
             })?;
+        hit_pieces.sort_unstable();
         for &g_idx in &hit_pieces {
             pins_by_piece[g_idx].push((x2, y2));
         }
+        pin_exit_pieces[pi][ei].clone_from(&hit_pieces);
     }
 
     Ok(AssignedLayerFeatures {
@@ -1924,6 +1960,7 @@ impl<'a> Builder<'a> {
         let shapes = &cell.shapes;
         let indexed = index_members(net, shapes, &members, rules)?;
         let features = group_layer_features(&faces, &pins);
+        let pin_count = pins.len();
         let mut builder = Builder {
             net,
             shapes,
@@ -1933,6 +1970,8 @@ impl<'a> Builder<'a> {
             rules,
             implants,
             face_pieces: vec![Vec::new(); faces.len()],
+            pin_has_under: vec![false; pin_count],
+            pin_exit_pieces: vec![[Vec::new(), Vec::new(), Vec::new()]; pin_count],
             faces,
             node_layers: indexed.node_layers,
             rects: Vec::new(),
@@ -1952,6 +1991,7 @@ impl<'a> Builder<'a> {
             default_sections,
             section_overrides,
             anchor_override,
+            face_visit_limit: MOST_ENTRIES,
             face_contact_limit: MOST_ENTRIES,
         };
         match builder.plan_cuts_with_budget(plan_visit_budget)? {
@@ -2486,9 +2526,20 @@ impl<'a> Builder<'a> {
             })
             .collect();
         let layer_faces = features.faces.get(layer).map(Vec::as_slice).unwrap_or(&[]);
+        let layer_pin_rects = features
+            .pin_rects
+            .get(layer)
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        let layer_pin_exits = features
+            .pin_exits
+            .get(layer)
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
         let layer_pins = features.pins.get(layer).map(Vec::as_slice).unwrap_or(&[]);
 
-        let need_assign = !layer_faces.is_empty() || !layer_pins.is_empty();
+        let need_assign =
+            !layer_faces.is_empty() || !layer_pin_rects.is_empty() || !layer_pin_exits.is_empty();
         let need_shape_map = !candidate_arrays.is_empty() || need_assign;
         let shape_to_piece = if need_shape_map {
             let mut stp = vec![0usize; piece_rects.len()];
@@ -2517,8 +2568,11 @@ impl<'a> Builder<'a> {
                 piece_rects.len(),
                 &assign_bvh,
                 layer_faces,
-                layer_pins,
+                layer_pin_rects,
+                layer_pin_exits,
                 &mut self.face_pieces,
+                &mut self.pin_has_under,
+                &mut self.pin_exit_pieces,
             )?
         } else {
             AssignedLayerFeatures {
@@ -2611,26 +2665,56 @@ impl<'a> Builder<'a> {
             .collect()
     }
 
-    /// Piece-local exact doubled-integer lookup of the cells of `layer`'s
-    /// meshes whose closed rectangles hold `(x2 / 2, y2 / 2)`, preserving
-    /// translation invariance past `2^52 nm` while raising `Overflow` when
-    /// `floor(coord) + 1` exceeds `i64`.
-    fn at_exact(&self, layer: &str, x2: i128, y2: i128) -> Result<Vec<usize>, Raised> {
+    /// Piece-local exact doubled-integer lookup of the cells of `owners` on
+    /// `layer` whose closed rectangles hold `(x2 / 2, y2 / 2)`, preserving
+    /// translation invariance past `2^52 nm` and raising `Overflow` when
+    /// `floor(coord) + 1` exceeds `i64`, while charging BVH traversal against
+    /// `visits_left`.
+    #[allow(clippy::too_many_arguments)]
+    fn at_exact_in_pieces(
+        &self,
+        layer: &str,
+        owners: &[usize],
+        x2: i128,
+        y2: i128,
+        pin_count: usize,
+        limit: usize,
+        visits_left: &mut usize,
+    ) -> Result<Vec<usize>, Raised> {
         let (fx, fy) = (x2.div_euclid(2), y2.div_euclid(2));
-        let edge = |nm: i128| {
+        for nm in [fx, fy, fx + 1, fy + 1] {
             i64::try_from(nm).map_err(|_| {
                 Raised::Overflow(format!("{nm}: an edge past the 64 bits that a Rect holds"))
-            })
+            })?;
+        }
+        let step_cost = owners.len().max(1);
+        if step_cost > *visits_left {
+            *visits_left = 0;
+            return Err(Raised::Memory(format!(
+                "net {}, layer {layer} ({pin_count} pins, pin attachment): too many spatial \
+                 visits (more than {limit} visits)",
+                self.net,
+            )));
+        }
+        *visits_left -= step_cost;
+        let Some(meshes) = self.meshes.get(layer) else {
+            return Ok(Vec::new());
         };
-        let near = Rect {
-            x0: edge(fx)?,
-            y0: edge(fy)?,
-            x1: edge(fx + 1)?,
-            y1: edge(fy + 1)?,
-        };
-        Ok((self.near(layer, &near).into_iter())
-            .flat_map(|(mesh, first)| mesh.at_exact(x2, y2).into_iter().map(move |k| first + k))
-            .collect())
+        let mut nodes = Vec::new();
+        for &idx in owners {
+            let (raw, first) = &meshes[idx];
+            let cells = raw.mesh.at_exact_budgeted(x2, y2, visits_left).map_err(|()| {
+                Raised::Memory(format!(
+                    "net {}, layer {layer} ({pin_count} pins, pin attachment): too many spatial \
+                     visits (more than {limit} visits)",
+                    self.net,
+                ))
+            })?;
+            for k in cells {
+                nodes.push(first + k);
+            }
+        }
+        Ok(nodes)
     }
 
     fn under(&self, layer: &str, rect: &Rect) -> Vec<usize> {
@@ -2639,8 +2723,19 @@ impl<'a> Builder<'a> {
             .collect()
     }
 
-    fn point_exact(&mut self, layer: &str, x2: i128, y2: i128) -> Result<Option<usize>, Raised> {
-        let nodes = self.at_exact(layer, x2, y2)?;
+    #[allow(clippy::too_many_arguments)]
+    fn point_exact_in_pieces(
+        &mut self,
+        layer: &str,
+        owners: &[usize],
+        x2: i128,
+        y2: i128,
+        pin_count: usize,
+        limit: usize,
+        visits_left: &mut usize,
+    ) -> Result<Option<usize>, Raised> {
+        let nodes =
+            self.at_exact_in_pieces(layer, owners, x2, y2, pin_count, limit, visits_left)?;
         Ok(self.joined(&nodes))
     }
 
@@ -3016,9 +3111,10 @@ impl<'a> Builder<'a> {
         if self.faces.is_empty() {
             return Ok(());
         }
-        let limit = self.face_contact_limit;
-        let mut visits_left = limit;
-        let mut contacts_left = limit;
+        let visit_limit = self.face_visit_limit;
+        let contact_limit = self.face_contact_limit;
+        let mut visits_left = visit_limit;
+        let mut contacts_left = contact_limit;
         let faces = self.faces.clone();
         let face_pieces = std::mem::take(&mut self.face_pieces);
         for (fi, face) in faces.iter().enumerate() {
@@ -3030,7 +3126,7 @@ impl<'a> Builder<'a> {
             if step_cost > visits_left {
                 return Err(Raised::Memory(format!(
                     "net {}, layer {} ({} faces, source attachment): too many spatial \
-                     visits (more than {limit} visits)",
+                     visits (more than {visit_limit} visits)",
                     self.net,
                     face.layer,
                     faces.len(),
@@ -3043,14 +3139,21 @@ impl<'a> Builder<'a> {
                     let cells = raw
                         .mesh
                         .over_budgeted(&r, &mut visits_left, &mut contacts_left)
-                        .map_err(|()| {
-                            Raised::Memory(format!(
-                                "net {}, layer {} ({} faces, source attachment): too many \
-                                 face-cell contacts (more than {limit} entries)",
+                        .map_err(|err| match err {
+                            footprint::OverlapBudgetExceeded::Visits => Raised::Memory(format!(
+                                "net {}, layer {} ({} faces, source attachment): too many spatial \
+                                 visits (more than {visit_limit} visits)",
                                 self.net,
                                 face.layer,
                                 faces.len(),
-                            ))
+                            )),
+                            footprint::OverlapBudgetExceeded::Pairs => Raised::Memory(format!(
+                                "net {}, layer {} ({} faces, source attachment): too many \
+                                 face-cell contacts (more than {contact_limit} entries)",
+                                self.net,
+                                face.layer,
+                                faces.len(),
+                            )),
                         })?;
                     for k in cells {
                         let area = raw.mesh.local_overlap_area(k, &r);
@@ -3072,18 +3175,58 @@ impl<'a> Builder<'a> {
         Ok(())
     }
 
-    fn pin(&mut self, pin: &Pin) -> Result<[Exit; 3], Raised> {
+    fn pins(&mut self) -> Result<Vec<[Exit; 3]>, Raised> {
+        if self.pins.is_empty() {
+            return Ok(Vec::new());
+        }
+        let limit = self.face_visit_limit;
+        let mut visits_left = limit;
+        let pins = self.pins.clone();
+        let pin_has_under = std::mem::take(&mut self.pin_has_under);
+        let pin_exit_pieces = std::mem::take(&mut self.pin_exit_pieces);
+        let mut exits = Vec::with_capacity(pins.len());
+        for (pi, pin) in pins.iter().enumerate() {
+            exits.push(self.pin(
+                pin,
+                pin_has_under[pi],
+                &pin_exit_pieces[pi],
+                pins.len(),
+                limit,
+                &mut visits_left,
+            )?);
+        }
+        Ok(exits)
+    }
+
+    fn pin(
+        &mut self,
+        pin: &Pin,
+        has_under: bool,
+        exit_pieces: &[Vec<usize>; 3],
+        pin_count: usize,
+        limit: usize,
+        visits_left: &mut usize,
+    ) -> Result<[Exit; 3], Raised> {
         let r = &pin.rect;
         let place = format!("pin {} {r}", pin.layer);
-        if self.under(&pin.layer, r).is_empty() {
+        if !has_under {
             return Err(Raised::Electromigration(format!(
                 "the {place} of {} has no {} of its net under it",
                 self.net, pin.layer
             )));
         }
         let mut found = Vec::new();
-        for ((px, py), exact, name) in pin_exits(r) {
-            let Some(node) = self.point_exact(&pin.layer, exact.0, exact.1)? else {
+        for (ei, ((px, py), exact, name)) in pin_exits(r).into_iter().enumerate() {
+            let Some(node) = self.point_exact_in_pieces(
+                &pin.layer,
+                &exit_pieces[ei],
+                exact.0,
+                exact.1,
+                pin_count,
+                limit,
+                visits_left,
+            )?
+            else {
                 return Err(Raised::Electromigration(format!(
                     "the {place} of {}: its {name}, at ({}, {}) um, where the check has the \
                      current leave it, is over none of its net's {}",
@@ -3234,11 +3377,7 @@ impl<'a> Builder<'a> {
     fn build_with_budget(mut self, budget: &mut NetBudget<'_, '_>) -> Result<Network, Raised> {
         self.cuts()?;
         self.faces()?;
-        let pins = self.pins.clone();
-        let mut exits = Vec::new();
-        for pin in pins {
-            exits.push(self.pin(pin)?);
-        }
+        let exits = self.pins()?;
         let mut numbers = NodeNumbers::default();
         let ends = std::mem::take(&mut self.ends);
         let mut graph = AssembledGraph::with_cut_ends(&mut self.nodes, &mut numbers, ends);
