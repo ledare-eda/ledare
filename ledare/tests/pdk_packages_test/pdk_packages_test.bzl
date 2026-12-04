@@ -131,3 +131,44 @@ pdk_render_runfiles_test = analysistest.make(
         ),
     },
 )
+
+def _pdk_list_provider_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    info = target[PdkInfo]
+    actual_checks = [c.key for c in info.checks]
+    actual_pools = [p.kind for p in info.pools]
+    asserts.equals(
+        env,
+        ctx.attr.expected_checks,
+        actual_checks,
+        "PdkInfo.checks keys should preserve declaration order",
+    )
+    asserts.equals(
+        env,
+        ctx.attr.expected_pools,
+        actual_pools,
+        "PdkInfo.pools kinds should preserve declaration order",
+    )
+    list_outputs = target[OutputGroupInfo].list.to_list()
+    asserts.equals(
+        env,
+        [info.list.short_path],
+        [f.short_path for f in list_outputs],
+        "OutputGroupInfo.list should expose PdkInfo.list",
+    )
+    asserts.equals(
+        env,
+        [info.descriptor.short_path],
+        [f.short_path for f in target[DefaultInfo].files.to_list()],
+        "DefaultInfo.files should remain descriptor-only when checks and pools are set",
+    )
+    return analysistest.end(env)
+
+pdk_list_provider_test = analysistest.make(
+    _pdk_list_provider_impl,
+    attrs = {
+        "expected_checks": attr.string_list(mandatory = True),
+        "expected_pools": attr.string_list(mandatory = True),
+    },
+)

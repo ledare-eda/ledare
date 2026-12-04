@@ -13,19 +13,40 @@ mapping short name to `ledare_pdk` label), its facts carry the `PdkInfo` map
 
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
 load("//ledare:listing.bzl", "CHECKS", "ESTIMATES")
+load(
+    "//ledare:pdk_checks.bzl",
+    _PdkCheckInfo = "PdkCheckInfo",
+    _PdkCheckToolInfo = "PdkCheckToolInfo",
+    _PdkPoolInfo = "PdkPoolInfo",
+    _ledare_check = "ledare_check",
+    _ledare_check_tool = "ledare_check_tool",
+    _ledare_pool = "ledare_pool",
+    _validate_pdk_checks_and_pools = "validate_pdk_checks_and_pools",
+    _write_pdk_list = "write_pdk_list",
+)
 load("//ledare:runfiles.bzl", "rlocationpath")
 load("//ledare/pdk:answers.bzl", "ANSWERS")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
 
 visibility("public")
 
+# Re-exported so a PDK package can load `ledare_pdk`, `ledare_check`,
+# `ledare_check_tool` and `ledare_pool` from `//ledare:pdk.bzl`.
+PdkCheckInfo = _PdkCheckInfo
+PdkCheckToolInfo = _PdkCheckToolInfo
+PdkPoolInfo = _PdkPoolInfo
+ledare_check = _ledare_check
+ledare_check_tool = _ledare_check_tool
+ledare_pool = _ledare_pool
+
 _LEDARE_REPO = Label("//ledare:internal").repo_name
 
 PdkInfo = provider(
-    doc = "A PDK's compiled files, models, answers and metadata, returned by `ledare_pdk`.",
+    doc = "A PDK's compiled files, models, answers, check list and metadata, returned by `ledare_pdk`.",
     fields = {
         "answers": "Dict from `ANSWERS` key to compiled answers `.binpb` File.",
         "cell_devices": "Compiled `ledare.CellDevices` `.binpb` File, or None.",
+        "checks": "List of `PdkCheckInfo` providers in the order declared on `ledare_pdk.checks`.",
         "descriptor": "Compiled `ledare.Pdk` `.binpb` File.",
         "estimate_read_files": "Dict from estimate name to its `_read.binpb` File.",
         "estimates": "Sorted list of estimate names (keys of `ESTIMATES`) that this PDK has.",
@@ -36,12 +57,14 @@ PdkInfo = provider(
         "label": "The canonical Label of the `ledare_pdk` target, by which a parent and its children are held to one PDK per name.",
         "layer_properties": "Depset of Files for KLayout layer properties (`.lyp` and root marker).",
         "layer_properties_file": "The PDK's KLayout layer properties (`.lyp`) File, or None.",
+        "list": "Compiled `ledare.PdkList` `.binpb` File for this PDK's checks and pools.",
         "manifest": "Compiled `ledare.PdkManifest` `.binpb` File with `EXEC_PATH` paths for build actions.",
         "mismatch_models": "Directory File of Ledare's mismatch copy of the PDK's models, or None.",
         "model_bins": "Compiled `ledare.ModelBins` `.binpb` File, or None.",
         "models": "Directory File of Ledare's copy of the PDK's models, or None.",
         "name": "The PDK's short name (`pdk_name`, defaulting to the target's name), held equal to the descriptor's `name` field by a validation action.",
         "physical_verification": "Depset of Files for Magic/netgen extraction and LVS.",
+        "pools": "List of `PdkPoolInfo` providers in the order declared on `ledare_pdk.pools`.",
         "root": "The PDK's `PDK_ROOT` marker File, or None.",
         "runfiles_manifest": "Compiled `ledare.PdkManifest` `.binpb` File with `RLOCATION_PATH` paths for tests and `bazel run` binaries.",
         "signoff": "Compiled `ledare.Signoff` `.binpb` File, or None.",
@@ -275,6 +298,18 @@ def _ledare_pdk_impl(ctx):
 
     layer_properties_file = _layer_properties_file(ctx)
 
+    checks = [target[_PdkCheckInfo] for target in ctx.attr.checks]
+    pools = [target[_PdkPoolInfo] for target in ctx.attr.pools]
+    _validate_pdk_checks_and_pools(ctx, checks, pools)
+    pdk_list = _write_pdk_list(
+        ctx,
+        pdk_name,
+        checks,
+        pools,
+        estimates,
+        ctx.attr._list_proto,
+    )
+
     manifest = _write_manifest(
         ctx,
         "_manifest",
@@ -318,12 +353,14 @@ def _ledare_pdk_impl(ctx):
         OutputGroupInfo(
             _validation = depset([validated]),
             descriptor = depset([descriptor]),
+            list = depset([pdk_list]),
             manifest = depset([manifest]),
             runfiles_manifest = depset([runfiles_manifest]),
         ),
         PdkInfo(
             answers = answers,
             cell_devices = cell_devices,
+            checks = checks,
             descriptor = descriptor,
             estimate_read_files = estimate_read_files,
             estimates = estimates,
@@ -334,12 +371,14 @@ def _ledare_pdk_impl(ctx):
             label = ctx.label,
             layer_properties = depset(ctx.files.layer_properties),
             layer_properties_file = layer_properties_file,
+            list = pdk_list,
             manifest = manifest,
             mismatch_models = ctx.file.mismatch_models,
             model_bins = ctx.file.model_bins,
             models = ctx.file.models,
             name = pdk_name,
             physical_verification = depset(ctx.files.physical_verification),
+            pools = pools,
             root = ctx.file.root,
             runfiles_manifest = runfiles_manifest,
             signoff = signoff,
@@ -365,6 +404,10 @@ PDK's files, models, answers, estimates and guideline basis through `PdkInfo`.
         "cell_devices": attr.label(
             allow_single_file = [".txtpb", ".binpb"],
             doc = "The PDK's subcircuit cell devices (`ledare.CellDevices`), `.txtpb` or `.binpb`.",
+        ),
+        "checks": attr.label_list(
+            providers = [_PdkCheckInfo],
+            doc = "The PDK's list of sign-off check entries (`ledare_check`), in sign-off table line order.",
         ),
         "descriptor": attr.label(
             allow_single_file = [".txtpb", ".binpb"],
@@ -418,6 +461,10 @@ palette, is refused; pass the default alone.""",
             allow_files = True,
             doc = "Magic and netgen setup files for extraction and LVS.",
         ),
+        "pools": attr.label_list(
+            providers = [_PdkPoolInfo],
+            doc = "The PDK's declared layout simulation pools (`ledare_pool`).",
+        ),
         "root": attr.label(
             allow_single_file = True,
             doc = "The PDK's `PDK_ROOT` marker file.",
@@ -433,6 +480,10 @@ palette, is refused; pass the default alone.""",
         "_binary_proto_compiler": BINARY_PROTO_COMPILER,
         "_cell_devices_proto": attr.label(
             default = "//ledare/pdk:cell_devices_proto",
+            providers = [ProtoInfo],
+        ),
+        "_list_proto": attr.label(
+            default = "//ledare/pdk:list_proto",
             providers = [ProtoInfo],
         ),
         "_manifest_proto": attr.label(

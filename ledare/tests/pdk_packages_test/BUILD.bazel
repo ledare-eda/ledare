@@ -12,14 +12,16 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
-load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_pdk", "ledare_variant", "ledare_verification", "rules_for_tests")
+load("//ledare:pdk.bzl", "ledare_check", "ledare_check_tool", "ledare_pool")
 load("//ledare:values.bzl", "ledare_values")
 load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//LICENSES:lint.bzl", "license_check")
-load(":pdk_packages_test.bzl", "pdk_default_runfiles_test", "pdk_render_runfiles_test", "pdk_validation_wired_test")
+load(":pdk_packages_test.bzl", "pdk_default_runfiles_test", "pdk_list_provider_test", "pdk_render_runfiles_test", "pdk_validation_wired_test")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
@@ -570,6 +572,766 @@ fails_to_build_test(
     name = "multiple_lyp_pdk_test",
     message = "layer_properties must contain at most one .lyp file",
     target_under_test = ":multiple_lyp_pdk",
+)
+
+# 10. Step 2.2: `ledare_check`, `ledare_check_tool`, `ledare_pool`, `PdkList`,
+# and every refusal enforced by `ledare_pdk` and the list rules.
+py_binary(
+    name = "fixture_tool_bin",
+    srcs = ["dummy.py"],
+    main = "dummy.py",
+    python_version = PYTHON_VERSION,
+)
+
+ledare_check_tool(
+    name = "fixture_drc_tool",
+    adapter = ":fixture_tool_bin",
+    adapter_mnemonic = "LedareDrcAdapt",
+    mnemonic = "LedareDrc",
+    program = ":fixture_tool_bin",
+    reads_cells = True,
+    shape = "drc",
+)
+
+ledare_check_tool(
+    name = "fixture_signoff_tool",
+    circuit_mnemonic = "LedareCircuitSignoff",
+    circuit_mode = True,
+    mnemonic = "LedareSignoff",
+    program = ":fixture_tool_bin",
+    reads_cells = True,
+    reads_circuit = True,
+    shape = "signoff",
+)
+
+ledare_check_tool(
+    name = "fixture_em_tool",
+    answers_set = "electromigration",
+    memory_mb = 1024,
+    mnemonic = "LedareElectromigrationReport",
+    plans_pool = "electromigration",
+    program = ":fixture_tool_bin",
+    reads_cells = True,
+    reads_children = True,
+    reads_circuit = True,
+    reads_periods = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+)
+
+ledare_check_tool(
+    name = "fixture_voltages_tool",
+    circuit_mode = True,
+    memory_mb = 512,
+    mnemonic = "LedareVoltagesReport",
+    program = ":fixture_tool_bin",
+    reads_circuit = True,
+    reads_periods = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+)
+
+ledare_check_tool(
+    name = "fixture_hot_carriers_tool",
+    circuit_mode = True,
+    memory_mb = 512,
+    mnemonic = "LedareHotCarriersReport",
+    program = ":fixture_tool_bin",
+    reads_circuit = True,
+    reads_pools = [
+        "electromigration",
+        "channel",
+    ],
+    shape = "pool_check",
+)
+
+ledare_pool(
+    name = "fixture_em_pool",
+    estimates = ["estimated_electromigration_at_125c"],
+    kind = "electromigration",
+    opt_out = "electromigration",
+)
+
+ledare_pool(
+    name = "fixture_channel_pool",
+    kind = "channel",
+)
+
+ledare_check(
+    name = "drc",
+    left_out = {"Density": "isn't checked at block level"},
+    left_out_guidelines = {"Soft DFM": "is advisory only"},
+    tool = ":fixture_drc_tool",
+    unfinished = True,
+    words = "DRC",
+)
+
+ledare_check(
+    name = "antenna",
+    tool = ":fixture_drc_tool",
+    unfinished = True,
+    words = "Antenna",
+)
+
+ledare_check(
+    name = "tap_distance",
+    figure = True,
+    tool = ":fixture_signoff_tool",
+    unfinished = True,
+    words = "Tap distance",
+)
+
+ledare_check(
+    name = "well_bias",
+    basis = "guideline",
+    circuit_mode = True,
+    item_basis = {"special_rule": "rule"},
+    tool = ":fixture_signoff_tool",
+    words = "Well bias",
+)
+
+ledare_check(
+    name = "electromigration",
+    figure = True,
+    opt_out = True,
+    tool = ":fixture_em_tool",
+    words = "Electromigration",
+)
+
+ledare_check(
+    name = "voltages",
+    circuit_mode = True,
+    figure = True,
+    opt_out = True,
+    opt_out_follows = "electromigration",
+    tool = ":fixture_voltages_tool",
+    words = "Device voltages",
+)
+
+ledare_check(
+    name = "hot_carriers",
+    basis = "guideline",
+    circuit_mode = True,
+    figure = True,
+    opt_out = True,
+    opt_out_follows = "electromigration",
+    tool = ":fixture_hot_carriers_tool",
+    words = "Hot carriers",
+)
+
+ledare_check(
+    name = "aging",
+    unimplemented = "The foundry publishes no aging model",
+    words = "Aging",
+)
+
+ledare_check(
+    name = "resistor_size_for_accuracy",
+    basis = "guideline",
+    ledger_key = "drm_05_4.rst:10:prose",
+    source = "Example design manual, 5.4 item 4",
+    spec_held = "RESISTOR_SIZE",
+    spec_held_reading_purposes = {
+        "manufacturing_yield": "Assigned from DFM guideline context",
+    },
+    spec_held_stated_purposes = {
+        "electrical_performance": "for accuracy",
+    },
+    words = "Resistor size for accuracy",
+)
+
+ledare_pdk(
+    name = "list_fixture_pdk",
+    checks = [
+        ":drc",
+        ":antenna",
+        ":tap_distance",
+        ":well_bias",
+        ":electromigration",
+        ":voltages",
+        ":hot_carriers",
+        ":aging",
+        ":resistor_size_for_accuracy",
+    ],
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    estimates = ["estimated_hot_carriers"],
+    pdk_name = "gf180mcuD",
+    pools = [
+        ":fixture_em_pool",
+        ":fixture_channel_pool",
+    ],
+)
+
+filegroup(
+    name = "list_fixture_pdk_list",
+    srcs = [":list_fixture_pdk"],
+    output_group = "list",
+)
+
+pdk_list_provider_test(
+    name = "list_fixture_pdk_provider_test",
+    expected_checks = [
+        "drc",
+        "antenna",
+        "tap_distance",
+        "well_bias",
+        "electromigration",
+        "voltages",
+        "hot_carriers",
+        "aging",
+        "resistor_size_for_accuracy",
+    ],
+    expected_pools = [
+        "electromigration",
+        "channel",
+    ],
+    target_under_test = ":list_fixture_pdk",
+)
+
+# A PDK listing the voltage check and the electromigration pool without listing
+# the electromigration check itself is valid (`opt_out_follows` resolves to the
+# pool's `opt_out`).
+ledare_pdk(
+    name = "voltages_without_em_pdk",
+    checks = [":voltages"],
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    pdk_name = "gf180mcuD",
+    pools = [":fixture_em_pool"],
+)
+
+filegroup(
+    name = "voltages_without_em_pdk_list",
+    srcs = [":voltages_without_em_pdk"],
+    output_group = "list",
+)
+
+pdk_list_provider_test(
+    name = "voltages_without_em_pdk_provider_test",
+    expected_checks = ["voltages"],
+    expected_pools = ["electromigration"],
+    target_under_test = ":voltages_without_em_pdk",
+)
+
+rust_test(
+    name = "list_rust_test",
+    size = "small",
+    srcs = ["list_rust_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        ":list_fixture_pdk_list",
+        ":voltages_without_em_pdk_list",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "FULL_LIST": "$(rlocationpath :list_fixture_pdk_list)",
+        "VOLTAGES_ONLY_LIST": "$(rlocationpath :voltages_without_em_pdk_list)",
+    },
+    deps = [
+        "//ledare/pdk:list_rust_proto",
+        "//ledare/spec:holds_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Every reserved key owned by Ledare is refused on `ledare_pdk`.
+_RESERVED_KEYS = [
+    ("symmetry", "symmetry"),
+    ("drops", "drops"),
+    ("matching", "matching"),
+    ("postlayout", "postlayout"),
+    ("lvs", "lvs"),
+    ("extraction", "extraction"),
+    ("layout_finish", "Layout.finish"),
+    ("spec", "spec"),
+    ("signoff", "signoff"),
+    ("pdk_names", "pdk_names"),
+    ("gate_artifacts", "gate_artifacts"),
+]
+
+[
+    (
+        ledare_check(
+            name = "reserved_check_" + slug,
+            key = key,
+            tags = ["manual"],
+            tool = ":fixture_signoff_tool",
+            words = "Reserved " + slug,
+        ),
+        ledare_pdk(
+            name = "reserved_key_pdk_" + slug,
+            checks = [":reserved_check_" + slug],
+            descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+            pdk_name = "gf180mcuD",
+            tags = ["manual"],
+        ),
+        fails_to_build_test(
+            name = "reserved_key_refused_" + slug + "_test",
+            message = "is reserved by Ledare",
+            target_under_test = ":reserved_key_pdk_" + slug,
+        ),
+    )
+    for slug, key in _RESERVED_KEYS
+]
+
+# Leading `_` prefix is refused on `ledare_pdk`.
+ledare_check(
+    name = "underscore_check",
+    key = "_hidden",
+    tags = ["manual"],
+    tool = ":fixture_signoff_tool",
+    words = "Hidden",
+)
+
+ledare_pdk(
+    name = "underscore_key_pdk",
+    checks = [":underscore_check"],
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    pdk_name = "gf180mcuD",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "underscore_key_refused_test",
+    message = "must not begin with '_'",
+    target_under_test = ":underscore_key_pdk",
+)
+
+# Duplicate check keys are refused on `ledare_pdk`.
+ledare_check(
+    name = "duplicate_drc_second",
+    key = "drc",
+    tags = ["manual"],
+    tool = ":fixture_drc_tool",
+    words = "DRC again",
+)
+
+ledare_pdk(
+    name = "duplicate_key_pdk",
+    checks = [
+        ":drc",
+        ":duplicate_drc_second",
+    ],
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    pdk_name = "gf180mcuD",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "duplicate_key_refused_test",
+    message = "checks lists key \"drc\" more than once",
+    target_under_test = ":duplicate_key_pdk",
+)
+
+# A pool's opt-out key on an entry that does not plan that pool is refused
+# (both for a non-planning tool and for an unimplemented entry).
+ledare_check(
+    name = "em_key_with_non_planner_tool",
+    key = "electromigration",
+    tags = ["manual"],
+    tool = ":fixture_voltages_tool",
+    words = "Electromigration with wrong tool",
+)
+
+ledare_pdk(
+    name = "pool_opt_out_non_planner_pdk",
+    checks = [":em_key_with_non_planner_tool"],
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    pdk_name = "gf180mcuD",
+    pools = [":fixture_em_pool"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "pool_opt_out_non_planner_refused_test",
+    message = "only the check that plans that pool may use",
+    target_under_test = ":pool_opt_out_non_planner_pdk",
+)
+
+ledare_check(
+    name = "em_key_unimplemented",
+    key = "electromigration",
+    tags = ["manual"],
+    unimplemented = "Not built yet",
+    words = "Electromigration",
+)
+
+ledare_pdk(
+    name = "pool_opt_out_unimplemented_pdk",
+    checks = [":em_key_unimplemented"],
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    pdk_name = "gf180mcuD",
+    pools = [":fixture_em_pool"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "pool_opt_out_unimplemented_refused_test",
+    message = "only the check that plans that pool may use",
+    target_under_test = ":pool_opt_out_unimplemented_pdk",
+)
+
+# A tool that reads a pool the list does not name is refused.
+ledare_pdk(
+    name = "unlisted_em_pool_pdk",
+    checks = [":voltages"],
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    pdk_name = "gf180mcuD",
+    pools = [],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "unlisted_em_pool_refused_test",
+    message = "reads pool \"electromigration\", but `pools` does not declare it",
+    target_under_test = ":unlisted_em_pool_pdk",
+)
+
+ledare_pdk(
+    name = "unlisted_channel_pool_pdk",
+    checks = [":hot_carriers"],
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    pdk_name = "gf180mcuD",
+    pools = [":fixture_em_pool"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "unlisted_channel_pool_refused_test",
+    message = "reads pool \"channel\", but `pools` does not declare it",
+    target_under_test = ":unlisted_channel_pool_pdk",
+)
+
+# Duplicate pool kinds, duplicate pool opt-out keys, reserved/underscore pool
+# opt-out keys, duplicate pool planners, and dangling `opt_out_follows` are refused.
+ledare_pool(
+    name = "fixture_em_pool_dup",
+    kind = "electromigration",
+    tags = ["manual"],
+)
+
+ledare_pdk(
+    name = "duplicate_pool_kind_pdk",
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    pdk_name = "gf180mcuD",
+    pools = [
+        ":fixture_em_pool",
+        ":fixture_em_pool_dup",
+    ],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "duplicate_pool_kind_refused_test",
+    message = "pools lists pool kind \"electromigration\" more than once",
+    target_under_test = ":duplicate_pool_kind_pdk",
+)
+
+ledare_pool(
+    name = "fixture_channel_pool_dup_opt_out",
+    kind = "channel",
+    opt_out = "electromigration",
+    tags = ["manual"],
+)
+
+ledare_pdk(
+    name = "duplicate_pool_opt_out_pdk",
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    pdk_name = "gf180mcuD",
+    pools = [
+        ":fixture_em_pool",
+        ":fixture_channel_pool_dup_opt_out",
+    ],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "duplicate_pool_opt_out_refused_test",
+    message = "pools lists opt_out key \"electromigration\" more than once",
+    target_under_test = ":duplicate_pool_opt_out_pdk",
+)
+
+ledare_pool(
+    name = "reserved_pool_opt_out",
+    kind = "channel",
+    opt_out = "signoff",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "reserved_pool_opt_out_refused_test",
+    message = "is reserved by Ledare",
+    target_under_test = ":reserved_pool_opt_out",
+)
+
+ledare_pool(
+    name = "underscore_pool_opt_out",
+    kind = "channel",
+    opt_out = "_channel",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "underscore_pool_opt_out_refused_test",
+    message = "must not begin with '_'",
+    target_under_test = ":underscore_pool_opt_out",
+)
+
+ledare_check(
+    name = "second_em_planner",
+    tags = ["manual"],
+    tool = ":fixture_em_tool",
+    words = "Second planner",
+)
+
+ledare_pdk(
+    name = "duplicate_pool_planner_pdk",
+    checks = [
+        ":electromigration",
+        ":second_em_planner",
+    ],
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    pdk_name = "gf180mcuD",
+    pools = [":fixture_em_pool"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "duplicate_pool_planner_refused_test",
+    message = "pool \"electromigration\" is planned by more than one check",
+    target_under_test = ":duplicate_pool_planner_pdk",
+)
+
+ledare_check(
+    name = "dangling_follow_check",
+    opt_out = True,
+    opt_out_follows = "no_such_check",
+    tags = ["manual"],
+    tool = ":fixture_signoff_tool",
+    words = "Dangling follow",
+)
+
+ledare_pdk(
+    name = "dangling_opt_out_follows_pdk",
+    checks = [":dangling_follow_check"],
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    pdk_name = "gf180mcuD",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "dangling_opt_out_follows_refused_test",
+    message = "neither a declared pool's opt-out key nor an implemented check with `opt_out = True`",
+    target_under_test = ":dangling_opt_out_follows_pdk",
+)
+
+# Intrinsic `ledare_check` and `ledare_check_tool` refusals.
+ledare_check(
+    name = "check_missing_kind",
+    tags = ["manual"],
+    words = "Missing kind",
+)
+
+fails_to_build_test(
+    name = "check_missing_kind_refused_test",
+    message = "must set exactly one of `tool`, `unimplemented`, or `spec_held`",
+    target_under_test = ":check_missing_kind",
+)
+
+ledare_check(
+    name = "check_two_kinds",
+    tags = ["manual"],
+    tool = ":fixture_signoff_tool",
+    unimplemented = "Conflicting",
+    words = "Two kinds",
+)
+
+fails_to_build_test(
+    name = "check_two_kinds_refused_test",
+    message = "cannot set more than one of `tool`, `unimplemented`, and `spec_held`",
+    target_under_test = ":check_two_kinds",
+)
+
+ledare_check(
+    name = "check_unimplemented_unfinished",
+    tags = ["manual"],
+    unfinished = True,
+    unimplemented = "Not built",
+    words = "Unimplemented unfinished",
+)
+
+fails_to_build_test(
+    name = "check_unimplemented_unfinished_refused_test",
+    message = "cannot set `unfinished = True`",
+    target_under_test = ":check_unimplemented_unfinished",
+)
+
+ledare_check(
+    name = "check_spec_held_rule_basis",
+    basis = "rule",
+    source = "Manual 1.2",
+    spec_held = "SUPPLY_WIRING",
+    tags = ["manual"],
+    words = "Spec held rule",
+)
+
+fails_to_build_test(
+    name = "check_spec_held_rule_basis_refused_test",
+    message = "must set `basis = \"guideline\"`",
+    target_under_test = ":check_spec_held_rule_basis",
+)
+
+ledare_check(
+    name = "check_spec_held_unfinished",
+    basis = "guideline",
+    source = "Manual 1.2",
+    spec_held = "SUPPLY_WIRING",
+    tags = ["manual"],
+    unfinished = True,
+    words = "Spec held unfinished",
+)
+
+fails_to_build_test(
+    name = "check_spec_held_unfinished_refused_test",
+    message = "cannot set `unfinished = True`",
+    target_under_test = ":check_spec_held_unfinished",
+)
+
+ledare_check(
+    name = "check_spec_held_overlap_purposes",
+    basis = "guideline",
+    source = "Manual 1.2",
+    spec_held = "SUPPLY_WIRING",
+    spec_held_reading_purposes = {"reliability": "Assigned"},
+    spec_held_stated_purposes = {"reliability": ""},
+    tags = ["manual"],
+    words = "Spec held overlap",
+)
+
+fails_to_build_test(
+    name = "check_spec_held_overlap_purposes_refused_test",
+    message = "appears in both `spec_held_stated_purposes` and `spec_held_reading_purposes`",
+    target_under_test = ":check_spec_held_overlap_purposes",
+)
+
+ledare_check(
+    name = "check_circuit_mode_without_tool_support",
+    circuit_mode = True,
+    tags = ["manual"],
+    tool = ":fixture_drc_tool",
+    words = "Circuit mode unsupported",
+)
+
+fails_to_build_test(
+    name = "check_circuit_mode_without_tool_support_refused_test",
+    message = "has `circuit_mode = False`",
+    target_under_test = ":check_circuit_mode_without_tool_support",
+)
+
+ledare_check(
+    name = "check_opt_out_follows_without_opt_out",
+    opt_out_follows = "electromigration",
+    tags = ["manual"],
+    tool = ":fixture_voltages_tool",
+    words = "Follows without opt_out",
+)
+
+fails_to_build_test(
+    name = "check_opt_out_follows_without_opt_out_refused_test",
+    message = "without `opt_out = True`",
+    target_under_test = ":check_opt_out_follows_without_opt_out",
+)
+
+ledare_check(
+    name = "check_bad_item_basis",
+    item_basis = {"x": "neither"},
+    tags = ["manual"],
+    tool = ":fixture_signoff_tool",
+    words = "Bad item basis",
+)
+
+fails_to_build_test(
+    name = "check_bad_item_basis_refused_test",
+    message = "item_basis[\"x\"] must be one of rule, guideline",
+    target_under_test = ":check_bad_item_basis",
+)
+
+ledare_check_tool(
+    name = "tool_drc_missing_adapter",
+    mnemonic = "LedareDrc",
+    program = ":fixture_tool_bin",
+    shape = "drc",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "tool_drc_missing_adapter_refused_test",
+    message = "shape \"drc\" requires `adapter`",
+    target_under_test = ":tool_drc_missing_adapter",
+)
+
+ledare_check_tool(
+    name = "tool_pool_empty_reads_pools",
+    mnemonic = "LedarePoolReport",
+    program = ":fixture_tool_bin",
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "tool_pool_empty_reads_pools_refused_test",
+    message = "shape \"pool_check\" requires non-empty `reads_pools`",
+    target_under_test = ":tool_pool_empty_reads_pools",
+)
+
+ledare_check_tool(
+    name = "tool_pool_plans_not_in_reads",
+    mnemonic = "LedarePoolReport",
+    plans_pool = "channel",
+    program = ":fixture_tool_bin",
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "tool_pool_plans_not_in_reads_refused_test",
+    message = "`plans_pool` \"channel\" must also appear in `reads_pools`",
+    target_under_test = ":tool_pool_plans_not_in_reads",
+)
+
+ledare_check_tool(
+    name = "tool_pool_circuit_mode_with_cells",
+    circuit_mode = True,
+    mnemonic = "LedarePoolReport",
+    program = ":fixture_tool_bin",
+    reads_cells = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "tool_pool_circuit_mode_with_cells_refused_test",
+    message = "with `reads_cells = True` cannot support `circuit_mode = True`",
+    target_under_test = ":tool_pool_circuit_mode_with_cells",
+)
+
+ledare_check_tool(
+    name = "tool_signoff_with_reads_pools",
+    mnemonic = "LedareSignoff",
+    program = ":fixture_tool_bin",
+    reads_pools = ["electromigration"],
+    shape = "signoff",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "tool_signoff_with_reads_pools_refused_test",
+    message = "shape \"signoff\" cannot set `reads_pools`",
+    target_under_test = ":tool_signoff_with_reads_pools",
 )
 
 license_check(name = "license_query")

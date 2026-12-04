@@ -158,6 +158,25 @@ buffa_rust_library(
     proto = ":manifest_proto",
 )
 
+proto_library(
+    name = "list_proto",
+    srcs = ["list.proto"],
+    visibility = ["//visibility:public"],
+    deps = ["//ledare/spec:holds_proto"],
+)
+
+py_proto_library(
+    name = "list_py_pb2",
+    deps = [":list_proto"],
+)
+
+buffa_rust_library(
+    name = "list_rust_proto",
+    ordered_maps = True,
+    proto = ":list_proto",
+    deps = ["//ledare/spec:holds_rust_proto"],
+)
+
 rust_library(
     name = "manifest_rust",
     srcs = ["manifest.rs"],
