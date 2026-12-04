@@ -804,6 +804,15 @@ impl IntegrationMethod {
     }
 }
 
+/// The matrix solver that a transient solves on (`ledare.sim.Tran.Solver`):
+/// the deck's, KLU, or SPARSE, which the deck compiler selects before the
+/// transient and restores KLU after.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MatrixSolver {
+    Klu,
+    Sparse,
+}
+
 /// A validated analysis (`framework/protocol.py`'s `_analysis_of` and
 /// `measurement_type.py`'s `Op`, `Dc`, `Ac`, `Tran`, `Noise`).
 #[derive(Clone, Debug, PartialEq)]
@@ -828,6 +837,8 @@ pub enum Analysis {
         /// (`Tran.read_from`); `None` where they read it whole.
         read_from_s: Option<f64>,
         method: IntegrationMethod,
+        /// The matrix solver that it solves on (`Tran.solver`).
+        solver: MatrixSolver,
     },
     Noise {
         output: String,
@@ -940,6 +951,16 @@ pub fn analysis_of(message: &compile::Analysis) -> Result<Analysis, String> {
                     ));
                 }
             };
+            let solver = match tran.solver {
+                EnumValue::Known(compile::tran::Solver::SOLVER_UNSPECIFIED) => MatrixSolver::Klu,
+                EnumValue::Known(compile::tran::Solver::SPARSE) => MatrixSolver::Sparse,
+                other => {
+                    return Err(format!(
+                        "a transient's solver {} is unknown",
+                        other.to_i32(),
+                    ));
+                }
+            };
             let max_step_s = tran
                 .max_step
                 .as_option()
@@ -968,6 +989,7 @@ pub fn analysis_of(message: &compile::Analysis) -> Result<Analysis, String> {
                 max_step_s,
                 read_from_s,
                 method,
+                solver,
             })
         }
         Some(compile::analysis::Kind::Noise(noise)) => {

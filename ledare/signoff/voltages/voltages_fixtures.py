@@ -74,7 +74,6 @@ from ledare.pdk import (
     descriptor_answers_pb2,
     estimate_part_pb2,
     pdk_pb2,
-    voltages_estimates_listing,
 )
 from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
@@ -262,9 +261,7 @@ def _estimated(pdk: Pdk) -> Answers:
     """The descriptor's answers filled from the PDK's estimates of the
     voltage figures, loaded from their libraries as the check's program
     loads them."""
-    estimated = check_estimates.load(
-        pdk, voltages_estimates_listing.ESTIMATES, estimate_part_pb2.EstimatePart
-    )
+    estimated = check_estimates.load(pdk, ("voltages",), estimate_part_pb2.EstimatePart)
     return _answers(check_estimates.filled(pdk.descriptor.signoff, estimated))
 
 

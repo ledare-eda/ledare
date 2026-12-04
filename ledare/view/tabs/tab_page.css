@@ -1,0 +1,33 @@
+/*
+ * SPDX-FileCopyrightText: Lumiary AB
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+html {
+  scrollbar-gutter: stable;
+}
+
+/* T3 Code injects #t3-theme and measures the in-flow content of each tab.
+ * In the browser, only a pane containing a single resizable drawing gets
+ * a viewport-sized frame. The minimum keeps the drawing and inspector
+ * reachable by scrolling in short windows. */
+:root:not(:has(#t3-theme)):has(
+    > body
+      > .tab-view
+      > .tab-pane:not([hidden])
+      > :is(.schematic-view, .layout-view):only-child:not([data-fixed-height])
+  ) {
+  scrollbar-gutter: auto;
+
+  & > body > .tab-view {
+    position: absolute;
+    inset: 8px;
+    min-height: 480px;
+
+    &
+      > .tab-pane:not([hidden])
+      > :is(.schematic-view, .layout-view):only-child:not([data-fixed-height]) {
+      height: 100% !important;
+    }
+  }
+}

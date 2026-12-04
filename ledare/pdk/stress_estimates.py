@@ -17,20 +17,24 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from ledare.pdk import _estimates, estimate_part_pb2, estimates
+from ledare.pdk import _estimates, estimate_part_pb2, estimates, list_pb2
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk.stress_estimates_listing import ESTIMATES
 from ledare.quantity import quantity
 from ledare.sim import stress
 from ledare.sim.gradient import Polarity
 
-LISTED = estimates.listed(ESTIMATES)
 
-
-def load(pdk: pdk_lib.Pdk) -> list[estimate_part_pb2.EstimatePart]:
+def load(
+    pdk: pdk_lib.Pdk, pdk_list: list_pb2.PdkList | None = None
+) -> list[estimate_part_pb2.EstimatePart]:
     """`pdk`'s estimates of a finger's stress, each resolved from `pdk`'s
     manifest."""
-    return estimates.load(pdk, sorted(LISTED), LISTED, estimate_part_pb2.EstimatePart)
+    return estimates.load_fills(
+        pdk,
+        list_pb2.ESTIMATE_FILLS_STRESS,
+        estimate_part_pb2.EstimatePart,
+        pdk_list=pdk_list,
+    )
 
 
 def cells(

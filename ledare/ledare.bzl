@@ -12,30 +12,37 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:runfiles.bzl", _rlocationpath = "rlocationpath")
-load("//ledare/layout:layout.bzl", "LedareCellsInfo", "LedareCircuitInfo", "LedareDrcInfo", "LedareLayoutInfo", "LedareLvsInfo", "block_layout", "circuit_signoff", "layout_drc", "layout_extraction", "layout_gds", "layout_lvs", "layout_process", "layout_signoff", "layout_view")
+load("//ledare/layout:layout.bzl", "LedareCellsInfo", "LedareCircuitInfo", "LedareLayoutInfo", "LedareLvsInfo", "block_layout", "layout_extraction", "layout_gds", "layout_lvs", "layout_process", "layout_view")
 load("//ledare/lint:pdk_names.bzl", "BLOCK_CODE")
 load("//ledare/pdk:answers.bzl", "ANSWERS", "ANSWERS_TOOL_ATTR", "answers_action_files", "answers_inputs_from_pdk")
 load("//ledare/schematic/procedural:script.bzl", "FINISH", "GENERATOR_FILE_ATTRS", "SCHEMATIC_KINDS", "generator_file_action", "generator_identity_action", "schematic_kind", "schematic_problems", "schematic_stem", "script_circuit_actions")
 load("//ledare/signoff/table:table.bzl", "signoff_table_binary", "signoff_table_consistency_test")
 load("//ledare/spec:report.bzl", "spec_report")
 load("//ledare/spec:simulation.bzl", "DEFAULT_STAGES", "RunnerPoolInfo", "SYMMETRY_ATTRS", "SYMMETRY_STAGES", "SimulationsInfo", "channel_pool", "drawn_or_circuit", "electromigration_pool", "file_arguments", "pool_reading_files", "pool_readings_arguments", "resolved_readings_action", "signoff_block_files", "signoff_pdk_files", "simulation_schedule", "spec_pool", "symmetry_inputs", "symmetry_pool")
-load("//ledare/sweep:sweep_parts.bzl", _sweep_child = "sweep_child", _sweep_parts = "sweep_parts", _sweep_targets = "sweep_targets")
+load("//ledare/sweep:sweep_parts.bzl", _sweep_child = "sweep_child", _sweep_entry_name = "sweep_entry_name", _sweep_parts = "sweep_parts", _sweep_targets = "sweep_targets")
 load("//ledare/tables:tables.bzl", "ledare_table")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
 load(":block_attributes.bzl", "in_package", "layout_golden_problem", "processes_of", "written")
 load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
 load(":dependency_test.bzl", "no_dependency_test", "no_judging_test")
 load(":layout_file.bzl", "layout_problem")
-load(":listing.bzl", "CHECKS", "ESTIMATES", "ESTIMATE_KINDS", "ESTIMATE_READERS", "ESTIMATE_REASON_READERS", "LINE_BREAKS", "check_unsimulated", "estimate_spec_extraction_arguments", "unsimulated_arguments", "unsimulated_words")
+load(":listing.bzl", "ESTIMATE_KINDS", "LINE_BREAKS", "check_unsimulated", "unsimulated_arguments", "unsimulated_words")
 load(":pdk.bzl", _PdkInfo = "PdkInfo", _PdkSetInfo = "PdkSetInfo", _ledare_pdk = "ledare_pdk", _ledare_pdk_render = "ledare_pdk_render")
-load(":pdk_checks.bzl", "INVARIANT_CHECKS")
+load(":pdk_checks.bzl", "INVARIANT_CHECKS", "POOL_READINGS", "POOL_READINGS_POOLS")
 load(":proto_sets.bzl", "ProtoSetsInfo", "proto_sets")
+load(":signoff_reports.bzl", "LedareReadingsInfo", "LedareSignoffReportsInfo", "signoff_report", "signoff_reports", "signoff_runs")
+load(":signoff_test.bzl", "signoff_arguments")
 load(":single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
 load(":values.bzl", "LedareValuesInfo")
 load(":values_rule.bzl", "VALUES_ATTRS", "values_impl")
 load(":verification.bzl", "LedareVerificationInfo", _ledare_verification = "ledare_verification")
 
 visibility("public")
+
+# The fixed reason-file readers extracted from a block's or sweep's exceptions
+# file: `spec` (mismatch and stress), `signoff` (sign-off checks and matching),
+# and `table` (all estimates).
+_ESTIMATE_REASON_READERS = ("signoff", "spec", "table")
 
 # A PDK's compiled descriptor, models, answers and metadata (ledare/pdk.bzl).
 PdkInfo = _PdkInfo
@@ -339,7 +346,7 @@ _ExceptionsInfo = provider(
     fields = {
         "checks": "Dict from pdk to dict from check key to CheckExceptions binary File; empty without an exceptions file.",
         "electromigration_opt_out": "CheckExceptions binary File holding only whether electromigration opts out; None without an exceptions file.",
-        "estimate_reasons": "Dict from pdk to dict from a reader of `ESTIMATE_REASON_READERS` to EstimateReasons binary File; empty without an exceptions file.",
+        "estimate_reasons": "Dict from pdk to dict from a reader (`signoff`, `spec`, `table`) to EstimateReasons binary File; empty without an exceptions file.",
         "estimates": "Dict from pdk to dict from a kind of `ESTIMATE_KINDS` to TakenEstimates binary File, of every target, empty files without an exceptions file.",
         "guidelines": "Dict from pdk to GuidelineDeclines binary File; empty without an exceptions file.",
         "pdks": "Dict from each process name to its `PdkInfo`, forwarded from the target's facts.",
@@ -467,7 +474,6 @@ def _exceptions_extract_impl(ctx):
             if list_file not in seen_lists:
                 seen_lists[list_file] = True
                 list_inputs.append(list_file)
-    raw_args.extend(estimate_spec_extraction_arguments())
     has_em_opt_out = False
     for pdk in facts.processes:
         pdk_info = facts.pdks[pdk]
@@ -498,7 +504,7 @@ def _exceptions_extract_impl(ctx):
             _record_output(found, "estimates %r on %s" % (kind, pdk))
             raw_args.append("--out-estimates=%s|%s|%s" % (pdk, kind, found.path))
         reasons_out[pdk] = {}
-        for reader in sorted(ESTIMATE_REASON_READERS):
+        for reader in _ESTIMATE_REASON_READERS:
             found = ctx.actions.declare_file("%s/%s/estimates_%s.binpb" % (ctx.label.name, pdk, reader))
             reasons_out[pdk][reader] = found
             _record_output(found, "estimate reasons %r on %s" % (reader, pdk))
@@ -3308,7 +3314,7 @@ process: its block's, which they inherit, with the sweep's own declines and
 overrides over them (`_sweep_estimates`), as LedareBlockInfo's `estimates`
 and `estimate_reasons` have them on a process.""",
     fields = {
-        "estimate_reasons": "Dict from a reader of `ESTIMATE_REASON_READERS` to its EstimateReasons File.",
+        "estimate_reasons": "Dict from a reader (`signoff`, `spec`, `table`) to its EstimateReasons File.",
         "estimates": "Dict from a kind of `ESTIMATE_KINDS` to its TakenEstimates File.",
         "own": "The TakenEstimates File of the sweep's own declines and overrides of every kind, which its record names.",
         "pdk": "The sweep's process.",
@@ -3347,7 +3353,7 @@ def _sweep_estimates_impl(ctx):
     # A block without an exceptions file has no files of reasons, as it
     # takes nothing with a reason.
     reasons = {}
-    for reader in sorted(ESTIMATE_REASON_READERS):
+    for reader in _ESTIMATE_REASON_READERS:
         out = ctx.actions.declare_file("%s/%s/estimates_%s.binpb" % (ctx.label.name, pdk, reader))
         block = info.estimate_reasons.get(pdk, {}).get(reader)
         swept = own.estimate_reasons[pdk][reader]
@@ -5085,7 +5091,7 @@ Creates:
   composable fragment in its `fragment` output group), composing the
   block's available views for that PDK — Schematic (first and active by
   default for drawn `.schi` blocks), Parameters & Requirements, Layout,
-  Spec, and Signoff — under one top-level tab bar
+  Verification, and Signoff — under one top-level tab bar
   (`//ledare/view/tabs:tab_view`).
 * `name_qualification_table`: unless the block has no spec, a binary
   that renders its qualification table, the datasheet of the spec
@@ -5120,69 +5126,60 @@ With a layout, also for each PDK:
 * `name_<pdk>_lvs_report`: LVS of the layout against the schematic, a build
   action: its LvsReport, `name_<pdk>_lvs_report.binpb`, and netgen's
   report, `name_<pdk>_lvs.report`. It succeeds whether or not they match.
-* `name_<pdk>_drc_report`: DRC of the layout with the decks that the
-  PDK's descriptor names, two build actions, the DRC package's run of
-  its decks and the adapting of its report (ledare/signoff/drc's
-  `drc_adapt`): its DrcReport,
+* `name_<pdk>_signoff_reports`: the block's sign-off reports on the PDK,
+  an action, or a few, of each run of a tool that the PDK's list names
+  (`PdkInfo.checks`), each writing its report whether or not the layout
+  passes, with an output group of each key that a run answers, named by
+  the key, and every run's report as its default outputs
+  (ledare/signoff_reports.bzl). Of the toolbox's tools: DRC with the
+  decks that the PDK's descriptor names, two build actions, the DRC
+  package's run of its decks and the adapting of its report
+  (ledare/signoff/drc's `drc_adapt`): its DrcReport,
   `name_<pdk>_drc_report.binpb`, with each deck, its kind and
   options and what each found, its rules by their names, and
   KLayout's report of where each violation is,
-  `name_<pdk>_drc_files/drc.lyrdb`. It succeeds whether or not the
-  layout passes, and fails, with the decks' logs, where a deck does.
-* `name_<pdk>_drc` and `name_<pdk>_lvs`: tests that the layout passes DRC
-  and LVS (the tests' Rust programs, ledare/signoff/answers_tests and
-  signoff/reading_tests). Each
-  reads its report, prints it, and writes it as a DrcReport or
-  LvsReport textproto to the test's undeclared outputs, with KLayout's
-  `drc/drc.lyrdb` or netgen's report. Rules write their arguments
-  (`name_<pdk>_drc_arguments`, `name_<pdk>_lvs_arguments`) from DRC's
-  LedareDrcInfo and LVS's LedareLvsInfo, the DRC test's with what the
-  block lists for `drc` and for the hazards that a deck answers on
-  the PDK (`antenna`), from the LedareBlockInfo of `name`. The DRC
-  test passes when exactly the listed rules fail, each under its key:
-  it tells a hazard's rules from DRC's own by the PDK's answer to the
-  hazard (`Signoff` in ledare/pdk/signoff.proto), from the PDK's
-  sign-off file in its runfiles.
+  `name_<pdk>_drc_files/drc.lyrdb`, which fails, with the decks' logs,
+  where a deck does; the sign-off checks, `name_<pdk>_signoff_report.binpb`;
+  and the checks that read the electromigration check's pool, below.
+* `name_<pdk>_lvs`: a test that the layout passes LVS (the tests' Rust
+  program, ledare/signoff/reading_tests). It reads its report
+  (`name_<pdk>_lvs_report`), prints it, and writes it as an LvsReport
+  textproto to the test's undeclared outputs, with netgen's report. A rule
+  writes its arguments (`name_<pdk>_lvs_arguments`) from LVS's
+  LedareLvsInfo.
 * `name_<pdk>_extraction`: the netlist extracted from the layout, with
   parasitic capacitances and wire resistance, and with the schematic's
   net names, `name_<pdk>_extracted.spice`. It runs at the same time as
   LVS.
 
-Each of the checks below is, as DRC is, a build action that writes its
-report, binary, `name_<pdk>_<check>_report.binpb`, whether or not the
-layout passes, without what the block lists, and a small test that reads
-it (the tests' Rust program, signoff/reading_tests, or the tests'
-answers program, signoff/answers_tests, for DRC's and the sign-off
-checks', whose
-verdicts read the PDK's answers, programs that contain no action's code
-and that no action's contains), judges it by what the
-block lists in its `exceptions` file, prints it and writes it,
-marked, as textproto to the test's undeclared outputs; so the check runs
-once, for its test and for anything else that reads its report, and
-editing what the block lists reruns only the test. The actions run on
-one CPU, with no deadline of their own: a command's outer timeout stops
-one that hangs (decisions/signoff.md, "Every check of a layout is a
+Each of the checks below is a build action, a run of
+`name_<pdk>_signoff_reports` (or, for Ledare's own invariants, the symmetry
+and matching checks' own targets), that writes its report, binary, whether or
+not the layout passes, without what the block lists, and a small test that
+reads it (the sign-off judge, `//ledare/signoff/judge`, for every entry of
+the PDK's list, and `//ledare/signoff/reading_tests` for LVS, symmetry and
+matching: programs that contain no action's code and that no action's
+contains), judges it by what the block lists in its `exceptions` file, prints
+it and writes its reports as textproto to the test's undeclared outputs; so
+each check runs once, for its test and for anything else that reads its
+report, and editing what the block lists reruns only the test. The actions
+run on one CPU, with no deadline of their own: a command's outer timeout
+stops one that hangs (decisions/signoff.md, "Every check of a layout is a
 build action that writes its report, ...").
 
-* `name_<pdk>_signoff`: a test of the hazards of the PDK's catalogue
-  (`Pdk.signoff`) that Ledare's checks answer from the cells and the
-  circuit that `name_<pdk>_layout` drew, the tap distance, the well
-  bias, the tap contacts, the butted taps, the source's distance to
-  its taps, the guard rings, the U-shaped diffusion, the contact
-  coverage, the redundant cuts, the matched cuts, the MOS capacitors'
-  gate area, the speed-critical fanout and the routing over resistors
-  (see ledare/signoff), but for the items that the target's `exceptions`
-  file lists for `tap_distance`, `well_bias`, `tap_contacts`,
-  `butted_taps`, `source_tap_distance`, `guard_rings`,
-  `u_shaped_diffusion`, `contact_coverage`, `redundant_cuts`,
-  `matched_cuts`, `mos_capacitor_area`, `speed_critical_fanout` and
-  `routing_over_resistors`. It reads
-  the SignoffReport of `name_<pdk>_signoff_report`, which Ledare's
-  program (`//ledare/signoff:report`) writes, the same for
-  every block, says which of those checks found nothing, and lists the
-  hazards that the PDK answers as unchecked. A rule writes the test's
-  arguments (`name_<pdk>_signoff_arguments`) from the report and the
-  LedareBlockInfo of `name`.
+* `name_<pdk>_signoff`: a small test (`//ledare/signoff/judge`) that judges
+  every entry of the PDK's check list (`PdkInfo.list`) in list order against
+  the runs of `name_<pdk>_signoff_reports` (DRC and decked hazards such as
+  `antenna`, the geometric and circuit sign-off hazards such as tap distance
+  and well bias, and the pool checks such as electromigration, voltages,
+  resistor currents, high-voltage wells, poly currents, narrow poly, hot
+  carriers and diode bias), by what the target's `exceptions` file lists and
+  the block's estimate reasons and transient figures. It writes one JUnit
+  `<testcase>` per entry of the PDK's list (marking unimplemented, spec-held
+  and opted-out entries skipped) and honours `--test_filter=<key>` (a filter
+  naming no key of the PDK's list judges nothing and passes). A rule writes
+  its arguments (`name_<pdk>_signoff_arguments`) from `name_<pdk>_signoff_reports`
+  and the LedareBlockInfo of `name`.
 * `name_<pdk>_symmetry`: a test of explicit electrical intents: equality of
   mirror-related parasitics where ParasiticSymmetry requests it, and the
   wiring drops/coupling requested for matched groups, the drops at the
@@ -5218,133 +5215,6 @@ build action that writes its report, ...").
   of `name` and of those blocks, and the layout's LedareLayoutInfo, and
   the test's (`name_<pdk>_matching_arguments`) from the report and the
   LedareBlockInfo of `name`.
-* `name_<pdk>_electromigration`: a test that the current in the layout's
-  wires and cuts, at each DC state and over each activity's period that
-  the block's spec declares, at every MOSFET corner with every passive
-  corner and each supply that the use's requirements state (a field of
-  type `ledare.Lifetime`), is within the PDK's limits at the
-  junction temperature that they state, but for the shortfalls
-  that `known_violations` lists for `electromigration`; or, where its
-  target's `unchecked` names `electromigration`, that it is unchecked
-  (see ledare/signoff/electromigration). It reads the
-  ElectromigrationReport of `name_<pdk>_electromigration_report`,
-  which measures the cells and the circuit that `name_<pdk>_layout`
-  drew and says what the spec declares, which the test judges, needing
-  none of the block's code.
-  Rules build the check's simulations
-  (`name_<pdk>_electromigration_simulations`), which its planner plans
-  (//ledare/signoff/electromigration:plan_rust, one for every block and
-  PDK), and its report, which its
-  report's program writes (signoff/electromigration/electromigration_report.rs),
-  from the
-  LedareBlockInfo of `name` and the layout's LedareLayoutInfo,
-  and the test's arguments (`name_<pdk>_electromigration_arguments`)
-  from the report and the LedareBlockInfo of `name`.
-* `name_<pdk>_voltages`: a test that the voltages across each device's
-  terminals are within the PDK's figures (`Pdk.signoff.voltages` in
-  ledare/pdk/pdk.proto), at the supplies that the use's requirements
-  state for its lifetime: the highest supply against each class of the
-  block's devices, and each device's terminals at each DC state that the
-  spec declares and over each of its activities' periods, at every
-  condition of the electromigration check's pool, from whose simulations
-  it reads them, simulating none of its own, the activities' judged as
-  the DC states' are, but by the block's own figure for a class's
-  transients where its exceptions file gives one (`transient_figure`);
-  but for the shortfalls
-  that `known_violations` lists for `voltages`, or, where its target's
-  `unchecked` names `electromigration`, whose opt-out it follows, that
-  it is unchecked (see
-  ledare/signoff/voltages/voltages.rs). It reads the VoltagesReport of
-  `name_<pdk>_voltages_report`, which its own program writes
-  (ledare/signoff/voltages/voltages_report.rs), from the LedareBlockInfo of `name`, the
-  layout's circuit and the electromigration check's pool; and its
-  arguments (`name_<pdk>_voltages_arguments`) from the report and the
-  LedareBlockInfo of `name`.
-* `name_<pdk>_resistor_currents`: a test that each resistor's current
-  per um of its width is within the PDK's figure (`Signoff.resistor_currents`,
-  from the PDK's sign-off file), at each DC state that the spec declares,
-  at every condition of the electromigration check's pool, from whose
-  simulations it reads them, with their peaks over the activities'
-  periods reported unchecked; but for the shortfalls that
-  `known_violations` lists for `resistor_currents`, or, where its
-  target's `unchecked` names `electromigration`, whose
-  opt-out it follows, that it is unchecked (see
-  ledare/signoff/resistor_currents/resistor_currents.rs). It reads the
-  ResistorCurrentsReport of `name_<pdk>_resistor_currents_report`, which
-  its own program writes (ledare/signoff/resistor_currents/resistor_currents_report.rs), as the
-  voltage test reads its own.
-* `name_<pdk>_preferred_resistor_currents`: the same test of the
-  current per um that the PDK prefers, a guideline
-  (`Signoff.preferred_resistor_currents`, SKY130's "preferred use" of
-  res_high_po), for the shortfalls that `known_violations` lists for
-  `preferred_resistor_currents`, or, where its target's `unchecked`
-  names `electromigration`, whose opt-out it follows, that it is
-  unchecked. It reads the ResistorCurrentsReport of
-  `name_<pdk>_preferred_resistor_currents_report`, which its own
-  program writes (resistor_currents_report.rs, of its hazard).
-* `name_<pdk>_high_voltage_wells`: a test that every well on a net above
-  the PDK's voltage is covered by its marker (`Signoff.high_voltage_wells`,
-  from the PDK's sign-off file), each net's voltage at the DC states and
-  over the activities' periods at the supply that the PDK's rule
-  states, from the electromigration check's pool, and the marker as the
-  layout action drew it; but for the nets that
-  `known_violations` lists for `high_voltage_wells`, or, where its
-  target's `unchecked` names `electromigration`, whose
-  opt-out it follows, that it is unchecked (see
-  ledare/signoff/high_voltage_wells/high_voltage_wells.rs). It reads the
-  HighVoltageWellsReport of `name_<pdk>_high_voltage_wells_report`, which
-  its own program writes
-  (ledare/signoff/high_voltage_wells/high_voltage_wells_report.rs), from
-  the layout's cells too.
-* `name_<pdk>_poly_currents`: a test that each run of poly's current per
-  um of its width is within the PDK's figure (`Signoff.poly_currents`,
-  from the PDK's sign-off file), at each DC state that the spec
-  declares, at every condition of the electromigration check's pool,
-  poly meshed in each net's network of the layout's cells; but for the
-  nets that `known_violations` lists for `poly_currents`, or, where its
-  target's `unchecked` names `electromigration`, whose
-  opt-out it follows, that it is unchecked (see
-  ledare/signoff/poly_currents/poly_currents.py). It reads the
-  PolyCurrentsReport of `name_<pdk>_poly_currents_report`, which its
-  own program writes (`name_<pdk>_poly_currents_tool`).
-* `name_<pdk>_narrow_poly`: the same test of each run of poly whose DC
-  drop is critical against a width below which it is narrow, a
-  guideline (`Signoff.narrow_poly`, GF180MCU's 5.3 item 4, at Ledare's
-  estimates of the width and the drop), for the nets that a
-  `guideline_decline` lists for `narrow_poly`, with what the block takes
-  of the estimates. It reads
-  the PolyCurrentsReport of `name_<pdk>_narrow_poly_report`, which its
-  own program writes (`name_<pdk>_narrow_poly_tool`).
-* `name_<pdk>_hot_carriers`: a test of each MOSFET at its class's least
-  length, a guideline (`Signoff.hot_carriers`, GF180MCU's 14.1.4.1 a, e
-  and b, at Ledare's estimates of a fraction of the class's most V_DS
-  and of a current through a channel): one that the DC states or the
-  activities give a current through its channel at a |V_DS| above the
-  fraction, an NMOS that conducts so each way, and a device that the
-  block states aging-critical (`AgingCritical`) that conducts so, from
-  the electromigration check's pool at the DC states and, over the
-  activities, from a pool of its own,
-  `name_<pdk>_hot_carriers_simulations`, of each channel's static drain
-  current; but for the shortfalls that `known_violations` lists for
-  `hot_carriers`, with what the block takes of the estimates, or, where
-  its target's `unchecked` names `electromigration`, whose
-  opt-out it follows, that it is unchecked (see
-  ledare/signoff/hot_carriers/hot_carriers.rs). It reads the
-  HotCarriersReport of `name_<pdk>_hot_carriers_report`, which its own
-  program writes (ledare/signoff/hot_carriers/hot_carriers_report.rs).
-* `name_<pdk>_diode_bias`: a test that each diode, at every level of the
-  block's hierarchy, is reverse-biased, a rule that no block declines
-  (`Signoff.diode_bias`, SkyWater's AntennaDiode, GF180MCU's ANT.16):
-  its anode at most the forward bias that the voltage check allows its
-  junction above its cathode, the PDK's figure or Ledare's estimate,
-  which the block may override with its own, at the DC states and over
-  the activities' periods, from the electromigration check's pool; or,
-  where its target's `unchecked` names `electromigration`, whose
-  opt-out it follows, that it is unchecked (see
-  ledare/signoff/diode_bias/diode_bias.rs). A block without a diode
-  passes it. It reads the DiodeBiasReport of
-  `name_<pdk>_diode_bias_report`, which its own program writes
-  (ledare/signoff/diode_bias/diode_bias_report.rs).
 * `name_<pdk>_postlayout`: the spec test, with the extracted netlist as the
   block under test. If the layout doesn't pass LVS, it fails to build,
   without simulating: its planning and reports fail, naming the LVS
@@ -6372,41 +6242,47 @@ def grid(**axes):
     return found.variants
 
 def _sweep_reports(has_layout, layout = True):
-    """The reports of a sweep's variant that its table reads, in its order.
+    """The entries of a sweep's variant, in its order.
 
-    Each its field of the variant's record (`VariantReport`), or `layout`,
-    the layout, whose cells give the variant's size, and the suffix of the
-    variant's target that writes it on its process. Of a variant without a
-    layout, the spec check before layout alone; of one of a sweep that draws
-    none (`layout`), that and the circuit-only sign-off, the circuit's
-    sign-off, as its `signoff`, and the checks that read the
-    electromigration check's pool and no cells (`_circuit_checks`).
+    Each its check and the suffix of the variant's target that it reads on
+    its process. Ledare's own reports, each its field of the variant's
+    record (`VariantReport`), or `layout`, the layout, whose cells give the
+    variant's size; and each key of the PDK's list that the sweep tabulates
+    (`_SWEPT_KEYS`), of the variant's sign-off reports, whose entry projects
+    the report of the run that answers it or says its status
+    (`_sweep_key_entry_test`), and `_runs`, the variant's entry of the runs
+    that no such key answers (`_sweep_runs_entry_test`). Of a variant without
+    a layout, the spec check before layout alone; of one of a sweep that
+    draws none (`layout`), that, the keys that a circuit alone may answer
+    (`_CIRCUIT_KEYS`) and `_runs`, of its circuit-only sign-off reports
+    (`_circuit_checks`).
     """
     reports = [("schematic", "report")]
     if not has_layout:
         return reports
     if not layout:
-        return reports + [("signoff", "circuit_signoff_report")] + [
-            (check, check + "_report")
-            for check in _CIRCUIT_POOL_CHECKS
-        ]
+        return reports + [(key, "circuit_signoff_reports") for key in _CIRCUIT_KEYS + [_SWEEP_RUNS]]
     reports += [
         ("layout", "layout"),
-        ("drc", "drc_report"),
         ("lvs", "lvs_report"),
         ("extracted", "postlayout_report"),
         ("symmetry", "symmetry_report"),
         ("matching", "matching_report"),
-        ("electromigration", "electromigration_report"),
-        ("signoff", "signoff_report"),
     ]
-    return reports + [(check, check + "_report") for check in _SWEPT_POOL_CHECKS]
+    return reports + [(key, "signoff_reports") for key in _SWEPT_KEYS + [_SWEEP_RUNS]]
 
 # A sweep's variant's entry of its merged parameters on the process,
 # `<variant>_<pdk>_parameters`, whatever the sweep's checks, whose file's
 # digest the record holds (`VariantReport.parameters_sha256`), so that a
 # tool given the file holds it to the variant's.
 _SWEEP_PARAMETERS = ("parameters", "parameters")
+
+# The checks of a variant's entries that are no key of a PDK's list:
+# Ledare's own reports, the layout and the variant's parameters, of which a
+# test's sweep stands in by the check (`rules_for_tests.sweep`'s
+# `stand_ins`), where it stands in for a key's run's report by the field of
+# the record that the run fills.
+_SWEEP_OWN_CHECKS = ["schematic", "layout", "lvs", "extracted", "symmetry", "matching", _SWEEP_PARAMETERS[0]]
 
 def sweep_problem(name, variants, pdk, children = {}, clear = {}, exceptions = False, has_layout = True, layout = True, children_without_layout = [], checks = None, placements = [], stages = DEFAULT_STAGES, child_stages = {}):
     """Why `ledare_sweep`'s arguments can't make a sweep, or None.
@@ -6453,11 +6329,13 @@ def sweep_problem(name, variants, pdk, children = {}, clear = {}, exceptions = F
     parts = _sweep_parts(name, variants, children, clear)
     if parts.problem:
         return parts.problem
+    entries = [check for check, _ in _sweep_reports(has_layout, layout) if not checks or check in checks]
     found = _sweep_targets(
         name,
         list(variants),
         pdk,
-        [check for check, _ in _sweep_reports(has_layout, layout) if not checks or check in checks] + [_SWEEP_PARAMETERS[0]],
+        [check for check in entries if check not in _SWEPT_KEYS and check != _SWEEP_RUNS] + [_SWEEP_PARAMETERS[0]],
+        keys = [check for check in entries if check in _SWEPT_KEYS or check == _SWEEP_RUNS],
         has_layout = has_layout,
         layout = layout,
         children = {variant: list(found.children) for variant, found in parts.variants.items()},
@@ -6473,11 +6351,12 @@ def sweep_problem(name, variants, pdk, children = {}, clear = {}, exceptions = F
     return None
 
 _SweepEntryInfo = provider(
-    doc = "A sweep's entry: its variant, its report's check and the files of the report that the table reads.",
+    doc = "A sweep's entry: its variant, its check and the files of the report that the table reads, and the entry's own file.",
     fields = {
-        "check": "The report's field of the variant's record (`VariantReport`), \"layout\", or \"parameters\", the variant's merged parameters, whose digest the record holds.",
-        "files": "The Files of the report that the table reads: a spec check's shards, the layout's cells, or another check's report.",
-        "variant": "The variant's name in the sweep.",
+        "check": "The report's field of the variant's record (`VariantReport`), \"layout\", or \"parameters\", the variant's merged parameters, whose digest the record holds; a key of the PDK's list (`_sweep_key_entry_test`); or \"pdk\", the sweep's entry of its PDK (`_sweep_pdk_entry_test`).",
+        "files": "The Files of the report that the table reads: a spec check's shards, the layout's cells, another check's report, a key's run's report, or none of a key's status; of the sweep's entry of its PDK, the block's figures for its transients, or none.",
+        "own": "The entry's own File, which it writes at analysis: a key's (`SweepKey`), the PDK's (`SweepPdk`), or None.",
+        "variant": "The variant's name in the sweep, or \"\" for an entry of the sweep's own.",
     },
 )
 
@@ -6486,8 +6365,8 @@ def _sweep_report_files(target, check):
 
     Of a spec check, its shards, `<name>_<shard>.txtpb`; of the layout, its
     cells, `<prefix>_cells.binpb` of `<prefix>_layout`; of another check,
-    its report, `<name>.binpb`. A report that stands in for one in a test
-    names its outputs alike."""
+    its report, `<name>.binpb`. A report that stands in for one in a test,
+    a key's run's among them, names its outputs alike."""
     name = target.label.name
     files = target[DefaultInfo].files.to_list()
     if check == "estimates":
@@ -6501,24 +6380,114 @@ def _sweep_report_files(target, check):
         return [file for file in files if file.basename == name.removesuffix("_layout") + "_cells.binpb"]
     return [file for file in files if file.basename == name + ".binpb"]
 
+def _sweep_entry_test_result(ctx, check, files, own = None):
+    """A sweep's entry's providers: a test whose outputs are `files` and `own`.
+
+    A test only so that the sweep's suite can name it, which Bazel expands
+    into a top-level target of each entry: it passes where its files built,
+    which its runfiles and its default outputs are.
+    """
+    run = ctx.actions.declare_file(ctx.label.name + ".sh")
+    ctx.actions.write(run, "#!/bin/sh\nexit 0\n", is_executable = True)
+    outputs = ([own] if own else []) + files
+    return [
+        DefaultInfo(
+            executable = run,
+            files = depset(outputs),
+            runfiles = ctx.runfiles(files = outputs),
+        ),
+        _SweepEntryInfo(check = check, files = files, own = own, variant = ctx.attr.variant),
+    ]
+
 def _sweep_entry_impl(ctx):
     files = _sweep_report_files(ctx.attr.report, ctx.attr.check)
     if not files:
         fail("%s: %s has no file of the %s report that a sweep's table reads" % (ctx.label, ctx.attr.report.label, ctx.attr.check))
+    return _sweep_entry_test_result(ctx, ctx.attr.check, files)
 
-    # A test only so that the sweep's suite can name it, which Bazel expands
-    # into a top-level target of each report: it passes where its report
-    # built, which its runfiles and its default outputs are.
-    run = ctx.actions.declare_file(ctx.label.name + ".sh")
-    ctx.actions.write(run, "#!/bin/sh\nexit 0\n", is_executable = True)
-    return [
-        DefaultInfo(
-            executable = run,
-            files = depset(files),
-            runfiles = ctx.runfiles(files = files),
-        ),
-        _SweepEntryInfo(check = ctx.attr.check, files = files, variant = ctx.attr.variant),
-    ]
+def _sweep_own_file(ctx, message, fields):
+    """`<name>.txtpb`, the text of `fields`, a sweep.proto `message`.
+
+    Each field that is set alone, so that the file states what it says.
+    """
+    own = ctx.actions.declare_file(ctx.label.name + ".txtpb")
+    ctx.actions.write(own, "\n".join([
+        "# proto-file: ledare/sweep/sweep.proto",
+        "# proto-message: ledare.%s" % message,
+        "",
+        proto.encode_text(fields),
+    ]))
+    return own
+
+# The check of a sweep's variant's entry of the runs of its sign-off reports
+# that no key that the sweep tabulates answers, `<sweep>_<variant>+_runs_entry`
+# (`_sweep_runs_entry_test`): no key's, as a key begins with a letter.
+_SWEEP_RUNS = "_runs"
+
+def _sweep_key(key, status, title = "", reason = "", runs = [], reports = ""):
+    """A `SweepKey`, as `proto.encode_text` takes it: its fields that are set."""
+    return struct(**{
+        name: value
+        for name, value in [("key", key), ("status", status), ("title", title), ("reason", reason), ("runs", runs), ("reports", reports)]
+        if value
+    })
+
+def _sweep_run(tool, field, keys, report = "", stem = ""):
+    """A `SweepRun`, as `proto.encode_text` takes it: its fields that are set."""
+    return struct(**{
+        name: value
+        for name, value in [("tool", tool), ("field", field), ("keys", keys), ("report", report), ("stem", stem)]
+        if value
+    })
+
+def _sweep_projected(ctx, reports, projected):
+    """The reports of `projected`, runs of `reports`, and what a file says of each.
+
+    Each run's report, which fills the field of the record named by its
+    family where it is the family's run (`families`); and in a test, one
+    that stands in for the report of that field (`stand_ins`).
+
+    Returns:
+      A struct of `files`, the reports, and `runs`, each a `SweepRun`.
+    """
+    files = []
+    runs = []
+    for run in projected:
+        chosen = reports.families.get(run.family)
+        field = run.family if chosen and chosen.report == run.report else ""
+        stand_in = ctx.attr.stand_ins.get(field) if field else None
+        found = _sweep_report_files(stand_in, field) if stand_in else [run.report]
+        if len(found) != 1:
+            fail("%s: %s has %d files of the %s report that a sweep's table reads, not one" % (ctx.label, stand_in.label, len(found), field))
+        files += found
+        runs.append(_sweep_run(str(run.tool), field, run.keys, found[0].short_path))
+    return struct(files = files, runs = runs)
+
+def _sweep_key_entry_impl(ctx):
+    key = ctx.attr.key
+    reports = ctx.attr.reports[LedareSignoffReportsInfo]
+    entry = reports.entries.get(key)
+
+    # The one run that answers the key, so that the entry's failure is that
+    # run's alone; a run that no key that the sweep tabulates answers is the
+    # variant's entry of the other runs' (`_sweep_runs_entry_test`).
+    projected = _sweep_projected(ctx, reports, [entry.run] if entry and entry.run else [])
+    owner = str(ctx.attr.reports.label)
+    if entry == None:
+        said = _sweep_key(key, "unlisted", runs = projected.runs, reports = owner)
+    else:
+        said = _sweep_key(key, entry.status, entry.title, entry.reason, runs = projected.runs, reports = owner)
+    return _sweep_entry_test_result(ctx, key, projected.files, own = _sweep_own_file(ctx, "SweepKey", said))
+
+def _sweep_other_runs(runs, keys):
+    """Of `runs`, those that answer none of `keys`, in their order."""
+    return [run for run in runs if not [key for key in run.keys if key in keys]]
+
+def _sweep_runs_entry_impl(ctx):
+    reports = ctx.attr.reports[LedareSignoffReportsInfo]
+    projected = _sweep_projected(ctx, reports, _sweep_other_runs(reports.runs, ctx.attr.keys))
+    said = _sweep_key(_SWEEP_RUNS, "run" if projected.runs else "", runs = projected.runs, reports = str(ctx.attr.reports.label))
+    return _sweep_entry_test_result(ctx, _SWEEP_RUNS, projected.files, own = _sweep_own_file(ctx, "SweepKey", said))
 
 # A sweep's entry, `<sweep>_<variant>_<check>_entry`: a test of one report of
 # a variant, whose default outputs are that report's files, so that the
@@ -6532,6 +6501,117 @@ _sweep_entry_test = rule(
         "check": attr.string(mandatory = True),
         "report": attr.label(mandatory = True),
         # The variant, or "" for the sweep's own, its estimates' entry.
+        "variant": attr.string(),
+    },
+)
+
+# A sweep's entry of a key of the PDK's list, `<sweep>_<variant>+<key>_entry`
+# (`sweep_entry_name`): a test whose default outputs are its file,
+# `<name>.txtpb` (`SweepKey`), which says the key's status on the variant from
+# its sign-off reports (`LedareSignoffReportsInfo`) and the run that answers
+# it, and that run's report, so that a failed run fails the entries of its own
+# keys alone, both keys of a run that answers two, and an entry's failure is
+# its one run's; of a key that no run answers, its file alone, a status,
+# which the reader takes as no report (docs/proposals/pdk_packages.md,
+# "Sweeps").
+_sweep_key_entry_test = rule(
+    implementation = _sweep_key_entry_impl,
+    test = True,
+    attrs = {
+        "key": attr.string(mandatory = True),
+        # The variant's sign-off reports, `<variant>_<pdk>_signoff_reports`,
+        # or of a sweep that draws no layout its circuit-only ones.
+        "reports": attr.label(mandatory = True, providers = [LedareSignoffReportsInfo]),
+        # Of a test's sweep (`rules_for_tests.sweep`'s `stand_ins`), the
+        # targets that stand in for the variant's reports, by the field of
+        # the record that each fills: a key whose run fills that field
+        # projects the stand-in's report in place of the run's.
+        "stand_ins": attr.string_keyed_label_dict(),
+        "variant": attr.string(mandatory = True),
+    },
+)
+
+# A sweep's variant's entry of the other runs of its sign-off reports,
+# `<sweep>_<variant>+_runs_entry`: a test whose default outputs are its file,
+# `<name>.txtpb` (`SweepKey`, of the key `_runs`), which names each run of the
+# variant's sign-off reports that no key that the sweep tabulates (`keys`)
+# answers, decided at analysis from the reports' provider, as a PDK may answer
+# a family under keys of its own alone, and their reports: so that every run
+# of the target is built by one entry of the sweep, whatever its list's keys,
+# and its failure is seen. Of no such run, its file alone, no report.
+_sweep_runs_entry_test = rule(
+    implementation = _sweep_runs_entry_impl,
+    test = True,
+    attrs = {
+        # The keys that the sweep tabulates, whose entries build their runs.
+        "keys": attr.string_list(),
+        # As `_sweep_key_entry_test`'s.
+        "reports": attr.label(mandatory = True, providers = [LedareSignoffReportsInfo]),
+        "stand_ins": attr.string_keyed_label_dict(),
+        "variant": attr.string(mandatory = True),
+    },
+)
+
+def _sweep_pdk_entry_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    pdk = ctx.attr.pdk
+    check_process(info, pdk)
+
+    # Each key as every variant's sign-off reports answer it, of a layout
+    # or of a circuit alone (`signoff_runs`), with the run that answers it,
+    # the field that the run fills, of its family's run, and its keys; and
+    # the runs that no key that the sweep tabulates answers, which each
+    # variant's entry of the other runs builds.
+    listed = signoff_runs(info.pdks[pdk], not ctx.attr.layout)
+    of_key = {}
+    for group in listed.groups:
+        for key in group.keys:
+            of_key[key] = group
+
+    def run_of(group):
+        return _sweep_run(str(group.tool.label), group.family if group.legacy else "", group.keys, stem = group.report)
+
+    def said(key):
+        entry = listed.entries.get(key)
+        runs = [run_of(of_key[key])] if key in of_key else []
+        if entry == None:
+            return _sweep_key(key, "unlisted", runs = runs)
+        return _sweep_key(key, entry.status, entry.title, entry.reason, runs = runs)
+
+    own = _sweep_own_file(ctx, "SweepPdk", struct(
+        pdk = pdk,
+        block = info.block,
+        keys = [said(key) for key in ctx.attr.keys],
+        untabulated = [said(key) for key in listed.entries if key not in ctx.attr.keys],
+        others = [run_of(group) for group in _sweep_other_runs(listed.groups, ctx.attr.keys)],
+    ))
+
+    # The block's own figures for its devices' transients on the PDK, by
+    # which `volts` counts the voltages as its voltage test holds them.
+    figures = info.transient_figures_files.get(pdk)
+    return _sweep_entry_test_result(ctx, "pdk", [figures] if figures else [], own = own)
+
+# A sweep's entry of its PDK, `<sweep>_pdk_entry`: a test whose default
+# outputs are its file, `<name>.txtpb` (`SweepPdk`), what the PDK's list
+# gives of each key that the sweep tabulates, each as its variants' sign-off
+# reports answer it, and of the keys that the sweep doesn't tabulate, and
+# the block's own label, which it writes at analysis from the block's
+# provider; and the block's figures for its devices' transients on the PDK,
+# so that the sweep's reader, which depends on no `PdkInfo`, reads them by
+# the build's events where they built and does without where they didn't
+# (docs/proposals/pdk_packages.md, "Sweeps").
+_sweep_pdk_entry_test = rule(
+    implementation = _sweep_pdk_entry_impl,
+    test = True,
+    attrs = {
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # The keys that the sweep tabulates, in its order.
+        "keys": attr.string_list(),
+        # Whether the sweep draws its variants' layouts (`ledare_sweep`'s
+        # `layout`).
+        "layout": attr.bool(default = True),
+        "pdk": attr.string(mandatory = True),
+        # "", as the sweep's own.
         "variant": attr.string(),
     },
 )
@@ -6576,19 +6656,20 @@ _sweep_manifest = rule(
     },
 )
 
-def _sweep_table_arguments(info, pdk, layout = True):
-    """The arguments of a sweep's table program that its block gives.
+def _sweep_table_arguments(block, pdk, layout = True):
+    """The arguments of a sweep's table program that its macro gives.
 
-    The block, the process, and each check that reads the electromigration
-    check's pool beside it, which its `volts` column counts, as a block's
-    sweep's arguments give them (`_pool_check_argument`); not its figures'
-    file, which the rules give by their own paths. Of a sweep that draws no
-    layout (`layout`), `--no-layout`, whose table has no column of a
-    layout's checks, and those checks that read no cells alone, which its
-    variants run (`_CIRCUIT_POOL_CHECKS`).
+    The block's label, `block`, a string, so that no reader depends on the
+    block's provider; the process; and each check that reads the
+    electromigration check's pool beside it, which its `volts` column
+    counts, each the field of the record that its report fills
+    (`_pool_check_argument`). Of a sweep that draws no layout (`layout`),
+    `--no-layout`, whose table has no column of a layout's checks, and those
+    checks that read no cells alone, which its variants run
+    (`_CIRCUIT_POOL_CHECKS`).
     """
     checks = _SWEPT_POOL_CHECKS if layout else _CIRCUIT_POOL_CHECKS
-    return ["--block=" + info.block, "--pdk=" + pdk] + ([] if layout else ["--no-layout"]) + [
+    return ["--block=" + block, "--pdk=" + pdk] + ([] if layout else ["--no-layout"]) + [
         "--pool-check=" + _pool_check_argument(check, traits)
         for check, traits in checks.items()
     ]
@@ -6608,27 +6689,27 @@ def _sweep_own_estimates(ctx, pdk):
     return [found.own]
 
 def _sweep_all_impl(ctx):
-    info = ctx.attr.block[LedareBlockInfo]
     pdk = ctx.attr.pdk
     table = ctx.actions.declare_file(ctx.label.name + ".txt")
     record = ctx.actions.declare_file(ctx.label.name + ".txtpb")
     args = ctx.actions.args()
-    args.add_all(_sweep_table_arguments(info, pdk, ctx.attr.layout))
+    args.add_all(_sweep_table_arguments(ctx.attr.block, pdk, ctx.attr.layout))
     args.add_all(ctx.attr.variants, format_each = "--variant=%s")
+
+    # Each entry's report, and its own file, of a key's entry (`SweepKey`)
+    # and of the PDK's (`SweepPdk`), whose report is the block's figures for
+    # its devices' transients, by which `volts` counts the voltages as its
+    # voltage test holds them, as the reader takes them of the build's
+    # events.
     inputs = []
     for entry in ctx.attr.entries:
         found = entry[_SweepEntryInfo]
         for file in found.files:
             args.add("--report=%s|%s|%s" % (found.variant, found.check, file.path))
             inputs.append(file)
-
-    # The block's own figures for its devices' transients, by which the
-    # `volts` column counts the voltages as its voltage test holds them, as
-    # a block's sweep does.
-    figures = info.transient_figures_files.get(pdk)
-    if figures:
-        args.add("--transient-figures-file=" + figures.path)
-        inputs.append(figures)
+        if found.own:
+            args.add("--entry=%s|%s|%s" % (found.variant, found.check, found.own.path))
+            inputs.append(found.own)
 
     # Each variant's child variants and its own target, and what the
     # sweep's own file declines and overrides of Ledare's estimates, which
@@ -6658,11 +6739,12 @@ def _sweep_all_impl(ctx):
 _sweep_all = rule(
     implementation = _sweep_all_impl,
     attrs = {
-        # The block that the sweep sweeps, whose label the record names and
-        # whose own figures for its devices' transients `volts` counts by.
-        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # The label of the block that the sweep sweeps, which the record
+        # names, as its own target names it.
+        "block": attr.string(mandatory = True),
         # Each variant's child variants, "<variant>|<field>|<label>".
         "children": attr.string_list(),
+        # Each variant's entries and the sweep's entry of its PDK.
         "entries": attr.label_list(providers = [_SweepEntryInfo]),
         # The sweep's merge of its own estimates (`_sweep_estimates`), or None.
         "estimates": attr.label(providers = [_SweptEstimatesInfo]),
@@ -6685,31 +6767,29 @@ _sweep_all = rule(
 )
 
 def _sweep_reader_arguments_impl(ctx):
-    info = ctx.attr.block[LedareBlockInfo]
-    pdk = ctx.attr.pdk
     manifest = ctx.file.manifest
-    files = [manifest]
-    args = _sweep_table_arguments(info, pdk, ctx.attr.layout) + ["--manifest=" + _rlocationpath(ctx, manifest)]
-    figures = info.transient_figures_files.get(pdk)
-    if figures:
-        args.append("--transient-figures=" + _rlocationpath(ctx, figures))
-        files.append(figures)
+    args = _sweep_table_arguments(ctx.attr.block, ctx.attr.pdk, ctx.attr.layout) + ["--manifest=" + _rlocationpath(ctx, manifest)]
     args += ["--child=" + found for found in ctx.attr.children]
     args += ["--target=" + found for found in ctx.attr.targets]
     out = _arguments_file(ctx, args)
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out] + files),
+        runfiles = ctx.runfiles(files = [out, manifest]),
     )]
 
 # The arguments of a sweep's reader, `<sweep>_table`, a file of them, one a
 # line, which it reads (`@` and its path in the runfiles): what
-# `_sweep_table_arguments` gives, its manifest's and its block's figures'
-# paths in the runfiles, with the files in its runfiles.
+# `_sweep_table_arguments` gives and its manifest's path in the runfiles,
+# with the manifest in its runfiles. It depends on no block's or PDK's
+# provider, so that an analysis failure of either doesn't keep the reader
+# from reading the build's events: the block's figures for its transients
+# and what the PDK gives it, it reads of its sweep's entry of its PDK
+# (`_sweep_pdk_entry_test`), by the events, where it built.
 _sweep_reader_arguments = rule(
     implementation = _sweep_reader_arguments_impl,
     attrs = {
-        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # The block's label, as `_sweep_all`'s.
+        "block": attr.string(mandatory = True),
         # As `_sweep_all`'s.
         "children": attr.string_list(),
         "layout": attr.bool(default = True),
@@ -6804,6 +6884,12 @@ def _ledare_sweep_impl(
     # Its own label, its repository's name included, which it marks its
     # variants with: the label of no other target, in any package or module.
     sweep = str(native.package_relative_label(name))
+
+    # Its block's label, as the sweep names it, a string, which its reader,
+    # depending on no block's provider, takes, and its record names where
+    # its entry of its PDK, which states the block's own label, as of a
+    # block named by an alias, didn't build.
+    block_label = "//%s:%s" % (block.package, block.name)
     children = children or {}
     clear = clear or {}
     if not pdk or pdk != pdk.strip():
@@ -7010,17 +7096,50 @@ def _ledare_sweep_impl(
         own += ["%s|%s" % (label(each), variant) for each in mine]
         if variant in own_stand_ins:
             own.append("%s|%s" % (own_stand_ins[variant], variant))
+
+        # A test's stand-ins for the variant's sign-off reports, by the field
+        # of the record that each fills, which each key's entry whose run
+        # fills that field projects in place of the run's report.
+        key_stand_ins = {}
+        for found, stand_in in stand_ins.items():
+            of, _, field = found.partition("|")
+            if of == variant and field not in _SWEEP_OWN_CHECKS:
+                key_stand_ins[field] = stand_in
         for check, suffix in reports:
-            entry = "%s_%s_entry" % (target, check)
-            _sweep_entry_test(
-                name = entry,
-                size = "small",
-                check = check,
-                report = stand_ins.get("%s|%s" % (variant, check)) or ":%s_%s_%s" % (target, pdk, suffix),
-                variant = variant,
-                tags = ["manual"],
-                visibility = visibility,
-            )
+            entry = _sweep_entry_name(target, check, key = check in _SWEPT_KEYS or check == _SWEEP_RUNS)
+            report = ":%s_%s_%s" % (target, pdk, suffix)
+            if check == _SWEEP_RUNS:
+                _sweep_runs_entry_test(
+                    name = entry,
+                    size = "small",
+                    keys = [found for found, _ in reports if found in _SWEPT_KEYS],
+                    reports = report,
+                    stand_ins = key_stand_ins,
+                    variant = variant,
+                    tags = ["manual"],
+                    visibility = visibility,
+                )
+            elif check in _SWEPT_KEYS:
+                _sweep_key_entry_test(
+                    name = entry,
+                    size = "small",
+                    key = check,
+                    reports = report,
+                    stand_ins = key_stand_ins,
+                    variant = variant,
+                    tags = ["manual"],
+                    visibility = visibility,
+                )
+            else:
+                _sweep_entry_test(
+                    name = entry,
+                    size = "small",
+                    check = check,
+                    report = stand_ins.get("%s|%s" % (variant, check)) or report,
+                    variant = variant,
+                    tags = ["manual"],
+                    visibility = visibility,
+                )
             entries.append(":" + entry)
             listed.append("%s|%s|%s" % (label(entry), variant, check))
 
@@ -7032,6 +7151,27 @@ def _ledare_sweep_impl(
     # as an input; and its variants' failures by it are their reports', as a
     # shared stage's.
     reported = list(entries)
+
+    # The sweep's entry of its PDK, of no variant's: what the PDK's list
+    # gives of each key that the sweep tabulates, and of those that it
+    # doesn't, and the block's figures for its transients, which its reader
+    # reads by the build's events, as it reads a report, where it built, and
+    # does without where it didn't, as the reader depends on no `PdkInfo`;
+    # and which `name_all` takes as an input.
+    entry = name + "_pdk_entry"
+    _sweep_pdk_entry_test(
+        name = entry,
+        size = "small",
+        block = block,
+        keys = [check for check, _ in reports if check in _SWEPT_KEYS],
+        pdk = pdk,
+        tags = ["manual"],
+        visibility = visibility,
+        **({"layout": False} if not layout else {})
+    )
+    entries.append(":" + entry)
+    reported.append(":" + entry)
+    listed.append("%s||pdk" % label(entry))
     if exceptions:
         entry = name + "_estimates_entry"
         _sweep_entry_test(
@@ -7105,7 +7245,7 @@ def _ledare_sweep_impl(
     _sweep_all(
         name = name + "_all",
         testonly = True,
-        block = block,
+        block = block_label,
         children = child_variants,
         entries = reported,
         estimates = ":%s_estimates" % name if exceptions else None,
@@ -7124,7 +7264,7 @@ def _ledare_sweep_impl(
     _sweep_reader_arguments(
         name = name + "_table_arguments",
         testonly = True,
-        block = block,
+        block = block_label,
         children = child_variants,
         manifest = ":" + name + "_manifest",
         pdk = pdk,
@@ -7212,16 +7352,31 @@ Creates, every target named `name` or `name_...`:
   parent is.
 * `name_<variant>_<check>_entry`, a test for each report of each variant
   whose default outputs are the report: the spec check before layout,
-  `schematic`, and with a layout `layout`, whose cells give its size, `drc`,
-  `lvs`, the spec check after layout, `extracted`, `symmetry`, `matching`,
-  `electromigration`, `signoff` and each check that reads the
-  electromigration check's pool beside it. Of a sweep with
-  `layout = False`, the spec check before layout, `signoff`, the circuit's
-  sign-off, `name_<variant>_<pdk>_circuit_signoff_report`, and each check
-  that reads that pool and no drawn cells; and of every variant,
-  `parameters`, its merged parameters on the process,
-  `name_<variant>_<pdk>_parameters`, whose file's digest the record holds.
-  It passes where its report built.
+  `schematic`, and with a layout `layout`, whose cells give its size,
+  `lvs`, the spec check after layout, `extracted`, `symmetry` and
+  `matching`; and of every variant, `parameters`, its merged parameters on
+  the process, `name_<variant>_<pdk>_parameters`, whose file's digest the
+  record holds. It passes where its report built.
+* `name_<variant>+<key>_entry`, with a layout, a test for each key of the
+  PDK's sign-off list that a sweep tabulates, today's toolbox's, as `drc`,
+  `antenna`, `well_bias` or `voltages`, `+` parting the variant, which no
+  variant's name holds, from the key, whose default outputs are its file,
+  `name_<variant>+<key>_entry.txtpb`, which says the key's status and the
+  run of `name_<variant>_<pdk>_signoff_reports` that answers it, and that
+  run's report, so that a run that fails fails the entries of its own keys
+  alone; of a key that no run answers, its file alone, a status, no
+  report. Of a sweep with `layout = False`, those of the keys that a
+  circuit alone may answer, of
+  `name_<variant>_<pdk>_circuit_signoff_reports`.
+* `name_<variant>+_runs_entry`, with a layout, a test whose default outputs
+  are its file, which names each run of the variant's sign-off reports that
+  no key that the sweep tabulates answers, as one of a key of the PDK's
+  own, and their reports, so that the sweep builds every run, whatever the
+  PDK's list's keys.
+* `name_pdk_entry`, a test whose default outputs are its file,
+  `name_pdk_entry.txtpb`, what the PDK's list says of each key, and the
+  block's figures for its devices' transients, which the reader reads
+  where it built.
 * `name`, a `test_suite` of the entries, which Bazel expands into one
   top-level target of each report, so that each is analysed and built
   apart: `bazel build --keep_going` of it builds every report that it can.
@@ -7235,7 +7390,7 @@ Creates, every target named `name` or `name_...`:
   the event file; `--table` and `--record`, where to write them. Each
   report's failure is its own check's, in its column, the variant's other
   columns standing; the failure of one of a variant's own targets is the
-  variant's error, once.
+  variant's error, once. It depends on no block's or PDK's provider.
 
 Its targets are manual: `bazel build` and `bazel test` of a wildcard build
 the variants' layouts and checks' actions that aren't, and run none of their
@@ -7483,10 +7638,6 @@ def _merged_parameters(name, package, processes, parameters_files, parameters_me
         built[pdk] = ":" + target
     return built
 
-# The checks that DRC's action runs, which the DRC test reads: `drc`, and
-# the hazards that a deck answers (`deck` in CHECKS).
-_DRC_CHECKS = ["drc"] + [check for check, rules in CHECKS.items() if rules.deck and check != "drc"]
-
 def _listed_arguments(ctx, info, pdk, checks, path_of = _rlocationpath):
     """`--listed=<check>|<path>` arguments and their binary Files for `checks` on `pdk`."""
     by_check = info.exceptions.get(pdk, {})
@@ -7498,67 +7649,6 @@ def _listed_arguments(ctx, info, pdk, checks, path_of = _rlocationpath):
             args.append("--listed=%s|%s" % (check, path_of(ctx, file)))
             files.append(file)
     return struct(args = args, files = files)
-
-def _listed_child_arguments(ctx, children, pdk, checks):
-    """`--listed-child=<target>|<check>|<rlocation>` arguments and their binary Files, deduplicated by child target."""
-    args = []
-    files = []
-    seen = {}
-    for child in [found.info for found in children.values()]:
-        if child.block in seen:
-            continue
-        seen[child.block] = True
-        by_check = child.exceptions.get(pdk, {})
-        for check in checks:
-            file = by_check.get(check)
-            if file:
-                args.append("--listed-child=%s|%s|%s" % (child.block, check, _rlocationpath(ctx, file)))
-                files.append(file)
-    return struct(args = args, files = files)
-
-def _drc_arguments_impl(ctx):
-    info = ctx.attr.block[LedareBlockInfo]
-    pdk = ctx.attr.pdk
-    check_process(info, pdk)
-    pdk_info = info.pdks[pdk]
-    drc = ctx.attr.drc[LedareDrcInfo]
-    signoff = ctx.attr.signoff[DefaultInfo].files.to_list()[0]
-    listed = _listed_arguments(ctx, info, pdk, _DRC_CHECKS)
-    guideline_file = info.guideline_files.get(pdk)
-    guideline_args = ["--listed-guidelines=" + _rlocationpath(ctx, guideline_file)] if guideline_file else []
-    guideline_files = [guideline_file] if guideline_file else []
-    pdk_files = [pdk_info.runfiles_manifest, pdk_info.descriptor] + ([pdk_info.signoff] if pdk_info.signoff else [])
-    out = _arguments_file(ctx, [
-        "drc",
-        "--report=" + _rlocationpath(ctx, drc.report),
-        "--pdk-manifest=" + _rlocationpath(ctx, pdk_info.runfiles_manifest),
-        "--files=" + _rlocationpath(ctx, drc.files),
-        "--signoff-report=" + _rlocationpath(ctx, signoff),
-    ] + listed.args + guideline_args)
-    return [DefaultInfo(
-        files = depset([out]),
-        runfiles = ctx.runfiles(files = [out, drc.report, drc.files, signoff] + listed.files + guideline_files + pdk_files),
-    )]
-
-# The DRC test's arguments, a file of them, one a line, which the test reads
-# (`@` and its path in the runfiles; see the tests' answers program,
-# ledare/signoff/answers_tests): DRC's
-# report and the directory of KLayout's report of where each violation is,
-# from its LedareDrcInfo, with them in its runfiles, and the target's
-# extracted exceptions for `drc`, the hazards that a deck answers on the
-# process, and package-deck guidelines, from its LedareBlockInfo. Which of a
-# deck's rules are a hazard's the test reads from the PDK's descriptor, a
-# dependency of its own, not from these.
-_drc_arguments = rule(
-    implementation = _drc_arguments_impl,
-    attrs = {
-        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
-        # The layout's `name_<pdk>_drc_report`.
-        "drc": attr.label(mandatory = True, providers = [LedareDrcInfo]),
-        "pdk": attr.string(mandatory = True),
-        "signoff": attr.label(mandatory = True),
-    },
-)
 
 def _lvs_arguments_impl(ctx):
     lvs = ctx.attr.lvs[LedareLvsInfo]
@@ -7572,7 +7662,7 @@ def _lvs_arguments_impl(ctx):
         runfiles = ctx.runfiles(files = [out, lvs.report, lvs.netgen_report]),
     )]
 
-# The LVS test's arguments, a file of them, as `_drc_arguments`: LVS's
+# The LVS test's arguments, a file of them, as `signoff_arguments`: LVS's
 # reports, from its LedareLvsInfo, with them in its runfiles.
 _lvs_arguments = rule(
     implementation = _lvs_arguments_impl,
@@ -7795,41 +7885,6 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         visibility = _package_default(),
     )
 
-    # DRC runs whichever of Magic and KLayout the PDK's descriptor names,
-    # with the PDK's decks, as a build action, as LVS does; the DRC test
-    # reads its report, by what the block lists, and tells a hazard's rules
-    # from DRC's own by the PDK's answers, from its sign-off file, which
-    # no action loads.
-    layout_drc(
-        name = name + "_drc_report",
-        testonly = testonly,
-        layout = layout,
-        report = name + "_drc_report.binpb",
-        files = name + "_drc_files",
-        visibility = private,
-    )
-    _drc_arguments(
-        name = name + "_drc_arguments",
-        testonly = True,
-        block = block,
-        drc = ":" + name + "_drc_report",
-        signoff = ":" + name + "_signoff_report",
-        pdk = pdk,
-        tags = ["manual"],
-        visibility = private,
-    )
-
-    # The tests' answers program, which reads the PDK's descriptor and
-    # sign-off file carried in `name_drc_arguments`' runfiles.
-    _layout_check_test(
-        "drc",
-        name = name + "_drc",
-        size = "small",
-        args = ["@$(rlocationpath :" + name + "_drc_arguments)"],
-        data = [":" + name + "_drc_arguments"],
-        tags = test_tags,
-        visibility = _package_default(),
-    )
     _lvs_arguments(
         name = name + "_lvs_arguments",
         testonly = True,
@@ -8177,15 +8232,28 @@ _matching_report = rule(
 
 def _matching_arguments_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
+    pdk = ctx.attr.pdk
     report = ctx.file.report
-    listed = _listed_arguments(ctx, info, ctx.attr.pdk, ["matching"])
+    listed = _listed_arguments(ctx, info, pdk, ["matching"])
+    matching_estimates = sorted([
+        e.name
+        for e in info.pdks[pdk].estimates
+        if e.fills == "signoff" and "matching" in e.readers
+    ])
+    estimate_args = []
+    estimate_files = []
+    if matching_estimates:
+        reasons = _estimate_reasons(ctx, info, [pdk], "signoff")
+        if reasons.files:
+            estimate_args = reasons.args + ["--owns-estimate=" + name for name in matching_estimates]
+            estimate_files = reasons.files
     out = _arguments_file(ctx, [
         "matching",
         "--report=" + _rlocationpath(ctx, report),
-    ] + listed.args + _estimates_taken(ctx, info, ctx.attr.pdk, "matching").args)
+    ] + listed.args + estimate_args)
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out, report] + listed.files + _estimates_taken(ctx, info, ctx.attr.pdk, "matching").files),
+        runfiles = ctx.runfiles(files = [out, report] + listed.files + estimate_files),
     )]
 
 # The matching test's arguments, a file of them, one a line, which the test
@@ -8277,19 +8345,13 @@ def _matching_check(name, block, pdk, drawn, test_tags = []):
 
 # The checks that read the electromigration check's pool, that check's own
 # among them, by their keys in CHECKS (ledare/listing.bzl), the commands
-# of the tests' program that judges their reports (signoff/reading_tests):
-# each one's
-# program, and what its action and test read beside the circuit that the
-# layout action drew, the block's spec and the pool (decisions/
-# signoff.md, "The checks that read the electromigration check's pool,
-# that check among them, share one pair of rules, ..."):
-# - `answers`: the set of readers (`ANSWERS` in ledare/pdk/answers.bzl)
-#   whose answers file of the PDK its action reads, the PDK's answers that
-#   it reads filled from Ledare's estimates of its figures, or "" for a
-#   check that reads none; every check reads the pool's programs' too, its
-#   electromigration limits filled from those that the pool's planning
-#   reads, but the electromigration check, whose own holds them
-#   (`_planned_answers`);
+# of the tests' program that judges their reports (signoff/reading_tests),
+# and what loading reads of each beside its tool, whose program, mnemonic,
+# memory and what its action reads the toolbox's tool states
+# (ledare/toolbox/signoff/tools.bzl), which the PDK's list names and the
+# block's sign-off reports run (`signoff_reports`, ledare/signoff_reports.bzl;
+# decisions/signoff.md, "The checks that read the electromigration check's
+# pool, that check among them, share one pair of rules, ..."):
 # - `program`: the library of its program, of which `_layout_checks` makes
 #   a binary with the block's code and its PDK, whose main module is the
 #   program's `<program>_run`, which holds BLAS and OpenMP to one thread
@@ -8316,19 +8378,11 @@ def _matching_check(name, block, pdk, drawn, test_tags = []):
 #   ledare/signoff/pool.py), nor their command line; the readings action
 #   reads them, and gives the check the child that each instance places
 #   (`children` in readings.proto);
-# - `memory`: what its action reserves, in MB (`single_cpu_action`);
-# - `periods`: that its readings hold the activities' periods of the
-#   electromigration check's pool, which name their plots' rows
-#   (readings.proto's `Stored`), so that its action takes that pool's
-#   results directories, every stage's, in the order that the readings
-#   action took them (`LedareReadingsInfo.results`); none of a check that
-#   reads the DC states alone, the poly checks and the hot carrier check;
 # - `channels`, the hot carrier check's alone: that it plans a pool of its
 #   own beside the electromigration check's, which it reads too, each
 #   MOSFET's channel current over the activities' periods
 #   (`<block>_<pdk>_<check>_simulations`, `channel_simulations`), whose
 #   results directories its action takes, as its periods name their plots;
-# - its action's mnemonic and progress message;
 # A sweep checks each check here but the one that plans the pool, each a
 # report of its variant's, records each report in its field of the sweep's
 # record named by the check's key (VariantReport in
@@ -8340,173 +8394,93 @@ _POOL_CHECKS = {
     # Each diode's forward bias against the voltage check's figure of its
     # junction, a guideline that reads each terminal's voltage.
     "diode_bias": struct(
-        answers = "voltages",
         program = Label("//ledare/signoff/diode_bias:diode_bias_program"),
         binary = Label("//ledare/signoff/diode_bias:diode_bias_report"),
         plans = False,
         signoff = True,
         cells = False,
         children = False,
-        memory = 512,
-        periods = True,
-        mnemonic = "LedareDiodeBiasReport",
-        progress_message = "Holding the diodes of %{label} reverse-biased",
     ),
     "electromigration": struct(
-        answers = "electromigration",
         program = Label("//ledare/signoff/electromigration"),
         binary = Label("//ledare/signoff/electromigration:electromigration_report"),
         plans = True,
         signoff = False,
         cells = True,
         children = True,
-        # Too low: the action's peak in Bazel's execution log, at most
-        # 2,327 MB over the 256 reports (the buck stage's on sky130A,
-        # 2026-12-03; 2,355 MB before the network's solver changed in #78),
-        # is above the 1,024 MB that it reserves. It is the meshing's, as
-        # much before its activities' periods named their plots' rows as
-        # after (of its readings held whole the same report peaked at
-        # 2,355 MB); raising it is a change of its own. Of its
-        # periods, named in their plots' rows, what it allocates of their
-        # waveforms doesn't grow with them: it reduces one period at a time,
-        # holding series of that period's length and none of another
-        # period's, as many for each region that it measures of it as its
-        # code makes and no more for more periods: among them what enters
-        # each region (three sums), a terminal's whole series, its copy
-        # scaled by its part and the sum being replaced as it adds them,
-        # and what it copies of the sums and of the period's times as it
-        # lays them out, carries and integrates them
-        # (electromigration/check.rs's `StoredEntering::regions`,
-        # measuring.rs's `wave`, `carried_over` and `figures_over`). What
-        # it keeps of each
-        # period does grow, each plot's metadata, which it keeps mapped, and
-        # the period's reductions (check_memory_test: 5.06 MB at most of one
-        # period, 5.63 MB of 24, about 25 KB a period more, where held whole
-        # they took 5.60 and 24.31 MB).
-        memory = 1024,
-        periods = True,
-        mnemonic = "LedareElectromigrationReport",
-        progress_message = "Measuring the current in the wires of %{label}",
     ),
     "high_voltage_wells": struct(
-        answers = "",
         program = Label("//ledare/signoff/high_voltage_wells:high_voltage_wells_program"),
         binary = Label("//ledare/signoff/high_voltage_wells:high_voltage_wells_report"),
         plans = False,
         signoff = True,
         cells = True,
         children = False,
-        memory = 512,
-        periods = True,
-        mnemonic = "LedareHighVoltageWellsReport",
-        progress_message = "Measuring the voltages of the wells of %{label}",
     ),
     # Each MOSFET at its class's least length that conducts at a high V_DS,
     # each NMOS at it whose current reverses, and each that the block
     # states aging-critical, a guideline that reads each terminal's current
     # and voltage.
     "hot_carriers": struct(
-        answers = "hot_carriers",
         program = Label("//ledare/signoff/hot_carriers:hot_carriers_program"),
         binary = Label("//ledare/signoff/hot_carriers:hot_carriers_report"),
         plans = False,
         # Its program reads the PDK's answers of the check filled from
-        # Ledare's estimates, its answers file (`answers`), and no sign-off
-        # file, as its Python's action read none.
+        # Ledare's estimates, its answers file, and no sign-off file, as its
+        # Python's action read none.
         signoff = False,
         cells = False,
         children = False,
-        # The action's peak in Bazel's execution log, at most 152 MB over
-        # the 264 reports (StrongARM's four tracks on sky130A, 2026-12-03),
-        # the pages of its channels' plots that it maps among it: of its
-        # readings held whole the same report peaked at 106 MB. Of its
-        # channels' periods, named in their plots' rows, its frontier holds
-        # no period's series beyond a record batch of it; what grows with
-        # the periods is each plot's metadata, which it keeps mapped, and
-        # the frontier's candidates, each period's samples that conduct
-        # beyond the tolerance, which it gathers and sorts as before
-        # (hot_carriers_memory_test: 167 KB at most of one period, 293 KB of
-        # 24).
-        memory = 512,
         channels = True,
-        periods = False,
-        mnemonic = "LedareHotCarriersReport",
-        progress_message = "Holding the least-length MOSFETs of %{label} to hot carriers' figures",
     ),
     # A run of poly narrower than a width whose DC drop is critical, a
     # guideline beside `poly_currents`' figure, which the same code holds.
     "narrow_poly": struct(
-        answers = "narrow_poly",
         program = Label("//ledare/signoff/poly_currents:narrow_poly_program"),
         binary = Label("//ledare/signoff/poly_currents:narrow_poly_report"),
         plans = False,
         # Its program reads the PDK's answers of the check filled from
-        # Ledare's estimates, its answers file (`answers`), and no sign-off
-        # file, as its Python's action read none.
+        # Ledare's estimates, its answers file, and no sign-off file, as its
+        # Python's action read none.
         signoff = False,
         cells = True,
         children = False,
-        memory = 1024,
-        periods = False,
-        mnemonic = "LedareNarrowPolyReport",
-        progress_message = "Measuring the width and the DC drop of the poly of %{label}",
     ),
     # Each run of poly's current per um of its width, poly meshed in each
-    # net's network by the poly checks' crate, whose peak memory it
-    # reserves.
+    # net's network by the poly checks' crate.
     "poly_currents": struct(
-        answers = "poly_currents",
         program = Label("//ledare/signoff/poly_currents:poly_currents_program"),
         binary = Label("//ledare/signoff/poly_currents:poly_currents_report"),
         plans = False,
         signoff = False,
         cells = True,
         children = False,
-        memory = 1024,
-        periods = False,
-        mnemonic = "LedarePolyCurrentsReport",
-        progress_message = "Measuring the current in the poly of %{label}",
     ),
     # The current that the PDK prefers in a resistor, a guideline beside
     # `resistor_currents`' figure, which the same code holds.
     "preferred_resistor_currents": struct(
-        answers = "",
         program = Label("//ledare/signoff/resistor_currents:preferred_resistor_currents_program"),
         binary = Label("//ledare/signoff/resistor_currents:preferred_resistor_currents_report"),
         plans = False,
         signoff = True,
         cells = False,
         children = False,
-        memory = 512,
-        periods = True,
-        mnemonic = "LedarePreferredResistorCurrentsReport",
-        progress_message = "Holding the resistors of %{label} to the current that the PDK prefers",
     ),
     "resistor_currents": struct(
-        answers = "",
         program = Label("//ledare/signoff/resistor_currents:resistor_currents_program"),
         binary = Label("//ledare/signoff/resistor_currents:resistor_currents_report"),
         plans = False,
         signoff = True,
         cells = False,
         children = False,
-        memory = 512,
-        periods = True,
-        mnemonic = "LedareResistorCurrentsReport",
-        progress_message = "Measuring the current in the resistors of %{label}",
     ),
     "voltages": struct(
-        answers = "voltages",
         program = Label("//ledare/signoff/voltages:voltages_program"),
         binary = Label("//ledare/signoff/voltages:voltages_report"),
         plans = False,
         signoff = False,
         cells = False,
         children = False,
-        memory = 512,
-        periods = True,
-        mnemonic = "LedareVoltagesReport",
-        progress_message = "Measuring the voltages across the devices of %{label}",
     ),
 }
 
@@ -8556,155 +8530,58 @@ pool_checks_listing = rule(
     outputs = {"out": "%{name}.py"},
 )
 
-LedareReadingsInfo = provider(
-    doc = "The readings of a block's pool, one file for each check that reads them.",
-    fields = {
-        "files": "Each check's file of its readings (ledare/signoff/readings.proto), by its key in `_POOL_CHECKS`.",
-        "results": """The results directories whose plots the readings' periods
-name (readings.proto's `Stored`), as the readings action took them, each in
-its order: a struct of `pool`, the electromigration check's pool's of each
-stage, `mismatch`, its stages' of the models that deal mismatch, and
-`channels`, the hot carrier check's pool of channels', Files.""",
-    },
-)
-
-def _pool_report_impl(ctx):
-    traits = _POOL_CHECKS[ctx.attr.check]
-    info = ctx.attr.block[LedareBlockInfo]
-    found = drawn_or_circuit(ctx.label, info, ctx.attr.layout, ctx.attr.circuit)
-    layout = found.drawn
-    pdk = found.pdk
-    pdk_info = info.pdks[pdk]
-    if traits.cells and not found.cells:
-        fail("%s: the %s check reads the layout's cells, so it has no report of a circuit alone" % (ctx.label, ctx.attr.check))
-    cells = [found.cells] if traits.cells else []
-
-    report = ctx.actions.declare_file(ctx.label.name + ".binpb")
-    pool_answers = [ctx.file.pool_answers] if ctx.file.pool_answers else []
-    if ctx.file.answers:
-        answers = [ctx.file.answers]
-    elif traits.answers and not ANSWERS[traits.answers].planned:
-        answers = [pdk_info.answers[traits.answers]]
-    else:
-        answers = []
-
-    # The answers files that the check's program reads, as
-    # `_pool_check_answers` chooses them: its own set's, where it has one,
-    # and the pool's programs', but of the check that plans the pool.
-    if bool(answers) != bool(traits.answers):
-        fail("%s: the %s check reads %s, but answers is %s" % (
-            ctx.label,
-            ctx.attr.check,
-            "the PDK's answers of %s" % traits.answers if traits.answers else "no answers of its own",
-            ctx.attr.answers.label if ctx.attr.answers else "unset",
-        ))
-    if bool(pool_answers) == traits.plans:
-        fail("%s: the %s check %s, but pool_answers is %s" % (
-            ctx.label,
-            ctx.attr.check,
-            "holds the limits in its own answers" if traits.plans else "reads the pool's programs' answers",
-            ctx.attr.pool_answers.label if ctx.attr.pool_answers else "unset",
-        ))
-
-    # What the check reads of the block's spec and the pool, its
-    # readings, in place of them: the report's action reads none of the
-    # block's code, its spec or the pool, so that Bazel keys it on the
-    # readings file's bytes (`_pool_readings`), and, of a check whose
-    # readings hold the activities' periods, on the results directories of
-    # the pools whose plots they name, every stage's, in the order that the
-    # readings action took them, as its readings name a directory by its
-    # place among them; Bazel gives an action its inputs before the
-    # readings exist, so a report takes every result there, its key every
-    # session's, and opens the plots that its readings name alone.
-    given = ctx.attr.readings[LedareReadingsInfo]
-    readings = given.files[ctx.attr.check]
-    named = []
-    if traits.periods:
-        named += [("--simulation-results", found) for found in given.results.pool]
-        named += [("--simulation-mismatch-results", found) for found in given.results.mismatch]
-    if getattr(traits, "channels", False):
-        named += [("--channel-results", found) for found in given.results.channels]
-
-    # The PDK's files that a Rust program is given, which it doesn't carry
-    # (`binary` of the check's traits).
-    pdk_files = [pdk_info.descriptor] + ([pdk_info.signoff] if traits.signoff else [])
-    single_cpu_action(
-        ctx,
-        runner = ctx.attr.runner[DefaultInfo].files_to_run,
-        args = ["report"] + ["--cells=" + cell.path for cell in cells] + [
-                   "--circuit=" + layout.circuit.path,
-                   "--pdk=" + pdk,
-                   "--block=" + info.block,
-               ] + ["--descriptor=" + f.path for f in pdk_files[:1]] +
-               ["--signoff=" + f.path for f in pdk_files[1:]] +
-               ["--pool-answers=" + f.path for f in pool_answers] +
-               ["--answers=" + f.path for f in answers] + [
-            "--readings=" + readings.path,
-            "--report=" + report.path,
-        ] + ["%s=%s" % (flag, found.path) for flag, found in named],
-        # What it reserves, `memory` of the check's traits: the peaks in
-        # Bazel's execution log over the repository's reports on
-        # 2026-12-03, each reading its activities' periods of their plots,
-        # were the electromigration check's 2,327 MB, above the 1,024 MB
-        # that it reserves, and the hot carrier check's 152 MB (beside their
-        # traits), the poly checks' 828 MB each, the voltage check's
-        # 87 MB, the high-voltage wells' 39 MB, the resistor currents' and
-        # their guideline's 24 MB and the diode bias's 5 MB.
-        inputs = cells + [layout.circuit, readings] + pool_answers + answers + pdk_files +
-                 [found for _, found in named],
-        outputs = [report],
-        mnemonic = traits.mnemonic,
-        progress_message = traits.progress_message,
-        memory = traits.memory,
-    )
-    return [DefaultInfo(files = depset([report]), data_runfiles = ctx.runfiles(files = [report]))]
-
-# The report, `<name>.binpb`, of a check of `_POOL_CHECKS` (`check`), a
-# build action that writes it whether or not the block passes (`report` of
-# the check's program, `runner`): of the circuit that the layout action
-# drew, and its cells where the check reads them, and its process, from the
-# layout's LedareLayoutInfo; with the block's label and PDK's files, from
-# its LedareBlockInfo; and what it reads of the block's spec and the DC
-# states' and the activities' simulations in the electromigration check's
-# pool, and of the hot carrier check its own pool's channels, its file of
-# the pools' readings (`readings`). Not what the block lists
-# (`known_violations`, `unchecked`), which its test reads.
-_pool_report = rule(
-    implementation = _pool_report_impl,
-    attrs = {
-        # The block's own answers file of the check's set of readers when that
-        # set reads the estimates that the pool's planning reads
-        # (`_planned_answers`); unset for non-planned sets, which are read from
-        # `info.pdks[pdk].answers`.
-        "answers": attr.label(allow_single_file = [".binpb"]),
-        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
-        # The check's key, one of `_POOL_CHECKS`.
-        "check": attr.string(mandatory = True, values = _POOL_CHECKS.keys()),
-        # The block's `name_<pdk>_schematic_circuit`, in the place of
-        # `layout`, of a sweep's variant that draws no layout, of a check
-        # that reads no cells (`drawn_or_circuit`).
-        "circuit": attr.label(providers = [LedareCircuitInfo]),
-        # The block's `name_<pdk>_layout`, or with `circuit` none.
-        "layout": attr.label(providers = [LedareLayoutInfo]),
-        # The PDK's answers file of the pool's programs, the block's own,
-        # compiled from what it takes of the estimates that the pool's
-        # planning reads (`_planned_answers`); none of the electromigration
-        # check, whose own holds the limits.
-        "pool_answers": attr.label(allow_single_file = [".binpb"]),
-        # The pools' readings, `name_<pdk>_electromigration_readings`.
-        "readings": attr.label(mandatory = True, providers = [LedareReadingsInfo]),
-        # The check's report's program, without the block's code: a Rust
-        # program (`binary` of its traits).
-        "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
-    },
-)
-
 def _pool_readings_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     found = drawn_or_circuit(ctx.label, info, ctx.attr.layout, ctx.attr.circuit)
     layout = found.drawn
     pdk = found.pdk
-    checks = list(_POOL_CHECKS)
+    pdk_info = info.pdks[pdk]
+
+    # The readings that a `pool_check` tool may state are those written
+    # here (ledare/pdk_checks.bzl), and their required pools match `_POOL_CHECKS`.
+    if sorted(list(_POOL_CHECKS)) != POOL_READINGS:
+        fail("%s: the pool's readings, %s, aren't the readings that a pool check's tool may state, %s" % (ctx.label, ", ".join(sorted(list(_POOL_CHECKS))), ", ".join(POOL_READINGS)))
+    for check, traits in _POOL_CHECKS.items():
+        expected_pools = ["electromigration", "channel"] if getattr(traits, "channels", False) else ["electromigration"]
+        if POOL_READINGS_POOLS[check] != expected_pools:
+            fail("%s: required pools of %r (%s) differ from `_POOL_CHECKS` (%s)" % (ctx.label, check, ", ".join(POOL_READINGS_POOLS[check]), ", ".join(expected_pools)))
+
+    empty = [
+        DefaultInfo(files = depset()),
+        LedareReadingsInfo(
+            files = {},
+            results = struct(pool = [], mismatch = [], channels = []),
+        ),
+    ]
+    listed_pools = {pool.kind: True for pool in pdk_info.pools}
+    if "electromigration" not in listed_pools:
+        return empty
+
+    # Output the readings for the PDK's listed tools that read the
+    # electromigration pool (and, transitionally, any unimplemented pool-check
+    # entries whose pools are listed, keeping all 9 readings on the bundled
+    # PDKs until step 2.13 narrows them to listed tools when it reruns every
+    # readings action).
+    needed = {}
+    for entry in pdk_info.checks:
+        if entry.kind == "tool" and entry.tool.shape == "pool_check" and "electromigration" in entry.tool.reads_pools:
+            if not getattr(_POOL_CHECKS[entry.tool.readings], "channels", False) or "channel" in listed_pools:
+                needed[entry.tool.readings] = True
+        elif entry.kind == "unimplemented" and entry.key in _POOL_CHECKS:
+            if not getattr(_POOL_CHECKS[entry.key], "channels", False) or "channel" in listed_pools:
+                needed[entry.key] = True
+
+    checks = [check for check in _POOL_CHECKS if check in needed]
+    if not checks:
+        return empty
+
+    pool_answers_files = ctx.attr.pool_answers[DefaultInfo].files.to_list()
+    if len(pool_answers_files) != 1:
+        fail("%s: `pool_answers` must produce one .binpb file, got %d" % (ctx.label, len(pool_answers_files)))
+    if not pool_answers_files[0].basename.endswith(".binpb"):
+        fail("%s: `pool_answers` must produce a .binpb file, got %s" % (ctx.label, pool_answers_files[0].basename))
+    pool_answers = pool_answers_files[0]
+
     files = {
         check: ctx.actions.declare_file("%s_%s_readings.binpb" % (ctx.attr.prefix, check))
         for check in checks
@@ -8721,20 +8598,25 @@ def _pool_readings_impl(ctx):
             fail("%s: %s places children, whose instances its readings name by its schematic's declarations, which `schematic_circuit` gives of a schematic file" % (ctx.label, info.block))
         declarations = [schematic.declarations]
 
+    simulations = ctx.attr.simulations[SimulationsInfo]
+    uses_channels = "channel" in listed_pools and any([getattr(_POOL_CHECKS[check], "channels", False) for check in checks])
+    channels = ctx.attr.channels[SimulationsInfo] if uses_channels else None
+
     # What the pools were planned of, as their planners are given it, by
     # which the program binds them (`PoolIdentity`): the PDK's files and the
     # block's, and the pool's answers; the pool, and the hot carrier check's
-    # pool of channels, which no session with the models that deal mismatch
-    # simulates (`pool_readings_arguments`, which a fixture's readings share).
+    # pool of channels when listed and read, which no session with the models
+    # that deal mismatch simulates (`pool_readings_arguments`, which a
+    # fixture's readings share).
     given = pool_readings_arguments(
         info.block,
         pdk,
-        signoff_pdk_files(info.pdks[pdk]) + signoff_block_files(info, layout, pdk) +
+        signoff_pdk_files(pdk_info) + signoff_block_files(info, layout, pdk) +
         [("--declarations", found) for found in declarations] +
-        [("--pool-answers", ctx.file.pool_answers)],
-        ctx.attr.simulations[SimulationsInfo],
+        [("--pool-answers", pool_answers)],
+        simulations,
         files,
-        channels = ctx.attr.channels[SimulationsInfo],
+        channels = channels,
         extra = children,
     )
     single_cpu_action(
@@ -8764,7 +8646,6 @@ def _pool_readings_impl(ctx):
         # 20.3 MB in all, where they were 1,296 MB.
         memory = 512,
     )
-    simulations = ctx.attr.simulations[SimulationsInfo]
     return [
         DefaultInfo(files = depset(files.values())),
         LedareReadingsInfo(
@@ -8772,13 +8653,15 @@ def _pool_readings_impl(ctx):
             results = struct(
                 pool = simulations.results,
                 mismatch = simulations.mismatch_results,
-                channels = ctx.attr.channels[SimulationsInfo].results,
+                channels = channels.results if channels else [],
             ),
         ),
     ]
 
-# The readings of a block's pool, `<prefix>_<check>_readings.binpb` of each
-# check of `_POOL_CHECKS`: one action (ledare/signoff/measure/pool_readings.rs,
+# The readings of a block's pool, `<prefix>_<check>_readings.binpb` for each
+# listed pool-reading check (all 9 on the bundled PDKs; empty with no action
+# where the PDK lists no `electromigration` pool or no tool reading it): one
+# action (ledare/signoff/measure/pool_readings.rs,
 # the program `_runner`, one for every block and PDK, which carries no
 # block's code) that builds the hooks of the block's spec of data from its
 # hooks' file with the runner's crate `spec_fixtures`, of its parameters and
@@ -8786,7 +8669,8 @@ def _pool_readings_impl(ctx):
 # that the layout action drew, from the layout's LedareLayoutInfo, reads
 # the pool (`simulations`) at the conditions of the use that the pool's
 # planning finds at the limits of the pool's programs' answers
-# (`pool_answers`), and, of the hot carrier check, its own pool of channels
+# (`pool_answers`), and, of the hot carrier check when the `channel` pool is
+# listed and read, its own pool of channels
 # (`channels`), and writes what each check reads, its children too where it
 # reads them. Bazel keys each check's report action on its file's bytes
 # alone of what the spec and the pool give, so that an edit of the block's
@@ -8807,8 +8691,11 @@ _pool_readings = rule(
         "layout": attr.label(providers = [LedareLayoutInfo]),
         # The PDK's answers file of the pool's programs, the block's own,
         # compiled from what it takes of the estimates that the pool's
-        # planning reads (`_planned_answers`).
-        "pool_answers": attr.label(mandatory = True, allow_single_file = [".binpb"]),
+        # planning reads (`_planned_answers`). Uses `allow_files = True` so
+        # both a direct source `.binpb` file and an empty `_planned_answers`
+        # target (when no layout pool is listed) analyse cleanly; the listed
+        # path enforces exactly one `.binpb` file.
+        "pool_answers": attr.label(mandatory = True, allow_files = True),
         # The files' prefix, `name_<pdk>`.
         "prefix": attr.string(mandatory = True),
         # The block's `name_<pdk>_schematic_circuit`, whose declarations
@@ -8863,69 +8750,14 @@ _resolved_readings = rule(
     },
 )
 
-def _pool_arguments_impl(ctx):
-    check = ctx.attr.check
-    info = ctx.attr.block[LedareBlockInfo]
-    pdk = drawn_or_circuit(ctx.label, info, ctx.attr.layout, ctx.attr.circuit).pdk
-    report = ctx.file.report
-
-    # What the block lists for the check, and, where the check reads them,
-    # what its children's own targets list there, which tells which of the
-    # shortfalls in their cells are theirs too.
-    listed_own = _listed_arguments(ctx, info, pdk, [check])
-    listed_children = _listed_child_arguments(ctx, info.children, pdk, [check]) if _POOL_CHECKS[check].children else struct(args = [], files = [])
-
-    # The block's own figures for its devices' transients, which
-    # the voltage test alone reads.
-    transient_file = info.transient_figures_files.get(pdk) if check == "voltages" else None
-    transient_args = ["--transient-figures=" + _rlocationpath(ctx, transient_file)] if transient_file else []
-    transient_files = [transient_file] if transient_file else []
-    taken = _estimates_taken(ctx, info, pdk, check)
-    listed = (listed_own.args +
-              listed_children.args +
-              taken.args +
-              transient_args)
-    out = _arguments_file(ctx, [
-        check,
-        "--report=" + _rlocationpath(ctx, report),
-        "--block=" + info.block,
-    ] + listed)
-    return [DefaultInfo(
-        files = depset([out]),
-        runfiles = ctx.runfiles(files = [out, report] + listed_own.files + listed_children.files + transient_files + taken.files),
-    )]
-
-# The arguments of the test of a check of `_POOL_CHECKS` (`check`), a file of
-# them, one a line, which the test reads (`@` and its path in the runfiles;
-# see signoff/reading_tests): the check's
-# report, which says what the
-# spec declares; the block's label, the target's extracted exceptions for the
-# check on the process, and, where the check reads its children, each child's
-# extracted exceptions there, by the child's target, from its
-# LedareBlockInfo. With the report and extracted exceptions in its runfiles.
-# The layout (`layout`) gives the process.
-_pool_arguments = rule(
-    implementation = _pool_arguments_impl,
-    attrs = {
-        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
-        # The check's key, one of `_POOL_CHECKS`, the command of the tests'
-        # programs that judges its report (`_layout_check_test`).
-        "check": attr.string(mandatory = True, values = _POOL_CHECKS.keys()),
-        # The block's `name_<pdk>_schematic_circuit`, in the place of
-        # `layout`, of a sweep's variant that draws no layout.
-        "circuit": attr.label(providers = [LedareCircuitInfo]),
-        # The block's `name_<pdk>_layout`, or with `circuit` none.
-        "layout": attr.label(providers = [LedareLayoutInfo]),
-        # The layout's report of the check.
-        "report": attr.label(mandatory = True, allow_single_file = [".binpb"]),
-    },
-)
-
 def _planned_answers_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     pdk = ctx.attr.pdk
     check_process(info, pdk)
-    inputs = answers_inputs_from_pdk(info.pdks[pdk], ctx.attr.answers_set)
+    pdk_info = info.pdks[pdk]
+    if ctx.attr.answers_set == "pool" and not pdk_info.pools:
+        return [DefaultInfo(files = depset())]
+    inputs = answers_inputs_from_pdk(pdk_info, ctx.attr.answers_set)
     out = ctx.actions.declare_file(ctx.label.name + ".binpb")
     answers_action_files(
         ctx,
@@ -8951,6 +8783,9 @@ def _planned_answers_impl(ctx):
 # a rule can't read the extraction's file when it chooses, and choosing by
 # whether the block has exceptions would rerun its pools when it gained its
 # first, so neither a path nor a byte of what its pools read depends on it.
+# The pool's programs' set, `name_<pdk>_pool_answers`; the sign-off
+# reports compile the electromigration check's set themselves
+# (`signoff_reports`, ledare/signoff_reports.bzl).
 _planned_answers = rule(
     implementation = _planned_answers_impl,
     attrs = dict(ANSWERS_TOOL_ATTR, **{
@@ -8979,121 +8814,14 @@ def _block_answers(name, block, pdk, answers):
         visibility = _private(),
     )
 
-def _pool_check_answers(prefix, check):
-    """The block's own planned answers files that a check of `_POOL_CHECKS` reads.
-
-    Non-planned answers sets are read from `info.pdks[pdk].answers` by
-    `_pool_report` itself.
-
-    Args:
-      prefix: The prefix of the block's own answers files,
-        `<prefix>_<answers>_answers` (`_block_answers`): `<block>_<pdk>`.
-      check: The check's key.
-
-    Returns:
-      A struct of `answers`, the block's own planned answers file when the
-      check's set reads estimates that planning reads, or None otherwise; and
-      `pool_answers`, the block's file of the pool's programs, or None for
-      the electromigration check, whose own holds the limits.
-    """
-    traits = _POOL_CHECKS[check]
-    answers = None
-    if traits.answers and ANSWERS[traits.answers].planned:
-        answers = ":%s_%s_answers" % (prefix, traits.answers)
-    return struct(
-        answers = answers,
-        pool_answers = None if traits.plans else ":%s_pool_answers" % prefix,
-    )
-
-def _pool_check(name, check, block, layout, runner, readings, answers = None, pool_answers = None, test_tags = [], circuit = None):
-    """A check of `_POOL_CHECKS`: its report, its test's arguments and its test.
-
-    Args:
-      name: The test, `<block>_<pdk>_<check>`, beside its `_report` and its
-        `_arguments`.
-      check: The check's key.
-      block: The block's `name`, which returns its LedareBlockInfo.
-      layout: The block's `name_<pdk>_layout`, or None with `circuit`.
-      runner: The check's program.
-      readings: The pools' readings, `name_<pdk>_electromigration_readings`.
-      answers: The block's planned answers file of the check's set of readers,
-        or None for a check that reads none or reads the PDK's own answers from
-        `PdkInfo`.
-      pool_answers: The PDK's answers file of the pool's programs, as the
-        block takes the estimates that the pool's planning reads, or None
-        for the electromigration check, whose own holds the limits.
-      test_tags: What its test is tagged beside its check's tag
-        (`_block_checks`).
-      circuit: The block's `name_<pdk>_schematic_circuit`, in the place of
-        `layout`, of a sweep's variant that draws no layout, of a check that
-        reads no cells (`_circuit_checks`); None of a block's.
-    """
-    private = _private()
-
-    # A circuit only where it is given, so that a block's targets state
-    # what they did.
-    drawn = {"circuit": circuit} if circuit else {"layout": layout}
-    _pool_report(
-        name = name + "_report",
-        testonly = True,
-        answers = answers,
-        pool_answers = pool_answers,
-        block = block,
-        check = check,
-        readings = readings,
-        runner = runner,
-        tags = ["manual"],
-        visibility = private,
-        **drawn
-    )
-    _pool_arguments(
-        name = name + "_arguments",
-        testonly = True,
-        block = block,
-        check = check,
-        report = ":" + name + "_report",
-        tags = ["manual"],
-        visibility = private,
-        **drawn
-    )
-    _layout_check_test(
-        check,
-        name = name,
-        size = "small",
-        args = ["@$(rlocationpath :" + name + "_arguments)"],
-        data = [":" + name + "_arguments"],
-        tags = test_tags,
-        visibility = _package_default(),
-    )
-
-# The checks that the sign-off checks' action runs, which the sign-off test
-# reads: the hazards of the catalogue that Ledare's checks answer from the
-# drawn cell and the circuit (ledare/signoff/program).
-_SIGNOFF_CHECKS = [
-    "tap_distance",
-    "well_bias",
-    "tap_contacts",
-    "contact_coverage",
-    "redundant_cuts",
-    "matched_cuts",
-    "device_sizes",
-    "mos_capacitor_area",
-    "speed_critical_fanout",
-    "butted_taps",
-    "source_tap_distance",
-    "guard_rings",
-    "u_shaped_diffusion",
-    "routing_over_resistors",
-]
-
 def _estimate_reasons(ctx, info, pdks, reader, path = None):
     """What a test or a table reads of what the block takes of the estimates.
 
-    Of those that `reader`, a key of `ESTIMATE_REASON_READERS` in
-    listing.bzl, reads: `--estimates=<pdk>|<path>` of each of `pdks` on
-    which the target's extraction has a file of them, with why and, of a
-    check's figures, the target's figures (`EstimateReasons`), which a
-    target without an exceptions file has none of; and those files.
+    Of those that `reader` (`signoff`, `spec`, or `table`) reads:
+    `--estimates=<pdk>|<path>` of each of `pdks` on which the target's
+    extraction has a file of them, with why and, of a check's figures, the
+    target's figures (`EstimateReasons`), which a target without an exceptions
+    file has none of; and those files.
 
     Args:
       ctx: The rule's context.
@@ -9113,57 +8841,6 @@ def _estimate_reasons(ctx, info, pdks, reader, path = None):
             args.append("--estimates=%s|%s" % (pdk, path(found) if path else _rlocationpath(ctx, found)))
             files.append(found)
     return struct(args = args, files = files)
-
-def _estimates_taken(ctx, info, pdk, reader):
-    """What a check's test reads of what the block takes of the estimates.
-
-    Of Ledare's estimates of its figures on `pdk` that `reader`'s program
-    reads (`ESTIMATE_READERS` in listing.bzl): the estimates that the block
-    declines and those that it gives its own figures for, with why, and
-    those figures, from its extraction's file of them (`_estimate_reasons`);
-    none of a check that reads none. Its action gets none of them: it
-    measured against every estimate (decisions/signoff.md, "A check's
-    action measures, and its test judges by what the block lists").
-    """
-    if reader not in ESTIMATE_READERS:
-        return struct(args = [], files = [])
-    return _estimate_reasons(ctx, info, [pdk], reader)
-
-def _signoff_arguments_impl(ctx):
-    info = ctx.attr.block[LedareBlockInfo]
-    layout = ctx.attr.layout[LedareLayoutInfo]
-    pdk = layout_process(ctx.label, info, layout)
-    pdk_info = info.pdks[pdk]
-    pdk_files = [pdk_info.runfiles_manifest, pdk_info.descriptor] + ([pdk_info.signoff] if pdk_info.signoff else [])
-    report = ctx.file.report
-    listed = _listed_arguments(ctx, info, pdk, _SIGNOFF_CHECKS)
-    taken = _estimates_taken(ctx, info, pdk, "signoff")
-    out = _arguments_file(ctx, [
-        "signoff",
-        "--report=" + _rlocationpath(ctx, report),
-        "--pdk-manifest=" + _rlocationpath(ctx, pdk_info.runfiles_manifest),
-    ] + listed.args + taken.args)
-    return [DefaultInfo(
-        files = depset([out]),
-        runfiles = ctx.runfiles(files = [out, report] + listed.files + taken.files + pdk_files),
-    )]
-
-# The sign-off test's arguments, a file of them, one a line, which the test
-# reads (`@` and its path in the runfiles; see the tests' answers program,
-# ledare/signoff/answers_tests): the report of the sign-off checks' action, and the target's extracted
-# exceptions for the checks that it runs on the process, from its
-# LedareBlockInfo. With the report, extracted exceptions and PDK files in its
-# runfiles. The layout (`layout`) gives the process.
-_signoff_arguments = rule(
-    implementation = _signoff_arguments_impl,
-    attrs = {
-        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
-        # The block's `name_<pdk>_layout`.
-        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
-        # The layout's `name_<pdk>_signoff_report`.
-        "report": attr.label(mandatory = True, allow_single_file = [".binpb"]),
-    },
-)
 
 def _layout_checks(name, block, pdk, test_tags = []):
     """The sign-off, symmetry and matching checks of a layout, and the pool's.
@@ -9197,32 +8874,43 @@ def _layout_checks(name, block, pdk, test_tags = []):
     private = _private()
     layout = ":" + name + "_layout"
     extraction = ":" + name + "_extraction"
+    readings = name + "_electromigration_readings"
 
-    # The hazards of the PDK's catalogue that Ledare's checks answer from the
-    # cells and the circuit that the layout action drew, the tap distance and
-    # the well bias; see ledare/signoff. Its program is Ledare's,
-    # the same for every block, as DRC's is.
-    signoff = name + "_signoff"
-    layout_signoff(
-        name = signoff + "_report",
-        testonly = True,
-        layout = layout,
-        report = signoff + "_report.binpb",
-        tags = ["manual"],
-        visibility = private,
-    )
-    _signoff_arguments(
-        name = signoff + "_arguments",
+    # The block's sign-off reports on the PDK: a run of each tool that the
+    # PDK's list names, DRC's two actions, the sign-off program's of the
+    # hazards that read the cells and the circuit that the layout action
+    # drew, the tap distance and the well bias among them (ledare/signoff),
+    # and each check that reads the electromigration check's pool below,
+    # each writing its report under the name that its own target gave it
+    # before (`signoff_reports`, ledare/signoff_reports.bzl). Not manual but
+    # of a sweep's variant, so that `--output_groups=<key>` of a wildcard
+    # builds that key's runs.
+    reports = ":" + name + "_signoff_reports"
+    signoff_reports(
+        name = name + "_signoff_reports",
         testonly = True,
         block = block,
         layout = layout,
-        report = ":" + signoff + "_report",
-        tags = ["manual"],
+        pool_answers = ":%s_pool_answers" % name,
+        prefix = name,
+        readings = ":" + readings,
+        tags = test_tags,
         visibility = private,
     )
 
-    # The tests' answers program, which reads the PDK's descriptor and
-    # sign-off file carried in `signoff_arguments`' runfiles.
+    # The block's sign-off test on the PDK (`//ledare/signoff/judge`): judges
+    # every entry of the PDK's check list (`PdkInfo.list`) in list order
+    # against `name_<pdk>_signoff_reports`, writing one JUnit case per entry
+    # and honouring `--test_filter=<key>`.
+    signoff = name + "_signoff"
+    signoff_arguments(
+        name = signoff + "_arguments",
+        testonly = True,
+        block = block,
+        reports = reports,
+        tags = ["manual"],
+        visibility = private,
+    )
     _layout_check_test(
         "signoff",
         name = signoff,
@@ -9340,86 +9028,69 @@ def _layout_checks(name, block, pdk, test_tags = []):
     # (signoff/diode_bias/diode_bias.rs). Of the block's
     # programs, those that read the PDK's answers in its sign-off file alone
     # load it (decisions/pdks_and_tools.md, "A sign-off answer is in a file
-    # that only its readers load, ...").
+    # that only its readers load, ..."). Each is a run of the block's
+    # sign-off reports, above.
     pool = name + "_electromigration_simulations"
-    readings = name + "_electromigration_readings"
 
-    # The PDK's answers files of the pool's programs and of the
-    # electromigration check's report, of the estimates that the pool's
-    # planning reads as the block takes them (`_planned_answers`).
-    for answers in ("pool", "electromigration"):
-        _block_answers(name + "_" + answers + "_answers", block, pdk, answers)
+    # The PDK's answers file of the pool's programs, of the estimates that
+    # the pool's planning reads as the block takes them
+    # (`_planned_answers`); the sign-off reports compile the
+    # electromigration check's own.
+    _block_answers(name + "_pool_answers", block, pdk, "pool")
 
-    for check, traits in _POOL_CHECKS.items():
-        target = name + "_" + check
-        if traits.plans:
-            # Planned by the check's planner, a Rust program apart from its
-            # report's, one for every block and PDK
-            # (`electromigration_simulations`).
-            electromigration_pool(
-                name = pool,
-                testonly = True,
-                answers = ":%s_pool_answers" % name,
-                block = block,
-                layout = layout,
-                tags = ["manual"],
-                visibility = private,
-            )
+    # Planned by the electromigration check's planner, a Rust program apart
+    # from its report's, one for every block and PDK
+    # (`electromigration_simulations`).
+    electromigration_pool(
+        name = pool,
+        testonly = True,
+        answers = ":%s_pool_answers" % name,
+        block = block,
+        layout = layout,
+        tags = ["manual"],
+        visibility = private,
+    )
 
-            # What each check that reads the pool reads of it and of the
-            # block's spec, one file for each (`_pool_readings`), by the
-            # readings' Rust program, one for every block and PDK.
-            _pool_readings(
-                name = readings,
-                testonly = True,
-                block = block,
-                channels = ":%s_hot_carriers_simulations" % name,
-                layout = layout,
-                pool_answers = ":%s_pool_answers" % name,
-                prefix = name,
-                schematic_circuit = ":%s_schematic_circuit" % name,
-                simulations = ":" + pool,
-                tags = ["manual"],
-                visibility = private,
-            )
+    # What each check that reads the pool reads of it and of the block's spec,
+    # one file for each (`_pool_readings`), by the readings' Rust program, one
+    # for every block and PDK.
+    _pool_readings(
+        name = readings,
+        testonly = True,
+        block = block,
+        channels = ":%s_hot_carriers_simulations" % name,
+        layout = layout,
+        pool_answers = ":%s_pool_answers" % name,
+        prefix = name,
+        schematic_circuit = ":%s_schematic_circuit" % name,
+        simulations = ":" + pool,
+        tags = ["manual"],
+        visibility = private,
+    )
 
-            # The pool's readings as its actions write them, each period
-            # held whole, as the actions wrote them before periods named
-            # their plots' rows, for the framework's tests that hold them to
-            # the recorded bytes of the Python's
-            # (framework_tests/private/python_baselines.py).
-            _resolved_readings(
-                name = readings + "_baseline",
-                testonly = True,
-                readings = ":" + readings,
-                tags = ["manual"],
-                visibility = [Label("//framework_tests/private:__pkg__")] + _private(),
-            )
+    # The pool's readings as its actions write them, each period held whole,
+    # as the actions wrote them before periods named their plots' rows, for
+    # the framework's tests that hold them to the recorded bytes of the
+    # Python's (framework_tests/private/python_baselines.py).
+    _resolved_readings(
+        name = readings + "_baseline",
+        testonly = True,
+        readings = ":" + readings,
+        tags = ["manual"],
+        visibility = [Label("//framework_tests/private:__pkg__")] + _private(),
+    )
 
-        if getattr(traits, "channels", False):
-            # Its own pool of channels, which the pool's readings read
-            # (`_pool_readings`).
-            channel_pool(
-                name = target + "_simulations",
-                testonly = True,
-                answers = ":%s_pool_answers" % name,
-                block = block,
-                layout = layout,
-                tags = ["manual"],
-                visibility = private,
-            )
-        chosen = _pool_check_answers(name, check)
-        _pool_check(
-            target,
-            check,
-            block,
-            layout,
-            traits.binary,
-            ":" + readings,
-            answers = chosen.answers,
-            pool_answers = chosen.pool_answers,
-            test_tags = test_tags,
-        )
+    # The hot carrier check's own pool of channels, which the pool's readings
+    # read (`_pool_readings`).
+    channel_pool(
+        name = name + "_hot_carriers_simulations",
+        testonly = True,
+        answers = ":%s_pool_answers" % name,
+        block = block,
+        layout = layout,
+        tags = ["manual"],
+        visibility = private,
+    )
 
 # The checks of `_POOL_CHECKS` that read no drawn cells, which a sweep's
 # variant that draws no layout runs on its circuit alone (`_circuit_checks`):
@@ -9427,16 +9098,66 @@ def _layout_checks(name, block, pdk, test_tags = []):
 # whose own report reads the cells.
 _CIRCUIT_POOL_CHECKS = {check: traits for check, traits in _SWEPT_POOL_CHECKS.items() if not traits.cells}
 
+# The keys of a PDK's list that a sweep tabulates, an entry of each of its
+# variants' (`_sweep_key_entry_test`), named when its BUILD file loads, as
+# its entries are targets: the keys that the toolbox's tools answer, which
+# are today's, every key of the sign-off but Ledare's invariants
+# (`INVARIANT_CHECKS`), whose reports are entries of their own. Which run of
+# a variant's sign-off reports answers each, and so which field of the
+# sweep's record its report fills, the PDK's list decides at analysis; a key
+# that it doesn't list, or lists as unimplemented, is a status entry, no
+# report (docs/proposals/pdk_packages.md, "Sweeps").
+_SWEPT_KEYS = [
+    "antenna",
+    "butted_taps",
+    "contact_coverage",
+    "device_sizes",
+    "diode_bias",
+    "drc",
+    "electromigration",
+    "guard_rings",
+    "high_voltage_wells",
+    "hot_carriers",
+    "matched_cuts",
+    "mos_capacitor_area",
+    "narrow_poly",
+    "poly_currents",
+    "preferred_resistor_currents",
+    "redundant_cuts",
+    "resistor_currents",
+    "routing_over_resistors",
+    "source_tap_distance",
+    "speed_critical_fanout",
+    "tap_contacts",
+    "tap_distance",
+    "u_shaped_diffusion",
+    "voltages",
+    "well_bias",
+]
+
+# Of `_SWEPT_KEYS`, those that a circuit alone may answer, which a sweep
+# that draws no layout tabulates (`_circuit_checks`): every key but DRC's,
+# whose decks read a layout, and those of the checks of `_POOL_CHECKS` that
+# read the drawn cells or plan the pool, whose reports read the cells; a
+# key of these that the PDK's tool answers only of a layout is a status
+# entry, `not_run`.
+_CIRCUIT_KEYS = [
+    key
+    for key in _SWEPT_KEYS
+    if key not in ("antenna", "drc") and not (key in _POOL_CHECKS and (_POOL_CHECKS[key].cells or _POOL_CHECKS[key].plans))
+]
+
 def _circuit_checks(name, block, pdk, test_tags = []):
     """The circuit-only sign-off of a sweep's variant that draws no layout.
 
     Of `ledare_sweep`'s `layout = False` (proposals/done/bazel_sweeps.md, the
     lead's decision 11), each a report of the circuit from the schematic
-    alone, `name_schematic_circuit`, which no layout action draws: the
-    circuit's sign-off, `name_circuit_signoff_report` (`circuit_signoff`),
-    the sign-off program's `circuit`; and each
-    check that reads the electromigration check's pool beside it and no
-    drawn cells (`_CIRCUIT_POOL_CHECKS`), its report and its test as
+    alone, `name_schematic_circuit`, which no layout action draws, a run of
+    the circuit's sign-off reports, `name_circuit_signoff_reports`
+    (`signoff_reports` of a circuit): the circuit's sign-off,
+    `name_circuit_signoff_report.binpb`, the sign-off program's `circuit`;
+    and each check that reads the electromigration check's pool beside it
+    and no drawn cells (`_CIRCUIT_POOL_CHECKS`), its report and its test as
     `_layout_checks` makes them, of the pool and the hot carrier check's
     pool of channels planned from that circuit, and their readings, as
     `_layout_checks` makes them of the circuit that a layout drew. Not the
@@ -9444,7 +9165,7 @@ def _circuit_checks(name, block, pdk, test_tags = []):
     among them, nor DRC, LVS, extraction, symmetry or matching, which read
     a layout. The names are `_layout_checks`', of the targets that it
     makes, but the circuit's sign-off, which is a report of other checks
-    than `name_signoff_report`'s.
+    than `name_signoff_report.binpb`'s.
 
     Args:
       name: The targets' prefix, `<variant>_<pdk>`.
@@ -9455,10 +9176,16 @@ def _circuit_checks(name, block, pdk, test_tags = []):
     """
     private = _private()
     circuit = ":" + name + "_schematic_circuit"
-    circuit_signoff(
-        name = name + "_circuit_signoff_report",
+    readings = name + "_electromigration_readings"
+    reports = ":" + name + "_circuit_signoff_reports"
+    signoff_reports(
+        name = name + "_circuit_signoff_reports",
         testonly = True,
+        block = block,
         circuit = circuit,
+        pool_answers = ":%s_pool_answers" % name,
+        prefix = name,
+        readings = ":" + readings,
         tags = ["manual"],
         visibility = private,
     )
@@ -9473,7 +9200,6 @@ def _circuit_checks(name, block, pdk, test_tags = []):
     _block_answers(name + "_pool_answers", block, pdk, "pool")
     electromigration_pool(name = name + "_electromigration_simulations", **pools)
     channel_pool(name = name + "_hot_carriers_simulations", **pools)
-    readings = name + "_electromigration_readings"
     _pool_readings(
         name = readings,
         testonly = True,
@@ -9487,21 +9213,24 @@ def _circuit_checks(name, block, pdk, test_tags = []):
         tags = ["manual"],
         visibility = private,
     )
-    for check, traits in _CIRCUIT_POOL_CHECKS.items():
-        target = name + "_" + check
-        chosen = _pool_check_answers(name, check)
-        _pool_check(
-            target,
-            check,
-            block,
-            None,
-            traits.binary,
-            ":" + readings,
-            answers = chosen.answers,
-            pool_answers = chosen.pool_answers,
-            test_tags = test_tags,
-            circuit = circuit,
-        )
+    circuit_signoff = name + "_circuit_signoff"
+    signoff_arguments(
+        name = circuit_signoff + "_arguments",
+        testonly = True,
+        block = block,
+        reports = reports,
+        tags = ["manual"],
+        visibility = private,
+    )
+    _layout_check_test(
+        "signoff",
+        name = circuit_signoff,
+        size = "small",
+        args = ["@$(rlocationpath :" + circuit_signoff + "_arguments)"],
+        data = [":" + circuit_signoff + "_arguments"],
+        tags = test_tags,
+        visibility = _package_default(),
+    )
 
 def _drawn_golden_arguments(ctx, info):
     """The arguments of a block's own golden test, which reads its layouts.
@@ -10382,10 +10111,7 @@ def _block_checks(
             ]
             programs += pools + [program for program, traits in zip(pooled, _CIRCUIT_POOL_CHECKS.values()) if not traits.signoff]
             checking += pools + pooled
-            circuit_reports += [":%s_%s_circuit_signoff_report" % (name, pdk)] + [
-                ":%s_%s_%s_report" % (name, pdk, check)
-                for check in _CIRCUIT_POOL_CHECKS
-            ]
+            circuit_reports.append(":%s_%s_circuit_signoff_reports" % (name, pdk))
         if not draws:
             continue
 
@@ -10429,8 +10155,13 @@ def _block_checks(
             pdk = pdk,
             test_tags = test_tags,
         )
-        for check in _TABLE_CHECKS:
+
+        # Ledare's own invariant reports (`_OWN_REPORT_CHECKS`) by their
+        # targets, and every PDK-listed check's report through the block's
+        # sign-off reports target (`LedareSignoffReportsInfo`).
+        for check in _OWN_REPORT_CHECKS:
             signoff_reports[pdk + "|" + check] = ":%s_%s_%s_report" % (name, pdk, check)
+        signoff_reports[pdk + "|signoff_reports"] = ":%s_%s_signoff_reports" % (name, pdk)
 
         # And the circuit that the layout drew, by which the table tells the
         # blocks that a guideline that only a spec's limit holds is of.
@@ -10555,7 +10286,7 @@ def _block_checks(
         name = name + "_judging_imports_test",
         size = "small",
         tags = ["ledare_check_check_imports"] + test_tags,
-        actions = sorted(signoff_reports.values()) + circuit_reports + [
+        actions = sorted({report: None for report in signoff_reports.values()}) + circuit_reports + [
             ":%s_%s_%s" % (name, pdk, target)
             for pdk in processes
             for target in ["schematic_circuit", "parameters_binary", "parameters_view"] + (["render", "gds_view", "view"] if draws else []) + (["requirements_binary", "bench_render"] if spec else [])
@@ -10593,7 +10324,7 @@ def _block_checks(
 
     # The combined tabbed info view per PDK (`name_<pdk>_info_view`, manual),
     # composing the block's or variant's available views in order: Schematic
-    # (first and default when drawn), Parameters & Requirements, Layout, Spec,
+    # (first and default when drawn), Parameters & Requirements, Layout, Verification,
     # and Signoff.
     _info_view_targets(
         name = name,
@@ -10682,29 +10413,15 @@ def _qualification_table(name, block, reports):
         visibility = _private(),
     )
 
-# The checks of a layout whose reports the sign-off table reads, each
-# `<block>_<pdk>_<check>_report` (`_layout_targets`, `_layout_checks`): with
-# the spec's before and after layout, every check of the block.
-_TABLE_CHECKS = [
-    "drc",
-    "lvs",
-    "signoff",
-    "matching",
-    "symmetry",
-    "electromigration",
-    "voltages",
-    "resistor_currents",
-    "preferred_resistor_currents",
-    "high_voltage_wells",
-    "poly_currents",
-    "narrow_poly",
-    "hot_carriers",
-    "diode_bias",
-]
+# Ledare's own layout invariants whose reports and tests are targets of their
+# own; every PDK-listed check is a run of `<block>_<pdk>_signoff_reports` and
+# judged by `<block>_<pdk>_signoff`.
+_OWN_REPORT_CHECKS = ("lvs", "matching", "symmetry")
 
 # All generated check families. Aggregate suites use the same names as the
-# tests' tags; the report-backed layout checks come from the table's catalogue.
-BLOCK_TEST_CHECKS = _TABLE_CHECKS + [
+# tests' tags.
+BLOCK_TEST_CHECKS = list(_OWN_REPORT_CHECKS) + [
+    "signoff",
     "spec",
     "postlayout",
     "children",
@@ -10723,28 +10440,6 @@ def _check_test(check, **kwargs):
     kwargs["env"] = SINGLE_CPU_ENV | (kwargs.get("env") or {})
     py_test(python_version = PYTHON_VERSION, **kwargs)
 
-# The checks of a layout whose tests the tests' Rust programs judge, every
-# one's (//ledare/signoff/reading_tests, and //ledare/signoff/answers_tests
-# of `drc` and `signoff`; proposals/done/layout_in_rust.md, steps 16i-11 and
-# 16i-12), so that none ran ledare/signoff/reading.py, which 16i-15h
-# deleted.
-_READING_PROGRAM_CHECKS = [
-    "drc",
-    "signoff",
-    "lvs",
-    "symmetry",
-    "matching",
-    "electromigration",
-    "voltages",
-    "resistor_currents",
-    "preferred_resistor_currents",
-    "high_voltage_wells",
-    "poly_currents",
-    "narrow_poly",
-    "hot_carriers",
-    "diode_bias",
-]
-
 def _reading_test_impl(ctx):
     program = ctx.executable.program
     executable = ctx.actions.declare_file(ctx.label.name)
@@ -10755,16 +10450,17 @@ def _reading_test_impl(ctx):
     )
     return [DefaultInfo(executable = executable, runfiles = runfiles)]
 
-# A test of a layout's check that the tests' Rust program judges, or a
-# block's own golden test (`_block_golden_test`): the program, run on the
-# test's `args` and `data`, the file of its arguments.
+# A test of a layout's check that a Rust judge runs, or a block's own golden
+# test (`_block_golden_test`): the program, run on the test's `args` and
+# `data`, the file of its arguments.
 _reading_test = rule(
     implementation = _reading_test_impl,
     test = True,
     attrs = {
         "data": attr.label_list(allow_files = True),
-        # The program: the tests' of a layout's checks, the answers'
-        # program of DRC's, or the block golden test's.
+        # The program: `//ledare/signoff/reading_tests:reading` for LVS,
+        # matching and symmetry; `//ledare/signoff/judge` for `signoff`; or the
+        # block golden test's.
         "program": attr.label(
             default = "//ledare/signoff/reading_tests:reading",
             executable = True,
@@ -10774,19 +10470,20 @@ _reading_test = rule(
 )
 
 def _layout_check_test(check, **kwargs):
-    """The test of a layout's check, of the tests' Rust program that judges it.
+    """The test of a layout's check, of the Rust judge that judges it.
 
     Args:
-      check: The check's key, its test's tag's.
+      check: The check's key, its test's tag's (`lvs`, `matching`, `symmetry`,
+        or `signoff`).
       **kwargs: The test's attributes: its name, size, `args` and `data`.
     """
-    if check not in _READING_PROGRAM_CHECKS:
+    if check not in _OWN_REPORT_CHECKS and check != "signoff":
         fail("no tests' program judges Ledare check %s" % check)
     if check not in BLOCK_TEST_CHECKS:
         fail("no aggregate suite for Ledare check %s" % check)
     kwargs["tags"] = kwargs.get("tags", []) + ["ledare_check_" + check]
-    if check in ("drc", "signoff"):
-        kwargs["program"] = Label("//ledare/signoff/answers_tests:answers_reading")
+    if check == "signoff":
+        kwargs["program"] = Label("//ledare/signoff/judge")
     _reading_test(**kwargs)
 
 def _check_suites(name):
@@ -10901,22 +10598,6 @@ def _signoff_table_arguments_impl(ctx):
         files.append(list_file)
     args += unsimulated_arguments(info.unsimulated)
 
-    # Each estimate of a check's figures and each of its readers, with the
-    # PDK list taken from the block's `PdkInfo` map.
-    args += [
-        "--estimate=%s|%s|%s|%s" % (
-            name,
-            ",".join([pdk for pdk in sorted(info.pdks) if name in info.pdks[pdk].estimates]),
-            estimate.answers,
-            estimate.unit,
-        )
-        for name, estimate in sorted(ESTIMATES.items())
-        if estimate.fills == "signoff"
-    ]
-    args += [
-        "--estimate-reader=%s|%s" % (reader, ",".join(answers))
-        for reader, answers in sorted(ESTIMATE_READERS.items())
-    ]
     for pdk in processes:
         args.append("--process=" + pdk)
         pdk_info = info.pdks[pdk]
@@ -10935,15 +10616,17 @@ def _signoff_table_arguments_impl(ctx):
                 args += ["--report=%s|%s" % (check, path_of(ctx, file)) for file in found]
                 files += found
                 continue
-            if LedareDrcInfo in target:
-                # With the directory of KLayout's report, whose rules that a
-                # deck checked the DRC test's verdict reads, as the table's.
-                drc = target[LedareDrcInfo]
-                args += [
-                    "--report=%s|%s" % (check, path_of(ctx, drc.report)),
-                    "--report=drc_files|" + path_of(ctx, drc.files),
-                ]
-                files += [drc.report, drc.files]
+            if LedareSignoffReportsInfo in target:
+                # Every report family of the block's sign-off reports; DRC's
+                # with the directory of KLayout's report, whose rules that a
+                # deck checked the table reads.
+                reports_info = target[LedareSignoffReportsInfo]
+                for family, run in sorted(reports_info.families.items()):
+                    args.append("--report=%s|%s" % (family, path_of(ctx, run.report)))
+                    files.append(run.report)
+                    if family == "drc" and run.files:
+                        args.append("--report=drc_files|" + path_of(ctx, run.files))
+                        files.append(run.files)
                 continue
             if LedareLvsInfo in target:
                 found = [target[LedareLvsInfo].report]
@@ -11021,10 +10704,10 @@ _signoff_table_arguments = rule(
         "exec_paths": attr.bool(default = False),
         # Subset of the block's processes to emit; empty emits all.
         "processes": attr.string_list(),
-        # Every check's report, by "<pdk>|<check>": the checks of
-        # `_TABLE_CHECKS`, `spec` (its shards) and `postlayout`; DRC's
-        # with the directory of its files, as `drc_files`; and the
-        # layout's circuit, as `circuit`.
+        # Every check's report, by "<pdk>|<check>": Ledare's own invariants
+        # (`_OWN_REPORT_CHECKS`), the block's sign-off reports target
+        # (`signoff_reports`), `spec` (its shards) and `postlayout`, and the
+        # layout's circuit (`circuit`).
         "reports": attr.string_keyed_label_dict(mandatory = True),
         "_binary_proto_compiler": BINARY_PROTO_COMPILER,
         # The proto of a spec check's report, whose descriptors its
@@ -11306,7 +10989,7 @@ def _info_view_impl(ctx):
         tabs.append(("Layout", ctx.attr.layout_view[OutputGroupInfo].fragment.to_list()[0]))
 
     if ctx.attr.verification_view != None:
-        tabs.append(("Spec", ctx.attr.verification_view[OutputGroupInfo].fragment.to_list()[0]))
+        tabs.append(("Verification", ctx.attr.verification_view[OutputGroupInfo].fragment.to_list()[0]))
 
     tabs.append(("Signoff", ctx.attr.signoff_view[OutputGroupInfo].fragment.to_list()[0]))
 
@@ -11346,7 +11029,7 @@ def _info_view_impl(ctx):
 # composing all available views for one block or variant on one PDK under a
 # top-level tab bar (`//ledare/view/tabs:tab_view`): Schematic (first and
 # active by default for drawn `.schi` blocks and their variants), Parameters &
-# Requirements, Layout, Spec, and Signoff. Adds no dependencies to `_block`;
+# Requirements, Layout, Verification, and Signoff. Adds no dependencies to `_block`;
 # `testonly` as its upstream spec and sign-off views are.
 _info_view = rule(
     implementation = _info_view_impl,
@@ -11403,8 +11086,9 @@ def _info_view_targets(name, block, processes, drawn_schematic, layout, spec):
 # ledare/tests/variant_test, framework_tests), which make them on their
 # own to test how they fail, a variant's parameters from its block's
 # target alone, the pool's checks', symmetry and matching tests' arguments
-# and the pool's checks' reports from a block's provider with shortfalls
-# that no fixture has, the symmetry check's pool and readings of a block
+# and a block's sign-off reports from a block's provider with shortfalls
+# that no fixture has, with one of their reports alone for a test that
+# reads it by its path (`signoff_report`), the symmetry check's pool and readings of a block
 # that takes Ledare's estimates of a mismatch as no fixture's layout does,
 # or the children test's of a real parent whose
 # children state lifetimes, which no fixture's do: made by the macros, a
@@ -11414,7 +11098,10 @@ def _info_view_targets(name, block, processes, drawn_schematic, layout, spec):
 # on a sweep's variant, each refused (`_swept_base`), as a refused variant's
 # targets, made by the macro, would fail `bazel build //...`; and
 # `ledare_sweep` with targets of a test's own in the place of some reports,
-# to show how its reader attributes each failure (`_sweep_with_stand_ins`).
+# to show how its reader attributes each failure (`_sweep_with_stand_ins`),
+# and a sweep's entry of a key of a fixture PDK's list, of a block's sign-off
+# reports on it, to show which runs it projects (`_sweep_key_entry_test`), and
+# a variant's entry of the other runs (`_sweep_runs_entry_test`).
 # Blocks use the macros.
 rules_for_tests = struct(
     block = _block,
@@ -11430,14 +11117,18 @@ rules_for_tests = struct(
     symmetry_arguments = _symmetry_arguments,
     verification_measurement_types = _verification_measurement_types,
     symmetry_readings = _symmetry_readings,
-    pool_arguments = _pool_arguments,
-    pool_report = _pool_report,
+    signoff_arguments = signoff_arguments,
+    signoff_reports = signoff_reports,
+    signoff_report = signoff_report,
     pool_readings = _pool_readings,
     block_answers = _block_answers,
-    pool_check_answers = _pool_check_answers,
     matching_arguments = _matching_arguments,
     children_arguments = _children_arguments,
     block_proto_binary = _block_proto_binary,
     schematic = _schematic,
     sweep = _sweep_with_stand_ins,
+    sweep_key_entry = _sweep_key_entry_test,
+    sweep_runs_entry = _sweep_runs_entry_test,
+    sweep_pdk_entry = _sweep_pdk_entry_test,
+    swept_keys = _SWEPT_KEYS,
 )

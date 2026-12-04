@@ -391,7 +391,7 @@ layout_action_test(
     inputs = {
         "--tab=Parameters & Requirements": "ledare/tests/script_block_test/scripted_sky130A_parameters_view_fragment.html",
         "--tab=Signoff": "ledare/tests/script_block_test/scripted_sky130A_signoff_view_fragment.html",
-        "--tab=Spec": "ledare/tests/script_block_test/scripted_sky130A_prelayout_verification_view_fragment.html",
+        "--tab=Verification": "ledare/tests/script_block_test/scripted_sky130A_prelayout_verification_view_fragment.html",
     },
     mnemonic = "LedareInfoView",
     outputs = {
@@ -412,7 +412,7 @@ layout_action_test(
     inputs = {
         "--tab=Parameters & Requirements": "ledare/tests/script_block_test/scripted_long_gf180mcuD_parameters_view_fragment.html",
         "--tab=Signoff": "ledare/tests/script_block_test/scripted_long_gf180mcuD_signoff_view_fragment.html",
-        "--tab=Spec": "ledare/tests/script_block_test/scripted_long_gf180mcuD_prelayout_verification_view_fragment.html",
+        "--tab=Verification": "ledare/tests/script_block_test/scripted_long_gf180mcuD_prelayout_verification_view_fragment.html",
     },
     mnemonic = "LedareInfoView",
     outputs = {

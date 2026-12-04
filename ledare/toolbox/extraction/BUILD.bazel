@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//visibility:public"],
+)
+
+exports_files(["defs.bzl"])
+
+# Public toolbox alias for Ledare's parasitic extraction executable.
+# Exporting it here keeps `//ledare/layout/extraction:extract_program` inside
+# `//ledare:internal` without changing the executable path.
+alias(
+    name = "extract_program",
+    actual = "//ledare/layout/extraction:extract_program",
+)
+
+license_check(name = "license_query")

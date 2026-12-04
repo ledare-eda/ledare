@@ -38,13 +38,13 @@ A ratio is the worst value's to its figure: above 1 exceeds a maximum, below 1 m
 the row says where a tolerance or the block's own figure still holds it. Not listed: the chip's \
 checks, as pads, ESD and the seal ring, and what the PDK can't support in the block. More in `docs/writing_a_block.md`, \"Sign-off tables\".";
 
-/// What the introduction adds where a line is against one of Ledare's
+/// What the introduction adds where a line is against one of the PDK package's
 /// estimates, or the block's own figure in its place (`ESTIMATES_INTRO`):
 /// that such a line is not the foundry's sign-off.
-pub const ESTIMATES_INTRO: &str = "A line against Ledare's estimate, rough or not, is held to a \
-figure recorded in Ledare's estimates file for that PDK, where the PDK publishes none, and \
-is not the foundry's sign-off; one against the block's own figure, to the figure that its \
-exceptions file gives in the estimate's place.";
+pub const ESTIMATES_INTRO: &str = "A line against the PDK package's estimate, rough or not, is \
+held to a figure that the PDK package records where the PDK publishes none, and is not the \
+foundry's sign-off; one against the block's own figure, to the figure that its exceptions file \
+gives in the estimate's place.";
 
 /// What it adds where a line rests on the block's own figure for a class's
 /// transients (`OWN_TRANSIENTS_INTRO`): that the figure is the block's
@@ -68,14 +68,55 @@ fn part_words(basis: Basis) -> Result<&'static str, String> {
     }
 }
 
-/// `text` as a cell of a Markdown table (`_cell`): its words, as Python's
-/// `str.split` splits them, joined by a space, its pipes escaped.
-pub fn cell(text: &str) -> String {
+/// `text` normalized onto a single line: words split as Python's `str.split`
+/// does, joined by one space.
+fn one_line(text: &str) -> String {
     text.split(is_space)
         .filter(|word| !word.is_empty())
         .collect::<Vec<_>>()
         .join(" ")
-        .replace('|', "\\|")
+}
+
+/// `text` on a single line, as plain text in Markdown, for the `<details>`
+/// disclosure. HTML's characters become entities, so that a tag such as
+/// `</details>` in a title or reason can't close the disclosure early. The
+/// characters that start code spans, emphasis, links and strikethrough get a
+/// backslash, so that a reason renders as written and an entity never shows
+/// inside a code span. An underscore between two letters or digits can neither
+/// open nor close emphasis, so it stays bare, as in the bundled reasons'
+/// `known_issues`.
+pub(crate) fn disclosure_text(text: &str) -> String {
+    let line = one_line(text);
+    let chars: Vec<char> = line.chars().collect();
+    let mut out = String::with_capacity(line.len());
+    for (at, &c) in chars.iter().enumerate() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '\\' | '`' | '*' | '[' | ']' | '~' => {
+                out.push('\\');
+                out.push(c);
+            }
+            '_' => {
+                let inner = at > 0
+                    && chars[at - 1].is_alphanumeric()
+                    && chars.get(at + 1).is_some_and(|next| next.is_alphanumeric());
+                if !inner {
+                    out.push('\\');
+                }
+                out.push(c);
+            }
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// `text` as a cell of a Markdown table (`_cell`): its words, as Python's
+/// `str.split` splits them, joined by a space, its pipes escaped.
+pub fn cell(text: &str) -> String {
+    one_line(text).replace('|', "\\|")
 }
 
 /// A line's first column (`_rated`): its check and its rating
@@ -173,6 +214,30 @@ pub fn render(table: &SignoffTable) -> Result<String, String> {
                 out.push(row(line)?);
             }
         }
+    }
+    let with_unimplemented: Vec<&ProcessTable> = table
+        .processes
+        .iter()
+        .filter(|process| !process.unimplemented.is_empty())
+        .collect();
+    if !with_unimplemented.is_empty() {
+        out.push(String::new());
+        out.push("<details>".to_string());
+        out.push("<summary>Unchecked by the PDK</summary>".to_string());
+        for process in with_unimplemented {
+            out.push(String::new());
+            out.push(format!("### {}", disclosure_text(&process.pdk)));
+            out.push(String::new());
+            for entry in &process.unimplemented {
+                out.push(format!(
+                    "- **{}**: {}",
+                    disclosure_text(&entry.check),
+                    disclosure_text(&entry.reason)
+                ));
+            }
+        }
+        out.push(String::new());
+        out.push("</details>".to_string());
     }
     Ok(out.join("\n") + "\n")
 }

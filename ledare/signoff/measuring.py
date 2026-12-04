@@ -36,7 +36,6 @@ from ledare.pdk import (
 )
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
-from ledare.pdk.signoff_estimates_listing import ESTIMATES
 from ledare.signoff import programs, report_pb2
 
 # The action's program, as the action builds it, in the runfiles of what
@@ -48,11 +47,13 @@ def checked_answers(
     pdk: pdk_lib.Pdk, estimated: Sequence[estimates_pb2.PdkEstimate] | None = None
 ) -> check_estimates.Filled[signoff_pb2.Signoff]:
     """`pdk`'s whole catalogue (`signoff.load`) with each figure of the
-    checks' that it leaves out filled from `estimated`, by default Ledare's
-    estimates of them, each from its library (`check_estimates.filled`), as
-    the action's answers file holds it."""
+    checks' that it leaves out filled from `estimated`, by default the PDK
+    package's estimates of them, each from its library
+    (`check_estimates.filled`), as the action's answers file holds it."""
     if estimated is None:
-        estimated = check_estimates.load(pdk, ESTIMATES, estimates_pb2.PdkEstimate)
+        estimated = check_estimates.load(
+            pdk, check_estimates.SIGNOFF_ANSWERS, estimates_pb2.PdkEstimate
+        )
     return check_estimates.filled(signoff_lib.load(pdk), estimated)
 
 

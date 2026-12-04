@@ -317,6 +317,7 @@ no_target_test(
     ],
     programs = [
         "//ledare/signoff/answers_tests:answers_reading",
+        "//ledare/signoff/judge",
         "//ledare/signoff/reading_tests:reading",
         "//ledare/signoff/table:consistency",
         "//ledare/signoff/table:signoff_data",
@@ -412,6 +413,7 @@ no_dependency_test(
     forbidden_targets = HEAVY,
     programs = [
         "//ledare/signoff/answers_tests:answers_reading",
+        "//ledare/signoff/judge",
         "//ledare/signoff/reading_tests:reading",
         "//ledare/spec:reading_program",
     ],
@@ -451,6 +453,7 @@ no_judging_test(
     size = "small",
     actions = [
         "//ledare/signoff/answers_tests:answers_reading",
+        "//ledare/signoff/judge",
         "//ledare/signoff/reading_tests:reading",
         "//ledare/spec:reading_program",
     ],
@@ -1055,7 +1058,8 @@ signoff_pool_inputs(
 # The fixtures' pools by the pool rules, each held to what the Python wrote
 # before step 8 of proposals/done/measurement_api.md deleted it, recorded
 # (record_python.py): the inverter's readings of every check, whole and by
-# their digests, its readings of a use that the limits don't cover, and the
+# their digests, but for those recorded again since (fixture_pools_test.py's
+# `_DIODE_BOTH`), its readings of a use that the limits don't cover, and the
 # symmetry check's of a mirror, on gf180mcuD (fixture_pools_test.py).
 # Small: it reads its pools' readings.
 py_test(
@@ -1928,7 +1932,6 @@ py_library(
         "//ledare/pdk:model_bins_py_pb2",
         "//ledare/pdk:signoff",
         "//ledare/pdk:signoff_answers_py_pb2",
-        "//ledare/pdk:signoff_estimates_listed",
         "//ledare/pdk:signoff_py_pb2",
     ],
 )
@@ -2659,8 +2662,6 @@ py_library(
             "//ledare/layout:cells",
             "//ledare/layout:gds",
             "//ledare/pdk",
-            "//ledare/pdk:narrow_poly_estimates_listed",
-            "//ledare/pdk:poly_currents_estimates_listed",
             "//ledare/pdk:testing",
             "//ledare/quantity",
             "//ledare/signoff/drc:drc_check",
@@ -2690,16 +2691,11 @@ py_library(
             PDK_TARGETS[pdk].signoff_lib,
             PDK_TARGETS[pdk].physical_verification,
             "//ledare/pdk:check_estimates",
-            "//ledare/pdk:electromigration_estimates_listed",
             "//ledare/pdk:estimate_part_py_pb2",
             "//ledare/pdk:estimates_py_pb2",
-            "//ledare/pdk:matching_estimates_listed",
             "//ledare/pdk:pdk_py_pb2",
-            "//ledare/pdk:pool_estimates_listed",
             "//ledare/pdk:signoff",
-            "//ledare/pdk:signoff_estimates_listed",
             "//ledare/pdk:signoff_py_pb2",
-            "//ledare/pdk:voltages_estimates_listed",
             "@rules_python//python/runfiles",
         ] + [
             # Ledare's estimates of the checks' figures that the PDK leaves

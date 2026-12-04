@@ -464,3 +464,68 @@ fn note_legend_is_emitted_in_rust_only_when_a_note_line_exists() {
         "Rust-rendered Note legend needs no hasNotes JS/JSON"
     );
 }
+
+#[test]
+fn unimplemented_entries_render_inside_closed_left_out_drawer_only() {
+    use signoff_table_rust_proto::ledare::signoff::table::UnimplementedEntry;
+
+    // Without unimplemented entries, static fallback emits no .unchecked-pdk block.
+    let without = render(&sample_table(), "sky130A", &Options::default(), true).unwrap();
+    let static_end = without.find("<template class=\"live\">").unwrap();
+    assert!(
+        !without[..static_end].contains("Unchecked by the PDK"),
+        "static fallback must omit Unchecked by the PDK when empty"
+    );
+
+    let mut with_unimpl_table = sample_table();
+    with_unimpl_table.processes[0].unimplemented = vec![UnimplementedEntry {
+        key: "aging".to_owned(),
+        check: "Aging".to_owned(),
+        reason: "No `TDDB` or BTI model published".to_owned(),
+        ..UnimplementedEntry::default()
+    }];
+    let frag = render(&with_unimpl_table, "sky130A", &Options::default(), true).unwrap();
+    let static_start = frag.find("<div class=\"static\">").unwrap();
+    let live_start = frag.find("<template class=\"live\">").unwrap();
+    let json_start = frag.find("<script type=\"application/json\">").unwrap();
+    let static_part = &frag[static_start..live_start];
+    let live_part = &frag[live_start..json_start];
+
+    // Static fallback places it inside `<details class="left-out inspector">`,
+    // never inside `<table class="lines static-lines">`.
+    let table_end = static_part.find("</table>").unwrap();
+    assert!(
+        !static_part[..table_end].contains("Aging"),
+        "unimplemented entry must not appear in the findings table"
+    );
+    let left_out_start = static_part
+        .find("<details class=\"left-out inspector\">")
+        .unwrap();
+    let left_out_part = &static_part[left_out_start..];
+    assert!(
+        left_out_part.contains("<div class=\"unchecked-pdk\"><h5>Unchecked by the PDK</h5>"),
+        "{left_out_part}"
+    );
+    assert!(
+        left_out_part
+            .contains("<dt>Aging</dt><dd>No <code>TDDB</code> or BTI model published</dd>"),
+        "{left_out_part}"
+    );
+
+    // Live template binds `unimplemented` inside `details.left-out.inspector`.
+    assert!(
+        live_part.contains("x-if=\"unimplemented.length &gt; 0\""),
+        "{live_part}"
+    );
+    assert!(
+        live_part.contains("x-for=\"u in unimplemented\""),
+        "{live_part}"
+    );
+
+    // Inline JSON carries `unimplemented`.
+    let raw_start = json_start + "<script type=\"application/json\">".len();
+    let raw_end = frag[raw_start..].find("</script>").unwrap() + raw_start;
+    let parsed: serde_json::Value = serde_json::from_str(&frag[raw_start..raw_end]).unwrap();
+    assert_eq!(parsed["unimplemented"][0]["key"], "aging");
+    assert_eq!(parsed["unimplemented"][0]["check"], "Aging");
+}

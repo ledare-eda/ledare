@@ -1,8 +1,11 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//framework_tests/private/sweeps/attribution:broken.bzl", "broken")
-load("//ledare:ledare.bzl", "rules_for_tests")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_pdk", "ledare_verification", "rules_for_tests")
+load("//ledare:pdk.bzl", "ledare_check", "ledare_check_tool")
+load("//ledare/pdk:answers.bzl", "ANSWERS")
 load("//LICENSES:lint.bzl", "license_check")
 
 # Sweeps of the inverter whose reports fail by stand-ins, to show how a
@@ -217,5 +220,247 @@ rules_for_tests.sweep(
         ("stand_in_single_other", "ngspice stopped: a stand-in for the failing spec check of single_other"),
     ]
 ]
+
+# Step 2 (docs/proposals/pdk_packages.md, "Acceptance"): the five --keep_going
+# cases of a sweep's attribution on a block's sign-off reports target:
+# 1. `run_fails`: one run's action fails (`drc` + `antenna`, one failing DRC
+#    run of `signoff_reports`), leaving every other entry's report intact;
+# 2. `misconfigured`: one check misconfigured (`voltages` reserving 768 MB),
+#    which `signoff_reports` turns into a `LedareSignoffFault` action in its
+#    own run's entry alone, leaving every other report intact;
+# 3. `pdk_fails`: a sweep whose PDK fails analysis (listing `voltages` without
+#    its pool), so `<sweep>_pdk_entry` fails to build, while its reader still
+#    builds and writes the table with each key named by itself;
+# 4. `status_sweep`'s `ok`: an entry of a key the PDK doesn't list
+#    (`diode_bias`) and one it lists as unimplemented (`high_voltage_wells`),
+#    each recording its status, not a report;
+# 5. `status_sweep`'s `own_fails`: a variant whose own target fails before any
+#    report builds, while its status entries (`diode_bias`,
+#    `high_voltage_wells`, `_runs`) build, recording one whole-variant error.
+
+ledare_verification(
+    name = "cell_verification",
+    bench = "cell.bench",
+    measurements = ["//ledare/spec/measurements/library:operating_point"],
+    parameters_message = "ledare.NoParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "cell.spec",
+    deps = ["//ledare:parameters_proto"],
+)
+
+sh_binary(
+    name = "failing_drc",
+    srcs = ["failing_drc.sh"],
+    tags = ["manual"],
+)
+
+ledare_check_tool(
+    name = "failing_drc_tool",
+    adapter = "//ledare/toolbox/signoff:drc_adapt",
+    adapter_mnemonic = "LedareDrcAdapt",
+    adapter_progress_message = "Adapting the DRC report of %{label}",
+    mnemonic = "LedareDrc",
+    program = ":failing_drc",
+    progress_message = "Checking the layout of %{label} by its PDK's DRC decks",
+    reads_cells = True,
+    shape = "drc",
+    tags = ["manual"],
+)
+
+ledare_check(
+    name = "failing_drc_entry",
+    key = "drc",
+    tags = ["manual"],
+    title = "DRC",
+    tool = ":failing_drc_tool",
+    unfinished = True,
+)
+
+ledare_check(
+    name = "failing_antenna_entry",
+    key = "antenna",
+    tags = ["manual"],
+    title = "Antenna",
+    tool = ":failing_drc_tool",
+    unfinished = True,
+)
+
+ledare_check_tool(
+    name = "greedy_voltages_tool",
+    answers_set = "voltages",
+    circuit_mode = True,
+    memory_mb = 768,
+    mnemonic = "LedareVoltagesReport",
+    program = "//ledare/toolbox/signoff:voltages_report",
+    progress_message = "Measuring the voltages across the devices of %{label}",
+    readings = "voltages",
+    reads_circuit = True,
+    reads_periods = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+ledare_check(
+    name = "misconfigured_voltages_entry",
+    key = "voltages",
+    opt_out = True,
+    opt_out_follows = "electromigration",
+    shortfall_uses_figure = True,
+    tags = ["manual"],
+    title = "Voltages",
+    tool = ":greedy_voltages_tool",
+)
+
+ledare_check(
+    name = "unimplemented_hvw_entry",
+    key = "high_voltage_wells",
+    tags = ["manual"],
+    title = "High-voltage wells",
+    unimplemented_reason = "no high-voltage well rule on this fixture PDK",
+)
+
+_GF180_ANSWERS = {
+    key: "//pdks/gf180mcuD:gf180mcuD_%s_answers" % key
+    for key in ANSWERS
+}
+
+_GF180_SIMULATOR_ESTIMATES = [
+    "//pdks/gf180mcuD:estimated_diffusion_stress",
+    "//pdks/gf180mcuD:estimated_resistor_mismatch",
+]
+
+_GF180_POOLS = [
+    "//pdks/gf180mcuD:electromigration_pool",
+    "//pdks/gf180mcuD:channel_pool",
+]
+
+_COMMON_HEALTHY_CHECKS = [
+    "//pdks/gf180mcuD:tap_distance",
+    "//pdks/gf180mcuD:well_bias",
+    "//pdks/gf180mcuD:electromigration",
+    "//pdks/gf180mcuD:resistor_currents",
+]
+
+[
+    ledare_pdk(
+        name = pdk_target,
+        answers = _GF180_ANSWERS,
+        cell_devices = "//pdks/gf180mcuD:gf180mcuD_cell_devices_binpb",
+        checks = checks,
+        descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+        estimates = _GF180_SIMULATOR_ESTIMATES,
+        extraction = "//pdks/gf180mcuD:extraction",
+        fill = "//pdks/gf180mcuD:fill",
+        guideline_matching_rules = [
+            "no MIM above",
+            "same contact positions",
+            "same well",
+        ],
+        installed = ["@gf180mcu//:gf180mcuD"],
+        layer_properties = ["//pdks/gf180mcuD:gf180mcuD_klayout_layer_files"],
+        lvs = "//pdks/gf180mcuD:lvs",
+        mismatch_models = "//pdks/gf180mcuD:gf180mcuD_mismatch_models",
+        model_bins = "//pdks/gf180mcuD:gf180mcuD_model_bins_binpb",
+        models = "//pdks/gf180mcuD:gf180mcuD_models",
+        pdk_name = "gf180mcuD",
+        pools = pools,
+        root = "@gf180mcu//:PDK_ROOT",
+        signoff = "//pdks/gf180mcuD:gf180mcuD_signoff_binpb",
+        tags = ["manual"],
+    )
+    for pdk_target, checks, pools in [
+        (
+            "failing_drc_pdk",
+            [
+                ":failing_drc_entry",
+                ":failing_antenna_entry",
+                "//pdks/gf180mcuD:voltages",
+            ] + _COMMON_HEALTHY_CHECKS,
+            _GF180_POOLS,
+        ),
+        (
+            "misconfigured_pdk",
+            [
+                "//pdks/gf180mcuD:drc",
+                "//pdks/gf180mcuD:antenna",
+                ":misconfigured_voltages_entry",
+            ] + _COMMON_HEALTHY_CHECKS,
+            _GF180_POOLS,
+        ),
+        (
+            "broken_pdk",
+            ["//pdks/gf180mcuD:voltages"],
+            [],
+        ),
+        (
+            "partial_list_pdk",
+            [
+                "//pdks/gf180mcuD:drc",
+                "//pdks/gf180mcuD:antenna",
+                "//pdks/gf180mcuD:voltages",
+                ":unimplemented_hvw_entry",
+            ] + _COMMON_HEALTHY_CHECKS,
+            _GF180_POOLS,
+        ),
+    ]
+]
+
+[
+    ledare_block(
+        name = block_name,
+        layout = "cell.stk",
+        parameters_files = {"gf180mcuD": "parameters.txtpb"},
+        parameters_message = "ledare.NoParameters",
+        pdks = {"gf180mcuD": ":" + pdk_target},
+        schematic = "cell.schi",
+        verification = ":cell_verification",
+    )
+    for block_name, pdk_target in [
+        ("failing_drc_cell", "failing_drc_pdk"),
+        ("misconfigured_cell", "misconfigured_pdk"),
+        ("broken_pdk_cell", "broken_pdk"),
+        ("partial_list_cell", "partial_list_pdk"),
+    ]
+]
+
+rules_for_tests.sweep(
+    name = "run_fails",
+    block = ":failing_drc_cell",
+    has_layout = True,
+    pdk = "gf180mcuD",
+    simulation_stages = 0,
+    variants = {"v": json.encode({})},
+)
+
+rules_for_tests.sweep(
+    name = "misconfigured",
+    block = ":misconfigured_cell",
+    has_layout = True,
+    pdk = "gf180mcuD",
+    simulation_stages = 0,
+    variants = {"v": json.encode({})},
+)
+
+rules_for_tests.sweep(
+    name = "pdk_fails",
+    block = ":broken_pdk_cell",
+    has_layout = True,
+    pdk = "gf180mcuD",
+    simulation_stages = 0,
+    variants = {"v": json.encode({})},
+)
+
+rules_for_tests.sweep(
+    name = "status_sweep",
+    block = ":partial_list_cell",
+    has_layout = True,
+    pdk = "gf180mcuD",
+    simulation_stages = 0,
+    variants = {
+        "ok": json.encode({}),
+        "own_fails": json.encode({"no_such_field": 1}),
+    },
+)
 
 license_check(name = "license_query")

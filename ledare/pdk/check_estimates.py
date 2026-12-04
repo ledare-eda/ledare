@@ -39,19 +39,30 @@ what this fills.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Generic, TypeVar
 
 from google.protobuf.descriptor import FieldDescriptor
 from google.protobuf.message import Message
 
-from ledare.pdk import estimated_figure_pb2, estimates
+from ledare.pdk import estimated_figure_pb2, estimates, list_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity import quantity
 
 _Answers = TypeVar("_Answers", bound=Message)
 _Estimate = TypeVar("_Estimate", bound=Message)
+
+# The `Signoff` catalogue hazards whose estimates the combined `signoff`
+# action fills (`ANSWERS["signoff"]` in answers.bzl).
+SIGNOFF_ANSWERS = (
+    "contact_coverage",
+    "mos_capacitor_area",
+    "redundant_cuts",
+    "speed_critical_fanout",
+    "tap_contacts",
+    "well_bias",
+)
 
 # The hazards by whose figures the rows draw (`Tech.tap_distance`,
 # `Tech.matched_enclosure`), which no estimate fills.
@@ -161,14 +172,25 @@ class Filled(Generic[_Answers]):
 
 def load(
     pdk: pdk_lib.Pdk,
-    listing: Mapping[str, tuple[str, str, tuple[str, ...], str]],
+    answers: Collection[str] | None,
     message: type[_Estimate],
+    *,
+    planned_only: bool = False,
+    pdk_list: list_pb2.PdkList | None = None,
 ) -> list[_Estimate]:
-    """`pdk`'s estimates of a check's figures that `listing`, a program's
-    generated listing (`estimates_listing_python`), gives, each a `message`,
-    from its library, which must be in the runfiles (`estimates.load`)."""
-    listed = estimates.listed(listing)
-    return estimates.load(pdk, sorted(listed), listed, message)
+    """`pdk`'s sign-off estimates from its `PdkList` whose `answers` hazard is
+    in `answers` (or all sign-off estimates when `answers` is `None`),
+    restricted to `plans` estimates when `planned_only` is True, each read as
+    `message` from its library in runfiles (`estimates.load`)."""
+    entries = estimates.list_of(pdk, pdk_list).estimates
+    names = sorted(
+        entry.name
+        for entry in entries
+        if entry.fills == list_pb2.ESTIMATE_FILLS_SIGNOFF
+        and (answers is None or entry.answers in answers)
+        and (not planned_only or entry.plans)
+    )
+    return estimates.load(pdk, names, message)
 
 
 def filled(answers: _Answers, estimated: Sequence[Message]) -> Filled[_Answers]:

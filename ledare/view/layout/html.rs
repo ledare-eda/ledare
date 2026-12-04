@@ -29,11 +29,13 @@ pub const CSS: &str = include_str!("layout_view.css");
 /// Alpine's self-contained build for a standalone page (`ledare/view/common/alpine`).
 pub const ALPINE: &str = view_common::html::ALPINE;
 
-/// Fragment options: optional explicit root id and height in CSS pixels.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// The layout view's root element id and height override.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Options {
     pub id: Option<String>,
-    pub height: u32,
+    /// Explicit height in CSS pixels. Otherwise standalone browser pages
+    /// fill the viewport, and inline views use [`crate::DEFAULT_HEIGHT`].
+    pub height: Option<u32>,
 }
 
 /// Default root id derived from `path` and a content `digest`.
@@ -215,7 +217,13 @@ fn chrome_template() -> Markup {
 /// Renders the self-contained layout view fragment with Declarative Shadow DOM
 /// style encapsulation and zero globals.
 #[must_use]
-pub fn fragment(json: &str, id: &str, probe_group: &str, options: &Options) -> String {
+pub fn fragment(
+    json: &str,
+    id: &str,
+    probe_group: &str,
+    height: u32,
+    fixed_height: bool,
+) -> String {
     let legend_html = concat!(
         "<span><svg viewBox=\"0 0 12 12\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"3.4\" fill=\"currentColor\"/></svg>anchored</span>",
         "<span><svg viewBox=\"0 0 12 12\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"3.4\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.2\"/><path d=\"M6 2.6 A3.4 3.4 0 0 0 6 9.4 Z\" fill=\"currentColor\"/></svg>slot</span>",
@@ -259,24 +267,26 @@ pub fn fragment(json: &str, id: &str, probe_group: &str, options: &Options) -> S
     // shadow tree from sequential Tab navigation in Chromium. Programmatic
     // focus for pointer clicks on the canvas targets `.shell` inside the shadow
     // root (`tabindex="-1"`), which keeps `ownsKeyEvent` scoping intact.
-    view_common::html::shadow_fragment_hosted(
+    view_common::html::shadow_fragment_hosted_with_light(
         id,
         "layout-view",
         probe_group,
-        &format!("display:block;height:{}px", options.height),
+        &format!("display:block;height:{height}px"),
         None,
+        fixed_height,
         CSS,
         shadow_body,
         json,
+        None,
         Some(SCRIPT),
     )
 }
 
-/// Wraps `fragment` in a standalone HTML5 page that embeds Alpine once after
-/// the fragment.
+/// A whole page with the fragment and Alpine. When `fill_viewport` is set,
+/// the view fills the browser viewport and retains its inline height in T3 Code.
 #[must_use]
-pub fn page(title: &str, fragment: &str) -> String {
-    view_common::html::page_with_alpine(title, fragment)
+pub fn page(title: &str, fragment: &str, fill_viewport: bool) -> String {
+    view_common::html::viewer_page(title, fragment, fill_viewport)
 }
 
 #[cfg(test)]

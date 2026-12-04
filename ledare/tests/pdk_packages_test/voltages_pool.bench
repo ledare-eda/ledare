@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+low_in = fixture(
+    ground = "vss",
+    elements = {
+        "DUT": dut(at = (18, 10)),
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "VA": vsource(q("0 V"), at = (4, 16)),
+    },
+    wires = [
+        wire("a", ["VA.p", "DUT.a"]),
+    ],
+    labels = [
+        label("a", at = (10, 10), side = "top"),
+        label("y", at = "DUT.y", side = "right"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VA.n"),
+        label("vss", at = "DUT.vss"),
+    ],
+    doc = "Minimal inverter bench holding the input at ground for the voltage check fixture.",
+)
+
+bench(
+    measurements = {
+        "supply": operating_point(low_in, currents = ["VDD"]),
+    },
+)

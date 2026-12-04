@@ -349,11 +349,12 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Arguments, S
             }
             options.id = Some(value.to_owned());
         } else if let Some(value) = argument.strip_prefix("--height=") {
-            options.height = value
+            let height = value
                 .parse()
                 .ok()
                 .filter(|&height| height > 0)
                 .ok_or_else(|| format!("--height={value}: a height is a positive integer"))?;
+            options.height = Some(height);
         } else {
             return Err(format!("{argument}: unknown argument"));
         }
@@ -956,8 +957,9 @@ pub fn render(
         .iter()
         .map(|(f, t)| (f.as_str(), t.as_str()))
         .collect();
+    let height = options.height.unwrap_or(html::DEFAULT_HEIGHT);
     let id = options.id.clone().unwrap_or_else(|| {
-        let height_bytes = options.height.to_le_bytes();
+        let height_bytes = height.to_le_bytes();
         let mut parts: Vec<&[u8]> = vec![
             inputs.scene,
             inputs.declarations,
@@ -1044,7 +1046,8 @@ pub fn render(
         &child_levels,
         &inputs.heading,
         &id,
-        options.height,
+        height,
+        options.height.is_some(),
     );
     if fragment {
         return Ok(view);
@@ -1057,7 +1060,7 @@ pub fn render(
             inputs.heading.title, inputs.heading.pdk
         )
     };
-    Ok(html::page(&title, &view))
+    Ok(html::page(&title, &view, options.height.is_none()))
 }
 
 /// The edges to deeper modules of a drawn module, none of an undrawn one.
@@ -1127,7 +1130,7 @@ mod tests {
         .unwrap();
         assert!(parsed.fragment);
         assert_eq!(parsed.options.id.as_deref(), Some("v"));
-        assert_eq!(parsed.options.height, 300);
+        assert_eq!(parsed.options.height, Some(300));
         assert_eq!(parsed.pdk, "sky130A");
         assert_eq!(parsed.probe_group.as_deref(), Some("//a:ota@sky130A"));
         assert!(parsed.children.is_empty());

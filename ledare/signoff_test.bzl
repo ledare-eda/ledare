@@ -1,0 +1,191 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""The arguments rule for a block's per-PDK sign-off test (`//ledare/signoff/judge`).
+
+Reads `LedareBlockInfo` and `LedareSignoffReportsInfo`, emits the judge's
+section-based arguments file (`ledare/signoff/judge/arguments.rs`), and gathers
+the PDK list, PDK manifest files, reports, DRC deck configurations, extracted
+exceptions, guideline declines, transient figures, and estimate reasons into
+runfiles.
+"""
+
+load(":block_info.bzl", "LedareBlockInfo", "check_process")
+load(":internal.bzl", "INTERNAL")
+load(":listing.bzl", "LINE_BREAKS")
+load(":runfiles.bzl", "rlocationpath")
+load(":signoff_reports.bzl", "LedareSignoffReportsInfo")
+
+visibility(INTERNAL)
+
+def _write_arguments_file(ctx, args):
+    """Writes `args` to `<label>.args`, one per line, refusing bad lines."""
+    for arg in args:
+        problem = None
+        breaks = [name for character, name in LINE_BREAKS.items() if character in arg]
+        if not arg:
+            problem = "is empty"
+        elif breaks:
+            problem = "is more than a line: it has %s" % breaks[0]
+        elif arg.startswith("@"):
+            problem = "the runner would read as the path of another file of arguments"
+        if problem:
+            fail("%s: a file of arguments, one a line, can't carry the argument %r, which %s" % (ctx.label, arg, problem))
+    out = ctx.actions.declare_file(ctx.label.name + ".args")
+    ctx.actions.write(out, "".join([arg + "\n" for arg in args]))
+    return out
+
+def _signoff_arguments_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    reports = ctx.attr.reports[LedareSignoffReportsInfo]
+    pdk = reports.pdk
+    check_process(info, pdk)
+    pdk_info = info.pdks[pdk]
+
+    args = [
+        "--pdk-list=" + rlocationpath(ctx, pdk_info.list),
+        "--block=" + info.block,
+    ]
+    files = [pdk_info.list]
+
+    if pdk_info.runfiles_manifest:
+        args.append("--pdk-manifest=" + rlocationpath(ctx, pdk_info.runfiles_manifest))
+        files.append(pdk_info.runfiles_manifest)
+        files.append(pdk_info.descriptor)
+        if pdk_info.signoff:
+            files.append(pdk_info.signoff)
+    if reports.circuit_only:
+        args.append("--circuit-only")
+
+    # Precompute per-target lookups once so entry iteration stays O(entries).
+    by_check = info.exceptions.get(pdk, {})
+    estimate_reasons = info.estimate_reasons.get(pdk, {})
+    signoff_estimates = estimate_reasons.get("signoff")
+    guideline_file = info.guideline_files.get(pdk)
+    transient_file = info.transient_figures_files.get(pdk)
+
+    # Deduplicate direct placed children once per target (not once per entry).
+    children = []
+    seen_children = {}
+    for found in info.children.values():
+        child = found.info
+        if child.block not in seen_children:
+            seen_children[child.block] = True
+            children.append(child)
+
+    # Map each reader key to the sorted sign-off estimates it owns on this PDK,
+    # so the judge routes shared `estimates_signoff.binpb` declines/overrides
+    # strictly to their owning entries independent of `--test_filter` or list order.
+    owners_by_reader = {}
+    for est in sorted(pdk_info.estimates, key = lambda e: e.name):
+        if est.fills == "signoff":
+            for reader in est.readers:
+                owners_by_reader.setdefault(reader, []).append(est.name)
+
+    # Secondary SignoffReport for DRC package guidelines, where the PDK lists
+    # a sign-off tool; the DRC judge fails a G13 judgment that needs it where
+    # the list names none.
+    signoff_run = reports.families.get("signoff")
+
+    used_signoff_estimates = False
+
+    for entry in pdk_info.checks:
+        if entry.kind != "tool":
+            continue
+        key = entry.key
+        report_entry = reports.entries.get(key)
+        run = report_entry.run if report_entry else None
+        shape = entry.tool.shape
+
+        if not run:
+            # In circuit-only mode, layout-only sign-off entries that own
+            # estimates in the shared `estimates_signoff.binpb` still declare
+            # ownership (without `--report`) so the judge does not misattribute
+            # their declines to a circuit-mode entry.
+            if reports.circuit_only and shape == "signoff" and signoff_estimates and key in owners_by_reader:
+                args.append("--entry=" + key)
+                args.append("--estimates=%s|%s" % (pdk, rlocationpath(ctx, signoff_estimates)))
+                for est_name in owners_by_reader[key]:
+                    args.append("--owns-estimate=" + est_name)
+                used_signoff_estimates = True
+            continue
+
+        args.append("--entry=" + key)
+        args.append("--report=" + rlocationpath(ctx, run.report))
+        files.append(run.report)
+
+        if shape == "drc":
+            if run.files:
+                args.append("--files=" + rlocationpath(ctx, run.files))
+                files.append(run.files)
+            for cfg in run.config.to_list():
+                args.append("--config=" + rlocationpath(ctx, cfg))
+                files.append(cfg)
+            listed_file = by_check.get(key)
+            if listed_file:
+                args.append("--listed=%s|%s" % (key, rlocationpath(ctx, listed_file)))
+                files.append(listed_file)
+            if key == "drc":
+                if guideline_file:
+                    args.append("--listed-guidelines=" + rlocationpath(ctx, guideline_file))
+                    files.append(guideline_file)
+                if signoff_run:
+                    args.append("--signoff-report=" + rlocationpath(ctx, signoff_run.report))
+                    files.append(signoff_run.report)
+        elif shape == "signoff":
+            listed_file = by_check.get(key)
+            if listed_file:
+                args.append("--listed=%s|%s" % (key, rlocationpath(ctx, listed_file)))
+                files.append(listed_file)
+            if signoff_estimates and key in owners_by_reader:
+                args.append("--estimates=%s|%s" % (pdk, rlocationpath(ctx, signoff_estimates)))
+                for est_name in owners_by_reader[key]:
+                    args.append("--owns-estimate=" + est_name)
+                used_signoff_estimates = True
+        elif shape == "pool_check":
+            if run.family != key:
+                args.append("--pool-check=" + run.family)
+            listed_file = by_check.get(key)
+            if listed_file:
+                args.append("--listed=%s|%s" % (key, rlocationpath(ctx, listed_file)))
+                files.append(listed_file)
+            if entry.tool.reads_children:
+                for child in children:
+                    child_file = child.exceptions.get(pdk, {}).get(key)
+                    if child_file:
+                        args.append("--listed-child=%s|%s|%s" % (child.block, key, rlocationpath(ctx, child_file)))
+                        files.append(child_file)
+            pool_owners = owners_by_reader.get(key) or owners_by_reader.get(run.family)
+            if signoff_estimates and pool_owners:
+                args.append("--estimates=%s|%s" % (pdk, rlocationpath(ctx, signoff_estimates)))
+                for est_name in pool_owners:
+                    args.append("--owns-estimate=" + est_name)
+                used_signoff_estimates = True
+            if run.family == "voltages" and transient_file:
+                args.append("--transient-figures=" + rlocationpath(ctx, transient_file))
+                files.append(transient_file)
+
+    if used_signoff_estimates:
+        files.append(signoff_estimates)
+
+    out = _write_arguments_file(ctx, args)
+    files.append(out)
+    return [DefaultInfo(
+        files = depset([out]),
+        runfiles = ctx.runfiles(transitive_files = depset(files)),
+    )]
+
+# The sign-off judge's arguments (`//ledare/signoff/judge`), a file of them,
+# one per line, read as `@<rlocation>`: the PDK's compiled `PdkList`, the block
+# label, the PDK manifest, `--circuit-only` when judging a circuit-only run,
+# and one `--entry=<key>` section per listed tool entry with its report, config,
+# extracted exceptions, child exceptions, guideline declines, transient figures,
+# and estimate reasons.
+signoff_arguments = rule(
+    implementation = _signoff_arguments_impl,
+    attrs = {
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # The block's `name_<pdk>_signoff_reports` or `name_<pdk>_circuit_signoff_reports`.
+        "reports": attr.label(mandatory = True, providers = [LedareSignoffReportsInfo]),
+    },
+)

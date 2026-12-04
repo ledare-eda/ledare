@@ -162,7 +162,6 @@ py_library(
         "//ledare/pdk",
         "//ledare/pdk:check_estimates",
         "//ledare/pdk:estimates_py_pb2",
-        "//ledare/pdk:poly_currents_estimates_listed",
         "//ledare/pdk:signoff",
         "//ledare/pdk:signoff_answers_py_pb2",
         "//ledare/pdk:signoff_py_pb2",
@@ -182,7 +181,6 @@ py_library(
         "//ledare/pdk",
         "//ledare/pdk:check_estimates",
         "//ledare/pdk:estimates_py_pb2",
-        "//ledare/pdk:narrow_poly_estimates_listed",
     ],
 )
 

@@ -272,11 +272,36 @@ def _check_arguments_test_impl(ctx):
     writes = [action for action in analysistest.target_actions(env) if action.mnemonic == "FileWrite"]
     asserts.equals(env, 1, len(writes))
     arguments = [ctx.expand_location(argument, ctx.attr.data) for argument in ctx.attr.arguments] if ctx.attr.data else ctx.attr.arguments
-    asserts.equals(env, arguments, writes[0].content.splitlines())
+    actual = writes[0].content.splitlines()
+    if ctx.attr.entries:
+        global_lines = []
+        sections = {}
+        current = None
+        for line in actual:
+            if line.startswith("--entry="):
+                current = line[len("--entry="):]
+                asserts.false(env, current in sections, "%s repeats --entry=%s" % (target.label, current))
+                sections[current] = [line]
+            elif current == None:
+                global_lines.append(line)
+            else:
+                sections[current].append(line)
+        if ctx.attr.global_arguments:
+            expected_global = [ctx.expand_location(argument, ctx.attr.data) for argument in ctx.attr.global_arguments] if ctx.attr.data else ctx.attr.global_arguments
+            asserts.equals(env, expected_global, global_lines)
+        selected = []
+        for key in ctx.attr.entries:
+            asserts.true(env, key in sections, "%s has --entry=%s (got %s)" % (target.label, key, sorted(sections)))
+            selected.extend(sections.get(key, []))
+        asserts.equals(env, arguments, selected)
+        checked_args = (global_lines if ctx.attr.global_arguments else []) + arguments
+    else:
+        asserts.equals(env, arguments, actual)
+        checked_args = arguments
 
     # The test gets every file that its arguments name.
     runfiles = {rlocationpath(ctx, file): True for file in target[DefaultInfo].default_runfiles.files.to_list()}
-    for argument in arguments:
+    for argument in checked_args:
         flag, _, value = argument.partition("=")
         if flag in ctx.attr.files:
             for path in _named_files(flag, value):
@@ -284,15 +309,19 @@ def _check_arguments_test_impl(ctx):
     return analysistest.end(env)
 
 # Tests that `target_under_test`, the `<check>_arguments` of a check of a
-# layout (DRC, LVS, symmetry, matching, the golden) or of a sweep, writes
-# `arguments`, one a line, and has the files that its arguments of
-# `files`, flags, name in its runfiles.
+# layout (sign-off, LVS, symmetry, matching, the golden) or of a sweep, writes
+# `arguments`, one a line, and has the files that its arguments of `files`,
+# flags, name in its runfiles. When `entries` is non-empty, checks the
+# `--entry=<key>` sections named in `entries` (and `global_arguments`, when
+# non-empty, against the lines before the first `--entry=`).
 check_arguments_test = analysistest.make(
     _check_arguments_test_impl,
     attrs = {
         "arguments": attr.string_list(mandatory = True),
         "data": attr.label_list(allow_files = True),
+        "entries": attr.string_list(),
         "files": attr.string_list(mandatory = True),
+        "global_arguments": attr.string_list(),
     },
 )
 

@@ -103,7 +103,7 @@ LedareCircuitInfo = provider(
     doc = """A block's circuit on a process from its schematic alone, as
 `name_<pdk>_schematic_circuit` writes it, which the checks of a sweep that
 draws no layout (`ledare_sweep`'s `layout = False`) read in the place of
-LedareLayoutInfo's `circuit`: the circuit's sign-off (`circuit_signoff`) and
+LedareLayoutInfo's `circuit`: the circuit's sign-off (a run of `signoff_reports` of a circuit) and
 the electromigration check's pool, its readings and the checks beside it
 that read no cells (proposals/done/bazel_sweeps.md, the lead's decision 11).
 Its fields are LedareLayoutInfo's of the same names, so that what reads a
@@ -1116,12 +1116,26 @@ def _drawing_lines(ctx, arguments, outputs, inputs, plan, levels):
     ]
     return struct(manifest = manifest, files = files)
 
+def _require_layout_tool(ctx, pdk_info, kind):
+    """Returns `pdk_info`'s layout tool of `kind`, failing at analysis if unset."""
+    tool = getattr(pdk_info, kind)
+    if tool == None:
+        fail("%s: PDK %s (%s) names no %s layout tool; set `%s` on `ledare_pdk`" % (
+            ctx.label,
+            pdk_info.name,
+            pdk_info.label,
+            kind,
+            kind,
+        ))
+    return tool
+
 def _block_layout_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     pdk = ctx.attr.pdk
     check_process(info, pdk)
     check_layout(info)
     pdk_info = info.pdks[pdk]
+    fill_tool = _require_layout_tool(ctx, pdk_info, "fill")
     descriptor = pdk_info.descriptor
     parameters_file = info.parameters_files[pdk]
 
@@ -1160,9 +1174,9 @@ def _block_layout_impl(ctx):
     # against across the axis alone (fill_mirrored.proto), consumed only by
     # sign-off so a failure there never blocks the filled GDS.
     fill_removed = ctx.actions.declare_file(ctx.outputs.gds.basename.removesuffix(".gds") + "_fill_removed.binpb")
-    _fill(ctx, pdk_info, drawn, fill_removed)
+    _fill(ctx, pdk_info, fill_tool, drawn, fill_removed)
     fill_mirrored = ctx.actions.declare_file(ctx.outputs.gds.basename.removesuffix(".gds") + "_fill_mirrored.binpb")
-    _fill_mirrored(ctx, pdk_info, drawn, fill_mirrored)
+    _fill_mirrored(ctx, pdk_info, fill_tool, drawn, fill_mirrored)
     return [
         # In the runfiles of what has it in its `data`, as a genrule's
         # outputs are.
@@ -1264,20 +1278,20 @@ def _reference_netlist(ctx, descriptor, drawn_circuit):
         progress_message = "Writing the netlist that LVS compares the layout of %{label} with",
     )
 
-def _fill(ctx, pdk_info, drawn, fill_removed):
+def _fill(ctx, pdk_info, fill_tool, drawn, fill_removed):
     """The action that fills the drawn layout with the PDK's fill.
 
     It writes the filled GDS and, beside it, `fill_removed`: what the fill
     left out of each placement of a block's fill under the metal that its
     placers draw over it (ledare/layout/fill/fill_removed.proto).
     """
-    klayout = ctx.attr._klayout[DefaultInfo].files_to_run
-    magic = ctx.attr._magic[DefaultInfo].files_to_run
+    klayout = fill_tool.tools["klayout"]
+    magic = fill_tool.tools["magic"]
     direct_inputs = [drawn, ctx.outputs.cells, ctx.outputs.circuit, pdk_info.manifest, pdk_info.descriptor]
     if pdk_info.root != None:
         direct_inputs.append(pdk_info.root)
     ctx.actions.run(
-        executable = ctx.attr._fill[DefaultInfo].files_to_run,
+        executable = fill_tool.program,
         tools = [klayout, magic],
         arguments = [
             "--drawn=" + drawn.path,
@@ -1289,14 +1303,14 @@ def _fill(ctx, pdk_info, drawn, fill_removed):
             "--gds=" + ctx.outputs.gds.path,
             "--removed=" + fill_removed.path,
         ],
-        inputs = depset(direct_inputs, transitive = [pdk_info.fill_files]),
+        inputs = depset(direct_inputs, transitive = [fill_tool.files]),
         outputs = [ctx.outputs.gds, fill_removed],
         use_default_shell_env = True,
-        mnemonic = "LedareFill",
-        progress_message = "Filling the layout of %{label} with its PDK's fill",
+        mnemonic = fill_tool.mnemonic,
+        progress_message = fill_tool.progress_message or "Filling the layout of %{label} with its PDK's fill",
     )
 
-def _fill_mirrored(ctx, pdk_info, drawn, fill_mirrored):
+def _fill_mirrored(ctx, pdk_info, fill_tool, drawn, fill_mirrored):
     """Counts the top cell's own fill when mirrored across the middle.
 
     Runs in its own action (`LedareFillMirrored`), separate from `_fill` and
@@ -1307,13 +1321,13 @@ def _fill_mirrored(ctx, pdk_info, drawn, fill_mirrored):
     sign-off). For layouts whose top cell doesn't mirror fill across the
     middle, writes an empty record without running any generator.
     """
-    klayout = ctx.attr._klayout[DefaultInfo].files_to_run
-    magic = ctx.attr._magic[DefaultInfo].files_to_run
+    klayout = fill_tool.tools["klayout"]
+    magic = fill_tool.tools["magic"]
     direct_inputs = [drawn, ctx.outputs.gds, ctx.outputs.cells, ctx.outputs.circuit, pdk_info.manifest, pdk_info.descriptor]
     if pdk_info.root != None:
         direct_inputs.append(pdk_info.root)
     ctx.actions.run(
-        executable = ctx.attr._fill_mirrored[DefaultInfo].files_to_run,
+        executable = fill_tool.mirrored_program,
         tools = [klayout, magic],
         arguments = [
             "--drawn=" + drawn.path,
@@ -1325,11 +1339,11 @@ def _fill_mirrored(ctx, pdk_info, drawn, fill_mirrored):
             "--magic=" + magic.executable.path,
             "--mirrored=" + fill_mirrored.path,
         ],
-        inputs = depset(direct_inputs, transitive = [pdk_info.fill_files]),
+        inputs = depset(direct_inputs, transitive = [fill_tool.files]),
         outputs = [fill_mirrored],
         use_default_shell_env = True,
-        mnemonic = "LedareFillMirrored",
-        progress_message = "Counting mirrored-across-middle fill of %{label}",
+        mnemonic = fill_tool.mirrored_mnemonic,
+        progress_message = fill_tool.mirrored_progress_message or "Counting mirrored-across-middle fill of %{label}",
     )
 
 # The layout of `block` on `pdk`, `name_<pdk>_layout`, drawn at its
@@ -1370,10 +1384,6 @@ block_layout = rule(
         # from a stick diagram or a procedural layout (_stick_actions,
         # _script_actions).
         "_draw": attr.label(default = "//ledare/layout/draw:draw", executable = True, cfg = "exec"),
-        "_fill": attr.label(default = "//ledare/layout/fill:fill_program", executable = True, cfg = "exec"),
-        "_fill_mirrored": attr.label(default = "//ledare/layout/fill:fill_mirrored_program", executable = True, cfg = "exec"),
-        "_klayout": attr.label(default = "//third_party/klayout:strmrun", executable = True, cfg = "exec"),
-        "_magic": attr.label(default = "//third_party/magic", executable = True, cfg = "exec"),
         # Stick's programs and the actions' own (_stick_actions).
         "_pdk_descriptors": attr.label(default = "//ledare/layout/stick/frontend:pdk_descriptors", allow_single_file = True),
         "_place_rows": attr.label(default = "//ledare/layout/rows:place_rows", executable = True, cfg = "exec"),
@@ -1391,19 +1401,35 @@ block_layout = rule(
     },
 )
 
-def _layout_drc_impl(ctx):
-    layout = ctx.attr.layout[LedareLayoutInfo]
-    report = ctx.outputs.report
-    files = ctx.actions.declare_directory(ctx.attr.files)
+def drc_actions(ctx, layout, name, report, files, runner, adapter, mnemonic, progress_message, adapter_mnemonic, adapter_progress_message, memory = 512):
+    """Declares DRC of a layout: the DRC package's run and its adapting.
 
-    # The run of the decks, the DRC package's own (`//third_party/drc:check`), its top the
-    # GDS's one; its report and its native databases, as the package names
-    # them, which the adapting step reads.
-    run = ctx.actions.declare_file(ctx.label.name + "_run.binpb")
-    run_files = ctx.actions.declare_directory(ctx.label.name + "_run_files")
+    Two actions. The run of the decks, its top the GDS's one, writes the package's report
+    and its native databases, `<name>_run.binpb` and `<name>_run_files`,
+    which the adapting step reads with the cells, writing Ledare's report,
+    `report`, and the decks' files as Ledare names them, `files`. The run
+    reads no tool's configuration: what a deck's rules mean is its judge's.
+
+    Args:
+      ctx: The rule's context.
+      layout: The layout's LedareLayoutInfo, of which the run reads its
+        process, `pdk`, and its GDS, and the adapting its cells.
+      name: The run's outputs' prefix in the package.
+      report: The File of Ledare's DrcReport.
+      files: The directory File of the decks' files as Ledare names them.
+      runner: The DRC package's check, a FilesToRunProvider.
+      adapter: Ledare's adapter, a FilesToRunProvider.
+      mnemonic: The run's mnemonic.
+      progress_message: The run's progress message.
+      adapter_mnemonic: The adapting's mnemonic.
+      adapter_progress_message: The adapting's progress message.
+      memory: What the run reserves, in MB (`single_cpu_action`).
+    """
+    run = ctx.actions.declare_file(name + "_run.binpb")
+    run_files = ctx.actions.declare_directory(name + "_run_files")
     single_cpu_action(
         ctx,
-        runner = ctx.attr._check[DefaultInfo].files_to_run,
+        runner = runner,
         args = [
             "--pdk=" + layout.pdk,
             "--gds=" + layout.gds.path,
@@ -1413,16 +1439,15 @@ def _layout_drc_impl(ctx):
         inputs = [layout.gds],
         outputs = [run, run_files],
         use_default_shell_env = True,
-        mnemonic = "LedareDrc",
-        progress_message = "Checking the layout of %{label} by its PDK's DRC decks",
+        mnemonic = mnemonic,
+        progress_message = progress_message,
+        memory = memory,
     )
 
-    # The run's report adapted for Ledare, with the cells, and its native
-    # databases published in Ledare's names (drc_adapt, adapter.rs): an edit
-    # of the adapter reruns this step alone.
+    # An edit of the adapter (drc_adapt, adapter.rs) reruns this step alone.
     single_cpu_action(
         ctx,
-        runner = ctx.attr._adapt[DefaultInfo].files_to_run,
+        runner = adapter,
         args = [
             "--report=" + run.path,
             "--cells=" + layout.cells.path,
@@ -1432,8 +1457,26 @@ def _layout_drc_impl(ctx):
         ],
         inputs = [run, run_files, layout.cells],
         outputs = [report, files],
-        mnemonic = "LedareDrcAdapt",
-        progress_message = "Adapting the DRC report of %{label}",
+        mnemonic = adapter_mnemonic,
+        progress_message = adapter_progress_message,
+    )
+
+def _layout_drc_impl(ctx):
+    layout = ctx.attr.layout[LedareLayoutInfo]
+    report = ctx.outputs.report
+    files = ctx.actions.declare_directory(ctx.attr.files)
+    drc_actions(
+        ctx,
+        layout,
+        ctx.label.name,
+        report,
+        files,
+        runner = ctx.attr._check[DefaultInfo].files_to_run,
+        adapter = ctx.attr._adapt[DefaultInfo].files_to_run,
+        mnemonic = "LedareDrc",
+        progress_message = "Checking the layout of %{label} by its PDK's DRC decks",
+        adapter_mnemonic = "LedareDrcAdapt",
+        adapter_progress_message = "Adapting the DRC report of %{label}",
     )
     return [
         DefaultInfo(
@@ -1443,12 +1486,14 @@ def _layout_drc_impl(ctx):
         LedareDrcInfo(files = files, report = report),
     ]
 
-# DRC of a layout with the decks that drc configures,
-# `name_<pdk>_drc_report`: two build actions, the DRC package's run of its
-# decks (`//third_party/drc:check`), and the adapting of its report for Ledare
-# (ledare/signoff/drc's `drc_adapt`), which writes the report whether or not
-# the layout passes; the run fails, with the decks' logs, where a deck does.
-# The DRC test reads the report, and so can any other target. On one CPU, as
+# DRC of a layout that no block draws, a test's fixture's
+# (ledare/signoff/drc's `variants_fixture_layout`), with the decks that drc
+# configures: DRC's two actions (`drc_actions`), the DRC package's run of its
+# decks (`//third_party/drc:check`), and the adapting of its report for
+# Ledare (ledare/signoff/drc's `drc_adapt`), which writes the report whether
+# or not the layout passes; the run fails, with the decks' logs, where a deck
+# does. A block's DRC is a run of its sign-off reports (`signoff_reports`,
+# ledare/signoff_reports.bzl), of the same two actions. On one CPU, as
 # Ledare's actions are, KLayout's deck on one thread. The run's tools carry
 # the files of the PDKs that they read, every PDK's, as LVS's do.
 layout_drc = rule(
@@ -1457,7 +1502,7 @@ layout_drc = rule(
         # The name of the directory of what it keeps of the decks' files, in
         # the package.
         "files": attr.string(mandatory = True),
-        # The layout's `name_<pdk>_layout`.
+        # The layout's LedareLayoutInfo.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
         "report": attr.output(mandatory = True),
         "_adapt": attr.label(default = "//ledare/signoff/drc:drc_adapt", executable = True, cfg = "exec"),
@@ -1465,108 +1510,19 @@ layout_drc = rule(
     },
 )
 
-def _layout_signoff_impl(ctx):
-    layout = ctx.attr.layout[LedareLayoutInfo]
-    pdk_info = layout.pdk_info
-    answers = pdk_info.answers["signoff"]
-    report = ctx.outputs.report
-
-    # What the fill left out of the blocks' fill, and the counts where the
-    # layout's fill is mirrored across the middle, which the report lists.
-    fill_removed = getattr(layout, "fill_removed", None)
-    removed = [fill_removed] if fill_removed else []
-    fill_mirrored = getattr(layout, "fill_mirrored", None)
-    mirrored = [fill_mirrored] if fill_mirrored else []
-    bins = [pdk_info.model_bins] if pdk_info.model_bins != None else []
-    single_cpu_action(
-        ctx,
-        runner = ctx.attr._signoff[DefaultInfo].files_to_run,
-        args = [
-            "report",
-            "--cells=" + layout.cells.path,
-            "--circuit=" + layout.circuit.path,
-            "--pdk-manifest=" + pdk_info.manifest.path,
-            "--answers=" + answers.path,
-            "--report=" + report.path,
-        ] + ["--fill_removed=" + f.path for f in removed] + ["--fill_mirrored=" + f.path for f in mirrored],
-        inputs = [layout.cells, layout.circuit, answers, pdk_info.manifest, pdk_info.descriptor] + bins + removed + mirrored,
-        outputs = [report],
-        mnemonic = "LedareSignoff",
-        progress_message = "Checking the cells of %{label} for what sign-off checks",
-    )
-    return [DefaultInfo(files = depset([report]), data_runfiles = ctx.runfiles(files = [report]))]
-
-# The sign-off report of a layout, `name_<pdk>_signoff_report` (`report`, the
-# program ledare/signoff/program): the checks of the hazards of the PDK's
-# catalogue that read the cells and the circuit that the layout action drew,
-# the tap distance and the well bias, as a build action, which writes its
-# SignoffReport whether or not the layout passes, without what the block
-# lists, which the test, `name_<pdk>_signoff`, reads; and the placements whose
-# fill gave way under their placers' metal, of the fill's record beside the
-# GDS, which the sign-off table lists. The action passes the PDK's manifest,
-# descriptor, model bins and answers file (`PdkInfo.answers["signoff"]`).
-layout_signoff = rule(
-    implementation = _layout_signoff_impl,
-    attrs = {
-        # The layout's `name_<pdk>_layout`.
-        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
-        "report": attr.output(mandatory = True),
-        "_signoff": attr.label(default = "//ledare/signoff:report", executable = True, cfg = "exec"),
-    },
-)
-
-def _circuit_signoff_impl(ctx):
-    circuit = ctx.attr.circuit[LedareCircuitInfo]
-    pdk_info = circuit.pdk_info
-    answers = pdk_info.answers["signoff"]
-    report = ctx.actions.declare_file(ctx.label.name + ".binpb")
-    bins = [pdk_info.model_bins] if pdk_info.model_bins != None else []
-    single_cpu_action(
-        ctx,
-        runner = ctx.attr._signoff[DefaultInfo].files_to_run,
-        args = [
-            "circuit",
-            "--circuit=" + circuit.circuit.path,
-            "--pdk-manifest=" + pdk_info.manifest.path,
-            "--answers=" + answers.path,
-            "--report=" + report.path,
-        ],
-        inputs = [circuit.circuit, answers, pdk_info.manifest, pdk_info.descriptor] + bins,
-        outputs = [report],
-        mnemonic = "LedareCircuitSignoff",
-        progress_message = "Checking the circuit of %{label} for what sign-off checks without a layout",
-    )
-    return [DefaultInfo(files = depset([report]), data_runfiles = ctx.runfiles(files = [report]))]
-
-# The sign-off report of a circuit alone, `<name>.binpb` (`circuit` of the
-# program ledare/signoff/program, as `layout_signoff` runs its `report`): the
-# checks of the hazards of the PDK's catalogue that read the circuit alone,
-# the well bias, the device sizes, the MOS capacitors' gate area and the
-# speed-critical fanout, with every other hazard that the PDK answers as
-# unchecked, of a sweep's variant that draws no layout (`ledare_sweep`'s
-# `layout = False`), as an in-process `schematic_only` sweep's
-# `circuit_signoff` measures it (ledare/sweep/sweep.py).
-circuit_signoff = rule(
-    implementation = _circuit_signoff_impl,
-    attrs = {
-        # The block's `name_<pdk>_schematic_circuit`.
-        "circuit": attr.label(mandatory = True, providers = [LedareCircuitInfo]),
-        "_signoff": attr.label(default = "//ledare/signoff:report", executable = True, cfg = "exec"),
-    },
-)
-
 def _layout_lvs_impl(ctx):
     layout = ctx.attr.layout[LedareLayoutInfo]
     pdk_info = layout.pdk_info
-    magic = ctx.attr._magic[DefaultInfo].files_to_run
-    netgen = ctx.attr._netgen[DefaultInfo].files_to_run
+    lvs_tool = _require_layout_tool(ctx, pdk_info, "lvs")
+    magic = lvs_tool.tools["magic"]
+    netgen = lvs_tool.tools["netgen"]
     report = ctx.outputs.report
     netgen_report = ctx.outputs.netgen_report
     direct_inputs = [layout.gds, layout.spice, pdk_info.manifest, pdk_info.descriptor]
     if pdk_info.root != None:
         direct_inputs.append(pdk_info.root)
     ctx.actions.run(
-        executable = ctx.attr._lvs[DefaultInfo].files_to_run,
+        executable = lvs_tool.program,
         tools = [magic, netgen],
         arguments = [
             "report",
@@ -1578,11 +1534,11 @@ def _layout_lvs_impl(ctx):
             "--report=" + report.path,
             "--netgen_report=" + netgen_report.path,
         ],
-        inputs = depset(direct_inputs, transitive = [pdk_info.physical_verification]),
+        inputs = depset(direct_inputs, transitive = [lvs_tool.files]),
         outputs = [report, netgen_report],
         use_default_shell_env = True,
-        mnemonic = "LedareLvs",
-        progress_message = "Comparing the layout of %{label} with its schematic",
+        mnemonic = lvs_tool.mnemonic,
+        progress_message = lvs_tool.progress_message or "Comparing the layout of %{label} with its schematic",
     )
     return [
         DefaultInfo(
@@ -1592,10 +1548,9 @@ def _layout_lvs_impl(ctx):
         LedareLvsInfo(netgen_report = netgen_report, report = report),
     ]
 
-# LVS of a layout against its schematic, `name_<pdk>_lvs_report` (LVS's
-# program, ledare/signoff/lvs/lvs_main.rs): a build action rather than a
-# test, so that the spec check after layout can depend on its report. The
-# action passes the PDK's manifest, descriptor and physical-verification files.
+# LVS of a layout against its schematic, `name_<pdk>_lvs_report`, running the
+# PDK's `lvs` layout tool (`PdkInfo.lvs`) as a build action rather than a test,
+# so that the spec check after layout can depend on its report.
 layout_lvs = rule(
     implementation = _layout_lvs_impl,
     attrs = {
@@ -1603,22 +1558,20 @@ layout_lvs = rule(
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
         "netgen_report": attr.output(mandatory = True),
         "report": attr.output(mandatory = True),
-        "_lvs": attr.label(default = "//ledare/signoff/lvs:lvs_program", executable = True, cfg = "exec"),
-        "_magic": attr.label(default = "//third_party/magic", executable = True, cfg = "exec"),
-        "_netgen": attr.label(default = "//tools/netgen", executable = True, cfg = "exec"),
     },
 )
 
 def _layout_extraction_impl(ctx):
     layout = ctx.attr.layout[LedareLayoutInfo]
     pdk_info = layout.pdk_info
-    magic = ctx.attr._magic[DefaultInfo].files_to_run
+    extraction_tool = _require_layout_tool(ctx, pdk_info, "extraction")
+    magic = extraction_tool.tools["magic"]
     extracted = ctx.outputs.extracted
     direct_inputs = [layout.gds, layout.cells, layout.circuit, pdk_info.manifest, pdk_info.descriptor]
     if pdk_info.root != None:
         direct_inputs.append(pdk_info.root)
     ctx.actions.run(
-        executable = ctx.attr._extract[DefaultInfo].files_to_run,
+        executable = extraction_tool.program,
         tools = [magic],
         arguments = [
             "--gds=" + layout.gds.path,
@@ -1628,11 +1581,11 @@ def _layout_extraction_impl(ctx):
             "--magic=" + magic.executable.path,
             "--out=" + extracted.path,
         ],
-        inputs = depset(direct_inputs, transitive = [pdk_info.physical_verification]),
+        inputs = depset(direct_inputs, transitive = [extraction_tool.files]),
         outputs = [extracted],
         use_default_shell_env = True,
-        mnemonic = "LedareExtract",
-        progress_message = "Extracting the layout of %{label}",
+        mnemonic = extraction_tool.mnemonic,
+        progress_message = extraction_tool.progress_message or "Extracting the layout of %{label}",
     )
     return [
         DefaultInfo(files = depset([extracted]), data_runfiles = ctx.runfiles(files = [extracted])),
@@ -1640,22 +1593,16 @@ def _layout_extraction_impl(ctx):
     ]
 
 # The netlist extracted from a layout, with parasitic capacitances and wire
-# resistance, and with the schematic's net names, `name_<pdk>_extraction`
-# (the extraction's program, ledare/layout/extraction/extract_main.rs), as
-# LedareExtractionInfo with the layout that it is of. It runs at the same
-# time as LVS.
+# resistance, and with the schematic's net names, `name_<pdk>_extraction`,
+# running the PDK's `extraction` layout tool (`PdkInfo.extraction`) as
+# LedareExtractionInfo with the layout that it is of. It runs at the same time
+# as LVS.
 layout_extraction = rule(
     implementation = _layout_extraction_impl,
     attrs = {
         "extracted": attr.output(mandatory = True),
         # The layout's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
-        "_extract": attr.label(
-            default = "//ledare/layout/extraction:extract_program",
-            executable = True,
-            cfg = "exec",
-        ),
-        "_magic": attr.label(default = "//third_party/magic", executable = True, cfg = "exec"),
     },
 )
 

@@ -80,10 +80,11 @@ class WidthsRecordTest(unittest.TestCase):
         """The sign-off checks of its cell and circuit, and those that read
         the electromigration check's pool beside it, from the simulations
         that the variant's electromigration check's pool ran; the
-        high-voltage wells unchecked, as GF180MCU marks them by their
-        devices, and the current that a PDK prefers in a resistor, as it
-        states none. The matched cuts are checked, though the inverter has
-        no matched device."""
+        high-voltage wells, as GF180MCU marks them by their devices, and
+        the current that a PDK prefers in a resistor, as it states none,
+        which gf180mcuD lists as unimplemented: each its status, which its
+        entry carries into its field, no report. The matched cuts are
+        checked, though the inverter has no matched device."""
         wide = self.wide
         self.assertEqual(list(wide.signoff.errors), [])
         self.assertIn("tap_distance", wide.signoff.checked)
@@ -93,13 +94,15 @@ class WidthsRecordTest(unittest.TestCase):
         self.assertEqual(list(wide.voltages.activities), ["cycling"])
         self.assertEqual(wide.voltages.conditions, wide.electromigration.conditions)
         self.assertEqual(wide.resistor_currents.error, "")
-        self.assertIn(
-            "gf180mcuD answers it unchecked", wide.high_voltage_wells.unchecked
-        )
-        self.assertIn(
-            "gf180mcuD answers it unchecked",
-            wide.preferred_resistor_currents.unchecked,
-        )
+        for status in (wide.high_voltage_wells, wide.preferred_resistor_currents):
+            # The status alone: its process and why, no report's field.
+            self.assertEqual(
+                [field.name for field, _ in status.ListFields()], ["pdk", "unchecked"]
+            )
+            self.assertEqual(status.pdk, "gf180mcuD")
+            self.assertTrue(
+                status.unchecked.startswith("gf180mcuD lists it as unimplemented: ")
+            )
 
     def test_its_spec_reports(self) -> None:
         wide = self.wide

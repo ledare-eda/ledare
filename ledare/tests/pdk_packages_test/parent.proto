@@ -10,3 +10,7 @@ import "ledare/parameters.proto";
 message ParentParameters {
   ledare.NoParameters child = 1;
 }
+
+message PoolFixtureRequirements {
+  ledare.Lifetime lifetime = 1;
+}

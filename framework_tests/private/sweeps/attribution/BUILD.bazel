@@ -6,10 +6,16 @@ load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//LICENSES:lint.bzl", "license_check")
 
 # How a sweep's reader attributes each failure (proposals/done/bazel_sweeps.md,
-# "The table"), which check.sh shows by hand on the sweeps of
-# fixture/fixture.bazel, whose reports fail by stand-ins: no test can run a
-# build. Their package is the script's for its run alone, so that no
-# wildcard builds their variants.
+# "The table"; proposals/pdk_packages.md, "Acceptance"), which check.sh verifies
+# on the sweeps of fixture/fixture.bazel under --keep_going: no Bazel test can
+# run a nested Bazel build, so run it as a script from anywhere in the checkout:
+#
+#   BAZEL_STARTUP_OPTIONS=--host_jvm_args=-Xmx4g \
+#     framework_tests/private/sweeps/attribution/check.sh --local_resources=cpu=8
+#
+# Their package is the script's for its run alone, in a temporary copy of the
+# checkout with its own output base, so that no wildcard builds their variants
+# or fails on the intentionally broken PDK.
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
     default_visibility = ["//visibility:private"],

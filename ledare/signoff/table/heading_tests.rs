@@ -48,16 +48,16 @@ fn a_heading_counts_each_rating() {
     }
     let lines = [
         line(OK, ""),
-        line(NOT_FOLLOWED, "against Ledare's rough estimate"),
+        line(NOT_FOLLOWED, "against the PDK package's rough estimate"),
         line(
             NOT_FOLLOWED,
-            "non-minimum size against Ledare's rough estimate",
+            "non-minimum size against the PDK package's rough estimate",
         ),
         line(NOT_FOLLOWED, ""),
     ];
     assert_eq!(
         of("sky130A", &lines, "guidelines"),
-        "## sky130A guidelines: 1 OK, 3 Not followed (2 against Ledare's estimates)"
+        "## sky130A guidelines: 1 OK, 3 Not followed (2 against the PDK package's estimates)"
     );
 }
 
@@ -67,17 +67,17 @@ fn a_heading_counts_transients_against_the_block_s_own_figure() {
     let lines = [
         line(
             OK,
-            "V_GB against Ledare's rough estimate; transients against the block's own figure",
+            "V_GB against the PDK package's rough estimate; transients against the block's own figure",
         ),
         line(OK, "transients against the block's own figure"),
-        line(NOT_OK, "against Ledare's estimate"),
-        line(UNCHECKED, "against Ledare's estimate"),
+        line(NOT_OK, "against the PDK package's estimate"),
+        line(UNCHECKED, "against the PDK package's estimate"),
     ];
     let (words, counts) = summary(&lines);
     assert_eq!(
         words,
-        "2 OK (1 against Ledare's estimate, 2 with transients against the block's own \
-         figure), 1 Unchecked, 1 Not OK (1 against Ledare's estimate)"
+        "2 OK (1 against the PDK package's estimate, 2 with transients against the block's own \
+         figure), 1 Unchecked, 1 Not OK (1 against the PDK package's estimate)"
     );
     assert_eq!(counts.len(), 3);
     assert_eq!(counts[0].rating, OK);
@@ -93,7 +93,7 @@ fn a_heading_counts_transients_against_the_block_s_own_figure() {
 fn what_a_line_s_rating_rests_on_is_marked() {
     let mut own = line(
         Rating::OK,
-        "against the block's own figure, in place of Ledare's estimate",
+        "against the block's own figure, in place of the PDK package's estimate",
     );
     marked(&mut own);
     assert!(!own.against_estimate && !own.own_transients && own.rests_on_figure);
@@ -104,7 +104,7 @@ fn what_a_line_s_rating_rests_on_is_marked() {
     assert!(
         !transients.against_estimate && transients.own_transients && transients.rests_on_figure
     );
-    let mut rough = line(Rating::OK, "against Ledare's rough estimate");
+    let mut rough = line(Rating::OK, "against the PDK package's rough estimate");
     marked(&mut rough);
     assert!(rough.against_estimate && rough.rests_on_figure);
 }

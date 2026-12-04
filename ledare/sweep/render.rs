@@ -1010,7 +1010,7 @@ pub fn estimated_columns(report: &SweepReport) -> Vec<String> {
                         found.push((
                             held.estimate.clone(),
                             Held {
-                                firmness: held.firmness.clone(),
+                                firmness: words::firmness_words(&held.firmness).to_owned(),
                                 phrase: held.phrase.clone(),
                                 basis: held.basis.clone(),
                                 source: held.source.clone(),

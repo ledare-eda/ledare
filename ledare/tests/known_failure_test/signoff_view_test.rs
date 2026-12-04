@@ -1667,7 +1667,7 @@ fn signoff_view_fragment_and_info_view_pages_render_cleanly() {
     assert!(frag.contains("<div class=\"layout-embed\" hidden>"));
 
     // Built-in combined info view for `.schi.star` block with layout + spec + signoff:
-    // 4 tabs (Parameters & Requirements, Layout, Spec, Signoff), no Schematic tab.
+    // 4 tabs (Parameters & Requirements, Layout, Verification, Signoff), no Schematic tab.
     let unfinished_info = read_html(&locate(&rf, "UNFINISHED_SKY130_INFO_VIEW"));
     assert!(unfinished_info.starts_with("<!DOCTYPE html>"));
     assert!(unfinished_info.contains("<title>unfinished (sky130A)</title>"));
@@ -1681,7 +1681,7 @@ fn signoff_view_fragment_and_info_view_pages_render_cleanly() {
     assert!(unfinished_info.contains("Parameters &amp; Requirements"));
     assert!(!unfinished_info.contains("<span class=\"tab-label\">Schematic</span>"));
     assert!(unfinished_info.contains("<span class=\"tab-label\">Layout</span>"));
-    assert!(unfinished_info.contains("<span class=\"tab-label\">Spec</span>"));
+    assert!(unfinished_info.contains("<span class=\"tab-label\">Verification</span>"));
     assert!(unfinished_info.contains("<span class=\"tab-label\">Signoff</span>"));
     assert!(unfinished_info.contains("class=\"ledare-view parameters-view\""));
     assert!(unfinished_info.contains("class=\"ledare-view layout-view\""));
@@ -1708,7 +1708,7 @@ fn signoff_view_fragment_and_info_view_pages_render_cleanly() {
     assert!(unjudged_info.contains("Parameters &amp; Requirements"));
     assert!(!unjudged_info.contains("<span class=\"tab-label\">Schematic</span>"));
     assert!(!unjudged_info.contains("<span class=\"tab-label\">Layout</span>"));
-    assert!(!unjudged_info.contains("<span class=\"tab-label\">Spec</span>"));
+    assert!(!unjudged_info.contains("<span class=\"tab-label\">Verification</span>"));
     assert!(unjudged_info.contains("<span class=\"tab-label\">Signoff</span>"));
     assert!(unjudged_info.contains("class=\"ledare-view parameters-view\""));
     assert!(unjudged_info.contains("class=\"ledare-view signoff-view\""));

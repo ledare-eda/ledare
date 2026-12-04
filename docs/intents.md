@@ -143,6 +143,36 @@ for the same properties, which the matching test measures on its strips and
 plates; one that its kind can't break, such as a plate's current direction,
 passes, and its report says why.
 
+In one module, the matching test's passive recognition fails whole (whenever any
+group is checked, whether the parallel passives are in a group or not) on two
+capacitors on the same plates' nets the same way round (whatever their sizes or
+cells) or two resistors on the same two end nets (whatever their sizes, cells or
+body nets); two capacitors back to back are recognised, and tied-end dummies
+(both ends on one net) are told apart by size and pooled where of one size.
+Separately, the block's post-layout spec check, when it builds the shared
+fixture for its tests, maps each extracted passive whose cell the PDK lists for
+mismatch or has a loaded Ledare mismatch estimate for (even if the block
+declines that estimate) by pooling schematic passives on the flat netlist that
+an extracted card can't be told apart among — capacitors by cell, ordered top
+and bottom plates' nets and size in whole nm; resistors by cell, unordered end
+nets, body net and size in whole nm — and dealing each pool's cards in netlist
+order to its devices by name, each as many as its multiplier
+([simulations.md](simulations.md#populations)). So passives of different sizes,
+back-to-back capacitors, tied-end dummies, and passives joined in parallel
+across child instances can be mapped for post-layout simulation when their
+extracted cards agree with the schematic: each mapped passive's width and length
+must equal its schematic device's in whole nm (rounded half to even as LVS reads
+capacitor sizes, using a resistor class's fixed width where it states no width
+parameter), even for resistors where LVS allows a size tolerance, and a card
+missing its size, of no candidate's plate order or size, or a pool whose count
+differs from its multipliers' sum is refused (even for nominal tests). Where no
+intent needs two alike passives apart, write two capacitors of one cell and size
+on the same plates' nets the same way round, or two resistors of one cell, size
+and body net on the same two nets, as one device with a multiplier; replace the
+two names with the merged device in any matched group that still has two or more
+distinct members, and drop any group left with only the merged device
+(validation requires at least two distinct members in a matched group).
+
 ## Electrical scope and sign-off
 
 `parasitic_symmetry` requires wiring parasitics to match under the mirror

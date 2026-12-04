@@ -15,7 +15,6 @@ from __future__ import annotations
 
 from ledare.pdk import check_estimates, estimates_pb2
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk.narrow_poly_estimates_listing import ESTIMATES
 from ledare.signoff.poly_currents import poly_currents_program
 from ledare.signoff.poly_currents.poly_currents import NARROW
 from ledare.signoff.poly_currents.poly_currents_program import PROGRAMS
@@ -25,9 +24,9 @@ PROGRAM = PROGRAMS[NARROW]
 
 
 def estimated(pdk: pdk_lib.Pdk) -> list[estimates_pb2.PdkEstimate]:
-    """Ledare's estimates of the hazard's figures on `pdk`, each from its
-    library."""
-    return check_estimates.load(pdk, ESTIMATES, estimates_pb2.PdkEstimate)
+    """The PDK package's estimates of the hazard's figures on `pdk`, each from
+    its library."""
+    return check_estimates.load(pdk, ("narrow_poly",), estimates_pb2.PdkEstimate)
 
 
 # The check's function of what it measures from, which a sweep calls too.

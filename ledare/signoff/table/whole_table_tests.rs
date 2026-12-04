@@ -1383,11 +1383,14 @@ fn estimated() -> ProcessInputs {
 fn each_is_rated_against_ledares_estimate() {
     let found = results(&estimated(), true, true);
     let gate = of(&found, "Voltages: gate and channel");
-    assert_eq!(gate.resting, "V_GB against Ledare's rough estimate");
+    assert_eq!(
+        gate.resting,
+        "V_GB against the PDK package's rough estimate"
+    );
     assert!(!gate.result.contains("unchecked"), "{}", gate.result);
     assert!(
         gate.by.contains(
-            "; `V_GB` by Ledare's rough estimate, from another PDK's rule, GF180MCU's gate \
+            "; `V_GB` by the PDK package's rough estimate, from another PDK's rule, GF180MCU's gate \
              maximum to any node, and IHP's VGB_MAX, as SkyWater's ranges give none"
         ),
         "{}",
@@ -1396,19 +1399,19 @@ fn each_is_rated_against_ledares_estimate() {
     let size = of(&found, "Matched pair size");
     assert_eq!(
         size.resting,
-        "non-minimum size against Ledare's rough estimate"
+        "non-minimum size against the PDK package's rough estimate"
     );
     assert!(
         size.result.contains(
-            "Non-minimum size holds 2 times each class's least L and W, by Ledare's rough \
-             estimate, from another PDK's rule, GF180MCU's MP.9"
+            "Non-minimum size holds 2 times each class's least L and W, by the PDK package's \
+             rough estimate, from another PDK's rule, GF180MCU's MP.9"
         ),
         "{}",
         size.result
     );
     assert_eq!(
         heading("sky130A", "", &summary(&found).0),
-        "## sky130A: 26 OK (4 against Ledare's estimates)"
+        "## sky130A: 26 OK (4 against the PDK package's estimates)"
     );
 }
 
@@ -1437,13 +1440,18 @@ fn a_not_ok_line_is_against_an_estimate_where_its_items_fall_short() {
     let size = of(&found, "Matched pair size");
     assert!(
         size.result.contains(
-            "by Ledare's rough estimate, from another PDK's rule, GF180MCU's MP.9, as SkyWater \
-             publishes no matched-pair size guideline"
+            "by the PDK package's rough estimate, from another PDK's rule, GF180MCU's MP.9, as \
+             SkyWater publishes no matched-pair size guideline"
         ),
         "{}",
         size.result
     );
-    assert_eq!(size.result.matches("Ledare's rough estimate").count(), 1);
+    assert_eq!(
+        size.result
+            .matches("the PDK package's rough estimate")
+            .count(),
+        1
+    );
     assert!(!heading("sky130A", "", &summary(&found).0).contains("Not OK ("));
     let rules = &mut inputs.reports.matching.as_mut().expect("a report").groups[0].rules;
     rules
@@ -1465,12 +1473,12 @@ fn a_not_ok_line_is_against_an_estimate_where_its_items_fall_short() {
         (rating(size), size.resting.as_str()),
         (
             Rating::NOT_FOLLOWED,
-            "non-minimum size against Ledare's rough estimate"
+            "non-minimum size against the PDK package's rough estimate"
         )
     );
     assert!(
         heading("sky130A", "", &summary(&found).0)
-            .contains("1 Not OK, 1 Not followed (1 against Ledare's estimate)")
+            .contains("1 Not OK, 1 Not followed (1 against the PDK package's estimate)")
     );
 }
 
@@ -1576,8 +1584,8 @@ fn it_prints_the_table_of_the_reports() {
             || against
                 .strip_prefix(" (")
                 .and_then(|rest| {
-                    rest.strip_suffix(" against Ledare's estimates)")
-                        .or_else(|| rest.strip_suffix(" against Ledare's estimate)"))
+                    rest.strip_suffix(" against the PDK package's estimates)")
+                        .or_else(|| rest.strip_suffix(" against the PDK package's estimate)"))
                 })
                 .is_some_and(digit),
         "{rules}"
@@ -1628,12 +1636,12 @@ fn rendered_table_uses_not_ok_in_rules_and_not_followed_in_guidelines() {
         heading("rules")
     );
     assert!(
-        heading("guidelines").ends_with(", 1 Not followed (1 against Ledare's estimate)"),
+        heading("guidelines").ends_with(", 1 Not followed (1 against the PDK package's estimate)"),
         "{}",
         heading("guidelines")
     );
     assert!(text.contains("| Matching: Not OK | "));
     assert!(text.contains(
-        "| Matched pair size: Not followed, non-minimum size against Ledare's rough estimate | "
+        "| Matched pair size: Not followed, non-minimum size against the PDK package's rough estimate | "
     ));
 }

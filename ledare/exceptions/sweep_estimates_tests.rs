@@ -266,7 +266,7 @@ fn a_checks_figure_is_refused() {
     assert!(
         refused.starts_with(&format!(
             "{SWEEP}: its exceptions file, {}, declines or overrides estimated_hot_carriers on \
-             gf180mcuD, Ledare's estimates of a check's figure",
+             gf180mcuD, the PDK package's estimates of a check's figure",
             exceptions.display()
         )),
         "{refused}"
@@ -299,7 +299,7 @@ fn a_sweeps_file_states_estimates_alone() {
         problem,
         format!(
             "{SWEEP}: its exceptions file, pair_exceptions.txtpb, has known_violation, but a \
-             sweep's states what its variants take of Ledare's estimates alone, \
+             sweep's states what its variants take of the PDK package's estimates alone, \
              `estimate_decline` and `estimate_override`: a sweep's variant lists no shortfalls \
              of its own"
         )

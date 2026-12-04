@@ -42,6 +42,12 @@ message SweepReport {
   // `estimate_overrides` are read from, failed, as its reader read the
   // build's events; empty where it built. The table says so under it.
   string estimates_error = 6;
+  // Of a sweep of Bazel targets: why its entry of its PDK,
+  // `<sweep>_pdk_entry` (`SweepPdk`), failed to build, as its reader read
+  // the build's events; empty where it built. The reader then names a check
+  // that failed to build by its entry alone, and `volts` holds the voltages to
+  // no figure of the block's for its transients. The table says so under it.
+  string pdk_error = 7;
 }
 
 message VariantReport {
@@ -172,14 +178,107 @@ message SweepManifest {
   repeated SweepOwnTarget own = 5;
 }
 
-// A sweep's entry: a test target whose default output is one report of a
-// variant, the table's entry in its row and its check's column.
+// A sweep's entry: a test target whose default outputs are one report of a
+// variant, the table's entry in its row and its check's column, or of a key
+// of the PDK's list, that key's file (`SweepKey`) and the report of the run
+// that answers it; or the sweep's entry of its PDK (`SweepPdk`).
 message SweepEntry {
   // As `str` of a Label gives it.
   string label = 1;
+  // The variant, or "" for an entry of the sweep's own: its estimates' or
+  // its PDK's.
   string variant = 2;
-  // The field of `VariantReport` that the report fills, or "layout".
+  // The field of `VariantReport` that the report fills, or "layout"; or
+  // the key of the PDK's list, whose file says which field its run's
+  // report fills; or "estimates" or "pdk", of the sweep's own.
   string check = 3;
+}
+
+// What a sweep's entry of a key of the PDK's list,
+// `<sweep>_<variant>+<key>_entry`, says of the key on its variant, in its
+// file `<sweep>_<variant>+<key>_entry.txtpb`, which it writes at analysis
+// from the variant's sign-off reports (`LedareSignoffReportsInfo`): the
+// key's status, and the run that answers it, whose report the entry builds
+// beside it; or what the variant's entry of the other runs,
+// `<sweep>_<variant>+_runs_entry`, says of the runs that no key that the sweep
+// tabulates answers, which it builds, its `key` `_runs`. The reader places
+// each report in the field of `VariantReport` that its run's family fills, by
+// these files alone, each run's once, so that the record holds a field's
+// report as before the entries were a key's; and it takes an entry that
+// builds no run's report as no report, never a pass or a failure. Of the
+// sweep's entry of its PDK (`SweepPdk`), the same of each key on every variant
+// of the sweep, but the reports' paths.
+message SweepKey {
+  string key = 1;
+  // "run", where a run of a tool answers it; "unimplemented", which the
+  // PDK lists with no tool, with its reason; "spec_held", which the
+  // block's spec holds; "not_run", which a circuit alone doesn't answer,
+  // of a sweep that draws no layout; or "unlisted", which the PDK doesn't
+  // list.
+  string status = 2;
+  // The PDK's words for it, its entry's `title`.
+  string title = 3;
+  // Why the PDK leaves it unimplemented, or why a circuit alone doesn't
+  // answer it.
+  string reason = 4;
+  // The runs whose reports the entry builds: of "run", the one run that
+  // answers the key; of the variant's entry of the other runs, each run that
+  // no key that the sweep tabulates answers. So each run of the variant's
+  // sign-off reports is built by one entry of the sweep, a key's entries of
+  // one run each, and a failure of an entry is its runs'.
+  repeated SweepRun runs = 5;
+  // The label of the sign-off reports target whose runs these are, whose
+  // actions they are: a failed action of it names, by its output, the run
+  // that wrote it, of an entry of several. Empty in `SweepPdk`.
+  string reports = 6;
+}
+
+// A run whose report a sweep's entry of a key builds.
+message SweepRun {
+  // The label of the run's tool, one run of each tool.
+  string tool = 1;
+  // The field of `VariantReport` that the run's report fills, its report
+  // family (`drc`, `signoff`, or a pool check's readings), or empty where
+  // another run of its family fills that field.
+  string field = 2;
+  // The keys of the PDK's list that the run answers, in the list's order,
+  // which name a failure of a run that fills no field.
+  repeated string keys = 3;
+  // The report's path in the output tree (`File.short_path`), by which the
+  // reader tells it among the entry's files; empty in `SweepPdk`.
+  string report = 4;
+  // Of `SweepPdk`, the report's path after a sweep's variant's prefix,
+  // `<sweep>_<variant>_<pdk>`, in the sweep's package, as its sign-off
+  // reports target names it, `_voltages_report.binpb`, or of a run whose
+  // family's field another run fills, `_signoff_reports/<key>/report.binpb`:
+  // so that the reader tells a variant's runs' reports by their paths where
+  // the entry's own file didn't build or isn't the build's.
+  string stem = 5;
+}
+
+// What a sweep's PDK gives its reader, `<sweep>_pdk_entry.txtpb`, which the
+// sweep's entry of its PDK writes at analysis from the block's `PdkInfo`,
+// beside the block's figures for its devices' transients on the PDK, which
+// it builds: so that the reader, which depends on no `PdkInfo`, reads them
+// where the entry built and does without where it didn't, naming each key
+// by itself.
+message SweepPdk {
+  string pdk = 1;
+  // The block's label, as its own target names it (LedareBlockInfo's
+  // `block`), which the record names (`SweepReport.block`): the reader,
+  // which is given the label by which the sweep names its block, as an
+  // alias, takes this one where the entry built.
+  string block = 4;
+  // Each key that the sweep tabulates, in the sweep's order, as each of its
+  // variants' sign-off reports answers it.
+  repeated SweepKey keys = 2;
+  // Each key of the PDK's list that the sweep doesn't tabulate, in the
+  // list's order.
+  repeated SweepKey untabulated = 3;
+  // The runs that no key that the sweep tabulates answers, which each
+  // variant's entry of the other runs, `<sweep>_<variant>+_runs_entry`,
+  // builds, in the list's order.
+  repeated SweepRun others = 5;
 }
 
 // A target of a variant's own: its `name`, its code without its layout's,

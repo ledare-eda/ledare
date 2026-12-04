@@ -261,16 +261,16 @@ fn the_spec_line_names_what_it_rests_on() {
     assert_eq!(line.rating.as_known(), Some(Rating::OK));
     assert_eq!(
         line.resting,
-        "with Ledare's estimated resistor mismatch and the `mim` mismatch that Ledare reads from \
-         the PDK's documented matching"
+        "with the PDK package's estimated resistor mismatch and the `mim` mismatch that Ledare \
+         reads from the PDK's documented matching"
     );
     assert_eq!(
         line.result,
         "Its expectation met, before and after layout. Its Monte Carlo tests vary `poly_high` by \
-         Ledare's estimate, 3.47 % µm, from another PDK's figure, SKY130's res_high_po, as GF \
-         publishes none: `delay`. Its Monte Carlo tests vary `mim` by the mismatch that Ledare \
-         reads from the PDK's documented matching, 5.27 % µm, as the PDK's models draw none: \
-         `delay`"
+         the PDK package's estimate, 3.47 % µm, from another PDK's figure, SKY130's res_high_po, \
+         as GF publishes none: `delay`. Its Monte Carlo tests vary `mim` by the mismatch that \
+         Ledare reads from the PDK's documented matching, 5.27 % µm, as the PDK's models draw \
+         none: `delay`"
     );
     assert_eq!(rated(&line).unwrap(), format!("Spec: OK, {}", line.resting));
     assert_eq!(
@@ -376,11 +376,11 @@ fn a_runs_words_follow_its_heading_once() {
     let line = spec_line(&before, &after, &none(), true).unwrap();
     assert_eq!(
         line.resting,
-        "before layout, without Ledare's rough estimate of the diffusion's stress; after layout, \
-         with Ledare's rough estimate of the diffusion's resistance where a source's or a \
+        "before layout, without the PDK package's rough estimate of the diffusion's stress; after \
+         layout, with Ledare's rough estimate of the diffusion's resistance where a source's or a \
          drain's contacts don't span its width, in its transistor, adding at most 28 mΩ a \
-         terminal and with Ledare's rough estimate of the diffusion's stress, from SKY130's \
-         coefficients"
+         terminal and with the PDK package's rough estimate of the diffusion's stress, from \
+         SKY130's coefficients"
     );
 }
 
@@ -427,12 +427,12 @@ fn the_spec_line_says_why_the_block_declines_or_scales_the_stress() {
     assert_eq!(line.rating.as_known(), Some(Rating::OK));
     assert_eq!(
         line.resting,
-        "after layout, without Ledare's roughly estimated diffusion's stress"
+        "after layout, without the PDK package's roughly estimated diffusion's stress"
     );
     assert!(line.result.contains(
-        "After layout its 6 extracted fingers are left without Ledare's rough estimate of the \
-         diffusion's stress, from another PDK's figure, SKY130's coefficients, as GF's cards set \
-         it to 0. Its exceptions file declines it: why | not"
+        "After layout its 6 extracted fingers are left without the PDK package's rough estimate \
+         of the diffusion's stress, from another PDK's figure, SKY130's coefficients, as GF's \
+         cards set it to 0. Its exceptions file declines it: why | not"
     ));
     assert!(line.sentences.iter().any(|s| matches!(
         &s.of,
@@ -454,16 +454,16 @@ fn the_spec_line_says_why_the_block_declines_or_scales_the_stress() {
     let line = spec_line(&before, &after, &listed, true).unwrap();
     assert!(line.result.contains(
         "After layout its 6 extracted fingers take the block's own scale, 0.5 times the \
-         coefficients of Ledare's rough estimate of the diffusion's stress, from another PDK's \
-         figure, SKY130's coefficients, as GF's cards set it to 0. Its exceptions file gives that \
-         scale: why | not"
+         coefficients of the PDK package's rough estimate of the diffusion's stress, from another \
+         PDK's figure, SKY130's coefficients, as GF's cards set it to 0. Its exceptions file \
+         gives that scale: why | not"
     ));
     scaled(1.0, false, 6, &mut after);
     let line = spec_line(&before, &after, &listed, true).unwrap();
     assert_eq!(line.rating.as_known(), Some(Rating::NOT_OK));
     assert!(
         line.result
-            .contains("which is Ledare's rough estimate's own scale")
+            .contains("which is the PDK package's rough estimate's own scale")
     );
     scaled(0.0, true, 0, &mut after);
     let line = spec_line(&before, &after, &listed, true).unwrap();
@@ -499,12 +499,12 @@ fn the_spec_line_names_what_the_block_declines_or_overrides() {
     assert_eq!(
         line.resting,
         "with the `mim` mismatch that Ledare reads from the PDK's documented matching; without \
-         Ledare's estimated resistor mismatch"
+         the PDK package's estimated resistor mismatch"
     );
     assert!(line.result.contains(
-        "Its Monte Carlo tests leave `poly_high` at nominal, declining Ledare's estimate, 3.47 % \
-         µm, from another PDK's figure, SKY130's res_high_po, as GF publishes none: `delay`. Its \
-         exceptions file declines it: why | not. "
+        "Its Monte Carlo tests leave `poly_high` at nominal, declining the PDK package's \
+         estimate, 3.47 % µm, from another PDK's figure, SKY130's res_high_po, as GF publishes \
+         none: `delay`. Its exceptions file declines it: why | not. "
     ));
     assert_eq!(
         line.rests_on
@@ -521,12 +521,12 @@ fn the_spec_line_names_what_the_block_declines_or_overrides() {
     assert_eq!(
         line.resting,
         "with the `mim` mismatch that Ledare reads from the PDK's documented matching; with the \
-         block's own resistor mismatch, in place of Ledare's estimate"
+         block's own resistor mismatch, in place of the PDK package's estimate"
     );
     assert!(line.result.contains(
         "Its Monte Carlo tests vary `poly_high` by the block's own figure, 2.5 % µm, in place of \
-         Ledare's estimate, 3.47 % µm, from another PDK's figure, SKY130's res_high_po, as GF \
-         publishes none: `delay`. Its exceptions file gives that figure: why | not. "
+         the PDK package's estimate, 3.47 % µm, from another PDK's figure, SKY130's res_high_po, \
+         as GF publishes none: `delay`. Its exceptions file gives that figure: why | not. "
     ));
     for report in before.iter_mut().chain(after.iter_mut()) {
         report.chosen[0].tests.clear();
@@ -537,10 +537,9 @@ fn the_spec_line_names_what_the_block_declines_or_overrides() {
         "before layout, its exceptions file gives 2.5 % µm for estimated_resistor_mismatch \
          on sky130A (estimate_override), but nothing in the block rests on it on sky130A"
     ));
-    assert!(
-        line.resting
-            .ends_with("with the block's own resistor mismatch, in place of Ledare's estimate")
-    );
+    assert!(line.resting.ends_with(
+        "with the block's own resistor mismatch, in place of the PDK package's estimate"
+    ));
 }
 
 /// table.py's refusals, in Python's words and its order: the block's

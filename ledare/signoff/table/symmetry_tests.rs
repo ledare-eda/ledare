@@ -302,7 +302,10 @@ fn what_a_passive_groups_units_rest_on() {
         },
     ]);
     let (symmetry, drops) = lines_of(&report, &listed(&[], &[]));
-    assert_eq!(drops.resting, estimated);
+    assert_eq!(
+        drops.resting,
+        "with the PDK package's estimated resistor mismatch"
+    );
     assert_eq!(symmetry.resting, read);
     assert_eq!(drops.rests_on[0].kind, resting::Kind::UNITS);
     // The resistors' drops, each the share of its voltage that its wiring

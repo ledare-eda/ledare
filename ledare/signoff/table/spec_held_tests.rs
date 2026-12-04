@@ -328,7 +328,7 @@ fn a_spec_that_states_the_holding_limits() {
             "Held by `spread: ratio_3sigma`, a spread of Monte Carlo samples that vary \
              `estimated`",
             Some(Rating::OK),
-            "with Ledare's estimated resistor mismatch",
+            "with the PDK package's estimated resistor mismatch",
             Some(Basis::GUIDELINE),
         )
     );
@@ -549,9 +549,12 @@ fn what_leaves_them_unchecked_is_the_blocks() {
     assert_eq!(
         size.result,
         "`spread: ratio_3sigma` varies none of its resistors. Its Monte Carlo tests leave \
-         `estimated` at nominal, as its exceptions file declines Ledare's estimate: why"
+         `estimated` at nominal, as its exceptions file declines the PDK package's estimate: why"
     );
-    assert_eq!(size.resting, "without Ledare's estimated resistor mismatch");
+    assert_eq!(
+        size.resting,
+        "without the PDK package's estimated resistor mismatch"
+    );
 }
 
 /// Unchecked, as the spec could state a limit of samples that vary it.
@@ -1107,7 +1110,7 @@ fn a_mismatch_that_the_block_overrides() {
     assert_eq!(rated(size), Some(Rating::OK));
     assert_eq!(
         size.resting,
-        "with the block's own resistor mismatch, in place of Ledare's estimate"
+        "with the block's own resistor mismatch, in place of the PDK package's estimate"
     );
 }
 
@@ -1845,8 +1848,9 @@ fn the_reviews_reproductions() {
         assert_eq!(
             size.result,
             "`spread: ratio_3sigma` varies none of its resistors. Its Monte Carlo tests leave \
-             `estimated` at nominal, as its exceptions file declines Ledare's estimate. Its Monte \
-             Carlo tests leave `second` at nominal, as its exceptions file declines Ledare's estimate"
+             `estimated` at nominal, as its exceptions file declines the PDK package's estimate. \
+             Its Monte Carlo tests leave `second` at nominal, as its exceptions file declines the \
+             PDK package's estimate"
         );
         for (_, line) in &found {
             assert_eq!(

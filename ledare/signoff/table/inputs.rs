@@ -31,7 +31,9 @@ use guidelines::{Decline, GuidelineDeclines};
 use high_voltage_wells_report_rust_proto::ledare::HighVoltageWellsReport;
 use hot_carriers_report_rust_proto::ledare::HotCarriersReport;
 use klayout_report::read_categories;
-use list_rust_proto::ledare::{PdkList, check_entry::Kind as CheckKind};
+use list_rust_proto::ledare::{
+    EstimateEntry, EstimateFills, PdkList, check_entry::Kind as CheckKind,
+};
 use listing::{Dict, Entry, Failure, Taken, TransientFigure, Unread};
 use lvs_report_rust_proto::ledare::LvsReport;
 use matching_report_rust_proto::ledare::MatchingReport;
@@ -108,6 +110,7 @@ pub struct Listed {
     pub unfinishing: BTreeSet<String>,
     pub unsimulated: Vec<String>,
     pub estimates: Dict<String>,
+    pub estimate_entries: Vec<EstimateEntry>,
     pub taken: Taken,
     pub transient_figures: Dict<TransientFigure>,
     pub diagram: bool,
@@ -601,13 +604,22 @@ pub fn read_process(
     for (name, why) in &all.overridden.items {
         estimates.set(name, why.clone());
     }
-    let names: HashSet<String> = block
-        .read()
-        .into_iter()
-        .filter(|estimate| estimate.pdks.contains(&process.pdk))
-        .map(|estimate| estimate.name.clone())
-        .collect();
+    let names: HashSet<String> = if !list.estimates.is_empty() {
+        list.estimates
+            .iter()
+            .filter(|e| e.fills.as_known() == Some(EstimateFills::ESTIMATE_FILLS_SIGNOFF))
+            .map(|e| e.name.clone())
+            .collect()
+    } else {
+        block
+            .read()
+            .into_iter()
+            .filter(|estimate| estimate.pdks.contains(&process.pdk))
+            .map(|estimate| estimate.name.clone())
+            .collect()
+    };
     let taken = all.of(&names);
+    let estimate_entries = list.estimates.clone();
     let transient_figures = transient_figures(process, find)?;
     let declines = declines(process, find);
     Ok(ProcessInputs {
@@ -622,6 +634,7 @@ pub fn read_process(
             unfinishing,
             unsimulated: block.unsimulated.clone(),
             estimates,
+            estimate_entries,
             taken,
             transient_figures,
             diagram: block.diagram,

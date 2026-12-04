@@ -121,10 +121,34 @@ Checks used below:
   report names each as not compared.
 - **match**: requested geometric properties measured from the finished cell’s
   recognised fingers, resistors’ strips and capacitors’ plates, including placed
-  children and their surroundings. Instance groups are listed as unchecked; the
-  CDAC has its own **geom** placement test too.
+  children and their surroundings. When any group is checked and the circuit has
+  passives (and in the routing-over-resistors sign-off check where the PDK sets
+  its limits and the circuit has resistors of those classes), passive
+  recognition runs per placed cell and fails the whole check on any module with
+  two capacitors on the same plates' nets the same way round (whatever their
+  sizes or cells) or two resistors on the same two end nets (whatever their
+  sizes, cells or body nets), in a group or not; two capacitors back to back are
+  recognised, and tied-end dummies (both ends on one net) are told apart by size
+  and pooled where of one size. Where no intent needs two alike passives apart,
+  write two capacitors of one cell and size on the same plates' nets the same
+  way round, or two resistors of one cell, size and body net on the same two
+  nets, as one device with a multiplier. Instance groups are listed as
+  unchecked; the CDAC has its own **geom** placement test too.
 - **post**: the block’s spec on the extracted netlist, with wiring R/C and
-  junction geometry, limited to what the spec measures.
+  junction geometry, limited to what the spec measures. The block's post-layout
+  spec check, when it builds the shared fixture for its tests, maps each
+  extracted passive whose cell the PDK lists for mismatch or has a loaded Ledare
+  mismatch estimate for (even if the block declines that estimate) by pooling
+  schematic passives on the flat netlist that an extracted card can't be told
+  apart among — capacitors by cell, ordered top and bottom plates' nets and size
+  in whole nm; resistors by cell, unordered end nets, body net and size in whole
+  nm — and dealing each pool's cards in netlist order to its devices by name,
+  each as many as its multiplier ([simulations.md](simulations.md#populations)).
+  Each mapped passive's width and length must equal its schematic device's in
+  whole nm (even for resistors, where LVS allows a size tolerance); a passive of
+  another cell isn't mapped and has no such check; a card missing its size, of
+  no candidate's plate order or size, or a pool whose count differs from its
+  multipliers' sum is refused (even for nominal tests).
 - **MC**: random mismatch; no spatial gradients. A PDK’s device mismatch
   coverage also matters: GF180MCU’s 1 kOhm a square poly resistor’s
   (`poly_high`) is Ledare’s estimate, which the results that rest on it name,
@@ -181,7 +205,7 @@ Checks used below:
 | Star connections | The returns of several branches joined at one point, so that one branch's current doesn't move another's reference | Choose one `junction` in a procedural layout and route branches from native terminals to it; a diagram can draw branches meeting at a tee/via. No imposed per-net tree from the automatic router. | yes | finish/LVS check connectivity; post sees common impedance. No dedicated star-return declaration/check or automatic star construction. | [Authoring]; [wires][picture-wires] |
 | Widths for current and IR drop | Wires that carry current (tails, supplies, a mirror's sources) wide enough that their drops don't matter | `width(nets, nm)` sizes routed M2-and-up wires, or those on the metals that `layers=` names; `rail(..., width = nm)` sizes native tap rails. The power switch, the current DAC, the folded cascode, the voltage divider and the Miller OTA choose widths, and the preamplifier's diagram its `vss` columns' on `m3`. Native contact escapes start at the least width; G13 widens eligible metal where room allows. No operating current chooses a width automatically. | partly: library, intent | finish checks widths; sym checks requested group drops; post sees IR drop; the electromigration test holds each wire's current per µm of its width to the PDK's limit. The remaining limit is native access/current sizing, not an inability to widen authored routing. | [Widths]; [power switch][power-switch]; [current DAC][current-dac] |
 | Via arrays | Several cuts where current flows or resistance must be low and alike, and for yield | Lowering draws the largest cut array that stated wide wires at a junction and its landing window can hold, including GF180MCU’s large-array spacing; every other via at least two cuts, room made for the second, mirror images alike, and as many as fit within its shapes; the rows' gate heads two contacts or mcons; a block's `single_cuts(nets, why=...)` keeps one cut on its nets. | partly: intent, library, check | DRC/LVS and post for resistance; the electromigration test holds each cut's current to its limit, an array's cuts sharing it; the redundant cuts' check holds every connection to two cuts but on stated nets, which the sign-off table names; no via-count requirement beyond two or per-contact array choice. | [Widths]; [via primitives][primitives]; [width tests][width-tests] |
-| Electromigration | Current density in wires and vias within the foundry's limit for the circuit's lifetime | Manual wire widths and via arrays are available; specs declare DC states in `dc_states` and activities in `activities`, each a `dc_state(...)` or an `activity(...)` (or refuse them with `no_dc_state` and `no_activity`), and each use states its lifetime's junction temperature and supplies (`ledare.Lifetime`). GF180MCU's and SKY130's limits are in their descriptors, with Ledare's rough estimates of what SKY130's source leaves out, its limits at 125 °C, where the inverter's use runs, and its licon's, which the results name; `li` and both PDKs' MIM top plates stay unchecked, no figure found. The check splits each net's current over its drawn metal, at every MOSFET corner with every corner of the resistors and capacitors, and each supply that the use states: a DC state's, and an activity's over its period, held as each PDK's source holds a current that reverses; a block of blocks with its children's cells, flat, and each child's lifetime no cooler than its parent's. | partly: intent, library, check | `:<block>_<pdk>_electromigration` fails on a wire over its limit unless `known_violations` lists it; blocks without a DC state or an activity are reported unchecked, and a block of blocks lists a shortfall in a child's cell as its own; a sweep counts each variant's shortfalls (`em`). | [Layout checks][layout-checks]; [declared hooks][spec-hooks]; [widths] |
+| Electromigration | Current density in wires and vias within the foundry's limit for the circuit's lifetime | Manual wire widths and via arrays are available; specs declare DC states in `dc_states` and activities in `activities`, each a `dc_state(...)` or an `activity(...)` (or refuse them with `no_dc_state` and `no_activity`), and each use states its lifetime's junction temperature and supplies (`ledare.Lifetime`). GF180MCU's and SKY130's limits are in their descriptors, with Ledare's rough estimates of what SKY130's source leaves out, its limits at 125 °C, where the inverter's use runs, and its licon's, which the results name; `li` and both PDKs' MIM top plates stay unchecked, no figure found. The check splits each net's current over its drawn metal, at every MOSFET corner with every corner of the resistors and capacitors, and each supply that the use states: a DC state's, and an activity's over its period, held as each PDK's source holds a current that reverses; a block of blocks with its children's cells, flat, and each child's lifetime no cooler than its parent's. | partly: intent, library, check | `:<block>_<pdk>_signoff` (`--test_filter=electromigration`) fails on a wire over its limit unless `known_violations` lists it; blocks without a DC state or an activity are reported unchecked, and a block of blocks lists a shortfall in a child's cell as its own; a sweep counts each variant's shortfalls (`em`). | [Layout checks][layout-checks]; [declared hooks][spec-hooks]; [widths] |
 | Layer assignment | Which metals carry which nets: sensitive nets high above the substrate, crossings on other layers, the parent's wiring above the block's | Stick diagrams and procedural layouts draw M1–M5 runs and explicit vias, choosing conductor layers directly. The former M1-strap/M2-track/M3-column automatic router has been removed. Device terminal layers remain physical constraints. | yes | Lowering clearances, DRC/LVS, sym/post. No automatic layer selection. A diagram reaching a capacitor uses that PDK’s terminal metal. | [Wires][picture-wires]; [passive terminals][picture-passives]; [authoring] |
 
 ## Isolation

@@ -4,8 +4,11 @@
 """Analysis tests for `ledare_pdk` validation wiring and `PdkInfo` propagation."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//ledare:listing.bzl", "CHECKS", "ESTIMATES")
+load("//ledare:block_info.bzl", "LedareBlockInfo")
+load("//ledare:listing.bzl", "CHECKS")
 load("//ledare:pdk.bzl", "PdkInfo")
+load("//ledare:signoff_reports.bzl", "LedareReadingsInfo")
+load("//ledare/spec:simulation.bzl", "SimulationsInfo")
 
 def _pdk_validation_wired_impl(ctx):
     env = analysistest.begin(ctx)
@@ -61,6 +64,113 @@ pdk_validation_wired_test = analysistest.make(
         "expected_arg": attr.string(),
         "expected_validation": attr.string(),
         "expected_validation_from": attr.label(),
+    },
+)
+
+def _pdk_estimate_files_validated_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    info = target[PdkInfo]
+    validations = {f.path: True for f in target[OutputGroupInfo]._validation.to_list()}
+    actions = [
+        a
+        for a in target.actions
+        if any([out.path in validations for out in a.outputs.to_list()])
+    ]
+    asserts.true(
+        env,
+        len(actions) > 0,
+        "%s should have at least one _validation action" % target.label,
+    )
+    validated_inputs = {
+        f.path: True
+        for a in actions
+        for f in a.inputs.to_list()
+    }
+    asserts.true(
+        env,
+        len(info.estimates) > 0,
+        "%s should declare at least one estimate" % target.label,
+    )
+    for est in info.estimates:
+        asserts.true(
+            env,
+            est.file.path in validated_inputs,
+            "%s _validation actions must depend on estimate file %s" % (target.label, est.file.path),
+        )
+        if est.coefficients != None:
+            asserts.true(
+                env,
+                est.coefficients.path in validated_inputs,
+                "%s _validation actions must depend on stress coefficients %s" % (
+                    target.label,
+                    est.coefficients.path,
+                ),
+            )
+    return analysistest.end(env)
+
+pdk_estimate_files_validated_test = analysistest.make(_pdk_estimate_files_validated_impl)
+
+_DutActionsInfo = provider(
+    doc = "Collects `LedareBlockUnderTest` actions along a spec pool's `previous` round chain.",
+    fields = ["actions"],
+)
+
+def _collect_dut_actions_aspect_impl(target, ctx):
+    found = [a for a in target.actions if a.mnemonic == "LedareBlockUnderTest"]
+    prev = getattr(ctx.rule.attr, "previous", None)
+    if prev != None and _DutActionsInfo in prev:
+        found = prev[_DutActionsInfo].actions + found
+    return [_DutActionsInfo(actions = found)]
+
+_collect_dut_actions_aspect = aspect(
+    implementation = _collect_dut_actions_aspect_impl,
+    attr_aspects = ["previous"],
+)
+
+def _dut_action_excludes_pdk_list_impl(ctx):
+    env = analysistest.begin(ctx)
+    pdk_info = ctx.attr.pdk[PdkInfo]
+    actions = ctx.attr.pool[_DutActionsInfo].actions
+    asserts.equals(
+        env,
+        1,
+        len(actions),
+        "%s should declare one LedareBlockUnderTest action" % ctx.attr.pool.label,
+    )
+    action = actions[0]
+    inputs = {f.path: True for f in action.inputs.to_list()}
+    asserts.false(
+        env,
+        pdk_info.list.path in inputs,
+        "LedareBlockUnderTest must not depend on PdkInfo.list (%s)" % pdk_info.list.path,
+    )
+    for arg in action.argv:
+        asserts.false(
+            env,
+            arg.startswith("--pdk-list="),
+            "LedareBlockUnderTest must not take --pdk-list: %s" % arg,
+        )
+    for expected in ctx.attr.expected_args:
+        asserts.true(
+            env,
+            expected in action.argv,
+            "LedareBlockUnderTest argv %s should contain %s" % (action.argv, expected),
+        )
+    return analysistest.end(env)
+
+dut_action_excludes_pdk_list_test = analysistest.make(
+    _dut_action_excludes_pdk_list_impl,
+    attrs = {
+        "expected_args": attr.string_list(),
+        "pdk": attr.label(
+            mandatory = True,
+            providers = [PdkInfo],
+        ),
+        "pool": attr.label(
+            aspects = [_collect_dut_actions_aspect],
+            mandatory = True,
+        ),
     },
 )
 
@@ -189,13 +299,16 @@ def _checks_metadata_file_impl(ctx):
             1 if spec.spec else 0,
             1 if spec.unfinished else 0,
         ))
-    for name, spec in sorted(ESTIMATES.items()):
-        if spec.plans:
-            lines.append("planned_estimate|" + name)
+    planned = {}
     for pdk_name, target in sorted(ctx.attr.pdks.items()):
         info = target[PdkInfo]
-        lines.append("pdk_estimates|%s|%s" % (pdk_name, ",".join(info.estimates)))
+        for est in info.estimates:
+            if est.plans:
+                planned[est.name] = True
+        lines.append("pdk_estimates|%s|%s" % (pdk_name, ",".join(sorted([e.name for e in info.estimates]))))
         lines.append("pdk_guideline_matching_rules|%s|%s" % (pdk_name, ",".join(info.guideline_matching_rules)))
+    for name in sorted(planned):
+        lines.append("planned_estimate|" + name)
     out = ctx.actions.declare_file(ctx.label.name + ".txt")
     ctx.actions.write(out, "\n".join(lines) + "\n")
     return [DefaultInfo(files = depset([out]), runfiles = ctx.runfiles(files = [out]))]
@@ -210,8 +323,9 @@ checks_metadata_file = rule(
     },
 )
 
-# Expected toolbox tool traits matching `ledare/layout/layout.bzl` and
-# `_POOL_CHECKS` / `_CIRCUIT_POOL_CHECKS` in `ledare/ledare.bzl`.
+# Expected toolbox tool traits: those of the actions that the per-check report
+# targets declared before the sign-off reports ran the tools
+# (`ledare/signoff_reports.bzl`), whose command lines they keep.
 _EXPECTED_POOL_TOOL_TRAITS = {
     "diode_bias": struct(
         answers_set = "voltages",
@@ -351,6 +465,7 @@ _EXPECTED_POOL_TOOL_TRAITS = {
 }
 
 _TOOLS_AGREEMENT_ATTRS = {
+    "expected_drc_config": attr.label_list(allow_files = True),
     "_expected_channel_planner": attr.label(
         cfg = "exec",
         default = "//ledare/signoff/hot_carriers:plan_rust",
@@ -450,7 +565,7 @@ def _check_executable(errors, what, files_to_run, expected_file):
 
 def _pdk_tools_agreement_errors(ctx, info):
     errors = []
-    planned_estimates = sorted([e for e in info.estimates if ESTIMATES[e].plans])
+    planned_estimates = sorted([e.name for e in info.estimates if e.plans])
     _check_eq(errors, "pool kinds", ["electromigration", "channel"], [p.kind for p in info.pools])
     if len(info.pools) == 2:
         em_pool = info.pools[0]
@@ -529,8 +644,8 @@ def _pdk_tools_agreement_errors(ctx, info):
             _check_eq(
                 errors,
                 "%s config" % check.key,
-                [],
-                [f.short_path for f in tool.config.to_list()],
+                sorted([f.short_path for f in ctx.files.expected_drc_config]),
+                sorted([f.short_path for f in tool.config.to_list()]),
             )
         elif tool.shape == "signoff":
             _check_eq(errors, "%s mnemonic" % check.key, "LedareSignoff", tool.mnemonic)
@@ -585,6 +700,9 @@ def _pdk_tools_agreement_errors(ctx, info):
             _check_eq(errors, "%s reads_signoff" % check.key, exp.reads_signoff, tool.reads_signoff)
             _check_eq(errors, "%s answers_set" % check.key, exp.answers_set, tool.answers_set)
             _check_eq(errors, "%s circuit_mode" % check.key, exp.circuit_mode, tool.circuit_mode)
+
+            # Each real PDK's pool tools read the readings of their entry's key.
+            _check_eq(errors, "%s readings" % check.key, check.key, tool.readings)
             expected_config = []
             if exp.reads_signoff:
                 expected_config.append(info.signoff.short_path)
@@ -643,4 +761,444 @@ def _pdk_tools_agreement_rejects_swapped_planners_impl(ctx):
 pdk_tools_agreement_rejects_swapped_planners_test = analysistest.make(
     _pdk_tools_agreement_rejects_swapped_planners_impl,
     attrs = _TOOLS_AGREEMENT_ATTRS,
+)
+
+def _in_package(target, files):
+    """The paths of `files` in `target`'s package."""
+    return sorted([f.short_path.removeprefix(target.label.package + "/") for f in files])
+
+def _signoff_runs_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    actions = analysistest.target_actions(env)
+    for mnemonic, count in ctx.attr.counts.items():
+        found = [action for action in actions if action.mnemonic == mnemonic]
+        asserts.equals(env, int(count), len(found), "%s declares %s %s actions" % (target.label, count, mnemonic))
+    for run in ctx.attr.runs:
+        # "<mnemonic>|<an input's path in the package, or empty>|<an output's path in the package>"
+        mnemonic, read, written = run.split("|")
+        found = [
+            action
+            for action in actions
+            if action.mnemonic == mnemonic and
+               written in _in_package(target, action.outputs.to_list()) and
+               (not read or [f for f in action.inputs.to_list() if f.basename == read])
+        ]
+        asserts.equals(env, 1, len(found), "%s declares one %s action writing %s%s" % (target.label, mnemonic, written, " and reading " + read if read else ""))
+    groups = target[OutputGroupInfo]
+    for group, paths in ctx.attr.groups.items():
+        found = getattr(groups, group, None)
+        asserts.true(env, found != None, "%s has the output group %s" % (target.label, group))
+        if found != None:
+            asserts.equals(env, sorted(paths), _in_package(target, found.to_list()), "%s's output group %s" % (target.label, group))
+    for action in [action for action in actions if action.mnemonic == "LedareSignoffFault"]:
+        asserts.true(env, ctx.attr.fault_words in action.argv[-1], "a failing action of %s says %r, not %r" % (target.label, ctx.attr.fault_words, action.argv[-1]))
+    return analysistest.end(env)
+
+# Tests a block's sign-off reports (`target_under_test`): that it declares
+# `counts[mnemonic]` actions of each mnemonic; for each of `runs`,
+# "<mnemonic>|<input basename or empty>|<output path in the package>", one
+# action of the mnemonic that writes the output and reads the input; that
+# each output group of `groups` holds exactly its paths in the package; and
+# that every failing action (`LedareSignoffFault`) says `fault_words`.
+signoff_runs_test = analysistest.make(
+    _signoff_runs_impl,
+    attrs = {
+        "counts": attr.string_dict(),
+        "fault_words": attr.string(),
+        "groups": attr.string_list_dict(),
+        "runs": attr.string_list(),
+    },
+)
+
+def _sweep_key_entry_projection_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    if ctx.attr.files:
+        asserts.equals(env, sorted(ctx.attr.files), _in_package(target, target[DefaultInfo].files.to_list()), "%s's default outputs" % target.label)
+    written = [
+        action
+        for action in analysistest.target_actions(env)
+        if action.mnemonic == "FileWrite" and [f for f in action.outputs.to_list() if f.extension == "txtpb"]
+    ]
+    asserts.equals(env, 1, len(written), "%s writes its own file once" % target.label)
+    if written:
+        for line in ctx.attr.said:
+            asserts.true(env, line in written[0].content, "%s's own file says %r:\n%s" % (target.label, line, written[0].content))
+        for line in ctx.attr.unsaid:
+            asserts.false(env, line in written[0].content, "%s's own file doesn't say %r:\n%s" % (target.label, line, written[0].content))
+    return analysistest.end(env)
+
+# Tests a sweep's entry (`rules_for_tests.sweep_key_entry`, `sweep_runs_entry`
+# or `sweep_pdk_entry`): that its default outputs are exactly `files`, where
+# given, its own file and the reports that it projects, by their paths in the
+# package; and that its own file says each of `said` and none of `unsaid`.
+sweep_key_entry_projection_test = analysistest.make(
+    _sweep_key_entry_projection_impl,
+    attrs = {
+        "files": attr.string_list(),
+        "said": attr.string_list(),
+        "unsaid": attr.string_list(),
+    },
+)
+
+def _block_with_pdk_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    pdk = ctx.attr.pdk[PdkInfo]
+    if pdk.name not in info.pdks:
+        fail("%s: %s has no process %s" % (ctx.label, info.block, pdk.name))
+    fields = {field: getattr(info, field) for field in dir(info) if field not in ("to_json", "to_proto")}
+    fields["pdks"] = dict(info.pdks, **{pdk.name: pdk})
+    return [LedareBlockInfo(**fields)]
+
+# `block`'s LedareBlockInfo with `pdk`'s `PdkInfo` in its `pdks` in the place
+# of its process's of that name: what the rules that read a block's PDK's
+# list read of a block on a fixture PDK, with the block's own layout, pools
+# and readings, for analysis tests that build none of them.
+block_with_pdk = rule(
+    implementation = _block_with_pdk_impl,
+    attrs = {
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        "pdk": attr.label(mandatory = True, providers = [PdkInfo]),
+    },
+)
+
+def _check_exec_executable(errors, what, files_to_run, expected_file):
+    if files_to_run == None or files_to_run.executable == None:
+        errors.append("%s must set executable (expected %s)" % (what, expected_file.owner))
+        return
+    actual = files_to_run.executable
+    if (
+        actual.owner != expected_file.owner or
+        actual.short_path != expected_file.short_path or
+        actual.path != expected_file.path
+    ):
+        errors.append(
+            "%s executable mismatch: got %s (%s), expected %s (%s)" % (
+                what,
+                actual.owner,
+                actual.path,
+                expected_file.owner,
+                expected_file.path,
+            ),
+        )
+
+def _pdk_layout_tools_agreement_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    info = target[PdkInfo]
+    errors = []
+
+    expected_extraction_files = sorted({f.short_path: True for f in ctx.files.expected_extraction_files}.keys())
+    expected_lvs_files = sorted({f.short_path: True for f in ctx.files.expected_lvs_files}.keys())
+    expected_fill_files = sorted({f.short_path: True for f in ctx.files.expected_fill_files}.keys())
+
+    # Forbidden PDK files (whole installed tree and model copies, excluding
+    # the files explicitly allowed for these layout tools), mirroring
+    # `//ledare/layout:physical_verification_pdk_files_test`.
+    allowed_paths = {
+        path: True
+        for path in expected_extraction_files + expected_lvs_files + expected_fill_files
+    }
+    forbidden_paths = {}
+    for group in info.installed:
+        for f in group.files.to_list():
+            if f.short_path not in allowed_paths:
+                forbidden_paths[f.short_path] = group.label
+
+    if info.extraction == None:
+        errors.append("PdkInfo.extraction must be set")
+    else:
+        ext = info.extraction
+        _check_eq(errors, "extraction.kind", "extraction", ext.kind)
+        _check_eq(errors, "extraction.mnemonic", "LedareExtract", ext.mnemonic)
+        _check_eq(errors, "extraction.progress_message", "Extracting the layout of %{label}", ext.progress_message)
+        _check_eq(errors, "extraction.mirrored_program", None, ext.mirrored_program)
+        _check_eq(errors, "extraction.mirrored_mnemonic", "", ext.mirrored_mnemonic)
+        _check_eq(errors, "extraction.mirrored_progress_message", "", ext.mirrored_progress_message)
+        _check_exec_executable(errors, "extraction.program", ext.program, ctx.executable._expected_extract)
+        _check_eq(errors, "extraction.tools keys", ["magic"], sorted(ext.tools.keys()))
+        if "magic" in ext.tools:
+            _check_exec_executable(errors, "extraction.tools[magic]", ext.tools["magic"], ctx.executable._expected_magic)
+        ext_files = sorted({f.short_path: True for f in ext.files.to_list()}.keys())
+        _check_eq(errors, "extraction.files", expected_extraction_files, ext_files)
+        _check_eq(errors, "extraction.config", [], [f.short_path for f in ext.config.to_list()])
+        for path in ext_files:
+            if path in forbidden_paths:
+                errors.append("extraction.files carries forbidden %s (%s)" % (forbidden_paths[path], path))
+
+    if info.lvs == None:
+        errors.append("PdkInfo.lvs must be set")
+    else:
+        lvs = info.lvs
+        _check_eq(errors, "lvs.kind", "lvs", lvs.kind)
+        _check_eq(errors, "lvs.mnemonic", "LedareLvs", lvs.mnemonic)
+        _check_eq(errors, "lvs.progress_message", "Comparing the layout of %{label} with its schematic", lvs.progress_message)
+        _check_eq(errors, "lvs.mirrored_program", None, lvs.mirrored_program)
+        _check_eq(errors, "lvs.mirrored_mnemonic", "", lvs.mirrored_mnemonic)
+        _check_eq(errors, "lvs.mirrored_progress_message", "", lvs.mirrored_progress_message)
+        _check_exec_executable(errors, "lvs.program", lvs.program, ctx.executable._expected_lvs)
+        _check_eq(errors, "lvs.tools keys", ["magic", "netgen"], sorted(lvs.tools.keys()))
+        if "magic" in lvs.tools:
+            _check_exec_executable(errors, "lvs.tools[magic]", lvs.tools["magic"], ctx.executable._expected_magic)
+        if "netgen" in lvs.tools:
+            _check_exec_executable(errors, "lvs.tools[netgen]", lvs.tools["netgen"], ctx.executable._expected_netgen)
+        lvs_files = sorted({f.short_path: True for f in lvs.files.to_list()}.keys())
+        _check_eq(errors, "lvs.files", expected_lvs_files, lvs_files)
+        _check_eq(errors, "lvs.config", [], [f.short_path for f in lvs.config.to_list()])
+        for path in lvs_files:
+            if path in forbidden_paths:
+                errors.append("lvs.files carries forbidden %s (%s)" % (forbidden_paths[path], path))
+
+    if info.fill == None:
+        errors.append("PdkInfo.fill must be set")
+    else:
+        fill = info.fill
+        _check_eq(errors, "fill.kind", "fill", fill.kind)
+        _check_eq(errors, "fill.mnemonic", "LedareFill", fill.mnemonic)
+        _check_eq(errors, "fill.progress_message", "Filling the layout of %{label} with its PDK's fill", fill.progress_message)
+        _check_eq(errors, "fill.mirrored_mnemonic", "LedareFillMirrored", fill.mirrored_mnemonic)
+        _check_eq(errors, "fill.mirrored_progress_message", "Counting mirrored-across-middle fill of %{label}", fill.mirrored_progress_message)
+        _check_exec_executable(errors, "fill.program", fill.program, ctx.executable._expected_fill)
+        _check_exec_executable(errors, "fill.mirrored_program", fill.mirrored_program, ctx.executable._expected_fill_mirrored)
+        _check_eq(errors, "fill.tools keys", ["klayout", "magic"], sorted(fill.tools.keys()))
+        if "klayout" in fill.tools:
+            _check_exec_executable(errors, "fill.tools[klayout]", fill.tools["klayout"], ctx.executable._expected_klayout)
+        if "magic" in fill.tools:
+            _check_exec_executable(errors, "fill.tools[magic]", fill.tools["magic"], ctx.executable._expected_magic)
+        fill_files = sorted({f.short_path: True for f in fill.files.to_list()}.keys())
+        _check_eq(errors, "fill.files", expected_fill_files, fill_files)
+        _check_eq(errors, "fill.config", [], [f.short_path for f in fill.config.to_list()])
+        for path in fill_files:
+            if path in forbidden_paths:
+                errors.append("fill.files carries forbidden %s (%s)" % (forbidden_paths[path], path))
+
+    asserts.equals(env, [], errors, "layout tools agreement errors:\n" + "\n".join(errors))
+    return analysistest.end(env)
+
+pdk_layout_tools_agreement_test = analysistest.make(
+    _pdk_layout_tools_agreement_impl,
+    attrs = {
+        "expected_extraction_files": attr.label_list(allow_files = True, mandatory = True),
+        "expected_fill_files": attr.label_list(allow_files = True, mandatory = True),
+        "expected_lvs_files": attr.label_list(allow_files = True, mandatory = True),
+        "_expected_extract": attr.label(
+            cfg = "exec",
+            default = "//ledare/layout/extraction:extract_program",
+            executable = True,
+        ),
+        "_expected_fill": attr.label(
+            cfg = "exec",
+            default = "//ledare/layout/fill:fill_program",
+            executable = True,
+        ),
+        "_expected_fill_mirrored": attr.label(
+            cfg = "exec",
+            default = "//ledare/layout/fill:fill_mirrored_program",
+            executable = True,
+        ),
+        "_expected_klayout": attr.label(
+            cfg = "exec",
+            default = "//third_party/klayout:strmrun",
+            executable = True,
+        ),
+        "_expected_lvs": attr.label(
+            cfg = "exec",
+            default = "//ledare/signoff/lvs:lvs_program",
+            executable = True,
+        ),
+        "_expected_magic": attr.label(
+            cfg = "exec",
+            default = "//third_party/magic",
+            executable = True,
+        ),
+        "_expected_netgen": attr.label(
+            cfg = "exec",
+            default = "//tools/netgen",
+            executable = True,
+        ),
+    },
+)
+
+def _layout_tool_action_impl(ctx):
+    env = analysistest.begin(ctx)
+    actions = analysistest.target_actions(env)
+    matched = [a for a in actions if a.mnemonic == ctx.attr.mnemonic]
+    asserts.equals(
+        env,
+        1,
+        len(matched),
+        "expected one %s action, got %d (%s)" % (
+            ctx.attr.mnemonic,
+            len(matched),
+            [a.mnemonic for a in actions],
+        ),
+    )
+    if len(matched) == 1:
+        action = matched[0]
+        asserts.equals(
+            env,
+            ctx.executable.expected_program.path,
+            action.argv[0],
+            "%s should execute %s" % (ctx.attr.mnemonic, ctx.executable.expected_program.path),
+        )
+        for flag, tool_target in sorted(ctx.attr.expected_tool_flags.items()):
+            expected_arg = flag + "=" + tool_target[DefaultInfo].files_to_run.executable.path
+            asserts.true(
+                env,
+                expected_arg in action.argv,
+                "%s argv %s should contain %s" % (ctx.attr.mnemonic, action.argv, expected_arg),
+            )
+        inputs = {f.short_path: True for f in action.inputs.to_list()}
+        for f in ctx.files.expected_inputs:
+            asserts.true(
+                env,
+                f.short_path in inputs,
+                "%s inputs should contain %s" % (ctx.attr.mnemonic, f.short_path),
+            )
+        for f in ctx.files.forbidden_inputs:
+            asserts.false(
+                env,
+                f.short_path in inputs,
+                "%s inputs must not contain %s" % (ctx.attr.mnemonic, f.short_path),
+            )
+    return analysistest.end(env)
+
+layout_tool_action_test = analysistest.make(
+    _layout_tool_action_impl,
+    attrs = {
+        "expected_inputs": attr.label_list(allow_files = True),
+        "expected_program": attr.label(cfg = "exec", executable = True, mandatory = True),
+        "expected_tool_flags": attr.string_keyed_label_dict(cfg = "exec"),
+        "forbidden_inputs": attr.label_list(allow_files = True),
+        "mnemonic": attr.string(mandatory = True),
+    },
+)
+
+def _unlisted_pool_target_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    actions = analysistest.target_actions(env)
+    asserts.equals(
+        env,
+        0,
+        len(actions),
+        "%s must declare zero actions when its pool is unlisted, got %r" % (
+            target.label,
+            [a.mnemonic for a in actions],
+        ),
+    )
+    asserts.equals(
+        env,
+        [],
+        target[DefaultInfo].files.to_list(),
+        "%s DefaultInfo.files must be empty" % target.label,
+    )
+    if SimulationsInfo in target:
+        sim = target[SimulationsInfo]
+        asserts.equals(env, None, sim.manifest, "%s SimulationsInfo.manifest must be None" % target.label)
+        asserts.equals(env, [], sim.results, "%s SimulationsInfo.results must be empty" % target.label)
+        asserts.equals(env, [], sim.mismatch_results, "%s SimulationsInfo.mismatch_results must be empty" % target.label)
+        gate = getattr(target[OutputGroupInfo], "gate_artifacts", None)
+        asserts.true(env, gate != None, "%s must provide gate_artifacts output group" % target.label)
+        if gate != None:
+            asserts.equals(env, [], gate.to_list(), "%s gate_artifacts must be empty" % target.label)
+    if LedareReadingsInfo in target:
+        readings = target[LedareReadingsInfo]
+        asserts.equals(env, {}, readings.files, "%s LedareReadingsInfo.files must be empty" % target.label)
+        asserts.equals(env, [], readings.results.pool, "%s LedareReadingsInfo.results.pool must be empty" % target.label)
+        asserts.equals(env, [], readings.results.mismatch, "%s LedareReadingsInfo.results.mismatch must be empty" % target.label)
+        asserts.equals(env, [], readings.results.channels, "%s LedareReadingsInfo.results.channels must be empty" % target.label)
+    return analysistest.end(env)
+
+# Tests that a layout pool round, stage results, final pool, pool readings,
+# resolved readings, or pool answers target declares zero actions and returns
+# empty providers when the PDK does not list that pool.
+unlisted_pool_target_test = analysistest.make(
+    _unlisted_pool_target_impl,
+)
+
+def _pool_readings_outputs_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    readings = target[LedareReadingsInfo]
+    expected = sorted(ctx.attr.expected_checks)
+    asserts.equals(
+        env,
+        expected,
+        sorted(readings.files.keys()),
+        "%s LedareReadingsInfo.files keys" % target.label,
+    )
+    actions = analysistest.target_actions(env)
+    pool_actions = [a for a in actions if a.mnemonic == "LedarePoolReadings"]
+    asserts.equals(env, 1, len(pool_actions), "%s declares one LedarePoolReadings action" % target.label)
+    if pool_actions:
+        argv = pool_actions[0].argv
+        reading_checks = sorted([
+            arg.removeprefix("--readings=").partition("=")[0]
+            for arg in argv
+            if arg.startswith("--readings=")
+        ])
+        asserts.equals(env, expected, reading_checks, "%s --readings checks" % target.label)
+        has_channel_manifest = any([arg.startswith("--channel-manifest=") for arg in argv])
+        has_channel_results = any([arg.startswith("--channel-results=") for arg in argv])
+        asserts.equals(env, ctx.attr.expect_channels, has_channel_manifest, "%s --channel-manifest presence" % target.label)
+        asserts.equals(env, ctx.attr.expect_channels, has_channel_results, "%s --channel-results presence" % target.label)
+    asserts.equals(
+        env,
+        ctx.attr.expect_channels,
+        bool(readings.results.channels),
+        "%s LedareReadingsInfo.results.channels presence" % target.label,
+    )
+    return analysistest.end(env)
+
+# Tests that a `_pool_readings` target emits outputs only for `expected_checks`
+# and passes `--channel-manifest`/`--channel-results` iff `expect_channels`.
+pool_readings_outputs_test = analysistest.make(
+    _pool_readings_outputs_impl,
+    attrs = {
+        "expect_channels": attr.bool(mandatory = True),
+        "expected_checks": attr.string_list(mandatory = True),
+    },
+)
+
+def _direct_answers_action_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    actions = [a for a in analysistest.target_actions(env) if a.mnemonic == ctx.attr.mnemonic]
+    asserts.equals(
+        env,
+        1,
+        len(actions),
+        "%s declares one %s action" % (target.label, ctx.attr.mnemonic),
+    )
+    if actions:
+        matching = [
+            arg
+            for arg in actions[0].argv
+            if arg.startswith(ctx.attr.flag + "=") and arg.endswith("/" + ctx.attr.basename)
+        ]
+        asserts.equals(
+            env,
+            1,
+            len(matching),
+            "%s %s action passes %s=.../%s, got argv=%r" % (
+                target.label,
+                ctx.attr.mnemonic,
+                ctx.attr.flag,
+                ctx.attr.basename,
+                actions[0].argv,
+            ),
+        )
+    return analysistest.end(env)
+
+# Tests that a pool round or `_pool_readings` target accepts a direct source
+# `.binpb` answers file and passes it via `flag=.../<basename>`.
+direct_answers_action_test = analysistest.make(
+    _direct_answers_action_impl,
+    attrs = {
+        "basename": attr.string(mandatory = True),
+        "flag": attr.string(mandatory = True),
+        "mnemonic": attr.string(mandatory = True),
+    },
 )

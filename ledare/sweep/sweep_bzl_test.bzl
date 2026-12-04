@@ -117,8 +117,17 @@ def _sweep_impl(ctx):
         {"values": "{}"},
         {"values_x_custom": "{}", "x": "{}"},
         {"x": "{}", "x_wide": "{}"},
+        # Whose entries of keys of the PDK's list, of a key that ends in
+        # another after a `_`, would meet but for the `+` that parts the
+        # variant from the key (`sweep_entry_name`): `x`'s of
+        # `source_tap_distance` and `x_source`'s of `tap_distance`, and `x`'s
+        # of `preferred_resistor_currents` and `x_preferred`'s of
+        # `resistor_currents`, drawn or of a circuit alone.
+        {"x": "{}", "x_source": "{}"},
+        {"x": "{}", "x_preferred": "{}"},
     ]:
         asserts.equals(env, None, sweep_problem("s", variants, "gf180mcuD"))
+        asserts.equals(env, None, sweep_problem("s", variants, "gf180mcuD", layout = False))
     for variants, problem in [
         (
             {},

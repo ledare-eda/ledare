@@ -103,6 +103,25 @@ class DifferencesTest(unittest.TestCase):
             ],
         )
 
+    def test_a_file_recorded_again_is_named_as_the_programs(self) -> None:
+        """A file whose recording says that it was recorded again
+        (`Readings.rerecorded`) is held to it as any other, and what differs
+        is named as what the programs wrote, not the Python."""
+        pool = _pool(self.files)
+        (voltages,) = [r for r in pool.readings if r.of == "voltages"]
+        voltages.rerecorded = "a change that moved it, at a commit"
+        self.assertEqual(python_baselines.differences(pool, self.found(self.files)), [])
+        changed = self.found(dict(self.files, voltages=b"other"))
+        self.assertEqual(
+            python_baselines.differences(pool, changed),
+            [
+                "voltages differs from //t:b_voltages's: 5 bytes of SHA-256 "
+                f"{hashlib.sha256(b'other').hexdigest()}, where the programs, "
+                f"recorded again, wrote {len(self.files['voltages'])} of "
+                f"{hashlib.sha256(self.files['voltages']).hexdigest()}"
+            ],
+        )
+
     def test_a_file_of_another_size_alone_is_named(self) -> None:
         pool = _pool(self.files)
         (symmetry,) = [r for r in pool.readings if r.of == "symmetry"]

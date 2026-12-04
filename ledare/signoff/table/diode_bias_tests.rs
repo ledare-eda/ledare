@@ -98,13 +98,13 @@ fn a_forward_biased_diode_fails() {
     assert!(
         line.by.contains(
             "each diode's anode at most its junction's forward bias above its cathode, by \
-             Ledare's rough estimate"
+             the PDK package's rough estimate"
         ),
         "{}",
         line.by
     );
     assert!(line.by.contains("which no block may exceed (`ANT.16`)"));
-    assert_eq!(line.resting, "against Ledare's rough estimate");
+    assert_eq!(line.resting, "against the PDK package's rough estimate");
     assert_eq!(problems(&line), Vec::<String>::new());
 }
 
@@ -173,15 +173,15 @@ fn the_blocks_own_figure() {
     );
     assert!(
         line.result.contains(
-            "Its exceptions file gives 0.5 V for core: nmos in place of Ledare's rough estimate, \
-             0.3 V for core: nmos: its diodes' leakage measured"
+            "Its exceptions file gives 0.5 V for core: nmos in place of the PDK package's rough \
+             estimate, 0.3 V for core: nmos: its diodes' leakage measured"
         ),
         "{}",
         line.result
     );
     assert!(
         line.by
-            .contains("by the block's own figure, in place of Ledare's rough estimate")
+            .contains("by the block's own figure, in place of the PDK package's rough estimate")
     );
     assert_eq!(problems(&line), Vec::<String>::new());
 }

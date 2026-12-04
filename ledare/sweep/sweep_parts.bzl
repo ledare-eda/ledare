@@ -78,46 +78,21 @@ _VARIANT_TARGETS = [
 ]
 
 _LAYOUT_TARGETS = [
-    "{pdk}_diode_bias",
-    "{pdk}_diode_bias_arguments",
-    "{pdk}_diode_bias_report",
     "{pdk}_electromigration_readings",
     "{pdk}_electromigration_simulations",
-    "{pdk}_hot_carriers",
-    "{pdk}_hot_carriers_arguments",
-    "{pdk}_hot_carriers_report",
     "{pdk}_hot_carriers_simulations",
     "{pdk}_pool_answers",
-    "{pdk}_preferred_resistor_currents",
-    "{pdk}_preferred_resistor_currents_arguments",
-    "{pdk}_preferred_resistor_currents_report",
-    "{pdk}_resistor_currents",
-    "{pdk}_resistor_currents_arguments",
-    "{pdk}_resistor_currents_report",
-    "{pdk}_voltages",
-    "{pdk}_voltages_arguments",
-    "{pdk}_voltages_report",
 ]
 
 _DRAWN_TARGETS = [
     "{pdk}_choices",
     "{pdk}_drawing_lines",
     "{pdk}_drawing_lines_files",
-    "{pdk}_drc",
-    "{pdk}_drc_arguments",
-    "{pdk}_drc_report",
-    "{pdk}_electromigration",
-    "{pdk}_electromigration_answers",
-    "{pdk}_electromigration_arguments",
     "{pdk}_electromigration_readings_baseline",
-    "{pdk}_electromigration_report",
     "{pdk}_extraction",
     "{pdk}_gds",
     "{pdk}_gds_files",
     "{pdk}_gds_view",
-    "{pdk}_high_voltage_wells",
-    "{pdk}_high_voltage_wells_arguments",
-    "{pdk}_high_voltage_wells_report",
     "{pdk}_layout",
     "{pdk}_layout_reference",
     "{pdk}_layout_script",
@@ -129,12 +104,6 @@ _DRAWN_TARGETS = [
     "{pdk}_matching_origins",
     "{pdk}_matching_origins_tool",
     "{pdk}_matching_report",
-    "{pdk}_narrow_poly",
-    "{pdk}_narrow_poly_arguments",
-    "{pdk}_narrow_poly_report",
-    "{pdk}_poly_currents",
-    "{pdk}_poly_currents_arguments",
-    "{pdk}_poly_currents_report",
     "{pdk}_postlayout",
     "{pdk}_postlayout_arguments",
     "{pdk}_postlayout_block_under_test",
@@ -144,7 +113,7 @@ _DRAWN_TARGETS = [
     "{pdk}_render",
     "{pdk}_signoff",
     "{pdk}_signoff_arguments",
-    "{pdk}_signoff_report",
+    "{pdk}_signoff_reports",
     "{pdk}_stick",
     "{pdk}_symmetry",
     "{pdk}_symmetry_arguments",
@@ -156,7 +125,9 @@ _DRAWN_TARGETS = [
 ]
 
 _UNDRAWN_TARGETS = [
-    "{pdk}_circuit_signoff_report",
+    "{pdk}_circuit_signoff",
+    "{pdk}_circuit_signoff_arguments",
+    "{pdk}_circuit_signoff_reports",
 ]
 
 # The files that a variant's targets name as their outputs, which have names
@@ -188,18 +159,37 @@ _DRAWN_OUTPUTS = [
     "{pdk}_cells.binpb",
     "{pdk}_circuit.binpb",
     "{pdk}_drawing.binpb",
-    "{pdk}_drc_report.binpb",
     "{pdk}_extracted.spice",
     "{pdk}_gds_view.html",
     "{pdk}_lvs.report",
     "{pdk}_lvs_report.binpb",
-    "{pdk}_signoff_report.binpb",
     "{pdk}_verification_view.binpb",
     "{pdk}_verification_view.html",
     "{pdk}_verification_view_summary.txt",
     "{pdk}_view.html",
     "{pdk}_view_summary.txt",
 ]
+
+def sweep_entry_name(target, check, key = False):
+    """The name of a sweep's variant's entry of `check`.
+
+    `<target>_<check>_entry` of a report of Ledare's own, as the layout's or
+    LVS's, and `<target>+<key>_entry` of a key of the PDK's sign-off list:
+    `+`, which no variant's name holds (`_SWEEP_NAME_CHARACTERS` in
+    ledare.bzl) and no key, parts the variant from the key, as a key may end
+    in another after a `_` (`source_tap_distance` and `tap_distance`), so that
+    the variants `x` and `x_source` would otherwise both name
+    `<sweep>_x_source_tap_distance_entry`.
+
+    Args:
+      target: The variant's target, `<sweep>_<variant>`.
+      check: The entry's check.
+      key: Whether `check` is a key of the PDK's list.
+
+    Returns:
+      The entry's name.
+    """
+    return "%s%s%s_entry" % (target, "+" if key else "_", check)
 
 def sweep_child(name, variant, field):
     """The names of the variant that a sweep makes of a child, and its values.
@@ -329,12 +319,13 @@ def variant_outputs(name, pdk, has_layout = True, layout = True):
     suffixes = _VARIANT_OUTPUTS + (_DRAWN_OUTPUTS if has_layout and layout else [])
     return [name + "_" + suffix.format(pdk = pdk) for suffix in suffixes]
 
-def sweep_targets(name, variants, pdk, checks, has_layout = True, layout = True, children = {}, children_without_layout = [], exceptions = False, placements = [], stages = DEFAULT_STAGES, child_stages = {}):
+def sweep_targets(name, variants, pdk, checks, has_layout = True, layout = True, children = {}, children_without_layout = [], exceptions = False, placements = [], stages = DEFAULT_STAGES, child_stages = {}, keys = []):
     """Every target that a sweep declares, and each file that they name as an output, by whose it is.
 
     The sweep's own: its suite, `name`, its table, its record's target, its
-    manifest and its reader's arguments, and of its own exceptions file its
-    facts, their extraction, its merge and its entry; each variant's, its
+    manifest, its entry of its PDK and its reader's arguments, and of its own
+    exceptions file its facts, their extraction, its merge and its entry;
+    each variant's, its
     targets (`variant_targets`) and their outputs (`variant_outputs`), its
     values on the process and its entries; each child variant's, the same but
     entries, with its values; and each placement's parent's, of a test's sweep
@@ -346,7 +337,8 @@ def sweep_targets(name, variants, pdk, checks, has_layout = True, layout = True,
       name: The sweep's name.
       variants: Its variants' names.
       pdk: Its process.
-      checks: The checks of its entries, each a variant's.
+      checks: The checks of its entries, each a variant's, of Ledare's own
+        reports.
       has_layout: Whether its block has a layout.
       layout: Whether its variants draw it.
       children: Dict from a variant's name to the fields of the children
@@ -358,6 +350,9 @@ def sweep_targets(name, variants, pdk, checks, has_layout = True, layout = True,
       child_stages: Dict from a field of its children to the number of
         that child's stages, which it states, where it isn't Ledare's
         default.
+      keys: The keys of the PDK's list that its variants' entries are of,
+        and `_runs`, of the runs that no such key answers
+        (`sweep_entry_name`).
 
     Returns:
       A struct of `names`, a dict from each name, a target's or an output's,
@@ -375,7 +370,7 @@ def sweep_targets(name, variants, pdk, checks, has_layout = True, layout = True,
             found.setdefault(name, []).append(whose)
         (outputs if files else targets).extend(names)
 
-    own = ["", "all", "manifest", "table", "table_arguments"]
+    own = ["", "all", "manifest", "pdk_entry", "table", "table_arguments"]
     if exceptions:
         own += ["facts", "exceptions_extract", "estimates", "estimates_entry"]
     declare([name + ("_" + suffix if suffix else "") for suffix in own], "the sweep")
@@ -385,7 +380,8 @@ def sweep_targets(name, variants, pdk, checks, has_layout = True, layout = True,
         declare(variant_targets(target, pdk, has_layout, layout, stages), whose)
         declare(variant_outputs(target, pdk, has_layout, layout), whose, files = True)
         declare(["%s_values_%s_%s" % (name, variant, pdk)], whose)
-        declare(["%s_%s_entry" % (target, check) for check in checks], whose)
+        declare([sweep_entry_name(target, check) for check in checks], whose)
+        declare([sweep_entry_name(target, key, key = True) for key in keys], whose)
         for field in children.get(variant, []):
             child = sweep_child(name, variant, field)
             child_layout = field not in children_without_layout

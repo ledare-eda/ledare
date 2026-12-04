@@ -35,23 +35,14 @@ pub const ALPINE: &str = view_common::html::ALPINE;
 /// The view's height where none is given, in CSS pixels.
 pub const DEFAULT_HEIGHT: u32 = 560;
 
-/// What a fragment is written with: its root element's id, where one is
-/// given ([`default_id`] otherwise), and its height in CSS pixels.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// The schematic view's root element id and height override.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
-    /// The root element's id.
+    /// The root element id, or [`default_id`] when omitted.
     pub id: Option<String>,
-    /// The height in CSS pixels.
-    pub height: u32,
-}
-
-impl Default for Options {
-    fn default() -> Self {
-        Options {
-            id: None,
-            height: DEFAULT_HEIGHT,
-        }
-    }
+    /// Explicit height in CSS pixels. Otherwise standalone browser pages
+    /// fill the viewport, and embedded views use [`DEFAULT_HEIGHT`].
+    pub height: Option<u32>,
 }
 
 /// The block or variant and the process, which the view's badge names.
@@ -126,7 +117,7 @@ pub fn fragment(
         svg,
         view_box,
     };
-    fragment_with_levels(&root, &[], heading, id, height)
+    fragment_with_levels(&root, &[], heading, id, height, false)
 }
 
 /// The Declarative Shadow DOM fragment of `root` and its distinct drawn
@@ -135,6 +126,7 @@ pub fn fragment(
 ///
 /// When `children` is empty, emits a single-level fragment, with no
 /// breadcrumb or hierarchy wrappers.
+/// `fixed_height` records an explicit height that a tabbed page should honor.
 #[must_use]
 pub fn fragment_with_levels(
     root: &Level<'_>,
@@ -142,6 +134,7 @@ pub fn fragment_with_levels(
     heading: &Heading,
     id: &str,
     height: u32,
+    fixed_height: bool,
 ) -> String {
     let script = format!("{}\n", SCRIPT.trim_end());
     let has_hierarchy = !children.is_empty();
@@ -195,15 +188,18 @@ pub fn fragment_with_levels(
             }
         }
     };
-    view_common::html::shadow_fragment(
+    view_common::html::shadow_fragment_hosted_with_light(
         id,
         "schematic-view",
         &root.probe_group,
-        height,
+        &format!("display:block;height:{height}px"),
+        Some("-1"),
+        fixed_height,
         CSS,
         shadow_body,
         &json_with_levels(root, children, heading),
-        &script,
+        None,
+        Some(&script),
     )
 }
 
@@ -569,10 +565,11 @@ struct SharedLevels<'a> {
     modules: Vec<ScriptChildModule<'a>>,
 }
 
-/// A whole page, titled `title`, that holds `fragment` and Alpine after it.
+/// A whole page with the fragment and Alpine, sized to the browser viewport
+/// unless an explicit height was requested or T3 Code supplies its inline theme.
 #[must_use]
-pub fn page(title: &str, fragment: &str) -> String {
-    view_common::html::page_with_alpine(title, fragment)
+pub fn page(title: &str, fragment: &str, fill_viewport: bool) -> String {
+    view_common::html::viewer_page(title, fragment, fill_viewport)
 }
 
 /// The marks of each intent over the drawing: a dashed box around each of

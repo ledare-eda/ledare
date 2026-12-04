@@ -26,63 +26,46 @@ from ledare.pdk import (
     estimate_part_pb2,
     estimates,
     estimates_pb2,
+    list_pb2,
     planned_estimates,
     signoff_answers,
 )
-from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import testing as pdk_testing
-from ledare.pdk.electromigration_estimates_listing import (
-    ESTIMATES as ELECTROMIGRATION,
-)
-from ledare.pdk.hot_carriers_estimates_listing import ESTIMATES as HOT_CARRIERS
-from ledare.pdk.matching_estimates_listing import ESTIMATES as MATCHING
-from ledare.pdk.narrow_poly_estimates_listing import ESTIMATES as NARROW_POLY
-from ledare.pdk.poly_currents_estimates_listing import ESTIMATES as POLY_CURRENTS
-from ledare.pdk.pool_estimates_listing import ESTIMATES as PLANNED
-from ledare.pdk.signoff_estimates_listing import ESTIMATES as SIGNOFF
-from ledare.pdk.voltages_estimates_listing import ESTIMATES as VOLTAGES
 from ledare.runfiles import own_path
 
 _PDKS = ("gf180mcuD", "sky130A")
 
 # Each set of readers by its name: whether they read the whole catalogue,
-# and the listing of the estimates of a check's figures that their
-# programs loaded, by which they filled it, beside the planned columns
-# where the set reads them (`ANSWERS` in answers.bzl).
-_Listing = dict[str, tuple[str, str, tuple[str, ...], str]]
-_SETS: dict[str, tuple[bool, _Listing, bool]] = {
-    "signoff": (True, SIGNOFF, False),
-    "matching": (True, MATCHING, False),
-    "narrow_poly": (True, NARROW_POLY, False),
-    "poly_currents": (True, POLY_CURRENTS, False),
-    "hot_carriers": (True, HOT_CARRIERS, False),
-    "voltages": (False, VOLTAGES, False),
-    "pool": (False, {}, True),
-    "electromigration": (False, ELECTROMIGRATION, True),
-    # The sign-off table's: every reader's, as the table fills the catalogue
-    # from the readers' listings together (signoff/table/arguments.rs,
-    # `_ESTIMATED`).
-    "table": (
-        True,
-        {
-            **ELECTROMIGRATION,
-            **HOT_CARRIERS,
-            **MATCHING,
-            **NARROW_POLY,
-            **POLY_CURRENTS,
-            **SIGNOFF,
-            **VOLTAGES,
-        },
-        False,
-    ),
+# the `Signoff` hazard fields whose estimates they fill (`None` for all
+# sign-off estimates), and whether they read the planned columns
+# (`ANSWERS` in answers.bzl).
+_SETS: dict[str, tuple[bool, tuple[str, ...] | None, bool]] = {
+    "signoff": (True, check_estimates.SIGNOFF_ANSWERS, False),
+    "matching": (True, ("matching",), False),
+    "narrow_poly": (True, ("narrow_poly",), False),
+    "poly_currents": (True, ("poly_currents",), False),
+    "hot_carriers": (True, ("hot_carriers",), False),
+    "voltages": (False, ("voltages",), False),
+    "pool": (False, (), True),
+    "electromigration": (False, ("electromigration",), True),
+    # The sign-off table's: every sign-off estimate declared on the PDK.
+    "table": (True, None, False),
 }
 
 
-def _names(pdk: str, listing: _Listing) -> list[str]:
-    """The names of `pdk`'s estimates that `listing` gives, in order."""
-    present = pdk_lib.manifest_of(pdk_testing.load(pdk)).estimate_read_files
-    return sorted(name for name in estimates.listed(listing) if name in present)
+def _names(
+    pdk: str, fields: tuple[str, ...] | None, *, planned_only: bool = False
+) -> list[str]:
+    """The names of `pdk`'s sign-off estimates matching `fields`, in order."""
+    entries = pdk_testing.pdk_list(pdk).estimates
+    return sorted(
+        entry.name
+        for entry in entries
+        if entry.fills == list_pb2.ESTIMATE_FILLS_SIGNOFF
+        and (fields is None or entry.answers in fields)
+        and (not planned_only or entry.plans)
+    )
 
 
 def _file(pdk: str, name: str) -> Path:
@@ -113,17 +96,14 @@ class AnswersTest(unittest.TestCase):
         holding nothing."""
         for pdk_name in _PDKS:
             pdk = pdk_testing.load(pdk_name)
-            for name, (catalogue, listing, plans) in _SETS.items():
+            for name, (catalogue, fields, plans) in _SETS.items():
                 with self.subTest(pdk=pdk_name, answers=name):
-                    listed = estimates.listed({**listing, **PLANNED})
-                    columns = _names(pdk_name, PLANNED) if plans else []
-                    read = [n for n in _names(pdk_name, listing) if n not in columns]
+                    columns = _names(pdk_name, None, planned_only=True) if plans else []
+                    read = [n for n in _names(pdk_name, fields) if n not in columns]
                     if catalogue:
                         expected = check_estimates.filled(
                             signoff_lib.load(pdk),
-                            estimates.load(
-                                pdk, read, listed, estimates_pb2.PdkEstimate
-                            ),
+                            estimates.load(pdk, read, estimates_pb2.PdkEstimate),
                         )
                         found = signoff_answers.read(_file(pdk_name, name))
                         _same(self, found.answers, expected.answers)
@@ -134,8 +114,8 @@ class AnswersTest(unittest.TestCase):
                     part = estimate_part_pb2.EstimatePart
                     taken = planned_estimates.take(
                         pdk.descriptor,
-                        estimates.load(pdk, columns, listed, part),
-                        estimates.load(pdk, read, listed, part),
+                        estimates.load(pdk, columns, part),
+                        estimates.load(pdk, read, part),
                     )
                     got = descriptor_answers.read(_file(pdk_name, name))
                     _same(self, got.filled.answers, taken.filled.answers)
@@ -167,7 +147,6 @@ class AnswersTest(unittest.TestCase):
             estimates.load(
                 pdk,
                 ["estimated_well_bias"],
-                estimates.listed(SIGNOFF),
                 estimates_pb2.PdkEstimate,
             ),
         )
@@ -190,9 +169,9 @@ class AnswersTest(unittest.TestCase):
         the action writes of the block's arguments are those that its
         planning filled, read back the same."""
         pdk = pdk_testing.load("sky130A")
-        (column,) = _names("sky130A", PLANNED)
+        (column,) = _names("sky130A", None, planned_only=True)
         part = estimate_part_pb2.EstimatePart
-        planned = estimates.load(pdk, [column], estimates.listed(PLANNED), part)
+        planned = estimates.load(pdk, [column], part)
         files = runfiles.Create()
         assert files is not None
         part_path = files.Rlocation(
@@ -246,7 +225,7 @@ class AnswersTest(unittest.TestCase):
         own file's, so that its pools read the same answers as before it
         compiled its own (ledare/ledare.bzl, `_planned_answers`)."""
         pdk = "sky130A"
-        (column,) = _names(pdk, PLANNED)
+        (column,) = _names(pdk, None, planned_only=True)
         files = runfiles.Create()
         assert files is not None
         part_path = files.Rlocation(own_path(f"pdks/{pdk}/{pdk}_{column}_read.binpb"))

@@ -31,6 +31,7 @@ rust_library(
         "lib.rs",
     ],
     compile_data = [
+        "tab_page.css",
         "tab_view.css",
         ":tab_view_bundle",
     ],

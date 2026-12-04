@@ -170,12 +170,12 @@ pub fn columns(report: &Report) -> BTreeSet<String> {
 }
 
 /// What a layer whose estimate the target declines says of it, in the words
-/// of how far to trust the estimate (`declined`): "Ledare's rough estimate
-/// declined, as its exceptions file lists: ...".
+/// of how far to trust the estimate (`declined`): "The PDK package's rough
+/// estimate declined, as its exceptions file lists: ...".
 pub fn declined(firmness: &str, why: &str) -> String {
     format!(
         "{} declined, as its exceptions file lists: {why}",
-        pool_reading::first_upper(firmness),
+        pool_reading::first_upper(pool_reading::estimate_firmness(firmness)),
     )
 }
 
@@ -303,7 +303,7 @@ pub fn as_taken(
             let words = declined(
                 firmness
                     .get(&name)
-                    .map_or("Ledare's estimate", String::as_str),
+                    .map_or("the PDK package's estimate", String::as_str),
                 why,
             );
             events.push(Event::Declined {
@@ -689,7 +689,7 @@ pub fn summary(report: &Report) -> String {
         lines.push(format!(
             "  {}: {} of the {}, {} ({}: {}), as {}; it held {} of the nets' layers{derating}",
             found.figure,
-            found.firmness,
+            pool_reading::estimate_firmness(&found.firmness),
             found.phrase,
             found.estimate,
             found.basis,

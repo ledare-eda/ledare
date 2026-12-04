@@ -72,22 +72,24 @@ def _judged(
     drops: Mapping[str, str] | None = None,
     rules: Mapping[tuple[str, str], str] | None = None,
     no_drops: str = "",
+    parasitics: Mapping[str, str] | None = None,
 ) -> _Judged:
     """The symmetry test of `report`, the tests' program run on it as a
     block's test runs it (processes.py), by what the target lists: under
     `drops`, each group by its name with why, and the drops' opt-out,
     `no_drops`, where it is given; under `symmetry`, each group's rule,
-    "M1/M2: same coupling", with why."""
+    "M1/M2: same coupling", and any mirrored parasitic, "capacitance
+    between o1 and vss", with why."""
     directory = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
     path = directory / "symmetry_report.binpb"
     path.write_bytes(report.SerializeToString())
     listed: list[str] = []
+    symmetry_items = {
+        f"{group}: {rule}": why for (group, rule), why in (rules or {}).items()
+    }
+    symmetry_items.update(parasitics or {})
     for check, items, unchecked in (
-        (
-            "symmetry",
-            {f"{group}: {rule}": why for (group, rule), why in (rules or {}).items()},
-            "",
-        ),
+        ("symmetry", symmetry_items, ""),
         ("drops", dict(drops or {}), no_drops),
     ):
         if not items and not unchecked:
@@ -708,6 +710,42 @@ class SymmetryReportTest(unittest.TestCase):
                 "on tail between M2.s and M5.d: 20 ohm",
             ],
         )
+
+    def test_omitted_zero_capacitance_keeps_exception_name(self) -> None:
+        """An existing symmetry exception stays valid when a 0 F capacitor card
+        on the lexicographically first mirrored pair is omitted."""
+        pdk = pdk_testing.load("gf180mcuD")
+        pair = _pair(pdk)
+        base = _netlist(pair, (50, 50))
+        with_zero = base.replace("C0 o1 vss 1f", "C0 o1 vss 0")
+        without_zero = (
+            "\n".join(line for line in base.splitlines() if line != "C0 o1 vss 1f")
+            + "\n"
+        )
+        reports = [
+            symmetry_program.symmetry_report(pdk, spice, pair.package, spec_class=None)
+            for spice in (with_zero, without_zero)
+        ]
+        self.assertEqual(reports[0], reports[1])
+        for report in reports:
+            self.assertEqual(
+                _judged(
+                    report,
+                    parasitics={"capacitance between o1 and vss": "accepted"},
+                ).problems,
+                [],
+            )
+            rejected = _judged(
+                report,
+                parasitics={"capacitance between o2 and vss": "wrong side"},
+            ).problems
+            self.assertTrue(
+                any(
+                    "the mirror image of capacitance between o1 and vss" in line
+                    for line in rejected
+                ),
+                rejected,
+            )
 
 
 class _Extracted:

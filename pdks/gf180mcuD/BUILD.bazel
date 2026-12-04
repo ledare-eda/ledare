@@ -4,17 +4,18 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:pdk.bzl", "ledare_check", "ledare_pdk", "ledare_pdk_render")
+load("//ledare:pdk.bzl", "ledare_check", "ledare_estimate", "ledare_pdk", "ledare_pdk_render")
 load("//ledare/pdk:answers.bzl", "ANSWERS", "pdk_answers")
 load(
     "//ledare/pdk:estimates.bzl",
-    "estimate_fills",
     "estimate_part",
-    "estimates_with_fills",
     "split_estimates",
 )
 load("//ledare/pdk:model_bins.bzl", "pdk_model_bins")
 load("//ledare/pdk:models.bzl", "pdk_models")
+load("//ledare/toolbox/extraction:defs.bzl", "magic_extraction")
+load("//ledare/toolbox/fill:defs.bzl", "pdk_fill")
+load("//ledare/toolbox/lvs:defs.bzl", "netgen_lvs")
 load(
     "//ledare/toolbox/signoff:tools.bzl",
     "channel_pool",
@@ -53,22 +54,22 @@ exports_files(
 
 exports_files(["gf180mcuD_rules.txtpb"])
 
-_ESTIMATES = [
-    "estimated_contact_coverage",
-    "estimated_diffusion_stress",
-    "estimated_forward_bias",
-    "estimated_hot_carriers",
-    "estimated_hot_carriers_current",
-    "estimated_mos_capacitor_area",
-    "estimated_narrow_poly",
-    "estimated_narrow_poly_drop",
-    "estimated_poly_resistor_voltage",
-    "estimated_resistor_mismatch",
-]
+_ESTIMATES = {
+    "estimated_contact_coverage": "signoff",
+    "estimated_diffusion_stress": "stress",
+    "estimated_forward_bias": "signoff",
+    "estimated_hot_carriers": "signoff",
+    "estimated_hot_carriers_current": "signoff",
+    "estimated_mos_capacitor_area": "signoff",
+    "estimated_narrow_poly": "signoff",
+    "estimated_narrow_poly_drop": "signoff",
+    "estimated_poly_resistor_voltage": "signoff",
+    "estimated_resistor_mismatch": "mismatch",
+}
 
-_MISMATCH_ESTIMATES = estimates_with_fills(_ESTIMATES, "mismatch")
+_MISMATCH_ESTIMATES = [name for name, fills in _ESTIMATES.items() if fills == "mismatch"]
 
-_STRESS_ESTIMATES = estimates_with_fills(_ESTIMATES, "stress")
+_STRESS_ESTIMATES = [name for name, fills in _ESTIMATES.items() if fills == "stress"]
 
 binary_proto(
     name = "gf180mcuD_descriptor_binpb",
@@ -123,10 +124,10 @@ split_estimates(
             "basis",
             "firmness",
             "source",
-            estimate_fills(name),
+            fills,
         ],
     )
-    for name in _ESTIMATES
+    for name, fills in _ESTIMATES.items()
 ]
 
 [
@@ -156,10 +157,102 @@ split_estimates(
     for name in _STRESS_ESTIMATES
 ]
 
-_ESTIMATE_READ_FILES = {
-    name: ":gf180mcuD_%s_read_binpb" % name
-    for name in _ESTIMATES
-}
+ledare_estimate(
+    name = "estimated_contact_coverage",
+    file = ":gf180mcuD_estimated_contact_coverage_read_binpb",
+    fills = "signoff",
+    readers = ["contact_coverage"],
+    unit = "µm",
+)
+
+ledare_estimate(
+    name = "estimated_diffusion_stress",
+    coefficients = ":gf180mcuD_estimated_diffusion_stress_coefficients_binpb",
+    file = ":gf180mcuD_estimated_diffusion_stress_read_binpb",
+    fills = "stress",
+    readers = ["simulator"],
+    unit = "times the coefficients",
+)
+
+ledare_estimate(
+    name = "estimated_forward_bias",
+    answers = "voltages",
+    figures = [
+        "core: nmos",
+        "core: pmos",
+        "thick_oxide: nmos",
+        "thick_oxide: pmos",
+    ],
+    file = ":gf180mcuD_estimated_forward_bias_read_binpb",
+    fills = "signoff",
+    readers = [
+        "diode_bias",
+        "voltages",
+    ],
+    unit = "V",
+)
+
+ledare_estimate(
+    name = "estimated_hot_carriers",
+    file = ":gf180mcuD_estimated_hot_carriers_read_binpb",
+    fills = "signoff",
+    readers = ["hot_carriers"],
+    unit = "of the most V_DS",
+)
+
+ledare_estimate(
+    name = "estimated_hot_carriers_current",
+    file = ":gf180mcuD_estimated_hot_carriers_current_read_binpb",
+    fills = "signoff",
+    readers = ["hot_carriers"],
+    unit = "nA a square",
+)
+
+ledare_estimate(
+    name = "estimated_mos_capacitor_area",
+    file = ":gf180mcuD_estimated_mos_capacitor_area_read_binpb",
+    fills = "signoff",
+    readers = ["mos_capacitor_area"],
+    unit = "um^2",
+)
+
+ledare_estimate(
+    name = "estimated_narrow_poly",
+    file = ":gf180mcuD_estimated_narrow_poly_read_binpb",
+    fills = "signoff",
+    readers = ["narrow_poly"],
+    unit = "times the least",
+)
+
+ledare_estimate(
+    name = "estimated_narrow_poly_drop",
+    file = ":gf180mcuD_estimated_narrow_poly_drop_read_binpb",
+    fills = "signoff",
+    readers = ["narrow_poly"],
+    unit = "mV",
+)
+
+ledare_estimate(
+    name = "estimated_poly_resistor_voltage",
+    figures = [
+        "poly_high",
+        "poly_p",
+    ],
+    file = ":gf180mcuD_estimated_poly_resistor_voltage_read_binpb",
+    fills = "signoff",
+    readers = ["voltages"],
+    unit = "V",
+)
+
+ledare_estimate(
+    name = "estimated_resistor_mismatch",
+    file = ":gf180mcuD_estimated_resistor_mismatch_read_binpb",
+    fills = "mismatch",
+    readers = ["simulator"],
+    unit = "% um",
+)
+
+_ESTIMATE_TARGETS = [":" + name for name in _ESTIMATES]
 
 [
     pdk_models(
@@ -201,14 +294,43 @@ filegroup(
         name = "gf180mcuD_%s_answers" % key,
         answers = key,
         descriptor = ":gf180mcuD_descriptor_binpb",
-        estimate_read_files = _ESTIMATE_READ_FILES,
+        estimates = _ESTIMATE_TARGETS,
         signoff = ":gf180mcuD_signoff_binpb",
     )
     for key in ANSWERS
 ]
 
+magic_extraction(
+    name = "extraction",
+    files = [
+        "@gf180mcu//:PDK_ROOT",
+        "@gf180mcu//:gf180mcuD_magic",
+        "@gf180mcu//:gf180mcuD_magic_extraction",
+        "@gf180mcu//:gf180mcuD_netgen",
+    ],
+)
+
+netgen_lvs(
+    name = "lvs",
+    files = [
+        "@gf180mcu//:PDK_ROOT",
+        "@gf180mcu//:gf180mcuD_magic",
+        "@gf180mcu//:gf180mcuD_magic_extraction",
+        "@gf180mcu//:gf180mcuD_netgen",
+    ],
+)
+
+pdk_fill(
+    name = "fill",
+    files = [
+        "@gf180mcu//:PDK_ROOT",
+        "@gf180mcu//:gf180mcuD_klayout_fill",
+    ],
+)
+
 drc_tool(
     name = "drc_tool",
+    config = ["//third_party/drc/gf180mcuD:decks"],
 )
 
 signoff_tool(
@@ -568,11 +690,9 @@ ledare_pdk(
         ":resistor_size_for_accuracy",
     ],
     descriptor = ":gf180mcuD_descriptor_binpb",
-    estimate_read_files = _ESTIMATE_READ_FILES,
-    fill_files = [
-        "@gf180mcu//:PDK_ROOT",
-        "@gf180mcu//:gf180mcuD_klayout_fill",
-    ],
+    estimates = _ESTIMATE_TARGETS,
+    extraction = ":extraction",
+    fill = ":fill",
     guideline_matching_rules = [
         "no MIM above",
         "same contact positions",
@@ -580,6 +700,7 @@ ledare_pdk(
     ],
     installed = ["@gf180mcu//:gf180mcuD"],
     layer_properties = [":gf180mcuD_klayout_layer_files"],
+    lvs = ":lvs",
     matching_left_out_guidelines = {
         "MP.12": "states no threshold: the symmetry test's same drops hold it, where a group asks for them, to a tenth of its units' random spread, a tolerance of Ledare's own",
         "MP.3, MP.4, MP.7, MP.8 and MP.10": "state no threshold: the distance, the compactness, the reach of a strip's or a plate's dummies, the gate and the current direction, the interdigitation, the common centroid and no unrelated conductors, other nets' metal, poly or diffusion over or under 1 % of a gate's, a strip's or a plate's area, hold them, to tolerances of Ledare's own",
@@ -588,22 +709,12 @@ ledare_pdk(
     mismatch_models = ":gf180mcuD_mismatch_models",
     model_bins = ":gf180mcuD_model_bins_binpb",
     models = ":gf180mcuD_models",
-    physical_verification = [
-        "@gf180mcu//:PDK_ROOT",
-        "@gf180mcu//:gf180mcuD_magic",
-        "@gf180mcu//:gf180mcuD_magic_extraction",
-        "@gf180mcu//:gf180mcuD_netgen",
-    ],
     pools = [
         ":electromigration_pool",
         ":channel_pool",
     ],
     root = "@gf180mcu//:PDK_ROOT",
     signoff = ":gf180mcuD_signoff_binpb",
-    stress_coefficients = {
-        name: ":gf180mcuD_%s_coefficients_binpb" % name
-        for name in _STRESS_ESTIMATES
-    },
 )
 
 ledare_pdk_render(
@@ -640,6 +751,7 @@ py_library(
     testonly = True,
     data = [
         ":descriptor",
+        ":list",
         ":runfiles_manifest",
     ],
 )

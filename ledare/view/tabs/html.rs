@@ -19,6 +19,9 @@ pub const SCRIPT: &str = include_str!(env!("TAB_VIEW_SCRIPT"));
 /// Tab-view Shadow DOM stylesheet.
 pub const CSS: &str = include_str!("tab_view.css");
 
+/// Styles for the standalone tabbed document.
+const PAGE_CSS: &str = include_str!("tab_page.css");
+
 /// Alpine's self-contained build for a standalone page (`ledare/view/common/alpine`).
 pub const ALPINE: &str = view_common::html::ALPINE;
 
@@ -138,13 +141,11 @@ pub(crate) fn fragment(tabs: &[Tab<'_>], id: &str, active: usize) -> String {
 }
 
 /// Wraps `fragment` in a standalone HTML5 page titled `title` and supplies
-/// Alpine once after the fragment via [`view_common::html::page_with_alpine`].
-/// The page reserves its scrollbar's room, as the spec view's own page does,
-/// whose figures it may hold.
+/// Alpine once after the fragment. Drawing tabs use the available viewport
+/// height while report tabs retain normal document scrolling.
 #[must_use]
 pub fn page(title: &str, fragment: &str) -> String {
-    let reserved = format!("<style>html{{scrollbar-gutter:stable}}</style>{fragment}");
-    view_common::html::page_with_alpine(title, &reserved)
+    view_common::html::page_with_alpine_and_style(title, fragment, PAGE_CSS)
 }
 
 #[cfg(test)]

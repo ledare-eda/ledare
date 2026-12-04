@@ -112,9 +112,7 @@ class TakenEstimatesTest(unittest.TestCase):
         )
         spec = reasons("transistor", "sky130A", "spec")
         self.assertEqual(b"", spec.SerializeToString())
-        self.assertEqual(
-            b"", reasons("transistor", "sky130A", "voltages").SerializeToString()
-        )
+        self.assertNotIn("transistor/sky130A/estimates_voltages", FILES)
 
     def test_a_column_that_the_planning_reads(self) -> None:
         found = taken("transistor_column_declined", "sky130A", "planned")
@@ -128,7 +126,7 @@ class TakenEstimatesTest(unittest.TestCase):
             [("estimated_electromigration_at_125c", 0.5)], overrides(found)
         )
         (overridden,) = reasons(
-            "transistor_column_overridden", "sky130A", "electromigration"
+            "transistor_column_overridden", "sky130A", "signoff"
         ).overridden
         self.assertEqual([("", 0.5)], [(f.name, f.value) for f in overridden.figures])
         self.assertEqual("a test of a derating of the block's own", overridden.why)

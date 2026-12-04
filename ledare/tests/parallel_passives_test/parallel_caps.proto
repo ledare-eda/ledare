@@ -1,0 +1,21 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Parameters of Ledare's fixture of two child blocks whose MIM capacitors
+// their parent's nets join in parallel (parallel passives, step 1).
+
+edition = "2023";
+
+package ledare.tests.parallel_passives_test;
+
+import "ledare/units.proto";
+
+message CapLeafParameters {
+  // Each MIM capacitor's width and length.
+  ledare.Length size = 1 [features.field_presence = LEGACY_REQUIRED];
+}
+
+message ParallelCapsParameters {
+  CapLeafParameters first = 1 [features.field_presence = LEGACY_REQUIRED];
+  CapLeafParameters second = 2 [features.field_presence = LEGACY_REQUIRED];
+}

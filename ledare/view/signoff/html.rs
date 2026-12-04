@@ -140,7 +140,7 @@ fn legend_dl(static_flags: Option<(bool, bool)>, has_notes: bool) -> Markup {
                     @if has_est {
                         div.legend-item {
                             dt { span.est.legend-est { "\u{2248}" } }
-                            dd { "held to Ledare's estimate or the block's own figure, which the PDK doesn't publish; not the foundry's sign-off." }
+                            dd { "held to the PDK package's estimate or the block's own figure, which the PDK doesn't publish; not the foundry's sign-off." }
                         }
                     }
                     @if has_tr {
@@ -154,7 +154,7 @@ fn legend_dl(static_flags: Option<(bool, bool)>, has_notes: bool) -> Markup {
                     template x-if="hasEstimates" {
                         div.legend-item {
                             dt { span.est.legend-est { "\u{2248}" } }
-                            dd { "held to Ledare's estimate or the block's own figure, which the PDK doesn't publish; not the foundry's sign-off." }
+                            dd { "held to the PDK package's estimate or the block's own figure, which the PDK doesn't publish; not the foundry's sign-off." }
                         }
                     }
                     template x-if="hasOwnTransients" {
@@ -244,6 +244,17 @@ pub fn fallback(model: &PageModel) -> Markup {
                                     @if i > 0 { ". " }
                                     (render_rich(&item.words))
                                 }
+                            }
+                        }
+                    }
+                }
+                @if !model.unimplemented.is_empty() {
+                    div.unchecked-pdk {
+                        h5 { "Unchecked by the PDK" }
+                        dl.rest {
+                            @for entry in &model.unimplemented {
+                                dt { (entry.check) }
+                                dd { (render_rich(&entry.reason)) }
                             }
                         }
                     }
@@ -441,6 +452,19 @@ fn live_with_notes(has_notes: bool) -> Markup {
                                             template x-for="(e, ei) in lo.entries" x-bind:key="ei" {
                                                 div.lo-line x-effect="mountRich($el, e.words)" {}
                                             }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        template x-if="unimplemented.length > 0" {
+                            div.unchecked-pdk {
+                                h5 { "Unchecked by the PDK" }
+                                dl.rest {
+                                    template x-for="u in unimplemented" x-bind:key="u.key" {
+                                        div.rest-item {
+                                            dt x-text="u.check" {}
+                                            dd x-effect="mountRich($el, u.reason)" {}
                                         }
                                     }
                                 }

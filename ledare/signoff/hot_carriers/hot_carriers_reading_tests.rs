@@ -712,8 +712,8 @@ fn the_target_s_own_fraction_holds_each_finding() {
     assert!(text.contains("above 0.9 of its class's most"), "{text}");
     assert!(
         text.contains(
-            "against the block's own figure, 0.9 of the most V_DS, in place of Ledare's rough \
-             estimate, 0.5 of the most V_DS"
+            "against the block's own figure, 0.9 of the most V_DS, in place of the PDK package's \
+             rough estimate, 0.5 of the most V_DS"
         ),
         "{text}"
     );
@@ -736,8 +736,8 @@ fn the_target_s_own_floor_holds_each_finding() {
     let text = summary(&found);
     assert!(
         text.contains(
-            "against the block's own figure, 10000 nA a square, in place of Ledare's rough \
-             estimate, 100 nA a square"
+            "against the block's own figure, 10000 nA a square, in place of the PDK package's \
+             rough estimate, 100 nA a square"
         ),
         "{text}"
     );

@@ -15,22 +15,40 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
+load("//ledare:layout_check_test.bzl", "check_arguments_test")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_pdk", "ledare_variant", "ledare_verification", "rules_for_tests")
-load("//ledare:pdk.bzl", "ledare_check", "ledare_check_tool", "ledare_pool")
+load("//ledare:pdk.bzl", "ledare_check", "ledare_check_tool", "ledare_estimate", "ledare_layout_tool", "ledare_pool")
+load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:values.bzl", "ledare_values")
-load("//ledare/pdk:answers.bzl", "ANSWERS")
+load("//ledare/layout:layout.bzl", "block_layout", "layout_extraction", "layout_lvs")
+load("//ledare/pdk:answers.bzl", "ANSWERS", "pdk_answers")
+load("//ledare/signoff:program.bzl", "exec_program")
+load("//ledare/spec:simulation.bzl", "channel_pool", "electromigration_pool")
+load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//ledare/tests:pdks.bzl", "PDKS", "PDK_ESTIMATES", "PDK_TARGETS")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
+load("//ledare/toolbox/signoff:tools.bzl", "drc_tool")
 load("//LICENSES:lint.bzl", "license_check")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
 load(
     ":pdk_packages_test.bzl",
+    "block_with_pdk",
     "checks_metadata_file",
+    "direct_answers_action_test",
+    "dut_action_excludes_pdk_list_test",
+    "layout_tool_action_test",
     "pdk_default_runfiles_test",
+    "pdk_estimate_files_validated_test",
+    "pdk_layout_tools_agreement_test",
     "pdk_list_provider_test",
     "pdk_render_runfiles_test",
     "pdk_tools_agreement_rejects_swapped_planners_test",
     "pdk_tools_agreement_test",
     "pdk_validation_wired_test",
+    "pool_readings_outputs_test",
+    "signoff_runs_test",
+    "sweep_key_entry_projection_test",
+    "unlisted_pool_target_test",
 )
 
 package(
@@ -222,6 +240,16 @@ ledare_check(
     tool = ":fixture_signoff_tool",
 )
 
+ledare_estimate(
+    name = "pdk_b_estimated_hot_carriers",
+    answers = "well_bias",
+    estimate_name = "estimated_hot_carriers",
+    file = "//pdks/gf180mcuD:gf180mcuD_estimated_hot_carriers_read.binpb",
+    fills = "signoff",
+    readers = ["well_bias"],
+    unit = "of the most V_DS",
+)
+
 ledare_pdk(
     name = "pdk_a",
     checks = [
@@ -229,7 +257,7 @@ ledare_pdk(
         ":pdk_a_tap_contacts",
     ],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-    estimates = ["estimated_resistor_mismatch"],
+    estimates = ["//pdks/gf180mcuD:estimated_resistor_mismatch"],
     guideline_matching_rules = ["same well"],
     pdk_name = "gf180mcuD",
 )
@@ -241,7 +269,7 @@ ledare_pdk(
         ":pdk_b_tap_contacts",
     ],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-    estimates = ["estimated_hot_carriers"],
+    estimates = [":pdk_b_estimated_hot_carriers"],
     guideline_matching_rules = ["no MIM above"],
     pdk_name = "gf180mcuD",
 )
@@ -818,6 +846,7 @@ ledare_check_tool(
     mnemonic = "LedareElectromigrationReport",
     plans_pool = "electromigration",
     program = ":fixture_tool_bin",
+    readings = "electromigration",
     reads_cells = True,
     reads_children = True,
     reads_circuit = True,
@@ -832,6 +861,7 @@ ledare_check_tool(
     memory_mb = 512,
     mnemonic = "LedareVoltagesReport",
     program = ":fixture_tool_bin",
+    readings = "voltages",
     reads_circuit = True,
     reads_periods = True,
     reads_pools = ["electromigration"],
@@ -844,6 +874,7 @@ ledare_check_tool(
     memory_mb = 512,
     mnemonic = "LedareHotCarriersReport",
     program = ":fixture_tool_bin",
+    readings = "hot_carriers",
     reads_circuit = True,
     reads_pools = [
         "electromigration",
@@ -971,8 +1002,8 @@ ledare_pdk(
     ],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
     estimates = [
-        "estimated_electromigration_at_125c",
-        "estimated_hot_carriers",
+        "//pdks/sky130A:estimated_electromigration_at_125c",
+        "//pdks/gf180mcuD:estimated_hot_carriers",
     ],
     matching_left_out = {
         "Rule note": "is checked elsewhere",
@@ -1022,7 +1053,7 @@ ledare_pdk(
     name = "voltages_without_em_pdk",
     checks = [":voltages"],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-    estimates = ["estimated_electromigration_at_125c"],
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
     pdk_name = "gf180mcuD",
     pools = [":fixture_em_pool"],
 )
@@ -1049,7 +1080,7 @@ ledare_pdk(
         ":em_companion",
     ],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-    estimates = ["estimated_electromigration_at_125c"],
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
     pdk_name = "gf180mcuD",
     pools = [":fixture_em_pool"],
 )
@@ -1102,13 +1133,26 @@ _RESERVED_KEYS = [
     ("symmetry", "symmetry"),
     ("drops", "drops"),
     ("matching", "matching"),
+    ("matching_guidance", "matching_guidance"),
     ("postlayout", "postlayout"),
     ("lvs", "lvs"),
     ("extraction", "extraction"),
+    ("layout", "layout"),
     ("layout_finish", "Layout.finish"),
+    ("fill_removed", "fill_removed"),
+    ("fill_mirrored", "fill_mirrored"),
+    ("gaps_alike", "gaps_alike"),
+    ("g13", "g13"),
+    ("g13_end_cap", "g13_end_cap"),
+    ("g13_enclosure", "g13_enclosure"),
+    ("g13_space", "g13_space"),
+    ("rows_diff", "rows_diff"),
+    ("rows_poly", "rows_poly"),
     ("spec", "spec"),
     ("signoff", "signoff"),
     ("pdk_names", "pdk_names"),
+    ("quantity_dimensions", "quantity_dimensions"),
+    ("ty", "ty"),
     ("gate_artifacts", "gate_artifacts"),
     ("default", "default"),
     ("guidelines", "guidelines"),
@@ -1252,7 +1296,7 @@ ledare_pdk(
     name = "pool_opt_out_non_planner_pdk",
     checks = [":em_key_with_non_planner_tool"],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-    estimates = ["estimated_electromigration_at_125c"],
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
     pdk_name = "gf180mcuD",
     pools = [":fixture_em_pool"],
     tags = ["manual"],
@@ -1276,7 +1320,7 @@ ledare_pdk(
     name = "pool_opt_out_unimplemented_pdk",
     checks = [":em_key_unimplemented"],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-    estimates = ["estimated_electromigration_at_125c"],
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
     pdk_name = "gf180mcuD",
     pools = [":fixture_em_pool"],
     tags = ["manual"],
@@ -1314,7 +1358,7 @@ ledare_pdk(
         ":em_key_with_opt_out_follows",
     ],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-    estimates = ["estimated_electromigration_at_125c"],
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
     pdk_name = "gf180mcuD",
     pools = [":fixture_em_pool"],
     tags = ["manual"],
@@ -1326,14 +1370,15 @@ fails_to_build_test(
     target_under_test = ":pool_opt_out_follows_refused_pdk",
 )
 
-# Invalid PDK names (path segments, hyphens, leading digits) are refused at
-# analysis time on `ledare_pdk`.
+# Invalid PDK names (path segments, leading digits, leading hyphens, pipes)
+# are refused at analysis time on `ledare_pdk`.
 _BAD_PDK_NAMES = [
     ("dot", "."),
     ("dotdot", ".."),
     ("slash", "a/b"),
     ("leading_digit", "1pdk"),
-    ("hyphen", "bad-pdk"),
+    ("leading_hyphen", "-pdk"),
+    ("pipe", "a|b"),
 ]
 
 [
@@ -1346,7 +1391,7 @@ _BAD_PDK_NAMES = [
         ),
         fails_to_build_test(
             name = "bad_pdk_name_refused_" + slug + "_test",
-            message = "must match [A-Za-z][A-Za-z0-9_]*",
+            message = "must match [A-Za-z][A-Za-z0-9_-]*",
             target_under_test = ":bad_pdk_name_pdk_" + slug,
         ),
     )
@@ -1373,7 +1418,7 @@ ledare_pdk(
     name = "unlisted_channel_pool_pdk",
     checks = [":hot_carriers"],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-    estimates = ["estimated_electromigration_at_125c"],
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
     pdk_name = "gf180mcuD",
     pools = [":fixture_em_pool"],
     tags = ["manual"],
@@ -1386,11 +1431,22 @@ fails_to_build_test(
 )
 
 # A pool that names an estimate not declared on the PDK is refused.
+ledare_estimate(
+    name = "undeclared_pool_other_estimate",
+    answers = "voltages",
+    estimate_name = "estimated_hot_carriers",
+    file = "//pdks/gf180mcuD:gf180mcuD_estimated_hot_carriers_read.binpb",
+    fills = "signoff",
+    readers = ["voltages"],
+    tags = ["manual"],
+    unit = "of the most V_DS",
+)
+
 ledare_pdk(
     name = "undeclared_pool_estimate_pdk",
     checks = [":voltages"],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-    estimates = ["estimated_hot_carriers"],
+    estimates = [":undeclared_pool_other_estimate"],
     pdk_name = "gf180mcuD",
     pools = [":fixture_em_pool"],
     tags = ["manual"],
@@ -1414,7 +1470,7 @@ ledare_pool(
 ledare_pdk(
     name = "duplicate_pool_kind_pdk",
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-    estimates = ["estimated_electromigration_at_125c"],
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
     pdk_name = "gf180mcuD",
     pools = [
         ":fixture_em_pool",
@@ -1439,7 +1495,7 @@ ledare_pool(
 ledare_pdk(
     name = "duplicate_pool_opt_out_pdk",
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-    estimates = ["estimated_electromigration_at_125c"],
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
     pdk_name = "gf180mcuD",
     pools = [
         ":fixture_em_pool",
@@ -1488,6 +1544,7 @@ ledare_check_tool(
     mnemonic = "LedareElectromigrationReport",
     plans_pool = "electromigration",
     program = ":fixture_tool_bin",
+    readings = "electromigration",
     reads_cells = True,
     reads_circuit = True,
     reads_pools = ["electromigration"],
@@ -1509,7 +1566,7 @@ ledare_pdk(
         ":second_em_planner",
     ],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-    estimates = ["estimated_electromigration_at_125c"],
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
     pdk_name = "gf180mcuD",
     pools = [":fixture_em_pool"],
     tags = ["manual"],
@@ -1578,7 +1635,7 @@ ledare_pdk(
         ":follow_chain_check",
     ],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-    estimates = ["estimated_electromigration_at_125c"],
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
     pdk_name = "gf180mcuD",
     pools = [":fixture_em_pool"],
     tags = ["manual"],
@@ -1884,11 +1941,13 @@ rust_test(
 
 pdk_tools_agreement_test(
     name = "sky130A_tools_agreement_test",
+    expected_drc_config = ["//third_party/drc/sky130A:decks"],
     target_under_test = "//pdks/sky130A",
 )
 
 pdk_tools_agreement_test(
     name = "gf180mcuD_tools_agreement_test",
+    expected_drc_config = ["//third_party/drc/gf180mcuD:decks"],
     target_under_test = "//pdks/gf180mcuD",
 )
 
@@ -1973,27 +2032,20 @@ ledare_pdk(
         "//pdks/sky130A:substrate_injection",
     ],
     descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
-    estimate_read_files = {
-        name: "//pdks/sky130A:sky130A_%s_read.binpb" % name
+    estimates = [
+        PDK_TARGETS["sky130A"].estimate_targets[name]
         for name in PDK_ESTIMATES["sky130A"]
-    },
-    fill_files = [
-        "@sky130//:PDK_ROOT",
-        "@sky130//:sky130A_magic",
     ],
+    extraction = "//pdks/sky130A:extraction",
+    fill = "//pdks/sky130A:fill",
     guideline_matching_rules = [],
     installed = ["@sky130//:sky130A"],
     layer_properties = ["//pdks/sky130A:sky130A_klayout_layer_files"],
+    lvs = "//pdks/sky130A:lvs",
     mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
     model_bins = "//pdks/sky130A:sky130A_model_bins_binpb",
     models = "//pdks/sky130A:sky130A_models",
     pdk_name = "sky130A",
-    physical_verification = [
-        "@sky130//:PDK_ROOT",
-        "@sky130//:sky130A_magic",
-        "@sky130//:sky130A_magic_extraction",
-        "@sky130//:sky130A_netgen",
-    ],
     pools = [
         "//pdks/sky130A:electromigration_pool",
         "//pdks/sky130A:channel_pool",
@@ -2032,6 +2084,2539 @@ rust_test(
         "//ledare/signoff/table:signoff_table_rust",
         "//ledare/signoff/table:signoff_table_rust_proto",
         "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# 13. Decisions 27 and 28 end-to-end fixture PDK with a hyphenated name
+# (`ihp-sg13g2`), built through `ledare_pdk`, `validate_pdk_name`,
+# `exceptions_extract`, schematic elaboration, the sign-off table, data,
+# consistency test, and sign-off view, with an unimplemented check that must
+# appear only in the folded bottom section.
+ledare_check(
+    name = "hyphen_pdk_esd_clamps",
+    key = "esd_clamps",
+    reads_layout = False,
+    title = "ESD clamps",
+    unimplemented_reason = "Checked at chip pad-ring assembly",
+)
+
+ledare_pdk(
+    name = "ihp-sg13g2",
+    answers = {
+        "table": "//pdks/sky130A:sky130A_table_answers",
+    },
+    checks = [
+        "//pdks/sky130A:tap_distance",
+        ":hyphen_pdk_esd_clamps",
+    ],
+    descriptor = "ihp_sg13g2.txtpb",
+    signoff = "//pdks/sky130A:sky130A_signoff_binpb",
+)
+
+ledare_block(
+    name = "hyphen_pdk_block",
+    exceptions = "ihp_sg13g2_exceptions.txtpb",
+    parameters_files = {"ihp-sg13g2": "parameters.txtpb"},
+    parameters_message = "ledare.NoParameters",
+    pdks = {"ihp-sg13g2": ":ihp-sg13g2"},
+    schematic = "omitted_hazard.schi",
+)
+
+rust_test(
+    name = "hyphen_pdk_test",
+    size = "small",
+    srcs = ["hyphen_pdk_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        ":hyphen_pdk_block_ihp-sg13g2_schematic_circuit",
+        ":hyphen_pdk_block_ihp-sg13g2_signoff_data",
+        ":hyphen_pdk_block_ihp-sg13g2_signoff_view",
+        ":hyphen_pdk_block_signoff_table",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "SIGNOFF_DATA": "$(rlocationpath :hyphen_pdk_block_ihp-sg13g2_signoff_data)",
+        "SIGNOFF_TABLE_BIN": "$(rlocationpath :hyphen_pdk_block_signoff_table)",
+        "SIGNOFF_VIEW": "$(rlocationpath :hyphen_pdk_block_ihp-sg13g2_signoff_view)",
+    },
+    deps = [
+        "//ledare/signoff/table:signoff_table_rust",
+        "//ledare/signoff/table:signoff_table_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# 14. Step 2.7: a block's sign-off reports run each tool that its PDK's list
+# names, whatever the order of the list's entries, and isolate a fault of one
+# run. Each fixture PDK is sky130A's files and list with a change; its block is
+# `omitted_hazard_block`'s provider with the fixture PDK in its `pdks`
+# (`block_with_pdk`), whose layout, pools and readings are the block's own,
+# and its sign-off reports are analysed, never built.
+# sky130A's entries after DRC's and the voltage check's, in its list's order.
+_SKY130A_OTHER_CHECKS = [
+    "//pdks/sky130A:tap_distance",
+    "//pdks/sky130A:well_bias",
+    "//pdks/sky130A:resistor_currents",
+    "//pdks/sky130A:preferred_resistor_currents",
+    "//pdks/sky130A:poly_currents",
+    "//pdks/sky130A:narrow_poly",
+    "//pdks/sky130A:high_voltage_wells",
+    "//pdks/sky130A:electromigration",
+    "//pdks/sky130A:tap_contacts",
+    "//pdks/sky130A:contact_coverage",
+    "//pdks/sky130A:redundant_cuts",
+    "//pdks/sky130A:matched_cuts",
+    "//pdks/sky130A:device_sizes",
+    "//pdks/sky130A:mos_capacitor_area",
+    "//pdks/sky130A:hot_carriers",
+    "//pdks/sky130A:speed_critical_fanout",
+    "//pdks/sky130A:butted_taps",
+    "//pdks/sky130A:diode_bias",
+    "//pdks/sky130A:guard_rings",
+    "//pdks/sky130A:routing_over_resistors",
+    "//pdks/sky130A:u_shaped_diffusion",
+    "//pdks/sky130A:source_tap_distance",
+    "//pdks/sky130A:aging",
+    "//pdks/sky130A:stress_migration",
+    "//pdks/sky130A:density_gradients",
+    "//pdks/sky130A:self_heating",
+    "//pdks/sky130A:substrate_injection",
+]
+
+# A second configured DRC tool, which answers `density` alone, and an entry
+# that names sky130A's voltage tool under another key.
+drc_tool(name = "density_drc_tool")
+
+ledare_check(
+    name = "density",
+    title = "Density",
+    tool = ":density_drc_tool",
+)
+
+ledare_check(
+    name = "supply_voltage",
+    title = "Supply voltage",
+    tool = "//pdks/sky130A:voltages_tool",
+)
+
+# A DRC tool whose memory no action may reserve, which passes its own
+# analysis, and DRC's entries of it.
+drc_tool(
+    name = "greedy_drc_tool",
+    memory_mb = 768,
+)
+
+ledare_check(
+    name = "greedy_drc_entry",
+    key = "drc",
+    title = "DRC",
+    tool = ":greedy_drc_tool",
+    unfinished = True,
+)
+
+ledare_check(
+    name = "greedy_antenna_entry",
+    key = "antenna",
+    title = "Antenna",
+    tool = ":greedy_drc_tool",
+    unfinished = True,
+)
+
+# Three more DRC tools, whose runs aren't DRC's report's: two of keys whose
+# outputs' names would meet if a run's were its key's and a suffix, and one of
+# two keys, which the list gives in either order.
+[
+    drc_tool(name = name + "_tool")
+    for name in (
+        "secondary_density",
+        "secondary_density_report_run",
+        "secondary_pair",
+    )
+]
+
+[
+    ledare_check(
+        name = key,
+        title = title,
+        tool = tool,
+    )
+    for key, title, tool in (
+        ("secondary_density", "Secondary density", ":secondary_density_tool"),
+        ("secondary_density_report_run", "Secondary density's run", ":secondary_density_report_run_tool"),
+        ("bx", "Pair X", ":secondary_pair_tool"),
+        ("by", "Pair Y", ":secondary_pair_tool"),
+    )
+]
+
+# sky130A's voltage tool's traits with a memory that no action may reserve,
+# which faults its run, under `supply_voltage`.
+ledare_check_tool(
+    name = "greedy_voltages_tool",
+    answers_set = "voltages",
+    circuit_mode = True,
+    memory_mb = 768,
+    mnemonic = "LedareVoltagesReport",
+    program = "//ledare/toolbox/signoff:voltages_report",
+    progress_message = "Measuring the voltages across the devices of %{label}",
+    readings = "voltages",
+    reads_circuit = True,
+    reads_periods = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+)
+
+ledare_check(
+    name = "greedy_supply_voltage",
+    key = "supply_voltage",
+    title = "Supply voltage",
+    tool = ":greedy_voltages_tool",
+)
+
+# sky130A's geometric sign-off tool under a key of the PDK's own alone, and
+# under `voltages`, which names another family's field.
+ledare_check(
+    name = "custom_geometry_check",
+    key = "custom_geometry",
+    title = "Custom geometry",
+    tool = "//pdks/sky130A:signoff_tool",
+)
+
+ledare_check(
+    name = "geometric_voltages_check",
+    key = "voltages",
+    title = "Voltages",
+    tool = "//pdks/sky130A:signoff_tool",
+)
+
+# A DRC tool whose memory is negative, which passes its own analysis, and
+# DRC's entries of it.
+drc_tool(
+    name = "negative_drc_tool",
+    memory_mb = -1,
+)
+
+ledare_check(
+    name = "negative_drc_entry",
+    key = "drc",
+    title = "DRC",
+    tool = ":negative_drc_tool",
+    unfinished = True,
+)
+
+ledare_check(
+    name = "negative_antenna_entry",
+    key = "antenna",
+    title = "Antenna",
+    tool = ":negative_drc_tool",
+    unfinished = True,
+)
+
+# The fixture PDKs: `ordered_runs_pdk` puts each entry before the one that
+# answers today's report's key, `density`'s DRC tool before sky130A's and
+# `supply_voltage` before `voltages`, both of sky130A's voltage tool;
+# `greedy_drc_pdk` and `negative_memory_pdk` answer DRC's entries by the
+# greedy and the negative DRC tool; and `secondary_forward_pdk` and
+# `secondary_reverse_pdk` list the three other DRC tools' entries in one
+# order and its reverse; `supply_only_pdk` answers the voltages' family under
+# `supply_voltage` alone, which no sweep tabulates, by sky130A's voltage tool,
+# and `supply_faulted_pdk` by the greedy voltage tool, whose run faults.
+_RUNS_FIXTURE_CHECKS = {
+    "greedy_drc_pdk": [
+        ":greedy_drc_entry",
+        ":greedy_antenna_entry",
+        "//pdks/sky130A:voltages",
+    ],
+    "negative_memory_pdk": [
+        ":negative_drc_entry",
+        ":negative_antenna_entry",
+        "//pdks/sky130A:voltages",
+    ],
+    "ordered_runs_pdk": [
+        ":density",
+        "//pdks/sky130A:drc",
+        "//pdks/sky130A:antenna",
+        ":supply_voltage",
+        "//pdks/sky130A:voltages",
+    ],
+    "secondary_forward_pdk": [
+        ":secondary_density",
+        ":secondary_density_report_run",
+        ":bx",
+        ":by",
+        "//pdks/sky130A:drc",
+        "//pdks/sky130A:antenna",
+        "//pdks/sky130A:voltages",
+    ],
+    "secondary_reverse_pdk": [
+        "//pdks/sky130A:drc",
+        ":by",
+        ":bx",
+        ":secondary_density_report_run",
+        ":secondary_density",
+        "//pdks/sky130A:antenna",
+        "//pdks/sky130A:voltages",
+    ],
+    "supply_faulted_pdk": [
+        "//pdks/sky130A:drc",
+        "//pdks/sky130A:antenna",
+        ":greedy_supply_voltage",
+    ],
+    "supply_only_pdk": [
+        "//pdks/sky130A:drc",
+        "//pdks/sky130A:antenna",
+        ":supply_voltage",
+    ],
+}
+
+# Fixture PDKs of a few entries alone, each a run that no key that a sweep
+# tabulates answers, which a sweep's variant's entry of the other runs builds:
+# `custom_geometry_pdk` answers the sign-off family under `custom_geometry`
+# alone; `secondary_supply_pdk` the voltages' family under `voltages`, and the
+# greedy voltage tool, whose run faults, under `supply_voltage`; and
+# `geometric_voltages_pdk` `voltages` by the geometric sign-off tool, a healthy
+# run of the sign-off family, beside the greedy voltage tool under
+# `supply_voltage`, the voltages' family's run.
+_LONE_RUNS_FIXTURE_CHECKS = {
+    "custom_geometry_pdk": [
+        "//pdks/sky130A:drc",
+        "//pdks/sky130A:antenna",
+        "//pdks/sky130A:voltages",
+        ":custom_geometry_check",
+    ],
+    "geometric_voltages_pdk": [
+        "//pdks/sky130A:drc",
+        "//pdks/sky130A:antenna",
+        ":geometric_voltages_check",
+        ":greedy_supply_voltage",
+    ],
+    "secondary_supply_pdk": [
+        "//pdks/sky130A:drc",
+        "//pdks/sky130A:antenna",
+        "//pdks/sky130A:voltages",
+        ":greedy_supply_voltage",
+    ],
+}
+
+# The check that reads each of sky130A's estimates (its `readers` in
+# pdks/sky130A/BUILD.bazel), and the keys of the fixtures' own entries whose
+# target isn't named by their key, so that each fixture PDK takes only the
+# estimates that a check it lists reads: `ledare_pdk` refuses one whose
+# reader it doesn't list, but for the electromigration pool's planned
+# estimate, which the listed pool reads.
+_SKY130A_ESTIMATE_READERS = {
+    "estimated_electromigration_at_125c": "electromigration",
+    "estimated_gate_body_voltage": "voltages",
+    "estimated_hot_carriers": "hot_carriers",
+    "estimated_hot_carriers_current": "hot_carriers",
+    "estimated_licon_electromigration": "electromigration",
+    "estimated_matched_sizes": "matching",
+    "estimated_mos_capacitor_area": "mos_capacitor_area",
+    "estimated_narrow_poly": "narrow_poly",
+    "estimated_narrow_poly_drop": "narrow_poly",
+    "estimated_poly_currents": "poly_currents",
+    "estimated_speed_critical_fanout": "speed_critical_fanout",
+    "estimated_tap_contacts": "tap_contacts",
+    "estimated_well_bias": "well_bias",
+}
+
+_SKY130A_PLANNED_ESTIMATES = ["estimated_electromigration_at_125c"]
+
+_FIXTURE_ENTRY_KEYS = {
+    ":custom_geometry_check": "custom_geometry",
+    ":geometric_voltages_check": "voltages",
+    ":greedy_supply_voltage": "supply_voltage",
+}
+
+[
+    ledare_pdk(
+        name = name,
+        answers = {
+            key: "//pdks/sky130A:sky130A_%s_answers" % key
+            for key in ANSWERS
+        },
+        cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
+        checks = checks,
+        descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+        estimates = [
+            PDK_TARGETS["sky130A"].estimate_targets[estimate]
+            for estimate in PDK_ESTIMATES["sky130A"]
+            if (
+                estimate in _SKY130A_PLANNED_ESTIMATES or
+                _SKY130A_ESTIMATE_READERS[estimate] == "matching" or
+                _SKY130A_ESTIMATE_READERS[estimate] in [
+                    _FIXTURE_ENTRY_KEYS.get(
+                        check,
+                        check.split(":")[-1],
+                    )
+                    for check in checks
+                ]
+            )
+        ],
+        extraction = "//pdks/sky130A:extraction",
+        fill = "//pdks/sky130A:fill",
+        guideline_matching_rules = [],
+        installed = ["@sky130//:sky130A"],
+        layer_properties = ["//pdks/sky130A:sky130A_klayout_layer_files"],
+        lvs = "//pdks/sky130A:lvs",
+        mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
+        model_bins = "//pdks/sky130A:sky130A_model_bins_binpb",
+        models = "//pdks/sky130A:sky130A_models",
+        pdk_name = "sky130A",
+        pools = [
+            "//pdks/sky130A:electromigration_pool",
+            "//pdks/sky130A:channel_pool",
+        ],
+        root = "@sky130//:PDK_ROOT",
+        signoff = "//pdks/sky130A:sky130A_signoff_binpb",
+    )
+    for name, checks in [
+        (
+            name,
+            checks + _SKY130A_OTHER_CHECKS,
+        )
+        for name, checks in _RUNS_FIXTURE_CHECKS.items()
+    ] + _LONE_RUNS_FIXTURE_CHECKS.items()
+]
+
+_RUNS_FIXTURES = {
+    "custom_geometry": ":custom_geometry_pdk",
+    "geometric_voltages": ":geometric_voltages_pdk",
+    "greedy_drc": ":greedy_drc_pdk",
+    "negative_memory": ":negative_memory_pdk",
+    "ordered_runs": ":ordered_runs_pdk",
+    "secondary_forward": ":secondary_forward_pdk",
+    "secondary_reverse": ":secondary_reverse_pdk",
+    "secondary_supply": ":secondary_supply_pdk",
+    "supply_faulted": ":supply_faulted_pdk",
+    "supply_only": ":supply_only_pdk",
+}
+
+[
+    block_with_pdk(
+        name = name,
+        block = ":omitted_hazard_block_library",
+        pdk = pdk,
+        tags = ["manual"],
+    )
+    for name, pdk in _RUNS_FIXTURES.items()
+]
+
+[
+    rules_for_tests.signoff_reports(
+        name = name + "_sky130A_signoff_reports",
+        block = ":" + name,
+        layout = ":omitted_hazard_block_sky130A_layout",
+        pool_answers = ":omitted_hazard_block_sky130A_pool_answers",
+        prefix = name + "_sky130A",
+        readings = ":omitted_hazard_block_sky130A_electromigration_readings",
+        tags = ["manual"],
+    )
+    for name in _RUNS_FIXTURES
+]
+
+# A pool check's run reads the readings that its tool states, whatever key
+# the list's first entry of it has: one run of the voltage tool answers
+# `supply_voltage` and `voltages`, reads the voltage check's readings and
+# writes today's report, which both keys' output groups hold, and no other
+# run writes it again. Two DRC tools each run: the one that
+# answers `drc` keeps today's outputs, whatever comes before it, and the other
+# writes in a directory of its own under the target's, by its key.
+signoff_runs_test(
+    name = "ordered_runs_test",
+    counts = {
+        "LedareDrc": "2",
+        "LedareDrcAdapt": "2",
+        "LedareSignoffFault": "0",
+        "LedareVoltagesReport": "1",
+    },
+    groups = {
+        "antenna": [
+            "ordered_runs_sky130A_drc_files",
+            "ordered_runs_sky130A_drc_report.binpb",
+        ],
+        "density": [
+            "ordered_runs_sky130A_signoff_reports/density/files",
+            "ordered_runs_sky130A_signoff_reports/density/report.binpb",
+        ],
+        "drc": [
+            "ordered_runs_sky130A_drc_files",
+            "ordered_runs_sky130A_drc_report.binpb",
+        ],
+        "supply_voltage": ["ordered_runs_sky130A_voltages_report.binpb"],
+        "voltages": ["ordered_runs_sky130A_voltages_report.binpb"],
+    },
+    runs = [
+        "LedareVoltagesReport|omitted_hazard_block_sky130A_voltages_readings.binpb|ordered_runs_sky130A_voltages_report.binpb",
+        "LedareDrc||ordered_runs_sky130A_drc_report_run.binpb",
+        "LedareDrcAdapt||ordered_runs_sky130A_drc_report.binpb",
+        "LedareDrc||ordered_runs_sky130A_signoff_reports/density/report_run.binpb",
+        "LedareDrcAdapt||ordered_runs_sky130A_signoff_reports/density/report.binpb",
+    ],
+    target_under_test = ":ordered_runs_sky130A_signoff_reports",
+)
+
+# A sweep's variant's entries of a PDK's runs: each key's entry builds the run
+# that answers it alone, and the entry of the other runs every run that no key
+# that a sweep tabulates (`rules_for_tests.swept_keys`) answers, so that every
+# run is built, by one entry, and an entry's failure is its own runs':
+#
+# - `supply_only` and `supply_faulted`: the voltages' family under
+#   `supply_voltage` alone, which no sweep tabulates, its run passing or
+#   faulting (`supply_faulted_runs_test`): the entry of `voltages` says that
+#   the PDK doesn't list it and builds nothing; the other runs' builds the
+#   family's run, which fills `voltages`;
+# - `custom_geometry`: the sign-off family under `custom_geometry` alone:
+#   the other runs' entry builds it, which fills `signoff`;
+# - `secondary_supply`: `voltages` by sky130A's voltage tool, and the greedy
+#   voltage tool, whose run faults (`secondary_supply_runs_test`), under
+#   `supply_voltage`: the entry of `voltages` builds the family's run alone,
+#   and the other runs' the faulted one, which fills no field;
+# - `geometric_voltages`: `voltages` by the geometric sign-off tool, a run of
+#   the sign-off family, and the greedy voltage tool under `supply_voltage`,
+#   the voltages' family's run: the entry of `voltages` builds the sign-off
+#   run alone, which fills `signoff`, and the other runs' the voltages' run,
+#   so that the voltages' run's fault is never the sign-off run's.
+[
+    rules_for_tests.sweep_key_entry(
+        name = name + "_voltages_entry",
+        key = "voltages",
+        reports = ":%s_sky130A_signoff_reports" % name,
+        tags = ["manual"],
+        variant = "v",
+    )
+    for name in ("supply_only", "supply_faulted", "secondary_supply", "geometric_voltages")
+]
+
+[
+    rules_for_tests.sweep_runs_entry(
+        name = name + "_runs_entry",
+        keys = rules_for_tests.swept_keys,
+        reports = ":%s_sky130A_signoff_reports" % name,
+        tags = ["manual"],
+        variant = "v",
+    )
+    for name in ("supply_only", "supply_faulted", "custom_geometry", "secondary_supply", "geometric_voltages")
+]
+
+[
+    sweep_key_entry_projection_test(
+        name = name + "_voltages_entry_test",
+        files = [name + "_voltages_entry.txtpb"],
+        said = [
+            'key: "voltages"',
+            'status: "unlisted"',
+        ],
+        target_under_test = ":%s_voltages_entry" % name,
+        unsaid = ["runs"],
+    )
+    for name in ("supply_only", "supply_faulted")
+]
+
+sweep_key_entry_projection_test(
+    name = "secondary_supply_voltages_entry_test",
+    files = [
+        "secondary_supply_sky130A_voltages_report.binpb",
+        "secondary_supply_voltages_entry.txtpb",
+    ],
+    said = [
+        'status: "run"',
+        'tool: "@@//pdks/sky130A:voltages_tool"',
+        'field: "voltages"',
+    ],
+    target_under_test = ":secondary_supply_voltages_entry",
+    unsaid = ["supply_voltage"],
+)
+
+sweep_key_entry_projection_test(
+    name = "geometric_voltages_voltages_entry_test",
+    files = [
+        "geometric_voltages_sky130A_signoff_report.binpb",
+        "geometric_voltages_voltages_entry.txtpb",
+    ],
+    said = [
+        'status: "run"',
+        'tool: "@@//pdks/sky130A:signoff_tool"',
+        'field: "signoff"',
+    ],
+    target_under_test = ":geometric_voltages_voltages_entry",
+    unsaid = [
+        'field: "voltages"',
+        "greedy_voltages_tool",
+    ],
+)
+
+[
+    sweep_key_entry_projection_test(
+        name = name + "_runs_entry_test",
+        files = [
+            report,
+            name + "_runs_entry.txtpb",
+        ],
+        said = [
+            'key: "_runs"',
+            'tool: "%s"' % tool,
+            'keys: "%s"' % key,
+            'report: "ledare/tests/pdk_packages_test/%s"' % report,
+        ] + (['field: "%s"' % field] if field else []),
+        target_under_test = ":%s_runs_entry" % name,
+        unsaid = [] if field else ["field:"],
+    )
+    for name, report, tool, key, field in (
+        ("supply_only", "supply_only_sky130A_voltages_report.binpb", "@@//pdks/sky130A:voltages_tool", "supply_voltage", "voltages"),
+        ("supply_faulted", "supply_faulted_sky130A_voltages_report.binpb", "@@//ledare/tests/pdk_packages_test:greedy_voltages_tool", "supply_voltage", "voltages"),
+        ("custom_geometry", "custom_geometry_sky130A_signoff_report.binpb", "@@//pdks/sky130A:signoff_tool", "custom_geometry", "signoff"),
+        ("secondary_supply", "secondary_supply_sky130A_signoff_reports/supply_voltage/report.binpb", "@@//ledare/tests/pdk_packages_test:greedy_voltages_tool", "supply_voltage", ""),
+        ("geometric_voltages", "geometric_voltages_sky130A_voltages_report.binpb", "@@//ledare/tests/pdk_packages_test:greedy_voltages_tool", "supply_voltage", "voltages"),
+    )
+]
+
+# A sweep's entry of its PDK names each run's report's path after a variant's
+# prefix (`SweepRun.stem`), as the variant's sign-off reports write it, by
+# which the reader places a report whose entry's own file isn't the build's:
+# of `ordered_runs_pdk`, DRC's under today's name, `density`'s DRC run in its
+# own directory and the voltage tool's, as `ordered_runs_test` finds them of
+# `ordered_runs_sky130A_signoff_reports`, whose prefix is `ordered_runs_sky130A`.
+rules_for_tests.sweep_pdk_entry(
+    name = "ordered_runs_pdk_entry",
+    block = ":ordered_runs",
+    keys = rules_for_tests.swept_keys,
+    pdk = "sky130A",
+    tags = ["manual"],
+)
+
+sweep_key_entry_projection_test(
+    name = "ordered_runs_pdk_entry_test",
+    said = [
+        'stem: "_drc_report.binpb"',
+        'stem: "_signoff_reports/density/report.binpb"',
+        'stem: "_voltages_report.binpb"',
+    ],
+    target_under_test = ":ordered_runs_pdk_entry",
+)
+
+signoff_runs_test(
+    name = "secondary_supply_runs_test",
+    counts = {
+        "LedareSignoffFault": "1",
+        "LedareVoltagesReport": "1",
+    },
+    fault_words = "supply_voltage, of @@//ledare/tests/pdk_packages_test:greedy_voltages_tool: it reserves 768 MB",
+    groups = {
+        "supply_voltage": ["secondary_supply_sky130A_signoff_reports/supply_voltage/report.binpb"],
+        "voltages": ["secondary_supply_sky130A_voltages_report.binpb"],
+    },
+    runs = ["LedareSignoffFault||secondary_supply_sky130A_signoff_reports/supply_voltage/report.binpb"],
+    target_under_test = ":secondary_supply_sky130A_signoff_reports",
+)
+
+signoff_runs_test(
+    name = "supply_faulted_runs_test",
+    counts = {
+        "LedareSignoffFault": "1",
+        "LedareVoltagesReport": "0",
+    },
+    fault_words = "supply_voltage, of @@//ledare/tests/pdk_packages_test:greedy_voltages_tool: it reserves 768 MB",
+    groups = {"supply_voltage": ["supply_faulted_sky130A_voltages_report.binpb"]},
+    runs = ["LedareSignoffFault||supply_faulted_sky130A_voltages_report.binpb"],
+    target_under_test = ":supply_faulted_sky130A_signoff_reports",
+)
+
+# A tool's memory that no action may reserve fails that run alone, from an
+# action that says why, of its keys' outputs; the target's other runs, as the
+# voltage check's, are declared as ever.
+signoff_runs_test(
+    name = "greedy_drc_test",
+    counts = {
+        "LedareDrc": "0",
+        "LedareDrcAdapt": "0",
+        "LedareSignoff": "1",
+        "LedareSignoffFault": "1",
+        "LedareVoltagesReport": "1",
+    },
+    fault_words = "drc, antenna, of @@//ledare/tests/pdk_packages_test:greedy_drc_tool: it reserves 768 MB",
+    groups = {
+        "drc": [
+            "greedy_drc_sky130A_drc_files",
+            "greedy_drc_sky130A_drc_report.binpb",
+        ],
+        "voltages": ["greedy_drc_sky130A_voltages_report.binpb"],
+    },
+    target_under_test = ":greedy_drc_sky130A_signoff_reports",
+)
+
+# A tool's negative memory faults its run alone, as 768 MB does, from the
+# sign-off reports, not from the tool's own analysis, which would fail every
+# block on the PDK.
+signoff_runs_test(
+    name = "negative_memory_test",
+    counts = {
+        "LedareDrc": "0",
+        "LedareDrcAdapt": "0",
+        "LedareSignoff": "1",
+        "LedareSignoffFault": "1",
+        "LedareVoltagesReport": "1",
+    },
+    fault_words = "drc, antenna, of @@//ledare/tests/pdk_packages_test:negative_drc_tool: it reserves -1 MB",
+    groups = {
+        "drc": [
+            "negative_memory_sky130A_drc_files",
+            "negative_memory_sky130A_drc_report.binpb",
+        ],
+        "voltages": ["negative_memory_sky130A_voltages_report.binpb"],
+    },
+    target_under_test = ":negative_memory_sky130A_signoff_reports",
+)
+
+# Every DRC tool runs, each run other than DRC's report's in a directory of
+# its own named by the lowest of its keys, whatever the list's order: no two
+# runs' outputs meet, the key `secondary_density_report_run`'s with
+# `secondary_density`'s run's, and `bx` and `by`'s run keeps its names when
+# the list gives them in the other order.
+[
+    signoff_runs_test(
+        name = name + "_test",
+        counts = {
+            "LedareDrc": "4",
+            "LedareDrcAdapt": "4",
+            "LedareSignoffFault": "0",
+        },
+        groups = {
+            "antenna": [
+                name + "_sky130A_drc_files",
+                name + "_sky130A_drc_report.binpb",
+            ],
+            "bx": [
+                name + "_sky130A_signoff_reports/bx/files",
+                name + "_sky130A_signoff_reports/bx/report.binpb",
+            ],
+            "by": [
+                name + "_sky130A_signoff_reports/bx/files",
+                name + "_sky130A_signoff_reports/bx/report.binpb",
+            ],
+            "drc": [
+                name + "_sky130A_drc_files",
+                name + "_sky130A_drc_report.binpb",
+            ],
+            "secondary_density": [
+                name + "_sky130A_signoff_reports/secondary_density/files",
+                name + "_sky130A_signoff_reports/secondary_density/report.binpb",
+            ],
+            "secondary_density_report_run": [
+                name + "_sky130A_signoff_reports/secondary_density_report_run/files",
+                name + "_sky130A_signoff_reports/secondary_density_report_run/report.binpb",
+            ],
+        },
+        runs = [
+            "LedareDrc||" + name + "_sky130A_drc_report_run.binpb",
+            "LedareDrc||" + name + "_sky130A_signoff_reports/bx/report_run.binpb",
+            "LedareDrc||" + name + "_sky130A_signoff_reports/secondary_density/report_run.binpb",
+            "LedareDrc||" + name + "_sky130A_signoff_reports/secondary_density_report_run/report_run.binpb",
+        ],
+        target_under_test = ":" + name + "_sky130A_signoff_reports",
+    )
+    for name in (
+        "secondary_forward",
+        "secondary_reverse",
+    )
+]
+
+# A pool check's tool states one of the readings that the pools' readings
+# program writes, as `circuit_signoff` is none, and a tool around one of
+# Ledare's programs that program's own: its voltage program given the
+# resistor currents' readings, of the same message, would find nothing to
+# check and pass.
+ledare_check_tool(
+    name = "tool_pool_unknown_readings",
+    mnemonic = "LedareVoltagesReport",
+    program = ":fixture_tool_bin",
+    readings = "circuit_signoff",
+    reads_circuit = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "tool_pool_unknown_readings_refused_test",
+    message = "`readings` \"circuit_signoff\" is none of the readings that the pools' readings program writes",
+    target_under_test = ":tool_pool_unknown_readings",
+)
+
+ledare_check_tool(
+    name = "tool_pool_foreign_readings",
+    mnemonic = "LedareVoltagesReport",
+    program = "//ledare/toolbox/signoff:voltages_report",
+    readings = "resistor_currents",
+    reads_circuit = True,
+    reads_periods = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "tool_pool_foreign_readings_refused_test",
+    message = "voltages_report, reads the \"voltages\" readings, not \"resistor_currents\"",
+    target_under_test = ":tool_pool_foreign_readings",
+)
+
+# The same through Ledare's `exec_program` symlinks, one wrapping the other,
+# whose executables are owned by the wrappers.
+exec_program(
+    name = "wrapped_voltages_report",
+    program = "//ledare/toolbox/signoff:voltages_report",
+    tags = ["manual"],
+)
+
+exec_program(
+    name = "rewrapped_voltages_report",
+    program = ":wrapped_voltages_report",
+    tags = ["manual"],
+)
+
+ledare_check_tool(
+    name = "tool_pool_wrapped_foreign_readings",
+    mnemonic = "LedareVoltagesReport",
+    program = ":rewrapped_voltages_report",
+    readings = "resistor_currents",
+    reads_circuit = True,
+    reads_periods = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "tool_pool_wrapped_foreign_readings_refused_test",
+    message = "voltages_report, reads the \"voltages\" readings, not \"resistor_currents\"",
+    target_under_test = ":tool_pool_wrapped_foreign_readings",
+)
+
+# A pool check's tool states the readings that its program reads.
+ledare_check_tool(
+    name = "tool_pool_missing_readings",
+    mnemonic = "LedareVoltagesReport",
+    program = ":fixture_tool_bin",
+    reads_circuit = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "tool_pool_missing_readings_refused_test",
+    message = "shape \"pool_check\" requires `readings`",
+    target_under_test = ":tool_pool_missing_readings",
+)
+
+# 15. Step 2.8: `signoff_arguments` and wired `//ledare/signoff/judge`.
+# Verifies secondary DRC run paths, `--pool-check=` when an entry's key differs
+# from its tool's readings family (`supply_voltage` -> `voltages`), no sign-off
+# report for `drc` when a PDK lists no geometric sign-off tool (so the DRC
+# judge fails a G13 judgment that needs one), and end-to-end judge JUnit XML
+# and `--test_filter` behaviour on `omitted_hazard_block`.
+ledare_pdk(
+    name = "drc_only_pdk",
+    answers = {
+        key: "//pdks/sky130A:sky130A_%s_answers" % key
+        for key in ANSWERS
+    },
+    cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
+    checks = [
+        "//pdks/sky130A:drc",
+        "//pdks/sky130A:antenna",
+    ],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
+    extraction = "//pdks/sky130A:extraction",
+    fill = "//pdks/sky130A:fill",
+    guideline_matching_rules = [],
+    installed = ["@sky130//:sky130A"],
+    layer_properties = ["//pdks/sky130A:sky130A_klayout_layer_files"],
+    lvs = "//pdks/sky130A:lvs",
+    mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
+    model_bins = "//pdks/sky130A:sky130A_model_bins_binpb",
+    models = "//pdks/sky130A:sky130A_models",
+    pdk_name = "sky130A",
+    pools = [
+        "//pdks/sky130A:electromigration_pool",
+        "//pdks/sky130A:channel_pool",
+    ],
+    root = "@sky130//:PDK_ROOT",
+    signoff = "//pdks/sky130A:sky130A_signoff_binpb",
+)
+
+block_with_pdk(
+    name = "drc_only",
+    block = ":omitted_hazard_block_library",
+    pdk = ":drc_only_pdk",
+    tags = ["manual"],
+)
+
+rules_for_tests.signoff_reports(
+    name = "drc_only_sky130A_signoff_reports",
+    block = ":drc_only",
+    layout = ":omitted_hazard_block_sky130A_layout",
+    pool_answers = ":omitted_hazard_block_sky130A_pool_answers",
+    prefix = "drc_only_sky130A",
+    readings = ":omitted_hazard_block_sky130A_electromigration_readings",
+    tags = ["manual"],
+)
+
+rules_for_tests.signoff_arguments(
+    name = "drc_only_sky130A_signoff_arguments",
+    block = ":drc_only",
+    reports = ":drc_only_sky130A_signoff_reports",
+    tags = ["manual"],
+)
+
+check_arguments_test(
+    name = "drc_only_signoff_arguments_test",
+    arguments = [
+        "--entry=drc",
+        ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/drc_only_sky130A_drc_report.binpb"),
+        ("--files=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/drc_only_sky130A_drc_files"),
+        "--config=$(rlocationpath //third_party/drc/sky130A:decks)",
+        ("--listed=drc|" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/omitted_hazard_block_exceptions_extract/sky130A/drc.binpb"),
+        ("--listed-guidelines=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/omitted_hazard_block_exceptions_extract/sky130A/guidelines.binpb"),
+    ],
+    data = [
+        ":drc_only_pdk_list.binpb",
+        ":drc_only_pdk_runfiles_manifest.binpb",
+        "//third_party/drc/sky130A:decks",
+    ],
+    entries = ["drc"],
+    files = [
+        "--config",
+        "--files",
+        "--listed",
+        "--listed-guidelines",
+        "--pdk-list",
+        "--pdk-manifest",
+        "--report",
+        "--signoff-report",
+    ],
+    global_arguments = [
+        "--pdk-list=$(rlocationpath :drc_only_pdk_list.binpb)",
+        "--block=//ledare/tests/pdk_packages_test:omitted_hazard_block",
+        "--pdk-manifest=$(rlocationpath :drc_only_pdk_runfiles_manifest.binpb)",
+    ],
+    target_under_test = ":drc_only_sky130A_signoff_arguments",
+)
+
+rules_for_tests.signoff_arguments(
+    name = "ordered_runs_sky130A_signoff_arguments",
+    block = ":ordered_runs",
+    reports = ":ordered_runs_sky130A_signoff_reports",
+    tags = ["manual"],
+)
+
+check_arguments_test(
+    name = "ordered_runs_signoff_arguments_test",
+    arguments = [
+        "--entry=density",
+        ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/ordered_runs_sky130A_signoff_reports/density/report.binpb"),
+        ("--files=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/ordered_runs_sky130A_signoff_reports/density/files"),
+        "--entry=drc",
+        ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/ordered_runs_sky130A_drc_report.binpb"),
+        ("--files=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/ordered_runs_sky130A_drc_files"),
+        "--config=$(rlocationpath //third_party/drc/sky130A:decks)",
+        ("--listed=drc|" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/omitted_hazard_block_exceptions_extract/sky130A/drc.binpb"),
+        ("--listed-guidelines=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/omitted_hazard_block_exceptions_extract/sky130A/guidelines.binpb"),
+        ("--signoff-report=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/ordered_runs_sky130A_signoff_report.binpb"),
+        "--entry=supply_voltage",
+        ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/ordered_runs_sky130A_voltages_report.binpb"),
+        "--pool-check=voltages",
+        ("--estimates=sky130A|" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/omitted_hazard_block_exceptions_extract/sky130A/estimates_signoff.binpb"),
+        "--owns-estimate=estimated_gate_body_voltage",
+        ("--transient-figures=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/omitted_hazard_block_exceptions_extract/sky130A/transient_figures.binpb"),
+    ],
+    data = [
+        ":ordered_runs_pdk_list.binpb",
+        ":ordered_runs_pdk_runfiles_manifest.binpb",
+        "//third_party/drc/sky130A:decks",
+    ],
+    entries = [
+        "density",
+        "drc",
+        "supply_voltage",
+    ],
+    files = [
+        "--config",
+        "--estimates",
+        "--files",
+        "--listed",
+        "--listed-guidelines",
+        "--pdk-list",
+        "--pdk-manifest",
+        "--report",
+        "--signoff-report",
+        "--transient-figures",
+    ],
+    global_arguments = [
+        "--pdk-list=$(rlocationpath :ordered_runs_pdk_list.binpb)",
+        "--block=//ledare/tests/pdk_packages_test:omitted_hazard_block",
+        "--pdk-manifest=$(rlocationpath :ordered_runs_pdk_runfiles_manifest.binpb)",
+    ],
+    target_under_test = ":ordered_runs_sky130A_signoff_arguments",
+)
+
+rust_test(
+    name = "signoff_judge_wired_test",
+    size = "small",
+    srcs = ["signoff_judge_wired_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        ":drc_only_sky130A_signoff_arguments",
+        ":omitted_hazard_block_sky130A_signoff_arguments",
+        "//ledare/signoff/judge",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "DRC_ONLY_SIGNOFF_ARGS": "$(rlocationpath :drc_only_sky130A_signoff_arguments)",
+        "JUDGE_BIN": "$(rlocationpath //ledare/signoff/judge)",
+        "SIGNOFF_ARGS": "$(rlocationpath :omitted_hazard_block_sky130A_signoff_arguments)",
+    },
+    deps = [
+        "//ledare:exceptions_rust_proto",
+        "@crates//:buffa",
+        "@crates//:roxmltree",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# 16. Step 3.1: `ledare_layout_tool`, `PdkLayoutToolInfo`, `PdkInfo`'s
+# `extraction`, `lvs` and `fill`, real-PDK agreement (including forbidden PDK
+# file checks mirroring `physical_verification_pdk_files_test`), custom-tool
+# action wiring, and missing-tool / misconfigured-tool refusals at analysis.
+pdk_layout_tools_agreement_test(
+    name = "sky130A_layout_tools_agreement_test",
+    expected_extraction_files = [
+        "@sky130//:PDK_ROOT",
+        "@sky130//:sky130A_magic",
+        "@sky130//:sky130A_magic_extraction",
+        "@sky130//:sky130A_netgen",
+    ],
+    expected_fill_files = [
+        "@sky130//:PDK_ROOT",
+        "@sky130//:sky130A_magic",
+    ],
+    expected_lvs_files = [
+        "@sky130//:PDK_ROOT",
+        "@sky130//:sky130A_magic",
+        "@sky130//:sky130A_magic_extraction",
+        "@sky130//:sky130A_netgen",
+    ],
+    target_under_test = "//pdks/sky130A",
+)
+
+pdk_layout_tools_agreement_test(
+    name = "gf180mcuD_layout_tools_agreement_test",
+    expected_extraction_files = [
+        "@gf180mcu//:PDK_ROOT",
+        "@gf180mcu//:gf180mcuD_magic",
+        "@gf180mcu//:gf180mcuD_magic_extraction",
+        "@gf180mcu//:gf180mcuD_netgen",
+    ],
+    expected_fill_files = [
+        "@gf180mcu//:PDK_ROOT",
+        "@gf180mcu//:gf180mcuD_klayout_fill",
+    ],
+    expected_lvs_files = [
+        "@gf180mcu//:PDK_ROOT",
+        "@gf180mcu//:gf180mcuD_magic",
+        "@gf180mcu//:gf180mcuD_magic_extraction",
+        "@gf180mcu//:gf180mcuD_netgen",
+    ],
+    target_under_test = "//pdks/gf180mcuD",
+)
+
+[
+    py_binary(
+        name = bin_name,
+        srcs = ["dummy.py"],
+        main = "dummy.py",
+        python_version = PYTHON_VERSION,
+        tags = ["manual"],
+    )
+    for bin_name in (
+        "fixture_extract_bin",
+        "fixture_fill_bin",
+        "fixture_fill_mirrored_bin",
+        "fixture_klayout_bin",
+        "fixture_lvs_bin",
+        "fixture_magic_bin",
+        "fixture_netgen_bin",
+    )
+]
+
+ledare_layout_tool(
+    name = "custom_extraction_tool",
+    config = ["child.bench"],
+    files = ["child.spec"],
+    kind = "extraction",
+    mnemonic = "FixtureExtract",
+    program = ":fixture_extract_bin",
+    tags = ["manual"],
+    tools = {"magic": ":fixture_magic_bin"},
+)
+
+ledare_layout_tool(
+    name = "custom_lvs_tool",
+    config = ["child.bench"],
+    files = ["parent.proto"],
+    kind = "lvs",
+    mnemonic = "FixtureLvs",
+    program = ":fixture_lvs_bin",
+    tags = ["manual"],
+    tools = {
+        "magic": ":fixture_magic_bin",
+        "netgen": ":fixture_netgen_bin",
+    },
+)
+
+ledare_layout_tool(
+    name = "custom_fill_tool",
+    config = ["child.bench"],
+    files = ["parameters.txtpb"],
+    kind = "fill",
+    mirrored_mnemonic = "FixtureFillMirrored",
+    mirrored_program = ":fixture_fill_mirrored_bin",
+    mnemonic = "FixtureFill",
+    program = ":fixture_fill_bin",
+    tags = ["manual"],
+    tools = {
+        "klayout": ":fixture_klayout_bin",
+        "magic": ":fixture_magic_bin",
+    },
+)
+
+ledare_pdk(
+    name = "custom_layout_tools_pdk",
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    extraction = ":custom_extraction_tool",
+    fill = ":custom_fill_tool",
+    lvs = ":custom_lvs_tool",
+    pdk_name = "sky130A",
+    tags = ["manual"],
+)
+
+block_with_pdk(
+    name = "custom_layout_tools_block",
+    block = ":omitted_hazard_block_library",
+    pdk = ":custom_layout_tools_pdk",
+    tags = ["manual"],
+)
+
+block_layout(
+    name = "custom_layout_tools_layout",
+    block = ":custom_layout_tools_block",
+    cells = "custom_layout_tools_cells.binpb",
+    circuit = "custom_layout_tools_circuit.binpb",
+    drawing = "custom_layout_tools_drawing.binpb",
+    gds = "custom_layout_tools_layout.gds",
+    parameters_binary = ":omitted_hazard_block_sky130A_parameters_binary",
+    pdk = "sky130A",
+    schematic_circuit = ":omitted_hazard_block_sky130A_schematic_circuit",
+    spice = "custom_layout_tools.spice",
+    tags = ["manual"],
+)
+
+layout_lvs(
+    name = "custom_layout_tools_lvs",
+    layout = ":custom_layout_tools_layout",
+    netgen_report = "custom_layout_tools_lvs.report",
+    report = "custom_layout_tools_lvs_report.binpb",
+    tags = ["manual"],
+)
+
+layout_extraction(
+    name = "custom_layout_tools_extraction",
+    extracted = "custom_layout_tools_extracted.spice",
+    layout = ":custom_layout_tools_layout",
+    tags = ["manual"],
+)
+
+layout_tool_action_test(
+    name = "custom_fill_action_wired_test",
+    expected_inputs = ["parameters.txtpb"],
+    expected_program = ":fixture_fill_bin",
+    expected_tool_flags = {
+        "--klayout": ":fixture_klayout_bin",
+        "--magic": ":fixture_magic_bin",
+    },
+    forbidden_inputs = ["child.bench"],
+    mnemonic = "FixtureFill",
+    target_under_test = ":custom_layout_tools_layout",
+)
+
+layout_tool_action_test(
+    name = "custom_fill_mirrored_action_wired_test",
+    expected_inputs = ["parameters.txtpb"],
+    expected_program = ":fixture_fill_mirrored_bin",
+    expected_tool_flags = {
+        "--klayout": ":fixture_klayout_bin",
+        "--magic": ":fixture_magic_bin",
+    },
+    forbidden_inputs = ["child.bench"],
+    mnemonic = "FixtureFillMirrored",
+    target_under_test = ":custom_layout_tools_layout",
+)
+
+layout_tool_action_test(
+    name = "custom_lvs_action_wired_test",
+    expected_inputs = ["parent.proto"],
+    expected_program = ":fixture_lvs_bin",
+    expected_tool_flags = {
+        "--magic": ":fixture_magic_bin",
+        "--netgen": ":fixture_netgen_bin",
+    },
+    forbidden_inputs = ["child.bench"],
+    mnemonic = "FixtureLvs",
+    target_under_test = ":custom_layout_tools_lvs",
+)
+
+layout_tool_action_test(
+    name = "custom_extraction_action_wired_test",
+    expected_inputs = ["child.spec"],
+    expected_program = ":fixture_extract_bin",
+    expected_tool_flags = {
+        "--magic": ":fixture_magic_bin",
+    },
+    forbidden_inputs = ["child.bench"],
+    mnemonic = "FixtureExtract",
+    target_under_test = ":custom_layout_tools_extraction",
+)
+
+# Missing layout tools on a PDK fail the corresponding layout rule at analysis,
+# naming the PDK and the kind, while rules whose tool is set still analyse.
+ledare_pdk(
+    name = "no_fill_pdk",
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    extraction = ":custom_extraction_tool",
+    lvs = ":custom_lvs_tool",
+    pdk_name = "sky130A",
+    tags = ["manual"],
+)
+
+block_with_pdk(
+    name = "no_fill_block",
+    block = ":omitted_hazard_block_library",
+    pdk = ":no_fill_pdk",
+    tags = ["manual"],
+)
+
+block_layout(
+    name = "no_fill_layout",
+    block = ":no_fill_block",
+    cells = "no_fill_cells.binpb",
+    circuit = "no_fill_circuit.binpb",
+    drawing = "no_fill_drawing.binpb",
+    gds = "no_fill.gds",
+    parameters_binary = ":omitted_hazard_block_sky130A_parameters_binary",
+    pdk = "sky130A",
+    schematic_circuit = ":omitted_hazard_block_sky130A_schematic_circuit",
+    spice = "no_fill.spice",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "layout_missing_fill_tool_refused_test",
+    message = "PDK sky130A (@@//ledare/tests/pdk_packages_test:no_fill_pdk) names no fill layout tool",
+    target_under_test = ":no_fill_layout",
+)
+
+ledare_pdk(
+    name = "no_lvs_pdk",
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    extraction = ":custom_extraction_tool",
+    fill = ":custom_fill_tool",
+    pdk_name = "sky130A",
+    tags = ["manual"],
+)
+
+block_with_pdk(
+    name = "no_lvs_block",
+    block = ":omitted_hazard_block_library",
+    pdk = ":no_lvs_pdk",
+    tags = ["manual"],
+)
+
+block_layout(
+    name = "no_lvs_layout",
+    block = ":no_lvs_block",
+    cells = "no_lvs_cells.binpb",
+    circuit = "no_lvs_circuit.binpb",
+    drawing = "no_lvs_drawing.binpb",
+    gds = "no_lvs.gds",
+    parameters_binary = ":omitted_hazard_block_sky130A_parameters_binary",
+    pdk = "sky130A",
+    schematic_circuit = ":omitted_hazard_block_sky130A_schematic_circuit",
+    spice = "no_lvs.spice",
+    tags = ["manual"],
+)
+
+layout_lvs(
+    name = "no_lvs_report",
+    layout = ":no_lvs_layout",
+    netgen_report = "no_lvs.report",
+    report = "no_lvs_report.binpb",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "layout_missing_lvs_tool_refused_test",
+    message = "PDK sky130A (@@//ledare/tests/pdk_packages_test:no_lvs_pdk) names no lvs layout tool",
+    target_under_test = ":no_lvs_report",
+)
+
+ledare_pdk(
+    name = "no_extraction_pdk",
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    fill = ":custom_fill_tool",
+    lvs = ":custom_lvs_tool",
+    pdk_name = "sky130A",
+    tags = ["manual"],
+)
+
+block_with_pdk(
+    name = "no_extraction_block",
+    block = ":omitted_hazard_block_library",
+    pdk = ":no_extraction_pdk",
+    tags = ["manual"],
+)
+
+block_layout(
+    name = "no_extraction_layout",
+    block = ":no_extraction_block",
+    cells = "no_extraction_cells.binpb",
+    circuit = "no_extraction_circuit.binpb",
+    drawing = "no_extraction_drawing.binpb",
+    gds = "no_extraction.gds",
+    parameters_binary = ":omitted_hazard_block_sky130A_parameters_binary",
+    pdk = "sky130A",
+    schematic_circuit = ":omitted_hazard_block_sky130A_schematic_circuit",
+    spice = "no_extraction.spice",
+    tags = ["manual"],
+)
+
+layout_extraction(
+    name = "no_extraction_netlist",
+    extracted = "no_extraction_extracted.spice",
+    layout = ":no_extraction_layout",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "layout_missing_extraction_tool_refused_test",
+    message = "PDK sky130A (@@//ledare/tests/pdk_packages_test:no_extraction_pdk) names no extraction layout tool",
+    target_under_test = ":no_extraction_netlist",
+)
+
+# Wrong tool kind wired on `ledare_pdk` is refused at analysis.
+ledare_pdk(
+    name = "wrong_extraction_kind_pdk",
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    extraction = ":custom_lvs_tool",
+    pdk_name = "sky130A",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "wrong_extraction_kind_refused_test",
+    message = "`extraction` (@@//ledare/tests/pdk_packages_test:custom_lvs_tool) has kind \"lvs\", expected \"extraction\"",
+    target_under_test = ":wrong_extraction_kind_pdk",
+)
+
+ledare_pdk(
+    name = "wrong_lvs_kind_pdk",
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    lvs = ":custom_extraction_tool",
+    pdk_name = "sky130A",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "wrong_lvs_kind_refused_test",
+    message = "`lvs` (@@//ledare/tests/pdk_packages_test:custom_extraction_tool) has kind \"extraction\", expected \"lvs\"",
+    target_under_test = ":wrong_lvs_kind_pdk",
+)
+
+ledare_pdk(
+    name = "wrong_fill_kind_pdk",
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    fill = ":custom_extraction_tool",
+    pdk_name = "sky130A",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "wrong_fill_kind_refused_test",
+    message = "`fill` (@@//ledare/tests/pdk_packages_test:custom_extraction_tool) has kind \"extraction\", expected \"fill\"",
+    target_under_test = ":wrong_fill_kind_pdk",
+)
+
+# Intrinsic `ledare_layout_tool` validation refusals.
+ledare_layout_tool(
+    name = "bad_extraction_with_mirrored",
+    kind = "extraction",
+    mirrored_program = ":fixture_fill_mirrored_bin",
+    mnemonic = "LedareExtract",
+    program = ":fixture_extract_bin",
+    tags = ["manual"],
+    tools = {"magic": ":fixture_magic_bin"},
+)
+
+fails_to_build_test(
+    name = "layout_tool_extraction_mirrored_refused_test",
+    message = "kind \"extraction\" cannot set `mirrored_program`, `mirrored_mnemonic`, or `mirrored_progress_message`",
+    target_under_test = ":bad_extraction_with_mirrored",
+)
+
+ledare_layout_tool(
+    name = "bad_extraction_missing_magic",
+    kind = "extraction",
+    mnemonic = "LedareExtract",
+    program = ":fixture_extract_bin",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "layout_tool_extraction_missing_magic_refused_test",
+    message = "kind \"extraction\" requires tools magic (missing: magic)",
+    target_under_test = ":bad_extraction_missing_magic",
+)
+
+ledare_layout_tool(
+    name = "bad_extraction_extra_tool",
+    kind = "extraction",
+    mnemonic = "LedareExtract",
+    program = ":fixture_extract_bin",
+    tags = ["manual"],
+    tools = {
+        "magic": ":fixture_magic_bin",
+        "netgen": ":fixture_netgen_bin",
+    },
+)
+
+fails_to_build_test(
+    name = "layout_tool_extraction_extra_tool_refused_test",
+    message = "kind \"extraction\" accepts only tools magic (unexpected: netgen)",
+    target_under_test = ":bad_extraction_extra_tool",
+)
+
+ledare_layout_tool(
+    name = "bad_lvs_missing_netgen",
+    kind = "lvs",
+    mnemonic = "LedareLvs",
+    program = ":fixture_lvs_bin",
+    tags = ["manual"],
+    tools = {"magic": ":fixture_magic_bin"},
+)
+
+fails_to_build_test(
+    name = "layout_tool_lvs_missing_netgen_refused_test",
+    message = "kind \"lvs\" requires tools magic, netgen (missing: netgen)",
+    target_under_test = ":bad_lvs_missing_netgen",
+)
+
+ledare_layout_tool(
+    name = "bad_fill_missing_mirrored_program",
+    kind = "fill",
+    mirrored_mnemonic = "LedareFillMirrored",
+    mnemonic = "LedareFill",
+    program = ":fixture_fill_bin",
+    tags = ["manual"],
+    tools = {
+        "klayout": ":fixture_klayout_bin",
+        "magic": ":fixture_magic_bin",
+    },
+)
+
+fails_to_build_test(
+    name = "layout_tool_fill_missing_mirrored_program_refused_test",
+    message = "kind \"fill\" requires `mirrored_program`",
+    target_under_test = ":bad_fill_missing_mirrored_program",
+)
+
+ledare_layout_tool(
+    name = "bad_fill_missing_mirrored_mnemonic",
+    kind = "fill",
+    mirrored_program = ":fixture_fill_mirrored_bin",
+    mnemonic = "LedareFill",
+    program = ":fixture_fill_bin",
+    tags = ["manual"],
+    tools = {
+        "klayout": ":fixture_klayout_bin",
+        "magic": ":fixture_magic_bin",
+    },
+)
+
+fails_to_build_test(
+    name = "layout_tool_fill_missing_mirrored_mnemonic_refused_test",
+    message = "kind \"fill\" requires `mirrored_mnemonic`",
+    target_under_test = ":bad_fill_missing_mirrored_mnemonic",
+)
+
+ledare_layout_tool(
+    name = "bad_fill_missing_klayout",
+    kind = "fill",
+    mirrored_mnemonic = "LedareFillMirrored",
+    mirrored_program = ":fixture_fill_mirrored_bin",
+    mnemonic = "LedareFill",
+    program = ":fixture_fill_bin",
+    tags = ["manual"],
+    tools = {"magic": ":fixture_magic_bin"},
+)
+
+fails_to_build_test(
+    name = "layout_tool_fill_missing_klayout_refused_test",
+    message = "kind \"fill\" requires tools klayout, magic (missing: klayout)",
+    target_under_test = ":bad_fill_missing_klayout",
+)
+
+py_library(
+    name = "non_executable_tool_target",
+    srcs = ["dummy.py"],
+    tags = ["manual"],
+)
+
+ledare_layout_tool(
+    name = "bad_tool_non_executable",
+    kind = "extraction",
+    mnemonic = "LedareExtract",
+    program = ":fixture_extract_bin",
+    tags = ["manual"],
+    tools = {"magic": ":non_executable_tool_target"},
+)
+
+fails_to_build_test(
+    name = "layout_tool_non_executable_tool_refused_test",
+    message = "tools[\"magic\"] (@@//ledare/tests/pdk_packages_test:non_executable_tool_target) must be an executable target",
+    target_under_test = ":bad_tool_non_executable",
+)
+
+# 17. Step 2.12: `ledare_estimate` and `ledare_pdk.estimates` analysis-time
+# validation refusals.
+ledare_estimate(
+    name = "estimate_bad_name",
+    estimate_name = "bad_name",
+    file = "//pdks/sky130A:sky130A_estimated_well_bias_read.binpb",
+    fills = "signoff",
+    readers = ["well_bias"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "estimate_bad_name_refused_test",
+    message = "must match estimated_[a-z][a-z0-9_]*",
+    target_under_test = ":estimate_bad_name",
+)
+
+ledare_estimate(
+    name = "estimate_empty_readers",
+    estimate_name = "estimated_empty_readers",
+    file = "//pdks/sky130A:sky130A_estimated_well_bias_read.binpb",
+    fills = "signoff",
+    readers = [],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "estimate_empty_readers_refused_test",
+    message = "must list at least one entry in `readers`",
+    target_under_test = ":estimate_empty_readers",
+)
+
+ledare_estimate(
+    name = "estimate_mismatch_wrong_reader",
+    estimate_name = "estimated_mismatch_wrong_reader",
+    file = "//pdks/gf180mcuD:gf180mcuD_estimated_resistor_mismatch_read.binpb",
+    fills = "mismatch",
+    readers = ["voltages"],
+    tags = ["manual"],
+    unit = "% um",
+)
+
+fails_to_build_test(
+    name = "estimate_mismatch_wrong_reader_refused_test",
+    message = "must set `readers = [\"simulator\"]`",
+    target_under_test = ":estimate_mismatch_wrong_reader",
+)
+
+ledare_estimate(
+    name = "estimate_stress_missing_coefficients",
+    estimate_name = "estimated_stress_missing_coefficients",
+    file = "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_read.binpb",
+    fills = "stress",
+    readers = ["simulator"],
+    tags = ["manual"],
+    unit = "1",
+)
+
+fails_to_build_test(
+    name = "estimate_stress_missing_coefficients_refused_test",
+    message = "requires `coefficients`",
+    target_under_test = ":estimate_stress_missing_coefficients",
+)
+
+ledare_estimate(
+    name = "estimate_mismatch_with_coefficients",
+    coefficients = "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_coefficients.binpb",
+    estimate_name = "estimated_mismatch_with_coefficients",
+    file = "//pdks/gf180mcuD:gf180mcuD_estimated_resistor_mismatch_read.binpb",
+    fills = "mismatch",
+    readers = ["simulator"],
+    tags = ["manual"],
+    unit = "% um",
+)
+
+fails_to_build_test(
+    name = "estimate_mismatch_with_coefficients_refused_test",
+    message = "cannot set `coefficients`",
+    target_under_test = ":estimate_mismatch_with_coefficients",
+)
+
+ledare_estimate(
+    name = "estimate_signoff_simulator_reader",
+    estimate_name = "estimated_signoff_simulator_reader",
+    file = "//pdks/sky130A:sky130A_estimated_well_bias_read.binpb",
+    fills = "signoff",
+    readers = ["simulator"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "estimate_signoff_simulator_reader_refused_test",
+    message = "cannot name \"simulator\" in `readers`",
+    target_under_test = ":estimate_signoff_simulator_reader",
+)
+
+ledare_estimate(
+    name = "estimate_figures_without_unit",
+    estimate_name = "estimated_figures_without_unit",
+    figures = ["core: nmos"],
+    file = "//pdks/sky130A:sky130A_estimated_well_bias_read.binpb",
+    fills = "signoff",
+    readers = ["voltages"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "estimate_figures_without_unit_refused_test",
+    message = "sets `figures` without `unit`",
+    target_under_test = ":estimate_figures_without_unit",
+)
+
+ledare_estimate(
+    name = "estimate_plans_with_figures",
+    estimate_name = "estimated_plans_with_figures",
+    figures = ["core: nmos"],
+    file = "//pdks/sky130A:sky130A_estimated_electromigration_at_125c_read.binpb",
+    fills = "signoff",
+    plans = True,
+    readers = ["electromigration"],
+    tags = ["manual"],
+    unit = "V",
+)
+
+fails_to_build_test(
+    name = "estimate_plans_with_figures_refused_test",
+    message = "with `plans = True` must have a single figure and a non-empty `unit`",
+    target_under_test = ":estimate_plans_with_figures",
+)
+
+ledare_estimate(
+    name = "estimate_multi_readers_without_answers",
+    estimate_name = "estimated_multi_readers_without_answers",
+    file = "//pdks/gf180mcuD:gf180mcuD_estimated_forward_bias_read.binpb",
+    fills = "signoff",
+    readers = [
+        "diode_bias",
+        "voltages",
+    ],
+    tags = ["manual"],
+    unit = "V",
+)
+
+fails_to_build_test(
+    name = "estimate_multi_readers_without_answers_refused_test",
+    message = "names multiple `readers`",
+    target_under_test = ":estimate_multi_readers_without_answers",
+)
+
+ledare_estimate(
+    name = "duplicate_estimate_a",
+    estimate_name = "estimated_dup",
+    file = "//pdks/sky130A:sky130A_estimated_well_bias_read.binpb",
+    fills = "signoff",
+    readers = ["voltages"],
+    tags = ["manual"],
+)
+
+ledare_estimate(
+    name = "duplicate_estimate_b",
+    estimate_name = "estimated_dup",
+    file = "//pdks/sky130A:sky130A_estimated_well_bias_read.binpb",
+    fills = "signoff",
+    readers = ["voltages"],
+    tags = ["manual"],
+)
+
+ledare_pdk(
+    name = "duplicate_estimate_pdk",
+    checks = [":voltages"],
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    estimates = [
+        ":duplicate_estimate_a",
+        ":duplicate_estimate_b",
+    ],
+    pdk_name = "gf180mcuD",
+    pools = [":fixture_em_pool_dup"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "duplicate_estimate_refused_test",
+    message = "estimates lists \"estimated_dup\" more than once",
+    target_under_test = ":duplicate_estimate_pdk",
+)
+
+ledare_estimate(
+    name = "non_planning_pool_estimate",
+    estimate_name = "estimated_electromigration_at_125c",
+    file = "//pdks/sky130A:sky130A_estimated_electromigration_at_125c_read.binpb",
+    fills = "signoff",
+    plans = False,
+    readers = ["voltages"],
+    tags = ["manual"],
+    unit = "1",
+)
+
+ledare_pdk(
+    name = "pool_non_planning_estimate_pdk",
+    checks = [":voltages"],
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    estimates = [":non_planning_pool_estimate"],
+    pdk_name = "gf180mcuD",
+    pools = [":fixture_em_pool"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "pool_non_planning_estimate_refused_test",
+    message = "does not set `plans = True`",
+    target_under_test = ":pool_non_planning_estimate_pdk",
+)
+
+ledare_estimate(
+    name = "undeclared_reader_estimate",
+    estimate_name = "estimated_undeclared_reader",
+    file = "//pdks/sky130A:sky130A_estimated_well_bias_read.binpb",
+    fills = "signoff",
+    readers = ["well_bias"],
+    tags = ["manual"],
+)
+
+ledare_pdk(
+    name = "estimate_undeclared_reader_pdk",
+    checks = ["//pdks/sky130A:tap_distance"],
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    estimates = [":undeclared_reader_estimate"],
+    pdk_name = "gf180mcuD",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "estimate_undeclared_reader_refused_test",
+    message = "neither \"matching\" nor an implemented check in `checks`",
+    target_under_test = ":estimate_undeclared_reader_pdk",
+)
+
+ledare_estimate(
+    name = "estimate_unknown_answers",
+    answers = "mos_capaciter_area",
+    estimate_name = "estimated_unknown_answers",
+    file = "//pdks/sky130A:sky130A_estimated_mos_capacitor_area_read.binpb",
+    fills = "signoff",
+    readers = ["mos_capacitor_area"],
+    tags = ["manual"],
+    unit = "um^2",
+)
+
+fails_to_build_test(
+    name = "estimate_unknown_answers_refused_test",
+    message = "has unknown `answers` \"mos_capaciter_area\"",
+    target_under_test = ":estimate_unknown_answers",
+)
+
+ledare_estimate(
+    name = "estimate_custom_reader_without_answers",
+    estimate_name = "estimated_custom_reader_without_answers",
+    file = "//pdks/sky130A:sky130A_estimated_well_bias_read.binpb",
+    fills = "signoff",
+    readers = ["custom_check"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "estimate_custom_reader_without_answers_refused_test",
+    message = "has unknown `answers` \"custom_check\"",
+    target_under_test = ":estimate_custom_reader_without_answers",
+)
+
+ledare_estimate(
+    name = "estimate_drawn_answers",
+    answers = "tap_distance",
+    estimate_name = "estimated_drawn_answers",
+    file = "//pdks/sky130A:sky130A_estimated_well_bias_read.binpb",
+    fills = "signoff",
+    readers = ["well_bias"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "estimate_drawn_answers_refused_test",
+    message = "has unknown `answers` \"tap_distance\"",
+    target_under_test = ":estimate_drawn_answers",
+)
+
+ledare_estimate(
+    name = "estimate_metadata_answers",
+    answers = "left_out",
+    estimate_name = "estimated_metadata_answers",
+    file = "//pdks/sky130A:sky130A_estimated_well_bias_read.binpb",
+    fills = "signoff",
+    readers = ["well_bias"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "estimate_metadata_answers_refused_test",
+    message = "has unknown `answers` \"left_out\"",
+    target_under_test = ":estimate_metadata_answers",
+)
+
+# A catalogue hazard outside the dedicated `ANSWERS` sets (such as
+# `preferred_resistor_currents`, unchecked on gf180mcuD) is still valid for
+# `ledare_estimate` and recorded by `pdk_answers(answers = "table")`.
+binary_proto(
+    name = "gf180mcuD_estimated_preferred_resistor_currents_read",
+    src = "gf180mcuD_estimated_preferred_resistor_currents_read.txtpb",
+    out = "gf180mcuD_estimated_preferred_resistor_currents_read.binpb",
+    message = "ledare.PdkEstimate",
+    proto = "//ledare/pdk:estimates_proto",
+)
+
+ledare_estimate(
+    name = "gf180mcuD_estimated_preferred_resistor_currents",
+    estimate_name = "estimated_preferred_resistor_currents",
+    file = ":gf180mcuD_estimated_preferred_resistor_currents_read",
+    fills = "signoff",
+    readers = ["preferred_resistor_currents"],
+    unit = "mA/um",
+)
+
+pdk_answers(
+    name = "gf180mcuD_preferred_resistor_currents_table_answers",
+    answers = "table",
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    estimates = [":gf180mcuD_estimated_preferred_resistor_currents"],
+    signoff = "//pdks/gf180mcuD:gf180mcuD_signoff_binpb",
+)
+
+py_test(
+    name = "table_only_answers_test",
+    size = "small",
+    srcs = ["table_only_answers_test.py"],
+    data = [":gf180mcuD_preferred_resistor_currents_table_answers"],
+    env = {
+        "TABLE_ANSWERS": "$(rlocationpath :gf180mcuD_preferred_resistor_currents_table_answers)",
+    },
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/pdk:signoff_answers",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+pdk_estimate_files_validated_test(
+    name = "gf180mcuD_estimate_files_validated_test",
+    target_under_test = "//pdks/gf180mcuD",
+)
+
+pdk_estimate_files_validated_test(
+    name = "sky130A_estimate_files_validated_test",
+    target_under_test = "//pdks/sky130A",
+)
+
+dut_action_excludes_pdk_list_test(
+    name = "dut_action_excludes_pdk_list_test",
+    expected_args = [
+        "--mismatch-estimate=estimated_resistor_mismatch",
+        "--stress-estimate=estimated_diffusion_stress",
+    ],
+    pdk = "//pdks/gf180mcuD",
+    pool = ":child_gf180mcuD_simulations",
+    target_under_test = ":child_gf180mcuD_simulations",
+)
+
+ledare_estimate(
+    name = "absent_file_estimate",
+    estimate_name = "estimated_absent_file",
+    file = ":absent_estimate_file.binpb",
+    fills = "signoff",
+    readers = ["well_bias"],
+    tags = ["manual"],
+)
+
+ledare_pdk(
+    name = "absent_file_estimate_pdk",
+    checks = ["//pdks/sky130A:well_bias"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = [":absent_file_estimate"],
+    pdk_name = "sky130A",
+    tags = ["manual"],
+)
+
+# 18. Step 2.9: layout pools that a PDK does not list declare zero actions and
+# return empty providers; `_pool_readings` outputs only the listed tools that
+# read the pool; and a tool reading an unlisted pool is refused end-to-end.
+
+# 18a. A PDK listing `voltages` and `electromigration_pool` without the
+# `electromigration` check (and without `channel_pool`) builds and runs its
+# voltage check while the unlisted channel pool declares zero actions and
+# `_pool_readings` writes only `voltages` with no channel pool inputs.
+ledare_pdk(
+    name = "voltages_pool_pdk",
+    answers = {
+        key: "//pdks/sky130A:sky130A_%s_answers" % key
+        for key in ANSWERS
+    },
+    cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
+    checks = ["//pdks/sky130A:voltages"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = [
+        PDK_TARGETS["sky130A"].estimate_targets[estimate]
+        for estimate in PDK_ESTIMATES["sky130A"]
+        if (
+            estimate in _SKY130A_PLANNED_ESTIMATES or
+            _SKY130A_ESTIMATE_READERS[estimate] in ("matching", "voltages")
+        )
+    ],
+    extraction = "//pdks/sky130A:extraction",
+    fill = "//pdks/sky130A:fill",
+    guideline_matching_rules = [],
+    installed = ["@sky130//:sky130A"],
+    layer_properties = ["//pdks/sky130A:sky130A_klayout_layer_files"],
+    lvs = "//pdks/sky130A:lvs",
+    mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
+    model_bins = "//pdks/sky130A:sky130A_model_bins_binpb",
+    models = "//pdks/sky130A:sky130A_models",
+    pdk_name = "sky130A",
+    pools = ["//pdks/sky130A:electromigration_pool"],
+    root = "@sky130//:PDK_ROOT",
+    signoff = "//pdks/sky130A:sky130A_signoff_binpb",
+)
+
+ledare_verification(
+    name = "voltages_pool_verification",
+    bench = "voltages_pool.bench",
+    measurements = ["//ledare/spec/measurements/library:operating_point"],
+    parameters_message = "ledare.NoParameters",
+    requirements_message = "ledare.tests.pdk_packages_test.PoolFixtureRequirements",
+    spec = "voltages_pool.spec",
+    deps = [
+        ":parent_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
+ledare_block(
+    name = "voltages_pool_block",
+    layout = "omitted_hazard.stk",
+    parameters_files = {"sky130A": "parameters.txtpb"},
+    parameters_message = "ledare.NoParameters",
+    pdks = {"sky130A": ":voltages_pool_pdk"},
+    requirements_files = {"sky130A": "voltages_pool_requirements.txtpb"},
+    schematic = "omitted_hazard.schi",
+    verification = ":voltages_pool_verification",
+    deps = [":parent_py_pb2"],
+)
+
+filegroup(
+    name = "voltages_pool_block_sky130A_voltages_report",
+    srcs = [":voltages_pool_block_sky130A_signoff_reports"],
+    output_group = "voltages",
+)
+
+unlisted_pool_target_test(
+    name = "voltages_pool_unlisted_channel_test",
+    target_under_test = ":voltages_pool_block_sky130A_hot_carriers_simulations",
+)
+
+pool_readings_outputs_test(
+    name = "voltages_pool_readings_outputs_test",
+    expect_channels = False,
+    expected_checks = ["voltages"],
+    target_under_test = ":voltages_pool_block_sky130A_electromigration_readings",
+)
+
+signoff_runs_test(
+    name = "voltages_pool_signoff_runs_test",
+    counts = {
+        "LedareDiodeBiasReport": "0",
+        "LedareDrc": "0",
+        "LedareElectromigrationReport": "0",
+        "LedareHotCarriersReport": "0",
+        "LedareSignoff": "0",
+        "LedareSignoffFault": "0",
+        "LedareVoltagesReport": "1",
+    },
+    groups = {
+        "voltages": ["voltages_pool_block_sky130A_voltages_report.binpb"],
+    },
+    runs = [
+        "LedareVoltagesReport|voltages_pool_block_sky130A_voltages_readings.binpb|voltages_pool_block_sky130A_voltages_report.binpb",
+    ],
+    target_under_test = ":voltages_pool_block_sky130A_signoff_reports",
+)
+
+rust_test(
+    name = "voltages_pool_test",
+    size = "small",
+    srcs = ["voltages_pool_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        ":voltages_pool_block_sky130A_signoff_arguments",
+        ":voltages_pool_block_sky130A_voltages_report",
+        "//ledare/signoff/judge",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "JUDGE_BIN": "$(rlocationpath //ledare/signoff/judge)",
+        "SIGNOFF_ARGS": "$(rlocationpath :voltages_pool_block_sky130A_signoff_arguments)",
+        "VOLTAGES_REPORT": "$(rlocationpath :voltages_pool_block_sky130A_voltages_report)",
+    },
+    deps = [
+        "//ledare/signoff/voltages:voltages_report_rust_proto",
+        "@crates//:buffa",
+        "@crates//:roxmltree",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# 18b. A PDK listing no layout pool (`pools = []`) has pool rounds, stage
+# results, final pools, pool answers, pool readings, and resolved readings with
+# zero actions and empty providers.
+ledare_pdk(
+    name = "no_layout_pools_pdk",
+    answers = {
+        key: "//pdks/sky130A:sky130A_%s_answers" % key
+        for key in ANSWERS
+    },
+    cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
+    checks = ["//pdks/sky130A:well_bias"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = [
+        PDK_TARGETS["sky130A"].estimate_targets[estimate]
+        for estimate in PDK_ESTIMATES["sky130A"]
+        if _SKY130A_ESTIMATE_READERS[estimate] in ("matching", "well_bias")
+    ],
+    extraction = "//pdks/sky130A:extraction",
+    fill = "//pdks/sky130A:fill",
+    guideline_matching_rules = [],
+    installed = ["@sky130//:sky130A"],
+    layer_properties = ["//pdks/sky130A:sky130A_klayout_layer_files"],
+    lvs = "//pdks/sky130A:lvs",
+    mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
+    model_bins = "//pdks/sky130A:sky130A_model_bins_binpb",
+    models = "//pdks/sky130A:sky130A_models",
+    pdk_name = "sky130A",
+    pools = [],
+    root = "@sky130//:PDK_ROOT",
+    signoff = "//pdks/sky130A:sky130A_signoff_binpb",
+)
+
+ledare_block(
+    name = "no_layout_pools_block",
+    layout = "omitted_hazard.stk",
+    parameters_files = {"sky130A": "parameters.txtpb"},
+    parameters_message = "ledare.NoParameters",
+    pdks = {"sky130A": ":no_layout_pools_pdk"},
+    requirements_files = {"sky130A": "voltages_pool_requirements.txtpb"},
+    schematic = "omitted_hazard.schi",
+    verification = ":voltages_pool_verification",
+    deps = [":parent_py_pb2"],
+)
+
+[
+    unlisted_pool_target_test(
+        name = "no_layout_pools_zero_actions_" + suffix + "_test",
+        target_under_test = ":no_layout_pools_block_sky130A_" + suffix,
+    )
+    for suffix in (
+        "pool_answers",
+        "electromigration_simulations",
+        "hot_carriers_simulations",
+        "electromigration_readings",
+        "electromigration_readings_baseline",
+    )
+]
+
+# Also instantiate the pool macros directly in this package so every planning
+# round and `_stage_results` target (`_plan_0`, `_results_0`, `_plan_1`,
+# `_results_1`) is directly tested for zero actions and empty providers.
+electromigration_pool(
+    name = "no_layout_pools_direct_em_pool",
+    answers = ":no_layout_pools_block_sky130A_pool_answers",
+    block = ":no_layout_pools_block",
+    layout = ":no_layout_pools_block_sky130A_layout",
+    tags = ["manual"],
+)
+
+channel_pool(
+    name = "no_layout_pools_direct_channel_pool",
+    answers = ":no_layout_pools_block_sky130A_pool_answers",
+    block = ":no_layout_pools_block",
+    layout = ":no_layout_pools_block_sky130A_layout",
+    tags = ["manual"],
+)
+
+[
+    unlisted_pool_target_test(
+        name = "no_layout_pools_direct_em_" + (suffix.removeprefix("_") or "final") + "_test",
+        target_under_test = ":no_layout_pools_direct_em_pool" + suffix,
+    )
+    for suffix in (
+        "_plan_0",
+        "_results_0",
+        "_plan_1",
+        "_results_1",
+        "",
+    )
+]
+
+[
+    unlisted_pool_target_test(
+        name = "no_layout_pools_direct_channel_" + (suffix.removeprefix("_") or "final") + "_test",
+        target_under_test = ":no_layout_pools_direct_channel_pool" + suffix,
+    )
+    for suffix in (
+        "_plan_0",
+        "_results_0",
+        "",
+    )
+]
+
+signoff_runs_test(
+    name = "no_layout_pools_signoff_runs_test",
+    counts = {
+        "LedareDiodeBiasReport": "0",
+        "LedareDrc": "0",
+        "LedareElectromigrationReport": "0",
+        "LedareHotCarriersReport": "0",
+        "LedareSignoff": "1",
+        "LedareSignoffFault": "0",
+        "LedareVoltagesReport": "0",
+    },
+    groups = {
+        "well_bias": ["no_layout_pools_block_sky130A_signoff_report.binpb"],
+    },
+    target_under_test = ":no_layout_pools_block_sky130A_signoff_reports",
+)
+
+# 18c. End-to-end refusal of a tool reading an unlisted pool, wired through a
+# block's sign-off reports.
+ledare_pdk(
+    name = "unlisted_em_pool_e2e_pdk",
+    checks = ["//pdks/sky130A:voltages"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    pdk_name = "sky130A",
+    pools = [],
+    tags = ["manual"],
+)
+
+block_with_pdk(
+    name = "unlisted_em_pool_e2e_block",
+    block = ":omitted_hazard_block_library",
+    pdk = ":unlisted_em_pool_e2e_pdk",
+    tags = ["manual"],
+)
+
+rules_for_tests.signoff_reports(
+    name = "unlisted_em_pool_e2e_signoff_reports",
+    block = ":unlisted_em_pool_e2e_block",
+    layout = ":omitted_hazard_block_sky130A_layout",
+    pool_answers = ":omitted_hazard_block_sky130A_pool_answers",
+    prefix = "unlisted_em_pool_e2e_sky130A",
+    readings = ":omitted_hazard_block_sky130A_electromigration_readings",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "unlisted_em_pool_e2e_refused_test",
+    message = "reads pool \"electromigration\", but `pools` does not declare it",
+    target_under_test = ":unlisted_em_pool_e2e_signoff_reports",
+)
+
+ledare_pdk(
+    name = "unlisted_channel_pool_e2e_pdk",
+    checks = ["//pdks/sky130A:hot_carriers"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
+    pdk_name = "sky130A",
+    pools = ["//pdks/sky130A:electromigration_pool"],
+    tags = ["manual"],
+)
+
+block_with_pdk(
+    name = "unlisted_channel_pool_e2e_block",
+    block = ":omitted_hazard_block_library",
+    pdk = ":unlisted_channel_pool_e2e_pdk",
+    tags = ["manual"],
+)
+
+rules_for_tests.signoff_reports(
+    name = "unlisted_channel_pool_e2e_signoff_reports",
+    block = ":unlisted_channel_pool_e2e_block",
+    layout = ":omitted_hazard_block_sky130A_layout",
+    pool_answers = ":omitted_hazard_block_sky130A_pool_answers",
+    prefix = "unlisted_channel_pool_e2e_sky130A",
+    readings = ":omitted_hazard_block_sky130A_electromigration_readings",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "unlisted_channel_pool_e2e_refused_test",
+    message = "reads pool \"channel\", but `pools` does not declare it",
+    target_under_test = ":unlisted_channel_pool_e2e_signoff_reports",
+)
+
+# 18d. A `pool_check` tool's `readings` kind implies the pools it requires:
+# `ledare_check_tool` refuses a tool whose `reads_pools` omits a required pool
+# (`channel` for `hot_carriers`, `electromigration` for every pool reading),
+# so a PDK listing that tool cannot pass analysis and defer to a build fault.
+ledare_check_tool(
+    name = "tool_hot_carriers_missing_channel_pool",
+    mnemonic = "LedareHotCarriersReport",
+    program = "//ledare/toolbox/signoff:hot_carriers_report",
+    readings = "hot_carriers",
+    reads_circuit = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "tool_hot_carriers_missing_channel_pool_refused_test",
+    message = "`readings` \"hot_carriers\" requires pool \"channel\" in `reads_pools`",
+    target_under_test = ":tool_hot_carriers_missing_channel_pool",
+)
+
+ledare_check_tool(
+    name = "tool_voltages_missing_em_pool",
+    mnemonic = "LedareVoltagesReport",
+    program = "//ledare/toolbox/signoff:voltages_report",
+    readings = "voltages",
+    reads_circuit = True,
+    reads_periods = True,
+    reads_pools = ["channel"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "tool_voltages_missing_em_pool_refused_test",
+    message = "`readings` \"voltages\" requires pool \"electromigration\" in `reads_pools`",
+    target_under_test = ":tool_voltages_missing_em_pool",
+)
+
+ledare_check(
+    name = "hot_carriers_missing_channel_check",
+    key = "hot_carriers",
+    tags = ["manual"],
+    title = "Hot carriers",
+    tool = ":tool_hot_carriers_missing_channel_pool",
+)
+
+ledare_pdk(
+    name = "hot_carriers_missing_channel_pdk",
+    checks = [":hot_carriers_missing_channel_check"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
+    pdk_name = "sky130A",
+    pools = ["//pdks/sky130A:electromigration_pool"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "pdk_hot_carriers_missing_channel_pool_refused_test",
+    message = "`readings` \"hot_carriers\" requires pool \"channel\" in `reads_pools`",
+    target_under_test = ":hot_carriers_missing_channel_pdk",
+)
+
+# 18e. `answers` and `pool_answers` accept a direct source `.binpb` file on the
+# listed path while refusing a non-`.binpb` source file (`.txt`).
+electromigration_pool(
+    name = "direct_source_answers_em_pool",
+    answers = "direct_pool_answers.binpb",
+    block = ":voltages_pool_block",
+    layout = ":voltages_pool_block_sky130A_layout",
+    tags = ["manual"],
+)
+
+direct_answers_action_test(
+    name = "direct_source_answers_em_pool_test",
+    basename = "direct_pool_answers.binpb",
+    flag = "--answers",
+    mnemonic = "LedarePlan",
+    target_under_test = ":direct_source_answers_em_pool",
+)
+
+rules_for_tests.pool_readings(
+    name = "direct_source_answers_pool_readings",
+    block = ":voltages_pool_block",
+    channels = ":voltages_pool_block_sky130A_hot_carriers_simulations",
+    layout = ":voltages_pool_block_sky130A_layout",
+    pool_answers = "direct_pool_answers.binpb",
+    prefix = "direct_source_answers_sky130A",
+    simulations = ":voltages_pool_block_sky130A_electromigration_simulations",
+    tags = ["manual"],
+)
+
+direct_answers_action_test(
+    name = "direct_source_answers_pool_readings_test",
+    basename = "direct_pool_answers.binpb",
+    flag = "--pool-answers",
+    mnemonic = "LedarePoolReadings",
+    target_under_test = ":direct_source_answers_pool_readings",
+)
+
+rules_for_tests.signoff_reports(
+    name = "direct_source_answers_signoff_reports",
+    block = ":voltages_pool_block",
+    layout = ":voltages_pool_block_sky130A_layout",
+    pool_answers = "direct_pool_answers.binpb",
+    prefix = "direct_source_answers_sky130A",
+    readings = ":voltages_pool_block_sky130A_electromigration_readings",
+    tags = ["manual"],
+)
+
+signoff_runs_test(
+    name = "direct_source_answers_signoff_reports_test",
+    counts = {
+        "LedareSignoffFault": "0",
+        "LedareVoltagesReport": "1",
+    },
+    runs = [
+        "LedareVoltagesReport|direct_pool_answers.binpb|direct_source_answers_sky130A_voltages_report.binpb",
+    ],
+    target_under_test = ":direct_source_answers_signoff_reports",
+)
+
+electromigration_pool(
+    name = "txt_answers_em_pool",
+    answers = "not_binpb_answers.txt",
+    block = ":voltages_pool_block",
+    layout = ":voltages_pool_block_sky130A_layout",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "txt_answers_em_pool_refused_test",
+    message = "`answers` must produce a .binpb file, got not_binpb_answers.txt",
+    target_under_test = ":txt_answers_em_pool",
+)
+
+rules_for_tests.pool_readings(
+    name = "txt_answers_pool_readings",
+    block = ":voltages_pool_block",
+    channels = ":voltages_pool_block_sky130A_hot_carriers_simulations",
+    layout = ":voltages_pool_block_sky130A_layout",
+    pool_answers = "not_binpb_answers.txt",
+    prefix = "txt_answers_sky130A",
+    simulations = ":voltages_pool_block_sky130A_electromigration_simulations",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "txt_answers_pool_readings_refused_test",
+    message = "`pool_answers` must produce a .binpb file, got not_binpb_answers.txt",
+    target_under_test = ":txt_answers_pool_readings",
+)
+
+rules_for_tests.signoff_reports(
+    name = "txt_answers_signoff_reports",
+    block = ":voltages_pool_block",
+    layout = ":voltages_pool_block_sky130A_layout",
+    pool_answers = "not_binpb_answers.txt",
+    prefix = "txt_answers_sky130A",
+    readings = ":voltages_pool_block_sky130A_electromigration_readings",
+    tags = ["manual"],
+)
+
+signoff_runs_test(
+    name = "txt_answers_signoff_reports_faulted_test",
+    counts = {
+        "LedareSignoffFault": "1",
+        "LedareVoltagesReport": "0",
+    },
+    fault_words = "must be a .binpb file, got not_binpb_answers.txt",
+    target_under_test = ":txt_answers_signoff_reports",
+)
+
+# 18f. A one-variant `ledare_sweep` on `no_layout_pools_block` (`well_bias`,
+# no layout pools) in both layout (`layout = True`) and circuit-only
+# (`layout = False`) forms analyses and builds its entries cleanly: variant
+# pool targets declare zero actions, unlisted keys produce status entries
+# (`status: "unlisted"`), `well_bias` runs and populates `signoff`, and the
+# sweep record carries the unlisted pool checks as statuses (`unchecked`).
+ledare_sweep(
+    name = "no_layout_pools_sweep",
+    block = ":no_layout_pools_block",
+    pdk = "sky130A",
+    variants = {"base": json.encode({})},
+)
+
+ledare_sweep(
+    name = "no_layout_pools_circuit_sweep",
+    block = ":no_layout_pools_block",
+    layout = False,
+    pdk = "sky130A",
+    variants = {"base": json.encode({})},
+)
+
+[
+    unlisted_pool_target_test(
+        name = sweep + "_zero_actions_" + suffix + "_test",
+        target_under_test = ":%s_base_sky130A_%s" % (sweep, suffix),
+    )
+    for sweep in ("no_layout_pools_sweep", "no_layout_pools_circuit_sweep")
+    for suffix in (
+        "pool_answers",
+        "electromigration_simulations",
+        "hot_carriers_simulations",
+        "electromigration_readings",
+    )
+]
+
+[
+    sweep_key_entry_projection_test(
+        name = "no_layout_pools_sweep_" + key + "_entry_test",
+        files = ["no_layout_pools_sweep_base+" + key + "_entry.txtpb"],
+        said = [
+            'key: "%s"' % key,
+            'status: "unlisted"',
+        ],
+        target_under_test = ":no_layout_pools_sweep_base+" + key + "_entry",
+        unsaid = ["runs"],
+    )
+    for key in (
+        "drc",
+        "electromigration",
+        "hot_carriers",
+        "voltages",
+    )
+]
+
+sweep_key_entry_projection_test(
+    name = "no_layout_pools_sweep_well_bias_entry_test",
+    files = [
+        "no_layout_pools_sweep_base+well_bias_entry.txtpb",
+        "no_layout_pools_sweep_base_sky130A_signoff_report.binpb",
+    ],
+    said = [
+        'key: "well_bias"',
+        'status: "run"',
+        'field: "signoff"',
+    ],
+    target_under_test = ":no_layout_pools_sweep_base+well_bias_entry",
+)
+
+sweep_key_entry_projection_test(
+    name = "no_layout_pools_sweep_runs_entry_test",
+    files = ["no_layout_pools_sweep_base+_runs_entry.txtpb"],
+    said = ['key: "_runs"'],
+    target_under_test = ":no_layout_pools_sweep_base+_runs_entry",
+    unsaid = [
+        "runs {",
+        "tool:",
+    ],
+)
+
+[
+    sweep_key_entry_projection_test(
+        name = "no_layout_pools_circuit_sweep_" + key + "_entry_test",
+        files = ["no_layout_pools_circuit_sweep_base+" + key + "_entry.txtpb"],
+        said = [
+            'key: "%s"' % key,
+            'status: "unlisted"',
+        ],
+        target_under_test = ":no_layout_pools_circuit_sweep_base+" + key + "_entry",
+        unsaid = ["runs"],
+    )
+    for key in (
+        "diode_bias",
+        "hot_carriers",
+        "voltages",
+    )
+]
+
+sweep_key_entry_projection_test(
+    name = "no_layout_pools_circuit_sweep_well_bias_entry_test",
+    files = [
+        "no_layout_pools_circuit_sweep_base+well_bias_entry.txtpb",
+        "no_layout_pools_circuit_sweep_base_sky130A_circuit_signoff_report.binpb",
+    ],
+    said = [
+        'key: "well_bias"',
+        'status: "run"',
+        'field: "signoff"',
+    ],
+    target_under_test = ":no_layout_pools_circuit_sweep_base+well_bias_entry",
+)
+
+sweep_key_entry_projection_test(
+    name = "no_layout_pools_circuit_sweep_runs_entry_test",
+    files = ["no_layout_pools_circuit_sweep_base+_runs_entry.txtpb"],
+    said = ['key: "_runs"'],
+    target_under_test = ":no_layout_pools_circuit_sweep_base+_runs_entry",
+    unsaid = [
+        "runs {",
+        "tool:",
+    ],
+)
+
+build_test(
+    name = "no_layout_pools_sweep_build_test",
+    targets = [
+        ":no_layout_pools_sweep_all",
+        ":no_layout_pools_sweep_table",
+        ":no_layout_pools_circuit_sweep_all",
+        ":no_layout_pools_circuit_sweep_table",
+    ],
+)
+
+rust_test(
+    name = "no_layout_pools_sweep_test",
+    size = "small",
+    srcs = ["no_layout_pools_sweep_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        ":no_layout_pools_circuit_sweep_all",
+        ":no_layout_pools_sweep_all",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "CIRCUIT_SWEEP_ALL": "$(rlocationpaths :no_layout_pools_circuit_sweep_all)",
+        "LAYOUT_SWEEP_ALL": "$(rlocationpaths :no_layout_pools_sweep_all)",
+    },
+    deps = [
+        "//ledare/sweep:sweep_rust_proto",
+        "//ledare/sweep:sweep_table_rust",
         "@rules_rust//rust/runfiles",
     ],
 )

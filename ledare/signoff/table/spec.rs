@@ -23,6 +23,7 @@
 use std::collections::HashMap;
 
 use ledare_literals::quoted;
+use pool_reading::estimate_firmness;
 use python_format::{format_g, format_general};
 use reading::merges::merge;
 use reading::words::{
@@ -43,6 +44,50 @@ use crate::words::{and, code, fails, line, note, sentence, single};
 #[cfg(test)]
 #[path = "spec_tests.rs"]
 mod tests;
+
+/// Normalizes legacy stress-estimate resting phrases recorded in `SpecReport.resting`
+/// (`"Ledare's [rough ]estimate"` / `"Ledare's [roughly ]estimated"`) to `"the PDK
+/// package's ..."`, while preserving Ledare's own diffusion-spreading resistance
+/// phrase (`"with Ledare's rough estimate of the diffusion's resistance where ..."`).
+fn normalize_netlist_resting(raw: &str) -> String {
+    if raw.starts_with("with Ledare's rough estimate of the diffusion's resistance where ") {
+        return raw.to_string();
+    }
+    for (old, new) in [
+        (
+            "with Ledare's estimate of the ",
+            "with the PDK package's estimate of the ",
+        ),
+        (
+            "with Ledare's rough estimate of the ",
+            "with the PDK package's rough estimate of the ",
+        ),
+        (
+            "without Ledare's estimate of the ",
+            "without the PDK package's estimate of the ",
+        ),
+        (
+            "without Ledare's rough estimate of the ",
+            "without the PDK package's rough estimate of the ",
+        ),
+        (
+            "without Ledare's estimated ",
+            "without the PDK package's estimated ",
+        ),
+        (
+            "without Ledare's roughly estimated ",
+            "without the PDK package's roughly estimated ",
+        ),
+    ] {
+        if let Some(rest) = raw.strip_prefix(old) {
+            return format!("{new}{rest}");
+        }
+    }
+    if let Some(head) = raw.strip_suffix(", in place of Ledare's estimate") {
+        return format!("{head}, in place of the PDK package's estimate");
+    }
+    raw.to_string()
+}
 
 /// The check whose sentence says that leaving tests out marks the block
 /// unfinished (signoff_table.proto's `Unfinishing.check`).
@@ -143,8 +188,13 @@ pub fn spec_line(
     let mut rests_on = resting_clauses(&chosen.iter().map(|(_, c)| *c).collect::<Vec<_>>());
     for ((when, _, _), report) in checks.iter().zip(&runs) {
         if !report.resting.is_empty() {
+            let parts: Vec<String> = report
+                .resting
+                .iter()
+                .map(|r| normalize_netlist_resting(r))
+                .collect();
             rests_on.push(Resting {
-                words: format!("{when}, {}", report.resting.join(" and ")),
+                words: format!("{when}, {}", parts.join(" and ")),
                 kind: Kind::NETLIST.into(),
                 ..Resting::default()
             });
@@ -430,7 +480,10 @@ fn chosen_sentence(chosen: &ChosenMismatch, listed: &Listed) -> Sentence {
     }
     let estimate = format!(
         "{}, {figure}, from {}, {}, as {}",
-        chosen.firmness, chosen.basis, chosen.source, chosen.missing
+        estimate_firmness(&chosen.firmness),
+        chosen.basis,
+        chosen.source,
+        chosen.missing
     );
     let (does, call, kind) = if chosen.declined {
         (
@@ -477,9 +530,10 @@ fn chosen_sentence(chosen: &ChosenMismatch, listed: &Listed) -> Sentence {
 /// own scale, 0.5 times the coefficients of Ledare's rough estimate ... Its
 /// exceptions file gives that scale: <why>". An `EstimateNote`.
 fn stressed_sentence(chosen: &ChosenStress, listed: &Listed) -> Sentence {
+    let firmness = estimate_firmness(&chosen.firmness);
     let estimate = format!(
-        "{} of the {}, from {}, {}, as {}",
-        chosen.firmness, chosen.phrase, chosen.basis, chosen.source, chosen.missing
+        "{firmness} of the {}, from {}, {}, as {}",
+        chosen.phrase, chosen.basis, chosen.source, chosen.missing
     );
     let one = chosen.fingers == 1;
     let fingers = if one {
@@ -510,8 +564,8 @@ fn stressed_sentence(chosen: &ChosenStress, listed: &Listed) -> Sentence {
     let reason = reason(call, &why_of(listed, &chosen.estimate));
     let words = if chosen.fingers == 0 {
         format!(
-            "No extracted finger is of the classes of {} of the {}. {reason}",
-            chosen.firmness, chosen.phrase
+            "No extracted finger is of the classes of {firmness} of the {}. {reason}",
+            chosen.phrase
         )
     } else {
         format!("After layout {does}. {reason}")

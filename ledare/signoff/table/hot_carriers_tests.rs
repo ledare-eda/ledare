@@ -136,13 +136,13 @@ fn a_listed_finding_is_not_ok_against_ledares_estimates() {
     );
     assert!(
         line.by
-            .contains("Ledare's rough estimate, from another PDK's rule")
+            .contains("The PDK package's rough estimate, from another PDK's rule")
     );
     assert!(line.by.contains("each MOSFET at its class's least length"));
     assert_eq!(
         line.resting,
-        "the fraction against Ledare's rough estimate; the current against Ledare's rough \
-         estimate"
+        "the fraction against the PDK package's rough estimate; the current against the PDK \
+         package's rough estimate"
     );
     assert_eq!(problems(&line), Vec::<String>::new());
     // The worst's figure a fraction, in its estimate's unit, not the
@@ -316,8 +316,8 @@ fn a_decline_is_shown_with_its_reason() {
     assert_eq!(line.rating.as_known(), Some(Rating::UNCHECKED));
     assert_eq!(
         line.result,
-        "Ledare's rough estimate declined, as its exceptions file lists: the least is needed for \
-         speed"
+        "The PDK package's rough estimate declined, as its exceptions file lists: the least is \
+         needed for speed"
     );
     assert_eq!(problems(&line), Vec::<String>::new());
 }
@@ -339,8 +339,8 @@ fn the_blocks_own_fraction_is_said_with_its_reason() {
     assert_eq!(line.rating.as_known(), Some(Rating::OK));
     assert!(
         line.result.contains(
-            "Its exceptions file gives 0.8 of the most V_DS in place of Ledare's rough estimate, 0.5 \
-             of the most V_DS: a test's"
+            "Its exceptions file gives 0.8 of the most V_DS in place of the PDK package's rough \
+             estimate, 0.5 of the most V_DS: a test's"
         ),
         "{}",
         line.result
@@ -353,7 +353,7 @@ fn the_blocks_own_fraction_is_said_with_its_reason() {
     );
     assert!(
         line.by
-            .contains("The block's own figure, in place of Ledare's rough")
+            .contains("The block's own figure, in place of the PDK package's rough")
     );
     assert!(
         line.resting
@@ -619,8 +619,8 @@ fn an_estimate_named_twice_is_each_in_its_order() {
     let line = line_of(&report, &known(&[]));
     assert_eq!(
         line.resting,
-        "the fraction against Ledare's rough estimate; the fraction against Ledare's second \
-         estimate"
+        "the fraction against the PDK package's rough estimate; the fraction against Ledare's \
+         second estimate"
     );
     assert_eq!(problems(&line), Vec::<String>::new());
     // The clauses out of the estimates' order.

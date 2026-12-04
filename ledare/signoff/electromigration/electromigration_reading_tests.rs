@@ -372,7 +372,7 @@ fn a_decline_of_an_estimate_that_the_report_doesnt_name_says_ledares() {
     as_taken(&mut declined, &taken(&[("licon", "why")], &[]), &mut events).expect("taken");
     assert_eq!(
         declined.nets[0].layers[1].declined,
-        "Ledare's estimate declined, as its exceptions file lists: why"
+        "The PDK package's estimate declined, as its exceptions file lists: why"
     );
 }
 
@@ -811,7 +811,7 @@ fn a_layers_figure_declined_leaves_it_unchecked() {
     let contact = &report.nets[0].layers[1];
     assert_eq!(
         contact.declined,
-        "Ledare's rough estimate declined, as its exceptions file lists: why"
+        "The PDK package's rough estimate declined, as its exceptions file lists: why"
     );
     assert_eq!((contact.worst.limit_ma, contact.worst.ratio), (0.0, 0.0));
     let problems = known_problems(

@@ -107,7 +107,7 @@ fn render(expanded: &Expanded, rows: &Rows, drawn: &Drawn) -> layout_view::Rende
         true,
         &layout_view::html::Options {
             id: Some("limits".to_owned()),
-            height: 400,
+            height: Some(400),
         },
     )
     .expect("renders")

@@ -21,7 +21,7 @@ of rules, ...")."""
 from __future__ import annotations
 
 import argparse
-from collections.abc import Mapping
+from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -86,17 +86,17 @@ def planned_limits(args: argparse.Namespace, pdk: pdk_lib.Pdk) -> Limits:
 
 def filled_descriptor(
     given: Given,
-    listing: Mapping[str, tuple[str, str, tuple[str, ...], str]],
+    answers: Collection[str],
 ) -> check_estimates.Filled[pdk_pb2.DescriptorSignoff]:
-    """The descriptor's answers filled from Ledare's estimates of the
+    """The descriptor's answers filled from the PDK package's estimates of the
     figures that a check that loads no sign-off file reads: as the PDK's
     answers file of the check's set of readers keeps them (`given.answers`,
     ledare/pdk/descriptor_answers.py), as its action reads them, or, where
-    a sweep or a test gives none, filled here from the estimates that the
-    check's generated listing gives (`listing`), each from its library,
-    read as the part that such a program reads (`EstimatePart`), as the
-    answers action fills them (check_estimates.py)."""
+    a sweep or a test gives none, filled here from the estimates whose
+    `answers` hazard is in `answers`, each from its library, read as the part
+    that such a program reads (`EstimatePart`), as the answers action fills
+    them (check_estimates.py)."""
     if given.answers is not None:
         return descriptor_answers.read(given.answers).filled
-    estimated = check_estimates.load(given.pdk, listing, estimate_part_pb2.EstimatePart)
+    estimated = check_estimates.load(given.pdk, answers, estimate_part_pb2.EstimatePart)
     return check_estimates.filled(given.pdk.descriptor.signoff, estimated)

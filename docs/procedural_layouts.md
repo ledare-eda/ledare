@@ -422,10 +422,16 @@ in rows of units alone, which `place_rows` checks. `contacts(row, net)` gives a
 net's terminals in the row, left to right: each unit's pad over its top plate,
 `a`, on the top plates' net, and its leg's foot, `b`, on its bottom plate's;
 `place_rows`' value names them `<row>.<capacitor>.<a or b>.<k>`. Before
-`place_rows`, `exclude_fill` of the rows merges the units' fill exclusions,
-which gf180mcuD's DE.4 asks, and a channel between rows whose members stand in
-them in unequal shares is pinned (`exact_gap`), as the centroid guard counts a
-unit row's places.
+`place_rows`, `exclude_fill` of the rows merges the units' fill exclusions
+(needed on gf180mcuD where unmerged NDMY shapes stand nearer than DE.4's 20 µm
+space). Each `exclude_fill` statement that names a row of capacitor units draws
+one bounding box over its rows, and `place_rows` requires a statement naming a
+row of capacitor units to name every row that holds a unit of that capacitor
+(the capacitor is one member, whole), so all of a capacitor's units stand under
+one exclusion; on gf180mcuD, DRC caps each merged NDMY shape at DE.3's 15,000
+µm² limit, which a large capacitor's rows exceed. A channel between rows whose
+members stand in them in unequal shares is pinned (`exact_gap`), as the centroid
+guard counts a unit row's places.
 
 **A foot is left by a stub to a via that an order holds beyond the row's bound,
 next to it.** The lowering takes the pad and the plate that the stub joins as

@@ -2270,21 +2270,11 @@ check_arguments_test(
 # Ledare's own, so that a dependency that the macro adds to them fails here.
 _READING_TESTS = [
     "",
-    "_diode_bias",
-    "_drc",
-    "_electromigration",
-    "_high_voltage_wells",
-    "_hot_carriers",
     "_lvs",
     "_matching",
-    "_narrow_poly",
-    "_poly_currents",
     "_postlayout",
-    "_preferred_resistor_currents",
-    "_resistor_currents",
     "_signoff",
     "_symmetry",
-    "_voltages",
 ]
 
 no_dependency_test(
@@ -3735,7 +3725,7 @@ layout_action_test(
         "--tab=Parameters & Requirements": "blocks/strongarm/strongarm_four_tracks_sky130A_parameters_view_fragment.html",
         "--tab=Schematic": "blocks/strongarm/strongarm_four_tracks_sky130A_info_view_schematic_fragment.html",
         "--tab=Signoff": "blocks/strongarm/strongarm_four_tracks_sky130A_signoff_view_fragment.html",
-        "--tab=Spec": "blocks/strongarm/strongarm_four_tracks_sky130A_verification_view_fragment.html",
+        "--tab=Verification": "blocks/strongarm/strongarm_four_tracks_sky130A_verification_view_fragment.html",
     },
     mnemonic = "LedareInfoView",
     outputs = {
@@ -3754,7 +3744,7 @@ layout_action_test(
         "--tab=Layout": "blocks/voltage_divider/voltage_divider_sky130A_view_fragment.html",
         "--tab=Parameters & Requirements": "blocks/voltage_divider/voltage_divider_sky130A_parameters_view_fragment.html",
         "--tab=Signoff": "blocks/voltage_divider/voltage_divider_sky130A_signoff_view_fragment.html",
-        "--tab=Spec": "blocks/voltage_divider/voltage_divider_sky130A_verification_view_fragment.html",
+        "--tab=Verification": "blocks/voltage_divider/voltage_divider_sky130A_verification_view_fragment.html",
     },
     mnemonic = "LedareInfoView",
     outputs = {
@@ -3773,7 +3763,7 @@ layout_action_test(
         "--tab=Layout": "blocks/voltage_divider/voltage_divider_units2_2_sky130A_view_fragment.html",
         "--tab=Parameters & Requirements": "blocks/voltage_divider/voltage_divider_units2_2_sky130A_parameters_view_fragment.html",
         "--tab=Signoff": "blocks/voltage_divider/voltage_divider_units2_2_sky130A_signoff_view_fragment.html",
-        "--tab=Spec": "blocks/voltage_divider/voltage_divider_units2_2_sky130A_verification_view_fragment.html",
+        "--tab=Verification": "blocks/voltage_divider/voltage_divider_units2_2_sky130A_verification_view_fragment.html",
     },
     mnemonic = "LedareInfoView",
     outputs = {
@@ -3786,7 +3776,7 @@ layout_action_test(
     name = "dac_comparator_sky130A_info_view_action_test",
     absent = [
         "--tab=Schematic",
-        "--tab=Spec",
+        "--tab=Verification",
     ],
     arguments = ["--title=dac_comparator (sky130A)"],
     environment = SINGLE_CPU_ENV,

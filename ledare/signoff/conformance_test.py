@@ -87,17 +87,10 @@ from ledare.layout import gds
 from ledare.layout.tech import Tech
 from ledare.pdk import (
     check_estimates,
-    electromigration_estimates_listing,
     estimate_part_pb2,
     estimates_pb2,
-    matching_estimates_listing,
-    narrow_poly_estimates_listing,
     pdk_pb2,
-    poly_currents_estimates_listing,
-    pool_estimates_listing,
-    signoff_estimates_listing,
     signoff_pb2,
-    voltages_estimates_listing,
 )
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import testing as pdk_testing
@@ -674,13 +667,13 @@ class ConformanceTest(unittest.TestCase):
         # leaves out of their figures filled from Ledare's estimates.
         estimated = check_estimates.load(
             self.pdk,
-            {
-                **matching_estimates_listing.ESTIMATES,
-                **narrow_poly_estimates_listing.ESTIMATES,
-                **poly_currents_estimates_listing.ESTIMATES,
-                **signoff_estimates_listing.ESTIMATES,
-                **voltages_estimates_listing.ESTIMATES,
-            },
+            (
+                "matching",
+                "narrow_poly",
+                "poly_currents",
+                "voltages",
+                *check_estimates.SIGNOFF_ANSWERS,
+            ),
             estimates_pb2.PdkEstimate,
         )
         self.answers = check_estimates.filled(
@@ -1218,10 +1211,18 @@ class ConformanceTest(unittest.TestCase):
             # As the check's program fills them, with every estimate.
             estimated = check_estimates.load(
                 self.pdk,
-                electromigration_estimates_listing.ESTIMATES,
+                ("electromigration",),
                 estimate_part_pb2.EstimatePart,
             )
-            planned = pool_estimates_listing.ESTIMATES
+            planned = {
+                e.name
+                for e in check_estimates.load(
+                    self.pdk,
+                    ("electromigration",),
+                    estimate_part_pb2.EstimatePart,
+                    planned_only=True,
+                )
+            }
             filled = limits_of(
                 self.pdk,
                 [e for e in estimated if e.name in planned],

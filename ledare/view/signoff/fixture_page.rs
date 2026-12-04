@@ -59,7 +59,7 @@ use signoff_table::render::introduction;
 use signoff_table::resistor_currents::resistor_currents_line;
 use signoff_table::signoff::signoff_line;
 use signoff_table::symmetry::symmetry_lines;
-use signoff_table::table::process_table;
+use signoff_table::table::{process_table, process_table_with_unimplemented};
 use signoff_table::voltages::voltages_lines;
 use signoff_table_rust_proto::ledare::signoff::table::SignoffTable;
 use signoff_view::html::Options;
@@ -1178,7 +1178,24 @@ fn fixture_table() -> SignoffTable {
         slots.push(Slot::line(line));
     }
 
-    let processes = vec![process_table(PDK, &slots)];
+    let processes = vec![process_table_with_unimplemented(
+        PDK,
+        &slots,
+        vec![
+            signoff_table_rust_proto::ledare::signoff::table::UnimplementedEntry {
+                key: "aging".into(),
+                check: "Aging".into(),
+                reason: "SkyWater gives no figure for hot carriers, `BTI` or `TDDB`".into(),
+                ..Default::default()
+            },
+            signoff_table_rust_proto::ledare::signoff::table::UnimplementedEntry {
+                key: "self_heating".into(),
+                check: "Self-heating".into(),
+                reason: "SkyWater gives no thermal resistances".into(),
+                ..Default::default()
+            },
+        ],
+    )];
     let intro = introduction(&processes);
     SignoffTable {
         target: "//blocks/fixture:fixture_signoff_table".into(),

@@ -158,6 +158,15 @@ class LayoutFalseRecordTest(unittest.TestCase):
                 self.assertTrue(self.variant.HasField(check))
                 self.assertEqual(getattr(self.variant, check).error, "")
                 self.assertEqual(getattr(self.variant, check).pdk, "gf180mcuD")
+        # gf180mcuD lists the preferred resistor currents as unimplemented:
+        # the field holds the status alone, its process and why.
+        status = self.variant.preferred_resistor_currents
+        self.assertEqual(
+            [field.name for field, _ in status.ListFields()], ["pdk", "unchecked"]
+        )
+        self.assertTrue(
+            status.unchecked.startswith("gf180mcuD lists it as unimplemented: ")
+        )
         for check in _NOT_RUN:
             with self.subTest(check):
                 self.assertFalse(self.variant.HasField(check))

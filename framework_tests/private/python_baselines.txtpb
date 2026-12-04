@@ -7,7 +7,10 @@
 # The readings that the Python programs of these blocks' pools wrote, recorded
 # once while the Bazel build still ran them (before steps 7f and 7g of
 # proposals/done/measurement_api.md); don't edit them: python_baselines_test
-# holds the Rust programs to them.
+# holds the Rust programs to them. A file whose bytes a change meant to move
+# is recorded again, on x86, of what the programs then write, and says so in
+# its `rerecorded` (docs/internal/decisions/netlists_and_simulation.md,
+# "Historical simulation byte hashes ...").
 
 source: "Recorded at commit e13e4b00c78fae664681b5d4ac0fb21b3a8e7399 (main 6f21b9c50 with commit c0cde38f6 and commit 2aa61c907), whose pools and readings actions ran the Python planners and readings programs, by `bazel build` of each pool's readings targets, `//blocks/<block>:<block>_<pdk>_electromigration_readings` (nine files, `<block>_<pdk>_<check>_readings.binpb`) and `//blocks/<block>:<block>_<pdk>_symmetry_readings`, then `sha256sum` and `stat -c %s` of each file in bazel-bin."
 pools {
@@ -400,26 +403,30 @@ pools {
   readings {
     of: "diode_bias"
     target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
-    sha256: "d475e4100463775aebb75df4cd3d0df9108cd14c1e90c6226e23fdcba72263c3"
+    sha256: "64daa48586b90115a68fb09b1a8ed023c9283ab7641ad10786fce8af4eb4527c"
     size: 92346488
+    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 2.56e-07 of their series' largest of the Python's, the times the same."
   }
   readings {
     of: "electromigration"
     target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
-    sha256: "c131607a36f63f8d55b44417f7da2a86f064de0c6306a7c27b52bb0567e4903c"
+    sha256: "8779ba1f019fee240ae9e4f33afd3ef74314f343f45f1cc61e26b0a6dd0e05e6"
     size: 92344982
+    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 4.79e-07 of their series' largest of the Python's, the times the same."
   }
   readings {
     of: "high_voltage_wells"
     target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
-    sha256: "d475e4100463775aebb75df4cd3d0df9108cd14c1e90c6226e23fdcba72263c3"
+    sha256: "64daa48586b90115a68fb09b1a8ed023c9283ab7641ad10786fce8af4eb4527c"
     size: 92346488
+    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 2.56e-07 of their series' largest of the Python's, the times the same."
   }
   readings {
     of: "hot_carriers"
     target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
-    sha256: "97b5ccb14f5baae265619a5893890661169292004cfa5c2322a754a99908f50e"
+    sha256: "2f8df9c60a87ca078ed3d0c160a605ec3300d7e44708e0ff8eb5afb3c6b2e8b5"
     size: 69666491
+    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 4.07e-07 of their series' largest of the Python's, the times the same."
   }
   readings {
     of: "narrow_poly"
@@ -436,14 +443,16 @@ pools {
   readings {
     of: "preferred_resistor_currents"
     target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
-    sha256: "eadab94bc27c66a2fc0ef318bb06437274bd7c7770dea996739ec5665a12aa25"
+    sha256: "3e5d233b164425692ac3d6db10cad9f67e5a4e26a1f97885c1b47f02719abc83"
     size: 92346488
+    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 4.79e-07 of their series' largest of the Python's, the times the same."
   }
   readings {
     of: "resistor_currents"
     target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
-    sha256: "eadab94bc27c66a2fc0ef318bb06437274bd7c7770dea996739ec5665a12aa25"
+    sha256: "3e5d233b164425692ac3d6db10cad9f67e5a4e26a1f97885c1b47f02719abc83"
     size: 92346488
+    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 4.79e-07 of their series' largest of the Python's, the times the same."
   }
   readings {
     of: "symmetry"
@@ -454,8 +463,9 @@ pools {
   readings {
     of: "voltages"
     target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
-    sha256: "d475e4100463775aebb75df4cd3d0df9108cd14c1e90c6226e23fdcba72263c3"
+    sha256: "64daa48586b90115a68fb09b1a8ed023c9283ab7641ad10786fce8af4eb4527c"
     size: 92346488
+    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 2.56e-07 of their series' largest of the Python's, the times the same."
   }
 }
 pools {
@@ -464,26 +474,30 @@ pools {
   readings {
     of: "diode_bias"
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
-    sha256: "f882b9fdcdb45c55472bed0954b617404942f9288ec965b7d7b3c4e70e233e4a"
+    sha256: "fe840eb6f5d9f65e1121a743d949dedd6bfc75e8b9b8194293f061333eb03522"
     size: 92346348
+    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 3.33e-07 of their series' largest of the Python's, the times the same."
   }
   readings {
     of: "electromigration"
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
-    sha256: "7968dd42891534c2b82255614911f2c9e97f1d2495c3f57c57ae168ce619ea91"
+    sha256: "98c2e0320b9c2abb363c75a9d6606df6cd47387498aec80a19e3373c0a6eab1d"
     size: 92344632
+    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 1.21e-06 of their series' largest of the Python's, the times the same."
   }
   readings {
     of: "high_voltage_wells"
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
-    sha256: "f882b9fdcdb45c55472bed0954b617404942f9288ec965b7d7b3c4e70e233e4a"
+    sha256: "fe840eb6f5d9f65e1121a743d949dedd6bfc75e8b9b8194293f061333eb03522"
     size: 92346348
+    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 3.33e-07 of their series' largest of the Python's, the times the same."
   }
   readings {
     of: "hot_carriers"
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
-    sha256: "8bd749ac4eb0b38e5cbc7a1e047ad0a66a0f989d0aa79b67f01078150cb8b75c"
+    sha256: "7e1809c33a9457667ade1b009ad7d59f89753e8ca013dba270155324eda4b2f6"
     size: 69666351
+    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 7.93e-07 of their series' largest of the Python's, the times the same."
   }
   readings {
     of: "narrow_poly"
@@ -500,14 +514,16 @@ pools {
   readings {
     of: "preferred_resistor_currents"
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
-    sha256: "7737bb81862b5980b45d1b24b91b8d972bdc7cd317d1e53e0fa887231c35d85c"
+    sha256: "0b18742a19ae2023f9bf62f492e4a041b049b1c6496eee0f4cf54549b5b3a1c1"
     size: 92346348
+    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 1.21e-06 of their series' largest of the Python's, the times the same."
   }
   readings {
     of: "resistor_currents"
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
-    sha256: "7737bb81862b5980b45d1b24b91b8d972bdc7cd317d1e53e0fa887231c35d85c"
+    sha256: "0b18742a19ae2023f9bf62f492e4a041b049b1c6496eee0f4cf54549b5b3a1c1"
     size: 92346348
+    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 1.21e-06 of their series' largest of the Python's, the times the same."
   }
   readings {
     of: "symmetry"
@@ -518,7 +534,8 @@ pools {
   readings {
     of: "voltages"
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
-    sha256: "f882b9fdcdb45c55472bed0954b617404942f9288ec965b7d7b3c4e70e233e4a"
+    sha256: "fe840eb6f5d9f65e1121a743d949dedd6bfc75e8b9b8194293f061333eb03522"
     size: 92346348
+    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 3.33e-07 of their series' largest of the Python's, the times the same."
   }
 }

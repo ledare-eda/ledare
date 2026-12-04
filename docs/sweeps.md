@@ -126,41 +126,41 @@ their values against their limits and the state or activity, the condition and
 the figure at which each is worst, so a sweep of a supply's width shows what
 each width buys.
 
-`signoff` and `volts` count what the block's sign-off tests would find, in two
-columns, as there are two kinds of test. `signoff` is the checks of the
-variant's cell and circuit, as `:<block>_<pdk>_signoff` holds them: the tap
-distance, the well bias, the device sizes, the tap contacts, the contact
-coverage, the redundant cuts, the matched cuts, the MOS capacitors' gate area,
-the speed-critical fanout and the routing over resistors. `volts` is the checks
-that read the electromigration check's simulations beside it, as
-`:<block>_<pdk>_voltages`, `_resistor_currents`, `_preferred_resistor_currents`,
-`_poly_currents`, `_narrow_poly`, `_hot_carriers`, `_diode_bias` and
-`_high_voltage_wells` hold them, at every condition that `em` simulates: each
-device's terminals against the PDK's voltage figures, and each well on a net
-above the PDK's voltage under its marker, at every DC state and over every
-activity's period, each resistor's current per µm of its width at the DC states,
-against the PDK's figure and against the current that it prefers, a guideline,
-each run of poly's current per µm of its width at the DC states, against the
-PDK's figure, and its width where its DC drop is critical, against a
-guideline's, each MOSFET at its class's least length, against hot carriers'
-figures, a guideline's, and each diode's forward bias, against its junction's
-figure, a rule's. Each is `ok`, or how many shortfalls its checks find, as the
-block's exceptions file keys them, with those that it lists, as `em` counts its
-own: a hazard's item, `tap_distance: M3`; a node and the cause that put the
-voltages of devices on it over their figures, `y: overshoot`, as a block lists
-them, or an item that no node puts there, `core: supply`; a resistor; a net; a
-device and a finding, `M3: V_DS`; a diode, `D1`, which no block lists. `volts`
-holds the voltages to the block's own figure for a class's transients where its
-exceptions file gives one (`transient_figure`), as its voltage test does, so
-that an item within it counts nothing, and to Ledare's estimates whatever the
-block declines or overrides of them. It is `-` if nothing was measured: no check
-ran, as the PDK answers each unchecked (which the sign-off table doesn't list),
-or, for `volts`, a spec that declares no DC state and no activity, which the
-sign-off table rates Unchecked; and `error` if a check couldn't measure, which
-its report explains (a use that states no lifetime, say). The inverter's 2 of
-`volts` above are the hot carrier check's, `MN: V_DS` and `MP: V_DS`: each
-device, at its class's least length, conducts above half of its class's most
-|V_DS|, Ledare's rough estimate, as the block lists them.
+`signoff` and `volts` count what the block's sign-off test
+(`:<block>_<pdk>_signoff`) would find, in two columns, by report family.
+`signoff` is the checks of the variant's cell and circuit: the tap distance, the
+well bias, the device sizes, the tap contacts, the contact coverage, the
+redundant cuts, the matched cuts, the MOS capacitors' gate area, the
+speed-critical fanout and the routing over resistors. `volts` is the checks that
+read the electromigration check's simulations beside it (`voltages`,
+`resistor_currents`, `preferred_resistor_currents`, `poly_currents`,
+`narrow_poly`, `hot_carriers`, `diode_bias` and `high_voltage_wells` in
+`:<block>_<pdk>_signoff`), at every condition that `em` simulates: each device's
+terminals against the PDK's voltage figures, and each well on a net above the
+PDK's voltage under its marker, at every DC state and over every activity's
+period, each resistor's current per µm of its width at the DC states, against
+the PDK's figure and against the current that it prefers, a guideline, each run
+of poly's current per µm of its width at the DC states, against the PDK's
+figure, and its width where its DC drop is critical, against a guideline's, each
+MOSFET at its class's least length, against hot carriers' figures, a
+guideline's, and each diode's forward bias, against its junction's figure, a
+rule's. Each is `ok`, or how many shortfalls its checks find, as the block's
+exceptions file keys them, with those that it lists, as `em` counts its own: a
+hazard's item, `tap_distance: M3`; a node and the cause that put the voltages of
+devices on it over their figures, `y: overshoot`, as a block lists them, or an
+item that no node puts there, `core: supply`; a resistor; a net; a device and a
+finding, `M3: V_DS`; a diode, `D1`, which no block lists. `volts` holds the
+voltages to the block's own figure for a class's transients where its exceptions
+file gives one (`transient_figure`), as its voltage test does, so that an item
+within it counts nothing, and to Ledare's estimates whatever the block declines
+or overrides of them. It is `-` if nothing was measured: no check ran, as the
+PDK answers each unchecked (which the sign-off table doesn't list), or, for
+`volts`, a spec that declares no DC state and no activity, which the sign-off
+table rates Unchecked; and `error` if a check couldn't measure, which its report
+explains (a use that states no lifetime, say). The inverter's 2 of `volts` above
+are the hot carrier check's, `MN: V_DS` and `MP: V_DS`: each device, at its
+class's least length, conducts above half of its class's most |V_DS|, Ledare's
+rough estimate, as the block lists them.
 
 A spec that measures its offset under gradients across the die gives what a
 layout buys in the spec's own terms, the offset per unit of gradient, as columns
@@ -258,6 +258,14 @@ names each report by its local path, which the reader reads, rather than by its
 remote URI (`bytestream://...`); the reports are top-level outputs, which Bazel
 downloads by default (`--remote_download_outputs=toplevel`). The reader names a
 report that it can't read, in its column, never leaving it out without a word.
+It holds each file that the events name of an entry, its reports and its file of
+its runs alike, to the digest that the build's events record of it, by SHA-256
+(Bazel's default), SHA-384 or SHA-512, and parses only bytes that it holds to
+that digest, one file at a time; a file whose event records no digest, or of a
+build with another `--digest_function`, as BLAKE3, it can't verify, and names as
+its entry's failure, never taking a file by its length alone. A report that it
+can't place, as no file names its run, it names by its path under the table, in
+the check errors.
 
 Bazel schedules the work: `--jobs` bounds it, as for any build, and a variant
 runs its actions as the block's do, one CPU each. A variant takes about as long
@@ -283,6 +291,59 @@ merge of its requirements leaves its layout's checks, it is the failure of each
 report that it kept. A solver stage that two variants' reports share is each
 one's failure. An entry that Bazel stopped for another reason than a failure, as
 `SKIPPED`, says so where its report didn't build.
+
+The suite's entries are a variant's spec checks, its layout, LVS, symmetry and
+matching, its parameters, and one of each key of the PDK's sign-off list that
+the sweep tabulates, `<name>_<variant>+<key>_entry`, whose output is the report
+of the run that answers the key in the variant's
+`<name>_<variant>_<pdk>_signoff_reports`: DRC's run answers `drc` and `antenna`,
+so a DRC action that fails fails both, and every other report of the variant
+stands. A run that no key the sweep tabulates answers, as one of a key of the
+PDK's own, as `custom_geometry` or `supply_voltage`, is built by the variant's
+`<name>_<variant>+_runs_entry`, so the sweep builds every run of the PDK's list.
+The record holds each run's report by its family, in the field of
+`VariantReport` named by it: `drc`, `signoff`, or a pool check's, as `voltages`,
+whatever key the PDK gives the run, as the reader finds each report's run in the
+entries' files, a report that an entry that failed built among them, each held
+to the digest that the build's events record of it. A run failed exactly where
+its report didn't build, and its failure is in its field, never in another
+run's, with the words of the failed action that wrote it where the build names
+one; where a run fills no field, or nothing tells which of several runs failed,
+it is under `Check errors` as `run of <keys>` or `runs of <keys>`, which no
+column is. A key that no run answers has no report: its entry says so, and is no
+result, never a pass or a failure. The table shows `-` for it, and where the key
+names one of the fields that hold why a check had nothing to measure,
+`electromigration` and the checks that `volts` counts, and no run fills that
+field, the record holds the PDK's status there, its process and words alone, as
+`unchecked: "gf180mcuD lists it as unimplemented: ..."`; a key of another field,
+as a sign-off hazard's, and one that a sweep without layout doesn't answer,
+carry none. The sweep's own `<name>_pdk_entry` gives the reader what the PDK's
+list says of each key and the block's figures for its transients, which `volts`
+counts by; where it fails to build, the table says so under it, and names a
+check that failed to build by its entry.
+
+Under `--keep_going`, how far a failure reaches depends on what failed:
+
+- **One run's action, or a misconfigured check that the sign-off rule catches:**
+  fails only the entries of the keys that run answers (for instance, both `drc`
+  and `antenna` when DRC's run fails). Where the sign-off reports rule finds a
+  fault in one check's configuration, it turns that run into a failing action
+  carrying its message rather than aborting analysis of the whole target, so
+  every other report of the variant still builds intact.
+- **A shared prerequisite (such as a pool's planning, solving, or inputs):**
+  fails every check that reads it, as with a shared solver stage; unrelated
+  checks of the variant still build.
+- **A variant's own target or exceptions:** a failure in the variant's
+  exceptions extraction fails every check of the variant that reads it. When a
+  variant's own target fails before any report builds—even if its parameters
+  entry and any status entries for unlisted or unimplemented keys build, as
+  neither counts as a report—the reader records one whole-variant error on the
+  variant's row rather than repeating it per check.
+- **The PDK (`ledare_pdk`) or one of its tool targets failing analysis:** fails
+  every report on that PDK, including `<name>_pdk_entry`. Because `<name>_table`
+  depends on no block or PDK provider, it still builds and reads the event file,
+  renders the table, notes the PDK entry failure under it, and names each failed
+  sign-off key by its own entry (`entry of <key>`).
 
 ## Results
 
@@ -310,7 +371,9 @@ one's failure. An entry that Bazel stopped for another reason than a failure, as
   report.
 - Each variant's views, which are its manual targets, as a block's:
   `bazel build //scratch/sweeps/inverter:widths_wn1p2um_wp3p0um_gf180mcuD_signoff_view`,
-  `_parameters_view`, `_verification_view`, `_render`, `_drc_report`.
+  `_parameters_view`, `_verification_view`, `_render`, and `_signoff_reports`,
+  whose output group of a check's key, `--output_groups=drc`, builds that
+  check's report alone.
 - Each variant's complete parameters, `<name>_<variant>_<pdk>_parameters`, whose
   `_parameters_view` shows them.
 
@@ -325,14 +388,16 @@ the table lists under "Spec errors": the runner's words for a block under test
 without a layout's cells, "... has no layout cells, so its spec can't measure
 its layout". Leave such a test out (`tests`, or a `verification` without it), or
 keep the layout. Each variant has a circuit-only sign-off of its circuit from
-its schematic: the circuit's sign-off,
-`<name>_<variant>_<pdk>_circuit_signoff_report`, the well bias, the device
-sizes, the MOS capacitors' gate area and the speed-critical fanout, which the
-table shows as `signoff` (on sky130A, which answers the well bias unchecked,
-against Ledare's rough estimate of it, which the legend names); and the checks
-that read the electromigration check's pool and no drawn cells, the diode bias,
-the hot carriers, the preferred resistor currents, the resistor currents and the
-voltages, the pool simulated from that circuit, which it shows as `volts`. So a
+its schematic, the runs of `<name>_<variant>_<pdk>_circuit_signoff_reports`
+(judged by `<name>_<variant>_<pdk>_circuit_signoff`): the circuit's sign-off,
+the well bias, the device sizes, the MOS capacitors' gate area and the
+speed-critical fanout, which the table shows as `signoff` (on sky130A, which
+answers the well bias unchecked, against Ledare's rough estimate of it, which
+the legend names); and the checks that read the electromigration check's pool
+and no drawn cells, the diode bias, the hot carriers, the preferred resistor
+currents, the resistor currents and the voltages, each that the PDK's list
+answers by a tool, the pool simulated from that circuit, which it shows as
+`volts`. Its entries are those of the keys that a circuit alone may answer. So a
 screening sweep of sizes and bias meets the voltage figures before any layout.
 The table has no size, DRC, LVS, `sym`, `match` or `em` column, and each
 measurement's cell is the schematic's alone. The inverter on gf180mcuD at its

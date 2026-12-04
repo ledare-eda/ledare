@@ -507,12 +507,13 @@ fn an_estimate_s_words() {
     taken.figures.set("e", figures);
     assert_eq!(
         estimated(&estimate("d", 2), &taken, "um"),
-        "  tap_distance: against Ledare's rough estimate (b: s), as m; 2 held; declined: its why"
+        "  tap_distance: against the PDK package's rough estimate (b: s), as m; 2 held; declined: \
+         its why"
     );
     assert_eq!(
         estimated(&estimate("e", 0), &taken, "\u{3000}"),
-        "  tap_distance: against Ledare's rough estimate (b: s), as m; 0 held; its own figure, \
-         1.5: own"
+        "  tap_distance: against the PDK package's rough estimate (b: s), as m; 0 held; its own \
+         figure, 1.5: own"
     );
     taken.figures = Dict::new();
     assert!(estimated(&estimate("e", 0), &taken, "um").ends_with("its own figure, none: own"));

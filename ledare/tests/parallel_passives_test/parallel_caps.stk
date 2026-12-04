@@ -1,0 +1,54 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Two cap_leaf instances side by side with parent m4 tracks above and below them joining their
+    top, b0, b1 and vss pin columns in parallel through m3 columns over each leaf's pins, and one
+    fill exclusion bridging their leaves' exclusions across the gap between them.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(leaves),
+                x1_top := column("top", over = contact_set(left(leaves), "top")),
+                x1_b0 := column("b0", over = contact_set(left(leaves), "b0")),
+                x1_b1 := column("b1", over = contact_set(left(leaves), "b1")),
+                x1_vss := column("vss", over = contact_set(left(leaves), "vss")),
+                x2_vss := column("vss", over = contact_set(right(leaves), "vss")),
+                x2_b1 := column("b1", over = contact_set(right(leaves), "b1")),
+                x2_b0 := column("b0", over = contact_set(right(leaves), "b0")),
+                x2_top := column("top", over = contact_set(right(leaves), "top")),
+                right_end(leaves),
+            ],
+            rows = [
+                t_top := track(wire("top", x1_top, x2_top, layer = "m4", to = "left", pin = True)),
+                t_b0 := track(wire("b0", x1_b0, x2_b0, layer = "m4", to = "right", pin = True)),
+                t_vss := track(
+                    wire("vss", x1_vss, x2_vss, layer = "m4", to = ["left", "right"], pin = True),
+                ),
+                leaves := cells("X1 | X2", mirrored = ["X2"]),
+                t_b1 := track(wire("b1", x1_b1, x2_b1, layer = "m4", to = "right", pin = True)),
+            ],
+            straps = [
+                strap("top", [contacts(left(leaves), "top"), x1_top], layer = "m3"),
+                strap("b0", [contacts(left(leaves), "b0"), x1_b0], layer = "m3"),
+                strap("b1", [contacts(left(leaves), "b1"), x1_b1], layer = "m3"),
+                strap("vss", [contacts(left(leaves), "vss"), x1_vss], layer = "m3"),
+                strap("top", [contacts(right(leaves), "top"), x2_top], layer = "m3"),
+                strap("b0", [contacts(right(leaves), "b0"), x2_b0], layer = "m3"),
+                strap("b1", [contacts(right(leaves), "b1"), x2_b1], layer = "m3"),
+                strap("vss", [contacts(right(leaves), "vss"), x2_vss], layer = "m3"),
+            ],
+        ),
+    ],
+    statements = [
+        exclude_fill(
+            leaves,
+            why = """
+                the leaves keep the fill out, and their areas merge over the gap between them (DE.4)
+            """,
+        ),
+    ],
+)

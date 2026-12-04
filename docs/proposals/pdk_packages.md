@@ -16,8 +16,17 @@ is in progress, in an ordered sequence: moving the framework's layout
 inventories onto `//blocks:lvs_tests`, landing the check-list rules, protobuf
 format, and each PDK's list beside the old tables, moving exceptions, tables,
 views, rules index, and the Rust sign-off judge onto the list, then folding the
-per-check report targets and tests into `<block>_<pdk>_signoff_reports` and
-`<block>_<pdk>_signoff` without rerunning cached reports; layout pools, sweeps,
+per-check report targets into `<block>_<pdk>_signoff_reports` without rerunning
+cached reports (done: 2,825 fewer targets, no report rerun, the tables the same)
+and the per-check tests into `<block>_<pdk>_signoff` (done: ~6,970 fewer
+targets, 9,179 fewer than baseline, no report/answers/plan/simulation rerun, the
+tables the same), then a sweep's entries, one for each key that it tabulates on
+the sign-off reports target, with status entries, an entry of its PDK and a
+reader that depends on no `PdkInfo`, and the transitional runs gone (done: 267
+more targets, 41,102 to 41,369; no report/answers/plan/simulation rerun; every
+sweep's table and `//blocks:tables` the same, gf180mcuD's sweep records holding
+its two unimplemented checks' statuses where transitional reports were); layout
+pools, the sweep's attribution fixture and its guarantee in words,
 `ledare_estimate`, the toolbox moves (planners and each check family with its
 per-tool configuration), catalogue removal, and Gate M's custom PDK follow in
 order. Revised on 2026-12-01 after an independent review, which found readers of
@@ -661,9 +670,10 @@ A PDK lists its checks, each a target of `ledare_check`. Each entry states:
   (`lvs`, `extraction`, `Layout.finish`), and `spec` and `signoff`, which name a
   block's spec checks and the sign-off test; one that begins with `_`, which
   Bazel hides as an output group; and one that is an output group that Bazel or
-  Ledare's rules and aspects give (`default`, `pdk_names`, `gate_artifacts`). A
-  key may be a declared pool's opt-out key only where the entry is the check
-  that plans that pool, as `electromigration` is today;
+  Ledare's rules and aspects give (`default`, `pdk_names`,
+  `quantity_dimensions`, `ty`, `gate_artifacts`). A key may be a declared pool's
+  opt-out key only where the entry is the check that plans that pool, as
+  `electromigration` is today;
 - what `CHECKS` states of a check today: whether it holds a figure, so that an
   accepted shortfall states a ratio to it; whether it reads a layout, and
   whether it reads the spec's reports; whether a block may opt out of it, and
@@ -690,10 +700,14 @@ A PDK lists its checks, each a target of `ledare_check`. Each entry states:
 The sign-off table lists the PDK's entries and Ledare's own invariants. It has
 no line for something that the PDK doesn't list.
 
-An unimplemented entry has no verdict. The table shows it with the PDK's reason,
-no exceptions file lists a shortfall of it, and it marks no block unfinished. So
-a PDK that lists DRC as unimplemented, or doesn't list it, has blocks that build
-and that other blocks use, with that gap in their tables. LVS and the
+An unimplemented entry has no verdict and never appears as a row among a block's
+findings. Both the Markdown sign-off table and the sign-off view list each of
+the PDK's unimplemented entries with its title and reason only in their closed
+folded section at the bottom ("Unchecked by the PDK"), no exceptions file lists
+a shortfall of it, and it marks no block unfinished
+([The user's decisions](#the-users-decisions), 27). So a PDK that lists DRC as
+unimplemented, or doesn't list it, has blocks that build and that other blocks
+use, with that gap recorded only in the folded bottom section. LVS and the
 post-layout spec gate a block's use on every PDK, as Ledare's invariants.
 
 Ledare's own invariants are not a PDK's to list, as they are the block's
@@ -1455,12 +1469,20 @@ Steps 4 to 6 are written on Arrow's results.
    the planners and the readings' program of its pool kinds, move to
    `ledare/toolbox/signoff`. A deck's entry runs the DRC package's check by the
    PDK's name, as today, until step 3 gives it the runner with the PDK's
-   configuration. Reruns every report of the PDK's checks, whose outputs move
-   into the sign-off target, whose figures move from the catalogue into the
-   tools' configurations and whose programs move; every planning round of the
-   layout pools, whose answers and planners move; the readings, the tables and
-   the views. No simulation, where the planning writes the same requests: the
-   step moves no model, kernel or path of a solver action.
+   configuration. The reports' targets fold first, into
+   `<block>_<pdk>_signoff_reports` (and a sweep's variant without layout's
+   `<block>_<pdk>_circuit_signoff_reports`), whose runs keep today's command
+   lines, inputs, outputs and mnemonics, so that no report reruns; while the
+   per-check tests and a sweep's per-report entries last, a family of today's
+   that a PDK's list answers by no tool, as gf180mcuD's unimplemented
+   high-voltage wells and preferred resistor currents, is a transitional run of
+   the toolbox's own tool, which goes with them. Reruns every report of the
+   PDK's checks, whose outputs move into the sign-off target, whose figures move
+   from the catalogue into the tools' configurations and whose programs move;
+   every planning round of the layout pools, whose answers and planners move;
+   the readings, the tables and the views. No simulation, where the planning
+   writes the same requests: the step moves no model, kernel or path of a solver
+   action.
 3. **The layout tools.** The DRC package's runner apart from the PDKs' deck
    configurations; extraction, LVS and fill named by `PdkInfo`, and moved to
    `ledare/toolbox/extraction`, `lvs` and `fill`; `ledare/toolbox/drc`, the
@@ -3535,8 +3557,8 @@ optional flag lets it set the flag then.
 
 ## The user's decisions
 
-All of 2026-11-30, but 9 and 10, of 2026-12-01, 11 to 25, of 2026-12-03, and 26,
-of 2026-12-04.
+All of 2026-11-30, but 9 and 10, of 2026-12-01, 11 to 25, of 2026-12-03, and 26
+to 30, of 2026-12-04.
 
 01. **A rule and a provider, not toolchain resolution.** "Maybe just a
     ledare_pdk rule making a PdkInfo is basically all I want/need here."
@@ -3722,3 +3744,31 @@ with the reviewer's argument against the second:
     node the same label before and after layout, but would show a flat net that
     happens to be named `XX1.mid`, of no instance `X1`, as the net `mid` inside
     `X1`.
+
+Of four questions on step 2's details raised on 2026-12-04, the user decided the
+first in their own words and agreed with the orchestrating agent's
+recommendations on the other three ("For the rest I think your recommendations
+are good"):
+
+27. **A PDK's unimplemented entries are not shown among a block's findings.** "I
+    think it would be good if these unchecked things are not shown prominently.
+    It's not the fault of the block that this is unchecked, and someone who
+    works in a PDK will quickly start seeing this as repeated noise in the
+    report. Not at all is preferable to showing it alongside other findings imo.
+    But it could be good to show it at the very bottom of the report under the
+    folded thingy there or something along those lines." Both the sign-off view
+    (inside its closed bottom `left-out` `<details>`) and the Markdown sign-off
+    table (inside a closed `<details>` at its end) list each of the PDK's
+    unimplemented entries with its title and reason under "Unchecked by the
+    PDK", never as rows among findings.
+28. **A PDK's name may contain a hyphen,** as IHP's open PDK is named
+    `ihp-sg13g2`, widening the `pdk_name` grammar to `[A-Za-z][A-Za-z0-9_-]*` in
+    `ledare/pdk.bzl` and `ledare/pdk/validate_pdk_name.rs`. The user agreed with
+    the orchestrating agent's recommendation.
+29. **The list rules' attribute names stand,** as they are: `title`,
+    `reads_layout`, `reads_spec`, `shortfall_uses_figure`,
+    `unimplemented_reason`, `ledare_pool.opt_out_key`, `ledare_pdk.checks` and
+    `pools`, and so on. The user agreed with the recommendation.
+30. **`narrow_poly` is a guideline on both bundled PDKs** (`gf180mcuD` and
+    `sky130A`), accepted by `guideline_decline`; a downstream PDK may still
+    declare `narrow_poly` as a rule. The user agreed with the recommendation.

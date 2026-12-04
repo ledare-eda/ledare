@@ -115,7 +115,7 @@ def written(args: argparse.Namespace) -> bytes:
 
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(
-        description="Writes a PDK's answers filled from Ledare's estimates."
+        description="Writes a PDK's answers filled from the PDK package's estimates."
     )
     parser.add_argument("--descriptor", required=True)
     parser.add_argument("--signoff")

@@ -1913,6 +1913,13 @@ none anything else, so a marker placed outside a bottom plate or stated area
 fails. Nothing is stated by default: GF180MCU asks for the exclusions "only if
 necessary" (DE.1).
 
+One `exclude_fill` statement over passive rows draws one exclusion, a single
+bounding box, over its rows. A statement that names a row of capacitor units
+must name every row that holds a unit of the same capacitor (the capacitor is
+one member, whole), so all of a capacitor's units stand under one exclusion. On
+gf180mcuD, DRC limits a merged NDMY shape to at most DE.3's area, 15,000 µm²,
+which the single exclusion over a large capacitor's rows exceeds.
+
 A block that a parent places states its own areas. A statement naming placed
 blocks alone merges their areas where the PDK asks areas nearer each other than
 its exclusion's space to merge (GF180MCU's DE.4, 20 µm): it draws the bounding
@@ -1978,7 +1985,8 @@ short names both nets and where they touch, an open names the net and its
 pieces, and taps of two nets in one n-well or in the substrate short the nets
 through it. Blocks placed in the cell are checked with it, their own nets named
 by their path (`X1/n3`). These checks take milliseconds; DRC and LVS
-(`:<block>_<pdk>_drc`, `_lvs`) are what decides.
+(`:<block>_<pdk>_signoff --test_filter=drc`, `:<block>_<pdk>_lvs`) are what
+decides.
 
 LVS tells a device's class by its layers, as the PDK's rules of device
 recognition say (GF180MCU's truth table, 4.4). The devices that Ledare draws are
@@ -1993,16 +2001,28 @@ class adds a fixture.
 Each check below `finish`, DRC and LVS, sign-off, matching, symmetry,
 electromigration, the voltages, the resistors' currents, the poly's currents and
 the high-voltage wells, is a build action that writes its report, whether or not
-the layout passes, `<block>_<pdk>_<check>_report.binpb` in `bazel-bin`
-(`:<block>_<pdk>_drc_report`, ...), DRC's two, the DRC package's run of its
-decks and Ledare's adapting of its report, so that an edit of the adapting
-reruns no deck, and a small test that reads it and judges it by what the block
-lists, so that a change to what the block lists reruns only the test; the test
-prints what the report says and writes it as textproto to its outputs,
-`<check>_report.txtpb` in `bazel-testlogs/<package>/<test>/test.outputs/`,
-marked with what the block lists (the DRC test prints it beside each rule
-instead). An action that can't run its check, a DRC deck that fails, say, fails
-the build with the check's error. The block's sign-off table, which
+the layout passes, `<block>_<pdk>_<check>_report.binpb` in `bazel-bin` (DRC's
+two, the DRC package's run of its decks and Ledare's adapting of its report, so
+that an edit of the adapting reruns no deck), and a small test that reads it and
+judges it by what the block lists. LVS, symmetry and matching have a report and
+test target each (`:<block>_<pdk>_lvs_report` / `:<block>_<pdk>_lvs`, ...). The
+checks that the PDK lists are runs of one reports target on the PDK,
+`:<block>_<pdk>_signoff_reports`, one run of each tool that the PDK lists, with
+an output group of each check that a run answers, named by its key, so that
+`bazel build :<block>_<pdk>_signoff_reports --output_groups=drc` runs DRC alone
+and `bazel build :<block>_<pdk>_signoff_reports` runs every check; and one small
+test, `:<block>_<pdk>_signoff`, judges every entry of the PDK's list in list
+order, writing one JUnit case per entry (marking unimplemented, spec-held and
+opted-out entries skipped) and honouring `--test_filter=<key>` (a filter naming
+no listed key judges nothing and passes). Because the tests read the reports and
+judge them by what the block lists, a change to what the block lists reruns only
+the test; each test prints what the reports say and writes them as textproto to
+its outputs, `<check>_report.txtpb` in
+`bazel-testlogs/<package>/<test>/test.outputs/` (under
+`<block>_<pdk>_signoff/test.outputs/` for PDK-listed checks), marked with what
+the block lists (DRC's rules are printed beside each rule instead). An action
+that can't run its check, a DRC deck that fails, say, fails the build with the
+check's error. The block's sign-off table, which
 `bazel run :<name>_signoff_table` renders, reads every one of these reports, a
 line per check on each PDK but those that the PDK can't support in the block,
 rated OK, Not OK, Not followed, Unchecked or Unsupported (see
@@ -2139,19 +2159,20 @@ and so does the other way: an end that the pass left without a pad where the
 deck finds none, which the DRC test names with its cut, metal and reason. "Route
 end pads" is rated by the deck's findings alone.
 
-The sign-off check, `:<block>_<pdk>_signoff_report` (`ledare/signoff`), holds
-the cells and the circuit that the layout action drew to the hazards of the
-PDK's catalogue that Ledare's checks answer from them: the tap distance, the
-well bias, the device sizes, the tap contacts, the contact coverage, the
-redundant cuts and the matched cuts. Each transistor's diffusion, the run of
-each of its fingers (below), is held to what the PDK's rules allow it, at its
-space to an n-well, by its furthest point from the nearest contact of a tap of
-its region, around wells: what the rows hold themselves to as they place their
-taps, here with every tap and well of the finished cell, its children's, a
-resistor row's and a substrate tie's among them. Its test,
-`:<block>_<pdk>_signoff`, prints each device that falls short, or the one that
-comes nearest, that a check that found nothing ran, and the hazards that the PDK
-answers as unchecked:
+The sign-off check, a run of `:<block>_<pdk>_signoff_reports`
+(`ledare/signoff`), holds the cells and the circuit that the layout action drew
+to the hazards of the PDK's list that Ledare's checks answer from them: the tap
+distance, the well bias, the device sizes, the tap contacts, the contact
+coverage, the redundant cuts and the matched cuts. Each transistor's diffusion,
+the run of each of its fingers (below), is held to what the PDK's rules allow
+it, at its space to an n-well, by its furthest point from the nearest contact of
+a tap of its region, around wells: what the rows hold themselves to as they
+place their taps, here with every tap and well of the finished cell, its
+children's, a resistor row's and a substrate tie's among them. The block's
+sign-off test, `:<block>_<pdk>_signoff`, judges these entries alongside DRC and
+the pool checks, printing each device that falls short, or the one that comes
+nearest, that a check that found nothing ran, and skipping entries that the PDK
+leaves unimplemented:
 
 ```text
 Sign-off of inverter_319030bd2adb on gf180mcuD:
@@ -2159,7 +2180,7 @@ Sign-off of inverter_319030bd2adb on gf180mcuD:
     (GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and LU.4))
   well_bias: none falls short
     (GF180MCU design manual, 14.3.1 (LU.9 and LU.10), a guideline)
-  preferred_resistor_currents: unchecked: GF180MCU's design manual states no preferred current for its resistors, only PRES.8's and HRES.11's limit of 1 mA per um, which the resistor current line holds
+preferred_resistor_currents: skipped (unimplemented: GF180MCU's design manual states no preferred current for its resistors, only PRES.8's and HRES.11's limit of 1 mA per um, which the resistor current line holds)
 ```
 
 A block that can't fix a device further than that yet lists it for the check in
@@ -2565,7 +2586,7 @@ drops do under `drops`, `M1/M2`, and the symmetry test reads them. A block whose
 spec declares no DC state names `drops` in its exceptions file's `unchecked`, as
 the drops have nothing to read.
 
-The electromigration check, `:<block>_<pdk>_electromigration_report`
+The electromigration check, `<block>_<pdk>_electromigration_report.binpb`
 (`ledare/signoff/electromigration`), also reads the cells that the layout action
 drew: it splits each net's current, at the DC states and over the periods of the
 activities that the spec declares, at the junction temperature and each supply
@@ -2581,33 +2602,35 @@ one lists its net and layer for the check in its exceptions file
 (`known_violation` under `electromigration`), `"vdd: m3"`, with the worst ratio
 to its limit that it accepts (`at_most`; see
 [writing_a_block.md](writing_a_block.md#build)). The voltage check,
-`:<block>_<pdk>_voltages_report` (`ledare/signoff/voltages/voltages.rs`), reads
-none of the layout but its circuit: the voltages across each device's terminals
-at the DC states, from the electromigration check's simulations, and the use's
-highest supply against each class of its devices, held to the PDK's figures. So
-does the resistor current check, `:<block>_<pdk>_resistor_currents_report`
+`<block>_<pdk>_voltages_report.binpb` (`ledare/signoff/voltages/voltages.rs`),
+reads none of the layout but its circuit: the voltages across each device's
+terminals at the DC states, from the electromigration check's simulations, and
+the use's highest supply against each class of its devices, held to the PDK's
+figures. So does the resistor current check,
+`<block>_<pdk>_resistor_currents_report.binpb`
 (`ledare/signoff/resistor_currents/resistor_currents.rs`): each resistor's
 current per µm of its width at the DC states; and its guideline's,
-`:<block>_<pdk>_preferred_resistor_currents_report`, the same currents against
-the current that the PDK prefers. The poly current check,
-`:<block>_<pdk>_poly_currents_report`
+`<block>_<pdk>_preferred_resistor_currents_report.binpb`, the same currents
+against the current that the PDK prefers. The poly current check,
+`<block>_<pdk>_poly_currents_report.binpb`
 (`ledare/signoff/poly_currents/poly_currents.py`), reads the cells too: each run
 of poly's current per µm of its width at the DC states, poly meshed in each
 net's network as the electromigration check meshes metal; and its guideline's,
-`:<block>_<pdk>_narrow_poly_report`, each run of poly whose DC drop is critical
-against a width below which it is narrow. The hot carrier check,
-`:<block>_<pdk>_hot_carriers_report`
+`<block>_<pdk>_narrow_poly_report.binpb`, each run of poly whose DC drop is
+critical against a width below which it is narrow. The hot carrier check,
+`<block>_<pdk>_hot_carriers_report.binpb`
 (`ledare/signoff/hot_carriers/hot_carriers.rs`), reads the circuit alone: each
 MOSFET at its class's least length, its channel's current and its terminals'
 voltages at the DC states and over the activities' periods, the last from a pool
 of its own, which saves each device's static drain current, a guideline
 (GF180MCU's 14.1.4.1 a, b and e, at Ledare's rough estimates), b of the devices
 that the block states aging-critical. The diode bias check,
-`:<block>_<pdk>_diode_bias_report` (`ledare/signoff/diode_bias/diode_bias.rs`),
-reads the circuit alone: each diode's anode less its cathode at the DC states
-and over the activities' periods, against the forward bias that the voltage
-check allows its junction, a rule. The high-voltage wells' check,
-`:<block>_<pdk>_high_voltage_wells_report`
+`<block>_<pdk>_diode_bias_report.binpb`
+(`ledare/signoff/diode_bias/diode_bias.rs`), reads the circuit alone: each
+diode's anode less its cathode at the DC states and over the activities'
+periods, against the forward bias that the voltage check allows its junction, a
+rule. The high-voltage wells' check,
+`<block>_<pdk>_high_voltage_wells_report.binpb`
 (`ledare/signoff/high_voltage_wells/high_voltage_wells.rs`), reads the cells
 too: each well's net, from the taps in it, its voltage at the DC states and over
 the activities' periods at the supply that the PDK's rule states, and whether
@@ -2695,17 +2718,20 @@ measurements of the current placement, including widened gaps. For frames they
 are each frame's own tap checks, with points translated into the layout's
 coordinates. Printing them starts no new tap-distance solve.
 
-Once it is drawn, `bazel test` the block's `_drc` and `_lvs` targets. The DRC
-test prints the violations by deck and rule, and its outputs
-(`bazel-testlogs/blocks/<block>/<block>_<pdk>_drc/test.outputs/`) have the
-report and KLayout's `drc/drc.lyrdb`, which has where each violation is. On
-sky130A, the package's own KLayout deck reports Table Ig antenna ratios under
-the published rule IDs (`.poly.1`, `.met1.1`, `via4.1`, and the others). Its
-marker includes the etched and gate areas, diode area, and EGAR. GF180MCU's
-KLayout deck reports antennas among its rules (`ANT.1`, `ANT.8`,
-`ANT.16_i_ANT.2`, ...). The test prints a rule that is the antenna's, as the
-PDK's answer to the hazard claims it, with `(antenna)`: its check key in the
-block's exceptions file (`known_violation`), where a rule of DRC's own has
+Once it is drawn, `bazel test` the block's `_signoff` (pass `--test_filter=drc`
+to judge DRC alone, or
+`bazel build :<block>_<pdk>_signoff_reports --output_groups=drc` to build DRC's
+report alone) and `_lvs` targets. The sign-off test prints DRC violations by
+deck and rule, and its outputs
+(`bazel-testlogs/blocks/<block>/<block>_<pdk>_signoff/test.outputs/`) have the
+report (`drc_report.txtpb`) and KLayout's `drc/drc.lyrdb`, which has where each
+violation is. On sky130A, the package's own KLayout deck reports Table Ig
+antenna ratios under the published rule IDs (`.poly.1`, `.met1.1`, `via4.1`, and
+the others). Its marker includes the etched and gate areas, diode area, and
+EGAR. GF180MCU's KLayout deck reports antennas among its rules (`ANT.1`,
+`ANT.8`, `ANT.16_i_ANT.2`, ...). The test prints a rule that is the antenna's,
+as the PDK's answer to the hazard claims it, with `(antenna)`: its check key in
+the block's exceptions file (`known_violation`), where a rule of DRC's own has
 `drc`. A violation that the block can't fix yet is listed there, by its rule as
 the test prints it, `M1.1` or Magic's description, with whose it is in `why`,
 and the PDK is named in `unfinished` in `BUILD.bazel` (see
@@ -2715,10 +2741,10 @@ the gate to its long wire through a higher layer near the gate: a plane's pieces
 count against a gate only once that plane joins them to it, so the lower plane's
 long wire then counts for no gate (Ledare draws no antenna diode; see
 [layout_coverage.md](layout_coverage.md), "Antenna protection"). A deck that
-fails fails the build of `:<block>_<pdk>_drc_report`, printing its log. The LVS
-test prints netgen's verdict, with its report, `lvs.report`, in its outputs, and
-each MIM capacitor size that differs from the reference's. To see where shapes
-are, render the layout (below).
+fails fails the build of DRC's run of `:<block>_<pdk>_signoff_reports`, printing
+its log. The LVS test prints netgen's verdict, with its report, `lvs.report`, in
+its outputs, and each MIM capacitor size that differs from the reference's. To
+see where shapes are, render the layout (below).
 
 ## Looking at a layout
 

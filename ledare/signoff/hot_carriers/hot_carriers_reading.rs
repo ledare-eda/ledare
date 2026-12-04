@@ -755,7 +755,7 @@ pub fn summary(report: &Report) -> String {
                 "  against the block's own figure, {} {}, in place of {}, {} {} ({}: {}): {}",
                 format_g(figure.figure),
                 figure.unit,
-                e.firmness,
+                pool_reading::estimate_firmness(&e.firmness),
                 format_g(figure.estimated),
                 figure.unit,
                 e.basis,
@@ -764,7 +764,10 @@ pub fn summary(report: &Report) -> String {
             )),
             None => lines.push(format!(
                 "  against {} ({}: {}), as {}",
-                e.firmness, e.basis, e.source, e.missing
+                pool_reading::estimate_firmness(&e.firmness),
+                e.basis,
+                e.source,
+                e.missing
             )),
         }
     }

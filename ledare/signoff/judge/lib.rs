@@ -48,6 +48,26 @@ use crate::signoff::SignoffRunCache;
 /// The program's name in usage refusals.
 pub const PROG: &str = "signoff_judge";
 
+/// Builds an errored JUnit case whose message and details both name `key`.
+fn errored_case(key: &str, duration: Duration, raised: &Raised) -> Case {
+    let prefix = format!("{key}: ");
+    let message = if raised.words.starts_with(&prefix) {
+        raised.words.clone()
+    } else {
+        format!("{prefix}{}", raised.words)
+    };
+    let details = format!("{}: {message}", raised.class);
+    Case {
+        name: key.to_owned(),
+        duration,
+        outcome: CaseOutcome::Errored {
+            class: raised.class.clone(),
+            message,
+            details,
+        },
+    }
+}
+
 /// Formats a `Holds` tag for a `spec_held` entry's skip reason.
 fn holds_name(holds: Option<Holds>) -> &'static str {
     match holds {
@@ -113,11 +133,6 @@ pub fn judge_list(
     let mut drc_cache = DrcRunCache::default();
     let mut signoff_cache = SignoffRunCache::default();
 
-    let has_drc_entry = pdk_list
-        .checks
-        .iter()
-        .any(|c| c.key == answers_reading::DRC);
-
     let suite_name = format!("{} ({})", args.global.block, pdk_list.name);
     let mut cases: Vec<Case> = Vec::with_capacity(pdk_list.checks.len());
     let mut matched_count: usize = 0;
@@ -134,17 +149,6 @@ pub fn judge_list(
             continue;
         }
         matched_count += 1;
-
-        if args.global.circuit_only && !entry.circuit_mode {
-            let reason = "requires a layout (circuit-only sign-off)".to_owned();
-            print(out, &format!("{}: skipped ({reason})", entry.key))?;
-            cases.push(Case {
-                name: entry.key.clone(),
-                duration: Duration::ZERO,
-                outcome: CaseOutcome::Skipped { reason },
-            });
-            continue;
-        }
 
         let entry_args: Option<&EntryArgs> = args.entry(&entry.key);
         let started = Instant::now();
@@ -176,14 +180,22 @@ pub fn judge_list(
                     outcome: CaseOutcome::Skipped { reason },
                 }
             }
+            Some(CheckKind::Tool(_)) if args.global.circuit_only && !entry.circuit_mode => {
+                let reason = "requires a layout (circuit-only sign-off)".to_owned();
+                print(out, &format!("{}: skipped ({reason})", entry.key))?;
+                Case {
+                    name: entry.key.clone(),
+                    duration: Duration::ZERO,
+                    outcome: CaseOutcome::Skipped { reason },
+                }
+            }
             Some(CheckKind::Tool(tool)) => {
                 let verdict = judge_tool_entry(
-                    &pdk_list.name,
+                    pdk_list,
                     entry,
                     tool.shape.as_known(),
                     entry_args,
                     args,
-                    has_drc_entry,
                     &mut drc_cache,
                     &mut signoff_cache,
                     &mut catalogues,
@@ -215,15 +227,7 @@ pub fn judge_list(
                     },
                     Err(raised) => {
                         print(out, &format!("{}: error: {}", entry.key, raised.line()))?;
-                        Case {
-                            name: entry.key.clone(),
-                            duration,
-                            outcome: CaseOutcome::Errored {
-                                class: raised.class.clone(),
-                                message: raised.words.clone(),
-                                details: raised.line(),
-                            },
-                        }
+                        errored_case(&entry.key, duration, &raised)
                     }
                 }
             }
@@ -233,15 +237,7 @@ pub fn judge_list(
                     format!("{}: check entry has no kind in PdkList", entry.key),
                 );
                 print(out, &format!("{}: error: {}", entry.key, raised.line()))?;
-                Case {
-                    name: entry.key.clone(),
-                    duration: started.elapsed(),
-                    outcome: CaseOutcome::Errored {
-                        class: raised.class.clone(),
-                        message: raised.words.clone(),
-                        details: raised.line(),
-                    },
-                }
+                errored_case(&entry.key, started.elapsed(), &raised)
             }
         };
         cases.push(case);
@@ -263,25 +259,24 @@ pub fn judge_list(
 
 #[allow(clippy::too_many_arguments)]
 fn judge_tool_entry(
-    expected_pdk: &str,
+    pdk_list: &PdkList,
     entry: &CheckEntry,
     shape: Option<CheckToolShape>,
     entry_args: Option<&EntryArgs>,
     all_args: &ParsedArgs,
-    has_drc_entry: bool,
     drc_cache: &mut DrcRunCache,
     signoff_cache: &mut SignoffRunCache,
     catalogues: &mut CatalogueCache,
     outputs: &Path,
     out: &mut dyn Write,
 ) -> Result<EntryVerdict, Raised> {
+    let expected_pdk = pdk_list.name.as_str();
     match shape {
         Some(CheckToolShape::CHECK_TOOL_SHAPE_DRC) => drc::judge_drc_entry(
             expected_pdk,
             entry,
             entry_args,
             all_args,
-            has_drc_entry,
             drc_cache,
             catalogues,
             outputs,
@@ -289,6 +284,7 @@ fn judge_tool_entry(
         ),
         Some(CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF) => signoff::judge_signoff_entry(
             expected_pdk,
+            pdk_list,
             entry,
             entry_args,
             all_args,

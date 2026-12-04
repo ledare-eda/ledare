@@ -200,6 +200,27 @@ fn an_excluded_capacitance_isn_t_compared() {
 }
 
 #[test]
+fn an_omitted_zero_capacitance_keeps_the_same_comparison_name() {
+    // Mirrored couplings inn-outn = 0 fF and inp-outp = 1 fF: whether the
+    // lexicographically first pair has a 0 F card or is omitted, the comparison
+    // keeps the same name, orientation, values, and order.
+    let mut with_zero = extracted();
+    with_zero.body[5] = netlist(&["C4 inn outn 0"]).body[0].clone();
+    let mut without_zero = extracted();
+    without_zero.body.remove(5);
+    let kept = compare(&cards(&with_zero), &pair(&[]), &HashMap::new()).unwrap();
+    let omitted = compare(&cards(&without_zero), &pair(&[]), &HashMap::new()).unwrap();
+    assert_eq!(omitted, kept);
+    let mismatch = omitted
+        .mismatches
+        .iter()
+        .find(|m| &*m.quantity == "capacitance between inn and outn")
+        .expect("inn-outn mismatch");
+    assert_eq!(&*mismatch.mirror, "capacitance between inp and outp");
+    assert_eq!((mismatch.value, mismatch.mirror_value), (0.0, 1.0));
+}
+
+#[test]
 fn paths_that_number_differently_are_a_mismatch() {
     // A second copy of M2, its drain further along outn's network.
     let mut read = extracted();

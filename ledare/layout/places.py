@@ -34,9 +34,11 @@ from __future__ import annotations
 
 import dataclasses
 import functools
+import math
 import threading
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterator, Sequence
+from typing import Literal, assert_never
 
 from ledare.circuit import circuit_pb2, external_spice
 from ledare.circuit import devices as circuit_devices
@@ -193,11 +195,131 @@ def _devices(
     return walk(modules[package.top], "")
 
 
-def _path(flat: str) -> str:
-    """The path of instances of a device that a flat netlist names `flat`
-    (`names.inside`): "X1/X3/R1" for "XX1.XX3.R1"."""
-    *instances, device = flat.split(".")
-    return "/".join([*(i.removeprefix("X") for i in instances), device])
+_PassiveKind = Literal["pdk_capacitor", "pdk_resistor"]
+
+
+@dataclasses.dataclass(frozen=True)
+class _PassiveClass:
+    """How an extracted card of a PDK resistor or capacitor cell gives its
+    size (`SpiceGeometry` and `ResistorClass.fixed_width_nm`)."""
+
+    kind: _PassiveKind
+    width_param: str
+    length_param: str
+    fixed_width_nm: int
+
+
+@dataclasses.dataclass(frozen=True)
+class _PoolKey:
+    """What an extracted passive card can't be told apart among: for a
+    capacitor, its cell, top and bottom plates' nets in order, and size in
+    nm; for a resistor, its cell, its two ends either way round, body net,
+    and size in nm."""
+
+    kind: _PassiveKind
+    cell: str
+    nets: tuple[str, ...]
+    width_nm: int
+    length_nm: int
+
+    def describe(self) -> str:
+        return (
+            f"{self.cell} on {' '.join(self.nets)}, "
+            f"{_size(self.width_nm, self.length_nm)}"
+        )
+
+
+@dataclasses.dataclass(frozen=True)
+class _SchematicPassive:
+    """A schematic resistor or capacitor of a cell that varies, with its
+    path of instances, its flat netlist name, its pool key and multiplier."""
+
+    path: str
+    flat_name: str
+    key: _PoolKey
+    multiplier: int
+
+
+def _um(nm: int) -> str:
+    """Whole nanometers written in micrometers without losing precision."""
+    whole, frac = divmod(abs(nm), 1000)
+    sign = "-" if nm < 0 else ""
+    if frac == 0:
+        return f"{sign}{whole}"
+    return f"{sign}{whole}.{frac:03d}".rstrip("0")
+
+
+def _size(width_nm: int, length_nm: int) -> str:
+    return f"{_um(width_nm)} by {_um(length_nm)} um"
+
+
+def _nm(value: str, unit_m: float) -> int | None:
+    """A length parameter read as LVS reads it (`lvs.rs`'s `nm`), in whole nm;
+    None where `value` isn't a finite number of the grammar."""
+    try:
+        read = external_spice.number(value, 0)
+    except external_spice.SpiceError:
+        return None
+    scaled = read * unit_m * 1e9
+    if not math.isfinite(scaled):
+        return None
+    return round(scaled)
+
+
+def _passive_classes(pdk: Pdk) -> dict[str, _PassiveClass]:
+    """The PDK's resistor and capacitor classes, by schematic cell name."""
+    classes: dict[str, _PassiveClass] = {}
+    for resistor in pdk.descriptor.resistor_classes:
+        classes[resistor.cell] = _PassiveClass(
+            kind="pdk_resistor",
+            width_param=resistor.spice.width,
+            length_param=resistor.spice.length,
+            fixed_width_nm=resistor.fixed_width_nm,
+        )
+    for capacitor in pdk.descriptor.capacitor_classes:
+        classes[capacitor.cell] = _PassiveClass(
+            kind="pdk_capacitor",
+            width_param=capacitor.spice.width,
+            length_param=capacitor.spice.length,
+            fixed_width_nm=0,
+        )
+    return classes
+
+
+def _card_size(
+    card: external_spice.Card,
+    spec: _PassiveClass,
+    unit_m: float,
+) -> tuple[tuple[int, int] | None, list[str]]:
+    """The card's `(width_nm, length_nm)` from `spec` and `unit_m`, and any
+    missing or unreadable parameter names."""
+    params = {name.lower(): value for name, value in card.parameters.items()}
+    missing: list[str] = []
+    width_nm: int | None
+    if spec.width_param:
+        raw_w = params.get(spec.width_param.lower())
+        width_nm = None if raw_w is None else _nm(raw_w, unit_m)
+        if width_nm is None:
+            missing.append(spec.width_param)
+    elif spec.fixed_width_nm > 0:
+        width_nm = spec.fixed_width_nm
+    else:
+        width_nm = None
+        missing.append("width")
+
+    length_nm: int | None
+    if spec.length_param:
+        raw_l = params.get(spec.length_param.lower())
+        length_nm = None if raw_l is None else _nm(raw_l, unit_m)
+        if length_nm is None:
+            missing.append(spec.length_param)
+    else:
+        length_nm = None
+        missing.append("length")
+
+    if width_nm is None or length_nm is None:
+        return None, missing
+    return (width_nm, length_nm), []
 
 
 def units(
@@ -215,14 +337,20 @@ def units(
     `estimated` too, the cells whose mismatch Ledare estimates (see
     ledare/sim/mismatch.py): a MOSFET's finger by its rank among its
     device's fingers by its place (`extracted`'s `places`), y then x; a
-    resistor's or a capacitor's unit by its rank among its device's in the
-    netlist, Magic's order, as the netlist gives no place of them. Either
-    rank matters only to the unit's own values: a device's units are
-    alike and in parallel, so another order permutes their values and
-    leaves the device as it was, to first order. Raises a PlacesError if a
-    resistor or a capacitor is of no schematic device, or of several on the
-    same nets, or a device has another number of units than the
-    schematic's."""
+    resistor's or a capacitor's unit dealt from its pool in the extracted
+    netlist's order, Magic's order, as the netlist gives no place of them.
+
+    Passives in the flat netlist are pooled among the schematic devices that
+    an extracted card can't be told apart among: a capacitor by its cell,
+    top and bottom plates' nets in order, and size in whole nm; a resistor
+    by its cell, its two ends either way round, body net, and size in whole
+    nm. Each pool's cards are dealt in netlist order to its schematic
+    devices sorted by path, each as many as its multiplier, so every
+    schematic unit index is dealt to one card and the pool keeps the same
+    set of draws as before layout. Raises a PlacesError if a passive card
+    lacks its class's width or length, has no candidate matching its plates'
+    order or size, or a pool has another number of cards than its
+    multipliers' sum."""
     simulation = pdk.descriptor.simulation
     varying = {c.cell for c in simulation.mismatch_cells} | set(estimated)
     found: list[Unit] = []
@@ -245,38 +373,147 @@ def units(
         if c.extracted_cell
     }
     mosfets = names.mosfet_cells(package)
-    passives: dict[str, list[str]] = defaultdict(list)
+    passive_classes = _passive_classes(pdk)
+    pools: dict[_PoolKey, list[_SchematicPassive]] = defaultdict(list)
+    schematic_passives: dict[str, _SchematicPassive] = {}
+    passive_order: list[_SchematicPassive] = []
+    for (path, proto), flat in zip(
+        _devices(package), names.schematic_devices(package), strict=True
+    ):
+        kind = circuit_devices.which(proto)
+        match kind:
+            case "pdk_capacitor":
+                cap = proto.pdk_capacitor
+                if cap.cell not in varying:
+                    continue
+                key = _PoolKey(
+                    kind="pdk_capacitor",
+                    cell=cap.cell,
+                    nets=flat.nets,
+                    width_nm=cap.width_nm,
+                    length_nm=cap.length_nm,
+                )
+                passive = _SchematicPassive(path, flat.name, key, cap.multiplier)
+            case "pdk_resistor":
+                res = proto.pdk_resistor
+                if res.cell not in varying:
+                    continue
+                a, b, body = flat.nets
+                ends = (a, b) if a <= b else (b, a)
+                key = _PoolKey(
+                    kind="pdk_resistor",
+                    cell=res.cell,
+                    nets=(*ends, body),
+                    width_nm=res.width_nm,
+                    length_nm=res.length_nm,
+                )
+                passive = _SchematicPassive(path, flat.name, key, res.multiplier)
+            case (
+                "mosfet"
+                | "pdk_diode"
+                | "ideal_resistor"
+                | "ideal_capacitor"
+                | "ideal_inductor"
+                | "voltage_source"
+                | "current_source"
+                | "vcvs"
+                | "vccs"
+                | None
+            ):
+                continue
+            case _:
+                assert_never(kind)
+        pools[passive.key].append(passive)
+        schematic_passives[passive.flat_name] = passive
+        passive_order.append(passive)
+
+    cards = {card.name: card for card in spice.cards}
+    pool_cards: dict[_PoolKey, list[str]] = defaultdict(list)
     problems: list[str] = []
     for device, candidates in names.matched(spice, package, extracted_cells):
         if device.cell in mosfets or device.cell not in varying:
             continue
-        if len(candidates) != 1:
+        spec = passive_classes.get(device.cell)
+        if spec is None:
             problems.append(
-                f"{device.name} ({device.describe()}) can be any of "
-                f"{', '.join(sorted(c.name for c in candidates))}, which a Monte "
-                "Carlo sample can't tell apart"
+                f"{device.name} ({device.describe()}): {device.cell} isn't a "
+                f"resistor or capacitor class of {pdk.name}"
             )
             continue
-        passives[_path(candidates[0].name)].append(device.name)
-    for path, device in _devices(package):
-        kind = circuit_devices.which(device)
-        if kind is None or not circuit_devices.KINDS[kind].unit_passive:
-            continue
-        part = getattr(device, kind)
-        if part.cell not in varying:
-            continue
-        instances = passives.pop(path, [])
-        if len(instances) != part.multiplier:
+        expected_terminals = 2 if spec.kind == "pdk_capacitor" else 3
+        if len(device.nets) != expected_terminals:
             problems.append(
-                f"{path} has {part.multiplier} units in the schematic, but "
-                f"{len(instances)} in the extracted netlist"
+                f"{device.name} ({device.describe()}) has {len(device.nets)} "
+                f"terminals, expected {expected_terminals}"
             )
             continue
-        found += [Unit(name, path, i, part.cell) for i, name in enumerate(instances)]
-    problems += [
-        f"{', '.join(i)} of {path}: no such schematic device"
-        for path, i in passives.items()
-    ]
+        size, missing = _card_size(cards[device.name], spec, simulation.length_unit_m)
+        if size is None:
+            problems.append(
+                f"{device.name} ({device.describe()}) has no {' or '.join(missing)}"
+            )
+            continue
+        cand_passives = [
+            schematic_passives[c.name]
+            for c in candidates
+            if c.name in schematic_passives
+        ]
+        if spec.kind == "pdk_capacitor":
+            ordered_cands = [c for c in cand_passives if c.key.nets == device.nets]
+            if not ordered_cands:
+                problems.append(
+                    f"{device.name} ({device.describe()}) has plates in the "
+                    f"opposite order from "
+                    f"{', '.join(sorted(c.path for c in cand_passives))}"
+                )
+                continue
+        else:
+            ordered_cands = cand_passives
+        width_nm, length_nm = size
+        sized = [
+            c
+            for c in ordered_cands
+            if (c.key.width_nm, c.key.length_nm) == (width_nm, length_nm)
+        ]
+        if not sized:
+            expected_sizes = ", ".join(
+                _size(w, l)
+                for w, l in sorted(
+                    {(c.key.width_nm, c.key.length_nm) for c in ordered_cands}
+                )
+            )
+            problems.append(
+                f"{device.name} ({device.describe()}, {_size(width_nm, length_nm)}) "
+                f"matches no candidate's size (schematic has {expected_sizes})"
+            )
+            continue
+        pool_cards[sized[0].key].append(device.name)
+
+    dealt: dict[str, list[str]] = {}
+    for key, members in pools.items():
+        ordered_members = sorted(members, key=lambda m: m.path)
+        expected = sum(m.multiplier for m in ordered_members)
+        instances = pool_cards.get(key, [])
+        if len(instances) != expected:
+            who = ", ".join(m.path for m in ordered_members)
+            verb = "have" if len(ordered_members) > 1 else "has"
+            unit_word = "unit" if expected == 1 else "units"
+            problems.append(
+                f"{who} {verb} {expected} {unit_word} in the schematic, but "
+                f"{len(instances)} in the extracted netlist ({key.describe()})"
+            )
+            continue
+        cursor = 0
+        for member in ordered_members:
+            dealt[member.path] = instances[cursor : cursor + member.multiplier]
+            cursor += member.multiplier
+
+    for member in passive_order:
+        if member.path in dealt:
+            found += [
+                Unit(name, member.path, i, member.key.cell)
+                for i, name in enumerate(dealt[member.path])
+            ]
     if problems:
         raise PlacesError(package.top, problems)
     return found

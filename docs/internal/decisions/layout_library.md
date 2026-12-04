@@ -3543,6 +3543,15 @@ component mounted once from `<template class="chrome">` when Alpine is present,
 with every reactive property declared on the component so an enclosing host
 Alpine component shares none.
 
+**Block layout and Mask-only GDS pages fill the browser viewport through the
+same page stylesheet as the schematic view.** The standalone block pages use the
+space available for the canvas and inspector, with a 480 px minimum so short
+windows can scroll. Inline T3 Code viewers stay in document flow for content
+height measurement, and layout fragments retain their configured heights. An
+explicit `--height` gives a fixed size. *Rejected:* applying the viewport rule
+inside the fragment, where it would resize the layout tab and the Mask-only
+views embedded in verification tables.
+
 - **The data:** each structure once, with its placements, arrays included, which
   the script draws through (proposals/done/layout_in_rust.md, Decided 14).
   Geometry is in database units, and each layer's properties are values, never
@@ -4096,8 +4105,18 @@ trees and breaks static `<script>` discovery); relying on
 schematic fragments share an identical `root.id` and drop each other's events);
 forcing 480 px onto full `name_<pdk>_view` fragments (the toolbar, legend,
 inspector, and compact sidebar strip leave under 300 px for the canvas, whereas
-640 px matches the standalone layout view while keeping `name_<pdk>_gds_view` at
-480 px so verification views stay compact and cached).
+640 px matches the inline layout view while keeping `name_<pdk>_gds_view` at 480
+px so verification views stay compact and cached).
+
+**A standalone tabbed page gives the active schematic or layout drawing the
+viewport space below its tab bar.** The page stylesheet sizes a panel containing
+a single drawing whose height can adapt. The page has a 480 px minimum so short
+windows can scroll to the inspector. An explicit `--height` marks the drawing as
+fixed. In T3 Code, the sizing rule is disabled by the same theme marker as for
+the standalone drawing pages. *Rejected:* applying viewport sizing in the tab
+fragment, where it could take over a page embedding the tabs, or fixing the
+viewport for every tab, where it would move report scrolling away from the
+document.
 
 ## Golden tests
 

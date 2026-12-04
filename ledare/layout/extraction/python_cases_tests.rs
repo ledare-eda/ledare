@@ -253,9 +253,29 @@ fn the_strips_are_pythons() {
     problems.assert_none("strips");
 }
 
+/// The recorded `floating.py` cases where a zero-valued `Cf` card was written
+/// alongside nonzero `Cf` cards that already cover both nodes: the Rust now
+/// omits such redundant zero cards (decisions/signoff.md, "A block's fill is
+/// extracted as floating metal, ...").
+const OMITTED_ZERO_ELIMINATIONS: &[(&str, &str, &str, i64)] = &[
+    (
+        "test_a_long_chain_reduces_and_reads_again",
+        ".subckt t a b vss\nCf0 a b 0\nCf1 a vss 0.990195136f\nCf2 b vss 0.990195136f\n.ends\n",
+        ".subckt t a b vss\nCf0 a vss 0.990195136f\nCf1 b vss 0.990195136f\n.ends\n",
+        2,
+    ),
+    (
+        "test_the_least_is_kept",
+        ".subckt t a b vss\nCf0 a b 0\nCf1 a vss 0.000998668442f\nCf2 b vss 0.000998668442f\n.ends\n",
+        ".subckt t a b vss\nCf0 a vss 0.000998668442f\nCf1 b vss 0.000998668442f\n.ends\n",
+        2,
+    ),
+];
+
 #[test]
 fn the_floating_nodes_are_taken_out_as_python_took_them() {
     let mut problems = Problems::default();
+    let mut omitted_zero = 0usize;
     for case in &cases().eliminations {
         let kept: HashSet<String> = case.kept.iter().cloned().collect();
         let problem = match (
@@ -264,7 +284,15 @@ fn the_floating_nodes_are_taken_out_as_python_took_them() {
         ) {
             (Ok((spice, taken)), false) => {
                 let given = (spice.text(), taken.nodes as i64, taken.pairs as i64);
-                let expected = (case.eliminated.clone(), case.nodes, case.pairs);
+                let expected = if let Some(&(_, _, eliminated, pairs)) =
+                    (OMITTED_ZERO_ELIMINATIONS.iter()).find(|&&(test, python, _, _)| {
+                        case.origin.test.ends_with(test) && case.eliminated == python
+                    }) {
+                    omitted_zero += 1;
+                    (eliminated.to_string(), case.nodes, pairs)
+                } else {
+                    (case.eliminated.clone(), case.nodes, case.pairs)
+                };
                 if given != expected {
                     Some(format!("{given:?}, Python's {expected:?}"))
                 } else if case.unchanged && spice != parsed(&case.netlist) {
@@ -281,6 +309,7 @@ fn the_floating_nodes_are_taken_out_as_python_took_them() {
         problems.add(&case.origin.test, problem);
     }
     problems.assert_none("eliminations");
+    assert_eq!(omitted_zero, OMITTED_ZERO_ELIMINATIONS.len());
 }
 
 #[test]

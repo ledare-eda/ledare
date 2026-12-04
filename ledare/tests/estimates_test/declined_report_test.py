@@ -42,7 +42,8 @@ class DeclinedReportTest(unittest.TestCase):
         self.assertEqual(chosen.own_percent_um, 0)
         self.assertEqual(list(chosen.tests), ["test_spread"])
         self.assertEqual(
-            reading.resting(chosen), "without Ledare's estimated resistor mismatch"
+            reading.resting(chosen),
+            "without the PDK package's estimated resistor mismatch",
         )
         (sentence,) = reading.describe_chosen(
             self.report, {"estimated_resistor_mismatch": "why"}
@@ -50,9 +51,9 @@ class DeclinedReportTest(unittest.TestCase):
         self.assertEqual(
             sentence,
             "On gf180mcuD, the Monte Carlo tests' samples leave `poly_high` at "
-            "nominal, declining Ledare's estimated resistor mismatch, 3.47 % µm "
-            "(another PDK's figure: SKY130's res_high_po and res_xhigh_po): spread. "
-            "Its exceptions file declines it: why.",
+            "nominal, declining the PDK package's estimated resistor mismatch, "
+            "3.47 % µm (another PDK's figure: SKY130's res_high_po and "
+            "res_xhigh_po): spread. Its exceptions file declines it: why.",
         )
 
 

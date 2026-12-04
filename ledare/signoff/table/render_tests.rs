@@ -24,7 +24,7 @@ fn line(check: &str, basis: Basis, rating: Rating, resting: &str, result: &str, 
         basis: basis.into(),
         rating: rating.into(),
         resting: resting.to_string(),
-        rests_on_figure: resting.contains("against Ledare's"),
+        rests_on_figure: resting.contains("against the PDK package's"),
         result: result.to_string(),
         by: by.to_string(),
         ..Default::default()
@@ -141,7 +141,7 @@ fn not_ok_in_rules_and_not_followed_in_guidelines() {
                 "Matched pair size",
                 Basis::GUIDELINE,
                 Rating::NOT_FOLLOWED,
-                "non-minimum size against Ledare's rough estimate",
+                "non-minimum size against the PDK package's rough estimate",
                 "y",
                 "z",
             )],
@@ -150,7 +150,7 @@ fn not_ok_in_rules_and_not_followed_in_guidelines() {
     .expect("rendered");
     assert!(text.contains("| Matching: Not OK | "));
     assert!(text.contains(
-        "| Matched pair size: Not followed, non-minimum size against Ledare's rough estimate | "
+        "| Matched pair size: Not followed, non-minimum size against the PDK package's rough estimate | "
     ));
     assert!(text.contains(&format!("{INTRO}\n\n{ESTIMATES_INTRO}\n")));
     assert!(text.contains("is not the foundry's sign-off;"));
@@ -218,4 +218,120 @@ fn what_it_refuses() {
     without_intro.introduction = vec!["First.".into(), "Second.".into()];
     let rendered = render(&without_intro).expect("rendered");
     assert!(rendered.contains("\n\nFirst.\n\nSecond.\n"));
+}
+
+/// Unimplemented checks declared by the PDK render in a single closed
+/// `<details>` block at the end of the Markdown table, grouped by PDK, and
+/// omitted altogether when no process has unimplemented entries.
+#[test]
+fn unimplemented_entries_render_in_closed_details_at_bottom() {
+    use signoff_table_rust_proto::ledare::signoff::table::UnimplementedEntry;
+
+    let mut tbl = table(vec![part(
+        Basis::RULE,
+        "1 OK",
+        vec![line("LVS", Basis::RULE, Rating::OK, "", "Match", "netgen")],
+    )]);
+    let plain = render(&tbl).expect("plain");
+    assert!(!plain.contains("<details>"), "{plain}");
+
+    tbl.processes[0].unimplemented = vec![
+        UnimplementedEntry {
+            key: "aging".to_string(),
+            check: "Aging".to_string(),
+            reason: "The foundry publishes no aging model".to_string(),
+            ..Default::default()
+        },
+        UnimplementedEntry {
+            key: "self_heating".to_string(),
+            check: "Self-heating".to_string(),
+            reason: "No thermal\n  resistances".to_string(),
+            ..Default::default()
+        },
+    ];
+    let with_details = render(&tbl).expect("with details");
+    let expected_suffix = "\n<details>\n<summary>Unchecked by the PDK</summary>\n\n\
+        ### sky130A\n\n\
+        - **Aging**: The foundry publishes no aging model\n\
+        - **Self-heating**: No thermal resistances\n\n\
+        </details>\n";
+    assert!(
+        with_details.ends_with(expected_suffix),
+        "unexpected suffix:\n{with_details}"
+    );
+    assert!(
+        !with_details.contains("| Aging:"),
+        "unimplemented entry must not appear as a table row:\n{with_details}"
+    );
+}
+
+/// HTML tags in an unimplemented entry's title or reason (such as a literal
+/// `</details>`) are escaped so they cannot close the disclosure block early.
+#[test]
+fn unimplemented_disclosure_escapes_html_in_titles_and_reasons() {
+    use signoff_table_rust_proto::ledare::signoff::table::UnimplementedEntry;
+
+    let mut tbl = table(vec![part(
+        Basis::RULE,
+        "1 OK",
+        vec![line("LVS", Basis::RULE, Rating::OK, "", "Match", "netgen")],
+    )]);
+    tbl.processes[0].unimplemented = vec![UnimplementedEntry {
+        key: "custom_check".to_string(),
+        check: "Title & <details>".to_string(),
+        reason: "A </details> tag & <script>alert(1)</script> stay literal".to_string(),
+        ..Default::default()
+    }];
+    let rendered = render(&tbl).expect("rendered");
+    assert!(
+        rendered.contains(
+            "- **Title &amp; &lt;details&gt;**: A &lt;/details&gt; tag &amp; \
+             &lt;script&gt;alert(1)&lt;/script&gt; stay literal\n"
+        ),
+        "unexpected rendered disclosure:\n{rendered}"
+    );
+    assert_eq!(
+        rendered.matches("</details>").count(),
+        1,
+        "raw </details> must appear only once at the end:\n{rendered}"
+    );
+    assert!(rendered.ends_with("\n</details>\n"), "{rendered}");
+}
+
+/// Markdown in an unimplemented entry's title or reason renders as written:
+/// no code span shows an entity, and no link, emphasis or strikethrough
+/// forms. An underscore inside a word stays bare, so the bundled reasons'
+/// text is unchanged.
+#[test]
+fn unimplemented_disclosure_keeps_markdown_literal() {
+    use crate::render::disclosure_text;
+    use signoff_table_rust_proto::ledare::signoff::table::UnimplementedEntry;
+
+    let mut tbl = table(vec![part(
+        Basis::RULE,
+        "1 OK",
+        vec![line("LVS", Basis::RULE, Rating::OK, "", "Match", "netgen")],
+    )]);
+    tbl.processes[0].unimplemented = vec![UnimplementedEntry {
+        key: "custom_check".to_string(),
+        check: "*Self* heating".to_string(),
+        reason: "Deck lacks `<limit>` | see [notes](https://example.com)".to_string(),
+        ..Default::default()
+    }];
+    let rendered = render(&tbl).expect("rendered");
+    assert!(
+        rendered.contains(
+            "- **\\*Self\\* heating**: Deck lacks \\`&lt;limit&gt;\\` | see \
+             \\[notes\\](https://example.com)\n"
+        ),
+        "unexpected rendered disclosure:\n{rendered}"
+    );
+    assert_eq!(
+        disclosure_text("_a_ ~~b~~ c\\d known_issues x_ _y"),
+        "\\_a\\_ \\~\\~b\\~\\~ c\\\\d known_issues x\\_ \\_y"
+    );
+    let bundled = "SkyWater publishes no guideline on butted taps: its latch-up rules \
+                   beyond the tap distance are under NDA (known_issues, \"Latchup and soft \
+                   design rules\")";
+    assert_eq!(disclosure_text(bundled), bundled);
 }

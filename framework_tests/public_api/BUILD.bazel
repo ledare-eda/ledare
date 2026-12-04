@@ -14,6 +14,9 @@ load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_verification")
 load("//ledare/layout/golden:spdx.bzl", "golden_spdx_header")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
+load("//ledare/toolbox/extraction:defs.bzl", "magic_extraction")
+load("//ledare/toolbox/fill:defs.bzl", "pdk_fill")
+load("//ledare/toolbox/lvs:defs.bzl", "netgen_lvs")
 load(
     "//ledare/toolbox/signoff:tools.bzl",
     "channel_pool",
@@ -178,12 +181,33 @@ channel_pool(
     testonly = True,
 )
 
+# Exercises public visibility of the layout toolbox macros from outside
+# `//ledare:internal` while internal binaries (`extract_program`,
+# `lvs_program`, `fill_program`, `fill_mirrored_program`) remain internal.
+magic_extraction(
+    name = "public_magic_extraction",
+    testonly = True,
+)
+
+netgen_lvs(
+    name = "public_netgen_lvs",
+    testonly = True,
+)
+
+pdk_fill(
+    name = "public_pdk_fill",
+    testonly = True,
+)
+
 build_test(
     name = "toolbox_signoff_public_api_test",
     targets = [
         ":public_channel_pool",
         ":public_drc_tool",
         ":public_electromigration_pool",
+        ":public_magic_extraction",
+        ":public_netgen_lvs",
+        ":public_pdk_fill",
         ":public_signoff_tool",
     ],
 )

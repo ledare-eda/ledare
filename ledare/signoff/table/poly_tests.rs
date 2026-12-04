@@ -170,12 +170,13 @@ fn the_narrowest_width_against_ledare_s_estimates() {
     assert!(line.result.contains("Accepts `vdd`"), "{}", line.result);
     assert_eq!(
         line.resting,
-        "the width against Ledare's rough estimate; the drop against Ledare's rough estimate"
+        "the width against the PDK package's rough estimate; the drop against the PDK package's \
+         rough estimate"
     );
     assert!(
         line.by.contains(
-            "Ledare's rough estimate, from the same PDK's figure, GF180MCU's MP.9, as it gives \
-             no width; Ledare's rough estimate, from a rule of thumb"
+            "The PDK package's rough estimate, from the same PDK's figure, GF180MCU's MP.9, as it \
+             gives no width; the PDK package's rough estimate, from a rule of thumb"
         ),
         "{}",
         line.by
@@ -231,15 +232,14 @@ fn the_block_s_own_drop() {
     );
     assert!(
         line.result.contains(
-            "Its exceptions file gives 3 mV in place of Ledare's rough estimate, 1 mV: why"
+            "Its exceptions file gives 3 mV in place of the PDK package's rough estimate, 1 mV: why"
         ),
         "{}",
         line.result
     );
-    assert!(
-        line.resting
-            .contains("the drop against the block's own figure, in place of Ledare's estimate")
-    );
+    assert!(line.resting.contains(
+        "the drop against the block's own figure, in place of the PDK package's estimate"
+    ));
     assert_eq!(problems(&line), Vec::<String>::new());
 }
 
@@ -631,7 +631,8 @@ fn twice_an_estimate_and_a_nan_figure() {
     );
     assert!(
         line.resting.ends_with(
-            "the drop against Ledare's rough estimate; the drop against Ledare's estimate"
+            "the drop against the PDK package's rough estimate; the drop against the PDK \
+             package's estimate"
         ),
         "{}",
         line.resting

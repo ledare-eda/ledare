@@ -17,12 +17,13 @@ use std::process::ExitCode;
 use buffa::Message;
 use pdk_rust_proto::ledare::Pdk;
 
-const USAGE: &str = "usage: validate_pdk_name --descriptor=<pdk.binpb> --pdk-name=<name> --target=<label> --out=<stamp>";
+const USAGE: &str = "usage: validate_pdk_name --descriptor=<pdk.binpb> --pdk-name=<name> --target=<label> [--estimate-file=<path> ...] --out=<stamp>";
 
 struct Args {
     descriptor: PathBuf,
     pdk_name: String,
     target: String,
+    estimate_files: Vec<PathBuf>,
     out: PathBuf,
 }
 
@@ -30,6 +31,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     let mut descriptor: Option<PathBuf> = None;
     let mut pdk_name: Option<String> = None;
     let mut target: Option<String> = None;
+    let mut estimate_files: Vec<PathBuf> = Vec::new();
     let mut out: Option<PathBuf> = None;
 
     for arg in args {
@@ -48,6 +50,11 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
                 return Err(format!("--target must not be empty\n{USAGE}"));
             }
             target = Some(value.to_string());
+        } else if let Some(value) = arg.strip_prefix("--estimate-file=") {
+            if value.is_empty() {
+                return Err(format!("--estimate-file must not be empty\n{USAGE}"));
+            }
+            estimate_files.push(PathBuf::from(value));
         } else if let Some(value) = arg.strip_prefix("--out=") {
             if value.is_empty() {
                 return Err(format!("--out must not be empty\n{USAGE}"));
@@ -74,6 +81,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         descriptor,
         pdk_name,
         target,
+        estimate_files,
         out,
     })
 }
@@ -83,7 +91,8 @@ fn is_valid_pdk_name(name: &str) -> bool {
     let Some(first) = bytes.next() else {
         return false;
     };
-    first.is_ascii_alphabetic() && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    first.is_ascii_alphabetic()
+        && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
 fn run(args: &[String], stderr: &mut dyn Write) -> i32 {
@@ -98,7 +107,7 @@ fn run(args: &[String], stderr: &mut dyn Write) -> i32 {
     if !is_valid_pdk_name(&parsed.pdk_name) {
         let _ = writeln!(
             stderr,
-            "{}: pdk_name {:?} must match [A-Za-z][A-Za-z0-9_]*",
+            "{}: pdk_name {:?} must match [A-Za-z][A-Za-z0-9_-]*",
             parsed.target, parsed.pdk_name
         );
         return 1;
@@ -140,6 +149,30 @@ fn run(args: &[String], stderr: &mut dyn Write) -> i32 {
             pdk.name
         );
         return 1;
+    }
+
+    for estimate_file in &parsed.estimate_files {
+        match fs::metadata(estimate_file) {
+            Ok(meta) if meta.is_file() => {}
+            Ok(_) => {
+                let _ = writeln!(
+                    stderr,
+                    "{}: estimate file {} is not a regular file",
+                    parsed.target,
+                    estimate_file.display()
+                );
+                return 1;
+            }
+            Err(error) => {
+                let _ = writeln!(
+                    stderr,
+                    "{}: estimate file {}: {error}",
+                    parsed.target,
+                    estimate_file.display()
+                );
+                return 1;
+            }
+        }
     }
 
     if let Err(error) = fs::write(&parsed.out, b"") {
@@ -243,9 +276,35 @@ mod tests {
     }
 
     #[test]
+    fn accepts_hyphenated_name() {
+        let dir = TempDir::new("hyphen");
+        let desc = dir.0.join("ihp-sg13g2.binpb");
+        let out = dir.0.join("ihp-sg13g2.validated");
+        let msg = Pdk {
+            name: "ihp-sg13g2".to_string(),
+            ..Default::default()
+        };
+        fs::write(&desc, msg.encode_to_vec()).expect("write descriptor");
+
+        let mut stderr = Vec::new();
+        let code = run(
+            &[
+                format!("--descriptor={}", desc.display()),
+                "--pdk-name=ihp-sg13g2".to_string(),
+                "--target=//pdks/ihp-sg13g2:ihp-sg13g2".to_string(),
+                format!("--out={}", out.display()),
+            ],
+            &mut stderr,
+        );
+        assert_eq!(code, 0, "{}", String::from_utf8_lossy(&stderr));
+        assert!(out.exists());
+        assert!(stderr.is_empty());
+    }
+
+    #[test]
     fn rejects_invalid_pdk_names() {
         let dir = TempDir::new("invalid_name");
-        for bad in [".", "..", "a/b", "1pdk", "bad-pdk", " toy1A"] {
+        for bad in [".", "..", "a/b", "1pdk", "-bad", "a|b", " toy1A"] {
             let desc = dir.0.join("toy.binpb");
             let out = dir.0.join("toy.validated");
             let msg = Pdk {
@@ -268,9 +327,55 @@ mod tests {
             assert!(!out.exists(), "bad={bad:?} must not write stamp");
             let printed = String::from_utf8(stderr).expect("utf-8");
             assert!(
-                printed.contains("must match [A-Za-z][A-Za-z0-9_]*"),
+                printed.contains("must match [A-Za-z][A-Za-z0-9_-]*"),
                 "bad={bad:?}, stderr={printed}"
             );
         }
+    }
+
+    #[test]
+    fn validates_estimate_files_exist() {
+        let dir = TempDir::new("est_files");
+        let desc = dir.0.join("toy.binpb");
+        let est = dir.0.join("est_read.binpb");
+        let absent = dir.0.join("absent.binpb");
+        let out = dir.0.join("toy.validated");
+        let msg = Pdk {
+            name: "toy1A".to_string(),
+            ..Default::default()
+        };
+        fs::write(&desc, msg.encode_to_vec()).expect("write descriptor");
+        fs::write(&est, b"").expect("write estimate");
+
+        let mut stderr = Vec::new();
+        let code = run(
+            &[
+                format!("--descriptor={}", desc.display()),
+                "--pdk-name=toy1A".to_string(),
+                "--target=//pdks/toy1A:toy1A".to_string(),
+                format!("--estimate-file={}", est.display()),
+                format!("--out={}", out.display()),
+            ],
+            &mut stderr,
+        );
+        assert_eq!(code, 0, "{}", String::from_utf8_lossy(&stderr));
+        assert!(out.exists());
+
+        let out_missing = dir.0.join("toy_missing.validated");
+        let mut stderr = Vec::new();
+        let code = run(
+            &[
+                format!("--descriptor={}", desc.display()),
+                "--pdk-name=toy1A".to_string(),
+                "--target=//pdks/toy1A:toy1A".to_string(),
+                format!("--estimate-file={}", absent.display()),
+                format!("--out={}", out_missing.display()),
+            ],
+            &mut stderr,
+        );
+        assert_eq!(code, 1);
+        assert!(!out_missing.exists());
+        let printed = String::from_utf8(stderr).expect("utf-8");
+        assert!(printed.contains("absent.binpb"), "{printed}");
     }
 }

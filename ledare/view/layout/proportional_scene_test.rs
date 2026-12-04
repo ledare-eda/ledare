@@ -312,7 +312,7 @@ fn proportional_mode_uses_exact_placed_poly_diff_runs_and_multicut_vias() {
         true,
         &layout_view::html::Options {
             id: Some("rv-exact".to_owned()),
-            height: 540,
+            height: Some(540),
         },
     )
     .expect("exact proportional render succeeds");

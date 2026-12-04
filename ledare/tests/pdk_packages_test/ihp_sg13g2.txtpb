@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/pdk/pdk.proto
+# proto-message: ledare.Pdk
+#
+# Minimal fixture PDK descriptor with a hyphenated name (`ihp-sg13g2`),
+# exercising `ledare_pdk`, `validate_pdk_name`, `exceptions_extract`,
+# schematic elaboration, and the sign-off table/view end-to-end.
+
+name: "ihp-sg13g2"
+family: "ihp-sg13"
+grid_nm: 5
+
+device_classes {
+  name: "core"
+  description: "1.2 V core devices"
+  nominal_supply { value: 1.2 unit: "V" }
+  nmos { cell: "sg13_lv_nmos" min_length_nm: 130 min_finger_width_nm: 150 }
+  pmos { cell: "sg13_lv_pmos" min_length_nm: 130 min_finger_width_nm: 150 }
+}

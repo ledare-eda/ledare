@@ -11,7 +11,6 @@ load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "gds_test", "layout_action_test")
 load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_exceptions", "ledare_layout_edit", "ledare_variant", "ledare_verification", "rules_for_tests")
-load("//ledare:listing.bzl", "ESTIMATES", "ESTIMATE_READERS")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare:spec_check_test.bzl", "spec_runner_report_test", "spec_runner_simulations_test", "spec_simulations_test")
@@ -21,10 +20,10 @@ load("//ledare/spec:simulation.bzl", "spec_pool", "symmetry_pool")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
 load("//ledare/tests:fixtures.bzl", "fixture_block", "fixture_variant")
 load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
-load("//ledare/tests:pdks.bzl", "PDKS", "PDK_ESTIMATES", "PDK_TARGETS", "pdk_answers_target", "pdk_estimate")
+load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS", "pdk_answers_target", "pdk_estimate")
 load("//ledare/tests/estimates_test:pool_estimates.bzl", "pool_actions_test")
 load("//LICENSES:lint.bzl", "license_check")
-load(":known_failure_test.bzl", "fails_to_build_test", "violations")
+load(":known_failure_test.bzl", "fails_to_build_test", "signoff_fault_test", "violations")
 load(":symmetry_estimates.bzl", "symmetry_estimates_tests")
 
 package(
@@ -351,6 +350,39 @@ ledare_block(
     deps = ["//ledare/tests:pdk_parameters_py_pb2"],
 )
 
+# Each report that the reports' test reads by its path, a run of its block's
+# sign-off reports, alone.
+[
+    rules_for_tests.signoff_report(
+        name = "%s_%s_report" % (prefix, family),
+        testonly = True,
+        family = family,
+        reports = ":%s_signoff_reports" % prefix,
+        tags = ["manual"],
+    )
+    for prefix, families in (
+        (
+            "mismatched_gf180mcuD",
+            (
+                "drc",
+                "electromigration",
+                "resistor_currents",
+                "signoff",
+                "voltages",
+            ),
+        ),
+        (
+            "unfinished_gf180mcuD",
+            ("drc", "signoff"),
+        ),
+        (
+            "unfinished_sky130A",
+            ("drc", "signoff"),
+        ),
+    )
+    for family in families
+]
+
 # The tests of the block's checks, on the reports that its actions wrote,
 # which no listing reaches: each passes by what the block lists, and fails
 # on a listed shortfall that no longer falls short and on one that falls
@@ -367,41 +399,34 @@ py_test(
     size = "small",
     srcs = ["reports_test.py"],
     args = [
-        "--drc=$(rlocationpath :mismatched_gf180mcuD_drc_report.binpb)",
-        "--drc-signoff=$(rlocationpath :mismatched_gf180mcuD_signoff_report.binpb)",
+        "--drc=$(rlocationpath :mismatched_gf180mcuD_drc_report)",
+        "--drc-signoff=$(rlocationpath :mismatched_gf180mcuD_signoff_report)",
         "--symmetry=$(rlocationpath :mismatched_gf180mcuD_symmetry_report)",
         "--matching=$(rlocationpath :mismatched_gf180mcuD_matching_report)",
         "--electromigration=$(rlocationpath :mismatched_gf180mcuD_electromigration_report)",
         "--voltages=$(rlocationpath :mismatched_gf180mcuD_voltages_report)",
         "--resistor_currents=$(rlocationpath :mismatched_gf180mcuD_resistor_currents_report)",
-        "--preferred_resistor_currents=$(rlocationpath :mismatched_gf180mcuD_preferred_resistor_currents_report)",
-        "--high_voltage_wells=$(rlocationpath :mismatched_gf180mcuD_high_voltage_wells_report)",
-        "--unfinished-drc=gf180mcuD=$(rlocationpath :unfinished_gf180mcuD_drc_report.binpb)",
-        "--unfinished-drc=sky130A=$(rlocationpath :unfinished_sky130A_drc_report.binpb)",
-        "--unfinished-signoff=gf180mcuD=$(rlocationpath :unfinished_gf180mcuD_signoff_report.binpb)",
-        "--unfinished-signoff=sky130A=$(rlocationpath :unfinished_sky130A_signoff_report.binpb)",
+        "--unfinished-drc=gf180mcuD=$(rlocationpath :unfinished_gf180mcuD_drc_report)",
+        "--unfinished-drc=sky130A=$(rlocationpath :unfinished_sky130A_drc_report)",
+        "--unfinished-signoff=gf180mcuD=$(rlocationpath :unfinished_gf180mcuD_signoff_report)",
+        "--unfinished-signoff=sky130A=$(rlocationpath :unfinished_sky130A_signoff_report)",
         "--unfinished-postlayout=gf180mcuD=$(rlocationpaths :unfinished_gf180mcuD_postlayout_report)",
         "--unfinished-postlayout=sky130A=$(rlocationpaths :unfinished_sky130A_postlayout_report)",
     ],
     data = [
         ":mismatched_gf180mcuD_drc_report",
-        ":mismatched_gf180mcuD_drc_report.binpb",
         ":mismatched_gf180mcuD_electromigration_report",
-        ":mismatched_gf180mcuD_high_voltage_wells_report",
         ":mismatched_gf180mcuD_matching_report",
-        ":mismatched_gf180mcuD_preferred_resistor_currents_report",
         ":mismatched_gf180mcuD_resistor_currents_report",
-        ":mismatched_gf180mcuD_signoff_report.binpb",
+        ":mismatched_gf180mcuD_signoff_report",
         ":mismatched_gf180mcuD_symmetry_report",
         ":mismatched_gf180mcuD_voltages_report",
         ":unfinished_gf180mcuD_drc_report",
-        ":unfinished_gf180mcuD_drc_report.binpb",
         ":unfinished_gf180mcuD_postlayout_report",
-        ":unfinished_gf180mcuD_signoff_report.binpb",
+        ":unfinished_gf180mcuD_signoff_report",
         ":unfinished_sky130A_drc_report",
-        ":unfinished_sky130A_drc_report.binpb",
         ":unfinished_sky130A_postlayout_report",
-        ":unfinished_sky130A_signoff_report.binpb",
+        ":unfinished_sky130A_signoff_report",
     ],
     python_version = PYTHON_VERSION,
     # None of the block's code: the tests read the reports alone, and DRC's
@@ -988,7 +1013,7 @@ layout_action_test(
         "--files": "ledare/tests/known_failure_test/unfinished_gf180mcuD_drc_report_run_files",
         "--report": "ledare/tests/known_failure_test/unfinished_gf180mcuD_drc_report_run.binpb",
     },
-    target_under_test = ":unfinished_gf180mcuD_drc_report",
+    target_under_test = ":unfinished_gf180mcuD_signoff_reports",
     unread = ["ledare/tests/known_failure_test/unfinished_gf180mcuD_cells.binpb"],
 )
 
@@ -1010,7 +1035,7 @@ layout_action_test(
         "--drc": "ledare/tests/known_failure_test/unfinished_gf180mcuD_drc_report.binpb",
         "--files": "ledare/tests/known_failure_test/unfinished_gf180mcuD_drc_files",
     },
-    target_under_test = ":unfinished_gf180mcuD_drc_report",
+    target_under_test = ":unfinished_gf180mcuD_signoff_reports",
     unread = ["ledare/tests/known_failure_test/unfinished_gf180mcuD.gds"],
 )
 
@@ -1023,49 +1048,87 @@ layout_action_test(
 check_arguments_test(
     name = "unfinished_drc_arguments_test",
     arguments = [
-        "drc",
+        "--entry=drc",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_gf180mcuD_drc_report.binpb"),
-        "--pdk-manifest=$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].runfiles_manifest,
         ("--files=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_gf180mcuD_drc_files"),
-        ("--signoff-report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_gf180mcuD_signoff_report.binpb"),
+        "--config=$(rlocationpath //third_party/drc/gf180mcuD:decks)",
         ("--listed=drc|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/gf180mcuD/drc.binpb"),
-        ("--listed=antenna|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/gf180mcuD/antenna.binpb"),
         ("--listed-guidelines=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/gf180mcuD/guidelines.binpb"),
+        ("--signoff-report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_gf180mcuD_signoff_report.binpb"),
+        "--entry=antenna",
+        ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_gf180mcuD_drc_report.binpb"),
+        ("--files=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_gf180mcuD_drc_files"),
+        "--config=$(rlocationpath //third_party/drc/gf180mcuD:decks)",
+        ("--listed=antenna|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/gf180mcuD/antenna.binpb"),
     ],
-    data = [PDK_TARGETS["gf180mcuD"].runfiles_manifest],
+    data = [
+        PDK_TARGETS["gf180mcuD"].list,
+        PDK_TARGETS["gf180mcuD"].runfiles_manifest,
+        "//third_party/drc/gf180mcuD:decks",
+    ],
+    entries = [
+        "drc",
+        "antenna",
+    ],
     files = [
+        "--config",
         "--files",
         "--listed",
         "--listed-guidelines",
+        "--pdk-list",
         "--pdk-manifest",
         "--report",
         "--signoff-report",
     ],
-    target_under_test = ":unfinished_gf180mcuD_drc_arguments",
+    global_arguments = [
+        "--pdk-list=$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].list,
+        "--block=//ledare/tests/known_failure_test:unfinished",
+        "--pdk-manifest=$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].runfiles_manifest,
+    ],
+    target_under_test = ":unfinished_gf180mcuD_signoff_arguments",
 )
 
 check_arguments_test(
     name = "unfinished_sky130A_drc_arguments_test",
     arguments = [
-        "drc",
+        "--entry=drc",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_sky130A_drc_report.binpb"),
-        "--pdk-manifest=$(rlocationpath %s)" % PDK_TARGETS["sky130A"].runfiles_manifest,
         ("--files=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_sky130A_drc_files"),
-        ("--signoff-report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_sky130A_signoff_report.binpb"),
+        "--config=$(rlocationpath //third_party/drc/sky130A:decks)",
         ("--listed=drc|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/sky130A/drc.binpb"),
-        ("--listed=antenna|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/sky130A/antenna.binpb"),
         ("--listed-guidelines=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/sky130A/guidelines.binpb"),
+        ("--signoff-report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_sky130A_signoff_report.binpb"),
+        "--entry=antenna",
+        ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_sky130A_drc_report.binpb"),
+        ("--files=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_sky130A_drc_files"),
+        "--config=$(rlocationpath //third_party/drc/sky130A:decks)",
+        ("--listed=antenna|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/sky130A/antenna.binpb"),
     ],
-    data = [PDK_TARGETS["sky130A"].runfiles_manifest],
+    data = [
+        PDK_TARGETS["sky130A"].list,
+        PDK_TARGETS["sky130A"].runfiles_manifest,
+        "//third_party/drc/sky130A:decks",
+    ],
+    entries = [
+        "drc",
+        "antenna",
+    ],
     files = [
+        "--config",
         "--files",
         "--listed",
         "--listed-guidelines",
+        "--pdk-list",
         "--pdk-manifest",
         "--report",
         "--signoff-report",
     ],
-    target_under_test = ":unfinished_sky130A_drc_arguments",
+    global_arguments = [
+        "--pdk-list=$(rlocationpath %s)" % PDK_TARGETS["sky130A"].list,
+        "--block=//ledare/tests/known_failure_test:unfinished",
+        "--pdk-manifest=$(rlocationpath %s)" % PDK_TARGETS["sky130A"].runfiles_manifest,
+    ],
+    target_under_test = ":unfinished_sky130A_signoff_arguments",
 )
 
 # The spec test's after layout: the check's reports, and the target's
@@ -1105,24 +1168,25 @@ check_arguments_test(
 # which the table's binary reads, the spec's before layout first and after
 # it last, each compiled to binary by the arguments' rule, DRC's with its
 # files, the layout's circuit, and the extracted exception and guideline
-# files on that process.
+# files on that process. A report family that the PDK lists as
+# unimplemented has no run, so no report (`_UNIMPLEMENTED_CHECKS_BY_PDK`).
 _TABLE_REPORTS = [
     ("spec", "report_0.txtpb"),
-    ("drc", "drc_report.binpb"),
-    ("drc_files", "drc_files"),
     ("lvs", "lvs_report.binpb"),
-    ("signoff", "signoff_report.binpb"),
     ("matching", "matching_report.binpb"),
     ("symmetry", "symmetry_report.binpb"),
-    ("electromigration", "electromigration_report.binpb"),
-    ("voltages", "voltages_report.binpb"),
-    ("resistor_currents", "resistor_currents_report.binpb"),
-    ("preferred_resistor_currents", "preferred_resistor_currents_report.binpb"),
-    ("high_voltage_wells", "high_voltage_wells_report.binpb"),
-    ("poly_currents", "poly_currents_report.binpb"),
-    ("narrow_poly", "narrow_poly_report.binpb"),
-    ("hot_carriers", "hot_carriers_report.binpb"),
     ("diode_bias", "diode_bias_report.binpb"),
+    ("drc", "drc_report.binpb"),
+    ("drc_files", "drc_files"),
+    ("electromigration", "electromigration_report.binpb"),
+    ("high_voltage_wells", "high_voltage_wells_report.binpb"),
+    ("hot_carriers", "hot_carriers_report.binpb"),
+    ("narrow_poly", "narrow_poly_report.binpb"),
+    ("poly_currents", "poly_currents_report.binpb"),
+    ("preferred_resistor_currents", "preferred_resistor_currents_report.binpb"),
+    ("resistor_currents", "resistor_currents_report.binpb"),
+    ("signoff", "signoff_report.binpb"),
+    ("voltages", "voltages_report.binpb"),
     ("circuit", "circuit.binpb"),
     ("postlayout", "postlayout_report_0.txtpb"),
 ]
@@ -1189,21 +1253,6 @@ check_arguments_test(
         )
         for pdk in ("gf180mcuD", "sky130A")
     ] + [
-        "--estimate=%s|%s|%s|%s" % (
-            name,
-            ",".join([pdk for pdk in sorted(PDK_ESTIMATES) if name in PDK_ESTIMATES[pdk]]),
-            estimate.answers,
-            estimate.unit,
-        )
-        for name, estimate in sorted(ESTIMATES.items())
-        if estimate.fills == "signoff"
-    ] + [
-        "--estimate-reader=%s|%s" % (
-            reader,
-            ",".join(answers),
-        )
-        for reader, answers in sorted(ESTIMATE_READERS.items())
-    ] + [
         arg
         for pdk in ("gf180mcuD", "sky130A")
         for arg in [
@@ -1215,6 +1264,7 @@ check_arguments_test(
                 ("--report=%s|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_signoff_table_arguments_%s_%s_report_0.binpb") % (check, pdk, check) if check in ("spec", "postlayout") else ("--report=%s|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_%s_%s") % (check, pdk, file)
             )
             for check, file in _TABLE_REPORTS
+            if check not in _UNIMPLEMENTED_CHECKS_BY_PDK[pdk]
         ] + [
             ("--listed=%s|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/%s/%s.binpb") % (check, pdk, check)
             for check in _TABLE_CHECK_KEYS
@@ -1510,10 +1560,8 @@ check_arguments_test(
         "matching",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_report.binpb"),
         ("--listed=matching|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_exceptions_extract/gf180mcuD/matching.binpb"),
-        ("--estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_exceptions_extract/gf180mcuD/estimates_matching.binpb"),
     ],
     files = [
-        "--estimates",
         "--listed",
         "--report",
     ],
@@ -1595,24 +1643,22 @@ layout_action_test(
     },
     mnemonic = "LedareElectromigrationReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_report.binpb"},
-    target_under_test = ":mismatched_gf180mcuD_electromigration_report",
+    target_under_test = ":mismatched_gf180mcuD_signoff_reports",
 )
 
 check_arguments_test(
     name = "mismatched_electromigration_arguments_test",
     arguments = [
-        "electromigration",
+        "--entry=electromigration",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_report.binpb"),
-        "--block=//ledare/tests/known_failure_test:mismatched",
         ("--listed=electromigration|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_exceptions_extract/gf180mcuD/electromigration.binpb"),
-        ("--estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_exceptions_extract/gf180mcuD/estimates_electromigration.binpb"),
     ],
+    entries = ["electromigration"],
     files = [
-        "--estimates",
         "--listed",
         "--report",
     ],
-    target_under_test = ":mismatched_gf180mcuD_electromigration_arguments",
+    target_under_test = ":mismatched_gf180mcuD_signoff_arguments",
 )
 
 # The voltage check's report, a build action that reads the DC states'
@@ -1653,7 +1699,7 @@ layout_action_test(
     },
     mnemonic = "LedareVoltagesReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_voltages_report.binpb"},
-    target_under_test = ":mismatched_gf180mcuD_voltages_report",
+    target_under_test = ":mismatched_gf180mcuD_signoff_reports",
     unread = [
         "ledare/tests/known_failure_test/mismatched_exceptions_extract/gf180mcuD/transient_figures.binpb",
     ],
@@ -1698,26 +1744,28 @@ layout_action_test(
     },
     mnemonic = "LedareDiodeBiasReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_diode_bias_report.binpb"},
-    target_under_test = ":mismatched_gf180mcuD_diode_bias_report",
+    target_under_test = ":mismatched_gf180mcuD_signoff_reports",
 )
 
 check_arguments_test(
     name = "mismatched_voltages_arguments_test",
     arguments = [
-        "voltages",
+        "--entry=voltages",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_voltages_report.binpb"),
-        "--block=//ledare/tests/known_failure_test:mismatched",
         ("--listed=voltages|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_exceptions_extract/gf180mcuD/voltages.binpb"),
-        ("--estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_exceptions_extract/gf180mcuD/estimates_voltages.binpb"),
+        ("--estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_exceptions_extract/gf180mcuD/estimates_signoff.binpb"),
+        "--owns-estimate=estimated_forward_bias",
+        "--owns-estimate=estimated_poly_resistor_voltage",
         ("--transient-figures=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_exceptions_extract/gf180mcuD/transient_figures.binpb"),
     ],
+    entries = ["voltages"],
     files = [
         "--estimates",
         "--listed",
         "--report",
         "--transient-figures",
     ],
-    target_under_test = ":mismatched_gf180mcuD_voltages_arguments",
+    target_under_test = ":mismatched_gf180mcuD_signoff_arguments",
 )
 
 # synthetic_exceptions.txtpb, which the targets below that list shortfalls
@@ -1953,20 +2001,19 @@ rules_for_tests.block(
     deps = [":mismatched"],
 )
 
-rules_for_tests.pool_arguments(
+rules_for_tests.signoff_arguments(
     name = "mismatched_overvoltages_arguments",
     testonly = True,
     block = ":mismatched_overvoltages",
-    check = "voltages",
-    layout = ":mismatched_gf180mcuD_layout",
-    report = ":mismatched_gf180mcuD_voltages_report",
+    reports = ":mismatched_gf180mcuD_signoff_reports",
     tags = ["manual"],
 )
 
 # The reports of the checks that read the electromigration check's pool
 # beside the voltage check, build actions as the voltage check's, each with
-# its own program and mnemonic, the high-voltage wells' with the cells that
-# the layout action drew; without the target's opt-out or what it lists.
+# its own program and mnemonic; without the target's opt-out or what it
+# lists. gf180mcuD lists the high-voltage wells as unimplemented, so its
+# sign-off reports make no action of them.
 layout_action_test(
     name = "mismatched_resistor_currents_report_test",
     absent = [
@@ -2001,7 +2048,7 @@ layout_action_test(
     },
     mnemonic = "LedareResistorCurrentsReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_resistor_currents_report.binpb"},
-    target_under_test = ":mismatched_gf180mcuD_resistor_currents_report",
+    target_under_test = ":mismatched_gf180mcuD_signoff_reports",
 )
 
 # The hot carrier check's report, which reads its readings of both pools,
@@ -2041,66 +2088,38 @@ layout_action_test(
     },
     mnemonic = "LedareHotCarriersReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_hot_carriers_report.binpb"},
-    target_under_test = ":mismatched_gf180mcuD_hot_carriers_report",
-)
-
-layout_action_test(
-    name = "mismatched_high_voltage_wells_report_test",
-    absent = [
-        "--channel-results",
-        "--child",
-        "--generator",
-        "--listed",
-        "--parameters-file",
-        "--requirements-file",
-        "--simulation-manifest",
-        "--spec",
-    ],
-    arguments = [
-        "report",
-        "--pdk=gf180mcuD",
-        "--block=//ledare/tests/known_failure_test:mismatched",
-    ],
-    environment = SINGLE_CPU_ENV,
-    executable = "ledare/signoff/high_voltage_wells/high_voltage_wells_report",
-    files = [
-        "--simulation-mismatch-results=ledare/sim/sessions/solve/mismatch_results#2",
-        "--simulation-results=ledare/sim/sessions/solve/results#2",
-    ],
-    input_targets = {
-        "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
-        "--signoff": PDK_TARGETS["gf180mcuD"].signoff_binpb,
-    },
-    inputs = {
-        "--cells": "ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb",
-        "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
-        "--readings": "ledare/tests/known_failure_test/mismatched_gf180mcuD_high_voltage_wells_readings.binpb",
-    },
-    mnemonic = "LedareHighVoltageWellsReport",
-    outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_high_voltage_wells_report.binpb"},
-    target_under_test = ":mismatched_gf180mcuD_high_voltage_wells_report",
+    target_under_test = ":mismatched_gf180mcuD_signoff_reports",
 )
 
 [
     check_arguments_test(
         name = "mismatched_pool_arguments_test_" + check,
         arguments = [
-            check,
+            "--entry=" + check,
             ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_") + check + "_report.binpb",
-            "--block=//ledare/tests/known_failure_test:mismatched",
             ("--listed=%s|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_exceptions_extract/gf180mcuD/%s.binpb") % (check, check),
+        ] + ([
             # What the block takes of the estimates that the check reads,
-            # with why, its extraction's file of them.
-            ("--estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_exceptions_extract/gf180mcuD/estimates_%s.binpb") % check,
-        ],
-        files = [
-            "--estimates",
+            # with why, from the shared `estimates_signoff.binpb` file.
+            "--estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_exceptions_extract/gf180mcuD/estimates_signoff.binpb",
+        ] + [
+            "--owns-estimate=" + name
+            for name in owns
+        ] if owns else []),
+        entries = [check],
+        files = (["--estimates"] if owns else []) + [
             "--listed",
             "--report",
         ],
-        target_under_test = ":mismatched_gf180mcuD_" + check + "_arguments",
+        target_under_test = ":mismatched_gf180mcuD_signoff_arguments",
     )
-    for check in ("hot_carriers", "poly_currents")
+    for check, owns in (
+        (
+            "hot_carriers",
+            ("estimated_hot_carriers", "estimated_hot_carriers_current"),
+        ),
+        ("poly_currents", ()),
+    )
 ]
 
 # Their tests' arguments of a block that lists shortfalls, as the voltage
@@ -2133,13 +2152,11 @@ rules_for_tests.block(
     deps = [":mismatched"],
 )
 
-rules_for_tests.pool_arguments(
+rules_for_tests.signoff_arguments(
     name = "mismatched_overcurrents_in_resistors_resistor_currents_arguments",
     testonly = True,
     block = ":mismatched_overcurrents_in_resistors",
-    check = "resistor_currents",
-    layout = ":mismatched_gf180mcuD_layout",
-    report = ":mismatched_gf180mcuD_resistor_currents_report",
+    reports = ":mismatched_gf180mcuD_signoff_reports",
     tags = ["manual"],
 )
 
@@ -2171,24 +2188,22 @@ rules_for_tests.block(
     deps = [":unfinished_library"],
 )
 
-rules_for_tests.pool_arguments(
+rules_for_tests.signoff_arguments(
     name = "unfinished_unmarked_wells_high_voltage_wells_arguments",
     testonly = True,
     block = ":unfinished_unmarked_wells",
-    check = "high_voltage_wells",
-    layout = ":unfinished_sky130A_layout",
-    report = ":unfinished_sky130A_high_voltage_wells_report",
+    reports = ":unfinished_sky130A_signoff_reports",
     tags = ["manual"],
 )
 
 check_arguments_test(
     name = "overcurrents_in_resistors_arguments_test",
     arguments = [
-        "resistor_currents",
+        "--entry=resistor_currents",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_resistor_currents_report.binpb"),
-        "--block=//ledare/tests/known_failure_test:mismatched",
         ("--listed=resistor_currents|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_overcurrents_in_resistors_exceptions_extract/gf180mcuD/resistor_currents.binpb"),
     ],
+    entries = ["resistor_currents"],
     files = [
         "--listed",
         "--report",
@@ -2199,11 +2214,11 @@ check_arguments_test(
 check_arguments_test(
     name = "unmarked_wells_arguments_test",
     arguments = [
-        "high_voltage_wells",
+        "--entry=high_voltage_wells",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_sky130A_high_voltage_wells_report.binpb"),
-        "--block=//ledare/tests/known_failure_test:unfinished",
         ("--listed=high_voltage_wells|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_unmarked_wells_exceptions_extract/sky130A/high_voltage_wells.binpb"),
     ],
+    entries = ["high_voltage_wells"],
     files = [
         "--listed",
         "--report",
@@ -2214,13 +2229,15 @@ check_arguments_test(
 check_arguments_test(
     name = "overvoltages_arguments_test",
     arguments = [
-        "voltages",
+        "--entry=voltages",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_voltages_report.binpb"),
-        "--block=//ledare/tests/known_failure_test:mismatched",
         ("--listed=voltages|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_overvoltages_exceptions_extract/gf180mcuD/voltages.binpb"),
-        ("--estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_overvoltages_exceptions_extract/gf180mcuD/estimates_voltages.binpb"),
+        ("--estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_overvoltages_exceptions_extract/gf180mcuD/estimates_signoff.binpb"),
+        "--owns-estimate=estimated_forward_bias",
+        "--owns-estimate=estimated_poly_resistor_voltage",
         ("--transient-figures=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_overvoltages_exceptions_extract/gf180mcuD/transient_figures.binpb"),
     ],
+    entries = ["voltages"],
     files = [
         "--estimates",
         "--listed",
@@ -2264,44 +2281,40 @@ rules_for_tests.block(
     deps = [":mismatched"],
 )
 
-rules_for_tests.pool_arguments(
+rules_for_tests.signoff_arguments(
     name = "mismatched_overcurrents_arguments",
     testonly = True,
     block = ":mismatched_overcurrents",
-    check = "electromigration",
-    layout = ":mismatched_gf180mcuD_layout",
-    report = ":mismatched_gf180mcuD_electromigration_report",
+    reports = ":mismatched_gf180mcuD_signoff_reports",
     tags = ["manual"],
 )
 
 check_arguments_test(
     name = "overcurrents_arguments_test",
     arguments = [
-        "electromigration",
+        "--entry=electromigration",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_report.binpb"),
-        "--block=//ledare/tests/known_failure_test:mismatched",
         ("--listed=electromigration|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_overcurrents_exceptions_extract/gf180mcuD/electromigration.binpb"),
-        ("--estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_overcurrents_exceptions_extract/gf180mcuD/estimates_electromigration.binpb"),
     ],
+    entries = ["electromigration"],
     files = [
-        "--estimates",
         "--listed",
         "--report",
     ],
     target_under_test = ":mismatched_overcurrents_arguments",
 )
 
-# And the report of that block, whose listing reaches no action: its
-# action is the mismatched block's own, the same arguments and files.
-rules_for_tests.pool_report(
-    name = "mismatched_overcurrents_report",
+# And the report of that block, a run of its sign-off reports, whose
+# listing reaches no action: its action reads what the mismatched block's
+# own reads, the same arguments and files.
+rules_for_tests.signoff_reports(
+    name = "mismatched_overcurrents_signoff_reports",
     testonly = True,
-    answers = ":mismatched_gf180mcuD_electromigration_answers",
     block = ":mismatched_overcurrents",
-    check = "electromigration",
     layout = ":mismatched_gf180mcuD_layout",
+    pool_answers = ":mismatched_gf180mcuD_pool_answers",
+    prefix = "mismatched_overcurrents",
     readings = ":mismatched_gf180mcuD_electromigration_readings",
-    runner = "//ledare/signoff/electromigration:electromigration_report",
     tags = ["manual"],
 )
 
@@ -2338,8 +2351,39 @@ layout_action_test(
         "--readings": "ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_readings.binpb",
     },
     mnemonic = "LedareElectromigrationReport",
-    outputs = {"--report": "ledare/tests/known_failure_test/mismatched_overcurrents_report.binpb"},
-    target_under_test = ":mismatched_overcurrents_report",
+    outputs = {"--report": "ledare/tests/known_failure_test/mismatched_overcurrents_electromigration_report.binpb"},
+    target_under_test = ":mismatched_overcurrents_signoff_reports",
+)
+
+# A fault that the sign-off reports' rule finds in one run fails that run's
+# outputs alone, from an action that fails with the rule's message, in place of
+# the target's analysis: the block's sign-off reports given no answers of the
+# pool's programs, which every pool check but the electromigration check reads,
+# declare each of the six runs of those that gf180mcuD's list answers by a tool
+# from an action that fails, and DRC's, the sign-off checks', the
+# electromigration check's and its answers' actions as the block's own do.
+rules_for_tests.signoff_reports(
+    name = "mismatched_faulted_signoff_reports",
+    testonly = True,
+    block = ":mismatched",
+    layout = ":mismatched_gf180mcuD_layout",
+    prefix = "mismatched_faulted",
+    readings = ":mismatched_gf180mcuD_electromigration_readings",
+    tags = ["manual"],
+)
+
+signoff_fault_test(
+    name = "signoff_fault_test",
+    faults = 6,
+    runs = [
+        "LedareAnswers",
+        "LedareDrc",
+        "LedareDrcAdapt",
+        "LedareElectromigrationReport",
+        "LedareSignoff",
+    ],
+    target_under_test = ":mismatched_faulted_signoff_reports",
+    words = "it reads the pool's programs' answers, which the target has none of",
 )
 
 # A parent's electromigration test gets what its children's own targets
@@ -2411,28 +2455,24 @@ violations(
     tags = ["manual"],
 )
 
-rules_for_tests.pool_arguments(
+rules_for_tests.signoff_arguments(
     name = "mismatched_parent_overcurrents_arguments",
     testonly = True,
     block = ":mismatched_parent_overcurrents",
-    check = "electromigration",
-    layout = ":mismatched_parent_gf180mcuD_layout",
-    report = ":mismatched_parent_gf180mcuD_electromigration_report",
+    reports = ":mismatched_parent_gf180mcuD_signoff_reports",
     tags = ["manual"],
 )
 
 check_arguments_test(
     name = "parent_overcurrents_arguments_test",
     arguments = [
-        "electromigration",
+        "--entry=electromigration",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_electromigration_report.binpb"),
-        "--block=//ledare/tests/known_failure_test:mismatched_parent",
         ("--listed=electromigration|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_overcurrents_exceptions_extract/gf180mcuD/electromigration.binpb"),
         ("--listed-child=//ledare/tests/known_failure_test:mismatched|electromigration|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_child_overcurrents_exceptions_extract/gf180mcuD/electromigration.binpb"),
-        ("--estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_overcurrents_exceptions_extract/gf180mcuD/estimates_electromigration.binpb"),
     ],
+    entries = ["electromigration"],
     files = [
-        "--estimates",
         "--listed",
         "--listed-child",
         "--report",
@@ -2440,17 +2480,17 @@ check_arguments_test(
     target_under_test = ":mismatched_parent_overcurrents_arguments",
 )
 
-# And the parent's report, which neither its listing nor its children's
-# reach: its action is the parent's own, the same arguments and files.
-rules_for_tests.pool_report(
-    name = "mismatched_parent_overcurrents_report",
+# And the parent's report, a run of its sign-off reports, which neither its
+# listing nor its children's reach: its action reads what the parent's own
+# reads, the same arguments and files.
+rules_for_tests.signoff_reports(
+    name = "mismatched_parent_overcurrents_signoff_reports",
     testonly = True,
-    answers = ":mismatched_parent_gf180mcuD_electromigration_answers",
     block = ":mismatched_parent_overcurrents",
-    check = "electromigration",
     layout = ":mismatched_parent_gf180mcuD_layout",
+    pool_answers = ":mismatched_parent_gf180mcuD_pool_answers",
+    prefix = "mismatched_parent_overcurrents",
     readings = ":mismatched_parent_gf180mcuD_electromigration_readings",
-    runner = "//ledare/signoff/electromigration:electromigration_report",
     tags = ["manual"],
 )
 
@@ -2487,8 +2527,8 @@ layout_action_test(
         "--readings": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_electromigration_readings.binpb",
     },
     mnemonic = "LedareElectromigrationReport",
-    outputs = {"--report": "ledare/tests/known_failure_test/mismatched_parent_overcurrents_report.binpb"},
-    target_under_test = ":mismatched_parent_overcurrents_report",
+    outputs = {"--report": "ledare/tests/known_failure_test/mismatched_parent_overcurrents_electromigration_report.binpb"},
+    target_under_test = ":mismatched_parent_overcurrents_signoff_reports",
 )
 
 # The parent's readings, whose action, a Rust program that builds no block,
@@ -2597,10 +2637,8 @@ check_arguments_test(
         "matching",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_matching_report.binpb"),
         ("--listed=matching|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_exceptions_extract/gf180mcuD/matching.binpb"),
-        ("--estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_exceptions_extract/gf180mcuD/estimates_matching.binpb"),
     ],
     files = [
-        "--estimates",
         "--listed",
         "--report",
     ],
@@ -2678,10 +2716,8 @@ check_arguments_test(
         "matching",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_report.binpb"),
         ("--listed=matching|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_groups_exceptions_extract/gf180mcuD/matching.binpb"),
-        ("--estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_groups_exceptions_extract/gf180mcuD/estimates_matching.binpb"),
     ],
     files = [
-        "--estimates",
         "--listed",
         "--report",
     ],
@@ -3049,10 +3085,8 @@ check_arguments_test(
         "matching",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_kept_gf180mcuD_matching_report.binpb"),
         ("--listed=matching|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_kept_exceptions_extract/gf180mcuD/matching.binpb"),
-        ("--estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_kept_exceptions_extract/gf180mcuD/estimates_matching.binpb"),
     ],
     files = [
-        "--estimates",
         "--listed",
         "--report",
     ],
@@ -3255,7 +3289,7 @@ rendered_table_test(
         "## gf180mcuD rules: 7 OK, 5 Unchecked, 4 Not OK",
         "| DRC: Not OK | Accepts `M1.1` (1 violation): a test of a listed DRC violation: a stub narrower than m1's least. Listing it marks the block unfinished: no other block can use it. Density isn't checked: its rules are a die's, which fill brings up to their coverage; a block alone can't be held to them | KLayout's `gf180mcu.drc` with `variant=D` and `decks=all,-density`; the DRC package's `own.drc` |",
         "| Antenna: Not OK | Accepts `ANT.16_i_ANT.2` (2 violations): a test of a listed antenna: the gate on 300 um of m1. Listing it marks the block unfinished: no other block can use it | KLayout's `gf180mcu.drc`, by the 24 of its rules that report the hazard |",
-        "| Spec: Not OK, before layout, without Ledare's rough estimate of the diffusion's stress; after layout, with Ledare's rough estimate of the diffusion's resistance where a source's or a drain's contacts don't span its width, in its transistor, adding at most 28 mΩ a terminal and with its own fill, 248 squares of GF180MCU's fill scripts, extracted as floating metal and taken out exactly as the couplings that they add and with Ledare's rough estimate of the diffusion's stress, from SKY130's coefficients | All 2 expectations met before layout, and after it all but those that it accepts. Accepts `schematic_only: unextracted`: a test of a listed post-layout shortfall, with $ and \\| and ' in its reason. Listing it marks the block unfinished: no other block can use it | Its requirements, before and after layout, at their conditions |",
+        "| Spec: Not OK, before layout, without the PDK package's rough estimate of the diffusion's stress; after layout, with Ledare's rough estimate of the diffusion's resistance where a source's or a drain's contacts don't span its width, in its transistor, adding at most 28 mΩ a terminal and with its own fill, 248 squares of GF180MCU's fill scripts, extracted as floating metal and taken out exactly as the couplings that they add and with the PDK package's rough estimate of the diffusion's stress, from SKY130's coefficients | All 2 expectations met before layout, and after it all but those that it accepts. Accepts `schematic_only: unextracted`: a test of a listed post-layout shortfall, with $ and \\| and ' in its reason. Listing it marks the block unfinished: no other block can use it | Its requirements, before and after layout, at their conditions |",
         "## sky130A rules: 12 OK, 5 Unchecked",
     ],
     parts = [
@@ -3505,7 +3539,7 @@ layout_action_test(
         "--tab=Layout": "ledare/tests/known_failure_test/unfinished_sky130A_view_fragment.html",
         "--tab=Parameters & Requirements": "ledare/tests/known_failure_test/unfinished_sky130A_parameters_view_fragment.html",
         "--tab=Signoff": "ledare/tests/known_failure_test/unfinished_sky130A_signoff_view_fragment.html",
-        "--tab=Spec": "ledare/tests/known_failure_test/unfinished_sky130A_verification_view_fragment.html",
+        "--tab=Verification": "ledare/tests/known_failure_test/unfinished_sky130A_verification_view_fragment.html",
     },
     mnemonic = "LedareInfoView",
     outputs = {
@@ -3527,7 +3561,7 @@ layout_action_test(
         "--tab=Layout": "ledare/tests/known_failure_test/unfinished_sky130A_view_fragment.html",
         "--tab=Parameters & Requirements": "ledare/tests/known_failure_test/unfinished_sky130A_parameters_view_fragment.html",
         "--tab=Signoff": "ledare/tests/known_failure_test/unfinished_sky130A_signoff_view_fragment.html",
-        "--tab=Spec": "ledare/tests/known_failure_test/unfinished_sky130A_verification_view_fragment.html",
+        "--tab=Verification": "ledare/tests/known_failure_test/unfinished_sky130A_verification_view_fragment.html",
     },
     mnemonic = "LedareInfoViewFragment",
     outputs = {
@@ -3541,7 +3575,7 @@ layout_action_test(
     absent = [
         "--tab=Schematic",
         "--tab=Layout",
-        "--tab=Spec",
+        "--tab=Verification",
     ],
     arguments = ["--title=unjudged (gf180mcuD)"],
     environment = SINGLE_CPU_ENV,
@@ -3842,49 +3876,87 @@ block_info_test(
 check_arguments_test(
     name = "unfinished_file_drc_arguments_test",
     arguments = [
-        "drc",
+        "--entry=drc",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_gf180mcuD_drc_report.binpb"),
-        "--pdk-manifest=$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].runfiles_manifest,
         ("--files=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_gf180mcuD_drc_files"),
-        ("--signoff-report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_gf180mcuD_signoff_report.binpb"),
+        "--config=$(rlocationpath //third_party/drc/gf180mcuD:decks)",
         ("--listed=drc|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_exceptions_extract/gf180mcuD/drc.binpb"),
-        ("--listed=antenna|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_exceptions_extract/gf180mcuD/antenna.binpb"),
         ("--listed-guidelines=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_exceptions_extract/gf180mcuD/guidelines.binpb"),
+        ("--signoff-report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_gf180mcuD_signoff_report.binpb"),
+        "--entry=antenna",
+        ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_gf180mcuD_drc_report.binpb"),
+        ("--files=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_gf180mcuD_drc_files"),
+        "--config=$(rlocationpath //third_party/drc/gf180mcuD:decks)",
+        ("--listed=antenna|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_exceptions_extract/gf180mcuD/antenna.binpb"),
     ],
-    data = [PDK_TARGETS["gf180mcuD"].runfiles_manifest],
+    data = [
+        PDK_TARGETS["gf180mcuD"].list,
+        PDK_TARGETS["gf180mcuD"].runfiles_manifest,
+        "//third_party/drc/gf180mcuD:decks",
+    ],
+    entries = [
+        "drc",
+        "antenna",
+    ],
     files = [
+        "--config",
         "--files",
         "--listed",
         "--listed-guidelines",
+        "--pdk-list",
         "--pdk-manifest",
         "--report",
         "--signoff-report",
     ],
-    target_under_test = ":unfinished_file_gf180mcuD_drc_arguments",
+    global_arguments = [
+        "--pdk-list=$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].list,
+        "--block=//ledare/tests/known_failure_test:unfinished_file",
+        "--pdk-manifest=$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].runfiles_manifest,
+    ],
+    target_under_test = ":unfinished_file_gf180mcuD_signoff_arguments",
 )
 
 check_arguments_test(
     name = "unfinished_file_variant_drc_arguments_test",
     arguments = [
-        "drc",
+        "--entry=drc",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_variant_gf180mcuD_drc_report.binpb"),
-        "--pdk-manifest=$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].runfiles_manifest,
         ("--files=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_variant_gf180mcuD_drc_files"),
-        ("--signoff-report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_variant_gf180mcuD_signoff_report.binpb"),
+        "--config=$(rlocationpath //third_party/drc/gf180mcuD:decks)",
         ("--listed=drc|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_variant_exceptions_extract/gf180mcuD/drc.binpb"),
-        ("--listed=antenna|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_variant_exceptions_extract/gf180mcuD/antenna.binpb"),
         ("--listed-guidelines=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_variant_exceptions_extract/gf180mcuD/guidelines.binpb"),
+        ("--signoff-report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_variant_gf180mcuD_signoff_report.binpb"),
+        "--entry=antenna",
+        ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_variant_gf180mcuD_drc_report.binpb"),
+        ("--files=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_variant_gf180mcuD_drc_files"),
+        "--config=$(rlocationpath //third_party/drc/gf180mcuD:decks)",
+        ("--listed=antenna|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_variant_exceptions_extract/gf180mcuD/antenna.binpb"),
     ],
-    data = [PDK_TARGETS["gf180mcuD"].runfiles_manifest],
+    data = [
+        PDK_TARGETS["gf180mcuD"].list,
+        PDK_TARGETS["gf180mcuD"].runfiles_manifest,
+        "//third_party/drc/gf180mcuD:decks",
+    ],
+    entries = [
+        "drc",
+        "antenna",
+    ],
     files = [
+        "--config",
         "--files",
         "--listed",
         "--listed-guidelines",
+        "--pdk-list",
         "--pdk-manifest",
         "--report",
         "--signoff-report",
     ],
-    target_under_test = ":unfinished_file_variant_gf180mcuD_drc_arguments",
+    global_arguments = [
+        "--pdk-list=$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].list,
+        "--block=//ledare/tests/known_failure_test:unfinished_file_variant",
+        "--pdk-manifest=$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].runfiles_manifest,
+    ],
+    target_under_test = ":unfinished_file_variant_gf180mcuD_signoff_arguments",
 )
 
 check_arguments_test(

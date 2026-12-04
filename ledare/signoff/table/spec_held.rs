@@ -158,7 +158,7 @@ pub fn decline_words(declined: &EstimateNote) -> String {
     let mut words = format!(
         "Its Monte Carlo tests leave {} at nominal, as its exceptions file declines {}",
         code(&declined.device_class),
-        declined.firmness
+        pool_reading::estimate_firmness(&declined.firmness)
     );
     if !declined.why.is_empty() {
         words.push_str(&format!(": {}", declined.why));
@@ -780,7 +780,7 @@ fn resistor_size_line(
             estimate: found.estimate.clone(),
             kind: estimate_note::Kind::DECLINED.into(),
             device_class: found.device_class.clone(),
-            firmness: found.firmness.clone(),
+            firmness: pool_reading::estimate_firmness(&found.firmness).to_string(),
             why,
             ..EstimateNote::default()
         };

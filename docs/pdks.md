@@ -11,13 +11,21 @@ A PDK in Ledare is a Bazel package containing a `ledare_pdk` target (loaded from
 ([writing_a_block.md](writing_a_block.md#build)), and the framework reads the
 PDK's compiled files through its `PdkInfo` provider.
 
-> [!NOTE] `ledare_pdk`'s `checks`, `pools`, `matching_left_out`, and
-> `matching_left_out_guidelines` attributes declare and validate check-list
-> metadata (compiled into `<name>_list.binpb` on `PdkInfo.list` and the `list`
-> output group). Exceptions extraction, validation, and `unfinished` checking
-> read `PdkInfo.list`; block sign-off actions, tests, and sign-off tables still
-> read the built-in sign-off wiring and catalogue while runtime adoption
-> proceeds.
+> [!NOTE] `ledare_pdk`'s `checks`, `pools`, `estimates`, `matching_left_out`,
+> and `matching_left_out_guidelines` attributes declare and validate check-list
+> and estimate metadata (compiled into `<name>_list.binpb` on `PdkInfo.list` and
+> the `list` output group). Exceptions extraction, validation, `unfinished`
+> checking, the sign-off tables, and `<block>_<pdk>_signoff` (and
+> `<variant>_<pdk>_circuit_signoff` for no-layout sweep variants) read
+> `PdkInfo.list`. A block's sign-off report actions run through each listed
+> tool's executable and action traits, one run of each tool in
+> `<block>_<pdk>_signoff_reports`, with an output group per check key
+> (`--output_groups=<key>`), and `<block>_<pdk>_signoff` judges every listed
+> entry with one JUnit case per entry and `--test_filter=<key>` support (a
+> filter naming no listed key passes). A check that a PDK leaves unimplemented,
+> or doesn't list, has no run and no report; a sweep's entry of its key says its
+> status. Until report programs move to per-tool configurations, they still read
+> the PDK's sign-off catalogue.
 
 Ledare's own invariants—shorts, opens and floating conductors (`Layout.finish`),
 LVS (`lvs`), geometric matching (`matching`), electrical symmetry and matched
@@ -31,7 +39,7 @@ Load the list rules from `@ledare//ledare:pdk.bzl` and the preconfigured toolbox
 macros from `@ledare//ledare/toolbox/signoff:tools.bzl`:
 
 ```starlark
-load("@ledare//ledare:pdk.bzl", "ledare_check", "ledare_pdk")
+load("@ledare//ledare:pdk.bzl", "ledare_check", "ledare_estimate", "ledare_pdk")
 load(
     "@ledare//ledare/toolbox/signoff:tools.bzl",
     "channel_pool",
@@ -136,10 +144,13 @@ Each `ledare_check` target states one metadata entry in the PDK's list:
 - **Key and title.** `key` defaults to the target's name (`name`). Keys must
   match `[a-z][a-z0-9_]*` (valid as `--test_filter` patterns and Bazel output
   groups) and must not collide with Ledare's reserved keys (`symmetry`, `drops`,
-  `matching`, `postlayout`, `lvs`, `extraction`, `Layout.finish`, `spec`,
-  `signoff`, `default`, `pdk_names`, `gate_artifacts`, `guidelines`,
-  `transient_figures`), begin with `_` or `estimates_`, or end with
-  `_estimates`. `title` is the single-line human-readable name for the check.
+  `matching`, `matching_guidance`, `postlayout`, `lvs`, `extraction`, `layout`,
+  `Layout.finish`, `fill_removed`, `fill_mirrored`, `gaps_alike`, `g13`,
+  `g13_end_cap`, `g13_enclosure`, `g13_space`, `rows_diff`, `rows_poly`, `spec`,
+  `signoff`, `default`, `pdk_names`, `quantity_dimensions`, `ty`,
+  `gate_artifacts`, `guidelines`, `transient_figures`), begin with `_` or
+  `estimates_`, or end with `_estimates`. `title` is the single-line
+  human-readable name for the check.
 - **Basis.** `basis` is `"rule"` (default) or `"guideline"`. Checks whose items
   mix rules and guidelines override specific items with `item_basis`. The
   earlier `ledare_pdk(guideline_checks = ...)` attribute and
@@ -168,7 +179,9 @@ Every `ledare_check` sets **exactly one** of three entry kinds:
    `drc_tool`, and the geometric/circuit checks reference `signoff_tool`).
 2. **Unimplemented (`unimplemented_reason`)**: records a hazard that matters on
    the PDK with nothing checking it yet. Unimplemented entries have no tool, no
-   exceptions, and cannot set `unfinished = True`.
+   exceptions, and cannot set `unfinished = True`; they never appear as rows
+   among a block's findings and are listed only in the closed bottom section
+   ("Unchecked by the PDK") of the sign-off table and sign-off view.
 3. **Spec-held guideline (`spec_held`)**: records a foundry guideline held by a
    limit of the block's spec (`"SUPPLY_WIRING"` or `"RESISTOR_SIZE"`), with
    `basis = "guideline"`, `source`, optional `ledger_key`, and purpose
@@ -178,10 +191,17 @@ Every `ledare_check` sets **exactly one** of three entry kinds:
 
 `ledare_check_tool` declares a check tool's shape (`"drc"`, `"signoff"`, or
 `"pool_check"`), its executable (`program`, plus `adapter` for `"drc"`), action
-metadata (`mnemonic`, `progress_message`, `memory_mb`, and circuit-mode
-variants), input traits (`reads_cells`, `reads_circuit`, `reads_children`,
-`reads_periods`, `reads_signoff`, `answers_set`, `reads_pools`, `plans_pool`),
-and any `config` files the tool's action reads.
+metadata (`mnemonic`, `progress_message`, `memory_mb` of 0, 512 or 1024, and
+circuit-mode variants), input traits (`reads_cells`, `reads_circuit`,
+`reads_children`, `reads_periods`, `reads_signoff`, `answers_set`,
+`reads_pools`, `plans_pool`), of a `"pool_check"` the readings that its program
+reads (`readings`, required: one of the pools' readings, and of one of Ledare's
+programs its own), and any `config` files carried on the tool. None of the
+built-in tools' report actions read `config`; for `"drc"`, the sign-off judge
+reads `config` (the PDK's compiled `drc.Decks` proto) to verify which decks ran,
+so changing `config` never reruns DRC. A `memory_mb` other than 0, 512 or 1024
+fails that tool's runs alone, in each block's sign-off reports. Entries that
+name one configured tool share one run of it, whatever their order in `checks`.
 
 `ledare_pool` declares a layout simulation pool's `kind`, optional
 `opt_out_key`, `figures` files, declared `estimates`, `planner` executable, and
@@ -194,7 +214,7 @@ estimates:
 
 | Macro | Shape / kind | Purpose |
 | -- | -- | -- |
-| `drc_tool` | `drc` | Wraps Ledare's bundled DRC runner and report adapter (leave `config` empty for the bundled runner, which currently supports only the repository's bundled PDKs) |
+| `drc_tool` | `drc` | Wraps Ledare's bundled DRC runner and report adapter; pass the PDK's compiled `drc.Decks` proto in `config` for the sign-off judge's deck verification (the bundled runner currently supports only the repository's bundled PDKs) |
 | `signoff_tool` | `signoff` | Wraps the geometric and circuit sign-off program |
 | `electromigration_tool` | `pool_check` | Wraps the wire and cut current report program; plans the `electromigration` pool |
 | `voltages_tool` | `pool_check` | Wraps the device terminal voltages report program |
@@ -208,13 +228,88 @@ estimates:
 | `electromigration_pool` | `electromigration` | Declares the electromigration layout simulation pool metadata and opt-out key |
 | `channel_pool` | `channel` | Declares the channel-current simulation pool metadata |
 
-At analysis time, `ledare_pdk` enforces that:
+At analysis time, `ledare_check_tool` and `ledare_pdk` enforce that:
 
+- A `pool_check` tool's `reads_pools` includes every pool required by its
+  `readings` kind (`electromigration` for all pool readings, plus `channel` for
+  `hot_carriers`).
 - Every pool kind named in a `pool_check` tool's `reads_pools` is declared in
   `ledare_pdk.pools`.
-- Every estimate named on a pool is declared on the PDK.
+- Every estimate named on a pool is declared in `ledare_pdk.estimates` with
+  `plans = True`.
 - A pool's `opt_out_key` is only used as a check's key when that check's tool
   plans that pool.
+
+The toolbox's layout pools (`electromigration_simulations`,
+`hot_carriers_simulations`), pool readings (`electromigration_readings`), and
+`"pool"` answers (`pool_answers`) targets are declared for every block and PDK
+and read `PdkInfo.pools` at analysis time. Where a PDK does not list a pool of a
+kind, that pool's rounds, solver target, stage results, and (when no layout pool
+is listed) `"pool"` answers and readings declare zero actions and return empty
+providers. When the `electromigration` pool is listed,
+`electromigration_readings` writes readings for the PDK's listed pool-reading
+tools—and, transitionally, any unimplemented pool-check entries whose required
+pools are listed, to keep existing readings action keys and baselines unchanged
+until the pool-readings move reruns readings actions—reading
+`hot_carriers_simulations` only when a covered check reads the `channel` pool.
+
+## Estimates (`ledare_estimate`)
+
+Where a foundry publishes no figure or model data, a PDK package may declare
+named estimates as `ledare_estimate` targets (loaded from
+`@ledare//ledare:pdk.bzl`) and list them in `ledare_pdk.estimates`:
+
+```starlark
+ledare_estimate(
+    name = "estimated_well_bias",
+    file = ":my_pdk_estimated_well_bias_read.binpb",
+    fills = "signoff",
+    readers = ["well_bias"],
+)
+
+ledare_estimate(
+    name = "estimated_gate_body_voltage",
+    figures = [
+        "core: nmos",
+        "core: pmos",
+    ],
+    file = ":my_pdk_estimated_gate_body_voltage_read.binpb",
+    fills = "signoff",
+    readers = ["voltages"],
+    unit = "V",
+)
+```
+
+Each `ledare_estimate` declares:
+
+- `estimate_name`: estimate identifier matching `estimated_[a-z][a-z0-9_]*`
+  (defaults to the target's `name`).
+- `fills`: `"mismatch"`, `"stress"`, or `"signoff"`.
+- `readers`: `["simulator"]` for `"mismatch"` and `"stress"` estimates, or the
+  check entry key(s) (or `"matching"`) that read a `"signoff"` estimate.
+- `answers`: for `"signoff"` estimates, the `ledare.Signoff` catalogue field
+  filled by this estimate (defaults to the sole entry of `readers`; required
+  when `readers` has multiple entries, such as `["diode_bias", "voltages"]`).
+  Must be a fillable `ledare.Signoff` catalogue field (any hazard field not read
+  by drawing — excluding `tap_distance` and `matched_cuts` — or `matching`),
+  including hazards read only through the `table` answers set.
+- `figures` and `unit`: named sub-figures (when an estimate holds more than one
+  figure) and their unit (empty for a rule with no numeric figure).
+- `plans`: whether a layout simulation pool's planning reads this `"signoff"`
+  estimate (requires a single figure and a non-empty `unit`).
+- `file` (and `coefficients` for `"stress"`): the compiled `.binpb` read-part
+  file (and stress coefficients file).
+
+`ledare_pdk` validates that estimate names are unique, every estimate listed by
+a pool sets `plans = True`, every `"signoff"` estimate's `readers` name either
+`"matching"`, an implemented check in `checks`, or (when `plans = True`) a
+declared pool's `opt_out_key`, and (in its `_validation` action) that every
+declared estimate's `file` and stress `coefficients` exist and build. It
+compiles all declared estimates into `PdkList.estimates` (`PdkInfo.list`), which
+exceptions extraction, the sign-off judge, and the sign-off tables validate and
+read against. Results resting on an estimate present it as
+`"the PDK package's [rough] estimate"` or
+`"the PDK package's [roughly] estimated ..."`.
 
 ## Invariant omissions
 
@@ -223,3 +318,86 @@ a PDK records on Ledare's `matching` invariant go on `ledare_pdk` through
 `matching_left_out` (rule-level) and `matching_left_out_guidelines`
 (guideline-level), and are compiled into `PdkList.invariant_left_out` in natural
 subject order.
+
+## Layout tools
+
+A PDK that supports drawn layouts declares its parasitic extraction, LVS, and
+fill tools on `ledare_pdk` through the optional `extraction`, `lvs`, and `fill`
+attributes (exposed as `PdkInfo.extraction`, `PdkInfo.lvs`, and `PdkInfo.fill`).
+A circuit-only PDK needs none of them; a layout rule (`block_layout`,
+`layout_lvs`, or `layout_extraction`) on a PDK that omits the tool of its kind
+fails at analysis, naming the PDK and the missing kind.
+
+Each layout tool is a `ledare_layout_tool` target (loaded from
+`@ledare//ledare:pdk.bzl`, returning `PdkLayoutToolInfo`), closed by `kind`
+(`"extraction"`, `"lvs"`, or `"fill"`):
+
+- **`program`** (and **`mirrored_program`** for `kind = "fill"`): the tool's
+  executables, in exec configuration.
+- **`tools`**: external EDA executables required by the kind (`magic` for
+  `extraction`; `magic` and `netgen` for `lvs`; `klayout` and `magic` for
+  `fill`), each in exec configuration.
+- **`files`**: the PDK files the tool reads (such as Magic/netgen setup or fill
+  generator scripts), declared by label rather than copied into the PDK package.
+- **`config`**: tool-specific configuration files (empty until each tool moves
+  onto its own configuration).
+- **`mnemonic`**, **`progress_message`** (and **`mirrored_mnemonic`**,
+  **`mirrored_progress_message`** for `kind = "fill"`): Bazel action metadata.
+
+A layout tool's executables are built for the tool target's execution platform,
+while the layout's own actions run them on the layout target's. Leave
+`exec_compatible_with` unset on a `ledare_layout_tool` target, so that both are
+the default execution platform; a build on more than one kind of execution
+platform isn't supported yet.
+
+Ledare's toolbox provides thin macros wrapping its bundled executables so a PDK
+package passes only its PDK files (and, later, tool configuration):
+
+| Macro | Package | Kind | Purpose |
+| -- | -- | -- | -- |
+| `magic_extraction` | `@ledare//ledare/toolbox/extraction:defs.bzl` | `extraction` | Wraps Ledare's Magic parasitic extraction executable and Magic |
+| `netgen_lvs` | `@ledare//ledare/toolbox/lvs:defs.bzl` | `lvs` | Wraps Ledare's Magic + netgen LVS executable, Magic, and netgen |
+| `pdk_fill` | `@ledare//ledare/toolbox/fill:defs.bzl` | `fill` | Wraps Ledare's fill and mirrored-fill executables, KLayout, and Magic |
+
+Example declaration in a PDK package:
+
+```starlark
+load("@ledare//ledare:pdk.bzl", "ledare_pdk")
+load("@ledare//ledare/toolbox/extraction:defs.bzl", "magic_extraction")
+load("@ledare//ledare/toolbox/fill:defs.bzl", "pdk_fill")
+load("@ledare//ledare/toolbox/lvs:defs.bzl", "netgen_lvs")
+
+magic_extraction(
+    name = "extraction",
+    files = [
+        "@my_pdk//:PDK_ROOT",
+        "@my_pdk//:magic_setup",
+    ],
+)
+
+netgen_lvs(
+    name = "lvs",
+    files = [
+        "@my_pdk//:PDK_ROOT",
+        "@my_pdk//:magic_setup",
+        "@my_pdk//:netgen_setup",
+    ],
+)
+
+pdk_fill(
+    name = "fill",
+    files = [
+        "@my_pdk//:PDK_ROOT",
+        "@my_pdk//:fill_scripts",
+    ],
+)
+
+ledare_pdk(
+    name = "my_pdk",
+    descriptor = ":my_pdk_descriptor_binpb",
+    extraction = ":extraction",
+    fill = ":fill",
+    lvs = ":lvs",
+    ...
+)
+```

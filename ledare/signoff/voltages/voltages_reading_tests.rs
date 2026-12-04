@@ -2369,7 +2369,7 @@ fn a_decline_leaves_its_items_unchecked_in_its_words() {
         .expect("V_GB");
     assert_eq!(
         found.unchecked,
-        "Ledare's rough estimate declined, as its exceptions file lists: a test's"
+        "The PDK package's rough estimate declined, as its exceptions file lists: a test's"
     );
     assert!(found.limit_v.is_finite() && found.ratio.is_finite());
     assert_eq!((found.limit_v, found.ratio, found.over), (0.0, 0.0, false));

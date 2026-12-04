@@ -466,7 +466,7 @@ py_test(
 rendered_table_test(
     name = "resistor_signoff_table_test",
     lines = [
-        "| Spec: OK, with Ledare's estimated resistor mismatch | Its expectation met. Its Monte Carlo tests vary `poly_high` by Ledare's estimate, 3.47 % µm, from another PDK's figure, SKY130's res_high_po and res_xhigh_po, as GF's model document gives ppolyf_u_1k no local statistical model (table 1.4.4), and its models draw no mismatch of it: `spread` | Its requirements, before layout, at their conditions: it has no layout |",
+        "| Spec: OK, with the PDK package's estimated resistor mismatch | Its expectation met. Its Monte Carlo tests vary `poly_high` by the PDK package's estimate, 3.47 % µm, from another PDK's figure, SKY130's res_high_po and res_xhigh_po, as GF's model document gives ppolyf_u_1k no local statistical model (table 1.4.4), and its models draw no mismatch of it: `spread` | Its requirements, before layout, at their conditions: it has no layout |",
     ],
     path = "ledare/tests/estimates_test/resistor_signoff.md",
     table = ":resistor_signoff_table_launcher",
@@ -475,7 +475,7 @@ rendered_table_test(
 rendered_table_test(
     name = "resistor_qualification_table_test",
     lines = [
-        "† On gf180mcuD, the Monte Carlo tests' samples vary `poly_high` by Ledare's estimated resistor mismatch, 3.47 % µm (another PDK's figure: SKY130's res_high_po and res_xhigh_po), as GF's model document gives ppolyf_u_1k no local statistical model (table 1.4.4), and its models draw no mismatch of it: spread.",
+        "† On gf180mcuD, the Monte Carlo tests' samples vary `poly_high` by the PDK package's estimated resistor mismatch, 3.47 % µm (another PDK's figure: SKY130's res_high_po and res_xhigh_po), as GF's model document gives ppolyf_u_1k no local statistical model (table 1.4.4), and its models draw no mismatch of it: spread.",
     ],
     parts = [
         "| spread† | spread_3sigma | ",
@@ -488,7 +488,7 @@ rendered_table_test(
 rendered_table_test(
     name = "resistor_overridden_signoff_table_test",
     lines = [
-        "| Spec: OK, with the block's own resistor mismatch, in place of Ledare's estimate | Its expectation met. Its Monte Carlo tests vary `poly_high` by the block's own figure, 2.5 % µm, in place of Ledare's estimate, 3.47 % µm, from another PDK's figure, SKY130's res_high_po and res_xhigh_po, as GF's model document gives ppolyf_u_1k no local statistical model (table 1.4.4), and its models draw no mismatch of it: `spread`. Its exceptions file gives that figure: a test of an override, with $ and \\| and ' in its reason | Its requirements, before layout, at their conditions: it has no layout |",
+        "| Spec: OK, with the block's own resistor mismatch, in place of the PDK package's estimate | Its expectation met. Its Monte Carlo tests vary `poly_high` by the block's own figure, 2.5 % µm, in place of the PDK package's estimate, 3.47 % µm, from another PDK's figure, SKY130's res_high_po and res_xhigh_po, as GF's model document gives ppolyf_u_1k no local statistical model (table 1.4.4), and its models draw no mismatch of it: `spread`. Its exceptions file gives that figure: a test of an override, with $ and \\| and ' in its reason | Its requirements, before layout, at their conditions: it has no layout |",
     ],
     path = "ledare/tests/estimates_test/resistor_overridden_signoff.md",
     table = ":resistor_overridden_signoff_table_launcher",
@@ -497,7 +497,7 @@ rendered_table_test(
 rendered_table_test(
     name = "resistor_overridden_qualification_table_test",
     lines = [
-        "† On gf180mcuD, the Monte Carlo tests' samples vary `poly_high` by the block's own resistor mismatch, 2.5 % µm, in place of Ledare's estimate, 3.47 % µm (another PDK's figure: SKY130's res_high_po and res_xhigh_po): spread. Its exceptions file gives that figure: a test of an override, with $ and | and ' in its reason.",
+        "† On gf180mcuD, the Monte Carlo tests' samples vary `poly_high` by the block's own resistor mismatch, 2.5 % µm, in place of the PDK package's estimate, 3.47 % µm (another PDK's figure: SKY130's res_high_po and res_xhigh_po): spread. Its exceptions file gives that figure: a test of an override, with $ and | and ' in its reason.",
     ],
     parts = [
         "| spread† | spread_3sigma | ",
@@ -511,12 +511,12 @@ rendered_table_test(
 rendered_table_test(
     name = "transistor_signoff_table_test",
     lines = [
-        "## sky130A guidelines: 11 OK (1 against Ledare's estimate), 3 Unchecked, 1 Not followed",
-        "| Well bias: Unchecked | Ledare's rough estimate declined, as its exceptions file lists: a test of a decline of a check's figure, with $ and \\| in its reason | Ledare's rough estimate, from another PDK's rule, GF180MCU's LU.9 and LU.10, as SkyWater's latch-up rules are under NDA (known_issues, \"Latchup and soft design rules\"); for reliability |",
+        "## sky130A guidelines: 11 OK (1 against the PDK package's estimate), 3 Unchecked, 1 Not followed",
+        "| Well bias: Unchecked | The PDK package's rough estimate declined, as its exceptions file lists: a test of a decline of a check's figure, with $ and \\| in its reason | The PDK package's rough estimate, from another PDK's rule, GF180MCU's LU.9 and LU.10, as SkyWater's latch-up rules are under NDA (known_issues, \"Latchup and soft design rules\"); for reliability |",
     ],
     parts = [
-        "| Tap contacts: OK, against the block's own figure, in place of Ledare's estimate | ",
-        "Its exceptions file gives 5 % in place of Ledare's rough estimate, 3 %: a test of an override of a check's figure, stricter than the estimate | The block's own figure, in place of Ledare's rough estimate,",
+        "| Tap contacts: OK, against the block's own figure, in place of the PDK package's estimate | ",
+        "Its exceptions file gives 5 % in place of the PDK package's rough estimate, 3 %: a test of an override of a check's figure, stricter than the estimate | The block's own figure, in place of the PDK package's rough estimate,",
     ],
     path = "ledare/tests/estimates_test/transistor_signoff.md",
     table = ":transistor_signoff_table_launcher",
@@ -773,7 +773,7 @@ refused_action_test(
     size = "small",
     mnemonic = "LedareSweepEstimates",
     target = ":hot_sweep_estimates",
-    words = "@@//ledare/tests/estimates_test:hot_sweep: its exceptions file, ledare/tests/estimates_test/hot_sweep_exceptions.txtpb, declines or overrides estimated_hot_carriers on gf180mcuD, Ledare's estimates of a check's figure",
+    words = "@@//ledare/tests/estimates_test:hot_sweep: its exceptions file, ledare/tests/estimates_test/hot_sweep_exceptions.txtpb, declines or overrides estimated_hot_carriers on gf180mcuD, the PDK package's estimates of a check's figure",
 )
 
 # A variant that runs a verification of its own in place of its block's
