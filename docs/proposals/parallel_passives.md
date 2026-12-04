@@ -166,9 +166,17 @@ fixture's annotation asks for the units whatever the test
 
 ### Passives in parallel in the sign-off checks
 
-None of this is changed here. It is why the sign-off checks' reading of passives
-in parallel is [left for later](#left-for-later), and what that work starts
-from.
+Matched cuts now isolate distinguishable parallel resistors (by opposite-end
+heads, local end nets, `(width, length)`, and distinguishing `BODY`/`STRIP`
+markers), check strip counts against `multiplier`, and refuse overlapping bodies
+and indistinguishable parallel resistors; passive inlets separate unlike
+parallel passives by local nets, dimensions, and distinguishing markers; and
+symmetry drops sum each member by its own terminal on the shared net. The
+remaining sign-off readers below (`passive_units`, pooled same-size inlets for
+`same wiring`, equal per-card drop allocation across extracted cards of
+different sizes, compactness, and routing over resistors) are not changed here;
+they are why the rest of the sign-off checks' reading of passives in parallel is
+[left for later](#left-for-later), and what that work starts from.
 
 `ledare/signoff/passive_units.rs` gives each strip and plate of a placed cell
 its device by the nets of its ends, in the cell's own module
@@ -223,22 +231,28 @@ reader of a passive taking those in parallel right. They don't:
   on a net that another group's comparison reads too. Two devices of two sizes
   therefore still take equal shares of the combined current per card, and
   gf180mcuD's MIM model has a leak, so capacitors are no exception.
-- **The matched cuts' reader finds a resistor's strips by its cell's path,
-  layers and end nets** (`ledare/signoff/cells/matched.rs`, `resistor_heads`),
-  so the strips of anything in parallel with it are its. It reads the devices
-  that the schematic's intents enclose, on a net whose resistance matters among
-  them, and runs in the sign-off program apart from the matching report.
+- **The matched cuts' reader isolates a resistor's strips within its cell by
+  opposite-end heads, local end nets, `(width, length)`, and distinguishing
+  `BODY`/`STRIP` markers** (`ledare/signoff/cells/matched.rs`,
+  `resistor_heads`), checks the strip count against `multiplier`, and refuses
+  overlapping bodies and indistinguishable parallel resistors via `StripError`.
+  It reads the devices that the schematic's intents enclose, on a net whose
+  resistance matters among them, and runs in the sign-off program apart from the
+  matching report.
 - **A finding of the routing over resistors is one device's:** the exceptions
   file reads its item as a device, and the table holds a finding's devices to
   its item (`ledare/exceptions/items.rs`; `ledare/signoff/table/signoff.rs`).
 - **A strip shows less than a plate:** neither its body net nor which of two
-  classes of one body and head layer it is. gf180mcuD's `ppolyf_u` and
-  `ppolyf_u_1k` are such classes, told apart only by an `hres` marker that the
-  recognition doesn't read.
+  classes of one body and head layer it is unless markers are checked.
+  gf180mcuD's `ppolyf_u` and `ppolyf_u_1k` are such classes, told apart by
+  `hres` and `pplus` markers that both matched cuts and electromigration inlets
+  now read, while `passive_units` doesn't read them yet.
 
-Some of these give wrong figures today, in a block with resistors in parallel
-whose recognition doesn't run: the drops' equal allocation across extracted
-cards of different sizes, and the matched cuts' strips.
+Of these, the drops' equal allocation across extracted cards of different sizes
+still gives wrong figures today in a block with resistors of different sizes in
+parallel whose recognition doesn't run (while electromigration inlets now
+separate unlike parallel passives, and matched cuts isolate distinguishable
+parallel resistors and refuse indistinguishable ones).
 
 The symmetry test names devices in parallel on the flat nets `A+B`, either way
 round, and reports one of the block's own groups that asks for an electrical
@@ -881,13 +895,15 @@ Each entry is rewritten by the step that changes it, not by this proposal.
 
 - **Passives in parallel in one module, through the sign-off checks.** It takes
   one identity of a passive in parallel for every reader: the recognition's, by
-  size, order and, of a strip, class and the `hres` marker; the inlets' for
+  size, order and, of a strip, class and distinguishing markers; the inlets' for
   same-size, same-class parallel passives in one module (so `same wiring` tells
   their units apart); the drops', so extracted cards of different sizes take
-  their own shares instead of equal ones; the matched cuts'; compactness's
-  allowed devices; an item of the routing over resistors that names a pool; and
-  the recognition run whatever groups are checked. Then a group with a member in
-  parallel can be measured or listed as not checked, which three revisions of
+  their own shares instead of equal ones; compactness's allowed devices; an item
+  of the routing over resistors that names a pool; and the recognition run
+  whatever groups are checked (matched cuts already isolate parallel resistors
+  by size and distinguishing markers, verify strip counts against multiplier,
+  and refuse indistinguishable parallel resistors). Then a group with a member
+  in parallel can be measured or listed as not checked, which three revisions of
   this proposal tried to say first. It would also right the remaining figures
   that are wrong today for resistors in parallel
   ([above](#passives-in-parallel-in-the-sign-off-checks)). A proposal of its

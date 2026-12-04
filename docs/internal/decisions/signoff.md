@@ -8365,13 +8365,20 @@ flat:
 
 - a matched device is a member of a matched group of its module, of any level
   (`intents.matched_members`, which the rows read too): a MOSFET by its fingers
-  (`fingers.fingers`), and a PDK resistor by its strips, each a body of a class
-  that the PDK's layout draws and the heads that touch it, on the device's two
-  nets, the first device by name where several are on them; a placed block's by
-  its own module's groups, as the matching test reads them. A device that isn't
-  found is an error of the check's, as the fingers' are: a matched resistor of
-  such a class with no such strip, as strips in series or a head on another net
-  would leave it;
+  (`fingers.fingers`), and a PDK resistor by its strips within its cell, each a
+  body of a class that the PDK's layout draws with heads touching from outside
+  along positive-length stretches of exactly two opposite ends (one net per end)
+  matching the device's local nets, `(width_nm, length_nm)`, and distinguishing
+  `BODY`/`STRIP` marker coverage whenever multiple resistor classes in the
+  module share `(body, head)`, with the matched strip count equal to the
+  device's multiplier; a placed block's by its own module's groups, as the
+  matching test reads them. A device that isn't found, whose matching strips
+  have overlapping body rectangles on the same layer, whose strip count differs
+  from its multiplier, or that shares its cell's layers, local nets, size and
+  body/strip markers with an indistinguishable parallel resistor (matched or
+  unmatched) in the same module is an error of the check's (`StripError`), as
+  the fingers' are: a matched resistor of such a class with no such strip, as
+  strips in series or a head on another net would leave it;
 - its cuts are the contacts that land on its sources' and drains' diffusion (the
   `diff` shapes with a net that touch its channels), on its gates' poly (the
   shapes of the gate's net joined to the poly over its channels, its head) and

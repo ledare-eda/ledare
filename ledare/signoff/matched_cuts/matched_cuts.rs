@@ -320,60 +320,431 @@ pub fn cuts(
         .collect()
 }
 
-/// A matched resistor's strips as `strips` finds them: how many, and the
-/// heads of each, by their places among the cell's shapes, in order.
-pub type Strips = (usize, Vec<usize>);
+/// A matched resistor's strip query in one placed cell: the cell's index in
+/// `drawn`, its body and head layers, its two ends' local net names, its
+/// `(width_nm, length_nm)`, and any distinguishing `BODY`/`STRIP` marker
+/// layers, each paired with whether that marker must cover the strip's body
+/// (`true`) or must not (`false`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StripQuery {
+    pub cell: usize,
+    pub body: String,
+    pub head: String,
+    pub nets: [String; 2],
+    pub size: (i128, i128),
+    pub markers: Vec<(String, bool)>,
+}
 
-/// Of each query, a matched resistor of a placed cell, its strips among
-/// that cell's `drawn` shapes, each its layer, place and net: a body of
-/// its `body` layer without a net, whose heads, the shapes of its `head`
-/// layer with a net that touch it, are on the query's `nets` and no
-/// others (the Python's `_resistor_heads`). A body's heads are found
-/// by the sweep, and the bodies by their heads' nets.
-pub fn strips(
-    drawn: &[Vec<Land>],
-    queries: &[(usize, String, String, Vec<String>)],
-) -> Vec<Strips> {
-    // Each cell's bodies of a layer, with heads of a layer, by their heads'
-    // nets: the bodies in order, each with its heads.
-    type Bodies = HashMap<BTreeSet<String>, Vec<(usize, Vec<usize>)>>;
-    let mut by_cell: HashMap<(usize, String, String), Bodies> = HashMap::new();
-    let mut out = Vec::new();
-    for (cell, body, head, nets) in queries {
-        let key = (*cell, body.clone(), head.clone());
-        let bodies = by_cell.entry(key).or_insert_with(|| {
-            let shapes = &drawn[*cell];
-            let bodies: Vec<usize> = (0..shapes.len())
-                .filter(|&k| shapes[k].0 == *body && shapes[k].2.is_empty())
-                .collect();
-            let heads: Vec<usize> = (0..shapes.len())
-                .filter(|&k| shapes[k].0 == *head && !shapes[k].2.is_empty())
-                .collect();
-            let body_rects: Vec<Rect> = bodies.iter().map(|&k| shapes[k].1).collect();
-            let head_rects: Vec<Rect> = heads.iter().map(|&k| shapes[k].1).collect();
-            let mut touching: Vec<Vec<usize>> = vec![Vec::new(); bodies.len()];
-            counted(meeting::each(&body_rects, &head_rects, 0, |b, h| {
+/// A matched resistor's strips as `strips` finds them: how many matching
+/// strips were found, how many of those strips have a body overlapping
+/// another unlabeled body rectangle on the same layer, and the deduplicated
+/// heads of the matching strips, by their places among the cell's shapes, in
+/// strip order.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Strips {
+    pub count: usize,
+    pub overlapping: usize,
+    pub heads: Vec<usize>,
+}
+
+/// Which way a strip's current runs: along x, from a head on its left to one
+/// on its right, or along y, from below to above.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Direction {
+    X,
+    Y,
+}
+
+impl Direction {
+    fn ends(self) -> (Side, Side) {
+        match self {
+            Direction::X => (Side::Left, Side::Right),
+            Direction::Y => (Side::Bottom, Side::Top),
+        }
+    }
+}
+
+/// A side of a resistor body.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Side {
+    Left = 0,
+    Right = 1,
+    Bottom = 2,
+    Top = 3,
+}
+
+const SIDES: [Side; 4] = [Side::Left, Side::Right, Side::Bottom, Side::Top];
+
+/// Whether `head` touches `body` on `side`: reaches its edge there from
+/// outside, along a stretch of it (matching `passive_shapes::touching`).
+fn touching(body: &Rect, side: Side, head: &Rect) -> bool {
+    let (c, r) = (body, head);
+    let overlap =
+        |a0: i64, a1: i64, b0: i64, b1: i64| i128::from(a1.min(b1)) - i128::from(a0.max(b0)) > 0;
+    match side {
+        Side::Left => overlap(r.y0, r.y1, c.y0, c.y1) && r.x0 < c.x0 && c.x0 <= r.x1,
+        Side::Right => overlap(r.y0, r.y1, c.y0, c.y1) && r.x0 <= c.x1 && c.x1 < r.x1,
+        Side::Bottom => overlap(r.x0, r.x1, c.x0, c.x1) && r.y0 < c.y0 && c.y0 <= r.y1,
+        Side::Top => overlap(r.x0, r.x1, c.x0, c.x1) && r.y0 <= c.y1 && c.y1 < r.y1,
+    }
+}
+
+/// The unordered pair of a strip's two end nets, canonicalized.
+fn either_way<'a>(a: &'a str, b: &'a str) -> (&'a str, &'a str) {
+    if a <= b { (a, b) } else { (b, a) }
+}
+
+/// The single net shared by every head in `heads`, or None if empty or more
+/// than one net appears.
+fn single_net<'a>(heads: &[usize], shapes: &'a [Land]) -> Option<&'a str> {
+    let first = shapes[*heads.first()?].2.as_str();
+    heads.iter().all(|&k| shapes[k].2 == first).then_some(first)
+}
+
+/// A strip's lookup key within one `(cell, body, head)`: canonicalized local
+/// end nets and `(width_nm, length_nm)`.
+type StripKey = ((String, String), (i128, i128));
+
+/// One valid opposite-end strip indexed in `CellStrips`: its body's index in
+/// `CellStrips::body_rects`, its sorted, deduplicated head shape indices in
+/// `drawn[cell]`, and whether its body has positive-area overlap with
+/// another unlabeled body rectangle on the same layer.
+struct StripEntry {
+    body: usize,
+    heads: Vec<usize>,
+    overlapping: bool,
+}
+
+/// Valid strips grouped by `(either_way(a, b), (width_nm, length_nm))`.
+type StripsByKey = HashMap<StripKey, Vec<StripEntry>>;
+
+/// A node of `CoverageTree`: how many active clipped rectangles fully cover
+/// this node's Y range, and the total covered Y length within that range.
+#[derive(Clone, Copy, Default)]
+struct CoverageNode {
+    cover_count: u32,
+    covered_len: i128,
+}
+
+/// Segment tree over elementary Y intervals `[ys[i], ys[i + 1])`, storing
+/// `(cover_count, covered_len)` per node in `i128` so 64-bit coordinates
+/// cannot overflow.
+struct CoverageTree<'a> {
+    ys: &'a [i64],
+    nodes: Vec<CoverageNode>,
+}
+
+impl<'a> CoverageTree<'a> {
+    fn new(ys: &'a [i64]) -> CoverageTree<'a> {
+        let intervals = ys.len().saturating_sub(1);
+        CoverageTree {
+            ys,
+            nodes: vec![CoverageNode::default(); 4 * intervals.max(1)],
+        }
+    }
+
+    fn update(
+        &mut self,
+        node: usize,
+        (l, r): (usize, usize),
+        (ql, qr): (usize, usize),
+        delta: i32,
+    ) {
+        counted(1);
+        if ql <= l && r <= qr {
+            if delta > 0 {
+                self.nodes[node].cover_count += 1;
+            } else {
+                self.nodes[node].cover_count -= 1;
+            }
+        } else {
+            let mid = l + (r - l) / 2;
+            if ql < mid {
+                self.update(2 * node, (l, mid), (ql, qr), delta);
+            }
+            if qr > mid {
+                self.update(2 * node + 1, (mid, r), (ql, qr), delta);
+            }
+        }
+        self.nodes[node].covered_len = if self.nodes[node].cover_count > 0 {
+            i128::from(self.ys[r]) - i128::from(self.ys[l])
+        } else if r - l == 1 {
+            0
+        } else {
+            self.nodes[2 * node].covered_len + self.nodes[2 * node + 1].covered_len
+        };
+    }
+
+    fn covered_len(&self) -> i128 {
+        self.nodes[1].covered_len
+    }
+}
+
+/// Whether the union of `covering` covers `body` completely, in `O(K log K)`
+/// time for `K = covering.len()` via an X-sweep line with a
+/// coordinate-compressed segment tree over Y.
+fn rect_covered_by(body: &Rect, covering: &[Rect]) -> bool {
+    if covering.is_empty() || body.x0 >= body.x1 || body.y0 >= body.y1 {
+        return false;
+    }
+    let mut clipped: Vec<Rect> = Vec::with_capacity(covering.len());
+    for r in covering {
+        let x0 = r.x0.max(body.x0);
+        let x1 = r.x1.min(body.x1);
+        let y0 = r.y0.max(body.y0);
+        let y1 = r.y1.min(body.y1);
+        if x0 < x1 && y0 < y1 {
+            let c = Rect::new(x0, y0, x1, y1);
+            if c == *body {
                 counted(1);
-                if head_rects[h].touches(&body_rects[b]) {
-                    touching[b].push(heads[h]);
+                return true;
+            }
+            clipped.push(c);
+        }
+    }
+    if clipped.is_empty() {
+        return false;
+    }
+    let mut ys: Vec<i64> = Vec::with_capacity(2 * clipped.len());
+    for r in &clipped {
+        ys.push(r.y0);
+        ys.push(r.y1);
+    }
+    ys.sort_unstable();
+    ys.dedup();
+    if ys.first() != Some(&body.y0) || ys.last() != Some(&body.y1) {
+        return false;
+    }
+    let intervals = ys.len() - 1;
+    let body_height = i128::from(body.y1) - i128::from(body.y0);
+    let mut events: Vec<(i64, i32, usize, usize)> = Vec::with_capacity(2 * clipped.len());
+    for r in &clipped {
+        let y0_idx = ys.partition_point(|&y| y < r.y0);
+        let y1_idx = ys.partition_point(|&y| y < r.y1);
+        events.push((r.x0, 1, y0_idx, y1_idx));
+        events.push((r.x1, -1, y0_idx, y1_idx));
+    }
+    events.sort_unstable_by_key(|e| e.0);
+    if events[0].0 > body.x0 {
+        return false;
+    }
+    let mut tree = CoverageTree::new(&ys);
+    let mut i = 0;
+    while i < events.len() && events[i].0 < body.x1 {
+        let x = events[i].0;
+        while i < events.len() && events[i].0 == x {
+            let (_, delta, y0_idx, y1_idx) = events[i];
+            tree.update(1, (0, intervals), (y0_idx, y1_idx), delta);
+            i += 1;
+        }
+        if tree.covered_len() != body_height {
+            return false;
+        }
+    }
+    events.last().is_some_and(|e| e.0 >= body.x1)
+}
+
+/// Indexed opposite-end strips for one `(cell, body, head)` layer pair.
+struct CellStrips {
+    /// All unlabeled body rectangles in cell shape order, indexed by `b` in
+    /// `0..body_rects.len()`.
+    body_rects: Vec<Rect>,
+    /// Valid opposite-end strips grouped by `(either_way(a, b), (width, length))`
+    /// in body-index order.
+    by_nets_and_size: StripsByKey,
+    /// Lazily computed per-marker-layer coverage flags aligned with `body_rects`:
+    /// `markers[marker_layer][b]` is true iff unlabeled shapes on `marker_layer`
+    /// cover `body_rects[b]`.
+    markers: HashMap<String, Vec<bool>>,
+}
+
+impl CellStrips {
+    fn build(shapes: &[Land], body: &str, head: &str) -> CellStrips {
+        let bodies: Vec<usize> = (0..shapes.len())
+            .filter(|&k| shapes[k].0 == body && shapes[k].2.is_empty())
+            .collect();
+        let body_rects: Vec<Rect> = bodies.iter().map(|&k| shapes[k].1).collect();
+        let mut overlapping = vec![false; body_rects.len()];
+        if body_rects.len() > 1 {
+            counted(meeting::each(&body_rects, &body_rects, 0, |i, j| {
+                counted(1);
+                if i < j && body_rects[i].overlaps(&body_rects[j]) {
+                    overlapping[i] = true;
+                    overlapping[j] = true;
                 }
             }));
-            let mut by_nets: Bodies = HashMap::new();
-            for (b, mut on) in touching.into_iter().enumerate() {
-                on.sort_unstable();
-                let nets: BTreeSet<String> = on.iter().map(|&k| shapes[k].2.clone()).collect();
-                by_nets.entry(nets).or_default().push((bodies[b], on));
-            }
-            by_nets
-        });
-        let wanted: BTreeSet<String> = nets.iter().cloned().collect();
-        looked();
-        let matching = bodies.get(&wanted).map_or(&[][..], Vec::as_slice);
-        let heads: Vec<usize> = matching
-            .iter()
-            .flat_map(|(_, on)| on.iter().copied())
+        }
+        let heads: Vec<usize> = (0..shapes.len())
+            .filter(|&k| shapes[k].0 == head && !shapes[k].2.is_empty())
             .collect();
-        out.push((matching.len(), heads));
+        let head_rects: Vec<Rect> = heads.iter().map(|&k| shapes[k].1).collect();
+        let mut by_side: Vec<[Vec<usize>; 4]> =
+            vec![std::array::from_fn(|_| Vec::new()); body_rects.len()];
+        counted(meeting::each(&body_rects, &head_rects, 0, |b, h| {
+            counted(1);
+            for side in SIDES {
+                if touching(&body_rects[b], side, &head_rects[h]) {
+                    by_side[b][side as usize].push(heads[h]);
+                }
+            }
+        }));
+        let mut by_nets_and_size: StripsByKey = HashMap::new();
+        for (b, sides) in by_side.into_iter().enumerate() {
+            let non_empty = sides.iter().filter(|s| !s.is_empty()).count();
+            let has_x =
+                !sides[Side::Left as usize].is_empty() && !sides[Side::Right as usize].is_empty();
+            let has_y =
+                !sides[Side::Bottom as usize].is_empty() && !sides[Side::Top as usize].is_empty();
+            if non_empty != 2 || has_x == has_y {
+                continue;
+            }
+            let direction = if has_x { Direction::X } else { Direction::Y };
+            let (first_side, second_side) = direction.ends();
+            let (Some(a), Some(b_net)) = (
+                single_net(&sides[first_side as usize], shapes),
+                single_net(&sides[second_side as usize], shapes),
+            ) else {
+                continue;
+            };
+            let (w, h) = body_rects[b].spans();
+            let size = match direction {
+                Direction::X => (h, w),
+                Direction::Y => (w, h),
+            };
+            let mut on: Vec<usize> = sides[first_side as usize]
+                .iter()
+                .chain(&sides[second_side as usize])
+                .copied()
+                .collect();
+            on.sort_unstable();
+            on.dedup();
+            let (n0, n1) = either_way(a, b_net);
+            by_nets_and_size
+                .entry(((n0.to_owned(), n1.to_owned()), size))
+                .or_default()
+                .push(StripEntry {
+                    body: b,
+                    heads: on,
+                    overlapping: overlapping[b],
+                });
+        }
+        CellStrips {
+            body_rects,
+            by_nets_and_size,
+            markers: HashMap::new(),
+        }
+    }
+
+    fn ensure_marker(&mut self, marker_layer: &str, shapes: &[Land]) {
+        if self.markers.contains_key(marker_layer) {
+            return;
+        }
+        let marker_rects: Vec<Rect> = shapes
+            .iter()
+            .filter(|(layer, _, net)| layer == marker_layer && net.is_empty())
+            .map(|(_, rect, _)| *rect)
+            .collect();
+        let mut over: Vec<Vec<Rect>> = vec![Vec::new(); self.body_rects.len()];
+        counted(meeting::each(&self.body_rects, &marker_rects, 0, |b, m| {
+            counted(1);
+            if marker_rects[m].overlaps(&self.body_rects[b]) {
+                over[b].push(marker_rects[m]);
+            }
+        }));
+        let covered: Vec<bool> = self
+            .body_rects
+            .iter()
+            .zip(over)
+            .map(|(body, rects)| rect_covered_by(body, &rects))
+            .collect();
+        self.markers.insert(marker_layer.to_owned(), covered);
+    }
+}
+
+/// Of each query, a matched resistor of a placed cell, its strips among
+/// that cell's `drawn` shapes, each its layer, place and net: an unlabeled
+/// body of its `body` layer whose heads, the shapes of its `head` layer with
+/// a net that touch it from outside along positive-length stretches of
+/// exactly two opposite ends (each end of one net), lie on the query's
+/// `nets`, whose `(width_nm, length_nm)` from those opposite ends matches
+/// `size`, and whose body coverage by each distinguishing marker layer
+/// matches `markers`. Any matched strip whose body has positive-area overlap
+/// with another unlabeled body rectangle on `body` is counted in
+/// `Strips::overlapping` so callers can refuse uncountable overlapping
+/// bodies instead of deduplicating or miscounting them.
+///
+/// Complexity per `(cell, body, head)` with `S` total shapes in `drawn[cell]`,
+/// `B` unlabeled bodies on `body`, and `H` net-labeled heads on `head` (after
+/// scanning `S` shapes once to collect bodies and heads):
+/// - Body–body overlap sweep: `O(B log B + P_b)` where `P_b` is the number of
+///   edge-touching or overlapping body–body pairs visited by `meeting::each`.
+/// - Head sweep + per-body head sorting:
+///   `O((B + H) log(B + H) + P_h + sum_b d_b log d_b)` where `P_h` is the
+///   number of edge-touching or overlapping body–head pairs visited by
+///   `meeting::each` (including zero-area edge contacts) and `d_b` is the
+///   number of touching heads of body `b` (`sum_b d_b log d_b <= P_h log H`).
+/// - Per queried distinguishing marker layer with `M` unlabeled marker shapes:
+///   `O(S + (B + M) log(B + M) + P_m + P_m^+ log P_m^+)` where `S` is the
+///   cell's total shape count scanned once to collect unlabeled shapes on
+///   that marker layer, `P_m <= B * M` is the number of edge-touching or
+///   overlapping body–marker pairs visited by `meeting::each` (including
+///   zero-area edge contacts before positive-area overlap filtering), and
+///   `P_m^+ <= P_m` is the number of positive-area overlapping body–marker
+///   pairs passed to the `O(K log K)` segment-tree coverage sweep
+///   (`rect_covered_by`).
+pub fn strips(drawn: &[Vec<Land>], queries: &[StripQuery]) -> Vec<Strips> {
+    let mut by_cell: HashMap<(usize, String, String), CellStrips> = HashMap::new();
+    let mut out = Vec::with_capacity(queries.len());
+    for query in queries {
+        let shapes = &drawn[query.cell];
+        let key = (query.cell, query.body.clone(), query.head.clone());
+        let cell_strips = by_cell
+            .entry(key)
+            .or_insert_with(|| CellStrips::build(shapes, &query.body, &query.head));
+        for (layer, _) in &query.markers {
+            cell_strips.ensure_marker(layer, shapes);
+        }
+        let (n0, n1) = either_way(&query.nets[0], &query.nets[1]);
+        let lookup = ((n0.to_owned(), n1.to_owned()), query.size);
+        looked();
+        let candidates = cell_strips
+            .by_nets_and_size
+            .get(&lookup)
+            .map_or(&[][..], Vec::as_slice);
+        let mut count = 0usize;
+        let mut overlapping = 0usize;
+        let mut heads = Vec::new();
+        let mut seen_heads: HashSet<usize> = HashSet::new();
+        for strip in candidates {
+            let ok = query
+                .markers
+                .iter()
+                .all(|(layer, expected)| cell_strips.markers[layer][strip.body] == *expected);
+            if !ok {
+                continue;
+            }
+            count += 1;
+            if strip.overlapping {
+                overlapping += 1;
+            }
+            if count == 1 {
+                heads.extend(strip.heads.iter().copied());
+            } else {
+                if seen_heads.is_empty() {
+                    seen_heads.extend(heads.iter().copied());
+                }
+                for &k in &strip.heads {
+                    if seen_heads.insert(k) {
+                        heads.push(k);
+                    }
+                }
+            }
+        }
+        out.push(Strips {
+            count,
+            overlapping,
+            heads,
+        });
     }
     out
 }
