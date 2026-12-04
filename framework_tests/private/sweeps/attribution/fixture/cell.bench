@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+held = fixture(
+    ground = "vss",
+    elements = {
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "VA": vsource(q("0 V"), at = (4, 16), doc = "The input held at ground."),
+        "DUT": dut(at = (18, 12)),
+        "VY": vsource(condition().vdd, at = (30, 16), doc = "The output held at the supply."),
+    },
+    wires = [
+        wire("a", ["VA.p", "DUT.a"]),
+        wire("y", ["DUT.y", "VY.p"]),
+    ],
+    labels = [
+        label("a", at = (10, 12), side = "top"),
+        label("y", at = (26, 12), side = "top"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VA.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "VY.n"),
+    ],
+    doc = "Minimal bench holding the inverter's input low and output at supply.",
+)
+
+bench(
+    measurements = {
+        "idle": operating_point(held, currents = ["VA"], doc = "Idle input current."),
+    },
+)

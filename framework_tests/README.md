@@ -95,10 +95,16 @@ What belongs here, for any block:
   whose variant widens its second stage, a child's field, of which the sweep
   makes a variant that the buffer's variant places, so that its children test
   passes, and the buffer on sky130A without layout, each variant's circuit-only
-  sign-off checked. Two scripts there, run by hand as no test can run a build,
-  hold how its reader attributes each failure of sweeps whose reports fail by
-  stand-ins (`attribution/check.sh`, whose fixture is its package's BUILD file
-  for the script's run alone, so that no wildcard builds its variants), and that
+  sign-off checked. Two scripts there, run by hand or by the merge train as no
+  Bazel test can run a nested build, hold how its reader attributes each failure
+  of sweeps under `--keep_going` (`attribution/check.sh`, run as
+  `BAZEL_STARTUP_OPTIONS=--host_jvm_args=-Xmx4g framework_tests/private/sweeps/attribution/check.sh --local_resources=cpu=8`,
+  covering stand-in failures, a failing multi-key run action on
+  `signoff_reports`, a misconfigured check's `LedareSignoffFault`, a broken PDK
+  failing `<sweep>_pdk_entry` with keys named by themselves, unlisted and
+  unimplemented status entries, and a whole-variant failure while status entries
+  build; its fixture is its package's BUILD file for the script's run alone, so
+  that no wildcard builds its variants or fails on the broken PDK), and that
   each way to claim a sweep's label that fails when a BUILD file loads is
   refused (`forgeries/check.sh`, in a temporary copy of the checkout);
 - what a check's reader makes of a real block's report that no fixture of

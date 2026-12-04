@@ -322,6 +322,29 @@ list says of each key and the block's figures for its transients, which `volts`
 counts by; where it fails to build, the table says so under it, and names a
 check that failed to build by its entry.
 
+Under `--keep_going`, how far a failure reaches depends on what failed:
+
+- **One run's action, or a misconfigured check that the sign-off rule catches:**
+  fails only the entries of the keys that run answers (for instance, both `drc`
+  and `antenna` when DRC's run fails). Where the sign-off reports rule finds a
+  fault in one check's configuration, it turns that run into a failing action
+  carrying its message rather than aborting analysis of the whole target, so
+  every other report of the variant still builds intact.
+- **A shared prerequisite (such as a pool's planning, solving, or inputs):**
+  fails every check that reads it, as with a shared solver stage; unrelated
+  checks of the variant still build.
+- **A variant's own target or exceptions:** a failure in the variant's
+  exceptions extraction fails every check of the variant that reads it. When a
+  variant's own target fails before any report builds—even if its parameters
+  entry and any status entries for unlisted or unimplemented keys build, as
+  neither counts as a report—the reader records one whole-variant error on the
+  variant's row rather than repeating it per check.
+- **The PDK (`ledare_pdk`) or one of its tool targets failing analysis:** fails
+  every report on that PDK, including `<name>_pdk_entry`. Because `<name>_table`
+  depends on no block or PDK provider, it still builds and reads the event file,
+  renders the table, notes the PDK entry failure under it, and names each failed
+  sign-off key by its own entry (`entry of <key>`).
+
 ## Results
 
 - The table, the reader's or `<name>_all.txt`, as above.
