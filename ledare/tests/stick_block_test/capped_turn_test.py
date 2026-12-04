@@ -46,13 +46,16 @@ _CELLS = {
 }
 
 
-def _um(value: str) -> float:
-    """A size of a netlist in um: in metres with a scale's suffix, as
-    gf180mcuD's extraction writes it in whichever its magnitude takes
-    (`5u`, `0.2m`), or in um without one, as sky130A's is."""
-    if value[-1:].isalpha():
-        return external_spice.number(value, -6)
-    return float(value)
+# The power of ten of each PDK's sizes in a netlist, which `_um` reads in
+# um: gf180mcuD's are in metres with a scale's suffix (`5u`, `0.2m`), and
+# sky130A's in um without one, its models' `.option scale`.
+_POWERS = {"gf180mcuD": -6, "sky130A": 0}
+
+
+def _um(pdk: str, value: str) -> float:
+    """A size of `pdk`'s netlist, `value`, in um, so that a size in the
+    other's unit (`c_width=5` on gf180mcuD, 5 m) reads far off."""
+    return external_spice.number(value, _POWERS[pdk])
 
 
 def _runfile(rlocation: str) -> Path:
@@ -68,7 +71,7 @@ def _capacitor(pdk: str, spice: str) -> tuple[float, float]:
     (line,) = [line for line in spice.splitlines() if f" {_CELLS[pdk]} " in f"{line} "]
     width, length = (re.search(pattern, line) for pattern in _SIZES[pdk])
     assert width is not None and length is not None, line
-    return _um(width.group(1)), _um(length.group(1))
+    return _um(pdk, width.group(1)), _um(pdk, length.group(1))
 
 
 class CappedTurnTest(unittest.TestCase):

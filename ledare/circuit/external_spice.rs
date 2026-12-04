@@ -462,21 +462,10 @@ fn words<'a>(module: &str, number: usize, line: &'a str) -> Result<Vec<&'a str>,
     Ok(found)
 }
 
-/// The scales' suffixes that a value may have, by its card's kind
-/// (`_SUFFIXES`), and as the refusal names them: none on an R card, and on
-/// a C card's value or a parameter each that Magic writes (`esSIvalue`).
-fn suffixes(kind: char) -> (&'static [Option<char>], &'static str) {
-    match kind {
-        'R' => (&[None], "none"),
-        _ => (
-            &[None, Some('f'), Some('p'), Some('n'), Some('u'), Some('m')],
-            "'f', 'p', 'n', 'u' or 'm'",
-        ),
-    }
-}
-
 /// That `value` is a number of the grammar, of a card of `kind`'s value or
-/// parameter (`_check_value`); else `refuse`'s error.
+/// parameter (`_check_value`); else `refuse`'s error. A C card's value and a
+/// parameter may have any of the number's scale's suffixes, those of Magic's
+/// `esSIvalue` from femto to milli; an R card's value has none.
 fn check_value(
     kind: char,
     value: &str,
@@ -489,11 +478,10 @@ fn check_value(
             "has a value that isn't a number of the grammar: {value}"
         )));
     };
-    let (allowed, named) = suffixes(kind);
-    if !allowed.contains(&suffix) {
+    if kind == 'R' && suffix.is_some() {
         return Err(refuse(format!(
-            "has a value whose scale's suffix the grammar doesn't have on an {kind} card \
-             ({named}): {value}"
+            "has a value whose scale's suffix the grammar doesn't have on an R card (none): \
+             {value}"
         )));
     }
     Ok(())

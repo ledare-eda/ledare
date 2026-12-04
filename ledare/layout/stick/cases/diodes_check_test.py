@@ -51,14 +51,13 @@ def runfile(name: str) -> Path:
 
 
 def _sizes(line: str) -> dict[str, float]:
-    """The numbers of a netlist's line's parameters, by name, each with its
-    SI prefix ("4p", "9u") or none, as passives_check_test reads them."""
-    prefixes = {"f": 1e-15, "p": 1e-12, "n": 1e-9, "u": 1e-6, "m": 1e-3}
-    found: dict[str, float] = {}
-    for name, value in re.findall(r"(\w+)=(\S+)", line):
-        scale = prefixes.get(value[-1], 1.0)
-        found[name] = float(value[:-1] if value[-1] in prefixes else value) * scale
-    return found
+    """The numbers of a netlist's line's parameters, by name, as the grammar
+    reads them (`external_spice.number`), each with its SI prefix ("4p",
+    "9u") or none, as passives_check_test reads them."""
+    return {
+        name: external_spice.number(value)
+        for name, value in re.findall(r"(\w+)=(\S+)", line)
+    }
 
 
 class DiodesCheckTest(unittest.TestCase):

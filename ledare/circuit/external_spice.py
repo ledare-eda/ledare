@@ -109,12 +109,12 @@ _GENERATED = re.compile(r"[A-Za-z_][A-Za-z0-9_]*#")
 _NUMBER = re.compile(r"(\d+)(?:\.(\d+))?(?:e[+-]\d\d?)?(f|p|n|u|m)?", re.ASCII)
 # The most digits of a number.
 _DIGITS = 21
-# The scales' suffixes that a value may have, by its card's kind, in an R
-# or a C card's value or in a parameter.
-# Magic writes every value but an R card's in whichever suffix its
-# magnitude takes (`esSIvalue`).
-_SCALED = ("", "f", "p", "n", "u", "m")
-_SUFFIXES = {"R": ("",), "C": _SCALED, "X": _SCALED, "D": _SCALED}
+# A number's scale's suffix, which a C card's value and a parameter may
+# have and an R card's value may not: those of Magic's `esSIvalue` from
+# femto to milli, which choose it by the value's magnitude. Its `k` and
+# `G`, which values of 1000 and more take, are refused: no size, area or
+# capacitance of a layout reaches them, and ngspice reads an R card's `k`
+# otherwise (`4k7`).
 # Each suffix's power of ten.
 _POWERS = {"": 0, "m": -3, "u": -6, "n": -9, "p": -12, "f": -15}
 # The least resistance of an R card, in ohms: Magic's least as the
@@ -426,12 +426,10 @@ def _check_value(kind: str, value: str, refuse: Callable[[str], SpiceError]) -> 
     found = _NUMBER.fullmatch(value)
     if found is None or _digits(found) > _DIGITS:
         raise refuse(f"has a value that isn't a number of the grammar: {value}")
-    if (found.group(3) or "") not in _SUFFIXES[kind]:
-        named = [f"{s!r}" for s in _SUFFIXES[kind] if s]
-        suffixes = " or ".join(filter(None, [", ".join(named[:-1]), *named[-1:]]))
+    if kind == "R" and found.group(3):
         raise refuse(
-            f"has a value whose scale's suffix the grammar doesn't have on an {kind} "
-            f"card ({suffixes or 'none'}): {value}"
+            "has a value whose scale's suffix the grammar doesn't have on an R card "
+            f"(none): {value}"
         )
 
 
