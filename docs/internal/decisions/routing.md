@@ -2743,21 +2743,37 @@ refuses the joined metal where it doesn't join ("A meet places its `b` row,
 ..."). The lowering widens the gaps and keeps each at least its least, which in
 a stack where a row keeps the rules from one beyond its neighbour is the gap as
 placed (the next entry): wider, the rules still hold, and the cuts across a seam
-only part. *Rejected:* each layer's extremes for a row of cells too (the DAC
-comparator's arrays could never meet its inputs); the clearance between every
-two rows (it would move the goldens of rows of transistors that no row of cells
-stands beside); the neighbour alone (above); a row's own width for its implant
-and well (a child's well facing only the wider row's part of the drawn well came
-within gf180mcuD's 1.4 µm well space: commit f7532956b); a meet's net counted as
-one conductor throughout (the net's other metal, nearer than the space, would
-notch: DRC measures space between shapes, not nets, as layout_library.md's
-"Blocks side by side are as close as the rules between their shapes allow."
-says); one pass over the cut layers (a move that parts one layer's cuts may
-leave another's joined under its array's space); the array gate across rows, as
-cells side by side keep it (above: no bound of the lowering's could say "this
-near, or past the reach"). Two rows of cells stand edge to edge, across a gap
-pinned at 0, where every two of their cells that face abut ("Two cells of a row
-of cells stand edge to edge where both abut there, ...").
+only part. A row below that stands further beneath the row than any of these
+reaches is read for none of them (`stacking::Window`): its highest shape and its
+envelope's top below the row's lowest by at least the most that any of them asks
+between two of the frame's layers (the seam's space between every two of them,
+which holds every space that `spacing::clearance_above` reads, a bottom plate's
+space, each drawing's clearance and the cuts' arrays' reach) ask it no higher,
+and the row only moves up from there. So a stack of rows of cells costs the rows
+near each row rather than every pair of rows, shape by shape: a capacitor array
+of sixteen tiles of two rows of units each, stacked by a parent's pinned gaps,
+compared all 120 pairs of its rows, which took over two minutes. Every row
+stands where reading every row below puts it (rows/stacking_tests.rs compares
+generated stacks both ways), and every golden as before. *Rejected:* each
+layer's extremes for a row of cells too (the DAC comparator's arrays could never
+meet its inputs); the clearance between every two rows (it would move the
+goldens of rows of transistors that no row of cells stands beside); the
+neighbour alone (above); a row's own width for its implant and well (a child's
+well facing only the wider row's part of the drawn well came within gf180mcuD's
+1.4 µm well space: commit f7532956b); a meet's net counted as one conductor
+throughout (the net's other metal, nearer than the space, would notch: DRC
+measures space between shapes, not nets, as layout_library.md's "Blocks side by
+side are as close as the rules between their shapes allow." says); one pass over
+the cut layers (a move that parts one layer's cuts may leave another's joined
+under its array's space); the array gate across rows, as cells side by side keep
+it (above: no bound of the lowering's could say "this near, or past the reach");
+the neighbour alone across a gap that a statement pins (a pin holds the gap in
+the lowering, not the rules from a row beyond the neighbour, which a thin row
+leaves as near as its height); a fixed count of rows below (a tall stated gap or
+a thin row moves the rows that can ask anything, which only their distance
+says). Two rows of cells stand edge to edge, across a gap pinned at 0, where
+every two of their cells that face abut ("Two cells of a row of cells stand edge
+to edge where both abut there, ...").
 
 **Two cells of a row of cells stand edge to edge where both abut there, after
 their placements, and the seam between the two holds; two rows of cells, across

@@ -59,7 +59,8 @@
 //! by what doesn't face; its envelope is its cells' boxes, which a gap
 //! keeps apart from the other row's. It keeps them from every row below
 //! from which a row of cells may leave it nearer than its neighbour
-//! ([`faced`]); a row of transistors' or taps' implant and well face it as
+//! ([`faced`]), but those further beneath it than any of these rules
+//! reaches, which ask it no higher ([`Window`]); a row of transistors' or taps' implant and well face it as
 //! [`edged`] draws them, across the frame's rows ([`Across`]); each pair of
 //! shapes that face keeps the largest space that any rule asks between
 //! their layers, as cells keep it at a seam (`seams::clearance_above`);
@@ -860,7 +861,7 @@ pub fn native_offsets_abutting(
     pinned: &[bool],
     groups: &[Option<usize>],
 ) -> Result<(Vec<i64>, Vec<bool>)> {
-    let found = stacked(tech, least_rows, built, gaps, pinned, groups, true)?;
+    let found = stacked(tech, least_rows, built, gaps, pinned, groups, true, true)?;
     Ok((found.offsets, found.abutted))
 }
 
@@ -878,6 +879,7 @@ struct Stacking {
     beyond: bool,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn stacked(
     tech: &Tech,
     least_rows: LeastRows,
@@ -886,6 +888,7 @@ fn stacked(
     pinned: &[bool],
     groups: &[Option<usize>],
     passives: bool,
+    windowed: bool,
 ) -> Result<Stacking> {
     if gaps.len() as i128 != built.len() as i128 - 1 {
         return Err(Error::value(
@@ -899,8 +902,16 @@ fn stacked(
     // Only a row of cells faces the frame's implants and wells as drawn,
     // which their enclosures size: rows of transistors and taps alone don't
     // read them.
-    let across = if built.iter().any(|r| matches!(r, Stacked::Cells(_))) {
+    let any_cells = built.iter().any(|r| matches!(r, Stacked::Cells(_)));
+    let across = if any_cells {
         Across::of(tech, built)?
+    } else {
+        None
+    };
+    // What `faced` reads to pass over the rows too far below a row; none
+    // where `windowed` is false, as the tests compare every row read.
+    let window = if any_cells && windowed {
+        Some(Window::of(tech, least_rows, built, across.as_ref())?)
     } else {
         None
     };
@@ -955,6 +966,7 @@ fn stacked(
                     across.as_ref(),
                     groups,
                     true,
+                    window.as_ref(),
                 )? == offset
             {
                 reached(wide(offset) + wide(upper.bbox.y1), "a row's top")?;
@@ -1025,6 +1037,7 @@ fn stacked(
                 across.as_ref(),
                 groups,
                 false,
+                window.as_ref(),
             )
         };
         let mut offset = place(offset)?;
@@ -1219,7 +1232,11 @@ impl Across {
 /// lowering never narrows a gap below its least ([`least_apart`]), so that
 /// what held here holds there: wider, the rules hold, and cuts already past
 /// the reach of each other stay parted, where a cluster that the array
-/// gate passed could widen into an array.
+/// gate passed could widen into an array. A row below that stands too far
+/// beneath the row at `offset` for any of these to hold it higher
+/// ([`Window`]) is read for none, so that a stack of rows of cells costs
+/// the rows near each row rather than every pair; with `window` none, every
+/// row is read, as the tests compare.
 #[allow(clippy::too_many_arguments)]
 fn faced(
     tech: &Tech,
@@ -1230,15 +1247,22 @@ fn faced(
     across: Option<&Across>,
     groups: &[Option<usize>],
     abutting: bool,
+    window: Option<&Window>,
 ) -> Result<i64> {
     let i = offsets.len();
     let b = of(&built[i]);
     let wide = i128::from;
-    // The rows below that the row keeps the rules from, by index: but its
-    // neighbour where it abuts it.
+    // The rows below that the row keeps the rules from, by index: those at
+    // or below the last row of cells up to it, as a row of cells is then
+    // it or one between; but its neighbour where it abuts it, and those
+    // too far beneath it to hold it higher.
+    let cells = (0..=i)
+        .rev()
+        .find(|&k| matches!(built[k], Stacked::Cells(_)));
     let below: Vec<usize> = (0..i)
-        .filter(|&j| built[j..=i].iter().any(|r| matches!(r, Stacked::Cells(_))))
+        .filter(|&j| cells.is_some_and(|k| j <= k))
         .filter(|&j| !(abutting && j + 1 == i))
+        .filter(|&j| window.is_none_or(|w| !w.beneath(j, offsets[j], i, offset)))
         .collect();
     let mut offset = offset;
     for &j in &below {
@@ -1268,6 +1292,105 @@ fn faced(
     }
     let upper = stacked_shapes(tech, b, across)?;
     clear_of_arrays(tech, &lower, &upper, offset, true, false)
+}
+
+/// What [`faced`] reads of a frame's rows to pass over a row below that
+/// stands too far beneath a row to hold it higher: each row's span in its
+/// own coordinates, from the lower to the higher of its envelope's ends
+/// and every shape that the stacking reads of it ([`stacked_shapes`]),
+/// which a passive row's fill exclusion grown to its box
+/// ([`extend_stated_passive_fill`]) stays within; and `reach`, the most
+/// that anything that [`faced`] keeps asks between a shape of one row and
+/// one of another, of all the frame's layers:
+///
+/// - the seam's space between every two of the layers ([`seams::space`],
+///   the layers present all of them), which holds each layer's own spaces,
+///   its wide metal's whatever the metal's width, the drawn space of a
+///   metal, a cut's and its arrays', and the rules between two layers
+///   either way, and so every space that `spacing::clearance_above` reads
+///   of an obstacle; and fewer layers present ask no more of it, as
+///   `LayoutRules.seam_spaces` adds where a layer is present;
+/// - a MIM capacitor's bottom plate's space where its bottom layer is
+///   among them, which a shape of the plate's piece keeps
+///   (`spacing::capacitor_spaces`, [`bottom_plates`]);
+/// - each passive row's drawing's clearance ([`drawings_clear`]);
+/// - the reach that cuts keep across a seam on a layer among them whose
+///   PDK holds an array's cuts further apart ([`array_pass`] ungated).
+///
+/// A top plate's projection asks only that shapes not overlap it, and a
+/// row of transistors' or taps' implant and well kept out of a row of
+/// cells' box only that the two not overlap; and a gap below 0 is none, so
+/// that the rows' envelopes don't overlap. So row `j`, its offset `below`,
+/// asks of row `i` an offset no higher than `below`, its span's top and
+/// `reach` above its lowest point, each of these the distance from a shape
+/// or an envelope's end of `j` to one of `i`; at `at` or above that, as
+/// the row only moves up from where [`faced`] is given it, and a cut that
+/// stands that far apart asks no more of [`clear_of_arrays`], no rule
+/// that it reads asks more of `j`, and it is read for none.
+struct Window {
+    spans: Vec<(i64, i64)>,
+    reach: i64,
+}
+
+impl Window {
+    fn of(
+        tech: &Tech,
+        least_rows: LeastRows,
+        built: &[Stacked],
+        across: Option<&Across>,
+    ) -> Result<Window> {
+        let read = built
+            .iter()
+            .map(|row| stacked_shapes(tech, of(row), across))
+            .collect::<Result<Vec<_>>>()?;
+        let fill = tech.pdk().layout.fill_exclusion.as_str();
+        let mut layers: BTreeSet<&str> = BTreeSet::new();
+        let mut spans = Vec::with_capacity(built.len());
+        let mut reach = 0;
+        for (row, shapes) in built.iter().zip(&read) {
+            let (mut low, mut high) = (bottom(of(row))?, top(of(row))?);
+            for s in shapes {
+                low = low.min(s.rect.y0);
+                high = high.max(s.rect.y1);
+                layers.insert(&s.layer);
+            }
+            spans.push((low, high));
+            if let Stacked::Drawing(d) = row {
+                reach = reach.max(d.clearance);
+                if !fill.is_empty() {
+                    layers.insert(fill);
+                }
+            }
+        }
+        for a in &layers {
+            for b in &layers {
+                reach = reach.max(seams::space(tech, least_rows, a, b, &layers)?);
+            }
+        }
+        for c in &tech.pdk().layout.capacitors {
+            if layers.contains(c.bottom.as_str()) {
+                reach = reach.max(c.space_nm);
+            }
+        }
+        for cut in &tech.pdk().layout.cuts {
+            if cut.array_space_nm > 0 && layers.contains(cut.name.as_str()) {
+                let keep = if cut.array_reach_nm > 0 {
+                    cut.array_reach_nm + tech.grid()
+                } else {
+                    cut.array_space_nm
+                };
+                reach = reach.max(keep);
+            }
+        }
+        Ok(Window { spans, reach })
+    }
+
+    /// Whether row `j`, at offset `below`, stands far enough beneath row
+    /// `i` at offset `at` that nothing between them holds `i` higher.
+    fn beneath(&self, j: usize, below: i64, i: usize, at: i64) -> bool {
+        let w = i128::from;
+        w(below) + w(self.spans[j].1) + w(self.reach) <= w(at) + w(self.spans[i].0)
+    }
 }
 
 /// `shapes` moved up by `dy`.
@@ -1341,12 +1464,12 @@ pub fn least_apart(
     // As Python's `(0,) * (len(built) - 1)`: no gap for no rows, which
     // native_offsets refuses.
     let gaps = vec![0; built.len().saturating_sub(1)];
-    let found = stacked(tech, least_rows, built, &gaps, &[], groups, true)?;
+    let found = stacked(tech, least_rows, built, &gaps, &[], groups, true, true)?;
     let apart = |offsets: &[i64]| offsets.windows(2).map(|w| w[1] - w[0]).collect();
     if !found.beyond {
         return Ok((apart(&found.offsets), Vec::new()));
     }
-    let alone = stacked(tech, least_rows, built, &gaps, &[], groups, false)?;
+    let alone = stacked(tech, least_rows, built, &gaps, &[], groups, false, true)?;
     let leasts: Vec<i64> = apart(&alone.offsets);
     let as_placed: Vec<i64> = as_placed();
     // The rows as placed hold every least, which a rule folded into a gap
