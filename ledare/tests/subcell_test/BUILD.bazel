@@ -549,6 +549,19 @@ layout_action_test(
 # them, `held`'s; and cut_paired_nested's pin of bias, passed twice, each
 # copy keeping the drawing that drew it; on both PDKs. Small: it reads the
 # built cells.
+# The sign-off report of `cut_paired_nested` on each PDK alone, a run of its
+# sign-off reports, which the test reads by its path.
+[
+    rules_for_tests.signoff_report(
+        name = "cut_paired_nested_%s_signoff_report" % pdk,
+        testonly = True,
+        family = "signoff",
+        reports = ":cut_paired_nested_%s_signoff_reports" % pdk,
+        tags = ["manual"],
+    )
+    for pdk in ("gf180mcuD", "sky130A")
+]
+
 py_test(
     name = "passed_pins_test",
     size = "small",

@@ -2,6 +2,20 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 load("//LICENSES:lint.bzl", "license_check")
+load(
+    ":tools.bzl",
+    "diode_bias_tool",
+    "drc_tool",
+    "electromigration_tool",
+    "high_voltage_wells_tool",
+    "hot_carriers_tool",
+    "narrow_poly_tool",
+    "poly_currents_tool",
+    "preferred_resistor_currents_tool",
+    "resistor_currents_tool",
+    "signoff_tool",
+    "voltages_tool",
+)
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
@@ -90,5 +104,36 @@ alias(
     name = "pool_readings",
     actual = "//ledare/signoff:pool_readings_rust",
 )
+
+# Transitional (PDK packages step 2, 2.7): the toolbox's tool of each of
+# today's report families, with no configuration, which a block's sign-off
+# reports run for a family that its PDK's list answers by no tool, as a
+# family that a PDK lists as unimplemented, so that the per-check tests, the
+# tables and a sweep's entries read
+# the reports that they read before (`signoff_reports`,
+# ledare/signoff_reports.bzl). Each run reads the PDK's files as the
+# family's report did, not a tool's configuration. 2.8 and 2.10 drop the
+# readers, and these with them.
+drc_tool(name = "transitional_drc_tool")
+
+signoff_tool(name = "transitional_signoff_tool")
+
+electromigration_tool(name = "transitional_electromigration_tool")
+
+voltages_tool(name = "transitional_voltages_tool")
+
+resistor_currents_tool(name = "transitional_resistor_currents_tool")
+
+preferred_resistor_currents_tool(name = "transitional_preferred_resistor_currents_tool")
+
+high_voltage_wells_tool(name = "transitional_high_voltage_wells_tool")
+
+poly_currents_tool(name = "transitional_poly_currents_tool")
+
+narrow_poly_tool(name = "transitional_narrow_poly_tool")
+
+hot_carriers_tool(name = "transitional_hot_carriers_tool")
+
+diode_bias_tool(name = "transitional_diode_bias_tool")
 
 license_check(name = "license_query")

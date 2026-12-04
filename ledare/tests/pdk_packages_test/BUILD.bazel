@@ -19,11 +19,14 @@ load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_pdk", "
 load("//ledare:pdk.bzl", "ledare_check", "ledare_check_tool", "ledare_pool")
 load("//ledare:values.bzl", "ledare_values")
 load("//ledare/pdk:answers.bzl", "ANSWERS")
+load("//ledare/signoff:program.bzl", "exec_program")
 load("//ledare/tests:pdks.bzl", "PDKS", "PDK_ESTIMATES", "PDK_TARGETS")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
+load("//ledare/toolbox/signoff:tools.bzl", "drc_tool")
 load("//LICENSES:lint.bzl", "license_check")
 load(
     ":pdk_packages_test.bzl",
+    "block_with_pdk",
     "checks_metadata_file",
     "pdk_default_runfiles_test",
     "pdk_list_provider_test",
@@ -31,6 +34,7 @@ load(
     "pdk_tools_agreement_rejects_swapped_planners_test",
     "pdk_tools_agreement_test",
     "pdk_validation_wired_test",
+    "signoff_runs_test",
 )
 
 package(
@@ -818,6 +822,7 @@ ledare_check_tool(
     mnemonic = "LedareElectromigrationReport",
     plans_pool = "electromigration",
     program = ":fixture_tool_bin",
+    readings = "electromigration",
     reads_cells = True,
     reads_children = True,
     reads_circuit = True,
@@ -832,6 +837,7 @@ ledare_check_tool(
     memory_mb = 512,
     mnemonic = "LedareVoltagesReport",
     program = ":fixture_tool_bin",
+    readings = "voltages",
     reads_circuit = True,
     reads_periods = True,
     reads_pools = ["electromigration"],
@@ -844,6 +850,7 @@ ledare_check_tool(
     memory_mb = 512,
     mnemonic = "LedareHotCarriersReport",
     program = ":fixture_tool_bin",
+    readings = "hot_carriers",
     reads_circuit = True,
     reads_pools = [
         "electromigration",
@@ -1120,6 +1127,8 @@ _RESERVED_KEYS = [
     ("spec", "spec"),
     ("signoff", "signoff"),
     ("pdk_names", "pdk_names"),
+    ("quantity_dimensions", "quantity_dimensions"),
+    ("ty", "ty"),
     ("gate_artifacts", "gate_artifacts"),
     ("default", "default"),
     ("guidelines", "guidelines"),
@@ -1500,6 +1509,7 @@ ledare_check_tool(
     mnemonic = "LedareElectromigrationReport",
     plans_pool = "electromigration",
     program = ":fixture_tool_bin",
+    readings = "electromigration",
     reads_cells = True,
     reads_circuit = True,
     reads_pools = ["electromigration"],
@@ -2106,6 +2116,477 @@ rust_test(
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",
     ],
+)
+
+# 14. Step 2.7: a block's sign-off reports run each tool that its PDK's list
+# names, whatever the order of the list's entries, and isolate a fault of one
+# run. Each fixture PDK is sky130A's files and list with a change; its block is
+# `omitted_hazard_block`'s provider with the fixture PDK in its `pdks`
+# (`block_with_pdk`), whose layout, pools and readings are the block's own,
+# and its sign-off reports are analysed, never built.
+# sky130A's entries after DRC's and the voltage check's, in its list's order.
+_SKY130A_OTHER_CHECKS = [
+    "//pdks/sky130A:tap_distance",
+    "//pdks/sky130A:well_bias",
+    "//pdks/sky130A:resistor_currents",
+    "//pdks/sky130A:preferred_resistor_currents",
+    "//pdks/sky130A:poly_currents",
+    "//pdks/sky130A:narrow_poly",
+    "//pdks/sky130A:high_voltage_wells",
+    "//pdks/sky130A:electromigration",
+    "//pdks/sky130A:tap_contacts",
+    "//pdks/sky130A:contact_coverage",
+    "//pdks/sky130A:redundant_cuts",
+    "//pdks/sky130A:matched_cuts",
+    "//pdks/sky130A:device_sizes",
+    "//pdks/sky130A:mos_capacitor_area",
+    "//pdks/sky130A:hot_carriers",
+    "//pdks/sky130A:speed_critical_fanout",
+    "//pdks/sky130A:butted_taps",
+    "//pdks/sky130A:diode_bias",
+    "//pdks/sky130A:guard_rings",
+    "//pdks/sky130A:routing_over_resistors",
+    "//pdks/sky130A:u_shaped_diffusion",
+    "//pdks/sky130A:source_tap_distance",
+    "//pdks/sky130A:aging",
+    "//pdks/sky130A:stress_migration",
+    "//pdks/sky130A:density_gradients",
+    "//pdks/sky130A:self_heating",
+    "//pdks/sky130A:substrate_injection",
+]
+
+# A second configured DRC tool, which answers `density` alone, and an entry
+# that names sky130A's voltage tool under another key.
+drc_tool(name = "density_drc_tool")
+
+ledare_check(
+    name = "density",
+    title = "Density",
+    tool = ":density_drc_tool",
+)
+
+ledare_check(
+    name = "supply_voltage",
+    title = "Supply voltage",
+    tool = "//pdks/sky130A:voltages_tool",
+)
+
+# A DRC tool whose memory no action may reserve, which passes its own
+# analysis, and DRC's entries of it.
+drc_tool(
+    name = "greedy_drc_tool",
+    memory_mb = 768,
+)
+
+ledare_check(
+    name = "greedy_drc_entry",
+    key = "drc",
+    title = "DRC",
+    tool = ":greedy_drc_tool",
+    unfinished = True,
+)
+
+ledare_check(
+    name = "greedy_antenna_entry",
+    key = "antenna",
+    title = "Antenna",
+    tool = ":greedy_drc_tool",
+    unfinished = True,
+)
+
+# Three more DRC tools, whose runs aren't DRC's report's: two of keys whose
+# outputs' names would meet if a run's were its key's and a suffix, and one of
+# two keys, which the list gives in either order.
+[
+    drc_tool(name = name + "_tool")
+    for name in (
+        "secondary_density",
+        "secondary_density_report_run",
+        "secondary_pair",
+    )
+]
+
+[
+    ledare_check(
+        name = key,
+        title = title,
+        tool = tool,
+    )
+    for key, title, tool in (
+        ("secondary_density", "Secondary density", ":secondary_density_tool"),
+        ("secondary_density_report_run", "Secondary density's run", ":secondary_density_report_run_tool"),
+        ("bx", "Pair X", ":secondary_pair_tool"),
+        ("by", "Pair Y", ":secondary_pair_tool"),
+    )
+]
+
+# A DRC tool whose memory is negative, which passes its own analysis, and
+# DRC's entries of it.
+drc_tool(
+    name = "negative_drc_tool",
+    memory_mb = -1,
+)
+
+ledare_check(
+    name = "negative_drc_entry",
+    key = "drc",
+    title = "DRC",
+    tool = ":negative_drc_tool",
+    unfinished = True,
+)
+
+ledare_check(
+    name = "negative_antenna_entry",
+    key = "antenna",
+    title = "Antenna",
+    tool = ":negative_drc_tool",
+    unfinished = True,
+)
+
+# The fixture PDKs: `ordered_runs_pdk` puts each entry before the one that
+# answers today's report's key, `density`'s DRC tool before sky130A's and
+# `supply_voltage` before `voltages`, both of sky130A's voltage tool;
+# `greedy_drc_pdk` and `negative_memory_pdk` answer DRC's entries by the
+# greedy and the negative DRC tool; and `secondary_forward_pdk` and
+# `secondary_reverse_pdk` list the three other DRC tools' entries in one
+# order and its reverse.
+_RUNS_FIXTURE_CHECKS = {
+    "greedy_drc_pdk": [
+        ":greedy_drc_entry",
+        ":greedy_antenna_entry",
+        "//pdks/sky130A:voltages",
+    ],
+    "negative_memory_pdk": [
+        ":negative_drc_entry",
+        ":negative_antenna_entry",
+        "//pdks/sky130A:voltages",
+    ],
+    "ordered_runs_pdk": [
+        ":density",
+        "//pdks/sky130A:drc",
+        "//pdks/sky130A:antenna",
+        ":supply_voltage",
+        "//pdks/sky130A:voltages",
+    ],
+    "secondary_forward_pdk": [
+        ":secondary_density",
+        ":secondary_density_report_run",
+        ":bx",
+        ":by",
+        "//pdks/sky130A:drc",
+        "//pdks/sky130A:antenna",
+        "//pdks/sky130A:voltages",
+    ],
+    "secondary_reverse_pdk": [
+        "//pdks/sky130A:drc",
+        ":by",
+        ":bx",
+        ":secondary_density_report_run",
+        ":secondary_density",
+        "//pdks/sky130A:antenna",
+        "//pdks/sky130A:voltages",
+    ],
+}
+
+[
+    ledare_pdk(
+        name = name,
+        answers = {
+            key: "//pdks/sky130A:sky130A_%s_answers" % key
+            for key in ANSWERS
+        },
+        cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
+        checks = checks + _SKY130A_OTHER_CHECKS,
+        descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+        estimate_read_files = {
+            estimate: "//pdks/sky130A:sky130A_%s_read.binpb" % estimate
+            for estimate in PDK_ESTIMATES["sky130A"]
+        },
+        fill_files = [
+            "@sky130//:PDK_ROOT",
+            "@sky130//:sky130A_magic",
+        ],
+        guideline_matching_rules = [],
+        installed = ["@sky130//:sky130A"],
+        layer_properties = ["//pdks/sky130A:sky130A_klayout_layer_files"],
+        mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
+        model_bins = "//pdks/sky130A:sky130A_model_bins_binpb",
+        models = "//pdks/sky130A:sky130A_models",
+        pdk_name = "sky130A",
+        physical_verification = [
+            "@sky130//:PDK_ROOT",
+            "@sky130//:sky130A_magic",
+            "@sky130//:sky130A_magic_extraction",
+            "@sky130//:sky130A_netgen",
+        ],
+        pools = [
+            "//pdks/sky130A:electromigration_pool",
+            "//pdks/sky130A:channel_pool",
+        ],
+        root = "@sky130//:PDK_ROOT",
+        signoff = "//pdks/sky130A:sky130A_signoff_binpb",
+    )
+    for name, checks in _RUNS_FIXTURE_CHECKS.items()
+]
+
+_RUNS_FIXTURES = {
+    "greedy_drc": ":greedy_drc_pdk",
+    "negative_memory": ":negative_memory_pdk",
+    "ordered_runs": ":ordered_runs_pdk",
+    "secondary_forward": ":secondary_forward_pdk",
+    "secondary_reverse": ":secondary_reverse_pdk",
+}
+
+[
+    block_with_pdk(
+        name = name,
+        block = ":omitted_hazard_block_library",
+        pdk = pdk,
+        tags = ["manual"],
+    )
+    for name, pdk in _RUNS_FIXTURES.items()
+]
+
+[
+    rules_for_tests.signoff_reports(
+        name = name + "_sky130A_signoff_reports",
+        block = ":" + name,
+        layout = ":omitted_hazard_block_sky130A_layout",
+        pool_answers = ":omitted_hazard_block_sky130A_pool_answers",
+        prefix = name + "_sky130A",
+        readings = ":omitted_hazard_block_sky130A_electromigration_readings",
+        tags = ["manual"],
+    )
+    for name in _RUNS_FIXTURES
+]
+
+# A pool check's run reads the readings that its tool states, whatever key
+# the list's first entry of it has: one run of the voltage tool answers
+# `supply_voltage` and `voltages`, reads the voltage check's readings and
+# writes today's report, which both keys' output groups hold, and no
+# transitional run writes it again. Two DRC tools each run: the one that
+# answers `drc` keeps today's outputs, whatever comes before it, and the other
+# writes in a directory of its own under the target's, by its key.
+signoff_runs_test(
+    name = "ordered_runs_test",
+    counts = {
+        "LedareDrc": "2",
+        "LedareDrcAdapt": "2",
+        "LedareSignoffFault": "0",
+        "LedareVoltagesReport": "1",
+    },
+    groups = {
+        "antenna": [
+            "ordered_runs_sky130A_drc_files",
+            "ordered_runs_sky130A_drc_report.binpb",
+        ],
+        "density": [
+            "ordered_runs_sky130A_signoff_reports/density/files",
+            "ordered_runs_sky130A_signoff_reports/density/report.binpb",
+        ],
+        "drc": [
+            "ordered_runs_sky130A_drc_files",
+            "ordered_runs_sky130A_drc_report.binpb",
+        ],
+        "supply_voltage": ["ordered_runs_sky130A_voltages_report.binpb"],
+        "voltages": ["ordered_runs_sky130A_voltages_report.binpb"],
+    },
+    runs = [
+        "LedareVoltagesReport|omitted_hazard_block_sky130A_voltages_readings.binpb|ordered_runs_sky130A_voltages_report.binpb",
+        "LedareDrc||ordered_runs_sky130A_drc_report_run.binpb",
+        "LedareDrcAdapt||ordered_runs_sky130A_drc_report.binpb",
+        "LedareDrc||ordered_runs_sky130A_signoff_reports/density/report_run.binpb",
+        "LedareDrcAdapt||ordered_runs_sky130A_signoff_reports/density/report.binpb",
+    ],
+    target_under_test = ":ordered_runs_sky130A_signoff_reports",
+)
+
+# A tool's memory that no action may reserve fails that run alone, from an
+# action that says why, of its keys' outputs; the target's other runs, as the
+# voltage check's, are declared as ever.
+signoff_runs_test(
+    name = "greedy_drc_test",
+    counts = {
+        "LedareDrc": "0",
+        "LedareDrcAdapt": "0",
+        "LedareSignoff": "1",
+        "LedareSignoffFault": "1",
+        "LedareVoltagesReport": "1",
+    },
+    fault_words = "drc, antenna, of @@//ledare/tests/pdk_packages_test:greedy_drc_tool: it reserves 768 MB",
+    groups = {
+        "drc": [
+            "greedy_drc_sky130A_drc_files",
+            "greedy_drc_sky130A_drc_report.binpb",
+        ],
+        "voltages": ["greedy_drc_sky130A_voltages_report.binpb"],
+    },
+    target_under_test = ":greedy_drc_sky130A_signoff_reports",
+)
+
+# A tool's negative memory faults its run alone, as 768 MB does, from the
+# sign-off reports, not from the tool's own analysis, which would fail every
+# block on the PDK.
+signoff_runs_test(
+    name = "negative_memory_test",
+    counts = {
+        "LedareDrc": "0",
+        "LedareDrcAdapt": "0",
+        "LedareSignoff": "1",
+        "LedareSignoffFault": "1",
+        "LedareVoltagesReport": "1",
+    },
+    fault_words = "drc, antenna, of @@//ledare/tests/pdk_packages_test:negative_drc_tool: it reserves -1 MB",
+    groups = {
+        "drc": [
+            "negative_memory_sky130A_drc_files",
+            "negative_memory_sky130A_drc_report.binpb",
+        ],
+        "voltages": ["negative_memory_sky130A_voltages_report.binpb"],
+    },
+    target_under_test = ":negative_memory_sky130A_signoff_reports",
+)
+
+# Every DRC tool runs, each run other than DRC's report's in a directory of
+# its own named by the lowest of its keys, whatever the list's order: no two
+# runs' outputs meet, the key `secondary_density_report_run`'s with
+# `secondary_density`'s run's, and `bx` and `by`'s run keeps its names when
+# the list gives them in the other order.
+[
+    signoff_runs_test(
+        name = name + "_test",
+        counts = {
+            "LedareDrc": "4",
+            "LedareDrcAdapt": "4",
+            "LedareSignoffFault": "0",
+        },
+        groups = {
+            "antenna": [
+                name + "_sky130A_drc_files",
+                name + "_sky130A_drc_report.binpb",
+            ],
+            "bx": [
+                name + "_sky130A_signoff_reports/bx/files",
+                name + "_sky130A_signoff_reports/bx/report.binpb",
+            ],
+            "by": [
+                name + "_sky130A_signoff_reports/bx/files",
+                name + "_sky130A_signoff_reports/bx/report.binpb",
+            ],
+            "drc": [
+                name + "_sky130A_drc_files",
+                name + "_sky130A_drc_report.binpb",
+            ],
+            "secondary_density": [
+                name + "_sky130A_signoff_reports/secondary_density/files",
+                name + "_sky130A_signoff_reports/secondary_density/report.binpb",
+            ],
+            "secondary_density_report_run": [
+                name + "_sky130A_signoff_reports/secondary_density_report_run/files",
+                name + "_sky130A_signoff_reports/secondary_density_report_run/report.binpb",
+            ],
+        },
+        runs = [
+            "LedareDrc||" + name + "_sky130A_drc_report_run.binpb",
+            "LedareDrc||" + name + "_sky130A_signoff_reports/bx/report_run.binpb",
+            "LedareDrc||" + name + "_sky130A_signoff_reports/secondary_density/report_run.binpb",
+            "LedareDrc||" + name + "_sky130A_signoff_reports/secondary_density_report_run/report_run.binpb",
+        ],
+        target_under_test = ":" + name + "_sky130A_signoff_reports",
+    )
+    for name in (
+        "secondary_forward",
+        "secondary_reverse",
+    )
+]
+
+# A pool check's tool states one of the readings that the pools' readings
+# program writes, as `circuit_signoff` is none, and a tool around one of
+# Ledare's programs that program's own: its voltage program given the
+# resistor currents' readings, of the same message, would find nothing to
+# check and pass.
+ledare_check_tool(
+    name = "tool_pool_unknown_readings",
+    mnemonic = "LedareVoltagesReport",
+    program = ":fixture_tool_bin",
+    readings = "circuit_signoff",
+    reads_circuit = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "tool_pool_unknown_readings_refused_test",
+    message = "`readings` \"circuit_signoff\" is none of the readings that the pools' readings program writes",
+    target_under_test = ":tool_pool_unknown_readings",
+)
+
+ledare_check_tool(
+    name = "tool_pool_foreign_readings",
+    mnemonic = "LedareVoltagesReport",
+    program = "//ledare/toolbox/signoff:voltages_report",
+    readings = "resistor_currents",
+    reads_circuit = True,
+    reads_periods = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "tool_pool_foreign_readings_refused_test",
+    message = "voltages_report, reads the \"voltages\" readings, not \"resistor_currents\"",
+    target_under_test = ":tool_pool_foreign_readings",
+)
+
+# The same through Ledare's `exec_program` symlinks, one wrapping the other,
+# whose executables are owned by the wrappers.
+exec_program(
+    name = "wrapped_voltages_report",
+    program = "//ledare/toolbox/signoff:voltages_report",
+    tags = ["manual"],
+)
+
+exec_program(
+    name = "rewrapped_voltages_report",
+    program = ":wrapped_voltages_report",
+    tags = ["manual"],
+)
+
+ledare_check_tool(
+    name = "tool_pool_wrapped_foreign_readings",
+    mnemonic = "LedareVoltagesReport",
+    program = ":rewrapped_voltages_report",
+    readings = "resistor_currents",
+    reads_circuit = True,
+    reads_periods = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "tool_pool_wrapped_foreign_readings_refused_test",
+    message = "voltages_report, reads the \"voltages\" readings, not \"resistor_currents\"",
+    target_under_test = ":tool_pool_wrapped_foreign_readings",
+)
+
+# A pool check's tool states the readings that its program reads.
+ledare_check_tool(
+    name = "tool_pool_missing_readings",
+    mnemonic = "LedareVoltagesReport",
+    program = ":fixture_tool_bin",
+    reads_circuit = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "tool_pool_missing_readings_refused_test",
+    message = "shape \"pool_check\" requires `readings`",
+    target_under_test = ":tool_pool_missing_readings",
 )
 
 license_check(name = "license_query")

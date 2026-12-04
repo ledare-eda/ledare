@@ -21,9 +21,9 @@ action cache entry held.
 `--block` is a block or a variant of `--package`, whose call in the
 package's BUILD file, the one whose `name` it is, names its exceptions file
 as `exceptions = "<file>.txtpb"`; the check edits that line and that file
-alone, and builds the block's own pool, readings, report, answers and
-block-under-test targets, `<block>_...`, but those of another block whose
-name starts with `<block>_`. `--mismatch`, `--stress` and `--planned` name
+alone, and builds the block's own pool, readings, report, sign-off
+reports, answers and block-under-test targets, `<block>_...`, but those of
+another block whose name starts with `<block>_`. `--mismatch`, `--stress` and `--planned` name
 an estimate of each kind that the simulations read on a process of the
 block's, and `--unread` one of a check's figures that none reads, which the
 block neither declines nor overrides yet; each kind's steps run where its
@@ -56,9 +56,17 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-# The pool, readings, report, answers and block-under-test targets of a
-# block, by the suffix of their names.
-_TARGETS = re.compile(r"_(simulations|readings|report|answers|block_under_test)$")
+# The pool, readings, report, sign-off reports, answers and block-under-test
+# targets of a block, by the suffix of their names.
+_TARGETS = re.compile(
+    r"_(simulations|readings|report|signoff_reports|answers|block_under_test)$"
+)
+
+# A block's sign-off reports on a PDK, whose runs are its DRC, its sign-off
+# checks and the checks that read the electromigration check's pool
+# (`signoff_reports` in ledare/signoff_reports.bzl), by the suffix of its
+# name.
+_REPORTS = "_signoff_reports"
 
 # The suffix of a block's or a variant's exceptions' extraction, which every
 # one has, by which the check knows the names of a package's blocks.
@@ -74,18 +82,22 @@ _CALL = re.compile(r"^\w+\(\n.*?^\)\n", re.MULTILINE | re.DOTALL)
 # A call's line that names its exceptions file of the package.
 _EXCEPTIONS = re.compile(r'^    exceptions = "([^"]+\.txtpb)",\n', re.MULTILINE)
 
-# The checks that read the electromigration check's pool, whose reports read
-# the compiled answers (`_POOL_CHECKS` in ledare/ledare.bzl).
-_POOL_CHECKS = (
-    "diode_bias",
-    "electromigration",
-    "high_voltage_wells",
-    "hot_carriers",
-    "narrow_poly",
-    "poly_currents",
-    "preferred_resistor_currents",
-    "resistor_currents",
-    "voltages",
+# The mnemonics of the checks that read the electromigration check's pool,
+# whose reports read the compiled answers (`_POOL_CHECKS` in
+# ledare/ledare.bzl, ledare/toolbox/signoff/tools.bzl), and of the
+# electromigration check's answers, each a run of the block's sign-off
+# reports, which are DRC's and the sign-off checks' runs too.
+_POOL_MNEMONICS = (
+    "LedareAnswers",
+    "LedareDiodeBiasReport",
+    "LedareElectromigrationReport",
+    "LedareHighVoltageWellsReport",
+    "LedareHotCarriersReport",
+    "LedareNarrowPolyReport",
+    "LedarePolyCurrentsReport",
+    "LedarePreferredResistorCurrentsReport",
+    "LedareResistorCurrentsReport",
+    "LedareVoltagesReport",
 )
 
 # A spec check's targets, of the block under test, its pool and its report,
@@ -99,17 +111,17 @@ _SPEC = (
 _SYMMETRY = "symmetry_simulations|symmetry_readings|symmetry_report"
 
 # The targets that read the compiled answers, which hold the planned
-# estimates: the answers themselves, the pools and their readings, and every
-# report of a check that reads the pool.
+# estimates: the pool's programs' answers, the pools and their readings, and
+# the sign-off reports, whose runs of the checks that read the pool and the
+# electromigration check's answers alone may rerun (`_POOL_MNEMONICS`).
 _POOL = "|".join(
     [
         "pool_answers",
-        "electromigration_answers",
         "electromigration_simulations",
         "hot_carriers_simulations",
         "electromigration_readings",
+        "signoff_reports",
     ]
-    + [check + "_report" for check in _POOL_CHECKS]
 )
 
 
@@ -127,12 +139,15 @@ class Ran:
 class Step:
     """An edit and what may and must rerun after it: `allowed`, by a
     regular expression, of the block's targets' names after `<block>`, and
-    of another's labels, the extraction always may; and `required`,
-    mnemonics of which one must rerun each."""
+    of another's labels, the extraction always may; `reports`, the
+    mnemonics of the runs of the block's sign-off reports that may rerun
+    where `allowed` allows them, or None for any; and `required`, mnemonics
+    of which one must rerun each."""
 
     name: str
     edit: Callable[[], None]
     allowed: str = r"$^"
+    reports: tuple[str, ...] | None = None
     required: tuple[str, ...] = ()
 
 
@@ -244,17 +259,27 @@ def _spawns(log: Path) -> list[Ran]:
 def _problems(step: Step, ran: Sequence[Ran], package: str, block: str) -> list[str]:
     """What is wrong with what reran after `step`: an action of another
     target than the block's, or of one of its own that `step` doesn't
-    allow, but the extraction; or none of a mnemonic that it requires."""
+    allow, but the extraction, or of its sign-off reports one of another
+    mnemonic than `step.reports` names, where it names any; or none of a
+    mnemonic that it requires."""
     allowed = re.compile(step.allowed)
     own = f"//{package}:{block}"
     problems = [
         f"{spawn.mnemonic} of {spawn.label} reran"
         for spawn in ran
         if spawn.mnemonic != _EXTRACTION
-        and not allowed.search(
-            spawn.label.removeprefix(own)
-            if spawn.label.startswith(own)
-            else spawn.label
+        and (
+            not allowed.search(
+                spawn.label.removeprefix(own)
+                if spawn.label.startswith(own)
+                else spawn.label
+            )
+            or (
+                step.reports is not None
+                and spawn.label.startswith(own)
+                and spawn.label.endswith(_REPORTS)
+                and spawn.mnemonic not in step.reports
+            )
         )
     ]
     mnemonics = {spawn.mnemonic for spawn in ran}
@@ -281,12 +306,13 @@ def main(argv: Sequence[str]) -> int:
     try:
         named = _named(original_build, args.block)
         manual = set(_query(workspace, f"attr(tags, manual, //{args.package}:*)"))
-        # The block's own targets, and its extraction, whose files of
-        # estimates `_takes_nothing` reads.
+        # The block's own targets, the manual ones and its sign-off
+        # reports, which a wildcard builds, and its extraction, whose files
+        # of estimates `_takes_nothing` reads.
         targets = [
             f"//{args.package}:{name}"
             for name in _own(_query(workspace, f"//{args.package}:*"), args.block)
-            if name in manual
+            if name in manual or name.endswith(_REPORTS)
         ] + [f"//{args.package}:{args.block}{_EXTRACT}"]
     except ValueError as error:
         print(f"{build}: {error}", file=sys.stderr)
@@ -395,6 +421,7 @@ def main(argv: Sequence[str]) -> int:
                 "an override of a planned estimate",
                 override(args.planned, "0.5", "the check's derating"),
                 allowed=pool,
+                reports=_POOL_MNEMONICS,
                 required=planning,
             ),
             Step(
@@ -404,6 +431,7 @@ def main(argv: Sequence[str]) -> int:
                     '  value: 0.6\n  why: "the check\'s derating"',
                 ),
                 allowed=pool,
+                reports=_POOL_MNEMONICS,
                 required=planning,
             ),
         ]

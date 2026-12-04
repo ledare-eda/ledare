@@ -24,7 +24,7 @@ load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
 load("//ledare/tests:pdks.bzl", "PDKS", "PDK_ESTIMATES", "PDK_TARGETS", "pdk_answers_target", "pdk_estimate")
 load("//ledare/tests/estimates_test:pool_estimates.bzl", "pool_actions_test")
 load("//LICENSES:lint.bzl", "license_check")
-load(":known_failure_test.bzl", "fails_to_build_test", "violations")
+load(":known_failure_test.bzl", "fails_to_build_test", "signoff_fault_test", "violations")
 load(":symmetry_estimates.bzl", "symmetry_estimates_tests")
 
 package(
@@ -351,6 +351,41 @@ ledare_block(
     deps = ["//ledare/tests:pdk_parameters_py_pb2"],
 )
 
+# Each report that the reports' test reads by its path, a run of its block's
+# sign-off reports, alone.
+[
+    rules_for_tests.signoff_report(
+        name = "%s_%s_report" % (prefix, family),
+        testonly = True,
+        family = family,
+        reports = ":%s_signoff_reports" % prefix,
+        tags = ["manual"],
+    )
+    for prefix, families in (
+        (
+            "mismatched_gf180mcuD",
+            (
+                "drc",
+                "electromigration",
+                "high_voltage_wells",
+                "preferred_resistor_currents",
+                "resistor_currents",
+                "signoff",
+                "voltages",
+            ),
+        ),
+        (
+            "unfinished_gf180mcuD",
+            ("drc", "signoff"),
+        ),
+        (
+            "unfinished_sky130A",
+            ("drc", "signoff"),
+        ),
+    )
+    for family in families
+]
+
 # The tests of the block's checks, on the reports that its actions wrote,
 # which no listing reaches: each passes by what the block lists, and fails
 # on a listed shortfall that no longer falls short and on one that falls
@@ -367,8 +402,8 @@ py_test(
     size = "small",
     srcs = ["reports_test.py"],
     args = [
-        "--drc=$(rlocationpath :mismatched_gf180mcuD_drc_report.binpb)",
-        "--drc-signoff=$(rlocationpath :mismatched_gf180mcuD_signoff_report.binpb)",
+        "--drc=$(rlocationpath :mismatched_gf180mcuD_drc_report)",
+        "--drc-signoff=$(rlocationpath :mismatched_gf180mcuD_signoff_report)",
         "--symmetry=$(rlocationpath :mismatched_gf180mcuD_symmetry_report)",
         "--matching=$(rlocationpath :mismatched_gf180mcuD_matching_report)",
         "--electromigration=$(rlocationpath :mismatched_gf180mcuD_electromigration_report)",
@@ -376,32 +411,29 @@ py_test(
         "--resistor_currents=$(rlocationpath :mismatched_gf180mcuD_resistor_currents_report)",
         "--preferred_resistor_currents=$(rlocationpath :mismatched_gf180mcuD_preferred_resistor_currents_report)",
         "--high_voltage_wells=$(rlocationpath :mismatched_gf180mcuD_high_voltage_wells_report)",
-        "--unfinished-drc=gf180mcuD=$(rlocationpath :unfinished_gf180mcuD_drc_report.binpb)",
-        "--unfinished-drc=sky130A=$(rlocationpath :unfinished_sky130A_drc_report.binpb)",
-        "--unfinished-signoff=gf180mcuD=$(rlocationpath :unfinished_gf180mcuD_signoff_report.binpb)",
-        "--unfinished-signoff=sky130A=$(rlocationpath :unfinished_sky130A_signoff_report.binpb)",
+        "--unfinished-drc=gf180mcuD=$(rlocationpath :unfinished_gf180mcuD_drc_report)",
+        "--unfinished-drc=sky130A=$(rlocationpath :unfinished_sky130A_drc_report)",
+        "--unfinished-signoff=gf180mcuD=$(rlocationpath :unfinished_gf180mcuD_signoff_report)",
+        "--unfinished-signoff=sky130A=$(rlocationpath :unfinished_sky130A_signoff_report)",
         "--unfinished-postlayout=gf180mcuD=$(rlocationpaths :unfinished_gf180mcuD_postlayout_report)",
         "--unfinished-postlayout=sky130A=$(rlocationpaths :unfinished_sky130A_postlayout_report)",
     ],
     data = [
         ":mismatched_gf180mcuD_drc_report",
-        ":mismatched_gf180mcuD_drc_report.binpb",
         ":mismatched_gf180mcuD_electromigration_report",
         ":mismatched_gf180mcuD_high_voltage_wells_report",
         ":mismatched_gf180mcuD_matching_report",
         ":mismatched_gf180mcuD_preferred_resistor_currents_report",
         ":mismatched_gf180mcuD_resistor_currents_report",
-        ":mismatched_gf180mcuD_signoff_report.binpb",
+        ":mismatched_gf180mcuD_signoff_report",
         ":mismatched_gf180mcuD_symmetry_report",
         ":mismatched_gf180mcuD_voltages_report",
         ":unfinished_gf180mcuD_drc_report",
-        ":unfinished_gf180mcuD_drc_report.binpb",
         ":unfinished_gf180mcuD_postlayout_report",
-        ":unfinished_gf180mcuD_signoff_report.binpb",
+        ":unfinished_gf180mcuD_signoff_report",
         ":unfinished_sky130A_drc_report",
-        ":unfinished_sky130A_drc_report.binpb",
         ":unfinished_sky130A_postlayout_report",
-        ":unfinished_sky130A_signoff_report.binpb",
+        ":unfinished_sky130A_signoff_report",
     ],
     python_version = PYTHON_VERSION,
     # None of the block's code: the tests read the reports alone, and DRC's
@@ -988,7 +1020,7 @@ layout_action_test(
         "--files": "ledare/tests/known_failure_test/unfinished_gf180mcuD_drc_report_run_files",
         "--report": "ledare/tests/known_failure_test/unfinished_gf180mcuD_drc_report_run.binpb",
     },
-    target_under_test = ":unfinished_gf180mcuD_drc_report",
+    target_under_test = ":unfinished_gf180mcuD_signoff_reports",
     unread = ["ledare/tests/known_failure_test/unfinished_gf180mcuD_cells.binpb"],
 )
 
@@ -1010,7 +1042,7 @@ layout_action_test(
         "--drc": "ledare/tests/known_failure_test/unfinished_gf180mcuD_drc_report.binpb",
         "--files": "ledare/tests/known_failure_test/unfinished_gf180mcuD_drc_files",
     },
-    target_under_test = ":unfinished_gf180mcuD_drc_report",
+    target_under_test = ":unfinished_gf180mcuD_signoff_reports",
     unread = ["ledare/tests/known_failure_test/unfinished_gf180mcuD.gds"],
 )
 
@@ -1595,7 +1627,7 @@ layout_action_test(
     },
     mnemonic = "LedareElectromigrationReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_report.binpb"},
-    target_under_test = ":mismatched_gf180mcuD_electromigration_report",
+    target_under_test = ":mismatched_gf180mcuD_signoff_reports",
 )
 
 check_arguments_test(
@@ -1653,7 +1685,7 @@ layout_action_test(
     },
     mnemonic = "LedareVoltagesReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_voltages_report.binpb"},
-    target_under_test = ":mismatched_gf180mcuD_voltages_report",
+    target_under_test = ":mismatched_gf180mcuD_signoff_reports",
     unread = [
         "ledare/tests/known_failure_test/mismatched_exceptions_extract/gf180mcuD/transient_figures.binpb",
     ],
@@ -1698,7 +1730,7 @@ layout_action_test(
     },
     mnemonic = "LedareDiodeBiasReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_diode_bias_report.binpb"},
-    target_under_test = ":mismatched_gf180mcuD_diode_bias_report",
+    target_under_test = ":mismatched_gf180mcuD_signoff_reports",
 )
 
 check_arguments_test(
@@ -1959,7 +1991,7 @@ rules_for_tests.pool_arguments(
     block = ":mismatched_overvoltages",
     check = "voltages",
     layout = ":mismatched_gf180mcuD_layout",
-    report = ":mismatched_gf180mcuD_voltages_report",
+    reports = ":mismatched_gf180mcuD_signoff_reports",
     tags = ["manual"],
 )
 
@@ -2001,7 +2033,7 @@ layout_action_test(
     },
     mnemonic = "LedareResistorCurrentsReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_resistor_currents_report.binpb"},
-    target_under_test = ":mismatched_gf180mcuD_resistor_currents_report",
+    target_under_test = ":mismatched_gf180mcuD_signoff_reports",
 )
 
 # The hot carrier check's report, which reads its readings of both pools,
@@ -2041,7 +2073,7 @@ layout_action_test(
     },
     mnemonic = "LedareHotCarriersReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_hot_carriers_report.binpb"},
-    target_under_test = ":mismatched_gf180mcuD_hot_carriers_report",
+    target_under_test = ":mismatched_gf180mcuD_signoff_reports",
 )
 
 layout_action_test(
@@ -2078,7 +2110,7 @@ layout_action_test(
     },
     mnemonic = "LedareHighVoltageWellsReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_high_voltage_wells_report.binpb"},
-    target_under_test = ":mismatched_gf180mcuD_high_voltage_wells_report",
+    target_under_test = ":mismatched_gf180mcuD_signoff_reports",
 )
 
 [
@@ -2139,7 +2171,7 @@ rules_for_tests.pool_arguments(
     block = ":mismatched_overcurrents_in_resistors",
     check = "resistor_currents",
     layout = ":mismatched_gf180mcuD_layout",
-    report = ":mismatched_gf180mcuD_resistor_currents_report",
+    reports = ":mismatched_gf180mcuD_signoff_reports",
     tags = ["manual"],
 )
 
@@ -2177,7 +2209,7 @@ rules_for_tests.pool_arguments(
     block = ":unfinished_unmarked_wells",
     check = "high_voltage_wells",
     layout = ":unfinished_sky130A_layout",
-    report = ":unfinished_sky130A_high_voltage_wells_report",
+    reports = ":unfinished_sky130A_signoff_reports",
     tags = ["manual"],
 )
 
@@ -2270,7 +2302,7 @@ rules_for_tests.pool_arguments(
     block = ":mismatched_overcurrents",
     check = "electromigration",
     layout = ":mismatched_gf180mcuD_layout",
-    report = ":mismatched_gf180mcuD_electromigration_report",
+    reports = ":mismatched_gf180mcuD_signoff_reports",
     tags = ["manual"],
 )
 
@@ -2291,17 +2323,17 @@ check_arguments_test(
     target_under_test = ":mismatched_overcurrents_arguments",
 )
 
-# And the report of that block, whose listing reaches no action: its
-# action is the mismatched block's own, the same arguments and files.
-rules_for_tests.pool_report(
-    name = "mismatched_overcurrents_report",
+# And the report of that block, a run of its sign-off reports, whose
+# listing reaches no action: its action reads what the mismatched block's
+# own reads, the same arguments and files.
+rules_for_tests.signoff_reports(
+    name = "mismatched_overcurrents_signoff_reports",
     testonly = True,
-    answers = ":mismatched_gf180mcuD_electromigration_answers",
     block = ":mismatched_overcurrents",
-    check = "electromigration",
     layout = ":mismatched_gf180mcuD_layout",
+    pool_answers = ":mismatched_gf180mcuD_pool_answers",
+    prefix = "mismatched_overcurrents",
     readings = ":mismatched_gf180mcuD_electromigration_readings",
-    runner = "//ledare/signoff/electromigration:electromigration_report",
     tags = ["manual"],
 )
 
@@ -2338,8 +2370,39 @@ layout_action_test(
         "--readings": "ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_readings.binpb",
     },
     mnemonic = "LedareElectromigrationReport",
-    outputs = {"--report": "ledare/tests/known_failure_test/mismatched_overcurrents_report.binpb"},
-    target_under_test = ":mismatched_overcurrents_report",
+    outputs = {"--report": "ledare/tests/known_failure_test/mismatched_overcurrents_electromigration_report.binpb"},
+    target_under_test = ":mismatched_overcurrents_signoff_reports",
+)
+
+# A fault that the sign-off reports' rule finds in one run fails that run's
+# outputs alone, from an action that fails with the rule's message, in place of
+# the target's analysis: the block's sign-off reports given no answers of the
+# pool's programs, which every pool check but the electromigration check reads,
+# declare each of those eight runs from an action that fails, and DRC's, the
+# sign-off checks', the electromigration check's and its answers' actions as the
+# block's own do.
+rules_for_tests.signoff_reports(
+    name = "mismatched_faulted_signoff_reports",
+    testonly = True,
+    block = ":mismatched",
+    layout = ":mismatched_gf180mcuD_layout",
+    prefix = "mismatched_faulted",
+    readings = ":mismatched_gf180mcuD_electromigration_readings",
+    tags = ["manual"],
+)
+
+signoff_fault_test(
+    name = "signoff_fault_test",
+    faults = 8,
+    runs = [
+        "LedareAnswers",
+        "LedareDrc",
+        "LedareDrcAdapt",
+        "LedareElectromigrationReport",
+        "LedareSignoff",
+    ],
+    target_under_test = ":mismatched_faulted_signoff_reports",
+    words = "it reads the pool's programs' answers, which the target has none of",
 )
 
 # A parent's electromigration test gets what its children's own targets
@@ -2417,7 +2480,7 @@ rules_for_tests.pool_arguments(
     block = ":mismatched_parent_overcurrents",
     check = "electromigration",
     layout = ":mismatched_parent_gf180mcuD_layout",
-    report = ":mismatched_parent_gf180mcuD_electromigration_report",
+    reports = ":mismatched_parent_gf180mcuD_signoff_reports",
     tags = ["manual"],
 )
 
@@ -2440,17 +2503,17 @@ check_arguments_test(
     target_under_test = ":mismatched_parent_overcurrents_arguments",
 )
 
-# And the parent's report, which neither its listing nor its children's
-# reach: its action is the parent's own, the same arguments and files.
-rules_for_tests.pool_report(
-    name = "mismatched_parent_overcurrents_report",
+# And the parent's report, a run of its sign-off reports, which neither its
+# listing nor its children's reach: its action reads what the parent's own
+# reads, the same arguments and files.
+rules_for_tests.signoff_reports(
+    name = "mismatched_parent_overcurrents_signoff_reports",
     testonly = True,
-    answers = ":mismatched_parent_gf180mcuD_electromigration_answers",
     block = ":mismatched_parent_overcurrents",
-    check = "electromigration",
     layout = ":mismatched_parent_gf180mcuD_layout",
+    pool_answers = ":mismatched_parent_gf180mcuD_pool_answers",
+    prefix = "mismatched_parent_overcurrents",
     readings = ":mismatched_parent_gf180mcuD_electromigration_readings",
-    runner = "//ledare/signoff/electromigration:electromigration_report",
     tags = ["manual"],
 )
 
@@ -2487,8 +2550,8 @@ layout_action_test(
         "--readings": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_electromigration_readings.binpb",
     },
     mnemonic = "LedareElectromigrationReport",
-    outputs = {"--report": "ledare/tests/known_failure_test/mismatched_parent_overcurrents_report.binpb"},
-    target_under_test = ":mismatched_parent_overcurrents_report",
+    outputs = {"--report": "ledare/tests/known_failure_test/mismatched_parent_overcurrents_electromigration_report.binpb"},
+    target_under_test = ":mismatched_parent_overcurrents_signoff_reports",
 )
 
 # The parent's readings, whose action, a Rust program that builds no block,

@@ -1,0 +1,498 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""A block's sign-off reports on a PDK, one target whose actions are the runs
+of the tools that the PDK's list names (docs/proposals/pdk_packages.md, "The
+block's sign-off on a PDK").
+
+`_signoff_reports` reads the PDK's list from `PdkInfo.checks` at analysis,
+groups its entries into runs, one for each configured tool target that they
+name (the user's decision 21), and declares each run's actions in today's
+shape: the command lines, inputs, outputs and mnemonics that `layout_drc`,
+`layout_signoff`, `circuit_signoff` and `_pool_report` declared, and the
+electromigration check's planned answers that `_planned_answers` declared,
+under today's output names, so that each is the same action as before and a
+cache hit (decisions/signoff.md, "Every check of a layout is a build action
+that writes its report, ...").
+"""
+
+load("//ledare/layout:layout.bzl", "LedareCircuitInfo", "LedareLayoutInfo", "drc_actions")
+load("//ledare/pdk:answers.bzl", "ANSWERS", "ANSWERS_TOOL_ATTR", "answers_action_files", "answers_inputs_from_pdk")
+load("//ledare/spec:simulation.bzl", "drawn_or_circuit")
+load(":block_info.bzl", "LedareBlockInfo", "check_process")
+load(":internal.bzl", "INTERNAL")
+load(":pdk_checks.bzl", "PdkCheckToolInfo")
+load(":single_cpu.bzl", "single_cpu_action")
+
+visibility(INTERNAL)
+
+LedareReadingsInfo = provider(
+    doc = "The readings of a block's pool, one file for each check that reads them.",
+    fields = {
+        "files": "Each check's file of its readings (ledare/signoff/readings.proto), by its key in `_POOL_CHECKS`.",
+        "results": """The results directories whose plots the readings' periods
+name (readings.proto's `Stored`), as the readings action took them, each in
+its order: a struct of `pool`, the electromigration check's pool's of each
+stage, `mismatch`, its stages' of the models that deal mismatch, and
+`channels`, the hot carrier check's pool of channels', Files.""",
+    },
+)
+
+LedareSignoffReportsInfo = provider(
+    doc = """A block's sign-off reports on a PDK, as `_signoff_reports` runs
+the tools of the PDK's list: what the tables, the tests' arguments and a
+sweep's entries read of them.""",
+    fields = {
+        "circuit_only": "Whether the runs are of a circuit alone, a sweep's variant that draws no layout.",
+        "entries": """Dict from each key of the PDK's list, in its order, to a
+struct of `status`, `title`, `reason` and `run`: `status` is "run" for an
+entry whose tool ran, with its run; "unimplemented" (with the PDK's
+`reason`) and "spec_held", which have no run; and "not_run", with why, for
+an entry whose tool reads a layout of a circuit alone.""",
+        "families": """Dict from each of today's report families, `drc`,
+`signoff` and each pool check's readings, to the run whose report its readers
+read under today's per-check names: of the list's runs of the family, the one
+that answers the family's own key, or else most keys, then by its tool's
+label, or, where the list names none for it, a transitional run of the
+toolbox's tool,
+so that the per-check tests, the tables and a sweep's entries read the reports
+that they read before. Step 2's 2.8 and 2.10 drop the readers and the
+transitional runs.""",
+        "pdk": "The process.",
+        "runs": """The runs, in the list's order and then the transitional
+runs', each a struct of `tool` (the tool's Label), `shape`, `keys` (the
+list's keys that it answers, empty for a transitional run), `family` (its
+report family: `drc`, `signoff`, or a pool check's tool's `readings`),
+`report` (the File that a table and a test read, under today's name for the
+family's run in `families` and under `<target>/<key>/` for another), `files`
+(DRC's directory of the decks' files, or None), `outputs` (every File that
+it writes and its readers read), `config` (a depset of the tool's
+configuration Files, which no action of it reads) and `transitional`.""",
+    },
+)
+
+def _fault(ctx, outputs, message):
+    """Declares `outputs` from an action that fails, saying `message`.
+
+    A fault that the rule finds in one entry fails that run's outputs alone,
+    and what reads them, in place of failing the target's analysis, so that
+    the target's other runs and their readers build (docs/proposals/
+    pdk_packages.md, "Each failure's scope").
+    """
+    ctx.actions.run_shell(
+        outputs = outputs,
+        arguments = [message],
+        command = 'echo "$1" >&2; exit 1',
+        mnemonic = "LedareSignoffFault",
+        progress_message = "Refusing a sign-off run of %{label}",
+    )
+
+def _faulted_run(ctx, tool, keys, family, stem, why):
+    """Declares a run's outputs, as its shape names them, from a failing action.
+
+    `<stem>report.binpb`, and of DRC `<stem>files`, from an action that
+    fails saying `why` of the run's keys (`_fault`).
+    """
+    report = ctx.actions.declare_file(stem + "report.binpb")
+    outputs = [report]
+    files = None
+    if tool.shape == "drc":
+        files = ctx.actions.declare_directory(stem + "files")
+        outputs.append(files)
+    _fault(ctx, outputs, "%s: %s, of %s: %s" % (ctx.label, ", ".join(keys) or family, tool.label, why))
+    return struct(report = report, files = files, outputs = outputs)
+
+def _memory(tool):
+    """The memory that a tool's action reserves, as `single_cpu_action` takes it."""
+    return tool.memory_mb or 512
+
+def _drc_run(ctx, tool, layout, stem):
+    """DRC's two actions (`drc_actions`), with today's outputs.
+
+    The DRC package's run of its decks and Ledare's adaptation of its
+    report, `<stem>report.binpb` and `<stem>files`, which read none of the
+    tool's configuration, as what a deck's rules mean is the judge's.
+    """
+    report = ctx.actions.declare_file(stem + "report.binpb")
+    files = ctx.actions.declare_directory(stem + "files")
+    drc_actions(
+        ctx,
+        layout,
+        stem + "report",
+        report,
+        files,
+        runner = tool.program,
+        adapter = tool.adapter,
+        mnemonic = tool.mnemonic,
+        progress_message = tool.progress_message,
+        adapter_mnemonic = tool.adapter_mnemonic,
+        adapter_progress_message = tool.adapter_progress_message,
+        memory = _memory(tool),
+    )
+    return struct(report = report, files = files, outputs = [report, files])
+
+def _signoff_run(ctx, tool, drawn, stem, circuit_only):
+    """The sign-off program's action, with today's command line and output.
+
+    `layout_signoff`'s of a layout's cells and circuit, or
+    `circuit_signoff`'s of a circuit alone, writing `<stem>report.binpb`.
+    """
+    pdk_info = drawn.pdk_info
+    answers = pdk_info.answers.get("signoff")
+    report = ctx.actions.declare_file(stem + "report.binpb")
+    if not answers:
+        _fault(ctx, [report], "%s: %s reads the PDK's `signoff` answers, which %s has none of" % (ctx.label, tool.label, pdk_info.name))
+        return struct(report = report, files = None, outputs = [report])
+    bins = [pdk_info.model_bins] if pdk_info.model_bins != None else []
+    if circuit_only:
+        single_cpu_action(
+            ctx,
+            runner = tool.program,
+            args = [
+                "circuit",
+                "--circuit=" + drawn.circuit.path,
+                "--pdk-manifest=" + pdk_info.manifest.path,
+                "--answers=" + answers.path,
+                "--report=" + report.path,
+            ],
+            inputs = [drawn.circuit, answers, pdk_info.manifest, pdk_info.descriptor] + bins,
+            outputs = [report],
+            mnemonic = tool.circuit_mnemonic,
+            progress_message = tool.circuit_progress_message,
+            memory = _memory(tool),
+        )
+        return struct(report = report, files = None, outputs = [report])
+
+    # What the fill left out of the blocks' fill, and the counts where the
+    # layout's fill is mirrored across the middle, which the report lists.
+    fill_removed = getattr(drawn, "fill_removed", None)
+    removed = [fill_removed] if fill_removed else []
+    fill_mirrored = getattr(drawn, "fill_mirrored", None)
+    mirrored = [fill_mirrored] if fill_mirrored else []
+    single_cpu_action(
+        ctx,
+        runner = tool.program,
+        args = [
+            "report",
+            "--cells=" + drawn.cells.path,
+            "--circuit=" + drawn.circuit.path,
+            "--pdk-manifest=" + pdk_info.manifest.path,
+            "--answers=" + answers.path,
+            "--report=" + report.path,
+        ] + ["--fill_removed=" + f.path for f in removed] + ["--fill_mirrored=" + f.path for f in mirrored],
+        inputs = [drawn.cells, drawn.circuit, answers, pdk_info.manifest, pdk_info.descriptor] + bins + removed + mirrored,
+        outputs = [report],
+        mnemonic = tool.mnemonic,
+        progress_message = tool.progress_message,
+        memory = _memory(tool),
+    )
+    return struct(report = report, files = None, outputs = [report])
+
+def _planned_answers(ctx, info, pdk, pdk_info, answers_set, prefix, planned):
+    """The block's own answers file of a planned set, as `_planned_answers` wrote it.
+
+    `<prefix>_<set>_answers.binpb`, compiled once for every run that reads
+    it from the extraction's file of what the block takes of the estimates
+    that the pool's planning reads.
+    """
+    if answers_set in planned:
+        return planned[answers_set]
+    out = ctx.actions.declare_file("%s_%s_answers.binpb" % (prefix, answers_set))
+    inputs = answers_inputs_from_pdk(pdk_info, answers_set)
+    answers_action_files(
+        ctx,
+        out,
+        descriptor = inputs.descriptor,
+        signoff = inputs.signoff,
+        estimates = inputs.estimates,
+        planned = inputs.planned,
+        taken = info.estimates[pdk]["planned"],
+    )
+    planned[answers_set] = out
+    return out
+
+def _pool_check_run(ctx, tool, family, info, found, pdk, prefix, stem, planned):
+    """A pool check's action, with `_pool_report`'s command line and output.
+
+    Of the check that reads the readings of `family`, its tool's `readings`,
+    writing `<stem>report.binpb`.
+    """
+    drawn = found.drawn
+    pdk_info = info.pdks[pdk]
+    report = ctx.actions.declare_file(stem + "report.binpb")
+    done = struct(report = report, files = None, outputs = [report])
+
+    def refuse(why):
+        _fault(ctx, [report], "%s: %s, of %s: %s" % (ctx.label, family, tool.label, why))
+        return done
+
+    if tool.reads_cells and not found.cells:
+        return refuse("it reads the layout's cells, so it has no report of a circuit alone")
+    cells = [found.cells] if tool.reads_cells else []
+    if not ctx.attr.readings:
+        return refuse("the target has no pool's readings")
+    given = ctx.attr.readings[LedareReadingsInfo]
+    readings = given.files.get(family)
+    if not readings:
+        return refuse("the pool's readings have no file of %s" % family)
+
+    # The answers files that the check's program reads: its own set's, the
+    # block's own where planning reads it, and the pool's programs', but of
+    # the check that plans the pool.
+    answers = []
+    if tool.answers_set:
+        if tool.answers_set not in ANSWERS:
+            return refuse("its answers' set %r is none of Ledare's (%s)" % (tool.answers_set, ", ".join(sorted(ANSWERS))))
+        if ANSWERS[tool.answers_set].planned:
+            answers = [_planned_answers(ctx, info, pdk, pdk_info, tool.answers_set, prefix, planned)]
+        elif tool.answers_set in pdk_info.answers:
+            answers = [pdk_info.answers[tool.answers_set]]
+        else:
+            return refuse("%s has no answers of the set %r" % (pdk_info.name, tool.answers_set))
+    pool_answers = []
+    if not tool.plans_pool:
+        if not ctx.file.pool_answers:
+            return refuse("it reads the pool's programs' answers, which the target has none of")
+        pool_answers = [ctx.file.pool_answers]
+    if tool.reads_signoff and not pdk_info.signoff:
+        return refuse("it reads the PDK's sign-off file, which %s has none of" % pdk_info.name)
+
+    # What the check reads of the block's spec and the pool, its readings,
+    # in place of them, and, of a check whose readings hold the activities'
+    # periods, the results directories whose plots they name, every stage's,
+    # in the order that the readings action took them.
+    named = []
+    if tool.reads_periods:
+        named += [("--simulation-results", result) for result in given.results.pool]
+        named += [("--simulation-mismatch-results", result) for result in given.results.mismatch]
+    if "channel" in tool.reads_pools:
+        named += [("--channel-results", result) for result in given.results.channels]
+
+    # The PDK's files that a Rust program is given, which it doesn't carry.
+    pdk_files = [pdk_info.descriptor] + ([pdk_info.signoff] if tool.reads_signoff else [])
+    single_cpu_action(
+        ctx,
+        runner = tool.program,
+        args = ["report"] + ["--cells=" + cell.path for cell in cells] + [
+                   "--circuit=" + drawn.circuit.path,
+                   "--pdk=" + pdk,
+                   "--block=" + info.block,
+               ] + ["--descriptor=" + f.path for f in pdk_files[:1]] +
+               ["--signoff=" + f.path for f in pdk_files[1:]] +
+               ["--pool-answers=" + f.path for f in pool_answers] +
+               ["--answers=" + f.path for f in answers] + [
+            "--readings=" + readings.path,
+            "--report=" + report.path,
+        ] + ["%s=%s" % (flag, result.path) for flag, result in named],
+        inputs = cells + [drawn.circuit, readings] + pool_answers + answers + pdk_files +
+                 [result for _, result in named],
+        outputs = [report],
+        mnemonic = tool.mnemonic,
+        progress_message = tool.progress_message,
+        memory = _memory(tool),
+    )
+    return done
+
+def _family(tool):
+    """The report family of a run of `tool`: of a pool check, its readings.
+
+    Of the tool alone, whatever keys the entries that name it have and in
+    whatever order the list gives them.
+    """
+    if tool.shape == "drc":
+        return "drc"
+    if tool.shape == "signoff":
+        return "signoff"
+    return tool.readings
+
+def _legacy(family, groups):
+    """Of the list's runs of `family`, the one whose report keeps today's paths.
+
+    The run that answers the family's own key (`drc`, or a pool check's), or
+    else the one that answers most keys, then by its tool's label: chosen by
+    what the runs are, never by the list's order (decision 21), as the
+    family's readers read that run's report under today's names.
+    """
+    return sorted(
+        groups,
+        key = lambda group: (family not in group.keys, -len(group.keys), str(group.tool.label)),
+    )[0]
+
+def _signoff_reports_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    found = drawn_or_circuit(ctx.label, info, ctx.attr.layout, ctx.attr.circuit)
+    pdk = found.pdk
+    check_process(info, pdk)
+    pdk_info = info.pdks[pdk]
+    circuit_only = ctx.attr.circuit != None
+    prefix = ctx.attr.prefix
+
+    # The list's entries, and the tools that they name, grouped by tool
+    # target in the list's order: one run of each (decision 21).
+    entries = {}
+    grouped = {}
+    for entry in pdk_info.checks:
+        if entry.kind != "tool":
+            entries[entry.key] = struct(status = entry.kind, title = entry.title, reason = entry.unimplemented_reason, run = None)
+            continue
+        tool = entry.tool
+        if circuit_only and not (tool.circuit_mode and entry.circuit_mode):
+            entries[entry.key] = struct(status = "not_run", title = entry.title, reason = "it reads a layout, which a circuit alone has none of", run = None)
+            continue
+        group = grouped.get(tool.label)
+        if group == None:
+            group = struct(tool = tool, keys = [])
+            grouped[tool.label] = group
+        group.keys.append(entry.key)
+        entries[entry.key] = struct(status = "run", title = entry.title, reason = "", run = None)
+
+    planned = {}
+    runs = []
+    families = {}
+
+    def declare(tool, keys, family, stem, legacy, transitional):
+        if _memory(tool) not in (512, 1024):
+            made = _faulted_run(ctx, tool, keys, family, stem, "it reserves %d MB, where an action reserves 512 or 1024" % tool.memory_mb)
+        elif tool.shape == "drc":
+            made = _drc_run(ctx, tool, found.drawn, stem)
+        elif tool.shape == "signoff":
+            made = _signoff_run(ctx, tool, found.drawn, stem, circuit_only)
+        else:
+            made = _pool_check_run(ctx, tool, family, info, found, pdk, prefix, stem, planned)
+        run = struct(
+            tool = tool.label,
+            shape = tool.shape,
+            keys = keys,
+            family = family,
+            report = made.report,
+            files = made.files,
+            outputs = made.outputs,
+            config = tool.config,
+            transitional = transitional,
+        )
+        runs.append(run)
+        if legacy:
+            families[family] = run
+        return run
+
+    # Of each family, the run whose report keeps today's paths,
+    # `<prefix>_<family>_...`, which today's readers read (`_legacy`); any
+    # other run of the family writes in a directory of its own under the
+    # target's, named by the lowest of its keys, `<target>/<key>/report.binpb`
+    # (and of DRC `files`, `report_run.binpb` and `report_run_files`): the
+    # list's keys are unique and of `[a-z][a-z0-9_]*`, so no two runs' paths
+    # meet, and the list's order changes none of them.
+    by_family = {}
+    for group in grouped.values():
+        by_family.setdefault(_family(group.tool), []).append(group)
+    legacy_runs = {family: _legacy(family, groups).tool.label for family, groups in by_family.items()}
+
+    def legacy_stem(family):
+        if family == "signoff" and circuit_only:
+            return prefix + "_circuit_signoff_"
+        return prefix + "_" + family + "_"
+
+    for group in grouped.values():
+        family = _family(group.tool)
+        legacy = legacy_runs[family] == group.tool.label
+        stem = legacy_stem(family) if legacy else "%s/%s/" % (ctx.label.name, sorted(group.keys)[0])
+        run = declare(group.tool, group.keys, family, stem, legacy, False)
+        for key in group.keys:
+            entries[key] = struct(status = "run", title = entries[key].title, reason = "", run = run)
+
+    # Today's report families that no tool of the list answers, each a
+    # transitional run of the toolbox's own tool, so that today's per-check
+    # readers read the reports that they read before (step 2's 2.7; 2.8
+    # and 2.10 drop the readers, and these with them).
+    for family, target in ctx.attr._transitional_tools.items():
+        tool = target[PdkCheckToolInfo]
+        if family in families:
+            continue
+        if circuit_only and not tool.circuit_mode:
+            continue
+        declare(tool, [], family, legacy_stem(family), True, True)
+
+    outputs = depset([output for run in runs for output in run.outputs])
+    groups = {
+        key: depset(entry.run.outputs)
+        for key, entry in entries.items()
+        if entry.run
+    }
+    return [
+        DefaultInfo(files = outputs, runfiles = ctx.runfiles(transitive_files = outputs)),
+        OutputGroupInfo(**groups),
+        LedareSignoffReportsInfo(
+            circuit_only = circuit_only,
+            entries = entries,
+            families = families,
+            pdk = pdk,
+            runs = runs,
+        ),
+    ]
+
+# A block's sign-off reports on a PDK, `<block>_<pdk>_signoff_reports`, or of
+# a sweep's variant that draws no layout `<variant>_<pdk>_circuit_signoff_reports`:
+# an action, or a few, of each run of a tool that the PDK's list names, each
+# writing its report whether or not the block passes, without what the block
+# lists, which the tests read. An output group of each key of the list that
+# a run answers, named by the key, holds that run's report; the default
+# outputs are every run's. Of a circuit alone, the runs of the tools that
+# have a circuit's mode, for the entries that the list answers so.
+signoff_reports = rule(
+    implementation = _signoff_reports_impl,
+    attrs = dict(ANSWERS_TOOL_ATTR, **{
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # The block's `name_<pdk>_schematic_circuit`, in the place of
+        # `layout`, of a sweep's variant that draws no layout.
+        "circuit": attr.label(providers = [LedareCircuitInfo]),
+        # The block's `name_<pdk>_layout`, or with `circuit` none.
+        "layout": attr.label(providers = [LedareLayoutInfo]),
+        # The PDK's answers file of the pool's programs, the block's own,
+        # which every pool check but the one that plans the pool reads.
+        "pool_answers": attr.label(allow_single_file = [".binpb"]),
+        # The prefix of the files that its runs write, `<block>_<pdk>`, as
+        # today's per-check targets named them.
+        "prefix": attr.string(mandatory = True),
+        # The pools' readings, `name_<pdk>_electromigration_readings`.
+        "readings": attr.label(providers = [LedareReadingsInfo]),
+        # The toolbox's tool of each of today's report families, which runs
+        # a family that the PDK's list answers by no tool, transitionally.
+        "_transitional_tools": attr.string_keyed_label_dict(
+            default = {
+                "diode_bias": Label("//ledare/toolbox/signoff:transitional_diode_bias_tool"),
+                "drc": Label("//ledare/toolbox/signoff:transitional_drc_tool"),
+                "electromigration": Label("//ledare/toolbox/signoff:transitional_electromigration_tool"),
+                "high_voltage_wells": Label("//ledare/toolbox/signoff:transitional_high_voltage_wells_tool"),
+                "hot_carriers": Label("//ledare/toolbox/signoff:transitional_hot_carriers_tool"),
+                "narrow_poly": Label("//ledare/toolbox/signoff:transitional_narrow_poly_tool"),
+                "poly_currents": Label("//ledare/toolbox/signoff:transitional_poly_currents_tool"),
+                "preferred_resistor_currents": Label("//ledare/toolbox/signoff:transitional_preferred_resistor_currents_tool"),
+                "resistor_currents": Label("//ledare/toolbox/signoff:transitional_resistor_currents_tool"),
+                "signoff": Label("//ledare/toolbox/signoff:transitional_signoff_tool"),
+                "voltages": Label("//ledare/toolbox/signoff:transitional_voltages_tool"),
+            },
+            providers = [PdkCheckToolInfo],
+        ),
+    }),
+)
+
+def _signoff_report_impl(ctx):
+    run = ctx.attr.reports[LedareSignoffReportsInfo].families.get(ctx.attr.family)
+    if not run:
+        fail("%s: %s has no run of %s" % (ctx.label, ctx.attr.reports.label, ctx.attr.family))
+    return [DefaultInfo(
+        files = depset([run.report]),
+        runfiles = ctx.runfiles(files = run.outputs),
+    )]
+
+# The report of one of today's report families (`family`: `drc`, `signoff` or
+# a pool check's key) of a block's sign-off reports (`reports`), alone, with
+# its other outputs (DRC's directory) in its runfiles: for a test that reads
+# one report by its path, as `$(rlocationpath)` names one file.
+signoff_report = rule(
+    implementation = _signoff_report_impl,
+    attrs = {
+        "family": attr.string(mandatory = True),
+        "reports": attr.label(mandatory = True, providers = [LedareSignoffReportsInfo]),
+    },
+)

@@ -1,8 +1,9 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Analysis tests of what an unfinished block blocks, and the providers of
-blocks that list shortfalls that no fixture has."""
+"""Analysis tests of what an unfinished block blocks, the providers of
+blocks that list shortfalls that no fixture has, and what a fault of one run of
+a block's sign-off reports fails."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ledare:block_info.bzl", "LedareBlockInfo")
@@ -53,5 +54,30 @@ violations = rule(
         # Dict from a field of the block's children to a target whose
         # LedareBlockInfo supplies that child's extracted exceptions.
         "children": attr.string_keyed_label_dict(providers = [LedareBlockInfo]),
+    },
+)
+
+def _signoff_fault_impl(ctx):
+    env = analysistest.begin(ctx)
+    actions = analysistest.target_actions(env)
+    faults = [action for action in actions if action.mnemonic == "LedareSignoffFault"]
+    asserts.equals(env, ctx.attr.faults, len(faults), "the sign-off reports declare %d failing actions" % ctx.attr.faults)
+    for action in faults:
+        asserts.true(env, ctx.attr.words in action.argv[-1], "a failing action says %r, not %r" % (ctx.attr.words, action.argv[-1]))
+    for mnemonic in ctx.attr.runs:
+        found = [action for action in actions if action.mnemonic == mnemonic]
+        asserts.equals(env, 1, len(found), "the sign-off reports still declare one %s action" % mnemonic)
+    return analysistest.end(env)
+
+# Tests that `target_under_test`, a block's sign-off reports, declares
+# `faults` runs from actions that fail (`LedareSignoffFault`), each saying
+# `words`, and one action of each mnemonic of `runs`: a fault that the rule
+# finds in one run fails that run's outputs alone, not the target's analysis.
+signoff_fault_test = analysistest.make(
+    _signoff_fault_impl,
+    attrs = {
+        "faults": attr.int(mandatory = True),
+        "runs": attr.string_list(mandatory = True),
+        "words": attr.string(mandatory = True),
     },
 )

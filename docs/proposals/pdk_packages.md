@@ -16,8 +16,9 @@ is in progress, in an ordered sequence: moving the framework's layout
 inventories onto `//blocks:lvs_tests`, landing the check-list rules, protobuf
 format, and each PDK's list beside the old tables, moving exceptions, tables,
 views, rules index, and the Rust sign-off judge onto the list, then folding the
-per-check report targets and tests into `<block>_<pdk>_signoff_reports` and
-`<block>_<pdk>_signoff` without rerunning cached reports; layout pools, sweeps,
+per-check report targets into `<block>_<pdk>_signoff_reports` without rerunning
+cached reports (done: 2,825 fewer targets, no report rerun, the tables the same)
+and the per-check tests into `<block>_<pdk>_signoff`; layout pools, sweeps,
 `ledare_estimate`, the toolbox moves (planners and each check family with its
 per-tool configuration), catalogue removal, and Gate M's custom PDK follow in
 order. Revised on 2026-12-01 after an independent review, which found readers of
@@ -661,9 +662,10 @@ A PDK lists its checks, each a target of `ledare_check`. Each entry states:
   (`lvs`, `extraction`, `Layout.finish`), and `spec` and `signoff`, which name a
   block's spec checks and the sign-off test; one that begins with `_`, which
   Bazel hides as an output group; and one that is an output group that Bazel or
-  Ledare's rules and aspects give (`default`, `pdk_names`, `gate_artifacts`). A
-  key may be a declared pool's opt-out key only where the entry is the check
-  that plans that pool, as `electromigration` is today;
+  Ledare's rules and aspects give (`default`, `pdk_names`,
+  `quantity_dimensions`, `ty`, `gate_artifacts`). A key may be a declared pool's
+  opt-out key only where the entry is the check that plans that pool, as
+  `electromigration` is today;
 - what `CHECKS` states of a check today: whether it holds a figure, so that an
   accepted shortfall states a ratio to it; whether it reads a layout, and
   whether it reads the spec's reports; whether a block may opt out of it, and
@@ -1459,12 +1461,20 @@ Steps 4 to 6 are written on Arrow's results.
    the planners and the readings' program of its pool kinds, move to
    `ledare/toolbox/signoff`. A deck's entry runs the DRC package's check by the
    PDK's name, as today, until step 3 gives it the runner with the PDK's
-   configuration. Reruns every report of the PDK's checks, whose outputs move
-   into the sign-off target, whose figures move from the catalogue into the
-   tools' configurations and whose programs move; every planning round of the
-   layout pools, whose answers and planners move; the readings, the tables and
-   the views. No simulation, where the planning writes the same requests: the
-   step moves no model, kernel or path of a solver action.
+   configuration. The reports' targets fold first, into
+   `<block>_<pdk>_signoff_reports` (and a sweep's variant without layout's
+   `<block>_<pdk>_circuit_signoff_reports`), whose runs keep today's command
+   lines, inputs, outputs and mnemonics, so that no report reruns; while the
+   per-check tests and a sweep's per-report entries last, a family of today's
+   that a PDK's list answers by no tool, as gf180mcuD's unimplemented
+   high-voltage wells and preferred resistor currents, is a transitional run of
+   the toolbox's own tool, which goes with them. Reruns every report of the
+   PDK's checks, whose outputs move into the sign-off target, whose figures move
+   from the catalogue into the tools' configurations and whose programs move;
+   every planning round of the layout pools, whose answers and planners move;
+   the readings, the tables and the views. No simulation, where the planning
+   writes the same requests: the step moves no model, kernel or path of a solver
+   action.
 3. **The layout tools.** The DRC package's runner apart from the PDKs' deck
    configurations; extraction, LVS and fill named by `PdkInfo`, and moved to
    `ledare/toolbox/extraction`, `lvs` and `fill`; `ledare/toolbox/drc`, the

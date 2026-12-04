@@ -1520,11 +1520,13 @@ test (`:inverter_sky130A_voltages`, below), and an image of the layout
 spec check, is a build action that writes its report, whether or not the layout
 passes, and a small test that reads it and judges it by what the block lists
 (below): the reports are `inverter_sky130A_<check>_report.binpb` in `bazel-bin`
-(`:inverter_sky130A_drc_report`, `_lvs_report`, `_signoff_report`,
-`_symmetry_report`, `_matching_report`, `_electromigration_report` and
-`_voltages_report`), and each test writes its report, marked with what the block
-lists (DRC's test prints it instead), as textproto to its outputs,
-`<check>_report.txtpb` in
+(of `:inverter_sky130A_lvs_report`, `_symmetry_report` and `_matching_report`,
+and of every check that the PDK lists, DRC, the sign-off checks, the
+electromigration and voltage checks among them, runs of
+`:inverter_sky130A_signoff_reports`, whose output group of a check's key,
+`--output_groups=drc`, builds that check's report alone), and each test writes
+its report, marked with what the block lists (DRC's test prints it instead), as
+textproto to its outputs, `<check>_report.txtpb` in
 `bazel-testlogs/blocks/inverter/inverter_sky130A_<check>/test.outputs/`. So a
 change to what the block lists reruns only its tests, and a check runs once for
 its test and whatever else reads its report.

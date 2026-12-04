@@ -65,7 +65,7 @@ _LAYOUT_MNEMONICS = [
 _LAYOUT_SUFFIXES = [
     "_layout",
     "_gds",
-    "_drc_report",
+    "_signoff_reports",
     "_lvs_report",
     "_extraction",
     "_postlayout_simulations",
@@ -74,7 +74,6 @@ _LAYOUT_SUFFIXES = [
     "_symmetry_readings",
     "_symmetry_report",
     "_matching_report",
-    "_signoff_report",
 ]
 
 def _no_layout_actions_impl(ctx):

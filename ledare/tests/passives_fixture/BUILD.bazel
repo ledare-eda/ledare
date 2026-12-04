@@ -6,7 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:ledare.bzl", "ledare_exceptions", "ledare_verification")
+load("//ledare:ledare.bzl", "ledare_exceptions", "ledare_verification", "rules_for_tests")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/tests:fixtures.bzl", "fixture_block")
 load("//ledare/tests:pdks.bzl", "PDK_TARGETS")
@@ -238,6 +238,19 @@ fixture_block(
     for pdk in _PDKS
 ]
 
+# Crossed's sign-off report on each PDK alone, a run of its sign-off reports,
+# which its test reads by its path.
+[
+    rules_for_tests.signoff_report(
+        name = "crossed_%s_signoff_report" % pdk,
+        testonly = True,
+        family = "signoff",
+        reports = ":crossed_%s_signoff_reports" % pdk,
+        tags = ["manual"],
+    )
+    for pdk in _PDKS
+]
+
 # That crossed's placements hold different fill where they stand, in its filled
 # GDS flattened against rc's own (rc_<pdk>.gds): each rc's whole fill less the
 # squares by the parent's metal, X2's by the ports' tracks on m4 and X1's by
@@ -256,14 +269,14 @@ fixture_block(
             "--gds=$(rlocationpath :crossed_%s.gds)" % pdk,
             "--block_gds=$(rlocationpath :rc_%s.gds)" % pdk,
             "--fill_removed=$(rlocationpath :crossed_%s_fill_removed)" % pdk,
-            "--signoff=$(rlocationpath :crossed_%s_signoff_report.binpb)" % pdk,
+            "--signoff=$(rlocationpath :crossed_%s_signoff_report)" % pdk,
             "--extracted=$(rlocationpath :crossed_%s_extracted.spice)" % pdk,
         ],
         data = [
             ":crossed_%s.gds" % pdk,
             ":crossed_%s_extracted.spice" % pdk,
             ":crossed_%s_fill_removed" % pdk,
-            ":crossed_%s_signoff_report.binpb" % pdk,
+            ":crossed_%s_signoff_report" % pdk,
             ":rc_%s.gds" % pdk,
             "//third_party/magic",
         ],

@@ -746,37 +746,44 @@ list proto. Each `ledare_pool` declares a layout simulation pool
 and the `estimates` its planning reads. In step 2, `ledare_check_tool` is closed
 to today's three toolbox shapes (`drc`, `signoff`, and `pool_check`) so that
 folding the per-check targets preserves today's action command lines and disk
-cache hits; a generic program interface for a PDK's own checks, a
-per-block-and-PDK manifest (which nothing would read yet), and a public `checks`
-attribute on `ledare_sweep` are deferred. During step 2, every hazard that is
-unchecked today is listed by its PDK as unimplemented (`unimplemented_reason`)
-with today's reason; per decision 27 (2026-12-04), unimplemented entries never
-render as rows among findings and instead appear only in the closed bottom
-section ("Unchecked by the PDK") of the Markdown sign-off table and sign-off
-view, while pruning inapplicable hazards per PDK remains a separate later change
-for review. `narrow_poly` is classified as `basis = "guideline"` on both bundled
-PDKs (`gf180mcuD` and `sky130A`), while a downstream PDK may still declare it as
-a rule (confirmed in decision 30, 2026-12-04, matching
-`Signoff.narrow_poly.guideline = true` and the sign-off table's Guidelines part,
-after confirming that no exceptions file in `blocks/` or `ledare/tests/` listed
-a `narrow_poly` entry), so accepted `narrow_poly` shortfalls use
-`guideline_decline` rather than `known_violation`. The list rules' attribute
-names stand as declared (decision 29, 2026-12-04). Sweep entries stay per key.
-Analysis on `ledare_check`, `ledare_pool` and `ledare_pdk` refuses Ledare's
-reserved keys (`symmetry`, `drops`, `matching`, `matching_guidance`,
-`postlayout`, `lvs`, `extraction`, `layout`, `Layout.finish`, `fill_removed`,
-`fill_mirrored`, `gaps_alike`, `g13`, `g13_end_cap`, `g13_enclosure`,
-`g13_space`, `rows_diff`, `rows_poly`, `spec`, `signoff`, `default`,
-`pdk_names`, `gate_artifacts`, `guidelines`, `transient_figures`), keys
-beginning with `_` (hidden Bazel output groups) or `estimates_` or ending with
-`_estimates` (colliding with exceptions extraction's per-PDK estimate outputs),
-keys that fail `[a-z][a-z0-9_]*` (such as commas or leading `-` that collide
-with `--test_filter`), duplicate check keys, duplicate pool kinds or pool
-opt-out keys, a pool naming an estimate not declared on its `ledare_pdk`, a
-pool's `opt_out_key` on any check entry that does not plan that pool, more than
-one distinct tool claiming to plan the same pool (while multiple entries sharing
-one configured tool share one run), a tool that reads an undeclared pool kind,
-and invalid `opt_out_follows` targets (dangling keys, follow chains, or
+cache hits; a `pool_check` tool states the readings that its program reads
+(`readings`, required), one of those that the pools' readings program writes
+(`POOL_READINGS`) and of one of Ledare's programs, by the target that builds its
+executable, its own, by which its run's report is named, so that which entry of
+the tool the list puts first changes no run (signoff.md, "Every check of a
+layout is a build action ..."); a tool's `memory_mb` is the block's sign-off
+reports' to refuse, that run alone; a generic program interface for a PDK's own
+checks, a per-block-and-PDK manifest (which nothing would read yet), and a
+public `checks` attribute on `ledare_sweep` are deferred. During step 2, every
+hazard that is unchecked today is listed by its PDK as unimplemented
+(`unimplemented_reason`) with today's reason; per decision 27 (2026-12-04),
+unimplemented entries never render as rows among findings and instead appear
+only in the closed bottom section ("Unchecked by the PDK") of the Markdown
+sign-off table and sign-off view, while pruning inapplicable hazards per PDK
+remains a separate later change for review. `narrow_poly` is classified as
+`basis = "guideline"` on both bundled PDKs (`gf180mcuD` and `sky130A`), while a
+downstream PDK may still declare it as a rule (confirmed in decision 30,
+2026-12-04, matching `Signoff.narrow_poly.guideline = true` and the sign-off
+table's Guidelines part, after confirming that no exceptions file in `blocks/`
+or `ledare/tests/` listed a `narrow_poly` entry), so accepted `narrow_poly`
+shortfalls use `guideline_decline` rather than `known_violation`. The list
+rules' attribute names stand as declared (decision 29, 2026-12-04). Sweep
+entries stay per key. Analysis on `ledare_check`, `ledare_pool` and `ledare_pdk`
+refuses Ledare's reserved keys (`symmetry`, `drops`, `matching`,
+`matching_guidance`, `postlayout`, `lvs`, `extraction`, `layout`,
+`Layout.finish`, `fill_removed`, `fill_mirrored`, `gaps_alike`, `g13`,
+`g13_end_cap`, `g13_enclosure`, `g13_space`, `rows_diff`, `rows_poly`, `spec`,
+`signoff`, `default`, `pdk_names`, `quantity_dimensions`, `ty`,
+`gate_artifacts`, `guidelines`, `transient_figures`), keys beginning with `_`
+(hidden Bazel output groups) or `estimates_` or ending with `_estimates`
+(colliding with exceptions extraction's per-PDK estimate outputs), keys that
+fail `[a-z][a-z0-9_]*` (such as commas or leading `-` that collide with
+`--test_filter`), duplicate check keys, duplicate pool kinds or pool opt-out
+keys, a pool naming an estimate not declared on its `ledare_pdk`, a pool's
+`opt_out_key` on any check entry that does not plan that pool, more than one
+distinct tool claiming to plan the same pool (while multiple entries sharing one
+configured tool share one run), a tool that reads an undeclared pool kind, and
+invalid `opt_out_follows` targets (dangling keys, follow chains, or
 unimplemented targets). `ledare_pdk` compiles `<name>_list.binpb` from
 Starlark-emitted textproto via `//tools/proto:binary_proto` (no Python on the
 build path) and exposes it on `PdkInfo.list` and `OutputGroupInfo.list`, leaving
@@ -1937,28 +1944,30 @@ every check that reads the pool, from the answers file of the pool's programs,
 filled from it alone, and the electromigration report from its own, filled from
 it and the check's other figures (`take` in ledare/pdk/planned_estimates.py). A
 block's decline or override of it reaches the actions of the block's own two
-files (`_planned_answers`), without its reason, through its extraction's file of
-what the planning reads (`planned` of `ESTIMATE_KINDS`, `--taken-estimates`),
-and through them the planning and those actions, as a mismatch's reaches the
-spec checks' planning: declined, the use above the PDK's hottest is uncovered,
-and fails as where no source covers it, the error naming the decline
-(`uncovered`); overridden, its one figure is its derating, the share of the
-PDK's hottest column that it takes, 0.374 of sky130A's 90 °C one, at most 1, as
-a block may loosen Ledare's estimate but not past the PDK's own figures at a
-cooler temperature, and the block's own derating gives the column that the check
-holds, as the report says. So a decline of it can't pass: at a use's temperature
-that the PDK covers, as sky130A's uses' 90 °C, the column holds nothing, and the
-test refuses the decline; at one above the hottest, as the inverter's 125 °C
-there, the check measures nothing, and fails; a block that judges the column
-wrong for it overrides it. The override as a derating, and that a decline can't
-pass, are the coordinator's calls on commit 9e5cdc518. An estimate of a layer's
-figures alone, as licon's, is a check's figure, which the action holds and the
-test holds again to the block's own, in mA a contact, or leaves unchecked where
-the block declines it. Every block compiles its own two files, of an empty file
-of the extraction's where it takes none or has no exceptions file, whose bytes
-are then the PDK's own (`<pdk>_<answers>_answers`), so that neither a path nor a
-byte of what its pools read depends on whether it has an exceptions file, and an
-edit of a reason, a comment or another estimate reruns the extraction alone
+files (`_planned_answers` of the pool's programs, and the electromigration
+check's, which its sign-off reports compile, `signoff_reports`), without its
+reason, through its extraction's file of what the planning reads (`planned` of
+`ESTIMATE_KINDS`, `--taken-estimates`), and through them the planning and those
+actions, as a mismatch's reaches the spec checks' planning: declined, the use
+above the PDK's hottest is uncovered, and fails as where no source covers it,
+the error naming the decline (`uncovered`); overridden, its one figure is its
+derating, the share of the PDK's hottest column that it takes, 0.374 of
+sky130A's 90 °C one, at most 1, as a block may loosen Ledare's estimate but not
+past the PDK's own figures at a cooler temperature, and the block's own derating
+gives the column that the check holds, as the report says. So a decline of it
+can't pass: at a use's temperature that the PDK covers, as sky130A's uses' 90
+°C, the column holds nothing, and the test refuses the decline; at one above the
+hottest, as the inverter's 125 °C there, the check measures nothing, and fails;
+a block that judges the column wrong for it overrides it. The override as a
+derating, and that a decline can't pass, are the coordinator's calls on commit
+9e5cdc518. An estimate of a layer's figures alone, as licon's, is a check's
+figure, which the action holds and the test holds again to the block's own, in
+mA a contact, or leaves unchecked where the block declines it. Every block
+compiles its own two files, of an empty file of the extraction's where it takes
+none or has no exceptions file, whose bytes are then the PDK's own
+(`<pdk>_<answers>_answers`), so that neither a path nor a byte of what its pools
+read depends on whether it has an exceptions file, and an edit of a reason, a
+comment or another estimate reruns the extraction alone
 (proposals/done/symbolic_block_macros.md, "Exceptions"; until 2026-12-02
 ledare.bzl declared them only for a block that took one, from arguments that it
 formatted of the block's attributes, its other blocks reading the PDK's, which a

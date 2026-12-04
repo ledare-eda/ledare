@@ -4,6 +4,7 @@
 """Analysis tests for `ledare_pdk` validation wiring and `PdkInfo` propagation."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//ledare:block_info.bzl", "LedareBlockInfo")
 load("//ledare:listing.bzl", "CHECKS", "ESTIMATES")
 load("//ledare:pdk.bzl", "PdkInfo")
 
@@ -210,8 +211,9 @@ checks_metadata_file = rule(
     },
 )
 
-# Expected toolbox tool traits matching `ledare/layout/layout.bzl` and
-# `_POOL_CHECKS` / `_CIRCUIT_POOL_CHECKS` in `ledare/ledare.bzl`.
+# Expected toolbox tool traits: those of the actions that the per-check report
+# targets declared before the sign-off reports ran the tools
+# (`ledare/signoff_reports.bzl`), whose command lines they keep.
 _EXPECTED_POOL_TOOL_TRAITS = {
     "diode_bias": struct(
         answers_set = "voltages",
@@ -585,6 +587,9 @@ def _pdk_tools_agreement_errors(ctx, info):
             _check_eq(errors, "%s reads_signoff" % check.key, exp.reads_signoff, tool.reads_signoff)
             _check_eq(errors, "%s answers_set" % check.key, exp.answers_set, tool.answers_set)
             _check_eq(errors, "%s circuit_mode" % check.key, exp.circuit_mode, tool.circuit_mode)
+
+            # Each real PDK's pool tools read the readings of their entry's key.
+            _check_eq(errors, "%s readings" % check.key, check.key, tool.readings)
             expected_config = []
             if exp.reads_signoff:
                 expected_config.append(info.signoff.short_path)
@@ -643,4 +648,73 @@ def _pdk_tools_agreement_rejects_swapped_planners_impl(ctx):
 pdk_tools_agreement_rejects_swapped_planners_test = analysistest.make(
     _pdk_tools_agreement_rejects_swapped_planners_impl,
     attrs = _TOOLS_AGREEMENT_ATTRS,
+)
+
+def _in_package(target, files):
+    """The paths of `files` in `target`'s package."""
+    return sorted([f.short_path.removeprefix(target.label.package + "/") for f in files])
+
+def _signoff_runs_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    actions = analysistest.target_actions(env)
+    for mnemonic, count in ctx.attr.counts.items():
+        found = [action for action in actions if action.mnemonic == mnemonic]
+        asserts.equals(env, int(count), len(found), "%s declares %s %s actions" % (target.label, count, mnemonic))
+    for run in ctx.attr.runs:
+        # "<mnemonic>|<an input's path in the package, or empty>|<an output's path in the package>"
+        mnemonic, read, written = run.split("|")
+        found = [
+            action
+            for action in actions
+            if action.mnemonic == mnemonic and
+               written in _in_package(target, action.outputs.to_list()) and
+               (not read or [f for f in action.inputs.to_list() if f.basename == read])
+        ]
+        asserts.equals(env, 1, len(found), "%s declares one %s action writing %s%s" % (target.label, mnemonic, written, " and reading " + read if read else ""))
+    groups = target[OutputGroupInfo]
+    for group, paths in ctx.attr.groups.items():
+        found = getattr(groups, group, None)
+        asserts.true(env, found != None, "%s has the output group %s" % (target.label, group))
+        if found != None:
+            asserts.equals(env, sorted(paths), _in_package(target, found.to_list()), "%s's output group %s" % (target.label, group))
+    for action in [action for action in actions if action.mnemonic == "LedareSignoffFault"]:
+        asserts.true(env, ctx.attr.fault_words in action.argv[-1], "a failing action of %s says %r, not %r" % (target.label, ctx.attr.fault_words, action.argv[-1]))
+    return analysistest.end(env)
+
+# Tests a block's sign-off reports (`target_under_test`): that it declares
+# `counts[mnemonic]` actions of each mnemonic; for each of `runs`,
+# "<mnemonic>|<input basename or empty>|<output path in the package>", one
+# action of the mnemonic that writes the output and reads the input; that
+# each output group of `groups` holds exactly its paths in the package; and
+# that every failing action (`LedareSignoffFault`) says `fault_words`.
+signoff_runs_test = analysistest.make(
+    _signoff_runs_impl,
+    attrs = {
+        "counts": attr.string_dict(),
+        "fault_words": attr.string(),
+        "groups": attr.string_list_dict(),
+        "runs": attr.string_list(),
+    },
+)
+
+def _block_with_pdk_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    pdk = ctx.attr.pdk[PdkInfo]
+    if pdk.name not in info.pdks:
+        fail("%s: %s has no process %s" % (ctx.label, info.block, pdk.name))
+    fields = {field: getattr(info, field) for field in dir(info) if field not in ("to_json", "to_proto")}
+    fields["pdks"] = dict(info.pdks, **{pdk.name: pdk})
+    return [LedareBlockInfo(**fields)]
+
+# `block`'s LedareBlockInfo with `pdk`'s `PdkInfo` in its `pdks` in the place
+# of its process's of that name: what the rules that read a block's PDK's
+# list read of a block on a fixture PDK, with the block's own layout, pools
+# and readings, for analysis tests that build none of them.
+block_with_pdk = rule(
+    implementation = _block_with_pdk_impl,
+    attrs = {
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        "pdk": attr.label(mandatory = True, providers = [PdkInfo]),
+    },
 )

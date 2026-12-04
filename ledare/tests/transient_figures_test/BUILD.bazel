@@ -119,7 +119,7 @@ layout_action_test(
     },
     mnemonic = "LedareVoltagesReport",
     outputs = {"--report": "ledare/tests/transient_figures_test/kicked_sky130A_voltages_report.binpb"},
-    target_under_test = ":kicked_sky130A_voltages_report",
+    target_under_test = ":kicked_sky130A_signoff_reports",
     unread = [
         "ledare/tests/transient_figures_test/kicked_exceptions.txtpb",
         "ledare/tests/transient_figures_test/kicked_exceptions_extract/sky130A/transient_figures.binpb",

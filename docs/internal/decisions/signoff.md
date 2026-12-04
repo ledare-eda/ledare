@@ -43,30 +43,101 @@ checks).
 
 **Every check of a layout is a build action that writes its report, whether or
 not the layout passes, and a test that reads it.** DRC
-(`name_<pdk>_drc_report`), the sign-off checks that read the cells or the
-circuit (`_signoff_report`), the symmetry check (`_symmetry_report`), the
+(`name_<pdk>_drc_report.binpb`), the sign-off checks that read the cells or the
+circuit (`_signoff_report.binpb`), the symmetry check (`_symmetry_report`), the
 matching check (`_matching_report`), the electromigration check
-(`_electromigration_report`), the voltage check (`_voltages_report`), the
-resistor current check (`_resistor_currents_report`) and its guideline's
-(`_preferred_resistor_currents_report`), the poly current check
-(`_poly_currents_report`) and its guideline's (`_narrow_poly_report`) and the
-high-voltage wells' (`_high_voltage_wells_report`), the hot carrier check
-(`_hot_carriers_report`) and the diode bias check (`_diode_bias_report`) are
-each an action, as LVS (`_lvs_report`) and the spec checks are
-(netlists_and_simulation.md, "A spec check is a build action per shard, ..."),
-which writes its report, binary, `<target>.binpb` in `bazel-bin`. Its test,
-`name_<pdk>_<check>`, small, reads that report, prints what it says, and writes
-it, marked with what the block lists where the report has a field for it (DRC's
-hasn't), as textproto to its undeclared outputs for people, with KLayout's DRC
-report, `drc/drc.lyrdb`, or netgen's report. So a check runs once, for its test
-and for whatever else reads its report: the sign-off table ("Ledare renders
-every block's and variant's sign-off table, ..."), a parent's test that reads
-its children's (framework_feedback.md). A test judges as the check in a test
-did, so making a check an action changes no verdict. As of a spec check,
-`bazel build` of a test runs its check. A sweep's variants are checked by their
-own targets, the block's actions of each check, whose reports its table reads
-(specs.md, "Sweeps run the block's own spec, ..."); the in-process sweep, whose
-variants had no targets, called the functions that the actions call, and went at
+(`_electromigration_report.binpb`), the voltage check
+(`_voltages_report.binpb`), the resistor current check
+(`_resistor_currents_report.binpb`) and its guideline's
+(`_preferred_resistor_currents_report.binpb`), the poly current check
+(`_poly_currents_report.binpb`) and its guideline's
+(`_narrow_poly_report.binpb`) and the high-voltage wells'
+(`_high_voltage_wells_report.binpb`), the hot carrier check
+(`_hot_carriers_report.binpb`) and the diode bias check
+(`_diode_bias_report.binpb`) are each an action, as LVS (`_lvs_report`) and the
+spec checks are (netlists_and_simulation.md, "A spec check is a build action per
+shard, ..."), which writes its report, binary, `<target>.binpb` in `bazel-bin`.
+The checks that a PDK lists are actions of one target of the block's on the PDK,
+its sign-off reports, `name_<pdk>_signoff_reports` (`signoff_reports`,
+ledare/signoff_reports.bzl), which reads the PDK's list (`PdkInfo.checks`) at
+analysis and groups its entries into runs, one for each configured tool target
+that they name (proposals/pdk_packages.md, the user's decisions 12 and 21):
+DRC's run is its two actions and answers `drc` and `antenna`, the sign-off
+program's answers its fourteen hazards, and each pool check's its own. Each
+run's actions are those that the per-check targets declared, the same command
+lines, inputs, outputs, mnemonics and output names, which its tool's traits and
+the block's files give (`ledare/toolbox/signoff/tools.bzl`), so that folding the
+targets reran no report (step 2's 2.7: of building every block's reports and
+their readers' arguments, none ran, every one an action cache hit). A run's
+report family is its tool's, `drc`, `signoff`, or of a pool check the readings
+that its tool states (`readings`), never the key of the first entry that names
+the tool, so that the list's order changes no run. The readings are one of those
+that the pools' readings program writes (`POOL_READINGS`), and of a tool around
+one of Ledare's programs that program's own, as the tool's analysis holds them
+by the target that builds its executable, through aliases and Ledare's
+`exec_program` symlinks (`LedareProgramInfo`): a program given another check's
+readings, of the same message, would find nothing in them and pass with nothing
+checked. Another wrapper of the executable hides the program from that check;
+closing it for good needs the readings file to state its kind and the program to
+refuse another's, which reruns the family's reports and so rides a family's move
+to the toolbox (2.14 to 2.17). Of each family, the run that answers the family's
+own key (`drc`, or a pool check's), or else the one that answers most keys, then
+by its tool's label, writes under today's names, `name_<pdk>_<family>_...`,
+which today's readers read; another run of the family, as a second DRC tool's,
+writes in a directory of its own under the target's, named by the lowest of its
+keys, `name_<pdk>_signoff_reports/<key>/report.binpb` (and of DRC `files`,
+`report_run.binpb` and `report_run_files`), as the list's keys are unique and of
+`[a-z][a-z0-9_]*`, so that every tool that the list names runs, no two runs'
+paths meet, and the list's order renames none. The DRC run reads none of its
+tool's configuration, as what a deck's rules mean is its judge's. The target
+gives an output group of each key that a run answers, named by the key, holding
+that run's report, so that `--output_groups=drc` builds DRC's run alone, every
+run's report as its default outputs, and a provider, `LedareSignoffReportsInfo`,
+of each key's run, status and words, and of each run, which the tables, the
+tests' arguments and a sweep's entries read in place of each per-check target,
+an entry by its report's run's projection. A fault that the rule finds in one
+run, a reading that the pool has no file of, an answers' set that the PDK has
+none of, a memory that no action may reserve of a tool of any shape, negative
+ones among them, which the tool's own analysis leaves to the rule, declares that
+run's outputs from an action that fails with the message (`LedareSignoffFault`),
+naming the run's keys, in place of failing the target's analysis, so that the
+other runs and their readers build. A sweep's variant that draws no layout has
+its circuit-only sign-off reports, `name_<pdk>_circuit_signoff_reports`, the
+runs of the tools that have a circuit's mode. Transitionally, until step 2's 2.8
+and 2.10 drop the per-check tests and the sweeps' per-report entries, a report
+family of today's (`drc`, `signoff` and each pool check's readings) that the
+list answers by no tool is a run of the toolbox's own tool
+(`transitional_<family>_tool`), as gf180mcuD's unimplemented high-voltage wells
+and preferred resistor currents are, so that those readers read the reports that
+they read before. *Rejected:* a target per run, declared when BUILD files load
+(the PDK's list is read at analysis, and a target per check is what the folding
+saves: −2,825 targets); one action for every check (decision 21, as the decks
+answer two keys in one run and an edit of one tool's configuration would rerun
+every check); dropping an unimplemented family's report in 2.7 (its per-check
+test and its sweep's entry would need what 2.8 and 2.10 give, a test of every
+entry and status entries); a run's family or its output names by the list's
+order (an entry put before another of one tool would read readings that the pool
+has none of, and a second tool of one family would fault the first, against
+decision 21); a secondary run's outputs named by a suffix to its first key (two
+runs' names met, `secondary_density`'s run's files and
+`secondary_density_report_run`'s, and reordering a run's keys renamed them);
+private toolbox aliases of the programs behind symbolic macros, to hold a tool's
+readings (the programs are public targets, which a tool may name directly); the
+tool's configuration as an input of its run (DRC's would rerun on an edit of a
+deck's rules, which only the judge reads, and every report would rerun for a
+file that its program doesn't read yet). Its test, `name_<pdk>_<check>`, small,
+reads that report, prints what it says, and writes it, marked with what the
+block lists where the report has a field for it (DRC's hasn't), as textproto to
+its undeclared outputs for people, with KLayout's DRC report, `drc/drc.lyrdb`,
+or netgen's report. So a check runs once, for its test and for whatever else
+reads its report: the sign-off table ("Ledare renders every block's and
+variant's sign-off table, ..."), a parent's test that reads its children's
+(framework_feedback.md). A test judges as the check in a test did, so making a
+check an action changes no verdict. As of a spec check, `bazel build` of a test
+runs its check. A sweep's variants are checked by their own targets, the block's
+actions of each check, whose reports its table reads (specs.md, "Sweeps run the
+block's own spec, ..."); the in-process sweep, whose variants had no targets,
+called the functions that the actions call, and went at
 proposals/done/bazel_sweeps.md's step 3. *Rejected:* the checks in their tests,
 writing to the undeclared outputs (no other target can read a test's outputs, so
 the table could be checked only by hand, from `bazel-testlogs`, which keeps the
@@ -648,13 +719,16 @@ a hazard of its own, ..."), the high-voltage wells', the poly currents' and
 their guideline's, narrow poly's (G2: "The current in a layout's poly is held to
 the PDK's figure per µm of a run's width ..."), and the hot carrier check (G21:
 "A MOSFET at its class's least channel length that ..."), which plans a pool of
-its own beside it (`channels` in `_POOL_CHECKS`). Their actions and tests are
-one pair of rules, `_pool_report` and `_pool_arguments`, by the check's key, and
-`_POOL_CHECKS` (ledare.bzl) holds what differs: each one's report's program,
-whether it plans the pool (`plans`) or a pool of its own (`channels`), whose
-planner, a Rust program apart, one for every block and PDK, the pool's rule
-names, and what it reads beside the circuit, the block's spec and the pool. Each
-reads the spec and the pools through its readings (signoff/readings.proto;
+its own beside it (`channels` in `_POOL_CHECKS`). Their actions are runs of one
+rule, the block's sign-off reports (`signoff_reports`), of each check's tool,
+whose traits hold what differs (`ledare/toolbox/signoff/tools.bzl`): its
+report's program, its mnemonic and memory, whether it plans the pool
+(`plans_pool`), what it reads beside the circuit, the block's spec and the pool;
+their tests' arguments one rule, `_pool_arguments`, by the check's key; and
+`_POOL_CHECKS` (ledare.bzl) holds what loading reads of each: whether it plans
+the pool (`plans`) or a pool of its own (`channels`), whose planner, a Rust
+program apart, one for every block and PDK, the pool's rule names. Each reads
+the spec and the pools through its readings (signoff/readings.proto;
 proposals/done/layout_in_rust.md, step 16c): one action of the pool's,
 `name_<pdk>_electromigration_readings` (`_pool_readings`; the program
 `//ledare/signoff:pool_readings_rust`, signoff/measure/pool_readings.rs, one for
@@ -1611,14 +1685,15 @@ the layout from the block's `name`: its stick diagram or its procedural layout,
 with what draws it (`diagram`, `layout_script`), and its parameter file on the
 process, all from the provider. It returns the GDS, the cells, the golden test's
 Drawing of the layout, the netlist that LVS compares and the circuit as
-`LedareLayoutInfo`, from which `name_<pdk>_drc_report` (`layout_drc`),
-`name_<pdk>_lvs_report` (`layout_lvs`), `name_<pdk>_extraction`
-(`layout_extraction`) and `name_<pdk>_gds` (`layout_gds`) read the files and the
-process, and the golden, matching and spec checks and the spec checks' pools
-what they measure, rather than drawing the layout again (specs.md, "Area, power
-and delay"). `name_<pdk>_drc_arguments` and `name_<pdk>_lvs_arguments` write the
-DRC and LVS tests' arguments, one a line, from DRC's provider (`LedareDrcInfo`:
-its report and KLayout's `drc.lyrdb`) and LVS's (`LedareLvsInfo`), and the DRC
+`LedareLayoutInfo`, from which DRC's run of `name_<pdk>_signoff_reports`
+(`signoff_reports`, of `drc_actions`), `name_<pdk>_lvs_report` (`layout_lvs`),
+`name_<pdk>_extraction` (`layout_extraction`) and `name_<pdk>_gds`
+(`layout_gds`) read the files and the process, and the golden, matching and spec
+checks and the spec checks' pools what they measure, rather than drawing the
+layout again (specs.md, "Area, power and delay"). `name_<pdk>_drc_arguments` and
+`name_<pdk>_lvs_arguments` write the DRC and LVS tests' arguments, one a line,
+from DRC's run of the sign-off reports (`LedareSignoffReportsInfo`: its report
+and KLayout's `drc.lyrdb`) and LVS's provider (`LedareLvsInfo`), and the DRC
 test's from what the block lists for the checks that it reads (`--listed` and
 `--listed-guidelines`, from its LedareBlockInfo), with the files that they name
 in their runfiles; the tests, which run the answers program
@@ -1626,16 +1701,16 @@ in their runfiles; the tests, which run the answers program
 `@<its path in the runfiles>`. The tools that the actions run (the DRC package's
 `//third_party/drc:check`, signoff/drc/adapt.rs's `drc_adapt`,
 signoff/lvs/lvs_main.rs, layout/extraction/extract_main.rs, Magic, KLayout,
-netgen) are the rules' own attributes, alike on every process, and carry the
-files of the PDKs that they read, so no PDK's files come with the block or reach
-what depends on it. What is chosen when BUILD files load stays there: whether
-the block has a layout, which decides whether these targets exist; the targets'
-names and their outputs', which other targets name as files (the spec check
-after layout and the render; the symmetry check names the layout and the
-extraction, below); the tests' sizes and dependencies, the DRC test's PDK's
-descriptor among them ("The DRC test reads `drc` and each hazard that a deck
-answers, ..."); and the processes that the target states in `unfinished`, which
-`name_<pdk>_gds` fails with, naming its exceptions file, and which tags it
+netgen) are the rules' own attributes or, of DRC, its tool's, alike on every
+process, and carry the files of the PDKs that they read, so no PDK's files come
+with the block or reach what depends on it. What is chosen when BUILD files load
+stays there: whether the block has a layout, which decides whether these targets
+exist; the targets' names and their outputs', which other targets name as files
+(the spec check after layout and the render; the symmetry check names the layout
+and the extraction, below); the tests' sizes and dependencies, the DRC test's
+PDK's descriptor among them ("The DRC test reads `drc` and each hazard that a
+deck answers, ..."); and the processes that the target states in `unfinished`,
+which `name_<pdk>_gds` fails with, naming its exceptions file, and which tags it
 manual. So a block's layout targets can be made in any package from the block's
 target alone, as a variant's are (blocks.md, "A variant is made from its block's
 target, ..."), at the cost of a target of arguments per test. *Rejected:*
@@ -1708,41 +1783,42 @@ carries no block's code, apart from its origins',
 the block, all its code, as it builds the block's schematic of its schematic
 generator, given as `--generator`, with nothing of its layout among its inputs,
 and its PDK's descriptor. The report rules (`_symmetry_readings` and
-`_symmetry_report`, `_matching_report`, `_pool_readings` and `_pool_report`)
-give their actions the files by their paths, from the same providers and the
-pools, and nothing that the block lists ("A check's action measures, and its
-test judges by what the block lists"). The matching report's arguments include,
-as `--cells`, the cells that the layout action drew, from the layout's
-LedareLayoutInfo, which the action reads; as `--tested`, the cells that the
-layout actions of the blocks that it places, at any depth, drew at their
-targets' parameters, from the children in its LedareBlockInfo (`_tested_cells`),
-which the action reads rather than drawing those blocks again (see "A placed
-block's groups are measured in the parent"); and, as `--origins`, whose code
-each placed module is, which `_matching_origins` writes of the declared
-generator and sources' modules of each block that the block depends on but its
-own (its `--other`), which the `_depended_on` aspect gathers from their
-LedareBlockInfo, as the children test's do (see "A cell placed that another
-block's code made ...", and "The matching check reads whose code each placed
-module is from a file of its own, ..."). `name_<pdk>_symmetry_arguments`,
-`name_<pdk>_matching_arguments` and `name_<pdk>_electromigration_arguments`
-write the tests' arguments, one a line: the report, and the target's extracted
-exception binaries for the checks that each test reads (see "A check's accepted
-shortfalls and opt-outs live in the target's exceptions file; ..."), from the
-block's provider, with the files that they name in their runfiles; the tests get
-`@<its path in the runfiles>`, as the DRC and LVS tests do. What is chosen when
-BUILD files load stays there: the targets' names and the programs' dependencies
-(the PDK that each imports). So every check of a block's layout can be made in
-any package from the block's target alone (proposals/done/block_instances.md,
-step 5d). *Rejected:* the pool as a `simulation_pool` whose arguments, files and
-schedule the macro states, as it was (a variant's would name its block's
-generator and spec, which only the block's BUILD file states); the planner in
-the provider (blocks.md, "A block's name is a rule that forwards its code and
-returns LedareBlockInfo"); the circuit and the extracted netlist by their files'
-labels (the test would name the layout's files by the macro's names for them,
-rather than by the targets that make them); the blocks that the matching test
-knows as drawn by their own tests in a file of their own beside the test's
-arguments, `_matching_tested`, as they were (a test would get its arguments from
-two files, and the rest from its `args`).
+`_symmetry_report`, `_matching_report`, `_pool_readings` and the sign-off
+reports' runs of the pool's checks, `signoff_reports`) give their actions the
+files by their paths, from the same providers and the pools, and nothing that
+the block lists ("A check's action measures, and its test judges by what the
+block lists"). The matching report's arguments include, as `--cells`, the cells
+that the layout action drew, from the layout's LedareLayoutInfo, which the
+action reads; as `--tested`, the cells that the layout actions of the blocks
+that it places, at any depth, drew at their targets' parameters, from the
+children in its LedareBlockInfo (`_tested_cells`), which the action reads rather
+than drawing those blocks again (see "A placed block's groups are measured in
+the parent"); and, as `--origins`, whose code each placed module is, which
+`_matching_origins` writes of the declared generator and sources' modules of
+each block that the block depends on but its own (its `--other`), which the
+`_depended_on` aspect gathers from their LedareBlockInfo, as the children test's
+do (see "A cell placed that another block's code made ...", and "The matching
+check reads whose code each placed module is from a file of its own, ...").
+`name_<pdk>_symmetry_arguments`, `name_<pdk>_matching_arguments` and
+`name_<pdk>_electromigration_arguments` write the tests' arguments, one a line:
+the report, and the target's extracted exception binaries for the checks that
+each test reads (see "A check's accepted shortfalls and opt-outs live in the
+target's exceptions file; ..."), from the block's provider, with the files that
+they name in their runfiles; the tests get `@<its path in the runfiles>`, as the
+DRC and LVS tests do. What is chosen when BUILD files load stays there: the
+targets' names and the programs' dependencies (the PDK that each imports). So
+every check of a block's layout can be made in any package from the block's
+target alone (proposals/done/block_instances.md, step 5d). *Rejected:* the pool
+as a `simulation_pool` whose arguments, files and schedule the macro states, as
+it was (a variant's would name its block's generator and spec, which only the
+block's BUILD file states); the planner in the provider (blocks.md, "A block's
+name is a rule that forwards its code and returns LedareBlockInfo"); the circuit
+and the extracted netlist by their files' labels (the test would name the
+layout's files by the macro's names for them, rather than by the targets that
+make them); the blocks that the matching test knows as drawn by their own tests
+in a file of their own beside the test's arguments, `_matching_tested`, as they
+were (a test would get its arguments from two files, and the rest from its
+`args`).
 
 ## Post-layout specs
 
@@ -4262,14 +4338,15 @@ member (it refuses GF180MCU's own sample); a reach of the dummies from a figure
 check per block and PDK, at the DC states and over the periods of the activities
 that its spec declares, at every MOSFET corner with every passive corner and
 each supply that its use states.** Its action,
-`:<block>_<pdk>_electromigration_report` (ledare/signoff/electromigration),
-which `_layout_checks` in ledare.bzl makes beside the symmetry and matching
-checks for every block with a layout, with its test,
-`:<block>_<pdk>_electromigration`, reads the cells and the circuit that the
-layout action drew (LedareLayoutInfo), and each DC state's and each activity's
-device currents (specs.md, "Hooks, DC states and activities") from a pool of its
-own, `name_<pdk>_electromigration_simulations` (`electromigration_simulations`
-in ledare/spec/simulation.bzl), which its program plans from the circuit and the
+`<block>_<pdk>_electromigration_report.binpb` of
+`:<block>_<pdk>_signoff_reports` (ledare/signoff/electromigration), which
+`_layout_checks` in ledare.bzl makes beside the symmetry and matching checks for
+every block with a layout, with its test, `:<block>_<pdk>_electromigration`,
+reads the cells and the circuit that the layout action drew (LedareLayoutInfo),
+and each DC state's and each activity's device currents (specs.md, "Hooks, DC
+states and activities") from a pool of its own,
+`name_<pdk>_electromigration_simulations` (`electromigration_simulations` in
+ledare/spec/simulation.bzl), which its program plans from the circuit and the
 use, not the drawn cells, as the currents are theirs, so that a layout that
 draws the same circuit otherwise simulates nothing again: a DC state in two
 stages, the operating point with the schematic under test, then each device held
@@ -5210,8 +5287,9 @@ each device's terminals at each DC state that its spec declares and at every
 time of each of its activities' periods, at every condition of the
 electromigration check's pool, a transient by the figures that hold DC unless
 the block gives its own for the class ("A block may hold its devices' transients
-to a figure of its own, ...").** Its action, `:<block>_<pdk>_voltages_report`
-(the crate ledare/signoff/voltages/voltages.rs; its program
+to a figure of its own, ...").** Its action,
+`<block>_<pdk>_voltages_report.binpb` of `:<block>_<pdk>_signoff_reports` (the
+crate ledare/signoff/voltages/voltages.rs; its program
 signoff/voltages/voltages_report.rs), which `_layout_checks` in ledare.bzl makes
 for every block with a layout, with its test, `:<block>_<pdk>_voltages`, reads
 the circuit that the layout action drew and the PDK's answer to the hazard
@@ -5684,7 +5762,8 @@ many, until each is. *Rejected:*
 **A block's resistors are held to the PDK's current figure per µm of their width
 at the DC states of the electromigration check's pool, at every condition of it;
 their peaks over the activities are reported unchecked.** Its action,
-`:<block>_<pdk>_resistor_currents_report`
+`<block>_<pdk>_resistor_currents_report.binpb` of
+`:<block>_<pdk>_signoff_reports`
 (ledare/signoff/resistor_currents/resistor_currents.rs; its program
 signoff/resistor_currents/resistor_currents_report.rs), which `_layout_checks`
 makes for every block with a layout beside the voltage check's, with its test,
@@ -5738,7 +5817,8 @@ answer, which the sign-off table doesn't list, the table rates the guideline on
 a line of its own on sky130A, and a resistor is listed as `R1`. Its answer is a
 `ResistorCurrents` of its own, marked `guideline`, of a kind of its own
 (pdks_and_tools.md, "A PDK's resistor current figures are each resistor class's,
-..."). Its action, `:<block>_<pdk>_preferred_resistor_currents_report`, runs
+..."). Its action, `<block>_<pdk>_preferred_resistor_currents_report.binpb` of
+`:<block>_<pdk>_signoff_reports`, runs
 signoff/resistor_currents/resistor_currents_report.rs built of its hazard
 (`preferred_resistor_currents_report`), so it measures as the figure's does, at
 the same DC states and conditions, with the peaks over the activities unchecked,
@@ -5765,17 +5845,18 @@ same quantity in the same form).
 width by a check of its own beside the resistor current check, with poly meshed
 as metal is in each net's network of the electromigration check's code, at the
 DC states of that check's pool, at every condition of it; the activities are
-reported unchecked.** Its action, `:<block>_<pdk>_poly_currents_report`
-(ledare/signoff/poly_currents/poly_currents.rs; its program
-signoff/poly_currents/poly_currents_report.rs, which a sweep and the tests run
-as a process through signoff/poly_currents/poly_currents_program.py), with its
-test, `:<block>_<pdk>_poly_currents`, reads the cells and the circuit that the
-layout action drew, the PDK's answer to the hazard and its poly's resistance
-(pdks_and_tools.md, "A PDK's poly figures are a most current per µm of a run's
-width and a least width of a run whose DC drop is critical, ...") and the pool's
-results, simulating nothing (ledare/signoff/electromigration/poly.rs, a crate
-apart from the electromigration package's, which the electromigration check's
-program doesn't contain, so that an edit of it reruns the poly checks alone):
+reported unchecked.** Its action, `<block>_<pdk>_poly_currents_report.binpb` of
+`:<block>_<pdk>_signoff_reports` (ledare/signoff/poly_currents/poly_currents.rs;
+its program signoff/poly_currents/poly_currents_report.rs, which a sweep and the
+tests run as a process through signoff/poly_currents/poly_currents_program.py),
+with its test, `:<block>_<pdk>_poly_currents`, reads the cells and the circuit
+that the layout action drew, the PDK's answer to the hazard and its poly's
+resistance (pdks_and_tools.md, "A PDK's poly figures are a most current per µm
+of a run's width and a least width of a run whose DC drop is critical, ...") and
+the pool's results, simulating nothing (ledare/signoff/electromigration/poly.rs,
+a crate apart from the electromigration package's, which the electromigration
+check's program doesn't contain, so that an edit of it reruns the poly checks
+alone):
 
 - poly is a wire of the network, meshed at the layer's least width, at the
   catalogue's resistance per square of poly, typical, high and low
@@ -5856,11 +5937,11 @@ finger's current alone in the rows, so the check holds poly. Its reasons are the
 preferred resistor current's ("The current that a PDK prefers in a resistor is a
 hazard of its own, ..."): the catalogue marks a guideline by its answer, and the
 table rates each on a line of its own. Its action,
-`:<block>_<pdk>_narrow_poly_report`, runs
-signoff/poly_currents/poly_currents_report.rs built of its hazard, which a sweep
-and the tests run through signoff/poly_currents/narrow_poly_program.py, given
-Ledare's estimates of its figures, and writes a `PolyCurrentsReport` marked a
-guideline, with the estimates (`estimated`); its test,
+`<block>_<pdk>_narrow_poly_report.binpb` of `:<block>_<pdk>_signoff_reports`,
+runs signoff/poly_currents/poly_currents_report.rs built of its hazard, which a
+sweep and the tests run through signoff/poly_currents/narrow_poly_program.py,
+given Ledare's estimates of its figures, and writes a `PolyCurrentsReport`
+marked a guideline, with the estimates (`estimated`); its test,
 `:<block>_<pdk>_narrow_poly`, judges it by
 signoff/poly_currents/poly_currents_reading.rs's verdict under its own key, with
 what the block declines or overrides of either estimate, the width a multiple of
@@ -5886,8 +5967,9 @@ increase); MP.9's 3 (its upper end, where the matching test reads its lower).
 
 **A well on a net above the PDK's voltage, at the DC states and over the
 activities' periods at the supply that the PDK's rule states, is covered by the
-PDK's marker.** Its action, `:<block>_<pdk>_high_voltage_wells_report` (the
-crate ledare/signoff/high_voltage_wells/high_voltage_wells.rs; its program
+PDK's marker.** Its action, `<block>_<pdk>_high_voltage_wells_report.binpb` of
+`:<block>_<pdk>_signoff_reports` (the crate
+ledare/signoff/high_voltage_wells/high_voltage_wells.rs; its program
 signoff/high_voltage_wells/high_voltage_wells_report.rs), with its test,
 `:<block>_<pdk>_high_voltage_wells`, reads the cells and the circuit that the
 layout action drew, the PDK's rule (pdks_and_tools.md, "A PDK's high-voltage
@@ -5947,8 +6029,8 @@ voltage", with no figure of any; SkyWater states no such guideline
 shortfall, declines an estimate or overrides it, with why. The check is a
 screen, not a prediction of aging: it reads the static drain current, not the
 substrate current that measures hot carriers. Its action,
-`:<block>_<pdk>_hot_carriers_report` (the crate
-ledare/signoff/hot_carriers/hot_carriers.rs; its program
+`<block>_<pdk>_hot_carriers_report.binpb` of `:<block>_<pdk>_signoff_reports`
+(the crate ledare/signoff/hot_carriers/hot_carriers.rs; its program
 signoff/hot_carriers/hot_carriers_report.rs), with its test,
 `:<block>_<pdk>_hot_carriers` (signoff/hot_carriers/hot_carriers_reading.rs):
 
@@ -6092,7 +6174,8 @@ will discharge the interconnect area" (proposals/done/pdk_rules.md, G15). The
 bias is the condition of the credit that the antenna decks give a diode's area,
 so a forward-biased diode credited against a ratio is a shortfall of the antenna
 rule, not a trade-off (the independent review of G15's check, 2026-11-06). Its
-action, `:<block>_<pdk>_diode_bias_report` (the crate
+action, `<block>_<pdk>_diode_bias_report.binpb` of
+`:<block>_<pdk>_signoff_reports` (the crate
 ledare/signoff/diode_bias/diode_bias.rs; its program
 signoff/diode_bias/diode_bias_report.rs), with its test,
 `:<block>_<pdk>_diode_bias` (signoff/diode_bias/diode_bias_reading.rs):
@@ -7617,9 +7700,10 @@ which another PDK's rule may state otherwise, and Ledare chooses no figure that
 a PDK doesn't publish).
 
 **The sign-off checks that read the cell or the circuit are one action a layout,
-`name_<pdk>_signoff_report`, and the sign-off test, `name_<pdk>_signoff`, judges
-its report by the device that falls short, with the worst ratio that the block
-accepts where the check holds a figure.** The action (`layout_signoff`,
+`name_<pdk>_signoff_report.binpb`, a run of `name_<pdk>_signoff_reports`, and
+the sign-off test, `name_<pdk>_signoff`, judges its report by the device that
+falls short, with the worst ratio that the block accepts where the check holds a
+figure.** The action (the sign-off program's run, `signoff_reports`,
 ledare/signoff/program) reads the cells and the circuit that the layout action
 drew, flat, so that every tap counts, a resistor row's and a substrate tie's
 among them, and writes the SignoffReport ("A sign-off report's findings are
