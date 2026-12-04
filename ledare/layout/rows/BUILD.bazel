@@ -9,7 +9,7 @@ load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:internal.bzl", "INTERNAL_BLOCKS")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/layout/rows:dependencies.bzl", "rows_dependencies")
-load("//ledare/pdk:pdks.bzl", "PDKS")
+load("//ledare/tests:pdks.bzl", "PDKS")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:descriptor_set.bzl", "descriptor_set")
@@ -48,10 +48,10 @@ exports_files(
     visibility = ["//ledare/layout/rows/taps:__pkg__"],
 )
 
-# The check that gf180mcuD's rules index cites (gf180mcuD_rules.txtpb).
+# Cited by a PDK's rules index test.
 exports_files(
     ["intervening_rows.rs"],
-    visibility = ["//ledare/pdk:__pkg__"],
+    visibility = ["//ledare:internal"],
 )
 
 # The rows' placement (native.py, which places them through the rows' crate,
@@ -223,9 +223,9 @@ rust_test(
     name = "window_test",
     size = "small",
     srcs = ["window_test.rs"],
-    data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    data = ["//pdks/gf180mcuD:gf180mcuD_descriptor_binpb"],
     edition = RUST_EDITION,
-    env = {"GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)"},
+    env = {"GF180MCUD": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)"},
     deps = [
         ":placed_rust",
         "//ledare/layout/model:geometry_rust",
@@ -255,9 +255,9 @@ py_library(
         "//ledare/layout:cells",
         "//ledare/layout/devices",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
         "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:sky130A_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
         "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic:testing",
@@ -286,9 +286,9 @@ py_test(
     deps = [
         ":matched_cuts_testing",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
         "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:sky130A_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
         "//ledare/pdk:testing",
     ],
 )
@@ -459,13 +459,13 @@ py_test(
         "//ledare/layout/devices",
         "//ledare/layout/rows/taps",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_model_bins",
-        "//ledare/pdk:gf180mcuD_signoff",
+        "//pdks/gf180mcuD:gf180mcuD_model_bins",
+        "//pdks/gf180mcuD:gf180mcuD_signoff",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff",
         "//ledare/pdk:signoff_py_pb2",
-        "//ledare/pdk:sky130A_model_bins",
-        "//ledare/pdk:sky130A_signoff",
+        "//pdks/sky130A:sky130A_model_bins",
+        "//pdks/sky130A:sky130A_signoff",
         "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/signoff:estimated",
@@ -661,10 +661,10 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":rows_rust",
-    data = ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS] + _CELLS,
+    data = ["//pdks/%s:%s_descriptor_binpb" % (pdk, pdk) for pdk in PDKS] + _CELLS,
     edition = RUST_EDITION,
     env = {
-        pdk.upper(): "$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk
+        pdk.upper(): "$(rlocationpath //pdks/%s:%s_descriptor_binpb)" % (pdk, pdk)
         for pdk in PDKS
     } | _CELLS_ENV,
     deps = [
@@ -691,11 +691,11 @@ rust_test(
     data = [
         "testdata/matched.binpb",
         "testdata/matched_circuit.binpb",
-        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
     ],
     edition = RUST_EDITION,
     env = {
-        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "GF180MCUD": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
         "MATCHED": "$(rlocationpath testdata/matched.binpb)",
         "MATCHED_CIRCUIT": "$(rlocationpath testdata/matched_circuit.binpb)",
     },
@@ -955,11 +955,11 @@ rust_test(
     crate = ":rows_placing_rust",
     data = [
         "//ledare/layout/stick:stated_descriptors",
-        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
     ] + _CELLS,
     edition = RUST_EDITION,
     env = {
-        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "GF180MCUD": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
         "STATED": "$(rlocationpath //ledare/layout/stick:stated_descriptors)",
     } | _CELLS_ENV,
     deps = [

@@ -7,7 +7,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
-load("//ledare/pdk:pdks.bzl", "PDKS")
+load("//ledare/tests:pdks.bzl", "PDKS")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
@@ -56,10 +56,10 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":lvs_rust",
-    data = ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS],
+    data = ["//pdks/%s:%s_descriptor_binpb" % (pdk, pdk) for pdk in PDKS],
     edition = RUST_EDITION,
     env = {
-        pdk.upper(): "$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk
+        pdk.upper(): "$(rlocationpath //pdks/%s:%s_descriptor_binpb)" % (pdk, pdk)
         for pdk in PDKS
     },
     deps = [
@@ -127,7 +127,7 @@ py_test(
     deps = [
         ":lvs_check",
         "//ledare/pdk",
-        "//ledare/pdk:sky130A_physical_verification",
+        "//pdks/sky130A:sky130A_physical_verification",
         "//ledare/pdk:testing",
         "//ledare/signoff:programs",
     ],
@@ -195,8 +195,8 @@ py_proto_library(
             "//ledare/layout/devices",
             "//ledare/pdk",
             "//ledare/signoff:placed_rows",
-            "//ledare/pdk:" + pdk + "_klayout_lvs",
-            "//ledare/pdk:" + pdk + "_physical_verification",
+            "//pdks/%s:%s_klayout_lvs" % (pdk, pdk),
+            "//pdks/%s:%s_physical_verification" % (pdk, pdk),
             "//ledare/pdk:testing",
             "//ledare/schematic",
             "//ledare/sim/compile:subcircuits",

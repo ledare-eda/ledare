@@ -9,9 +9,10 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
-load("//ledare:listing.bzl", "UNSIMULATED", "estimates_of")
+load("//ledare:listing.bzl", "UNSIMULATED")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//ledare/tests:pdks.bzl", estimates_of = "test_estimates_of")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
@@ -264,7 +265,7 @@ py_test(
         "//ledare:units",
         "//ledare/layout:places",
         "//ledare/pdk",
-        "//ledare/pdk:sky130A_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
         "//ledare/pdk:testing",
         "//ledare/quantity",
         "//ledare/schematic",
@@ -288,9 +289,9 @@ py_test(
         ":measurement_py_pb2",
         ":reading",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
         "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:sky130A",
+        "//pdks/sky130A:sky130A_library",
         "//ledare/pdk:testing",
         "//ledare/quantity",
     ],
@@ -318,7 +319,7 @@ py_test(
         ":spec",
         "//ledare:parameters_py_pb2",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
         "//ledare/pdk:testing",
         "//ledare/schematic",
     ],
@@ -336,8 +337,8 @@ parallel_py_test(
         "//ledare:parallel",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:sky130A",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "//pdks/sky130A:sky130A_library",
         "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic:parts",
@@ -414,8 +415,8 @@ py_test(
         ":reading",
         ":spec_report_py_pb2",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:gf180mcuD_estimated_resistor_mismatch",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_estimated_resistor_mismatch",
         "//ledare/pdk:mismatch_estimates",
         "//ledare/pdk:testing",
         "//ledare/spec/dut",
@@ -1031,8 +1032,8 @@ py_test(
         "//ledare:runfiles",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:sky130A",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "//pdks/sky130A:sky130A_library",
         "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic:parts",
@@ -1084,8 +1085,8 @@ py_test(
     deps = [
         ":preparation",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:gf180mcuD_estimated_diffusion_stress",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress",
         "//ledare/pdk:stress_estimates",
         "//ledare/pdk:testing",
         "//ledare/sim:readback",
@@ -1200,7 +1201,7 @@ py_library(
     name = "data_run",
     testonly = True,
     srcs = ["data_run.py"],
-    data = ["//ledare/pdk:cell_devices"],
+    data = ["//pdks:cell_devices"],
     deps = [
         ":conditions",
         ":data_spec_py_pb2",
@@ -1245,8 +1246,8 @@ py_test(
         ":spec_report_py_pb2",
         "//ledare:units",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:gf180mcuD_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
         "//ledare/pdk:mismatch_estimates",
         "//ledare/pdk:stress_estimates",
         "//ledare/pdk:testing",
@@ -1265,7 +1266,7 @@ py_test(
         "//ledare/spec/measurements/library:operating_point_py_pb2",
         "@rules_python//python/runfiles",
     ] + [
-        "//ledare/pdk:gf180mcuD_" + name
+        "//pdks/gf180mcuD:gf180mcuD_" + name
         for name in estimates_of("gf180mcuD", "mismatch") + estimates_of("gf180mcuD", "stress")
     ],
 )
@@ -1306,7 +1307,7 @@ py_test(
         "//ledare:units_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
         "//ledare/pdk:testing",
         "//ledare/quantity",
         "//ledare/schematic",

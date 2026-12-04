@@ -9,7 +9,7 @@ load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
-load("//ledare/pdk:pdks.bzl", "PDKS")
+load("//ledare/tests:pdks.bzl", "PDKS")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
@@ -247,7 +247,7 @@ py_test(
         "//ledare/layout/rows:placement_py_pb2",
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
         "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/tests/stick_block_test:drawn",
@@ -303,13 +303,13 @@ rust_test(
         "--descriptors=$(rlocationpath //ledare/layout/procedural:procedural_layout_test_descriptors)",
         "--parameters=$(rlocationpath //ledare/layout/procedural:fixtures/parameters.binpb)",
     ] + [
-        "--pdk=%s:$(rlocationpath //ledare/pdk:%s_descriptor_binpb):$(rlocationpath //ledare/layout/procedural:circuits/%s.binpb)" % (pdk, pdk, pdk)
+        "--pdk=%s:$(rlocationpath //pdks/%s:%s_descriptor_binpb):$(rlocationpath //ledare/layout/procedural:circuits/%s.binpb)" % (pdk, pdk, pdk, pdk)
         for pdk in PDKS
     ] + [
         # The cases of rows of cells, `cells_*`, on the rows' fixtures' DAC,
         # its children's cells and the host's parameters of its fixtures of
         # rows of cells, on sky130A.
-        "--cells=cells_:sky130A:$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb):" +
+        "--cells=cells_:sky130A:$(rlocationpath //pdks/sky130A:sky130A_descriptor_binpb):" +
         "$(rlocationpath //ledare/layout/procedural:circuits/dac.binpb):" +
         "$(rlocationpath //ledare/layout/procedural:circuits/latch.binpb)," +
         "$(rlocationpath //ledare/layout/procedural:circuits/half.binpb):" +
@@ -320,7 +320,7 @@ rust_test(
         "--images=image_:$(rlocationpath //ledare/layout/stick/expansion:fixtures/circuit.binpb)",
         # The cases of the expansion's own fixtures, on their block on
         # gf180mcuD: its circuit, its nets' images and its child's cells.
-        "--fixtures=gf180mcuD:$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb):" +
+        "--fixtures=gf180mcuD:$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb):" +
         "$(rlocationpath //ledare/layout/stick/expansion:fixtures/circuit.binpb):" +
         "$(rlocationpath //ledare/layout/stick/expansion:fixtures/net_images.binpb):" +
         "$(rlocationpath //ledare/layout/stick/expansion:fixtures/library.binpb)",
@@ -344,7 +344,7 @@ rust_test(
     ] + [
         "//ledare/layout/procedural:circuits/%s.binpb" % pdk
         for pdk in PDKS
-    ] + ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS] + glob([
+    ] + ["//pdks/%s:%s_descriptor_binpb" % (pdk, pdk) for pdk in PDKS] + glob([
         "procedural_comparisons/*.stk.star",
         "procedural_comparisons/*.stk",
     ]) + [

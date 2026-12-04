@@ -56,7 +56,7 @@ TESTDATA = _runfile(
 
 # Each PDK's answers file, found before a test stages runfiles of its own.
 ANSWERS = {
-    pdk: _runfile(own_path(f"ledare/pdk/{pdk}_signoff_answers.binpb")) for pdk in PDKS
+    pdk: _runfile(own_path(f"pdks/{pdk}/{pdk}_signoff_answers.binpb")) for pdk in PDKS
 }
 
 
@@ -121,14 +121,18 @@ def _runfiles_of(descriptors: dict[str, bytes]) -> Iterator[Path]:
     """Runfiles of their own, by RUNFILES_DIR: each PDK's descriptor and
     models' bins, and `descriptors` by their names."""
     with tempfile.TemporaryDirectory(dir=os.environ.get("TEST_TMPDIR")) as directory:
-        pdks = Path(directory) / own_path("ledare/pdk")
+        pdks = Path(directory) / own_path("pdks")
         pdks.mkdir(parents=True)
         for name in PDKS:
+            pdk_dir = pdks / name
+            pdk_dir.mkdir(parents=True, exist_ok=True)
             for suffix in (".binpb", "_model_bins.binpb"):
-                copied = _runfile(own_path(f"ledare/pdk/{name}{suffix}")).read_bytes()
-                (pdks / f"{name}{suffix}").write_bytes(copied)
+                copied = _runfile(own_path(f"pdks/{name}/{name}{suffix}")).read_bytes()
+                (pdk_dir / f"{name}{suffix}").write_bytes(copied)
         for name, data in descriptors.items():
-            (pdks / f"{name}.binpb").write_bytes(data)
+            pdk_dir = pdks / name
+            pdk_dir.mkdir(parents=True, exist_ok=True)
+            (pdk_dir / f"{name}.binpb").write_bytes(data)
         environment = {
             k: v for k, v in os.environ.items() if k != "RUNFILES_MANIFEST_FILE"
         }
@@ -158,10 +162,10 @@ class ProgramTest(unittest.TestCase):
             path_kind=path_kind,
             descriptor=descriptor
             if descriptor is not None
-            else own_path(f"ledare/pdk/{name}.binpb"),
+            else own_path(f"pdks/{name}/{name}.binpb"),
             model_bins=model_bins
             if model_bins is not None
-            else own_path(f"ledare/pdk/{name}_model_bins.binpb"),
+            else own_path(f"pdks/{name}/{name}_model_bins.binpb"),
         )
         out = self.where / filename
         out.write_bytes(manifest.SerializeToString())
@@ -260,7 +264,7 @@ class ProgramTest(unittest.TestCase):
                 lambda: self._argv(
                     pdk_manifest=self._manifest(name="missing"), answers=b"\x0a"
                 ),
-                f"FileNotFoundError: {own_path('ledare/pdk/missing.binpb')} "
+                f"FileNotFoundError: {own_path('pdks/missing/missing.binpb')} "
                 "(descriptor of 'missing') is not in the runfiles; is the PDK "
                 "file a dependency?",
             ),
@@ -584,7 +588,7 @@ class ProgramTest(unittest.TestCase):
         with _runfiles_of({"alias": descriptor}) as pdks:
             alias_manifest = self._manifest(
                 name="gf180mcuD",
-                descriptor=own_path("ledare/pdk/alias.binpb"),
+                descriptor=own_path("pdks/alias/alias.binpb"),
                 filename="alias_manifest.binpb",
             )
             with self.subTest("alias"):
@@ -593,19 +597,19 @@ class ProgramTest(unittest.TestCase):
                 )
             missing_manifest = self._manifest(
                 name="gf180mcuD",
-                descriptor=own_path("ledare/pdk/subdir/missing.binpb"),
+                descriptor=own_path("pdks/subdir/missing.binpb"),
                 filename="missing_manifest.binpb",
             )
             with self.subTest("subdir/missing"):
                 self.assertEqual(
                     self._given(self._argv(pdk_manifest=missing_manifest)),
                     _error(
-                        f"FileNotFoundError: {own_path('ledare/pdk/subdir/missing.binpb')} "
+                        f"FileNotFoundError: {own_path('pdks/subdir/missing.binpb')} "
                         "(descriptor of 'gf180mcuD') is not in the runfiles; is "
                         "the PDK file a dependency?"
                     ),
                 )
-            bins = pdks / "gf180mcuD_model_bins.binpb"
+            bins = pdks / "gf180mcuD" / "gf180mcuD_model_bins.binpb"
             bins.unlink()
             bins.mkdir()
             with self.subTest("bins a directory"):
@@ -618,7 +622,7 @@ class ProgramTest(unittest.TestCase):
                 self.assertEqual(
                     self._given(self._argv()),
                     _error(
-                        f"FileNotFoundError: {own_path('ledare/pdk/gf180mcuD_model_bins.binpb')} "
+                        f"FileNotFoundError: {own_path('pdks/gf180mcuD/gf180mcuD_model_bins.binpb')} "
                         "(model_bins of 'gf180mcuD') is not in the runfiles; is "
                         "the PDK file a dependency?"
                     ),
@@ -632,7 +636,7 @@ class ProgramTest(unittest.TestCase):
         plain = self._plain()
         non_utf8 = _error("OSError: runfiles: stream did not contain valid UTF-8")
         with _runfiles_of({}) as pdks:
-            mapping = f"{own_path('ledare/pdk')} {pdks}\n".encode()
+            mapping = f"{own_path('pdks')} {pdks}\n".encode()
             cut = (mapping + b"a ").ljust(8191, b"a") + "€\n b ÿ".encode()
             later = mapping + "a é\n".encode() * 5000
             for label, manifest, expected in (
@@ -650,7 +654,7 @@ class ProgramTest(unittest.TestCase):
                     "malformed line only",
                     b"alone\n",
                     _error(
-                        f"FileNotFoundError: {own_path('ledare/pdk/gf180mcuD.binpb')} "
+                        f"FileNotFoundError: {own_path('pdks/gf180mcuD/gf180mcuD.binpb')} "
                         "(descriptor of 'gf180mcuD') is not in the runfiles; is "
                         "the PDK file a dependency?"
                     ),
@@ -685,7 +689,7 @@ class ProgramTest(unittest.TestCase):
             )
             locked_manifest = self._manifest(
                 name="gf180mcuD",
-                descriptor=own_path("ledare/pdk/locked/gf180mcuD.binpb"),
+                descriptor=own_path("pdks/locked/gf180mcuD.binpb"),
                 filename="locked_manifest.binpb",
             )
             locked.chmod(0)

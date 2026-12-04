@@ -126,9 +126,9 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate_root = "network_cases_tests.rs",
-    data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    data = ["//pdks/gf180mcuD:gf180mcuD_descriptor_binpb"],
     edition = RUST_EDITION,
-    env = {"GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)"},
+    env = {"GF180MCUD": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)"},
     deps = _NETWORK_CELLS_DEPS,
 )
 
@@ -143,9 +143,9 @@ rust_binary(
         "record_network_goldens.rs",
     ],
     crate_root = "record_network_goldens.rs",
-    data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    data = ["//pdks/gf180mcuD:gf180mcuD_descriptor_binpb"],
     edition = RUST_EDITION,
-    env = {"GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)"},
+    env = {"GF180MCUD": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)"},
     tags = ["manual"],
     deps = _NETWORK_CELLS_DEPS,
 )
@@ -164,13 +164,13 @@ rust_test(
     compile_data = ["lu_references.rs"],
     crate = ":network_rust",
     data = [
-        "//ledare/pdk:gf180mcuD_descriptor_binpb",
-        "//ledare/pdk:sky130A_descriptor_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+        "//pdks/sky130A:sky130A_descriptor_binpb",
     ],
     edition = RUST_EDITION,
     env = {
-        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
-        "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+        "GF180MCUD": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
+        "SKY130A": "$(rlocationpath //pdks/sky130A:sky130A_descriptor_binpb)",
     },
     deps = [
         # The judge's summary of the reports that measure_test.py's cases,
@@ -401,9 +401,9 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":poly_rust",
-    data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    data = ["//pdks/gf180mcuD:gf180mcuD_descriptor_binpb"],
     edition = RUST_EDITION,
-    env = {"GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)"},
+    env = {"GF180MCUD": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)"},
     deps = [
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
@@ -464,7 +464,7 @@ py_test(
         ":use",
         "//ledare/layout:cells",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
+        "//pdks/gf180mcuD:gf180mcuD_library",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/signoff:readings",
     ],
@@ -637,7 +637,7 @@ py_library(
         "//ledare/layout/devices",
         "//ledare/pdk",
         "//ledare/pdk:estimate_part_py_pb2",
-        "//ledare/pdk:gf180mcuD_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:testing",
         "//ledare/quantity",
@@ -672,8 +672,8 @@ signoff_pool_inputs(
     library = ":inverter_pools",
     visibility = ["//ledare/signoff:__subpackages__"],
     deps = [
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
     ],
 )
 
@@ -684,7 +684,7 @@ py_library(
     testonly = True,
     srcs = ["testing.py"],
     data = [
-        "//ledare/pdk:cell_devices",
+        "//pdks:cell_devices",
         "//third_party/ngspice",
     ],
     deps = [
@@ -698,7 +698,7 @@ py_library(
         "//ledare/layout/devices",
         "//ledare/pdk",
         "//ledare/pdk:estimate_part_py_pb2",
-        "//ledare/pdk:gf180mcuD_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/quantity",
         "//ledare/schematic",
@@ -806,7 +806,7 @@ py_test(
         ":testing",
         ":use",
         "//ledare:runfiles",
-        "//ledare/pdk:gf180mcuD",
+        "//pdks/gf180mcuD:gf180mcuD_library",
         "//ledare/signoff:fixture_pools",
         "//ledare/signoff:readings",
         "//ledare/signoff:readings_py_pb2",
@@ -831,7 +831,7 @@ py_test(
         "//ledare/layout:cells",
         "//ledare/pdk",
         "//ledare/pdk:check_estimates",
-        "//ledare/pdk:gf180mcuD",
+        "//pdks/gf180mcuD:gf180mcuD_library",
         "//ledare/quantity",
     ],
 )
@@ -871,9 +871,9 @@ py_library(
         "//ledare/pdk",
         # The processes' descriptors, not their models, as the generator
         # simulates nothing.
-        "//ledare/pdk:gf180mcuD_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
         "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:sky130A_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
         "//ledare/schematic",
         "//ledare/schematic/procedural:testing",
         "//ledare/signoff:fixture_files",
@@ -1094,12 +1094,12 @@ py_test(
         "//ledare/pdk:answers_files",
         "//ledare/pdk:answers_tool",
         "//ledare/pdk:descriptor_answers",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:gf180mcuD_estimated_diffusion_stress_coefficients",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_coefficients",
         "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:sky130A",
-        "//ledare/pdk:sky130A_estimated_electromigration_at_125c",
-        "//ledare/pdk:sky130A_estimated_licon_electromigration",
+        "//pdks/sky130A:sky130A_library",
+        "//pdks/sky130A:sky130A_estimated_electromigration_at_125c",
+        "//pdks/sky130A:sky130A_estimated_licon_electromigration",
         "//ledare/pdk:stress_estimates",
         "//ledare/pdk:testing",
         "//ledare/quantity",
@@ -1165,13 +1165,13 @@ rust_test(
     data = [
         ":electromigration_report_program",
         ":fixtures",
-        "//ledare/pdk:gf180mcuD_electromigration_answers",
+        "//pdks/gf180mcuD:gf180mcuD_electromigration_answers",
     ],
     edition = RUST_EDITION,
     env = {
         "ELECTROMIGRATION_PROGRAM": "$(rlocationpath :electromigration_report_program)",
         "FIXTURES": "$(rlocationpaths :fixtures)",
-        "GF180MCUD_ELECTROMIGRATION_ANSWERS": "$(rlocationpath //ledare/pdk:gf180mcuD_electromigration_answers)",
+        "GF180MCUD_ELECTROMIGRATION_ANSWERS": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_electromigration_answers)",
     },
     deps = [
         ":electromigration_report_rust_proto",

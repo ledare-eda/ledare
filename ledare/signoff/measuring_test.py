@@ -183,7 +183,7 @@ class MeasuringTest(unittest.TestCase):
             manifest = Path(directory) / "MANIFEST"
             manifest.write_text(
                 f"{measuring.PROGRAM} {programs.located(measuring.PROGRAM)}\n"
-                f"{own_path('ledare/pdk/gf180mcuD_model_bins.binpb')} {bins}\n"
+                f"{own_path('pdks/gf180mcuD/gf180mcuD_model_bins.binpb')} {bins}\n"
             )
             with mock.patch.dict(os.environ, {"RUNFILES_MANIFEST_FILE": str(manifest)}):
                 with self.assertRaises(IsADirectoryError) as directory_error:

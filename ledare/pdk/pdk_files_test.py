@@ -31,10 +31,11 @@ from python.runfiles import runfiles
 
 from ledare.pdk import (
     cell_devices_pb2,
-    estimates_listing,
     estimates_pb2,
+    pdk as pdk_lib,
     pdk_pb2,
     signoff_pb2,
+    testing as pdk_testing,
 )
 from ledare.quantity import quantity
 from ledare.runfiles import own_path
@@ -130,61 +131,59 @@ def _pdks() -> list[str]:
 
 
 class CompiledPdkFilesTest(unittest.TestCase):
-    """Validates every compiled PDK binary proto in `//ledare/pdk`."""
+    """Validates every compiled PDK binary proto in `//pdks/...`."""
 
     def test_descriptors_are_valid(self) -> None:
         for pdk in _pdks():
             with self.subTest(pdk=pdk):
                 descriptor = _read_binpb(
-                    own_path(f"ledare/pdk/{pdk}.binpb"), pdk_pb2.Pdk()
+                    own_path(f"pdks/{pdk}/{pdk}.binpb"), pdk_pb2.Pdk()
                 )
                 self.assertEqual(descriptor.name, pdk)
-                self.assertEqual(validate(descriptor, f"ledare/pdk/{pdk}.txtpb"), [])
+                self.assertEqual(validate(descriptor, f"pdks/{pdk}/{pdk}.txtpb"), [])
 
     def test_signoff_files_are_valid(self) -> None:
         for pdk in _pdks():
             with self.subTest(pdk=pdk):
                 answers = _read_binpb(
-                    own_path(f"ledare/pdk/{pdk}_signoff.binpb"),
+                    own_path(f"pdks/{pdk}/{pdk}_signoff.binpb"),
                     signoff_pb2.Signoff(),
                 )
                 self.assertEqual(
-                    validate(answers, f"ledare/pdk/{pdk}_signoff.txtpb"), []
+                    validate(answers, f"pdks/{pdk}/{pdk}_signoff.txtpb"), []
                 )
 
     def test_cell_devices_files_are_valid(self) -> None:
         for pdk in _pdks():
             with self.subTest(pdk=pdk):
                 devices = _read_binpb(
-                    own_path(f"ledare/pdk/{pdk}_cell_devices.binpb"),
+                    own_path(f"pdks/{pdk}/{pdk}_cell_devices.binpb"),
                     cell_devices_pb2.CellDevices(),
                 )
                 self.assertTrue(devices.cells, pdk)
                 self.assertEqual(
-                    validate(devices, f"ledare/pdk/{pdk}_cell_devices.txtpb"),
+                    validate(devices, f"pdks/{pdk}/{pdk}_cell_devices.txtpb"),
                     [],
                 )
 
     def test_estimates_files_and_split_parts_are_valid(self) -> None:
         for pdk in _pdks():
             with self.subTest(pdk=pdk):
-                source = f"ledare/pdk/{pdk}_estimates.txtpb"
+                source = f"pdks/{pdk}/{pdk}_estimates.txtpb"
                 all_estimates = _read_binpb(
-                    own_path(f"ledare/pdk/{pdk}_estimates.binpb"),
+                    own_path(f"pdks/{pdk}/{pdk}_estimates.binpb"),
                     estimates_pb2.Estimates(),
                 )
                 self.assertEqual(validate(all_estimates, source), [])
                 by_name = {est.name: est for est in all_estimates.estimates}
                 expected_names = sorted(
-                    name
-                    for name, (pdks, *_) in estimates_listing.ESTIMATES.items()
-                    if pdk in pdks
+                    pdk_lib.manifest_of(pdk_testing.load(pdk)).estimate_read_files
                 )
                 self.assertEqual(sorted(by_name), expected_names)
                 for name in expected_names:
                     with self.subTest(pdk=pdk, estimate=name):
                         part = _read_binpb(
-                            own_path(f"ledare/pdk/{pdk}_{name}.binpb"),
+                            own_path(f"pdks/{pdk}/{pdk}_{name}.binpb"),
                             estimates_pb2.PdkEstimate(),
                         )
                         self.assertEqual(validate(part, source), [])

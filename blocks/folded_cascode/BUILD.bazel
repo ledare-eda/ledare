@@ -156,7 +156,7 @@ py_test(
         "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
         "//ledare/pdk:testing",
         "@rules_python//python/runfiles",
     ],

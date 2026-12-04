@@ -59,8 +59,8 @@ from ledare.signoff.fixture_files import Fixture
 
 _THREE_VIAS = own_path("ledare/layout/draw/lowering_cases/three_vias_fixture")
 _THREE_VIAS_ENV = {
-    "GF180MCUD": own_path("ledare/pdk/gf180mcuD.binpb"),
-    "SKY130A": own_path("ledare/pdk/sky130A.binpb"),
+    "GF180MCUD": own_path("pdks/gf180mcuD/gf180mcuD.binpb"),
+    "SKY130A": own_path("pdks/sky130A/sky130A.binpb"),
     "LOWER": own_path("ledare/layout/routing/lowering/program/lower"),
 }
 

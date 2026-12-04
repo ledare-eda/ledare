@@ -6,7 +6,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/layout/rows:dependencies.bzl", "rows_dependencies")
-load("//ledare/pdk:pdks.bzl", "PDKS")
+load("//ledare/tests:pdks.bzl", "PDKS")
 load("//LICENSES:lint.bzl", "license_check")
 
 # rows/' own, as the rows' (rows/BUILD.bazel, `users`): the directories
@@ -72,10 +72,10 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":taps_rust",
-    data = ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS],
+    data = ["//pdks/%s:%s_descriptor_binpb" % (pdk, pdk) for pdk in PDKS],
     edition = RUST_EDITION,
     env = {
-        pdk.upper(): "$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk
+        pdk.upper(): "$(rlocationpath //pdks/%s:%s_descriptor_binpb)" % (pdk, pdk)
         for pdk in PDKS
     },
     deps = [
@@ -95,8 +95,8 @@ py_test(
         ":taps",
         "//ledare/layout:cells",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
         "//ledare/pdk:testing",
         "@pypi//numpy",
     ],
@@ -119,7 +119,7 @@ py_library(
         "//ledare/pdk",
         "//ledare/pdk:figures",
         "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:sky130A_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
         "//ledare/pdk:testing",
     ],
 )

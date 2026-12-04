@@ -222,8 +222,8 @@ py_test(
         ":chain_description",
         ":testing",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
         "//ledare/pdk:testing",
     ],
 )

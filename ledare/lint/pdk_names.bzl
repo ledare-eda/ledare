@@ -21,6 +21,8 @@ would go unread. A generated file, as a listing that the build writes from
 listing.bzl, says what its data says, and isn't read.
 """
 
+load("//ledare:pdk.bzl", "PdkInfo")
+
 # The tag of a block's code, which may name a PDK, as a block whose
 # layout differs between PDKs does (ledare_block, ledare/ledare.bzl).
 BLOCK_CODE = "block-code"
@@ -32,17 +34,58 @@ def _in_ledare(label):
         label.package == "ledare" or label.package.startswith("ledare/")
     )
 
+def _pdk_packages(ctx):
+    if not ctx.files._descriptors:
+        return []
+    packages = {}
+    flag_label = ctx.attr._descriptors.label
+    if flag_label.package and not flag_label.workspace_root:
+        packages[flag_label.package] = True
+    for file in ctx.files._descriptors:
+        if file.owner and file.owner.package and not file.owner.workspace_root:
+            packages[file.owner.package] = True
+    return sorted(packages.keys())
+
+def _in_packages(label, packages):
+    if label.workspace_root:
+        return False
+    for pkg in packages:
+        if label.package == pkg or label.package.startswith(pkg + "/"):
+            return True
+    return False
+
+def _attribute_targets(value):
+    if type(value) == "Target":
+        return [value]
+    if type(value) == "list":
+        return [item for item in value if type(item) == "Target"]
+    if type(value) == "dict":
+        return [item for item in value.keys() + value.values() if type(item) == "Target"]
+    return []
+
 def _pdk_names_impl(target, ctx):
     checked = [
         dep[OutputGroupInfo].pdk_names
         for dep in getattr(ctx.rule.attr, "deps", [])
         if OutputGroupInfo in dep and hasattr(dep[OutputGroupInfo], "pdk_names")
     ]
-    if not ctx.files._descriptors:
-        return [OutputGroupInfo(pdk_names = depset(transitive = checked))]
     rule = ctx.rule
-    if (not _in_ledare(target.label) or rule.attr.testonly or
-        rule.kind.endswith("_test") or BLOCK_CODE in rule.attr.tags):
+    exempt = (
+        not _in_ledare(target.label) or
+        rule.attr.testonly or
+        rule.kind.endswith("_test") or
+        BLOCK_CODE in rule.attr.tags
+    )
+    pdk_packages = _pdk_packages(ctx)
+    if not exempt:
+        for attribute in dir(rule.attr):
+            for dep in _attribute_targets(getattr(rule.attr, attribute)):
+                if PdkInfo in dep or _in_packages(dep.label, pdk_packages):
+                    fail("%s depends on %s, in a PDK package; only testonly targets of ledare may depend on a PDK package" % (
+                        target.label,
+                        dep.label,
+                    ))
+    if not ctx.files._descriptors or exempt:
         return [OutputGroupInfo(pdk_names = depset(transitive = checked))]
     sources = [
         src
@@ -63,6 +106,7 @@ def _pdk_names_impl(target, ctx):
     output = ctx.actions.declare_file(rule.attr.name + ".pdk_names")
     args = ctx.actions.args()
     args.add_all(ctx.files._descriptors, format_each = "--descriptor=%s")
+    args.add_all(pdk_packages, format_each = "--package=%s")
     args.add(output, format = "--out=%s")
     args.add_all(sources)
     ctx.actions.run(

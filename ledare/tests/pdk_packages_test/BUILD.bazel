@@ -31,7 +31,7 @@ package(
 # into `_validation` and refused by `validate_pdk_name`.
 ledare_pdk(
     name = "aliased_pdk",
-    descriptor = "//ledare/pdk:gf180mcuD_descriptor_binpb",
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
     pdk_name = "gf180mcuD",
 )
 
@@ -42,7 +42,7 @@ build_test(
 
 ledare_pdk(
     name = "mismatched_name_pdk",
-    descriptor = "//ledare/pdk:gf180mcuD_descriptor_binpb",
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
     pdk_name = "wrong_name",
     tags = ["manual"],
 )
@@ -77,7 +77,7 @@ fails_to_build_test(
 # both targets.
 ledare_pdk(
     name = "alt_gf180mcuD",
-    descriptor = "//ledare/pdk:gf180mcuD_descriptor_binpb",
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
     pdk_name = "gf180mcuD",
 )
 
@@ -178,7 +178,7 @@ fails_to_build_test(
 # estimates: each reader validates against its own `PdkInfo`.
 ledare_pdk(
     name = "pdk_a",
-    descriptor = "//ledare/pdk:gf180mcuD_descriptor_binpb",
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
     estimates = ["estimated_resistor_mismatch"],
     guideline_checks = ["well_bias"],
     guideline_matching_rules = ["same well"],
@@ -187,7 +187,7 @@ ledare_pdk(
 
 ledare_pdk(
     name = "pdk_b",
-    descriptor = "//ledare/pdk:gf180mcuD_descriptor_binpb",
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
     estimates = ["estimated_hot_carriers"],
     guideline_checks = ["tap_contacts"],
     guideline_matching_rules = ["no MIM above"],
@@ -253,14 +253,14 @@ py_test(
         "shared_bad_estimate_exceptions.txtpb",
         "shared_bad_guideline_exceptions.txtpb",
         "//ledare/exceptions:exceptions_extract",
-        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
         "//ledare/pdk:validate_pdk_name",
     ],
     env = {
         "BAD_ESTIMATE_FILE": "$(rlocationpath shared_bad_estimate_exceptions.txtpb)",
         "BAD_GUIDELINE_FILE": "$(rlocationpath shared_bad_guideline_exceptions.txtpb)",
         "EXCEPTIONS_EXTRACT": "$(rlocationpath //ledare/exceptions:exceptions_extract)",
-        "GF180_DESCRIPTOR": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "GF180_DESCRIPTOR": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
         "VALIDATE_PDK_NAME": "$(rlocationpath //ledare/pdk:validate_pdk_name)",
     },
     python_version = PYTHON_VERSION,
@@ -503,8 +503,8 @@ py_binary(
     name = "carries_pdk",
     srcs = ["dummy.py"],
     data = [
-        "//ledare/pdk:gf180mcuD_mismatch_models",
-        "//ledare/pdk:gf180mcuD_models",
+        "//pdks/gf180mcuD:gf180mcuD_mismatch_models",
+        "//pdks/gf180mcuD:gf180mcuD_models",
         "@gf180mcu//:gf180mcuD",
     ],
     main = "dummy.py",
@@ -560,7 +560,7 @@ genrule(
 
 ledare_pdk(
     name = "multiple_lyp_pdk",
-    descriptor = "//ledare/pdk:gf180mcuD_descriptor_binpb",
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
     layer_properties = [":two_lyps"],
     pdk_name = "gf180mcuD",
     tags = ["manual"],

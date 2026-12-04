@@ -21,17 +21,21 @@ from third_party.drc import rules_pb2 as drc
 
 
 def _read(name: str) -> str:
+    return _read_bytes(name).decode()
+
+
+def _read_bytes(name: str) -> bytes:
     files = runfiles.Create()
     path = files.Rlocation(own_path(f"{name}")) if files is not None else None
     if path is None:
         raise FileNotFoundError(name)
-    return Path(path).read_text()
+    return Path(path).read_bytes()
 
 
 def _parsed[M: Message](name: str, message: M) -> M:
-    """The textproto `name` as `message`, its quantities checked as
-    `pdk_files_test` checks the compiled binaries."""
-    text_format.Parse(_read(name), message)
+    """The compiled binary proto `name` as `message`, its quantities checked
+    as `pdk_files_test` checks the compiled binaries."""
+    message.ParseFromString(_read_bytes(name))
     quantity.check(message, name)
     return message
 
@@ -42,9 +46,9 @@ def _purpose_basis(attribution: drc.PurposeAttribution) -> tuple[int, int, str]:
 
 
 def _answers(pdk: str) -> tuple[signoff_pb2.Signoff, pdk_pb2.Pdk]:
-    answers = _parsed(f"ledare/pdk/{pdk}_signoff.txtpb", signoff_pb2.Signoff())
-    descriptor = _parsed(f"ledare/pdk/{pdk}.txtpb", pdk_pb2.Pdk())
-    estimates = _parsed(f"ledare/pdk/{pdk}_estimates.txtpb", estimates_pb2.Estimates())
+    answers = _parsed(f"pdks/{pdk}/{pdk}_signoff.binpb", signoff_pb2.Signoff())
+    descriptor = _parsed(f"pdks/{pdk}/{pdk}.binpb", pdk_pb2.Pdk())
+    estimates = _parsed(f"pdks/{pdk}/{pdk}_estimates.binpb", estimates_pb2.Estimates())
     for estimate in estimates.estimates:
         if estimate.HasField("signoff"):
             for field, value in estimate.signoff.ListFields():

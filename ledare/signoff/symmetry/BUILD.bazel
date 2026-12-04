@@ -54,7 +54,7 @@ py_test(
         "//ledare:units",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:testing",
         "//ledare/schematic",
@@ -211,9 +211,9 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":plan_rust",
-    data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    data = ["//pdks/gf180mcuD:gf180mcuD_descriptor_binpb"],
     edition = RUST_EDITION,
-    env = {"GF180MCUD_DESCRIPTOR": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)"},
+    env = {"GF180MCUD_DESCRIPTOR": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)"},
     deps = ["@rules_rust//rust/runfiles"],
 )
 
@@ -237,9 +237,9 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":read_rust",
-    data = ["//ledare/pdk:gf180mcuD_descriptor_binpb"],
+    data = ["//pdks/gf180mcuD:gf180mcuD_descriptor_binpb"],
     edition = RUST_EDITION,
-    env = {"GF180MCUD_DESCRIPTOR": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)"},
+    env = {"GF180MCUD_DESCRIPTOR": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)"},
     deps = ["@rules_rust//rust/runfiles"],
 )
 
@@ -452,7 +452,7 @@ py_test(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/circuit:external_spice",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
+        "//pdks/gf180mcuD:gf180mcuD_library",
         "//ledare/signoff:fresh_processes",
         "//ledare/spec",
         "//ledare/pdk:testing",

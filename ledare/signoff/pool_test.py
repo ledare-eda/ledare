@@ -49,7 +49,7 @@ def _limit(
 def _runfile(path: str) -> str:
     files = runfiles.Create()
     assert files is not None
-    found = files.Rlocation(own_path(f"ledare/pdk/{path}"))
+    found = files.Rlocation(own_path(f"pdks/sky130A/{path}"))
     assert found is not None
     return found
 

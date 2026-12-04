@@ -100,7 +100,7 @@ class CompileExtensionNoCellDevicesTest(unittest.TestCase):
     def test_sandbox_has_no_cell_devices_runfile(self) -> None:
         rf = runfiles.Create()
         found = (
-            rf.Rlocation(own_path("ledare/pdk/gf180mcuD_cell_devices.binpb"))
+            rf.Rlocation(own_path("pdks/gf180mcuD/gf180mcuD_cell_devices.binpb"))
             if rf is not None
             else None
         )

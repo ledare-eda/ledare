@@ -82,15 +82,15 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":resistor_currents_rust",
     data = [
-        "//ledare/pdk:gf180mcuD_descriptor_binpb",
-        "//ledare/pdk:gf180mcuD_signoff_binpb",
-        "//ledare/pdk:sky130A_signoff_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_signoff_binpb",
+        "//pdks/sky130A:sky130A_signoff_binpb",
     ],
     edition = RUST_EDITION,
     env = {
-        "GF180MCUD_DESCRIPTOR": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
-        "GF180MCUD_SIGNOFF": "$(rlocationpath //ledare/pdk:gf180mcuD_signoff_binpb)",
-        "SKY130A_SIGNOFF": "$(rlocationpath //ledare/pdk:sky130A_signoff_binpb)",
+        "GF180MCUD_DESCRIPTOR": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
+        "GF180MCUD_SIGNOFF": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_signoff_binpb)",
+        "SKY130A_SIGNOFF": "$(rlocationpath //pdks/sky130A:sky130A_signoff_binpb)",
     },
     deps = [
         "//ledare/signoff:readings_rust_proto",
@@ -257,8 +257,8 @@ py_library(
         "//ledare/pdk",
         # gf180mcuD's descriptor, not its models, as the generator
         # simulates nothing: the fixtures' pools simulate (fixture_pools.bzl).
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:gf180mcuD_signoff",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_signoff",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff",
         "//ledare/pdk:signoff_py_pb2",
@@ -281,7 +281,7 @@ py_library(
 # each recording to them (fixture_pools.bzl).
 signoff_pool_inputs(
     library = ":resistor_currents_fixtures_library",
-    deps = ["//ledare/pdk:gf180mcuD_descriptor"],
+    deps = ["//pdks/gf180mcuD:gf180mcuD_descriptor"],
 )
 
 signoff_fixture_recordings(
@@ -361,8 +361,8 @@ py_test(
     deps = [
         ":resistor_currents_program",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:gf180mcuD_signoff",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "//pdks/gf180mcuD:gf180mcuD_signoff",
         "//ledare/pdk:testing",
         "//ledare/signoff:flat_devices",
         "//ledare/signoff:pool",

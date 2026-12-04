@@ -94,7 +94,7 @@ py_binary(
         "//ledare/layout:cells",
         "//ledare/layout:subcells",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
         "//ledare/pdk:testing",
         "//ledare/signoff:fixture_files",
     ],

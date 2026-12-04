@@ -86,9 +86,9 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":high_voltage_wells_rust",
-    data = ["//ledare/pdk:sky130A_signoff_binpb"],
+    data = ["//pdks/sky130A:sky130A_signoff_binpb"],
     edition = RUST_EDITION,
-    env = {"SKY130A_SIGNOFF": "$(rlocationpath //ledare/pdk:sky130A_signoff_binpb)"},
+    env = {"SKY130A_SIGNOFF": "$(rlocationpath //pdks/sky130A:sky130A_signoff_binpb)"},
     deps = [
         "//ledare/signoff:readings_rust_proto",
         "@rules_rust//rust/runfiles",
@@ -175,13 +175,13 @@ py_library(
         "//ledare/pdk",
         # The processes' descriptors, not their models, as the generator
         # simulates nothing: the fixtures' pools simulate (fixture_pools.bzl).
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:gf180mcuD_signoff",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_signoff",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff",
         "//ledare/pdk:signoff_py_pb2",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/pdk:sky130A_signoff",
+        "//pdks/sky130A:sky130A_descriptor",
+        "//pdks/sky130A:sky130A_signoff",
         "//ledare/signoff:fixture_files",
         "//ledare/signoff:hazard_fixtures",
         "//ledare/signoff:pool_readings",
@@ -201,7 +201,7 @@ py_library(
 # each recording to them (fixture_pools.bzl).
 signoff_pool_inputs(
     library = ":high_voltage_wells_fixtures_library",
-    deps = ["//ledare/pdk:sky130A_descriptor"],
+    deps = ["//pdks/sky130A:sky130A_descriptor"],
 )
 
 signoff_fixture_recordings(
@@ -336,8 +336,8 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:answers_files",
         "//ledare/pdk:signoff",
-        "//ledare/pdk:sky130A",
-        "//ledare/pdk:sky130A_signoff",
+        "//pdks/sky130A:sky130A_library",
+        "//pdks/sky130A:sky130A_signoff",
         "//ledare/pdk:testing",
         "//ledare/signoff:pool",
         "//ledare/signoff:pool_readings",

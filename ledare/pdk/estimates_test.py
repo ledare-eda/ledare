@@ -167,16 +167,17 @@ class EstimatesTest(unittest.TestCase):
     def setUp(self) -> None:
         self.listed = estimates.listed(ESTIMATES)
 
+    def _pdk_estimates(self, pdk: str) -> set[str]:
+        return set(pdk_lib.manifest_of(pdk_testing.load(pdk)).estimate_read_files)
+
     def loaded(self, name: str) -> list[estimates_pb2.PdkEstimate]:
-        """The PDK's whole estimates: each that `ESTIMATES` gives it, from its
-        whole `.binpb` runfile."""
+        """The PDK's whole estimates: each that the PDK's manifest gives it,
+        from its whole `.binpb` runfile."""
         rf = runfiles.Create()
         assert rf is not None
         found = []
-        for estimate_name in sorted(self.listed):
-            if name not in self.listed[estimate_name].pdks:
-                continue
-            path = ledare_runfiles.own_path(f"ledare/pdk/{name}_{estimate_name}.binpb")
+        for estimate_name in sorted(self._pdk_estimates(name)):
+            path = ledare_runfiles.own_path(f"pdks/{name}/{name}_{estimate_name}.binpb")
             located = rf.Rlocation(path)
             assert located is not None, f"{path} not in runfiles"
             found.append(
@@ -306,8 +307,8 @@ class EstimatesTest(unittest.TestCase):
             with self.subTest(pdk=pdk):
                 expected = [
                     name
-                    for name, entry in sorted(self.listed.items())
-                    if entry.fills == "stress" and pdk in entry.pdks
+                    for name in sorted(self._pdk_estimates(pdk))
+                    if self.listed[name].fills == "stress"
                 ]
                 loaded_pdk = pdk_testing.load(pdk)
                 files = stress_estimates.coefficient_files(loaded_pdk)
@@ -329,9 +330,9 @@ class EstimatesTest(unittest.TestCase):
                     )
         stressed = sorted(
             (pdk, name)
-            for name, entry in self.listed.items()
-            if entry.fills == "stress"
-            for pdk in entry.pdks
+            for pdk in PDKS
+            for name in self._pdk_estimates(pdk)
+            if self.listed[name].fills == "stress"
         )
         pdk, name = stressed[0]
         lacking = mock.Mock()
@@ -390,8 +391,10 @@ class EstimatesTest(unittest.TestCase):
         for name, entry in self.listed.items():
             with self.subTest(estimate=name):
                 self.assertRegex(name, _NAME)
-                self.assertTrue(entry.pdks)
-                self.assertLessEqual(set(entry.pdks), set(PDKS))
+                self.assertTrue(
+                    any(name in self._pdk_estimates(pdk) for pdk in PDKS),
+                    f"{name} is not listed by any PDK",
+                )
                 self.assertIn(entry.fills, [field.name for field in fills.fields])
                 if entry.fills == "signoff":
                     catalogue = signoff_pb2.Signoff.DESCRIPTOR
@@ -481,11 +484,7 @@ class EstimatesTest(unittest.TestCase):
     def test_each_pdks_are_those_that_the_listing_gives_it(self) -> None:
         for name in PDKS:
             with self.subTest(pdk=name):
-                expected = sorted(
-                    estimate
-                    for estimate, entry in self.listed.items()
-                    if name in entry.pdks
-                )
+                expected = sorted(self._pdk_estimates(name))
                 found = self.loaded(name)
                 self.assertEqual([e.name for e in found], expected)
                 for estimate in found:
@@ -498,6 +497,7 @@ class EstimatesTest(unittest.TestCase):
         another PDK loads nothing."""
         for name in PDKS:
             pdk = pdk_testing.load(name)
+            present = self._pdk_estimates(name)
             with self.subTest(pdk=name):
                 with self.assertRaisesRegex(ValueError, "no estimate is named"):
                     estimates.load(
@@ -506,8 +506,8 @@ class EstimatesTest(unittest.TestCase):
                         self.listed,
                         estimates_pb2.PdkEstimate,
                     )
-                for estimate, entry in self.listed.items():
-                    if name not in entry.pdks:
+                for estimate in self.listed:
+                    if estimate not in present:
                         found = estimates.load(
                             pdk, [estimate], self.listed, estimates_pb2.PdkEstimate
                         )

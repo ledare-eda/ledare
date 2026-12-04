@@ -87,8 +87,8 @@ from ledare.spec.measurements.roles_pb2 import Net
 _GF = pdk_testing.load("gf180mcuD")
 _SKY = pdk_testing.load("sky130A")
 _COMPILER_RUST = own_path("ledare/spec/measurements/framework/compile_rust")
-_GF_CELL_DEVICES = own_path("ledare/pdk/gf180mcuD_cell_devices.binpb")
-_SKY_CELL_DEVICES = own_path("ledare/pdk/sky130A_cell_devices.binpb")
+_GF_CELL_DEVICES = own_path("pdks/gf180mcuD/gf180mcuD_cell_devices.binpb")
+_SKY_CELL_DEVICES = own_path("pdks/sky130A/sky130A_cell_devices.binpb")
 _TESTDATA_PREFIX = own_path("ledare/spec/measurements/framework/testdata")
 
 

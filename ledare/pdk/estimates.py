@@ -82,12 +82,11 @@ MEASURED_BASES = (
 
 
 class Listed(NamedTuple):
-    """An estimate as `ESTIMATES` gives it: the PDKs that have it, what it
-    fills (`PdkEstimate.fills`), the field of the catalogue (`Signoff`) whose
+    """An estimate as `ESTIMATES` gives it: what it fills
+    (`PdkEstimate.fills`), the field of the catalogue (`Signoff`) whose
     answer it fills, of a check's figures, the names of its figures, where
     it has several, and their unit, "" for a rule's."""
 
-    pdks: tuple[str, ...]
     fills: str
     answers: str
     figures: tuple[str, ...]
@@ -95,7 +94,7 @@ class Listed(NamedTuple):
 
 
 def listed(
-    listing: Mapping[str, tuple[tuple[str, ...], str, str, tuple[str, ...], str]],
+    listing: Mapping[str, tuple[str, str, tuple[str, ...], str]],
 ) -> dict[str, Listed]:
     """A generated listing's `ESTIMATES` (estimates.bzl), by each
     estimate's name."""

@@ -12,12 +12,11 @@ load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_variant
 load("//ledare:refused_action_test.bzl", "refused_action_test")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:spec_check_test.bzl", "spec_runner_report_test", "spec_runner_simulations_test")
-load("//ledare/pdk:pdks.bzl", "PDKS", "REPOSITORIES")
 load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//ledare/sweep:sweep_targets_test.bzl", "sweep_targets_test")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
 load("//ledare/tests:fixtures.bzl", "fixture_block")
-load("//ledare/tests:pdks.bzl", TEST_PDKS = "PDKS")
+load("//ledare/tests:pdks.bzl", "PDKS", "REPOSITORIES")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//LICENSES:lint.bzl", "license_check")
 load(":pool_estimates.bzl", "pool_estimates_tests")
@@ -39,8 +38,8 @@ _TAKEN_ESTIMATES_TARGETS = [
 
 _REPORT_TEST_DEPS = [
     "//ledare/pdk",
-    "//ledare/pdk:gf180mcuD_descriptor",
-    "//ledare/pdk:gf180mcuD_estimated_resistor_mismatch",
+    "//pdks/gf180mcuD:gf180mcuD_descriptor",
+    "//pdks/gf180mcuD:gf180mcuD_estimated_resistor_mismatch",
     "//ledare/pdk:mismatch_estimates",
     "//ledare/pdk:testing",
     "//ledare/quantity",
@@ -72,7 +71,7 @@ ledare_block(
     name = "resistor",
     parameters_files = {"gf180mcuD": "parameters.txtpb"},
     parameters_message = "ledare.NoParameters",
-    pdks = TEST_PDKS,
+    pdks = PDKS,
     schematic = "resistor.schi.star",
     verification = ":resistor_verification",
 )
@@ -135,7 +134,7 @@ rules_for_tests.facts(
     exceptions = "@@//ledare/tests/estimates_test:resistor_declined_exceptions.txtpb",
     has_layout = False,
     has_spec = True,
-    pdks = {"gf180mcuD": TEST_PDKS["gf180mcuD"]},
+    pdks = {"gf180mcuD": PDKS["gf180mcuD"]},
     processes = ["gf180mcuD"],
     target = "resistor_declined",
 )
@@ -178,7 +177,7 @@ no_dependency_test(
         "@" + REPOSITORIES[pdk] + "//:" + pdk
         for pdk in PDKS
     ] + [
-        "//ledare/pdk:%s_%s" % (pdk, copy)
+        "//pdks/%s:%s_%s" % (pdk, pdk, copy)
         for pdk in PDKS
         for copy in ("models", "mismatch_models")
     ] + ["@pypi//scipy"],
@@ -310,7 +309,7 @@ ledare_block(
     name = "parent",
     children = {"resistor": ":resistor_overridden"},
     parameters_message = "ledare.tests.estimates_test.ParentParameters",
-    pdks = TEST_PDKS,
+    pdks = PDKS,
     # None of its own: its child's are all its parameters.
     processes = ["gf180mcuD"],
     schematic = "parent.schi.star",
@@ -595,7 +594,7 @@ ledare_exceptions(
         exceptions = "@@//ledare/tests/estimates_test:figured_shared_exceptions",
         has_layout = True,
         has_spec = True,
-        pdks = {"gf180mcuD": TEST_PDKS["gf180mcuD"]},
+        pdks = {"gf180mcuD": PDKS["gf180mcuD"]},
         processes = ["gf180mcuD"],
         target = name,
         # The shared file's macro names them by labels that it derives,
@@ -748,7 +747,7 @@ rules_for_tests.facts(
     exceptions = "@@//ledare/tests/estimates_test:hot_sweep_exceptions.txtpb",
     has_layout = True,
     has_spec = True,
-    pdks = {"gf180mcuD": TEST_PDKS["gf180mcuD"]},
+    pdks = {"gf180mcuD": PDKS["gf180mcuD"]},
     processes = ["gf180mcuD"],
     target = "hot_sweep",
 )
@@ -1028,7 +1027,7 @@ ledare_block(
     name = "transistor_parent",
     children = {"transistor": ":transistor"},
     parameters_message = "ledare.tests.estimates_test.TransistorParentParameters",
-    pdks = TEST_PDKS,
+    pdks = PDKS,
     # None of its own: its child's are all its parameters.
     processes = ["sky130A"],
     schematic = "transistor_parent.schi.star",

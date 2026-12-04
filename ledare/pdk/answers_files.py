@@ -19,7 +19,7 @@ def path(pdk: str, answers: str) -> Path:
     answers.bzl), which must be in the runfiles: the test depends on
     `//ledare/pdk:answers_files`."""
     files = runfiles.Create()
-    name = ledare_runfiles.own_path(f"ledare/pdk/{pdk}_{answers}_answers.binpb")
+    name = ledare_runfiles.own_path(f"pdks/{pdk}/{pdk}_{answers}_answers.binpb")
     located = files.Rlocation(name) if files is not None else None
     if located is None or not Path(located).exists():
         raise FileNotFoundError(

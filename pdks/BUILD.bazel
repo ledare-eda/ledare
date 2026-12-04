@@ -19,4 +19,14 @@ filegroup(
     ],
 )
 
+# Each PDK's compiled subcircuit cell-devices file, for tests that run
+# in-process Noise deck compilation across PDKs.
+filegroup(
+    name = "cell_devices",
+    srcs = [
+        "//pdks/gf180mcuD:gf180mcuD_cell_devices_binpb",
+        "//pdks/sky130A:sky130A_cell_devices_binpb",
+    ],
+)
+
 license_check(name = "license_query")

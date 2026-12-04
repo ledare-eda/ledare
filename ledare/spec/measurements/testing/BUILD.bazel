@@ -20,13 +20,13 @@ py_library(
     testonly = True,
     srcs = ["testing.py"],
     data = [
-        "//ledare/pdk:cell_devices",
+        "//pdks:cell_devices",
         "//third_party/ngspice",
     ],
     deps = [
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:sky130A",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "//pdks/sky130A:sky130A_library",
         "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic:parts",

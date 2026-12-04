@@ -61,10 +61,10 @@ py_binary(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cells",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_model_bins",
+        "//pdks/gf180mcuD:gf180mcuD_model_bins",
         "//ledare/pdk:model_bins",
         "//ledare/pdk:model_bins_py_pb2",
-        "//ledare/pdk:sky130A_model_bins",
+        "//pdks/sky130A:sky130A_model_bins",
         "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic:parts",
@@ -183,8 +183,8 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:sky130A",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "//pdks/sky130A:sky130A_library",
         "//ledare/pdk:testing",
     ],
 )
