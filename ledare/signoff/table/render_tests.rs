@@ -219,3 +219,48 @@ fn what_it_refuses() {
     let rendered = render(&without_intro).expect("rendered");
     assert!(rendered.contains("\n\nFirst.\n\nSecond.\n"));
 }
+
+/// Unimplemented checks declared by the PDK render in a single closed
+/// `<details>` block at the end of the Markdown table, grouped by PDK, and
+/// omitted altogether when no process has unimplemented entries.
+#[test]
+fn unimplemented_entries_render_in_closed_details_at_bottom() {
+    use signoff_table_rust_proto::ledare::signoff::table::UnimplementedEntry;
+
+    let mut tbl = table(vec![part(
+        Basis::RULE,
+        "1 OK",
+        vec![line("LVS", Basis::RULE, Rating::OK, "", "Match", "netgen")],
+    )]);
+    let plain = render(&tbl).expect("plain");
+    assert!(!plain.contains("<details>"), "{plain}");
+
+    tbl.processes[0].unimplemented = vec![
+        UnimplementedEntry {
+            key: "aging".to_string(),
+            check: "Aging".to_string(),
+            reason: "The foundry publishes no aging model".to_string(),
+            ..Default::default()
+        },
+        UnimplementedEntry {
+            key: "self_heating".to_string(),
+            check: "Self-heating".to_string(),
+            reason: "No thermal\n  resistances".to_string(),
+            ..Default::default()
+        },
+    ];
+    let with_details = render(&tbl).expect("with details");
+    let expected_suffix = "\n<details>\n<summary>Unchecked by the PDK</summary>\n\n\
+        ### sky130A\n\n\
+        - **Aging**: The foundry publishes no aging model\n\
+        - **Self-heating**: No thermal resistances\n\n\
+        </details>\n";
+    assert!(
+        with_details.ends_with(expected_suffix),
+        "unexpected suffix:\n{with_details}"
+    );
+    assert!(
+        !with_details.contains("| Aging:"),
+        "unimplemented entry must not appear as a table row:\n{with_details}"
+    );
+}

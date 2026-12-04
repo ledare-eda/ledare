@@ -68,14 +68,19 @@ fn part_words(basis: Basis) -> Result<&'static str, String> {
     }
 }
 
-/// `text` as a cell of a Markdown table (`_cell`): its words, as Python's
-/// `str.split` splits them, joined by a space, its pipes escaped.
-pub fn cell(text: &str) -> String {
+/// `text` normalized onto a single line: words split as Python's `str.split`
+/// does, joined by one space.
+fn one_line(text: &str) -> String {
     text.split(is_space)
         .filter(|word| !word.is_empty())
         .collect::<Vec<_>>()
         .join(" ")
-        .replace('|', "\\|")
+}
+
+/// `text` as a cell of a Markdown table (`_cell`): its words, as Python's
+/// `str.split` splits them, joined by a space, its pipes escaped.
+pub fn cell(text: &str) -> String {
+    one_line(text).replace('|', "\\|")
 }
 
 /// A line's first column (`_rated`): its check and its rating
@@ -173,6 +178,30 @@ pub fn render(table: &SignoffTable) -> Result<String, String> {
                 out.push(row(line)?);
             }
         }
+    }
+    let with_unimplemented: Vec<&ProcessTable> = table
+        .processes
+        .iter()
+        .filter(|process| !process.unimplemented.is_empty())
+        .collect();
+    if !with_unimplemented.is_empty() {
+        out.push(String::new());
+        out.push("<details>".to_string());
+        out.push("<summary>Unchecked by the PDK</summary>".to_string());
+        for process in with_unimplemented {
+            out.push(String::new());
+            out.push(format!("### {}", one_line(&process.pdk)));
+            out.push(String::new());
+            for entry in &process.unimplemented {
+                out.push(format!(
+                    "- **{}**: {}",
+                    one_line(&entry.check),
+                    one_line(&entry.reason)
+                ));
+            }
+        }
+        out.push(String::new());
+        out.push("</details>".to_string());
     }
     Ok(out.join("\n") + "\n")
 }

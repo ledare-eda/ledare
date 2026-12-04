@@ -280,6 +280,9 @@ export function signoffComponent(data, sr, layoutView = null) {
   const parts = Array.isArray(data.parts) ? data.parts : [];
   const tabs = Array.isArray(data.tabs) ? data.tabs : [];
   const leftOutOk = Array.isArray(data.left_out_ok) ? data.left_out_ok : [];
+  const unimplemented = Array.isArray(data.unimplemented)
+    ? data.unimplemented
+    : [];
   const legendStrips = Array.isArray(data.legend_strips)
     ? data.legend_strips
     : [];
@@ -408,6 +411,7 @@ export function signoffComponent(data, sr, layoutView = null) {
     tabs,
     parts,
     leftOutOk,
+    unimplemented,
     layoutShortfalls,
     layoutWithin,
     withinItemCount,

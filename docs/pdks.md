@@ -168,7 +168,9 @@ Every `ledare_check` sets **exactly one** of three entry kinds:
    `drc_tool`, and the geometric/circuit checks reference `signoff_tool`).
 2. **Unimplemented (`unimplemented_reason`)**: records a hazard that matters on
    the PDK with nothing checking it yet. Unimplemented entries have no tool, no
-   exceptions, and cannot set `unfinished = True`.
+   exceptions, and cannot set `unfinished = True`; they never appear as rows
+   among a block's findings and are listed only in the closed bottom section
+   ("Unchecked by the PDK") of the sign-off table and sign-off view.
 3. **Spec-held guideline (`spec_held`)**: records a foundry guideline held by a
    limit of the block's spec (`"SUPPLY_WIRING"` or `"RESISTOR_SIZE"`), with
    `basis = "guideline"`, `source`, optional `ledger_key`, and purpose

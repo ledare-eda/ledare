@@ -6324,50 +6324,55 @@ checks, line order, titles, basis, `guideline_matching_rules`, DRC and matching
 omissions, unimplemented checks with their reasons, and spec-held guidelines,
 dropping any catalogue hazard the list leaves out while keeping full deck
 ownership during DRC classification so omitted decked hazards do not fall back
-onto the DRC row; for every PDK, unimplemented entries whose key has no
-counterpart in the legacy catalogue (such as a PDK listing `drc` or a custom
-check as unimplemented) render an `Unsupported` row with the PDK's reason,
-whereas unimplemented entries whose key is in the legacy catalogue (such as
-`aging`) keep the legacy behaviour—normally `UNLISTED` (no visible row), while
-existing failure rows are kept—so bundled PDKs' tables remain byte-identical
-until a later content PR whose table diff the user reviews exposes their
-reasons), from `ESTIMATES` and `ESTIMATE_READERS` (each estimate of a check's
-figures and its readers) and from every report that its checks' actions wrote:
-DRC's, with the KLayout report among its files, LVS's, the sign-off checks', the
-matching, symmetry and electromigration checks', the voltage, resistor current,
-high-voltage wells', poly and hot carrier checks', and the spec's before and
-after layout, compiled to binary; and the circuit that the layout drew, by which
-the guidelines that only a spec's limit holds find the blocks that they are of
-("A guideline of the PDK's that only a limit of the block's spec can hold ...").
-It reads each process's whole catalogue as the table's set of answers fills it
-(pdks_and_tools.md, "A check's figure that the PDK leaves out is filled from
-Ledare's estimate ..."), for the source of the figures that a check holds where
-its report doesn't carry it (the electromigration limits'), and which hazards
-nothing checks, with why, and the PDK's compiled descriptor. It judges each
-report with its test's own verdict, the judging crates that the tests' bindings
-wrap, linked as libraries: `answers_reading`'s, DRC's by key (`drc_problems`),
-as DRC and each hazard that a deck answers have a line each, and the sign-off
-checks'; `layout_reading`'s, the symmetry check's; `matching_reading`'s;
-`electromigration_reading`'s; the pool checks' readers'; and the spec's
-`reading`. So a line says what the test decides, and a check that fails says
-what fails it, in its test's words; a hazard that the PDK answers as unchecked
-shows its test's failure too, a listing of it among them, rather than no line;
-and the block's own opt-out reads as the block's ("Unchecked, as its exceptions
-file lists: ..."), apart from what the PDK leaves unchecked, which isn't listed
-(below). So what the block lists reaches tests, tables and the sign-off view's
-manual data action (`name_<pdk>_signoff_data`) alone, as "A check's action
-measures, and its test judges by what the block lists" has it, and an edit of a
-listing reruns the block's tests; and a report is read as its action wrote it,
-never from `bazel-testlogs`. From decision 9, of 2026-10-30, each table was a
-file in its package, which a test held to the reports, until the user decided on
-2026-11-05 that they leave the source tree: "it causes conflicts between MRs
-which triggers rebases upon rebases, recalculating the signoffs quadratically to
-the number of open MRs". The checks cost little (in a full test run then, the 52
-sign-off tables' checks took 77 s of 10,096 s of tests; there are 152 since,
-Ledare's fixtures' among them), but a table moved with most changes to its block
-or to Ledare, so open merge requests that moved one conflicted, and each rebase
-built its reports again. An agent renders the tables when it judges it useful,
-as before and after a change, to say in its merge request's description what the
+onto the DRC row; per decision 27 of `proposals/pdk_packages.md` (2026-12-04),
+no unimplemented entry ever renders as a row among a block's findings — whether
+or not its key has a counterpart in the legacy catalogue (legacy unimplemented
+hazards remain `UNLISTED` with no row while keeping existing failure rows if an
+exceptions file illegally lists one, and non-catalogue unimplemented entries
+like an unimplemented `drc` or custom check also emit no row). Instead, each
+applicable unimplemented entry on `PdkList` (skipping `reads_layout` entries on
+a block without a layout) is carried apart from `Part.lines` in
+`ProcessTable.unimplemented` (`UnimplementedEntry`) and shown only in a closed
+`<details>` block ("Unchecked by the PDK") at the bottom of the rendered
+Markdown table and inside the closed bottom `details.left-out` disclosure of the
+sign-off view), from `ESTIMATES` and `ESTIMATE_READERS` (each estimate of a
+check's figures and its readers) and from every report that its checks' actions
+wrote: DRC's, with the KLayout report among its files, LVS's, the sign-off
+checks', the matching, symmetry and electromigration checks', the voltage,
+resistor current, high-voltage wells', poly and hot carrier checks', and the
+spec's before and after layout, compiled to binary; and the circuit that the
+layout drew, by which the guidelines that only a spec's limit holds find the
+blocks that they are of ("A guideline of the PDK's that only a limit of the
+block's spec can hold ..."). It reads each process's whole catalogue as the
+table's set of answers fills it (pdks_and_tools.md, "A check's figure that the
+PDK leaves out is filled from Ledare's estimate ..."), for the source of the
+figures that a check holds where its report doesn't carry it (the
+electromigration limits'), and which hazards nothing checks, with why, and the
+PDK's compiled descriptor. It judges each report with its test's own verdict,
+the judging crates that the tests' bindings wrap, linked as libraries:
+`answers_reading`'s, DRC's by key (`drc_problems`), as DRC and each hazard that
+a deck answers have a line each, and the sign-off checks'; `layout_reading`'s,
+the symmetry check's; `matching_reading`'s; `electromigration_reading`'s; the
+pool checks' readers'; and the spec's `reading`. So a line says what the test
+decides, and a check that fails says what fails it, in its test's words; a
+hazard that the PDK answers as unchecked shows its test's failure too, a listing
+of it among them, rather than no line; and the block's own opt-out reads as the
+block's ("Unchecked, as its exceptions file lists: ..."), apart from what the
+PDK leaves unchecked, which isn't listed (below). So what the block lists
+reaches tests, tables and the sign-off view's manual data action
+(`name_<pdk>_signoff_data`) alone, as "A check's action measures, and its test
+judges by what the block lists" has it, and an edit of a listing reruns the
+block's tests; and a report is read as its action wrote it, never from
+`bazel-testlogs`. From decision 9, of 2026-10-30, each table was a file in its
+package, which a test held to the reports, until the user decided on 2026-11-05
+that they leave the source tree: "it causes conflicts between MRs which triggers
+rebases upon rebases, recalculating the signoffs quadratically to the number of
+open MRs". The checks cost little (in a full test run then, the 52 sign-off
+tables' checks took 77 s of 10,096 s of tests; there are 152 since, Ledare's
+fixtures' among them), but a table moved with most changes to its block or to
+Ledare, so open merge requests that moved one conflicted, and each rebase built
+its reports again. An agent renders the tables when it judges it useful, as
+before and after a change, to say in its merge request's description what the
 change moved of a block's sign-off, figures or area; it is no rule of a change,
 as the specs' and the checks' tests are there to catch what must not pass. A
 case of the table that no block has, as a block without a layout, is held by a
@@ -6490,7 +6495,10 @@ The user's decisions of 2026-11-27, on its first builds:
   page has a short legend of its own, opened by a button in the bar beside the
   order toggle ("to save screen real estate. It is precious given this will live
   in a chat GUI"), and what isn't listed is said with what the passing checks
-  left out, in one closed panel below the table ("more topically coherent");
+  left out — and, from 2026-12-04 (decision 27 of `proposals/pdk_packages.md`),
+  the PDK's unimplemented entries (`ProcessTable.unimplemented`) under
+  "Unchecked by the PDK" — in one closed panel below the table ("more topically
+  coherent");
 - its rows are the verification view's: the margin around the chevron, the group
   rows' text centred, an opened row's detail on the page's background, and the
   bar at a row's left edge on an open row always and on a closed one only while

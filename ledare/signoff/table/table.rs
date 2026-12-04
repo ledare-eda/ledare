@@ -11,13 +11,13 @@ use std::path::{Path, PathBuf};
 
 use buffa::Message;
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Basis, Line, Part, ProcessTable, SignoffTable,
+    Basis, Line, Part, ProcessTable, SignoffTable, UnimplementedEntry,
 };
 
 use crate::arguments::{Block, read_command};
 use crate::heading::summary;
 use crate::inputs::{Find, read_process};
-use crate::lines::{Slot, slots};
+use crate::lines::{Slot, slots, unimplemented_entries};
 use crate::render::{introduction, render};
 
 #[cfg(test)]
@@ -36,6 +36,16 @@ pub struct Composed {
 /// Guidelines where it has a line of them, each with its heading's counts
 /// of its lines (`heading::summary`) (`render`).
 pub fn process_table(pdk: &str, slots: &[Slot]) -> ProcessTable {
+    process_table_with_unimplemented(pdk, slots, Vec::new())
+}
+
+/// Like [`process_table`], carrying the PDK's unimplemented entries apart from
+/// `parts` for the closed bottom section of the table and view.
+pub fn process_table_with_unimplemented(
+    pdk: &str,
+    slots: &[Slot],
+    unimplemented: Vec<UnimplementedEntry>,
+) -> ProcessTable {
     let mut parts = Vec::new();
     for basis in [Basis::RULE, Basis::GUIDELINE] {
         let lines: Vec<Line> = slots
@@ -59,6 +69,7 @@ pub fn process_table(pdk: &str, slots: &[Slot]) -> ProcessTable {
     ProcessTable {
         pdk: pdk.to_string(),
         parts,
+        unimplemented,
         ..Default::default()
     }
 }
@@ -75,7 +86,12 @@ pub fn compose(block: &Block, target: &str, find: &Find<'_>) -> Result<Composed,
     for process in &block.processes {
         let inputs = read_process(block, process, find)?;
         let found = slots(block, &inputs)?;
-        table.processes.push(process_table(&process.pdk, &found));
+        let unimplemented = unimplemented_entries(block, &inputs)?;
+        table.processes.push(process_table_with_unimplemented(
+            &process.pdk,
+            &found,
+            unimplemented,
+        ));
         all.push((process.pdk.clone(), found));
     }
     table.introduction = introduction(&table.processes);

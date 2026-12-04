@@ -950,3 +950,64 @@ fn the_reviews_contract_cases() {
         l.items[0].accepted_as = "vdd: m2".into();
     });
 }
+
+/// `consistent` holds `ProcessTable.unimplemented` to non-empty unique keys,
+/// titles and reasons, and refuses a non-failing findings row that shares a
+/// key with an unimplemented entry.
+#[test]
+fn consistent_validates_unimplemented_entries() {
+    use signoff_table_rust_proto::ledare::signoff::table::UnimplementedEntry;
+
+    let base = || {
+        let mut tbl = table_of(&[Slot::line(crate::lines::layout_line())]);
+        tbl.processes[0].unimplemented = vec![UnimplementedEntry {
+            key: "aging".into(),
+            check: "Aging".into(),
+            reason: "No aging model".into(),
+            ..Default::default()
+        }];
+        tbl
+    };
+    assert_eq!(consistent(&base()), Vec::<String>::new());
+
+    let mut empty_key = base();
+    empty_key.processes[0].unimplemented[0].key.clear();
+    assert!(
+        consistent(&empty_key)
+            .iter()
+            .any(|p| p.contains("empty key"))
+    );
+
+    let mut dup = base();
+    let cloned = dup.processes[0].unimplemented[0].clone();
+    dup.processes[0].unimplemented.push(cloned);
+    assert!(
+        consistent(&dup)
+            .iter()
+            .any(|p| p.contains("duplicate unimplemented entry"))
+    );
+
+    let mut empty_title = base();
+    empty_title.processes[0].unimplemented[0].check = "   ".into();
+    assert!(
+        consistent(&empty_title)
+            .iter()
+            .any(|p| p.contains("empty title"))
+    );
+
+    let mut empty_reason = base();
+    empty_reason.processes[0].unimplemented[0].reason.clear();
+    assert!(
+        consistent(&empty_reason)
+            .iter()
+            .any(|p| p.contains("empty reason"))
+    );
+
+    let mut row_collision = base();
+    row_collision.processes[0].unimplemented[0].key = "layout".into();
+    assert!(
+        consistent(&row_collision)
+            .iter()
+            .any(|p| p.contains("must not appear as a row among findings"))
+    );
+}

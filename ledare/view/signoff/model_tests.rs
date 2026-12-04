@@ -4801,6 +4801,7 @@ fn serialized_json_omits_unread_and_default_fields() {
         "has_own_transients",
         "has_notes",
         "left_out_ok",
+        "unimplemented",
     ] {
         assert!(json.get(k).is_none(), "PageModel.{k} must not serialize");
     }
@@ -5447,4 +5448,56 @@ fn layout_within_keeps_apart_entries_that_differ_in_variant_places_words() {
         )),
         "{rows:?}"
     );
+}
+
+#[test]
+fn unimplemented_entries_map_into_page_model_and_serialize_when_present() {
+    use signoff_table_rust_proto::ledare::signoff::table::UnimplementedEntry;
+
+    let table = SignoffTable {
+        target: "//blocks/demo:demo_signoff_table".to_owned(),
+        block: "//blocks/demo:demo".to_owned(),
+        processes: vec![ProcessTable {
+            pdk: "sky130A".to_owned(),
+            parts: vec![Part {
+                basis: Basis::RULE.into(),
+                lines: vec![],
+                ..Part::default()
+            }],
+            unimplemented: vec![
+                UnimplementedEntry {
+                    key: "aging".to_owned(),
+                    check: "Aging".to_owned(),
+                    reason: "No `TDDB` model published".to_owned(),
+                    ..UnimplementedEntry::default()
+                },
+                UnimplementedEntry {
+                    key: "self_heating".to_owned(),
+                    check: "Self-heating".to_owned(),
+                    reason: "No thermal resistances".to_owned(),
+                    ..UnimplementedEntry::default()
+                },
+            ],
+            ..ProcessTable::default()
+        }],
+        ..SignoffTable::default()
+    };
+
+    let model = build(&table, &table.processes[0], None).unwrap();
+    assert_eq!(model.unimplemented.len(), 2);
+    assert_eq!(model.unimplemented[0].key, "aging");
+    assert_eq!(model.unimplemented[0].check, "Aging");
+    assert_eq!(model.unimplemented[0].reason.0.len(), 3);
+    assert!(model.unimplemented[0].reason.0[1].code);
+    assert_eq!(model.unimplemented[0].reason.0[1].text, "TDDB");
+    assert_eq!(model.unimplemented[1].key, "self_heating");
+    assert_eq!(model.unimplemented[1].check, "Self-heating");
+
+    let json = serde_json::to_value(&model).expect("serialize");
+    let arr = json["unimplemented"]
+        .as_array()
+        .expect("unimplemented serialized");
+    assert_eq!(arr.len(), 2);
+    assert_eq!(arr[0]["key"], "aging");
+    assert_eq!(arr[0]["check"], "Aging");
 }

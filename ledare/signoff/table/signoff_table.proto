@@ -47,6 +47,22 @@ message ProcessTable {
   string pdk = 1;
   // Rules, then Guidelines where a line is of them (`render`).
   repeated Part parts = 2;
+  // Checks that the PDK lists as unimplemented (`CheckEntry.unimplemented`),
+  // in the PDK list's order: shown only in the closed bottom section of the
+  // rendered table and sign-off view, never as rows among findings.
+  repeated UnimplementedEntry unimplemented = 3;
+}
+
+// One check that the PDK lists as unimplemented (`PdkList`'s
+// `UnimplementedCheck`), carried apart from `Part.lines` so no unimplemented
+// entry ever appears as a row among findings.
+message UnimplementedEntry {
+  // The check's key on `PdkList` (e.g. "aging", "drc").
+  string key = 1;
+  // The check's title in words (from `CheckEntry.title`, or `title(key)`).
+  string check = 2;
+  // Why the PDK leaves it unchecked (`UnimplementedCheck.reason`).
+  string reason = 3;
 }
 
 // Rules or guidelines: a heading and its lines.

@@ -36,7 +36,7 @@ use list_rust_proto::ledare::{
 use rules_rust_proto::drc::{GuidelinePurpose, PurposeAttribution, PurposeSource};
 use signoff_rust_proto::ledare::{Omission, Signoff, SpecHeldGuideline};
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Basis, Family, Item, Line, Purpose, Rating,
+    Basis, Family, Item, Line, Purpose, Rating, UnimplementedEntry,
 };
 
 use crate::arguments::Block;
@@ -53,7 +53,7 @@ use crate::matching::matching_lines_with_list;
 use crate::poly::poly_currents_line;
 use crate::relaxed::{G13, ROWS, g13_line, gaps_alike_line, rows_line};
 use crate::resistor_currents::resistor_currents_line;
-use crate::signoff::{signoff_line, unanswered_line, unimplemented_line};
+use crate::signoff::{signoff_line, unanswered_line};
 use crate::spec::spec_line;
 use crate::spec_held::spec_held_lines;
 use crate::symmetry::symmetry_lines;
@@ -539,33 +539,31 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
             Some(CheckKind::SpecHeld(_)) => continue,
             Some(CheckKind::Unimplemented(unimpl)) => {
                 if !answers_by_key.contains_key(hazard) {
-                    if !block.layout && entry.reads_layout {
-                        continue;
-                    }
-                    unimplemented_line(hazard, &entry.title, &unimpl.reason)?
-                } else {
-                    if hazard == "voltages" && block.layout && reports.voltages.is_some() {
-                        let report = need(&reports.voltages, "voltages")?;
-                        let circuit = reports.circuit.as_ref();
-                        for line in voltages_lines(report, block, &inputs.listed, circuit)? {
-                            let kept = line.result.starts_with("Fails: ");
-                            let rating = if kept { line.rating } else { UNLISTED.into() };
-                            let mut line =
-                                titled_voltage_line(Line { rating, ..line }, &entry.title);
-                            if is_guideline {
-                                line = as_guideline(hazard, &inputs.answers, line)?;
-                            }
-                            found.push(Slot::line(line));
-                        }
-                        continue;
-                    }
-                    let mine = if block.layout && has_own_report(hazard, reports) {
-                        own(hazard, block, inputs)?
-                    } else {
-                        None
-                    };
-                    unanswered_line(hazard, &unimpl.reason, mine, &inputs.listed, &inputs.pdk)?
+                    // No unimplemented entry ever renders as a row among
+                    // findings; it is carried in `ProcessTable.unimplemented`
+                    // for the folded bottom section.
+                    continue;
                 }
+                if hazard == "voltages" && block.layout && reports.voltages.is_some() {
+                    let report = need(&reports.voltages, "voltages")?;
+                    let circuit = reports.circuit.as_ref();
+                    for line in voltages_lines(report, block, &inputs.listed, circuit)? {
+                        let kept = line.result.starts_with("Fails: ");
+                        let rating = if kept { line.rating } else { UNLISTED.into() };
+                        let mut line = titled_voltage_line(Line { rating, ..line }, &entry.title);
+                        if is_guideline {
+                            line = as_guideline(hazard, &inputs.answers, line)?;
+                        }
+                        found.push(Slot::line(line));
+                    }
+                    continue;
+                }
+                let mine = if block.layout && has_own_report(hazard, reports) {
+                    own(hazard, block, inputs)?
+                } else {
+                    None
+                };
+                unanswered_line(hazard, &unimpl.reason, mine, &inputs.listed, &inputs.pdk)?
             }
             Some(CheckKind::Tool(_)) if !block.layout => continue,
             Some(CheckKind::Tool(tool)) => {
@@ -711,4 +709,35 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
         }
     }
     Ok(found)
+}
+
+/// Every unimplemented check entry declared on `inputs.list` that applies to
+/// `block` (skipping `reads_layout` entries when `block.layout` is false), in
+/// `PdkList` order, for the closed bottom section of the sign-off table and
+/// view.
+pub fn unimplemented_entries(
+    block: &Block,
+    inputs: &ProcessInputs,
+) -> Result<Vec<UnimplementedEntry>, String> {
+    let mut out = Vec::new();
+    for entry in &inputs.list.checks {
+        let Some(CheckKind::Unimplemented(unimpl)) = &entry.kind else {
+            continue;
+        };
+        if !block.layout && entry.reads_layout {
+            continue;
+        }
+        let check = if entry.title.is_empty() {
+            title(&entry.key)?
+        } else {
+            entry.title.clone()
+        };
+        out.push(UnimplementedEntry {
+            key: entry.key.clone(),
+            check,
+            reason: unimpl.reason.clone(),
+            ..Default::default()
+        });
+    }
+    Ok(out)
 }

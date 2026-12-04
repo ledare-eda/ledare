@@ -83,7 +83,8 @@ fn is_valid_pdk_name(name: &str) -> bool {
     let Some(first) = bytes.next() else {
         return false;
     };
-    first.is_ascii_alphabetic() && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    first.is_ascii_alphabetic()
+        && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
 fn run(args: &[String], stderr: &mut dyn Write) -> i32 {
@@ -98,7 +99,7 @@ fn run(args: &[String], stderr: &mut dyn Write) -> i32 {
     if !is_valid_pdk_name(&parsed.pdk_name) {
         let _ = writeln!(
             stderr,
-            "{}: pdk_name {:?} must match [A-Za-z][A-Za-z0-9_]*",
+            "{}: pdk_name {:?} must match [A-Za-z][A-Za-z0-9_-]*",
             parsed.target, parsed.pdk_name
         );
         return 1;
@@ -243,9 +244,35 @@ mod tests {
     }
 
     #[test]
+    fn accepts_hyphenated_name() {
+        let dir = TempDir::new("hyphen");
+        let desc = dir.0.join("ihp-sg13g2.binpb");
+        let out = dir.0.join("ihp-sg13g2.validated");
+        let msg = Pdk {
+            name: "ihp-sg13g2".to_string(),
+            ..Default::default()
+        };
+        fs::write(&desc, msg.encode_to_vec()).expect("write descriptor");
+
+        let mut stderr = Vec::new();
+        let code = run(
+            &[
+                format!("--descriptor={}", desc.display()),
+                "--pdk-name=ihp-sg13g2".to_string(),
+                "--target=//pdks/ihp-sg13g2:ihp-sg13g2".to_string(),
+                format!("--out={}", out.display()),
+            ],
+            &mut stderr,
+        );
+        assert_eq!(code, 0, "{}", String::from_utf8_lossy(&stderr));
+        assert!(out.exists());
+        assert!(stderr.is_empty());
+    }
+
+    #[test]
     fn rejects_invalid_pdk_names() {
         let dir = TempDir::new("invalid_name");
-        for bad in [".", "..", "a/b", "1pdk", "bad-pdk", " toy1A"] {
+        for bad in [".", "..", "a/b", "1pdk", "-bad", "a|b", " toy1A"] {
             let desc = dir.0.join("toy.binpb");
             let out = dir.0.join("toy.validated");
             let msg = Pdk {
@@ -268,7 +295,7 @@ mod tests {
             assert!(!out.exists(), "bad={bad:?} must not write stamp");
             let printed = String::from_utf8(stderr).expect("utf-8");
             assert!(
-                printed.contains("must match [A-Za-z][A-Za-z0-9_]*"),
+                printed.contains("must match [A-Za-z][A-Za-z0-9_-]*"),
                 "bad={bad:?}, stderr={printed}"
             );
         }

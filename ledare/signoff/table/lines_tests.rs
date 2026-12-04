@@ -797,13 +797,14 @@ fn omitting_antenna_does_not_fail_drc() {
     );
 }
 
-/// Finding 2: an unimplemented check on `PdkList` with no counterpart in
-/// today's catalogue (such as a PDK declaring `drc` or a custom check
-/// unimplemented) renders a visible `Unsupported` row with the PDK's reason
-/// and passes `gate::consistent`, while unimplemented catalogue hazards stay
-/// `UNLISTED` to keep bundled PDK tables byte-identical.
+/// Decision 27: no unimplemented check on `PdkList` — whether or not it has a
+/// counterpart in today's catalogue — renders as a row among findings. Instead,
+/// `unimplemented_entries` carries every applicable unimplemented entry (both
+/// legacy-catalogue ones like `aging` and non-catalogue ones like `drc` or
+/// `esd_clamps`) into `ProcessTable.unimplemented`, rendered only in the closed
+/// `<details>` section at the bottom of the Markdown table.
 #[test]
-fn unimplemented_entry_without_catalogue_counterpart_shows_reason() {
+fn unimplemented_entries_go_to_folded_section_never_among_findings() {
     use list_rust_proto::ledare::{CheckEntry, UnimplementedCheck};
     use signoff_table_rust_proto::ledare::signoff::table::SignoffTable;
 
@@ -834,31 +835,46 @@ fn unimplemented_entry_without_catalogue_counterpart_shows_reason() {
     on.list.checks.retain(|e| e.key != "antenna");
     on.reports.drc = None;
 
-    let found = slots(&block(true, true), &on).expect("slots");
-    let drc_line = found
-        .iter()
-        .find(|s| s.key == "drc")
-        .and_then(Slot::listed)
-        .expect("drc row listed");
-    assert_eq!(drc_line.check, "DRC");
-    assert_eq!(drc_line.rating.as_known(), Some(Rating::UNSUPPORTED));
-    assert_eq!(drc_line.result, "No foundry DRC deck is configured yet");
-
-    let esd_line = found
-        .iter()
-        .find(|s| s.key == "esd_clamps")
-        .and_then(Slot::listed)
-        .expect("esd_clamps row listed");
-    assert_eq!(esd_line.check, "ESD clamps");
-    assert_eq!(esd_line.rating.as_known(), Some(Rating::UNSUPPORTED));
-    assert_eq!(esd_line.result, "Checked at chip pad-ring assembly");
-
-    // Catalogue unimplemented hazard (`aging`) remains UNLISTED.
+    let with_layout = block(true, true);
+    let found = slots(&with_layout, &on).expect("slots");
+    // Neither non-catalogue unimplemented entries (`drc`, `esd_clamps`) nor
+    // catalogue unimplemented hazards (`aging`) appear as listed rows.
+    assert!(
+        found
+            .iter()
+            .find(|s| s.key == "drc")
+            .and_then(Slot::listed)
+            .is_none(),
+        "unimplemented `drc` must not be a row among findings"
+    );
+    assert!(
+        found
+            .iter()
+            .find(|s| s.key == "esd_clamps")
+            .and_then(Slot::listed)
+            .is_none(),
+        "unimplemented `esd_clamps` must not be a row among findings"
+    );
     let aging_slot = found.iter().find(|s| s.key == "aging").expect("aging slot");
     assert_eq!(aging_slot.composed, Composed::Unlisted);
 
-    // The composed SignoffTable passes gate::consistent and renders both reasons.
-    let processes = vec![crate::table::process_table("sky130A", &found)];
+    let unimpl = unimplemented_entries(&with_layout, &on).expect("unimplemented");
+    let unimpl_keys: Vec<&str> = unimpl.iter().map(|e| e.key.as_str()).collect();
+    assert!(unimpl_keys.contains(&"drc"), "{unimpl_keys:?}");
+    assert!(unimpl_keys.contains(&"aging"), "{unimpl_keys:?}");
+    assert!(unimpl_keys.contains(&"esd_clamps"), "{unimpl_keys:?}");
+    assert_eq!(unimpl[0].key, "drc");
+    assert_eq!(unimpl[0].check, "DRC");
+    assert_eq!(unimpl[0].reason, "No foundry DRC deck is configured yet");
+    let esd = unimpl.iter().find(|e| e.key == "esd_clamps").expect("esd");
+    assert_eq!(esd.check, "ESD clamps");
+    assert_eq!(esd.reason, "Checked at chip pad-ring assembly");
+
+    // The composed SignoffTable passes gate::consistent, keeps findings rows
+    // free of unimplemented entries, and renders them in the closed <details>.
+    let processes = vec![crate::table::process_table_with_unimplemented(
+        "sky130A", &found, unimpl,
+    )];
     let table = SignoffTable {
         target: "//blocks/toy:toy_signoff_table".to_string(),
         block: "//blocks/toy:toy".to_string(),
@@ -868,25 +884,41 @@ fn unimplemented_entry_without_catalogue_counterpart_shows_reason() {
     };
     assert_eq!(crate::gate::consistent(&table), Vec::<String>::new());
     let md = crate::render::render(&table).expect("render");
+    assert!(!md.contains("| DRC:"), "{md}");
+    assert!(!md.contains("| ESD clamps:"), "{md}");
+    assert!(!md.contains("| Aging:"), "{md}");
     assert!(
-        md.contains("| DRC: Unsupported | No foundry DRC deck is configured yet |"),
+        md.contains(
+            "\n<details>\n<summary>Unchecked by the PDK</summary>\n\n### sky130A\n\n\
+             - **DRC**: No foundry DRC deck is configured yet\n"
+        ),
         "{md}"
     );
     assert!(
-        md.contains("| ESD clamps: Unsupported | Checked at chip pad-ring assembly |"),
+        md.contains("- **ESD clamps**: Checked at chip pad-ring assembly\n\n</details>\n"),
         "{md}"
     );
 
     // On a block without a layout, `reads_layout: true` unimplemented checks
-    // (`drc`) are skipped while `reads_layout: false` (`esd_clamps`) stays.
-    let unlaid = slots(&block(false, false), &on).expect("slots without layout");
+    // (`drc`) are skipped while `reads_layout: false` (`esd_clamps`) stays in
+    // `unimplemented_entries` (still never as a row among findings).
+    let no_layout = block(false, false);
+    let unlaid = slots(&no_layout, &on).expect("slots without layout");
     assert!(!unlaid.iter().any(|s| s.key == "drc"));
     assert!(
         unlaid
             .iter()
             .find(|s| s.key == "esd_clamps")
             .and_then(Slot::listed)
-            .is_some()
+            .is_none()
+    );
+    let unlaid_unimpl = unimplemented_entries(&no_layout, &on).expect("unlaid unimpl");
+    assert_eq!(
+        unlaid_unimpl
+            .iter()
+            .map(|e| e.key.as_str())
+            .collect::<Vec<_>>(),
+        vec!["esd_clamps"]
     );
 }
 
