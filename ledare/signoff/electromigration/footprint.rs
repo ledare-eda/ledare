@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Stage-2 compact cut-array footprinting before meshing: spatial indexing,
-//! exact `u128` rectilinear union area, and the four soundness guards verifying
-//! that replacing a compact cut array's individual cuts with its bounding-box
+//! Compact cut-array footprinting before meshing: spatial indexing, exact
+//! `u128` rectilinear union area, and the four soundness checks verifying that
+//! replacing a compact cut array's individual cuts with its bounding-box
 //! footprint on a wire layer preserves piece containment, obstacle
 //! disjointness, `L_∞` distance cover, and the exact terminal equivalence
 //! partition on the piece mesh without allocating a 2D raw `inside` grid.
@@ -17,8 +17,8 @@ use crate::Sets;
 use crate::mesh::{self, PreparedGrid};
 
 /// Coordinate threshold (`2^52 nm`) at or beyond which half-integer pin-exit
-/// coordinates can round in `f64`, causing Stage 2 to conservatively decline
-/// footprinting.
+/// coordinates can round in `f64`, causing cut-array footprinting to
+/// conservatively decline footprinting.
 pub(crate) const FOOTPRINT_F64_LIMIT: u64 = 1u64 << 52;
 
 /// A planned cut or compact cut array recorded in exact `Builder::cuts()`
@@ -201,25 +201,67 @@ pub(crate) fn exact_union_area_u128(rects: &[Rect]) -> u128 {
     area
 }
 
-/// Compact static 2D BVH over exact `i64` rectangles (`(Rect, usize)`), using
-/// `i128` midpoints to avoid overflow and explicit heap stacks in queries so
-/// queries never recurse.
+/// Maximum BVH/overlap operations permitted inside one `partition_on_grid` call
+/// before terminal-partition verification conservatively falls back to raw
+/// meshing.
+pub(crate) const MAX_PARTITION_STEPS: usize = 2_000_000;
+
+/// Canonical terminal equivalence partition over `T_P`:
+/// - `roots[t]` is the minimum terminal index in `t`'s equivalence class;
+/// - `present[t]` is whether terminal `t` hits at least one mesh cell (so a
+///   missing pin exit never compares equal to a present singleton exit).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct TerminalPartition {
+    pub(crate) roots: Vec<usize>,
+    pub(crate) present: Vec<bool>,
+}
+
+#[inline]
+fn charge_step(budget: &mut usize) -> bool {
+    if *budget == 0 {
+        false
+    } else {
+        *budget -= 1;
+        true
+    }
+}
+
+/// Compact static 2D BVH over exact `i64` rectangles (`(Rect, item, tag)`),
+/// storing each subtree's uniform `tag` (`usize::MAX` when mixed) so queries
+/// can prune already-visited pieces or already-merged terminals in `O(1)`,
+/// using `i128` midpoints to avoid overflow and explicit heap stacks in queries
+/// so queries never recurse.
 pub(crate) struct RectBvh {
     nodes: Vec<RectBvhNode>,
 }
 
-enum BvhKind {
+enum RectBvhKind {
+    Leaf { item: usize, tag: usize },
+    Branch { left: usize, right: usize },
+}
+
+enum PointBvhKind {
     Leaf(usize),
     Branch { left: usize, right: usize },
 }
 
 struct RectBvhNode {
     bbox: Rect,
-    kind: BvhKind,
+    uniform_tag: usize,
+    kind: RectBvhKind,
 }
 
 impl RectBvh {
-    pub(crate) fn build(mut items: Vec<(Rect, usize)>) -> Self {
+    pub(crate) fn build(items: Vec<(Rect, usize)>) -> Self {
+        Self::build_tagged(
+            items
+                .into_iter()
+                .map(|(rect, item)| (rect, item, item))
+                .collect(),
+        )
+    }
+
+    pub(crate) fn build_tagged(mut items: Vec<(Rect, usize, usize)>) -> Self {
         let mut nodes = Vec::with_capacity(items.len().saturating_mul(2));
         if !items.is_empty() {
             Self::build_slice(&mut items, &mut nodes, 0);
@@ -228,20 +270,22 @@ impl RectBvh {
     }
 
     fn build_slice(
-        items: &mut [(Rect, usize)],
+        items: &mut [(Rect, usize, usize)],
         nodes: &mut Vec<RectBvhNode>,
         depth: usize,
     ) -> usize {
         if items.len() == 1 {
+            let (bbox, item, tag) = items[0];
             let idx = nodes.len();
             nodes.push(RectBvhNode {
-                bbox: items[0].0,
-                kind: BvhKind::Leaf(items[0].1),
+                bbox,
+                uniform_tag: tag,
+                kind: RectBvhKind::Leaf { item, tag },
             });
             return idx;
         }
         let mut bbox = items[0].0;
-        for &(r, _) in &items[1..] {
+        for &(r, _, _) in &items[1..] {
             bbox = bbox.union(&r);
         }
         let split_x = depth.is_multiple_of(2);
@@ -262,12 +306,20 @@ impl RectBvh {
         let idx = nodes.len();
         nodes.push(RectBvhNode {
             bbox,
-            kind: BvhKind::Branch { left: 0, right: 0 },
+            uniform_tag: usize::MAX,
+            kind: RectBvhKind::Branch { left: 0, right: 0 },
         });
         let (l, r) = items.split_at_mut(mid);
         let left = Self::build_slice(l, nodes, depth + 1);
         let right = Self::build_slice(r, nodes, depth + 1);
-        nodes[idx].kind = BvhKind::Branch { left, right };
+        let lt = nodes[left].uniform_tag;
+        let rt = nodes[right].uniform_tag;
+        nodes[idx].uniform_tag = if lt != usize::MAX && lt == rt {
+            lt
+        } else {
+            usize::MAX
+        };
+        nodes[idx].kind = RectBvhKind::Branch { left, right };
         idx
     }
 
@@ -290,17 +342,101 @@ impl RectBvh {
                 continue;
             }
             match node.kind {
-                BvhKind::Leaf(item) => {
+                RectBvhKind::Leaf { item, .. } => {
                     if !visit(node.bbox, item) {
                         return;
                     }
                 }
-                BvhKind::Branch { left, right } => {
+                RectBvhKind::Branch { left, right } => {
                     stack.push(right);
                     stack.push(left);
                 }
             }
         }
+    }
+
+    /// Visits every distinct `tag` having at least one stored rectangle
+    /// strictly overlapping `query`, pruning any subtree whose uniform tag is
+    /// already marked with `stamp` in `tag_stamp`. Stops early if `visit_tag`
+    /// returns `false`.
+    pub(crate) fn for_each_overlapping_distinct_tag(
+        &self,
+        query: &Rect,
+        tag_stamp: &mut [usize],
+        stamp: usize,
+        mut visit_tag: impl FnMut(usize) -> bool,
+    ) {
+        if self.nodes.is_empty() {
+            return;
+        }
+        let mut stack = Vec::with_capacity(64);
+        stack.push(0usize);
+        while let Some(idx) = stack.pop() {
+            let node = &self.nodes[idx];
+            if node.uniform_tag != usize::MAX && tag_stamp[node.uniform_tag] == stamp {
+                continue;
+            }
+            if !node.bbox.overlaps(query) {
+                continue;
+            }
+            match node.kind {
+                RectBvhKind::Leaf { tag, .. } => {
+                    if tag_stamp[tag] != stamp {
+                        tag_stamp[tag] = stamp;
+                        if !visit_tag(tag) {
+                            return;
+                        }
+                    }
+                }
+                RectBvhKind::Branch { left, right } => {
+                    stack.push(right);
+                    stack.push(left);
+                }
+            }
+        }
+    }
+
+    /// Visits stored `(rect, item, tag)` strictly overlapping `query` while
+    /// charging every visited BVH node to `budget`, pruning any subtree whose
+    /// uniform tag satisfies `prune_tag`. Returns `Err(())` iff `budget` is
+    /// exhausted.
+    pub(crate) fn for_each_overlapping_budgeted<C>(
+        &self,
+        query: &Rect,
+        budget: &mut usize,
+        ctx: &mut C,
+        mut prune_tag: impl FnMut(&mut C, usize) -> bool,
+        mut visit: impl FnMut(&mut C, Rect, usize, usize, &mut usize) -> Result<bool, ()>,
+    ) -> Result<(), ()> {
+        if self.nodes.is_empty() {
+            return Ok(());
+        }
+        let mut stack = Vec::with_capacity(64);
+        stack.push(0usize);
+        while let Some(idx) = stack.pop() {
+            if !charge_step(budget) {
+                return Err(());
+            }
+            let node = &self.nodes[idx];
+            if node.uniform_tag != usize::MAX && prune_tag(ctx, node.uniform_tag) {
+                continue;
+            }
+            if !node.bbox.overlaps(query) {
+                continue;
+            }
+            match node.kind {
+                RectBvhKind::Leaf { item, tag } => {
+                    if !visit(ctx, node.bbox, item, tag, budget)? {
+                        return Ok(());
+                    }
+                }
+                RectBvhKind::Branch { left, right } => {
+                    stack.push(right);
+                    stack.push(left);
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Returns `true` if any stored `(rect, item)` strictly overlaps `query`
@@ -322,6 +458,35 @@ impl RectBvh {
         found
     }
 
+    /// Returns `Ok(true)` if any stored `(rect, item, tag)` strictly overlaps
+    /// `query` and satisfies `pred`, charging every visited BVH node to
+    /// `budget` and pruning any subtree whose uniform tag satisfies
+    /// `prune_tag`. Returns `Err(())` iff `budget` is exhausted.
+    pub(crate) fn any_overlapping_budgeted(
+        &self,
+        query: &Rect,
+        budget: &mut usize,
+        mut prune_tag: impl FnMut(usize) -> bool,
+        mut pred: impl FnMut(Rect, usize, usize) -> bool,
+    ) -> Result<bool, ()> {
+        let mut found = false;
+        self.for_each_overlapping_budgeted(
+            query,
+            budget,
+            &mut found,
+            |_, tag| prune_tag(tag),
+            |found, r, item, tag, _| {
+                if pred(r, item, tag) {
+                    *found = true;
+                    Ok(false)
+                } else {
+                    Ok(true)
+                }
+            },
+        )?;
+        Ok(found)
+    }
+
     /// Returns `true` if any stored `(rect, item)` contains `(px, py)` in
     /// closed `f64` coordinates (`closed_contains_f64`) and satisfies `pred`.
     pub(crate) fn any_closed_contains_f64(
@@ -341,12 +506,12 @@ impl RectBvh {
                 continue;
             }
             match node.kind {
-                BvhKind::Leaf(item) => {
+                RectBvhKind::Leaf { item, .. } => {
                     if pred(node.bbox, item) {
                         return true;
                     }
                 }
-                BvhKind::Branch { left, right } => {
+                RectBvhKind::Branch { left, right } => {
                     stack.push(right);
                     stack.push(left);
                 }
@@ -357,14 +522,14 @@ impl RectBvh {
 }
 
 /// Compact static 2D BVH over `f64` pin-exit points `(px, py)` for `O(log P)`
-/// closed-box exclusion (Guard 3(a)) and per-piece pin collection.
+/// closed-box pin exclusion and per-piece pin collection.
 pub(crate) struct PointBvh {
     nodes: Vec<PointBvhNode>,
 }
 
 struct PointBvhNode {
     bbox: [f64; 4],
-    kind: BvhKind,
+    kind: PointBvhKind,
 }
 
 impl PointBvh {
@@ -392,7 +557,7 @@ impl PointBvh {
             let idx = nodes.len();
             nodes.push(PointBvhNode {
                 bbox: [px, py, px, py],
-                kind: BvhKind::Leaf(items[0].1),
+                kind: PointBvhKind::Leaf(items[0].1),
             });
             return idx;
         }
@@ -413,12 +578,12 @@ impl PointBvh {
         let idx = nodes.len();
         nodes.push(PointBvhNode {
             bbox,
-            kind: BvhKind::Branch { left: 0, right: 0 },
+            kind: PointBvhKind::Branch { left: 0, right: 0 },
         });
         let (l, r) = items.split_at_mut(mid);
         let left = Self::build_slice(l, nodes, depth + 1);
         let right = Self::build_slice(r, nodes, depth + 1);
-        nodes[idx].kind = BvhKind::Branch { left, right };
+        nodes[idx].kind = PointBvhKind::Branch { left, right };
         idx
     }
 
@@ -440,8 +605,8 @@ impl PointBvh {
                 continue;
             }
             match node.kind {
-                BvhKind::Leaf(_) => return true,
-                BvhKind::Branch { left, right } => {
+                PointBvhKind::Leaf(_) => return true,
+                PointBvhKind::Branch { left, right } => {
                     stack.push(right);
                     stack.push(left);
                 }
@@ -464,8 +629,8 @@ impl PointBvh {
                 continue;
             }
             match node.kind {
-                BvhKind::Leaf(item) => out.push(item),
-                BvhKind::Branch { left, right } => {
+                PointBvhKind::Leaf(item) => out.push(item),
+                PointBvhKind::Branch { left, right } => {
                     stack.push(right);
                     stack.push(left);
                 }
@@ -474,11 +639,11 @@ impl PointBvh {
     }
 }
 
-/// Guard 1 (Exact `u128` piece-union containment): returns `Some(piece_idx)` iff
+/// Exact `u128` piece-union containment check: returns `Some(piece_idx)` iff
 /// `bound` lies wholly inside the exact rectilinear union of a single connected
 /// metal piece `piece_idx` on the layer (never bridging across empty space, a
 /// notch, a hole, or a second piece).
-pub(crate) fn guard1_single_piece_containment(
+pub(crate) fn single_piece_containment(
     bound: Rect,
     layer_shape_bvh: &RectBvh,
     shape_to_piece: &[usize],
@@ -516,10 +681,10 @@ pub(crate) fn guard1_single_piece_containment(
     (exact_union_area_u128(&clipped) == bound.wide_area()).then_some(piece_idx)
 }
 
-/// Guard 4 (Exact `i128`/`u128` `L_∞` distance cover): grows each cut rect in
+/// Exact `i128`/`u128` `L_∞` distance cover check: grows each cut rect in
 /// `cut_rects` by `±ceil(gap / 2)` in `i128`, clips to `bound`, and verifies
 /// `exact_union_area_u128 == bound.wide_area()`.
-pub(crate) fn guard4_distance_cover(bound: Rect, cut_rects: &[Rect], gap: i64) -> bool {
+pub(crate) fn distance_cover(bound: Rect, cut_rects: &[Rect], gap: i64) -> bool {
     if gap < 0 || cut_rects.is_empty() {
         return false;
     }
@@ -614,9 +779,21 @@ enum InsideLookup<'a> {
 }
 
 impl InsideLookup<'_> {
-    fn is_inside(&self, i: usize, j: usize, xs: &[f64], ys: &[f64]) -> bool {
+    fn is_inside_budgeted(
+        &self,
+        i: usize,
+        j: usize,
+        xs: &[f64],
+        ys: &[f64],
+        step_budget: &mut usize,
+    ) -> Result<bool, ()> {
         match *self {
-            Self::Prepared(prepared) => prepared.inside[i * prepared.rows + j],
+            Self::Prepared(prepared) => {
+                if !charge_step(step_budget) {
+                    return Err(());
+                }
+                Ok(prepared.inside[i * prepared.rows + j])
+            }
             Self::PieceBvh {
                 layer_shape_bvh,
                 shape_to_piece,
@@ -632,40 +809,52 @@ impl InsideLookup<'_> {
                 };
                 let columns = xs.len() - 1;
                 let rows = ys.len() - 1;
-                layer_shape_bvh.any_overlapping(&query, |r, si| {
-                    if shape_to_piece[si] != piece_idx {
-                        return false;
-                    }
-                    let i0 = mesh::searchsorted(xs, r.x0 as f64, false);
-                    let i1 = mesh::searchsorted(xs, r.x1 as f64, false).min(columns);
-                    let j0 = mesh::searchsorted(ys, r.y0 as f64, false);
-                    let j1 = mesh::searchsorted(ys, r.y1 as f64, false).min(rows);
-                    i0 <= i && i < i1 && j0 <= j && j < j1
-                })
+                layer_shape_bvh.any_overlapping_budgeted(
+                    &query,
+                    step_budget,
+                    |tag| tag != piece_idx,
+                    |r, si, _| {
+                        if shape_to_piece[si] != piece_idx {
+                            return false;
+                        }
+                        let i0 = mesh::searchsorted(xs, r.x0 as f64, false);
+                        let i1 = mesh::searchsorted(xs, r.x1 as f64, false).min(columns);
+                        let j0 = mesh::searchsorted(ys, r.y0 as f64, false);
+                        let j1 = mesh::searchsorted(ys, r.y1 as f64, false).min(rows);
+                        i0 <= i && i < i1 && j0 <= j && j < j1
+                    },
+                )
             }
         }
     }
 
-    fn overlaps_piece(
+    fn overlaps_piece_budgeted(
         &self,
         rect: &Rect,
         layer_shape_bvh: &RectBvh,
         shape_to_piece: &[usize],
         piece_idx: usize,
-    ) -> bool {
+        step_budget: &mut usize,
+    ) -> Result<bool, ()> {
         let _ = self;
-        layer_shape_bvh.any_overlapping(rect, |_, si| shape_to_piece[si] == piece_idx)
+        layer_shape_bvh.any_overlapping_budgeted(
+            rect,
+            step_budget,
+            |tag| tag != piece_idx,
+            |_, si, _| shape_to_piece[si] == piece_idx,
+        )
     }
 }
 
-/// Computes the canonical terminal equivalence partition over `T_P` (indices
-/// `0..pins.len()` for pin exits, followed by `pins.len()..pins.len() +
-/// attached_cuts.len()` for attached cut arrays) on grid `(xs, ys)` at
-/// `aspect`, without ever allocating a 2D `inside` grid or iterating `p * q`
-/// cells.
+/// Computes the canonical terminal equivalence partition (and per-terminal
+/// mesh presence) over `T_P` (indices `0..pins.len()` for pin exits, followed
+/// by `pins.len()..pins.len() + attached_cuts.len()` for attached cut arrays)
+/// on grid `(xs, ys)` at `aspect`, without ever allocating a 2D `inside` grid
+/// or iterating `p * q` cells.
 ///
-/// Returns `None` if `xs`/`ys` are non-strictly-increasing or any touched
-/// block fails `block_divisions`.
+/// Charges all overlap/BVH work to `step_budget` and returns `None` if
+/// `xs`/`ys` are non-strictly-increasing, any touched block fails
+/// `block_divisions`, or `step_budget` is exhausted.
 #[allow(clippy::too_many_arguments)]
 fn partition_on_grid(
     pins: &[(f64, f64)],
@@ -677,7 +866,8 @@ fn partition_on_grid(
     layer_shape_bvh: &RectBvh,
     shape_to_piece: &[usize],
     piece_idx: usize,
-) -> Option<Vec<usize>> {
+    mut step_budget: usize,
+) -> Option<TerminalPartition> {
     if xs.len() < 2
         || ys.len() < 2
         || xs.windows(2).any(|p| p[1] <= p[0])
@@ -691,34 +881,71 @@ fn partition_on_grid(
     for _ in 0..num_terms {
         uf.add();
     }
+    let mut present = vec![false; num_terms];
 
-    // Build a single BVH over all attached cut rectangles on this piece,
-    // tagging each cut with its terminal id (`num_pins + array_local_idx`).
-    let mut cut_items: Vec<(Rect, usize)> = Vec::new();
+    // Build a single tagged BVH over all attached cut rectangles on this piece,
+    // tagging each cut with its terminal id (`num_pins + array_local_idx`) so
+    // same-terminal and already-merged subtrees prune in `O(1)`.
+    let mut cut_items: Vec<(Rect, usize, usize)> = Vec::new();
     for (ai, rects) in attached_cuts.iter().enumerate() {
         let term = num_pins + ai;
         for &r in rects {
-            cut_items.push((r, term));
+            if !charge_step(&mut step_budget) {
+                return None;
+            }
+            cut_items.push((r, term, term));
+            if !present[term]
+                && inside
+                    .overlaps_piece_budgeted(
+                        &r,
+                        layer_shape_bvh,
+                        shape_to_piece,
+                        piece_idx,
+                        &mut step_budget,
+                    )
+                    .ok()?
+            {
+                present[term] = true;
+            }
         }
     }
-    let cut_bvh = RectBvh::build(cut_items);
+    let cut_bvh = RectBvh::build_tagged(cut_items);
 
     // Case (i): cut-cut merges. Since every cut edge inside the piece span is
     // an exact grid line of `(xs, ys)` and all coordinates are `< 2^52 nm`, two
     // cuts share a mesh cell iff their strict intersection overlaps the piece.
+    // Subtrees whose uniform tag is `<= term_a` or already unioned with
+    // `term_a` are pruned in `O(1)`, and total work is capped by `step_budget`.
     for (ai, rects) in attached_cuts.iter().enumerate() {
         let term_a = num_pins + ai;
         for &ra in rects {
-            cut_bvh.for_each_overlapping(&ra, |rb, term_b| {
-                if term_b > term_a
-                    && uf.find(term_a) != uf.find(term_b)
-                    && let Some(inter) = rect_intersection(&ra, &rb)
-                    && inside.overlaps_piece(&inter, layer_shape_bvh, shape_to_piece, piece_idx)
-                {
-                    uf.union(term_a, term_b);
-                }
-                true
-            });
+            if !charge_step(&mut step_budget) {
+                return None;
+            }
+            cut_bvh
+                .for_each_overlapping_budgeted(
+                    &ra,
+                    &mut step_budget,
+                    &mut uf,
+                    |uf, tag| tag <= term_a || uf.find(tag) == uf.find(term_a),
+                    |uf, rb, term_b, _, budget| {
+                        if term_b > term_a
+                            && uf.find(term_a) != uf.find(term_b)
+                            && let Some(inter) = rect_intersection(&ra, &rb)
+                            && inside.overlaps_piece_budgeted(
+                                &inter,
+                                layer_shape_bvh,
+                                shape_to_piece,
+                                piece_idx,
+                                budget,
+                            )?
+                        {
+                            uf.union(term_a, term_b);
+                        }
+                        Ok(true)
+                    },
+                )
+                .ok()?;
         }
     }
 
@@ -729,7 +956,10 @@ fn partition_on_grid(
     for (pi, &(px, py)) in pins.iter().enumerate() {
         for i in mesh::mesh_ranges(px, px, xs, true) {
             for j in mesh::mesh_ranges(py, py, ys, true) {
-                if inside.is_inside(i, j, xs, ys) {
+                if inside
+                    .is_inside_budgeted(i, j, xs, ys, &mut step_budget)
+                    .ok()?
+                {
                     pins_by_block.entry((i, j)).or_default().push(pi);
                 }
             }
@@ -742,17 +972,21 @@ fn partition_on_grid(
         let (p, q) = mesh::block_divisions(w, h, aspect)?;
 
         // Deduplicate identical `(s_lo, s_hi, t_lo, t_hi)` pin boxes in O(B),
-        // unioning duplicates immediately.
+        // unioning duplicates immediately and recording exact pin presence.
         let mut box_rep: HashMap<(usize, usize, usize, usize), usize> = HashMap::new();
         let mut dedup_boxes: Vec<((usize, usize, usize, usize), usize)> = Vec::new();
         let mut max_box_cells = 0usize;
         for pi in block_pins {
+            if !charge_step(&mut step_budget) {
+                return None;
+            }
             let (px, py) = pins[pi];
             let sr = cell_range_closed(x, w, p, px);
             let tr = cell_range_closed(y, h, q, py);
             if sr.is_empty() || tr.is_empty() {
                 continue;
             }
+            present[pi] = true;
             let key = (sr.start, sr.end, tr.start, tr.end);
             if let Some(&rep) = box_rep.get(&key) {
                 uf.union(rep, pi);
@@ -775,6 +1009,9 @@ fn partition_on_grid(
                 for &((s0, s1, t0, t1), rep) in &dedup_boxes {
                     for s in s0..s1 {
                         for t in t0..t1 {
+                            if !charge_step(&mut step_budget) {
+                                return None;
+                            }
                             if let Some(&prev) = cell_owner.get(&(s, t)) {
                                 uf.union(prev, rep);
                             } else {
@@ -784,21 +1021,32 @@ fn partition_on_grid(
                     }
                 }
             } else {
-                let items: Vec<(Rect, usize)> = dedup_boxes
+                let items: Vec<(Rect, usize, usize)> = dedup_boxes
                     .iter()
                     .map(|&((s0, s1, t0, t1), rep)| {
-                        (Rect::new(s0 as i64, t0 as i64, s1 as i64, t1 as i64), rep)
+                        (
+                            Rect::new(s0 as i64, t0 as i64, s1 as i64, t1 as i64),
+                            rep,
+                            rep,
+                        )
                     })
                     .collect();
-                let bvh = RectBvh::build(items);
+                let bvh = RectBvh::build_tagged(items);
                 for &((s0, s1, t0, t1), rep_a) in &dedup_boxes {
                     let qr = Rect::new(s0 as i64, t0 as i64, s1 as i64, t1 as i64);
-                    bvh.for_each_overlapping(&qr, |_, rep_b| {
-                        if rep_b > rep_a {
-                            uf.union(rep_a, rep_b);
-                        }
-                        true
-                    });
+                    bvh.for_each_overlapping_budgeted(
+                        &qr,
+                        &mut step_budget,
+                        &mut uf,
+                        |uf, rep_b| rep_b <= rep_a || uf.find(rep_b) == uf.find(rep_a),
+                        |uf, _, rep_b, _, _| {
+                            if rep_b > rep_a {
+                                uf.union(rep_a, rep_b);
+                            }
+                            Ok(true)
+                        },
+                    )
+                    .ok()?;
                 }
                 pin_box_bvh = Some(bvh);
             }
@@ -813,42 +1061,54 @@ fn partition_on_grid(
         };
         let mut full_block_cut_rep: Option<usize> = None;
         let mut partial_cuts: Vec<(Rect, usize)> = Vec::new();
-        cut_bvh.for_each_overlapping(&block_query, |cut_rect, cut_term| {
-            let (cx0, cy0, cx1, cy1) = (
-                cut_rect.x0 as f64,
-                cut_rect.y0 as f64,
-                cut_rect.x1 as f64,
-                cut_rect.y1 as f64,
-            );
-            if !(x < cx1 && cx0 < xs[i + 1] && y < cy1 && cy0 < ys[j + 1]) {
-                return true;
-            }
-            let cs = cell_range_open(x, w, p, cx0, cx1);
-            let ct = cell_range_open(y, h, q, cy0, cy1);
-            if cs.is_empty() || ct.is_empty() {
-                return true;
-            }
-            if cs.start == 0 && cs.end == p && ct.start == 0 && ct.end == q {
-                match full_block_cut_rep {
-                    None => full_block_cut_rep = Some(cut_term),
-                    Some(rep) => uf.union(rep, cut_term),
-                }
-            } else {
-                partial_cuts.push((
-                    Rect::new(
-                        cs.start as i64,
-                        ct.start as i64,
-                        cs.end as i64,
-                        ct.end as i64,
-                    ),
-                    cut_term,
-                ));
-            }
-            true
-        });
+        let mut cut_state = (&mut uf, &mut full_block_cut_rep, &mut partial_cuts);
+        cut_bvh
+            .for_each_overlapping_budgeted(
+                &block_query,
+                &mut step_budget,
+                &mut cut_state,
+                |(uf, full_rep, _), tag| full_rep.is_some_and(|rep| uf.find(rep) == uf.find(tag)),
+                |(uf, full_rep, partial), cut_rect, cut_term, _, _| {
+                    let (cx0, cy0, cx1, cy1) = (
+                        cut_rect.x0 as f64,
+                        cut_rect.y0 as f64,
+                        cut_rect.x1 as f64,
+                        cut_rect.y1 as f64,
+                    );
+                    if !(x < cx1 && cx0 < xs[i + 1] && y < cy1 && cy0 < ys[j + 1]) {
+                        return Ok(true);
+                    }
+                    let cs = cell_range_open(x, w, p, cx0, cx1);
+                    let ct = cell_range_open(y, h, q, cy0, cy1);
+                    if cs.is_empty() || ct.is_empty() {
+                        return Ok(true);
+                    }
+                    if cs.start == 0 && cs.end == p && ct.start == 0 && ct.end == q {
+                        match **full_rep {
+                            None => **full_rep = Some(cut_term),
+                            Some(rep) => uf.union(rep, cut_term),
+                        }
+                    } else {
+                        partial.push((
+                            Rect::new(
+                                cs.start as i64,
+                                ct.start as i64,
+                                cs.end as i64,
+                                ct.end as i64,
+                            ),
+                            cut_term,
+                        ));
+                    }
+                    Ok(true)
+                },
+            )
+            .ok()?;
 
         if let Some(cut_rep) = full_block_cut_rep {
             for &(_, pin_rep) in &dedup_boxes {
+                if !charge_step(&mut step_budget) {
+                    return None;
+                }
                 uf.union(cut_rep, pin_rep);
             }
         }
@@ -856,6 +1116,9 @@ fn partition_on_grid(
             if dedup_boxes.len() <= 16 {
                 for (cr, cut_term) in partial_cuts {
                     for &((s0, s1, t0, t1), pin_rep) in &dedup_boxes {
+                        if !charge_step(&mut step_budget) {
+                            return None;
+                        }
                         let pr = Rect::new(s0 as i64, t0 as i64, s1 as i64, t1 as i64);
                         if cr.overlaps(&pr) {
                             uf.union(cut_term, pin_rep);
@@ -864,35 +1127,51 @@ fn partition_on_grid(
                 }
             } else {
                 let bvh = pin_box_bvh.get_or_insert_with(|| {
-                    let items: Vec<(Rect, usize)> = dedup_boxes
+                    let items: Vec<(Rect, usize, usize)> = dedup_boxes
                         .iter()
                         .map(|&((s0, s1, t0, t1), rep)| {
-                            (Rect::new(s0 as i64, t0 as i64, s1 as i64, t1 as i64), rep)
+                            (
+                                Rect::new(s0 as i64, t0 as i64, s1 as i64, t1 as i64),
+                                rep,
+                                rep,
+                            )
                         })
                         .collect();
-                    RectBvh::build(items)
+                    RectBvh::build_tagged(items)
                 });
                 for (cr, cut_term) in partial_cuts {
-                    bvh.for_each_overlapping(&cr, |_, pin_rep| {
-                        uf.union(cut_term, pin_rep);
-                        true
-                    });
+                    bvh.for_each_overlapping_budgeted(
+                        &cr,
+                        &mut step_budget,
+                        &mut uf,
+                        |uf, pin_rep| uf.find(pin_rep) == uf.find(cut_term),
+                        |uf, _, pin_rep, _, _| {
+                            uf.union(cut_term, pin_rep);
+                            Ok(true)
+                        },
+                    )
+                    .ok()?;
                 }
             }
         }
     }
 
-    Some((0..num_terms).map(|t| uf.find(t)).collect())
+    Some(TerminalPartition {
+        roots: (0..num_terms).map(|t| uf.find(t)).collect(),
+        present,
+    })
 }
 
-/// Guard 3(b) (Bidirectional combined final-mesh terminal-partition equality):
-/// verifies `Π_fp == Π_raw` over all terminals `T_P` on piece `piece_idx`
-/// (every pin exit in `pins_p` plus every attached cut array on `piece_idx`).
+/// Bidirectional combined final-mesh terminal-partition equality check:
+/// verifies `Π_fp == Π_raw` (both equivalence roots and per-terminal presence)
+/// over all terminals `T_P` on piece `piece_idx` (every pin exit in `pins_p`
+/// plus every attached cut array on `piece_idx`).
 ///
 /// Computes `Π_fp` from `prepared_fp` and `Π_raw` from 1D raw grid lines
 /// (`mesh::build_1d_grid_lines`) and local block subdivisions around `pins_p`
 /// without allocating a 2D raw `inside` grid. Returns `false` conservatively if
-/// `MOST_LINES` is exceeded or any raw grid / division step fails.
+/// `MOST_LINES` is exceeded, `MAX_PARTITION_STEPS` is reached, or any raw grid
+/// or block-division check fails.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn verify_piece_terminal_partition(
     piece: &[Rect],
@@ -924,6 +1203,7 @@ pub(crate) fn verify_piece_terminal_partition(
         layer_shape_bvh,
         shape_to_piece,
         piece_idx,
+        MAX_PARTITION_STEPS,
     ) else {
         return false;
     };
@@ -941,6 +1221,7 @@ pub(crate) fn verify_piece_terminal_partition(
         layer_shape_bvh,
         shape_to_piece,
         piece_idx,
+        MAX_PARTITION_STEPS,
     ) else {
         return false;
     };
@@ -948,7 +1229,8 @@ pub(crate) fn verify_piece_terminal_partition(
 }
 
 /// Test-only helper exposing `partition_on_grid` directly on 1D lines so unit
-/// tests can verify 100% parity against a brute-force full `Mesh` oracle.
+/// tests can verify 100% parity against a brute-force full `Mesh` oracle and
+/// test budget-exhaustion fallback.
 #[cfg(test)]
 pub(crate) fn partition_1d_for_test(
     piece: &[Rect],
@@ -957,14 +1239,35 @@ pub(crate) fn partition_1d_for_test(
     grid_cuts: &[Rect],
     cell_size: f64,
     aspect: f64,
-) -> Option<Vec<usize>> {
+) -> Option<TerminalPartition> {
+    partition_1d_with_budget_for_test(
+        piece,
+        pins_p,
+        attached_cuts,
+        grid_cuts,
+        cell_size,
+        aspect,
+        MAX_PARTITION_STEPS,
+    )
+}
+
+#[cfg(test)]
+pub(crate) fn partition_1d_with_budget_for_test(
+    piece: &[Rect],
+    pins_p: &[(f64, f64)],
+    attached_cuts: &[Vec<Rect>],
+    grid_cuts: &[Rect],
+    cell_size: f64,
+    aspect: f64,
+    step_budget: usize,
+) -> Option<TerminalPartition> {
     let (xs, ys) = mesh::build_1d_grid_lines(piece, grid_cuts, cell_size)?;
-    let layer_shape_bvh = RectBvh::build(
+    let layer_shape_bvh = RectBvh::build_tagged(
         piece
             .iter()
             .copied()
             .enumerate()
-            .map(|(i, r)| (r, i))
+            .map(|(i, r)| (r, i, 0))
             .collect(),
     );
     let shape_to_piece = vec![0usize; piece.len()];
@@ -982,6 +1285,7 @@ pub(crate) fn partition_1d_for_test(
         &layer_shape_bvh,
         &shape_to_piece,
         0,
+        step_budget,
     )
 }
 

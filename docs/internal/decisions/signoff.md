@@ -4759,11 +4759,11 @@ when all four exact soundness guards pass (`footprint.rs`), while preserving
 `Cut.shapes = A.shapes` so cut counts, resistance division, EM cut limits,
 midpoints, and `Drawn::holder` attribution remain unchanged:
 
-- *Guard 1 (exact `u128` piece-union containment):* clips every piece shape on
-  `L` overlapping `B` to `B`, rejects if `B` touches more than one connected
-  piece, and verifies `exact_union_area_u128 == B.wide_area()` via an
-  `O(p log p)` segment-tree sweep-line in `u128` (no `i64` overflow).
-- *Guard 2 (symmetric disjointness):* indexes every non-candidate raw projected
+- *Exact `u128` piece-union containment:* clips every piece shape on `L`
+  overlapping `B` to `B`, rejects if `B` touches more than one connected piece,
+  and verifies `exact_union_area_u128 == B.wide_area()` via an `O(p log p)`
+  segment-tree sweep-line in `u128` (no `i64` overflow).
+- *Symmetric obstacle disjointness:* indexes every non-candidate raw projected
   cut in `joining_indices(L)` (singletons, unattached raw cuts, and cuts
   attached to a different `below_layer`) together with every candidate compact
   array's bounding box `B'` on `L` in a static 2D `RectBvh`, and rejects
@@ -4771,24 +4771,30 @@ midpoints, and `Drawn::holder` attribution remain unchanged:
   overlapping candidates symmetrically regardless of array order and keeping
   staggered corner-to-corner landings such as `preamp_gf180mcuD`'s `vss` `m2`
   unshorted).
-- *Guard 3 (closed `f64` pin-exit exclusion, `< 2^52 nm` exactness, and
-  bidirectional combined final-mesh terminal-partition equality):* rejects
-  `(A, L)` if any coordinate of `B` or `A.shapes` reaches `>= 2^52 nm`
-  (`FOOTPRINT_F64_LIMIT`) or any pin exit on `(net, L)` lies in closed `f64` `B`
-  (queried via `PointBvh`); rejects footprinting on piece `P` if any shape of
-  `P`, any unfootprinted cut on `P`, or any pin exit on `P` reaches
-  `>= 2^52 nm`; and, whenever `P` has accepted footprints and at least one pin
-  exit, runs `mesh::prepare_grid` for `M_fp` before `finish_prepared_grid`
-  (before diagonal discovery or `CellBudgets` recording) and verifies exact
-  bidirectional equivalence `Π_fp == Π_raw` over all terminals `T_P` (every pin
-  exit on `P` plus every attached cut array on `P`), computing `Π_raw` on 1D raw
-  grid lines (`mesh::build_1d_grid_lines`) and `O(log p + log q)` local block
-  subdivisions without ever allocating a 2D raw `inside` grid (conservatively
-  falling back to individual cuts on `P` if `MOST_LINES` or any grid check
-  fails, or if `M_fp` exceeds the remaining cell budget, without charging
+- *Closed `f64` pin-exit exclusion, `< 2^52 nm` exactness, and bidirectional
+  combined final-mesh terminal-partition equality:* rejects `(A, L)` if any
+  coordinate of `B` or `A.shapes` reaches `>= 2^52 nm` (`FOOTPRINT_F64_LIMIT`)
+  or any pin exit on `(net, L)` lies in closed `f64` `B` (queried via
+  `PointBvh`); rejects footprinting on piece `P` if any shape of `P`, any
+  unfootprinted cut on `P`, or any pin exit on `P` reaches `>= 2^52 nm`; and,
+  whenever `P` has accepted footprints and at least one pin exit, runs
+  `mesh::prepare_grid` for `M_fp` before `finish_prepared_grid` (before diagonal
+  discovery or `CellBudgets` recording) and verifies exact bidirectional
+  equivalence `Π_fp == Π_raw` (both canonical equivalence roots and per-terminal
+  presence, so a footprint that drops a pin exit through sub-cell rounding
+  cannot match a present singleton) over all terminals `T_P` (every pin exit on
+  `P` plus every attached cut array on `P`), computing `Π_raw` on 1D raw grid
+  lines (`mesh::build_1d_grid_lines`) and `O(log p + log q)` local block
+  subdivisions without ever allocating a 2D raw `inside` grid, with uniform-tag
+  BVH pruning and a hard overlap operation budget (`MAX_PARTITION_STEPS`)
+  (conservatively falling back to individual cuts on `P` if `MOST_LINES`,
+  `MAX_PARTITION_STEPS`, any grid check, or speculative `prepare_grid` for
+  `M_fp` fails, so diagnostics describe the raw attempt without charging
   discarded `M_fp` cells to `CellBudgets` or spending `DiagonalBudget`).
-- *Guard 4 (exact `i128`/`u128` `L_∞` distance cover):* grows every cut in
-  `A.shapes` by `±ceil(A.gap / 2)` in `i128`, clips to `B`, and verifies
+  Piece-cut overlap collection also deduplicates during traversal via tagged
+  `RectBvh` queries bounded by `MOST_ENTRIES`.
+- *Exact `i128`/`u128` `L_∞` distance cover:* grows every cut in `A.shapes` by
+  `±ceil(A.gap / 2)` in `i128`, clips to `B`, and verifies
   `exact_union_area_u128 == B.wide_area()` so hollow rings and sparse L-shapes
   are not turned into solid metal bridges.
 
@@ -4806,7 +4812,7 @@ Measured across all 59 `//blocks/...` layouts (236 reports) against
   `0.414592 -> 0.517168 mV`, `+24.742%` relative, non-critical `< 1 mV`; on
   critical `>= 1 mV` runs, `voltage_divider*_gf180mcuD`:
   `1.22279 -> 1.31063 mV`, `+0.0878437 mV`, `+7.184%` relative).
-- *Stage 2 vs `main` (`6de9cc424`):*
+- *Compact cut-array footprinting vs `main` (`6de9cc424`):*
   - Electromigration (59 reports, 2,066 net-layers, 1,913 limited, 475 at
     `>= 0.1` of limit, 140 changed, 0 verdict flips, 0 structural diffs): max
     `|Δratio|` overall = `0.000560101` (`miller_ota_gf180mcuD` `vdd` `via2` and
@@ -4832,12 +4838,12 @@ Measured across all 59 `//blocks/...` layouts (236 reports) against
 on shape/array order); verifying only one direction of terminal-partition change
 or checking each footprint in isolation (misses multi-array `y`-band grid
 projections and aspect-subdivision splits as well as merges); building a full 2D
-raw `inside` grid during Guard 3(b) (reintroduces the `O(lines_x * lines_y)`
-memory blowup on dense arrays that footprinting exists to avoid); charging a
-rejected `M_fp`'s cells against `CellBudgets` before falling back to `M_raw`
-(falsely triggers memory refusals on pieces that fit under raw meshing); and
-replacing `Cut.shapes` with `[B]` (breaks cut-count resistance division, per-cut
-EM limits, and `Drawn::holder` attribution).
+raw `inside` grid during terminal-partition verification (reintroduces the
+`O(lines_x * lines_y)` memory blowup on dense arrays that footprinting exists to
+avoid); charging a rejected `M_fp`'s cells against `CellBudgets` before falling
+back to `M_raw` (falsely triggers memory refusals on pieces that fit under raw
+meshing); and replacing `Cut.shapes` with `[B]` (breaks cut-count resistance
+division, per-cut EM limits, and `Drawn::holder` attribution).
 
 **A switching block's wires are held over the period that each activity's
 transient ends with, through a 0 V source at each terminal of its devices,

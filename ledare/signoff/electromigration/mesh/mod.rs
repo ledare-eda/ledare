@@ -1011,7 +1011,7 @@ pub(crate) fn block_divisions(w: f64, h: f64, aspect: f64) -> Option<(usize, usi
     Some((p as usize, q as usize))
 }
 
-/// Exposes `Mesh::ranges` to crate-internal Stage-2 verification so local block
+/// Exposes `Mesh::ranges` to crate-internal footprint verification so local block
 /// lookup matches `Mesh::at` and `Mesh::over` bit for bit.
 pub(crate) fn mesh_ranges(low: f64, high: f64, lines: &[f64], closed: bool) -> Range<usize> {
     Mesh::ranges(low, high, lines, closed)

@@ -108,16 +108,18 @@ fn brute_force_mesh_partition(
     mesh: &mesh::Mesh,
     pins: &[(f64, f64)],
     attached_cuts: &[Vec<Rect>],
-) -> Vec<usize> {
+) -> TerminalPartition {
     let num_pins = pins.len();
     let num_terms = num_pins + attached_cuts.len();
     let mut uf = Sets::default();
     for _ in 0..num_terms {
         uf.add();
     }
+    let mut present = vec![false; num_terms];
     let mut cell_owner: HashMap<usize, usize> = HashMap::new();
     for (pi, &(px, py)) in pins.iter().enumerate() {
         for cell_idx in mesh.at(px, py) {
+            present[pi] = true;
             if let Some(&prev) = cell_owner.get(&cell_idx) {
                 uf.union(prev, pi);
             } else {
@@ -129,6 +131,7 @@ fn brute_force_mesh_partition(
         let term = num_pins + ai;
         for r in rects {
             for cell_idx in mesh.over(r) {
+                present[term] = true;
                 if let Some(&prev) = cell_owner.get(&cell_idx) {
                     uf.union(prev, term);
                 } else {
@@ -137,7 +140,10 @@ fn brute_force_mesh_partition(
             }
         }
     }
-    (0..num_terms).map(|t| uf.find(t)).collect()
+    TerminalPartition {
+        roots: (0..num_terms).map(|t| uf.find(t)).collect(),
+        present,
+    }
 }
 
 /// Filled 4x4 grid is accepted as a single footprint on both `m1` and `m2`,
@@ -205,10 +211,10 @@ fn filled_grid_is_footprinted_and_preserves_cut_shapes() {
     );
 }
 
-/// Guard 4 rejects a 3x3 hollow ring of vias (center via missing) while keeping
-/// it as one compact `Cut` with 8 shapes.
+/// The `L_∞` distance-cover check rejects a 3x3 hollow ring of vias (center via
+/// missing) while keeping it as one compact `Cut` with 8 shapes.
 #[test]
-fn hollow_ring_is_rejected_by_guard4() {
+fn hollow_ring_is_rejected_by_distance_cover() {
     let mut shapes = vec![
         shape("m1", rect(0, 0, 5000, 5000), "a"),
         shape("m2", rect(0, 0, 5000, 5000), "a"),
@@ -239,12 +245,13 @@ fn hollow_ring_is_rejected_by_guard4() {
 }
 
 /// L-shaped layouts are rejected: (a) an L-shaped via array inside a square pad
-/// fails Guard 4, and (b) a filled 2x2 array whose bounding box protrudes into
-/// an L-shaped metal's empty cutout fails Guard 1 on that layer while still
-/// footprinting independently on the full square layer above it.
+/// fails the `L_∞` distance-cover check, and (b) a filled 2x2 array whose
+/// bounding box protrudes into an L-shaped metal's empty cutout fails piece
+/// containment on that layer while still footprinting independently on the full
+/// square layer above it.
 #[test]
-fn l_shapes_are_rejected_by_guard1_and_guard4() {
-    // (a) L-shaped 3-via cluster inside a full pad: rejected by Guard 4.
+fn l_shapes_are_rejected_by_containment_and_distance_cover() {
+    // (a) L-shaped 3-via cluster inside a full pad: rejected by distance cover.
     let l_vias_cell = Cell {
         shapes: vec![
             shape("m1", rect(0, 0, 4000, 4000), "a"),
@@ -272,18 +279,17 @@ fn l_shapes_are_rejected_by_guard1_and_guard4() {
     assert!(!b.planned_cuts[0].footprinted_above);
 
     // (b) L-shaped m1 with a corner cutout inside B (while m2 is full square and
-    // cuts cover B under L_inf growth because gap is generous): m1 fails Guard 1,
-    // while m2 independently passes all four guards!
+    // cuts cover B under L_inf growth because gap is generous): m1 fails piece
+    // containment, while m2 independently passes every check.
     let l_metal_cell = Cell {
         shapes: vec![
             // m1 is [0, 3000]^2 minus cutout [1300, 3000] x [1300, 3000]
             shape("m1", rect(0, 0, 3000, 1300), "a"),
             shape("m1", rect(0, 1300, 1300, 3000), "a"),
             shape("m2", rect(0, 0, 3000, 3000), "a"),
-            // 3 vias on the L arms; with gap=500, r=250 covers B=[1000,1500]^2?
-            // Put vias at [1000,1260]^2, [1300,1560]x[1000,1260], [1000,1260]x[1300,1560],
-            // with gap=600 -> r=300 covers B=[1000,1560]^2 completely (Guard 4 passes),
-            // while [1300,1560]x[1300,1560] is empty on m1 (Guard 1 rejects m1, accepts m2!).
+            // 3 vias on the L arms: with gap=600 -> r=300 covers B=[1000,1560]^2
+            // completely (distance cover passes), while [1300,1560]x[1300,1560]
+            // is empty on m1 (piece containment rejects m1, accepts m2).
             shape("via1", rect(1000, 1000, 1260, 1260), "a"),
             shape("via1", rect(1300, 1000, 1560, 1260), "a"),
             shape("via1", rect(1000, 1300, 1260, 1560), "a"),
@@ -304,7 +310,7 @@ fn l_shapes_are_rejected_by_guard1_and_guard4() {
     assert_eq!(b2.planned_cuts.len(), 1);
     assert!(
         !b2.planned_cuts[0].footprinted_below,
-        "m1 notch inside B must fail Guard 1"
+        "m1 notch inside B must fail piece containment"
     );
     assert!(
         b2.planned_cuts[0].footprinted_above,
@@ -314,10 +320,11 @@ fn l_shapes_are_rejected_by_guard1_and_guard4() {
 
 /// Staggered corner-to-corner `via1`/`via2` landing on `m2` (preamplifier `vss`
 /// `m2` style): `via1` and `via2` bounding boxes overlap on `m2` even though
-/// their individual cuts are disjoint, so Guard 2 symmetrically rejects BOTH on
-/// `m2` while `m1` and `m3` stay unaffected (and no zero-ohm short occurs on `m2`).
+/// their individual cuts are disjoint, so symmetric obstacle disjointness
+/// rejects BOTH on `m2` while `m1` and `m3` stay unaffected (and no zero-ohm
+/// short occurs on `m2`).
 #[test]
-fn staggered_via1_via2_corner_landing_is_symmetrically_rejected_by_guard2() {
+fn staggered_via1_via2_corner_landing_is_symmetrically_rejected() {
     let make_cell = |via2_first: bool| {
         let mut shapes = vec![
             shape("m1", rect(0, 0, 2000, 2000), "a"),
@@ -358,12 +365,12 @@ fn staggered_via1_via2_corner_landing_is_symmetrically_rejected_by_guard2() {
             if p.cut_layer == "via1" {
                 assert!(
                     !p.footprinted_above,
-                    "via1 on m2 must be rejected by Guard 2"
+                    "via1 on m2 must be rejected by obstacle disjointness"
                 );
             } else {
                 assert!(
                     !p.footprinted_below,
-                    "via2 on m2 must be rejected by Guard 2"
+                    "via2 on m2 must be rejected by obstacle disjointness"
                 );
             }
         }
@@ -436,9 +443,10 @@ fn overlapping_candidate_footprints_reject_symmetrically_independent_of_order() 
     }
 }
 
-/// Guard 2 rejects a footprint overlapping an unattached raw cut (a cut missing
-/// metal on the other side, still projected by `joining(L)`) and also rejects
-/// a footprint overlapping a cut attached to a different `below_layer`.
+/// Obstacle disjointness rejects a footprint overlapping an unattached raw cut
+/// (a cut missing metal on the other side, still projected by `joining(L)`) and
+/// also rejects a footprint overlapping a cut attached to a different
+/// `below_layer`.
 #[test]
 fn unattached_and_other_below_raw_cut_obstacles_reject_footprint() {
     // Case A: unattached raw via2 sitting inside via1's B on m2 (no m3 drawn!).
@@ -531,9 +539,10 @@ fn unattached_and_other_below_raw_cut_obstacles_reject_footprint() {
     );
 }
 
-/// Guard 3(a) rejects a footprint when a pin exit lies on the closed `f64`
-/// boundary of `B` (edge or corner) or when coordinates reach `>= 2^52 nm`, and
-/// `exact_union_area_u128` handles extreme `i64` coordinates without overflow.
+/// Pin-exit exclusion rejects a footprint when a pin exit lies on the closed
+/// `f64` boundary of `B` (edge or corner) or when coordinates reach
+/// `>= 2^52 nm`, and `exact_union_area_u128` handles extreme `i64` coordinates
+/// without overflow.
 #[test]
 fn closed_f64_pin_boundary_and_near_f64_limit_reject_footprinting() {
     // Pin exit strictly on the right boundary edge of B = [1000, 1780]^2: (1780, 1390).
@@ -595,7 +604,7 @@ fn closed_f64_pin_boundary_and_near_f64_limit_reject_footprinting() {
     assert!(!b2.planned_cuts[0].footprinted_below);
     assert!(!b2.planned_cuts[0].footprinted_above);
 
-    // Exact u128 union area and Guard 4 work without overflow even at i64 extremes.
+    // Exact u128 union area and distance cover work without overflow even at i64 extremes.
     let huge = rect(i64::MIN, i64::MIN, i64::MAX, i64::MAX);
     assert_eq!(exact_union_area_u128(&[huge]), huge.wide_area());
     let left_half = rect(i64::MIN, i64::MIN, 0, i64::MAX);
@@ -604,18 +613,18 @@ fn closed_f64_pin_boundary_and_near_f64_limit_reject_footprinting() {
         exact_union_area_u128(&[left_half, right_half]),
         huge.wide_area()
     );
-    // Widened i128 growth in Guard 4 does not overflow near i64::MIN / i64::MAX.
+    // Widened i128 growth in distance_cover does not overflow near i64::MIN / i64::MAX.
     let c0 = rect(i64::MIN, 0, i64::MIN + 100, 100);
     let c1 = rect(i64::MIN + 200, 0, i64::MIN + 300, 100);
     let b_ext = c0.union(&c1);
-    assert!(guard4_distance_cover(b_ext, &[c0, c1], 100));
-    assert!(!guard4_distance_cover(b_ext, &[c0, c1], 98));
+    assert!(distance_cover(b_ext, &[c0, c1], 100));
+    assert!(!distance_cover(b_ext, &[c0, c1], 98));
 }
 
-/// Sol's `(7,7)+(9,10)` pin-partition regression: footprinting `A` merges the
-/// two pin exits into one cell in `M_fp` while `M_raw` keeps them separate, so
-/// Guard 3(b) rejects footprinting on `m1` and preserves the exact `M_raw`
-/// terminal partition.
+/// Pin-partition merge regression for `(7,7)+(9,10)`: footprinting `A` merges
+/// the two pin exits into one cell in `M_fp` while `M_raw` keeps them separate,
+/// so terminal-partition verification rejects footprinting on `m1` and
+/// preserves the exact `M_raw` terminal partition.
 #[test]
 fn pin_partition_7_7_and_9_10_rejects_footprinting_on_merge() {
     let cuts = [
@@ -634,10 +643,13 @@ fn pin_partition_7_7_and_9_10_rejects_footprinting_on_merge() {
     let pi_raw = brute_force_mesh_partition(&m_raw, &pins_xy, &[cuts.to_vec()]);
     let pi_fp = brute_force_mesh_partition(&m_fp, &pins_xy, &[vec![bound]]);
     assert_ne!(
-        pi_raw[0], pi_raw[1],
+        pi_raw.roots[0], pi_raw.roots[1],
         "M_raw must keep (7,7) and (9,10) separate"
     );
-    assert_eq!(pi_fp[0], pi_fp[1], "M_fp merges (7,7) and (9,10)");
+    assert_eq!(
+        pi_fp.roots[0], pi_fp.roots[1],
+        "M_fp merges (7,7) and (9,10)"
+    );
 
     let mut shapes = vec![shape("m1", piece[0], "a"), shape("m2", piece[0], "a")];
     for c in cuts {
@@ -657,7 +669,7 @@ fn pin_partition_7_7_and_9_10_rejects_footprinting_on_merge() {
     let b = build_builder(&cell, &rules, &region_of, &implants, MESH_SIZE, MESH_ASPECT);
     assert!(
         !b.planned_cuts[0].footprinted_below,
-        "Guard 3(b) must reject footprinting on m1 for (7,7)+(9,10)"
+        "terminal-partition verification must reject footprinting on m1 for (7,7)+(9,10)"
     );
     assert!(
         b.planned_cuts[0].footprinted_above,
@@ -670,9 +682,9 @@ fn pin_partition_7_7_and_9_10_rejects_footprinting_on_merge() {
     );
 }
 
-/// Sol's `(8,7)+(8,13)` pin-partition regression: footprinting `A` merges the
-/// vertically aligned pin exits in `M_fp` while `M_raw` separates them, so
-/// Guard 3(b) rejects footprinting on `m1`.
+/// Pin-partition merge regression for `(8,7)+(8,13)`: footprinting `A` merges
+/// the vertically aligned pin exits in `M_fp` while `M_raw` separates them, so
+/// terminal-partition verification rejects footprinting on `m1`.
 #[test]
 fn pin_partition_8_7_and_8_13_rejects_footprinting_on_merge() {
     let cuts = [
@@ -690,10 +702,13 @@ fn pin_partition_8_7_and_8_13_rejects_footprinting_on_merge() {
     let pi_raw = brute_force_mesh_partition(&m_raw, &pins_xy, &[cuts.to_vec()]);
     let pi_fp = brute_force_mesh_partition(&m_fp, &pins_xy, &[vec![bound]]);
     assert_ne!(
-        pi_raw[0], pi_raw[1],
+        pi_raw.roots[0], pi_raw.roots[1],
         "M_raw must keep (8,7) and (8,13) separate"
     );
-    assert_eq!(pi_fp[0], pi_fp[1], "M_fp merges (8,7) and (8,13)");
+    assert_eq!(
+        pi_fp.roots[0], pi_fp.roots[1],
+        "M_fp merges (8,7) and (8,13)"
+    );
 
     let mut shapes = vec![shape("m1", piece[0], "a"), shape("m2", piece[0], "a")];
     for c in cuts {
@@ -717,9 +732,10 @@ fn pin_partition_8_7_and_8_13_rejects_footprinting_on_merge() {
     assert_ne!(built[0].pins[0][0].nodes, built[0].pins[1][0].nodes);
 }
 
-/// Sol's `4000x4000` aspect-subdivision MERGE `(1400,2820)+(1600,2820)` and
-/// SPLIT `(1300,2820)+(1350,2820)+(1400,2820)` regressions: Guard 3(b) enforces
-/// bidirectional equality `Π_fp == Π_raw` (zero new merges AND zero splits).
+/// Aspect-subdivision MERGE `(1400,2820)+(1600,2820)` and SPLIT
+/// `(1300,2820)+(1350,2820)+(1400,2820)` regressions on `4000x4000`:
+/// terminal-partition verification enforces bidirectional equality
+/// `Π_fp == Π_raw` (zero new merges AND zero splits).
 #[test]
 fn subdivision_merge_and_split_4000x4000_reject_footprinting() {
     let piece = [rect(0, 0, 4000, 4000)];
@@ -745,11 +761,11 @@ fn subdivision_merge_and_split_4000x4000_reject_footprinting() {
         brute_force_mesh_partition(&m_raw, &merge_pins, &[array_cuts.to_vec(), vec![band_cut]]);
     let pi_fp_m = brute_force_mesh_partition(&m_fp, &merge_pins, &[vec![bound], vec![band_cut]]);
     assert_ne!(
-        pi_raw_m[0], pi_raw_m[1],
+        pi_raw_m.roots[0], pi_raw_m.roots[1],
         "M_raw keeps 1400 and 1600 separate"
     );
     assert_eq!(
-        pi_fp_m[0], pi_fp_m[1],
+        pi_fp_m.roots[0], pi_fp_m.roots[1],
         "M_fp merges 1400 and 1600 via aspect split"
     );
 
@@ -758,9 +774,18 @@ fn subdivision_merge_and_split_4000x4000_reject_footprinting() {
     let pi_raw_s =
         brute_force_mesh_partition(&m_raw, &split_pins, &[array_cuts.to_vec(), vec![band_cut]]);
     let pi_fp_s = brute_force_mesh_partition(&m_fp, &split_pins, &[vec![bound], vec![band_cut]]);
-    assert_eq!(pi_raw_s[0], pi_raw_s[1], "M_raw merges 1300 and 1350");
-    assert_eq!(pi_raw_s[1], pi_raw_s[2], "M_raw merges 1350 and 1400");
-    assert_ne!(pi_fp_s[0], pi_fp_s[1], "M_fp splits 1300 from 1350/1400");
+    assert_eq!(
+        pi_raw_s.roots[0], pi_raw_s.roots[1],
+        "M_raw merges 1300 and 1350"
+    );
+    assert_eq!(
+        pi_raw_s.roots[1], pi_raw_s.roots[2],
+        "M_raw merges 1350 and 1400"
+    );
+    assert_ne!(
+        pi_fp_s.roots[0], pi_fp_s.roots[1],
+        "M_fp splits 1300 from 1350/1400"
+    );
 
     let rules = base_rules(2000, 2000, 100);
     let implants = Index::default();
@@ -864,7 +889,7 @@ fn multi_array_y_band_projection_is_caught_by_combined_check() {
         &[vec![b1], a2.to_vec(), vec![band_cut]],
     );
     assert_ne!(
-        pi_only_a1[0], pi_only_a1[1],
+        pi_only_a1.roots[0], pi_only_a1.roots[1],
         "footprinting a1 alone preserves separation"
     );
 
@@ -873,7 +898,10 @@ fn multi_array_y_band_projection_is_caught_by_combined_check() {
     let m_both = meshed(&piece, 2000.0, 3.0, &both_fp, MOST_CELLS).expect("both");
     let pi_both =
         brute_force_mesh_partition(&m_both, &pins_xy, &[vec![b1], vec![b2], vec![band_cut]]);
-    assert_eq!(pi_both[0], pi_both[1], "combined footprinting merges pins");
+    assert_eq!(
+        pi_both.roots[0], pi_both.roots[1],
+        "combined footprinting merges pins"
+    );
 
     // End-to-end: Builder must reject footprinting BOTH on m1 (and preserve separation).
     let mut shapes = vec![
@@ -904,7 +932,7 @@ fn multi_array_y_band_projection_is_caught_by_combined_check() {
     assert_eq!(compact.len(), 2);
     assert!(
         compact.iter().all(|p| !p.footprinted_below),
-        "combined Guard 3(b) must reject both arrays on m1"
+        "combined terminal-partition verification must reject both arrays on m1"
     );
     assert!(
         compact.iter().all(|p| p.footprinted_above),
@@ -1061,12 +1089,12 @@ fn local_1d_partition_matches_brute_force_mesh_oracle_and_handles_most_lines() {
 }
 
 /// `CellBudgets` no-double-charge test when `M_fp` is built and then rejected by
-/// Guard 3(b), falling back to `M_raw`:
+/// terminal-partition verification, falling back to `M_raw`:
 /// - `net_cells == total_cells == c_raw` (strictly `< c_fp + c_raw`) MUST SUCCEED
 /// - `net_cells == c_raw - 1` MUST REFUSE before allocating `M_raw`'s cells
 /// - `net_cells == c_fp - 1` MUST REFUSE before allocating `M_fp`'s cells.
 #[test]
-fn cell_budgets_do_not_double_charge_on_guard3b_fallback() {
+fn cell_budgets_do_not_double_charge_on_partition_fallback() {
     // Use the `(7,7)+(9,10)` merge case on m1 ONLY (make m2 a small single-cell
     // strap? No, m2 must cover B=[0,4]x[0,12]; set min_width_nm("m2")=20 so m2 is
     // 1x1 = 1 cell, keeping the math completely crisp!).
@@ -1229,11 +1257,11 @@ fn many_filled_via_arrays_on_bus_collapse_fast_and_preserve_cuts() {
     assert!(!m2_mesh.ys.contains(&1520.0));
 }
 
-/// Guard 3(b) tracks transitive pin-cut equivalence through an un-footprinted
-/// cut touching a pin exit, rejecting footprinting when a second pin would merge
-/// into that cut's root.
+/// Terminal-partition verification tracks transitive pin-cut equivalence
+/// through an un-footprinted cut touching a pin exit, rejecting footprinting
+/// when a second pin would merge into that cut's root.
 #[test]
-fn guard3b_preserves_pin_cut_transitive_equivalence() {
+fn terminal_partition_preserves_pin_cut_transitive_equivalence() {
     let piece = [rect(0, 0, 4000, 4000)];
     let array_cuts = [
         rect(1000, 0, 1450, 450),
@@ -1278,5 +1306,211 @@ fn guard3b_preserves_pin_cut_transitive_equivalence() {
         built[0].pins[0][0].nodes,
         vec![singleton_m1_node],
         "p1 must remain distinct from singleton cut's m1 node"
+    );
+}
+
+/// Terminal-partition verification must compare terminal presence in addition
+/// to equivalence roots so a footprint that rounds a pin exit's sub-cell right
+/// edge below the exit coordinate (turning a present exit into an empty
+/// `Mesh::at` result) is rejected instead of matching a singleton root.
+#[test]
+fn terminal_partition_rejects_footprint_that_drops_pin_exit_via_subcell_rounding() {
+    let piece = [
+        rect(-19, -20, 0, -1),
+        rect(-19, -1, 0, 0),
+        rect(-19, 0, 0, 1),
+    ];
+    let cuts: Vec<Rect> = (-19..=-1)
+        .step_by(2)
+        .map(|x| rect(x, -11, x + 1, -10))
+        .collect();
+    assert_eq!(cuts.len(), 10);
+    let bound = Rect::bounding(cuts.iter().copied()).expect("bound");
+    let pin_rect = rect(-9, -1, 1, 1);
+    let pins_xy: Vec<(f64, f64)> = crate::pin_exits(&pin_rect)
+        .into_iter()
+        .map(|(pt, _, _)| pt)
+        .collect();
+    // Right exit is at (0.0, 0.0).
+    let right_idx = pins_xy
+        .iter()
+        .position(|&(x, y)| x == 0.0 && y == 0.0)
+        .expect("right exit at (0, 0)");
+
+    // Mesh oracle parity: M_raw holds (0, 0), M_fp drops it while all roots stay singletons!
+    let m_raw = meshed(&piece, 7.0, 3.0, &cuts, MOST_CELLS).expect("raw mesh");
+    let m_fp = meshed(&piece, 7.0, 3.0, &[bound], MOST_CELLS).expect("fp mesh");
+    let oracle_raw = brute_force_mesh_partition(&m_raw, &pins_xy, std::slice::from_ref(&cuts));
+    let oracle_fp = brute_force_mesh_partition(&m_fp, &pins_xy, &[vec![bound]]);
+    let local_raw = partition_1d_for_test(
+        &piece,
+        &pins_xy,
+        std::slice::from_ref(&cuts),
+        &cuts,
+        7.0,
+        3.0,
+    )
+    .expect("raw 1d");
+    let local_fp =
+        partition_1d_for_test(&piece, &pins_xy, &[vec![bound]], &[bound], 7.0, 3.0).expect("fp 1d");
+    assert_eq!(local_raw, oracle_raw, "1D raw matches full mesh oracle");
+    assert_eq!(local_fp, oracle_fp, "1D fp matches full mesh oracle");
+    assert_eq!(
+        local_raw.roots, local_fp.roots,
+        "all roots stay identical singletons"
+    );
+    assert!(
+        local_raw.present[right_idx],
+        "M_raw holds right exit (0, 0)"
+    );
+    assert!(
+        !local_fp.present[right_idx],
+        "M_fp drops right exit (0, 0) via sub-cell rounding"
+    );
+    assert_ne!(
+        local_fp, local_raw,
+        "TerminalPartition inequality catches the dropped exit"
+    );
+
+    // End-to-end: terminal-partition verification rejects footprinting on m1 so
+    // `Builder::pin` succeeds.
+    let mut shapes: Vec<Shape> = piece
+        .iter()
+        .map(|&r| shape("m1", r, "a"))
+        .chain(std::iter::once(shape("m2", rect(-19, -20, 0, 1), "a")))
+        .collect();
+    for &c in &cuts {
+        shapes.push(shape("via1", c, "a"));
+    }
+    let test_cell = Cell {
+        shapes,
+        pins: vec![Pin {
+            net: "a".into(),
+            layer: "m1".into(),
+            rect: pin_rect,
+        }],
+        faces: Vec::new(),
+    };
+    let rules = base_rules(1, 1, 1);
+    let region_of = regions(&test_cell.shapes);
+    let implants = Index::default();
+    let builder = build_builder(&test_cell, &rules, &region_of, &implants, 7.0, 3.0);
+    assert_eq!(builder.planned_cuts.len(), 1);
+    assert!(
+        !builder.planned_cuts[0].footprinted_below,
+        "terminal-partition verification must reject footprinting on m1 when it drops a pin exit"
+    );
+    assert!(
+        builder.planned_cuts[0].footprinted_above,
+        "m2 has no pins and still footprints the 10-cut array"
+    );
+    let built = networks(&test_cell, &rules, 7.0, 3.0, None)
+        .expect("networks must succeed without dropping the pin exit");
+    assert_eq!(built[0].pins.len(), 1);
+}
+
+/// Bounded overlap processing before meshing:
+/// 1. Deduplicating piece-cut overlaps during collection avoids `S * C` bloat
+///    when many overlapping metal shapes cover many cuts (both with and without
+///    candidate compact arrays).
+/// 2. `partition_on_grid` prunes same-terminal stacked cuts via `uniform_tag`
+///    and conservatively returns `None` (triggering raw fallback) when its step
+///    budget is exhausted.
+#[test]
+fn overlap_collection_and_partition_verifier_stay_bounded() {
+    // 1. S = 150 overlapping metal shapes covering C = 150 cuts:
+    //    (a) no candidate arrays (singletons spaced > gap)
+    let mut shapes_no_cand = Vec::new();
+    for i in 0..150i64 {
+        shapes_no_cand.push(shape("m1", rect(i, 0, 100_000 + i, 2000), "a"));
+    }
+    shapes_no_cand.push(shape("m2", rect(0, 0, 100_200, 2000), "a"));
+    for c in 0..150i64 {
+        let x0 = 200 + c * 600;
+        shapes_no_cand.push(shape("via1", rect(x0, 500, x0 + 100, 600), "a"));
+    }
+    let cell_no_cand = Cell {
+        shapes: shapes_no_cand,
+        pins: Vec::new(),
+        faces: Vec::new(),
+    };
+    let rules = base_rules(1000, 1000, 100);
+    let built_no_cand = networks(&cell_no_cand, &rules, MESH_SIZE, MESH_ASPECT, None)
+        .expect("stacked shapes without candidates");
+    assert_eq!(built_no_cand[0].cuts.len(), 150);
+
+    //    (b) with a candidate compact array alongside unfootprinted cuts
+    let mut shapes_with_cand = cell_no_cand.shapes.clone();
+    for cx in [0i64, 150] {
+        for cy in [1200i64, 1350] {
+            shapes_with_cand.push(shape("via1", rect(500 + cx, cy, 600 + cx, cy + 100), "a"));
+        }
+    }
+    let cell_with_cand = Cell {
+        shapes: shapes_with_cand,
+        pins: Vec::new(),
+        faces: Vec::new(),
+    };
+    let built_with_cand = networks(&cell_with_cand, &rules, MESH_SIZE, MESH_ASPECT, None)
+        .expect("stacked shapes with candidate");
+    assert_eq!(built_with_cand[0].cuts.len(), 151);
+
+    // 2. Partition verifier: 1,000 stacked cuts of a single terminal prune via
+    //    `uniform_tag` in O(M log M) instead of O(M^2), and a tiny step budget
+    //    returns `None` cleanly for conservative raw fallback.
+    let piece = [rect(0, 0, 2000, 2000)];
+    let stacked: Vec<Rect> = (0..1000i64)
+        .map(|i| rect(100, 100, 500 + (i % 7), 500 + (i % 5)))
+        .collect();
+    let second = vec![rect(1200, 1200, 1400, 1400)];
+    let mut grid_cuts = stacked.clone();
+    grid_cuts.extend_from_slice(&second);
+    let attached = vec![stacked, second];
+    let pins = [(200.0, 200.0), (1300.0, 1300.0)];
+
+    // With generous-but-subquadratic budget (50_000 << 1_000^2 = 1_000_000),
+    // uniform_tag pruning completes and produces exact pin-cut linkage!
+    let part =
+        partition_1d_with_budget_for_test(&piece, &pins, &attached, &grid_cuts, 500.0, 3.0, 50_000)
+            .expect("uniform_tag pruning keeps 1,000 stacked cuts well under 50,000 steps");
+    assert_eq!(part.present, vec![true, true, true, true]);
+    assert_eq!(part.roots[0], part.roots[2], "pin 0 joins stacked array 0");
+    assert_eq!(part.roots[1], part.roots[3], "pin 1 joins array 1");
+    assert_ne!(
+        part.roots[0], part.roots[1],
+        "the two terminals stay disjoint"
+    );
+
+    // Exhausting step_budget returns `None` cleanly so verification falls back.
+    assert!(
+        partition_1d_with_budget_for_test(&piece, &pins, &attached, &grid_cuts, 500.0, 3.0, 50)
+            .is_none(),
+        "exhausted step budget must conservatively return None"
+    );
+}
+
+/// When speculative `M_fp` preparation fails (for example dividing a 3 nm
+/// footprint interval by `1e-308` -> `Overflow`), `mesh_layer` must fall back
+/// to raw meshing so the returned error describes the raw attempt (`MOST_LINES`
+/// `MemoryError`, not `Overflow`).
+#[test]
+fn speculative_footprint_prepare_error_falls_back_to_raw_diagnostic() {
+    let sq = rect(0, 0, 3, 3);
+    let test_cell = Cell {
+        shapes: vec![
+            shape("m1", sq, "a"),
+            shape("m2", sq, "a"),
+            shape("via1", rect(0, 0, 1, 3), "a"),
+            shape("via1", rect(2, 0, 3, 3), "a"),
+        ],
+        pins: Vec::new(),
+        faces: Vec::new(),
+    };
+    let rules = base_rules(1, 1, 1);
+    let err =
+        networks(&test_cell, &rules, 1e-308, 3.0, None).expect_err("must refuse 1e-308 cell size");
+    assert!(
+        matches!(err, Raised::Memory(ref msg) if msg.contains("grid lines")),
+        "expected raw MOST_LINES MemoryError, not speculative M_fp Overflow; got {err:?}"
     );
 }
