@@ -461,6 +461,12 @@ pub type Failures = BTreeMap<(String, String), String>;
 pub struct Keyed {
     pub keys: BTreeMap<(String, String), SweepKey>,
     pub pdk: Option<SweepPdk>,
+    /// Of a reader of a build's events, the sweep's variants' prefix's
+    /// path in the output tree but the variant's, and the process,
+    /// `<package>/<sweep>_` and `<pdk>` (`Keyed::of_sweep`), by which it
+    /// makes a variant's runs' reports' paths of the PDK's entry's
+    /// (`SweepRun.stem`), or of another variant's.
+    pub prefix: Option<(String, String)>,
 }
 
 /// The check of a variant's entry of the runs of its sign-off reports that
@@ -504,34 +510,84 @@ impl Keyed {
         Ok(keyed)
     }
 
-    /// The runs that `check`'s entry of `variant` builds: as its own file
-    /// names them, with their reports' paths, and `true`; else as the PDK's
-    /// entry, or another variant's entry of the check, names them, which the
-    /// PDK's list gives each variant alike, and `false`; None where no file
-    /// names them.
-    fn runs(&self, variant: &str, check: &str) -> Option<(&[SweepRun], bool)> {
-        if let Some(found) = self.keys.get(&(variant.to_owned(), check.to_owned())) {
-            return Some((found.runs.as_slice(), true));
-        }
-        self.pdk
+    /// The prefix of a sweep's variants' paths, of its label as its
+    /// manifest names it (`@@//<package>:<sweep>`, or of another
+    /// repository, `@@<repository>//...`), and its process.
+    pub fn of_sweep(&mut self, sweep: &str, pdk: &str) {
+        let label = sweep.trim_start_matches('@');
+        let Some((repository, rest)) = label.split_once("//") else {
+            return;
+        };
+        let Some((package, name)) = rest.split_once(':') else {
+            return;
+        };
+        let root = if repository.is_empty() {
+            String::new()
+        } else {
+            format!("../{repository}/")
+        };
+        let base = if package.is_empty() {
+            format!("{root}{name}_")
+        } else {
+            format!("{root}{package}/{name}_")
+        };
+        self.prefix = Some((base, pdk.to_owned()));
+    }
+
+    /// The path of `variant`'s prefix, `<package>/<sweep>_<variant>_<pdk>`.
+    fn prefix_of(&self, variant: &str) -> Option<String> {
+        self.prefix
             .as_ref()
-            .and_then(|pdk| {
-                if check == OTHER_RUNS {
-                    Some(pdk.others.as_slice())
-                } else {
-                    pdk.keys
-                        .iter()
-                        .find(|found| found.key == check)
-                        .map(|found| found.runs.as_slice())
-                }
-            })
-            .or_else(|| {
-                self.keys
+            .map(|(base, pdk)| format!("{base}{variant}_{pdk}"))
+    }
+
+    /// The runs that `check`'s entry of `variant` builds, and whether each
+    /// names its report's path: as its own file names them; else as the
+    /// PDK's entry names them, which the PDK's list gives each variant alike,
+    /// each report's path of the variant's prefix and its stem; else as
+    /// another variant's entry of the check names them, each report's path
+    /// of its own made the variant's; None where no file names them.
+    fn runs(&self, variant: &str, check: &str) -> Option<(Vec<SweepRun>, bool)> {
+        if let Some(found) = self.keys.get(&(variant.to_owned(), check.to_owned())) {
+            return Some((found.runs.clone(), true));
+        }
+        let mine = self.prefix_of(variant);
+        if let Some(pdk) = &self.pdk {
+            let named = if check == OTHER_RUNS {
+                Some(pdk.others.as_slice())
+            } else {
+                pdk.keys
                     .iter()
-                    .find(|((_, found), _)| found == check)
-                    .map(|(_, found)| found.runs.as_slice())
-            })
-            .map(|runs| (runs, false))
+                    .find(|found| found.key == check)
+                    .map(|found| found.runs.as_slice())
+            };
+            if let Some(named) = named {
+                let mut runs = named.to_vec();
+                let mut paths = mine.is_some();
+                for run in &mut runs {
+                    match &mine {
+                        Some(mine) if !run.stem.is_empty() => {
+                            run.report = format!("{mine}{}", run.stem);
+                        }
+                        _ => paths = false,
+                    }
+                }
+                return Some((runs, paths));
+            }
+        }
+        let ((other, _), found) = self.keys.iter().find(|((_, found), _)| found == check)?;
+        let mut runs = found.runs.clone();
+        let theirs = self.prefix_of(other);
+        let mut paths = mine.is_some() && theirs.is_some();
+        for run in &mut runs {
+            match (&mine, &theirs) {
+                (Some(mine), Some(theirs)) if run.report.starts_with(theirs.as_str()) => {
+                    run.report = format!("{mine}{}", &run.report[theirs.len()..]);
+                }
+                _ => paths = false,
+            }
+        }
+        Some((runs, paths))
     }
 }
 
@@ -702,23 +758,18 @@ pub fn by_field(
                  field of the record it fills",
                 path.display()
             )),
-            Some((runs, own)) => {
-                let by_path = if own {
+            Some((runs, paths)) => {
+                let by_path = if paths {
                     runs.iter().find(|run| is_report(&path, &run.report))
                 } else {
                     None
                 };
-                match (by_path, runs) {
+                match (by_path, runs.as_slice()) {
                     (Some(run), _) | (None, [run]) => Ok(run.field.clone()),
                     (None, runs) => Err(format!(
-                        "its report {} is none that {} names of its {} runs, so the reader can't \
-                         tell which field of the record it fills",
+                        "its report {} is none that the sweep's files name of its {} runs, so the \
+                         reader can't tell which field of the record it fills",
                         path.display(),
-                        if own {
-                            "its entry's file"
-                        } else {
-                            "the sweep's other files"
-                        },
                         runs.len()
                     )),
                 }
@@ -742,7 +793,7 @@ pub fn by_field(
             add(&mut fields, (variant, check), said);
             continue;
         }
-        let Some((runs, own)) = keyed.runs(&variant, &check) else {
+        let Some((runs, paths)) = keyed.runs(&variant, &check) else {
             add(&mut named, (variant, entries_name(&[&check])), said);
             continue;
         };
@@ -771,16 +822,20 @@ pub fn by_field(
             }
         };
 
-        // Which runs failed: of its own file, which names each run's report
-        // by its path, exactly those whose reports aren't among the files
-        // that the entry built, whatever failed action the build names;
-        // where every report built, none, as the failure is the entry's
-        // own, as a file that it can't read. Without its own file, which
-        // runs failed can't be told: of one run, that run; of several, the
-        // runs together, never a field.
-        if !own {
-            match runs {
-                [run] => add_to(&mut fields, &mut named, run, said),
+        // Which runs failed: of the files that name each run's report by
+        // its path, its own or the PDK's entry's, exactly those whose
+        // reports aren't among the files that the entry built, whatever
+        // failed action the build names; where every report built, none, as
+        // the failure is the entry's own. Where no file names the reports'
+        // paths: of one run, that run, where no report of the entry built; of
+        // several, the runs together, never a field.
+        let built_paths = built
+            .get(&(variant.clone(), check.clone()))
+            .unwrap_or(&none);
+        if !paths {
+            match runs.as_slice() {
+                [run] if built_paths.is_empty() => add_to(&mut fields, &mut named, run, said),
+                [_] => add(&mut named, (variant.clone(), entries_name(&[&check])), said),
                 runs => {
                     let runs: Vec<&SweepRun> = runs.iter().collect();
                     add(&mut named, (variant.clone(), runs_name(&runs)), said);
@@ -788,12 +843,9 @@ pub fn by_field(
             }
             continue;
         }
-        let paths = built
-            .get(&(variant.clone(), check.clone()))
-            .unwrap_or(&none);
         let failed: Vec<&SweepRun> = runs
             .iter()
-            .filter(|run| !paths.iter().any(|path| is_report(path, &run.report)))
+            .filter(|run| !built_paths.iter().any(|path| is_report(path, &run.report)))
             .collect();
         if failed.is_empty() {
             add(&mut named, (variant.clone(), entries_name(&[&check])), said);
@@ -845,6 +897,35 @@ pub fn by_field(
         reports: placed,
         failures: joined(fields),
         named: joined(named),
+    }
+}
+
+/// Each diagnostic of a variant's entry's own file, its file of its runs,
+/// which can't be read or isn't the build's (`events::Read::diagnostics`),
+/// in its `check_errors` by the entry (`entry of ...`), beside any failure
+/// named so: never a run's failure, as its reports stand, placed by the
+/// PDK's entry's names of their runs.
+pub fn name_diagnostics(
+    report: &mut SweepReport,
+    diagnostics: &BTreeMap<(String, String), String>,
+) {
+    for ((name, check), words) in diagnostics {
+        if let Some(variant) = report
+            .variants
+            .iter_mut()
+            .find(|variant| variant.name == *name)
+        {
+            let found = variant
+                .check_errors
+                .entry(entries_name(&[check]))
+                .or_default();
+            if found.is_empty() {
+                found.clone_from(words);
+            } else if !found.contains(words.as_str()) {
+                found.push('\n');
+                found.push_str(words);
+            }
+        }
     }
 }
 

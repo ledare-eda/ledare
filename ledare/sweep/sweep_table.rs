@@ -427,6 +427,8 @@ pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
     let mut variants = args.variants.clone();
     let mut failures = BTreeMap::new();
     let mut causes = BTreeMap::new();
+    let mut diagnostics = BTreeMap::new();
+    let mut sweep = None;
     let mut errors = BTreeMap::new();
     let mut digests = BTreeMap::new();
     let mut estimate_paths: Vec<PathBuf> = args
@@ -460,6 +462,8 @@ pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
         entries.extend(found.entries);
         failures = found.failures;
         causes = found.causes;
+        diagnostics = found.diagnostics;
+        sweep = Some((manifest.sweep.clone(), manifest.pdk.clone()));
         errors = found.errors;
         digests = found.digests;
         // The sweep's own estimates' and its PDK's entries' failures, apart
@@ -499,7 +503,10 @@ pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
             variant_reports.push((variant, check, path));
         }
     }
-    let keyed = record::Keyed::read(&entries)?;
+    let mut keyed = record::Keyed::read(&entries)?;
+    if let Some((label, pdk)) = &sweep {
+        keyed.of_sweep(label, pdk);
+    }
     let placed = record::by_field(variant_reports, failures, &causes, &keyed);
     let children = args
         .children
@@ -530,6 +537,7 @@ pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
         &digests,
     )?;
     record::name_failures(&mut report, &placed.named);
+    record::name_diagnostics(&mut report, &diagnostics);
     record::carry_statuses(&mut report, &keyed, &args.pdk);
     record::name_targets(&mut report, &args.targets)?;
     report.estimates_error = estimates_error;

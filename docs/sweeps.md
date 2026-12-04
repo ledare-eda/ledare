@@ -258,6 +258,11 @@ names each report by its local path, which the reader reads, rather than by its
 remote URI (`bytestream://...`); the reports are top-level outputs, which Bazel
 downloads by default (`--remote_download_outputs=toplevel`). The reader names a
 report that it can't read, in its column, never leaving it out without a word.
+It holds each sign-off report, and each variant's parameters, to the digest that
+the build's events record of it, by SHA-256 (Bazel's default), SHA-384 or
+SHA-512; of a build with another `--digest_function`, as BLAKE3, it can't verify
+them, and names each as its entry's failure, never taking a file by its length
+alone.
 
 Bazel schedules the work: `--jobs` bounds it, as for any build, and a variant
 runs its actions as the block's do, one CPU each. A variant takes about as long

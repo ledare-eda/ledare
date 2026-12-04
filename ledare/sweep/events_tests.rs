@@ -767,16 +767,18 @@ fn a_parameters_file_is_the_builds() {
     assert_eq!(found.errors, BTreeMap::new());
 }
 
-/// Of a build whose digest function isn't SHA-256, as BLAKE3, which the
-/// options' event names, a parameters' file is held to its length alone,
-/// and the record takes the SHA-256 of its bytes: `a`'s, intact, under a
-/// digest that no SHA-256 of it is; `b`'s, replaced by one of another
-/// length, refused.
+/// Of a build whose digest function is none that the reader computes, as
+/// BLAKE3, which the options' event names, a file is never taken by its
+/// length alone: `a`'s parameters, intact, and `c`'s, replaced by one of the
+/// same size, can't be verified, which is each entry's failure, no digest
+/// in the record; `b`'s, replaced by one of another length, isn't the
+/// build's.
 #[test]
 fn a_parameters_file_of_another_digest_function() {
     let directory = Directory::new();
     let a = directory.write("s_a_gf180mcuD_parameters.binpb", b"a-params");
     let b = directory.write("s_b_gf180mcuD_parameters.binpb", b"b-params, later");
+    let c = directory.write("s_c_gf180mcuD_parameters.binpb", b"c-PARAMS");
     let blake3 = "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262";
     let written = [
         json!({
@@ -790,6 +792,8 @@ fn a_parameters_file_of_another_digest_function() {
         built("//p:s_a_parameters_entry", "0"),
         named_with("1", &[(&b, Some(blake3), Some("8"))]),
         built("//p:s_b_parameters_entry", "1"),
+        named_with("2", &[(&c, Some(blake3), Some("8"))]),
+        built("//p:s_c_parameters_entry", "2"),
     ];
     let lines: String = written
         .iter()
@@ -797,23 +801,103 @@ fn a_parameters_file_of_another_digest_function() {
         .collect();
     let path = directory.write("events.json", lines.as_bytes());
     let found = read(&path, &manifest_with_parameters()).expect("the event file reads");
-    assert_eq!(found.reports, vec![report("a", "parameters", &a)]);
-    assert_eq!(
-        found.digests,
-        BTreeMap::from([(a.clone(), crate::record::sha256_hex(b"a-params"))])
-    );
+    assert_eq!(found.reports, Vec::new());
+    assert_eq!(found.digests, BTreeMap::new());
+    let unverified = |variant: &str, path: &Path| {
+        format!(
+            "//p:s_{variant}_parameters_entry built, but the reader can't read it: its file \
+             s_{variant}_gf180mcuD_parameters.binpb at {} can't be verified: the build's digest \
+             function, blake3, is none that the reader computes (SHA-256, SHA-384, SHA-512): \
+             build the sweep with --digest_function=sha256",
+            path.display()
+        )
+    };
     assert_eq!(
         found.failures,
-        failures(&[(
-            ("b", "parameters"),
-            &format!(
-                "//p:s_b_parameters_entry built, but the reader can't read it: its file \
-                 s_b_gf180mcuD_parameters.binpb at {} isn't the one that the build wrote: 15 \
-                 bytes, not the build's 8; a later build may have replaced it: build the sweep \
-                 again",
-                b.display()
+        BTreeMap::from([
+            (
+                ("a".to_owned(), "parameters".to_owned()),
+                unverified("a", &a)
+            ),
+            (
+                ("b".to_owned(), "parameters".to_owned()),
+                format!(
+                    "//p:s_b_parameters_entry built, but the reader can't read it: its file \
+                     s_b_gf180mcuD_parameters.binpb at {} isn't the one that the build wrote: 15 \
+                     bytes, not the build's 8; a later build may have replaced it: build the \
+                     sweep again",
+                    b.display()
+                )
+            ),
+            (
+                ("c".to_owned(), "parameters".to_owned()),
+                unverified("c", &c)
+            ),
+        ])
+    );
+}
+
+/// Of a build whose digest function is one that the reader computes but
+/// SHA-256's, as SHA-512, a file is held to its digest by it: an intact
+/// report of an entry of the sign-off stands, and one replaced by another
+/// of the same size is its entry's failure.
+#[test]
+fn a_sign_off_report_of_another_digest_function() {
+    use sha2::Digest;
+    let directory = Directory::new();
+    let own = |variant: &str| {
+        directory.write(
+            &format!("s_{variant}_drc_entry.txtpb"),
+            format!(
+                "key: \"drc\"\nstatus: \"run\"\nruns {{ tool: \"drc_tool\" field: \"drc\" \
+                 keys: \"drc\" report: \"s_{variant}_gf180mcuD_drc_report.binpb\" }}\n"
             )
-        )])
+            .as_bytes(),
+        )
+    };
+    let hex = |bytes: &[u8]| -> String {
+        sha2::Sha512::digest(bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
+    };
+    let intact = directory.write("s_a_gf180mcuD_drc_report.binpb", b"drc-a");
+    let replaced = directory.write("s_b_gf180mcuD_drc_report.binpb", b"drc-B");
+    let (own_a, own_b) = (own("a"), own("b"));
+    let written = [
+        json!({
+            "id": {"optionsParsed": {}},
+            "optionsParsed": {"startupOptions": ["--digest_function=SHA512"]},
+        }),
+        named_with(
+            "0",
+            &[
+                (&own_a, Some(&hex(&std::fs::read(&own_a).unwrap())), None),
+                (&intact, Some(&hex(b"drc-a")), Some("5")),
+            ],
+        ),
+        built("//p:s_a_drc_entry", "0"),
+        named_with(
+            "1",
+            &[
+                (&own_b, Some(&hex(&std::fs::read(&own_b).unwrap())), None),
+                (&replaced, Some(&hex(b"drc-b")), Some("5")),
+            ],
+        ),
+        built("//p:s_b_drc_entry", "1"),
+    ];
+    let lines: String = written
+        .iter()
+        .map(|event| format!("{}\n", serde_json::to_string(event).unwrap()))
+        .collect();
+    let path = directory.write("events.json", lines.as_bytes());
+    let found = read(&path, &manifest()).expect("the event file reads");
+    assert_eq!(found.reports, vec![report("a", "drc", &intact)]);
+    assert!(
+        found.failures[&("b".to_owned(), "drc".to_owned())]
+            .contains("isn't the one that the build wrote: its sha512"),
+        "{:?}",
+        found.failures
     );
 }
 

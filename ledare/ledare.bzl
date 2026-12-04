@@ -6432,11 +6432,11 @@ def _sweep_key(key, status, title = "", reason = "", runs = [], reports = ""):
         if value
     })
 
-def _sweep_run(tool, field, keys, report = ""):
+def _sweep_run(tool, field, keys, report = "", stem = ""):
     """A `SweepRun`, as `proto.encode_text` takes it: its fields that are set."""
     return struct(**{
         name: value
-        for name, value in [("tool", tool), ("field", field), ("keys", keys), ("report", report)]
+        for name, value in [("tool", tool), ("field", field), ("keys", keys), ("report", report), ("stem", stem)]
         if value
     })
 
@@ -6569,7 +6569,7 @@ def _sweep_pdk_entry_impl(ctx):
             of_key[key] = group
 
     def run_of(group):
-        return _sweep_run(str(group.tool.label), group.family if group.legacy else "", group.keys)
+        return _sweep_run(str(group.tool.label), group.family if group.legacy else "", group.keys, stem = group.report)
 
     def said(key):
         entry = listed.entries.get(key)
@@ -11075,5 +11075,6 @@ rules_for_tests = struct(
     sweep = _sweep_with_stand_ins,
     sweep_key_entry = _sweep_key_entry_test,
     sweep_runs_entry = _sweep_runs_entry_test,
+    sweep_pdk_entry = _sweep_pdk_entry_test,
     swept_keys = _SWEPT_KEYS,
 )

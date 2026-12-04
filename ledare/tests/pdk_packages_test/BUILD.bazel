@@ -2626,6 +2626,30 @@ sweep_key_entry_projection_test(
     )
 ]
 
+# A sweep's entry of its PDK names each run's report's path after a variant's
+# prefix (`SweepRun.stem`), as the variant's sign-off reports write it, by
+# which the reader places a report whose entry's own file isn't the build's:
+# of `ordered_runs_pdk`, DRC's under today's name, `density`'s DRC run in its
+# own directory and the voltage tool's, as `ordered_runs_test` finds them of
+# `ordered_runs_sky130A_signoff_reports`, whose prefix is `ordered_runs_sky130A`.
+rules_for_tests.sweep_pdk_entry(
+    name = "ordered_runs_pdk_entry",
+    block = ":ordered_runs",
+    keys = rules_for_tests.swept_keys,
+    pdk = "sky130A",
+    tags = ["manual"],
+)
+
+sweep_key_entry_projection_test(
+    name = "ordered_runs_pdk_entry_test",
+    said = [
+        'stem: "_drc_report.binpb"',
+        'stem: "_signoff_reports/density/report.binpb"',
+        'stem: "_voltages_report.binpb"',
+    ],
+    target_under_test = ":ordered_runs_pdk_entry",
+)
+
 signoff_runs_test(
     name = "secondary_supply_runs_test",
     counts = {

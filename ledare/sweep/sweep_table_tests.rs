@@ -765,6 +765,7 @@ fn a_runs_failure_is_never_a_healthy_runs() {
             )
             .unwrap(),
         ),
+        prefix: None,
     };
     let placed = record::by_field(
         vec![("v".to_owned(), "voltages".to_owned(), signoff.clone())],
@@ -820,6 +821,7 @@ fn a_fieldless_runs_failure_is_no_fields() {
             ),
         ]),
         pdk: None,
+        prefix: None,
     };
     let placed = record::by_field(
         vec![("v".to_owned(), "_runs".to_owned(), voltages.clone())],
@@ -1058,6 +1060,7 @@ fn failed_runs_are_those_whose_reports_are_absent() {
             .unwrap(),
         )]),
         pdk: None,
+        prefix: None,
     };
     let em_path = directory.write(em, b"");
     let volts_path = directory.write(volts, b"");
@@ -1160,6 +1163,187 @@ fn failed_runs_are_those_whose_reports_are_absent() {
     }
 }
 
+/// A variant's entry's own file, its file of its runs, that isn't the
+/// build's is a diagnostic, never a run's failure: of `a`'s entry of
+/// `tap_distance`, which a later build with another title replaced, and
+/// `b`'s of `well_bias`, removed, the sign-off report, the build's, stands in
+/// `signoff`, placed by the PDK's entry's name of its run, no error in its
+/// column; of `c`'s entry of the other runs, of two runs, removed, each
+/// report stands in its run's field by its path of the PDK's entry's stem;
+/// and each entry is named under "Check errors" with why.
+#[test]
+fn a_variants_metadata_that_isnt_the_builds_is_a_diagnostic() {
+    let directory = Directory::new();
+    std::fs::create_dir_all(
+        directory
+            .path()
+            .join("p/s_c_gf180mcuD_signoff_reports/custom_geometry"),
+    )
+    .unwrap();
+    let configuration = json!({"id": "c0ffee"});
+    let mut manifest = SweepManifest {
+        sweep: "@@//p:s".to_owned(),
+        pdk: "gf180mcuD".to_owned(),
+        variants: vec!["a".to_owned(), "b".to_owned(), "c".to_owned()],
+        ..Default::default()
+    };
+    for (variant, check) in [
+        ("a", "tap_distance"),
+        ("b", "well_bias"),
+        ("c", "_runs"),
+        ("", "pdk"),
+    ] {
+        let name = if variant.is_empty() {
+            "s_pdk_entry".to_owned()
+        } else {
+            format!("s_{variant}+{check}_entry")
+        };
+        manifest.entries.push(SweepEntry {
+            label: format!("@@//p:{name}"),
+            variant: variant.to_owned(),
+            check: check.to_owned(),
+            ..Default::default()
+        });
+    }
+    let signoff_run = "runs { tool: \"signoff_tool\" field: \"signoff\" keys: \"tap_distance\" \
+                       keys: \"well_bias\" stem: \"_signoff_report.binpb\" }";
+    let pdk = directory.write(
+        "s_pdk_entry.txtpb",
+        format!(
+            "pdk: \"gf180mcuD\"\nblock: \"//b:block\"\n\
+             keys {{ key: \"tap_distance\" status: \"run\" {signoff_run} }}\n\
+             keys {{ key: \"well_bias\" status: \"run\" {signoff_run} }}\n\
+             others {{ tool: \"custom\" keys: \"custom_geometry\" \
+             stem: \"_signoff_reports/custom_geometry/report.binpb\" }}\n\
+             others {{ tool: \"greedy\" field: \"voltages\" keys: \"supply_voltage\" \
+             stem: \"_voltages_report.binpb\" }}\n"
+        )
+        .as_bytes(),
+    );
+    // `a`'s own file, which a later build with another title replaced.
+    let own_a = directory.write(
+        "s_a+tap_distance_entry.txtpb",
+        b"key: \"tap_distance\"\nstatus: \"run\"\ntitle: \"Another title\"\n",
+    );
+    let built_own = crate::record::sha256_hex(b"key: \"tap_distance\"\nstatus: \"run\"\n");
+    let own_b = directory.path().join("s_b+well_bias_entry.txtpb");
+    let own_c = directory.path().join("s_c+_runs_entry.txtpb");
+    let signoff_a = directory.write("p/s_a_gf180mcuD_signoff_report.binpb", b"");
+    let signoff_b = directory.write("p/s_b_gf180mcuD_signoff_report.binpb", b"");
+    let custom_c = directory.write(
+        "p/s_c_gf180mcuD_signoff_reports/custom_geometry/report.binpb",
+        b"",
+    );
+    let voltages_c = directory.write("p/s_c_gf180mcuD_voltages_report.binpb", b"");
+    let empty = crate::record::sha256_hex(b"");
+    let written = [
+        named_with_digests(
+            "0",
+            &[(&own_a, Some(&built_own)), (&signoff_a, Some(&empty))],
+        ),
+        json!({"id": {"targetCompleted": {"label": "//p:s_a+tap_distance_entry", "configuration": configuration}},
+               "completed": {"success": true, "outputGroup": [{"name": "default", "fileSets": [{"id": "0"}]}]}}),
+        named_with_digests("1", &[(&own_b, None), (&signoff_b, Some(&empty))]),
+        json!({"id": {"targetCompleted": {"label": "//p:s_b+well_bias_entry", "configuration": configuration}},
+               "completed": {"success": true, "outputGroup": [{"name": "default", "fileSets": [{"id": "1"}]}]}}),
+        named_with_digests(
+            "2",
+            &[
+                (&own_c, None),
+                (&custom_c, Some(&empty)),
+                (&voltages_c, Some(&empty)),
+            ],
+        ),
+        json!({"id": {"targetCompleted": {"label": "//p:s_c+_runs_entry", "configuration": configuration}},
+               "completed": {"success": true, "outputGroup": [{"name": "default", "fileSets": [{"id": "2"}]}]}}),
+        named_with_digests("3", &[(&pdk, None)]),
+        json!({"id": {"targetCompleted": {"label": "//p:s_pdk_entry", "configuration": configuration}},
+               "completed": {"success": true, "outputGroup": [{"name": "default", "fileSets": [{"id": "3"}]}]}}),
+    ];
+    let manifest_path = directory.write(
+        "s_manifest.txtpb",
+        record::text("ledare.SweepManifest", &manifest).as_bytes(),
+    );
+    let lines: String = written
+        .iter()
+        .map(|event| format!("{}\n", serde_json::to_string(event).unwrap()))
+        .collect();
+    let events = directory.write("events.json", lines.as_bytes());
+    let table = directory.path().join("s.txt");
+    let record_path = directory.path().join("s.txtpb");
+    run(
+        &arguments(&[
+            "--block=//b:block".to_owned(),
+            "--pdk=gf180mcuD".to_owned(),
+            "--pool-check=voltages|ledare.signoff.voltages.voltages_program|".to_owned(),
+            format!("--events={}", events.display()),
+            format!("--manifest={}", manifest_path.display()),
+            format!("--table={}", table.display()),
+            format!("--record={}", record_path.display()),
+        ]),
+        &mut Vec::new(),
+    )
+    .expect("it runs");
+    let found: SweepReport = record::parsed(
+        "ledare.SweepReport",
+        &std::fs::read_to_string(&record_path).unwrap(),
+        "record",
+    )
+    .unwrap();
+    for (name, check, words) in [
+        (
+            "a",
+            "entry of tap_distance",
+            "isn't the one that the build wrote",
+        ),
+        ("b", "entry of well_bias", "is no longer at"),
+    ] {
+        let found = variant(&found, name);
+        assert!(
+            found.signoff.is_set() && found.signoff.errors.is_empty(),
+            "{found:?}"
+        );
+        assert!(
+            found.check_errors[check].contains(words),
+            "{:?}",
+            found.check_errors
+        );
+        assert_eq!(found.check_errors.len(), 1, "{:?}", found.check_errors);
+    }
+    let c = variant(&found, "c");
+    assert!(c.voltages.is_set() && c.voltages.error.is_empty(), "{c:?}");
+    assert!(
+        c.check_errors["entry of other runs"].contains("is no longer at"),
+        "{:?}",
+        c.check_errors
+    );
+    assert_eq!(c.check_errors.len(), 1, "{:?}", c.check_errors);
+    let text = std::fs::read_to_string(&table).unwrap();
+    for line in text.lines().skip(1).take(3) {
+        let row = split(line);
+        assert!(!row[7].starts_with("error") && row[8] != "error", "{text}");
+    }
+}
+
+/// A named set of `files`, each with the digest that the event file records
+/// of it, or none.
+fn named_with_digests(named: &str, files: &[(&Path, Option<&str>)]) -> Value {
+    let files: Vec<Value> = files
+        .iter()
+        .map(|(file, digest)| {
+            let mut found = json!({
+                "name": file.file_name().unwrap().to_string_lossy(),
+                "uri": uri(file),
+            });
+            if let Some(digest) = digest {
+                found["digest"] = json!(digest);
+            }
+            found
+        })
+        .collect();
+    json!({"id": {"namedSet": {"id": named}}, "namedSetOfFiles": {"files": files}})
+}
+
 /// A report of a key's entry whose own file didn't build, or the event file
 /// doesn't name: in the field of the run that the PDK's entry, or another
 /// variant's entry, names of the key, once beside its run's other keys'; and
@@ -1205,10 +1389,12 @@ fn a_report_whose_entrys_file_is_missing() {
         record::Keyed {
             keys: keys.clone(),
             pdk: Some(pdk),
+            prefix: None,
         },
         record::Keyed {
             keys: sibling,
             pdk: None,
+            prefix: None,
         },
     ] {
         let placed = record::by_field(given.clone(), BTreeMap::new(), &BTreeMap::new(), &keyed);

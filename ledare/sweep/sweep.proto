@@ -247,6 +247,13 @@ message SweepRun {
   // The report's path in the output tree (`File.short_path`), by which the
   // reader tells it among the entry's files; empty in `SweepPdk`.
   string report = 4;
+  // Of `SweepPdk`, the report's path after a sweep's variant's prefix,
+  // `<sweep>_<variant>_<pdk>`, in the sweep's package, as its sign-off
+  // reports target names it, `_voltages_report.binpb`, or of a run whose
+  // family's field another run fills, `_signoff_reports/<key>/report.binpb`:
+  // so that the reader tells a variant's runs' reports by their paths where
+  // the entry's own file didn't build or isn't the build's.
+  string stem = 5;
 }
 
 // What a sweep's PDK gives its reader, `<sweep>_pdk_entry.txtpb`, which the

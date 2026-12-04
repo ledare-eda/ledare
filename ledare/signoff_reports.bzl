@@ -336,7 +336,11 @@ def signoff_runs(pdk_info, circuit_only):
       order, to a struct of `status` ("run", "unimplemented", "spec_held"
       or "not_run"), `title`, `reason` and `tool` (the PdkCheckToolInfo of
       a key that a run answers, else None); and `groups`, the runs, in the
-      list's order, each a struct of `tool`, `keys`, `family` and `legacy`.
+      list's order, each a struct of `tool`, `keys`, `family`, `legacy` and
+      `report`, the report's path after the target's prefix, `<prefix>`,
+      of a target named `<prefix>_signoff_reports` (of a circuit alone,
+      `<prefix>_circuit_signoff_reports`), as `_signoff_reports_impl` names
+      it.
     """
     entries = {}
     grouped = {}
@@ -364,11 +368,17 @@ def signoff_runs(pdk_info, circuit_only):
     groups = []
     for group in grouped.values():
         family = _family(group.tool)
+        legacy = legacy_runs[family] == group.tool.label
+        if legacy:
+            stem = "_circuit_signoff_" if family == "signoff" and circuit_only else "_" + family + "_"
+        else:
+            stem = ("_circuit_signoff_reports/" if circuit_only else "_signoff_reports/") + sorted(group.keys)[0] + "/"
         groups.append(struct(
             tool = group.tool,
             keys = group.keys,
             family = family,
-            legacy = legacy_runs[family] == group.tool.label,
+            legacy = legacy,
+            report = stem + "report.binpb",
         ))
     return struct(entries = entries, groups = groups)
 

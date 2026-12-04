@@ -812,7 +812,8 @@ signoff_runs_test = analysistest.make(
 def _sweep_key_entry_projection_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
-    asserts.equals(env, sorted(ctx.attr.files), _in_package(target, target[DefaultInfo].files.to_list()), "%s's default outputs" % target.label)
+    if ctx.attr.files:
+        asserts.equals(env, sorted(ctx.attr.files), _in_package(target, target[DefaultInfo].files.to_list()), "%s's default outputs" % target.label)
     written = [
         action
         for action in analysistest.target_actions(env)
@@ -826,14 +827,14 @@ def _sweep_key_entry_projection_impl(ctx):
             asserts.false(env, line in written[0].content, "%s's own file doesn't say %r:\n%s" % (target.label, line, written[0].content))
     return analysistest.end(env)
 
-# Tests a sweep's entry of a key (`rules_for_tests.sweep_key_entry`): that its
-# default outputs are exactly `files`, its own file and the reports that it
-# projects, by their paths in the package; and that its own file
-# (`SweepKey`) says each of `said` and none of `unsaid`.
+# Tests a sweep's entry (`rules_for_tests.sweep_key_entry`, `sweep_runs_entry`
+# or `sweep_pdk_entry`): that its default outputs are exactly `files`, where
+# given, its own file and the reports that it projects, by their paths in the
+# package; and that its own file says each of `said` and none of `unsaid`.
 sweep_key_entry_projection_test = analysistest.make(
     _sweep_key_entry_projection_impl,
     attrs = {
-        "files": attr.string_list(mandatory = True),
+        "files": attr.string_list(),
         "said": attr.string_list(),
         "unsaid": attr.string_list(),
     },
