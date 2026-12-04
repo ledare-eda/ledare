@@ -10,24 +10,24 @@ matching-report solver/memory improvements and PR #80's diagonal cross-section
 support). Revised after Sol xhigh's reviews of `98ac35ef3` (round 1),
 `a7368d5a7` (round 2), `cc6bc8ae4` (round 3), `c79cc0da7` (round 4), `6abe57979`
 (round 5), `a4c80ebac` (round 6), `44c482497` (round 7), `45d1f09e9` (round 8),
-and `40b945588` (round 9), closing: Stage-1 `Derive::amperes_flat` quiet-inlet
-skip order, exact `wave()` error precedence, `places[k] == None` handling, and
-full-scope bounded streaming `no_pin`; Stage-2 open-channel via-grid physics and
-bidirectional `Π_fp == Π_raw`; Stage-3 synchronous snapshot-round adaptive
-pin-`Face` refinement (with symmetric 4-way square splits on the
-no-size-refinement path and verified 1,024-unit GF180MCU counts of `119,227`
-`top`-net / `452,091` total cells), separated geometric pin-`Face` isolation vs.
-final-root readout eligibility, piece-local `Builder::faces()` overlap areas,
-emitted-edge dyadic world bound `2^(53 - q_emit)` using `v_2(p)` across all
-`aspect` split counts `p`, dynamic `4 * 2^(m + p_max)` `i128` scale, chord-wide
-`poly` clearance and Neumann stencil, `∂_G(R)` collapse/pruning, Criterion 5
-exact ordered replay (splitting `first_named` vs. `Names::named`, covering
-`LayerCurrent.worst` and wire/cut `over` paths, and gating verdict invariance on
-both limit margin and stable/verdict-invariant bidirectional peaks), and full
-Criteria 2–7 gating on PR 5. No production code has been changed yet; the
-1,024-unit cell counts match independent integer-coordinate simulations of the
-exact specified quadtree and canonical `∂U`/`∂B_k`/`∂F_k` clipping rules over
-the concrete fixture geometry.
+`40b945588` (round 9), and `1aea5b861` (round 10), closing: Stage-1
+`Derive::amperes_flat` quiet-inlet skip order, exact `wave()` error precedence,
+`places[k] == None` handling, and full-scope bounded streaming `no_pin`; Stage-2
+open-channel via-grid physics and bidirectional `Π_fp == Π_raw`; Stage-3
+synchronous snapshot-round adaptive pin-`Face` refinement (with symmetric 4-way
+square splits on the no-size-refinement path and verified 1,024-unit GF180MCU
+counts of `119,227` `top`-net / `452,091` total cells), separated geometric
+pin-`Face` isolation vs. final-root readout eligibility, piece-local
+`Builder::faces()` overlap areas, emitted-edge dyadic world bound
+`2^(53 - q_emit)` using `v_2(p)` across all `aspect` split counts `p`, dynamic
+`4 * 2^(m + p_max)` `i128` scale, chord-wide `poly` clearance and Neumann
+stencil, reflection-equivariant whole-section `{D_L, D_H}` diagonal tie handling
+and sign-symmetric `±∂_G(R)` diagonal pruning certificates, Criterion 5 exact
+ordered replay across `worst` and `over` paths + verdict invariance conditions,
+and full Criteria 2–7 gating on PR 5. No production code has been changed yet;
+the 1,024-unit cell counts match independent integer-coordinate simulations of
+the exact specified quadtree and canonical `∂U`/`∂B_k`/`∂F_k` clipping rules
+over the concrete fixture geometry.
 
 ## What
 
@@ -1375,13 +1375,14 @@ already does:
          leaves vertically through the cut itself).
      - **Exact signed-face condition for collapsing `{C_L, C_H}` to `C_L`:** Let
        `R_reassigned` be the set of final roots assigned to `Low` in `C_L` and
-       to `High` in `C_H`. Collapse `{C_L, C_H}` to the single representative
-       `C_L` **if and only if all three hold**:
+       to `High` in `C_H`. When `R_reassigned` is empty (`C_L` and `C_H` are
+       identical), emit the single cut. Otherwise, collapse `{C_L, C_H}` to the
+       single representative `C_L` **if and only if all three hold**:
        1. The layer is non-`poly` (potential samples are not required);
        2. Every root `u ∈ R_reassigned` is strictly source-free (no `Face`, cut,
           or pin injection); **and**
        3. In the final electrical root graph `G`, the exact signed face
-          difference `faces(C_H) - faces(C_L)` **equals** `∂_G(R_reassigned)`
+          difference `faces(C_H) - faces(C_L)` **equals** `±∂_G(R_reassigned)`
           (every incident edge of `R_reassigned` in `G`—including any transverse
           branch face past a chord endpoint, such as a north face into a T-arm—
           is accounted for with zero leftover edges). Whenever any of (1)–(3)
@@ -1458,22 +1459,27 @@ a full orthogonal section. Stage 3 integrates PR #80 cleanly and soundly:
      vertices are final electrical roots `u` and whose edges are unshorted mesh
      faces `e = (root(a), root(b))`), after all `Span::Axis` sections and final
      diagonal candidate readouts `faces(D)` are known:
-   - **Conservative sufficient policy (single-subset boundary identity):** A
-     diagonal candidate `D` may be pruned by a set of **actually emitted**
+   - **Conservative sufficient policy (sign-symmetric single-subset boundary
+     identity):** Each emitted diagonal variant `D` (`D_L`, and `D_H` when not
+     collapsed below) may be pruned by a set of **actually emitted**
      `Span::Axis` sections `{S_1, ..., S_k}` **if**:
      1. There exists a single finite subset `R` of vertices (final electrical
         roots) of `G` such that **every root `u ∈ R` is strictly source-free**
         (not in `cut_roots`, not in `pin_roots`, and touched by zero `Face`
         contacts);
-     2. In `G`, the exact signed edge coboundary `∂_G(R)` equals
+     2. In `G`, the exact signed edge coboundary **`±∂_G(R)`** (accepting either
+        sign `s_R ∈ {+1, -1}` so reflecting `D` preserves the exact same
+        certificate on the same source-free subset `R`!) equals
         `faces(D) ⊔ (- ∑_i s_i · faces(S_i))` (`s_i ∈ {+1, -1}`) with **zero
-        unexplained residual edges**; and
+        unexplained residual edges** (equivalently
+        `s_D · faces(D) - ∑_i s_i · faces(S_i) == ∂_G(R)` for some
+        `s_D, s_i ∈ {+1, -1}`); and
      3. The reported lengths of `{S_1, ..., S_k}` satisfy
         `cutset_fits(sum_i S_i.length(), multi_factor, D.length())` (preserving
         PR #80's bidirectional `1 + steady / reversing` switching inflation).
         *(This single-subset test is sufficient, not necessary: two source-free
         branches can satisfy `∂{u} - ∂{v}` without being the boundary of a
-        single vertex subset `R`. Any candidate failing this conservative test
+        single vertex subset `R`. Any variant failing this conservative test
         simply declines pruning and is finalized as a diagonal section.)*
    - **Budget isolation:** Charge pruning certificate searches against a
      **separate per-candidate / pruning step allowance** (`pruning_steps_left`)
@@ -1482,13 +1488,31 @@ a full orthogonal section. Stage 3 integrates PR #80 cleanly and soundly:
      `faces_left`, `steps_left`) is exhausted during discovery or finalization,
      refuse cleanly with `Raised::Memory` (never silently dropping a required
      diagonal).
-3. **`collect_specials` and `diagonal_run` on quadtree cells:** Generalize
-   `SpecialNode` and `diagonal_run` from `(i, j)` Cartesian block indices to
-   piece-local cell bounding boxes and quadtree overlap queries over the
-   diagonal's bounding box, retaining PR #80's exact root-level coboundary
-   deformation, unshorted-face validation (`mesh.rs:2186-2204`), `poly`
-   `KeepAllDiagonals` policy, and fixed overlap-box `SectionEnds`. Charge every
-   discovery, deformation, and face-storage visit to `DiagonalBudget`.
+3. **`collect_specials` and reflection-equivariant `diagonal_run` on quadtree
+   cells:** Generalize `SpecialNode` and `diagonal_run` from `(i, j)` Cartesian
+   block indices to piece-local cell bounding boxes and quadtree overlap queries
+   over the diagonal's bounding box, retaining PR #80's exact root-level
+   coboundary deformation, unshorted-face validation (`mesh.rs:2186-2204`),
+   `poly` `KeepAllDiagonals` policy, and fixed overlap-box `SectionEnds`.
+   - **Reflection-equivariant whole-section `{D_L, D_H}` tie handling (replacing
+     PR #80's `side == 0 → Low` rule, `mesh.rs:1763`):** Just as Section 3.5
+     handles orthogonal center ties, define two whole-section diagonal side
+     assignments: **`D_L`** assigns all cells centered exactly on the diagonal
+     (`side == 0`) and all symmetrically straddling `SpecialNode`s to `Low`, and
+     **`D_H`** assigns all of them to `High` (so reflection exchanges
+     `D_L ↔ D_H` identically). Let `R_reassigned` be the set of final roots
+     assigned to `Low` in `D_L` and to `High` in `D_H` after root-level
+     deformation. When `R_reassigned` is empty (`D_L == D_H`), emit the single
+     section; otherwise collapse `{D_L, D_H}` to `D_L` **if and only if** the
+     layer is non-`poly`, every root `u ∈ R_reassigned` is strictly source-free
+     (no `Face`, cut, or pin injection), and
+     `faces(D_H) - faces(D_L) == ±∂_G(R_reassigned)` with zero leftover edges.
+     Whenever any condition fails (such as a stepped neck with a `Face`
+     injecting into a diagonal-centered tied cell), emit **both** `{D_L, D_H}`
+     (each evaluated independently by the sign-symmetric `±∂_G(R)` pruning rule
+     above and `mesh.rs:2186-2204` unshorted-face validation), keeping diagonal
+     readouts and pruning decisions 100% reflection-equivariant. Charge every
+     discovery, deformation, and face-storage visit to `DiagonalBudget`.
 
 ### 3.7 `matching` (`same_wiring`) symmetry and phase-invariance
 
@@ -1644,12 +1668,13 @@ Each stage ships as one or two focused PRs with clean rollback boundaries:
      sliver aspect floor `short.max(h_fine)`, `MOST_ORTHO_STEPS`,
      `MOST_SECTION_FACES`, and final-root collinear + coboundary `Span::Axis`
      extraction (with whole-section `{C_L, C_H}` and the
-     `faces(C_H) - faces(C_L) == ∂_G(R_reassigned)` collapse rule).
+     `faces(C_H) - faces(C_L) == ±∂_G(R_reassigned)` collapse rule).
    - Port PR #80 concave corners and `TrapezoidMap` visibility directly onto
      `H_strips`; replace legacy Cartesian pre-cut pruning with conservative
-     final-electrical-graph `∂_G(R)` KCL certificates under an isolated
-     `pruning_steps_left` budget; generalize `collect_specials` and
-     `diagonal_run` to quadtree cells; switch `poly` `Span::Axis` averaging to
+     sign-symmetric final-electrical-graph `±∂_G(R)` KCL certificates under an
+     isolated `pruning_steps_left` budget; generalize `collect_specials` and
+     `diagonal_run` to quadtree cells with reflection-equivariant whole-section
+     `{D_L, D_H}` tie handling; switch `poly` `Span::Axis` averaging to
      consistent fixed-offset `x_c ± d` `SectionEnds` (with chord-wide
      `H_strips`/`V_strips` clearance and the one-sided Neumann boundary
      stencil).
@@ -1792,7 +1817,14 @@ Per-stage merge gates:
      positive and negative peak ordering is stable beyond solver error
      (`|peak_+ - peak_-| > 1e-10 * max(peak_+, peak_-)`), and when peak ordering
      is ambiguous within that band, validate the emitted bidirectional figure
-     directly against `figures.rs`'s selected branch formula.
+     directly against `figures.rs`'s selected branch formula. Include dedicated
+     diagonal reflection fixtures: (i) a stepped neck with a `Face` injecting
+     into a diagonal-centered (`side == 0`) tied cell and the exit on the
+     original `Low` side, verifying that `{D_L, D_H}` exchanges bijectively with
+     identical DC raw readouts under `x → -x`; and (ii) a path `a → r → b` with
+     only `r` source-free, axis section `S` on `(a, r)`, and diagonal `D` on
+     `(r, b)`, verifying that sign-symmetric `±∂_G({r})` makes the identical
+     prune/keep decision in both orientations.
    - **Report-level ordered selection replay and provenance (covering both
      `LayerCurrent.worst` and `LayerCurrent.over`):** Because the existing
      report selectors are intentionally preserved unchanged and reflection
