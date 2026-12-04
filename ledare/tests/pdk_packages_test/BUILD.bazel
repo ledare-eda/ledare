@@ -2595,8 +2595,110 @@ fails_to_build_test(
 
 # 15. Step 2.8: `signoff_arguments` and wired `//ledare/signoff/judge`.
 # Verifies secondary DRC run paths, `--pool-check=` when an entry's key differs
-# from its tool's readings family (`supply_voltage` -> `voltages`), and end-to-end
-# judge JUnit XML and `--test_filter` behaviour on `omitted_hazard_block`.
+# from its tool's readings family (`supply_voltage` -> `voltages`), passing the
+# sign-off family's report (including a transitional run's) to `drc` when a PDK
+# lists no geometric sign-off tool, and end-to-end judge JUnit XML and
+# `--test_filter` behaviour on `omitted_hazard_block`.
+ledare_pdk(
+    name = "drc_only_pdk",
+    answers = {
+        key: "//pdks/sky130A:sky130A_%s_answers" % key
+        for key in ANSWERS
+    },
+    cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
+    checks = [
+        "//pdks/sky130A:drc",
+        "//pdks/sky130A:antenna",
+    ],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimate_read_files = {
+        estimate: "//pdks/sky130A:sky130A_%s_read.binpb" % estimate
+        for estimate in PDK_ESTIMATES["sky130A"]
+    },
+    fill_files = [
+        "@sky130//:PDK_ROOT",
+        "@sky130//:sky130A_magic",
+    ],
+    guideline_matching_rules = [],
+    installed = ["@sky130//:sky130A"],
+    layer_properties = ["//pdks/sky130A:sky130A_klayout_layer_files"],
+    mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
+    model_bins = "//pdks/sky130A:sky130A_model_bins_binpb",
+    models = "//pdks/sky130A:sky130A_models",
+    pdk_name = "sky130A",
+    physical_verification = [
+        "@sky130//:PDK_ROOT",
+        "@sky130//:sky130A_magic",
+        "@sky130//:sky130A_magic_extraction",
+        "@sky130//:sky130A_netgen",
+    ],
+    pools = [
+        "//pdks/sky130A:electromigration_pool",
+        "//pdks/sky130A:channel_pool",
+    ],
+    root = "@sky130//:PDK_ROOT",
+    signoff = "//pdks/sky130A:sky130A_signoff_binpb",
+)
+
+block_with_pdk(
+    name = "drc_only",
+    block = ":omitted_hazard_block_library",
+    pdk = ":drc_only_pdk",
+    tags = ["manual"],
+)
+
+rules_for_tests.signoff_reports(
+    name = "drc_only_sky130A_signoff_reports",
+    block = ":drc_only",
+    layout = ":omitted_hazard_block_sky130A_layout",
+    pool_answers = ":omitted_hazard_block_sky130A_pool_answers",
+    prefix = "drc_only_sky130A",
+    readings = ":omitted_hazard_block_sky130A_electromigration_readings",
+    tags = ["manual"],
+)
+
+rules_for_tests.signoff_arguments(
+    name = "drc_only_sky130A_signoff_arguments",
+    block = ":drc_only",
+    reports = ":drc_only_sky130A_signoff_reports",
+    tags = ["manual"],
+)
+
+check_arguments_test(
+    name = "drc_only_signoff_arguments_test",
+    arguments = [
+        "--entry=drc",
+        ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/drc_only_sky130A_drc_report.binpb"),
+        ("--files=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/drc_only_sky130A_drc_files"),
+        "--config=$(rlocationpath //third_party/drc/sky130A:decks)",
+        ("--listed=drc|" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/omitted_hazard_block_exceptions_extract/sky130A/drc.binpb"),
+        ("--listed-guidelines=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/omitted_hazard_block_exceptions_extract/sky130A/guidelines.binpb"),
+        ("--signoff-report=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/drc_only_sky130A_signoff_report.binpb"),
+    ],
+    data = [
+        ":drc_only_pdk_list.binpb",
+        ":drc_only_pdk_runfiles_manifest.binpb",
+        "//third_party/drc/sky130A:decks",
+    ],
+    entries = ["drc"],
+    files = [
+        "--config",
+        "--files",
+        "--listed",
+        "--listed-guidelines",
+        "--pdk-list",
+        "--pdk-manifest",
+        "--report",
+        "--signoff-report",
+    ],
+    global_arguments = [
+        "--pdk-list=$(rlocationpath :drc_only_pdk_list.binpb)",
+        "--block=//ledare/tests/pdk_packages_test:omitted_hazard_block",
+        "--pdk-manifest=$(rlocationpath :drc_only_pdk_runfiles_manifest.binpb)",
+    ],
+    target_under_test = ":drc_only_sky130A_signoff_arguments",
+)
+
 rules_for_tests.signoff_arguments(
     name = "ordered_runs_sky130A_signoff_arguments",
     block = ":ordered_runs",
@@ -2659,15 +2761,19 @@ rust_test(
     srcs = ["signoff_judge_wired_test.rs"],
     args = ["--test-threads=1"],
     data = [
+        ":drc_only_sky130A_signoff_arguments",
         ":omitted_hazard_block_sky130A_signoff_arguments",
         "//ledare/signoff/judge",
     ],
     edition = RUST_EDITION,
     env = {
+        "DRC_ONLY_SIGNOFF_ARGS": "$(rlocationpath :drc_only_sky130A_signoff_arguments)",
         "JUDGE_BIN": "$(rlocationpath //ledare/signoff/judge)",
         "SIGNOFF_ARGS": "$(rlocationpath :omitted_hazard_block_sky130A_signoff_arguments)",
     },
     deps = [
+        "//ledare:exceptions_rust_proto",
+        "@crates//:buffa",
         "@crates//:roxmltree",
         "@rules_rust//rust/runfiles",
     ],

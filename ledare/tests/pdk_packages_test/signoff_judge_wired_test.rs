@@ -13,6 +13,8 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
+use buffa::Message;
+use exceptions_rust_proto::ledare::{ExtractedGuideline, GuidelineDeclines, GuidelineOutput};
 use runfiles::{Runfiles, rlocation};
 
 fn runfile_path(rlocation_path: &str) -> PathBuf {
@@ -22,9 +24,12 @@ fn runfile_path(rlocation_path: &str) -> PathBuf {
 
 type Outcomes = BTreeMap<String, (&'static str, Option<String>)>;
 
-fn run_wired_judge(tag: &str, filter: Option<&str>) -> (i32, String, Outcomes) {
+fn run_judge_with_args(
+    tag: &str,
+    args_arg: &str,
+    filter: Option<&str>,
+) -> (i32, String, String, Outcomes) {
     let judge_rloc = std::env::var("JUDGE_BIN").expect("missing JUDGE_BIN");
-    let args_rloc = std::env::var("SIGNOFF_ARGS").expect("missing SIGNOFF_ARGS");
     let judge_bin = runfile_path(&judge_rloc);
     let root = std::env::var("RUNFILES_DIR")
         .or_else(|_| std::env::var("TEST_SRCDIR"))
@@ -38,7 +43,7 @@ fn run_wired_judge(tag: &str, filter: Option<&str>) -> (i32, String, Outcomes) {
     fs::create_dir_all(&outputs_dir).unwrap();
 
     let mut cmd = Command::new(&judge_bin);
-    cmd.arg(format!("@{args_rloc}"))
+    cmd.arg(args_arg)
         .env("RUNFILES_DIR", &root)
         .env("XML_OUTPUT_FILE", &xml_path)
         .env("TEST_UNDECLARED_OUTPUTS_DIR", &outputs_dir);
@@ -54,10 +59,6 @@ fn run_wired_judge(tag: &str, filter: Option<&str>) -> (i32, String, Outcomes) {
     let code = out.status.code().unwrap_or(-1);
     let stdout = String::from_utf8(out.stdout).expect("UTF-8 stdout");
     let stderr = String::from_utf8(out.stderr).expect("UTF-8 stderr");
-    assert_eq!(
-        code, 0,
-        "{tag} failed ({code}):\nstdout:\n{stdout}\nstderr:\n{stderr}"
-    );
 
     let xml = fs::read_to_string(&xml_path).expect("read test.xml");
     let doc = roxmltree::Document::parse(&xml).expect("parse JUnit XML");
@@ -83,6 +84,17 @@ fn run_wired_judge(tag: &str, filter: Option<&str>) -> (i32, String, Outcomes) {
             "duplicate {name}"
         );
     }
+    (code, stdout, stderr, outcomes)
+}
+
+fn run_wired_judge(tag: &str, filter: Option<&str>) -> (i32, String, Outcomes) {
+    let args_rloc = std::env::var("SIGNOFF_ARGS").expect("missing SIGNOFF_ARGS");
+    let (code, stdout, stderr, outcomes) =
+        run_judge_with_args(tag, &format!("@{args_rloc}"), filter);
+    assert_eq!(
+        code, 0,
+        "{tag} failed ({code}):\nstdout:\n{stdout}\nstderr:\n{stderr}"
+    );
     (code, stdout, outcomes)
 }
 
@@ -208,5 +220,66 @@ fn wired_judge_matches_omitted_pdk_list_and_filters() {
     assert!(
         last_line.contains("judged none of the 28 entries"),
         "expected none-judged log line, got:\n{nonesuch_out}"
+    );
+}
+
+#[test]
+fn drc_only_pdk_judges_g13_decline_via_transitional_signoff_report() {
+    let args_rloc = std::env::var("DRC_ONLY_SIGNOFF_ARGS").expect("missing DRC_ONLY_SIGNOFF_ARGS");
+    let orig_args = fs::read_to_string(runfile_path(&args_rloc)).expect("read drc_only args");
+
+    let tmp = std::env::var_os("TEST_TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
+    let work = tmp.join("drc_only_g13");
+    let _ = fs::remove_dir_all(&work);
+    fs::create_dir_all(&work).unwrap();
+
+    // Inject a bogus G13 decline pinned to 99 findings into `--entry=drc`.
+    let g13_path = work.join("g13_decline.binpb");
+    let g13_declines = GuidelineDeclines {
+        declines: vec![ExtractedGuideline {
+            guideline: "G13".into(),
+            why: "synthetic bogus G13 decline".into(),
+            outputs: vec![GuidelineOutput {
+                name: Some("G13_m1".into()),
+                count: Some(99),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    fs::write(&g13_path, g13_declines.encode_to_vec()).unwrap();
+
+    let mut rewritten = Vec::new();
+    let mut replaced_guidelines = false;
+    for line in orig_args.lines() {
+        if line.starts_with("--listed-guidelines=") {
+            rewritten.push(format!("--listed-guidelines={}", g13_path.display()));
+            replaced_guidelines = true;
+        } else {
+            rewritten.push(line.to_owned());
+        }
+    }
+    assert!(
+        replaced_guidelines,
+        "expected --listed-guidelines in drc_only args:\n{orig_args}"
+    );
+    let args_file = work.join("drc_only_g13.args");
+    fs::write(&args_file, format!("{}\n", rewritten.join("\n"))).unwrap();
+
+    let (code, stdout, stderr, outcomes) = run_judge_with_args(
+        "drc_only_g13",
+        &format!("@{}", args_file.display()),
+        Some("drc"),
+    );
+    assert_eq!(
+        code, 1,
+        "drc_only PDK must reject bogus G13 decline via transitional SignoffReport\nstdout:\n{stdout}\nstderr:\n{stderr}"
+    );
+    assert_eq!(outcomes["drc"].0, "failure", "outcomes={outcomes:?}");
+    let msg = outcomes["drc"].1.as_deref().unwrap_or("");
+    assert!(
+        msg.contains("G13: findings differ") && msg.contains("found {}"),
+        "expected G13 pinned-count mismatch from transitional SignoffReport, got {msg:?}\nstdout:\n{stdout}"
     );
 }

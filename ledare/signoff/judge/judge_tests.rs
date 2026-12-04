@@ -24,7 +24,8 @@ use electromigration_report_rust_proto::ledare::{
 };
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use exceptions_rust_proto::ledare::{
-    CheckExceptions, EstimateReasons, ExtractedEstimateDecline, ExtractedItem,
+    CheckExceptions, EstimateReasons, ExtractedEstimateDecline, ExtractedGuideline, ExtractedItem,
+    GuidelineDeclines, GuidelineOutput,
 };
 use holds_rust_proto::ledare::Holds;
 use list_rust_proto::ledare::{
@@ -32,7 +33,7 @@ use list_rust_proto::ledare::{
     check_entry::Kind as CheckKind,
 };
 use manifest_rust_proto::ledare::{PdkManifest, pdk_manifest::PathKind};
-use pdk_rust_proto::ledare::{DeckRules, Pdk};
+use pdk_rust_proto::ledare::{DeckRules, LayoutRules, Pdk};
 use report_rust_proto::ledare::{SignoffError, SignoffFinding, SignoffReport, UncheckedHazard};
 use resistor_currents_report_rust_proto::ledare::ResistorCurrentsReport;
 use signoff_rust_proto::ledare::{
@@ -513,6 +514,7 @@ fn unimplemented_spec_held_circuit_only_and_decision_22() {
     let cases = parse_xml_cases(&xml);
     assert_eq!(cases.len(), 3);
     assert!(cases.iter().all(|(_, kind, _)| *kind == "skipped"));
+    assert_eq!(cases[0].2.as_deref(), Some("unimplemented: no tool yet"));
     assert!(cases[1].2.as_deref().unwrap().contains("RESISTOR_SIZE"));
     assert!(cases[2].2.as_deref().unwrap().contains("circuit-only"));
 
@@ -1002,6 +1004,365 @@ fn antenna_only_pdk_catches_drc_report_count_mismatch() {
     );
     assert_eq!(status, 1);
     assert!(stdout.contains("the report counts"));
+}
+
+#[test]
+fn circuit_only_preserves_unimplemented_and_spec_held_skip_reasons() {
+    let mut ws = Workspace::new("circuit_only_skip_reasons");
+    // Match real PdkList entries (e.g. gf180mcuD): both unimplemented and
+    // spec_held entries carry `circuit_mode = false`.
+    let list_rloc = ws.write_proto(
+        "_main/list.binpb",
+        &PdkList {
+            name: "toy".into(),
+            checks: vec![
+                CheckEntry {
+                    circuit_mode: false,
+                    ..unimplemented_entry("latchup", "no tool yet")
+                },
+                CheckEntry {
+                    circuit_mode: false,
+                    ..spec_held_entry("resistor_size", Holds::RESISTOR_SIZE, "Manual §4.2")
+                },
+                CheckEntry {
+                    circuit_mode: false,
+                    ..tool_entry("drc", CheckToolShape::CHECK_TOOL_SHAPE_DRC)
+                },
+            ],
+            ..Default::default()
+        },
+    );
+
+    let xml = ws.dir.join("circuit_skip_reasons.xml");
+    let (status, stdout, stderr) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_rloc}"),
+            "--block=//b:b".into(),
+            "--circuit-only".into(),
+        ],
+        None,
+        Some(&xml),
+    );
+    assert_eq!(status, 0, "stdout={stdout}\nstderr={stderr}");
+    let cases = parse_xml_cases(&xml);
+    assert_eq!(cases.len(), 3);
+    assert_eq!(
+        cases[0],
+        (
+            "latchup".into(),
+            "skipped",
+            Some("unimplemented: no tool yet".into())
+        )
+    );
+    assert_eq!(
+        cases[1],
+        (
+            "resistor_size".into(),
+            "skipped",
+            Some("held by the block's spec (RESISTOR_SIZE; Manual §4.2)".into())
+        )
+    );
+    assert_eq!(
+        cases[2],
+        (
+            "drc".into(),
+            "skipped",
+            Some("requires a layout (circuit-only sign-off)".into())
+        )
+    );
+    assert!(
+        stdout.contains("latchup: skipped (unimplemented: no tool yet)"),
+        "stdout={stdout}"
+    );
+    assert!(
+        stdout.contains(
+            "resistor_size: skipped (held by the block's spec (RESISTOR_SIZE; Manual §4.2))"
+        ),
+        "stdout={stdout}"
+    );
+}
+
+#[test]
+fn split_drc_and_antenna_runs_catch_antenna_report_count_mismatch() {
+    let mut ws = Workspace::new("split_drc_antenna_count");
+    let manifest_rloc = ws.write_toy_pdk(
+        catalogue::MAGIC_ANTENNA,
+        &[],
+        PackageGuidelines::default(),
+        true,
+    );
+    let list_rloc = ws.write_proto(
+        "_main/list.binpb",
+        &PdkList {
+            name: "toy".into(),
+            checks: vec![
+                tool_entry("drc", CheckToolShape::CHECK_TOOL_SHAPE_DRC),
+                tool_entry("antenna", CheckToolShape::CHECK_TOOL_SHAPE_DRC),
+            ],
+            ..Default::default()
+        },
+    );
+    let drc_decks = toy_single_deck_config(&mut ws);
+    let antenna_decks = ws.write_proto(
+        "_main/antenna_decks.binpb",
+        &ConfiguredDecks {
+            pdk: "toy".into(),
+            decks: vec![ConfiguredDeck {
+                id: "magic_antenna".into(),
+                runner: Some(Runner::MagicAntenna(Box::new(MagicAntenna {
+                    style: "drc(full)".into(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let clean_drc = ws.write_proto(
+        "_main/clean_drc.binpb",
+        &DrcReport {
+            cell: "inv".into(),
+            pdk: "toy".into(),
+            violations: 0,
+            decks: vec![DrcDeck {
+                kind: catalogue::KLAYOUT_DRC.into(),
+                deck: "toy.drc".into(),
+                violations: 0,
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    // Separate antenna run claiming 99 violations while its deck reports none.
+    let bad_antenna = ws.write_proto(
+        "_main/bad_antenna.binpb",
+        &DrcReport {
+            cell: "inv".into(),
+            pdk: "toy".into(),
+            violations: 99,
+            decks: vec![DrcDeck {
+                kind: catalogue::MAGIC_ANTENNA.into(),
+                deck: "antennacheck".into(),
+                options: vec!["style=drc(full)".into()],
+                violations: 0,
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+
+    let split_argv = vec![
+        format!("--pdk-list={list_rloc}"),
+        "--block=//b:inv".into(),
+        format!("--pdk-manifest={manifest_rloc}"),
+        "--entry=drc".into(),
+        format!("--report={clean_drc}"),
+        format!("--config={drc_decks}"),
+        "--entry=antenna".into(),
+        format!("--report={bad_antenna}"),
+        format!("--config={antenna_decks}"),
+    ];
+
+    // Unfiltered: clean `drc` passes, corrupt separate `antenna` fails.
+    let xml = ws.dir.join("split.xml");
+    let (status, stdout, _) = ws.run_judge(&split_argv, None, Some(&xml));
+    assert_eq!(status, 1, "split antenna mismatch must fail:\n{stdout}");
+    let cases = parse_xml_cases(&xml);
+    assert_eq!((cases[0].0.as_str(), cases[0].1), ("drc", "passed"));
+    assert_eq!((cases[1].0.as_str(), cases[1].1), ("antenna", "failure"));
+    assert!(
+        cases[1]
+            .2
+            .as_deref()
+            .unwrap()
+            .contains("the report counts 99 violation(s), but its decks' rules 0"),
+        "unexpected antenna failure: {:?}",
+        cases[1].2
+    );
+
+    // Filtered to `antenna` alone: still catches the count mismatch.
+    let xml_filt = ws.dir.join("split_filt.xml");
+    let (status_f, stdout_f, _) = ws.run_judge(&split_argv, Some("antenna"), Some(&xml_filt));
+    assert_eq!(
+        status_f, 1,
+        "filtered antenna mismatch must fail:\n{stdout_f}"
+    );
+    let cf = parse_xml_cases(&xml_filt);
+    assert_eq!((cf[0].0.as_str(), cf[0].1), ("drc", "skipped"));
+    assert_eq!((cf[1].0.as_str(), cf[1].1), ("antenna", "failure"));
+    assert!(
+        cf[1]
+            .2
+            .as_deref()
+            .unwrap()
+            .contains("the report counts 99 violation(s), but its decks' rules 0")
+    );
+}
+
+#[test]
+fn drc_fails_when_g13_needs_signoff_report_and_none_provided() {
+    let mut ws = Workspace::new("drc_missing_g13_signoff");
+    let decks_rloc = toy_single_deck_config(&mut ws);
+    let list_rloc = ws.write_proto(
+        "_main/list.binpb",
+        &PdkList {
+            name: "toy".into(),
+            checks: vec![tool_entry("drc", CheckToolShape::CHECK_TOOL_SHAPE_DRC)],
+            ..Default::default()
+        },
+    );
+    let clean_drc = ws.write_proto(
+        "_main/drc.binpb",
+        &DrcReport {
+            cell: "inv".into(),
+            pdk: "toy".into(),
+            decks: vec![DrcDeck {
+                kind: catalogue::KLAYOUT_DRC.into(),
+                deck: "toy.drc".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let clean_signoff = ws.write_proto(
+        "_main/signoff.binpb",
+        &SignoffReport {
+            cell: "inv".into(),
+            pdk: "toy".into(),
+            ..Default::default()
+        },
+    );
+    let g13_decline = ws.write_proto(
+        "_main/g13_decline.binpb",
+        &GuidelineDeclines {
+            declines: vec![ExtractedGuideline {
+                guideline: "G13".into(),
+                why: "stale G13 decline".into(),
+                outputs: vec![GuidelineOutput {
+                    name: Some("G13_m1".into()),
+                    count: Some(99),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+
+    // 1. Block declines G13 on a PDK with no relaxed-width rules, and no
+    //    `--signoff-report` is supplied -> must FAIL (not silently pass).
+    let plain_manifest = ws.write_toy_pdk(0, &[], PackageGuidelines::default(), true);
+    let xml1 = ws.dir.join("g13_decline_no_report.xml");
+    let (s1, out1, _) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_rloc}"),
+            "--block=//b:inv".into(),
+            format!("--pdk-manifest={plain_manifest}"),
+            "--entry=drc".into(),
+            format!("--report={clean_drc}"),
+            format!("--config={decks_rloc}"),
+            format!("--listed-guidelines={g13_decline}"),
+        ],
+        None,
+        Some(&xml1),
+    );
+    assert_eq!(
+        s1, 1,
+        "G13 decline without sign-off report must fail:\n{out1}"
+    );
+    let c1 = parse_xml_cases(&xml1);
+    assert_eq!((c1[0].0.as_str(), c1[0].1), ("drc", "failure"));
+    assert!(
+        c1[0]
+            .2
+            .as_deref()
+            .unwrap()
+            .contains("G13: the geometric sign-off it needs has no report"),
+        "unexpected message: {:?}",
+        c1[0].2
+    );
+
+    // 2. PDK configures G13 relaxed dimensions (`relaxed_line_width_percent`),
+    //    even with no G13 decline, and no `--signoff-report` is supplied -> must FAIL.
+    let g13_desc = ws.write_proto(
+        "_main/pdks/toy_g13/toy.binpb",
+        &Pdk {
+            name: "toy".into(),
+            layout: MessageField::some(LayoutRules {
+                relaxed_line_width_percent: Some(10),
+                ..Default::default()
+            }),
+            ..Default::default()
+        },
+    );
+    let g13_signoff = ws.write_proto(
+        "_main/pdks/toy_g13/toy_signoff.binpb",
+        &Signoff {
+            package_guidelines: MessageField::some(PackageGuidelines {
+                relaxed_widths: vec!["DFM.2".into()],
+                ..Default::default()
+            }),
+            ..Default::default()
+        },
+    );
+    let g13_manifest = ws.write_proto(
+        "_main/pdks/toy_g13/toy_manifest.binpb",
+        &PdkManifest {
+            name: "toy".into(),
+            path_kind: PathKind::RLOCATION_PATH.into(),
+            descriptor: g13_desc,
+            signoff: g13_signoff,
+            ..Default::default()
+        },
+    );
+
+    let xml2 = ws.dir.join("g13_pdk_no_report.xml");
+    let (s2, out2, _) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_rloc}"),
+            "--block=//b:inv".into(),
+            format!("--pdk-manifest={g13_manifest}"),
+            "--entry=drc".into(),
+            format!("--report={clean_drc}"),
+            format!("--config={decks_rloc}"),
+        ],
+        None,
+        Some(&xml2),
+    );
+    assert_eq!(
+        s2, 1,
+        "G13-enabled PDK without sign-off report must fail:\n{out2}"
+    );
+    let c2 = parse_xml_cases(&xml2);
+    assert_eq!((c2[0].0.as_str(), c2[0].1), ("drc", "failure"));
+    assert!(
+        c2[0]
+            .2
+            .as_deref()
+            .unwrap()
+            .contains("G13: the geometric sign-off it needs has no report"),
+        "unexpected message: {:?}",
+        c2[0].2
+    );
+
+    // Providing a clean `--signoff-report` lets the G13-enabled PDK pass.
+    let (s3, out3, err3) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_rloc}"),
+            "--block=//b:inv".into(),
+            format!("--pdk-manifest={g13_manifest}"),
+            "--entry=drc".into(),
+            format!("--report={clean_drc}"),
+            format!("--config={decks_rloc}"),
+            format!("--signoff-report={clean_signoff}"),
+        ],
+        None,
+        None,
+    );
+    assert_eq!(
+        s3, 0,
+        "with clean sign-off report must pass:\n{out3}\n{err3}"
+    );
 }
 
 #[test]

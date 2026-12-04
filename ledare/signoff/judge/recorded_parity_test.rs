@@ -1305,6 +1305,15 @@ fn drc_real_pdk_decks_config_and_guideline_decline_parity() {
         },
     );
 
+    let gf_clean_signoff = h.write_proto(
+        "_main/gf_clean_signoff.binpb",
+        &SignoffReport {
+            cell: "inv".into(),
+            pdk: "gf180mcuD".into(),
+            ..Default::default()
+        },
+    );
+
     for (with_decline, expected_status, expected_drc) in
         [(false, 1, "failure"), (true, 0, "passed")]
     {
@@ -1314,6 +1323,7 @@ fn drc_real_pdk_decks_config_and_guideline_decline_parity() {
             format!("--pdk-manifest={GF180_MANIFEST}"),
             format!("--files={gf_files}"),
             format!("--listed=antenna|{ant_exc}"),
+            format!("--signoff-report={gf_clean_signoff}"),
         ];
         if with_decline {
             old_argv.push(format!("--listed-guidelines={gl_decline}"));
@@ -1328,6 +1338,7 @@ fn drc_real_pdk_decks_config_and_guideline_decline_parity() {
             format!("--report={gf_gl}"),
             format!("--files={gf_files}"),
             format!("--config={GF180_DECKS}"),
+            format!("--signoff-report={gf_clean_signoff}"),
         ];
         if with_decline {
             new_argv.push(format!("--listed-guidelines={gl_decline}"));

@@ -922,6 +922,8 @@ pub fn problems(
             )),
             _ => {}
         }
+    } else if accepted.iter().any(|(n, _)| *n == "G13") {
+        errors.push("G13: the geometric sign-off it needs has no report".to_string());
     }
     Ok(errors)
 }

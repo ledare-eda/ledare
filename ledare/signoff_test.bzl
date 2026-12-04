@@ -82,11 +82,9 @@ def _signoff_arguments_impl(ctx):
         if est and est.fills == "signoff" and est.answers in ESTIMATE_READERS["signoff"]:
             signoff_owners.setdefault(est.answers, []).append(est_name)
 
-    # Secondary SignoffReport for DRC package guidelines (only when the PDK
-    # itself lists a sign-off tool, never forcing a transitional run).
+    # Secondary SignoffReport for DRC package guidelines (matching the old DRC
+    # test, including a transitional sign-off run while transitional runs exist).
     signoff_run = reports.families.get("signoff")
-    if signoff_run and signoff_run.transitional:
-        signoff_run = None
 
     used_signoff_estimates = False
 
