@@ -1199,6 +1199,111 @@ fn split_drc_and_antenna_runs_catch_antenna_report_count_mismatch() {
     );
 }
 
+/// A run that answers `drc` and `antenna`, as the real PDKs' DRC tool does,
+/// reports its count integrity failure once, on `drc`; a filter that selects
+/// `antenna` alone reports it there.
+#[test]
+fn shared_drc_and_antenna_run_reports_its_count_mismatch_once() {
+    let mut ws = Workspace::new("shared_drc_antenna_count");
+    let manifest_rloc = ws.write_toy_pdk(
+        catalogue::MAGIC_ANTENNA,
+        &[],
+        PackageGuidelines::default(),
+        true,
+    );
+    let list_rloc = ws.write_proto(
+        "_main/list.binpb",
+        &PdkList {
+            name: "toy".into(),
+            checks: vec![
+                tool_entry("drc", CheckToolShape::CHECK_TOOL_SHAPE_DRC),
+                tool_entry("antenna", CheckToolShape::CHECK_TOOL_SHAPE_DRC),
+            ],
+            ..Default::default()
+        },
+    );
+    let drc_decks = toy_single_deck_config(&mut ws);
+    let antenna_decks = ws.write_proto(
+        "_main/antenna_decks.binpb",
+        &ConfiguredDecks {
+            pdk: "toy".into(),
+            decks: vec![ConfiguredDeck {
+                id: "magic_antenna".into(),
+                runner: Some(Runner::MagicAntenna(Box::new(MagicAntenna {
+                    style: "drc(full)".into(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    // One report of both decks, claiming 99 violations while they report none.
+    let shared = ws.write_proto(
+        "_main/shared_drc.binpb",
+        &DrcReport {
+            cell: "inv".into(),
+            pdk: "toy".into(),
+            violations: 99,
+            decks: vec![
+                DrcDeck {
+                    kind: catalogue::KLAYOUT_DRC.into(),
+                    deck: "toy.drc".into(),
+                    violations: 0,
+                    ..Default::default()
+                },
+                DrcDeck {
+                    kind: catalogue::MAGIC_ANTENNA.into(),
+                    deck: "antennacheck".into(),
+                    options: vec!["style=drc(full)".into()],
+                    violations: 0,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+    );
+    let mut argv = vec![
+        format!("--pdk-list={list_rloc}"),
+        "--block=//b:inv".into(),
+        format!("--pdk-manifest={manifest_rloc}"),
+    ];
+    for key in ["drc", "antenna"] {
+        argv.push(format!("--entry={key}"));
+        argv.push(format!("--report={shared}"));
+        argv.push(format!("--config={drc_decks}"));
+        argv.push(format!("--config={antenna_decks}"));
+    }
+    let mismatch = "the report counts 99 violation(s), but its decks' rules 0";
+
+    let xml = ws.dir.join("shared.xml");
+    let (status, stdout, _) = ws.run_judge(&argv, None, Some(&xml));
+    assert_eq!(status, 1, "the shared run's mismatch must fail:\n{stdout}");
+    let cases = parse_xml_cases(&xml);
+    assert_eq!((cases[0].0.as_str(), cases[0].1), ("drc", "failure"));
+    assert!(
+        cases[0].2.as_deref().unwrap().contains(mismatch),
+        "unexpected drc failure: {:?}",
+        cases[0].2
+    );
+    assert_eq!(
+        (cases[1].0.as_str(), cases[1].1),
+        ("antenna", "passed"),
+        "the mismatch is reported once, on drc:\n{stdout}"
+    );
+
+    let xml_filt = ws.dir.join("shared_filt.xml");
+    let (status_f, stdout_f, _) = ws.run_judge(&argv, Some("antenna"), Some(&xml_filt));
+    assert_eq!(
+        status_f, 1,
+        "filtered to antenna, it must fail:\n{stdout_f}"
+    );
+    let cf = parse_xml_cases(&xml_filt);
+    assert_eq!((cf[0].0.as_str(), cf[0].1), ("drc", "skipped"));
+    assert_eq!((cf[1].0.as_str(), cf[1].1), ("antenna", "failure"));
+    assert!(cf[1].2.as_deref().unwrap().contains(mismatch));
+}
+
 #[test]
 fn drc_fails_when_g13_needs_signoff_report_and_none_provided() {
     let mut ws = Workspace::new("drc_missing_g13_signoff");

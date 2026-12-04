@@ -84,7 +84,12 @@ def _signoff_arguments_impl(ctx):
 
     # Secondary SignoffReport for DRC package guidelines (matching the old DRC
     # test, including a transitional sign-off run while transitional runs exist).
+    # A transitional run that faults, as on a PDK with no `signoff` answers,
+    # gives `drc` no report rather than failing its test's build: the judge
+    # then fails `drc` only where G13 needs the report.
     signoff_run = reports.families.get("signoff")
+    if signoff_run and signoff_run.transitional and signoff_run.faulted:
+        signoff_run = None
 
     used_signoff_estimates = False
 

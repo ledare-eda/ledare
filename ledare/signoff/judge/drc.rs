@@ -54,7 +54,13 @@ pub(crate) struct DrcRunCache {
     runs: HashMap<(String, String), LoadedDrcRun>,
     written_reports: usize,
     copied_files: HashSet<String>,
+    /// The runs, by the same key, of which an entry has been judged, so
+    /// that a run's count integrity failure is reported on its first.
+    count_judged: HashSet<(String, String)>,
 }
+
+/// How `drc_problems` begins a report-level count integrity failure.
+const COUNT_PROBLEM: &str = "the report counts ";
 
 /// Maps a configured `drc.Deck.id` to `DeckRules.Deck` kind, matching
 /// `ledare/signoff/drc/adapter.rs`.
@@ -386,6 +392,9 @@ pub(crate) fn judge_drc_entry(
         ));
     }
 
+    let first_of_run = drc_cache
+        .count_judged
+        .insert((report_rlocation.to_owned(), manifest_rlocation.to_owned()));
     let run = drc_cache.load_or_get(
         expected_pdk,
         report_rlocation,
@@ -445,21 +454,17 @@ pub(crate) fn judge_drc_entry(
         }
     }
 
+    // A report-level count integrity failure (`drc_problems` attributes it
+    // to `drc`) is the run's, not one key's: it is reported once, on the
+    // first of the run's entries that this invocation judges, whatever else
+    // the PDK lists. So a run that answers `drc` and `antenna` reports it
+    // once, and a filter that selects `antenna` alone still catches it.
+    let is_count = |problem: &&String| problem.starts_with(COUNT_PROBLEM);
     if let Some(found) = run.problems_by_key.get(key) {
-        problems.extend(found.iter().cloned());
+        problems.extend(found.iter().filter(|p| !is_count(p)).cloned());
     }
-
-    // Preserve any report-level count integrity failure (`drc_problems`
-    // attributes it to `drc`) on every entry of this run, whatever else the
-    // PDK lists.
-    if key != DRC
-        && let Some(drc_found) = run.problems_by_key.get(DRC)
-    {
-        for problem in drc_found {
-            if problem.starts_with("the report counts ") {
-                problems.push(problem.clone());
-            }
-        }
+    if first_of_run && let Some(drc_found) = run.problems_by_key.get(DRC) {
+        problems.extend(drc_found.iter().filter(is_count).cloned());
     }
 
     // Package-deck guidelines belong to the `drc` entry.
