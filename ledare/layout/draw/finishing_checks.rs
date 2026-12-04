@@ -719,10 +719,11 @@ impl Finishing<'_, '_> {
     /// exclusion layer (`LayoutRules.fill_exclusion_limit`,
     /// `fill_exclusion::oversized`), on the cell's own shapes (the units'
     /// own and the statements' boxes) and its placed blocks' and subcells'
-    /// at any depth, where they stand, as `Cell.flat` gives them. A cell
-    /// drawn elsewhere has no shapes to read, so its exclusion isn't
-    /// counted here (DRC still finds it). Scans untransformed first and
-    /// skips the walk where nothing draws on `fill_exclusion`.
+    /// at any depth, where they stand, composing each shape's recorded
+    /// `Shape.scope` with its placement path so flattened subcells keep
+    /// their path. A cell drawn elsewhere has no shapes to read, so its
+    /// exclusion isn't counted here (DRC still finds it). Scans untransformed
+    /// first and skips the walk where nothing draws on `fill_exclusion`.
     fn fill_exclusion_limit(&self) -> Result<Vec<String>, Stop> {
         let rules = self.rules();
         let layer = rules.fill_exclusion.clone();
@@ -735,7 +736,7 @@ impl Finishing<'_, '_> {
         let mut found: Vec<(String, Rect)> = Vec::new();
         for s in &self.drawing.cell.shapes {
             if s.layer == layer {
-                found.push((String::new(), cell_tree::rect(s.rect.as_option())));
+                found.push((s.scope.clone(), cell_tree::rect(s.rect.as_option())));
             }
         }
         for p in &self.placed {
@@ -749,7 +750,13 @@ impl Finishing<'_, '_> {
                     .transform
                     .checked_rect(&item.rect)
                     .ok_or_else(|| self.overflow())?;
-                found.push((cells::within(&p.name, &item.path), rect));
+                let placement = cells::within(&p.name, &item.path);
+                let path = if placement.is_empty() {
+                    message.scope.clone()
+                } else {
+                    cells::within(&placement, &message.scope)
+                };
+                found.push((path, rect));
             }
         }
         let areas = self.area_words();

@@ -3744,3 +3744,267 @@ fn the_native_rows_techniques_leave_the_subcell_out() {
     assert_eq!(step_problems(&res, "fingers"), &[] as &[String]);
     assert_eq!(step_problems(&res, "rows_techniques"), &[] as &[String]);
 }
+
+#[test]
+fn fill_exclusion_limit_keeps_flattened_subcell_scope() {
+    // Two-level nested subcells (`held` flattening `single`, which draws a MIM
+    // capacitor `C1`) on gf180mcuD:
+    // - at the exact NDMY area limit, `top` passes `finish` and its flattened
+    //   NDMY carries scope `held/single`;
+    // - 1 nm^2 lower, `top` refuses `fill_exclusion_limit` naming `held/single`
+    //   (not `held` alone);
+    // - placing the finished `top` block as `X1` in a parent cell at 1 nm^2
+    //   lower refuses naming `X1/held/single`.
+    let tech = tech_of("GF180MCUD");
+    let with_limit = |area_nm2: i64| -> Tech {
+        let mut pdk = tech.pdk().clone();
+        let layout = pdk.layout.get_or_insert_default();
+        layout.fill_exclusion_limit =
+            MessageField::some(pdk_rust_proto::ledare::FillExclusionLimit {
+                rule: "DE.3".into(),
+                area_nm2,
+                ..Default::default()
+            });
+        Tech::new(pdk).expect("tech with custom fill_exclusion_limit")
+    };
+
+    let mim_mod = Module {
+        name: "mim".into(),
+        kind: EnumValue::from(module::Kind::MANUFACTURABLE),
+        ports: vec![
+            port_msg(
+                "ca",
+                port::Direction::INOUT,
+                port::Role::SIGNAL,
+                port::Edge::EDGE_UNSPECIFIED,
+            ),
+            port_msg(
+                "cb",
+                port::Direction::INOUT,
+                port::Role::SIGNAL,
+                port::Edge::EDGE_UNSPECIFIED,
+            ),
+        ],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["ca".into(), "cb".into()],
+            devices: vec![mim_capacitor_device(&tech, "C1", "ca", "cb", 6_000)],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let pkg = Package {
+        top: "mim".into(),
+        modules: vec![mim_mod.clone()],
+        ..Default::default()
+    };
+
+    // Level 2 subcell `single` draws C1 (with NDMY over its bottom plate).
+    let single_part = part_msg("single", &["C1"], &[], &[], &["ca", "cb"]);
+    let single_inputs = Inputs {
+        source: Source::Diagram(PathBuf::from("nested.stk")),
+        part: Some(single_part.clone()),
+        message: "Empty".into(),
+        parameters: empty_parameters(),
+        tech: Tech::new(tech.pdk().clone()).expect("tech"),
+        package: pkg.clone(),
+        children: Children::new([]),
+        subcells: Vec::new(),
+        declarations: frame_decls(vec![capacitors_row("caps", "C1", "left")], Vec::new()),
+        statements: Statements::default(),
+    };
+    let (mut single_drawing, mut single_inputs, _, single_placed) =
+        place_inputs(single_inputs, "fill_limit_single");
+    for c in &single_placed.rows.as_option().expect("rows").rows[0].contacts {
+        let s = c.shape.as_option().expect("cap contact");
+        add_pin(
+            &mut single_drawing,
+            &s.net,
+            &s.layer,
+            rect_of(s.rect.as_option()),
+        );
+    }
+    let single_res = finish_ok(&mut single_drawing, &mut single_inputs);
+    let ndmy_rects: Vec<Rect> = single_drawing
+        .cell
+        .shapes
+        .iter()
+        .filter(|s| s.layer == "ndmy")
+        .map(|s| rect_of(s.rect.as_option()))
+        .collect();
+    assert_eq!(ndmy_rects.len(), 1);
+    let plate_area = (ndmy_rects[0].x1 - ndmy_rects[0].x0) * (ndmy_rects[0].y1 - ndmy_rects[0].y0);
+    let single_sub = Subcell {
+        part: MessageField::some(single_part),
+        cells: MessageField::some(library_of(&single_res)),
+        ..Default::default()
+    };
+
+    // Level 1 subcell `held` places `single` and flattens it (so `held`'s NDMY
+    // carries `scope = "single"`).
+    let held_part = part_msg("held", &["C1"], &[], &["single"], &["ca", "cb"]);
+    let held_inputs = Inputs {
+        source: Source::Diagram(PathBuf::from("nested.stk")),
+        part: Some(held_part.clone()),
+        message: "Empty".into(),
+        parameters: empty_parameters(),
+        tech: Tech::new(tech.pdk().clone()).expect("tech"),
+        package: pkg.clone(),
+        children: Children::new([]),
+        subcells: vec![single_sub],
+        declarations: frame_decls(vec![instances_row("x", &["single"], &[], &[])], Vec::new()),
+        statements: Statements::default(),
+    };
+    let (mut held_drawing, mut held_inputs, _, held_placed) =
+        place_inputs(held_inputs, "fill_limit_held");
+    pin_contacts(
+        &mut held_drawing,
+        held_placed.rows.as_option().expect("rows"),
+        &[("x.single.ca", "ca"), ("x.single.cb", "cb")],
+    );
+    let held_res = finish_ok(&mut held_drawing, &mut held_inputs);
+    let held_ndmy_scopes: Vec<&str> = held_drawing
+        .cell
+        .shapes
+        .iter()
+        .filter(|s| s.layer == "ndmy")
+        .map(|s| s.scope.as_str())
+        .collect();
+    assert_eq!(held_ndmy_scopes, vec!["single"]);
+    let held_lib = library_of(&held_res);
+
+    // Top block places `held`.
+    let build_top = |limit_area: i64, tag: &str| {
+        let held_sub = Subcell {
+            part: MessageField::some(held_part.clone()),
+            cells: MessageField::some(held_lib.clone()),
+            ..Default::default()
+        };
+        let top_inputs = Inputs {
+            source: Source::Diagram(PathBuf::from("nested.stk")),
+            part: None,
+            message: "Empty".into(),
+            parameters: empty_parameters(),
+            tech: with_limit(limit_area),
+            package: pkg.clone(),
+            children: Children::new([]),
+            subcells: vec![held_sub],
+            declarations: frame_decls(vec![instances_row("y", &["held"], &[], &[])], Vec::new()),
+            statements: Statements::default(),
+        };
+        let (mut top_drawing, top_inputs, _, top_placed) = place_inputs(top_inputs, tag);
+        pin_contacts(
+            &mut top_drawing,
+            top_placed.rows.as_option().expect("rows"),
+            &[("y.held.ca", "ca"), ("y.held.cb", "cb")],
+        );
+        (top_drawing, top_inputs)
+    };
+
+    // Exact limit passes and preserves flattened scope `held/single`.
+    let (mut ok_drawing, mut ok_inputs) = build_top(plate_area, "fill_limit_top_ok");
+    let ok_res = finish_ok(&mut ok_drawing, &mut ok_inputs);
+    let top_ndmy_scopes: Vec<&str> = ok_drawing
+        .cell
+        .shapes
+        .iter()
+        .filter(|s| s.layer == "ndmy")
+        .map(|s| s.scope.as_str())
+        .collect();
+    assert_eq!(top_ndmy_scopes, vec!["held/single"]);
+
+    // 1 nm^2 lower refuses and names `held/single` (not `held` alone).
+    let (mut over_drawing, mut over_inputs) = build_top(plate_area - 1, "fill_limit_top_over");
+    let (over_res, failure) = checked(&mut over_drawing, &mut over_inputs);
+    assert!(failure.is_none(), "unexpected failure: {failure:?}");
+    assert!(over_res.refusal.is_some());
+    let problems = step_problems(&over_res, "fill_exclusion_limit");
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(
+        problems[0].contains("DE.3") && problems[0].ends_with("holds shapes of held/single"),
+        "expected refusal naming held/single, got: {}",
+        problems[0]
+    );
+
+    // Placing the finished `mim` block (holding flattened `held/single`) as `X1`
+    // in a parent block refuses naming `X1/held/single`.
+    let parent_mod = Module {
+        name: "parent".into(),
+        kind: EnumValue::from(module::Kind::MANUFACTURABLE),
+        ports: vec![
+            port_msg(
+                "pa",
+                port::Direction::INOUT,
+                port::Role::SIGNAL,
+                port::Edge::EDGE_UNSPECIFIED,
+            ),
+            port_msg(
+                "pb",
+                port::Direction::INOUT,
+                port::Role::SIGNAL,
+                port::Edge::EDGE_UNSPECIFIED,
+            ),
+        ],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["pa".into(), "pb".into()],
+            instances: vec![Instance {
+                name: "X1".into(),
+                module: "mim".into(),
+                connections: vec![
+                    Connection {
+                        port: "ca".into(),
+                        net: "pa".into(),
+                        ..Default::default()
+                    },
+                    Connection {
+                        port: "cb".into(),
+                        net: "pb".into(),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let parent_pkg = Package {
+        top: "parent".into(),
+        modules: vec![parent_mod, mim_mod],
+        ..Default::default()
+    };
+    let child_bytes = written_file(&ok_res, "--cells").to_vec();
+    let parent_inputs = Inputs {
+        source: Source::Diagram(PathBuf::from("parent.stk")),
+        part: None,
+        message: "Empty".into(),
+        parameters: empty_parameters(),
+        tech: with_limit(plate_area - 1),
+        package: parent_pkg,
+        children: Children::new([Child::new(
+            library_of(&ok_res),
+            child_bytes,
+            "//test:mim".to_string(),
+        )]),
+        subcells: Vec::new(),
+        declarations: frame_decls(vec![instances_row("row", &["X1"], &[], &[])], Vec::new()),
+        statements: Statements::default(),
+    };
+    let (mut parent_drawing, mut parent_inputs, _, parent_placed) =
+        place_inputs(parent_inputs, "fill_limit_parent_over");
+    pin_contacts(
+        &mut parent_drawing,
+        parent_placed.rows.as_option().expect("rows"),
+        &[("row.X1.ca", "pa"), ("row.X1.cb", "pb")],
+    );
+    let (parent_res, failure) = checked(&mut parent_drawing, &mut parent_inputs);
+    assert!(failure.is_none(), "unexpected failure: {failure:?}");
+    assert!(parent_res.refusal.is_some());
+    let parent_problems = step_problems(&parent_res, "fill_exclusion_limit");
+    assert_eq!(parent_problems.len(), 1, "{parent_problems:?}");
+    assert!(
+        parent_problems[0].contains("DE.3")
+            && parent_problems[0].ends_with("holds shapes of X1/held/single"),
+        "expected refusal naming X1/held/single, got: {}",
+        parent_problems[0]
+    );
+}
