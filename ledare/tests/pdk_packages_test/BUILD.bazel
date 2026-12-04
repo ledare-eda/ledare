@@ -2269,6 +2269,22 @@ ledare_check(
     tool = ":greedy_voltages_tool",
 )
 
+# sky130A's geometric sign-off tool under a key of the PDK's own alone, and
+# under `voltages`, which names another family's field.
+ledare_check(
+    name = "custom_geometry_check",
+    key = "custom_geometry",
+    title = "Custom geometry",
+    tool = "//pdks/sky130A:signoff_tool",
+)
+
+ledare_check(
+    name = "geometric_voltages_check",
+    key = "voltages",
+    title = "Voltages",
+    tool = "//pdks/sky130A:signoff_tool",
+)
+
 # A DRC tool whose memory is negative, which passes its own analysis, and
 # DRC's entries of it.
 drc_tool(
@@ -2349,6 +2365,35 @@ _RUNS_FIXTURE_CHECKS = {
     ],
 }
 
+# Fixture PDKs of a few entries alone, each a run that no key that a sweep
+# tabulates answers, which a sweep's variant's entry of the other runs builds:
+# `custom_geometry_pdk` answers the sign-off family under `custom_geometry`
+# alone; `secondary_supply_pdk` the voltages' family under `voltages`, and the
+# greedy voltage tool, whose run faults, under `supply_voltage`; and
+# `geometric_voltages_pdk` `voltages` by the geometric sign-off tool, a healthy
+# run of the sign-off family, beside the greedy voltage tool under
+# `supply_voltage`, the voltages' family's run.
+_LONE_RUNS_FIXTURE_CHECKS = {
+    "custom_geometry_pdk": [
+        "//pdks/sky130A:drc",
+        "//pdks/sky130A:antenna",
+        "//pdks/sky130A:voltages",
+        ":custom_geometry_check",
+    ],
+    "geometric_voltages_pdk": [
+        "//pdks/sky130A:drc",
+        "//pdks/sky130A:antenna",
+        ":geometric_voltages_check",
+        ":greedy_supply_voltage",
+    ],
+    "secondary_supply_pdk": [
+        "//pdks/sky130A:drc",
+        "//pdks/sky130A:antenna",
+        "//pdks/sky130A:voltages",
+        ":greedy_supply_voltage",
+    ],
+}
+
 [
     ledare_pdk(
         name = name,
@@ -2357,7 +2402,7 @@ _RUNS_FIXTURE_CHECKS = {
             for key in ANSWERS
         },
         cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
-        checks = checks + _SKY130A_OTHER_CHECKS,
+        checks = checks,
         descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
         estimates = [
             PDK_TARGETS["sky130A"].estimate_targets[estimate]
@@ -2380,15 +2425,24 @@ _RUNS_FIXTURE_CHECKS = {
         root = "@sky130//:PDK_ROOT",
         signoff = "//pdks/sky130A:sky130A_signoff_binpb",
     )
-    for name, checks in _RUNS_FIXTURE_CHECKS.items()
+    for name, checks in [
+        (
+            name,
+            checks + _SKY130A_OTHER_CHECKS,
+        )
+        for name, checks in _RUNS_FIXTURE_CHECKS.items()
+    ] + _LONE_RUNS_FIXTURE_CHECKS.items()
 ]
 
 _RUNS_FIXTURES = {
+    "custom_geometry": ":custom_geometry_pdk",
+    "geometric_voltages": ":geometric_voltages_pdk",
     "greedy_drc": ":greedy_drc_pdk",
     "negative_memory": ":negative_memory_pdk",
     "ordered_runs": ":ordered_runs_pdk",
     "secondary_forward": ":secondary_forward_pdk",
     "secondary_reverse": ":secondary_reverse_pdk",
+    "secondary_supply": ":secondary_supply_pdk",
     "supply_faulted": ":supply_faulted_pdk",
     "supply_only": ":supply_only_pdk",
 }
@@ -2457,13 +2511,27 @@ signoff_runs_test(
     target_under_test = ":ordered_runs_sky130A_signoff_reports",
 )
 
-# A sweep's entry of the key `voltages`, which names a field of the sweep's
-# record, of a PDK that answers the voltages' family under `supply_voltage`
-# alone, which no sweep tabulates: the entry projects that family's run's
-# report, which fills the field, rather than saying that the PDK doesn't list
-# the key and hiding the run, whether the run passes or faults; the faulted
-# run's report is its failing action's (`supply_faulted_runs_test`), so the
-# entry fails with it.
+# A sweep's variant's entries of a PDK's runs: each key's entry builds the run
+# that answers it alone, and the entry of the other runs every run that no key
+# that a sweep tabulates (`rules_for_tests.swept_keys`) answers, so that every
+# run is built, by one entry, and an entry's failure is its own runs':
+#
+# - `supply_only` and `supply_faulted`: the voltages' family under
+#   `supply_voltage` alone, which no sweep tabulates, its run passing or
+#   faulting (`supply_faulted_runs_test`): the entry of `voltages` says that
+#   the PDK doesn't list it and builds nothing; the other runs' builds the
+#   family's run, which fills `voltages`;
+# - `custom_geometry`: the sign-off family under `custom_geometry` alone:
+#   the other runs' entry builds it, which fills `signoff`;
+# - `secondary_supply`: `voltages` by sky130A's voltage tool, and the greedy
+#   voltage tool, whose run faults (`secondary_supply_runs_test`), under
+#   `supply_voltage`: the entry of `voltages` builds the family's run alone,
+#   and the other runs' the faulted one, which fills no field;
+# - `geometric_voltages`: `voltages` by the geometric sign-off tool, a run of
+#   the sign-off family, and the greedy voltage tool under `supply_voltage`,
+#   the voltages' family's run: the entry of `voltages` builds the sign-off
+#   run alone, which fills `signoff`, and the other runs' the voltages' run,
+#   so that the voltages' run's fault is never the sign-off run's.
 [
     rules_for_tests.sweep_key_entry(
         name = name + "_voltages_entry",
@@ -2472,31 +2540,106 @@ signoff_runs_test(
         tags = ["manual"],
         variant = "v",
     )
-    for name in ("supply_only", "supply_faulted")
+    for name in ("supply_only", "supply_faulted", "secondary_supply", "geometric_voltages")
+]
+
+[
+    rules_for_tests.sweep_runs_entry(
+        name = name + "_runs_entry",
+        keys = rules_for_tests.swept_keys,
+        reports = ":%s_sky130A_signoff_reports" % name,
+        tags = ["manual"],
+        variant = "v",
+    )
+    for name in ("supply_only", "supply_faulted", "custom_geometry", "secondary_supply", "geometric_voltages")
 ]
 
 [
     sweep_key_entry_projection_test(
         name = name + "_voltages_entry_test",
-        files = [
-            name + "_sky130A_voltages_report.binpb",
-            name + "_voltages_entry.txtpb",
-        ],
+        files = [name + "_voltages_entry.txtpb"],
         said = [
             'key: "voltages"',
             'status: "unlisted"',
-            'tool: "%s"' % tool,
-            'field: "voltages"',
-            'keys: "supply_voltage"',
-            'report: "ledare/tests/pdk_packages_test/%s_sky130A_voltages_report.binpb"' % name,
         ],
         target_under_test = ":%s_voltages_entry" % name,
+        unsaid = ["runs"],
     )
-    for name, tool in (
-        ("supply_only", "@@//pdks/sky130A:voltages_tool"),
-        ("supply_faulted", "@@//ledare/tests/pdk_packages_test:greedy_voltages_tool"),
+    for name in ("supply_only", "supply_faulted")
+]
+
+sweep_key_entry_projection_test(
+    name = "secondary_supply_voltages_entry_test",
+    files = [
+        "secondary_supply_sky130A_voltages_report.binpb",
+        "secondary_supply_voltages_entry.txtpb",
+    ],
+    said = [
+        'status: "run"',
+        'tool: "@@//pdks/sky130A:voltages_tool"',
+        'field: "voltages"',
+    ],
+    target_under_test = ":secondary_supply_voltages_entry",
+    unsaid = ["supply_voltage"],
+)
+
+sweep_key_entry_projection_test(
+    name = "geometric_voltages_voltages_entry_test",
+    files = [
+        "geometric_voltages_sky130A_signoff_report.binpb",
+        "geometric_voltages_voltages_entry.txtpb",
+    ],
+    said = [
+        'status: "run"',
+        'tool: "@@//pdks/sky130A:signoff_tool"',
+        'field: "signoff"',
+    ],
+    target_under_test = ":geometric_voltages_voltages_entry",
+    unsaid = [
+        'field: "voltages"',
+        "greedy_voltages_tool",
+    ],
+)
+
+[
+    sweep_key_entry_projection_test(
+        name = name + "_runs_entry_test",
+        files = [
+            report,
+            name + "_runs_entry.txtpb",
+        ],
+        said = [
+            'key: "_runs"',
+            'tool: "%s"' % tool,
+            'keys: "%s"' % key,
+            'report: "ledare/tests/pdk_packages_test/%s"' % report,
+        ] + (['field: "%s"' % field] if field else []),
+        target_under_test = ":%s_runs_entry" % name,
+        unsaid = [] if field else ["field:"],
+    )
+    for name, report, tool, key, field in (
+        ("supply_only", "supply_only_sky130A_voltages_report.binpb", "@@//pdks/sky130A:voltages_tool", "supply_voltage", "voltages"),
+        ("supply_faulted", "supply_faulted_sky130A_voltages_report.binpb", "@@//ledare/tests/pdk_packages_test:greedy_voltages_tool", "supply_voltage", "voltages"),
+        ("custom_geometry", "custom_geometry_sky130A_signoff_report.binpb", "@@//pdks/sky130A:signoff_tool", "custom_geometry", "signoff"),
+        ("secondary_supply", "secondary_supply_sky130A_signoff_reports/supply_voltage/report.binpb", "@@//ledare/tests/pdk_packages_test:greedy_voltages_tool", "supply_voltage", ""),
+        ("geometric_voltages", "geometric_voltages_sky130A_voltages_report.binpb", "@@//ledare/tests/pdk_packages_test:greedy_voltages_tool", "supply_voltage", "voltages"),
     )
 ]
+
+signoff_runs_test(
+    name = "secondary_supply_runs_test",
+    counts = {
+        "LedareSignoffFault": "1",
+        "LedareVoltagesReport": "1",
+    },
+    fault_words = "supply_voltage, of @@//ledare/tests/pdk_packages_test:greedy_voltages_tool: it reserves 768 MB",
+    groups = {
+        "supply_voltage": ["secondary_supply_sky130A_signoff_reports/supply_voltage/report.binpb"],
+        "voltages": ["secondary_supply_sky130A_voltages_report.binpb"],
+    },
+    runs = ["LedareSignoffFault||secondary_supply_sky130A_signoff_reports/supply_voltage/report.binpb"],
+    target_under_test = ":secondary_supply_sky130A_signoff_reports",
+)
 
 signoff_runs_test(
     name = "supply_faulted_runs_test",

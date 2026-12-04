@@ -290,16 +290,20 @@ the sweep tabulates, `<name>_<variant>+<key>_entry`, whose output is the report
 of the run that answers the key in the variant's
 `<name>_<variant>_<pdk>_signoff_reports`: DRC's run answers `drc` and `antenna`,
 so a DRC action that fails fails both, and every other report of the variant
-stands. The record holds each run's report by its family, in the field of
-`VariantReport` named by it: `drc`, `signoff`, or a pool check's, as `voltages`.
-So a PDK that answers the voltages' family under another key, as
-`supply_voltage`, still fills `voltages`: the entry of the key that names a
-field builds the report of that field's run, whatever key the PDK gives it. A
-key that no run answers, of a field that no run fills, has no report: its entry
-says so, and is no result, never a pass or a failure. The table shows `-` for
-it, and where the key names one of the fields that hold why a check had nothing
-to measure, `electromigration` and the checks that `volts` counts, the record
-holds the PDK's status there, its process and words alone, as
+stands. A run that no key the sweep tabulates answers, as one of a key of the
+PDK's own, as `custom_geometry` or `supply_voltage`, is built by the variant's
+`<name>_<variant>+_runs_entry`, so the sweep builds every run of the PDK's list.
+The record holds each run's report by its family, in the field of
+`VariantReport` named by it: `drc`, `signoff`, or a pool check's, as `voltages`,
+whatever key the PDK gives the run, as the reader finds each report's run in the
+entries' files. A failure is the failed entry's runs': in the field of its one
+run, or, where the run fills none or the entry builds several, under
+`Check errors`, named by the runs' keys together, never in another run's field.
+A key that no run answers has no report: its entry says so, and is no result,
+never a pass or a failure. The table shows `-` for it, and where the key names
+one of the fields that hold why a check had nothing to measure,
+`electromigration` and the checks that `volts` counts, and no run fills that
+field, the record holds the PDK's status there, its process and words alone, as
 `unchecked: "gf180mcuD lists it as unimplemented: ..."`; a key of another field,
 as a sign-off hazard's, and one that a sweep without layout doesn't answer,
 carry none. The sweep's own `<name>_pdk_entry` gives the reader what the PDK's

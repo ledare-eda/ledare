@@ -407,6 +407,35 @@ fn arguments(found: &[String]) -> crate::Arguments {
     parse(found).expect("the arguments parse")
 }
 
+/// The file of an entry of `check`, `<name>.txtpb`, as a sweep's entry of a
+/// key writes it: a run that answers it and fills its field, the field named
+/// `check`, of `report`, by which the reader places the report.
+fn key_file(directory: &Directory, name: &str, check: &str, report: &Path) -> PathBuf {
+    directory.write(
+        &format!("{name}.txtpb"),
+        format!(
+            "key: \"{check}\"\nstatus: \"run\"\nruns {{ tool: \"{check}_tool\" field: \"{check}\" \
+             keys: \"{check}\" report: \"{}\" }}\n",
+            report.file_name().unwrap().to_string_lossy()
+        )
+        .as_bytes(),
+    )
+}
+
+/// `<name>_all`'s arguments of `reports`: each report, and of each that isn't
+/// a report of Ledare's own (`schematic`, `lvs`), its entry's file.
+fn given_reports(directory: &Directory, reports: &[(String, String, PathBuf)]) -> Vec<String> {
+    let mut given = Vec::new();
+    for (variant, check, path) in reports {
+        given.push(format!("--report={variant}|{check}|{}", path.display()));
+        if !["schematic", "lvs"].contains(&check.as_str()) {
+            let own = key_file(directory, &format!("{variant}_{check}_entry"), check, path);
+            given.push(format!("--entry={variant}|{check}|{}", own.display()));
+        }
+    }
+    given
+}
+
 /// What `<name>_all`'s action runs: its record and its table of the
 /// reports that it is given, in the sweep's order of its variants.
 #[test]
@@ -422,12 +451,11 @@ fn its_action() {
         format!("--table={}", table.display()),
         format!("--record={}", record.display()),
     ];
-    for (variant, check, path) in reports(&directory, "first")
+    let given: Reports = reports(&directory, "first")
         .into_iter()
         .chain(reports(&directory, "second"))
-    {
-        found.push(format!("--report={variant}|{check}|{}", path.display()));
-    }
+        .collect();
+    found.extend(given_reports(&directory, &given));
     run(&arguments(&found), &mut Vec::new()).expect("it runs");
     let written: SweepReport = record::parsed(
         "ledare.SweepReport",
@@ -452,13 +480,15 @@ fn its_action() {
 /// `<name>_all`'s action of entries of keys of the PDK's list, each with its
 /// own file (`--entry`): each run's report fills the field that its key's
 /// file names once, though two keys of the run built it; a key whose run's
-/// family another run fills, nothing; a key that the PDK doesn't list, whose
-/// field's family a run answers under another key, that run's report, and no
-/// status; a key that the PDK lists as unimplemented carries its status into
-/// the field that it names, which holds why it had nothing to measure, no
-/// report, and one of another field nothing; and the sweep's entry of its PDK
-/// gives the block's own label, which the record names, and the block's
-/// figures for its transients.
+/// family another run fills, nothing; the variant's entry of the other runs,
+/// a run that no tabulated key answers, as the resistor currents' family's
+/// under a key of the PDK's own, its run's field, so that the key
+/// `resistor_currents`, which the PDK doesn't list, carries no status; a key
+/// that the PDK lists as unimplemented carries its status into the field that
+/// it names, which holds why it had nothing to measure, no report, and one of
+/// another field nothing; and the sweep's entry of its PDK gives the block's
+/// own label, which the record names, and the block's figures for its
+/// transients.
 #[test]
 fn the_entries_of_keys() {
     let directory = Directory::new();
@@ -481,8 +511,11 @@ fn the_entries_of_keys() {
     let currents = directory.write("v_resistor_currents.binpb", b"");
     let drc_run = "runs { tool: \"drc_tool\" field: \"drc\" keys: \"drc\" keys: \"antenna\" \
                    report: \"v_drc.binpb\" }";
+    let currents_run = "runs { tool: \"currents_tool\" field: \"resistor_currents\" \
+                        keys: \"currents\" report: \"v_resistor_currents.binpb\" }";
     let drc_text = format!("key: \"drc\"\nstatus: \"run\"\n{drc_run}\n");
     let antenna_text = format!("key: \"antenna\"\nstatus: \"run\"\n{drc_run}\n");
+    let runs_text = format!("key: \"_runs\"\nstatus: \"run\"\n{currents_run}\n");
     for (key, text, report) in [
         ("drc", drc_text.as_str(), Some(&drc)),
         ("antenna", antenna_text.as_str(), Some(&drc)),
@@ -492,14 +525,11 @@ fn the_entries_of_keys() {
              report: \"v_voltages.binpb\" }\n",
             Some(&voltages),
         ),
-        // A key that the PDK doesn't list, whose field's family a run
-        // answers under another key: the run's report fills the field, and
-        // the key carries no status.
+        ("_runs", runs_text.as_str(), Some(&currents)),
         (
             "resistor_currents",
-            "key: \"resistor_currents\"\nstatus: \"unlisted\"\nruns { tool: \"currents_tool\" \
-             field: \"resistor_currents\" keys: \"currents\" report: \"v_resistor_currents.binpb\" }\n",
-            Some(&currents),
+            "key: \"resistor_currents\"\nstatus: \"unlisted\"\n",
+            None,
         ),
         (
             "high_voltage_wells",
@@ -534,7 +564,12 @@ fn the_entries_of_keys() {
     );
     let pdk = directory.write(
         "s_pdk_entry.txtpb",
-        b"pdk: \"gf180mcuD\"\nblock: \"//b:block\"\n",
+        format!(
+            "pdk: \"gf180mcuD\"\nblock: \"//b:block\"\nkeys {{ key: \"drc\" status: \"run\" \
+             {drc_run} }}\nothers {{ tool: \"currents_tool\" field: \"resistor_currents\" \
+             keys: \"currents\" }}\n"
+        )
+        .as_bytes(),
     );
     given.push(format!("--entry=|pdk|{}", pdk.display()));
     given.push(format!("--report=|pdk|{}", figures.display()));
@@ -575,17 +610,14 @@ fn the_entries_of_keys() {
     );
 }
 
-/// Each failure of a key's entry in the field that its run's report fills,
-/// as the PDK's entry names it where the key's own file didn't build, once,
-/// though each key of the run failed alike, a key that the PDK doesn't list
-/// in the field of its family's run under another key, and a run's that fills
-/// no field once, named by its keys together; a key of a status in the field
-/// that it names, or nowhere; and, where nothing names its field, as the
-/// PDK's entry didn't build either, by itself, the table listing it under
-/// "Check errors" and saying under it that the PDK's entry failed.
-#[test]
-fn a_keys_failure_in_its_runs_field() {
-    let pdk: sweep_rust_proto::ledare::SweepPdk = record::parsed(
+/// A sweep's PDK's entry of every key that the sweep tabulates and of the
+/// runs that none answers: DRC's under `drc` and `antenna`, the sign-off
+/// program's under `tap_distance` and `well_bias`, a fieldless geometric run
+/// under `device_sizes` and `guard_rings`, the voltages' family's run under
+/// `supply_voltage` alone and a custom geometric run under `custom_geometry`
+/// alone, none of which a key of the sweep answers, and statuses.
+fn pdk_of_runs() -> sweep_rust_proto::ledare::SweepPdk {
+    record::parsed(
         "ledare.SweepPdk",
         &[
             "pdk: \"gf180mcuD\"",
@@ -595,16 +627,33 @@ fn a_keys_failure_in_its_runs_field() {
             "keys { key: \"well_bias\" status: \"run\" runs { tool: \"signoff\" field: \"signoff\" keys: \"tap_distance\" keys: \"well_bias\" } }",
             "keys { key: \"device_sizes\" status: \"run\" runs { tool: \"geometry\" keys: \"device_sizes\" keys: \"guard_rings\" } }",
             "keys { key: \"guard_rings\" status: \"run\" runs { tool: \"geometry\" keys: \"device_sizes\" keys: \"guard_rings\" } }",
-            "keys { key: \"voltages\" status: \"unlisted\" runs { tool: \"voltages\" field: \"voltages\" keys: \"supply_voltage\" } }",
+            "keys { key: \"voltages\" status: \"unlisted\" }",
             "keys { key: \"high_voltage_wells\" status: \"unimplemented\" }",
             "keys { key: \"butted_taps\" status: \"unimplemented\" }",
+            "others { tool: \"voltages\" field: \"voltages\" keys: \"supply_voltage\" }",
+            "others { tool: \"custom\" keys: \"custom_geometry\" }",
         ]
         .join("\n"),
         "pdk",
     )
-    .unwrap();
+    .unwrap()
+}
+
+/// Each failure of a key's entry in the field that its one run's report
+/// fills, as the PDK's entry names it where the key's own file didn't build,
+/// once, though each key of the run failed alike; a run's that fills no field
+/// once, named by its keys together; the entry of the other runs' failure,
+/// of several runs, named by all their keys together, never in a field, as
+/// which of them failed can't be told; a status entry's failure, of no run,
+/// named by the status keys together where no other entry says it; and,
+/// where nothing names an entry's runs, as the PDK's entry didn't build
+/// either, the key by itself, never in the field that the key's name names,
+/// the table listing it under "Check errors" and saying under it that the
+/// PDK's entry failed.
+#[test]
+fn a_keys_failure_in_its_runs_field() {
     let keyed = record::Keyed {
-        pdk: Some(pdk),
+        pdk: Some(pdk_of_runs()),
         ..Default::default()
     };
     let given = failures(&[
@@ -614,34 +663,49 @@ fn a_keys_failure_in_its_runs_field() {
         (("v", "well_bias"), "signoff stopped"),
         (("v", "device_sizes"), "geometry stopped"),
         (("v", "guard_rings"), "geometry stopped"),
-        (("v", "voltages"), "supply stopped"),
+        (("v", "_runs"), "supply stopped"),
         (("v", "high_voltage_wells"), "the reports' analysis failed"),
         (("v", "butted_taps"), "the reports' analysis failed"),
         (("v", "lvs"), "netgen stopped"),
     ]);
-    let (_, placed) = record::by_field(Vec::new(), given.clone(), &keyed);
+    let placed = record::by_field(Vec::new(), given.clone(), &keyed);
     assert_eq!(
-        placed,
+        placed.failures,
         failures(&[
-            (("v", "device_sizes and guard_rings"), "geometry stopped"),
             (("v", "drc"), "magic stopped"),
-            (("v", "high_voltage_wells"), "the reports' analysis failed"),
             (("v", "lvs"), "netgen stopped"),
             (("v", "signoff"), "signoff stopped"),
-            (("v", "voltages"), "supply stopped"),
+        ])
+    );
+    assert_eq!(
+        placed.named,
+        failures(&[
+            (
+                ("v", "butted_taps and high_voltage_wells"),
+                "the reports' analysis failed"
+            ),
+            (("v", "device_sizes and guard_rings"), "geometry stopped"),
+            (
+                ("v", "supply_voltage and custom_geometry"),
+                "supply stopped"
+            ),
         ])
     );
 
-    // Without the PDK's entry: each key in the field that it names, else
-    // by itself.
-    let (_, named) = record::by_field(Vec::new(), given, &record::Keyed::default());
-    let mut record = assembled(&["v"], &Vec::new(), &named, &BTreeMap::new());
-    assert_eq!(record.variants[0].check_errors["drc"], "magic stopped");
-    assert_eq!(record.variants[0].check_errors["antenna"], "magic stopped");
+    // Without the PDK's entry: each key by itself, in no field.
+    let placed = record::by_field(Vec::new(), given, &record::Keyed::default());
     assert_eq!(
-        record.variants[0].check_errors["tap_distance"],
-        "signoff stopped"
+        placed.failures,
+        failures(&[(("v", "lvs"), "netgen stopped")])
     );
+    let mut record = assembled(&["v"], &Vec::new(), &placed.failures, &BTreeMap::new());
+    record::name_failures(&mut record, &placed.named);
+    let only = &record.variants[0];
+    assert_eq!(only.check_errors["drc"], "magic stopped");
+    assert_eq!(only.check_errors["antenna"], "magic stopped");
+    assert_eq!(only.check_errors["tap_distance"], "signoff stopped");
+    assert_eq!(only.check_errors["other runs"], "supply stopped");
+    assert!(!only.high_voltage_wells.is_set());
     record.pdk_error = "the analysis of //pdk:pdk failed".to_owned();
     let text = table(&record, true);
     for line in [
@@ -657,11 +721,66 @@ fn a_keys_failure_in_its_runs_field() {
     ));
 }
 
+/// The entry of the other runs of one run, the voltages' family's under
+/// `supply_voltage` alone, beside a healthy geometric run under `voltages`:
+/// the voltages' run's failure is its own field's alone, and the sign-off
+/// report that the `voltages` entry built stands, no failure in its column.
+#[test]
+fn a_runs_failure_is_never_a_healthy_runs() {
+    let directory = Directory::new();
+    let signoff = directory.write("v_signoff.binpb", b"");
+    let geometric = "runs { tool: \"signoff_tool\" field: \"signoff\" keys: \"voltages\" \
+                     report: \"v_signoff.binpb\" }";
+    let keyed = record::Keyed {
+        keys: BTreeMap::from([(
+            ("v".to_owned(), "voltages".to_owned()),
+            record::parsed(
+                "ledare.SweepKey",
+                &format!("key: \"voltages\" status: \"run\" {geometric}"),
+                "key",
+            )
+            .unwrap(),
+        )]),
+        pdk: Some(
+            record::parsed(
+                "ledare.SweepPdk",
+                &format!(
+                    "pdk: \"gf180mcuD\" keys {{ key: \"voltages\" status: \"run\" {geometric} }} \
+                     others {{ tool: \"greedy_voltages_tool\" field: \"voltages\" \
+                     keys: \"supply_voltage\" }}"
+                ),
+                "pdk",
+            )
+            .unwrap(),
+        ),
+    };
+    let placed = record::by_field(
+        vec![("v".to_owned(), "voltages".to_owned(), signoff.clone())],
+        failures(&[(("v", "_runs"), "it reserves 768 MB")]),
+        &keyed,
+    );
+    assert_eq!(
+        placed.reports,
+        vec![("v".to_owned(), "signoff".to_owned(), signoff)]
+    );
+    assert_eq!(
+        placed.failures,
+        failures(&[(("v", "voltages"), "it reserves 768 MB")])
+    );
+    assert!(placed.named.is_empty());
+    let record = assembled(&["v"], &placed.reports, &placed.failures, &BTreeMap::new());
+    let only = &record.variants[0];
+    assert!(only.signoff.is_set() && only.signoff.errors.is_empty());
+    assert_eq!(only.voltages.error, "it reserves 768 MB");
+}
+
 /// A report of a key's entry whose own file didn't build, or the event file
 /// doesn't name: in the field of the run that the PDK's entry, or another
 /// variant's entry, names of the key, once beside its run's other keys'; and
-/// where no file names it, the key named by itself with why, and the reader
-/// goes on, every other report in its field.
+/// where no file names it, the key named by itself with why, the report
+/// never read as the message that the key's name names, as a geometric
+/// sign-off report given as `voltages`', and the reader goes on, every other
+/// report in its field.
 #[test]
 fn a_report_whose_entrys_file_is_missing() {
     let directory = Directory::new();
@@ -706,19 +825,33 @@ fn a_report_whose_entrys_file_is_missing() {
             pdk: None,
         },
     ] {
-        let (placed, failed) = record::by_field(given.clone(), BTreeMap::new(), &keyed);
-        assert!(failed.is_empty(), "{failed:?}");
+        let placed = record::by_field(given.clone(), BTreeMap::new(), &keyed);
+        assert!(
+            placed.failures.is_empty() && placed.named.is_empty(),
+            "{placed:?}"
+        );
         assert_eq!(
-            placed.iter().filter(|(_, field, _)| field == "drc").count(),
+            placed
+                .reports
+                .iter()
+                .filter(|(_, field, _)| field == "drc")
+                .count(),
             1,
             "{placed:?}"
         );
-        assert!(!placed.iter().any(|(_, field, _)| field == "antenna"));
+        assert!(
+            !placed
+                .reports
+                .iter()
+                .any(|(_, field, _)| field == "antenna")
+        );
     }
 
     // Nothing names it: the key by itself, with why, and the record of the
     // others, as `<name>_all`'s action writes it of a report given without
-    // its entry's file.
+    // its entry's file. Of `voltages`, a sign-off report whose strings
+    // aren't a voltages report's, which is never decoded as one.
+    let not_voltages = directory.write("v_signoff.binpb", &[0x0a, 0x02, 0xff, 0xfe]);
     let table = directory.path().join("missing.txt");
     let record_path = directory.path().join("missing.txtpb");
     let mut argv = vec![
@@ -727,6 +860,7 @@ fn a_report_whose_entrys_file_is_missing() {
         "--variant=v".to_owned(),
         format!("--table={}", table.display()),
         format!("--record={}", record_path.display()),
+        format!("--report=v|voltages|{}", not_voltages.display()),
     ];
     argv.extend(
         given
@@ -744,11 +878,14 @@ fn a_report_whose_entrys_file_is_missing() {
     let only = variant(&written, "v");
     assert!(only.lvs.netlists_match);
     assert!(!only.drc.is_set());
-    assert!(
-        only.check_errors["antenna"].contains("says which field of the record its report"),
-        "{:?}",
-        only.check_errors
-    );
+    assert!(!only.voltages.is_set());
+    for key in ["antenna", "voltages"] {
+        assert!(
+            only.check_errors[key].contains("names the run whose report"),
+            "{:?}",
+            only.check_errors
+        );
+    }
 }
 
 /// Of a sweep that draws no layout (`--no-layout`): no column of a layout's
@@ -777,11 +914,7 @@ fn a_sweep_without_layout() {
         "--variant=failed".to_owned(),
         format!("--table={}", table.display()),
     ];
-    given.extend(
-        found
-            .iter()
-            .map(|(variant, check, path)| format!("--report={variant}|{check}|{}", path.display())),
-    );
+    given.extend(given_reports(&directory, &found));
     run(&arguments(&given), &mut Vec::new()).expect("it runs");
     let text = std::fs::read_to_string(&table).unwrap();
     let lines: Vec<&str> = text.lines().collect();
@@ -839,17 +972,28 @@ fn the_reader_renders_the_others_where_the_estimates_failed() {
         .map(|(_, check, path)| (check, path))
         .collect();
     let configuration = json!({"id": "c0ffee"});
-    let named = |id: &str, path: &Path| {
+    let named = |id: &str, paths: &[&PathBuf]| {
+        let files: Vec<Value> = paths
+            .iter()
+            .map(|path| {
+                json!({
+                    "name": path.file_name().unwrap().to_string_lossy(),
+                    "uri": uri(path),
+                })
+            })
+            .collect();
         json!({
             "id": {"namedSet": {"id": id}},
-            "namedSetOfFiles": {"files": [{
-                "name": path.file_name().unwrap().to_string_lossy(),
-                "uri": uri(path),
-            }]},
+            "namedSetOfFiles": {"files": files},
         })
     };
     let output = "bazel-out/k8-fastbuild/bin/p/s_exceptions_extract/electromigration_opt_out.binpb";
-    let mut written: Vec<Value> = vec![named("0", &paths["drc"]), named("1", &paths["lvs"])];
+    // DRC's entry's file, which names its run, beside its report.
+    let drc_file = key_file(&directory, "s_a_drc_entry", "drc", &paths["drc"]);
+    let mut written: Vec<Value> = vec![
+        named("0", &[&drc_file, &paths["drc"]]),
+        named("1", &[&paths["lvs"]]),
+    ];
     for (check, id) in [("drc", "0"), ("lvs", "1")] {
         written.push(json!({
             "id": {"targetCompleted": {

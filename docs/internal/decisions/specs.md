@@ -5916,76 +5916,90 @@ may end in another after a `_` (`source_tap_distance` and `tap_distance`, so
 that the variants `x` and `x_source` would name one entry), writes, at analysis,
 its own file, `<entry>.txtpb`, a `SweepKey` (sweep.proto) of the key's status on
 the variant, from its sign-off reports' provider (`LedareSignoffReportsInfo`),
-and each run whose report it builds (`_sweep_runs`), each by its tool's label,
-its keys, its report's path and the field of the record that it fills, its
-family's where it is the family's run (`families`): the run that answers the
-key, and of a key that names a field of the record (`drc`, a pool check's), the
-run of that field's family, under whatever key the PDK's list answers it, as a
-PDK may answer the voltages' family under `supply_voltage` alone, which no sweep
-tabulates, so that no run that fills a field goes unbuilt and its failure
-unseen; its default outputs are that file and those reports, so that a failed
-run fails the entries of its own keys alone, `drc`'s and `antenna`'s both. (The
-sign-off field's run answers the sign-off program's hazards, which the sweep
-tabulates.) A key that no run answers and that names a field that no run fills,
-as one that the PDK doesn't list (`unlisted`), lists as unimplemented or as held
-by the block's spec, or whose tool has no circuit's mode in a sweep that draws
-no layout (`not_run`), is a status entry, its file alone: the reader takes an
-entry that builds no run's report as no report, as it takes the parameters'
-entry (`NOT_REPORTS` in events.rs), so that a variant of which only such entries
-built and whose own target failed fails whole, its error once; and carries an
-unimplemented, spec-held or unlisted status into the record's field that the key
+and the run that answers it, by its tool's label, its keys, its report's path
+and the field of the record that it fills, its family's where it is the family's
+run (`families`); its default outputs are that file and that run's report alone,
+so that a failed run fails the entries of its own keys alone, `drc`'s and
+`antenna`'s both, and an entry's failure is its one run's. As the keys are named
+when the BUILD file loads and the PDK's list at analysis, each variant's
+`<sweep>_<variant>+_runs_entry` (`_sweep_runs_entry_test`, its check `_runs`,
+which no key is, as a key begins with a letter) builds, by the same file, every
+run of the sign-off reports that no key that the sweep tabulates answers, as a
+PDK may answer the sign-off family under `custom_geometry` alone, or the
+voltages' family, or a second voltage tool, under `supply_voltage` alone: so
+that the sweep builds every run, whatever the PDK's keys, and no run's failure
+goes unseen. A key that no run answers (`unlisted`, unimplemented, held by the
+block's spec, or `not_run` of a tool without a circuit's mode in a sweep that
+draws no layout) is a status entry, its file alone: the reader takes an entry
+that builds no run as no report, as it takes the parameters' entry
+(`NOT_REPORTS` in events.rs), so that a variant of which only such entries built
+and whose own target failed fails whole, its error once; and, where the PDK's
+entry built, which names every run, and no run fills the field that the key
 names, of those whose report holds why a check had nothing to measure (the pool
-checks' and the electromigration check's, `CARRIED` in record.rs), where no run
-fills it, as its process and "gf180mcuD lists it as unimplemented: <reason>" in
-its `unchecked`, which the table reads as no result, `-`; a `not_run` status,
-and a key of no such field, carry nothing. The reader and `<name>_all`'s action
-place each report by its run's family, by those files (`record::by_field`), so
-that the record and the table keep their formats: each field holds its run's
-report once, though two keys' entries built it, found among an entry's files by
-its path; where an entry's own file didn't build or can't be read, by the one
-run that the PDK's entry, or another variant's, names of the key, and where none
-does, the key is named by itself in `check_errors` with why, and the reader goes
-on. Each failure goes once in each field of its entry's runs, as its own file,
-the PDK's entry or another variant's names them; a run's that fills no field
-once, named by its keys together (`device_sizes and tap_distance`); and where
-nothing names its runs, the key by itself, which the table lists under "Check
-errors". The sweep's `<sweep>_pdk_entry` (`_sweep_pdk_entry_test`) writes a
-`SweepPdk` from the block's provider: the block's own label, each key's status,
-words and runs as its variants' sign-off reports answer it (`signoff_runs` in
-ledare/signoff_reports.bzl, which the reports' rule runs too), and the keys that
-the PDK lists and the sweep doesn't tabulate; and its default outputs hold the
-block's figures for its transients. The reader's arguments name the block by the
-label that the sweep gives, as a string, and no file of the block's
-(`_sweep_reader_arguments`), and the reader reads the PDK's entry by the build's
-events, where it built, for the block's own label, as of a block named by an
-alias, the figures that `volts` counts by, and the fields of failed keys; where
-it didn't, the record's `pdk_error` and a line under the table say so, each
-failed key is named by itself and `volts` counts by no figure.
-`rules_for_tests.sweep`'s stand-ins of a variant's sign-off reports are by the
-record's field, which a key's entry whose run fills it projects. With the
-per-report entries went the sign-off reports' transitional runs of a report
-family that the PDK's list answers by no tool, and with them the one exception
-to every sweep's record keeping its bytes: gf180mcuD's records hold the
-high-voltage wells' and the preferred resistor currents' status, its process and
-words alone, where the transitional run's report held its cell, declared states
-and well count, which nothing reads; every sweep's table is the same bytes, and
-every other byte of each record. *Rejected:* an entry of each report, by run,
-which keeps the count of entries but ties the sweep to the toolbox's grouping
-when the BUILD file loads (the plan's choice, after the design's text); the
-key's run in the manifest (written when the BUILD file loads, it can't know a
-run); the reader reading `PdkInfo` for the words, the statuses or the figures
-(an analysis failure of the PDK would keep it from reading the build's events);
-a field of the record for each key's status (every record would change, and the
-table has no place for it); keeping the transitional runs for sweeps (each ran a
-check that the PDK says nothing checks); the block's label from its provider in
-the reader's arguments, or from the sweep's label alone in the record (the first
-depends on the block, the second names an alias, as estimates_test's
-`parent_elsewhere`, where the record names the block); the figures in the
-reader's runfiles, as before (`bazel run` of the reader would build the block's
-extraction, which may be what failed); `_` between the variant and the key (two
-variants named one entry); an entry of a key projecting its own run alone (a PDK
-that answers a field's family under a key that no sweep tabulates would leave
-the field to a status that says it isn't listed, and its failure unseen).
+checks' and the electromigration check's, `CARRIED` in record.rs), carries an
+unimplemented, spec-held or unlisted status there, as its process and "gf180mcuD
+lists it as unimplemented: <reason>" in its `unchecked`, which the table reads
+as no result, `-`; a `not_run` status, and a key of no such field, carry
+nothing. The reader and `<name>_all`'s action place each report by its run's
+family, by those files alone (`record::by_field`), never by the key's name, so
+that no report is read as another's message and the record and the table keep
+their formats: each field holds its run's report once, though two keys' entries
+built it, found among an entry's files by its path; where an entry's own file
+didn't build or can't be read, by the one run that the PDK's entry, or another
+variant's, names of it, and where none does, the entry is named by itself in
+`check_errors` with why, and the reader goes on. A failure of an entry is its
+runs', as Bazel tells failures by target: of one run, in the field that it
+fills, or named by its keys where it fills none; of several, as the entry of the
+other runs may build, named by all their keys together
+(`custom_geometry and supply_voltage`), never in a field, as which of them
+failed can't be told, so that a fault of one run never marks a run that built;
+of a status entry, which builds no run, named by the status keys together where
+no other entry of the variant says it; and where no file names an entry's runs,
+the entry by itself, which the table lists under "Check errors". The sweep's
+`<sweep>_pdk_entry` (`_sweep_pdk_entry_test`) writes a `SweepPdk` from the
+block's provider: the block's own label, each key's status, words and run as its
+variants' sign-off reports answer it (`signoff_runs` in
+ledare/signoff_reports.bzl, which the reports' rule runs too), the runs that the
+entries of the other runs build, and the keys that the PDK lists and the sweep
+doesn't tabulate; and its default outputs hold the block's figures for its
+transients. The reader's arguments name the block by the label that the sweep
+gives, as a string, and no file of the block's (`_sweep_reader_arguments`), and
+the reader reads the PDK's entry by the build's events, where it built, for the
+block's own label, as of a block named by an alias, the figures that `volts`
+counts by, and the fields of failed keys; where it didn't, the record's
+`pdk_error` and a line under the table say so, each failed key is named by
+itself and `volts` counts by no figure. `rules_for_tests.sweep`'s stand-ins of a
+variant's sign-off reports are by the record's field, which a key's entry whose
+run fills it projects. With the per-report entries went the sign-off reports'
+transitional runs of a report family that the PDK's list answers by no tool, and
+with them the one exception to every sweep's record keeping its bytes:
+gf180mcuD's records hold the high-voltage wells' and the preferred resistor
+currents' status, its process and words alone, where the transitional run's
+report held its cell, declared states and well count, which nothing reads; every
+sweep's table is the same bytes, and every other byte of each record.
+*Rejected:* an entry of each report, by run, which keeps the count of entries
+but ties the sweep to the toolbox's grouping when the BUILD file loads (the
+plan's choice, after the design's text); the key's run in the manifest (written
+when the BUILD file loads, it can't know a run); the reader reading `PdkInfo`
+for the words, the statuses or the figures (an analysis failure of the PDK would
+keep it from reading the build's events); a field of the record for each key's
+status (every record would change, and the table has no place for it); keeping
+the transitional runs for sweeps (each ran a check that the PDK says nothing
+checks); the block's label from its provider in the reader's arguments, or from
+the sweep's label alone in the record (the first depends on the block, the
+second names an alias, as estimates_test's `parent_elsewhere`, where the record
+names the block); the figures in the reader's runfiles, as before (`bazel run`
+of the reader would build the block's extraction, which may be what failed); `_`
+between the variant and the key (two variants named one entry); the entry of a
+key that names a field building that field's family's run too, under another key
+(it left runs of keys of no field's name unbuilt, as the sign-off family's under
+`custom_geometry`, and a fault of one of its two runs marked the other's field,
+as a voltage tool's under `supply_voltage` marked a geometric run's under
+`voltages`); an entry of each field of the record (eleven more targets a
+variant, and a run of a key of the PDK's own that fills none still unbuilt);
+placing a report or a failure by the key's name where no file names its run (a
+geometric report given under `voltages` was read as a voltages report, and
+aborted the reader).
 
 ## Area, power and delay
 

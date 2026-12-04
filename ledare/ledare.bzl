@@ -6250,16 +6250,18 @@ def _sweep_reports(has_layout, layout = True):
     variant's size; and each key of the PDK's list that the sweep tabulates
     (`_SWEPT_KEYS`), of the variant's sign-off reports, whose entry projects
     the report of the run that answers it or says its status
-    (`_sweep_key_entry_test`). Of a variant without a layout, the spec check
-    before layout alone; of one of a sweep that draws none (`layout`), that
-    and the keys that a circuit alone may answer (`_CIRCUIT_KEYS`), of its
-    circuit-only sign-off reports (`_circuit_checks`).
+    (`_sweep_key_entry_test`), and `_runs`, the variant's entry of the runs
+    that no such key answers (`_sweep_runs_entry_test`). Of a variant without
+    a layout, the spec check before layout alone; of one of a sweep that
+    draws none (`layout`), that, the keys that a circuit alone may answer
+    (`_CIRCUIT_KEYS`) and `_runs`, of its circuit-only sign-off reports
+    (`_circuit_checks`).
     """
     reports = [("schematic", "report")]
     if not has_layout:
         return reports
     if not layout:
-        return reports + [(key, "circuit_signoff_reports") for key in _CIRCUIT_KEYS]
+        return reports + [(key, "circuit_signoff_reports") for key in _CIRCUIT_KEYS + [_SWEEP_RUNS]]
     reports += [
         ("layout", "layout"),
         ("lvs", "lvs_report"),
@@ -6267,7 +6269,7 @@ def _sweep_reports(has_layout, layout = True):
         ("symmetry", "symmetry_report"),
         ("matching", "matching_report"),
     ]
-    return reports + [(key, "signoff_reports") for key in _SWEPT_KEYS]
+    return reports + [(key, "signoff_reports") for key in _SWEPT_KEYS + [_SWEEP_RUNS]]
 
 # A sweep's variant's entry of its merged parameters on the process,
 # `<variant>_<pdk>_parameters`, whatever the sweep's checks, whose file's
@@ -6332,8 +6334,8 @@ def sweep_problem(name, variants, pdk, children = {}, clear = {}, exceptions = F
         name,
         list(variants),
         pdk,
-        [check for check in entries if check not in _SWEPT_KEYS] + [_SWEEP_PARAMETERS[0]],
-        keys = [check for check in entries if check in _SWEPT_KEYS],
+        [check for check in entries if check not in _SWEPT_KEYS and check != _SWEEP_RUNS] + [_SWEEP_PARAMETERS[0]],
+        keys = [check for check in entries if check in _SWEPT_KEYS or check == _SWEEP_RUNS],
         has_layout = has_layout,
         layout = layout,
         children = {variant: list(found.children) for variant, found in parts.variants.items()},
@@ -6417,12 +6419,10 @@ def _sweep_own_file(ctx, message, fields):
     ]))
     return own
 
-# The fields of a sweep's record (`VariantReport`) that a run of a
-# variant's sign-off reports fills, each a report family's: DRC's, the
-# sign-off program's and each pool check's readings'. The entry of a key that
-# names one projects the run of its family, under whatever key the PDK's list
-# answers it (`_sweep_runs`).
-_SWEEP_FAMILY_FIELDS = ["drc", "signoff"] + POOL_READINGS
+# The check of a sweep's variant's entry of the runs of its sign-off reports
+# that no key that the sweep tabulates answers, `<sweep>_<variant>+_runs_entry`
+# (`_sweep_runs_entry_test`): no key's, as a key begins with a letter.
+_SWEEP_RUNS = "_runs"
 
 def _sweep_key(key, status, title = "", reason = "", runs = []):
     """A `SweepKey`, as `proto.encode_text` takes it: its fields that are set."""
@@ -6440,37 +6440,19 @@ def _sweep_run(tool, field, keys, report = ""):
         if value
     })
 
-def _sweep_runs(key, own, family):
-    """The runs whose reports a sweep's entry of `key` projects, in order.
+def _sweep_projected(ctx, reports, projected):
+    """The reports of `projected`, runs of `reports`, and what a file says of each.
 
-    `own`, the run that answers `key`, or None; and of a key that names a
-    field of the record (`_SWEEP_FAMILY_FIELDS`), `family`, the run of that
-    field's family, or None, where it is another run: so that the report of
-    a family that a PDK answers under keys that the sweep doesn't
-    tabulate, as the voltages' under `supply_voltage` alone, is built and
-    fills its field, and its failure fails the entry, where a status would
-    say that the PDK doesn't list it.
+    Each run's report, which fills the field of the record named by its
+    family where it is the family's run (`families`); and in a test, one
+    that stands in for the report of that field (`stand_ins`).
+
+    Returns:
+      A struct of `files`, the reports, and `runs`, each a `SweepRun`.
     """
-    runs = [own] if own else []
-    if key in _SWEEP_FAMILY_FIELDS and family and family not in runs:
-        runs.append(family)
-    return runs
-
-def _sweep_key_entry_impl(ctx):
-    key = ctx.attr.key
-    reports = ctx.attr.reports[LedareSignoffReportsInfo]
-    entry = reports.entries.get(key)
-    projected = _sweep_runs(
-        key,
-        entry.run if entry else None,
-        reports.families.get(key),
-    )
     files = []
     runs = []
     for run in projected:
-        # Each run's report, which fills the field of the record named by
-        # its family where it is the family's run (`families`); and in a
-        # test, one that stands in for the report of that field.
         chosen = reports.families.get(run.family)
         field = run.family if chosen and chosen.report == run.report else ""
         stand_in = ctx.attr.stand_ins.get(field) if field else None
@@ -6479,11 +6461,32 @@ def _sweep_key_entry_impl(ctx):
             fail("%s: %s has %d files of the %s report that a sweep's table reads, not one" % (ctx.label, stand_in.label, len(found), field))
         files += found
         runs.append(_sweep_run(str(run.tool), field, run.keys, found[0].short_path))
+    return struct(files = files, runs = runs)
+
+def _sweep_key_entry_impl(ctx):
+    key = ctx.attr.key
+    reports = ctx.attr.reports[LedareSignoffReportsInfo]
+    entry = reports.entries.get(key)
+
+    # The one run that answers the key, so that the entry's failure is that
+    # run's alone; a run that no key that the sweep tabulates answers is the
+    # variant's entry of the other runs' (`_sweep_runs_entry_test`).
+    projected = _sweep_projected(ctx, reports, [entry.run] if entry and entry.run else [])
     if entry == None:
-        said = _sweep_key(key, "unlisted", runs = runs)
+        said = _sweep_key(key, "unlisted", runs = projected.runs)
     else:
-        said = _sweep_key(key, entry.status, entry.title, entry.reason, runs = runs)
-    return _sweep_entry_test_result(ctx, key, files, own = _sweep_own_file(ctx, "SweepKey", said))
+        said = _sweep_key(key, entry.status, entry.title, entry.reason, runs = projected.runs)
+    return _sweep_entry_test_result(ctx, key, projected.files, own = _sweep_own_file(ctx, "SweepKey", said))
+
+def _sweep_other_runs(runs, keys):
+    """Of `runs`, those that answer none of `keys`, in their order."""
+    return [run for run in runs if not [key for key in run.keys if key in keys]]
+
+def _sweep_runs_entry_impl(ctx):
+    reports = ctx.attr.reports[LedareSignoffReportsInfo]
+    projected = _sweep_projected(ctx, reports, _sweep_other_runs(reports.runs, ctx.attr.keys))
+    said = _sweep_key(_SWEEP_RUNS, "run" if projected.runs else "", runs = projected.runs)
+    return _sweep_entry_test_result(ctx, _SWEEP_RUNS, projected.files, own = _sweep_own_file(ctx, "SweepKey", said))
 
 # A sweep's entry, `<sweep>_<variant>_<check>_entry`: a test of one report of
 # a variant, whose default outputs are that report's files, so that the
@@ -6504,13 +6507,12 @@ _sweep_entry_test = rule(
 # A sweep's entry of a key of the PDK's list, `<sweep>_<variant>+<key>_entry`
 # (`sweep_entry_name`): a test whose default outputs are its file,
 # `<name>.txtpb` (`SweepKey`), which says the key's status on the variant from
-# its sign-off reports (`LedareSignoffReportsInfo`) and each run whose report
-# it projects, the run that answers the key and, of a key that names a field
-# of the record, the run of that field's family (`_sweep_runs`), and those
-# reports, so that a failed run fails the entries of its own keys alone, both
-# keys of a run that answers two; of a key that no run answers, of a field
-# that no run fills, its file alone, a status, which the reader takes as no
-# report (docs/proposals/pdk_packages.md, "Sweeps").
+# its sign-off reports (`LedareSignoffReportsInfo`) and the run that answers
+# it, and that run's report, so that a failed run fails the entries of its own
+# keys alone, both keys of a run that answers two, and an entry's failure is
+# its one run's; of a key that no run answers, its file alone, a status,
+# which the reader takes as no report (docs/proposals/pdk_packages.md,
+# "Sweeps").
 _sweep_key_entry_test = rule(
     implementation = _sweep_key_entry_impl,
     test = True,
@@ -6528,30 +6530,49 @@ _sweep_key_entry_test = rule(
     },
 )
 
+# A sweep's variant's entry of the other runs of its sign-off reports,
+# `<sweep>_<variant>+_runs_entry`: a test whose default outputs are its file,
+# `<name>.txtpb` (`SweepKey`, of the key `_runs`), which names each run of the
+# variant's sign-off reports that no key that the sweep tabulates (`keys`)
+# answers, decided at analysis from the reports' provider, as a PDK may answer
+# a family under keys of its own alone, and their reports: so that every run
+# of the target is built by one entry of the sweep, whatever its list's keys,
+# and its failure is seen. Of no such run, its file alone, no report.
+_sweep_runs_entry_test = rule(
+    implementation = _sweep_runs_entry_impl,
+    test = True,
+    attrs = {
+        # The keys that the sweep tabulates, whose entries build their runs.
+        "keys": attr.string_list(),
+        # As `_sweep_key_entry_test`'s.
+        "reports": attr.label(mandatory = True, providers = [LedareSignoffReportsInfo]),
+        "stand_ins": attr.string_keyed_label_dict(),
+        "variant": attr.string(mandatory = True),
+    },
+)
+
 def _sweep_pdk_entry_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     pdk = ctx.attr.pdk
     check_process(info, pdk)
 
     # Each key as every variant's sign-off reports answer it, of a layout
-    # or of a circuit alone (`signoff_runs`), and the runs whose reports its
-    # entries project (`_sweep_runs`), each with the field that it fills,
-    # of its family's run, and its keys.
+    # or of a circuit alone (`signoff_runs`), with the run that answers it,
+    # the field that the run fills, of its family's run, and its keys; and
+    # the runs that no key that the sweep tabulates answers, which each
+    # variant's entry of the other runs builds.
     listed = signoff_runs(info.pdks[pdk], not ctx.attr.layout)
     of_key = {}
-    of_family = {}
     for group in listed.groups:
         for key in group.keys:
             of_key[key] = group
-        if group.legacy:
-            of_family[group.family] = group
+
+    def run_of(group):
+        return _sweep_run(str(group.tool.label), group.family if group.legacy else "", group.keys)
 
     def said(key):
         entry = listed.entries.get(key)
-        runs = [
-            _sweep_run(str(group.tool.label), group.family if group.legacy else "", group.keys)
-            for group in _sweep_runs(key, of_key.get(key), of_family.get(key))
-        ]
+        runs = [run_of(of_key[key])] if key in of_key else []
         if entry == None:
             return _sweep_key(key, "unlisted", runs = runs)
         return _sweep_key(key, entry.status, entry.title, entry.reason, runs = runs)
@@ -6561,6 +6582,7 @@ def _sweep_pdk_entry_impl(ctx):
         block = info.block,
         keys = [said(key) for key in ctx.attr.keys],
         untabulated = [said(key) for key in listed.entries if key not in ctx.attr.keys],
+        others = [run_of(group) for group in _sweep_other_runs(listed.groups, ctx.attr.keys)],
     ))
 
     # The block's own figures for its devices' transients on the PDK, by
@@ -7083,9 +7105,20 @@ def _ledare_sweep_impl(
             if of == variant and field not in _SWEEP_OWN_CHECKS:
                 key_stand_ins[field] = stand_in
         for check, suffix in reports:
-            entry = _sweep_entry_name(target, check, key = check in _SWEPT_KEYS)
+            entry = _sweep_entry_name(target, check, key = check in _SWEPT_KEYS or check == _SWEEP_RUNS)
             report = ":%s_%s_%s" % (target, pdk, suffix)
-            if check in _SWEPT_KEYS:
+            if check == _SWEEP_RUNS:
+                _sweep_runs_entry_test(
+                    name = entry,
+                    size = "small",
+                    keys = [found for found, _ in reports if found in _SWEPT_KEYS],
+                    reports = report,
+                    stand_ins = key_stand_ins,
+                    variant = variant,
+                    tags = ["manual"],
+                    visibility = visibility,
+                )
+            elif check in _SWEPT_KEYS:
                 _sweep_key_entry_test(
                     name = entry,
                     size = "small",
@@ -7328,15 +7361,17 @@ Creates, every target named `name` or `name_...`:
   `antenna`, `well_bias` or `voltages`, `+` parting the variant, which no
   variant's name holds, from the key, whose default outputs are its file,
   `name_<variant>+<key>_entry.txtpb`, which says the key's status and the
-  runs of `name_<variant>_<pdk>_signoff_reports` whose reports it builds:
-  the run that answers the key, and of a key that names a field of the
-  record, as `drc` or `voltages`, the run of that field's family, under
-  whatever key the PDK's list answers it; and those reports, so that a run
-  that fails fails the entries of its own keys alone; of a key that no run
-  answers, of a field that no run fills, its file alone, a status, no
+  run of `name_<variant>_<pdk>_signoff_reports` that answers it, and that
+  run's report, so that a run that fails fails the entries of its own keys
+  alone; of a key that no run answers, its file alone, a status, no
   report. Of a sweep with `layout = False`, those of the keys that a
   circuit alone may answer, of
   `name_<variant>_<pdk>_circuit_signoff_reports`.
+* `name_<variant>+_runs_entry`, with a layout, a test whose default outputs
+  are its file, which names each run of the variant's sign-off reports that
+  no key that the sweep tabulates answers, as one of a key of the PDK's
+  own, and their reports, so that the sweep builds every run, whatever the
+  PDK's list's keys.
 * `name_pdk_entry`, a test whose default outputs are its file,
   `name_pdk_entry.txtpb`, what the PDK's list says of each key, and the
   block's figures for its devices' transients, which the reader reads
@@ -11010,7 +11045,8 @@ def _info_view_targets(name, block, processes, drawn_schematic, layout, spec):
 # `ledare_sweep` with targets of a test's own in the place of some reports,
 # to show how its reader attributes each failure (`_sweep_with_stand_ins`),
 # and a sweep's entry of a key of a fixture PDK's list, of a block's sign-off
-# reports on it, to show which runs it projects (`_sweep_key_entry_test`).
+# reports on it, to show which runs it projects (`_sweep_key_entry_test`), and
+# a variant's entry of the other runs (`_sweep_runs_entry_test`).
 # Blocks use the macros.
 rules_for_tests = struct(
     block = _block,
@@ -11037,4 +11073,6 @@ rules_for_tests = struct(
     schematic = _schematic,
     sweep = _sweep_with_stand_ins,
     sweep_key_entry = _sweep_key_entry_test,
+    sweep_runs_entry = _sweep_runs_entry_test,
+    swept_keys = _SWEPT_KEYS,
 )

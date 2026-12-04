@@ -198,13 +198,16 @@ message SweepEntry {
 // `<sweep>_<variant>+<key>_entry`, says of the key on its variant, in its
 // file `<sweep>_<variant>+<key>_entry.txtpb`, which it writes at analysis
 // from the variant's sign-off reports (`LedareSignoffReportsInfo`): the
-// key's status, and each run whose report the entry builds beside it. The
-// reader places each report in the field of `VariantReport` that its run's
-// family fills, each run's once, so that the record holds a field's report as
-// before the entries were a key's; and it takes an entry that builds no run's
-// report as a status, no report, never a pass or a failure. Of the sweep's
-// entry of its PDK (`SweepPdk`), the same of each key on every variant of the
-// sweep, but the reports' paths.
+// key's status, and the run that answers it, whose report the entry builds
+// beside it; or what the variant's entry of the other runs,
+// `<sweep>_<variant>+_runs_entry`, says of the runs that no key that the sweep
+// tabulates answers, which it builds, its `key` `_runs`. The reader places
+// each report in the field of `VariantReport` that its run's family fills, by
+// these files alone, each run's once, so that the record holds a field's
+// report as before the entries were a key's; and it takes an entry that
+// builds no run's report as no report, never a pass or a failure. Of the
+// sweep's entry of its PDK (`SweepPdk`), the same of each key on every variant
+// of the sweep, but the reports' paths.
 message SweepKey {
   string key = 1;
   // "run", where a run of a tool answers it; "unimplemented", which the
@@ -218,11 +221,11 @@ message SweepKey {
   // Why the PDK leaves it unimplemented, or why a circuit alone doesn't
   // answer it.
   string reason = 4;
-  // The runs whose reports the entry builds: of "run", the run that answers
-  // the key; and of a key that names a field of `VariantReport` (`drc`, a
-  // pool check's), the run of that field's family, whatever the key's
-  // status, as of a PDK that answers the voltages' family under another key
-  // alone, so that no run that fills a field goes unbuilt.
+  // The runs whose reports the entry builds: of "run", the one run that
+  // answers the key; of the variant's entry of the other runs, each run that
+  // no key that the sweep tabulates answers. So each run of the variant's
+  // sign-off reports is built by one entry of the sweep, a key's entries of
+  // one run each, and a failure of an entry is its runs'.
   repeated SweepRun runs = 5;
 }
 
@@ -261,6 +264,10 @@ message SweepPdk {
   // Each key of the PDK's list that the sweep doesn't tabulate, in the
   // list's order.
   repeated SweepKey untabulated = 3;
+  // The runs that no key that the sweep tabulates answers, which each
+  // variant's entry of the other runs, `<sweep>_<variant>+_runs_entry`,
+  // builds, in the list's order.
+  repeated SweepRun others = 5;
 }
 
 // A target of a variant's own: its `name`, its code without its layout's,

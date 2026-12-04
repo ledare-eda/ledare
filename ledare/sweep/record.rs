@@ -21,7 +21,7 @@ use cell_library::BodyRead;
 use exceptions_rust_proto::ledare::TakenEstimates;
 use geometry::{Rect, Transform};
 use spec_report_rust_proto::ledare::SpecReport;
-use sweep_rust_proto::ledare::{SweepKey, SweepPdk, SweepReport, VariantReport};
+use sweep_rust_proto::ledare::{SweepKey, SweepPdk, SweepReport, SweepRun, VariantReport};
 
 use crate::render::{Error, UNBUILT};
 use crate::textproto;
@@ -463,16 +463,24 @@ pub struct Keyed {
     pub pdk: Option<SweepPdk>,
 }
 
-/// Where a failure of a key's entry goes in a variant's record.
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Place {
-    /// A field of `VariantReport`, or, where no field holds it, a name of
-    /// its own in `check_errors` (`assemble`).
-    Field(String),
-    /// Nowhere: a status entry's, which says nothing of a report, as the
-    /// variant's sign-off reports' failure that kept it is its run keys' too.
-    Nowhere,
-}
+/// The check of a variant's entry of the runs of its sign-off reports that
+/// no key that the sweep tabulates answers (`_sweep_runs_entry_test`).
+pub const OTHER_RUNS: &str = "_runs";
+
+/// The checks of a variant's entries of Ledare's own reports, the layout's
+/// and the parameters', which the reader places by their checks. Every other
+/// entry of a variant's is a key's or the other runs', whose reports and
+/// failures it places by the runs that its files name alone, never by the
+/// key's name.
+const OWN_CHECKS: [&str; 7] = [
+    "schematic",
+    "layout",
+    "lvs",
+    "extracted",
+    "symmetry",
+    "matching",
+    "parameters",
+];
 
 impl Keyed {
     /// The files of the entries of keys of variants, `entries`, each
@@ -496,64 +504,67 @@ impl Keyed {
         Ok(keyed)
     }
 
-    /// What the sweep knows of `key` on every variant alike: the PDK's
-    /// entry's file, else another variant's entry's.
-    fn sweep_wide(&self, key: &str) -> Option<&SweepKey> {
+    /// The runs that `check`'s entry of `variant` builds: as its own file
+    /// names them, with their reports' paths, and `true`; else as the PDK's
+    /// entry, or another variant's entry of the check, names them, which the
+    /// PDK's list gives each variant alike, and `false`; None where no file
+    /// names them.
+    fn runs(&self, variant: &str, check: &str) -> Option<(&[SweepRun], bool)> {
+        if let Some(found) = self.keys.get(&(variant.to_owned(), check.to_owned())) {
+            return Some((found.runs.as_slice(), true));
+        }
         self.pdk
             .as_ref()
-            .and_then(|pdk| pdk.keys.iter().find(|found| found.key == key))
+            .and_then(|pdk| {
+                if check == OTHER_RUNS {
+                    Some(pdk.others.as_slice())
+                } else {
+                    pdk.keys
+                        .iter()
+                        .find(|found| found.key == check)
+                        .map(|found| found.runs.as_slice())
+                }
+            })
             .or_else(|| {
                 self.keys
                     .iter()
-                    .find(|((_, found), _)| found == key)
-                    .map(|(_, found)| found)
+                    .find(|((_, found), _)| found == check)
+                    .map(|(_, found)| found.runs.as_slice())
             })
-    }
-
-    /// What is known of `key` on `variant`: its entry's own file, else what
-    /// the sweep knows of it on every variant (`sweep_wide`).
-    fn known(&self, variant: &str, key: &str) -> Option<&SweepKey> {
-        self.keys
-            .get(&(variant.to_owned(), key.to_owned()))
-            .or_else(|| self.sweep_wide(key))
-    }
-
-    /// Where a failure of `check`'s entry of `variant` goes, each place
-    /// once: the field of each run that the entry projects, or of a run that
-    /// fills none, the run's keys together, which name it once of all its
-    /// keys' entries (`run_name`); of a status entry, the field that its key
-    /// names, where it would carry its status (`CARRIED`), else nowhere; and
-    /// of an entry of which nothing is known, as no file of it built, its
-    /// check's field, or the check by itself.
-    fn failure_places(&self, variant: &str, check: &str) -> Vec<Place> {
-        match self.known(variant, check) {
-            Some(found) if !found.runs.is_empty() => found
-                .runs
-                .iter()
-                .map(|run| {
-                    Place::Field(if run.field.is_empty() {
-                        run_name(&run.keys, check)
-                    } else {
-                        run.field.clone()
-                    })
-                })
-                .collect(),
-            Some(found) if carried(&found.key) => vec![Place::Field(found.key.clone())],
-            Some(_) => vec![Place::Nowhere],
-            None => vec![Place::Field(check.to_owned())],
-        }
+            .map(|runs| (runs, false))
     }
 }
 
-/// A run's keys named together, as a failure of a run that fills no field
-/// is named once of all its keys' entries: `a`, `a and b`, `a, b and c`; or
-/// `check`, where the run states none.
-fn run_name(keys: &[String], check: &str) -> String {
+/// Keys named together, as a failure of a run that fills no field, or of an
+/// entry of several runs, is named once: `a`, `a and b`, `a, b and c`; or
+/// `check`'s own name, where none is.
+fn keys_name(keys: &[&str], check: &str) -> String {
     match keys {
-        [] => check.to_owned(),
-        [one] => one.clone(),
+        [] => check_name(check),
+        [one] => (*one).to_owned(),
         [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
     }
+}
+
+/// The name of `check`'s entry where no run names it: the key, or of the
+/// variant's entry of the other runs, `other runs`.
+fn check_name(check: &str) -> String {
+    if check == OTHER_RUNS {
+        "other runs".to_owned()
+    } else {
+        check.to_owned()
+    }
+}
+
+/// The keys of `runs`, each once, in their order.
+fn keys_of(runs: &[SweepRun]) -> Vec<&str> {
+    let mut found: Vec<&str> = Vec::new();
+    for key in runs.iter().flat_map(|run| &run.keys) {
+        if !found.contains(&key.as_str()) {
+            found.push(key);
+        }
+    }
+    found
 }
 
 /// Whether `path`, a report's path on disk or in an action, is the file of
@@ -569,34 +580,83 @@ fn is_report(path: &Path, report: &str) -> bool {
     }
 }
 
+/// The reports and failures of a sweep's entries placed in a variant's
+/// record (`by_field`): each report by the field that it fills, each failure
+/// by the field of the run that failed, and each failure that no field
+/// holds, by the name of its runs' keys or of its entry, which `name_failures`
+/// puts in `check_errors`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Placed {
+    pub reports: Reports,
+    pub failures: Failures,
+    pub named: Failures,
+}
+
+/// Each words of `said` once, by `place`.
+fn add(found: &mut BTreeMap<(String, String), Vec<String>>, place: (String, String), said: String) {
+    let words = found.entry(place).or_default();
+    if !words.contains(&said) {
+        words.push(said);
+    }
+}
+
+fn joined(found: BTreeMap<(String, String), Vec<String>>) -> Failures {
+    found
+        .into_iter()
+        .map(|(place, said)| (place, said.join("\n")))
+        .collect()
+}
+
 /// The reports of a sweep's entries, each (variant, check, path), and their
-/// failures, by (variant, check), by the fields of the record that they
-/// fill. An entry of a key's report goes in the field of the run that its
-/// file names it of, by its path, or, where its own file didn't build or
-/// can't be read, of the one run that the PDK's entry, or another variant's,
-/// names of the key: each run's report once, though each of its keys'
-/// entries built it, and a run's that fills no field, as another run of its
-/// family fills it, nowhere; where no file tells its field, the key is named
-/// by itself with why, and the reader goes on. Every other entry's report
-/// goes in its check's field. Each failure goes in each place of its entry
-/// (`Keyed::failure_places`), its words once, though each key of the run
-/// failed alike.
-pub fn by_field(reports: Reports, failures: Failures, keyed: &Keyed) -> (Reports, Failures) {
+/// failures, by (variant, check), placed in the record.
+///
+/// An entry of Ledare's own report goes by its check (`OWN_CHECKS`). Any
+/// other's report goes in the field of the run that its own file names it of,
+/// by its path, or, where its own file didn't build or can't be read, of the
+/// one run that the PDK's entry, or another variant's, names of the entry:
+/// never by the key's name, so that no report is read as another's message.
+/// Each run's report goes once, though each of its keys' entries built it,
+/// and a run's that fills no field, as another run of its family fills it,
+/// nowhere; where no file tells its run, the entry is named by itself with
+/// why, and the reader goes on.
+///
+/// A failure of an entry is its runs', as each entry builds the runs that it
+/// names: of one run, in the field that it fills, or named by its keys where
+/// it fills none; of several, as the variant's entry of the other runs may
+/// build, named by all their keys together, as which of them failed the
+/// entry can't be told, and never in a field. A status entry, which builds no
+/// run, gives its failure to no run: where no other entry of the variant
+/// says it, it is named by the status entries' keys together. Where no file
+/// names an entry's runs, its failure is named by the entry.
+pub fn by_field(reports: Reports, failures: Failures, keyed: &Keyed) -> Placed {
     let mut placed: Reports = Vec::new();
-    let mut unplaced: Vec<((String, String), String)> = Vec::new();
+    let mut fields = BTreeMap::new();
+    let mut named = BTreeMap::new();
     for (variant, check, path) in reports {
-        let own = keyed.keys.get(&(variant.clone(), check.clone()));
-        let run = match own.or_else(|| keyed.sweep_wide(&check)) {
-            Some(found) => {
-                let by_path = own
-                    .and_then(|found| found.runs.iter().find(|run| is_report(&path, &run.report)));
-                match (by_path, found.runs.as_slice()) {
+        if OWN_CHECKS.contains(&check.as_str()) {
+            placed.push((variant, check, path));
+            continue;
+        }
+        let field = match keyed.runs(&variant, &check) {
+            None => Err(format!(
+                "its entry built, but no file of it, its own, the PDK's entry's nor another \
+                 variant's, names the run whose report {} is, so the reader can't tell which \
+                 field of the record it fills",
+                path.display()
+            )),
+            Some((runs, own)) => {
+                let by_path = if own {
+                    runs.iter().find(|run| is_report(&path, &run.report))
+                } else {
+                    None
+                };
+                match (by_path, runs) {
                     (Some(run), _) | (None, [run]) => Ok(run.field.clone()),
                     (None, runs) => Err(format!(
-                        "its report {} is none that {} names of its {} runs, so the reader can't tell \
-                         which field of the record it fills",
+                        "its report {} is none that {} names of its {} runs, so the reader can't \
+                         tell which field of the record it fills",
                         path.display(),
-                        if own.is_some() {
+                        if own {
                             "its entry's file"
                         } else {
                             "the sweep's other files"
@@ -605,14 +665,8 @@ pub fn by_field(reports: Reports, failures: Failures, keyed: &Keyed) -> (Reports
                     )),
                 }
             }
-            None if holder(&check).is_ok() => Ok(check.clone()),
-            None => Err(format!(
-                "its entry built, but no file of it, its own, the PDK's entry's nor another \
-                 variant's, says which field of the record its report {} fills",
-                path.display()
-            )),
         };
-        match run {
+        match field {
             Ok(field) if field.is_empty() => {}
             Ok(field) => {
                 let found = (variant, field, path);
@@ -620,32 +674,63 @@ pub fn by_field(reports: Reports, failures: Failures, keyed: &Keyed) -> (Reports
                     placed.push(found);
                 }
             }
-            Err(why) => unplaced.push(((variant, check), why)),
+            Err(why) => add(&mut named, (variant, check_name(&check)), why),
         }
     }
-    let mut words: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+    let mut statuses: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
     for ((variant, check), said) in failures {
-        for place in keyed.failure_places(&variant, &check) {
-            let Place::Field(field) = place else {
-                continue;
-            };
-            let found = words.entry((variant.clone(), field)).or_default();
-            if !found.contains(&said) {
-                found.push(said.clone());
+        if OWN_CHECKS.contains(&check.as_str()) {
+            add(&mut fields, (variant, check), said);
+            continue;
+        }
+        match keyed.runs(&variant, &check) {
+            None => add(&mut named, (variant, check_name(&check)), said),
+            Some(([], _)) => {
+                let keys = statuses.entry((variant, said)).or_default();
+                if !keys.contains(&check) {
+                    keys.push(check);
+                }
             }
+            Some(([run], _)) if !run.field.is_empty() => {
+                add(&mut fields, (variant, run.field.clone()), said);
+            }
+            Some((runs, _)) => add(
+                &mut named,
+                (variant, keys_name(&keys_of(runs), &check)),
+                said,
+            ),
         }
     }
-    for (place, why) in unplaced {
-        let found = words.entry(place).or_default();
-        if !found.contains(&why) {
-            found.push(why);
+    for ((variant, said), keys) in statuses {
+        let told = fields
+            .iter()
+            .chain(&named)
+            .any(|((found, _), words)| *found == variant && words.contains(&said));
+        if !told {
+            let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
+            add(&mut named, (variant, keys_name(&keys, "")), said);
         }
     }
-    let failures = words
-        .into_iter()
-        .map(|(place, said)| (place, said.join("\n")))
-        .collect();
-    (placed, failures)
+    Placed {
+        reports: placed,
+        failures: joined(fields),
+        named: joined(named),
+    }
+}
+
+/// Each failure that no field of a variant's record holds (`Placed::named`)
+/// in its `check_errors`, by its name, which the table lists under "Check
+/// errors".
+pub fn name_failures(report: &mut SweepReport, named: &Failures) {
+    for ((name, check), words) in named {
+        if let Some(variant) = report
+            .variants
+            .iter_mut()
+            .find(|variant| variant.name == *name)
+        {
+            variant.check_errors.insert(check.clone(), words.clone());
+        }
+    }
 }
 
 /// The fields of a variant's record that a key of the PDK's list names,
@@ -684,10 +769,12 @@ fn status_words(pdk: &str, found: &SweepKey) -> String {
 /// Each key of a variant that no run answers, carried into the record as
 /// a status, never as a result: in the field that the key names, of those
 /// that hold why a check had nothing to measure (`CARRIED`), its process and
-/// why, which the table reads as no result, where no run fills that field,
-/// under any key, no report or failure of the variant fills it and the
-/// variant didn't fail whole. A key that the variant's mode doesn't run
-/// (`not_run`), and one of another field, carry nothing.
+/// why, which the table reads as no result, where no run of the variant's
+/// fills that field, under any key, as the PDK's entry names every run, no
+/// report or failure of the variant fills it and the variant didn't fail
+/// whole. Without the PDK's entry nothing is carried, as no file then names
+/// every run. A key that the variant's mode doesn't run (`not_run`), and one
+/// of another field, carry nothing.
 pub fn carry_statuses(report: &mut SweepReport, keyed: &Keyed, pdk: &str) {
     macro_rules! carry {
         ($variant:expr, $field:ident, $words:expr) => {
@@ -698,11 +785,22 @@ pub fn carry_statuses(report: &mut SweepReport, keyed: &Keyed, pdk: &str) {
             }
         };
     }
+    let Some(sweep) = keyed.pdk.as_ref() else {
+        return;
+    };
+    let filled: Vec<&str> = sweep
+        .keys
+        .iter()
+        .flat_map(|found| &found.runs)
+        .chain(&sweep.others)
+        .map(|run| run.field.as_str())
+        .collect();
     for ((name, key), found) in &keyed.keys {
-        if found.status == crate::events::RUN
+        if !found.runs.is_empty()
+            || found.status == crate::events::RUN
             || found.status == "not_run"
             || !carried(key)
-            || found.runs.iter().any(|run| run.field == *key)
+            || filled.contains(&key.as_str())
         {
             continue;
         }

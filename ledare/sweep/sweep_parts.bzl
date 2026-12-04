@@ -350,7 +350,8 @@ def sweep_targets(name, variants, pdk, checks, has_layout = True, layout = True,
       child_stages: Dict from a field of its children to the number of
         that child's stages, which it states, where it isn't Ledare's
         default.
-      keys: The keys of the PDK's list that its variants' entries are of
+      keys: The keys of the PDK's list that its variants' entries are of,
+        and `_runs`, of the runs that no such key answers
         (`sweep_entry_name`).
 
     Returns:

@@ -498,7 +498,7 @@ pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
         }
     }
     let keyed = record::Keyed::read(&entries)?;
-    let (reports, failures) = record::by_field(variant_reports, failures, &keyed);
+    let placed = record::by_field(variant_reports, failures, &keyed);
     let children = args
         .children
         .iter()
@@ -517,8 +517,17 @@ pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
         .filter(|block| !block.is_empty())
         .unwrap_or_else(|| args.block.clone());
     let mut report = record::assemble(
-        &block, &args.pdk, &variants, &reports, &failures, &errors, &children, &estimates, &digests,
+        &block,
+        &args.pdk,
+        &variants,
+        &placed.reports,
+        &placed.failures,
+        &errors,
+        &children,
+        &estimates,
+        &digests,
     )?;
+    record::name_failures(&mut report, &placed.named);
     record::carry_statuses(&mut report, &keyed, &args.pdk);
     record::name_targets(&mut report, &args.targets)?;
     report.estimates_error = estimates_error;

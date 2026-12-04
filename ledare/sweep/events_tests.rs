@@ -539,29 +539,29 @@ fn the_entries_of_keys_and_their_statuses() {
     );
 }
 
-/// An entry of a key that the PDK doesn't list, whose field's family a run
-/// answers under another key, which builds that run's report: a report, not
-/// a status, so that a variant of which it built, whose own target failed,
-/// failed in its other entries alone, not whole.
+/// A variant's entry of the other runs that builds a run, the voltages'
+/// family's under `supply_voltage` alone: a report, not a status, so that a
+/// variant of which it built, whose own target failed, failed in its other
+/// entries alone, not whole.
 #[test]
-fn a_status_entry_that_builds_its_fields_run_is_a_report() {
+fn an_entry_of_other_runs_that_builds_one_is_a_report() {
     let directory = Directory::new();
     let mut manifest = manifest();
     manifest.entries.push(SweepEntry {
-        label: format!("@@{PACKAGE}:s_c+voltages_entry"),
+        label: format!("@@{PACKAGE}:s_c+_runs_entry"),
         variant: "c".to_owned(),
-        check: "voltages".to_owned(),
+        check: "_runs".to_owned(),
         ..Default::default()
     });
     let voltages = directory.write("s_c_gf180mcuD_voltages_report.binpb", b"");
     let own = directory.write(
-        "s_c+voltages_entry.txtpb",
-        b"key: \"voltages\"\nstatus: \"unlisted\"\nruns { tool: \"//pdk:voltages_tool\" \
+        "s_c+_runs_entry.txtpb",
+        b"key: \"_runs\"\nstatus: \"run\"\nruns { tool: \"//pdk:voltages_tool\" \
           field: \"voltages\" keys: \"supply_voltage\" }\n",
     );
     let written = [
         named("0", &[own.clone(), voltages.clone()]),
-        built("//p:s_c+voltages_entry", "0"),
+        built("//p:s_c+_runs_entry", "0"),
         analysis("//p:s_c", "the variant's own target", configuration()),
         aborted(
             "//p:s_c_drc_entry",
@@ -576,8 +576,8 @@ fn a_status_entry_that_builds_its_fields_run_is_a_report() {
         .collect();
     let path = directory.write("events.json", lines.as_bytes());
     let found = read(&path, &manifest).expect("the event file reads");
-    assert_eq!(found.reports, vec![report("c", "voltages", &voltages)]);
-    assert_eq!(found.entries, vec![report("c", "voltages", &own)]);
+    assert_eq!(found.reports, vec![report("c", "_runs", &voltages)]);
+    assert_eq!(found.entries, vec![report("c", "_runs", &own)]);
     assert_eq!(found.errors, BTreeMap::new());
     assert_eq!(
         found.failures,
