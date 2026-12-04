@@ -2305,25 +2305,29 @@ suffixes.
 protoc. LLVM's [upstream fix](https://github.com/llvm/llvm-project/pull/224185)
 first shipped in 23.1.3; MODULE.bazel pins both 23.1.5 archives by SHA-256. The
 shared release keeps compiler and formatter behavior aligned on these hosts. Mac
-builds target macOS 11.0, the first ARM64 release, for both targets and build
-tools, instead of rules_cc's legacy 10.11 default, which hides C++ aligned
-allocation from Abseil. Ledare registers that toolchain in its own root build.
-The LLVM extension accepts only the root module, so the project template
-registers the same toolchain and Linux sysroot in its own MODULE.bazel and
-disables host compiler detection. `//tools/lint:project_template_toolchain`
-compares the parsed structure of the marked C/C++ toolchain sections, including
-versions, archive hashes, sysroot pins and registrations, in the lint build. A
-source repository exposes the template's pin files to sandboxed checks because
-Bazel omits ignored directories from the source links in its execroot. These
-sections use literal arguments and matching names and statement order; comments
-and formatting may differ. More general Starlark expressions are rejected rather
-than interpreted. A shared `.bzl` constant was rejected because MODULE.bazel
-cannot load it; relying on users to update duplicate pins was rejected because
-they drift. A consuming project can choose a different compiler, but the shipped
-template matches Ledare's. *Rejected:* the host's Apple linker (no pinned
-linker, and Linux's LLD flags would need to be removed); editing the installed
-SDK or forcing an older one (changes or constrains the host instead of fixing
-the pinned tool); keeping Linux on an older compiler (different compiler and
+builds default to macOS 15.0 for both targets and build tools in Ledare and the
+project template. The pinned KLayout Ruby archives target 14.0 on ARM64 and 15.0
+on x86-64. A shared 15.0 minimum covers both architectures and keeps the
+executable's deployment target consistent with the objects it links.
+Architecture-specific settings would complicate downstream configuration, and
+suppressing the linker warning would leave the deployment targets mismatched.
+Ledare registers that toolchain in its own root build. The LLVM extension
+accepts only the root module, so the project template registers the same
+toolchain and Linux sysroot in its own MODULE.bazel and disables host compiler
+detection. `//tools/lint:project_template_toolchain` compares the parsed
+structure of the marked C/C++ toolchain sections, including versions, archive
+hashes, sysroot pins and registrations, in the lint build. A source repository
+exposes the template's pin files to sandboxed checks because Bazel omits ignored
+directories from the source links in its execroot. These sections use literal
+arguments and matching names and statement order; comments and formatting may
+differ. More general Starlark expressions are rejected rather than interpreted.
+A shared `.bzl` constant was rejected because MODULE.bazel cannot load it;
+relying on users to update duplicate pins was rejected because they drift. A
+consuming project can choose a different compiler, but the shipped template
+matches Ledare's. *Rejected:* the host's Apple linker (no pinned linker, and
+Linux's LLD flags would need to be removed); editing the installed SDK or
+forcing an older one (changes or constrains the host instead of fixing the
+pinned tool); keeping Linux on an older compiler (different compiler and
 formatter behavior between these hosts).
 
 **Python tooling reads available memory and native thread counts through pinned
