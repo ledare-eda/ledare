@@ -2506,3 +2506,234 @@ fn streaming_without_sections_charges_canonicalization_to_step_budget() {
         "{msg_bounded}"
     );
 }
+
+/// The pre-grid partition budget check counts attached unfootprinted cut
+/// rectangles alongside accepted footprints and pin exits, skipping
+/// `mesh::prepare_grid` whenever the remaining layer budget cannot cover both
+/// verification passes.
+#[test]
+fn try_mesh_piece_with_footprints_skips_prepare_grid_for_unfootprinted_terminals() {
+    use std::cell::Cell as StdCell;
+
+    let mut via_rules = rules();
+    via_rules.min_width_nm.insert("m1".into(), 500);
+    via_rules.min_width_nm.insert("m2".into(), 500);
+    via_rules.cuts.insert(
+        "via".into(),
+        CutRule {
+            below: vec!["m1".into()],
+            above: "m2".into(),
+            space_nm: 200,
+            array_space_nm: 200,
+        },
+    );
+
+    // One m1/m2 piece with:
+    // - 1 accepted 2x2 compact via array (1 proven-disjoint terminal),
+    // - 1 rectangular pin (3 distinct pin exits), and
+    // - 10 attached unfootprinted singleton vias (each adds 3 steps per pass,
+    //   so two-pass minimum is `(1 + 3 + 10 * 3) * 2 = 68` vs `8` without
+    //   counting unfootprinted terminals).
+    let mut shapes = vec![
+        shape("m1", rect(0, 0, 20_000, 4_000), "a"),
+        shape("m2", rect(0, 0, 20_000, 4_000), "a"),
+        shape("via", rect(1_000, 1_000, 1_200, 1_200), "a"),
+        shape("via", rect(1_400, 1_000, 1_600, 1_200), "a"),
+        shape("via", rect(1_000, 1_400, 1_200, 1_600), "a"),
+        shape("via", rect(1_400, 1_400, 1_600, 1_600), "a"),
+    ];
+    for i in 0..10i64 {
+        let x0 = 5_000 + i * 1_000;
+        shapes.push(shape("via", rect(x0, 1_000, x0 + 200, 1_200), "a"));
+    }
+    let pin = Pin {
+        net: "a".into(),
+        layer: "m1".into(),
+        rect: rect(17_000, 1_500, 19_000, 2_500),
+    };
+    let c = cell(shapes, vec![pin]);
+    let region_of = regions(&c.shapes);
+    let implants = Index::default();
+    let members: Vec<usize> = (0..c.shapes.len()).collect();
+    let pins: Vec<&Pin> = c.pins.iter().collect();
+    let mut builder = Builder {
+        net: "a",
+        shapes: &c.shapes,
+        members,
+        region_of: &region_of,
+        pins,
+        rules: &via_rules,
+        implants: &implants,
+        faces: Vec::new(),
+        node_layers: Vec::new(),
+        rects: Vec::new(),
+        nodes: Sets::default(),
+        meshes: BTreeMap::new(),
+        layer_meta: HashMap::new(),
+        places: HashMap::new(),
+        planned_cuts: None,
+        plan_cuts_refusal: None,
+        cuts: Vec::new(),
+        ends: Vec::new(),
+        contacts: Vec::new(),
+        contact_at: HashMap::new(),
+        pin_points: HashMap::new(),
+        cut_nodes: HashMap::new(),
+        default_sections: LayerSections::None,
+        section_overrides: None,
+    };
+    let PlanCutsOutcome::Planned(planned) = builder
+        .plan_cuts_with_budget(MOST_ENTRIES)
+        .expect("plan cuts")
+    else {
+        panic!("expected cut planning to succeed");
+    };
+    builder.planned_cuts = Some(planned);
+
+    let piece = vec![rect(0, 0, 20_000, 4_000)];
+    let bound = piece[0];
+    let shape_to_piece = vec![0usize];
+    let layer_shape_bvh = footprint::RectBvh::build_tagged(vec![(piece[0], 0, 0)]);
+    let planned_slice = builder.planned_cuts.as_deref().unwrap_or(&[]);
+    let attached_arrays: Vec<usize> = (0..planned_slice.len())
+        .filter(|&pi| planned_slice[pi].attaches_to("m1"))
+        .collect();
+    let candidate_arrays: Vec<usize> = attached_arrays
+        .iter()
+        .copied()
+        .filter(|&pi| planned_slice[pi].shapes.len() >= 2)
+        .collect();
+    let joining_indices = builder.joining_indices("m1");
+    let joining_cuts: Vec<Rect> = joining_indices
+        .iter()
+        .map(|&k| builder.shapes[k].rect)
+        .collect();
+    let joining_pos: HashMap<usize, usize> = joining_indices
+        .iter()
+        .enumerate()
+        .map(|(ji, &k)| (k, ji))
+        .collect();
+    let eval = builder.evaluate_layer_footprint_candidates(
+        "m1",
+        1,
+        &attached_arrays,
+        &candidate_arrays,
+        &joining_indices,
+        &layer_shape_bvh,
+        &shape_to_piece,
+    );
+    let piece_accepted = &eval.accepted_by_piece[0];
+    assert_eq!(piece_accepted.len(), 1);
+    assert_eq!(eval.pin_exits_layer.len(), 3);
+    let base_under: Vec<usize> = joining_indices
+        .iter()
+        .enumerate()
+        .filter_map(|(ji, &k)| {
+            let accepted = eval
+                .shape_to_candidate
+                .get(&k)
+                .is_some_and(|&cid| eval.candidate_accepted[cid]);
+            (!accepted).then_some(ji)
+        })
+        .collect();
+    assert_eq!(base_under.len(), 10);
+    let min_two_pass = min_piece_two_pass_partition_steps(
+        eval.pin_exits_layer.len(),
+        piece_accepted.len(),
+        &base_under,
+        &joining_indices,
+        &eval.shape_to_attached,
+    );
+    assert_eq!(min_two_pass, 68);
+
+    // With 8 steps (enough for `2 * (1 footprint + 3 pins)` alone) or 67 steps
+    // (`min_two_pass - 1`), `prepare_grid` must never be invoked.
+    for tight_budget in [8usize, min_two_pass - 1] {
+        let mut cell_budgets = CellBudgets::new(NetworkBudgets::streaming());
+        let mut net_budget = cell_budgets.start_net("a");
+        let mut layer_pin_budget = footprint::MAX_PARTITION_STEPS;
+        let mut layer_partition_budget = tight_budget;
+        let mut pin_candidates = Vec::new();
+        let mut obstacles = LazyRectTree::empty();
+        let prepare_called = StdCell::new(false);
+        let out = builder
+            .try_mesh_piece_with_footprints_with_prepare(
+                "m1",
+                0,
+                &piece,
+                &bound,
+                &base_under,
+                piece_accepted,
+                &candidate_arrays,
+                &joining_indices,
+                &joining_cuts,
+                &joining_pos,
+                &eval,
+                &layer_shape_bvh,
+                &shape_to_piece,
+                500.0,
+                3.0,
+                MOST_CELLS,
+                LayerSections::None,
+                true,
+                &mut obstacles,
+                &mut net_budget,
+                &mut layer_pin_budget,
+                &mut layer_partition_budget,
+                &mut pin_candidates,
+                |r, s, a, cs, m, cc, d| {
+                    prepare_called.set(true);
+                    mesh::prepare_grid(r, s, a, cs, m, cc, d)
+                },
+            )
+            .expect("fallback returns Ok(None)");
+        assert!(out.is_none(), "budget {tight_budget} must fall back");
+        assert!(
+            !prepare_called.get(),
+            "budget {tight_budget} must skip mesh::prepare_grid"
+        );
+        assert_eq!(layer_partition_budget, tight_budget);
+    }
+
+    // With sufficient budget, `prepare_grid` runs and footprinting succeeds.
+    let mut cell_budgets = CellBudgets::new(NetworkBudgets::streaming());
+    let mut net_budget = cell_budgets.start_net("a");
+    let mut layer_pin_budget = footprint::MAX_PARTITION_STEPS;
+    let mut layer_partition_budget = footprint::MAX_PARTITION_STEPS * 2;
+    let mut pin_candidates = Vec::new();
+    let mut obstacles = LazyRectTree::empty();
+    let prepare_called = StdCell::new(false);
+    let out = builder
+        .try_mesh_piece_with_footprints_with_prepare(
+            "m1",
+            0,
+            &piece,
+            &bound,
+            &base_under,
+            piece_accepted,
+            &candidate_arrays,
+            &joining_indices,
+            &joining_cuts,
+            &joining_pos,
+            &eval,
+            &layer_shape_bvh,
+            &shape_to_piece,
+            500.0,
+            3.0,
+            MOST_CELLS,
+            LayerSections::None,
+            true,
+            &mut obstacles,
+            &mut net_budget,
+            &mut layer_pin_budget,
+            &mut layer_partition_budget,
+            &mut pin_candidates,
+            |r, s, a, cs, m, cc, d| {
+                prepare_called.set(true);
+                mesh::prepare_grid(r, s, a, cs, m, cc, d)
+            },
+        )
+        .expect("footprinting succeeds");
+    assert!(out.is_some());
+    assert!(prepare_called.get());
+}

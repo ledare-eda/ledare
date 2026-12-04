@@ -541,7 +541,7 @@ pub struct Mesh {
 
 /// NumPy's `searchsorted` of `value` in the sorted `lines`, its "left" or
 /// its "right" side.
-pub(super) fn searchsorted(lines: &[f64], value: f64, right: bool) -> usize {
+pub(crate) fn searchsorted(lines: &[f64], value: f64, right: bool) -> usize {
     if right {
         lines.partition_point(|&line| line <= value)
     } else {
@@ -950,20 +950,74 @@ pub(crate) fn collect_specials(
     Ok(specials)
 }
 
-struct PreparedGrid {
+pub(crate) struct PreparedGrid {
     canonical_rects: Option<Vec<Rect>>,
     x_edges: Vec<i64>,
     y_edges: Vec<i64>,
-    xs: Vec<f64>,
-    ys: Vec<f64>,
-    inside: Vec<bool>,
+    pub(crate) xs: Vec<f64>,
+    pub(crate) ys: Vec<f64>,
+    pub(crate) inside: Vec<bool>,
     divided_blocks: Vec<(usize, usize, usize, usize)>,
-    columns: usize,
-    rows: usize,
+    pub(crate) columns: usize,
+    pub(crate) rows: usize,
     cells: usize,
 }
 
-fn prepare_grid(
+/// Builds the 1D raw grid lines `(xs, ys)` for `rects` and `cuts` at mesh size
+/// `size` without allocating a 2D `inside` grid, returning `None` if `MOST_LINES`
+/// is exceeded or any line computation fails or yields non-strictly-increasing
+/// coordinates.
+pub(crate) fn build_1d_grid_lines(
+    rects: &[Rect],
+    cuts: &[Rect],
+    size: f64,
+) -> Option<(Vec<f64>, Vec<f64>)> {
+    if rects.is_empty() {
+        return None;
+    }
+    let spans = |along_x: bool, of: &[Rect]| -> Vec<(i64, i64)> {
+        of.iter()
+            .map(|r| if along_x { (r.x0, r.x1) } else { (r.y0, r.y1) })
+            .collect()
+    };
+    let x_edges = edges(&spans(true, rects), &spans(true, cuts));
+    let y_edges = edges(&spans(false, rects), &spans(false, cuts));
+    let x_parts = parts(&x_edges, size).ok()?;
+    let y_parts = parts(&y_edges, size).ok()?;
+    let xs = split(&x_edges, &x_parts);
+    let ys = split(&y_edges, &y_parts);
+    if xs.len() < 2
+        || ys.len() < 2
+        || xs.windows(2).any(|pair| pair[1] <= pair[0])
+        || ys.windows(2).any(|pair| pair[1] <= pair[0])
+    {
+        return None;
+    }
+    Some((xs, ys))
+}
+
+/// Computes the exact `(p, q)` aspect-ratio subdivisions of one grid block
+/// `(w, h)`, matching `prepare_grid`, returning `None` if `aspect < 0.0`,
+/// non-finite, or `p * q > MOST_CELLS`.
+pub(crate) fn block_divisions(w: f64, h: f64, aspect: f64) -> Option<(usize, usize)> {
+    if aspect < 0.0 || w <= 0.0 || h <= 0.0 {
+        return None;
+    }
+    let p = divisions(w, h, aspect).ok()?;
+    let q = divisions(h, w, aspect).ok()?;
+    if !p.is_finite() || !q.is_finite() || p < 1.0 || q < 1.0 || p * q > MOST_CELLS as f64 {
+        return None;
+    }
+    Some((p as usize, q as usize))
+}
+
+/// Exposes `Mesh::ranges` to crate-internal footprint verification so local block
+/// lookup matches `Mesh::at` and `Mesh::over` bit for bit.
+pub(crate) fn mesh_ranges(low: f64, high: f64, lines: &[f64], closed: bool) -> Range<usize> {
+    Mesh::ranges(low, high, lines, closed)
+}
+
+pub(crate) fn prepare_grid(
     rects: &[Rect],
     size: f64,
     aspect: f64,
@@ -1247,20 +1301,15 @@ fn build_axis_runs(mesh: &mut Mesh, runs: Runs) {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn meshed_raw_detailed(
+pub(crate) fn finish_prepared_grid(
+    prepared: PreparedGrid,
     rects: &[Rect],
-    size: f64,
-    aspect: f64,
     cuts: &[Rect],
     extra_obstacles: &mut LazyRectTree<'_>,
-    most: usize,
     sections: LayerSections,
-    charge_canonical: bool,
     budget: &mut DiagonalBudget,
 ) -> Result<RawMesh, MeshError> {
     let with_sections = sections.has_sections();
-    let prepared = prepare_grid(rects, size, aspect, cuts, most, charge_canonical, budget)?;
     let bound = Rect::bounding(rects.iter().copied()).expect("a piece has shapes");
     let already_canonical = prepared.canonical_rects.is_some();
     let mesh_rects: &[Rect] = prepared.canonical_rects.as_deref().unwrap_or(rects);
@@ -1318,6 +1367,22 @@ pub(crate) fn meshed_raw_detailed(
         right_faces,
         above_faces,
     })
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn meshed_raw_detailed(
+    rects: &[Rect],
+    size: f64,
+    aspect: f64,
+    cuts: &[Rect],
+    extra_obstacles: &mut LazyRectTree<'_>,
+    most: usize,
+    sections: LayerSections,
+    charge_canonical: bool,
+    budget: &mut DiagonalBudget,
+) -> Result<RawMesh, MeshError> {
+    let prepared = prepare_grid(rects, size, aspect, cuts, most, charge_canonical, budget)?;
+    finish_prepared_grid(prepared, rects, cuts, extra_obstacles, sections, budget)
 }
 
 #[allow(clippy::too_many_arguments)]

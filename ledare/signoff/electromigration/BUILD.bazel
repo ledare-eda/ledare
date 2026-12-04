@@ -62,6 +62,8 @@ rust_library(
         "exact.rs",
         "figures.rs",
         "figures_tests.rs",
+        "footprint.rs",
+        "footprint_tests.rs",
         "measuring.rs",
         "measuring_tests.rs",
         "mesh/discovery.rs",
