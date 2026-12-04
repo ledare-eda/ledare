@@ -1,11 +1,8 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Rules for Ledare's PDK estimates:
+"""Rules for a PDK package's estimates:
 
-- `estimates_listing_python`: `ESTIMATES` (ledare/listing.bzl) as generated
-  Python constants, filtered by what each reader needs so an estimate of
-  another kind reruns none of it;
 - `split_estimates`: splits a compiled `ledare.Estimates` binary proto into
   one deterministic `ledare.PdkEstimate` binary per estimate (Rust
   `split_estimates.rs`);
@@ -14,70 +11,8 @@
 """
 
 load("//ledare:internal.bzl", "INTERNAL")
-load("//ledare:listing.bzl", "ESTIMATES", "ESTIMATE_READERS")
 
 visibility(INTERNAL)
-
-def estimate_fills(name):
-    """What `name` fills in `ESTIMATES` (`signoff`, `mismatch`, `stress`, ...)."""
-    return ESTIMATES[name].fills
-
-def estimates_with_fills(names, fills):
-    """Estimate names from `names` whose `ESTIMATES` entry fills `fills`."""
-    return [name for name in names if ESTIMATES[name].fills == fills]
-
-def _tuple(items):
-    return "(" + "".join([repr(item) + ", " for item in items]).rstrip(" ") + ")"
-
-def _estimates_listing_python_impl(ctx):
-    fills = ctx.attr.fills
-    reader = ctx.attr.reader
-    plans = ctx.attr.plans
-    if reader and reader not in ESTIMATE_READERS:
-        fail("reader: %s is no reader of ESTIMATE_READERS in ledare/listing.bzl" % reader)
-    entries = [
-        "    %s: (%s, %s, %s, %s),\n" % (
-            repr(name),
-            repr(estimate.fills),
-            repr(estimate.answers),
-            _tuple(estimate.figures),
-            repr(estimate.unit),
-        )
-        for name, estimate in sorted(ESTIMATES.items())
-        if (not fills or estimate.fills == fills) and
-           (not reader or (estimate.fills == "signoff" and estimate.answers in ESTIMATE_READERS[reader])) and
-           (not plans or estimate.plans)
-    ]
-    if plans:
-        which = "Each estimate that the pool's planning reads"
-    elif reader:
-        which = "Each estimate of a check's figures that %s reads" % reader
-    elif fills:
-        which = "Each estimate that fills `%s`" % fills
-    else:
-        which = "Each estimate"
-    ctx.actions.write(ctx.outputs.out, """\
-# Generated from ESTIMATES in ledare/listing.bzl; edit it there.
-
-# %s: its name, what it fills, the field of the catalogue whose answer it
-# fills, its figures and their unit.
-ESTIMATES: dict[str, tuple[str, str, tuple[str, ...], str]] = {
-""" % which + "".join(entries) + "}\n")
-    return [DefaultInfo(files = depset([ctx.outputs.out]))]
-
-# `ESTIMATES` as `<name>.py`, whose `ESTIMATES` holds every estimate, or
-# with `fills` those that fill it alone, or with `reader` those of a
-# check's figures that the reader of `ESTIMATE_READERS` reads, or with
-# `plans` those that the pool's planning reads.
-estimates_listing_python = rule(
-    implementation = _estimates_listing_python_impl,
-    attrs = {
-        "fills": attr.string(),
-        "plans": attr.bool(),
-        "reader": attr.string(),
-    },
-    outputs = {"out": "%{name}.py"},
-)
 
 def _split_estimates_impl(ctx):
     checked = ctx.actions.declare_file(ctx.label.name + ".checked")

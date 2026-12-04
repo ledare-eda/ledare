@@ -9,7 +9,6 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
-load("//ledare:listing.bzl", "ESTIMATES", "ESTIMATE_READERS")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare:pdk.bzl", "pdk_test_catalog")
 load(
@@ -26,7 +25,6 @@ load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 load(":answers.bzl", "ANSWERS")
-load(":estimates.bzl", "estimates_listing_python")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
@@ -216,6 +214,8 @@ py_library(
     data = [":test_catalog"],
     visibility = ["//visibility:public"],
     deps = [
+        ":estimates",
+        ":list_py_pb2",
         ":manifest_py_pb2",
         ":pdk",
         "//ledare:runfiles",
@@ -635,6 +635,7 @@ py_library(
     deps = [
         ":estimate_part_py_pb2",
         ":estimates_extension",
+        ":list_py_pb2",
         ":pdk",
         "//ledare:runfiles",
         "//ledare/quantity",
@@ -716,55 +717,6 @@ py_test(
     ],
 )
 
-# `ESTIMATES` as generated constants: of every estimate, which the
-# estimates' test reads, and of those of a mismatch alone, which the
-# programs that deal them read, so that an estimate of another kind, a
-# check's figure, reruns none of them: no spec check's planning or report,
-# no sweep and no conformance test.
-estimates_listing_python(name = "estimates_listing")
-
-py_library(
-    name = "estimates_listed",
-    srcs = [":estimates_listing"],
-)
-
-estimates_listing_python(
-    name = "mismatch_estimates_listing",
-    fills = "mismatch",
-)
-
-estimates_listing_python(
-    name = "stress_estimates_listing",
-    fills = "stress",
-)
-
-# Of a check's figures, those that each program that reads a check's
-# figures reads (`ESTIMATE_READERS` in ledare/listing.bzl): the sign-off
-# checks' action's, the voltage check's and the matching check's, so that
-# an estimate that one doesn't read reruns none of its actions.
-[
-    estimates_listing_python(
-        name = reader + "_estimates_listing",
-        reader = reader,
-    )
-    for reader in ESTIMATE_READERS
-]
-
-# Of a check's figures, those that the pool's planning reads (`plans` in
-# ESTIMATES): a column of the electromigration limits, by which every
-# program that plans or reads the electromigration check's pool finds
-# whether a use's temperature is covered, so that an estimate that it
-# doesn't read reruns none of its actions.
-estimates_listing_python(
-    name = "pool_estimates_listing",
-    plans = True,
-)
-
-py_library(
-    name = "pool_estimates_listed",
-    srcs = [":pool_estimates_listing"],
-)
-
 # What fills a PDK's answers from its estimates of a check's figures where
 # it leaves them out, and says whose each figure is, in the words of
 # estimated_figure.proto, which the checks' reports keep.
@@ -774,6 +726,7 @@ py_library(
     deps = [
         ":estimated_figure_py_pb2",
         ":estimates",
+        ":list_py_pb2",
         ":pdk",
         "//ledare/quantity",
         "//third_party/python:protobuf",
@@ -796,28 +749,17 @@ py_test(
     ],
 )
 
-# The listings of what each program that reads a check's figures reads.
-[
-    py_library(
-        name = reader + "_estimates_listed",
-        srcs = [":" + reader + "_estimates_listing"],
-    )
-    for reader in ESTIMATE_READERS
-]
-
 # A PDK's estimates of a mismatch that its models don't draw, which a spec
 # check's planning and reports, the symmetry check's units of resistors and
 # capacitors, the sweeps and the conformance tests deal, each from its
 # library (`<pdk>_<name>`), on which they depend.
 py_library(
     name = "mismatch_estimates",
-    srcs = [
-        "mismatch_estimates.py",
-        ":mismatch_estimates_listing",
-    ],
+    srcs = ["mismatch_estimates.py"],
     deps = [
         ":estimate_part_py_pb2",
         ":estimates",
+        ":list_py_pb2",
     ],
 )
 
@@ -827,14 +769,12 @@ py_library(
 # depend.
 py_library(
     name = "stress_estimates",
-    srcs = [
-        "stress_estimates.py",
-        ":stress_estimates_listing",
-    ],
+    srcs = ["stress_estimates.py"],
     deps = [
         ":estimate_part_py_pb2",
         ":estimates",
         ":estimates_extension",
+        ":list_py_pb2",
         ":pdk",
         "//ledare:runfiles",
         "//ledare/quantity",
@@ -844,10 +784,10 @@ py_library(
     ],
 )
 
-# Each PDK's estimates against `ESTIMATES` and the pinned PDK's files: what
-# each states, that its firmness is one that its basis allows, that it
-# fills only what the PDK leaves out, and that the figures that it pins are
-# the PDK's still (estimates_test.py).
+# Each PDK's estimates against its compiled `PdkList` and the pinned PDK's
+# files: what each states, that its firmness is one that its basis allows,
+# that it fills only what the PDK leaves out, and that the figures that it
+# pins are the PDK's still (estimates_test.py).
 py_test(
     name = "estimates_test",
     size = "small",
@@ -859,15 +799,14 @@ py_test(
         ":check_estimates",
         ":estimate_part_py_pb2",
         ":estimates",
-        ":estimates_listed",
         ":estimates_py_pb2",
+        ":list_py_pb2",
         ":mismatch_estimates",
         ":mismatch_models",
         ":model_cards",
         ":models_tool",
         ":pdk",
         ":pdk_py_pb2",
-        ":pool_estimates_listed",
         ":signoff",
         ":signoff_py_pb2",
         ":stress_estimates",
@@ -876,7 +815,7 @@ py_test(
         "//ledare/quantity",
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
-    ] + [":" + reader + "_estimates_listed" for reader in ESTIMATE_READERS] + [
+    ] + [
         PDK_TARGETS[pdk].signoff_lib
         for pdk in PDKS
     ] + [PDK_TARGETS[pdk].model_sources for pdk in PDKS] + [
@@ -1545,20 +1484,19 @@ py_test(
         ":estimate_part_py_pb2",
         ":estimates",
         ":estimates_py_pb2",
+        ":list_py_pb2",
         ":pdk",
         ":planned_estimates",
-        ":pool_estimates_listed",
         ":signoff",
         ":signoff_answers",
         ":testing",
         "//ledare:runfiles",
         "//ledare:taken_estimates",
         "@rules_python//python/runfiles",
-    ] + [":%s_estimates_listed" % reader for reader in ESTIMATE_READERS] + [
+    ] + [
         pdk_estimate(pdk, name)
-        for pdk, names in PDK_ESTIMATES.items()
-        for name in names
-        if ESTIMATES[name].fills == "signoff"
+        for pdk in PDKS
+        for name in test_estimates_of(pdk, "signoff")
     ] + [PDK_TARGETS[pdk].signoff_lib for pdk in PDKS],
 )
 

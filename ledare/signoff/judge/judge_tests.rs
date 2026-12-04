@@ -2154,3 +2154,195 @@ fn pool_checks_dispatch_opt_outs_missing_report_and_children() {
     assert_eq!((c3[1].0.as_str(), c3[1].1), ("diode_bias", "failure"));
     assert!(c3[1].2.as_deref().unwrap().contains("unanswered"));
 }
+
+#[test]
+fn shared_pool_estimate_allowed_and_duplicate_signoff_estimate_refused() {
+    use list_rust_proto::ledare::{EstimateEntry, EstimateFills};
+
+    let mut ws = Workspace::new("shared_pool_and_dup_signoff_est");
+    let shared_est = EstimateEntry {
+        name: "estimated_forward_bias".into(),
+        fills: EstimateFills::ESTIMATE_FILLS_SIGNOFF.into(),
+        readers: vec!["diode_bias".into(), "voltages".into()],
+        answers: "voltages".into(),
+        unit: "V".into(),
+        ..Default::default()
+    };
+    let list_pool = ws.write_proto(
+        "_main/list_pool.binpb",
+        &PdkList {
+            name: "toy".into(),
+            checks: vec![
+                tool_entry("voltages", CheckToolShape::CHECK_TOOL_SHAPE_POOL_CHECK),
+                tool_entry("diode_bias", CheckToolShape::CHECK_TOOL_SHAPE_POOL_CHECK),
+            ],
+            estimates: vec![shared_est],
+            ..Default::default()
+        },
+    );
+    let clean_voltages = ws.write_proto(
+        "_main/voltages.binpb",
+        &VoltagesReport {
+            cell: "top".into(),
+            pdk: "toy".into(),
+            device_count: 0,
+            ..Default::default()
+        },
+    );
+    let clean_diode = ws.write_proto(
+        "_main/diode.binpb",
+        &DiodeBiasReport {
+            cell: "top".into(),
+            pdk: "toy".into(),
+            diodes: 0,
+            ..Default::default()
+        },
+    );
+    let empty_reasons = ws.write_proto("_main/reasons.binpb", &EstimateReasons::default());
+    let xml_ok = ws.dir.join("shared_pool.xml");
+    let (status, stdout, stderr) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_pool}"),
+            "--block=//b:top".into(),
+            "--entry=voltages".into(),
+            format!("--report={clean_voltages}"),
+            format!("--estimates=toy|{empty_reasons}"),
+            "--owns-estimate=estimated_forward_bias".into(),
+            "--entry=diode_bias".into(),
+            format!("--report={clean_diode}"),
+            format!("--estimates=toy|{empty_reasons}"),
+            "--owns-estimate=estimated_forward_bias".into(),
+        ],
+        None,
+        Some(&xml_ok),
+    );
+    assert_eq!(status, 0, "stdout={stdout}\nstderr={stderr}");
+
+    // Two signoff-shape entries claiming the same estimate are refused.
+    let list_signoff = ws.write_proto(
+        "_main/list_signoff.binpb",
+        &PdkList {
+            name: "toy".into(),
+            checks: vec![
+                tool_entry("well_bias", CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF),
+                tool_entry("tap_contacts", CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF),
+            ],
+            ..Default::default()
+        },
+    );
+    let clean_signoff = ws.write_proto(
+        "_main/signoff.binpb",
+        &SignoffReport {
+            cell: "top".into(),
+            pdk: "toy".into(),
+            checked: vec!["well_bias".into(), "tap_contacts".into()],
+            ..Default::default()
+        },
+    );
+    let declined_well = ws.write_proto(
+        "_main/declined_well.binpb",
+        &EstimateReasons {
+            declined: vec![ExtractedEstimateDecline {
+                estimate: "estimated_well_bias".into(),
+                why: "test duplicate claim".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let (status, stdout, stderr) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_signoff}"),
+            "--block=//b:top".into(),
+            "--entry=well_bias".into(),
+            format!("--report={clean_signoff}"),
+            format!("--estimates=toy|{declined_well}"),
+            "--owns-estimate=estimated_well_bias".into(),
+            "--entry=tap_contacts".into(),
+            format!("--report={clean_signoff}"),
+            format!("--estimates=toy|{declined_well}"),
+            "--owns-estimate=estimated_well_bias".into(),
+        ],
+        None,
+        None,
+    );
+    assert_ne!(status, 0);
+    let combined = format!("{stdout}\n{stderr}");
+    assert!(
+        combined.contains("well_bias") && combined.contains("tap_contacts"),
+        "stdout={stdout}\nstderr={stderr}"
+    );
+}
+
+#[test]
+fn list_estimates_exempt_non_judge_entries_in_signoff_family() {
+    use list_rust_proto::ledare::{EstimateEntry, EstimateFills};
+
+    let mut ws = Workspace::new("list_estimates_exempt");
+    let list_rloc = ws.write_proto(
+        "_main/list.binpb",
+        &PdkList {
+            name: "toy".into(),
+            checks: vec![tool_entry(
+                "well_bias",
+                CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF,
+            )],
+            estimates: vec![
+                EstimateEntry {
+                    name: "estimated_well_bias".into(),
+                    fills: EstimateFills::ESTIMATE_FILLS_SIGNOFF.into(),
+                    readers: vec!["well_bias".into()],
+                    answers: "well_bias".into(),
+                    ..Default::default()
+                },
+                EstimateEntry {
+                    name: "estimated_matched_sizes".into(),
+                    fills: EstimateFills::ESTIMATE_FILLS_SIGNOFF.into(),
+                    readers: vec!["matching".into()],
+                    answers: "matching".into(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+    );
+    let clean_signoff = ws.write_proto(
+        "_main/signoff.binpb",
+        &SignoffReport {
+            cell: "top".into(),
+            pdk: "toy".into(),
+            checked: vec!["well_bias".into()],
+            ..Default::default()
+        },
+    );
+    // Reasons file contains a matching estimate declined by the block;
+    // well_bias does not own it, and PdkList.estimates says `matching` reads
+    // it, so well_bias must not fail as an unclaimed estimate.
+    let reasons = ws.write_proto(
+        "_main/reasons.binpb",
+        &EstimateReasons {
+            declined: vec![ExtractedEstimateDecline {
+                estimate: "estimated_matched_sizes".into(),
+                why: "matching test judges this".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let xml = ws.dir.join("exempt.xml");
+    let (status, stdout, stderr) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_rloc}"),
+            "--block=//b:top".into(),
+            "--entry=well_bias".into(),
+            format!("--report={clean_signoff}"),
+            format!("--estimates=toy|{reasons}"),
+            "--owns-estimate=estimated_well_bias".into(),
+        ],
+        None,
+        Some(&xml),
+    );
+    assert_eq!(status, 0, "stdout={stdout}\nstderr={stderr}");
+    let cases = parse_xml_cases(&xml);
+    assert_eq!(cases, vec![("well_bias".into(), "passed", None)]);
+}

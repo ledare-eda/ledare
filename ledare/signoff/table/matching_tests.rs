@@ -575,13 +575,14 @@ fn an_estimate_of_the_sizes_held_declined_or_overridden() {
     let size = &held["Matched pair size"];
     assert_eq!(
         size.resting,
-        "non-minimum size against Ledare's rough estimate"
+        "non-minimum size against the PDK package's rough estimate"
     );
     assert_eq!(size.basis.as_known(), Some(Basis::GUIDELINE));
     assert_eq!(
         size.result,
         "Every rule met. `X1/X2` not checked: its members are instances. Non-minimum size holds 2 \
-         times each class's least L and W, by Ledare's rough estimate, from another PDK's rule, GF180MCU's MP.9, as SkyWater publishes none. \
+         times each class's least L and W, by the PDK package's rough estimate, from another \
+         PDK's rule, GF180MCU's MP.9, as SkyWater publishes none. \
          Intent scope: devices in matched groups; other devices are outside this guideline check"
     );
     assert_eq!(
@@ -606,7 +607,7 @@ fn an_estimate_of_the_sizes_held_declined_or_overridden() {
     assert_eq!(size.resting, "");
     assert!(
         size.result.contains(
-            "Non-minimum size isn't checked: Ledare's rough estimate declined, as its \
+            "Non-minimum size isn't checked: The PDK package's rough estimate declined, as its \
              exceptions file lists: too rough"
         ),
         "{}",
@@ -632,7 +633,7 @@ fn an_estimate_of_the_sizes_held_declined_or_overridden() {
     );
     assert_eq!(
         size.resting,
-        "non-minimum size against the block's own figure, in place of Ledare's estimate"
+        "non-minimum size against the block's own figure, in place of the PDK package's estimate"
     );
 }
 

@@ -18,16 +18,30 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare import runfiles as ledare_runfiles
-from ledare.pdk import manifest_pb2
+from ledare.pdk import estimates as estimates_lib
+from ledare.pdk import list_pb2, manifest_pb2
 from ledare.pdk import pdk as pdk_lib
 
 _CATALOG_RLOCATION = "ledare/pdk/test_catalog.binpb"
+_LIST_CATALOG_RLOCATION = "ledare/pdk/test_catalog_lists.binpb"
 
 
 @functools.cache
 def _catalog() -> manifest_pb2.PdkCatalog:
     files = runfiles.Create()
     path = ledare_runfiles.own_path(_CATALOG_RLOCATION)
+    located = files.Rlocation(path) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(
+            f"{path} is not in the runfiles; depend on //ledare/pdk:testing"
+        )
+    return manifest_pb2.PdkCatalog.FromString(Path(located).read_bytes())
+
+
+@functools.cache
+def _list_catalog() -> manifest_pb2.PdkCatalog:
+    files = runfiles.Create()
+    path = ledare_runfiles.own_path(_LIST_CATALOG_RLOCATION)
     located = files.Rlocation(path) if files is not None else None
     if located is None or not Path(located).exists():
         raise FileNotFoundError(
@@ -54,7 +68,32 @@ def manifest_path(name: str) -> Path:
 
 
 @functools.cache
+def list_path(name: str) -> Path:
+    """Path to the compiled `ledare.PdkList` `.binpb` of PDK `name`."""
+    catalog = _list_catalog()
+    if name not in catalog.manifests:
+        known = ", ".join(sorted(catalog.manifests))
+        raise FileNotFoundError(f"unknown test PDK {name!r} (known: {known})")
+    rloc = catalog.manifests[name]
+    files = runfiles.Create()
+    located = files.Rlocation(rloc) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(
+            f"{rloc} is not in the runfiles; depend on //ledare/pdk:testing"
+        )
+    return Path(located)
+
+
+@functools.cache
+def pdk_list(name: str) -> list_pb2.PdkList:
+    """Loads the compiled `ledare.PdkList` of real PDK variant `name`."""
+    return list_pb2.PdkList.FromString(list_path(name).read_bytes())
+
+
+@functools.cache
 def load(name: str) -> pdk_lib.Pdk:
     """Loads real PDK variant `name` (e.g. "sky130A", "gf180mcuD") from its
     `ledare_pdk` manifest."""
-    return pdk_lib.from_manifest(manifest_path(name))
+    pdk = pdk_lib.from_manifest(manifest_path(name))
+    estimates_lib.register_list(pdk, pdk_list(name))
+    return pdk

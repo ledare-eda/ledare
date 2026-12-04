@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: Apache-2.0
 
-"""The cache check of what a block takes of Ledare's estimates
+"""The cache check of what a block takes of the PDK package's estimates
 (proposals/done/symbolic_block_macros.md, "Acceptance"): it builds every action
 of a block that reads its exceptions' extraction's files of estimates or its
 compiled answers files, edits the block's exceptions file and its BUILD
@@ -100,25 +100,27 @@ _POOL_MNEMONICS = (
     "LedareVoltagesReport",
 )
 
-# A spec check's targets, of the block under test, its pool and its report,
-# before and after layout.
+# A spec check's targets, of the block under test, its pool (each stage's
+# round `<pool>_plan_<stage>` and the pool itself) and its report, before and
+# after layout.
 _SPEC = (
-    "simulations|postlayout_simulations|report|postlayout_report"
-    "|block_under_test|postlayout_block_under_test"
+    r"simulations(_plan_\d+)?|postlayout_simulations(_plan_\d+)?"
+    r"|report|postlayout_report|block_under_test|postlayout_block_under_test"
 )
 
 # The symmetry check's targets, which read a mismatch too.
-_SYMMETRY = "symmetry_simulations|symmetry_readings|symmetry_report"
+_SYMMETRY = r"symmetry_simulations(_plan_\d+)?|symmetry_readings|symmetry_report"
 
 # The targets that read the compiled answers, which hold the planned
-# estimates: the pool's programs' answers, the pools and their readings, and
-# the sign-off reports, whose runs of the checks that read the pool and the
-# electromigration check's answers alone may rerun (`_POOL_MNEMONICS`).
+# estimates: the pool's programs' answers, the pools (each stage's round and
+# the pool itself) and their readings, and the sign-off reports, whose runs of
+# the checks that read the pool and the electromigration check's answers alone
+# may rerun (`_POOL_MNEMONICS`).
 _POOL = "|".join(
     [
         "pool_answers",
-        "electromigration_simulations",
-        "hot_carriers_simulations",
+        r"electromigration_simulations(_plan_\d+)?",
+        r"hot_carriers_simulations(_plan_\d+)?",
         "electromigration_readings",
         "signoff_reports",
     ]

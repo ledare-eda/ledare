@@ -92,7 +92,7 @@ class SignoffTestTest(unittest.TestCase):
         self.assertEqual(code, 0, printed)
         self.assertIn("known, at most", printed)
         self.assertIn("well_bias: none falls short", printed)
-        self.assertIn("well_bias: against Ledare's rough estimate", printed)
+        self.assertIn("well_bias: against the PDK package's rough estimate", printed)
         self.assertTrue((self.outputs / "signoff_report.txtpb").exists())
 
     def test_an_unlisted_shortfall_fails(self) -> None:

@@ -154,7 +154,6 @@ py_library(
     deps = [
         ":diode_bias_report_py_pb2",
         "//ledare:runfiles",
-        "//ledare/pdk:diode_bias_estimates_listed",
         "//ledare/pdk:signoff",
         "//ledare/signoff:pool",
         "//ledare/signoff:pool_measuring",
@@ -362,7 +361,6 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:answers_files",
         "//ledare/pdk:check_estimates",
-        "//ledare/pdk:diode_bias_estimates_listed",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff",
         "//ledare/pdk:testing",

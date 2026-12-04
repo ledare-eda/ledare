@@ -191,7 +191,7 @@ pub fn judge_list(
             }
             Some(CheckKind::Tool(tool)) => {
                 let verdict = judge_tool_entry(
-                    &pdk_list.name,
+                    pdk_list,
                     entry,
                     tool.shape.as_known(),
                     entry_args,
@@ -259,7 +259,7 @@ pub fn judge_list(
 
 #[allow(clippy::too_many_arguments)]
 fn judge_tool_entry(
-    expected_pdk: &str,
+    pdk_list: &PdkList,
     entry: &CheckEntry,
     shape: Option<CheckToolShape>,
     entry_args: Option<&EntryArgs>,
@@ -270,6 +270,7 @@ fn judge_tool_entry(
     outputs: &Path,
     out: &mut dyn Write,
 ) -> Result<EntryVerdict, Raised> {
+    let expected_pdk = pdk_list.name.as_str();
     match shape {
         Some(CheckToolShape::CHECK_TOOL_SHAPE_DRC) => drc::judge_drc_entry(
             expected_pdk,
@@ -283,6 +284,7 @@ fn judge_tool_entry(
         ),
         Some(CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF) => signoff::judge_signoff_entry(
             expected_pdk,
+            pdk_list,
             entry,
             entry_args,
             all_args,

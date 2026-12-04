@@ -26,7 +26,7 @@ load(":block_attributes.bzl", "in_package", "layout_golden_problem", "processes_
 load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
 load(":dependency_test.bzl", "no_dependency_test", "no_judging_test")
 load(":layout_file.bzl", "layout_problem")
-load(":listing.bzl", "ESTIMATES", "ESTIMATE_KINDS", "ESTIMATE_READERS", "ESTIMATE_REASON_READERS", "LINE_BREAKS", "check_unsimulated", "estimate_spec_extraction_arguments", "unsimulated_arguments", "unsimulated_words")
+load(":listing.bzl", "ESTIMATE_KINDS", "LINE_BREAKS", "check_unsimulated", "unsimulated_arguments", "unsimulated_words")
 load(":pdk.bzl", _PdkInfo = "PdkInfo", _PdkSetInfo = "PdkSetInfo", _ledare_pdk = "ledare_pdk", _ledare_pdk_render = "ledare_pdk_render")
 load(":pdk_checks.bzl", "INVARIANT_CHECKS", "POOL_READINGS")
 load(":proto_sets.bzl", "ProtoSetsInfo", "proto_sets")
@@ -38,6 +38,11 @@ load(":values_rule.bzl", "VALUES_ATTRS", "values_impl")
 load(":verification.bzl", "LedareVerificationInfo", _ledare_verification = "ledare_verification")
 
 visibility("public")
+
+# The fixed reason-file readers extracted from a block's or sweep's exceptions
+# file: `spec` (mismatch and stress), `signoff` (sign-off checks and matching),
+# and `table` (all estimates).
+_ESTIMATE_REASON_READERS = ("signoff", "spec", "table")
 
 # A PDK's compiled descriptor, models, answers and metadata (ledare/pdk.bzl).
 PdkInfo = _PdkInfo
@@ -341,7 +346,7 @@ _ExceptionsInfo = provider(
     fields = {
         "checks": "Dict from pdk to dict from check key to CheckExceptions binary File; empty without an exceptions file.",
         "electromigration_opt_out": "CheckExceptions binary File holding only whether electromigration opts out; None without an exceptions file.",
-        "estimate_reasons": "Dict from pdk to dict from a reader of `ESTIMATE_REASON_READERS` to EstimateReasons binary File; empty without an exceptions file.",
+        "estimate_reasons": "Dict from pdk to dict from a reader (`signoff`, `spec`, `table`) to EstimateReasons binary File; empty without an exceptions file.",
         "estimates": "Dict from pdk to dict from a kind of `ESTIMATE_KINDS` to TakenEstimates binary File, of every target, empty files without an exceptions file.",
         "guidelines": "Dict from pdk to GuidelineDeclines binary File; empty without an exceptions file.",
         "pdks": "Dict from each process name to its `PdkInfo`, forwarded from the target's facts.",
@@ -469,7 +474,6 @@ def _exceptions_extract_impl(ctx):
             if list_file not in seen_lists:
                 seen_lists[list_file] = True
                 list_inputs.append(list_file)
-    raw_args.extend(estimate_spec_extraction_arguments())
     has_em_opt_out = False
     for pdk in facts.processes:
         pdk_info = facts.pdks[pdk]
@@ -500,7 +504,7 @@ def _exceptions_extract_impl(ctx):
             _record_output(found, "estimates %r on %s" % (kind, pdk))
             raw_args.append("--out-estimates=%s|%s|%s" % (pdk, kind, found.path))
         reasons_out[pdk] = {}
-        for reader in sorted(ESTIMATE_REASON_READERS):
+        for reader in _ESTIMATE_REASON_READERS:
             found = ctx.actions.declare_file("%s/%s/estimates_%s.binpb" % (ctx.label.name, pdk, reader))
             reasons_out[pdk][reader] = found
             _record_output(found, "estimate reasons %r on %s" % (reader, pdk))
@@ -3310,7 +3314,7 @@ process: its block's, which they inherit, with the sweep's own declines and
 overrides over them (`_sweep_estimates`), as LedareBlockInfo's `estimates`
 and `estimate_reasons` have them on a process.""",
     fields = {
-        "estimate_reasons": "Dict from a reader of `ESTIMATE_REASON_READERS` to its EstimateReasons File.",
+        "estimate_reasons": "Dict from a reader (`signoff`, `spec`, `table`) to its EstimateReasons File.",
         "estimates": "Dict from a kind of `ESTIMATE_KINDS` to its TakenEstimates File.",
         "own": "The TakenEstimates File of the sweep's own declines and overrides of every kind, which its record names.",
         "pdk": "The sweep's process.",
@@ -3349,7 +3353,7 @@ def _sweep_estimates_impl(ctx):
     # A block without an exceptions file has no files of reasons, as it
     # takes nothing with a reason.
     reasons = {}
-    for reader in sorted(ESTIMATE_REASON_READERS):
+    for reader in _ESTIMATE_REASON_READERS:
         out = ctx.actions.declare_file("%s/%s/estimates_%s.binpb" % (ctx.label.name, pdk, reader))
         block = info.estimate_reasons.get(pdk, {}).get(reader)
         swept = own.estimate_reasons[pdk][reader]
@@ -7952,15 +7956,28 @@ _matching_report = rule(
 
 def _matching_arguments_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
+    pdk = ctx.attr.pdk
     report = ctx.file.report
-    listed = _listed_arguments(ctx, info, ctx.attr.pdk, ["matching"])
+    listed = _listed_arguments(ctx, info, pdk, ["matching"])
+    matching_estimates = sorted([
+        e.name
+        for e in info.pdks[pdk].estimates
+        if e.fills == "signoff" and "matching" in e.readers
+    ])
+    estimate_args = []
+    estimate_files = []
+    if matching_estimates:
+        reasons = _estimate_reasons(ctx, info, [pdk], "signoff")
+        if reasons.files:
+            estimate_args = reasons.args + ["--owns-estimate=" + name for name in matching_estimates]
+            estimate_files = reasons.files
     out = _arguments_file(ctx, [
         "matching",
         "--report=" + _rlocationpath(ctx, report),
-    ] + listed.args + _estimates_taken(ctx, info, ctx.attr.pdk, "matching").args)
+    ] + listed.args + estimate_args)
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out, report] + listed.files + _estimates_taken(ctx, info, ctx.attr.pdk, "matching").files),
+        runfiles = ctx.runfiles(files = [out, report] + listed.files + estimate_files),
     )]
 
 # The matching test's arguments, a file of them, one a line, which the test
@@ -8470,11 +8487,11 @@ def _block_answers(name, block, pdk, answers):
 def _estimate_reasons(ctx, info, pdks, reader, path = None):
     """What a test or a table reads of what the block takes of the estimates.
 
-    Of those that `reader`, a key of `ESTIMATE_REASON_READERS` in
-    listing.bzl, reads: `--estimates=<pdk>|<path>` of each of `pdks` on
-    which the target's extraction has a file of them, with why and, of a
-    check's figures, the target's figures (`EstimateReasons`), which a
-    target without an exceptions file has none of; and those files.
+    Of those that `reader` (`signoff`, `spec`, or `table`) reads:
+    `--estimates=<pdk>|<path>` of each of `pdks` on which the target's
+    extraction has a file of them, with why and, of a check's figures, the
+    target's figures (`EstimateReasons`), which a target without an exceptions
+    file has none of; and those files.
 
     Args:
       ctx: The rule's context.
@@ -8494,21 +8511,6 @@ def _estimate_reasons(ctx, info, pdks, reader, path = None):
             args.append("--estimates=%s|%s" % (pdk, path(found) if path else _rlocationpath(ctx, found)))
             files.append(found)
     return struct(args = args, files = files)
-
-def _estimates_taken(ctx, info, pdk, reader):
-    """What a check's test reads of what the block takes of the estimates.
-
-    Of Ledare's estimates of its figures on `pdk` that `reader`'s program
-    reads (`ESTIMATE_READERS` in listing.bzl): the estimates that the block
-    declines and those that it gives its own figures for, with why, and
-    those figures, from its extraction's file of them (`_estimate_reasons`);
-    none of a check that reads none. Its action gets none of them: it
-    measured against every estimate (decisions/signoff.md, "A check's
-    action measures, and its test judges by what the block lists").
-    """
-    if reader not in ESTIMATE_READERS:
-        return struct(args = [], files = [])
-    return _estimate_reasons(ctx, info, [pdk], reader)
 
 def _layout_checks(name, block, pdk, test_tags = []):
     """The sign-off, symmetry and matching checks of a layout, and the pool's.
@@ -10217,22 +10219,6 @@ def _signoff_table_arguments_impl(ctx):
         files.append(list_file)
     args += unsimulated_arguments(info.unsimulated)
 
-    # Each estimate of a check's figures and each of its readers, with the
-    # PDK list taken from the block's `PdkInfo` map.
-    args += [
-        "--estimate=%s|%s|%s|%s" % (
-            name,
-            ",".join([pdk for pdk in sorted(info.pdks) if name in info.pdks[pdk].estimates]),
-            estimate.answers,
-            estimate.unit,
-        )
-        for name, estimate in sorted(ESTIMATES.items())
-        if estimate.fills == "signoff"
-    ]
-    args += [
-        "--estimate-reader=%s|%s" % (reader, ",".join(answers))
-        for reader, answers in sorted(ESTIMATE_READERS.items())
-    ]
     for pdk in processes:
         args.append("--process=" + pdk)
         pdk_info = info.pdks[pdk]

@@ -171,7 +171,37 @@ message PoolEntry {
   repeated string estimates = 4;
 }
 
-// A PDK's complete list of checks and pools, in declaration order.
+// What an estimate fills, matching `PdkEstimate.fills` in estimates.proto.
+enum EstimateFills {
+  ESTIMATE_FILLS_UNSPECIFIED = 0;
+  ESTIMATE_FILLS_MISMATCH = 1;
+  ESTIMATE_FILLS_STRESS = 2;
+  ESTIMATE_FILLS_SIGNOFF = 3;
+}
+
+// One estimate declared by a PDK (`ledare_estimate`).
+message EstimateEntry {
+  // Estimate name (matching `estimated_[a-z][a-z0-9_]*`).
+  string name = 1;
+  // What this estimate fills (`MISMATCH`, `STRESS`, or `SIGNOFF`).
+  EstimateFills fills = 2;
+  // Named sub-figures when the estimate holds several (e.g. "core: nmos");
+  // empty for a single figure or a rule.
+  repeated string figures = 3;
+  // Unit of the estimate's figure(s) (e.g. "% um", "V"), or empty for a rule.
+  string unit = 4;
+  // Whether a layout simulation pool's planning reads this estimate.
+  bool plans = 5;
+  // Sorted unique readers of this estimate: "simulator" for mismatch/stress,
+  // or check entry key(s) (or Ledare's "matching" invariant) for signoff.
+  repeated string readers = 6;
+  // For `SIGNOFF` estimates, the field of `ledare.Signoff` whose answer this
+  // estimate fills (e.g. "voltages", "well_bias", "matching"); empty for
+  // `MISMATCH` and `STRESS`.
+  string answers = 7;
+}
+
+// A PDK's complete list of checks, pools, and estimates, in declaration order.
 message PdkList {
   // The PDK's short name (`PdkInfo.name`).
   string name = 1;
@@ -180,8 +210,8 @@ message PdkList {
   repeated CheckEntry checks = 2;
   // Simulation pools in the order declared on `ledare_pdk.pools`.
   repeated PoolEntry pools = 3;
-  // Sorted names of estimates that this PDK declares (`PdkInfo.estimates`).
-  repeated string estimates = 4;
+  // Estimates declared on `ledare_pdk.estimates`, sorted by estimate name.
+  repeated EstimateEntry estimates = 4;
   // Omissions recorded by this PDK on Ledare's own invariant checks (such as
   // `matching`), ordered by invariant key.
   repeated InvariantOmissions invariant_left_out = 5;

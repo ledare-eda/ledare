@@ -4,13 +4,11 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:pdk.bzl", "ledare_check", "ledare_pdk", "ledare_pdk_render")
+load("//ledare:pdk.bzl", "ledare_check", "ledare_estimate", "ledare_pdk", "ledare_pdk_render")
 load("//ledare/pdk:answers.bzl", "ANSWERS", "pdk_answers")
 load(
     "//ledare/pdk:estimates.bzl",
-    "estimate_fills",
     "estimate_part",
-    "estimates_with_fills",
     "split_estimates",
 )
 load("//ledare/pdk:model_bins.bzl", "pdk_model_bins")
@@ -58,25 +56,25 @@ exports_files(
 
 exports_files(["sky130A_rules.txtpb"])
 
-_ESTIMATES = [
-    "estimated_electromigration_at_125c",
-    "estimated_gate_body_voltage",
-    "estimated_hot_carriers",
-    "estimated_hot_carriers_current",
-    "estimated_licon_electromigration",
-    "estimated_matched_sizes",
-    "estimated_mos_capacitor_area",
-    "estimated_narrow_poly",
-    "estimated_narrow_poly_drop",
-    "estimated_poly_currents",
-    "estimated_speed_critical_fanout",
-    "estimated_tap_contacts",
-    "estimated_well_bias",
-]
+_ESTIMATES = {
+    "estimated_electromigration_at_125c": "signoff",
+    "estimated_gate_body_voltage": "signoff",
+    "estimated_hot_carriers": "signoff",
+    "estimated_hot_carriers_current": "signoff",
+    "estimated_licon_electromigration": "signoff",
+    "estimated_matched_sizes": "signoff",
+    "estimated_mos_capacitor_area": "signoff",
+    "estimated_narrow_poly": "signoff",
+    "estimated_narrow_poly_drop": "signoff",
+    "estimated_poly_currents": "signoff",
+    "estimated_speed_critical_fanout": "signoff",
+    "estimated_tap_contacts": "signoff",
+    "estimated_well_bias": "signoff",
+}
 
-_MISMATCH_ESTIMATES = estimates_with_fills(_ESTIMATES, "mismatch")
+_MISMATCH_ESTIMATES = [name for name, fills in _ESTIMATES.items() if fills == "mismatch"]
 
-_STRESS_ESTIMATES = estimates_with_fills(_ESTIMATES, "stress")
+_STRESS_ESTIMATES = [name for name, fills in _ESTIMATES.items() if fills == "stress"]
 
 binary_proto(
     name = "sky130A_descriptor_binpb",
@@ -131,10 +129,10 @@ split_estimates(
             "basis",
             "firmness",
             "source",
-            estimate_fills(name),
+            fills,
         ],
     )
-    for name in _ESTIMATES
+    for name, fills in _ESTIMATES.items()
 ]
 
 [
@@ -164,10 +162,117 @@ split_estimates(
     for name in _STRESS_ESTIMATES
 ]
 
-_ESTIMATE_READ_FILES = {
-    name: ":sky130A_%s_read_binpb" % name
-    for name in _ESTIMATES
-}
+ledare_estimate(
+    name = "estimated_electromigration_at_125c",
+    file = ":sky130A_estimated_electromigration_at_125c_read_binpb",
+    fills = "signoff",
+    plans = True,
+    readers = ["electromigration"],
+    unit = "times the 90 °C limits",
+)
+
+ledare_estimate(
+    name = "estimated_gate_body_voltage",
+    figures = [
+        "core: nmos",
+        "core: pmos",
+        "thick_oxide: nmos",
+        "thick_oxide: pmos",
+    ],
+    file = ":sky130A_estimated_gate_body_voltage_read_binpb",
+    fills = "signoff",
+    readers = ["voltages"],
+    unit = "V",
+)
+
+ledare_estimate(
+    name = "estimated_hot_carriers",
+    file = ":sky130A_estimated_hot_carriers_read_binpb",
+    fills = "signoff",
+    readers = ["hot_carriers"],
+    unit = "of the most V_DS",
+)
+
+ledare_estimate(
+    name = "estimated_hot_carriers_current",
+    file = ":sky130A_estimated_hot_carriers_current_read_binpb",
+    fills = "signoff",
+    readers = ["hot_carriers"],
+    unit = "nA a square",
+)
+
+ledare_estimate(
+    name = "estimated_licon_electromigration",
+    file = ":sky130A_estimated_licon_electromigration_read_binpb",
+    fills = "signoff",
+    readers = ["electromigration"],
+    unit = "mA a contact",
+)
+
+ledare_estimate(
+    name = "estimated_matched_sizes",
+    file = ":sky130A_estimated_matched_sizes_read_binpb",
+    fills = "signoff",
+    readers = ["matching"],
+    unit = "times the least",
+)
+
+ledare_estimate(
+    name = "estimated_mos_capacitor_area",
+    file = ":sky130A_estimated_mos_capacitor_area_read_binpb",
+    fills = "signoff",
+    readers = ["mos_capacitor_area"],
+    unit = "um^2",
+)
+
+ledare_estimate(
+    name = "estimated_narrow_poly",
+    file = ":sky130A_estimated_narrow_poly_read_binpb",
+    fills = "signoff",
+    readers = ["narrow_poly"],
+    unit = "times the least",
+)
+
+ledare_estimate(
+    name = "estimated_narrow_poly_drop",
+    file = ":sky130A_estimated_narrow_poly_drop_read_binpb",
+    fills = "signoff",
+    readers = ["narrow_poly"],
+    unit = "mV",
+)
+
+ledare_estimate(
+    name = "estimated_poly_currents",
+    file = ":sky130A_estimated_poly_currents_read_binpb",
+    fills = "signoff",
+    readers = ["poly_currents"],
+    unit = "mA per um",
+)
+
+ledare_estimate(
+    name = "estimated_speed_critical_fanout",
+    file = ":sky130A_estimated_speed_critical_fanout_read_binpb",
+    fills = "signoff",
+    readers = ["speed_critical_fanout"],
+    unit = "devices",
+)
+
+ledare_estimate(
+    name = "estimated_tap_contacts",
+    file = ":sky130A_estimated_tap_contacts_read_binpb",
+    fills = "signoff",
+    readers = ["tap_contacts"],
+    unit = "%",
+)
+
+ledare_estimate(
+    name = "estimated_well_bias",
+    file = ":sky130A_estimated_well_bias_read_binpb",
+    fills = "signoff",
+    readers = ["well_bias"],
+)
+
+_ESTIMATE_TARGETS = [":" + name for name in _ESTIMATES]
 
 [
     pdk_models(
@@ -209,7 +314,7 @@ filegroup(
         name = "sky130A_%s_answers" % key,
         answers = key,
         descriptor = ":sky130A_descriptor_binpb",
-        estimate_read_files = _ESTIMATE_READ_FILES,
+        estimates = _ESTIMATE_TARGETS,
         signoff = ":sky130A_signoff_binpb",
     )
     for key in ANSWERS
@@ -591,7 +696,7 @@ ledare_pdk(
         ":substrate_injection",
     ],
     descriptor = ":sky130A_descriptor_binpb",
-    estimate_read_files = _ESTIMATE_READ_FILES,
+    estimates = _ESTIMATE_TARGETS,
     extraction = ":extraction",
     fill = ":fill",
     guideline_matching_rules = [],
@@ -643,6 +748,7 @@ py_library(
     testonly = True,
     data = [
         ":descriptor",
+        ":list",
         ":runfiles_manifest",
     ],
 )

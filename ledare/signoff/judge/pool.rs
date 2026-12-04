@@ -4,6 +4,7 @@
 //! Judging for `CHECK_TOOL_SHAPE_POOL_CHECK` entries across all 9 pool-check
 //! families, delegating directly to `reading_program::checks::judge_pool`.
 
+use std::collections::HashSet;
 use std::io::Write;
 use std::path::Path;
 
@@ -65,7 +66,20 @@ pub(crate) fn judge_pool_entry(
         expected_pdk: Some(expected_pdk),
     };
 
-    let verdict = judge_pool(&req, |pdk, _| taken_from(&ea.estimates, pdk), outputs, out)?;
+    let owns: HashSet<String> = ea.owns_estimate.iter().cloned().collect();
+    let verdict = judge_pool(
+        &req,
+        |pdk, _| {
+            let taken = taken_from(&ea.estimates, pdk)?;
+            if owns.is_empty() {
+                Ok(taken)
+            } else {
+                Ok(taken.of(&owns))
+            }
+        },
+        outputs,
+        out,
+    )?;
     if !verdict.problems.is_empty() {
         return Ok(EntryVerdict::Failed(verdict.problems));
     }

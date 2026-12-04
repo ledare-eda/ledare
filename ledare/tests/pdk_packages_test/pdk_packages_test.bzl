@@ -5,7 +5,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ledare:block_info.bzl", "LedareBlockInfo")
-load("//ledare:listing.bzl", "CHECKS", "ESTIMATES")
+load("//ledare:listing.bzl", "CHECKS")
 load("//ledare:pdk.bzl", "PdkInfo")
 
 def _pdk_validation_wired_impl(ctx):
@@ -190,13 +190,16 @@ def _checks_metadata_file_impl(ctx):
             1 if spec.spec else 0,
             1 if spec.unfinished else 0,
         ))
-    for name, spec in sorted(ESTIMATES.items()):
-        if spec.plans:
-            lines.append("planned_estimate|" + name)
+    planned = {}
     for pdk_name, target in sorted(ctx.attr.pdks.items()):
         info = target[PdkInfo]
-        lines.append("pdk_estimates|%s|%s" % (pdk_name, ",".join(info.estimates)))
+        for est in info.estimates:
+            if est.plans:
+                planned[est.name] = True
+        lines.append("pdk_estimates|%s|%s" % (pdk_name, ",".join(sorted([e.name for e in info.estimates]))))
         lines.append("pdk_guideline_matching_rules|%s|%s" % (pdk_name, ",".join(info.guideline_matching_rules)))
+    for name in sorted(planned):
+        lines.append("planned_estimate|" + name)
     out = ctx.actions.declare_file(ctx.label.name + ".txt")
     ctx.actions.write(out, "\n".join(lines) + "\n")
     return [DefaultInfo(files = depset([out]), runfiles = ctx.runfiles(files = [out]))]
@@ -453,7 +456,7 @@ def _check_executable(errors, what, files_to_run, expected_file):
 
 def _pdk_tools_agreement_errors(ctx, info):
     errors = []
-    planned_estimates = sorted([e for e in info.estimates if ESTIMATES[e].plans])
+    planned_estimates = sorted([e.name for e in info.estimates if e.plans])
     _check_eq(errors, "pool kinds", ["electromigration", "channel"], [p.kind for p in info.pools])
     if len(info.pools) == 2:
         em_pool = info.pools[0]

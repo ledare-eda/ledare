@@ -23,13 +23,13 @@ fn the_crate_reads_the_blocks_inputs() {
     let (_, block) = read_command(&argv, &find).expect("its arguments");
     assert_eq!(block.label, "//ledare/tests/known_failure_test:mismatched");
     assert!(block.layout && block.spec);
-    assert!(
-        !block.read().is_empty(),
-        "the estimates of a check's figures"
-    );
     assert_eq!(block.processes.len(), 1);
     let process = &block.processes[0];
     let inputs = read_process(&block, process, &find).expect("its inputs");
+    assert!(
+        !inputs.list.estimates.is_empty(),
+        "the estimates of a check's figures"
+    );
     assert_eq!(inputs.descriptor.name, process.pdk);
     assert!(!inputs.answers_bytes.is_empty(), "the catalogue");
 

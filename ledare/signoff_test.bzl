@@ -12,7 +12,7 @@ runfiles.
 
 load(":block_info.bzl", "LedareBlockInfo", "check_process")
 load(":internal.bzl", "INTERNAL")
-load(":listing.bzl", "ESTIMATES", "ESTIMATE_READERS", "LINE_BREAKS")
+load(":listing.bzl", "LINE_BREAKS")
 load(":runfiles.bzl", "rlocationpath")
 load(":signoff_reports.bzl", "LedareSignoffReportsInfo")
 
@@ -73,14 +73,14 @@ def _signoff_arguments_impl(ctx):
             seen_children[child.block] = True
             children.append(child)
 
-    # Map each sign-off check key to the sorted estimates it owns on this PDK,
+    # Map each reader key to the sorted sign-off estimates it owns on this PDK,
     # so the judge routes shared `estimates_signoff.binpb` declines/overrides
-    # strictly to their owning hazard independent of `--test_filter` or list order.
-    signoff_owners = {}
-    for est_name in sorted(pdk_info.estimates):
-        est = ESTIMATES.get(est_name)
-        if est and est.fills == "signoff" and est.answers in ESTIMATE_READERS["signoff"]:
-            signoff_owners.setdefault(est.answers, []).append(est_name)
+    # strictly to their owning entries independent of `--test_filter` or list order.
+    owners_by_reader = {}
+    for est in sorted(pdk_info.estimates, key = lambda e: e.name):
+        if est.fills == "signoff":
+            for reader in est.readers:
+                owners_by_reader.setdefault(reader, []).append(est.name)
 
     # Secondary SignoffReport for DRC package guidelines (matching the old DRC
     # test, including a transitional sign-off run while transitional runs exist).
@@ -106,10 +106,10 @@ def _signoff_arguments_impl(ctx):
             # estimates in the shared `estimates_signoff.binpb` still declare
             # ownership (without `--report`) so the judge does not misattribute
             # their declines to a circuit-mode entry.
-            if reports.circuit_only and shape == "signoff" and signoff_estimates and key in signoff_owners:
+            if reports.circuit_only and shape == "signoff" and signoff_estimates and key in owners_by_reader:
                 args.append("--entry=" + key)
                 args.append("--estimates=%s|%s" % (pdk, rlocationpath(ctx, signoff_estimates)))
-                for est_name in signoff_owners[key]:
+                for est_name in owners_by_reader[key]:
                     args.append("--owns-estimate=" + est_name)
                 used_signoff_estimates = True
             continue
@@ -141,9 +141,9 @@ def _signoff_arguments_impl(ctx):
             if listed_file:
                 args.append("--listed=%s|%s" % (key, rlocationpath(ctx, listed_file)))
                 files.append(listed_file)
-            if signoff_estimates and key in signoff_owners:
+            if signoff_estimates and key in owners_by_reader:
                 args.append("--estimates=%s|%s" % (pdk, rlocationpath(ctx, signoff_estimates)))
-                for est_name in signoff_owners[key]:
+                for est_name in owners_by_reader[key]:
                     args.append("--owns-estimate=" + est_name)
                 used_signoff_estimates = True
         elif shape == "pool_check":
@@ -159,11 +159,12 @@ def _signoff_arguments_impl(ctx):
                     if child_file:
                         args.append("--listed-child=%s|%s|%s" % (child.block, key, rlocationpath(ctx, child_file)))
                         files.append(child_file)
-            if run.family in ESTIMATE_READERS:
-                pool_estimates = estimate_reasons.get(run.family)
-                if pool_estimates:
-                    args.append("--estimates=%s|%s" % (pdk, rlocationpath(ctx, pool_estimates)))
-                    files.append(pool_estimates)
+            pool_owners = owners_by_reader.get(key) or owners_by_reader.get(run.family)
+            if signoff_estimates and pool_owners:
+                args.append("--estimates=%s|%s" % (pdk, rlocationpath(ctx, signoff_estimates)))
+                for est_name in pool_owners:
+                    args.append("--owns-estimate=" + est_name)
+                used_signoff_estimates = True
             if run.family == "voltages" and transient_file:
                 args.append("--transient-figures=" + rlocationpath(ctx, transient_file))
                 files.append(transient_file)

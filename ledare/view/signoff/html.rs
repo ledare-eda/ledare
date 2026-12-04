@@ -140,7 +140,7 @@ fn legend_dl(static_flags: Option<(bool, bool)>, has_notes: bool) -> Markup {
                     @if has_est {
                         div.legend-item {
                             dt { span.est.legend-est { "\u{2248}" } }
-                            dd { "held to Ledare's estimate or the block's own figure, which the PDK doesn't publish; not the foundry's sign-off." }
+                            dd { "held to the PDK package's estimate or the block's own figure, which the PDK doesn't publish; not the foundry's sign-off." }
                         }
                     }
                     @if has_tr {
@@ -154,7 +154,7 @@ fn legend_dl(static_flags: Option<(bool, bool)>, has_notes: bool) -> Markup {
                     template x-if="hasEstimates" {
                         div.legend-item {
                             dt { span.est.legend-est { "\u{2248}" } }
-                            dd { "held to Ledare's estimate or the block's own figure, which the PDK doesn't publish; not the foundry's sign-off." }
+                            dd { "held to the PDK package's estimate or the block's own figure, which the PDK doesn't publish; not the foundry's sign-off." }
                         }
                     }
                     template x-if="hasOwnTransients" {

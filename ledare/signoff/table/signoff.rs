@@ -25,6 +25,7 @@ use catalogue::Answer;
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use listing::{Dict, Entry};
 use pdk_rust_proto::ledare::Unchecked;
+use pool_reading::first_upper;
 use python_format::format_g;
 use report_rust_proto::ledare::{SignoffFinding, SignoffReport, StatedSingleCuts};
 use signoff_table_rust_proto::ledare::signoff::table::{
@@ -519,12 +520,14 @@ pub fn signoff_line(
     let findings = one.findings.clone();
     let mut given_sentence = None;
     for found in &estimated {
-        by = estimate(found);
+        let words = estimate(found);
         if taken.overridden.contains(&found.estimate) && found.held != 0 {
-            by = format!("The block's own figure, in place of {by}");
+            by = format!("The block's own figure, in place of {words}");
             let of = unit(findings.first().map_or("", |f| f.unit.as_str()));
             let figure = limits.get(found.estimate.as_str()).copied().unwrap_or(0.0);
             given_sentence = Some(given(found, &taken, &[("", figure)], of)?);
+        } else {
+            by = first_upper(&words);
         }
     }
     // The estimates of which an item falls short, as the block takes them.
@@ -1070,8 +1073,9 @@ pub fn problems(line: &Line) -> Vec<String> {
         },
         Some(last) => {
             let (figure, _) = figure_of(last);
-            let base = estimate(&figure);
-            let own = format!("The block's own figure, in place of {base}");
+            let words = estimate(&figure);
+            let base = first_upper(&words);
+            let own = format!("The block's own figure, in place of {words}");
             // The block's own figure where it overrides the estimate, which
             // a decline of it too hides in its taking (`HeldEstimate.taken`
             // says the decline), as `signoff_line` writes it of either.
@@ -1119,7 +1123,7 @@ pub fn problems(line: &Line) -> Vec<String> {
         };
         let overridden = held.taken.as_known() == Some(held_estimate::Taken::OVERRIDDEN);
         let against = if overridden {
-            "against the block's own figure, in place of Ledare's estimate".to_string()
+            "against the block's own figure, in place of the PDK package's estimate".to_string()
         } else {
             format!("against {}", held.firmness)
         };

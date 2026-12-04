@@ -15,8 +15,8 @@ use exceptions_rust_proto::ledare::{
     TakenEstimates, TransientFigureEntry, TransientFigures, exception_entry,
 };
 use list_rust_proto::ledare::{
-    CheckBasis, CheckEntry, CheckTool, CheckToolShape, PdkList, PoolEntry, PoolKind, SpecHeldCheck,
-    UnimplementedCheck, check_entry::Kind as CheckKind,
+    CheckBasis, CheckEntry, CheckTool, CheckToolShape, EstimateEntry, EstimateFills, PdkList,
+    PoolEntry, PoolKind, SpecHeldCheck, UnimplementedCheck, check_entry::Kind as CheckKind,
 };
 
 use crate::{
@@ -4708,7 +4708,7 @@ fn estimates_that_are_no_estimate_or_not_of_the_process() {
         &estimate_problems_of(&format!("target: \"t\"\n{}", decline("estimated_none", ""))),
         &[
             &format!("{SOURCE}:3:"),
-            "estimate_decline: 'estimated_none' is no estimate of Ledare's; those are estimated_both, estimated_column, estimated_figures, estimated_fraction, estimated_mismatch, estimated_stress, estimated_well (ESTIMATES in ledare/listing.bzl)",
+            "estimate_decline: 'estimated_none' is no estimate of any listed PDK; those are estimated_both, estimated_column, estimated_figures, estimated_fraction, estimated_mismatch, estimated_stress, estimated_well",
         ],
     );
     // Without a pdk, on each of the target's processes that has it, and
@@ -5313,7 +5313,12 @@ fn per_reader_guidelines_and_estimates_validate_each_reader_against_its_own_pdk(
     let list_a = PdkList {
         name: "shared_pdk".to_string(),
         checks: vec![make_well_bias(CheckBasis::CHECK_BASIS_GUIDELINE)],
-        estimates: vec!["estimated_mismatch".to_string()],
+        estimates: vec![EstimateEntry {
+            name: "estimated_mismatch".to_string(),
+            fills: buffa::EnumValue::Known(EstimateFills::ESTIMATE_FILLS_MISMATCH),
+            unit: "%".to_string(),
+            ..Default::default()
+        }],
         guideline_matching_rules: vec!["dummies".to_string()],
         ..Default::default()
     };
@@ -5336,12 +5341,22 @@ fn per_reader_guidelines_and_estimates_validate_each_reader_against_its_own_pdk(
             "--known-pdk=shared_pdk".to_string(),
             format!("--list=a|shared_pdk|{}", list_a_path.display()),
             format!("--list=b|shared_pdk|{}", list_b_path.display()),
-            "--estimate-spec=estimated_mismatch|mismatch||%|0".to_string(),
-            "--estimate-reader=spec|estimated_mismatch".to_string(),
         ];
         args.push(format!(
             "--out-estimates=shared_pdk|mismatch|{}",
             root.join("mismatch.binpb").display()
+        ));
+        args.push(format!(
+            "--out-estimate-reasons=shared_pdk|spec|{}",
+            root.join("estimates_spec.binpb").display()
+        ));
+        args.push(format!(
+            "--out-estimate-reasons=shared_pdk|signoff|{}",
+            root.join("estimates_signoff.binpb").display()
+        ));
+        args.push(format!(
+            "--out-estimate-reasons=shared_pdk|table|{}",
+            root.join("estimates_table.binpb").display()
         ));
         args
     };
@@ -5401,6 +5416,20 @@ estimate_decline {{
     let found =
         TakenEstimates::decode_from_slice(&fs::read(root.join("mismatch.binpb")).unwrap()).unwrap();
     assert_eq!(found.declined, vec!["estimated_mismatch".to_string()]);
+    let spec_reasons =
+        EstimateReasons::decode_from_slice(&fs::read(root.join("estimates_spec.binpb")).unwrap())
+            .unwrap();
+    assert_eq!(spec_reasons.declined.len(), 1);
+    assert_eq!(spec_reasons.declined[0].estimate, "estimated_mismatch");
+    let signoff_reasons = EstimateReasons::decode_from_slice(
+        &fs::read(root.join("estimates_signoff.binpb")).unwrap(),
+    )
+    .unwrap();
+    assert!(signoff_reasons.declined.is_empty());
+    let table_reasons =
+        EstimateReasons::decode_from_slice(&fs::read(root.join("estimates_table.binpb")).unwrap())
+            .unwrap();
+    assert_eq!(table_reasons.declined.len(), 1);
 
     // Applying a known_violation to both `a` and `b` fails only for `a` (guideline).
     let mixed_check = root.join("mixed_check.txtpb");
@@ -5479,15 +5508,15 @@ estimate_decline {{
     );
     assert!(!said.contains("a's estimated_mismatch"), "{said}");
 
-    // Combining --estimate with --estimate-spec or passing an unknown reader exits 2.
+    // Removed estimate flags and malformed PdkList estimate entries exit 2.
     for (extra, expected) in [
         (
-            "--estimate=estimated_x|shared_pdk|mismatch||%|0",
-            "--estimate and --estimate-spec may not be combined",
+            "--estimate-spec=estimated_x|mismatch||%|0",
+            "unexpected option \"--estimate-spec\"",
         ),
         (
             "--reader-pdk-estimates=ghost|shared_pdk|",
-            "reader 'ghost' is not among --reader targets",
+            "unexpected option \"--reader-pdk-estimates\"",
         ),
     ] {
         let mut bad = base_args(&valid_path);
@@ -5497,6 +5526,32 @@ estimate_decline {{
         let said = String::from_utf8_lossy(&stderr);
         assert!(said.contains(expected), "{said}");
     }
+
+    let bad_list = PdkList {
+        name: "shared_pdk".to_string(),
+        checks: vec![make_well_bias(CheckBasis::CHECK_BASIS_RULE)],
+        estimates: vec![EstimateEntry {
+            name: "estimated_mismatch".to_string(),
+            fills: buffa::EnumValue::Known(EstimateFills::ESTIMATE_FILLS_UNSPECIFIED),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let bad_list_path = root.join("bad_list.binpb");
+    fs::write(&bad_list_path, bad_list.encode_to_vec()).unwrap();
+    let bad_args = vec![
+        format!("--file={}", valid_path.display()),
+        "--target=a".to_string(),
+        "--reader=a|shared_pdk|1|1".to_string(),
+        format!("--list=a|shared_pdk|{}", bad_list_path.display()),
+    ];
+    let mut stderr = Vec::new();
+    assert_eq!(cli::run(&bad_args, &mut stderr), 2);
+    let said = String::from_utf8_lossy(&stderr);
+    assert!(
+        said.contains("PdkList estimate 'estimated_mismatch' has unspecified fills"),
+        "{said}"
+    );
 }
 
 #[test]

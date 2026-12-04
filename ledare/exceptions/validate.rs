@@ -12,7 +12,9 @@ use exceptions_rust_proto::ledare::{
     ExtractedTransientFigure, GuidelineDeclines, GuidelineOutput, TakenEstimate, TakenEstimates,
     TransientFigures, exception_entry,
 };
-use list_rust_proto::ledare::{CheckBasis, PdkList, check_entry::Kind as CheckKind};
+use list_rust_proto::ledare::{
+    CheckBasis, EstimateEntry, EstimateFills, PdkList, check_entry::Kind as CheckKind,
+};
 
 use crate::items::{ItemValidator, builtin_item_validator, counted_noun, py_trim};
 use crate::textproto::{
@@ -53,8 +55,8 @@ pub struct TargetSpec {
     /// invariants), overriding `ValidationContext::pdk_checks` when `Some`.
     pub pdk_checks: Option<BTreeMap<String, PdkChecks>>,
     /// Per-process estimates that this reader's PDKs have (`PdkList.estimates`),
-    /// overriding `EstimateSpec::pdks` when `Some`.
-    pub pdk_estimates: Option<BTreeMap<String, BTreeSet<String>>>,
+    /// overriding `ValidationContext::estimates` when `Some`.
+    pub pdk_estimates: Option<BTreeMap<String, BTreeMap<String, EstimateSpec>>>,
 }
 
 impl TargetSpec {
@@ -381,11 +383,15 @@ impl CheckSpec {
 /// fingers take, and a column that the pool's planning reads.
 pub const ESTIMATE_KINDS: [&str; 3] = ["mismatch", "planned", "stress"];
 
-/// One of Ledare's estimates, as `ESTIMATES` in `ledare/listing.bzl` gives
-/// it (`--estimate`).
+/// The fixed reason-file readers when no explicit `--estimate-reader` flags
+/// override them: `spec` (mismatch + stress), `signoff` (all signoff check
+/// estimates), and `table` (all estimates).
+pub const ESTIMATE_REASON_READERS: [&str; 3] = ["signoff", "spec", "table"];
+
+/// One estimate declared by a PDK's `PdkList` (`ledare_estimate`) or `--estimate`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EstimateSpec {
-    /// The PDKs that have it.
+    /// The PDKs that have it (used only when `TargetSpec::pdk_estimates` is `None`).
     pub pdks: Vec<String>,
     /// What it fills: `mismatch`, `stress` or `signoff`, a check's figures.
     pub fills: String,
@@ -399,6 +405,39 @@ pub struct EstimateSpec {
 }
 
 impl EstimateSpec {
+    /// Converts one `PdkList` `EstimateEntry` to an `EstimateSpec`, checking
+    /// internal consistency.
+    pub fn from_entry(entry: &EstimateEntry) -> Result<Self, String> {
+        if entry.name.is_empty() {
+            return Err("PdkList contains an estimate with an empty name".to_string());
+        }
+        let fills = match entry.fills.as_known() {
+            Some(EstimateFills::ESTIMATE_FILLS_MISMATCH) => "mismatch",
+            Some(EstimateFills::ESTIMATE_FILLS_STRESS) => "stress",
+            Some(EstimateFills::ESTIMATE_FILLS_SIGNOFF) => "signoff",
+            _ => {
+                return Err(format!(
+                    "PdkList estimate {} has unspecified fills",
+                    py_repr(&entry.name)
+                ));
+            }
+        };
+        let spec = Self {
+            pdks: Vec::new(),
+            fills: fills.to_string(),
+            figures: entry.figures.clone(),
+            unit: entry.unit.clone(),
+            plans: entry.plans,
+        };
+        if spec.kind().is_some() && (!spec.figures.is_empty() || spec.unit.is_empty()) {
+            return Err(format!(
+                "PdkList estimate {}: a simulation reads it, but it isn't of one figure, which a simulation's file holds",
+                py_repr(&entry.name)
+            ));
+        }
+        Ok(spec)
+    }
+
     /// The kind of the file that a simulation or an answers' compile reads
     /// of it (`ESTIMATE_KINDS`), or None of a check's figure that none
     /// reads.
@@ -410,6 +449,23 @@ impl EstimateSpec {
             _ => None,
         }
     }
+}
+
+/// Decodes and validates every `EstimateEntry` in `list.estimates` into a map
+/// by estimate name.
+pub fn pdk_estimates_from_list(list: &PdkList) -> Result<BTreeMap<String, EstimateSpec>, String> {
+    let mut found = BTreeMap::new();
+    for entry in &list.estimates {
+        let spec = EstimateSpec::from_entry(entry)?;
+        if found.contains_key(&entry.name) {
+            return Err(format!(
+                "PdkList lists estimate {} more than once",
+                py_repr(&entry.name)
+            ));
+        }
+        found.insert(entry.name.clone(), spec);
+    }
+    Ok(found)
 }
 
 /// Ledare's estimates by name, and the readers of what a target takes of
@@ -2267,9 +2323,59 @@ impl<'a> Validator<'a> {
         }
     }
 
+    fn known_estimate_names(&self) -> BTreeSet<String> {
+        let mut names: BTreeSet<String> = self.estimates().estimates.keys().cloned().collect();
+        for target_spec in self.ctx.readers.values() {
+            if let Some(by_pdk) = &target_spec.pdk_estimates {
+                for ests in by_pdk.values() {
+                    names.extend(ests.keys().cloned());
+                }
+            }
+        }
+        names
+    }
+
+    fn estimate_spec_for(&self, t: &str, pdk: &str, estimate: &str) -> Option<&EstimateSpec> {
+        match &self.ctx.readers[t].pdk_estimates {
+            Some(by_pdk) => by_pdk.get(pdk).and_then(|ests| ests.get(estimate)),
+            None => self
+                .estimates()
+                .estimates
+                .get(estimate)
+                .filter(|spec| spec.pdks.iter().any(|p| p == pdk)),
+        }
+    }
+
+    fn first_estimate_spec(&self, estimate: &str) -> Option<EstimateSpec> {
+        if let Some(spec) = self.estimates().estimates.get(estimate) {
+            return Some(spec.clone());
+        }
+        for target_spec in self.ctx.readers.values() {
+            if let Some(by_pdk) = &target_spec.pdk_estimates {
+                for ests in by_pdk.values() {
+                    if let Some(spec) = ests.get(estimate) {
+                        return Some(spec.clone());
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    fn target_estimate_spec(&self, t: &str, estimate: &str) -> Option<EstimateSpec> {
+        let reader = &self.ctx.readers[t];
+        match &reader.pdk_estimates {
+            Some(by_pdk) => reader
+                .processes
+                .iter()
+                .find_map(|p| by_pdk.get(p).and_then(|ests| ests.get(estimate)).cloned()),
+            None => self.estimates().estimates.get(estimate).cloned(),
+        }
+    }
+
     /// The estimate that an `estimate_decline` or an `estimate_override`
     /// names, with its spec, or None, saying why, where it names none or
-    /// none of Ledare's.
+    /// none declared by any listed PDK.
     fn named_estimate(
         &mut self,
         kind: &str,
@@ -2280,14 +2386,9 @@ impl<'a> Validator<'a> {
             self.err(entry_line, format!("{kind} has no estimate"));
             return None;
         };
-        let found = self.estimates().estimates.get(&named.value).cloned();
+        let found = self.first_estimate_spec(&named.value);
         let Some(spec) = found else {
-            let known = self
-                .estimates()
-                .estimates
-                .keys()
-                .cloned()
-                .collect::<Vec<_>>();
+            let known: Vec<String> = self.known_estimate_names().into_iter().collect();
             let known = if known.is_empty() {
                 "none".to_string()
             } else {
@@ -2296,7 +2397,7 @@ impl<'a> Validator<'a> {
             self.err(
                 named.line,
                 format!(
-                    "{kind}: {} is no estimate of Ledare's; those are {known} (ESTIMATES in ledare/listing.bzl)",
+                    "{kind}: {} is no estimate of any listed PDK; those are {known}",
                     py_repr(&named.value)
                 ),
             );
@@ -2333,7 +2434,9 @@ impl<'a> Validator<'a> {
 
     fn target_has_estimate(&self, t: &str, pdk: &str, estimate: &str, spec: &EstimateSpec) -> bool {
         match &self.ctx.readers[t].pdk_estimates {
-            Some(by_pdk) => by_pdk.get(pdk).is_some_and(|ests| ests.contains(estimate)),
+            Some(by_pdk) => by_pdk
+                .get(pdk)
+                .is_some_and(|ests| ests.contains_key(estimate)),
             None => spec.pdks.iter().any(|p| p == pdk),
         }
     }
@@ -2344,7 +2447,11 @@ impl<'a> Validator<'a> {
             Some(by_pdk) => reader
                 .processes
                 .iter()
-                .filter(|p| by_pdk.get(*p).is_some_and(|ests| ests.contains(estimate)))
+                .filter(|p| {
+                    by_pdk
+                        .get(*p)
+                        .is_some_and(|ests| ests.contains_key(estimate))
+                })
                 .cloned()
                 .collect(),
             None => spec.pdks.clone(),
@@ -2379,7 +2486,10 @@ impl<'a> Validator<'a> {
         for t in targets {
             let line = target_lines.get(t).copied().unwrap_or(entry_line);
             let t_spec = self.ctx.readers[t].clone();
-            let problem = match spec.fills.as_str() {
+            let t_est_spec = self
+                .target_estimate_spec(t, estimate)
+                .unwrap_or_else(|| spec.clone());
+            let problem = match t_est_spec.fills.as_str() {
                 "mismatch" if !t_spec.spec => Some(format!(
                     "is a mismatch, which only a spec's Monte Carlo samples deal, but {t} has no spec"
                 )),
@@ -2801,10 +2911,12 @@ impl<'a> Validator<'a> {
                 .map(|((_, _, estimate), (found, _))| (estimate, found))
                 .collect();
             let kind_of = |estimate: &str| {
-                estimates
-                    .estimates
-                    .get(estimate)
+                self.estimate_spec_for(target, pdk, estimate)
                     .and_then(EstimateSpec::kind)
+            };
+            let of_a_check = |estimate: &str| {
+                self.estimate_spec_for(target, pdk, estimate)
+                    .is_some_and(|spec| spec.fills == "signoff")
             };
             for kind in ESTIMATE_KINDS {
                 taken.insert(
@@ -2830,57 +2942,73 @@ impl<'a> Validator<'a> {
                     },
                 );
             }
-            for (reader, reads) in &estimates.readers {
-                reasons.insert(
-                    (pdk.clone(), reader.clone()),
-                    EstimateReasons {
-                        declined: declined
-                            .iter()
-                            .filter(|(estimate, _)| reads.contains(*estimate))
-                            .map(|(estimate, why)| ExtractedEstimateDecline {
-                                estimate: (*estimate).clone(),
-                                why: (*why).clone(),
-                                ..Default::default()
-                            })
-                            .collect(),
-                        overridden: overridden
-                            .iter()
-                            .filter(|(estimate, _)| reads.contains(*estimate))
-                            .map(|(estimate, found)| {
-                                let of_a_check = estimates
-                                    .estimates
-                                    .get(*estimate)
-                                    .is_some_and(|spec| spec.fills == "signoff");
-                                let figures: Vec<ExtractedEstimateFigure> = if !of_a_check {
-                                    Vec::new()
-                                } else if let Some(value) = found.value {
-                                    vec![ExtractedEstimateFigure {
-                                        name: String::new(),
-                                        value,
-                                        ..Default::default()
-                                    }]
-                                } else {
-                                    found
-                                        .figures
-                                        .iter()
-                                        .map(|(name, value)| ExtractedEstimateFigure {
-                                            name: name.clone(),
-                                            value: *value,
-                                            ..Default::default()
-                                        })
-                                        .collect()
-                                };
-                                ExtractedEstimateOverride {
-                                    estimate: (*estimate).clone(),
-                                    why: found.why.clone(),
-                                    figures,
-                                    ..Default::default()
-                                }
-                            })
-                            .collect(),
+            let build_reasons = |matches_reader: &dyn Fn(&str) -> bool| EstimateReasons {
+                declined: declined
+                    .iter()
+                    .filter(|(estimate, _)| matches_reader(estimate))
+                    .map(|(estimate, why)| ExtractedEstimateDecline {
+                        estimate: (*estimate).clone(),
+                        why: (*why).clone(),
                         ..Default::default()
-                    },
-                );
+                    })
+                    .collect(),
+                overridden: overridden
+                    .iter()
+                    .filter(|(estimate, _)| matches_reader(estimate))
+                    .map(|(estimate, found)| {
+                        let figures: Vec<ExtractedEstimateFigure> = if !of_a_check(estimate) {
+                            Vec::new()
+                        } else if let Some(value) = found.value {
+                            vec![ExtractedEstimateFigure {
+                                name: String::new(),
+                                value,
+                                ..Default::default()
+                            }]
+                        } else {
+                            found
+                                .figures
+                                .iter()
+                                .map(|(name, value)| ExtractedEstimateFigure {
+                                    name: name.clone(),
+                                    value: *value,
+                                    ..Default::default()
+                                })
+                                .collect()
+                        };
+                        ExtractedEstimateOverride {
+                            estimate: (*estimate).clone(),
+                            why: found.why.clone(),
+                            figures,
+                            ..Default::default()
+                        }
+                    })
+                    .collect(),
+                ..Default::default()
+            };
+            if !estimates.readers.is_empty() {
+                for (reader, reads) in &estimates.readers {
+                    reasons.insert(
+                        (pdk.clone(), reader.clone()),
+                        build_reasons(&|estimate| reads.contains(estimate)),
+                    );
+                }
+            } else {
+                for reader in ESTIMATE_REASON_READERS {
+                    reasons.insert(
+                        (pdk.clone(), reader.to_string()),
+                        build_reasons(&|estimate| match reader {
+                            "spec" => {
+                                self.estimate_spec_for(target, pdk, estimate)
+                                    .is_some_and(|spec| {
+                                        spec.fills == "mismatch" || spec.fills == "stress"
+                                    })
+                            }
+                            "signoff" => of_a_check(estimate),
+                            "table" => self.estimate_spec_for(target, pdk, estimate).is_some(),
+                            _ => false,
+                        }),
+                    );
+                }
             }
         }
         (taken, reasons)

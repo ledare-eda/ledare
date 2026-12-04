@@ -349,8 +349,8 @@ fn each_is_rated_against_ledares_estimate() {
     assert_eq!(line.rating.as_known(), Some(Rating::OK));
     assert_eq!(
         line.resting,
-        "the 125 °C limits against Ledare's rough estimate; `contact` against Ledare's rough \
-         estimate"
+        "the 125 °C limits against the PDK package's rough estimate; `contact` against the PDK \
+         package's rough estimate"
     );
     assert_eq!(
         line.result,
@@ -359,10 +359,10 @@ fn each_is_rated_against_ledares_estimate() {
     );
     assert!(
         line.by.contains(
-            "; the 125 °C limits by Ledare's rough estimate, from another PDK's formula, \
+            "; the 125 °C limits by the PDK package's rough estimate, from another PDK's formula, \
              GF180MCU's derating of its limits with temperature, as SKY130's standard cells' \
              tech LEF, the one source of its limits, gives them at 90 C only; `contact` by \
-             Ledare's rough estimate, from another PDK's figure, GF180MCU's COMP contact"
+             the PDK package's rough estimate, from another PDK's figure, GF180MCU's COMP contact"
         ),
         "{}",
         line.by
@@ -381,15 +381,15 @@ fn a_declined_licon_leaves_its_layer_unchecked() {
     assert_eq!(line.rating.as_known(), Some(Rating::UNCHECKED));
     assert!(
         line.result.contains(
-            "`contact` unchecked: Ledare's rough estimate declined, as its exceptions file lists: \
-             a test's"
+            "`contact` unchecked: The PDK package's rough estimate declined, as its exceptions \
+             file lists: a test's"
         ),
         "{}",
         line.result
     );
     assert_eq!(
         line.resting,
-        "the 125 °C limits against Ledare's rough estimate"
+        "the 125 °C limits against the PDK package's rough estimate"
     );
     assert_eq!(problems(&line), Vec::<String>::new());
 }
@@ -412,23 +412,22 @@ fn the_blocks_own_figures() {
     assert_eq!(line.rating.as_known(), Some(Rating::OK));
     assert!(
         line.result.contains(
-            "Its exceptions file gives 0.3 mA a contact in place of Ledare's rough estimate, 0.18 \
-             mA a contact: a test's"
+            "Its exceptions file gives 0.3 mA a contact in place of the PDK package's rough \
+             estimate, 0.18 mA a contact: a test's"
         ),
         "{}",
         line.result
     );
-    assert!(
-        line.resting
-            .contains("`contact` against the block's own figure, in place of Ledare's estimate")
-    );
+    assert!(line.resting.contains(
+        "`contact` against the block's own figure, in place of the PDK package's estimate"
+    ));
     assert_eq!(problems(&line), Vec::<String>::new());
     let line = estimated_line(taking(&[], &[(column, "a test's", 0.5)]));
     assert_eq!(line.rating.as_known(), Some(Rating::OK));
     assert!(
         line.result.contains(
-            "Its exceptions file gives 0.5 times the 90 °C limits in place of Ledare's rough \
-             estimate, 0.374 times the 90 °C limits: a test's"
+            "Its exceptions file gives 0.5 times the 90 °C limits in place of the PDK package's \
+             rough estimate, 0.374 times the 90 °C limits: a test's"
         ),
         "{}",
         line.result
@@ -843,13 +842,16 @@ fn an_estimate_that_every_wire_meets() {
     assert_eq!(line.rating.as_known(), Some(Rating::NOT_OK));
     assert!(
         line.result.contains(
-            "the 125 °C limits by Ledare's rough estimate, which every wire and cut that it \
-             holds meets"
+            "the 125 °C limits by the PDK package's rough estimate, which every wire and cut \
+             that it holds meets"
         ),
         "{}",
         line.result
     );
-    assert_eq!(line.resting, "`contact` against Ledare's rough estimate");
+    assert_eq!(
+        line.resting,
+        "`contact` against the PDK package's rough estimate"
+    );
     caught(&line, "a note isn't its estimate's", |l| {
         l.checked_by.get_or_insert_default().estimates[0].holds = "`via2`".into();
     });

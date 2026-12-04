@@ -453,21 +453,23 @@ case Ledare still needs to hold or except, and check references must name an
 implemented entry in that PDK's list or one of Ledare's own invariant checks.
 [Details](decisions/pdks_and_tools.md#sign-off).
 
-**What a PDK doesn't publish, Ledare estimates where anything gives a basis, in
-a file of its own per PDK, each estimate with its basis and how firm it is: on
-by default, declined or overridden by a block one at a time with a reason, in
-its exceptions file, and named in every result that rests on one. A PDK's own
-figure always wins; an estimate loosens no figure that Ledare holds or changes
-what a layout draws.** A drawing may use Ledare's stated reading of a figure
-that the PDK itself publishes, as G13 uses GF180MCU's 5.3 item 2
+**What a PDK doesn't publish, the PDK package estimates where anything gives a
+basis, in a file of its own per PDK and declared as `ledare_estimate` targets on
+`ledare_pdk`, each estimate with its basis and how firm it is: on by default,
+declined or overridden by a block one at a time with a reason, in its exceptions
+file, and named in every result that rests on one. A PDK's own figure always
+wins; an estimate loosens no figure that Ledare holds or changes what a layout
+draws.** A drawing may use Ledare's stated reading of a figure that the PDK
+itself publishes, as G13 uses GF180MCU's 5.3 item 2
 (decisions/pdks_and_tools.md, "Estimates"). The file is
 `pdks/<pdk>/<pdk>_estimates.txtpb`, beside the PDK's descriptor and sign-off
-file, which hold the PDK's answers alone; each estimate is a binary of its own,
-which a program names to load, and its messages are estimates.proto's, which
-neither pdk.proto nor signoff.proto imports. A result that rests on one says so
-in its words, "with Ledare's estimated resistor mismatch", as one that rests on
-Ledare's reading of a PDK's figure says that.
-[Details](decisions/pdks_and_tools.md#estimates).
+file, which hold the PDK's answers alone; each estimate is a binary of its own
+wrapped in a `ledare_estimate` target on `ledare_pdk.estimates` and compiled
+into `PdkList.estimates` (`PdkInfo.list`), and its messages are
+estimates.proto's, which neither pdk.proto nor signoff.proto imports. A result
+that rests on one says so in its words, "with the PDK package's estimated
+resistor mismatch", as one that rests on Ledare's reading of a PDK's figure says
+that. [Details](decisions/pdks_and_tools.md#estimates).
 
 **Tools and PDKs are pinned and hermetic.** Simulation, DRC and LVS use the same
 PDK files; host tools and machine-local paths cannot define a build's result.
@@ -580,20 +582,22 @@ reader's extraction fails where the list lacks the reader. The file has
 for checks that have nothing to read, the same on every PDK, `transient_figure`
 entries for a block's own figure for a device class's transients by PDK (stating
 the figure that holds the items and accepting no shortfall), and
-`estimate_decline` and `estimate_override` entries for what a block takes of
-Ledare's estimates, by PDK, each refused where nothing in the block rests on the
-estimate; each entry states its `why` once over its items, each item as the
-check's failure names it, with `at_most` where the check holds a PDK's figure
-(or an exact count for `redundant_cuts` and `u_shaped_diffusion`). One build
-action per target (`name_exceptions_extract`) validates the file against
-`CHECKS` and `ESTIMATES` (`ledare/listing.bzl`) and extracts a binary file per
-process and check (plus one for deck guidelines, one for transient figures, one
-of each kind of estimate that an action reads, of the names and figures alone,
-and one of each reader's reasons of estimates per process), so editing a reason
-reruns only that check's tests (or, for a transient figure, the voltage test,
-sweep, tables and `name_<pdk>_signoff_data` on that process, and for an
-estimate, the tests and tables that read it), the tables and any sign-off view
-data (`name_<pdk>_signoff_data`) that someone builds, but the electromigration
+`estimate_decline` and `estimate_override` entries for what a block takes of the
+PDK package's estimates, by PDK, each refused where nothing in the block rests
+on the estimate; each entry states its `why` once over its items, each item as
+the check's failure names it, with `at_most` where the check holds a PDK's
+figure (or an exact count for `redundant_cuts` and `u_shaped_diffusion`). One
+build action per target (`name_exceptions_extract`) validates the file against
+each reader's PDKs' compiled `PdkList` (`PdkInfo.list`, including checks, pools,
+and `ledare_estimate` entries) plus Ledare's invariants and extracts a binary
+file per process and check (plus one for deck guidelines, one for transient
+figures, one of each kind of estimate that an action reads, of the names and
+figures alone, and one of each reason reader's — `spec`, `table`, and `signoff`
+— reasons of estimates per process), so editing a reason reruns only that
+check's tests (or, for a transient figure, the sign-off test, sweep, tables and
+`name_<pdk>_signoff_data` on that process, and for an estimate, the tests and
+tables that read it), the tables and any sign-off view data
+(`name_<pdk>_signoff_data`) that someone builds, but the electromigration
 opt-out's reason also those of the checks that follow it (`opt_out_follows`),
 and never simulations or report actions. Every block and variant has an
 extraction, of no file where it names none, whose files of estimates are then

@@ -256,7 +256,8 @@ fn verify_pdk(pdk: &str, list_env: &str, table_answers_env: &str, meta: &Metadat
     let dyn_cat = read_catalogue(&catalogue_bytes).expect("decode dynamic catalogue");
 
     assert_eq!(list.name, pdk);
-    assert_eq!(list.estimates, meta.pdk_estimates[pdk]);
+    let actual_estimates: Vec<String> = list.estimates.iter().map(|e| e.name.clone()).collect();
+    assert_eq!(actual_estimates, meta.pdk_estimates[pdk]);
 
     // 1. Check exact entry ordering: DRC, then Signoff hazards in field order,
     // then spec-held guidelines in declaration order.

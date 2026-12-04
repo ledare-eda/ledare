@@ -1,11 +1,12 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Rules and providers for a PDK's list of sign-off checks and simulation pools.
+"""Rules and providers for a PDK's list of sign-off checks, simulation pools, and estimates.
 
 A PDK declares its checks with `ledare_check`, the toolbox programs that answer
-them with `ledare_check_tool`, and the layout simulation pools those checks
-read with `ledare_pool`, then passes them to `ledare_pdk(checks = ..., pools = ...)`.
+them with `ledare_check_tool`, the layout simulation pools those checks read
+with `ledare_pool`, and its estimates with `ledare_estimate`, then passes them
+to `ledare_pdk(checks = ..., pools = ..., estimates = ...)`.
 
 Re-exported from `//ledare:pdk.bzl` so a PDK package needs one `load`.
 """
@@ -84,6 +85,8 @@ CHECK_BASIS = ["rule", "guideline"]
 
 CHECK_TOOL_SHAPES = ["drc", "signoff", "pool_check"]
 
+ESTIMATE_FILLS = ["mismatch", "stress", "signoff"]
+
 POOL_KINDS = ["electromigration", "channel"]
 
 # Ledare's pool checks' programs, by the target that builds each one's
@@ -133,6 +136,12 @@ _SHAPE_PROTO = {
     "drc": "CHECK_TOOL_SHAPE_DRC",
     "pool_check": "CHECK_TOOL_SHAPE_POOL_CHECK",
     "signoff": "CHECK_TOOL_SHAPE_SIGNOFF",
+}
+
+_ESTIMATE_FILLS_PROTO = {
+    "mismatch": "ESTIMATE_FILLS_MISMATCH",
+    "signoff": "ESTIMATE_FILLS_SIGNOFF",
+    "stress": "ESTIMATE_FILLS_STRESS",
 }
 
 _POOL_KIND_PROTO = {
@@ -187,6 +196,22 @@ PdkPoolInfo = provider(
         "opt_out_key": "Exceptions key by which a block opts out of this pool, or empty string.",
         "planner": "Optional DefaultInfo.files_to_run of the pool's planner executable, or None.",
         "readings_program": "Optional DefaultInfo.files_to_run of the pool's readings executable, or None.",
+    },
+)
+
+PdkEstimateInfo = provider(
+    doc = "One estimate declared by a PDK package, returned by `ledare_estimate`.",
+    fields = {
+        "answers": "For `fills == \"signoff\"`, the `ledare.Signoff` field whose answer this estimate fills; empty string for `mismatch` and `stress`.",
+        "coefficients": "For `fills == \"stress\"`, the compiled `_coefficients.binpb` File; otherwise None.",
+        "figures": "List of named sub-figure keys when this estimate holds several figures; empty for a single figure or a rule.",
+        "file": "Compiled read-part `.binpb` File of this estimate.",
+        "fills": "What this estimate fills: `\"mismatch\"`, `\"stress\"`, or `\"signoff\"`.",
+        "label": "Canonical Label of the `ledare_estimate` target.",
+        "name": "Estimate name (matching `estimated_[a-z][a-z0-9_]*`).",
+        "plans": "Whether a layout simulation pool's planning reads this estimate.",
+        "readers": "Sorted unique list of readers: `[\"simulator\"]` for `mismatch`/`stress`, or check entry key(s) (or `\"matching\"`) for `signoff`.",
+        "unit": "Unit of the estimate's figure(s), or empty string for a rule.",
     },
 )
 
@@ -932,15 +957,152 @@ one of:
     },
 )
 
+def _validate_estimate_name(label, name):
+    _check_text(label, "estimate_name", name)
+    if not name.startswith("estimated_"):
+        fail("%s: estimate_name %r must match estimated_[a-z][a-z0-9_]*" % (label, name))
+    suffix = name.removeprefix("estimated_")
+    if not suffix or suffix[0] not in _KEY_FIRST_CHARS or any([ch not in _KEY_CHARS for ch in suffix.elems()]):
+        fail("%s: estimate_name %r must match estimated_[a-z][a-z0-9_]*" % (label, name))
+    return name
+
+def _ledare_estimate_impl(ctx):
+    est_name = _validate_estimate_name(ctx.label, ctx.attr.estimate_name or ctx.label.name)
+    fills = ctx.attr.fills
+    figures = _check_unique_list(ctx.label, "figures", ctx.attr.figures)
+    unit = _check_text(ctx.label, "unit", ctx.attr.unit, allow_empty = True)
+    plans = ctx.attr.plans
+    readers = _check_unique_list(ctx.label, "readers", ctx.attr.readers, sort = True)
+    answers = _check_text(ctx.label, "answers", ctx.attr.answers, allow_empty = True)
+    coefficients = ctx.file.coefficients
+
+    if not readers:
+        fail("%s: estimate %r must list at least one entry in `readers`" % (ctx.label, est_name))
+
+    if fills in ("mismatch", "stress"):
+        if readers != ["simulator"]:
+            fail("%s: %s estimate %r must set `readers = [\"simulator\"]`, got %r" % (
+                ctx.label,
+                fills,
+                est_name,
+                readers,
+            ))
+        if figures:
+            fail("%s: %s estimate %r cannot set `figures` (it has a single figure)" % (ctx.label, fills, est_name))
+        if not unit:
+            fail("%s: %s estimate %r requires a non-empty `unit`" % (ctx.label, fills, est_name))
+        if plans:
+            fail("%s: %s estimate %r cannot set `plans = True`" % (ctx.label, fills, est_name))
+        if answers:
+            fail("%s: %s estimate %r cannot set `answers`" % (ctx.label, fills, est_name))
+        if fills == "stress" and coefficients == None:
+            fail("%s: stress estimate %r requires `coefficients`" % (ctx.label, est_name))
+        if fills == "mismatch" and coefficients != None:
+            fail("%s: mismatch estimate %r cannot set `coefficients`" % (ctx.label, est_name))
+    else:
+        if coefficients != None:
+            fail("%s: signoff estimate %r cannot set `coefficients`" % (ctx.label, est_name))
+        for reader in readers:
+            if reader == "simulator":
+                fail("%s: signoff estimate %r cannot name \"simulator\" in `readers`" % (ctx.label, est_name))
+            if reader != "matching":
+                _validate_check_key(ctx.label, "readers", reader)
+        if figures and not unit:
+            fail("%s: estimate %r sets `figures` without `unit` (a rule has no figures)" % (ctx.label, est_name))
+        if plans and (figures or not unit):
+            fail("%s: estimate %r with `plans = True` must have a single figure and a non-empty `unit`" % (
+                ctx.label,
+                est_name,
+            ))
+        if not answers:
+            if len(readers) == 1:
+                answers = readers[0]
+            else:
+                fail("%s: estimate %r names multiple `readers` (%s) and must set `answers`" % (
+                    ctx.label,
+                    est_name,
+                    ", ".join(readers),
+                ))
+
+    files = [ctx.file.file] + ([coefficients] if coefficients != None else [])
+    return [
+        DefaultInfo(
+            files = depset(files),
+            runfiles = ctx.runfiles(files = files),
+        ),
+        PdkEstimateInfo(
+            answers = answers,
+            coefficients = coefficients,
+            figures = figures,
+            file = ctx.file.file,
+            fills = fills,
+            label = ctx.label,
+            name = est_name,
+            plans = plans,
+            readers = readers,
+            unit = unit,
+        ),
+    ]
+
+ledare_estimate = rule(
+    implementation = _ledare_estimate_impl,
+    doc = """Declares one PDK package estimate, returning `PdkEstimateInfo`.
+
+Each estimate names what it fills (`mismatch`, `stress`, or `signoff`), any
+named sub-figures, its unit (empty for a rule), whether a simulation pool's
+planning reads it, the check entry key(s) (or `"matching"`, or `"simulator"`)
+that read it, and its compiled `.binpb` file (plus `coefficients` for
+`fills = "stress"`).
+""",
+    attrs = {
+        "answers": attr.string(
+            doc = "For `fills = \"signoff\"`, the `ledare.Signoff` field whose answer this estimate fills. Defaults to the sole entry of `readers`; required when `readers` has multiple entries.",
+        ),
+        "coefficients": attr.label(
+            allow_single_file = [".binpb"],
+            doc = "Compiled stress-coefficients `.binpb` file (required for `fills = \"stress\"`, refused otherwise).",
+        ),
+        "estimate_name": attr.string(
+            doc = "Estimate name matching `estimated_[a-z][a-z0-9_]*`. Defaults to the target's name (`ctx.label.name`).",
+        ),
+        "figures": attr.string_list(
+            doc = "Named sub-figures when this estimate holds several (e.g. `[\"core: nmos\", ...]`); empty for a single figure or a rule.",
+        ),
+        "file": attr.label(
+            allow_single_file = [".binpb"],
+            mandatory = True,
+            doc = "Compiled read-part `.binpb` file of this estimate.",
+        ),
+        "fills": attr.string(
+            mandatory = True,
+            values = ESTIMATE_FILLS,
+            doc = "What this estimate fills: `mismatch`, `stress`, or `signoff`.",
+        ),
+        "plans": attr.bool(
+            default = False,
+            doc = "Whether a layout simulation pool's planning reads this estimate (`fills = \"signoff\"` only).",
+        ),
+        "readers": attr.string_list(
+            mandatory = True,
+            doc = "What reads this estimate: `[\"simulator\"]` for `mismatch`/`stress`, or check entry key(s) (or `\"matching\"`) for `signoff`.",
+        ),
+        "unit": attr.string(
+            doc = "Unit of the estimate's figure(s), or empty string for a rule.",
+        ),
+    },
+)
+
 def validate_pdk_checks_and_pools(ctx, checks, pools, estimates):
-    """Validates a `ledare_pdk`'s `checks` and `pools` lists together.
+    """Validates a `ledare_pdk`'s `checks`, `pools`, and `estimates` lists together.
 
     Enforces:
     - no reserved, `_`-prefixed, or invalid-grammar keys (defense in depth
       alongside `ledare_check` and `ledare_pool`);
     - no duplicate check keys;
+    - no duplicate estimate names;
     - no duplicate pool kinds or duplicate non-empty pool opt-out keys;
-    - every estimate named by a pool is declared on the PDK (`estimates`);
+    - every estimate named by a pool is declared on the PDK (`estimates`) with
+      `plans = True`;
     - a pool's `opt_out_key` may appear as a check key only on an entry whose
       tool plans that pool;
     - at most one distinct tool plans any given pool kind (multiple entries
@@ -948,15 +1110,27 @@ def validate_pdk_checks_and_pools(ctx, checks, pools, estimates):
     - every pool kind read by any check's tool is declared in `pools`;
     - every `opt_out_follows` names either a declared pool's `opt_out_key` or
       an implemented check with `opt_out = True` and no `opt_out_follows` of
-      its own (no follow chains, no unimplemented targets).
+      its own (no follow chains, no unimplemented targets);
+    - every signoff estimate's `readers` name either Ledare's `"matching"`
+      invariant, an implemented check key in `checks`, or (when `plans = True`)
+      a declared pool's `opt_out_key`.
 
     Args:
       ctx: Rule context of `ledare_pdk`.
       checks: List of `PdkCheckInfo` providers in declaration order.
       pools: List of `PdkPoolInfo` providers in declaration order.
-      estimates: Sorted list of estimate names declared on the PDK.
+      estimates: Sorted list of `PdkEstimateInfo` providers declared on the PDK.
     """
-    declared_estimates = {est: True for est in estimates}
+    declared_estimates = {}
+    for est in estimates:
+        if est.name in declared_estimates:
+            fail("%s: estimates lists %r more than once (%s and %s)" % (
+                ctx.label,
+                est.name,
+                declared_estimates[est.name].label,
+                est.label,
+            ))
+        declared_estimates[est.name] = est
     pools_by_kind = {}
     pools_by_opt_out = {}
     for pool in pools:
@@ -978,13 +1152,21 @@ def validate_pdk_checks_and_pools(ctx, checks, pools, estimates):
                     pool.label,
                 ))
             pools_by_opt_out[pool.opt_out_key] = pool
-        for est in pool.estimates:
-            if est not in declared_estimates:
+        for est_name in pool.estimates:
+            if est_name not in declared_estimates:
                 fail("%s: pool %r (%s) names estimate %r, which this PDK does not declare" % (
                     ctx.label,
                     pool.kind,
                     pool.label,
-                    est,
+                    est_name,
+                ))
+            if not declared_estimates[est_name].plans:
+                fail("%s: pool %r (%s) names estimate %r (%s), which does not set `plans = True`" % (
+                    ctx.label,
+                    pool.kind,
+                    pool.label,
+                    est_name,
+                    declared_estimates[est_name].label,
                 ))
 
     checks_by_key = {}
@@ -1052,6 +1234,22 @@ def validate_pdk_checks_and_pools(ctx, checks, pools, estimates):
                 ctx.label,
                 check.key,
                 check.opt_out_follows,
+            ))
+
+    implemented_checks = {key: True for key, check in checks_by_key.items() if check.kind == "tool"}
+    for est in estimates:
+        if est.fills != "signoff":
+            continue
+        for reader in est.readers:
+            if reader == "matching" or reader in implemented_checks:
+                continue
+            if est.plans and reader in pools_by_opt_out:
+                continue
+            fail("%s: estimate %r (%s) names reader %r, which is neither \"matching\" nor an implemented check in `checks`" % (
+                ctx.label,
+                est.name,
+                est.label,
+                reader,
             ))
 
 def _append_omissions(lines, indent, omissions):
@@ -1157,7 +1355,20 @@ def write_pdk_list(ctx, pdk_name, checks, pools, estimates, invariant_left_out, 
         lines.append("}")
 
     for est in estimates:
-        lines.append("estimates: " + _textproto_str(est))
+        lines.append("estimates {")
+        lines.append("  name: " + _textproto_str(est.name))
+        lines.append("  fills: " + _ESTIMATE_FILLS_PROTO[est.fills])
+        for figure in est.figures:
+            lines.append("  figures: " + _textproto_str(figure))
+        if est.unit:
+            lines.append("  unit: " + _textproto_str(est.unit))
+        if est.plans:
+            lines.append("  plans: true")
+        for reader in est.readers:
+            lines.append("  readers: " + _textproto_str(reader))
+        if est.answers:
+            lines.append("  answers: " + _textproto_str(est.answers))
+        lines.append("}")
 
     for invariant_key, omissions in sorted(invariant_left_out.items()):
         if not omissions:

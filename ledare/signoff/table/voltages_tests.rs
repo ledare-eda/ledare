@@ -320,7 +320,7 @@ fn voltage_sources_belong_only_to_their_quantities() {
             }
         }
         assert_eq!(
-            by.contains("Ledare's rough estimate"),
+            by.contains("the PDK package's rough estimate"),
             part == "gate and channel",
             "{part}: {by}"
         );
@@ -438,14 +438,14 @@ fn voltage_override_does_not_relabel_another_class_or_row() {
     assert!(
         transient
             .resting
-            .contains("against Ledare's rough estimate"),
+            .contains("against the PDK package's rough estimate"),
         "{}",
         transient.resting
     );
     assert!(
         !transient
             .by
-            .contains("by the block's own figure, in place of Ledare")
+            .contains("by the block's own figure, in place of the PDK package")
     );
     assert!(!transient.result.contains("NMOS only"));
     assert!(!transient.result.contains("core: nmos"));
@@ -463,10 +463,14 @@ fn voltage_override_does_not_relabel_another_class_or_row() {
         ..Finding::default()
     });
     let gate = row_line(&report, "gate and channel");
-    assert!(gate.resting.contains("against Ledare's rough estimate"));
+    assert!(
+        gate.resting
+            .contains("against the PDK package's rough estimate")
+    );
     assert!(gate.resting.contains("against the block's own figure"));
     assert!(
-        gate.by.contains("`core: pmos` by Ledare's rough estimate"),
+        gate.by
+            .contains("`core: pmos` by the PDK package's rough estimate"),
         "{}",
         gate.by
     );
@@ -901,13 +905,15 @@ fn voltage_estimates_are_counted_on_each_row_that_holds_them() {
     assert_eq!(
         found
             .iter()
-            .filter(|line| line.resting.contains("against Ledare's rough estimate"))
+            .filter(|line| line
+                .resting
+                .contains("against the PDK package's rough estimate"))
             .count(),
         2
     );
     assert!(
         summary(&found).0.contains(
-            "2 against Ledare's estimates, 1 with transients against the block's own figure"
+            "2 against the PDK package's estimates, 1 with transients against the block's own figure"
         ),
         "{}",
         summary(&found).0
@@ -939,7 +945,9 @@ fn a_failing_an_opted_out_and_an_empty_row() {
     assert_eq!(failed.result, "Fails: one; two");
     assert_eq!(failed.resting, "");
     assert!(
-        failed.by.contains("`V_GB` by Ledare's rough estimate"),
+        failed
+            .by
+            .contains("`V_GB` by the PDK package's rough estimate"),
         "{}",
         failed.by
     );
@@ -1036,13 +1044,17 @@ fn a_supply_a_declined_estimate_and_an_estimate_met() {
     assert_eq!(line.rating, Rating::UNCHECKED);
     assert!(
         line.result.contains(
-            "`V_GB` unchecked: Ledare's rough estimate declined, as its exceptions file lists: too \
-             rough for it. No activity"
+            "`V_GB` unchecked: The PDK package's rough estimate declined, as its exceptions file \
+             lists: too rough for it. No activity"
         ),
         "{}",
         line.result
     );
-    assert!(!line.by.contains("Ledare's rough estimate"), "{}", line.by);
+    assert!(
+        !line.by.contains("the PDK package's rough estimate"),
+        "{}",
+        line.by
+    );
     let left_out: Vec<Whose> = line
         .sentences
         .iter()
@@ -1062,8 +1074,9 @@ fn a_supply_a_declined_estimate_and_an_estimate_met() {
     assert_eq!(line.rating, Rating::NOT_OK);
     assert_eq!(line.resting, "");
     assert!(
-        line.result
-            .ends_with("`V_GB` by Ledare's rough estimate, which every item that it holds meets"),
+        line.result.ends_with(
+            "`V_GB` by the PDK package's rough estimate, which every item that it holds meets"
+        ),
         "{}",
         line.result
     );
@@ -1080,12 +1093,12 @@ fn an_estimate_overridden_and_its_refusal() {
     assert_eq!(line.rating, Rating::OK);
     assert_eq!(
         line.resting,
-        "V_GB against the block's own figure, in place of Ledare's estimate"
+        "V_GB against the block's own figure, in place of the PDK package's estimate"
     );
     assert!(
         line.result.contains(
-            "Its exceptions file gives 2 V for core: nmos in place of Ledare's rough estimate, 1.95 V \
-             for core: nmos: measured on silicon"
+            "Its exceptions file gives 2 V for core: nmos in place of the PDK package's rough \
+             estimate, 1.95 V for core: nmos: measured on silicon"
         ),
         "{}",
         line.result
@@ -1177,7 +1190,7 @@ fn a_row_s_structure_holds_its_words() {
             "its check isn't its part's",
             "what follows its rating names an estimate that didn't check it",
             "its worst isn't its items'",
-            "what follows its rating, `V_GB against Ledare's rough estimate`, isn't its kind's",
+            "what follows its rating, `V_GB against the PDK package's rough estimate`, isn't its kind's",
         ]
     );
     let names: BTreeSet<&str> = line.rests_on.iter().map(|r| r.estimate.as_str()).collect();
@@ -2580,7 +2593,8 @@ fn a_repeated_estimated_key_keeps_its_last_figure() {
             .map(|f| f.value)
             .collect();
         assert_eq!(ledares, [last]);
-        let words = format!("in place of Ledare's rough estimate, {last} V for core: nmos");
+        let words =
+            format!("in place of the PDK package's rough estimate, {last} V for core: nmos");
         assert!(line.result.contains(&words), "{}", line.result);
     }
 }

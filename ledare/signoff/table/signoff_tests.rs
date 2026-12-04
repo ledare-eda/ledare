@@ -841,19 +841,19 @@ fn each_is_rated_against_ledares_estimate() {
         ),
         (
             "Well bias",
-            "Ledare's rough estimate, from another PDK's rule, GF180MCU's LU.9 and LU.10, as \
-             SkyWater's latch-up rules are under NDA (known_issues, \"Latchup and soft design \
+            "The PDK package's rough estimate, from another PDK's rule, GF180MCU's LU.9 and LU.10, \
+             as SkyWater's latch-up rules are under NDA (known_issues, \"Latchup and soft design \
              rules\"); for reliability",
             "None falls short",
             Some(Rating::OK),
-            "against Ledare's rough estimate",
+            "against the PDK package's rough estimate",
             Some(Basis::GUIDELINE)
         )
     );
     assert_eq!(well.checked_by.estimates.len(), 1);
     let taps = estimated_line("tap_contacts", &found, Taken::default());
     assert_eq!(taps.result, "Worst 3.2 of at least 3 %, `n-well of M2`");
-    assert_eq!(taps.resting, "against Ledare's rough estimate");
+    assert_eq!(taps.resting, "against the PDK package's rough estimate");
     assert!(problems(&taps).is_empty());
 }
 
@@ -871,11 +871,14 @@ fn a_declined_estimate_leaves_its_line_unchecked() {
     assert_eq!(
         (well.result.as_str(), well.rating.as_known()),
         (
-            "Ledare's rough estimate declined, as its exceptions file lists: a test's",
+            "The PDK package's rough estimate declined, as its exceptions file lists: a test's",
             Some(Rating::UNCHECKED)
         )
     );
-    assert!(well.by.starts_with("Ledare's rough estimate, from"));
+    assert!(
+        well.by
+            .starts_with("The PDK package's rough estimate, from")
+    );
     assert_eq!(well.resting, "");
     assert_eq!(well.basis.as_known(), Some(Basis::GUIDELINE));
 }
@@ -903,7 +906,8 @@ fn the_speed_critical_fanout_against_ledare_s_estimate() {
     assert_eq!(line.basis.as_known(), Some(Basis::GUIDELINE));
     assert!(line.by.ends_with("; for reliability"), "{}", line.by);
     assert!(
-        line.by.starts_with("Ledare's rough estimate, from"),
+        line.by
+            .starts_with("The PDK package's rough estimate, from"),
         "{}",
         line.by
     );
@@ -929,7 +933,7 @@ fn the_speed_critical_fanout_against_ledare_s_estimate() {
         (
             "Worst 0.50 of 10 devices, `clk`",
             Some(Rating::OK),
-            "against Ledare's rough estimate"
+            "against the PDK package's rough estimate"
         )
     );
     let line = estimated_line(
@@ -940,7 +944,7 @@ fn the_speed_critical_fanout_against_ledare_s_estimate() {
     assert_eq!(
         (line.result.as_str(), line.rating.as_known()),
         (
-            "Ledare's rough estimate declined, as its exceptions file lists: a test's",
+            "The PDK package's rough estimate declined, as its exceptions file lists: a test's",
             Some(Rating::UNCHECKED)
         )
     );
@@ -958,12 +962,12 @@ fn an_overridden_estimate_is_the_blocks_own_figure() {
     );
     assert_eq!(
         line.resting,
-        "against the block's own figure, in place of Ledare's estimate"
+        "against the block's own figure, in place of the PDK package's estimate"
     );
     assert_eq!(
         line.result,
         "Worst 1.9 of at least 5 %, `n-well of M2`. Its exceptions file gives 5 % in place of \
-         Ledare's rough estimate, 3 %: a test's"
+         the PDK package's rough estimate, 3 %: a test's"
     );
     assert!(line.by.starts_with("The block's own figure, in place of"));
     assert!(problems(&line).is_empty());
@@ -991,7 +995,8 @@ fn an_errored_check_names_its_estimate() {
     assert_eq!(line.rating.as_known(), Some(Rating::NOT_FOLLOWED));
     assert!(line.result.contains("a test's fingers"), "{}", line.result);
     assert!(
-        line.by.starts_with("Ledare's rough estimate, from"),
+        line.by
+            .starts_with("The PDK package's rough estimate, from"),
         "{}",
         line.by
     );
@@ -1699,10 +1704,10 @@ fn an_estimate_s_structure_is_its_words() {
         &found,
         &listed(&[], false, Taken::default()),
     );
-    assert_eq!(line.resting, "against Ledare's rough estimate");
+    assert_eq!(line.resting, "against the PDK package's rough estimate");
     let by = "what checked it isn't its estimate's";
     caught(&line, by, |l| {
-        held_of(l).firmness = "Ledare's estimate".into()
+        held_of(l).firmness = "the PDK package's estimate".into()
     });
     caught(&line, by, |l| held_of(l).basis = "a rule".into());
     caught(&line, by, |l| held_of(l).source = "a source".into());

@@ -11,11 +11,11 @@ A PDK in Ledare is a Bazel package containing a `ledare_pdk` target (loaded from
 ([writing_a_block.md](writing_a_block.md#build)), and the framework reads the
 PDK's compiled files through its `PdkInfo` provider.
 
-> [!NOTE] `ledare_pdk`'s `checks`, `pools`, `matching_left_out`, and
-> `matching_left_out_guidelines` attributes declare and validate check-list
-> metadata (compiled into `<name>_list.binpb` on `PdkInfo.list` and the `list`
-> output group). Exceptions extraction, validation, `unfinished` checking, the
-> sign-off tables, and `<block>_<pdk>_signoff` (and
+> [!NOTE] `ledare_pdk`'s `checks`, `pools`, `estimates`, `matching_left_out`,
+> and `matching_left_out_guidelines` attributes declare and validate check-list
+> and estimate metadata (compiled into `<name>_list.binpb` on `PdkInfo.list` and
+> the `list` output group). Exceptions extraction, validation, `unfinished`
+> checking, the sign-off tables, and `<block>_<pdk>_signoff` (and
 > `<variant>_<pdk>_circuit_signoff` for no-layout sweep variants) read
 > `PdkInfo.list`. A block's sign-off report actions run through each listed
 > tool's executable and action traits, one run of each tool in
@@ -39,7 +39,7 @@ Load the list rules from `@ledare//ledare:pdk.bzl` and the preconfigured toolbox
 macros from `@ledare//ledare/toolbox/signoff:tools.bzl`:
 
 ```starlark
-load("@ledare//ledare:pdk.bzl", "ledare_check", "ledare_pdk")
+load("@ledare//ledare:pdk.bzl", "ledare_check", "ledare_estimate", "ledare_pdk")
 load(
     "@ledare//ledare/toolbox/signoff:tools.bzl",
     "channel_pool",
@@ -232,9 +232,63 @@ At analysis time, `ledare_pdk` enforces that:
 
 - Every pool kind named in a `pool_check` tool's `reads_pools` is declared in
   `ledare_pdk.pools`.
-- Every estimate named on a pool is declared on the PDK.
+- Every estimate named on a pool is declared in `ledare_pdk.estimates` with
+  `plans = True`.
 - A pool's `opt_out_key` is only used as a check's key when that check's tool
   plans that pool.
+
+## Estimates (`ledare_estimate`)
+
+Where a foundry publishes no figure or model data, a PDK package may declare
+named estimates as `ledare_estimate` targets (loaded from
+`@ledare//ledare:pdk.bzl`) and list them in `ledare_pdk.estimates`:
+
+```starlark
+ledare_estimate(
+    name = "estimated_well_bias",
+    file = ":my_pdk_estimated_well_bias_read.binpb",
+    fills = "signoff",
+    readers = ["well_bias"],
+)
+
+ledare_estimate(
+    name = "estimated_gate_body_voltage",
+    figures = [
+        "core: nmos",
+        "core: pmos",
+    ],
+    file = ":my_pdk_estimated_gate_body_voltage_read.binpb",
+    fills = "signoff",
+    readers = ["voltages"],
+    unit = "V",
+)
+```
+
+Each `ledare_estimate` declares:
+
+- `estimate_name`: estimate identifier matching `estimated_[a-z][a-z0-9_]*`
+  (defaults to the target's `name`).
+- `fills`: `"mismatch"`, `"stress"`, or `"signoff"`.
+- `readers`: `["simulator"]` for `"mismatch"` and `"stress"` estimates, or the
+  check entry key(s) (or `"matching"`) that read a `"signoff"` estimate.
+- `answers`: for `"signoff"` estimates, the `ledare.Signoff` catalogue field
+  filled by this estimate (defaults to the sole entry of `readers`; required
+  when `readers` has multiple entries, such as `["diode_bias", "voltages"]`).
+- `figures` and `unit`: named sub-figures (when an estimate holds more than one
+  figure) and their unit (empty for a rule with no numeric figure).
+- `plans`: whether a layout simulation pool's planning reads this `"signoff"`
+  estimate (requires a single figure and a non-empty `unit`).
+- `file` (and `coefficients` for `"stress"`): the compiled `.binpb` read-part
+  file (and stress coefficients file).
+
+`ledare_pdk` validates that estimate names are unique, every estimate listed by
+a pool sets `plans = True`, and every `"signoff"` estimate's `readers` name
+either `"matching"`, an implemented check in `checks`, or (when `plans = True`)
+a declared pool's `opt_out_key`. It compiles all declared estimates into
+`PdkList.estimates` (`PdkInfo.list`), which exceptions extraction, the sign-off
+judge, and the sign-off tables validate and read against. Results resting on an
+estimate present it as `"the PDK package's [rough] estimate"` or
+`"the PDK package's [roughly] estimated ..."`.
 
 ## Invariant omissions
 

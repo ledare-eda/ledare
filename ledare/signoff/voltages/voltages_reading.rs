@@ -147,7 +147,7 @@ pub fn figure_of(finding: &Finding) -> String {
 pub fn declined(firmness: &str, why: &str) -> String {
     format!(
         "{} declined, as its exceptions file lists: {why}",
-        first_upper(firmness),
+        first_upper(pool_reading::estimate_firmness(firmness)),
     )
 }
 
@@ -311,7 +311,7 @@ pub fn as_taken(report: &mut Report, taken: &Taken, events: &mut Vec<Event>) -> 
                 let words = declined(
                     firmness
                         .get(&finding.estimate)
-                        .map_or("Ledare's estimate", String::as_str),
+                        .map_or("the PDK package's estimate", String::as_str),
                     why,
                 );
                 finding.unchecked = words.clone();

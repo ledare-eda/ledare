@@ -11,8 +11,8 @@ use std::fs;
 use buffa::Message;
 use holds_rust_proto::ledare::Holds;
 use list_rust_proto::ledare::{
-    CheckBasis, CheckToolShape, PdkList, PoolKind, SpecHeldPurposeKind, SpecHeldPurposeSource,
-    check_entry::Kind as CheckKind,
+    CheckBasis, CheckToolShape, EstimateFills, PdkList, PoolKind, SpecHeldPurposeKind,
+    SpecHeldPurposeSource, check_entry::Kind as CheckKind,
 };
 use runfiles::{Runfiles, rlocation};
 
@@ -29,13 +29,30 @@ fn load_list(env_var: &str) -> PdkList {
 fn full_fixture_list_round_trips() {
     let list = load_list("FULL_LIST");
     assert_eq!(list.name, "gf180mcuD");
+    let estimate_names: Vec<&str> = list.estimates.iter().map(|e| e.name.as_str()).collect();
     assert_eq!(
-        list.estimates,
+        estimate_names,
         vec![
-            "estimated_electromigration_at_125c".to_string(),
-            "estimated_hot_carriers".to_string(),
+            "estimated_electromigration_at_125c",
+            "estimated_hot_carriers"
         ]
     );
+    assert_eq!(
+        list.estimates[0].fills.as_known(),
+        Some(EstimateFills::ESTIMATE_FILLS_SIGNOFF)
+    );
+    assert!(list.estimates[0].plans);
+    assert_eq!(list.estimates[0].unit, "times the 90 °C limits");
+    assert_eq!(list.estimates[0].readers, vec!["electromigration"]);
+    assert_eq!(list.estimates[0].answers, "electromigration");
+    assert_eq!(
+        list.estimates[1].fills.as_known(),
+        Some(EstimateFills::ESTIMATE_FILLS_SIGNOFF)
+    );
+    assert!(!list.estimates[1].plans);
+    assert_eq!(list.estimates[1].unit, "of the most V_DS");
+    assert_eq!(list.estimates[1].readers, vec!["hot_carriers"]);
+    assert_eq!(list.estimates[1].answers, "hot_carriers");
 
     // Declaration order is preserved for both checks and pools.
     let keys: Vec<&str> = list.checks.iter().map(|c| c.key.as_str()).collect();

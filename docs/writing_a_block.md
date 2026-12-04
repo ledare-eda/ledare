@@ -1887,24 +1887,25 @@ Say in a DRC violation's `why` whose it is: a rule that Ledare missed, a
 framework limitation, or the geometry that the block chose. A listed shortfall
 of another check is a trade-off that a finished block accepts, with why.
 
-Ledare's estimates stand in for figures and model data that a PDK doesn't
-publish, in `pdks/<pdk>/<pdk>_estimates.txtpb`: gf180mcuD's `poly_high`
-mismatch, say, sky130A's well bias, tap contacts, |V_GB| and matched sizes,
-which GF180MCU's rules give, sky130A's electromigration limits at 125 °C and of
-`licon`, which GF180MCU's derating and its contact give, gf180mcuD's junctions'
-forward bias and poly resistors' voltage, which SKY130's ranges give, and its
-diffusion's stress, which SKY130's coefficients give, whose figure is a scale of
-them. Every check and simulation that reads one uses it, and every result that
-rests on one says so, and how far to trust it: "Spec: OK, with Ledare's
-estimated resistor mismatch"; "Well bias: OK, against Ledare's rough estimate".
-A shortfall against one is a shortfall, which the block fixes or lists as any
-other. Where you judge an estimate too strict or too loose for the block, give
-your own figure in its place, with why, in an `estimate_override` entry of its
-exceptions file; or decline it, with why, in an `estimate_decline` entry, so
-that the block's results don't rest on it. Either says so in every result that
-it moves. Each is scoped by `pdk` and `target` as the file's other entries are;
-without `pdk`, it applies on each of the block's processes that has the
-estimate:
+A PDK package's estimates stand in for figures and model data that a PDK doesn't
+publish, declared as `ledare_estimate` targets in the PDK package (for example
+`pdks/<pdk>/<pdk>_estimates.txtpb` and `pdks/<pdk>/BUILD.bazel`): gf180mcuD's
+`poly_high` mismatch, say, sky130A's well bias, tap contacts, |V_GB| and matched
+sizes, which GF180MCU's rules give, sky130A's electromigration limits at 125 °C
+and of `licon`, which GF180MCU's derating and its contact give, gf180mcuD's
+junctions' forward bias and poly resistors' voltage, which SKY130's ranges give,
+and its diffusion's stress, which SKY130's coefficients give, whose figure is a
+scale of them. Every check and simulation that reads one uses it, and every
+result that rests on one says so, and how far to trust it: "Spec: OK, with the
+PDK package's estimated resistor mismatch"; "Well bias: OK, against the PDK
+package's rough estimate". A shortfall against one is a shortfall, which the
+block fixes or lists as any other. Where you judge an estimate too strict or too
+loose for the block, give your own figure in its place, with why, in an
+`estimate_override` entry of its exceptions file; or decline it, with why, in an
+`estimate_decline` entry, so that the block's results don't rest on it. Either
+says so in every result that it moves. Each is scoped by `pdk` and `target` as
+the file's other entries are; without `pdk`, it applies on each of the block's
+processes that has the estimate:
 
 ```
 estimate_decline {
@@ -1913,9 +1914,10 @@ estimate_decline {
 }
 ```
 
-or, in the estimate's unit, which `ESTIMATES` in `ledare/listing.bzl` gives,
-`value` for an estimate of one figure, and for one of several, as |V_GB| per
-class and polarity, a `figure` for each that you give, by its name:
+or, in the estimate's unit, which its `ledare_estimate` target in the PDK
+package gives ([pdks.md](pdks.md#estimates-ledare_estimate)), `value` for an
+estimate of one figure, and for one of several, as |V_GB| per class and
+polarity, a `figure` for each that you give, by its name:
 
 ```
 estimate_override {
@@ -1947,18 +1949,18 @@ holds the names and the figures alone, so an edit of a reason reruns no
 simulation, only the tests and tables that print it. A decline or an override of
 a check's figure reaches its test, the sign-off table and the sign-off view's
 manual data action (`<name>_<pdk>_signoff_data`) alone: the check's action
-measured against Ledare's estimate, and reruns for neither. But sky130A's
-electromigration limits at 125 °C (`estimated_electromigration_at_125c`) are a
-column that the pool's planning reads, by which every check of the pool finds
-the use's temperature covered, so a decline or an override of it reaches the
-planning and those checks' actions: an override gives your own derating of the
-90 °C limits in place of its 0.374, at most 1, which the check then holds the
-layout to. A decline can't pass: at a use's 90 °C, as most sky130A uses state,
-nothing rests on the column, and the test refuses the decline; at 125 °C, as the
-inverter's use states, the use is then covered by no limits, which fails the
-checks. So if you judge the column wrong for a block at 125 °C, override it. A
-variant's are its own, and a parent's spec follows the parent's alone, also for
-its children's devices.
+measured against the PDK package's estimate, and reruns for neither. But
+sky130A's electromigration limits at 125 °C
+(`estimated_electromigration_at_125c`) are a column that the pool's planning
+reads, by which every check of the pool finds the use's temperature covered, so
+a decline or an override of it reaches the planning and those checks' actions:
+an override gives your own derating of the 90 °C limits in place of its 0.374,
+at most 1, which the check then holds the layout to. A decline can't pass: at a
+use's 90 °C, as most sky130A uses state, nothing rests on the column, and the
+test refuses the decline; at 125 °C, as the inverter's use states, the use is
+then covered by no limits, which fails the checks. So if you judge the column
+wrong for a block at 125 °C, override it. A variant's are its own, and a
+parent's spec follows the parent's alone, also for its children's devices.
 
 Layout golden tests are opt-in. Set
 `layout_golden = "inverter_layout_golden.txtpb"` (or a path in a subdirectory

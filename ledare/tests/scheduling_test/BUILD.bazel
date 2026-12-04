@@ -429,7 +429,7 @@ rendered_table_test(
 rendered_table_test(
     name = "scheduled_signoff_table_test",
     lines = [
-        "| Spec: OK, with Ledare's estimated resistor mismatch | All 5 expectations met. Its Monte Carlo tests vary `poly_high` by Ledare's estimate, 3.47 % µm, from another PDK's figure, SKY130's res_high_po and res_xhigh_po, as GF's model document gives ppolyf_u_1k no local statistical model (table 1.4.4), and its models draw no mismatch of it: `keyed_statistic`, `shared_statistic` and `statistic` | Its requirements, before layout, at their conditions: it has no layout |",
+        "| Spec: OK, with the PDK package's estimated resistor mismatch | All 5 expectations met. Its Monte Carlo tests vary `poly_high` by the PDK package's estimate, 3.47 % µm, from another PDK's figure, SKY130's res_high_po and res_xhigh_po, as GF's model document gives ppolyf_u_1k no local statistical model (table 1.4.4), and its models draw no mismatch of it: `keyed_statistic`, `shared_statistic` and `statistic` | Its requirements, before layout, at their conditions: it has no layout |",
     ],
     path = "ledare/tests/scheduling_test/scheduled_signoff.md",
     table = ":scheduled_signoff_table_launcher",

@@ -1932,7 +1932,6 @@ py_library(
         "//ledare/pdk:model_bins_py_pb2",
         "//ledare/pdk:signoff",
         "//ledare/pdk:signoff_answers_py_pb2",
-        "//ledare/pdk:signoff_estimates_listed",
         "//ledare/pdk:signoff_py_pb2",
     ],
 )
@@ -2663,8 +2662,6 @@ py_library(
             "//ledare/layout:cells",
             "//ledare/layout:gds",
             "//ledare/pdk",
-            "//ledare/pdk:narrow_poly_estimates_listed",
-            "//ledare/pdk:poly_currents_estimates_listed",
             "//ledare/pdk:testing",
             "//ledare/quantity",
             "//ledare/signoff/drc:drc_check",
@@ -2694,16 +2691,11 @@ py_library(
             PDK_TARGETS[pdk].signoff_lib,
             PDK_TARGETS[pdk].physical_verification,
             "//ledare/pdk:check_estimates",
-            "//ledare/pdk:electromigration_estimates_listed",
             "//ledare/pdk:estimate_part_py_pb2",
             "//ledare/pdk:estimates_py_pb2",
-            "//ledare/pdk:matching_estimates_listed",
             "//ledare/pdk:pdk_py_pb2",
-            "//ledare/pdk:pool_estimates_listed",
             "//ledare/pdk:signoff",
-            "//ledare/pdk:signoff_estimates_listed",
             "//ledare/pdk:signoff_py_pb2",
-            "//ledare/pdk:voltages_estimates_listed",
             "@rules_python//python/runfiles",
         ] + [
             # Ledare's estimates of the checks' figures that the PDK leaves

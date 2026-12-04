@@ -307,11 +307,24 @@ pub fn electromigration_line(
             short.push(&layer.estimate);
         }
     }
-    let units: HashMap<&str, &str> = block
-        .read_by(READER)
-        .into_iter()
-        .map(|e| (e.name.as_str(), e.unit.as_str()))
-        .collect();
+    let units: HashMap<&str, &str> = if !listed.estimate_entries.is_empty() {
+        listed
+            .estimate_entries
+            .iter()
+            .filter(|e| {
+                e.fills.as_known()
+                    == Some(list_rust_proto::ledare::EstimateFills::ESTIMATE_FILLS_SIGNOFF)
+            })
+            .filter(|e| e.readers.iter().any(|r| r == READER) || e.answers == READER)
+            .map(|e| (e.name.as_str(), e.unit.as_str()))
+            .collect()
+    } else {
+        block
+            .read_by(READER)
+            .into_iter()
+            .map(|e| (e.name.as_str(), e.unit.as_str()))
+            .collect()
+    };
     let mut held_estimates: Vec<(&str, &EstimatedFigure)> = Vec::new();
     let mut given_sentences: Vec<Sentence> = Vec::new();
     for &(estimate_name, e) in &held_by {
@@ -470,7 +483,8 @@ pub(crate) fn estimate_problems(line: &Line, items: &str, say: &mut dyn FnMut(&s
         let overridden = held.taken.as_known() == Some(held_estimate::Taken::OVERRIDDEN);
         let (against, kind) = if overridden {
             (
-                "against the block's own figure, in place of Ledare's estimate".to_string(),
+                "against the block's own figure, in place of the PDK package's estimate"
+                    .to_string(),
                 resting::Kind::AGAINST_OWN_FIGURE,
             )
         } else {

@@ -66,7 +66,7 @@ from ledare import child, parameters, taken_estimates
 from ledare.circuit import external_spice, symmetry
 from ledare.layout import cell_pb2, extracted, names, parasitics
 from ledare.layout.cell import Cell
-from ledare.pdk import estimate_part_pb2, mismatch_estimates, stress_estimates
+from ledare.pdk import estimate_part_pb2, list_pb2, mismatch_estimates, stress_estimates
 from ledare.pdk import estimates as estimates_lib
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity import quantity
@@ -368,6 +368,7 @@ def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument("--generator", required=True)
     parser.add_argument("--pdk-manifest", required=True)
+    parser.add_argument("--pdk-list")
     parser.add_argument("--block", required=True)
     parser.add_argument("--parameters-file", required=True)
     parser.add_argument("--requirements-file", required=True)
@@ -384,8 +385,13 @@ def main(argv: Sequence[str]) -> int:
         parser.error("--extracted and --lvs go together")
 
     pdk = pdk_lib.from_manifest(Path(args.pdk_manifest))
-    estimated = mismatch_estimates.load(pdk)
-    stressed = stress_estimates.load(pdk)
+    pdk_list = (
+        list_pb2.PdkList.FromString(Path(args.pdk_list).read_bytes())
+        if args.pdk_list
+        else None
+    )
+    estimated = mismatch_estimates.load(pdk, pdk_list=pdk_list)
+    stressed = stress_estimates.load(pdk, pdk_list=pdk_list)
     try:
         declined, overrides = taken_estimates.read(args.taken_estimates)
         estimates_lib.taken([*estimated, *stressed], declined, overrides)

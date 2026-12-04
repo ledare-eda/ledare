@@ -34,27 +34,19 @@ from python.runfiles import runfiles
 from ledare import runfiles as ledare_runfiles
 from ledare.pdk import (
     check_estimates,
-    electromigration_estimates_listing,
     estimate_part_pb2,
     estimates,
     estimates_pb2,
-    hot_carriers_estimates_listing,
-    matching_estimates_listing,
+    list_pb2,
     mismatch_estimates,
     model_cards,
-    narrow_poly_estimates_listing,
     pdk_pb2,
-    poly_currents_estimates_listing,
-    pool_estimates_listing,
-    signoff_estimates_listing,
     signoff_pb2,
     stress_estimates,
-    voltages_estimates_listing,
 )
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import testing as pdk_testing
-from ledare.pdk.estimates_listing import ESTIMATES
 from ledare.pdk.mismatch_models import MismatchModelsError, class_cells, transform
 from ledare.pdk.models import model_files
 from ledare.quantity.quantity import value_in
@@ -64,20 +56,14 @@ PDKS: list[str] = []
 # An estimate's name, `estimated_<what>`.
 _NAME = re.compile(r"estimated_[a-z][a-z0-9_]*")
 
-# The unit of each kind of estimate's figure, as `ESTIMATES` gives it; a
+# The unit of each kind of estimate's figure, as `PdkList` gives it; a
 # check's figures' is its hazard's.
 _UNITS = {"mismatch": "% um", "stress": "times the coefficients"}
 
-# The readers of a check's figures, by the key of `ESTIMATE_READERS` in
-# ledare/listing.bzl, and the listing that each carries.
-_READERS = {
-    "electromigration": electromigration_estimates_listing.ESTIMATES,
-    "hot_carriers": hot_carriers_estimates_listing.ESTIMATES,
-    "matching": matching_estimates_listing.ESTIMATES,
-    "narrow_poly": narrow_poly_estimates_listing.ESTIMATES,
-    "poly_currents": poly_currents_estimates_listing.ESTIMATES,
-    "signoff": signoff_estimates_listing.ESTIMATES,
-    "voltages": voltages_estimates_listing.ESTIMATES,
+_FILLS_NAMES = {
+    list_pb2.ESTIMATE_FILLS_MISMATCH: "mismatch",
+    list_pb2.ESTIMATE_FILLS_STRESS: "stress",
+    list_pb2.ESTIMATE_FILLS_SIGNOFF: "signoff",
 }
 
 # The estimates of voltage figures whose derivations give them as a
@@ -164,8 +150,8 @@ def _gives(definition: str, parameter: str, value: str) -> bool:
 
 
 class EstimatesTest(unittest.TestCase):
-    def setUp(self) -> None:
-        self.listed = estimates.listed(ESTIMATES)
+    def _list_entries(self, pdk: str) -> dict[str, list_pb2.EstimateEntry]:
+        return {entry.name: entry for entry in pdk_testing.pdk_list(pdk).estimates}
 
     def _pdk_estimates(self, pdk: str) -> set[str]:
         return set(pdk_lib.manifest_of(pdk_testing.load(pdk)).estimate_read_files)
@@ -198,7 +184,7 @@ class EstimatesTest(unittest.TestCase):
             for whole in self.loaded(name):
                 with self.subTest(pdk=name, estimate=whole.name):
                     (read,) = estimates.load(
-                        pdk, [whole.name], self.listed, estimates_pb2.PdkEstimate
+                        pdk, [whole.name], estimates_pb2.PdkEstimate
                     )
                     expected = estimates_pb2.PdkEstimate()
                     expected.CopyFrom(whole)
@@ -214,7 +200,6 @@ class EstimatesTest(unittest.TestCase):
                         (part,) = estimates.load(
                             pdk,
                             [whole.name],
-                            self.listed,
                             estimate_part_pb2.EstimatePart,
                         )
                         self.assertEqual(part.mismatch, read.mismatch)
@@ -229,7 +214,6 @@ class EstimatesTest(unittest.TestCase):
                             estimates.load(
                                 pdk,
                                 [whole.name],
-                                self.listed,
                                 estimate_part_pb2.EstimatePart,
                             )
 
@@ -239,9 +223,11 @@ class EstimatesTest(unittest.TestCase):
         """The voltage check, which loads no sign-off file, reads its
         estimates as `EstimatePart`s, whose `signoff` carries the
         descriptor's hazards alone: so it reads none of another's."""
-        for name, entry in _READERS["voltages"].items():
-            with self.subTest(estimate=name):
-                self.assertIn(estimates.Listed(*entry).answers, pdk_lib.IN_DESCRIPTOR)
+        for pdk_name in PDKS:
+            for entry in pdk_testing.pdk_list(pdk_name).estimates:
+                if "voltages" in entry.readers or "diode_bias" in entry.readers:
+                    with self.subTest(pdk=pdk_name, estimate=entry.name):
+                        self.assertIn(entry.answers, pdk_lib.IN_DESCRIPTOR)
 
     def test_the_part_is_the_estimates_field_for_field(self) -> None:
         """`EstimatePart`'s fields are `PdkEstimate`'s, by name, number and
@@ -271,29 +257,26 @@ class EstimatesTest(unittest.TestCase):
         )
 
     def test_the_listing_of_mismatches_is_the_listings_of_them(self) -> None:
-        """The listing that the programs which deal a mismatch read, of
-        those estimates alone, so that an estimate of another kind reruns
-        none of them."""
-        self.assertEqual(
-            mismatch_estimates.LISTED,
-            {
-                name: entry
-                for name, entry in self.listed.items()
-                if entry.fills == "mismatch"
-            },
-        )
+        """The mismatch loader returns only each PDK's mismatch estimates."""
+        for pdk_name in PDKS:
+            pdk = pdk_testing.load(pdk_name)
+            expected = sorted(
+                entry.name
+                for entry in pdk_testing.pdk_list(pdk_name).estimates
+                if entry.fills == list_pb2.ESTIMATE_FILLS_MISMATCH
+            )
+            self.assertEqual([e.name for e in mismatch_estimates.load(pdk)], expected)
 
     def test_the_listing_of_stresses_is_the_listings_of_them(self) -> None:
-        """The listing that the programs which give a finger its stress
-        read, of those estimates alone."""
-        self.assertEqual(
-            stress_estimates.LISTED,
-            {
-                name: entry
-                for name, entry in self.listed.items()
-                if entry.fills == "stress"
-            },
-        )
+        """The stress loader returns only each PDK's stress estimates."""
+        for pdk_name in PDKS:
+            pdk = pdk_testing.load(pdk_name)
+            expected = sorted(
+                entry.name
+                for entry in pdk_testing.pdk_list(pdk_name).estimates
+                if entry.fills == list_pb2.ESTIMATE_FILLS_STRESS
+            )
+            self.assertEqual([e.name for e in stress_estimates.load(pdk)], expected)
 
     def test_the_coefficients_files_are_each_stress_estimates_coefficients(
         self,
@@ -305,10 +288,11 @@ class EstimatesTest(unittest.TestCase):
         library."""
         for pdk in PDKS:
             with self.subTest(pdk=pdk):
+                entries = self._list_entries(pdk)
                 expected = [
                     name
                     for name in sorted(self._pdk_estimates(pdk))
-                    if self.listed[name].fills == "stress"
+                    if entries[name].fills == list_pb2.ESTIMATE_FILLS_STRESS
                 ]
                 loaded_pdk = pdk_testing.load(pdk)
                 files = stress_estimates.coefficient_files(loaded_pdk)
@@ -329,10 +313,10 @@ class EstimatesTest(unittest.TestCase):
                         ),
                     )
         stressed = sorted(
-            (pdk, name)
+            (pdk, entry.name)
             for pdk in PDKS
-            for name in self._pdk_estimates(pdk)
-            if self.listed[name].fills == "stress"
+            for entry in pdk_testing.pdk_list(pdk).estimates
+            if entry.fills == list_pb2.ESTIMATE_FILLS_STRESS
         )
         pdk, name = stressed[0]
         lacking = mock.Mock()
@@ -383,61 +367,53 @@ class EstimatesTest(unittest.TestCase):
                         self.assertNotEqual(coefficients.ku0, 0.0)
 
     def test_the_listing_names_its_pdks_and_what_each_fills(self) -> None:
-        """Each name is `estimated_<what>`, of one of the PDKs, filling a
-        field of `PdkEstimate.fills`, in its unit."""
+        """Each `PdkList` estimate entry is `estimated_<what>`, fills a field
+        of `PdkEstimate.fills`, and declares valid figures and unit."""
         message = estimates_pb2.PdkEstimate.DESCRIPTOR
         assert message is not None
-        fills = message.oneofs_by_name["fills"]
-        for name, entry in self.listed.items():
-            with self.subTest(estimate=name):
-                self.assertRegex(name, _NAME)
-                self.assertTrue(
-                    any(name in self._pdk_estimates(pdk) for pdk in PDKS),
-                    f"{name} is not listed by any PDK",
-                )
-                self.assertIn(entry.fills, [field.name for field in fills.fields])
-                if entry.fills == "signoff":
-                    catalogue = signoff_pb2.Signoff.DESCRIPTOR
-                    assert catalogue is not None
-                    self.assertIn(entry.answers, catalogue.fields_by_name)
-                    self.assertNotIn(entry.answers, check_estimates.DRAWN)
-                    self.assertEqual(len(set(entry.figures)), len(entry.figures))
-                    if not entry.unit:
-                        self.assertFalse(entry.figures, "a rule has no figures")
-                else:
-                    self.assertEqual(entry.answers, "")
-                    self.assertFalse(entry.figures)
-                    self.assertEqual(entry.unit, _UNITS[entry.fills])
+        fills_fields = {field.name for field in message.oneofs_by_name["fills"].fields}
+        catalogue = signoff_pb2.Signoff.DESCRIPTOR
+        assert catalogue is not None
+        for pdk_name in PDKS:
+            for entry in pdk_testing.pdk_list(pdk_name).estimates:
+                with self.subTest(pdk=pdk_name, estimate=entry.name):
+                    self.assertRegex(entry.name, _NAME)
+                    fills = _FILLS_NAMES[entry.fills]
+                    self.assertIn(fills, fills_fields)
+                    if fills == "signoff":
+                        self.assertIn(entry.answers, catalogue.fields_by_name)
+                        self.assertNotIn(entry.answers, check_estimates.DRAWN)
+                        self.assertEqual(len(set(entry.figures)), len(entry.figures))
+                        if not entry.unit:
+                            self.assertFalse(entry.figures, "a rule has no figures")
+                    else:
+                        self.assertEqual(entry.answers, "")
+                        self.assertFalse(entry.figures)
+                        self.assertEqual(entry.unit, _UNITS[fills])
 
     def test_each_readers_listing_is_what_it_reads(self) -> None:
-        """Each program that reads a check's figures carries the listing of
-        those whose field of the catalogue it reads alone, so that one that
-        it doesn't read reruns none of its actions."""
-        for reader, listing in _READERS.items():
-            with self.subTest(reader=reader):
-                found = estimates.listed(listing)
-                self.assertTrue(
-                    all(e.fills == "signoff" for e in found.values()), reader
-                )
-                self.assertEqual(
-                    found, {n: self.listed[n] for n in found}, "not ESTIMATES'"
-                )
-        read = {name for listing in _READERS.values() for name in listing}
-        self.assertEqual(
-            read,
-            {n for n, e in self.listed.items() if e.fills == "signoff"},
-            "a check's figures that no program reads",
-        )
+        """Each sign-off estimate in a PDK's list names at least one reader
+        declared on that PDK (or `matching`)."""
+        for pdk_name in PDKS:
+            pdk_list = pdk_testing.pdk_list(pdk_name)
+            known_readers = {check.key for check in pdk_list.checks} | {"matching"}
+            for entry in pdk_list.estimates:
+                if entry.fills == list_pb2.ESTIMATE_FILLS_SIGNOFF:
+                    with self.subTest(pdk=pdk_name, estimate=entry.name):
+                        self.assertTrue(entry.readers)
+                        self.assertLessEqual(set(entry.readers), known_readers)
 
     def test_a_checks_figures_fill_only_what_the_pdk_leaves_out(self) -> None:
         """Each estimate of a check's figures fills the catalogue's field that
-        `ESTIMATES` names, by the figures that it names, or whole, each a
-        figure that the PDK answers unchecked; and all fill it together."""
+        its `PdkList` entry names, by the figures that it names, or whole,
+        each a figure that the PDK answers unchecked; and all fill it
+        together."""
         for name in PDKS:
             catalogue = signoff_lib.load(pdk_testing.load(name))
+            entries = self._list_entries(name)
             found = [e for e in self.loaded(name) if e.WhichOneof("fills") == "signoff"]
             for estimate in found:
-                entry = self.listed[estimate.name]
+                entry = entries[estimate.name]
                 with self.subTest(pdk=name, estimate=estimate.name):
                     try:
                         filled = check_estimates.filled(catalogue, [estimate])
@@ -449,9 +425,8 @@ class EstimatesTest(unittest.TestCase):
                         # By columns and layers: a column of its own, whole,
                         # where the pool's planning reads it, or an unlimited
                         # layer's figures in the PDK's columns.
-                        planned = estimate.name in pool_estimates_listing.ESTIMATES
                         self.assertEqual(
-                            {len(f.place) == 1 for f in filled.fills}, {planned}
+                            {len(f.place) == 1 for f in filled.fills}, {entry.plans}
                         )
                     elif entry.figures:
                         self.assertEqual(
@@ -484,17 +459,25 @@ class EstimatesTest(unittest.TestCase):
     def test_each_pdks_are_those_that_the_listing_gives_it(self) -> None:
         for name in PDKS:
             with self.subTest(pdk=name):
-                expected = sorted(self._pdk_estimates(name))
+                entries = self._list_entries(name)
+                expected = sorted(entries)
+                self.assertEqual(sorted(self._pdk_estimates(name)), expected)
                 found = self.loaded(name)
                 self.assertEqual([e.name for e in found], expected)
                 for estimate in found:
                     self.assertEqual(
-                        estimate.WhichOneof("fills"), self.listed[estimate.name].fills
+                        estimate.WhichOneof("fills"),
+                        _FILLS_NAMES[entries[estimate.name].fills],
                     )
 
     def test_a_name_that_a_pdk_lacks_loads_nothing(self) -> None:
-        """One that the listing gives no PDK is an error; one that it gives
-        another PDK loads nothing."""
+        """One outside `known` is an error; one that another PDK declares
+        loads nothing on a PDK that lacks it."""
+        all_known = {
+            entry.name
+            for pdk_name in PDKS
+            for entry in pdk_testing.pdk_list(pdk_name).estimates
+        }
         for name in PDKS:
             pdk = pdk_testing.load(name)
             present = self._pdk_estimates(name)
@@ -503,13 +486,13 @@ class EstimatesTest(unittest.TestCase):
                     estimates.load(
                         pdk,
                         ["estimated_nothing"],
-                        self.listed,
                         estimates_pb2.PdkEstimate,
+                        known=all_known,
                     )
-                for estimate in self.listed:
+                for estimate in sorted(all_known):
                     if estimate not in present:
                         found = estimates.load(
-                            pdk, [estimate], self.listed, estimates_pb2.PdkEstimate
+                            pdk, [estimate], estimates_pb2.PdkEstimate, known=all_known
                         )
                         self.assertEqual(found, [])
 
@@ -573,17 +556,12 @@ class EstimatesTest(unittest.TestCase):
         self.assertEqual(seen, set(_A_DESCRIPTORS))
 
     def test_the_listing_of_what_planning_reads_is_of_columns(self) -> None:
-        """The listing that the programs which plan or read the
-        electromigration check's pool carry is of the estimates that add a
-        column of its limits above the PDK's hottest, by which the planning
-        finds a use's temperature covered, and of no other, so that an
-        estimate that only a check holds reruns none of the four checks
-        beside the electromigration check that read the pool. The
-        electromigration check's own program, which plans the pool, carries
-        its figures too, so an edit of one, as licon's, reruns the planning,
-        which writes the same bytes (decisions/pdks_and_tools.md, "Each
-        estimate is compiled to a binary of its own, ...")."""
+        """The estimates that declare `plans = True` in a PDK's list are
+        exactly those that add a column of electromigration limits above the
+        PDK's hottest, by which pool planning finds a use's temperature
+        covered."""
         for name in PDKS:
+            entries = self._list_entries(name)
             catalogue = signoff_lib.load(pdk_testing.load(name))
             for estimate in self.loaded(name):
                 if estimate.WhichOneof("fills") != "signoff":
@@ -594,13 +572,12 @@ class EstimatesTest(unittest.TestCase):
                         f.hazard == check_estimates.ELECTROMIGRATION
                         for f in filled.fills
                     )
-                    self.assertEqual(
-                        estimate.name in pool_estimates_listing.ESTIMATES, adds
-                    )
-        self.assertLessEqual(
-            set(pool_estimates_listing.ESTIMATES),
-            set(electromigration_estimates_listing.ESTIMATES),
-        )
+                    entry = entries[estimate.name]
+                    self.assertEqual(entry.plans, adds)
+                    if entry.plans:
+                        self.assertEqual(
+                            entry.answers, check_estimates.ELECTROMIGRATION
+                        )
 
     def test_a_derated_column_is_the_formulas(self) -> None:
         """Each column of an estimate that derates the PDK's hottest gives

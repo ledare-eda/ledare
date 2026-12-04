@@ -416,7 +416,7 @@ fn a_guidelines_not_ok() {
 #[test]
 fn a_slots_line_marked_or_unlisted() {
     let mut line = no_spec_line();
-    line.resting = "V_GB against Ledare's rough estimate".into();
+    line.resting = "V_GB against the PDK package's rough estimate".into();
     line.own_transients = true;
     let slot = Slot::line(line.clone());
     let marked = slot.listed().expect("listed");

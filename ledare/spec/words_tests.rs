@@ -263,17 +263,17 @@ fn a_mismatch_rests_as_far_as_its_estimate_is_trusted() {
     let mut mismatch = chosen("estimated_resistor_mismatch");
     assert_eq!(
         resting(&mismatch),
-        "with Ledare's estimated resistor mismatch"
+        "with the PDK package's estimated resistor mismatch"
     );
     mismatch.own_percent_um = 2.5;
     assert_eq!(
         resting(&mismatch),
-        "with the block's own resistor mismatch, in place of Ledare's estimate"
+        "with the block's own resistor mismatch, in place of the PDK package's estimate"
     );
     mismatch.declined = true;
     assert_eq!(
         resting(&mismatch),
-        "without Ledare's estimated resistor mismatch"
+        "without the PDK package's estimated resistor mismatch"
     );
     assert_eq!(
         resting(&chosen("")),
@@ -308,24 +308,24 @@ fn a_chosen_mismatch_says_whose_call_it_is() {
             "On gf180mcuD, the Monte Carlo tests' samples vary `poly_high` by the mismatch \
              that Ledare reads from the PDK's documented matching, 3.47 % µm, as the PDK's \
              models draw none: offset and gain.",
-            "On gf180mcuD, the Monte Carlo tests' samples vary `poly_high` by Ledare's \
+            "On gf180mcuD, the Monte Carlo tests' samples vary `poly_high` by the PDK package's \
              estimated resistor mismatch, 3.47 % µm (another PDK's figure: SKY130's \
              res_high_po), as gf180mcuD publishes none: offset and gain.",
             "On gf180mcuD, the Monte Carlo tests' samples leave `poly_high` at nominal, \
-             declining Ledare's estimated resistor mismatch, 3.47 % µm (another PDK's figure: \
-             SKY130's res_high_po): offset and gain. Its exceptions file declines it: the block's \
-             own.",
-            "On gf180mcuD, nothing rests on Ledare's estimated resistor mismatch, in place of \
-             which its exceptions file gives 2.5 % µm: no Monte Carlo test's samples have a unit \
-             of `poly_high`. Its exceptions file gives that figure: the block's own.",
+             declining the PDK package's estimated resistor mismatch, 3.47 % µm (another PDK's \
+             figure: SKY130's res_high_po): offset and gain. Its exceptions file declines it: \
+             the block's own.",
+            "On gf180mcuD, nothing rests on the PDK package's estimated resistor mismatch, in \
+             place of which its exceptions file gives 2.5 % µm: no Monte Carlo test's samples \
+             have a unit of `poly_high`. Its exceptions file gives that figure: the block's own.",
         ]
     );
     // A sweep's file's call, which gives no reason.
     let swept: HashSet<String> = [estimate.to_owned()].into();
     assert_eq!(
         describe_chosen(&report, &why, &swept)[3],
-        "On gf180mcuD, nothing rests on Ledare's estimated resistor mismatch, in place of \
-         which the sweep's file gives 2.5 % µm: no Monte Carlo test's samples have a unit of \
+        "On gf180mcuD, nothing rests on the PDK package's estimated resistor mismatch, in place \
+         of which the sweep's file gives 2.5 % µm: no Monte Carlo test's samples have a unit of \
          `poly_high`. The sweep's file gives that figure."
     );
 }
@@ -359,22 +359,22 @@ fn a_stress_counts_its_fingers_or_not() {
     assert_eq!(
         describe_stressed(&report, &none, &HashSet::new(), true),
         [
-            "On gf180mcuD, after layout, 6 extracted fingers take Ledare's rough estimate of \
-             the diffusion's stress (another PDK's figure: SKY130's coefficients), as \
-             gf180mcuD publishes none.",
+            "On gf180mcuD, after layout, 6 extracted fingers take the PDK package's rough \
+             estimate of the diffusion's stress (another PDK's figure: SKY130's coefficients), \
+             as gf180mcuD publishes none.",
             "On gf180mcuD, after layout, 1 extracted finger takes the block's own diffusion's \
-             stress, 0.5 times the coefficients of Ledare's rough estimate (another PDK's \
-             figure: SKY130's coefficients). Its exceptions file gives that scale.",
-            "On gf180mcuD, nothing rests on Ledare's roughly estimated diffusion's stress, \
-             which its exceptions file declines: no extracted finger is of its classes. Its \
-             exceptions file declines it.",
+             stress, 0.5 times the coefficients of the PDK package's rough estimate (another \
+             PDK's figure: SKY130's coefficients). Its exceptions file gives that scale.",
+            "On gf180mcuD, nothing rests on the PDK package's roughly estimated diffusion's \
+             stress, which its exceptions file declines: no extracted finger is of its classes. \
+             Its exceptions file declines it.",
         ]
     );
     assert_eq!(
         describe_stressed(&report, &none, &HashSet::new(), false)[1],
         "On gf180mcuD, after layout, its extracted fingers take the block's own diffusion's \
-         stress, 0.5 times the coefficients of Ledare's rough estimate (another PDK's figure: \
-         SKY130's coefficients). Its exceptions file gives that scale."
+         stress, 0.5 times the coefficients of the PDK package's rough estimate (another PDK's \
+         figure: SKY130's coefficients). Its exceptions file gives that scale."
     );
 }
 
@@ -420,9 +420,9 @@ fn what_an_estimate_takes_that_fails() {
              nothing in the block rests on it on gf180mcuD: no extracted finger is of its \
              classes; remove it",
             "its exceptions file declines estimated_diffusion_stress (estimate_decline), which \
-             is Ledare's rough estimate's own scale; remove it",
+             is the PDK package's rough estimate's own scale; remove it",
             "its exceptions file gives 3.47 % µm for estimated_resistor_mismatch on gf180mcuD \
-             (estimate_override), which is Ledare's estimate's own figure; remove it",
+             (estimate_override), which is the PDK package's estimate's own figure; remove it",
         ]
     );
 }

@@ -346,9 +346,9 @@ with 0 `LedareSimulate` entries.
 
 ### Checking the cache of a block's estimates
 
-What a block takes of Ledare's estimates reaches its simulations through its
-exceptions' extraction's files, one of each kind per process, which hold the
-names and figures alone
+What a block takes of the PDK package's estimates reaches its simulations
+through its exceptions' extraction's files, one of each kind per process, which
+hold the names and figures alone
 ([symbolic_block_macros.md, Acceptance](../proposals/done/symbolic_block_macros.md#acceptance)).
 The manual tool `//tools/estimates_cache:estimates_cache_check` repeats the
 check that the change recorded: it builds a block's own pools, readings,

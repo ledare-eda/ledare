@@ -153,6 +153,7 @@ py_library(
         "//ledare/pdk",
         "//ledare/pdk:estimate_part_py_pb2",
         "//ledare/pdk:estimates",
+        "//ledare/pdk:list_py_pb2",
         "//ledare/pdk:mismatch_estimates",
         "//ledare/pdk:stress_estimates",
         "//ledare/quantity",

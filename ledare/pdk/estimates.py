@@ -1,28 +1,25 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Ledare's estimates of what a PDK doesn't publish (estimates.proto), apart
-from the PDK's descriptor and sign-off file, which hold the PDK's answers
+"""The PDK package's estimates of what a PDK doesn't publish (estimates.proto),
+apart from the PDK's descriptor and sign-off file, which hold the PDK's answers
 alone (docs/internal/decisions/pdks_and_tools.md, "Estimates").
 
 Each PDK's are in its estimates file, each compiled to a binary of its own,
 `<pdk>_<name>.binpb`, of which a build step extracts the part that programs
 read, `<pdk>_<name>_read.binpb`, its figure and the words that results
 quote, in a target of its own in the PDK's package,
-on which only the programs that read it depend, so that an edit of one reruns its readers alone, and an edit of
-what they don't read, as its citations, none of them. A program loads
-those that it reads by their names (`load`): each that `ESTIMATES` in
-ledare/listing.bzl gives the PDK must be in its runfiles, and one that
-it doesn't give the PDK loads nothing, so that a program's estimates
-never depend on what its dependencies happen to carry. This module knows
-of no estimate: a program reads `ESTIMATES` through a listing of the kind
-that it reads, generated (estimates.bzl), as mismatch_estimates.py does
-of a mismatch, so that an estimate of another kind reruns none of it.
+on which only the programs that read it depend, so that an edit of one reruns
+its readers alone, and an edit of what they don't read, as its citations, none
+of them. Each PDK declares its estimates as `ledare_estimate` targets compiled
+into its `ledare.PdkList`. A program loads those that it reads by their names
+(`load`) or by what they fill (`load_fills`): each that the PDK's manifest
+carries must be in its runfiles, and one that the PDK doesn't have loads
+nothing, so that a program's estimates never depend on what its dependencies
+happen to carry. This module knows of no estimate.
 
 Every result that rests on an estimate names it, how far to trust it and
-what it rests on, in the words of `FIRMNESS`, `ESTIMATED` and `BASIS`:
-"Ledare's estimated resistor mismatch (another PDK's figure: SKY130's
-res_high_po and res_xhigh_po)".
+what it rests on, in the words of `FIRMNESS`, `ESTIMATED` and `BASIS`.
 
 What a block takes of the estimates that a run loaded, how a sample's
 netlist deals them, and where a passive unit's spread rests on one
@@ -38,16 +35,43 @@ estimates")."""
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
-from typing import NamedTuple, TypeVar
+from typing import TypeVar
 
 from google.protobuf.message import Message
 
-from ledare.pdk import _estimates, estimate_part_pb2
+from ledare.pdk import _estimates, estimate_part_pb2, list_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity import quantity
 from ledare.sim import mismatch
 
 _Estimate = TypeVar("_Estimate", bound=Message)
+
+# Per-manifest `PdkList` cache for test PDKs loaded through `pdk_testing.load`.
+# Production callers pass `pdk_list` explicitly instead of relying on this map.
+_LISTS_BY_MANIFEST: dict[bytes, list_pb2.PdkList] = {}
+
+
+def register_list(pdk: pdk_lib.Pdk, pdk_list: list_pb2.PdkList) -> None:
+    """Associates a compiled `PdkList` with `pdk`'s manifest for test helpers."""
+    manifest = pdk_lib.manifest_of(pdk)
+    _LISTS_BY_MANIFEST[manifest.SerializeToString(deterministic=True)] = pdk_list
+
+
+def list_of(
+    pdk: pdk_lib.Pdk, pdk_list: list_pb2.PdkList | None = None
+) -> list_pb2.PdkList:
+    """Returns `pdk_list` when given, else the `PdkList` registered for `pdk`."""
+    if pdk_list is not None:
+        return pdk_list
+    manifest = pdk_lib.manifest_of(pdk)
+    found = _LISTS_BY_MANIFEST.get(manifest.SerializeToString(deterministic=True))
+    if found is None:
+        raise FileNotFoundError(
+            f"{pdk.name!r} has no PdkList attached; pass pdk_list or load via "
+            "ledare.pdk.testing.load"
+        )
+    return found
+
 
 # How far to trust an estimate, in the words that the results quote: of the
 # estimate, and before its phrase.
@@ -71,8 +95,8 @@ BASIS = {
     estimate_part_pb2.RULE_OF_THUMB: "a rule of thumb",
 }
 
-# The bases of which an estimate may be "Ledare's estimate", a measured
-# figure of a like device; of any other, it is "Ledare's rough estimate".
+# The bases of which an estimate may be a measured figure of a like device;
+# of any other, it is a rough estimate.
 MEASURED_BASES = (
     estimate_part_pb2.SAME_PDK_FIGURE,
     estimate_part_pb2.OTHER_PDK_FIGURE,
@@ -80,48 +104,26 @@ MEASURED_BASES = (
 )
 
 
-class Listed(NamedTuple):
-    """An estimate as `ESTIMATES` gives it: what it fills
-    (`PdkEstimate.fills`), the field of the catalogue (`Signoff`) whose
-    answer it fills, of a check's figures, the names of its figures, where
-    it has several, and their unit, "" for a rule's."""
-
-    fills: str
-    answers: str
-    figures: tuple[str, ...]
-    unit: str
-
-
-def listed(
-    listing: Mapping[str, tuple[str, str, tuple[str, ...], str]],
-) -> dict[str, Listed]:
-    """A generated listing's `ESTIMATES` (estimates.bzl), by each
-    estimate's name."""
-    return {name: Listed(*entry) for name, entry in listing.items()}
-
-
 def load(
     pdk: pdk_lib.Pdk,
     names: Sequence[str],
-    listing: Mapping[str, Listed],
     message: type[_Estimate],
+    *,
+    known: Collection[str] | None = None,
 ) -> list[_Estimate]:
     """`pdk`'s estimates of `names`, in their order, resolved from `pdk`'s
     manifest: each that the manifest carries, read as `message`; one that
-    the PDK doesn't have loads nothing. A name that `listing` doesn't have
-    is an error. Each is the part that a program reads, its figure and the
-    words that results quote, which a build step extracts (`estimate_part`).
-    A program that loads no sign-off file reads it as an `EstimatePart`
-    (estimate_part.proto), one that does as a `PdkEstimate`
+    the PDK doesn't have loads nothing. When `known` is given, a name outside
+    `known` raises ValueError. Each is the part that a program reads, its
+    figure and the words that results quote, which a build step extracts
+    (`estimate_part`). A program that loads no sign-off file reads it as an
+    `EstimatePart` (estimate_part.proto), one that does as a `PdkEstimate`
     (estimates.proto), whose `signoff` is the catalogue's; an estimate with
-    a field that `message` doesn't carry, which it would drop, is an
-    error."""
-    unknown = [name for name in names if name not in listing]
-    if unknown:
-        raise ValueError(
-            f"no estimate is named {', '.join(unknown)} here: ESTIMATES in "
-            "ledare/listing.bzl names each, with what it fills"
-        )
+    a field that `message` doesn't carry, which it would drop, is an error."""
+    if known is not None:
+        unknown = [name for name in names if name not in known]
+        if unknown:
+            raise ValueError(f"no estimate is named {', '.join(unknown)} here")
     manifest = pdk_lib.manifest_of(pdk)
     return [
         parsed(
@@ -135,6 +137,19 @@ def load(
         for name in names
         if name in manifest.estimate_read_files
     ]
+
+
+def load_fills(
+    pdk: pdk_lib.Pdk,
+    fills: list_pb2.EstimateFills,
+    message: type[_Estimate],
+    *,
+    pdk_list: list_pb2.PdkList | None = None,
+) -> list[_Estimate]:
+    """`pdk`'s estimates whose `PdkList` entry fills `fills`, in name order."""
+    entries = list_of(pdk, pdk_list).estimates
+    names = sorted(entry.name for entry in entries if entry.fills == fills)
+    return load(pdk, names, message)
 
 
 def parsed(pdk: str, name: str, data: bytes, message: type[_Estimate]) -> _Estimate:

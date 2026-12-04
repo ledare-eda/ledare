@@ -14,7 +14,6 @@ contain."""
 from __future__ import annotations
 
 from ledare import runfiles as ledare_runfiles
-from ledare.pdk.voltages_estimates_listing import ESTIMATES
 from ledare.signoff import pool, pool_measuring, pool_program
 from ledare.signoff.voltages import voltages_report_pb2
 
@@ -29,13 +28,13 @@ REPORT = voltages_report_pb2.VoltagesReport
 
 def measure(given: pool.Given) -> voltages_report_pb2.VoltagesReport:
     """The check's report of the block's voltages, by the PDK's figures and
-    Ledare's estimates of those that it leaves out, as the program writes
-    it."""
+    the PDK package's estimates of those that it leaves out, as the program
+    writes it."""
     return REPORT.FromString(
         pool_program.run(
             PROGRAM,
             given,
-            ESTIMATES,
+            ("voltages",),
             # What reading the pool in process raises that the check
             # reports, its report's error: pool_measuring.py's, as the
             # check's own refusals are the program's, which reading the pool
