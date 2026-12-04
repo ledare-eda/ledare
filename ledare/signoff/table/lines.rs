@@ -49,11 +49,11 @@ use crate::heading::marked;
 use crate::high_voltage_wells::high_voltage_wells_line;
 use crate::hot_carriers::hot_carriers_line;
 use crate::inputs::{ProcessInputs, Reports};
-use crate::matching::matching_lines_with_omissions;
+use crate::matching::matching_lines_with_list;
 use crate::poly::poly_currents_line;
 use crate::relaxed::{G13, ROWS, g13_line, gaps_alike_line, rows_line};
 use crate::resistor_currents::resistor_currents_line;
-use crate::signoff::{signoff_line, unanswered_line};
+use crate::signoff::{signoff_line, unanswered_line, unimplemented_line};
 use crate::spec::spec_line;
 use crate::spec_held::spec_held_lines;
 use crate::symmetry::symmetry_lines;
@@ -434,6 +434,14 @@ pub fn as_guideline(hazard: &str, answers: &Signoff, mut line: Line) -> Result<L
     Ok(line)
 }
 
+/// Apply `PdkList`'s title prefix to a voltage row (`"<title>: <part>"`).
+fn titled_voltage_line(mut line: Line, check_title: &str) -> Line {
+    if !check_title.is_empty() && !line.part.is_empty() {
+        line.check = format!("{check_title}: {}", line.part);
+    }
+    line
+}
+
 /// Every place of the table's lines on a process, in the PDK list's order.
 pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String> {
     let reports = &inputs.reports;
@@ -449,10 +457,16 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
         .filter(|entry| matches!(entry.kind, Some(CheckKind::Tool(_))))
         .map(|entry| entry.key.as_str())
         .collect();
-    let mut decked = catalogue::decked(&catalogue);
-    decked.retain(|(hazard, _)| listed_tool_keys.contains(*hazard));
-    let drc_entry = inputs.list.checks.iter().find(|entry| entry.key == "drc");
-    let drc_implemented = drc_entry.is_some_and(|e| matches!(e.kind, Some(CheckKind::Tool(_))));
+    // Keep full catalogue deck ownership through classification so rules owned
+    // by a decked hazard that the PDK's list omits (such as `antenna`) do not
+    // fall back onto `drc`; findings of omitted checks are dropped by simply
+    // emitting no slot for them.
+    let decked = catalogue::decked(&catalogue);
+    let drc_first = inputs
+        .list
+        .checks
+        .first()
+        .is_some_and(|e| e.key == "drc" && matches!(e.kind, Some(CheckKind::Tool(_))));
     let has_drc_tool = inputs.list.checks.iter().any(|entry| {
         matches!(
             &entry.kind,
@@ -466,33 +480,33 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
             let drc = need(&reports.drc, "drc")?;
             // DRC's verdict before the lines, as table.py computes it.
             verdict = drc_verdict(drc, &decked, &inputs.listed, &reports.drc_rules)?;
-            if let Some(entry) = drc_entry
-                && drc_implemented
-            {
-                let mut line = drc_line_with_omissions(
-                    drc,
-                    &decked,
-                    &omissions_from_list(&entry.left_out),
-                    &inputs.listed,
-                    &verdict,
-                )?;
-                if !entry.title.is_empty() {
-                    line.check = entry.title.clone();
-                }
-                if entry.basis.as_known() == Some(CheckBasis::CHECK_BASIS_GUIDELINE) {
-                    line = as_guideline(&entry.key, &inputs.answers, line)?;
-                }
-                found.push(Slot::line(line));
+        }
+        if drc_first && let Some(entry) = inputs.list.checks.first() {
+            let drc = need(&reports.drc, "drc")?;
+            let mut line = drc_line_with_omissions(
+                drc,
+                &decked,
+                &omissions_from_list(&entry.left_out),
+                &inputs.listed,
+                &verdict,
+            )?;
+            if !entry.title.is_empty() {
+                line.check = entry.title.clone();
             }
+            if entry.basis.as_known() == Some(CheckBasis::CHECK_BASIS_GUIDELINE) {
+                line = as_guideline(&entry.key, &inputs.answers, line)?;
+            }
+            found.push(Slot::line(line));
         }
         let lvs = lvs_line(need(&reports.lvs, "lvs")?);
         found.push(Slot::line(lvs));
         let matching = need(&reports.matching, "matching")?;
         let matching_omissions = matching_omissions_from_list(&inputs.list);
-        for line in matching_lines_with_omissions(
+        for line in matching_lines_with_list(
             matching,
             &inputs.answers,
             &matching_omissions,
+            &inputs.list.guideline_matching_rules,
             &inputs.listed,
             block,
         )? {
@@ -516,7 +530,7 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
         if matches!(entry.kind, Some(CheckKind::SpecHeld(_))) {
             continue;
         }
-        if hazard == "drc" && block.layout && drc_implemented {
+        if hazard == "drc" && block.layout && drc_first {
             continue;
         }
         let is_guideline = entry.basis.as_known() == Some(CheckBasis::CHECK_BASIS_GUIDELINE);
@@ -524,53 +538,86 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
         let mut line = match &entry.kind {
             Some(CheckKind::SpecHeld(_)) => continue,
             Some(CheckKind::Unimplemented(unimpl)) => {
-                if hazard == "voltages" && block.layout && reports.voltages.is_some() {
-                    let report = need(&reports.voltages, "voltages")?;
-                    let circuit = reports.circuit.as_ref();
-                    for line in voltages_lines(report, block, &inputs.listed, circuit)? {
-                        let kept = line.result.starts_with("Fails: ");
-                        let rating = if kept { line.rating } else { UNLISTED.into() };
-                        found.push(Slot::line(Line { rating, ..line }));
+                if !answers_by_key.contains_key(hazard) {
+                    if !block.layout && entry.reads_layout {
+                        continue;
                     }
-                    continue;
-                }
-                let mine = if block.layout && has_own_report(hazard, reports) {
-                    own(hazard, block, inputs)?
+                    unimplemented_line(hazard, &entry.title, &unimpl.reason)?
                 } else {
-                    None
-                };
-                unanswered_line(hazard, &unimpl.reason, mine, &inputs.listed, &inputs.pdk)?
+                    if hazard == "voltages" && block.layout && reports.voltages.is_some() {
+                        let report = need(&reports.voltages, "voltages")?;
+                        let circuit = reports.circuit.as_ref();
+                        for line in voltages_lines(report, block, &inputs.listed, circuit)? {
+                            let kept = line.result.starts_with("Fails: ");
+                            let rating = if kept { line.rating } else { UNLISTED.into() };
+                            let mut line =
+                                titled_voltage_line(Line { rating, ..line }, &entry.title);
+                            if is_guideline {
+                                line = as_guideline(hazard, &inputs.answers, line)?;
+                            }
+                            found.push(Slot::line(line));
+                        }
+                        continue;
+                    }
+                    let mine = if block.layout && has_own_report(hazard, reports) {
+                        own(hazard, block, inputs)?
+                    } else {
+                        None
+                    };
+                    unanswered_line(hazard, &unimpl.reason, mine, &inputs.listed, &inputs.pdk)?
+                }
             }
             Some(CheckKind::Tool(_)) if !block.layout => continue,
             Some(CheckKind::Tool(tool)) => {
-                if hazard == "voltages" {
+                if hazard == "drc" {
+                    let drc = need(&reports.drc, "drc")?;
+                    drc_line_with_omissions(
+                        drc,
+                        &decked,
+                        &omissions_from_list(&entry.left_out),
+                        &inputs.listed,
+                        &verdict,
+                    )?
+                } else if hazard == "voltages" {
                     let report = need(&reports.voltages, "voltages")?;
                     let circuit = reports.circuit.as_ref();
                     for line in voltages_lines(report, block, &inputs.listed, circuit)? {
+                        let mut line = titled_voltage_line(line, &entry.title);
+                        if is_guideline {
+                            line = as_guideline(hazard, &inputs.answers, line)?;
+                        }
                         found.push(Slot::line(line));
                     }
                     continue;
-                }
-                match tool.shape.as_known() {
-                    Some(CheckToolShape::CHECK_TOOL_SHAPE_POOL_CHECK) => {
-                        own(hazard, block, inputs)?
-                            .ok_or_else(|| format!("no line of the pool's check {hazard}"))?
-                    }
-                    Some(CheckToolShape::CHECK_TOOL_SHAPE_DRC) => {
-                        let drc = need(&reports.drc, "drc")?;
-                        let answer = answer.ok_or("a deck's hazard without an answer")?;
-                        deck_line(hazard, answer, drc, &decked, &inputs.listed, &verdict)?
-                    }
-                    Some(CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF) => {
-                        if answer.and_then(|a| a.member).is_none() {
-                            unanswered_by_descriptor(hazard)?
-                        } else {
-                            let report = need(&reports.signoff, "signoff")?;
-                            let (source, guideline) = answer.map_or(("", false), source_of);
-                            signoff_line(hazard, source, guideline, report, &inputs.listed, block)?
+                } else {
+                    match tool.shape.as_known() {
+                        Some(CheckToolShape::CHECK_TOOL_SHAPE_POOL_CHECK) => {
+                            own(hazard, block, inputs)?
+                                .ok_or_else(|| format!("no line of the pool's check {hazard}"))?
                         }
+                        Some(CheckToolShape::CHECK_TOOL_SHAPE_DRC) => {
+                            let drc = need(&reports.drc, "drc")?;
+                            let answer = answer.ok_or("a deck's hazard without an answer")?;
+                            deck_line(hazard, answer, drc, &decked, &inputs.listed, &verdict)?
+                        }
+                        Some(CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF) => {
+                            if answer.and_then(|a| a.member).is_none() {
+                                unanswered_by_descriptor(hazard)?
+                            } else {
+                                let report = need(&reports.signoff, "signoff")?;
+                                let (source, guideline) = answer.map_or(("", false), source_of);
+                                signoff_line(
+                                    hazard,
+                                    source,
+                                    guideline,
+                                    report,
+                                    &inputs.listed,
+                                    block,
+                                )?
+                            }
+                        }
+                        _ => return Err(format!("check {hazard} has no tool shape")),
                     }
-                    _ => return Err(format!("check {hazard} has no tool shape")),
                 }
             }
             None => unanswered_by_descriptor(hazard)?,
@@ -598,18 +645,19 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
 
     if block.layout {
         let accepted = inputs.declines.clone()?;
-        if drc_implemented {
-            let drc = need(&reports.drc, "drc")?;
-            let package = package_of(&inputs.answers);
-            if let Some(signoff) = reports.signoff.as_ref()
-                && let Some(scope) = intent_scope(drc, signoff, &package.matched)?
-            {
-                for slot in &mut found {
-                    if let Composed::Listed(line) = &mut slot.composed {
-                        **line = scoped((**line).clone(), &scope);
-                    }
+        let package = package_of(&inputs.answers);
+        if listed_tool_keys.contains("matched_cuts")
+            && let (Some(drc), Some(signoff)) = (reports.drc.as_ref(), reports.signoff.as_ref())
+            && let Some(scope) = intent_scope(drc, signoff, &package.matched)?
+        {
+            for slot in &mut found {
+                if let Composed::Listed(line) = &mut slot.composed {
+                    **line = scoped((**line).clone(), &scope);
                 }
             }
+        }
+        if has_drc_tool {
+            let drc = need(&reports.drc, "drc")?;
             for line in package_guidelines(drc, &accepted, &package, reports.signoff.as_ref())? {
                 found.push(Slot::line(line));
             }

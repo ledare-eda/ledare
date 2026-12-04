@@ -104,9 +104,10 @@ pub fn intent_scope(
 
 /// `line` with the matched cuts' intent scope after its result, where it is
 /// the matched cuts' (`lines`): table.py's `_join` of its result and the
-/// scope, the scope a sentence of its own.
+/// scope, the scope a sentence of its own. Dispatches on `line.key` so a
+/// custom `PdkList` title on `matched_cuts` keeps its intent scope.
 pub fn scoped(mut line: Line, scope: &str) -> Line {
-    if line.check != "Matched cuts" {
+    if line.key != "matched_cuts" {
         return line;
     }
     let result = join(&[line.result.as_str(), scope]);

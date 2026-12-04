@@ -10877,10 +10877,6 @@ _SignoffArgumentsInfo = provider(
 def _execpath(_ctx, file):
     return file.path
 
-# Ledare's invariant check keys, which no PDK list declares and which every
-# process may list exceptions for alongside its own list's entries and pools.
-_INVARIANT_LISTED_CHECKS = ("drops", "matching", "postlayout", "symmetry")
-
 def _signoff_table_arguments_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     path_of = _execpath if ctx.attr.exec_paths else _rlocationpath
@@ -10957,7 +10953,7 @@ def _signoff_table_arguments_impl(ctx):
                 found = target[DefaultInfo].files.to_list()
             args += ["--report=%s|%s" % (check, path_of(ctx, file)) for file in found]
             files += found
-        listed_keys = {key: True for key in _INVARIANT_LISTED_CHECKS}
+        listed_keys = {key: True for key in INVARIANT_CHECKS}
         for entry in pdk_info.checks:
             if entry.kind != "spec_held":
                 listed_keys[entry.key] = True

@@ -454,16 +454,31 @@ fn the_matched_cuts_intent_scope() {
         "Intent scope: matched devices' contacts and first vias, where resistance variation \
          matters to matching; guideline-deck findings outside it: CO.6iii 1"
     );
-    let line = crate::words::single(
-        "Matched cuts",
-        "",
-        crate::words::note("Every matched cut met."),
-        Rating::OK,
-    );
+    let line = Line {
+        key: "matched_cuts".into(),
+        ..crate::words::single(
+            "Matched cuts",
+            "",
+            crate::words::note("Every matched cut met."),
+            Rating::OK,
+        )
+    };
     let with = scoped(line.clone(), &scope);
     assert_eq!(with.result, format!("Every matched cut met. {scope}"));
     assert!(with.joined);
+    // Dispatches by key even when the PDK list customizes the display title.
+    let renamed = Line {
+        check: "Matched device cuts".into(),
+        ..line.clone()
+    };
+    let with_renamed = scoped(renamed, &scope);
+    assert_eq!(with_renamed.check, "Matched device cuts");
+    assert_eq!(
+        with_renamed.result,
+        format!("Every matched cut met. {scope}")
+    );
     let other = Line {
+        key: "redundant_cuts".into(),
         check: "Redundant cuts".into(),
         ..line
     };

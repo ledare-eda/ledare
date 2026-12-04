@@ -73,7 +73,14 @@ fn inputs(variable: &str, list_variable: &str) -> ProcessInputs {
     reports.narrow_poly = Some(Default::default());
     reports.hot_carriers = Some(Default::default());
     reports.diode_bias = Some(Default::default());
-    reports.circuit = Some(Default::default());
+    reports.circuit = Some(circuit_rust_proto::ledare::Package {
+        modules: vec![circuit_rust_proto::ledare::Module {
+            name: "top".to_string(),
+            ..Default::default()
+        }],
+        top: "top".to_string(),
+        ..Default::default()
+    });
     reports.spec = vec![spec_report(Netlist::SCHEMATIC)];
     reports.postlayout = vec![spec_report(Netlist::EXTRACTED)];
     found
@@ -632,12 +639,11 @@ fn a_list_omitting_hazards_drops_their_lines() {
     assert!(without_drc.iter().any(|s| s.key == "spec"));
 }
 
-/// `PdkList` controls check order, titles, unimplemented reasons, and
-/// DRC/matching omissions independently of the catalogue.
+/// `PdkList` controls check order, titles, and DRC/matching omissions
+/// independently of the catalogue.
 #[test]
-fn list_controls_order_title_reason_and_omissions() {
-    use list_rust_proto::ledare::{CheckOmission, InvariantOmissions, UnimplementedCheck};
-    use listing::{Dict, Entry};
+fn list_controls_order_title_and_omissions() {
+    use list_rust_proto::ledare::{CheckOmission, InvariantOmissions};
     use matching_report_rust_proto::ledare::{MatchingGroup, MatchingReport, MatchingRule};
 
     let mut on = inputs("SKY130A_ANSWERS", "SKY130A_LIST");
@@ -697,28 +703,6 @@ fn list_controls_order_title_reason_and_omissions() {
         ..Default::default()
     });
 
-    // Give an unimplemented check a list-specific reason and list an entry for
-    // it so the table surfaces the failing line with that reason.
-    let aging = on
-        .list
-        .checks
-        .iter_mut()
-        .find(|e| e.key == "aging")
-        .expect("aging");
-    aging.kind = Some(CheckKind::Unimplemented(Box::new(UnimplementedCheck {
-        reason: "list-specific aging reason".to_string(),
-        ..Default::default()
-    })));
-    let mut entries = Dict::new();
-    entries.set(
-        "M1",
-        Entry {
-            why: "stub".to_string(),
-            at_most: None,
-        },
-    );
-    on.listed.listed_entries.set("aging", entries);
-
     let found = slots(&block(true, true), &on).expect("slots");
     let pos = |key: &str| {
         found
@@ -744,10 +728,491 @@ fn list_controls_order_title_reason_and_omissions() {
         "{}",
         matching.result
     );
-    let aging_line = found[pos("aging")].listed().expect("listed");
+}
+
+/// Finding 1: omitting a decked hazard (`antenna`) from `PdkList` keeps its
+/// rule ownership through DRC classification so an antenna violation in the
+/// report drops with the omitted check rather than failing the `DRC` row.
+#[test]
+fn omitting_antenna_does_not_fail_drc() {
+    use drc_report_rust_proto::ledare::{DrcDeck, DrcReport, DrcRule};
+
+    let mut on = inputs("SKY130A_ANSWERS", "SKY130A_LIST");
+    on.reports.drc = Some(DrcReport {
+        cell: "toy".to_string(),
+        pdk: "sky130A".to_string(),
+        violations: 1,
+        decks: vec![
+            DrcDeck {
+                kind: catalogue::KLAYOUT_DRC.into(),
+                deck: "sky130A_mr.drc".to_string(),
+                ..Default::default()
+            },
+            DrcDeck {
+                kind: catalogue::OWN.into(),
+                deck: "own.drc".to_string(),
+                violations: 1,
+                rules: vec![DrcRule {
+                    name: ".met1.1".to_string(),
+                    description: "Antenna ratio on met1".to_string(),
+                    violations: 1,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    });
+
+    // With `antenna` listed, DRC is OK and Antenna fails.
+    let with_antenna = slots(&block(true, true), &on).expect("slots with antenna");
+    let drc_with = with_antenna
+        .iter()
+        .find(|s| s.key == "drc")
+        .and_then(Slot::listed)
+        .expect("drc");
+    let ant_with = with_antenna
+        .iter()
+        .find(|s| s.key == "antenna")
+        .and_then(Slot::listed)
+        .expect("antenna");
+    assert_eq!(drc_with.rating.as_known(), Some(Rating::OK));
+    assert_eq!(ant_with.rating.as_known(), Some(Rating::NOT_OK));
+
+    // Removing `antenna` from `PdkList` drops the Antenna row and leaves DRC OK.
+    on.list.checks.retain(|e| e.key != "antenna");
+    let without_antenna = slots(&block(true, true), &on).expect("slots without antenna");
+    assert!(!without_antenna.iter().any(|s| s.key == "antenna"));
+    let drc_without = without_antenna
+        .iter()
+        .find(|s| s.key == "drc")
+        .and_then(Slot::listed)
+        .expect("drc");
+    assert_eq!(drc_without.rating.as_known(), Some(Rating::OK));
+    assert!(drc_without.items.is_empty());
     assert!(
-        aging_line.result.contains("list-specific aging reason"),
+        drc_without.result.starts_with("No violations"),
         "{}",
-        aging_line.result
+        drc_without.result
     );
+}
+
+/// Finding 2: an unimplemented check on `PdkList` with no counterpart in
+/// today's catalogue (such as a PDK declaring `drc` or a custom check
+/// unimplemented) renders a visible `Unsupported` row with the PDK's reason
+/// and passes `gate::consistent`, while unimplemented catalogue hazards stay
+/// `UNLISTED` to keep bundled PDK tables byte-identical.
+#[test]
+fn unimplemented_entry_without_catalogue_counterpart_shows_reason() {
+    use list_rust_proto::ledare::{CheckEntry, UnimplementedCheck};
+    use signoff_table_rust_proto::ledare::signoff::table::SignoffTable;
+
+    let mut on = inputs("SKY130A_ANSWERS", "SKY130A_LIST");
+    on.pdk = "sky130A".to_string();
+    let drc = on
+        .list
+        .checks
+        .iter_mut()
+        .find(|e| e.key == "drc")
+        .expect("drc");
+    drc.kind = Some(CheckKind::Unimplemented(Box::new(UnimplementedCheck {
+        reason: "No foundry DRC deck is configured yet".to_string(),
+        ..Default::default()
+    })));
+    on.list.checks.push(CheckEntry {
+        key: "esd_clamps".to_string(),
+        title: "ESD clamps".to_string(),
+        reads_layout: false,
+        basis: CheckBasis::CHECK_BASIS_RULE.into(),
+        kind: Some(CheckKind::Unimplemented(Box::new(UnimplementedCheck {
+            reason: "Checked at chip pad-ring assembly".to_string(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    // Also drop `antenna` so no DRC tool is listed and no DRC report is needed.
+    on.list.checks.retain(|e| e.key != "antenna");
+    on.reports.drc = None;
+
+    let found = slots(&block(true, true), &on).expect("slots");
+    let drc_line = found
+        .iter()
+        .find(|s| s.key == "drc")
+        .and_then(Slot::listed)
+        .expect("drc row listed");
+    assert_eq!(drc_line.check, "DRC");
+    assert_eq!(drc_line.rating.as_known(), Some(Rating::UNSUPPORTED));
+    assert_eq!(drc_line.result, "No foundry DRC deck is configured yet");
+
+    let esd_line = found
+        .iter()
+        .find(|s| s.key == "esd_clamps")
+        .and_then(Slot::listed)
+        .expect("esd_clamps row listed");
+    assert_eq!(esd_line.check, "ESD clamps");
+    assert_eq!(esd_line.rating.as_known(), Some(Rating::UNSUPPORTED));
+    assert_eq!(esd_line.result, "Checked at chip pad-ring assembly");
+
+    // Catalogue unimplemented hazard (`aging`) remains UNLISTED.
+    let aging_slot = found.iter().find(|s| s.key == "aging").expect("aging slot");
+    assert_eq!(aging_slot.composed, Composed::Unlisted);
+
+    // The composed SignoffTable passes gate::consistent and renders both reasons.
+    let processes = vec![crate::table::process_table("sky130A", &found)];
+    let table = SignoffTable {
+        target: "//blocks/toy:toy_signoff_table".to_string(),
+        block: "//blocks/toy:toy".to_string(),
+        introduction: crate::render::introduction(&processes),
+        processes,
+        ..Default::default()
+    };
+    assert_eq!(crate::gate::consistent(&table), Vec::<String>::new());
+    let md = crate::render::render(&table).expect("render");
+    assert!(
+        md.contains("| DRC: Unsupported | No foundry DRC deck is configured yet |"),
+        "{md}"
+    );
+    assert!(
+        md.contains("| ESD clamps: Unsupported | Checked at chip pad-ring assembly |"),
+        "{md}"
+    );
+
+    // On a block without a layout, `reads_layout: true` unimplemented checks
+    // (`drc`) are skipped while `reads_layout: false` (`esd_clamps`) stays.
+    let unlaid = slots(&block(false, false), &on).expect("slots without layout");
+    assert!(!unlaid.iter().any(|s| s.key == "drc"));
+    assert!(
+        unlaid
+            .iter()
+            .find(|s| s.key == "esd_clamps")
+            .and_then(Slot::listed)
+            .is_some()
+    );
+}
+
+/// Finding 3: omitting only `drc` while retaining `antenna` and `matched_cuts`
+/// keeps published deck-guideline rows (`package_guidelines`) and attaches the
+/// deck's intent-scope explanation to `matched_cuts`.
+#[test]
+fn omitting_drc_retains_deck_guidelines_and_matched_cuts_scope() {
+    use drc_proto::drc::Rule;
+    use drc_report_rust_proto::ledare::DrcReport;
+    use report_rust_proto::ledare::SignoffReport;
+
+    let mut on = inputs("GF180MCUD_ANSWERS", "GF180MCUD_LIST");
+    on.pdk = "gf180mcuD".to_string();
+    on.list.checks.retain(|e| e.key != "drc");
+    on.reports.drc = Some(DrcReport {
+        cell: "toy".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        guidelines: vec![
+            Rule {
+                name: "DFM.2_Metal1".to_string(),
+                guideline: "DFM.2".to_string(),
+                kind: 1.into(),
+                title: "Double via".to_string(),
+                purposes: vec![rules_rust_proto::drc::GuidelinePurpose::manufacturing_yield.into()],
+                ..Default::default()
+            },
+            Rule {
+                name: "CO.6iii_out".to_string(),
+                guideline: "CO.6iii".to_string(),
+                kind: 1.into(),
+                title: "Matched cut enclosure".to_string(),
+                purposes: vec![rules_rust_proto::drc::GuidelinePurpose::matching_variation.into()],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    });
+    on.reports.signoff = Some(SignoffReport {
+        cell: "toy".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        checked: vec!["matched_cuts".to_string()],
+        ..Default::default()
+    });
+
+    let found = slots(&block(true, true), &on).expect("slots");
+    assert!(!found.iter().any(|s| s.key == "drc"));
+    assert!(
+        found
+            .iter()
+            .any(|s| s.family == Family::PACKAGE_GUIDELINE && s.key == "DFM.2"),
+        "expected published deck-guideline row DFM.2 to be retained"
+    );
+    let matched = found
+        .iter()
+        .find(|s| s.key == "matched_cuts")
+        .and_then(Slot::listed)
+        .expect("matched_cuts row");
+    assert!(
+        matched.result.contains("Intent scope: matched devices'"),
+        "{}",
+        matched.result
+    );
+    assert!(matched.result.contains("CO.6iii 0"), "{}", matched.result);
+}
+
+/// Finding 4: `PdkList`'s titles and order apply consistently to `voltages`
+/// rows, renamed `matched_cuts` (preserving intent scope), and moved `drc`.
+#[test]
+fn list_titles_and_order_apply_to_voltages_matched_cuts_and_drc() {
+    use drc_proto::drc::Rule;
+    use drc_report_rust_proto::ledare::DrcReport;
+    use report_rust_proto::ledare::SignoffReport;
+    use signoff_table_rust_proto::ledare::signoff::table::SignoffTable;
+    use voltages_report_rust_proto::ledare::{VoltageFinding, VoltagesReport};
+
+    let mut on = inputs("GF180MCUD_ANSWERS", "GF180MCUD_LIST");
+    on.pdk = "gf180mcuD".to_string();
+
+    // 1. Rename `voltages` and populate a supply finding so a row is listed.
+    on.list
+        .checks
+        .iter_mut()
+        .find(|e| e.key == "voltages")
+        .expect("voltages")
+        .title = "Device voltages".to_string();
+    on.reports.voltages = Some(VoltagesReport {
+        cell: "toy".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        device_count: 1,
+        declared: vec!["midway".to_string()],
+        no_activity: "DC only".to_string(),
+        source: "GF180MCU limits".to_string(),
+        conditions: "tt, 90 °C".to_string(),
+        supply_v: 3.3,
+        states: vec!["midway".to_string()],
+        supplies: vec![VoltageFinding {
+            item: "core: supply".to_string(),
+            sources: vec!["GF180MCU limits".to_string()],
+            volts: 3.3,
+            limit_v: 3.63,
+            ratio: 3.3 / 3.63,
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+
+    // 2. Rename `matched_cuts` and supply a CO.6iii deck guideline output.
+    on.list
+        .checks
+        .iter_mut()
+        .find(|e| e.key == "matched_cuts")
+        .expect("matched_cuts")
+        .title = "Matched device cuts".to_string();
+    on.reports.drc = Some(DrcReport {
+        cell: "toy".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        guidelines: vec![Rule {
+            name: "CO.6iii_out".to_string(),
+            guideline: "CO.6iii".to_string(),
+            kind: 1.into(),
+            title: "Matched cut enclosure".to_string(),
+            purposes: vec![rules_rust_proto::drc::GuidelinePurpose::matching_variation.into()],
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    on.reports.signoff = Some(SignoffReport {
+        cell: "toy".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        checked: vec!["matched_cuts".to_string()],
+        ..Default::default()
+    });
+
+    // 3. Move `drc` after `tap_distance` in `PdkList.checks`.
+    let drc_entry = on.list.checks.remove(
+        on.list
+            .checks
+            .iter()
+            .position(|e| e.key == "drc")
+            .expect("drc"),
+    );
+    let tap_idx = on
+        .list
+        .checks
+        .iter()
+        .position(|e| e.key == "tap_distance")
+        .expect("tap_distance");
+    on.list.checks.insert(tap_idx + 1, drc_entry);
+
+    let found = slots(&block(true, true), &on).expect("slots");
+
+    // Verify `voltages` rows use the custom title and pass `gate::consistent`.
+    let voltage_slots: Vec<&Slot> = found.iter().filter(|s| s.key == "voltages").collect();
+    assert_eq!(voltage_slots.len(), 5);
+    assert!(
+        voltage_slots
+            .iter()
+            .all(|s| s.check.starts_with("Device voltages: ")),
+        "{:?}",
+        voltage_slots.iter().map(|s| &s.check).collect::<Vec<_>>()
+    );
+    let supply = voltage_slots[0].listed().expect("supply row listed");
+    assert_eq!(supply.check, "Device voltages: supply");
+
+    // Verify renamed `matched_cuts` still carries its intent-scope sentence.
+    let matched = found
+        .iter()
+        .find(|s| s.key == "matched_cuts")
+        .and_then(Slot::listed)
+        .expect("matched_cuts");
+    assert_eq!(matched.check, "Matched device cuts");
+    assert!(
+        matched.result.contains("Intent scope: matched devices'"),
+        "{}",
+        matched.result
+    );
+
+    // Verify moved `drc` follows `tap_distance`.
+    let pos = |key: &str| {
+        found
+            .iter()
+            .position(|s| s.key == key)
+            .unwrap_or_else(|| panic!("missing {key}"))
+    };
+    assert!(pos("lvs") < pos("tap_distance"));
+    assert!(pos("tap_distance") < pos("drc"));
+
+    // Whole composed table passes `gate::consistent`.
+    let processes = vec![crate::table::process_table("gf180mcuD", &found)];
+    let table = SignoffTable {
+        target: "//blocks/toy:toy_signoff_table".to_string(),
+        block: "//blocks/toy:toy".to_string(),
+        introduction: crate::render::introduction(&processes),
+        processes,
+        ..Default::default()
+    };
+    assert_eq!(crate::gate::consistent(&table), Vec::<String>::new());
+}
+
+/// Finding 5: `PdkList.guideline_matching_rules` drives whether a matching
+/// rule is classified on `Matching` (Rules) or `Matching guidance`
+/// (Guidelines), independently of `Signoff.matching.guideline_rules`.
+#[test]
+fn list_guideline_matching_rules_drives_matching_split() {
+    use listing::{Dict, Entry};
+    use matching_report_rust_proto::ledare::{MatchingGroup, MatchingReport, MatchingRule};
+    use signoff_table_rust_proto::ledare::signoff::table::SignoffTable;
+
+    // 1. sky130A catalogue has no `matching.guideline_rules`; adding
+    // `"same well"` to `PdkList.guideline_matching_rules` moves `"same well"`
+    // onto `Matching guidance` (`Basis::GUIDELINE`, `Rating::NOT_FOLLOWED`).
+    let mut on = inputs("SKY130A_ANSWERS", "SKY130A_LIST");
+    on.pdk = "sky130A".to_string();
+    on.answers
+        .matching
+        .get_or_insert_default()
+        .sizes
+        .get_or_insert_default()
+        .guideline = false;
+    on.list.guideline_matching_rules = vec!["same well".to_string()];
+    on.reports.matching = Some(MatchingReport {
+        cell: "toy".to_string(),
+        pdk: "sky130A".to_string(),
+        groups: vec![MatchingGroup {
+            name: "M1/M2".to_string(),
+            members: vec!["M1".to_string(), "M2".to_string()],
+            level: "precise".to_string(),
+            rules: vec![
+                MatchingRule {
+                    rule: "dummies".to_string(),
+                    passed: true,
+                    ..Default::default()
+                },
+                MatchingRule {
+                    rule: "same well".to_string(),
+                    passed: false,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    let mut entries = Dict::new();
+    entries.set(
+        "M1/M2: same well",
+        Entry {
+            why: "split wells by design".to_string(),
+            at_most: None,
+        },
+    );
+    on.listed.listed_entries.set("matching", entries);
+
+    let found = slots(&block(true, true), &on).expect("slots");
+    let rule_line = found
+        .iter()
+        .find(|s| s.key == "matching")
+        .and_then(Slot::listed)
+        .expect("matching");
+    let guide_line = found
+        .iter()
+        .find(|s| s.key == "matching_guidance")
+        .and_then(Slot::listed)
+        .expect("matching_guidance");
+    assert_eq!(rule_line.basis.as_known(), Some(Basis::RULE));
+    assert_eq!(rule_line.rating.as_known(), Some(Rating::OK));
+    assert_eq!(guide_line.check, "Matching guidance");
+    assert_eq!(guide_line.basis.as_known(), Some(Basis::GUIDELINE));
+    assert_eq!(guide_line.rating.as_known(), Some(Rating::NOT_FOLLOWED));
+
+    let processes = vec![crate::table::process_table("sky130A", &found)];
+    let table = SignoffTable {
+        target: "//blocks/toy:toy_signoff_table".to_string(),
+        block: "//blocks/toy:toy".to_string(),
+        introduction: crate::render::introduction(&processes),
+        processes,
+        ..Default::default()
+    };
+    assert_eq!(crate::gate::consistent(&table), Vec::<String>::new());
+
+    // 2. gf180mcuD catalogue lists `"same well"` in `matching.guideline_rules`;
+    // clearing `PdkList.guideline_matching_rules` (and non-minimum size /
+    // matching guideline omissions) keeps `"same well"` on `Matching` (Rules).
+    let mut gf = inputs("GF180MCUD_ANSWERS", "GF180MCUD_LIST");
+    gf.pdk = "gf180mcuD".to_string();
+    gf.list.guideline_matching_rules.clear();
+    gf.list.invariant_left_out.clear();
+    gf.answers
+        .matching
+        .get_or_insert_default()
+        .sizes
+        .get_or_insert_default()
+        .guideline = false;
+    gf.reports.matching = Some(MatchingReport {
+        cell: "toy".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        groups: vec![MatchingGroup {
+            name: "M1/M2".to_string(),
+            members: vec!["M1".to_string(), "M2".to_string()],
+            level: "precise".to_string(),
+            rules: vec![MatchingRule {
+                rule: "same well".to_string(),
+                passed: false,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    let mut gf_entries = Dict::new();
+    gf_entries.set(
+        "M1/M2: same well",
+        Entry {
+            why: "rule violation accepted".to_string(),
+            at_most: None,
+        },
+    );
+    gf.listed.listed_entries.set("matching", gf_entries);
+    let gf_found = slots(&block(true, true), &gf).expect("gf slots");
+    assert!(!gf_found.iter().any(|s| s.key == "matching_guidance"));
+    let gf_rule = gf_found
+        .iter()
+        .find(|s| s.key == "matching")
+        .and_then(Slot::listed)
+        .expect("gf matching");
+    assert_eq!(gf_rule.basis.as_known(), Some(Basis::RULE));
+    assert_eq!(gf_rule.rating.as_known(), Some(Rating::NOT_OK));
 }

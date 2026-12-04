@@ -1422,7 +1422,11 @@ fn evidence_of(by: &CheckedBy) -> String {
 /// (`left_out_problems`).
 pub fn inconsistent(line: &Line) -> Vec<String> {
     let mut found = Vec::new();
-    if line.check != format!("Voltages: {}", line.part) {
+    if line
+        .check
+        .strip_suffix(&format!(": {}", line.part))
+        .is_none_or(|prefix| prefix.is_empty())
+    {
         found.push("its check isn't its part's".to_string());
     }
     if !line.by.starts_with(&evidence_of(&line.checked_by)) {

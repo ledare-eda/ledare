@@ -722,24 +722,38 @@ pub fn matching_lines(
     listed: &Listed,
     block: &Block,
 ) -> Result<Vec<Line>, String> {
-    matching_lines_with_omissions(report, answers, &answers.left_out.matching, listed, block)
+    let guideline_rules: Vec<String> = answers
+        .matching
+        .guideline_rules
+        .iter()
+        .map(|entry| entry.name.clone())
+        .collect();
+    matching_lines_with_list(
+        report,
+        answers,
+        &answers.left_out.matching,
+        &guideline_rules,
+        listed,
+        block,
+    )
 }
 
-/// The matching test's lines, taking the PDK's matching omissions directly
-/// (from `PdkList`).
-pub fn matching_lines_with_omissions(
+/// The matching test's lines, taking the PDK's matching omissions and
+/// guideline rule classification directly from `PdkList`.
+pub fn matching_lines_with_list(
     report: &MatchingReport,
     answers: &Signoff,
     omissions: &[Omission],
+    guideline_rules: &[String],
     listed: &Listed,
     block: &Block,
 ) -> Result<Vec<Line>, String> {
     let omissions = matching_left_out_with(omissions, answers, &report.estimated);
     let sizes = &answers.matching.sizes;
     let mut guide_rules: Vec<&str> = Vec::new();
-    for entry in &answers.matching.guideline_rules {
-        if !guide_rules.contains(&entry.name.as_str()) {
-            guide_rules.push(&entry.name);
+    for rule in guideline_rules {
+        if !guide_rules.contains(&rule.as_str()) {
+            guide_rules.push(rule.as_str());
         }
     }
     if sizes.guideline && !guide_rules.contains(&SIZE_RULE) {
@@ -797,6 +811,7 @@ pub fn matching_lines_with_omissions(
         .matching
         .guideline_rules
         .iter()
+        .filter(|entry| guide_rules.contains(&entry.name.as_str()))
         .map(|entry| entry.source.as_str())
         .collect();
     if sizes.guideline && !sizes.source.is_empty() {
@@ -805,10 +820,10 @@ pub fn matching_lines_with_omissions(
     sources.sort();
     sources.dedup();
     let basis = and(&sources);
-    let check = if guide_rules.len() > 1 {
-        "Matching guidance"
-    } else {
+    let check = if guide_rules.as_slice() == [SIZE_RULE] {
         "Matched pair size"
+    } else {
+        "Matching guidance"
     };
     let mut sentences = guide_line.sentences.clone();
     sentences.push(note(SCOPE));
