@@ -4578,85 +4578,86 @@ corners joined the cuts past the metal between them: at the preamplifier's `vss`
 landing on gf180mcuD, where two via1s and two via2s alternate corner to corner
 on an `m2` pad, the pad read under 1e-12 mA per µm where it carries 0.16 of its
 limit. Each compact array of cuts, no longer than the widest conductor that it
-joins is wide, is one resistor whose cuts share its current, and each other cut,
-as a finger's row of contacts, its own; cuts are held to their limit per cut.
-Diffusion, taps and poly join nothing, as no DC current flows through a gate: a
-contact on one is a node of its own, where its share of what enters the shape's
-region (touching shapes of its net, diffusion and taps together) enters, by its
-cuts; the poly checks alone mesh poly, in networks of their own ("The current in
-a layout's poly is held to the PDK's figure per µm of a run's width, ...").
-Current enters at each MOSFET finger's source and drain, the device's shared
-equally by its fingers (fingers.py), and at each resistor strip's heads; a
-resistor that draws current where the cell has none of its strips fails, as a
-strip that no resistor has does. What enters a region that no contact joins to
-metal, as series devices share, adds up to nothing at each state, within 0.1 %
-of the sum of the sizes of the devices' currents into it at that state, and so
-does what enters a piece of a net's metal that no pin leads out of, or the test
-fails: a numerical check that the simulated currents balance (`KCL_TOLERANCE`),
-not a design limit, which tolerates what the floor leaves out ("A capacitor's
-current enters its plates where they face each other, ..."). What enters a net
-is taken by region, each region's share at the nodes of its contacts or plates
-(`Feeds`), not as a vector over every node for each state. A sparse LU
-factorization of each piece of a net's network, with an exit at 0 V, one for its
-DC states and its activities alike, by `//ledare/signoff/sparse` ("Resistances
-between terminals come from a sparse factorization of the net's network."),
-gives its nodes' potentials, from which a sparse readout gives each cut's and
-cross-section's current, not every face's, at the descriptor's typical, high and
-low resistances, the worst kept, as loops split a current by the ratios that the
-process varies (the folded cascode's supplies;
-proposals/done/electromigration.md, "What it would find today"); with the
-current leaving at each pin alone, at its middle and at either end of its shape,
-as far in as half its width, and at every pin joined at its middle, as a parent
-may join a strap anywhere and needn't join every pin. Each is a point, the cells
-that hold it joined, not every cell under the pin, which would short a strap
-that a pin covers, and a pin whose middle or ends aren't over its net's metal
-fails. A net without a pin draws what it is fed. A later state, set or exit
-names the worst only where its current is larger beyond rounding, so that in a
-tree the typical set is named. A cell that places others is measured flat
-(below). *Rejected:* one grid for a net's metal on a layer, as before (every
-shape's edges crossed every piece, so that a child's figures moved with where
-its siblings stood: check_tests.rs' oriented child's `vss` `m2`, 0.0148 mA per
-µm alone, read 0.0144 to 0.0152 level with its sibling); a cut over every cell
-that it overlaps, on the metal's edges alone, as before (the currents that it
-hid, above; the authored double tail's `outn` `m1` on sky130A moved by 12.6 % at
-a halving); a cut's conductance shared by the cells under it by their areas,
-through a node of its own or between the cells below and above that overlap
-under it, as a contact's resistance spreads over its area (a pin's end over a
-cut is then a point in the metal, which the cut's cells no longer join: the
-voltage divider's `vin` `m1` on gf180mcuD, whose pin covers a resistor's head's
-contacts, moved by 49.9 % at a halving); half the least width as the bound (on
-one grid for a layer, halved again, the folded cascode's `vss` `m1` still moved
-by 1.7 %); each rectangle whole, as a chain of resistors along its longer side,
-as the proposal's probe built them (overlapping shapes become parallel wires and
-halve the current: the Miller OTA's `vdd` track, a strip drawn over two pads,
-read 0.99 of its limit where it carries 1.98); a shape cut where one as wide or
-wider covers it across (it misses offset overlaps, which neither covers across);
-the union split into slabs along a fixed axis (orientation-dependent: horizontal
-and vertical slabs differed by 17.5 % on the power switch's `vdd` `m1`, whose
-1.5 µm rail vertical slabs chop between the straps that cross it, and 11.4 % on
-the Miller OTA's `x` `m1`, where they leave a 0.23 µm slab beside two 15 nm
-slivers of an offset shape); the axis chosen per connected region (a region with
-wide wires both ways is chopped one way); cutting under wider shapes and then
-splitting what still overlaps (two special rules for two failure modes); the
-current density at a point (at a wire's inside corner it peaks higher the finer
-the mesh, which the limits don't mean); refusing two raw shapes that overlap
-narrowly at a corner, as the check did before (pairwise checks ignore a third
-shape of the same net that covers one of them or fills the corner — in
-hierarchical cells a parent's via landing pad on a child's wider pin column
-collided with a child's via enclosure rectangle wholly buried inside the pin
-column — and refusing on the merged union still rejects DRC-clean corner
-overlaps and staggered opposite-side pads on a narrower rail even where their
-current is well within limits); a wire as the shapes that a cross-section
-crosses (a rail that stubs join read as many, the Miller OTA's `vdd` `m1` as
-21); Kirchhoff's law over a tree alone (the folded cascode's supplies have
-loops); Magic's `extresist` (its resistors have no widths, and it merges them);
-a poly shape as one node joining its contacts, as the probe made it (it could
-short two pieces of metal through a gate at 0 Ω); every face's current for every
-state, and what enters at each state as a vector over every node (the current
-DAC's check took 59 s and 1107 MB on sky130A, against 22 s and 431 MB);
-superposition over exits, one factorization for a piece at a set of resistances
-(exact where an exit is one node, not as plain where every pin is joined;
-factoring is 7 % of the folded cascode's time).
+joins is wide, is one resistor whose cuts share its current (and may be meshed
+as its bounding-box footprint on a wire layer when all four soundness guards
+below pass), and each other cut, as a finger's row of contacts, its own; cuts
+are held to their limit per cut. Diffusion, taps and poly join nothing, as no DC
+current flows through a gate: a contact on one is a node of its own, where its
+share of what enters the shape's region (touching shapes of its net, diffusion
+and taps together) enters, by its cuts; the poly checks alone mesh poly, in
+networks of their own ("The current in a layout's poly is held to the PDK's
+figure per µm of a run's width, ..."). Current enters at each MOSFET finger's
+source and drain, the device's shared equally by its fingers (fingers.py), and
+at each resistor strip's heads; a resistor that draws current where the cell has
+none of its strips fails, as a strip that no resistor has does. What enters a
+region that no contact joins to metal, as series devices share, adds up to
+nothing at each state, within 0.1 % of the sum of the sizes of the devices'
+currents into it at that state, and so does what enters a piece of a net's metal
+that no pin leads out of, or the test fails: a numerical check that the
+simulated currents balance (`KCL_TOLERANCE`), not a design limit, which
+tolerates what the floor leaves out ("A capacitor's current enters its plates
+where they face each other, ..."). What enters a net is taken by region, each
+region's share at the nodes of its contacts or plates (`Feeds`), not as a vector
+over every node for each state. A sparse LU factorization of each piece of a
+net's network, with an exit at 0 V, one for its DC states and its activities
+alike, by `//ledare/signoff/sparse` ("Resistances between terminals come from a
+sparse factorization of the net's network."), gives its nodes' potentials, from
+which a sparse readout gives each cut's and cross-section's current, not every
+face's, at the descriptor's typical, high and low resistances, the worst kept,
+as loops split a current by the ratios that the process varies (the folded
+cascode's supplies; proposals/done/electromigration.md, "What it would find
+today"); with the current leaving at each pin alone, at its middle and at either
+end of its shape, as far in as half its width, and at every pin joined at its
+middle, as a parent may join a strap anywhere and needn't join every pin. Each
+is a point, the cells that hold it joined, not every cell under the pin, which
+would short a strap that a pin covers, and a pin whose middle or ends aren't
+over its net's metal fails. A net without a pin draws what it is fed. A later
+state, set or exit names the worst only where its current is larger beyond
+rounding, so that in a tree the typical set is named. A cell that places others
+is measured flat (below). *Rejected:* one grid for a net's metal on a layer, as
+before (every shape's edges crossed every piece, so that a child's figures moved
+with where its siblings stood: check_tests.rs' oriented child's `vss` `m2`,
+0.0148 mA per µm alone, read 0.0144 to 0.0152 level with its sibling); a cut
+over every cell that it overlaps, on the metal's edges alone, as before (the
+currents that it hid, above; the authored double tail's `outn` `m1` on sky130A
+moved by 12.6 % at a halving); a cut's conductance shared by the cells under it
+by their areas, through a node of its own or between the cells below and above
+that overlap under it, as a contact's resistance spreads over its area (a pin's
+end over a cut is then a point in the metal, which the cut's cells no longer
+join: the voltage divider's `vin` `m1` on gf180mcuD, whose pin covers a
+resistor's head's contacts, moved by 49.9 % at a halving); half the least width
+as the bound (on one grid for a layer, halved again, the folded cascode's `vss`
+`m1` still moved by 1.7 %); each rectangle whole, as a chain of resistors along
+its longer side, as the proposal's probe built them (overlapping shapes become
+parallel wires and halve the current: the Miller OTA's `vdd` track, a strip
+drawn over two pads, read 0.99 of its limit where it carries 1.98); a shape cut
+where one as wide or wider covers it across (it misses offset overlaps, which
+neither covers across); the union split into slabs along a fixed axis
+(orientation-dependent: horizontal and vertical slabs differed by 17.5 % on the
+power switch's `vdd` `m1`, whose 1.5 µm rail vertical slabs chop between the
+straps that cross it, and 11.4 % on the Miller OTA's `x` `m1`, where they leave
+a 0.23 µm slab beside two 15 nm slivers of an offset shape); the axis chosen per
+connected region (a region with wide wires both ways is chopped one way);
+cutting under wider shapes and then splitting what still overlaps (two special
+rules for two failure modes); the current density at a point (at a wire's inside
+corner it peaks higher the finer the mesh, which the limits don't mean);
+refusing two raw shapes that overlap narrowly at a corner, as the check did
+before (pairwise checks ignore a third shape of the same net that covers one of
+them or fills the corner — in hierarchical cells a parent's via landing pad on a
+child's wider pin column collided with a child's via enclosure rectangle wholly
+buried inside the pin column — and refusing on the merged union still rejects
+DRC-clean corner overlaps and staggered opposite-side pads on a narrower rail
+even where their current is well within limits); a wire as the shapes that a
+cross-section crosses (a rail that stubs join read as many, the Miller OTA's
+`vdd` `m1` as 21); Kirchhoff's law over a tree alone (the folded cascode's
+supplies have loops); Magic's `extresist` (its resistors have no widths, and it
+merges them); a poly shape as one node joining its contacts, as the probe made
+it (it could short two pieces of metal through a gate at 0 Ω); every face's
+current for every state, and what enters at each state as a vector over every
+node (the current DAC's check took 59 s and 1107 MB on sky130A, against 22 s and
+431 MB); superposition over exits, one factorization for a piece at a set of
+resistances (exact where an exit is one node, not as plain where every pin is
+joined; factoring is 7 % of the folded cascode's time).
 
 **Streaming electromigration and poly checks measure nets one at a time with
 per-net storage budgets and cell-wide work guards, while collecting APIs retain
@@ -4739,6 +4740,104 @@ overwrite `most` before a later `NaN`); skipping unattached regions in `no_pin`
 (drops broadcast-length errors on unattached regions); and tiling `response` by
 `regions * 8` alone without counting `figures_over`'s `2 * FIGURES * n_act`
 per-row output buffers (under-bounds memory on high-activity low-region nets).
+
+**Compact cut arrays are planned before meshing and replaced by their
+bounding-box footprint on each wire layer where four exact soundness guards
+hold, keeping `Cut.shapes` and `Builder::cuts()` order unchanged.** Before
+meshing any wire layer, `Builder::plan_cuts` runs the exact `by_layer` grouping,
+`checked_grown` clustering, and `Builder::compact` split once in
+`Builder::new_with_budget` and records `Vec<PlannedCutArray>` in exact
+`Builder::cuts()` order (`cut_layer`, `below_layer`, `above_layer`,
+`below_region`, `shapes`, `bound`, `gap`), keeping raw projected cut obstacles
+(`joining_indices(L)`, including unattached raw cuts and cuts attached to a
+different `below_layer`) distinct from attached arrays. For each candidate
+compact array `A` (`A.shapes.len() >= 2`, bounding box `B = A.bound`) attached
+to a wire layer `L` (checked independently on `A.below_layer` when it is a wire
+layer and on `A.above_layer`), `Builder::mesh_layer` replaces `A.shapes` with
+`[B]` in the mesh grid and joins `under(L, &B)` in `Builder::side_planned` only
+when all four exact soundness guards pass (`footprint.rs`), while preserving
+`Cut.shapes = A.shapes` so cut counts, resistance division, EM cut limits,
+midpoints, and `Drawn::holder` attribution remain unchanged:
+
+- *Guard 1 (exact `u128` piece-union containment):* clips every piece shape on
+  `L` overlapping `B` to `B`, rejects if `B` touches more than one connected
+  piece, and verifies `exact_union_area_u128 == B.wide_area()` via an
+  `O(p log p)` segment-tree sweep-line in `u128` (no `i64` overflow).
+- *Guard 2 (symmetric disjointness):* indexes every non-candidate raw projected
+  cut in `joining_indices(L)` (singletons, unattached raw cuts, and cuts
+  attached to a different `below_layer`) together with every candidate compact
+  array's bounding box `B'` on `L` in a static 2D `RectBvh`, and rejects
+  `(A, L)` if `B` strictly overlaps any obstacle not owned by `A` (rejecting
+  overlapping candidates symmetrically regardless of array order and keeping
+  staggered corner-to-corner landings such as `preamp_gf180mcuD`'s `vss` `m2`
+  unshorted).
+- *Guard 3 (closed `f64` pin-exit exclusion, `< 2^52 nm` exactness, and
+  bidirectional combined final-mesh terminal-partition equality):* rejects
+  `(A, L)` if any coordinate of `B` or `A.shapes` reaches `>= 2^52 nm`
+  (`FOOTPRINT_F64_LIMIT`) or any pin exit on `(net, L)` lies in closed `f64` `B`
+  (queried via `PointBvh`); rejects footprinting on piece `P` if any shape of
+  `P`, any unfootprinted cut on `P`, or any pin exit on `P` reaches
+  `>= 2^52 nm`; and, whenever `P` has accepted footprints and at least one pin
+  exit, runs `mesh::prepare_grid` for `M_fp` before `finish_prepared_grid`
+  (before diagonal discovery or `CellBudgets` recording) and verifies exact
+  bidirectional equivalence `Π_fp == Π_raw` over all terminals `T_P` (every pin
+  exit on `P` plus every attached cut array on `P`), computing `Π_raw` on 1D raw
+  grid lines (`mesh::build_1d_grid_lines`) and `O(log p + log q)` local block
+  subdivisions without ever allocating a 2D raw `inside` grid (conservatively
+  falling back to individual cuts on `P` if `MOST_LINES` or any grid check
+  fails, or if `M_fp` exceeds the remaining cell budget, without charging
+  discarded `M_fp` cells to `CellBudgets` or spending `DiagonalBudget`).
+- *Guard 4 (exact `i128`/`u128` `L_∞` distance cover):* grows every cut in
+  `A.shapes` by `±ceil(A.gap / 2)` in `i128`, clips to `B`, and verifies
+  `exact_union_area_u128 == B.wide_area()` so hollow rings and sparse L-shapes
+  are not turned into solid metal bridges.
+
+Measured across all 59 `//blocks/...` layouts (236 reports) against
+`origin/main` (`6de9cc424`):
+
+- *Fresh `size = 0.5` poly mesh-halving baseline* (59 `poly_currents` and 59
+  `narrow_poly` reports, 62 common poly-carrying nets plus `ota_fast_sky130A`
+  `ibias` at `2.35e-9 mA` dropping below the 1 pA floor; 0 verdict flips, 0
+  critical-run count changes): `poly_currents` max `|Δratio|` = `0.0259017`
+  (`resistor_preamp_sky130A` `vdd`/`outn`/`outp`: `0.0374404 -> 0.0633422`,
+  `+69.181%` relative; max relative `mA/µm` on `>= 1e-4 mA/µm` = `69.1813%`,
+  overall `113.2310%` on `ota_gf180mcuD` `ibias`); `narrow_poly` max `|Δratio|`
+  = `0`, max `|Δdrop_mv|` = `0.102577 mV` (`resistor_preamp_sky130A`:
+  `0.414592 -> 0.517168 mV`, `+24.742%` relative, non-critical `< 1 mV`; on
+  critical `>= 1 mV` runs, `voltage_divider*_gf180mcuD`:
+  `1.22279 -> 1.31063 mV`, `+0.0878437 mV`, `+7.184%` relative).
+- *Stage 2 vs `main` (`6de9cc424`):*
+  - Electromigration (59 reports, 2,066 net-layers, 1,913 limited, 475 at
+    `>= 0.1` of limit, 140 changed, 0 verdict flips, 0 structural diffs): max
+    `|Δratio|` overall = `0.000560101` (`miller_ota_gf180mcuD` `vdd` `via2` and
+    `via1`: `0.572955 -> 0.573515`, `+0.0978%` relative), max `|Δratio|` below
+    `0.1` = `3.34026e-6` (`current_dac_sky130A` `vss` `mcon`), max unlimited
+    relative delta = `0.0308%` (`current_dac_sky130A` `vss` `li`), and
+    `preamp_gf180mcuD` `vss` `m2` is bit-for-bit identical (`0.000495168 mA/µm`,
+    ratio `0.000739056`) — well within the `<= 0.015` overall and `<= 2.7%`
+    relative (`>= 0.1`) mesh-halving bounds.
+  - `poly_currents` and `narrow_poly` (59 reports each, 63 poly-carrying nets, 0
+    verdict flips, 0 critical-count diffs, 0 structural diffs): `poly_currents`
+    max `|Δratio|` = `2.29539e-13` (`resistor_preamp_sky130A` `outp`, `0.0000%`
+    relative); `narrow_poly` max `|Δratio|` = `0`, max `|Δdrop_mv|` =
+    `6.93889e-15 mV` (`resistor_preamp_sky130A` `outn`, `0.0000%` relative).
+  - Matching `same_wiring` (59 reports, 92 groups, 12 changed, 0 verdict flips,
+    0 other-rule diffs): max `|Δspread|` = `0.0872674` percentage points
+    (`dac_comparator_sky130A` `XN`/`XP:C0/C1/C2/C3/C4/CD`:
+    `47.3101% -> 47.3974%`; `cdac_sky130A`: `+0.0483 pp`; `cdac_gf180mcuD` and
+    `dac_comparator_gf180mcuD`: `+0.0232 pp`; `folded_cascode_gf180mcuD`
+    `MB1/MB2`: `-0.0146 pp`), well within the `<= 0.5` percentage point bound.
+
+*Rejected:* greedily accepting overlapping footprints in cluster order (depends
+on shape/array order); verifying only one direction of terminal-partition change
+or checking each footprint in isolation (misses multi-array `y`-band grid
+projections and aspect-subdivision splits as well as merges); building a full 2D
+raw `inside` grid during Guard 3(b) (reintroduces the `O(lines_x * lines_y)`
+memory blowup on dense arrays that footprinting exists to avoid); charging a
+rejected `M_fp`'s cells against `CellBudgets` before falling back to `M_raw`
+(falsely triggers memory refusals on pieces that fit under raw meshing); and
+replacing `Cut.shapes` with `[B]` (breaks cut-count resistance division, per-cut
+EM limits, and `Drawn::holder` attribution).
 
 **A switching block's wires are held over the period that each activity's
 transient ends with, through a 0 V source at each terminal of its devices,

@@ -1,0 +1,990 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Stage-2 compact cut-array footprinting before meshing: spatial indexing,
+//! exact `u128` rectilinear union area, and the four soundness guards verifying
+//! that replacing a compact cut array's individual cuts with its bounding-box
+//! footprint on a wire layer preserves piece containment, obstacle
+//! disjointness, `L_∞` distance cover, and the exact terminal equivalence
+//! partition on the piece mesh without allocating a 2D raw `inside` grid.
+
+use std::collections::HashMap;
+use std::ops::Range;
+
+use geometry::Rect;
+
+use crate::Sets;
+use crate::mesh::{self, PreparedGrid};
+
+/// Coordinate threshold (`2^52 nm`) at or beyond which half-integer pin-exit
+/// coordinates can round in `f64`, causing Stage 2 to conservatively decline
+/// footprinting.
+pub(crate) const FOOTPRINT_F64_LIMIT: u64 = 1u64 << 52;
+
+/// A planned cut or compact cut array recorded in exact `Builder::cuts()`
+/// (`by_layer` / cluster / `compact`) order before meshing.
+#[derive(Clone, Debug)]
+pub(crate) struct PlannedCutArray<'a> {
+    pub(crate) cut_layer: &'a str,
+    pub(crate) below_layer: &'a str,
+    pub(crate) above_layer: &'a str,
+    pub(crate) below_region: Option<usize>,
+    pub(crate) shapes: Vec<usize>,
+    pub(crate) bound: Rect,
+    pub(crate) gap: i64,
+    pub(crate) footprinted_below: bool,
+    pub(crate) footprinted_above: bool,
+}
+
+impl<'a> PlannedCutArray<'a> {
+    /// Whether this planned array attaches to wire layer `layer` on its lower
+    /// side (`below_region.is_none() && below_layer == layer`).
+    pub(crate) fn attaches_below(&self, layer: &str) -> bool {
+        self.below_region.is_none() && self.below_layer == layer
+    }
+
+    /// Whether this planned array attaches to wire layer `layer` on its upper
+    /// side (`above_layer == layer`).
+    pub(crate) fn attaches_above(&self, layer: &str) -> bool {
+        self.above_layer == layer
+    }
+
+    /// Whether this planned array attaches to wire layer `layer` on either
+    /// side.
+    pub(crate) fn attaches_to(&self, layer: &str) -> bool {
+        self.attaches_below(layer) || self.attaches_above(layer)
+    }
+
+    /// Marks this planned array as footprinted on wire layer `layer` on every
+    /// attached side matching `layer`.
+    pub(crate) fn mark_footprinted_on(&mut self, layer: &str) {
+        if self.attaches_below(layer) {
+            self.footprinted_below = true;
+        }
+        if self.attaches_above(layer) {
+            self.footprinted_above = true;
+        }
+    }
+}
+
+/// Whether `r` has any coordinate with magnitude `>= 2^52 nm`.
+pub(crate) fn is_near_footprint_f64_limit_rect(r: &Rect) -> bool {
+    r.x0.unsigned_abs() >= FOOTPRINT_F64_LIMIT
+        || r.x1.unsigned_abs() >= FOOTPRINT_F64_LIMIT
+        || r.y0.unsigned_abs() >= FOOTPRINT_F64_LIMIT
+        || r.y1.unsigned_abs() >= FOOTPRINT_F64_LIMIT
+}
+
+/// Whether a pin exit point `(rounded, exact_doubled)` reaches `>= 2^52 nm`
+/// (equivalently `|2 * coord| >= 2^53`) or is non-finite.
+pub(crate) fn is_near_footprint_f64_limit_point(
+    rounded: (f64, f64),
+    exact_doubled: (i128, i128),
+) -> bool {
+    const DOUBLED_LIMIT: u128 = (FOOTPRINT_F64_LIMIT as u128) << 1;
+    let limit_f64 = FOOTPRINT_F64_LIMIT as f64;
+    !rounded.0.is_finite()
+        || !rounded.1.is_finite()
+        || rounded.0.abs() >= limit_f64
+        || rounded.1.abs() >= limit_f64
+        || exact_doubled.0.unsigned_abs() >= DOUBLED_LIMIT
+        || exact_doubled.1.unsigned_abs() >= DOUBLED_LIMIT
+}
+
+/// Whether `closed(r)` in `f64` contains `(px, py)`.
+pub(crate) fn closed_contains_f64(r: &Rect, px: f64, py: f64) -> bool {
+    r.x0 as f64 <= px && px <= r.x1 as f64 && r.y0 as f64 <= py && py <= r.y1 as f64
+}
+
+/// Exact `i64` intersection of two rectangles, returning `None` if they do not
+/// share positive interior area.
+pub(crate) fn rect_intersection(a: &Rect, b: &Rect) -> Option<Rect> {
+    let x0 = a.x0.max(b.x0);
+    let y0 = a.y0.max(b.y0);
+    let x1 = a.x1.min(b.x1);
+    let y1 = a.y1.min(b.y1);
+    (x0 < x1 && y0 < y1).then_some(Rect { x0, y0, x1, y1 })
+}
+
+/// Exact `O(m log m)` rectilinear union area in `u128` via a segment-tree
+/// sweep-line over compressed `x` coordinates. Never overflows `i64` or `u128`
+/// for any collection of rectangles inside any `i64` `Rect` (since total area
+/// is bounded by `(2^64 - 1)^2 < 2^128`).
+pub(crate) fn exact_union_area_u128(rects: &[Rect]) -> u128 {
+    let mut xs: Vec<i64> = Vec::with_capacity(rects.len().saturating_mul(2));
+    let mut non_empty = 0usize;
+    for r in rects {
+        if r.x0 < r.x1 && r.y0 < r.y1 {
+            xs.push(r.x0);
+            xs.push(r.x1);
+            non_empty += 1;
+        }
+    }
+    if non_empty == 0 {
+        return 0;
+    }
+    xs.sort_unstable();
+    xs.dedup();
+    let nx = xs.len().saturating_sub(1);
+    if nx == 0 {
+        return 0;
+    }
+
+    let mut events: Vec<(i64, i32, usize, usize)> = Vec::with_capacity(non_empty.saturating_mul(2));
+    for r in rects {
+        if r.x0 >= r.x1 || r.y0 >= r.y1 {
+            continue;
+        }
+        let i0 = xs.binary_search(&r.x0).expect("x0 in xs");
+        let i1 = xs.binary_search(&r.x1).expect("x1 in xs");
+        events.push((r.y0, 1, i0, i1));
+        events.push((r.y1, -1, i0, i1));
+    }
+    events.sort_unstable_by_key(|e| e.0);
+
+    let tree_len = nx.saturating_mul(4).max(4);
+    let mut count = vec![0u32; tree_len];
+    let mut covered = vec![0u128; tree_len];
+
+    #[allow(clippy::too_many_arguments)]
+    fn update(
+        node: usize,
+        l: usize,
+        r: usize,
+        ql: usize,
+        qr: usize,
+        delta: i32,
+        xs: &[i64],
+        count: &mut [u32],
+        covered: &mut [u128],
+    ) {
+        if ql <= l && r <= qr {
+            if delta > 0 {
+                count[node] += 1;
+            } else {
+                count[node] -= 1;
+            }
+        } else {
+            let mid = l + (r - l) / 2;
+            if ql < mid {
+                update(node * 2, l, mid, ql, qr, delta, xs, count, covered);
+            }
+            if qr > mid {
+                update(node * 2 + 1, mid, r, ql, qr, delta, xs, count, covered);
+            }
+        }
+        covered[node] = if count[node] > 0 {
+            (i128::from(xs[r]) - i128::from(xs[l])) as u128
+        } else if r - l == 1 {
+            0
+        } else {
+            covered[node * 2] + covered[node * 2 + 1]
+        };
+    }
+
+    let mut area = 0u128;
+    let mut prev_y = events[0].0;
+    let mut idx = 0usize;
+    while idx < events.len() {
+        let y = events[idx].0;
+        if y > prev_y && covered[1] > 0 {
+            let dy = (i128::from(y) - i128::from(prev_y)) as u128;
+            area += dy * covered[1];
+        }
+        while idx < events.len() && events[idx].0 == y {
+            let (_, delta, i0, i1) = events[idx];
+            update(1, 0, nx, i0, i1, delta, &xs, &mut count, &mut covered);
+            idx += 1;
+        }
+        prev_y = y;
+    }
+    area
+}
+
+/// Compact static 2D BVH over exact `i64` rectangles (`(Rect, usize)`), using
+/// `i128` midpoints to avoid overflow and explicit heap stacks in queries so
+/// queries never recurse.
+pub(crate) struct RectBvh {
+    nodes: Vec<RectBvhNode>,
+}
+
+enum BvhKind {
+    Leaf(usize),
+    Branch { left: usize, right: usize },
+}
+
+struct RectBvhNode {
+    bbox: Rect,
+    kind: BvhKind,
+}
+
+impl RectBvh {
+    pub(crate) fn build(mut items: Vec<(Rect, usize)>) -> Self {
+        let mut nodes = Vec::with_capacity(items.len().saturating_mul(2));
+        if !items.is_empty() {
+            Self::build_slice(&mut items, &mut nodes, 0);
+        }
+        Self { nodes }
+    }
+
+    fn build_slice(
+        items: &mut [(Rect, usize)],
+        nodes: &mut Vec<RectBvhNode>,
+        depth: usize,
+    ) -> usize {
+        if items.len() == 1 {
+            let idx = nodes.len();
+            nodes.push(RectBvhNode {
+                bbox: items[0].0,
+                kind: BvhKind::Leaf(items[0].1),
+            });
+            return idx;
+        }
+        let mut bbox = items[0].0;
+        for &(r, _) in &items[1..] {
+            bbox = bbox.union(&r);
+        }
+        let split_x = depth.is_multiple_of(2);
+        let mid = items.len() / 2;
+        items.select_nth_unstable_by(mid, |a, b| {
+            let ka = if split_x {
+                i128::from(a.0.x0) + i128::from(a.0.x1)
+            } else {
+                i128::from(a.0.y0) + i128::from(a.0.y1)
+            };
+            let kb = if split_x {
+                i128::from(b.0.x0) + i128::from(b.0.x1)
+            } else {
+                i128::from(b.0.y0) + i128::from(b.0.y1)
+            };
+            ka.cmp(&kb)
+        });
+        let idx = nodes.len();
+        nodes.push(RectBvhNode {
+            bbox,
+            kind: BvhKind::Branch { left: 0, right: 0 },
+        });
+        let (l, r) = items.split_at_mut(mid);
+        let left = Self::build_slice(l, nodes, depth + 1);
+        let right = Self::build_slice(r, nodes, depth + 1);
+        nodes[idx].kind = BvhKind::Branch { left, right };
+        idx
+    }
+
+    /// Visits every stored `(rect, item)` with strict interior overlap against
+    /// `query` (`rect.overlaps(query)`), stopping early if `visit` returns
+    /// `false`.
+    pub(crate) fn for_each_overlapping(
+        &self,
+        query: &Rect,
+        mut visit: impl FnMut(Rect, usize) -> bool,
+    ) {
+        if self.nodes.is_empty() {
+            return;
+        }
+        let mut stack = Vec::with_capacity(64);
+        stack.push(0usize);
+        while let Some(idx) = stack.pop() {
+            let node = &self.nodes[idx];
+            if !node.bbox.overlaps(query) {
+                continue;
+            }
+            match node.kind {
+                BvhKind::Leaf(item) => {
+                    if !visit(node.bbox, item) {
+                        return;
+                    }
+                }
+                BvhKind::Branch { left, right } => {
+                    stack.push(right);
+                    stack.push(left);
+                }
+            }
+        }
+    }
+
+    /// Returns `true` if any stored `(rect, item)` strictly overlaps `query`
+    /// and satisfies `pred`.
+    pub(crate) fn any_overlapping(
+        &self,
+        query: &Rect,
+        mut pred: impl FnMut(Rect, usize) -> bool,
+    ) -> bool {
+        let mut found = false;
+        self.for_each_overlapping(query, |r, item| {
+            if pred(r, item) {
+                found = true;
+                false
+            } else {
+                true
+            }
+        });
+        found
+    }
+
+    /// Returns `true` if any stored `(rect, item)` contains `(px, py)` in
+    /// closed `f64` coordinates (`closed_contains_f64`) and satisfies `pred`.
+    pub(crate) fn any_closed_contains_f64(
+        &self,
+        px: f64,
+        py: f64,
+        mut pred: impl FnMut(Rect, usize) -> bool,
+    ) -> bool {
+        if self.nodes.is_empty() {
+            return false;
+        }
+        let mut stack = Vec::with_capacity(64);
+        stack.push(0usize);
+        while let Some(idx) = stack.pop() {
+            let node = &self.nodes[idx];
+            if !closed_contains_f64(&node.bbox, px, py) {
+                continue;
+            }
+            match node.kind {
+                BvhKind::Leaf(item) => {
+                    if pred(node.bbox, item) {
+                        return true;
+                    }
+                }
+                BvhKind::Branch { left, right } => {
+                    stack.push(right);
+                    stack.push(left);
+                }
+            }
+        }
+        false
+    }
+}
+
+/// Compact static 2D BVH over `f64` pin-exit points `(px, py)` for `O(log P)`
+/// closed-box exclusion (Guard 3(a)) and per-piece pin collection.
+pub(crate) struct PointBvh {
+    nodes: Vec<PointBvhNode>,
+}
+
+struct PointBvhNode {
+    bbox: [f64; 4],
+    kind: BvhKind,
+}
+
+impl PointBvh {
+    pub(crate) fn build(points: &[(f64, f64)]) -> Self {
+        let mut items: Vec<((f64, f64), usize)> = points
+            .iter()
+            .copied()
+            .enumerate()
+            .map(|(i, pt)| (pt, i))
+            .collect();
+        let mut nodes = Vec::with_capacity(items.len().saturating_mul(2));
+        if !items.is_empty() {
+            Self::build_slice(&mut items, &mut nodes, 0);
+        }
+        Self { nodes }
+    }
+
+    fn build_slice(
+        items: &mut [((f64, f64), usize)],
+        nodes: &mut Vec<PointBvhNode>,
+        depth: usize,
+    ) -> usize {
+        if items.len() == 1 {
+            let (px, py) = items[0].0;
+            let idx = nodes.len();
+            nodes.push(PointBvhNode {
+                bbox: [px, py, px, py],
+                kind: BvhKind::Leaf(items[0].1),
+            });
+            return idx;
+        }
+        let mut bbox = [items[0].0.0, items[0].0.1, items[0].0.0, items[0].0.1];
+        for &((px, py), _) in &items[1..] {
+            bbox[0] = bbox[0].min(px);
+            bbox[1] = bbox[1].min(py);
+            bbox[2] = bbox[2].max(px);
+            bbox[3] = bbox[3].max(py);
+        }
+        let split_x = depth.is_multiple_of(2);
+        let mid = items.len() / 2;
+        items.select_nth_unstable_by(mid, |a, b| {
+            let ka = if split_x { a.0.0 } else { a.0.1 };
+            let kb = if split_x { b.0.0 } else { b.0.1 };
+            ka.total_cmp(&kb)
+        });
+        let idx = nodes.len();
+        nodes.push(PointBvhNode {
+            bbox,
+            kind: BvhKind::Branch { left: 0, right: 0 },
+        });
+        let (l, r) = items.split_at_mut(mid);
+        let left = Self::build_slice(l, nodes, depth + 1);
+        let right = Self::build_slice(r, nodes, depth + 1);
+        nodes[idx].kind = BvhKind::Branch { left, right };
+        idx
+    }
+
+    fn touches(a: &[f64; 4], b: &[f64; 4]) -> bool {
+        a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3]
+    }
+
+    /// Returns `true` if any stored point lies in closed `f64` box
+    /// `[x0, y0, x1, y1]`.
+    pub(crate) fn any_in_closed_box(&self, query: &[f64; 4]) -> bool {
+        if self.nodes.is_empty() {
+            return false;
+        }
+        let mut stack = Vec::with_capacity(64);
+        stack.push(0usize);
+        while let Some(idx) = stack.pop() {
+            let node = &self.nodes[idx];
+            if !Self::touches(&node.bbox, query) {
+                continue;
+            }
+            match node.kind {
+                BvhKind::Leaf(_) => return true,
+                BvhKind::Branch { left, right } => {
+                    stack.push(right);
+                    stack.push(left);
+                }
+            }
+        }
+        false
+    }
+
+    /// Collects all item indices whose point lies in closed `f64` box
+    /// `[x0, y0, x1, y1]`.
+    pub(crate) fn collect_in_closed_box(&self, query: &[f64; 4], out: &mut Vec<usize>) {
+        if self.nodes.is_empty() {
+            return;
+        }
+        let mut stack = Vec::with_capacity(64);
+        stack.push(0usize);
+        while let Some(idx) = stack.pop() {
+            let node = &self.nodes[idx];
+            if !Self::touches(&node.bbox, query) {
+                continue;
+            }
+            match node.kind {
+                BvhKind::Leaf(item) => out.push(item),
+                BvhKind::Branch { left, right } => {
+                    stack.push(right);
+                    stack.push(left);
+                }
+            }
+        }
+    }
+}
+
+/// Guard 1 (Exact `u128` piece-union containment): returns `Some(piece_idx)` iff
+/// `bound` lies wholly inside the exact rectilinear union of a single connected
+/// metal piece `piece_idx` on the layer (never bridging across empty space, a
+/// notch, a hole, or a second piece).
+pub(crate) fn guard1_single_piece_containment(
+    bound: Rect,
+    layer_shape_bvh: &RectBvh,
+    shape_to_piece: &[usize],
+) -> Option<usize> {
+    let mut target_piece: Option<usize> = None;
+    let mut multi_piece = false;
+    let mut whole_single_shape = false;
+    let mut clipped: Vec<Rect> = Vec::new();
+    layer_shape_bvh.for_each_overlapping(&bound, |shape_rect, shape_idx| {
+        let piece_idx = shape_to_piece[shape_idx];
+        match target_piece {
+            None => target_piece = Some(piece_idx),
+            Some(prev) if prev != piece_idx => {
+                multi_piece = true;
+                return false;
+            }
+            Some(_) => {}
+        }
+        if shape_rect.contains(&bound) {
+            whole_single_shape = true;
+            return false;
+        }
+        if let Some(inter) = rect_intersection(&shape_rect, &bound) {
+            clipped.push(inter);
+        }
+        true
+    });
+    if multi_piece {
+        return None;
+    }
+    let piece_idx = target_piece?;
+    if whole_single_shape {
+        return Some(piece_idx);
+    }
+    (exact_union_area_u128(&clipped) == bound.wide_area()).then_some(piece_idx)
+}
+
+/// Guard 4 (Exact `i128`/`u128` `L_∞` distance cover): grows each cut rect in
+/// `cut_rects` by `±ceil(gap / 2)` in `i128`, clips to `bound`, and verifies
+/// `exact_union_area_u128 == bound.wide_area()`.
+pub(crate) fn guard4_distance_cover(bound: Rect, cut_rects: &[Rect], gap: i64) -> bool {
+    if gap < 0 || cut_rects.is_empty() {
+        return false;
+    }
+    let r = (i128::from(gap) + 1) / 2;
+    let bx0 = i128::from(bound.x0);
+    let by0 = i128::from(bound.y0);
+    let bx1 = i128::from(bound.x1);
+    let by1 = i128::from(bound.y1);
+    let mut grown = Vec::with_capacity(cut_rects.len());
+    for c in cut_rects {
+        let x0 = (i128::from(c.x0) - r).max(bx0) as i64;
+        let y0 = (i128::from(c.y0) - r).max(by0) as i64;
+        let x1 = (i128::from(c.x1) + r).min(bx1) as i64;
+        let y1 = (i128::from(c.y1) + r).min(by1) as i64;
+        if x0 < x1 && y0 < y1 {
+            grown.push(Rect { x0, y0, x1, y1 });
+        }
+    }
+    exact_union_area_u128(&grown) == bound.wide_area()
+}
+
+/// Exact cell edge formula matching `mesh::emit_block_cells_and_internal_faces`.
+#[inline]
+fn sub_edge(base: f64, span: f64, idx: usize, count: usize) -> f64 {
+    base + span * idx as f64 / count as f64
+}
+
+/// Exact range of sub-cell indices `s in 0..count` such that
+/// `sub_edge(base, span, s, count) <= val && val <= sub_edge(base, span, s + 1, count)`.
+fn cell_range_closed(base: f64, span: f64, count: usize, val: f64) -> Range<usize> {
+    let mut lo = 0usize;
+    let mut hi = count;
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if sub_edge(base, span, mid + 1, count) < val {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    let start = lo;
+    let mut end = start;
+    let mut hi = count;
+    while end < hi {
+        let mid = end + (hi - end) / 2;
+        if sub_edge(base, span, mid, count) <= val {
+            end = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    start..end
+}
+
+/// Exact range of sub-cell indices `s in 0..count` such that
+/// `sub_edge(base, span, s, count) < v1 && v0 < sub_edge(base, span, s + 1, count)`.
+fn cell_range_open(base: f64, span: f64, count: usize, v0: f64, v1: f64) -> Range<usize> {
+    let mut lo = 0usize;
+    let mut hi = count;
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if sub_edge(base, span, mid + 1, count) <= v0 {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    let start = lo;
+    let mut end = start;
+    let mut hi = count;
+    while end < hi {
+        let mid = end + (hi - end) / 2;
+        if sub_edge(base, span, mid, count) < v1 {
+            end = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    start..end
+}
+
+/// How block membership (`inside(i, j)`) is queried for `partition_on_grid`:
+/// directly from `PreparedGrid::inside` for `M_fp`, or on-demand via
+/// `RectBvh` (without ever allocating a 2D `inside` grid) for `M_raw`.
+enum InsideLookup<'a> {
+    Prepared(&'a PreparedGrid),
+    PieceBvh {
+        layer_shape_bvh: &'a RectBvh,
+        shape_to_piece: &'a [usize],
+        piece_idx: usize,
+    },
+}
+
+impl InsideLookup<'_> {
+    fn is_inside(&self, i: usize, j: usize, xs: &[f64], ys: &[f64]) -> bool {
+        match *self {
+            Self::Prepared(prepared) => prepared.inside[i * prepared.rows + j],
+            Self::PieceBvh {
+                layer_shape_bvh,
+                shape_to_piece,
+                piece_idx,
+            } => {
+                let (x0, x1) = (xs[i], xs[i + 1]);
+                let (y0, y1) = (ys[j], ys[j + 1]);
+                let query = Rect {
+                    x0: x0.floor() as i64,
+                    y0: y0.floor() as i64,
+                    x1: x1.ceil() as i64,
+                    y1: y1.ceil() as i64,
+                };
+                let columns = xs.len() - 1;
+                let rows = ys.len() - 1;
+                layer_shape_bvh.any_overlapping(&query, |r, si| {
+                    if shape_to_piece[si] != piece_idx {
+                        return false;
+                    }
+                    let i0 = mesh::searchsorted(xs, r.x0 as f64, false);
+                    let i1 = mesh::searchsorted(xs, r.x1 as f64, false).min(columns);
+                    let j0 = mesh::searchsorted(ys, r.y0 as f64, false);
+                    let j1 = mesh::searchsorted(ys, r.y1 as f64, false).min(rows);
+                    i0 <= i && i < i1 && j0 <= j && j < j1
+                })
+            }
+        }
+    }
+
+    fn overlaps_piece(
+        &self,
+        rect: &Rect,
+        layer_shape_bvh: &RectBvh,
+        shape_to_piece: &[usize],
+        piece_idx: usize,
+    ) -> bool {
+        let _ = self;
+        layer_shape_bvh.any_overlapping(rect, |_, si| shape_to_piece[si] == piece_idx)
+    }
+}
+
+/// Computes the canonical terminal equivalence partition over `T_P` (indices
+/// `0..pins.len()` for pin exits, followed by `pins.len()..pins.len() +
+/// attached_cuts.len()` for attached cut arrays) on grid `(xs, ys)` at
+/// `aspect`, without ever allocating a 2D `inside` grid or iterating `p * q`
+/// cells.
+///
+/// Returns `None` if `xs`/`ys` are non-strictly-increasing or any touched
+/// block fails `block_divisions`.
+#[allow(clippy::too_many_arguments)]
+fn partition_on_grid(
+    pins: &[(f64, f64)],
+    attached_cuts: &[Vec<Rect>],
+    xs: &[f64],
+    ys: &[f64],
+    aspect: f64,
+    inside: InsideLookup<'_>,
+    layer_shape_bvh: &RectBvh,
+    shape_to_piece: &[usize],
+    piece_idx: usize,
+) -> Option<Vec<usize>> {
+    if xs.len() < 2
+        || ys.len() < 2
+        || xs.windows(2).any(|p| p[1] <= p[0])
+        || ys.windows(2).any(|p| p[1] <= p[0])
+    {
+        return None;
+    }
+    let num_pins = pins.len();
+    let num_terms = num_pins + attached_cuts.len();
+    let mut uf = Sets::default();
+    for _ in 0..num_terms {
+        uf.add();
+    }
+
+    // Build a single BVH over all attached cut rectangles on this piece,
+    // tagging each cut with its terminal id (`num_pins + array_local_idx`).
+    let mut cut_items: Vec<(Rect, usize)> = Vec::new();
+    for (ai, rects) in attached_cuts.iter().enumerate() {
+        let term = num_pins + ai;
+        for &r in rects {
+            cut_items.push((r, term));
+        }
+    }
+    let cut_bvh = RectBvh::build(cut_items);
+
+    // Case (i): cut-cut merges. Since every cut edge inside the piece span is
+    // an exact grid line of `(xs, ys)` and all coordinates are `< 2^52 nm`, two
+    // cuts share a mesh cell iff their strict intersection overlaps the piece.
+    for (ai, rects) in attached_cuts.iter().enumerate() {
+        let term_a = num_pins + ai;
+        for &ra in rects {
+            cut_bvh.for_each_overlapping(&ra, |rb, term_b| {
+                if term_b > term_a
+                    && uf.find(term_a) != uf.find(term_b)
+                    && let Some(inter) = rect_intersection(&ra, &rb)
+                    && inside.overlaps_piece(&inter, layer_shape_bvh, shape_to_piece, piece_idx)
+                {
+                    uf.union(term_a, term_b);
+                }
+                true
+            });
+        }
+    }
+
+    // Cases (ii) & (iii): group pins by the (at most 4 per pin) `inside` grid
+    // blocks `(i, j)` they touch, then compute exact local `(p, q)` sub-cell
+    // ranges via `O(log p + log q)` binary search.
+    let mut pins_by_block: HashMap<(usize, usize), Vec<usize>> = HashMap::new();
+    for (pi, &(px, py)) in pins.iter().enumerate() {
+        for i in mesh::mesh_ranges(px, px, xs, true) {
+            for j in mesh::mesh_ranges(py, py, ys, true) {
+                if inside.is_inside(i, j, xs, ys) {
+                    pins_by_block.entry((i, j)).or_default().push(pi);
+                }
+            }
+        }
+    }
+
+    for ((i, j), block_pins) in pins_by_block {
+        let (x, y) = (xs[i], ys[j]);
+        let (w, h) = (xs[i + 1] - x, ys[j + 1] - y);
+        let (p, q) = mesh::block_divisions(w, h, aspect)?;
+
+        // Deduplicate identical `(s_lo, s_hi, t_lo, t_hi)` pin boxes in O(B),
+        // unioning duplicates immediately.
+        let mut box_rep: HashMap<(usize, usize, usize, usize), usize> = HashMap::new();
+        let mut dedup_boxes: Vec<((usize, usize, usize, usize), usize)> = Vec::new();
+        let mut max_box_cells = 0usize;
+        for pi in block_pins {
+            let (px, py) = pins[pi];
+            let sr = cell_range_closed(x, w, p, px);
+            let tr = cell_range_closed(y, h, q, py);
+            if sr.is_empty() || tr.is_empty() {
+                continue;
+            }
+            let key = (sr.start, sr.end, tr.start, tr.end);
+            if let Some(&rep) = box_rep.get(&key) {
+                uf.union(rep, pi);
+            } else {
+                box_rep.insert(key, pi);
+                dedup_boxes.push((key, pi));
+                let cells = (sr.end - sr.start).saturating_mul(tr.end - tr.start);
+                max_box_cells = max_box_cells.max(cells);
+            }
+        }
+        if dedup_boxes.is_empty() {
+            continue;
+        }
+
+        // Case (ii): pin-pin merges inside block `(i, j)`.
+        let mut pin_box_bvh: Option<RectBvh> = None;
+        if dedup_boxes.len() > 1 {
+            if max_box_cells <= 16 {
+                let mut cell_owner: HashMap<(usize, usize), usize> = HashMap::new();
+                for &((s0, s1, t0, t1), rep) in &dedup_boxes {
+                    for s in s0..s1 {
+                        for t in t0..t1 {
+                            if let Some(&prev) = cell_owner.get(&(s, t)) {
+                                uf.union(prev, rep);
+                            } else {
+                                cell_owner.insert((s, t), rep);
+                            }
+                        }
+                    }
+                }
+            } else {
+                let items: Vec<(Rect, usize)> = dedup_boxes
+                    .iter()
+                    .map(|&((s0, s1, t0, t1), rep)| {
+                        (Rect::new(s0 as i64, t0 as i64, s1 as i64, t1 as i64), rep)
+                    })
+                    .collect();
+                let bvh = RectBvh::build(items);
+                for &((s0, s1, t0, t1), rep_a) in &dedup_boxes {
+                    let qr = Rect::new(s0 as i64, t0 as i64, s1 as i64, t1 as i64);
+                    bvh.for_each_overlapping(&qr, |_, rep_b| {
+                        if rep_b > rep_a {
+                            uf.union(rep_a, rep_b);
+                        }
+                        true
+                    });
+                }
+                pin_box_bvh = Some(bvh);
+            }
+        }
+
+        // Case (iii): pin-cut merges inside block `(i, j)`.
+        let block_query = Rect {
+            x0: x.floor() as i64,
+            y0: y.floor() as i64,
+            x1: xs[i + 1].ceil() as i64,
+            y1: ys[j + 1].ceil() as i64,
+        };
+        let mut full_block_cut_rep: Option<usize> = None;
+        let mut partial_cuts: Vec<(Rect, usize)> = Vec::new();
+        cut_bvh.for_each_overlapping(&block_query, |cut_rect, cut_term| {
+            let (cx0, cy0, cx1, cy1) = (
+                cut_rect.x0 as f64,
+                cut_rect.y0 as f64,
+                cut_rect.x1 as f64,
+                cut_rect.y1 as f64,
+            );
+            if !(x < cx1 && cx0 < xs[i + 1] && y < cy1 && cy0 < ys[j + 1]) {
+                return true;
+            }
+            let cs = cell_range_open(x, w, p, cx0, cx1);
+            let ct = cell_range_open(y, h, q, cy0, cy1);
+            if cs.is_empty() || ct.is_empty() {
+                return true;
+            }
+            if cs.start == 0 && cs.end == p && ct.start == 0 && ct.end == q {
+                match full_block_cut_rep {
+                    None => full_block_cut_rep = Some(cut_term),
+                    Some(rep) => uf.union(rep, cut_term),
+                }
+            } else {
+                partial_cuts.push((
+                    Rect::new(
+                        cs.start as i64,
+                        ct.start as i64,
+                        cs.end as i64,
+                        ct.end as i64,
+                    ),
+                    cut_term,
+                ));
+            }
+            true
+        });
+
+        if let Some(cut_rep) = full_block_cut_rep {
+            for &(_, pin_rep) in &dedup_boxes {
+                uf.union(cut_rep, pin_rep);
+            }
+        }
+        if !partial_cuts.is_empty() {
+            if dedup_boxes.len() <= 16 {
+                for (cr, cut_term) in partial_cuts {
+                    for &((s0, s1, t0, t1), pin_rep) in &dedup_boxes {
+                        let pr = Rect::new(s0 as i64, t0 as i64, s1 as i64, t1 as i64);
+                        if cr.overlaps(&pr) {
+                            uf.union(cut_term, pin_rep);
+                        }
+                    }
+                }
+            } else {
+                let bvh = pin_box_bvh.get_or_insert_with(|| {
+                    let items: Vec<(Rect, usize)> = dedup_boxes
+                        .iter()
+                        .map(|&((s0, s1, t0, t1), rep)| {
+                            (Rect::new(s0 as i64, t0 as i64, s1 as i64, t1 as i64), rep)
+                        })
+                        .collect();
+                    RectBvh::build(items)
+                });
+                for (cr, cut_term) in partial_cuts {
+                    bvh.for_each_overlapping(&cr, |_, pin_rep| {
+                        uf.union(cut_term, pin_rep);
+                        true
+                    });
+                }
+            }
+        }
+    }
+
+    Some((0..num_terms).map(|t| uf.find(t)).collect())
+}
+
+/// Guard 3(b) (Bidirectional combined final-mesh terminal-partition equality):
+/// verifies `Π_fp == Π_raw` over all terminals `T_P` on piece `piece_idx`
+/// (every pin exit in `pins_p` plus every attached cut array on `piece_idx`).
+///
+/// Computes `Π_fp` from `prepared_fp` and `Π_raw` from 1D raw grid lines
+/// (`mesh::build_1d_grid_lines`) and local block subdivisions around `pins_p`
+/// without allocating a 2D raw `inside` grid. Returns `false` conservatively if
+/// `MOST_LINES` is exceeded or any raw grid / division step fails.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn verify_piece_terminal_partition(
+    piece: &[Rect],
+    pins_p: &[(f64, f64)],
+    attached_fp: &[Vec<Rect>],
+    attached_raw: &[Vec<Rect>],
+    raw_cuts_p: &[Rect],
+    prepared_fp: &PreparedGrid,
+    cell_size: f64,
+    aspect: f64,
+    layer_shape_bvh: &RectBvh,
+    shape_to_piece: &[usize],
+    piece_idx: usize,
+) -> bool {
+    if pins_p.is_empty() {
+        return true;
+    }
+    debug_assert_eq!(attached_fp.len(), attached_raw.len());
+    let Some((xs_raw, ys_raw)) = mesh::build_1d_grid_lines(piece, raw_cuts_p, cell_size) else {
+        return false;
+    };
+    let Some(pi_fp) = partition_on_grid(
+        pins_p,
+        attached_fp,
+        &prepared_fp.xs,
+        &prepared_fp.ys,
+        aspect,
+        InsideLookup::Prepared(prepared_fp),
+        layer_shape_bvh,
+        shape_to_piece,
+        piece_idx,
+    ) else {
+        return false;
+    };
+    let Some(pi_raw) = partition_on_grid(
+        pins_p,
+        attached_raw,
+        &xs_raw,
+        &ys_raw,
+        aspect,
+        InsideLookup::PieceBvh {
+            layer_shape_bvh,
+            shape_to_piece,
+            piece_idx,
+        },
+        layer_shape_bvh,
+        shape_to_piece,
+        piece_idx,
+    ) else {
+        return false;
+    };
+    pi_fp == pi_raw
+}
+
+/// Test-only helper exposing `partition_on_grid` directly on 1D lines so unit
+/// tests can verify 100% parity against a brute-force full `Mesh` oracle.
+#[cfg(test)]
+pub(crate) fn partition_1d_for_test(
+    piece: &[Rect],
+    pins_p: &[(f64, f64)],
+    attached_cuts: &[Vec<Rect>],
+    grid_cuts: &[Rect],
+    cell_size: f64,
+    aspect: f64,
+) -> Option<Vec<usize>> {
+    let (xs, ys) = mesh::build_1d_grid_lines(piece, grid_cuts, cell_size)?;
+    let layer_shape_bvh = RectBvh::build(
+        piece
+            .iter()
+            .copied()
+            .enumerate()
+            .map(|(i, r)| (r, i))
+            .collect(),
+    );
+    let shape_to_piece = vec![0usize; piece.len()];
+    partition_on_grid(
+        pins_p,
+        attached_cuts,
+        &xs,
+        &ys,
+        aspect,
+        InsideLookup::PieceBvh {
+            layer_shape_bvh: &layer_shape_bvh,
+            shape_to_piece: &shape_to_piece,
+            piece_idx: 0,
+        },
+        &layer_shape_bvh,
+        &shape_to_piece,
+        0,
+    )
+}
+
+#[cfg(test)]
+#[path = "footprint_tests.rs"]
+mod tests;

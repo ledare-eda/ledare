@@ -1,0 +1,1282 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+use std::collections::HashMap;
+
+use geometry::Rect;
+
+use super::*;
+use crate::{
+    Builder, Cell, CutRule, DiagonalBudget, Index, LayerSections, MESH_ASPECT, MESH_SIZE,
+    MOST_CELLS, NetworkBudgets, Pin, Raised, Rules, Shape, Stopped, each_network_with_budgets,
+    meshed, networks, regions,
+};
+
+fn rect(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
+    Rect { x0, y0, x1, y1 }
+}
+
+fn shape(layer: &str, r: Rect, net: &str) -> Shape {
+    Shape {
+        layer: layer.into(),
+        rect: r,
+        net: net.into(),
+    }
+}
+
+fn pin(net: &str, layer: &str, r: Rect) -> Pin {
+    Pin {
+        net: net.into(),
+        layer: layer.into(),
+        rect: r,
+    }
+}
+
+fn square_pin_at(net: &str, layer: &str, cx: i64, cy: i64) -> Pin {
+    // A 2x2 square pin has all three exits (middle and both ends) at `(cx, cy)`.
+    pin(net, layer, rect(cx - 1, cy - 1, cx + 1, cy + 1))
+}
+
+fn base_rules(min_width_m1: i64, min_width_m2: i64, via_space: i64) -> Rules {
+    Rules {
+        wires: vec!["m1".into(), "m2".into(), "m3".into()],
+        node_layers: vec!["diff".into(), "tap".into(), "poly".into()],
+        cuts: HashMap::from([
+            (
+                "via1".to_string(),
+                CutRule {
+                    below: vec!["m1".into()],
+                    above: "m2".into(),
+                    space_nm: via_space,
+                    array_space_nm: via_space,
+                },
+            ),
+            (
+                "via2".to_string(),
+                CutRule {
+                    below: vec!["m2".into()],
+                    above: "m3".into(),
+                    space_nm: via_space,
+                    array_space_nm: via_space,
+                },
+            ),
+        ]),
+        min_width_nm: HashMap::from([
+            ("m1".to_string(), min_width_m1),
+            ("m2".to_string(), min_width_m2),
+            ("m3".to_string(), min_width_m2),
+        ]),
+    }
+}
+
+fn build_builder<'a>(
+    cell: &'a Cell,
+    rules: &'a Rules,
+    region_of: &'a HashMap<usize, usize>,
+    implants: &'a Index,
+    size: f64,
+    aspect: f64,
+) -> Builder<'a> {
+    let members: Vec<usize> = (0..cell.shapes.len())
+        .filter(|&k| &*cell.shapes[k].net == "a")
+        .collect();
+    let pins: Vec<&Pin> = cell.pins.iter().filter(|p| &*p.net == "a").collect();
+    let mut cells_left = MOST_CELLS;
+    let mut diag = DiagonalBudget::default();
+    Builder::new(
+        "a",
+        cell,
+        members,
+        region_of,
+        pins,
+        rules,
+        implants,
+        size,
+        aspect,
+        Vec::new(),
+        LayerSections::CurrentDensity(1.0),
+        None,
+        &mut cells_left,
+        &mut diag,
+    )
+    .expect("builder")
+}
+
+/// Brute-force reference terminal partition computed directly from a full
+/// materialized `Mesh` via `Mesh::at` and `Mesh::over`.
+fn brute_force_mesh_partition(
+    mesh: &mesh::Mesh,
+    pins: &[(f64, f64)],
+    attached_cuts: &[Vec<Rect>],
+) -> Vec<usize> {
+    let num_pins = pins.len();
+    let num_terms = num_pins + attached_cuts.len();
+    let mut uf = Sets::default();
+    for _ in 0..num_terms {
+        uf.add();
+    }
+    let mut cell_owner: HashMap<usize, usize> = HashMap::new();
+    for (pi, &(px, py)) in pins.iter().enumerate() {
+        for cell_idx in mesh.at(px, py) {
+            if let Some(&prev) = cell_owner.get(&cell_idx) {
+                uf.union(prev, pi);
+            } else {
+                cell_owner.insert(cell_idx, pi);
+            }
+        }
+    }
+    for (ai, rects) in attached_cuts.iter().enumerate() {
+        let term = num_pins + ai;
+        for r in rects {
+            for cell_idx in mesh.over(r) {
+                if let Some(&prev) = cell_owner.get(&cell_idx) {
+                    uf.union(prev, term);
+                } else {
+                    cell_owner.insert(cell_idx, term);
+                }
+            }
+        }
+    }
+    (0..num_terms).map(|t| uf.find(t)).collect()
+}
+
+/// Filled 4x4 grid is accepted as a single footprint on both `m1` and `m2`,
+/// reducing grid lines and cell counts while keeping `Cut.shapes` (all 16 cuts),
+/// midpoint, and resistance-sharing count unchanged.
+#[test]
+fn filled_grid_is_footprinted_and_preserves_cut_shapes() {
+    let mut shapes = vec![
+        shape("m1", rect(0, 0, 10_000, 10_000), "a"),
+        shape("m2", rect(0, 0, 10_000, 10_000), "a"),
+    ];
+    let mut via_indices = Vec::new();
+    for ix in 0..4i64 {
+        for iy in 0..4i64 {
+            let x0 = 1000 + ix * 520;
+            let y0 = 1000 + iy * 520;
+            via_indices.push(shapes.len());
+            shapes.push(shape("via1", rect(x0, y0, x0 + 260, y0 + 260), "a"));
+        }
+    }
+    let cell = Cell {
+        shapes,
+        pins: Vec::new(),
+        faces: Vec::new(),
+    };
+    let rules = base_rules(1000, 1000, 260);
+    let region_of = regions(&cell.shapes);
+    let implants = Index::default();
+    let builder = build_builder(&cell, &rules, &region_of, &implants, MESH_SIZE, MESH_ASPECT);
+    assert_eq!(builder.planned_cuts.len(), 1);
+    let planned = &builder.planned_cuts[0];
+    assert_eq!(planned.shapes, via_indices);
+    assert!(planned.footprinted_below, "m1 should accept footprint");
+    assert!(planned.footprinted_above, "m2 should accept footprint");
+    assert_eq!(planned.bound, rect(1000, 1000, 2820, 2820));
+
+    // Compare footprinted cell count against raw 16-cut mesh: strictly fewer cells
+    // and interior via edges (1260, 1520, ...) are absent from xs/ys.
+    let fp_mesh = &builder.meshes["m1"][0].0.mesh;
+    let raw_cuts: Vec<Rect> = via_indices.iter().map(|&k| cell.shapes[k].rect).collect();
+    let raw_mesh = meshed(
+        &[rect(0, 0, 10_000, 10_000)],
+        1000.0,
+        3.0,
+        &raw_cuts,
+        MOST_CELLS,
+    )
+    .expect("raw mesh");
+    assert!(
+        fp_mesh.cells.len() < raw_mesh.cells.len(),
+        "fp cells {} should be < raw cells {}",
+        fp_mesh.cells.len(),
+        raw_mesh.cells.len()
+    );
+    assert!(!fp_mesh.xs.contains(&1260.0));
+    assert!(!fp_mesh.xs.contains(&1520.0));
+
+    let nets = networks(&cell, &rules, MESH_SIZE, MESH_ASPECT, None).expect("networks");
+    assert_eq!(nets.len(), 1);
+    assert_eq!(nets[0].cuts.len(), 1);
+    assert_eq!(nets[0].cuts[0].shapes, via_indices);
+    assert_eq!(
+        (nets[0].cuts[0].x_nm, nets[0].cuts[0].y_nm),
+        (1910.0, 1910.0)
+    );
+}
+
+/// Guard 4 rejects a 3x3 hollow ring of vias (center via missing) while keeping
+/// it as one compact `Cut` with 8 shapes.
+#[test]
+fn hollow_ring_is_rejected_by_guard4() {
+    let mut shapes = vec![
+        shape("m1", rect(0, 0, 5000, 5000), "a"),
+        shape("m2", rect(0, 0, 5000, 5000), "a"),
+    ];
+    for ix in 0..3i64 {
+        for iy in 0..3i64 {
+            if ix == 1 && iy == 1 {
+                continue;
+            }
+            let x0 = 1000 + ix * 520;
+            let y0 = 1000 + iy * 520;
+            shapes.push(shape("via1", rect(x0, y0, x0 + 260, y0 + 260), "a"));
+        }
+    }
+    let cell = Cell {
+        shapes,
+        pins: Vec::new(),
+        faces: Vec::new(),
+    };
+    let rules = base_rules(1000, 1000, 260);
+    let region_of = regions(&cell.shapes);
+    let implants = Index::default();
+    let builder = build_builder(&cell, &rules, &region_of, &implants, MESH_SIZE, MESH_ASPECT);
+    assert_eq!(builder.planned_cuts.len(), 1);
+    assert_eq!(builder.planned_cuts[0].shapes.len(), 8);
+    assert!(!builder.planned_cuts[0].footprinted_below);
+    assert!(!builder.planned_cuts[0].footprinted_above);
+}
+
+/// L-shaped layouts are rejected: (a) an L-shaped via array inside a square pad
+/// fails Guard 4, and (b) a filled 2x2 array whose bounding box protrudes into
+/// an L-shaped metal's empty cutout fails Guard 1 on that layer while still
+/// footprinting independently on the full square layer above it.
+#[test]
+fn l_shapes_are_rejected_by_guard1_and_guard4() {
+    // (a) L-shaped 3-via cluster inside a full pad: rejected by Guard 4.
+    let l_vias_cell = Cell {
+        shapes: vec![
+            shape("m1", rect(0, 0, 4000, 4000), "a"),
+            shape("m2", rect(0, 0, 4000, 4000), "a"),
+            shape("via1", rect(1000, 1000, 1260, 1260), "a"),
+            shape("via1", rect(1520, 1000, 1780, 1260), "a"),
+            shape("via1", rect(1000, 1520, 1260, 1780), "a"),
+        ],
+        pins: Vec::new(),
+        faces: Vec::new(),
+    };
+    let rules = base_rules(1000, 1000, 260);
+    let region_of = regions(&l_vias_cell.shapes);
+    let implants = Index::default();
+    let b = build_builder(
+        &l_vias_cell,
+        &rules,
+        &region_of,
+        &implants,
+        MESH_SIZE,
+        MESH_ASPECT,
+    );
+    assert_eq!(b.planned_cuts.len(), 1);
+    assert!(!b.planned_cuts[0].footprinted_below);
+    assert!(!b.planned_cuts[0].footprinted_above);
+
+    // (b) L-shaped m1 with a corner cutout inside B (while m2 is full square and
+    // cuts cover B under L_inf growth because gap is generous): m1 fails Guard 1,
+    // while m2 independently passes all four guards!
+    let l_metal_cell = Cell {
+        shapes: vec![
+            // m1 is [0, 3000]^2 minus cutout [1300, 3000] x [1300, 3000]
+            shape("m1", rect(0, 0, 3000, 1300), "a"),
+            shape("m1", rect(0, 1300, 1300, 3000), "a"),
+            shape("m2", rect(0, 0, 3000, 3000), "a"),
+            // 3 vias on the L arms; with gap=500, r=250 covers B=[1000,1500]^2?
+            // Put vias at [1000,1260]^2, [1300,1560]x[1000,1260], [1000,1260]x[1300,1560],
+            // with gap=600 -> r=300 covers B=[1000,1560]^2 completely (Guard 4 passes),
+            // while [1300,1560]x[1300,1560] is empty on m1 (Guard 1 rejects m1, accepts m2!).
+            shape("via1", rect(1000, 1000, 1260, 1260), "a"),
+            shape("via1", rect(1300, 1000, 1560, 1260), "a"),
+            shape("via1", rect(1000, 1300, 1260, 1560), "a"),
+        ],
+        pins: Vec::new(),
+        faces: Vec::new(),
+    };
+    let wide_gap_rules = base_rules(1000, 1000, 600);
+    let region_of2 = regions(&l_metal_cell.shapes);
+    let b2 = build_builder(
+        &l_metal_cell,
+        &wide_gap_rules,
+        &region_of2,
+        &implants,
+        MESH_SIZE,
+        MESH_ASPECT,
+    );
+    assert_eq!(b2.planned_cuts.len(), 1);
+    assert!(
+        !b2.planned_cuts[0].footprinted_below,
+        "m1 notch inside B must fail Guard 1"
+    );
+    assert!(
+        b2.planned_cuts[0].footprinted_above,
+        "m2 full square must independently pass all guards"
+    );
+}
+
+/// Staggered corner-to-corner `via1`/`via2` landing on `m2` (preamplifier `vss`
+/// `m2` style): `via1` and `via2` bounding boxes overlap on `m2` even though
+/// their individual cuts are disjoint, so Guard 2 symmetrically rejects BOTH on
+/// `m2` while `m1` and `m3` stay unaffected (and no zero-ohm short occurs on `m2`).
+#[test]
+fn staggered_via1_via2_corner_landing_is_symmetrically_rejected_by_guard2() {
+    let make_cell = |via2_first: bool| {
+        let mut shapes = vec![
+            shape("m1", rect(0, 0, 2000, 2000), "a"),
+            shape("m2", rect(0, 0, 2000, 2000), "a"),
+            shape("m3", rect(0, 0, 2000, 2000), "a"),
+        ];
+        // Two via1s on the NW-SE diagonal, two via2s on the SW-NE diagonal:
+        // individual cuts are disjoint, but both arrays share B = [400, 1200]^2!
+        let v1 = [
+            shape("via1", rect(400, 940, 660, 1200), "a"),
+            shape("via1", rect(940, 400, 1200, 660), "a"),
+        ];
+        let v2 = [
+            shape("via2", rect(400, 400, 660, 660), "a"),
+            shape("via2", rect(940, 940, 1200, 1200), "a"),
+        ];
+        if via2_first {
+            shapes.extend(v2);
+            shapes.extend(v1);
+        } else {
+            shapes.extend(v1);
+            shapes.extend(v2);
+        }
+        Cell {
+            shapes,
+            pins: Vec::new(),
+            faces: Vec::new(),
+        }
+    };
+    let rules = base_rules(400, 400, 400);
+    let implants = Index::default();
+    for via2_first in [false, true] {
+        let c = make_cell(via2_first);
+        let region_of = regions(&c.shapes);
+        let b = build_builder(&c, &rules, &region_of, &implants, MESH_SIZE, MESH_ASPECT);
+        assert_eq!(b.planned_cuts.len(), 2);
+        for p in &b.planned_cuts {
+            if p.cut_layer == "via1" {
+                assert!(
+                    !p.footprinted_above,
+                    "via1 on m2 must be rejected by Guard 2"
+                );
+            } else {
+                assert!(
+                    !p.footprinted_below,
+                    "via2 on m2 must be rejected by Guard 2"
+                );
+            }
+        }
+        // Verify via1 and via2 are NOT shorted on m2 in the built network!
+        let built = networks(&c, &rules, MESH_SIZE, MESH_ASPECT, None).expect("networks");
+        assert_eq!(built[0].cuts.len(), 2);
+        // Cut 0 is via1 (a[0]=m1, b[0]=m2), Cut 1 is via2 (a[1]=m2, b[1]=m3).
+        assert_ne!(
+            built[0].b[0], built[0].a[1],
+            "staggered via1 and via2 must stay distinct nodes on m2"
+        );
+    }
+}
+
+/// Overlapping candidate footprints `B1` and `B2` on the same layer are
+/// symmetrically rejected regardless of shape/array order — even when both
+/// arrays are filled 2x2 grids that individually pass Guards 1, 3, and 4!
+#[test]
+fn overlapping_candidate_footprints_reject_symmetrically_independent_of_order() {
+    let make_cell = |reverse: bool| {
+        let mut shapes = vec![
+            shape("m1", rect(0, 0, 4000, 4000), "a"),
+            shape("m2", rect(0, 0, 4000, 4000), "a"),
+            shape("m3", rect(0, 0, 4000, 4000), "a"),
+        ];
+        // via1 2x2 at [400, 1200] x [400, 1200] (cuts 260x260, gap=280)
+        let mut v1 = Vec::new();
+        for x in [400, 940] {
+            for y in [400, 940] {
+                v1.push(shape("via1", rect(x, y, x + 260, y + 260), "a"));
+            }
+        }
+        // via2 2x2 shifted into the gap/overlap [670, 1470] x [670, 1470]:
+        // B1 and B2 overlap ([670, 1200]^2), while individual cuts are disjoint!
+        let mut v2 = Vec::new();
+        for x in [670, 1210] {
+            for y in [670, 1210] {
+                v2.push(shape("via2", rect(x, y, x + 260, y + 260), "a"));
+            }
+        }
+        if reverse {
+            shapes.extend(v2);
+            shapes.extend(v1);
+        } else {
+            shapes.extend(v1);
+            shapes.extend(v2);
+        }
+        Cell {
+            shapes,
+            pins: Vec::new(),
+            faces: Vec::new(),
+        }
+    };
+    let rules = base_rules(1000, 1000, 300);
+    let implants = Index::default();
+    for reverse in [false, true] {
+        let c = make_cell(reverse);
+        let region_of = regions(&c.shapes);
+        let b = build_builder(&c, &rules, &region_of, &implants, MESH_SIZE, MESH_ASPECT);
+        assert_eq!(b.planned_cuts.len(), 2);
+        for p in &b.planned_cuts {
+            if p.cut_layer == "via1" {
+                assert!(p.footprinted_below, "via1 on m1 has no conflict");
+                assert!(!p.footprinted_above, "via1 on m2 conflicts with via2 B'");
+            } else {
+                assert!(!p.footprinted_below, "via2 on m2 conflicts with via1 B'");
+                assert!(p.footprinted_above, "via2 on m3 has no conflict");
+            }
+        }
+    }
+}
+
+/// Guard 2 rejects a footprint overlapping an unattached raw cut (a cut missing
+/// metal on the other side, still projected by `joining(L)`) and also rejects
+/// a footprint overlapping a cut attached to a different `below_layer`.
+#[test]
+fn unattached_and_other_below_raw_cut_obstacles_reject_footprint() {
+    // Case A: unattached raw via2 sitting inside via1's B on m2 (no m3 drawn!).
+    let unattached_cell = Cell {
+        shapes: vec![
+            shape("m1", rect(0, 0, 4000, 4000), "a"),
+            shape("m2", rect(0, 0, 4000, 4000), "a"),
+            shape("via1", rect(1000, 1000, 1260, 1260), "a"),
+            shape("via1", rect(1520, 1000, 1780, 1260), "a"),
+            shape("via1", rect(1000, 1520, 1260, 1780), "a"),
+            shape("via1", rect(1520, 1520, 1780, 1780), "a"),
+            // Unattached via2 sitting in the center gap of via1's B on m2:
+            shape("via2", rect(1300, 1300, 1480, 1480), "a"),
+        ],
+        pins: Vec::new(),
+        faces: Vec::new(),
+    };
+    let rules = base_rules(1000, 1000, 260);
+    let region_of = regions(&unattached_cell.shapes);
+    let implants = Index::default();
+    let b = build_builder(
+        &unattached_cell,
+        &rules,
+        &region_of,
+        &implants,
+        MESH_SIZE,
+        MESH_ASPECT,
+    );
+    assert_eq!(b.planned_cuts.len(), 1);
+    assert!(
+        b.planned_cuts[0].footprinted_below,
+        "m1 has no via2 obstacle"
+    );
+    assert!(
+        !b.planned_cuts[0].footprinted_above,
+        "m2 must reject footprint overlapping unattached raw via2"
+    );
+
+    // Case B: a cut whose `below` lists `["m1", "poly"]` attaches to `m1`
+    // (rule order), leaving a raw projected obstacle on `poly` that must reject
+    // a compact array attached to `poly`.
+    let mut multi_below_rules = base_rules(1000, 1000, 260);
+    multi_below_rules.wires = vec!["poly".into(), "m1".into(), "m2".into()];
+    multi_below_rules.node_layers = vec!["diff".into(), "tap".into()];
+    multi_below_rules.min_width_nm.insert("poly".into(), 1000);
+    multi_below_rules.cuts.insert(
+        "contact".into(),
+        CutRule {
+            below: vec!["m1".into(), "poly".into()],
+            above: "m2".into(),
+            space_nm: 260,
+            array_space_nm: 260,
+        },
+    );
+    let other_below_cell = Cell {
+        shapes: vec![
+            shape("poly", rect(0, 0, 4000, 4000), "a"),
+            shape("m2", rect(0, 0, 4000, 4000), "a"),
+            // Compact 2x2 contact array on poly alone (no m1 under it -> below_layer = poly):
+            shape("contact", rect(1000, 1000, 1260, 1260), "a"),
+            shape("contact", rect(1520, 1000, 1780, 1260), "a"),
+            shape("contact", rect(1000, 1520, 1260, 1780), "a"),
+            shape("contact", rect(1520, 1520, 1780, 1780), "a"),
+            // Small m1 island in the center gap + contact overlapping BOTH m1 and poly:
+            // attaches to `m1` (not `poly`), but `joining("poly")` still projects it!
+            shape("m1", rect(1300, 1300, 1480, 1480), "a"),
+            shape("contact", rect(1320, 1320, 1460, 1460), "a"),
+        ],
+        pins: Vec::new(),
+        faces: Vec::new(),
+    };
+    let region_of2 = regions(&other_below_cell.shapes);
+    let b2 = build_builder(
+        &other_below_cell,
+        &multi_below_rules,
+        &region_of2,
+        &implants,
+        MESH_SIZE,
+        MESH_ASPECT,
+    );
+    let poly_array = b2
+        .planned_cuts
+        .iter()
+        .find(|p| p.below_layer == "poly")
+        .expect("poly array");
+    assert_eq!(poly_array.shapes.len(), 4);
+    assert!(
+        !poly_array.footprinted_below,
+        "poly must reject footprint overlapping contact attached to m1"
+    );
+}
+
+/// Guard 3(a) rejects a footprint when a pin exit lies on the closed `f64`
+/// boundary of `B` (edge or corner) or when coordinates reach `>= 2^52 nm`, and
+/// `exact_union_area_u128` handles extreme `i64` coordinates without overflow.
+#[test]
+fn closed_f64_pin_boundary_and_near_f64_limit_reject_footprinting() {
+    // Pin exit strictly on the right boundary edge of B = [1000, 1780]^2: (1780, 1390).
+    let edge_pin_cell = Cell {
+        shapes: vec![
+            shape("m1", rect(0, 0, 4000, 4000), "a"),
+            shape("m2", rect(0, 0, 4000, 4000), "a"),
+            shape("via1", rect(1000, 1000, 1260, 1260), "a"),
+            shape("via1", rect(1520, 1000, 1780, 1260), "a"),
+            shape("via1", rect(1000, 1520, 1260, 1780), "a"),
+            shape("via1", rect(1520, 1520, 1780, 1780), "a"),
+        ],
+        pins: vec![square_pin_at("a", "m1", 1780, 1390)],
+        faces: Vec::new(),
+    };
+    let rules = base_rules(1000, 1000, 260);
+    let region_of = regions(&edge_pin_cell.shapes);
+    let implants = Index::default();
+    let b = build_builder(
+        &edge_pin_cell,
+        &rules,
+        &region_of,
+        &implants,
+        MESH_SIZE,
+        MESH_ASPECT,
+    );
+    assert!(
+        !b.planned_cuts[0].footprinted_below,
+        "pin exit on closed boundary of B must reject m1 footprint"
+    );
+    assert!(
+        b.planned_cuts[0].footprinted_above,
+        "m2 has no pin and must still footprint"
+    );
+
+    // Coordinates at `2^52 nm` (`FOOTPRINT_F64_LIMIT`): rejected on both layers.
+    let base: i64 = 1i64 << 52;
+    let limit_cell = Cell {
+        shapes: vec![
+            shape("m1", rect(base, 0, base + 4000, 4000), "a"),
+            shape("m2", rect(base, 0, base + 4000, 4000), "a"),
+            shape("via1", rect(base + 1000, 1000, base + 1260, 1260), "a"),
+            shape("via1", rect(base + 1520, 1000, base + 1780, 1260), "a"),
+            shape("via1", rect(base + 1000, 1520, base + 1260, 1780), "a"),
+            shape("via1", rect(base + 1520, 1520, base + 1780, 1780), "a"),
+        ],
+        pins: Vec::new(),
+        faces: Vec::new(),
+    };
+    let region_of2 = regions(&limit_cell.shapes);
+    let b2 = build_builder(
+        &limit_cell,
+        &rules,
+        &region_of2,
+        &implants,
+        MESH_SIZE,
+        MESH_ASPECT,
+    );
+    assert!(!b2.planned_cuts[0].footprinted_below);
+    assert!(!b2.planned_cuts[0].footprinted_above);
+
+    // Exact u128 union area and Guard 4 work without overflow even at i64 extremes.
+    let huge = rect(i64::MIN, i64::MIN, i64::MAX, i64::MAX);
+    assert_eq!(exact_union_area_u128(&[huge]), huge.wide_area());
+    let left_half = rect(i64::MIN, i64::MIN, 0, i64::MAX);
+    let right_half = rect(0, i64::MIN, i64::MAX, i64::MAX);
+    assert_eq!(
+        exact_union_area_u128(&[left_half, right_half]),
+        huge.wide_area()
+    );
+    // Widened i128 growth in Guard 4 does not overflow near i64::MIN / i64::MAX.
+    let c0 = rect(i64::MIN, 0, i64::MIN + 100, 100);
+    let c1 = rect(i64::MIN + 200, 0, i64::MIN + 300, 100);
+    let b_ext = c0.union(&c1);
+    assert!(guard4_distance_cover(b_ext, &[c0, c1], 100));
+    assert!(!guard4_distance_cover(b_ext, &[c0, c1], 98));
+}
+
+/// Sol's `(7,7)+(9,10)` pin-partition regression: footprinting `A` merges the
+/// two pin exits into one cell in `M_fp` while `M_raw` keeps them separate, so
+/// Guard 3(b) rejects footprinting on `m1` and preserves the exact `M_raw`
+/// terminal partition.
+#[test]
+fn pin_partition_7_7_and_9_10_rejects_footprinting_on_merge() {
+    let cuts = [
+        rect(0, 0, 1, 7),
+        rect(3, 0, 4, 7),
+        rect(0, 9, 1, 12),
+        rect(3, 9, 4, 12),
+    ];
+    let bound = Rect::bounding(cuts).expect("bound");
+    let piece = [rect(0, 0, 20, 20)];
+    let pins_xy = [(7.0, 7.0), (9.0, 10.0)];
+
+    // Verify M_fp alone WOULD merge (7,7) and (9,10) while M_raw keeps them apart.
+    let m_raw = meshed(&piece, 7.0, 3.0, &cuts, MOST_CELLS).expect("raw mesh");
+    let m_fp = meshed(&piece, 7.0, 3.0, &[bound], MOST_CELLS).expect("fp mesh");
+    let pi_raw = brute_force_mesh_partition(&m_raw, &pins_xy, &[cuts.to_vec()]);
+    let pi_fp = brute_force_mesh_partition(&m_fp, &pins_xy, &[vec![bound]]);
+    assert_ne!(
+        pi_raw[0], pi_raw[1],
+        "M_raw must keep (7,7) and (9,10) separate"
+    );
+    assert_eq!(pi_fp[0], pi_fp[1], "M_fp merges (7,7) and (9,10)");
+
+    let mut shapes = vec![shape("m1", piece[0], "a"), shape("m2", piece[0], "a")];
+    for c in cuts {
+        shapes.push(shape("via1", c, "a"));
+    }
+    let cell = Cell {
+        shapes,
+        pins: vec![
+            square_pin_at("a", "m1", 7, 7),
+            square_pin_at("a", "m1", 9, 10),
+        ],
+        faces: Vec::new(),
+    };
+    let rules = base_rules(7, 7, 2);
+    let region_of = regions(&cell.shapes);
+    let implants = Index::default();
+    let b = build_builder(&cell, &rules, &region_of, &implants, MESH_SIZE, MESH_ASPECT);
+    assert!(
+        !b.planned_cuts[0].footprinted_below,
+        "Guard 3(b) must reject footprinting on m1 for (7,7)+(9,10)"
+    );
+    assert!(
+        b.planned_cuts[0].footprinted_above,
+        "m2 has no pins and still footprints"
+    );
+    let built = networks(&cell, &rules, MESH_SIZE, MESH_ASPECT, None).expect("networks");
+    assert_ne!(
+        built[0].pins[0][0].nodes, built[0].pins[1][0].nodes,
+        "final network must keep (7,7) and (9,10) distinct"
+    );
+}
+
+/// Sol's `(8,7)+(8,13)` pin-partition regression: footprinting `A` merges the
+/// vertically aligned pin exits in `M_fp` while `M_raw` separates them, so
+/// Guard 3(b) rejects footprinting on `m1`.
+#[test]
+fn pin_partition_8_7_and_8_13_rejects_footprinting_on_merge() {
+    let cuts = [
+        rect(0, 6, 1, 9),
+        rect(3, 6, 4, 9),
+        rect(0, 11, 1, 14),
+        rect(3, 11, 4, 14),
+    ];
+    let bound = Rect::bounding(cuts).expect("bound");
+    let piece = [rect(0, 0, 20, 20)];
+    let pins_xy = [(8.0, 7.0), (8.0, 13.0)];
+
+    let m_raw = meshed(&piece, 10.0, 3.0, &cuts, MOST_CELLS).expect("raw mesh");
+    let m_fp = meshed(&piece, 10.0, 3.0, &[bound], MOST_CELLS).expect("fp mesh");
+    let pi_raw = brute_force_mesh_partition(&m_raw, &pins_xy, &[cuts.to_vec()]);
+    let pi_fp = brute_force_mesh_partition(&m_fp, &pins_xy, &[vec![bound]]);
+    assert_ne!(
+        pi_raw[0], pi_raw[1],
+        "M_raw must keep (8,7) and (8,13) separate"
+    );
+    assert_eq!(pi_fp[0], pi_fp[1], "M_fp merges (8,7) and (8,13)");
+
+    let mut shapes = vec![shape("m1", piece[0], "a"), shape("m2", piece[0], "a")];
+    for c in cuts {
+        shapes.push(shape("via1", c, "a"));
+    }
+    let cell = Cell {
+        shapes,
+        pins: vec![
+            square_pin_at("a", "m1", 8, 7),
+            square_pin_at("a", "m1", 8, 13),
+        ],
+        faces: Vec::new(),
+    };
+    let rules = base_rules(10, 10, 2);
+    let region_of = regions(&cell.shapes);
+    let implants = Index::default();
+    let b = build_builder(&cell, &rules, &region_of, &implants, MESH_SIZE, MESH_ASPECT);
+    assert!(!b.planned_cuts[0].footprinted_below);
+    assert!(b.planned_cuts[0].footprinted_above);
+    let built = networks(&cell, &rules, MESH_SIZE, MESH_ASPECT, None).expect("networks");
+    assert_ne!(built[0].pins[0][0].nodes, built[0].pins[1][0].nodes);
+}
+
+/// Sol's `4000x4000` aspect-subdivision MERGE `(1400,2820)+(1600,2820)` and
+/// SPLIT `(1300,2820)+(1350,2820)+(1400,2820)` regressions: Guard 3(b) enforces
+/// bidirectional equality `Π_fp == Π_raw` (zero new merges AND zero splits).
+#[test]
+fn subdivision_merge_and_split_4000x4000_reject_footprinting() {
+    let piece = [rect(0, 0, 4000, 4000)];
+    let array_cuts = [
+        rect(1000, 0, 1450, 450),
+        rect(1550, 0, 2000, 450),
+        rect(1000, 550, 1450, 1000),
+        rect(1550, 550, 2000, 1000),
+    ];
+    let bound = Rect::bounding(array_cuts).expect("bound");
+    // Singleton via creating the narrow `y`-band [2760, 2880] (`h = 120`, `aspect*h = 360`).
+    let band_cut = rect(3500, 2760, 3600, 2880);
+    let mut raw_cuts = array_cuts.to_vec();
+    raw_cuts.push(band_cut);
+    let fp_cuts = vec![bound, band_cut];
+
+    let m_raw = meshed(&piece, 2000.0, 3.0, &raw_cuts, MOST_CELLS).expect("raw");
+    let m_fp = meshed(&piece, 2000.0, 3.0, &fp_cuts, MOST_CELLS).expect("fp");
+
+    // 1. Subdivision-merge: (1400, 2820) + (1600, 2820)
+    let merge_pins = [(1400.0, 2820.0), (1600.0, 2820.0)];
+    let pi_raw_m =
+        brute_force_mesh_partition(&m_raw, &merge_pins, &[array_cuts.to_vec(), vec![band_cut]]);
+    let pi_fp_m = brute_force_mesh_partition(&m_fp, &merge_pins, &[vec![bound], vec![band_cut]]);
+    assert_ne!(
+        pi_raw_m[0], pi_raw_m[1],
+        "M_raw keeps 1400 and 1600 separate"
+    );
+    assert_eq!(
+        pi_fp_m[0], pi_fp_m[1],
+        "M_fp merges 1400 and 1600 via aspect split"
+    );
+
+    // 2. Subdivision-split: (1300, 2820) + (1350, 2820) + (1400, 2820)
+    let split_pins = [(1300.0, 2820.0), (1350.0, 2820.0), (1400.0, 2820.0)];
+    let pi_raw_s =
+        brute_force_mesh_partition(&m_raw, &split_pins, &[array_cuts.to_vec(), vec![band_cut]]);
+    let pi_fp_s = brute_force_mesh_partition(&m_fp, &split_pins, &[vec![bound], vec![band_cut]]);
+    assert_eq!(pi_raw_s[0], pi_raw_s[1], "M_raw merges 1300 and 1350");
+    assert_eq!(pi_raw_s[1], pi_raw_s[2], "M_raw merges 1350 and 1400");
+    assert_ne!(pi_fp_s[0], pi_fp_s[1], "M_fp splits 1300 from 1350/1400");
+
+    let rules = base_rules(2000, 2000, 100);
+    let implants = Index::default();
+
+    let make_cell = |pin_coords: &[(i64, i64)]| {
+        let mut shapes = vec![
+            shape("m1", piece[0], "a"),
+            shape("m2", piece[0], "a"),
+            shape("via1", band_cut, "a"),
+        ];
+        for c in array_cuts {
+            shapes.push(shape("via1", c, "a"));
+        }
+        let pins = pin_coords
+            .iter()
+            .map(|&(x, y)| square_pin_at("a", "m1", x, y))
+            .collect();
+        Cell {
+            shapes,
+            pins,
+            faces: Vec::new(),
+        }
+    };
+
+    // Merge case: rejected on m1, pins remain distinct in Network.
+    let merge_cell = make_cell(&[(1400, 2820), (1600, 2820)]);
+    let reg_m = regions(&merge_cell.shapes);
+    let b_m = build_builder(
+        &merge_cell,
+        &rules,
+        &reg_m,
+        &implants,
+        MESH_SIZE,
+        MESH_ASPECT,
+    );
+    let compact_m = b_m
+        .planned_cuts
+        .iter()
+        .find(|p| p.shapes.len() == 4)
+        .expect("compact array");
+    assert!(!compact_m.footprinted_below, "merge case must reject m1");
+    assert!(compact_m.footprinted_above, "m2 has no pins");
+    let net_m = networks(&merge_cell, &rules, MESH_SIZE, MESH_ASPECT, None).expect("merge net");
+    assert_ne!(net_m[0].pins[0][0].nodes, net_m[0].pins[1][0].nodes);
+
+    // Split case: rejected on m1, all 3 pins stay merged in Network as in M_raw.
+    let split_cell = make_cell(&[(1300, 2820), (1350, 2820), (1400, 2820)]);
+    let reg_s = regions(&split_cell.shapes);
+    let b_s = build_builder(
+        &split_cell,
+        &rules,
+        &reg_s,
+        &implants,
+        MESH_SIZE,
+        MESH_ASPECT,
+    );
+    let compact_s = b_s
+        .planned_cuts
+        .iter()
+        .find(|p| p.shapes.len() == 4)
+        .expect("compact array");
+    assert!(!compact_s.footprinted_below, "split case must reject m1");
+    assert!(compact_s.footprinted_above, "m2 has no pins");
+    let net_s = networks(&split_cell, &rules, MESH_SIZE, MESH_ASPECT, None).expect("split net");
+    assert_eq!(net_s[0].pins[0][0].nodes, net_s[0].pins[1][0].nodes);
+    assert_eq!(net_s[0].pins[1][0].nodes, net_s[0].pins[2][0].nodes);
+}
+
+/// Multi-array `y`-band projection: two disjoint 2x2 arrays in different `y`
+/// bands share interior `x` edges (`1450`, `1550`). Footprinting either array
+/// alone would leave those `x` lines intact, so ONLY the combined `M_fp`
+/// check catches that footprinting both simultaneously merges `(1400, 2820)`
+/// and `(1600, 2820)`.
+#[test]
+fn multi_array_y_band_projection_is_caught_by_combined_check() {
+    let piece = [rect(0, 0, 4000, 4000)];
+    let a1 = [
+        rect(1000, 0, 1450, 250),
+        rect(1550, 0, 2000, 250),
+        rect(1000, 350, 1450, 600),
+        rect(1550, 350, 2000, 600),
+    ];
+    let a2 = [
+        rect(1000, 1200, 1450, 1450),
+        rect(1550, 1200, 2000, 1450),
+        rect(1000, 1550, 1450, 1800),
+        rect(1550, 1550, 2000, 1800),
+    ];
+    let b1 = Rect::bounding(a1).expect("b1");
+    let b2 = Rect::bounding(a2).expect("b2");
+    let band_cut = rect(3500, 2760, 3600, 2880);
+    let pins_xy = [(1400.0, 2820.0), (1600.0, 2820.0)];
+
+    // Verify footprinting ONLY a1 (keeping a2 raw) keeps pins separate!
+    let mut only_a1_fp = vec![b1, band_cut];
+    only_a1_fp.extend_from_slice(&a2);
+    let m_only_a1 = meshed(&piece, 2000.0, 3.0, &only_a1_fp, MOST_CELLS).expect("only a1");
+    let pi_only_a1 = brute_force_mesh_partition(
+        &m_only_a1,
+        &pins_xy,
+        &[vec![b1], a2.to_vec(), vec![band_cut]],
+    );
+    assert_ne!(
+        pi_only_a1[0], pi_only_a1[1],
+        "footprinting a1 alone preserves separation"
+    );
+
+    // Verify footprinting BOTH a1 and a2 merges the pins!
+    let both_fp = vec![b1, b2, band_cut];
+    let m_both = meshed(&piece, 2000.0, 3.0, &both_fp, MOST_CELLS).expect("both");
+    let pi_both =
+        brute_force_mesh_partition(&m_both, &pins_xy, &[vec![b1], vec![b2], vec![band_cut]]);
+    assert_eq!(pi_both[0], pi_both[1], "combined footprinting merges pins");
+
+    // End-to-end: Builder must reject footprinting BOTH on m1 (and preserve separation).
+    let mut shapes = vec![
+        shape("m1", piece[0], "a"),
+        shape("m2", piece[0], "a"),
+        shape("via1", band_cut, "a"),
+    ];
+    for c in a1.into_iter().chain(a2) {
+        shapes.push(shape("via1", c, "a"));
+    }
+    let cell = Cell {
+        shapes,
+        pins: vec![
+            square_pin_at("a", "m1", 1400, 2820),
+            square_pin_at("a", "m1", 1600, 2820),
+        ],
+        faces: Vec::new(),
+    };
+    let rules = base_rules(2000, 2000, 100);
+    let region_of = regions(&cell.shapes);
+    let implants = Index::default();
+    let builder = build_builder(&cell, &rules, &region_of, &implants, MESH_SIZE, MESH_ASPECT);
+    let compact: Vec<_> = builder
+        .planned_cuts
+        .iter()
+        .filter(|p| p.shapes.len() == 4)
+        .collect();
+    assert_eq!(compact.len(), 2);
+    assert!(
+        compact.iter().all(|p| !p.footprinted_below),
+        "combined Guard 3(b) must reject both arrays on m1"
+    );
+    assert!(
+        compact.iter().all(|p| p.footprinted_above),
+        "m2 has no pins and footprints both arrays"
+    );
+    let built = networks(&cell, &rules, MESH_SIZE, MESH_ASPECT, None).expect("networks");
+    assert_ne!(built[0].pins[0][0].nodes, built[0].pins[1][0].nodes);
+}
+
+/// Brute-force `M_raw` oracle parity test for `partition_1d_for_test` across
+/// randomized and adversarial pieces (pins on grid lines, pins on aspect-split
+/// cell boundaries, pins on cut boundaries, overhanging cuts, overlapping cuts
+/// inside a notch, unattached raw cut obstacles, multi-shape L/C pieces,
+/// extreme `2^51 nm` plateau sub-cells, and `MOST_LINES` conservative fallback).
+#[test]
+fn local_1d_partition_matches_brute_force_mesh_oracle_and_handles_most_lines() {
+    // 1. Adversarial fixtures
+    let c_shape = vec![
+        rect(0, 0, 1000, 300),
+        rect(0, 300, 300, 700),
+        rect(0, 700, 1000, 1000),
+    ];
+    // Two cuts overhanging into the C-notch [300, 1000] x [300, 700] and
+    // overlapping ONLY inside the empty notch (must NOT merge!).
+    let notch_c1 = rect(200, 250, 600, 550);
+    let notch_c2 = rect(450, 450, 800, 750);
+    let extra_c3 = rect(50, 50, 250, 250);
+    let grid_cuts = vec![notch_c1, notch_c2, extra_c3];
+    let attached = vec![vec![notch_c1], vec![notch_c2], vec![extra_c3]];
+    let pins = vec![
+        (50.0, 150.0),   // on cut boundary of extra_c3 -> merges with extra_c3!
+        (250.0, 250.0),  // on corner of extra_c3 AND notch_c1!
+        (1000.0, 150.0), // on right boundary of piece
+        (150.0, 500.0),  // interior of left vertical arm
+    ];
+    let oracle_mesh = meshed(&c_shape, 400.0, 3.0, &grid_cuts, MOST_CELLS).expect("c_shape mesh");
+    let expected = brute_force_mesh_partition(&oracle_mesh, &pins, &attached);
+    let actual = partition_1d_for_test(&c_shape, &pins, &attached, &grid_cuts, 400.0, 3.0)
+        .expect("1d partition");
+    assert_eq!(actual, expected, "C-shape notch & boundary oracle parity");
+
+    // 2. Deterministic pseudo-random sweep (60 varied layouts, sizes, aspects)
+    let mut seed: u64 = 0x5EED_C0DE_1234_5678;
+    let mut next_u64 = || -> u64 {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed
+    };
+    let mut next_range =
+        |lo: i64, hi: i64| -> i64 { lo + (next_u64() % (hi - lo + 1) as u64) as i64 };
+    for case in 0..60usize {
+        // Connected L/T/cross piece of 1..=3 overlapping rects.
+        let mut piece = vec![rect(0, 0, next_range(400, 1200), next_range(400, 1200))];
+        if case % 2 == 0 {
+            piece.push(rect(
+                next_range(0, 300),
+                next_range(0, 300),
+                next_range(500, 1400),
+                next_range(500, 1400),
+            ));
+        }
+        if case % 3 == 0 {
+            piece.push(rect(
+                next_range(200, 500),
+                0,
+                next_range(600, 1500),
+                next_range(200, 400),
+            ));
+        }
+        let bound = Rect::bounding(piece.iter().copied()).expect("bound");
+        let num_arrays = next_range(1, 4) as usize;
+        let mut attached: Vec<Vec<Rect>> = Vec::new();
+        let mut grid_cuts: Vec<Rect> = Vec::new();
+        for _ in 0..num_arrays {
+            let n_cuts = next_range(1, 3) as usize;
+            let mut arr = Vec::new();
+            for _ in 0..n_cuts {
+                let x0 = next_range(bound.x0 - 50, bound.x1 - 50);
+                let y0 = next_range(bound.y0 - 50, bound.y1 - 50);
+                let w = next_range(40, 250);
+                let h = next_range(40, 250);
+                let r = rect(x0, y0, x0 + w, y0 + h);
+                arr.push(r);
+                grid_cuts.push(r);
+            }
+            attached.push(arr);
+        }
+        // Add an unattached raw cut obstacle (in grid_cuts, NOT in attached).
+        grid_cuts.push(rect(
+            next_range(bound.x0, bound.x1 - 50),
+            next_range(bound.y0, bound.y1 - 50),
+            bound.x1,
+            bound.y1,
+        ));
+        let num_pins = next_range(2, 9) as usize;
+        let mut pins: Vec<(f64, f64)> = Vec::new();
+        for _ in 0..num_pins {
+            let px = next_range(bound.x0 * 2, bound.x1 * 2) as f64 / 2.0;
+            let py = next_range(bound.y0 * 2, bound.y1 * 2) as f64 / 2.0;
+            if piece.iter().any(|r| closed_contains_f64(r, px, py)) {
+                pins.push((px, py));
+            }
+        }
+        if pins.is_empty() {
+            pins.push((bound.x0 as f64 + 10.0, bound.y0 as f64 + 10.0));
+        }
+        let size = [100.0, 250.0, 500.0, 1000.0][case % 4];
+        let aspect = [1.5, 2.0, 3.0][case % 3];
+        let m = mesh::meshed_with_sections(&piece, size, aspect, &grid_cuts, MOST_CELLS, false)
+            .expect("rand mesh");
+        let expected = brute_force_mesh_partition(&m, &pins, &attached);
+        let actual = partition_1d_for_test(&piece, &pins, &attached, &grid_cuts, size, aspect)
+            .expect("rand 1d partition");
+        assert_eq!(
+            actual, expected,
+            "randomized oracle mismatch on case {case}"
+        );
+    }
+
+    // 3. `2^51 nm` plateau sub-cell test (where `sub_edge` rounds multiple sub-cells
+    // onto the same float -> exercises the `max_box_cells > 16` RectBvh branch!).
+    let hi: i64 = 1i64 << 51;
+    let plateau_sq = [rect(hi, 0, hi + 1, 1)];
+    let plateau_pins = [
+        (hi as f64, 0.5),
+        (hi as f64 + 0.5, 0.5),
+        (hi as f64 + 1.0, 0.5),
+        (hi as f64, 0.5), // duplicate pin box
+    ];
+    let plateau_m = meshed(&plateau_sq, 100.0, 0.01, &[], MOST_CELLS).expect("plateau mesh");
+    let expected_p = brute_force_mesh_partition(&plateau_m, &plateau_pins, &[]);
+    let actual_p = partition_1d_for_test(&plateau_sq, &plateau_pins, &[], &[], 100.0, 0.01)
+        .expect("plateau 1d partition");
+    assert_eq!(
+        actual_p, expected_p,
+        "2^51 nm plateau sub-cell oracle parity"
+    );
+
+    // 4. `MOST_LINES` conservative fallback: `build_1d_grid_lines` returns `None`
+    // cleanly without allocating when `MOST_LINES` would be exceeded.
+    assert!(
+        partition_1d_for_test(
+            &[rect(0, 0, 1 << 30, 10)],
+            &[(5.0, 5.0)],
+            &[],
+            &[],
+            1.0,
+            3.0,
+        )
+        .is_none(),
+        "MOST_LINES overflow must conservatively return None"
+    );
+}
+
+/// `CellBudgets` no-double-charge test when `M_fp` is built and then rejected by
+/// Guard 3(b), falling back to `M_raw`:
+/// - `net_cells == total_cells == c_raw` (strictly `< c_fp + c_raw`) MUST SUCCEED
+/// - `net_cells == c_raw - 1` MUST REFUSE before allocating `M_raw`'s cells
+/// - `net_cells == c_fp - 1` MUST REFUSE before allocating `M_fp`'s cells.
+#[test]
+fn cell_budgets_do_not_double_charge_on_guard3b_fallback() {
+    // Use the `(7,7)+(9,10)` merge case on m1 ONLY (make m2 a small single-cell
+    // strap? No, m2 must cover B=[0,4]x[0,12]; set min_width_nm("m2")=20 so m2 is
+    // 1x1 = 1 cell, keeping the math completely crisp!).
+    let cuts = [
+        rect(0, 0, 1, 7),
+        rect(3, 0, 4, 7),
+        rect(0, 9, 1, 12),
+        rect(3, 9, 4, 12),
+    ];
+    let bound = Rect::bounding(cuts).expect("bound");
+    let m1_rect = rect(0, 0, 20, 20);
+    let m2_rect = rect(0, 0, 4, 12);
+    let mut shapes = vec![shape("m1", m1_rect, "a"), shape("m2", m2_rect, "a")];
+    for c in cuts {
+        shapes.push(shape("via1", c, "a"));
+    }
+    let test_cell = Cell {
+        shapes,
+        pins: vec![
+            square_pin_at("a", "m1", 7, 7),
+            square_pin_at("a", "m1", 9, 10),
+        ],
+        faces: Vec::new(),
+    };
+    let rules = base_rules(7, 20, 2);
+
+    // Measure exact cell counts of m1 (M_fp and M_raw) and m2 (footprinted).
+    let m1_fp = meshed(&[m1_rect], 7.0, 3.0, &[bound], MOST_CELLS).expect("m1_fp");
+    let m1_raw = meshed(&[m1_rect], 7.0, 3.0, &cuts, MOST_CELLS).expect("m1_raw");
+    let m2_fp = meshed(&[m2_rect], 20.0, 3.0, &[bound], MOST_CELLS).expect("m2_fp");
+    let c_fp = m1_fp.cells.len();
+    let c_raw = m1_raw.cells.len();
+    let c_m2 = m2_fp.cells.len();
+    assert!(c_fp < c_raw, "expected c_fp ({c_fp}) < c_raw ({c_raw})");
+    let exact_total = c_raw + c_m2;
+    assert!(
+        exact_total < c_fp + c_raw + c_m2,
+        "double-charging would exceed exact_total"
+    );
+
+    // 1. Exact budget `c_raw + c_m2` MUST SUCCEED (proves discarded M_fp cells
+    // were NOT charged against CellBudgets!).
+    let exact_budget = NetworkBudgets {
+        net_cells: exact_total,
+        total_cells: exact_total,
+        ..NetworkBudgets::streaming()
+    };
+    let mut built_count = 0usize;
+    each_network_with_budgets(
+        &test_cell,
+        &rules,
+        MESH_SIZE,
+        MESH_ASPECT,
+        None,
+        LayerSections::CurrentDensity(1.0),
+        None,
+        exact_budget,
+        |net| {
+            built_count += 1;
+            // Also verify fallback preserved separation of (7,7) and (9,10).
+            assert_ne!(net.pins[0][0].nodes, net.pins[1][0].nodes);
+            Ok::<(), ()>(())
+        },
+    )
+    .expect("exact budget c_raw + c_m2 must succeed without double-charging discarded M_fp");
+    assert_eq!(built_count, 1);
+
+    // 2. `c_raw + c_m2 - 1`: fails with Raised::Memory.
+    let short_by_one = NetworkBudgets {
+        net_cells: exact_total - 1,
+        total_cells: exact_total - 1,
+        ..NetworkBudgets::streaming()
+    };
+    let err_raw = each_network_with_budgets(
+        &test_cell,
+        &rules,
+        MESH_SIZE,
+        MESH_ASPECT,
+        None,
+        LayerSections::CurrentDensity(1.0),
+        None,
+        short_by_one,
+        |_| Ok::<(), ()>(()),
+    );
+    assert!(
+        matches!(err_raw, Err(Stopped::Raised(Raised::Memory(_)))),
+        "budget exact_total - 1 must refuse, got {err_raw:?}"
+    );
+
+    // 3. `c_fp - 1`: refuses before allocating even M_fp's cells!
+    let below_fp = NetworkBudgets {
+        net_cells: c_fp - 1,
+        total_cells: c_fp - 1,
+        ..NetworkBudgets::streaming()
+    };
+    let err_fp = each_network_with_budgets(
+        &test_cell,
+        &rules,
+        MESH_SIZE,
+        MESH_ASPECT,
+        None,
+        LayerSections::CurrentDensity(1.0),
+        None,
+        below_fp,
+        |_| Ok::<(), ()>(()),
+    );
+    assert!(
+        matches!(err_fp, Err(Stopped::Raised(Raised::Memory(_)))),
+        "budget c_fp - 1 must refuse before building M_fp, got {err_fp:?}"
+    );
+}
+
+/// Many filled via arrays on one bus with pins run in `O(N log N)` time,
+/// collapse interior cut lines cleanly, and preserve every `Cut.shapes` entry.
+#[test]
+fn many_filled_via_arrays_on_bus_collapse_fast_and_preserve_cuts() {
+    let n_arrays = 128i64;
+    let pitch = 4000i64;
+    let total_w = n_arrays * pitch + 2000;
+    let mut shapes = vec![
+        shape("m1", rect(0, 0, total_w, 4000), "a"),
+        shape("m2", rect(0, 0, total_w, 4000), "a"),
+    ];
+    for a in 0..n_arrays {
+        let ox = 1000 + a * pitch;
+        for ix in 0..4i64 {
+            for iy in 0..4i64 {
+                let x0 = ox + ix * 520;
+                let y0 = 1000 + iy * 520;
+                shapes.push(shape("via1", rect(x0, y0, x0 + 260, y0 + 260), "a"));
+            }
+        }
+    }
+    let test_cell = Cell {
+        shapes,
+        pins: vec![square_pin_at("a", "m2", 200, 2000)],
+        faces: Vec::new(),
+    };
+    let rules = base_rules(1000, 1000, 260);
+    let region_of = regions(&test_cell.shapes);
+    let implants = Index::default();
+    let builder = build_builder(
+        &test_cell,
+        &rules,
+        &region_of,
+        &implants,
+        MESH_SIZE,
+        MESH_ASPECT,
+    );
+    assert_eq!(builder.planned_cuts.len(), n_arrays as usize);
+    assert!(
+        builder
+            .planned_cuts
+            .iter()
+            .all(|p| p.shapes.len() == 16 && p.footprinted_below && p.footprinted_above)
+    );
+    let m2_mesh = &builder.meshes["m2"][0].0.mesh;
+    // Footprinted m2 only has y-lines from [0, 1000, 2820, 4000] (no interior 1260/1520/1780/...).
+    assert!(!m2_mesh.ys.contains(&1260.0));
+    assert!(!m2_mesh.ys.contains(&1520.0));
+}
+
+/// Guard 3(b) tracks transitive pin-cut equivalence through an un-footprinted
+/// cut touching a pin exit, rejecting footprinting when a second pin would merge
+/// into that cut's root.
+#[test]
+fn guard3b_preserves_pin_cut_transitive_equivalence() {
+    let piece = [rect(0, 0, 4000, 4000)];
+    let array_cuts = [
+        rect(1000, 0, 1450, 450),
+        rect(1550, 0, 2000, 450),
+        rect(1000, 550, 1450, 1000),
+        rect(1550, 550, 2000, 1000),
+    ];
+    // Singleton via at [1550, 1650] x [2760, 2880] creates the y-band [2760, 2880]
+    // AND touches pin p2 at (1600, 2820); p1 at (1400, 2820) must NOT merge into
+    // this singleton via's electrical root when array_cuts are footprinted!
+    let singleton = rect(1550, 2760, 1650, 2880);
+    let mut shapes = vec![
+        shape("m1", piece[0], "a"),
+        shape("m2", piece[0], "a"),
+        shape("via1", singleton, "a"),
+    ];
+    for c in array_cuts {
+        shapes.push(shape("via1", c, "a"));
+    }
+    let test_cell = Cell {
+        shapes,
+        pins: vec![
+            square_pin_at("a", "m1", 1400, 2820),
+            square_pin_at("a", "m1", 1600, 2820),
+        ],
+        faces: Vec::new(),
+    };
+    let rules = base_rules(2000, 2000, 100);
+    let built = networks(&test_cell, &rules, MESH_SIZE, MESH_ASPECT, None).expect("networks");
+    let singleton_cut_idx = built[0]
+        .cuts
+        .iter()
+        .position(|c| c.shapes.len() == 1)
+        .expect("singleton cut");
+    let singleton_m1_node = built[0].a[singleton_cut_idx];
+    assert_eq!(
+        built[0].pins[1][0].nodes,
+        vec![singleton_m1_node],
+        "p2 shares singleton cut's m1 node"
+    );
+    assert_ne!(
+        built[0].pins[0][0].nodes,
+        vec![singleton_m1_node],
+        "p1 must remain distinct from singleton cut's m1 node"
+    );
+}
