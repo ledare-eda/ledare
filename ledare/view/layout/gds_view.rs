@@ -100,7 +100,7 @@ fn main() -> ExitCode {
         arguments.fragment,
         &layout_view::html::Options {
             id: arguments.options.id.clone(),
-            height: arguments.options.height,
+            height: Some(arguments.options.height),
         },
     ) {
         Ok(view) => view,

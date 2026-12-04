@@ -10,6 +10,39 @@ use buffa::{EnumValue, Message, MessageField};
 use cell_rust_proto::ledare::{Rect, Shape};
 
 #[test]
+fn layout_viewport_sizing_is_scoped_to_the_default_browser_page() {
+    let (expanded, rows) = layout_view_testing::minimal_expanded_and_rows();
+    let expanded = expanded.encode_to_vec();
+    let rows = rows.encode_to_vec();
+    let inputs = layout_view::RawInputs {
+        expanded: Some(&expanded),
+        rows_initial: Some(&rows),
+        ..Default::default()
+    };
+    let render = |fragment, height| {
+        layout_view::render(
+            &inputs,
+            Path::new("tiny.stk"),
+            fragment,
+            &layout_view::html::Options { id: None, height },
+        )
+        .unwrap()
+    };
+    let fragment = render(true, None);
+    assert!(fragment.contains(r#"style="display:block;height:640px""#));
+    assert!(!fragment.contains("#t3-theme"));
+
+    let page = render(false, None);
+    let (head, body) = page.split_once("</head>").unwrap();
+    assert!(head.contains(":root:not(:has(#t3-theme)) > body > .ledare-view"));
+    assert!(body.contains(&fragment));
+
+    let fixed = render(false, Some(480));
+    assert!(fixed.contains(r#"style="display:block;height:480px""#));
+    assert!(!fixed.contains("#t3-theme"));
+}
+
+#[test]
 fn fragment_encapsulates_css_in_declarative_shadow_dom() {
     let (expanded, rows) = layout_view_testing::minimal_expanded_and_rows();
     let expanded_bytes = expanded.encode_to_vec();
@@ -27,7 +60,7 @@ fn fragment_encapsulates_css_in_declarative_shadow_dom() {
         true,
         &layout_view::html::Options {
             id: Some(id.to_owned()),
-            height: 520,
+            height: Some(520),
         },
     )
     .expect("fragment renders");
@@ -90,7 +123,7 @@ fn mask_only_bare_gds_and_hierarchical_cell_metadata() {
         true,
         &layout_view::html::Options {
             id: Some("rv-bare-mask".to_owned()),
-            height: 500,
+            height: Some(500),
         },
     )
     .expect("bare mask render succeeds");
@@ -343,7 +376,7 @@ fn mask_only_bare_gds_and_hierarchical_cell_metadata() {
         true,
         &layout_view::html::Options {
             id: Some("rv-rich-mask".to_owned()),
-            height: 500,
+            height: Some(500),
         },
     )
     .expect("rich mask render succeeds");
@@ -441,7 +474,7 @@ fn mask_fragment_isolation_page_skeleton_default_ids_and_invalid_lyp() {
         true,
         &layout_view::html::Options {
             id: Some("view-a".to_owned()),
-            height: 600,
+            height: Some(600),
         },
     )
     .expect("mask fragment renders");
@@ -484,7 +517,7 @@ fn mask_fragment_isolation_page_skeleton_default_ids_and_invalid_lyp() {
     // 2. Full page wraps the fragment with its own light/dark page skeleton `<style>`.
     let sq_opts = layout_view::html::Options {
         id: Some("gds-view-square".to_owned()),
-        height: 600,
+        height: Some(600),
     };
     let sq_frag = layout_view::render(
         &layout_view::RawInputs {
@@ -540,7 +573,10 @@ fn mask_fragment_isolation_page_skeleton_default_ids_and_invalid_lyp() {
             },
             Path::new(path),
             true,
-            &layout_view::html::Options { id: None, height },
+            &layout_view::html::Options {
+                id: None,
+                height: Some(height),
+            },
         )
         .expect("default id fragment")
     };
@@ -553,6 +589,7 @@ fn mask_fragment_isolation_page_skeleton_default_ids_and_invalid_lyp() {
         &[&tall, &short, &before, &after]
             .map(String::as_str)
             .concat(),
+        false,
     );
     let ids = layout_view_testing::html_attributes(&combined, "id");
     assert_eq!(ids.len(), 4);
@@ -598,7 +635,7 @@ fn mask_fragment_isolation_page_skeleton_default_ids_and_invalid_lyp() {
             true,
             &layout_view::html::Options {
                 id: None,
-                height: 600,
+                height: Some(600),
             },
         )
         .expect("package-qualified fragment renders")

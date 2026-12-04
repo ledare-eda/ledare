@@ -35,23 +35,14 @@ pub const ALPINE: &str = view_common::html::ALPINE;
 /// The view's height where none is given, in CSS pixels.
 pub const DEFAULT_HEIGHT: u32 = 560;
 
-/// What a fragment is written with: its root element's id, where one is
-/// given ([`default_id`] otherwise), and its height in CSS pixels.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// The schematic view's root element id and height override.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
-    /// The root element's id.
+    /// The root element id, or [`default_id`] when omitted.
     pub id: Option<String>,
-    /// The height in CSS pixels.
-    pub height: u32,
-}
-
-impl Default for Options {
-    fn default() -> Self {
-        Options {
-            id: None,
-            height: DEFAULT_HEIGHT,
-        }
-    }
+    /// Explicit height in CSS pixels. Otherwise standalone browser pages
+    /// fill the viewport, and embedded views use [`DEFAULT_HEIGHT`].
+    pub height: Option<u32>,
 }
 
 /// The block or variant and the process, which the view's badge names.
@@ -569,10 +560,11 @@ struct SharedLevels<'a> {
     modules: Vec<ScriptChildModule<'a>>,
 }
 
-/// A whole page, titled `title`, that holds `fragment` and Alpine after it.
+/// A whole page with the fragment and Alpine, sized to the browser viewport
+/// unless an explicit height was requested or T3 Code supplies its inline theme.
 #[must_use]
-pub fn page(title: &str, fragment: &str) -> String {
-    view_common::html::page_with_alpine(title, fragment)
+pub fn page(title: &str, fragment: &str, fill_viewport: bool) -> String {
+    view_common::html::viewer_page(title, fragment, fill_viewport)
 }
 
 /// The marks of each intent over the drawing: a dashed box around each of

@@ -101,7 +101,7 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Arguments, S
     let mut mask_only = false;
     let mut fragment = false;
     let mut id = None;
-    let mut height = DEFAULT_HEIGHT;
+    let mut height = None;
 
     for arg in arguments {
         if let Some(v) = arg.strip_prefix("--expanded=") {
@@ -160,11 +160,12 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Arguments, S
             }
             id = Some(v.to_owned());
         } else if let Some(v) = arg.strip_prefix("--height=") {
-            height = v
+            let pixels = v
                 .parse()
                 .ok()
                 .filter(|&h| h > 0)
                 .ok_or_else(|| format!("--height={v}: height must be a positive integer"))?;
+            height = Some(pixels);
         } else {
             return Err(format!("{arg}: unknown argument"));
         }
@@ -384,8 +385,9 @@ pub fn render_all(
     }
 
     let data_json = json::json(&built, mask_json.as_deref(), mask_key_layers.as_ref());
+    let height = options.height.unwrap_or(DEFAULT_HEIGHT);
     let id = options.id.clone().unwrap_or_else(|| {
-        let height_bytes = options.height.to_le_bytes();
+        let height_bytes = height.to_le_bytes();
         let mut parts: Vec<&[u8]> = vec![data_json.as_bytes(), &height_bytes];
         if let Some(group) = raw.probe_group {
             parts.push(group.as_bytes());
@@ -404,7 +406,7 @@ pub fn render_all(
     } else {
         String::new()
     };
-    let frag = html::fragment(&data_json, &id, &probe_group, options);
+    let frag = html::fragment(&data_json, &id, &probe_group, height);
     let html_out = if fragment {
         frag
     } else {
@@ -417,7 +419,7 @@ pub fn render_all(
         } else {
             raw.title
         };
-        html::page(page_title, &frag)
+        html::page(page_title, &frag, options.height.is_none())
     };
     let summary_text = summary::render(&built, mask_json.is_some());
     Ok(Rendered {
@@ -467,7 +469,7 @@ mod tests {
         .expect("valid args");
         assert!(parsed.fragment);
         assert!(parsed.svg_proportional);
-        assert_eq!(parsed.options.height, 480);
+        assert_eq!(parsed.options.height, Some(480));
         assert_eq!(parsed.options.id.as_deref(), Some("view_1"));
         assert_eq!(parsed.probe_group.as_deref(), Some("//a:ota@sky130A"));
         assert_eq!(parsed.gds.as_deref(), Some(Path::new("filled.gds")));
@@ -485,6 +487,7 @@ mod tests {
         assert!(bare.expanded.is_none());
         assert!(bare.rows.is_none());
         assert!(!bare.mask_only);
+        assert_eq!(bare.options.height, None);
         assert_eq!(bare.gds.as_deref(), Some(Path::new("filled.gds")));
 
         let forced = parse([

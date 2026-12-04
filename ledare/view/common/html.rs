@@ -338,14 +338,34 @@ pub fn static_shadow_fragment(
 /// system themes when opened outside a host theme.
 #[must_use]
 pub fn page(title: &str, fragment: &str) -> String {
-    page_inner(title, fragment, false)
+    page_inner(title, fragment, false, "")
 }
 
 /// Wraps `fragment` in a standalone HTML5 page and appends Alpine once after
 /// the fragment.
 #[must_use]
 pub fn page_with_alpine(title: &str, fragment: &str) -> String {
-    page_inner(title, fragment, true)
+    page_inner(title, fragment, true, "")
+}
+
+/// A page with one interactive viewer. When `fill_viewport` is set, the viewer
+/// fills the browser viewport and retains its inline height in T3 Code.
+#[must_use]
+pub fn viewer_page(title: &str, fragment: &str, fill_viewport: bool) -> String {
+    // T3 Code injects #t3-theme and measures the in-flow content to size its frame.
+    let style = if fill_viewport {
+        "
+        :root:not(:has(#t3-theme)) > body > .ledare-view {
+            position: fixed;
+            inset: 0;
+            height: auto !important;
+            padding: 8px;
+            box-sizing: border-box;
+        }"
+    } else {
+        ""
+    };
+    page_inner(title, fragment, true, style)
 }
 
 /// Escapes HTML text/RCDATA content (including `<title>`), replacing literal
@@ -376,7 +396,7 @@ fn ends_with_ascii_url(text: &str) -> bool {
     bytes.len() >= 3 && bytes[bytes.len() - 3..].eq_ignore_ascii_case(b"url")
 }
 
-fn page_inner(title: &str, fragment: &str, include_alpine: bool) -> String {
+fn page_inner(title: &str, fragment: &str, include_alpine: bool, extra_css: &str) -> String {
     debug_assert!(
         !include_alpine || !ALPINE.contains("</script"),
         "Alpine would end its script"
@@ -390,12 +410,15 @@ fn page_inner(title: &str, fragment: &str, include_alpine: bool) -> String {
                 meta name="viewport" content="width=device-width, initial-scale=1";
                 meta name="color-scheme" content="light dark";
                 title { (PreEscaped(safe_title)) }
-                style { (PreEscaped(
-                    ":root{color-scheme:light dark}\
-                     body{margin:8px;background:var(--background,Canvas);\
-                     color:var(--foreground,CanvasText);\
-                     font-family:var(--font-sans,system-ui,sans-serif)}"
-                )) }
+                style {
+                    (PreEscaped(
+                        ":root{color-scheme:light dark}\
+                         body{margin:8px;background:var(--background,Canvas);\
+                         color:var(--foreground,CanvasText);\
+                         font-family:var(--font-sans,system-ui,sans-serif)}"
+                    ))
+                    (PreEscaped(extra_css))
+                }
             }
             body {
                 (PreEscaped(fragment))

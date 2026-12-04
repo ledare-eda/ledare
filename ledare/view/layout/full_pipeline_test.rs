@@ -162,7 +162,7 @@ fn full_ir_coverage_summary_svg_and_mask_mode() {
         false,
         &layout_view::html::Options {
             id: Some("rv-full".to_owned()),
-            height: 600,
+            height: Some(600),
         },
     )
     .expect("full render succeeds");
@@ -253,7 +253,7 @@ fn pure_ir_discovery_and_constraint_headers() {
         true,
         &layout_view::html::Options {
             id: Some("rv-proc".to_owned()),
-            height: 540,
+            height: Some(540),
         },
     )
     .expect("pure-IR render succeeds");
@@ -445,7 +445,7 @@ fn wildcard_lyp_populates_mask_key_layers_and_svg_rejects_unavailable_modes() {
         true,
         &layout_view::html::Options {
             id: Some("wc-test".to_owned()),
-            height: 400,
+            height: Some(400),
         },
     )
     .expect("wildcard mask view renders");

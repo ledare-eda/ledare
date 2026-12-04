@@ -1289,6 +1289,10 @@ bazel build --output_groups=fragment //blocks/ota:ota_sky130A_view
 # writes bazel-bin/blocks/ota/ota_sky130A_view_fragment.html
 ```
 
+The standalone block layout and Mask-only GDS pages fill the browser viewport.
+Inline T3 Code views and full layout fragments default to 640 pixels high. The
+`layout_view` command's `--height=<px>` option sets a fixed height.
+
 Every block view target (`<block>_<pdk>_parameters_view`,
 `<block>_<pdk>_schematic_view`, `<block>_<pdk>_view`, `<block>_<pdk>_gds_view`,
 `<block>_<pdk>_bench_view`, `<block>_<pdk>_prelayout_verification_view`,
