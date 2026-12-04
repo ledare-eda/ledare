@@ -1025,6 +1025,64 @@ pub fn run_os<W: Write>(argv: &[OsString], stderr: &mut W) -> i32 {
         }
     }
 
+    let mut seen_outputs: BTreeMap<PathBuf, String> = BTreeMap::new();
+    let mut check_unique_output = |path: &Path, owner: String| -> Result<(), String> {
+        let mut normalized = PathBuf::new();
+        for component in path.components() {
+            if !matches!(component, std::path::Component::CurDir) {
+                normalized.push(component.as_os_str());
+            }
+        }
+        if normalized.as_os_str().is_empty() {
+            normalized = path.to_path_buf();
+        }
+        if let Some(first) = seen_outputs.insert(normalized, owner.clone()) {
+            return Err(format!(
+                "output path {} is requested more than once (by {first} and {owner})",
+                path.display()
+            ));
+        }
+        Ok(())
+    };
+    for (pdk, check, path) in &out_checks {
+        if let Err(err) = check_unique_output(path, format!("--out-check={pdk}|{check}")) {
+            write_usage_error(stderr, &err);
+            return 2;
+        }
+    }
+    for (pdk, path) in &out_guidelines {
+        if let Err(err) = check_unique_output(path, format!("--out-guidelines={pdk}")) {
+            write_usage_error(stderr, &err);
+            return 2;
+        }
+    }
+    for (pdk, path) in &out_transient_figures {
+        if let Err(err) = check_unique_output(path, format!("--out-transient-figures={pdk}")) {
+            write_usage_error(stderr, &err);
+            return 2;
+        }
+    }
+    for (pdk, kind, path) in &out_estimates {
+        if let Err(err) = check_unique_output(path, format!("--out-estimates={pdk}|{kind}")) {
+            write_usage_error(stderr, &err);
+            return 2;
+        }
+    }
+    for (pdk, reader, path) in &out_estimate_reasons {
+        if let Err(err) =
+            check_unique_output(path, format!("--out-estimate-reasons={pdk}|{reader}"))
+        {
+            write_usage_error(stderr, &err);
+            return 2;
+        }
+    }
+    for (check, path) in &out_opt_outs {
+        if let Err(err) = check_unique_output(path, format!("--out-opt-out={check}")) {
+            write_usage_error(stderr, &err);
+            return 2;
+        }
+    }
+
     for (pdk, check, path) in &out_checks {
         let bytes = extracted.checks[&(pdk.clone(), check.clone())].encode_to_vec();
         if let Err(error) = write_proto(path, &bytes) {

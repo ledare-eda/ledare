@@ -45,6 +45,7 @@ RESERVED_CHECK_KEYS = {
     "drops": "Ledare's invariant (matched drops)",
     "extraction": "Ledare's invariant (rules index key)",
     "gate_artifacts": "Ledare's output group",
+    "guidelines": "Ledare's extracted package-deck guideline declines output (guidelines.binpb)",
     "lvs": "Ledare's invariant (LVS)",
     "matching": "Ledare's invariant (geometric matching)",
     "pdk_names": "Ledare's lint aspect output group",
@@ -52,6 +53,17 @@ RESERVED_CHECK_KEYS = {
     "signoff": "Ledare's sign-off test name",
     "spec": "Ledare's spec check name",
     "symmetry": "Ledare's invariant (electrical symmetry)",
+    "transient_figures": "Ledare's extracted transient figures output (transient_figures.binpb)",
+}
+
+# Check key prefixes and suffixes reserved because exceptions extraction writes
+# open-ended estimate outputs into `<extract>/<pdk>/` alongside `<check>.binpb`.
+RESERVED_CHECK_KEY_PREFIXES = {
+    "estimates_": "Ledare's extracted estimate-reasons outputs (estimates_<reader>.binpb)",
+}
+
+RESERVED_CHECK_KEY_SUFFIXES = {
+    "_estimates": "Ledare's extracted taken-estimates outputs (<kind>_estimates.binpb)",
 }
 
 CHECK_BASIS = ["rule", "guideline"]
@@ -208,6 +220,24 @@ def _validate_check_key(label, attr_name, key):
             key,
             RESERVED_CHECK_KEYS[key],
         ))
+    for prefix, reason in RESERVED_CHECK_KEY_PREFIXES.items():
+        if key.startswith(prefix):
+            fail("%s: %s %r uses prefix %r, which is reserved by Ledare (%s)" % (
+                label,
+                attr_name,
+                key,
+                prefix,
+                reason,
+            ))
+    for suffix, reason in RESERVED_CHECK_KEY_SUFFIXES.items():
+        if key.endswith(suffix):
+            fail("%s: %s %r uses suffix %r, which is reserved by Ledare (%s)" % (
+                label,
+                attr_name,
+                key,
+                suffix,
+                reason,
+            ))
     if key[0] not in _KEY_FIRST_CHARS or any([ch not in _KEY_CHARS for ch in key.elems()]):
         fail("%s: %s %r must match [a-z][a-z0-9_]* (needed for --test_filter and Bazel output groups)" % (
             label,

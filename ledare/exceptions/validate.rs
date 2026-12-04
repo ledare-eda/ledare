@@ -308,15 +308,22 @@ impl PdkChecks {
 
     /// Whether `check` can be named directly in `unchecked` on this PDK,
     /// returning `Some((requires_layout, requires_spec))`.
+    ///
+    /// Matches Starlark's `ledare_pdk` validation: a pool's `opt_out_key` is a
+    /// valid own opt-out target whether or not an implemented check of the same
+    /// name sets `opt_out = True`.
     pub fn is_own_opt_out(&self, check: &str) -> Option<(bool, bool)> {
+        let is_pool = self.pool_opt_outs.contains(check);
         match self.entries.get(check) {
-            Some(PdkCheckEntry::Implemented { spec, .. })
-                if spec.opt_out && spec.opt_out_follows.is_none() =>
-            {
-                Some((spec.layout, spec.spec))
+            Some(PdkCheckEntry::Implemented { spec, .. }) => {
+                if is_pool || (spec.opt_out && spec.opt_out_follows.is_none()) {
+                    Some((spec.layout || is_pool, spec.spec))
+                } else {
+                    None
+                }
             }
             Some(_) => None,
-            None if self.pool_opt_outs.contains(check) => Some((true, false)),
+            None if is_pool => Some((true, false)),
             None => None,
         }
     }
@@ -878,9 +885,12 @@ impl<'a> Validator<'a> {
                 let mut unimpl_reason: Option<String> = None;
                 let mut spec_held_source: Option<String> = None;
                 for pc in all_pcs {
+                    let is_pool = pc.pool_opt_outs.contains(check);
                     match pc.entries.get(check) {
                         Some(PdkCheckEntry::Implemented { spec, .. }) => {
-                            if !spec.opt_out {
+                            if is_pool {
+                                valid_opt_out = true;
+                            } else if !spec.opt_out {
                                 no_opt_out_err = true;
                             } else if let Some(followed) = &spec.opt_out_follows {
                                 follows_err.get_or_insert_with(|| followed.clone());
@@ -895,7 +905,7 @@ impl<'a> Validator<'a> {
                             spec_held_source.get_or_insert_with(|| source.clone());
                         }
                         None => {
-                            if pc.pool_opt_outs.contains(check) {
+                            if is_pool {
                                 valid_opt_out = true;
                             }
                         }
@@ -965,9 +975,14 @@ impl<'a> Validator<'a> {
                          no_opt_out_err: &mut bool,
                          unimpl_pdks: &mut Vec<(String, String)>,
                          spec_held_pdks: &mut Vec<(String, String)>| {
+                            let is_pool = pc.pool_opt_outs.contains(check);
                             match pc.entries.get(check) {
                                 Some(PdkCheckEntry::Implemented { spec, .. }) => {
-                                    if !spec.opt_out {
+                                    if is_pool {
+                                        *valid_opt_out = true;
+                                        *needs_layout = true;
+                                        *needs_spec |= spec.spec;
+                                    } else if !spec.opt_out {
                                         *no_opt_out_err = true;
                                     } else if let Some(followed) = &spec.opt_out_follows {
                                         follows_err.get_or_insert_with(|| followed.clone());
@@ -990,7 +1005,7 @@ impl<'a> Validator<'a> {
                                     ));
                                 }
                                 None => {
-                                    if pc.pool_opt_outs.contains(check) {
+                                    if is_pool {
                                         *valid_opt_out = true;
                                         *needs_layout = true;
                                     }
@@ -1038,51 +1053,20 @@ impl<'a> Validator<'a> {
                                 "unchecked: {check} follows {followed}'s opt-out, which says that {check} has nothing to read too: remove this entry, and only where a target that it names needs that opt-out and has none, add an unchecked entry for {followed} with that target"
                             ),
                         );
-                    } else if no_opt_out_err {
-                        emit_once(
-                            self,
-                            check_line,
-                            format!(
-                                "unchecked: {check} can't be unchecked: the check always has something to read in a block"
-                            ),
-                        );
-                    } else if valid_opt_out {
-                        if needs_layout && !t_spec.layout {
-                            self.err(
+                    } else {
+                        let mut had_error = false;
+                        if no_opt_out_err {
+                            had_error = true;
+                            emit_once(
+                                self,
                                 check_line,
                                 format!(
-                                    "unchecked: {t}'s {check} can't be unchecked: {t} has no layout, which the check would read"
+                                    "unchecked: {check} can't be unchecked: the check always has something to read in a block"
                                 ),
                             );
-                        } else if needs_spec && !t_spec.spec {
-                            self.err(
-                                check_line,
-                                format!(
-                                    "unchecked: {t}'s {check} can't be unchecked: {t} has no spec, whose reports the check would read"
-                                ),
-                            );
-                        } else if let Some((_, first_line)) = self.unchecked_by_target[t].get(check)
-                        {
-                            let first_line = *first_line;
-                            self.err(
-                                u_entry.line,
-                                format!(
-                                    "unchecked: {t} lists {check} more than once (first at line {first_line})"
-                                ),
-                            );
-                        } else {
-                            let why = u_entry
-                                .why
-                                .as_ref()
-                                .map(|w| w.value.clone())
-                                .unwrap_or_default();
-                            self.unchecked_by_target
-                                .get_mut(t)
-                                .expect("reader exists")
-                                .insert(check.to_string(), (why, u_entry.line));
                         }
-                    } else if !unimpl_pdks.is_empty() {
                         for (pdk, reason) in unimpl_pdks {
+                            had_error = true;
                             let msg = if pdk.is_empty() {
                                 format!("unchecked: {check} is unimplemented: {reason}")
                             } else {
@@ -1090,8 +1074,8 @@ impl<'a> Validator<'a> {
                             };
                             emit_once(self, check_line, msg);
                         }
-                    } else if !spec_held_pdks.is_empty() {
                         for (pdk, source) in spec_held_pdks {
+                            had_error = true;
                             let msg = if pdk.is_empty() {
                                 format!(
                                     "unchecked: {check} is held by the block's spec ({source}), not an opt-out check"
@@ -1103,16 +1087,55 @@ impl<'a> Validator<'a> {
                             };
                             emit_once(self, check_line, msg);
                         }
-                    } else {
-                        emit_once(
-                            self,
-                            check_line,
-                            format!(
-                                "unchecked: {} is no check that Ledare's blocks list; those are {}",
-                                py_repr(check),
-                                self.check_names
-                            ),
-                        );
+                        if !had_error {
+                            if valid_opt_out {
+                                if needs_layout && !t_spec.layout {
+                                    self.err(
+                                        check_line,
+                                        format!(
+                                            "unchecked: {t}'s {check} can't be unchecked: {t} has no layout, which the check would read"
+                                        ),
+                                    );
+                                } else if needs_spec && !t_spec.spec {
+                                    self.err(
+                                        check_line,
+                                        format!(
+                                            "unchecked: {t}'s {check} can't be unchecked: {t} has no spec, whose reports the check would read"
+                                        ),
+                                    );
+                                } else if let Some((_, first_line)) =
+                                    self.unchecked_by_target[t].get(check)
+                                {
+                                    let first_line = *first_line;
+                                    self.err(
+                                        u_entry.line,
+                                        format!(
+                                            "unchecked: {t} lists {check} more than once (first at line {first_line})"
+                                        ),
+                                    );
+                                } else {
+                                    let why = u_entry
+                                        .why
+                                        .as_ref()
+                                        .map(|w| w.value.clone())
+                                        .unwrap_or_default();
+                                    self.unchecked_by_target
+                                        .get_mut(t)
+                                        .expect("reader exists")
+                                        .insert(check.to_string(), (why, u_entry.line));
+                                }
+                            } else {
+                                emit_once(
+                                    self,
+                                    check_line,
+                                    format!(
+                                        "unchecked: {} is no check that Ledare's blocks list; those are {}",
+                                        py_repr(check),
+                                        self.check_names
+                                    ),
+                                );
+                            }
+                        }
                     }
                 }
             }

@@ -321,6 +321,75 @@ build_test(
     targets = [":voltages_pool_opt_out_target_exceptions_extract"],
 )
 
+# A check that plans a pool and shares the pool's `opt_out_key` with default
+# `opt_out = False` must extract cleanly both with a follower and without one.
+ledare_check(
+    name = "em_default_opt_out_check",
+    key = "electromigration",
+    shortfall_uses_figure = True,
+    title = "Electromigration",
+    tool = ":fixture_em_tool",
+)
+
+ledare_pdk(
+    name = "em_default_opt_out_with_follower_pdk",
+    checks = [
+        ":em_default_opt_out_check",
+        ":voltages_only_voltages",
+    ],
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    pdk_name = "gf180mcuD",
+    pools = [":voltages_only_em_pool"],
+)
+
+ledare_pdk(
+    name = "em_default_opt_out_solo_pdk",
+    checks = [":em_default_opt_out_check"],
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    pdk_name = "gf180mcuD",
+    pools = [":voltages_only_em_pool"],
+)
+
+rules_for_tests.facts(
+    name = "em_default_opt_out_with_follower_facts",
+    exceptions = "voltages_pool_opt_out_exceptions.txtpb",
+    has_layout = True,
+    has_spec = True,
+    pdks = {"gf180mcuD": ":em_default_opt_out_with_follower_pdk"},
+    processes = ["gf180mcuD"],
+    target = "voltages_pool_opt_out_target",
+)
+
+rules_for_tests.exceptions_extract(
+    name = "em_default_opt_out_with_follower_exceptions_extract",
+    exceptions = "voltages_pool_opt_out_exceptions.txtpb",
+    facts = ":em_default_opt_out_with_follower_facts",
+)
+
+rules_for_tests.facts(
+    name = "em_default_opt_out_solo_facts",
+    exceptions = "voltages_pool_opt_out_exceptions.txtpb",
+    has_layout = True,
+    has_spec = True,
+    pdks = {"gf180mcuD": ":em_default_opt_out_solo_pdk"},
+    processes = ["gf180mcuD"],
+    target = "voltages_pool_opt_out_target",
+)
+
+rules_for_tests.exceptions_extract(
+    name = "em_default_opt_out_solo_exceptions_extract",
+    exceptions = "voltages_pool_opt_out_exceptions.txtpb",
+    facts = ":em_default_opt_out_solo_facts",
+)
+
+build_test(
+    name = "em_default_opt_out_pool_ok_test",
+    targets = [
+        ":em_default_opt_out_with_follower_exceptions_extract",
+        ":em_default_opt_out_solo_exceptions_extract",
+    ],
+)
+
 ledare_exceptions(
     name = "shared_ok_exceptions",
     src = "shared_ok_exceptions.txtpb",
@@ -1026,7 +1095,8 @@ rust_test(
     ],
 )
 
-# Every reserved key owned by Ledare is refused on `ledare_pdk`.
+# Every reserved key (and reserved exceptions-output prefix/suffix) owned by
+# Ledare is refused on `ledare_pdk`.
 _RESERVED_KEYS = [
     ("symmetry", "symmetry"),
     ("drops", "drops"),
@@ -1040,6 +1110,10 @@ _RESERVED_KEYS = [
     ("pdk_names", "pdk_names"),
     ("gate_artifacts", "gate_artifacts"),
     ("default", "default"),
+    ("guidelines", "guidelines"),
+    ("transient_figures", "transient_figures"),
+    ("estimates_prefix", "estimates_spec"),
+    ("estimates_suffix", "mismatch_estimates"),
 ]
 
 [

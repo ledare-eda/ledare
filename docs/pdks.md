@@ -12,11 +12,12 @@ A PDK in Ledare is a Bazel package containing a `ledare_pdk` target (loaded from
 PDK's compiled files through its `PdkInfo` provider.
 
 > [!NOTE] `ledare_pdk`'s `checks`, `pools`, `matching_left_out`, and
-> `matching_left_out_guidelines` attributes currently declare and validate
-> check-list metadata (compiled into `<name>_list.binpb` on `PdkInfo.list` and
-> the `list` output group). They do **not** yet drive block sign-off actions,
-> tests, or sign-off tables; those still read the built-in sign-off wiring and
-> catalogue while runtime adoption proceeds.
+> `matching_left_out_guidelines` attributes declare and validate check-list
+> metadata (compiled into `<name>_list.binpb` on `PdkInfo.list` and the `list`
+> output group). Exceptions extraction, validation, and `unfinished` checking
+> read `PdkInfo.list`; block sign-off actions, tests, and sign-off tables still
+> read the built-in sign-off wiring and catalogue while runtime adoption
+> proceeds.
 
 Ledare's own invariants—shorts, opens and floating conductors (`Layout.finish`),
 LVS (`lvs`), geometric matching (`matching`), electrical symmetry and matched
@@ -136,10 +137,15 @@ Each `ledare_check` target states one metadata entry in the PDK's list:
   match `[a-z][a-z0-9_]*` (valid as `--test_filter` patterns and Bazel output
   groups) and must not collide with Ledare's reserved keys (`symmetry`, `drops`,
   `matching`, `postlayout`, `lvs`, `extraction`, `Layout.finish`, `spec`,
-  `signoff`, `default`, `pdk_names`, `gate_artifacts`) or begin with `_`.
-  `title` is the single-line human-readable name for the check.
+  `signoff`, `default`, `pdk_names`, `gate_artifacts`, `guidelines`,
+  `transient_figures`), begin with `_` or `estimates_`, or end with
+  `_estimates`. `title` is the single-line human-readable name for the check.
 - **Basis.** `basis` is `"rule"` (default) or `"guideline"`. Checks whose items
-  mix rules and guidelines override specific items with `item_basis`.
+  mix rules and guidelines override specific items with `item_basis`. The
+  earlier `ledare_pdk(guideline_checks = ...)` attribute and
+  `PdkInfo.guideline_checks` field have been removed: PDK authors declare
+  guideline checks with `ledare_check(basis = "guideline")`, and provider
+  consumers read `PdkInfo.checks` or `PdkInfo.list`.
 - **Exceptions and mode traits.**
   - `shortfall_uses_figure`: whether an accepted shortfall states `at_most`, a
     ratio to a PDK figure.

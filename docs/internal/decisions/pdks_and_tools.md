@@ -752,9 +752,11 @@ or `ledare/tests/` listed a `narrow_poly` entry), so accepted `narrow_poly`
 shortfalls use `guideline_decline` rather than `known_violation`. Sweep entries
 stay per key. Analysis on `ledare_check`, `ledare_pool` and `ledare_pdk` refuses
 Ledare's reserved keys (`symmetry`, `drops`, `matching`, `postlayout`, `lvs`,
-`extraction`, `Layout.finish`, `spec`, `signoff`, `pdk_names`,
-`gate_artifacts`), keys beginning with `_` (hidden Bazel output groups), keys
-that fail `[a-z][a-z0-9_]*` (such as commas or leading `-` that collide with
+`extraction`, `Layout.finish`, `spec`, `signoff`, `default`, `pdk_names`,
+`gate_artifacts`, `guidelines`, `transient_figures`), keys beginning with `_`
+(hidden Bazel output groups) or `estimates_` or ending with `_estimates`
+(colliding with exceptions extraction's per-PDK estimate outputs), keys that
+fail `[a-z][a-z0-9_]*` (such as commas or leading `-` that collide with
 `--test_filter`), duplicate check keys, duplicate pool kinds or pool opt-out
 keys, a pool naming an estimate not declared on its `ledare_pdk`, a pool's
 `opt_out_key` on any check entry that does not plan that pool, more than one

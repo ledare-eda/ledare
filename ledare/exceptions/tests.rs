@@ -15,8 +15,8 @@ use exceptions_rust_proto::ledare::{
     TakenEstimates, TransientFigureEntry, TransientFigures, exception_entry,
 };
 use list_rust_proto::ledare::{
-    CheckBasis, CheckEntry, CheckTool, CheckToolShape, PdkList, PoolEntry, PoolKind,
-    check_entry::Kind as CheckKind,
+    CheckBasis, CheckEntry, CheckTool, CheckToolShape, PdkList, PoolEntry, PoolKind, SpecHeldCheck,
+    UnimplementedCheck, check_entry::Kind as CheckKind,
 };
 
 use crate::{
@@ -5762,5 +5762,357 @@ fn per_pdk_unfinished_and_item_basis_from_pdk_list() {
             },
         ),
         &["lists guideline custom_check's 'soft_item'; use guideline_decline"],
+    );
+}
+
+#[test]
+fn cli_refuses_colliding_output_paths() {
+    let tmp = TempDir::new("cli_output_collision");
+    let root = tmp.path();
+    let src = root.join("t_exceptions.txtpb");
+    fs::write(&src, "target: \"t\"\n").unwrap();
+
+    // A hand-crafted PdkList declaring a check named `guidelines` (which
+    // Starlark refuses, but the CLI must also refuse as a second guard if two
+    // output flags target the same file path).
+    let list = PdkList {
+        name: "custom_pdk".to_string(),
+        checks: vec![CheckEntry {
+            key: "guidelines".to_string(),
+            title: "Guidelines".to_string(),
+            basis: buffa::EnumValue::Known(CheckBasis::CHECK_BASIS_RULE),
+            reads_layout: true,
+            kind: Some(CheckKind::Tool(Box::new(CheckTool {
+                label: "//test:guidelines".to_string(),
+                shape: buffa::EnumValue::Known(CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let list_path = root.join("custom_list.binpb");
+    fs::write(&list_path, list.encode_to_vec()).unwrap();
+
+    // Direct path collision: --out-check and --out-guidelines name the same file.
+    let colliding = root.join("out/guidelines.binpb");
+    let other_out = root.join("out/drops.binpb");
+    let args = vec![
+        format!("--file={}", src.display()),
+        "--target=t".to_string(),
+        "--reader=t|custom_pdk|1|1".to_string(),
+        "--known-pdk=custom_pdk".to_string(),
+        format!("--list=t|custom_pdk|{}", list_path.display()),
+        format!("--out-check=custom_pdk|drops|{}", other_out.display()),
+        format!("--out-check=custom_pdk|guidelines|{}", colliding.display()),
+        format!("--out-guidelines=custom_pdk|{}", colliding.display()),
+    ];
+    let mut stderr = Vec::new();
+    assert_eq!(cli::run(&args, &mut stderr), 2);
+    let printed = String::from_utf8_lossy(&stderr);
+    assert!(
+        printed.contains("is requested more than once")
+            && printed.contains("--out-check=custom_pdk|guidelines")
+            && printed.contains("--out-guidelines=custom_pdk"),
+        "stderr={printed}"
+    );
+    assert!(
+        !colliding.exists() && !other_out.exists(),
+        "no output files may be written on path collision"
+    );
+
+    // Lexical `./` collision: --out-check and --out-transient-figures resolve to
+    // the same path.
+    let tf_path = root.join("out/transient_figures.binpb");
+    let tf_dot_path = root.join("out/./transient_figures.binpb");
+    let args = vec![
+        format!("--file={}", src.display()),
+        "--target=t".to_string(),
+        "--reader=t|custom_pdk|1|1".to_string(),
+        "--known-pdk=custom_pdk".to_string(),
+        format!("--list=t|custom_pdk|{}", list_path.display()),
+        format!("--out-check=custom_pdk|drops|{}", tf_path.display()),
+        format!(
+            "--out-transient-figures=custom_pdk|{}",
+            tf_dot_path.display()
+        ),
+    ];
+    let mut stderr = Vec::new();
+    assert_eq!(cli::run(&args, &mut stderr), 2);
+    let printed = String::from_utf8_lossy(&stderr);
+    assert!(
+        printed.contains("is requested more than once")
+            && printed.contains("--out-check=custom_pdk|drops")
+            && printed.contains("--out-transient-figures=custom_pdk"),
+        "stderr={printed}"
+    );
+    assert!(!tf_path.exists());
+}
+
+#[test]
+fn pool_opt_out_key_with_check_opt_out_false() {
+    let tmp = TempDir::new("pool_em_default_opt_out");
+    let root = tmp.path();
+
+    // `electromigration` check plans the pool with default `opt_out = false`,
+    // while `electromigration_pool` declares `opt_out_key = "electromigration"`.
+    let em_check = CheckEntry {
+        key: "electromigration".to_string(),
+        title: "Electromigration".to_string(),
+        basis: buffa::EnumValue::Known(CheckBasis::CHECK_BASIS_RULE),
+        shortfall_uses_figure: true,
+        reads_layout: true,
+        opt_out: false,
+        kind: Some(CheckKind::Tool(Box::new(CheckTool {
+            label: "//test:em".to_string(),
+            shape: buffa::EnumValue::Known(CheckToolShape::CHECK_TOOL_SHAPE_POOL_CHECK),
+            reads_pools: vec![buffa::EnumValue::Known(
+                PoolKind::POOL_KIND_ELECTROMIGRATION,
+            )],
+            plans_pool: buffa::EnumValue::Known(PoolKind::POOL_KIND_ELECTROMIGRATION),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let voltages_check = CheckEntry {
+        key: "voltages".to_string(),
+        title: "Voltages".to_string(),
+        basis: buffa::EnumValue::Known(CheckBasis::CHECK_BASIS_RULE),
+        shortfall_uses_figure: true,
+        reads_layout: true,
+        opt_out: true,
+        opt_out_follows: "electromigration".to_string(),
+        kind: Some(CheckKind::Tool(Box::new(CheckTool {
+            label: "//test:voltages".to_string(),
+            shape: buffa::EnumValue::Known(CheckToolShape::CHECK_TOOL_SHAPE_POOL_CHECK),
+            reads_pools: vec![buffa::EnumValue::Known(
+                PoolKind::POOL_KIND_ELECTROMIGRATION,
+            )],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let em_pool = PoolEntry {
+        kind: buffa::EnumValue::Known(PoolKind::POOL_KIND_ELECTROMIGRATION),
+        opt_out_key: "electromigration".to_string(),
+        ..Default::default()
+    };
+
+    // Case 1: with a follower (`voltages`) following the pool's opt_out_key.
+    // Case 2: without any follower, requesting `--out-opt-out=electromigration`.
+    for (tag, checks) in [
+        ("with_follower", vec![em_check.clone(), voltages_check]),
+        ("solo", vec![em_check]),
+    ] {
+        let list = PdkList {
+            name: "pdk_em".to_string(),
+            checks,
+            pools: vec![em_pool.clone()],
+            ..Default::default()
+        };
+        let list_path = root.join(format!("{tag}_list.binpb"));
+        fs::write(&list_path, list.encode_to_vec()).unwrap();
+
+        // Target-only exceptions file (no unchecked entry) extracts cleanly.
+        let empty_src = root.join(format!("{tag}_empty.txtpb"));
+        fs::write(&empty_src, "target: \"t\"\n").unwrap();
+        let em_out = root.join(format!("{tag}_empty_em.binpb"));
+        let opt_out = root.join(format!("{tag}_empty_opt.binpb"));
+        let mut args = vec![
+            format!("--file={}", empty_src.display()),
+            "--target=t".to_string(),
+            "--reader=t|pdk_em|1|1".to_string(),
+            "--known-pdk=pdk_em".to_string(),
+            format!("--list=t|pdk_em|{}", list_path.display()),
+            format!("--out-check=pdk_em|electromigration|{}", em_out.display()),
+            format!("--out-opt-out=electromigration|{}", opt_out.display()),
+        ];
+        let v_out = root.join(format!("{tag}_empty_voltages.binpb"));
+        if tag == "with_follower" {
+            args.push(format!("--out-check=pdk_em|voltages|{}", v_out.display()));
+        }
+        let mut stderr = Vec::new();
+        assert_eq!(
+            cli::run(&args, &mut stderr),
+            0,
+            "{tag} empty failed: {}",
+            String::from_utf8_lossy(&stderr)
+        );
+        let opt_msg = CheckExceptions::decode_from_slice(&fs::read(&opt_out).unwrap()).unwrap();
+        assert_eq!(opt_msg.unchecked_why, None);
+
+        // `unchecked { check: "electromigration" ... }` validates and propagates.
+        let opted_src = root.join(format!("{tag}_opted.txtpb"));
+        fs::write(
+            &opted_src,
+            "target: \"t\"\nunchecked { check: \"electromigration\" why: \"no DC state\" }\n",
+        )
+        .unwrap();
+        let em_out = root.join(format!("{tag}_opted_em.binpb"));
+        let opt_out = root.join(format!("{tag}_opted_opt.binpb"));
+        let mut args = vec![
+            format!("--file={}", opted_src.display()),
+            "--target=t".to_string(),
+            "--reader=t|pdk_em|1|1".to_string(),
+            "--known-pdk=pdk_em".to_string(),
+            format!("--list=t|pdk_em|{}", list_path.display()),
+            format!("--out-check=pdk_em|electromigration|{}", em_out.display()),
+            format!("--out-opt-out=electromigration|{}", opt_out.display()),
+        ];
+        let v_out = root.join(format!("{tag}_opted_voltages.binpb"));
+        if tag == "with_follower" {
+            args.push(format!("--out-check=pdk_em|voltages|{}", v_out.display()));
+        }
+        let mut stderr = Vec::new();
+        assert_eq!(
+            cli::run(&args, &mut stderr),
+            0,
+            "{tag} opted failed: {}",
+            String::from_utf8_lossy(&stderr)
+        );
+        let em_msg = CheckExceptions::decode_from_slice(&fs::read(&em_out).unwrap()).unwrap();
+        assert_eq!(em_msg.unchecked_why.as_deref(), Some("no DC state"));
+        let opt_msg = CheckExceptions::decode_from_slice(&fs::read(&opt_out).unwrap()).unwrap();
+        assert_eq!(opt_msg.unchecked_why.as_deref(), Some("unchecked"));
+        if tag == "with_follower" {
+            let v_msg = CheckExceptions::decode_from_slice(&fs::read(&v_out).unwrap()).unwrap();
+            assert_eq!(v_msg.unchecked_why.as_deref(), Some("no DC state"));
+        }
+    }
+}
+
+#[test]
+fn unchecked_on_one_pdk_does_not_mask_unimplemented_or_spec_held_on_another() {
+    let list_a = PdkList {
+        name: "pdk_a".to_string(),
+        checks: vec![CheckEntry {
+            key: "analog_check".to_string(),
+            title: "Analog check".to_string(),
+            basis: buffa::EnumValue::Known(CheckBasis::CHECK_BASIS_RULE),
+            reads_layout: true,
+            opt_out: true,
+            kind: Some(CheckKind::Tool(Box::new(CheckTool {
+                label: "//test:analog".to_string(),
+                shape: buffa::EnumValue::Known(CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let list_b = PdkList {
+        name: "pdk_b".to_string(),
+        checks: vec![CheckEntry {
+            key: "analog_check".to_string(),
+            title: "Analog check".to_string(),
+            kind: Some(CheckKind::Unimplemented(Box::new(UnimplementedCheck {
+                reason: "not modeled on pdk_b".to_string(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let list_c = PdkList {
+        name: "pdk_c".to_string(),
+        checks: vec![CheckEntry {
+            key: "analog_check".to_string(),
+            title: "Analog check".to_string(),
+            basis: buffa::EnumValue::Known(CheckBasis::CHECK_BASIS_GUIDELINE),
+            kind: Some(CheckKind::SpecHeld(Box::new(SpecHeldCheck {
+                source: "PDK C section 4".to_string(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let pdk_checks = BTreeMap::from([
+        (
+            "pdk_a".to_string(),
+            PdkChecks::from_pdk_list(&list_a).unwrap(),
+        ),
+        (
+            "pdk_b".to_string(),
+            PdkChecks::from_pdk_list(&list_b).unwrap(),
+        ),
+        (
+            "pdk_c".to_string(),
+            PdkChecks::from_pdk_list(&list_c).unwrap(),
+        ),
+    ]);
+    let known = BTreeSet::from([
+        "pdk_a".to_string(),
+        "pdk_b".to_string(),
+        "pdk_c".to_string(),
+    ]);
+    let text = "target: \"t\"\nunchecked { check: \"analog_check\" why: \"no DC\" }\n";
+
+    // On pdk_a alone, the opt-out is accepted.
+    assert_eq!(
+        problems_with(
+            text,
+            TestOpts {
+                processes: &["pdk_a"],
+                pdk_checks: Some(pdk_checks.clone()),
+                known_pdks: Some(known.clone()),
+                ..Default::default()
+            },
+        ),
+        Vec::<String>::new()
+    );
+
+    // On pdk_a + pdk_b, pdk_b's unimplemented entry must not be masked by pdk_a.
+    assert_one(
+        &problems_with(
+            text,
+            TestOpts {
+                processes: &["pdk_a", "pdk_b"],
+                pdk_checks: Some(pdk_checks.clone()),
+                known_pdks: Some(known.clone()),
+                ..Default::default()
+            },
+        ),
+        &[
+            &format!("{SOURCE}:2:"),
+            "unchecked: analog_check is unimplemented on pdk_b: not modeled on pdk_b",
+        ],
+    );
+
+    // On pdk_a + pdk_c, pdk_c's spec_held entry must not be masked by pdk_a.
+    assert_one(
+        &problems_with(
+            text,
+            TestOpts {
+                processes: &["pdk_a", "pdk_c"],
+                pdk_checks: Some(pdk_checks.clone()),
+                known_pdks: Some(known.clone()),
+                ..Default::default()
+            },
+        ),
+        &[
+            &format!("{SOURCE}:2:"),
+            "unchecked: analog_check is held by the block's spec on pdk_c (PDK C section 4), not an opt-out check",
+        ],
+    );
+
+    // On pdk_a + pdk_b + pdk_c, both pdk_b and pdk_c are reported.
+    let both = problems_with(
+        text,
+        TestOpts {
+            processes: &["pdk_a", "pdk_b", "pdk_c"],
+            pdk_checks: Some(pdk_checks),
+            known_pdks: Some(known),
+            ..Default::default()
+        },
+    );
+    assert_eq!(both.len(), 2, "{both:?}");
+    assert!(
+        both[0].contains("unchecked: analog_check is unimplemented on pdk_b"),
+        "{both:?}"
+    );
+    assert!(
+        both[1].contains("unchecked: analog_check is held by the block's spec on pdk_c"),
+        "{both:?}"
     );
 }

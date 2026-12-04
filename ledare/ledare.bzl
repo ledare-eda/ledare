@@ -430,6 +430,19 @@ def _exceptions_extract_impl(ctx):
     transient_figures_out = {}
     reasons_out = {}
     outputs = []
+    declared_paths = {}
+
+    def _record_output(out, role):
+        if out.path in declared_paths:
+            fail("%s: exceptions output path %r collides between %s and %s" % (
+                ctx.label,
+                out.path,
+                declared_paths[out.path],
+                role,
+            ))
+        declared_paths[out.path] = role
+        outputs.append(out)
+
     raw_args = [
         "--file=" + source_file.path,
         "--target=" + facts.target,
@@ -470,30 +483,30 @@ def _exceptions_extract_impl(ctx):
         for check_name in check_names:
             out = ctx.actions.declare_file("%s/%s/%s.binpb" % (ctx.label.name, pdk, check_name))
             by_check[check_name] = out
-            outputs.append(out)
+            _record_output(out, "check %r on %s" % (check_name, pdk))
             raw_args.append("--out-check=%s|%s|%s" % (pdk, check_name, out.path))
         checks_out[pdk] = by_check
         guide_out = ctx.actions.declare_file("%s/%s/guidelines.binpb" % (ctx.label.name, pdk))
         guidelines_out[pdk] = guide_out
-        outputs.append(guide_out)
+        _record_output(guide_out, "guidelines on %s" % pdk)
         raw_args.append("--out-guidelines=%s|%s" % (pdk, guide_out.path))
         tf_out = ctx.actions.declare_file("%s/%s/transient_figures.binpb" % (ctx.label.name, pdk))
         transient_figures_out[pdk] = tf_out
-        outputs.append(tf_out)
+        _record_output(tf_out, "transient_figures on %s" % pdk)
         raw_args.append("--out-transient-figures=%s|%s" % (pdk, tf_out.path))
         for kind, found in sorted(estimates_out[pdk].items()):
-            outputs.append(found)
+            _record_output(found, "estimates %r on %s" % (kind, pdk))
             raw_args.append("--out-estimates=%s|%s|%s" % (pdk, kind, found.path))
         reasons_out[pdk] = {}
         for reader in sorted(ESTIMATE_REASON_READERS):
             found = ctx.actions.declare_file("%s/%s/estimates_%s.binpb" % (ctx.label.name, pdk, reader))
             reasons_out[pdk][reader] = found
-            outputs.append(found)
+            _record_output(found, "estimate reasons %r on %s" % (reader, pdk))
             raw_args.append("--out-estimate-reasons=%s|%s|%s" % (pdk, reader, found.path))
     opt_out = None
     if has_em_opt_out:
         opt_out = ctx.actions.declare_file("%s/electromigration_opt_out.binpb" % ctx.label.name)
-        outputs.append(opt_out)
+        _record_output(opt_out, "electromigration opt-out")
         raw_args.append("--out-opt-out=electromigration|" + opt_out.path)
     action_args = ctx.actions.args()
     action_args.use_param_file("@%s", use_always = True)
