@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
+use std::collections::{HashMap, HashSet};
+
 use super::*;
 use crate::mesh::{
-    DiagonalBudget, LayerSections, LazyRectTree, MOST_CELLS, MOST_DIAGONAL_STEPS, RawMesh, Span,
-    brute_force_visible_diagonals, meshed, meshed_raw,
+    DiagonalBudget, LayerSections, MOST_CELLS, MOST_DIAGONAL_STEPS, OrthoBudget, RawMesh, Span,
+    brute_force_visible_diagonals, meshed, meshed_raw_for_test,
 };
 
 fn rect(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
@@ -35,8 +37,6 @@ fn canonical_union_strips_matches_grid_oracle_on_random_and_abutting_layouts() {
             let y1 = y0 + 1 + (next_u64() % 6) as i64;
             rects.push(rect(x0, y0, x1, y1));
         }
-        // Add an abutting stacked pair and a buried rect to stress equal-y
-        // `+1`/`-1` cancellation and zero-flip updates.
         if case % 2 == 0 {
             rects.push(rect(0, 2, 12, 5));
             rects.push(rect(0, 5, 12, 8));
@@ -46,7 +46,6 @@ fn canonical_union_strips_matches_grid_oracle_on_random_and_abutting_layouts() {
         let mut budget = DiagonalBudget::default();
         let strips = canonical_union_strips(&rects, &mut budget).expect("canonical strips");
 
-        // Build brute-force occupancy over `[0..16) x [0..16)`.
         let mut expected = [[false; 16]; 16];
         for r in &rects {
             for x in r.x0..r.x1 {
@@ -76,7 +75,6 @@ fn canonical_union_strips_matches_grid_oracle_on_random_and_abutting_layouts() {
                 );
             }
         }
-        // Verify maximality: no two strips can merge horizontally or vertically.
         for i in 0..strips.len() {
             for j in (i + 1)..strips.len() {
                 let (a, b) = (strips[i], strips[j]);
@@ -93,9 +91,8 @@ fn canonical_union_strips_matches_grid_oracle_on_random_and_abutting_layouts() {
     }
 }
 
-/// Finding 5 regression: exact integer endpoints preserve diagonal width past
-/// `2^53` nm where f64 rounding shifts `(b + 1, 6) -> (b + 8, 0)` from
-/// `sqrt(85)` nm to `10` nm.
+/// Exact integer endpoints preserve diagonal width past `2^53` nm where f64
+/// rounding shifts `(b + 1, 6) -> (b + 8, 0)` from `sqrt(85)` nm to `10` nm.
 #[test]
 fn diagonal_exact_integer_endpoints_past_2_to_53() {
     let b: i64 = 1i64 << 53;
@@ -103,12 +100,22 @@ fn diagonal_exact_integer_endpoints_past_2_to_53() {
         rect(b - 1000, -100, b + 8, 6),
         rect(b + 1, 0, b + 1000, 100),
     ];
-    let mesh = meshed(&piece, 100.0, 3.0, &[], MOST_CELLS).expect("meshed");
-    let diags: Vec<Span> = mesh
-        .sections
+    let mut budget = DiagonalBudget::default();
+    let union = build_piece_union(&piece, &mut budget).expect("piece union");
+    let raw_diags = crate::mesh::discovery::find_diagonals_from_h_strips(
+        &union.h_strips,
+        LayerSections::KeepAllDiagonals,
+        &mut budget,
+    )
+    .expect("discover");
+    let diags: Vec<Span> = raw_diags
         .iter()
-        .map(|s| s.span)
-        .filter(|s| matches!(s, Span::Diagonal { .. }))
+        .map(|d| Span::Diagonal {
+            x0: d.x0,
+            y0: d.y0,
+            x1: d.x1,
+            y1: d.y1,
+        })
         .collect();
     assert_eq!(
         diags,
@@ -124,11 +131,24 @@ fn diagonal_exact_integer_endpoints_past_2_to_53() {
         "expected sqrt(85), got {}",
         diags[0].length()
     );
+    // With representable even offsets at 2^53 nm (`b - 1000` and `b + 1002`),
+    // the full mesher emits exact world-f64 cell edges and the exact diagonal.
+    let even_piece = [
+        rect(b - 1000, -100, b + 8, 6),
+        rect(b + 1, 0, b + 1002, 100),
+    ];
+    let mesh = meshed(&even_piece, 100.0, 3.0, &[], MOST_CELLS).expect("meshed");
+    let mesh_diags: Vec<Span> = mesh
+        .sections
+        .iter()
+        .map(|s| s.span)
+        .filter(|s| matches!(s, Span::Diagonal { .. }))
+        .collect();
+    assert_eq!(mesh_diags, diags);
 }
 
-/// Round-8 Finding 3 regression: a fully buried rectangle whose edge rounds
-/// onto the same `f64` mesh line past `2^53` nm must not alter diagonal
-/// endpoints or reported diagonal width.
+/// A fully buried rectangle whose edge rounds onto the same `f64` coordinate
+/// past `2^53` nm never alters diagonal endpoints or reported diagonal width.
 #[test]
 fn buried_edge_past_2_to_53_does_not_change_diagonal_width() {
     let b: i64 = 1_i64 << 53;
@@ -160,7 +180,7 @@ fn buried_edge_past_2_to_53_does_not_change_diagonal_width() {
     let base_diags = diag_spans(&base, &[]);
     let buried_diags = diag_spans(&with_buried, &[]);
     let ne_buried_diags = diag_spans(&with_buried_in_ne, &[]);
-    let cut_collided_diags = diag_spans(&base, &[rect(b, 1, b + 3, 2)]);
+    let cut_collided_diags = diag_spans(&base, &[rect(b, 1, b + 4, 2)]);
     assert_eq!(base_diags, expected);
     assert_eq!(buried_diags, expected);
     assert_eq!(ne_buried_diags, expected);
@@ -171,9 +191,8 @@ fn buried_edge_past_2_to_53_does_not_change_diagonal_width() {
     );
 }
 
-/// Round-9 Finding 2A regression: past `2^53` nm, exact ray `(b+1, 0) -> (b+8, 2)`
-/// crosses `y = 1` strictly inside the metal even though `(b+1) as f64 == b`
-/// hits the corner `(b+4, 1)`.
+/// Past `2^53` nm, exact ray `(b+1, 0) -> (b+8, 2)` crosses `y = 1` strictly
+/// inside the metal even though `(b+1) as f64 == b` hits `(b+4, 1)`.
 #[test]
 fn exact_i64_hidden_visible_diagonal_past_2_to_53() {
     let b: i64 = 1_i64 << 53;
@@ -189,12 +208,13 @@ fn exact_i64_hidden_visible_diagonal_past_2_to_53() {
         expected_hidden
     );
     let mut budget = DiagonalBudget::default();
-    let raw_hidden = meshed_raw(
+    let raw_hidden = meshed_raw_for_test(
         &hidden_visible,
         100.0,
         f64::INFINITY,
         &[],
-        &mut LazyRectTree::empty(),
+        &[],
+        &[],
         MOST_CELLS,
         LayerSections::KeepAllDiagonals,
         &mut budget,
@@ -206,21 +226,24 @@ fn exact_i64_hidden_visible_diagonal_past_2_to_53() {
         .map(|d| (d.x0, d.y0, d.x1, d.y1, d.rising))
         .collect();
     assert_eq!(got_hidden, expected_hidden);
-    // Finalizing with KeepAllDiagonals (as poly does) emits the exact diagonal;
-    // adding a cut in the dead-end overhang also keeps it under CurrentDensity.
+    let empty_set = HashSet::new();
+    let empty_pins = HashMap::new();
     let finalized_keep = raw_hidden
-        .finalize_diagonals(
+        .finalize_sections(
             "poly",
             "a",
             0,
             &mut |k| k,
-            &[],
-            &mut LazyRectTree::empty(),
+            &empty_set,
+            &empty_pins,
+            &empty_set,
             LayerSections::KeepAllDiagonals,
+            Some(1.0),
+            &mut OrthoBudget::default(),
             &mut budget,
         )
         .expect("hidden keep_all finalize");
-    assert!(finalized_keep.iter().any(|d| {
+    assert!(finalized_keep.diagonals.iter().any(|d| {
         d.run.span
             == Span::Diagonal {
                 x0: b + 1,
@@ -229,10 +252,6 @@ fn exact_i64_hidden_visible_diagonal_past_2_to_53() {
                 y1: 2,
             }
     }));
-    // Putting two vertically stacked cuts across the 8 nm horizontal neck
-    // (`b+4..b+8, 1..2` on the low side and `b+4..b+8, 0..1` on the high side)
-    // invalidates every orthogonal KCL bound so CurrentDensity also keeps the
-    // narrower 7.28 nm diagonal `(b+1, 0) -> (b+8, 2)`.
     let finalized_with_cut = meshed(
         &hidden_visible,
         100.0,
@@ -252,9 +271,8 @@ fn exact_i64_hidden_visible_diagonal_past_2_to_53() {
     }));
 }
 
-/// Round-9 Finding 2B regression: exact ray `(b+3, 0) -> (b+14, 4)` crosses
-/// `y = 1` outside the metal and must not be emitted even though `f64` rounding
-/// shifts `(b+3)` to `b+4`.
+/// Exact ray `(b+3, 0) -> (b+14, 4)` crosses `y = 1` outside the metal and
+/// must not be emitted even though `f64` rounding shifts `(b+3)` to `b+4`.
 #[test]
 fn exact_i64_rejects_spurious_outside_diagonal_past_2_to_53() {
     let b: i64 = 1_i64 << 53;
@@ -266,12 +284,13 @@ fn exact_i64_rejects_spurious_outside_diagonal_past_2_to_53() {
     ];
     assert!(brute_force_visible_diagonals(&spurious_outside, 100.0, f64::INFINITY).is_empty());
     let mut budget = DiagonalBudget::default();
-    let raw_spurious = meshed_raw(
+    let raw_spurious = meshed_raw_for_test(
         &spurious_outside,
         100.0,
         f64::INFINITY,
         &[],
-        &mut LazyRectTree::empty(),
+        &[],
+        &[],
         MOST_CELLS,
         LayerSections::KeepAllDiagonals,
         &mut budget,
@@ -288,8 +307,8 @@ fn exact_i64_rejects_spurious_outside_diagonal_past_2_to_53() {
     );
 }
 
-/// Round-9 Finding 3 regression: splitting `(b+4, 4, b+12, 12)` across a
-/// sub-ULP seam preserves the exact integer union and diagonal width.
+/// Splitting `(b+4, 4, b+12, 12)` across a sub-ULP seam preserves the exact
+/// integer union and diagonal width.
 #[test]
 fn exact_i64_split_rectangle_invariance_past_2_to_53() {
     let b: i64 = 1_i64 << 53;
@@ -321,24 +340,26 @@ fn exact_i64_split_rectangle_invariance_past_2_to_53() {
         LayerSections::KeepAllDiagonals,
     ] {
         let mut b1 = DiagonalBudget::default();
-        let r1 = meshed_raw(
+        let r1 = meshed_raw_for_test(
             &unsplit,
             100.0,
             f64::INFINITY,
             &[],
-            &mut LazyRectTree::empty(),
+            &[],
+            &[],
             MOST_CELLS,
             mode,
             &mut b1,
         )
         .expect("unsplit");
         let mut b2 = DiagonalBudget::default();
-        let r2 = meshed_raw(
+        let r2 = meshed_raw_for_test(
             &split_rects,
             100.0,
             f64::INFINITY,
             &[],
-            &mut LazyRectTree::empty(),
+            &[],
+            &[],
             MOST_CELLS,
             mode,
             &mut b2,
@@ -359,12 +380,12 @@ fn exact_i64_split_rectangle_invariance_past_2_to_53() {
     assert_eq!(diag_spans[0].length().to_bits(), 32.0_f64.sqrt().to_bits());
 }
 
-/// Sparse exact-i64 grid past `2^53` (`grid_cells > MOST_PREFIX_ENTRIES = 1M`)
-/// exercises `ExactGrid::Sparse` without dense `O(enx * eny)` allocation or scan.
+/// Sparse exact-i64 piece past `2^53` discovers diagonals directly on
+/// `H_strips` without dense `O(enx * eny)` allocation or scan.
 #[test]
 fn exact_i64_sparse_grid_past_2_to_53_avoids_dense_scan() {
     let b: i64 = 1_i64 << 53;
-    let sbase = b + 1;
+    let sbase = b + 2;
     let mut sparse_hi = Vec::with_capacity(1_102);
     sparse_hi.push(rect(sbase, 0, sbase + 120_200, 100));
     sparse_hi.push(rect(sbase, 100, sbase + 100, 120_200));
@@ -374,12 +395,13 @@ fn exact_i64_sparse_grid_past_2_to_53_avoids_dense_scan() {
         sparse_hi.push(rect(sbase + 100, t, sbase + 200, t + 100));
     }
     let mut sparse_budget = DiagonalBudget::default();
-    let sparse_raw = meshed_raw(
+    let sparse_raw = meshed_raw_for_test(
         &sparse_hi,
         100.0,
         3.0,
         &[],
-        &mut LazyRectTree::empty(),
+        &[],
+        &[],
         MOST_CELLS,
         LayerSections::KeepAllDiagonals,
         &mut sparse_budget,
@@ -393,11 +415,9 @@ fn exact_i64_sparse_grid_past_2_to_53_avoids_dense_scan() {
     );
 }
 
-/// Round-10 Finding 2 regression: past `2^53` nm, splitting a rectangle on an
-/// inexact `f64` seam or adding a buried rectangle produces the exact same mesh
-/// and diagonal even at finite `aspect = 3.0`, and a visible diagonal whose
-/// endpoints collapse to one `f64` raises `Overflow` rather than a misleading
-/// `Electromigration` error.
+/// Past `2^53` nm, splitting a rectangle on an inexact `f64` seam or adding a
+/// buried rectangle produces the exact same mesh and diagonal even at finite
+/// `aspect = 3.0`, and a collapsed cell/diagonal raises `Overflow`.
 #[test]
 fn inexact_split_buried_and_collapsed_diagonal_past_2_to_53() {
     let b: i64 = 1_i64 << 53;
@@ -423,15 +443,11 @@ fn inexact_split_buried_and_collapsed_diagonal_past_2_to_53() {
         let m_base = meshed(&base_x, 100.0, aspect, &[], MOST_CELLS).expect("base_x");
         let m_split = meshed(&split_x, 100.0, aspect, &[], MOST_CELLS).expect("split_x");
         let m_buried = meshed(&buried_x, 100.0, aspect, &[], MOST_CELLS).expect("buried_x");
-        assert_eq!(m_split.xs, m_base.xs, "split_x xs aspect={aspect}");
-        assert_eq!(m_split.ys, m_base.ys, "split_x ys aspect={aspect}");
         assert_eq!(m_split.cells, m_base.cells, "split_x cells aspect={aspect}");
         assert_eq!(
             m_split.sections, m_base.sections,
             "split_x sections aspect={aspect}"
         );
-        assert_eq!(m_buried.xs, m_base.xs, "buried_x xs aspect={aspect}");
-        assert_eq!(m_buried.ys, m_base.ys, "buried_x ys aspect={aspect}");
         assert_eq!(
             m_buried.cells, m_base.cells,
             "buried_x cells aspect={aspect}"
@@ -459,17 +475,16 @@ fn inexact_split_buried_and_collapsed_diagonal_past_2_to_53() {
 
         let my_base = meshed(&base_y, 100.0, aspect, &[], MOST_CELLS).expect("base_y");
         let my_split = meshed(&split_y, 100.0, aspect, &[], MOST_CELLS).expect("split_y");
-        assert_eq!(my_split.xs, my_base.xs, "split_y xs aspect={aspect}");
-        assert_eq!(my_split.ys, my_base.ys, "split_y ys aspect={aspect}");
+        assert_eq!(
+            my_split.cells, my_base.cells,
+            "split_y cells aspect={aspect}"
+        );
         assert_eq!(
             my_split.sections, my_base.sections,
             "split_y sections aspect={aspect}"
         );
     }
 
-    // 1x1 nm overlap at 2^53 nm: exact diagonal `(b, 8) -> (b+1, 7)` collapses
-    // onto one float x-coordinate and must raise `Overflow` in both modes and
-    // at both finite and infinite aspect (never `Electromigration`).
     let collapsed = [rect(b - 8, 0, b + 1, 8), rect(b, 7, b + 8, 15)];
     for aspect in [3.0, f64::INFINITY] {
         for mode in [
@@ -477,56 +492,48 @@ fn inexact_split_buried_and_collapsed_diagonal_past_2_to_53() {
             LayerSections::KeepAllDiagonals,
         ] {
             let mut budget = DiagonalBudget::default();
-            let err = meshed_raw(
+            let err = meshed_raw_for_test(
                 &collapsed,
                 100.0,
                 aspect,
                 &[],
-                &mut LazyRectTree::empty(),
+                &[],
+                &[],
                 MOST_CELLS,
                 mode,
                 &mut budget,
             );
             assert!(
                 matches!(err, Err(Raised::Overflow(_))),
-                "expected Overflow for collapsed diagonal (aspect={aspect}, mode={mode:?}), got {:?}",
+                "expected Overflow for collapsed cell/diagonal (aspect={aspect}, mode={mode:?}), got {:?}",
                 err.err()
             );
         }
     }
 }
 
-/// Round-11 Finding 1 regression: when a concave corner's rounded coordinate
-/// collapses onto an outer mesh boundary (`ip == 0`, `xs[iq] == xs[columns]`,
-/// `j_lo == 0`, `ys[j_hi] == ys[rows]`) or loses an occupied neighbor block in
-/// `f64`, exact discovery must raise `Raised::Overflow` rather than panicking
-/// on `diag.ip - 1` during poly boundary averaging.
+/// Collapsed world-f64 cell edges near `2^54` nm raise `Raised::Overflow`
+/// cleanly without panicking.
 #[test]
 fn rounded_boundary_concave_corner_raises_overflow_not_panic() {
     let b: i64 = 1_i64 << 54;
     let cases: [(&str, Vec<Rect>); 5] = [
-        // Exact repro: left endpoint rounds onto mesh index 0 (`ip == 0`).
         (
             "west boundary collapse",
             vec![rect(b - 1, 0, b + 8, 8), rect(b, 4, b + 12, 12)],
         ),
-        // Mirrored east boundary collapse (`xs[iq] == xs[columns]`).
         (
             "east boundary collapse",
             vec![rect(b - 12, 0, b, 8), rect(b - 8, 4, b + 1, 12)],
         ),
-        // South boundary collapse (`j_lo == 0`).
         (
             "south boundary collapse",
             vec![rect(0, b - 1, 8, b + 8), rect(4, b, 12, b + 12)],
         ),
-        // North boundary collapse (`ys[j_hi] == ys[rows]`).
         (
             "north boundary collapse",
             vec![rect(0, b - 12, 8, b), rect(4, b - 8, 12, b + 1)],
         ),
-        // Non-boundary west foot with sub-ULP collapsed arm `[b - 1, b]`:
-        // `ip == 1 > 0` but occupied west neighbor `(ip - 1, jp - 1)` is lost.
         (
             "lost west neighbor",
             vec![
@@ -542,12 +549,13 @@ fn rounded_boundary_concave_corner_raises_overflow_not_panic() {
             LayerSections::CurrentDensity(1.0),
         ] {
             let mut budget = DiagonalBudget::default();
-            let err = meshed_raw(
+            let err = meshed_raw_for_test(
                 &rects,
                 2.0,
                 f64::INFINITY,
                 &[],
-                &mut LazyRectTree::empty(),
+                &[],
+                &[],
                 MOST_CELLS,
                 mode,
                 &mut budget,
@@ -561,10 +569,9 @@ fn rounded_boundary_concave_corner_raises_overflow_not_panic() {
     }
 }
 
-/// Round-11 Finding 3 regression: 400 nested rectangles past `2^53` nm whose
-/// union is a single rectangle must canonicalize in `O(N log N)` via the
-/// coverage sweep without repeatedly filling covered grid cells or exhausting
-/// the diagonal budget, whether sections are disabled or enabled.
+/// 400 nested rectangles past `2^53` nm whose union is a single rectangle
+/// canonicalize in `O(N log N)` via the coverage sweep without exhausting the
+/// diagonal budget in any section mode.
 #[test]
 fn nested_redundant_rectangles_past_2_to_53_do_not_exhaust_budget() {
     let b: i64 = 1_i64 << 53;
@@ -578,12 +585,13 @@ fn nested_redundant_rectangles_past_2_to_53_do_not_exhaust_budget() {
         LayerSections::KeepAllDiagonals,
     ] {
         let mut budget = DiagonalBudget::default();
-        let raw = meshed_raw(
+        let raw = meshed_raw_for_test(
             &nested,
             1000.0,
             3.0,
             &[],
-            &mut LazyRectTree::empty(),
+            &[],
+            &[],
             MOST_CELLS,
             mode,
             &mut budget,
@@ -598,17 +606,16 @@ fn nested_redundant_rectangles_past_2_to_53_do_not_exhaust_budget() {
         );
     }
 
-    // 400 nested rectangles inside the lower arm of a corner overlap still
-    // canonicalize cleanly and measure the exact diagonal `(b+400, 800)->(b+800, 400)`.
     let mut nested_corner = nested;
     nested_corner.push(rect(b + 400, 400, b + 1200, 1200));
     let mut corner_budget = DiagonalBudget::default();
-    let raw_corner = meshed_raw(
+    let raw_corner = meshed_raw_for_test(
         &nested_corner,
         1000.0,
         3.0,
         &[],
-        &mut LazyRectTree::empty(),
+        &[],
+        &[],
         MOST_CELLS,
         LayerSections::KeepAllDiagonals,
         &mut corner_budget,
@@ -624,19 +631,14 @@ fn nested_redundant_rectangles_past_2_to_53_do_not_exhaust_budget() {
     );
 }
 
-/// Round-12 Finding 1 regression: a connected comb with 3,800 persistent teeth
-/// past `2^53` nm plus 3,000 buried rectangles inside one tooth at distinct
-/// heights must canonicalize incrementally in `O((N + S) log N)` without
-/// rescanning unchanged runs, matching the bare comb in all three section modes.
+/// A connected comb with 3,800 persistent teeth past `2^53` nm plus 3,000
+/// buried rectangles inside one tooth canonicalizes incrementally in
+/// `O((N + S) log N)`, matching the bare comb identically in all section modes.
 #[test]
 fn comb_with_many_buried_rects_past_2_to_53_stays_o_n_log_n() {
     let b: i64 = 1_i64 << 53;
     let teeth = 3_800i64;
     let tooth_h = 10_000i64;
-    // Spine across all 3,800 teeth at y in [0, 4] plus teeth of width 4 nm on
-    // 8 nm pitch (`x in [b + 8*t, b + 8*t + 4], y in [4, 10_004]`), all exact
-    // in `f64` at `2^53` nm so the bare comb meshes into `3 * 3800 - 1 = 11_399`
-    // cells at large `size` and infinite aspect.
     let mut bare_comb = Vec::with_capacity(teeth as usize + 1);
     bare_comb.push(rect(b, 0, b + 8 * teeth - 4, 4));
     for t in 0..teeth {
@@ -655,12 +657,13 @@ fn comb_with_many_buried_rects_past_2_to_53_stays_o_n_log_n() {
         LayerSections::KeepAllDiagonals,
     ] {
         let mut bare_budget = DiagonalBudget::default();
-        let bare_raw = meshed_raw(
+        let bare_raw = meshed_raw_for_test(
             &bare_comb,
             100_000.0,
             f64::INFINITY,
             &[],
-            &mut LazyRectTree::empty(),
+            &[],
+            &[],
             MOST_CELLS,
             mode,
             &mut bare_budget,
@@ -669,24 +672,19 @@ fn comb_with_many_buried_rects_past_2_to_53_stays_o_n_log_n() {
         assert_eq!(bare_raw.mesh.cells.len(), 11_399);
 
         let mut buried_budget = DiagonalBudget::default();
-        let buried_raw = meshed_raw(
+        let buried_raw = meshed_raw_for_test(
             &buried_comb,
             100_000.0,
             f64::INFINITY,
             &[],
-            &mut LazyRectTree::empty(),
+            &[],
+            &[],
             MOST_CELLS,
             mode,
             &mut buried_budget,
         )
         .unwrap_or_else(|e| panic!("buried comb failed in {mode:?}: {e:?}"));
-        assert_eq!(buried_raw.mesh.xs, bare_raw.mesh.xs, "mode {mode:?}");
-        assert_eq!(buried_raw.mesh.ys, bare_raw.mesh.ys, "mode {mode:?}");
-        assert_eq!(
-            buried_raw.mesh.cells.len(),
-            bare_raw.mesh.cells.len(),
-            "mode {mode:?}"
-        );
+        assert_eq!(buried_raw.mesh.cells, bare_raw.mesh.cells, "mode {mode:?}");
         assert_eq!(
             buried_raw.diagonals.len(),
             bare_raw.diagonals.len(),

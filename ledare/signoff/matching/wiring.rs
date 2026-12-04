@@ -139,6 +139,10 @@ pub struct Wiring {
     peak_cached_factors: usize,
     #[cfg(test)]
     peak_cached_factor_nodes: usize,
+    #[cfg(test)]
+    mesh_size: f64,
+    #[cfg(test)]
+    anchor: Option<em_network::RootAnchorOverride>,
 }
 
 impl Wiring {
@@ -167,7 +171,27 @@ impl Wiring {
             peak_cached_factors: 0,
             #[cfg(test)]
             peak_cached_factor_nodes: 0,
+            #[cfg(test)]
+            mesh_size: MESH_SIZE,
+            #[cfg(test)]
+            anchor: None,
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_mesh_size(&mut self, size: f64) {
+        self.mesh_size = size;
+        self.networks.clear();
+        self.dead_end_regions.clear();
+        self.factor_cache.clear();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_anchor(&mut self, anchor: Option<em_network::RootAnchorOverride>) {
+        self.anchor = anchor;
+        self.networks.clear();
+        self.dead_end_regions.clear();
+        self.factor_cache.clear();
     }
 
     #[cfg(test)]
@@ -207,6 +231,17 @@ impl Wiring {
     pub fn network(&mut self, net: &str) -> Result<&Network, Failure> {
         if !self.networks.contains_key(net) {
             let wanted = HashSet::from([net.to_string()]);
+            #[cfg(test)]
+            let found = em_network::networks_without_sections_with_anchor(
+                &self.cell,
+                &self.rules,
+                self.mesh_size,
+                MESH_ASPECT,
+                Some(&wanted),
+                self.anchor,
+            )
+            .map_err(Refused::Raised)?;
+            #[cfg(not(test))]
             let found = em_network::networks_without_sections(
                 &self.cell,
                 &self.rules,

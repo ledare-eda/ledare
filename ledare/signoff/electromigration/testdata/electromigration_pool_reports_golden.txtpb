@@ -24,9 +24,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 0.4347826086962793
+          value_ma: 0.4347826086949335
           limit_ma: 0.67
-          ratio: 0.6489292667108646
+          ratio: 0.648929266708856
           width_um: 0.23
           x_um: -0.4
           y_um: 8.685
@@ -56,20 +56,20 @@ reports {
           shapes: "(-0.985, 9.58)-(-0.465, 9.595) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          judged_value_ma: 1.0911970252112174e-13
+          judged_value_ma: 2.6580440357709143e-14
           judged_limit_ma: 0.67
-          judged_ratio: 1.6286522764346528e-13
+          judged_ratio: 3.967229904135693e-14
         }
       }
       layers {
         layer: "m3"
         worst {
-          value_ma: 0.32258064516159535
+          value_ma: 0.3225806451610549
           limit_ma: 0.67
-          ratio: 0.4814636494949184
+          ratio: 0.48146364949411175
           width_um: 0.31
           x_um: -0.725
-          y_um: 0.11676470588235292
+          y_um: -0.02
           state: "midway"
           resistances: "typical"
           exit: "pin m3 (-0.865, -0.16)-(-0.585, 9.78) um alone, at its lower end"
@@ -83,9 +83,9 @@ reports {
       layers {
         layer: "contact"
         worst {
-          value_ma: 0.012499999999980653
+          value_ma: 0.012499999999992633
           limit_ma: 0.18
-          ratio: 0.06944444444433696
+          ratio: 0.06944444444440352
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -100,9 +100,9 @@ reports {
       layers {
         layer: "via1"
         worst {
-          value_ma: 0.10000000000013055
+          value_ma: 0.09999999999978088
           limit_ma: 0.18
-          ratio: 0.5555555555562809
+          ratio: 0.5555555555543382
           cuts: 1
           below: "m1"
           x_um: -0.725
@@ -117,9 +117,9 @@ reports {
       layers {
         layer: "via2"
         worst {
-          value_ma: 0.10000000000010854
+          value_ma: 0.09999999999979214
           limit_ma: 0.18
-          ratio: 0.5555555555561585
+          ratio: 0.5555555555544008
           cuts: 1
           below: "m2"
           x_um: -0.725
@@ -138,9 +138,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 0.39215686274480316
+          value_ma: 0.3921568627448406
           limit_ma: 0.67
-          ratio: 0.5853087503653778
+          ratio: 0.5853087503654336
           width_um: 0.255
           x_um: -0.3975
           y_um: 0.37
@@ -158,9 +158,9 @@ reports {
       layers {
         layer: "m2"
         worst {
-          value_ma: 0.0007404088695118166
+          value_ma: 0.0007941914771532459
           limit_ma: 0.67
-          ratio: 0.0011050878649430098
+          ratio: 0.001185360413661561
           width_um: 0.55
           x_um: 0.95
           y_um: 0.18
@@ -181,9 +181,9 @@ reports {
       layers {
         layer: "m3"
         worst {
-          value_ma: 0.3225806451609493
+          value_ma: 0.3225806451612835
           limit_ma: 0.67
-          ratio: 0.48146364949395415
+          ratio: 0.4814636494944529
           width_um: 0.31
           x_um: 1.08
           y_um: 0.49
@@ -202,9 +202,9 @@ reports {
       layers {
         layer: "contact"
         worst {
-          value_ma: 0.025000000000011423
+          value_ma: 0.025000000000009986
           limit_ma: 0.18
-          ratio: 0.13888888888895234
+          ratio: 0.13888888888894438
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -219,9 +219,9 @@ reports {
       layers {
         layer: "via1"
         worst {
-          value_ma: 0.05041129431573251
+          value_ma: 0.05044062428518067
           limit_ma: 0.18
-          ratio: 0.28006274619851396
+          ratio: 0.28022569047322593
           cuts: 1
           below: "m1"
           x_um: 0.82
@@ -236,9 +236,9 @@ reports {
       layers {
         layer: "via2"
         worst {
-          value_ma: 0.05000406943747464
+          value_ma: 0.05000381897274364
           limit_ma: 0.18
-          ratio: 0.277800385763748
+          ratio: 0.27779899429302024
           cuts: 1
           below: "m2"
           x_um: 0.82
@@ -257,9 +257,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 0.28846153846146666
+          value_ma: 0.2884615384615601
           limit_ma: 0.67
-          ratio: 0.4305396096439801
+          ratio: 0.4305396096441195
           width_um: 0.26
           x_um: 0.4
           y_um: 5.86
@@ -275,9 +275,9 @@ reports {
       layers {
         layer: "m2"
         worst {
-          value_ma: 0.002396718924696625
+          value_ma: 0.0025048644953254385
           limit_ma: 0.67
-          ratio: 0.0035771924249203358
+          ratio: 0.003738603724366326
           width_um: 0.4
           x_um: 0.4
           y_um: 5.34
@@ -295,9 +295,9 @@ reports {
       layers {
         layer: "m3"
         worst {
-          value_ma: 0.3225806451604464
+          value_ma: 0.3225806451613143
           limit_ma: 0.67
-          ratio: 0.4814636494932035
+          ratio: 0.48146364949449894
           width_um: 0.31
           x_um: 0.4
           y_um: 2.54
@@ -317,9 +317,9 @@ reports {
       layers {
         layer: "contact"
         worst {
-          value_ma: 0.024999999999988195
+          value_ma: 0.025000000000019867
           limit_ma: 0.18
-          ratio: 0.1388888888888233
+          ratio: 0.13888888888899928
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -334,9 +334,9 @@ reports {
       layers {
         layer: "via1"
         worst {
-          value_ma: 0.05030861620961837
+          value_ma: 0.05035496038017438
           limit_ma: 0.18
-          ratio: 0.27949231227565763
+          ratio: 0.27974977988985766
           cuts: 1
           below: "m1"
           x_um: 0.4
@@ -351,9 +351,9 @@ reports {
       layers {
         layer: "via2"
         worst {
-          value_ma: 0.05065007136034694
+          value_ma: 0.05064698541800334
           limit_ma: 0.18
-          ratio: 0.28138928533526075
+          ratio: 0.2813721412111297
           cuts: 1
           below: "m2"
           x_um: 0.4
@@ -395,9 +395,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 86.95652173925602
+          value_ma: 86.95652173898064
           limit_ma: 0.67
-          ratio: 129.78585334217314
+          ratio: 129.78585334176213
           width_um: 0.23
           x_um: -0.4
           y_um: 8.685
@@ -410,9 +410,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 86.95652173925602
+          value_ma: 86.95652173898064
           limit_ma: 0.67
-          ratio: 129.78585334217314
+          ratio: 129.78585334176213
           width_um: 0.23
           x_um: -0.4
           y_um: 8.685
@@ -425,9 +425,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 45.45454545456618
+          value_ma: 45.45454545445465
           limit_ma: 0.67
-          ratio: 67.84260515606893
+          ratio: 67.84260515590246
           width_um: 0.44
           x_um: -0.535
           y_um: 9.41
@@ -446,9 +446,9 @@ reports {
       layers {
         layer: "m2"
         worst {
-          value_ma: 8.953411488912553e-13
+          value_ma: 3.223228136008519e-12
           limit_ma: 0.67
-          ratio: 1.3363300729720228e-12
+          ratio: 4.810788262699282e-12
           width_um: 0.31
           x_um: -0.855
           y_um: 9.44
@@ -460,20 +460,20 @@ reports {
           shapes: "(-0.985, 9.58)-(-0.465, 9.595) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          judged_value_ma: 2.391249591500337e-11
+          judged_value_ma: 4.476705744456277e-12
           judged_limit_ma: 0.67
-          judged_ratio: 3.569029241045279e-11
+          judged_ratio: 6.681650364860114e-12
         }
       }
       layers {
         layer: "m3"
         worst {
-          value_ma: 64.51612903231906
+          value_ma: 64.51612903221091
           limit_ma: 0.67
-          ratio: 96.29272989898367
+          ratio: 96.29272989882224
           width_um: 0.31
           x_um: -0.725
-          y_um: 0.11676470588235292
+          y_um: -0.02
           state: "midway"
           resistances: "typical"
           exit: "pin m3 (-0.865, -0.16)-(-0.585, 9.78) um alone, at its lower end"
@@ -484,12 +484,12 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 64.51612903231906
+          value_ma: 64.51612903221091
           limit_ma: 0.67
-          ratio: 96.29272989898367
+          ratio: 96.29272989882224
           width_um: 0.31
           x_um: -0.725
-          y_um: 0.11676470588235292
+          y_um: -0.02
           state: "midway"
           resistances: "typical"
           exit: "pin m3 (-0.865, -0.16)-(-0.585, 9.78) um alone, at its lower end"
@@ -503,9 +503,9 @@ reports {
       layers {
         layer: "contact"
         worst {
-          value_ma: 2.499999999998809
+          value_ma: 2.499999999993771
           limit_ma: 0.18
-          ratio: 13.888888888882272
+          ratio: 13.888888888854286
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -517,9 +517,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 2.499999999998809
+          value_ma: 2.499999999993771
           limit_ma: 0.18
-          ratio: 13.888888888882272
+          ratio: 13.888888888854286
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -531,9 +531,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 2.5000000000023617
+          value_ma: 2.4999999999988156
           limit_ma: 0.18
-          ratio: 13.88888888890201
+          ratio: 13.88888888888231
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -545,9 +545,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 2.5000000000011817
+          value_ma: 2.500000000002521
           limit_ma: 0.18
-          ratio: 13.888888888895455
+          ratio: 13.888888888902896
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -559,9 +559,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 2.5000000000003215
+          value_ma: 2.5000000000025278
           limit_ma: 0.18
-          ratio: 13.888888888890676
+          ratio: 13.888888888902933
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -573,9 +573,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 2.5000000000020006
+          value_ma: 2.499999999997164
           limit_ma: 0.18
-          ratio: 13.888888888900004
+          ratio: 13.888888888873135
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -587,9 +587,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 2.499999999997678
+          value_ma: 2.499999999998892
           limit_ma: 0.18
-          ratio: 13.88888888887599
+          ratio: 13.888888888882734
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -601,9 +601,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 2.4999999999972196
+          value_ma: 2.499999999997941
           limit_ma: 0.18
-          ratio: 13.888888888873442
+          ratio: 13.888888888877451
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -615,9 +615,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 2.5000000000000786
+          value_ma: 2.500000000006143
           limit_ma: 0.18
-          ratio: 13.888888888889326
+          ratio: 13.888888888923018
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -632,9 +632,9 @@ reports {
       layers {
         layer: "via1"
         worst {
-          value_ma: 20.000000000026105
+          value_ma: 19.9999999999562
           limit_ma: 0.18
-          ratio: 111.11111111125615
+          ratio: 111.11111111086777
           cuts: 1
           below: "m1"
           x_um: -0.725
@@ -646,9 +646,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 20.000000000026105
+          value_ma: 19.9999999999562
           limit_ma: 0.18
-          ratio: 111.11111111125615
+          ratio: 111.11111111086777
           cuts: 1
           below: "m1"
           x_um: -0.725
@@ -663,9 +663,9 @@ reports {
       layers {
         layer: "via2"
         worst {
-          value_ma: 20.000000000021696
+          value_ma: 19.999999999958455
           limit_ma: 0.18
-          ratio: 111.11111111123165
+          ratio: 111.1111111108803
           cuts: 1
           below: "m2"
           x_um: -0.725
@@ -677,9 +677,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 20.000000000021696
+          value_ma: 19.999999999958455
           limit_ma: 0.18
-          ratio: 111.11111111123165
+          ratio: 111.1111111108803
           cuts: 1
           below: "m2"
           x_um: -0.725
@@ -698,9 +698,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 78.43137254896351
+          value_ma: 78.43137254896874
           limit_ma: 0.67
-          ratio: 117.06175007307986
+          ratio: 117.06175007308767
           width_um: 0.255
           x_um: -0.3975
           y_um: 0.37
@@ -715,9 +715,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 78.43137254896351
+          value_ma: 78.43137254896874
           limit_ma: 0.67
-          ratio: 117.06175007307986
+          ratio: 117.06175007308767
           width_um: 0.255
           x_um: -0.3975
           y_um: 0.37
@@ -732,9 +732,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 52.63157894728988
+          value_ma: 52.631578947354264
           limit_ma: 0.67
-          ratio: 78.55459544371624
+          ratio: 78.55459544381233
           width_um: 0.38
           x_um: -0.125
           y_um: 0.18
@@ -749,9 +749,9 @@ reports {
       layers {
         layer: "m2"
         worst {
-          value_ma: 0.14808177390201008
+          value_ma: 0.15883829542963987
           limit_ma: 0.67
-          ratio: 0.22101757298807473
+          ratio: 0.23707208273080577
           width_um: 0.55
           x_um: 0.95
           y_um: 0.18
@@ -772,9 +772,9 @@ reports {
       layers {
         layer: "m3"
         worst {
-          value_ma: 64.51612903218941
+          value_ma: 64.51612903225616
           limit_ma: 0.67
-          ratio: 96.29272989879016
+          ratio: 96.29272989888979
           width_um: 0.31
           x_um: 1.08
           y_um: 0.49
@@ -790,9 +790,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 64.51612903218941
+          value_ma: 64.51612903225616
           limit_ma: 0.67
-          ratio: 96.29272989879016
+          ratio: 96.29272989888979
           width_um: 0.31
           x_um: 1.08
           y_um: 0.49
@@ -808,9 +808,25 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 14.427419150175638
+          value_ma: 16.130264184757
           limit_ma: 0.67
-          ratio: 21.533461418172593
+          ratio: 24.0750211712791
+          width_um: 0.62
+          x_um: 0.925
+          y_um: 0.18
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m3 (0.94, -0.16)-(1.22, 9.78) um alone, at its middle"
+          shapes: "(0.68, -0.01)-(1.48, 0.37) um"
+          shapes: "(0.925, -0.16)-(0.94, 9.78) um"
+          shapes: "(0.63, -0.13)-(1.01, 0.49) um"
+          condition: "tt, 125 °C, vdd 2.97 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 14.427346884856528
+          limit_ma: 0.67
+          ratio: 21.533353559487352
           width_um: 0.6931810730249348
           x_um: 1.08
           y_um: 0.18
@@ -826,29 +842,13 @@ reports {
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
         }
-        over {
-          value_ma: 6.94487433684042
-          limit_ma: 0.67
-          ratio: 10.365484084836448
-          width_um: 0.62
-          x_um: 0.925
-          y_um: 0.18
-          state: "midway"
-          resistances: "typical"
-          exit: "pin m3 (0.94, -0.16)-(1.22, 9.78) um alone, at its middle"
-          shapes: "(0.68, -0.01)-(1.48, 0.37) um"
-          shapes: "(0.925, -0.16)-(0.94, 9.78) um"
-          shapes: "(0.63, -0.13)-(1.01, 0.49) um"
-          condition: "tt, 125 °C, vdd 2.97 V"
-          figure: "average"
-        }
       }
       layers {
         layer: "contact"
         worst {
-          value_ma: 5.000000000001125
+          value_ma: 4.999999999998099
           limit_ma: 0.18
-          ratio: 27.77777777778403
+          ratio: 27.77777777776722
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -860,9 +860,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 5.000000000001125
+          value_ma: 4.999999999998099
           limit_ma: 0.18
-          ratio: 27.77777777778403
+          ratio: 27.77777777776722
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -874,9 +874,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 5.000000000000927
+          value_ma: 5.000000000000084
           limit_ma: 0.18
-          ratio: 27.77777777778293
+          ratio: 27.777777777778248
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -888,9 +888,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 5.0000000000021725
+          value_ma: 4.9999999999986064
           limit_ma: 0.18
-          ratio: 27.777777777789847
+          ratio: 27.777777777770037
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -902,9 +902,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 4.9999999999964135
+          value_ma: 4.999999999998405
           limit_ma: 0.18
-          ratio: 27.777777777757855
+          ratio: 27.777777777768918
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -919,9 +919,9 @@ reports {
       layers {
         layer: "via1"
         worst {
-          value_ma: 10.082258863146507
+          value_ma: 10.088124857036126
           limit_ma: 0.18
-          ratio: 56.012549239702814
+          ratio: 56.04513809464515
           cuts: 1
           below: "m1"
           x_um: 0.82
@@ -933,9 +933,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 10.082258863146507
+          value_ma: 10.088124857036126
           limit_ma: 0.18
-          ratio: 56.012549239702814
+          ratio: 56.04513809464515
           cuts: 1
           below: "m1"
           x_um: 0.82
@@ -947,9 +947,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 9.971144479338259
+          value_ma: 9.969096985430594
           limit_ma: 0.18
-          ratio: 55.39524710743477
+          ratio: 55.38387214128108
           cuts: 1
           below: "m1"
           x_um: 1.34
@@ -964,9 +964,9 @@ reports {
       layers {
         layer: "via2"
         worst {
-          value_ma: 10.000813887494923
+          value_ma: 10.000763794548721
           limit_ma: 0.18
-          ratio: 55.56007715274957
+          ratio: 55.55979885860401
           cuts: 1
           below: "m2"
           x_um: 0.82
@@ -978,9 +978,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 10.000813887494923
+          value_ma: 10.000763794548721
           limit_ma: 0.18
-          ratio: 55.56007715274957
+          ratio: 55.55979885860401
           cuts: 1
           below: "m2"
           x_um: 0.82
@@ -992,9 +992,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 9.99990000109503
+          value_ma: 9.999906143459382
           limit_ma: 0.18
-          ratio: 55.5550000060835
+          ratio: 55.5550341303299
           cuts: 1
           below: "m2"
           x_um: 1.34
@@ -1013,9 +1013,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 57.69230769228938
+          value_ma: 57.69230769230988
           limit_ma: 0.67
-          ratio: 86.10792192879012
+          ratio: 86.10792192882072
           width_um: 0.26
           x_um: 0.4
           y_um: 5.86
@@ -1028,9 +1028,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 57.69230769228938
+          value_ma: 57.69230769230988
           limit_ma: 0.67
-          ratio: 86.10792192879012
+          ratio: 86.10792192882072
           width_um: 0.26
           x_um: 0.4
           y_um: 5.86
@@ -1043,9 +1043,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 38.461538461425555
+          value_ma: 38.461538461536364
           limit_ma: 0.67
-          ratio: 57.405281285709776
+          ratio: 57.40528128587517
           width_um: 0.26
           x_um: 0.4
           y_um: 1.625
@@ -1056,51 +1056,13 @@ reports {
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
         }
-        over {
-          value_ma: 1.4035307853593655
-          limit_ma: 0.67
-          ratio: 2.0948220677005454
-          width_um: 1.77
-          x_um: 0.51
-          y_um: 1.75
-          state: "midway"
-          resistances: "high"
-          exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
-          shapes: "(0.27, 0.875)-(0.53, 2.625) um"
-          shapes: "(0.285, 2.035)-(0.515, 2.27) um"
-          shapes: "(0.27, 1.7)-(0.53, 2.6) um"
-          shapes: "(0.27, 0.865)-(0.53, 1.225) um"
-          shapes: "(0.27, 2.275)-(0.53, 2.635) um"
-          shapes: "(0.21, 2.22)-(0.59, 2.6) um"
-          condition: "tt, 125 °C, vdd 2.97 V"
-          figure: "average"
-        }
-        over {
-          value_ma: 0.6881088709974956
-          limit_ma: 0.67
-          ratio: 1.027028165667904
-          width_um: 3.685
-          x_um: 0.51
-          y_um: 6.8525
-          state: "midway"
-          resistances: "high"
-          exit: "pin m3 (0.26, 2.01)-(0.54, 9.78) um alone, at its middle"
-          shapes: "(0.27, 5.055)-(0.53, 8.685) um"
-          shapes: "(0.285, 5.355)-(0.515, 5.59) um"
-          shapes: "(0.27, 5.02)-(0.53, 5.92) um"
-          shapes: "(0.27, 8.335)-(0.53, 8.695) um"
-          shapes: "(0.27, 5.01)-(0.53, 5.41) um"
-          shapes: "(0.21, 5.02)-(0.59, 5.4) um"
-          condition: "tt, 125 °C, vdd 2.97 V"
-          figure: "average"
-        }
       }
       layers {
         layer: "m2"
         worst {
-          value_ma: 0.47934378494027263
+          value_ma: 0.5009728990651441
           limit_ma: 0.67
-          ratio: 0.7154384849854815
+          ratio: 0.7477207448733494
           width_um: 0.4
           x_um: 0.4
           y_um: 5.34
@@ -1118,9 +1080,9 @@ reports {
       layers {
         layer: "m3"
         worst {
-          value_ma: 64.51612903208931
+          value_ma: 64.51612903226334
           limit_ma: 0.67
-          ratio: 96.29272989864076
+          ratio: 96.29272989890049
           width_um: 0.31
           x_um: 0.4
           y_um: 2.54
@@ -1137,9 +1099,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 64.51612903208931
+          value_ma: 64.51612903226334
           limit_ma: 0.67
-          ratio: 96.29272989864076
+          ratio: 96.29272989890049
           width_um: 0.31
           x_um: 0.4
           y_um: 2.54
@@ -1159,9 +1121,9 @@ reports {
       layers {
         layer: "contact"
         worst {
-          value_ma: 5.000000000005847
+          value_ma: 4.999999999998589
           limit_ma: 0.18
-          ratio: 27.77777777781026
+          ratio: 27.777777777769938
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -1173,9 +1135,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 5.000000000005847
+          value_ma: 4.999999999998589
           limit_ma: 0.18
-          ratio: 27.77777777781026
+          ratio: 27.777777777769938
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -1187,9 +1149,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 5.000000000005257
+          value_ma: 4.999999999999036
           limit_ma: 0.18
-          ratio: 27.777777777806985
+          ratio: 27.777777777772425
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -1201,9 +1163,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 4.999999999999557
+          value_ma: 5.000000000000594
           limit_ma: 0.18
-          ratio: 27.777777777775317
+          ratio: 27.77777777778108
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -1215,9 +1177,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 5.000000000000001
+          value_ma: 4.9999999999999245
           limit_ma: 0.18
-          ratio: 27.777777777777782
+          ratio: 27.77777777777736
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -1229,9 +1191,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 2.4999999999818776
+          value_ma: 2.499999999993986
           limit_ma: 0.18
-          ratio: 13.888888888788209
+          ratio: 13.88888888885548
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -1243,9 +1205,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 2.499999999998552
+          value_ma: 2.4999999999996065
           limit_ma: 0.18
-          ratio: 13.888888888880844
+          ratio: 13.888888888886704
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -1257,9 +1219,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 2.500000000000148
+          value_ma: 2.500000000000571
           limit_ma: 0.18
-          ratio: 13.888888888889712
+          ratio: 13.888888888892062
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -1271,9 +1233,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 2.500000000000075
+          value_ma: 2.5000000000026077
           limit_ma: 0.18
-          ratio: 13.888888888889307
+          ratio: 13.888888888903377
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -1285,9 +1247,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 2.499999999999395
+          value_ma: 2.4999999999981704
           limit_ma: 0.18
-          ratio: 13.888888888885528
+          ratio: 13.888888888878725
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -1299,9 +1261,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 2.499999999999031
+          value_ma: 2.500000000001574
           limit_ma: 0.18
-          ratio: 13.888888888883507
+          ratio: 13.888888888897633
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -1313,9 +1275,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 2.5000000000002
+          value_ma: 2.499999999999478
           limit_ma: 0.18
-          ratio: 13.88888888889
+          ratio: 13.88888888888599
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -1327,9 +1289,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 2.5000000000004916
+          value_ma: 2.4999999999987983
           limit_ma: 0.18
-          ratio: 13.888888888891621
+          ratio: 13.888888888882214
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -1344,9 +1306,9 @@ reports {
       layers {
         layer: "via1"
         worst {
-          value_ma: 10.061723241923676
+          value_ma: 10.07099207603488
           limit_ma: 0.18
-          ratio: 55.898462455131536
+          ratio: 55.949955977971555
           cuts: 1
           below: "m1"
           x_um: 0.4
@@ -1358,9 +1320,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 10.061723241923676
+          value_ma: 10.07099207603488
           limit_ma: 0.18
-          ratio: 55.898462455131536
+          ratio: 55.949955977971555
           cuts: 1
           below: "m1"
           x_um: 0.4
@@ -1372,9 +1334,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 10.039454487575401
+          value_ma: 10.045348114792109
           limit_ma: 0.18
-          ratio: 55.77474715319668
+          ratio: 55.80748952662283
           cuts: 1
           below: "m1"
           x_um: 0.4
@@ -1386,9 +1348,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 9.985850772468083
+          value_ma: 9.983783914610335
           limit_ma: 0.18
-          ratio: 55.476948735933796
+          ratio: 55.46546619227964
           cuts: 1
           below: "m1"
           x_um: 0.4
@@ -1400,9 +1362,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 9.977957908808177
+          value_ma: 9.974747915538481
           limit_ma: 0.18
-          ratio: 55.43309949337876
+          ratio: 55.41526619743601
           cuts: 1
           below: "m1"
           x_um: 0.4
@@ -1417,9 +1379,9 @@ reports {
       layers {
         layer: "via2"
         worst {
-          value_ma: 10.130014272069392
+          value_ma: 10.129397083600667
           limit_ma: 0.18
-          ratio: 56.27785706705218
+          ratio: 56.27442824222593
           cuts: 1
           below: "m2"
           x_um: 0.4
@@ -1431,9 +1393,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 10.130014272069392
+          value_ma: 10.129397083600667
           limit_ma: 0.18
-          ratio: 56.27785706705218
+          ratio: 56.27442824222593
           cuts: 1
           below: "m2"
           x_um: 0.4
@@ -1445,9 +1407,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 10.105757333776827
+          value_ma: 10.119497833683297
           limit_ma: 0.18
-          ratio: 56.143096298760156
+          ratio: 56.219432409351654
           cuts: 1
           below: "m2"
           x_um: 0.4
@@ -1459,9 +1421,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 9.962678578565981
+          value_ma: 9.957845057324672
           limit_ma: 0.18
-          ratio: 55.34821432536656
+          ratio: 55.321361429581515
           cuts: 1
           below: "m2"
           x_um: 0.4
@@ -1473,9 +1435,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 9.954008576928853
+          value_ma: 9.954270016387872
           limit_ma: 0.18
-          ratio: 55.30004764960474
+          ratio: 55.301500091043735
           cuts: 1
           below: "m2"
           x_um: 0.4
@@ -1507,9 +1469,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 0.4347826086962793
+          value_ma: 0.4347826086949335
           limit_ma: 0.67
-          ratio: 0.6489292667108646
+          ratio: 0.648929266708856
           width_um: 0.23
           x_um: -0.4
           y_um: 8.685
@@ -1539,20 +1501,20 @@ reports {
           shapes: "(-0.985, 9.58)-(-0.465, 9.595) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          judged_value_ma: 1.0911970252112174e-13
+          judged_value_ma: 2.6580440357709143e-14
           judged_limit_ma: 0.67
-          judged_ratio: 1.6286522764346528e-13
+          judged_ratio: 3.967229904135693e-14
         }
       }
       layers {
         layer: "m3"
         worst {
-          value_ma: 0.32258064516159535
+          value_ma: 0.3225806451610549
           limit_ma: 0.67
-          ratio: 0.4814636494949184
+          ratio: 0.48146364949411175
           width_um: 0.31
           x_um: -0.725
-          y_um: 0.11676470588235292
+          y_um: -0.02
           state: "midway"
           resistances: "typical"
           exit: "pin m3 (-0.865, -0.16)-(-0.585, 9.78) um alone, at its lower end"
@@ -1566,9 +1528,9 @@ reports {
       layers {
         layer: "contact"
         worst {
-          value_ma: 0.012499999999980653
+          value_ma: 0.012499999999992633
           limit_ma: 0.18
-          ratio: 0.06944444444433696
+          ratio: 0.06944444444440352
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -1583,9 +1545,9 @@ reports {
       layers {
         layer: "via1"
         worst {
-          value_ma: 0.10000000000013055
+          value_ma: 0.09999999999978088
           limit_ma: 0.18
-          ratio: 0.5555555555562809
+          ratio: 0.5555555555543382
           cuts: 1
           below: "m1"
           x_um: -0.725
@@ -1600,9 +1562,9 @@ reports {
       layers {
         layer: "via2"
         worst {
-          value_ma: 0.10000000000010854
+          value_ma: 0.09999999999979214
           limit_ma: 0.18
-          ratio: 0.5555555555561585
+          ratio: 0.5555555555544008
           cuts: 1
           below: "m2"
           x_um: -0.725
@@ -1621,9 +1583,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 0.39215686274480316
+          value_ma: 0.3921568627448406
           limit_ma: 0.67
-          ratio: 0.5853087503653778
+          ratio: 0.5853087503654336
           width_um: 0.255
           x_um: -0.3975
           y_um: 0.37
@@ -1641,9 +1603,9 @@ reports {
       layers {
         layer: "m2"
         worst {
-          value_ma: 0.0007404088695118166
+          value_ma: 0.0007941914771532459
           limit_ma: 0.67
-          ratio: 0.0011050878649430098
+          ratio: 0.001185360413661561
           width_um: 0.55
           x_um: 0.95
           y_um: 0.18
@@ -1664,9 +1626,9 @@ reports {
       layers {
         layer: "m3"
         worst {
-          value_ma: 0.3225806451609493
+          value_ma: 0.3225806451612835
           limit_ma: 0.67
-          ratio: 0.48146364949395415
+          ratio: 0.4814636494944529
           width_um: 0.31
           x_um: 1.08
           y_um: 0.49
@@ -1685,9 +1647,9 @@ reports {
       layers {
         layer: "contact"
         worst {
-          value_ma: 0.025000000000011423
+          value_ma: 0.025000000000009986
           limit_ma: 0.18
-          ratio: 0.13888888888895234
+          ratio: 0.13888888888894438
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -1702,9 +1664,9 @@ reports {
       layers {
         layer: "via1"
         worst {
-          value_ma: 0.05041129431573251
+          value_ma: 0.05044062428518067
           limit_ma: 0.18
-          ratio: 0.28006274619851396
+          ratio: 0.28022569047322593
           cuts: 1
           below: "m1"
           x_um: 0.82
@@ -1719,9 +1681,9 @@ reports {
       layers {
         layer: "via2"
         worst {
-          value_ma: 0.05000406943747464
+          value_ma: 0.05000381897274364
           limit_ma: 0.18
-          ratio: 0.277800385763748
+          ratio: 0.27779899429302024
           cuts: 1
           below: "m2"
           x_um: 0.82
@@ -1740,9 +1702,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 0.28846153846146666
+          value_ma: 0.2884615384615601
           limit_ma: 0.67
-          ratio: 0.4305396096439801
+          ratio: 0.4305396096441195
           width_um: 0.26
           x_um: 0.4
           y_um: 5.86
@@ -1758,9 +1720,9 @@ reports {
       layers {
         layer: "m2"
         worst {
-          value_ma: 0.002396718924696625
+          value_ma: 0.0025048644953254385
           limit_ma: 0.67
-          ratio: 0.0035771924249203358
+          ratio: 0.003738603724366326
           width_um: 0.4
           x_um: 0.4
           y_um: 5.34
@@ -1778,9 +1740,9 @@ reports {
       layers {
         layer: "m3"
         worst {
-          value_ma: 0.3225806451604464
+          value_ma: 0.3225806451613143
           limit_ma: 0.67
-          ratio: 0.4814636494932035
+          ratio: 0.48146364949449894
           width_um: 0.31
           x_um: 0.4
           y_um: 2.54
@@ -1800,9 +1762,9 @@ reports {
       layers {
         layer: "contact"
         worst {
-          value_ma: 0.024999999999988195
+          value_ma: 0.025000000000019867
           limit_ma: 0.18
-          ratio: 0.1388888888888233
+          ratio: 0.13888888888899928
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -1817,9 +1779,9 @@ reports {
       layers {
         layer: "via1"
         worst {
-          value_ma: 0.05030861620961837
+          value_ma: 0.05035496038017438
           limit_ma: 0.18
-          ratio: 0.27949231227565763
+          ratio: 0.27974977988985766
           cuts: 1
           below: "m1"
           x_um: 0.4
@@ -1834,9 +1796,9 @@ reports {
       layers {
         layer: "via2"
         worst {
-          value_ma: 0.05065007136034694
+          value_ma: 0.05064698541800334
           limit_ma: 0.18
-          ratio: 0.28138928533526075
+          ratio: 0.2813721412111297
           cuts: 1
           below: "m2"
           x_um: 0.4
@@ -1906,9 +1868,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 0.4347826086962793
+          value_ma: 0.4347826086949335
           limit_ma: 0.335
-          ratio: 1.2978585334217292
+          ratio: 1.297858533417712
           width_um: 0.23
           x_um: -0.4
           y_um: 8.685
@@ -1921,9 +1883,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 0.4347826086962793
+          value_ma: 0.4347826086949335
           limit_ma: 0.335
-          ratio: 1.2978585334217292
+          ratio: 1.297858533417712
           width_um: 0.23
           x_um: -0.4
           y_um: 8.685
@@ -1954,21 +1916,21 @@ reports {
           shapes: "(-0.985, 9.58)-(-0.465, 9.595) um"
           condition: "tt, 150 °C, vdd 3.3 V"
           figure: "average"
-          judged_value_ma: 1.0911970252112174e-13
+          judged_value_ma: 2.6580440357709143e-14
           judged_limit_ma: 0.335
-          judged_ratio: 3.2573045528693056e-13
+          judged_ratio: 7.934459808271386e-14
         }
         estimate: "estimated_column"
       }
       layers {
         layer: "m3"
         worst {
-          value_ma: 0.32258064516159535
+          value_ma: 0.3225806451610549
           limit_ma: 0.335
-          ratio: 0.9629272989898368
+          ratio: 0.9629272989882235
           width_um: 0.31
           x_um: -0.725
-          y_um: 0.11676470588235292
+          y_um: -0.02
           state: "midway"
           resistances: "typical"
           exit: "pin m3 (-0.865, -0.16)-(-0.585, 9.78) um alone, at its lower end"
@@ -1983,9 +1945,9 @@ reports {
       layers {
         layer: "contact"
         worst {
-          value_ma: 0.012499999999980653
+          value_ma: 0.012499999999992633
           limit_ma: 0.09
-          ratio: 0.13888888888867393
+          ratio: 0.13888888888880704
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -2001,9 +1963,9 @@ reports {
       layers {
         layer: "via1"
         worst {
-          value_ma: 0.10000000000013055
+          value_ma: 0.09999999999978088
           limit_ma: 0.09
-          ratio: 1.1111111111125618
+          ratio: 1.1111111111086764
           cuts: 1
           below: "m1"
           x_um: -0.725
@@ -2015,9 +1977,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 0.10000000000013055
+          value_ma: 0.09999999999978088
           limit_ma: 0.09
-          ratio: 1.1111111111125618
+          ratio: 1.1111111111086764
           cuts: 1
           below: "m1"
           x_um: -0.725
@@ -2033,9 +1995,9 @@ reports {
       layers {
         layer: "via2"
         worst {
-          value_ma: 0.10000000000010854
+          value_ma: 0.09999999999979214
           limit_ma: 0.09
-          ratio: 1.111111111112317
+          ratio: 1.1111111111088017
           cuts: 1
           below: "m2"
           x_um: -0.725
@@ -2047,9 +2009,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 0.10000000000010854
+          value_ma: 0.09999999999979214
           limit_ma: 0.09
-          ratio: 1.111111111112317
+          ratio: 1.1111111111088017
           cuts: 1
           below: "m2"
           x_um: -0.725
@@ -2069,9 +2031,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 0.39215686274480316
+          value_ma: 0.3921568627448406
           limit_ma: 0.335
-          ratio: 1.1706175007307555
+          ratio: 1.1706175007308672
           width_um: 0.255
           x_um: -0.3975
           y_um: 0.37
@@ -2086,9 +2048,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 0.39215686274480316
+          value_ma: 0.3921568627448406
           limit_ma: 0.335
-          ratio: 1.1706175007307555
+          ratio: 1.1706175007308672
           width_um: 0.255
           x_um: -0.3975
           y_um: 0.37
@@ -2107,9 +2069,9 @@ reports {
       layers {
         layer: "m2"
         worst {
-          value_ma: 0.0007404088695118166
+          value_ma: 0.0007941914771532459
           limit_ma: 0.335
-          ratio: 0.0022101757298860197
+          ratio: 0.002370720827323122
           width_um: 0.55
           x_um: 0.95
           y_um: 0.18
@@ -2131,9 +2093,9 @@ reports {
       layers {
         layer: "m3"
         worst {
-          value_ma: 0.3225806451609493
+          value_ma: 0.3225806451612835
           limit_ma: 0.335
-          ratio: 0.9629272989879083
+          ratio: 0.9629272989889058
           width_um: 0.31
           x_um: 1.08
           y_um: 0.49
@@ -2153,9 +2115,9 @@ reports {
       layers {
         layer: "contact"
         worst {
-          value_ma: 0.025000000000011423
+          value_ma: 0.025000000000009986
           limit_ma: 0.09
-          ratio: 0.2777777777779047
+          ratio: 0.27777777777788876
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -2171,9 +2133,9 @@ reports {
       layers {
         layer: "via1"
         worst {
-          value_ma: 0.05041129431573251
+          value_ma: 0.05044062428518067
           limit_ma: 0.09
-          ratio: 0.5601254923970279
+          ratio: 0.5604513809464519
           cuts: 1
           below: "m1"
           x_um: 0.82
@@ -2189,9 +2151,9 @@ reports {
       layers {
         layer: "via2"
         worst {
-          value_ma: 0.05000406943747464
+          value_ma: 0.05000381897274364
           limit_ma: 0.09
-          ratio: 0.555600771527496
+          ratio: 0.5555979885860405
           cuts: 1
           below: "m2"
           x_um: 0.82
@@ -2211,9 +2173,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 0.28846153846146666
+          value_ma: 0.2884615384615601
           limit_ma: 0.335
-          ratio: 0.8610792192879602
+          ratio: 0.861079219288239
           width_um: 0.26
           x_um: 0.4
           y_um: 5.86
@@ -2230,9 +2192,9 @@ reports {
       layers {
         layer: "m2"
         worst {
-          value_ma: 0.002396718924696625
+          value_ma: 0.0025048644953254385
           limit_ma: 0.335
-          ratio: 0.0071543848498406715
+          ratio: 0.007477207448732652
           width_um: 0.4
           x_um: 0.4
           y_um: 5.34
@@ -2251,9 +2213,9 @@ reports {
       layers {
         layer: "m3"
         worst {
-          value_ma: 0.3225806451604464
+          value_ma: 0.3225806451613143
           limit_ma: 0.335
-          ratio: 0.962927298986407
+          ratio: 0.9629272989889979
           width_um: 0.31
           x_um: 0.4
           y_um: 2.54
@@ -2274,9 +2236,9 @@ reports {
       layers {
         layer: "contact"
         worst {
-          value_ma: 0.024999999999988195
+          value_ma: 0.025000000000019867
           limit_ma: 0.09
-          ratio: 0.2777777777776466
+          ratio: 0.27777777777799856
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -2292,9 +2254,9 @@ reports {
       layers {
         layer: "via1"
         worst {
-          value_ma: 0.05030861620961837
+          value_ma: 0.05035496038017438
           limit_ma: 0.09
-          ratio: 0.5589846245513153
+          ratio: 0.5594995597797153
           cuts: 1
           below: "m1"
           x_um: 0.4
@@ -2310,9 +2272,9 @@ reports {
       layers {
         layer: "via2"
         worst {
-          value_ma: 0.05065007136034694
+          value_ma: 0.05064698541800334
           limit_ma: 0.09
-          ratio: 0.5627785706705215
+          ratio: 0.5627442824222594
           cuts: 1
           below: "m2"
           x_um: 0.4
@@ -2369,9 +2331,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 0.4347826086962793
+          value_ma: 0.4347826086949335
           limit_ma: 0.67
-          ratio: 0.6489292667108646
+          ratio: 0.648929266708856
           width_um: 0.23
           x_um: -0.4
           y_um: 8.685
@@ -2401,20 +2363,20 @@ reports {
           shapes: "(-0.985, 9.58)-(-0.465, 9.595) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          judged_value_ma: 1.0911970252112174e-13
+          judged_value_ma: 2.6580440357709143e-14
           judged_limit_ma: 0.67
-          judged_ratio: 1.6286522764346528e-13
+          judged_ratio: 3.967229904135693e-14
         }
       }
       layers {
         layer: "m3"
         worst {
-          value_ma: 0.32258064516159535
+          value_ma: 0.3225806451610549
           limit_ma: 0.67
-          ratio: 0.4814636494949184
+          ratio: 0.48146364949411175
           width_um: 0.31
           x_um: -0.725
-          y_um: 0.11676470588235292
+          y_um: -0.02
           state: "midway"
           resistances: "typical"
           exit: "pin m3 (-0.865, -0.16)-(-0.585, 9.78) um alone, at its lower end"
@@ -2428,9 +2390,9 @@ reports {
       layers {
         layer: "contact"
         worst {
-          value_ma: 0.012499999999980653
+          value_ma: 0.012499999999992633
           limit_ma: 0.18
-          ratio: 0.06944444444433696
+          ratio: 0.06944444444440352
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -2445,9 +2407,9 @@ reports {
       layers {
         layer: "via1"
         worst {
-          value_ma: 0.10000000000013055
+          value_ma: 0.09999999999978088
           limit_ma: 0.18
-          ratio: 0.5555555555562809
+          ratio: 0.5555555555543382
           cuts: 1
           below: "m1"
           x_um: -0.725
@@ -2462,9 +2424,9 @@ reports {
       layers {
         layer: "via2"
         worst {
-          value_ma: 0.10000000000010854
+          value_ma: 0.09999999999979214
           limit_ma: 0.18
-          ratio: 0.5555555555561585
+          ratio: 0.5555555555544008
           cuts: 1
           below: "m2"
           x_um: -0.725
@@ -2483,9 +2445,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 0.39215686274480316
+          value_ma: 0.3921568627448406
           limit_ma: 0.67
-          ratio: 0.5853087503653778
+          ratio: 0.5853087503654336
           width_um: 0.255
           x_um: -0.3975
           y_um: 0.37
@@ -2503,9 +2465,9 @@ reports {
       layers {
         layer: "m2"
         worst {
-          value_ma: 0.0007404088695118166
+          value_ma: 0.0007941914771532459
           limit_ma: 0.67
-          ratio: 0.0011050878649430098
+          ratio: 0.001185360413661561
           width_um: 0.55
           x_um: 0.95
           y_um: 0.18
@@ -2526,9 +2488,9 @@ reports {
       layers {
         layer: "m3"
         worst {
-          value_ma: 0.3225806451609493
+          value_ma: 0.3225806451612835
           limit_ma: 0.67
-          ratio: 0.48146364949395415
+          ratio: 0.4814636494944529
           width_um: 0.31
           x_um: 1.08
           y_um: 0.49
@@ -2547,9 +2509,9 @@ reports {
       layers {
         layer: "contact"
         worst {
-          value_ma: 0.025000000000011423
+          value_ma: 0.025000000000009986
           limit_ma: 0.18
-          ratio: 0.13888888888895234
+          ratio: 0.13888888888894438
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -2564,9 +2526,9 @@ reports {
       layers {
         layer: "via1"
         worst {
-          value_ma: 0.05041129431573251
+          value_ma: 0.05044062428518067
           limit_ma: 0.18
-          ratio: 0.28006274619851396
+          ratio: 0.28022569047322593
           cuts: 1
           below: "m1"
           x_um: 0.82
@@ -2581,9 +2543,9 @@ reports {
       layers {
         layer: "via2"
         worst {
-          value_ma: 0.05000406943747464
+          value_ma: 0.05000381897274364
           limit_ma: 0.18
-          ratio: 0.277800385763748
+          ratio: 0.27779899429302024
           cuts: 1
           below: "m2"
           x_um: 0.82
@@ -2602,9 +2564,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 0.28846153846146666
+          value_ma: 0.2884615384615601
           limit_ma: 0.67
-          ratio: 0.4305396096439801
+          ratio: 0.4305396096441195
           width_um: 0.26
           x_um: 0.4
           y_um: 5.86
@@ -2620,9 +2582,9 @@ reports {
       layers {
         layer: "m2"
         worst {
-          value_ma: 0.002396718924696625
+          value_ma: 0.0025048644953254385
           limit_ma: 0.67
-          ratio: 0.0035771924249203358
+          ratio: 0.003738603724366326
           width_um: 0.4
           x_um: 0.4
           y_um: 5.34
@@ -2640,9 +2602,9 @@ reports {
       layers {
         layer: "m3"
         worst {
-          value_ma: 0.3225806451604464
+          value_ma: 0.3225806451613143
           limit_ma: 0.67
-          ratio: 0.4814636494932035
+          ratio: 0.48146364949449894
           width_um: 0.31
           x_um: 0.4
           y_um: 2.54
@@ -2662,9 +2624,9 @@ reports {
       layers {
         layer: "contact"
         worst {
-          value_ma: 0.024999999999988195
+          value_ma: 0.025000000000019867
           limit_ma: 0.18
-          ratio: 0.1388888888888233
+          ratio: 0.13888888888899928
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -2679,9 +2641,9 @@ reports {
       layers {
         layer: "via1"
         worst {
-          value_ma: 0.05030861620961837
+          value_ma: 0.05035496038017438
           limit_ma: 0.18
-          ratio: 0.27949231227565763
+          ratio: 0.27974977988985766
           cuts: 1
           below: "m1"
           x_um: 0.4
@@ -2696,9 +2658,9 @@ reports {
       layers {
         layer: "via2"
         worst {
-          value_ma: 0.05065007136034694
+          value_ma: 0.05064698541800334
           limit_ma: 0.18
-          ratio: 0.28138928533526075
+          ratio: 0.2813721412111297
           cuts: 1
           below: "m2"
           x_um: 0.4
@@ -2751,9 +2713,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 0.3365384615386163
+          value_ma: 0.3365384615382856
           limit_ma: 0.67
-          ratio: 0.502296211251666
+          ratio: 0.5022962112511725
           width_um: 0.26
           x_um: -0.4
           y_um: 5.335
@@ -2769,9 +2731,9 @@ reports {
       layers {
         layer: "m2"
         worst {
-          value_ma: 4.196911635427759e-15
+          value_ma: 1.8186617086853623e-14
           limit_ma: 0.67
-          ratio: 6.264047217056357e-15
+          ratio: 2.7144204607244213e-14
           width_um: 0.31
           x_um: -0.855
           y_um: 9.44
@@ -2783,40 +2745,35 @@ reports {
           shapes: "(-0.985, 9.58)-(-0.465, 9.595) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          judged_value_ma: 9.512999706969587e-14
-          judged_limit_ma: 0.67
-          judged_ratio: 1.4198507025327741e-13
         }
       }
       layers {
         layer: "m3"
         worst {
-          value_ma: 1.2216362506878925e-14
+          value_ma: 1.3088959828798847e-16
           limit_ma: 0.67
-          ratio: 1.823337687593869e-14
+          ratio: 1.953576093850574e-16
           width_um: 9.94
-          x_um: -0.865
+          x_um: -0.855
           y_um: 4.81
           state: "midway"
           resistances: "typical"
           exit: "no pin, so what enters it leaves through its other terminals"
           shapes: "(-0.865, -0.16)-(-0.585, 9.78) um"
           shapes: "(-0.865, 9.25)-(-0.585, 9.63) um"
-          shapes: "(-0.88, -0.16)-(-0.865, 9.78) um"
-          shapes: "(-0.88, 9.25)-(-0.865, 9.63) um"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          judged_value_ma: 3.805199882787835e-12
+          judged_value_ma: 2.0005278795538987e-13
           judged_limit_ma: 0.67
-          judged_ratio: 5.679402810131097e-12
+          judged_ratio: 2.9858625067968634e-13
         }
       }
       layers {
         layer: "contact"
         worst {
-          value_ma: 0.08750000000001956
+          value_ma: 0.08749999999995893
           limit_ma: 0.18
-          ratio: 0.4861111111112198
+          ratio: 0.48611111111088295
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -2831,9 +2788,9 @@ reports {
       layers {
         layer: "via1"
         worst {
-          value_ma: 1.0679391398982219e-14
+          value_ma: 1.5043305143236374e-15
           limit_ma: 0.18
-          ratio: 5.932995221656788e-14
+          ratio: 8.357391746242431e-15
           cuts: 1
           below: "m1"
           x_um: -0.725
@@ -2843,17 +2800,17 @@ reports {
           exit: "no pin, so what enters it leaves through its other terminals"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          judged_value_ma: 1.1177040196153065e-12
+          judged_value_ma: 4.251427768858784e-14
           judged_limit_ma: 0.18
-          judged_ratio: 6.209466775640592e-12
+          judged_ratio: 2.361904316032658e-13
         }
       }
       layers {
         layer: "via2"
         worst {
-          value_ma: 3.0574501264091225e-14
+          value_ma: 1.1099519740820352e-14
           limit_ma: 0.18
-          ratio: 1.6985834035606237e-13
+          ratio: 6.166399856011306e-14
           cuts: 1
           below: "m2"
           x_um: -0.725
@@ -2863,9 +2820,9 @@ reports {
           exit: "no pin, so what enters it leaves through its other terminals"
           condition: "tt, 125 °C, vdd 2.97 V"
           figure: "average"
-          judged_value_ma: 1.0560129160008813e-12
+          judged_value_ma: 3.642919299551295e-14
           judged_limit_ma: 0.18
-          judged_ratio: 5.8667384222271185e-12
+          judged_ratio: 2.023844055306275e-13
         }
       }
     }
@@ -2875,9 +2832,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 0.39215686274480316
+          value_ma: 0.3921568627448406
           limit_ma: 0.67
-          ratio: 0.5853087503653778
+          ratio: 0.5853087503654336
           width_um: 0.255
           x_um: -0.3975
           y_um: 0.37
@@ -2895,9 +2852,9 @@ reports {
       layers {
         layer: "m2"
         worst {
-          value_ma: 0.0007404088695118166
+          value_ma: 0.0007941914771532459
           limit_ma: 0.67
-          ratio: 0.0011050878649430098
+          ratio: 0.001185360413661561
           width_um: 0.55
           x_um: 0.95
           y_um: 0.18
@@ -2918,9 +2875,9 @@ reports {
       layers {
         layer: "m3"
         worst {
-          value_ma: 0.3225806451609493
+          value_ma: 0.3225806451612835
           limit_ma: 0.67
-          ratio: 0.48146364949395415
+          ratio: 0.4814636494944529
           width_um: 0.31
           x_um: 1.08
           y_um: 0.49
@@ -2939,9 +2896,9 @@ reports {
       layers {
         layer: "contact"
         worst {
-          value_ma: 0.025000000000011423
+          value_ma: 0.025000000000009986
           limit_ma: 0.18
-          ratio: 0.13888888888895234
+          ratio: 0.13888888888894438
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -2956,9 +2913,9 @@ reports {
       layers {
         layer: "via1"
         worst {
-          value_ma: 0.05041129431573251
+          value_ma: 0.05044062428518067
           limit_ma: 0.18
-          ratio: 0.28006274619851396
+          ratio: 0.28022569047322593
           cuts: 1
           below: "m1"
           x_um: 0.82
@@ -2973,9 +2930,9 @@ reports {
       layers {
         layer: "via2"
         worst {
-          value_ma: 0.05000406943747464
+          value_ma: 0.05000381897274364
           limit_ma: 0.18
-          ratio: 0.277800385763748
+          ratio: 0.27779899429302024
           cuts: 1
           below: "m2"
           x_um: 0.82
@@ -2994,9 +2951,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 0.28846153846146666
+          value_ma: 0.2884615384615601
           limit_ma: 0.67
-          ratio: 0.4305396096439801
+          ratio: 0.4305396096441195
           width_um: 0.26
           x_um: 0.4
           y_um: 5.86
@@ -3012,9 +2969,9 @@ reports {
       layers {
         layer: "m2"
         worst {
-          value_ma: 0.002396718924696625
+          value_ma: 0.0025048644953254385
           limit_ma: 0.67
-          ratio: 0.0035771924249203358
+          ratio: 0.003738603724366326
           width_um: 0.4
           x_um: 0.4
           y_um: 5.34
@@ -3032,9 +2989,9 @@ reports {
       layers {
         layer: "m3"
         worst {
-          value_ma: 0.3225806451604464
+          value_ma: 0.3225806451613143
           limit_ma: 0.67
-          ratio: 0.4814636494932035
+          ratio: 0.48146364949449894
           width_um: 0.31
           x_um: 0.4
           y_um: 2.54
@@ -3054,9 +3011,9 @@ reports {
       layers {
         layer: "contact"
         worst {
-          value_ma: 0.024999999999988195
+          value_ma: 0.025000000000019867
           limit_ma: 0.18
-          ratio: 0.1388888888888233
+          ratio: 0.13888888888899928
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -3071,9 +3028,9 @@ reports {
       layers {
         layer: "via1"
         worst {
-          value_ma: 0.05030861620961837
+          value_ma: 0.05035496038017438
           limit_ma: 0.18
-          ratio: 0.27949231227565763
+          ratio: 0.27974977988985766
           cuts: 1
           below: "m1"
           x_um: 0.4
@@ -3088,9 +3045,9 @@ reports {
       layers {
         layer: "via2"
         worst {
-          value_ma: 0.05065007136034694
+          value_ma: 0.05064698541800334
           limit_ma: 0.18
-          ratio: 0.28138928533526075
+          ratio: 0.2813721412111297
           cuts: 1
           below: "m2"
           x_um: 0.4
@@ -3143,9 +3100,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 0.6260869565226368
+          value_ma: 0.6260869565207182
           limit_ma: 2.09
-          ratio: 0.29956313709217075
+          ratio: 0.29956313709125276
           width_um: 0.23
           x_um: -0.4
           y_um: 8.685
@@ -3161,7 +3118,9 @@ reports {
       layers {
         layer: "m2"
         worst {
+          value_ma: 6.994852725712932e-15
           limit_ma: 2.09
+          ratio: 3.346819485987049e-15
           width_um: 0.31
           x_um: -0.855
           y_um: 9.44
@@ -3173,20 +3132,20 @@ reports {
           shapes: "(-0.985, 9.58)-(-0.465, 9.595) um"
           condition: "tt, 85 °C, vdd 2.64 V"
           figure: "average"
-          judged_value_ma: 1.4678429412111444e-13
+          judged_value_ma: 4.670409358399096e-14
           judged_limit_ma: 2.09
-          judged_ratio: 7.023171967517438e-14
+          judged_ratio: 2.2346456260282757e-14
         }
       }
       layers {
         layer: "m3"
         worst {
-          value_ma: 0.46451612903269696
+          value_ma: 0.4645161290319187
           limit_ma: 2.09
-          ratio: 0.22225652106827606
+          ratio: 0.2222565210679037
           width_um: 0.31
           x_um: -0.725
-          y_um: 0.11676470588235292
+          y_um: -0.02
           state: "midway"
           resistances: "typical"
           exit: "pin m3 (-0.865, -0.16)-(-0.585, 9.78) um alone, at its lower end"
@@ -3200,9 +3159,9 @@ reports {
       layers {
         layer: "contact"
         worst {
-          value_ma: 0.0179999999999684
+          value_ma: 0.017999999999969103
           limit_ma: 0.58
-          ratio: 0.03103448275856621
+          ratio: 0.031034482758567423
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -3217,9 +3176,9 @@ reports {
       layers {
         layer: "via1"
         worst {
-          value_ma: 0.14400000000018787
+          value_ma: 0.14399999999968455
           limit_ma: 0.58
-          ratio: 0.24827586206928945
+          ratio: 0.24827586206842164
           cuts: 1
           below: "m1"
           x_um: -0.725
@@ -3234,9 +3193,9 @@ reports {
       layers {
         layer: "via2"
         worst {
-          value_ma: 0.1440000000001562
+          value_ma: 0.14399999999970078
           limit_ma: 0.58
-          ratio: 0.24827586206923485
+          ratio: 0.24827586206844965
           cuts: 1
           below: "m2"
           x_um: -0.725
@@ -3255,9 +3214,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 0.5647058823525399
+          value_ma: 0.5647058823525943
           limit_ma: 2.09
-          ratio: 0.270194202082555
+          ratio: 0.27019420208258105
           width_um: 0.255
           x_um: -0.3975
           y_um: 0.37
@@ -3275,9 +3234,9 @@ reports {
       layers {
         layer: "m2"
         worst {
-          value_ma: 0.0010661887720977098
+          value_ma: 0.0011436357271021249
           limit_ma: 2.09
-          ratio: 0.0005101381684678038
+          ratio: 0.0005471941278000598
           width_um: 0.55
           x_um: 0.95
           y_um: 0.18
@@ -3298,9 +3257,9 @@ reports {
       layers {
         layer: "m3"
         worst {
-          value_ma: 0.46451612903176576
+          value_ma: 0.46451612903224837
           limit_ma: 2.09
-          ratio: 0.22225652106783053
+          ratio: 0.22225652106806143
           width_um: 0.31
           x_um: 1.08
           y_um: 0.49
@@ -3319,9 +3278,9 @@ reports {
       layers {
         layer: "contact"
         worst {
-          value_ma: 0.03600000000001435
+          value_ma: 0.03599999999998995
           limit_ma: 0.58
-          ratio: 0.06206896551726612
+          ratio: 0.06206896551722406
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -3336,9 +3295,9 @@ reports {
       layers {
         layer: "via1"
         worst {
-          value_ma: 0.07259226381465483
+          value_ma: 0.07263449897066
           limit_ma: 0.58
-          ratio: 0.12515907554250835
+          ratio: 0.125231894777
           cuts: 1
           below: "m1"
           x_um: 0.82
@@ -3353,9 +3312,9 @@ reports {
       layers {
         layer: "via2"
         worst {
-          value_ma: 0.07200585998996342
+          value_ma: 0.07200549932075069
           limit_ma: 0.58
-          ratio: 0.12414803446545418
+          ratio: 0.12414741262198396
           cuts: 1
           below: "m2"
           x_um: 0.82
@@ -3374,9 +3333,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 0.41538461538452376
+          value_ma: 0.41538461538465715
           limit_ma: 2.09
-          ratio: 0.19874861980120756
+          ratio: 0.19874861980127137
           width_um: 0.26
           x_um: 0.4
           y_um: 5.86
@@ -3392,9 +3351,9 @@ reports {
       layers {
         layer: "m2"
         worst {
-          value_ma: 0.0034512752515684095
+          value_ma: 0.0036070048732691953
           limit_ma: 2.09
-          ratio: 0.0016513278715638323
+          ratio: 0.0017258396522819117
           width_um: 0.4
           x_um: 0.4
           y_um: 5.34
@@ -3412,9 +3371,9 @@ reports {
       layers {
         layer: "m3"
         worst {
-          value_ma: 0.4645161290310425
+          value_ma: 0.4645161290322941
           limit_ma: 2.09
-          ratio: 0.22225652106748447
+          ratio: 0.22225652106808333
           width_um: 0.31
           x_um: 0.4
           y_um: 2.54
@@ -3434,9 +3393,9 @@ reports {
       layers {
         layer: "contact"
         worst {
-          value_ma: 0.036000000000037086
+          value_ma: 0.03600000000000261
           limit_ma: 0.58
-          ratio: 0.06206896551730533
+          ratio: 0.06206896551724589
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -3451,9 +3410,9 @@ reports {
       layers {
         layer: "via1"
         worst {
-          value_ma: 0.0724444073418505
+          value_ma: 0.07251114294745115
           limit_ma: 0.58
-          ratio: 0.12490415058939741
+          ratio: 0.12501921197836405
           cuts: 1
           below: "m1"
           x_um: 0.4
@@ -3468,9 +3427,9 @@ reports {
       layers {
         layer: "via2"
         worst {
-          value_ma: 0.07293610275889961
+          value_ma: 0.07293165900192482
           limit_ma: 0.58
-          ratio: 0.12575190130844763
+          ratio: 0.12574423965849107
           cuts: 1
           below: "m2"
           x_um: 0.4
@@ -3502,9 +3461,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 0.14423076923075334
+          value_ma: 0.1442307692307934
           limit_ma: 0.67
-          ratio: 0.2152698048220199
+          ratio: 0.2152698048220797
           width_um: 0.26
           x_um: 0.4
           y_um: 5.86
@@ -3522,9 +3481,9 @@ reports {
       layers {
         layer: "m2"
         worst {
-          value_ma: 0.0011983594555673056
+          value_ma: 0.001252424787254831
           limit_ma: 0.67
-          ratio: 0.001788596202339262
+          ratio: 0.0018692907272460162
           width_um: 0.4
           x_um: 0.4
           y_um: 5.34
@@ -3544,9 +3503,9 @@ reports {
       layers {
         layer: "m3"
         worst {
-          value_ma: 0.16129032258059242
+          value_ma: 0.16129032258046444
           limit_ma: 0.67
-          ratio: 0.24073182474715285
+          ratio: 0.24073182474696184
           width_um: 0.31
           x_um: 0.4
           y_um: 2.54
@@ -3568,30 +3527,29 @@ reports {
       layers {
         layer: "m4"
         worst {
-          value_ma: 3.097720492815727e-15
+          value_ma: 6.195440985631454e-15
           limit_ma: 0.67
-          ratio: 4.623463422113025e-15
+          ratio: 9.24692684422605e-15
           width_um: 0.28
-          x_um: 0.26
+          x_um: 0.23
           y_um: 8.895
           state: "midway"
           resistances: "typical"
           exit: "no pin, so what enters it leaves through its other terminals"
           shapes: "(0.14, 8.755)-(0.66, 9.035) um"
-          shapes: "(0.26, 8.755)-(4.12, 9.035) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          judged_value_ma: 7.155734338404329e-13
+          judged_value_ma: 4.77048955893622e-13
           judged_limit_ma: 0.67
-          judged_ratio: 1.0680200505081088e-12
+          judged_ratio: 7.120133670054058e-13
         }
       }
       layers {
         layer: "contact"
         worst {
-          value_ma: 0.012499999999970651
+          value_ma: 0.012499999999941303
           limit_ma: 0.18
-          ratio: 0.0694444444442814
+          ratio: 0.06944444444411835
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -3608,9 +3566,9 @@ reports {
       layers {
         layer: "via1"
         worst {
-          value_ma: 0.025154308104930127
+          value_ma: 0.025177480222081074
           limit_ma: 0.18
-          ratio: 0.13974615613850072
+          ratio: 0.13987489012267265
           cuts: 1
           below: "m1"
           x_um: 0.4
@@ -3627,9 +3585,9 @@ reports {
       layers {
         layer: "via2"
         worst {
-          value_ma: 0.025325035677502286
+          value_ma: 0.025323489692893428
           limit_ma: 0.18
-          ratio: 0.1406946426527905
+          ratio: 0.14068605384940794
           cuts: 1
           below: "m2"
           x_um: 0.4
@@ -3646,9 +3604,9 @@ reports {
       layers {
         layer: "via3"
         worst {
-          value_ma: 1.8011308590415442e-14
+          value_ma: 1.1670081134090848e-13
           limit_ma: 0.18
-          ratio: 1.0006282550230802e-13
+          ratio: 6.483378407828249e-13
           cuts: 1
           below: "m3"
           x_um: 0.4
@@ -3658,9 +3616,9 @@ reports {
           exit: "no pin, so what enters it leaves through its other terminals"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          judged_value_ma: 1.822950427762815e-13
+          judged_value_ma: 1.2534732366648038e-13
           judged_limit_ma: 0.18
-          judged_ratio: 1.0127502376460083e-12
+          judged_ratio: 6.963740203693355e-13
         }
       }
     }
@@ -3670,9 +3628,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 0.4347826086965999
+          value_ma: 0.4347826086954582
           limit_ma: 0.67
-          ratio: 0.6489292667113431
+          ratio: 0.6489292667096391
           width_um: 0.23
           x_um: 5.22
           y_um: 8.685
@@ -3690,9 +3648,9 @@ reports {
       layers {
         layer: "m2"
         worst {
-          value_ma: 8.393823270855519e-15
+          value_ma: 6.994852725712932e-15
           limit_ma: 0.67
-          ratio: 1.2528094434112714e-14
+          ratio: 1.0440078695093928e-14
           width_um: 0.31
           x_um: -0.855
           y_um: 9.44
@@ -3706,17 +3664,17 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "vdd"
-          judged_value_ma: 1.8681637433596383e-13
+          judged_value_ma: 6.672013369141566e-14
           judged_limit_ma: 0.67
-          judged_ratio: 2.7883040945666245e-13
+          judged_ratio: 9.958228909166516e-14
         }
       }
       layers {
         layer: "m3"
         worst {
-          value_ma: 0.32258064516258805
+          value_ma: 0.3225806451605966
           limit_ma: 0.67
-          ratio: 0.4814636494964
+          ratio: 0.48146364949342774
           width_um: 0.31
           x_um: 4.895
           y_um: 0.855
@@ -3734,11 +3692,11 @@ reports {
       layers {
         layer: "m4"
         worst {
-          value_ma: 0.5357142857165387
+          value_ma: 0.5357142857119215
           limit_ma: 0.67
-          ratio: 0.7995735607709532
+          ratio: 0.7995735607640618
           width_um: 0.28
-          x_um: -1.81375
+          x_um: -1.81
           y_um: 0.725
           state: "midway"
           resistances: "typical"
@@ -3751,9 +3709,9 @@ reports {
       layers {
         layer: "contact"
         worst {
-          value_ma: 0.012500000000002363
+          value_ma: 0.012499999999988269
           limit_ma: 0.18
-          ratio: 0.06944444444445758
+          ratio: 0.06944444444437928
           cuts: 1
           below: "diff"
           x_um: 5.22
@@ -3770,9 +3728,9 @@ reports {
       layers {
         layer: "via1"
         worst {
-          value_ma: 0.10000000000018495
+          value_ma: 0.0999999999998726
           limit_ma: 0.18
-          ratio: 0.5555555555565831
+          ratio: 0.5555555555548478
           cuts: 1
           below: "m1"
           x_um: 4.895
@@ -3789,9 +3747,9 @@ reports {
       layers {
         layer: "via2"
         worst {
-          value_ma: 0.10000000000014161
+          value_ma: 0.09999999999986585
           limit_ma: 0.18
-          ratio: 0.5555555555563423
+          ratio: 0.5555555555548103
           cuts: 1
           below: "m2"
           x_um: 4.895
@@ -3808,9 +3766,9 @@ reports {
       layers {
         layer: "via3"
         worst {
-          value_ma: 0.10000000000036753
+          value_ma: 0.09999999999979037
           limit_ma: 0.18
-          ratio: 0.5555555555575974
+          ratio: 0.555555555554391
           cuts: 1
           below: "m3"
           x_um: 4.895
@@ -3829,9 +3787,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 0.3921568627446297
+          value_ma: 0.3921568627446603
           limit_ma: 0.67
-          ratio: 0.5853087503651189
+          ratio: 0.5853087503651645
           width_um: 0.255
           x_um: 5.2225
           y_um: 0.37
@@ -3851,9 +3809,9 @@ reports {
       layers {
         layer: "m2"
         worst {
-          value_ma: 0.00074038306081005
+          value_ma: 0.0007941808277268294
           limit_ma: 0.67
-          ratio: 0.0011050493444926118
+          ratio: 0.0011853445189952676
           width_um: 0.55
           x_um: 6.57
           y_um: 0.18
@@ -3876,34 +3834,32 @@ reports {
       layers {
         layer: "m3"
         worst {
-          value_ma: 0.07213711643408724
+          value_ma: 0.08065133045331561
           limit_ma: 0.67
-          ratio: 0.10766733796132423
-          width_um: 0.6931810730249348
-          x_um: 6.7
+          ratio: 0.12037512007957554
+          width_um: 0.62
+          x_um: 6.545
           y_um: 0.18
           state: "midway"
           resistances: "typical"
           exit: "pin m4 (-2.09, -0.005)-(7.15, 0.275) um alone, at its middle"
-          shapes: "(6.56, -0.125)-(6.84, 0.395) um"
-          shapes: "(6.56, -0.16)-(6.84, 9.78) um"
           shapes: "(6.3, -0.01)-(7.1, 0.37) um"
           shapes: "(6.545, -0.16)-(6.56, 9.78) um"
-          shapes: "(6.84, -0.16)-(6.855, 9.78) um"
           shapes: "(6.25, -0.13)-(6.63, 0.49) um"
-          shapes: "(6.77, -0.13)-(7.15, 0.49) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
+          instance: "X2"
+          instance_net: "vss"
         }
       }
       layers {
         layer: "m4"
         worst {
-          value_ma: 0.5357142857199059
+          value_ma: 0.5357142857139972
           limit_ma: 0.67
-          ratio: 0.7995735607759789
+          ratio: 0.7995735607671599
           width_um: 0.28
-          x_um: -1.8254545454545454
+          x_um: -1.81
           y_um: 0.135
           state: "midway"
           resistances: "typical"
@@ -3916,9 +3872,9 @@ reports {
       layers {
         layer: "contact"
         worst {
-          value_ma: 0.025000000000013727
+          value_ma: 0.025000000000000636
           limit_ma: 0.18
-          ratio: 0.13888888888896514
+          ratio: 0.13888888888889242
           cuts: 1
           below: "diff"
           x_um: 5.22
@@ -3935,9 +3891,9 @@ reports {
       layers {
         layer: "via1"
         worst {
-          value_ma: 0.05041129445718242
+          value_ma: 0.050440624336322265
           limit_ma: 0.18
-          ratio: 0.2800627469843468
+          ratio: 0.28022569075734594
           cuts: 1
           below: "m1"
           x_um: 6.44
@@ -3954,9 +3910,9 @@ reports {
       layers {
         layer: "via2"
         worst {
-          value_ma: 0.050004083773763135
+          value_ma: 0.05000382488106462
           limit_ma: 0.18
-          ratio: 0.2778004654097952
+          ratio: 0.2777990271170257
           cuts: 1
           below: "m2"
           x_um: 6.44
@@ -3973,9 +3929,9 @@ reports {
       layers {
         layer: "via3"
         worst {
-          value_ma: 0.100000000000819
+          value_ma: 0.09999999999992522
           limit_ma: 0.18
-          ratio: 0.5555555555601056
+          ratio: 0.5555555555551401
           cuts: 1
           below: "m3"
           x_um: 6.7
@@ -3994,9 +3950,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 0.28846153846146666
+          value_ma: 0.2884615384615601
           limit_ma: 0.67
-          ratio: 0.4305396096439801
+          ratio: 0.4305396096441195
           width_um: 0.26
           x_um: 6.02
           y_um: 5.86
@@ -4014,9 +3970,9 @@ reports {
       layers {
         layer: "m2"
         worst {
-          value_ma: 0.0023967189236319387
+          value_ma: 0.0025048495745329724
           limit_ma: 0.67
-          ratio: 0.0035771924233312514
+          ratio: 0.003738581454526824
           width_um: 0.4
           x_um: 6.02
           y_um: 5.34
@@ -4036,9 +3992,9 @@ reports {
       layers {
         layer: "m3"
         worst {
-          value_ma: 0.3225806451604144
+          value_ma: 0.3225806451613635
           limit_ma: 0.67
-          ratio: 0.4814636494931558
+          ratio: 0.4814636494945723
           width_um: 0.31
           x_um: 6.02
           y_um: 2.54
@@ -4060,11 +4016,11 @@ reports {
       layers {
         layer: "m4"
         worst {
-          value_ma: 1.6658434228795847e-31
+          value_ma: 2.124286219700277e-32
           limit_ma: 0.67
-          ratio: 2.486333466984455e-31
+          ratio: 3.170576447313846e-32
           width_um: 0.28
-          x_um: -1.8193103448275862
+          x_um: -1.81
           y_um: 8.305
           state: "midway"
           resistances: "typical"
@@ -4072,17 +4028,17 @@ reports {
           shapes: "(-2.09, 8.165)-(7.15, 8.445) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          judged_value_ma: 1.8263964078876735e-12
+          judged_value_ma: 9.780407574651083e-13
           judged_limit_ma: 0.67
-          judged_ratio: 2.72596478789205e-12
+          judged_ratio: 1.4597623245747883e-12
         }
       }
       layers {
         layer: "contact"
         worst {
-          value_ma: 0.024999999999973137
+          value_ma: 0.025000000000036222
           limit_ma: 0.18
-          ratio: 0.13888888888873965
+          ratio: 0.13888888888909012
           cuts: 1
           below: "diff"
           x_um: 6.02
@@ -4099,9 +4055,9 @@ reports {
       layers {
         layer: "via1"
         worst {
-          value_ma: 0.050308616209559856
+          value_ma: 0.0503549604441263
           limit_ma: 0.18
-          ratio: 0.27949231227533256
+          ratio: 0.27974978024514613
           cuts: 1
           below: "m1"
           x_um: 6.02
@@ -4118,9 +4074,9 @@ reports {
       layers {
         layer: "via2"
         worst {
-          value_ma: 0.05065007135985738
+          value_ma: 0.050646979385757435
           limit_ma: 0.18
-          ratio: 0.281389285332541
+          ratio: 0.28137210769865245
           cuts: 1
           below: "m2"
           x_um: 6.02
@@ -4137,9 +4093,9 @@ reports {
       layers {
         layer: "via3"
         worst {
-          value_ma: 2.4131988820406e-13
+          value_ma: 4.6965355186760103e-14
           limit_ma: 0.18
-          ratio: 1.3406660455781113e-12
+          ratio: 2.6091863992644505e-13
           cuts: 1
           below: "m3"
           x_um: 6.02
@@ -4149,9 +4105,9 @@ reports {
           exit: "pin m4 (-2.09, 8.165)-(7.15, 8.445) um alone, at its middle"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          judged_value_ma: 5.113909942087052e-13
+          judged_value_ma: 2.7385141209025953e-13
           judged_limit_ma: 0.18
-          judged_ratio: 2.8410610789372515e-12
+          judged_ratio: 1.5213967338347753e-12
         }
       }
     }
@@ -4174,9 +4130,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 57.692307692323546
+          value_ma: 57.69230769233721
           limit_ma: 0.67
-          ratio: 86.10792192884111
+          ratio: 86.1079219288615
           width_um: 0.26
           x_um: 0.4
           y_um: 5.86
@@ -4191,9 +4147,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 57.692307692323546
+          value_ma: 57.69230769233721
           limit_ma: 0.67
-          ratio: 86.10792192884111
+          ratio: 86.1079219288615
           width_um: 0.26
           x_um: 0.4
           y_um: 5.86
@@ -4208,9 +4164,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 38.46153846156908
+          value_ma: 38.46153846153911
           limit_ma: 0.67
-          ratio: 57.40528128592399
+          ratio: 57.40528128587926
           width_um: 0.26
           x_um: 0.4
           y_um: 1.625
@@ -4223,55 +4179,13 @@ reports {
           instance: "X1"
           instance_net: "y"
         }
-        over {
-          value_ma: 1.4035307853465697
-          limit_ma: 0.67
-          ratio: 2.0948220676814473
-          width_um: 1.77
-          x_um: 0.51
-          y_um: 1.75
-          state: "midway"
-          resistances: "high"
-          exit: "no pin, so what enters it leaves through its other terminals"
-          shapes: "(0.27, 0.875)-(0.53, 2.625) um"
-          shapes: "(0.285, 2.035)-(0.515, 2.27) um"
-          shapes: "(0.27, 1.7)-(0.53, 2.6) um"
-          shapes: "(0.27, 0.865)-(0.53, 1.225) um"
-          shapes: "(0.27, 2.275)-(0.53, 2.635) um"
-          shapes: "(0.21, 2.22)-(0.59, 2.6) um"
-          condition: "tt, 125 °C, vdd 3.3 V"
-          figure: "average"
-          instance: "X1"
-          instance_net: "y"
-        }
-        over {
-          value_ma: 0.688108871012861
-          limit_ma: 0.67
-          ratio: 1.0270281656908373
-          width_um: 3.685
-          x_um: 0.51
-          y_um: 6.8525
-          state: "midway"
-          resistances: "high"
-          exit: "no pin, so what enters it leaves through its other terminals"
-          shapes: "(0.27, 5.055)-(0.53, 8.685) um"
-          shapes: "(0.285, 5.355)-(0.515, 5.59) um"
-          shapes: "(0.27, 5.02)-(0.53, 5.92) um"
-          shapes: "(0.27, 8.335)-(0.53, 8.695) um"
-          shapes: "(0.27, 5.01)-(0.53, 5.41) um"
-          shapes: "(0.21, 5.02)-(0.59, 5.4) um"
-          condition: "tt, 125 °C, vdd 3.3 V"
-          figure: "average"
-          instance: "X1"
-          instance_net: "y"
-        }
       }
       layers {
         layer: "m2"
         worst {
-          value_ma: 0.479343782227859
+          value_ma: 0.5009699149038926
           limit_ma: 0.67
-          ratio: 0.7154384809371029
+          ratio: 0.7477162909013323
           width_um: 0.4
           x_um: 0.4
           y_um: 5.34
@@ -4291,9 +4205,9 @@ reports {
       layers {
         layer: "m3"
         worst {
-          value_ma: 64.5161290322352
+          value_ma: 64.516129032184
           limit_ma: 0.67
-          ratio: 96.2927298988585
+          ratio: 96.29272989878208
           width_um: 0.31
           x_um: 0.4
           y_um: 2.54
@@ -4312,9 +4226,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 64.5161290322352
+          value_ma: 64.516129032184
           limit_ma: 0.67
-          ratio: 96.2927298988585
+          ratio: 96.29272989878208
           width_um: 0.31
           x_um: 0.4
           y_um: 2.54
@@ -4336,30 +4250,29 @@ reports {
       layers {
         layer: "m4"
         worst {
-          value_ma: 1.0309213800090739e-11
+          value_ma: 7.930164461608262e-12
           limit_ma: 0.67
-          ratio: 1.5386886268792146e-11
+          ratio: 1.1836066360609345e-11
           width_um: 0.28
-          x_um: 0.26
+          x_um: 0.23
           y_um: 8.895
           state: "midway"
           resistances: "typical"
           exit: "no pin, so what enters it leaves through its other terminals"
           shapes: "(0.14, 8.755)-(0.66, 9.035) um"
-          shapes: "(0.26, 8.755)-(4.12, 9.035) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          judged_value_ma: 2.8707195351021907e-10
+          judged_value_ma: 1.8953093063243745e-10
           judged_limit_ma: 0.67
-          judged_ratio: 4.284656022540583e-10
+          judged_ratio: 2.8288198601856333e-10
         }
       }
       layers {
         layer: "contact"
         worst {
-          value_ma: 4.999999999988265
+          value_ma: 4.999999999976525
           limit_ma: 0.18
-          ratio: 27.777777777712586
+          ratio: 27.77777777764736
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -4373,9 +4286,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 4.999999999988265
+          value_ma: 4.999999999976525
           limit_ma: 0.18
-          ratio: 27.777777777712586
+          ratio: 27.77777777764736
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -4389,9 +4302,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 4.999999999998207
+          value_ma: 5.0000000000000355
           limit_ma: 0.18
-          ratio: 27.777777777767817
+          ratio: 27.777777777777978
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -4405,9 +4318,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 4.999999999999731
+          value_ma: 4.9999999999996865
           limit_ma: 0.18
-          ratio: 27.777777777776283
+          ratio: 27.777777777776038
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -4421,9 +4334,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 5.000000000000201
+          value_ma: 5.000000000000023
           limit_ma: 0.18
-          ratio: 27.777777777778894
+          ratio: 27.777777777777906
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -4437,9 +4350,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 2.4999999999724203
+          value_ma: 2.499999999995624
           limit_ma: 0.18
-          ratio: 13.88888888873567
+          ratio: 13.888888888864578
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -4453,9 +4366,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 2.499999999996276
+          value_ma: 2.499999999996991
           limit_ma: 0.18
-          ratio: 13.8888888888682
+          ratio: 13.888888888872172
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -4469,9 +4382,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 2.5000000000030624
+          value_ma: 2.5000000000039853
           limit_ma: 0.18
-          ratio: 13.888888888905903
+          ratio: 13.88888888891103
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -4485,9 +4398,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 2.499999999999135
+          value_ma: 2.5000000000014593
           limit_ma: 0.18
-          ratio: 13.888888888884084
+          ratio: 13.888888888896997
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -4501,9 +4414,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 2.500000000001286
+          value_ma: 2.499999999998559
           limit_ma: 0.18
-          ratio: 13.888888888896034
+          ratio: 13.888888888880883
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -4517,9 +4430,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 2.5000000000007168
+          value_ma: 2.5000000000066773
           limit_ma: 0.18
-          ratio: 13.888888888892872
+          ratio: 13.888888888925985
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -4533,9 +4446,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 2.500000000000398
+          value_ma: 2.500000000001841
           limit_ma: 0.18
-          ratio: 13.8888888888911
+          ratio: 13.888888888899118
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -4549,9 +4462,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 2.499999999998122
+          value_ma: 2.4999999999980385
           limit_ma: 0.18
-          ratio: 13.888888888878455
+          ratio: 13.888888888877991
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -4568,9 +4481,9 @@ reports {
       layers {
         layer: "via1"
         worst {
-          value_ma: 10.061723241972048
+          value_ma: 10.070992088832442
           limit_ma: 0.18
-          ratio: 55.89846245540027
+          ratio: 55.94995604906912
           cuts: 1
           below: "m1"
           x_um: 0.4
@@ -4584,9 +4497,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 10.061723241972048
+          value_ma: 10.070992088832442
           limit_ma: 0.18
-          ratio: 55.89846245540027
+          ratio: 55.94995604906912
           cuts: 1
           below: "m1"
           x_um: 0.4
@@ -4600,9 +4513,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 10.039454487597888
+          value_ma: 10.045310445633906
           limit_ma: 0.18
-          ratio: 55.774747153321606
+          ratio: 55.8072802535217
           cuts: 1
           below: "m1"
           x_um: 0.4
@@ -4616,9 +4529,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 9.985850772488712
+          value_ma: 9.983788606259923
           limit_ma: 0.18
-          ratio: 55.476948736048406
+          ratio: 55.465492256999575
           cuts: 1
           below: "m1"
           x_um: 0.4
@@ -4632,9 +4545,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 9.977957908769811
+          value_ma: 9.97474791393168
           limit_ma: 0.18
-          ratio: 55.43309949316562
+          ratio: 55.415266188509335
           cuts: 1
           below: "m1"
           x_um: 0.4
@@ -4651,9 +4564,9 @@ reports {
       layers {
         layer: "via2"
         worst {
-          value_ma: 10.130014271000919
+          value_ma: 10.129395877157373
           limit_ma: 0.18
-          ratio: 56.277857061116215
+          ratio: 56.27442153976319
           cuts: 1
           below: "m2"
           x_um: 0.4
@@ -4667,9 +4580,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 10.130014271000919
+          value_ma: 10.129395877157373
           limit_ma: 0.18
-          ratio: 56.277857061116215
+          ratio: 56.27442153976319
           cuts: 1
           below: "m2"
           x_um: 0.4
@@ -4683,9 +4596,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 10.105757333809214
+          value_ma: 10.123050438292015
           limit_ma: 0.18
-          ratio: 56.14309629894008
+          ratio: 56.23916910162231
           cuts: 1
           below: "m2"
           x_um: 0.4
@@ -4699,9 +4612,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 9.962678578575641
+          value_ma: 9.956585307864655
           limit_ma: 0.18
-          ratio: 55.34821432542023
+          ratio: 55.31436282147031
           cuts: 1
           below: "m2"
           x_um: 0.4
@@ -4715,9 +4628,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 9.954008577296163
+          value_ma: 9.954270444717823
           limit_ma: 0.18
-          ratio: 55.30004765164535
+          ratio: 55.301502470654576
           cuts: 1
           below: "m2"
           x_um: 0.4
@@ -4734,9 +4647,9 @@ reports {
       layers {
         layer: "via3"
         worst {
-          value_ma: 7.185224637495935e-12
+          value_ma: 4.6677939291583925e-11
           limit_ma: 0.18
-          ratio: 3.9917914652755196e-11
+          ratio: 2.5932188495324404e-10
           cuts: 1
           below: "m3"
           x_um: 0.4
@@ -4746,9 +4659,9 @@ reports {
           exit: "no pin, so what enters it leaves through its other terminals"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          judged_value_ma: 7.29104276953052e-11
+          judged_value_ma: 5.0143916796585586e-11
           judged_limit_ma: 0.18
-          judged_ratio: 4.0505793164058446e-10
+          judged_ratio: 2.785773155365866e-10
         }
       }
     }
@@ -4758,9 +4671,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 86.95652173934
+          value_ma: 86.95652173908708
           limit_ma: 0.67
-          ratio: 129.7858533422985
+          ratio: 129.785853341921
           width_um: 0.23
           x_um: -0.4
           y_um: 8.685
@@ -4775,9 +4688,9 @@ reports {
           instance_net: "vdd"
         }
         over {
-          value_ma: 86.95652173934
+          value_ma: 86.95652173908708
           limit_ma: 0.67
-          ratio: 129.7858533422985
+          ratio: 129.785853341921
           width_um: 0.23
           x_um: -0.4
           y_um: 8.685
@@ -4792,9 +4705,9 @@ reports {
           instance_net: "vdd"
         }
         over {
-          value_ma: 86.95652173931974
+          value_ma: 86.95652173909141
           limit_ma: 0.67
-          ratio: 129.78585334226827
+          ratio: 129.78585334192746
           width_um: 0.23
           x_um: 5.22
           y_um: 8.685
@@ -4809,9 +4722,9 @@ reports {
           instance_net: "vdd"
         }
         over {
-          value_ma: 45.45454545460605
+          value_ma: 45.454545454523284
           limit_ma: 0.67
-          ratio: 67.84260515612843
+          ratio: 67.8426051560049
           width_um: 0.44
           x_um: -0.535
           y_um: 9.41
@@ -4829,9 +4742,9 @@ reports {
           instance_net: "vdd"
         }
         over {
-          value_ma: 45.4545454545899
+          value_ma: 45.454545454522275
           limit_ma: 0.67
-          ratio: 67.84260515610433
+          ratio: 67.84260515600339
           width_um: 0.44
           x_um: 5.085
           y_um: 9.41
@@ -4852,9 +4765,9 @@ reports {
       layers {
         layer: "m2"
         worst {
-          value_ma: 3.223228136008519e-12
+          value_ma: 7.1627291911300426e-12
           limit_ma: 0.67
-          ratio: 4.810788262699282e-12
+          ratio: 1.0690640583776182e-11
           width_um: 0.31
           x_um: -0.855
           y_um: 9.44
@@ -4868,17 +4781,17 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "vdd"
-          judged_value_ma: 4.011128347032824e-11
+          judged_value_ma: 1.3664283380001927e-11
           judged_limit_ma: 0.67
-          judged_ratio: 5.986758726914662e-11
+          judged_ratio: 2.0394452805973025e-11
         }
       }
       layers {
         layer: "m3"
         worst {
-          value_ma: 64.51612903250881
+          value_ma: 64.5161290321171
           limit_ma: 0.67
-          ratio: 96.29272989926689
+          ratio: 96.29272989868224
           width_um: 0.31
           x_um: -0.725
           y_um: 0.855
@@ -4893,9 +4806,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 64.51612903250881
+          value_ma: 64.5161290321171
           limit_ma: 0.67
-          ratio: 96.29272989926689
+          ratio: 96.29272989868224
           width_um: 0.31
           x_um: -0.725
           y_um: 0.855
@@ -4910,9 +4823,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 64.51612903251652
+          value_ma: 64.51612903211836
           limit_ma: 0.67
-          ratio: 96.29272989927838
+          ratio: 96.29272989868412
           width_um: 0.31
           x_um: 4.895
           y_um: 0.855
@@ -4930,11 +4843,11 @@ reports {
       layers {
         layer: "m4"
         worst {
-          value_ma: 142.85714285773548
+          value_ma: 142.85714285659407
           limit_ma: 0.67
-          ratio: 213.21961620557533
+          ratio: 213.21961620387174
           width_um: 0.28
-          x_um: -1.81375
+          x_um: -1.81
           y_um: 0.725
           state: "midway"
           resistances: "typical"
@@ -4944,11 +4857,11 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 142.85714285773548
+          value_ma: 142.85714285659407
           limit_ma: 0.67
-          ratio: 213.21961620557533
+          ratio: 213.21961620387174
           width_um: 0.28
-          x_um: -1.81375
+          x_um: -1.81
           y_um: 0.725
           state: "midway"
           resistances: "typical"
@@ -4961,9 +4874,9 @@ reports {
       layers {
         layer: "contact"
         worst {
-          value_ma: 2.4999999999988365
+          value_ma: 2.4999999999954223
           limit_ma: 0.18
-          ratio: 13.888888888882425
+          ratio: 13.888888888863457
           cuts: 1
           below: "diff"
           x_um: 5.22
@@ -4977,9 +4890,9 @@ reports {
           instance_net: "vdd"
         }
         over {
-          value_ma: 2.4999999999988365
+          value_ma: 2.4999999999954223
           limit_ma: 0.18
-          ratio: 13.888888888882425
+          ratio: 13.888888888863457
           cuts: 1
           below: "diff"
           x_um: 5.22
@@ -4993,9 +4906,9 @@ reports {
           instance_net: "vdd"
         }
         over {
-          value_ma: 2.5000000000004046
+          value_ma: 2.4999999999979066
           limit_ma: 0.18
-          ratio: 13.888888888891136
+          ratio: 13.88888888887726
           cuts: 1
           below: "diff"
           x_um: 5.22
@@ -5009,9 +4922,9 @@ reports {
           instance_net: "vdd"
         }
         over {
-          value_ma: 2.5000000000014317
+          value_ma: 2.499999999999669
           limit_ma: 0.18
-          ratio: 13.888888888896844
+          ratio: 13.88888888888705
           cuts: 1
           below: "diff"
           x_um: 5.22
@@ -5025,9 +4938,9 @@ reports {
           instance_net: "vdd"
         }
         over {
-          value_ma: 2.4999999999949507
+          value_ma: 2.5000000000049427
           limit_ma: 0.18
-          ratio: 13.888888888860837
+          ratio: 13.888888888916348
           cuts: 1
           below: "diff"
           x_um: 5.22
@@ -5041,9 +4954,9 @@ reports {
           instance_net: "vdd"
         }
         over {
-          value_ma: 2.5000000000012235
+          value_ma: 2.4999999999996274
           limit_ma: 0.18
-          ratio: 13.888888888895686
+          ratio: 13.88888888888682
           cuts: 1
           below: "diff"
           x_um: 5.22
@@ -5057,9 +4970,9 @@ reports {
           instance_net: "vdd"
         }
         over {
-          value_ma: 2.5000000000023057
+          value_ma: 2.5000000000037077
           limit_ma: 0.18
-          ratio: 13.888888888901699
+          ratio: 13.888888888909488
           cuts: 1
           below: "diff"
           x_um: 5.22
@@ -5073,9 +4986,9 @@ reports {
           instance_net: "vdd"
         }
         over {
-          value_ma: 2.499999999999419
+          value_ma: 2.5000000000016676
           limit_ma: 0.18
-          ratio: 13.888888888885662
+          ratio: 13.888888888898153
           cuts: 1
           below: "diff"
           x_um: 5.22
@@ -5089,9 +5002,9 @@ reports {
           instance_net: "vdd"
         }
         over {
-          value_ma: 2.500000000003555
+          value_ma: 2.500000000003541
           limit_ma: 0.18
-          ratio: 13.888888888908639
+          ratio: 13.888888888908562
           cuts: 1
           below: "diff"
           x_um: 5.22
@@ -5105,9 +5018,9 @@ reports {
           instance_net: "vdd"
         }
         over {
-          value_ma: 2.500000000000571
+          value_ma: 2.4999999999895524
           limit_ma: 0.18
-          ratio: 13.888888888892062
+          ratio: 13.888888888830847
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -5121,9 +5034,9 @@ reports {
           instance_net: "vdd"
         }
         over {
-          value_ma: 2.5000000000055396
+          value_ma: 2.50000000000003
           limit_ma: 0.18
-          ratio: 13.888888888919665
+          ratio: 13.888888888889058
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -5137,9 +5050,9 @@ reports {
           instance_net: "vdd"
         }
         over {
-          value_ma: 2.499999999999239
+          value_ma: 2.5000000000026805
           limit_ma: 0.18
-          ratio: 13.888888888884662
+          ratio: 13.88888888890378
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -5153,9 +5066,9 @@ reports {
           instance_net: "vdd"
         }
         over {
-          value_ma: 2.499999999997657
+          value_ma: 2.500000000008412
           limit_ma: 0.18
-          ratio: 13.888888888875872
+          ratio: 13.888888888935622
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -5169,9 +5082,9 @@ reports {
           instance_net: "vdd"
         }
         over {
-          value_ma: 2.5000000000034857
+          value_ma: 2.4999999999951035
           limit_ma: 0.18
-          ratio: 13.888888888908253
+          ratio: 13.888888888861686
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -5185,9 +5098,9 @@ reports {
           instance_net: "vdd"
         }
         over {
-          value_ma: 2.5000000000034994
+          value_ma: 2.5000000000058447
           limit_ma: 0.18
-          ratio: 13.888888888908332
+          ratio: 13.88888888892136
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -5201,9 +5114,9 @@ reports {
           instance_net: "vdd"
         }
         over {
-          value_ma: 2.4999999999959637
+          value_ma: 2.499999999999364
           limit_ma: 0.18
-          ratio: 13.888888888866465
+          ratio: 13.888888888885356
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -5217,9 +5130,9 @@ reports {
           instance_net: "vdd"
         }
         over {
-          value_ma: 2.499999999997893
+          value_ma: 2.500000000001265
           limit_ma: 0.18
-          ratio: 13.888888888877183
+          ratio: 13.888888888895918
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -5236,9 +5149,9 @@ reports {
       layers {
         layer: "via1"
         worst {
-          value_ma: 20.00000000003406
+          value_ma: 19.999999999974005
           limit_ma: 0.18
-          ratio: 111.11111111130033
+          ratio: 111.1111111109667
           cuts: 1
           below: "m1"
           x_um: -0.725
@@ -5252,9 +5165,9 @@ reports {
           instance_net: "vdd"
         }
         over {
-          value_ma: 20.00000000003406
+          value_ma: 19.999999999974005
           limit_ma: 0.18
-          ratio: 111.11111111130033
+          ratio: 111.1111111109667
           cuts: 1
           below: "m1"
           x_um: -0.725
@@ -5268,9 +5181,9 @@ reports {
           instance_net: "vdd"
         }
         over {
-          value_ma: 20.000000000036966
+          value_ma: 19.999999999974495
           limit_ma: 0.18
-          ratio: 111.11111111131648
+          ratio: 111.11111111096942
           cuts: 1
           below: "m1"
           x_um: 4.895
@@ -5287,9 +5200,9 @@ reports {
       layers {
         layer: "via2"
         worst {
-          value_ma: 20.000000000023263
+          value_ma: 19.999999999972623
           limit_ma: 0.18
-          ratio: 111.11111111124036
+          ratio: 111.11111111095902
           cuts: 1
           below: "m2"
           x_um: -0.725
@@ -5303,9 +5216,9 @@ reports {
           instance_net: "vdd"
         }
         over {
-          value_ma: 20.000000000023263
+          value_ma: 19.999999999972623
           limit_ma: 0.18
-          ratio: 111.11111111124036
+          ratio: 111.11111111095902
           cuts: 1
           below: "m2"
           x_um: -0.725
@@ -5319,9 +5232,9 @@ reports {
           instance_net: "vdd"
         }
         over {
-          value_ma: 20.000000000028308
+          value_ma: 19.999999999973156
           limit_ma: 0.18
-          ratio: 111.11111111126839
+          ratio: 111.11111111096199
           cuts: 1
           below: "m2"
           x_um: 4.895
@@ -5338,9 +5251,9 @@ reports {
       layers {
         layer: "via3"
         worst {
-          value_ma: 20.000000000070656
+          value_ma: 19.999999999956803
           limit_ma: 0.18
-          ratio: 111.11111111150365
+          ratio: 111.11111111087114
           cuts: 1
           below: "m3"
           x_um: -0.725
@@ -5352,9 +5265,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 20.000000000070656
+          value_ma: 19.999999999956803
           limit_ma: 0.18
-          ratio: 111.11111111150365
+          ratio: 111.11111111087114
           cuts: 1
           below: "m3"
           x_um: -0.725
@@ -5366,9 +5279,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 20.000000000073495
+          value_ma: 19.99999999995806
           limit_ma: 0.18
-          ratio: 111.11111111151942
+          ratio: 111.11111111087811
           cuts: 1
           below: "m3"
           x_um: 4.895
@@ -5387,9 +5300,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 78.43137254891693
+          value_ma: 78.43137254894043
           limit_ma: 0.67
-          ratio: 117.06175007301033
+          ratio: 117.06175007304542
           width_um: 0.255
           x_um: -0.3975
           y_um: 0.37
@@ -5406,9 +5319,9 @@ reports {
           instance_net: "vss"
         }
         over {
-          value_ma: 78.43137254891693
+          value_ma: 78.43137254894043
           limit_ma: 0.67
-          ratio: 117.06175007301033
+          ratio: 117.06175007304542
           width_um: 0.255
           x_um: -0.3975
           y_um: 0.37
@@ -5425,9 +5338,9 @@ reports {
           instance_net: "vss"
         }
         over {
-          value_ma: 78.43137254891693
+          value_ma: 78.43137254893085
           limit_ma: 0.67
-          ratio: 117.06175007301033
+          ratio: 117.06175007303112
           width_um: 0.255
           x_um: 5.2225
           y_um: 0.37
@@ -5444,9 +5357,9 @@ reports {
           instance_net: "vss"
         }
         over {
-          value_ma: 52.631578947231155
+          value_ma: 52.63157894734941
           limit_ma: 0.67
-          ratio: 78.55459544362859
+          ratio: 78.55459544380508
           width_um: 0.38
           x_um: -0.125
           y_um: 0.18
@@ -5460,9 +5373,9 @@ reports {
           instance_net: "vss"
         }
         over {
-          value_ma: 52.63157894722298
+          value_ma: 52.63157894734919
           limit_ma: 0.67
-          ratio: 78.55459544361638
+          ratio: 78.55459544380476
           width_um: 0.38
           x_um: 5.495
           y_um: 0.18
@@ -5479,9 +5392,9 @@ reports {
       layers {
         layer: "m2"
         worst {
-          value_ma: 0.1480766121497723
+          value_ma: 0.1588361655442809
           limit_ma: 0.67
-          ratio: 0.22100986888025714
+          ratio: 0.23706890379743417
           width_um: 0.55
           x_um: 0.95
           y_um: 0.18
@@ -5504,109 +5417,9 @@ reports {
       layers {
         layer: "m3"
         worst {
-          value_ma: 14.427423286783773
+          value_ma: 16.130266090667643
           limit_ma: 0.67
-          ratio: 21.533467592214585
-          width_um: 0.6931810730249348
-          x_um: 1.08
-          y_um: 0.18
-          state: "midway"
-          resistances: "typical"
-          exit: "pin m4 (-2.09, -0.005)-(7.15, 0.275) um alone, at its middle"
-          shapes: "(0.94, -0.125)-(1.22, 0.395) um"
-          shapes: "(0.94, -0.16)-(1.22, 9.78) um"
-          shapes: "(0.68, -0.01)-(1.48, 0.37) um"
-          shapes: "(0.925, -0.16)-(0.94, 9.78) um"
-          shapes: "(1.22, -0.16)-(1.235, 9.78) um"
-          shapes: "(0.63, -0.13)-(1.01, 0.49) um"
-          shapes: "(1.15, -0.13)-(1.53, 0.49) um"
-          condition: "tt, 125 °C, vdd 3.3 V"
-          figure: "average"
-        }
-        over {
-          value_ma: 14.427423286783773
-          limit_ma: 0.67
-          ratio: 21.533467592214585
-          width_um: 0.6931810730249348
-          x_um: 1.08
-          y_um: 0.18
-          state: "midway"
-          resistances: "typical"
-          exit: "pin m4 (-2.09, -0.005)-(7.15, 0.275) um alone, at its middle"
-          shapes: "(0.94, -0.125)-(1.22, 0.395) um"
-          shapes: "(0.94, -0.16)-(1.22, 9.78) um"
-          shapes: "(0.68, -0.01)-(1.48, 0.37) um"
-          shapes: "(0.925, -0.16)-(0.94, 9.78) um"
-          shapes: "(1.22, -0.16)-(1.235, 9.78) um"
-          shapes: "(0.63, -0.13)-(1.01, 0.49) um"
-          shapes: "(1.15, -0.13)-(1.53, 0.49) um"
-          condition: "tt, 125 °C, vdd 3.3 V"
-          figure: "average"
-        }
-        over {
-          value_ma: 14.427423286821572
-          limit_ma: 0.67
-          ratio: 21.533467592271002
-          width_um: 0.6931810730249348
-          x_um: 6.7
-          y_um: 0.18
-          state: "midway"
-          resistances: "typical"
-          exit: "pin m4 (-2.09, -0.005)-(7.15, 0.275) um alone, at its middle"
-          shapes: "(6.56, -0.125)-(6.84, 0.395) um"
-          shapes: "(6.56, -0.16)-(6.84, 9.78) um"
-          shapes: "(6.3, -0.01)-(7.1, 0.37) um"
-          shapes: "(6.545, -0.16)-(6.56, 9.78) um"
-          shapes: "(6.84, -0.16)-(6.855, 9.78) um"
-          shapes: "(6.25, -0.13)-(6.63, 0.49) um"
-          shapes: "(6.77, -0.13)-(7.15, 0.49) um"
-          condition: "tt, 125 °C, vdd 3.3 V"
-          figure: "average"
-        }
-        over {
-          value_ma: 2.681618320062862
-          limit_ma: 0.67
-          ratio: 4.002415403078898
-          width_um: 0.9
-          x_um: 1.08
-          y_um: 0.05
-          state: "midway"
-          resistances: "typical"
-          exit: "pin m4 (-2.09, -0.005)-(7.15, 0.275) um alone, at its middle"
-          shapes: "(0.94, -0.125)-(1.22, 0.395) um"
-          shapes: "(0.94, -0.16)-(1.22, 9.78) um"
-          shapes: "(0.68, -0.01)-(1.48, 0.37) um"
-          shapes: "(0.925, -0.16)-(0.94, 9.78) um"
-          shapes: "(1.22, -0.16)-(1.235, 9.78) um"
-          shapes: "(0.63, -0.13)-(1.01, 0.49) um"
-          shapes: "(1.15, -0.13)-(1.53, 0.49) um"
-          condition: "tt, 125 °C, vdd 3.3 V"
-          figure: "average"
-        }
-        over {
-          value_ma: 2.6816183200692763
-          limit_ma: 0.67
-          ratio: 4.002415403088472
-          width_um: 0.9
-          x_um: 6.7
-          y_um: 0.05
-          state: "midway"
-          resistances: "typical"
-          exit: "pin m4 (-2.09, -0.005)-(7.15, 0.275) um alone, at its middle"
-          shapes: "(6.56, -0.125)-(6.84, 0.395) um"
-          shapes: "(6.56, -0.16)-(6.84, 9.78) um"
-          shapes: "(6.3, -0.01)-(7.1, 0.37) um"
-          shapes: "(6.545, -0.16)-(6.56, 9.78) um"
-          shapes: "(6.84, -0.16)-(6.855, 9.78) um"
-          shapes: "(6.25, -0.13)-(6.63, 0.49) um"
-          shapes: "(6.77, -0.13)-(7.15, 0.49) um"
-          condition: "tt, 125 °C, vdd 3.3 V"
-          figure: "average"
-        }
-        over {
-          value_ma: 1.5261633788016082
-          limit_ma: 0.67
-          ratio: 2.2778557892561317
+          ratio: 24.075024015921855
           width_um: 0.62
           x_um: 0.925
           y_um: 0.18
@@ -5622,9 +5435,27 @@ reports {
           instance_net: "vss"
         }
         over {
-          value_ma: 1.5261633787872828
+          value_ma: 16.130266090667643
           limit_ma: 0.67
-          ratio: 2.27785578923475
+          ratio: 24.075024015921855
+          width_um: 0.62
+          x_um: 0.925
+          y_um: 0.18
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m4 (-2.09, -0.005)-(7.15, 0.275) um alone, at its middle"
+          shapes: "(0.68, -0.01)-(1.48, 0.37) um"
+          shapes: "(0.925, -0.16)-(0.94, 9.78) um"
+          shapes: "(0.63, -0.13)-(1.01, 0.49) um"
+          condition: "tt, 125 °C, vdd 3.3 V"
+          figure: "average"
+          instance: "X1"
+          instance_net: "vss"
+        }
+        over {
+          value_ma: 16.13026609066299
+          limit_ma: 0.67
+          ratio: 24.075024015914906
           width_um: 0.62
           x_um: 6.545
           y_um: 0.18
@@ -5639,15 +5470,55 @@ reports {
           instance: "X2"
           instance_net: "vss"
         }
+        over {
+          value_ma: 14.427348589549686
+          limit_ma: 0.67
+          ratio: 21.5333561038055
+          width_um: 0.6931810730249348
+          x_um: 1.08
+          y_um: 0.18
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m4 (-2.09, -0.005)-(7.15, 0.275) um alone, at its middle"
+          shapes: "(0.94, -0.125)-(1.22, 0.395) um"
+          shapes: "(0.94, -0.16)-(1.22, 9.78) um"
+          shapes: "(0.68, -0.01)-(1.48, 0.37) um"
+          shapes: "(0.925, -0.16)-(0.94, 9.78) um"
+          shapes: "(1.22, -0.16)-(1.235, 9.78) um"
+          shapes: "(0.63, -0.13)-(1.01, 0.49) um"
+          shapes: "(1.15, -0.13)-(1.53, 0.49) um"
+          condition: "tt, 125 °C, vdd 3.3 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 14.427348589542639
+          limit_ma: 0.67
+          ratio: 21.533356103794983
+          width_um: 0.6931810730249348
+          x_um: 6.7
+          y_um: 0.18
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m4 (-2.09, -0.005)-(7.15, 0.275) um alone, at its middle"
+          shapes: "(6.56, -0.125)-(6.84, 0.395) um"
+          shapes: "(6.56, -0.16)-(6.84, 9.78) um"
+          shapes: "(6.3, -0.01)-(7.1, 0.37) um"
+          shapes: "(6.545, -0.16)-(6.56, 9.78) um"
+          shapes: "(6.84, -0.16)-(6.855, 9.78) um"
+          shapes: "(6.25, -0.13)-(6.63, 0.49) um"
+          shapes: "(6.77, -0.13)-(7.15, 0.49) um"
+          condition: "tt, 125 °C, vdd 3.3 V"
+          figure: "average"
+        }
       }
       layers {
         layer: "m4"
         worst {
-          value_ma: 142.85714285855943
+          value_ma: 142.85714285707854
           limit_ma: 0.67
-          ratio: 213.2196162068051
+          ratio: 213.21961620459481
           width_um: 0.28
-          x_um: -1.8254545454545454
+          x_um: -1.81
           y_um: 0.135
           state: "midway"
           resistances: "typical"
@@ -5657,11 +5528,11 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 142.85714285855943
+          value_ma: 142.85714285707854
           limit_ma: 0.67
-          ratio: 213.2196162068051
+          ratio: 213.21961620459481
           width_um: 0.28
-          x_um: -1.8254545454545454
+          x_um: -1.81
           y_um: 0.135
           state: "midway"
           resistances: "typical"
@@ -5674,9 +5545,9 @@ reports {
       layers {
         layer: "contact"
         worst {
-          value_ma: 5.000000000000234
+          value_ma: 4.999999999998832
           limit_ma: 0.18
-          ratio: 27.777777777779075
+          ratio: 27.77777777777129
           cuts: 1
           below: "diff"
           x_um: 5.22
@@ -5690,9 +5561,9 @@ reports {
           instance_net: "vss"
         }
         over {
-          value_ma: 5.000000000000234
+          value_ma: 4.999999999998832
           limit_ma: 0.18
-          ratio: 27.777777777779075
+          ratio: 27.77777777777129
           cuts: 1
           below: "diff"
           x_um: 5.22
@@ -5706,9 +5577,9 @@ reports {
           instance_net: "vss"
         }
         over {
-          value_ma: 4.99999999999938
+          value_ma: 4.999999999998887
           limit_ma: 0.18
-          ratio: 27.777777777774336
+          ratio: 27.777777777771597
           cuts: 1
           below: "diff"
           x_um: 5.22
@@ -5722,9 +5593,9 @@ reports {
           instance_net: "vss"
         }
         over {
-          value_ma: 5.0000000000011005
+          value_ma: 4.9999999999986375
           limit_ma: 0.18
-          ratio: 27.777777777783893
+          ratio: 27.77777777777021
           cuts: 1
           below: "diff"
           x_um: 5.22
@@ -5738,9 +5609,9 @@ reports {
           instance_net: "vss"
         }
         over {
-          value_ma: 4.999999999993038
+          value_ma: 4.999999999997402
           limit_ma: 0.18
-          ratio: 27.7777777777391
+          ratio: 27.777777777763347
           cuts: 1
           below: "diff"
           x_um: 5.22
@@ -5754,9 +5625,9 @@ reports {
           instance_net: "vss"
         }
         over {
-          value_ma: 5.000000000003155
+          value_ma: 4.999999999996882
           limit_ma: 0.18
-          ratio: 27.777777777795304
+          ratio: 27.777777777760456
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -5770,9 +5641,9 @@ reports {
           instance_net: "vss"
         }
         over {
-          value_ma: 5.000000000000636
+          value_ma: 4.999999999997826
           limit_ma: 0.18
-          ratio: 27.777777777781314
+          ratio: 27.7777777777657
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -5786,9 +5657,9 @@ reports {
           instance_net: "vss"
         }
         over {
-          value_ma: 5.000000000000747
+          value_ma: 5.000000000000705
           limit_ma: 0.18
-          ratio: 27.777777777781928
+          ratio: 27.777777777781697
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -5802,9 +5673,9 @@ reports {
           instance_net: "vss"
         }
         over {
-          value_ma: 5.000000000002627
+          value_ma: 5.000000000001281
           limit_ma: 0.18
-          ratio: 27.777777777792373
+          ratio: 27.777777777784895
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -5821,9 +5692,9 @@ reports {
       layers {
         layer: "via1"
         worst {
-          value_ma: 10.082258891439752
+          value_ma: 10.088124867264396
           limit_ma: 0.18
-          ratio: 56.012549396887515
+          ratio: 56.04513815146887
           cuts: 1
           below: "m1"
           x_um: 0.82
@@ -5837,9 +5708,9 @@ reports {
           instance_net: "vss"
         }
         over {
-          value_ma: 10.082258891439752
+          value_ma: 10.088124867264396
           limit_ma: 0.18
-          ratio: 56.012549396887515
+          ratio: 56.04513815146887
           cuts: 1
           below: "m1"
           x_um: 0.82
@@ -5853,9 +5724,9 @@ reports {
           instance_net: "vss"
         }
         over {
-          value_ma: 10.082258891436476
+          value_ma: 10.088124867264444
           limit_ma: 0.18
-          ratio: 56.01254939686931
+          ratio: 56.04513815146913
           cuts: 1
           below: "m1"
           x_um: 6.44
@@ -5869,9 +5740,9 @@ reports {
           instance_net: "vss"
         }
         over {
-          value_ma: 9.97114447892166
+          value_ma: 9.969096985276593
           limit_ma: 0.18
-          ratio: 55.39524710512034
+          ratio: 55.38387214042552
           cuts: 1
           below: "m1"
           x_um: 1.34
@@ -5885,9 +5756,9 @@ reports {
           instance_net: "vss"
         }
         over {
-          value_ma: 9.97114447890924
+          value_ma: 9.969096985276302
           limit_ma: 0.18
-          ratio: 55.39524710505133
+          ratio: 55.383872140423904
           cuts: 1
           below: "m1"
           x_um: 6.96
@@ -5904,9 +5775,9 @@ reports {
       layers {
         layer: "via2"
         worst {
-          value_ma: 10.00081675474646
+          value_ma: 10.000764976213366
           limit_ma: 0.18
-          ratio: 55.56009308192478
+          ratio: 55.559805423407596
           cuts: 1
           below: "m2"
           x_um: 0.82
@@ -5920,9 +5791,9 @@ reports {
           instance_net: "vss"
         }
         over {
-          value_ma: 10.00081675474646
+          value_ma: 10.000764976213366
           limit_ma: 0.18
-          ratio: 55.56009308192478
+          ratio: 55.559805423407596
           cuts: 1
           below: "m2"
           x_um: 0.82
@@ -5936,9 +5807,9 @@ reports {
           instance_net: "vss"
         }
         over {
-          value_ma: 10.000816754752623
+          value_ma: 10.000764976212933
           limit_ma: 0.18
-          ratio: 55.560093081959025
+          ratio: 55.55980542340519
           cuts: 1
           below: "m2"
           x_um: 6.44
@@ -5952,9 +5823,9 @@ reports {
           instance_net: "vss"
         }
         over {
-          value_ma: 9.999899878026158
+          value_ma: 9.99990609263691
           limit_ma: 0.18
-          ratio: 55.55499932236754
+          ratio: 55.55503384798284
           cuts: 1
           below: "m2"
           x_um: 1.34
@@ -5968,9 +5839,9 @@ reports {
           instance_net: "vss"
         }
         over {
-          value_ma: 9.999899877986454
+          value_ma: 9.999906092637241
           limit_ma: 0.18
-          ratio: 55.55499932214697
+          ratio: 55.555033847984674
           cuts: 1
           below: "m2"
           x_um: 6.96
@@ -5987,9 +5858,9 @@ reports {
       layers {
         layer: "via3"
         worst {
-          value_ma: 20.000000000135753
+          value_ma: 19.999999999993793
           limit_ma: 0.18
-          ratio: 111.1111111118653
+          ratio: 111.11111111107664
           cuts: 1
           below: "m3"
           x_um: 1.08
@@ -6001,9 +5872,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 20.000000000135753
+          value_ma: 19.999999999993793
           limit_ma: 0.18
-          ratio: 111.1111111118653
+          ratio: 111.11111111107664
           cuts: 1
           below: "m3"
           x_um: 1.08
@@ -6015,9 +5886,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 20.000000000163798
+          value_ma: 19.99999999998504
           limit_ma: 0.18
-          ratio: 111.1111111120211
+          ratio: 111.111111111028
           cuts: 1
           below: "m3"
           x_um: 6.7
@@ -6036,9 +5907,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 57.6923076922928
+          value_ma: 57.692307692306464
           limit_ma: 0.67
-          ratio: 86.10792192879522
+          ratio: 86.10792192881561
           width_um: 0.26
           x_um: 6.02
           y_um: 5.86
@@ -6053,9 +5924,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 57.6923076922928
+          value_ma: 57.692307692306464
           limit_ma: 0.67
-          ratio: 86.10792192879522
+          ratio: 86.10792192881561
           width_um: 0.26
           x_um: 6.02
           y_um: 5.86
@@ -6070,9 +5941,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 38.46153846143089
+          value_ma: 38.46153846153465
           limit_ma: 0.67
-          ratio: 57.40528128571774
+          ratio: 57.40528128587261
           width_um: 0.26
           x_um: 6.02
           y_um: 1.625
@@ -6085,55 +5956,13 @@ reports {
           instance: "X2"
           instance_net: "y"
         }
-        over {
-          value_ma: 1.4035307853554766
-          limit_ma: 0.67
-          ratio: 2.094822067694741
-          width_um: 1.77
-          x_um: 6.13
-          y_um: 1.75
-          state: "midway"
-          resistances: "high"
-          exit: "pin m4 (-2.09, 8.165)-(7.15, 8.445) um alone, at its middle"
-          shapes: "(5.89, 0.875)-(6.15, 2.625) um"
-          shapes: "(5.905, 2.035)-(6.135, 2.27) um"
-          shapes: "(5.89, 1.7)-(6.15, 2.6) um"
-          shapes: "(5.89, 0.865)-(6.15, 1.225) um"
-          shapes: "(5.89, 2.275)-(6.15, 2.635) um"
-          shapes: "(5.83, 2.22)-(6.21, 2.6) um"
-          condition: "tt, 125 °C, vdd 3.3 V"
-          figure: "average"
-          instance: "X2"
-          instance_net: "y"
-        }
-        over {
-          value_ma: 0.688108870996652
-          limit_ma: 0.67
-          ratio: 1.0270281656666447
-          width_um: 3.685
-          x_um: 6.13
-          y_um: 6.8525
-          state: "midway"
-          resistances: "high"
-          exit: "pin m4 (-2.09, 8.165)-(7.15, 8.445) um alone, at its middle"
-          shapes: "(5.89, 5.055)-(6.15, 8.685) um"
-          shapes: "(5.905, 5.355)-(6.135, 5.59) um"
-          shapes: "(5.89, 5.02)-(6.15, 5.92) um"
-          shapes: "(5.89, 8.335)-(6.15, 8.695) um"
-          shapes: "(5.89, 5.01)-(6.15, 5.41) um"
-          shapes: "(5.83, 5.02)-(6.21, 5.4) um"
-          condition: "tt, 125 °C, vdd 3.3 V"
-          figure: "average"
-          instance: "X2"
-          instance_net: "y"
-        }
       }
       layers {
         layer: "m2"
         worst {
-          value_ma: 0.47934378472627714
+          value_ma: 0.5009699149056274
           limit_ma: 0.67
-          ratio: 0.7154384846660853
+          ratio: 0.7477162909039214
           width_um: 0.4
           x_um: 6.02
           y_um: 5.34
@@ -6153,9 +5982,9 @@ reports {
       layers {
         layer: "m3"
         worst {
-          value_ma: 64.51612903208286
+          value_ma: 64.51612903227266
           limit_ma: 0.67
-          ratio: 96.29272989863112
+          ratio: 96.29272989891442
           width_um: 0.31
           x_um: 6.02
           y_um: 2.54
@@ -6174,9 +6003,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 64.51612903208286
+          value_ma: 64.51612903227266
           limit_ma: 0.67
-          ratio: 96.29272989863112
+          ratio: 96.29272989891442
           width_um: 0.31
           x_um: 6.02
           y_um: 2.54
@@ -6198,11 +6027,11 @@ reports {
       layers {
         layer: "m4"
         worst {
-          value_ma: 3.0264613411799424e-29
+          value_ma: 3.8475609380057504e-30
           limit_ma: 0.67
-          ratio: 4.517106479373048e-29
+          ratio: 5.742628265680224e-30
           width_um: 0.28
-          x_um: -1.8193103448275862
+          x_um: -1.81
           y_um: 8.305
           state: "midway"
           resistances: "typical"
@@ -6210,17 +6039,17 @@ reports {
           shapes: "(-2.09, 8.165)-(7.15, 8.445) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          judged_value_ma: 3.652828864699873e-10
+          judged_value_ma: 1.9554990070333653e-10
           judged_limit_ma: 0.67
-          judged_ratio: 5.451983380149064e-10
+          judged_ratio: 2.918655234378157e-10
         }
       }
       layers {
         layer: "contact"
         worst {
-          value_ma: 4.99999999999853
+          value_ma: 5.00000000000541
           limit_ma: 0.18
-          ratio: 27.77777777776961
+          ratio: 27.777777777807835
           cuts: 1
           below: "diff"
           x_um: 6.02
@@ -6234,9 +6063,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 4.99999999999853
+          value_ma: 5.00000000000541
           limit_ma: 0.18
-          ratio: 27.77777777776961
+          ratio: 27.777777777807835
           cuts: 1
           below: "diff"
           x_um: 6.02
@@ -6250,9 +6079,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 5.000000000006613
+          value_ma: 4.999999999999855
           limit_ma: 0.18
-          ratio: 27.77777777781452
+          ratio: 27.777777777776976
           cuts: 1
           below: "diff"
           x_um: 6.02
@@ -6266,9 +6095,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 5.000000000000605
+          value_ma: 4.99999999999964
           limit_ma: 0.18
-          ratio: 27.77777777778114
+          ratio: 27.777777777775782
           cuts: 1
           below: "diff"
           x_um: 6.02
@@ -6282,9 +6111,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 4.999999999999217
+          value_ma: 4.999999999998971
           limit_ma: 0.18
-          ratio: 27.777777777773426
+          ratio: 27.77777777777206
           cuts: 1
           below: "diff"
           x_um: 6.02
@@ -6298,9 +6127,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 2.4999999999892366
+          value_ma: 2.49999999999892
           limit_ma: 0.18
-          ratio: 13.888888888829094
+          ratio: 13.888888888882889
           cuts: 1
           below: "diff"
           x_um: 6.02
@@ -6314,9 +6143,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 2.500000000001206
+          value_ma: 2.5000000000004947
           limit_ma: 0.18
-          ratio: 13.88888888889559
+          ratio: 13.888888888891637
           cuts: 1
           below: "diff"
           x_um: 6.02
@@ -6330,9 +6159,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 2.499999999999093
+          value_ma: 2.499999999999468
           limit_ma: 0.18
-          ratio: 13.888888888883852
+          ratio: 13.888888888885933
           cuts: 1
           below: "diff"
           x_um: 6.02
@@ -6346,9 +6175,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 2.5000000000004845
+          value_ma: 2.5000000000003872
           limit_ma: 0.18
-          ratio: 13.88888888889158
+          ratio: 13.88888888889104
           cuts: 1
           below: "diff"
           x_um: 6.02
@@ -6362,9 +6191,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 2.4999999999996447
+          value_ma: 2.4999999999997176
           limit_ma: 0.18
-          ratio: 13.888888888886916
+          ratio: 13.88888888888732
           cuts: 1
           below: "diff"
           x_um: 6.02
@@ -6378,9 +6207,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 2.5000000000017404
+          value_ma: 2.5000000000022298
           limit_ma: 0.18
-          ratio: 13.888888888898558
+          ratio: 13.888888888901278
           cuts: 1
           below: "diff"
           x_um: 6.02
@@ -6394,9 +6223,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 2.5000000000003353
+          value_ma: 2.5000000000016778
           limit_ma: 0.18
-          ratio: 13.888888888890753
+          ratio: 13.88888888889821
           cuts: 1
           below: "diff"
           x_um: 6.02
@@ -6410,9 +6239,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 2.4999999999997766
+          value_ma: 2.4999999999992286
           limit_ma: 0.18
-          ratio: 13.888888888887648
+          ratio: 13.888888888884605
           cuts: 1
           below: "diff"
           x_um: 6.02
@@ -6429,9 +6258,9 @@ reports {
       layers {
         layer: "via1"
         worst {
-          value_ma: 10.061723241911974
+          value_ma: 10.070992088825266
           limit_ma: 0.18
-          ratio: 55.89846245506652
+          ratio: 55.949956049029254
           cuts: 1
           below: "m1"
           x_um: 6.02
@@ -6445,9 +6274,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 10.061723241911974
+          value_ma: 10.070992088825266
           limit_ma: 0.18
-          ratio: 55.89846245506652
+          ratio: 55.949956049029254
           cuts: 1
           below: "m1"
           x_um: 6.02
@@ -6461,9 +6290,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 10.039454487572463
+          value_ma: 10.045310445648889
           limit_ma: 0.18
-          ratio: 55.77474715318036
+          ratio: 55.807280253604944
           cuts: 1
           below: "m1"
           x_um: 6.02
@@ -6477,9 +6306,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 9.985850772481609
+          value_ma: 9.983788606261498
           limit_ma: 0.18
-          ratio: 55.476948736008936
+          ratio: 55.46549225700833
           cuts: 1
           below: "m1"
           x_um: 6.02
@@ -6493,9 +6322,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 9.977957908803033
+          value_ma: 9.974747913944448
           limit_ma: 0.18
-          ratio: 55.433099493350184
+          ratio: 55.41526618858027
           cuts: 1
           below: "m1"
           x_um: 6.02
@@ -6512,9 +6341,9 @@ reports {
       layers {
         layer: "via2"
         worst {
-          value_ma: 10.130014271971474
+          value_ma: 10.12939587715149
           limit_ma: 0.18
-          ratio: 56.27785706650819
+          ratio: 56.274421539730504
           cuts: 1
           below: "m2"
           x_um: 6.02
@@ -6528,9 +6357,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 10.130014271971474
+          value_ma: 10.12939587715149
           limit_ma: 0.18
-          ratio: 56.27785706650819
+          ratio: 56.274421539730504
           cuts: 1
           below: "m2"
           x_um: 6.02
@@ -6544,9 +6373,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 10.105757333776
+          value_ma: 10.12305043830669
           limit_ma: 0.18
-          ratio: 56.14309629875555
+          ratio: 56.23916910170384
           cuts: 1
           below: "m2"
           x_um: 6.02
@@ -6560,9 +6389,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 9.962678578582306
+          value_ma: 9.95658530786688
           limit_ma: 0.18
-          ratio: 55.348214325457256
+          ratio: 55.31436282148266
           cuts: 1
           below: "m2"
           x_um: 6.02
@@ -6576,9 +6405,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 9.954008576957763
+          value_ma: 9.954270444730906
           limit_ma: 0.18
-          ratio: 55.300047649765354
+          ratio: 55.30150247072726
           cuts: 1
           below: "m2"
           x_um: 6.02
@@ -6595,9 +6424,9 @@ reports {
       layers {
         layer: "via3"
         worst {
-          value_ma: 4.825885590738247e-11
+          value_ma: 9.390605317391188e-12
           limit_ma: 0.18
-          ratio: 2.681047550410137e-10
+          ratio: 5.217002954106216e-11
           cuts: 1
           below: "m3"
           x_um: 6.02
@@ -6607,9 +6436,9 @@ reports {
           exit: "pin m4 (-2.09, 8.165)-(7.15, 8.445) um alone, at its middle"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          judged_value_ma: 1.0227920821162791e-10
+          judged_value_ma: 5.4753972196940036e-11
           judged_limit_ma: 0.18
-          judged_ratio: 5.682178233979329e-10
+          judged_ratio: 3.0418873442744467e-10
         }
       }
     }
@@ -6632,9 +6461,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 57.692307692323546
+          value_ma: 57.69230769233721
           limit_ma: 0.67
-          ratio: 86.10792192884111
+          ratio: 86.1079219288615
           width_um: 0.26
           x_um: 0.4
           y_um: 5.86
@@ -6649,9 +6478,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 57.692307692323546
+          value_ma: 57.69230769233721
           limit_ma: 0.67
-          ratio: 86.10792192884111
+          ratio: 86.1079219288615
           width_um: 0.26
           x_um: 0.4
           y_um: 5.86
@@ -6667,9 +6496,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 38.46153846156908
+          value_ma: 38.46153846153911
           limit_ma: 0.67
-          ratio: 57.40528128592399
+          ratio: 57.40528128587926
           width_um: 0.26
           x_um: 0.4
           y_um: 1.625
@@ -6683,57 +6512,13 @@ reports {
           instance_net: "y"
           child: "//t:inverter"
         }
-        over {
-          value_ma: 1.4035307853465697
-          limit_ma: 0.67
-          ratio: 2.0948220676814473
-          width_um: 1.77
-          x_um: 0.51
-          y_um: 1.75
-          state: "midway"
-          resistances: "high"
-          exit: "no pin, so what enters it leaves through its other terminals"
-          shapes: "(0.27, 0.875)-(0.53, 2.625) um"
-          shapes: "(0.285, 2.035)-(0.515, 2.27) um"
-          shapes: "(0.27, 1.7)-(0.53, 2.6) um"
-          shapes: "(0.27, 0.865)-(0.53, 1.225) um"
-          shapes: "(0.27, 2.275)-(0.53, 2.635) um"
-          shapes: "(0.21, 2.22)-(0.59, 2.6) um"
-          condition: "tt, 125 °C, vdd 3.3 V"
-          figure: "average"
-          instance: "X1"
-          instance_net: "y"
-          child: "//t:inverter"
-        }
-        over {
-          value_ma: 0.688108871012861
-          limit_ma: 0.67
-          ratio: 1.0270281656908373
-          width_um: 3.685
-          x_um: 0.51
-          y_um: 6.8525
-          state: "midway"
-          resistances: "high"
-          exit: "no pin, so what enters it leaves through its other terminals"
-          shapes: "(0.27, 5.055)-(0.53, 8.685) um"
-          shapes: "(0.285, 5.355)-(0.515, 5.59) um"
-          shapes: "(0.27, 5.02)-(0.53, 5.92) um"
-          shapes: "(0.27, 8.335)-(0.53, 8.695) um"
-          shapes: "(0.27, 5.01)-(0.53, 5.41) um"
-          shapes: "(0.21, 5.02)-(0.59, 5.4) um"
-          condition: "tt, 125 °C, vdd 3.3 V"
-          figure: "average"
-          instance: "X1"
-          instance_net: "y"
-          child: "//t:inverter"
-        }
       }
       layers {
         layer: "m2"
         worst {
-          value_ma: 0.479343782227859
+          value_ma: 0.5009699149038926
           limit_ma: 0.67
-          ratio: 0.7154384809371029
+          ratio: 0.7477162909013323
           width_um: 0.4
           x_um: 0.4
           y_um: 5.34
@@ -6753,9 +6538,9 @@ reports {
       layers {
         layer: "m3"
         worst {
-          value_ma: 64.5161290322352
+          value_ma: 64.516129032184
           limit_ma: 0.67
-          ratio: 96.2927298988585
+          ratio: 96.29272989878208
           width_um: 0.31
           x_um: 0.4
           y_um: 2.54
@@ -6774,9 +6559,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 64.5161290322352
+          value_ma: 64.516129032184
           limit_ma: 0.67
-          ratio: 96.2927298988585
+          ratio: 96.29272989878208
           width_um: 0.31
           x_um: 0.4
           y_um: 2.54
@@ -6799,30 +6584,29 @@ reports {
       layers {
         layer: "m4"
         worst {
-          value_ma: 1.0309213800090739e-11
+          value_ma: 7.930164461608262e-12
           limit_ma: 0.67
-          ratio: 1.5386886268792146e-11
+          ratio: 1.1836066360609345e-11
           width_um: 0.28
-          x_um: 0.26
+          x_um: 0.23
           y_um: 8.895
           state: "midway"
           resistances: "typical"
           exit: "no pin, so what enters it leaves through its other terminals"
           shapes: "(0.14, 8.755)-(0.66, 9.035) um"
-          shapes: "(0.26, 8.755)-(4.12, 9.035) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          judged_value_ma: 2.8707195351021907e-10
+          judged_value_ma: 1.8953093063243745e-10
           judged_limit_ma: 0.67
-          judged_ratio: 4.284656022540583e-10
+          judged_ratio: 2.8288198601856333e-10
         }
       }
       layers {
         layer: "contact"
         worst {
-          value_ma: 4.999999999988265
+          value_ma: 4.999999999976525
           limit_ma: 0.18
-          ratio: 27.777777777712586
+          ratio: 27.77777777764736
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -6836,9 +6620,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 4.999999999988265
+          value_ma: 4.999999999976525
           limit_ma: 0.18
-          ratio: 27.777777777712586
+          ratio: 27.77777777764736
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -6853,9 +6637,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 4.999999999998207
+          value_ma: 5.0000000000000355
           limit_ma: 0.18
-          ratio: 27.777777777767817
+          ratio: 27.777777777777978
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -6870,9 +6654,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 4.999999999999731
+          value_ma: 4.9999999999996865
           limit_ma: 0.18
-          ratio: 27.777777777776283
+          ratio: 27.777777777776038
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -6887,9 +6671,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 5.000000000000201
+          value_ma: 5.000000000000023
           limit_ma: 0.18
-          ratio: 27.777777777778894
+          ratio: 27.777777777777906
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -6904,9 +6688,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 2.4999999999724203
+          value_ma: 2.499999999995624
           limit_ma: 0.18
-          ratio: 13.88888888873567
+          ratio: 13.888888888864578
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -6921,9 +6705,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 2.499999999996276
+          value_ma: 2.499999999996991
           limit_ma: 0.18
-          ratio: 13.8888888888682
+          ratio: 13.888888888872172
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -6938,9 +6722,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 2.5000000000030624
+          value_ma: 2.5000000000039853
           limit_ma: 0.18
-          ratio: 13.888888888905903
+          ratio: 13.88888888891103
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -6955,9 +6739,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 2.499999999999135
+          value_ma: 2.5000000000014593
           limit_ma: 0.18
-          ratio: 13.888888888884084
+          ratio: 13.888888888896997
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -6972,9 +6756,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 2.500000000001286
+          value_ma: 2.499999999998559
           limit_ma: 0.18
-          ratio: 13.888888888896034
+          ratio: 13.888888888880883
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -6989,9 +6773,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 2.5000000000007168
+          value_ma: 2.5000000000066773
           limit_ma: 0.18
-          ratio: 13.888888888892872
+          ratio: 13.888888888925985
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -7006,9 +6790,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 2.500000000000398
+          value_ma: 2.500000000001841
           limit_ma: 0.18
-          ratio: 13.8888888888911
+          ratio: 13.888888888899118
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -7023,9 +6807,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 2.499999999998122
+          value_ma: 2.4999999999980385
           limit_ma: 0.18
-          ratio: 13.888888888878455
+          ratio: 13.888888888877991
           cuts: 1
           below: "diff"
           x_um: 0.4
@@ -7043,9 +6827,9 @@ reports {
       layers {
         layer: "via1"
         worst {
-          value_ma: 10.061723241972048
+          value_ma: 10.070992088832442
           limit_ma: 0.18
-          ratio: 55.89846245540027
+          ratio: 55.94995604906912
           cuts: 1
           below: "m1"
           x_um: 0.4
@@ -7059,9 +6843,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 10.061723241972048
+          value_ma: 10.070992088832442
           limit_ma: 0.18
-          ratio: 55.89846245540027
+          ratio: 55.94995604906912
           cuts: 1
           below: "m1"
           x_um: 0.4
@@ -7076,9 +6860,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 10.039454487597888
+          value_ma: 10.045310445633906
           limit_ma: 0.18
-          ratio: 55.774747153321606
+          ratio: 55.8072802535217
           cuts: 1
           below: "m1"
           x_um: 0.4
@@ -7093,9 +6877,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 9.985850772488712
+          value_ma: 9.983788606259923
           limit_ma: 0.18
-          ratio: 55.476948736048406
+          ratio: 55.465492256999575
           cuts: 1
           below: "m1"
           x_um: 0.4
@@ -7110,9 +6894,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 9.977957908769811
+          value_ma: 9.97474791393168
           limit_ma: 0.18
-          ratio: 55.43309949316562
+          ratio: 55.415266188509335
           cuts: 1
           below: "m1"
           x_um: 0.4
@@ -7130,9 +6914,9 @@ reports {
       layers {
         layer: "via2"
         worst {
-          value_ma: 10.130014271000919
+          value_ma: 10.129395877157373
           limit_ma: 0.18
-          ratio: 56.277857061116215
+          ratio: 56.27442153976319
           cuts: 1
           below: "m2"
           x_um: 0.4
@@ -7146,9 +6930,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 10.130014271000919
+          value_ma: 10.129395877157373
           limit_ma: 0.18
-          ratio: 56.277857061116215
+          ratio: 56.27442153976319
           cuts: 1
           below: "m2"
           x_um: 0.4
@@ -7163,9 +6947,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 10.105757333809214
+          value_ma: 10.123050438292015
           limit_ma: 0.18
-          ratio: 56.14309629894008
+          ratio: 56.23916910162231
           cuts: 1
           below: "m2"
           x_um: 0.4
@@ -7180,9 +6964,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 9.962678578575641
+          value_ma: 9.956585307864655
           limit_ma: 0.18
-          ratio: 55.34821432542023
+          ratio: 55.31436282147031
           cuts: 1
           below: "m2"
           x_um: 0.4
@@ -7197,9 +6981,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 9.954008577296163
+          value_ma: 9.954270444717823
           limit_ma: 0.18
-          ratio: 55.30004765164535
+          ratio: 55.301502470654576
           cuts: 1
           below: "m2"
           x_um: 0.4
@@ -7217,9 +7001,9 @@ reports {
       layers {
         layer: "via3"
         worst {
-          value_ma: 7.185224637495935e-12
+          value_ma: 4.6677939291583925e-11
           limit_ma: 0.18
-          ratio: 3.9917914652755196e-11
+          ratio: 2.5932188495324404e-10
           cuts: 1
           below: "m3"
           x_um: 0.4
@@ -7229,9 +7013,9 @@ reports {
           exit: "no pin, so what enters it leaves through its other terminals"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          judged_value_ma: 7.29104276953052e-11
+          judged_value_ma: 5.0143916796585586e-11
           judged_limit_ma: 0.18
-          judged_ratio: 4.0505793164058446e-10
+          judged_ratio: 2.785773155365866e-10
         }
       }
     }
@@ -7241,9 +7025,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 86.95652173934
+          value_ma: 86.95652173908708
           limit_ma: 0.67
-          ratio: 129.7858533422985
+          ratio: 129.785853341921
           width_um: 0.23
           x_um: -0.4
           y_um: 8.685
@@ -7258,9 +7042,9 @@ reports {
           instance_net: "vdd"
         }
         over {
-          value_ma: 86.95652173934
+          value_ma: 86.95652173908708
           limit_ma: 0.67
-          ratio: 129.7858533422985
+          ratio: 129.785853341921
           width_um: 0.23
           x_um: -0.4
           y_um: 8.685
@@ -7276,9 +7060,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 86.95652173931974
+          value_ma: 86.95652173909141
           limit_ma: 0.67
-          ratio: 129.78585334226827
+          ratio: 129.78585334192746
           width_um: 0.23
           x_um: 5.22
           y_um: 8.685
@@ -7294,9 +7078,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 45.45454545460605
+          value_ma: 45.454545454523284
           limit_ma: 0.67
-          ratio: 67.84260515612843
+          ratio: 67.8426051560049
           width_um: 0.44
           x_um: -0.535
           y_um: 9.41
@@ -7315,9 +7099,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 45.4545454545899
+          value_ma: 45.454545454522275
           limit_ma: 0.67
-          ratio: 67.84260515610433
+          ratio: 67.84260515600339
           width_um: 0.44
           x_um: 5.085
           y_um: 9.41
@@ -7339,9 +7123,9 @@ reports {
       layers {
         layer: "m2"
         worst {
-          value_ma: 3.223228136008519e-12
+          value_ma: 7.1627291911300426e-12
           limit_ma: 0.67
-          ratio: 4.810788262699282e-12
+          ratio: 1.0690640583776182e-11
           width_um: 0.31
           x_um: -0.855
           y_um: 9.44
@@ -7355,17 +7139,17 @@ reports {
           figure: "average"
           instance: "X1"
           instance_net: "vdd"
-          judged_value_ma: 4.011128347032824e-11
+          judged_value_ma: 1.3664283380001927e-11
           judged_limit_ma: 0.67
-          judged_ratio: 5.986758726914662e-11
+          judged_ratio: 2.0394452805973025e-11
         }
       }
       layers {
         layer: "m3"
         worst {
-          value_ma: 64.51612903250881
+          value_ma: 64.5161290321171
           limit_ma: 0.67
-          ratio: 96.29272989926689
+          ratio: 96.29272989868224
           width_um: 0.31
           x_um: -0.725
           y_um: 0.855
@@ -7380,9 +7164,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 64.51612903250881
+          value_ma: 64.5161290321171
           limit_ma: 0.67
-          ratio: 96.29272989926689
+          ratio: 96.29272989868224
           width_um: 0.31
           x_um: -0.725
           y_um: 0.855
@@ -7397,9 +7181,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 64.51612903251652
+          value_ma: 64.51612903211836
           limit_ma: 0.67
-          ratio: 96.29272989927838
+          ratio: 96.29272989868412
           width_um: 0.31
           x_um: 4.895
           y_um: 0.855
@@ -7417,11 +7201,11 @@ reports {
       layers {
         layer: "m4"
         worst {
-          value_ma: 142.85714285773548
+          value_ma: 142.85714285659407
           limit_ma: 0.67
-          ratio: 213.21961620557533
+          ratio: 213.21961620387174
           width_um: 0.28
-          x_um: -1.81375
+          x_um: -1.81
           y_um: 0.725
           state: "midway"
           resistances: "typical"
@@ -7431,11 +7215,11 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 142.85714285773548
+          value_ma: 142.85714285659407
           limit_ma: 0.67
-          ratio: 213.21961620557533
+          ratio: 213.21961620387174
           width_um: 0.28
-          x_um: -1.81375
+          x_um: -1.81
           y_um: 0.725
           state: "midway"
           resistances: "typical"
@@ -7448,9 +7232,9 @@ reports {
       layers {
         layer: "contact"
         worst {
-          value_ma: 2.4999999999988365
+          value_ma: 2.4999999999954223
           limit_ma: 0.18
-          ratio: 13.888888888882425
+          ratio: 13.888888888863457
           cuts: 1
           below: "diff"
           x_um: 5.22
@@ -7464,9 +7248,9 @@ reports {
           instance_net: "vdd"
         }
         over {
-          value_ma: 2.4999999999988365
+          value_ma: 2.4999999999954223
           limit_ma: 0.18
-          ratio: 13.888888888882425
+          ratio: 13.888888888863457
           cuts: 1
           below: "diff"
           x_um: 5.22
@@ -7481,9 +7265,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 2.5000000000004046
+          value_ma: 2.4999999999979066
           limit_ma: 0.18
-          ratio: 13.888888888891136
+          ratio: 13.88888888887726
           cuts: 1
           below: "diff"
           x_um: 5.22
@@ -7498,9 +7282,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 2.5000000000014317
+          value_ma: 2.499999999999669
           limit_ma: 0.18
-          ratio: 13.888888888896844
+          ratio: 13.88888888888705
           cuts: 1
           below: "diff"
           x_um: 5.22
@@ -7515,9 +7299,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 2.4999999999949507
+          value_ma: 2.5000000000049427
           limit_ma: 0.18
-          ratio: 13.888888888860837
+          ratio: 13.888888888916348
           cuts: 1
           below: "diff"
           x_um: 5.22
@@ -7532,9 +7316,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 2.5000000000012235
+          value_ma: 2.4999999999996274
           limit_ma: 0.18
-          ratio: 13.888888888895686
+          ratio: 13.88888888888682
           cuts: 1
           below: "diff"
           x_um: 5.22
@@ -7549,9 +7333,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 2.5000000000023057
+          value_ma: 2.5000000000037077
           limit_ma: 0.18
-          ratio: 13.888888888901699
+          ratio: 13.888888888909488
           cuts: 1
           below: "diff"
           x_um: 5.22
@@ -7566,9 +7350,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 2.499999999999419
+          value_ma: 2.5000000000016676
           limit_ma: 0.18
-          ratio: 13.888888888885662
+          ratio: 13.888888888898153
           cuts: 1
           below: "diff"
           x_um: 5.22
@@ -7583,9 +7367,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 2.500000000003555
+          value_ma: 2.500000000003541
           limit_ma: 0.18
-          ratio: 13.888888888908639
+          ratio: 13.888888888908562
           cuts: 1
           below: "diff"
           x_um: 5.22
@@ -7600,9 +7384,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 2.500000000000571
+          value_ma: 2.4999999999895524
           limit_ma: 0.18
-          ratio: 13.888888888892062
+          ratio: 13.888888888830847
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -7617,9 +7401,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 2.5000000000055396
+          value_ma: 2.50000000000003
           limit_ma: 0.18
-          ratio: 13.888888888919665
+          ratio: 13.888888888889058
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -7634,9 +7418,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 2.499999999999239
+          value_ma: 2.5000000000026805
           limit_ma: 0.18
-          ratio: 13.888888888884662
+          ratio: 13.88888888890378
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -7651,9 +7435,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 2.499999999997657
+          value_ma: 2.500000000008412
           limit_ma: 0.18
-          ratio: 13.888888888875872
+          ratio: 13.888888888935622
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -7668,9 +7452,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 2.5000000000034857
+          value_ma: 2.4999999999951035
           limit_ma: 0.18
-          ratio: 13.888888888908253
+          ratio: 13.888888888861686
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -7685,9 +7469,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 2.5000000000034994
+          value_ma: 2.5000000000058447
           limit_ma: 0.18
-          ratio: 13.888888888908332
+          ratio: 13.88888888892136
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -7702,9 +7486,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 2.4999999999959637
+          value_ma: 2.499999999999364
           limit_ma: 0.18
-          ratio: 13.888888888866465
+          ratio: 13.888888888885356
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -7719,9 +7503,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 2.499999999997893
+          value_ma: 2.500000000001265
           limit_ma: 0.18
-          ratio: 13.888888888877183
+          ratio: 13.888888888895918
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -7739,9 +7523,9 @@ reports {
       layers {
         layer: "via1"
         worst {
-          value_ma: 20.00000000003406
+          value_ma: 19.999999999974005
           limit_ma: 0.18
-          ratio: 111.11111111130033
+          ratio: 111.1111111109667
           cuts: 1
           below: "m1"
           x_um: -0.725
@@ -7755,9 +7539,9 @@ reports {
           instance_net: "vdd"
         }
         over {
-          value_ma: 20.00000000003406
+          value_ma: 19.999999999974005
           limit_ma: 0.18
-          ratio: 111.11111111130033
+          ratio: 111.1111111109667
           cuts: 1
           below: "m1"
           x_um: -0.725
@@ -7772,9 +7556,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 20.000000000036966
+          value_ma: 19.999999999974495
           limit_ma: 0.18
-          ratio: 111.11111111131648
+          ratio: 111.11111111096942
           cuts: 1
           below: "m1"
           x_um: 4.895
@@ -7792,9 +7576,9 @@ reports {
       layers {
         layer: "via2"
         worst {
-          value_ma: 20.000000000023263
+          value_ma: 19.999999999972623
           limit_ma: 0.18
-          ratio: 111.11111111124036
+          ratio: 111.11111111095902
           cuts: 1
           below: "m2"
           x_um: -0.725
@@ -7808,9 +7592,9 @@ reports {
           instance_net: "vdd"
         }
         over {
-          value_ma: 20.000000000023263
+          value_ma: 19.999999999972623
           limit_ma: 0.18
-          ratio: 111.11111111124036
+          ratio: 111.11111111095902
           cuts: 1
           below: "m2"
           x_um: -0.725
@@ -7825,9 +7609,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 20.000000000028308
+          value_ma: 19.999999999973156
           limit_ma: 0.18
-          ratio: 111.11111111126839
+          ratio: 111.11111111096199
           cuts: 1
           below: "m2"
           x_um: 4.895
@@ -7845,9 +7629,9 @@ reports {
       layers {
         layer: "via3"
         worst {
-          value_ma: 20.000000000070656
+          value_ma: 19.999999999956803
           limit_ma: 0.18
-          ratio: 111.11111111150365
+          ratio: 111.11111111087114
           cuts: 1
           below: "m3"
           x_um: -0.725
@@ -7859,9 +7643,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 20.000000000070656
+          value_ma: 19.999999999956803
           limit_ma: 0.18
-          ratio: 111.11111111150365
+          ratio: 111.11111111087114
           cuts: 1
           below: "m3"
           x_um: -0.725
@@ -7873,9 +7657,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 20.000000000073495
+          value_ma: 19.99999999995806
           limit_ma: 0.18
-          ratio: 111.11111111151942
+          ratio: 111.11111111087811
           cuts: 1
           below: "m3"
           x_um: 4.895
@@ -7894,9 +7678,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 78.43137254891693
+          value_ma: 78.43137254894043
           limit_ma: 0.67
-          ratio: 117.06175007301033
+          ratio: 117.06175007304542
           width_um: 0.255
           x_um: -0.3975
           y_um: 0.37
@@ -7913,9 +7697,9 @@ reports {
           instance_net: "vss"
         }
         over {
-          value_ma: 78.43137254891693
+          value_ma: 78.43137254894043
           limit_ma: 0.67
-          ratio: 117.06175007301033
+          ratio: 117.06175007304542
           width_um: 0.255
           x_um: -0.3975
           y_um: 0.37
@@ -7933,9 +7717,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 78.43137254891693
+          value_ma: 78.43137254893085
           limit_ma: 0.67
-          ratio: 117.06175007301033
+          ratio: 117.06175007303112
           width_um: 0.255
           x_um: 5.2225
           y_um: 0.37
@@ -7953,9 +7737,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 52.631578947231155
+          value_ma: 52.63157894734941
           limit_ma: 0.67
-          ratio: 78.55459544362859
+          ratio: 78.55459544380508
           width_um: 0.38
           x_um: -0.125
           y_um: 0.18
@@ -7970,9 +7754,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 52.63157894722298
+          value_ma: 52.63157894734919
           limit_ma: 0.67
-          ratio: 78.55459544361638
+          ratio: 78.55459544380476
           width_um: 0.38
           x_um: 5.495
           y_um: 0.18
@@ -7990,9 +7774,9 @@ reports {
       layers {
         layer: "m2"
         worst {
-          value_ma: 0.1480766121497723
+          value_ma: 0.1588361655442809
           limit_ma: 0.67
-          ratio: 0.22100986888025714
+          ratio: 0.23706890379743417
           width_um: 0.55
           x_um: 0.95
           y_um: 0.18
@@ -8015,109 +7799,27 @@ reports {
       layers {
         layer: "m3"
         worst {
-          value_ma: 14.427423286783773
+          value_ma: 16.130266090667643
           limit_ma: 0.67
-          ratio: 21.533467592214585
-          width_um: 0.6931810730249348
-          x_um: 1.08
+          ratio: 24.075024015921855
+          width_um: 0.62
+          x_um: 0.925
           y_um: 0.18
           state: "midway"
           resistances: "typical"
           exit: "pin m4 (-2.09, -0.005)-(7.15, 0.275) um alone, at its middle"
-          shapes: "(0.94, -0.125)-(1.22, 0.395) um"
-          shapes: "(0.94, -0.16)-(1.22, 9.78) um"
           shapes: "(0.68, -0.01)-(1.48, 0.37) um"
           shapes: "(0.925, -0.16)-(0.94, 9.78) um"
-          shapes: "(1.22, -0.16)-(1.235, 9.78) um"
           shapes: "(0.63, -0.13)-(1.01, 0.49) um"
-          shapes: "(1.15, -0.13)-(1.53, 0.49) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
+          instance: "X1"
+          instance_net: "vss"
         }
         over {
-          value_ma: 14.427423286783773
+          value_ma: 16.130266090667643
           limit_ma: 0.67
-          ratio: 21.533467592214585
-          width_um: 0.6931810730249348
-          x_um: 1.08
-          y_um: 0.18
-          state: "midway"
-          resistances: "typical"
-          exit: "pin m4 (-2.09, -0.005)-(7.15, 0.275) um alone, at its middle"
-          shapes: "(0.94, -0.125)-(1.22, 0.395) um"
-          shapes: "(0.94, -0.16)-(1.22, 9.78) um"
-          shapes: "(0.68, -0.01)-(1.48, 0.37) um"
-          shapes: "(0.925, -0.16)-(0.94, 9.78) um"
-          shapes: "(1.22, -0.16)-(1.235, 9.78) um"
-          shapes: "(0.63, -0.13)-(1.01, 0.49) um"
-          shapes: "(1.15, -0.13)-(1.53, 0.49) um"
-          condition: "tt, 125 °C, vdd 3.3 V"
-          figure: "average"
-        }
-        over {
-          value_ma: 14.427423286821572
-          limit_ma: 0.67
-          ratio: 21.533467592271002
-          width_um: 0.6931810730249348
-          x_um: 6.7
-          y_um: 0.18
-          state: "midway"
-          resistances: "typical"
-          exit: "pin m4 (-2.09, -0.005)-(7.15, 0.275) um alone, at its middle"
-          shapes: "(6.56, -0.125)-(6.84, 0.395) um"
-          shapes: "(6.56, -0.16)-(6.84, 9.78) um"
-          shapes: "(6.3, -0.01)-(7.1, 0.37) um"
-          shapes: "(6.545, -0.16)-(6.56, 9.78) um"
-          shapes: "(6.84, -0.16)-(6.855, 9.78) um"
-          shapes: "(6.25, -0.13)-(6.63, 0.49) um"
-          shapes: "(6.77, -0.13)-(7.15, 0.49) um"
-          condition: "tt, 125 °C, vdd 3.3 V"
-          figure: "average"
-        }
-        over {
-          value_ma: 2.681618320062862
-          limit_ma: 0.67
-          ratio: 4.002415403078898
-          width_um: 0.9
-          x_um: 1.08
-          y_um: 0.05
-          state: "midway"
-          resistances: "typical"
-          exit: "pin m4 (-2.09, -0.005)-(7.15, 0.275) um alone, at its middle"
-          shapes: "(0.94, -0.125)-(1.22, 0.395) um"
-          shapes: "(0.94, -0.16)-(1.22, 9.78) um"
-          shapes: "(0.68, -0.01)-(1.48, 0.37) um"
-          shapes: "(0.925, -0.16)-(0.94, 9.78) um"
-          shapes: "(1.22, -0.16)-(1.235, 9.78) um"
-          shapes: "(0.63, -0.13)-(1.01, 0.49) um"
-          shapes: "(1.15, -0.13)-(1.53, 0.49) um"
-          condition: "tt, 125 °C, vdd 3.3 V"
-          figure: "average"
-        }
-        over {
-          value_ma: 2.6816183200692763
-          limit_ma: 0.67
-          ratio: 4.002415403088472
-          width_um: 0.9
-          x_um: 6.7
-          y_um: 0.05
-          state: "midway"
-          resistances: "typical"
-          exit: "pin m4 (-2.09, -0.005)-(7.15, 0.275) um alone, at its middle"
-          shapes: "(6.56, -0.125)-(6.84, 0.395) um"
-          shapes: "(6.56, -0.16)-(6.84, 9.78) um"
-          shapes: "(6.3, -0.01)-(7.1, 0.37) um"
-          shapes: "(6.545, -0.16)-(6.56, 9.78) um"
-          shapes: "(6.84, -0.16)-(6.855, 9.78) um"
-          shapes: "(6.25, -0.13)-(6.63, 0.49) um"
-          shapes: "(6.77, -0.13)-(7.15, 0.49) um"
-          condition: "tt, 125 °C, vdd 3.3 V"
-          figure: "average"
-        }
-        over {
-          value_ma: 1.5261633788016082
-          limit_ma: 0.67
-          ratio: 2.2778557892561317
+          ratio: 24.075024015921855
           width_um: 0.62
           x_um: 0.925
           y_um: 0.18
@@ -8134,9 +7836,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 1.5261633787872828
+          value_ma: 16.13026609066299
           limit_ma: 0.67
-          ratio: 2.27785578923475
+          ratio: 24.075024015914906
           width_um: 0.62
           x_um: 6.545
           y_um: 0.18
@@ -8152,15 +7854,55 @@ reports {
           instance_net: "vss"
           child: "//t:inverter"
         }
+        over {
+          value_ma: 14.427348589549686
+          limit_ma: 0.67
+          ratio: 21.5333561038055
+          width_um: 0.6931810730249348
+          x_um: 1.08
+          y_um: 0.18
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m4 (-2.09, -0.005)-(7.15, 0.275) um alone, at its middle"
+          shapes: "(0.94, -0.125)-(1.22, 0.395) um"
+          shapes: "(0.94, -0.16)-(1.22, 9.78) um"
+          shapes: "(0.68, -0.01)-(1.48, 0.37) um"
+          shapes: "(0.925, -0.16)-(0.94, 9.78) um"
+          shapes: "(1.22, -0.16)-(1.235, 9.78) um"
+          shapes: "(0.63, -0.13)-(1.01, 0.49) um"
+          shapes: "(1.15, -0.13)-(1.53, 0.49) um"
+          condition: "tt, 125 °C, vdd 3.3 V"
+          figure: "average"
+        }
+        over {
+          value_ma: 14.427348589542639
+          limit_ma: 0.67
+          ratio: 21.533356103794983
+          width_um: 0.6931810730249348
+          x_um: 6.7
+          y_um: 0.18
+          state: "midway"
+          resistances: "typical"
+          exit: "pin m4 (-2.09, -0.005)-(7.15, 0.275) um alone, at its middle"
+          shapes: "(6.56, -0.125)-(6.84, 0.395) um"
+          shapes: "(6.56, -0.16)-(6.84, 9.78) um"
+          shapes: "(6.3, -0.01)-(7.1, 0.37) um"
+          shapes: "(6.545, -0.16)-(6.56, 9.78) um"
+          shapes: "(6.84, -0.16)-(6.855, 9.78) um"
+          shapes: "(6.25, -0.13)-(6.63, 0.49) um"
+          shapes: "(6.77, -0.13)-(7.15, 0.49) um"
+          condition: "tt, 125 °C, vdd 3.3 V"
+          figure: "average"
+        }
       }
       layers {
         layer: "m4"
         worst {
-          value_ma: 142.85714285855943
+          value_ma: 142.85714285707854
           limit_ma: 0.67
-          ratio: 213.2196162068051
+          ratio: 213.21961620459481
           width_um: 0.28
-          x_um: -1.8254545454545454
+          x_um: -1.81
           y_um: 0.135
           state: "midway"
           resistances: "typical"
@@ -8170,11 +7912,11 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 142.85714285855943
+          value_ma: 142.85714285707854
           limit_ma: 0.67
-          ratio: 213.2196162068051
+          ratio: 213.21961620459481
           width_um: 0.28
-          x_um: -1.8254545454545454
+          x_um: -1.81
           y_um: 0.135
           state: "midway"
           resistances: "typical"
@@ -8187,9 +7929,9 @@ reports {
       layers {
         layer: "contact"
         worst {
-          value_ma: 5.000000000000234
+          value_ma: 4.999999999998832
           limit_ma: 0.18
-          ratio: 27.777777777779075
+          ratio: 27.77777777777129
           cuts: 1
           below: "diff"
           x_um: 5.22
@@ -8203,9 +7945,9 @@ reports {
           instance_net: "vss"
         }
         over {
-          value_ma: 5.000000000000234
+          value_ma: 4.999999999998832
           limit_ma: 0.18
-          ratio: 27.777777777779075
+          ratio: 27.77777777777129
           cuts: 1
           below: "diff"
           x_um: 5.22
@@ -8220,9 +7962,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 4.99999999999938
+          value_ma: 4.999999999998887
           limit_ma: 0.18
-          ratio: 27.777777777774336
+          ratio: 27.777777777771597
           cuts: 1
           below: "diff"
           x_um: 5.22
@@ -8237,9 +7979,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 5.0000000000011005
+          value_ma: 4.9999999999986375
           limit_ma: 0.18
-          ratio: 27.777777777783893
+          ratio: 27.77777777777021
           cuts: 1
           below: "diff"
           x_um: 5.22
@@ -8254,9 +7996,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 4.999999999993038
+          value_ma: 4.999999999997402
           limit_ma: 0.18
-          ratio: 27.7777777777391
+          ratio: 27.777777777763347
           cuts: 1
           below: "diff"
           x_um: 5.22
@@ -8271,9 +8013,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 5.000000000003155
+          value_ma: 4.999999999996882
           limit_ma: 0.18
-          ratio: 27.777777777795304
+          ratio: 27.777777777760456
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -8288,9 +8030,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 5.000000000000636
+          value_ma: 4.999999999997826
           limit_ma: 0.18
-          ratio: 27.777777777781314
+          ratio: 27.7777777777657
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -8305,9 +8047,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 5.000000000000747
+          value_ma: 5.000000000000705
           limit_ma: 0.18
-          ratio: 27.777777777781928
+          ratio: 27.777777777781697
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -8322,9 +8064,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 5.000000000002627
+          value_ma: 5.000000000001281
           limit_ma: 0.18
-          ratio: 27.777777777792373
+          ratio: 27.777777777784895
           cuts: 1
           below: "diff"
           x_um: -0.4
@@ -8342,9 +8084,9 @@ reports {
       layers {
         layer: "via1"
         worst {
-          value_ma: 10.082258891439752
+          value_ma: 10.088124867264396
           limit_ma: 0.18
-          ratio: 56.012549396887515
+          ratio: 56.04513815146887
           cuts: 1
           below: "m1"
           x_um: 0.82
@@ -8358,9 +8100,9 @@ reports {
           instance_net: "vss"
         }
         over {
-          value_ma: 10.082258891439752
+          value_ma: 10.088124867264396
           limit_ma: 0.18
-          ratio: 56.012549396887515
+          ratio: 56.04513815146887
           cuts: 1
           below: "m1"
           x_um: 0.82
@@ -8375,9 +8117,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 10.082258891436476
+          value_ma: 10.088124867264444
           limit_ma: 0.18
-          ratio: 56.01254939686931
+          ratio: 56.04513815146913
           cuts: 1
           below: "m1"
           x_um: 6.44
@@ -8392,9 +8134,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 9.97114447892166
+          value_ma: 9.969096985276593
           limit_ma: 0.18
-          ratio: 55.39524710512034
+          ratio: 55.38387214042552
           cuts: 1
           below: "m1"
           x_um: 1.34
@@ -8409,9 +8151,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 9.97114447890924
+          value_ma: 9.969096985276302
           limit_ma: 0.18
-          ratio: 55.39524710505133
+          ratio: 55.383872140423904
           cuts: 1
           below: "m1"
           x_um: 6.96
@@ -8429,9 +8171,9 @@ reports {
       layers {
         layer: "via2"
         worst {
-          value_ma: 10.00081675474646
+          value_ma: 10.000764976213366
           limit_ma: 0.18
-          ratio: 55.56009308192478
+          ratio: 55.559805423407596
           cuts: 1
           below: "m2"
           x_um: 0.82
@@ -8445,9 +8187,9 @@ reports {
           instance_net: "vss"
         }
         over {
-          value_ma: 10.00081675474646
+          value_ma: 10.000764976213366
           limit_ma: 0.18
-          ratio: 55.56009308192478
+          ratio: 55.559805423407596
           cuts: 1
           below: "m2"
           x_um: 0.82
@@ -8462,9 +8204,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 10.000816754752623
+          value_ma: 10.000764976212933
           limit_ma: 0.18
-          ratio: 55.560093081959025
+          ratio: 55.55980542340519
           cuts: 1
           below: "m2"
           x_um: 6.44
@@ -8479,9 +8221,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 9.999899878026158
+          value_ma: 9.99990609263691
           limit_ma: 0.18
-          ratio: 55.55499932236754
+          ratio: 55.55503384798284
           cuts: 1
           below: "m2"
           x_um: 1.34
@@ -8496,9 +8238,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 9.999899877986454
+          value_ma: 9.999906092637241
           limit_ma: 0.18
-          ratio: 55.55499932214697
+          ratio: 55.555033847984674
           cuts: 1
           below: "m2"
           x_um: 6.96
@@ -8516,9 +8258,9 @@ reports {
       layers {
         layer: "via3"
         worst {
-          value_ma: 20.000000000135753
+          value_ma: 19.999999999993793
           limit_ma: 0.18
-          ratio: 111.1111111118653
+          ratio: 111.11111111107664
           cuts: 1
           below: "m3"
           x_um: 1.08
@@ -8530,9 +8272,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 20.000000000135753
+          value_ma: 19.999999999993793
           limit_ma: 0.18
-          ratio: 111.1111111118653
+          ratio: 111.11111111107664
           cuts: 1
           below: "m3"
           x_um: 1.08
@@ -8544,9 +8286,9 @@ reports {
           figure: "average"
         }
         over {
-          value_ma: 20.000000000163798
+          value_ma: 19.99999999998504
           limit_ma: 0.18
-          ratio: 111.1111111120211
+          ratio: 111.111111111028
           cuts: 1
           below: "m3"
           x_um: 6.7
@@ -8565,9 +8307,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 57.6923076922928
+          value_ma: 57.692307692306464
           limit_ma: 0.67
-          ratio: 86.10792192879522
+          ratio: 86.10792192881561
           width_um: 0.26
           x_um: 6.02
           y_um: 5.86
@@ -8582,9 +8324,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 57.6923076922928
+          value_ma: 57.692307692306464
           limit_ma: 0.67
-          ratio: 86.10792192879522
+          ratio: 86.10792192881561
           width_um: 0.26
           x_um: 6.02
           y_um: 5.86
@@ -8600,9 +8342,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 38.46153846143089
+          value_ma: 38.46153846153465
           limit_ma: 0.67
-          ratio: 57.40528128571774
+          ratio: 57.40528128587261
           width_um: 0.26
           x_um: 6.02
           y_um: 1.625
@@ -8616,57 +8358,13 @@ reports {
           instance_net: "y"
           child: "//t:inverter"
         }
-        over {
-          value_ma: 1.4035307853554766
-          limit_ma: 0.67
-          ratio: 2.094822067694741
-          width_um: 1.77
-          x_um: 6.13
-          y_um: 1.75
-          state: "midway"
-          resistances: "high"
-          exit: "pin m4 (-2.09, 8.165)-(7.15, 8.445) um alone, at its middle"
-          shapes: "(5.89, 0.875)-(6.15, 2.625) um"
-          shapes: "(5.905, 2.035)-(6.135, 2.27) um"
-          shapes: "(5.89, 1.7)-(6.15, 2.6) um"
-          shapes: "(5.89, 0.865)-(6.15, 1.225) um"
-          shapes: "(5.89, 2.275)-(6.15, 2.635) um"
-          shapes: "(5.83, 2.22)-(6.21, 2.6) um"
-          condition: "tt, 125 °C, vdd 3.3 V"
-          figure: "average"
-          instance: "X2"
-          instance_net: "y"
-          child: "//t:inverter"
-        }
-        over {
-          value_ma: 0.688108870996652
-          limit_ma: 0.67
-          ratio: 1.0270281656666447
-          width_um: 3.685
-          x_um: 6.13
-          y_um: 6.8525
-          state: "midway"
-          resistances: "high"
-          exit: "pin m4 (-2.09, 8.165)-(7.15, 8.445) um alone, at its middle"
-          shapes: "(5.89, 5.055)-(6.15, 8.685) um"
-          shapes: "(5.905, 5.355)-(6.135, 5.59) um"
-          shapes: "(5.89, 5.02)-(6.15, 5.92) um"
-          shapes: "(5.89, 8.335)-(6.15, 8.695) um"
-          shapes: "(5.89, 5.01)-(6.15, 5.41) um"
-          shapes: "(5.83, 5.02)-(6.21, 5.4) um"
-          condition: "tt, 125 °C, vdd 3.3 V"
-          figure: "average"
-          instance: "X2"
-          instance_net: "y"
-          child: "//t:inverter"
-        }
       }
       layers {
         layer: "m2"
         worst {
-          value_ma: 0.47934378472627714
+          value_ma: 0.5009699149056274
           limit_ma: 0.67
-          ratio: 0.7154384846660853
+          ratio: 0.7477162909039214
           width_um: 0.4
           x_um: 6.02
           y_um: 5.34
@@ -8686,9 +8384,9 @@ reports {
       layers {
         layer: "m3"
         worst {
-          value_ma: 64.51612903208286
+          value_ma: 64.51612903227266
           limit_ma: 0.67
-          ratio: 96.29272989863112
+          ratio: 96.29272989891442
           width_um: 0.31
           x_um: 6.02
           y_um: 2.54
@@ -8707,9 +8405,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 64.51612903208286
+          value_ma: 64.51612903227266
           limit_ma: 0.67
-          ratio: 96.29272989863112
+          ratio: 96.29272989891442
           width_um: 0.31
           x_um: 6.02
           y_um: 2.54
@@ -8732,11 +8430,11 @@ reports {
       layers {
         layer: "m4"
         worst {
-          value_ma: 3.0264613411799424e-29
+          value_ma: 3.8475609380057504e-30
           limit_ma: 0.67
-          ratio: 4.517106479373048e-29
+          ratio: 5.742628265680224e-30
           width_um: 0.28
-          x_um: -1.8193103448275862
+          x_um: -1.81
           y_um: 8.305
           state: "midway"
           resistances: "typical"
@@ -8744,17 +8442,17 @@ reports {
           shapes: "(-2.09, 8.165)-(7.15, 8.445) um"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          judged_value_ma: 3.652828864699873e-10
+          judged_value_ma: 1.9554990070333653e-10
           judged_limit_ma: 0.67
-          judged_ratio: 5.451983380149064e-10
+          judged_ratio: 2.918655234378157e-10
         }
       }
       layers {
         layer: "contact"
         worst {
-          value_ma: 4.99999999999853
+          value_ma: 5.00000000000541
           limit_ma: 0.18
-          ratio: 27.77777777776961
+          ratio: 27.777777777807835
           cuts: 1
           below: "diff"
           x_um: 6.02
@@ -8768,9 +8466,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 4.99999999999853
+          value_ma: 5.00000000000541
           limit_ma: 0.18
-          ratio: 27.77777777776961
+          ratio: 27.777777777807835
           cuts: 1
           below: "diff"
           x_um: 6.02
@@ -8785,9 +8483,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 5.000000000006613
+          value_ma: 4.999999999999855
           limit_ma: 0.18
-          ratio: 27.77777777781452
+          ratio: 27.777777777776976
           cuts: 1
           below: "diff"
           x_um: 6.02
@@ -8802,9 +8500,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 5.000000000000605
+          value_ma: 4.99999999999964
           limit_ma: 0.18
-          ratio: 27.77777777778114
+          ratio: 27.777777777775782
           cuts: 1
           below: "diff"
           x_um: 6.02
@@ -8819,9 +8517,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 4.999999999999217
+          value_ma: 4.999999999998971
           limit_ma: 0.18
-          ratio: 27.777777777773426
+          ratio: 27.77777777777206
           cuts: 1
           below: "diff"
           x_um: 6.02
@@ -8836,9 +8534,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 2.4999999999892366
+          value_ma: 2.49999999999892
           limit_ma: 0.18
-          ratio: 13.888888888829094
+          ratio: 13.888888888882889
           cuts: 1
           below: "diff"
           x_um: 6.02
@@ -8853,9 +8551,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 2.500000000001206
+          value_ma: 2.5000000000004947
           limit_ma: 0.18
-          ratio: 13.88888888889559
+          ratio: 13.888888888891637
           cuts: 1
           below: "diff"
           x_um: 6.02
@@ -8870,9 +8568,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 2.499999999999093
+          value_ma: 2.499999999999468
           limit_ma: 0.18
-          ratio: 13.888888888883852
+          ratio: 13.888888888885933
           cuts: 1
           below: "diff"
           x_um: 6.02
@@ -8887,9 +8585,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 2.5000000000004845
+          value_ma: 2.5000000000003872
           limit_ma: 0.18
-          ratio: 13.88888888889158
+          ratio: 13.88888888889104
           cuts: 1
           below: "diff"
           x_um: 6.02
@@ -8904,9 +8602,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 2.4999999999996447
+          value_ma: 2.4999999999997176
           limit_ma: 0.18
-          ratio: 13.888888888886916
+          ratio: 13.88888888888732
           cuts: 1
           below: "diff"
           x_um: 6.02
@@ -8921,9 +8619,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 2.5000000000017404
+          value_ma: 2.5000000000022298
           limit_ma: 0.18
-          ratio: 13.888888888898558
+          ratio: 13.888888888901278
           cuts: 1
           below: "diff"
           x_um: 6.02
@@ -8938,9 +8636,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 2.5000000000003353
+          value_ma: 2.5000000000016778
           limit_ma: 0.18
-          ratio: 13.888888888890753
+          ratio: 13.88888888889821
           cuts: 1
           below: "diff"
           x_um: 6.02
@@ -8955,9 +8653,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 2.4999999999997766
+          value_ma: 2.4999999999992286
           limit_ma: 0.18
-          ratio: 13.888888888887648
+          ratio: 13.888888888884605
           cuts: 1
           below: "diff"
           x_um: 6.02
@@ -8975,9 +8673,9 @@ reports {
       layers {
         layer: "via1"
         worst {
-          value_ma: 10.061723241911974
+          value_ma: 10.070992088825266
           limit_ma: 0.18
-          ratio: 55.89846245506652
+          ratio: 55.949956049029254
           cuts: 1
           below: "m1"
           x_um: 6.02
@@ -8991,9 +8689,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 10.061723241911974
+          value_ma: 10.070992088825266
           limit_ma: 0.18
-          ratio: 55.89846245506652
+          ratio: 55.949956049029254
           cuts: 1
           below: "m1"
           x_um: 6.02
@@ -9008,9 +8706,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 10.039454487572463
+          value_ma: 10.045310445648889
           limit_ma: 0.18
-          ratio: 55.77474715318036
+          ratio: 55.807280253604944
           cuts: 1
           below: "m1"
           x_um: 6.02
@@ -9025,9 +8723,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 9.985850772481609
+          value_ma: 9.983788606261498
           limit_ma: 0.18
-          ratio: 55.476948736008936
+          ratio: 55.46549225700833
           cuts: 1
           below: "m1"
           x_um: 6.02
@@ -9042,9 +8740,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 9.977957908803033
+          value_ma: 9.974747913944448
           limit_ma: 0.18
-          ratio: 55.433099493350184
+          ratio: 55.41526618858027
           cuts: 1
           below: "m1"
           x_um: 6.02
@@ -9062,9 +8760,9 @@ reports {
       layers {
         layer: "via2"
         worst {
-          value_ma: 10.130014271971474
+          value_ma: 10.12939587715149
           limit_ma: 0.18
-          ratio: 56.27785706650819
+          ratio: 56.274421539730504
           cuts: 1
           below: "m2"
           x_um: 6.02
@@ -9078,9 +8776,9 @@ reports {
           instance_net: "y"
         }
         over {
-          value_ma: 10.130014271971474
+          value_ma: 10.12939587715149
           limit_ma: 0.18
-          ratio: 56.27785706650819
+          ratio: 56.274421539730504
           cuts: 1
           below: "m2"
           x_um: 6.02
@@ -9095,9 +8793,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 10.105757333776
+          value_ma: 10.12305043830669
           limit_ma: 0.18
-          ratio: 56.14309629875555
+          ratio: 56.23916910170384
           cuts: 1
           below: "m2"
           x_um: 6.02
@@ -9112,9 +8810,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 9.962678578582306
+          value_ma: 9.95658530786688
           limit_ma: 0.18
-          ratio: 55.348214325457256
+          ratio: 55.31436282148266
           cuts: 1
           below: "m2"
           x_um: 6.02
@@ -9129,9 +8827,9 @@ reports {
           child: "//t:inverter"
         }
         over {
-          value_ma: 9.954008576957763
+          value_ma: 9.954270444730906
           limit_ma: 0.18
-          ratio: 55.300047649765354
+          ratio: 55.30150247072726
           cuts: 1
           below: "m2"
           x_um: 6.02
@@ -9149,9 +8847,9 @@ reports {
       layers {
         layer: "via3"
         worst {
-          value_ma: 4.825885590738247e-11
+          value_ma: 9.390605317391188e-12
           limit_ma: 0.18
-          ratio: 2.681047550410137e-10
+          ratio: 5.217002954106216e-11
           cuts: 1
           below: "m3"
           x_um: 6.02
@@ -9161,9 +8859,9 @@ reports {
           exit: "pin m4 (-2.09, 8.165)-(7.15, 8.445) um alone, at its middle"
           condition: "tt, 125 °C, vdd 3.3 V"
           figure: "average"
-          judged_value_ma: 1.0227920821162791e-10
+          judged_value_ma: 5.4753972196940036e-11
           judged_limit_ma: 0.18
-          judged_ratio: 5.682178233979329e-10
+          judged_ratio: 3.0418873442744467e-10
         }
       }
     }
@@ -9188,9 +8886,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 0.28846153846144496
+          value_ma: 0.28846153846153716
           limit_ma: 0.67
-          ratio: 0.43053960964394766
+          ratio: 0.4305396096440853
           width_um: 0.26
           x_um: -0.8
           y_um: 2.095
@@ -9205,9 +8903,9 @@ reports {
       layers {
         layer: "contact"
         worst {
-          value_ma: 0.07499999999996987
+          value_ma: 0.07499999999999488
           limit_ma: 0.18
-          ratio: 0.41666666666649926
+          ratio: 0.4166666666666382
           cuts: 1
           below: "diff"
           x_um: -0.8
@@ -9226,9 +8924,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 0.28846153846144496
+          value_ma: 0.28846153846153716
           limit_ma: 0.67
-          ratio: 0.43053960964394766
+          ratio: 0.4305396096440853
           width_um: 0.26
           x_um: 0.8
           y_um: 2.095
@@ -9243,9 +8941,9 @@ reports {
       layers {
         layer: "contact"
         worst {
-          value_ma: 0.07499999999996987
+          value_ma: 0.07499999999999488
           limit_ma: 0.18
-          ratio: 0.41666666666649926
+          ratio: 0.4166666666666382
           cuts: 1
           below: "diff"
           x_um: 0.8
@@ -9264,9 +8962,9 @@ reports {
       layers {
         layer: "m1"
         worst {
-          value_ma: 0.28846153846144496
+          value_ma: 0.28846153846153716
           limit_ma: 0.67
-          ratio: 0.43053960964394766
+          ratio: 0.4305396096440853
           width_um: 0.26
           y_um: 2.095
           state: "balanced"
@@ -9280,9 +8978,9 @@ reports {
       layers {
         layer: "contact"
         worst {
-          value_ma: 0.07499999999996987
+          value_ma: 0.07499999999999488
           limit_ma: 0.18
-          ratio: 0.41666666666649926
+          ratio: 0.4166666666666382
           cuts: 1
           below: "diff"
           y_um: 2.455

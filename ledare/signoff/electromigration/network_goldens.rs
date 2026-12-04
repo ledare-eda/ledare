@@ -8,34 +8,34 @@
 pub const GOLDENS: &[(&str, &str)] = &[
     (
         "straps",
-        "81ae0c1d5bdb92494fac2bd6dac058da436b653f15ca24c11f24be377343491b",
+        "4b4f24caa0bdd9bfeeac33232904d0b17c013cb1960857f386d726332e6c328b",
     ),
     (
         "contacts",
-        "6fbbef1975431123e33925d00ecd46c1246e427ece346254f550323cfa222793",
+        "168cb02bf0421de4a55bae048cd23955058ba8aa99b9ceb7894c3081e644a3b2",
     ),
     (
         "plates",
-        "55b54a8bfb2dbdd84e2d5411709db344331c69e4f421f8c91078b0ab5fbdb015",
+        "e52d0161c345c4b89728554a3ea1fd616cc565b3ccc3b15a8324fc4d6de0d908",
     ),
     (
         "plates, a nanometre off",
-        "e816fb478f4dcd8c0eac1a348d79de0d786bfc17a2d3721003c097456c609899",
+        "a58167558f6e3d9e555761933be3d8d310057b46b8ef9c5b904c060a7d8ce3db",
     ),
     (
         "poly",
-        "6830100c62272d7612a4433db771fa06bb66afbda08e4b9794d934ebed87fcbf",
+        "a40ac552045105064e94305b269f729ad57bbee090bf87c597af07c89cf166fd",
     ),
     (
         "pin end",
-        "eb7a1143452b202a755f0683e696b95420e93670d404d23818f278154cca8da6",
+        "a6f885131d76d7bd53cc56cf268b90166f167ba057f3cf1f79bd3aa2c5713395",
     ),
     (
         "corner",
-        "206603e11af1e25ba2ba5a4f9af399e059c37b23e057e386f21503223399ea0c",
+        "7f24bdfb3133c1c04a994806bc57d6131ee0fa18f338a1e84c623e9f25fe3f20",
     ),
     (
         "corner, rising",
-        "bc77774571c28540ff645b71babbd94bbe31de343a7a50dfa65ec4c57381dc58",
+        "bc61c3f30ecf53a031eda0eb95d09004313236ff5a1e63691b453943dfc7f697",
     ),
 ];

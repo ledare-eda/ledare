@@ -1528,3 +1528,216 @@ fn batched_solve_preserves_overflow_column_index_and_sparse_error_precedence() {
     assert!(matches!(want_4, Err(Failure::Singular)));
     assert!(matches!(got_4, Err(Failure::Singular)));
 }
+
+/// Matching `same_wiring` accuracy, exact symmetry, isolated discretization
+/// phase-shift sweep on a fixed wide bus, and physical asymmetric-tail check
+/// against a `size = 0.25` fine reference mesh.
+#[test]
+fn matching_symmetry_phase_shift_and_asymmetric_tail() {
+    let tech = gf180();
+    let mut rules = Rules {
+        wires: tech.wires().into_iter().map(String::from).collect(),
+        node_layers: tech::NODE_LAYERS.iter().map(|l| l.to_string()).collect(),
+        cuts: HashMap::new(),
+        min_width_nm: HashMap::new(),
+    };
+    if !rules.wires.iter().any(|w| w == "poly") {
+        rules.wires.push("poly".to_string());
+    }
+    for w in &rules.wires {
+        rules
+            .min_width_nm
+            .insert(w.clone(), tech.layer(w).expect("wire").min_width_nm);
+    }
+    for c in ["contact", "via1"] {
+        let cut = tech.cut(c).expect("cut");
+        rules.cuts.insert(
+            c.to_string(),
+            em_network::CutRule {
+                below: cut.below.clone(),
+                above: cut.above.clone(),
+                space_nm: cut.space_nm,
+                array_space_nm: cut.array_space_nm,
+            },
+        );
+    }
+
+    // Build a symmetric matched pair sharing a 6 um x 16 um wide m1 bus with a
+    // centered supply pin and mirrored diffusion taps at y = 2000 and y = 14000.
+    let build_pair = |extra_tail: Option<Rect>, rot90: bool| -> (Cell, Vec<Inlet>) {
+        let xform = |r: Rect| -> Rect {
+            if rot90 {
+                Rect {
+                    x0: -r.y1,
+                    y0: r.x0,
+                    x1: -r.y0,
+                    y1: r.x1,
+                }
+            } else {
+                r
+            }
+        };
+        let mut shapes = vec![
+            em_network::Shape {
+                layer: "m1".into(),
+                rect: xform(rect(0, 0, 6_000, 16_000)),
+                net: "vss".into(),
+            },
+            // Device M1 diffusion + nplus + contact (region index 1).
+            em_network::Shape {
+                layer: "diff".into(),
+                rect: xform(rect(2_700, 1_700, 3_300, 2_300)),
+                net: "vss".into(),
+            },
+            em_network::Shape {
+                layer: "nplus".into(),
+                rect: xform(rect(2_500, 1_500, 3_500, 2_500)),
+                net: "".into(),
+            },
+            em_network::Shape {
+                layer: "contact".into(),
+                rect: xform(rect(2_890, 1_890, 3_110, 2_110)),
+                net: "vss".into(),
+            },
+            // Device M2 diffusion + nplus + contact (region index 4).
+            em_network::Shape {
+                layer: "diff".into(),
+                rect: xform(rect(2_700, 13_700, 3_300, 14_300)),
+                net: "vss".into(),
+            },
+            em_network::Shape {
+                layer: "nplus".into(),
+                rect: xform(rect(2_500, 13_500, 3_500, 14_500)),
+                net: "".into(),
+            },
+            em_network::Shape {
+                layer: "contact".into(),
+                rect: xform(rect(2_890, 13_890, 3_110, 14_110)),
+                net: "vss".into(),
+            },
+        ];
+        if let Some(tail) = extra_tail {
+            shapes.push(em_network::Shape {
+                layer: "m1".into(),
+                rect: xform(tail),
+                net: "vss".into(),
+            });
+        }
+        let cell = Cell {
+            shapes,
+            pins: vec![em_network::Pin {
+                net: "vss".into(),
+                layer: "m1".into(),
+                rect: xform(rect(2_700, 7_700, 3_300, 8_300)),
+            }],
+            faces: Vec::new(),
+        };
+        let inlets = vec![
+            Inlet {
+                device: "M1".into(),
+                terminal: "s".into(),
+                region: 1,
+                entry: xform(rect(2_700, 1_700, 3_300, 2_300)),
+                body: false,
+            },
+            Inlet {
+                device: "M2".into(),
+                terminal: "s".into(),
+                region: 4,
+                entry: xform(rect(2_700, 13_700, 3_300, 14_300)),
+                body: false,
+            },
+        ];
+        (cell, inlets)
+    };
+
+    let members = vec![member("M1", &[("s", "vss")]), member("M2", &[("s", "vss")])];
+    let flat = vec![
+        ("M1".to_string(), "M1".to_string()),
+        ("M2".to_string(), "M2".to_string()),
+    ];
+    let nets_arg = vec![("vss".to_string(), vec!["s".to_string()])];
+    let named = HashMap::from([("vss".to_string(), "vss".to_string())]);
+    let measure_spread_pct = |cell: Cell,
+                              inlets: Vec<Inlet>,
+                              size: f64,
+                              anchor: Option<em_network::RootAnchorOverride>|
+     -> f64 {
+        let mut wiring = Wiring::new(cell, rules.clone(), gf180(), 7.0, inlets, HashSet::new());
+        wiring.set_mesh_size(size);
+        wiring.set_anchor(anchor);
+        let (_, spreads) = same_wiring(
+            Some(&mut wiring),
+            &flat,
+            &members,
+            &nets_arg,
+            &named,
+            "finger",
+        )
+        .expect("same_wiring");
+        spreads[0].1
+    };
+
+    // 1. Pure symmetry: mirrored and 90-degree rotated pairs measure 0.000% spread.
+    let (sym_cell, sym_inlets) = build_pair(None, false);
+    let spread_0 = measure_spread_pct(sym_cell.clone(), sym_inlets.clone(), 1.0, None);
+    assert!(
+        spread_0 < 1e-10,
+        "mirrored pair must have 0.000% spread: spread={spread_0}%"
+    );
+    let (rot_cell, rot_inlets) = build_pair(None, true);
+    let spread_90 = measure_spread_pct(rot_cell, rot_inlets, 1.0, None);
+    assert!(
+        spread_90 < 1e-10,
+        "90-degree rotated pair must have 0.000% spread: spread={spread_90}%"
+    );
+
+    // 2. Isolated numerical discretization phase-shift sweep across [0, h_coarse)^2
+    // in h_fine / 4 increments (sampling a dense 2D lattice covering the full
+    // coarse tile with offset-padded root): mismatch must stay < 0.5%.
+    let h_fine = rules.min_width_nm["m1"] as f64;
+    let h_coarse = h_fine * 8.0;
+    let mut max_phase_spread_pct = 0.0f64;
+    let step = h_fine * 0.25;
+    let mut ix = 0usize;
+    while (ix as f64) * step < h_coarse {
+        let sx = (ix as f64) * step;
+        // Sweep full 1D axes, diagonal, and 4x4 coarse grid covering [0, h_coarse)^2.
+        let ys: Vec<f64> = if ix.is_multiple_of(8) {
+            (0..32).map(|iy| (iy as f64) * step).collect()
+        } else {
+            vec![0.0, sx]
+        };
+        for sy in ys {
+            if sy >= h_coarse {
+                continue;
+            }
+            let spread_pct = measure_spread_pct(
+                sym_cell.clone(),
+                sym_inlets.clone(),
+                1.0,
+                Some(em_network::RootAnchorOverride {
+                    shift_x: sx,
+                    shift_y: sy,
+                    pad_coarse: true,
+                }),
+            );
+            max_phase_spread_pct = max_phase_spread_pct.max(spread_pct);
+        }
+        ix += 1;
+    }
+    assert!(
+        max_phase_spread_pct < 0.5,
+        "discretization phase-shift mismatch {max_phase_spread_pct:.4}% exceeded 0.5% bound"
+    );
+
+    // 3. Physical asymmetric-tail test: asymmetric m1 extension on one end of the
+    // shared bus agrees with a `size = 0.25` fine reference mesh within < 0.5%.
+    let (tail_cell, tail_inlets) = build_pair(Some(rect(0, 16_000, 6_000, 22_000)), false);
+    let spread_def = measure_spread_pct(tail_cell.clone(), tail_inlets.clone(), 1.0, None);
+    let spread_fine = measure_spread_pct(tail_cell, tail_inlets, 0.25, None);
+    assert!(
+        (spread_def - spread_fine).abs() < 0.5,
+        "asymmetric-tail spread {spread_def:.4}% differed from size=0.25 fine reference {spread_fine:.4}% by >= 0.5%"
+    );
+}

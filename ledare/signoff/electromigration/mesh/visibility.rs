@@ -9,7 +9,6 @@
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
-#[cfg(test)]
 use geometry::Rect;
 
 use super::DiagonalBudget;
@@ -19,28 +18,19 @@ use crate::exact::{
     sort_budgeted_by,
 };
 
-/// A concave corner of the merged union on the coarse edge grid: its edge-grid
-/// indices `(a, b)`, its mesh grid indices `(ix, iy)`, its exact coordinates
-/// `(x, y)` in nm, and the far end of each of the two orthogonal cross-sections
-/// of the union that end at it.
+/// A 270° interior concave corner of the exact rectilinear union: its
+/// coordinate-compressed strip indices `(a, b)` and exact world coordinates
+/// `(x, y)` in nanometres.
 #[derive(Clone, Copy)]
 pub(super) struct Concave {
     pub(super) a: usize,
     pub(super) b: usize,
-    pub(super) ix: usize,
-    pub(super) iy: usize,
     pub(super) x: i64,
     pub(super) y: i64,
-    /// Far edge-grid index of the horizontal cross-section ending at this corner
-    /// (`a_hi` for NW-out / SW-out; `a_lo` for SE-out / NE-out).
-    pub(super) h_end: usize,
-    /// Far edge-grid index of the vertical cross-section ending at this corner
-    /// (`b_lo` for NW-out / NE-out; `b_hi` for SE-out / SW-out).
-    pub(super) v_end: usize,
 }
 
-/// All four concave corner families on the coarse edge grid, each sorted
-/// strictly ascending by `(a, b)`.
+/// All four concave corner families on the strip-compressed coordinate grid,
+/// each sorted strictly ascending by `(a, b)`.
 pub(super) struct ConcaveCorners {
     pub(super) nw_out: Vec<Concave>,
     pub(super) se_out: Vec<Concave>,
@@ -48,216 +38,13 @@ pub(super) struct ConcaveCorners {
     pub(super) ne_out: Vec<Concave>,
 }
 
-/// Visits every occupied coarse cell `(a, b)` in strict lexicographical
-/// `(a, b)` order using `divided_blocks`, jumping across fine subdivisions
-/// inside each coarse row in `O(K_a (log ny + log col))` and switching to a
-/// linear column scan when a column becomes dense.
-fn for_each_occupied_coarse_cell<F: Fn(usize, usize) -> bool>(
-    gx: &[(usize, i128)],
-    gy: &[(usize, i128)],
-    divided_blocks: &[(usize, usize, usize, usize)],
-    cell: &F,
-    budget: &mut DiagonalBudget,
-    mut visit: impl FnMut(usize, usize),
-) -> Result<(), Raised> {
-    if divided_blocks.is_empty() {
-        return Ok(());
-    }
-    let (nx, ny) = (gx.len() - 1, gy.len() - 1);
-    let log_y = binary_search_steps(ny);
-    let log_c = binary_search_steps(divided_blocks.len());
-    let binary_col_steps = nx.saturating_mul(2 * log_c);
-    let use_binary_col = divided_blocks.len() > binary_col_steps;
-    if use_binary_col {
-        budget.take_steps(binary_col_steps)?;
-    } else {
-        budget.take_steps(nx.saturating_add(divided_blocks.len()))?;
-    }
-
-    let mut pos = 0usize;
-    for (a, &(ix, _)) in gx.iter().enumerate().take(nx) {
-        if use_binary_col {
-            pos += divided_blocks[pos..].partition_point(|&(i, _, _, _)| i < ix);
-        } else {
-            while pos < divided_blocks.len() && divided_blocks[pos].0 < ix {
-                pos += 1;
-            }
-        }
-        if pos >= divided_blocks.len() || divided_blocks[pos].0 != ix {
-            continue;
-        }
-        let end = if use_binary_col {
-            pos + divided_blocks[pos..].partition_point(|&(i, _, _, _)| i == ix)
-        } else {
-            let mut end = pos;
-            while end < divided_blocks.len() && divided_blocks[end].0 == ix {
-                end += 1;
-            }
-            end
-        };
-        let col = &divided_blocks[pos..end];
-        pos = end;
-
-        let log_col = binary_search_steps(col.len());
-        let step_cost = log_y.saturating_add(log_col);
-        let mut b = 0usize;
-        let mut cpos = 0usize;
-        let mut spent = 0usize;
-        while cpos < col.len() && b < ny {
-            if spent.saturating_mul(4) >= ny - b {
-                budget.take_steps(ny - b)?;
-                for bb in b..ny {
-                    if cell(a, bb) {
-                        visit(a, bb);
-                    }
-                }
-                break;
-            }
-            budget.take_steps(step_cost)?;
-            spent = spent.saturating_add(step_cost);
-            let j = col[cpos].1;
-            if j >= gy[ny].0 {
-                break;
-            }
-            let off = gy[b..ny].partition_point(|item| item.0 <= j);
-            if off == 0 {
-                cpos += col[cpos..].partition_point(|&(_, jj, _, _)| jj < gy[b].0);
-                continue;
-            }
-            let found_b = b + off - 1;
-            if cell(a, found_b) {
-                visit(a, found_b);
-            }
-            b = found_b + 1;
-            if b >= ny {
-                break;
-            }
-            let next_j = gy[b].0;
-            cpos += col[cpos..].partition_point(|&(_, jj, _, _)| jj < next_j);
-        }
-    }
-    Ok(())
-}
-
-fn make_concave(gx: &[(usize, i128)], gy: &[(usize, i128)], a: usize, b: usize) -> Concave {
-    Concave {
-        a,
-        b,
-        ix: gx[a].0,
-        iy: gy[b].0,
-        x: gx[a].1 as i64,
-        y: gy[b].1 as i64,
-        h_end: usize::MAX,
-        v_end: usize::MAX,
-    }
-}
-
-fn collect_concave_corners_dense<F: Fn(usize, usize) -> bool>(
-    gx: &[(usize, i128)],
-    gy: &[(usize, i128)],
-    cell: &F,
-    budget: &mut DiagonalBudget,
-) -> Result<ConcaveCorners, Raised> {
-    let (nx, ny) = (gx.len() - 1, gy.len() - 1);
-    budget.take_steps((nx - 1).saturating_mul(ny - 1))?;
-    let mut nw_out = Vec::new();
-    let mut se_out = Vec::new();
-    let mut sw_out = Vec::new();
-    let mut ne_out = Vec::new();
-    for a in 1..nx {
-        for b in 1..ny {
-            let sw = cell(a - 1, b - 1);
-            let se = cell(a, b - 1);
-            let nw = cell(a - 1, b);
-            let ne = cell(a, b);
-            let c = make_concave(gx, gy, a, b);
-            if !nw && sw && se && ne {
-                nw_out.push(c);
-            } else if !se && sw && nw && ne {
-                se_out.push(c);
-            } else if !sw && se && nw && ne {
-                sw_out.push(c);
-            } else if !ne && sw && se && nw {
-                ne_out.push(c);
-            }
-        }
-    }
-    Ok(ConcaveCorners {
-        nw_out,
-        se_out,
-        sw_out,
-        ne_out,
-    })
-}
-
-fn collect_concave_corners_sparse<F: Fn(usize, usize) -> bool>(
-    gx: &[(usize, i128)],
-    gy: &[(usize, i128)],
-    divided_blocks: &[(usize, usize, usize, usize)],
-    cell: &F,
-    budget: &mut DiagonalBudget,
-) -> Result<ConcaveCorners, Raised> {
-    let (nx, ny) = (gx.len() - 1, gy.len() - 1);
-    let mut nw_out = Vec::new();
-    let mut se_out = Vec::new();
-    let mut sw_out = Vec::new();
-    let mut ne_out = Vec::new();
-    // Every concave corner has a unique diagonally-opposite occupied coarse
-    // cell `(a, b)`, so visiting every occupied `(a, b)` in lexicographical
-    // order produces the exact same four `(a, b)`-sorted lists.
-    for_each_occupied_coarse_cell(gx, gy, divided_blocks, cell, budget, |a, b| {
-        // NW-out at `(a, b + 1)`: `cell(a, b)` is its SE cell.
-        if a > 0 && b + 1 < ny && !cell(a - 1, b + 1) && cell(a - 1, b) && cell(a, b + 1) {
-            nw_out.push(make_concave(gx, gy, a, b + 1));
-        }
-        // SE-out at `(a + 1, b)`: `cell(a, b)` is its NW cell.
-        if a + 1 < nx && b > 0 && !cell(a + 1, b - 1) && cell(a, b - 1) && cell(a + 1, b) {
-            se_out.push(make_concave(gx, gy, a + 1, b));
-        }
-        // SW-out at `(a, b)`: `cell(a, b)` is its NE cell.
-        if a > 0 && b > 0 && !cell(a - 1, b - 1) && cell(a, b - 1) && cell(a - 1, b) {
-            sw_out.push(make_concave(gx, gy, a, b));
-        }
-        // NE-out at `(a + 1, b + 1)`: `cell(a, b)` is its SW cell.
-        if a + 1 < nx && b + 1 < ny && !cell(a + 1, b + 1) && cell(a + 1, b) && cell(a, b + 1) {
-            ne_out.push(make_concave(gx, gy, a + 1, b + 1));
-        }
-    })?;
-    Ok(ConcaveCorners {
-        nw_out,
-        se_out,
-        sw_out,
-        ne_out,
-    })
-}
-
-/// Discovers all four concave corner families (`nw_out`, `se_out`, `sw_out`,
-/// `ne_out`) on the coarse edge grid, each sorted strictly ascending by `(a, b)`.
-/// Uses a dense `(nx - 1) * (ny - 1)` vertex scan when the coarse grid is
-/// smaller than `divided_blocks`, and otherwise visits only occupied coarse
-/// cells via `divided_blocks` so sparse nets never pay `O(nx * ny)` steps.
-pub(super) fn collect_concave_corners<F: Fn(usize, usize) -> bool>(
-    gx: &[(usize, i128)],
-    gy: &[(usize, i128)],
-    divided_blocks: &[(usize, usize, usize, usize)],
-    cell: &F,
-    budget: &mut DiagonalBudget,
-) -> Result<ConcaveCorners, Raised> {
-    if divided_blocks.is_empty() {
-        return Ok(ConcaveCorners {
-            nw_out: Vec::new(),
-            se_out: Vec::new(),
-            sw_out: Vec::new(),
-            ne_out: Vec::new(),
-        });
-    }
-    let (nx, ny) = (gx.len() - 1, gy.len() - 1);
-    let dense_steps = (nx - 1).saturating_mul(ny - 1);
-    if dense_steps <= divided_blocks.len() {
-        collect_concave_corners_dense(gx, gy, cell, budget)
-    } else {
-        collect_concave_corners_sparse(gx, gy, divided_blocks, cell, budget)
-    }
+/// Exact horizontal trapezoidal decomposition, compressed coordinate arrays,
+/// and 270° concave corners built directly from canonical `H_strips`.
+pub(super) struct StripVisibilityData {
+    pub(super) traps: TrapezoidMap,
+    pub(super) gx: Vec<(usize, i128)>,
+    pub(super) gy: Vec<(usize, i128)>,
+    pub(super) corners: ConcaveCorners,
 }
 
 #[derive(Clone, Copy)]
@@ -980,113 +767,6 @@ struct ReachabilityDag {
     max_target_a: Vec<usize>,
 }
 
-fn collect_row_runs<F: Fn(usize, usize) -> bool>(
-    gx: &[(usize, i128)],
-    gy: &[(usize, i128)],
-    divided_blocks: &[(usize, usize, usize, usize)],
-    cell: &F,
-    budget: &mut DiagonalBudget,
-) -> Result<Vec<(usize, usize, usize)>, Raised> {
-    let (nx, ny) = (gx.len() - 1, gy.len() - 1);
-    let mut row_runs: Vec<(usize, usize, usize)> = Vec::new();
-    let dense_cells = nx.saturating_mul(ny);
-    if dense_cells <= divided_blocks.len() {
-        budget.take_steps(dense_cells)?;
-        for b in 0..ny {
-            let mut a = 0usize;
-            while a < nx {
-                if !cell(a, b) {
-                    a += 1;
-                    continue;
-                }
-                let a0 = a;
-                a += 1;
-                while a < nx && cell(a, b) {
-                    a += 1;
-                }
-                row_runs.push((b, a0, a));
-            }
-        }
-    } else {
-        let mut open_start: HashMap<usize, usize> = HashMap::new();
-        for_each_occupied_coarse_cell(gx, gy, divided_blocks, cell, budget, |a, b| {
-            if a == 0 || !cell(a - 1, b) {
-                open_start.insert(b, a);
-            }
-            if a + 1 == nx || !cell(a + 1, b) {
-                let a0 = open_start.remove(&b).expect("open horizontal run");
-                row_runs.push((b, a0, a + 1));
-            }
-        })?;
-        sort_budgeted_by(&mut row_runs, Ord::cmp, || budget.take_step())?;
-    }
-    Ok(row_runs)
-}
-
-fn merge_row_into_traps(
-    b: usize,
-    cur_runs: &[(usize, usize, usize)],
-    prev_row: &[usize],
-    traps: &mut Vec<Trap>,
-    portals: &mut Vec<Portal>,
-    by_b0: &mut HashMap<usize, Vec<usize>>,
-    by_b1: &mut HashMap<usize, Vec<usize>>,
-) -> Vec<usize> {
-    let mut merged = vec![false; prev_row.len()];
-    let mut cur_row: Vec<usize> = Vec::with_capacity(cur_runs.len());
-    let mut p = 0usize;
-    for &(_, a0, a1) in cur_runs {
-        while p < prev_row.len() && traps[prev_row[p]].a1 <= a0 {
-            p += 1;
-        }
-        if p < prev_row.len() && traps[prev_row[p]].a0 == a0 && traps[prev_row[p]].a1 == a1 {
-            let tid = prev_row[p];
-            traps[tid].b1 = b + 1;
-            merged[p] = true;
-            cur_row.push(tid);
-            p += 1;
-            continue;
-        }
-        let tid = traps.len();
-        traps.push(Trap {
-            a0,
-            a1,
-            b0: b,
-            b1: b + 1,
-        });
-        by_b0.entry(b).or_default().push(tid);
-        cur_row.push(tid);
-        while p < prev_row.len() && traps[prev_row[p]].a0 < a1 {
-            let lower = prev_row[p];
-            let ol = a0.max(traps[lower].a0);
-            let or = a1.min(traps[lower].a1);
-            if ol < or {
-                portals.push(Portal {
-                    upper: tid,
-                    lower,
-                    a0: ol,
-                    a1: or,
-                    b,
-                });
-            }
-            if traps[lower].a1 <= a1 {
-                p += 1;
-            } else {
-                break;
-            }
-        }
-    }
-    if !prev_row.is_empty() {
-        let ended = by_b1.entry(b).or_default();
-        for (&tid, &was_merged) in prev_row.iter().zip(&merged) {
-            if !was_merged {
-                ended.push(tid);
-            }
-        }
-    }
-    cur_row
-}
-
 struct HeavyLightCorridors {
     corridors: Vec<CorridorTree>,
     corridor_ref: Vec<Option<(usize, usize)>>,
@@ -1103,10 +783,6 @@ fn build_heavy_light_corridors(
     right_len: usize,
     budget: &mut DiagonalBudget,
 ) -> Result<HeavyLightCorridors, Raised> {
-    // Heavy-light decomposition of the out-degree-1 forest: every node with
-    // `active_out[u].len() == 1` lies on a unique heavy path compressed into
-    // a target-aware `CorridorTree`. Any root-to-branch path crosses at most
-    // `floor(log2(n))` light transitions between corridors.
     budget.take_steps(n.saturating_mul(2).saturating_add(right_len))?;
     let mut sub_size = vec![1usize; n];
     let mut heavy_child = vec![usize::MAX; n];
@@ -1180,9 +856,112 @@ fn build_heavy_light_corridors(
     })
 }
 
-/// Horizontal trapezoidal decomposition of the coarse-grid union: maximal
-/// horizontal runs merged across identical consecutive rows, plus the planar
-/// DAG of horizontal portals between vertically adjacent trapezoids.
+fn collect_strip_portals_and_corners(
+    traps: &[Trap],
+    by_b0: &HashMap<usize, Vec<usize>>,
+    by_b1: &HashMap<usize, Vec<usize>>,
+    ux: &[i64],
+    uy: &[i64],
+    budget: &mut DiagonalBudget,
+) -> Result<(Vec<Portal>, ConcaveCorners), Raised> {
+    let mut portals = Vec::new();
+    let mut nw_out = Vec::new();
+    let mut se_out = Vec::new();
+    let mut sw_out = Vec::new();
+    let mut ne_out = Vec::new();
+
+    for (b, &y) in uy
+        .iter()
+        .enumerate()
+        .take(uy.len().saturating_sub(1))
+        .skip(1)
+    {
+        let (Some(upper_list), Some(lower_list)) = (by_b0.get(&b), by_b1.get(&b)) else {
+            continue;
+        };
+        budget.take_steps(upper_list.len().saturating_add(lower_list.len()))?;
+        let (mut ui, mut li) = (0usize, 0usize);
+        while ui < upper_list.len() && li < lower_list.len() {
+            let ut = upper_list[ui];
+            let lt = lower_list[li];
+            let (ua0, ua1) = (traps[ut].a0, traps[ut].a1);
+            let (la0, la1) = (traps[lt].a0, traps[lt].a1);
+            if ua1 <= la0 {
+                ui += 1;
+                continue;
+            }
+            if la1 <= ua0 {
+                li += 1;
+                continue;
+            }
+            portals.push(Portal {
+                upper: ut,
+                lower: lt,
+                a0: ua0.max(la0),
+                a1: ua1.min(la1),
+                b,
+            });
+            if ua0 > la0 {
+                nw_out.push(Concave {
+                    a: ua0,
+                    b,
+                    x: ux[ua0],
+                    y,
+                });
+            } else if la0 > ua0 {
+                sw_out.push(Concave {
+                    a: la0,
+                    b,
+                    x: ux[la0],
+                    y,
+                });
+            }
+            if ua1 < la1 {
+                ne_out.push(Concave {
+                    a: ua1,
+                    b,
+                    x: ux[ua1],
+                    y,
+                });
+            } else if la1 < ua1 {
+                se_out.push(Concave {
+                    a: la1,
+                    b,
+                    x: ux[la1],
+                    y,
+                });
+            }
+            if ua1 < la1 {
+                ui += 1;
+            } else if la1 < ua1 {
+                li += 1;
+            } else {
+                ui += 1;
+                li += 1;
+            }
+        }
+    }
+    for list in [&mut nw_out, &mut se_out, &mut sw_out, &mut ne_out] {
+        sort_budgeted_by(
+            list,
+            |c1, c2| c1.a.cmp(&c2.a).then_with(|| c1.b.cmp(&c2.b)),
+            || budget.take_step(),
+        )?;
+    }
+    Ok((
+        portals,
+        ConcaveCorners {
+            nw_out,
+            se_out,
+            sw_out,
+            ne_out,
+        },
+    ))
+}
+
+/// Horizontal trapezoidal decomposition of the exact rectilinear union built
+/// directly from canonical `H_strips`, plus the planar DAG of horizontal
+/// portals between vertically adjacent trapezoids.
 pub(super) struct TrapezoidMap {
     traps: Vec<Trap>,
     portals: Vec<Portal>,
@@ -1191,54 +970,83 @@ pub(super) struct TrapezoidMap {
 }
 
 impl TrapezoidMap {
-    pub(super) fn build<F: Fn(usize, usize) -> bool>(
-        gx: &[(usize, i128)],
-        gy: &[(usize, i128)],
-        divided_blocks: &[(usize, usize, usize, usize)],
-        cell: &F,
+    /// Constructs `TrapezoidMap`, compressed `(gx, gy)`, and all four concave
+    /// corner families directly from canonical `H_strips` (sorted by `(y0, x0)`)
+    /// without allocating any Cartesian occupancy grid.
+    pub(super) fn from_h_strips(
+        h_strips: &[Rect],
         budget: &mut DiagonalBudget,
-    ) -> Result<Self, Raised> {
-        let row_runs = collect_row_runs(gx, gy, divided_blocks, cell, budget)?;
-        budget.take_steps(row_runs.len().saturating_mul(5))?;
-        let mut traps: Vec<Trap> = Vec::new();
-        let mut portals: Vec<Portal> = Vec::new();
+    ) -> Result<StripVisibilityData, Raised> {
+        let s = h_strips.len();
+        budget.take_steps(s.saturating_mul(4))?;
+        let mut ux = Vec::with_capacity(s.saturating_mul(2));
+        let mut uy = Vec::with_capacity(s.saturating_mul(2));
+        for r in h_strips {
+            ux.push(r.x0);
+            ux.push(r.x1);
+            uy.push(r.y0);
+            uy.push(r.y1);
+        }
+        sort_budgeted_by(&mut ux, Ord::cmp, || budget.take_step())?;
+        ux.dedup();
+        sort_budgeted_by(&mut uy, Ord::cmp, || budget.take_step())?;
+        uy.dedup();
+
+        let gx: Vec<(usize, i128)> = ux
+            .iter()
+            .enumerate()
+            .map(|(a, &x)| (a, i128::from(x)))
+            .collect();
+        let gy: Vec<(usize, i128)> = uy
+            .iter()
+            .enumerate()
+            .map(|(b, &y)| (b, i128::from(y)))
+            .collect();
+
+        let search_cost = binary_search_steps(ux.len())
+            .saturating_add(binary_search_steps(uy.len()))
+            .saturating_mul(2);
+        let mut traps = Vec::with_capacity(s);
         let mut by_b0: HashMap<usize, Vec<usize>> = HashMap::new();
         let mut by_b1: HashMap<usize, Vec<usize>> = HashMap::new();
-        let mut prev_row: Vec<usize> = Vec::new();
-        let mut prev_b: Option<usize> = None;
+        for (tid, r) in h_strips.iter().enumerate() {
+            budget.take_steps(search_cost)?;
+            let a0 = ux.binary_search(&r.x0).expect("x0 in ux");
+            let a1 = ux.binary_search(&r.x1).expect("x1 in ux");
+            let b0 = uy.binary_search(&r.y0).expect("y0 in uy");
+            let b1 = uy.binary_search(&r.y1).expect("y1 in uy");
+            traps.push(Trap { a0, a1, b0, b1 });
+            by_b0.entry(b0).or_default().push(tid);
+            by_b1.entry(b1).or_default().push(tid);
+        }
+        for list in by_b0.values_mut() {
+            sort_budgeted_by(
+                list,
+                |&t1, &t2| traps[t1].a0.cmp(&traps[t2].a0),
+                || budget.take_step(),
+            )?;
+        }
+        for list in by_b1.values_mut() {
+            sort_budgeted_by(
+                list,
+                |&t1, &t2| traps[t1].a0.cmp(&traps[t2].a0),
+                || budget.take_step(),
+            )?;
+        }
 
-        let mut i = 0usize;
-        while i < row_runs.len() {
-            let b = row_runs[i].0;
-            let row_start = i;
-            while i < row_runs.len() && row_runs[i].0 == b {
-                i += 1;
-            }
-            if let Some(pb) = prev_b
-                && b != pb + 1
-            {
-                by_b1.entry(pb + 1).or_default().extend(&prev_row);
-                prev_row.clear();
-            }
-            prev_row = merge_row_into_traps(
-                b,
-                &row_runs[row_start..i],
-                &prev_row,
-                &mut traps,
-                &mut portals,
-                &mut by_b0,
-                &mut by_b1,
-            );
-            prev_b = Some(b);
-        }
-        if let Some(pb) = prev_b {
-            by_b1.entry(pb + 1).or_default().extend(&prev_row);
-        }
-        Ok(Self {
-            traps,
-            portals,
-            by_b0,
-            by_b1,
+        let (portals, corners) =
+            collect_strip_portals_and_corners(&traps, &by_b0, &by_b1, &ux, &uy, budget)?;
+
+        Ok(StripVisibilityData {
+            traps: Self {
+                traps,
+                portals,
+                by_b0,
+                by_b1,
+            },
+            gx,
+            gy,
+            corners,
         })
     }
 

@@ -1,142 +1,138 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Finalizing candidate diagonal cross-sections against merged electrical
-//! nodes: post-cut KCL pruning, `O(Δi + Δj)` 1D staircase cut construction,
-//! exact coboundary flips around shorted `SpecialNode`s, face-cut validation,
-//! and length-weighted linear interpolation of exterior box-boundary potentials
-//! for poly voltage-drop checks.
+//! Post-cut diagonal cross-section finalization on quadtree meshes:
+//! reflection-equivariant whole-section `{D_L, D_H}` tie handling, exact
+//! coboundary deformation around merged `SpecialNode`s, conservative
+//! final-electrical-graph `±∂_G(R)` pruning evaluated over full collapsible
+//! pairs before discarding representatives, unshorted-face validation, and
+//! fixed open-port `SectionEnds` sampling for `poly` voltage-drop checks.
 
-use std::ops::Range;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
-use super::pruning::{DiagGeom, DiagonalCut};
-use super::trees::{LazyRectTree, SpecialTree};
+use geometry::Rect;
+
+use super::clip::FaceGeom;
+use super::coords::{ExactCoord, LineKey, LocalDiagLine, exact_midpoint_side_of_diagonal};
+use super::discovery::DiagonalCut;
+use super::ortho::{
+    AxisWitnessFamily, CleanChordMeta, PolyEnds, RootGraph, normalize_weight_map,
+    sample_line_weights,
+};
+use super::ortho_split::OrthoSplitPruner;
+use super::pruning::WitnessIndex;
+use super::quadtree::PieceFeatures;
+use super::trees::SpecialTree;
 use super::{
-    BuiltDiagonal, DiagonalBudget, LayerSections, Mesh, RawMesh, Run, Span, SpecialNode, max, min,
+    Axis, BuiltDiagonal, DiagonalBudget, LayerSections, Mesh, RawMesh, Run, Span, SpecialNode,
 };
 use crate::Raised;
 use crate::exact::{sign_side_doubled, sort_budgeted_by};
 
-/// Builds the `O(Δi + Δj)` 1D strip of blocks in `B` that straddle or touch
-/// the diagonal line `eval_point == 0`, exploiting IEEE-754 monotonicity.
-fn build_diagonal_strip(
-    mesh: &Mesh,
-    geom: &DiagGeom,
-    budget: &mut DiagonalBudget,
-) -> Result<Vec<Range<usize>>, Raised> {
-    let cols = geom.iq - geom.ip;
-    budget.take_steps(cols.saturating_add(2 * (geom.j_hi - geom.j_lo)))?;
-    let mut strip_j: Vec<Range<usize>> = Vec::with_capacity(cols);
-    if geom.rising {
-        let (mut j_bot, mut j_top) = (geom.j_lo, geom.j_lo);
-        for i in geom.ip..geom.iq {
-            while j_bot < geom.j_hi && geom.eval_point(mesh.xs[i], mesh.ys[j_bot + 1]) > 0.0 {
-                j_bot += 1;
-            }
-            j_top = j_top.max(j_bot);
-            while j_top < geom.j_hi && geom.eval_point(mesh.xs[i + 1], mesh.ys[j_top]) >= 0.0 {
-                j_top += 1;
-            }
-            strip_j.push(j_bot..j_top);
-        }
-    } else {
-        let (mut j_top, mut j_bot) = (geom.j_hi, geom.j_hi);
-        for i in geom.ip..geom.iq {
-            while j_top > geom.j_lo && geom.eval_point(mesh.xs[i], mesh.ys[j_top - 1]) > 0.0 {
-                j_top -= 1;
-            }
-            j_bot = j_bot.min(j_top);
-            while j_bot > geom.j_lo && geom.eval_point(mesh.xs[i + 1], mesh.ys[j_bot]) >= 0.0 {
-                j_bot -= 1;
-            }
-            strip_j.push(j_bot..j_top);
-        }
-    }
-    Ok(strip_j)
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum OutsideSide {
+    Low,
+    High,
+    Ambiguous,
 }
 
-/// Determines any touching `SpecialNode` cells whose sides must be flipped via
-/// exact coboundary so every shorted electrical node sits wholly on one side.
-#[allow(clippy::too_many_arguments)]
-fn collect_special_flips(
-    layer: &str,
-    net: &str,
-    mesh: &Mesh,
-    diag: &DiagonalCut,
-    geom: &DiagGeom,
-    specials: &[SpecialNode],
-    touching: &[usize],
-    budget: &mut DiagonalBudget,
-) -> Result<Vec<(usize, usize, usize, i8)>, Raised> {
-    let mut flips: Vec<(usize, usize, usize, i8)> = Vec::new();
-    for &idx in touching {
-        budget.take_step()?;
-        let special = &specials[idx];
-        budget.take_steps(special.cells.len())?;
-        let mut in_box = false;
-        let mut ambiguous = false;
-        let mut has_low_ext = false;
-        let mut has_high_ext = false;
-        for &(k, bi, bj) in &special.cells {
-            if geom.ip <= bi && bi < geom.iq && geom.j_lo <= bj && bj < geom.j_hi {
-                in_box = true;
-            } else if geom.in_ambiguous(bi, bj) {
-                ambiguous = true;
-            } else if geom.geom_high(mesh, k, bi, bj) {
-                has_high_ext = true;
-            } else {
-                has_low_ext = true;
-            }
-        }
-        if !in_box {
-            continue;
-        }
-        if ambiguous {
-            return Err(Raised::Electromigration(format!(
-                "{}'s {} diagonal cross-section from ({}, {}) to ({}, {}) nm is bridged \
-                 around its concave corner by a shorted node",
-                net, layer, diag.x0, diag.y0, diag.x1, diag.y1
-            )));
-        }
-        budget.take_steps(special.pin_points.len())?;
-        let mut has_low_pin = false;
-        let mut has_high_pin = false;
-        for &(px2, py2) in &special.pin_points {
-            let s = sign_side_doubled(px2, py2, diag.x0, diag.y0, diag.x1, diag.y1);
-            if s < 0 {
-                has_low_pin = true;
-            } else if s > 0 {
-                has_high_pin = true;
-            }
-        }
-        if has_low_pin && has_high_pin {
-            return Err(Raised::Electromigration(format!(
-                "{}'s {} diagonal cross-section from ({}, {}) to ({}, {}) nm has pin \
-                 exits on opposite sides merged into one electrical node",
-                net, layer, diag.x0, diag.y0, diag.x1, diag.y1
-            )));
-        }
-        let target_high = if has_low_pin {
-            false
-        } else if has_high_pin {
-            true
-        } else if has_low_ext && !has_high_ext {
-            false
-        } else if has_high_ext && !has_low_ext {
-            true
+pub(super) fn cell_outside_box_side(mesh: &Mesh, cell: usize, diag: &DiagonalCut) -> OutsideSide {
+    let y_lo = diag.y0.min(diag.y1);
+    let y_hi = diag.y0.max(diag.y1);
+    let (is_left, is_right, is_below, is_above) =
+        if let Some([ex0, ey0, ex1, ey1]) = mesh.local_cells[cell].exact_bounds(&mesh.space) {
+            let bx0 = ExactCoord::from_int(i128::from(diag.x0) - i128::from(mesh.space.origin.0));
+            let bx1 = ExactCoord::from_int(i128::from(diag.x1) - i128::from(mesh.space.origin.0));
+            let by0 = ExactCoord::from_int(i128::from(y_lo) - i128::from(mesh.space.origin.1));
+            let by1 = ExactCoord::from_int(i128::from(y_hi) - i128::from(mesh.space.origin.1));
+            (ex1 <= bx0, ex0 >= bx1, ey1 <= by0, ey0 >= by1)
         } else {
-            geom.rect_high(special.bbox)
+            let b = mesh.local_cells[cell].local_f64_box(&mesh.space);
+            let bx0 = mesh.space.world_int_to_centered_f64(diag.x0, true);
+            let bx1 = mesh.space.world_int_to_centered_f64(diag.x1, true);
+            let by0 = mesh.space.world_int_to_centered_f64(y_lo, false);
+            let by1 = mesh.space.world_int_to_centered_f64(y_hi, false);
+            (b[2] <= bx0, b[0] >= bx1, b[3] <= by0, b[1] >= by1)
         };
-        budget.take_steps(special.cells.len())?;
-        for &(k, bi, bj) in &special.cells {
-            let init_high = geom.geom_high(mesh, k, bi, bj);
-            let delta = (target_high as i8) - (init_high as i8);
-            if delta != 0 {
-                flips.push((k, bi, bj, delta));
-            }
+    if diag.rising {
+        if (is_left && is_below) || (is_right && is_above) {
+            OutsideSide::Ambiguous
+        } else if is_left || is_above {
+            OutsideSide::Low
+        } else {
+            OutsideSide::High
+        }
+    } else if (is_left && is_above) || (is_right && is_below) {
+        OutsideSide::Ambiguous
+    } else if is_left || is_below {
+        OutsideSide::Low
+    } else {
+        OutsideSide::High
+    }
+}
+
+fn cell_init_side(
+    mesh: &Mesh,
+    cell: usize,
+    diag: &DiagonalCut,
+    b_rect: &Rect,
+    tie_side: i8,
+) -> Option<(i8, bool)> {
+    if mesh.local_cells[cell].overlaps_world_rect(b_rect, &mesh.space) {
+        let s = mesh.local_cells[cell].side_of_diagonal(
+            diag.x0,
+            diag.y0,
+            diag.x1,
+            diag.y1,
+            diag.rising,
+            &mesh.space,
+        );
+        Some(if s == 0 { (tie_side, true) } else { (s, false) })
+    } else {
+        match cell_outside_box_side(mesh, cell, diag) {
+            OutsideSide::Low => Some((-1, false)),
+            OutsideSide::High => Some((1, false)),
+            OutsideSide::Ambiguous => None,
         }
     }
-    Ok(flips)
+}
+
+pub(super) fn spec_side_of_diagonal(spec: &SpecialNode, diag: &DiagonalCut, mesh: &Mesh) -> i8 {
+    if let Some(ex) = spec.exact_box {
+        exact_midpoint_side_of_diagonal(
+            ex,
+            diag.x0,
+            diag.y0,
+            diag.x1,
+            diag.y1,
+            diag.rising,
+            mesh.space.origin,
+        )
+    } else {
+        let y_lo = diag.y0.min(diag.y1);
+        let y_hi = diag.y0.max(diag.y1);
+        let xp = mesh.space.world_int_to_centered_f64(diag.x0, true);
+        let xq = mesh.space.world_int_to_centered_f64(diag.x1, true);
+        let yl = mesh.space.world_int_to_centered_f64(y_lo, false);
+        let yh = mesh.space.world_int_to_centered_f64(y_hi, false);
+        let dx = (i128::from(diag.x1) - i128::from(diag.x0)) as f64;
+        let h = (i128::from(y_hi) - i128::from(y_lo)) as f64;
+        let [cx0, cy0, cx1, cy1] = spec.local_box;
+        let ox = (cx0 - xp) + (cx1 - xq);
+        let oy = (cy0 - yl) + (cy1 - yh);
+        let val = if diag.rising {
+            ox * h - oy * dx
+        } else {
+            ox * h + oy * dx
+        };
+        if val < 0.0 {
+            -1
+        } else if val > 0.0 {
+            1
+        } else {
+            0
+        }
+    }
 }
 
 fn compact_cut_entries(
@@ -175,7 +171,7 @@ impl CutAccumulator {
     fn new(budget: &DiagonalBudget) -> Self {
         Self {
             entries: Vec::new(),
-            compact_limit: budget.faces_left.saturating_mul(4),
+            compact_limit: budget.faces_left.saturating_mul(4).max(64),
         }
     }
 
@@ -197,14 +193,198 @@ impl CutAccumulator {
     }
 }
 
+struct DiagVariant {
+    faces: Vec<(usize, i8)>,
+    /// Final assigned side (`-1` or `+1`) for every local root in `B_cells` or
+    /// any touching `SpecialNode`.
+    root_side: HashMap<usize, i8>,
+    /// True when at least one cell or touching `SpecialNode` had its midpoint
+    /// lie exactly on the diagonal line (`s == 0`), so `tie_side` may change
+    /// the variant.
+    had_tie: bool,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_special_flips(
+    layer: &str,
+    net: &str,
+    mesh: &Mesh,
+    graph: &RootGraph,
+    diag: &DiagonalCut,
+    b_rect: &Rect,
+    specials: &[SpecialNode],
+    touching: &[usize],
+    tie_side: i8,
+    root_side: &mut HashMap<usize, i8>,
+    had_tie: &mut bool,
+    budget: &mut DiagonalBudget,
+) -> Result<Vec<(usize, i8)>, Raised> {
+    let mut flips: Vec<(usize, i8)> = Vec::new();
+    for &idx in touching {
+        budget.take_step()?;
+        let spec = &specials[idx];
+        budget.take_steps(spec.cells.len())?;
+        let mut in_box = false;
+        let mut ambiguous = false;
+        let mut has_low_ext = false;
+        let mut has_high_ext = false;
+        for &c in &spec.cells {
+            if mesh.local_cells[c].overlaps_world_rect(b_rect, &mesh.space) {
+                in_box = true;
+            } else {
+                match cell_outside_box_side(mesh, c, diag) {
+                    OutsideSide::Ambiguous => ambiguous = true,
+                    OutsideSide::Low => has_low_ext = true,
+                    OutsideSide::High => has_high_ext = true,
+                }
+            }
+        }
+        if !in_box {
+            continue;
+        }
+        if ambiguous {
+            return Err(Raised::Electromigration(format!(
+                "{}'s {} diagonal cross-section from ({}, {}) to ({}, {}) nm is bridged \
+                 around its concave corner by a shorted node",
+                net, layer, diag.x0, diag.y0, diag.x1, diag.y1
+            )));
+        }
+        budget.take_steps(spec.pins.len())?;
+        let mut has_low_pin = false;
+        let mut has_high_pin = false;
+        for &(px2, py2) in &spec.pins {
+            let s = sign_side_doubled(px2, py2, diag.x0, diag.y0, diag.x1, diag.y1);
+            if s < 0 {
+                has_low_pin = true;
+            } else if s > 0 {
+                has_high_pin = true;
+            }
+        }
+        if has_low_pin && has_high_pin {
+            return Err(Raised::Electromigration(format!(
+                "{}'s {} diagonal cross-section from ({}, {}) to ({}, {}) nm has pin \
+                 exits on opposite sides merged into one electrical node",
+                net, layer, diag.x0, diag.y0, diag.x1, diag.y1
+            )));
+        }
+        let target_side = if has_low_pin {
+            -1
+        } else if has_high_pin {
+            1
+        } else if has_low_ext && !has_high_ext {
+            -1
+        } else if has_high_ext && !has_low_ext {
+            1
+        } else {
+            let s = spec_side_of_diagonal(spec, diag, mesh);
+            if s == 0 {
+                *had_tie = true;
+                tie_side
+            } else {
+                s
+            }
+        };
+        if let Some(&local_r) = graph.global_to_local.get(&spec.root) {
+            root_side.insert(local_r, target_side);
+        }
+        budget.take_steps(spec.cells.len())?;
+        for &c in &spec.cells {
+            let (init_side, tied) =
+                cell_init_side(mesh, c, diag, b_rect, tie_side).expect("non-ambiguous");
+            *had_tie |= tied;
+            if init_side != target_side {
+                let delta = (target_side - init_side) / 2;
+                flips.push((c, delta));
+            }
+        }
+    }
+    Ok(flips)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_diagonal_variant(
+    layer: &str,
+    net: &str,
+    mesh: &Mesh,
+    graph: &RootGraph,
+    diag: &DiagonalCut,
+    b_rect: &Rect,
+    b_cells: &[usize],
+    specials: &[SpecialNode],
+    touching: &[usize],
+    tie_side: i8,
+    budget: &mut DiagonalBudget,
+) -> Result<DiagVariant, Raised> {
+    let mut root_side: HashMap<usize, i8> = HashMap::with_capacity(b_cells.len());
+    let mut seen_faces: HashSet<usize> = HashSet::new();
+    let mut acc = CutAccumulator::new(budget);
+    let mut had_tie = false;
+
+    for &c in b_cells {
+        let (sc, tc) = cell_init_side(mesh, c, diag, b_rect, tie_side).expect("in box");
+        had_tie |= tc;
+        root_side.entry(graph.cell_root[c]).or_insert(sc);
+        let incident = graph.cell_faces(c);
+        budget.take_steps(incident.len().max(1))?;
+        for &f in incident {
+            if !seen_faces.insert(f) {
+                continue;
+            }
+            let a = mesh.a[f];
+            let b = mesh.b[f];
+            let Some((sa, ta)) = cell_init_side(mesh, a, diag, b_rect, tie_side) else {
+                continue;
+            };
+            let Some((sb, tb)) = cell_init_side(mesh, b, diag, b_rect, tie_side) else {
+                continue;
+            };
+            had_tie |= ta | tb;
+            if sa != sb {
+                acc.add(f, (sb - sa) / 2, budget)?;
+            }
+        }
+    }
+
+    let flips = collect_special_flips(
+        layer,
+        net,
+        mesh,
+        graph,
+        diag,
+        b_rect,
+        specials,
+        touching,
+        tie_side,
+        &mut root_side,
+        &mut had_tie,
+        budget,
+    )?;
+    for &(c, delta) in &flips {
+        let incident = graph.cell_faces(c);
+        budget.take_steps(incident.len().max(1))?;
+        for &f in incident {
+            if mesh.a[f] == c {
+                acc.add(f, -delta, budget)?;
+            } else {
+                acc.add(f, delta, budget)?;
+            }
+        }
+    }
+    compact_cut_entries(&mut acc.entries, budget)?;
+    Ok(DiagVariant {
+        faces: acc.entries,
+        root_side,
+        had_tie,
+    })
+}
+
 fn validate_diagonal_faces(
     layer: &str,
     net: &str,
-    first: usize,
     mesh: &Mesh,
+    graph: &RootGraph,
     diag: &DiagonalCut,
     faces: &[(usize, i8)],
-    root_of: &mut impl FnMut(usize) -> usize,
 ) -> Result<(), Raised> {
     if faces.is_empty() {
         return Err(Raised::Electromigration(format!(
@@ -215,7 +395,7 @@ fn validate_diagonal_faces(
     }
     for &(face, sign) in faces {
         if (sign != 1 && sign != -1)
-            || root_of(first + mesh.a[face]) == root_of(first + mesh.b[face])
+            || graph.cell_root[mesh.a[face]] == graph.cell_root[mesh.b[face]]
         {
             return Err(Raised::Electromigration(format!(
                 "{}'s {} diagonal cross-section from ({}, {}) to ({}, {}) nm is bridged \
@@ -227,387 +407,360 @@ fn validate_diagonal_faces(
     Ok(())
 }
 
-fn compact_poly_weights(
-    entries: &mut Vec<(usize, f64)>,
-    budget: &mut DiagonalBudget,
-) -> Result<(), Raised> {
-    if entries.is_empty() {
-        return Ok(());
-    }
-    sort_budgeted_by(entries, |a, b| a.0.cmp(&b.0), || budget.take_step())?;
-    budget.take_steps(entries.len())?;
-    let mut write = 0usize;
-    let mut i = 0usize;
-    while i < entries.len() {
-        let root = entries[i].0;
-        let mut sum = 0.0;
-        while i < entries.len() && entries[i].0 == root {
-            sum += entries[i].1;
-            i += 1;
+#[allow(clippy::too_many_arguments)]
+fn sample_open_port(
+    mesh: &Mesh,
+    face_geom: &[FaceGeom],
+    graph: &RootGraph,
+    features: &PieceFeatures,
+    axis: Axis,
+    world_at: i64,
+    world_lo: i64,
+    world_hi: i64,
+    acc: &mut BTreeMap<i64, f64>,
+) -> f64 {
+    let along_x = axis == Axis::X;
+    let (orig_at, orig_tr) = if along_x {
+        (mesh.space.origin.0, mesh.space.origin.1)
+    } else {
+        (mesh.space.origin.1, mesh.space.origin.0)
+    };
+    let at_int = i128::from(world_at) - i128::from(orig_at);
+    let lo_int = i128::from(world_lo) - i128::from(orig_tr);
+    let hi_int = i128::from(world_hi) - i128::from(orig_tr);
+    let chords = if along_x {
+        features
+            .h_bvh
+            .interior_chords_at_x_exact(ExactCoord::from_int(at_int))
+    } else {
+        features
+            .v_bvh
+            .interior_chords_at_y_exact(ExactCoord::from_int(at_int))
+    };
+    let centered = mesh.space.scale_shift.is_none();
+    let at_local = if centered {
+        mesh.space.local_int_to_centered_f64(at_int, along_x)
+    } else {
+        at_int as f64
+    };
+    let mut total = 0.0;
+    for (c0, c1) in chords {
+        let s0 = c0.max(lo_int);
+        let s1 = c1.min(hi_int);
+        if s1 <= s0 {
+            continue;
         }
-        entries[write] = (root, sum);
-        write += 1;
-    }
-    entries.truncate(write);
-    Ok(())
-}
-
-struct PolyWeightEnd {
-    entries: Vec<(usize, f64)>,
-    total: f64,
-}
-
-impl PolyWeightEnd {
-    fn new() -> Self {
-        Self {
-            entries: Vec::new(),
-            total: 0.0,
-        }
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn add_edge(
-        &mut self,
-        mesh: &Mesh,
-        first: usize,
-        fs: &[usize],
-        vertical: bool,
-        compact_limit: usize,
-        root_of: &mut impl FnMut(usize) -> usize,
-        budget: &mut DiagonalBudget,
-    ) -> Result<(), Raised> {
-        budget.take_steps(fs.len())?;
-        for &face in fs {
-            let ca = mesh.cells[mesh.a[face]];
-            let cb = mesh.cells[mesh.b[face]];
-            let (len, da, db) = if vertical {
-                let lo = max(ca[1], cb[1]);
-                let hi = min(ca[3], cb[3]);
-                (hi - lo, (ca[2] - ca[0]) * 0.5, (cb[2] - cb[0]) * 0.5)
-            } else {
-                let lo = max(ca[0], cb[0]);
-                let hi = min(ca[2], cb[2]);
-                (hi - lo, (ca[3] - ca[1]) * 0.5, (cb[3] - cb[1]) * 0.5)
-            };
-            if len <= 0.0 {
-                continue;
-            }
-            if budget.faces_left == 0 {
-                return Err(budget.refuse_faces(1));
-            }
-            let span = da + db;
-            let (wa, wb) = if span > 0.0 {
-                (db / span, da / span)
-            } else {
-                (0.5, 0.5)
-            };
-            self.entries.push((root_of(first + mesh.a[face]), len * wa));
-            self.entries.push((root_of(first + mesh.b[face]), len * wb));
-            if self.entries.len() > compact_limit {
-                compact_poly_weights(&mut self.entries, budget)?;
-                if self.entries.len() > budget.faces_left {
-                    return Err(budget.refuse_faces(self.entries.len()));
-                }
-            }
-            self.total += len;
-        }
-        Ok(())
-    }
-
-    fn finalize(mut self, budget: &mut DiagonalBudget) -> Result<Vec<(usize, f64)>, Raised> {
-        compact_poly_weights(&mut self.entries, budget)?;
-        budget.take_faces(self.entries.len())?;
-        if self.total > 0.0 {
-            for (_, w) in &mut self.entries {
-                *w /= self.total;
-            }
-            Ok(self.entries)
+        let (lo_local, hi_local) = if centered {
+            (
+                mesh.space.local_int_to_centered_f64(s0, !along_x),
+                mesh.space.local_int_to_centered_f64(s1, !along_x),
+            )
         } else {
-            Ok(Vec::new())
-        }
+            (s0 as f64, s1 as f64)
+        };
+        total += sample_line_weights(
+            mesh, face_geom, graph, axis, at_local, lo_local, hi_local, acc,
+        );
     }
+    total
 }
 
-type WeightedRoots = Vec<(usize, f64)>;
+fn compute_poly_diagonal_ends(
+    mesh: &Mesh,
+    face_geom: &[FaceGeom],
+    graph: &RootGraph,
+    features: &PieceFeatures,
+    diag: &DiagonalCut,
+    budget: &mut DiagonalBudget,
+) -> Result<PolyEnds, Raised> {
+    if budget.faces_left == 0 {
+        return Err(budget.refuse_faces(1));
+    }
+    let y_lo = diag.y0.min(diag.y1);
+    let y_hi = diag.y0.max(diag.y1);
+    let mut low_acc = BTreeMap::new();
+    let mut high_acc = BTreeMap::new();
+
+    let mut low_len = sample_open_port(
+        mesh,
+        face_geom,
+        graph,
+        features,
+        Axis::X,
+        diag.x0,
+        y_lo,
+        y_hi,
+        &mut low_acc,
+    );
+    if low_acc.len() > budget.faces_left {
+        return Err(budget.refuse_faces(low_acc.len()));
+    }
+    let mut high_len = sample_open_port(
+        mesh,
+        face_geom,
+        graph,
+        features,
+        Axis::X,
+        diag.x1,
+        y_lo,
+        y_hi,
+        &mut high_acc,
+    );
+    if low_acc.len().saturating_add(high_acc.len()) > budget.faces_left {
+        return Err(budget.refuse_faces(low_acc.len().saturating_add(high_acc.len())));
+    }
+    if diag.rising {
+        low_len += sample_open_port(
+            mesh,
+            face_geom,
+            graph,
+            features,
+            Axis::Y,
+            y_hi,
+            diag.x0,
+            diag.x1,
+            &mut low_acc,
+        );
+        if low_acc.len().saturating_add(high_acc.len()) > budget.faces_left {
+            return Err(budget.refuse_faces(low_acc.len().saturating_add(high_acc.len())));
+        }
+        high_len += sample_open_port(
+            mesh,
+            face_geom,
+            graph,
+            features,
+            Axis::Y,
+            y_lo,
+            diag.x0,
+            diag.x1,
+            &mut high_acc,
+        );
+    } else {
+        low_len += sample_open_port(
+            mesh,
+            face_geom,
+            graph,
+            features,
+            Axis::Y,
+            y_lo,
+            diag.x0,
+            diag.x1,
+            &mut low_acc,
+        );
+        if low_acc.len().saturating_add(high_acc.len()) > budget.faces_left {
+            return Err(budget.refuse_faces(low_acc.len().saturating_add(high_acc.len())));
+        }
+        high_len += sample_open_port(
+            mesh,
+            face_geom,
+            graph,
+            features,
+            Axis::Y,
+            y_hi,
+            diag.x0,
+            diag.x1,
+            &mut high_acc,
+        );
+    }
+    budget.take_faces(low_acc.len().saturating_add(high_acc.len()))?;
+    let low = normalize_weight_map(low_acc, low_len);
+    let high = normalize_weight_map(high_acc, high_len);
+    Ok((low, high))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn select_diagonal_variants(
+    layer: &str,
+    net: &str,
+    mesh: &Mesh,
+    graph: &RootGraph,
+    diag: &DiagonalCut,
+    b_rect: &Rect,
+    b_cells: &[usize],
+    specials: &[SpecialNode],
+    touching: &[usize],
+    pruner: Option<&WitnessIndex<'_>>,
+    multi_factor: Option<f64>,
+    diag_len: f64,
+    budget: &mut DiagonalBudget,
+) -> Result<Vec<Vec<(usize, i8)>>, Raised> {
+    let var_l = build_diagonal_variant(
+        layer, net, mesh, graph, diag, b_rect, b_cells, specials, touching, -1, budget,
+    )?;
+    let is_pruned = |faces: &[(usize, i8)]| -> bool {
+        match (pruner, multi_factor) {
+            (Some(idx), Some(mf)) => idx.certifies_diagonal(faces, diag_len, mf, graph, mesh),
+            _ => false,
+        }
+    };
+    let mut emit_variants: Vec<Vec<(usize, i8)>> = Vec::with_capacity(2);
+    if !var_l.had_tie {
+        if !is_pruned(&var_l.faces) {
+            emit_variants.push(var_l.faces);
+        }
+        return Ok(emit_variants);
+    }
+    let var_h = build_diagonal_variant(
+        layer, net, mesh, graph, diag, b_rect, b_cells, specials, touching, 1, budget,
+    )?;
+    let reassigned: Vec<usize> = var_l
+        .root_side
+        .iter()
+        .filter_map(|(&u, &sl)| {
+            (sl == -1 && var_h.root_side.get(&u).copied() == Some(1)).then_some(u)
+        })
+        .collect();
+    if reassigned.is_empty() && var_l.faces == var_h.faces {
+        if !is_pruned(&var_l.faces) {
+            emit_variants.push(var_l.faces);
+        }
+    } else if layer != "poly" && graph.equals_pm_coboundary(&reassigned, &var_h.faces, &var_l.faces)
+    {
+        if !is_pruned(&var_l.faces) && !is_pruned(&var_h.faces) {
+            emit_variants.push(var_l.faces);
+        }
+    } else {
+        if !is_pruned(&var_l.faces) {
+            emit_variants.push(var_l.faces);
+        }
+        if !is_pruned(&var_h.faces) {
+            emit_variants.push(var_h.faces);
+        }
+    }
+    Ok(emit_variants)
+}
 
 impl RawMesh {
-    /// Visits every face touching a block in the 1D diagonal strip `strip_j`
-    /// once, passing `(face, a_high, b_high)` in deterministic traversal order.
-    fn for_each_strip_face(
-        &self,
-        geom: &DiagGeom,
-        strip_j: &[Range<usize>],
-        budget: &mut DiagonalBudget,
-        mut visit: impl FnMut(usize, bool, bool, &mut DiagonalBudget) -> Result<(), Raised>,
-    ) -> Result<(), Raised> {
-        let mesh = &self.mesh;
-        let in_strip = |bi: usize, bj: usize| -> bool {
-            geom.ip <= bi && bi < geom.iq && strip_j[bi - geom.ip].contains(&bj)
-        };
-        for (offset, range) in strip_j.iter().enumerate() {
-            let i = geom.ip + offset;
-            for j in range.clone() {
-                budget.take_step()?;
-                if let Some(internal) = self.block_internal.get(&(i, j)) {
-                    budget.take_steps(internal.len())?;
-                    for face in internal.clone() {
-                        visit(
-                            face,
-                            geom.geom_high(mesh, mesh.a[face], i, j),
-                            geom.geom_high(mesh, mesh.b[face], i, j),
-                            budget,
-                        )?;
-                    }
-                }
-                if i > 0
-                    && let Some(fs) = self.right_faces.get(&(i - 1, j))
-                {
-                    budget.take_steps(fs.len())?;
-                    for &face in fs {
-                        visit(
-                            face,
-                            geom.geom_high(mesh, mesh.a[face], i - 1, j),
-                            geom.geom_high(mesh, mesh.b[face], i, j),
-                            budget,
-                        )?;
-                    }
-                }
-                if j > 0
-                    && let Some(fs) = self.above_faces.get(&(i, j - 1))
-                {
-                    budget.take_steps(fs.len())?;
-                    for &face in fs {
-                        visit(
-                            face,
-                            geom.geom_high(mesh, mesh.a[face], i, j - 1),
-                            geom.geom_high(mesh, mesh.b[face], i, j),
-                            budget,
-                        )?;
-                    }
-                }
-                if !in_strip(i + 1, j)
-                    && let Some(fs) = self.right_faces.get(&(i, j))
-                {
-                    budget.take_steps(fs.len())?;
-                    for &face in fs {
-                        visit(
-                            face,
-                            geom.geom_high(mesh, mesh.a[face], i, j),
-                            geom.geom_high(mesh, mesh.b[face], i + 1, j),
-                            budget,
-                        )?;
-                    }
-                }
-                if !in_strip(i, j + 1)
-                    && let Some(fs) = self.above_faces.get(&(i, j))
-                {
-                    budget.take_steps(fs.len())?;
-                    for &face in fs {
-                        visit(
-                            face,
-                            geom.geom_high(mesh, mesh.a[face], i, j),
-                            geom.geom_high(mesh, mesh.b[face], i, j + 1),
-                            budget,
-                        )?;
-                    }
-                }
-            }
-        }
-        Ok(())
-    }
-
-    fn build_unflipped_cut(
-        &self,
-        geom: &DiagGeom,
-        strip_j: &[Range<usize>],
-        budget: &mut DiagonalBudget,
-    ) -> Result<Vec<(usize, i8)>, Raised> {
-        let mut faces = Vec::new();
-        self.for_each_strip_face(geom, strip_j, budget, |face, a_high, b_high, budget| {
-            if !a_high && b_high {
-                budget.take_faces(1)?;
-                faces.push((face, 1));
-            } else if a_high && !b_high {
-                budget.take_faces(1)?;
-                faces.push((face, -1));
-            }
-            Ok(())
-        })?;
-        sort_budgeted_by(&mut faces, |a, b| a.0.cmp(&b.0), || budget.take_step())?;
-        Ok(faces)
-    }
-
-    fn apply_coboundary_flips(
-        &self,
-        flips: &[(usize, usize, usize, i8)],
-        acc: &mut CutAccumulator,
-        budget: &mut DiagonalBudget,
-    ) -> Result<(), Raised> {
-        let mesh = &self.mesh;
-        for &(k, bi, bj, delta) in flips {
-            budget.take_step()?;
-            let block = mesh.blocks[&(bi, bj)];
-            let local = k - block.first;
-            let (s, t) = (local / block.q, local % block.q);
-            if let Some(internal) = self.block_internal.get(&(bi, bj)) {
-                let base = internal.start;
-                let (p, q) = (block.p, block.q);
-                let pos = |cs: usize, ct: usize| -> usize {
-                    if cs + 1 < p {
-                        base + cs * (2 * q - 1) + 2 * ct
-                    } else {
-                        base + (p - 1) * (2 * q - 1) + ct
-                    }
-                };
-                if s + 1 < p {
-                    let f = pos(s, t);
-                    debug_assert_eq!(mesh.a[f], k);
-                    acc.add(f, -delta, budget)?;
-                }
-                if t + 1 < q {
-                    let f = pos(s, t) + usize::from(s + 1 < p);
-                    debug_assert_eq!(mesh.a[f], k);
-                    acc.add(f, -delta, budget)?;
-                }
-                if s > 0 {
-                    let f = pos(s - 1, t);
-                    debug_assert_eq!(mesh.b[f], k);
-                    acc.add(f, delta, budget)?;
-                }
-                if t > 0 {
-                    let f = pos(s, t - 1) + usize::from(s + 1 < p);
-                    debug_assert_eq!(mesh.b[f], k);
-                    acc.add(f, delta, budget)?;
-                }
-            }
-            if s == 0
-                && bi > 0
-                && let Some(fs) = self.right_faces.get(&(bi - 1, bj))
-            {
-                budget.take_steps(fs.len())?;
-                for &f in fs {
-                    if mesh.b[f] == k {
-                        acc.add(f, delta, budget)?;
-                    }
-                }
-            }
-            if s + 1 == block.p
-                && let Some(fs) = self.right_faces.get(&(bi, bj))
-            {
-                budget.take_steps(fs.len())?;
-                for &f in fs {
-                    if mesh.a[f] == k {
-                        acc.add(f, -delta, budget)?;
-                    }
-                }
-            }
-            if t == 0
-                && bj > 0
-                && let Some(fs) = self.above_faces.get(&(bi, bj - 1))
-            {
-                budget.take_steps(fs.len())?;
-                for &f in fs {
-                    if mesh.b[f] == k {
-                        acc.add(f, delta, budget)?;
-                    }
-                }
-            }
-            if t + 1 == block.q
-                && let Some(fs) = self.above_faces.get(&(bi, bj))
-            {
-                budget.take_steps(fs.len())?;
-                for &f in fs {
-                    if mesh.a[f] == k {
-                        acc.add(f, -delta, budget)?;
-                    }
-                }
-            }
-        }
-        Ok(())
-    }
-
-    fn build_flipped_cut(
-        &self,
-        geom: &DiagGeom,
-        strip_j: &[Range<usize>],
-        flips: &[(usize, usize, usize, i8)],
-        budget: &mut DiagonalBudget,
-    ) -> Result<Vec<(usize, i8)>, Raised> {
-        // Start from the initial 1D geometric cut C_0, then apply exact
-        // coboundary flips `c[f] += delta(b) - delta(a)` for every flipped cell
-        // of every touching special node. Accumulate in deterministic traversal
-        // order and fold with `sort_budgeted_by` so step counts never depend on
-        // HashMap seeds and stay O(1) per face touch.
-        let mut acc = CutAccumulator::new(budget);
-        self.for_each_strip_face(geom, strip_j, budget, |face, a_high, b_high, budget| {
-            acc.add(face, (b_high as i8) - (a_high as i8), budget)
-        })?;
-        self.apply_coboundary_flips(flips, &mut acc, budget)?;
-        compact_cut_entries(&mut acc.entries, budget)?;
-        budget.take_faces(acc.entries.len())?;
-        Ok(acc.entries)
-    }
-
-    /// Fixed physical boundary averages on `∂B_low` and `∂B_high` for poly
-    /// layers (used by the poly DC voltage-drop check), using length-weighted
-    /// linear interpolation onto the box's exterior lines.
-    fn compute_poly_boundary_ends(
-        &self,
-        first: usize,
-        geom: &DiagGeom,
-        root_of: &mut impl FnMut(usize) -> usize,
-        budget: &mut DiagonalBudget,
-    ) -> Result<(WeightedRoots, WeightedRoots), Raised> {
-        let mut low = PolyWeightEnd::new();
-        let mut high = PolyWeightEnd::new();
-        let compact_limit = budget.faces_left.saturating_mul(4);
-        budget.take_steps((geom.j_hi - geom.j_lo).saturating_add(geom.iq - geom.ip))?;
-        for j in geom.j_lo..geom.j_hi {
-            if let Some(prev_i) = geom.ip.checked_sub(1)
-                && let Some(fs) = self.right_faces.get(&(prev_i, j))
-            {
-                low.add_edge(&self.mesh, first, fs, true, compact_limit, root_of, budget)?;
-            }
-            if let Some(last_i) = geom.iq.checked_sub(1)
-                && let Some(fs) = self.right_faces.get(&(last_i, j))
-            {
-                high.add_edge(&self.mesh, first, fs, true, compact_limit, root_of, budget)?;
-            }
-        }
-        for i in geom.ip..geom.iq {
-            if let Some(prev_j) = geom.j_lo.checked_sub(1)
-                && let Some(fs) = self.above_faces.get(&(i, prev_j))
-            {
-                let target = if geom.rising { &mut high } else { &mut low };
-                target.add_edge(&self.mesh, first, fs, false, compact_limit, root_of, budget)?;
-            }
-            if let Some(last_j) = geom.j_hi.checked_sub(1)
-                && let Some(fs) = self.above_faces.get(&(i, last_j))
-            {
-                let target = if geom.rising { &mut low } else { &mut high };
-                target.add_edge(&self.mesh, first, fs, false, compact_limit, root_of, budget)?;
-            }
-        }
-        let low_end = low.finalize(budget)?;
-        let high_end = high.finalize(budget)?;
-        Ok((low_end, high_end))
-    }
-
-    /// Builds finalized diagonal cross-sections against the network's final
-    /// electrical nodes: applies post-cut sound KCL bounds (single-node inlet
-    /// and stacked-cut wire-pad bounds), deforms each surviving cut around any
-    /// shorted electrical node via exact coboundary so no shorted node is ever
-    /// split, validates the cut, and records each diagonal's physical
-    /// box-boundary ends.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn finalize_diagonals(
+    fn finalize_one_diagonal(
         &self,
         layer: &str,
         net: &str,
-        first: usize,
-        root_of: &mut impl FnMut(usize) -> usize,
+        diag: &DiagonalCut,
+        graph: &RootGraph,
         specials: &[SpecialNode],
-        face_tree: &mut LazyRectTree<'_>,
+        special_tree: &SpecialTree,
+        split_pruner: Option<&mut OrthoSplitPruner<'_>>,
+        pruner: Option<&WitnessIndex<'_>>,
+        multi_factor: Option<f64>,
+        cands: &mut Vec<usize>,
+        touching: &mut Vec<usize>,
+        budget: &mut DiagonalBudget,
+        built: &mut Vec<BuiltDiagonal>,
+    ) -> Result<(), Raised> {
+        budget.take_step()?;
+        if (diag.x0 as f64) >= (diag.x1 as f64)
+            || (diag.rising && (diag.y0 as f64) >= (diag.y1 as f64))
+            || (!diag.rising && (diag.y0 as f64) <= (diag.y1 as f64))
+        {
+            return Err(Raised::Overflow(
+                "a mesh's diagonal endpoints round to one float, its coordinates \
+                 past what a float holds to the nanometre"
+                    .to_string(),
+            ));
+        }
+        let b_rect = Rect {
+            x0: diag.x0,
+            y0: diag.y0.min(diag.y1),
+            x1: diag.x1,
+            y1: diag.y0.max(diag.y1),
+        };
+        let span = Span::Diagonal {
+            x0: diag.x0,
+            y0: diag.y0,
+            x1: diag.x1,
+            y1: diag.y1,
+        };
+        let diag_len = span.length();
+        let line = LocalDiagLine::new(
+            &self.mesh.space,
+            diag.x0,
+            diag.y0,
+            diag.x1,
+            diag.y1,
+            diag.rising,
+        );
+        if let (Some(sp), Some(mf)) = (split_pruner, multi_factor)
+            && sp.prunes(diag, &b_rect, &line, diag_len, mf)
+        {
+            return Ok(());
+        }
+        cands.clear();
+        let visited = self
+            .mesh
+            .cell_bvh
+            .collect_overlapping_diagonal_line(&line, cands);
+        budget.take_steps(visited.max(1))?;
+        let b_cells: Vec<usize> = cands
+            .iter()
+            .copied()
+            .filter(|&c| self.mesh.local_cells[c].overlaps_world_rect(&b_rect, &self.mesh.space))
+            .collect();
+        touching.clear();
+        special_tree.collect_overlapping_diagonal_line(&line, touching, budget)?;
+
+        let emit_variants = select_diagonal_variants(
+            layer,
+            net,
+            &self.mesh,
+            graph,
+            diag,
+            &b_rect,
+            &b_cells,
+            specials,
+            touching,
+            pruner,
+            multi_factor,
+            diag_len,
+            budget,
+        )?;
+        if emit_variants.is_empty() {
+            return Ok(());
+        }
+        for faces in &emit_variants {
+            budget.take_diagonal()?;
+            budget.take_faces(faces.len())?;
+            validate_diagonal_faces(layer, net, &self.mesh, graph, diag, faces)?;
+        }
+        let (low_end, high_end) = if layer == "poly" {
+            compute_poly_diagonal_ends(
+                &self.mesh,
+                &self.face_geom,
+                graph,
+                &self.features,
+                diag,
+                budget,
+            )?
+        } else {
+            (Vec::new(), Vec::new())
+        };
+        for faces in emit_variants {
+            built.push(BuiltDiagonal {
+                run: Run { span, faces },
+                low_end: low_end.clone(),
+                high_end: high_end.clone(),
+            });
+        }
+        Ok(())
+    }
+
+    /// Finalizes candidate diagonal cross-sections against the final electrical
+    /// root graph: evaluates reflection-equivariant whole-section `{D_L, D_H}`
+    /// variants, runs conservative `±∂_G(R)` pruning (evaluating full
+    /// collapsible pairs before discarding `D_H`), validates every surviving
+    /// cut's unshorted faces, and records fixed open-port `SectionEnds` on
+    /// `poly` layers.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn finalize_diagonals_with_graph(
+        &self,
+        layer: &str,
+        net: &str,
+        graph: &RootGraph,
+        specials: &[SpecialNode],
+        witnesses: &[AxisWitnessFamily],
+        witness_overflow: bool,
+        full_clean_x: &HashMap<(LineKey, i128, i128), CleanChordMeta>,
+        full_clean_y: &HashMap<(LineKey, i128, i128), CleanChordMeta>,
         sections: LayerSections,
         budget: &mut DiagonalBudget,
     ) -> Result<Vec<BuiltDiagonal>, Raised> {
@@ -615,81 +768,55 @@ impl RawMesh {
             return Ok(Vec::new());
         }
         budget.take_steps(specials.len())?;
-        let special_tree = SpecialTree::build(specials, budget)?;
+        let special_tree = SpecialTree::build(specials, &self.mesh.space, budget)?;
+        let mut split_pruner = match sections {
+            LayerSections::CurrentDensity(_) => OrthoSplitPruner::build(
+                &self.mesh,
+                &self.features,
+                graph,
+                specials,
+                full_clean_x,
+                full_clean_y,
+                self.diagonals.len(),
+            ),
+            LayerSections::None | LayerSections::KeepAllDiagonals => None,
+        };
+        let pruner = match sections {
+            LayerSections::CurrentDensity(_) => WitnessIndex::build(
+                witnesses,
+                witness_overflow,
+                self.diagonals.len(),
+                graph,
+                &self.mesh,
+            ),
+            LayerSections::None | LayerSections::KeepAllDiagonals => None,
+        };
+        let multi_factor = match sections {
+            LayerSections::CurrentDensity(f) => Some(f),
+            _ => None,
+        };
+
         let mut built = Vec::new();
+        let mut cands = Vec::new();
         let mut touching = Vec::new();
         for diag in &self.diagonals {
-            budget.take_step()?;
-            if let LayerSections::CurrentDensity(multi_factor) = sections
-                && self.pruned_with_final_nodes(
-                    diag,
-                    specials,
-                    &special_tree,
-                    face_tree,
-                    multi_factor,
-                    budget,
-                )?
-            {
-                continue;
-            }
-            budget.take_diagonal()?;
-            touching.clear();
-            let geom = DiagGeom::new(&self.mesh, diag);
-            special_tree.collect_straddling(
-                &geom.box_query(),
-                diag.rising,
-                &|x, y| geom.eval_point(x, y),
+            self.finalize_one_diagonal(
+                layer,
+                net,
+                diag,
+                graph,
+                specials,
+                &special_tree,
+                split_pruner.as_mut(),
+                pruner.as_ref(),
+                multi_factor,
+                &mut cands,
                 &mut touching,
                 budget,
+                &mut built,
             )?;
-            built.push(self.diagonal_run(
-                layer, net, first, diag, &geom, root_of, specials, &touching, budget,
-            )?);
         }
         Ok(built)
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn diagonal_run(
-        &self,
-        layer: &str,
-        net: &str,
-        first: usize,
-        diag: &DiagonalCut,
-        geom: &DiagGeom,
-        root_of: &mut impl FnMut(usize) -> usize,
-        specials: &[SpecialNode],
-        touching: &[usize],
-        budget: &mut DiagonalBudget,
-    ) -> Result<BuiltDiagonal, Raised> {
-        let strip_j = build_diagonal_strip(&self.mesh, geom, budget)?;
-        let flips = collect_special_flips(
-            layer, net, &self.mesh, diag, geom, specials, touching, budget,
-        )?;
-        let faces = if flips.is_empty() {
-            self.build_unflipped_cut(geom, &strip_j, budget)?
-        } else {
-            self.build_flipped_cut(geom, &strip_j, &flips, budget)?
-        };
-        validate_diagonal_faces(layer, net, first, &self.mesh, diag, &faces, root_of)?;
-        let (low_end, high_end) = if layer == "poly" {
-            self.compute_poly_boundary_ends(first, geom, root_of, budget)?
-        } else {
-            (Vec::new(), Vec::new())
-        };
-        Ok(BuiltDiagonal {
-            run: Run {
-                span: Span::Diagonal {
-                    x0: diag.x0,
-                    y0: diag.y0,
-                    x1: diag.x1,
-                    y1: diag.y1,
-                },
-                faces,
-            },
-            low_end,
-            high_end,
-        })
     }
 }
 

@@ -2,17 +2,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Incremental `O((N + S) log N)` exact integer union sweep into pairwise-
-//! disjoint maximal horizontal strips (`canonical_union_strips`), canonical
-//! minimum feature width (`canonical_min_feature_nm`), and coordinate-compressed
-//! exact union construction (`ExactUnion`, `build_exact_union`) for layouts at
-//! or past `2^53` nm where `f64` loses nanometre precision.
+//! disjoint maximal horizontal and vertical strips (`canonical_union_strips`,
+//! `build_piece_union`), exact boundary segments `∂U`, exact 270° concave
+//! corners, and canonical per-piece minimum feature width (`least_piece`,
+//! `canonical_min_feature_nm`).
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 
 use geometry::Rect;
 
-use super::visibility::TrapezoidMap;
-use super::{DiagonalBudget, MOST_PREFIX_ENTRIES};
+use super::DiagonalBudget;
 use crate::Raised;
 use crate::exact::{binary_search_steps, sort_budgeted_by};
 
@@ -319,6 +318,7 @@ pub(crate) fn canonical_union_strips(
 /// maximal vertical run's height. Invariant to splitting rectangles, adding
 /// buried shapes, or small corner overlaps, used as the fallback mesh size when
 /// a layer has no configured `min_width_nm` at or past `2^53` nm.
+#[cfg(test)]
 pub(crate) fn canonical_min_feature_nm(
     rects: &[Rect],
     budget: &mut DiagonalBudget,
@@ -352,165 +352,287 @@ pub(crate) fn canonical_min_feature_nm(
     Ok(Some(min_h.min(min_v)))
 }
 
-enum ExactGrid {
-    Dense { ny: usize, inside: Vec<bool> },
-    Sparse(HashSet<(usize, usize)>),
+/// One maximal orthogonal boundary segment of `∂U`: at coordinate `at`,
+/// spanning `[lo, hi]`, with metal on the positive side (`+x` or `+y`) iff
+/// `positive_inside` is true.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct BoundarySegment {
+    pub(crate) at: i64,
+    pub(crate) lo: i64,
+    pub(crate) hi: i64,
+    pub(crate) positive_inside: bool,
 }
 
-/// Exact `i64` coordinate-compressed union of pairwise-disjoint canonical
-/// strips and its horizontal trapezoidal decomposition, used for exact
-/// concave-corner visibility discovery when any edge rounds in `f64`.
-pub(super) struct ExactUnion {
-    pub(super) ex: Vec<i64>,
-    pub(super) ey: Vec<i64>,
-    pub(super) egx: Vec<(usize, i128)>,
-    pub(super) egy: Vec<(usize, i128)>,
-    exact_grid: ExactGrid,
-    pub(super) exact_blocks: Vec<(usize, usize, usize, usize)>,
-    pub(super) traps: Option<TrapezoidMap>,
+/// An exact 270° interior concave corner vertex of `∂U` in world nanometres.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct ConcavePoint {
+    pub(crate) x: i64,
+    pub(crate) y: i64,
 }
 
-impl ExactUnion {
-    pub(super) fn cell(&self, a: usize, b: usize) -> bool {
-        match &self.exact_grid {
-            ExactGrid::Dense { ny, inside } => inside[a * *ny + b],
-            ExactGrid::Sparse(set) => set.contains(&(a, b)),
-        }
+/// All four 270° concave corner families of `∂U`, each sorted by `(x, y)`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct PieceConcaveCorners {
+    pub(crate) nw_out: Vec<ConcavePoint>,
+    pub(crate) se_out: Vec<ConcavePoint>,
+    pub(crate) sw_out: Vec<ConcavePoint>,
+    pub(crate) ne_out: Vec<ConcavePoint>,
+}
+
+impl PieceConcaveCorners {
+    pub(crate) fn all(&self) -> impl Iterator<Item = ConcavePoint> + '_ {
+        self.nw_out
+            .iter()
+            .chain(&self.se_out)
+            .chain(&self.sw_out)
+            .chain(&self.ne_out)
+            .copied()
     }
 }
 
-type RasterizedGrid = (ExactGrid, Vec<(usize, usize, usize, usize)>);
+/// Exact canonical rectilinear union geometry of one connected metal piece:
+/// maximal horizontal and vertical strips, exact union boundary segments `∂U`,
+/// exact 270° concave corners, bounding box, and canonical minimum strip width
+/// `least_piece`.
+#[derive(Clone, Debug)]
+pub(crate) struct PieceUnion {
+    pub(crate) bound: Rect,
+    pub(crate) h_strips: Vec<Rect>,
+    pub(crate) v_strips: Vec<Rect>,
+    pub(crate) v_edges: Vec<BoundarySegment>,
+    pub(crate) h_edges: Vec<BoundarySegment>,
+    pub(crate) concave: PieceConcaveCorners,
+    pub(crate) least_piece: i128,
+}
 
-fn rasterize_exact_grid(
-    disjoint_rects: &[Rect],
-    ex: &[i64],
-    ey: &[i64],
+fn merge_boundary_segments(
+    mut segs: Vec<BoundarySegment>,
     budget: &mut DiagonalBudget,
-) -> Result<RasterizedGrid, Raised> {
-    let (enx, eny) = (ex.len() - 1, ey.len() - 1);
-    let grid_cells = enx.saturating_mul(eny);
-    let mut exact_grid = if grid_cells <= MOST_PREFIX_ENTRIES {
-        budget.take_steps(grid_cells)?;
-        ExactGrid::Dense {
-            ny: eny,
-            inside: vec![false; grid_cells],
-        }
-    } else {
-        ExactGrid::Sparse(HashSet::new())
-    };
-    let mut exact_blocks: Vec<(usize, usize, usize, usize)> = Vec::new();
-    let rect_search = 2 * binary_search_steps(ex.len()) + 2 * binary_search_steps(ey.len());
-    for r in disjoint_rects {
-        if r.x0 >= r.x1 || r.y0 >= r.y1 {
-            continue;
-        }
-        budget.take_steps(rect_search)?;
-        let i0 = ex.binary_search(&r.x0).expect("x0 in ex");
-        let i1 = ex.binary_search(&r.x1).expect("x1 in ex");
-        let j0 = ey.binary_search(&r.y0).expect("y0 in ey");
-        let j1 = ey.binary_search(&r.y1).expect("y1 in ey");
-        budget.take_steps((i1 - i0).saturating_mul(j1 - j0))?;
-        match &mut exact_grid {
-            ExactGrid::Dense { ny, inside } => {
-                for i in i0..i1 {
-                    for j in j0..j1 {
-                        let slot = &mut inside[i * *ny + j];
-                        if !*slot {
-                            *slot = true;
-                            exact_blocks.push((i, j, 1, 1));
-                        }
-                    }
-                }
-            }
-            ExactGrid::Sparse(set) => {
-                for i in i0..i1 {
-                    for j in j0..j1 {
-                        if set.insert((i, j)) {
-                            exact_blocks.push((i, j, 1, 1));
-                        }
-                    }
-                }
-            }
-        }
+) -> Result<Vec<BoundarySegment>, Raised> {
+    if segs.is_empty() {
+        return Ok(segs);
     }
     sort_budgeted_by(
-        &mut exact_blocks,
-        |a, b| (a.0, a.1).cmp(&(b.0, b.1)),
+        &mut segs,
+        |a, b| {
+            a.at.cmp(&b.at)
+                .then_with(|| a.positive_inside.cmp(&b.positive_inside))
+                .then_with(|| a.lo.cmp(&b.lo))
+                .then_with(|| a.hi.cmp(&b.hi))
+        },
         || budget.take_step(),
     )?;
-    Ok((exact_grid, exact_blocks))
+    budget.take_steps(segs.len())?;
+    let mut write = 0usize;
+    for idx in 0..segs.len() {
+        let cur = segs[idx];
+        if write > 0 {
+            let prev = &mut segs[write - 1];
+            if prev.at == cur.at && prev.positive_inside == cur.positive_inside && prev.hi == cur.lo
+            {
+                prev.hi = cur.hi;
+                continue;
+            }
+        }
+        segs[write] = cur;
+        write += 1;
+    }
+    segs.truncate(write);
+    sort_budgeted_by(
+        &mut segs,
+        |a, b| a.at.cmp(&b.at).then_with(|| a.lo.cmp(&b.lo)),
+        || budget.take_step(),
+    )?;
+    Ok(segs)
 }
 
-pub(super) fn build_exact_union(
-    disjoint_rects: &[Rect],
+fn collect_boundary_edges_from_strips(
+    strips: &[Rect],
+    vertical: bool,
     budget: &mut DiagonalBudget,
-) -> Result<ExactUnion, Raised> {
-    budget.take_steps(disjoint_rects.len().saturating_mul(2))?;
-    let mut ex: Vec<i64> = Vec::with_capacity(disjoint_rects.len().saturating_mul(2));
-    let mut ey: Vec<i64> = Vec::with_capacity(disjoint_rects.len().saturating_mul(2));
-    for r in disjoint_rects {
-        if r.x0 < r.x1 && r.y0 < r.y1 {
-            ex.push(r.x0);
-            ex.push(r.x1);
-            ey.push(r.y0);
-            ey.push(r.y1);
+) -> Result<Vec<BoundarySegment>, Raised> {
+    budget.take_steps(strips.len().saturating_mul(2))?;
+    let mut segs = Vec::with_capacity(strips.len().saturating_mul(2));
+    for r in strips {
+        if vertical {
+            segs.push(BoundarySegment {
+                at: r.x0,
+                lo: r.y0,
+                hi: r.y1,
+                positive_inside: true,
+            });
+            segs.push(BoundarySegment {
+                at: r.x1,
+                lo: r.y0,
+                hi: r.y1,
+                positive_inside: false,
+            });
+        } else {
+            segs.push(BoundarySegment {
+                at: r.y0,
+                lo: r.x0,
+                hi: r.x1,
+                positive_inside: true,
+            });
+            segs.push(BoundarySegment {
+                at: r.y1,
+                lo: r.x0,
+                hi: r.x1,
+                positive_inside: false,
+            });
         }
     }
-    sort_budgeted_by(&mut ex, Ord::cmp, || budget.take_step())?;
-    ex.dedup();
-    sort_budgeted_by(&mut ey, Ord::cmp, || budget.take_step())?;
-    ey.dedup();
-    if ex.len() < 2 || ey.len() < 2 {
-        return Ok(ExactUnion {
-            ex,
-            ey,
-            egx: Vec::new(),
-            egy: Vec::new(),
-            exact_grid: ExactGrid::Dense {
-                ny: 0,
-                inside: Vec::new(),
-            },
-            exact_blocks: Vec::new(),
-            traps: None,
-        });
+    merge_boundary_segments(segs, budget)
+}
+
+fn collect_concave_corners_from_h_strips(
+    h_strips: &[Rect],
+    budget: &mut DiagonalBudget,
+) -> Result<PieceConcaveCorners, Raised> {
+    if h_strips.len() < 2 {
+        return Ok(PieceConcaveCorners::default());
     }
-    let (exact_grid, exact_blocks) = rasterize_exact_grid(disjoint_rects, &ex, &ey, budget)?;
-    budget.take_steps(ex.len().saturating_add(ey.len()))?;
-    let egx: Vec<(usize, i128)> = ex
-        .iter()
-        .enumerate()
-        .map(|(a, &x)| (a, i128::from(x)))
-        .collect();
-    let egy: Vec<(usize, i128)> = ey
-        .iter()
-        .enumerate()
-        .map(|(b, &y)| (b, i128::from(y)))
-        .collect();
-    let traps = if exact_blocks.is_empty() {
-        None
-    } else {
-        let cell = |a: usize, b: usize| -> bool {
-            match &exact_grid {
-                ExactGrid::Dense { ny, inside } => inside[a * *ny + b],
-                ExactGrid::Sparse(set) => set.contains(&(a, b)),
+    budget.take_steps(h_strips.len().saturating_mul(2))?;
+    let mut starts: Vec<(i64, i64, i64)> = Vec::with_capacity(h_strips.len());
+    let mut ends: Vec<(i64, i64, i64)> = Vec::with_capacity(h_strips.len());
+    for r in h_strips {
+        starts.push((r.y0, r.x0, r.x1));
+        ends.push((r.y1, r.x0, r.x1));
+    }
+    sort_budgeted_by(&mut starts, Ord::cmp, || budget.take_step())?;
+    sort_budgeted_by(&mut ends, Ord::cmp, || budget.take_step())?;
+
+    let mut corners = PieceConcaveCorners::default();
+    let (mut si, mut ei) = (0usize, 0usize);
+    while si < starts.len() && ei < ends.len() {
+        let ys = starts[si].0;
+        let ye = ends[ei].0;
+        if ys < ye {
+            si += 1;
+            continue;
+        }
+        if ye < ys {
+            ei += 1;
+            continue;
+        }
+        let y = ys;
+        let s_start = si;
+        while si < starts.len() && starts[si].0 == y {
+            si += 1;
+        }
+        let e_start = ei;
+        while ei < ends.len() && ends[ei].0 == y {
+            ei += 1;
+        }
+        let upper = &starts[s_start..si];
+        let lower = &ends[e_start..ei];
+        budget.take_steps(upper.len().saturating_add(lower.len()))?;
+        let (mut ui, mut li) = (0usize, 0usize);
+        while ui < upper.len() && li < lower.len() {
+            let (_, ux0, ux1) = upper[ui];
+            let (_, lx0, lx1) = lower[li];
+            if ux1 <= lx0 {
+                ui += 1;
+                continue;
             }
-        };
-        Some(TrapezoidMap::build(
-            &egx,
-            &egy,
-            &exact_blocks,
-            &cell,
-            budget,
-        )?)
-    };
-    Ok(ExactUnion {
-        ex,
-        ey,
-        egx,
-        egy,
-        exact_grid,
-        exact_blocks,
-        traps,
+            if lx1 <= ux0 {
+                li += 1;
+                continue;
+            }
+            if ux0 > lx0 {
+                corners.nw_out.push(ConcavePoint { x: ux0, y });
+            } else if lx0 > ux0 {
+                corners.sw_out.push(ConcavePoint { x: lx0, y });
+            }
+            if ux1 < lx1 {
+                corners.ne_out.push(ConcavePoint { x: ux1, y });
+            } else if lx1 < ux1 {
+                corners.se_out.push(ConcavePoint { x: lx1, y });
+            }
+            if ux1 < lx1 {
+                ui += 1;
+            } else if lx1 < ux1 {
+                li += 1;
+            } else {
+                ui += 1;
+                li += 1;
+            }
+        }
+    }
+    for list in [
+        &mut corners.nw_out,
+        &mut corners.se_out,
+        &mut corners.sw_out,
+        &mut corners.ne_out,
+    ] {
+        sort_budgeted_by(list, Ord::cmp, || budget.take_step())?;
+    }
+    Ok(corners)
+}
+
+/// Builds the exact canonical union geometry (`H_strips`, `V_strips`, `∂U`
+/// boundary edges, 270° concave corners, and per-piece `least_piece`) of one
+/// connected metal piece directly from its drawn rectangles without allocating
+/// any dense Cartesian grid.
+pub(crate) fn build_piece_union(
+    rects: &[Rect],
+    budget: &mut DiagonalBudget,
+) -> Result<PieceUnion, Raised> {
+    let mut h_strips = canonical_union_strips(rects, budget)?;
+    sort_budgeted_by(
+        &mut h_strips,
+        |a, b| a.y0.cmp(&b.y0).then_with(|| a.x0.cmp(&b.x0)),
+        || budget.take_step(),
+    )?;
+    let bound = Rect::bounding(h_strips.iter().copied()).expect("a piece has non-empty shapes");
+    budget.take_steps(h_strips.len().saturating_mul(2))?;
+    let min_h = h_strips
+        .iter()
+        .map(|r| i128::from(r.x1) - i128::from(r.x0))
+        .min()
+        .expect("non-empty h_strips");
+    let mut aux_budget = DiagonalBudget::default();
+    let transposed: Vec<Rect> = h_strips
+        .iter()
+        .map(|r| Rect {
+            x0: r.y0,
+            y0: r.x0,
+            x1: r.y1,
+            y1: r.x1,
+        })
+        .collect();
+    let v_raw = canonical_union_strips(&transposed, &mut aux_budget)?;
+    let mut v_strips: Vec<Rect> = v_raw
+        .into_iter()
+        .map(|r| Rect {
+            x0: r.y0,
+            y0: r.x0,
+            x1: r.y1,
+            y1: r.x1,
+        })
+        .collect();
+    sort_budgeted_by(
+        &mut v_strips,
+        |a, b| a.x0.cmp(&b.x0).then_with(|| a.y0.cmp(&b.y0)),
+        || aux_budget.take_step(),
+    )?;
+    let min_v = v_strips
+        .iter()
+        .map(|r| i128::from(r.y1) - i128::from(r.y0))
+        .min()
+        .unwrap_or(min_h);
+    let least_piece = min_h.min(min_v);
+    let v_edges = collect_boundary_edges_from_strips(&h_strips, true, &mut aux_budget)?;
+    let h_edges = collect_boundary_edges_from_strips(&v_strips, false, &mut aux_budget)?;
+    let concave = collect_concave_corners_from_h_strips(&h_strips, &mut aux_budget)?;
+    Ok(PieceUnion {
+        bound,
+        h_strips,
+        v_strips,
+        v_edges,
+        h_edges,
+        concave,
+        least_piece,
     })
 }
 

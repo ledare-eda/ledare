@@ -1456,7 +1456,7 @@ fn a_rail_is_one_wire() {
         .map(|w| (w.x_um == 21.85, w.y_um == 0.15))
         .collect();
     across.sort();
-    assert_eq!(across, [(false, true), (true, false)]);
+    assert_eq!(across, [(false, true), (true, false)], "{:?}", m1.over);
     assert!(
         almost(m1.worst.value_ma, 1.5 / 0.3, 3),
         "{}",
@@ -2170,8 +2170,8 @@ fn the_readout_gives_each_edge_s_current() {
                 .collect();
             // Each cross-section's, of its faces' (testing.py's `through`).
             let mut through = vec![0.0; network.sections.len()];
-            for (&row, &face) in network.rows.iter().zip(&network.columns) {
-                through[row as usize] += edges[count + face as usize];
+            for (k, (&row, &face)) in network.rows.iter().zip(&network.columns).enumerate() {
+                through[row as usize] += f64::from(network.sign(k)) * edges[count + face as usize];
             }
             let (cuts, sections, _, _) = solved
                 .currents(&feeds.nodes, &into_feeds)
@@ -3456,11 +3456,13 @@ fn diagonal_cut_handles_shorted_pins_arrays_and_wide_cuts_and_refuses_unmeasurab
     }
 
     // 4. Unmeasurable crossing: a horizontal pin whose left and right exits sit
-    // on opposite sides of a 1x1 overlap cell on m3 (min_width = 280 nm) so
-    // both exits collapse onto the same electrical node.
+    // on opposite sides of the diagonal and are bridged onto the same electrical
+    // root by a via straddling the overlap.
     let mut opposite_pins = Sketch::default();
     opposite_pins.add("m3", rect(0, 0, 10000, 1500), "a");
     opposite_pins.add("m3", rect(9750, 1250, 11250, 11250), "a");
+    opposite_pins.add("via2", rect(9750, 1250, 10000, 1500), "a");
+    opposite_pins.add("m2", rect(9750, 1250, 10000, 1500), "a");
     opposite_pins.pin("a", "m3", rect(9760, 1340, 9990, 1410));
     let tech = Tech::new(gf180()).expect("gf180mcuD's rules");
     let built = crate::networks(
@@ -3932,10 +3934,13 @@ fn pin_rounding_onto_certificate_boundary_is_not_pruned() {
 
     let bare_m1 = &bare_nets[0].layers[0];
     let ctrl_m1 = &ctrl_nets[0].layers[0];
-    let expected_ma_per_um = 8e-3 / (8.0_f64.hypot(4.0) / 1000.0);
+    // Piece-local exact coordinates keep the pin strictly west of x = X so the
+    // 8 nm vertical neck carries all 8 uA (1.000 mA/um > 0.670 mA/um limit) and
+    // bounds the 8.944 nm diagonal cleanly.
+    let expected_ma_per_um = 8e-3 / (8.0 / 1000.0);
     assert!(
         (bare_m1.worst.value_ma - expected_ma_per_um).abs() < 1e-4,
-        "expected ~{expected_ma_per_um} mA/um on diagonal, got {:?}",
+        "expected ~{expected_ma_per_um} mA/um on 8 nm neck, got {:?}",
         bare_m1.worst
     );
     assert!(
@@ -3980,9 +3985,43 @@ fn measure_states_streaming_budgets_problem_order_and_held_bounds() {
     let two_rules = rules_of(&tech, &two_cell);
     let built_two = crate::networks(&two_cell, &two_rules, 1.0, 3.0, None).expect("networks");
     assert_eq!(built_two.len(), 2);
-    // Each net's mesh cell count is strictly below `nodes` (which also counts 1 contact node).
-    let per_net_cap = built_two[0].nodes.max(built_two[1].nodes);
-    let combined_min = (built_two[0].nodes - 1) + (built_two[1].nodes - 1);
+    // Find each net's exact pre-cut raw mesh cell count via a single-net probe
+    // (cuts merge multiple cells under a contact into fewer electrical nodes).
+    let raw_cells = |net_name: &str| -> usize {
+        let mut lo = 1usize;
+        let mut hi = 4096usize;
+        let only: HashSet<String> = [net_name.to_string()].into_iter().collect();
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            let b = NetworkBudgets {
+                net_cells: mid,
+                total_cells: mid,
+                ..NetworkBudgets::collecting()
+            };
+            let ok = crate::each_network_with_budgets(
+                &two_cell,
+                &two_rules,
+                1.0,
+                3.0,
+                Some(&only),
+                crate::mesh::LayerSections::CurrentDensity(1.0),
+                None,
+                b,
+                |_| Ok::<(), ()>(()),
+            )
+            .is_ok();
+            if ok {
+                hi = mid;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        lo
+    };
+    let cells_a = raw_cells("a");
+    let cells_b = raw_cells("b");
+    let per_net_cap = cells_a.max(cells_b);
+    let combined_min = cells_a + cells_b;
     assert!(per_net_cap < combined_min);
 
     let dc_state = entering(None, &[(r_a, vec![1e-3]), (r_b, vec![1e-3])]);
@@ -4841,14 +4880,27 @@ fn chunked_solves_edge_cases_validation_and_bit_parity() {
     }
 
     // All-grounded exit (`size == 0` in `measure_states` on both DC and switching):
-    // a 2-cell m1 wire with a pin on each cell so "every pin joined, at its middle"
-    // grounds every node in the component while keeping an edge (`network.a` non-empty).
+    // two stacked metal pads joined by a full-coverage via with one pin on each
+    // layer so "every pin joined, at its middle" grounds every node in the
+    // component while keeping an edge (`network.a` non-empty).
     let grounded_cell = Cell {
-        shapes: vec![crate::Shape {
-            layer: "m1".into(),
-            rect: rect(0, 0, 460, 230),
-            net: "a".into(),
-        }],
+        shapes: vec![
+            crate::Shape {
+                layer: "m1".into(),
+                rect: rect(0, 0, 230, 230),
+                net: "a".into(),
+            },
+            crate::Shape {
+                layer: "via1".into(),
+                rect: rect(0, 0, 230, 230),
+                net: "a".into(),
+            },
+            crate::Shape {
+                layer: "m2".into(),
+                rect: rect(0, 0, 230, 230),
+                net: "a".into(),
+            },
+        ],
         pins: vec![
             crate::Pin {
                 net: "a".into(),
@@ -4857,8 +4909,8 @@ fn chunked_solves_edge_cases_validation_and_bit_parity() {
             },
             crate::Pin {
                 net: "a".into(),
-                layer: "m1".into(),
-                rect: rect(230, 0, 460, 230),
+                layer: "m2".into(),
+                rect: rect(0, 0, 230, 230),
             },
         ],
         faces: vec![crate::Face {
@@ -5326,10 +5378,13 @@ fn response_tiling_aligned_bit_parity_and_output_figure_sizing() {
     // Pick a wire length whose section count is not a multiple of 4 (adjusting
     // if needed so the test genuinely exercises a straddling section/cut tile!).
     let mut net = network_of(&cell, "a");
-    if net.sections.len().is_multiple_of(4) {
+    for len in [12400i64, 12230, 12630, 12860] {
+        if !net.sections.len().is_multiple_of(4) {
+            break;
+        }
         cell = Sketch::wired(
-            &[rect(0, 0, 400, 400), rect(0, 0, 12400, 400)],
-            &[rect(12000, 0, 12400, 400)],
+            &[rect(0, 0, 400, 400), rect(0, 0, len, 400)],
+            &[rect(len - 400, 0, len, 400)],
         )
         .cell();
         net = network_of(&cell, "a");

@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
+use std::collections::{HashMap, HashSet};
+
 use super::*;
 use crate::mesh::{
-    DiagonalBudget, LayerSections, LazyRectTree, MOST_CELLS, MOST_DIAGONAL_STEPS, Span, meshed,
-    meshed_raw,
+    DiagonalBudget, LayerSections, MOST_CELLS, MOST_DIAGONAL_STEPS, OrthoBudget, Span, meshed,
+    meshed_raw_for_test,
 };
 
 fn rect(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
@@ -72,10 +74,9 @@ fn diagonal_corner_grazing_hole_visibility() {
     assert!(!diagonals(&rising_with_hole(0)).contains(&rising_target));
 }
 
-/// Round-6 Finding 1 regression: opposing concave corners whose y coordinates
-/// cannot form a diagonal must be filtered by both coordinates in
-/// `O((L + R) log R)` without enumerating non-qualifying pairs or exhausting
-/// `MOST_DIAGONAL_STEPS`, in both pruned and unpruned modes.
+/// Opposing concave corners whose y coordinates cannot form a diagonal are
+/// filtered in `O((L + R) log R)` without exhausting `MOST_DIAGONAL_STEPS`,
+/// in both pruned and unpruned modes.
 #[test]
 fn non_staggered_corner_pairs_do_not_exhaust_diagonal_budget() {
     let tabs = 8_192i64;
@@ -88,8 +89,6 @@ fn non_staggered_corner_pairs_do_not_exhaust_diagonal_budget() {
     let right_x1 = right_x0 + tabs * pitch;
 
     let mut rects = Vec::with_capacity((tabs * 2 + 4) as usize);
-    // Left rail [0, left_span] x [0, 500], full-height bridge [bridge_x0, bridge_x1] x [0, 1000],
-    // right rail [right_x0, right_x1] x [500, 1000].
     rects.push(rect(0, 0, bridge_x1, 500));
     rects.push(rect(bridge_x0, 0, bridge_x1, 1000));
     rects.push(rect(bridge_x0, 500, right_x1, 1000));
@@ -105,12 +104,13 @@ fn non_staggered_corner_pairs_do_not_exhaust_diagonal_budget() {
         LayerSections::KeepAllDiagonals,
     ] {
         let mut budget = DiagonalBudget::default();
-        let raw = meshed_raw(
+        let raw = meshed_raw_for_test(
             &rects,
             500.0,
             3.0,
             &[],
-            &mut LazyRectTree::empty(),
+            &[],
+            &[],
             MOST_CELLS,
             mode,
             &mut budget,
@@ -119,39 +119,58 @@ fn non_staggered_corner_pairs_do_not_exhaust_diagonal_budget() {
         assert!(raw.diagonals.is_empty(), "mode {mode:?}");
     }
 
-    // Also add one higher tab on the far right overlapping the last downward
-    // tab (`right_x1 - 400..right_x1 - 150`) so `b`-ranges overlap across all
-    // 8,192 tabs while only 1 staggered falling pair exists.
     rects.push(rect(right_x1 - 200, 1000, right_x1, 1500));
+    let empty_set = HashSet::new();
+    let empty_pins = HashMap::new();
     for (mode, expected) in [
         (LayerSections::CurrentDensity(1.0), 0usize),
         (LayerSections::KeepAllDiagonals, 1usize),
     ] {
         let mut budget = DiagonalBudget::default();
-        let raw = meshed_raw(
+        let raw = meshed_raw_for_test(
             &rects,
             500.0,
             3.0,
             &[],
-            &mut LazyRectTree::empty(),
+            &[],
+            &[],
             MOST_CELLS,
             mode,
             &mut budget,
         )
         .unwrap_or_else(|e| panic!("shifted-y mode {mode:?} failed: {e:?}"));
+        assert_eq!(raw.diagonals.len(), 1, "raw visible count mode {mode:?}");
+        let finalized = raw
+            .finalize_sections(
+                "m1",
+                "a",
+                0,
+                &mut |k| k,
+                &empty_set,
+                &empty_pins,
+                &empty_set,
+                mode,
+                None,
+                &mut OrthoBudget::default(),
+                &mut budget,
+            )
+            .unwrap_or_else(|e| panic!("finalize mode {mode:?} failed: {e:?}"));
         assert!(
             budget.steps_left > MOST_DIAGONAL_STEPS / 2,
             "mode {mode:?} spent too many steps: {} left",
             budget.steps_left
         );
-        assert_eq!(raw.diagonals.len(), expected, "shifted-y mode {mode:?}");
+        assert_eq!(
+            finalized.diagonals.len(),
+            expected,
+            "shifted-y mode {mode:?}"
+        );
     }
 }
 
-/// Round-7 Finding regression: sparse nets whose `(nx - 1) * (ny - 1)` coarse
-/// grid exceeds `MOST_DIAGONAL_STEPS` must discover concave corners from
-/// occupied blocks instead of scanning empty grid vertices, both when zero
-/// staggered pairs exist and when a real diagonal is present.
+/// Sparse L-rails discover concave corners directly from `H_strips` without
+/// scanning empty bounding-box grid cells, both when zero staggered pairs
+/// exist and when a real diagonal is present.
 #[test]
 fn sparse_l_rail_tabs_do_not_scan_empty_grid() {
     let mut rects = Vec::with_capacity(8_202);
@@ -167,12 +186,13 @@ fn sparse_l_rail_tabs_do_not_scan_empty_grid() {
         LayerSections::KeepAllDiagonals,
     ] {
         let mut budget = DiagonalBudget::default();
-        let raw = meshed_raw(
+        let raw = meshed_raw_for_test(
             &rects,
             100.0,
             3.0,
             &[],
-            &mut LazyRectTree::empty(),
+            &[],
+            &[],
             MOST_CELLS,
             mode,
             &mut budget,
@@ -186,9 +206,6 @@ fn sparse_l_rail_tabs_do_not_scan_empty_grid() {
         );
     }
 
-    // Adding a single corner pad at `(-50, -50, 50, 50)` introduces one visible
-    // falling diagonal `(0, 50) -> (50, 0)` on the same 8,200+ x 8,200+ sparse
-    // grid; both modes must find it without exhausting `DiagonalBudget`.
     let mut with_diag = rects;
     with_diag.push(rect(-50, -50, 50, 50));
     for mode in [
@@ -196,12 +213,13 @@ fn sparse_l_rail_tabs_do_not_scan_empty_grid() {
         LayerSections::KeepAllDiagonals,
     ] {
         let mut budget = DiagonalBudget::default();
-        let raw = meshed_raw(
+        let raw = meshed_raw_for_test(
             &with_diag,
             100.0,
             3.0,
             &[],
-            &mut LazyRectTree::empty(),
+            &[],
+            &[],
             MOST_CELLS,
             mode,
             &mut budget,
@@ -220,9 +238,6 @@ fn sparse_l_rail_tabs_do_not_scan_empty_grid() {
         );
     }
 
-    // Verify all four concave corner types emitted from a single central cell
-    // (`+` junction) match identically on the sparse occupied-cell path
-    // (`(nx - 1) * (ny - 1) > divided_blocks.len()`).
     let mut sparse_plus = vec![
         rect(0, 100, 300, 200),
         rect(100, 0, 200, 300),
@@ -234,12 +249,13 @@ fn sparse_l_rail_tabs_do_not_scan_empty_grid() {
         sparse_plus.push(rect(150, t, 180, t + 100));
     }
     let mut plus_budget = DiagonalBudget::default();
-    let plus_raw = meshed_raw(
+    let plus_raw = meshed_raw_for_test(
         &sparse_plus,
         10_000.0,
         100.0,
         &[],
-        &mut LazyRectTree::empty(),
+        &[],
+        &[],
         MOST_CELLS,
         LayerSections::KeepAllDiagonals,
         &mut plus_budget,
@@ -259,10 +275,6 @@ fn sparse_l_rail_tabs_do_not_scan_empty_grid() {
         "missing falling NW->SE diagonal from central cell: {plus_spans:?}"
     );
 
-    // Sparse grid where every column has many fine subdivisions inside a single
-    // tall coarse row (`y = -20_000..0` subdivided 200x) must jump across fine
-    // rows in `O(K_a * (log ny + log col))` instead of falling back to `ny` per
-    // column.
     let mut subdivided = Vec::with_capacity(8_203);
     subdivided.push(rect(0, -20_000, 820_200, 100));
     subdivided.push(rect(0, 100, 100, 820_200));
@@ -271,12 +283,13 @@ fn sparse_l_rail_tabs_do_not_scan_empty_grid() {
         subdivided.push(rect(100, t, 200, t + 100));
     }
     let mut sub_budget = DiagonalBudget::default();
-    let sub_raw = meshed_raw(
+    let sub_raw = meshed_raw_for_test(
         &subdivided,
         100.0,
         3.0,
         &[],
-        &mut LazyRectTree::empty(),
+        &[],
+        &[],
         MOST_CELLS,
         LayerSections::CurrentDensity(1.0),
         &mut sub_budget,
@@ -290,10 +303,9 @@ fn sparse_l_rail_tabs_do_not_scan_empty_grid() {
     );
 }
 
-/// Round-8 Finding 1 regression: sparse inverted-L rails whose staggered
-/// corners lie on separate arms and cannot see each other must not exhaust
-/// `DiagonalBudget` in either `CurrentDensity` or `KeepAllDiagonals`, with or
-/// without an extra real diagonal on the untabbed corner.
+/// Sparse inverted-L rails whose staggered corners lie on separate arms and
+/// cannot see each other stay well within `DiagonalBudget` in both section
+/// modes, with or without an extra real diagonal on the untabbed corner.
 #[test]
 fn sparse_inverted_l_rail_does_not_exhaust_diagonal_budget() {
     let build_inverted_l = |n: i64| -> (i64, Vec<Rect>) {
@@ -309,19 +321,19 @@ fn sparse_inverted_l_rail_does_not_exhaust_diagonal_budget() {
         (v, rects)
     };
 
-    // n = 500: both modes succeed with zero diagonals.
     let (_, rects_500) = build_inverted_l(500);
     for mode in [
         LayerSections::CurrentDensity(1.0),
         LayerSections::KeepAllDiagonals,
     ] {
         let mut budget = DiagonalBudget::default();
-        let raw = meshed_raw(
+        let raw = meshed_raw_for_test(
             &rects_500,
             100.0,
             3.0,
             &[],
-            &mut LazyRectTree::empty(),
+            &[],
+            &[],
             MOST_CELLS,
             mode,
             &mut budget,
@@ -335,20 +347,19 @@ fn sparse_inverted_l_rail_does_not_exhaust_diagonal_budget() {
         );
     }
 
-    // n = 4,100: both modes succeed with zero diagonals, and adding a real
-    // rising-diagonal pad `(v + 50, -50, v + 150, 50)` finds `(v + 50, 0) -> (v + 100, 50)`.
     let (v, mut rects_4100) = build_inverted_l(4_100);
     for mode in [
         LayerSections::CurrentDensity(1.0),
         LayerSections::KeepAllDiagonals,
     ] {
         let mut budget = DiagonalBudget::default();
-        let raw = meshed_raw(
+        let raw = meshed_raw_for_test(
             &rects_4100,
             100.0,
             3.0,
             &[],
-            &mut LazyRectTree::empty(),
+            &[],
+            &[],
             MOST_CELLS,
             mode,
             &mut budget,
@@ -363,17 +374,18 @@ fn sparse_inverted_l_rail_does_not_exhaust_diagonal_budget() {
     }
 
     rects_4100.push(rect(v + 50, -50, v + 150, 50));
-    for (mode, expect_pruned_count) in [
-        (LayerSections::CurrentDensity(1.0), 1usize),
-        (LayerSections::KeepAllDiagonals, 4_101usize),
+    for mode in [
+        LayerSections::CurrentDensity(1.0),
+        LayerSections::KeepAllDiagonals,
     ] {
         let mut budget = DiagonalBudget::default();
-        let raw = meshed_raw(
+        let raw = meshed_raw_for_test(
             &rects_4100,
             100.0,
             3.0,
             &[],
-            &mut LazyRectTree::empty(),
+            &[],
+            &[],
             MOST_CELLS,
             mode,
             &mut budget,
@@ -384,11 +396,7 @@ fn sparse_inverted_l_rail_does_not_exhaust_diagonal_budget() {
             .iter()
             .map(|d| (d.x0, d.y0, d.x1, d.y1, d.rising))
             .collect();
-        assert_eq!(
-            spans.len(),
-            expect_pruned_count,
-            "n=4100 + pad mode {mode:?}"
-        );
+        assert_eq!(spans.len(), 4_101, "n=4100 + pad mode {mode:?}");
         assert!(
             spans.contains(&(v + 50, 0, v + 100, 50, true)),
             "missing real rising diagonal on n=4100 + pad mode {mode:?}"
@@ -402,9 +410,9 @@ fn sparse_inverted_l_rail_does_not_exhaust_diagonal_budget() {
 }
 
 /// Exhaustive equivalence check: the horizontal trapezoidal visibility funnel
-/// (including degree-1 convex-hull chain compression) must emit the exact same
-/// visible diagonal set as brute-force `visible_falling`/`visible_rising` on
-/// all 65,536 `4 x 4` occupancy patterns plus multi-row corridors and holes.
+/// (including degree-1 convex-hull chain compression) emits the exact same
+/// visible diagonal set as brute-force visibility on all 65,536 `4 x 4`
+/// occupancy patterns plus multi-row corridors and holes.
 #[test]
 fn trapezoid_funnel_matches_brute_force_on_all_4x4_grids_and_holes() {
     for mask in 0u32..65_536 {
@@ -421,12 +429,13 @@ fn trapezoid_funnel_matches_brute_force_on_all_4x4_grids_and_holes() {
         }
         let expected = brute_force_visible_diagonals(&rects, 1000.0, 100.0);
         let mut budget = DiagonalBudget::default();
-        let raw = meshed_raw(
+        let raw = meshed_raw_for_test(
             &rects,
             1000.0,
             100.0,
             &[],
-            &mut LazyRectTree::empty(),
+            &[],
+            &[],
             MOST_CELLS,
             LayerSections::KeepAllDiagonals,
             &mut budget,
@@ -441,9 +450,6 @@ fn trapezoid_funnel_matches_brute_force_on_all_4x4_grids_and_holes() {
         assert_eq!(actual, expected, "mismatch on 4x4 mask {mask:#06x}");
     }
 
-    // Multi-bend corridor + holes + non-uniform spacings exercising convex-hull
-    // chain compression (`chain_portals.len() >= 4`) in both rising and falling
-    // directions.
     let xs_step = [0i64, 70, 210, 290, 500, 620, 900, 1100];
     let ys_step = [0i64, 90, 170, 340, 410, 600, 770, 950];
     let mut seed = 0x1234_5678_9abc_def0u64;
@@ -453,9 +459,9 @@ fn trapezoid_funnel_matches_brute_force_on_all_4x4_grids_and_holes() {
             for b in 0..ys_step.len() - 1 {
                 seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
                 let occupied = if trial < 64 {
-                    (seed >> 62) != 0 // ~75% dense -> lots of holes
+                    (seed >> 62) != 0
                 } else {
-                    (seed >> 63) != 0 // ~50% dense -> long corridors & bends
+                    (seed >> 63) != 0
                 };
                 if occupied {
                     rects.push(rect(xs_step[a], ys_step[b], xs_step[a + 1], ys_step[b + 1]));
@@ -467,12 +473,13 @@ fn trapezoid_funnel_matches_brute_force_on_all_4x4_grids_and_holes() {
         }
         let expected = brute_force_visible_diagonals(&rects, 10_000.0, 100.0);
         let mut budget = DiagonalBudget::default();
-        let raw = meshed_raw(
+        let raw = meshed_raw_for_test(
             &rects,
             10_000.0,
             100.0,
             &[],
-            &mut LazyRectTree::empty(),
+            &[],
+            &[],
             MOST_CELLS,
             LayerSections::KeepAllDiagonals,
             &mut budget,
@@ -488,15 +495,10 @@ fn trapezoid_funnel_matches_brute_force_on_all_4x4_grids_and_holes() {
     }
 }
 
-/// Round-9 Finding 1 regression: a sparse corridor with thousands of eligible
-/// sources and zero visible diagonals (both when a downstream portal makes all
-/// targets geometrically unreachable and when targets lie strictly right of the
-/// bottleneck while interior bars also carry left-side targets) must finish well
-/// within the step budget.
+/// Sparse corridors with thousands of eligible sources and zero visible
+/// diagonals finish well within the diagonal step budget.
 #[test]
 fn sparse_corridor_with_sources_and_bottleneck_does_not_exhaust_budget() {
-    // 1. Exact 9,000-step corridor with a rising target at x = 100 behind
-    // a portal x in [200, 300].
     let mut corridor = Vec::with_capacity(18_003);
     for k in 0..9_000i64 {
         corridor.push(rect(0, 200 * k, 300, 200 * k + 100));
@@ -512,12 +514,13 @@ fn sparse_corridor_with_sources_and_bottleneck_does_not_exhaust_budget() {
         LayerSections::KeepAllDiagonals,
     ] {
         let mut budget = DiagonalBudget::default();
-        let raw = meshed_raw(
+        let raw = meshed_raw_for_test(
             &corridor,
             100.0,
             3.0,
             &[],
-            &mut LazyRectTree::empty(),
+            &[],
+            &[],
             MOST_CELLS,
             mode,
             &mut budget,
@@ -531,11 +534,6 @@ fn sparse_corridor_with_sources_and_bottleneck_does_not_exhaust_budget() {
         );
     }
 
-    // 2. Adversarial CorridorTree test: 4,000 corridor bars where every bar
-    // carries a left-side NE-out target at x = -200, every step carries a
-    // SW-out source at x = 0, and a target at x = 291 sits above a flush
-    // [290, 300] chimney so `e.a0 < max_target_a` (290 < 291) passes on every
-    // portal, yet zero of the 4,000 sources at x = 0 can see (291, top + 10_200).
     let build_stubbed = |steps: i64| -> Vec<Rect> {
         let mut rects = Vec::with_capacity((steps as usize) * 3 + 4);
         for k in 0..steps {
@@ -550,16 +548,16 @@ fn sparse_corridor_with_sources_and_bottleneck_does_not_exhaust_budget() {
         rects.push(rect(200, top + 10_200, 291, top + 10_300));
         rects
     };
-    // Exact parity against brute-force visibility on a small instance.
     let small_stubbed = build_stubbed(10);
     let expected_small = brute_force_visible_diagonals(&small_stubbed, 100_000.0, 100.0);
     let mut small_budget = DiagonalBudget::default();
-    let small_raw = meshed_raw(
+    let small_raw = meshed_raw_for_test(
         &small_stubbed,
         100_000.0,
         100.0,
         &[],
-        &mut LazyRectTree::empty(),
+        &[],
+        &[],
         MOST_CELLS,
         LayerSections::KeepAllDiagonals,
         &mut small_budget,
@@ -573,17 +571,15 @@ fn sparse_corridor_with_sources_and_bottleneck_does_not_exhaust_budget() {
     actual_small.sort_unstable();
     assert_eq!(actual_small, expected_small);
 
-    // Large 4,000-step instance: all 4,001 rising sources enter CorridorTree,
-    // only `(290, top + 10_100) -> (291, top + 10_200)` is visible, and >75%
-    // of the step budget remains.
     let big_stubbed = build_stubbed(4_000);
     let mut big_budget = DiagonalBudget::default();
-    let big_raw = meshed_raw(
+    let big_raw = meshed_raw_for_test(
         &big_stubbed,
         100_000.0,
         100.0,
         &[],
-        &mut LazyRectTree::empty(),
+        &[],
+        &[],
         MOST_CELLS,
         LayerSections::KeepAllDiagonals,
         &mut big_budget,
@@ -604,10 +600,9 @@ fn sparse_corridor_with_sources_and_bottleneck_does_not_exhaust_budget() {
     );
 }
 
-/// Round-10 Finding 1 regression (left side): corridors with thousands of
-/// sources feeding into hundreds of successive shadowed left-side blockers must
-/// prune in polylog steps via `ShadowEnvelope` while staying exact against
-/// brute-force visibility.
+/// Corridors with thousands of sources feeding into hundreds of successive
+/// shadowed left-side blockers prune in polylog steps via `ShadowEnvelope`
+/// while staying exact against brute-force visibility.
 #[test]
 fn left_shadowed_blocker_corridor_prunes_in_polylog_steps() {
     let build_left_shadowed = |n: i64, m: i64, unshadow_idx: Option<i64>| -> Vec<Rect> {
@@ -624,9 +619,6 @@ fn left_shadowed_blocker_corridor_prunes_in_polylog_steps() {
             let v = y + (3 * y + l - 1) / l;
             rects.push(rect(l, y, right, v));
             if unshadow_idx == Some(k) {
-                // Push the target strictly past the tangent ray from `(l, y)`
-                // (which crosses `v` near `l + 3`) while staying strictly
-                // inside `right = 16 * m + 8`.
                 let t_x = l + 8;
                 rects.push(rect(l, v, t_x, v + 1));
                 rects.push(rect(t_x + 1, v, right, v + 2));
@@ -640,7 +632,6 @@ fn left_shadowed_blocker_corridor_prunes_in_polylog_steps() {
         rects
     };
 
-    // Exact oracle agreement on both fully-shadowed and 1-unshadowed small corridors.
     for unshadow in [None, Some(4)] {
         let small = build_left_shadowed(12, 8, unshadow);
         let expected = brute_force_visible_diagonals(&small, 1e12, f64::INFINITY);
@@ -653,12 +644,13 @@ fn left_shadowed_blocker_corridor_prunes_in_polylog_steps() {
             );
         }
         let mut budget = DiagonalBudget::default();
-        let raw = meshed_raw(
+        let raw = meshed_raw_for_test(
             &small,
             1e12,
             f64::INFINITY,
             &[],
-            &mut LazyRectTree::empty(),
+            &[],
+            &[],
             MOST_CELLS,
             LayerSections::KeepAllDiagonals,
             &mut budget,
@@ -672,21 +664,19 @@ fn left_shadowed_blocker_corridor_prunes_in_polylog_steps() {
         assert_eq!(got, expected, "oracle mismatch for unshadow={unshadow:?}");
     }
 
-    // Large Round-10 repro: 15,000 sources x 400 successive shadowed left
-    // blockers. Without `ShadowEnvelope` this spent 85.4M steps and exhausted
-    // `MOST_DIAGONAL_STEPS`; with `ShadowEnvelope` it finishes with >75% left.
     let large_left = build_left_shadowed(15_000, 400, None);
     for mode in [
         LayerSections::CurrentDensity(1.0),
         LayerSections::KeepAllDiagonals,
     ] {
         let mut budget = DiagonalBudget::default();
-        let raw = meshed_raw(
+        let raw = meshed_raw_for_test(
             &large_left,
             1e12,
             f64::INFINITY,
             &[],
-            &mut LazyRectTree::empty(),
+            &[],
+            &[],
             MOST_CELLS,
             mode,
             &mut budget,
@@ -701,9 +691,8 @@ fn left_shadowed_blocker_corridor_prunes_in_polylog_steps() {
     }
 }
 
-/// Round-10 Finding 1 regression (right side): symmetric right-target
-/// shadowed-blocker corridor exercises `right_wall_hull`, `own_right_shadow`,
-/// and `parent_right_shadow`.
+/// Symmetric right-target shadowed-blocker corridor exercises `right_wall_hull`,
+/// `own_right_shadow`, and `parent_right_shadow`.
 #[test]
 fn right_shadowed_blocker_corridor_prunes_in_polylog_steps() {
     let build_right_shadowed = |n: i64, m: i64, unshadow_idx: Option<i64>| -> Vec<Rect> {
@@ -721,12 +710,8 @@ fn right_shadowed_blocker_corridor_prunes_in_polylog_steps() {
             let y_next = y + (12 * y) / r;
             rects.push(rect(0, y, r, v));
             if unshadow_idx == Some(k) {
-                // Step inward by 1 at `v` to create a visible right `NE-out`
-                // target at `(r - 1, v)` clearing `(r, v)` and all earlier walls.
                 rects.push(rect(0, v, r - 1, v + 2));
             } else {
-                // Place the `NE-out` target at `(r + 4, v + 1)`: clears earlier
-                // `ray(r_{k-1}, v_{k-1})` yet is strictly shadowed by `(r, v)`.
                 rects.push(rect(0, v, r + 5, v + 1));
                 rects.push(rect(0, v + 1, r + 4, v + 2));
             }
@@ -745,12 +730,13 @@ fn right_shadowed_blocker_corridor_prunes_in_polylog_steps() {
             assert!(!expected.is_empty(), "expected unshadowed right diagonals");
         }
         let mut budget = DiagonalBudget::default();
-        let raw = meshed_raw(
+        let raw = meshed_raw_for_test(
             &small_r,
             1e12,
             f64::INFINITY,
             &[],
-            &mut LazyRectTree::empty(),
+            &[],
+            &[],
             MOST_CELLS,
             LayerSections::KeepAllDiagonals,
             &mut budget,
@@ -769,12 +755,13 @@ fn right_shadowed_blocker_corridor_prunes_in_polylog_steps() {
 
     let large_right = build_right_shadowed(8_000, 250, None);
     let mut right_budget = DiagonalBudget::default();
-    let raw_right = meshed_raw(
+    let raw_right = meshed_raw_for_test(
         &large_right,
         1e12,
         f64::INFINITY,
         &[],
-        &mut LazyRectTree::empty(),
+        &[],
+        &[],
         MOST_CELLS,
         LayerSections::KeepAllDiagonals,
         &mut right_budget,
@@ -788,9 +775,9 @@ fn right_shadowed_blocker_corridor_prunes_in_polylog_steps() {
     );
 }
 
-/// Round-10 Finding 1 regression (Case-A/Case-B nested trap): each block pairs
-/// a locally-unshadowed low-ray target (defeated only by an earlier subtree's
-/// `parent_left_shadow`) with a rising left wall and shadowed high-ray target.
+/// Nested trap pairing a locally-unshadowed low-ray target (defeated only by an
+/// earlier subtree's `parent_left_shadow`) with a rising left wall and shadowed
+/// high-ray target prunes in polylog steps.
 #[test]
 fn nested_case_a_b_blocker_trap_prunes_in_polylog_steps() {
     let build_nested_trap = |n: i64, m: i64| -> Vec<Rect> {
@@ -802,18 +789,15 @@ fn nested_case_a_b_blocker_trap_prunes_in_polylog_steps() {
         let right = 16 * m + 64;
         let mut y = 2_000_000_000i64;
         rects.push(rect(0, 2 * n, right, y));
-        // Initial portal raising `min_ray` above the low-ray junk targets.
         let l_init = 4 * m;
         rects.push(rect(l_init, y, right, y + 10));
         rects.push(rect(0, y + 10, right, y + 11));
         y += 11;
         for k in 0..m {
-            // Locally-unshadowed low-ray target at `x = 2` (clears `l = 0`, fails `l_init`).
             rects.push(rect(0, y, 2, y + 1));
             rects.push(rect(3, y, right, y + 2));
             rects.push(rect(0, y + 2, right, y + 3));
             y += 3;
-            // Rising blocker `l` shadowing a high-ray target at `l + 1`.
             let l = 8 * m + 8 * k;
             let v = y + (3 * y + l - 1) / l;
             rects.push(rect(l, y, right, v));
@@ -829,12 +813,13 @@ fn nested_case_a_b_blocker_trap_prunes_in_polylog_steps() {
     let expected_trap = brute_force_visible_diagonals(&small_trap, 1e12, f64::INFINITY);
     assert!(expected_trap.is_empty());
     let mut small_trap_budget = DiagonalBudget::default();
-    let raw_small_trap = meshed_raw(
+    let raw_small_trap = meshed_raw_for_test(
         &small_trap,
         1e12,
         f64::INFINITY,
         &[],
-        &mut LazyRectTree::empty(),
+        &[],
+        &[],
         MOST_CELLS,
         LayerSections::KeepAllDiagonals,
         &mut small_trap_budget,
@@ -844,21 +829,22 @@ fn nested_case_a_b_blocker_trap_prunes_in_polylog_steps() {
 
     let large_trap = build_nested_trap(6_000, 200);
     let mut trap_budget = DiagonalBudget::default();
-    let raw_trap = meshed_raw(
+    let raw_trap = meshed_raw_for_test(
         &large_trap,
         1e12,
         f64::INFINITY,
         &[],
-        &mut LazyRectTree::empty(),
+        &[],
+        &[],
         MOST_CELLS,
         LayerSections::KeepAllDiagonals,
         &mut trap_budget,
     )
-    .expect("large nested Case-A/B trap");
+    .expect("large nested trap");
     assert!(raw_trap.diagonals.is_empty());
     assert!(
         trap_budget.steps_left > MOST_DIAGONAL_STEPS * 3 / 4,
-        "nested Case-A/B trap spent too many steps: {} left",
+        "nested trap spent too many steps: {} left",
         trap_budget.steps_left
     );
 }

@@ -7,8 +7,6 @@
 
 use std::cmp::Ordering;
 
-use geometry::Rect;
-
 use crate::Raised;
 
 /// Fixed-width unsigned 384-bit integer (little-endian limbs), sufficient for
@@ -464,21 +462,4 @@ pub(crate) fn next_up_pos(x: f64) -> f64 {
         return f64::from_bits(1);
     }
     f64::from_bits(x.to_bits() + 1)
-}
-
-/// Whether `v` converts losslessly to IEEE-754 `f64` (true for every `i64`
-/// with `|v| <= 2^53`).
-pub(crate) fn is_exact_f64(v: i64) -> bool {
-    (v as f64) as i128 == i128::from(v)
-}
-
-/// Whether `r` reaches coordinates at or past `2^53` nm where `f64` ULP exceeds
-/// 1 nm and interior seams, buried shapes, or fallback step sizes can collapse
-/// distinct nanometre grid lines onto one float.
-pub(crate) fn near_f64_limit(r: &Rect) -> bool {
-    const LIMIT: u64 = 1u64 << 53;
-    r.x0.unsigned_abs() >= LIMIT
-        || r.x1.unsigned_abs() >= LIMIT
-        || r.y0.unsigned_abs() >= LIMIT
-        || r.y1.unsigned_abs() >= LIMIT
 }

@@ -1,0 +1,1417 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Final-root electrical graph (`RootGraph`), budgeted orthogonal cross-section
+//! extraction (natural collinear edge-to-edge runs + critical-coordinate
+//! coboundary completion with whole-section `{C_L, C_H}` reflection symmetry
+//! and exact `±∂_G(R)` collapse), witness-family retention for diagonal
+//! pruning, and consistent fixed-offset `poly` sampling with an explicit
+//! zero-flux Neumann boundary stencil on `∂U`.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use super::clip::FaceGeom;
+use super::coords::{CoordSpace, ExactCoord, LineKey, exact_midpoint_side_of_axis};
+use super::pruning::{MAX_PRUNE_FACES, MAX_PRUNE_INDEX_FACES, MAX_PRUNED_DIAGONALS};
+use super::quadtree::PieceFeatures;
+use super::{Axis, Mesh, Run, Span, SpecialNode};
+use crate::Raised;
+
+/// Maximum orthogonal chord inspection and deformation steps per net.
+pub const MOST_ORTHO_STEPS: usize = 1 << 26;
+
+/// Maximum emitted orthogonal section-face incidence entries per net.
+pub const MOST_SECTION_FACES: usize = 1 << 24;
+
+/// Explicit work and storage budget for post-cut orthogonal cross-section
+/// extraction and coboundary completion.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct OrthoBudget {
+    pub(crate) steps_left: usize,
+    pub(crate) faces_left: usize,
+}
+
+impl Default for OrthoBudget {
+    fn default() -> Self {
+        Self {
+            steps_left: MOST_ORTHO_STEPS,
+            faces_left: MOST_SECTION_FACES,
+        }
+    }
+}
+
+impl OrthoBudget {
+    pub(crate) fn take_steps(&mut self, count: usize) -> Result<(), Raised> {
+        if count > self.steps_left {
+            return Err(Raised::Memory(format!(
+                "more than {MOST_ORTHO_STEPS} steps extracting orthogonal cross-sections \
+                 (needed {count}, {} remaining)",
+                self.steps_left
+            )));
+        }
+        self.steps_left -= count;
+        Ok(())
+    }
+
+    pub(crate) fn take_faces(&mut self, count: usize) -> Result<(), Raised> {
+        if count > self.faces_left {
+            return Err(Raised::Memory(format!(
+                "more than {MOST_SECTION_FACES} orthogonal cross-section face entries \
+                 (needed {count}, {} remaining)",
+                self.faces_left
+            )));
+        }
+        self.faces_left -= count;
+        Ok(())
+    }
+}
+
+/// Piece-local view of the final electrical root graph `G` after cuts,
+/// compact footprints, `Face` contacts, and pins have merged cells into roots.
+pub(crate) struct RootGraph {
+    pub(crate) num_roots: usize,
+    pub(crate) cell_root: Vec<usize>,
+    pub(crate) root_to_global: Vec<usize>,
+    pub(crate) global_to_local: HashMap<usize, usize>,
+    /// True iff root has any cut, pin, or `Face` contact injection.
+    pub(crate) sourced: Vec<bool>,
+    /// True iff root has a cut or pin (excluding bare `Face`-only roots).
+    pub(crate) is_cut_or_pin: Vec<bool>,
+    cell_face_off: Vec<usize>,
+    cell_face_ids: Vec<usize>,
+    root_adj_off: Vec<usize>,
+    /// Incident unshorted edges `(face_idx, neighbor_local_root, sign)` where
+    /// `sign = +1` when `face.a` is in this root and `-1` when `face.b` is.
+    root_adj_edges: Vec<(usize, usize, i8)>,
+}
+
+impl RootGraph {
+    pub(crate) fn build(
+        mesh: &Mesh,
+        first: usize,
+        root_of: &mut impl FnMut(usize) -> usize,
+        cut_roots: &HashSet<usize>,
+        pins_by_root: &HashMap<usize, Vec<(i128, i128)>>,
+        face_roots: &HashSet<usize>,
+    ) -> Self {
+        let n_cells = mesh.cells.len();
+        let mut cell_root = Vec::with_capacity(n_cells);
+        let mut root_to_global = Vec::new();
+        let mut global_to_local: HashMap<usize, usize> = HashMap::new();
+        let mut sourced = Vec::new();
+        let mut is_cut_or_pin = Vec::new();
+
+        for c in 0..n_cells {
+            let g = root_of(first + c);
+            let local = *global_to_local.entry(g).or_insert_with(|| {
+                let id = root_to_global.len();
+                root_to_global.push(g);
+                let cp = cut_roots.contains(&g) || pins_by_root.contains_key(&g);
+                is_cut_or_pin.push(cp);
+                sourced.push(cp || face_roots.contains(&g));
+                id
+            });
+            cell_root.push(local);
+        }
+        let num_roots = root_to_global.len();
+
+        let mut cell_deg = vec![0usize; n_cells];
+        let mut root_deg = vec![0usize; num_roots];
+        for (f, (&a, &b)) in mesh.a.iter().zip(&mesh.b).enumerate() {
+            let _ = f;
+            cell_deg[a] += 1;
+            cell_deg[b] += 1;
+            let ra = cell_root[a];
+            let rb = cell_root[b];
+            if ra != rb {
+                root_deg[ra] += 1;
+                root_deg[rb] += 1;
+            }
+        }
+
+        let mut cell_face_off = vec![0usize; n_cells + 1];
+        for c in 0..n_cells {
+            cell_face_off[c + 1] = cell_face_off[c] + cell_deg[c];
+        }
+        let mut cell_cursor = cell_face_off[..n_cells].to_vec();
+        let mut cell_face_ids = vec![0usize; cell_face_off[n_cells]];
+
+        let mut root_adj_off = vec![0usize; num_roots + 1];
+        for u in 0..num_roots {
+            root_adj_off[u + 1] = root_adj_off[u] + root_deg[u];
+        }
+        let mut root_cursor = root_adj_off[..num_roots].to_vec();
+        let mut root_adj_edges = vec![(0usize, 0usize, 0i8); root_adj_off[num_roots]];
+
+        for (f, (&a, &b)) in mesh.a.iter().zip(&mesh.b).enumerate() {
+            cell_face_ids[cell_cursor[a]] = f;
+            cell_cursor[a] += 1;
+            cell_face_ids[cell_cursor[b]] = f;
+            cell_cursor[b] += 1;
+            let ra = cell_root[a];
+            let rb = cell_root[b];
+            if ra != rb {
+                root_adj_edges[root_cursor[ra]] = (f, rb, 1);
+                root_cursor[ra] += 1;
+                root_adj_edges[root_cursor[rb]] = (f, ra, -1);
+                root_cursor[rb] += 1;
+            }
+        }
+
+        Self {
+            num_roots,
+            cell_root,
+            root_to_global,
+            global_to_local,
+            sourced,
+            is_cut_or_pin,
+            cell_face_off,
+            cell_face_ids,
+            root_adj_off,
+            root_adj_edges,
+        }
+    }
+
+    pub(crate) fn cell_faces(&self, cell: usize) -> &[usize] {
+        &self.cell_face_ids[self.cell_face_off[cell]..self.cell_face_off[cell + 1]]
+    }
+
+    pub(crate) fn root_edges(&self, u: usize) -> &[(usize, usize, i8)] {
+        &self.root_adj_edges[self.root_adj_off[u]..self.root_adj_off[u + 1]]
+    }
+
+    pub(crate) fn root_degree(&self, u: usize) -> usize {
+        self.root_adj_off[u + 1] - self.root_adj_off[u]
+    }
+
+    /// Exact verification that `faces_h - faces_l == +∂_G(R)` or `-∂_G(R)`
+    /// with zero leftover edges, where every root in `R` is strictly
+    /// source-free.
+    pub(crate) fn equals_pm_coboundary(
+        &self,
+        reassigned: &[usize],
+        faces_h: &[(usize, i8)],
+        faces_l: &[(usize, i8)],
+    ) -> bool {
+        if reassigned.is_empty() {
+            return false;
+        }
+        let mut r_set = HashSet::with_capacity(reassigned.len());
+        for &u in reassigned {
+            if self.sourced[u] {
+                return false;
+            }
+            r_set.insert(u);
+        }
+        let mut diff: HashMap<usize, i16> = HashMap::with_capacity(faces_h.len() + faces_l.len());
+        for &(f, s) in faces_h {
+            *diff.entry(f).or_insert(0) += i16::from(s);
+        }
+        for &(f, s) in faces_l {
+            *diff.entry(f).or_insert(0) -= i16::from(s);
+        }
+        diff.retain(|_, v| *v != 0);
+        if diff.values().any(|&v| v != 1 && v != -1) {
+            return false;
+        }
+        let mut coboundary: HashMap<usize, i8> = HashMap::new();
+        for &u in &r_set {
+            for &(f, nb, s) in self.root_edges(u) {
+                if !r_set.contains(&nb) {
+                    coboundary.insert(f, s);
+                }
+            }
+        }
+        if diff.len() != coboundary.len() {
+            return false;
+        }
+        let matches_sign = |flip: i16| -> bool {
+            coboundary
+                .iter()
+                .all(|(&f, &s)| diff.get(&f).copied() == Some(i16::from(s) * flip))
+        };
+        matches_sign(1) || matches_sign(-1)
+    }
+}
+
+/// Normalized `(low, high)` end-weight maps for a `poly` cross-section.
+pub(crate) type PolyEnds = (Vec<(i64, f64)>, Vec<(i64, f64)>);
+
+/// Emitted orthogonal section with optional `poly` fixed-offset `SectionEnds`.
+pub(crate) struct BuiltOrthoSection {
+    pub(crate) run: Run,
+    pub(crate) ends: Option<PolyEnds>,
+}
+
+/// Eligible witness family retained for post-cut diagonal pruning (stores both
+/// KCL-equivalent face sets `{C_L, C_H}` whenever a pair collapsed).
+pub(crate) struct AxisWitnessFamily {
+    pub(crate) length: f64,
+    pub(crate) variants: Vec<Vec<(usize, i8)>>,
+}
+
+/// Axis straddle metadata for an emitted full-chord root-clean `Span::Axis`
+/// section at `at` over `[lo_int, hi_int]`, recorded only when every cell
+/// straddling `at` is single-cell and strictly source-free.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct CleanChordMeta {
+    /// Axis extent `[lo, hi]` of all straddling cells (`(at, at)` when
+    /// strictly collinear).
+    pub(crate) body: (LineKey, LineKey),
+    /// Axis extent `[lo, hi]` of straddling cells reaching `lo_int`.
+    pub(crate) at_lo: (LineKey, LineKey),
+    /// Axis extent `[lo, hi]` of straddling cells reaching `hi_int`.
+    pub(crate) at_hi: (LineKey, LineKey),
+}
+
+impl CleanChordMeta {
+    pub(crate) fn collinear(at: LineKey) -> Self {
+        Self {
+            body: (at, at),
+            at_lo: (at, at),
+            at_hi: (at, at),
+        }
+    }
+}
+
+/// Complete output of orthogonal cross-section extraction for one piece.
+pub(crate) struct ExtractedOrtho {
+    pub(crate) sections: Vec<BuiltOrthoSection>,
+    pub(crate) witnesses: Vec<AxisWitnessFamily>,
+    pub(crate) witness_overflow: bool,
+    /// Emitted full-chord root-clean `Axis::X` sections `(at, lo_int, hi_int)`
+    /// whose straddling cells (if any) are single-cell and strictly source-free.
+    pub(crate) full_clean_x: HashMap<(LineKey, i128, i128), CleanChordMeta>,
+    /// Emitted full-chord root-clean `Axis::Y` sections `(at, lo_int, hi_int)`.
+    pub(crate) full_clean_y: HashMap<(LineKey, i128, i128), CleanChordMeta>,
+}
+
+pub(crate) fn line_key_from_local_int(v: i128, along_x: bool, space: &CoordSpace) -> LineKey {
+    if space.scale_shift.is_some() {
+        LineKey::Exact(ExactCoord::from_int(v))
+    } else {
+        LineKey::from_f64(space.local_int_to_centered_f64(v, along_x))
+    }
+}
+
+pub(crate) fn interior_chords_at(
+    at: LineKey,
+    axis: Axis,
+    space: &CoordSpace,
+    features: &PieceFeatures,
+) -> Vec<(i128, i128)> {
+    match (axis, at) {
+        (Axis::X, LineKey::Exact(c)) => features.h_bvh.interior_chords_at_x_exact(c),
+        (Axis::Y, LineKey::Exact(c)) => features.v_bvh.interior_chords_at_y_exact(c),
+        (Axis::X, LineKey::Float(bits)) => features
+            .h_bvh
+            .interior_chords_at_x_f64(f64::from_bits(bits), space),
+        (Axis::Y, LineKey::Float(bits)) => features
+            .v_bvh
+            .interior_chords_at_y_f64(f64::from_bits(bits), space),
+    }
+}
+
+fn is_root_clean(mesh: &Mesh, graph: &RootGraph, faces: &[(usize, i8)]) -> bool {
+    if faces.is_empty() {
+        return false;
+    }
+    let mut low = HashSet::with_capacity(faces.len());
+    for &(f, sign) in faces {
+        let ra = graph.cell_root[mesh.a[f]];
+        let rb = graph.cell_root[mesh.b[f]];
+        if ra == rb {
+            return false;
+        }
+        let low_r = if sign > 0 { ra } else { rb };
+        low.insert(low_r);
+    }
+    for &(f, sign) in faces {
+        let ra = graph.cell_root[mesh.a[f]];
+        let rb = graph.cell_root[mesh.b[f]];
+        let high_r = if sign > 0 { rb } else { ra };
+        if low.contains(&high_r) {
+            return false;
+        }
+    }
+    true
+}
+
+fn natural_chain_covering(
+    line_faces: &[usize],
+    face_geom: &[FaceGeom],
+    lo_key: LineKey,
+    hi_key: LineKey,
+) -> Option<Vec<(usize, i8)>> {
+    let start = line_faces.partition_point(|&f| face_geom[f].lo < lo_key);
+    if start >= line_faces.len() || face_geom[line_faces[start]].lo != lo_key {
+        return None;
+    }
+    let mut cursor = lo_key;
+    let mut out = Vec::new();
+    for &f in &line_faces[start..] {
+        let g = face_geom[f];
+        if g.lo != cursor {
+            return None;
+        }
+        out.push((f, 1));
+        cursor = g.hi;
+        if cursor == hi_key {
+            return Some(out);
+        }
+        if cursor > hi_key {
+            return None;
+        }
+    }
+    None
+}
+
+fn spec_side_of_axis(spec: &SpecialNode, at: LineKey, axis: Axis, space: &CoordSpace) -> i8 {
+    let along_x = axis == Axis::X;
+    if let (Some(ex), LineKey::Exact(c)) = (spec.exact_box, at) {
+        let (lo, hi) = if along_x {
+            (ex[0], ex[2])
+        } else {
+            (ex[1], ex[3])
+        };
+        exact_midpoint_side_of_axis(lo, hi, c)
+    } else {
+        let (lo, hi) = if along_x {
+            (spec.local_box[0], spec.local_box[2])
+        } else {
+            (spec.local_box[1], spec.local_box[3])
+        };
+        let at_f = match at {
+            LineKey::Float(bits) => f64::from_bits(bits),
+            LineKey::Exact(c) => {
+                let _ = space;
+                c.to_local_f64()
+            }
+        };
+        let diff = (lo - at_f) + (hi - at_f);
+        if diff < 0.0 {
+            -1
+        } else if diff > 0.0 {
+            1
+        } else {
+            0
+        }
+    }
+}
+
+fn spec_stays_in_strip(
+    spec: &SpecialNode,
+    lo_int: i128,
+    hi_int: i128,
+    axis: Axis,
+    space: &CoordSpace,
+) -> bool {
+    let trans_is_x = axis == Axis::Y;
+    if let Some(ex) = spec.exact_box {
+        let (t0, t1) = if trans_is_x {
+            (ex[0], ex[2])
+        } else {
+            (ex[1], ex[3])
+        };
+        t0 >= ExactCoord::from_int(lo_int) && t1 <= ExactCoord::from_int(hi_int)
+    } else {
+        let (t0, t1) = if trans_is_x {
+            (spec.local_box[0], spec.local_box[2])
+        } else {
+            (spec.local_box[1], spec.local_box[3])
+        };
+        let lo_f = space.local_int_to_centered_f64(lo_int, trans_is_x);
+        let hi_f = space.local_int_to_centered_f64(hi_int, trans_is_x);
+        t0 >= lo_f && t1 <= hi_f
+    }
+}
+
+fn spec_pin_blocks_axis(spec: &SpecialNode, at: LineKey, axis: Axis, space: &CoordSpace) -> bool {
+    if spec.pins.is_empty() {
+        return false;
+    }
+    let along_x = axis == Axis::X;
+    let orig = if along_x {
+        space.origin.0
+    } else {
+        space.origin.1
+    };
+    let (mut has_low, mut has_high) = (false, false);
+    for &(wx2, wy2) in &spec.pins {
+        let d2 = if along_x { wx2 } else { wy2 } - 2 * i128::from(orig);
+        let side = match at {
+            LineKey::Exact(c) => {
+                let lhs =
+                    crate::exact::S384::from_i128(d2).mul(crate::exact::S384::from_i128(c.den));
+                let rhs = crate::exact::S384::from_i128(c.num).mul(crate::exact::S384::from_u64(2));
+                lhs.cmp(&rhs)
+            }
+            LineKey::Float(bits) => {
+                let span = if along_x { space.width } else { space.height };
+                let p_f = (d2 - span) as f64 * 0.5;
+                p_f.total_cmp(&f64::from_bits(bits))
+            }
+        };
+        match side {
+            std::cmp::Ordering::Less => has_low = true,
+            std::cmp::Ordering::Greater => has_high = true,
+            std::cmp::Ordering::Equal => return true,
+        }
+        if has_low && has_high {
+            return true;
+        }
+    }
+    false
+}
+
+struct ChordVariant {
+    root_side: HashMap<usize, i8>,
+    faces: Vec<(usize, i8)>,
+    clean_meta: Option<CleanChordMeta>,
+}
+
+fn cell_axis_bounds(mesh: &Mesh, cell: usize, along_x: bool) -> (LineKey, LineKey) {
+    if let Some(eb) = mesh.local_cells[cell].exact_bounds(&mesh.space) {
+        if along_x {
+            (LineKey::Exact(eb[0]), LineKey::Exact(eb[2]))
+        } else {
+            (LineKey::Exact(eb[1]), LineKey::Exact(eb[3]))
+        }
+    } else {
+        let b = mesh.local_cells[cell].local_f64_box(&mesh.space);
+        if along_x {
+            (LineKey::from_f64(b[0]), LineKey::from_f64(b[2]))
+        } else {
+            (LineKey::from_f64(b[1]), LineKey::from_f64(b[3]))
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_chord_root_masks(
+    mesh: &Mesh,
+    graph: &RootGraph,
+    special_by_local: &HashMap<usize, &SpecialNode>,
+    s_chord: &[usize],
+    at: LineKey,
+    lo_key: LineKey,
+    hi_key: LineKey,
+    along_x: bool,
+) -> (BTreeMap<usize, u8>, Option<CleanChordMeta>) {
+    let mut root_mask: BTreeMap<usize, u8> = BTreeMap::new();
+    let mut meta = CleanChordMeta::collinear(at);
+    let mut all_straddlers_clean = true;
+    for &c in s_chord {
+        let rc = graph.cell_root[c];
+        let (c_lo, c_hi) = cell_axis_bounds(mesh, c, along_x);
+        if c_lo < at && at < c_hi {
+            meta.body.0 = meta.body.0.min(c_lo);
+            meta.body.1 = meta.body.1.max(c_hi);
+            let (t_lo, t_hi) = cell_axis_bounds(mesh, c, !along_x);
+            if t_lo <= lo_key {
+                meta.at_lo.0 = meta.at_lo.0.min(c_lo);
+                meta.at_lo.1 = meta.at_lo.1.max(c_hi);
+            }
+            if t_hi >= hi_key {
+                meta.at_hi.0 = meta.at_hi.0.min(c_lo);
+                meta.at_hi.1 = meta.at_hi.1.max(c_hi);
+            }
+            if graph.sourced[rc] || special_by_local.contains_key(&rc) {
+                all_straddlers_clean = false;
+            }
+        }
+        let side = mesh.local_cells[c].side_of_line_key(at, along_x, &mesh.space);
+        let bit = match side {
+            -1 => 1u8,
+            0 => 2u8,
+            _ => 4u8,
+        };
+        *root_mask.entry(rc).or_insert(0) |= bit;
+    }
+    (root_mask, all_straddlers_clean.then_some(meta))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_chord_variant(
+    mesh: &Mesh,
+    face_geom: &[FaceGeom],
+    graph: &RootGraph,
+    special_by_local: &HashMap<usize, &SpecialNode>,
+    s_chord: &[usize],
+    at: LineKey,
+    lo_int: i128,
+    hi_int: i128,
+    axis: Axis,
+    tie_side: i8,
+    budget: &mut OrthoBudget,
+) -> Result<Option<ChordVariant>, Raised> {
+    let along_x = axis == Axis::X;
+    let lo_key = line_key_from_local_int(lo_int, !along_x, &mesh.space);
+    let hi_key = line_key_from_local_int(hi_int, !along_x, &mesh.space);
+    let (root_mask, clean_meta) = collect_chord_root_masks(
+        mesh,
+        graph,
+        special_by_local,
+        s_chord,
+        at,
+        lo_key,
+        hi_key,
+        along_x,
+    );
+
+    let mut root_side: HashMap<usize, i8> = HashMap::with_capacity(root_mask.len());
+    let mut local_cells: Vec<usize> = Vec::with_capacity(s_chord.len());
+    let mut in_local: HashSet<usize> = HashSet::with_capacity(s_chord.len());
+    for &c in s_chord {
+        if in_local.insert(c) {
+            local_cells.push(c);
+        }
+    }
+
+    for (&u, &mask) in &root_mask {
+        let assigned = match mask {
+            1 => -1,
+            4 => 1,
+            2 => tie_side,
+            _ => {
+                // Never wrap an orthogonal chord around a straddling cut, via
+                // array, or pin root, nor emit a partial chord that omits
+                // current flowing inside the shorted root; flanking `∂B` chords
+                // measure all entering and leaving wire current cleanly.
+                if graph.is_cut_or_pin[u] {
+                    return Ok(None);
+                }
+                let Some(&spec) = special_by_local.get(&u) else {
+                    return Ok(None);
+                };
+                if !spec_stays_in_strip(spec, lo_int, hi_int, axis, &mesh.space)
+                    || spec_pin_blocks_axis(spec, at, axis, &mesh.space)
+                {
+                    return Ok(None);
+                }
+                budget.take_steps(spec.cells.len())?;
+                for &c in &spec.cells {
+                    if in_local.insert(c) {
+                        local_cells.push(c);
+                    }
+                }
+                let s = spec_side_of_axis(spec, at, axis, &mesh.space);
+                if s == 0 { tie_side } else { s }
+            }
+        };
+        root_side.insert(u, assigned);
+    }
+
+    let mut seen_faces: HashSet<usize> = HashSet::new();
+    let mut faces: Vec<(usize, i8)> = Vec::new();
+    for &c in &local_cells {
+        let rc = graph.cell_root[c];
+        let sc = root_side[&rc];
+        let incident = graph.cell_faces(c);
+        budget.take_steps(incident.len().max(1))?;
+        for &f in incident {
+            if seen_faces.contains(&f) {
+                continue;
+            }
+            let fg = face_geom[f];
+            let in_strip = if fg.axis == axis {
+                fg.lo < hi_key && lo_key < fg.hi
+            } else {
+                lo_key <= fg.at && fg.at <= hi_key
+            };
+            if !in_strip {
+                continue;
+            }
+            let other = if mesh.a[f] == c { mesh.b[f] } else { mesh.a[f] };
+            let ro = graph.cell_root[other];
+            if rc == ro {
+                continue;
+            }
+            let so = if let Some(&s) = root_side.get(&ro) {
+                s
+            } else {
+                let s = mesh.local_cells[other].side_of_line_key(at, along_x, &mesh.space);
+                if s == 0 { tie_side } else { s }
+            };
+            if sc != so {
+                seen_faces.insert(f);
+                let sign = if (mesh.a[f] == c) == (sc < so) { 1 } else { -1 };
+                faces.push((f, sign));
+            }
+        }
+    }
+
+    if faces.is_empty() || !is_root_clean(mesh, graph, &faces) {
+        return Ok(None);
+    }
+    faces.sort_unstable_by_key(|&(f, _)| f);
+    Ok(Some(ChordVariant {
+        root_side,
+        faces,
+        clean_meta,
+    }))
+}
+
+/// Samples potential weights along a fixed vertical (`axis == Axis::X`,
+/// coordinate `at_local`, interval `[lo_local, hi_local]`) or horizontal
+/// (`axis == Axis::Y`) line inside `U`, applying exact linear interpolation
+/// across face neighbors (including hanging-node faces) and the exact
+/// first-order zero-flux Neumann stencil (`∂V/∂n = 0`) on `∂U`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn sample_line_weights(
+    mesh: &Mesh,
+    face_geom: &[FaceGeom],
+    graph: &RootGraph,
+    axis: Axis,
+    at_local: f64,
+    lo_local: f64,
+    hi_local: f64,
+    acc: &mut BTreeMap<i64, f64>,
+) -> f64 {
+    if hi_local <= lo_local {
+        return 0.0;
+    }
+    let along_x = axis == Axis::X;
+    let pad = (at_local.abs().max(lo_local.abs()).max(hi_local.abs()) * 1e-11).max(1e-9);
+    let query = if along_x {
+        [
+            at_local - pad,
+            lo_local - pad,
+            at_local + pad,
+            hi_local + pad,
+        ]
+    } else {
+        [
+            lo_local - pad,
+            at_local - pad,
+            hi_local + pad,
+            at_local + pad,
+        ]
+    };
+    let mut cands = Vec::new();
+    mesh.cell_bvh.collect_touching(&query, &mut cands);
+
+    // Keep cells touching `{at_local}` and overlapping `(lo_local, hi_local)`.
+    let mut active: Vec<(usize, [f64; 4])> = Vec::with_capacity(cands.len());
+    let mut breaks: Vec<f64> = vec![lo_local, hi_local];
+    for c in cands {
+        let b = mesh.local_cells[c].local_f64_box(&mesh.space);
+        let (a0, a1, t0, t1) = if along_x {
+            (b[0], b[2], b[1], b[3])
+        } else {
+            (b[1], b[3], b[0], b[2])
+        };
+        if a0 - pad <= at_local && at_local <= a1 + pad && t0 < hi_local && lo_local < t1 {
+            active.push((c, b));
+            let c0 = t0.max(lo_local);
+            let c1 = t1.min(hi_local);
+            if c0 > lo_local && c0 < hi_local {
+                breaks.push(c0);
+            }
+            if c1 > lo_local && c1 < hi_local {
+                breaks.push(c1);
+            }
+        }
+    }
+    breaks.sort_by(f64::total_cmp);
+    breaks.dedup_by(|a, b| (*b - *a).abs() <= pad);
+
+    let mut covered = 0.0f64;
+    for w in breaks.windows(2) {
+        let (ya, yb) = (w[0], w[1]);
+        let dy = yb - ya;
+        if dy <= 0.0 {
+            continue;
+        }
+        let ym = 0.5 * (ya + yb);
+        let mut strict_cell: Option<(usize, [f64; 4])> = None;
+        let mut neg_cell: Option<(usize, [f64; 4])> = None;
+        let mut pos_cell: Option<(usize, [f64; 4])> = None;
+        for &(c, b) in &active {
+            let (a0, a1, t0, t1) = if along_x {
+                (b[0], b[2], b[1], b[3])
+            } else {
+                (b[1], b[3], b[0], b[2])
+            };
+            if !(t0 < ym && ym < t1) {
+                continue;
+            }
+            if a0 + pad < at_local && at_local < a1 - pad {
+                strict_cell = Some((c, b));
+                break;
+            }
+            if (a1 - at_local).abs() <= pad {
+                neg_cell = Some((c, b));
+            }
+            if (a0 - at_local).abs() <= pad {
+                pos_cell = Some((c, b));
+            }
+        }
+
+        if let Some((c, b)) = strict_cell {
+            covered += dy;
+            sample_inside_cell(
+                mesh, face_geom, graph, c, b, axis, at_local, ya, yb, pad, acc,
+            );
+        } else if let (Some((cl, bl)), Some((cr, br))) = (neg_cell, pos_cell) {
+            covered += dy;
+            let (wl, wr) = if along_x {
+                (bl[2] - bl[0], br[2] - br[0])
+            } else {
+                (bl[3] - bl[1], br[3] - br[1])
+            };
+            let denom = wl + wr;
+            let rl = graph.root_to_global[graph.cell_root[cl]] as i64;
+            let rr = graph.root_to_global[graph.cell_root[cr]] as i64;
+            if denom > 0.0 {
+                *acc.entry(rl).or_insert(0.0) += dy * (wr / denom);
+                *acc.entry(rr).or_insert(0.0) += dy * (wl / denom);
+            } else {
+                *acc.entry(rl).or_insert(0.0) += 0.5 * dy;
+                *acc.entry(rr).or_insert(0.0) += 0.5 * dy;
+            }
+        } else if let Some((c, _)) = neg_cell.or(pos_cell) {
+            // `at_local` lies on exterior boundary `∂U`: zero-flux Neumann stencil.
+            covered += dy;
+            let r = graph.root_to_global[graph.cell_root[c]] as i64;
+            *acc.entry(r).or_insert(0.0) += dy;
+        }
+    }
+    covered
+}
+
+#[allow(clippy::too_many_arguments)]
+fn sample_inside_cell(
+    mesh: &Mesh,
+    face_geom: &[FaceGeom],
+    graph: &RootGraph,
+    cell: usize,
+    b: [f64; 4],
+    axis: Axis,
+    at_local: f64,
+    ya: f64,
+    yb: f64,
+    pad: f64,
+    acc: &mut BTreeMap<i64, f64>,
+) {
+    let along_x = axis == Axis::X;
+    let (a0, a1) = if along_x { (b[0], b[2]) } else { (b[1], b[3]) };
+    let center = 0.5 * (a0 + a1);
+    let rc = graph.root_to_global[graph.cell_root[cell]] as i64;
+    let dy = yb - ya;
+    if (at_local - center).abs() <= pad {
+        *acc.entry(rc).or_insert(0.0) += dy;
+        return;
+    }
+    let toward_pos = at_local > center;
+    let mut nbr_spans: Vec<(f64, f64, usize)> = Vec::new();
+    for &f in graph.cell_faces(cell) {
+        let fg = face_geom[f];
+        if fg.axis != axis {
+            continue;
+        }
+        let is_target_side = if toward_pos {
+            mesh.a[f] == cell
+        } else {
+            mesh.b[f] == cell
+        };
+        if !is_target_side {
+            continue;
+        }
+        let nb = if toward_pos { mesh.b[f] } else { mesh.a[f] };
+        let flo = fg.lo.to_local_f64();
+        let fhi = fg.hi.to_local_f64();
+        let ov0 = flo.max(ya);
+        let ov1 = fhi.min(yb);
+        if ov1 > ov0 {
+            nbr_spans.push((ov0, ov1, nb));
+        }
+    }
+    nbr_spans.sort_by(|x, y| x.0.total_cmp(&y.0));
+    let mut cursor = ya;
+    for (ov0, ov1, nb) in nbr_spans {
+        if ov0 > cursor {
+            // Uncovered portion faces `∂U`: exact Neumann zero-flux stencil.
+            *acc.entry(rc).or_insert(0.0) += ov0 - cursor;
+        }
+        let seg = ov1 - ov0.max(cursor);
+        if seg > 0.0 {
+            let nb_box = mesh.local_cells[nb].local_f64_box(&mesh.space);
+            let nb_center = if along_x {
+                0.5 * (nb_box[0] + nb_box[2])
+            } else {
+                0.5 * (nb_box[1] + nb_box[3])
+            };
+            let denom = (nb_center - center).abs();
+            let t = if denom > 0.0 {
+                ((at_local - center).abs() / denom).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let rn = graph.root_to_global[graph.cell_root[nb]] as i64;
+            *acc.entry(rc).or_insert(0.0) += seg * (1.0 - t);
+            *acc.entry(rn).or_insert(0.0) += seg * t;
+            cursor = ov1;
+        }
+    }
+    if cursor < yb {
+        *acc.entry(rc).or_insert(0.0) += yb - cursor;
+    }
+}
+
+pub(crate) fn normalize_weight_map(acc: BTreeMap<i64, f64>, total: f64) -> Vec<(i64, f64)> {
+    if total <= 0.0 {
+        return Vec::new();
+    }
+    acc.into_iter()
+        .filter_map(|(r, w)| (w > 0.0).then_some((r, w / total)))
+        .collect()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn compute_poly_axis_ends(
+    mesh: &Mesh,
+    face_geom: &[FaceGeom],
+    graph: &RootGraph,
+    features: &PieceFeatures,
+    axis: Axis,
+    at: LineKey,
+    lo_int: i128,
+    hi_int: i128,
+    poly_min_width_nm: f64,
+) -> Option<PolyEnds> {
+    let along_x = axis == Axis::X;
+    let centered = mesh.space.scale_shift.is_none();
+    let at_local = at.to_local_f64();
+    let (lo_local, hi_local) = if centered {
+        (
+            mesh.space.local_int_to_centered_f64(lo_int, !along_x),
+            mesh.space.local_int_to_centered_f64(hi_int, !along_x),
+        )
+    } else {
+        (lo_int as f64, hi_int as f64)
+    };
+    let (dist_lo, dist_hi) = if along_x {
+        features
+            .h_bvh
+            .chord_clearances_at_x(at_local, lo_local, hi_local, &mesh.space, centered)?
+    } else {
+        features
+            .v_bvh
+            .chord_clearances_at_y(at_local, lo_local, hi_local, &mesh.space, centered)?
+    };
+    let d = (poly_min_width_nm * 0.5).min(dist_lo).min(dist_hi);
+    if !d.is_finite() || d <= 0.0 {
+        return None;
+    }
+    let mut low_acc = BTreeMap::new();
+    let mut high_acc = BTreeMap::new();
+    let low_len = sample_line_weights(
+        mesh,
+        face_geom,
+        graph,
+        axis,
+        at_local - d,
+        lo_local,
+        hi_local,
+        &mut low_acc,
+    );
+    let high_len = sample_line_weights(
+        mesh,
+        face_geom,
+        graph,
+        axis,
+        at_local + d,
+        lo_local,
+        hi_local,
+        &mut high_acc,
+    );
+    let low = normalize_weight_map(low_acc, low_len);
+    let high = normalize_weight_map(high_acc, high_len);
+    if low.is_empty() || high.is_empty() {
+        return None;
+    }
+    Some((low, high))
+}
+
+struct WitnessTracker {
+    enabled: bool,
+    total_faces: usize,
+    overflow: bool,
+    families: Vec<AxisWitnessFamily>,
+}
+
+impl WitnessTracker {
+    fn new(piece_diagonals: usize) -> Self {
+        Self {
+            enabled: piece_diagonals > 0 && piece_diagonals <= MAX_PRUNED_DIAGONALS,
+            total_faces: 0,
+            overflow: false,
+            families: Vec::new(),
+        }
+    }
+
+    fn record_single(&mut self, length: f64, faces: &[(usize, i8)]) {
+        if !self.enabled || self.overflow || faces.len() > MAX_PRUNE_FACES {
+            return;
+        }
+        self.total_faces = self.total_faces.saturating_add(faces.len());
+        if self.total_faces > MAX_PRUNE_INDEX_FACES {
+            self.overflow = true;
+            self.families.clear();
+            return;
+        }
+        self.families.push(AxisWitnessFamily {
+            length,
+            variants: vec![faces.to_vec()],
+        });
+    }
+
+    fn record_collapsed(&mut self, length: f64, faces_l: &[(usize, i8)], faces_h: &[(usize, i8)]) {
+        if !self.enabled || self.overflow || faces_l.len().max(faces_h.len()) > MAX_PRUNE_FACES {
+            return;
+        }
+        let added = faces_l.len().saturating_add(faces_h.len());
+        self.total_faces = self.total_faces.saturating_add(added);
+        if self.total_faces > MAX_PRUNE_INDEX_FACES {
+            self.overflow = true;
+            self.families.clear();
+            return;
+        }
+        self.families.push(AxisWitnessFamily {
+            length,
+            variants: vec![faces_l.to_vec(), faces_h.to_vec()],
+        });
+    }
+}
+
+fn make_axis_span(axis: Axis, at: LineKey, lo_int: i128, hi_int: i128, space: &CoordSpace) -> Span {
+    let along_x = axis == Axis::X;
+    let trans_origin = if along_x {
+        space.origin.1
+    } else {
+        space.origin.0
+    };
+    Span::Axis {
+        axis,
+        at: at.to_world_f64(space, along_x),
+        low: (i128::from(trans_origin) + lo_int) as f64,
+        high: (i128::from(trans_origin) + hi_int) as f64,
+    }
+}
+
+struct NaturalAxisCoverage {
+    covered: HashSet<(LineKey, i128, i128)>,
+    full_clean: HashMap<(LineKey, i128, i128), CleanChordMeta>,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn extract_natural_axis_runs(
+    mesh: &Mesh,
+    face_geom: &[FaceGeom],
+    line_faces: &BTreeMap<LineKey, Vec<usize>>,
+    graph: &RootGraph,
+    features: &PieceFeatures,
+    axis: Axis,
+    poly_min_width_nm: Option<f64>,
+    budget: &mut OrthoBudget,
+    witnesses: &mut WitnessTracker,
+    out: &mut Vec<BuiltOrthoSection>,
+) -> Result<NaturalAxisCoverage, Raised> {
+    let along_x = axis == Axis::X;
+    let mut covered: HashSet<(LineKey, i128, i128)> = HashSet::new();
+    let mut full_clean: HashMap<(LineKey, i128, i128), CleanChordMeta> = HashMap::new();
+    for (&at, faces_on_line) in line_faces {
+        budget.take_steps(faces_on_line.len().max(1))?;
+        let chords = interior_chords_at(at, axis, &mesh.space, features);
+        budget.take_steps(chords.len())?;
+        for (lo_int, hi_int) in chords {
+            let lo_key = line_key_from_local_int(lo_int, !along_x, &mesh.space);
+            let hi_key = line_key_from_local_int(hi_int, !along_x, &mesh.space);
+            let Some(chain) = natural_chain_covering(faces_on_line, face_geom, lo_key, hi_key)
+            else {
+                continue;
+            };
+            // Mark the chord covered even when a merged cut/pin root straddles
+            // `at`, so critical-chord completion neither wraps around the cut's
+            // perimeter nor emits a partial KCL-violating section.
+            covered.insert((at, lo_int, hi_int));
+            if !is_root_clean(mesh, graph, &chain) {
+                continue;
+            }
+            budget.take_faces(chain.len())?;
+            let span = make_axis_span(axis, at, lo_int, hi_int, &mesh.space);
+            witnesses.record_single(span.length(), &chain);
+            full_clean.insert((at, lo_int, hi_int), CleanChordMeta::collinear(at));
+            let ends = poly_min_width_nm.and_then(|mw| {
+                compute_poly_axis_ends(
+                    mesh, face_geom, graph, features, axis, at, lo_int, hi_int, mw,
+                )
+            });
+            out.push(BuiltOrthoSection {
+                run: Run { span, faces: chain },
+                ends,
+            });
+        }
+    }
+    Ok(NaturalAxisCoverage {
+        covered,
+        full_clean,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_chord_cells(
+    mesh: &Mesh,
+    face_geom: &[FaceGeom],
+    line_faces: &BTreeMap<LineKey, Vec<usize>>,
+    axis: Axis,
+    at: LineKey,
+    lo_int: i128,
+    hi_int: i128,
+    budget: &mut OrthoBudget,
+) -> Result<Vec<usize>, Raised> {
+    let along_x = axis == Axis::X;
+    let at_f = at.to_local_f64();
+    let centered = mesh.space.scale_shift.is_none();
+    let (lo_f, hi_f) = if centered {
+        (
+            mesh.space.local_int_to_centered_f64(lo_int, !along_x),
+            mesh.space.local_int_to_centered_f64(hi_int, !along_x),
+        )
+    } else {
+        (lo_int as f64, hi_int as f64)
+    };
+    let pad = (at_f.abs().max(lo_f.abs()).max(hi_f.abs()) * 1e-11).max(1e-9);
+    let query = if along_x {
+        [at_f - pad, lo_f - pad, at_f + pad, hi_f + pad]
+    } else {
+        [lo_f - pad, at_f - pad, hi_f + pad, at_f + pad]
+    };
+    let mut cands = Vec::new();
+    mesh.cell_bvh.collect_touching(&query, &mut cands);
+    budget.take_steps(cands.len().max(1))?;
+
+    let mut seen: HashSet<usize> = HashSet::new();
+    let mut s_chord = Vec::new();
+    for c in cands {
+        if mesh.local_cells[c].open_overlaps_axis_chord(at, lo_int, hi_int, along_x, &mesh.space)
+            && seen.insert(c)
+        {
+            s_chord.push(c);
+        }
+    }
+    if let Some(on_line) = line_faces.get(&at) {
+        let lo_key = line_key_from_local_int(lo_int, !along_x, &mesh.space);
+        let hi_key = line_key_from_local_int(hi_int, !along_x, &mesh.space);
+        let start = on_line.partition_point(|&f| face_geom[f].hi <= lo_key);
+        for &f in &on_line[start..] {
+            let fg = face_geom[f];
+            if fg.lo >= hi_key {
+                break;
+            }
+            if seen.insert(mesh.a[f]) {
+                s_chord.push(mesh.a[f]);
+            }
+            if seen.insert(mesh.b[f]) {
+                s_chord.push(mesh.b[f]);
+            }
+        }
+    }
+    Ok(s_chord)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_completed_chord(
+    graph: &RootGraph,
+    at: LineKey,
+    lo_int: i128,
+    hi_int: i128,
+    span: Span,
+    var_l: Option<ChordVariant>,
+    var_h: Option<ChordVariant>,
+    is_poly: bool,
+    compute_ends: impl Fn() -> Option<PolyEnds>,
+    budget: &mut OrthoBudget,
+    witnesses: &mut WitnessTracker,
+    full_clean: &mut HashMap<(LineKey, i128, i128), CleanChordMeta>,
+    out: &mut Vec<BuiltOrthoSection>,
+) -> Result<(), Raised> {
+    match (var_l, var_h) {
+        (None, None) => {}
+        (Some(v), None) | (None, Some(v)) => {
+            budget.take_faces(v.faces.len())?;
+            witnesses.record_single(span.length(), &v.faces);
+            if let Some(meta) = v.clean_meta {
+                full_clean.insert((at, lo_int, hi_int), meta);
+            }
+            out.push(BuiltOrthoSection {
+                run: Run {
+                    span,
+                    faces: v.faces,
+                },
+                ends: compute_ends(),
+            });
+        }
+        (Some(vl), Some(vh)) => {
+            if let Some(meta) = vl.clean_meta {
+                full_clean.insert((at, lo_int, hi_int), meta);
+            }
+            let reassigned: Vec<usize> = vl
+                .root_side
+                .iter()
+                .filter_map(|(&u, &sl)| {
+                    (sl == -1 && vh.root_side.get(&u).copied() == Some(1)).then_some(u)
+                })
+                .collect();
+            if reassigned.is_empty() && vl.faces == vh.faces {
+                budget.take_faces(vl.faces.len())?;
+                witnesses.record_single(span.length(), &vl.faces);
+                out.push(BuiltOrthoSection {
+                    run: Run {
+                        span,
+                        faces: vl.faces,
+                    },
+                    ends: compute_ends(),
+                });
+            } else if !is_poly && graph.equals_pm_coboundary(&reassigned, &vh.faces, &vl.faces) {
+                budget.take_faces(vl.faces.len())?;
+                witnesses.record_collapsed(span.length(), &vl.faces, &vh.faces);
+                out.push(BuiltOrthoSection {
+                    run: Run {
+                        span,
+                        faces: vl.faces,
+                    },
+                    ends: None,
+                });
+            } else {
+                budget.take_faces(vl.faces.len().saturating_add(vh.faces.len()))?;
+                witnesses.record_single(span.length(), &vl.faces);
+                witnesses.record_single(span.length(), &vh.faces);
+                let poly_ends = compute_ends();
+                out.push(BuiltOrthoSection {
+                    run: Run {
+                        span,
+                        faces: vl.faces,
+                    },
+                    ends: poly_ends.clone(),
+                });
+                out.push(BuiltOrthoSection {
+                    run: Run {
+                        span,
+                        faces: vh.faces,
+                    },
+                    ends: poly_ends,
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn complete_critical_axis_chords(
+    mesh: &Mesh,
+    face_geom: &[FaceGeom],
+    line_faces: &BTreeMap<LineKey, Vec<usize>>,
+    graph: &RootGraph,
+    special_by_local: &HashMap<usize, &SpecialNode>,
+    features: &PieceFeatures,
+    crit_keys: &[LineKey],
+    covered: &HashSet<(LineKey, i128, i128)>,
+    axis: Axis,
+    poly_min_width_nm: Option<f64>,
+    budget: &mut OrthoBudget,
+    witnesses: &mut WitnessTracker,
+    full_clean: &mut HashMap<(LineKey, i128, i128), CleanChordMeta>,
+    out: &mut Vec<BuiltOrthoSection>,
+) -> Result<(), Raised> {
+    let is_poly = poly_min_width_nm.is_some();
+    for &at in crit_keys {
+        budget.take_steps(1)?;
+        let chords = interior_chords_at(at, axis, &mesh.space, features);
+        budget.take_steps(chords.len())?;
+        for (lo_int, hi_int) in chords {
+            if covered.contains(&(at, lo_int, hi_int)) {
+                continue;
+            }
+            let s_chord = collect_chord_cells(
+                mesh, face_geom, line_faces, axis, at, lo_int, hi_int, budget,
+            )?;
+            if s_chord.is_empty() {
+                continue;
+            }
+            let first_root = graph.cell_root[s_chord[0]];
+            if graph.is_cut_or_pin[first_root]
+                && s_chord.iter().all(|&c| graph.cell_root[c] == first_root)
+            {
+                continue;
+            }
+            let var_l = build_chord_variant(
+                mesh,
+                face_geom,
+                graph,
+                special_by_local,
+                &s_chord,
+                at,
+                lo_int,
+                hi_int,
+                axis,
+                -1,
+                budget,
+            )?;
+            let var_h = build_chord_variant(
+                mesh,
+                face_geom,
+                graph,
+                special_by_local,
+                &s_chord,
+                at,
+                lo_int,
+                hi_int,
+                axis,
+                1,
+                budget,
+            )?;
+            let span = make_axis_span(axis, at, lo_int, hi_int, &mesh.space);
+            emit_completed_chord(
+                graph,
+                at,
+                lo_int,
+                hi_int,
+                span,
+                var_l,
+                var_h,
+                is_poly,
+                || {
+                    poly_min_width_nm.and_then(|mw| {
+                        compute_poly_axis_ends(
+                            mesh, face_geom, graph, features, axis, at, lo_int, hi_int, mw,
+                        )
+                    })
+                },
+                budget,
+                witnesses,
+                full_clean,
+                out,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// Extracts all final-root orthogonal cross-sections (`Span::Axis`) on one
+/// piece: natural collinear edge-to-edge runs plus critical-coordinate
+/// coboundary completion, witness-family staging for diagonal pruning, and
+/// consistent fixed-offset `poly` sampling.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn extract_ortho_sections(
+    mesh: &Mesh,
+    face_geom: &[FaceGeom],
+    x_line_faces: &BTreeMap<LineKey, Vec<usize>>,
+    y_line_faces: &BTreeMap<LineKey, Vec<usize>>,
+    graph: &RootGraph,
+    specials: &[SpecialNode],
+    features: &PieceFeatures,
+    odd_pin_x_flanks: &[LineKey],
+    odd_pin_y_flanks: &[LineKey],
+    piece_diagonals: usize,
+    poly_min_width_nm: Option<f64>,
+    budget: &mut OrthoBudget,
+) -> Result<ExtractedOrtho, Raised> {
+    let mut special_by_local: HashMap<usize, &SpecialNode> = HashMap::with_capacity(specials.len());
+    for spec in specials {
+        if let Some(&local_r) = graph.global_to_local.get(&spec.root) {
+            special_by_local.insert(local_r, spec);
+        }
+    }
+    let mut witnesses = WitnessTracker::new(piece_diagonals);
+    let mut sections = Vec::new();
+
+    let nat_x = extract_natural_axis_runs(
+        mesh,
+        face_geom,
+        x_line_faces,
+        graph,
+        features,
+        Axis::X,
+        poly_min_width_nm,
+        budget,
+        &mut witnesses,
+        &mut sections,
+    )?;
+    let nat_y = extract_natural_axis_runs(
+        mesh,
+        face_geom,
+        y_line_faces,
+        graph,
+        features,
+        Axis::Y,
+        poly_min_width_nm,
+        budget,
+        &mut witnesses,
+        &mut sections,
+    )?;
+
+    let mut x_crit: Vec<LineKey> = features
+        .x_crit_int
+        .iter()
+        .map(|&v| line_key_from_local_int(v, true, &mesh.space))
+        .chain(odd_pin_x_flanks.iter().copied())
+        .collect();
+    x_crit.sort_unstable();
+    x_crit.dedup();
+
+    let mut y_crit: Vec<LineKey> = features
+        .y_crit_int
+        .iter()
+        .map(|&v| line_key_from_local_int(v, false, &mesh.space))
+        .chain(odd_pin_y_flanks.iter().copied())
+        .collect();
+    y_crit.sort_unstable();
+    y_crit.dedup();
+
+    let mut full_clean_x = nat_x.full_clean;
+    let mut full_clean_y = nat_y.full_clean;
+    complete_critical_axis_chords(
+        mesh,
+        face_geom,
+        x_line_faces,
+        graph,
+        &special_by_local,
+        features,
+        &x_crit,
+        &nat_x.covered,
+        Axis::X,
+        poly_min_width_nm,
+        budget,
+        &mut witnesses,
+        &mut full_clean_x,
+        &mut sections,
+    )?;
+    complete_critical_axis_chords(
+        mesh,
+        face_geom,
+        y_line_faces,
+        graph,
+        &special_by_local,
+        features,
+        &y_crit,
+        &nat_y.covered,
+        Axis::Y,
+        poly_min_width_nm,
+        budget,
+        &mut witnesses,
+        &mut full_clean_y,
+        &mut sections,
+    )?;
+
+    sections.sort_by(|a, b| a.run.span.cmp_key(b.run.span));
+    Ok(ExtractedOrtho {
+        sections,
+        witnesses: witnesses.families,
+        witness_overflow: witnesses.overflow,
+        full_clean_x,
+        full_clean_y,
+    })
+}

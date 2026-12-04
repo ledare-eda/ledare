@@ -4515,49 +4515,67 @@ of drawn width, linear in the width, so what the check holds to a metal's limit
 is the current through a whole cross-section of a net's metal on a layer over
 the section's width: for a straight wire, its current over its width. Each piece
 of a net's metal on each layer, its shapes there that overlap or share a stretch
-of edge, is meshed on its own edges and its cuts', the grid lines through each
-of its shapes' edges and each edge of a cut that joins it to another layer, so
-that no cell straddles an edge, each piece of metal counts once however the
-shapes were drawn, each cut covers whole cells, and metal placed level with it
-adds no line; the intervals between lines are split so that no cell is longer,
-either way, than the layer's least width (where the descriptor gives none, as
-for gf180mcuD's `capm` alone, the narrowest of the net's shapes there, every
-piece's, so that a plate isn't meshed coarser than the layer's narrow shapes),
-and each cell more than 3 times as long as wide is split along its length
-(`MESH_SIZE`, `MESH_ASPECT`). It is a finite-volume network: each cell a node,
-neighbours joined by the layer's resistance per square times the distance
-between their centres over the length of their shared edge. A cross-section is a
-maximal span of the union along a grid line, x or y constant, crossing it from
-edge to edge, or a diagonal segment between two opposing concave corners of the
-union (below); its figure is the current through the span over its length; each
-line's spans are taken in both directions, and a wire's own cross-sections are
-the spans across it, which carry its current. The worst of each net and layer is
-reported with the drawn shapes that it crosses and where, as a wire with its
-width; a wire over its limit is a straight run of metal over it, the
-cross-sections on one axis whose spans overlap with unbroken metal between them,
-or a connected group of intersecting diagonal cross-sections across one stepped
-corner, at its worst, so that a rail is one wire however its shapes were drawn
-and wherever stubs join it, and an L's arms are two. The current density at a
-point isn't checked. Halved, the bounds move each of today's blocks' worst
-figures by at most 0.015 of its limit, and those at 0.1 of it or more by up to
-2.7 %, mostly up, 14 of 473 by more than 1 %, with two cuts by default (commit
-725557e22; framework_feedback.md). A figure far below its limit can be a small
+of edge, is first resolved into its exact rectilinear union (`H_strips`,
+`V_strips`, exterior boundary `∂U`, and 270° concave corners) and meshed by a
+sparse, 2:1-balanced, width-adaptive, orientation-symmetric piece-local quadtree
+(below), anchored symmetrically on the union bounding-box midpoint with exact
+scaled `i128` dyadic coordinates (falling back to centered `f64` for non-dyadic
+cell targets or past `i128` headroom). Leaves crossing `∂U`, cut footprints
+`∂B_k`, or `Face` boundaries `∂F_k` are clipped locally to those canonical
+boundaries alone (never interior drawn-rectangle seams), so no cell straddles an
+edge, each piece of metal counts once however the shapes were drawn, each cut
+covers whole cells, and metal placed level with it adds no line. The fine cell
+target is the layer's least width times `MESH_SIZE` (where the descriptor gives
+none, as for gf180mcuD's `capm` alone, each piece's own canonical minimum strip
+width `least_piece = min(min(w_x(H_strips)), min(w_y(V_strips)))`, invariant to
+shape splitting, buried shapes, and sibling pieces); wide regions coarsen up to
+`h_coarse = 8 * h_fine` (`W_FACTOR = 4`, `K = 3`) away from fixed physical halos
+around pin exits, concave corners, cut-footprint exteriors, and `Face` edges;
+and each clipped sub-cell more than `MESH_ASPECT` (3) times as long as wide is
+split along its length with a local `short.max(h_fine)` sliver floor on positive
+finite `h_fine` (and no sliver floor when size refinement is disabled). It is a
+finite-volume network in piece-local coordinates: each cell a node, neighbours
+joined by the layer's resistance per square times the distance between their
+centres over the length of their shared edge. A cross-section is a maximal
+root-clean span of the union along a cell-face or critical coordinate line, x or
+y constant, crossing it from edge to edge (extracted on the final electrical
+root graph after cuts, faces, and pins, completing critical chords via
+reflection-equivariant coboundary pairs and skipping interior chords straddled
+by a cut or pin root in favour of flanking `∂B` chords), or a diagonal segment
+between two opposing concave corners of the union (below); its figure is the
+current through the span over its length; each line's spans are taken in both
+directions, and a wire's own cross-sections are the spans across it, which carry
+its current. The worst of each net and layer is reported with the drawn shapes
+that it crosses and where, as a wire with its width; a wire over its limit is a
+straight run of metal over it, the cross-sections on one axis whose spans
+overlap with unbroken metal between them, or a connected group of intersecting
+diagonal cross-sections across one stepped corner, at its worst, so that a rail
+is one wire however its shapes were drawn and wherever stubs join it, and an L's
+arms are two. The current density at a point isn't checked. Halved on the
+quadtree mesh (`size = 0.5` vs `1.0` across all 59 blocks), the bounds move each
+block's worst electromigration figure by at most 0.00864 of its limit, and those
+at 0.1 of it or more by up to 2.07 % (6 of 475 by more than 1 %, down from
+0.015, 2.7 %, and 14 of 473 on the former piece-global Cartesian grid; below 0.1
+of limit by at most 0.00231). A figure far below its limit can be a small
 difference of large currents, as a pad's sideways current between stacked cuts,
-and needn't settle, though it moves little against the limit, below 0.1 of it by
-at most 0.0022 (check_tests.rs' inverter's `vss` `m2`, 0.02 of its limit, moves
-by up to 5.3 % at a halving where its via1s' currents move by 0.05 %). Where the
-merged union of a net's metal on a layer has two opposing concave corners
-staggered along both axes (`NW-out` and `SE-out`, or `SW-out` and `NE-out`),
-visible to each other across the interior of the union, and no source-free
-orthogonal cutset bounds the diagonal's current density by Kirchhoff's current
-law (tested first on box-boundary cutsets and single-section overhangs with
-dead-end lip extensions against cuts, faces and pin exit points lazily indexed
-per layer in rounded mesh coordinates, and then against the network's final
-electrical nodes via single-node inlet, stacked-cut wire-pad, and
-orthogonal-split cutset bounds, always comparing reported `Span::Axis` mesh-line
-widths against the same `portable_hypot` diagonal length reported by
-`Span::Diagonal::length` and inflating multi-section or sign-reversing cutsets
-by `1 + steady / reversing` rounded upward whenever a layer has a
+and needn't settle, though it moves little against the limit (check_tests.rs'
+inverter's `vss` `m2`, 0.02 of its limit, moves by up to 5.3 % at a halving
+where its via1s' currents move by 0.05 %). Where the merged union of a net's
+metal on a layer has two opposing concave corners staggered along both axes
+(`NW-out` and `SE-out`, or `SW-out` and `NE-out`), visible to each other across
+the interior of `H_strips`, and no source-free orthogonal cutset bounds the
+diagonal's current density by Kirchhoff's current law on the final electrical
+root graph (certified conservatively by sign-symmetric exact `±∂_G(R)` boundary
+identities over actually emitted `Span::Axis` witness families under
+orientation- and reflection-invariant cardinality and incidence caps —
+`MAX_PRUNED_DIAGONALS`, `MAX_PRUNE_FACES`, `MAX_PRUNE_INDEX_FACES`,
+`MAX_PRUNE_ROOTS`, `MAX_PRUNE_BALL_EDGES`, `MAX_PRUNE_HOPS`, `MAX_PRUNE_SCAN`,
+`MAX_PRUNE_WITNESSES`, `MAX_PRUNE_K` — together with a single-pass `SourcedTree`
+orthogonal-split pruner over full-chord root-clean emitted sections, both
+strictly isolated from `DiagonalBudget` and always comparing reported
+`Span::Axis` widths against the same `portable_hypot` diagonal length reported
+by `Span::Diagonal::length` and inflating multi-section or sign-reversing
+cutsets by `1 + steady / reversing` rounded upward whenever a layer has a
 non-subadditive peak-selected bidirectional limit during switching checks; poly
 checks restrict cross-section generation to `poly` — leaving metal layers as
 resistor graphs only — and disable current-density diagonal pruning on `poly` so
@@ -4567,106 +4585,107 @@ constriction (two 1.5 µm wires that overlap 0.3 µm by 0.3 µm narrow to 0.424 
 across the diagonal while reading as 1.5 µm wide orthogonally, which DRC bounds
 only at the least width): the network adds a diagonal cross-section retaining
 its exact integer endpoints for width and intersection arithmetic, extracted
-from the O(Δi + Δj) straddling block strip and deformed by exact coboundary
-around any shorted electrical node (from cuts, compact arrays, or pin points)
-touching the overlap box so no shorted node is split across the cut (refusing
-unmeasurable crossings such as opposite-side pin exits merged onto one node or
-cuts leaving no unshorted faces between the sides), with every discovery, BVH,
-pruning and finalization visit charged to explicit work and storage budgets
-(`MOST_DIAGONALS`, `MOST_DIAGONAL_FACES`, `MOST_DIAGONAL_STEPS`). A poly
-diagonal cross-section also records length-weighted linear-interpolated
-potential averages along its overlap box's fixed exterior low and high
-boundaries so a diagonal-only poly run's DC voltage fixed physical extent rather
-than adjacent staircase cells, and `wires` groups overlapping diagonal sections
-with exact endpoint hashing, independent `(x, y)`-slab partitioning, and an
-exact budgeted Bentley-Ottmann sweep-line (`MOST_GROUPING_STEPS`) rather than
-pairwise or bounding-box scans. A cut or a contact joins the cells under it, as
-one node, its edges grid lines, as on the metal's edges alone a cell that stuck
-out past a cut joined the metal beyond it, and one that straddled two cuts'
-corners joined the cuts past the metal between them: at the preamplifier's `vss`
-landing on gf180mcuD, where two via1s and two via2s alternate corner to corner
-on an `m2` pad, the pad read under 1e-12 mA per µm where it carries 0.16 of its
-limit. Each compact array of cuts, no longer than the widest conductor that it
-joins is wide, is one resistor whose cuts share its current (and may be meshed
-as its bounding-box footprint on a wire layer when all four soundness guards
-below pass), and each other cut, as a finger's row of contacts, its own; cuts
-are held to their limit per cut. Diffusion, taps and poly join nothing, as no DC
-current flows through a gate: a contact on one is a node of its own, where its
-share of what enters the shape's region (touching shapes of its net, diffusion
-and taps together) enters, by its cuts; the poly checks alone mesh poly, in
-networks of their own ("The current in a layout's poly is held to the PDK's
-figure per µm of a run's width, ..."). Current enters at each MOSFET finger's
-source and drain, the device's shared equally by its fingers (fingers.py), and
-at each resistor strip's heads; a resistor that draws current where the cell has
-none of its strips fails, as a strip that no resistor has does. What enters a
-region that no contact joins to metal, as series devices share, adds up to
-nothing at each state, within 0.1 % of the sum of the sizes of the devices'
-currents into it at that state, and so does what enters a piece of a net's metal
-that no pin leads out of, or the test fails: a numerical check that the
-simulated currents balance (`KCL_TOLERANCE`), not a design limit, which
-tolerates what the floor leaves out ("A capacitor's current enters its plates
-where they face each other, ..."). What enters a net is taken by region, each
-region's share at the nodes of its contacts or plates (`Feeds`), not as a vector
-over every node for each state. A sparse LU factorization of each piece of a
-net's network, with an exit at 0 V, one for its DC states and its activities
-alike, by `//ledare/signoff/sparse` ("Resistances between terminals come from a
-sparse factorization of the net's network."), gives its nodes' potentials, from
-which a sparse readout gives each cut's and cross-section's current, not every
-face's, at the descriptor's typical, high and low resistances, the worst kept,
-as loops split a current by the ratios that the process varies (the folded
-cascode's supplies; proposals/done/electromigration.md, "What it would find
-today"); with the current leaving at each pin alone, at its middle and at either
-end of its shape, as far in as half its width, and at every pin joined at its
-middle, as a parent may join a strap anywhere and needn't join every pin. Each
-is a point, the cells that hold it joined, not every cell under the pin, which
-would short a strap that a pin covers, and a pin whose middle or ends aren't
-over its net's metal fails. A net without a pin draws what it is fed. A later
-state, set or exit names the worst only where its current is larger beyond
-rounding, so that in a tree the typical set is named. A cell that places others
-is measured flat (below). *Rejected:* one grid for a net's metal on a layer, as
-before (every shape's edges crossed every piece, so that a child's figures moved
-with where its siblings stood: check_tests.rs' oriented child's `vss` `m2`,
-0.0148 mA per µm alone, read 0.0144 to 0.0152 level with its sibling); a cut
-over every cell that it overlaps, on the metal's edges alone, as before (the
-currents that it hid, above; the authored double tail's `outn` `m1` on sky130A
-moved by 12.6 % at a halving); a cut's conductance shared by the cells under it
-by their areas, through a node of its own or between the cells below and above
-that overlap under it, as a contact's resistance spreads over its area (a pin's
-end over a cut is then a point in the metal, which the cut's cells no longer
-join: the voltage divider's `vin` `m1` on gf180mcuD, whose pin covers a
-resistor's head's contacts, moved by 49.9 % at a halving); half the least width
-as the bound (on one grid for a layer, halved again, the folded cascode's `vss`
-`m1` still moved by 1.7 %); each rectangle whole, as a chain of resistors along
-its longer side, as the proposal's probe built them (overlapping shapes become
-parallel wires and halve the current: the Miller OTA's `vdd` track, a strip
-drawn over two pads, read 0.99 of its limit where it carries 1.98); a shape cut
-where one as wide or wider covers it across (it misses offset overlaps, which
-neither covers across); the union split into slabs along a fixed axis
-(orientation-dependent: horizontal and vertical slabs differed by 17.5 % on the
-power switch's `vdd` `m1`, whose 1.5 µm rail vertical slabs chop between the
-straps that cross it, and 11.4 % on the Miller OTA's `x` `m1`, where they leave
-a 0.23 µm slab beside two 15 nm slivers of an offset shape); the axis chosen per
-connected region (a region with wide wires both ways is chopped one way);
-cutting under wider shapes and then splitting what still overlaps (two special
-rules for two failure modes); the current density at a point (at a wire's inside
-corner it peaks higher the finer the mesh, which the limits don't mean);
-refusing two raw shapes that overlap narrowly at a corner, as the check did
-before (pairwise checks ignore a third shape of the same net that covers one of
-them or fills the corner — in hierarchical cells a parent's via landing pad on a
-child's wider pin column collided with a child's via enclosure rectangle wholly
-buried inside the pin column — and refusing on the merged union still rejects
-DRC-clean corner overlaps and staggered opposite-side pads on a narrower rail
-even where their current is well within limits); a wire as the shapes that a
-cross-section crosses (a rail that stubs join read as many, the Miller OTA's
-`vdd` `m1` as 21); Kirchhoff's law over a tree alone (the folded cascode's
-supplies have loops); Magic's `extresist` (its resistors have no widths, and it
-merges them); a poly shape as one node joining its contacts, as the probe made
-it (it could short two pieces of metal through a gate at 0 Ω); every face's
-current for every state, and what enters at each state as a vector over every
-node (the current DAC's check took 59 s and 1107 MB on sky130A, against 22 s and
-431 MB); superposition over exits, one factorization for a piece at a set of
-resistances (exact where an exit is one node, not as plain where every pin is
-joined; factoring is 7 % of the folded cascode's time).
+from the line-straddling cells queried through the piece's cell BVH and deformed
+by exact coboundary around any shorted electrical node (from cuts, compact
+arrays, or pin points) touching the diagonal line so no shorted node is split
+across the cut (refusing unmeasurable crossings such as opposite-side pin exits
+merged onto one node or cuts leaving no unshorted faces between the sides), with
+every discovery, BVH, and finalization visit charged to explicit work and
+storage budgets (`MOST_DIAGONALS`, `MOST_DIAGONAL_FACES`,
+`MOST_DIAGONAL_STEPS`). A poly diagonal cross-section also records
+length-weighted linear-interpolated potential averages along its overlap box's
+fixed exterior low and high boundaries so a diagonal-only poly run's DC voltage
+drop samples a fixed physical extent rather than adjacent staircase cells, and
+`wires` groups overlapping diagonal sections with exact endpoint hashing,
+independent `(x, y)`-slab partitioning, and an exact budgeted Bentley-Ottmann
+sweep-line (`MOST_GROUPING_STEPS`) rather than pairwise or bounding-box scans. A
+cut or a contact joins the cells under it, as one node, its edges grid lines, as
+on the metal's edges alone a cell that stuck out past a cut joined the metal
+beyond it, and one that straddled two cuts' corners joined the cuts past the
+metal between them: at the preamplifier's `vss` landing on gf180mcuD, where two
+via1s and two via2s alternate corner to corner on an `m2` pad, the pad read
+under 1e-12 mA per µm where it carries 0.16 of its limit. Each compact array of
+cuts, no longer than the widest conductor that it joins is wide, is one resistor
+whose cuts share its current (and may be meshed as its bounding-box footprint on
+a wire layer when all four soundness guards below pass), and each other cut, as
+a finger's row of contacts, its own; cuts are held to their limit per cut.
+Diffusion, taps and poly join nothing, as no DC current flows through a gate: a
+contact on one is a node of its own, where its share of what enters the shape's
+region (touching shapes of its net, diffusion and taps together) enters, by its
+cuts; the poly checks alone mesh poly, in networks of their own ("The current in
+a layout's poly is held to the PDK's figure per µm of a run's width, ...").
+Current enters at each MOSFET finger's source and drain, the device's shared
+equally by its fingers (fingers.py), and at each resistor strip's heads; a
+resistor that draws current where the cell has none of its strips fails, as a
+strip that no resistor has does. What enters a region that no contact joins to
+metal, as series devices share, adds up to nothing at each state, within 0.1 %
+of the sum of the sizes of the devices' currents into it at that state, and so
+does what enters a piece of a net's metal that no pin leads out of, or the test
+fails: a numerical check that the simulated currents balance (`KCL_TOLERANCE`),
+not a design limit, which tolerates what the floor leaves out ("A capacitor's
+current enters its plates where they face each other, ..."). What enters a net
+is taken by region, each region's share at the nodes of its contacts or plates
+(`Feeds`), not as a vector over every node for each state. A sparse LU
+factorization of each piece of a net's network, with an exit at 0 V, one for its
+DC states and its activities alike, by `//ledare/signoff/sparse` ("Resistances
+between terminals come from a sparse factorization of the net's network."),
+gives its nodes' potentials, from which a sparse readout gives each cut's and
+cross-section's current, not every face's, at the descriptor's typical, high and
+low resistances, the worst kept, as loops split a current by the ratios that the
+process varies (the folded cascode's supplies;
+proposals/done/electromigration.md, "What it would find today"); with the
+current leaving at each pin alone, at its middle and at either end of its shape,
+as far in as half its width, and at every pin joined at its middle, as a parent
+may join a strap anywhere and needn't join every pin. Each is a point, the cells
+that hold it joined, not every cell under the pin, which would short a strap
+that a pin covers, and a pin whose middle or ends aren't over its net's metal
+fails. A net without a pin draws what it is fed. A later state, set or exit
+names the worst only where its current is larger beyond rounding, so that in a
+tree the typical set is named. A cell that places others is measured flat
+(below). *Rejected:* one grid for a net's metal on a layer, as before (every
+shape's edges crossed every piece, so that a child's figures moved with where
+its siblings stood: check_tests.rs' oriented child's `vss` `m2`, 0.0148 mA per
+µm alone, read 0.0144 to 0.0152 level with its sibling); a cut over every cell
+that it overlaps, on the metal's edges alone, as before (the currents that it
+hid, above; the authored double tail's `outn` `m1` on sky130A moved by 12.6 % at
+a halving); a cut's conductance shared by the cells under it by their areas,
+through a node of its own or between the cells below and above that overlap
+under it, as a contact's resistance spreads over its area (a pin's end over a
+cut is then a point in the metal, which the cut's cells no longer join: the
+voltage divider's `vin` `m1` on gf180mcuD, whose pin covers a resistor's head's
+contacts, moved by 49.9 % at a halving); half the least width as the bound (on
+one grid for a layer, halved again, the folded cascode's `vss` `m1` still moved
+by 1.7 %); each rectangle whole, as a chain of resistors along its longer side,
+as the proposal's probe built them (overlapping shapes become parallel wires and
+halve the current: the Miller OTA's `vdd` track, a strip drawn over two pads,
+read 0.99 of its limit where it carries 1.98); a shape cut where one as wide or
+wider covers it across (it misses offset overlaps, which neither covers across);
+the union split into slabs along a fixed axis (orientation-dependent: horizontal
+and vertical slabs differed by 17.5 % on the power switch's `vdd` `m1`, whose
+1.5 µm rail vertical slabs chop between the straps that cross it, and 11.4 % on
+the Miller OTA's `x` `m1`, where they leave a 0.23 µm slab beside two 15 nm
+slivers of an offset shape); the axis chosen per connected region (a region with
+wide wires both ways is chopped one way); cutting under wider shapes and then
+splitting what still overlaps (two special rules for two failure modes); the
+current density at a point (at a wire's inside corner it peaks higher the finer
+the mesh, which the limits don't mean); refusing two raw shapes that overlap
+narrowly at a corner, as the check did before (pairwise checks ignore a third
+shape of the same net that covers one of them or fills the corner — in
+hierarchical cells a parent's via landing pad on a child's wider pin column
+collided with a child's via enclosure rectangle wholly buried inside the pin
+column — and refusing on the merged union still rejects DRC-clean corner
+overlaps and staggered opposite-side pads on a narrower rail even where their
+current is well within limits); a wire as the shapes that a cross-section
+crosses (a rail that stubs join read as many, the Miller OTA's `vdd` `m1` as
+21); Kirchhoff's law over a tree alone (the folded cascode's supplies have
+loops); Magic's `extresist` (its resistors have no widths, and it merges them);
+a poly shape as one node joining its contacts, as the probe made it (it could
+short two pieces of metal through a gate at 0 Ω); every face's current for every
+state, and what enters at each state as a vector over every node (the current
+DAC's check took 59 s and 1107 MB on sky130A, against 22 s and 431 MB);
+superposition over exits, one factorization for a piece at a set of resistances
+(exact where an exit is one node, not as plain where every pin is joined;
+factoring is 7 % of the folded cascode's time).
 
 **Streaming electromigration and poly checks measure nets one at a time with
 per-net storage budgets and cell-wide work guards, while collecting APIs retain
@@ -4791,50 +4810,19 @@ attribution remain unchanged:
   overlapping candidates symmetrically regardless of array order and keeping
   staggered corner-to-corner landings such as `preamp_gf180mcuD`'s `vss` `m2`
   unshorted).
-- *Closed `f64` pin-exit exclusion, `< 2^52 nm` exactness, and bidirectional
-  combined final-mesh terminal-partition equality:* rejects `(A, L)` if any
-  coordinate of `B` or `A.shapes` reaches `>= 2^52 nm` (`FOOTPRINT_F64_LIMIT`)
-  or any pin exit on `(net, L)` lies in closed `f64` `B` (queried via
-  `PointBvh`); rejects footprinting on piece `P` if any shape of `P`, any
-  unfootprinted cut on `P`, or any pin exit on `P` reaches `>= 2^52 nm` (or if
-  the layer-wide `MAX_PARTITION_STEPS` pin-lookup budget shared across pieces on
-  `L` is exhausted, preventing `P × E` work on nested disconnected rings); and,
-  whenever `P` has accepted footprints and at least one pin exit, runs
-  `mesh::prepare_grid` for `M_fp` before `finish_prepared_grid` (before diagonal
-  discovery or `CellBudgets` recording) and verifies exact bidirectional
-  equivalence `Π_fp == Π_raw` (both canonical equivalence roots and per-terminal
-  presence, so a footprint that drops a pin exit through sub-cell rounding
-  cannot match a present singleton) over all terminals `T_P` (every pin exit on
-  `P` plus every attached cut array on `P`), computing `Π_raw` on 1D raw grid
-  lines (`mesh::build_1d_grid_lines`) and `O(log p + log q)` local block
-  subdivisions without ever allocating a 2D raw `inside` grid. Arrays already
-  proven wholly contained and disjoint from every other cut and candidate
-  footprint on `L` (`proven_disjoint`) are excluded from the cut-to-cut overlap
-  pass (while remaining bound-indexed in the pin-to-cut pass, expanding exact
-  cut rectangles whenever a pin block overlaps `B`), so large pinned buses such
-  as a 1,024-unit MIM array (`159,744` cuts) stay well inside the layer-wide
-  `2 * MAX_PARTITION_STEPS` terminal-partition budget while unfootprinted arrays
-  still use uniform-tag BVH pruning under the same shared budget, visiting pin
-  blocks in deterministic `(i, j)` `BTreeMap` order and checking the known
-  minimum remaining steps before `prepare_grid`, BVH construction, or raw grid
-  generation (conservatively falling back to individual cuts on `P` if
-  `MOST_LINES`, the partition budget, any grid check, or speculative
-  `prepare_grid` for `M_fp` fails, so diagnostics describe the raw attempt
-  without charging discarded `M_fp` cells to `CellBudgets` or spending
-  `DiagonalBudget`). While all geometric eligibility checks and dual-tree cut
-  clustering produce identical results under 90° rotation and X/Y reflection
-  whenever their spatial-visit budgets complete (both `RectBvh` and `PointBvh`
-  alternate split axes by depth starting with X, so visit counts near a tight
-  budget can differ under 90° rotation), terminal-partition verification matches
-  the active Cartesian mesher's exact `M_fp` and `M_raw` sub-cell lookup in each
-  orientation, so non-dyadic `f64` sub-cell rounding can accept a footprint in
-  one orientation and fall back in its reflection while preserving the raw
-  terminal partition in both. Piece-cut overlap collection runs one piece at a
-  time against a cut `RectBvh` with subtree stamp propagation
+- *Exact doubled-integer closed pin-exit exclusion:* indexes every pin exit on
+  `(net, L)` in exact doubled integer coordinates `(x2, y2)` inside an
+  `ExactPointBvh` and rejects `(A, L)` if any pin exit lies in closed `B`
+  (`2 * B.x0 <= x2 <= 2 * B.x1` and `2 * B.y0 <= y2 <= 2 * B.y1`), with no
+  `< 2^52 nm` coordinate cliff. Under the quadtree mesh, exact `∂B_k` leaf
+  clipping, exact piece-local `Mesh::at_exact(x2, y2)` pin lookup, multi-pin
+  bisection, and synchronous-snapshot pin-`Face` isolation guarantee identical
+  final terminal partitions by construction without replaying a raw Cartesian
+  grid. Piece-cut overlap collection runs one piece at a time against a cut
+  `RectBvh` with subtree stamp propagation
   (`collect_overlapping_items_stamped_budgeted`), deduplicating stacked shapes
-  within a piece, enforcing shared layer-wide `MOST_ENTRIES` visit and pair
-  caps, and letting an earlier piece's `MOST_LINES` refusal fire ahead of later
-  pieces' overlap work.
+  within a piece and enforcing shared layer-wide `MOST_ENTRIES` visit and pair
+  caps.
 - *Exact `i128`/`u128` `L_∞` distance cover:* grows every cut in `A.shapes` by
   `±ceil(A.gap / 2)` in `i128`, clips to `B`, and verifies
   `exact_union_area_u128 == B.wide_area()` so hollow rings and sparse L-shapes
@@ -4892,14 +4880,152 @@ Measured across all 59 `//blocks/...` layouts (236 reports) against
 
 *Rejected:* greedily accepting overlapping footprints in cluster order (depends
 on shape/array order); verifying only one direction of terminal-partition change
-or checking each footprint in isolation (misses multi-array `y`-band grid
-projections and aspect-subdivision splits as well as merges); building a full 2D
-raw `inside` grid during terminal-partition verification (reintroduces the
-`O(lines_x * lines_y)` memory blowup on dense arrays that footprinting exists to
-avoid); charging a rejected `M_fp`'s cells against `CellBudgets` before falling
-back to `M_raw` (falsely triggers memory refusals on pieces that fit under raw
-meshing); and replacing `Cut.shapes` with `[B]` (breaks cut-count resistance
-division, per-cut EM limits, and `Drawn::holder` attribution).
+or checking each footprint in isolation; building a full 2D raw `inside` grid;
+and replacing `Cut.shapes` with `[B]` (breaks cut-count resistance division,
+per-cut EM limits, and `Drawn::holder` attribution).
+
+**Each connected metal piece is meshed by a sparse, 2:1-balanced,
+width-adaptive, orientation-symmetric piece-local quadtree with exact
+scaled-integer anchoring, local feature halos, and final-root orthogonal
+coboundary sections.** A piece-global Cartesian tensor-product grid projects
+every shape and cut edge across the entire piece and allocates an
+`O(lines_x * lines_y)` occupancy grid, blowing up on large arrays and L-shaped
+buses. Instead, `mesh/quadtree.rs`, `mesh/clip.rs`, `mesh/ortho.rs`,
+`mesh/ortho_split.rs`, `mesh/finalize.rs`, and `mesh/pruning.rs` build each
+piece directly from its exact rectilinear union (`H_strips`, `V_strips`, `∂U`,
+and 270° concave corners) under explicit pre-allocation budgets
+(`MOST_QUADTREE_NODES`, `MOST_NET_CELLS` / `total_cells_left`,
+`MOST_ORTHO_STEPS`, `MOST_SECTION_FACES`):
+
+- *Coordinate frame and exact pin lookup:* For positive finite `h_fine`, a root
+  square of side `S = 2^D * h_fine >= max(W, H_box)` is anchored symmetrically
+  on the union bounding-box midpoint `(cx, cy)` in piece-local coordinates
+  relative to `origin = (bx0, by0)`. Whenever `h_fine = k / 2^m` is exact dyadic
+  and `scale = 4 * 2^(m + p_max)` stays within `i128` headroom (rescaled on
+  demand as pin refinement grows `p_max`), all quadtree edges, leaf midpoints,
+  `∂U`/`∂B_k`/`∂F_k`, and doubled-integer pin exits `(dx2, dy2)` remain exact in
+  `i128`; non-dyadic `h_fine` or spans past `i128` headroom fall back cleanly to
+  centered `f64` relative to `(cx, cy)`. FVM conductances, adjacency,
+  `Mesh::local_overlap_area`, `Mesh::over`, and `Mesh::at_exact(x2, y2)` run in
+  piece-local coordinates so electrical networks remain translation-invariant
+  even past `2^52 nm`, while refusing with `Raised::Overflow` if any emitted
+  world `f64` cell edge falls or collapses. Negative finite or infinite `h_fine`
+  bypasses quadtree sizing, starts from `[bx0, bx1] × [by0, by1]`, applies
+  leaf-local `∂U`/`∂B_k`/`∂F_k` clipping, orientation-symmetric multi-pin and
+  pin-`Face` splitting (splitting both axes into 4 equal child squares on square
+  ties), and `divisions(long, short, aspect)` without the `h_fine` sliver floor.
+- *Refinement rules, fixed halos, and 2:1 balancing (`W_FACTOR = 4`, `K = 3`):*
+  Empty nodes disjoint from `U` are discarded immediately via the `H_strips`
+  BVH. Intersecting nodes with `H > h_fine` subdivide when
+  `H > h_coarse = 2^K * h_fine`, when `w_local(Q) < W_FACTOR * H` (queried
+  symmetrically from `H_strips` and `V_strips` BVHs annotated with subtree
+  minimum strip width), or within fixed physical halos: `h_fine` around pin
+  exits and concave union corners, size-adaptive `h_cut(B)` around cut-footprint
+  exteriors (skipping nodes wholly inside `B` so large via arrays incur no
+  interior halo), and size-adaptive `h_face(F)` along `∂F`. Multi-leaf pieces
+  (`root_depth >= 1`) symmetrically refine `h_fine` leaves whose closed box
+  contains a pin exit one level to `h_fine / 2` (halving pin-corner vs.
+  pin-interior shorted footprint variation without widening `q_tree` or rippling
+  outside the pin halo), followed by multi-pin bisection (every closed leaf
+  holds `<= 1` distinct pin exit), synchronous-snapshot pin-`Face` isolation
+  (invariant to `Face`/pin order, 90° rotation, and reflection), and 2:1
+  face-neighbor balancing across shared positive-length segments inside `U`.
+- *Final-root orthogonal cross-sections and conservative diagonal pruning:*
+  Natural collinear edge-to-edge chains and critical-coordinate chords (`∂U`,
+  `∂B_k`, `∂F_k`, and pin coordinates) are extracted on the final electrical
+  root graph after `cuts`, `faces`, and `pin`. Chords straddled by a merged cut
+  or pin root are skipped rather than emitting KCL-violating partial chords or
+  wrapping around a cut's perimeter, relying on clean flanking `∂B` chords
+  instead. Symmetric center ties form reflection-equivariant whole-cut pairs
+  `{C_L, C_H}` (collapsed to `C_L` on non-`poly` layers only when every
+  reassigned root is source-free and `faces(C_H) - faces(C_L) == ±∂_G(R)`).
+  Diagonal candidates discovered directly on `H_strips` are finalized on the
+  final root graph using line-straddling BVH queries, whole-section `{D_L, D_H}`
+  tie handling, and conservative KCL pruning (`OrthoSplitPruner` over
+  `SourcedTree`—expanding each boundary chord query across any single-cell
+  source-free straddler at the split line's endpoints, verifying corner
+  neighbors against `OutsideSide::Ambiguous`, applying `multi_factor`
+  conservatively across orthogonal-split cutsets, and gating on
+  orientation-invariant piece-level cardinality pre-checks—and `WitnessIndex`
+  exact `±∂_G(R)` certificates, both strictly isolated from `DiagonalBudget`).
+  Per-layer `Face` and pin-exit assignment maps each feature directly onto its
+  owning pieces via the tagged shape `RectBvh` under `MOST_ENTRIES` visit and
+  pair caps, avoiding quadratic bounding-box scans across nested disconnected
+  rings.
+
+Measured across all 59 `//blocks/...` layouts (236 reports) against
+`origin/main` (`4835ead63`):
+
+- *Coarse ceiling `K = 3` vs `K = 4` (`W_FACTOR = 4`):* All 236 reports across
+  all 59 layouts are byte-for-byte identical between `K = 3`
+  (`h_coarse = 8 * h_fine`) and `K = 4` (`16 * h_fine`), because no existing
+  block contains an unobstructed metal region `>= 64 * h_fine` wide; `K = 3` is
+  kept for tighter coarsening bounds and smaller root-anchor shift periods on
+  wider buses.
+- *Quadtree mesh (`K = 3`, `size = 1.0`) vs `origin/main` (`4835ead63`) and
+  `size = 0.25` fine-mesh convergence:*
+  - Electromigration (59 reports, 2,066 net-layers, 1,913 limited, 475 at
+    `>= 0.1` of limit, 0 threshold flips, 0 errors): max `|Δratio|` overall =
+    `0.018654` (`folded_cascode_gf180mcuD` `vss` `m1`: `0.375750 -> 0.394404`,
+    `+4.964%` relative, tracking the fine-mesh upward trend already observed on
+    the Cartesian grid at `size = 0.5`: `0.384562`), max `|Δratio|` below `0.1`
+    = `0.009786` (`mirror_bank_gf180mcuD` `vss` `m2`: `0.046657 -> 0.056442`).
+  - `poly_currents` and `narrow_poly` (59 reports each, 63 common poly-carrying
+    nets, 0 over-limit flips): `poly_currents` max `|Δratio|` = `0.022626`
+    (`resistor_preamp_sky130A`: `0.037440 -> 0.014814`, where root-clean chords
+    eliminate the former non-root-clean partial chord through SKY130's
+    `0.19 × 2.00 µm` bar contact and report the exact `2.08 µm` contact flank);
+    `narrow_poly` max `|Δdrop_mv|` on critical runs = `0.3689 mV`
+    (`voltage_divider_gf180mcuD`: `1.2228 -> 1.5917 mV`, from exact `∂F_k`
+    body-edge face placement and fixed-offset `SectionEnds`), promoting
+    `voltage_divider_units2_2*_gf180mcuD`'s `1.0 µm` resistor heads from
+    `0.917 mV` to `1.194 mV` (critical, ratio `0.36`, passing).
+  - Matching `same_wiring` (59 reports, 1,604 rules, 0 verdict flips): max
+    `|Δval|` = `5.705` percentage points (`dac_comparator_sky130A`
+    `XN`/`XP:C0..CD`: `47.397% -> 53.103%`, agreeing with standalone
+    `cdac_sky130A`'s `53.134%` within `0.031` percentage points). Fine-mesh
+    convergence at `size = 0.25` confirms that the shift removes legacy
+    Cartesian sliver-aspect resistance under-estimation: on `cdac_sky130A`
+    `C0..CD`, the Cartesian mesh climbs from `5.55 Ω` (`48.4%`) at `size = 1.0`
+    to `6.25 Ω` (`52.1%`) at `size = 0.25`, while the quadtree is already
+    converged at `6.39 Ω` (`53.1%`) at `size = 1.0` and `6.36 Ω` (`53.0%`) at
+    `size = 0.25`; on `mirror_bank_gf180mcuD` `ibias`, Cartesian climbs from
+    `59.3%` (`16.8 Ω`) at `size = 1.0` to `61.1%` (`19.0 Ω`) at `size = 0.25`,
+    while quadtree holds `61.3%` (`20.2 -> 19.7 Ω`); and on
+    `folded_cascode_gf180mcuD` `MB1/MB2`, Cartesian (`21.7% -> 19.3%`) and
+    quadtree (`16.7% -> 19.1%`) converge to the same `size = 0.25` solution
+    (`8.44/6.81 Ω` vs `8.49/6.86 Ω`).
+- *Quadtree mesh halving (`K = 3`, `size = 0.5` vs `size = 1.0`, all 59 blocks
+  and 236 reports passing under default budgets including
+  `buck_stage_sky130A`):*
+  - Electromigration (0 verdict flips, 0 errors): max `|Δratio|` overall =
+    `0.008641` (`resistor_preamp_sky130A` `outn`/`outp` `via2`:
+    `0.465481 -> 0.456839`), max relative delta at `>= 0.1` = `2.070%`
+    (`resistor_preamp_sky130A` `tail` `via2`: `0.126146 -> 0.123535`), only 6 of
+    475 moving by `> 1%`, max `|Δratio|` below `0.1` = `0.002311`.
+  - `poly_currents` and `narrow_poly` (62 common nets, 0 flips, 0 critical-count
+    diffs): `poly_currents` max `|Δratio|` = `0.000005`
+    (`ota_low_offset_gf180mcuD` `x`: `0.000180 -> 0.000176`, down from
+    `0.025902` / `+69.2%` on the Cartesian grid); `narrow_poly` max `|Δratio|` =
+    `0`, max `|Δdrop_mv|` = `0.132256 mV` (`voltage_divider*_gf180mcuD`:
+    `1.5917 -> 1.4594 mV`).
+  - Matching `same_wiring` (0 flips): max `|Δval|` = `1.1225` percentage points
+    (`current_dac_gf180mcuD` `M0..M4`: `26.307% -> 25.185%`), with `cdac` and
+    `dac_comparator` moving by `0.062–0.242` percentage points.
+- *Symmetry and anchor-offset checks:* 90° rotation and X/Y reflection agree
+  within `<= 1e-12` on resistance/current readouts and exact `0.000%` spread on
+  symmetric matched pairs, and the isolated offset-padded root-anchor sweep
+  across `[0, h_coarse)^2` stays well under `< 0.5%` spread.
+
+*Rejected:* retaining the piece-global Cartesian grid and raising `MOST_CELLS`
+alone (keeps quadratic line-projection memory and slow solves on large arrays);
+globally raising `MESH_SIZE` (coarsens minimum-width wires equally with wide
+plates); fixed-axis slabs or global 1-span splitting (orientation-asymmetric);
+wrapping orthogonal chords around straddling cut/via roots (overcounts
+perpendicular branch inflow divided by bus width); emitting non-root-clean
+partial chords through straddled contacts (breaks KCL and creates large
+mesh-halving jumps on bar-contacted poly resistor heads); and raising `K` to `4`
+when `K = 3` already matches every existing block byte-for-byte.
 
 **A switching block's wires are held over the period that each activity's
 transient ends with, through a 0 V source at each terminal of its devices,
@@ -5839,24 +5965,33 @@ rough estimates fill them (`estimated_narrow_poly` and
 ..."). A run's DC drop is the spread along it of the mean potentials on either
 side of its cross-sections, from the network's solved potentials, its worst over
 the DC states, the conditions, the sets of resistances and the exits
-(signoff/electromigration/poly.rs's `Run`). A run whose drop is at the figure or
-above is critical, and each net's narrowest critical run is held against the
-width, a least, whose ratio the sign-off table gives as the width's to the
-figure, below 1 where it falls short. So a resistor's head that carries a
-fraction of a mA to contacts some tenths of a µm away, or a jumper that carries
-a supply's current, is held, and a gate strap beside metal of its net, whose
-share of the metal's current drops what the metal drops, microvolts, is not. 1
-mV is a tenth of a small matched pair's random offset, about 10 mV, the share of
-a pair's random spread by which the symmetry test lets its members' drops differ
-(DROPS_FRACTION, "The symmetry test compares the members of matched groups, by
-their wiring ..."); a rule of thumb, as no block states which of its drops are
-critical: a larger pair's offset, down to about 1 mV, would give 0.1 mV, and 1
-mV, the upper end, flags the fewest runs. A transistor's diffusion carries its
-finger's current alone in the rows, so the check holds poly. Its reasons are the
-preferred resistor current's ("The current that a PDK prefers in a resistor is a
-hazard of its own, ..."): the catalogue marks a guideline by its answer, and the
-table rates each on a line of its own. Its action,
-`:<block>_<pdk>_narrow_poly_report`, runs
+(signoff/electromigration/poly.rs's `Run`). Every `poly` `Span::Axis`
+cross-section (whether extracted from a natural collinear face chain or
+completed via final-root coboundary) records length-weighted `SectionEnds` along
+consistent fixed physical sampling lines `x_c ± d`
+(`d = min(poly_min_width / 2, dist_lo, dist_hi)` across the chord's open span
+inside `U`), linearly interpolating across face neighbors (including hanging
+nodes) and applying an exact first-order zero-flux Neumann boundary stencil
+(`∂V/∂n = 0`) on `∂U` (matching diagonal `SectionEnds`), so per-chord sampling
+stays continuous across extraction paths and under mesh halving while root-clean
+orthogonal extraction eliminates non-KCL partial chords cutting through
+contacts. A run whose drop is at the figure or above is critical, and each net's
+narrowest critical run is held against the width, a least, whose ratio the
+sign-off table gives as the width's to the figure, below 1 where it falls short.
+So a resistor's head that carries a fraction of a mA to contacts some tenths of
+a µm away, or a jumper that carries a supply's current, is held, and a gate
+strap beside metal of its net, whose share of the metal's current drops what the
+metal drops, microvolts, is not. 1 mV is a tenth of a small matched pair's
+random offset, about 10 mV, the share of a pair's random spread by which the
+symmetry test lets its members' drops differ (DROPS_FRACTION, "The symmetry test
+compares the members of matched groups, by their wiring ..."); a rule of thumb,
+as no block states which of its drops are critical: a larger pair's offset, down
+to about 1 mV, would give 0.1 mV, and 1 mV, the upper end, flags the fewest
+runs. A transistor's diffusion carries its finger's current alone in the rows,
+so the check holds poly. Its reasons are the preferred resistor current's ("The
+current that a PDK prefers in a resistor is a hazard of its own, ..."): the
+catalogue marks a guideline by its answer, and the table rates each on a line of
+its own. Its action, `:<block>_<pdk>_narrow_poly_report`, runs
 signoff/poly_currents/poly_currents_report.rs built of its hazard, which a sweep
 and the tests run through signoff/poly_currents/narrow_poly_program.py, given
 Ledare's estimates of its figures, and writes a `PolyCurrentsReport` marked a

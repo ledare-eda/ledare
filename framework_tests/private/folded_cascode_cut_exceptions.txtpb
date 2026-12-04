@@ -44,7 +44,6 @@ known_violation {
   item { name: "M3/M4/MB1: same wiring" }
   item { name: "MB1/MB2: interdigitation" }
   item { name: "MB1/MB2: same diffusion lengths" }
-  item { name: "MB1/MB2: same wiring" }
 }
 
 known_violation {
