@@ -83,6 +83,30 @@ CHECK_TOOL_SHAPES = ["drc", "signoff", "pool_check"]
 
 POOL_KINDS = ["electromigration", "channel"]
 
+# Ledare's pool checks' programs, by the target that builds each one's
+# executable, and the readings of the pool that each reads. A `pool_check`
+# tool around one of them states its readings and no other, as a program given
+# another check's readings, of the same message, would find nothing in them
+# and pass with nothing checked; step 2's 2.13 to 2.16 move the programs into
+# the toolbox and this with them.
+_LEDARE_POOL_PROGRAMS = {
+    Label("//ledare/signoff/diode_bias:diode_bias_report"): "diode_bias",
+    Label("//ledare/signoff/electromigration:electromigration_report"): "electromigration",
+    Label("//ledare/signoff/high_voltage_wells:high_voltage_wells_report"): "high_voltage_wells",
+    Label("//ledare/signoff/hot_carriers:hot_carriers_report"): "hot_carriers",
+    Label("//ledare/signoff/poly_currents:narrow_poly_report"): "narrow_poly",
+    Label("//ledare/signoff/poly_currents:poly_currents_report"): "poly_currents",
+    Label("//ledare/signoff/resistor_currents:preferred_resistor_currents_report"): "preferred_resistor_currents",
+    Label("//ledare/signoff/resistor_currents:resistor_currents_report"): "resistor_currents",
+    Label("//ledare/signoff/voltages:voltages_report"): "voltages",
+}
+
+# The readings that the pools' readings program writes, a file of each
+# (`//ledare/signoff:pool_readings_rust`, of each key of `_POOL_CHECKS` in
+# ledare/ledare.bzl, which holds them equal), one of which a `pool_check`
+# tool states (`readings`).
+POOL_READINGS = sorted(_LEDARE_POOL_PROGRAMS.values())
+
 SPEC_HELD_HOLDS = ["RESISTOR_SIZE", "SUPPLY_WIRING"]
 
 SPEC_HELD_PURPOSES = [
@@ -131,7 +155,7 @@ PdkCheckToolInfo = provider(
         "circuit_progress_message": "Bazel progress message for circuit-only mode, or empty string.",
         "config": "Depset of configuration Files passed to this tool.",
         "label": "Canonical Label of the `ledare_check_tool` target.",
-        "memory_mb": "Memory reservation in MB (0 uses the runner default).",
+        "memory_mb": "Memory reservation in MB as the tool states it: 512 or 1024, or 0 for the runner's default, 512; a block's sign-off reports fault the run of a tool that states another, so that no other run fails with it.",
         "mnemonic": "Bazel action mnemonic for this tool's primary action.",
         "plans_pool": "Pool kind that this tool's check plans, or empty string.",
         "program": "DefaultInfo.files_to_run of the check executable.",
@@ -353,9 +377,6 @@ def _ledare_check_tool_impl(ctx):
     answers_set = _check_text(ctx.label, "answers_set", ctx.attr.answers_set, allow_empty = True)
     readings = _check_text(ctx.label, "readings", ctx.attr.readings, allow_empty = True)
 
-    if ctx.attr.memory_mb < 0:
-        fail("%s: memory_mb must be non-negative, got %d" % (ctx.label, ctx.attr.memory_mb))
-
     reads_pools = _check_unique_list(ctx.label, "reads_pools", ctx.attr.reads_pools, allowed = POOL_KINDS)
     plans_pool = ctx.attr.plans_pool
 
@@ -412,7 +433,16 @@ def _ledare_check_tool_impl(ctx):
             fail("%s: shape \"pool_check\" with `plans_pool` cannot support `circuit_mode = True`" % ctx.label)
         if not readings:
             fail("%s: shape \"pool_check\" requires `readings`, the key of the pool's readings file that its program reads" % ctx.label)
-        _validate_check_key(ctx.label, "readings", readings)
+        if readings not in POOL_READINGS:
+            fail("%s: `readings` %r is none of the readings that the pools' readings program writes (%s)" % (
+                ctx.label,
+                readings,
+                ", ".join(POOL_READINGS),
+            ))
+        owner = ctx.attr.program[DefaultInfo].files_to_run.executable.owner
+        own = _LEDARE_POOL_PROGRAMS.get(owner)
+        if own and own != readings:
+            fail("%s: its program, Ledare's %s, reads the %r readings, not %r" % (ctx.label, owner, own, readings))
 
     return [
         DefaultInfo(files = depset(ctx.files.config)),
@@ -481,7 +511,7 @@ shapes: `drc`, `signoff`, and `pool_check`.
         ),
         "memory_mb": attr.int(
             default = 0,
-            doc = "Memory reservation in MB (0 uses the runner default).",
+            doc = "Memory reservation in MB: 512 or 1024, or 0 for the runner's default, 512. A block's sign-off reports fault the run of a tool that states another value, that run alone.",
         ),
         "mnemonic": attr.string(
             mandatory = True,
@@ -501,7 +531,7 @@ shapes: `drc`, `signoff`, and `pool_check`.
             doc = "Bazel progress message for this tool's primary action.",
         ),
         "readings": attr.string(
-            doc = "The key of the pool's readings file that this `pool_check`'s program reads (`shape = \"pool_check\"` only, required), by which its run's report is named, whatever keys the entries that name the tool have.",
+            doc = "The key of the pool's readings file that this `pool_check`'s program reads (`shape = \"pool_check\"` only, required): one of `POOL_READINGS`, and of one of Ledare's programs its own. Its run's report is named by it, whatever keys the entries that name the tool have.",
         ),
         "reads_cells": attr.bool(
             default = False,

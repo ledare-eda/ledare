@@ -64,7 +64,7 @@ runs', each a struct of `tool` (the tool's Label), `shape`, `keys` (the
 list's keys that it answers, empty for a transitional run), `family` (its
 report family: `drc`, `signoff`, or a pool check's tool's `readings`),
 `report` (the File that a table and a test read, under today's name for the
-family's run in `families` and under `<target>/<key>_` for another), `files`
+family's run in `families` and under `<target>/<key>/` for another), `files`
 (DRC's directory of the decks' files, or None), `outputs` (every File that
 it writes and its readers read), `config` (a depset of the tool's
 configuration Files, which no action of it reads) and `transitional`.""",
@@ -90,14 +90,14 @@ def _fault(ctx, outputs, message):
 def _faulted_run(ctx, tool, keys, family, stem, why):
     """Declares a run's outputs, as its shape names them, from a failing action.
 
-    `<stem>_report.binpb`, and of DRC `<stem>_files`, from an action that
+    `<stem>report.binpb`, and of DRC `<stem>files`, from an action that
     fails saying `why` of the run's keys (`_fault`).
     """
-    report = ctx.actions.declare_file(stem + "_report.binpb")
+    report = ctx.actions.declare_file(stem + "report.binpb")
     outputs = [report]
     files = None
     if tool.shape == "drc":
-        files = ctx.actions.declare_directory(stem + "_files")
+        files = ctx.actions.declare_directory(stem + "files")
         outputs.append(files)
     _fault(ctx, outputs, "%s: %s, of %s: %s" % (ctx.label, ", ".join(keys) or family, tool.label, why))
     return struct(report = report, files = files, outputs = outputs)
@@ -110,15 +110,15 @@ def _drc_run(ctx, tool, layout, stem):
     """DRC's two actions (`drc_actions`), with today's outputs.
 
     The DRC package's run of its decks and Ledare's adaptation of its
-    report, `<stem>_report.binpb` and `<stem>_files`, which read none of the
+    report, `<stem>report.binpb` and `<stem>files`, which read none of the
     tool's configuration, as what a deck's rules mean is the judge's.
     """
-    report = ctx.actions.declare_file(stem + "_report.binpb")
-    files = ctx.actions.declare_directory(stem + "_files")
+    report = ctx.actions.declare_file(stem + "report.binpb")
+    files = ctx.actions.declare_directory(stem + "files")
     drc_actions(
         ctx,
         layout,
-        stem + "_report",
+        stem + "report",
         report,
         files,
         runner = tool.program,
@@ -135,11 +135,11 @@ def _signoff_run(ctx, tool, drawn, stem, circuit_only):
     """The sign-off program's action, with today's command line and output.
 
     `layout_signoff`'s of a layout's cells and circuit, or
-    `circuit_signoff`'s of a circuit alone, writing `<stem>_report.binpb`.
+    `circuit_signoff`'s of a circuit alone, writing `<stem>report.binpb`.
     """
     pdk_info = drawn.pdk_info
     answers = pdk_info.answers.get("signoff")
-    report = ctx.actions.declare_file(stem + "_report.binpb")
+    report = ctx.actions.declare_file(stem + "report.binpb")
     if not answers:
         _fault(ctx, [report], "%s: %s reads the PDK's `signoff` answers, which %s has none of" % (ctx.label, tool.label, pdk_info.name))
         return struct(report = report, files = None, outputs = [report])
@@ -215,11 +215,11 @@ def _pool_check_run(ctx, tool, family, info, found, pdk, prefix, stem, planned):
     """A pool check's action, with `_pool_report`'s command line and output.
 
     Of the check that reads the readings of `family`, its tool's `readings`,
-    writing `<stem>_report.binpb`.
+    writing `<stem>report.binpb`.
     """
     drawn = found.drawn
     pdk_info = info.pdks[pdk]
-    report = ctx.actions.declare_file(stem + "_report.binpb")
+    report = ctx.actions.declare_file(stem + "report.binpb")
     done = struct(report = report, files = None, outputs = [report])
 
     def refuse(why):
@@ -377,8 +377,11 @@ def _signoff_reports_impl(ctx):
 
     # Of each family, the run whose report keeps today's paths,
     # `<prefix>_<family>_...`, which today's readers read (`_legacy`); any
-    # other run of the family writes under the target's own directory, named
-    # by its first key, `<target>/<key>_...`, as keys are the list's own.
+    # other run of the family writes in a directory of its own under the
+    # target's, named by the lowest of its keys, `<target>/<key>/report.binpb`
+    # (and of DRC `files`, `report_run.binpb` and `report_run_files`): the
+    # list's keys are unique and of `[a-z][a-z0-9_]*`, so no two runs' paths
+    # meet, and the list's order changes none of them.
     by_family = {}
     for group in grouped.values():
         by_family.setdefault(_family(group.tool), []).append(group)
@@ -386,13 +389,13 @@ def _signoff_reports_impl(ctx):
 
     def legacy_stem(family):
         if family == "signoff" and circuit_only:
-            return prefix + "_circuit_signoff"
-        return prefix + "_" + family
+            return prefix + "_circuit_signoff_"
+        return prefix + "_" + family + "_"
 
     for group in grouped.values():
         family = _family(group.tool)
         legacy = legacy_runs[family] == group.tool.label
-        stem = legacy_stem(family) if legacy else "%s/%s" % (ctx.label.name, group.keys[0])
+        stem = legacy_stem(family) if legacy else "%s/%s/" % (ctx.label.name, sorted(group.keys)[0])
         run = declare(group.tool, group.keys, family, stem, legacy, False)
         for key in group.keys:
             entries[key] = struct(status = "run", title = entries[key].title, reason = "", run = run)

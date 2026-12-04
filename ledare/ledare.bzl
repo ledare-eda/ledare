@@ -28,7 +28,7 @@ load(":dependency_test.bzl", "no_dependency_test", "no_judging_test")
 load(":layout_file.bzl", "layout_problem")
 load(":listing.bzl", "CHECKS", "ESTIMATES", "ESTIMATE_KINDS", "ESTIMATE_READERS", "ESTIMATE_REASON_READERS", "LINE_BREAKS", "check_unsimulated", "estimate_spec_extraction_arguments", "unsimulated_arguments", "unsimulated_words")
 load(":pdk.bzl", _PdkInfo = "PdkInfo", _PdkSetInfo = "PdkSetInfo", _ledare_pdk = "ledare_pdk", _ledare_pdk_render = "ledare_pdk_render")
-load(":pdk_checks.bzl", "INVARIANT_CHECKS")
+load(":pdk_checks.bzl", "INVARIANT_CHECKS", "POOL_READINGS")
 load(":proto_sets.bzl", "ProtoSetsInfo", "proto_sets")
 load(":signoff_reports.bzl", "LedareReadingsInfo", "LedareSignoffReportsInfo", "signoff_report", "signoff_reports")
 load(":single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
@@ -8494,6 +8494,11 @@ def _pool_readings_impl(ctx):
     layout = found.drawn
     pdk = found.pdk
     checks = list(_POOL_CHECKS)
+
+    # The readings that a `pool_check` tool may state are those written
+    # here (ledare/pdk_checks.bzl).
+    if sorted(checks) != POOL_READINGS:
+        fail("%s: the pool's readings, %s, aren't the readings that a pool check's tool may state, %s" % (ctx.label, ", ".join(sorted(checks)), ", ".join(POOL_READINGS)))
     files = {
         check: ctx.actions.declare_file("%s_%s_readings.binpb" % (ctx.attr.prefix, check))
         for check in checks

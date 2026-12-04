@@ -2191,14 +2191,71 @@ ledare_check(
     unfinished = True,
 )
 
+# Three more DRC tools, whose runs aren't DRC's report's: two of keys whose
+# outputs' names would meet if a run's were its key's and a suffix, and one of
+# two keys, which the list gives in either order.
+[
+    drc_tool(name = name + "_tool")
+    for name in (
+        "secondary_density",
+        "secondary_density_report_run",
+        "secondary_pair",
+    )
+]
+
+[
+    ledare_check(
+        name = key,
+        title = title,
+        tool = tool,
+    )
+    for key, title, tool in (
+        ("secondary_density", "Secondary density", ":secondary_density_tool"),
+        ("secondary_density_report_run", "Secondary density's run", ":secondary_density_report_run_tool"),
+        ("bx", "Pair X", ":secondary_pair_tool"),
+        ("by", "Pair Y", ":secondary_pair_tool"),
+    )
+]
+
+# A DRC tool whose memory is negative, which passes its own analysis, and
+# DRC's entries of it.
+drc_tool(
+    name = "negative_drc_tool",
+    memory_mb = -1,
+)
+
+ledare_check(
+    name = "negative_drc_entry",
+    key = "drc",
+    title = "DRC",
+    tool = ":negative_drc_tool",
+    unfinished = True,
+)
+
+ledare_check(
+    name = "negative_antenna_entry",
+    key = "antenna",
+    title = "Antenna",
+    tool = ":negative_drc_tool",
+    unfinished = True,
+)
+
 # The fixture PDKs: `ordered_runs_pdk` puts each entry before the one that
 # answers today's report's key, `density`'s DRC tool before sky130A's and
-# `supply_voltage` before `voltages`, both of sky130A's voltage tool; and
-# `greedy_drc_pdk` answers DRC's entries by the greedy DRC tool.
+# `supply_voltage` before `voltages`, both of sky130A's voltage tool;
+# `greedy_drc_pdk` and `negative_memory_pdk` answer DRC's entries by the
+# greedy and the negative DRC tool; and `secondary_forward_pdk` and
+# `secondary_reverse_pdk` list the three other DRC tools' entries in one
+# order and its reverse.
 _RUNS_FIXTURE_CHECKS = {
     "greedy_drc_pdk": [
         ":greedy_drc_entry",
         ":greedy_antenna_entry",
+        "//pdks/sky130A:voltages",
+    ],
+    "negative_memory_pdk": [
+        ":negative_drc_entry",
+        ":negative_antenna_entry",
         "//pdks/sky130A:voltages",
     ],
     "ordered_runs_pdk": [
@@ -2206,6 +2263,24 @@ _RUNS_FIXTURE_CHECKS = {
         "//pdks/sky130A:drc",
         "//pdks/sky130A:antenna",
         ":supply_voltage",
+        "//pdks/sky130A:voltages",
+    ],
+    "secondary_forward_pdk": [
+        ":secondary_density",
+        ":secondary_density_report_run",
+        ":bx",
+        ":by",
+        "//pdks/sky130A:drc",
+        "//pdks/sky130A:antenna",
+        "//pdks/sky130A:voltages",
+    ],
+    "secondary_reverse_pdk": [
+        "//pdks/sky130A:drc",
+        ":by",
+        ":bx",
+        ":secondary_density_report_run",
+        ":secondary_density",
+        "//pdks/sky130A:antenna",
         "//pdks/sky130A:voltages",
     ],
 }
@@ -2253,7 +2328,10 @@ _RUNS_FIXTURE_CHECKS = {
 
 _RUNS_FIXTURES = {
     "greedy_drc": ":greedy_drc_pdk",
+    "negative_memory": ":negative_memory_pdk",
     "ordered_runs": ":ordered_runs_pdk",
+    "secondary_forward": ":secondary_forward_pdk",
+    "secondary_reverse": ":secondary_reverse_pdk",
 }
 
 [
@@ -2285,7 +2363,7 @@ _RUNS_FIXTURES = {
 # writes today's report, which both keys' output groups hold, and no
 # transitional run writes it again. Two DRC tools each run: the one that
 # answers `drc` keeps today's outputs, whatever comes before it, and the other
-# writes under the target's directory, by its key.
+# writes in a directory of its own under the target's, by its key.
 signoff_runs_test(
     name = "ordered_runs_test",
     counts = {
@@ -2300,8 +2378,8 @@ signoff_runs_test(
             "ordered_runs_sky130A_drc_report.binpb",
         ],
         "density": [
-            "ordered_runs_sky130A_signoff_reports/density_files",
-            "ordered_runs_sky130A_signoff_reports/density_report.binpb",
+            "ordered_runs_sky130A_signoff_reports/density/files",
+            "ordered_runs_sky130A_signoff_reports/density/report.binpb",
         ],
         "drc": [
             "ordered_runs_sky130A_drc_files",
@@ -2314,8 +2392,8 @@ signoff_runs_test(
         "LedareVoltagesReport|omitted_hazard_block_sky130A_voltages_readings.binpb|ordered_runs_sky130A_voltages_report.binpb",
         "LedareDrc||ordered_runs_sky130A_drc_report_run.binpb",
         "LedareDrcAdapt||ordered_runs_sky130A_drc_report.binpb",
-        "LedareDrc||ordered_runs_sky130A_signoff_reports/density_report_run.binpb",
-        "LedareDrcAdapt||ordered_runs_sky130A_signoff_reports/density_report.binpb",
+        "LedareDrc||ordered_runs_sky130A_signoff_reports/density/report_run.binpb",
+        "LedareDrcAdapt||ordered_runs_sky130A_signoff_reports/density/report.binpb",
     ],
     target_under_test = ":ordered_runs_sky130A_signoff_reports",
 )
@@ -2341,6 +2419,122 @@ signoff_runs_test(
         "voltages": ["greedy_drc_sky130A_voltages_report.binpb"],
     },
     target_under_test = ":greedy_drc_sky130A_signoff_reports",
+)
+
+# A tool's negative memory faults its run alone, as 768 MB does, from the
+# sign-off reports, not from the tool's own analysis, which would fail every
+# block on the PDK.
+signoff_runs_test(
+    name = "negative_memory_test",
+    counts = {
+        "LedareDrc": "0",
+        "LedareDrcAdapt": "0",
+        "LedareSignoff": "1",
+        "LedareSignoffFault": "1",
+        "LedareVoltagesReport": "1",
+    },
+    fault_words = "drc, antenna, of @@//ledare/tests/pdk_packages_test:negative_drc_tool: it reserves -1 MB",
+    groups = {
+        "drc": [
+            "negative_memory_sky130A_drc_files",
+            "negative_memory_sky130A_drc_report.binpb",
+        ],
+        "voltages": ["negative_memory_sky130A_voltages_report.binpb"],
+    },
+    target_under_test = ":negative_memory_sky130A_signoff_reports",
+)
+
+# Every DRC tool runs, each run other than DRC's report's in a directory of
+# its own named by the lowest of its keys, whatever the list's order: no two
+# runs' outputs meet, the key `secondary_density_report_run`'s with
+# `secondary_density`'s run's, and `bx` and `by`'s run keeps its names when
+# the list gives them in the other order.
+[
+    signoff_runs_test(
+        name = name + "_test",
+        counts = {
+            "LedareDrc": "4",
+            "LedareDrcAdapt": "4",
+            "LedareSignoffFault": "0",
+        },
+        groups = {
+            "antenna": [
+                name + "_sky130A_drc_files",
+                name + "_sky130A_drc_report.binpb",
+            ],
+            "bx": [
+                name + "_sky130A_signoff_reports/bx/files",
+                name + "_sky130A_signoff_reports/bx/report.binpb",
+            ],
+            "by": [
+                name + "_sky130A_signoff_reports/bx/files",
+                name + "_sky130A_signoff_reports/bx/report.binpb",
+            ],
+            "drc": [
+                name + "_sky130A_drc_files",
+                name + "_sky130A_drc_report.binpb",
+            ],
+            "secondary_density": [
+                name + "_sky130A_signoff_reports/secondary_density/files",
+                name + "_sky130A_signoff_reports/secondary_density/report.binpb",
+            ],
+            "secondary_density_report_run": [
+                name + "_sky130A_signoff_reports/secondary_density_report_run/files",
+                name + "_sky130A_signoff_reports/secondary_density_report_run/report.binpb",
+            ],
+        },
+        runs = [
+            "LedareDrc||" + name + "_sky130A_drc_report_run.binpb",
+            "LedareDrc||" + name + "_sky130A_signoff_reports/bx/report_run.binpb",
+            "LedareDrc||" + name + "_sky130A_signoff_reports/secondary_density/report_run.binpb",
+            "LedareDrc||" + name + "_sky130A_signoff_reports/secondary_density_report_run/report_run.binpb",
+        ],
+        target_under_test = ":" + name + "_sky130A_signoff_reports",
+    )
+    for name in (
+        "secondary_forward",
+        "secondary_reverse",
+    )
+]
+
+# A pool check's tool states one of the readings that the pools' readings
+# program writes, as `circuit_signoff` is none, and a tool around one of
+# Ledare's programs that program's own: its voltage program given the
+# resistor currents' readings, of the same message, would find nothing to
+# check and pass.
+ledare_check_tool(
+    name = "tool_pool_unknown_readings",
+    mnemonic = "LedareVoltagesReport",
+    program = ":fixture_tool_bin",
+    readings = "circuit_signoff",
+    reads_circuit = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "tool_pool_unknown_readings_refused_test",
+    message = "`readings` \"circuit_signoff\" is none of the readings that the pools' readings program writes",
+    target_under_test = ":tool_pool_unknown_readings",
+)
+
+ledare_check_tool(
+    name = "tool_pool_foreign_readings",
+    mnemonic = "LedareVoltagesReport",
+    program = "//ledare/toolbox/signoff:voltages_report",
+    readings = "resistor_currents",
+    reads_circuit = True,
+    reads_periods = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "tool_pool_foreign_readings_refused_test",
+    message = "voltages_report, reads the \"voltages\" readings, not \"resistor_currents\"",
+    target_under_test = ":tool_pool_foreign_readings",
 )
 
 # A pool check's tool states the readings that its program reads.

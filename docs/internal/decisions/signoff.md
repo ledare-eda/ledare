@@ -71,62 +71,75 @@ targets reran no report (step 2's 2.7: of building every block's reports and
 their readers' arguments, none ran, every one an action cache hit). A run's
 report family is its tool's, `drc`, `signoff`, or of a pool check the readings
 that its tool states (`readings`), never the key of the first entry that names
-the tool, so that the list's order changes no run. Of each family, the run that
-answers the family's own key (`drc`, or a pool check's), or else the one that
-answers most keys, then by its tool's label, writes under today's names,
-`name_<pdk>_<family>_...`, which today's readers read; another run of the
-family, as a second DRC tool's, writes under the target's directory by its first
-key, `name_<pdk>_signoff_reports/<key>_...`, as the list's keys are unique, so
-that every tool that the list names runs, whatever its order. The DRC run reads
-none of its tool's configuration, as what a deck's rules mean is its judge's.
-The target gives an output group of each key that a run answers, named by the
-key, holding that run's report, so that `--output_groups=drc` builds DRC's run
-alone, every run's report as its default outputs, and a provider,
-`LedareSignoffReportsInfo`, of each key's run, status and words, and of each
-run, which the tables, the tests' arguments and a sweep's entries read in place
-of each per-check target, an entry by its report's run's projection. A fault
-that the rule finds in one run, a reading that the pool has no file of, an
-answers' set that the PDK has none of, a memory that no action may reserve of a
-tool of any shape, declares that run's outputs from an action that fails with
-the message (`LedareSignoffFault`), naming the run's keys, in place of failing
-the target's analysis, so that the other runs and their readers build. A sweep's
-variant that draws no layout has its circuit-only sign-off reports,
-`name_<pdk>_circuit_signoff_reports`, the runs of the tools that have a
-circuit's mode. Transitionally, until step 2's 2.8 and 2.10 drop the per-check
-tests and the sweeps' per-report entries, a report family of today's (`drc`,
-`signoff` and each pool check's readings) that the list answers by no tool is a
-run of the toolbox's own tool (`transitional_<family>_tool`), as gf180mcuD's
-unimplemented high-voltage wells and preferred resistor currents are, so that
-those readers read the reports that they read before. *Rejected:* a target per
-run, declared when BUILD files load (the PDK's list is read at analysis, and a
-target per check is what the folding saves: −2,825 targets); one action for
-every check (decision 21, as the decks answer two keys in one run and an edit of
-one tool's configuration would rerun every check); dropping an unimplemented
-family's report in 2.7 (its per-check test and its sweep's entry would need what
-2.8 and 2.10 give, a test of every entry and status entries); a run's family or
-its output names by the list's order (an entry put before another of one tool
-would read readings that the pool has none of, and a second tool of one family
-would fault the first, against decision 21); the tool's configuration as an
-input of its run (DRC's would rerun on an edit of a deck's rules, which only the
-judge reads, and every report would rerun for a file that its program doesn't
-read yet). Its test, `name_<pdk>_<check>`, small, reads that report, prints what
-it says, and writes it, marked with what the block lists where the report has a
-field for it (DRC's hasn't), as textproto to its undeclared outputs for people,
-with KLayout's DRC report, `drc/drc.lyrdb`, or netgen's report. So a check runs
-once, for its test and for whatever else reads its report: the sign-off table
-("Ledare renders every block's and variant's sign-off table, ..."), a parent's
-test that reads its children's (framework_feedback.md). A test judges as the
-check in a test did, so making a check an action changes no verdict. As of a
-spec check, `bazel build` of a test runs its check. A sweep's variants are
-checked by their own targets, the block's actions of each check, whose reports
-its table reads (specs.md, "Sweeps run the block's own spec, ..."); the
-in-process sweep, whose variants had no targets, called the functions that the
-actions call, and went at proposals/done/bazel_sweeps.md's step 3. *Rejected:*
-the checks in their tests, writing to the undeclared outputs (no other target
-can read a test's outputs, so the table could be checked only by hand, from
-`bazel-testlogs`, which keeps the last report that passed); a test that measures
-again what the action measured (each check twice); textproto reports (LVS's are
-binary, as programs read them; people read the test's).
+the tool, so that the list's order changes no run. The readings are one of those
+that the pools' readings program writes (`POOL_READINGS`), and of a tool around
+one of Ledare's programs that program's own, as the tool's analysis holds them
+by the target that builds its executable: a program given another check's
+readings, of the same message, would find nothing in them and pass with nothing
+checked. Of each family, the run that answers the family's own key (`drc`, or a
+pool check's), or else the one that answers most keys, then by its tool's label,
+writes under today's names, `name_<pdk>_<family>_...`, which today's readers
+read; another run of the family, as a second DRC tool's, writes in a directory
+of its own under the target's, named by the lowest of its keys,
+`name_<pdk>_signoff_reports/<key>/report.binpb` (and of DRC `files`,
+`report_run.binpb` and `report_run_files`), as the list's keys are unique and of
+`[a-z][a-z0-9_]*`, so that every tool that the list names runs, no two runs'
+paths meet, and the list's order renames none. The DRC run reads none of its
+tool's configuration, as what a deck's rules mean is its judge's. The target
+gives an output group of each key that a run answers, named by the key, holding
+that run's report, so that `--output_groups=drc` builds DRC's run alone, every
+run's report as its default outputs, and a provider, `LedareSignoffReportsInfo`,
+of each key's run, status and words, and of each run, which the tables, the
+tests' arguments and a sweep's entries read in place of each per-check target,
+an entry by its report's run's projection. A fault that the rule finds in one
+run, a reading that the pool has no file of, an answers' set that the PDK has
+none of, a memory that no action may reserve of a tool of any shape, negative
+ones among them, which the tool's own analysis leaves to the rule, declares that
+run's outputs from an action that fails with the message (`LedareSignoffFault`),
+naming the run's keys, in place of failing the target's analysis, so that the
+other runs and their readers build. A sweep's variant that draws no layout has
+its circuit-only sign-off reports, `name_<pdk>_circuit_signoff_reports`, the
+runs of the tools that have a circuit's mode. Transitionally, until step 2's 2.8
+and 2.10 drop the per-check tests and the sweeps' per-report entries, a report
+family of today's (`drc`, `signoff` and each pool check's readings) that the
+list answers by no tool is a run of the toolbox's own tool
+(`transitional_<family>_tool`), as gf180mcuD's unimplemented high-voltage wells
+and preferred resistor currents are, so that those readers read the reports that
+they read before. *Rejected:* a target per run, declared when BUILD files load
+(the PDK's list is read at analysis, and a target per check is what the folding
+saves: −2,825 targets); one action for every check (decision 21, as the decks
+answer two keys in one run and an edit of one tool's configuration would rerun
+every check); dropping an unimplemented family's report in 2.7 (its per-check
+test and its sweep's entry would need what 2.8 and 2.10 give, a test of every
+entry and status entries); a run's family or its output names by the list's
+order (an entry put before another of one tool would read readings that the pool
+has none of, and a second tool of one family would fault the first, against
+decision 21); a secondary run's outputs named by a suffix to its first key (two
+runs' names met, `secondary_density`'s run's files and
+`secondary_density_report_run`'s, and reordering a run's keys renamed them);
+private toolbox aliases of the programs behind symbolic macros, to hold a tool's
+readings (the programs are public targets, which a tool may name directly); the
+tool's configuration as an input of its run (DRC's would rerun on an edit of a
+deck's rules, which only the judge reads, and every report would rerun for a
+file that its program doesn't read yet). Its test, `name_<pdk>_<check>`, small,
+reads that report, prints what it says, and writes it, marked with what the
+block lists where the report has a field for it (DRC's hasn't), as textproto to
+its undeclared outputs for people, with KLayout's DRC report, `drc/drc.lyrdb`,
+or netgen's report. So a check runs once, for its test and for whatever else
+reads its report: the sign-off table ("Ledare renders every block's and
+variant's sign-off table, ..."), a parent's test that reads its children's
+(framework_feedback.md). A test judges as the check in a test did, so making a
+check an action changes no verdict. As of a spec check, `bazel build` of a test
+runs its check. A sweep's variants are checked by their own targets, the block's
+actions of each check, whose reports its table reads (specs.md, "Sweeps run the
+block's own spec, ..."); the in-process sweep, whose variants had no targets,
+called the functions that the actions call, and went at
+proposals/done/bazel_sweeps.md's step 3. *Rejected:* the checks in their tests,
+writing to the undeclared outputs (no other target can read a test's outputs, so
+the table could be checked only by hand, from `bazel-testlogs`, which keeps the
+last report that passed); a test that measures again what the action measured
+(each check twice); textproto reports (LVS's are binary, as programs read them;
+people read the test's).
 
 **A check's action measures, and its test judges by what the block lists.** What
 the block lists, and what its children list (in their exceptions files), reaches

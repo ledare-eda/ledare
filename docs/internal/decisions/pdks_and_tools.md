@@ -747,9 +747,12 @@ and the `estimates` its planning reads. In step 2, `ledare_check_tool` is closed
 to today's three toolbox shapes (`drc`, `signoff`, and `pool_check`) so that
 folding the per-check targets preserves today's action command lines and disk
 cache hits; a `pool_check` tool states the readings that its program reads
-(`readings`, required), by which its run's report is named, so that which entry
-of the tool the list puts first changes no run (signoff.md, "Every check of a
-layout is a build action ..."); a generic program interface for a PDK's own
+(`readings`, required), one of those that the pools' readings program writes
+(`POOL_READINGS`) and of one of Ledare's programs, by the target that builds its
+executable, its own, by which its run's report is named, so that which entry of
+the tool the list puts first changes no run (signoff.md, "Every check of a
+layout is a build action ..."); a tool's `memory_mb` is the block's sign-off
+reports' to refuse, that run alone; a generic program interface for a PDK's own
 checks, a per-block-and-PDK manifest (which nothing would read yet), and a
 public `checks` attribute on `ledare_sweep` are deferred. During step 2, every
 hazard that is unchecked today is listed by its PDK as unimplemented

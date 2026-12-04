@@ -190,9 +190,11 @@ metadata (`mnemonic`, `progress_message`, `memory_mb` of 0, 512 or 1024, and
 circuit-mode variants), input traits (`reads_cells`, `reads_circuit`,
 `reads_children`, `reads_periods`, `reads_signoff`, `answers_set`,
 `reads_pools`, `plans_pool`), of a `"pool_check"` the readings that its program
-reads (`readings`, required), and any `config` files the tool's action reads.
-Entries that name one configured tool share one run of it, whatever their order
-in `checks`.
+reads (`readings`, required: one of the pools' readings, and of one of Ledare's
+programs its own), and any `config` files the tool's action reads. A `memory_mb`
+other than 0, 512 or 1024 fails that tool's runs alone, in each block's sign-off
+reports. Entries that name one configured tool share one run of it, whatever
+their order in `checks`.
 
 `ledare_pool` declares a layout simulation pool's `kind`, optional
 `opt_out_key`, `figures` files, declared `estimates`, `planner` executable, and
