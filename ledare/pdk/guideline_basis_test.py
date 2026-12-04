@@ -60,13 +60,13 @@ def _answers(pdk: str) -> tuple[signoff_pb2.Signoff, pdk_pb2.Pdk]:
                     "speed_critical_fanout",
                 ):
                     getattr(answers, field.name).CopyFrom(value)
-                elif field.name == "hot_carriers" and answers.hot_carriers.HasField(
-                    "unchecked"
-                ):
+                elif field.name in ("hot_carriers", "narrow_poly") and getattr(
+                    answers, field.name
+                ).HasField("unchecked"):
                     # An estimate that fills the whole answer, its mark of
                     # a guideline with it; one of a figure alone leaves the
                     # PDK's.
-                    answers.hot_carriers.CopyFrom(value)
+                    getattr(answers, field.name).CopyFrom(value)
     return answers, descriptor
 
 
@@ -100,6 +100,7 @@ class GuidelineBasisTest(unittest.TestCase):
                         "contact_coverage",
                         "redundant_cuts",
                         "mos_capacitor_area",
+                        "narrow_poly",
                         "speed_critical_fanout",
                         "hot_carriers",
                         "butted_taps",

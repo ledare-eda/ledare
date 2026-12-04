@@ -14,6 +14,13 @@ load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_verification")
 load("//ledare/layout/golden:spdx.bzl", "golden_spdx_header")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
+load(
+    "//ledare/toolbox/signoff:tools.bzl",
+    "channel_pool",
+    "drc_tool",
+    "electromigration_pool",
+    "signoff_tool",
+)
 load("//LICENSES:lint.bzl", "license_check")
 load(":wrapped.bzl", "wrapped_block")
 
@@ -145,6 +152,39 @@ build_test(
         ":wrapped_kept_description",
         ":wrapped_kept_schematic",
         ":wrapped_schematic",
+    ],
+)
+
+# Exercises public visibility of the sign-off toolbox macros from outside
+# `//ledare:internal` while internal binaries (`drc_adapt`, `report`) remain
+# internal.
+drc_tool(
+    name = "public_drc_tool",
+    testonly = True,
+)
+
+signoff_tool(
+    name = "public_signoff_tool",
+    testonly = True,
+)
+
+electromigration_pool(
+    name = "public_electromigration_pool",
+    testonly = True,
+)
+
+channel_pool(
+    name = "public_channel_pool",
+    testonly = True,
+)
+
+build_test(
+    name = "toolbox_signoff_public_api_test",
+    targets = [
+        ":public_channel_pool",
+        ":public_drc_tool",
+        ":public_electromigration_pool",
+        ":public_signoff_tool",
     ],
 )
 

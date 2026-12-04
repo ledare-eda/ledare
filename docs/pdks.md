@@ -1,0 +1,219 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
+# PDK packages and sign-off check lists
+
+A PDK in Ledare is a Bazel package containing a `ledare_pdk` target (loaded from
+`@ledare//ledare:pdk.bzl`). Each block receives its project's PDK table via
+`pdks = {"<short_name>": "<label>"}` on `ledare_block`
+([writing_a_block.md](writing_a_block.md#build)), and the framework reads the
+PDK's compiled files through its `PdkInfo` provider.
+
+> [!NOTE] `ledare_pdk`'s `checks`, `pools`, `matching_left_out`, and
+> `matching_left_out_guidelines` attributes currently declare and validate
+> check-list metadata (compiled into `<name>_list.binpb` on `PdkInfo.list` and
+> the `list` output group). They do **not** yet drive block sign-off actions,
+> tests, or sign-off tables; those still read the built-in sign-off wiring and
+> catalogue while runtime adoption proceeds.
+
+Ledare's own invariants—shorts, opens and floating conductors (`Layout.finish`),
+LVS (`lvs`), geometric matching (`matching`), electrical symmetry and matched
+drops (`symmetry`, `drops`), and the post-layout specification
+(`postlayout`)—apply to every PDK and are not listed by a PDK. Every other
+sign-off check belongs to the PDK's list.
+
+## Declaring a PDK's check list metadata
+
+Load the list rules from `@ledare//ledare:pdk.bzl` and the preconfigured toolbox
+macros from `@ledare//ledare/toolbox/signoff:tools.bzl`:
+
+```starlark
+load("@ledare//ledare:pdk.bzl", "ledare_check", "ledare_pdk")
+load(
+    "@ledare//ledare/toolbox/signoff:tools.bzl",
+    "channel_pool",
+    "electromigration_pool",
+    "electromigration_tool",
+    "signoff_tool",
+    "voltages_tool",
+)
+
+signoff_tool(
+    name = "signoff_tool",
+    config = [":my_pdk_signoff_answers"],
+)
+
+electromigration_tool(
+    name = "electromigration_tool",
+    config = [":my_pdk_electromigration_answers"],
+)
+
+voltages_tool(
+    name = "voltages_tool",
+    config = [":my_pdk_voltages_answers"],
+)
+
+electromigration_pool(
+    name = "electromigration_pool",
+    figures = [":my_pdk_pool_answers"],
+)
+
+channel_pool(
+    name = "channel_pool",
+    figures = [":my_pdk_pool_answers"],
+)
+
+ledare_check(
+    name = "tap_distance",
+    shortfall_uses_figure = True,
+    title = "Tap distance",
+    tool = ":signoff_tool",
+    unfinished = True,
+)
+
+ledare_check(
+    name = "well_bias",
+    basis = "guideline",
+    circuit_mode = True,
+    title = "Well bias",
+    tool = ":signoff_tool",
+)
+
+ledare_check(
+    name = "electromigration",
+    opt_out = True,
+    shortfall_uses_figure = True,
+    title = "Electromigration",
+    tool = ":electromigration_tool",
+)
+
+ledare_check(
+    name = "voltages",
+    circuit_mode = True,
+    opt_out = True,
+    opt_out_follows = "electromigration",
+    shortfall_uses_figure = True,
+    title = "Voltages",
+    tool = ":voltages_tool",
+)
+
+ledare_check(
+    name = "aging",
+    title = "Aging",
+    unimplemented_reason = "The foundry publishes no aging model",
+)
+
+ledare_pdk(
+    name = "my_pdk",
+    descriptor = ":my_pdk_descriptor_binpb",
+    checks = [
+        ":tap_distance",
+        ":well_bias",
+        ":electromigration",
+        ":voltages",
+        ":aging",
+    ],
+    pools = [
+        ":electromigration_pool",
+        ":channel_pool",
+    ],
+    ...
+)
+```
+
+`ledare_pdk` validates the declared checks, tools, pools, and omissions at
+analysis time, preserves the declaration order of `checks`, and compiles the
+list metadata into a path-free binary protobuf (`<name>_list.binpb`), exposed on
+`PdkInfo.list` and the `list` output group.
+
+## Check entries (`ledare_check`)
+
+Each `ledare_check` target states one metadata entry in the PDK's list:
+
+- **Key and title.** `key` defaults to the target's name (`name`). Keys must
+  match `[a-z][a-z0-9_]*` (valid as `--test_filter` patterns and Bazel output
+  groups) and must not collide with Ledare's reserved keys (`symmetry`, `drops`,
+  `matching`, `postlayout`, `lvs`, `extraction`, `Layout.finish`, `spec`,
+  `signoff`, `default`, `pdk_names`, `gate_artifacts`) or begin with `_`.
+  `title` is the single-line human-readable name for the check.
+- **Basis.** `basis` is `"rule"` (default) or `"guideline"`. Checks whose items
+  mix rules and guidelines override specific items with `item_basis`.
+- **Exceptions and mode traits.**
+  - `shortfall_uses_figure`: whether an accepted shortfall states `at_most`, a
+    ratio to a PDK figure.
+  - `reads_layout`: whether the check reads a layout (default `True`).
+  - `reads_spec`: whether the check reads spec reports (default `False`).
+  - `opt_out` and `opt_out_follows`: whether a block may opt out of the check in
+    `unchecked`, and the check or pool opt-out key it follows.
+  - `unfinished`: whether a listed shortfall marks the block unfinished.
+  - `circuit_mode`: whether the check supports circuit-only mode (for no-layout
+    sweeps); requires its `tool` to set `circuit_mode = True`.
+- **Omissions.** `left_out` and `left_out_guidelines` map a subject (`what`) to
+  the rest of its sentence (`reason`) for omissions recorded on the check's
+  entry, ordered naturally by subject (so `MP.6` precedes `MP.12`).
+
+Every `ledare_check` sets **exactly one** of three entry kinds:
+
+1. **Implemented (`tool`)**: references a `ledare_check_tool` target. Multiple
+   entries may reference the same configured tool target to declare that they
+   belong to the same tool (for example `drc` and `antenna` both reference
+   `drc_tool`, and the geometric/circuit checks reference `signoff_tool`).
+2. **Unimplemented (`unimplemented_reason`)**: records a hazard that matters on
+   the PDK with nothing checking it yet. Unimplemented entries have no tool, no
+   exceptions, and cannot set `unfinished = True`.
+3. **Spec-held guideline (`spec_held`)**: records a foundry guideline held by a
+   limit of the block's spec (`"SUPPLY_WIRING"` or `"RESISTOR_SIZE"`), with
+   `basis = "guideline"`, `source`, optional `ledger_key`, and purpose
+   attributions (`spec_held_stated_purposes` and `spec_held_reading_purposes`).
+
+## Tool (`ledare_check_tool`) and pool (`ledare_pool`) declarations
+
+`ledare_check_tool` declares a check tool's shape (`"drc"`, `"signoff"`, or
+`"pool_check"`), its executable (`program`, plus `adapter` for `"drc"`), action
+metadata (`mnemonic`, `progress_message`, `memory_mb`, and circuit-mode
+variants), input traits (`reads_cells`, `reads_circuit`, `reads_children`,
+`reads_periods`, `reads_signoff`, `answers_set`, `reads_pools`, `plans_pool`),
+and any `config` files the tool's action reads.
+
+`ledare_pool` declares a layout simulation pool's `kind`, optional
+`opt_out_key`, `figures` files, declared `estimates`, `planner` executable, and
+optional `readings_program` executable.
+
+`@ledare//ledare/toolbox/signoff:tools.bzl` wraps `ledare_check_tool` and
+`ledare_pool` with the executables and action traits of Ledare's built-in
+sign-off programs so a PDK passes only its configuration files and declared
+estimates:
+
+| Macro | Shape / kind | Purpose |
+| -- | -- | -- |
+| `drc_tool` | `drc` | Wraps Ledare's bundled DRC runner and report adapter (leave `config` empty for the bundled runner, which currently supports only the repository's bundled PDKs) |
+| `signoff_tool` | `signoff` | Wraps the geometric and circuit sign-off program |
+| `electromigration_tool` | `pool_check` | Wraps the wire and cut current report program; plans the `electromigration` pool |
+| `voltages_tool` | `pool_check` | Wraps the device terminal voltages report program |
+| `resistor_currents_tool` | `pool_check` | Wraps the resistor DC current density report program |
+| `preferred_resistor_currents_tool` | `pool_check` | Wraps the preferred resistor DC current density report program |
+| `high_voltage_wells_tool` | `pool_check` | Wraps the high-voltage well marker report program |
+| `poly_currents_tool` | `pool_check` | Wraps the non-resistor poly DC current density report program |
+| `narrow_poly_tool` | `pool_check` | Wraps the narrow poly width and DC drop report program |
+| `hot_carriers_tool` | `pool_check` | Wraps the least-length MOSFET hot-carriers report program (reads `electromigration` and `channel` pools) |
+| `diode_bias_tool` | `pool_check` | Wraps the reverse-biased diode report program |
+| `electromigration_pool` | `electromigration` | Declares the electromigration layout simulation pool metadata and opt-out key |
+| `channel_pool` | `channel` | Declares the channel-current simulation pool metadata |
+
+At analysis time, `ledare_pdk` enforces that:
+
+- Every pool kind named in a `pool_check` tool's `reads_pools` is declared in
+  `ledare_pdk.pools`.
+- Every estimate named on a pool is declared on the PDK.
+- A pool's `opt_out_key` is only used as a check's key when that check's tool
+  plans that pool.
+
+## Invariant omissions
+
+Ledare's own invariants cannot be declared as `ledare_check` targets. Omissions
+a PDK records on Ledare's `matching` invariant go on `ledare_pdk` through
+`matching_left_out` (rule-level) and `matching_left_out_guidelines`
+(guideline-level), and are compiled into `PdkList.invariant_left_out` in natural
+subject order.

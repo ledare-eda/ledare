@@ -28,6 +28,7 @@ guides that apply to your task:
 | Understand rows, pins, passives, layout checks, failures, and goldens | [layout.md](layout.md) |
 | Understand routing lowering semantics, statements, and limits | [lowering.md](lowering.md) |
 | Check which analog layout techniques Ledare supports and checks | [layout_coverage.md](layout_coverage.md) |
+| Declare a PDK package's sign-off check list, tool, and pool metadata | [pdks.md](pdks.md) |
 | Explore device sizes with a sweep | [sweeps.md](sweeps.md) |
 
 ## Core rules
@@ -92,7 +93,7 @@ guides that apply to your task:
   is used), and review the diff.
 - **Public Bazel surface.** Block-authoring and PDK macros/rules
   (`@ledare//ledare:ledare.bzl`, `@ledare//ledare:pdk.bzl`,
-  `@ledare//ledare:values.bzl`,
+  `@ledare//ledare/toolbox/signoff:tools.bzl`, `@ledare//ledare:values.bzl`,
   `@ledare//ledare/layout/stick/frontend:stick.bzl`,
   `@ledare//ledare/spec/runner:runner.bzl`, `@ledare//ledare/tables:tables.bzl`,
   `@ledare//ledare/layout/golden:spdx.bzl`), formatting and lint macros
