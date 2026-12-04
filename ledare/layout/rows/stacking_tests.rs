@@ -3092,3 +3092,34 @@ fn a_drawing_s_clearance_past_the_reach_reads_every_row() {
     assert!(!matches!(all, Ok(Ok(_))), "{all:?}");
     assert_eq!(ends(true), all);
 }
+
+#[test]
+fn rows_of_cells_above_a_tie_read_only_the_rows_below_within_the_rules_reach() {
+    // A substrate tie under forty gf180mcuD rows of cells 2 um tall, m5 at
+    // their tops and bottoms: the frame's rows of taps give its implant as
+    // drawn across them (`Across`), and its rows of cells still read only
+    // the rows near each, through the stacking's entry, standing where
+    // reading every row stands them.
+    let tech = tech("gf180mcuD");
+    let row = cells(
+        vec![
+            Shape::new("m5", r(0, 0, 500, 440), "n"),
+            Shape::new("m5", r(0, 1560, 500, 2000), "n"),
+        ],
+        r(0, 0, 6000, 2000),
+        &[],
+    );
+    let mut built = vec![tie(500)];
+    built.extend(vec![row; 40]);
+    let gaps = vec![0; built.len() - 1];
+    let (placed, read) = cells_gaps(|| {
+        native_offsets_abutting(&tech, LeastRows::default(), &built, &gaps, &[], &[])
+    });
+    let (every, all) = cells_gaps(|| stacked_reading(&tech, &built, &gaps, false));
+    assert_eq!(
+        placed.map(|(offsets, _)| offsets),
+        every.map(|(offsets, _, _)| offsets)
+    );
+    assert_eq!(all, 40 + 40 * 41 / 2);
+    assert!(read <= 2 * 40, "{read} reads");
+}
