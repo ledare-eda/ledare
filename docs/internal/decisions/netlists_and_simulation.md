@@ -307,14 +307,20 @@ by card, by parameter and by value:
 - A value is a number of at most 21 digits, with a `.` between two of them or
   none, an exponent of `e`, a sign and one or two digits or none, and a scale's
   suffix of its card's: none on an R card, whose value ngspice reads otherwise
-  (`4k7`, no `f` or `a`), `f` or `p` on a C card, `u` or `p` on a parameter; in
-  lower case. An R card's is at least 1 mΩ, Magic's least as the extraction sets
-  it, as ngspice raises a resistance below 1e-12 Ω to it. Ledare's own reduction
-  of an extraction's floating nodes omits a new capacitance under 1e-21 F when
-  both nodes already appear on other cards and otherwise writes it as 0, as
-  Ledare's patch of Magic's writer writes one, so that it writes within the
-  grammar that Magic's text keeps to (signoff.md, "A block's fill is extracted
-  as floating metal, ...").
+  (`4k7`, no `f` or `a`), `f` or `p` on a C card, `f`, `p`, `n`, `u` or `m` on a
+  parameter; in lower case. Magic's ext2spice chooses a parameter's suffix by
+  its magnitude (`esSIvalue`): a transistor's shared diffusion under 0.1 µm²,
+  0.36 µm by 0.26 µm, is `93.59999f`, an area over 100 µm² is in nano and a
+  width or perimeter over 100 µm in milli, so a parameter takes each, as ngspice
+  reads them alike in both of its readings. The grammar took `u` and `p` alone
+  until a downstream block of 0.36 µm transistors sharing their diffusion failed
+  extraction on its `as`. An R card's is at least 1 mΩ, Magic's least as the
+  extraction sets it, as ngspice raises a resistance below 1e-12 Ω to it.
+  Ledare's own reduction of an extraction's floating nodes omits a new
+  capacitance under 1e-21 F when both nodes already appear on other cards and
+  otherwise writes it as 0, as Ledare's patch of Magic's writer writes one, so
+  that it writes within the grammar that Magic's text keeps to (signoff.md, "A
+  block's fill is extracted as floating metal, ...").
 
 The netlister refuses alike every subcircuit that it writes of those names, a
 netlist module's or a module of SPICE text's, naming the module

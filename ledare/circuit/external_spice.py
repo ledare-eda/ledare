@@ -67,8 +67,11 @@ The grammar:
   digits, with one "." between two of them or none, then perhaps an
   exponent, "e", a sign and one or two digits, then perhaps a scale's suffix:
   none on an R card, whose value ngspice reads otherwise (`4k7`, and
-  neither `f` nor `a`), "f" or "p" on a C card, and "u" or "p" on a
-  parameter, all in lower case. An R card's is at least 1 milliohm,
+  neither `f` nor `a`), "f" or "p" on a C card, and "f", "p", "n", "u" or
+  "m" on a parameter, all in lower case. Magic's ext2spice chooses a
+  parameter's suffix by its magnitude (`esSIvalue`), so an area under
+  0.1 um^2 is in femto, `93.59999f`, and one over 100 um^2 in nano, and a
+  length over 100 um in milli. An R card's is at least 1 milliohm,
   Magic's least, as ngspice raises a resistance below 1e-12 ohm to it. Its producers write no more (Magic's `%g`,
   Python's `.9g`, `.6g`, `repr` and `.17g`, which writes 21 digits at most),
   and an exponent of two digits at most keeps every value well inside a
@@ -102,14 +105,20 @@ _CELL = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 _NODE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)*")
 # A name that Magic made up, which the extraction renames (`parse`).
 _GENERATED = re.compile(r"[A-Za-z_][A-Za-z0-9_]*#")
-_NUMBER = re.compile(r"(\d+)(?:\.(\d+))?(?:e[+-]\d\d?)?(f|p|u)?", re.ASCII)
+_NUMBER = re.compile(r"(\d+)(?:\.(\d+))?(?:e[+-]\d\d?)?(f|p|n|u|m)?", re.ASCII)
 # The most digits of a number.
 _DIGITS = 21
 # The scales' suffixes that a value may have, by its card's kind, in an R
 # or a C card's value or in a parameter.
-_SUFFIXES = {"R": ("",), "C": ("", "f", "p"), "X": ("", "u", "p"), "D": ("", "u", "p")}
+_PARAMETER_SUFFIXES = ("", "f", "p", "n", "u", "m")
+_SUFFIXES = {
+    "R": ("",),
+    "C": ("", "f", "p"),
+    "X": _PARAMETER_SUFFIXES,
+    "D": _PARAMETER_SUFFIXES,
+}
 # Each suffix's power of ten.
-_POWERS = {"": 0, "u": -6, "p": -12, "f": -15}
+_POWERS = {"": 0, "m": -3, "u": -6, "n": -9, "p": -12, "f": -15}
 # The least resistance of an R card, in ohms: Magic's least as the
 # extraction sets it (`extresist minres 1`, in milliohms), far above
 # ngspice's, 1e-12, to which it raises a resistor's below it (resparam.c,
@@ -420,7 +429,8 @@ def _check_value(kind: str, value: str, refuse: Callable[[str], SpiceError]) -> 
     if found is None or _digits(found) > _DIGITS:
         raise refuse(f"has a value that isn't a number of the grammar: {value}")
     if (found.group(3) or "") not in _SUFFIXES[kind]:
-        suffixes = " or ".join(f"{s!r}" for s in _SUFFIXES[kind] if s)
+        named = [f"{s!r}" for s in _SUFFIXES[kind] if s]
+        suffixes = " or ".join(filter(None, [", ".join(named[:-1]), *named[-1:]]))
         raise refuse(
             f"has a value whose scale's suffix the grammar doesn't have on an {kind} "
             f"card ({suffixes or 'none'}): {value}"

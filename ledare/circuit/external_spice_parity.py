@@ -48,6 +48,9 @@ NUMBERS = (
     "2.5e+3p",
     "8u",
     "1f",
+    "93.59999f",
+    "2n",
+    "3m",
     "1e-07",
     "٥",
     "١.٥e-٣",
@@ -57,7 +60,8 @@ NUMBERS = (
     "1e5",
     "1e+123",
     "-1",
-    "1n",
+    "1k",
+    "1meg",
     "0e09f",
     "",
     "x",
@@ -117,6 +121,8 @@ def _card_variants(line: str, instance: str | None) -> list[str]:
                 "1.5f",
                 "1.5u",
                 "0.5p",
+                "2n",
+                "3m",
                 "1.e5",
                 "1" * 22,
                 "5e+1",
@@ -125,7 +131,18 @@ def _card_variants(line: str, instance: str | None) -> list[str]:
                 changed[first] = f"{name}={value}"
                 found.append(" ".join(changed))
     if kind in ("R", "C") and len(words) >= 4:
-        for value in ("0.0001", "0.001", "1k", "1f", "1p", "1u", "1e-4", "1e-04"):
+        for value in (
+            "0.0001",
+            "0.001",
+            "1k",
+            "1f",
+            "1p",
+            "1n",
+            "1u",
+            "1m",
+            "1e-4",
+            "1e-04",
+        ):
             found.append(" ".join([*words[:3], value, *words[4:]]))
         found.append(line + " m=2")
     return found

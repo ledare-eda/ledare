@@ -149,7 +149,7 @@ pub fn vocabulary(pdk: Option<&Pdk>) -> Result<Vocabulary, String> {
     Ok(found)
 }
 
-/// Where the number of `([0-9]+)(?:\.([0-9]+))?(?:e[+-][0-9][0-9]?)?(f|p|u)?`
+/// Where the number of `([0-9]+)(?:\.([0-9]+))?(?:e[+-][0-9][0-9]?)?(f|p|n|u|m)?`
 /// that is the whole of `chars` ends its mantissa, its digits, and its suffix;
 /// None where it isn't one.
 fn number_parts(chars: &[char]) -> Option<(usize, usize, Option<char>)> {
@@ -181,7 +181,7 @@ fn number_parts(chars: &[char]) -> Option<(usize, usize, Option<char>)> {
         }
     }
     let suffix = match chars.get(at) {
-        Some(c @ ('f' | 'p' | 'u')) => Some(*c),
+        Some(c @ ('f' | 'p' | 'n' | 'u' | 'm')) => Some(*c),
         _ => None,
     };
     let mantissa = at;
@@ -195,9 +195,12 @@ fn number_parts(chars: &[char]) -> Option<(usize, usize, Option<char>)> {
 fn power_of(suffix: Option<char>) -> i32 {
     match suffix {
         None => 0,
+        Some('m') => -3,
         Some('u') => -6,
+        Some('n') => -9,
         Some('p') => -12,
-        _ => -15,
+        Some('f') => -15,
+        Some(other) => unreachable!("number_parts has no suffix {other:?}"),
     }
 }
 
@@ -465,7 +468,10 @@ fn suffixes(kind: char) -> (&'static [Option<char>], &'static str) {
     match kind {
         'R' => (&[None], "none"),
         'C' => (&[None, Some('f'), Some('p')], "'f' or 'p'"),
-        _ => (&[None, Some('u'), Some('p')], "'u' or 'p'"),
+        _ => (
+            &[None, Some('f'), Some('p'), Some('n'), Some('u'), Some('m')],
+            "'f', 'p', 'n', 'u' or 'm'",
+        ),
     }
 }
 
