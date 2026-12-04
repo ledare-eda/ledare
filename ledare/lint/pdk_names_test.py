@@ -284,6 +284,80 @@ const SCANNED_NOT_TEST: &str = "GF180MCU";
                 ],
             )
 
+    def test_crate_traversal_nested_cfg_attr_dir_and_not_test_path_override(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root_dir = Path(tmp)
+            # Case 1: `#[cfg_attr(unix, path = "alternate")] mod backend { #[path = "child.rs"] mod sub; }`
+            # Both `backend/child.rs` (clean) and `alternate/child.rs` (names SKY130) exist.
+            (root_dir / "backend").mkdir()
+            (root_dir / "alternate").mkdir()
+            backend_child = root_dir / "backend" / "child.rs"
+            alternate_child = root_dir / "alternate" / "child.rs"
+            backend_child.write_text(
+                'pub const OK: &str = "clean";\n', encoding="utf-8"
+            )
+            alternate_child.write_text(
+                'pub const ALT: &str = "SKY130";\n', encoding="utf-8"
+            )
+            lib_nested = root_dir / "lib_nested.rs"
+            lib_nested.write_text(
+                '#[cfg_attr(unix, path = "alternate")]\n'
+                "mod backend {\n"
+                '    #[path = "child.rs"]\n'
+                "    mod sub;\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            hits_nested = pdk_names.named_rust_crate(
+                lib_nested,
+                [lib_nested, backend_child, alternate_child],
+                PDKS,
+            )
+            self.assertEqual(
+                [(p.parent.name, p.name, line, term) for p, line, term in hits_nested],
+                [("alternate", "child.rs", 1, "sky130")],
+            )
+
+            # Case 2: `#[cfg_attr(not(test), path = "alternate.rs")] mod backend;`
+            # `alternate.rs` always applies outside tests; `backend.rs` is test-only.
+            default_backend = root_dir / "backend.rs"
+            prod_alternate = root_dir / "alternate.rs"
+            default_backend.write_text(
+                'pub const TEST_ONLY: &str = "GF180MCU";\n', encoding="utf-8"
+            )
+            prod_alternate.write_text(
+                'pub const PROD: &str = "SKY130";\n', encoding="utf-8"
+            )
+            lib_override = root_dir / "lib_override.rs"
+            lib_override.write_text(
+                '#[cfg_attr(not(test), path = "alternate.rs")]\nmod backend;\n',
+                encoding="utf-8",
+            )
+            hits_override = pdk_names.named_rust_crate(
+                lib_override,
+                [lib_override, default_backend, prod_alternate],
+                PDKS,
+            )
+            self.assertEqual(
+                [(p.name, line, term) for p, line, term in hits_override],
+                [("alternate.rs", 1, "sky130")],
+            )
+
+            # Clean production override ignores PDK name in test-only default `backend.rs`.
+            prod_alternate.write_text(
+                'pub const PROD: &str = "clean";\n', encoding="utf-8"
+            )
+            self.assertEqual(
+                pdk_names.named_rust_crate(
+                    lib_override,
+                    [lib_override, default_backend, prod_alternate],
+                    PDKS,
+                ),
+                [],
+            )
+
 
 class JsNamedTest(unittest.TestCase):
     def test_strings_templates_regex_and_identifiers_vs_comments(self) -> None:
@@ -321,15 +395,18 @@ while (a && (b || c)) /foo\\/[/*]/.test(s);
 export const OTHER = "GF180MCU";
 for (let i = 0; i < n; i++) /[/*]/.test(s);
 export const THIRD = "sky130A";
-obj.if(x) / 2; /* sky130 comment after division */
+const a = obj.if(x) / 2; const refA = "//pdks:descriptor";
+const b = this.#if() / 2; const refB = "//pdks:descriptor";
 """
         self.assertEqual(
-            pdk_names.named_js(source, PDKS),
+            pdk_names.named_js(source, PDKS, packages=("pdks",)),
             [
                 (2, "sky130"),
                 (4, "gf180mcu"),
                 (6, "sky130"),
                 (6, "sky130A"),
+                (7, "//pdks"),
+                (8, "//pdks"),
             ],
         )
 
@@ -364,6 +441,9 @@ int gf180mcu_count = 0;
             "#include <vector>\n"
             "#include <pdks/sky130A/foo.h>\n"
             "#include_next <gf180mcu/bar.h>\n"
+            "# /* comment */ include <pdks/shared.h>\n"
+            "#inc\\\n"
+            "lude <pdks/spliced.h>\n"
             "/* comment *\\\n"
             "/\n"
             'const char* s = "SKY130";\n'
@@ -379,7 +459,9 @@ int gf180mcu_count = 0;
                 (2, "sky130"),
                 (2, "sky130A"),
                 (3, "gf180mcu"),
-                (6, "sky130"),
+                (4, "pdks/"),
+                (6, "pdks/"),
+                (9, "sky130"),
             ],
         )
 

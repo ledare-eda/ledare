@@ -567,6 +567,36 @@ pdk_names_refuses_pdk_dep_test(
     target_under_test = ":pdk_dep_fixture_non_testonly_skip_tag",
 )
 
+filegroup(
+    name = "pdk_names_fixture_skip_tag_filegroup",
+    testonly = True,
+    srcs = [":pdk_names_fixture"],
+    tags = [
+        PDK_NAMES_SKIP,
+        "manual",
+    ],
+)
+
+pdk_names_scanned_test(
+    name = "pdk_names_ignores_skip_tag_on_filegroup_test",
+    read = ["pdk_names_fixture"],
+    target_under_test = ":pdk_names_fixture_skip_tag_filegroup",
+)
+
+repo_data_test(
+    name = "pdk_names_fixture_skip_tag_repo_test",
+    data = [":pdk_dep_fixture_non_testonly"],
+    tags = [
+        PDK_NAMES_SKIP,
+        "manual",
+    ],
+)
+
+pdk_names_refuses_pdk_dep_test(
+    name = "pdk_names_ignores_skip_tag_on_repo_test_test",
+    target_under_test = ":pdk_names_fixture_skip_tag_repo_test",
+)
+
 rust_library(
     name = "pdk_names_fixture_rust_compile_data",
     srcs = ["testdata/includes_compile_data.rs"],

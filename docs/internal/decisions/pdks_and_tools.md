@@ -257,16 +257,20 @@ standalone `*_descriptor_binpb` target rather than the full `ledare_pdk` rule.
 Dependency exemptions apply only to targets outside `ledare/` and
 `testonly = True` targets (never by rule-kind suffix or rule kind): targets
 tagged as block code (`block-code`) are exempt from the source scan alone, not
-from the dependency check, and `testonly` analysis tests in `//ledare/lint`
-tagged `pdk-names-skip` return empty outputs and closure so the outer build does
-not execute deliberately failing `manual` fixtures. When descriptors are set,
-each non-exempt target in `ledare/` runs one `PdkNames` action
-(`ledare/lint/pdk_names.py`) that compares PDK names, families, and package
-prefixes case-insensitively across string literals and identifiers (outside
-comments) of Python (`py_library`, `py_binary`), Rust (`rust_library`,
-`rust_binary`, `rust_shared_library`, `rust_proc_macro`, `rust_static_library`,
-traversing from `crate_root`, evaluating boolean `#[cfg(...)]` predicates so
-test-only items and out-of-line modules such as
+from the dependency check, and `//ledare/lint`'s own `testonly` analysis-test
+rule kinds tagged `pdk-names-skip` (and no other rule kinds) return empty
+outputs and closure so the outer build does not execute deliberately failing
+`manual` fixtures. Because Bazel resolves `alias` targets before an aspect sees
+the edge, the dependency check follows what a target actually receives; an
+`alias` in a PDK package that resolves to a clean target outside it is not
+caught (a known limit, since no PDK data reaches the consumer through such an
+alias). When descriptors are set, each non-exempt target in `ledare/` runs one
+`PdkNames` action (`ledare/lint/pdk_names.py`) that compares PDK names,
+families, and package prefixes case-insensitively across string literals and
+identifiers (outside comments) of Python (`py_library`, `py_binary`), Rust
+(`rust_library`, `rust_binary`, `rust_shared_library`, `rust_proc_macro`,
+`rust_static_library`, traversing from `crate_root`, evaluating boolean
+`#[cfg(...)]` predicates so test-only items and out-of-line modules such as
 `#[cfg(any(test, all(test, unix)))]` are skipped while `#[cfg(any(test, unix))]`
 and `#[cfg(not(test))]` stay in scope, following `#[path = "..."]` and non-test
 `#[cfg_attr(..., path = "...")]`, and scanning `include!`, `include_str!`, and

@@ -51,6 +51,14 @@ BLOCK_CODE = "block-code"
 # directly.
 PDK_NAMES_SKIP = "pdk-names-skip"
 
+_ANALYSIS_TEST_KINDS = (
+    "_pdk_names_scanned_test",
+    "_pdk_names_unset_test",
+    "_pdk_names_select_descriptors_test",
+    "_pdk_names_refused_test",
+    "_pdk_names_refuses_pdk_dep_test",
+)
+
 _PDK_DESCRIPTORS_LABEL = Label("//ledare/lint:pdk_descriptors")
 _PDK_NAMES_RUNTIME_LABEL = Label("//ledare/lint:pdk_names_runtime")
 
@@ -190,6 +198,7 @@ def _pdk_names_impl(target, ctx):
     if (
         not target.label.workspace_root and
         target.label.package == "ledare/lint" and
+        rule.kind in _ANALYSIS_TEST_KINDS and
         rule.attr.testonly and
         PDK_NAMES_SKIP in rule.attr.tags
     ):

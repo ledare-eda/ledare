@@ -536,8 +536,15 @@ def _is_cfg_test_cfg_attr(attr_tokens: Sequence[_RustToken]) -> bool:
     return False
 
 
-def _collect_cfg_attr_paths(attr_tokens: Sequence[_RustToken], out: list[str]) -> None:
-    """Recursively collect `path = "..."` targets inside non-test-only `cfg_attr`."""
+def _collect_cfg_attr_paths(
+    attr_tokens: Sequence[_RustToken],
+    *,
+    always: bool,
+    unconditional: list[str],
+    conditional: list[str],
+) -> None:
+    """Recursively collect `path = "..."` targets inside non-test-only `cfg_attr`,
+    recording whether each applies unconditionally outside `cfg(test)`."""
     if (
         len(attr_tokens) == 3
         and attr_tokens[0].kind == "IDENT"
@@ -545,7 +552,7 @@ def _collect_cfg_attr_paths(attr_tokens: Sequence[_RustToken], out: list[str]) -
         and _is_punct(attr_tokens[1], "=")
         and attr_tokens[2].kind == "STRING"
     ):
-        out.append(attr_tokens[2].text)
+        (unconditional if always else conditional).append(attr_tokens[2].text)
         return
     if (
         len(attr_tokens) >= 3
@@ -555,17 +562,30 @@ def _collect_cfg_attr_paths(attr_tokens: Sequence[_RustToken], out: list[str]) -
         and _is_punct(attr_tokens[-1], ")")
     ):
         parts = _split_top_level_commas(attr_tokens[2:-1])
-        if len(parts) < 2 or _is_cfg_test_expr(parts[0]):
+        if len(parts) < 2:
             return
+        cond = _eval_cfg_in_prod(parts[0])
+        if cond is False:
+            return
+        child_always = always and (cond is True)
         for sub_attr in parts[1:]:
-            _collect_cfg_attr_paths(sub_attr, out)
+            _collect_cfg_attr_paths(
+                sub_attr,
+                always=child_always,
+                unconditional=unconditional,
+                conditional=conditional,
+            )
 
 
 def _extract_path_attrs(
     attrs: Sequence[Sequence[_RustToken]],
 ) -> tuple[str | None, list[str]]:
-    """Return `(unconditional_path, cfg_attr_paths)` from an outer attribute group."""
-    unconditional: str | None = None
+    """Return `(unconditional_path, cfg_attr_paths)` from an outer attribute group.
+
+    A `#[cfg_attr(COND, path = "...")]` whose `COND` is unconditionally true
+    outside `cfg(test)` (such as `not(test)`) populates `unconditional_path` so
+    the test-only default module path is not scanned."""
+    unconditional_list: list[str] = []
     conditional: list[str] = []
     for attr in attrs:
         if (
@@ -575,7 +595,7 @@ def _extract_path_attrs(
             and _is_punct(attr[1], "=")
             and attr[2].kind == "STRING"
         ):
-            unconditional = attr[2].text
+            unconditional_list.append(attr[2].text)
         elif (
             len(attr) >= 3
             and attr[0].kind == "IDENT"
@@ -583,7 +603,13 @@ def _extract_path_attrs(
             and _is_punct(attr[1], "(")
             and _is_punct(attr[-1], ")")
         ):
-            _collect_cfg_attr_paths(attr, conditional)
+            _collect_cfg_attr_paths(
+                attr,
+                always=True,
+                unconditional=unconditional_list,
+                conditional=conditional,
+            )
+    unconditional = unconditional_list[-1] if unconditional_list else None
     return unconditional, conditional
 
 
@@ -958,18 +984,30 @@ def named_rust(
     return sorted(found)
 
 
-def _resolve_rust_path_candidate(
+def _resolve_rust_path_candidates(
     rel: str,
-    bases: Sequence[Path],
+    primary_bases: Sequence[Path],
+    secondary_bases: Sequence[Path],
     available: dict[Path, Path],
-) -> Path | None:
-    for base in bases:
-        candidate = _norm_path(base / rel)
-        if candidate in available:
-            return available[candidate]
-        if candidate.is_file():
-            return candidate
-    return None
+) -> list[Path]:
+    """Resolve `#[path = rel]` against every directory in `primary_bases`,
+    falling back to `secondary_bases` only if no primary base matches."""
+    matches: list[Path] = []
+    seen: set[Path] = set()
+    for base_group in (primary_bases, secondary_bases):
+        for base in base_group:
+            candidate = _norm_path(base / rel)
+            found_path: Path | None = None
+            if candidate in available:
+                found_path = available[candidate]
+            elif candidate.is_file():
+                found_path = candidate
+            if found_path is not None and candidate not in seen:
+                seen.add(candidate)
+                matches.append(found_path)
+        if matches:
+            return matches
+    return matches
 
 
 def _resolve_rust_mods(
@@ -990,10 +1028,12 @@ def _resolve_rust_mods(
 
     primary_bases = child.mod_dirs if child.in_inline_mod else (child.file_dir,)
     secondary_bases = (child.file_dir,) if child.in_inline_mod else child.mod_dirs
-    path_bases = tuple(dict.fromkeys((*primary_bases, *secondary_bases)))
 
     if child.path_attr is not None:
-        add(_resolve_rust_path_candidate(child.path_attr, path_bases, available), True)
+        for path in _resolve_rust_path_candidates(
+            child.path_attr, primary_bases, secondary_bases, available
+        ):
+            add(path, True)
     else:
         for mod_dir in child.mod_dirs:
             for candidate in (
@@ -1008,7 +1048,10 @@ def _resolve_rust_mods(
                     break
 
     for cfg_path in child.cfg_attr_paths:
-        add(_resolve_rust_path_candidate(cfg_path, path_bases, available), True)
+        for path in _resolve_rust_path_candidates(
+            cfg_path, primary_bases, secondary_bases, available
+        ):
+            add(path, True)
 
     return resolved
 
@@ -1368,7 +1411,7 @@ def named_js(
         elif ch == "]":
             prev_kind = "CLOSE_BRACKET"
             prev_was_dot = False
-        elif ch == ".":
+        elif ch in (".", "#"):
             prev_kind = "PUNCT"
             prev_was_dot = True
         else:
@@ -1432,6 +1475,26 @@ def _cc_string_prefix_end(source: str, i: int) -> tuple[int, bool] | None:
     return None
 
 
+def _cc_skip_pp_space(source: str, i: int, line: int) -> tuple[int, int]:
+    """Skip horizontal whitespace, backslash-newline splices, and `/* ... */`
+    block comments within a C/C++ preprocessor directive."""
+    n = len(source)
+    while i < n:
+        i, line = _cc_skip_splice(source, i, line)
+        if i >= n:
+            break
+        if source[i] in (" ", "\t", "\r", "\f", "\v"):
+            i += 1
+            continue
+        if source[i] == "/":
+            nxt_idx, nxt_line = _cc_skip_splice(source, i + 1, line)
+            if nxt_idx < n and source[nxt_idx] == "*":
+                i, line = _cc_skip_block_comment(source, nxt_idx + 1, nxt_line)
+                continue
+        break
+    return i, line
+
+
 def _cc_scan_include_angle(
     source: str,
     hash_pos: int,
@@ -1442,28 +1505,19 @@ def _cc_scan_include_angle(
     """If `#` at `hash_pos` begins `#include <...>` (or `#include_next <...>`),
     scan the angle-bracketed header path and return `(next_index, line)`."""
     n = len(source)
-    i, line = _cc_skip_splice(source, hash_pos + 1, line)
-    while i < n and source[i] in (" ", "\t", "\r", "\f", "\v"):
-        i, line = _cc_skip_splice(source, i + 1, line)
-    ident_start = i
-    while i < n and _is_ident_continue(source[i]):
-        i += 1
-    directive = source[ident_start:i]
-    if directive not in ("include", "include_next"):
-        return None
+    i, line = _cc_skip_pp_space(source, hash_pos + 1, line)
+    dir_chars: list[str] = []
     while i < n:
         i, line = _cc_skip_splice(source, i, line)
-        if i >= n:
-            return None
-        if source[i] in (" ", "\t", "\r", "\f", "\v"):
+        if i < n and _is_ident_continue(source[i]):
+            dir_chars.append(source[i])
             i += 1
-            continue
-        if source[i] == "/":
-            nxt_idx, nxt_line = _cc_skip_splice(source, i + 1, line)
-            if nxt_idx < n and source[nxt_idx] == "*":
-                i, line = _cc_skip_block_comment(source, nxt_idx + 1, nxt_line)
-                continue
-        break
+        else:
+            break
+    directive = "".join(dir_chars)
+    if directive not in ("include", "include_next"):
+        return None
+    i, line = _cc_skip_pp_space(source, i, line)
     if i >= n or source[i] != "<":
         return None
     start_line = line
@@ -1503,6 +1557,9 @@ def named_cc(
     line = 1
     at_line_start = True
     while i < n:
+        i, line = _cc_skip_splice(source, i, line)
+        if i >= n:
+            break
         ch = source[i]
         if ch == "\n":
             line += 1
@@ -1643,10 +1700,16 @@ def named_cc(
         # Identifier
         if _is_ident_start(ch):
             start_line = line
+            ident_chars = [ch]
             j = i + 1
-            while j < n and _is_ident_continue(source[j]):
-                j += 1
-            ident = source[i:j]
+            while j < n:
+                j, line = _cc_skip_splice(source, j, line)
+                if j < n and _is_ident_continue(source[j]):
+                    ident_chars.append(source[j])
+                    j += 1
+                else:
+                    break
+            ident = "".join(ident_chars)
             for term in _matched_terms(ident, terms):
                 found.add((start_line, term))
             i = j
