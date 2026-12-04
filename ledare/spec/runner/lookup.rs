@@ -51,11 +51,14 @@ struct BaseLookup {
     sources: Vec<String>,
 }
 
-/// The nodes of `module`, an external SPICE module of `fixture`, whose text
-/// is `spice`: of its block's extraction, where the fixture carries it
-/// (`Annotated.extraction`), else its text's, parsed with `vocabulary`.
+/// The nodes of `module`, an external SPICE module of `fixture`'s testbench
+/// `package`, whose text is `spice`: of its block's extraction, where the
+/// fixture carries it (`Annotated.extraction`), refused where its pins aren't
+/// the module's ports (`extraction_nodes`), else its text's, parsed with
+/// `vocabulary`.
 fn module_nodes(
     fixture: &compile::Fixture,
+    package: &Package,
     module: &str,
     spice: &str,
     vocabulary: &Vocabulary,
@@ -64,7 +67,12 @@ fn module_nodes(
         .find(|found| found.module == module)
         .and_then(|found| found.extraction.as_option());
     match extraction {
-        Some(extraction) => Ok(extraction_nodes(extraction)),
+        Some(extraction) => {
+            let own = (package.modules.iter())
+                .find(|found| found.name == module)
+                .ok_or_else(|| format!("the testbench has no module {module:?}"))?;
+            extraction_nodes(own, extraction)
+        }
         None => spice_nodes(module, spice, vocabulary),
     }
 }
@@ -178,7 +186,7 @@ pub fn fixture_view(
             if let Some(cached) = nodes_cache.get(module) {
                 return Ok(cached.clone());
             }
-            let parsed = module_nodes(fixture, module, spice, &vocabulary)?;
+            let parsed = module_nodes(fixture, package, module, spice, &vocabulary)?;
             nodes_cache.insert(module.to_string(), parsed.clone());
             Ok(parsed)
         })?;
@@ -261,7 +269,7 @@ impl Lookup {
                 if let Some(cached) = nodes_cache.get(module) {
                     return Ok(cached.clone());
                 }
-                let parsed = module_nodes(fixture, module, spice, &vocabulary)?;
+                let parsed = module_nodes(fixture, package, module, spice, &vocabulary)?;
                 nodes_cache.insert(module.to_string(), parsed.clone());
                 Ok(parsed)
             })?;
@@ -338,7 +346,7 @@ impl LookupCache {
             if let Some(cached) = self.spice_nodes.get(&nodes_key) {
                 return Ok(cached.clone());
             }
-            let parsed = module_nodes(fixture, module, spice, &vocabulary)?;
+            let parsed = module_nodes(fixture, package, module, spice, &vocabulary)?;
             self.spice_nodes.insert(nodes_key, parsed.clone());
             Ok(parsed)
         })?;

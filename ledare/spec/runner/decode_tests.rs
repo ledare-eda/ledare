@@ -575,6 +575,30 @@ fn probes_inside_an_extracted_block_of_its_extraction() {
     assert!(Lookup::for_fixture(&fixture_of(package), None, &probes).is_err());
 }
 
+/// The review of 3.3's case: an extraction whose ports name a pin that its
+/// module hasn't is refused, rather than a probe of the pin resolved to a
+/// node that no deck holds.
+#[test]
+fn an_extraction_of_other_pins_than_its_modules_is_refused() {
+    let package = bench_with_dut("gnd", "top_extracted", vec![extracted_multilevel()]);
+    let mut extraction = multilevel_extraction();
+    extraction.ports[1] = "ghost_review_probe".to_string();
+    let fixture = compile::Fixture {
+        annotated: vec![compile::Annotated {
+            module: "top_extracted".to_string(),
+            extraction: MessageField::some(extraction),
+            ..Default::default()
+        }],
+        ..fixture_of(package)
+    };
+    let refused = Lookup::for_fixture(&fixture, None, &["DUT.ghost_review_probe".to_string()])
+        .expect_err("refused");
+    assert_eq!(
+        refused,
+        "top_extracted: its extraction's ports a ghost_review_probe aren't its ports a y"
+    );
+}
+
 #[test]
 fn complex_ac_plot_preserves_exact_real_and_imaginary_bits() {
     let package = bench_with_dut("gnd", "halves", vec![schematic_halves()]);

@@ -5,7 +5,7 @@
 //! extraction, renamed to the module as the block under test renames them,
 //! held to the module's text; and the fixture's and the cache's of them.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::{EnumValue, MessageField};
 use circuit_rust_proto::ledare::{
@@ -207,29 +207,6 @@ fn fixture(text: &str) -> compile::Fixture {
 }
 
 #[test]
-fn a_fixtures_extracted_modules_cards_are_the_ones_the_cache_gives() {
-    let text = renamed(".ends");
-    let found = extract_fixture(&fixture(&text)).expect("a fixture");
-    assert_eq!(
-        found.extracted.keys().collect::<Vec<_>>(),
-        ["top_extracted"]
-    );
-    let mut cache = SpiceCache::new();
-    // Without a PDK, the grammar knows no cell, and would refuse the text.
-    assert!(cache.get_or_parse("top_extracted", &text, None).is_err());
-    cache.extracted(&found.extracted);
-    let given = cache
-        .get_or_parse("top_extracted", &text, None)
-        .expect("the extraction's cards");
-    assert_eq!(given, found.extracted["top_extracted"].spice);
-    // Another text of the module is parsed, as any module's.
-    assert!(cache.get_or_parse("top_extracted", "", None).is_err());
-    // And the next fixture's, of no extraction, replace them.
-    cache.extracted(&HashMap::new());
-    assert!(cache.get_or_parse("top_extracted", &text, None).is_err());
-}
-
-#[test]
 fn a_fixture_whose_modules_text_isnt_its_extractions_is_refused() {
     let text = renamed(".ends").replace("C1 ", "C2 ");
     let refused = extract_fixture(&fixture(&text)).unwrap_err();
@@ -243,7 +220,122 @@ fn a_fixture_whose_modules_text_isnt_its_extractions_is_refused() {
 fn an_extractions_nodes_are_those_of_its_modules_text() {
     let text = renamed(".ends");
     assert_eq!(
-        crate::probed::extraction_nodes(&extraction(".ends")),
-        crate::probed::spice_nodes("top_extracted", &text, &vocabulary()).expect("its nodes")
+        crate::probed::extraction_nodes(&module_of(&text), &extraction(".ends")),
+        crate::probed::spice_nodes("top_extracted", &text, &vocabulary())
+    );
+}
+
+/// The extraction of a block of two pins and passives alone, which the
+/// grammar parses of its text without a PDK's cells; with `commented`, its
+/// capacitor a comment line of the capacitor's words, which the text writes
+/// as the same line (the review of 3.3's case).
+fn passives(commented: bool) -> Extraction {
+    let spice = external_spice::parse(
+        "top",
+        ".subckt top b a\nR0 a b 100\nC0 a b 0.786142f\n.ends\n",
+        &Vocabulary::default(),
+        true,
+    )
+    .expect("in the grammar");
+    let found = Found {
+        gds_sha256: "ab12".to_string(),
+        naming_problem: None,
+        points: Vec::new(),
+        estimated_squares: None,
+        own_fill: (0, 0),
+    };
+    let ports = vec!["a".to_string(), "b".to_string()];
+    let mut message = extraction_cards::message(&spice, &found, Some(&ports)).expect("a message");
+    if commented {
+        message.cards[1] = extraction_rust_proto::ledare::extraction::Card {
+            element: Some(
+                extraction_rust_proto::ledare::extraction::card::Element::Comment(
+                    "C0 a b 0.786142f".to_string(),
+                ),
+            ),
+            ..Default::default()
+        };
+    }
+    message
+}
+
+/// The text that the block under test writes of `passives`, either way.
+const PASSIVES: &str = "* ledare: extracted from the GDS with sha256 ab12
+* ledare: own fill 0 squares, 0 stated exclusions
+.subckt top_extracted a b
+R0 a b 100
+C0 a b 0.786142f
+.ends
+";
+
+/// A fixture of `passives(commented)`'s block, its module of `PASSIVES`.
+fn passives_fixture(commented: bool) -> compile::Fixture {
+    let mut found = fixture(PASSIVES);
+    let package = found.testbench.as_option_mut().expect("its package");
+    let block = &mut package.modules[1];
+    block.ports.truncate(2);
+    found.annotated[0].extraction = MessageField::some(passives(commented));
+    found
+}
+
+#[test]
+fn an_extractions_cards_are_given_where_they_are_its_texts() {
+    let found = extract_fixture(&passives_fixture(false)).expect("a fixture");
+    let mut cache = SpiceCache::new();
+    cache.extracted(&found.extracted);
+    let given = cache
+        .get_or_parse("top_extracted", PASSIVES, None)
+        .expect("the extraction's cards");
+    assert_eq!(
+        *given,
+        external_spice::parse("top_extracted", PASSIVES, &Vocabulary::default(), false)
+            .expect("in the grammar")
+    );
+    assert!(std::sync::Arc::ptr_eq(
+        &given,
+        &found.extracted["top_extracted"].spice
+    ));
+}
+
+/// The review of 3.3's case: a card that the text writes as the same line
+/// as a comment line of its words is refused, as the deck would leave out
+/// the capacitor that the text, which names the pool, holds.
+#[test]
+fn an_extractions_cards_that_its_text_doesnt_mean_are_refused() {
+    let found = extract_fixture(&passives_fixture(true)).expect("its text is the same");
+    let mut cache = SpiceCache::new();
+    cache.extracted(&found.extracted);
+    assert_eq!(
+        cache.get_or_parse("top_extracted", PASSIVES, None),
+        Err(
+            "top_extracted: its extraction's cards aren't the cards that the grammar parses of \
+             its text"
+                .to_string()
+        )
+    );
+}
+
+/// The review of 3.3's case: an extraction whose ports and `.subckt` pins
+/// name a pin that the module hasn't is refused before it is renamed, as a
+/// probe of the pin would find a node that the deck hasn't.
+#[test]
+fn an_extraction_of_other_pins_than_its_modules_is_refused() {
+    let mut message = extraction(".ends");
+    for pin in message.ports.iter_mut().chain(
+        message
+            .text
+            .as_option_mut()
+            .expect("its frame")
+            .pins
+            .iter_mut(),
+    ) {
+        if pin == "vss" {
+            *pin = "ghost_review_probe".to_string();
+        }
+    }
+    let refused = extracted(&module_of(&renamed(".ends")), &message).unwrap_err();
+    assert_eq!(
+        refused,
+        "top_extracted: its extraction's ports a b y ghost_review_probe aren't its ports a b y vss"
     );
 }

@@ -13,15 +13,21 @@
 //! The module stays an external SPICE module whose text is the card
 //! writer's text of the same netlist, as the block under test writes it
 //! (ledare/layout/extracted.py, `of_extraction`): its text is what names the
-//! module, as every testbench's name is its circuit's content hash, so that
-//! a deck of the message has the bytes that a deck of the text had. Where
-//! the two differ, the fixture is refused.
+//! module, as every testbench's name is its circuit's content hash, and what
+//! a pool's identity binds, so that a deck of the message has the bytes that
+//! a deck of the text had. Where the two differ, the fixture is refused: of
+//! other pins than the module's (`extraction_ports`) or of another text
+//! (`extracted`), and of cards that aren't those that the grammar parses of
+//! the text, a comment line that the text writes as a card's, as the deck
+//! compiler's cache refuses them where it parses the text with the PDK's
+//! vocabulary (ledare/sim/compile/spice_writer.rs, `SpiceCache`).
 
 use std::sync::Arc;
 
 use circuit_rust_proto::ledare::{Module, module};
 use external_spice::Spice;
 use extraction_rust_proto::ledare::Extraction;
+use sim_compile_probed::extraction_ports;
 
 /// An extracted module's cards, of its block's extraction, and its text, the
 /// card writer's of them, which the module holds.
@@ -38,8 +44,10 @@ pub struct Extracted {
 /// naming the subcircuit where it names one, and its text ending in a
 /// newline, as the block under test renames the extraction's netlist
 /// (ledare/layout/extracted.py, `_renamed`). Refused where `module` isn't an
-/// external SPICE module, where the message is no netlist of the grammar, or
-/// where the module's text isn't the text of those cards.
+/// external SPICE module, where the extraction's pins aren't the module's
+/// ports (`extraction_ports`), before they are renamed, where the message is
+/// no netlist of the grammar, or where the module's text isn't the text of
+/// those cards.
 pub fn extracted(module: &Module, extraction: &Extraction) -> Result<Extracted, String> {
     let Some(module::Body::ExternalSpice(external)) = &module.body else {
         return Err(format!(
@@ -47,6 +55,7 @@ pub fn extracted(module: &Module, extraction: &Extraction) -> Result<Extracted, 
             module.name
         ));
     };
+    extraction_ports(module, extraction)?;
     let mut spice = extraction_cards::spice(extraction)
         .map_err(|error| format!("{}: its extraction: {error}", module.name))?;
     spice.subckt = external.subckt.clone();

@@ -49,11 +49,12 @@ pub struct First {
 /// `inputs` without the typed results of its fixtures' extracted modules
 /// (`Annotated.extraction`), and without an annotation that holds nothing
 /// else, which a pool's identity binds in their place: each such module's
-/// text, which the deck compiler holds to its extraction, writing the cards
-/// of the one as the grammar parses the other (ledare/sim/compile/
-/// extracted.rs), is what the module's decks are of, so that a pool's plans
-/// are the bytes that they were before the extraction was typed
-/// (proposals/pdk_packages.md, step 3).
+/// text is what the module's decks are of, as the deck compiler compiles an
+/// extraction's cards only where they are the cards that the grammar parses
+/// of the text, of the module's ports (ledare/sim/compile/extracted.rs,
+/// spice_writer.rs's `SpiceCache`), so that a pool's plans are the bytes
+/// that they were before the extraction was typed (proposals/pdk_packages.md,
+/// step 3).
 fn without_extractions(inputs: &protocol::CompileInputs) -> Cow<'_, protocol::CompileInputs> {
     let extracted = |fixture: &compile::Fixture| {
         (fixture.annotated.iter()).any(|annotated| annotated.extraction.is_set())

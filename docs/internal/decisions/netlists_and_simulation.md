@@ -400,15 +400,22 @@ writes a typed result, ..."), and its readers read it
   which refuses what it refused. It carries the message beside the module, in
   its fixture (`compile.Annotated.extraction`).
 - The deck compiler takes an extracted module's cards of the message, the card
-  writer's netlist of it renamed alike (ledare/sim/compile/extracted.rs), and
-  refuses a fixture whose module's text isn't the text of those cards; its cache
-  of parsed modules gives those cards to every reader in place of parsing the
-  text (`SpiceCache::extracted`): the netlister, the stress, a gradient's shift,
-  a sample's units, the probes, the diodes and the noise's resistors. Then
-  stress.rs, probed.rs and net_names read what they read before.
+  writer's netlist of it renamed alike (ledare/sim/compile/extracted.rs). It
+  refuses a fixture whose extraction's pins aren't the module's ports, before it
+  renames them (`extraction_ports`), and one whose module's text isn't the text
+  of those cards. Its cache parses the module's text with the PDK's vocabulary,
+  as before, and gives every reader the message's cards where they are the cards
+  that it parsed, refusing them where they aren't (`SpiceCache::extracted`,
+  `get_or_parse`): the netlister, the stress, a gradient's shift, a sample's
+  units, the probes, the diodes and the noise's resistors. Then stress.rs,
+  probed.rs and net_names read what they read before. The text alone doesn't pin
+  the cards: a comment line of a card's words writes as the card's line, so a
+  deck of the message would leave out a capacitor that the text, which the
+  pool's identity binds, holds (the review of the change that made this).
 - The runner's probe walk takes an extracted module's nodes of the message, its
-  ports and its devices' and parasitics' nets (ledare/spec/runner/lookup.rs,
-  `extraction_nodes`).
+  module's ports and its devices' and parasitics' nets, refusing an extraction
+  whose pins aren't the module's ports, so that no probe resolves to a pin's
+  node that the deck hasn't (ledare/spec/runner/lookup.rs, `extraction_nodes`).
 - The symmetry check's planner and readings take a block's message
   (`--extraction`; signoff/symmetry/calibration_files.rs): the pool's identity
   binds the card writer's text of it, the bytes of the SPICE text that the
@@ -417,8 +424,9 @@ writes a typed result, ..."), and its readers read it
   (`--extracted`) until the fixtures are typed.
 - A runner pool's identity hashes its first round's compile inputs without the
   messages (ledare/spec/runner/rounds.rs, `without_extractions`), which the
-  modules' texts bind already: equal texts are equal cards, as the compiler
-  holds each text to its message.
+  modules' texts bind already: the compiler compiles a message's cards only
+  where they are those that the grammar parses of its module's text, and the
+  module's ports, so that equal texts are equal decks.
 
 The module keeps its text because the text names it: every testbench's name is
 its circuit's content hash, the extracted module's body included
@@ -437,9 +445,11 @@ they were, and no simulation, merge, extraction or report ran again. *Rejected:*
 the message as the circuit `Module`'s body, the proposal's first plan (above);
 the module without its text (above); a pool's identity of the message too (every
 post-layout pool's plans would change, in their identity alone, and every merge
-would run again, for the same decks); the compiler writing the module's text of
-the message and parsing it back (the text would stay the compiler's source of
-the cards); a card writer of the block under test's own, in Python (two writers,
+would run again, for the same decks); the message held to the module's text by
+the text that it writes alone (a card and a comment line of its words write the
+same line); the compiler writing the module's text of the message and parsing it
+back, in place of its cards (the text would stay the compiler's source of the
+cards); a card writer of the block under test's own, in Python (two writers,
 which agree only by a test, where one agrees by construction); the SPICE text in
 the block under test until step 6, which would spare its compilations' and
 plannings' run (the proposal's step 6, already its riskiest, would then carry

@@ -44,13 +44,47 @@ pub fn spice_nodes(
     Ok(nodes)
 }
 
-/// The pins and every card's nodes of an extracted module, of its block's
-/// extraction (ledare/circuit/extraction.proto): its ports and the nets of
-/// each device and parasitic, the nodes that `spice_nodes` reads of the text
-/// that the card writer writes of it, as a device's nets are an X or a D
-/// card's words between its name and its cell or model.
-pub fn extraction_nodes(extraction: &Extraction) -> HashSet<String> {
-    let mut nodes: HashSet<String> = extraction.ports.iter().cloned().collect();
+/// That `extraction`'s pins are `module`'s ports, the module of an extracted
+/// block that its fixture carries the extraction of: its ports, and its
+/// `.subckt` card's pins where it gives them, each the module's ports in
+/// some order, so that no probe resolves to a node of a pin that the deck,
+/// which names the module's ports, hasn't; else why not, naming the module.
+pub fn extraction_ports(module: &Module, extraction: &Extraction) -> Result<(), String> {
+    let ports: Vec<&str> = module.ports.iter().map(|port| port.name.as_str()).collect();
+    let mut own = ports.clone();
+    own.sort_unstable();
+    let given = |what: &str, names: &[String]| {
+        let mut sorted: Vec<&str> = names.iter().map(String::as_str).collect();
+        sorted.sort_unstable();
+        if sorted == own {
+            return Ok(());
+        }
+        Err(format!(
+            "{}: its extraction's {what} {} aren't its ports {}",
+            module.name,
+            names.join(" "),
+            ports.join(" ")
+        ))
+    };
+    given("ports", &extraction.ports)?;
+    if let Some(text) = extraction.text.as_option() {
+        given(".subckt card's pins", &text.pins)?;
+    }
+    Ok(())
+}
+
+/// The pins and every card's nodes of `module`, an extracted block's, of its
+/// extraction (ledare/circuit/extraction.proto): its ports, which the
+/// extraction's are (`extraction_ports`), and the nets of each device and
+/// parasitic, the nodes that `spice_nodes` reads of the text that the card
+/// writer writes of it, as a device's nets are an X or a D card's words
+/// between its name and its cell or model.
+pub fn extraction_nodes(
+    module: &Module,
+    extraction: &Extraction,
+) -> Result<HashSet<String>, String> {
+    extraction_ports(module, extraction)?;
+    let mut nodes: HashSet<String> = module.ports.iter().map(|port| port.name.clone()).collect();
     for found in &extraction.cards {
         let nets = match &found.element {
             Some(card::Element::Device(device)) => &device.nets,
@@ -61,7 +95,7 @@ pub fn extraction_nodes(extraction: &Extraction) -> HashSet<String> {
         };
         nodes.extend(nets.iter().cloned());
     }
-    nodes
+    Ok(nodes)
 }
 
 /// Walks `package` to resolve `probe`, calling `nodes_of(module_name, spice)`
