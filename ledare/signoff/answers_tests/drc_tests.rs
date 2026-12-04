@@ -806,4 +806,130 @@ fn the_drc_test_says_what_fails() {
             format!("{named} is no SignoffReport: it names no cell")
         ))
     );
+
+    // Malformed report 1: rule counts summing past i64::MAX print the rules
+    // and report the count mismatch without panicking.
+    let overflow_report = DrcReport {
+        cell: "inv".into(),
+        pdk: "toy".into(),
+        violations: 1,
+        decks: vec![DrcDeck {
+            kind: catalogue::KLAYOUT_DRC.into(),
+            deck: "toy.drc".into(),
+            violations: 1,
+            rules: vec![
+                DrcRule {
+                    name: "M1.1".into(),
+                    description: "width".into(),
+                    violations: i64::MAX,
+                    ..Default::default()
+                },
+                DrcRule {
+                    name: "M1.2".into(),
+                    description: "space".into(),
+                    violations: 1,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let overflow_path = at.join("report_overflow.binpb");
+    std::fs::write(&overflow_path, overflow_report.encode_to_vec()).unwrap();
+    let overflow_args = tests_program::command::parse(
+        "answers_reading",
+        crate::ANSWERS,
+        &[
+            "drc".to_string(),
+            format!("--report={}", overflow_path.display()),
+            "--pdk-manifest=_main/pdks/toy/toy_manifest.binpb".to_string(),
+            format!("--files={}", files.display()),
+        ],
+    )
+    .expect("parsed");
+    let mut overflow_out = Vec::new();
+    let overflow_passed = with_manifest(&manifest, || {
+        drc(
+            &overflow_args,
+            &directory("drc_outputs_overflow"),
+            &mut overflow_out,
+        )
+    })
+    .expect("judged without panicking");
+    assert!(!overflow_passed);
+    let overflow_said = String::from_utf8(overflow_out).unwrap();
+    assert!(
+        overflow_said.contains("DRC of inv on toy: 1 violation(s)"),
+        "{overflow_said}"
+    );
+    assert!(
+        overflow_said.contains("The DRC check fails:"),
+        "{overflow_said}"
+    );
+    assert!(
+        overflow_said.contains("the report counts "),
+        "{overflow_said}"
+    );
+
+    // Malformed report 2: an unknown deck kind after a valid deck streams the
+    // header and earlier valid deck's lines before raising ValueError.
+    let unknown_deck_report = DrcReport {
+        cell: "inv".into(),
+        pdk: "toy".into(),
+        violations: 1,
+        decks: vec![
+            DrcDeck {
+                kind: catalogue::KLAYOUT_DRC.into(),
+                deck: "toy.drc".into(),
+                violations: 1,
+                rules: vec![DrcRule {
+                    name: "M1.1".into(),
+                    description: "width".into(),
+                    violations: 1,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            DrcDeck {
+                kind: 99.into(),
+                deck: "bogus.drc".into(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let unknown_path = at.join("report_unknown_deck.binpb");
+    std::fs::write(&unknown_path, unknown_deck_report.encode_to_vec()).unwrap();
+    let unknown_args = tests_program::command::parse(
+        "answers_reading",
+        crate::ANSWERS,
+        &[
+            "drc".to_string(),
+            format!("--report={}", unknown_path.display()),
+            "--pdk-manifest=_main/pdks/toy/toy_manifest.binpb".to_string(),
+            format!("--files={}", files.display()),
+        ],
+    )
+    .expect("parsed");
+    let mut unknown_out = Vec::new();
+    let unknown_err = with_manifest(&manifest, || {
+        drc(
+            &unknown_args,
+            &directory("drc_outputs_unknown_deck"),
+            &mut unknown_out,
+        )
+    })
+    .unwrap_err();
+    assert_eq!(unknown_err.class, "ValueError");
+    let unknown_said = String::from_utf8(unknown_out).unwrap();
+    assert!(
+        unknown_said.contains("DRC of inv on toy: 1 violation(s)"),
+        "{unknown_said}"
+    );
+    assert!(
+        unknown_said.contains("  klayout_drc toy.drc: 1"),
+        "{unknown_said}"
+    );
+    assert!(unknown_said.contains("M1.1"), "{unknown_said}");
 }

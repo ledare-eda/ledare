@@ -20,9 +20,9 @@ use drc_report_rust_proto::ledare::DrcReport;
 use exceptions_rust_proto::ledare::GuidelineDeclines;
 use listing::Dict;
 use pdk_manifest::LoadedManifest;
-use pdk_rust_proto::ledare::Pdk;
+use pdk_rust_proto::ledare::{DeckRules, Pdk};
 use report_rust_proto::ledare::SignoffReport;
-use signoff_rust_proto::ledare::Signoff;
+use signoff_rust_proto::ledare::{PackageGuidelines, Signoff};
 use tests_program::command::Arguments;
 use tests_program::files::{
     Raised, an_os_error, bytes_of, listing_failure, print, read_report, reader, runfile,
@@ -76,22 +76,40 @@ fn decoded<M: Message + Default>(bytes: &[u8], name: &str) -> Result<M, Raised> 
         .map_err(|_| undecoded(name))
 }
 
+/// Decoded PDK catalogue and identity loaded from a `PdkManifest`.
+pub struct LoadedCatalogue {
+    pub manifest_pdk: String,
+    pub descriptor_pdk: String,
+    pub catalogue: DynamicMessage,
+    pub signoff: Signoff,
+}
+
 /// The PDK's whole catalogue of answers, read from the PDK manifest at
-/// `manifest_rlocation`: its descriptor's answers and its sign-off file, each
-/// of its known fields alone, merged, as the descriptor's fields of
-/// `DescriptorSignoff` are `Signoff`'s of the same numbers; the PdkError of a
-/// sign-off file that answers one of them. The catalogue's bytes, which
-/// catalogue.rs reads, and its message.
-fn answers(manifest_rlocation: &str) -> Result<(Vec<u8>, Signoff), Raised> {
+/// `manifest_rlocation`: its descriptor's answers and, when the manifest sets
+/// `signoff`, its sign-off file, each of its known fields alone, merged, as
+/// the descriptor's fields of `DescriptorSignoff` are `Signoff`'s of the same
+/// numbers; the PdkError of a sign-off file that answers one of them. Returns
+/// `(manifest_pdk, descriptor_pdk, catalogue_bytes, merged_signoff)`.
+fn load_answers(manifest_rlocation: &str) -> Result<(String, String, Vec<u8>, Signoff), Raised> {
     let manifest_path = runfile(manifest_rlocation)?;
     let manifest = LoadedManifest::load(&manifest_path).map_err(manifest_raised)?;
+    let manifest_pdk = manifest.name().to_owned();
     let descriptor_path = manifest.descriptor_path().map_err(manifest_raised)?;
     let descriptor: Pdk = decoded(&bytes_of(&descriptor_path)?, "Pdk")?;
-    let signoff_path = manifest.signoff_path().map_err(manifest_raised)?;
-    let file_bytes = known(&bytes_of(&signoff_path)?, "Signoff")?;
-    let file: Signoff = decoded(&file_bytes, "Signoff")?;
-    signoff_file::whole(&descriptor, &file)
-        .map_err(|raised| Raised::new(&raised.class.traceback(), raised.words))?;
+    let descriptor_pdk = descriptor.name.clone();
+    let file_bytes = match manifest.signoff_path() {
+        Ok(signoff_path) => {
+            let bytes = known(&bytes_of(&signoff_path)?, "Signoff")?;
+            let file: Signoff = decoded(&bytes, "Signoff")?;
+            signoff_file::whole(&descriptor, &file)
+                .map_err(|raised| Raised::new(&raised.class.traceback(), raised.words))?;
+            bytes
+        }
+        Err(pdk_manifest::Error::MissingField {
+            field: "signoff", ..
+        }) => Vec::new(),
+        Err(error) => return Err(manifest_raised(error)),
+    };
     let mut whole = descriptor
         .signoff
         .as_option()
@@ -99,11 +117,17 @@ fn answers(manifest_rlocation: &str) -> Result<(Vec<u8>, Signoff), Raised> {
         .unwrap_or_default();
     whole.extend_from_slice(&file_bytes);
     let merged: Signoff = decoded(&whole, "Signoff")?;
+    Ok((manifest_pdk, descriptor_pdk, whole, merged))
+}
+
+#[cfg(test)]
+fn answers(manifest_rlocation: &str) -> Result<(Vec<u8>, Signoff), Raised> {
+    let (_, _, whole, merged) = load_answers(manifest_rlocation)?;
     Ok((whole, merged))
 }
 
 /// Copies a DRC input tree and reports failures in the test program's format.
-fn copytree(src: &Path, dst: &Path) -> Result<(), Raised> {
+pub fn copytree(src: &Path, dst: &Path) -> Result<(), Raised> {
     cpython_shutil::copytree(src, dst).map_err(Raised::from)
 }
 
@@ -111,15 +135,31 @@ fn copytree(src: &Path, dst: &Path) -> Result<(), Raised> {
 /// klayout_report.py's `read_klayout_categories` reads them: the OSError of
 /// a file that can't be opened, as ElementTree's `parse` opens it first,
 /// then the ParseError of one that isn't such a report.
-fn checked_rules(lyrdb: &Path) -> Result<Vec<String>, Raised> {
+pub fn checked_rules(lyrdb: &Path) -> Result<Vec<String>, Raised> {
     bytes_of(lyrdb)?;
     klayout_report::read_categories(lyrdb)
         .map_err(|why| Raised::new("xml.etree.ElementTree.ParseError", why))
 }
 
 /// Whether the file at `path` exists.
-fn exists(path: &Path) -> Result<bool, Raised> {
+pub fn exists(path: &Path) -> Result<bool, Raised> {
     report_files::exists(path).map_err(Raised::from)
+}
+
+/// Reads a `DrcReport` from runfiles using the answers program's descriptors.
+pub fn read_drc_report(rlocation: &str) -> Result<DrcReport, Raised> {
+    read_report(DESCRIPTORS, rlocation, "DrcReport", |r: &DrcReport| {
+        r.cell.as_str()
+    })
+}
+
+/// Writes `report` as textproto to `path` using the answers program's descriptors.
+pub fn write_drc_report(
+    report: &DrcReport,
+    path: &Path,
+    out: &mut dyn Write,
+) -> Result<(), Raised> {
+    write_report(DESCRIPTORS, report, "DrcReport", path, out)
 }
 
 /// The package guidelines that the block declines, of its extracted
@@ -164,29 +204,38 @@ fn listed_declines(paths: &[&str]) -> Result<Vec<guidelines::Decline>, Raised> {
     Ok(found)
 }
 
-/// The DRC test (`check_drc`): the report that its action wrote, by what
-/// the target lists for `drc` and for each hazard of the catalogue, each
-/// under its key, and by the package guidelines that it declines.
-/// The PDK's whole catalogue of answers, of `pdk` (`answers`), as the
-/// catalogue's crate reads it, and as a message.
-pub(crate) fn catalogue_of(manifest_rlocation: &str) -> Result<(DynamicMessage, Signoff), Raised> {
-    let (catalogue_bytes, whole) = answers(manifest_rlocation)?;
+/// Loads the PDK's whole catalogue of answers along with its manifest and
+/// descriptor PDK names.
+pub fn load_catalogue(manifest_rlocation: &str) -> Result<LoadedCatalogue, Raised> {
+    let (manifest_pdk, descriptor_pdk, catalogue_bytes, signoff) =
+        load_answers(manifest_rlocation)?;
     let catalogue = catalogue::read(&catalogue_bytes).ok_or_else(|| {
         Raised::new(
             "google.protobuf.message.DecodeError",
             "Error parsing message with type 'ledare.Signoff'",
         )
     })?;
-    Ok((catalogue, whole))
+    Ok(LoadedCatalogue {
+        manifest_pdk,
+        descriptor_pdk,
+        catalogue,
+        signoff,
+    })
 }
 
-/// What the target lists of `checks`, of the `--listed` arguments, as
+/// The PDK's whole catalogue of answers, of `pdk` (`answers`), as the
+/// catalogue's crate reads it, and as a message.
+pub fn catalogue_of(manifest_rlocation: &str) -> Result<(DynamicMessage, Signoff), Raised> {
+    let loaded = load_catalogue(manifest_rlocation)?;
+    Ok((loaded.catalogue, loaded.signoff))
+}
+
+/// What the target lists of `checks`, of extracted `--listed` arguments, as
 /// listing.py's `listed` reads them, by key, then item.
-pub(crate) fn known_of(args: &Arguments, checks: &[&str]) -> Result<Known, Raised> {
-    let listed_arguments = args.all("--listed");
+pub fn known_from(listed_arguments: &[&str], checks: &[&str]) -> Result<Known, Raised> {
     let mut read = reader();
     let (entries, _) =
-        listing::listed(&listed_arguments, checks, &mut read).map_err(listing_failure)?;
+        listing::listed(listed_arguments, checks, &mut read).map_err(listing_failure)?;
     // Each key's items, as `{key: items ... if items}` keeps them: a key of
     // none reads as one that isn't listed, so it is kept as it is.
     let mut listed: Known = Dict::new();
@@ -200,99 +249,142 @@ pub(crate) fn known_of(args: &Arguments, checks: &[&str]) -> Result<Known, Raise
     Ok(listed)
 }
 
-pub fn drc(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result<bool, Raised> {
-    let report: DrcReport = read_report(
-        DESCRIPTORS,
-        args.one("--report"),
-        "DrcReport",
-        |r: &DrcReport| r.cell.as_str(),
-    )?;
-    let (catalogue, whole) = catalogue_of(args.one("--pdk-manifest"))?;
-    let mut checks: Vec<&str> = vec![DRC];
-    checks.extend(
-        catalogue::hazards(&catalogue)
-            .iter()
-            .map(|(hazard, _)| *hazard),
-    );
-    let listed = known_of(args, &checks)?;
-    write_report(
-        DESCRIPTORS,
-        &report,
-        "DrcReport",
-        &outputs.join("drc_report.txtpb"),
-        out,
-    )?;
-    copytree(&runfile(args.one("--files"))?, &outputs.join("drc"))?;
-    let lyrdb = outputs.join("drc").join("drc.lyrdb");
-    let held = exists(&lyrdb)?;
-    let checked = if held {
-        checked_rules(&lyrdb)?
-    } else {
-        Vec::new()
+/// What the target lists of `checks`, of the `--listed` arguments, as
+/// listing.py's `listed` reads them, by key, then item.
+pub(crate) fn known_of(args: &Arguments, checks: &[&str]) -> Result<Known, Raised> {
+    known_from(&args.all("--listed"), checks)
+}
+
+/// Prints a `DrcReport`'s deck and rule lines to `out`.
+///
+/// When `filter_key` is `None` (today's `answers_reading drc`), streams the
+/// header, each deck, and each rule directly to `out` in original order without
+/// summing rule counts, so malformed reports with unknown later deck kinds or
+/// overflowing rule counts preserve legacy behavior verbatim. When `Some(key)`
+/// (`signoff_judge`), accumulates filtered rule totals in `i128` and prints
+/// only the rules owned by `key`.
+pub fn print_drc_rules(
+    report: &DrcReport,
+    decked: &[(&str, DeckRules)],
+    listed: &Known,
+    filter_key: Option<&str>,
+    has_lyrdb: bool,
+    out: &mut dyn Write,
+) -> Result<(), Raised> {
+    let Some(key) = filter_key else {
+        print(
+            out,
+            &format!(
+                "DRC of {} on {}: {} violation(s)",
+                report.cell, report.pdk, report.violations
+            ),
+        )?;
+        for deck in &report.decks {
+            let kind = deck_name(deck.kind.to_i32()).map_err(answers_raised)?;
+            let mut named = vec![kind, deck.deck.as_str()];
+            named.extend(deck.options.iter().map(String::as_str));
+            print(out, &format!("  {}: {}", named.join(" "), deck.violations))?;
+            for rule in &deck.rules {
+                let finding = drc_finding(decked, deck, rule).map_err(answers_raised)?;
+                let said = describe_drc_rule(finding.key, finding.item, rule, listed);
+                print(out, &format!("    {said}"))?;
+                // Magic's antenna check's, under the rule of their plane.
+                for violation in &deck.antennas {
+                    if rule.description
+                        == format!("Antenna violation detected at plane {}", violation.plane)
+                    {
+                        print(out, &format!("            {}", describe_antenna(violation)))?;
+                    }
+                }
+            }
+        }
+        if report.violations != 0 && has_lyrdb {
+            print(
+                out,
+                "Where each violation is: drc/drc.lyrdb in the test's outputs",
+            )?;
+        }
+        return Ok(());
     };
-    print(
-        out,
-        &format!(
-            "DRC of {} on {}: {} violation(s)",
-            report.cell, report.pdk, report.violations
-        ),
-    )?;
-    let decked = catalogue::decked(&catalogue);
+
+    let mut entry_violations: i128 = 0;
+    let mut decks_out: Vec<(String, Vec<String>)> = Vec::new();
     for deck in &report.decks {
         let kind = deck_name(deck.kind.to_i32()).map_err(answers_raised)?;
         let mut named = vec![kind, deck.deck.as_str()];
         named.extend(deck.options.iter().map(String::as_str));
-        print(out, &format!("  {}: {}", named.join(" "), deck.violations))?;
+        let mut deck_lines = Vec::new();
+        let mut deck_violations: i128 = 0;
         for rule in &deck.rules {
-            let finding = drc_finding(&decked, deck, rule).map_err(answers_raised)?;
-            let said = describe_drc_rule(finding.key, finding.item, rule, &listed);
-            print(out, &format!("    {said}"))?;
-            // Magic's antenna check's, under the rule of their plane.
+            let finding = drc_finding(decked, deck, rule).map_err(answers_raised)?;
+            if finding.key != key {
+                continue;
+            }
+            deck_violations += i128::from(rule.violations);
+            entry_violations += i128::from(rule.violations);
+            let said = describe_drc_rule(finding.key, finding.item, rule, listed);
+            deck_lines.push(format!("    {said}"));
             for violation in &deck.antennas {
                 if rule.description
                     == format!("Antenna violation detected at plane {}", violation.plane)
                 {
-                    print(out, &format!("            {}", describe_antenna(violation)))?;
+                    deck_lines.push(format!("            {}", describe_antenna(violation)));
                 }
             }
         }
+        if key == DRC || !deck_lines.is_empty() {
+            decks_out.push((
+                format!("  {}: {deck_violations}", named.join(" ")),
+                deck_lines,
+            ));
+        }
     }
-    if report.violations != 0 && held {
+    let subject = if key == DRC { "DRC" } else { key };
+    print(
+        out,
+        &format!(
+            "{subject} of {} on {}: {entry_violations} violation(s)",
+            report.cell, report.pdk
+        ),
+    )?;
+    for (deck_header, lines) in &decks_out {
+        print(out, deck_header)?;
+        for line in lines {
+            print(out, line)?;
+        }
+    }
+    if entry_violations != 0 && has_lyrdb {
         print(
             out,
             "Where each violation is: drc/drc.lyrdb in the test's outputs",
         )?;
     }
-    let checked: Vec<&str> = checked.iter().map(String::as_str).collect();
-    let mut problems: Vec<String> = drc_problems(&report, &decked, &listed, &checked)
-        .map_err(answers_raised)?
-        .into_iter()
-        .flat_map(|(_, found)| found)
-        .collect();
-    // The package's guideline IDs that Ledare's checks judge, the PDK's.
-    let package = whole
-        .package_guidelines
-        .as_option()
-        .cloned()
-        .unwrap_or_default();
+    Ok(())
+}
+
+/// Evaluates package-deck guideline problems for a `DrcReport`.
+pub fn drc_guideline_problems(
+    report: &DrcReport,
+    package: &PackageGuidelines,
+    listed_guideline_paths: &[&str],
+    signoff_report: Option<&str>,
+) -> Result<Vec<String>, Raised> {
     let matched: Vec<&str> = package
         .matched_cuts
         .iter()
         .map(|item| item.guideline.as_str())
         .collect();
-    let accepted = listed_declines(&args.all("--listed-guidelines"))?;
+    let accepted = listed_declines(listed_guideline_paths)?;
     let mut judged = matched.clone();
     judged.extend(package.redundant_cuts.iter().map(String::as_str));
-    let signoff_report = args.one("--signoff-report");
-    let signoff: Option<SignoffReport> = if signoff_report.is_empty() {
-        None
-    } else {
-        Some(read_report(
+    let signoff: Option<SignoffReport> = match signoff_report.filter(|s| !s.is_empty()) {
+        None => None,
+        Some(path) => Some(read_report(
             DESCRIPTORS,
-            signoff_report,
+            path,
             "SignoffReport",
             |r: &SignoffReport| r.cell.as_str(),
-        )?)
+        )?),
     };
     let pinned: Vec<guidelines::Pinned<'_>> = accepted
         .iter()
@@ -308,20 +400,63 @@ pub fn drc(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result<bool
         .collect();
     let relaxed: Vec<&str> = package.relaxed_widths.iter().map(String::as_str).collect();
     let pads: Vec<&str> = package.end_pads.iter().map(String::as_str).collect();
-    problems.extend(
-        guidelines::problems(
-            &report,
-            &pinned,
-            guidelines::Package {
-                judged: &judged,
-                matched: &matched,
-                relaxed_widths: &relaxed,
-                end_pads: &pads,
-            },
-            signoff.as_ref(),
-        )
-        .map_err(|said| Raised::new("ValueError", said))?,
+    guidelines::problems(
+        report,
+        &pinned,
+        guidelines::Package {
+            judged: &judged,
+            matched: &matched,
+            relaxed_widths: &relaxed,
+            end_pads: &pads,
+        },
+        signoff.as_ref(),
+    )
+    .map_err(|said| Raised::new("ValueError", said))
+}
+
+/// The DRC test (`check_drc`): the report that its action wrote, by what
+/// the target lists for `drc` and for each hazard of the catalogue, each
+/// under its key, and by the package guidelines that it declines.
+pub fn drc(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result<bool, Raised> {
+    let report = read_drc_report(args.one("--report"))?;
+    let (catalogue, whole) = catalogue_of(args.one("--pdk-manifest"))?;
+    let mut checks: Vec<&str> = vec![DRC];
+    checks.extend(
+        catalogue::hazards(&catalogue)
+            .iter()
+            .map(|(hazard, _)| *hazard),
     );
+    let listed = known_of(args, &checks)?;
+    write_drc_report(&report, &outputs.join("drc_report.txtpb"), out)?;
+    copytree(&runfile(args.one("--files"))?, &outputs.join("drc"))?;
+    let lyrdb = outputs.join("drc").join("drc.lyrdb");
+    let held = exists(&lyrdb)?;
+    let checked = if held {
+        checked_rules(&lyrdb)?
+    } else {
+        Vec::new()
+    };
+    let decked = catalogue::decked(&catalogue);
+    print_drc_rules(&report, &decked, &listed, None, held, out)?;
+    let checked: Vec<&str> = checked.iter().map(String::as_str).collect();
+    let mut problems: Vec<String> = drc_problems(&report, &decked, &listed, &checked)
+        .map_err(answers_raised)?
+        .into_iter()
+        .flat_map(|(_, found)| found)
+        .collect();
+    // The package's guideline IDs that Ledare's checks judge, the PDK's.
+    let package = whole
+        .package_guidelines
+        .as_option()
+        .cloned()
+        .unwrap_or_default();
+    let signoff_report = args.one("--signoff-report");
+    problems.extend(drc_guideline_problems(
+        &report,
+        &package,
+        &args.all("--listed-guidelines"),
+        (!signoff_report.is_empty()).then_some(signoff_report),
+    )?);
     if !problems.is_empty() {
         print(out, "\nThe DRC check fails:")?;
         for problem in &problems {
@@ -332,6 +467,6 @@ pub fn drc(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result<bool
 }
 
 /// What the answers' crate raised, as the Python raised it.
-pub(crate) fn answers_raised(raised: answers_reading::Raised) -> Raised {
+pub fn answers_raised(raised: answers_reading::Raised) -> Raised {
     Raised::new(raised.class, raised.words)
 }

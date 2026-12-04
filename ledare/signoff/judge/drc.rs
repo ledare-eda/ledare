@@ -1,0 +1,499 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Judging for `CHECK_TOOL_SHAPE_DRC` entries, split by check key (`drc`,
+//! `antenna`, or any other decked hazard), sharing report loading, rule
+//! printing, and guideline evaluation with `answers_program::drc`.
+//!
+//! Entries sharing a single `DrcReport` reuse the loaded report, copied DRC
+//! directory, KLayout checked-rules list, required non-empty `--config`
+//! (`drc.Decks`) deck verification, and `answers_reading::drc_problems` run,
+//! while attributing problems, package-deck guidelines, and missing/mismatched
+//! deck diagnostics to their owning check key.
+
+use std::collections::{HashMap, HashSet};
+use std::io::Write;
+use std::path::Path;
+
+use answers_program::drc::{
+    answers_raised, checked_rules, copytree, drc_guideline_problems, exists, known_from,
+    print_drc_rules, read_drc_report, write_drc_report,
+};
+use answers_program::signoff::read_signoff_report;
+use answers_reading::{DRC, Known, deck_name, drc_problems};
+use decks_rust_proto::drc::{
+    Deck as ConfiguredDeck, Decks as ConfiguredDecks, deck::Runner, klayout_drc::Source,
+};
+use drc_report_rust_proto::ledare::DrcReport;
+use list_rust_proto::ledare::CheckEntry;
+use pdk_rust_proto::ledare::DeckRules;
+use signoff_rust_proto::ledare::PackageGuidelines;
+use tests_program::files::{Raised, bytes_of, print_problems, runfile};
+
+use crate::arguments::{EntryArgs, ParsedArgs};
+use crate::common::{
+    CatalogueCache, EntryVerdict, check_pdk, decoded_full, missing_report_problem,
+};
+
+/// Cached evaluation state for one shared `DrcReport` run.
+struct LoadedDrcRun {
+    report: DrcReport,
+    decked: Vec<(String, DeckRules)>,
+    listed: Known,
+    problems_by_key: HashMap<String, Vec<String>>,
+    config_reported: HashSet<(String, i32)>,
+    config_failed_keys: HashSet<String>,
+    package_guidelines: PackageGuidelines,
+    has_lyrdb: bool,
+}
+
+/// Cache of loaded DRC runs keyed by `(report_rlocation, manifest_rlocation)`.
+#[derive(Default)]
+pub(crate) struct DrcRunCache {
+    runs: HashMap<(String, String), LoadedDrcRun>,
+    written_reports: usize,
+    copied_files: HashSet<String>,
+}
+
+/// Maps a configured `drc.Deck.id` to `DeckRules.Deck` kind, matching
+/// `ledare/signoff/drc/adapter.rs`.
+fn deck_kind(id: &str) -> Result<i32, Raised> {
+    match id {
+        "magic_drc" => Ok(catalogue::MAGIC_DRC),
+        "klayout_drc" => Ok(catalogue::KLAYOUT_DRC),
+        "magic_antenna" => Ok(catalogue::MAGIC_ANTENNA),
+        "own" => Ok(catalogue::OWN),
+        _ => Err(Raised::new(
+            "ValueError",
+            format!("unknown DRC deck id: {id}"),
+        )),
+    }
+}
+
+/// Maps a configured `drc.Deck` runner to the `(deck_name, options)` recorded
+/// on `DrcDeck` by `ledare/signoff/drc/adapter.rs`.
+fn expected_deck_identity(deck: &ConfiguredDeck) -> Result<(String, Vec<String>), Raised> {
+    match deck.runner.as_ref() {
+        Some(Runner::MagicDrc(magic)) => Ok((magic.style.clone(), Vec::new())),
+        Some(Runner::MagicAntenna(antenna)) => Ok((
+            "antennacheck".to_owned(),
+            vec![format!("style={}", antenna.style)],
+        )),
+        Some(Runner::KlayoutDrc(klayout)) => {
+            let path = match klayout.source.as_ref() {
+                Some(Source::Deck(p)) => p.as_str(),
+                Some(Source::PackageDeck(p)) => p.as_str(),
+                None => "",
+            };
+            let name = Path::new(path)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("")
+                .to_owned();
+            let options = klayout
+                .variables
+                .iter()
+                .map(|v| format!("{}={}", v.name, v.value))
+                .collect();
+            Ok((name, options))
+        }
+        None => Err(Raised::new(
+            "ValueError",
+            format!("unknown DRC runner for {}", deck.id),
+        )),
+    }
+}
+
+/// Result of validating configured `drc.Decks` against `DrcReport.decks`.
+struct ConfiguredDeckCheck {
+    by_key: HashMap<String, Vec<String>>,
+    reported: HashSet<(String, i32)>,
+}
+
+/// Validates every non-`"guidelines"` deck in `config_paths` (`drc.Decks`)
+/// against `report.decks`, requiring at least one non-guideline deck and
+/// matching `decks.pdk` against `expected_pdk`.
+fn validate_configured_decks(
+    report: &DrcReport,
+    expected_pdk: &str,
+    decked: &[(&str, DeckRules)],
+    config_paths: &[String],
+) -> Result<ConfiguredDeckCheck, Raised> {
+    let mut by_key: HashMap<String, Vec<String>> = HashMap::new();
+    let mut reported: HashSet<(String, i32)> = HashSet::new();
+    let mut non_guideline_decks: usize = 0;
+
+    for path in config_paths {
+        let resolved = runfile(path)?;
+        let raw = bytes_of(&resolved)?;
+        let decks: ConfiguredDecks = decoded_full(&raw, "drc.Decks")?;
+        check_pdk(expected_pdk, &decks.pdk, &format!("DRC config {path}"))?;
+        for configured in &decks.decks {
+            if configured.id == "guidelines" {
+                continue;
+            }
+            non_guideline_decks += 1;
+            let expected_kind = deck_kind(&configured.id)?;
+            let (expected_name, expected_options) = expected_deck_identity(configured)?;
+            let exact_match = report.decks.iter().any(|d| {
+                d.kind.to_i32() == expected_kind
+                    && d.deck == expected_name
+                    && d.options == expected_options
+            });
+            if exact_match {
+                continue;
+            }
+
+            let kind_label = deck_name(expected_kind).map_err(answers_raised)?;
+            let same_kind: Vec<_> = report
+                .decks
+                .iter()
+                .filter(|d| d.kind.to_i32() == expected_kind)
+                .collect();
+            let detail = if let Some(same_name) = same_kind.iter().find(|d| d.deck == expected_name)
+            {
+                format!(
+                    "configured deck {kind_label} {expected_name} ran with options [{}], \
+                     expected [{}]",
+                    same_name.options.join(", "),
+                    expected_options.join(", "),
+                )
+            } else if !same_kind.is_empty() {
+                let ran: Vec<&str> = same_kind.iter().map(|d| d.deck.as_str()).collect();
+                format!(
+                    "configured deck {kind_label} {expected_name} did not run \
+                     (report ran {})",
+                    ran.join(", "),
+                )
+            } else {
+                format!(
+                    "configured deck {kind_label} {expected_name} is missing from the DRC report"
+                )
+            };
+
+            let mut affected: Vec<&str> = Vec::new();
+            if !catalogue::WHOLE.contains(&expected_kind) {
+                affected.push(DRC);
+            }
+            for (hazard, rules) in decked {
+                if rules.deck.to_i32() == expected_kind && !affected.contains(hazard) {
+                    affected.push(*hazard);
+                }
+            }
+            for key in affected {
+                by_key
+                    .entry(key.to_owned())
+                    .or_default()
+                    .push(format!("{key}: {detail}"));
+                reported.insert((key.to_owned(), expected_kind));
+            }
+        }
+    }
+
+    if non_guideline_decks == 0 {
+        return Err(Raised::new(
+            "ValueError",
+            "DRC --config specifies no non-guideline decks",
+        ));
+    }
+
+    Ok(ConfiguredDeckCheck { by_key, reported })
+}
+
+impl DrcRunCache {
+    /// Validates the entry's manifest against `expected_pdk`, then loads and
+    /// evaluates a shared DRC run once per unique `(report_rlocation, manifest_rlocation)`.
+    #[allow(clippy::too_many_arguments)]
+    fn load_or_get(
+        &mut self,
+        expected_pdk: &str,
+        report_rlocation: &str,
+        manifest_rlocation: &str,
+        files_rlocation: Option<&str>,
+        all_listed_args: &[String],
+        config_paths: &[String],
+        catalogues: &mut CatalogueCache,
+        outputs: &Path,
+        out: &mut dyn Write,
+    ) -> Result<&LoadedDrcRun, Raised> {
+        // Validate every selected entry's manifest before reusing any cached run.
+        catalogues.get_for_pdk(manifest_rlocation, expected_pdk)?;
+        let cache_key = (report_rlocation.to_owned(), manifest_rlocation.to_owned());
+        if !self.runs.contains_key(&cache_key) {
+            let report = read_drc_report(report_rlocation)?;
+            check_pdk(
+                expected_pdk,
+                &report.pdk,
+                &format!("DRC report {report_rlocation}"),
+            )?;
+            let loaded_cat = catalogues.get_for_pdk(manifest_rlocation, expected_pdk)?;
+            let catalogue = &loaded_cat.catalogue;
+            let whole = &loaded_cat.signoff;
+            let mut checks: Vec<&str> = vec![DRC];
+            checks.extend(
+                catalogue::hazards(catalogue)
+                    .iter()
+                    .map(|(hazard, _)| *hazard),
+            );
+            let listed_refs: Vec<&str> = all_listed_args.iter().map(String::as_str).collect();
+            let listed = known_from(&listed_refs, &checks)?;
+
+            let txtpb_name = if self.written_reports == 0 {
+                "drc_report.txtpb".to_owned()
+            } else {
+                format!("drc_report_{}.txtpb", self.written_reports)
+            };
+            self.written_reports += 1;
+            write_drc_report(&report, &outputs.join(txtpb_name), out)?;
+
+            let mut has_lyrdb = false;
+            let checked = if let Some(files) = files_rlocation {
+                let src = runfile(files)?;
+                let dst = if self.copied_files.is_empty() {
+                    outputs.join("drc")
+                } else {
+                    outputs.join(format!("drc_{}", self.copied_files.len()))
+                };
+                if self.copied_files.insert(files.to_owned()) {
+                    copytree(&src, &dst)?;
+                }
+                let lyrdb = src.join("drc.lyrdb");
+                has_lyrdb = exists(&lyrdb)?;
+                if has_lyrdb {
+                    checked_rules(&lyrdb)?
+                } else {
+                    Vec::new()
+                }
+            } else {
+                Vec::new()
+            };
+
+            let decked_owned: Vec<(String, DeckRules)> = catalogue::decked(catalogue)
+                .into_iter()
+                .map(|(hazard, rules)| (hazard.to_owned(), rules))
+                .collect();
+            let decked_refs: Vec<(&str, DeckRules)> = decked_owned
+                .iter()
+                .map(|(h, r)| (h.as_str(), r.clone()))
+                .collect();
+            let checked_refs: Vec<&str> = checked.iter().map(String::as_str).collect();
+            let ConfiguredDeckCheck {
+                by_key: config_problems,
+                reported: config_reported,
+            } = validate_configured_decks(&report, expected_pdk, &decked_refs, config_paths)?;
+            let config_failed_keys: HashSet<String> = config_problems.keys().cloned().collect();
+
+            let mut problems_by_key = config_problems;
+            let problems = drc_problems(&report, &decked_refs, &listed, &checked_refs)
+                .map_err(answers_raised)?;
+            for (key, list) in problems {
+                problems_by_key.entry(key).or_default().extend(list);
+            }
+
+            let package_guidelines = whole
+                .package_guidelines
+                .as_option()
+                .cloned()
+                .unwrap_or_default();
+
+            self.runs.insert(
+                cache_key.clone(),
+                LoadedDrcRun {
+                    report,
+                    decked: decked_owned,
+                    listed,
+                    problems_by_key,
+                    config_reported,
+                    config_failed_keys,
+                    package_guidelines,
+                    has_lyrdb,
+                },
+            );
+        }
+        Ok(self.runs.get(&cache_key).expect("inserted loaded DRC run"))
+    }
+}
+
+/// Judges one `CHECK_TOOL_SHAPE_DRC` entry (`drc`, `antenna`, or any decked
+/// hazard listed by the PDK).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn judge_drc_entry(
+    expected_pdk: &str,
+    entry: &CheckEntry,
+    entry_args: Option<&EntryArgs>,
+    all_args: &ParsedArgs,
+    has_drc_entry_in_list: bool,
+    drc_cache: &mut DrcRunCache,
+    catalogues: &mut CatalogueCache,
+    outputs: &Path,
+    out: &mut dyn Write,
+) -> Result<EntryVerdict, Raised> {
+    let key = entry.key.as_str();
+    if let Some(ea) = entry_args
+        && (!ea.estimates.is_empty() || !ea.owns_estimate.is_empty())
+    {
+        return Err(Raised::new(
+            "ValueError",
+            format!("{key}: DRC check does not take --estimates or --owns-estimate"),
+        ));
+    }
+
+    let Some(report_rlocation) = entry_args.and_then(|a| a.report.as_deref()) else {
+        let problem = missing_report_problem(key);
+        print_problems(
+            out,
+            &format!("The {key} check fails:"),
+            std::slice::from_ref(&problem),
+        )?;
+        return Ok(EntryVerdict::Failed(vec![problem]));
+    };
+
+    let manifest_rlocation = entry_args
+        .and_then(|a| a.pdk_manifest.as_deref())
+        .or(all_args.global.pdk_manifest.as_deref())
+        .ok_or_else(|| {
+            Raised::new(
+                "ValueError",
+                format!("{key}: DRC check requires --pdk-manifest"),
+            )
+        })?;
+
+    // Collect `--listed`, `--files`, and `--config` across every entry sharing
+    // this DRC report so cross-key rule misattribution and deck completeness
+    // are checked once per shared run.
+    let mut all_listed_args: Vec<String> = Vec::new();
+    let mut all_config_args: Vec<String> = Vec::new();
+    let mut files_rlocation: Option<&str> = entry_args.and_then(|a| a.files.as_deref());
+    for ea in &all_args.entries {
+        if ea.report.as_deref() == Some(report_rlocation) {
+            all_listed_args.extend(ea.listed.iter().cloned());
+            for cfg in &ea.config {
+                if !all_config_args.contains(cfg) {
+                    all_config_args.push(cfg.clone());
+                }
+            }
+            if files_rlocation.is_none() {
+                files_rlocation = ea.files.as_deref();
+            }
+        }
+    }
+    if all_config_args.is_empty() {
+        return Err(Raised::new(
+            "ValueError",
+            format!("{key}: DRC check requires --config (drc.Decks)"),
+        ));
+    }
+
+    let run = drc_cache.load_or_get(
+        expected_pdk,
+        report_rlocation,
+        manifest_rlocation,
+        files_rlocation,
+        &all_listed_args,
+        &all_config_args,
+        catalogues,
+        outputs,
+        out,
+    )?;
+
+    let decked_refs: Vec<(&str, DeckRules)> = run
+        .decked
+        .iter()
+        .map(|(h, r)| (h.as_str(), r.clone()))
+        .collect();
+    print_drc_rules(
+        &run.report,
+        &decked_refs,
+        &run.listed,
+        Some(key),
+        run.has_lyrdb,
+        out,
+    )?;
+
+    let mut problems: Vec<String> = Vec::new();
+
+    if key == DRC {
+        if run.report.decks.is_empty() && !run.config_failed_keys.contains(DRC) {
+            problems.push("drc: the DRC report contains no deck runs".to_owned());
+        }
+    } else {
+        match decked_refs.iter().find(|(hazard, _)| *hazard == key) {
+            None => {
+                problems.push(format!(
+                    "{key}: the PDK lists {key} with a DRC tool, but the PDK's catalogue does not \
+                     answer {key} by a deck"
+                ));
+            }
+            Some((_, deck_rules)) => {
+                let wanted_kind = deck_rules.deck.to_i32();
+                if !run
+                    .report
+                    .decks
+                    .iter()
+                    .any(|deck| deck.kind.to_i32() == wanted_kind)
+                    && !run.config_reported.contains(&(key.to_owned(), wanted_kind))
+                {
+                    let kind_label = deck_name(wanted_kind).map_err(answers_raised)?;
+                    problems.push(format!(
+                        "{key}: the PDK's answer names deck {kind_label}, but the DRC report \
+                         contains no run of that deck"
+                    ));
+                }
+            }
+        }
+    }
+
+    if let Some(found) = run.problems_by_key.get(key) {
+        problems.extend(found.iter().cloned());
+    }
+
+    // If `drc` is not listed by this PDK, preserve any report-level count
+    // integrity failure that `drc_problems` attributed to `drc`.
+    if key != DRC
+        && !has_drc_entry_in_list
+        && let Some(drc_found) = run.problems_by_key.get(DRC)
+    {
+        for problem in drc_found {
+            if problem.starts_with("the report counts ") {
+                problems.push(problem.clone());
+            }
+        }
+    }
+
+    // Package-deck guidelines belong to the `drc` entry.
+    if key == DRC {
+        let guideline_refs: Vec<&str> = entry_args
+            .map(|a| a.listed_guidelines.iter().map(String::as_str).collect())
+            .unwrap_or_default();
+        let signoff_report = entry_args
+            .and_then(|a| a.signoff_report.as_deref())
+            .filter(|s| !s.is_empty());
+        if let Some(path) = signoff_report {
+            let secondary = read_signoff_report(path)?;
+            check_pdk(
+                expected_pdk,
+                &secondary.pdk,
+                &format!("DRC --signoff-report {path}"),
+            )?;
+        }
+        problems.extend(drc_guideline_problems(
+            &run.report,
+            &run.package_guidelines,
+            &guideline_refs,
+            signoff_report,
+        )?);
+    }
+
+    let heading = if key == DRC {
+        "The DRC check fails:".to_owned()
+    } else {
+        format!("The {key} check fails:")
+    };
+    print_problems(out, &heading, &problems)?;
+
+    if problems.is_empty() {
+        Ok(EntryVerdict::Passed)
+    } else {
+        Ok(EntryVerdict::Failed(problems))
+    }
+}

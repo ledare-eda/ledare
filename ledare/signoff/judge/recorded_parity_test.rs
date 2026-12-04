@@ -1,0 +1,1553 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Recorded parity tests comparing `signoff_judge` against today's
+//! `answers_program` (`answers_tests`) and `reading_program` (`reading_tests`)
+//! on recorded conformance/pool golden reports across all check families, using
+//! independently declared PDK lists, real PDK catalogues/decks, and real
+//! exception inputs (estimate declines & overrides, inherited opt-outs,
+//! guideline declines, known violations on unfinished blocks, and circuit-only
+//! runs).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+
+use buffa::Message;
+use drc_proto::drc::{Rule, Violation};
+use drc_report_rust_proto::ledare::{DrcDeck, DrcReport, DrcRule, GuidelineOrigin};
+use exceptions_rust_proto::ledare::{
+    CheckExceptions, EstimateReasons, ExtractedEstimateDecline, ExtractedEstimateFigure,
+    ExtractedEstimateOverride, ExtractedGuideline, ExtractedItem, GuidelineDeclines,
+    GuidelineOutput,
+};
+use list_rust_proto::ledare::{
+    CheckBasis, CheckEntry, CheckTool, CheckToolShape, PdkList, UnimplementedCheck,
+    check_entry::Kind as CheckKind,
+};
+use manifest_rust_proto::ledare::{PdkManifest, pdk_manifest::PathKind};
+use report_golden_rust_proto::ledare::ReportGoldens;
+use report_rust_proto::ledare::{G13LineFinding, SignoffError, SignoffReport};
+use runfiles::{Runfiles, rlocation};
+
+const GF180_MANIFEST: &str = "_main/pdks/gf180mcuD/gf180mcuD_manifest.binpb";
+const SKY130_MANIFEST: &str = "_main/pdks/sky130A/sky130A_manifest.binpb";
+const GF180_DECKS: &str = "_main/third_party/drc/gf180mcuD/decks.binpb";
+const SKY130_DECKS: &str = "_main/third_party/drc/sky130A/decks.binpb";
+
+fn directory(name: &str) -> PathBuf {
+    let root = std::env::var_os("TEST_TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
+    let made = root.join(format!("recorded_parity_{name}"));
+    let _ = std::fs::remove_dir_all(&made);
+    std::fs::create_dir_all(&made).unwrap();
+    made
+}
+
+fn load_runfile_path(env_var: &str) -> PathBuf {
+    let rloc = std::env::var(env_var).unwrap_or_else(|e| panic!("missing {env_var}: {e}"));
+    let rf = Runfiles::create().expect("create runfiles");
+    rlocation!(rf, &rloc).expect("resolve runfile")
+}
+
+fn load_goldens(env_var: &str) -> ReportGoldens {
+    let path = load_runfile_path(env_var);
+    let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+    ReportGoldens::decode_from_slice(&bytes).expect("decode ReportGoldens")
+}
+
+fn with_env<T>(vars: &[(&str, Option<&str>)], f: impl FnOnce() -> T) -> T {
+    let saved: Vec<(&str, Option<OsString>)> = vars
+        .iter()
+        .map(|(k, _)| (*k, std::env::var_os(k)))
+        .collect();
+    // SAFETY: rust_test runs with `--test-threads=1`.
+    unsafe {
+        for (k, v) in vars {
+            match v {
+                Some(val) => std::env::set_var(k, val),
+                None => std::env::remove_var(k),
+            }
+        }
+    }
+    let result = f();
+    // SAFETY: as above.
+    unsafe {
+        for (k, v) in saved {
+            match v {
+                Some(val) => std::env::set_var(k, val),
+                None => std::env::remove_var(k),
+            }
+        }
+    }
+    result
+}
+
+/// Test harness holding a runfiles manifest preloaded with both real PDKs'
+/// descriptors, sign-off catalogues, and DRC deck configs.
+struct Harness {
+    dir: PathBuf,
+    manifest: PathBuf,
+    entries: Vec<(String, PathBuf)>,
+    counter: usize,
+}
+
+impl Harness {
+    fn new(name: &str) -> Self {
+        let dir = directory(name);
+        let mut h = Self {
+            manifest: dir.join("MANIFEST"),
+            dir,
+            entries: Vec::new(),
+            counter: 0,
+        };
+        for (pdk, desc_var, signoff_var, decks_var) in [
+            (
+                "gf180mcuD",
+                "GF180_DESCRIPTOR",
+                "GF180_SIGNOFF",
+                "GF180_DECKS",
+            ),
+            (
+                "sky130A",
+                "SKY130_DESCRIPTOR",
+                "SKY130_SIGNOFF",
+                "SKY130_DECKS",
+            ),
+        ] {
+            let desc_rloc = format!("_main/pdks/{pdk}/{pdk}.binpb");
+            let signoff_rloc = format!("_main/pdks/{pdk}/{pdk}_signoff.binpb");
+            let manifest_rloc = format!("_main/pdks/{pdk}/{pdk}_manifest.binpb");
+            let decks_rloc = format!("_main/third_party/drc/{pdk}/decks.binpb");
+            h.entries
+                .push((desc_rloc.clone(), load_runfile_path(desc_var)));
+            h.entries
+                .push((signoff_rloc.clone(), load_runfile_path(signoff_var)));
+            h.entries.push((decks_rloc, load_runfile_path(decks_var)));
+            h.write_proto(
+                &manifest_rloc,
+                &PdkManifest {
+                    name: pdk.into(),
+                    path_kind: PathKind::RLOCATION_PATH.into(),
+                    descriptor: desc_rloc,
+                    signoff: signoff_rloc,
+                    ..Default::default()
+                },
+            );
+        }
+        h
+    }
+
+    fn write_bytes(&mut self, rloc: &str, bytes: &[u8]) -> String {
+        let path = self.dir.join(rloc.replace('/', "_"));
+        std::fs::write(&path, bytes).unwrap();
+        if let Some(slot) = self.entries.iter_mut().find(|(r, _)| r == rloc) {
+            slot.1 = path;
+        } else {
+            self.entries.push((rloc.to_owned(), path));
+        }
+        rloc.to_owned()
+    }
+
+    fn write_proto<M: Message>(&mut self, rloc: &str, msg: &M) -> String {
+        self.write_bytes(rloc, &msg.encode_to_vec())
+    }
+
+    fn write_dir_file(&mut self, dir_rloc: &str, rel: &str, content: &str) -> String {
+        let local = self.dir.join(dir_rloc.replace('/', "_"));
+        std::fs::create_dir_all(&local).unwrap();
+        std::fs::write(local.join(rel), content).unwrap();
+        if !self.entries.iter().any(|(r, _)| r == dir_rloc) {
+            self.entries.push((dir_rloc.to_owned(), local));
+        }
+        dir_rloc.to_owned()
+    }
+
+    fn flush_manifest(&self) -> String {
+        let text: String = self
+            .entries
+            .iter()
+            .map(|(r, p)| format!("{r} {}\n", p.display()))
+            .collect();
+        std::fs::write(&self.manifest, text).unwrap();
+        self.manifest.display().to_string()
+    }
+
+    fn next_out_dir(&mut self) -> String {
+        self.counter += 1;
+        let d = self.dir.join(format!("out_{}", self.counter));
+        std::fs::create_dir_all(&d).unwrap();
+        d.display().to_string()
+    }
+
+    fn run_answers_full(&mut self, argv: &[String]) -> (i32, String) {
+        let m = self.flush_manifest();
+        let out = self.next_out_dir();
+        let os: Vec<OsString> = argv.iter().map(OsString::from).collect();
+        let ended = with_env(
+            &[
+                ("RUNFILES_MANIFEST_FILE", Some(&m)),
+                ("RUNFILES_DIR", None),
+                ("TEST_UNDECLARED_OUTPUTS_DIR", Some(&out)),
+            ],
+            || answers_program::run(&os),
+        );
+        (
+            ended.status,
+            String::from_utf8_lossy(&ended.stdout).into_owned(),
+        )
+    }
+
+    fn run_answers(&mut self, argv: &[String]) -> i32 {
+        self.run_answers_full(argv).0
+    }
+
+    fn run_reading(&mut self, argv: &[String]) -> i32 {
+        let m = self.flush_manifest();
+        let out = self.next_out_dir();
+        let os: Vec<OsString> = argv.iter().map(OsString::from).collect();
+        with_env(
+            &[
+                ("RUNFILES_MANIFEST_FILE", Some(&m)),
+                ("RUNFILES_DIR", None),
+                ("TEST_UNDECLARED_OUTPUTS_DIR", Some(&out)),
+            ],
+            || reading_program::run(&os).status,
+        )
+    }
+
+    fn run_judge_raw(&mut self, argv: &[String]) -> (i32, String, String) {
+        let m = self.flush_manifest();
+        let out = self.next_out_dir();
+        let os: Vec<OsString> = argv.iter().map(OsString::from).collect();
+        let ended = with_env(
+            &[
+                ("RUNFILES_MANIFEST_FILE", Some(&m)),
+                ("RUNFILES_DIR", None),
+                ("TEST_UNDECLARED_OUTPUTS_DIR", Some(&out)),
+                ("TESTBRIDGE_TEST_ONLY", None),
+                ("XML_OUTPUT_FILE", None),
+            ],
+            || signoff_judge::run(&os),
+        );
+        (
+            ended.status,
+            String::from_utf8_lossy(&ended.stdout).into_owned(),
+            String::from_utf8_lossy(&ended.stderr).into_owned(),
+        )
+    }
+
+    fn run_judge_filtered(
+        &mut self,
+        argv: &[String],
+        filter: Option<&str>,
+    ) -> (i32, BTreeMap<String, (&'static str, Option<String>)>) {
+        let m = self.flush_manifest();
+        let out = self.next_out_dir();
+        let xml = self.dir.join(format!("test_{}.xml", self.counter));
+        let xml_s = xml.display().to_string();
+        let os: Vec<OsString> = argv.iter().map(OsString::from).collect();
+        let status = with_env(
+            &[
+                ("RUNFILES_MANIFEST_FILE", Some(&m)),
+                ("RUNFILES_DIR", None),
+                ("TEST_UNDECLARED_OUTPUTS_DIR", Some(&out)),
+                ("TESTBRIDGE_TEST_ONLY", filter),
+                ("XML_OUTPUT_FILE", Some(&xml_s)),
+            ],
+            || signoff_judge::run(&os).status,
+        );
+        (status, parse_outcomes(&xml))
+    }
+
+    fn run_judge(
+        &mut self,
+        argv: &[String],
+    ) -> (i32, BTreeMap<String, (&'static str, Option<String>)>) {
+        self.run_judge_filtered(argv, None)
+    }
+}
+
+fn tool_entry(key: &str, shape: CheckToolShape, circuit_mode: bool) -> CheckEntry {
+    CheckEntry {
+        key: key.into(),
+        title: key.into(),
+        reads_layout: true,
+        circuit_mode,
+        basis: CheckBasis::CHECK_BASIS_RULE.into(),
+        kind: Some(CheckKind::Tool(Box::new(CheckTool {
+            label: format!("//test:{key}_tool"),
+            shape: shape.into(),
+            circuit_mode,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn unimpl_entry(key: &str, reason: &str) -> CheckEntry {
+    CheckEntry {
+        key: key.into(),
+        title: key.into(),
+        basis: CheckBasis::CHECK_BASIS_RULE.into(),
+        kind: Some(CheckKind::Unimplemented(Box::new(UnimplementedCheck {
+            reason: reason.into(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+/// Independently declared sign-off `PdkList` for each real PDK (NOT built from
+/// any recorded report's `checked` / `errors` fields).
+fn declared_signoff_list(pdk: &str) -> PdkList {
+    let circuit_keys = [
+        "device_sizes",
+        "mos_capacitor_area",
+        "speed_critical_fanout",
+    ];
+    let checks = [
+        "tap_distance",
+        "well_bias",
+        "tap_contacts",
+        "contact_coverage",
+        "redundant_cuts",
+        "matched_cuts",
+        "routing_over_resistors",
+        "device_sizes",
+        "mos_capacitor_area",
+        "speed_critical_fanout",
+    ]
+    .into_iter()
+    .map(|key| {
+        if pdk == "gf180mcuD" && key == "routing_over_resistors" {
+            unimpl_entry(key, "checked by matching on matched resistors")
+        } else {
+            tool_entry(
+                key,
+                CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF,
+                circuit_keys.contains(&key),
+            )
+        }
+    })
+    .collect();
+    PdkList {
+        name: pdk.into(),
+        checks,
+        ..Default::default()
+    }
+}
+
+fn parse_outcomes(xml_path: &Path) -> BTreeMap<String, (&'static str, Option<String>)> {
+    let xml = std::fs::read_to_string(xml_path).expect("read test.xml");
+    let doc = roxmltree::Document::parse(&xml).expect("valid JUnit XML");
+    let suite = doc
+        .root_element()
+        .children()
+        .find(|n| n.has_tag_name("testsuite"))
+        .expect("testsuite child");
+    let mut map = BTreeMap::new();
+    for tc in suite.children().filter(|n| n.has_tag_name("testcase")) {
+        let name = tc.attribute("name").unwrap().to_owned();
+        let entry = if let Some(f) = tc.children().find(|n| n.has_tag_name("failure")) {
+            ("failure", f.attribute("message").map(str::to_owned))
+        } else if let Some(e) = tc.children().find(|n| n.has_tag_name("error")) {
+            ("error", e.attribute("message").map(str::to_owned))
+        } else if let Some(s) = tc.children().find(|n| n.has_tag_name("skipped")) {
+            ("skipped", s.attribute("message").map(str::to_owned))
+        } else {
+            ("passed", None)
+        };
+        assert!(
+            map.insert(name.clone(), entry).is_none(),
+            "duplicate case {name}"
+        );
+    }
+    map
+}
+
+/// Independently recorded expected failing hazards for every one of the 32
+/// recorded `SignoffReport` goldens in `conformance_reports_golden.txtpb`,
+/// cross-checked directly against legacy `answers_reading signoff` output
+/// without calling `slice_report` or `judge_report`.
+const RECORDED_SIGNOFF_FAILURES: &[(&str, &[&str])] = &[
+    (
+        "contact_coverage_gf180mcuD",
+        &["contact_coverage", "redundant_cuts", "well_bias"],
+    ),
+    (
+        "contact_coverage_sky130A",
+        &["contact_coverage", "redundant_cuts", "well_bias"],
+    ),
+    (
+        "device_sizes_gf180mcuD",
+        &["device_sizes", "redundant_cuts", "well_bias"],
+    ),
+    (
+        "device_sizes_sky130A",
+        &["device_sizes", "redundant_cuts", "well_bias"],
+    ),
+    (
+        "matched_cuts_gf180mcuD",
+        &["matched_cuts", "redundant_cuts", "well_bias"],
+    ),
+    (
+        "matched_cuts_sky130A",
+        &["matched_cuts", "redundant_cuts", "well_bias"],
+    ),
+    (
+        "mos_capacitor_area_gf180mcuD",
+        &["mos_capacitor_area", "tap_contacts", "well_bias"],
+    ),
+    (
+        "mos_capacitor_area_sky130A",
+        &[
+            "mos_capacitor_area",
+            "tap_contacts",
+            "tap_distance",
+            "well_bias",
+        ],
+    ),
+    ("redundant_cuts_gf180mcuD", &["redundant_cuts", "well_bias"]),
+    ("redundant_cuts_sky130A", &["redundant_cuts", "well_bias"]),
+    ("routing_over_resistors_gf180mcuD", &[]),
+    (
+        "routing_over_resistors_sky130A",
+        &["routing_over_resistors"],
+    ),
+    (
+        "speed_critical_fanout_gf180mcuD",
+        &["redundant_cuts", "speed_critical_fanout", "well_bias"],
+    ),
+    (
+        "speed_critical_fanout_sky130A",
+        &["redundant_cuts", "speed_critical_fanout", "well_bias"],
+    ),
+    ("tap_contacts_gf180mcuD", &["tap_contacts", "well_bias"]),
+    (
+        "tap_contacts_sky130A",
+        &["tap_contacts", "tap_distance", "well_bias"],
+    ),
+    (
+        "tap_distance_gf180mcuD",
+        &["redundant_cuts", "tap_distance", "well_bias"],
+    ),
+    (
+        "tap_distance_sky130A",
+        &["redundant_cuts", "tap_distance", "well_bias"],
+    ),
+    ("well_bias_gf180mcuD", &["redundant_cuts", "well_bias"]),
+    ("well_bias_sky130A", &["redundant_cuts", "well_bias"]),
+    ("antenna_gf180mcuD", &["redundant_cuts", "well_bias"]),
+    ("antenna_sky130A", &["redundant_cuts", "well_bias"]),
+    (
+        "matched_cuts_unmatched_gf180mcuD",
+        &["redundant_cuts", "well_bias"],
+    ),
+    (
+        "matched_cuts_unmatched_sky130A",
+        &["redundant_cuts", "well_bias"],
+    ),
+    (
+        "redundant_cuts_stated_gf180mcuD",
+        &["redundant_cuts", "well_bias"],
+    ),
+    (
+        "redundant_cuts_stated_sky130A",
+        &["redundant_cuts", "well_bias"],
+    ),
+    (
+        "redundant_cuts_two_gf180mcuD",
+        &["redundant_cuts", "well_bias"],
+    ),
+    (
+        "redundant_cuts_two_sky130A",
+        &["redundant_cuts", "well_bias"],
+    ),
+    (
+        "repaired_in_cell_gf180mcuD",
+        &["redundant_cuts", "well_bias"],
+    ),
+    ("repaired_in_cell_sky130A", &["redundant_cuts", "well_bias"]),
+    (
+        "repaired_in_child_gf180mcuD",
+        &["redundant_cuts", "well_bias"],
+    ),
+    (
+        "repaired_in_child_sky130A",
+        &["redundant_cuts", "well_bias"],
+    ),
+];
+
+/// Parses the exact set of failing hazard keys reported under
+/// `"The sign-off check fails:"` in legacy `answers_reading signoff` stdout.
+fn parse_legacy_signoff_failing_hazards(stdout: &str) -> BTreeSet<String> {
+    let Some((_, tail)) = stdout.split_once("The sign-off check fails:") else {
+        return BTreeSet::new();
+    };
+    let mut found = BTreeSet::new();
+    for line in tail.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let hazard = if let Some((h, _)) = trimmed.split_once(" couldn't measure the cell:") {
+            h
+        } else if let Some((h, _)) = trimmed.split_once(": ") {
+            h
+        } else {
+            panic!("unrecognized legacy sign-off failure line: {trimmed:?}\n{stdout}");
+        };
+        found.insert(hazard.to_owned());
+    }
+    found
+}
+
+// =========================================================================
+// 1. Recorded SignoffReports against independently declared PDK lists
+// =========================================================================
+
+#[test]
+fn recorded_signoff_reports_match_answers_program_per_entry() {
+    let goldens = load_goldens("CONFORMANCE_REPORTS");
+    assert_eq!(
+        goldens.reports.len(),
+        RECORDED_SIGNOFF_FAILURES.len(),
+        "every recorded signoff golden must have an independent per-hazard expectation"
+    );
+    let expected_by_name: BTreeMap<&str, BTreeSet<&str>> = RECORDED_SIGNOFF_FAILURES
+        .iter()
+        .map(|&(name, failing)| (name, failing.iter().copied().collect()))
+        .collect();
+    let mut h = Harness::new("signoff_conformance");
+    let gf_list = declared_signoff_list("gf180mcuD");
+    let sky_list = declared_signoff_list("sky130A");
+    let gf_list_rloc = h.write_proto("_main/gf_list.binpb", &gf_list);
+    let sky_list_rloc = h.write_proto("_main/sky_list.binpb", &sky_list);
+    let mut compared = 0usize;
+
+    for (idx, golden) in goldens.reports.iter().enumerate() {
+        let Some(report) = golden.report.as_option() else {
+            continue;
+        };
+        let expected_failing = expected_by_name
+            .get(golden.name.as_str())
+            .unwrap_or_else(|| panic!("missing independent expectation for {}", golden.name));
+        let rep_rloc = h.write_proto(&format!("_main/rep_{idx}.binpb"), report);
+        let (pdk_list, list_rloc, pdk_manifest) = if report.pdk == "gf180mcuD" {
+            (&gf_list, &gf_list_rloc, GF180_MANIFEST)
+        } else {
+            (&sky_list, &sky_list_rloc, SKY130_MANIFEST)
+        };
+
+        let (old_status, old_stdout) = h.run_answers_full(&[
+            "signoff".into(),
+            format!("--report={rep_rloc}"),
+            format!("--pdk-manifest={pdk_manifest}"),
+        ]);
+        let expected_old_status = if expected_failing.is_empty() { 0 } else { 1 };
+        assert_eq!(
+            old_status, expected_old_status,
+            "legacy status on {}",
+            golden.name
+        );
+        let actual_legacy_failing = parse_legacy_signoff_failing_hazards(&old_stdout);
+        let expected_legacy_failing: BTreeSet<String> =
+            expected_failing.iter().map(|&h| h.to_owned()).collect();
+        assert_eq!(
+            actual_legacy_failing, expected_legacy_failing,
+            "legacy failing hazards mismatch on {}:\n{old_stdout}",
+            golden.name
+        );
+
+        let mut new_argv = vec![
+            format!("--pdk-list={list_rloc}"),
+            "--block=//test:block".into(),
+            format!("--pdk-manifest={pdk_manifest}"),
+        ];
+        for c in &pdk_list.checks {
+            if matches!(c.kind, Some(CheckKind::Tool(_))) {
+                new_argv.push(format!("--entry={}", c.key));
+                new_argv.push(format!("--report={rep_rloc}"));
+            }
+        }
+        let (new_status, outcomes) = h.run_judge(&new_argv);
+        assert_eq!(new_status, old_status, "status mismatch on {}", golden.name);
+        assert_eq!(outcomes.len(), pdk_list.checks.len());
+
+        for c in &pdk_list.checks {
+            let expected = if matches!(c.kind, Some(CheckKind::Unimplemented(_))) {
+                "skipped"
+            } else if expected_failing.contains(c.key.as_str()) {
+                "failure"
+            } else {
+                "passed"
+            };
+            assert_eq!(outcomes[&c.key].0, expected, "{} on {}", c.key, golden.name);
+        }
+        compared += 1;
+    }
+    assert_eq!(compared, 32, "expected all 32 recorded signoff reports");
+
+    // Independent list catches a missing required hazard (`tap_distance`).
+    let mut dropped = goldens
+        .reports
+        .iter()
+        .filter_map(|g| g.report.as_option())
+        .find(|r| r.pdk == "sky130A")
+        .unwrap()
+        .clone();
+    dropped.checked.retain(|k| k != "tap_distance");
+    dropped.findings.retain(|f| f.hazard != "tap_distance");
+    dropped.errors.retain(|e| e.hazard != "tap_distance");
+    let drop_rloc = h.write_proto("_main/dropped.binpb", &dropped);
+    let mut argv = vec![
+        format!("--pdk-list={sky_list_rloc}"),
+        "--block=//test:block".into(),
+        format!("--pdk-manifest={SKY130_MANIFEST}"),
+    ];
+    for c in &sky_list.checks {
+        argv.push(format!("--entry={}", c.key));
+        argv.push(format!("--report={drop_rloc}"));
+    }
+    let (status, outcomes) = h.run_judge(&argv);
+    assert_eq!(status, 1);
+    assert_eq!(outcomes["tap_distance"].0, "failure");
+    assert!(
+        outcomes["tap_distance"]
+            .1
+            .as_deref()
+            .unwrap()
+            .contains("did not report it")
+    );
+}
+
+// =========================================================================
+// 2. Real exception parity: estimate declines/overrides, known violations,
+//    and circuit-only runs on recorded reports
+// =========================================================================
+
+#[test]
+fn signoff_exceptions_estimates_and_circuit_only_parity() {
+    let goldens = load_goldens("CONFORMANCE_REPORTS");
+    let report = goldens
+        .reports
+        .iter()
+        .find(|g| g.name == "contact_coverage_gf180mcuD")
+        .and_then(|g| g.report.as_option())
+        .expect("contact_coverage_gf180mcuD golden");
+
+    let mut h = Harness::new("signoff_exceptions");
+    let pdk_list = declared_signoff_list("gf180mcuD");
+    let rep_rloc = h.write_proto("_main/report.binpb", report);
+    let list_rloc = h.write_proto("_main/list.binpb", &pdk_list);
+
+    // Waive every non-estimated failing finding (unfinished block scenario).
+    let mut by_hazard: BTreeMap<String, Vec<ExtractedItem>> = BTreeMap::new();
+    for f in &report.findings {
+        let fails = if f.limit == 0.0 && f.value == 0.0 {
+            true
+        } else if f.at_least {
+            f.value < f.limit
+        } else {
+            f.value > f.limit
+        };
+        if fails && f.estimate.is_empty() {
+            by_hazard
+                .entry(f.hazard.clone())
+                .or_default()
+                .push(ExtractedItem {
+                    name: f.item.clone(),
+                    why: "unfinished block".into(),
+                    at_most: (f.limit > 0.0).then_some(f.ratio * 1.1),
+                    ..Default::default()
+                });
+        }
+    }
+    let mut listed_by_hazard: BTreeMap<String, String> = BTreeMap::new();
+    for (hz, items) in by_hazard {
+        let rloc = h.write_proto(
+            &format!("_main/listed_{hz}.binpb"),
+            &CheckExceptions {
+                check: hz.clone(),
+                items,
+                ..Default::default()
+            },
+        );
+        listed_by_hazard.insert(hz, rloc);
+    }
+
+    let est_decline = h.write_proto(
+        "_main/est_decline.binpb",
+        &EstimateReasons {
+            declined: vec![ExtractedEstimateDecline {
+                estimate: "estimated_contact_coverage".into(),
+                why: "waived".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let est_override_pass = h.write_proto(
+        "_main/est_override_pass.binpb",
+        &EstimateReasons {
+            overridden: vec![ExtractedEstimateOverride {
+                estimate: "estimated_contact_coverage".into(),
+                why: "relaxed limit".into(),
+                figures: vec![ExtractedEstimateFigure {
+                    value: 20.0,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let est_override_fail = h.write_proto(
+        "_main/est_override_fail.binpb",
+        &EstimateReasons {
+            overridden: vec![ExtractedEstimateOverride {
+                estimate: "estimated_contact_coverage".into(),
+                why: "tight limit".into(),
+                figures: vec![ExtractedEstimateFigure {
+                    value: 5.0,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+
+    for (label, est_rloc, expected_cc, expected_status) in [
+        ("decline", &est_decline, "passed", 0),
+        ("override_pass", &est_override_pass, "passed", 0),
+        ("override_fail", &est_override_fail, "failure", 1),
+    ] {
+        let mut old_argv = vec![
+            "signoff".into(),
+            format!("--report={rep_rloc}"),
+            format!("--pdk-manifest={GF180_MANIFEST}"),
+            format!("--estimates=gf180mcuD|{est_rloc}"),
+        ];
+        for (hz, rloc) in &listed_by_hazard {
+            old_argv.push(format!("--listed={hz}|{rloc}"));
+        }
+        let old_status = h.run_answers(&old_argv);
+
+        let mut new_argv = vec![
+            format!("--pdk-list={list_rloc}"),
+            "--block=//test:block".into(),
+            format!("--pdk-manifest={GF180_MANIFEST}"),
+        ];
+        for c in &pdk_list.checks {
+            if matches!(c.kind, Some(CheckKind::Tool(_))) {
+                new_argv.push(format!("--entry={}", c.key));
+                new_argv.push(format!("--report={rep_rloc}"));
+                new_argv.push(format!("--estimates=gf180mcuD|{est_rloc}"));
+                if let Some(rloc) = listed_by_hazard.get(&c.key) {
+                    new_argv.push(format!("--listed={}|{rloc}", c.key));
+                }
+            }
+        }
+        let (new_status, outcomes) = h.run_judge(&new_argv);
+        assert_eq!(old_status, expected_status, "old {label}");
+        assert_eq!(new_status, old_status, "parity {label}");
+        assert_eq!(outcomes["contact_coverage"].0, expected_cc, "cc {label}");
+        assert_eq!(outcomes["routing_over_resistors"].0, "skipped");
+        assert_eq!(outcomes["tap_distance"].0, "passed");
+    }
+
+    // Circuit-only mode: layout-only hazards skip; circuit-mode hazards judge and pass.
+    let mut co_argv = vec![
+        format!("--pdk-list={list_rloc}"),
+        "--block=//test:block".into(),
+        format!("--pdk-manifest={GF180_MANIFEST}"),
+        "--circuit-only".into(),
+    ];
+    for c in &pdk_list.checks {
+        if matches!(c.kind, Some(CheckKind::Tool(_))) && c.circuit_mode {
+            co_argv.push(format!("--entry={}", c.key));
+            co_argv.push(format!("--report={rep_rloc}"));
+        }
+    }
+    let (co_status, co_outcomes) = h.run_judge(&co_argv);
+    assert_eq!(co_status, 0);
+    assert_eq!(co_outcomes["device_sizes"].0, "passed");
+    assert_eq!(co_outcomes["mos_capacitor_area"].0, "passed");
+    assert_eq!(co_outcomes["speed_critical_fanout"].0, "passed");
+    assert_eq!(co_outcomes["contact_coverage"].0, "skipped");
+    assert_eq!(co_outcomes["tap_distance"].0, "skipped");
+}
+
+// =========================================================================
+// 3. Recorded pool reports (all 58 fixtures, including the 5 unanswered ones)
+//    + inherited opt-out parity on a 0-resistor report
+// =========================================================================
+
+#[test]
+fn recorded_pool_reports_match_reading_program() {
+    let mut h = Harness::new("pool_parity");
+    let mut compared_checks = BTreeSet::new();
+    let mut total_compared = 0usize;
+    let mut unanswered_compared = 0usize;
+
+    for env_var in [
+        "CONFORMANCE_POOL_REPORTS",
+        "ELECTROMIGRATION_POOL_REPORTS",
+        "HOT_CARRIERS_POOL_REPORTS",
+        "DIODE_BIAS_POOL_REPORTS",
+    ] {
+        let goldens = load_goldens(env_var);
+        for (idx, golden) in goldens.reports.iter().enumerate() {
+            let check = golden
+                .name
+                .rsplit_once(':')
+                .map(|(_, c)| c)
+                .unwrap_or_else(|| {
+                    if golden.electromigration.is_set() {
+                        "electromigration"
+                    } else if golden.voltages.is_set() {
+                        "voltages"
+                    } else if golden.resistor_currents.is_set() {
+                        "resistor_currents"
+                    } else if golden.high_voltage_wells.is_set() {
+                        "high_voltage_wells"
+                    } else if golden.poly_currents.is_set() {
+                        "poly_currents"
+                    } else if golden.hot_carriers.is_set() {
+                        "hot_carriers"
+                    } else if golden.diode_bias.is_set() {
+                        "diode_bias"
+                    } else {
+                        panic!("no pool report field set in {}", golden.name);
+                    }
+                });
+
+            let (pdk, bytes, unanswered, unchecked) =
+                if let Some(r) = golden.electromigration.as_option() {
+                    (r.pdk.clone(), r.encode_to_vec(), false, r.unchecked.clone())
+                } else if let Some(r) = golden.voltages.as_option() {
+                    (
+                        r.pdk.clone(),
+                        r.encode_to_vec(),
+                        r.unanswered,
+                        r.unchecked.clone(),
+                    )
+                } else if let Some(r) = golden.resistor_currents.as_option() {
+                    (
+                        r.pdk.clone(),
+                        r.encode_to_vec(),
+                        r.unanswered,
+                        r.unchecked.clone(),
+                    )
+                } else if let Some(r) = golden.high_voltage_wells.as_option() {
+                    (
+                        r.pdk.clone(),
+                        r.encode_to_vec(),
+                        r.unanswered,
+                        r.unchecked.clone(),
+                    )
+                } else if let Some(r) = golden.poly_currents.as_option() {
+                    (
+                        r.pdk.clone(),
+                        r.encode_to_vec(),
+                        r.unanswered,
+                        r.unchecked.clone(),
+                    )
+                } else if let Some(r) = golden.hot_carriers.as_option() {
+                    (
+                        r.pdk.clone(),
+                        r.encode_to_vec(),
+                        r.unanswered,
+                        r.unchecked.clone(),
+                    )
+                } else if let Some(r) = golden.diode_bias.as_option() {
+                    (
+                        r.pdk.clone(),
+                        r.encode_to_vec(),
+                        r.unanswered,
+                        r.unchecked.clone(),
+                    )
+                } else {
+                    continue;
+                };
+
+            let rep_rloc = h.write_bytes(&format!("_main/{env_var}_{idx}.binpb"), &bytes);
+            let list_tool = h.write_proto(
+                "_main/pool_tool.binpb",
+                &PdkList {
+                    name: pdk.clone(),
+                    checks: vec![tool_entry(
+                        check,
+                        CheckToolShape::CHECK_TOOL_SHAPE_POOL_CHECK,
+                        false,
+                    )],
+                    ..Default::default()
+                },
+            );
+
+            // Always call `reading_program` on every fixture (including unanswered).
+            let old_status = h.run_reading(&[
+                check.into(),
+                format!("--report={rep_rloc}"),
+                "--block=//test:block".into(),
+            ]);
+            let (new_status, outcomes) = h.run_judge(&[
+                format!("--pdk-list={list_tool}"),
+                "--block=//test:block".into(),
+                format!("--entry={check}"),
+                format!("--report={rep_rloc}"),
+            ]);
+
+            if unanswered {
+                assert_eq!(
+                    old_status, 0,
+                    "old reading_program on unanswered {}",
+                    golden.name
+                );
+                assert_eq!(
+                    new_status, 1,
+                    "unanswered Tool must fail on {}",
+                    golden.name
+                );
+                assert_eq!(outcomes[check].0, "failure");
+                assert!(outcomes[check].1.as_deref().unwrap().contains("unanswered"));
+
+                let list_unimpl = h.write_proto(
+                    "_main/pool_unimpl.binpb",
+                    &PdkList {
+                        name: pdk,
+                        checks: vec![unimpl_entry(check, &unchecked)],
+                        ..Default::default()
+                    },
+                );
+                let (u_status, u_outcomes) = h.run_judge(&[
+                    format!("--pdk-list={list_unimpl}"),
+                    "--block=//test:block".into(),
+                ]);
+                assert_eq!(u_status, 0);
+                assert_eq!(u_outcomes[check].0, "skipped");
+                unanswered_compared += 1;
+            } else {
+                assert_eq!(
+                    new_status, old_status,
+                    "pool parity mismatch on {}",
+                    golden.name
+                );
+                assert_eq!(
+                    outcomes[check].0,
+                    if old_status == 0 { "passed" } else { "failure" }
+                );
+            }
+
+            compared_checks.insert(check.to_owned());
+            total_compared += 1;
+        }
+    }
+
+    let expected: BTreeSet<String> = [
+        "diode_bias",
+        "electromigration",
+        "high_voltage_wells",
+        "hot_carriers",
+        "narrow_poly",
+        "poly_currents",
+        "preferred_resistor_currents",
+        "resistor_currents",
+        "voltages",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect();
+    assert_eq!(compared_checks, expected);
+    assert!(
+        total_compared >= 50,
+        "compared {total_compared} pool reports"
+    );
+    assert!(unanswered_compared >= 1);
+
+    // Inherited opt-out parity on a recorded 0-resistor report (`declared: []`):
+    // both exit 0, and `signoff_judge` marks `resistor_currents` as `skipped`.
+    let mut res_report = load_goldens("CONFORMANCE_POOL_REPORTS")
+        .reports
+        .iter()
+        .filter_map(|g| g.resistor_currents.as_option())
+        .find(|r| !r.unanswered)
+        .unwrap()
+        .clone();
+    res_report.declared.clear();
+    res_report.resistor_count = 0;
+    res_report.resistors.clear();
+    let rep_rloc = h.write_proto("_main/zero_res.binpb", &res_report);
+    let exc_rloc = h.write_proto(
+        "_main/res_opt.binpb",
+        &CheckExceptions {
+            check: "resistor_currents".into(),
+            unchecked_why: Some("no operating point".into()),
+            ..Default::default()
+        },
+    );
+    let list_rloc = h.write_proto(
+        "_main/res_list.binpb",
+        &PdkList {
+            name: res_report.pdk,
+            checks: vec![tool_entry(
+                "resistor_currents",
+                CheckToolShape::CHECK_TOOL_SHAPE_POOL_CHECK,
+                false,
+            )],
+            ..Default::default()
+        },
+    );
+    assert_eq!(
+        h.run_reading(&[
+            "resistor_currents".into(),
+            format!("--report={rep_rloc}"),
+            "--block=//test:passive".into(),
+            format!("--listed=resistor_currents|{exc_rloc}"),
+        ]),
+        0
+    );
+    let (status, outcomes) = h.run_judge(&[
+        format!("--pdk-list={list_rloc}"),
+        "--block=//test:passive".into(),
+        "--entry=resistor_currents".into(),
+        format!("--report={rep_rloc}"),
+        format!("--listed=resistor_currents|{exc_rloc}"),
+    ]);
+    assert_eq!(status, 0);
+    assert_eq!(outcomes["resistor_currents"].0, "skipped");
+    assert_eq!(
+        outcomes["resistor_currents"].1.as_deref(),
+        Some("opted out: no operating point")
+    );
+}
+
+// =========================================================================
+// 4. Real-PDK DRC parity: Finding 1 (`--config` on real sky130A & gf180mcuD
+//    decks), known violations, and package guideline declines
+// =========================================================================
+
+#[test]
+fn drc_real_pdk_decks_config_and_guideline_decline_parity() {
+    let mut h = Harness::new("drc_real_pdk");
+    let drc_list = |pdk: &str| PdkList {
+        name: pdk.into(),
+        checks: vec![
+            tool_entry("drc", CheckToolShape::CHECK_TOOL_SHAPE_DRC, false),
+            tool_entry("antenna", CheckToolShape::CHECK_TOOL_SHAPE_DRC, false),
+        ],
+        ..Default::default()
+    };
+    let sky_list = h.write_proto("_main/sky_list.binpb", &drc_list("sky130A"));
+    let gf_list = h.write_proto("_main/gf_list.binpb", &drc_list("gf180mcuD"));
+
+    let only_own = |pdk: &str| DrcReport {
+        cell: "inv".into(),
+        pdk: pdk.into(),
+        decks: vec![DrcDeck {
+            kind: catalogue::OWN.into(),
+            deck: "own.drc".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let sky_only_own = h.write_proto("_main/sky_own.binpb", &only_own("sky130A"));
+    let gf_only_own = h.write_proto("_main/gf_own.binpb", &only_own("gf180mcuD"));
+    let sky_complete = h.write_proto(
+        "_main/sky_full.binpb",
+        &DrcReport {
+            cell: "inv".into(),
+            pdk: "sky130A".into(),
+            decks: vec![
+                DrcDeck {
+                    kind: catalogue::KLAYOUT_DRC.into(),
+                    deck: "sky130A_mr.drc".into(),
+                    options: vec![
+                        "feol=true".into(),
+                        "beol=true".into(),
+                        "offgrid=true".into(),
+                        "seal=false".into(),
+                        "thr=1".into(),
+                    ],
+                    ..Default::default()
+                },
+                DrcDeck {
+                    kind: catalogue::OWN.into(),
+                    deck: "own.drc".into(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+    );
+
+    let drc_args = |list: &str, manifest: &str, rep: &str, cfg: &str| {
+        vec![
+            format!("--pdk-list={list}"),
+            "--block=//test:inv".into(),
+            format!("--pdk-manifest={manifest}"),
+            "--entry=drc".into(),
+            format!("--report={rep}"),
+            format!("--config={cfg}"),
+            "--entry=antenna".into(),
+            format!("--report={rep}"),
+            format!("--config={cfg}"),
+        ]
+    };
+
+    // sky130A with only own.drc: drc FAILS (missing sky130A_mr.drc), antenna PASSES.
+    let (s, out) = h.run_judge(&drc_args(
+        &sky_list,
+        SKY130_MANIFEST,
+        &sky_only_own,
+        SKY130_DECKS,
+    ));
+    assert_eq!(s, 1);
+    assert_eq!(out["drc"].0, "failure");
+    assert!(out["drc"].1.as_deref().unwrap().contains("sky130A_mr.drc"));
+    assert_eq!(out["antenna"].0, "passed");
+
+    // sky130A complete report passes both.
+    let (s, out) = h.run_judge(&drc_args(
+        &sky_list,
+        SKY130_MANIFEST,
+        &sky_complete,
+        SKY130_DECKS,
+    ));
+    assert_eq!(s, 0);
+    assert_eq!((out["drc"].0, out["antenna"].0), ("passed", "passed"));
+
+    // Item 1 on real sky130A: omitted --config and empty protobuf both fail.
+    let (s_no_cfg, out_no_cfg) = h.run_judge(&[
+        format!("--pdk-list={sky_list}"),
+        "--block=//test:inv".into(),
+        format!("--pdk-manifest={SKY130_MANIFEST}"),
+        "--entry=drc".into(),
+        format!("--report={sky_only_own}"),
+        "--entry=antenna".into(),
+        format!("--report={sky_only_own}"),
+    ]);
+    assert_eq!(s_no_cfg, 1);
+    assert_eq!(
+        (out_no_cfg["drc"].0, out_no_cfg["antenna"].0),
+        ("error", "error")
+    );
+    assert!(
+        out_no_cfg["drc"]
+            .1
+            .as_deref()
+            .unwrap()
+            .contains("requires --config")
+    );
+
+    let empty_decks = h.write_bytes("_main/empty_sky_decks.binpb", b"");
+    let (s_empty, out_empty) = h.run_judge(&drc_args(
+        &sky_list,
+        SKY130_MANIFEST,
+        &sky_only_own,
+        &empty_decks,
+    ));
+    assert_eq!(s_empty, 1);
+    assert_eq!(
+        (out_empty["drc"].0, out_empty["antenna"].0),
+        ("error", "error")
+    );
+
+    // Item 2 on real PDKs: gf180mcuD list with a complete sky130A report,
+    // config, and manifest MUST fail with PDK mismatch.
+    let (s_cross, _, err_cross) = h.run_judge_raw(&drc_args(
+        &gf_list,
+        SKY130_MANIFEST,
+        &sky_complete,
+        SKY130_DECKS,
+    ));
+    assert_eq!(s_cross, 1);
+    assert!(err_cross.contains("PDK mismatch"), "stderr={err_cross}");
+
+    // gf180mcuD with only own.drc: BOTH drc and antenna FAIL (missing gf180mcu.drc).
+    let (s, out) = h.run_judge(&drc_args(
+        &gf_list,
+        GF180_MANIFEST,
+        &gf_only_own,
+        GF180_DECKS,
+    ));
+    assert_eq!(s, 1);
+    assert_eq!((out["drc"].0, out["antenna"].0), ("failure", "failure"));
+    assert!(out["drc"].1.as_deref().unwrap().contains("gf180mcu.drc"));
+    assert!(
+        out["antenna"]
+            .1
+            .as_deref()
+            .unwrap()
+            .contains("gf180mcu.drc")
+    );
+
+    // gf180mcuD known violation (`ANT.1`) + guideline decline (`DFM.2`) parity.
+    let gf_gl = h.write_proto(
+        "_main/gf_gl.binpb",
+        &DrcReport {
+            cell: "inv".into(),
+            pdk: "gf180mcuD".into(),
+            violations: 1,
+            decks: vec![
+                DrcDeck {
+                    kind: catalogue::KLAYOUT_DRC.into(),
+                    deck: "gf180mcu.drc".into(),
+                    options: vec!["variant=D".into(), "decks=all,-density".into()],
+                    violations: 1,
+                    rules: vec![DrcRule {
+                        name: "ANT.1".into(),
+                        description: "antenna ratio".into(),
+                        violations: 1,
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                DrcDeck {
+                    kind: catalogue::OWN.into(),
+                    deck: "own.drc".into(),
+                    ..Default::default()
+                },
+            ],
+            guidelines: vec![Rule {
+                name: "dfm2_m1".into(),
+                guideline: "DFM.2".into(),
+                kind: 1.into(),
+                violations: vec![Violation::default()],
+                ..Default::default()
+            }],
+            guideline_findings: 1,
+            guideline_origins: vec![GuidelineOrigin::default()],
+            ..Default::default()
+        },
+    );
+    let gf_files = h.write_dir_file(
+        "_main/gf_files",
+        "drc.lyrdb",
+        "<report-database><categories><category><name>ANT.1</name></category>\
+         </categories></report-database>",
+    );
+    let ant_exc = h.write_proto(
+        "_main/ant_exc.binpb",
+        &CheckExceptions {
+            check: "antenna".into(),
+            items: vec![ExtractedItem {
+                name: "ANT.1".into(),
+                why: "waived".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let gl_decline = h.write_proto(
+        "_main/gl_decline.binpb",
+        &GuidelineDeclines {
+            declines: vec![ExtractedGuideline {
+                guideline: "DFM.2".into(),
+                why: "relaxed width declined".into(),
+                outputs: vec![GuidelineOutput {
+                    name: Some("dfm2_m1".into()),
+                    count: Some(1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+
+    for (with_decline, expected_status, expected_drc) in
+        [(false, 1, "failure"), (true, 0, "passed")]
+    {
+        let mut old_argv = vec![
+            "drc".into(),
+            format!("--report={gf_gl}"),
+            format!("--pdk-manifest={GF180_MANIFEST}"),
+            format!("--files={gf_files}"),
+            format!("--listed=antenna|{ant_exc}"),
+        ];
+        if with_decline {
+            old_argv.push(format!("--listed-guidelines={gl_decline}"));
+        }
+        let old_status = h.run_answers(&old_argv);
+
+        let mut new_argv = vec![
+            format!("--pdk-list={gf_list}"),
+            "--block=//test:inv".into(),
+            format!("--pdk-manifest={GF180_MANIFEST}"),
+            "--entry=drc".into(),
+            format!("--report={gf_gl}"),
+            format!("--files={gf_files}"),
+            format!("--config={GF180_DECKS}"),
+        ];
+        if with_decline {
+            new_argv.push(format!("--listed-guidelines={gl_decline}"));
+        }
+        new_argv.extend([
+            "--entry=antenna".into(),
+            format!("--report={gf_gl}"),
+            format!("--listed=antenna|{ant_exc}"),
+            format!("--config={GF180_DECKS}"),
+        ]);
+        let (new_status, outcomes) = h.run_judge(&new_argv);
+        assert_eq!(old_status, expected_status);
+        assert_eq!(new_status, old_status);
+        assert_eq!(
+            (outcomes["drc"].0, outcomes["antenna"].0),
+            (expected_drc, "passed")
+        );
+    }
+}
+
+#[test]
+fn legacy_signoff_stdout_exact_set_catches_extra_failing_hazard() {
+    let goldens = load_goldens("CONFORMANCE_REPORTS");
+    let (base_name, base_expected) = RECORDED_SIGNOFF_FAILURES
+        .iter()
+        .find(|(_, failing)| !failing.is_empty())
+        .expect("at least one failing recorded signoff report");
+    let base_report = goldens
+        .reports
+        .iter()
+        .find(|g| g.name == *base_name)
+        .and_then(|g| g.report.as_option())
+        .expect("recorded report")
+        .clone();
+    let pdk_manifest = if base_report.pdk == "gf180mcuD" {
+        GF180_MANIFEST
+    } else {
+        SKY130_MANIFEST
+    };
+    let expected_set: BTreeSet<String> = base_expected.iter().map(|&h| h.to_owned()).collect();
+    let extra_hazard = ["well_bias", "tap_distance", "tap_contacts"]
+        .into_iter()
+        .find(|h| !expected_set.contains(*h))
+        .expect("spare hazard not already failing");
+
+    let mut h = Harness::new("legacy_extra_hazard");
+    let base_rloc = h.write_proto("_main/base.binpb", &base_report);
+    let (base_status, base_stdout) = h.run_answers_full(&[
+        "signoff".into(),
+        format!("--report={base_rloc}"),
+        format!("--pdk-manifest={pdk_manifest}"),
+    ]);
+    assert_eq!(base_status, 1);
+    assert_eq!(
+        parse_legacy_signoff_failing_hazards(&base_stdout),
+        expected_set
+    );
+
+    // Inject an unexpected extra failing hazard onto the already-failing report:
+    // exit status stays 1 and every expected substring stays present, yet the
+    // exact parsed failing-hazard set catches the extra hazard.
+    let mut augmented = base_report;
+    augmented.errors.push(SignoffError {
+        hazard: extra_hazard.into(),
+        reason: "unexpected injected failure".into(),
+        ..Default::default()
+    });
+    let aug_rloc = h.write_proto("_main/aug.binpb", &augmented);
+    let (aug_status, aug_stdout) = h.run_answers_full(&[
+        "signoff".into(),
+        format!("--report={aug_rloc}"),
+        format!("--pdk-manifest={pdk_manifest}"),
+    ]);
+    assert_eq!(aug_status, 1);
+    let mut expected_with_extra = expected_set.clone();
+    expected_with_extra.insert(extra_hazard.to_owned());
+    let actual_aug = parse_legacy_signoff_failing_hazards(&aug_stdout);
+    assert_eq!(actual_aug, expected_with_extra);
+    assert_ne!(
+        actual_aug, expected_set,
+        "exact failing-hazard set must reject unexpected extra failure {extra_hazard}"
+    );
+}
+
+#[test]
+fn drc_rejects_foreign_signoff_report_for_guidelines() {
+    let mut h = Harness::new("drc_foreign_signoff");
+    let gf_list = h.write_proto(
+        "_main/gf_list.binpb",
+        &PdkList {
+            name: "gf180mcuD".into(),
+            checks: vec![
+                tool_entry("drc", CheckToolShape::CHECK_TOOL_SHAPE_DRC, false),
+                tool_entry("antenna", CheckToolShape::CHECK_TOOL_SHAPE_DRC, false),
+            ],
+            ..Default::default()
+        },
+    );
+    let gf_drc_report = h.write_proto(
+        "_main/gf_drc.binpb",
+        &DrcReport {
+            cell: "inv".into(),
+            pdk: "gf180mcuD".into(),
+            decks: vec![
+                DrcDeck {
+                    kind: catalogue::KLAYOUT_DRC.into(),
+                    deck: "gf180mcu.drc".into(),
+                    options: vec!["variant=D".into(), "decks=all,-density".into()],
+                    ..Default::default()
+                },
+                DrcDeck {
+                    kind: catalogue::OWN.into(),
+                    deck: "own.drc".into(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+    );
+    let gf_files = h.write_dir_file("_main/gf_files", "empty.txt", "");
+    let gf_g13_signoff = h.write_proto(
+        "_main/gf_g13_signoff.binpb",
+        &SignoffReport {
+            cell: "inv".into(),
+            pdk: "gf180mcuD".into(),
+            g13_lines: vec![G13LineFinding {
+                layer: "m1".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let sky_clean_signoff = h.write_proto(
+        "_main/sky_clean_signoff.binpb",
+        &SignoffReport {
+            cell: "inv".into(),
+            pdk: "sky130A".into(),
+            ..Default::default()
+        },
+    );
+
+    // Baseline: with its own gf180mcuD sign-off report, both legacy
+    // `answers_reading drc` and `signoff_judge` fail G13.
+    let (old_status, old_stdout) = h.run_answers_full(&[
+        "drc".into(),
+        format!("--report={gf_drc_report}"),
+        format!("--pdk-manifest={GF180_MANIFEST}"),
+        format!("--files={gf_files}"),
+        format!("--signoff-report={gf_g13_signoff}"),
+    ]);
+    assert_eq!(old_status, 1, "legacy drc should fail G13:\n{old_stdout}");
+    assert!(old_stdout.contains("G13:"), "legacy stdout:\n{old_stdout}");
+
+    let (own_status, own_outcomes) = h.run_judge(&[
+        format!("--pdk-list={gf_list}"),
+        "--block=//test:inv".into(),
+        format!("--pdk-manifest={GF180_MANIFEST}"),
+        "--entry=drc".into(),
+        format!("--report={gf_drc_report}"),
+        format!("--files={gf_files}"),
+        format!("--config={GF180_DECKS}"),
+        format!("--signoff-report={gf_g13_signoff}"),
+        "--entry=antenna".into(),
+        format!("--report={gf_drc_report}"),
+        format!("--config={GF180_DECKS}"),
+    ]);
+    assert_eq!(own_status, 1);
+    assert_eq!(own_outcomes["drc"].0, "failure");
+    assert!(own_outcomes["drc"].1.as_deref().unwrap().contains("G13:"));
+
+    // Substituting a clean sky130A sign-off report MUST NOT pass: the judge
+    // must reject the foreign secondary report's PDK before using its evidence.
+    let (foreign_status, foreign_outcomes) = h.run_judge(&[
+        format!("--pdk-list={gf_list}"),
+        "--block=//test:inv".into(),
+        format!("--pdk-manifest={GF180_MANIFEST}"),
+        "--entry=drc".into(),
+        format!("--report={gf_drc_report}"),
+        format!("--files={gf_files}"),
+        format!("--config={GF180_DECKS}"),
+        format!("--signoff-report={sky_clean_signoff}"),
+        "--entry=antenna".into(),
+        format!("--report={gf_drc_report}"),
+        format!("--config={GF180_DECKS}"),
+    ]);
+    assert_eq!(foreign_status, 1);
+    assert_eq!(foreign_outcomes["drc"].0, "error");
+    assert!(
+        foreign_outcomes["drc"]
+            .1
+            .as_deref()
+            .unwrap()
+            .contains("PDK mismatch"),
+        "expected PDK mismatch error, got {:?}",
+        foreign_outcomes["drc"]
+    );
+}
+
+#[test]
+fn drc_entry_manifest_override_is_validated_with_and_without_filter() {
+    let mut h = Harness::new("drc_entry_manifest_override");
+    let sky_list = h.write_proto(
+        "_main/sky_list.binpb",
+        &PdkList {
+            name: "sky130A".into(),
+            checks: vec![
+                tool_entry("drc", CheckToolShape::CHECK_TOOL_SHAPE_DRC, false),
+                tool_entry("antenna", CheckToolShape::CHECK_TOOL_SHAPE_DRC, false),
+            ],
+            ..Default::default()
+        },
+    );
+    let sky_complete = h.write_proto(
+        "_main/sky_full.binpb",
+        &DrcReport {
+            cell: "inv".into(),
+            pdk: "sky130A".into(),
+            decks: vec![
+                DrcDeck {
+                    kind: catalogue::KLAYOUT_DRC.into(),
+                    deck: "sky130A_mr.drc".into(),
+                    options: vec![
+                        "feol=true".into(),
+                        "beol=true".into(),
+                        "offgrid=true".into(),
+                        "seal=false".into(),
+                        "thr=1".into(),
+                    ],
+                    ..Default::default()
+                },
+                DrcDeck {
+                    kind: catalogue::OWN.into(),
+                    deck: "own.drc".into(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+    );
+    let argv = vec![
+        format!("--pdk-list={sky_list}"),
+        "--block=//test:inv".into(),
+        format!("--pdk-manifest={SKY130_MANIFEST}"),
+        "--entry=drc".into(),
+        format!("--report={sky_complete}"),
+        format!("--config={SKY130_DECKS}"),
+        "--entry=antenna".into(),
+        format!("--report={sky_complete}"),
+        format!("--config={SKY130_DECKS}"),
+        format!("--pdk-manifest={GF180_MANIFEST}"),
+    ];
+
+    for (tag, filter, expected_drc) in [
+        ("unfiltered", None, "passed"),
+        ("filtered", Some("antenna"), "skipped"),
+    ] {
+        let (status, outcomes) = h.run_judge_filtered(&argv, filter);
+        assert_eq!(status, 1, "foreign entry manifest must fail ({tag})");
+        assert_eq!(outcomes["drc"].0, expected_drc, "{tag}");
+        assert_eq!(outcomes["antenna"].0, "error", "{tag}");
+        assert!(
+            outcomes["antenna"]
+                .1
+                .as_deref()
+                .unwrap()
+                .contains("PDK mismatch"),
+            "expected PDK mismatch on antenna ({tag}), got {:?}",
+            outcomes["antenna"]
+        );
+    }
+}

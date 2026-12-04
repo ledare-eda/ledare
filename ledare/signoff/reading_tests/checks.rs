@@ -36,12 +36,87 @@ mod tests;
 /// and of those that they import, which it writes them by.
 pub(crate) static DESCRIPTORS: &[u8] = include_bytes!(env!("READING_REPORT_DESCRIPTORS"));
 
+/// `(entries, no_check)` for `check` from extracted `--listed` arguments
+/// (`pool_reading.read`).
+fn pool_read_from(listed: &[&str], check: &str) -> Result<(Dict<Entry>, String), Raised> {
+    let mut read = reader();
+    pool_reading::read(listed, check, &mut read).map_err(listing_failure)
+}
+
 /// `(entries, no_check)` for `check` from the `--listed` arguments
 /// (`pool_reading.read`).
 fn pool_read(args: &Arguments, check: &str) -> Result<(Dict<Entry>, String), Raised> {
-    let listed = args.all("--listed");
-    let mut read = reader();
-    pool_reading::read(&listed, check, &mut read).map_err(listing_failure)
+    pool_read_from(&args.all("--listed"), check)
+}
+
+/// Inputs for judging one pool-check report through `judge_pool`.
+pub struct PoolRequest<'a> {
+    /// Check key (e.g. `"electromigration"`, `"preferred_resistor_currents"`).
+    pub key: &'a str,
+    /// Pool check kind (`"electromigration"`, `"voltages"`, `"resistor_currents"`,
+    /// `"preferred_resistor_currents"`, `"high_voltage_wells"`, `"poly_currents"`,
+    /// `"narrow_poly"`, `"hot_carriers"`, `"diode_bias"`).
+    pub kind: &'a str,
+    /// Report `.binpb` rlocation.
+    pub report: &'a str,
+    /// Block or variant Bazel label.
+    pub block: &'a str,
+    /// `--listed` arguments (`<check>|<rlocation>`).
+    pub listed: &'a [&'a str],
+    /// `--listed-child` arguments (`<target>|<check>|<rlocation>`, for electromigration).
+    pub listed_child: &'a [&'a str],
+    /// `--transient-figures` arguments (for voltages).
+    pub transient_figures: &'a [&'a str],
+    /// Output textproto filename under `outputs`.
+    pub output_filename: &'a str,
+    /// When true, an unanswered report without an opt-out is appended to
+    /// `problems` as an implemented-check failure (`signoff_judge`). When false,
+    /// today's per-check test behavior is preserved (`reading`).
+    pub fail_unanswered: bool,
+    /// When `Some(pdk)`, verifies `report.pdk == pdk` before judging
+    /// (`signoff_judge`). `None` preserves today's per-check test behavior.
+    pub expected_pdk: Option<&'a str>,
+}
+
+fn check_report_pdk(req: &PoolRequest<'_>, actual_pdk: &str) -> Result<(), Raised> {
+    if let Some(expected) = req.expected_pdk
+        && actual_pdk != expected
+    {
+        return Err(Raised::new(
+            "ValueError",
+            format!(
+                "PDK mismatch: PdkList is for {expected}, but {} report {} is for {actual_pdk}",
+                req.key, req.report
+            ),
+        ));
+    }
+    Ok(())
+}
+
+/// Structured verdict returned by `judge_pool`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PoolVerdict {
+    /// Problems found by judging the report (empty on pass or accepted opt-out).
+    pub problems: Vec<String>,
+    /// Whether the report was unanswered (`report.unanswered`).
+    pub unanswered: bool,
+    /// The report's `unchecked` field after marking.
+    pub unchecked: String,
+    /// Set to `Some(reason)` when the target supplied a valid opt-out that was
+    /// accepted (including inherited opt-outs on blocks with absent devices,
+    /// where the family reader returns early without setting `report.unchecked`).
+    pub opted_out: Option<String>,
+}
+
+/// Formats an unanswered-report failure message for an implemented check entry.
+fn unanswered_problem(key: &str, unchecked: &str) -> String {
+    if unchecked.is_empty() {
+        format!("{key}: the PDK lists {key} with a tool, but its report was unanswered")
+    } else {
+        format!(
+            "{key}: the PDK lists {key} with a tool, but its report was unanswered ({unchecked})"
+        )
+    }
 }
 
 /// The entries as the pool checks' crates take them, in their order.
@@ -230,38 +305,98 @@ fn wires_of(
     electromigration_reading::wires_of(&given).map_err(|said| Raised::new("ValueError", said))
 }
 
-/// The electromigration test (`check_electromigration`): what the target
-/// takes of Ledare's estimates, its opt-out and the shortfalls that it and
-/// its children list.
-pub fn electromigration(
-    args: &Arguments,
+/// Builds a `PoolVerdict` from a pool check's marked report and problems,
+/// optionally failing on an unanswered report (`req.fail_unanswered`) and
+/// carrying accepted opt-outs explicitly even when the block has absent devices.
+#[allow(clippy::too_many_arguments)]
+fn finish_pool(
+    req: &PoolRequest<'_>,
+    mut problems: Vec<String>,
+    no_check: &str,
+    declared_empty: bool,
+    unanswered: bool,
+    unchecked: String,
+    heading: &str,
+    out: &mut dyn Write,
+) -> Result<PoolVerdict, Raised> {
+    if req.fail_unanswered && unanswered && no_check.is_empty() {
+        problems.push(unanswered_problem(req.key, &unchecked));
+    }
+    print_problems(out, heading, &problems)?;
+    let opted_out = (!no_check.is_empty() && problems.is_empty() && declared_empty)
+        .then(|| no_check.to_owned());
+    Ok(PoolVerdict {
+        problems,
+        unanswered,
+        unchecked,
+        opted_out,
+    })
+}
+
+/// Judges any of the 9 pool-check families (`electromigration`, `voltages`,
+/// `resistor_currents`, `preferred_resistor_currents`, `high_voltage_wells`,
+/// `poly_currents`, `narrow_poly`, `hot_carriers`, `diode_bias`), writing the
+/// marked textproto report, printing its summary and failure diagnostics to
+/// `out`, and returning a structured `PoolVerdict`.
+///
+/// Both today's `reading` subcommands (`fail_unanswered = false`) and
+/// `signoff_judge` (`fail_unanswered = true`) call this function.
+pub fn judge_pool(
+    req: &PoolRequest<'_>,
+    resolve_taken: impl FnOnce(&str, &[&str]) -> Result<listing::Taken, Raised>,
     outputs: &Path,
     out: &mut dyn Write,
-) -> Result<bool, Raised> {
+) -> Result<PoolVerdict, Raised> {
+    match req.kind {
+        "electromigration" => judge_electromigration(req, resolve_taken, outputs, out),
+        "poly_currents" | "narrow_poly" => judge_poly_currents(req, resolve_taken, outputs, out),
+        "hot_carriers" => judge_hot_carriers(req, resolve_taken, outputs, out),
+        "voltages" => judge_voltages(req, resolve_taken, outputs, out),
+        "resistor_currents" | "preferred_resistor_currents" => {
+            judge_resistor_currents(req, outputs, out)
+        }
+        "high_voltage_wells" => judge_high_voltage_wells(req, outputs, out),
+        "diode_bias" => judge_diode_bias(req, resolve_taken, outputs, out),
+        other => Err(Raised::new(
+            "ValueError",
+            format!("{}: unknown pool check kind {other:?}", req.key),
+        )),
+    }
+}
+
+fn judge_electromigration(
+    req: &PoolRequest<'_>,
+    resolve_taken: impl FnOnce(&str, &[&str]) -> Result<listing::Taken, Raised>,
+    outputs: &Path,
+    out: &mut dyn Write,
+) -> Result<PoolVerdict, Raised> {
     use electromigration_reading as em;
     let mut report: ElectromigrationReport = read_report(
         DESCRIPTORS,
-        args.one("--report"),
+        req.report,
         "ElectromigrationReport",
         |r: &ElectromigrationReport| r.cell.as_str(),
     )?;
-    let taken = taken(args, &report.pdk.clone())?;
+    check_report_pdk(req, &report.pdk)?;
+    let estimated: Vec<&str> = report
+        .estimated
+        .iter()
+        .map(|e| e.estimate.as_str())
+        .collect();
+    let taken = resolve_taken(&report.pdk, &estimated)?;
     let mut events = Vec::new();
     let mut problems =
         em::as_taken(&mut report, &taken, &mut events).map_err(electromigration_raised)?;
-    let (entries, no_check) = pool_read(args, em::CHECK)?;
+    let (entries, no_check) = pool_read_from(req.listed, req.key)?;
     let wires = wires_of(&entries)?;
     // What each child's own target lists (`known_children`), of those that
     // list any.
-    let listed_children = args.all("--listed-child");
     let mut read = reader();
-    let (by_target, _) = listing::listed_children(&listed_children, &[em::CHECK], &mut read)
+    let (by_target, _) = listing::listed_children(req.listed_child, &[req.key], &mut read)
         .map_err(listing_failure)?;
     let mut children: Vec<(String, Vec<(String, String)>)> = Vec::new();
     for (target, checks) in &by_target.items {
-        let listed = checks
-            .get(em::CHECK)
-            .expect("the check that the test reads");
+        let listed = checks.get(req.key).expect("the check that the test reads");
         let wires = wires_of(listed)?;
         if !wires.is_empty() {
             children.push((
@@ -272,7 +407,7 @@ pub fn electromigration(
     }
     problems.extend(em::judge(
         &mut report,
-        args.one("--block"),
+        req.block,
         &no_check,
         &wires,
         &children,
@@ -282,12 +417,66 @@ pub fn electromigration(
         DESCRIPTORS,
         &report,
         "ElectromigrationReport",
-        &outputs.join("electromigration_report.txtpb"),
+        &outputs.join(req.output_filename),
         out,
     )?;
     print(out, &em::summary(&report))?;
-    print_problems(out, "The electromigration check fails:", &problems)?;
-    Ok(problems.is_empty())
+    finish_pool(
+        req,
+        problems,
+        &no_check,
+        report.declared.is_empty(),
+        false,
+        report.unchecked,
+        "The electromigration check fails:",
+        out,
+    )
+}
+
+/// Runs one of `reading`'s pool-check commands through `judge_pool`.
+fn run_pool_command(
+    args: &Arguments,
+    check: &str,
+    outputs: &Path,
+    out: &mut dyn Write,
+) -> Result<bool, Raised> {
+    let listed = args.all("--listed");
+    let listed_child = if check == electromigration_reading::CHECK {
+        args.all("--listed-child")
+    } else {
+        Vec::new()
+    };
+    let transient_figures = if check == voltages_reading::CHECK {
+        args.all("--transient-figures")
+    } else {
+        Vec::new()
+    };
+    let filename = format!("{check}_report.txtpb");
+    let req = PoolRequest {
+        key: check,
+        kind: check,
+        report: args.one("--report"),
+        block: args.one("--block"),
+        listed: &listed,
+        listed_child: &listed_child,
+        transient_figures: &transient_figures,
+        output_filename: &filename,
+        fail_unanswered: false,
+        expected_pdk: None,
+    };
+    let verdict = judge_pool(&req, |pdk, _| taken(args, pdk), outputs, out)?;
+    Ok(verdict.problems.is_empty())
+}
+
+/// The electromigration test (`check_electromigration`): what the target
+/// takes of Ledare's estimates, its opt-out and the shortfalls that it and
+/// its children list.
+pub fn electromigration(
+    args: &Arguments,
+    outputs: &Path,
+    out: &mut dyn Write,
+) -> Result<bool, Raised> {
+    run_pool_command(args, electromigration_reading::CHECK, outputs, out)
 }
 
 /// What the poly checks' crate raised, as the Python raised it.
@@ -303,30 +492,34 @@ fn poly_raised(raised: poly_currents_reading::Raised) -> Raised {
     }
 }
 
-/// The poly current test, or its guideline's, narrow poly, by the
-/// command's name (`check_poly_currents`).
-pub fn poly_currents(
-    args: &Arguments,
+fn judge_poly_currents(
+    req: &PoolRequest<'_>,
+    resolve_taken: impl FnOnce(&str, &[&str]) -> Result<listing::Taken, Raised>,
     outputs: &Path,
     out: &mut dyn Write,
-) -> Result<bool, Raised> {
+) -> Result<PoolVerdict, Raised> {
     use poly_currents_reading as poly;
-    let check = args.command.as_str();
     let mut report: PolyCurrentsReport = read_report(
         DESCRIPTORS,
-        args.one("--report"),
+        req.report,
         "PolyCurrentsReport",
         |r: &PolyCurrentsReport| r.cell.as_str(),
     )?;
-    let taken = taken(args, &report.pdk.clone())?;
-    let (entries, no_check) = pool_read(args, check)?;
+    check_report_pdk(req, &report.pdk)?;
+    let estimated: Vec<&str> = report
+        .estimated
+        .iter()
+        .map(|e| e.estimate.as_str())
+        .collect();
+    let taken = resolve_taken(&report.pdk, &estimated)?;
+    let (entries, no_check) = pool_read_from(req.listed, req.key)?;
     let mut events = Vec::new();
     let problems = poly::judge(
         &mut report,
-        args.one("--block"),
+        req.block,
         &no_check,
         &known(&entries),
-        check,
+        req.kind,
         &taken,
         &mut events,
     )
@@ -335,34 +528,60 @@ pub fn poly_currents(
         DESCRIPTORS,
         &report,
         "PolyCurrentsReport",
-        &outputs.join(format!("{check}_report.txtpb")),
+        &outputs.join(req.output_filename),
         out,
     )?;
-    let summary = poly::summary(&report, check).map_err(poly_raised)?;
+    let summary = poly::summary(&report, req.kind).map_err(poly_raised)?;
     print(out, &summary)?;
-    let name = poly::name(check).expect("a poly check's name");
-    print_problems(out, &format!("The {name} check fails:"), &problems)?;
-    Ok(problems.is_empty())
+    let name = poly::name(req.kind).expect("a poly check's name");
+    finish_pool(
+        req,
+        problems,
+        &no_check,
+        report.declared.is_empty(),
+        report.unanswered,
+        report.unchecked,
+        &format!("The {name} check fails:"),
+        out,
+    )
 }
 
-/// The hot carrier test (`check_hot_carriers`): the report by the target's
-/// opt-out, what it takes of Ledare's estimates and the shortfalls that it
-/// lists, and what it would list where it fails.
-pub fn hot_carriers(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result<bool, Raised> {
+/// The poly current test, or its guideline's, narrow poly, by the
+/// command's name (`check_poly_currents`).
+pub fn poly_currents(
+    args: &Arguments,
+    outputs: &Path,
+    out: &mut dyn Write,
+) -> Result<bool, Raised> {
+    run_pool_command(args, args.command.as_str(), outputs, out)
+}
+
+fn judge_hot_carriers(
+    req: &PoolRequest<'_>,
+    resolve_taken: impl FnOnce(&str, &[&str]) -> Result<listing::Taken, Raised>,
+    outputs: &Path,
+    out: &mut dyn Write,
+) -> Result<PoolVerdict, Raised> {
     use hot_carriers_reading as hot;
     let mut report: HotCarriersReport = read_report(
         DESCRIPTORS,
-        args.one("--report"),
+        req.report,
         "HotCarriersReport",
         |r: &HotCarriersReport| r.cell.as_str(),
     )?;
-    let (entries, no_check) = pool_read(args, hot::CHECK)?;
+    check_report_pdk(req, &report.pdk)?;
+    let (entries, no_check) = pool_read_from(req.listed, req.key)?;
     let known = known(&entries);
-    let taken = taken(args, &report.pdk.clone())?;
+    let estimated: Vec<&str> = report
+        .estimated
+        .iter()
+        .map(|e| e.estimate.as_str())
+        .collect();
+    let taken = resolve_taken(&report.pdk, &estimated)?;
     let mut events = Vec::new();
     let problems = hot::judge(
         &mut report,
-        args.one("--block"),
+        req.block,
         &no_check,
         &known,
         &taken,
@@ -373,14 +592,26 @@ pub fn hot_carriers(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Re
         DESCRIPTORS,
         &report,
         "HotCarriersReport",
-        &outputs.join(format!("{}_report.txtpb", hot::CHECK)),
+        &outputs.join(req.output_filename),
         out,
     )?;
     print(out, &hot::summary(&report))?;
-    if !problems.is_empty() {
-        print_problems(out, &format!("The {} check fails:", hot::NAME), &problems)?;
-        let block = args.one("--block");
-        let target = block.rsplit_once(':').map_or(block, |(_, after)| after);
+    let had_check_problems = !problems.is_empty();
+    let verdict = finish_pool(
+        req,
+        problems,
+        &no_check,
+        report.declared.is_empty(),
+        report.unanswered,
+        report.unchecked.clone(),
+        &format!("The {} check fails:", hot::NAME),
+        out,
+    )?;
+    if had_check_problems {
+        let target = req
+            .block
+            .rsplit_once(':')
+            .map_or(req.block, |(_, after)| after);
         let listed = hot::to_list(&report, &known, target).map_err(|raised| {
             let (class, said) = raised.python();
             Raised::new(class, said)
@@ -389,7 +620,14 @@ pub fn hot_carriers(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Re
             print(out, &format!("\n{listed}"))?;
         }
     }
-    Ok(problems.is_empty())
+    Ok(verdict)
+}
+
+/// The hot carrier test (`check_hot_carriers`): the report by the target's
+/// opt-out, what it takes of Ledare's estimates and the shortfalls that it
+/// lists, and what it would list where it fails.
+pub fn hot_carriers(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result<bool, Raised> {
+    run_pool_command(args, hot_carriers_reading::CHECK, outputs, out)
 }
 
 /// What a judge's crate refused, as the Python raised it, of its class and
@@ -398,24 +636,30 @@ fn python_raised((class, said): (&'static str, String)) -> Raised {
     Raised::new(class, said)
 }
 
-/// The voltage test (`check_voltages`): the report as its target holds it
-/// (`voltages_reading.hold`), by what it takes of Ledare's estimates and its
-/// own figures for its devices' transients on the report's PDK, then judged
-/// by its opt-out and the shortfalls that it lists; and what it would list,
-/// where it fails.
-pub fn voltages(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result<bool, Raised> {
+fn judge_voltages(
+    req: &PoolRequest<'_>,
+    resolve_taken: impl FnOnce(&str, &[&str]) -> Result<listing::Taken, Raised>,
+    outputs: &Path,
+    out: &mut dyn Write,
+) -> Result<PoolVerdict, Raised> {
     use voltages_reading as volts;
     let measured: VoltagesReport = read_report(
         DESCRIPTORS,
-        args.one("--report"),
+        req.report,
         "VoltagesReport",
         |r: &VoltagesReport| r.cell.as_str(),
     )?;
-    let (entries, no_check) = pool_read(args, volts::CHECK)?;
-    let taken = taken(args, &measured.pdk.clone())?;
+    check_report_pdk(req, &measured.pdk)?;
+    let (entries, no_check) = pool_read_from(req.listed, req.key)?;
+    let estimated: Vec<&str> = measured
+        .estimated
+        .iter()
+        .map(|e| e.estimate.as_str())
+        .collect();
+    let taken = resolve_taken(&measured.pdk, &estimated)?;
     let mut read = reader();
-    let figures = listing::transient_figures(&args.all("--transient-figures"), &mut read)
-        .map_err(listing_failure)?;
+    let figures =
+        listing::transient_figures(req.transient_figures, &mut read).map_err(listing_failure)?;
     let mut own: Dict<volts::TransientFigure> = Dict::new();
     for (class, figure) in &figures.items {
         own.set(
@@ -446,34 +690,90 @@ pub fn voltages(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result
     let known = known(&entries);
     let mut marks = Vec::new();
     problems.extend(
-        volts::judge(
-            &mut report,
-            args.one("--block"),
-            &no_check,
-            &known,
-            &mut marks,
-        )
-        .map_err(|raised| python_raised(raised.python()))?,
+        volts::judge(&mut report, req.block, &no_check, &known, &mut marks)
+            .map_err(|raised| python_raised(raised.python()))?,
     );
     write_report(
         DESCRIPTORS,
         &report,
         "VoltagesReport",
-        &outputs.join("voltages_report.txtpb"),
+        &outputs.join(req.output_filename),
         out,
     )?;
     print(out, &volts::summary(&report))?;
-    if !problems.is_empty() {
-        print_problems(out, "The voltage check fails:", &problems)?;
-        let block = args.one("--block");
-        let target = block.rsplit_once(':').map_or(block, |(_, after)| after);
+    let had_check_problems = !problems.is_empty();
+    let verdict = finish_pool(
+        req,
+        problems,
+        &no_check,
+        report.declared.is_empty(),
+        report.unanswered,
+        report.unchecked.clone(),
+        "The voltage check fails:",
+        out,
+    )?;
+    if had_check_problems {
+        let target = req
+            .block
+            .rsplit_once(':')
+            .map_or(req.block, |(_, after)| after);
         let listed = volts::to_list(&report, &known, &taken, target)
             .map_err(|raised| python_raised(raised.python()))?;
         if !listed.is_empty() {
             print(out, &format!("\n{listed}"))?;
         }
     }
-    Ok(problems.is_empty())
+    Ok(verdict)
+}
+
+/// The voltage test (`check_voltages`): the report as its target holds it
+/// (`voltages_reading.hold`), by what it takes of Ledare's estimates and its
+/// own figures for its devices' transients on the report's PDK, then judged
+/// by its opt-out and the shortfalls that it lists; and what it would list,
+/// where it fails.
+pub fn voltages(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result<bool, Raised> {
+    run_pool_command(args, voltages_reading::CHECK, outputs, out)
+}
+
+fn judge_resistor_currents(
+    req: &PoolRequest<'_>,
+    outputs: &Path,
+    out: &mut dyn Write,
+) -> Result<PoolVerdict, Raised> {
+    use resistor_currents_reading as resistors;
+    let mut report: ResistorCurrentsReport = read_report(
+        DESCRIPTORS,
+        req.report,
+        "ResistorCurrentsReport",
+        |r: &ResistorCurrentsReport| r.cell.as_str(),
+    )?;
+    check_report_pdk(req, &report.pdk)?;
+    let (entries, no_check) = pool_read_from(req.listed, req.key)?;
+    let (problems, marks) =
+        resistors::judge(&report, req.block, &no_check, &known(&entries), req.kind)
+            .expect("a resistor current check, by the command's name");
+    resistors::apply_marks(&mut report, &marks).map_err(|raised| python_raised(raised.python()))?;
+    write_report(
+        DESCRIPTORS,
+        &report,
+        "ResistorCurrentsReport",
+        &outputs.join(req.output_filename),
+        out,
+    )?;
+    let summary = resistors::summary(&report, req.kind)
+        .expect("a resistor current check, by the command's name");
+    print(out, &summary)?;
+    let name = resistors::name(req.kind).expect("a resistor current check's name");
+    finish_pool(
+        req,
+        problems,
+        &no_check,
+        report.declared.is_empty(),
+        report.unanswered,
+        report.unchecked,
+        &format!("The {name} check fails:"),
+        out,
+    )
 }
 
 /// The resistor current test, or its guideline's, the current that the PDK
@@ -486,37 +786,45 @@ pub fn resistor_currents(
     outputs: &Path,
     out: &mut dyn Write,
 ) -> Result<bool, Raised> {
-    use resistor_currents_reading as resistors;
-    let check = args.command.as_str();
-    let mut report: ResistorCurrentsReport = read_report(
+    run_pool_command(args, args.command.as_str(), outputs, out)
+}
+
+fn judge_high_voltage_wells(
+    req: &PoolRequest<'_>,
+    outputs: &Path,
+    out: &mut dyn Write,
+) -> Result<PoolVerdict, Raised> {
+    use high_voltage_wells_reading as wells;
+    let mut report: HighVoltageWellsReport = read_report(
         DESCRIPTORS,
-        args.one("--report"),
-        "ResistorCurrentsReport",
-        |r: &ResistorCurrentsReport| r.cell.as_str(),
+        req.report,
+        "HighVoltageWellsReport",
+        |r: &HighVoltageWellsReport| r.cell.as_str(),
     )?;
-    let (entries, no_check) = pool_read(args, check)?;
-    let (problems, marks) = resistors::judge(
-        &report,
-        args.one("--block"),
-        &no_check,
-        &known(&entries),
-        check,
-    )
-    .expect("a resistor current check, by the command's name");
-    resistors::apply_marks(&mut report, &marks).map_err(|raised| python_raised(raised.python()))?;
+    check_report_pdk(req, &report.pdk)?;
+    let (entries, no_check) = pool_read_from(req.listed, req.key)?;
+    let (problems, marks) = wells::judge(&report, req.block, &no_check, &known(&entries));
+    wells::apply_marks(&mut report, &marks).map_err(|raised| python_raised(raised.python()))?;
     write_report(
         DESCRIPTORS,
         &report,
-        "ResistorCurrentsReport",
-        &outputs.join(format!("{check}_report.txtpb")),
+        "HighVoltageWellsReport",
+        &outputs.join(req.output_filename),
         out,
     )?;
-    let summary = resistors::summary(&report, check)
-        .expect("a resistor current check, by the command's name");
+    let summary = wells::summary(&report)
+        .map_err(|said| Raised::new("ledare.quantity.quantity.QuantityError", said))?;
     print(out, &summary)?;
-    let name = resistors::name(check).expect("a resistor current check's name");
-    print_problems(out, &format!("The {name} check fails:"), &problems)?;
-    Ok(problems.is_empty())
+    finish_pool(
+        req,
+        problems,
+        &no_check,
+        report.declared.is_empty(),
+        report.unanswered,
+        report.unchecked,
+        "The high-voltage wells' check fails:",
+        out,
+    )
 }
 
 /// The high-voltage wells' test (`check_high_voltage_wells`): the report by
@@ -528,44 +836,30 @@ pub fn high_voltage_wells(
     outputs: &Path,
     out: &mut dyn Write,
 ) -> Result<bool, Raised> {
-    use high_voltage_wells_reading as wells;
-    let mut report: HighVoltageWellsReport = read_report(
-        DESCRIPTORS,
-        args.one("--report"),
-        "HighVoltageWellsReport",
-        |r: &HighVoltageWellsReport| r.cell.as_str(),
-    )?;
-    let (entries, no_check) = pool_read(args, wells::CHECK)?;
-    let (problems, marks) = wells::judge(&report, args.one("--block"), &no_check, &known(&entries));
-    wells::apply_marks(&mut report, &marks).map_err(|raised| python_raised(raised.python()))?;
-    write_report(
-        DESCRIPTORS,
-        &report,
-        "HighVoltageWellsReport",
-        &outputs.join(format!("{}_report.txtpb", wells::CHECK)),
-        out,
-    )?;
-    let summary = wells::summary(&report)
-        .map_err(|said| Raised::new("ledare.quantity.quantity.QuantityError", said))?;
-    print(out, &summary)?;
-    print_problems(out, "The high-voltage wells' check fails:", &problems)?;
-    Ok(problems.is_empty())
+    run_pool_command(args, high_voltage_wells_reading::CHECK, outputs, out)
 }
 
-/// The diode bias test (`check_diode_bias`): the report by the target's
-/// opt-out, what it takes of Ledare's estimate of the figure and the
-/// forward-biased diodes that it lists, the verdict's marks made on it
-/// (`apply_marks`).
-pub fn diode_bias(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result<bool, Raised> {
+fn judge_diode_bias(
+    req: &PoolRequest<'_>,
+    resolve_taken: impl FnOnce(&str, &[&str]) -> Result<listing::Taken, Raised>,
+    outputs: &Path,
+    out: &mut dyn Write,
+) -> Result<PoolVerdict, Raised> {
     use diode_bias_reading as diodes;
     let mut report: DiodeBiasReport = read_report(
         DESCRIPTORS,
-        args.one("--report"),
+        req.report,
         "DiodeBiasReport",
         |r: &DiodeBiasReport| r.cell.as_str(),
     )?;
-    let (entries, no_check) = pool_read(args, diodes::CHECK)?;
-    let taken = taken(args, &report.pdk.clone())?;
+    check_report_pdk(req, &report.pdk)?;
+    let (entries, no_check) = pool_read_from(req.listed, req.key)?;
+    let estimated: Vec<&str> = report
+        .estimated
+        .iter()
+        .map(|e| e.estimate.as_str())
+        .collect();
+    let taken = resolve_taken(&report.pdk, &estimated)?;
     // What the target takes, as diode_bias_reading.py's `_taken` gives it:
     // its declines, and its figures, by estimate, then figure.
     let taken = diodes::Taken {
@@ -577,22 +871,33 @@ pub fn diode_bias(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Resu
             .collect(),
         figures: taken.figures,
     };
-    let (problems, marks) = diodes::judge(
-        &mut report,
-        args.one("--block"),
-        &no_check,
-        &known(&entries),
-        &taken,
-    );
+    let (problems, marks) =
+        diodes::judge(&mut report, req.block, &no_check, &known(&entries), &taken);
     diodes::apply_marks(&mut report, &marks).map_err(|raised| python_raised(raised.python()))?;
     write_report(
         DESCRIPTORS,
         &report,
         "DiodeBiasReport",
-        &outputs.join(format!("{}_report.txtpb", diodes::CHECK)),
+        &outputs.join(req.output_filename),
         out,
     )?;
     print(out, &diodes::summary(&report))?;
-    print_problems(out, "The diode bias check fails:", &problems)?;
-    Ok(problems.is_empty())
+    finish_pool(
+        req,
+        problems,
+        &no_check,
+        report.declared.is_empty(),
+        report.unanswered,
+        report.unchecked,
+        "The diode bias check fails:",
+        out,
+    )
+}
+
+/// The diode bias test (`check_diode_bias`): the report by the target's
+/// opt-out, what it takes of Ledare's estimate of the figure and the
+/// forward-biased diodes that it lists, the verdict's marks made on it
+/// (`apply_marks`).
+pub fn diode_bias(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result<bool, Raised> {
+    run_pool_command(args, diode_bias_reading::CHECK, outputs, out)
 }

@@ -1,0 +1,219 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:dependency_test.bzl", "no_dependency_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
+load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
+load("//LICENSES:lint.bzl", "license_check")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:internal"],
+)
+
+# Descriptors of the protos that the sign-off judge decodes directly
+# (`ledare.PdkList` and `drc.Decks`); check reports and PDK catalogues are
+# decoded through `answers_program_rust` and `reading_program_rust`.
+descriptor_set(
+    name = "report_descriptors",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare/pdk:list_proto",
+        "//third_party/drc:decks_proto",
+    ],
+)
+
+# The sign-off judge library (`signoff_judge`), tagged `judges` and listed in
+# `//ledare:judges` so no action's program may contain it (decisions/signoff.md,
+# "No action's program contains a test's judging code").
+rust_library(
+    name = "judge_rust",
+    srcs = [
+        "arguments.rs",
+        "common.rs",
+        "drc.rs",
+        "filter.rs",
+        "judge_tests.rs",
+        "junit.rs",
+        "lib.rs",
+        "pool.rs",
+        "signoff.rs",
+    ],
+    compile_data = [":report_descriptors"],
+    crate_name = "signoff_judge",
+    crate_root = "lib.rs",
+    edition = RUST_EDITION,
+    rustc_env = {
+        "JUDGE_REPORT_DESCRIPTORS": "$(execpath :report_descriptors)",
+    },
+    rustc_flags = ["-Coverflow-checks=on"],
+    tags = ["judges"],
+    deps = [
+        "//ledare:listing_rust",
+        "//ledare/pdk:list_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:answers_reading_rust",
+        "//ledare/signoff:argument_files_rust",
+        "//ledare/signoff:catalogue_rust",
+        "//ledare/signoff:pool_reading_rust",
+        "//ledare/signoff:report_files_rust",
+        "//ledare/signoff:report_rust_proto",
+        "//ledare/signoff/answers_tests:answers_program_rust",
+        "//ledare/signoff/drc:drc_report_rust_proto",
+        "//ledare/signoff/reading_tests:reading_program_rust",
+        "//ledare/signoff/reading_tests:tests_program_rust",
+        "//ledare/spec:holds_rust_proto",
+        "//third_party/drc:decks_rust_proto",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+    ],
+)
+
+rust_binary(
+    name = "judge",
+    srcs = ["main.rs"],
+    edition = RUST_EDITION,
+    tags = ["judges"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":judge_rust",
+        "//ledare/signoff/reading_tests:tests_program_rust",
+    ],
+)
+
+rust_test(
+    name = "judge_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md); the tests set the environment.
+    args = ["--test-threads=1"],
+    crate = ":judge_rust",
+    edition = RUST_EDITION,
+    deps = [
+        "//ledare:exceptions_rust_proto",
+        "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/pdk:manifest_rust_proto",
+        "//ledare/signoff/diode_bias:diode_bias_report_rust_proto",
+        "//ledare/signoff/electromigration:electromigration_report_rust_proto",
+        "//ledare/signoff/resistor_currents:resistor_currents_report_rust_proto",
+        "//ledare/signoff/voltages:voltages_report_rust_proto",
+        "@crates//:roxmltree",
+    ],
+)
+
+no_dependency_test(
+    name = "judge_no_python_test",
+    size = "small",
+    forbidden_suffixes = [".py"],
+    programs = [":judge"],
+    why = "The sign-off judge runs in Rust with no Python dependency.",
+)
+
+# Compiled golden report sets used by `recorded_parity_test` to compare
+# `signoff_judge`'s verdicts against today's `answers_program` and
+# `reading_program` on recorded reports across all check families.
+binary_proto(
+    name = "conformance_reports_golden_binpb",
+    testonly = True,
+    src = "//ledare/signoff:testdata/conformance_reports_golden.txtpb",
+    out = "conformance_reports_golden.binpb",
+    message = "ledare.ReportGoldens",
+    proto = "//ledare/signoff:report_golden_proto",
+)
+
+binary_proto(
+    name = "conformance_pool_reports_golden_binpb",
+    testonly = True,
+    src = "//ledare/signoff:testdata/conformance_pool_reports_golden.txtpb",
+    out = "conformance_pool_reports_golden.binpb",
+    message = "ledare.ReportGoldens",
+    proto = "//ledare/signoff:report_golden_proto",
+)
+
+binary_proto(
+    name = "electromigration_pool_reports_golden_binpb",
+    testonly = True,
+    src = "//ledare/signoff/electromigration:testdata/electromigration_pool_reports_golden.txtpb",
+    out = "electromigration_pool_reports_golden.binpb",
+    message = "ledare.ReportGoldens",
+    proto = "//ledare/signoff:report_golden_proto",
+)
+
+binary_proto(
+    name = "hot_carriers_pool_reports_golden_binpb",
+    testonly = True,
+    src = "//ledare/signoff/hot_carriers:testdata/hot_carriers_pool_reports_golden.txtpb",
+    out = "hot_carriers_pool_reports_golden.binpb",
+    message = "ledare.ReportGoldens",
+    proto = "//ledare/signoff:report_golden_proto",
+)
+
+binary_proto(
+    name = "diode_bias_pool_reports_golden_binpb",
+    testonly = True,
+    src = "//ledare/signoff/diode_bias:testdata/diode_bias_pool_reports_golden.txtpb",
+    out = "diode_bias_pool_reports_golden.binpb",
+    message = "ledare.ReportGoldens",
+    proto = "//ledare/signoff:report_golden_proto",
+)
+
+rust_test(
+    name = "recorded_parity_test",
+    size = "small",
+    srcs = ["recorded_parity_test.rs"],
+    aliases = {"//third_party/drc:report_rust_proto": "drc_proto"},
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md); the tests set the environment.
+    args = ["--test-threads=1"],
+    data = [
+        ":conformance_pool_reports_golden_binpb",
+        ":conformance_reports_golden_binpb",
+        ":diode_bias_pool_reports_golden_binpb",
+        ":electromigration_pool_reports_golden_binpb",
+        ":hot_carriers_pool_reports_golden_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_signoff_binpb",
+        "//pdks/sky130A:sky130A_descriptor_binpb",
+        "//pdks/sky130A:sky130A_signoff_binpb",
+        "//third_party/drc/gf180mcuD:decks",
+        "//third_party/drc/sky130A:decks",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "CONFORMANCE_POOL_REPORTS": "$(rlocationpath :conformance_pool_reports_golden_binpb)",
+        "CONFORMANCE_REPORTS": "$(rlocationpath :conformance_reports_golden_binpb)",
+        "DIODE_BIAS_POOL_REPORTS": "$(rlocationpath :diode_bias_pool_reports_golden_binpb)",
+        "ELECTROMIGRATION_POOL_REPORTS": "$(rlocationpath :electromigration_pool_reports_golden_binpb)",
+        "GF180_DECKS": "$(rlocationpath //third_party/drc/gf180mcuD:decks)",
+        "GF180_DESCRIPTOR": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
+        "GF180_SIGNOFF": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_signoff_binpb)",
+        "HOT_CARRIERS_POOL_REPORTS": "$(rlocationpath :hot_carriers_pool_reports_golden_binpb)",
+        "SKY130_DECKS": "$(rlocationpath //third_party/drc/sky130A:decks)",
+        "SKY130_DESCRIPTOR": "$(rlocationpath //pdks/sky130A:sky130A_descriptor_binpb)",
+        "SKY130_SIGNOFF": "$(rlocationpath //pdks/sky130A:sky130A_signoff_binpb)",
+    },
+    deps = [
+        ":judge_rust",
+        "//ledare:exceptions_rust_proto",
+        "//ledare/pdk:estimated_figure_rust_proto",
+        "//ledare/pdk:list_rust_proto",
+        "//ledare/pdk:manifest_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:catalogue_rust",
+        "//ledare/signoff:report_golden_rust_proto",
+        "//ledare/signoff:report_rust_proto",
+        "//ledare/signoff/answers_tests:answers_program_rust",
+        "//ledare/signoff/drc:drc_report_rust_proto",
+        "//ledare/signoff/reading_tests:reading_program_rust",
+        "//third_party/drc:report_rust_proto",
+        "@crates//:buffa",
+        "@crates//:roxmltree",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+license_check(name = "license_query")

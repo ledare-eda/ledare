@@ -1,0 +1,301 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Judging for `CHECK_TOOL_SHAPE_SIGNOFF` entries, split by hazard key and
+//! sharing report loading, slicing, `apply_taken`, summary printing, and
+//! `signoff_problems` with `answers_program::signoff`.
+//!
+//! Entries sharing one `SignoffReport` decode and dump `signoff_report.txtpb`
+//! once, verify PDK agreement, then slice the report per hazard. Every estimate
+//! in a shared `--estimates` file has a single deterministic owner derived from
+//! `--owns-estimate` or `report.estimated`, independent of `--test_filter` and
+//! list order; unowned estimates in a shared file refuse the run.
+
+use std::collections::{HashMap, HashSet};
+use std::io::Write;
+use std::path::Path;
+
+use answers_program::drc::known_from;
+use answers_program::signoff::{
+    judge_report, read_signoff_report, slice_report, write_signoff_report,
+};
+use list_rust_proto::ledare::{CheckBasis, CheckEntry};
+use listing::Taken;
+use report_rust_proto::ledare::SignoffReport;
+use tests_program::files::{Raised, listing_failure, print, print_problems, reader};
+
+use crate::arguments::{EntryArgs, ParsedArgs};
+use crate::common::{
+    CatalogueCache, EntryVerdict, check_pdk, missing_report_problem, opt_out_skip_reason,
+    taken_from,
+};
+
+/// Cache of raw `SignoffReport`s keyed by report rlocation.
+#[derive(Default)]
+pub(crate) struct SignoffRunCache {
+    reports: HashMap<String, SignoffReport>,
+    written_reports: usize,
+}
+
+impl SignoffRunCache {
+    fn load_or_get(
+        &mut self,
+        expected_pdk: &str,
+        report_rlocation: &str,
+        outputs: &Path,
+        out: &mut dyn Write,
+    ) -> Result<&SignoffReport, Raised> {
+        if !self.reports.contains_key(report_rlocation) {
+            let report = read_signoff_report(report_rlocation)?;
+            check_pdk(
+                expected_pdk,
+                &report.pdk,
+                &format!("sign-off report {report_rlocation}"),
+            )?;
+            let txtpb_name = if self.written_reports == 0 {
+                "signoff_report.txtpb".to_owned()
+            } else {
+                format!("signoff_report_{}.txtpb", self.written_reports)
+            };
+            self.written_reports += 1;
+            write_signoff_report(&report, &outputs.join(txtpb_name), out)?;
+            self.reports.insert(report_rlocation.to_owned(), report);
+        }
+        Ok(self.reports.get(report_rlocation).expect("inserted report"))
+    }
+}
+
+/// Resolves the deterministic subset of `ea.estimates` owned by `key`.
+///
+/// When an estimates file is exclusive to `key`, `key` owns all of its
+/// estimates. When an estimates file is shared across multiple entries, every
+/// declined or overridden estimate must have a unique deterministic owner from
+/// `--owns-estimate` or `full_report.estimated` (independent of filter and
+/// list order); any unowned or multiply-claimed estimate raises `ValueError`.
+fn resolve_signoff_taken(
+    key: &str,
+    ea: &EntryArgs,
+    all_args: &ParsedArgs,
+    report_rlocation: &str,
+    full_report: &SignoffReport,
+) -> Result<Taken, Raised> {
+    if ea.estimates.is_empty() {
+        return Ok(Taken::default());
+    }
+    let entry_taken = taken_from(&ea.estimates, &full_report.pdk)?;
+    let all_names: Vec<String> = entry_taken
+        .declined
+        .items
+        .iter()
+        .chain(entry_taken.overridden.items.iter())
+        .map(|(name, _)| name.clone())
+        .collect();
+    if all_names.is_empty() {
+        return Ok(Taken::default());
+    }
+
+    let sharing_entries: Vec<&EntryArgs> = all_args
+        .entries
+        .iter()
+        .filter(|other| other.estimates.iter().any(|e| ea.estimates.contains(e)))
+        .collect();
+    if sharing_entries.len() <= 1 {
+        return Ok(entry_taken);
+    }
+
+    // Build deterministic explicit ownership map from `--owns-estimate` across
+    // all entries sharing these estimate files.
+    let mut explicit_owner: HashMap<&str, &str> = HashMap::new();
+    for other in &sharing_entries {
+        for est in &other.owns_estimate {
+            if let Some(&prev) = explicit_owner.get(est.as_str())
+                && prev != other.key.as_str()
+            {
+                return Err(Raised::new(
+                    "ValueError",
+                    format!(
+                        "estimate {est} is claimed by --owns-estimate on both {prev} and {}",
+                        other.key
+                    ),
+                ));
+            }
+            explicit_owner.insert(est.as_str(), other.key.as_str());
+        }
+    }
+
+    // Map estimates that the report itself attributes to a hazard, refusing
+    // conflicting attributions across different hazards.
+    let mut report_owner: HashMap<&str, &str> = HashMap::new();
+    for found in &full_report.estimated {
+        if let Some(&prev) = report_owner.get(found.estimate.as_str())
+            && prev != found.hazard.as_str()
+        {
+            return Err(Raised::new(
+                "ValueError",
+                format!(
+                    "estimate {} is attributed to both {prev} and {} in {report_rlocation}",
+                    found.estimate, found.hazard
+                ),
+            ));
+        }
+        report_owner.insert(found.estimate.as_str(), found.hazard.as_str());
+    }
+
+    let mut owned_by_me: HashSet<String> = HashSet::new();
+    for name in &all_names {
+        let exp = explicit_owner.get(name.as_str()).copied();
+        let rep = report_owner.get(name.as_str()).copied();
+        if let (Some(e_owner), Some(r_owner)) = (exp, rep)
+            && e_owner != r_owner
+        {
+            return Err(Raised::new(
+                "ValueError",
+                format!(
+                    "estimate {name} is claimed by --owns-estimate on {e_owner}, \
+                     but {report_rlocation} attributes it to {r_owner}"
+                ),
+            ));
+        }
+        let Some(owner) = exp.or(rep) else {
+            return Err(Raised::new(
+                "ValueError",
+                format!(
+                    "shared --estimates file names {name}, which has no --owns-estimate owner \
+                     and is not attributed to any hazard in {report_rlocation}"
+                ),
+            ));
+        };
+        if owner == key {
+            owned_by_me.insert(name.clone());
+        }
+    }
+
+    Ok(entry_taken.of(&owned_by_me))
+}
+
+/// Judges one `CHECK_TOOL_SHAPE_SIGNOFF` entry.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn judge_signoff_entry(
+    expected_pdk: &str,
+    entry: &CheckEntry,
+    entry_args: Option<&EntryArgs>,
+    all_args: &ParsedArgs,
+    signoff_cache: &mut SignoffRunCache,
+    catalogues: &mut CatalogueCache,
+    outputs: &Path,
+    out: &mut dyn Write,
+) -> Result<EntryVerdict, Raised> {
+    let key = entry.key.as_str();
+
+    // Parse this entry's `--listed` exceptions.
+    let listed_args = entry_args.map(|a| a.listed.as_slice()).unwrap_or(&[]);
+    let listed_refs: Vec<&str> = listed_args.iter().map(String::as_str).collect();
+    let (entries, unchecked) =
+        listing::listed(&listed_refs, &[key], &mut reader()).map_err(listing_failure)?;
+    let entry_items = entries.get(key).expect("check key");
+    let no_check = unchecked.get(key).map(String::as_str).unwrap_or("");
+
+    let Some(report_rlocation) = entry_args.and_then(|a| a.report.as_deref()) else {
+        if entry.opt_out && !no_check.is_empty() {
+            if entry_items.is_empty() {
+                print(out, &format!("{key}: opted out: {no_check}"))?;
+                return Ok(EntryVerdict::Skipped(opt_out_skip_reason(no_check)));
+            }
+            let problems: Vec<String> = entry_items
+                .items
+                .iter()
+                .map(|(item, _)| pool_reading::unmeasured_problem(item, "", no_check))
+                .collect();
+            print_problems(out, &format!("The {key} check fails:"), &problems)?;
+            return Ok(EntryVerdict::Failed(problems));
+        }
+        let problem = missing_report_problem(key);
+        print_problems(
+            out,
+            &format!("The {key} check fails:"),
+            std::slice::from_ref(&problem),
+        )?;
+        return Ok(EntryVerdict::Failed(vec![problem]));
+    };
+
+    let full_report = signoff_cache
+        .load_or_get(expected_pdk, report_rlocation, outputs, out)?
+        .clone();
+
+    let mut sub_report = slice_report(&full_report, key);
+    let reported = !sub_report.checked.is_empty() || !sub_report.errors.is_empty();
+
+    if entry.opt_out && !no_check.is_empty() {
+        if !entry_items.is_empty() {
+            let problems: Vec<String> = entry_items
+                .items
+                .iter()
+                .map(|(item, _)| pool_reading::unmeasured_problem(item, &full_report.pdk, no_check))
+                .collect();
+            print_problems(out, &format!("The {key} check fails:"), &problems)?;
+            return Ok(EntryVerdict::Failed(problems));
+        }
+        if !reported {
+            print(out, &format!("{key}: opted out: {no_check}"))?;
+            return Ok(EntryVerdict::Skipped(opt_out_skip_reason(no_check)));
+        }
+        let problem =
+            format!("{key}: target opted out ({no_check}), but the sign-off report ran {key}");
+        print_problems(
+            out,
+            &format!("The {key} check fails:"),
+            std::slice::from_ref(&problem),
+        )?;
+        return Ok(EntryVerdict::Failed(vec![problem]));
+    }
+
+    if !reported {
+        let problem = if let Some(u) = sub_report.unchecked.first() {
+            format!(
+                "{key}: the PDK lists {key} with a tool, but the sign-off report marked it \
+                 unchecked ({}) and did not run it",
+                u.reason
+            )
+        } else {
+            format!(
+                "{key}: the PDK lists {key} with a tool, but the sign-off report did not report it"
+            )
+        };
+        print_problems(
+            out,
+            &format!("The {key} check fails:"),
+            std::slice::from_ref(&problem),
+        )?;
+        return Ok(EntryVerdict::Failed(vec![problem]));
+    }
+
+    let known = known_from(&listed_refs, &[key])?;
+    let sub_taken = match entry_args {
+        Some(ea) => resolve_signoff_taken(key, ea, all_args, report_rlocation, &full_report)?,
+        None => Taken::default(),
+    };
+
+    let manifest_rlocation = entry_args
+        .and_then(|a| a.pdk_manifest.as_deref())
+        .or(all_args.global.pdk_manifest.as_deref());
+    let catalogue_ref = match manifest_rlocation {
+        Some(manifest) => Some(&catalogues.get_for_pdk(manifest, expected_pdk)?.catalogue),
+        None => None,
+    };
+    let is_guideline = entry.basis.as_known() == Some(CheckBasis::CHECK_BASIS_GUIDELINE);
+    let problems = judge_report(
+        &mut sub_report,
+        &sub_taken,
+        &known,
+        catalogue_ref,
+        Some((key, &entry.source, is_guideline)),
+        out,
+    )?;
+    print_problems(out, &format!("The {key} check fails:"), &problems)?;
+
+    if problems.is_empty() {
+        Ok(EntryVerdict::Passed)
+    } else {
+        Ok(EntryVerdict::Failed(problems))
+    }
+}
