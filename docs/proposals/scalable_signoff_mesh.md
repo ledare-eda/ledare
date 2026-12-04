@@ -9,23 +9,25 @@ Status: proposed on 2026-12-03, based on `main` at `334c78472` (after PR #78's
 matching-report solver/memory improvements and PR #80's diagonal cross-section
 support). Revised after Sol xhigh's reviews of `98ac35ef3` (round 1),
 `a7368d5a7` (round 2), `cc6bc8ae4` (round 3), `c79cc0da7` (round 4), `6abe57979`
-(round 5), `a4c80ebac` (round 6), `44c482497` (round 7), and `45d1f09e9` (round
-8), closing: Stage-1 `Derive::amperes_flat` quiet-inlet skip order, exact
-`wave()` error precedence, `places[k] == None` handling, and full-scope bounded
-streaming `no_pin`; Stage-2 open-channel via-grid physics and bidirectional
-`Π_fp == Π_raw`; Stage-3 synchronous snapshot-round adaptive pin-`Face`
-refinement (with symmetric 4-way square splits on the no-size-refinement path
-and verified 1,024-unit GF180MCU counts of `119,227` `top`-net / `452,091` total
-cells), separated geometric pin-`Face` isolation vs. final-root readout
-eligibility, piece-local `Builder::faces()` overlap areas, emitted-edge dyadic
-world bound `2^(53 - q_emit)` using `v_2(p)` across all `aspect` split counts
-`p`, dynamic `4 * 2^(m + p_max)` `i128` scale, chord-wide `poly` clearance and
-Neumann stencil, `∂_G(R)` collapse/pruning, Criterion 5 ordered-replay /
-branch-validated bidirectional / limit-margin verdict gates, and full Criteria
-2–7 gating on PR 5. No production code has been changed yet; the 1,024-unit cell
-counts match independent integer-coordinate simulations of the exact specified
-quadtree and canonical `∂U`/`∂B_k`/`∂F_k` clipping rules over the concrete
-fixture geometry.
+(round 5), `a4c80ebac` (round 6), `44c482497` (round 7), `45d1f09e9` (round 8),
+and `40b945588` (round 9), closing: Stage-1 `Derive::amperes_flat` quiet-inlet
+skip order, exact `wave()` error precedence, `places[k] == None` handling, and
+full-scope bounded streaming `no_pin`; Stage-2 open-channel via-grid physics and
+bidirectional `Π_fp == Π_raw`; Stage-3 synchronous snapshot-round adaptive
+pin-`Face` refinement (with symmetric 4-way square splits on the
+no-size-refinement path and verified 1,024-unit GF180MCU counts of `119,227`
+`top`-net / `452,091` total cells), separated geometric pin-`Face` isolation vs.
+final-root readout eligibility, piece-local `Builder::faces()` overlap areas,
+emitted-edge dyadic world bound `2^(53 - q_emit)` using `v_2(p)` across all
+`aspect` split counts `p`, dynamic `4 * 2^(m + p_max)` `i128` scale, chord-wide
+`poly` clearance and Neumann stencil, `∂_G(R)` collapse/pruning, Criterion 5
+exact ordered replay (splitting `first_named` vs. `Names::named`, covering
+`LayerCurrent.worst` and wire/cut `over` paths, and gating verdict invariance on
+both limit margin and stable/verdict-invariant bidirectional peaks), and full
+Criteria 2–7 gating on PR 5. No production code has been changed yet; the
+1,024-unit cell counts match independent integer-coordinate simulations of the
+exact specified quadtree and canonical `∂U`/`∂B_k`/`∂F_k` clipping rules over
+the concrete fixture geometry.
 
 ## What
 
@@ -1791,37 +1793,66 @@ Per-stage merge gates:
      (`|peak_+ - peak_-| > 1e-10 * max(peak_+, peak_-)`), and when peak ordering
      is ambiguous within that band, validate the emitted bidirectional figure
      directly against `figures.rs`'s selected branch formula.
-   - **Report-level ordered selection replay and provenance:** Because the
-     existing report selectors are intentionally preserved unchanged and
-     reflection reorders both pin exits (`measuring.rs:415`) and sections/cuts:
-     - `worst::record` (`worst.rs:363`) applies `ROUNDING = 1e-9` both within
-       each batch and when replacing a previously stored key (so e.g. stored
-       `1.0` followed by `[1.0 + 0.8e-9, 1.0 + 1.7e-9]` legitimately retains
-       `1.0`, and two pin-exit candidates straddling `1.0` within `ROUNDING`
-       such as `0.9999999998` and `1.0000000002` can flip a verdict when exit
-       order reverses);
-     - `first_worst` (`measuring.rs:1856`) selects the earliest section/cut
-       within `ROUNDING` of the retained `store.key` maximum (preserving
-       over-limit status); and
-     - `first_named` (`measuring.rs:1765`) and `Names::named` / `naming()`
-       (`worst.rs:227`, `measuring.rs:3058`) apply the near-zero shortcut only
-       when the largest finite-key candidate's absolute value is `<= zero`, and
-       otherwise search the `TIES = 1e-6` band tied with the row maximum for a
-       candidate of the judged verdict (falling back to the judged candidate if
-       none qualifies or non-finite). Therefore, replay the exact ordered
-       `worst::record` → `first_worst` → `first_named` → `Names::named` /
-       `naming()` decision sequence over the transformed raw candidates (in the
-       transformed fixture's exit and section order) and assert that the
-       report's judged and named entries match that replay, AND assert that
-       every emitted judged/named figure (`value_ma`, `limit_ma`, `ratio`)
-       matches the corresponding transformed raw readout of the specific
-       `(section/cut, state, resistance, exit, figure)` it describes within
-       `<= 1e-12` relative.
+   - **Report-level ordered selection replay and provenance (covering both
+     `LayerCurrent.worst` and `LayerCurrent.over`):** Because the existing
+     report selectors are intentionally preserved unchanged and reflection
+     reorders both pin exits (`measuring.rs:415`) and sections/cuts, replay the
+     exact ordered base decision rules over the transformed raw candidates (in
+     the transformed fixture's exit and section/cut order):
+     1. **`worst::record` (`worst.rs:363`):** Applies `ROUNDING = 1e-9` both
+        within each batch and when replacing a previously stored key (so e.g.
+        stored `1.0` followed by `[1.0 + 0.8e-9, 1.0 + 1.7e-9]` legitimately
+        retains `1.0`, and two pin-exit candidates straddling `1.0` within
+        `ROUNDING` such as `0.9999999998` and `1.0000000002` can flip a verdict
+        when exit order reverses).
+     2. **`first_worst` (`measuring.rs:1856`):** Picks the earliest element in
+        `ks` within `ROUNDING` of the retained `store.key` maximum (preserving
+        over-limit status).
+     3. **`first_named` (`measuring.rs:1887` — section/cut-level naming):**
+        Picks the earliest element `k` of the judged verdict whose retained key
+        `key[k]` ties `key[judged]` within `TIES = 1e-6`
+        (`tied(key[k], key[judged], 0.0)`), OR whose retained absolute values
+        satisfy `value[k].abs() <= zero && value[judged].abs() <= zero`.
+     4. **`Names::named` (`worst.rs:175, 227`) + `naming()` (`measuring.rs:3058`
+        — per-element candidate naming):** Takes its near-zero shortcut only
+        when the maximum `|value|` across **all** finite-key candidates of that
+        row (`named.largest`) is `<= zero` (returning `named.first`, the first
+        finite-key candidate, iff its verdict matches `over`, else `None`);
+        otherwise searches the retained band of strict running maxima
+        (`named.band[named.start..]`) still tied within `TIES = 1e-6` of
+        `named.most` for the first candidate matching `over`. `naming()` emits
+        that candidate when both its key and `store.key[k]` are finite, else
+        falls back to the judged candidate.
+     5. **Report emission paths (`measuring.rs:1763-1822`):**
+        - `LayerCurrent.worst` (wires and cuts): `first_worst` → `first_named` →
+          `report.section(named, k, zero)` / `report.cut(named, k, zero)`.
+        - Wire `LayerCurrent.over`: filter `limit[k] > 0.0 && key[k] > 1.0`,
+          group into connected wires via `wires(network, &over, drawn)`, run
+          `first_worst` and `first_named` per wire (deduplicating repeated
+          `named` places in first-named order with the latest `judged`), sort
+          via `ordered(&places, &keyed, 0.0)`, and emit
+          `report.section(n, judged, zero)`.
+        - Cut `LayerCurrent.over`: filter `limit[k] > 0.0 && key[k] > 1.0`, sort
+          individually via `ordered(&over, &c.key, 0.0)`, and emit each
+          over-limit cut individually via `report.cut(k, k, zero)` (so tied
+          over-limit cuts both appear at their own locations). Assert that every
+          emitted `LayerCurrent.worst` and `LayerCurrent.over` entry matches
+          this ordered replay, AND assert that every emitted judged and named
+          figure (`value_ma`, `limit_ma`, `ratio`, `judged_*`) matches the
+          corresponding transformed raw readout of the specific
+          `(section/cut, state, resistance, exit, figure)` it describes within
+          `<= 1e-12` relative.
    - **Pass/fail verdict invariance:** Assert identical pass/fail verdicts under
-     90° rotation and X/Y reflection on all test fixtures whose worst ratios
+     90° rotation and X/Y reflection on all test fixtures where (a) worst ratios
      clear the `1.0` limit by margin `> 1e-7` (preventing existing
      `worst::record` straddling-`1.0` exit-order flips from being confounded
-     with mesh asymmetry).
+     with mesh asymmetry), **and** (b) every bidirectional waveform either has
+     stable peak ordering beyond solver error
+     (`|peak_+ - peak_-| > 1e-10 * max(peak_+, peak_-)`) or yields the same
+     pass/fail verdict on both bidirectional branches (preventing existing
+     `figures.rs`'s tied-peak positive-branch rule—as in `figures_tests.rs:796`,
+     where reflecting an axis section flips `1.375` to `0.875`—from being
+     confounded with mesh asymmetry).
 6. **Reproducible in-tree 1,024-unit GF180MCU MIM array scaling gate (Stage 3b /
    PR 5):** On the exact synthetic fixture specified in Section 3.4 (`16 × 64`
    plates of `10,075 × 10,390 nm` at `12,000 × 12,000 nm` pitch, 64-row `m5`
