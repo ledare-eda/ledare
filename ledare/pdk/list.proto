@@ -70,15 +70,24 @@ message SpecHeldPurpose {
   string manual_words = 4;
 }
 
-// What an implemented check leaves out of the PDK's sources, with why, shown
-// on its line in the sign-off table (`left_out`).
+// What an implemented check (or one of Ledare's invariant checks) leaves out
+// of the PDK's sources, with why, shown on its line in the sign-off table.
 message CheckOmission {
-  // Subject of `reason`'s sentence, e.g. "Density".
+  // Subject of `reason`'s sentence, e.g. "Density" or "MP.6".
   string what = 1;
   // Rest of the sentence, e.g. "isn't checked: ...".
   string reason = 2;
   // True when the omitted source item is a guideline rather than a rule.
   bool guideline = 3;
+}
+
+// Omissions that a PDK records for one of Ledare's own invariant checks
+// (such as `matching`), which no `ledare_check` entry may declare.
+message InvariantOmissions {
+  // Key of the Ledare invariant (for example "matching").
+  string key = 1;
+  // Omissions shown on that invariant's line in the sign-off table.
+  repeated CheckOmission left_out = 2;
 }
 
 // Metadata of the `ledare_check_tool` target that answers an implemented check.
@@ -118,13 +127,13 @@ message CheckEntry {
   // Exceptions key by which blocks name this check (defaults to target name).
   string key = 1;
   // Human-readable title for the sign-off table.
-  string words = 2;
+  string title = 2;
   // Whether an accepted shortfall states `at_most`, a ratio to a PDK figure.
-  bool figure = 3;
+  bool shortfall_uses_figure = 3;
   // Whether this check reads a layout (so a no-layout block lists none of it).
-  bool layout = 4;
+  bool reads_layout = 4;
   // Whether this check reads the spec's reports.
-  bool spec = 5;
+  bool reads_spec = 5;
   // Whether a block may opt out of this check in `unchecked`.
   bool opt_out = 6;
   // Key of the check or pool opt-out whose `unchecked` entry opts out of this
@@ -157,7 +166,7 @@ message PoolEntry {
   string label = 1;
   PoolKind kind = 2;
   // Exceptions key by which a block opts out of this pool, or empty if none.
-  string opt_out = 3;
+  string opt_out_key = 3;
   // Sorted names of estimates that this pool's planning reads.
   repeated string estimates = 4;
 }
@@ -173,4 +182,7 @@ message PdkList {
   repeated PoolEntry pools = 3;
   // Sorted names of estimates that this PDK declares (`PdkInfo.estimates`).
   repeated string estimates = 4;
+  // Omissions recorded by this PDK on Ledare's own invariant checks (such as
+  // `matching`), ordered by invariant key.
+  repeated InvariantOmissions invariant_left_out = 5;
 }

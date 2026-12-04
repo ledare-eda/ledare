@@ -718,47 +718,59 @@ manual rule could stay missed); a shared completeness verdict in the DRC package
 hazard catalogue as step 2 moves readers onto it.** Defined in
 `ledare/pdk_checks.bzl` and re-exported from `ledare/pdk.bzl` so a PDK package
 needs one `load`, each `ledare_check` entry states its key (defaulting to its
-target name), sign-off table title (`words`), default `basis` (`rule` or
-`guideline`) with optional per-item `item_basis`, exceptions traits (`figure`,
-`layout`, `spec`, `opt_out`, `opt_out_follows`, `unfinished`, `circuit_mode`),
-optional omission words (`left_out` and `left_out_guidelines`, replacing
-`Signoff.left_out`), and exactly one entry kind: a `ledare_check_tool` target
-(`tool`), an `unimplemented` reason (no verdict, no exceptions, never
+target name, matching `[a-z][a-z0-9_]*` so every key works in `--test_filter`
+and as a Bazel output group), sign-off table `title`, default `basis` (`rule` or
+`guideline`) with optional per-item `item_basis`, exceptions traits
+(`shortfall_uses_figure`, `reads_layout`, `reads_spec`, `opt_out`,
+`opt_out_follows`, `unfinished`, `circuit_mode`), optional omission words
+(`left_out` and `left_out_guidelines`, replacing `Signoff.left_out` for
+PDK-listed checks), and exactly one entry kind: a `ledare_check_tool` target
+(`tool`), an `unimplemented_reason` (no verdict, no exceptions, never
 `unfinished`), or a guideline held by the block's spec (`spec_held`, taking a
 `ledare.Holds` tag, `source`, optional `ledger_key` and stated or
 package-reading purpose attributions, with no tool, replacing
-`Signoff.spec_held_guidelines`). Each `ledare_pool` declares a layout simulation
-pool (`electromigration` or `channel`), its `opt_out` key, its planning
-`figures`, and the `estimates` its planning reads. In step 2,
-`ledare_check_tool` is closed to today's three toolbox shapes (`drc`, `signoff`,
-and `pool_check`) so that folding the per-check targets preserves today's action
-command lines and disk cache hits; a generic program interface for a PDK's own
-checks, a per-block-and-PDK manifest (which nothing would read yet), and a
-public `checks` attribute on `ledare_sweep` are deferred. During step 2, every
-hazard that is unchecked today is listed by its PDK as `unimplemented` with
-today's reason so that rendered sign-off tables stay identical; pruning
+`Signoff.spec_held_guidelines`). Omissions that a PDK records for Ledare's own
+invariant checks (such as GF180MCU's MP.3–MP.12 notes on `matching`, which no
+`ledare_check` entry may declare) live in `PdkList.invariant_left_out` (keyed by
+invariant key, populated on `ledare_pdk` via `matching_left_out` and
+`matching_left_out_guidelines`), keeping every sign-off table omission in one
+list proto. Each `ledare_pool` declares a layout simulation pool
+(`electromigration` or `channel`), its `opt_out_key`, its planning `figures`,
+and the `estimates` its planning reads. In step 2, `ledare_check_tool` is closed
+to today's three toolbox shapes (`drc`, `signoff`, and `pool_check`) so that
+folding the per-check targets preserves today's action command lines and disk
+cache hits; a generic program interface for a PDK's own checks, a
+per-block-and-PDK manifest (which nothing would read yet), and a public `checks`
+attribute on `ledare_sweep` are deferred. During step 2, every hazard that is
+unchecked today is listed by its PDK as unimplemented (`unimplemented_reason`)
+with today's reason so that rendered sign-off tables stay identical; pruning
 inapplicable hazards per PDK is a separate later change for review. Sweep
 entries stay per key. Analysis on `ledare_check`, `ledare_pool` and `ledare_pdk`
 refuses Ledare's reserved keys (`symmetry`, `drops`, `matching`, `postlayout`,
 `lvs`, `extraction`, `Layout.finish`, `spec`, `signoff`, `pdk_names`,
-`gate_artifacts`), keys beginning with `_` (hidden Bazel output groups),
-duplicate check keys, duplicate pool kinds or pool opt-out keys, a pool's
-opt-out key on any check entry that does not plan that pool, a tool that reads
-an undeclared pool kind, and dangling `opt_out_follows` targets. `ledare_pdk`
-compiles `<name>_list.binpb` from Starlark-emitted textproto via
-`//tools/proto:binary_proto` (no Python on the build path) and exposes it on
-`PdkInfo.list` and `OutputGroupInfo.list`, leaving `DefaultInfo` descriptor-only
-and keeping `list.proto` free of execution-root or runfiles paths so one binary
-serves both build actions and tests without invalidating when a tool binary or
-configuration file changes. *Rejected:* adding the list rules to `ledare.bzl`
-(already over 11,000 lines); compiling the list in a new Python program (new
-programs are Rust or Starlark); an open PDK-own tool command-line interface in
-step 2 (would force command-line churn before folding); encoding execution-root
-paths into `PdkList` (would force two files per PDK and couple list metadata to
-tool paths); keeping `spec_held_guidelines` and `left_out` in separate side
-messages (splits a PDK's check metadata across multiple lists); pruning
-unchecked hazards inside step 2 (mixes table-content changes with structural
-migration).
+`gate_artifacts`), keys beginning with `_` (hidden Bazel output groups), keys
+that fail `[a-z][a-z0-9_]*` (such as commas or leading `-` that collide with
+`--test_filter`), duplicate check keys, duplicate pool kinds or pool opt-out
+keys, a pool naming an estimate not declared on its `ledare_pdk`, a pool's
+`opt_out_key` on any check entry that does not plan that pool, more than one
+distinct tool claiming to plan the same pool (while multiple entries sharing one
+configured tool share one run), a tool that reads an undeclared pool kind, and
+invalid `opt_out_follows` targets (dangling keys, follow chains, or
+unimplemented targets). `ledare_pdk` compiles `<name>_list.binpb` from
+Starlark-emitted textproto via `//tools/proto:binary_proto` (no Python on the
+build path) and exposes it on `PdkInfo.list` and `OutputGroupInfo.list`, leaving
+`DefaultInfo` descriptor-only and keeping `list.proto` free of execution-root or
+runfiles paths so one binary serves both build actions and tests without
+invalidating when a tool binary or configuration file changes. *Rejected:*
+adding the list rules to `ledare.bzl` (already over 11,000 lines); compiling the
+list in a new Python program (new programs are Rust or Starlark); an open
+PDK-own tool command-line interface in step 2 (would force command-line churn
+before folding); encoding execution-root paths into `PdkList` (would force two
+files per PDK and couple list metadata to tool paths); keeping
+`spec_held_guidelines` and `left_out` in separate side messages (splits a PDK's
+check metadata across multiple lists); allowing `matching` as a `ledare_check`
+entry to carry its omissions (weakens the invariant boundary); pruning unchecked
+hazards inside step 2 (mixes table-content changes with structural migration).
 
 **Every PDK answers every hazard of `Signoff`: by a deck and its rules, by the
 figures that Ledare's generic check reads, each with its source, or as unchecked

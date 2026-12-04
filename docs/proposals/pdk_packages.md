@@ -1429,23 +1429,27 @@ Steps 4 to 6 are written on Arrow's results.
    for a PDK's own checks, the per-block-and-PDK manifest (which nothing in step
    2 would read), and a public `checks` attribute on `ledare_sweep` are
    deferred. Every hazard that is unchecked today is listed by its PDK as
-   `unimplemented` with today's reason during step 2 so every sign-off table
-   stays identical (pruning per PDK is a separate later PR for review);
-   `spec_held_guidelines` becomes `ledare_check` entries of kind `spec_held`
-   ("held by the block's spec", with no tool), and `left_out` becomes each
-   entry's omission words. `<block>_<pdk>_signoff_reports` and the sign-off
-   test, with their output groups, JUnit cases and `--test_filter`; the 11
-   families' per-check targets, the electromigration check's answers target, and
-   10 families' tags and suites go; the layout pools declared for every PDK and
-   planning nothing where unlisted, and kept for a sweep that draws no layout; a
-   sweep's entries, per tabulated key, each projecting its key's report from the
-   sign-off target, a fault that the sign-off rule finds in one check declared
-   as a failing action rather than a failed analysis, status entries that are no
-   report, a reader that depends on no `PdkInfo`, and the sweep's guarantee
-   narrowed to each failure's scope, in specs.md, `docs/sweeps.md` and a note in
-   done/bazel_sweeps.md ([Sweeps](#sweeps)); the exceptions' validation,
-   `unfinished`, the tables, the sign-off view and the rules index's validator
-   on the sources of
+   unimplemented (`unimplemented_reason`) with today's reason during step 2 so
+   every sign-off table stays identical (pruning per PDK is a separate later PR
+   for review); `spec_held_guidelines` becomes `ledare_check` entries of kind
+   `spec_held` ("held by the block's spec", with no tool), and `left_out`
+   becomes each entry's omission words (`left_out` / `left_out_guidelines` on
+   `ledare_check`, plus `PdkList.invariant_left_out` via `matching_left_out` /
+   `matching_left_out_guidelines` on `ledare_pdk` for invariants' omissions).
+   Check and pool opt-out keys follow `[a-z][a-z0-9_]*` so every key works in
+   `--test_filter` and as a Bazel output group. `<block>_<pdk>_signoff_reports`
+   and the sign-off test, with their output groups, JUnit cases and
+   `--test_filter`; the 11 families' per-check targets, the electromigration
+   check's answers target, and 10 families' tags and suites go; the layout pools
+   declared for every PDK and planning nothing where unlisted, and kept for a
+   sweep that draws no layout; a sweep's entries, per tabulated key, each
+   projecting its key's report from the sign-off target, a fault that the
+   sign-off rule finds in one check declared as a failing action rather than a
+   failed analysis, status entries that are no report, a reader that depends on
+   no `PdkInfo`, and the sweep's guarantee narrowed to each failure's scope, in
+   specs.md, `docs/sweeps.md` and a note in done/bazel_sweeps.md
+   ([Sweeps](#sweeps)); the exceptions' validation, `unfinished`, the tables,
+   the sign-off view and the rules index's validator on the sources of
    [Where each reader's keys come from](#where-each-readers-keys-come-from); the
    framework's inventories of layouts on `//blocks:lvs_tests`, and the guide's
    command; the catalogue and its test go. The toolbox's sign-off checks, with

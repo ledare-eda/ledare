@@ -649,7 +649,7 @@ ledare_pool(
     name = "fixture_em_pool",
     estimates = ["estimated_electromigration_at_125c"],
     kind = "electromigration",
-    opt_out = "electromigration",
+    opt_out_key = "electromigration",
 )
 
 ledare_pool(
@@ -661,24 +661,24 @@ ledare_check(
     name = "drc",
     left_out = {"Density": "isn't checked at block level"},
     left_out_guidelines = {"Soft DFM": "is advisory only"},
+    title = "DRC",
     tool = ":fixture_drc_tool",
     unfinished = True,
-    words = "DRC",
 )
 
 ledare_check(
     name = "antenna",
+    title = "Antenna",
     tool = ":fixture_drc_tool",
     unfinished = True,
-    words = "Antenna",
 )
 
 ledare_check(
     name = "tap_distance",
-    figure = True,
+    shortfall_uses_figure = True,
+    title = "Tap distance",
     tool = ":fixture_signoff_tool",
     unfinished = True,
-    words = "Tap distance",
 )
 
 ledare_check(
@@ -686,43 +686,52 @@ ledare_check(
     basis = "guideline",
     circuit_mode = True,
     item_basis = {"special_rule": "rule"},
+    title = "Well bias",
     tool = ":fixture_signoff_tool",
-    words = "Well bias",
 )
 
 ledare_check(
     name = "electromigration",
-    figure = True,
     opt_out = True,
+    shortfall_uses_figure = True,
+    title = "Electromigration",
     tool = ":fixture_em_tool",
-    words = "Electromigration",
+)
+
+ledare_check(
+    name = "em_companion",
+    opt_out = True,
+    opt_out_follows = "electromigration",
+    shortfall_uses_figure = True,
+    title = "Electromigration companion",
+    tool = ":fixture_em_tool",
 )
 
 ledare_check(
     name = "voltages",
     circuit_mode = True,
-    figure = True,
     opt_out = True,
     opt_out_follows = "electromigration",
+    shortfall_uses_figure = True,
+    title = "Device voltages",
     tool = ":fixture_voltages_tool",
-    words = "Device voltages",
 )
 
 ledare_check(
     name = "hot_carriers",
     basis = "guideline",
     circuit_mode = True,
-    figure = True,
     opt_out = True,
     opt_out_follows = "electromigration",
+    shortfall_uses_figure = True,
+    title = "Hot carriers",
     tool = ":fixture_hot_carriers_tool",
-    words = "Hot carriers",
 )
 
 ledare_check(
     name = "aging",
-    unimplemented = "The foundry publishes no aging model",
-    words = "Aging",
+    title = "Aging",
+    unimplemented_reason = "The foundry publishes no aging model",
 )
 
 ledare_check(
@@ -737,7 +746,7 @@ ledare_check(
     spec_held_stated_purposes = {
         "electrical_performance": "for accuracy",
     },
-    words = "Resistor size for accuracy",
+    title = "Resistor size for accuracy",
 )
 
 ledare_pdk(
@@ -754,7 +763,17 @@ ledare_pdk(
         ":resistor_size_for_accuracy",
     ],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-    estimates = ["estimated_hot_carriers"],
+    estimates = [
+        "estimated_electromigration_at_125c",
+        "estimated_hot_carriers",
+    ],
+    matching_left_out = {
+        "Rule note": "is checked elsewhere",
+    },
+    matching_left_out_guidelines = {
+        "MP.3, MP.4, MP.7, MP.8 and MP.10": "state no threshold: held to Ledare's own tolerances",
+        "MP.6": "states no threshold: held by same wiring",
+    },
     pdk_name = "gf180mcuD",
     pools = [
         ":fixture_em_pool",
@@ -790,11 +809,12 @@ pdk_list_provider_test(
 
 # A PDK listing the voltage check and the electromigration pool without listing
 # the electromigration check itself is valid (`opt_out_follows` resolves to the
-# pool's `opt_out`).
+# pool's `opt_out_key`).
 ledare_pdk(
     name = "voltages_without_em_pdk",
     checks = [":voltages"],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    estimates = ["estimated_electromigration_at_125c"],
     pdk_name = "gf180mcuD",
     pools = [":fixture_em_pool"],
 )
@@ -812,6 +832,36 @@ pdk_list_provider_test(
     target_under_test = ":voltages_without_em_pdk",
 )
 
+# Two check entries sharing one configured electromigration planner tool share
+# one run (decision 21) and are valid.
+ledare_pdk(
+    name = "shared_em_planner_tool_pdk",
+    checks = [
+        ":electromigration",
+        ":em_companion",
+    ],
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    estimates = ["estimated_electromigration_at_125c"],
+    pdk_name = "gf180mcuD",
+    pools = [":fixture_em_pool"],
+)
+
+filegroup(
+    name = "shared_em_planner_tool_pdk_list",
+    srcs = [":shared_em_planner_tool_pdk"],
+    output_group = "list",
+)
+
+pdk_list_provider_test(
+    name = "shared_em_planner_tool_pdk_provider_test",
+    expected_checks = [
+        "electromigration",
+        "em_companion",
+    ],
+    expected_pools = ["electromigration"],
+    target_under_test = ":shared_em_planner_tool_pdk",
+)
+
 rust_test(
     name = "list_rust_test",
     size = "small",
@@ -821,11 +871,13 @@ rust_test(
     args = ["--test-threads=1"],
     data = [
         ":list_fixture_pdk_list",
+        ":shared_em_planner_tool_pdk_list",
         ":voltages_without_em_pdk_list",
     ],
     edition = RUST_EDITION,
     env = {
         "FULL_LIST": "$(rlocationpath :list_fixture_pdk_list)",
+        "SHARED_PLANNER_LIST": "$(rlocationpath :shared_em_planner_tool_pdk_list)",
         "VOLTAGES_ONLY_LIST": "$(rlocationpath :voltages_without_em_pdk_list)",
     },
     deps = [
@@ -857,8 +909,8 @@ _RESERVED_KEYS = [
             name = "reserved_check_" + slug,
             key = key,
             tags = ["manual"],
+            title = "Reserved " + slug,
             tool = ":fixture_signoff_tool",
-            words = "Reserved " + slug,
         ),
         ledare_pdk(
             name = "reserved_key_pdk_" + slug,
@@ -881,8 +933,8 @@ ledare_check(
     name = "underscore_check",
     key = "_hidden",
     tags = ["manual"],
+    title = "Hidden",
     tool = ":fixture_signoff_tool",
-    words = "Hidden",
 )
 
 ledare_pdk(
@@ -899,13 +951,60 @@ fails_to_build_test(
     target_under_test = ":underscore_key_pdk",
 )
 
+# Keys that break `--test_filter` or Bazel output group grammar (`[a-z][a-z0-9_]*`)
+# are refused on both `ledare_check` / `ledare_pdk` and `ledare_pool.opt_out_key`.
+_BAD_GRAMMAR_KEYS = [
+    ("comma", "metal,spacing"),
+    ("leading_dash", "-metal"),
+    ("uppercase", "Metal"),
+    ("leading_digit", "1check"),
+]
+
+[
+    (
+        ledare_check(
+            name = "bad_grammar_check_" + slug,
+            key = key,
+            tags = ["manual"],
+            title = "Bad grammar " + slug,
+            tool = ":fixture_signoff_tool",
+        ),
+        ledare_pdk(
+            name = "bad_grammar_key_pdk_" + slug,
+            checks = [":bad_grammar_check_" + slug],
+            descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+            pdk_name = "gf180mcuD",
+            tags = ["manual"],
+        ),
+        fails_to_build_test(
+            name = "bad_grammar_key_refused_" + slug + "_test",
+            message = "must match [a-z][a-z0-9_]*",
+            target_under_test = ":bad_grammar_key_pdk_" + slug,
+        ),
+    )
+    for slug, key in _BAD_GRAMMAR_KEYS
+]
+
+ledare_pool(
+    name = "bad_grammar_pool_opt_out",
+    kind = "channel",
+    opt_out_key = "bad-key",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "bad_grammar_pool_opt_out_refused_test",
+    message = "must match [a-z][a-z0-9_]*",
+    target_under_test = ":bad_grammar_pool_opt_out",
+)
+
 # Duplicate check keys are refused on `ledare_pdk`.
 ledare_check(
     name = "duplicate_drc_second",
     key = "drc",
     tags = ["manual"],
+    title = "DRC again",
     tool = ":fixture_drc_tool",
-    words = "DRC again",
 )
 
 ledare_pdk(
@@ -925,20 +1024,21 @@ fails_to_build_test(
     target_under_test = ":duplicate_key_pdk",
 )
 
-# A pool's opt-out key on an entry that does not plan that pool is refused
+# A pool's opt_out_key on an entry that does not plan that pool is refused
 # (both for a non-planning tool and for an unimplemented entry).
 ledare_check(
     name = "em_key_with_non_planner_tool",
     key = "electromigration",
     tags = ["manual"],
+    title = "Electromigration with wrong tool",
     tool = ":fixture_voltages_tool",
-    words = "Electromigration with wrong tool",
 )
 
 ledare_pdk(
     name = "pool_opt_out_non_planner_pdk",
     checks = [":em_key_with_non_planner_tool"],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    estimates = ["estimated_electromigration_at_125c"],
     pdk_name = "gf180mcuD",
     pools = [":fixture_em_pool"],
     tags = ["manual"],
@@ -954,14 +1054,15 @@ ledare_check(
     name = "em_key_unimplemented",
     key = "electromigration",
     tags = ["manual"],
-    unimplemented = "Not built yet",
-    words = "Electromigration",
+    title = "Electromigration",
+    unimplemented_reason = "Not built yet",
 )
 
 ledare_pdk(
     name = "pool_opt_out_unimplemented_pdk",
     checks = [":em_key_unimplemented"],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    estimates = ["estimated_electromigration_at_125c"],
     pdk_name = "gf180mcuD",
     pools = [":fixture_em_pool"],
     tags = ["manual"],
@@ -993,6 +1094,7 @@ ledare_pdk(
     name = "unlisted_channel_pool_pdk",
     checks = [":hot_carriers"],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    estimates = ["estimated_electromigration_at_125c"],
     pdk_name = "gf180mcuD",
     pools = [":fixture_em_pool"],
     tags = ["manual"],
@@ -1004,8 +1106,26 @@ fails_to_build_test(
     target_under_test = ":unlisted_channel_pool_pdk",
 )
 
+# A pool that names an estimate not declared on the PDK is refused.
+ledare_pdk(
+    name = "undeclared_pool_estimate_pdk",
+    checks = [":voltages"],
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    estimates = ["estimated_hot_carriers"],
+    pdk_name = "gf180mcuD",
+    pools = [":fixture_em_pool"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "undeclared_pool_estimate_refused_test",
+    message = "names estimate \"estimated_electromigration_at_125c\", which this PDK does not declare",
+    target_under_test = ":undeclared_pool_estimate_pdk",
+)
+
 # Duplicate pool kinds, duplicate pool opt-out keys, reserved/underscore pool
-# opt-out keys, duplicate pool planners, and dangling `opt_out_follows` are refused.
+# opt-out keys, two distinct tools planning the same pool, overlapping
+# matching omissions, and invalid `opt_out_follows` targets are refused.
 ledare_pool(
     name = "fixture_em_pool_dup",
     kind = "electromigration",
@@ -1015,6 +1135,7 @@ ledare_pool(
 ledare_pdk(
     name = "duplicate_pool_kind_pdk",
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    estimates = ["estimated_electromigration_at_125c"],
     pdk_name = "gf180mcuD",
     pools = [
         ":fixture_em_pool",
@@ -1032,13 +1153,14 @@ fails_to_build_test(
 ledare_pool(
     name = "fixture_channel_pool_dup_opt_out",
     kind = "channel",
-    opt_out = "electromigration",
+    opt_out_key = "electromigration",
     tags = ["manual"],
 )
 
 ledare_pdk(
     name = "duplicate_pool_opt_out_pdk",
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    estimates = ["estimated_electromigration_at_125c"],
     pdk_name = "gf180mcuD",
     pools = [
         ":fixture_em_pool",
@@ -1049,14 +1171,14 @@ ledare_pdk(
 
 fails_to_build_test(
     name = "duplicate_pool_opt_out_refused_test",
-    message = "pools lists opt_out key \"electromigration\" more than once",
+    message = "pools lists opt_out_key \"electromigration\" more than once",
     target_under_test = ":duplicate_pool_opt_out_pdk",
 )
 
 ledare_pool(
     name = "reserved_pool_opt_out",
     kind = "channel",
-    opt_out = "signoff",
+    opt_out_key = "signoff",
     tags = ["manual"],
 )
 
@@ -1069,7 +1191,7 @@ fails_to_build_test(
 ledare_pool(
     name = "underscore_pool_opt_out",
     kind = "channel",
-    opt_out = "_channel",
+    opt_out_key = "_channel",
     tags = ["manual"],
 )
 
@@ -1079,11 +1201,26 @@ fails_to_build_test(
     target_under_test = ":underscore_pool_opt_out",
 )
 
+# Two distinct tools claiming to plan the same pool are refused.
+ledare_check_tool(
+    name = "fixture_em_tool_second",
+    answers_set = "electromigration",
+    memory_mb = 1024,
+    mnemonic = "LedareElectromigrationReport",
+    plans_pool = "electromigration",
+    program = ":fixture_tool_bin",
+    reads_cells = True,
+    reads_circuit = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
 ledare_check(
     name = "second_em_planner",
     tags = ["manual"],
-    tool = ":fixture_em_tool",
-    words = "Second planner",
+    title = "Second planner",
+    tool = ":fixture_em_tool_second",
 )
 
 ledare_pdk(
@@ -1093,6 +1230,7 @@ ledare_pdk(
         ":second_em_planner",
     ],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    estimates = ["estimated_electromigration_at_125c"],
     pdk_name = "gf180mcuD",
     pools = [":fixture_em_pool"],
     tags = ["manual"],
@@ -1100,8 +1238,23 @@ ledare_pdk(
 
 fails_to_build_test(
     name = "duplicate_pool_planner_refused_test",
-    message = "pool \"electromigration\" is planned by more than one check",
+    message = "pool \"electromigration\" is planned by more than one tool",
     target_under_test = ":duplicate_pool_planner_pdk",
+)
+
+ledare_pdk(
+    name = "matching_left_out_overlap_pdk",
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    matching_left_out = {"MP.6": "rule note"},
+    matching_left_out_guidelines = {"MP.6": "guideline note"},
+    pdk_name = "gf180mcuD",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "matching_left_out_overlap_refused_test",
+    message = "appears in both `matching_left_out` and `matching_left_out_guidelines`",
+    target_under_test = ":matching_left_out_overlap_pdk",
 )
 
 ledare_check(
@@ -1109,8 +1262,8 @@ ledare_check(
     opt_out = True,
     opt_out_follows = "no_such_check",
     tags = ["manual"],
+    title = "Dangling follow",
     tool = ":fixture_signoff_tool",
-    words = "Dangling follow",
 )
 
 ledare_pdk(
@@ -1123,43 +1276,100 @@ ledare_pdk(
 
 fails_to_build_test(
     name = "dangling_opt_out_follows_refused_test",
-    message = "neither a declared pool's opt-out key nor an implemented check with `opt_out = True`",
+    message = "neither a declared pool's opt_out_key nor an implemented check with `opt_out = True`",
     target_under_test = ":dangling_opt_out_follows_pdk",
+)
+
+# Follow chains (A -> B -> electromigration) and following an unimplemented
+# check are refused.
+ledare_check(
+    name = "follow_chain_check",
+    opt_out = True,
+    opt_out_follows = "voltages",
+    tags = ["manual"],
+    title = "Follow chain",
+    tool = ":fixture_voltages_tool",
+)
+
+ledare_pdk(
+    name = "follow_chain_pdk",
+    checks = [
+        ":electromigration",
+        ":voltages",
+        ":follow_chain_check",
+    ],
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    estimates = ["estimated_electromigration_at_125c"],
+    pdk_name = "gf180mcuD",
+    pools = [":fixture_em_pool"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "follow_chain_refused_test",
+    message = "neither a declared pool's opt_out_key nor an implemented check with `opt_out = True` and no `opt_out_follows`",
+    target_under_test = ":follow_chain_pdk",
+)
+
+ledare_check(
+    name = "follow_unimplemented_check",
+    opt_out = True,
+    opt_out_follows = "aging",
+    tags = ["manual"],
+    title = "Follow unimplemented",
+    tool = ":fixture_signoff_tool",
+)
+
+ledare_pdk(
+    name = "follow_unimplemented_pdk",
+    checks = [
+        ":aging",
+        ":follow_unimplemented_check",
+    ],
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    pdk_name = "gf180mcuD",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "follow_unimplemented_refused_test",
+    message = "neither a declared pool's opt_out_key nor an implemented check with `opt_out = True` and no `opt_out_follows`",
+    target_under_test = ":follow_unimplemented_pdk",
 )
 
 # Intrinsic `ledare_check` and `ledare_check_tool` refusals.
 ledare_check(
     name = "check_missing_kind",
     tags = ["manual"],
-    words = "Missing kind",
+    title = "Missing kind",
 )
 
 fails_to_build_test(
     name = "check_missing_kind_refused_test",
-    message = "must set exactly one of `tool`, `unimplemented`, or `spec_held`",
+    message = "must set exactly one of `tool`, `unimplemented_reason`, or `spec_held`",
     target_under_test = ":check_missing_kind",
 )
 
 ledare_check(
     name = "check_two_kinds",
     tags = ["manual"],
+    title = "Two kinds",
     tool = ":fixture_signoff_tool",
-    unimplemented = "Conflicting",
-    words = "Two kinds",
+    unimplemented_reason = "Conflicting",
 )
 
 fails_to_build_test(
     name = "check_two_kinds_refused_test",
-    message = "cannot set more than one of `tool`, `unimplemented`, and `spec_held`",
+    message = "cannot set more than one of `tool`, `unimplemented_reason`, and `spec_held`",
     target_under_test = ":check_two_kinds",
 )
 
 ledare_check(
     name = "check_unimplemented_unfinished",
     tags = ["manual"],
+    title = "Unimplemented unfinished",
     unfinished = True,
-    unimplemented = "Not built",
-    words = "Unimplemented unfinished",
+    unimplemented_reason = "Not built",
 )
 
 fails_to_build_test(
@@ -1174,7 +1384,7 @@ ledare_check(
     source = "Manual 1.2",
     spec_held = "SUPPLY_WIRING",
     tags = ["manual"],
-    words = "Spec held rule",
+    title = "Spec held rule",
 )
 
 fails_to_build_test(
@@ -1189,8 +1399,8 @@ ledare_check(
     source = "Manual 1.2",
     spec_held = "SUPPLY_WIRING",
     tags = ["manual"],
+    title = "Spec held unfinished",
     unfinished = True,
-    words = "Spec held unfinished",
 )
 
 fails_to_build_test(
@@ -1207,7 +1417,7 @@ ledare_check(
     spec_held_reading_purposes = {"reliability": "Assigned"},
     spec_held_stated_purposes = {"reliability": ""},
     tags = ["manual"],
-    words = "Spec held overlap",
+    title = "Spec held overlap",
 )
 
 fails_to_build_test(
@@ -1220,8 +1430,8 @@ ledare_check(
     name = "check_circuit_mode_without_tool_support",
     circuit_mode = True,
     tags = ["manual"],
+    title = "Circuit mode unsupported",
     tool = ":fixture_drc_tool",
-    words = "Circuit mode unsupported",
 )
 
 fails_to_build_test(
@@ -1234,8 +1444,8 @@ ledare_check(
     name = "check_opt_out_follows_without_opt_out",
     opt_out_follows = "electromigration",
     tags = ["manual"],
+    title = "Follows without opt_out",
     tool = ":fixture_voltages_tool",
-    words = "Follows without opt_out",
 )
 
 fails_to_build_test(
@@ -1248,8 +1458,8 @@ ledare_check(
     name = "check_bad_item_basis",
     item_basis = {"x": "neither"},
     tags = ["manual"],
+    title = "Bad item basis",
     tool = ":fixture_signoff_tool",
-    words = "Bad item basis",
 )
 
 fails_to_build_test(
@@ -1270,6 +1480,21 @@ fails_to_build_test(
     name = "tool_drc_missing_adapter_refused_test",
     message = "shape \"drc\" requires `adapter`",
     target_under_test = ":tool_drc_missing_adapter",
+)
+
+ledare_check_tool(
+    name = "tool_drc_missing_adapter_mnemonic",
+    adapter = ":fixture_tool_bin",
+    mnemonic = "LedareDrc",
+    program = ":fixture_tool_bin",
+    shape = "drc",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "tool_drc_missing_adapter_mnemonic_refused_test",
+    message = "shape \"drc\" requires `adapter_mnemonic`",
+    target_under_test = ":tool_drc_missing_adapter_mnemonic",
 )
 
 ledare_check_tool(

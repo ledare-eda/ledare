@@ -29,7 +29,14 @@ _LINE_BREAKS = {
     "\342\200\251": "a paragraph separator (U+2029)",
 }
 
-# Check keys owned by Ledare that `ledare_check` and `ledare_pdk` refuse.
+# Character classes for valid check and pool opt-out keys (`[a-z][a-z0-9_]*`),
+# which must work cleanly in `--test_filter` (comma-separated with leading `-`
+# exclusions) and as Bazel output group names.
+_KEY_FIRST_CHARS = "abcdefghijklmnopqrstuvwxyz"
+_KEY_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789_"
+
+# Check keys owned by Ledare that `ledare_check`, `ledare_pool`, and
+# `ledare_pdk` refuse.
 RESERVED_CHECK_KEYS = {
     "Layout.finish": "Ledare's drawing finish check (rules index key)",
     "drops": "Ledare's invariant (matched drops)",
@@ -120,7 +127,7 @@ PdkPoolInfo = provider(
         "figures": "Depset of configuration or answers Files that this pool's planning reads.",
         "kind": "Toolbox pool kind: `\"electromigration\"` or `\"channel\"`.",
         "label": "Canonical Label of the `ledare_pool` target.",
-        "opt_out": "Exceptions key by which a block opts out of this pool, or empty string.",
+        "opt_out_key": "Exceptions key by which a block opts out of this pool, or empty string.",
         "planner": "Optional DefaultInfo.files_to_run of the pool's planner executable, or None.",
         "readings_program": "Optional DefaultInfo.files_to_run of the pool's readings executable, or None.",
     },
@@ -131,22 +138,22 @@ PdkCheckInfo = provider(
     fields = {
         "basis": "Default basis for this check's items: `\"rule\"` or `\"guideline\"`.",
         "circuit_mode": "Whether this entry is answered in circuit-only mode (no-layout sweeps).",
-        "figure": "Whether an accepted shortfall states `at_most`, a ratio to a PDK figure.",
         "item_basis": "Dict mapping specific item name to `\"rule\"` or `\"guideline\"`.",
         "key": "Exceptions key by which blocks name this check (defaults to target name).",
         "kind": "Entry kind: `\"tool\"`, `\"unimplemented\"`, or `\"spec_held\"`.",
         "label": "Canonical Label of the `ledare_check` target.",
-        "layout": "Whether this check reads a layout.",
         "left_out": "List of `struct(what = <str>, reason = <str>, guideline = <bool>)` omissions shown in the sign-off table.",
         "opt_out": "Whether a block may opt out of this check in `unchecked`.",
         "opt_out_follows": "Key of the check or pool opt-out whose `unchecked` entry opts out of this check too, or empty string.",
+        "reads_layout": "Whether this check reads a layout.",
+        "reads_spec": "Whether this check reads the spec's reports.",
+        "shortfall_uses_figure": "Whether an accepted shortfall states `at_most`, a ratio to a PDK figure.",
         "source": "Source citation for this entry, or empty string.",
-        "spec": "Whether this check reads the spec's reports.",
         "spec_held": "When `kind == \"spec_held\"`, `struct(holds, source, ledger_key, purposes)`; otherwise None.",
+        "title": "Human-readable title for the sign-off table.",
         "tool": "When `kind == \"tool\"`, the `PdkCheckToolInfo` provider; otherwise None.",
         "unfinished": "Whether a listed shortfall of this check marks a block unfinished.",
-        "unimplemented": "When `kind == \"unimplemented\"`, the reason string; otherwise empty string.",
-        "words": "Human-readable title for the sign-off table.",
+        "unimplemented_reason": "When `kind == \"unimplemented\"`, the reason string; otherwise empty string.",
     },
 )
 
@@ -185,8 +192,6 @@ def _check_text(label, attr_name, value, allow_empty = False):
 
 def _validate_check_key(label, attr_name, key):
     _check_text(label, attr_name, key)
-    if " " in key or "\t" in key:
-        fail("%s: %s %r must not contain whitespace" % (label, attr_name, key))
     if key.startswith("_"):
         fail("%s: %s %r must not begin with '_': Bazel hides output groups starting with '_'" % (
             label,
@@ -199,6 +204,12 @@ def _validate_check_key(label, attr_name, key):
             attr_name,
             key,
             RESERVED_CHECK_KEYS[key],
+        ))
+    if key[0] not in _KEY_FIRST_CHARS or any([ch not in _KEY_CHARS for ch in key.elems()]):
+        fail("%s: %s %r must match [a-z][a-z0-9_]* (needed for --test_filter and Bazel output groups)" % (
+            label,
+            attr_name,
+            key,
         ))
     return key
 
@@ -219,6 +230,36 @@ def _check_unique_list(label, attr_name, values, allowed = None, sort = False):
         seen[value] = True
         ordered.append(value)
     return sorted(ordered) if sort else ordered
+
+def parse_omissions(label, rules_attr, guidelines_attr, rules_dict, guidelines_dict):
+    """Validates and normalizes rule-level and guideline-level omission dicts.
+
+    Args:
+      label: Target label for diagnostics.
+      rules_attr: Attribute name for rule-level omissions.
+      guidelines_attr: Attribute name for guideline-level omissions.
+      rules_dict: Dict mapping subject (`what`) to rest of sentence (`reason`).
+      guidelines_dict: Dict mapping subject (`what`) to rest of sentence (`reason`).
+
+    Returns:
+      List of `struct(what = <str>, reason = <str>, guideline = <bool>)` in
+      deterministic order (rule omissions sorted by `what`, then guideline
+      omissions sorted by `what`).
+    """
+    omissions = []
+    seen = {}
+    for what, reason in sorted(rules_dict.items()):
+        _check_text(label, rules_attr + " key", what)
+        _check_text(label, "%s[%r]" % (rules_attr, what), reason)
+        seen[what] = True
+        omissions.append(struct(what = what, reason = reason, guideline = False))
+    for what, reason in sorted(guidelines_dict.items()):
+        _check_text(label, guidelines_attr + " key", what)
+        _check_text(label, "%s[%r]" % (guidelines_attr, what), reason)
+        if what in seen:
+            fail("%s: %r appears in both `%s` and `%s`" % (label, what, rules_attr, guidelines_attr))
+        omissions.append(struct(what = what, reason = reason, guideline = True))
+    return omissions
 
 def _ledare_check_tool_impl(ctx):
     shape = ctx.attr.shape
@@ -411,9 +452,9 @@ shapes: `drc`, `signoff`, and `pool_check`.
 )
 
 def _ledare_pool_impl(ctx):
-    opt_out = ctx.attr.opt_out
-    if opt_out:
-        _validate_check_key(ctx.label, "opt_out", opt_out)
+    opt_out_key = ctx.attr.opt_out_key
+    if opt_out_key:
+        _validate_check_key(ctx.label, "opt_out_key", opt_out_key)
     estimates = _check_unique_list(ctx.label, "estimates", ctx.attr.estimates, sort = True)
     return [
         DefaultInfo(files = depset(ctx.files.figures)),
@@ -422,7 +463,7 @@ def _ledare_pool_impl(ctx):
             figures = depset(ctx.files.figures),
             kind = ctx.attr.kind,
             label = ctx.label,
-            opt_out = opt_out,
+            opt_out_key = opt_out_key,
             planner = ctx.attr.planner[DefaultInfo].files_to_run if ctx.attr.planner != None else None,
             readings_program = ctx.attr.readings_program[DefaultInfo].files_to_run if ctx.attr.readings_program != None else None,
         ),
@@ -433,7 +474,7 @@ ledare_pool = rule(
     doc = """Declares a layout simulation pool listed by a PDK, returning `PdkPoolInfo`.
 
 A PDK lists each pool that its `pool_check` tools read. A block opts out of a
-pool by its `opt_out` key (for example `electromigration`) whether or not the
+pool by its `opt_out_key` (for example `electromigration`) whether or not the
 PDK also lists a check with that key.
 """,
     attrs = {
@@ -449,7 +490,7 @@ PDK also lists a check with that key.
             values = POOL_KINDS,
             doc = "Toolbox pool kind: `electromigration` or `channel`.",
         ),
-        "opt_out": attr.string(
+        "opt_out_key": attr.string(
             doc = "Exceptions key by which a block opts out of this pool, or empty if none.",
         ),
         "planner": attr.label(
@@ -468,18 +509,18 @@ PDK also lists a check with that key.
 def _ledare_check_impl(ctx):
     key = ctx.attr.key or ctx.label.name
     _validate_check_key(ctx.label, "key", key)
-    words = _check_text(ctx.label, "words", ctx.attr.words)
+    title = _check_text(ctx.label, "title", ctx.attr.title)
     source = _check_text(ctx.label, "source", ctx.attr.source, allow_empty = True)
     basis = ctx.attr.basis
 
     has_tool = ctx.attr.tool != None
-    has_unimplemented = bool(ctx.attr.unimplemented)
+    has_unimplemented = bool(ctx.attr.unimplemented_reason)
     has_spec_held = bool(ctx.attr.spec_held)
     kind_count = int(has_tool) + int(has_unimplemented) + int(has_spec_held)
     if kind_count == 0:
-        fail("%s: check %r must set exactly one of `tool`, `unimplemented`, or `spec_held`" % (ctx.label, key))
+        fail("%s: check %r must set exactly one of `tool`, `unimplemented_reason`, or `spec_held`" % (ctx.label, key))
     if kind_count > 1:
-        fail("%s: check %r cannot set more than one of `tool`, `unimplemented`, and `spec_held`" % (ctx.label, key))
+        fail("%s: check %r cannot set more than one of `tool`, `unimplemented_reason`, and `spec_held`" % (ctx.label, key))
 
     item_basis = {}
     for item_name, item_value in sorted(ctx.attr.item_basis.items()):
@@ -493,19 +534,13 @@ def _ledare_check_impl(ctx):
             ))
         item_basis[item_name] = item_value
 
-    left_out = []
-    seen_omissions = {}
-    for what, reason in sorted(ctx.attr.left_out.items()):
-        _check_text(ctx.label, "left_out key", what)
-        _check_text(ctx.label, "left_out[%r]" % what, reason)
-        seen_omissions[what] = True
-        left_out.append(struct(what = what, reason = reason, guideline = False))
-    for what, reason in sorted(ctx.attr.left_out_guidelines.items()):
-        _check_text(ctx.label, "left_out_guidelines key", what)
-        _check_text(ctx.label, "left_out_guidelines[%r]" % what, reason)
-        if what in seen_omissions:
-            fail("%s: %r appears in both `left_out` and `left_out_guidelines`" % (ctx.label, what))
-        left_out.append(struct(what = what, reason = reason, guideline = True))
+    left_out = parse_omissions(
+        ctx.label,
+        "left_out",
+        "left_out_guidelines",
+        ctx.attr.left_out,
+        ctx.attr.left_out_guidelines,
+    )
 
     ledger_key = _check_text(ctx.label, "ledger_key", ctx.attr.ledger_key, allow_empty = True)
     stated_purposes = ctx.attr.spec_held_stated_purposes
@@ -520,8 +555,7 @@ def _ledare_check_impl(ctx):
             ))
         opt_out_follows = _check_text(ctx.label, "opt_out_follows", ctx.attr.opt_out_follows, allow_empty = True)
         if opt_out_follows:
-            if " " in opt_out_follows or "\t" in opt_out_follows:
-                fail("%s: opt_out_follows %r must not contain whitespace" % (ctx.label, opt_out_follows))
+            _validate_check_key(ctx.label, "opt_out_follows", opt_out_follows)
             if not ctx.attr.opt_out:
                 fail("%s: check %r sets `opt_out_follows = %r` without `opt_out = True`" % (
                     ctx.label,
@@ -541,33 +575,33 @@ def _ledare_check_impl(ctx):
             PdkCheckInfo(
                 basis = basis,
                 circuit_mode = ctx.attr.circuit_mode,
-                figure = ctx.attr.figure,
                 item_basis = item_basis,
                 key = key,
                 kind = "tool",
                 label = ctx.label,
-                layout = ctx.attr.layout,
                 left_out = left_out,
                 opt_out = ctx.attr.opt_out,
                 opt_out_follows = opt_out_follows,
+                reads_layout = ctx.attr.reads_layout,
+                reads_spec = ctx.attr.reads_spec,
+                shortfall_uses_figure = ctx.attr.shortfall_uses_figure,
                 source = source,
-                spec = ctx.attr.spec,
                 spec_held = None,
+                title = title,
                 tool = tool_info,
                 unfinished = ctx.attr.unfinished,
-                unimplemented = "",
-                words = words,
+                unimplemented_reason = "",
             ),
         ]
 
     if has_unimplemented:
-        reason = _check_text(ctx.label, "unimplemented", ctx.attr.unimplemented)
+        reason = _check_text(ctx.label, "unimplemented_reason", ctx.attr.unimplemented_reason)
         if ctx.attr.unfinished:
             fail("%s: unimplemented check %r cannot set `unfinished = True`" % (ctx.label, key))
         if ctx.attr.opt_out or ctx.attr.opt_out_follows:
             fail("%s: unimplemented check %r cannot set `opt_out` or `opt_out_follows`" % (ctx.label, key))
-        if ctx.attr.figure:
-            fail("%s: unimplemented check %r cannot set `figure = True`" % (ctx.label, key))
+        if ctx.attr.shortfall_uses_figure:
+            fail("%s: unimplemented check %r cannot set `shortfall_uses_figure = True`" % (ctx.label, key))
         if ctx.attr.circuit_mode:
             fail("%s: unimplemented check %r cannot set `circuit_mode = True`" % (ctx.label, key))
         if item_basis:
@@ -581,22 +615,22 @@ def _ledare_check_impl(ctx):
             PdkCheckInfo(
                 basis = basis,
                 circuit_mode = False,
-                figure = False,
                 item_basis = {},
                 key = key,
                 kind = "unimplemented",
                 label = ctx.label,
-                layout = ctx.attr.layout,
                 left_out = [],
                 opt_out = False,
                 opt_out_follows = "",
+                reads_layout = ctx.attr.reads_layout,
+                reads_spec = ctx.attr.reads_spec,
+                shortfall_uses_figure = False,
                 source = source,
-                spec = ctx.attr.spec,
                 spec_held = None,
+                title = title,
                 tool = None,
                 unfinished = False,
-                unimplemented = reason,
-                words = words,
+                unimplemented_reason = reason,
             ),
         ]
 
@@ -607,8 +641,8 @@ def _ledare_check_impl(ctx):
         fail("%s: spec-held check %r requires `source`" % (ctx.label, key))
     if ctx.attr.unfinished:
         fail("%s: spec-held check %r cannot set `unfinished = True`" % (ctx.label, key))
-    if ctx.attr.figure:
-        fail("%s: spec-held check %r cannot set `figure = True`" % (ctx.label, key))
+    if ctx.attr.shortfall_uses_figure:
+        fail("%s: spec-held check %r cannot set `shortfall_uses_figure = True`" % (ctx.label, key))
     if ctx.attr.opt_out or ctx.attr.opt_out_follows:
         fail("%s: spec-held check %r cannot set `opt_out` or `opt_out_follows`" % (ctx.label, key))
     if ctx.attr.circuit_mode:
@@ -661,27 +695,27 @@ def _ledare_check_impl(ctx):
         PdkCheckInfo(
             basis = basis,
             circuit_mode = False,
-            figure = False,
             item_basis = {},
             key = key,
             kind = "spec_held",
             label = ctx.label,
-            layout = False,
             left_out = [],
             opt_out = False,
             opt_out_follows = "",
+            reads_layout = False,
+            reads_spec = True,
+            shortfall_uses_figure = False,
             source = source,
-            spec = True,
             spec_held = struct(
                 holds = ctx.attr.spec_held,
                 source = source,
                 ledger_key = ledger_key,
                 purposes = purposes,
             ),
+            title = title,
             tool = None,
             unfinished = False,
-            unimplemented = "",
-            words = words,
+            unimplemented_reason = "",
         ),
     ]
 
@@ -689,13 +723,14 @@ ledare_check = rule(
     implementation = _ledare_check_impl,
     doc = """Declares one entry in a PDK's list of checks, returning `PdkCheckInfo`.
 
-Each entry states its exceptions key (defaulting to the target's name), its
-title `words` for the sign-off table, its basis (`rule` or `guideline`, with
-optional per-item overrides in `item_basis`), its exceptions traits, any
-omission words (`left_out` / `left_out_guidelines`), and exactly one of:
+Each entry states its exceptions key (defaulting to the target's name, matching
+`[a-z][a-z0-9_]*`), its `title` for the sign-off table, its basis (`rule` or
+`guideline`, with optional per-item overrides in `item_basis`), its exceptions
+traits, any omission words (`left_out` / `left_out_guidelines`), and exactly
+one of:
 
 - `tool`: a `ledare_check_tool` target that answers this entry;
-- `unimplemented`: a reason explaining why nothing checks it yet;
+- `unimplemented_reason`: a reason explaining why nothing checks it yet;
 - `spec_held`: a `ledare.Holds` tag (`RESISTOR_SIZE` or `SUPPLY_WIRING`) for a
   guideline held by the block's spec, with no tool.
 """,
@@ -709,19 +744,11 @@ omission words (`left_out` / `left_out_guidelines`), and exactly one of:
             default = False,
             doc = "Whether this entry is answered in circuit-only mode (no-layout sweeps); requires `tool` with `circuit_mode = True`.",
         ),
-        "figure": attr.bool(
-            default = False,
-            doc = "Whether an accepted shortfall states `at_most`, a ratio to a PDK figure.",
-        ),
         "item_basis": attr.string_dict(
             doc = "Per-item basis overrides mapping item name to `rule` or `guideline`.",
         ),
         "key": attr.string(
-            doc = "Exceptions key for this check. Defaults to the target's name (`ctx.label.name`).",
-        ),
-        "layout": attr.bool(
-            default = True,
-            doc = "Whether this check reads a layout (so a block without a layout lists none of it).",
+            doc = "Exceptions key for this check (matching `[a-z][a-z0-9_]*`). Defaults to the target's name (`ctx.label.name`).",
         ),
         "ledger_key": attr.string(
             doc = "Manual ledger key for a `spec_held` guideline entry.",
@@ -739,12 +766,20 @@ omission words (`left_out` / `left_out_guidelines`), and exactly one of:
         "opt_out_follows": attr.string(
             doc = "Key of the check or pool opt-out whose `unchecked` entry opts out of this check too (requires `opt_out = True`).",
         ),
-        "source": attr.string(
-            doc = "Documentation citation for this entry (required for `spec_held`).",
+        "reads_layout": attr.bool(
+            default = True,
+            doc = "Whether this check reads a layout (so a block without a layout lists none of it).",
         ),
-        "spec": attr.bool(
+        "reads_spec": attr.bool(
             default = False,
             doc = "Whether this check reads the spec's reports.",
+        ),
+        "shortfall_uses_figure": attr.bool(
+            default = False,
+            doc = "Whether an accepted shortfall states `at_most`, a ratio to a PDK figure.",
+        ),
+        "source": attr.string(
+            doc = "Documentation citation for this entry (required for `spec_held`).",
         ),
         "spec_held": attr.string(
             values = [""] + SPEC_HELD_HOLDS,
@@ -756,6 +791,10 @@ omission words (`left_out` / `left_out_guidelines`), and exactly one of:
         "spec_held_stated_purposes": attr.string_dict(
             doc = "Manual-stated purpose attributions for a `spec_held` entry, mapping purpose name to short manual phrase (or empty string).",
         ),
+        "title": attr.string(
+            mandatory = True,
+            doc = "Human-readable title for this check in the sign-off table.",
+        ),
         "tool": attr.label(
             providers = [PdkCheckToolInfo],
             doc = "The `ledare_check_tool` target that answers this entry.",
@@ -764,36 +803,37 @@ omission words (`left_out` / `left_out_guidelines`), and exactly one of:
             default = False,
             doc = "Whether a listed shortfall of this check marks a block unfinished.",
         ),
-        "unimplemented": attr.string(
+        "unimplemented_reason": attr.string(
             doc = "Reason why this check matters on the PDK but has nothing checking it yet.",
-        ),
-        "words": attr.string(
-            mandatory = True,
-            doc = "Human-readable title for this check in the sign-off table.",
         ),
     },
 )
 
-def validate_pdk_checks_and_pools(ctx, checks, pools):
+def validate_pdk_checks_and_pools(ctx, checks, pools, estimates):
     """Validates a `ledare_pdk`'s `checks` and `pools` lists together.
 
     Enforces:
-    - no reserved or `_`-prefixed keys (defense in depth alongside `ledare_check`
-      and `ledare_pool`);
+    - no reserved, `_`-prefixed, or invalid-grammar keys (defense in depth
+      alongside `ledare_check` and `ledare_pool`);
     - no duplicate check keys;
     - no duplicate pool kinds or duplicate non-empty pool opt-out keys;
-    - a pool's opt-out key may appear as a check key only on the entry whose
+    - every estimate named by a pool is declared on the PDK (`estimates`);
+    - a pool's `opt_out_key` may appear as a check key only on an entry whose
       tool plans that pool;
-    - at most one check plans any given pool kind;
+    - at most one distinct tool plans any given pool kind (multiple entries
+      sharing the same configured tool share one run);
     - every pool kind read by any check's tool is declared in `pools`;
-    - every `opt_out_follows` names either a declared pool's `opt_out` key or an
-      implemented check with `opt_out = True` and no `opt_out_follows` of its own.
+    - every `opt_out_follows` names either a declared pool's `opt_out_key` or
+      an implemented check with `opt_out = True` and no `opt_out_follows` of
+      its own (no follow chains, no unimplemented targets).
 
     Args:
       ctx: Rule context of `ledare_pdk`.
       checks: List of `PdkCheckInfo` providers in declaration order.
       pools: List of `PdkPoolInfo` providers in declaration order.
+      estimates: Sorted list of estimate names declared on the PDK.
     """
+    declared_estimates = {est: True for est in estimates}
     pools_by_kind = {}
     pools_by_opt_out = {}
     for pool in pools:
@@ -805,16 +845,24 @@ def validate_pdk_checks_and_pools(ctx, checks, pools):
                 pool.label,
             ))
         pools_by_kind[pool.kind] = pool
-        if pool.opt_out:
-            _validate_check_key(ctx.label, "pool opt_out", pool.opt_out)
-            if pool.opt_out in pools_by_opt_out:
-                fail("%s: pools lists opt_out key %r more than once (%s and %s)" % (
+        if pool.opt_out_key:
+            _validate_check_key(ctx.label, "pool opt_out_key", pool.opt_out_key)
+            if pool.opt_out_key in pools_by_opt_out:
+                fail("%s: pools lists opt_out_key %r more than once (%s and %s)" % (
                     ctx.label,
-                    pool.opt_out,
-                    pools_by_opt_out[pool.opt_out].label,
+                    pool.opt_out_key,
+                    pools_by_opt_out[pool.opt_out_key].label,
                     pool.label,
                 ))
-            pools_by_opt_out[pool.opt_out] = pool
+            pools_by_opt_out[pool.opt_out_key] = pool
+        for est in pool.estimates:
+            if est not in declared_estimates:
+                fail("%s: pool %r (%s) names estimate %r, which this PDK does not declare" % (
+                    ctx.label,
+                    pool.kind,
+                    pool.label,
+                    est,
+                ))
 
     checks_by_key = {}
     planners_by_pool = {}
@@ -839,23 +887,27 @@ def validate_pdk_checks_and_pools(ctx, checks, pools):
                         pool_kind,
                     ))
             if check.tool.plans_pool:
-                if check.tool.plans_pool in planners_by_pool:
-                    fail("%s: pool %r is planned by more than one check (%r and %r)" % (
+                existing = planners_by_pool.get(check.tool.plans_pool)
+                if existing != None and existing.tool.label != check.tool.label:
+                    fail("%s: pool %r is planned by more than one tool (%s via check %r and %s via check %r)" % (
                         ctx.label,
                         check.tool.plans_pool,
-                        planners_by_pool[check.tool.plans_pool].key,
+                        existing.tool.label,
+                        existing.key,
+                        check.tool.label,
                         check.key,
                     ))
-                planners_by_pool[check.tool.plans_pool] = check
+                if existing == None:
+                    planners_by_pool[check.tool.plans_pool] = check
 
         if check.key in pools_by_opt_out:
             pool = pools_by_opt_out[check.key]
             if check.tool == None or check.tool.plans_pool != pool.kind:
-                fail("%s: check %r uses pool %r's opt-out key %r, which only the check that plans that pool may use" % (
+                fail("%s: check %r uses pool %r's opt_out_key %r, which only the check that plans that pool may use" % (
                     ctx.label,
                     check.key,
                     pool.kind,
-                    pool.opt_out,
+                    pool.opt_out_key,
                 ))
 
     valid_opt_out_targets = {key: True for key in pools_by_opt_out}
@@ -865,13 +917,22 @@ def validate_pdk_checks_and_pools(ctx, checks, pools):
 
     for check in checks:
         if check.opt_out_follows and check.opt_out_follows not in valid_opt_out_targets:
-            fail("%s: check %r sets `opt_out_follows = %r`, which is neither a declared pool's opt-out key nor an implemented check with `opt_out = True`" % (
+            fail("%s: check %r sets `opt_out_follows = %r`, which is neither a declared pool's opt_out_key nor an implemented check with `opt_out = True` and no `opt_out_follows`" % (
                 ctx.label,
                 check.key,
                 check.opt_out_follows,
             ))
 
-def write_pdk_list(ctx, pdk_name, checks, pools, estimates, list_proto):
+def _append_omissions(lines, indent, omissions):
+    for omission in omissions:
+        lines.append(indent + "left_out {")
+        lines.append(indent + "  what: " + _textproto_str(omission.what))
+        lines.append(indent + "  reason: " + _textproto_str(omission.reason))
+        if omission.guideline:
+            lines.append(indent + "  guideline: true")
+        lines.append(indent + "}")
+
+def write_pdk_list(ctx, pdk_name, checks, pools, estimates, invariant_left_out, list_proto):
     """Writes and compiles `<name>_list.binpb` (`ledare.PdkList`) for `ledare_pdk`.
 
     Args:
@@ -880,6 +941,7 @@ def write_pdk_list(ctx, pdk_name, checks, pools, estimates, list_proto):
       checks: List of `PdkCheckInfo` providers in declaration order.
       pools: List of `PdkPoolInfo` providers in declaration order.
       estimates: Sorted list of estimate names declared on the PDK.
+      invariant_left_out: Dict from Ledare invariant key to list of omission structs.
       list_proto: Target providing `ProtoInfo` for `//ledare/pdk:list_proto`.
 
     Returns:
@@ -890,13 +952,13 @@ def write_pdk_list(ctx, pdk_name, checks, pools, estimates, list_proto):
     for check in checks:
         lines.append("checks {")
         lines.append("  key: " + _textproto_str(check.key))
-        lines.append("  words: " + _textproto_str(check.words))
-        if check.figure:
-            lines.append("  figure: true")
-        if check.layout:
-            lines.append("  layout: true")
-        if check.spec:
-            lines.append("  spec: true")
+        lines.append("  title: " + _textproto_str(check.title))
+        if check.shortfall_uses_figure:
+            lines.append("  shortfall_uses_figure: true")
+        if check.reads_layout:
+            lines.append("  reads_layout: true")
+        if check.reads_spec:
+            lines.append("  reads_spec: true")
         if check.opt_out:
             lines.append("  opt_out: true")
         if check.opt_out_follows:
@@ -913,13 +975,7 @@ def write_pdk_list(ctx, pdk_name, checks, pools, estimates, list_proto):
             lines.append("  }")
         if check.source:
             lines.append("  source: " + _textproto_str(check.source))
-        for omission in check.left_out:
-            lines.append("  left_out {")
-            lines.append("    what: " + _textproto_str(omission.what))
-            lines.append("    reason: " + _textproto_str(omission.reason))
-            if omission.guideline:
-                lines.append("    guideline: true")
-            lines.append("  }")
+        _append_omissions(lines, "  ", check.left_out)
         if check.kind == "tool":
             tool = check.tool
             lines.append("  tool {")
@@ -934,7 +990,7 @@ def write_pdk_list(ctx, pdk_name, checks, pools, estimates, list_proto):
             lines.append("  }")
         elif check.kind == "unimplemented":
             lines.append("  unimplemented {")
-            lines.append("    reason: " + _textproto_str(check.unimplemented))
+            lines.append("    reason: " + _textproto_str(check.unimplemented_reason))
             lines.append("  }")
         elif check.kind == "spec_held":
             spec_held = check.spec_held
@@ -961,14 +1017,22 @@ def write_pdk_list(ctx, pdk_name, checks, pools, estimates, list_proto):
         lines.append("pools {")
         lines.append("  label: " + _textproto_str(_canonical_name(pool.label)))
         lines.append("  kind: " + _POOL_KIND_PROTO[pool.kind])
-        if pool.opt_out:
-            lines.append("  opt_out: " + _textproto_str(pool.opt_out))
+        if pool.opt_out_key:
+            lines.append("  opt_out_key: " + _textproto_str(pool.opt_out_key))
         for est in pool.estimates:
             lines.append("  estimates: " + _textproto_str(est))
         lines.append("}")
 
     for est in estimates:
         lines.append("estimates: " + _textproto_str(est))
+
+    for invariant_key, omissions in sorted(invariant_left_out.items()):
+        if not omissions:
+            continue
+        lines.append("invariant_left_out {")
+        lines.append("  key: " + _textproto_str(invariant_key))
+        _append_omissions(lines, "  ", omissions)
+        lines.append("}")
 
     txtpb = ctx.actions.declare_file(ctx.label.name + "_list.txtpb")
     ctx.actions.write(txtpb, "\n".join(lines) + "\n")

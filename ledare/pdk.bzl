@@ -21,6 +21,7 @@ load(
     _ledare_check = "ledare_check",
     _ledare_check_tool = "ledare_check_tool",
     _ledare_pool = "ledare_pool",
+    _parse_omissions = "parse_omissions",
     _validate_pdk_checks_and_pools = "validate_pdk_checks_and_pools",
     _write_pdk_list = "write_pdk_list",
 )
@@ -54,6 +55,7 @@ PdkInfo = provider(
         "guideline_checks": "Sorted list of check keys whose published basis is a guideline on this PDK.",
         "guideline_matching_rules": "Sorted list of matching rule names whose published basis is a guideline on this PDK.",
         "installed": "List of `struct(label = <str>, files = <depset of Files>)` for the PDK's installed tree and copies of its models, which `no_dependency_test` forbids from check programs.",
+        "invariant_left_out": "Dict from Ledare invariant key (such as `\"matching\"`) to list of `struct(what, reason, guideline)` omissions.",
         "label": "The canonical Label of the `ledare_pdk` target, by which a parent and its children are held to one PDK per name.",
         "layer_properties": "Depset of Files for KLayout layer properties (`.lyp` and root marker).",
         "layer_properties_file": "The PDK's KLayout layer properties (`.lyp`) File, or None.",
@@ -300,13 +302,22 @@ def _ledare_pdk_impl(ctx):
 
     checks = [target[_PdkCheckInfo] for target in ctx.attr.checks]
     pools = [target[_PdkPoolInfo] for target in ctx.attr.pools]
-    _validate_pdk_checks_and_pools(ctx, checks, pools)
+    _validate_pdk_checks_and_pools(ctx, checks, pools, estimates)
+    matching_omissions = _parse_omissions(
+        ctx.label,
+        "matching_left_out",
+        "matching_left_out_guidelines",
+        ctx.attr.matching_left_out,
+        ctx.attr.matching_left_out_guidelines,
+    )
+    invariant_left_out = {"matching": matching_omissions} if matching_omissions else {}
     pdk_list = _write_pdk_list(
         ctx,
         pdk_name,
         checks,
         pools,
         estimates,
+        invariant_left_out,
         ctx.attr._list_proto,
     )
 
@@ -368,6 +379,7 @@ def _ledare_pdk_impl(ctx):
             guideline_checks = guideline_checks,
             guideline_matching_rules = guideline_matching_rules,
             installed = installed,
+            invariant_left_out = invariant_left_out,
             label = ctx.label,
             layer_properties = depset(ctx.files.layer_properties),
             layer_properties_file = layer_properties_file,
@@ -441,6 +453,12 @@ PDK's files, models, answers, estimates and guideline basis through `PdkInfo`.
 file, which the manifest names, and the PDK's `PDK_ROOT` marker, which the GDS
 view still reads. A group of several `.lyp` files, such as a default and a debug
 palette, is refused; pass the default alone.""",
+        ),
+        "matching_left_out": attr.string_dict(
+            doc = "Rule-level omissions shown on Ledare's `matching` invariant line in the sign-off table, mapping subject (`what`) to rest of sentence (`reason`).",
+        ),
+        "matching_left_out_guidelines": attr.string_dict(
+            doc = "Guideline-level omissions shown on Ledare's `matching` invariant line in the sign-off table, mapping subject (`what`) to rest of sentence (`reason`).",
         ),
         "mismatch_models": attr.label(
             allow_single_file = True,

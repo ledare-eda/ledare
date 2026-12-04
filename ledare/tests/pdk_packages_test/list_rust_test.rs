@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Verifies that `ledare_pdk` compiles `checks` and `pools` into valid
-//! `ledare.PdkList` `.binpb` files whose fields, order, omissions, spec-held
-//! entries, and pool declarations round-trip cleanly into Rust.
+//! Verifies that `ledare_pdk` compiles `checks`, `pools`, and invariant
+//! omissions into valid `ledare.PdkList` `.binpb` files whose fields, order,
+//! omissions, spec-held entries, and pool declarations round-trip cleanly into
+//! Rust.
 
 use std::fs;
 
@@ -28,7 +29,13 @@ fn load_list(env_var: &str) -> PdkList {
 fn full_fixture_list_round_trips() {
     let list = load_list("FULL_LIST");
     assert_eq!(list.name, "gf180mcuD");
-    assert_eq!(list.estimates, vec!["estimated_hot_carriers".to_string()]);
+    assert_eq!(
+        list.estimates,
+        vec![
+            "estimated_electromigration_at_125c".to_string(),
+            "estimated_hot_carriers".to_string(),
+        ]
+    );
 
     // Declaration order is preserved for both checks and pools.
     let keys: Vec<&str> = list.checks.iter().map(|c| c.key.as_str()).collect();
@@ -49,10 +56,10 @@ fn full_fixture_list_round_trips() {
 
     // 1. DRC entry with left_out omissions and unfinished = true.
     let drc = &list.checks[0];
-    assert_eq!(drc.words, "DRC");
-    assert!(!drc.figure);
-    assert!(drc.layout);
-    assert!(!drc.spec);
+    assert_eq!(drc.title, "DRC");
+    assert!(!drc.shortfall_uses_figure);
+    assert!(drc.reads_layout);
+    assert!(!drc.reads_spec);
     assert!(!drc.opt_out);
     assert_eq!(drc.opt_out_follows, "");
     assert!(drc.unfinished);
@@ -87,7 +94,7 @@ fn full_fixture_list_round_trips() {
 
     // 2. Antenna shares the same DRC tool target.
     let antenna = &list.checks[1];
-    assert_eq!(antenna.words, "Antenna");
+    assert_eq!(antenna.title, "Antenna");
     assert!(antenna.unfinished);
     match antenna.kind.as_ref().expect("antenna kind") {
         CheckKind::Tool(tool) => {
@@ -105,7 +112,7 @@ fn full_fixture_list_round_trips() {
 
     // 3. Signoff layout check vs circuit-mode check with per-item basis override.
     let tap = &list.checks[2];
-    assert!(tap.figure);
+    assert!(tap.shortfall_uses_figure);
     assert!(tap.unfinished);
     assert!(!tap.circuit_mode);
 
@@ -133,9 +140,9 @@ fn full_fixture_list_round_trips() {
         other => panic!("expected tool for well_bias, got {other:?}"),
     }
 
-    // 4. Electromigration plans the electromigration pool and owns its opt-out key.
+    // 4. Electromigration plans the electromigration pool and owns its opt_out_key.
     let em = &list.checks[4];
-    assert!(em.figure);
+    assert!(em.shortfall_uses_figure);
     assert!(em.opt_out);
     assert_eq!(em.opt_out_follows, "");
     match em.kind.as_ref().expect("em kind") {
@@ -191,7 +198,7 @@ fn full_fixture_list_round_trips() {
 
     // 7. Unimplemented check with reason.
     let aging = &list.checks[7];
-    assert_eq!(aging.words, "Aging");
+    assert_eq!(aging.title, "Aging");
     assert!(!aging.unfinished);
     match aging.kind.as_ref().expect("aging kind") {
         CheckKind::Unimplemented(unimpl) => {
@@ -202,9 +209,9 @@ fn full_fixture_list_round_trips() {
 
     // 8. Spec-held guideline entry, with no tool.
     let spec_held = &list.checks[8];
-    assert_eq!(spec_held.words, "Resistor size for accuracy");
-    assert!(!spec_held.layout);
-    assert!(spec_held.spec);
+    assert_eq!(spec_held.title, "Resistor size for accuracy");
+    assert!(!spec_held.reads_layout);
+    assert!(spec_held.reads_spec);
     assert_eq!(
         spec_held.basis.as_known(),
         Some(CheckBasis::CHECK_BASIS_GUIDELINE)
@@ -246,7 +253,7 @@ fn full_fixture_list_round_trips() {
         list.pools[0].kind.as_known(),
         Some(PoolKind::POOL_KIND_ELECTROMIGRATION)
     );
-    assert_eq!(list.pools[0].opt_out, "electromigration");
+    assert_eq!(list.pools[0].opt_out_key, "electromigration");
     assert_eq!(
         list.pools[0].estimates,
         vec!["estimated_electromigration_at_125c".to_string()]
@@ -255,8 +262,32 @@ fn full_fixture_list_round_trips() {
         list.pools[1].kind.as_known(),
         Some(PoolKind::POOL_KIND_CHANNEL)
     );
-    assert_eq!(list.pools[1].opt_out, "");
+    assert_eq!(list.pools[1].opt_out_key, "");
     assert!(list.pools[1].estimates.is_empty());
+
+    // Invariant omissions (e.g. GF180MCU's MP.3-MP.12 notes on `matching`).
+    assert_eq!(list.invariant_left_out.len(), 1);
+    let matching = &list.invariant_left_out[0];
+    assert_eq!(matching.key, "matching");
+    assert_eq!(matching.left_out.len(), 3);
+    assert_eq!(matching.left_out[0].what, "Rule note");
+    assert_eq!(matching.left_out[0].reason, "is checked elsewhere");
+    assert!(!matching.left_out[0].guideline);
+    assert_eq!(
+        matching.left_out[1].what,
+        "MP.3, MP.4, MP.7, MP.8 and MP.10"
+    );
+    assert_eq!(
+        matching.left_out[1].reason,
+        "state no threshold: held to Ledare's own tolerances"
+    );
+    assert!(matching.left_out[1].guideline);
+    assert_eq!(matching.left_out[2].what, "MP.6");
+    assert_eq!(
+        matching.left_out[2].reason,
+        "states no threshold: held by same wiring"
+    );
+    assert!(matching.left_out[2].guideline);
 }
 
 #[test]
@@ -271,5 +302,28 @@ fn voltages_and_em_pool_without_em_check_round_trips() {
         list.pools[0].kind.as_known(),
         Some(PoolKind::POOL_KIND_ELECTROMIGRATION)
     );
-    assert_eq!(list.pools[0].opt_out, "electromigration");
+    assert_eq!(list.pools[0].opt_out_key, "electromigration");
+    assert!(list.invariant_left_out.is_empty());
+}
+
+#[test]
+fn shared_planner_tool_across_two_checks_round_trips() {
+    let list = load_list("SHARED_PLANNER_LIST");
+    let keys: Vec<&str> = list.checks.iter().map(|c| c.key.as_str()).collect();
+    assert_eq!(keys, vec!["electromigration", "em_companion"]);
+    for check in &list.checks {
+        match check.kind.as_ref().expect("check kind") {
+            CheckKind::Tool(tool) => {
+                assert_eq!(
+                    tool.label,
+                    "//ledare/tests/pdk_packages_test:fixture_em_tool"
+                );
+                assert_eq!(
+                    tool.plans_pool.as_known(),
+                    Some(PoolKind::POOL_KIND_ELECTROMIGRATION)
+                );
+            }
+            other => panic!("expected tool, got {other:?}"),
+        }
+    }
 }
