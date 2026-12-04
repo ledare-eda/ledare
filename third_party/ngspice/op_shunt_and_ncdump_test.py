@@ -30,9 +30,13 @@ klu_refactor_singleton.patch, each failing without its fix:
    leg under KLU, so the stamped right-hand side is never shown as a voltage).
 8. `.options gshunt=0.001` keeps stock first-direct-solve behavior (a 1 mA
    source into 1 kOhm reads 1 V on the first direct `op`).
-9. Any netlist node with no matrix entry in its row or in its column fails
-   under both SPARSE and KLU in either card order, naming the node; and every
-   no-DC circuit in the parity battery fails under both solvers.
+9. Every non-ground circuit equation (voltage or current, netlist-named or
+   device-internal, regardless of `#` or `#branch` in its name) with no matrix
+   entry in its row or in its column fails under both SPARSE and KLU in either
+   card order, naming the node; every no-DC circuit in the parity battery fails
+   under both solvers; re-setup after `altermod`, `mc_source`, and sourcing a
+   second circuit enforces the check cleanly; and healthy circuits with
+   device-internal nodes and pure-digital XSPICE circuits still simulate.
 """
 
 from __future__ import annotations
@@ -294,7 +298,99 @@ _NO_DC_BATTERY: dict[str, tuple[str, str | None]] = {
     "vsrc_isrc_loop": (_HEALTHY_LEG + "V2 a b 1\nI1 b a 1m\n", None),
     "inductor_vsrc_short": (_HEALTHY_LEG + "V2 a 0 1\nL1 a 0 1m\n", None),
     "dangling_isrc_only": ("I1 0 n 1m\n", "n"),
+    "dangling_hash_name": (_HEALTHY_LEG + "I1 0 bad#foo 1m\n", "bad#foo"),
+    "dangling_branch_name": (_HEALTHY_LEG + "I1 0 x#branch 1m\n", "x#branch"),
+    "b3soifd_entryless_body": (
+        "Vd d 0 1\nVg g 0 1\nM1 d g 0 0 0 nmod w=1u l=0.18u\n"
+        ".model nmod nmos level=55 rbody=1\n",
+        "m1#Body",
+    ),
 }
+
+_VBIC_ALTERMOD_RESETUP_DECK = """* entry-less node check across altermod re-setup (fail -> pass -> fail)
+{solver}
+Vc c 0 1
+Vb b 0 0.7
+Q1 c b 0 0 dt qmod
+.model qmod npn level=4 rth=0 rc=10 rb=10 re=1
+.control
+set numdgt=12
+optran 1 1 1 0 0 0
+op
+echo op1=$sim_status > ./op1.txt
+altermod @qmod[rth]=100
+op
+echo op2=$sim_status > ./op2.txt
+print v(dt) i(vc) > ./op2_vals.txt
+altermod @qmod[rth]=0
+op
+echo op3=$sim_status > ./op3.txt
+.endc
+.end
+"""
+
+_HASH_NAME_RESETUP_DECK = """* entry-less user `#` node stays rejected after alter & mc_source; second circuit passes
+{solver}
+.param ival=1m
+V1 ok 0 1
+R1 ok 0 1k
+I1 0 bad#foo {{ival}}
+.control
+optran 1 1 1 0 0 0
+op
+echo first=$sim_status > ./first.txt
+alter @i1[dc]=2m
+op
+echo altered=$sim_status > ./altered.txt
+mc_source
+op
+echo reload=$sim_status > ./reload.txt
+source second.cir
+op
+echo second=$sim_status > ./second.txt
+print v(ok) > ./ok.txt
+.endc
+.end
+"""
+
+_INTERNAL_NODES_HEALTHY_DECK = """* healthy circuits with device-internal voltage and current nodes
+{solver}
+Vd d 0 1
+Vg g 0 1
+M1 d g 0 0 nmod w=1u l=0.18u rgateMod=3 rbodyMod=1 trnqsMod=1
+.model nmod nmos level=54 version=4.8.2 rsh=10 rshg=10 rbpb=50 rbpd=50 rbps=50 rbdb=50 rbsb=50
+Vdv dm 0 2
+Vgv gm 0 5
+M2 dm gm 0 tj tc irf thermal
+Rthk tc 0 0.05
+.model irf vdmos nchan vto=4 kp=5.9 rd=61m rs=18m rg=3 rthjc=0.02 cthj=1m rthca=1000
+V1 uin 0 1
+U1 uin 0 uout umod l=10u n=3
+R1 uout 0 1k
+.model umod urc k=1.5 fmax=1g rperl=1k cperl=1p
+.control
+set numdgt=12
+optran 1 1 1 0 0 0
+op
+echo status=$sim_status > ./status.txt
+print i(vd) v(tj) v(tc) v(uout) > ./vals.txt
+.endc
+.end
+"""
+
+_PURE_DIGITAL_XSPICE_DECK = """* pure-digital XSPICE circuit has no non-ground analog equations
+{solver}
+a1 d_in d_out inv1
+.model inv1 d_inverter
+a2 [d_in] src1
+.model src1 d_source(input_file="/dev/null")
+.control
+optran 1 1 1 0 0 0
+op
+echo status=$sim_status > ./status.txt
+.endc
+.end
+"""
 
 
 def _run_ngspice(
@@ -602,6 +698,75 @@ class OpShuntAndNcdumpTest(unittest.TestCase):
                             f"Error: circuit node {entryless_node} has no matrix entry",
                             ran.stderr,
                         )
+
+    def test_entryless_node_check_across_resetup_and_internal_nodes(self) -> None:
+        vbic_results: dict[str, dict[str, float]] = {}
+        internal_results: dict[str, dict[str, float]] = {}
+        for solver_name, solver_line in (("sparse", ""), ("klu", ".options klu")):
+            with self.subTest(case="vbic_altermod_resetup", solver=solver_name):
+                ran, outputs = _run_ngspice(
+                    _VBIC_ALTERMOD_RESETUP_DECK.format(solver=solver_line)
+                )
+                self.assertEqual(outputs["op1.txt"].strip(), "op1=1", ran.stderr)
+                self.assertEqual(outputs["op2.txt"].strip(), "op2=0", ran.stderr)
+                self.assertEqual(outputs["op3.txt"].strip(), "op3=1", ran.stderr)
+                self.assertEqual(
+                    ran.stderr.count(
+                        "Error: circuit node dt has no matrix entry in its row or column."
+                    ),
+                    2,
+                    ran.stderr,
+                )
+                vbic_results[solver_name] = _printed_values(outputs["op2_vals.txt"])
+
+            with self.subTest(
+                case="alter_mc_source_and_second_circuit", solver=solver_name
+            ):
+                second_circuit = f"* unrelated healthy circuit\n{solver_line}\nV1 ok 0 1\nR1 ok 0 1k\n.end\n"
+                ran, outputs = _run_ngspice(
+                    _HASH_NAME_RESETUP_DECK.format(solver=solver_line),
+                    extra_files={"second.cir": second_circuit},
+                )
+                self.assertEqual(outputs["first.txt"].strip(), "first=1", ran.stderr)
+                self.assertEqual(
+                    outputs["altered.txt"].strip(), "altered=1", ran.stderr
+                )
+                self.assertEqual(outputs["reload.txt"].strip(), "reload=1", ran.stderr)
+                self.assertEqual(outputs["second.txt"].strip(), "second=0", ran.stderr)
+                self.assertEqual(
+                    ran.stderr.count(
+                        "Error: circuit node bad#foo has no matrix entry in its row or column."
+                    ),
+                    3,
+                    ran.stderr,
+                )
+                self.assertAlmostEqual(
+                    _printed_values(outputs["ok.txt"])["v(ok)"], 1.0, places=10
+                )
+
+            with self.subTest(case="healthy_internal_nodes", solver=solver_name):
+                ran, outputs = _run_ngspice(
+                    _INTERNAL_NODES_HEALTHY_DECK.format(solver=solver_line)
+                )
+                self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+                self.assertEqual(outputs["status.txt"].strip(), "status=0", ran.stderr)
+                internal_results[solver_name] = _printed_values(outputs["vals.txt"])
+
+            with self.subTest(case="pure_digital_xspice", solver=solver_name):
+                ran, outputs = _run_ngspice(
+                    _PURE_DIGITAL_XSPICE_DECK.format(solver=solver_line)
+                )
+                self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+                self.assertEqual(outputs["status.txt"].strip(), "status=0", ran.stderr)
+
+        for key in ("v(dt)", "i(vc)"):
+            self.assertAlmostEqual(
+                vbic_results["sparse"][key], vbic_results["klu"][key], places=10
+            )
+        for key in ("i(vd)", "v(tj)", "v(tc)", "v(uout)"):
+            self.assertAlmostEqual(
+                internal_results["sparse"][key], internal_results["klu"][key], places=10
+            )
 
 
 if __name__ == "__main__":

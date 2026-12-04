@@ -928,24 +928,31 @@ fire.
 
 `op_shunt_and_ncdump.patch` also: (a) checks after `DEVsetup` and `rshunt`
 allocation in `src/spicelib/analysis/cktsetup.c` (before `SMPconvertCOOtoCSC`)
-that every non-ground, non-device-internal node (names without `#`, plus
-`#branch` current equations; device-internal `#` nodes are exempted) has at
-least one allocated matrix entry in both its row and its column under both KLU
-and SPARSE, failing with `E_SINGULAR` and an `Error:` naming each missing node
-before any solve or KLU node collapsing; (b) makes `NIconvTest` reject
-`!isfinite(new) || !isfinite(old)`; (c) fixes `gillespie_src` to restore
-`CKTgmin` to `gminstart` and `CKTdiagGmin` to `CKTgshunt`; (d) snapshots
-`CKTrhs` and `CKTrhsOld` in `CKTop` only when the first direct `NIiter` hits its
-iteration limit (`converged == E_ITERLIM`, so both arrays hold valid `SMPsolve`
-iterates rather than a stamped right-hand side left by a load or factorisation
-failure), printing `Direct Solve Node Voltages` via `CKTncDumpDirect` on total
-operating-point failure (in `CKTncDump`'s column order, starring non-finite
-entries in both tables); and (e) calls `CKTncDump` on operating-point failure in
-`dctrcurv.c` to match `dcop.c`, `dctran.c`, `acan.c` and `noisean.c`.
-`third_party/ngspice/klu_refactor_singleton.patch` (kept separate under
-`LGPL-2.1-or-later` for `src/maths/KLU`, citing `University of Florida`,
-`Tim Davis`, and SuiteSparse 3.7.0 `KLU/README.txt`) adds the missing
-`IS_ZERO (s)` checks to both singleton branches of `KLU_refactor`.
+that every non-ground equation in `ckt->CKTnodes` — voltage or current,
+netlist-named or device-internal, with no name-based or origin-based exemption —
+has at least one allocated matrix entry in both its row and its column under
+both KLU and SPARSE, failing with `E_SINGULAR` and an `Error:` naming each
+missing node before any solve or KLU node collapsing (exempting `#` names can be
+bypassed by user nodes such as `bad#foo`; no built-in device in this build
+produces a legitimately entry-less internal node — VBIC's `dt` in
+`examples/vbic/self-heat.sp` is an explicit 5th netlist terminal, and the only
+built-in `CKTmkVolt` node that can end up entry-less, `BSIM3SOI-FD`'s `m1#Body`,
+is an upstream missing-`B3SOIFDBbPtr` bug — and exempting any entry-less
+internal node still triggers KLU's `NodeCollapsing` bug and corrupts healthy
+nodes); (b) makes `NIconvTest` reject `!isfinite(new) || !isfinite(old)`; (c)
+fixes `gillespie_src` to restore `CKTgmin` to `gminstart` and `CKTdiagGmin` to
+`CKTgshunt`; (d) snapshots `CKTrhs` and `CKTrhsOld` in `CKTop` only when the
+first direct `NIiter` hits its iteration limit (`converged == E_ITERLIM`, so
+both arrays hold valid `SMPsolve` iterates rather than a stamped right-hand side
+left by a load or factorisation failure), printing `Direct Solve Node Voltages`
+via `CKTncDumpDirect` on total operating-point failure (in `CKTncDump`'s column
+order, starring non-finite entries in both tables); and (e) calls `CKTncDump` on
+operating-point failure in `dctrcurv.c` to match `dcop.c`, `dctran.c`, `acan.c`
+and `noisean.c`. `third_party/ngspice/klu_refactor_singleton.patch` (kept
+separate under `LGPL-2.1-or-later` for `src/maths/KLU`, citing
+`University of Florida`, `Tim Davis`, and SuiteSparse 3.7.0 `KLU/README.txt`)
+adds the missing `IS_ZERO (s)` checks to both singleton branches of
+`KLU_refactor`.
 
 In `ledare/sim/solver`, on operating-point failures only (never on unrelated
 errors such as an unknown command after a recovered singular-matrix warning),

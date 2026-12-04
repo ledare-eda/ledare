@@ -22,14 +22,14 @@ Fixes operating-point soundness and failure diagnostics in ngspice 47:
      with a clear Error: line on stderr without mutating stepping settings, and
      continues to accept step size 0 (such as compiled decks' optran 1 1 1 0 0 0).
 
-2. Rejects any circuit node that has no matrix entry in its row or in its
-   column after setup (src/spicelib/analysis/cktsetup.c): checks all allocated
-   matrix entries for both KLU (KLUmatrixLinkedListCOO before COO-to-CSC
-   compaction) and SPARSE (FirstInCol via IntToExt maps) against all non-ground,
-   non-device-internal nodes (names without '#', plus '#branch' current
-   equations). Fails with an Error: line naming each missing node and returns
-   E_SINGULAR before any solve or KLU node collapsing can corrupt healthy nodes
-   or silently ignore the node.
+2. Rejects any non-ground circuit equation that has no matrix entry in its row
+   or in its column after setup (src/spicelib/analysis/cktsetup.c): checks all
+   allocated matrix entries for both KLU (KLUmatrixLinkedListCOO before
+   COO-to-CSC compaction) and SPARSE (FirstInCol via IntToExt maps) against
+   every non-ground node in CKTnodes (voltage or current, netlist-named or
+   device-internal, with no name-based or origin-based exemption). Fails with an
+   Error: line naming each missing node and returns E_SINGULAR before any solve
+   or KLU node collapsing can corrupt healthy nodes or silently ignore the node.
 
 3. Rejects any non-finite solution entry in src/maths/ni/niconv.c: NIconvTest
    previously checked only isnan(new), allowing +/-inf to pass because
@@ -316,7 +316,7 @@ diff --git a/src/spicelib/analysis/cktsetup.c b/src/spicelib/analysis/cktsetup.c
  #ifdef KLU
      if (ckt->CKTmatrix->CKTkluMODE)
      {
-@@ -256,3 +262,128 @@
+@@ -256,3 +262,125 @@
  
      return OK;
  }
@@ -339,7 +339,7 @@ diff --git a/src/spicelib/analysis/cktsetup.c b/src/spicelib/analysis/cktsetup.c
 +    if (!matrix || !ckt->CKTnodes)
 +        return OK;
 +
-+    for (node = ckt->CKTnodes->next; node; node = node->next) {
++    for (node = ckt->CKTnodes; node; node = node->next) {
 +        if (node->number > max_node)
 +            max_node = node->number;
 +    }
@@ -391,12 +391,9 @@ diff --git a/src/spicelib/analysis/cktsetup.c b/src/spicelib/analysis/cktsetup.c
 +        }
 +    }
 +
-+    for (node = ckt->CKTnodes->next; node; node = node->next) {
++    for (node = ckt->CKTnodes; node; node = node->next) {
 +        int n = node->number;
-+        if (n <= 0 || n > max_node || !node->name)
-+            continue;
-+        /* Exempt device-internal nodes (names with '#' other than '#branch'). */
-+        if (strchr(node->name, '#') && !strstr(node->name, "#branch"))
++        if (n <= 0 || n > max_node)
 +            continue;
 +        if (!has_row[n] || !has_col[n]) {
 +            if (reported < 10) {
@@ -409,7 +406,7 @@ diff --git a/src/spicelib/analysis/cktsetup.c b/src/spicelib/analysis/cktsetup.c
 +                    which = "column";
 +                fprintf(stderr,
 +                        "Error: circuit node %s has no matrix entry in its %s.\n",
-+                        node->name, which);
++                        node->name ? node->name : "<unnamed>", which);
 +                reported++;
 +            }
 +            missing++;

@@ -124,21 +124,29 @@ operating-point soundness and diagnostic issues in ngspice 47:
   keeps step size `0` (such as compiled decks' `optran 1 1 1 0 0 0`) valid with
   stock output (`Note: Optran is deselected.`).
 - **Entry-less circuit node check (`src/spicelib/analysis/cktsetup.c`)**: in
-  stock ngspice, a netlist node with no matrix entry (such as a node driven only
-  by an independent current source, `I1 0 n 1m`, or two current sources in
-  series) is silently omitted by SPARSE (`TRANSLATE=YES`) and triggers KLU's
-  `NodeCollapsing` compaction in `src/maths/KLU/klusmp.c` (added upstream in
-  `b08eb2266` for VBIC's `Rth = 0` thermal terminal `dt` in
-  `examples/vbic/self-heat-Rth_0.sp`), whose 0-based/1-based indexing bug on
-  `KLUmatrixNodeCollapsingNewToOld` shifts the solution mapping and corrupts
-  healthy nodes when an empty node precedes another node. After `DEVsetup` and
-  `rshunt` allocation and before `SMPconvertCOOtoCSC`, `CKTsetup` now walks all
-  allocated matrix entries (KLU's `KLUmatrixLinkedListCOO` and SPARSE's
-  `FirstInCol` via `IntToExtRowMap`/`IntToExtColMap`) and fails with
-  `E_SINGULAR` and an `Error:` naming each node missing a row or column entry.
-  Device-internal nodes whose names contain `#` other than `#branch` (created by
-  models via `CKTmkVolt`/`CKTmkCur`) are exempted; all netlist-named nodes and
-  `#branch` current equations are checked.
+  stock ngspice, any non-ground equation with no matrix entry (such as a node
+  driven only by an independent current source, `I1 0 n 1m`, or two current
+  sources in series) is silently omitted by SPARSE (`TRANSLATE=YES`) and
+  triggers KLU's `NodeCollapsing` compaction in `src/maths/KLU/klusmp.c` (added
+  upstream in `b08eb2266` for VBIC's 5th netlist terminal `dt` in
+  `examples/vbic/self-heat.sp` when `RTH = 0`), whose 0-based/1-based indexing
+  bug on `KLUmatrixNodeCollapsingNewToOld` shifts the solution mapping and
+  corrupts healthy nodes when an empty node precedes another node. After
+  `DEVsetup` and `rshunt` allocation and before `SMPconvertCOOtoCSC`, `CKTsetup`
+  now walks all allocated matrix entries (KLU's `KLUmatrixLinkedListCOO` and
+  SPARSE's `FirstInCol` via `IntToExtRowMap`/`IntToExtColMap`) and fails with
+  `E_SINGULAR` and an `Error:` naming each missing node. Every non-ground
+  equation in `ckt->CKTnodes` is checked — voltage or current, netlist-named or
+  device-internal, with no name-based or origin-based exemption: a `#` name
+  exemption can be bypassed by user node names such as `bad#foo`, no built-in
+  device in this build produces a legitimately entry-less internal node (VBIC's
+  `dt` is a netlist terminal, and the only built-in `CKTmkVolt` node that can
+  lack entries is `BSIM3SOI-FD`'s `m1#Body` when `rbody > 0` with `e = 0` and
+  `b = 0`, an upstream missing-`B3SOIFDBbPtr` bug that fails as singular
+  whenever `e != 0` or `b != 0`), and exempting any entry-less internal node
+  still triggers KLU's `NodeCollapsing` bug and corrupts healthy circuit nodes.
+  Pure-digital XSPICE circuits store event nodes outside `ckt->CKTnodes`, so
+  they have no non-ground analog equations and pass untouched.
 - **Non-finite iterate rejection (`src/maths/ni/niconv.c`)**: `NIconvTest`
   previously checked only `isnan(new)`, letting `±inf` pass because
   `fabs(inf - old) > inf` is false. It now rejects
