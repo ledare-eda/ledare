@@ -1156,26 +1156,33 @@ block's control logic, 466 MOSFETs through 1,864 sources at 15 conditions on
 gf180mcuD, was left up to 59 nA at a net whose largest current was 6.6 µA then,
 at 10 of the conditions more than the electromigration check's balance takes
 (`KCL_TOLERANCE` of the currents' sizes, and 1 pA), which failed its test with
-every wire within its limits; its voltages were up to 0.16 mV from SPARSE's and
-a terminal's current 48 nA of 2.3 µA; and at a step of 10 ps ngspice aborted one
-condition's transient, its timestep too small. On SPARSE the same decks leave
-under 2e-17 A at each of the 202 such nets at every condition, take the same
-time, 4 to 5 s each, and solve their operating points without the gmin stepping
-that 12 of the 15 took on KLU (2026-12-04, ngspice 47). The defect shows in
-metered decks alone: the same block's spec's transient before layout, of 41,927
-points, is SPARSE's within 7e-14 V on KLU in the same 18 s, and the Miller OTA's
-extracted transient on sky130A within 8e-10 V. A metered testbench holds no
-extraction's wiring, where SPARSE takes twice KLU's time or more (below): the
-pools meter the block's schematic's devices in its activity's testbench. Nothing
-enforces that, as `metered` copies the testbench's other instances as they are,
-so a pool that came to meter an extracted netlist would pay SPARSE's time on it.
-ngspice gives KLU its `pivrel`, 1e-3, as its pivot tolerance (klusmp.c's
-`SMPreorder`), by which KLU keeps a diagonal entry as its pivot where it is a
-thousandth of its column's largest, and it factors again on that order through
-the transient (`klu_refactor`, which chooses no pivot); beside a terminal's
-node's own conductance its column holds the source's 1. With `pivrel` at 0.1 or
-at 1 KLU left under 2e-14 A and under 2e-17 A at those nets, so the pivots that
-the tolerance admits are what leaves the currents.
+every wire within its limits. At the worst condition and time of that net, where
+the two solvers' stored times are within 2e-15 s of each other, its voltage was
+0.16 mV from SPARSE's and a terminal's current 48 nA of 2.3 µA. KLU's transients
+took other steps than SPARSE's at every condition, so over the conditions the
+two are compared at the times that both store to the bit, a third to a half of
+each transient's: there they differ by up to 62 µV and 9.4 nA at the 12
+conditions where both take as many steps, and by up to 2.5 mV and 82 µA at the 3
+where KLU takes more. At a step of 10 ps ngspice aborted one condition's
+transient on KLU, its timestep too small. On SPARSE the same decks leave under
+2e-17 A at each of the 202 such nets at every condition, take the same time, 4
+to 5 s each, and solve their operating points without the gmin stepping that 12
+of the 15 took on KLU (2026-12-04, ngspice 47). Neither of the two ordinary
+transients that were compared shows the defect: the same block's spec's
+transient before layout, of 41,927 points, is SPARSE's within 7e-14 V on KLU in
+the same 18 s, and the Miller OTA's extracted transient on sky130A within 8e-10
+V. A metered testbench holds no extraction's wiring, where SPARSE takes twice
+KLU's time or more (below): the pools meter the block's schematic's devices in
+its activity's testbench. Nothing enforces that, as `metered` copies the
+testbench's other instances as they are, so a pool that came to meter an
+extracted netlist would pay SPARSE's time on it. ngspice gives KLU its `pivrel`,
+1e-3, as its pivot tolerance (klusmp.c's `SMPreorder`), by which KLU keeps a
+diagonal entry as its pivot where it is a thousandth of its column's largest,
+and it factors again on that order through the transient (`klu_refactor`, which
+chooses no pivot); beside a terminal's node's own conductance its column holds
+the source's 1. With `pivrel` at 0.1 or at 1 KLU left under 2e-14 A and under
+2e-17 A at those nets, so the pivots that the tolerance admits are what leaves
+the currents.
 
 A planner's test simulates an activity's transient as planned, of a shift
 register of 10 flip-flops, 200 MOSFETs, and holds each net inside it to 1e-14 A
