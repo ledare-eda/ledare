@@ -14,7 +14,7 @@ rather than doing it. In Rust crates, `#[cfg(test)]` items and modules
 (including out-of-line `#[cfg(test)] mod ...;`) are skipped.
 
     pdk_names --descriptor=<pdk>.binpb ... --out=<file> [--rust-root=<rs>]
-        [--cmd=<attr>:<text>] ... [<source> ...]
+        [--rust-data=<file>] ... [--cmd=<attr>:<text>] ... [<source> ...]
 
 writes `--out` where no source or command names one, and else prints each
 place.
@@ -66,6 +66,8 @@ _JS_REGEX_PRECEDING_KEYWORDS = frozenset(
         "yield",
     }
 )
+
+_JS_CONDITION_KEYWORDS = frozenset({"for", "if", "while", "with"})
 
 _RUST_LINE_CONTINUATION_RE = re.compile(r"\\\n[ \t]*")
 
@@ -229,6 +231,14 @@ class _RustToken:
     text: str
     line: int
     raw: str = ""
+
+
+def _is_punct(tok: _RustToken, ch: str) -> bool:
+    return tok.kind == "PUNCT" and tok.text == ch
+
+
+def _is_punct_in(tok: _RustToken, chars: tuple[str, ...]) -> bool:
+    return tok.kind == "PUNCT" and tok.text in chars
 
 
 def _lex_rust_quoted(source: str, start: int, line: int) -> tuple[str, str, int, int]:
@@ -419,13 +429,14 @@ def _find_matching(tokens: Sequence[_RustToken], open_idx: int, end: int) -> int
     depth = 1
     i = open_idx + 1
     while i < end:
-        text = tokens[i].text
-        if text == opener:
-            depth += 1
-        elif text == closer:
-            depth -= 1
-            if depth == 0:
-                return i
+        tok = tokens[i]
+        if tok.kind == "PUNCT":
+            if tok.text == opener:
+                depth += 1
+            elif tok.text == closer:
+                depth -= 1
+                if depth == 0:
+                    return i
         i += 1
     return end - 1
 
@@ -435,13 +446,13 @@ def _split_top_level_commas(tokens: Sequence[_RustToken]) -> list[list[_RustToke
     current: list[_RustToken] = []
     depth = 0
     for tok in tokens:
-        if tok.text in ("(", "[", "{"):
+        if _is_punct_in(tok, ("(", "[", "{")):
             depth += 1
             current.append(tok)
-        elif tok.text in (")", "]", "}"):
+        elif _is_punct_in(tok, (")", "]", "}")):
             depth -= 1
             current.append(tok)
-        elif tok.text == "," and depth == 0:
+        elif _is_punct(tok, ",") and depth == 0:
             if current:
                 parts.append(current)
                 current = []
@@ -452,20 +463,42 @@ def _split_top_level_commas(tokens: Sequence[_RustToken]) -> list[list[_RustToke
     return parts
 
 
-def _is_cfg_test_expr(tokens: Sequence[_RustToken]) -> bool:
+def _eval_cfg_in_prod(tokens: Sequence[_RustToken]) -> bool | None:
+    """Evaluate a Rust `cfg(...)` predicate in production (`test = False`) using
+    three-valued Kleene logic (`False` means impossible outside `cfg(test)`,
+    `True` means unconditionally enabled outside `cfg(test)`, `None` unknown)."""
     if len(tokens) == 1 and tokens[0].kind == "IDENT" and tokens[0].text == "test":
-        return True
+        return False
     if (
         len(tokens) >= 3
         and tokens[0].kind == "IDENT"
-        and tokens[0].text == "all"
-        and tokens[1].text == "("
-        and tokens[-1].text == ")"
+        and _is_punct(tokens[1], "(")
+        and _is_punct(tokens[-1], ")")
     ):
-        return any(
-            _is_cfg_test_expr(part) for part in _split_top_level_commas(tokens[2:-1])
-        )
-    return False
+        op = tokens[0].text
+        args = _split_top_level_commas(tokens[2:-1])
+        if op == "not" and len(args) == 1:
+            inner = _eval_cfg_in_prod(args[0])
+            return None if inner is None else not inner
+        if op == "all":
+            vals = [_eval_cfg_in_prod(part) for part in args]
+            if any(v is False for v in vals):
+                return False
+            if all(v is True for v in vals):
+                return True
+            return None
+        if op == "any":
+            vals = [_eval_cfg_in_prod(part) for part in args]
+            if any(v is True for v in vals):
+                return True
+            if all(v is False for v in vals):
+                return False
+            return None
+    return None
+
+
+def _is_cfg_test_expr(tokens: Sequence[_RustToken]) -> bool:
+    return _eval_cfg_in_prod(tokens) is False
 
 
 def _is_cfg_test_attr(attr_tokens: Sequence[_RustToken]) -> bool:
@@ -473,8 +506,8 @@ def _is_cfg_test_attr(attr_tokens: Sequence[_RustToken]) -> bool:
         len(attr_tokens) >= 3
         and attr_tokens[0].kind == "IDENT"
         and attr_tokens[0].text == "cfg"
-        and attr_tokens[1].text == "("
-        and attr_tokens[-1].text == ")"
+        and _is_punct(attr_tokens[1], "(")
+        and _is_punct(attr_tokens[-1], ")")
     ):
         return _is_cfg_test_expr(attr_tokens[2:-1])
     return False
@@ -485,29 +518,81 @@ def _is_doc_attr(attr_tokens: Sequence[_RustToken]) -> bool:
         len(attr_tokens) >= 3
         and attr_tokens[0].kind == "IDENT"
         and attr_tokens[0].text == "doc"
-        and attr_tokens[1].text == "="
+        and _is_punct(attr_tokens[1], "=")
     )
 
 
-def _extract_path_attr(attrs: Sequence[Sequence[_RustToken]]) -> str | None:
+def _is_cfg_test_cfg_attr(attr_tokens: Sequence[_RustToken]) -> bool:
+    """Whether `attr_tokens` is `cfg_attr(COND, ...)` whose `COND` is test-only."""
+    if (
+        len(attr_tokens) >= 3
+        and attr_tokens[0].kind == "IDENT"
+        and attr_tokens[0].text == "cfg_attr"
+        and _is_punct(attr_tokens[1], "(")
+        and _is_punct(attr_tokens[-1], ")")
+    ):
+        parts = _split_top_level_commas(attr_tokens[2:-1])
+        return bool(parts) and _is_cfg_test_expr(parts[0])
+    return False
+
+
+def _collect_cfg_attr_paths(attr_tokens: Sequence[_RustToken], out: list[str]) -> None:
+    """Recursively collect `path = "..."` targets inside non-test-only `cfg_attr`."""
+    if (
+        len(attr_tokens) == 3
+        and attr_tokens[0].kind == "IDENT"
+        and attr_tokens[0].text == "path"
+        and _is_punct(attr_tokens[1], "=")
+        and attr_tokens[2].kind == "STRING"
+    ):
+        out.append(attr_tokens[2].text)
+        return
+    if (
+        len(attr_tokens) >= 3
+        and attr_tokens[0].kind == "IDENT"
+        and attr_tokens[0].text == "cfg_attr"
+        and _is_punct(attr_tokens[1], "(")
+        and _is_punct(attr_tokens[-1], ")")
+    ):
+        parts = _split_top_level_commas(attr_tokens[2:-1])
+        if len(parts) < 2 or _is_cfg_test_expr(parts[0]):
+            return
+        for sub_attr in parts[1:]:
+            _collect_cfg_attr_paths(sub_attr, out)
+
+
+def _extract_path_attrs(
+    attrs: Sequence[Sequence[_RustToken]],
+) -> tuple[str | None, list[str]]:
+    """Return `(unconditional_path, cfg_attr_paths)` from an outer attribute group."""
+    unconditional: str | None = None
+    conditional: list[str] = []
     for attr in attrs:
         if (
             len(attr) == 3
             and attr[0].kind == "IDENT"
             and attr[0].text == "path"
-            and attr[1].text == "="
+            and _is_punct(attr[1], "=")
             and attr[2].kind == "STRING"
         ):
-            return attr[2].text
-    return None
+            unconditional = attr[2].text
+        elif (
+            len(attr) >= 3
+            and attr[0].kind == "IDENT"
+            and attr[0].text == "cfg_attr"
+            and _is_punct(attr[1], "(")
+            and _is_punct(attr[-1], ")")
+        ):
+            _collect_cfg_attr_paths(attr, conditional)
+    return unconditional, conditional
 
 
 def _skip_until_semicolon(tokens: Sequence[_RustToken], i: int, end: int) -> int:
     while i < end:
-        text = tokens[i].text
-        if text == ";":
+        tok = tokens[i]
+        if _is_punct(tok, ";"):
             return i + 1
-        if text in ("{", "(", "["):
+        if _is_punct_in(tok, ("{", "(", "[")):
             i = _find_matching(tokens, i, end) + 1
             continue
         i += 1
@@ -518,7 +603,7 @@ def _skip_rust_item(tokens: Sequence[_RustToken], i: int, end: int) -> int:
     j = i
     if j < end and tokens[j].kind == "IDENT" and tokens[j].text == "pub":
         j += 1
-        if j < end and tokens[j].text == "(":
+        if j < end and _is_punct(tokens[j], "("):
             j = _find_matching(tokens, j, end) + 1
     while j < end and tokens[j].kind == "IDENT":
         word = tokens[j].text
@@ -542,7 +627,7 @@ def _skip_rust_item(tokens: Sequence[_RustToken], i: int, end: int) -> int:
             j += 1
             if j < end and tokens[j].kind == "STRING":
                 j += 1
-            if j < end and tokens[j].text == "{":
+            if j < end and _is_punct(tokens[j], "{"):
                 return _find_matching(tokens, j, end) + 1
             if j < end and tokens[j].kind == "IDENT" and tokens[j].text == "crate":
                 break
@@ -574,12 +659,12 @@ def _skip_rust_item(tokens: Sequence[_RustToken], i: int, end: int) -> int:
     ):
         k = j + 1
         while k < end:
-            text = tokens[k].text
-            if text == ";":
+            tok = tokens[k]
+            if _is_punct(tok, ";"):
                 return k + 1
-            if text == "{":
+            if _is_punct(tok, "{"):
                 return _find_matching(tokens, k, end) + 1
-            if text in ("(", "["):
+            if _is_punct_in(tok, ("(", "[")):
                 k = _find_matching(tokens, k, end) + 1
                 continue
             k += 1
@@ -589,48 +674,48 @@ def _skip_rust_item(tokens: Sequence[_RustToken], i: int, end: int) -> int:
         lead.kind == "IDENT"
         and lead.text == "macro_rules"
         and j + 2 < end
-        and tokens[j + 1].text == "!"
+        and _is_punct(tokens[j + 1], "!")
     ):
         k = j + 3
-        if k < end and tokens[k].text == "{":
+        if k < end and _is_punct(tokens[k], "{"):
             return _find_matching(tokens, k, end) + 1
-        if k < end and tokens[k].text in ("(", "["):
+        if k < end and _is_punct_in(tokens[k], ("(", "[")):
             k = _find_matching(tokens, k, end) + 1
-            if k < end and tokens[k].text == ";":
+            if k < end and _is_punct(tokens[k], ";"):
                 k += 1
             return k
 
-    if lead.text == "{":
+    if _is_punct(lead, "{"):
         return _find_matching(tokens, j, end) + 1
 
     # Macro invocation: `path::to::mac! { ... }` or `mac!(...);`
     k = j
     while k < end and (
-        tokens[k].kind in ("IDENT", "RAW_IDENT") or tokens[k].text == ":"
+        tokens[k].kind in ("IDENT", "RAW_IDENT") or _is_punct(tokens[k], ":")
     ):
         k += 1
     if (
         k < end
-        and tokens[k].text == "!"
+        and _is_punct(tokens[k], "!")
         and k + 1 < end
-        and tokens[k + 1].text in ("{", "(", "[")
+        and _is_punct_in(tokens[k + 1], ("{", "(", "["))
     ):
         delim = tokens[k + 1].text
         after = _find_matching(tokens, k + 1, end) + 1
-        if delim != "{" and after < end and tokens[after].text in (";", ","):
+        if delim != "{" and after < end and _is_punct_in(tokens[after], (";", ",")):
             after += 1
         return after
 
     # Fallback: struct field, enum variant, match arm, or statement
     k = j
     while k < end:
-        text = tokens[k].text
-        if text in (";", ","):
+        tok = tokens[k]
+        if _is_punct_in(tok, (";", ",")):
             return k + 1
-        if text in ("{", "(", "["):
+        if _is_punct_in(tok, ("{", "(", "[")):
             k = _find_matching(tokens, k, end) + 1
             continue
-        if text in ("}", ")", "]"):
+        if _is_punct_in(tok, ("}", ")", "]")):
             return k
         k += 1
     return end
@@ -653,7 +738,8 @@ def _check_rust_token(
 class _RustChildMod:
     name: str
     path_attr: str | None
-    mod_dir: Path
+    cfg_attr_paths: tuple[str, ...]
+    mod_dirs: tuple[Path, ...]
     file_dir: Path
     in_inline_mod: bool
 
@@ -670,7 +756,7 @@ def _walk_rust_region(
     start: int,
     end: int,
     *,
-    mod_dir: Path,
+    mod_dirs: tuple[Path, ...],
     file_dir: Path,
     in_inline_mod: bool,
     terms: Sequence[tuple[str, str]],
@@ -682,46 +768,56 @@ def _walk_rust_region(
     # Inner attributes `#![...]` at the start of a file or block.
     while (
         i + 2 < end
-        and tokens[i].text == "#"
-        and tokens[i + 1].text == "!"
-        and tokens[i + 2].text == "["
+        and _is_punct(tokens[i], "#")
+        and _is_punct(tokens[i + 1], "!")
+        and _is_punct(tokens[i + 2], "[")
     ):
         close_idx = _find_matching(tokens, i + 2, end)
         inner = tokens[i + 3 : close_idx]
         if _is_cfg_test_attr(inner):
             return
-        if not _is_doc_attr(inner):
+        if not _is_doc_attr(inner) and not _is_cfg_test_cfg_attr(inner):
             for tok in inner:
                 _check_rust_token(tok, terms, found)
         i = close_idx + 1
 
     pending_path: str | None = None
+    pending_cfg_paths: list[str] = []
     while i < end:
         tok = tokens[i]
         # Contiguous outer attributes `#[...] #[...] ...`
-        if tok.text == "#" and i + 1 < end and tokens[i + 1].text == "[":
+        if _is_punct(tok, "#") and i + 1 < end and _is_punct(tokens[i + 1], "["):
             attrs: list[Sequence[_RustToken]] = []
             j = i
-            while j + 1 < end and tokens[j].text == "#" and tokens[j + 1].text == "[":
+            while (
+                j + 1 < end
+                and _is_punct(tokens[j], "#")
+                and _is_punct(tokens[j + 1], "[")
+            ):
                 close_idx = _find_matching(tokens, j + 1, end)
                 attrs.append(tokens[j + 2 : close_idx])
                 j = close_idx + 1
             if any(_is_cfg_test_attr(attr) for attr in attrs):
                 i = _skip_rust_item(tokens, j, end)
                 pending_path = None
+                pending_cfg_paths = []
                 continue
             for attr in attrs:
-                if not _is_doc_attr(attr):
+                if not _is_doc_attr(attr) and not _is_cfg_test_cfg_attr(attr):
                     for atok in attr:
                         _check_rust_token(atok, terms, found)
-            pending_path = _extract_path_attr(attrs)
+            pending_path, pending_cfg_paths = _extract_path_attrs(attrs)
             i = j
             continue
 
-        # Visibility before an item: preserve `pending_path` across `pub` / `pub(...)`.
-        if tok.kind == "IDENT" and tok.text == "pub" and pending_path is not None:
+        # Visibility before an item: preserve pending path attrs across `pub` / `pub(...)`.
+        if (
+            tok.kind == "IDENT"
+            and tok.text == "pub"
+            and (pending_path is not None or pending_cfg_paths)
+        ):
             i += 1
-            if i < end and tokens[i].text == "(":
+            if i < end and _is_punct(tokens[i], "("):
                 close_idx = _find_matching(tokens, i, end)
                 for ptok in tokens[i + 1 : close_idx]:
                     _check_rust_token(ptok, terms, found)
@@ -734,35 +830,41 @@ def _walk_rust_region(
             and tok.text == "mod"
             and i + 2 < end
             and tokens[i + 1].kind in ("IDENT", "RAW_IDENT")
-            and tokens[i + 2].text in (";", "{")
+            and _is_punct_in(tokens[i + 2], (";", "{"))
         ):
             mod_name_tok = tokens[i + 1]
             _check_rust_token(mod_name_tok, terms, found)
-            if tokens[i + 2].text == ";":
+            if _is_punct(tokens[i + 2], ";"):
                 child_mods.append(
                     _RustChildMod(
                         name=mod_name_tok.text,
                         path_attr=pending_path,
-                        mod_dir=mod_dir,
+                        cfg_attr_paths=tuple(pending_cfg_paths),
+                        mod_dirs=mod_dirs,
                         file_dir=file_dir,
                         in_inline_mod=in_inline_mod,
                     )
                 )
                 pending_path = None
+                pending_cfg_paths = []
                 i += 3
                 continue
             close_idx = _find_matching(tokens, i + 2, end)
+            bases = mod_dirs if in_inline_mod else (file_dir,)
+            inner_dirs_list: list[Path] = []
             if pending_path is not None:
-                base = mod_dir if in_inline_mod else file_dir
-                inner_dir = base / pending_path
+                inner_dirs_list.extend(base / pending_path for base in bases)
             else:
-                inner_dir = mod_dir / mod_name_tok.text
+                inner_dirs_list.extend(d / mod_name_tok.text for d in mod_dirs)
+            for cfg_p in pending_cfg_paths:
+                inner_dirs_list.extend(base / cfg_p for base in bases)
             pending_path = None
+            pending_cfg_paths = []
             _walk_rust_region(
                 tokens,
                 i + 3,
                 close_idx,
-                mod_dir=inner_dir,
+                mod_dirs=tuple(dict.fromkeys(inner_dirs_list)),
                 file_dir=file_dir,
                 in_inline_mod=True,
                 terms=terms,
@@ -774,16 +876,21 @@ def _walk_rust_region(
             continue
 
         # `include!("...")`, `include_str!("...")`, `include_bytes!("...")`
+        # (with optional trailing comma).
         if (
             tok.kind == "IDENT"
             and tok.text in ("include", "include_str", "include_bytes")
             and i + 2 < end
-            and tokens[i + 1].text == "!"
-            and tokens[i + 2].text in ("(", "[", "{")
+            and _is_punct(tokens[i + 1], "!")
+            and _is_punct_in(tokens[i + 2], ("(", "[", "{"))
         ):
             close_idx = _find_matching(tokens, i + 2, end)
             inner = tokens[i + 3 : close_idx]
-            if len(inner) == 1 and inner[0].kind == "STRING":
+            if (
+                inner
+                and inner[0].kind == "STRING"
+                and (len(inner) == 1 or (len(inner) == 2 and _is_punct(inner[1], ",")))
+            ):
                 includes.append(
                     _RustInclude(
                         macro=tok.text,
@@ -794,18 +901,20 @@ def _walk_rust_region(
             for itok in inner:
                 _check_rust_token(itok, terms, found)
             pending_path = None
+            pending_cfg_paths = []
             i = close_idx + 1
             continue
 
         # Nested brace block (fn body, impl, struct, enum, etc.)
-        if tok.text == "{":
+        if _is_punct(tok, "{"):
             close_idx = _find_matching(tokens, i, end)
             pending_path = None
+            pending_cfg_paths = []
             _walk_rust_region(
                 tokens,
                 i + 1,
                 close_idx,
-                mod_dir=mod_dir,
+                mod_dirs=mod_dirs,
                 file_dir=file_dir,
                 in_inline_mod=in_inline_mod,
                 terms=terms,
@@ -818,6 +927,7 @@ def _walk_rust_region(
 
         _check_rust_token(tok, terms, found)
         pending_path = None
+        pending_cfg_paths = []
         i += 1
 
 
@@ -837,7 +947,7 @@ def named_rust(
         tokens,
         0,
         len(tokens),
-        mod_dir=Path("."),
+        mod_dirs=(Path("."),),
         file_dir=Path("."),
         in_inline_mod=False,
         terms=terms,
@@ -848,29 +958,59 @@ def named_rust(
     return sorted(found)
 
 
-def _resolve_rust_mod(
-    child: _RustChildMod, available: dict[Path, Path]
-) -> tuple[Path, bool] | None:
-    """Resolve an out-of-line `mod` declaration to `(path, loaded_via_path_attr)`."""
-    if child.path_attr is not None:
-        primary_base = child.mod_dir if child.in_inline_mod else child.file_dir
-        secondary_base = child.file_dir if child.in_inline_mod else child.mod_dir
-        for base in (primary_base, secondary_base):
-            candidate = _norm_path(base / child.path_attr)
-            if candidate in available:
-                return available[candidate], True
-            if candidate.is_file():
-                return candidate, True
-        return None
-    for candidate in (
-        _norm_path(child.mod_dir / f"{child.name}.rs"),
-        _norm_path(child.mod_dir / child.name / "mod.rs"),
-    ):
+def _resolve_rust_path_candidate(
+    rel: str,
+    bases: Sequence[Path],
+    available: dict[Path, Path],
+) -> Path | None:
+    for base in bases:
+        candidate = _norm_path(base / rel)
         if candidate in available:
-            return available[candidate], False
+            return available[candidate]
         if candidate.is_file():
-            return candidate, False
+            return candidate
     return None
+
+
+def _resolve_rust_mods(
+    child: _RustChildMod, available: dict[Path, Path]
+) -> list[tuple[Path, bool]]:
+    """Resolve an out-of-line `mod` declaration to all reachable
+    `(path, loaded_via_path_attr)` targets (including `cfg_attr` paths)."""
+    resolved: list[tuple[Path, bool]] = []
+    seen: set[Path] = set()
+
+    def add(path: Path | None, via_path_attr: bool) -> None:
+        if path is None:
+            return
+        key = _norm_path(path)
+        if key not in seen:
+            seen.add(key)
+            resolved.append((path, via_path_attr))
+
+    primary_bases = child.mod_dirs if child.in_inline_mod else (child.file_dir,)
+    secondary_bases = (child.file_dir,) if child.in_inline_mod else child.mod_dirs
+    path_bases = tuple(dict.fromkeys((*primary_bases, *secondary_bases)))
+
+    if child.path_attr is not None:
+        add(_resolve_rust_path_candidate(child.path_attr, path_bases, available), True)
+    else:
+        for mod_dir in child.mod_dirs:
+            for candidate in (
+                _norm_path(mod_dir / f"{child.name}.rs"),
+                _norm_path(mod_dir / child.name / "mod.rs"),
+            ):
+                if candidate in available:
+                    add(available[candidate], False)
+                    break
+                if candidate.is_file():
+                    add(candidate, False)
+                    break
+
+    for cfg_path in child.cfg_attr_paths:
+        add(_resolve_rust_path_candidate(cfg_path, path_bases, available), True)
+
+    return resolved
 
 
 def named_rust_crate(
@@ -879,14 +1019,20 @@ def named_rust_crate(
     pdks: Sequence[str],
     *,
     packages: Sequence[str] = (),
+    compile_data: Sequence[Path] = (),
 ) -> list[tuple[Path, int, str]]:
     """Scan a Rust crate starting from `root`, following non-`#[cfg(test)]`
-    out-of-line `mod` declarations and `include!` / `include_str!` /
-    `include_bytes!` files."""
+    out-of-line `mod` declarations (including `#[cfg_attr(..., path = "...")]`)
+    and `include!` / `include_str!` / `include_bytes!` files (including those
+    supplied via `compile_data`)."""
     terms = _compiled_terms(pdks, packages)
-    available: dict[Path, Path] = {_norm_path(src): src for src in srcs}
-    available.setdefault(_norm_path(root), root)
+    available_srcs: dict[Path, Path] = {_norm_path(src): src for src in srcs}
+    available_srcs.setdefault(_norm_path(root), root)
+    available_data: dict[Path, Path] = dict(available_srcs)
+    for data_file in compile_data:
+        available_data.setdefault(_norm_path(data_file), data_file)
     visited: set[Path] = set()
+    visited_data: set[Path] = set()
     results: list[tuple[Path, int, str]] = []
 
     def scan_file(
@@ -894,19 +1040,19 @@ def named_rust_crate(
         *,
         is_root: bool,
         via_path_attr: bool,
-        override_mod_dir: Path | None = None,
+        override_mod_dirs: tuple[Path, ...] | None = None,
     ) -> None:
         key = _norm_path(path)
         if key in visited:
             return
         visited.add(key)
         file_dir = key.parent
-        if override_mod_dir is not None:
-            mod_dir = override_mod_dir
+        if override_mod_dirs is not None:
+            mod_dirs = override_mod_dirs
         elif is_root or via_path_attr or key.name == "mod.rs":
-            mod_dir = file_dir
+            mod_dirs = (file_dir,)
         else:
-            mod_dir = file_dir / key.stem
+            mod_dirs = (file_dir / key.stem,)
 
         tokens = _lex_rust(path.read_text(encoding="utf-8"))
         found: set[tuple[int, str]] = set()
@@ -916,7 +1062,7 @@ def named_rust_crate(
             tokens,
             0,
             len(tokens),
-            mod_dir=mod_dir,
+            mod_dirs=mod_dirs,
             file_dir=file_dir,
             in_inline_mod=False,
             terms=terms,
@@ -928,14 +1074,12 @@ def named_rust_crate(
             results.append((path, line, term))
 
         for child in child_mods:
-            resolved = _resolve_rust_mod(child, available)
-            if resolved is not None:
-                child_path, used_path_attr = resolved
+            for child_path, used_path_attr in _resolve_rust_mods(child, available_srcs):
                 scan_file(child_path, is_root=False, via_path_attr=used_path_attr)
 
         for inc in includes:
             inc_key = _norm_path(inc.file_dir / inc.rel_path)
-            inc_path = available.get(inc_key)
+            inc_path = available_data.get(inc_key)
             if inc_path is None:
                 continue
             if inc.macro == "include":
@@ -943,10 +1087,10 @@ def named_rust_crate(
                     inc_path,
                     is_root=False,
                     via_path_attr=False,
-                    override_mod_dir=mod_dir,
+                    override_mod_dirs=mod_dirs,
                 )
-            elif inc_key not in visited:
-                visited.add(inc_key)
+            elif inc_key not in visited_data:
+                visited_data.add(inc_key)
                 if inc.macro == "include_str":
                     text = inc_path.read_text(encoding="utf-8", errors="ignore")
                 else:
@@ -1029,8 +1173,10 @@ def named_js(
         i = nl + 1
 
     prev_kind: str | None = None
+    prev_was_dot = False
     brace_depth = 0
     template_brace_stack: list[int] = []
+    paren_stack: list[bool] = []
 
     while i < n:
         ch = source[i]
@@ -1099,9 +1245,11 @@ def named_js(
                 _record_multiline("".join(buf), start_line, terms, found)
                 i = j
                 prev_kind = "REGEX"
+                prev_was_dot = False
                 continue
             i += 1
             prev_kind = "PUNCT"
+            prev_was_dot = False
             continue
         # Single- or double-quoted string
         if ch in ("'", '"'):
@@ -1132,6 +1280,7 @@ def named_js(
             _record_multiline("".join(buf), start_line, terms, found)
             i = j
             prev_kind = "STRING"
+            prev_was_dot = False
             continue
         # Template literal
         if ch == "`":
@@ -1142,11 +1291,13 @@ def named_js(
                 prev_kind = "PUNCT"
             else:
                 prev_kind = "STRING"
+            prev_was_dot = False
             continue
         if ch == "{":
             brace_depth += 1
             i += 1
             prev_kind = "PUNCT"
+            prev_was_dot = False
             continue
         if ch == "}":
             brace_depth -= 1
@@ -1161,9 +1312,11 @@ def named_js(
                     prev_kind = "PUNCT"
                 else:
                     prev_kind = "STRING"
+                prev_was_dot = False
                 continue
             i += 1
             prev_kind = "PUNCT"
+            prev_was_dot = False
             continue
         # Numbers
         if ch.isdigit() or (ch == "." and i + 1 < n and source[i + 1].isdigit()):
@@ -1176,6 +1329,7 @@ def named_js(
                 j += 1
             i = j
             prev_kind = "NUMBER"
+            prev_was_dot = False
             continue
         # Identifiers
         if _is_js_ident_start(ch):
@@ -1186,22 +1340,40 @@ def named_js(
             ident = source[i:j]
             for term in _matched_terms(ident, terms):
                 found.add((start_line, term))
-            prev_kind = (
-                "KEYWORD" if ident in _JS_REGEX_PRECEDING_KEYWORDS else "IDENT_VALUE"
-            )
+            if not prev_was_dot and ident in _JS_CONDITION_KEYWORDS:
+                prev_kind = "COND_KEYWORD"
+            elif not prev_was_dot and ident == "await" and prev_kind == "COND_KEYWORD":
+                prev_kind = "COND_KEYWORD"
+            elif not prev_was_dot and ident in _JS_REGEX_PRECEDING_KEYWORDS:
+                prev_kind = "KEYWORD"
+            else:
+                prev_kind = "IDENT_VALUE"
+            prev_was_dot = False
             i = j
             continue
         # `++` / `--`
         if ch in ("+", "-") and i + 1 < n and source[i + 1] == ch:
             i += 2
             prev_kind = "INC_DEC"
+            prev_was_dot = False
             continue
-        if ch == ")":
-            prev_kind = "CLOSE_PAREN"
+        if ch == "(":
+            paren_stack.append(prev_kind == "COND_KEYWORD")
+            prev_kind = "PUNCT"
+            prev_was_dot = False
+        elif ch == ")":
+            is_cond = paren_stack.pop() if paren_stack else False
+            prev_kind = "COND_CLOSE_PAREN" if is_cond else "CLOSE_PAREN"
+            prev_was_dot = False
         elif ch == "]":
             prev_kind = "CLOSE_BRACKET"
+            prev_was_dot = False
+        elif ch == ".":
+            prev_kind = "PUNCT"
+            prev_was_dot = True
         else:
             prev_kind = "PUNCT"
+            prev_was_dot = False
         i += 1
     return sorted(found)
 
@@ -1211,8 +1383,43 @@ def named_js(
 # ---------------------------------------------------------------------------
 
 
+def _cc_skip_splice(source: str, i: int, line: int) -> tuple[int, int]:
+    """Skip zero or more C/C++ backslash-newline physical line splices at `i`."""
+    n = len(source)
+    while i < n and source[i] == "\\":
+        if i + 1 < n and source[i + 1] == "\n":
+            line += 1
+            i += 2
+        elif i + 2 < n and source[i + 1] == "\r" and source[i + 2] == "\n":
+            line += 1
+            i += 3
+        else:
+            break
+    return i, line
+
+
+def _cc_skip_block_comment(source: str, start: int, line: int) -> tuple[int, int]:
+    """Consume a C/C++ block comment starting right after `/*`, honoring
+    backslash-newline line splices inside the `*/` terminator."""
+    n = len(source)
+    i = start
+    prev_star = False
+    while i < n:
+        i, line = _cc_skip_splice(source, i, line)
+        if i >= n:
+            return n, line
+        ch = source[i]
+        if prev_star and ch == "/":
+            return i + 1, line
+        prev_star = ch == "*"
+        if ch == "\n":
+            line += 1
+        i += 1
+    return n, line
+
+
 def _cc_string_prefix_end(source: str, i: int) -> tuple[int, bool] | None:
-    """If a C/C++ string literal begins at `i`, return `(quote_or_R_pos, is_raw)`."""
+    """If a C/C++ string literal begins at `i`, return `(quote_pos, is_raw)`."""
     n = len(source)
     for prefix in ("u8", "u", "U", "L", ""):
         p_end = i + len(prefix)
@@ -1225,50 +1432,117 @@ def _cc_string_prefix_end(source: str, i: int) -> tuple[int, bool] | None:
     return None
 
 
+def _cc_scan_include_angle(
+    source: str,
+    hash_pos: int,
+    line: int,
+    terms: Sequence[tuple[str, str]],
+    found: set[tuple[int, str]],
+) -> tuple[int, int] | None:
+    """If `#` at `hash_pos` begins `#include <...>` (or `#include_next <...>`),
+    scan the angle-bracketed header path and return `(next_index, line)`."""
+    n = len(source)
+    i, line = _cc_skip_splice(source, hash_pos + 1, line)
+    while i < n and source[i] in (" ", "\t", "\r", "\f", "\v"):
+        i, line = _cc_skip_splice(source, i + 1, line)
+    ident_start = i
+    while i < n and _is_ident_continue(source[i]):
+        i += 1
+    directive = source[ident_start:i]
+    if directive not in ("include", "include_next"):
+        return None
+    while i < n:
+        i, line = _cc_skip_splice(source, i, line)
+        if i >= n:
+            return None
+        if source[i] in (" ", "\t", "\r", "\f", "\v"):
+            i += 1
+            continue
+        if source[i] == "/":
+            nxt_idx, nxt_line = _cc_skip_splice(source, i + 1, line)
+            if nxt_idx < n and source[nxt_idx] == "*":
+                i, line = _cc_skip_block_comment(source, nxt_idx + 1, nxt_line)
+                continue
+        break
+    if i >= n or source[i] != "<":
+        return None
+    start_line = line
+    i += 1
+    buf: list[str] = []
+    while i < n:
+        i, line = _cc_skip_splice(source, i, line)
+        if i >= n:
+            break
+        hc = source[i]
+        if hc == ">":
+            i += 1
+            break
+        if hc == "\n":
+            line += 1
+            i += 1
+            break
+        buf.append(hc)
+        i += 1
+    _record_multiline("".join(buf), start_line, terms, found)
+    return i, line
+
+
 def named_cc(
     source: str,
     pdks: Sequence[str],
     *,
     packages: Sequence[str] = (),
 ) -> list[tuple[int, str]]:
-    """Each line of C/C++ `source` with a non-comment string literal or
-    identifier naming one of `pdks` (case-insensitively) or `packages`."""
+    """Each line of C/C++ `source` with a non-comment string literal,
+    `#include <...>` header path, or identifier naming one of `pdks`
+    (case-insensitively) or `packages`."""
     terms = _compiled_terms(pdks, packages)
     found: set[tuple[int, str]] = set()
     n = len(source)
     i = 0
     line = 1
+    at_line_start = True
     while i < n:
         ch = source[i]
         if ch == "\n":
             line += 1
             i += 1
+            at_line_start = True
             continue
         if ch in (" ", "\t", "\r", "\f", "\v"):
             i += 1
             continue
+        # Preprocessor `#include <...>` / `#include_next <...>`
+        if ch == "#" and at_line_start:
+            inc_res = _cc_scan_include_angle(source, i, line, terms, found)
+            if inc_res is not None:
+                i, line = inc_res
+                at_line_start = False
+                continue
+            i += 1
+            at_line_start = False
+            continue
         # Line comment (supporting trailing `\` line continuations)
-        if ch == "/" and i + 1 < n and source[i + 1] == "/":
-            i += 2
-            while i < n:
-                if source[i] == "\\" and i + 1 < n and source[i + 1] == "\n":
-                    line += 1
-                    i += 2
-                    continue
-                if source[i] == "\n":
-                    line += 1
+        if ch == "/":
+            nxt_idx, nxt_line = _cc_skip_splice(source, i + 1, line)
+            if nxt_idx < n and source[nxt_idx] == "/":
+                i = nxt_idx + 1
+                line = nxt_line
+                while i < n:
+                    i, line = _cc_skip_splice(source, i, line)
+                    if i >= n:
+                        break
+                    if source[i] == "\n":
+                        line += 1
+                        i += 1
+                        at_line_start = True
+                        break
                     i += 1
-                    break
-                i += 1
-            continue
-        # Block comment
-        if ch == "/" and i + 1 < n and source[i + 1] == "*":
-            end = source.find("*/", i + 2)
-            if end == -1:
-                break
-            line += source[i + 2 : end].count("\n")
-            i = end + 2
-            continue
+                continue
+            if nxt_idx < n and source[nxt_idx] == "*":
+                i, line = _cc_skip_block_comment(source, nxt_idx + 1, nxt_line)
+                continue
+        at_line_start = False
         # String literal (plain or prefixed, normal or raw `R"d(...)d"`)
         prefix_hit = _cc_string_prefix_end(source, i)
         if prefix_hit is not None:
@@ -1299,6 +1573,10 @@ def named_cc(
                         nxt = source[j + 1]
                         if nxt == "\n":
                             line += 1
+                        elif nxt == "\r" and j + 2 < n and source[j + 2] == "\n":
+                            line += 1
+                            j += 3
+                            continue
                         else:
                             buf.append(nxt)
                         j += 2
@@ -1418,6 +1696,13 @@ def main(argv: Sequence[str]) -> int:
         help="crate root .rs file for #[cfg(test)]-aware Rust module traversal",
     )
     parser.add_argument(
+        "--rust-data",
+        action="append",
+        default=[],
+        type=Path,
+        help="Rust compile_data file scanned when referenced by include!/include_str!/include_bytes!",
+    )
+    parser.add_argument(
         "--cmd",
         action="append",
         default=[],
@@ -1437,7 +1722,11 @@ def main(argv: Sequence[str]) -> int:
 
     if args.rust_root is not None:
         for path, line, pdk in named_rust_crate(
-            args.rust_root, rust_sources, pdks, packages=args.package
+            args.rust_root,
+            rust_sources,
+            pdks,
+            packages=args.package,
+            compile_data=args.rust_data,
         ):
             found.append(f"{path}:{line}: names {pdk}")
     else:

@@ -309,4 +309,16 @@ filegroup(
     visibility = ["//ledare/lint:__pkg__"],
 )
 
+# Fixture outside `ledare/` generating an output file from a PDK target, for
+# `//ledare/lint`'s analysis test that `apply_to_generating_rules = True`
+# carries PDK dependencies through output-file edges.
+genrule(
+    name = "pdk_names_outside_ledare_genrule",
+    srcs = ["//pdks/sky130A:sky130A_descriptor_binpb"],
+    outs = ["pdk_names_outside_ledare_genrule.txt"],
+    cmd = "echo ok > $@",
+    tags = ["manual"],
+    visibility = ["//ledare/lint:__pkg__"],
+)
+
 license_check(name = "license_query")

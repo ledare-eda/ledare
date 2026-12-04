@@ -59,8 +59,15 @@ _PARAMETERS = """# proto-file: ledare/parameters.proto
 # proto-message: ledare.NoParameters
 """
 
+_ROOT_BUILD = """filegroup(
+    name = "pdk_dep_fixture",
+    srcs = ["@ledare//pdks/sky130A:sky130A_descriptor_binpb"],
+    visibility = ["//visibility:public"],
+)
+"""
+
 def _other_repository_fixture_impl(rctx):
-    rctx.file("BUILD.bazel", "")
+    rctx.file("BUILD.bazel", _ROOT_BUILD)
     rctx.file("cell/BUILD.bazel", _BUILD)
     rctx.file("cell/cell.schi.star", _SCHEMATIC)
     rctx.file("cell/cell.stk", _DIAGRAM)

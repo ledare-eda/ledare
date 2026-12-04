@@ -9,13 +9,14 @@ package, ...").
 .bazelrc applies it to every build, as it does ty's (typecheck.bzl), sets
 `--//ledare/lint:pdk_descriptors=//pdks:descriptors`, and asks for its output
 group, `pdk_names`, so that `bazel test //...` fails on a PDK's name or a
-forbidden dependency. It follows every label attribute (`attr_aspects = ["*"]`),
-carrying reachable PDK targets across the graph (including through `data` and
-targets outside `ledare/`) so a non-test target of `ledare` fails analysis if
-it reaches a PDK target through any edge. When the flag is left at its default
-(`//ledare/lint:no_pdk_descriptors`, empty), the aspect emits no actions and
-returns an empty output group, so a downstream module doesn't depend on any
-PDK package.
+forbidden dependency. It follows every label attribute (`attr_aspects = ["*"]`)
+and output-file generating rules (`apply_to_generating_rules = True`), carrying
+reachable PDK targets across the graph (including through `data`, generated
+output files, and targets in other packages or external repositories) so a
+non-test target of `ledare` fails analysis if it reaches a PDK target through
+any edge. When the flag is left at its default (`//ledare/lint:no_pdk_descriptors`,
+empty), the aspect emits no actions and returns an empty output group, so a
+downstream module doesn't depend on any PDK package.
 
 Of a non-test target in an ledare package of the main repository:
 - Dependency check: fails analysis if any transitive dependency returns
@@ -24,23 +25,34 @@ Of a non-test target in an ledare package of the main repository:
 - Source and command scan (skipped for targets tagged `BLOCK_CODE` and when
   `//ledare/lint:pdk_descriptors` is empty): reads source files of Python
   (`py_library`, `py_binary`), Rust (`rust_library`, `rust_binary`,
-  `rust_shared_library`, `rust_proc_macro`, `rust_static_library`), JavaScript
-  (`js_library`, `js_binary`, `js_run_binary`), and C/C++ (`cc_library`,
-  `cc_binary`) targets, plus `cmd` / `cmd_bash` / `cmd_bat` / `cmd_ps` of
-  `genrule` targets, in one `PdkNames` action (`pdk_names.py`). Fails closed at
-  analysis if any other non-exempt rule kind carries `.py`, `.rs`, `.js`,
-  `.mjs`, or C/C++ source files. Generated files are not scanned.
+  `rust_shared_library`, `rust_proc_macro`, `rust_static_library`, plus
+  `compile_data` files referenced by `include!` / `include_str!` /
+  `include_bytes!`), JavaScript (`js_library`, `js_binary`, `js_run_binary`),
+  and C/C++ (`cc_library`, `cc_binary`, including `hdrs` and `textual_hdrs`)
+  targets, plus `cmd` / `cmd_bash` / `cmd_bat` / `cmd_ps` of `genrule` targets,
+  in one `PdkNames` action (`pdk_names.py`). Fails closed at analysis if any
+  other non-exempt rule kind carries `.py`, `.rs`, `.js`, `.mjs`, or C/C++
+  source files. Generated files are not scanned.
 """
 
 load("@rules_rust//rust:rust_common.bzl", "rust_common")
 load("//ledare:pdk.bzl", "PdkInfo")
+load("//ledare/sim/sessions:sessions.bzl", "sessions_reset")
 
 # The tag of a block's code, which may name a PDK in its sources (exempt from
 # the source scan, not from the dependency check), as a block whose layout
 # differs between PDKs does (ledare_block, ledare/ledare.bzl).
 BLOCK_CODE = "block-code"
 
+# Tag on `//ledare/lint` `testonly` analysis-test rules whose
+# `target_under_test` is a deliberately failing `manual` fixture, so the
+# top-level aspect does not forward the fixture's failing `PdkNames` actions
+# into the outer test build while the analysis test inspects `target_under_test`
+# directly.
+PDK_NAMES_SKIP = "pdk-names-skip"
+
 _PDK_DESCRIPTORS_LABEL = Label("//ledare/lint:pdk_descriptors")
+_PDK_NAMES_RUNTIME_LABEL = Label("//ledare/lint:pdk_names_runtime")
 
 _PY_KINDS = ("py_library", "py_binary")
 _RUST_KINDS = (
@@ -69,7 +81,46 @@ _RUST_EXTENSIONS = ("rs",)
 _JS_EXTENSIONS = ("js", "mjs")
 _CC_EXTENSIONS = ("c", "cc", "cpp", "cxx", "h", "hh", "hpp", "hxx")
 
-_SOURCE_ATTRS = ("srcs", "hdrs", "main", "entry_point", "crate_root")
+_SOURCE_ATTRS = ("srcs", "hdrs", "textual_hdrs", "main", "entry_point", "crate_root")
+
+_PdkNamesRuntimeInfo = provider(
+    doc = "PDK descriptor files, resolved flag target, and scanner executable.",
+    fields = {
+        "files": "list of descriptor File objects from //ledare/lint:pdk_descriptors.",
+        "flag_label": "Label of the target bound to //ledare/lint:pdk_descriptors.",
+        "scanner": "FilesToRunProvider for //ledare/lint:pdk_names_tool.",
+    },
+)
+
+def _pdk_names_runtime_impl(ctx):
+    return [_PdkNamesRuntimeInfo(
+        files = ctx.files.descriptors,
+        flag_label = ctx.attr.descriptors.label,
+        scanner = ctx.attr.scanner[DefaultInfo].files_to_run,
+    )]
+
+# Entered with `//ledare/sim/sessions:which` reset to `:none`, matching
+# `judging_libraries` in `ledare/dependency_test.bzl`: `pdk_names` follows
+# every attribute and reaches `//ledare/sim/sessions:solve` once per simulation
+# round configuration. Resetting `which` before resolving both `descriptors`
+# (target config, preserving `select()` on target flags) and `scanner` (exec
+# config) avoids re-analysing the descriptors and the Python/protobuf exec
+# toolchain once per simulation round.
+pdk_names_runtime = rule(
+    implementation = _pdk_names_runtime_impl,
+    cfg = sessions_reset,
+    attrs = {
+        "descriptors": attr.label(
+            default = "//ledare/lint:pdk_descriptors",
+            allow_files = True,
+        ),
+        "scanner": attr.label(
+            default = "//ledare/lint:pdk_names_tool",
+            cfg = "exec",
+            executable = True,
+        ),
+    },
+)
 
 _PdkClosureInfo = provider(
     doc = "PDK target labels reachable transitively from a target.",
@@ -83,14 +134,14 @@ def _in_ledare(label):
         label.package == "ledare" or label.package.startswith("ledare/")
     )
 
-def _pdk_packages(ctx):
-    if not ctx.files._descriptors:
+def _pdk_packages(descriptors):
+    if not descriptors.files:
         return []
     packages = {}
-    flag_label = ctx.attr._descriptors.label
+    flag_label = descriptors.flag_label
     if flag_label.package and not flag_label.workspace_root:
         packages[flag_label.package] = True
-    for file in ctx.files._descriptors:
+    for file in descriptors.files:
         if file.owner and file.owner.package and not file.owner.workspace_root:
             packages[file.owner.package] = True
     return sorted(packages.keys())
@@ -136,7 +187,19 @@ def _fail_unsupported(target, rule, language, files, allowed_kinds):
 
 def _pdk_names_impl(target, ctx):
     rule = ctx.rule
-    pdk_packages = _pdk_packages(ctx)
+    if (
+        not target.label.workspace_root and
+        target.label.package == "ledare/lint" and
+        rule.attr.testonly and
+        PDK_NAMES_SKIP in rule.attr.tags
+    ):
+        return [
+            _PdkClosureInfo(pdk_deps = depset()),
+            OutputGroupInfo(pdk_names = depset()),
+        ]
+
+    runtime = ctx.attr._runtime[_PdkNamesRuntimeInfo]
+    pdk_packages = _pdk_packages(runtime)
     if not _in_ledare(target.label) and (PdkInfo in target or _in_packages(target.label, pdk_packages)):
         return [
             _PdkClosureInfo(pdk_deps = depset([str(target.label)])),
@@ -167,17 +230,14 @@ def _pdk_names_impl(target, ctx):
         ],
     )
 
-    dep_exempt = (
-        not _in_ledare(target.label) or
-        rule.attr.testonly or
-        rule.kind.endswith("_test")
-    )
+    dep_exempt = not _in_ledare(target.label) or rule.attr.testonly
     src_exempt = dep_exempt or (BLOCK_CODE in rule.attr.tags)
 
     if (
         not dep_exempt and
         target.label != _PDK_DESCRIPTORS_LABEL and
-        target.label != ctx.attr._descriptors.label
+        target.label != _PDK_NAMES_RUNTIME_LABEL and
+        target.label != runtime.flag_label
     ):
         pdk_deps = transitive_pdk.to_list()
         if pdk_deps:
@@ -187,7 +247,7 @@ def _pdk_names_impl(target, ctx):
             ))
 
     closure_provider = _PdkClosureInfo(pdk_deps = transitive_pdk)
-    if not ctx.files._descriptors or src_exempt:
+    if not runtime.files or src_exempt:
         return [closure_provider, OutputGroupInfo(pdk_names = depset(transitive = checked))]
 
     all_sources = _source_files(rule, _SOURCE_ATTRS)
@@ -206,6 +266,7 @@ def _pdk_names_impl(target, ctx):
         _fail_unsupported(target, rule, "C/C++", cc_sources, _CC_KINDS)
 
     rust_root = None
+    rust_compile_data = []
     if rule.kind in _RUST_KINDS and rust_sources:
         if rust_common.crate_info in target:
             root_file = target[rust_common.crate_info].root
@@ -225,6 +286,7 @@ def _pdk_names_impl(target, ctx):
                 rust_root = rust_sources[0]
         if rust_root != None and rust_root not in rust_sources:
             rust_sources = [rust_root] + rust_sources
+        rust_compile_data = _source_files(rule, ("compile_data",))
 
     cmds = []
     if rule.kind == "genrule":
@@ -239,17 +301,18 @@ def _pdk_names_impl(target, ctx):
 
     output = ctx.actions.declare_file(rule.attr.name + ".pdk_names")
     args = ctx.actions.args()
-    args.add_all(ctx.files._descriptors, format_each = "--descriptor=%s")
+    args.add_all(runtime.files, format_each = "--descriptor=%s")
     args.add_all(pdk_packages, format_each = "--package=%s")
     args.add(output, format = "--out=%s")
     if rust_root != None:
         args.add(rust_root, format = "--rust-root=%s")
+    args.add_all(rust_compile_data, format_each = "--rust-data=%s")
     args.add_all(cmds, format_each = "--cmd=%s")
     args.add_all(scan_sources)
     ctx.actions.run(
-        executable = ctx.executable._scanner,
+        executable = runtime.scanner,
         arguments = [args],
-        inputs = scan_sources + ctx.files._descriptors,
+        inputs = scan_sources + rust_compile_data + runtime.files,
         outputs = [output],
         mnemonic = "PdkNames",
         progress_message = "Checking %{label} for PDKs' names",
@@ -259,30 +322,14 @@ def _pdk_names_impl(target, ctx):
         OutputGroupInfo(pdk_names = depset([output], transitive = checked)),
     ]
 
-def _propagate(ctx):
-    if ctx.rule.label.workspace_root:
-        return False
-    qkind = ctx.rule.qualified_kind
-    if qkind.rule_name == "sessions_solve":
-        return False
-    if qkind.rule_name.endswith("_test") and qkind.file_label and not qkind.file_label.workspace_root:
-        return False
-    return True
-
 pdk_names = aspect(
     implementation = _pdk_names_impl,
     attr_aspects = ["*"],
-    propagation_predicate = _propagate,
+    apply_to_generating_rules = True,
     attrs = {
-        "_descriptors": attr.label(
-            default = "//ledare/lint:pdk_descriptors",
-            allow_files = True,
-            cfg = "exec",
-        ),
-        "_scanner": attr.label(
-            default = "//ledare/lint:pdk_names_tool",
-            cfg = "exec",
-            executable = True,
+        "_runtime": attr.label(
+            default = Label("//ledare/lint:pdk_names_runtime"),
+            providers = [_PdkNamesRuntimeInfo],
         ),
     },
 )

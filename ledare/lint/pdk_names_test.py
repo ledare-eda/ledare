@@ -188,6 +188,102 @@ mod inner_test_mod {
                 ],
             )
 
+    def test_cfg_test_ignores_brace_literals_in_strings(self) -> None:
+        open_brace_src = (
+            '#[cfg(test)]\nfn helper() { let _ = "{"; let _ = r#"{"#; let _ = \'{\'; }\n'
+            'const PROC: &str = "SKY130";\n'
+        )
+        self.assertEqual(
+            pdk_names.named_rust(open_brace_src, PDKS),
+            [(3, "sky130")],
+        )
+
+        close_brace_src = (
+            '#[cfg(test)]\nfn helper() { let _ = "}"; let _ = r#"}"#; let _ = \'}\'; '
+            'let _ = "GF180MCU"; }\n'
+        )
+        self.assertEqual(pdk_names.named_rust(close_brace_src, PDKS), [])
+
+    def test_cfg_boolean_expressions(self) -> None:
+        source = """\
+#[cfg(any(test, all(test, unix)))]
+const SKIPPED_ANY_TEST: &str = "SKY130";
+
+#[cfg(any(all(test, unix), all(test, windows)))]
+const SKIPPED_ALL_TEST_BRANCHES: &str = "GF180MCU";
+
+#[cfg(any(test, unix))]
+const SCANNED_ANY_UNIX: &str = "SKY130";
+
+#[cfg(not(test))]
+const SCANNED_NOT_TEST: &str = "GF180MCU";
+"""
+        self.assertEqual(
+            pdk_names.named_rust(source, PDKS),
+            [(8, "sky130"), (11, "gf180mcu")],
+        )
+
+    def test_crate_traversal_cfg_attr_path_trailing_comma_and_compile_data(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root_dir = Path(tmp)
+            lib_rs = root_dir / "lib.rs"
+            unix_rs = root_dir / "unix_prod.rs"
+            win_rs = root_dir / "win_prod.rs"
+            test_path_rs = root_dir / "test_only_path.rs"
+            inc_rs = root_dir / "included_comma.rs"
+            data_txt = root_dir / "embedded.css"
+            data_bin = root_dir / "embedded.bin"
+            test_data = root_dir / "test_only.css"
+
+            lib_rs.write_text(
+                "\n".join(
+                    [
+                        '#[cfg_attr(unix, path = "unix_prod.rs")]',
+                        '#[cfg_attr(windows, cfg_attr(target_arch = "x86_64", path = "win_prod.rs"))]',
+                        '#[cfg_attr(test, path = "test_only_path.rs")]',
+                        "mod platform;",
+                        'include!("included_comma.rs",);',
+                        'pub const CSS: &str = include_str!("embedded.css",);',
+                        'pub const RAW: &[u8] = include_bytes!("embedded.bin");',
+                        "#[cfg(test)]",
+                        'const TEST_CSS: &str = include_str!("test_only.css");',
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            unix_rs.write_text('pub const U: &str = "SKY130";\n', encoding="utf-8")
+            win_rs.write_text('pub const W: &str = "GF180MCU";\n', encoding="utf-8")
+            test_path_rs.write_text(
+                'pub const T: &str = "sky130A";\n', encoding="utf-8"
+            )
+            inc_rs.write_text('pub const I: &str = "sky130A";\n', encoding="utf-8")
+            data_txt.write_text(
+                "/* css */\n.banner { content: 'SKY130'; }\n", encoding="utf-8"
+            )
+            data_bin.write_bytes(b"\x00\xffGF180MCU\x00")
+            test_data.write_text("sky130A\n", encoding="utf-8")
+
+            hits = pdk_names.named_rust_crate(
+                lib_rs,
+                [lib_rs, unix_rs, win_rs, test_path_rs, inc_rs],
+                PDKS,
+                compile_data=[data_txt, data_bin, test_data],
+            )
+            self.assertEqual(
+                [(p.name, line, term) for p, line, term in hits],
+                [
+                    ("embedded.bin", 1, "gf180mcu"),
+                    ("embedded.css", 2, "sky130"),
+                    ("included_comma.rs", 1, "sky130"),
+                    ("included_comma.rs", 1, "sky130A"),
+                    ("unix_prod.rs", 1, "sky130"),
+                    ("win_prod.rs", 1, "gf180mcu"),
+                ],
+            )
+
 
 class JsNamedTest(unittest.TestCase):
     def test_strings_templates_regex_and_identifiers_vs_comments(self) -> None:
@@ -215,6 +311,28 @@ const tpl = `prefix ${x} ${`nested ${gf180mcuHelper()}`} //pdks/x`;
             ],
         )
 
+    def test_regex_after_control_flow_condition_and_division_after_method_call(
+        self,
+    ) -> None:
+        source = """\
+if (ok) /[/*]/.test(s);
+export const PROC = "SKY130";
+while (a && (b || c)) /foo\\/[/*]/.test(s);
+export const OTHER = "GF180MCU";
+for (let i = 0; i < n; i++) /[/*]/.test(s);
+export const THIRD = "sky130A";
+obj.if(x) / 2; /* sky130 comment after division */
+"""
+        self.assertEqual(
+            pdk_names.named_js(source, PDKS),
+            [
+                (2, "sky130"),
+                (4, "gf180mcu"),
+                (6, "sky130"),
+                (6, "sky130A"),
+            ],
+        )
+
 
 class CcNamedTest(unittest.TestCase):
     def test_strings_raw_strings_and_identifiers_vs_comments(self) -> None:
@@ -236,6 +354,32 @@ int gf180mcu_count = 0;
                 (7, "sky130A"),
                 (8, "sky130"),
                 (9, "gf180mcu"),
+            ],
+        )
+
+    def test_include_angle_brackets_and_spliced_block_comment_terminator(
+        self,
+    ) -> None:
+        source = (
+            "#include <vector>\n"
+            "#include <pdks/sky130A/foo.h>\n"
+            "#include_next <gf180mcu/bar.h>\n"
+            "/* comment *\\\n"
+            "/\n"
+            'const char* s = "SKY130";\n'
+            "/\\\n"
+            "* spliced open sky130 *\\\n"
+            "/\n"
+            'const char* clean = "ok";\n'
+        )
+        self.assertEqual(
+            pdk_names.named_cc(source, PDKS, packages=("pdks",)),
+            [
+                (2, "pdks/"),
+                (2, "sky130"),
+                (2, "sky130A"),
+                (3, "gf180mcu"),
+                (6, "sky130"),
             ],
         )
 
@@ -331,6 +475,29 @@ class MainTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertFalse(out_bad_rs.exists())
         self.assertIn("bad.rs:1: names toy1A", printed_bad_rs.getvalue())
+
+        # Rust compile_data failure via --rust-data
+        inc_data_rs = self.directory / "inc_data.rs"
+        inc_data_css = self.directory / "inc_data.css"
+        inc_data_rs.write_text(
+            'pub const CSS: &str = include_str!("inc_data.css");\n', encoding="utf-8"
+        )
+        inc_data_css.write_text(".x { content: 'TOY1A'; }\n", encoding="utf-8")
+        out_data_rs = self.directory / "data_rust.pdk_names"
+        printed_data_rs = io.StringIO()
+        with contextlib.redirect_stderr(printed_data_rs):
+            code = pdk_names.main(
+                [
+                    f"--descriptor={self.descriptor}",
+                    f"--out={out_data_rs}",
+                    f"--rust-root={inc_data_rs}",
+                    f"--rust-data={inc_data_css}",
+                    str(inc_data_rs),
+                ]
+            )
+        self.assertEqual(code, 1)
+        self.assertFalse(out_data_rs.exists())
+        self.assertIn("inc_data.css:1: names toy1A", printed_data_rs.getvalue())
 
         # JS failure
         code, printed_js, out_js = self._run(

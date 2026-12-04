@@ -10,8 +10,17 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_library")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
-load(":pdk_names.bzl", "BLOCK_CODE")
-load(":pdk_names_analysis_test.bzl", "pdk_names_refused_test", "pdk_names_refuses_pdk_dep_test", "pdk_names_scanned_test", "pdk_names_unset_test")
+load(":pdk_names.bzl", "BLOCK_CODE", "PDK_NAMES_SKIP", "pdk_names_runtime")
+load(
+    ":pdk_names_analysis_test.bzl",
+    "pdk_names_refused_test",
+    "pdk_names_refuses_pdk_dep_test",
+    "pdk_names_scanned_test",
+    "pdk_names_select_descriptors_test",
+    "pdk_names_unset_test",
+    "repo_data_test",
+    "sessions_solve",
+)
 load(":quantity_dimensions.bzl", "every_proto")
 load(":quantity_dimensions_analysis_test.bzl", "quantity_dimensions_reached_test")
 
@@ -69,6 +78,10 @@ label_flag(
     name = "pdk_descriptors",
     build_setting_default = ":no_pdk_descriptors",
     visibility = ["//visibility:public"],
+)
+
+pdk_names_runtime(
+    name = "pdk_names_runtime",
 )
 
 py_test(
@@ -464,6 +477,127 @@ pdk_names_refuses_pdk_dep_test(
 pdk_names_refuses_pdk_dep_test(
     name = "pdk_names_refuses_block_code_pdk_dep_test",
     target_under_test = ":pdk_dep_fixture_block_code",
+)
+
+# Output-file edges (`apply_to_generating_rules = True`), external-repository
+# PDK closure propagation, no rule-kind skips, `compile_data` / `textual_hdrs`
+# scanning, and target-configuration `select()` on `pdk_descriptors`.
+py_library(
+    name = "pdk_dep_fixture_output_file",
+    srcs = ["testdata/names_no_pdk.py"],
+    data = ["//tools/lint:pdk_names_outside_ledare_genrule.txt"],
+    tags = ["manual"],
+)
+
+pdk_names_refuses_pdk_dep_test(
+    name = "pdk_names_refuses_output_file_pdk_dep_test",
+    target_under_test = ":pdk_dep_fixture_output_file",
+)
+
+py_library(
+    name = "pdk_dep_fixture_external_repo",
+    srcs = ["testdata/names_no_pdk.py"],
+    data = ["@ledare_other_repository_fixture//:pdk_dep_fixture"],
+    tags = ["manual"],
+)
+
+pdk_names_refuses_pdk_dep_test(
+    name = "pdk_names_refuses_external_repo_pdk_dep_test",
+    target_under_test = ":pdk_dep_fixture_external_repo",
+)
+
+repo_data_test(
+    name = "pdk_dep_fixture_non_testonly_test",
+    testonly = False,
+    data = ["//pdks/sky130A:sky130A_descriptor_binpb"],
+    tags = ["manual"],
+)
+
+py_library(
+    name = "pdk_dep_fixture_via_non_testonly_test",
+    srcs = ["testdata/names_no_pdk.py"],
+    data = [":pdk_dep_fixture_non_testonly_test"],
+    tags = ["manual"],
+)
+
+pdk_names_refuses_pdk_dep_test(
+    name = "pdk_names_refuses_non_testonly_test_rule_pdk_dep_test",
+    target_under_test = ":pdk_dep_fixture_non_testonly_test",
+)
+
+pdk_names_refuses_pdk_dep_test(
+    name = "pdk_names_refuses_dep_on_non_testonly_test_rule_test",
+    target_under_test = ":pdk_dep_fixture_via_non_testonly_test",
+)
+
+repo_data_test(
+    name = "pdk_dep_fixture_repo_test_data",
+    data = [":pdk_dep_fixture_non_testonly"],
+    tags = ["manual"],
+)
+
+pdk_names_refuses_pdk_dep_test(
+    name = "pdk_names_refuses_dep_under_repo_test_test",
+    target_under_test = ":pdk_dep_fixture_repo_test_data",
+)
+
+sessions_solve(
+    name = "pdk_dep_fixture_sessions_solve",
+    data = ["//pdks/sky130A:sky130A_descriptor_binpb"],
+    tags = ["manual"],
+)
+
+pdk_names_refuses_pdk_dep_test(
+    name = "pdk_names_refuses_sessions_solve_kind_pdk_dep_test",
+    target_under_test = ":pdk_dep_fixture_sessions_solve",
+)
+
+py_library(
+    name = "pdk_dep_fixture_non_testonly_skip_tag",
+    srcs = ["testdata/names_no_pdk.py"],
+    data = ["//pdks/sky130A:sky130A_descriptor_binpb"],
+    tags = [
+        PDK_NAMES_SKIP,
+        "manual",
+    ],
+)
+
+pdk_names_refuses_pdk_dep_test(
+    name = "pdk_names_refuses_non_testonly_skip_tag_test",
+    target_under_test = ":pdk_dep_fixture_non_testonly_skip_tag",
+)
+
+rust_library(
+    name = "pdk_names_fixture_rust_compile_data",
+    srcs = ["testdata/includes_compile_data.rs"],
+    compile_data = ["testdata/included_pdk.css"],
+    crate_root = "testdata/includes_compile_data.rs",
+    edition = RUST_EDITION,
+    tags = ["manual"],
+)
+
+pdk_names_scanned_test(
+    name = "pdk_names_reads_rust_compile_data_test",
+    read = ["pdk_names_fixture_rust_compile_data"],
+    target_under_test = ":pdk_names_fixture_rust_compile_data",
+)
+
+cc_library(
+    name = "pdk_names_fixture_cc_textual",
+    tags = ["manual"],
+    textual_hdrs = ["testdata/names_a_pdk.h"],
+)
+
+pdk_names_scanned_test(
+    name = "pdk_names_reads_cc_textual_hdrs_test",
+    read = ["pdk_names_fixture_cc_textual"],
+    target_under_test = ":pdk_names_fixture_cc_textual",
+)
+
+pdk_names_select_descriptors_test(
+    name = "pdk_names_resolves_select_descriptors_in_target_config_test",
+    read = ["pdk_names_fixture"],
+    target_under_test = ":pdk_names_fixture",
 )
 
 license_check(name = "license_query")
