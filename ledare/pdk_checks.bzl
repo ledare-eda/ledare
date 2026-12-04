@@ -153,6 +153,14 @@ _LEDARE_POOL_PROGRAMS = {
 # tool states (`readings`).
 POOL_READINGS = sorted(_LEDARE_POOL_PROGRAMS.values())
 
+# The layout pools required by each readings kind (`//ledare/signoff:pool_readings_rust`,
+# matching `_POOL_CHECKS`'s `channels` in ledare/ledare.bzl): every pool reading
+# reads the `electromigration` pool, and `hot_carriers` also reads `channel`.
+POOL_READINGS_POOLS = {
+    reading: ["electromigration", "channel"] if reading == "hot_carriers" else ["electromigration"]
+    for reading in POOL_READINGS
+}
+
 SPEC_HELD_HOLDS = ["RESISTOR_SIZE", "SUPPLY_WIRING"]
 
 SPEC_HELD_PURPOSES = [
@@ -507,6 +515,14 @@ def _ledare_check_tool_impl(ctx):
                 readings,
                 ", ".join(POOL_READINGS),
             ))
+        for pool in POOL_READINGS_POOLS[readings]:
+            if pool not in reads_pools:
+                fail("%s: `readings` %r requires pool %r in `reads_pools` (%s)" % (
+                    ctx.label,
+                    readings,
+                    pool,
+                    ", ".join(reads_pools),
+                ))
         program = ctx.attr.program
         if LedareProgramInfo in program:
             owner = program[LedareProgramInfo].builder

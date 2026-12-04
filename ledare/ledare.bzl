@@ -28,7 +28,7 @@ load(":dependency_test.bzl", "no_dependency_test", "no_judging_test")
 load(":layout_file.bzl", "layout_problem")
 load(":listing.bzl", "ESTIMATE_KINDS", "LINE_BREAKS", "check_unsimulated", "unsimulated_arguments", "unsimulated_words")
 load(":pdk.bzl", _PdkInfo = "PdkInfo", _PdkSetInfo = "PdkSetInfo", _ledare_pdk = "ledare_pdk", _ledare_pdk_render = "ledare_pdk_render")
-load(":pdk_checks.bzl", "INVARIANT_CHECKS", "POOL_READINGS")
+load(":pdk_checks.bzl", "INVARIANT_CHECKS", "POOL_READINGS", "POOL_READINGS_POOLS")
 load(":proto_sets.bzl", "ProtoSetsInfo", "proto_sets")
 load(":signoff_reports.bzl", "LedareReadingsInfo", "LedareSignoffReportsInfo", "signoff_report", "signoff_reports", "signoff_runs")
 load(":signoff_test.bzl", "signoff_arguments")
@@ -8538,9 +8538,13 @@ def _pool_readings_impl(ctx):
     pdk_info = info.pdks[pdk]
 
     # The readings that a `pool_check` tool may state are those written
-    # here (ledare/pdk_checks.bzl).
+    # here (ledare/pdk_checks.bzl), and their required pools match `_POOL_CHECKS`.
     if sorted(list(_POOL_CHECKS)) != POOL_READINGS:
         fail("%s: the pool's readings, %s, aren't the readings that a pool check's tool may state, %s" % (ctx.label, ", ".join(sorted(list(_POOL_CHECKS))), ", ".join(POOL_READINGS)))
+    for check, traits in _POOL_CHECKS.items():
+        expected_pools = ["electromigration", "channel"] if getattr(traits, "channels", False) else ["electromigration"]
+        if POOL_READINGS_POOLS[check] != expected_pools:
+            fail("%s: required pools of %r (%s) differ from `_POOL_CHECKS` (%s)" % (ctx.label, check, ", ".join(POOL_READINGS_POOLS[check]), ", ".join(expected_pools)))
 
     empty = [
         DefaultInfo(files = depset()),
@@ -8571,8 +8575,10 @@ def _pool_readings_impl(ctx):
         return empty
 
     pool_answers_files = ctx.attr.pool_answers[DefaultInfo].files.to_list()
-    if len(pool_answers_files) != 1 or not pool_answers_files[0].basename.endswith(".binpb"):
+    if len(pool_answers_files) != 1:
         fail("%s: `pool_answers` must produce one .binpb file, got %d" % (ctx.label, len(pool_answers_files)))
+    if not pool_answers_files[0].basename.endswith(".binpb"):
+        fail("%s: `pool_answers` must produce a .binpb file, got %s" % (ctx.label, pool_answers_files[0].basename))
     pool_answers = pool_answers_files[0]
 
     files = {
@@ -8684,9 +8690,11 @@ _pool_readings = rule(
         "layout": attr.label(providers = [LedareLayoutInfo]),
         # The PDK's answers file of the pool's programs, the block's own,
         # compiled from what it takes of the estimates that the pool's
-        # planning reads (`_planned_answers`). Omits `allow_files` so an
-        # unlisted pool accepts an empty `_planned_answers` target at analysis.
-        "pool_answers": attr.label(mandatory = True),
+        # planning reads (`_planned_answers`). Uses `allow_files = True` so
+        # both a direct source `.binpb` file and an empty `_planned_answers`
+        # target (when no layout pool is listed) analyse cleanly; the listed
+        # path enforces exactly one `.binpb` file.
+        "pool_answers": attr.label(mandatory = True, allow_files = True),
         # The files' prefix, `name_<pdk>`.
         "prefix": attr.string(mandatory = True),
         # The block's `name_<pdk>_schematic_circuit`, whose declarations

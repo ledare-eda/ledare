@@ -33,6 +33,7 @@ load(
     ":pdk_packages_test.bzl",
     "block_with_pdk",
     "checks_metadata_file",
+    "direct_answers_action_test",
     "dut_action_excludes_pdk_list_test",
     "layout_tool_action_test",
     "pdk_default_runfiles_test",
@@ -4288,6 +4289,179 @@ fails_to_build_test(
     name = "unlisted_channel_pool_e2e_refused_test",
     message = "reads pool \"channel\", but `pools` does not declare it",
     target_under_test = ":unlisted_channel_pool_e2e_signoff_reports",
+)
+
+# 18d. A `pool_check` tool's `readings` kind implies the pools it requires:
+# `ledare_check_tool` refuses a tool whose `reads_pools` omits a required pool
+# (`channel` for `hot_carriers`, `electromigration` for every pool reading),
+# so a PDK listing that tool cannot pass analysis and defer to a build fault.
+ledare_check_tool(
+    name = "tool_hot_carriers_missing_channel_pool",
+    mnemonic = "LedareHotCarriersReport",
+    program = "//ledare/toolbox/signoff:hot_carriers_report",
+    readings = "hot_carriers",
+    reads_circuit = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "tool_hot_carriers_missing_channel_pool_refused_test",
+    message = "`readings` \"hot_carriers\" requires pool \"channel\" in `reads_pools`",
+    target_under_test = ":tool_hot_carriers_missing_channel_pool",
+)
+
+ledare_check_tool(
+    name = "tool_voltages_missing_em_pool",
+    mnemonic = "LedareVoltagesReport",
+    program = "//ledare/toolbox/signoff:voltages_report",
+    readings = "voltages",
+    reads_circuit = True,
+    reads_periods = True,
+    reads_pools = ["channel"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "tool_voltages_missing_em_pool_refused_test",
+    message = "`readings` \"voltages\" requires pool \"electromigration\" in `reads_pools`",
+    target_under_test = ":tool_voltages_missing_em_pool",
+)
+
+ledare_check(
+    name = "hot_carriers_missing_channel_check",
+    key = "hot_carriers",
+    tags = ["manual"],
+    title = "Hot carriers",
+    tool = ":tool_hot_carriers_missing_channel_pool",
+)
+
+ledare_pdk(
+    name = "hot_carriers_missing_channel_pdk",
+    checks = [":hot_carriers_missing_channel_check"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
+    pdk_name = "sky130A",
+    pools = ["//pdks/sky130A:electromigration_pool"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "pdk_hot_carriers_missing_channel_pool_refused_test",
+    message = "`readings` \"hot_carriers\" requires pool \"channel\" in `reads_pools`",
+    target_under_test = ":hot_carriers_missing_channel_pdk",
+)
+
+# 18e. `answers` and `pool_answers` accept a direct source `.binpb` file on the
+# listed path while refusing a non-`.binpb` source file (`.txt`).
+electromigration_pool(
+    name = "direct_source_answers_em_pool",
+    answers = "direct_pool_answers.binpb",
+    block = ":voltages_pool_block",
+    layout = ":voltages_pool_block_sky130A_layout",
+    tags = ["manual"],
+)
+
+direct_answers_action_test(
+    name = "direct_source_answers_em_pool_test",
+    basename = "direct_pool_answers.binpb",
+    flag = "--answers",
+    mnemonic = "LedarePlan",
+    target_under_test = ":direct_source_answers_em_pool",
+)
+
+rules_for_tests.pool_readings(
+    name = "direct_source_answers_pool_readings",
+    block = ":voltages_pool_block",
+    channels = ":voltages_pool_block_sky130A_hot_carriers_simulations",
+    layout = ":voltages_pool_block_sky130A_layout",
+    pool_answers = "direct_pool_answers.binpb",
+    prefix = "direct_source_answers_sky130A",
+    simulations = ":voltages_pool_block_sky130A_electromigration_simulations",
+    tags = ["manual"],
+)
+
+direct_answers_action_test(
+    name = "direct_source_answers_pool_readings_test",
+    basename = "direct_pool_answers.binpb",
+    flag = "--pool-answers",
+    mnemonic = "LedarePoolReadings",
+    target_under_test = ":direct_source_answers_pool_readings",
+)
+
+rules_for_tests.signoff_reports(
+    name = "direct_source_answers_signoff_reports",
+    block = ":voltages_pool_block",
+    layout = ":voltages_pool_block_sky130A_layout",
+    pool_answers = "direct_pool_answers.binpb",
+    prefix = "direct_source_answers_sky130A",
+    readings = ":voltages_pool_block_sky130A_electromigration_readings",
+    tags = ["manual"],
+)
+
+signoff_runs_test(
+    name = "direct_source_answers_signoff_reports_test",
+    counts = {
+        "LedareSignoffFault": "0",
+        "LedareVoltagesReport": "1",
+    },
+    runs = [
+        "LedareVoltagesReport|direct_pool_answers.binpb|direct_source_answers_sky130A_voltages_report.binpb",
+    ],
+    target_under_test = ":direct_source_answers_signoff_reports",
+)
+
+electromigration_pool(
+    name = "txt_answers_em_pool",
+    answers = "not_binpb_answers.txt",
+    block = ":voltages_pool_block",
+    layout = ":voltages_pool_block_sky130A_layout",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "txt_answers_em_pool_refused_test",
+    message = "`answers` must produce a .binpb file, got not_binpb_answers.txt",
+    target_under_test = ":txt_answers_em_pool",
+)
+
+rules_for_tests.pool_readings(
+    name = "txt_answers_pool_readings",
+    block = ":voltages_pool_block",
+    channels = ":voltages_pool_block_sky130A_hot_carriers_simulations",
+    layout = ":voltages_pool_block_sky130A_layout",
+    pool_answers = "not_binpb_answers.txt",
+    prefix = "txt_answers_sky130A",
+    simulations = ":voltages_pool_block_sky130A_electromigration_simulations",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "txt_answers_pool_readings_refused_test",
+    message = "`pool_answers` must produce a .binpb file, got not_binpb_answers.txt",
+    target_under_test = ":txt_answers_pool_readings",
+)
+
+rules_for_tests.signoff_reports(
+    name = "txt_answers_signoff_reports",
+    block = ":voltages_pool_block",
+    layout = ":voltages_pool_block_sky130A_layout",
+    pool_answers = "not_binpb_answers.txt",
+    prefix = "txt_answers_sky130A",
+    readings = ":voltages_pool_block_sky130A_electromigration_readings",
+    tags = ["manual"],
+)
+
+signoff_runs_test(
+    name = "txt_answers_signoff_reports_faulted_test",
+    counts = {
+        "LedareSignoffFault": "1",
+        "LedareVoltagesReport": "0",
+    },
+    fault_words = "must be a .binpb file, got not_binpb_answers.txt",
+    target_under_test = ":txt_answers_signoff_reports",
 )
 
 license_check(name = "license_query")

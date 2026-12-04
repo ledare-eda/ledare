@@ -1161,3 +1161,44 @@ pool_readings_outputs_test = analysistest.make(
         "expected_checks": attr.string_list(mandatory = True),
     },
 )
+
+def _direct_answers_action_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    actions = [a for a in analysistest.target_actions(env) if a.mnemonic == ctx.attr.mnemonic]
+    asserts.equals(
+        env,
+        1,
+        len(actions),
+        "%s declares one %s action" % (target.label, ctx.attr.mnemonic),
+    )
+    if actions:
+        matching = [
+            arg
+            for arg in actions[0].argv
+            if arg.startswith(ctx.attr.flag + "=") and arg.endswith("/" + ctx.attr.basename)
+        ]
+        asserts.equals(
+            env,
+            1,
+            len(matching),
+            "%s %s action passes %s=.../%s, got argv=%r" % (
+                target.label,
+                ctx.attr.mnemonic,
+                ctx.attr.flag,
+                ctx.attr.basename,
+                actions[0].argv,
+            ),
+        )
+    return analysistest.end(env)
+
+# Tests that a pool round or `_pool_readings` target accepts a direct source
+# `.binpb` answers file and passes it via `flag=.../<basename>`.
+direct_answers_action_test = analysistest.make(
+    _direct_answers_action_impl,
+    attrs = {
+        "basename": attr.string(mandatory = True),
+        "flag": attr.string(mandatory = True),
+        "mnemonic": attr.string(mandatory = True),
+    },
+)

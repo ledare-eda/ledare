@@ -1799,8 +1799,10 @@ def _layout_pool(ctx, schedule, answers_flag, of, kind):
     # the runner's crate `spec_fixtures` (ledare/signoff/measure/hooks.rs).
     if ctx.attr.answers:
         answers_files = ctx.attr.answers[DefaultInfo].files.to_list()
-        if len(answers_files) != 1 or not answers_files[0].basename.endswith(".binpb"):
+        if len(answers_files) != 1:
             fail("%s: `answers` must produce one .binpb file, got %d" % (ctx.label, len(answers_files)))
+        if not answers_files[0].basename.endswith(".binpb"):
+            fail("%s: `answers` must produce a .binpb file, got %s" % (ctx.label, answers_files[0].basename))
         answers_file = answers_files[0]
     else:
         answers_file = planned.pdk_info.answers["pool"]
@@ -1830,10 +1832,11 @@ _LAYOUT_POOL_ATTRS = dict(POOL_ATTRS, **dict(_PLANNED_ATTRS, **{
     # The PDK's answers file of the pool's programs, the block's own,
     # compiled from what it takes of the estimates that the planning reads
     # (`_planned_answers` in ledare/ledare.bzl); when omitted (as for a
-    # fixture), defaults to `PdkInfo.answers["pool"]`. Omits `allow_files`
-    # so an unlisted pool accepts an empty `_planned_answers` target at
-    # analysis time.
-    "answers": attr.label(),
+    # fixture), defaults to `PdkInfo.answers["pool"]`. Uses `allow_files = True`
+    # so both a direct source `.binpb` file and an empty `_planned_answers`
+    # target (when no layout pool is listed) analyse cleanly; the listed path
+    # enforces exactly one `.binpb` file.
+    "answers": attr.label(allow_files = True),
     # The block's `name_<pdk>_schematic_circuit`, in the place of `layout`,
     # of a sweep's variant that draws no layout (`ledare_sweep`'s
     # `layout = False`): the pool is planned from the circuit, which is
