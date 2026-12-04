@@ -110,3 +110,540 @@ fn a_strip_error_names_each_missing_strip() {
     let words = error.to_string();
     assert_eq!(Failure::Strips(error).python(), ("ValueError", words));
 }
+
+fn gf180() -> pdk_rust_proto::ledare::Pdk {
+    use buffa::Message;
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var("GF180MCUD").expect("the descriptor's rlocation path");
+    let file = runfiles
+        .rlocation(&path)
+        .unwrap_or_else(|| panic!("{path} is not in the runfiles"));
+    let bytes = std::fs::read(file).expect("the descriptor's bytes");
+    pdk_rust_proto::ledare::Pdk::decode_from_slice(&bytes).expect("the descriptor decodes")
+}
+
+fn shape_msg(layer: &str, r: Rect, net: &str) -> cell_rust_proto::ledare::Shape {
+    cell_rust_proto::ledare::Shape {
+        layer: layer.to_string(),
+        net: net.to_string(),
+        rect: buffa::MessageField::some(cell_rust_proto::ledare::Rect {
+            x0: r.x0,
+            y0: r.y0,
+            x1: r.x1,
+            y1: r.y1,
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+/// Draw a vertical resistor strip at `x0` of `(width, length)` on `(a, b)`,
+/// with one 220x220 contact per head enclosed by `enclosure` nm of `m1`, plus
+/// optional unlabeled body/strip markers and optional head-only `pplus`.
+#[allow(clippy::too_many_arguments)]
+fn draw_strip(
+    x0: i64,
+    width: i64,
+    length: i64,
+    a: &str,
+    b: &str,
+    enclosure: i64,
+    body_markers: &[&str],
+    head_pplus: bool,
+) -> (Vec<cell_rust_proto::ledare::Shape>, [Rect; 2]) {
+    let x1 = x0 + width;
+    let head_len = 800;
+    let mut shapes = vec![
+        shape_msg("resistor", rect(x0, 0, x1, length), ""),
+        shape_msg("poly", rect(x0, -head_len, x1, 0), a),
+        shape_msg("poly", rect(x0, length, x1, length + head_len), b),
+    ];
+    let cx = x0 + width / 2;
+    let c0 = rect(cx - 110, -540, cx + 110, -320);
+    let c1 = rect(cx - 110, length + 320, cx + 110, length + 540);
+    for (c, net) in [(c0, a), (c1, b)] {
+        shapes.push(shape_msg("contact", c, net));
+        shapes.push(shape_msg(
+            "m1",
+            rect(
+                c.x0 - enclosure,
+                c.y0 - enclosure,
+                c.x1 + enclosure,
+                c.y1 + enclosure,
+            ),
+            net,
+        ));
+    }
+    for &layer in body_markers {
+        shapes.push(shape_msg(
+            layer,
+            rect(x0 - 400, -head_len - 400, x1 + 400, length + head_len + 400),
+            "",
+        ));
+    }
+    if head_pplus {
+        shapes.push(shape_msg(
+            "pplus",
+            rect(x0 - 200, -head_len - 200, x1 + 200, 0),
+            "",
+        ));
+        shapes.push(shape_msg(
+            "pplus",
+            rect(x0 - 200, length, x1 + 200, length + head_len + 200),
+            "",
+        ));
+    }
+    (shapes, [c0, c1])
+}
+
+fn resistor_device(
+    name: &str,
+    cell: &str,
+    a: &str,
+    b: &str,
+    width_nm: i64,
+    length_nm: i64,
+    multiplier: i32,
+) -> circuit_rust_proto::ledare::Device {
+    circuit_rust_proto::ledare::Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::PdkResistor(Box::new(PdkResistor {
+            a: a.to_string(),
+            b: b.to_string(),
+            body: "vss".to_string(),
+            cell: cell.to_string(),
+            device_class: "poly_high".to_string(),
+            width_nm,
+            length_nm,
+            multiplier,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn match_intent(members: &[&str]) -> circuit_rust_proto::ledare::Intent {
+    circuit_rust_proto::ledare::Intent {
+        kind: Some(circuit_rust_proto::ledare::intent::Kind::Match(Box::new(
+            circuit_rust_proto::ledare::MatchGroup {
+                members: members.iter().map(|m| (*m).to_string()).collect(),
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    }
+}
+
+fn co6_hazard() -> MatchedCuts {
+    MatchedCuts {
+        answer: Some(pdk_rust_proto::ledare::matched_cuts::Answer::Limits(
+            Box::new(pdk_rust_proto::ledare::MatchedCutRules {
+                enclosures: vec![pdk_rust_proto::ledare::CutEnclosure {
+                    cut: "contact".to_string(),
+                    layer: "m1".to_string(),
+                    enclosure_nm: 120,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+        )),
+        source: "CO.6iii".to_string(),
+        guideline: true,
+        ..Default::default()
+    }
+}
+
+fn build_cells(
+    shapes: Vec<cell_rust_proto::ledare::Shape>,
+    devices: Vec<circuit_rust_proto::ledare::Device>,
+    intents: Vec<circuit_rust_proto::ledare::Intent>,
+    no_matched_enclosures: Vec<parameters_rust_proto::ledare::NoMatchedEnclosures>,
+    pdk: &pdk_rust_proto::ledare::Pdk,
+) -> Cells {
+    use buffa::Message;
+    let library = cell_rust_proto::ledare::Library {
+        top: "top".to_string(),
+        cells: vec![cell_rust_proto::ledare::Cell {
+            name: "top".to_string(),
+            body: Some(cell_rust_proto::ledare::cell::Body::Geometry(Box::new(
+                cell_rust_proto::ledare::Geometry {
+                    shapes,
+                    no_matched_enclosures,
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let circuit = Package {
+        top: "top".to_string(),
+        modules: vec![Module {
+            name: "top".to_string(),
+            body: Some(module::Body::Netlist(Box::new(
+                circuit_rust_proto::ledare::Netlist {
+                    devices,
+                    intents,
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    Cells::read(
+        library.encode_to_vec(),
+        circuit.encode_to_vec(),
+        &pdk.encode_to_vec(),
+    )
+    .expect("the cells read")
+}
+
+/// A matched resistor beside an unmatched parallel resistor of a different
+/// size takes only its own strips: the unmatched resistor's narrow-enclosure
+/// contacts are not held and cause no false matched_cuts violation, and a
+/// `no_matched_enclosures` waiver counts only the matched resistor's contacts.
+#[test]
+fn matched_resistor_ignores_unmatched_parallel_neighbor_of_different_size() {
+    let pdk = gf180();
+    let (mut shapes, r1_cuts) = draw_strip(0, 1000, 5000, "a", "b", 140, &["hres"], true);
+    let (r2_shapes, _) = draw_strip(5000, 1000, 3000, "b", "a", 40, &["hres"], true);
+    shapes.extend(r2_shapes);
+    let devices = vec![
+        resistor_device("R1", "ppolyf_u_1k", "a", "b", 1000, 5000, 1),
+        resistor_device("R2", "ppolyf_u_1k", "b", "a", 1000, 3000, 1),
+    ];
+    let read = build_cells(
+        shapes,
+        devices.clone(),
+        vec![match_intent(&["R1"])],
+        vec![],
+        &pdk,
+    );
+    let held = read.matched_cuts().expect("R1's strips found");
+    let rects: Vec<Rect> = held.iter().map(|c| c.rect).collect();
+    assert_eq!(rects, r1_cuts);
+    assert!(held.iter().all(|c| c.device == "R1"));
+    let findings = read.matched_findings(&co6_hazard()).expect("findings");
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].item, "R1: contact");
+    assert!(findings[0].ratio < 1.0, "{}", findings[0].ratio);
+
+    // With both R1 and R2 narrow and R1 declined, only R1's 2 contacts are waived.
+    let (mut narrow_shapes, _) = draw_strip(0, 1000, 5000, "a", "b", 40, &["hres"], true);
+    let (r2_narrow, _) = draw_strip(5000, 1000, 3000, "b", "a", 40, &["hres"], true);
+    narrow_shapes.extend(r2_narrow);
+    let declined = vec![parameters_rust_proto::ledare::NoMatchedEnclosures {
+        devices: vec!["R1".to_string()],
+        why: Some("a test's".to_string()),
+        ..Default::default()
+    }];
+    let read_declined = build_cells(
+        narrow_shapes,
+        devices,
+        vec![match_intent(&["R1"])],
+        declined,
+        &pdk,
+    );
+    let stated = read_declined.matched_stated(&co6_hazard()).expect("stated");
+    assert_eq!(stated.len(), 1);
+    assert_eq!(stated[0].cuts, 2);
+}
+
+/// A matched `ppolyf_u_1k` beside an unmatched same-size `ppolyf_u` on the
+/// same nets is isolated via distinguishing markers (`hres` vs `pplus`), so
+/// only `R1`'s contacts are held.
+#[test]
+fn matched_resistor_isolates_parallel_neighbor_of_different_class_by_markers() {
+    let pdk = gf180();
+    let (mut shapes, r1_cuts) = draw_strip(0, 1000, 5000, "a", "b", 140, &["hres"], true);
+    let (r2_shapes, _) = draw_strip(5000, 1000, 5000, "a", "b", 40, &["pplus"], false);
+    shapes.extend(r2_shapes);
+    let devices = vec![
+        resistor_device("R1", "ppolyf_u_1k", "a", "b", 1000, 5000, 1),
+        resistor_device("R2", "ppolyf_u", "a", "b", 1000, 5000, 1),
+    ];
+    let read = build_cells(shapes, devices, vec![match_intent(&["R1"])], vec![], &pdk);
+    let held = read.matched_cuts().expect("R1's strips found");
+    let rects: Vec<Rect> = held.iter().map(|c| c.rect).collect();
+    assert_eq!(rects, r1_cuts);
+    let findings = read.matched_findings(&co6_hazard()).expect("findings");
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].item, "R1: contact");
+    assert!(findings[0].ratio < 1.0, "{}", findings[0].ratio);
+}
+
+/// When two classes sharing `(body, head)` exist in a module, distinguishing
+/// markers are enforced even across different sizes: swapped lengths/markers
+/// and contradictory markers both fail cleanly via `StripError`.
+#[test]
+fn swapped_lengths_and_contradictory_markers_across_classes_are_refused() {
+    let pdk = gf180();
+    let devices = vec![
+        resistor_device("R1", "ppolyf_u_1k", "a", "b", 1000, 5000, 1),
+        resistor_device("R2", "ppolyf_u", "a", "b", 1000, 3000, 1),
+    ];
+
+    // Swapped: 5000 nm strip has pplus (ppolyf_u), 3000 nm strip has hres (ppolyf_u_1k).
+    let (mut swapped, _) = draw_strip(0, 1000, 5000, "a", "b", 140, &["pplus"], false);
+    let (short_hres, _) = draw_strip(5000, 1000, 3000, "a", "b", 140, &["hres"], true);
+    swapped.extend(short_hres);
+    let read_swapped = build_cells(
+        swapped,
+        devices.clone(),
+        vec![match_intent(&["R1"])],
+        vec![],
+        &pdk,
+    );
+    let Err(Failure::Strips(err)) = read_swapped.matched_cuts() else {
+        panic!("expected StripError for swapped markers/lengths");
+    };
+    assert_eq!(
+        err.problems,
+        vec!["R1: no resistor strip of ppolyf_u_1k whose heads are on a and b"]
+    );
+
+    // Contradictory: 5000 nm strip has BOTH hres and pplus over its body.
+    let (mut both, _) = draw_strip(0, 1000, 5000, "a", "b", 140, &["hres", "pplus"], false);
+    let (r2_ok, _) = draw_strip(5000, 1000, 3000, "a", "b", 140, &["pplus"], false);
+    both.extend(r2_ok);
+    let read_both = build_cells(both, devices, vec![match_intent(&["R1"])], vec![], &pdk);
+    let Err(Failure::Strips(err)) = read_both.matched_cuts() else {
+        panic!("expected StripError for contradictory markers");
+    };
+    assert_eq!(
+        err.problems,
+        vec!["R1: no resistor strip of ppolyf_u_1k whose heads are on a and b"]
+    );
+}
+
+/// Indistinguishable parallel resistors (same cell, size and local nets, or
+/// distinct cells sharing `(body, head)`, size, nets and body markers) are
+/// refused via `StripError`, whether the parallel neighbor is unmatched or
+/// matched.
+#[test]
+fn indistinguishable_parallel_resistors_are_refused() {
+    let pdk = gf180();
+    let (mut shapes, _) = draw_strip(0, 1000, 5000, "a", "b", 140, &["hres"], true);
+    let (second, _) = draw_strip(5000, 1000, 5000, "a", "b", 140, &["hres"], true);
+    shapes.extend(second);
+
+    // Matched R1 beside unmatched R2 (with swapped a/b nets).
+    let devices = vec![
+        resistor_device("R1", "ppolyf_u_1k", "a", "b", 1000, 5000, 1),
+        resistor_device("R2", "ppolyf_u_1k", "b", "a", 1000, 5000, 1),
+    ];
+    let read_unmatched = build_cells(
+        shapes.clone(),
+        devices.clone(),
+        vec![match_intent(&["R1"])],
+        vec![],
+        &pdk,
+    );
+    let Err(Failure::Strips(err)) = read_unmatched.matched_cuts() else {
+        panic!("expected StripError for matched + unmatched parallel resistors");
+    };
+    assert_eq!(err.problems.len(), 1);
+    assert!(
+        err.problems[0].contains("R1:") && err.problems[0].contains("parallel resistor R2"),
+        "{:?}",
+        err.problems
+    );
+
+    // Two matched parallel resistors R1 and R2.
+    let read_matched = build_cells(
+        shapes.clone(),
+        devices,
+        vec![match_intent(&["R1", "R2"])],
+        vec![],
+        &pdk,
+    );
+    let Err(Failure::Strips(err)) = read_matched.matched_cuts() else {
+        panic!("expected StripError for two matched parallel resistors");
+    };
+    assert_eq!(err.problems.len(), 2, "{:?}", err.problems);
+    assert!(
+        err.problems[0].contains("R1:") && err.problems[0].contains("parallel resistor R2"),
+        "{:?}",
+        err.problems
+    );
+    assert!(
+        err.problems[1].contains("R2:") && err.problems[1].contains("parallel resistor R1"),
+        "{:?}",
+        err.problems
+    );
+
+    // Two distinct cells sharing (body, head) and identical body_markers.
+    let mut custom_pdk = pdk;
+    let mut clone_rule = custom_pdk
+        .layout
+        .resistors
+        .iter()
+        .find(|r| r.cell == "ppolyf_u_1k")
+        .expect("ppolyf_u_1k")
+        .clone();
+    clone_rule.cell = "ppolyf_u_1k_alias".to_string();
+    custom_pdk
+        .layout
+        .get_or_insert_default()
+        .resistors
+        .push(clone_rule);
+    let alias_devices = vec![
+        resistor_device("R1", "ppolyf_u_1k", "a", "b", 1000, 5000, 1),
+        resistor_device("R2", "ppolyf_u_1k_alias", "a", "b", 1000, 5000, 1),
+    ];
+    let read_alias = build_cells(
+        shapes,
+        alias_devices,
+        vec![match_intent(&["R1"])],
+        vec![],
+        &custom_pdk,
+    );
+    let Err(Failure::Strips(err)) = read_alias.matched_cuts() else {
+        panic!("expected StripError for alias cell with identical body markers");
+    };
+    assert_eq!(err.problems.len(), 1);
+    assert!(
+        err.problems[0].contains("R1:") && err.problems[0].contains("parallel resistor R2"),
+        "{:?}",
+        err.problems
+    );
+}
+
+/// A multi-unit matched resistor checks that the cell has exactly `multiplier`
+/// non-overlapping matching strips, accepting 2 for `multiplier = 2` and
+/// refusing 1, 3, identical or shifted overlapping body rectangles, and a
+/// `multiplier = 1` device with 2 strips whose second strip overlaps a shifted
+/// copy via `StripError`.
+#[test]
+fn multi_unit_matched_resistor_checks_strip_count_against_multiplier() {
+    let pdk = gf180();
+    let (s0, c0) = draw_strip(0, 1000, 5000, "a", "b", 140, &["hres"], true);
+    let (s1, c1) = draw_strip(3000, 1000, 5000, "a", "b", 140, &["hres"], true);
+    let (s2, _) = draw_strip(6000, 1000, 5000, "a", "b", 140, &["hres"], true);
+    let device = |multiplier: i32| {
+        vec![resistor_device(
+            "R1",
+            "ppolyf_u_1k",
+            "a",
+            "b",
+            1000,
+            5000,
+            multiplier,
+        )]
+    };
+
+    // Exactly 2 strips -> succeeds and holds all 4 contacts.
+    let two = [s0.as_slice(), s1.as_slice()].concat();
+    let ok = build_cells(
+        two.clone(),
+        device(2),
+        vec![match_intent(&["R1"])],
+        vec![],
+        &pdk,
+    );
+    let held = ok.matched_cuts().expect("2 strips match multiplier 2");
+    let rects: Vec<Rect> = held.iter().map(|c| c.rect).collect();
+    assert_eq!(rects, [c0[0], c0[1], c1[0], c1[1]]);
+
+    // Only 1 strip -> refused via StripError.
+    let one = build_cells(
+        s0.clone(),
+        device(2),
+        vec![match_intent(&["R1"])],
+        vec![],
+        &pdk,
+    );
+    let Err(Failure::Strips(err)) = one.matched_cuts() else {
+        panic!("expected StripError for 1 strip with multiplier 2");
+    };
+    assert_eq!(
+        err.problems,
+        vec![
+            "R1: 1 resistor strip of ppolyf_u_1k (1000 x 5000 nm) whose heads are on a and b, \
+             where the device has 2"
+        ]
+    );
+
+    // 1 physical strip with an identical duplicate body rectangle -> refused
+    // via StripError naming overlapping bodies.
+    let mut dup_body = s0.clone();
+    dup_body.push(shape_msg("resistor", rect(0, 0, 1000, 5000), ""));
+    let dup = build_cells(
+        dup_body,
+        device(2),
+        vec![match_intent(&["R1"])],
+        vec![],
+        &pdk,
+    );
+    let Err(Failure::Strips(err)) = dup.matched_cuts() else {
+        panic!("expected StripError for 1 strip with duplicate body rect and multiplier 2");
+    };
+    assert_eq!(
+        err.problems,
+        vec![
+            "R1: overlapping resistor bodies of ppolyf_u_1k (1000 x 5000 nm) whose heads are on a \
+             and b can't be counted"
+        ]
+    );
+
+    // 1 physical strip with a duplicate body rectangle shifted sideways by
+    // 5 nm -> refused via StripError naming overlapping bodies.
+    let mut shifted_body = s0.clone();
+    shifted_body.push(shape_msg("resistor", rect(5, 0, 1005, 5000), ""));
+    let shifted = build_cells(
+        shifted_body,
+        device(2),
+        vec![match_intent(&["R1"])],
+        vec![],
+        &pdk,
+    );
+    let Err(Failure::Strips(err)) = shifted.matched_cuts() else {
+        panic!("expected StripError for 1 strip with shifted overlapping body and multiplier 2");
+    };
+    assert_eq!(
+        err.problems,
+        vec![
+            "R1: overlapping resistor bodies of ppolyf_u_1k (1000 x 5000 nm) whose heads are on a \
+             and b can't be counted"
+        ]
+    );
+
+    // multiplier = 1 with 2 strips where the second strip has a 5 nm shifted
+    // overlapping copy -> refused via StripError (no false pass).
+    let mut two_with_shifted_second = two;
+    two_with_shifted_second.push(shape_msg("resistor", rect(3005, 0, 4005, 5000), ""));
+    let overlap_extra = build_cells(
+        two_with_shifted_second,
+        device(1),
+        vec![match_intent(&["R1"])],
+        vec![],
+        &pdk,
+    );
+    let Err(Failure::Strips(err)) = overlap_extra.matched_cuts() else {
+        panic!(
+            "expected StripError for multiplier = 1 with 2 strips and shifted overlapping second"
+        );
+    };
+    assert_eq!(
+        err.problems,
+        vec![
+            "R1: overlapping resistor bodies of ppolyf_u_1k (1000 x 5000 nm) whose heads are on a \
+             and b can't be counted"
+        ]
+    );
+
+    // 3 strips -> refused via StripError.
+    let three = [s0.as_slice(), s1.as_slice(), s2.as_slice()].concat();
+    let extra = build_cells(three, device(2), vec![match_intent(&["R1"])], vec![], &pdk);
+    let Err(Failure::Strips(err)) = extra.matched_cuts() else {
+        panic!("expected StripError for 3 strips with multiplier 2");
+    };
+    assert_eq!(
+        err.problems,
+        vec![
+            "R1: 3 resistor strips of ppolyf_u_1k (1000 x 5000 nm) whose heads are on a and b, \
+             where the device has 2"
+        ]
+    );
+}

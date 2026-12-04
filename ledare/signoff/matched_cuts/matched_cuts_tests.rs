@@ -164,22 +164,23 @@ fn each_strip_reads_its_own_heads() {
             rect(x, 4000, x + 1000, 4500),
             t(&format!("b{i}")),
         ));
-        queries.push((
-            0,
-            t("rpoly"),
-            t("poly"),
-            vec![t(&format!("a{i}")), t(&format!("b{i}"))],
-        ));
+        queries.push(StripQuery {
+            cell: 0,
+            body: t("rpoly"),
+            head: t("poly"),
+            nets: [t(&format!("a{i}")), t(&format!("b{i}"))],
+            size: (1000, 4000),
+            markers: Vec::new(),
+        });
     }
     COUNT.with(|c| c.set(0));
     LOOKED.with(|c| c.set(0));
     let found = strips(&[drawn], &queries);
     let read = COUNT.with(std::cell::Cell::get);
     assert!(
-        found
-            .iter()
-            .enumerate()
-            .all(|(i, (strips, heads))| { *strips == 1 && *heads == [3 * i + 1, 3 * i + 2] })
+        found.iter().enumerate().all(|(i, s)| {
+            s.count == 1 && s.overlapping == 0 && s.heads == [3 * i + 1, 3 * i + 2]
+        })
     );
     assert_eq!(LOOKED.with(std::cell::Cell::get), n as usize);
     assert!(read >= 2 * n as usize, "read {read}");
@@ -293,4 +294,481 @@ fn a_query_indexes_its_own_net_alone() {
     );
     // The layer's shapes grouped, the net's one indexed, and the pad read.
     assert_eq!(COUNT.with(std::cell::Cell::get), n as usize + 3);
+}
+
+fn found_strips(count: usize, overlapping: usize, heads: Vec<usize>) -> Strips {
+    Strips {
+        count,
+        overlapping,
+        heads,
+    }
+}
+
+fn query(nets: [&str; 2], size: (i128, i128), markers: &[(&str, bool)]) -> StripQuery {
+    StripQuery {
+        cell: 0,
+        body: t("resistor"),
+        head: t("poly"),
+        nets: [t(nets[0]), t(nets[1])],
+        size,
+        markers: markers.iter().map(|&(m, on)| (t(m), on)).collect(),
+    }
+}
+
+/// Only bodies with positive-length edge touches from outside on exactly two
+/// opposite ends, each end carrying one net, count as strips; X and Y strips
+/// report `(width, length)` along and across their current direction.
+#[test]
+fn strips_require_opposite_end_touching_and_single_net_per_end() {
+    let drawn = vec![
+        // 0..3: valid vertical (Y) strip: 1000 wide x 4000 long.
+        (t("resistor"), rect(0, 0, 1000, 4000), String::new()),
+        (t("poly"), rect(0, -500, 1000, 0), t("a")),
+        (t("poly"), rect(0, 4000, 1000, 4500), t("b")),
+        // 3..6: valid horizontal (X) strip: 1000 wide x 4000 long.
+        (t("resistor"), rect(5000, 0, 9000, 1000), String::new()),
+        (t("poly"), rect(4500, 0, 5000, 1000), t("c")),
+        (t("poly"), rect(9000, 0, 9500, 1000), t("d")),
+        // 6..9: corner-only touches (zero-length overlap) -> rejected.
+        (t("resistor"), rect(15000, 0, 16000, 4000), String::new()),
+        (t("poly"), rect(14500, -500, 15000, 0), t("e")),
+        (t("poly"), rect(16000, 4000, 16500, 4500), t("f")),
+        // 9..11: single-side touch -> rejected.
+        (t("resistor"), rect(20000, 0, 21000, 4000), String::new()),
+        (t("poly"), rect(20000, -500, 21000, 0), t("g")),
+        // 11..14: adjacent-side touches (bottom + right) -> rejected.
+        (t("resistor"), rect(25000, 0, 26000, 4000), String::new()),
+        (t("poly"), rect(25000, -500, 26000, 0), t("h")),
+        (t("poly"), rect(26000, 1000, 26500, 2000), t("i")),
+        // 14..18: >2-side touches (bottom + top + left) -> rejected.
+        (t("resistor"), rect(30000, 0, 31000, 4000), String::new()),
+        (t("poly"), rect(30000, -500, 31000, 0), t("j")),
+        (t("poly"), rect(30000, 4000, 31000, 4500), t("k")),
+        (t("poly"), rect(29500, 1000, 30000, 2000), t("j")),
+        // 18..22: two distinct nets on one end (m and n on bottom, n on top) ->
+        // rejected even though the whole body's touching heads span {m, n}.
+        (t("resistor"), rect(35000, 0, 36000, 4000), String::new()),
+        (t("poly"), rect(35000, -500, 35400, 0), t("m")),
+        (t("poly"), rect(35600, -500, 36000, 0), t("n")),
+        (t("poly"), rect(35000, 4000, 36000, 4500), t("n")),
+        // 22..25: heads strictly inside body (not from outside) -> rejected.
+        (t("resistor"), rect(40000, 0, 41000, 4000), String::new()),
+        (t("poly"), rect(40100, 0, 40900, 500), t("p")),
+        (t("poly"), rect(40100, 3500, 40900, 4000), t("q")),
+    ];
+    let queries = vec![
+        query(["a", "b"], (1000, 4000), &[]),
+        query(["b", "a"], (1000, 4000), &[]),
+        query(["a", "b"], (4000, 1000), &[]),
+        query(["c", "d"], (1000, 4000), &[]),
+        query(["c", "d"], (4000, 1000), &[]),
+        query(["e", "f"], (1000, 4000), &[]),
+        query(["g", "g"], (1000, 4000), &[]),
+        query(["h", "i"], (1000, 4000), &[]),
+        query(["j", "k"], (1000, 4000), &[]),
+        query(["m", "n"], (1000, 4000), &[]),
+        query(["p", "q"], (1000, 4000), &[]),
+    ];
+    let found = strips(&[drawn], &queries);
+    assert_eq!(found[0], found_strips(1, 0, vec![1, 2]));
+    assert_eq!(found[1], found_strips(1, 0, vec![1, 2]));
+    assert_eq!(found[2], Strips::default());
+    assert_eq!(found[3], found_strips(1, 0, vec![4, 5]));
+    assert_eq!(found[4], Strips::default());
+    for (i, result) in found[5..].iter().enumerate() {
+        assert_eq!(*result, Strips::default(), "rejected case {i}");
+    }
+}
+
+/// Strips on the same local nets are isolated by `(width, length)` and by
+/// distinguishing `BODY`/`STRIP` markers, rejecting contradictory markers and
+/// ignoring net-labeled marker shapes.
+#[test]
+fn strips_filter_by_size_and_distinguishing_markers() {
+    let drawn = vec![
+        // 0..3: 1000 x 5000 on (a, b) with hres covering body and pplus on heads only.
+        (t("resistor"), rect(0, 0, 1000, 5000), String::new()),
+        (t("poly"), rect(0, -500, 1000, 0), t("a")),
+        (t("poly"), rect(0, 5000, 1000, 5500), t("b")),
+        (t("hres"), rect(-400, -900, 1400, 5900), String::new()),
+        (t("pplus"), rect(-200, -700, 1200, 0), String::new()),
+        (t("pplus"), rect(-200, 5000, 1200, 5700), String::new()),
+        // 6..9: 1000 x 3000 on (a, b) with hres (different size).
+        (t("resistor"), rect(3000, 0, 4000, 3000), String::new()),
+        (t("poly"), rect(3000, -500, 4000, 0), t("a")),
+        (t("poly"), rect(3000, 3000, 4000, 3500), t("b")),
+        (t("hres"), rect(2600, -900, 4400, 3900), String::new()),
+        // 10..13: 1000 x 5000 on (a, b) with pplus covering body in two abutting pieces.
+        (t("resistor"), rect(6000, 0, 7000, 5000), String::new()),
+        (t("poly"), rect(6000, -500, 7000, 0), t("a")),
+        (t("poly"), rect(6000, 5000, 7000, 5500), t("b")),
+        (t("pplus"), rect(5700, -800, 7300, 2500), String::new()),
+        (t("pplus"), rect(5700, 2500, 7300, 5800), String::new()),
+        // 15..20: 1000 x 5000 on (c, d) with BOTH hres and pplus (contradictory).
+        (t("resistor"), rect(10000, 0, 11000, 5000), String::new()),
+        (t("poly"), rect(10000, -500, 11000, 0), t("c")),
+        (t("poly"), rect(10000, 5000, 11000, 5500), t("d")),
+        (t("hres"), rect(9600, -900, 11400, 5900), String::new()),
+        (t("pplus"), rect(9700, -800, 11300, 5800), String::new()),
+        // 20..24: 1000 x 5000 on (e, f) with only a net-labeled hres (must be ignored).
+        (t("resistor"), rect(14000, 0, 15000, 5000), String::new()),
+        (t("poly"), rect(14000, -500, 15000, 0), t("e")),
+        (t("poly"), rect(14000, 5000, 15000, 5500), t("f")),
+        (t("hres"), rect(13600, -900, 15400, 5900), t("e")),
+    ];
+    let queries = vec![
+        // hres class, 1000 x 5000: takes only strip 0 (heads 1, 2).
+        query(
+            ["a", "b"],
+            (1000, 5000),
+            &[("hres", true), ("pplus", false)],
+        ),
+        // pplus class, 1000 x 5000: takes only strip 10 (heads 11, 12).
+        query(
+            ["a", "b"],
+            (1000, 5000),
+            &[("hres", false), ("pplus", true)],
+        ),
+        // hres class, 1000 x 3000: takes only strip 6 (heads 7, 8).
+        query(
+            ["a", "b"],
+            (1000, 3000),
+            &[("hres", true), ("pplus", false)],
+        ),
+        // contradictory strip on (c, d): matches neither hres-only nor pplus-only.
+        query(
+            ["c", "d"],
+            (1000, 5000),
+            &[("hres", true), ("pplus", false)],
+        ),
+        query(
+            ["c", "d"],
+            (1000, 5000),
+            &[("hres", false), ("pplus", true)],
+        ),
+        // net-labeled hres on (e, f) does not count as an unlabeled marker.
+        query(
+            ["e", "f"],
+            (1000, 5000),
+            &[("hres", true), ("pplus", false)],
+        ),
+    ];
+    let found = strips(&[drawn], &queries);
+    assert_eq!(found[0], found_strips(1, 0, vec![1, 2]));
+    assert_eq!(found[1], found_strips(1, 0, vec![11, 12]));
+    assert_eq!(found[2], found_strips(1, 0, vec![7, 8]));
+    assert_eq!(found[3], Strips::default());
+    assert_eq!(found[4], Strips::default());
+    assert_eq!(found[5], Strips::default());
+}
+
+/// Overlapping unlabeled body rectangles on the same layer — whether
+/// identical duplicates, 5 nm sideways-shifted overlapping copies, or a
+/// non-strip body fragment overlapping a valid strip — are reported via
+/// `Strips::overlapping > 0`, whereas zero-area edge-abutting bodies and
+/// unrelated clean strips remain `overlapping == 0`.
+#[test]
+fn overlapping_body_rects_are_reported() {
+    let queries = [query(["a", "b"], (1000, 4000), &[])];
+
+    // Identical duplicate body rectangle on one strip -> overlapping > 0.
+    let identical_dup = vec![
+        (t("resistor"), rect(0, 0, 1000, 4000), String::new()),
+        (t("resistor"), rect(0, 0, 1000, 4000), String::new()),
+        (t("poly"), rect(0, -500, 1000, 0), t("a")),
+        (t("poly"), rect(0, 4000, 1000, 4500), t("b")),
+    ];
+    let found = strips(&[identical_dup], &queries);
+    assert_eq!(found, vec![found_strips(2, 2, vec![2, 3])]);
+
+    // 5 nm sideways-shifted overlapping copy -> overlapping > 0.
+    let shifted_dup = vec![
+        (t("resistor"), rect(0, 0, 1000, 4000), String::new()),
+        (t("resistor"), rect(5, 0, 1005, 4000), String::new()),
+        (t("poly"), rect(0, -500, 1000, 0), t("a")),
+        (t("poly"), rect(0, 4000, 1000, 4500), t("b")),
+    ];
+    let found = strips(&[shifted_dup], &queries);
+    assert_eq!(found, vec![found_strips(2, 2, vec![2, 3])]);
+
+    // Two strips where only the second has a 5 nm shifted overlapping copy ->
+    // overlapping == 2 (not silently hidden by the clean first strip).
+    let second_shifted = vec![
+        (t("resistor"), rect(0, 0, 1000, 4000), String::new()),
+        (t("poly"), rect(0, -500, 1000, 0), t("a")),
+        (t("poly"), rect(0, 4000, 1000, 4500), t("b")),
+        (t("resistor"), rect(3000, 0, 4000, 4000), String::new()),
+        (t("resistor"), rect(3005, 0, 4005, 4000), String::new()),
+        (t("poly"), rect(3000, -500, 4000, 0), t("a")),
+        (t("poly"), rect(3000, 4000, 4000, 4500), t("b")),
+    ];
+    let found = strips(&[second_shifted], &queries);
+    assert_eq!(found, vec![found_strips(3, 2, vec![1, 2, 5, 6])]);
+
+    // A valid strip overlapping a non-strip body stub on the same layer ->
+    // overlapping == 1.
+    let overlapping_stub = vec![
+        (t("resistor"), rect(0, 0, 1000, 4000), String::new()),
+        (t("resistor"), rect(200, 500, 800, 1500), String::new()),
+        (t("poly"), rect(0, -500, 1000, 0), t("a")),
+        (t("poly"), rect(0, 4000, 1000, 4500), t("b")),
+    ];
+    let found = strips(&[overlapping_stub], &queries);
+    assert_eq!(found, vec![found_strips(1, 1, vec![2, 3])]);
+
+    // Edge-abutting bodies (zero-area touch) are not overlapping, and an
+    // unrelated overlapping pair elsewhere does not taint a clean query.
+    let abutting_and_unrelated = vec![
+        (t("resistor"), rect(0, 0, 1000, 4000), String::new()),
+        (t("poly"), rect(0, -500, 1000, 0), t("a")),
+        (t("poly"), rect(0, 4000, 1000, 4500), t("b")),
+        (t("resistor"), rect(1000, 0, 2000, 4000), String::new()),
+        (t("poly"), rect(1000, -500, 2000, 0), t("a")),
+        (t("poly"), rect(1000, 4000, 2000, 4500), t("b")),
+        // Unrelated overlapping pair on nets (c, d).
+        (t("resistor"), rect(5000, 0, 6000, 4000), String::new()),
+        (t("resistor"), rect(5005, 0, 6005, 4000), String::new()),
+        (t("poly"), rect(5000, -500, 6000, 0), t("c")),
+        (t("poly"), rect(5000, 4000, 6000, 4500), t("d")),
+    ];
+    let found = strips(
+        &[abutting_and_unrelated],
+        &[
+            query(["a", "b"], (1000, 4000), &[]),
+            query(["c", "d"], (1000, 4000), &[]),
+        ],
+    );
+    assert_eq!(found[0], found_strips(2, 0, vec![1, 2, 4, 5]));
+    assert_eq!(found[1], found_strips(2, 2, vec![8, 9]));
+}
+
+/// A thousand strips across two marker-distinguished classes:
+/// - Body–body overlap sweep: `O(B log B + P_b)` where `P_b` is the number of
+///   edge-touching or overlapping body–body pairs visited by `meeting::each`.
+/// - Head sweep + per-body head sorting:
+///   `O((B + H) log(B + H) + P_h + sum_b d_b log d_b)` where `P_h` is the
+///   number of edge-touching or overlapping body–head pairs visited by
+///   `meeting::each` (including zero-area edge contacts) and `d_b` is the
+///   number of touching heads of body `b` (`sum_b d_b log d_b <= P_h log H`).
+/// - Per queried distinguishing marker layer:
+///   `O(S + (B + M) log(B + M) + P_m + P_m^+ log P_m^+)` where `S` is the
+///   cell's total shape count scanned once to collect unlabeled shapes on
+///   that marker layer, `P_m <= B * M` is the number of edge-touching or
+///   overlapping body–marker pairs visited by `meeting::each` (including
+///   zero-area edge contacts before positive-area overlap filtering), and
+///   `P_m^+ <= P_m` is the number of positive-area overlapping body–marker
+///   pairs passed to the `O(K log K)` segment-tree coverage sweep
+///   (`rect_covered_by`).
+///
+/// On this sparse layout (`S = 4B`, `P_b = B`, `P_h = 2B`, `d_b = 2`,
+/// `P_m = P_m^+ = B/2` per marker layer), total work stays
+/// `O((S + B + H + M) log(B + H + M))`.
+#[test]
+fn each_strip_reads_its_own_markers() {
+    let n: i64 = 1000;
+    let mut drawn = Vec::new();
+    let mut queries = Vec::new();
+    for i in 0..n {
+        let x = i * 3000;
+        let is_hres = i % 2 == 0;
+        let base = drawn.len();
+        drawn.push((t("resistor"), rect(x, 0, x + 1000, 4000), String::new()));
+        drawn.push((t("poly"), rect(x, -500, x + 1000, 0), t(&format!("a{i}"))));
+        drawn.push((
+            t("poly"),
+            rect(x, 4000, x + 1000, 4500),
+            t(&format!("b{i}")),
+        ));
+        let marker = if is_hres { "hres" } else { "pplus" };
+        drawn.push((
+            t(marker),
+            rect(x - 300, -700, x + 1300, 4700),
+            String::new(),
+        ));
+        queries.push(StripQuery {
+            cell: 0,
+            body: t("resistor"),
+            head: t("poly"),
+            nets: [t(&format!("a{i}")), t(&format!("b{i}"))],
+            size: (1000, 4000),
+            markers: vec![(t("hres"), is_hres), (t("pplus"), !is_hres)],
+        });
+        assert_eq!(base, 4 * i as usize);
+    }
+    COUNT.with(|c| c.set(0));
+    LOOKED.with(|c| c.set(0));
+    let found = strips(&[drawn], &queries);
+    let read = COUNT.with(std::cell::Cell::get);
+    assert!(
+        found.iter().enumerate().all(|(i, s)| {
+            s.count == 1 && s.overlapping == 0 && s.heads == [4 * i + 1, 4 * i + 2]
+        })
+    );
+    assert_eq!(LOOKED.with(std::cell::Cell::get), n as usize);
+    assert!(read >= 3 * n as usize, "read {read}");
+    assert!(read <= 180 * n as usize, "read {read}");
+}
+
+/// One strip covered by `K = 1000` disjoint horizontal marker slats or
+/// `K = 1000` disjoint vertical marker slats fed in adversarial even-then-odd
+/// order (`0, 2, ..., 998, 1, 3, ..., 999`):
+/// - With the old `geometry::covered` rectangle-subtraction loop, even-then-odd
+///   order fragments the uncovered remainder into 500 disjoint pieces before
+///   the odd slats fill them back in, costing `1 + 499 * 500 / 2 + 500 * 501 / 2
+///   = 250_001` overlap comparisons.
+/// - With the `O(K log K)` X-sweep and Y-segment-tree coverage check
+///   (`rect_covered_by`), per-marker-layer work is
+///   `O(S + (B + M) log(B + M) + P_m + P_m^+ log P_m^+)` (here `B = 1`,
+///   `M = P_m = P_m^+ = K = 1000`), keeping `COUNT` strictly well below
+///   `250_001` regardless of slat order.
+/// - Shrinking or removing a single slat by 1 nm leaves a gap and fails the
+///   match.
+#[test]
+fn fragmented_marker_slats_cover_body_in_n_log_n_work() {
+    let k: usize = 1000;
+    let span: i64 = (k as i64) * 10;
+    let order: Vec<i64> = (0..k as i64)
+        .step_by(2)
+        .chain((1..k as i64).step_by(2))
+        .collect();
+    let mid_pos = order
+        .iter()
+        .position(|&i| i == (k / 2) as i64)
+        .expect("middle slat");
+    assert_eq!(order[0], 0);
+    assert_eq!(order[k - 1], (k - 1) as i64);
+
+    // 1000 disjoint horizontal slats in adversarial even-then-odd order
+    // covering a vertical strip (1000 x 10000). Aligning the slats' left edge
+    // `x0` with the body's left edge (`0`) ties them in `meeting::each`'s
+    // `(x, end, set, k)` event sort: the body (`set = 0`) activates first and
+    // the slats (`set = 1`) then fire in input index `k` order, preserving the
+    // adversarial even-then-odd order through `strips` (instead of activating
+    // early and being visited in `y0` order) so `rect_covered_by` (`COUNT <=
+    // 50_000`) is separated from `geometry::covered` (`COUNT ~ 268_063`).
+    let mut horiz = vec![
+        (t("resistor"), rect(0, 0, 1000, span), String::new()),
+        (t("poly"), rect(0, -500, 1000, 0), t("a")),
+        (t("poly"), rect(0, span, 1000, span + 500), t("b")),
+    ];
+    let horiz_slats: Vec<Rect> = order
+        .iter()
+        .map(|&i| rect(0, i * 10, 1100, (i + 1) * 10))
+        .collect();
+    for &slat in &horiz_slats {
+        horiz.push((t("hres"), slat, String::new()));
+    }
+    COUNT.with(|c| c.set(0));
+    assert!(rect_covered_by(&rect(0, 0, 1000, span), &horiz_slats));
+    let cover_read = COUNT.with(std::cell::Cell::get);
+    assert!(cover_read >= k, "horizontal cover read {cover_read}");
+    assert!(cover_read <= 25_000, "horizontal cover read {cover_read}");
+
+    let queries = [query(
+        ["a", "b"],
+        (1000, i128::from(span)),
+        &[("hres", true)],
+    )];
+    COUNT.with(|c| c.set(0));
+    let found = strips(&[horiz.clone()], &queries);
+    let read = COUNT.with(std::cell::Cell::get);
+    assert_eq!(found, vec![found_strips(1, 0, vec![1, 2])]);
+    assert!(read >= k, "horizontal read {read}");
+    assert!(read <= 50_000, "horizontal read {read}");
+
+    // Shrinking one horizontal slat by 1 nm opens a gap -> no match.
+    let mut horiz_shrunk = horiz.clone();
+    horiz_shrunk[3 + mid_pos].1.y1 -= 1;
+    assert_eq!(strips(&[horiz_shrunk], &queries), vec![Strips::default()]);
+
+    // Removing one horizontal slat -> no match.
+    let mut horiz_removed = horiz;
+    horiz_removed.remove(3 + mid_pos);
+    assert_eq!(strips(&[horiz_removed], &queries), vec![Strips::default()]);
+
+    // 1000 disjoint vertical slats in adversarial even-then-odd order
+    // covering a horizontal strip (1000 x 10000).
+    let mut vert = vec![
+        (t("resistor"), rect(0, 0, span, 1000), String::new()),
+        (t("poly"), rect(-500, 0, 0, 1000), t("a")),
+        (t("poly"), rect(span, 0, span + 500, 1000), t("b")),
+    ];
+    let vert_slats: Vec<Rect> = order
+        .iter()
+        .map(|&i| rect(i * 10, -100, (i + 1) * 10, 1100))
+        .collect();
+    for &slat in &vert_slats {
+        vert.push((t("hres"), slat, String::new()));
+    }
+    COUNT.with(|c| c.set(0));
+    assert!(rect_covered_by(&rect(0, 0, span, 1000), &vert_slats));
+    let cover_read = COUNT.with(std::cell::Cell::get);
+    assert!(cover_read >= k, "vertical cover read {cover_read}");
+    assert!(cover_read <= 25_000, "vertical cover read {cover_read}");
+    COUNT.with(|c| c.set(0));
+    let found = strips(&[vert.clone()], &queries);
+    let read = COUNT.with(std::cell::Cell::get);
+    assert_eq!(found, vec![found_strips(1, 0, vec![1, 2])]);
+    assert!(read >= k, "vertical read {read}");
+    assert!(read <= 50_000, "vertical read {read}");
+
+    // Shrinking a middle, first, or last vertical slat by 1 nm -> no match.
+    let mut vert_mid = vert.clone();
+    vert_mid[3 + mid_pos].1.x1 -= 1;
+    assert_eq!(strips(&[vert_mid], &queries), vec![Strips::default()]);
+
+    let mut vert_start = vert.clone();
+    vert_start[3].1.x0 += 1;
+    assert_eq!(strips(&[vert_start], &queries), vec![Strips::default()]);
+
+    let mut vert_end = vert;
+    vert_end[3 + k - 1].1.x1 -= 1;
+    assert_eq!(strips(&[vert_end], &queries), vec![Strips::default()]);
+}
+
+/// `rect_covered_by` handles 2D tiled grids, interior holes, non-overlapping
+/// tiles, fast-path enclosing shapes, and full 64-bit coordinate spans without
+/// overflow.
+#[test]
+fn rect_covered_by_handles_grid_tiles_and_wide_64bit_coordinates() {
+    let body = rect(0, 0, 1000, 1000);
+    assert!(!rect_covered_by(&body, &[]));
+    assert!(!rect_covered_by(&body, &[rect(2000, 0, 3000, 1000)]));
+    assert!(rect_covered_by(&body, &[rect(-50, -50, 1050, 1050)]));
+
+    // 2x2 grid covering `body`.
+    let grid = [
+        rect(0, 0, 500, 500),
+        rect(500, 0, 1000, 500),
+        rect(0, 500, 500, 1000),
+        rect(500, 500, 1000, 1000),
+    ];
+    assert!(rect_covered_by(&body, &grid));
+
+    // A 1 nm gap in one tile fails coverage.
+    let mut gapped = grid;
+    gapped[3].y0 += 1;
+    assert!(!rect_covered_by(&body, &gapped));
+
+    // 4 rects framing a 1x1 nm interior hole fail coverage.
+    let hole = [
+        rect(0, 0, 499, 1000),
+        rect(500, 0, 1000, 1000),
+        rect(499, 0, 500, 499),
+        rect(499, 500, 500, 1000),
+    ];
+    assert!(!rect_covered_by(&body, &hole));
+
+    // Full 64-bit span covered by 2x2 tiles around the origin.
+    let wide = rect(i64::MIN, i64::MIN, i64::MAX, i64::MAX);
+    let wide_grid = [
+        rect(i64::MIN, i64::MIN, 0, 0),
+        rect(0, i64::MIN, i64::MAX, 0),
+        rect(i64::MIN, 0, 0, i64::MAX),
+        rect(0, 0, i64::MAX, i64::MAX),
+    ];
+    assert!(rect_covered_by(&wide, &wide_grid));
+    let mut wide_gap = wide_grid;
+    wide_gap[3].x0 = 1;
+    assert!(!rect_covered_by(&wide, &wide_gap));
 }

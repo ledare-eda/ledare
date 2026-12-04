@@ -12,13 +12,13 @@
 //! `resistor_routing`). Each reads as its module did, in its order, and refuses
 //! as it refused.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 
 use cell_tree::Tree;
 use circuit_rust_proto::ledare::{Module, Package, PdkResistor, device, module};
 use geometry::Rect;
-use pdk_rust_proto::ledare::{LayoutRules, MatchedCuts, ResistorLayout};
+use pdk_rust_proto::ledare::{LayoutRules, MatchedCuts, ResistorLayout, marker::Part};
 use report_rust_proto::ledare::{MatchedCutJudgement, SignoffFinding, StatedMatchedCuts};
 use signoff_items::natural;
 use signoff_rust_proto::ledare::RoutingOverResistors;
@@ -145,20 +145,72 @@ type Heads = (String, Vec<(String, Rect, String)>);
 /// the value, in nm.
 type Measured = (MatchedCut, String, i64, i64);
 
-/// A strip to look for: its cell's place among the placed cells, its body's
-/// and its heads' layers, and the nets of its heads (`matched_cuts::strips`).
-type StripQuery = (usize, String, String, Vec<String>);
-
 /// An item's worst so far: the ratio, the value, the figure, the conductor
 /// and the cut.
 type Worst = (f64, i64, i64, String, MatchedCut);
+
+/// The marker layers of `layout` drawn over a resistor's body (`BODY` or
+/// `STRIP`, not `HEADS`).
+fn body_markers(layout: &ResistorLayout) -> BTreeSet<&str> {
+    layout
+        .markers
+        .iter()
+        .filter(|m| matches!(m.part.as_known(), Some(Part::BODY | Part::STRIP)))
+        .map(|m| m.layer.as_str())
+        .collect()
+}
+
+/// The unordered pair of a resistor's two end nets, canonicalized.
+fn either_way<'a>(a: &'a str, b: &'a str) -> (&'a str, &'a str) {
+    if a <= b { (a, b) } else { (b, a) }
+}
+
+/// `names` joined with commas and a final "and".
+fn join_names(names: &[String]) -> String {
+    match names.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        Some((only, _)) => only.clone(),
+        None => String::new(),
+    }
+}
+
+/// A matched resistor's strip lookup queued by `resistor_heads`: either
+/// refused up front because an indistinguishable parallel resistor shares its
+/// cell's layers, local nets, size and body markers, or queried by index in
+/// `matched_cuts::strips`.
+enum Asked<'a> {
+    Indistinguishable {
+        item: String,
+        rule: &'a ResistorLayout,
+        device: &'a PdkResistor,
+        peers: Vec<String>,
+    },
+    Query {
+        path: &'a str,
+        item: String,
+        rule: &'a ResistorLayout,
+        device: &'a PdkResistor,
+        query: usize,
+    },
+}
+
+/// Observable identity of a drawable resistor's strips inside its cell: its
+/// `(body, head)` layers, unordered local end nets, `(width_nm, length_nm)`,
+/// and `BODY`/`STRIP` marker layers.
+type StripIdentity<'a> = (
+    &'a str,
+    &'a str,
+    (&'a str, &'a str),
+    (i64, i64),
+    BTreeSet<&'a str>,
+);
 
 impl Cells {
     /// The layers that the matched cuts read of the cell: diffusion and
     /// poly, which a finger's and a resistor's cuts land on; each cut layer
     /// and the conductors that it joins, up which the climb goes; the
-    /// resistors' bodies and heads; and the conductors whose enclosures
-    /// `hazard` holds, where given.
+    /// resistors' bodies, heads and body/strip markers; and the conductors
+    /// whose enclosures `hazard` holds, where given.
     fn matched_layers_read<'c>(&'c self, hazard: Option<&'c MatchedCuts>) -> HashSet<&'c str> {
         use pdk_rust_proto::ledare::matched_cuts::Answer;
         let rules = &self.tech.pdk().layout;
@@ -171,6 +223,7 @@ impl Cells {
         for resistor in &rules.resistors {
             read.insert(&resistor.body);
             read.insert(&resistor.head);
+            read.extend(body_markers(resistor));
         }
         if let Some(Answer::Limits(limits)) = hazard.and_then(|h| h.answer.as_ref()) {
             for rule in &limits.enclosures {
@@ -292,8 +345,10 @@ impl Cells {
     /// `_resistor_heads`), each device by its item with its heads, their
     /// layer, place and net as the cell names them, in the order of the
     /// items; a StripError naming each matched resistor of a class that the
-    /// PDK's layout draws whose strip isn't found in a cell placed under its
-    /// module's name.
+    /// PDK's layout draws whose strips cannot be told apart from a parallel
+    /// resistor in its module, whose matching strips overlap another body
+    /// rectangle on the same layer, or whose opposite-end strips of its size
+    /// and distinguishing body/strip markers don't match its multiplier.
     fn resistor_heads(
         &self,
         reading: &Reading<'_>,
@@ -310,7 +365,11 @@ impl Cells {
             .collect();
         let layers: HashSet<&str> = rules
             .values()
-            .flat_map(|r| [r.body.as_str(), r.head.as_str()])
+            .flat_map(|r| {
+                [r.body.as_str(), r.head.as_str()]
+                    .into_iter()
+                    .chain(body_markers(r))
+            })
             .collect();
         // Each placed cell's module, by its path, in the order of its
         // first, the last of a path kept, as the Python's dict held them.
@@ -340,8 +399,8 @@ impl Cells {
                 ));
             }
         }
-        let mut asked: Vec<(&str, String, &ResistorLayout, &PdkResistor)> = Vec::new();
-        let mut queries: Vec<StripQuery> = Vec::new();
+        let mut asked: Vec<Asked<'_>> = Vec::new();
+        let mut queries: Vec<matched_cuts::StripQuery> = Vec::new();
         for (at, (path, cell_name)) in placed.iter().enumerate() {
             let Some(module) = modules.get(cell_name) else {
                 continue;
@@ -349,29 +408,122 @@ impl Cells {
             let Some(netlist) = netlist_of(module) else {
                 continue;
             };
-            let held = matched.get(module.name.as_str());
-            let devices: Vec<(&str, &PdkResistor)> = netlist
-                .devices
+            let Some(held) = matched.get(module.name.as_str()) else {
+                continue;
+            };
+            let all_resistors: Vec<(&str, &PdkResistor, &ResistorLayout)> = sorted_by_natural(
+                netlist
+                    .devices
+                    .iter()
+                    .filter_map(|d| match &d.kind {
+                        Some(device::Kind::PdkResistor(r)) => rules
+                            .get(r.cell.as_str())
+                            .map(|&rule| (d.name.as_str(), &**r, rule)),
+                        _ => None,
+                    })
+                    .collect(),
+                |d| d.0.to_string(),
+            );
+            if !all_resistors
                 .iter()
-                .filter_map(|d| match &d.kind {
-                    Some(device::Kind::PdkResistor(r))
-                        if held.is_some_and(|h| h.contains(d.name.as_str()))
-                            && rules.contains_key(r.cell.as_str()) =>
-                    {
-                        Some((d.name.as_str(), &**r))
-                    }
-                    _ => None,
-                })
-                .collect();
-            for (name, device) in sorted_by_natural(devices, |d| d.0.to_string()) {
-                let rule = rules[device.cell.as_str()];
-                asked.push((path, item_of(path, name), rule, device));
-                queries.push((
-                    at,
-                    rule.body.clone(),
-                    rule.head.clone(),
-                    vec![device.a.clone(), device.b.clone()],
-                ));
+                .any(|(name, _, _)| held.contains(*name))
+            {
+                continue;
+            }
+            let mut markers_by_cell: HashMap<&str, BTreeSet<&str>> = HashMap::new();
+            let mut classes_by_layers: HashMap<(&str, &str), BTreeMap<&str, BTreeSet<&str>>> =
+                HashMap::new();
+            for &(_, device, rule) in &all_resistors {
+                let markers = markers_by_cell
+                    .entry(device.cell.as_str())
+                    .or_insert_with(|| body_markers(rule))
+                    .clone();
+                classes_by_layers
+                    .entry((rule.body.as_str(), rule.head.as_str()))
+                    .or_default()
+                    .entry(device.cell.as_str())
+                    .or_insert(markers);
+            }
+            let mut distinguishing_by_layers: HashMap<(&str, &str), Vec<&str>> = HashMap::new();
+            for (layer_pair, classes) in &classes_by_layers {
+                if classes.len() <= 1 {
+                    continue;
+                }
+                let mut union: BTreeSet<&str> = BTreeSet::new();
+                let mut intersection: Option<BTreeSet<&str>> = None;
+                for markers in classes.values() {
+                    union.extend(markers.iter().copied());
+                    intersection = Some(match intersection {
+                        None => markers.clone(),
+                        Some(current) => current.intersection(markers).copied().collect(),
+                    });
+                }
+                let shared = intersection.unwrap_or_default();
+                let distinguishing: Vec<&str> = union.difference(&shared).copied().collect();
+                if !distinguishing.is_empty() {
+                    distinguishing_by_layers.insert(*layer_pair, distinguishing);
+                }
+            }
+            let mut by_identity: HashMap<StripIdentity<'_>, Vec<(usize, &str)>> = HashMap::new();
+            for (idx, &(name, device, rule)) in all_resistors.iter().enumerate() {
+                let identity = (
+                    rule.body.as_str(),
+                    rule.head.as_str(),
+                    either_way(device.a.as_str(), device.b.as_str()),
+                    (device.width_nm, device.length_nm),
+                    markers_by_cell[device.cell.as_str()].clone(),
+                );
+                by_identity.entry(identity).or_default().push((idx, name));
+            }
+            for (idx, &(name, device, rule)) in all_resistors.iter().enumerate() {
+                if !held.contains(name) {
+                    continue;
+                }
+                let item = item_of(path, name);
+                let identity = (
+                    rule.body.as_str(),
+                    rule.head.as_str(),
+                    either_way(device.a.as_str(), device.b.as_str()),
+                    (device.width_nm, device.length_nm),
+                    markers_by_cell[device.cell.as_str()].clone(),
+                );
+                let peers: Vec<String> = by_identity[&identity]
+                    .iter()
+                    .filter(|&&(other_idx, _)| other_idx != idx)
+                    .map(|&(_, other)| item_of(path, other))
+                    .collect();
+                if !peers.is_empty() {
+                    asked.push(Asked::Indistinguishable {
+                        item,
+                        rule,
+                        device,
+                        peers,
+                    });
+                    continue;
+                }
+                let own_markers = &markers_by_cell[device.cell.as_str()];
+                let markers: Vec<(String, bool)> = distinguishing_by_layers
+                    .get(&(rule.body.as_str(), rule.head.as_str()))
+                    .map_or(&[][..], Vec::as_slice)
+                    .iter()
+                    .map(|&layer| (layer.to_owned(), own_markers.contains(layer)))
+                    .collect();
+                let query = queries.len();
+                queries.push(matched_cuts::StripQuery {
+                    cell: at,
+                    body: rule.body.clone(),
+                    head: rule.head.clone(),
+                    nets: [device.a.clone(), device.b.clone()],
+                    size: (i128::from(device.width_nm), i128::from(device.length_nm)),
+                    markers,
+                });
+                asked.push(Asked::Query {
+                    path,
+                    item,
+                    rule,
+                    device,
+                    query,
+                });
             }
         }
         let drawn: Vec<Vec<matched_cuts::Land>> = placed
@@ -388,38 +540,104 @@ impl Cells {
                     .unwrap_or_default()
             })
             .collect();
+        let found_strips = matched_cuts::strips(&drawn, &queries);
         // By item, in the order of its first, as the Python's dict kept
         // them, each item's place among them by its name.
         let mut found: Vec<Heads> = Vec::new();
         let mut places: HashMap<String, usize> = HashMap::new();
         let mut missing: Vec<String> = Vec::new();
-        for ((path, item, rule, device), (strips, heads)) in asked
-            .into_iter()
-            .zip(matched_cuts::strips(&drawn, &queries))
-        {
-            if strips == 0 {
-                missing.push(format!(
-                    "{item}: no {} strip of {} whose heads are on {} and {}",
-                    rule.body, device.cell, device.a, device.b
-                ));
-                continue;
-            }
-            let own = shapes.get(path).map_or(&[][..], Vec::as_slice);
-            let lands: Vec<(String, Rect, String)> = heads
-                .iter()
-                .map(|&k| {
-                    (
-                        own[k].0.to_string(),
-                        own[k].1,
-                        reading.nets.net(path, own[k].2),
-                    )
-                })
-                .collect();
-            match places.get(&item) {
-                Some(&at) => found[at].1.extend(lands),
-                None => {
-                    places.insert(item.clone(), found.len());
-                    found.push((item, lands));
+        for entry in asked {
+            match entry {
+                Asked::Indistinguishable {
+                    item,
+                    rule,
+                    device,
+                    peers,
+                } => {
+                    let noun = if peers.len() == 1 {
+                        "resistor"
+                    } else {
+                        "resistors"
+                    };
+                    missing.push(format!(
+                        "{item}: cannot tell {} strips of {} ({} x {} nm) on {} and {} apart \
+                         from parallel {noun} {}",
+                        rule.body,
+                        device.cell,
+                        device.width_nm,
+                        device.length_nm,
+                        device.a,
+                        device.b,
+                        join_names(&peers),
+                    ));
+                }
+                Asked::Query {
+                    path,
+                    item,
+                    rule,
+                    device,
+                    query,
+                } => {
+                    let matched_strips = &found_strips[query];
+                    if matched_strips.overlapping > 0 {
+                        missing.push(format!(
+                            "{item}: overlapping {} bodies of {} ({} x {} nm) whose heads are on \
+                             {} and {} can't be counted",
+                            rule.body,
+                            device.cell,
+                            device.width_nm,
+                            device.length_nm,
+                            device.a,
+                            device.b,
+                        ));
+                        continue;
+                    }
+                    if matched_strips.count == 0 {
+                        missing.push(format!(
+                            "{item}: no {} strip of {} whose heads are on {} and {}",
+                            rule.body, device.cell, device.a, device.b
+                        ));
+                        continue;
+                    }
+                    if usize::try_from(device.multiplier).ok() != Some(matched_strips.count) {
+                        let noun = if matched_strips.count == 1 {
+                            "strip"
+                        } else {
+                            "strips"
+                        };
+                        missing.push(format!(
+                            "{item}: {} {} {noun} of {} ({} x {} nm) whose heads are on {} \
+                             and {}, where the device has {}",
+                            matched_strips.count,
+                            rule.body,
+                            device.cell,
+                            device.width_nm,
+                            device.length_nm,
+                            device.a,
+                            device.b,
+                            device.multiplier,
+                        ));
+                        continue;
+                    }
+                    let own = shapes.get(path).map_or(&[][..], Vec::as_slice);
+                    let lands: Vec<(String, Rect, String)> = matched_strips
+                        .heads
+                        .iter()
+                        .map(|&k| {
+                            (
+                                own[k].0.to_string(),
+                                own[k].1,
+                                reading.nets.net(path, own[k].2),
+                            )
+                        })
+                        .collect();
+                    match places.get(&item) {
+                        Some(&at) => found[at].1.extend(lands),
+                        None => {
+                            places.insert(item.clone(), found.len());
+                            found.push((item, lands));
+                        }
+                    }
                 }
             }
         }
