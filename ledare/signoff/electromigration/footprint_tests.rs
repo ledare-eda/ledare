@@ -1604,6 +1604,7 @@ fn pinned_1024_unit_mim_bus_accepts_all_footprints_within_partition_budget() {
     let (xs, ys) = mesh::build_1d_grid_lines(&piece, &array_cuts, 1000.0).expect("grid lines");
     let bvh = RectBvh::build_tagged(vec![(piece[0], 0, 0)]);
     let shape_to_piece = [0usize];
+    let mut step_budget = MAX_PARTITION_STEPS;
     let with_disjoint = partition_on_grid(
         &pins_xy,
         &[AttachedTerminal {
@@ -1622,7 +1623,7 @@ fn pinned_1024_unit_mim_bus_accepts_all_footprints_within_partition_budget() {
         &bvh,
         &shape_to_piece,
         0,
-        MAX_PARTITION_STEPS,
+        &mut step_budget,
     )
     .expect("proven_disjoint partition");
     let full = partition_1d_for_test(
@@ -1641,42 +1642,47 @@ fn pinned_1024_unit_mim_bus_accepts_all_footprints_within_partition_budget() {
 
 /// Piece-cut collection bounds BVH node visits as well as emitted pairs so
 /// zero-hit queries over diagonal pairs of long horizontal and vertical bars
-/// cannot spend quadratic work before meshing.
+/// cannot spend quadratic work before meshing, and per-piece collection lets
+/// an early piece's `MOST_LINES` refusal fire ahead of later pieces' overlap
+/// collection.
 #[test]
 fn piece_cut_collection_bounds_zero_hit_bvh_visits_on_diagonal_cross_bars() {
-    let mut bars = Vec::with_capacity(400);
+    let mut bar_cuts = Vec::with_capacity(400);
     for i in 0..200i64 {
         let c = 10_000 + 20 * i;
-        bars.push(rect(c - 5_000, c - 1, c + 5_000, c + 1));
-        bars.push(rect(c - 1, c - 5_000, c + 1, c + 5_000));
+        bar_cuts.push(rect(c - 5_000, c - 1, c + 5_000, c + 1));
+        bar_cuts.push(rect(c - 1, c - 5_000, c + 1, c + 5_000));
     }
-    let groups = geometry::regions(&bars);
-    assert_eq!(groups.len(), 1, "all cross-bar pairs form one piece");
-    let shape_to_piece = vec![0usize; bars.len()];
-    let bvh = RectBvh::build_tagged(
-        bars.iter()
+    let cut_bvh = RectBvh::build(
+        bar_cuts
+            .iter()
             .copied()
             .enumerate()
-            .map(|(si, r)| (r, si, shape_to_piece[si]))
+            .map(|(ji, r)| (r, ji))
             .collect(),
     );
-    // Cuts in the empty lower-right corner `[14_100, 9_000, 14_900, 9_800]`
-    // lie strictly inside every pair's bounding box while missing every bar.
-    let cuts: Vec<Rect> = (0..100i64)
+    // Piece shapes in the empty lower-right corner `[14_100, 9_000, 14_900, 9_800]`
+    // lie strictly inside every pair's bounding box while missing every bar cut.
+    let piece_shapes: Vec<Rect> = (0..100i64)
         .map(|k| rect(14_100 + k * 5, 9_000 + k * 5, 14_104 + k * 5, 9_004 + k * 5))
         .collect();
 
-    let err = Builder::collect_piece_cuts_with_limits(
+    let mut node_stamped = vec![0usize; cut_bvh.node_count()];
+    let mut visits_left = 5_000;
+    let mut pairs_left = MOST_ENTRIES;
+    let err = Builder::collect_single_piece_cuts_with_limits(
         "a",
         "m1",
-        groups.len(),
-        bars.len(),
-        cuts.len(),
-        &bvh,
-        &cuts,
-        0..cuts.len(),
-        MOST_ENTRIES,
+        piece_shapes.len(),
+        bar_cuts.len(),
+        &cut_bvh,
+        &piece_shapes,
+        1,
+        &mut node_stamped,
+        &mut visits_left,
+        &mut pairs_left,
         5_000,
+        MOST_ENTRIES,
     )
     .expect_err("zero-hit diagonal cross-bar queries must refuse on visit cap");
     assert!(
@@ -1684,21 +1690,50 @@ fn piece_cut_collection_bounds_zero_hit_bvh_visits_on_diagonal_cross_bars() {
         "expected spatial-visit MemoryError, got {err:?}"
     );
 
-    let (by_piece, distinct_hits) = Builder::collect_piece_cuts_with_limits(
+    let mut node_stamped = vec![0usize; cut_bvh.node_count()];
+    let mut visits_left = MOST_ENTRIES;
+    let mut pairs_left = MOST_ENTRIES;
+    let under = Builder::collect_single_piece_cuts_with_limits(
         "a",
         "m1",
-        groups.len(),
-        bars.len(),
-        cuts.len(),
-        &bvh,
-        &cuts,
-        0..cuts.len(),
+        piece_shapes.len(),
+        bar_cuts.len(),
+        &cut_bvh,
+        &piece_shapes,
+        1,
+        &mut node_stamped,
+        &mut visits_left,
+        &mut pairs_left,
         MOST_ENTRIES,
         MOST_ENTRIES,
     )
     .expect("generous visit cap finishes zero-hit queries");
-    assert_eq!(distinct_hits, 0);
-    assert!(by_piece[0].is_empty());
+    assert!(under.is_empty());
+
+    // Piece-order diagnostic preservation: 4,096 separate vertical strips
+    // crossed by 4,096 horizontal cuts (with no above-layer metal) reach
+    // strip 0's `MOST_LINES` refusal immediately instead of exhausting the
+    // layer-wide overlap visit cap before meshing strip 0.
+    let mut crossing_shapes = Vec::with_capacity(8_192);
+    for i in 0..4_096i64 {
+        crossing_shapes.push(shape("m1", rect(i * 2, 0, i * 2 + 1, 10_000), "a"));
+    }
+    for j in 0..4_096i64 {
+        crossing_shapes.push(shape("via1", rect(0, j * 2, 8_192, j * 2 + 1), "a"));
+    }
+    let crossing_cell = Cell {
+        shapes: crossing_shapes,
+        pins: Vec::new(),
+        faces: Vec::new(),
+    };
+    let crossing_rules = base_rules(1, 1, 1);
+    let crossing_err = networks(&crossing_cell, &crossing_rules, 1e-8, MESH_ASPECT, None)
+        .expect_err("strip 0 must refuse at MOST_LINES");
+    assert!(
+        matches!(crossing_err, Raised::Memory(ref msg) if msg.contains("grid lines")),
+        "expected first piece MOST_LINES MemoryError ahead of layer-wide visit cap, got \
+         {crossing_err:?}"
+    );
 }
 
 /// Dual-tree BVH cut clustering matches the exact pairwise Euclidean-distance
@@ -1887,4 +1922,133 @@ fn dense_cut_grid_clusters_in_bounded_visits_and_preserves_fast_mesh_refusal() {
         matches!(deferred_err, Raised::Memory(ref msg) if msg.contains("cut planning")),
         "expected deferred cut-planning MemoryError, got {deferred_err:?}"
     );
+}
+
+/// Disconnected nested rings surrounding a central pinned plate share a single
+/// layer-wide pin-lookup budget so total work stays bounded rather than scaling
+/// as `P x E`; rings whose pin membership remains unverified fall back cleanly
+/// to raw meshing.
+#[test]
+fn nested_rings_share_layer_wide_pin_lookup_budget() {
+    let mut piece_rects = Vec::new();
+    // Piece 0: central plate `[0, 10_000]^2` holding 40 pins (120 exits).
+    piece_rects.push(rect(0, 0, 10_000, 10_000));
+    // Pieces 1..=30: concentric disconnected rings around the central plate.
+    for ring in 1..=30i64 {
+        let d = ring * 2_000;
+        let w = 800;
+        let lo = -d;
+        let hi = 10_000 + d;
+        piece_rects.push(rect(lo, lo, hi, lo + w));
+        piece_rects.push(rect(lo, hi - w, hi, hi));
+        piece_rects.push(rect(lo, lo + w, lo + w, hi - w));
+        piece_rects.push(rect(hi - w, lo + w, hi, hi - w));
+    }
+    let groups = geometry::regions(&piece_rects);
+    assert_eq!(groups.len(), 31);
+    let mut shape_to_piece = vec![0usize; piece_rects.len()];
+    for (g_idx, group) in groups.iter().enumerate() {
+        for &si in group {
+            shape_to_piece[si] = g_idx;
+        }
+    }
+    let layer_shape_bvh = RectBvh::build_tagged(
+        piece_rects
+            .iter()
+            .copied()
+            .enumerate()
+            .map(|(si, r)| (r, si, shape_to_piece[si]))
+            .collect(),
+    );
+    let mut pin_exits_layer = Vec::new();
+    for p in 0..40i64 {
+        let px = 500 + (p % 8) * 1_000;
+        let py = 500 + (p / 8) * 1_000;
+        for (rounded, exact, _) in crate::pin_exits(&rect(px - 10, py - 10, px + 10, py + 10)) {
+            pin_exits_layer.push((rounded, exact));
+        }
+    }
+    let pin_rounded: Vec<(f64, f64)> = pin_exits_layer.iter().map(|&(pt, _)| pt).collect();
+    let pin_bvh = PointBvh::build(&pin_rounded);
+
+    // A tight layer-wide budget shared across all 30 rings caps total visits
+    // (verifying the first several rings and returning `None` for later rings
+    // once exhausted, triggering raw fallback).
+    let mut shared_budget = 25_000usize;
+    let mut pin_candidates = Vec::new();
+    let mut verified_rings = 0usize;
+    let mut unverified_rings = 0usize;
+    for (g_idx, group) in groups.iter().enumerate() {
+        let piece: Vec<Rect> = group.iter().map(|&k| piece_rects[k]).collect();
+        let bound = Rect::bounding(piece.iter().copied()).expect("bound");
+        if bound == rect(0, 0, 10_000, 10_000) {
+            continue;
+        }
+        match crate::collect_piece_pins_budgeted(
+            &piece,
+            &bound,
+            &[],
+            &[],
+            &pin_exits_layer,
+            &pin_bvh,
+            &layer_shape_bvh,
+            &shape_to_piece,
+            g_idx,
+            &mut shared_budget,
+            &mut pin_candidates,
+        ) {
+            Some(pins_p) => {
+                assert!(pins_p.is_empty(), "outer ring holds no central pins");
+                verified_rings += 1;
+            }
+            None => unverified_rings += 1,
+        }
+    }
+    assert_eq!(shared_budget, 0, "shared layer budget must cap total work");
+    assert!(
+        verified_rings >= 1 && unverified_rings >= 1,
+        "early rings verify and later rings fall back cleanly ({verified_rings} verified, \
+         {unverified_rings} unverified)"
+    );
+}
+
+/// Dual-tree BVH cut clustering uses symmetric, bucket-phase-independent
+/// Euclidean `Rect::distance <= gap as f64` semantics across all gaps,
+/// including extreme synthetic gaps `>= 2^53 nm` where legacy 2,000 nm bucket
+/// boundaries depended on translation phase and shape order.
+#[test]
+fn large_gap_clustering_is_symmetric_and_bucket_phase_independent() {
+    let gap: i64 = 1i64 << 55;
+    // Right edge 31 and left edge `gap + 32` (`gap + 32` sits on a 2,000 nm
+    // bucket boundary, while `31 + gap = gap + 31` stops in the preceding
+    // bucket). Their separation `gap + 1` rounds to `gap as f64`.
+    let a = rect(0, 0, 31, 10);
+    let b = rect(gap + 32, 0, gap + 42, 10);
+    assert_eq!(a.distance(&b), Some(gap as f64));
+
+    let mut budget_ab = MOST_ENTRIES;
+    let mut sets_ab = cluster_rects_within_gap(&[a, b], gap, &mut budget_ab)
+        .expect("ab")
+        .expect("budget");
+    let mut budget_ba = MOST_ENTRIES;
+    let mut sets_ba = cluster_rects_within_gap(&[b, a], gap, &mut budget_ba)
+        .expect("ba")
+        .expect("budget");
+    assert_eq!(sets_ab.find(0), sets_ab.find(1));
+    assert_eq!(sets_ba.find(0), sets_ba.find(1));
+
+    // Separation `gap + 10` exceeds `gap as f64` (ulp(2^55) = 8) and stays
+    // separate in both orders.
+    let far = rect(gap + 41, 0, gap + 51, 10);
+    assert!(a.distance(&far).is_some_and(|d| d > gap as f64));
+    let mut budget_far_ab = MOST_ENTRIES;
+    let mut sets_far_ab = cluster_rects_within_gap(&[a, far], gap, &mut budget_far_ab)
+        .expect("far ab")
+        .expect("budget");
+    let mut budget_far_ba = MOST_ENTRIES;
+    let mut sets_far_ba = cluster_rects_within_gap(&[far, a], gap, &mut budget_far_ba)
+        .expect("far ba")
+        .expect("budget");
+    assert_ne!(sets_far_ab.find(0), sets_far_ab.find(1));
+    assert_ne!(sets_far_ba.find(0), sets_far_ba.find(1));
 }

@@ -226,6 +226,13 @@ fn charge_step(budget: &mut usize) -> bool {
     }
 }
 
+/// Reason a budgeted stamped overlap query stopped early.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum OverlapBudgetExceeded {
+    Visits,
+    Pairs,
+}
+
 /// Compact static 2D BVH over exact `i64` rectangles (`(Rect, item, tag)`),
 /// storing each subtree's uniform `tag` (`usize::MAX` when mixed) so queries
 /// can prune already-visited pieces or already-merged terminals in `O(1)`,
@@ -340,51 +347,86 @@ impl RectBvh {
         idx
     }
 
-    /// Visits every distinct `tag` having at least one stored rectangle
-    /// strictly overlapping `query`, pruning any subtree whose uniform tag is
-    /// already marked with `stamp` in `tag_stamp` and charging every visited
-    /// BVH node to `visit_budget`. Stops early if `visit_tag` returns `false`,
-    /// and returns `Err(())` iff `visit_budget` is exhausted.
-    pub(crate) fn for_each_overlapping_distinct_tag_budgeted(
+    pub(crate) fn node_count(&self) -> usize {
+        self.nodes.len()
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn collect_stamped_node(
         &self,
+        idx: usize,
         query: &Rect,
-        tag_stamp: &mut [usize],
         stamp: usize,
-        visit_budget: &mut usize,
-        mut visit_tag: impl FnMut(usize) -> bool,
-    ) -> Result<(), ()> {
-        if self.nodes.is_empty() {
+        node_stamped: &mut [usize],
+        visits_left: &mut usize,
+        pairs_left: &mut usize,
+        out: &mut Vec<usize>,
+    ) -> Result<(), OverlapBudgetExceeded> {
+        if !charge_step(visits_left) {
+            return Err(OverlapBudgetExceeded::Visits);
+        }
+        if node_stamped[idx] == stamp {
             return Ok(());
         }
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            if !charge_step(visit_budget) {
-                return Err(());
-            }
-            let node = &self.nodes[idx];
-            if node.uniform_tag != usize::MAX && tag_stamp[node.uniform_tag] == stamp {
-                continue;
-            }
-            if !node.bbox.overlaps(query) {
-                continue;
-            }
-            match node.kind {
-                RectBvhKind::Leaf { tag, .. } => {
-                    if tag_stamp[tag] != stamp {
-                        tag_stamp[tag] = stamp;
-                        if !visit_tag(tag) {
-                            return Ok(());
-                        }
-                    }
+        let node = &self.nodes[idx];
+        if !node.bbox.overlaps(query) {
+            return Ok(());
+        }
+        match node.kind {
+            RectBvhKind::Leaf { item, .. } => {
+                if !charge_step(pairs_left) {
+                    return Err(OverlapBudgetExceeded::Pairs);
                 }
-                RectBvhKind::Branch { left, right } => {
-                    stack.push(right);
-                    stack.push(left);
+                node_stamped[idx] = stamp;
+                out.push(item);
+            }
+            RectBvhKind::Branch { left, right } => {
+                self.collect_stamped_node(
+                    left,
+                    query,
+                    stamp,
+                    node_stamped,
+                    visits_left,
+                    pairs_left,
+                    out,
+                )?;
+                self.collect_stamped_node(
+                    right,
+                    query,
+                    stamp,
+                    node_stamped,
+                    visits_left,
+                    pairs_left,
+                    out,
+                )?;
+                if node_stamped[left] == stamp && node_stamped[right] == stamp {
+                    node_stamped[idx] = stamp;
                 }
             }
         }
         Ok(())
+    }
+
+    /// Collects every stored `item` whose rectangle strictly overlaps `query`
+    /// without duplicates for `stamp`, pruning any subtree already completely
+    /// collected for `stamp` in `O(1)` and propagating `stamp` upward once both
+    /// children are collected. Charges every visited node to `visits_left` and
+    /// every emitted item to `pairs_left`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn collect_overlapping_items_stamped_budgeted(
+        &self,
+        query: &Rect,
+        stamp: usize,
+        node_stamped: &mut [usize],
+        visits_left: &mut usize,
+        pairs_left: &mut usize,
+        out: &mut Vec<usize>,
+    ) -> Result<(), OverlapBudgetExceeded> {
+        if self.nodes.is_empty() {
+            return Ok(());
+        }
+        debug_assert_eq!(node_stamped.len(), self.nodes.len());
+        self.collect_stamped_node(0, query, stamp, node_stamped, visits_left, pairs_left, out)
     }
 
     /// Visits stored `(rect, item, tag)` strictly overlapping `query` while
@@ -1456,7 +1498,7 @@ fn partition_on_grid(
     layer_shape_bvh: &RectBvh,
     shape_to_piece: &[usize],
     piece_idx: usize,
-    mut step_budget: usize,
+    step_budget: &mut usize,
 ) -> Option<TerminalPartition> {
     if xs.len() < 2
         || ys.len() < 2
@@ -1478,7 +1520,7 @@ fn partition_on_grid(
     for (ai, attached) in attached_cuts.iter().enumerate() {
         let term = num_pins + ai;
         if attached.proven_disjoint {
-            if !charge_step(&mut step_budget) {
+            if !charge_step(step_budget) {
                 return None;
             }
             present[term] = true;
@@ -1486,7 +1528,7 @@ fn partition_on_grid(
             continue;
         }
         for &r in &attached.rects {
-            if !charge_step(&mut step_budget) {
+            if !charge_step(step_budget) {
                 return None;
             }
             cut_cut_items.push((r, term, term));
@@ -1498,7 +1540,7 @@ fn partition_on_grid(
                         layer_shape_bvh,
                         shape_to_piece,
                         piece_idx,
-                        &mut step_budget,
+                        step_budget,
                     )
                     .ok()?
             {
@@ -1516,7 +1558,7 @@ fn partition_on_grid(
         shape_to_piece,
         piece_idx,
         &mut uf,
-        &mut step_budget,
+        step_budget,
     )?;
     let pin_cut_bvh = RectBvh::build_tagged(pin_cut_items);
 
@@ -1524,10 +1566,7 @@ fn partition_on_grid(
     for (pi, &(px, py)) in pins.iter().enumerate() {
         for i in mesh::mesh_ranges(px, px, xs, true) {
             for j in mesh::mesh_ranges(py, py, ys, true) {
-                if inside
-                    .is_inside_budgeted(i, j, xs, ys, &mut step_budget)
-                    .ok()?
-                {
+                if inside.is_inside_budgeted(i, j, xs, ys, step_budget).ok()? {
                     pins_by_block.entry((i, j)).or_default().push(pi);
                 }
             }
@@ -1552,7 +1591,7 @@ fn partition_on_grid(
             q,
             &mut uf,
             &mut present,
-            &mut step_budget,
+            step_budget,
         )?;
         if dedup_boxes.is_empty() {
             continue;
@@ -1569,7 +1608,7 @@ fn partition_on_grid(
             &dedup_boxes,
             &mut pin_box_bvh,
             &mut uf,
-            &mut step_budget,
+            step_budget,
         )?;
     }
 
@@ -1586,9 +1625,10 @@ fn partition_on_grid(
 ///
 /// Computes `Π_fp` from `prepared_fp` and `Π_raw` from 1D raw grid lines
 /// (`mesh::build_1d_grid_lines`) and local block subdivisions around `pins_p`
-/// without allocating a 2D raw `inside` grid. Returns `false` conservatively if
-/// `MOST_LINES` is exceeded, `MAX_PARTITION_STEPS` is reached, or any raw grid
-/// or block-division check fails.
+/// without allocating a 2D raw `inside` grid, charging all work to the
+/// caller's shared layer-wide `step_budget`. Returns `false` conservatively if
+/// `MOST_LINES` is exceeded, `step_budget` is exhausted, or any raw grid or
+/// block-division check fails.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn verify_piece_terminal_partition(
     piece: &[Rect],
@@ -1602,6 +1642,7 @@ pub(crate) fn verify_piece_terminal_partition(
     layer_shape_bvh: &RectBvh,
     shape_to_piece: &[usize],
     piece_idx: usize,
+    step_budget: &mut usize,
 ) -> bool {
     if pins_p.is_empty() {
         return true;
@@ -1620,7 +1661,7 @@ pub(crate) fn verify_piece_terminal_partition(
         layer_shape_bvh,
         shape_to_piece,
         piece_idx,
-        MAX_PARTITION_STEPS,
+        step_budget,
     ) else {
         return false;
     };
@@ -1638,7 +1679,7 @@ pub(crate) fn verify_piece_terminal_partition(
         layer_shape_bvh,
         shape_to_piece,
         piece_idx,
-        MAX_PARTITION_STEPS,
+        step_budget,
     ) else {
         return false;
     };
@@ -1676,7 +1717,7 @@ pub(crate) fn partition_1d_with_budget_for_test(
     grid_cuts: &[Rect],
     cell_size: f64,
     aspect: f64,
-    step_budget: usize,
+    mut step_budget: usize,
 ) -> Option<TerminalPartition> {
     let attached: Vec<AttachedTerminal> = attached_cuts
         .iter()
@@ -1706,7 +1747,7 @@ pub(crate) fn partition_1d_with_budget_for_test(
         &layer_shape_bvh,
         &shape_to_piece,
         0,
-        step_budget,
+        &mut step_budget,
     )
 }
 
