@@ -562,8 +562,8 @@ analysis on schematic scripts.** Each target is `testonly = True`,
 composes available view fragments in fixed order: **Schematic** (first and
 active by default, for drawn `.schi` blocks and their variants only),
 **Parameters & Requirements** (`<name>_<pdk>_parameters_view`), **Layout**
-(`<name>_<pdk>_view`), **Spec** (`<name>_<pdk>_verification_view`, which aliases
-`_prelayout_verification_view` when layoutless), and **Signoff**
+(`<name>_<pdk>_view`), **Verification** (`<name>_<pdk>_verification_view`, which
+aliases `_prelayout_verification_view` when layoutless), and **Signoff**
 (`<name>_<pdk>_signoff_view`, which exposes its composable fragment in
 `fragment` with `--probe-group=<block>@<pdk>`). Because `ledare_variant` cannot
 inspect its base block's schematic file extension at load time and
