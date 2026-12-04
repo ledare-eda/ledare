@@ -216,8 +216,8 @@ pub fn clearance(tech: &Tech, least: LeastRows, left: &[Shape], right: &[Shape])
 /// those present. But a shape of `below` and one of `above` that `joined`
 /// takes for one conductor, by their indices, keep none, as the metal
 /// of a meet's pins, which the meet's own check holds where the rows
-/// meet (`native::touching`). 0 where none asks for more; refused past
-/// [`crate::stacking::REACH`].
+/// meet (`native::touching`); `joined` a relation, as [`apart`] reads it.
+/// 0 where none asks for more; refused past [`crate::stacking::REACH`].
 pub fn clearance_above(
     tech: &Tech,
     least: LeastRows,
@@ -288,7 +288,10 @@ fn plates(tech: &Tech, shapes: &[Shape]) -> Vec<i64> {
 /// the largest such space of the seam's two sides can ask for anything,
 /// and of those only two within it of each other across, which the search
 /// keeps to ([`Across`]); each pair's space is read by its layers' places
-/// among each side's, not their names.
+/// among each side's, not their names. `joined` is a relation, the same
+/// answer for the same two shapes whenever it is asked, as every caller's
+/// is: it is asked of the pairs that the search reads alone, in no order
+/// that the answer depends on.
 pub(crate) fn apart(
     tech: &Tech,
     least: LeastRows,
@@ -364,7 +367,13 @@ pub(crate) fn apart(
         }
     }
     let mut need: i128 = 0;
-    let index = Across::of(near_second.iter().map(|&(_, b)| across(&b.rect)));
+    let index = Across::of(near_second.iter().map(|&(_, b)| {
+        if up {
+            (b.rect.x0, b.rect.x1)
+        } else {
+            (b.rect.y0, b.rect.y1)
+        }
+    }));
     for &(i, a) in &near_first {
         let la = place(&before, &a.layer) * after.len();
         let (a0, a1) = across(&a.rect);
@@ -404,21 +413,23 @@ struct Across {
 }
 
 impl Across {
-    fn of(intervals: impl Iterator<Item = (i128, i128)>) -> Across {
+    /// The index of `intervals`, each from its start to its end, in nm: a
+    /// rectangle's ends across, so that a length is below 2^64 and its
+    /// class's bound at most 2^64.
+    fn of(intervals: impl Iterator<Item = (i64, i64)>) -> Across {
         let mut by: BTreeMap<u32, Vec<(i128, usize)>> = BTreeMap::new();
         for (k, (lo, hi)) in intervals.enumerate() {
-            // Below 2^bits, as a length of 0 is below 2^0.
-            let bits = 128 - (hi - lo).max(0).unsigned_abs().leading_zeros();
-            by.entry(bits).or_default().push((lo, k));
+            // Below 2^bits, as a length of 0, or an end before the start,
+            // is below 2^0.
+            let length = (i128::from(hi) - i128::from(lo)).max(0).unsigned_abs();
+            let bits = 128 - length.leading_zeros();
+            by.entry(bits).or_default().push((i128::from(lo), k));
         }
         let classes = by
             .into_iter()
             .map(|(bits, mut starts)| {
                 starts.sort_unstable();
-                // Lengths of 64-bit coordinates are below 2^65; past
-                // i128's 2^126, every start before a span is a candidate.
-                let bound = if bits < 127 { 1i128 << bits } else { i128::MAX };
-                (bound, starts)
+                (1i128 << bits, starts)
             })
             .collect();
         Across { classes }
@@ -426,10 +437,13 @@ impl Across {
 
     /// Calls `found` with each interval, by index, that may reach into
     /// the span from `lo` to `hi`, ends excluded: every one that starts
-    /// before `hi` and ends after `lo`, and perhaps others.
+    /// before `hi` and ends after `lo`, and perhaps others. The span's ends
+    /// may lie past 64 bits by a 64-bit length, as a rectangle's ends
+    /// widened by a space do, which `i128` holds exactly with a class's
+    /// bound taken off.
     fn within(&self, lo: i128, hi: i128, mut found: impl FnMut(usize)) {
         for (bound, starts) in &self.classes {
-            let from = starts.partition_point(|&(start, _)| start <= lo.saturating_sub(*bound));
+            let from = starts.partition_point(|&(start, _)| start <= lo - bound);
             let to = starts.partition_point(|&(start, _)| start < hi);
             for &(_, k) in starts.get(from..to).unwrap_or(&[]) {
                 found(k);

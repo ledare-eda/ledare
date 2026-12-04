@@ -448,7 +448,12 @@ fn apart_every_pair(
             }
         }
     }
-    crate::stacking::reached(need, "the reference")
+    let what = if up {
+        "a row clear of the shapes below it"
+    } else {
+        "a cell clear of the shapes before it"
+    };
+    crate::stacking::reached(need, what)
 }
 
 /// A deterministic stream of numbers, for the shapes that a test
@@ -486,7 +491,11 @@ fn the_search_across_finds_every_interval_that_reaches_into_a_span() {
                 (lo, lo + length)
             })
             .collect();
-        let index = Across::of(intervals.iter().copied());
+        let index = Across::of(
+            intervals
+                .iter()
+                .map(|&(a, b)| (i64::try_from(a).unwrap(), i64::try_from(b).unwrap())),
+        );
         for _ in 0..20 {
             let lo = i128::from(stream.below(24_000) - 12_000);
             let hi = lo + i128::from(stream.below(3_000));
@@ -586,4 +595,91 @@ fn the_search_across_asks_what_reading_every_pair_asks() {
         }
         assert!(asked > 200, "{pdk}: {asked} asked for a move");
     }
+}
+
+#[test]
+fn the_search_across_asks_what_reading_every_pair_asks_at_the_edges() {
+    // Pairs at their space exactly and a nm nearer, side by side and one
+    // above the other; a shape whose ends run backwards across; shapes
+    // spanning 64 bits across; and a move past the placement's reach,
+    // which both refuse alike.
+    let tech = tech("sky130A");
+    let least = LeastRows::default();
+    let space = space(&tech, least, "m1", "m1", &["m1"].into()).expect("m1's space");
+    let m1 = |x0: i64, y0: i64, x1: i64, y1: i64| Shape::new("m1", Rect::new(x0, y0, x1, y1), "n");
+    let reach = crate::stacking::REACH;
+    let cases: Vec<(Vec<Shape>, Vec<Shape>)> = vec![
+        // At the space across, which asks nothing, and a nm nearer.
+        (
+            vec![m1(0, 0, 500, 500)],
+            vec![m1(500 + space, 0, 900 + space, 1000)],
+        ),
+        (
+            vec![m1(0, 0, 500, 500)],
+            vec![m1(499 + space, 0, 900 + space, 1000)],
+        ),
+        (
+            vec![m1(0, 0, 500, 500)],
+            vec![m1(-400 - space, 0, -space, 1000)],
+        ),
+        (
+            vec![m1(0, 0, 500, 500)],
+            vec![m1(-400 - space, 0, 1 - space, 1000)],
+        ),
+        // Ends that run backwards across.
+        (vec![m1(0, 0, 500, 500)], vec![m1(700, 0, 300, 1000)]),
+        (vec![m1(500, 0, 0, 500)], vec![m1(100, 0, 400, 1000)]),
+        // Across 64 bits.
+        (
+            vec![m1(i64::MIN, 0, i64::MAX, 500)],
+            vec![
+                m1(i64::MIN, 0, i64::MIN + 10, 1000),
+                m1(i64::MAX - 10, 0, i64::MAX, 1000),
+            ],
+        ),
+        (
+            vec![
+                m1(i64::MIN, 0, i64::MIN + 10, 500),
+                m1(i64::MAX - 10, 0, i64::MAX, 500),
+            ],
+            vec![m1(i64::MIN, 0, i64::MAX, 1000)],
+        ),
+        // A move past the reach.
+        (
+            vec![m1(0, reach, 500, reach + 500)],
+            vec![m1(0, -reach, 500, 0)],
+        ),
+    ];
+    let turned = |shapes: &[Shape]| -> Vec<Shape> {
+        shapes
+            .iter()
+            .map(|s| {
+                let r = s.rect;
+                Shape::new(&s.layer, Rect::new(r.y0, r.x0, r.y1, r.x1), &s.net)
+            })
+            .collect()
+    };
+    let none = |_: usize, _: usize| false;
+    let mut refused = 0;
+    for (k, (first, second)) in cases.iter().enumerate() {
+        for up in [true, false] {
+            let (first, second) = if up {
+                (turned(first), turned(second))
+            } else {
+                (first.clone(), second.clone())
+            };
+            let found = apart(&tech, least, &first, &second, up, &none);
+            let every = apart_every_pair(&tech, least, &first, &second, up, &none);
+            assert_eq!(found, every, "case {k} up {up}");
+            refused += usize::from(found.is_err());
+        }
+    }
+    // Side by side, the first four ask nothing at the space and a nm a nm
+    // nearer.
+    let side = |first: &[Shape], second: &[Shape]| {
+        apart(&tech, least, first, second, false, &none).expect("apart")
+    };
+    assert_eq!(side(&cases[0].0, &cases[0].1), 0);
+    assert_eq!(side(&cases[1].0, &cases[1].1), 1);
+    assert!(refused >= 1, "{refused} refused");
 }
