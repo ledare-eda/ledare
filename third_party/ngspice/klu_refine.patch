@@ -1,11 +1,37 @@
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-FileCopyrightText: 1985 Thomas L. Quarles
+SPDX-FileCopyrightText: 1985 Gordon Jacobs
+SPDX-FileCopyrightText: 1990, 2005, 2006 Regents of the University of California
+SPDX-FileCopyrightText: 2000 AlansFixes
+SPDX-FileCopyrightText: 2000, 2003 Paolo Nenzi
+SPDX-FileCopyrightText: 2001 Jon Engelbert
+SPDX-FileCopyrightText: 2012 Dietmar Warning
+SPDX-FileCopyrightText: 2025 Arpad Buermen
+SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-BSIM4-Legacy
+
+Source: ngspice 47. The bsim4v5 and bsim4v6 files carry the terms in
+B4TERMS_OF_USE; see third_party/licenses/BSIM4-Legacy-Terms.txt.
+
+Adds opt-in DC-only branch-wise compensated residual refinement, exact
+double-double LU matrix accumulation for handled linear conductance elements,
+a singular-factorization stock retry, and an optional nonlinear KCL/KVL
+convergence check for real DC solves under .options klu:
+
+- .options klu_refine=off|apply (default off; unknown values error with
+  E_BADPARM).
+- .options klu_refine_kcl=off|on (default off; unknown values error with
+  E_BADPARM).
+- .options klu_refine_debug (boolean flag, default off; quiet by default).
+
 diff --git a/src/include/ngspice/cktdefs.h b/src/include/ngspice/cktdefs.h
 --- a/src/include/ngspice/cktdefs.h
 +++ b/src/include/ngspice/cktdefs.h
-@@ -327,9 +327,39 @@
+@@ -327,9 +327,43 @@
  #ifdef KLU
      unsigned int CKTkluMODE:1;
      double CKTkluMemGrowFactor ;
 +    int CKTkluRefine;
++    int CKTkluRefineKcl;
 +    int CKTkluRefineDebug;
 +    int CKTkluRefineActive;
 +    struct KLUrefineState *CKTkluRefineState;
@@ -18,24 +44,27 @@ diff --git a/src/include/ngspice/cktdefs.h b/src/include/ngspice/cktdefs.h
 +
 +struct KLUrefineState;
 +extern void NIkluRefineFree(CKTcircuit *ckt);
++extern void NIkluRefineBeginIter(CKTcircuit *ckt);
++extern void NIkluRefineNoteRetry(CKTcircuit *ckt);
++extern void NIkluRefineEndIter(CKTcircuit *ckt, int iterno, int error);
 +extern int CKTkluRefineBeginLoad(CKTcircuit *ckt);
 +extern void CKTkluRefineAbortLoad(CKTcircuit *ckt);
++extern int CKTkluRefineDeferQuad(CKTcircuit *ckt, int pos, int neg,
++                                 int cpos, int cneg, double g,
++                                 double *pp, double *nn,
++                                 double *pn, double *np);
 +extern int CKTkluRefineDeferBranch(CKTcircuit *ckt, int n1, int n2, double g,
 +                                   double *p11, double *p22,
 +                                   double *p12, double *p21);
++extern int CKTkluRefineDeferDiag(CKTcircuit *ckt, double *ptr, double gshunt);
 +extern int CKTkluRefineSnapshotAndStamp(CKTcircuit *ckt);
-+extern void CKTkluRefineMarkRshunt(CKTcircuit *ckt, double *ptr, double gshunt);
 +extern void CKTkluRefineBeginOverrides(CKTcircuit *ckt);
 +extern void CKTkluRefineMarkOverride(CKTcircuit *ckt, int node_num);
 +extern void CKTkluRefineFinishOverrides(CKTcircuit *ckt);
 +extern void NIkluRefineSaveRhs(CKTcircuit *ckt);
-+extern void NIkluRefineSolve(CKTcircuit *ckt, int iterno);
++extern int NIkluRefineHasNonFiniteRhs(CKTcircuit *ckt);
++extern void NIkluRefineSolve(CKTcircuit *ckt);
 +extern int NIkluRefineConvTest(CKTcircuit *ckt);
-+extern void NIkluRefineOpBegin(CKTcircuit *ckt, long int firstmode);
-+extern void NIkluRefineOpEnd(CKTcircuit *ckt, long int firstmode, int converged, const char *method);
-+extern void NIkluRefineDcBegin(CKTcircuit *ckt);
-+extern void NIkluRefineDcPoint(CKTcircuit *ckt, int converged, const char *method);
-+extern void NIkluRefineDcEnd(CKTcircuit *ckt, int status);
 +#endif
 +
  
@@ -44,11 +73,12 @@ diff --git a/src/include/ngspice/cktdefs.h b/src/include/ngspice/cktdefs.h
 diff --git a/src/include/ngspice/optdefs.h b/src/include/ngspice/optdefs.h
 --- a/src/include/ngspice/optdefs.h
 +++ b/src/include/ngspice/optdefs.h
-@@ -130,6 +130,8 @@
+@@ -130,6 +130,9 @@
      OPT_SPARSE,
      OPT_KLU,
      OPT_KLU_MEMGROW_FACTOR,
 +    OPT_KLU_REFINE,
++    OPT_KLU_REFINE_KCL,
 +    OPT_KLU_REFINE_DEBUG,
  #endif
  
@@ -56,11 +86,12 @@ diff --git a/src/include/ngspice/optdefs.h b/src/include/ngspice/optdefs.h
 diff --git a/src/include/ngspice/tskdefs.h b/src/include/ngspice/tskdefs.h
 --- a/src/include/ngspice/tskdefs.h
 +++ b/src/include/ngspice/tskdefs.h
-@@ -77,6 +77,8 @@
+@@ -77,6 +77,9 @@
  #ifdef KLU
      unsigned int TSKkluMODE:1;
      double TSKkluMemGrowFactor ;
 +    int TSKkluRefine;
++    int TSKkluRefineKcl;
 +    int TSKkluRefineDebug;
  #endif
  
@@ -82,7 +113,7 @@ diff --git a/src/maths/ni/niconv.c b/src/maths/ni/niconv.c
 +    }
  #endif /* NEWCONV */
 +#ifdef KLU
-+    if (ckt->CKTkluRefineActive)
++    if (ckt->CKTkluRefineActive && ckt->CKTkluRefineKcl)
 +        return NIkluRefineConvTest(ckt);
 +#endif
 +    return(0);
@@ -90,7 +121,219 @@ diff --git a/src/maths/ni/niconv.c b/src/maths/ni/niconv.c
 diff --git a/src/maths/ni/niiter.c b/src/maths/ni/niiter.c
 --- a/src/maths/ni/niiter.c
 +++ b/src/maths/ni/niiter.c
-@@ -250,6 +250,10 @@
+@@ -19,16 +19,72 @@
+ #include "ngspice/smpdefs.h"
+ #include "ngspice/sperror.h"
+ #include "ngspice/fteext.h"
++#ifdef XSPICE
++#include "ngspice/mif.h"
++#endif
+ 
+ /* Limit the number of 'singular matrix' warnings */
+ static int msgcount = 0;
+ 
+ /* NIiter() - return value is non-zero for convergence failure */
+ 
+-int
+-NIiter(CKTcircuit *ckt, int maxIter)
++#ifdef KLU
++typedef struct {
++    double *state0;
++    int state0_cap;
++    int num_states;
++    int noncon;
++    int trouble_node;
++    GENinstance *trouble_elt;
++    long int ni_state;
++#ifdef XSPICE
++    Mif_Boolean_t mif_init;
++    Mif_Boolean_t mif_anal_init;
++#endif
++} KLUretrySnapshot;
++
++static int
++ni_klu_stock_retry(CKTcircuit *ckt, const KLUretrySnapshot *snap)
++{
++    double t0;
++    int err;
++    NIkluRefineNoteRetry(ckt);
++    if (ckt->CKTstate0 && snap->num_states > 0)
++        memcpy(ckt->CKTstate0, snap->state0,
++               (size_t)snap->num_states * sizeof(double));
++    else if (ckt->CKTstate0 && ckt->CKTnumStates > 0)
++        memset(ckt->CKTstate0, 0,
++               (size_t)ckt->CKTnumStates * sizeof(double));
++    ckt->CKTnoncon = snap->noncon;
++    ckt->CKTtroubleNode = snap->trouble_node;
++    ckt->CKTtroubleElt = snap->trouble_elt;
++    ckt->CKTniState = snap->ni_state | NISHOULDREORDER;
++#ifdef XSPICE
++    g_mif_info.circuit.init = snap->mif_init;
++    g_mif_info.circuit.anal_init = snap->mif_anal_init;
++#endif
++    err = CKTload(ckt);
++    if (err)
++        return err;
++    t0 = SPfrontEnd->IFseconds();
++    ckt->CKTmatrix->SMPkluMatrix->KLUloadDiagGmin = 1;
++    err = SMPreorder(ckt->CKTmatrix, ckt->CKTpivotAbsTol,
++                     ckt->CKTpivotRelTol, ckt->CKTdiagGmin);
++    ckt->CKTstat->STATreorderTime += SPfrontEnd->IFseconds() - t0;
++    if (!err)
++        ckt->CKTniState &= ~NISHOULDREORDER;
++    return err;
++}
++#endif
++
++static int
++ni_iter_core(CKTcircuit *ckt, int maxIter, int *out_iters)
+ {
+     double startTime, *OldCKTstate0 = NULL;
++#ifdef KLU
++    KLUretrySnapshot retry_snap;
++    memset(&retry_snap, 0, sizeof(retry_snap));
++#endif
+     int error, i, j;
+ 
+     int iterno = 0;
+@@ -75,6 +131,35 @@
+ #endif
+         {
+ 
++#ifdef KLU
++            if (ckt->CKTkluRefine != KLU_REFINE_OFF && ckt->CKTkluMODE &&
++                (ckt->CKTmode & MODEDC)) {
++                retry_snap.num_states = ckt->CKTstate0 ? ckt->CKTnumStates : 0;
++                if (retry_snap.num_states > retry_snap.state0_cap) {
++                    double *nb = (double *)realloc(retry_snap.state0,
++                        (size_t)retry_snap.num_states * sizeof(double));
++                    if (!nb) {
++                        FREE(OldCKTstate0);
++                        FREE(retry_snap.state0);
++                        *out_iters = iterno;
++                        return E_NOMEM;
++                    }
++                    retry_snap.state0 = nb;
++                    retry_snap.state0_cap = retry_snap.num_states;
++                }
++                if (retry_snap.num_states > 0)
++                    memcpy(retry_snap.state0, ckt->CKTstate0,
++                           (size_t)retry_snap.num_states * sizeof(double));
++                retry_snap.noncon = ckt->CKTnoncon;
++                retry_snap.trouble_node = ckt->CKTtroubleNode;
++                retry_snap.trouble_elt = ckt->CKTtroubleElt;
++                retry_snap.ni_state = ckt->CKTniState;
++#ifdef XSPICE
++                retry_snap.mif_init = g_mif_info.circuit.init;
++                retry_snap.mif_anal_init = g_mif_info.circuit.anal_init;
++#endif
++            }
++#endif
+             error = CKTload(ckt);
+             /* printf("loaded, noncon is %d\n", ckt->CKTnoncon); */
+             /* fflush(stdout); */
+@@ -99,6 +184,10 @@
+                     printf("pre-order returned error \n");
+ #endif
+                     FREE(OldCKTstate0);
++#ifdef KLU
++                    FREE(retry_snap.state0);
++#endif
++                    *out_iters = iterno;
+                     return(error); /* badly formed matrix */
+                 }
+                 ckt->CKTniState |= NIDIDPREORDER;
+@@ -115,7 +204,8 @@
+ 
+ #ifdef KLU
+                 if (ckt->CKTkluMODE) {
+-                    ckt->CKTmatrix->SMPkluMatrix->KLUloadDiagGmin = 1 ;
++                    ckt->CKTmatrix->SMPkluMatrix->KLUloadDiagGmin =
++                        ckt->CKTkluRefineActive ? 0 : 1 ;
+                 }
+ #endif
+ 
+@@ -124,6 +214,11 @@
+                 ckt->CKTstat->STATreorderTime +=
+                     SPfrontEnd->IFseconds() - startTime;
+                 if (error) {
++#ifdef KLU
++                    if (error == E_SINGULAR && ckt->CKTkluRefineActive)
++                        error = ni_klu_stock_retry(ckt, &retry_snap);
++                    if (error) {
++#endif
+                     /* new feature - we can now find out something about what is
+                      * wrong - so we ask for the troublesome entry
+                      * Limit the number of messages to 6, if not 'set ngdebug'.
+@@ -141,7 +236,14 @@
+                     printf("reorder returned error \n");
+ #endif
+                     FREE(OldCKTstate0);
++#ifdef KLU
++                    FREE(retry_snap.state0);
++#endif
++                    *out_iters = iterno;
+                     return(error); /* can't handle these errors - pass up! */
++#ifdef KLU
++                    }
++#endif
+                 }
+                 ckt->CKTniState &= ~NISHOULDREORDER;
+             } else {
+@@ -149,7 +251,8 @@
+ 
+ #ifdef KLU
+                 if (ckt->CKTkluMODE) {
+-                    ckt->CKTmatrix->SMPkluMatrix->KLUloadDiagGmin = 1 ;
++                    ckt->CKTmatrix->SMPkluMatrix->KLUloadDiagGmin =
++                        ckt->CKTkluRefineActive ? 0 : 1 ;
+                 }
+ #endif
+ 
+@@ -173,6 +276,9 @@
+                     error = SMPreorder(ckt->CKTmatrix, ckt->CKTpivotAbsTol, ckt->CKTpivotRelTol, ckt->CKTdiagGmin);
+                     ckt->CKTstat->STATreorderTime += SPfrontEnd->IFseconds() - startTime;
+                     if (error) {
++                        if (error == E_SINGULAR && ckt->CKTkluRefineActive)
++                            error = ni_klu_stock_retry(ckt, &retry_snap);
++                        if (error) {
+                         SMPgetError(ckt->CKTmatrix, &i, &j);
+                         if (ft_ngdebug || msgcount < 6) {
+                             SMPgetError(ckt->CKTmatrix, &i, &j);
+@@ -191,7 +297,10 @@
+                         printf("lufac returned error \n");
+ #endif
+                         FREE(OldCKTstate0);
++                        FREE(retry_snap.state0);
++                        *out_iters = iterno;
+                         return(error);
++                        }
+                     }
+                 } else if (error) {
+                     if (!(ckt->CKTkluMODE) && (error == E_SINGULAR)) {
+@@ -213,6 +322,10 @@
+                     printf("lufac returned error \n");
+ #endif
+                     FREE(OldCKTstate0);
++#ifdef KLU
++                    FREE(retry_snap.state0);
++#endif
++                    *out_iters = iterno;
+                     return(error);
+                 }
+ #else
+@@ -236,6 +349,10 @@
+                     printf("lufac returned error \n");
+ #endif
+                     FREE(OldCKTstate0);
++#ifdef KLU
++                    FREE(retry_snap.state0);
++#endif
++                    *out_iters = iterno;
+                     return(error);
+                 }
+ #endif
+@@ -250,6 +367,10 @@
                  memcpy(OldCKTstate0, ckt->CKTstate0,
                         (size_t) ckt->CKTnumStates * sizeof(double));
  
@@ -101,55 +344,142 @@ diff --git a/src/maths/ni/niiter.c b/src/maths/ni/niiter.c
              startTime = SPfrontEnd->IFseconds();
              SMPsolve(ckt->CKTmatrix, ckt->CKTrhs, ckt->CKTrhsSpare);
              ckt->CKTstat->STATsolveTime +=
-@@ -267,6 +271,10 @@
+@@ -267,6 +388,30 @@
              ckt->CKTrhs[0] = 0;
              ckt->CKTrhsSpare[0] = 0;
              ckt->CKTrhsOld[0] = 0;
 +#ifdef KLU
++            if (ckt->CKTkluRefineActive && NIkluRefineHasNonFiniteRhs(ckt)) {
++                error = ni_klu_stock_retry(ckt, &retry_snap);
++                if (error) {
++                    ckt->CKTstat->STATnumIter += iterno;
++                    FREE(OldCKTstate0);
++                    FREE(retry_snap.state0);
++                    *out_iters = iterno;
++                    return(error);
++                }
++                if (ckt->CKTstate0)
++                    memcpy(OldCKTstate0, ckt->CKTstate0,
++                           (size_t) ckt->CKTnumStates * sizeof(double));
++                startTime = SPfrontEnd->IFseconds();
++                SMPsolve(ckt->CKTmatrix, ckt->CKTrhs, ckt->CKTrhsSpare);
++                ckt->CKTstat->STATsolveTime +=
++                    SPfrontEnd->IFseconds() - startTime;
++                ckt->CKTrhs[0] = 0;
++                ckt->CKTrhsSpare[0] = 0;
++                ckt->CKTrhsOld[0] = 0;
++            }
 +            if (ckt->CKTkluRefineActive)
-+                NIkluRefineSolve(ckt, iterno);
++                NIkluRefineSolve(ckt);
 +#endif
  
              if (iterno > maxIter) {
                  ckt->CKTstat->STATnumIter += iterno;
+@@ -281,6 +426,10 @@
+                     FREE(errMsg);
+                 }
+                 FREE(OldCKTstate0);
++#ifdef KLU
++                FREE(retry_snap.state0);
++#endif
++                *out_iters = iterno;
+                 return(E_ITERLIM);
+             }
+ 
+@@ -332,6 +481,10 @@
+             if (ckt->CKTnoncon == 0) {
+                 ckt->CKTstat->STATnumIter += iterno;
+                 FREE(OldCKTstate0);
++#ifdef KLU
++                FREE(retry_snap.state0);
++#endif
++                *out_iters = iterno;
+                 return(OK);
+             }
+         } else if (ckt->CKTmode & MODEINITJCT) {
+@@ -355,6 +508,10 @@
+             printf("bad initf state \n");
+ #endif
+             FREE(OldCKTstate0);
++#ifdef KLU
++            FREE(retry_snap.state0);
++#endif
++            *out_iters = iterno;
+             return(E_INTERN);
+             /* impossible - no such INITF flag! */
+         }
+@@ -367,6 +524,24 @@
+     /*NOTREACHED*/
+ }
+ 
++int
++NIiter(CKTcircuit *ckt, int maxIter)
++{
++    int iterno = 0;
++    int err;
++#ifdef KLU
++    if (ckt->CKTkluRefine != KLU_REFINE_OFF && ckt->CKTkluMODE)
++        NIkluRefineBeginIter(ckt);
++#endif
++    err = ni_iter_core(ckt, maxIter, &iterno);
++#ifdef KLU
++    if (ckt->CKTkluRefineDebug && ckt->CKTkluRefine != KLU_REFINE_OFF &&
++        ckt->CKTkluMODE)
++        NIkluRefineEndIter(ckt, iterno, err);
++#endif
++    return err;
++}
++
+ void NIresetwarnmsg(void) {
+     msgcount = 0;
+ }
 diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 --- /dev/null
 +++ b/src/maths/ni/niklurefine.c
-@@ -0,0 +1,1267 @@
+@@ -0,0 +1,1382 @@
 +/*
 + * SPDX-FileCopyrightText: Lumiary AB
 + * SPDX-License-Identifier: BSD-3-Clause
 + */
 +
 +/*
-+ * Branch-wise compensated residual evaluation, KLU-preconditioned restarted
-+ * GMRES iterative refinement, and nonlinear KCL/KVL convergence checking for
-+ * real DC solves under KLU.
++ * Branch-wise compensated residual evaluation, exact double-double LU matrix
++ * accumulation for linear conductance elements, KLU-preconditioned restarted
++ * GMRES iterative refinement, and an optional nonlinear KCL/KVL convergence
++ * check for real DC solves under KLU.
 + *
-+ * When a floating or weakly held net contains low-resistance wire branches or
-+ * device-internal linear ohmic series resistances G alongside tiny off-device
-+ * conductances g (typically gmin ~ 1e-12 S), forming G + g in double precision
-+ * discards g's low bits and shifts the net's common-mode voltage. Keeping the
-+ * non-ohmic device matrix A_dev separate from RES and deferred ohmic branches
-+ * during DC CKTload calls and evaluating
-+ *
-+ *     r = b - A_dev * x - diag(CKTdiagGmin) * x - sum_e G_e * (x_a - x_b)
-+ *
-+ * in double-double compensated arithmetic cancels large branch currents both
-+ * across opposite endpoints of each branch and across cancelling terms on a
-+ * single row. Left-preconditioned restarted GMRES using KLU's existing LU as
-+ * M^-1 corrects the linear solve; a candidate update is accepted only when it
-+ * strictly improves the residual. Before declaring DC Newton convergence,
-+ * NIkluRefineConvTest verifies that F(x_old) = b(x_old) - A_exact(x_old) *
-+ * x_old satisfies each non-overridden row's KCL/KVL tolerance plus the
-+ * binary64 representation-roundoff floor.
++ * Invariant when active (klu_refine=apply on MODEDC solves, excluding
++ * MODEINITSMSIG and MODETRANOP && MODEUIC):
++ *   - Every handled linear conductance element (RES, SW, CSW, VCCS, rshunt,
++ *     CKTdiagGmin, and deferred BSIM4v5/BSIM4v6/DIO linear series resistors)
++ *     is kept out of A_dev, accumulated per CSC entry in double-double, and
++ *     rounded once with A_dev to form the KLU matrix entry.
++ *   - Every residual term for those handled elements is evaluated branch-wise
++ *     in compensated double-double arithmetic:
++ *       r = b - A_dev * x - diag(CKTdiagGmin) * x - sum_q g_q * (x_cp - x_cn)
++ *     so opposite endpoint currents cancel identically and cancelling row terms
++ *     retain precision.
++ *   - If KLU factorization reports E_SINGULAR while active, NIiter restores
++ *     pre-load state and retries that Newton iteration on the unmodified stock
++ *     path, so apply never aborts as singular where stock would factor.
 + */
 +
++#if defined(__FAST_MATH__)
++#error "niklurefine.c requires IEEE-754 arithmetic without -ffast-math"
++#endif
++
++#if defined(__clang__)
 +#pragma STDC FP_CONTRACT OFF
++#elif defined(__GNUC__)
++#pragma GCC optimize("fp-contract=off")
++#elif defined(_MSC_VER)
++#pragma fp_contract(off)
++#else
++#error "niklurefine.c: compiler cannot guarantee FP contraction is disabled"
++#endif
 +
 +#include "ngspice/ngspice.h"
 +#include "ngspice/cktdefs.h"
-+#include "ngspice/devdefs.h"
 +#include "ngspice/smpdefs.h"
 +#include "ngspice/sperror.h"
 +
@@ -162,43 +492,46 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +#include <stdlib.h>
 +#include <string.h>
 +
-+#include "res/resdefs.h"
-+
 +#define KLU_REFINE_M 32
 +#define KLU_REFINE_MAX_OUTER 6
 +#define KLU_REFINE_INNER_RTOL 1e-12
 +#define KLU_REFINE_STOP_FRAC 1e-4
 +#define KLU_REFINE_EPS_FLOOR 1e-13
 +#define KLU_REFINE_ROW_EPS_MULT 64.0
++#define KLU_REFINE_ROW_EPS (KLU_REFINE_ROW_EPS_MULT * DBL_EPSILON)
 +
 +typedef struct {
-+    int n1;
-+    int n2;
++    int pos;
++    int neg;
++    int cpos;
++    int cneg;
 +    double g;
-+    double *p11;
-+    double *p22;
-+    double *p12;
-+    double *p21;
-+} KLUrefineBranch;
++    double *pp;
++    double *nn;
++    double *pn;
++    double *np;
++} KLUrefineQuad;
 +
 +struct KLUrefineState {
-+    int res_idx;
-+
 +    size_t nz_cap;
 +    double *ax_dev;
++    double *acc_hi;
++    double *acc_lo;
++    unsigned char *touched_mark;
++    size_t *touched_idx;
 +    int ax_dev_valid;
 +    int in_load;
++    int force_stock_once;
 +
 +    int oom;
-+    size_t branch_len;
-+    size_t branch_cap;
-+    KLUrefineBranch *branches;
++    size_t quad_len;
++    size_t quad_cap;
++    KLUrefineQuad *quads;
 +
 +    int n_cap;
 +    int nodes_n;
 +    int has_overridden_rows;
 +
-+    /* Two backing allocations sliced into the vector pointers below. */
 +    unsigned char *flags_buf;
 +    unsigned char *is_voltage;
 +    unsigned char *row_overridden;
@@ -210,36 +543,25 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +    double *r_vec;
 +    double *r_hi;
 +    double *r_lo;
-+    double *row_mag;
++    double *row_mag_eps;
 +    double *row_iohm;
 +    double *z_vec;
 +    double *u_vec;
 +    double *V; /* (KLU_REFINE_M + 1) * n_cap */
 +
-+    /* Debug-only diagnostics (printed only when klu_refine_debug is set). */
-+    double last_max_dv;
-+    int last_max_node;
-+    double last_max_di;
-+
-+    int in_op;
-+    int op_start_iter;
-+    int op_solves;
-+    int op_gmres_steps;
-+    int op_skipped;
-+    int op_kcl_rejects;
-+    const char *op_method;
-+
-+    int in_dc;
-+    int dc_start_iter;
-+    int dc_points;
-+    int dc_failed_points;
-+    int dc_solves;
-+    int dc_gmres_steps;
-+    int dc_skipped;
-+    int dc_kcl_rejects;
-+    int dc_direct_cnt;
-+    int dc_gmin_cnt;
-+    int dc_src_cnt;
++    /* Per-NIiter diagnostics (printed only when klu_refine_debug is set). */
++    int iter_active;
++    long int iter_mode;
++    int iter_solves;
++    int iter_skipped;
++    int iter_gmres_steps;
++    int iter_retries;
++    int iter_kcl_rejects;
++    int iter_kcl_nonfinite;
++    int iter_eval_fail;
++    double iter_max_dv;
++    int iter_max_node;
++    double iter_max_di;
 +};
 +
 +/* Knuth TwoSum + renormalization into double-double (*hi, *lo). */
@@ -255,7 +577,10 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +    *hi = h;
 +}
 +
-+/* Exact Dekker TwoProd of finite doubles a and b within normal exponent range. */
++/*
++ * Exact TwoProd of finite doubles a and b: uses inline Dekker split inside the
++ * split-safe exponent range and falls back to C99 fma() outside it.
++ */
 +static inline void
 +two_prod(double a, double b, double *p_hi, double *p_lo)
 +{
@@ -270,6 +595,8 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +        double b_hi = cb - (cb - b);
 +        double b_lo = b - b_hi;
 +        e = ((a_hi * b_hi - p) + a_hi * b_lo + a_lo * b_hi) + a_lo * b_lo;
++    } else if (isfinite(p) && fabs(p) > 1e-290) {
++        e = fma(a, b, -p);
 +    }
 +    *p_hi = p;
 +    *p_lo = e;
@@ -283,35 +610,56 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +        dd_add(hi, lo, p_lo);
 +}
 +
-+static inline void
-+add_branch_dd(int n, int n1, int n2, double g, double sign,
-+              const double *x, const unsigned char *ov,
-+              double *r_hi, double *r_lo, double *mag_out, double *iohm_out)
++/* Overflow/underflow-safe product (KLU_REFINE_ROW_EPS * a * b) for a, b >= 0. */
++static inline double
++scaled_eps_prod(double a, double b)
 +{
-+    double v1 = (n1 >= 1 && n1 <= n) ? x[n1] : 0.0;
-+    double v2 = (n2 >= 1 && n2 <= n) ? x[n2] : 0.0;
-+    double dv_hi = v1 - v2;
-+    double bv = dv_hi - v1;
-+    double dv_lo = (v1 - (dv_hi - bv)) - (v2 + bv);
-+    double ph, pl;
-+    double bmag = fabs(g) * fmax(fabs(v1), fabs(v2));
++    if (a == 0.0 || b == 0.0)
++        return 0.0;
++    if (a >= b)
++        return (KLU_REFINE_ROW_EPS * a) * b;
++    return a * (KLU_REFINE_ROW_EPS * b);
++}
 +
-+    two_prod(sign * g, dv_hi, &ph, &pl);
-+    pl += (sign * g) * dv_lo;
++static inline void
++add_quad_dd(int n, const KLUrefineQuad *q, double sign,
++            const double *x, const unsigned char *ov,
++            double *r_hi, double *r_lo,
++            double *mag_eps_out, double *iohm_out)
++{
++    int p_on = (q->pos >= 1 && q->pos <= n && (!ov || !ov[q->pos]));
++    int n_on = (q->neg >= 1 && q->neg <= n && (!ov || !ov[q->neg]));
++    double v1, v2, dv_hi, bv, dv_lo, ph, pl, bmag_eps, sg;
 +
-+    if (n1 >= 1 && n1 <= n && (!ov || !ov[n1])) {
-+        dd_add_pair(&r_hi[n1], &r_lo[n1], ph, pl);
-+        if (mag_out)
-+            mag_out[n1] += bmag;
++    if (!p_on && !n_on)
++        return;
++
++    v1 = (q->cpos >= 1 && q->cpos <= n) ? x[q->cpos] : 0.0;
++    v2 = (q->cneg >= 1 && q->cneg <= n) ? x[q->cneg] : 0.0;
++    dv_hi = v1 - v2;
++    bv = dv_hi - v1;
++    dv_lo = (v1 - (dv_hi - bv)) - (v2 + bv);
++
++    sg = sign * q->g;
++    two_prod(sg, dv_hi, &ph, &pl);
++    if (dv_lo != 0.0)
++        pl += sg * dv_lo;
++
++    bmag_eps = mag_eps_out ? scaled_eps_prod(fabs(q->g), fmax(fabs(v1), fabs(v2))) : 0.0;
++
++    if (p_on) {
++        dd_add_pair(&r_hi[q->pos], &r_lo[q->pos], ph, pl);
++        if (mag_eps_out)
++            mag_eps_out[q->pos] += bmag_eps;
 +        if (iohm_out)
-+            iohm_out[n1] += fabs(ph);
++            iohm_out[q->pos] += fabs(ph);
 +    }
-+    if (n2 >= 1 && n2 <= n && (!ov || !ov[n2])) {
-+        dd_add_pair(&r_hi[n2], &r_lo[n2], -ph, -pl);
-+        if (mag_out)
-+            mag_out[n2] += bmag;
++    if (n_on) {
++        dd_add_pair(&r_hi[q->neg], &r_lo[q->neg], -ph, -pl);
++        if (mag_eps_out)
++            mag_eps_out[q->neg] += bmag_eps;
 +        if (iohm_out)
-+            iohm_out[n2] += fabs(ph);
++            iohm_out[q->neg] += fabs(ph);
 +    }
 +}
 +
@@ -323,6 +671,18 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +        return "-";
 +    name = CKTnodName(ckt, node_num);
 +    return name ? name : "<unnamed>";
++}
++
++static const char *
++mode_name(long int mode)
++{
++    if (mode & MODETRANOP)
++        return "tranop";
++    if (mode & MODEDCTRANCURVE)
++        return "dc";
++    if (mode & MODEDCOP)
++        return "op";
++    return "other";
 +}
 +
 +static int
@@ -350,18 +710,33 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +        st = (struct KLUrefineState *)calloc(1, sizeof(*st));
 +        if (!st)
 +            return NULL;
-+        st->res_idx = -2;
 +        ckt->CKTkluRefineState = st;
 +    }
 +
-+    if (st->res_idx == -2)
-+        st->res_idx = CKTtypelook("Resistor");
-+
 +    if (nz > st->nz_cap) {
-+        double *new_ax = (double *)realloc(st->ax_dev, nz * sizeof(double));
-+        if (!new_ax)
++        double *new_ax = (double *)malloc(nz * sizeof(double));
++        double *new_hi = (double *)calloc(nz, sizeof(double));
++        double *new_lo = (double *)calloc(nz, sizeof(double));
++        unsigned char *new_mk = (unsigned char *)calloc(nz, sizeof(unsigned char));
++        size_t *new_ti = (size_t *)malloc(nz * sizeof(size_t));
++        if (!new_ax || !new_hi || !new_lo || !new_mk || !new_ti) {
++            free(new_ax);
++            free(new_hi);
++            free(new_lo);
++            free(new_mk);
++            free(new_ti);
 +            return NULL;
++        }
++        free(st->ax_dev);
++        free(st->acc_hi);
++        free(st->acc_lo);
++        free(st->touched_mark);
++        free(st->touched_idx);
 +        st->ax_dev = new_ax;
++        st->acc_hi = new_hi;
++        st->acc_lo = new_lo;
++        st->touched_mark = new_mk;
++        st->touched_idx = new_ti;
 +        st->nz_cap = nz;
 +    }
 +
@@ -381,17 +756,17 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +        st->is_voltage = new_flags;
 +        st->row_overridden = new_flags + n1;
 +        st->work_buf = new_work;
-+        st->rhs_b    = new_work + 0 * n1;
-+        st->x_work   = new_work + 1 * n1;
-+        st->x_best   = new_work + 2 * n1;
-+        st->r_vec    = new_work + 3 * n1;
-+        st->r_hi     = new_work + 4 * n1;
-+        st->r_lo     = new_work + 5 * n1;
-+        st->row_mag  = new_work + 6 * n1;
-+        st->row_iohm = new_work + 7 * n1;
-+        st->z_vec    = new_work + 8 * n1;
-+        st->u_vec    = new_work + 9 * n1;
-+        st->V        = new_work + 10 * n1;
++        st->rhs_b       = new_work + 0 * n1;
++        st->x_work      = new_work + 1 * n1;
++        st->x_best      = new_work + 2 * n1;
++        st->r_vec       = new_work + 3 * n1;
++        st->r_hi        = new_work + 4 * n1;
++        st->r_lo        = new_work + 5 * n1;
++        st->row_mag_eps = new_work + 6 * n1;
++        st->row_iohm    = new_work + 7 * n1;
++        st->z_vec       = new_work + 8 * n1;
++        st->u_vec       = new_work + 9 * n1;
++        st->V           = new_work + 10 * n1;
 +        st->n_cap = n;
 +        st->nodes_n = 0;
 +        st->has_overridden_rows = 0;
@@ -421,16 +796,97 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +        return;
 +    st = ckt->CKTkluRefineState;
 +    free(st->ax_dev);
-+    free(st->branches);
++    free(st->acc_hi);
++    free(st->acc_lo);
++    free(st->touched_mark);
++    free(st->touched_idx);
++    free(st->quads);
 +    free(st->flags_buf);
 +    free(st->work_buf);
 +    free(st);
 +    ckt->CKTkluRefineState = NULL;
 +}
 +
++void
++NIkluRefineBeginIter(CKTcircuit *ckt)
++{
++    struct KLUrefineState *st;
++    if (!ckt || ckt->CKTkluRefine == KLU_REFINE_OFF || !ckt->CKTkluMODE)
++        return;
++    st = ensure_state(ckt, 0, 0);
++    if (!st)
++        return;
++    st->force_stock_once = 0;
++    st->iter_active = 0;
++    st->iter_mode = ckt->CKTmode;
++    st->iter_solves = 0;
++    st->iter_skipped = 0;
++    st->iter_gmres_steps = 0;
++    st->iter_retries = 0;
++    st->iter_kcl_rejects = 0;
++    st->iter_kcl_nonfinite = 0;
++    st->iter_eval_fail = 0;
++    st->iter_max_dv = 0.0;
++    st->iter_max_node = 0;
++    st->iter_max_di = 0.0;
++}
++
++void
++NIkluRefineNoteRetry(CKTcircuit *ckt)
++{
++    struct KLUrefineState *st;
++    if (!ckt)
++        return;
++    ckt->CKTkluRefineActive = 0;
++    st = ckt->CKTkluRefineState;
++    if (!st)
++        return;
++    st->iter_retries++;
++    st->force_stock_once = 1;
++    st->ax_dev_valid = 0;
++    st->in_load = 0;
++    st->quad_len = 0;
++}
++
++void
++NIkluRefineEndIter(CKTcircuit *ckt, int iterno, int error)
++{
++    struct KLUrefineState *st;
++    if (!ckt || !ckt->CKTkluRefineDebug ||
++        ckt->CKTkluRefine == KLU_REFINE_OFF || !ckt->CKTkluMODE)
++        return;
++    st = ckt->CKTkluRefineState;
++    if (!st || !st->iter_active)
++        return;
++
++    fprintf(stderr,
++            "klu_refine: mode=%s status=%s err=%d iters=%d solves=%d "
++            "skipped=%d gmres_steps=%d retries=%d kcl_rejects=%d "
++            "kcl_nonfinite=%d eval_fail=%d max_dv=%.6e node=%s "
++            "max_di=%.6e reltol=%.6e vntol=%.6e\n",
++            mode_name(st->iter_mode),
++            (error == OK) ? "ok" : "fail",
++            error,
++            iterno,
++            st->iter_solves,
++            st->iter_skipped,
++            st->iter_gmres_steps,
++            st->iter_retries,
++            st->iter_kcl_rejects,
++            st->iter_kcl_nonfinite,
++            st->iter_eval_fail,
++            st->iter_max_dv,
++            safe_node_name(ckt, st->iter_max_node),
++            st->iter_max_di,
++            ckt->CKTreltol,
++            ckt->CKTvoltTol);
++    fflush(stderr);
++    st->iter_active = 0;
++}
++
 +/*
 + * Single per-load activation decision. Returns 1 if active for this CKTload,
-+ * 0 if inactive (stock path), or -1 on allocation failure.
++ * 0 if inactive (stock path, including during a stock retry), or -1 on OOM.
 + */
 +int
 +CKTkluRefineBeginLoad(CKTcircuit *ckt)
@@ -441,12 +897,22 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +    if (!ckt)
 +        return 0;
 +
++    if (ckt->CKTkluRefineState && ckt->CKTkluRefineState->force_stock_once) {
++        ckt->CKTkluRefineState->force_stock_once = 0;
++        ckt->CKTkluRefineActive = 0;
++        ckt->CKTkluRefineState->ax_dev_valid = 0;
++        ckt->CKTkluRefineState->in_load = 0;
++        ckt->CKTkluRefineState->quad_len = 0;
++        ckt->CKTkluRefineState->oom = 0;
++        return 0;
++    }
++
 +    if (!should_activate(ckt)) {
 +        ckt->CKTkluRefineActive = 0;
 +        if (ckt->CKTkluRefineState) {
 +            ckt->CKTkluRefineState->ax_dev_valid = 0;
 +            ckt->CKTkluRefineState->in_load = 0;
-+            ckt->CKTkluRefineState->branch_len = 0;
++            ckt->CKTkluRefineState->quad_len = 0;
 +            ckt->CKTkluRefineState->oom = 0;
 +        }
 +        return 0;
@@ -468,10 +934,12 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +        return -1;
 +    }
 +
-+    st->branch_len = 0;
++    st->quad_len = 0;
 +    st->oom = 0;
 +    st->ax_dev_valid = 0;
 +    st->in_load = 1;
++    st->iter_active = 1;
++    st->iter_mode = ckt->CKTmode;
 +    ckt->CKTkluRefineActive = 1;
 +    return 1;
 +}
@@ -485,8 +953,49 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +    if (ckt->CKTkluRefineState) {
 +        ckt->CKTkluRefineState->ax_dev_valid = 0;
 +        ckt->CKTkluRefineState->in_load = 0;
-+        ckt->CKTkluRefineState->branch_len = 0;
++        ckt->CKTkluRefineState->quad_len = 0;
 +    }
++}
++
++int
++CKTkluRefineDeferQuad(CKTcircuit *ckt, int pos, int neg, int cpos, int cneg,
++                      double g, double *pp, double *nn, double *pn, double *np)
++{
++    struct KLUrefineState *st;
++
++    if (!ckt || !ckt->CKTkluRefineActive || !ckt->CKTkluRefineState)
++        return 0;
++
++    st = ckt->CKTkluRefineState;
++    if (!st->in_load || st->oom)
++        return 0;
++
++    if (pos == neg || cpos == cneg || g == 0.0)
++        return 1;
++
++    if (st->quad_len == st->quad_cap) {
++        size_t new_cap = (st->quad_cap == 0) ? 256 : (st->quad_cap * 2);
++        KLUrefineQuad *nq = (KLUrefineQuad *)realloc(
++            st->quads, new_cap * sizeof(KLUrefineQuad));
++        if (!nq) {
++            st->oom = 1;
++            return 0;
++        }
++        st->quads = nq;
++        st->quad_cap = new_cap;
++    }
++
++    st->quads[st->quad_len].pos = pos;
++    st->quads[st->quad_len].neg = neg;
++    st->quads[st->quad_len].cpos = cpos;
++    st->quads[st->quad_len].cneg = cneg;
++    st->quads[st->quad_len].g = g;
++    st->quads[st->quad_len].pp = pp;
++    st->quads[st->quad_len].nn = nn;
++    st->quads[st->quad_len].pn = pn;
++    st->quads[st->quad_len].np = np;
++    st->quad_len++;
++    return 1;
 +}
 +
 +int
@@ -494,38 +1003,49 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +                        double *p11, double *p22,
 +                        double *p12, double *p21)
 +{
-+    struct KLUrefineState *st;
++    return CKTkluRefineDeferQuad(ckt, n1, n2, n1, n2, g, p11, p22, p12, p21);
++}
 +
-+    if (!ckt || !ckt->CKTkluRefineActive || !ckt->CKTkluRefineState)
++int
++CKTkluRefineDeferDiag(CKTcircuit *ckt, double *ptr, double gshunt)
++{
++    KLUmatrix *klu;
++    ptrdiff_t idx;
++    int rnode;
++
++    if (!ckt || !ptr || !ckt->CKTkluRefineActive || !ckt->CKTkluRefineState)
 +        return 0;
-+    if (n1 == n2 || g == 0.0)
++    klu = ckt->CKTmatrix->SMPkluMatrix;
++    if (!klu || !klu->KLUmatrixAx || !klu->KLUmatrixAi ||
++        !klu->KLUmatrixNodeCollapsingNewToOld)
 +        return 0;
 +
-+    st = ckt->CKTkluRefineState;
-+    if (!st->in_load || st->oom)
++    idx = ptr - klu->KLUmatrixAx;
++    if (idx < 0 || (size_t)idx >= (size_t)klu->KLUmatrixNZ)
 +        return 0;
 +
-+    if (st->branch_len == st->branch_cap) {
-+        size_t new_cap = (st->branch_cap == 0) ? 256 : (st->branch_cap * 2);
-+        KLUrefineBranch *nb = (KLUrefineBranch *)realloc(
-+            st->branches, new_cap * sizeof(KLUrefineBranch));
-+        if (!nb) {
-+            st->oom = 1;
-+            return 0;
-+        }
-+        st->branches = nb;
-+        st->branch_cap = new_cap;
++    rnode = (int)klu->KLUmatrixNodeCollapsingNewToOld[klu->KLUmatrixAi[idx] + 1];
++    return CKTkluRefineDeferQuad(ckt, rnode, 0, rnode, 0, gshunt,
++                                 ptr, NULL, NULL, NULL);
++}
++
++static inline void
++acc_stamp_entry(struct KLUrefineState *st, const double *ax, size_t nz,
++                const double *ptr, double val, size_t *n_touched)
++{
++    ptrdiff_t off;
++    size_t k;
++    if (!ptr || val == 0.0)
++        return;
++    off = ptr - ax;
++    if (off < 0 || (size_t)off >= nz)
++        return;
++    k = (size_t)off;
++    if (!st->touched_mark[k]) {
++        st->touched_mark[k] = 1;
++        st->touched_idx[(*n_touched)++] = k;
 +    }
-+
-+    st->branches[st->branch_len].n1 = n1;
-+    st->branches[st->branch_len].n2 = n2;
-+    st->branches[st->branch_len].g = g;
-+    st->branches[st->branch_len].p11 = p11;
-+    st->branches[st->branch_len].p22 = p22;
-+    st->branches[st->branch_len].p12 = p12;
-+    st->branches[st->branch_len].p21 = p21;
-+    st->branch_len++;
-+    return 1;
++    dd_add(&st->acc_hi[k], &st->acc_lo[k], val);
 +}
 +
 +int
@@ -533,7 +1053,8 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +{
 +    KLUmatrix *klu;
 +    struct KLUrefineState *st;
-+    size_t i, nz;
++    double *ax;
++    size_t i, nz, n_touched = 0;
 +
 +    if (!ckt)
 +        return OK;
@@ -547,40 +1068,49 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +    if (st->oom) {
 +        ckt->CKTkluRefineActive = 0;
 +        st->ax_dev_valid = 0;
-+        st->branch_len = 0;
++        st->quad_len = 0;
 +        return E_NOMEM;
 +    }
 +
 +    klu = ckt->CKTmatrix->SMPkluMatrix;
 +    nz = (size_t)klu->KLUmatrixNZ;
-+    memcpy(st->ax_dev, klu->KLUmatrixAx, nz * sizeof(double));
++    ax = klu->KLUmatrixAx;
++    memcpy(st->ax_dev, ax, nz * sizeof(double));
 +    st->ax_dev_valid = 1;
 +
-+    for (i = 0; i < st->branch_len; i++) {
-+        const KLUrefineBranch *br = &st->branches[i];
-+        *(br->p11) += br->g;
-+        *(br->p22) += br->g;
-+        *(br->p12) -= br->g;
-+        *(br->p21) -= br->g;
++    /* Accumulate all deferred linear conductance stamps in double-double. */
++    for (i = 0; i < st->quad_len; i++) {
++        const KLUrefineQuad *q = &st->quads[i];
++        acc_stamp_entry(st, ax, nz, q->pp,  q->g, &n_touched);
++        acc_stamp_entry(st, ax, nz, q->nn,  q->g, &n_touched);
++        acc_stamp_entry(st, ax, nz, q->pn, -q->g, &n_touched);
++        acc_stamp_entry(st, ax, nz, q->np, -q->g, &n_touched);
 +    }
++
++    /* Include CKTdiagGmin in exact diagonal accumulation (NIiter skips LoadGmin_CSC). */
++    if (ckt->CKTdiagGmin != 0.0 && klu->KLUmatrixDiag) {
++        unsigned int d, n = klu->KLUmatrixN;
++        for (d = 0; d < n; d++) {
++            if (klu->KLUmatrixDiag[d] != NULL) {
++                acc_stamp_entry(st, ax, nz, klu->KLUmatrixDiag[d],
++                                ckt->CKTdiagGmin, &n_touched);
++            }
++        }
++    }
++
++    /* Form each touched entry once as rounded(A_dev + exact_sum) and reset. */
++    for (i = 0; i < n_touched; i++) {
++        size_t k = st->touched_idx[i];
++        double hi = st->acc_hi[k];
++        double lo = st->acc_lo[k];
++        dd_add(&hi, &lo, st->ax_dev[k]);
++        ax[k] = hi + lo;
++        st->acc_hi[k] = 0.0;
++        st->acc_lo[k] = 0.0;
++        st->touched_mark[k] = 0;
++    }
++
 +    return OK;
-+}
-+
-+void
-+CKTkluRefineMarkRshunt(CKTcircuit *ckt, double *ptr, double gshunt)
-+{
-+    KLUmatrix *klu;
-+    struct KLUrefineState *st;
-+    ptrdiff_t idx;
-+
-+    if (!ckt || !ptr || !ckt->CKTkluRefineState || !ckt->CKTkluRefineState->ax_dev_valid)
-+        return;
-+
-+    klu = ckt->CKTmatrix->SMPkluMatrix;
-+    st = ckt->CKTkluRefineState;
-+    idx = ptr - klu->KLUmatrixAx;
-+    if (idx >= 0 && (size_t)idx < (size_t)klu->KLUmatrixNZ)
-+        st->ax_dev[idx] += gshunt;
 +}
 +
 +void
@@ -608,7 +1138,7 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +{
 +    struct KLUrefineState *st = ckt ? ckt->CKTkluRefineState : NULL;
 +    KLUmatrix *klu;
-+    int n, col, p, p_end;
++    int n, col, p, p_end, i;
 +    int *Ap, *Ai;
 +    unsigned int *map;
 +
@@ -623,12 +1153,24 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +    if (!Ap || !Ai || !map)
 +        return;
 +
++    /* Copy overridden rows into A_dev before re-applying CKTdiagGmin to KLUmatrixAx. */
 +    for (col = 0; col < n; col++) {
 +        p_end = Ap[col + 1];
 +        for (p = Ap[col]; p < p_end; p++) {
 +            int rnode = (int)map[Ai[p] + 1];
 +            if (rnode >= 1 && rnode <= st->n_cap && st->row_overridden[rnode])
 +                st->ax_dev[p] = klu->KLUmatrixAx[p];
++        }
++    }
++
++    /* Match stock LoadGmin_CSC on overridden rows (where override replaced diagonal). */
++    if (ckt->CKTdiagGmin != 0.0 && klu->KLUmatrixDiag) {
++        for (i = 0; i < n; i++) {
++            if (klu->KLUmatrixDiag[i] != NULL) {
++                int rnode = (int)map[i + 1];
++                if (rnode >= 1 && rnode <= st->n_cap && st->row_overridden[rnode])
++                    *(klu->KLUmatrixDiag[i]) += ckt->CKTdiagGmin;
++            }
 +        }
 +    }
 +}
@@ -652,17 +1194,36 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +    memcpy(st->rhs_b + 1, ckt->CKTrhs + 1, (size_t)n * sizeof(double));
 +}
 +
++int
++NIkluRefineHasNonFiniteRhs(CKTcircuit *ckt)
++{
++    KLUmatrix *klu;
++    int n, i;
++
++    if (!ckt || !ckt->CKTkluRefineActive || !ckt->CKTkluMODE)
++        return 0;
++    if (!ckt->CKTmatrix || !ckt->CKTmatrix->SMPkluMatrix || !ckt->CKTrhs)
++        return 0;
++    klu = ckt->CKTmatrix->SMPkluMatrix;
++    n = (int)klu->KLUmatrixN;
++    for (i = 1; i <= n; i++) {
++        if (!isfinite(ckt->CKTrhs[i]))
++            return 1;
++    }
++    return 0;
++}
++
 +/*
 + * Evaluates either:
-+ *   rhs_b != NULL: r_out = rhs_b - A_exact * x  (with optional row_mag & row_iohm)
++ *   rhs_b != NULL: r_out = rhs_b - A_exact * x  (with optional mag_eps_out & iohm_out)
 + *   rhs_b == NULL: r_out = A_exact * x          (for GMRES matrix-vector products)
-+ * using double-double compensated summation per row and exact TwoProd per term.
-+ * Returns 1 if all output entries are finite, 0 otherwise.
++ * using double-double compensated summation per row and TwoProd per term.
++ * Returns 1 if all requested outputs are finite, 0 otherwise.
 + */
 +static int
 +eval_exact_dd(CKTcircuit *ckt, struct KLUrefineState *st,
 +              const double *x, const double *rhs_b,
-+              double *r_out, double *mag_out, double *iohm_out)
++              double *r_out, double *mag_eps_out, double *iohm_out)
 +{
 +    KLUmatrix *klu = ckt->CKTmatrix->SMPkluMatrix;
 +    int n = (int)klu->KLUmatrixN;
@@ -679,8 +1240,8 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +    for (i = 0; i <= n; i++) {
 +        r_hi[i] = (rhs_b && i >= 1) ? rhs_b[i] : 0.0;
 +        r_lo[i] = 0.0;
-+        if (mag_out)
-+            mag_out[i] = (rhs_b && i >= 1) ? fabs(rhs_b[i]) : 0.0;
++        if (mag_eps_out)
++            mag_eps_out[i] = (rhs_b && i >= 1) ? (KLU_REFINE_ROW_EPS * fabs(rhs_b[i])) : 0.0;
 +        if (iohm_out)
 +            iohm_out[i] = 0.0;
 +    }
@@ -701,8 +1262,8 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +                    double ph, pl;
 +                    two_prod(sign * a, vc, &ph, &pl);
 +                    dd_add_pair(&r_hi[rnode], &r_lo[rnode], ph, pl);
-+                    if (mag_out)
-+                        mag_out[rnode] += fabs(ph);
++                    if (mag_eps_out)
++                        mag_eps_out[rnode] += scaled_eps_prod(fabs(a), fabs(vc));
 +                    if (iohm_out && col_is_curr && st->is_voltage[rnode])
 +                        iohm_out[rnode] += fabs(ph);
 +                }
@@ -710,9 +1271,10 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +        }
 +    }
 +
-+    /* 2. Diagonal gmin stepping / gshunt term (matches LoadGmin_CSC) */
++    /* 2. Diagonal gmin stepping / gshunt term */
 +    if (ckt->CKTdiagGmin != 0.0 && klu->KLUmatrixDiag) {
 +        double dg = ckt->CKTdiagGmin;
++        double adg = fabs(dg);
 +        for (i = 0; i < n; i++) {
 +            if (klu->KLUmatrixDiag[i] != NULL) {
 +                int inode = (int)map[i + 1];
@@ -722,38 +1284,20 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +                        double ph, pl;
 +                        two_prod(sign * dg, xi, &ph, &pl);
 +                        dd_add_pair(&r_hi[inode], &r_lo[inode], ph, pl);
-+                        if (mag_out)
-+                            mag_out[inode] += fabs(ph);
++                        if (mag_eps_out)
++                            mag_eps_out[inode] += scaled_eps_prod(adg, fabs(xi));
 +                    }
 +                }
 +            }
 +        }
 +    }
 +
-+    /* 3. Resistor branches: exact per-branch current, opposite signs */
-+    if (st->res_idx >= 0 && ckt->CKThead && ckt->CKThead[st->res_idx]) {
-+        RESmodel *model;
-+        for (model = (RESmodel *)ckt->CKThead[st->res_idx];
-+             model != NULL;
-+             model = RESnextModel(model)) {
-+            RESinstance *here;
-+            for (here = RESinstances(model);
-+                 here != NULL;
-+                 here = RESnextInstance(here)) {
-+                add_branch_dd(n, here->RESposNode, here->RESnegNode,
-+                              here->RESconduct, sign, x, ov,
-+                              r_hi, r_lo, mag_out, iohm_out);
-+            }
-+        }
-+    }
-+
-+    /* 4. Deferred device-internal linear ohmic branches */
-+    if (st->branch_len > 0) {
-+        size_t bi;
-+        for (bi = 0; bi < st->branch_len; bi++) {
-+            const KLUrefineBranch *br = &st->branches[bi];
-+            add_branch_dd(n, br->n1, br->n2, br->g, sign, x, ov,
-+                          r_hi, r_lo, mag_out, iohm_out);
++    /* 3. All handled linear conductance branches (RES, SW, CSW, VCCS, rshunt, device R) */
++    if (st->quad_len > 0) {
++        size_t qi;
++        for (qi = 0; qi < st->quad_len; qi++) {
++            add_quad_dd(n, &st->quads[qi], sign, x, ov,
++                        r_hi, r_lo, mag_eps_out, iohm_out);
 +        }
 +    }
 +
@@ -761,6 +1305,10 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +    for (i = 1; i <= n; i++) {
 +        double val = r_hi[i] + r_lo[i];
 +        if (!isfinite(val))
++            return 0;
++        if (mag_eps_out && !isfinite(mag_eps_out[i]))
++            return 0;
++        if (iohm_out && !isfinite(iohm_out[i]))
 +            return 0;
 +        r_out[i] = val;
 +    }
@@ -814,25 +1362,59 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +        out_1[i] = is_v[i] ? in_0[i - 1] : (in_0[i - 1] * inv_c_scale);
 +}
 +
++/* Overflow/underflow-safe scaled Euclidean 2-norm. */
 +static double
 +vec_norm2(int n, const double *v)
 +{
++    double maxabs = 0.0;
++    double sumsq = 0.0;
++    int i;
++    for (i = 0; i < n; i++) {
++        double a = fabs(v[i]);
++        if (!isfinite(a))
++            return a;
++        if (a > maxabs)
++            maxabs = a;
++    }
++    if (maxabs == 0.0)
++        return 0.0;
++    for (i = 0; i < n; i++) {
++        double s = v[i] / maxabs;
++        sumsq += s * s;
++    }
++    return maxabs * sqrt(sumsq);
++}
++
++/* Overflow/underflow-safe dot product u . v where u has unit 2-norm. */
++static double
++vec_dot_scaled(int n, const double *u, const double *v)
++{
++    double maxabs = 0.0;
 +    double sum = 0.0;
 +    int i;
++    for (i = 0; i < n; i++) {
++        double a = fabs(v[i]);
++        if (!isfinite(a))
++            return a;
++        if (a > maxabs)
++            maxabs = a;
++    }
++    if (maxabs == 0.0)
++        return 0.0;
 +    for (i = 0; i < n; i++)
-+        sum += v[i] * v[i];
-+    return sqrt(sum);
++        sum += u[i] * (v[i] / maxabs);
++    return sum * maxabs;
 +}
 +
 +/*
-+ * Computes dimensionless residual metrics:
-+ *  - r_eff_out:  max_i max(0, |r[i]| - 64*eps*row_mag[i]) / eq_tol_i
-+ *  - z_tol_out:  max_i |z[i]| / conv_tol_i
-+ *  - z_stop_out: max_i |z[i]| / stop_tol_i
++ * Computes dimensionless residual metrics relative to reference vector x_ref:
++ *  - r_eff_out:  max_i max(0, |r[i]| - row_mag_eps[i]) / eq_tol_i
++ *  - z_tol_out:  max_i |z[i]| / conv_tol_i(x_ref)
++ *  - z_stop_out: max_i |z[i]| / stop_tol_i(x_ref)
 + */
 +static void
 +compute_residual_metrics(CKTcircuit *ckt, const struct KLUrefineState *st, int n,
-+                         const double *x, const double *r, const double *z,
++                         const double *x_ref, const double *r, const double *z,
 +                         double *r_eff_out, double *z_tol_out, double *z_stop_out)
 +{
 +    double r_eff = 0.0, z_tol = 0.0, z_stop = 0.0;
@@ -842,13 +1424,13 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +    int i;
 +
 +    for (i = 1; i <= n; i++) {
-+        double excess = fabs(r[i]) - KLU_REFINE_ROW_EPS_MULT * DBL_EPSILON * st->row_mag[i];
++        double excess = fabs(r[i]) - st->row_mag_eps[i];
 +        double eq_scale = st->is_voltage[i] ? atol : vtol;
 +        double ref_tol = st->is_voltage[i]
-+            ? (rtol * fabs(x[i]) + vtol)
-+            : (rtol * fabs(x[i]) + atol);
++            ? (rtol * fabs(x_ref[i]) + vtol)
++            : (rtol * fabs(x_ref[i]) + atol);
 +        double stop_tol = fmax(KLU_REFINE_STOP_FRAC * ref_tol,
-+                               KLU_REFINE_EPS_FLOOR * fabs(x[i]));
++                               KLU_REFINE_EPS_FLOOR * fabs(x_ref[i]));
 +        double zi = fabs(z[i]);
 +
 +        if (excess > 0.0 && eq_scale > 0.0)
@@ -864,25 +1446,8 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +    *z_stop_out = z_stop;
 +}
 +
-+static void
-+record_debug_solve(struct KLUrefineState *st, int skipped, int gmres_steps)
-+{
-+    if (st->in_op) {
-+        st->op_solves++;
-+        if (skipped)
-+            st->op_skipped++;
-+        st->op_gmres_steps += gmres_steps;
-+    }
-+    if (st->in_dc) {
-+        st->dc_solves++;
-+        if (skipped)
-+            st->dc_skipped++;
-+        st->dc_gmres_steps += gmres_steps;
-+    }
-+}
-+
 +void
-+NIkluRefineSolve(CKTcircuit *ckt, int iterno)
++NIkluRefineSolve(CKTcircuit *ckt)
 +{
 +    KLUmatrix *klu;
 +    struct KLUrefineState *st;
@@ -894,8 +1459,6 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +    double cur_r_eff = 0.0, cur_z_tol = 0.0;
 +    int have_improved = 0;
 +    double r_max = 0.0;
-+
-+    (void)iterno;
 +
 +    if (!ckt || !ckt->CKTkluRefineActive || !ckt->CKTkluMODE)
 +        return;
@@ -909,14 +1472,14 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +        !klu->KLUmatrixNumeric || !klu->KLUmatrixSymbolic)
 +        return;
 +
-+    st->last_max_dv = 0.0;
-+    st->last_max_node = 0;
-+    st->last_max_di = 0.0;
++    st->iter_solves++;
 +
 +    x_plain = ckt->CKTrhs;
 +    for (i = 1; i <= n; i++) {
-+        if (!isfinite(x_plain[i]))
++        if (!isfinite(x_plain[i])) {
++            st->iter_eval_fail++;
 +            return;
++        }
 +    }
 +
 +    if (ckt->CKTabstol > 0.0 && ckt->CKTvoltTol > 0.0) {
@@ -932,27 +1495,32 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +    memcpy(st->x_work + 1, x_plain + 1, (size_t)n * sizeof(double));
 +    memcpy(st->x_best + 1, x_plain + 1, (size_t)n * sizeof(double));
 +
-+    /* Evaluate exact compensated residual of plain KLU solution */
-+    if (!eval_exact_dd(ckt, st, st->x_work, st->rhs_b, st->r_vec, st->row_mag, NULL))
++    /* Evaluate exact compensated residual of plain KLU solution. */
++    if (!eval_exact_dd(ckt, st, st->x_work, st->rhs_b, st->r_vec,
++                       st->row_mag_eps, NULL)) {
++        st->iter_eval_fail++;
 +        return;
++    }
 +
 +    for (i = 1; i <= n; i++)
 +        r_max = fmax(r_max, fabs(st->r_vec[i]));
 +
 +    if (r_max == 0.0) {
-+        record_debug_solve(st, 1, 0);
++        st->iter_skipped++;
 +        return;
 +    }
 +
-+    if (!apply_preconditioner(klu, st->r_vec, st->z_vec))
++    if (!apply_preconditioner(klu, st->r_vec, st->z_vec)) {
++        st->iter_eval_fail++;
 +        return;
++    }
 +
-+    compute_residual_metrics(ckt, st, n, st->x_work, st->r_vec, st->z_vec,
++    compute_residual_metrics(ckt, st, n, st->x_best, st->r_vec, st->z_vec,
 +                             &cur_r_eff, &cur_z_tol, &cur_z_stop);
 +
-+    /* Early skip: plain KLU solution is already well within stopping tolerance */
++    /* Early skip: plain KLU solution is already within stopping tolerance. */
 +    if (cur_z_stop <= 1.0 && cur_r_eff <= 1.0) {
-+        record_debug_solve(st, 1, 0);
++        st->iter_skipped++;
 +        return;
 +    }
 +
@@ -1000,20 +1568,26 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +            scale_to_hat(n, st->is_voltage, c_scale, st->z_vec, w);
 +            total_gmres_steps++;
 +
-+            /* Twice-is-enough Modified Gram-Schmidt */
++            /* Twice-is-enough Modified Gram-Schmidt with scaled dot product. */
 +            for (k = 0; k <= j; k++)
 +                H[k * KLU_REFINE_M + j] = 0.0;
 +            for (pass = 0; pass < 2; pass++) {
 +                for (k = 0; k <= j; k++) {
 +                    const double *vk = st->V + (size_t)k * (size_t)n;
-+                    double dot = 0.0;
-+                    for (i = 0; i < n; i++)
-+                        dot += vk[i] * w[i];
++                    double dot = vec_dot_scaled(n, vk, w);
++                    if (!isfinite(dot)) {
++                        breakdown = 1;
++                        break;
++                    }
 +                    H[k * KLU_REFINE_M + j] += dot;
 +                    for (i = 0; i < n; i++)
 +                        w[i] -= dot * vk[i];
 +                }
++                if (breakdown)
++                    break;
 +            }
++            if (breakdown)
++                break;
 +
 +            h_next = vec_norm2(n, w);
 +            H[(j + 1) * KLU_REFINE_M + j] = h_next;
@@ -1027,7 +1601,7 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +                    w[i] *= inv_h;
 +            }
 +
-+            /* Apply previous Givens rotations and eliminate H[j+1, j] */
++            /* Apply previous Givens rotations and eliminate H[j+1, j]. */
 +            for (k = 0; k < j; k++) {
 +                double t1 = H[k * KLU_REFINE_M + j];
 +                double t2 = H[(k + 1) * KLU_REFINE_M + j];
@@ -1061,7 +1635,7 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +        if (k_done == 0)
 +            break;
 +
-+        /* Back-substitution for y_tri[0 .. k_done - 1] */
++        /* Back-substitution for y_tri[0 .. k_done - 1]. */
 +        {
 +            int solve_ok = 1;
 +            for (k = k_done - 1; k >= 0; k--) {
@@ -1084,7 +1658,7 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +                break;
 +        }
 +
-+        /* Candidate update dx into st->u_vec and update st->x_work */
++        /* Candidate update dx into st->u_vec and form candidate st->x_work. */
 +        st->u_vec[0] = 0.0;
 +        for (i = 0; i < n; i++) {
 +            double acc = 0.0;
@@ -1113,70 +1687,83 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +        if (breakdown)
 +            break;
 +
-+        /* Verify true compensated residual of candidate x_work */
-+        if (!eval_exact_dd(ckt, st, st->x_work, st->rhs_b, st->r_vec, st->row_mag, NULL))
++        /* Verify true compensated residual of candidate x_work. */
++        if (!eval_exact_dd(ckt, st, st->x_work, st->rhs_b, st->r_vec,
++                           st->row_mag_eps, NULL))
 +            break;
 +
 +        r_max = 0.0;
 +        for (i = 1; i <= n; i++)
 +            r_max = fmax(r_max, fabs(st->r_vec[i]));
 +        if (r_max == 0.0) {
-+            memcpy(st->x_best + 1, st->x_work + 1, (size_t)n * sizeof(double));
-+            have_improved = 1;
++            if (best_r_eff > 0.0 || best_z_tol > 0.0) {
++                memcpy(st->x_best + 1, st->x_work + 1, (size_t)n * sizeof(double));
++                have_improved = 1;
++            }
 +            break;
 +        }
 +
 +        if (!apply_preconditioner(klu, st->r_vec, st->z_vec))
 +            break;
 +
-+        compute_residual_metrics(ckt, st, n, st->x_work, st->r_vec, st->z_vec,
++        /* Compare against x_best-fixed tolerances so candidate scale cannot game metric. */
++        compute_residual_metrics(ckt, st, n, st->x_best, st->r_vec, st->z_vec,
 +                                 &new_r_eff, &new_z_tol, &new_z_stop);
 +
-+        /* Strict residual-improvement acceptance guard (Pareto non-worsening) */
++        /* Strict Pareto improvement over current accepted iterate. */
 +        if ((new_z_tol < best_z_tol && new_r_eff <= best_r_eff) ||
 +            (new_r_eff < best_r_eff && new_z_tol <= best_z_tol)) {
 +            improved_step = 1;
 +            memcpy(st->x_best + 1, st->x_work + 1, (size_t)n * sizeof(double));
-+            best_r_eff = new_r_eff;
-+            best_z_tol = new_z_tol;
++            /* Re-anchor metrics to the newly accepted x_best for subsequent restarts. */
++            compute_residual_metrics(ckt, st, n, st->x_best, st->r_vec, st->z_vec,
++                                     &best_r_eff, &best_z_tol, &new_z_stop);
 +            have_improved = 1;
 +        }
 +
 +        if (!improved_step)
 +            break;
 +
-+        if (inner_converged && new_r_eff <= 1.0 &&
++        if (inner_converged && best_r_eff <= 1.0 &&
 +            (new_z_stop <= 1.0 || max_update_ratio <= 1.0))
 +            break;
 +    }
 +
-+    /* Publish x_best ONLY if residual strictly improved over x_plain */
++    st->iter_gmres_steps += total_gmres_steps;
++
++    /* Publish x_best ONLY if residual strictly improved over x_plain. */
 +    if (have_improved) {
 +        if (ckt->CKTkluRefineDebug) {
 +            for (i = 1; i <= n; i++) {
 +                double diff = fabs(st->x_best[i] - x_plain[i]);
 +                if (st->is_voltage[i]) {
-+                    if (diff > st->last_max_dv) {
-+                        st->last_max_dv = diff;
-+                        st->last_max_node = i;
++                    if (diff > st->iter_max_dv) {
++                        st->iter_max_dv = diff;
++                        st->iter_max_node = i;
 +                    }
-+                } else if (diff > st->last_max_di) {
-+                    st->last_max_di = diff;
++                } else if (diff > st->iter_max_di) {
++                    st->iter_max_di = diff;
 +                }
 +            }
 +        }
 +        memcpy(ckt->CKTrhs + 1, st->x_best + 1, (size_t)n * sizeof(double));
 +    }
-+
-+    record_debug_solve(st, 0, total_gmres_steps);
 +}
 +
 +/*
-+ * Nonlinear KCL/KVL residual convergence check called from NIconvTest after
-+ * iterate differences and device convergence tests pass. Evaluates
-+ * F(x_old) = b(x_old) - A_exact(x_old) * x_old in double-double arithmetic and
-+ * rejects any non-overridden row whose residual exceeds tolerance plus the
-+ * binary64 representation-roundoff bound. Returns 0 on pass, 1 on rejection.
++ * Optional nonlinear KCL/KVL residual convergence check called from NIconvTest
++ * when both klu_refine=apply and klu_refine_kcl=on are set.
++ *
++ * Evaluates F(x_old) = b(x_old) - A_exact(x_old) * x_old in double-double
++ * arithmetic. Tolerance per non-overridden row:
++ *   - voltage rows: abstol + reltol * row_iohm[i] + 64 * DBL_EPSILON * M_i
++ *   - current rows: vntol  + reltol * |rhs_b[i]|  + 64 * DBL_EPSILON * M_i
++ * where row_iohm[i] sums handled linear branch currents plus SP_CURRENT column
++ * branch currents (so transistor-only rows have row_iohm[i] == 0 and require
++ * abstol + 64 * DBL_EPSILON * M_i regardless of reltol).
++ *
++ * If the residual or tolerance cannot be evaluated finitely, falls back to the
++ * stock NIconvTest verdict (returns 0) and increments kcl_nonfinite.
 + */
 +int
 +NIkluRefineConvTest(CKTcircuit *ckt)
@@ -1186,7 +1773,7 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +    const unsigned char *ov;
 +    int n, i;
 +
-+    if (!ckt || !ckt->CKTkluRefineActive || !ckt->CKTkluMODE)
++    if (!ckt || !ckt->CKTkluRefineActive || !ckt->CKTkluRefineKcl || !ckt->CKTkluMODE)
 +        return 0;
 +    st = ckt->CKTkluRefineState;
 +    if (!st || !st->ax_dev_valid)
@@ -1197,10 +1784,9 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +        return 0;
 +
 +    if (!eval_exact_dd(ckt, st, ckt->CKTrhsOld, st->rhs_b,
-+                       st->r_vec, st->row_mag, st->row_iohm)) {
-+        ckt->CKTtroubleNode = 0;
-+        ckt->CKTtroubleElt = NULL;
-+        return 1;
++                       st->r_vec, st->row_mag_eps, st->row_iohm)) {
++        st->iter_kcl_nonfinite++;
++        return 0;
 +    }
 +
 +    ov = st->has_overridden_rows ? st->row_overridden : NULL;
@@ -1212,174 +1798,24 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +        if (st->is_voltage[i]) {
 +            tol = ckt->CKTabstol
 +                + ckt->CKTreltol * st->row_iohm[i]
-+                + KLU_REFINE_ROW_EPS_MULT * DBL_EPSILON * st->row_mag[i];
++                + st->row_mag_eps[i];
 +        } else {
 +            tol = ckt->CKTvoltTol
 +                + ckt->CKTreltol * fabs(st->rhs_b[i])
-+                + KLU_REFINE_ROW_EPS_MULT * DBL_EPSILON * st->row_mag[i];
++                + st->row_mag_eps[i];
++        }
++        if (!isfinite(abs_r) || !isfinite(tol)) {
++            st->iter_kcl_nonfinite++;
++            return 0;
 +        }
 +        if (abs_r > tol) {
 +            ckt->CKTtroubleNode = i;
 +            ckt->CKTtroubleElt = NULL;
-+            if (st->in_op)
-+                st->op_kcl_rejects++;
-+            if (st->in_dc)
-+                st->dc_kcl_rejects++;
++            st->iter_kcl_rejects++;
 +            return 1;
 +        }
 +    }
 +    return 0;
-+}
-+
-+void
-+NIkluRefineOpBegin(CKTcircuit *ckt, long int firstmode)
-+{
-+    struct KLUrefineState *st;
-+    if (!ckt || !ckt->CKTkluRefineDebug ||
-+        ckt->CKTkluRefine == KLU_REFINE_OFF || !ckt->CKTkluMODE)
-+        return;
-+    if ((firstmode & MODETRANOP) && (firstmode & MODEUIC))
-+        return;
-+    st = ensure_state(ckt, 0, 0);
-+    if (!st)
-+        return;
-+    st->in_op = 1;
-+    st->op_start_iter = ckt->CKTstat ? ckt->CKTstat->STATnumIter : 0;
-+    st->op_solves = 0;
-+    st->op_gmres_steps = 0;
-+    st->op_skipped = 0;
-+    st->op_kcl_rejects = 0;
-+    st->op_method = "failed";
-+}
-+
-+void
-+NIkluRefineOpEnd(CKTcircuit *ckt, long int firstmode, int converged, const char *method)
-+{
-+    struct KLUrefineState *st;
-+    int iters;
-+    const char *kind;
-+
-+    if (!ckt || !ckt->CKTkluRefineDebug ||
-+        ckt->CKTkluRefine == KLU_REFINE_OFF || !ckt->CKTkluMODE)
-+        return;
-+    if ((firstmode & MODETRANOP) && (firstmode & MODEUIC))
-+        return;
-+    st = ckt->CKTkluRefineState;
-+    if (!st || !st->in_op)
-+        return;
-+
-+    st->in_op = 0;
-+    st->op_method = method ? method : (converged == 0 ? "direct" : "failed");
-+    if (st->in_dc)
-+        return;
-+
-+    iters = (ckt->CKTstat ? ckt->CKTstat->STATnumIter : 0) - st->op_start_iter;
-+    kind = (firstmode & MODETRANOP) ? "tranop" : "op";
-+
-+    fprintf(stderr,
-+            "klu_refine: kind=%s status=%s method=%s iters=%d solves=%d "
-+            "skipped=%d gmres_steps=%d kcl_rejects=%d max_dv=%.6e node=%s "
-+            "max_di=%.6e reltol=%.6e vntol=%.6e\n",
-+            kind,
-+            (converged == 0) ? "ok" : "fail",
-+            st->op_method,
-+            iters,
-+            st->op_solves,
-+            st->op_skipped,
-+            st->op_gmres_steps,
-+            st->op_kcl_rejects,
-+            st->last_max_dv,
-+            safe_node_name(ckt, st->last_max_node),
-+            st->last_max_di,
-+            ckt->CKTreltol,
-+            ckt->CKTvoltTol);
-+    fflush(stderr);
-+}
-+
-+void
-+NIkluRefineDcBegin(CKTcircuit *ckt)
-+{
-+    struct KLUrefineState *st;
-+    if (!ckt || !ckt->CKTkluRefineDebug ||
-+        ckt->CKTkluRefine == KLU_REFINE_OFF || !ckt->CKTkluMODE)
-+        return;
-+    st = ensure_state(ckt, 0, 0);
-+    if (!st)
-+        return;
-+    st->in_dc = 1;
-+    st->dc_start_iter = ckt->CKTstat ? ckt->CKTstat->STATnumIter : 0;
-+    st->dc_points = 0;
-+    st->dc_failed_points = 0;
-+    st->dc_solves = 0;
-+    st->dc_gmres_steps = 0;
-+    st->dc_skipped = 0;
-+    st->dc_kcl_rejects = 0;
-+    st->dc_direct_cnt = 0;
-+    st->dc_gmin_cnt = 0;
-+    st->dc_src_cnt = 0;
-+}
-+
-+void
-+NIkluRefineDcPoint(CKTcircuit *ckt, int converged, const char *method)
-+{
-+    struct KLUrefineState *st;
-+    const char *m;
-+
-+    if (!ckt || !ckt->CKTkluRefineDebug ||
-+        ckt->CKTkluRefine == KLU_REFINE_OFF || !ckt->CKTkluMODE)
-+        return;
-+    st = ckt->CKTkluRefineState;
-+    if (!st || !st->in_dc)
-+        return;
-+
-+    st->dc_points++;
-+    if (converged != 0) {
-+        st->dc_failed_points++;
-+        return;
-+    }
-+
-+    m = method ? method : (st->op_method ? st->op_method : "direct");
-+    if (strcmp(m, "direct") == 0)
-+        st->dc_direct_cnt++;
-+    else if (strstr(m, "gmin") != NULL)
-+        st->dc_gmin_cnt++;
-+    else if (strstr(m, "src") != NULL)
-+        st->dc_src_cnt++;
-+}
-+
-+void
-+NIkluRefineDcEnd(CKTcircuit *ckt, int status)
-+{
-+    struct KLUrefineState *st;
-+    int iters;
-+
-+    if (!ckt || !ckt->CKTkluRefineDebug ||
-+        ckt->CKTkluRefine == KLU_REFINE_OFF || !ckt->CKTkluMODE)
-+        return;
-+    st = ckt->CKTkluRefineState;
-+    if (!st || !st->in_dc)
-+        return;
-+    st->in_dc = 0;
-+
-+    iters = (ckt->CKTstat ? ckt->CKTstat->STATnumIter : 0) - st->dc_start_iter;
-+    fprintf(stderr,
-+            "klu_refine: kind=dc status=%s points=%d failed_pts=%d "
-+            "direct=%d gmin=%d src=%d iters=%d solves=%d skipped=%d "
-+            "gmres_steps=%d kcl_rejects=%d reltol=%.6e vntol=%.6e\n",
-+            (status == OK) ? "ok" : "fail",
-+            st->dc_points,
-+            st->dc_failed_points,
-+            st->dc_direct_cnt,
-+            st->dc_gmin_cnt,
-+            st->dc_src_cnt,
-+            iters,
-+            st->dc_solves,
-+            st->dc_skipped,
-+            st->dc_gmres_steps,
-+            st->dc_kcl_rejects,
-+            ckt->CKTreltol,
-+            ckt->CKTvoltTol);
-+    fflush(stderr);
 +}
 +
 +#endif /* KLU */
@@ -1399,11 +1835,12 @@ diff --git a/src/spicelib/analysis/cktdest.c b/src/spicelib/analysis/cktdest.c
 diff --git a/src/spicelib/analysis/cktdojob.c b/src/spicelib/analysis/cktdojob.c
 --- a/src/spicelib/analysis/cktdojob.c
 +++ b/src/spicelib/analysis/cktdojob.c
-@@ -112,6 +112,8 @@
+@@ -112,6 +112,9 @@
  #ifdef KLU
      ckt->CKTkluMODE = task->TSKkluMODE;
      ckt->CKTkluMemGrowFactor = task->TSKkluMemGrowFactor ;
 +    ckt->CKTkluRefine = task->TSKkluRefine;
++    ckt->CKTkluRefineKcl = task->TSKkluRefineKcl;
 +    ckt->CKTkluRefineDebug = task->TSKkluRefineDebug;
  #endif
  
@@ -1411,19 +1848,16 @@ diff --git a/src/spicelib/analysis/cktdojob.c b/src/spicelib/analysis/cktdojob.c
 diff --git a/src/spicelib/analysis/cktload.c b/src/spicelib/analysis/cktload.c
 --- a/src/spicelib/analysis/cktload.c
 +++ b/src/spicelib/analysis/cktload.c
-@@ -63,11 +63,28 @@
+@@ -63,6 +63,16 @@
          ckt->CKTrhs[i] = 0;
      }
      SMPclear(ckt->CKTmatrix);
 +#ifdef KLU
-+    int klu_res_idx = -1;
 +    int klu_active = 0;
 +    if (ckt->CKTkluRefine != KLU_REFINE_OFF) {
 +        klu_active = CKTkluRefineBeginLoad(ckt);
 +        if (klu_active < 0)
 +            return E_NOMEM;
-+        if (klu_active)
-+            klu_res_idx = CKTtypelook("Resistor");
 +    } else {
 +        ckt->CKTkluRefineActive = 0;
 +    }
@@ -1431,16 +1865,7 @@ diff --git a/src/spicelib/analysis/cktload.c b/src/spicelib/analysis/cktload.c
  #ifdef STEPDEBUG
      noncon = ckt->CKTnoncon;
  #endif /* STEPDEBUG */
- 
-     for (i = 0; i < DEVmaxnum; i++) {
-+#ifdef KLU
-+        if (klu_active && i == klu_res_idx)
-+            continue;
-+#endif
-         if (DEVices[i] && DEVices[i]->DEVload && ckt->CKThead[i]) {
- #ifdef PER_DEVICE_STATS
-             td0 = SPfrontEnd->IFseconds();
-@@ -86,9 +103,32 @@
+@@ -86,7 +96,13 @@
                  noncon = ckt->CKTnoncon;
              }
  #endif /* STEPDEBUG */
@@ -1452,42 +1877,32 @@ diff --git a/src/spicelib/analysis/cktload.c b/src/spicelib/analysis/cktload.c
 +#endif
 +                return(error);
 +            }
-+        }
-+    }
+         }
+     }
+ 
+@@ -110,6 +126,11 @@
+         gshunt = ckt->enh->rshunt_data.gshunt;
+         num_nodes = ckt->enh->rshunt_data.num_nodes;
+         for (i = 0; i < num_nodes; i++) {
++#ifdef KLU
++            if (klu_active &&
++                CKTkluRefineDeferDiag(ckt, ckt->enh->rshunt_data.diag[i], gshunt))
++                continue;
++#endif
+             *(ckt->enh->rshunt_data.diag[i]) += gshunt;
+         }
+     }
+@@ -117,7 +138,18 @@
+     /* gtri - end - Put resistors to ground at all nodes */
+ #endif
+ 
 +#ifdef KLU
 +    if (klu_active) {
 +        error = CKTkluRefineSnapshotAndStamp(ckt);
 +        if (error)
 +            return error;
-+        if (klu_res_idx >= 0 && DEVices[klu_res_idx] &&
-+            DEVices[klu_res_idx]->DEVload && ckt->CKThead[klu_res_idx]) {
-+            error = DEVices[klu_res_idx]->DEVload(ckt->CKThead[klu_res_idx], ckt);
-+            if (ckt->CKTnoncon)
-+                ckt->CKTtroubleNode = 0;
-+            if (error) {
-+                CKTkluRefineAbortLoad(ckt);
-+                return error;
-+            }
-         }
-     }
++    }
 +#endif
- 
- 
- #ifdef XSPICE
-@@ -111,6 +151,10 @@
-         num_nodes = ckt->enh->rshunt_data.num_nodes;
-         for (i = 0; i < num_nodes; i++) {
-             *(ckt->enh->rshunt_data.diag[i]) += gshunt;
-+#ifdef KLU
-+            if (klu_active)
-+                CKTkluRefineMarkRshunt(ckt, ckt->enh->rshunt_data.diag[i], gshunt);
-+#endif
-         }
-     }
- 
-@@ -118,6 +162,10 @@
- #endif
- 
      if (ckt->CKTmode & MODEDC) {
 +#ifdef KLU
 +        if (klu_active)
@@ -1496,7 +1911,7 @@ diff --git a/src/spicelib/analysis/cktload.c b/src/spicelib/analysis/cktload.c
          /* consider doing nodeset & ic assignments */
          if (ckt->CKTmode & (MODEINITJCT | MODEINITFIX)) {
              /* do nodesets */
-@@ -133,6 +181,10 @@
+@@ -133,6 +165,10 @@
                                                        ckt->CKTsrcFact;
                          *(node->ptr) = 1;
                      }
@@ -1507,7 +1922,7 @@ diff --git a/src/spicelib/analysis/cktload.c b/src/spicelib/analysis/cktload.c
                      /* DAG: Original CIDER fix. If above fix doesn't work,
                       * revert to this.
                       */
-@@ -161,6 +213,10 @@
+@@ -161,6 +197,10 @@
                          ckt->CKTrhs[node->number] = node->ic*ckt->CKTsrcFact; /* AlansFixes */
                          *(node->ptr) = 1;
                      }
@@ -1518,7 +1933,7 @@ diff --git a/src/spicelib/analysis/cktload.c b/src/spicelib/analysis/cktload.c
                      /* DAG: Original CIDER fix. If above fix doesn't work,
                       * revert to this.
                       */
-@@ -171,6 +227,10 @@
+@@ -171,6 +211,10 @@
                  }
              }
          }
@@ -1532,121 +1947,26 @@ diff --git a/src/spicelib/analysis/cktload.c b/src/spicelib/analysis/cktload.c
 diff --git a/src/spicelib/analysis/cktntask.c b/src/spicelib/analysis/cktntask.c
 --- a/src/spicelib/analysis/cktntask.c
 +++ b/src/spicelib/analysis/cktntask.c
-@@ -80,6 +80,8 @@
+@@ -80,6 +80,9 @@
  #ifdef KLU
          tsk->TSKkluMODE         = def->TSKkluMODE;
          tsk->TSKkluMemGrowFactor = def->TSKkluMemGrowFactor ;
 +        tsk->TSKkluRefine       = def->TSKkluRefine;
++        tsk->TSKkluRefineKcl    = def->TSKkluRefineKcl;
 +        tsk->TSKkluRefineDebug  = def->TSKkluRefineDebug;
  #endif
  
          tsk->TSKlteReltol       = def->TSKlteReltol;
-@@ -142,6 +144,8 @@
+@@ -142,6 +145,9 @@
  #ifdef KLU
          tsk->TSKkluMODE         = CKTkluOFF;
          tsk->TSKkluMemGrowFactor = 1.2 ;
 +        tsk->TSKkluRefine       = KLU_REFINE_OFF;
++        tsk->TSKkluRefineKcl    = 0;
 +        tsk->TSKkluRefineDebug  = 0;
  #endif
  
  #if (1) /*CDHW*/
-diff --git a/src/spicelib/analysis/cktop.c b/src/spicelib/analysis/cktop.c
---- a/src/spicelib/analysis/cktop.c
-+++ b/src/spicelib/analysis/cktop.c
-@@ -36,6 +36,10 @@
- #endif
- 
-     ckt->CKTmode = firstmode;
-+#ifdef KLU
-+    if (ckt->CKTkluRefine != KLU_REFINE_OFF && ckt->CKTkluMODE)
-+        NIkluRefineOpBegin(ckt, firstmode);
-+#endif
- 
-     if (!ckt->CKTnoOpIter) {
- #ifdef XSPICE
-@@ -44,8 +48,13 @@
-             (ckt->CKTnumGminSteps <= 0) && (ckt->CKTnumSrcSteps <= 0);
- #endif
-         converged = NIiter (ckt, iterlim);
--        if (converged == 0)
-+        if (converged == 0) {
-+#ifdef KLU
-+            if (ckt->CKTkluRefine != KLU_REFINE_OFF && ckt->CKTkluMODE)
-+                NIkluRefineOpEnd(ckt, firstmode, 0, "direct");
-+#endif
-             return converged;   /* successfull */
-+        }
-     } else {
-         converged = 1;          /* the 'go directly to gmin stepping' option */
-     }
-@@ -55,25 +64,28 @@
-     /* first, check if we should try gmin stepping */
- 
-     if (ckt->CKTnumGminSteps >= 1) {
-+        const char *gmin_method = "dyngmin";
-         if (ckt->CKTnumGminSteps == 1) {
--            /* only the old gmin */
-             if (cp_getvar("dyngmin", CP_BOOL, NULL, 0)) {
-                 converged = dynamic_gmin(ckt, firstmode, continuemode, iterlim);
--            }
--            /* first the old gmin, then the new gmin */
--            else {
-+            } else {
-                 converged = dynamic_gmin(ckt, firstmode, continuemode, iterlim);
--                if(converged != 0) {
-+                if (converged != 0) {
-+                    gmin_method = "truegmin";
-                     converged = new_gmin(ckt, firstmode, continuemode, iterlim);
-                 }
--
-             }
--        }
--        else {
-+        } else {
-+            gmin_method = "spice3gmin";
-             converged = spice3_gmin(ckt, firstmode, continuemode, iterlim);
-         }
--        if (converged == 0) /* If gmin-stepping worked... move out */
-+        if (converged == 0) {
-+#ifdef KLU
-+            if (ckt->CKTkluRefine != KLU_REFINE_OFF && ckt->CKTkluMODE)
-+                NIkluRefineOpEnd(ckt, firstmode, 0, gmin_method);
-+#endif
-             return converged;
-+        }
-     }
- 
-     /* ... otherwise try stepping sources ...
-@@ -83,13 +95,26 @@
-      */
- 
-     if (ckt->CKTnumSrcSteps >= 1) {
--        if (ckt->CKTnumSrcSteps == 1)
-+        const char *src_method;
-+        if (ckt->CKTnumSrcSteps == 1) {
-+            src_method = "srcstep";
-             converged = gillespie_src(ckt, firstmode, continuemode, iterlim);
--        else
-+        } else {
-+            src_method = "spice3src";
-             converged = spice3_src(ckt, firstmode, continuemode, iterlim);
--        if (converged == 0) /* If gmin-stepping worked... move out */
-+        }
-+        if (converged == 0) {
-+#ifdef KLU
-+            if (ckt->CKTkluRefine != KLU_REFINE_OFF && ckt->CKTkluMODE)
-+                NIkluRefineOpEnd(ckt, firstmode, 0, src_method);
-+#endif
-             return converged;
-+        }
-     }
-+#ifdef KLU
-+    if (ckt->CKTkluRefine != KLU_REFINE_OFF && ckt->CKTkluMODE)
-+        NIkluRefineOpEnd(ckt, firstmode, converged, "failed");
-+#endif
- 
- #ifdef XSPICE
-     /* gtri - wbk - add convergence problem reporting flags */
 diff --git a/src/spicelib/analysis/cktsetup.c b/src/spicelib/analysis/cktsetup.c
 --- a/src/spicelib/analysis/cktsetup.c
 +++ b/src/spicelib/analysis/cktsetup.c
@@ -1663,7 +1983,7 @@ diff --git a/src/spicelib/analysis/cktsetup.c b/src/spicelib/analysis/cktsetup.c
 diff --git a/src/spicelib/analysis/cktsopt.c b/src/spicelib/analysis/cktsopt.c
 --- a/src/spicelib/analysis/cktsopt.c
 +++ b/src/spicelib/analysis/cktsopt.c
-@@ -186,6 +186,21 @@
+@@ -186,6 +186,33 @@
      case OPT_KLU_MEMGROW_FACTOR:
          task->TSKkluMemGrowFactor = (val->rValue == 1.2);
          break;
@@ -1679,376 +1999,41 @@ diff --git a/src/spicelib/analysis/cktsopt.c b/src/spicelib/analysis/cktsopt.c
 +            return E_BADPARM;
 +        }
 +        break;
++    case OPT_KLU_REFINE_KCL:
++        if (cieq(val->sValue, "off"))
++            task->TSKkluRefineKcl = 0;
++        else if (cieq(val->sValue, "on"))
++            task->TSKkluRefineKcl = 1;
++        else {
++            fprintf(stderr,
++                    "Error: unknown klu_refine_kcl mode '%s' (expected off or on)\n",
++                    val->sValue ? val->sValue : "");
++            return E_BADPARM;
++        }
++        break;
 +    case OPT_KLU_REFINE_DEBUG:
 +        task->TSKkluRefineDebug = (val->iValue != 0);
 +        break;
  #endif
      case OPT_LTERELTOL:
          task->TSKlteReltol = val->rValue;
-@@ -375,6 +390,10 @@
+@@ -375,6 +402,12 @@
          "Set KLU as Direct Linear Solver" },
   { "klu_memgrow_factor", OPT_KLU_MEMGROW_FACTOR, IF_SET|IF_REAL,
          "KLU Memory Grow Factor (default is 1.2)" },
 + { "klu_refine", OPT_KLU_REFINE, IF_SET|IF_STRING,
 +        "KLU branch-wise residual refinement for DC solves (off or apply)" },
++ { "klu_refine_kcl", OPT_KLU_REFINE_KCL, IF_SET|IF_STRING,
++        "Nonlinear KCL/KVL convergence check under klu_refine=apply (off or on)" },
 + { "klu_refine_debug", OPT_KLU_REFINE_DEBUG, IF_SET|IF_FLAG,
-+        "Log KLU refinement diagnostics to stderr" },
++        "Log KLU refinement per-NIiter diagnostics to stderr" },
  #endif
  
   { "ltereltol", OPT_LTERELTOL,IF_SET | IF_REAL ,"Relative error tolerence" },
-diff --git a/src/spicelib/analysis/dctrcurv.c b/src/spicelib/analysis/dctrcurv.c
---- a/src/spicelib/analysis/dctrcurv.c
-+++ b/src/spicelib/analysis/dctrcurv.c
-@@ -205,6 +205,10 @@
-     /* now have finished the initialization - can start doing hard part */
- 
-     i = 0;
-+#ifdef KLU
-+    if (ckt->CKTkluRefine != KLU_REFINE_OFF && ckt->CKTkluMODE)
-+        NIkluRefineDcBegin(ckt);
-+#endif
- 
-  resume:
- 
-@@ -299,8 +303,17 @@
-                                   (ckt->CKTmode & MODEUIC) | MODEDCTRANCURVE | MODEINITJCT,
-                                   (ckt->CKTmode & MODEUIC) | MODEDCTRANCURVE | MODEINITFLOAT,
-                                   ckt->CKTdcMaxIter);
--                if (converged != 0)
-+#ifdef KLU
-+                if (ckt->CKTkluRefine != KLU_REFINE_OFF && ckt->CKTkluMODE)
-+                    NIkluRefineDcPoint(ckt, converged, NULL);
-+#endif
-+                if (converged != 0) {
-+#ifdef KLU
-+                    if (ckt->CKTkluRefine != KLU_REFINE_OFF && ckt->CKTkluMODE)
-+                        NIkluRefineDcEnd(ckt, converged);
-+#endif
-                     return(converged);
-+                }
-             }
-             else {
-                 converged = NIiter(ckt, ckt->CKTdcTrcvMaxIter);
-@@ -309,8 +322,22 @@
-                         (ckt->CKTmode & MODEUIC) | MODEDCTRANCURVE | MODEINITJCT,
-                         (ckt->CKTmode & MODEUIC) | MODEDCTRANCURVE | MODEINITFLOAT,
-                         ckt->CKTdcMaxIter);
--                    if (converged != 0)
-+#ifdef KLU
-+                    if (ckt->CKTkluRefine != KLU_REFINE_OFF && ckt->CKTkluMODE)
-+                        NIkluRefineDcPoint(ckt, converged, NULL);
-+#endif
-+                    if (converged != 0) {
-+#ifdef KLU
-+                        if (ckt->CKTkluRefine != KLU_REFINE_OFF && ckt->CKTkluMODE)
-+                            NIkluRefineDcEnd(ckt, converged);
-+#endif
-                         return(converged);
-+                    }
-+                } else {
-+#ifdef KLU
-+                    if (ckt->CKTkluRefine != KLU_REFINE_OFF && ckt->CKTkluMODE)
-+                        NIkluRefineDcPoint(ckt, 0, "direct");
-+#endif
-                 }
-             }
- #ifdef XSPICE
-@@ -502,6 +529,10 @@
-             CKTtemp(ckt);
-         }
- 
-+#ifdef KLU
-+    if (ckt->CKTkluRefine != KLU_REFINE_OFF && ckt->CKTkluMODE)
-+        NIkluRefineDcEnd(ckt, OK);
-+#endif
-     SPfrontEnd->OUTendPlot (plot);
- 
-     return(OK);
-diff --git a/src/spicelib/devices/bsim3/b3ld.c b/src/spicelib/devices/bsim3/b3ld.c
---- a/src/spicelib/devices/bsim3/b3ld.c
-+++ b/src/spicelib/devices/bsim3/b3ld.c
-@@ -3068,28 +3068,47 @@
-                here->BSIM3QbPt = m * (ggtb - gcqbb);
-            }
- #else
--           (*(here->BSIM3DdPtr) += m * here->BSIM3drainConductance);
-+           {
-+           double loc_gdpr = here->BSIM3drainConductance;
-+           double loc_gspr = here->BSIM3sourceConductance;
-+#if defined(KLU) && !defined(USE_OMP)
-+           if (ckt->CKTkluRefineActive) {
-+               if (loc_gdpr != 0.0 && here->BSIM3dNode != here->BSIM3dNodePrime &&
-+                   CKTkluRefineDeferBranch(ckt, here->BSIM3dNode, here->BSIM3dNodePrime,
-+                                           m * loc_gdpr,
-+                                           here->BSIM3DdPtr, here->BSIM3DPdpPtr,
-+                                           here->BSIM3DdpPtr, here->BSIM3DPdPtr))
-+                   loc_gdpr = 0.0;
-+               if (loc_gspr != 0.0 && here->BSIM3sNode != here->BSIM3sNodePrime &&
-+                   CKTkluRefineDeferBranch(ckt, here->BSIM3sNode, here->BSIM3sNodePrime,
-+                                           m * loc_gspr,
-+                                           here->BSIM3SsPtr, here->BSIM3SPspPtr,
-+                                           here->BSIM3SspPtr, here->BSIM3SPsPtr))
-+                   loc_gspr = 0.0;
-+           }
-+#endif
-+           (*(here->BSIM3DdPtr) += m * loc_gdpr);
-            (*(here->BSIM3GgPtr) += m * (gcggb - ggtg));
--           (*(here->BSIM3SsPtr) += m * here->BSIM3sourceConductance);
-+           (*(here->BSIM3SsPtr) += m * loc_gspr);
-            (*(here->BSIM3BbPtr) += m * (here->BSIM3gbd + here->BSIM3gbs
-                                 - gcbgb - gcbdb - gcbsb - here->BSIM3gbbs));
--           (*(here->BSIM3DPdpPtr) += m * (here->BSIM3drainConductance
-+           (*(here->BSIM3DPdpPtr) += m * (loc_gdpr
-                                   + here->BSIM3gds + here->BSIM3gbd
-                                   + RevSum + gcddb + dxpart * ggtd
-                                   + T1 * ddxpart_dVd + gbdpdp));
--           (*(here->BSIM3SPspPtr) += m * (here->BSIM3sourceConductance
-+           (*(here->BSIM3SPspPtr) += m * (loc_gspr
-                                   + here->BSIM3gds + here->BSIM3gbs
-                                   + FwdSum + gcssb + sxpart * ggts
-                                   + T1 * dsxpart_dVs + gbspsp));
--           (*(here->BSIM3DdpPtr) -= m * here->BSIM3drainConductance);
-+           (*(here->BSIM3DdpPtr) -= m * loc_gdpr);
-            (*(here->BSIM3GbPtr) -= m * (gcggb + gcgdb + gcgsb + ggtb));
-            (*(here->BSIM3GdpPtr) += m * (gcgdb - ggtd));
-            (*(here->BSIM3GspPtr) += m * (gcgsb - ggts));
--           (*(here->BSIM3SspPtr) -= m * here->BSIM3sourceConductance);
-+           (*(here->BSIM3SspPtr) -= m * loc_gspr);
-            (*(here->BSIM3BgPtr) += m * (gcbgb - here->BSIM3gbgs));
-            (*(here->BSIM3BdpPtr) += m * (gcbdb - here->BSIM3gbd + gbbdp));
-            (*(here->BSIM3BspPtr) += m * (gcbsb - here->BSIM3gbs + gbbsp));
--           (*(here->BSIM3DPdPtr) -= m * here->BSIM3drainConductance);
-+           (*(here->BSIM3DPdPtr) -= m * loc_gdpr);
-            (*(here->BSIM3DPgPtr) += m * (Gm + gcdgb + dxpart * ggtg
-                                  + T1 * ddxpart_dVg + gbdpg));
-            (*(here->BSIM3DPbPtr) -= m * (here->BSIM3gbd - Gmbs + gcdgb + gcddb
-@@ -3099,7 +3118,7 @@
-                                   - dxpart * ggts - T1 * ddxpart_dVs - gbdpsp));
-            (*(here->BSIM3SPgPtr) += m * (gcsgb - Gm + sxpart * ggtg
-                                  + T1 * dsxpart_dVg + gbspg));
--           (*(here->BSIM3SPsPtr) -= m * here->BSIM3sourceConductance);
-+           (*(here->BSIM3SPsPtr) -= m * loc_gspr);
-            (*(here->BSIM3SPbPtr) -= m * (here->BSIM3gbs + Gmbs + gcsgb + gcsdb
-                                  + gcssb - sxpart * ggtb
-                                  - T1 * dsxpart_dVb - gbspb));
-@@ -3118,6 +3137,7 @@
-                *(here->BSIM3QspPtr) += m * (ggts - gcqsb);
-                *(here->BSIM3QbPtr) += m * (ggtb - gcqbb);
-            }
-+           }
- #endif
- line1000:  ;
- #ifndef USE_OMP
-diff --git a/src/spicelib/devices/bsim3v32/b3v32ld.c b/src/spicelib/devices/bsim3v32/b3v32ld.c
---- a/src/spicelib/devices/bsim3v32/b3v32ld.c
-+++ b/src/spicelib/devices/bsim3v32/b3v32ld.c
-@@ -3384,28 +3384,47 @@
-               here->BSIM3v32QbPt = m * (ggtb - gcqbb);
-           }
- #else
--          (*(here->BSIM3v32DdPtr) += m * here->BSIM3v32drainConductance);
-+          {
-+          double loc_gdpr = here->BSIM3v32drainConductance;
-+          double loc_gspr = here->BSIM3v32sourceConductance;
-+#if defined(KLU) && !defined(USE_OMP)
-+          if (ckt->CKTkluRefineActive) {
-+              if (loc_gdpr != 0.0 && here->BSIM3v32dNode != here->BSIM3v32dNodePrime &&
-+                  CKTkluRefineDeferBranch(ckt, here->BSIM3v32dNode, here->BSIM3v32dNodePrime,
-+                                          m * loc_gdpr,
-+                                          here->BSIM3v32DdPtr, here->BSIM3v32DPdpPtr,
-+                                          here->BSIM3v32DdpPtr, here->BSIM3v32DPdPtr))
-+                  loc_gdpr = 0.0;
-+              if (loc_gspr != 0.0 && here->BSIM3v32sNode != here->BSIM3v32sNodePrime &&
-+                  CKTkluRefineDeferBranch(ckt, here->BSIM3v32sNode, here->BSIM3v32sNodePrime,
-+                                          m * loc_gspr,
-+                                          here->BSIM3v32SsPtr, here->BSIM3v32SPspPtr,
-+                                          here->BSIM3v32SspPtr, here->BSIM3v32SPsPtr))
-+                  loc_gspr = 0.0;
-+          }
-+#endif
-+          (*(here->BSIM3v32DdPtr) += m * loc_gdpr);
-           (*(here->BSIM3v32GgPtr) += m * (gcggb - ggtg));
--          (*(here->BSIM3v32SsPtr) += m * here->BSIM3v32sourceConductance);
-+          (*(here->BSIM3v32SsPtr) += m * loc_gspr);
-           (*(here->BSIM3v32BbPtr) += m * (here->BSIM3v32gbd + here->BSIM3v32gbs
-                                - gcbgb - gcbdb - gcbsb - here->BSIM3v32gbbs));
--          (*(here->BSIM3v32DPdpPtr) += m * (here->BSIM3v32drainConductance
-+          (*(here->BSIM3v32DPdpPtr) += m * (loc_gdpr
-                                  + here->BSIM3v32gds + here->BSIM3v32gbd
-                                  + RevSum + gcddb + dxpart * ggtd
-                                  + T1 * ddxpart_dVd + gbdpdp));
--          (*(here->BSIM3v32SPspPtr) += m * (here->BSIM3v32sourceConductance
-+          (*(here->BSIM3v32SPspPtr) += m * (loc_gspr
-                                  + here->BSIM3v32gds + here->BSIM3v32gbs
-                                  + FwdSum + gcssb + sxpart * ggts
-                                  + T1 * dsxpart_dVs + gbspsp));
--          (*(here->BSIM3v32DdpPtr) -= m * here->BSIM3v32drainConductance);
-+          (*(here->BSIM3v32DdpPtr) -= m * loc_gdpr);
-           (*(here->BSIM3v32GbPtr) -= m * (gcggb + gcgdb + gcgsb + ggtb));
-           (*(here->BSIM3v32GdpPtr) += m * (gcgdb - ggtd));
-           (*(here->BSIM3v32GspPtr) += m * (gcgsb - ggts));
--          (*(here->BSIM3v32SspPtr) -= m * here->BSIM3v32sourceConductance);
-+          (*(here->BSIM3v32SspPtr) -= m * loc_gspr);
-           (*(here->BSIM3v32BgPtr) += m * (gcbgb - here->BSIM3v32gbgs));
-           (*(here->BSIM3v32BdpPtr) += m * (gcbdb - here->BSIM3v32gbd + gbbdp));
-           (*(here->BSIM3v32BspPtr) += m * (gcbsb - here->BSIM3v32gbs + gbbsp));
--          (*(here->BSIM3v32DPdPtr) -= m * here->BSIM3v32drainConductance);
-+          (*(here->BSIM3v32DPdPtr) -= m * loc_gdpr);
-           (*(here->BSIM3v32DPgPtr) += m * (Gm + gcdgb + dxpart * ggtg
-                                 + T1 * ddxpart_dVg + gbdpg));
-           (*(here->BSIM3v32DPbPtr) -= m * (here->BSIM3v32gbd - Gmbs + gcdgb + gcddb
-@@ -3415,7 +3434,7 @@
-                                 - dxpart * ggts - T1 * ddxpart_dVs - gbdpsp));
-           (*(here->BSIM3v32SPgPtr) += m * (gcsgb - Gm + sxpart * ggtg
-                                 + T1 * dsxpart_dVg + gbspg));
--          (*(here->BSIM3v32SPsPtr) -= m * here->BSIM3v32sourceConductance);
-+          (*(here->BSIM3v32SPsPtr) -= m * loc_gspr);
-           (*(here->BSIM3v32SPbPtr) -= m * (here->BSIM3v32gbs + Gmbs + gcsgb + gcsdb
-                                 + gcssb - sxpart * ggtb
-                                 - T1 * dsxpart_dVb - gbspb));
-@@ -3435,6 +3454,7 @@
-               *(here->BSIM3v32QspPtr) += m * (ggts - gcqsb);
-               *(here->BSIM3v32QbPtr) += m * (ggtb - gcqbb);
-             }
-+          }
- #endif
- 
- line1000:  ;
-diff --git a/src/spicelib/devices/bsim4/b4ld.c b/src/spicelib/devices/bsim4/b4ld.c
---- a/src/spicelib/devices/bsim4/b4ld.c
-+++ b/src/spicelib/devices/bsim4/b4ld.c
-@@ -5072,6 +5072,36 @@
-                gdpr = gspr = 0.0;
- 
-            geltd = here->BSIM4grgeltd;
-+#if defined(KLU) && !defined(USE_OMP)
-+           if (ckt->CKTkluRefineActive) {
-+               if (gdpr != 0.0 && here->BSIM4dNode != here->BSIM4dNodePrime &&
-+                   CKTkluRefineDeferBranch(ckt, here->BSIM4dNode, here->BSIM4dNodePrime,
-+                                           mult_i * gdpr,
-+                                           here->BSIM4DdPtr, here->BSIM4DPdpPtr,
-+                                           here->BSIM4DdpPtr, here->BSIM4DPdPtr))
-+                   gdpr = 0.0;
-+               if (gspr != 0.0 && here->BSIM4sNode != here->BSIM4sNodePrime &&
-+                   CKTkluRefineDeferBranch(ckt, here->BSIM4sNode, here->BSIM4sNodePrime,
-+                                           mult_i * gspr,
-+                                           here->BSIM4SsPtr, here->BSIM4SPspPtr,
-+                                           here->BSIM4SspPtr, here->BSIM4SPsPtr))
-+                   gspr = 0.0;
-+               if (geltd != 0.0) {
-+                   if (here->BSIM4rgateMod == 1 && here->BSIM4gNodeExt != here->BSIM4gNodePrime &&
-+                       CKTkluRefineDeferBranch(ckt, here->BSIM4gNodeExt, here->BSIM4gNodePrime,
-+                                               mult_i * geltd,
-+                                               here->BSIM4GEgePtr, here->BSIM4GPgpPtr,
-+                                               here->BSIM4GEgpPtr, here->BSIM4GPgePtr))
-+                       geltd = 0.0;
-+                   else if (here->BSIM4rgateMod == 3 && here->BSIM4gNodeExt != here->BSIM4gNodeMid &&
-+                            CKTkluRefineDeferBranch(ckt, here->BSIM4gNodeExt, here->BSIM4gNodeMid,
-+                                                    mult_i * geltd,
-+                                                    here->BSIM4GEgePtr, here->BSIM4GMgmPtr,
-+                                                    here->BSIM4GEgmPtr, here->BSIM4GMgePtr))
-+                       geltd = 0.0;
-+               }
-+           }
-+#endif
- 
-            T1 = qdef * here->BSIM4gtau;
- 
-@@ -5348,31 +5378,71 @@
- 
- 
-            if (here->BSIM4rbodyMod)
--           {   (*(here->BSIM4DPdbPtr) += mult_q * gcdbdb - mult_i * here->BSIM4gbd);
-+           {
-+               double loc_grbpd = here->BSIM4grbpd;
-+               double loc_grbdb = here->BSIM4grbdb;
-+               double loc_grbpb = here->BSIM4grbpb;
-+               double loc_grbps = here->BSIM4grbps;
-+               double loc_grbsb = here->BSIM4grbsb;
-+#if defined(KLU) && !defined(USE_OMP)
-+               if (ckt->CKTkluRefineActive) {
-+                   if (loc_grbpd != 0.0 && here->BSIM4dbNode != here->BSIM4bNodePrime &&
-+                       CKTkluRefineDeferBranch(ckt, here->BSIM4dbNode, here->BSIM4bNodePrime,
-+                                               mult_i * loc_grbpd,
-+                                               here->BSIM4DBdbPtr, here->BSIM4BPbpPtr,
-+                                               here->BSIM4DBbpPtr, here->BSIM4BPdbPtr))
-+                       loc_grbpd = 0.0;
-+                   if (loc_grbdb != 0.0 && here->BSIM4dbNode != here->BSIM4bNode &&
-+                       CKTkluRefineDeferBranch(ckt, here->BSIM4dbNode, here->BSIM4bNode,
-+                                               mult_i * loc_grbdb,
-+                                               here->BSIM4DBdbPtr, here->BSIM4BbPtr,
-+                                               here->BSIM4DBbPtr, here->BSIM4BdbPtr))
-+                       loc_grbdb = 0.0;
-+                   if (loc_grbpb != 0.0 && here->BSIM4bNodePrime != here->BSIM4bNode &&
-+                       CKTkluRefineDeferBranch(ckt, here->BSIM4bNodePrime, here->BSIM4bNode,
-+                                               mult_i * loc_grbpb,
-+                                               here->BSIM4BPbpPtr, here->BSIM4BbPtr,
-+                                               here->BSIM4BPbPtr, here->BSIM4BbpPtr))
-+                       loc_grbpb = 0.0;
-+                   if (loc_grbps != 0.0 && here->BSIM4sbNode != here->BSIM4bNodePrime &&
-+                       CKTkluRefineDeferBranch(ckt, here->BSIM4sbNode, here->BSIM4bNodePrime,
-+                                               mult_i * loc_grbps,
-+                                               here->BSIM4SBsbPtr, here->BSIM4BPbpPtr,
-+                                               here->BSIM4SBbpPtr, here->BSIM4BPsbPtr))
-+                       loc_grbps = 0.0;
-+                   if (loc_grbsb != 0.0 && here->BSIM4sbNode != here->BSIM4bNode &&
-+                       CKTkluRefineDeferBranch(ckt, here->BSIM4sbNode, here->BSIM4bNode,
-+                                               mult_i * loc_grbsb,
-+                                               here->BSIM4SBsbPtr, here->BSIM4BbPtr,
-+                                               here->BSIM4SBbPtr, here->BSIM4BsbPtr))
-+                       loc_grbsb = 0.0;
-+               }
-+#endif
-+               (*(here->BSIM4DPdbPtr) += mult_q * gcdbdb - mult_i * here->BSIM4gbd);
-                (*(here->BSIM4SPsbPtr) -= mult_i * here->BSIM4gbs - mult_q * gcsbsb);
- 
-                (*(here->BSIM4DBdpPtr) += mult_q * gcdbdb - mult_i * here->BSIM4gbd);
--               (*(here->BSIM4DBdbPtr) += mult_i * (here->BSIM4gbd + here->BSIM4grbpd + here->BSIM4grbdb) - mult_q * gcdbdb);
--               (*(here->BSIM4DBbpPtr) -= mult_i * here->BSIM4grbpd);
--               (*(here->BSIM4DBbPtr) -= mult_i * here->BSIM4grbdb);
--
--               (*(here->BSIM4BPdbPtr) -= mult_i * here->BSIM4grbpd);
--               (*(here->BSIM4BPbPtr) -= mult_i * here->BSIM4grbpb);
--               (*(here->BSIM4BPsbPtr) -= mult_i * here->BSIM4grbps);
--               (*(here->BSIM4BPbpPtr) += mult_i * (here->BSIM4grbpd + here->BSIM4grbps
--                                       + here->BSIM4grbpb));
-+               (*(here->BSIM4DBdbPtr) += mult_i * (here->BSIM4gbd + loc_grbpd + loc_grbdb) - mult_q * gcdbdb);
-+               (*(here->BSIM4DBbpPtr) -= mult_i * loc_grbpd);
-+               (*(here->BSIM4DBbPtr) -= mult_i * loc_grbdb);
-+
-+               (*(here->BSIM4BPdbPtr) -= mult_i * loc_grbpd);
-+               (*(here->BSIM4BPbPtr) -= mult_i * loc_grbpb);
-+               (*(here->BSIM4BPsbPtr) -= mult_i * loc_grbps);
-+               (*(here->BSIM4BPbpPtr) += mult_i * (loc_grbpd + loc_grbps
-+                                       + loc_grbpb));
-            /* WDLiu: (gcbbb - here->BSIM4gbbs) already added to BPbpPtr */
- 
-                (*(here->BSIM4SBspPtr) += mult_q * gcsbsb - mult_i * here->BSIM4gbs);
--               (*(here->BSIM4SBbpPtr) -= mult_i * here->BSIM4grbps);
--               (*(here->BSIM4SBbPtr) -= mult_i * here->BSIM4grbsb);
--               (*(here->BSIM4SBsbPtr) += mult_i * (here->BSIM4gbs + here->BSIM4grbps + here->BSIM4grbsb) - mult_q * gcsbsb);
--
--               (*(here->BSIM4BdbPtr) -= mult_i * here->BSIM4grbdb);
--               (*(here->BSIM4BbpPtr) -= mult_i * here->BSIM4grbpb);
--               (*(here->BSIM4BsbPtr) -= mult_i * here->BSIM4grbsb);
--               (*(here->BSIM4BbPtr) += mult_i * (here->BSIM4grbsb + here->BSIM4grbdb
--                                     + here->BSIM4grbpb));
-+               (*(here->BSIM4SBbpPtr) -= mult_i * loc_grbps);
-+               (*(here->BSIM4SBbPtr) -= mult_i * loc_grbsb);
-+               (*(here->BSIM4SBsbPtr) += mult_i * (here->BSIM4gbs + loc_grbps + loc_grbsb) - mult_q * gcsbsb);
-+
-+               (*(here->BSIM4BdbPtr) -= mult_i * loc_grbdb);
-+               (*(here->BSIM4BbpPtr) -= mult_i * loc_grbpb);
-+               (*(here->BSIM4BsbPtr) -= mult_i * loc_grbsb);
-+               (*(here->BSIM4BbPtr) += mult_i * (loc_grbsb + loc_grbdb
-+                                     + loc_grbpb));
-            }
- 
-            if (here->BSIM4trnqsMod)
 diff --git a/src/spicelib/devices/bsim4v5/b4v5ld.c b/src/spicelib/devices/bsim4v5/b4v5ld.c
 --- a/src/spicelib/devices/bsim4v5/b4v5ld.c
 +++ b/src/spicelib/devices/bsim4v5/b4v5ld.c
-@@ -4654,6 +4654,36 @@
+@@ -4654,6 +4654,22 @@
                 gdpr = gspr = 0.0;
  
  	   geltd = here->BSIM4v5grgeltd;
@@ -2066,26 +2051,12 @@ diff --git a/src/spicelib/devices/bsim4v5/b4v5ld.c b/src/spicelib/devices/bsim4v
 +                                           here->BSIM4v5SsPtr, here->BSIM4v5SPspPtr,
 +                                           here->BSIM4v5SspPtr, here->BSIM4v5SPsPtr))
 +                   gspr = 0.0;
-+               if (geltd != 0.0) {
-+                   if (here->BSIM4v5rgateMod == 1 && here->BSIM4v5gNodeExt != here->BSIM4v5gNodePrime &&
-+                       CKTkluRefineDeferBranch(ckt, here->BSIM4v5gNodeExt, here->BSIM4v5gNodePrime,
-+                                               m * geltd,
-+                                               here->BSIM4v5GEgePtr, here->BSIM4v5GPgpPtr,
-+                                               here->BSIM4v5GEgpPtr, here->BSIM4v5GPgePtr))
-+                       geltd = 0.0;
-+                   else if (here->BSIM4v5rgateMod == 3 && here->BSIM4v5gNodeExt != here->BSIM4v5gNodeMid &&
-+                            CKTkluRefineDeferBranch(ckt, here->BSIM4v5gNodeExt, here->BSIM4v5gNodeMid,
-+                                                    m * geltd,
-+                                                    here->BSIM4v5GEgePtr, here->BSIM4v5GMgmPtr,
-+                                                    here->BSIM4v5GEgmPtr, here->BSIM4v5GMgePtr))
-+                       geltd = 0.0;
-+               }
 +           }
 +#endif
  
             T1 = qdef * here->BSIM4v5gtau;
  
-@@ -4935,33 +4965,73 @@
+@@ -4935,33 +4951,73 @@
  
  
             if (here->BSIM4v5rbodyMod)
@@ -2180,7 +2151,7 @@ diff --git a/src/spicelib/devices/bsim4v5/b4v5ld.c b/src/spicelib/devices/bsim4v
 diff --git a/src/spicelib/devices/bsim4v6/b4v6ld.c b/src/spicelib/devices/bsim4v6/b4v6ld.c
 --- a/src/spicelib/devices/bsim4v6/b4v6ld.c
 +++ b/src/spicelib/devices/bsim4v6/b4v6ld.c
-@@ -4831,6 +4831,36 @@
+@@ -4831,6 +4831,22 @@
             gdpr = gspr = 0.0;
  
         geltd = here->BSIM4v6grgeltd;
@@ -2198,273 +2169,110 @@ diff --git a/src/spicelib/devices/bsim4v6/b4v6ld.c b/src/spicelib/devices/bsim4v
 +                                           here->BSIM4v6SsPtr, here->BSIM4v6SPspPtr,
 +                                           here->BSIM4v6SspPtr, here->BSIM4v6SPsPtr))
 +                   gspr = 0.0;
-+               if (geltd != 0.0) {
-+                   if (here->BSIM4v6rgateMod == 1 && here->BSIM4v6gNodeExt != here->BSIM4v6gNodePrime &&
-+                       CKTkluRefineDeferBranch(ckt, here->BSIM4v6gNodeExt, here->BSIM4v6gNodePrime,
-+                                               m * geltd,
-+                                               here->BSIM4v6GEgePtr, here->BSIM4v6GPgpPtr,
-+                                               here->BSIM4v6GEgpPtr, here->BSIM4v6GPgePtr))
-+                       geltd = 0.0;
-+                   else if (here->BSIM4v6rgateMod == 3 && here->BSIM4v6gNodeExt != here->BSIM4v6gNodeMid &&
-+                            CKTkluRefineDeferBranch(ckt, here->BSIM4v6gNodeExt, here->BSIM4v6gNodeMid,
-+                                                    m * geltd,
-+                                                    here->BSIM4v6GEgePtr, here->BSIM4v6GMgmPtr,
-+                                                    here->BSIM4v6GEgmPtr, here->BSIM4v6GMgePtr))
-+                       geltd = 0.0;
-+               }
 +           }
 +#endif
  
         T1 = qdef * here->BSIM4v6gtau;
  #ifdef USE_OMP
-@@ -5111,33 +5141,73 @@
+diff --git a/src/spicelib/devices/csw/cswload.c b/src/spicelib/devices/csw/cswload.c
+--- a/src/spicelib/devices/csw/cswload.c
++++ b/src/spicelib/devices/csw/cswload.c
+@@ -140,6 +140,14 @@
  
+             here->CSWcond = g_now;
  
-            if (here->BSIM4v6rbodyMod)
--           {   (*(here->BSIM4v6DPdbPtr) += m * (gcdbdb - here->BSIM4v6gbd));
-+           {
-+               double loc_grbpd = here->BSIM4v6grbpd;
-+               double loc_grbdb = here->BSIM4v6grbdb;
-+               double loc_grbpb = here->BSIM4v6grbpb;
-+               double loc_grbps = here->BSIM4v6grbps;
-+               double loc_grbsb = here->BSIM4v6grbsb;
-+#if defined(KLU) && !defined(USE_OMP)
-+               if (ckt->CKTkluRefineActive) {
-+                   if (loc_grbpd != 0.0 && here->BSIM4v6dbNode != here->BSIM4v6bNodePrime &&
-+                       CKTkluRefineDeferBranch(ckt, here->BSIM4v6dbNode, here->BSIM4v6bNodePrime,
-+                                               m * loc_grbpd,
-+                                               here->BSIM4v6DBdbPtr, here->BSIM4v6BPbpPtr,
-+                                               here->BSIM4v6DBbpPtr, here->BSIM4v6BPdbPtr))
-+                       loc_grbpd = 0.0;
-+                   if (loc_grbdb != 0.0 && here->BSIM4v6dbNode != here->BSIM4v6bNode &&
-+                       CKTkluRefineDeferBranch(ckt, here->BSIM4v6dbNode, here->BSIM4v6bNode,
-+                                               m * loc_grbdb,
-+                                               here->BSIM4v6DBdbPtr, here->BSIM4v6BbPtr,
-+                                               here->BSIM4v6DBbPtr, here->BSIM4v6BdbPtr))
-+                       loc_grbdb = 0.0;
-+                   if (loc_grbpb != 0.0 && here->BSIM4v6bNodePrime != here->BSIM4v6bNode &&
-+                       CKTkluRefineDeferBranch(ckt, here->BSIM4v6bNodePrime, here->BSIM4v6bNode,
-+                                               m * loc_grbpb,
-+                                               here->BSIM4v6BPbpPtr, here->BSIM4v6BbPtr,
-+                                               here->BSIM4v6BPbPtr, here->BSIM4v6BbpPtr))
-+                       loc_grbpb = 0.0;
-+                   if (loc_grbps != 0.0 && here->BSIM4v6sbNode != here->BSIM4v6bNodePrime &&
-+                       CKTkluRefineDeferBranch(ckt, here->BSIM4v6sbNode, here->BSIM4v6bNodePrime,
-+                                               m * loc_grbps,
-+                                               here->BSIM4v6SBsbPtr, here->BSIM4v6BPbpPtr,
-+                                               here->BSIM4v6SBbpPtr, here->BSIM4v6BPsbPtr))
-+                       loc_grbps = 0.0;
-+                   if (loc_grbsb != 0.0 && here->BSIM4v6sbNode != here->BSIM4v6bNode &&
-+                       CKTkluRefineDeferBranch(ckt, here->BSIM4v6sbNode, here->BSIM4v6bNode,
-+                                               m * loc_grbsb,
-+                                               here->BSIM4v6SBsbPtr, here->BSIM4v6BbPtr,
-+                                               here->BSIM4v6SBbPtr, here->BSIM4v6BsbPtr))
-+                       loc_grbsb = 0.0;
-+               }
++#ifdef KLU
++            if (ckt->CKTkluRefineActive &&
++                CKTkluRefineDeferBranch(ckt, here->CSWposNode, here->CSWnegNode,
++                                        g_now,
++                                        here->CSWposPosPtr, here->CSWnegNegPtr,
++                                        here->CSWposNegPtr, here->CSWnegPosPtr))
++                continue;
 +#endif
-+               (*(here->BSIM4v6DPdbPtr) += m * (gcdbdb - here->BSIM4v6gbd));
-                (*(here->BSIM4v6SPsbPtr) -= m * (here->BSIM4v6gbs - gcsbsb));
- 
-                (*(here->BSIM4v6DBdpPtr) += m * (gcdbdb - here->BSIM4v6gbd));
-                (*(here->BSIM4v6DBdbPtr) += m * (here->BSIM4v6gbd - gcdbdb 
--                                       + here->BSIM4v6grbpd + here->BSIM4v6grbdb));
--               (*(here->BSIM4v6DBbpPtr) -= m * here->BSIM4v6grbpd);
--               (*(here->BSIM4v6DBbPtr) -= m * here->BSIM4v6grbdb);
--
--               (*(here->BSIM4v6BPdbPtr) -= m * here->BSIM4v6grbpd);
--               (*(here->BSIM4v6BPbPtr) -= m * here->BSIM4v6grbpb);
--               (*(here->BSIM4v6BPsbPtr) -= m * here->BSIM4v6grbps);
--               (*(here->BSIM4v6BPbpPtr) += m * (here->BSIM4v6grbpd + here->BSIM4v6grbps 
--                                       + here->BSIM4v6grbpb));
-+                                       + loc_grbpd + loc_grbdb));
-+               (*(here->BSIM4v6DBbpPtr) -= m * loc_grbpd);
-+               (*(here->BSIM4v6DBbPtr) -= m * loc_grbdb);
-+
-+               (*(here->BSIM4v6BPdbPtr) -= m * loc_grbpd);
-+               (*(here->BSIM4v6BPbPtr) -= m * loc_grbpb);
-+               (*(here->BSIM4v6BPsbPtr) -= m * loc_grbps);
-+               (*(here->BSIM4v6BPbpPtr) += m * (loc_grbpd + loc_grbps
-+                                       + loc_grbpb));
-                /* WDLiu: (gcbbb - here->BSIM4v6gbbs) already added to BPbpPtr */        
- 
-                (*(here->BSIM4v6SBspPtr) += m * (gcsbsb - here->BSIM4v6gbs));
--               (*(here->BSIM4v6SBbpPtr) -= m * here->BSIM4v6grbps);
--               (*(here->BSIM4v6SBbPtr) -= m * here->BSIM4v6grbsb);
-+               (*(here->BSIM4v6SBbpPtr) -= m * loc_grbps);
-+               (*(here->BSIM4v6SBbPtr) -= m * loc_grbsb);
-                (*(here->BSIM4v6SBsbPtr) += m * (here->BSIM4v6gbs - gcsbsb 
--                                       + here->BSIM4v6grbps + here->BSIM4v6grbsb));
-+                                       + loc_grbps + loc_grbsb));
- 
--               (*(here->BSIM4v6BdbPtr) -= m * here->BSIM4v6grbdb);
--               (*(here->BSIM4v6BbpPtr) -= m * here->BSIM4v6grbpb);
--               (*(here->BSIM4v6BsbPtr) -= m * here->BSIM4v6grbsb);
--               (*(here->BSIM4v6BbPtr) += m * (here->BSIM4v6grbsb + here->BSIM4v6grbdb
--                                     + here->BSIM4v6grbpb));
-+               (*(here->BSIM4v6BdbPtr) -= m * loc_grbdb);
-+               (*(here->BSIM4v6BbpPtr) -= m * loc_grbpb);
-+               (*(here->BSIM4v6BsbPtr) -= m * loc_grbsb);
-+               (*(here->BSIM4v6BbPtr) += m * (loc_grbsb + loc_grbdb
-+                                     + loc_grbpb));
-            }
- 
-            if (here->BSIM4v6trnqsMod)
-diff --git a/src/spicelib/devices/bsim4v7/b4v7ld.c b/src/spicelib/devices/bsim4v7/b4v7ld.c
---- a/src/spicelib/devices/bsim4v7/b4v7ld.c
-+++ b/src/spicelib/devices/bsim4v7/b4v7ld.c
-@@ -4990,6 +4990,36 @@
-            gdpr = gspr = 0.0;
- 
-        geltd = here->BSIM4v7grgeltd;
-+#if defined(KLU) && !defined(USE_OMP)
-+           if (ckt->CKTkluRefineActive) {
-+               if (gdpr != 0.0 && here->BSIM4v7dNode != here->BSIM4v7dNodePrime &&
-+                   CKTkluRefineDeferBranch(ckt, here->BSIM4v7dNode, here->BSIM4v7dNodePrime,
-+                                           m * gdpr,
-+                                           here->BSIM4v7DdPtr, here->BSIM4v7DPdpPtr,
-+                                           here->BSIM4v7DdpPtr, here->BSIM4v7DPdPtr))
-+                   gdpr = 0.0;
-+               if (gspr != 0.0 && here->BSIM4v7sNode != here->BSIM4v7sNodePrime &&
-+                   CKTkluRefineDeferBranch(ckt, here->BSIM4v7sNode, here->BSIM4v7sNodePrime,
-+                                           m * gspr,
-+                                           here->BSIM4v7SsPtr, here->BSIM4v7SPspPtr,
-+                                           here->BSIM4v7SspPtr, here->BSIM4v7SPsPtr))
-+                   gspr = 0.0;
-+               if (geltd != 0.0) {
-+                   if (here->BSIM4v7rgateMod == 1 && here->BSIM4v7gNodeExt != here->BSIM4v7gNodePrime &&
-+                       CKTkluRefineDeferBranch(ckt, here->BSIM4v7gNodeExt, here->BSIM4v7gNodePrime,
-+                                               m * geltd,
-+                                               here->BSIM4v7GEgePtr, here->BSIM4v7GPgpPtr,
-+                                               here->BSIM4v7GEgpPtr, here->BSIM4v7GPgePtr))
-+                       geltd = 0.0;
-+                   else if (here->BSIM4v7rgateMod == 3 && here->BSIM4v7gNodeExt != here->BSIM4v7gNodeMid &&
-+                            CKTkluRefineDeferBranch(ckt, here->BSIM4v7gNodeExt, here->BSIM4v7gNodeMid,
-+                                                    m * geltd,
-+                                                    here->BSIM4v7GEgePtr, here->BSIM4v7GMgmPtr,
-+                                                    here->BSIM4v7GEgmPtr, here->BSIM4v7GMgePtr))
-+                       geltd = 0.0;
-+               }
-+           }
-+#endif
- 
-        T1 = qdef * here->BSIM4v7gtau;
- #ifdef USE_OMP
-@@ -5270,33 +5300,73 @@
- 
- 
-            if (here->BSIM4v7rbodyMod)
--           {   (*(here->BSIM4v7DPdbPtr) += m * (gcdbdb - here->BSIM4v7gbd));
-+           {
-+               double loc_grbpd = here->BSIM4v7grbpd;
-+               double loc_grbdb = here->BSIM4v7grbdb;
-+               double loc_grbpb = here->BSIM4v7grbpb;
-+               double loc_grbps = here->BSIM4v7grbps;
-+               double loc_grbsb = here->BSIM4v7grbsb;
-+#if defined(KLU) && !defined(USE_OMP)
-+               if (ckt->CKTkluRefineActive) {
-+                   if (loc_grbpd != 0.0 && here->BSIM4v7dbNode != here->BSIM4v7bNodePrime &&
-+                       CKTkluRefineDeferBranch(ckt, here->BSIM4v7dbNode, here->BSIM4v7bNodePrime,
-+                                               m * loc_grbpd,
-+                                               here->BSIM4v7DBdbPtr, here->BSIM4v7BPbpPtr,
-+                                               here->BSIM4v7DBbpPtr, here->BSIM4v7BPdbPtr))
-+                       loc_grbpd = 0.0;
-+                   if (loc_grbdb != 0.0 && here->BSIM4v7dbNode != here->BSIM4v7bNode &&
-+                       CKTkluRefineDeferBranch(ckt, here->BSIM4v7dbNode, here->BSIM4v7bNode,
-+                                               m * loc_grbdb,
-+                                               here->BSIM4v7DBdbPtr, here->BSIM4v7BbPtr,
-+                                               here->BSIM4v7DBbPtr, here->BSIM4v7BdbPtr))
-+                       loc_grbdb = 0.0;
-+                   if (loc_grbpb != 0.0 && here->BSIM4v7bNodePrime != here->BSIM4v7bNode &&
-+                       CKTkluRefineDeferBranch(ckt, here->BSIM4v7bNodePrime, here->BSIM4v7bNode,
-+                                               m * loc_grbpb,
-+                                               here->BSIM4v7BPbpPtr, here->BSIM4v7BbPtr,
-+                                               here->BSIM4v7BPbPtr, here->BSIM4v7BbpPtr))
-+                       loc_grbpb = 0.0;
-+                   if (loc_grbps != 0.0 && here->BSIM4v7sbNode != here->BSIM4v7bNodePrime &&
-+                       CKTkluRefineDeferBranch(ckt, here->BSIM4v7sbNode, here->BSIM4v7bNodePrime,
-+                                               m * loc_grbps,
-+                                               here->BSIM4v7SBsbPtr, here->BSIM4v7BPbpPtr,
-+                                               here->BSIM4v7SBbpPtr, here->BSIM4v7BPsbPtr))
-+                       loc_grbps = 0.0;
-+                   if (loc_grbsb != 0.0 && here->BSIM4v7sbNode != here->BSIM4v7bNode &&
-+                       CKTkluRefineDeferBranch(ckt, here->BSIM4v7sbNode, here->BSIM4v7bNode,
-+                                               m * loc_grbsb,
-+                                               here->BSIM4v7SBsbPtr, here->BSIM4v7BbPtr,
-+                                               here->BSIM4v7SBbPtr, here->BSIM4v7BsbPtr))
-+                       loc_grbsb = 0.0;
-+               }
-+#endif
-+               (*(here->BSIM4v7DPdbPtr) += m * (gcdbdb - here->BSIM4v7gbd));
-                (*(here->BSIM4v7SPsbPtr) -= m * (here->BSIM4v7gbs - gcsbsb));
- 
-                (*(here->BSIM4v7DBdpPtr) += m * (gcdbdb - here->BSIM4v7gbd));
-                (*(here->BSIM4v7DBdbPtr) += m * (here->BSIM4v7gbd - gcdbdb 
--                                       + here->BSIM4v7grbpd + here->BSIM4v7grbdb));
--               (*(here->BSIM4v7DBbpPtr) -= m * here->BSIM4v7grbpd);
--               (*(here->BSIM4v7DBbPtr) -= m * here->BSIM4v7grbdb);
--
--               (*(here->BSIM4v7BPdbPtr) -= m * here->BSIM4v7grbpd);
--               (*(here->BSIM4v7BPbPtr) -= m * here->BSIM4v7grbpb);
--               (*(here->BSIM4v7BPsbPtr) -= m * here->BSIM4v7grbps);
--               (*(here->BSIM4v7BPbpPtr) += m * (here->BSIM4v7grbpd + here->BSIM4v7grbps 
--                                       + here->BSIM4v7grbpb));
-+                                       + loc_grbpd + loc_grbdb));
-+               (*(here->BSIM4v7DBbpPtr) -= m * loc_grbpd);
-+               (*(here->BSIM4v7DBbPtr) -= m * loc_grbdb);
-+
-+               (*(here->BSIM4v7BPdbPtr) -= m * loc_grbpd);
-+               (*(here->BSIM4v7BPbPtr) -= m * loc_grbpb);
-+               (*(here->BSIM4v7BPsbPtr) -= m * loc_grbps);
-+               (*(here->BSIM4v7BPbpPtr) += m * (loc_grbpd + loc_grbps
-+                                       + loc_grbpb));
-                /* WDLiu: (gcbbb - here->BSIM4v7gbbs) already added to BPbpPtr */        
- 
-                (*(here->BSIM4v7SBspPtr) += m * (gcsbsb - here->BSIM4v7gbs));
--               (*(here->BSIM4v7SBbpPtr) -= m * here->BSIM4v7grbps);
--               (*(here->BSIM4v7SBbPtr) -= m * here->BSIM4v7grbsb);
-+               (*(here->BSIM4v7SBbpPtr) -= m * loc_grbps);
-+               (*(here->BSIM4v7SBbPtr) -= m * loc_grbsb);
-                (*(here->BSIM4v7SBsbPtr) += m * (here->BSIM4v7gbs - gcsbsb 
--                                       + here->BSIM4v7grbps + here->BSIM4v7grbsb));
-+                                       + loc_grbps + loc_grbsb));
- 
--               (*(here->BSIM4v7BdbPtr) -= m * here->BSIM4v7grbdb);
--               (*(here->BSIM4v7BbpPtr) -= m * here->BSIM4v7grbpb);
--               (*(here->BSIM4v7BsbPtr) -= m * here->BSIM4v7grbsb);
--               (*(here->BSIM4v7BbPtr) += m * (here->BSIM4v7grbsb + here->BSIM4v7grbdb
--                                     + here->BSIM4v7grbpb));
-+               (*(here->BSIM4v7BdbPtr) -= m * loc_grbdb);
-+               (*(here->BSIM4v7BbpPtr) -= m * loc_grbpb);
-+               (*(here->BSIM4v7BsbPtr) -= m * loc_grbsb);
-+               (*(here->BSIM4v7BbPtr) += m * (loc_grbsb + loc_grbdb
-+                                     + loc_grbpb));
-            }
- 
-            if (here->BSIM4v7trnqsMod)
+             *(here->CSWposPosPtr) += g_now;
+             *(here->CSWposNegPtr) -= g_now;
+             *(here->CSWnegPosPtr) -= g_now;
 diff --git a/src/spicelib/devices/dio/dioload.c b/src/spicelib/devices/dio/dioload.c
 --- a/src/spicelib/devices/dio/dioload.c
 +++ b/src/spicelib/devices/dio/dioload.c
-@@ -806,6 +806,23 @@
+@@ -806,6 +806,15 @@
              /*
               *   load matrix
               */
 +#ifdef KLU
-+            if (!selfheat && ckt->CKTkluRefineActive) {
-+                if (gspr != 0.0 && here->DIOposNode != here->DIOposPrimeNode &&
-+                    CKTkluRefineDeferBranch(ckt, here->DIOposNode, here->DIOposPrimeNode,
-+                                            gspr,
-+                                            here->DIOposPosPtr, here->DIOposPrimePosPrimePtr,
-+                                            here->DIOposPosPrimePtr, here->DIOposPrimePosPtr))
-+                    gspr = 0.0;
-+                if (model->DIOresistSWGiven && gsprsw != 0.0 &&
-+                    here->DIOposNode != here->DIOposSwPrimeNode &&
-+                    CKTkluRefineDeferBranch(ckt, here->DIOposNode, here->DIOposSwPrimeNode,
-+                                            gsprsw,
-+                                            here->DIOposPosPtr, here->DIOposSwPrimePosSwPrimePtr,
-+                                            here->DIOposPosSwPrimePtr, here->DIOposSwPrimePosPtr))
-+                    gsprsw = 0.0;
-+            }
++            if (!selfheat && ckt->CKTkluRefineActive &&
++                gspr != 0.0 && here->DIOposNode != here->DIOposPrimeNode &&
++                CKTkluRefineDeferBranch(ckt, here->DIOposNode, here->DIOposPrimeNode,
++                                        gspr,
++                                        here->DIOposPosPtr, here->DIOposPrimePosPrimePtr,
++                                        here->DIOposPosPrimePtr, here->DIOposPrimePosPtr))
++                gspr = 0.0;
 +#endif
              *(here->DIOposPosPtr) += gspr;
              *(here->DIOnegNegPtr) += gd;
              *(here->DIOposPrimePosPrimePtr) += (gd + gspr);
+diff --git a/src/spicelib/devices/res/resload.c b/src/spicelib/devices/res/resload.c
+--- a/src/spicelib/devices/res/resload.c
++++ b/src/spicelib/devices/res/resload.c
+@@ -28,6 +28,14 @@
+             here->REScurrent = (*(ckt->CKTrhsOld+here->RESposNode) -
+                                 *(ckt->CKTrhsOld+here->RESnegNode)) * here->RESconduct;
+ 
++#ifdef KLU
++            if (ckt->CKTkluRefineActive &&
++                CKTkluRefineDeferBranch(ckt, here->RESposNode, here->RESnegNode,
++                                        here->RESconduct,
++                                        here->RESposPosPtr, here->RESnegNegPtr,
++                                        here->RESposNegPtr, here->RESnegPosPtr))
++                continue;
++#endif
+             *(here->RESposPosPtr) += here->RESconduct;
+             *(here->RESnegNegPtr) += here->RESconduct;
+             *(here->RESposNegPtr) -= here->RESconduct;
+diff --git a/src/spicelib/devices/sw/swload.c b/src/spicelib/devices/sw/swload.c
+--- a/src/spicelib/devices/sw/swload.c
++++ b/src/spicelib/devices/sw/swload.c
+@@ -139,6 +139,14 @@
+ 
+             here->SWcond = g_now;
+ 
++#ifdef KLU
++            if (ckt->CKTkluRefineActive &&
++                CKTkluRefineDeferBranch(ckt, here->SWposNode, here->SWnegNode,
++                                        g_now,
++                                        here->SWposPosPtr, here->SWnegNegPtr,
++                                        here->SWposNegPtr, here->SWnegPosPtr))
++                continue;
++#endif
+             *(here->SWposPosPtr) += g_now;
+             *(here->SWposNegPtr) -= g_now;
+             *(here->SWnegPosPtr) -= g_now;
+diff --git a/src/spicelib/devices/vccs/vccsload.c b/src/spicelib/devices/vccs/vccsload.c
+--- a/src/spicelib/devices/vccs/vccsload.c
++++ b/src/spicelib/devices/vccs/vccsload.c
+@@ -22,7 +22,9 @@
+     VCCSmodel *model = (VCCSmodel *)inModel;
+     VCCSinstance *here;
+ 
++#ifndef KLU
+     NG_IGNORE(ckt);
++#endif
+ 
+     /*  loop through all the source models */
+     for( ; model != NULL; model = VCCSnextModel(model)) {
+@@ -31,6 +33,15 @@
+         for (here = VCCSinstances(model); here != NULL ;
+                 here=VCCSnextInstance(here)) {
+             
++#ifdef KLU
++            if (ckt->CKTkluRefineActive &&
++                CKTkluRefineDeferQuad(ckt, here->VCCSposNode, here->VCCSnegNode,
++                                      here->VCCScontPosNode, here->VCCScontNegNode,
++                                      here->VCCScoeff,
++                                      here->VCCSposContPosPtr, here->VCCSnegContNegPtr,
++                                      here->VCCSposContNegPtr, here->VCCSnegContPosPtr))
++                continue;
++#endif
+             *(here->VCCSposContPosPtr) += here->VCCScoeff ;
+             *(here->VCCSposContNegPtr) -= here->VCCScoeff ;
+             *(here->VCCSnegContPosPtr) -= here->VCCScoeff ;
