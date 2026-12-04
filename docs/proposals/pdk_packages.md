@@ -3751,5 +3751,6 @@ are good"):
     `reads_layout`, `reads_spec`, `shortfall_uses_figure`,
     `unimplemented_reason`, `ledare_pool.opt_out_key`, `ledare_pdk.checks` and
     `pools`, and so on. The user agreed with the recommendation.
-30. **`narrow_poly` is a guideline on every PDK that lists it,** accepted by
-    `guideline_decline`. The user agreed with the recommendation.
+30. **`narrow_poly` is a guideline on both bundled PDKs** (`gf180mcuD` and
+    `sky130A`), accepted by `guideline_decline`; a downstream PDK may still
+    declare `narrow_poly` as a rule. The user agreed with the recommendation.

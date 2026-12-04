@@ -77,6 +77,16 @@ fn one_line(text: &str) -> String {
         .join(" ")
 }
 
+/// `text` normalized onto a single line with HTML characters escaped so raw
+/// tags such as `</details>` in a title or reason cannot close the surrounding
+/// `<details>` disclosure early.
+fn disclosure_text(text: &str) -> String {
+    one_line(text)
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
 /// `text` as a cell of a Markdown table (`_cell`): its words, as Python's
 /// `str.split` splits them, joined by a space, its pipes escaped.
 pub fn cell(text: &str) -> String {
@@ -190,13 +200,13 @@ pub fn render(table: &SignoffTable) -> Result<String, String> {
         out.push("<summary>Unchecked by the PDK</summary>".to_string());
         for process in with_unimplemented {
             out.push(String::new());
-            out.push(format!("### {}", one_line(&process.pdk)));
+            out.push(format!("### {}", disclosure_text(&process.pdk)));
             out.push(String::new());
             for entry in &process.unimplemented {
                 out.push(format!(
                     "- **{}**: {}",
-                    one_line(&entry.check),
-                    one_line(&entry.reason)
+                    disclosure_text(&entry.check),
+                    disclosure_text(&entry.reason)
                 ));
             }
         }

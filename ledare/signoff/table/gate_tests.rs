@@ -952,14 +952,42 @@ fn the_reviews_contract_cases() {
 }
 
 /// `consistent` holds `ProcessTable.unimplemented` to non-empty unique keys,
-/// titles and reasons, and refuses a non-failing findings row that shares a
-/// key with an unimplemented entry.
+/// titles and reasons, and unconditionally refuses any findings row (normal or
+/// failing) that shares a key with an unimplemented entry.
 #[test]
 fn consistent_validates_unimplemented_entries() {
     use signoff_table_rust_proto::ledare::signoff::table::UnimplementedEntry;
 
+    let tap = crate::signoff::signoff_line(
+        "tap_distance",
+        "source",
+        false,
+        &report_rust_proto::ledare::SignoffReport::default(),
+        &crate::inputs::Listed::default(),
+        &crate::arguments::Block::default(),
+    )
+    .expect("tap_distance line");
+    let em_fail = crate::electromigration::electromigration_line(
+        &electromigration_report_rust_proto::ledare::ElectromigrationReport {
+            error: "the simulation pool failed".into(),
+            ..Default::default()
+        },
+        "source",
+        false,
+        &crate::inputs::Listed::default(),
+        &crate::arguments::Block::default(),
+    )
+    .expect("failing electromigration line");
+    assert!(
+        em_fail
+            .sentences
+            .iter()
+            .any(|s| matches!(s.of, Some(Says::Failure(_)))),
+        "fixture must carry a Says::Failure sentence"
+    );
+
     let base = || {
-        let mut tbl = table_of(&[Slot::line(crate::lines::layout_line())]);
+        let mut tbl = table_of(&[Slot::line(tap.clone()), Slot::line(em_fail.clone())]);
         tbl.processes[0].unimplemented = vec![UnimplementedEntry {
             key: "aging".into(),
             check: "Aging".into(),
@@ -1003,10 +1031,18 @@ fn consistent_validates_unimplemented_entries() {
             .any(|p| p.contains("empty reason"))
     );
 
-    let mut row_collision = base();
-    row_collision.processes[0].unimplemented[0].key = "layout".into();
+    let mut normal_collision = base();
+    normal_collision.processes[0].unimplemented[0].key = "tap_distance".into();
     assert!(
-        consistent(&row_collision)
+        consistent(&normal_collision)
+            .iter()
+            .any(|p| p.contains("must not appear as a row among findings"))
+    );
+
+    let mut failing_collision = base();
+    failing_collision.processes[0].unimplemented[0].key = "electromigration".into();
+    assert!(
+        consistent(&failing_collision)
             .iter()
             .any(|p| p.contains("must not appear as a row among findings"))
     );

@@ -136,7 +136,9 @@ Each `ledare_check` target states one metadata entry in the PDK's list:
 - **Key and title.** `key` defaults to the target's name (`name`). Keys must
   match `[a-z][a-z0-9_]*` (valid as `--test_filter` patterns and Bazel output
   groups) and must not collide with Ledare's reserved keys (`symmetry`, `drops`,
-  `matching`, `postlayout`, `lvs`, `extraction`, `Layout.finish`, `spec`,
+  `matching`, `matching_guidance`, `postlayout`, `lvs`, `extraction`, `layout`,
+  `Layout.finish`, `fill_removed`, `fill_mirrored`, `gaps_alike`, `g13`,
+  `g13_end_cap`, `g13_enclosure`, `g13_space`, `rows_diff`, `rows_poly`, `spec`,
   `signoff`, `default`, `pdk_names`, `gate_artifacts`, `guidelines`,
   `transient_figures`), begin with `_` or `estimates_`, or end with
   `_estimates`. `title` is the single-line human-readable name for the check.

@@ -264,3 +264,36 @@ fn unimplemented_entries_render_in_closed_details_at_bottom() {
         "unimplemented entry must not appear as a table row:\n{with_details}"
     );
 }
+
+/// HTML tags in an unimplemented entry's title or reason (such as a literal
+/// `</details>`) are escaped so they cannot close the disclosure block early.
+#[test]
+fn unimplemented_disclosure_escapes_html_in_titles_and_reasons() {
+    use signoff_table_rust_proto::ledare::signoff::table::UnimplementedEntry;
+
+    let mut tbl = table(vec![part(
+        Basis::RULE,
+        "1 OK",
+        vec![line("LVS", Basis::RULE, Rating::OK, "", "Match", "netgen")],
+    )]);
+    tbl.processes[0].unimplemented = vec![UnimplementedEntry {
+        key: "custom_check".to_string(),
+        check: "Title & <details>".to_string(),
+        reason: "A </details> tag & <script>alert(1)</script> stay literal".to_string(),
+        ..Default::default()
+    }];
+    let rendered = render(&tbl).expect("rendered");
+    assert!(
+        rendered.contains(
+            "- **Title &amp; &lt;details&gt;**: A &lt;/details&gt; tag &amp; \
+             &lt;script&gt;alert(1)&lt;/script&gt; stay literal\n"
+        ),
+        "unexpected rendered disclosure:\n{rendered}"
+    );
+    assert_eq!(
+        rendered.matches("</details>").count(),
+        1,
+        "raw </details> must appear only once at the end:\n{rendered}"
+    );
+    assert!(rendered.ends_with("\n</details>\n"), "{rendered}");
+}

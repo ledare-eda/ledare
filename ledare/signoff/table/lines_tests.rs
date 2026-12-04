@@ -1354,3 +1354,95 @@ fn accepted_voltage_guideline_shortfall_is_consistent() {
     wrong_rule.rating = Rating::NOT_FOLLOWED.into();
     assert!(!crate::voltages::inconsistent(&wrong_rule).is_empty());
 }
+
+/// Decision 27 is absolute: a check the PDK lists as unimplemented gets no row
+/// among findings even when legacy report wiring supplies a failing voltage or
+/// pool report or the block lists an exception for it.
+#[test]
+fn unimplemented_entries_never_emit_findings_rows_even_with_failing_reports_or_exceptions() {
+    use electromigration_report_rust_proto::ledare::ElectromigrationReport;
+    use list_rust_proto::ledare::UnimplementedCheck;
+    use listing::{Dict, Entry};
+    use signoff_table_rust_proto::ledare::signoff::table::SignoffTable;
+    use voltages_report_rust_proto::ledare::VoltagesReport;
+
+    let mut on = inputs("SKY130A_ANSWERS", "SKY130A_LIST");
+    for entry in &mut on.list.checks {
+        if entry.key == "voltages" {
+            entry.kind = Some(CheckKind::Unimplemented(Box::new(UnimplementedCheck {
+                reason: "No voltage limits published on this downstream PDK".into(),
+                ..Default::default()
+            })));
+        } else if entry.key == "electromigration" {
+            entry.kind = Some(CheckKind::Unimplemented(Box::new(UnimplementedCheck {
+                reason: "No electromigration limits published on this downstream PDK".into(),
+                ..Default::default()
+            })));
+        }
+    }
+    // Supply failing legacy reports for both unimplemented checks and an
+    // exception entry for an unimplemented catalogue hazard (`aging`).
+    on.reports.voltages = Some(VoltagesReport {
+        error: "the simulation pool failed".into(),
+        ..Default::default()
+    });
+    on.reports.electromigration = Some(ElectromigrationReport {
+        error: "the simulation pool failed".into(),
+        ..Default::default()
+    });
+    let mut aging_entries = Dict::new();
+    aging_entries.set(
+        "M1",
+        Entry {
+            why: "legacy exception".into(),
+            at_most: None,
+        },
+    );
+    on.listed.listed_entries.set("aging", aging_entries);
+
+    let with_layout = block(true, true);
+    let found = slots(&with_layout, &on).expect("slots");
+    for key in ["voltages", "electromigration", "aging"] {
+        assert!(
+            found
+                .iter()
+                .filter(|s| s.key == key)
+                .all(|s| s.listed().is_none()),
+            "unimplemented `{key}` must never produce a findings row"
+        );
+    }
+
+    let unimpl = unimplemented_entries(&with_layout, &on).expect("unimplemented");
+    for key in ["voltages", "electromigration", "aging"] {
+        assert!(
+            unimpl.iter().any(|e| e.key == key),
+            "expected `{key}` in unimplemented_entries"
+        );
+    }
+
+    let processes = vec![crate::table::process_table_with_unimplemented(
+        "sky130A", &found, unimpl,
+    )];
+    let table = SignoffTable {
+        target: "//blocks/toy:toy_signoff_table".to_string(),
+        block: "//blocks/toy:toy".to_string(),
+        introduction: crate::render::introduction(&processes),
+        processes,
+        ..Default::default()
+    };
+    assert_eq!(crate::gate::consistent(&table), Vec::<String>::new());
+    let md = crate::render::render(&table).expect("render");
+    assert!(!md.contains("| Voltages"), "{md}");
+    assert!(!md.contains("| Electromigration"), "{md}");
+    assert!(!md.contains("| Aging"), "{md}");
+    assert!(
+        md.contains("- **Voltages**: No voltage limits published on this downstream PDK\n"),
+        "{md}"
+    );
+    assert!(
+        md.contains(
+            "- **Electromigration**: No electromigration limits published on this downstream PDK\n"
+        ),
+        "{md}"
+    );
+}

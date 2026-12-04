@@ -48,12 +48,12 @@ use crate::fill::{fill_mirrored_line, fill_removed_line};
 use crate::heading::marked;
 use crate::high_voltage_wells::high_voltage_wells_line;
 use crate::hot_carriers::hot_carriers_line;
-use crate::inputs::{ProcessInputs, Reports};
+use crate::inputs::ProcessInputs;
 use crate::matching::matching_lines_with_list;
 use crate::poly::poly_currents_line;
 use crate::relaxed::{G13, ROWS, g13_line, gaps_alike_line, rows_line};
 use crate::resistor_currents::resistor_currents_line;
-use crate::signoff::{signoff_line, unanswered_line};
+use crate::signoff::signoff_line;
 use crate::spec::spec_line;
 use crate::spec_held::spec_held_lines;
 use crate::symmetry::symmetry_lines;
@@ -122,21 +122,6 @@ impl Slot {
             Composed::Listed(line) => Some(line.as_ref()),
             Composed::Unlisted => None,
         }
-    }
-}
-
-/// Whether `reports` carries a pool check report for `hazard`.
-fn has_own_report(hazard: &str, reports: &Reports) -> bool {
-    match hazard {
-        "electromigration" => reports.electromigration.is_some(),
-        "resistor_currents" => reports.resistor_currents.is_some(),
-        "preferred_resistor_currents" => reports.preferred_resistor_currents.is_some(),
-        "high_voltage_wells" => reports.high_voltage_wells.is_some(),
-        "poly_currents" => reports.poly_currents.is_some(),
-        "narrow_poly" => reports.narrow_poly.is_some(),
-        "hot_carriers" => reports.hot_carriers.is_some(),
-        "diode_bias" => reports.diode_bias.is_some(),
-        _ => false,
     }
 }
 
@@ -537,33 +522,32 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
         let answer = answers_by_key.get(hazard).and_then(|a| a.as_ref());
         let mut line = match &entry.kind {
             Some(CheckKind::SpecHeld(_)) => continue,
-            Some(CheckKind::Unimplemented(unimpl)) => {
-                if !answers_by_key.contains_key(hazard) {
-                    // No unimplemented entry ever renders as a row among
-                    // findings; it is carried in `ProcessTable.unimplemented`
-                    // for the folded bottom section.
+            Some(CheckKind::Unimplemented(_)) => {
+                // Decision 27 of proposals/pdk_packages.md: a key the PDK
+                // lists as unimplemented gets no row among findings, whatever
+                // reports or exceptions exist; it is carried only in
+                // `ProcessTable.unimplemented` for the closed bottom section.
+                if !block.layout && entry.reads_layout {
                     continue;
                 }
-                if hazard == "voltages" && block.layout && reports.voltages.is_some() {
-                    let report = need(&reports.voltages, "voltages")?;
-                    let circuit = reports.circuit.as_ref();
-                    for line in voltages_lines(report, block, &inputs.listed, circuit)? {
-                        let kept = line.result.starts_with("Fails: ");
-                        let rating = if kept { line.rating } else { UNLISTED.into() };
-                        let mut line = titled_voltage_line(Line { rating, ..line }, &entry.title);
-                        if is_guideline {
-                            line = as_guideline(hazard, &inputs.answers, line)?;
-                        }
-                        found.push(Slot::line(line));
-                    }
-                    continue;
-                }
-                let mine = if block.layout && has_own_report(hazard, reports) {
-                    own(hazard, block, inputs)?
+                let check = if entry.title.is_empty() {
+                    title(hazard)?
                 } else {
-                    None
+                    entry.title.clone()
                 };
-                unanswered_line(hazard, &unimpl.reason, mine, &inputs.listed, &inputs.pdk)?
+                let basis = if is_guideline {
+                    Basis::GUIDELINE
+                } else {
+                    Basis::RULE
+                };
+                found.push(Slot {
+                    family: Family::UNANSWERED,
+                    key: entry.key.clone(),
+                    basis,
+                    check,
+                    composed: Composed::Unlisted,
+                });
+                continue;
             }
             Some(CheckKind::Tool(_)) if !block.layout => continue,
             Some(CheckKind::Tool(tool)) => {

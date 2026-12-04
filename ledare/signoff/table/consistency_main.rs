@@ -18,15 +18,18 @@
 //! processes, parts, lines and items it held, and fails on any problem,
 //! writing the table to the test's undeclared outputs.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::{Command, ExitCode};
 
 use buffa::Message;
-use signoff_table::arguments::read_command;
+use list_rust_proto::ledare::{PdkList, check_entry::Kind as CheckKind};
+use signoff_table::arguments::{Block, read_command};
 use signoff_table::gate::consistent;
-use signoff_table::inputs::runfiles;
+use signoff_table::inputs::{Find, runfiles};
 use signoff_table::render::render;
 use signoff_table::table::compose;
+use signoff_table::words::title;
 use signoff_table_rust_proto::ledare::signoff::table::{Basis, SignoffTable};
 
 #[cfg(test)]
@@ -66,6 +69,126 @@ fn populated(table: &SignoffTable) -> Vec<String> {
         }
     }
     found
+}
+
+/// Checks each process's emitted `ProcessTable.unimplemented` entries against
+/// the applicable unimplemented entries declared on that process's `PdkList`
+/// (independently of `compose()`, so a composer bug that drops or alters an
+/// unimplemented entry cannot slip past both the binary and the consistency
+/// test).
+fn unimplemented_match(
+    table: &SignoffTable,
+    lists: &[(&str, &PdkList)],
+    has_layout: bool,
+) -> Vec<String> {
+    let lists_by_pdk: HashMap<&str, &PdkList> = lists.iter().copied().collect();
+    let mut found = Vec::new();
+    for process in &table.processes {
+        let Some(list) = lists_by_pdk.get(process.pdk.as_str()) else {
+            found.push(format!("{}: no PDK list provided", process.pdk));
+            continue;
+        };
+        let mut expected: Vec<(String, String, String)> = Vec::new();
+        for entry in &list.checks {
+            let Some(CheckKind::Unimplemented(unimpl)) = &entry.kind else {
+                continue;
+            };
+            if !has_layout && entry.reads_layout {
+                continue;
+            }
+            let check = if entry.title.is_empty() {
+                match title(&entry.key) {
+                    Ok(t) => t,
+                    Err(why) => {
+                        found.push(format!("{} {}: {why}", process.pdk, entry.key));
+                        continue;
+                    }
+                }
+            } else {
+                entry.title.clone()
+            };
+            expected.push((entry.key.clone(), check, unimpl.reason.clone()));
+        }
+        let actual_by_key: HashMap<&str, (&str, &str)> = process
+            .unimplemented
+            .iter()
+            .map(|e| (e.key.as_str(), (e.check.as_str(), e.reason.as_str())))
+            .collect();
+        let expected_by_key: HashMap<&str, (&str, &str)> = expected
+            .iter()
+            .map(|(k, c, r)| (k.as_str(), (c.as_str(), r.as_str())))
+            .collect();
+
+        let mut set_mismatch = false;
+        for (key, check, reason) in &expected {
+            match actual_by_key.get(key.as_str()) {
+                None => {
+                    set_mismatch = true;
+                    found.push(format!(
+                        "{}: missing unimplemented entry {key:?}",
+                        process.pdk
+                    ));
+                }
+                Some((actual_check, actual_reason)) => {
+                    if *actual_check != check.as_str() {
+                        found.push(format!(
+                            "{} {key}: unimplemented title {actual_check:?} does not match PDK list {check:?}",
+                            process.pdk
+                        ));
+                    }
+                    if *actual_reason != reason.as_str() {
+                        found.push(format!(
+                            "{} {key}: unimplemented reason {actual_reason:?} does not match PDK list {reason:?}",
+                            process.pdk
+                        ));
+                    }
+                }
+            }
+        }
+        for entry in &process.unimplemented {
+            if !expected_by_key.contains_key(entry.key.as_str()) {
+                set_mismatch = true;
+                found.push(format!(
+                    "{}: unexpected unimplemented entry {:?}",
+                    process.pdk, entry.key
+                ));
+            }
+        }
+        if !set_mismatch {
+            let actual_order: Vec<&str> = process
+                .unimplemented
+                .iter()
+                .map(|e| e.key.as_str())
+                .collect();
+            let expected_order: Vec<&str> = expected.iter().map(|(k, _, _)| k.as_str()).collect();
+            if actual_order != expected_order {
+                found.push(format!(
+                    "{}: unimplemented entries out of PDK list order",
+                    process.pdk
+                ));
+            }
+        }
+    }
+    found
+}
+
+/// Decodes each process's `PdkList` directly from `block`'s `--list` arguments
+/// without going through `compose()`.
+fn read_pdk_lists(block: &Block, find: &Find<'_>) -> Result<Vec<(String, PdkList)>, String> {
+    let mut lists = Vec::with_capacity(block.processes.len());
+    for process in &block.processes {
+        let path_str = block
+            .list(&process.pdk)
+            .ok_or_else(|| format!("{}: no --list argument", process.pdk))?;
+        let path = find(path_str)
+            .ok_or_else(|| format!("{}: {path_str} isn't in the runfiles", process.pdk))?;
+        let bytes = std::fs::read(&path)
+            .map_err(|why| format!("{}: cannot read {}: {why}", process.pdk, path.display()))?;
+        let list = PdkList::decode_from_slice(&bytes)
+            .map_err(|why| format!("{}: PDK list doesn't decode: {why}", process.pdk))?;
+        lists.push((process.pdk.clone(), list));
+    }
+    Ok(lists)
 }
 
 /// What the binary printed, or why it didn't.
@@ -137,7 +260,17 @@ fn test() -> Result<(), Vec<String>> {
         },
         Err(why) => problems.push(format!("the binary wrote no data: {why}")),
     }
+    let pdk_lists = read_pdk_lists(&block, &find).map_err(|why| vec![why])?;
+    let pdk_list_refs: Vec<(&str, &PdkList)> = pdk_lists
+        .iter()
+        .map(|(pdk, list)| (pdk.as_str(), list))
+        .collect();
     problems.extend(populated(&composed.table));
+    problems.extend(unimplemented_match(
+        &composed.table,
+        &pdk_list_refs,
+        block.layout,
+    ));
     problems.extend(consistent(&composed.table));
     let parts = composed.table.processes.iter().flat_map(|p| &p.parts);
     let lines: Vec<_> = parts.clone().flat_map(|part| &part.lines).collect();

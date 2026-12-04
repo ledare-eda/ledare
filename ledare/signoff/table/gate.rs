@@ -1138,12 +1138,7 @@ pub fn consistent(table: &SignoffTable) -> Vec<String> {
             }
             for line in &part.lines {
                 let at = format!("{} {}", process.pdk, line.check);
-                if unimpl_keys.contains(line.key.as_str())
-                    && !line
-                        .sentences
-                        .iter()
-                        .any(|s| matches!(s.of, Some(Says::Failure(_))))
-                {
+                if unimpl_keys.contains(line.key.as_str()) {
                     found.push(format!(
                         "{at}: unimplemented entry {:?} must not appear as a row among findings",
                         line.key
