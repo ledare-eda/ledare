@@ -1,15 +1,16 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: Apache-2.0
 
-"""Repo-only measurement harness for the v3 klu_refine study.
+"""Repo-only measurement harness for the v4 klu_refine study.
 
 Reproduces the repository-contained measurements without touching any private
 downstream decks:
   - known: linear floating chains, floating resistor meshes, review
-    counterexamples (`switch`, `csw`, `switchdiode`, `newwrong`,
-    `wrong_answer`, `newsingular`, `overflow`, `retry`, `diode`, `cancel`,
-    `order`), and the 14-point two-PMOS grid against an independent stock
-    forced-source bisection reference.
+    counterexamples (`mixed`, `mixed_with_1ohm`, `switch`, `csw`,
+    `switchdiode`, `newwrong`, `wrong_answer`, `newsingular`, `overflow`,
+    `dd`, `exact`, `alias`, `diode`, `cancel`, `order`), and the 14-point
+    two-PMOS grid against an independent stock forced-source bisection
+    reference.
   - repo:  all post-layout and sign-off (`electromigration`, `hot_carriers`,
     `symmetry`) SessionRequest `.binpb` files named by built merged
     `stage_<n>.binpb` plans under `bazel-bin/blocks/` (including mismatch by
@@ -1261,7 +1262,10 @@ def _run_cost(
                     "solves": sum(int(r.get("solves", "0")) for r in recs),
                     "skipped": sum(int(r.get("skipped", "0")) for r in recs),
                     "gmres_steps": sum(int(r.get("gmres_steps", "0")) for r in recs),
-                    "retries": sum(int(r.get("retries", "0")) for r in recs),
+                    "inplace": sum(int(r.get("inplace", "0")) for r in recs),
+                    "fb_inv": sum(int(r.get("fb_inv", "0")) for r in recs),
+                    "fb_sing": sum(int(r.get("fb_sing", "0")) for r in recs),
+                    "fb_nonfin": sum(int(r.get("fb_nonfin", "0")) for r in recs),
                     "kcl_rejects": sum(int(r.get("kcl_rejects", "0")) for r in recs),
                     "kcl_nonfinite": sum(
                         int(r.get("kcl_nonfinite", "0")) for r in recs
@@ -1300,7 +1304,7 @@ def _run_cost(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ngspice", default=None, help="Override v3 ngspice binary")
+    parser.add_argument("--ngspice", default=None, help="Override v4 ngspice binary")
     parser.add_argument(
         "--baseline",
         default=None,
