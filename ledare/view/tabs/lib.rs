@@ -6,8 +6,7 @@
 //! one level above the segmented controls and pill tabs inside individual
 //! views.
 //!
-//! Standalone pages supply Alpine once via
-//! [`view_common::html::page_with_alpine`]; with `--fragment`, only the
+//! Standalone pages supply Alpine once via [`html::page`]. With `--fragment`, only the
 //! self-contained Declarative Shadow DOM fragment is emitted so tab views can
 //! themselves be embedded in another host.
 

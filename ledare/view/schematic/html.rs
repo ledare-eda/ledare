@@ -117,7 +117,7 @@ pub fn fragment(
         svg,
         view_box,
     };
-    fragment_with_levels(&root, &[], heading, id, height)
+    fragment_with_levels(&root, &[], heading, id, height, false)
 }
 
 /// The Declarative Shadow DOM fragment of `root` and its distinct drawn
@@ -126,6 +126,7 @@ pub fn fragment(
 ///
 /// When `children` is empty, emits a single-level fragment, with no
 /// breadcrumb or hierarchy wrappers.
+/// `fixed_height` records an explicit height that a tabbed page should honor.
 #[must_use]
 pub fn fragment_with_levels(
     root: &Level<'_>,
@@ -133,6 +134,7 @@ pub fn fragment_with_levels(
     heading: &Heading,
     id: &str,
     height: u32,
+    fixed_height: bool,
 ) -> String {
     let script = format!("{}\n", SCRIPT.trim_end());
     let has_hierarchy = !children.is_empty();
@@ -186,15 +188,18 @@ pub fn fragment_with_levels(
             }
         }
     };
-    view_common::html::shadow_fragment(
+    view_common::html::shadow_fragment_hosted_with_light(
         id,
         "schematic-view",
         &root.probe_group,
-        height,
+        &format!("display:block;height:{height}px"),
+        Some("-1"),
+        fixed_height,
         CSS,
         shadow_body,
         &json_with_levels(root, children, heading),
-        &script,
+        None,
+        Some(&script),
     )
 }
 

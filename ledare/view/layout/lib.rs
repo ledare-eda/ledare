@@ -406,7 +406,13 @@ pub fn render_all(
     } else {
         String::new()
     };
-    let frag = html::fragment(&data_json, &id, &probe_group, height);
+    let frag = html::fragment(
+        &data_json,
+        &id,
+        &probe_group,
+        height,
+        options.height.is_some(),
+    );
     let html_out = if fragment {
         frag
     } else {

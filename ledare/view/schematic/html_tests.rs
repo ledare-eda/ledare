@@ -196,7 +196,7 @@ fn viewport_sizing_is_scoped_to_the_default_browser_page() {
         ..default
     };
     let page = crate::render(&inputs, false, &fixed).unwrap();
-    assert!(page.contains(r#"style="display:block;height:300px""#));
+    assert!(page.contains(r#"style="display:block;height:300px" data-fixed-height="1""#));
     assert!(!page.contains("#t3-theme"));
 }
 
@@ -447,7 +447,8 @@ fn hierarchical_fragment_embeds_levels_with_unique_marks_and_parent_net_rows() {
         svg: r#"<svg class="schematic" viewBox="0 0 400 200"></svg>"#,
         view_box: [0.0, 0.0, 400.0, 200.0],
     };
-    let html = super::fragment_with_levels(&root_level, &[child_level], &heading, "hv-1", 480);
+    let html =
+        super::fragment_with_levels(&root_level, &[child_level], &heading, "hv-1", 480, false);
     assert!(html.contains(r#"<nav class="crumbs" aria-label="Hierarchy" hidden>"#));
     assert!(html.contains(r#"button class="open-btn" type="button" data-open="X1""#));
     assert!(!html.contains(r#"data-open="XS""#));

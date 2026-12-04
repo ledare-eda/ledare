@@ -43,6 +43,7 @@
   display: flex;
   flex-direction: column;
   width: 100%;
+  height: 100%;
   min-width: 0;
   color: inherit;
   font-family: var(--tv-sans);
@@ -161,12 +162,15 @@
 /* Clear spatial separation (12px) between the page-level tab bar and the
  * active fragment's own inner toolbar (whose internal gaps are 5-8px). */
 .tab-stage {
+  flex: 1 1 auto;
+  min-height: 0;
   padding-top: 12px;
   min-width: 0;
 }
 
 .tab-panel {
   display: block;
+  height: 100%;
   min-width: 0;
 }
 
@@ -182,6 +186,7 @@
 
 ::slotted(.tab-pane) {
   display: block;
+  height: 100%;
   min-width: 0;
 }
 

@@ -4107,6 +4107,15 @@ inspector, and compact sidebar strip leave under 300 px for the canvas, whereas
 640 px matches the inline layout view while keeping `name_<pdk>_gds_view` at 480
 px so verification views stay compact and cached).
 
+**A standalone tabbed page gives the active schematic or layout drawing the
+viewport space below its tab bar.** The page stylesheet sizes a panel containing
+a single drawing whose height can adapt. An explicit `--height` marks the
+drawing as fixed. In T3 Code, the sizing rule is disabled by the same theme
+marker as for the standalone drawing pages. *Rejected:* applying viewport sizing
+in the tab fragment, where it could take over a page embedding the tabs, or
+fixing the viewport for every tab, where it would move report scrolling away
+from the document.
+
 ## Golden tests
 
 **A golden writer emits the SPDX notice supplied by its Bazel declaration.** The

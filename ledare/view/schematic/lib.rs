@@ -1041,7 +1041,14 @@ pub fn render(
             view_box: child.drawing.view_box,
         })
         .collect();
-    let view = html::fragment_with_levels(&root_level, &child_levels, &inputs.heading, &id, height);
+    let view = html::fragment_with_levels(
+        &root_level,
+        &child_levels,
+        &inputs.heading,
+        &id,
+        height,
+        options.height.is_some(),
+    );
     if fragment {
         return Ok(view);
     }

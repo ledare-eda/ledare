@@ -345,7 +345,13 @@ pub fn page(title: &str, fragment: &str) -> String {
 /// the fragment.
 #[must_use]
 pub fn page_with_alpine(title: &str, fragment: &str) -> String {
-    page_inner(title, fragment, true, "")
+    page_with_alpine_and_style(title, fragment, "")
+}
+
+/// Wraps a fragment and Alpine in a page with trusted document-level CSS.
+#[must_use]
+pub fn page_with_alpine_and_style(title: &str, fragment: &str, style: &str) -> String {
+    page_inner(title, fragment, true, style)
 }
 
 /// A page with one interactive viewer. When `fill_viewport` is set, the viewer
@@ -365,7 +371,7 @@ pub fn viewer_page(title: &str, fragment: &str, fill_viewport: bool) -> String {
     } else {
         ""
     };
-    page_inner(title, fragment, true, style)
+    page_with_alpine_and_style(title, fragment, style)
 }
 
 /// Escapes HTML text/RCDATA content (including `<title>`), replacing literal

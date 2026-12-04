@@ -1318,9 +1318,11 @@ blocks and their variants; omitted cleanly for `.schi.star` scripts),
 **Verification** (when the block has a spec), and **Signoff** — under one
 top-level tab bar (`@ledare//ledare/view/tabs:tab_view`), with Alpine supplied
 once and matching `data-probe-group` across every tab (including Parameters &
-Requirements' device chips and Signoff's embedded Mask layout). To compose a
-custom subset of fragments manually, invoke `@ledare//ledare/view/tabs:tab_view`
-directly:
+Requirements' device chips and Signoff's embedded Mask layout). In a standalone
+browser, the Schematic and Layout tabs fill the space below the tab bar. An
+explicit `--height` on a drawing fragment still sets a fixed height. Inline T3
+Code views use the fragments' configured heights. To compose a custom subset of
+fragments manually, invoke `@ledare//ledare/view/tabs:tab_view` directly:
 
 ```sh
 bazel build --output_groups=fragment \

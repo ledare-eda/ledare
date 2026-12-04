@@ -38,7 +38,7 @@ fn layout_viewport_sizing_is_scoped_to_the_default_browser_page() {
     assert!(body.contains(&fragment));
 
     let fixed = render(false, Some(480));
-    assert!(fixed.contains(r#"style="display:block;height:480px""#));
+    assert!(fixed.contains(r#"style="display:block;height:480px" data-fixed-height="1""#));
     assert!(!fixed.contains("#t3-theme"));
 }
 
@@ -72,7 +72,7 @@ fn fragment_encapsulates_css_in_declarative_shadow_dom() {
     // Fragment uses Declarative Shadow DOM with inline height and probe group on the host,
     // omitting `tabindex` on the host so sequential Tab reaches into its shadow tree.
     assert!(frag.starts_with(
-        r#"<div id="rv-test-one" class="ledare-view layout-view" style="display:block;height:520px" data-probe-group="tiny&lt;/script&gt;@demo"><template shadowrootmode="open"><style>"#
+        r#"<div id="rv-test-one" class="ledare-view layout-view" style="display:block;height:520px" data-fixed-height="1" data-probe-group="tiny&lt;/script&gt;@demo"><template shadowrootmode="open"><style>"#
     ));
     assert!(frag.contains(r#"</style><div class="shell">"#));
     let tpl_end = frag.rfind("</template>").expect("closing shadow template");
@@ -480,7 +480,7 @@ fn mask_fragment_isolation_page_skeleton_default_ids_and_invalid_lyp() {
     .expect("mask fragment renders");
     assert!(
         frag.starts_with(
-            "<div id=\"view-a\" class=\"ledare-view layout-view\" style=\"display:block;height:600px\"><template shadowrootmode=\"open\"><style>"
+            r#"<div id="view-a" class="ledare-view layout-view" style="display:block;height:600px" data-fixed-height="1"><template shadowrootmode="open"><style>"#
         ),
         "{frag}"
     );
