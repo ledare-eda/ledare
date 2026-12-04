@@ -358,7 +358,7 @@ class IdealCircuitTest(unittest.TestCase):
         disabled (`optran 1 1 1 0 0 0`), so both a one-node capacitor-only
         circuit (exercising KLU's 1x1 singleton refactor check and NIconvTest's
         non-finite guard) and a two-node capacitor-only island fail `Op`,
-        `Tran` and `Dc` and report the singular-matrix warning."""
+        `Tran` and `Dc` with ngspice's operating-point error."""
         singleton = Netlist(kind=circuit_pb2.Module.TESTBENCH)
         singleton.add("I1", parts.isource(1e-3), p=GROUND, n="n")
         singleton.add("C1", parts.capacitor(_C), a="n", b=GROUND)
@@ -372,8 +372,10 @@ class IdealCircuitTest(unittest.TestCase):
                     _run(singleton_bench, analysis)
                 message = str(raised.exception)
                 self.assertIn(
-                    "singular matrix warnings printed during session: n", message
+                    "The operating point could not be simulated successfully.",
+                    message,
                 )
+                self.assertIn("Warning: singular matrix:  check node n", message)
                 self.assertNotIn("Transient op started", message)
 
         netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
@@ -394,8 +396,10 @@ class IdealCircuitTest(unittest.TestCase):
                     _run(bench, analysis)
                 message = str(raised.exception)
                 self.assertIn(
-                    "singular matrix warnings printed during session: n2", message
+                    "The operating point could not be simulated successfully.",
+                    message,
                 )
+                self.assertIn("Warning: singular matrix:  check node n2", message)
                 self.assertNotIn("Transient op started", message)
 
     def test_dangling_current_source_fails_in_either_card_order(self) -> None:

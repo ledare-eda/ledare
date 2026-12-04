@@ -1,42 +1,33 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: Apache-2.0
 
-"""Regression tests for op_shunt_and_ncdump.patch and
-klu_refactor_singleton.patch, each failing without its fix:
+"""Regression tests for op_soundness.patch and klu_refactor_singleton.patch,
+each failing without its fix:
 
 1. A 1e11 ohm divider reads 0.5 V in a plain `op` after a source-stepped `op`
    (without the patch, the leaked 1e-12 S diagonal shunt pulls it to 0.47619 V).
 2. The same divider reads 0.5 V throughout a `tran` whose own initial operating
    point ran source stepping (the within-job case).
-3. A `dc` sweep with a non-converging point prints the `Last Node Voltages`
-   table with the offending node marked `*`, both under `ngbehavior=hsa` and
-   default compatibility.
-4. A one-node capacitor-only circuit under `.options klu` fails with a singular
+3. A one-node capacitor-only circuit under `.options klu` fails with a singular
    matrix instead of returning `sim_status = 0` and `v(n) = inf`.
-5. `NIconvTest` rejects a non-finite (`inf`) solution entry instead of accepting
-   it as converged, and the direct-solve node table stars the non-finite node.
-6. Transient operating-point fallback (`OPtran`) is disabled completely in this
+4. `NIconvTest` rejects a non-finite (`inf`) solution entry instead of accepting
+   it as converged.
+5. Transient operating-point fallback (`OPtran`) is disabled completely in this
    build: no `optran` command gives stock stepping defaults (direct solve on,
    gmin stepping = 1, source stepping = 1) with no startup noise; any non-zero
    step size produces a clear `Error:` without running `OPtran` or mutating
    stepping settings; `optran 1 1 1 0 0 0` stays valid; `.control` stepping
    settings do not leak into unrelated circuits or reloads; and `.spiceinit`
    stepping settings (step size 0) still apply on load and reload.
-7. `Direct Solve Node Voltages` is printed only when the first direct `NIiter`
-   reaches its iteration limit (`E_ITERLIM`), starring `direct_bad` separately
-   from `Last Node Voltages` (`src_bad`); it is omitted under `noopiter`, on
-   clean stepping recovery, and when direct `NIiter` fails on load or
-   factorisation (e.g. a healthy 1 mA / 1 kOhm leg beside a singular capacitor
-   leg under KLU, so the stamped right-hand side is never shown as a voltage).
-8. `.options gshunt=0.001` keeps stock first-direct-solve behavior (a 1 mA
+6. `.options gshunt=0.001` keeps stock first-direct-solve behavior (a 1 mA
    source into 1 kOhm reads 1 V on the first direct `op`).
-9. Every non-ground circuit equation (voltage or current, netlist-named or
+7. Every non-ground circuit equation (voltage or current, netlist-named or
    device-internal, regardless of `#` or `#branch` in its name) with no matrix
    entry in its row or in its column fails under both SPARSE and KLU in either
    card order, naming the node; every no-DC circuit in the parity battery fails
-   under both solvers; re-setup after `altermod`, `mc_source`, and sourcing a
-   second circuit enforces the check cleanly; and healthy circuits with
-   device-internal nodes and pure-digital XSPICE circuits still simulate.
+   under both solvers; re-setup after `altermod`, `alter`, `mc_source`, and
+   sourcing a second circuit enforces the check cleanly; and healthy circuits
+   with device-internal nodes and pure-digital XSPICE circuits still simulate.
 """
 
 from __future__ import annotations
@@ -80,19 +71,6 @@ optran 0 0 1 0 0 0
 tran 1n 5n
 let last_idx = length(v(m)) - 1
 print v(m)[0] v(m)[last_idx] > ./tran.txt
-.endc
-.end
-"""
-
-_FAILING_DC_DECK = """* failing dc sweep point prints Last Node Voltages
-.options klu
-V1 a 0 1
-R1 a 0 1k
-B1 bad_node 0 V = (v(a) > 0.4) ? ((v(bad_node) > 0) ? -1 : 1) : 0
-R2 bad_node 0 1k
-.control
-optran 1 1 1 0 0 0
-dc V1 0 1 0.5
 .endc
 .end
 """
@@ -212,46 +190,6 @@ echo first=$sim_status > ./first.txt
 mc_source
 op
 echo second=$sim_status > ./second.txt
-.endc
-.end
-"""
-
-_DIRECT_VS_LAST_DECK = """* direct solve stars direct_bad, source stepping stars src_bad
-{solver}
-V1 sup 0 1
-R1 sup 0 1k
-B1 direct_bad 0 V = (v(sup) > 0.5) ? ((v(direct_bad) > 0) ? -1 : 1) : 0
-R2 direct_bad 0 1k
-B2 src_bad 0 V = (v(sup) > 0.0005 && v(sup) < 0.5) ? ((v(src_bad) > 0) ? -1 : 1) : 0
-R3 src_bad 0 1k
-.control
-{optran_line}
-op
-echo status=$sim_status > ./status.txt
-.endc
-.end
-"""
-
-_SINGULAR_BESIDE_HEALTHY_I_LEG_DECK = """* factorisation failure must not dump stamped RHS as Direct Solve Node Voltages
-{solver}
-I1 0 ok 1m
-R1 ok 0 1k
-I2 0 n 1m
-C1 n 0 1u
-.control
-optran 1 1 1 0 0 0
-op
-echo status=$sim_status > ./status.txt
-.endc
-.end
-"""
-
-_GMIN_RECOVERY_DECK = """* direct solve hits singular matrix, gmin stepping recovers to 1 V
-B1 s 0 I = v(s) * v(s) - 1
-.control
-set numdgt=12
-op
-print v(s) > ./out.txt
 .endc
 .end
 """
@@ -438,30 +376,7 @@ def _printed_values(text: str) -> dict[str, float]:
     }
 
 
-def _starred_in_table(stdout: str, heading: str) -> list[str]:
-    lines = stdout.splitlines()
-    found: list[str] = []
-    i = 0
-    while i < len(lines):
-        if lines[i].strip() == heading:
-            i += 1
-            while i < len(lines) and lines[i].split() != [
-                "----",
-                "------------",
-                "-------------",
-            ]:
-                i += 1
-            i += 1
-            while i < len(lines) and lines[i].strip():
-                if lines[i].endswith(" *"):
-                    found.append(lines[i].split()[0])
-                i += 1
-        else:
-            i += 1
-    return found
-
-
-class OpShuntAndNcdumpTest(unittest.TestCase):
+class OpSoundnessTest(unittest.TestCase):
     def test_source_stepping_does_not_leak_shunt_to_later_op(self) -> None:
         for solver_name, solver_line in (("sparse", ""), ("klu", ".options klu")):
             with self.subTest(solver=solver_name):
@@ -486,23 +401,6 @@ class OpShuntAndNcdumpTest(unittest.TestCase):
                 self.assertAlmostEqual(values["v(m)[0]"], 0.5, places=10)
                 self.assertAlmostEqual(values["v(m)[last_idx]"], 0.5, places=10)
 
-    def test_failing_dc_sweep_prints_non_converged_node_table(self) -> None:
-        for mode, spiceinit in (("hsa", "set ngbehavior=hsa\n"), ("default", "")):
-            with self.subTest(ngbehavior=mode):
-                ran, _ = _run_ngspice(_FAILING_DC_DECK, spiceinit=spiceinit)
-                self.assertNotEqual(ran.returncode, 0, ran.stdout + ran.stderr)
-                self.assertIn("DC solution failed -", ran.stdout)
-                self.assertIn(
-                    "bad_node",
-                    _starred_in_table(ran.stdout, "Direct Solve Node Voltages"),
-                    ran.stdout,
-                )
-                self.assertIn(
-                    "bad_node",
-                    _starred_in_table(ran.stdout, "Last Node Voltages"),
-                    ran.stdout,
-                )
-
     def test_klu_singleton_capacitor_node_fails(self) -> None:
         ran, outputs = _run_ngspice(_KLU_SINGLETON_DECK)
         self.assertEqual(outputs["status.txt"].strip(), "status=1", ran.stderr)
@@ -521,11 +419,7 @@ class OpShuntAndNcdumpTest(unittest.TestCase):
                     "Error: The operating point could not be simulated successfully.",
                     ran.stderr,
                 )
-                self.assertIn(
-                    "bad_inf",
-                    _starred_in_table(ran.stdout, "Direct Solve Node Voltages"),
-                    ran.stdout,
-                )
+                self.assertIn("bad_inf", ran.stdout)
 
     def test_optran_disabled_and_storage_semantics(self) -> None:
         # With no optran command, the one-node capacitor circuit fails with no
@@ -606,63 +500,6 @@ class OpShuntAndNcdumpTest(unittest.TestCase):
         )
         self.assertEqual(out_si["first.txt"].strip(), "first=1", ran_si.stderr)
         self.assertEqual(out_si["second.txt"].strip(), "second=1", ran_si.stderr)
-
-    def test_direct_solve_table_distinguished_from_last_attempt(self) -> None:
-        for solver_name, solver_line in (("sparse", ""), ("klu", ".options klu")):
-            with self.subTest(solver=solver_name, mode="direct"):
-                ran, outputs = _run_ngspice(
-                    _DIRECT_VS_LAST_DECK.format(
-                        solver=solver_line, optran_line="optran 1 1 1 0 0 0"
-                    )
-                )
-                self.assertEqual(outputs["status.txt"].strip(), "status=1")
-                self.assertEqual(
-                    _starred_in_table(ran.stdout, "Direct Solve Node Voltages"),
-                    ["direct_bad", "b1#branch"],
-                    ran.stdout,
-                )
-                self.assertEqual(
-                    _starred_in_table(ran.stdout, "Last Node Voltages"),
-                    ["src_bad", "b2#branch"],
-                    ran.stdout,
-                )
-            with self.subTest(solver=solver_name, mode="noopiter"):
-                ran, outputs = _run_ngspice(
-                    _DIRECT_VS_LAST_DECK.format(
-                        solver=solver_line, optran_line="optran 0 1 1 0 0 0"
-                    )
-                )
-                self.assertEqual(outputs["status.txt"].strip(), "status=1")
-                self.assertNotIn("Direct Solve Node Voltages", ran.stdout)
-                self.assertEqual(
-                    _starred_in_table(ran.stdout, "Last Node Voltages"),
-                    ["src_bad", "b2#branch"],
-                    ran.stdout,
-                )
-            with self.subTest(solver=solver_name, mode="singular_no_direct_table"):
-                # Factorisation failure before SMPsolve must not snapshot a
-                # stamped RHS (0.001 A on healthy node `ok`) as a node voltage.
-                ran, outputs = _run_ngspice(
-                    _SINGULAR_BESIDE_HEALTHY_I_LEG_DECK.format(solver=solver_line)
-                )
-                self.assertEqual(outputs["status.txt"].strip(), "status=1")
-                self.assertNotIn("Direct Solve Node Voltages", ran.stdout)
-                self.assertNotIn(
-                    "ok",
-                    _starred_in_table(ran.stdout, "Last Node Voltages"),
-                    ran.stdout,
-                )
-                self.assertIn("Warning: singular matrix:  check node n", ran.stderr)
-
-        # No table printed when gmin stepping recovers after a failed direct solve.
-        ran_ok, out_ok = _run_ngspice(_GMIN_RECOVERY_DECK)
-        self.assertEqual(ran_ok.returncode, 0, ran_ok.stdout + ran_ok.stderr)
-        self.assertIn("Warning: singular matrix:  check node s", ran_ok.stderr)
-        self.assertNotIn("Direct Solve Node Voltages", ran_ok.stdout)
-        self.assertNotIn("Last Node Voltages", ran_ok.stdout)
-        self.assertAlmostEqual(
-            _printed_values(out_ok["out.txt"])["v(s)"], 1.0, places=6
-        )
 
     def test_gshunt_option_keeps_first_direct_solve_behavior(self) -> None:
         ran, outputs = _run_ngspice(_GSHUNT_OPTION_DECK)

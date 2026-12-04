@@ -861,15 +861,10 @@ class KernelTest(unittest.TestCase):
           does not fail the session.
         - Under KLU, the one-node capacitor-only circuit fails even when only
           an unrelated finite node is saved.
-        - A healthy 1 mA / 1 kOhm leg beside a singular capacitor leg under KLU
-          does not dump a direct-solve table starring the healthy node.
-        - Failing `op`, `tran`, and `dc` analyses report direct-solve
-          non-converged nodes for the first failed OP when its direct solve hit
-          the iteration limit, last-attempt nodes when it did not, and
-          session-wide singular-matrix warnings; a second failed OP's tables do
-          not override the first failed OP's tables.
-        - An unrelated error after an earlier recovered singular-matrix warning
-          does not attach singular-matrix node diagnostics."""
+        - An entry-less node (including one with `#` in its name) fails with
+          ngspice's setup error.
+        - Failing `op`, `tran`, and `dc` analyses fail the session through
+          ngspice's own error text."""
         # Sound session echoing `Note: Transient op started` to stdout succeeds.
         sound_echo = session_pb2.SessionRequest(
             deck="* sound echo\n"
@@ -885,15 +880,6 @@ class KernelTest(unittest.TestCase):
             outputs=[session_pb2.Output(name="0_0.raw", plot_prefix=_OP)],
         )
         self.assertEqual(self.simulate(sound_echo, None, {}, 60), (0, ""))
-
-        direct_vs_last_body = (
-            "V1 sup 0 1\n"
-            "R1 sup 0 1k\n"
-            "B1 direct_bad 0 V = (v(sup) > 0.5) ? ((v(direct_bad) > 0) ? -1 : 1) : 0\n"
-            "R2 direct_bad 0 1k\n"
-            "B2 src_bad 0 V = (v(sup) > 0.0005 && v(sup) < 0.5) ? ((v(src_bad) > 0) ? -1 : 1) : 0\n"
-            "R3 src_bad 0 1k\n"
-        )
 
         cases: list[
             tuple[
@@ -920,7 +906,7 @@ class KernelTest(unittest.TestCase):
                 ("0_0.raw", _OP),
                 (
                     "The operating point could not be simulated successfully.",
-                    "singular matrix warnings printed during session: n",
+                    "Warning: singular matrix:  check node n",
                 ),
                 ("Transient op started",),
             ),
@@ -1021,18 +1007,17 @@ class KernelTest(unittest.TestCase):
                 ("0_0.raw", _OP),
                 (
                     "The operating point could not be simulated successfully.",
-                    "singular matrix warnings printed during session: n",
+                    "Warning: singular matrix:  check node n",
                 ),
-                ("direct-solve non-converged nodes",),
+                ("Transient op started",),
             ),
             (
-                "klu singular leg beside healthy current-driven leg does not star healthy node",
-                "* singular beside healthy I/R leg\n"
+                "entryless user hash node fails at setup under klu",
+                "* entryless hash node\n"
                 ".options klu\n"
-                "I1 0 ok 1m\n"
+                "V1 ok 0 1\n"
                 "R1 ok 0 1k\n"
-                "I2 0 n 1m\n"
-                "C1 n 0 1u\n"
+                "I1 0 bad#foo 1m\n"
                 ".control\n"
                 "set filetype=binary\n"
                 "optran 1 1 1 0 0 0\n"
@@ -1043,13 +1028,9 @@ class KernelTest(unittest.TestCase):
                 [],
                 ("0_0.raw", _OP),
                 (
-                    "The operating point could not be simulated successfully.",
-                    "singular matrix warnings printed during session: n",
+                    "Error: circuit node bad#foo has no matrix entry in its row or column.",
                 ),
-                (
-                    "direct-solve non-converged nodes",
-                    "last-attempt non-converged nodes",
-                ),
+                ("Transient op started",),
             ),
             (
                 "tran initial op fails",
@@ -1067,9 +1048,9 @@ class KernelTest(unittest.TestCase):
                 ("0_0.raw", "transient"),
                 (
                     "The operating point could not be simulated successfully.",
-                    "singular matrix warnings printed during session: n",
+                    "Warning: singular matrix:  check node n",
                 ),
-                (),
+                ("Transient op started",),
             ),
             (
                 "dc sweep singular point",
@@ -1089,9 +1070,9 @@ class KernelTest(unittest.TestCase):
                 ("0_0.raw", "dc transfer"),
                 (
                     "The operating point could not be simulated successfully.",
-                    "singular matrix warnings printed during session: n",
+                    "Warning: singular matrix:  check node n",
                 ),
-                (),
+                ("Transient op started",),
             ),
             (
                 "dc sweep non-converging point",
@@ -1109,107 +1090,8 @@ class KernelTest(unittest.TestCase):
                 ".end\n",
                 ["set ngbehavior=hsa"],
                 ("0_0.raw", "dc transfer"),
-                (
-                    "The operating point could not be simulated successfully.",
-                    "direct-solve non-converged nodes: bad_node",
-                ),
-                ("last-attempt non-converged nodes",),
-            ),
-            (
-                "direct solve nodes preferred over source-stepping nodes",
-                f"* direct_bad vs src_bad\n{direct_vs_last_body}"
-                ".control\n"
-                "set filetype=binary\n"
-                "optran 1 1 1 0 0 0\n"
-                "op\n"
-                f"write {kernel.OUTPUT}/0_0.raw all\n"
-                ".endc\n"
-                ".end\n",
-                [],
-                ("0_0.raw", _OP),
-                (
-                    "The operating point could not be simulated successfully.",
-                    "direct-solve non-converged nodes: direct_bad, b1#branch",
-                ),
-                ("last-attempt non-converged nodes",),
-            ),
-            (
-                "noopiter falls back to last-attempt label",
-                f"* noopiter last attempt\n{direct_vs_last_body}"
-                ".control\n"
-                "set filetype=binary\n"
-                "optran 0 1 1 0 0 0\n"
-                "op\n"
-                f"write {kernel.OUTPUT}/0_0.raw all\n"
-                ".endc\n"
-                ".end\n",
-                [],
-                ("0_0.raw", _OP),
-                (
-                    "The operating point could not be simulated successfully.",
-                    "last-attempt non-converged nodes: src_bad, b2#branch",
-                ),
-                ("direct-solve non-converged nodes",),
-            ),
-            (
-                "two failed ops: noopiter first then direct reports first failed op",
-                f"* noopiter op then direct op\n{direct_vs_last_body}"
-                ".control\n"
-                "set filetype=binary\n"
-                "optran 0 1 1 0 0 0\n"
-                "op\n"
-                "optran 1 1 1 0 0 0\n"
-                "op\n"
-                f"write {kernel.OUTPUT}/0_0.raw all\n"
-                ".endc\n"
-                ".end\n",
-                [],
-                ("0_0.raw", _OP),
-                (
-                    "The operating point could not be simulated successfully.",
-                    "last-attempt non-converged nodes: src_bad, b2#branch",
-                ),
-                ("direct-solve non-converged nodes",),
-            ),
-            (
-                "two failed ops: direct first then noopiter reports first failed op",
-                f"* direct op then noopiter op\n{direct_vs_last_body}"
-                ".control\n"
-                "set filetype=binary\n"
-                "optran 1 1 1 0 0 0\n"
-                "op\n"
-                "optran 0 1 1 0 0 0\n"
-                "op\n"
-                f"write {kernel.OUTPUT}/0_0.raw all\n"
-                ".endc\n"
-                ".end\n",
-                [],
-                ("0_0.raw", _OP),
-                (
-                    "The operating point could not be simulated successfully.",
-                    "direct-solve non-converged nodes: direct_bad, b1#branch",
-                ),
-                ("last-attempt non-converged nodes",),
-            ),
-            (
-                "unrelated error after recovered singular warning omits node summary",
-                "* recovered singular warning then unknown command\n"
-                "B1 s 0 I = v(s) * v(s) - 1\n"
-                ".control\n"
-                "set filetype=binary\n"
-                "optran 1 1 1 0 0 0\n"
-                "op\n"
-                "no_such_cmd\n"
-                f"write {kernel.OUTPUT}/0_0.raw all\n"
-                ".endc\n"
-                ".end\n",
-                [],
-                ("0_0.raw", _OP),
-                ("no_such_cmd: no such command available in ngspice",),
-                (
-                    "singular matrix warnings printed during session",
-                    "non-converged nodes",
-                ),
+                ("The operating point could not be simulated successfully.",),
+                ("Transient op started",),
             ),
         ]
         for label, deck, spiceinit, (out_name, plot_prefix), expected, absent in cases:
