@@ -292,7 +292,7 @@ named estimates as `ledare_estimate` targets (loaded from
 ```starlark
 ledare_estimate(
     name = "estimated_well_bias",
-    file = ":my_pdk_estimated_well_bias_read.binpb",
+    file = ":my_pdk_estimated_well_bias_read_binpb",
     fills = "signoff",
     readers = ["well_bias"],
 )
@@ -303,7 +303,7 @@ ledare_estimate(
         "core: nmos",
         "core: pmos",
     ],
-    file = ":my_pdk_estimated_gate_body_voltage_read.binpb",
+    file = ":my_pdk_estimated_gate_body_voltage_read_binpb",
     fills = "signoff",
     readers = ["voltages"],
     unit = "V",

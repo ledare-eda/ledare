@@ -23,9 +23,12 @@ use buffa::{EnumValue, Inline, Message, MessageField};
 use estimate_part_rust_proto::ledare::estimate_part::Fills;
 use estimate_part_rust_proto::ledare::{Basis, EstimatePart};
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
+use pdk_rust_proto::ledare::electromigration::Answer as EmAnswer;
 use pdk_rust_proto::ledare::voltage_figure::Figure;
 use pdk_rust_proto::ledare::voltages::Answer;
-use pdk_rust_proto::ledare::{PassiveVoltages, VoltageFigure, VoltageFigures, Voltages};
+use pdk_rust_proto::ledare::{
+    Electromigration, PassiveVoltages, VoltageFigure, VoltageFigures, Voltages,
+};
 use signoff_command::{Help, Option_, Stored, Style, Table, parse_table};
 use voltages_config_rust_proto::ledare::VoltagesConfig;
 
@@ -363,11 +366,67 @@ fn fill_limits<'a>(
     Ok(())
 }
 
+fn validate_electromigration(
+    em_parts: &[(&EstimatePart, &Electromigration)],
+) -> Result<(), String> {
+    for &(estimate, given) in em_parts {
+        let mut stray: Vec<&str> = Vec::new();
+        let given_which = match &given.answer {
+            Some(EmAnswer::Limits(_)) => Some("limits"),
+            Some(EmAnswer::Deck(_)) => Some("deck"),
+            Some(EmAnswer::Unchecked(_)) => Some("unchecked"),
+            None => None,
+        };
+        if let Some(other) = given_which
+            && other != "limits"
+        {
+            stray.push(other);
+        }
+        if given.guideline {
+            stray.push("guideline");
+        }
+        if !given.source.is_empty() {
+            stray.push("source");
+        }
+        if let Some(EmAnswer::Limits(rules)) = &given.answer {
+            if !rules.unlimited.is_empty() {
+                stray.push("unlimited");
+            }
+            if !rules.resistances.is_empty() {
+                stray.push("resistances");
+            }
+        }
+        if given_which != Some("limits") || !stray.is_empty() {
+            let what = if stray.is_empty() {
+                given_which.unwrap_or("nothing").to_string()
+            } else {
+                stray.join(", ")
+            };
+            return Err(format!(
+                "{} gives the electromigration limits' {what}, which are the PDK's: an estimate \
+                 gives columns of limits alone",
+                estimate.name
+            ));
+        }
+        let Some(EmAnswer::Limits(rules)) = &given.answer else {
+            unreachable!("checked given_which == Some(\"limits\") above")
+        };
+        if !rules.columns.is_empty() {
+            return Err(format!(
+                "{} gives electromigration columns, which voltages_config doesn't fill",
+                estimate.name
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Fills `own` with `estimated` (each an `EstimatePart` filling `signoff.voltages`),
 /// returning the compiled `VoltagesConfig`.
 pub fn fill_voltages(own: &Voltages, estimated: &[EstimatePart]) -> Result<VoltagesConfig, String> {
     let mut answers = own.clone();
     let mut pending_fills: Vec<PendingFill<'_>> = Vec::new();
+    let mut em_parts: Vec<(&EstimatePart, &Electromigration)> = Vec::new();
     for estimate in estimated {
         let Some(Fills::Signoff(signoff)) = &estimate.fills else {
             return Err(format!(
@@ -471,11 +530,8 @@ pub fn fill_voltages(own: &Voltages, estimated: &[EstimatePart]) -> Result<Volta
                 }
             }
         }
-        if signoff.electromigration.is_set() {
-            return Err(format!(
-                "{} gives electromigration, which voltages_config doesn't fill",
-                estimate.name
-            ));
+        if let Some(em) = signoff.electromigration.as_option() {
+            em_parts.push((estimate, em));
         }
         if signoff.matched_cuts.is_set() {
             return Err(format!(
@@ -485,6 +541,7 @@ pub fn fill_voltages(own: &Voltages, estimated: &[EstimatePart]) -> Result<Volta
             ));
         }
     }
+    validate_electromigration(&em_parts)?;
     let fills = pending_fills
         .into_iter()
         .map(|pending| record_of(pending.estimate, &pending.figure, &pending.field))
@@ -892,5 +949,51 @@ mod tests {
         };
         assert!(!limits.mosfets[0].nmos.is_set());
         assert_eq!(limits.mosfets[0].pmos.forward_bias, at_most(0.1));
+    }
+
+    #[test]
+    fn accepts_noop_electromigration_and_refuses_invalid_electromigration() {
+        let own = sample_own();
+        let mut with_noop_em = make_estimate(
+            "estimated_with_empty_em",
+            Voltages {
+                answer: Some(Answer::Limits(Box::new(VoltageFigures {
+                    mosfets: vec![MosfetVoltages {
+                        device_class: "core".to_string(),
+                        nmos: MessageField::some(TerminalVoltages {
+                            forward_bias: at_most(0.3),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        );
+        if let Some(Fills::Signoff(signoff)) = &mut with_noop_em.fills {
+            signoff.electromigration = MessageField::some(Electromigration {
+                answer: Some(EmAnswer::Limits(Box::default())),
+                ..Default::default()
+            });
+        }
+        let config = fill_voltages(&own, &[with_noop_em]).expect("noop em succeeds");
+        assert_eq!(config.fills.len(), 1);
+        assert_eq!(config.fills[0].estimate, "estimated_with_empty_em");
+
+        let mut with_stray_em = make_estimate("estimated_bad_em", Voltages::default());
+        if let Some(Fills::Signoff(signoff)) = &mut with_stray_em.fills {
+            signoff.voltages = MessageField::none();
+            signoff.electromigration = MessageField::some(Electromigration {
+                source: "override".to_string(),
+                answer: Some(EmAnswer::Limits(Box::default())),
+                ..Default::default()
+            });
+        }
+        let err = fill_voltages(&own, &[with_stray_em]).unwrap_err();
+        assert!(
+            err.contains("gives the electromigration limits' source"),
+            "unexpected error: {err}"
+        );
     }
 }
