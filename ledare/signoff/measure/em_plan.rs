@@ -137,12 +137,15 @@ pub fn pooled(
 }
 
 /// An activity's period at a condition, as the planners simulate it: its
-/// testbench, its transient, and when its period starts and its transient
-/// stops, in seconds (spec.py's `Activity`).
+/// testbench, its transient's step and its greatest where it states one,
+/// and when its period starts and its transient stops, in seconds (spec.py's
+/// `Activity`). It holds no transient of its own: the one that simulates it
+/// is its metered testbench's (`transient`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Period {
     pub fixture: compile::Fixture,
-    pub transient: compile::Analysis,
+    pub step_s: f64,
+    pub max_step_s: Option<f64>,
     pub start_s: f64,
     pub stop_s: f64,
 }
@@ -158,38 +161,40 @@ fn seconds(value: f64) -> Quantity {
 
 /// The activity `name` of `hooks` at `condition`, which the hooks refuse
 /// where its period isn't above 0 and within its transient, as `Activity`
-/// refuses it; its transient read from its period's start (`transient`).
+/// refuses it.
 pub fn period(hooks: &dyn HooksSource, name: &str, condition: &Condition) -> Result<Period, Fault> {
     let found = hooks.activity(name, &condition_proto(condition))?;
-    let start_s = found.stop_s - found.period_s;
     Ok(Period {
         fixture: found.testbench,
-        transient: transient(found.step_s, found.stop_s, found.max_step_s, start_s),
-        start_s,
+        step_s: found.step_s,
+        max_step_s: found.max_step_s,
+        start_s: found.stop_s - found.period_s,
         stop_s: found.stop_s,
     })
 }
 
-/// The transient of an activity of steps of `step_s`, stopping at
-/// `stop_s`, of steps of at most `max_step_s` where it states one, by the
-/// trapezoidal rule, read from its period's start, `start_s`, where that
-/// is above 0, from which the deck compiler stores it (`Tran.read_from`,
-/// ledare/sim/compile/stored.rs).
-pub fn transient(
-    step_s: f64,
-    stop_s: f64,
-    max_step_s: Option<f64>,
-    start_s: f64,
-) -> compile::Analysis {
+/// The transient that simulates `period`'s metered testbench
+/// (`metered_transient`), the one use of an activity's: of the period's
+/// steps, stopping where it stops, of steps of at most its greatest where
+/// it states one, by the trapezoidal rule, read from the period's start
+/// where that is above 0, from which the deck compiler stores it
+/// (`Tran.read_from`, ledare/sim/compile/stored.rs). It solves on SPARSE
+/// (`Tran.solver`): the metered testbench joins every device's terminals
+/// through 0 V sources, whose currents KLU, the decks' solver, doesn't
+/// solve to the simulator's tolerance (decisions/netlists_and_simulation.md,
+/// "An activity's metered transient solves on SPARSE ..."). The solver is
+/// named here, where the request is made, and nowhere else.
+fn transient(period: &Period) -> compile::Analysis {
     let quantity =
         |s: Option<f64>| s.map_or_else(MessageField::none, |s| MessageField::some(seconds(s)));
     compile::Analysis {
         kind: Some(compile::analysis::Kind::Tran(Box::new(compile::Tran {
-            step: MessageField::some(seconds(step_s)),
-            stop: MessageField::some(seconds(stop_s)),
-            max_step: quantity(max_step_s),
+            step: MessageField::some(seconds(period.step_s)),
+            stop: MessageField::some(seconds(period.stop_s)),
+            max_step: quantity(period.max_step_s),
             method: EnumValue::from(compile::tran::Method::TRAPEZOIDAL),
-            read_from: quantity((start_s > 0.0).then_some(start_s)),
+            read_from: quantity((period.start_s > 0.0).then_some(period.start_s)),
+            solver: EnumValue::from(compile::tran::Solver::SPARSE),
             ..Default::default()
         }))),
         ..Default::default()
@@ -198,14 +203,9 @@ pub fn transient(
 
 /// The metered copy of `period`'s testbench, of the block under test `dut`
 /// (`metered`), with the annotations of the blocks that it still places,
-/// simulated by its transient at `condition`, saving every device's
-/// currents too where `device_currents`, as the channels' pool does. The
-/// transient solves on SPARSE (`Tran.solver`), whatever solver the
-/// period's names: the metered copy joins every device's terminals through
-/// 0 V sources, whose currents KLU, the decks' solver, doesn't solve to
-/// the simulator's tolerance (decisions/netlists_and_simulation.md, "An
-/// activity's metered transient solves on SPARSE ..."), so the solver is
-/// the metering's, set here, where the copy is made.
+/// simulated by the period's transient, on SPARSE (`transient`), at
+/// `condition`, saving every device's currents too where `device_currents`,
+/// as the channels' pool does.
 pub fn metered_transient(
     period: &Period,
     dut: &Package,
@@ -218,10 +218,6 @@ pub fn metered_transient(
         .as_option()
         .cloned()
         .unwrap_or_default();
-    let mut transient = period.transient.clone();
-    if let Some(compile::analysis::Kind::Tran(tran)) = &mut transient.kind {
-        tran.solver = EnumValue::from(compile::tran::Solver::SPARSE);
-    }
     Ok(Simulation {
         fixture: compile::Fixture {
             testbench: MessageField::some(metered(&testbench, dut)?),
@@ -230,7 +226,7 @@ pub fn metered_transient(
         },
         condition: condition_proto(condition),
         plan: compile::Simulation {
-            analyses: vec![transient],
+            analyses: vec![transient(period)],
             device_currents,
             ..Default::default()
         },

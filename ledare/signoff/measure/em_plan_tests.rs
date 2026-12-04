@@ -43,7 +43,7 @@ use spec_fixtures::compile;
 
 use super::{
     EXCEEDED, Electromigration, Period, catalog, conditions, metered_transient, state_bytes,
-    transient, workflow,
+    workflow,
 };
 use crate::layout_pool::{Catalog, Entry, Measure, Measuring, Pooled};
 use crate::pools_testing::{
@@ -68,52 +68,56 @@ fn solver_of(simulation: &Simulation) -> compile::tran::Solver {
     }
 }
 
-/// An activity's metered transient names SPARSE whatever its period's
-/// transient names: the one that the planner plans (`transient`), which
-/// names no solver, as a bench's own transient names none, and one that
-/// names SPARSE already; but for its solver it is the period's transient,
-/// which is as it was.
+/// An activity's metered transient is its period's, on SPARSE: the one
+/// analysis of its request, of the period's steps, stopping where it stops,
+/// of its greatest step where it states one, by the trapezoidal rule, and
+/// read from the period's start where that is above 0, whether or not the
+/// request saves every device's currents. A period names no solver, and
+/// nothing else makes the request.
 #[test]
-fn a_metered_transient_solves_on_sparse_whatever_its_periods_names() {
+fn a_metered_transient_is_its_periods_on_sparse() {
     let dut = nested();
     let condition = planned_at(1).remove(0);
-    let unnamed = transient(10e-12, 9e-9, None, 7e-9);
-    let Some(compile::analysis::Kind::Tran(tran)) = &unnamed.kind else {
-        panic!("a transient")
+    let seconds = |value: f64| {
+        MessageField::some(Quantity {
+            value: Some(value),
+            unit: Some("s".to_string()),
+            ..Default::default()
+        })
     };
-    assert_eq!(
-        tran.solver,
-        EnumValue::Known(compile::tran::Solver::SOLVER_UNSPECIFIED)
-    );
-    let mut named = unnamed.clone();
-    if let Some(compile::analysis::Kind::Tran(tran)) = &mut named.kind {
-        tran.solver = EnumValue::from(compile::tran::Solver::SPARSE);
-    }
-    for transient in [unnamed, named] {
+    for (max_step_s, start_s) in [(None, 7e-9), (Some(20e-12), 0.0)] {
         let period = Period {
             fixture: compile::Fixture {
                 testbench: MessageField::some(pulsing()),
                 ..Default::default()
             },
-            transient: transient.clone(),
-            start_s: 7e-9,
+            step_s: 10e-12,
+            max_step_s,
+            start_s,
             stop_s: 9e-9,
+        };
+        let expected = compile::Analysis {
+            kind: Some(compile::analysis::Kind::Tran(Box::new(compile::Tran {
+                step: seconds(10e-12),
+                stop: seconds(9e-9),
+                max_step: max_step_s.map_or_else(MessageField::none, seconds),
+                method: EnumValue::from(compile::tran::Method::TRAPEZOIDAL),
+                read_from: if start_s > 0.0 {
+                    seconds(start_s)
+                } else {
+                    MessageField::none()
+                },
+                solver: EnumValue::from(compile::tran::Solver::SPARSE),
+                ..Default::default()
+            }))),
+            ..Default::default()
         };
         for device_currents in [false, true] {
             let metered =
                 metered_transient(&period, &dut, &condition, device_currents).expect("the copy");
-            assert_eq!(solver_of(&metered), compile::tran::Solver::SPARSE);
-            let mut planned = metered.plan.analyses[0].clone();
-            if let (
-                Some(compile::analysis::Kind::Tran(planned)),
-                Some(compile::analysis::Kind::Tran(given)),
-            ) = (&mut planned.kind, &transient.kind)
-            {
-                planned.solver = given.solver;
-            }
-            assert_eq!(planned, transient);
+            assert_eq!(metered.plan.analyses, [expected.clone()]);
+            assert_eq!(metered.plan.device_currents, device_currents);
         }
-        assert_eq!(period.transient, transient);
     }
 }
 
@@ -859,25 +863,28 @@ fn physics_a_metered_transient_of_a_nested_block() {
             testbench: MessageField::some(bench.clone()),
             ..Default::default()
         },
-        transient: compile::Analysis {
-            kind: Some(compile::analysis::Kind::Tran(Box::new(compile::Tran {
-                step: MessageField::some(seconds(10e-12)),
-                stop: MessageField::some(seconds(9e-9)),
-                max_step: MessageField::some(seconds(20e-12)),
-                method: EnumValue::from(compile::tran::Method::TRAPEZOIDAL),
-                ..Default::default()
-            }))),
-            ..Default::default()
-        },
+        step_s: 10e-12,
+        max_step_s: Some(20e-12),
         start_s: 0.0,
         stop_s: 9e-9,
     };
     let metered = metered_transient(&period, &dut, &condition, false).expect("the metered copy");
+    // The bench itself by a transient of the period's steps that names no
+    // solver, as a bench's own names none, so on the decks', KLU.
     let plain = Simulation {
         fixture: period.fixture.clone(),
         condition: condition_proto(&condition),
         plan: compile::Simulation {
-            analyses: vec![period.transient.clone()],
+            analyses: vec![compile::Analysis {
+                kind: Some(compile::analysis::Kind::Tran(Box::new(compile::Tran {
+                    step: MessageField::some(seconds(10e-12)),
+                    stop: MessageField::some(seconds(9e-9)),
+                    max_step: MessageField::some(seconds(20e-12)),
+                    method: EnumValue::from(compile::tran::Method::TRAPEZOIDAL),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
             probes: vec!["DUT.X1.mid".to_string()],
             ..Default::default()
         },
@@ -1092,7 +1099,8 @@ fn physics_a_metered_transients_currents_balance_at_each_net_inside() {
             testbench: MessageField::some(bench.clone()),
             ..Default::default()
         },
-        transient: transient(step, stop, Some(500e-12), start),
+        step_s: step,
+        max_step_s: Some(500e-12),
         start_s: start,
         stop_s: stop,
     };
@@ -1166,9 +1174,9 @@ fn bits(series: &Terminals<Vec<f64>>) -> Vec<(String, String, Vec<u64>)> {
         .collect()
 }
 
-/// An activity's transient as its planner plans it (`transient`) and the deck
-/// compiler stores it reads as
-/// the whole transient does, to the bit, by every reader of an activity's
+/// An activity's metered transient as its planner plans it
+/// (`metered_transient`) and the deck compiler stores it reads as the same
+/// transient read whole does, to the bit, by every reader of an activity's
 /// results: each device's terminals' currents and voltages over the period
 /// (`period`, as the electromigration check's readings read them) and each
 /// MOSFET's channel (`channels_of`, the hot carrier check's), simulated by
@@ -1183,8 +1191,18 @@ fn physics_a_stored_transient_reads_as_the_whole() {
     let bench = pulsing();
     let condition = planned_at(1).remove(0);
     let (step, stop, start) = (10e-12, 7.2e-9, 7.05e-9);
-    let kept = transient(step, stop, None, start);
-    let Some(compile::analysis::Kind::Tran(tran)) = &kept.kind else {
+    let activity = Period {
+        fixture: compile::Fixture {
+            testbench: MessageField::some(bench.clone()),
+            ..Default::default()
+        },
+        step_s: step,
+        max_step_s: None,
+        start_s: start,
+        stop_s: stop,
+    };
+    let kept = metered_transient(&activity, &dut, &condition, true).expect("the stored");
+    let Some(compile::analysis::Kind::Tran(tran)) = &kept.plan.analyses[0].kind else {
         panic!("a transient")
     };
     assert_eq!(
@@ -1196,27 +1214,12 @@ fn physics_a_stored_transient_reads_as_the_whole() {
     // which span is below the step, and of the whole transient above it.
     let from = start - 2.0 * step;
     assert!((stop - from) / 50.0 < step && stop / 50.0 > step);
+    // The same request but for where it is read from, so read whole.
     let mut whole = kept.clone();
-    if let Some(compile::analysis::Kind::Tran(tran)) = &mut whole.kind {
+    if let Some(compile::analysis::Kind::Tran(tran)) = &mut whole.plan.analyses[0].kind {
         tran.read_from = MessageField::none();
     }
-    let fixture = compile::Fixture {
-        testbench: MessageField::some(bench.clone()),
-        ..Default::default()
-    };
-    let of = |transient: compile::Analysis| Period {
-        fixture: fixture.clone(),
-        transient,
-        start_s: start,
-        stop_s: stop,
-    };
-    let sessions = simulated(
-        vec![
-            metered_transient(&of(whole), &dut, &condition, true).expect("the whole"),
-            metered_transient(&of(kept), &dut, &condition, true).expect("the stored"),
-        ],
-        "stored",
-    );
+    let sessions = simulated(vec![whole, kept], "stored");
     let [whole, kept] = [&sessions[0][0], &sessions[1][0]];
     let (all, part) = (whole.x().expect("its times"), kept.x().expect("its times"));
     assert!(
