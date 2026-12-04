@@ -293,6 +293,42 @@ fn a_zero_coupling_is_kept_only_when_a_node_would_otherwise_have_no_card() {
     assert_eq!(taken, floating::Taken { nodes: 1, pairs: 1 });
     assert_eq!(texts(&found), ["XM1 x y y y nfet", "Cf0 a x 0"]);
     assert!(unconnected_pins(&found).is_empty());
+
+    // Four uncovered pins with sub-threshold synthesized pairs a-b, a-c, b-d:
+    // the forward pass provisionally keeps all three, and the pruning pass
+    // drops a-b because a-c and b-d already cover every pin.
+    let four = spice(
+        "a b c d",
+        &[
+            "C0 a f0 1e-6f",
+            "C1 f0 b 1e-6f",
+            "C2 a f1 1e-6f",
+            "C3 f1 c 1e-6f",
+            "C4 b f2 1e-6f",
+            "C5 f2 d 1e-6f",
+        ],
+    );
+    let (found, taken) = floating::eliminate(&four, &HashSet::new()).expect("eliminated");
+    assert_eq!(taken, floating::Taken { nodes: 3, pairs: 2 });
+    assert_eq!(texts(&found), ["Cf0 a c 0", "Cf1 b d 0"]);
+    assert!(unconnected_pins(&found).is_empty());
+
+    // A provisionally kept zero pair between an already-covered node `a` and
+    // an uncovered node `b` is pruned once `b-c` covers both `b` and `c`.
+    let bridge = spice(
+        "a b c",
+        &[
+            "XM1 a a a a nfet",
+            "C0 a f0 1e-6f",
+            "C1 f0 b 1e-6f",
+            "C2 b f1 1e-6f",
+            "C3 f1 c 1e-6f",
+        ],
+    );
+    let (found, taken) = floating::eliminate(&bridge, &HashSet::new()).expect("eliminated");
+    assert_eq!(taken, floating::Taken { nodes: 2, pairs: 1 });
+    assert_eq!(texts(&found), ["XM1 a a a a nfet", "Cf0 b c 0"]);
+    assert!(unconnected_pins(&found).is_empty());
 }
 
 #[test]

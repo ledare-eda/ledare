@@ -18,7 +18,8 @@ use external_spice::{Card as Parsed, Item, Spice};
 use net_names::{Card, Raised};
 
 /// What `eliminate` took out: the floating nodes, and the pairs of the
-/// other nodes whose capacitance it added to or added.
+/// other nodes whose capacitance it added to or wrote a new card for
+/// (excluding omitted sub-`LEAST_FARADS` pairs).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Taken {
     pub nodes: usize,
@@ -231,34 +232,58 @@ pub fn eliminate(spice: &Spice, kept: &HashSet<String>) -> Result<(Spice, Taken)
         .filter(|(key, _)| !written_pairs.contains(*key))
         .map(|(key, &c)| (key, c))
         .collect();
-    // Nodes already on a written card: every card kept in `body` plus every
-    // nonzero new fill coupling. Pre-populating nonzero pairs first keeps a
-    // zero pair from being retained merely because it sorts ahead of a nonzero
-    // pair touching the same node.
-    let mut covered: HashSet<&str> = body
+    // Coverage count for each node on a written card: initialized to 1 for
+    // every node already present on a kept card in `body` or on a nonzero
+    // (`>= LEAST_FARADS`) new fill coupling, so nonzero pairs pre-cover their
+    // endpoints before any zero pair is considered.
+    let mut count: HashMap<&str, usize> = body
         .iter()
         .filter_map(|item| match item {
             Item::Card(card) => Some(card),
             Item::Comment(_) => None,
         })
         .flat_map(Card::nodes)
+        .map(|node| (node, 1usize))
         .collect();
     for ((a, b), &c) in &new {
         if c >= LEAST_FARADS {
-            covered.insert(a.as_str());
-            covered.insert(b.as_str());
+            count.insert(a.as_str(), 1);
+            count.insert(b.as_str(), 1);
         }
     }
     let mut dropped = 0usize;
-    let mut cards: Vec<Item> = Vec::new();
-    for ((a, b), c) in new {
+    let mut zero_kept: Vec<(&str, &str)> = Vec::new();
+    for ((a, b), &c) in &new {
         if c < LEAST_FARADS {
-            if covered.contains(a.as_str()) && covered.contains(b.as_str()) {
+            let a = a.as_str();
+            let b = b.as_str();
+            if count.get(a).copied().unwrap_or(0) > 0 && count.get(b).copied().unwrap_or(0) > 0 {
                 dropped += 1;
                 continue;
             }
-            covered.insert(a.as_str());
-            covered.insert(b.as_str());
+            *count.entry(a).or_insert(0) += 1;
+            *count.entry(b).or_insert(0) += 1;
+            zero_kept.push((a, b));
+        }
+    }
+    // Prune provisionally retained zero cards whose endpoints are both covered
+    // by other cards (for example, `a-b` after `a-c` and `b-d` are retained).
+    // Pruning only lowers counts and never lowers a count below 1, so one pass
+    // leaves a minimal cover in which every retained zero card is necessary.
+    let mut retained_zero: HashSet<(&str, &str)> = HashSet::new();
+    for (a, b) in zero_kept {
+        if count[a] > 1 && count[b] > 1 {
+            *count.get_mut(a).expect("counted node") -= 1;
+            *count.get_mut(b).expect("counted node") -= 1;
+            dropped += 1;
+        } else {
+            retained_zero.insert((a, b));
+        }
+    }
+    let mut cards: Vec<Item> = Vec::new();
+    for ((a, b), c) in new {
+        if c < LEAST_FARADS && !retained_zero.contains(&(a.as_str(), b.as_str())) {
+            continue;
         }
         let k = cards.len();
         cards.push(Item::Card(Parsed {

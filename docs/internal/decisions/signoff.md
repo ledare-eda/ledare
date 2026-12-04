@@ -1950,11 +1950,12 @@ that what the nodes add stays few. As Ledare's patch of Magic's writer writes a
 capacitance under 1e-21 F as 0, "too small to tell from it"
 (third_party/magic/ext2spice_small_values.patch), the reduction writes nothing
 under 1e-21 F as a nonzero number either, so that it writes nothing that Magic
-wouldn't. A new pair under 1e-21 F is omitted when both of its nodes already
-appear on another card (a device, an existing capacitor, a nonzero `Cf` card, or
-an earlier retained zero `Cf` card), and written as 0 only where one of its
-nodes would otherwise appear on no card. A connected lattice of fill squares
-couples nearly every pair of nets bordering it, almost all under 1e-21 F; in a
+wouldn't. A new pair under 1e-21 F is omitted when both of its nodes appear on
+other cards (a device, an existing capacitor, a nonzero `Cf` card, or another
+retained zero `Cf` card; provisionally retained zero cards are pruned once both
+endpoints have another card), and written as 0 only where dropping it would
+leave one of its nodes on no card. A connected lattice of fill squares couples
+nearly every pair of nets bordering it, almost all under 1e-21 F; in a
 1,480-MOSFET SAR logic block on GF180MCU, 162,529 of 179,161 capacitors were `0`
 F `Cf` cards, which still created matrix entries in ngspice and slowed transient
 simulation by 6 to 7x while contributing nothing. Writing the `0` card only when
@@ -2959,11 +2960,14 @@ the tolerance. A target accepts a parasitic that differs from its mirror image's
 by listing it under `symmetry` in its exceptions file's `known_violation`
 entries, named as the report names it, `capacitance between M1.d and vss`, which
 keeps the test running for its other parasitics (see "The symmetry test reads
-`symmetry` and `drops`, ..."). *Rejected:* comparing each net's total resistance
-(the pair test did; it says nothing about where the resistance is); comparing
-the geometry (only parasitics say what the circuit sees, and the routing of nets
-that cross the axis isn't symmetric); the resistance from the pin only (on a net
-on the axis, its pin is on one side).
+`symmetry` and `drops`, ..."). Each mirrored capacitance comparison is named by
+the lexicographically first of the two net pairs regardless of whether a 0 fF
+side has a capacitor card, so omitting zero-valued fill cards cannot flip a
+comparison's name or invalidate an exception. *Rejected:* comparing each net's
+total resistance (the pair test did; it says nothing about where the resistance
+is); comparing the geometry (only parasitics say what the circuit sees, and the
+routing of nets that cross the axis isn't symmetric); the resistance from the
+pin only (on a net on the axis, its pin is on one side).
 
 **Resistances between terminals come from a sparse factorization of the net's
 network.** The symmetry test compares the effective resistance between two
