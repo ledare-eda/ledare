@@ -127,6 +127,14 @@ fn standalone_page_wraps_fragment_and_embeds_alpine_once_after_fragment() {
     let at_tab_view = page.find("class=\"ledare-view tab-view\"").unwrap();
     let at_alpine = page.find("Alpine has already been initialized").unwrap();
     assert!(at_tab_view < at_alpine);
+    let (head, _) = page.split_once("</head>").unwrap();
+    assert!(head.contains(":root:not(:has(#t3-theme)):has("));
+    assert!(head.contains(".tab-pane:not([hidden])"));
+    assert!(
+        head.contains(":is(.schematic-view, .layout-view):only-child:not([data-fixed-height])")
+    );
+    let fragment = render(&tabs, None, true, &Options::default()).unwrap();
+    assert!(!fragment.contains("#t3-theme"));
 }
 
 #[test]

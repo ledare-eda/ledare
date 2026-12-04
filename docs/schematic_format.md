@@ -781,12 +781,15 @@ that holds everything that it shows, Alpine included, and loads nothing. With
   an instance with no supplied child renders without **Open** and ignores
   double-click.
 
-A view takes its container's width and 560 pixels of height. Its program,
-`@ledare//ledare/view/schematic:schematic_view`, takes the target's inputs
+A standalone browser page fills the viewport and scrolls in short windows. An
+inline T3 Code view or an HTML fragment fills its container's width and defaults
+to 560 pixels of height. Set `--height=<px>` for a fixed height in any of these
+contexts. The program, `@ledare//ledare/view/schematic:schematic_view`, takes
+the target's inputs
 (`bazel aquery 'mnemonic(LedareSchematicView, //blocks/<block>:<block>_<pdk>_schematic_view)'`
-prints them), and `--height=<px>`, `--id=<id>` and `--fragment`. Child modules
-are optional and supplied as a graph of distinct modules (each embedded once)
-and edges from parameter fields (`Instance.child`):
+prints them), and `--id=<id>` and `--fragment`. Child modules are optional and
+supplied as a graph of distinct modules (each embedded once) and edges from
+parameter fields (`Instance.child`):
 
 - `--child=<field>=<key>`: edge from the root's child field to `<key>` (a Bazel
   label or other unique key; split on the first `=`, so `<key>` may contain `/`,

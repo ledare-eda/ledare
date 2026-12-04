@@ -147,7 +147,7 @@ fn the_fragment_is_scoped_to_its_root_and_holds_no_alpine() {
 #[test]
 fn the_page_holds_alpine_once_after_its_fragment() {
     let frag = sample_fragment("view-2");
-    let page = page("pair schematic", &frag);
+    let page = page("pair schematic", &frag, true);
     assert!(page.starts_with("<!DOCTYPE html>"));
     assert_eq!(
         page.matches("Alpine has already been initialized").count(),
@@ -161,6 +161,43 @@ fn the_page_holds_alpine_once_after_its_fragment() {
     );
     assert!(page.contains("color-scheme:light dark"));
     assert!(!ALPINE.contains("</script"));
+}
+
+#[test]
+fn viewport_sizing_is_scoped_to_the_default_browser_page() {
+    use buffa::Message;
+    use declarations_rust_proto::ledare::procedural::Declarations;
+    use scene_rust_proto::ledare::schematic::Scene;
+
+    let scene = Scene::default().encode_to_vec();
+    let declarations = Declarations::default().encode_to_vec();
+    let inputs = crate::Inputs {
+        scene: &scene,
+        declarations: &declarations,
+        text: "schematic(ports = [], parts = {})",
+        file_name: "pair.schi",
+        heading: Heading::default(),
+        probe_group: None,
+        children: &[],
+        modules: &[],
+    };
+    let default = super::Options::default();
+    let fragment = crate::render(&inputs, true, &default).unwrap();
+    assert!(fragment.contains(r#"style="display:block;height:560px""#));
+    assert!(!fragment.contains("#t3-theme"));
+
+    let page = crate::render(&inputs, false, &default).unwrap();
+    let (head, body) = page.split_once("</head>").unwrap();
+    assert!(head.contains(":root:not(:has(#t3-theme)) > body > .ledare-view"));
+    assert!(body.contains(&fragment));
+
+    let fixed = super::Options {
+        height: Some(300),
+        ..default
+    };
+    let page = crate::render(&inputs, false, &fixed).unwrap();
+    assert!(page.contains(r#"style="display:block;height:300px" data-fixed-height="1""#));
+    assert!(!page.contains("#t3-theme"));
 }
 
 #[test]
@@ -410,7 +447,8 @@ fn hierarchical_fragment_embeds_levels_with_unique_marks_and_parent_net_rows() {
         svg: r#"<svg class="schematic" viewBox="0 0 400 200"></svg>"#,
         view_box: [0.0, 0.0, 400.0, 200.0],
     };
-    let html = super::fragment_with_levels(&root_level, &[child_level], &heading, "hv-1", 480);
+    let html =
+        super::fragment_with_levels(&root_level, &[child_level], &heading, "hv-1", 480, false);
     assert!(html.contains(r#"<nav class="crumbs" aria-label="Hierarchy" hidden>"#));
     assert!(html.contains(r#"button class="open-btn" type="button" data-open="X1""#));
     assert!(!html.contains(r#"data-open="XS""#));
