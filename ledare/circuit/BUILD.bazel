@@ -430,7 +430,7 @@ no_target_test(
         "ledare/layout",
         "ledare/signoff",
     ],
-    programs = ["//ledare/signoff/lvs:lvs_rust"],
+    programs = ["//ledare/toolbox/lvs:lvs_rust"],
 )
 
 # Every rule of each package's BUILD file a crate, a binary or a test in

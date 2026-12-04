@@ -3,134 +3,15 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
-load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
-load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("//ledare/tests:pdks.bzl", "PDK_TARGETS")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
     default_visibility = ["//ledare:internal"],
-)
-
-# LVS of a block's layout against its schematic in Rust (lvs.rs,
-# proposals/done/layout_in_rust.md, step 11a): Magic's extraction for LVS, its
-# diodes in the netlists' units, netgen's comparison, and the MIM
-# capacitors' sizes that LVS compares itself, as netgen's setups take the
-# MIM cells for black boxes; without the other checks' code or reports, so
-# that a change to them reruns no LVS.
-rust_library(
-    name = "lvs_rust",
-    srcs = [
-        "lvs.rs",
-        "lvs_tests.rs",
-    ],
-    crate_name = "lvs",
-    crate_root = "lvs.rs",
-    edition = RUST_EDITION,
-    deps = [
-        ":lvs_report_rust_proto",
-        "//ledare:literals_rust",
-        "//ledare:python_format_rust",
-        "//ledare/circuit:circuit_rust",
-        "//ledare/circuit:external_spice_rust",
-        "//ledare/layout:eda_rust",
-        "//ledare/pdk:pdk_rust_proto",
-        "@crates//:num-bigint",
-        "@crates//:num-traits",
-        "@crates//:sha2",
-    ],
-)
-
-# The MIM capacitors' sizes on each PDK's descriptor (the deleted
-# mim_sizes_test.py's),
-# the diodes' sizes as eda.py wrote them, and the numbers as the Python
-# read them.
-rust_test(
-    name = "lvs_rust_test",
-    size = "small",
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = ["--test-threads=1"],
-    crate = ":lvs_rust",
-    data = [PDK_TARGETS[pdk].descriptor_binpb for pdk in PDKS],
-    edition = RUST_EDITION,
-    env = {
-        pdk.upper(): "$(rlocationpath %s)" % PDK_TARGETS[pdk].descriptor_binpb
-        for pdk in PDKS
-    },
-    deps = [
-        "@crates//:buffa",
-        "@rules_rust//rust/runfiles",
-    ],
-)
-
-# LVS's program (lvs_main.rs), of a block's `:<block>_<pdk>_lvs_report`
-# action (ledare/layout/layout.bzl's `layout_lvs`), which a sweep and the
-# tests run as a process (`:lvs_check`). Its action passes the PDK's manifest
-# and physical-verification files as inputs.
-rust_binary(
-    name = "lvs_program",
-    srcs = ["lvs_main.rs"],
-    edition = RUST_EDITION,
-    deps = [
-        ":lvs_rust",
-        "//ledare/layout:eda_rust",
-        "//ledare/pdk:manifest_rust",
-        "//ledare/pdk:pdk_rust_proto",
-        "//ledare/signoff/command",
-        "@crates//:buffa",
-    ],
-)
-
-rust_test(
-    name = "lvs_program_test",
-    size = "small",
-    crate = ":lvs_program",
-    edition = RUST_EDITION,
-)
-
-# LVS as a sweep and tests run it: the program run as a process, in a
-# working directory that they keep; without the other checks' code or
-# reports, so that a change to them reruns no LVS.
-py_library(
-    name = "lvs_check",
-    srcs = ["lvs_check.py"],
-    data = [":lvs_program"],
-    deps = [
-        "//ledare:runfiles",
-        ":lvs_report_py_pb2",
-        # eda.py's ToolError, which the program writes a tool's failure as,
-        # for signoff/programs.py to raise again.
-        "//ledare/layout:eda",
-        "//ledare/pdk",
-        "//ledare/signoff:programs",
-    ],
-)
-
-# LVS as a sweep and the tests run it, in the wrapper's own runfiles, by
-# fake tools: a tool's failure raised as eda.py's ToolError, the caller's
-# descriptor read, a path's bytes given a tool or refused as Python refused
-# them, the paths resolved as Python resolved them, and the action's
-# temporary directory the owner's alone, its logs printed as Python read
-# them.
-py_test(
-    name = "lvs_check_test",
-    size = "small",
-    srcs = ["lvs_check_test.py"],
-    python_version = PYTHON_VERSION,
-    # Not eda.py, which only the wrapper's dependency may give, so that the
-    # test holds it.
-    deps = [
-        ":lvs_check",
-        "//ledare/pdk",
-        "//ledare/pdk:testing",
-        "//ledare/signoff:programs",
-        "//pdks/sky130A:sky130A_physical_verification",
-    ],
 )
 
 proto_library(
@@ -188,7 +69,6 @@ py_proto_library(
         python_version = PYTHON_VERSION,
         deps = [
             ":foundry_lvs_py_pb2",
-            ":lvs_check",
             "//ledare/layout:cell_py_pb2",
             "//ledare/layout:cells",
             "//ledare/layout:gds",
@@ -200,6 +80,7 @@ py_proto_library(
             "//ledare/pdk:testing",
             "//ledare/schematic",
             "//ledare/sim/compile:subcircuits",
+            "//ledare/toolbox/lvs:lvs_check",
             "//third_party/python:protobuf",
             "@pypi//gdstk",
             "@rules_python//python/runfiles",

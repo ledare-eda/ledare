@@ -1323,7 +1323,7 @@ no_dependency_test(
         "//third_party/drc:check",
         "//ledare/signoff/drc:drc_adapt",
         "//ledare/toolbox/extraction:extract_program",
-        "//ledare/signoff/lvs:lvs_program",
+        "//ledare/toolbox/lvs:lvs_program",
     ],
     why = "DRC, LVS and the extraction depend on the PDK's files that their tools read, Magic's and netgen's setup and DRC's decks, not on the PDK's whole tree, nor on Ledare's copies of its models (decisions/pdks_and_tools.md, \"DRC, LVS and extraction depend on the PDK's files that their tools read, ...\")",
 )
@@ -1388,8 +1388,8 @@ no_dependency_test(
         "@pypi//gdstk",
         "@pypi//numpy",
     ],
-    programs = ["//ledare/signoff/lvs:lvs_program"],
-    why = "LVS's program runs Magic and netgen alone (signoff/lvs/lvs.rs, eda.rs); what extracts with parasitics is the extraction's program, and what runs both, with the schematic and the dummies, verified.py's (decisions/signoff.md, \"LVS's program runs Magic and netgen alone, ...\")",
+    programs = ["//ledare/toolbox/lvs:lvs_program"],
+    why = "LVS's program runs Magic and netgen alone (toolbox/lvs/lvs.rs, eda.rs); what extracts with parasitics is the extraction's program, and what runs both, with the schematic and the dummies, verified.py's (decisions/signoff.md, \"LVS's program runs Magic and netgen alone, ...\")",
 )
 
 no_dependency_test(
@@ -1455,8 +1455,9 @@ py_library(
         "//ledare:parallel",
         "//ledare/pdk",
         "//ledare/schematic",
-        "//ledare/signoff/lvs:lvs_check",
         "//ledare/signoff/lvs:lvs_report_py_pb2",
+        "//ledare/toolbox/lvs:config_py_pb2",
+        "//ledare/toolbox/lvs:lvs_check",
     ],
 )
 
@@ -1931,8 +1932,8 @@ py_test(
             "//ledare/pdk:testing",
             "//ledare/schematic",
             "//ledare/signoff/drc:drc_check",
-            "//ledare/signoff/lvs:lvs_check",
             "//ledare/signoff/lvs:lvs_report_py_pb2",
+            "//ledare/toolbox/lvs:lvs_check",
             "@rules_python//python/runfiles",
         ],
     )
@@ -2046,7 +2047,7 @@ py_test(
             PDK_TARGETS[pdk].physical_verification,
             "//ledare/pdk:testing",
             "//ledare/schematic",
-            "//ledare/signoff/lvs:lvs_check",
+            "//ledare/toolbox/lvs:lvs_check",
             "@rules_python//python/runfiles",
         ],
     )
@@ -2313,7 +2314,6 @@ signoff_pool_inputs(
             "//ledare/schematic/procedural:testing",
             "//ledare/signoff:programs",
             "//ledare/signoff/drc:drc_check",
-            "//ledare/signoff/lvs:lvs_check",
             "//ledare/signoff/lvs:lvs_report_py_pb2",
             "//ledare/sim/compile:subcircuits",
             "//ledare/spec",
@@ -2322,6 +2322,7 @@ signoff_pool_inputs(
             "//ledare/tests/chain_fixture:chain",
             "//ledare/tests/chain_fixture:stage",
             "//ledare/tests/chain_fixture:testing",
+            "//ledare/toolbox/lvs:lvs_check",
             "//third_party/python:protobuf",
             "@pypi//gdstk",
             "@pypi//numpy",

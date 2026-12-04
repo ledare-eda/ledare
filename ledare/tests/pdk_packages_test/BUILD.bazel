@@ -3104,6 +3104,7 @@ pdk_layout_tools_agreement_test(
         "@sky130//:PDK_ROOT",
         "@sky130//:sky130A_magic",
     ],
+    expected_lvs_config = ["//pdks/sky130A:sky130A_lvs_binpb"],
     expected_lvs_files = [
         "@sky130//:PDK_ROOT",
         "@sky130//:sky130A_magic",
@@ -3126,6 +3127,7 @@ pdk_layout_tools_agreement_test(
         "@gf180mcu//:PDK_ROOT",
         "@gf180mcu//:gf180mcuD_klayout_fill",
     ],
+    expected_lvs_config = ["//pdks/gf180mcuD:gf180mcuD_lvs_binpb"],
     expected_lvs_files = [
         "@gf180mcu//:PDK_ROOT",
         "@gf180mcu//:gf180mcuD_magic",
@@ -3151,6 +3153,7 @@ pdk_layout_tools_agreement_test(
         "fixture_lvs_bin",
         "fixture_magic_bin",
         "fixture_netgen_bin",
+        "fixture_reference_netlist_bin",
     )
 ]
 
@@ -3172,6 +3175,8 @@ ledare_layout_tool(
     kind = "lvs",
     mnemonic = "FixtureLvs",
     program = ":fixture_lvs_bin",
+    reference_netlist_mnemonic = "FixtureReferenceNetlist",
+    reference_netlist_program = ":fixture_reference_netlist_bin",
     tags = ["manual"],
     tools = {
         "magic": ":fixture_magic_bin",
@@ -3225,7 +3230,6 @@ block_layout(
     parameters_binary = ":omitted_hazard_block_sky130A_parameters_binary",
     pdk = "sky130A",
     schematic_circuit = ":omitted_hazard_block_sky130A_schematic_circuit",
-    spice = "custom_layout_tools.spice",
     tags = ["manual"],
 )
 
@@ -3234,6 +3238,7 @@ layout_lvs(
     layout = ":custom_layout_tools_layout",
     netgen_report = "custom_layout_tools_lvs.report",
     report = "custom_layout_tools_lvs_report.binpb",
+    spice = "custom_layout_tools.spice",
     tags = ["manual"],
 )
 
@@ -3272,19 +3277,31 @@ layout_tool_action_test(
 
 layout_tool_action_test(
     name = "custom_lvs_action_wired_test",
-    expected_inputs = ["parent.proto"],
+    expected_file_flags = {
+        "--config": "child.bench",
+    },
+    expected_inputs = [
+        "child.bench",
+        "parent.proto",
+    ],
     expected_program = ":fixture_lvs_bin",
     expected_tool_flags = {
         "--magic": ":fixture_magic_bin",
         "--netgen": ":fixture_netgen_bin",
     },
-    forbidden_inputs = ["child.bench"],
     mnemonic = "FixtureLvs",
     target_under_test = ":custom_layout_tools_lvs",
 )
 
 # The extraction reads its tool's configuration, which it is given as
 # `--config`, and its files, not another tool's.
+layout_tool_action_test(
+    name = "custom_reference_netlist_action_wired_test",
+    expected_program = ":fixture_reference_netlist_bin",
+    mnemonic = "FixtureReferenceNetlist",
+    target_under_test = ":custom_layout_tools_lvs",
+)
+
 layout_tool_action_test(
     name = "custom_extraction_action_wired_test",
     expected_file_flags = {"--config": "child.bench"},
@@ -3329,7 +3346,6 @@ block_layout(
     parameters_binary = ":omitted_hazard_block_sky130A_parameters_binary",
     pdk = "sky130A",
     schematic_circuit = ":omitted_hazard_block_sky130A_schematic_circuit",
-    spice = "no_fill.spice",
     tags = ["manual"],
 )
 
@@ -3365,7 +3381,6 @@ block_layout(
     parameters_binary = ":omitted_hazard_block_sky130A_parameters_binary",
     pdk = "sky130A",
     schematic_circuit = ":omitted_hazard_block_sky130A_schematic_circuit",
-    spice = "no_lvs.spice",
     tags = ["manual"],
 )
 
@@ -3374,6 +3389,7 @@ layout_lvs(
     layout = ":no_lvs_layout",
     netgen_report = "no_lvs.report",
     report = "no_lvs_report.binpb",
+    spice = "no_lvs.spice",
     tags = ["manual"],
 )
 
@@ -3409,7 +3425,6 @@ block_layout(
     parameters_binary = ":omitted_hazard_block_sky130A_parameters_binary",
     pdk = "sky130A",
     schematic_circuit = ":omitted_hazard_block_sky130A_schematic_circuit",
-    spice = "no_extraction.spice",
     tags = ["manual"],
 )
 
@@ -3573,6 +3588,8 @@ ledare_layout_tool(
     kind = "lvs",
     mnemonic = "LedareLvs",
     program = ":fixture_lvs_bin",
+    reference_netlist_mnemonic = "LedareReferenceNetlist",
+    reference_netlist_program = ":fixture_reference_netlist_bin",
     tags = ["manual"],
     tools = {"magic": ":fixture_magic_bin"},
 )
@@ -3581,6 +3598,180 @@ fails_to_build_test(
     name = "layout_tool_lvs_missing_netgen_refused_test",
     message = "kind \"lvs\" requires tools magic, netgen (missing: netgen)",
     target_under_test = ":bad_lvs_missing_netgen",
+)
+
+ledare_layout_tool(
+    name = "bad_lvs_missing_reference_netlist_program",
+    kind = "lvs",
+    mnemonic = "LedareLvs",
+    program = ":fixture_lvs_bin",
+    reference_netlist_mnemonic = "LedareReferenceNetlist",
+    tags = ["manual"],
+    tools = {
+        "magic": ":fixture_magic_bin",
+        "netgen": ":fixture_netgen_bin",
+    },
+)
+
+fails_to_build_test(
+    name = "layout_tool_lvs_missing_reference_netlist_program_refused_test",
+    message = "kind \"lvs\" requires `reference_netlist_program`",
+    target_under_test = ":bad_lvs_missing_reference_netlist_program",
+)
+
+ledare_layout_tool(
+    name = "bad_lvs_missing_reference_netlist_mnemonic",
+    kind = "lvs",
+    mnemonic = "LedareLvs",
+    program = ":fixture_lvs_bin",
+    reference_netlist_program = ":fixture_reference_netlist_bin",
+    tags = ["manual"],
+    tools = {
+        "magic": ":fixture_magic_bin",
+        "netgen": ":fixture_netgen_bin",
+    },
+)
+
+fails_to_build_test(
+    name = "layout_tool_lvs_missing_reference_netlist_mnemonic_refused_test",
+    message = "kind \"lvs\" requires `reference_netlist_mnemonic`",
+    target_under_test = ":bad_lvs_missing_reference_netlist_mnemonic",
+)
+
+ledare_layout_tool(
+    name = "bad_extraction_with_reference_netlist",
+    kind = "extraction",
+    mnemonic = "LedareExtract",
+    program = ":fixture_extract_bin",
+    reference_netlist_program = ":fixture_reference_netlist_bin",
+    tags = ["manual"],
+    tools = {"magic": ":fixture_magic_bin"},
+)
+
+fails_to_build_test(
+    name = "layout_tool_extraction_reference_netlist_refused_test",
+    message = "kind \"extraction\" cannot set `reference_netlist_program`, `reference_netlist_mnemonic`, or `reference_netlist_progress_message`",
+    target_under_test = ":bad_extraction_with_reference_netlist",
+)
+
+ledare_layout_tool(
+    name = "lvs_tool_without_config",
+    kind = "lvs",
+    mnemonic = "FixtureLvs",
+    program = ":fixture_lvs_bin",
+    reference_netlist_mnemonic = "FixtureReferenceNetlist",
+    reference_netlist_program = ":fixture_reference_netlist_bin",
+    tags = ["manual"],
+    tools = {
+        "magic": ":fixture_magic_bin",
+        "netgen": ":fixture_netgen_bin",
+    },
+)
+
+ledare_pdk(
+    name = "lvs_without_config_pdk",
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    fill = ":custom_fill_tool",
+    lvs = ":lvs_tool_without_config",
+    pdk_name = "sky130A",
+    tags = ["manual"],
+)
+
+block_with_pdk(
+    name = "lvs_without_config_block",
+    block = ":omitted_hazard_block_library",
+    pdk = ":lvs_without_config_pdk",
+    tags = ["manual"],
+)
+
+block_layout(
+    name = "lvs_without_config_layout",
+    block = ":lvs_without_config_block",
+    cells = "lvs_without_config_cells.binpb",
+    circuit = "lvs_without_config_circuit.binpb",
+    drawing = "lvs_without_config_drawing.binpb",
+    gds = "lvs_without_config.gds",
+    parameters_binary = ":omitted_hazard_block_sky130A_parameters_binary",
+    pdk = "sky130A",
+    schematic_circuit = ":omitted_hazard_block_sky130A_schematic_circuit",
+    tags = ["manual"],
+)
+
+layout_lvs(
+    name = "lvs_without_config_report",
+    layout = ":lvs_without_config_layout",
+    netgen_report = "lvs_without_config.report",
+    report = "lvs_without_config_report.binpb",
+    spice = "lvs_without_config.spice",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "layout_lvs_missing_config_refused_test",
+    message = "must declare exactly one config file (got 0)",
+    target_under_test = ":lvs_without_config_report",
+)
+
+ledare_layout_tool(
+    name = "lvs_tool_two_configs",
+    config = [
+        "child.bench",
+        "child.spec",
+    ],
+    kind = "lvs",
+    mnemonic = "FixtureLvs",
+    program = ":fixture_lvs_bin",
+    reference_netlist_mnemonic = "FixtureReferenceNetlist",
+    reference_netlist_program = ":fixture_reference_netlist_bin",
+    tags = ["manual"],
+    tools = {
+        "magic": ":fixture_magic_bin",
+        "netgen": ":fixture_netgen_bin",
+    },
+)
+
+ledare_pdk(
+    name = "lvs_two_configs_pdk",
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    fill = ":custom_fill_tool",
+    lvs = ":lvs_tool_two_configs",
+    pdk_name = "sky130A",
+    tags = ["manual"],
+)
+
+block_with_pdk(
+    name = "lvs_two_configs_block",
+    block = ":omitted_hazard_block_library",
+    pdk = ":lvs_two_configs_pdk",
+    tags = ["manual"],
+)
+
+block_layout(
+    name = "lvs_two_configs_layout",
+    block = ":lvs_two_configs_block",
+    cells = "lvs_two_configs_cells.binpb",
+    circuit = "lvs_two_configs_circuit.binpb",
+    drawing = "lvs_two_configs_drawing.binpb",
+    gds = "lvs_two_configs.gds",
+    parameters_binary = ":omitted_hazard_block_sky130A_parameters_binary",
+    pdk = "sky130A",
+    schematic_circuit = ":omitted_hazard_block_sky130A_schematic_circuit",
+    tags = ["manual"],
+)
+
+layout_lvs(
+    name = "lvs_two_configs_report",
+    layout = ":lvs_two_configs_layout",
+    netgen_report = "lvs_two_configs.report",
+    report = "lvs_two_configs_report.binpb",
+    spice = "lvs_two_configs.spice",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "layout_lvs_extra_config_refused_test",
+    message = "must declare exactly one config file (got 2)",
+    target_under_test = ":lvs_two_configs_report",
 )
 
 ledare_layout_tool(

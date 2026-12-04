@@ -891,6 +891,7 @@ def _pdk_layout_tools_agreement_impl(ctx):
 
     expected_extraction_files = sorted({f.short_path: True for f in ctx.files.expected_extraction_files}.keys())
     expected_lvs_files = sorted({f.short_path: True for f in ctx.files.expected_lvs_files}.keys())
+    expected_lvs_config = sorted({f.short_path: True for f in ctx.files.expected_lvs_config}.keys())
     expected_fill_files = sorted({f.short_path: True for f in ctx.files.expected_fill_files}.keys())
 
     # Forbidden PDK files (whole installed tree and model copies, excluding
@@ -916,6 +917,9 @@ def _pdk_layout_tools_agreement_impl(ctx):
         _check_eq(errors, "extraction.mirrored_program", None, ext.mirrored_program)
         _check_eq(errors, "extraction.mirrored_mnemonic", "", ext.mirrored_mnemonic)
         _check_eq(errors, "extraction.mirrored_progress_message", "", ext.mirrored_progress_message)
+        _check_eq(errors, "extraction.reference_netlist_program", None, ext.reference_netlist_program)
+        _check_eq(errors, "extraction.reference_netlist_mnemonic", "", ext.reference_netlist_mnemonic)
+        _check_eq(errors, "extraction.reference_netlist_progress_message", "", ext.reference_netlist_progress_message)
         _check_exec_executable(errors, "extraction.program", ext.program, ctx.executable._expected_extract)
         _check_eq(errors, "extraction.tools keys", ["magic"], sorted(ext.tools.keys()))
         if "magic" in ext.tools:
@@ -942,7 +946,10 @@ def _pdk_layout_tools_agreement_impl(ctx):
         _check_eq(errors, "lvs.mirrored_program", None, lvs.mirrored_program)
         _check_eq(errors, "lvs.mirrored_mnemonic", "", lvs.mirrored_mnemonic)
         _check_eq(errors, "lvs.mirrored_progress_message", "", lvs.mirrored_progress_message)
+        _check_eq(errors, "lvs.reference_netlist_mnemonic", "LedareReferenceNetlist", lvs.reference_netlist_mnemonic)
+        _check_eq(errors, "lvs.reference_netlist_progress_message", "Writing the netlist that LVS compares the layout of %{label} with", lvs.reference_netlist_progress_message)
         _check_exec_executable(errors, "lvs.program", lvs.program, ctx.executable._expected_lvs)
+        _check_exec_executable(errors, "lvs.reference_netlist_program", lvs.reference_netlist_program, ctx.executable._expected_reference_netlist)
         _check_eq(errors, "lvs.tools keys", ["magic", "netgen"], sorted(lvs.tools.keys()))
         if "magic" in lvs.tools:
             _check_exec_executable(errors, "lvs.tools[magic]", lvs.tools["magic"], ctx.executable._expected_magic)
@@ -950,7 +957,7 @@ def _pdk_layout_tools_agreement_impl(ctx):
             _check_exec_executable(errors, "lvs.tools[netgen]", lvs.tools["netgen"], ctx.executable._expected_netgen)
         lvs_files = sorted({f.short_path: True for f in lvs.files.to_list()}.keys())
         _check_eq(errors, "lvs.files", expected_lvs_files, lvs_files)
-        _check_eq(errors, "lvs.config", [], [f.short_path for f in lvs.config.to_list()])
+        _check_eq(errors, "lvs.config", expected_lvs_config, sorted({f.short_path: True for f in lvs.config.to_list()}.keys()))
         for path in lvs_files:
             if path in forbidden_paths:
                 errors.append("lvs.files carries forbidden %s (%s)" % (forbidden_paths[path], path))
@@ -964,6 +971,9 @@ def _pdk_layout_tools_agreement_impl(ctx):
         _check_eq(errors, "fill.progress_message", "Filling the layout of %{label} with its PDK's fill", fill.progress_message)
         _check_eq(errors, "fill.mirrored_mnemonic", "LedareFillMirrored", fill.mirrored_mnemonic)
         _check_eq(errors, "fill.mirrored_progress_message", "Counting mirrored-across-middle fill of %{label}", fill.mirrored_progress_message)
+        _check_eq(errors, "fill.reference_netlist_program", None, fill.reference_netlist_program)
+        _check_eq(errors, "fill.reference_netlist_mnemonic", "", fill.reference_netlist_mnemonic)
+        _check_eq(errors, "fill.reference_netlist_progress_message", "", fill.reference_netlist_progress_message)
         _check_exec_executable(errors, "fill.program", fill.program, ctx.executable._expected_fill)
         _check_exec_executable(errors, "fill.mirrored_program", fill.mirrored_program, ctx.executable._expected_fill_mirrored)
         _check_eq(errors, "fill.tools keys", ["klayout", "magic"], sorted(fill.tools.keys()))
@@ -988,6 +998,7 @@ pdk_layout_tools_agreement_test = analysistest.make(
         "expected_extraction_config": attr.label(allow_single_file = True, mandatory = True),
         "expected_extraction_files": attr.label_list(allow_files = True, mandatory = True),
         "expected_fill_files": attr.label_list(allow_files = True, mandatory = True),
+        "expected_lvs_config": attr.label_list(allow_files = True, mandatory = True),
         "expected_lvs_files": attr.label_list(allow_files = True, mandatory = True),
         "_expected_extract": attr.label(
             cfg = "exec",
@@ -1011,7 +1022,7 @@ pdk_layout_tools_agreement_test = analysistest.make(
         ),
         "_expected_lvs": attr.label(
             cfg = "exec",
-            default = "//ledare/signoff/lvs:lvs_program",
+            default = "//ledare/toolbox/lvs:lvs_program",
             executable = True,
         ),
         "_expected_magic": attr.label(
@@ -1022,6 +1033,11 @@ pdk_layout_tools_agreement_test = analysistest.make(
         "_expected_netgen": attr.label(
             cfg = "exec",
             default = "//tools/netgen",
+            executable = True,
+        ),
+        "_expected_reference_netlist": attr.label(
+            cfg = "exec",
+            default = "//ledare/toolbox/lvs:reference_netlist",
             executable = True,
         ),
     },
@@ -1083,7 +1099,7 @@ layout_tool_action_test = analysistest.make(
     _layout_tool_action_impl,
     attrs = {
         # Flags whose value is a file's path, each the file of its target:
-        # the extraction's `--config`.
+        # extraction's and LVS's `--config`.
         "expected_file_flags": attr.string_keyed_label_dict(allow_files = True),
         "expected_inputs": attr.label_list(allow_files = True),
         "expected_program": attr.label(cfg = "exec", executable = True, mandatory = True),

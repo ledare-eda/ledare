@@ -1,0 +1,17 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Configuration of Ledare's Magic + netgen LVS tool (`netgen_lvs`),
+// compiled from a PDK's `<pdk>_lvs.txtpb` into `<pdk>_lvs.binpb` and passed
+// to `lvs_program` via `--config`.
+
+syntax = "proto3";
+
+package ledare.toolbox.lvs;
+
+message LvsConfig {
+  // Path to Magic's rc file, relative to `PDK_ROOT`.
+  string magicrc = 1;
+  // Path to netgen's setup Tcl file, relative to `PDK_ROOT`.
+  string netgen_setup = 2;
+}

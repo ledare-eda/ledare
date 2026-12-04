@@ -634,6 +634,7 @@ because `rules_python`'s launcher requires a runfiles directory.
 def _pdk_test_catalog_impl(ctx):
     lines = []
     list_lines = []
+    lvs_config_lines = []
     runfiles_files = []
     for name, target in sorted(ctx.attr.pdks.items()):
         info = target[PdkInfo]
@@ -655,6 +656,14 @@ def _pdk_test_catalog_impl(ctx):
         runfiles_files.append(info.runfiles_manifest)
         runfiles_files.append(info.descriptor)
         runfiles_files.append(info.list)
+        if info.lvs != None:
+            lvs_configs = info.lvs.config.to_list()
+            if len(lvs_configs) == 1:
+                lvs_config_lines.append("manifests {")
+                lvs_config_lines.append("  key: " + _textproto_str(name))
+                lvs_config_lines.append("  value: " + _textproto_str(rlocationpath(ctx, lvs_configs[0])))
+                lvs_config_lines.append("}")
+                runfiles_files.append(lvs_configs[0])
     txtpb = ctx.actions.declare_file(ctx.label.name + ".txtpb")
     ctx.actions.write(txtpb, "\n".join(lines) + ("\n" if lines else ""))
     out = ctx.actions.declare_file(ctx.label.name + ".binpb")
@@ -675,10 +684,20 @@ def _pdk_test_catalog_impl(ctx):
         message = "ledare.PdkCatalog",
         descriptor_sets = ctx.attr._manifest_proto[ProtoInfo].transitive_descriptor_sets,
     )
+    lvs_configs_txtpb = ctx.actions.declare_file(ctx.label.name + "_lvs_configs.txtpb")
+    ctx.actions.write(lvs_configs_txtpb, "\n".join(lvs_config_lines) + ("\n" if lvs_config_lines else ""))
+    lvs_configs_out = ctx.actions.declare_file(ctx.label.name + "_lvs_configs.binpb")
+    binary_proto_action(
+        ctx,
+        src = lvs_configs_txtpb,
+        out = lvs_configs_out,
+        message = "ledare.PdkCatalog",
+        descriptor_sets = ctx.attr._manifest_proto[ProtoInfo].transitive_descriptor_sets,
+    )
     return [
         DefaultInfo(
-            files = depset([out, lists_out]),
-            runfiles = ctx.runfiles(files = [out, lists_out] + runfiles_files),
+            files = depset([out, lists_out, lvs_configs_out]),
+            runfiles = ctx.runfiles(files = [out, lists_out, lvs_configs_out] + runfiles_files),
         ),
     ]
 

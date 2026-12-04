@@ -70,7 +70,7 @@ from ledare.layout.tech import Tech
 from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import Block, Generator
 from ledare.signoff.drc import drc_check
-from ledare.signoff.lvs import lvs_check
+from ledare.toolbox.lvs import lvs_check
 
 # The stages at which a variant can fail, in order.
 STAGES = ("placement", "expansion", "lowering", "finish", "drc", "lvs")
@@ -584,7 +584,15 @@ def check(outcome: Outcome, directory: Path, magic: Path, netgen: Path) -> Outco
         return outcome.failed("drc", "".join(f"{n}: {count}\n" for n, count in rules))
     start = time.perf_counter()
     cpu = _cpu()
-    lvs = lvs_check.lvs_report(magic, netgen, pdk, drawing, spice, directory / "lvs")
+    lvs = lvs_check.lvs_report(
+        magic,
+        netgen,
+        pdk,
+        drawing,
+        spice,
+        directory / "lvs",
+        config=pdk_testing.lvs_config_path(pdk.name),
+    )
     outcome.times["lvs"] = time.perf_counter() - start
     outcome.cpu["lvs"] = _cpu() - cpu
     if not (lvs.netlists_match and lvs.properties_match):

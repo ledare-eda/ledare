@@ -33,7 +33,7 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic.schematic import Block, Netlist, ground, inout, supply
-from ledare.signoff.lvs import lvs_check
+from ledare.toolbox.lvs import lvs_check
 
 PDK = ""
 MAGIC = ""
@@ -221,7 +221,11 @@ class ExtractionDevicesTest(unittest.TestCase):
                 path = self.directory / f"{name}.gds"
                 gds.write(draw(), self.tech, path)
                 lvs = lvs_check.extract(
-                    self.magic, self.pdk, path, self.directory / name
+                    self.magic,
+                    self.pdk,
+                    path,
+                    self.directory / name,
+                    config=pdk_testing.lvs_config_path(self.pdk.name),
                 )
                 pex = extraction_check.extract_parasitics(
                     self.magic, self.pdk, path, self.directory / f"{name}_pex"

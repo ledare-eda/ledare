@@ -10,12 +10,13 @@ netlist of a layout for LVS, which tests read (`extract`). What the program
 failed with is raised as its class and words: a tool's failure as
 eda.py's ToolError, which the module's dependency on eda.py lets
 signoff/programs.py raise again. The program reads the caller's PDK's
-descriptor, as it holds it, not the stock one of its name. A module of its own, which loads LVS's report alone and
-none of the other checks' code, so that a change to another check's report
-or code reruns no LVS (decisions/signoff.md, "A report is in a file
-that only its readers load"), nor the schematic, the netlister or the
-extraction with parasitics, which verified.py runs after it
-(`extract_verified`).
+descriptor, as it holds it, not the stock one of its name, and Magic's rc
+file and netgen's setup file from the caller's `LvsConfig`. A module of its
+own, which loads LVS's report alone and none of the other checks' code, so
+that a change to another check's report or code reruns no LVS
+(decisions/signoff.md, "A report is in a file that only its readers load"),
+nor the schematic, the netlister or the extraction with parasitics, which
+verified.py runs after it (`extract_verified`).
 """
 
 from __future__ import annotations
@@ -26,13 +27,27 @@ from ledare import runfiles as ledare_runfiles
 from ledare.pdk import pdk as pdk_lib
 from ledare.signoff import programs
 from ledare.signoff.lvs import lvs_report_pb2
+from ledare.toolbox.lvs import config_pb2
 
 # The program, in the runfiles, as its action builds it.
-PROGRAM = ledare_runfiles.own_path("ledare/signoff/lvs/lvs_program")
+PROGRAM = ledare_runfiles.own_path("ledare/toolbox/lvs/lvs_program")
+
+
+def _config_input(config: Path | config_pb2.LvsConfig) -> Path | bytes:
+    if isinstance(config, Path):
+        return config
+    return config.SerializeToString()
 
 
 def lvs_report(
-    magic: Path, netgen: Path, pdk: pdk_lib.Pdk, gds: Path, spice: Path, workdir: Path
+    magic: Path,
+    netgen: Path,
+    pdk: pdk_lib.Pdk,
+    gds: Path,
+    spice: Path,
+    workdir: Path,
+    *,
+    config: Path | config_pb2.LvsConfig,
 ) -> lvs_report_pb2.LvsReport:
     """Compares the top cell of `gds` with the subcircuit of the same name in
     `spice`, in `workdir`: by netgen, and the MIM capacitors' sizes, which
@@ -47,6 +62,7 @@ def lvs_report(
             "--spice={spice}",
             "--descriptor={descriptor}",
             "--pdk-root={pdk_root}",
+            "--config={config}",
             "--magic={magic}",
             "--netgen={netgen}",
             "--workdir={workdir}",
@@ -58,6 +74,7 @@ def lvs_report(
             "spice": spice,
             "descriptor": pdk.descriptor.SerializeToString(),
             "pdk_root": pdk_lib.root(pdk),
+            "config": _config_input(config),
             "magic": magic,
             "netgen": netgen,
             "workdir": workdir,
@@ -67,7 +84,14 @@ def lvs_report(
     return lvs_report_pb2.LvsReport.FromString(found["report"])
 
 
-def extract(magic: Path, pdk: pdk_lib.Pdk, gds: Path, workdir: Path) -> Path:
+def extract(
+    magic: Path,
+    pdk: pdk_lib.Pdk,
+    gds: Path,
+    workdir: Path,
+    *,
+    config: Path | config_pb2.LvsConfig,
+) -> Path:
     """Extracts the top cell of `gds` as a netlist for LVS, in `workdir`, as
     LVS compares it: its file, `extracted.spice` there."""
     programs.run(
@@ -77,6 +101,7 @@ def extract(magic: Path, pdk: pdk_lib.Pdk, gds: Path, workdir: Path) -> Path:
             "--gds={gds}",
             "--descriptor={descriptor}",
             "--pdk-root={pdk_root}",
+            "--config={config}",
             "--magic={magic}",
             "--workdir={workdir}",
         ],
@@ -84,6 +109,7 @@ def extract(magic: Path, pdk: pdk_lib.Pdk, gds: Path, workdir: Path) -> Path:
             "gds": gds,
             "descriptor": pdk.descriptor.SerializeToString(),
             "pdk_root": pdk_lib.root(pdk),
+            "config": _config_input(config),
             "magic": magic,
             "workdir": workdir,
         },

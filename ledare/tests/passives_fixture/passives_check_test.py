@@ -49,10 +49,10 @@ from ledare.quantity.quantity import value_in
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import Block, Generator
 from ledare.signoff.drc import drc_check
-from ledare.signoff.lvs import lvs_check
 from ledare.sim.compile.subcircuits import subcircuits
 from ledare.tests.passives_fixture import testing as passives
 from ledare.tests.passives_fixture.passives_fixture_pb2 import PlatedParameters
+from ledare.toolbox.lvs import lvs_check
 
 two_diodes = block_lib.load("//ledare/tests/passives_fixture:two_diodes").generator
 
@@ -162,7 +162,13 @@ class PassivesCheckTest(unittest.TestCase):
         drc = drc_check.drc_report(self.pdk, path, directory / "drc")
         self.assertEqual(drc.violations, 0, f"{name}: {drc}")
         lvs = lvs_check.lvs_report(
-            self.magic, self.netgen, self.pdk, path, spice, directory / "lvs"
+            self.magic,
+            self.netgen,
+            self.pdk,
+            path,
+            spice,
+            directory / "lvs",
+            config=pdk_testing.lvs_config_path(self.pdk.name),
         )
         self.assertTrue(lvs.netlists_match and lvs.properties_match, f"{name}: {lvs}")
         return path

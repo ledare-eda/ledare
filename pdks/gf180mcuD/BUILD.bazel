@@ -47,6 +47,7 @@ exports_files(
         "gf180mcuD.txtpb",
         "gf180mcuD_cell_devices.txtpb",
         "gf180mcuD_estimates.txtpb",
+        "gf180mcuD_lvs.txtpb",
         "gf180mcuD_signoff.txtpb",
     ],
     visibility = ["//visibility:private"],
@@ -322,8 +323,17 @@ magic_extraction(
     ],
 )
 
+binary_proto(
+    name = "gf180mcuD_lvs_binpb",
+    src = "gf180mcuD_lvs.txtpb",
+    out = "gf180mcuD_lvs.binpb",
+    message = "ledare.toolbox.lvs.LvsConfig",
+    proto = "//ledare/toolbox/lvs:config_proto",
+)
+
 netgen_lvs(
     name = "lvs",
+    config = [":gf180mcuD_lvs_binpb"],
     files = [
         "@gf180mcu//:PDK_ROOT",
         "@gf180mcu//:gf180mcuD_magic",

@@ -5,10 +5,11 @@
 run as a process in the wrapper's own runfiles, by fake tools: a tool's
 failure raised as eda.py's ToolError, which this test doesn't import, so
 that only the wrapper's dependency gives it; the caller's PDK's descriptor
-read, not the stock one; a non-UTF-8 path refused before Magic runs; the
-paths resolved as Python resolved them; and, as the action runs the
-program, its temporary directory the owner's alone and its tools' logs
-printed as Python read them."""
+read, not the stock one; Magic's rc file and netgen's setup file read from
+`LvsConfig` rather than `Pdk.verification`; a non-UTF-8 path refused before
+Magic runs; the paths resolved as Python resolved them; and, as the action
+runs the program, its temporary directory the owner's alone and its tools'
+logs printed as Python read them."""
 
 from __future__ import annotations
 
@@ -20,9 +21,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.signoff import programs
-from ledare.signoff.lvs import lvs_check
+from ledare.toolbox.lvs import config_pb2, lvs_check
 
 _CAP = "sky130_fd_pr__cap_mim_m3_1"
 
@@ -35,6 +37,7 @@ class LvsCheckTest(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
         self.pdk = pdk_testing.load("sky130A")
+        self.config = pdk_testing.lvs_config_path("sky130A")
         self.gds = self.root / "cell.gds"
         self.gds.write_bytes(b"gds bits")
         self.spice = self.root / "reference.spice"
@@ -58,6 +61,7 @@ class LvsCheckTest(unittest.TestCase):
             "magic",
             'echo "LEDARE CELL top"\n'
             f'{stat} . > "{self.root / "mode"}"\n'
+            f'printf "%s\\n" "$@" > "{self.root / "magic_args"}"\n'
             f"cat {source} > extracted.spice\nexit {status}",
         )
 
@@ -68,13 +72,20 @@ class LvsCheckTest(unittest.TestCase):
         source.write_bytes(report)
         return self._tool(
             "netgen",
+            f'printf "%s\\n" "$@" > "{self.root / "netgen_args"}"\n'
             f'for last in "$@"; do :; done\ncat {source} > "$last"\nexit {status}',
         )
 
     def test_a_tools_failure_is_eda_pys_tool_error(self) -> None:
         work = self.root / "work"
         with self.assertRaises(Exception) as raised:
-            lvs_check.extract(self._magic(b"", status=19), self.pdk, self.gds, work)
+            lvs_check.extract(
+                self._magic(b"", status=19),
+                self.pdk,
+                self.gds,
+                work,
+                config=self.config,
+            )
         error = raised.exception
         self.assertEqual(
             (type(error).__module__, type(error).__name__),
@@ -85,7 +96,13 @@ class LvsCheckTest(unittest.TestCase):
     def test_the_callers_descriptor_is_read(self) -> None:
         magic = self._magic(_netlist(2))
         stock = lvs_check.lvs_report(
-            magic, self.netgen, self.pdk, self.gds, self.spice, self.root / "stock"
+            magic,
+            self.netgen,
+            self.pdk,
+            self.gds,
+            self.spice,
+            self.root / "stock",
+            config=self.config,
         )
         self.assertFalse(stock.properties_match)
         self.assertEqual(len(stock.unlike_sizes), 1)
@@ -100,9 +117,70 @@ class LvsCheckTest(unittest.TestCase):
             self.gds,
             self.spice,
             self.root / "altered",
+            config=self.config,
         )
         self.assertTrue(altered.properties_match)
         self.assertEqual(list(altered.unlike_sizes), [])
+
+    def test_config_is_read_instead_of_descriptor_verification(self) -> None:
+        """Magic's rc file and netgen's setup come from `LvsConfig`, ignoring
+        the descriptor's `verification` fields."""
+        descriptor = type(self.pdk.descriptor)()
+        descriptor.CopyFrom(self.pdk.descriptor)
+        descriptor.verification.magicrc = "bogus/descriptor.magicrc"
+        descriptor.verification.netgen_setup = "bogus/descriptor_setup.tcl"
+        pdk = dataclasses.replace(self.pdk, descriptor=descriptor)
+        config = config_pb2.LvsConfig(
+            magicrc="custom/tool.magicrc",
+            netgen_setup="custom/tool_setup.tcl",
+        )
+        report = lvs_check.lvs_report(
+            self._magic(_netlist(1)),
+            self.netgen,
+            pdk,
+            self.gds,
+            self.spice,
+            self.root / "custom_config",
+            config=config,
+        )
+        self.assertTrue(report.netlists_match)
+        self.assertTrue(report.properties_match)
+        pdk_root = pdk_lib.root(pdk)
+        magic_args = (self.root / "magic_args").read_text().splitlines()
+        self.assertIn(str(pdk_root / "custom/tool.magicrc"), magic_args)
+        self.assertNotIn(str(pdk_root / "bogus/descriptor.magicrc"), magic_args)
+        netgen_args = (self.root / "netgen_args").read_text().splitlines()
+        self.assertIn(str(pdk_root / "custom/tool_setup.tcl"), netgen_args)
+        self.assertNotIn(str(pdk_root / "bogus/descriptor_setup.tcl"), netgen_args)
+
+    def test_empty_or_escaping_config_is_refused(self) -> None:
+        magic = self._magic(_netlist(1))
+        with self.assertRaises(ValueError) as empty_setup:
+            lvs_check.lvs_report(
+                magic,
+                self.netgen,
+                self.pdk,
+                self.gds,
+                self.spice,
+                self.root / "empty_setup",
+                config=config_pb2.LvsConfig(magicrc="a.magicrc"),
+            )
+        self.assertEqual(str(empty_setup.exception), "LvsConfig.netgen_setup is empty")
+        self.assertFalse((self.root / "mode").exists(), "Magic didn't run")
+
+        with self.assertRaises(ValueError) as escaping_rc:
+            lvs_check.extract(
+                magic,
+                self.pdk,
+                self.gds,
+                self.root / "escaping_rc",
+                config=config_pb2.LvsConfig(magicrc="../outside.magicrc"),
+            )
+        self.assertEqual(
+            str(escaping_rc.exception),
+            "LvsConfig.magicrc must be relative to PDK_ROOT, not '../outside.magicrc'",
+        )
+        self.assertFalse((self.root / "mode").exists(), "Magic didn't run")
 
     @unittest.skipIf(sys.platform == "darwin", "macOS rejects non-UTF-8 filenames")
     def test_a_path_whose_bytes_arent_utf8_is_refused(self) -> None:
@@ -110,11 +188,17 @@ class LvsCheckTest(unittest.TestCase):
         # one stands where the name's replacement character would lead.
         bad = self.root / os.fsdecode(b"bad-\xff.gds")
         bad.write_bytes(b"gds bits")
-        (self.root / "bad-�.gds").write_bytes(b"other bits")
+        (self.root / "bad-\ufffd.gds").write_bytes(b"other bits")
         magic = self._magic(_netlist(1))
         with self.assertRaises(ValueError) as raised:
             lvs_check.lvs_report(
-                magic, self.netgen, self.pdk, bad, self.spice, self.root / "work"
+                magic,
+                self.netgen,
+                self.pdk,
+                bad,
+                self.spice,
+                self.root / "work",
+                config=self.config,
             )
         self.assertEqual(
             str(raised.exception),
@@ -139,6 +223,7 @@ class LvsCheckTest(unittest.TestCase):
                 bad,
                 self.spice,
                 self.root / "work",
+                config=self.config,
             )
         self.assertEqual(
             str(raised.exception),
@@ -153,7 +238,13 @@ class LvsCheckTest(unittest.TestCase):
         magic = self._magic(_netlist(1))
         with self.assertRaises(FileNotFoundError) as missing:
             lvs_check.lvs_report(
-                magic, self.netgen, self.pdk, dangling, self.spice, self.root / "a"
+                magic,
+                self.netgen,
+                self.pdk,
+                dangling,
+                self.spice,
+                self.root / "a",
+                config=self.config,
             )
         self.assertEqual(
             str(missing.exception),
@@ -163,7 +254,13 @@ class LvsCheckTest(unittest.TestCase):
         looped.symlink_to(looped)
         with self.assertRaises(RuntimeError) as looping:
             lvs_check.lvs_report(
-                magic, self.netgen, self.pdk, looped, self.spice, self.root / "b"
+                magic,
+                self.netgen,
+                self.pdk,
+                looped,
+                self.spice,
+                self.root / "b",
+                config=self.config,
             )
         self.assertEqual(
             str(looping.exception),
@@ -181,6 +278,7 @@ class LvsCheckTest(unittest.TestCase):
                 f"--gds={self.gds}",
                 f"--spice={self.spice}",
                 f"--pdk-manifest={pdk_testing.manifest_path('sky130A')}",
+                f"--config={self.config}",
                 f"--magic={self._magic(_netlist(1))}",
                 f"--netgen={netgen}",
                 f"--report={self.root / 'report.binpb'}",
@@ -199,6 +297,7 @@ class LvsCheckTest(unittest.TestCase):
                 programs.located(lvs_check.PROGRAM),
                 "extract",
                 "--gds=g",
+                "--config=c",
                 "--magic=m",
                 "--workdir=w",
                 "--pdk-manifest=",
@@ -210,8 +309,8 @@ class LvsCheckTest(unittest.TestCase):
         self.assertEqual(
             done.stderr.decode(),
             "usage: lvs_program extract --gds=GDS (--pdk-manifest=PDK_MANIFEST | "
-            "--descriptor=DESCRIPTOR) [--pdk-root=PDK_ROOT] --magic=MAGIC "
-            "--workdir=WORKDIR\n"
+            "--descriptor=DESCRIPTOR) [--pdk-root=PDK_ROOT] --config=CONFIG "
+            "--magic=MAGIC --workdir=WORKDIR\n"
             "lvs_program extract: error: --pdk-manifest is empty: give "
             "--pdk-manifest=<value>\n",
         )

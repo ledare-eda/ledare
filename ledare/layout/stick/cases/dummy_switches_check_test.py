@@ -46,7 +46,7 @@ from ledare.layout.stick.cases.fixture_goldens import Fixture
 from ledare.layout.tech import Tech
 from ledare.pdk import testing as pdk_testing
 from ledare.signoff.drc import drc_check
-from ledare.signoff.lvs import lvs_check
+from ledare.toolbox.lvs import lvs_check
 
 PDK = MAGIC = NETGEN = ""
 
@@ -346,6 +346,7 @@ class DummySwitchesCheckTest(unittest.TestCase):
                     drawing,
                     spice,
                     files / "lvs",
+                    config=pdk_testing.lvs_config_path(pdk.name),
                 )
                 self.assertTrue(lvs.netlists_match and lvs.properties_match, lvs)
 

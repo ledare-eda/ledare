@@ -61,7 +61,7 @@ from ledare.pdk import testing as pdk_testing
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import Block, Generator
 from ledare.signoff.drc import drc_check
-from ledare.signoff.lvs import lvs_check
+from ledare.toolbox.lvs import lvs_check
 from third_party.python import sharded_unittest
 
 PDK = MAGIC = NETGEN = ""
@@ -516,6 +516,7 @@ def _check_drc_and_lvs(name: str, pdk: pdks.Pdk, block: Block, cell: Cell) -> No
         drawing,
         spice,
         directory / "lvs",
+        config=pdk_testing.lvs_config_path(pdk.name),
     )
     assert lvs.netlists_match and lvs.properties_match, (
         f"{name} on {PDK} failed LVS:\n{lvs}"

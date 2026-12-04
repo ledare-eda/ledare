@@ -287,7 +287,6 @@ block_layout(
     drawing = "no_layout_drawing.binpb",
     gds = "no_layout.gds",
     pdk = "gf180mcuD",
-    spice = "no_layout.spice",
     tags = ["manual"],
 )
 

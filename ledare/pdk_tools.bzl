@@ -36,14 +36,15 @@ _REQUIRED_TOOLS = {
 }
 
 # The kinds whose program reads its tool's configuration, one file, which a
-# tool of the kind must give: the extraction's
-# (`//ledare/toolbox/extraction:config.proto`). LVS and fill read none yet.
-_CONFIGURED = ["extraction"]
+# tool of the kind must give: extraction's
+# (`//ledare/toolbox/extraction:config.proto`) and LVS's
+# (`//ledare/toolbox/lvs:config.proto`). Fill reads none yet.
+_CONFIGURED = ["extraction", "lvs"]
 
 PdkLayoutToolInfo = provider(
     doc = "A configured layout tool (`extraction`, `lvs`, or `fill`) returned by `ledare_layout_tool`.",
     fields = {
-        "config": "Depset of configuration Files carried by this tool: for `extraction`, exactly one, the tool's configuration, which its action passes as `--config`; empty for `lvs` and `fill` until they read their own.",
+        "config": "Depset of configuration Files carried by this tool: for `extraction` and `lvs`, exactly one, the tool's configuration, which its action passes as `--config`; empty for `fill` until it reads its own.",
         "files": "Depset of PDK Files that this tool reads.",
         "kind": "Closed layout tool kind: one of `\"extraction\"`, `\"lvs\"`, or `\"fill\"`.",
         "label": "Canonical Label of the `ledare_layout_tool` target.",
@@ -53,6 +54,9 @@ PdkLayoutToolInfo = provider(
         "mnemonic": "Bazel action mnemonic for this tool's primary action.",
         "program": "DefaultInfo.files_to_run of this tool's primary executable.",
         "progress_message": "Bazel progress message for this tool's primary action, or empty string.",
+        "reference_netlist_mnemonic": "Bazel action mnemonic for the reference netlist action (`kind == \"lvs\"`), or empty string.",
+        "reference_netlist_program": "DefaultInfo.files_to_run of the reference netlist executable (`kind == \"lvs\"`), or None.",
+        "reference_netlist_progress_message": "Bazel progress message for the reference netlist action (`kind == \"lvs\"`), or empty string.",
         "tools": "Dict from external EDA tool name (such as `\"magic\"`, `\"netgen\"`, or `\"klayout\"`) to DefaultInfo.files_to_run in exec configuration.",
     },
 )
@@ -86,6 +90,18 @@ def _ledare_layout_tool_impl(ctx):
         ctx.attr.mirrored_progress_message,
         allow_empty = True,
     )
+    reference_netlist_mnemonic = _check_text(
+        ctx.label,
+        "reference_netlist_mnemonic",
+        ctx.attr.reference_netlist_mnemonic,
+        allow_empty = True,
+    )
+    reference_netlist_progress_message = _check_text(
+        ctx.label,
+        "reference_netlist_progress_message",
+        ctx.attr.reference_netlist_progress_message,
+        allow_empty = True,
+    )
 
     if kind == "fill":
         if ctx.attr.mirrored_program == None:
@@ -94,6 +110,17 @@ def _ledare_layout_tool_impl(ctx):
             fail("%s: kind \"fill\" requires `mirrored_mnemonic`" % ctx.label)
     elif ctx.attr.mirrored_program != None or mirrored_mnemonic or mirrored_progress_message:
         fail("%s: kind %r cannot set `mirrored_program`, `mirrored_mnemonic`, or `mirrored_progress_message`" % (
+            ctx.label,
+            kind,
+        ))
+
+    if kind == "lvs":
+        if ctx.attr.reference_netlist_program == None:
+            fail("%s: kind \"lvs\" requires `reference_netlist_program`" % ctx.label)
+        if not reference_netlist_mnemonic:
+            fail("%s: kind \"lvs\" requires `reference_netlist_mnemonic`" % ctx.label)
+    elif ctx.attr.reference_netlist_program != None or reference_netlist_mnemonic or reference_netlist_progress_message:
+        fail("%s: kind %r cannot set `reference_netlist_program`, `reference_netlist_mnemonic`, or `reference_netlist_progress_message`" % (
             ctx.label,
             kind,
         ))
@@ -124,8 +151,8 @@ def _ledare_layout_tool_impl(ctx):
             ", ".join(extra),
         ))
 
-    # The extraction reads its configuration, one file, which its program
-    # is given as `--config`; LVS and fill read none yet.
+    # Extraction and LVS each read their configuration, one file, which their
+    # program is given as `--config`; fill reads none yet.
     if kind in _CONFIGURED and len(ctx.files.config) != 1:
         fail("%s: kind %r requires exactly one `config` file, its configuration (got %d)" % (
             ctx.label,
@@ -146,6 +173,9 @@ def _ledare_layout_tool_impl(ctx):
             mnemonic = mnemonic,
             program = ctx.attr.program[DefaultInfo].files_to_run,
             progress_message = progress_message,
+            reference_netlist_mnemonic = reference_netlist_mnemonic,
+            reference_netlist_program = ctx.attr.reference_netlist_program[DefaultInfo].files_to_run if ctx.attr.reference_netlist_program != None else None,
+            reference_netlist_progress_message = reference_netlist_progress_message,
             tools = tools,
         ),
     ]
@@ -155,14 +185,15 @@ ledare_layout_tool = rule(
     doc = """Declares a configured layout tool returning `PdkLayoutToolInfo`.
 
 The interface is closed by `kind` (`extraction`, `lvs`, or `fill`), carrying the
-tool's executable (`program`, plus `mirrored_program` for `fill`), external EDA
-tool executables (`tools`, in exec configuration), PDK files (`files`), optional
-tool configuration (`config`), and action metadata.
+tool's executable (`program`, plus `mirrored_program` for `fill` and
+`reference_netlist_program` for `lvs`), external EDA tool executables (`tools`,
+in exec configuration), PDK files (`files`), tool configuration (`config`), and
+action metadata.
 """,
     attrs = {
         "config": attr.label_list(
             allow_files = True,
-            doc = "Tool-specific configuration files: for `extraction`, exactly one, a binary `ledare.toolbox.extraction.ExtractionConfig` whose paths are relative to the PDK's root; empty for `lvs` and `fill` until they read their own.",
+            doc = "Tool-specific configuration files: for `extraction`, exactly one binary `ledare.toolbox.extraction.ExtractionConfig`, and for `lvs`, exactly one binary `ledare.toolbox.lvs.LvsConfig`, whose paths are relative to the PDK's root; empty for `fill` until it reads its own.",
         ),
         "files": attr.label_list(
             allow_files = True,
@@ -196,6 +227,17 @@ tool configuration (`config`), and action metadata.
         ),
         "progress_message": attr.string(
             doc = "Bazel progress message for this tool's primary action.",
+        ),
+        "reference_netlist_mnemonic": attr.string(
+            doc = "Bazel action mnemonic for the reference netlist action (`kind = \"lvs\"` only, required for `lvs`).",
+        ),
+        "reference_netlist_program": attr.label(
+            executable = True,
+            cfg = "exec",
+            doc = "Reference netlist writing executable (`kind = \"lvs\"` only, required for `lvs`).",
+        ),
+        "reference_netlist_progress_message": attr.string(
+            doc = "Bazel progress message for the reference netlist action (`kind = \"lvs\"` only).",
         ),
         "tools": attr.string_keyed_label_dict(
             cfg = "exec",

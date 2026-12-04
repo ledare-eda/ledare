@@ -72,7 +72,7 @@ from ledare.signoff import (
     reports_pb2,
 )
 from ledare.signoff.drc import drc_check
-from ledare.signoff.lvs import lvs_check, lvs_report_pb2
+from ledare.signoff.lvs import lvs_report_pb2
 from ledare.signoff.reading_tests import processes
 from ledare.signoff.symmetry import (
     symmetry_program,
@@ -84,6 +84,7 @@ from ledare.spec.conditions import nominal
 from ledare.spec.measurements.framework.measured import analysed
 from ledare.spec.measurements.measurement_type import Op
 from ledare.tests.chain_fixture import testing
+from ledare.toolbox.lvs import lvs_check
 from third_party.drc import check as drc_program
 from third_party.drc import report_pb2, rules_pb2
 from third_party.drc.resources import configuration
@@ -466,7 +467,13 @@ class CheckTest(unittest.TestCase):
         spice = self.directory / "reference.spice"
         spice.write_text(reference)
         report = lvs_check.lvs_report(
-            self.magic, self.netgen, self.pdk, self.gds, spice, self.directory / "lvs"
+            self.magic,
+            self.netgen,
+            self.pdk,
+            self.gds,
+            spice,
+            self.directory / "lvs",
+            config=pdk_testing.lvs_config_path(self.pdk.name),
         )
         self.assertEqual(report.cell, self.block.name)
         return report
@@ -745,7 +752,13 @@ class CheckTest(unittest.TestCase):
         how other devices are read (such as `.option scale`) show too.
         """
         dut = verified.extract_verified(
-            self.magic, self.netgen, self.pdk, self.gds, self.block, self.directory
+            self.magic,
+            self.netgen,
+            self.pdk,
+            self.gds,
+            self.block,
+            self.directory,
+            lvs_config=pdk_testing.lvs_config_path(self.pdk.name),
         ).block
         # Where the PDK's subcircuits take Ledare's estimate of the stress,
         # at the estimate's own scale, as a spec check gives an extracted
@@ -1093,7 +1106,13 @@ ext2spice -o small.spice small
         reference = self.directory / "chain_reference.spice"
         reference.write_text(subcircuits(block.package, self.pdk.descriptor))
         result = lvs_check.lvs_report(
-            self.magic, self.netgen, self.pdk, gds, reference, self.directory / "lvs"
+            self.magic,
+            self.netgen,
+            self.pdk,
+            gds,
+            reference,
+            self.directory / "lvs",
+            config=pdk_testing.lvs_config_path(self.pdk.name),
         )
         self.assertEqual(result.cell, block.name)
         self.assertTrue(result.netlists_match, result.result)
@@ -1121,6 +1140,7 @@ ext2spice -o small.spice small
             gds,
             reference,
             self.directory / "lvs_wrong",
+            config=pdk_testing.lvs_config_path(self.pdk.name),
         )
         self.assertFalse(result.netlists_match, result.result)
 
@@ -1156,7 +1176,13 @@ ext2spice -o small.spice small
         hierarchical layouts are extracted flat")."""
         block, gds = self._chain()
         post_layout = verified.extract_verified(
-            self.magic, self.netgen, self.pdk, gds, block, self.directory
+            self.magic,
+            self.netgen,
+            self.pdk,
+            gds,
+            block,
+            self.directory,
+            lvs_config=pdk_testing.lvs_config_path(self.pdk.name),
         )
         spice, dut = post_layout.netlist, post_layout.block
         self.assertEqual(sorted(dut.pins), ["a", "vss", "y"])
@@ -1233,6 +1259,7 @@ ext2spice -o small.spice small
                     gds,
                     block,
                     self.directory / block.name,
+                    lvs_config=pdk_testing.lvs_config_path(self.pdk.name),
                 )
                 spice = post_layout.netlist.read_text()
                 found = places.extracted(
@@ -1263,7 +1290,13 @@ ext2spice -o small.spice small
         reference = self.directory / "chains_reference.spice"
         reference.write_text(subcircuits(block.package, self.pdk.descriptor))
         result = lvs_check.lvs_report(
-            self.magic, self.netgen, self.pdk, gds, reference, self.directory / "lvs"
+            self.magic,
+            self.netgen,
+            self.pdk,
+            gds,
+            reference,
+            self.directory / "lvs",
+            config=pdk_testing.lvs_config_path(self.pdk.name),
         )
         self.assertEqual(result.cell, block.name)
         self.assertTrue(result.netlists_match, result.result)
@@ -1287,7 +1320,13 @@ ext2spice -o small.spice small
         reference = self.directory / "pair_reference.spice"
         reference.write_text(subcircuits(block.package, self.pdk.descriptor))
         result = lvs_check.lvs_report(
-            self.magic, self.netgen, self.pdk, gds, reference, self.directory / "lvs"
+            self.magic,
+            self.netgen,
+            self.pdk,
+            gds,
+            reference,
+            self.directory / "lvs",
+            config=pdk_testing.lvs_config_path(self.pdk.name),
         )
         self.assertEqual(result.cell, block.name)
         self.assertTrue(result.netlists_match, result.result)
@@ -1534,7 +1573,13 @@ ext2spice -o small.spice small
 
     def test_extract_verified_ties_lvs_to_the_gds(self) -> None:
         post_layout = verified.extract_verified(
-            self.magic, self.netgen, self.pdk, self.gds, self.block, self.directory
+            self.magic,
+            self.netgen,
+            self.pdk,
+            self.gds,
+            self.block,
+            self.directory,
+            lvs_config=pdk_testing.lvs_config_path(self.pdk.name),
         )
         self.assertEqual(post_layout.lvs.gds_sha256, magic_testing.gds_sha256(self.gds))
         self.assertEqual(
@@ -1556,7 +1601,13 @@ ext2spice -o small.spice small
             extracted.UnverifiedError, "doesn't pass LVS"
         ) as raised:
             verified.extract_verified(
-                self.magic, self.netgen, self.pdk, self.gds, wrong, self.directory
+                self.magic,
+                self.netgen,
+                self.pdk,
+                self.gds,
+                wrong,
+                self.directory,
+                lvs_config=pdk_testing.lvs_config_path(self.pdk.name),
             )
         self.assertFalse(raised.exception.lvs.netlists_match)
 

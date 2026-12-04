@@ -164,7 +164,7 @@ def _layout_action_test_impl(ctx):
         info = target[LedareLayoutInfo]
         asserts.equals(env, ctx.attr.block, info.block)
         asserts.equals(env, ctx.attr.pdk, info.pdk)
-        for field, flag in (("gds", "--gds"), ("cells", "--cells"), ("drawing", "--drawing"), ("spice", "--spice"), ("circuit", "--circuit")):
+        for field, flag in (("gds", "--gds"), ("cells", "--cells"), ("drawing", "--drawing"), ("drawn_circuit", "--drawn-circuit"), ("circuit", "--circuit")):
             # The drawing of a layout that a fixture's edit writes again
             # writes the cells and the Drawing that the edit reads, not the
             # layout's.

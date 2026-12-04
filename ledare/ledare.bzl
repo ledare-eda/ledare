@@ -5110,22 +5110,23 @@ With a layout, also for each PDK:
   data, `name_<pdk>_cells.binpb` (a binary Library, whose cells report
   the dummy transistors they draw); the golden test's canonical form
   of it, `name_<pdk>_drawing.binpb` (a binary Drawing,
-  ledare/layout/golden.proto); the netlist that LVS compares it
-  with, `name_<pdk>.spice`, the schematic's with the cells' dummies
-  and each MIM capacitor that its cell turns a quarter with its width
-  and length swapped (see ledare/layout/dummies.py and
-  devices/turned.rs); and
-  its circuit,
+  ledare/layout/golden.proto); and its circuit,
   `name_<pdk>_circuit.binpb` (a binary Package). A rule draws it from
   the diagram or the script at the parameters on the PDK, which it reads
-  from `name`'s LedareBlockInfo, and returns them as LedareLayoutInfo
+  from `name`'s LedareBlockInfo, and returns them (and the drawn circuit
+  for LVS's reference netlist) as LedareLayoutInfo
   (ledare/layout/layout.bzl), from which the rules below read them:
   the checks that measure the layout read what it drew rather than
   drawing it again, and a layout that can't be drawn fails it and
   them.
-* `name_<pdk>_lvs_report`: LVS of the layout against the schematic, a build
-  action: its LvsReport, `name_<pdk>_lvs_report.binpb`, and netgen's
-  report, `name_<pdk>_lvs.report`. It succeeds whether or not they match.
+* `name_<pdk>_lvs_report`: LVS of the layout against the schematic, two
+  build actions: writing the reference netlist that LVS compares the
+  layout with, `name_<pdk>.spice` (the schematic's with the cells'
+  dummies and each MIM capacitor that its cell turns a quarter with its
+  width and length swapped; see ledare/layout/dummies.py and
+  devices/turned.rs), and running LVS to write its LvsReport,
+  `name_<pdk>_lvs_report.binpb`, and netgen's report,
+  `name_<pdk>_lvs.report`. It succeeds whether or not they match.
 * `name_<pdk>_signoff_reports`: the block's sign-off reports on the PDK,
   an action, or a few, of each run of a tool that the PDK's list names
   (`PdkInfo.checks`), each writing its report whether or not the layout
@@ -7727,7 +7728,6 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         gds = gds,
         cells = name + "_cells.binpb",
         drawing = name + "_drawing.binpb",
-        spice = name + ".spice",
         circuit = name + "_circuit.binpb",
         # What a block drawn from its stick diagram reads of the variant
         # beside its parameters, as Stick's programs read it.
@@ -7823,6 +7823,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         name = name + "_lvs_report",
         testonly = testonly,
         layout = layout,
+        spice = name + ".spice",
         report = name + "_lvs_report.binpb",
         netgen_report = name + "_lvs.report",
         visibility = private,

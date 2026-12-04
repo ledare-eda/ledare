@@ -1654,7 +1654,22 @@ narrow wire, a different device size, a different connection and a different
 pin. netgen's setups take the MIM capacitors for black boxes, so LVS compares
 their sizes itself, and a difference fails its properties too
 (layout_library.md, "A cell records each MIM capacitor and resistor that it
-turns a quarter, ...").
+turns a quarter, ..."). Magic's rc file and netgen's setup file come from the
+LVS tool's own configuration (`<pdk>_lvs.txtpb`, compiled as
+`ledare.toolbox.lvs.LvsConfig` in `ledare/toolbox/lvs/config.proto`, paths
+relative to `PDK_ROOT`), rather than from `Pdk.verification`; an agreement test
+(`//ledare/toolbox/lvs:lvs_config_agreement_test`) holds the descriptor's
+retained `Verification` fields equal to each built-in PDK's `LvsConfig` and
+checks that both referenced files exist in `//pdks/<pdk>:lvs` until the
+descriptor fields are removed. The reference netlist that LVS compares the
+layout with is written in `layout_lvs`'s own run (`LedareReferenceNetlist`,
+`//ledare/toolbox/lvs:reference_netlist`) as the first of LVS's two actions,
+reading the drawn circuit exposed on `LedareLayoutInfo`, rather than in
+`block_layout`. *Rejected:* keeping `LedareReferenceNetlist` in `block_layout`
+(ties a layout rule that doesn't run LVS to the LVS tool's reference-netlist
+format); removing `Verification.magicrc` and `netgen_setup` from `pdk.proto` in
+the same change (would alter the compiled descriptor bytes and rerun ~12,900
+downstream actions).
 
 **The devices that Ledare draws are held to each PDK's rules of device
 recognition by fixtures of Ledare's own, which the PDK's own KLayout LVS deck
@@ -1702,9 +1717,11 @@ process. `name_<pdk>_layout` (`block_layout` in ledare/layout/layout.bzl) draws
 the layout from the block's `name`: its stick diagram or its procedural layout,
 with what draws it (`diagram`, `layout_script`), and its parameter file on the
 process, all from the provider. It returns the GDS, the cells, the golden test's
-Drawing of the layout, the netlist that LVS compares and the circuit as
+Drawing of the layout, the drawn circuit (`drawn_circuit`, from which
+`layout_lvs` writes the reference netlist) and the circuit as
 `LedareLayoutInfo`, from which DRC's run of `name_<pdk>_signoff_reports`
-(`signoff_reports`, of `drc_actions`), `name_<pdk>_lvs_report` (`layout_lvs`),
+(`signoff_reports`, of `drc_actions`), `name_<pdk>_lvs_report` (`layout_lvs`,
+which writes the reference netlist `<name>.spice` and runs LVS),
 `name_<pdk>_extraction` (`layout_extraction`) and `name_<pdk>_gds`
 (`layout_gds`) read the files and the process, and the golden, matching and spec
 checks and the spec checks' pools what they measure, rather than drawing the
@@ -2128,15 +2145,20 @@ and reports, 336 planning actions and 12 reports on three blocks at commit
 **LVS's program runs Magic and netgen alone, and the extraction's what extracts
 with parasitics: LVS's program runs the tools, the extraction's extracts and
 names the nets, and verified.py runs LVS and the extraction together, for tests
-and scratch code.** LVS's program (signoff/lvs/lvs_main.rs, of the crate
-signoff/lvs/lvs.rs) runs batch Magic, Magic's extraction for LVS and netgen
-(eda.rs) and compares the MIM capacitors' sizes; the extraction's program
-(toolbox/extraction/extract_main.rs, of the crate layout/extraction's steps)
-flattens the GDS, extracts it with parasitics, running Magic by eda.rs, and
-names its nets; signoff/lvs/lvs_check.py runs LVS's program as a process
-(`lvs_report`), and layout/extraction_check.py the extraction's
-(`extract_parasitics`); and verified.py runs both (`extract_verified`) with the
-schematic, the SPICE writer and the dummies, which neither action uses. The
+and scratch code.** LVS's program (`ledare/toolbox/lvs/lvs_main.rs`, of the
+crate `ledare/toolbox/lvs/lvs.rs`) runs batch Magic, Magic's extraction for LVS
+and netgen (`eda.rs`), reading Magic's rc file and netgen's setup file from the
+LVS tool's `--config` (`ledare.toolbox.lvs.LvsConfig`), and compares the MIM
+capacitors' sizes; LVS's first action
+(`ledare/toolbox/lvs/reference_netlist.rs`) writes the reference netlist that
+LVS compares the layout with from the drawn circuit exposed on
+`LedareLayoutInfo`; the extraction's program
+(`toolbox/extraction/extract_main.rs`, of the crate `layout/extraction`'s steps)
+flattens the GDS, extracts it with parasitics, running Magic by `eda.rs`, and
+names its nets; `toolbox/lvs/lvs_check.py` runs LVS's program as a process
+(`lvs_report`), and `layout/extraction_check.py` the extraction's
+(`extract_parasitics`); and `verified.py` runs both (`extract_verified`) with
+the schematic, the SPICE writer and the dummies, which neither action uses. The
 extraction's program reads the dummies that the cells report from the cells'
 library, as reported_dummies.py read them (`of_library`). So neither program
 carries Python: an edit of the netlister, the mismatch, the cells' code or the
@@ -2149,8 +2171,8 @@ nor the DRC package's ledger, whose classifications the package's runner reads
 from a table compiled from it. *Rejected:* the imports deferred into the
 functions that use them (the runfiles, every action's inputs, would keep the
 modules, so an edit of them would still rerun every LVS and extraction);
-`extract_verified` beside `lvs_report` in signoff/lvs/lvs_check.py, as it was
-(LVS's program carried the schematic and the extraction).
+`extract_verified` beside `lvs_report` in `lvs_check.py`, as it was (LVS's
+program carried the schematic and the extraction).
 
 **Post-layout netlists of hierarchical layouts are extracted flat.** The cells
 are flattened (extraction/flat.rs) before extraction with resistance, so that

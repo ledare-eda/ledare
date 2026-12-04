@@ -932,8 +932,9 @@ layout_action_test(
         "report",
     ],
     environment = {"PATH": "/bin:/usr/bin:/usr/local/bin"},
-    executable = "ledare/signoff/lvs/lvs_program",
+    executable = "ledare/toolbox/lvs/lvs_program",
     input_targets = {
+        "--config": PDK_TARGETS["gf180mcuD"].lvs_binpb,
         "--pdk-manifest": PDK_TARGETS["gf180mcuD"].manifest,
     },
     inputs = {
@@ -1350,7 +1351,6 @@ block_layout(
     drawing = "wrong_process_drawing.binpb",
     gds = "wrong_process.gds",
     pdk = "sky130A",
-    spice = "wrong_process.spice",
     tags = ["manual"],
 )
 
