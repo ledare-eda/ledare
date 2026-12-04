@@ -95,9 +95,14 @@ class WidthsRecordTest(unittest.TestCase):
         self.assertEqual(wide.voltages.conditions, wide.electromigration.conditions)
         self.assertEqual(wide.resistor_currents.error, "")
         for status in (wide.high_voltage_wells, wide.preferred_resistor_currents):
+            # The status alone: its process and why, no report's field.
+            self.assertEqual(
+                [field.name for field, _ in status.ListFields()], ["pdk", "unchecked"]
+            )
             self.assertEqual(status.pdk, "gf180mcuD")
-            self.assertIn("gf180mcuD lists it as unimplemented: ", status.unchecked)
-            self.assertEqual(status.cell, "")
+            self.assertTrue(
+                status.unchecked.startswith("gf180mcuD lists it as unimplemented: ")
+            )
 
     def test_its_spec_reports(self) -> None:
         wide = self.wide

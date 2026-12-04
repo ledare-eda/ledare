@@ -468,11 +468,11 @@ fn the_entries_of_keys_and_their_statuses() {
     let own = |name: &str, text: &str| directory.write(&format!("{name}.txtpb"), text.as_bytes());
     let a_drc = own(
         "s_a_drc_entry",
-        "key: \"drc\"\nstatus: \"run\"\nrun: \"//pdk:drc_tool\"\nfield: \"drc\"\n",
+        "key: \"drc\"\nstatus: \"run\"\nruns { tool: \"//pdk:drc_tool\" field: \"drc\" keys: \"drc\" keys: \"antenna\" }\n",
     );
     let a_antenna = own(
         "s_a_antenna_entry",
-        "key: \"antenna\"\nstatus: \"run\"\nrun: \"//pdk:drc_tool\"\nfield: \"drc\"\n",
+        "key: \"antenna\"\nstatus: \"run\"\nruns { tool: \"//pdk:drc_tool\" field: \"drc\" keys: \"drc\" keys: \"antenna\" }\n",
     );
     let unimplemented =
         "key: \"high_voltage_wells\"\nstatus: \"unimplemented\"\nreason: \"none\"\n";
@@ -535,6 +535,55 @@ fn the_entries_of_keys_and_their_statuses() {
         BTreeMap::from([(
             "c".to_owned(),
             "the analysis of //p:s_c failed: Error in fail: the variant's own target".to_owned()
+        )])
+    );
+}
+
+/// An entry of a key that the PDK doesn't list, whose field's family a run
+/// answers under another key, which builds that run's report: a report, not
+/// a status, so that a variant of which it built, whose own target failed,
+/// failed in its other entries alone, not whole.
+#[test]
+fn a_status_entry_that_builds_its_fields_run_is_a_report() {
+    let directory = Directory::new();
+    let mut manifest = manifest();
+    manifest.entries.push(SweepEntry {
+        label: format!("@@{PACKAGE}:s_c+voltages_entry"),
+        variant: "c".to_owned(),
+        check: "voltages".to_owned(),
+        ..Default::default()
+    });
+    let voltages = directory.write("s_c_gf180mcuD_voltages_report.binpb", b"");
+    let own = directory.write(
+        "s_c+voltages_entry.txtpb",
+        b"key: \"voltages\"\nstatus: \"unlisted\"\nruns { tool: \"//pdk:voltages_tool\" \
+          field: \"voltages\" keys: \"supply_voltage\" }\n",
+    );
+    let written = [
+        named("0", &[own.clone(), voltages.clone()]),
+        built("//p:s_c+voltages_entry", "0"),
+        analysis("//p:s_c", "the variant's own target", configuration()),
+        aborted(
+            "//p:s_c_drc_entry",
+            &["//p:s_c"],
+            configuration(),
+            "ANALYSIS_FAILURE",
+        ),
+    ];
+    let lines: String = written
+        .iter()
+        .map(|event| format!("{}\n", serde_json::to_string(event).unwrap()))
+        .collect();
+    let path = directory.write("events.json", lines.as_bytes());
+    let found = read(&path, &manifest).expect("the event file reads");
+    assert_eq!(found.reports, vec![report("c", "voltages", &voltages)]);
+    assert_eq!(found.entries, vec![report("c", "voltages", &own)]);
+    assert_eq!(found.errors, BTreeMap::new());
+    assert_eq!(
+        found.failures,
+        failures(&[(
+            ("c", "drc"),
+            "the analysis of //p:s_c failed: Error in fail: the variant's own target"
         )])
     );
 }

@@ -286,18 +286,26 @@ one's failure. An entry that Bazel stopped for another reason than a failure, as
 
 The suite's entries are a variant's spec checks, its layout, LVS, symmetry and
 matching, its parameters, and one of each key of the PDK's sign-off list that
-the sweep tabulates, `<name>_<variant>_<key>_entry`, whose output is the report
+the sweep tabulates, `<name>_<variant>+<key>_entry`, whose output is the report
 of the run that answers the key in the variant's
 `<name>_<variant>_<pdk>_signoff_reports`: DRC's run answers `drc` and `antenna`,
 so a DRC action that fails fails both, and every other report of the variant
-stands. A key that the PDK doesn't list, or lists as unimplemented, has no run:
-its entry says so, and is no result, never a pass or a failure. The table shows
-`-` for it, and the record holds the PDK's reason in the check's field, as
-`unchecked: "gf180mcuD lists it as unimplemented: ..."`. The sweep's own
-`<name>_pdk_entry` gives the reader what the PDK's list says of each key and the
-block's figures for its transients, which `volts` counts by; where it fails to
-build, the table says so under it, and names a check that failed to build by its
-key.
+stands. The record holds each run's report by its family, in the field of
+`VariantReport` named by it: `drc`, `signoff`, or a pool check's, as `voltages`.
+So a PDK that answers the voltages' family under another key, as
+`supply_voltage`, still fills `voltages`: the entry of the key that names a
+field builds the report of that field's run, whatever key the PDK gives it. A
+key that no run answers, of a field that no run fills, has no report: its entry
+says so, and is no result, never a pass or a failure. The table shows `-` for
+it, and where the key names one of the fields that hold why a check had nothing
+to measure, `electromigration` and the checks that `volts` counts, the record
+holds the PDK's status there, its process and words alone, as
+`unchecked: "gf180mcuD lists it as unimplemented: ..."`; a key of another field,
+as a sign-off hazard's, and one that a sweep without layout doesn't answer,
+carry none. The sweep's own `<name>_pdk_entry` gives the reader what the PDK's
+list says of each key and the block's figures for its transients, which `volts`
+counts by; where it fails to build, the table says so under it, and names a
+check that failed to build by its key.
 
 ## Results
 

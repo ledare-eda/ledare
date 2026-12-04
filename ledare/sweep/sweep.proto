@@ -195,16 +195,16 @@ message SweepEntry {
 }
 
 // What a sweep's entry of a key of the PDK's list,
-// `<sweep>_<variant>_<key>_entry`, says of the key on its variant, in its
-// file `<sweep>_<variant>_<key>_entry.txtpb`, which it writes at analysis
+// `<sweep>_<variant>+<key>_entry`, says of the key on its variant, in its
+// file `<sweep>_<variant>+<key>_entry.txtpb`, which it writes at analysis
 // from the variant's sign-off reports (`LedareSignoffReportsInfo`): the
-// key's status, and of a key that a run answers, the run and the field of
-// `VariantReport` that the run's report fills, which the entry builds
-// beside it. The reader groups the keys by their runs, so that each field
-// holds its run's report once, as before the entries were a key's; and it
-// takes a key of another status as no report, never as a pass or a
-// failure. Of the sweep's entry of its PDK (`SweepPdk`), the same of each
-// key on every variant of the sweep.
+// key's status, and each run whose report the entry builds beside it. The
+// reader places each report in the field of `VariantReport` that its run's
+// family fills, each run's once, so that the record holds a field's report as
+// before the entries were a key's; and it takes an entry that builds no run's
+// report as a status, no report, never a pass or a failure. Of the sweep's
+// entry of its PDK (`SweepPdk`), the same of each key on every variant of the
+// sweep, but the reports' paths.
 message SweepKey {
   string key = 1;
   // "run", where a run of a tool answers it; "unimplemented", which the
@@ -218,13 +218,28 @@ message SweepKey {
   // Why the PDK leaves it unimplemented, or why a circuit alone doesn't
   // answer it.
   string reason = 4;
-  // Of "run": the label of the tool whose run answers it, one run of each
-  // tool, so that two keys of one run name it alike.
-  string run = 5;
-  // Of "run": the field of `VariantReport` that the run's report fills,
-  // its report family (`drc`, `signoff`, or a pool check's readings), or
-  // empty where another run of its family fills that field.
-  string field = 6;
+  // The runs whose reports the entry builds: of "run", the run that answers
+  // the key; and of a key that names a field of `VariantReport` (`drc`, a
+  // pool check's), the run of that field's family, whatever the key's
+  // status, as of a PDK that answers the voltages' family under another key
+  // alone, so that no run that fills a field goes unbuilt.
+  repeated SweepRun runs = 5;
+}
+
+// A run whose report a sweep's entry of a key builds.
+message SweepRun {
+  // The label of the run's tool, one run of each tool.
+  string tool = 1;
+  // The field of `VariantReport` that the run's report fills, its report
+  // family (`drc`, `signoff`, or a pool check's readings), or empty where
+  // another run of its family fills that field.
+  string field = 2;
+  // The keys of the PDK's list that the run answers, in the list's order,
+  // which name a failure of a run that fills no field.
+  repeated string keys = 3;
+  // The report's path in the output tree (`File.short_path`), by which the
+  // reader tells it among the entry's files; empty in `SweepPdk`.
+  string report = 4;
 }
 
 // What a sweep's PDK gives its reader, `<sweep>_pdk_entry.txtpb`, which the

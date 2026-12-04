@@ -137,16 +137,16 @@ fn own_name(label: &str) -> String {
     format!("{name}.txtpb")
 }
 
-/// The status that a key's entry's own file says, a `SweepKey`'s, or why
-/// it can't be read.
-fn status_of(path: &Path) -> Result<String, String> {
+/// Whether a key's entry's own file, a `SweepKey`, names no run whose
+/// report the entry builds, a status, no report; or why it can't be read.
+fn is_status(path: &Path) -> Result<bool, String> {
     let text = std::fs::read_to_string(path)
         .map_err(|error| format!("its file {} can't be read: {error}", path.display()))?;
     let key: SweepKey =
         crate::record::parsed("ledare.SweepKey", &text, &path.display().to_string()).map_err(
             |Error(words)| format!("its file {} can't be read: {words}", path.display()),
         )?;
-    Ok(key.status)
+    Ok(key.runs.is_empty())
 }
 
 /// A map that keeps its keys in the order that first named them, as
@@ -718,11 +718,11 @@ pub fn read(path: &Path, manifest: &SweepManifest) -> Result<Read, Error> {
                 continue;
             }
             if !place.0.is_empty() {
-                match status_of(&path) {
-                    Ok(status) if status != RUN => {
+                match is_status(&path) {
+                    Ok(true) => {
                         statuses.insert(place.clone());
                     }
-                    Ok(_) => {}
+                    Ok(false) => {}
                     Err(words) => {
                         unread.push(words);
                         continue;

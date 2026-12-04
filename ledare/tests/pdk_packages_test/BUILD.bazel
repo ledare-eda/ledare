@@ -43,6 +43,7 @@ load(
     "pdk_tools_agreement_test",
     "pdk_validation_wired_test",
     "signoff_runs_test",
+    "sweep_key_entry_projection_test",
 )
 
 package(
@@ -2244,6 +2245,30 @@ ledare_check(
     )
 ]
 
+# sky130A's voltage tool's traits with a memory that no action may reserve,
+# which faults its run, under `supply_voltage`.
+ledare_check_tool(
+    name = "greedy_voltages_tool",
+    answers_set = "voltages",
+    circuit_mode = True,
+    memory_mb = 768,
+    mnemonic = "LedareVoltagesReport",
+    program = "//ledare/toolbox/signoff:voltages_report",
+    progress_message = "Measuring the voltages across the devices of %{label}",
+    readings = "voltages",
+    reads_circuit = True,
+    reads_periods = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+)
+
+ledare_check(
+    name = "greedy_supply_voltage",
+    key = "supply_voltage",
+    title = "Supply voltage",
+    tool = ":greedy_voltages_tool",
+)
+
 # A DRC tool whose memory is negative, which passes its own analysis, and
 # DRC's entries of it.
 drc_tool(
@@ -2273,7 +2298,9 @@ ledare_check(
 # `greedy_drc_pdk` and `negative_memory_pdk` answer DRC's entries by the
 # greedy and the negative DRC tool; and `secondary_forward_pdk` and
 # `secondary_reverse_pdk` list the three other DRC tools' entries in one
-# order and its reverse.
+# order and its reverse; `supply_only_pdk` answers the voltages' family under
+# `supply_voltage` alone, which no sweep tabulates, by sky130A's voltage tool,
+# and `supply_faulted_pdk` by the greedy voltage tool, whose run faults.
 _RUNS_FIXTURE_CHECKS = {
     "greedy_drc_pdk": [
         ":greedy_drc_entry",
@@ -2309,6 +2336,16 @@ _RUNS_FIXTURE_CHECKS = {
         ":secondary_density",
         "//pdks/sky130A:antenna",
         "//pdks/sky130A:voltages",
+    ],
+    "supply_faulted_pdk": [
+        "//pdks/sky130A:drc",
+        "//pdks/sky130A:antenna",
+        ":greedy_supply_voltage",
+    ],
+    "supply_only_pdk": [
+        "//pdks/sky130A:drc",
+        "//pdks/sky130A:antenna",
+        ":supply_voltage",
     ],
 }
 
@@ -2352,6 +2389,8 @@ _RUNS_FIXTURES = {
     "ordered_runs": ":ordered_runs_pdk",
     "secondary_forward": ":secondary_forward_pdk",
     "secondary_reverse": ":secondary_reverse_pdk",
+    "supply_faulted": ":supply_faulted_pdk",
+    "supply_only": ":supply_only_pdk",
 }
 
 [
@@ -2416,6 +2455,59 @@ signoff_runs_test(
         "LedareDrcAdapt||ordered_runs_sky130A_signoff_reports/density/report.binpb",
     ],
     target_under_test = ":ordered_runs_sky130A_signoff_reports",
+)
+
+# A sweep's entry of the key `voltages`, which names a field of the sweep's
+# record, of a PDK that answers the voltages' family under `supply_voltage`
+# alone, which no sweep tabulates: the entry projects that family's run's
+# report, which fills the field, rather than saying that the PDK doesn't list
+# the key and hiding the run, whether the run passes or faults; the faulted
+# run's report is its failing action's (`supply_faulted_runs_test`), so the
+# entry fails with it.
+[
+    rules_for_tests.sweep_key_entry(
+        name = name + "_voltages_entry",
+        key = "voltages",
+        reports = ":%s_sky130A_signoff_reports" % name,
+        tags = ["manual"],
+        variant = "v",
+    )
+    for name in ("supply_only", "supply_faulted")
+]
+
+[
+    sweep_key_entry_projection_test(
+        name = name + "_voltages_entry_test",
+        files = [
+            name + "_sky130A_voltages_report.binpb",
+            name + "_voltages_entry.txtpb",
+        ],
+        said = [
+            'key: "voltages"',
+            'status: "unlisted"',
+            'tool: "%s"' % tool,
+            'field: "voltages"',
+            'keys: "supply_voltage"',
+            'report: "ledare/tests/pdk_packages_test/%s_sky130A_voltages_report.binpb"' % name,
+        ],
+        target_under_test = ":%s_voltages_entry" % name,
+    )
+    for name, tool in (
+        ("supply_only", "@@//pdks/sky130A:voltages_tool"),
+        ("supply_faulted", "@@//ledare/tests/pdk_packages_test:greedy_voltages_tool"),
+    )
+]
+
+signoff_runs_test(
+    name = "supply_faulted_runs_test",
+    counts = {
+        "LedareSignoffFault": "1",
+        "LedareVoltagesReport": "0",
+    },
+    fault_words = "supply_voltage, of @@//ledare/tests/pdk_packages_test:greedy_voltages_tool: it reserves 768 MB",
+    groups = {"supply_voltage": ["supply_faulted_sky130A_voltages_report.binpb"]},
+    runs = ["LedareSignoffFault||supply_faulted_sky130A_voltages_report.binpb"],
+    target_under_test = ":supply_faulted_sky130A_signoff_reports",
 )
 
 # A tool's memory that no action may reserve fails that run alone, from an

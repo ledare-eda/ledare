@@ -170,6 +170,27 @@ _DRAWN_OUTPUTS = [
     "{pdk}_view_summary.txt",
 ]
 
+def sweep_entry_name(target, check, key = False):
+    """The name of a sweep's variant's entry of `check`.
+
+    `<target>_<check>_entry` of a report of Ledare's own, as the layout's or
+    LVS's, and `<target>+<key>_entry` of a key of the PDK's sign-off list:
+    `+`, which no variant's name holds (`_SWEEP_NAME_CHARACTERS` in
+    ledare.bzl) and no key, parts the variant from the key, as a key may end
+    in another after a `_` (`source_tap_distance` and `tap_distance`), so that
+    the variants `x` and `x_source` would otherwise both name
+    `<sweep>_x_source_tap_distance_entry`.
+
+    Args:
+      target: The variant's target, `<sweep>_<variant>`.
+      check: The entry's check.
+      key: Whether `check` is a key of the PDK's list.
+
+    Returns:
+      The entry's name.
+    """
+    return "%s%s%s_entry" % (target, "+" if key else "_", check)
+
 def sweep_child(name, variant, field):
     """The names of the variant that a sweep makes of a child, and its values.
 
@@ -298,7 +319,7 @@ def variant_outputs(name, pdk, has_layout = True, layout = True):
     suffixes = _VARIANT_OUTPUTS + (_DRAWN_OUTPUTS if has_layout and layout else [])
     return [name + "_" + suffix.format(pdk = pdk) for suffix in suffixes]
 
-def sweep_targets(name, variants, pdk, checks, has_layout = True, layout = True, children = {}, children_without_layout = [], exceptions = False, placements = [], stages = DEFAULT_STAGES, child_stages = {}):
+def sweep_targets(name, variants, pdk, checks, has_layout = True, layout = True, children = {}, children_without_layout = [], exceptions = False, placements = [], stages = DEFAULT_STAGES, child_stages = {}, keys = []):
     """Every target that a sweep declares, and each file that they name as an output, by whose it is.
 
     The sweep's own: its suite, `name`, its table, its record's target, its
@@ -316,7 +337,8 @@ def sweep_targets(name, variants, pdk, checks, has_layout = True, layout = True,
       name: The sweep's name.
       variants: Its variants' names.
       pdk: Its process.
-      checks: The checks of its entries, each a variant's.
+      checks: The checks of its entries, each a variant's, of Ledare's own
+        reports.
       has_layout: Whether its block has a layout.
       layout: Whether its variants draw it.
       children: Dict from a variant's name to the fields of the children
@@ -328,6 +350,8 @@ def sweep_targets(name, variants, pdk, checks, has_layout = True, layout = True,
       child_stages: Dict from a field of its children to the number of
         that child's stages, which it states, where it isn't Ledare's
         default.
+      keys: The keys of the PDK's list that its variants' entries are of
+        (`sweep_entry_name`).
 
     Returns:
       A struct of `names`, a dict from each name, a target's or an output's,
@@ -355,7 +379,8 @@ def sweep_targets(name, variants, pdk, checks, has_layout = True, layout = True,
         declare(variant_targets(target, pdk, has_layout, layout, stages), whose)
         declare(variant_outputs(target, pdk, has_layout, layout), whose, files = True)
         declare(["%s_values_%s_%s" % (name, variant, pdk)], whose)
-        declare(["%s_%s_entry" % (target, check) for check in checks], whose)
+        declare([sweep_entry_name(target, check) for check in checks], whose)
+        declare([sweep_entry_name(target, key, key = True) for key in keys], whose)
         for field in children.get(variant, []):
             child = sweep_child(name, variant, field)
             child_layout = field not in children_without_layout
