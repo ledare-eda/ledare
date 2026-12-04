@@ -4748,9 +4748,10 @@ meshing any wire layer, `Builder::plan_cuts_with_budget` runs the exact
 `by_layer` grouping, `checked_grown` validation plus bottom-up dual-tree BVH
 clustering (`footprint::cluster_rects_within_gap`, which prunes subtrees sharing
 a cluster root or separated beyond `gap` under exact monotone `Rect::distance`,
-making cut grouping symmetric and independent of 2,000 nm bucket boundaries or
-shape order even at synthetic gaps `>= 2^53 nm` while remaining identical to the
-legacy bucket scan for all physical gaps `< 2^53 nm`), and compaction once in
+making completed cut grouping symmetric and independent of 2,000 nm bucket
+boundaries or shape order even at synthetic gaps `>= 2^53 nm` whenever its
+spatial-visit budget completes, while remaining identical to the legacy bucket
+scan for all physical gaps `< 2^53 nm`), and compaction once in
 `Builder::new_with_budget` under a `MOST_ENTRIES` spatial-visit cap, recording
 `Vec<PlannedCutArray>` in exact `Builder::cuts()` order (`cut_layer`,
 `below_layer`, `above_layer`, `below_region`, `shapes`, `bound`, `gap`) while
@@ -4812,16 +4813,19 @@ attribution remain unchanged:
   `prepare_grid` for `M_fp` fails, so diagnostics describe the raw attempt
   without charging discarded `M_fp` cells to `CellBudgets` or spending
   `DiagonalBudget`). While all geometric eligibility checks and dual-tree cut
-  clustering are invariant under 90° rotation and X/Y reflection,
-  terminal-partition verification matches the active Cartesian mesher's exact
-  `M_fp` and `M_raw` sub-cell lookup in each orientation, so non-dyadic `f64`
-  sub-cell rounding can accept a footprint in one orientation and fall back in
-  its reflection while preserving the raw terminal partition in both. Piece-cut
-  overlap collection runs one piece at a time against a cut `RectBvh` with
-  subtree stamp propagation (`collect_overlapping_items_stamped_budgeted`),
-  deduplicating stacked shapes within a piece, enforcing shared layer-wide
-  `MOST_ENTRIES` visit and pair caps, and letting an earlier piece's
-  `MOST_LINES` refusal fire ahead of later pieces' overlap work.
+  clustering produce identical results under 90° rotation and X/Y reflection
+  whenever their spatial-visit budgets complete (BVH split axes break equal-span
+  ties x-first, so visit counts near a tight budget can differ under 90°
+  rotation), terminal-partition verification matches the active Cartesian
+  mesher's exact `M_fp` and `M_raw` sub-cell lookup in each orientation, so
+  non-dyadic `f64` sub-cell rounding can accept a footprint in one orientation
+  and fall back in its reflection while preserving the raw terminal partition in
+  both. Piece-cut overlap collection runs one piece at a time against a cut
+  `RectBvh` with subtree stamp propagation
+  (`collect_overlapping_items_stamped_budgeted`), deduplicating stacked shapes
+  within a piece, enforcing shared layer-wide `MOST_ENTRIES` visit and pair
+  caps, and letting an earlier piece's `MOST_LINES` refusal fire ahead of later
+  pieces' overlap work.
 - *Exact `i128`/`u128` `L_∞` distance cover:* grows every cut in `A.shapes` by
   `±ceil(A.gap / 2)` in `i128`, clips to `B`, and verifies
   `exact_union_area_u128 == B.wide_area()` so hollow rings and sparse L-shapes

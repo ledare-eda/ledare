@@ -906,7 +906,10 @@ pub(crate) fn cluster_rects_within_gap(
     if gap < 0 || rects.len() == 1 {
         return Ok(Some(arrays));
     }
-    if *visit_budget == 0 {
+    // Every internal node of the `n`-leaf BVH initiates one charged sibling
+    // join, so clustering requires at least `n - 1` visits.
+    if *visit_budget < rects.len() - 1 {
+        *visit_budget = 0;
         return Ok(None);
     }
     let bvh = RectBvh::build(

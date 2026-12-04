@@ -1766,6 +1766,27 @@ struct LayerFootprintEvaluation {
     accepted_by_piece: Vec<Vec<usize>>,
 }
 
+/// Exact unconditional lower bound on the two-pass (`Π_fp` + `Π_raw`) partition
+/// steps required for a pinned piece, counting accepted footprints, pins, and
+/// every attached unfootprinted cut rectangle (`3` steps per pass each:
+/// terminal collection plus cut-to-cut lookup).
+fn min_piece_two_pass_partition_steps(
+    num_pins: usize,
+    num_accepted: usize,
+    base_under: &[usize],
+    joining_indices: &[usize],
+    shape_to_attached: &HashMap<usize, usize>,
+) -> usize {
+    let unfp_attached_rects = base_under
+        .iter()
+        .filter(|&&ji| shape_to_attached.contains_key(&joining_indices[ji]))
+        .count();
+    num_accepted
+        .saturating_add(num_pins)
+        .saturating_add(unfp_attached_rects.saturating_mul(3))
+        .saturating_mul(2)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn collect_piece_pins_budgeted(
     piece: &[Rect],
@@ -2291,11 +2312,14 @@ impl<'a> Builder<'a> {
         if pins_p.is_empty() {
             return true;
         }
-        let min_accepted_steps = piece_accepted
-            .len()
-            .saturating_add(pins_p.len())
-            .saturating_mul(2);
-        if *partition_budget < min_accepted_steps {
+        let min_two_pass_steps = min_piece_two_pass_partition_steps(
+            pins_p.len(),
+            piece_accepted.len(),
+            base_under,
+            joining_indices,
+            shape_to_attached,
+        );
+        if *partition_budget < min_two_pass_steps {
             *partition_budget = 0;
             return false;
         }
@@ -2401,6 +2425,70 @@ impl<'a> Builder<'a> {
         layer_partition_budget: &mut usize,
         pin_candidates: &mut Vec<usize>,
     ) -> Result<Option<(RawMesh, usize)>, Raised> {
+        self.try_mesh_piece_with_footprints_with_prepare(
+            layer,
+            g_idx,
+            piece,
+            bound,
+            base_under,
+            piece_accepted,
+            candidate_arrays,
+            joining_indices,
+            joining_cuts,
+            joining_pos,
+            eval,
+            layer_shape_bvh,
+            shape_to_piece,
+            cell_size,
+            aspect,
+            most,
+            layer_sections,
+            charge_canonical,
+            layer_obstacles,
+            budget,
+            layer_pin_budget,
+            layer_partition_budget,
+            pin_candidates,
+            mesh::prepare_grid,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn try_mesh_piece_with_footprints_with_prepare(
+        &mut self,
+        layer: &'a str,
+        g_idx: usize,
+        piece: &[Rect],
+        bound: &Rect,
+        base_under: &[usize],
+        piece_accepted: &[usize],
+        candidate_arrays: &[usize],
+        joining_indices: &[usize],
+        joining_cuts: &[Rect],
+        joining_pos: &HashMap<usize, usize>,
+        eval: &LayerFootprintEvaluation,
+        layer_shape_bvh: &footprint::RectBvh,
+        shape_to_piece: &[usize],
+        cell_size: f64,
+        aspect: f64,
+        most: usize,
+        layer_sections: LayerSections,
+        charge_canonical: bool,
+        layer_obstacles: &mut LazyRectTree<'_>,
+        budget: &mut NetBudget<'_, 'a>,
+        layer_pin_budget: &mut usize,
+        layer_partition_budget: &mut usize,
+        pin_candidates: &mut Vec<usize>,
+        prepare_grid: impl FnOnce(
+            &[Rect],
+            f64,
+            f64,
+            &[Rect],
+            usize,
+            bool,
+            &mut DiagonalBudget,
+        ) -> Result<mesh::PreparedGrid, MeshError>,
+    ) -> Result<Option<(RawMesh, usize)>, Raised> {
         let Some(pins_p) = collect_piece_pins_budgeted(
             piece,
             bound,
@@ -2416,12 +2504,17 @@ impl<'a> Builder<'a> {
         ) else {
             return Ok(None);
         };
-        let min_accepted_steps = piece_accepted
-            .len()
-            .saturating_add(pins_p.len())
-            .saturating_mul(2);
-        if !pins_p.is_empty() && *layer_partition_budget < min_accepted_steps {
-            return Ok(None);
+        if !pins_p.is_empty() {
+            let min_two_pass_steps = min_piece_two_pass_partition_steps(
+                pins_p.len(),
+                piece_accepted.len(),
+                base_under,
+                joining_indices,
+                &eval.shape_to_attached,
+            );
+            if *layer_partition_budget < min_two_pass_steps {
+                return Ok(None);
+            }
         }
         let planned_slice = self.planned_cuts.as_deref().unwrap_or(&[]);
         let mut fp_cuts: Vec<Rect> = Vec::with_capacity(base_under.len() + piece_accepted.len());
@@ -2432,7 +2525,7 @@ impl<'a> Builder<'a> {
                 .map(|&cid| planned_slice[candidate_arrays[cid]].bound),
         );
         let saved_diag = budget.diag;
-        let Ok(prepared_fp) = mesh::prepare_grid(
+        let Ok(prepared_fp) = prepare_grid(
             piece,
             cell_size,
             aspect,
