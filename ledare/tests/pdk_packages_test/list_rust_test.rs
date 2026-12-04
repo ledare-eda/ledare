@@ -269,7 +269,9 @@ fn full_fixture_list_round_trips() {
     assert_eq!(list.invariant_left_out.len(), 1);
     let matching = &list.invariant_left_out[0];
     assert_eq!(matching.key, "matching");
-    assert_eq!(matching.left_out.len(), 3);
+    // In natural order, as the sign-off table gives them: MP.12 after MP.6,
+    // though buildifier sorts the BUILD file's dict with MP.12 first.
+    assert_eq!(matching.left_out.len(), 4);
     assert_eq!(matching.left_out[0].what, "Rule note");
     assert_eq!(matching.left_out[0].reason, "is checked elsewhere");
     assert!(!matching.left_out[0].guideline);
@@ -287,6 +289,8 @@ fn full_fixture_list_round_trips() {
         matching.left_out[2].reason,
         "states no threshold: held by same wiring"
     );
+    assert_eq!(matching.left_out[3].what, "MP.12");
+    assert!(matching.left_out[3].guideline);
     assert!(matching.left_out[2].guideline);
 }
 

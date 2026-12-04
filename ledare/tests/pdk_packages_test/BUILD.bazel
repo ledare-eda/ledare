@@ -771,6 +771,7 @@ ledare_pdk(
         "Rule note": "is checked elsewhere",
     },
     matching_left_out_guidelines = {
+        "MP.12": "states no threshold: held by the block's own figures",
         "MP.3, MP.4, MP.7, MP.8 and MP.10": "state no threshold: held to Ledare's own tolerances",
         "MP.6": "states no threshold: held by same wiring",
     },
@@ -901,6 +902,7 @@ _RESERVED_KEYS = [
     ("signoff", "signoff"),
     ("pdk_names", "pdk_names"),
     ("gate_artifacts", "gate_artifacts"),
+    ("default", "default"),
 ]
 
 [

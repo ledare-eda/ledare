@@ -39,6 +39,7 @@ _KEY_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789_"
 # `ledare_pdk` refuse.
 RESERVED_CHECK_KEYS = {
     "Layout.finish": "Ledare's drawing finish check (rules index key)",
+    "default": "Bazel's default output group, which would build every report",
     "drops": "Ledare's invariant (matched drops)",
     "extraction": "Ledare's invariant (rules index key)",
     "gate_artifacts": "Ledare's output group",
@@ -231,6 +232,29 @@ def _check_unique_list(label, attr_name, values, allowed = None, sort = False):
         ordered.append(value)
     return sorted(ordered) if sort else ordered
 
+_DIGITS = "0123456789"
+
+def _natural_key(text):
+    """A sort key that compares runs of digits as numbers.
+
+    So `MP.3` < `MP.6` < `MP.12`. Each run is `(0, 0, text)` or
+    `(1, number, "")`, so that elements at one position always compare values
+    of one type.
+    """
+    key = []
+    run = ""
+    digits = False
+    for char in text.elems():
+        is_digit = char in _DIGITS
+        if run and is_digit != digits:
+            key.append((1, int(run), "") if digits else (0, 0, run))
+            run = ""
+        run += char
+        digits = is_digit
+    if run:
+        key.append((1, int(run), "") if digits else (0, 0, run))
+    return key
+
 def parse_omissions(label, rules_attr, guidelines_attr, rules_dict, guidelines_dict):
     """Validates and normalizes rule-level and guideline-level omission dicts.
 
@@ -242,18 +266,21 @@ def parse_omissions(label, rules_attr, guidelines_attr, rules_dict, guidelines_d
       guidelines_dict: Dict mapping subject (`what`) to rest of sentence (`reason`).
 
     Returns:
-      List of `struct(what = <str>, reason = <str>, guideline = <bool>)` in
-      deterministic order (rule omissions sorted by `what`, then guideline
-      omissions sorted by `what`).
+      List of `struct(what = <str>, reason = <str>, guideline = <bool>)`: the
+      rule omissions, then the guideline omissions, each in natural order of
+      their subjects (runs of digits compared as numbers, so `MP.3`, `MP.6`,
+      `MP.12`), which is the order that the sign-off table gives them today. A
+      dict's own order can't carry it: buildifier sorts a BUILD file's dict
+      keys as strings.
     """
     omissions = []
     seen = {}
-    for what, reason in sorted(rules_dict.items()):
+    for what, reason in sorted(rules_dict.items(), key = lambda item: _natural_key(item[0])):
         _check_text(label, rules_attr + " key", what)
         _check_text(label, "%s[%r]" % (rules_attr, what), reason)
         seen[what] = True
         omissions.append(struct(what = what, reason = reason, guideline = False))
-    for what, reason in sorted(guidelines_dict.items()):
+    for what, reason in sorted(guidelines_dict.items(), key = lambda item: _natural_key(item[0])):
         _check_text(label, guidelines_attr + " key", what)
         _check_text(label, "%s[%r]" % (guidelines_attr, what), reason)
         if what in seen:
