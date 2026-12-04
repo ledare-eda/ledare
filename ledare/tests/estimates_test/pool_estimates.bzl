@@ -22,13 +22,21 @@ def _pool_actions_test_impl(ctx):
     target = analysistest.target_under_test(env)
     actions = [action for action in all_actions(env) if action.mnemonic == ctx.attr.mnemonic]
     asserts.true(env, len(actions) > 0, "%s has a %s action" % (target.label, ctx.attr.mnemonic))
-    containing = [ctx.expand_location(words, ctx.attr.data) for words in ctx.attr.containing] if ctx.attr.data else ctx.attr.containing
     for action in actions:
         for argument in ctx.attr.arguments:
             asserts.true(env, argument in action.argv, "%s's %s takes %s" % (target.label, action.mnemonic, argument))
-        for words in containing:
+        for words in ctx.attr.containing:
             found = [argument for argument in action.argv if words in argument]
             asserts.true(env, len(found) > 0, "%s's %s has an argument with %r" % (target.label, action.mnemonic, words))
+        input_paths = [file.path for file in action.inputs.to_list()]
+        for dep in ctx.attr.containing_files:
+            dep_files = dep[DefaultInfo].files.to_list()
+            asserts.equals(env, 1, len(dep_files), "%s's containing_files target %s has one file" % (target.label, dep.label))
+            if len(dep_files) == 1:
+                expected = dep_files[0]
+                asserts.true(env, expected.path in input_paths, "%s's %s reads %s" % (target.label, action.mnemonic, expected.path))
+                found = [argument for argument in action.argv if expected.path in argument]
+                asserts.true(env, len(found) > 0, "%s's %s has an argument with %r" % (target.label, action.mnemonic, expected.path))
         for words in ctx.attr.absent:
             found = [argument for argument in action.argv if words in argument]
             asserts.equals(env, [], found, "%s's %s has no argument with %r" % (target.label, action.mnemonic, words))
@@ -56,7 +64,7 @@ pool_actions_test = analysistest.make(
         "absent_inputs": attr.string_list(),
         "arguments": attr.string_list(),
         "containing": attr.string_list(),
-        "data": attr.label_list(allow_files = True),
+        "containing_files": attr.label_list(allow_files = True),
         "estimate_inputs": attr.string_list(),
         "inputs": attr.string_list(),
         "mnemonic": attr.string(mandatory = True),
@@ -234,11 +242,11 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
     descriptor_target = PDK_TARGETS[pdk].descriptor_binpb
     given = {
         "--circuit": "%s/%s_%s_circuit.binpb" % (package, of, pdk),
-        "--descriptor": "$(rootpath %s)" % descriptor_target,
         "--parameters-file": "%s/%s_%s_parameters.binpb" % (package, of, pdk),
         "--requirements-file": "%s/%s_%s_requirements.binpb" % (package, of, pdk),
         "--spec-file": "%s/%s_verification_hooks_spec.binpb" % (package, of),
     }
+    given_targets = {"--descriptor": descriptor_target}
     own_answers = "%s/%s_pool_answers.binpb" % (package, name)
     pool = name + "_pool"
     electromigration_pool(
@@ -260,7 +268,7 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
         name = pool + "_files_test",
         absent = _NOT_GIVEN,
         arguments = ["--pdk=" + pdk, "--block=//%s:%s" % (package, of)],
-        data = [descriptor_target],
+        file_targets = given_targets,
         files = dict(given, **{"--answers": own_answers}),
         stages = 2,
         target_under_test = ":" + pool,
@@ -285,7 +293,7 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
         name = channels + "_files_test",
         absent = _NOT_GIVEN,
         arguments = ["--pdk=" + pdk, "--block=//%s:%s" % (package, of)],
-        data = [descriptor_target],
+        file_targets = given_targets,
         files = dict(given, **{"--pool-answers": own_answers}),
         stages = 1,
         target_under_test = ":" + channels,
@@ -311,7 +319,7 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
             "--channel-manifest=",
             "--readings=hot_carriers=",
         ] + ["/" + path for path in given.values() + [own_answers]],
-        data = [descriptor_target],
+        containing_files = [descriptor_target],
         mnemonic = "LedarePoolReadings",
         target_under_test = ":" + readings,
     )

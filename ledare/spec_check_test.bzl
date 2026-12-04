@@ -116,6 +116,18 @@ def _reads(env, target, action, flag, path, count = 1):
     asserts.true(env, path in inputs, "%s's %s reads %s" % (target.label, action.mnemonic, path))
     asserts.equals(env, count, len(_passed(action.argv, flag + "=" + prefix, path)), "%s's %s passes %s as %s %d times" % (target.label, action.mnemonic, path, flag, count))
 
+def _reads_file(env, target, action, flag, dep):
+    """Asserts that `action` reads `dep`'s single file and passes its execution path as `flag`."""
+    dep_files = dep[DefaultInfo].files.to_list()
+    asserts.equals(env, 1, len(dep_files), "%s's %s target %s has one file" % (target.label, flag, dep.label))
+    if len(dep_files) != 1:
+        return
+    expected = dep_files[0]
+    input_paths = [file.path for file in action.inputs.to_list()]
+    asserts.true(env, expected.path in input_paths, "%s's %s reads %s" % (target.label, action.mnemonic, expected.path))
+    passed = [argument for argument in action.argv if argument == flag + "=" + expected.path]
+    asserts.equals(env, 1, len(passed), "%s's %s passes %s as %s" % (target.label, action.mnemonic, expected.path, flag))
+
 def _one(env, target, actions, mnemonic):
     """The one action of `actions` of `mnemonic`, or None.
 
@@ -152,30 +164,29 @@ def _spec_simulations_test_impl(ctx):
                 asserts.true(env, flag + "=" + result.path in plan.argv, "%s's last round plans with %s %s" % (target.label, flag, result.short_path))
                 asserts.true(env, result in inputs, "%s's last round reads %s" % (target.label, result.short_path))
 
-    files = {
-        flag: ctx.expand_location(path, ctx.attr.data) if ctx.attr.data else path
-        for flag, path in ctx.attr.files.items()
-    }
     for plan in plans:
         for argument in ctx.attr.arguments:
             asserts.true(env, argument in plan.argv, "%s plans with %s" % (target.label, argument))
         _absent(env, target, plan, ctx.attr.absent)
-        for flag, path in files.items():
+        for flag, path in ctx.attr.files.items():
             _reads(env, target, plan, flag, path)
+        for flag, dep in ctx.attr.file_targets.items():
+            _reads_file(env, target, plan, flag, dep)
     return analysistest.end(env)
 
 # Tests that `target_under_test`, a pool of simulations of a sign-off
 # check's, as the symmetry test's, plans in the stages that its block's
 # schedule gives, with `arguments` and
 # `files`, a dict from flag to the short path of the file that it names,
-# and none of the flags of `absent`.
+# `file_targets`, a dict from flag to a single-file target checked by
+# execution path, and none of the flags of `absent`.
 spec_simulations_test = analysistest.make(
     _spec_simulations_test_impl,
     extra_target_under_test_aspects = [pool_actions],
     attrs = {
         "absent": attr.string_list(),
         "arguments": attr.string_list(mandatory = True),
-        "data": attr.label_list(allow_files = True),
+        "file_targets": attr.string_keyed_label_dict(allow_files = True),
         "files": attr.string_dict(mandatory = True),
         "stages": attr.int(default = 1),
     },
@@ -199,6 +210,8 @@ def _runner_simulations_test_impl(ctx):
     _absent(env, target, block, ctx.attr.absent)
     for flag, path in ctx.attr.files.items():
         _reads(env, target, block, flag, path)
+    for flag, dep in ctx.attr.file_targets.items():
+        _reads_file(env, target, block, flag, dep)
 
     # What the block takes of Ledare's estimates: of its extraction's files,
     # the block under test reads its mismatch's and its stress's on the
@@ -285,6 +298,7 @@ spec_runner_simulations_test = analysistest.make(
         "absent_inputs": attr.string_list(),
         "arguments": attr.string_list(mandatory = True),
         "data": attr.string_dict(mandatory = True),
+        "file_targets": attr.string_keyed_label_dict(allow_files = True),
         "files": attr.string_dict(mandatory = True),
         "measures": attr.bool(default = False),
         "plan_arguments": attr.string_list(),

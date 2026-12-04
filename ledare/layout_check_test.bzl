@@ -106,10 +106,19 @@ def _layout_action_test_impl(ctx):
         passed = [argument for argument in action.argv if argument == flag or argument.startswith(flag + "=")]
         asserts.equals(env, [], passed, "%s runs without %s" % (target.label, flag))
     inputs = [file.short_path for file in action.inputs.to_list()]
+    input_paths = [file.path for file in action.inputs.to_list()]
     outputs = [file.short_path for file in action.outputs.to_list()]
     for flag, path in ctx.attr.inputs.items():
         asserts.true(env, path in inputs, "%s reads %s" % (target.label, path))
         asserts.equals(env, 1, len(_passes(action.argv, flag, path)), "%s passes %s as %s" % (target.label, path, flag))
+    for flag, dep in ctx.attr.input_targets.items():
+        dep_files = dep[DefaultInfo].files.to_list()
+        asserts.equals(env, 1, len(dep_files), "%s's %s input target %s has one file" % (target.label, flag, dep.label))
+        if len(dep_files) == 1:
+            expected_file = dep_files[0]
+            asserts.true(env, expected_file.path in input_paths, "%s reads %s" % (target.label, expected_file.path))
+            passed = [argument for argument in action.argv if argument == flag + "=" + expected_file.path]
+            asserts.equals(env, 1, len(passed), "%s passes %s as %s" % (target.label, expected_file.path, flag))
     for entry, count in counted(ctx.attr.files).items():
         # "<flag>=<short path>", or "<flag>=<prefix>|<short path>", as
         # `--tested` passes a layout and its parameter file; with `#<n>`,
@@ -134,18 +143,20 @@ def _layout_action_test_impl(ctx):
         asserts.true(env, expected in passed_others, "%s passes %s" % (target.label, expected))
     for path in ctx.attr.unread:
         asserts.false(env, path in inputs, "%s doesn't read %s" % (target.label, path))
+    for dep in ctx.attr.unread_targets:
+        for forbidden in dep[DefaultInfo].files.to_list():
+            asserts.false(env, forbidden.path in input_paths, "%s doesn't read %s" % (target.label, forbidden.path))
     for flag, path in ctx.attr.outputs.items():
         asserts.true(env, path in outputs, "%s writes %s" % (target.label, path))
         asserts.equals(env, 1, len(_passes(action.argv, flag, path)), "%s passes %s as %s" % (target.label, path, flag))
     asserts.equals(env, sorted(ctx.attr.outputs.values()), sorted(outputs))
 
     # The tools that it passes to the executable, which are among its inputs.
-    paths = [file.path for file in action.inputs.to_list()]
     for flag, tool in ctx.attr.tools.items():
         passed = [argument for argument in action.argv if argument.startswith(flag + "=") and argument.endswith("/" + tool)]
         asserts.equals(env, 1, len(passed), "%s passes %s as %s" % (target.label, tool, flag))
         for argument in passed:
-            asserts.true(env, argument[len(flag) + 1:] in paths, "%s has %s among its inputs" % (target.label, tool))
+            asserts.true(env, argument[len(flag) + 1:] in input_paths, "%s has %s among its inputs" % (target.label, tool))
     asserts.equals(env, ctx.attr.environment, action.env)
 
     # What the checks of a layout read of it, from the layout's target.
@@ -213,6 +224,7 @@ layout_action_test = analysistest.make(
         # The layout's GDS, as LedareLayoutInfo has it, where another action
         # than this one writes it: the fill's, after the layout's.
         "gds": attr.string(),
+        "input_targets": attr.string_keyed_label_dict(allow_files = True),
         "inputs": attr.string_dict(mandatory = True),
         "mnemonic": attr.string(mandatory = True),
         # Each other block that the block depends on, which it passes as
@@ -226,6 +238,8 @@ layout_action_test = analysistest.make(
         "tools": attr.string_dict(),
         # Short paths of files that it doesn't read.
         "unread": attr.string_list(),
+        # Targets whose default files it doesn't read, checked by execution path.
+        "unread_targets": attr.label_list(allow_files = True),
     },
 )
 

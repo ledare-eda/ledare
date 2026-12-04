@@ -195,8 +195,8 @@ framework-level layout baselines:
    ([decisions/pdks_and_tools.md](decisions/pdks_and_tools.md), "DRC, LVS and
    extraction depend on the PDK's files that their tools read, ..."). `ciel_pdk`
    (`third_party/pdk/ciel.bzl`) makes its repository's filegroups, of its tree
-   and of each tool's files; `REPOSITORIES` in `ledare/tests/pdks.bzl` names the
-   repository for in-repo tests. In `pdks/<pdk>/BUILD.bazel`, the `ledare_pdk`
+   and of each tool's files; `PDK_TARGETS` in `ledare/tests/pdks.bzl` maps its
+   targets for in-repo tests. In `pdks/<pdk>/BUILD.bazel`, the `ledare_pdk`
    target exposes its compiled descriptor, models, physical verification setup,
    and installed tree via `PdkInfo`, while `testonly` libraries
    (`:<pdk>_physical_verification`, `:<pdk>_library`, `:<pdk>_model_sources`)

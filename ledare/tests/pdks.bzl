@@ -11,16 +11,6 @@ visibility([
     "//ledare/...",
 ])
 
-PDKS = {
-    "gf180mcuD": "//pdks/gf180mcuD",
-    "sky130A": "//pdks/sky130A",
-}
-
-REPOSITORIES = {
-    "gf180mcuD": "gf180mcu",
-    "sky130A": "sky130",
-}
-
 # Explicit target labels for every PDK used by Ledare's own tests and fixtures.
 # Tests look targets up here (or via `pdk_target`, `pdk_answers_target`,
 # `pdk_estimate`) instead of formatting `//pdks/<pdk>:<pdk>_...` strings.
@@ -55,6 +45,18 @@ PDK_TARGETS = {
         },
         estimates_all_binpb = "//pdks/gf180mcuD:gf180mcuD_estimates_all_binpb",
         estimates_binpb = "//pdks/gf180mcuD:gf180mcuD_estimates_binpb",
+        estimates_read_binpb = {
+            "estimated_contact_coverage": "//pdks/gf180mcuD:gf180mcuD_estimated_contact_coverage_read_binpb",
+            "estimated_diffusion_stress": "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_read_binpb",
+            "estimated_forward_bias": "//pdks/gf180mcuD:gf180mcuD_estimated_forward_bias_read_binpb",
+            "estimated_hot_carriers": "//pdks/gf180mcuD:gf180mcuD_estimated_hot_carriers_read_binpb",
+            "estimated_hot_carriers_current": "//pdks/gf180mcuD:gf180mcuD_estimated_hot_carriers_current_read_binpb",
+            "estimated_mos_capacitor_area": "//pdks/gf180mcuD:gf180mcuD_estimated_mos_capacitor_area_read_binpb",
+            "estimated_narrow_poly": "//pdks/gf180mcuD:gf180mcuD_estimated_narrow_poly_read_binpb",
+            "estimated_narrow_poly_drop": "//pdks/gf180mcuD:gf180mcuD_estimated_narrow_poly_drop_read_binpb",
+            "estimated_poly_resistor_voltage": "//pdks/gf180mcuD:gf180mcuD_estimated_poly_resistor_voltage_read_binpb",
+            "estimated_resistor_mismatch": "//pdks/gf180mcuD:gf180mcuD_estimated_resistor_mismatch_read_binpb",
+        },
         estimates_whole = {
             "estimated_contact_coverage": "//pdks/gf180mcuD:gf180mcuD_estimated_contact_coverage_whole",
             "estimated_diffusion_stress": "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_whole",
@@ -87,6 +89,9 @@ PDK_TARGETS = {
         signoff_lib = "//pdks/gf180mcuD:gf180mcuD_signoff",
         stress_coefficients = {
             "estimated_diffusion_stress": "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_coefficients",
+        },
+        stress_coefficients_binpb = {
+            "estimated_diffusion_stress": "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_coefficients_binpb",
         },
     ),
     "sky130A": struct(
@@ -122,6 +127,21 @@ PDK_TARGETS = {
         },
         estimates_all_binpb = "//pdks/sky130A:sky130A_estimates_all_binpb",
         estimates_binpb = "//pdks/sky130A:sky130A_estimates_binpb",
+        estimates_read_binpb = {
+            "estimated_electromigration_at_125c": "//pdks/sky130A:sky130A_estimated_electromigration_at_125c_read_binpb",
+            "estimated_gate_body_voltage": "//pdks/sky130A:sky130A_estimated_gate_body_voltage_read_binpb",
+            "estimated_hot_carriers": "//pdks/sky130A:sky130A_estimated_hot_carriers_read_binpb",
+            "estimated_hot_carriers_current": "//pdks/sky130A:sky130A_estimated_hot_carriers_current_read_binpb",
+            "estimated_licon_electromigration": "//pdks/sky130A:sky130A_estimated_licon_electromigration_read_binpb",
+            "estimated_matched_sizes": "//pdks/sky130A:sky130A_estimated_matched_sizes_read_binpb",
+            "estimated_mos_capacitor_area": "//pdks/sky130A:sky130A_estimated_mos_capacitor_area_read_binpb",
+            "estimated_narrow_poly": "//pdks/sky130A:sky130A_estimated_narrow_poly_read_binpb",
+            "estimated_narrow_poly_drop": "//pdks/sky130A:sky130A_estimated_narrow_poly_drop_read_binpb",
+            "estimated_poly_currents": "//pdks/sky130A:sky130A_estimated_poly_currents_read_binpb",
+            "estimated_speed_critical_fanout": "//pdks/sky130A:sky130A_estimated_speed_critical_fanout_read_binpb",
+            "estimated_tap_contacts": "//pdks/sky130A:sky130A_estimated_tap_contacts_read_binpb",
+            "estimated_well_bias": "//pdks/sky130A:sky130A_estimated_well_bias_read_binpb",
+        },
         estimates_whole = {
             "estimated_electromigration_at_125c": "//pdks/sky130A:sky130A_estimated_electromigration_at_125c_whole",
             "estimated_gate_body_voltage": "//pdks/sky130A:sky130A_estimated_gate_body_voltage_whole",
@@ -156,8 +176,13 @@ PDK_TARGETS = {
         signoff_binpb = "//pdks/sky130A:sky130A_signoff_binpb",
         signoff_lib = "//pdks/sky130A:sky130A_signoff",
         stress_coefficients = {},
+        stress_coefficients_binpb = {},
     ),
 }
+
+PDKS = {pdk: targets.pdk for pdk, targets in PDK_TARGETS.items()}
+
+PDK_ESTIMATES = {pdk: sorted(targets.estimates) for pdk, targets in PDK_TARGETS.items()}
 
 def pdk_target(pdk, kind):
     """Returns the explicit target label of `kind` for test PDK `pdk`.
@@ -197,12 +222,13 @@ def pdk_answers_target(pdk, answers):
     return table[answers]
 
 def pdk_estimate(pdk, name, kind = "read"):
-    """Returns the explicit estimate `py_library` label for test PDK `pdk`.
+    """Returns the explicit estimate target label for test PDK `pdk`.
 
     Args:
       pdk: Test PDK short name (key in `PDK_TARGETS`).
       name: Estimate name (entry in `PDK_ESTIMATES[pdk]`).
-      kind: Target variant: `"read"` (default), `"whole"`, or `"coefficients"`.
+      kind: Target variant: `"read"` (default), `"read_binpb"`, `"whole"`,
+        `"coefficients"`, or `"coefficients_binpb"`.
 
     Returns:
       The explicit Bazel label string.
@@ -212,45 +238,19 @@ def pdk_estimate(pdk, name, kind = "read"):
     targets = PDK_TARGETS[pdk]
     if kind == "read":
         table = targets.estimates
+    elif kind == "read_binpb":
+        table = targets.estimates_read_binpb
     elif kind == "whole":
         table = targets.estimates_whole
     elif kind == "coefficients":
         table = targets.stress_coefficients
+    elif kind == "coefficients_binpb":
+        table = targets.stress_coefficients_binpb
     else:
-        fail("unknown estimate target kind %r (expected 'read', 'whole', or 'coefficients')" % kind)
+        fail("unknown estimate target kind %r (expected 'read', 'read_binpb', 'whole', 'coefficients', or 'coefficients_binpb')" % kind)
     if name not in table:
         fail("unknown %s estimate %r for %r" % (kind, name, pdk))
     return table[name]
-
-PDK_ESTIMATES = {
-    "gf180mcuD": [
-        "estimated_contact_coverage",
-        "estimated_diffusion_stress",
-        "estimated_forward_bias",
-        "estimated_hot_carriers",
-        "estimated_hot_carriers_current",
-        "estimated_mos_capacitor_area",
-        "estimated_narrow_poly",
-        "estimated_narrow_poly_drop",
-        "estimated_poly_resistor_voltage",
-        "estimated_resistor_mismatch",
-    ],
-    "sky130A": [
-        "estimated_electromigration_at_125c",
-        "estimated_gate_body_voltage",
-        "estimated_hot_carriers",
-        "estimated_hot_carriers_current",
-        "estimated_licon_electromigration",
-        "estimated_matched_sizes",
-        "estimated_mos_capacitor_area",
-        "estimated_narrow_poly",
-        "estimated_narrow_poly_drop",
-        "estimated_poly_currents",
-        "estimated_speed_critical_fanout",
-        "estimated_tap_contacts",
-        "estimated_well_bias",
-    ],
-}
 
 def test_estimates_of(pdk, fills):
     """The names of the test PDK `pdk`'s estimates that fill `fills`, in order."""

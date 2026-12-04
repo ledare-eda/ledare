@@ -198,9 +198,10 @@ ledare_sweep(
             "--block=//ledare/tests/script_block_test:deep_" + variant,
         ],
         data = {},
-        files = {
-            "--pdk-manifest": "pdks/gf180mcuD/gf180mcuD_manifest.binpb",
+        file_targets = {
+            "--pdk-manifest": PDK_TARGETS["gf180mcuD"].manifest,
         },
+        files = {},
         measures = True,
         stages = stages,
         target_under_test = ":deep_%s_gf180mcuD_simulations" % variant,
