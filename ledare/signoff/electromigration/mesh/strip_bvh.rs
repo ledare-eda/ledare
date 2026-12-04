@@ -1,18 +1,280 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Static 2D BVHs over exact piece-local maximal strips (`StripBvh`), union
-//! boundary segments (`BoundaryBvh`), exact integer points (`Point2dBvh`), and
-//! feature rectangles (`LocalRectBvh`) supporting width-adaptive quadtree
-//! refinement, 2:1 balance checks, leaf clipping, and chord-wide `poly`
-//! clearance queries.
+//! Static `D_4`-symmetric 2D rank-partition BVHs over exact piece-local maximal
+//! strips (`StripBvh`), merged boundary segments (`BoundaryBvh`), exact integer
+//! points (`Point2dBvh`), and feature rectangles (`LocalRectBvh`) supporting
+//! width-adaptive quadtree refinement, 2:1 balance checks, budgeted leaf
+//! clipping, range-filtered chord probes, and chord-wide `poly` clearances.
 
 use geometry::Rect;
 
 use super::coords::{CoordSpace, ExactCoord};
-use super::union_sweep::BoundarySegment;
 use crate::Raised;
-use crate::exact::{S384, sort_budgeted_by};
+use crate::exact::S384;
+
+/// Order-independent `O(n log n)` upper-bound step charge for sorting `n`
+/// elements, ensuring budget exhaustion is invariant under input reflection or
+/// rotation.
+pub(crate) fn sort_step_cost(n: usize) -> usize {
+    if n <= 1 {
+        return 0;
+    }
+    let bits = (usize::BITS - (n - 1).leading_zeros()) as usize;
+    n.saturating_mul(bits)
+}
+
+#[derive(Clone, Copy)]
+enum Split1dI128 {
+    ExactMid(i128),
+    TwoWay { lo: i128 },
+}
+
+impl Split1dI128 {
+    fn from_vals(vals: &mut [i128]) -> Self {
+        let n = vals.len();
+        let k = n / 2;
+        if n % 2 == 1 {
+            let (_, m, _) = vals.select_nth_unstable(k);
+            Self::ExactMid(*m)
+        } else {
+            let (left, hi_ref, _) = vals.select_nth_unstable(k);
+            let hi = *hi_ref;
+            let lo = left.iter().copied().max().expect("non-empty left half");
+            if lo < hi {
+                Self::TwoWay { lo }
+            } else {
+                Self::ExactMid(lo)
+            }
+        }
+    }
+
+    fn bucket(self, v: i128) -> usize {
+        match self {
+            Self::ExactMid(m) => {
+                if v < m {
+                    0
+                } else if v == m {
+                    1
+                } else {
+                    2
+                }
+            }
+            Self::TwoWay { lo } => {
+                if v <= lo {
+                    0
+                } else {
+                    2
+                }
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Split1dF64 {
+    ExactMid(f64),
+    TwoWay { lo: f64 },
+}
+
+fn norm_f64_zero(v: f64) -> f64 {
+    if v == 0.0 { 0.0 } else { v }
+}
+
+impl Split1dF64 {
+    fn from_vals(vals: &mut [f64]) -> Self {
+        let n = vals.len();
+        let k = n / 2;
+        if n % 2 == 1 {
+            let (_, m, _) = vals.select_nth_unstable_by(k, f64::total_cmp);
+            Self::ExactMid(*m)
+        } else {
+            let (left, hi_ref, _) = vals.select_nth_unstable_by(k, f64::total_cmp);
+            let hi = *hi_ref;
+            let lo = left
+                .iter()
+                .copied()
+                .max_by(f64::total_cmp)
+                .expect("non-empty left half");
+            if lo.total_cmp(&hi).is_lt() {
+                Self::TwoWay { lo }
+            } else {
+                Self::ExactMid(lo)
+            }
+        }
+    }
+
+    fn bucket(self, v: f64) -> usize {
+        match self {
+            Self::ExactMid(m) => match v.total_cmp(&m) {
+                std::cmp::Ordering::Less => 0,
+                std::cmp::Ordering::Equal => 1,
+                std::cmp::Ordering::Greater => 2,
+            },
+            Self::TwoWay { lo } => {
+                if !v.total_cmp(&lo).is_gt() {
+                    0
+                } else {
+                    2
+                }
+            }
+        }
+    }
+}
+
+fn group_by_bucket<T: Copy>(
+    items: &mut [T],
+    bucket_of: impl Fn(&T) -> usize,
+) -> ([(usize, usize); 9], usize) {
+    let mut counts = [0usize; 9];
+    for item in items.iter() {
+        counts[bucket_of(item)] += 1;
+    }
+    let mut offsets = [0usize; 9];
+    let mut pos = 0usize;
+    let mut ranges = [(0usize, 0usize); 9];
+    let mut n_ranges = 0usize;
+    for b in 0..9 {
+        offsets[b] = pos;
+        if counts[b] > 0 {
+            ranges[n_ranges] = (pos, pos + counts[b]);
+            n_ranges += 1;
+        }
+        pos += counts[b];
+    }
+    let scratch: Vec<T> = items.to_vec();
+    for item in scratch {
+        let b = bucket_of(&item);
+        items[offsets[b]] = item;
+        offsets[b] += 1;
+    }
+    (ranges, n_ranges)
+}
+
+/// Partitions `items` by exact `D_4`-symmetric rank splits on `[cx, cy, wx, wy]`:
+/// chooses the centroid axis with larger spread, splits simultaneously along
+/// both axes into `<= 9` buckets on an exact spread tie (`sx == sy > 0`),
+/// falls back to `[wx, wy]` when all centroids coincide, and returns `1` range
+/// only when every item has an identical bounding box.
+pub(crate) fn partition_symmetric_i128<T: Copy>(
+    items: &mut [T],
+    key: impl Fn(&T) -> [i128; 4],
+) -> ([(usize, usize); 9], usize) {
+    let k0 = key(&items[0]);
+    let (mut min_cx, mut max_cx) = (k0[0], k0[0]);
+    let (mut min_cy, mut max_cy) = (k0[1], k0[1]);
+    let (mut min_wx, mut max_wx) = (k0[2], k0[2]);
+    let (mut min_wy, mut max_wy) = (k0[3], k0[3]);
+    for item in &items[1..] {
+        let k = key(item);
+        min_cx = min_cx.min(k[0]);
+        max_cx = max_cx.max(k[0]);
+        min_cy = min_cy.min(k[1]);
+        max_cy = max_cy.max(k[1]);
+        min_wx = min_wx.min(k[2]);
+        max_wx = max_wx.max(k[2]);
+        min_wy = min_wy.min(k[3]);
+        max_wy = max_wy.max(k[3]);
+    }
+    let sx = max_cx - min_cx;
+    let sy = max_cy - min_cy;
+    let (ax, ay, spread_x, spread_y) = if sx > 0 || sy > 0 {
+        (0usize, 1usize, sx, sy)
+    } else {
+        let swx = max_wx - min_wx;
+        let swy = max_wy - min_wy;
+        if swx == 0 && swy == 0 {
+            let mut ranges = [(0usize, 0usize); 9];
+            ranges[0] = (0, items.len());
+            return (ranges, 1);
+        }
+        (2usize, 3usize, swx, swy)
+    };
+    if spread_x > spread_y {
+        let mut vals: Vec<i128> = items.iter().map(|it| key(it)[ax]).collect();
+        let split = Split1dI128::from_vals(&mut vals);
+        group_by_bucket(items, |it| split.bucket(key(it)[ax]))
+    } else if spread_y > spread_x {
+        let mut vals: Vec<i128> = items.iter().map(|it| key(it)[ay]).collect();
+        let split = Split1dI128::from_vals(&mut vals);
+        group_by_bucket(items, |it| split.bucket(key(it)[ay]))
+    } else {
+        let mut vx: Vec<i128> = items.iter().map(|it| key(it)[ax]).collect();
+        let mut vy: Vec<i128> = items.iter().map(|it| key(it)[ay]).collect();
+        let split_x = Split1dI128::from_vals(&mut vx);
+        let split_y = Split1dI128::from_vals(&mut vy);
+        group_by_bucket(items, |it| {
+            let k = key(it);
+            split_x.bucket(k[ax]) * 3 + split_y.bucket(k[ay])
+        })
+    }
+}
+
+/// Centered `f64` analogue of [`partition_symmetric_i128`]: callers supply
+/// centered coordinates `[cx, cy, wx, wy]` so reflection negates `cx`/`cy`
+/// bit-for-bit identically after normalizing `-0.0` to `+0.0`.
+pub(crate) fn partition_symmetric_f64<T: Copy>(
+    items: &mut [T],
+    key: impl Fn(&T) -> [f64; 4],
+) -> ([(usize, usize); 9], usize) {
+    let norm = |it: &T| -> [f64; 4] {
+        let k = key(it);
+        [
+            norm_f64_zero(k[0]),
+            norm_f64_zero(k[1]),
+            norm_f64_zero(k[2]),
+            norm_f64_zero(k[3]),
+        ]
+    };
+    let k0 = norm(&items[0]);
+    let (mut min_cx, mut max_cx) = (k0[0], k0[0]);
+    let (mut min_cy, mut max_cy) = (k0[1], k0[1]);
+    let (mut min_wx, mut max_wx) = (k0[2], k0[2]);
+    let (mut min_wy, mut max_wy) = (k0[3], k0[3]);
+    for item in &items[1..] {
+        let k = norm(item);
+        min_cx = min_cx.min(k[0]);
+        max_cx = max_cx.max(k[0]);
+        min_cy = min_cy.min(k[1]);
+        max_cy = max_cy.max(k[1]);
+        min_wx = min_wx.min(k[2]);
+        max_wx = max_wx.max(k[2]);
+        min_wy = min_wy.min(k[3]);
+        max_wy = max_wy.max(k[3]);
+    }
+    let sx = max_cx - min_cx;
+    let sy = max_cy - min_cy;
+    let (ax, ay, spread_x, spread_y) = if sx > 0.0 || sy > 0.0 {
+        (0usize, 1usize, sx, sy)
+    } else {
+        let swx = max_wx - min_wx;
+        let swy = max_wy - min_wy;
+        if swx == 0.0 && swy == 0.0 {
+            let mut ranges = [(0usize, 0usize); 9];
+            ranges[0] = (0, items.len());
+            return (ranges, 1);
+        }
+        (2usize, 3usize, swx, swy)
+    };
+    if spread_x > spread_y {
+        let mut vals: Vec<f64> = items.iter().map(|it| norm(it)[ax]).collect();
+        let split = Split1dF64::from_vals(&mut vals);
+        group_by_bucket(items, |it| split.bucket(norm(it)[ax]))
+    } else if spread_y > spread_x {
+        let mut vals: Vec<f64> = items.iter().map(|it| norm(it)[ay]).collect();
+        let split = Split1dF64::from_vals(&mut vals);
+        group_by_bucket(items, |it| split.bucket(norm(it)[ay]))
+    } else {
+        let mut vx: Vec<f64> = items.iter().map(|it| norm(it)[ax]).collect();
+        let mut vy: Vec<f64> = items.iter().map(|it| norm(it)[ay]).collect();
+        let split_x = Split1dF64::from_vals(&mut vx);
+        let split_y = Split1dF64::from_vals(&mut vy);
+        group_by_bucket(items, |it| {
+            let k = norm(it);
+            split_x.bucket(k[ax]) * 3 + split_y.bucket(k[ay])
+        })
+    }
+}
 
 /// Piece-local integer rectangle `[x0, y0, x1, y1]` relative to `origin`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -40,6 +302,15 @@ impl LocalIRect {
             x1: self.x1.max(other.x1),
             y1: self.y1.max(other.y1),
         }
+    }
+
+    pub(crate) fn sym_key(self) -> [i128; 4] {
+        [
+            self.x0 + self.x1,
+            self.y0 + self.y1,
+            self.x1 - self.x0,
+            self.y1 - self.y0,
+        ]
     }
 
     pub(crate) fn overlaps_scaled(
@@ -90,27 +361,39 @@ impl LocalIRect {
     }
 }
 
-/// Static 2D BVH over maximal horizontal (`horizontal == true`, annotated with
-/// subtree `min(x1 - x0)`) or vertical (`horizontal == false`, annotated with
-/// subtree `min(y1 - y0)`) piece-local strips.
+fn charge_budget(work_left: &mut usize, cost: usize) -> bool {
+    if cost > *work_left {
+        *work_left = 0;
+        false
+    } else {
+        *work_left -= cost;
+        true
+    }
+}
+
+/// Static `D_4`-symmetric 2D BVH over maximal horizontal (`horizontal == true`,
+/// annotated with subtree `min(x1 - x0)`) or vertical (`horizontal == false`,
+/// annotated with subtree `min(y1 - y0)`) piece-local strips.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct StripBvh {
     strips: Vec<LocalIRect>,
     nodes: Vec<StripBvhNode>,
+    child_pool: Vec<usize>,
+    leaf_items: Vec<usize>,
 }
 
 #[derive(Clone, Copy, Debug)]
 struct StripBvhNode {
     bbox: LocalIRect,
     min_width: i128,
-    left: usize,
-    right: usize,
-    item: usize,
+    start: u32,
+    len: u32,
+    is_leaf: bool,
 }
 
 impl StripBvh {
-    pub(crate) fn build(raw_strips: &[Rect], origin: (i64, i64), horizontal: bool) -> Self {
-        let strips: Vec<LocalIRect> = raw_strips
+    pub(crate) fn build(raw: &[Rect], origin: (i64, i64), horizontal: bool) -> Self {
+        let strips: Vec<LocalIRect> = raw
             .iter()
             .map(|r| LocalIRect::from_world(r, origin))
             .collect();
@@ -123,82 +406,85 @@ impl StripBvh {
             })
             .collect();
         let mut nodes = Vec::with_capacity(items.len().saturating_mul(2));
+        let mut child_pool = Vec::with_capacity(items.len().saturating_mul(2));
+        let mut leaf_items = Vec::with_capacity(items.len());
         if !items.is_empty() {
-            Self::build_slice(&mut items, &mut nodes, 0);
+            Self::build_slice(&mut items, &mut nodes, &mut child_pool, &mut leaf_items);
         }
-        Self { strips, nodes }
+        Self {
+            strips,
+            nodes,
+            child_pool,
+            leaf_items,
+        }
     }
 
     fn build_slice(
         items: &mut [(LocalIRect, i128, usize)],
         nodes: &mut Vec<StripBvhNode>,
-        depth: usize,
+        child_pool: &mut Vec<usize>,
+        leaf_items: &mut Vec<usize>,
     ) -> usize {
-        if items.len() == 1 {
-            let (bbox, min_width, item) = items[0];
+        let mut bbox = items[0].0;
+        let mut min_width = items[0].1;
+        for &(r, w, _) in &items[1..] {
+            bbox = bbox.union(r);
+            min_width = min_width.min(w);
+        }
+        let (ranges, n_ranges) = if items.len() <= 1 {
+            let mut r = [(0usize, 0usize); 9];
+            r[0] = (0, items.len());
+            (r, 1)
+        } else {
+            partition_symmetric_i128(items, |it| it.0.sym_key())
+        };
+        if n_ranges <= 1 {
+            let start = leaf_items.len() as u32;
+            for &(_, _, item) in items.iter() {
+                leaf_items.push(item);
+            }
             let idx = nodes.len();
             nodes.push(StripBvhNode {
                 bbox,
                 min_width,
-                left: 0,
-                right: 0,
-                item,
+                start,
+                len: items.len() as u32,
+                is_leaf: true,
             });
             return idx;
         }
-        let mut bbox = items[0].0;
-        let mut min_width = items[0].1;
-        let (mut min_cx, mut max_cx) = (bbox.x0 + bbox.x1, bbox.x0 + bbox.x1);
-        let (mut min_cy, mut max_cy) = (bbox.y0 + bbox.y1, bbox.y0 + bbox.y1);
-        for &(r, w, _) in &items[1..] {
-            bbox = bbox.union(r);
-            min_width = min_width.min(w);
-            let cx = r.x0 + r.x1;
-            let cy = r.y0 + r.y1;
-            min_cx = min_cx.min(cx);
-            max_cx = max_cx.max(cx);
-            min_cy = min_cy.min(cy);
-            max_cy = max_cy.max(cy);
-        }
-        let sx = max_cx - min_cx;
-        let sy = max_cy - min_cy;
-        let split_x = if sx != sy {
-            sx > sy
-        } else {
-            depth.is_multiple_of(2)
-        };
-        let mid = items.len() / 2;
-        items.select_nth_unstable_by(mid, |a, b| {
-            let ka = if split_x {
-                a.0.x0 + a.0.x1
-            } else {
-                a.0.y0 + a.0.y1
-            };
-            let kb = if split_x {
-                b.0.x0 + b.0.x1
-            } else {
-                b.0.y0 + b.0.y1
-            };
-            ka.cmp(&kb)
-        });
         let idx = nodes.len();
         nodes.push(StripBvhNode {
             bbox,
             min_width,
-            left: 0,
-            right: 0,
-            item: usize::MAX,
+            start: 0,
+            len: 0,
+            is_leaf: false,
         });
-        let (l, r) = items.split_at_mut(mid);
-        let left = Self::build_slice(l, nodes, depth + 1);
-        let right = Self::build_slice(r, nodes, depth + 1);
-        nodes[idx].left = left;
-        nodes[idx].right = right;
+        let mut children = [0usize; 9];
+        for (ci, &(lo, hi)) in ranges[..n_ranges].iter().enumerate() {
+            children[ci] = Self::build_slice(&mut items[lo..hi], nodes, child_pool, leaf_items);
+        }
+        let start = child_pool.len() as u32;
+        child_pool.extend_from_slice(&children[..n_ranges]);
+        nodes[idx].start = start;
+        nodes[idx].len = n_ranges as u32;
         idx
     }
 
     pub(crate) fn strip(&self, idx: usize) -> LocalIRect {
         self.strips[idx]
+    }
+
+    fn push_children(&self, node: &StripBvhNode, stack: &mut Vec<usize>) {
+        let slice = &self.child_pool[node.start as usize..(node.start + node.len) as usize];
+        for &child in slice.iter().rev() {
+            stack.push(child);
+        }
+    }
+
+    fn leaf_slice(&self, node: &StripBvhNode) -> &[usize] {
+        &self.leaf_items[node.start as usize..(node.start + node.len) as usize]
     }
 
     pub(crate) fn overlaps_scaled(
@@ -219,11 +505,10 @@ impl StripBvh {
             if !node.bbox.overlaps_scaled(qx0, qy0, qx1, qy1, sh) {
                 continue;
             }
-            if node.item != usize::MAX {
+            if node.is_leaf {
                 return true;
             }
-            stack.push(node.right);
-            stack.push(node.left);
+            self.push_children(node, &mut stack);
         }
         false
     }
@@ -239,11 +524,10 @@ impl StripBvh {
             if !node.bbox.overlaps_centered_f64(q, space) {
                 continue;
             }
-            if node.item != usize::MAX {
+            if node.is_leaf {
                 return true;
             }
-            stack.push(node.right);
-            stack.push(node.left);
+            self.push_children(node, &mut stack);
         }
         false
     }
@@ -272,11 +556,10 @@ impl StripBvh {
             {
                 continue;
             }
-            if node.item != usize::MAX {
+            if node.is_leaf {
                 return true;
             }
-            stack.push(node.right);
-            stack.push(node.left);
+            self.push_children(node, &mut stack);
         }
         false
     }
@@ -297,11 +580,10 @@ impl StripBvh {
             if (node.min_width as f64) >= limit_nm || !node.bbox.overlaps_centered_f64(q, space) {
                 continue;
             }
-            if node.item != usize::MAX {
+            if node.is_leaf {
                 return true;
             }
-            stack.push(node.right);
-            stack.push(node.left);
+            self.push_children(node, &mut stack);
         }
         false
     }
@@ -323,19 +605,21 @@ impl StripBvh {
         let mut stack = Vec::with_capacity(64);
         stack.push(0usize);
         while let Some(idx) = stack.pop() {
-            if *work_left == 0 {
+            if !charge_budget(work_left, 1) {
                 return false;
             }
-            *work_left -= 1;
             let node = &self.nodes[idx];
             if !node.bbox.overlaps_scaled(qx0, qy0, qx1, qy1, sh) {
                 continue;
             }
-            if node.item != usize::MAX {
-                out.push(node.item);
+            if node.is_leaf {
+                let items = self.leaf_slice(node);
+                if !charge_budget(work_left, items.len().saturating_sub(1)) {
+                    return false;
+                }
+                out.extend_from_slice(items);
             } else {
-                stack.push(node.right);
-                stack.push(node.left);
+                self.push_children(node, &mut stack);
             }
         }
         true
@@ -354,45 +638,24 @@ impl StripBvh {
         let mut stack = Vec::with_capacity(64);
         stack.push(0usize);
         while let Some(idx) = stack.pop() {
-            if *work_left == 0 {
+            if !charge_budget(work_left, 1) {
                 return false;
             }
-            *work_left -= 1;
             let node = &self.nodes[idx];
             if !node.bbox.overlaps_centered_f64(q, space) {
                 continue;
             }
-            if node.item != usize::MAX {
-                out.push(node.item);
+            if node.is_leaf {
+                let items = self.leaf_slice(node);
+                if !charge_budget(work_left, items.len().saturating_sub(1)) {
+                    return false;
+                }
+                out.extend_from_slice(items);
             } else {
-                stack.push(node.right);
-                stack.push(node.left);
+                self.push_children(node, &mut stack);
             }
         }
         true
-    }
-
-    pub(crate) fn collect_overlapping_scaled(
-        &self,
-        qx0: i128,
-        qy0: i128,
-        qx1: i128,
-        qy1: i128,
-        sh: u32,
-        out: &mut Vec<usize>,
-    ) {
-        let mut unlimited = usize::MAX;
-        self.collect_overlapping_scaled_budgeted(qx0, qy0, qx1, qy1, sh, out, &mut unlimited);
-    }
-
-    pub(crate) fn collect_overlapping_centered_f64(
-        &self,
-        q: &[f64; 4],
-        space: &CoordSpace,
-        out: &mut Vec<usize>,
-    ) {
-        let mut unlimited = usize::MAX;
-        self.collect_overlapping_centered_f64_budgeted(q, space, out, &mut unlimited);
     }
 
     /// True iff a positive-length stretch of `{x = x_s} × (y0_s, y1_s)` lies
@@ -419,11 +682,10 @@ impl StripBvh {
             {
                 continue;
             }
-            if node.item != usize::MAX {
+            if node.is_leaf {
                 return true;
             }
-            stack.push(node.right);
-            stack.push(node.left);
+            self.push_children(node, &mut stack);
         }
         false
     }
@@ -452,11 +714,10 @@ impl StripBvh {
             {
                 continue;
             }
-            if node.item != usize::MAX {
+            if node.is_leaf {
                 return true;
             }
-            stack.push(node.right);
-            stack.push(node.left);
+            self.push_children(node, &mut stack);
         }
         false
     }
@@ -479,11 +740,10 @@ impl StripBvh {
             if !(b[0] < x && x < b[2] && b[1] < y1 && y0 < b[3]) {
                 continue;
             }
-            if node.item != usize::MAX {
+            if node.is_leaf {
                 return true;
             }
-            stack.push(node.right);
-            stack.push(node.left);
+            self.push_children(node, &mut stack);
         }
         false
     }
@@ -506,11 +766,10 @@ impl StripBvh {
             if !(b[1] < y && y < b[3] && b[0] < x1 && x0 < b[2]) {
                 continue;
             }
-            if node.item != usize::MAX {
+            if node.is_leaf {
                 return true;
             }
-            stack.push(node.right);
-            stack.push(node.left);
+            self.push_children(node, &mut stack);
         }
         false
     }
@@ -529,18 +788,17 @@ impl StripBvh {
             if !(2 * b.x0 <= dx2 && dx2 <= 2 * b.x1 && 2 * b.y0 <= dy2 && dy2 <= 2 * b.y1) {
                 continue;
             }
-            if node.item != usize::MAX {
+            if node.is_leaf {
                 return true;
             }
-            stack.push(node.right);
-            stack.push(node.left);
+            self.push_children(node, &mut stack);
         }
         false
     }
 
     /// Merged maximal contiguous open-interior vertical chords `[y_lo, y_hi]`
-    /// (in piece-local integer nm) along `x = at` overlapping `(y_lo, y_hi)`
-    /// (called on `H_strips` BVH), charging BVH visits, sorting, and merging.
+    /// (clamped to `(y_lo, y_hi)`) along `x = at` (called on `H_strips` BVH),
+    /// charging `D_4`-invariant BVH visits, sorting, and merging.
     pub(crate) fn interior_chords_in_range_x_exact_budgeted(
         &self,
         at: ExactCoord,
@@ -567,19 +825,18 @@ impl StripBvh {
             {
                 continue;
             }
-            if node.item != usize::MAX {
+            if node.is_leaf {
                 spans.push((b.y0.max(y_lo), b.y1.min(y_hi)));
             } else {
-                stack.push(node.right);
-                stack.push(node.left);
+                self.push_children(node, &mut stack);
             }
         }
         merge_intervals_i128_budgeted(spans, take_steps)
     }
 
     /// Merged maximal contiguous open-interior horizontal chords `[x_lo, x_hi]`
-    /// (in piece-local integer nm) along `y = at` overlapping `(x_lo, x_hi)`
-    /// (called on `V_strips` BVH), charging BVH visits, sorting, and merging.
+    /// (clamped to `(x_lo, x_hi)`) along `y = at` (called on `V_strips` BVH),
+    /// charging `D_4`-invariant BVH visits, sorting, and merging.
     pub(crate) fn interior_chords_in_range_y_exact_budgeted(
         &self,
         at: ExactCoord,
@@ -606,11 +863,156 @@ impl StripBvh {
             {
                 continue;
             }
-            if node.item != usize::MAX {
+            if node.is_leaf {
                 spans.push((b.x0.max(x_lo), b.x1.min(x_hi)));
             } else {
-                stack.push(node.right);
-                stack.push(node.left);
+                self.push_children(node, &mut stack);
+            }
+        }
+        merge_intervals_i128_budgeted(spans, take_steps)
+    }
+
+    /// Unclamped merged maximal contiguous vertical chords of `U` along `x = at`
+    /// whose strips touch the closed window `[y_lo, y_hi]` (preserving true
+    /// outer endpoints for any chord contained in `[y_lo, y_hi]` and exposing
+    /// extensions across the boundary), without visiting distant strips.
+    pub(crate) fn interior_chords_closed_window_x_exact_budgeted(
+        &self,
+        at: ExactCoord,
+        y_lo: i128,
+        y_hi: i128,
+        take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
+    ) -> Result<Vec<(i128, i128)>, Raised> {
+        let mut spans = Vec::new();
+        if self.nodes.is_empty() || y_hi < y_lo {
+            return Ok(spans);
+        }
+        let at_num = S384::from_i128(at.num);
+        let at_den = S384::from_i128(at.den);
+        let mut stack = Vec::with_capacity(64);
+        stack.push(0usize);
+        while let Some(idx) = stack.pop() {
+            take_steps(1)?;
+            let node = &self.nodes[idx];
+            let b = node.bbox;
+            if !(b.y0 <= y_hi
+                && y_lo <= b.y1
+                && S384::from_i128(b.x0).mul(at_den) < at_num
+                && at_num < S384::from_i128(b.x1).mul(at_den))
+            {
+                continue;
+            }
+            if node.is_leaf {
+                spans.push((b.y0, b.y1));
+            } else {
+                self.push_children(node, &mut stack);
+            }
+        }
+        merge_intervals_i128_budgeted(spans, take_steps)
+    }
+
+    /// Unclamped merged maximal contiguous horizontal chords of `U` along
+    /// `y = at` whose strips touch the closed window `[x_lo, x_hi]`.
+    pub(crate) fn interior_chords_closed_window_y_exact_budgeted(
+        &self,
+        at: ExactCoord,
+        x_lo: i128,
+        x_hi: i128,
+        take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
+    ) -> Result<Vec<(i128, i128)>, Raised> {
+        let mut spans = Vec::new();
+        if self.nodes.is_empty() || x_hi < x_lo {
+            return Ok(spans);
+        }
+        let at_num = S384::from_i128(at.num);
+        let at_den = S384::from_i128(at.den);
+        let mut stack = Vec::with_capacity(64);
+        stack.push(0usize);
+        while let Some(idx) = stack.pop() {
+            take_steps(1)?;
+            let node = &self.nodes[idx];
+            let b = node.bbox;
+            if !(b.x0 <= x_hi
+                && x_lo <= b.x1
+                && S384::from_i128(b.y0).mul(at_den) < at_num
+                && at_num < S384::from_i128(b.y1).mul(at_den))
+            {
+                continue;
+            }
+            if node.is_leaf {
+                spans.push((b.x0, b.x1));
+            } else {
+                self.push_children(node, &mut stack);
+            }
+        }
+        merge_intervals_i128_budgeted(spans, take_steps)
+    }
+
+    /// Unclamped merged maximal contiguous vertical chords along centered `f64`
+    /// coordinate `x_c` whose strips touch `[y_lo, y_hi]`.
+    pub(crate) fn interior_chords_closed_window_x_f64_budgeted(
+        &self,
+        x_c: f64,
+        y_lo: i128,
+        y_hi: i128,
+        space: &CoordSpace,
+        take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
+    ) -> Result<Vec<(i128, i128)>, Raised> {
+        let mut spans = Vec::new();
+        if self.nodes.is_empty() || y_hi < y_lo {
+            return Ok(spans);
+        }
+        let mut stack = Vec::with_capacity(64);
+        stack.push(0usize);
+        while let Some(idx) = stack.pop() {
+            take_steps(1)?;
+            let node = &self.nodes[idx];
+            if !(node.bbox.y0 <= y_hi && y_lo <= node.bbox.y1) {
+                continue;
+            }
+            let b = node.bbox.to_centered_f64(space);
+            if !(b[0] < x_c && x_c < b[2]) {
+                continue;
+            }
+            if node.is_leaf {
+                spans.push((node.bbox.y0, node.bbox.y1));
+            } else {
+                self.push_children(node, &mut stack);
+            }
+        }
+        merge_intervals_i128_budgeted(spans, take_steps)
+    }
+
+    /// Unclamped merged maximal contiguous horizontal chords along centered
+    /// `f64` coordinate `y_c` whose strips touch `[x_lo, x_hi]`.
+    pub(crate) fn interior_chords_closed_window_y_f64_budgeted(
+        &self,
+        y_c: f64,
+        x_lo: i128,
+        x_hi: i128,
+        space: &CoordSpace,
+        take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
+    ) -> Result<Vec<(i128, i128)>, Raised> {
+        let mut spans = Vec::new();
+        if self.nodes.is_empty() || x_hi < x_lo {
+            return Ok(spans);
+        }
+        let mut stack = Vec::with_capacity(64);
+        stack.push(0usize);
+        while let Some(idx) = stack.pop() {
+            take_steps(1)?;
+            let node = &self.nodes[idx];
+            if !(node.bbox.x0 <= x_hi && x_lo <= node.bbox.x1) {
+                continue;
+            }
+            let b = node.bbox.to_centered_f64(space);
+            if !(b[1] < y_c && y_c < b[3]) {
+                continue;
+            }
+            if node.is_leaf {
+                spans.push((node.bbox.x0, node.bbox.x1));
+            } else {
+                self.push_children(node, &mut stack);
             }
         }
         merge_intervals_i128_budgeted(spans, take_steps)
@@ -618,7 +1020,7 @@ impl StripBvh {
 
     /// Merged maximal contiguous open-interior vertical chords `[y_lo, y_hi]`
     /// (in piece-local integer nm) along `x = at` (called on `H_strips` BVH),
-    /// charging BVH visits, sorting, and merging.
+    /// charging steps.
     pub(crate) fn interior_chords_at_x_exact_budgeted(
         &self,
         at: ExactCoord,
@@ -629,7 +1031,7 @@ impl StripBvh {
 
     /// Merged maximal contiguous open-interior horizontal chords `[x_lo, x_hi]`
     /// (in piece-local integer nm) along `y = at` (called on `V_strips` BVH),
-    /// charging BVH visits, sorting, and merging.
+    /// charging steps.
     pub(crate) fn interior_chords_at_y_exact_budgeted(
         &self,
         at: ExactCoord,
@@ -646,27 +1048,13 @@ impl StripBvh {
         space: &CoordSpace,
         take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
     ) -> Result<Vec<(i128, i128)>, Raised> {
-        let mut spans = Vec::new();
-        if self.nodes.is_empty() {
-            return Ok(spans);
-        }
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            take_steps(1)?;
-            let node = &self.nodes[idx];
-            let b = node.bbox.to_centered_f64(space);
-            if !(b[0] < x_c && x_c < b[2]) {
-                continue;
-            }
-            if node.item != usize::MAX {
-                spans.push((node.bbox.y0, node.bbox.y1));
-            } else {
-                stack.push(node.right);
-                stack.push(node.left);
-            }
-        }
-        merge_intervals_i128_budgeted(spans, take_steps)
+        self.interior_chords_closed_window_x_f64_budgeted(
+            x_c,
+            i128::MIN,
+            i128::MAX,
+            space,
+            take_steps,
+        )
     }
 
     /// Merged maximal contiguous open-interior horizontal chords along centered
@@ -677,27 +1065,13 @@ impl StripBvh {
         space: &CoordSpace,
         take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
     ) -> Result<Vec<(i128, i128)>, Raised> {
-        let mut spans = Vec::new();
-        if self.nodes.is_empty() {
-            return Ok(spans);
-        }
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            take_steps(1)?;
-            let node = &self.nodes[idx];
-            let b = node.bbox.to_centered_f64(space);
-            if !(b[1] < y_c && y_c < b[3]) {
-                continue;
-            }
-            if node.item != usize::MAX {
-                spans.push((node.bbox.x0, node.bbox.x1));
-            } else {
-                stack.push(node.right);
-                stack.push(node.left);
-            }
-        }
-        merge_intervals_i128_budgeted(spans, take_steps)
+        self.interior_chords_closed_window_y_f64_budgeted(
+            y_c,
+            i128::MIN,
+            i128::MAX,
+            space,
+            take_steps,
+        )
     }
 
     /// Chord-wide minimum left and right clearances `(dist_left, dist_right)`
@@ -735,12 +1109,11 @@ impl StripBvh {
             if !(bx0 < x_local && x_local < bx1 && by0 < y_hi && y_lo < by1) {
                 continue;
             }
-            if node.item != usize::MAX {
+            if node.is_leaf {
                 dist_left = dist_left.min(x_local - bx0);
                 dist_right = dist_right.min(bx1 - x_local);
             } else {
-                stack.push(node.right);
-                stack.push(node.left);
+                self.push_children(node, &mut stack);
             }
         }
         Ok((dist_left.is_finite() && dist_right.is_finite()).then_some((dist_left, dist_right)))
@@ -781,12 +1154,11 @@ impl StripBvh {
             if !(by0 < y_local && y_local < by1 && bx0 < x_hi && x_lo < bx1) {
                 continue;
             }
-            if node.item != usize::MAX {
+            if node.is_leaf {
                 dist_low = dist_low.min(y_local - by0);
                 dist_high = dist_high.min(by1 - y_local);
             } else {
-                stack.push(node.right);
-                stack.push(node.left);
+                self.push_children(node, &mut stack);
             }
         }
         Ok((dist_low.is_finite() && dist_high.is_finite()).then_some((dist_low, dist_high)))
@@ -800,8 +1172,9 @@ fn merge_intervals_i128_budgeted(
     if spans.is_empty() {
         return Ok(spans);
     }
-    sort_budgeted_by(&mut spans, Ord::cmp, || take_steps(1))?;
-    take_steps(spans.len())?;
+    let n = spans.len();
+    take_steps(sort_step_cost(n).saturating_add(n))?;
+    spans.sort_unstable();
     let mut write = 0usize;
     for i in 0..spans.len() {
         let (lo, hi) = spans[i];
@@ -816,131 +1189,120 @@ fn merge_intervals_i128_budgeted(
     Ok(spans)
 }
 
-/// Static 2D BVH over `∂U` vertical or horizontal boundary segments (in
-/// piece-local `i128` nm) for fast leaf-local boundary clipping.
+/// Static `D_4`-symmetric 2D BVH over canonically merged vertical or horizontal
+/// boundary segments (`∂U ∪ ∂B_k ∪ ∂F_k` in piece-local `i128` nm) for fast,
+/// budgeted leaf-local clipping.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct BoundaryBvh {
     nodes: Vec<BoundaryBvhNode>,
+    child_pool: Vec<usize>,
 }
 
 #[derive(Clone, Copy, Debug)]
 struct BoundaryBvhNode {
     bbox: LocalIRect,
     at: i128,
-    left: usize,
-    right: usize,
+    start: u32,
+    len: u32,
     is_leaf: bool,
 }
 
 impl BoundaryBvh {
-    pub(crate) fn build(segs: &[BoundarySegment], origin: (i64, i64), vertical: bool) -> Self {
-        let mut items: Vec<(LocalIRect, i128)> = segs
-            .iter()
-            .map(|s| {
-                if vertical {
-                    let at = i128::from(s.at) - i128::from(origin.0);
-                    let lo = i128::from(s.lo) - i128::from(origin.1);
-                    let hi = i128::from(s.hi) - i128::from(origin.1);
-                    (
-                        LocalIRect {
-                            x0: at,
-                            y0: lo,
-                            x1: at,
-                            y1: hi,
-                        },
-                        at,
-                    )
-                } else {
-                    let at = i128::from(s.at) - i128::from(origin.1);
-                    let lo = i128::from(s.lo) - i128::from(origin.0);
-                    let hi = i128::from(s.hi) - i128::from(origin.0);
-                    (
-                        LocalIRect {
-                            x0: lo,
-                            y0: at,
-                            x1: hi,
-                            y1: at,
-                        },
-                        at,
-                    )
+    /// Builds a `BoundaryBvh` from piece-local `(at, lo, hi)` segments after
+    /// merging collinear overlapping or touching segments along each line.
+    pub(crate) fn build_merged(mut segs: Vec<(i128, i128, i128)>, vertical: bool) -> Self {
+        segs.retain(|&(_, lo, hi)| lo < hi);
+        segs.sort_unstable();
+        let mut merged: Vec<(LocalIRect, i128)> = Vec::with_capacity(segs.len());
+        let mut i = 0usize;
+        while i < segs.len() {
+            let at = segs[i].0;
+            let lo = segs[i].1;
+            let mut hi = segs[i].2;
+            i += 1;
+            while i < segs.len() && segs[i].0 == at && segs[i].1 <= hi {
+                hi = hi.max(segs[i].2);
+                i += 1;
+            }
+            let bbox = if vertical {
+                LocalIRect {
+                    x0: at,
+                    y0: lo,
+                    x1: at,
+                    y1: hi,
                 }
-            })
-            .collect();
-        let mut nodes = Vec::with_capacity(items.len().saturating_mul(2));
-        if !items.is_empty() {
-            Self::build_slice(&mut items, &mut nodes, 0);
+            } else {
+                LocalIRect {
+                    x0: lo,
+                    y0: at,
+                    x1: hi,
+                    y1: at,
+                }
+            };
+            merged.push((bbox, at));
         }
-        Self { nodes }
+        let mut nodes = Vec::with_capacity(merged.len().saturating_mul(2));
+        let mut child_pool = Vec::with_capacity(merged.len().saturating_mul(2));
+        if !merged.is_empty() {
+            Self::build_slice(&mut merged, &mut nodes, &mut child_pool);
+        }
+        Self { nodes, child_pool }
     }
 
     fn build_slice(
         items: &mut [(LocalIRect, i128)],
         nodes: &mut Vec<BoundaryBvhNode>,
-        depth: usize,
+        child_pool: &mut Vec<usize>,
     ) -> usize {
-        if items.len() == 1 {
-            let (bbox, at) = items[0];
+        let mut bbox = items[0].0;
+        for &(r, _) in &items[1..] {
+            bbox = bbox.union(r);
+        }
+        let (ranges, n_ranges) = if items.len() <= 1 {
+            let mut r = [(0usize, 0usize); 9];
+            r[0] = (0, items.len());
+            (r, 1)
+        } else {
+            partition_symmetric_i128(items, |it| it.0.sym_key())
+        };
+        if n_ranges <= 1 {
             let idx = nodes.len();
             nodes.push(BoundaryBvhNode {
                 bbox,
-                at,
-                left: 0,
-                right: 0,
+                at: items[0].1,
+                start: 0,
+                len: 0,
                 is_leaf: true,
             });
             return idx;
         }
-        let mut bbox = items[0].0;
-        let (mut min_cx, mut max_cx) = (bbox.x0 + bbox.x1, bbox.x0 + bbox.x1);
-        let (mut min_cy, mut max_cy) = (bbox.y0 + bbox.y1, bbox.y0 + bbox.y1);
-        for &(r, _) in &items[1..] {
-            bbox = bbox.union(r);
-            let cx = r.x0 + r.x1;
-            let cy = r.y0 + r.y1;
-            min_cx = min_cx.min(cx);
-            max_cx = max_cx.max(cx);
-            min_cy = min_cy.min(cy);
-            max_cy = max_cy.max(cy);
-        }
-        let sx = max_cx - min_cx;
-        let sy = max_cy - min_cy;
-        let split_x = if sx != sy {
-            sx > sy
-        } else {
-            depth.is_multiple_of(2)
-        };
-        let mid = items.len() / 2;
-        items.select_nth_unstable_by(mid, |a, b| {
-            let ka = if split_x {
-                a.0.x0 + a.0.x1
-            } else {
-                a.0.y0 + a.0.y1
-            };
-            let kb = if split_x {
-                b.0.x0 + b.0.x1
-            } else {
-                b.0.y0 + b.0.y1
-            };
-            ka.cmp(&kb)
-        });
         let idx = nodes.len();
         nodes.push(BoundaryBvhNode {
             bbox,
             at: 0,
-            left: 0,
-            right: 0,
+            start: 0,
+            len: 0,
             is_leaf: false,
         });
-        let (l, r) = items.split_at_mut(mid);
-        let left = Self::build_slice(l, nodes, depth + 1);
-        let right = Self::build_slice(r, nodes, depth + 1);
-        nodes[idx].left = left;
-        nodes[idx].right = right;
+        let mut children = [0usize; 9];
+        for (ci, &(lo, hi)) in ranges[..n_ranges].iter().enumerate() {
+            children[ci] = Self::build_slice(&mut items[lo..hi], nodes, child_pool);
+        }
+        let start = child_pool.len() as u32;
+        child_pool.extend_from_slice(&children[..n_ranges]);
+        nodes[idx].start = start;
+        nodes[idx].len = n_ranges as u32;
         idx
     }
 
-    /// Collects scaled `x` coordinates of vertical `∂U` segments strictly
-    /// Collects scaled `x` coordinates of vertical `∂U` segments strictly
+    fn push_children(&self, node: &BoundaryBvhNode, stack: &mut Vec<usize>) {
+        let slice = &self.child_pool[node.start as usize..(node.start + node.len) as usize];
+        for &child in slice.iter().rev() {
+            stack.push(child);
+        }
+    }
+
+    /// Collects scaled `x` coordinates of vertical clip segments strictly
     /// crossing `interior(Q)`, charging visited nodes to `work_left`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn collect_vertical_in_scaled_budgeted(
@@ -959,10 +1321,9 @@ impl BoundaryBvh {
         let mut stack = Vec::with_capacity(64);
         stack.push(0usize);
         while let Some(idx) = stack.pop() {
-            if *work_left == 0 {
+            if !charge_budget(work_left, 1) {
                 return false;
             }
-            *work_left -= 1;
             let node = &self.nodes[idx];
             let b = node.bbox;
             if !((b.x1 << sh) > qx0
@@ -978,14 +1339,13 @@ impl BoundaryBvh {
                     out.push(x_s);
                 }
             } else {
-                stack.push(node.right);
-                stack.push(node.left);
+                self.push_children(node, &mut stack);
             }
         }
         true
     }
 
-    /// Collects scaled `y` coordinates of horizontal `∂U` segments strictly
+    /// Collects scaled `y` coordinates of horizontal clip segments strictly
     /// crossing `interior(Q)`, charging visited nodes to `work_left`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn collect_horizontal_in_scaled_budgeted(
@@ -1004,10 +1364,9 @@ impl BoundaryBvh {
         let mut stack = Vec::with_capacity(64);
         stack.push(0usize);
         while let Some(idx) = stack.pop() {
-            if *work_left == 0 {
+            if !charge_budget(work_left, 1) {
                 return false;
             }
-            *work_left -= 1;
             let node = &self.nodes[idx];
             let b = node.bbox;
             if !((b.y1 << sh) > qy0
@@ -1023,8 +1382,7 @@ impl BoundaryBvh {
                     out.push(y_s);
                 }
             } else {
-                stack.push(node.right);
-                stack.push(node.left);
+                self.push_children(node, &mut stack);
             }
         }
         true
@@ -1043,10 +1401,9 @@ impl BoundaryBvh {
         let mut stack = Vec::with_capacity(64);
         stack.push(0usize);
         while let Some(idx) = stack.pop() {
-            if *work_left == 0 {
+            if !charge_budget(work_left, 1) {
                 return false;
             }
-            *work_left -= 1;
             let node = &self.nodes[idx];
             let b = node.bbox.to_centered_f64(space);
             if !(b[2] > q[0] && b[0] < q[2] && b[1] < q[3] && q[1] < b[3]) {
@@ -1057,8 +1414,7 @@ impl BoundaryBvh {
                     out.push(b[0]);
                 }
             } else {
-                stack.push(node.right);
-                stack.push(node.left);
+                self.push_children(node, &mut stack);
             }
         }
         true
@@ -1077,10 +1433,9 @@ impl BoundaryBvh {
         let mut stack = Vec::with_capacity(64);
         stack.push(0usize);
         while let Some(idx) = stack.pop() {
-            if *work_left == 0 {
+            if !charge_budget(work_left, 1) {
                 return false;
             }
-            *work_left -= 1;
             let node = &self.nodes[idx];
             let b = node.bbox.to_centered_f64(space);
             if !(b[3] > q[1] && b[1] < q[3] && b[0] < q[2] && q[0] < b[2]) {
@@ -1091,65 +1446,20 @@ impl BoundaryBvh {
                     out.push(b[1]);
                 }
             } else {
-                stack.push(node.right);
-                stack.push(node.left);
+                self.push_children(node, &mut stack);
             }
         }
         true
     }
-
-    pub(crate) fn collect_vertical_in_scaled(
-        &self,
-        qx0: i128,
-        qy0: i128,
-        qx1: i128,
-        qy1: i128,
-        sh: u32,
-        out: &mut Vec<i128>,
-    ) {
-        let mut unlimited = usize::MAX;
-        self.collect_vertical_in_scaled_budgeted(qx0, qy0, qx1, qy1, sh, out, &mut unlimited);
-    }
-
-    pub(crate) fn collect_horizontal_in_scaled(
-        &self,
-        qx0: i128,
-        qy0: i128,
-        qx1: i128,
-        qy1: i128,
-        sh: u32,
-        out: &mut Vec<i128>,
-    ) {
-        let mut unlimited = usize::MAX;
-        self.collect_horizontal_in_scaled_budgeted(qx0, qy0, qx1, qy1, sh, out, &mut unlimited);
-    }
-
-    pub(crate) fn collect_vertical_in_f64(
-        &self,
-        q: &[f64; 4],
-        space: &CoordSpace,
-        out: &mut Vec<f64>,
-    ) {
-        let mut unlimited = usize::MAX;
-        self.collect_vertical_in_f64_budgeted(q, space, out, &mut unlimited);
-    }
-
-    pub(crate) fn collect_horizontal_in_f64(
-        &self,
-        q: &[f64; 4],
-        space: &CoordSpace,
-        out: &mut Vec<f64>,
-    ) {
-        let mut unlimited = usize::MAX;
-        self.collect_horizontal_in_f64_budgeted(q, space, out, &mut unlimited);
-    }
 }
 
-/// Static 2D BVH over exact `i128` 2D points (used for concave corners and
-/// doubled-integer pin exits).
+/// Static `D_4`-symmetric 2D BVH over exact `i128` 2D points (used for concave
+/// corners and doubled-integer pin exits).
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Point2dBvh {
     nodes: Vec<Point2dNode>,
+    child_pool: Vec<usize>,
+    leaf_items: Vec<usize>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1158,9 +1468,9 @@ struct Point2dNode {
     y0: i128,
     x1: i128,
     y1: i128,
-    left: usize,
-    right: usize,
-    item: usize,
+    start: u32,
+    len: u32,
+    is_leaf: bool,
 }
 
 impl Point2dBvh {
@@ -1171,31 +1481,24 @@ impl Point2dBvh {
             .map(|(i, &(x, y))| (x, y, i))
             .collect();
         let mut nodes = Vec::with_capacity(items.len().saturating_mul(2));
+        let mut child_pool = Vec::with_capacity(items.len().saturating_mul(2));
+        let mut leaf_items = Vec::with_capacity(items.len());
         if !items.is_empty() {
-            Self::build_slice(&mut items, &mut nodes, 0);
+            Self::build_slice(&mut items, &mut nodes, &mut child_pool, &mut leaf_items);
         }
-        Self { nodes }
+        Self {
+            nodes,
+            child_pool,
+            leaf_items,
+        }
     }
 
     fn build_slice(
         items: &mut [(i128, i128, usize)],
         nodes: &mut Vec<Point2dNode>,
-        depth: usize,
+        child_pool: &mut Vec<usize>,
+        leaf_items: &mut Vec<usize>,
     ) -> usize {
-        if items.len() == 1 {
-            let (x, y, item) = items[0];
-            let idx = nodes.len();
-            nodes.push(Point2dNode {
-                x0: x,
-                y0: y,
-                x1: x,
-                y1: y,
-                left: 0,
-                right: 0,
-                item,
-            });
-            return idx;
-        }
         let (mut x0, mut y0, mut x1, mut y1) = (items[0].0, items[0].1, items[0].0, items[0].1);
         for &(x, y, _) in &items[1..] {
             x0 = x0.min(x);
@@ -1203,37 +1506,60 @@ impl Point2dBvh {
             x1 = x1.max(x);
             y1 = y1.max(y);
         }
-        let sx = x1 - x0;
-        let sy = y1 - y0;
-        let split_x = if sx != sy {
-            sx > sy
+        let (ranges, n_ranges) = if items.len() <= 1 {
+            let mut r = [(0usize, 0usize); 9];
+            r[0] = (0, items.len());
+            (r, 1)
         } else {
-            depth.is_multiple_of(2)
+            partition_symmetric_i128(items, |it| [it.0, it.1, 0, 0])
         };
-        let mid = items.len() / 2;
-        items.select_nth_unstable_by(mid, |a, b| {
-            if split_x {
-                a.0.cmp(&b.0)
-            } else {
-                a.1.cmp(&b.1)
+        if n_ranges <= 1 {
+            let start = leaf_items.len() as u32;
+            for &(_, _, item) in items.iter() {
+                leaf_items.push(item);
             }
-        });
+            let idx = nodes.len();
+            nodes.push(Point2dNode {
+                x0,
+                y0,
+                x1,
+                y1,
+                start,
+                len: items.len() as u32,
+                is_leaf: true,
+            });
+            return idx;
+        }
         let idx = nodes.len();
         nodes.push(Point2dNode {
             x0,
             y0,
             x1,
             y1,
-            left: 0,
-            right: 0,
-            item: usize::MAX,
+            start: 0,
+            len: 0,
+            is_leaf: false,
         });
-        let (l, r) = items.split_at_mut(mid);
-        let left = Self::build_slice(l, nodes, depth + 1);
-        let right = Self::build_slice(r, nodes, depth + 1);
-        nodes[idx].left = left;
-        nodes[idx].right = right;
+        let mut children = [0usize; 9];
+        for (ci, &(lo, hi)) in ranges[..n_ranges].iter().enumerate() {
+            children[ci] = Self::build_slice(&mut items[lo..hi], nodes, child_pool, leaf_items);
+        }
+        let start = child_pool.len() as u32;
+        child_pool.extend_from_slice(&children[..n_ranges]);
+        nodes[idx].start = start;
+        nodes[idx].len = n_ranges as u32;
         idx
+    }
+
+    fn push_children(&self, node: &Point2dNode, stack: &mut Vec<usize>) {
+        let slice = &self.child_pool[node.start as usize..(node.start + node.len) as usize];
+        for &child in slice.iter().rev() {
+            stack.push(child);
+        }
+    }
+
+    fn leaf_slice(&self, node: &Point2dNode) -> &[usize] {
+        &self.leaf_items[node.start as usize..(node.start + node.len) as usize]
     }
 
     /// True iff any point lies inside the open box `(qx0, qx1) × (qy0, qy1)`
@@ -1261,11 +1587,10 @@ impl Point2dBvh {
             {
                 continue;
             }
-            if n.item != usize::MAX {
+            if n.is_leaf {
                 return true;
             }
-            stack.push(n.right);
-            stack.push(n.left);
+            self.push_children(n, &mut stack);
         }
         false
     }
@@ -1299,11 +1624,10 @@ impl Point2dBvh {
             if !(nx1 > qx0 && nx0 < qx1 && ny1 > qy0 && ny0 < qy1) {
                 continue;
             }
-            if n.item != usize::MAX {
+            if n.is_leaf {
                 return true;
             }
-            stack.push(n.right);
-            stack.push(n.left);
+            self.push_children(n, &mut stack);
         }
         false
     }
@@ -1349,10 +1673,9 @@ impl Point2dBvh {
         let mut stack = Vec::with_capacity(64);
         stack.push(0usize);
         while let Some(idx) = stack.pop() {
-            if *visits_left == 0 {
+            if !charge_budget(visits_left, 1) {
                 return false;
             }
-            *visits_left -= 1;
             let n = &self.nodes[idx];
             if !((n.x1 << point_shift) >= qx0
                 && (n.x0 << point_shift) <= qx1
@@ -1361,11 +1684,14 @@ impl Point2dBvh {
             {
                 continue;
             }
-            if n.item != usize::MAX {
-                out.push(n.item);
+            if n.is_leaf {
+                let items = self.leaf_slice(n);
+                if !charge_budget(visits_left, items.len().saturating_sub(1)) {
+                    return false;
+                }
+                out.extend_from_slice(items);
             } else {
-                stack.push(n.right);
-                stack.push(n.left);
+                self.push_children(n, &mut stack);
             }
         }
         true
@@ -1393,21 +1719,23 @@ impl Point2dBvh {
         let mut stack = Vec::with_capacity(64);
         stack.push(0usize);
         while let Some(idx) = stack.pop() {
-            if *work_left == 0 {
+            if !charge_budget(work_left, 1) {
                 return false;
             }
-            *work_left -= 1;
             let n = &self.nodes[idx];
             let (nx0, nx1) = (to_f64(n.x0, true), to_f64(n.x1, true));
             let (ny0, ny1) = (to_f64(n.y0, false), to_f64(n.y1, false));
             if !(nx1 >= q[0] && nx0 <= q[2] && ny1 >= q[1] && ny0 <= q[3]) {
                 continue;
             }
-            if n.item != usize::MAX {
-                out.push(n.item);
+            if n.is_leaf {
+                let items = self.leaf_slice(n);
+                if !charge_budget(work_left, items.len().saturating_sub(1)) {
+                    return false;
+                }
+                out.extend_from_slice(items);
             } else {
-                stack.push(n.right);
-                stack.push(n.left);
+                self.push_children(n, &mut stack);
             }
         }
         true
@@ -1425,14 +1753,16 @@ impl Point2dBvh {
     }
 }
 
-/// Static 2D BVH over piece-local `LocalIRect` features (cuts `B_k` or `Face`s
-/// `F_k`) with per-feature adaptive target levels (`h_target = h_fine * 2^lvl`),
-/// supporting exact halo-outside-interior refinement queries and leaf-local
-/// boundary clipping.
+/// Static `D_4`-symmetric 2D BVH over piece-local `LocalIRect` features (cuts
+/// `B_k` or `Face`s `F_k`) with per-feature adaptive target levels
+/// (`h_target = h_fine * 2^lvl`), supporting exact halo-outside-interior
+/// refinement queries and budgeted overlap lookup.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct LocalRectBvh {
-    rects: Vec<LocalIRect>,
+    levels: Vec<u8>,
     nodes: Vec<LocalRectNode>,
+    child_pool: Vec<usize>,
+    leaf_items: Vec<usize>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1440,100 +1770,99 @@ struct LocalRectNode {
     bbox: LocalIRect,
     min_target_level: u8,
     max_target_level: u8,
-    left: usize,
-    right: usize,
-    item: usize,
+    start: u32,
+    len: u32,
+    is_leaf: bool,
 }
 
 impl LocalRectBvh {
     pub(crate) fn build(entries: Vec<(LocalIRect, u8)>) -> Self {
-        let rects: Vec<LocalIRect> = entries.iter().map(|&(r, _)| r).collect();
+        let levels: Vec<u8> = entries.iter().map(|&(_, lvl)| lvl).collect();
         let mut items: Vec<(LocalIRect, u8, usize)> = entries
             .into_iter()
             .enumerate()
             .map(|(i, (r, lvl))| (r, lvl, i))
             .collect();
         let mut nodes = Vec::with_capacity(items.len().saturating_mul(2));
+        let mut child_pool = Vec::with_capacity(items.len().saturating_mul(2));
+        let mut leaf_items = Vec::with_capacity(items.len());
         if !items.is_empty() {
-            Self::build_slice(&mut items, &mut nodes, 0);
+            Self::build_slice(&mut items, &mut nodes, &mut child_pool, &mut leaf_items);
         }
-        Self { rects, nodes }
+        Self {
+            levels,
+            nodes,
+            child_pool,
+            leaf_items,
+        }
     }
 
     fn build_slice(
         items: &mut [(LocalIRect, u8, usize)],
         nodes: &mut Vec<LocalRectNode>,
-        depth: usize,
+        child_pool: &mut Vec<usize>,
+        leaf_items: &mut Vec<usize>,
     ) -> usize {
-        if items.len() == 1 {
-            let (bbox, lvl, item) = items[0];
-            let idx = nodes.len();
-            nodes.push(LocalRectNode {
-                bbox,
-                min_target_level: lvl,
-                max_target_level: lvl,
-                left: 0,
-                right: 0,
-                item,
-            });
-            return idx;
-        }
         let mut bbox = items[0].0;
         let mut min_lvl = items[0].1;
         let mut max_lvl = items[0].1;
-        let (mut min_cx, mut max_cx) = (bbox.x0 + bbox.x1, bbox.x0 + bbox.x1);
-        let (mut min_cy, mut max_cy) = (bbox.y0 + bbox.y1, bbox.y0 + bbox.y1);
         for &(r, lvl, _) in &items[1..] {
             bbox = bbox.union(r);
             min_lvl = min_lvl.min(lvl);
             max_lvl = max_lvl.max(lvl);
-            let cx = r.x0 + r.x1;
-            let cy = r.y0 + r.y1;
-            min_cx = min_cx.min(cx);
-            max_cx = max_cx.max(cx);
-            min_cy = min_cy.min(cy);
-            max_cy = max_cy.max(cy);
         }
-        let sx = max_cx - min_cx;
-        let sy = max_cy - min_cy;
-        let split_x = if sx != sy {
-            sx > sy
+        let (ranges, n_ranges) = if items.len() <= 1 {
+            let mut r = [(0usize, 0usize); 9];
+            r[0] = (0, items.len());
+            (r, 1)
         } else {
-            depth.is_multiple_of(2)
+            partition_symmetric_i128(items, |it| it.0.sym_key())
         };
-        let mid = items.len() / 2;
-        items.select_nth_unstable_by(mid, |a, b| {
-            let ka = if split_x {
-                a.0.x0 + a.0.x1
-            } else {
-                a.0.y0 + a.0.y1
-            };
-            let kb = if split_x {
-                b.0.x0 + b.0.x1
-            } else {
-                b.0.y0 + b.0.y1
-            };
-            ka.cmp(&kb)
-        });
+        if n_ranges <= 1 {
+            let start = leaf_items.len() as u32;
+            for &(_, _, item) in items.iter() {
+                leaf_items.push(item);
+            }
+            let idx = nodes.len();
+            nodes.push(LocalRectNode {
+                bbox,
+                min_target_level: min_lvl,
+                max_target_level: max_lvl,
+                start,
+                len: items.len() as u32,
+                is_leaf: true,
+            });
+            return idx;
+        }
         let idx = nodes.len();
         nodes.push(LocalRectNode {
             bbox,
             min_target_level: min_lvl,
             max_target_level: max_lvl,
-            left: 0,
-            right: 0,
-            item: usize::MAX,
+            start: 0,
+            len: 0,
+            is_leaf: false,
         });
-        let (l, r) = items.split_at_mut(mid);
-        let left = Self::build_slice(l, nodes, depth + 1);
-        let right = Self::build_slice(r, nodes, depth + 1);
-        nodes[idx].left = left;
-        nodes[idx].right = right;
+        let mut children = [0usize; 9];
+        for (ci, &(lo, hi)) in ranges[..n_ranges].iter().enumerate() {
+            children[ci] = Self::build_slice(&mut items[lo..hi], nodes, child_pool, leaf_items);
+        }
+        let start = child_pool.len() as u32;
+        child_pool.extend_from_slice(&children[..n_ranges]);
+        nodes[idx].start = start;
+        nodes[idx].len = n_ranges as u32;
         idx
     }
 
-    pub(crate) fn rect(&self, idx: usize) -> LocalIRect {
-        self.rects[idx]
+    fn push_children(&self, node: &LocalRectNode, stack: &mut Vec<usize>) {
+        let slice = &self.child_pool[node.start as usize..(node.start + node.len) as usize];
+        for &child in slice.iter().rev() {
+            stack.push(child);
+        }
+    }
+
+    fn leaf_slice(&self, node: &LocalRectNode) -> &[usize] {
+        &self.leaf_items[node.start as usize..(node.start + node.len) as usize]
     }
 
     /// True iff some stored feature `R` has `target_level < cur_level`, overlaps
@@ -1569,13 +1898,23 @@ impl LocalRectBvh {
             {
                 continue;
             }
-            if n.item != usize::MAX {
-                if !n.bbox.contains_scaled(qx0, qy0, qx1, qy1, sh) {
-                    return true;
+            if n.is_leaf {
+                if n.bbox.contains_scaled(qx0, qy0, qx1, qy1, sh) {
+                    continue;
+                }
+                for &item in self.leaf_slice(n) {
+                    let lvl = self.levels[item];
+                    if lvl < cur_level {
+                        let ih = if with_halo { h_fine_s << lvl } else { 0 };
+                        if n.bbox
+                            .overlaps_scaled(qx0 - ih, qy0 - ih, qx1 + ih, qy1 + ih, sh)
+                        {
+                            return true;
+                        }
+                    }
                 }
             } else {
-                stack.push(n.right);
-                stack.push(n.left);
+                self.push_children(n, &mut stack);
             }
         }
         false
@@ -1609,30 +1948,29 @@ impl LocalRectBvh {
             if !n.bbox.overlaps_centered_f64(&g, space) {
                 continue;
             }
-            if n.item != usize::MAX {
-                if !n.bbox.contains_centered_f64(q, space) {
-                    return true;
+            if n.is_leaf {
+                if n.bbox.contains_centered_f64(q, space) {
+                    continue;
+                }
+                for &item in self.leaf_slice(n) {
+                    let lvl = self.levels[item];
+                    if lvl < cur_level {
+                        let ih = if with_halo {
+                            h_fine * (1u64 << lvl) as f64
+                        } else {
+                            0.0
+                        };
+                        let gi = [q[0] - ih, q[1] - ih, q[2] + ih, q[3] + ih];
+                        if n.bbox.overlaps_centered_f64(&gi, space) {
+                            return true;
+                        }
+                    }
                 }
             } else {
-                stack.push(n.right);
-                stack.push(n.left);
+                self.push_children(n, &mut stack);
             }
         }
         false
-    }
-
-    pub(crate) fn collect_overlapping_scaled(
-        &self,
-        qx0: i128,
-        qy0: i128,
-        qx1: i128,
-        qy1: i128,
-        sh: u32,
-        out: &mut Vec<usize>,
-    ) {
-        let mut unlimited = usize::MAX;
-        let _ =
-            self.collect_overlapping_scaled_budgeted(qx0, qy0, qx1, qy1, sh, out, &mut unlimited);
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1652,32 +1990,24 @@ impl LocalRectBvh {
         let mut stack = Vec::with_capacity(64);
         stack.push(0usize);
         while let Some(idx) = stack.pop() {
-            if *visits_left == 0 {
+            if !charge_budget(visits_left, 1) {
                 return false;
             }
-            *visits_left -= 1;
             let n = &self.nodes[idx];
             if !n.bbox.overlaps_scaled(qx0, qy0, qx1, qy1, sh) {
                 continue;
             }
-            if n.item != usize::MAX {
-                out.push(n.item);
+            if n.is_leaf {
+                let items = self.leaf_slice(n);
+                if !charge_budget(visits_left, items.len().saturating_sub(1)) {
+                    return false;
+                }
+                out.extend_from_slice(items);
             } else {
-                stack.push(n.right);
-                stack.push(n.left);
+                self.push_children(n, &mut stack);
             }
         }
         true
-    }
-
-    pub(crate) fn collect_overlapping_f64(
-        &self,
-        q: &[f64; 4],
-        space: &CoordSpace,
-        out: &mut Vec<usize>,
-    ) {
-        let mut unlimited = usize::MAX;
-        let _ = self.collect_overlapping_f64_budgeted(q, space, out, &mut unlimited);
     }
 
     pub(crate) fn collect_overlapping_f64_budgeted(
@@ -1693,19 +2023,21 @@ impl LocalRectBvh {
         let mut stack = Vec::with_capacity(64);
         stack.push(0usize);
         while let Some(idx) = stack.pop() {
-            if *visits_left == 0 {
+            if !charge_budget(visits_left, 1) {
                 return false;
             }
-            *visits_left -= 1;
             let n = &self.nodes[idx];
             if !n.bbox.overlaps_centered_f64(q, space) {
                 continue;
             }
-            if n.item != usize::MAX {
-                out.push(n.item);
+            if n.is_leaf {
+                let items = self.leaf_slice(n);
+                if !charge_budget(visits_left, items.len().saturating_sub(1)) {
+                    return false;
+                }
+                out.extend_from_slice(items);
             } else {
-                stack.push(n.right);
-                stack.push(n.left);
+                self.push_children(n, &mut stack);
             }
         }
         true

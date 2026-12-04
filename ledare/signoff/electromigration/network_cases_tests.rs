@@ -285,8 +285,8 @@ fn a_cross_section() {
             high,
         },
     };
-    let across = section(Axis::X, 500.0, 0.0, 200.0);
-    let along = section(Axis::Y, 100.0, 0.0, 1000.0);
+    let across = section(Axis::X, 500.0, 0, 200);
+    let along = section(Axis::Y, 100.0, 0, 1000);
     let diagonal = Section {
         layer: "m1".to_string(),
         span: Span::Diagonal {
@@ -420,7 +420,7 @@ fn each_piece_is_meshed_on_its_own_edges() {
                         at,
                         low,
                         high,
-                    } => Some((axis == Axis::X, at, low, high)),
+                    } => Some((axis == Axis::X, at, low as f64, high as f64)),
                     Span::Diagonal { .. } => None,
                 }
             })

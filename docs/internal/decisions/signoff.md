@@ -5034,33 +5034,50 @@ and 270° concave corners) under explicit pre-allocation budgets
   centered `f64` relative to `(cx, cy)` using exact single-rounding conversion
   between centered and world coordinates (avoiding double-rounding past
   `2^53 nm`). FVM conductances, adjacency, `Mesh::local_overlap_area`,
-  `Mesh::over`, and `Mesh::at_exact(x2, y2)` run in piece-local coordinates so
-  electrical networks remain translation-invariant even past `2^52 nm`, while
-  refusing with `Raised::Overflow` if any emitted world `f64` cell edge falls or
+  `Mesh::over`, `Mesh::over_budgeted`, and `Mesh::at_exact(x2, y2)` run in
+  piece-local coordinates, `Span::Axis` stores exact `i64` chord endpoints
+  `(low, high)` (matching `Span::Diagonal`), and `Mesh::at(x, y)` uses exact
+  integer subtraction from the piece origin with ULP-widened query padding so
+  electrical networks, orthogonal current-density verdicts, and closed-edge
+  world lookups remain translation-invariant even past `2^53 nm`, while refusing
+  with `Raised::Overflow` if any emitted world `f64` cell edge falls or
   collapses. Negative finite or infinite `h_fine` bypasses quadtree sizing,
-  starts from `[bx0, bx1] × [by0, by1]`, applies leaf-local `∂U`/`∂B_k`/`∂F_k`
+  starts from `[bx0, bx1] × [by0, by1]`, enforces
+  `most.min(MOST_QUADTREE_NODES)` and the clipping work budget before
+  materializing initial subrectangles, and applies leaf-local `∂U`/`∂B_k`/`∂F_k`
   clipping, orientation-symmetric multi-pin and pin-`Face` splitting (splitting
   both axes into 4 equal child squares on square ties), and
   `divisions(long, short, aspect)` without the `h_fine` sliver floor.
-- *Refinement rules, fixed halos, and 2:1 balancing (`W_FACTOR = 4`, `K = 3`):*
-  Empty nodes disjoint from `U` are discarded immediately via the `H_strips`
-  BVH. Intersecting nodes with `H > h_fine` subdivide when
-  `H > h_coarse = 2^K * h_fine`, when `w_local(Q) < W_FACTOR * H` (queried
-  symmetrically from `H_strips` and `V_strips` BVHs annotated with subtree
-  minimum strip width), or within fixed physical halos: `h_fine` around pin
-  exits and concave union corners, size-adaptive `h_cut(B)` around cut-footprint
-  exteriors (skipping nodes wholly inside `B` so large via arrays incur no
-  interior halo), and size-adaptive `h_face(F)` along `∂F`. Multi-leaf pieces
-  (`root_depth >= 1`) symmetrically refine `h_fine` leaves whose closed box
-  contains a pin exit one level to `h_fine / 2` (halving pin-corner vs.
-  pin-interior shorted footprint variation without widening `q_tree` or rippling
-  outside the pin halo), followed by multi-pin bisection (every closed leaf
-  holds `<= 1` distinct pin exit), centroid-spread-split BVH-indexed
-  synchronous-snapshot pin-`Face` isolation probing each overlapping strip's
-  four corner grid cells without materializing the leaf's full Cartesian
-  clipping grid under `MOST_QUADTREE_NODES` work bounds (invariant to `Face`/pin
-  order, 90° rotation, and reflection), and 2:1 face-neighbor balancing across
-  shared positive-length segments inside `U`.
+- *Refinement rules, fixed halos, `D_4`-symmetric BVHs, and 2:1 balancing
+  (`W_FACTOR = 4`, `K = 3`):* Every piece-local spatial BVH (`StripBvh`,
+  `BoundaryBvh`, `Point2dBvh`, `LocalRectBvh`, `LocalCellBvh`, and
+  `SpecialTree`) uses `D_4`-symmetric rank-partition splitting (2-way or 3-way
+  rank buckets along the wider centroid-spread axis, simultaneous up to 9-way
+  splits on equal spreads, extent-based fallback when centroids coincide, and
+  multi-item leaves for identical boxes) together with order-independent sort
+  step accounting, making tree structure, visited-node counts, and budget
+  refusals identical across rotations, reflections, and translations. Empty
+  nodes disjoint from `U` are discarded immediately via `H_strips`. Intersecting
+  nodes with `H > h_fine` subdivide when `H > h_coarse = 2^K * h_fine`, when
+  `w_local(Q) < W_FACTOR * H` (queried symmetrically from `H_strips` and
+  `V_strips` BVHs annotated with subtree minimum strip width), or within fixed
+  physical halos: `h_fine` around pin exits and concave union corners,
+  size-adaptive `h_cut(B)` around cut-footprint exteriors (skipping nodes wholly
+  inside `B` so large via arrays incur no interior halo), and size-adaptive
+  `h_face(F)` along `∂F`. Multi-leaf pieces (`root_depth >= 1`) symmetrically
+  refine `h_fine` leaves whose closed box contains a pin exit one level to
+  `h_fine / 2` (halving pin-corner vs. pin-interior shorted footprint variation
+  without widening `q_tree` or rippling outside the pin halo), followed by
+  multi-pin bisection (every closed leaf holds `<= 1` distinct pin exit),
+  BVH-indexed synchronous-snapshot pin-`Face` isolation probing each overlapping
+  strip's four corner grid cells without materializing the leaf's full Cartesian
+  clipping grid (invariant to `Face`/pin order, 90° rotation, and reflection),
+  and 2:1 face-neighbor balancing across shared positive-length segments inside
+  `U`. Final leaf clipping and pin-`Face` isolation query collinearly merged
+  `∂U ∪ ∂B_k ∪ ∂F_k` boundary segments (`BoundaryBvh::build_merged`) so faces
+  wholly containing a leaf incur zero clipping hits, charge all clipping work
+  against `MOST_QUADTREE_NODES`, and bound source-face attachment visits and
+  emitted face-cell contacts in `Builder::faces` against `MOST_ENTRIES`.
 - *Final-root orthogonal cross-sections and conservative diagonal pruning:*
   Natural collinear edge-to-edge chains and critical-coordinate chords (`∂U`,
   `∂B_k`, `∂F_k`, and pin coordinates) are extracted on the final electrical
@@ -5074,26 +5091,29 @@ and 270° concave corners) under explicit pre-allocation budgets
   `max(|C_L|, |C_H|)` faces so section-face budget refusal stays
   reflection-invariant). Fixed-offset `poly` `SectionEnds` sampling charges
   every strip-BVH clearance, range-filtered port chord, and merge step to
-  `OrthoBudget` / `DiagonalBudget`, sweeps active cells in strict `O(K log K)`
-  via per-role expiration min-heaps with orientation-invariant per-axis
-  tolerances capped strictly below chord length, and charges every stored copy
-  of `SectionEnds` (including both variants of a tied `poly` diagonal) to the
-  face budget. Diagonal candidates discovered directly on `H_strips` are
-  finalized on the final root graph using line-straddling BVH queries,
-  whole-section `{D_L, D_H}` tie handling (charging `max(|D_L|, |D_H|)` on
-  collapsed pairs), and conservative KCL pruning (`OrthoSplitPruner` over
-  `SourcedTree`—summing each chord's exact reported `Span::Axis::length()` so
-  world-`f64` rounding past `2^53 nm` cannot drop a denser diagonal, expanding
-  boundary queries across single-cell source-free straddlers at the split line's
-  endpoints, verifying corner neighbors against `OutsideSide::Ambiguous`,
-  applying `multi_factor` conservatively across orthogonal-split cutsets,
-  capping per-diagonal merged-root member inspections at
-  `MAX_SPLIT_MEMBER_VISITS = 4,096`, and gating on orientation-invariant
-  piece-level cardinality pre-checks—and `WitnessIndex` exact `±∂_G(R)`
-  certificates, both strictly isolated from `DiagonalBudget`). Per-layer `Face`
-  and pin-exit assignment maps each feature directly onto its owning pieces via
-  the tagged shape `RectBvh` under `MOST_ENTRIES` visit and pair caps, avoiding
-  quadratic bounding-box scans across nested disconnected rings.
+  `OrthoBudget` / `DiagonalBudget`, classifies active cells by exact interval
+  gap in strict `O(K log K)` via minimum-gap per-role heaps with lazy expiration
+  and topological axis-face adjacency checks (so boundary-incident cells always
+  win over non-incident cells across empty space or under reflection), and
+  charges every stored copy of `SectionEnds` (including both variants of a tied
+  `poly` diagonal) to the face budget. Diagonal candidates discovered directly
+  on `H_strips` are finalized on the final root graph using line-straddling BVH
+  queries, whole-section `{D_L, D_H}` tie handling (charging `max(|D_L|, |D_H|)`
+  on collapsed pairs), and conservative KCL pruning (`OrthoSplitPruner` over
+  `SourcedTree`—querying only the closed `[win_lo, win_hi]` window of each
+  candidate split directly from `StripBvh` under a per-probe cap of
+  `MAX_SPLIT_PROBE_VISITS = 4,096` with no full-line chord cache, summing each
+  chord's exact `Span::Axis::length()`, expanding boundary queries across
+  single-cell source-free straddlers at the split line's endpoints, verifying
+  corner neighbors against `OutsideSide::Ambiguous`, applying `multi_factor`
+  conservatively across orthogonal-split cutsets, capping per-diagonal merged-
+  root member inspections at `MAX_SPLIT_MEMBER_VISITS = 4,096`, and gating on
+  orientation-invariant piece-level cardinality pre-checks—and `WitnessIndex`
+  exact `±∂_G(R)` certificates, both strictly isolated from `DiagonalBudget`).
+  Per-layer `Face` and pin-exit assignment maps each feature directly onto its
+  owning pieces via the tagged shape `RectBvh` under `MOST_ENTRIES` visit and
+  pair caps, avoiding quadratic bounding-box scans across nested disconnected
+  rings.
 
 Measured across all 59 `//blocks/...` layouts (236 reports) against
 `origin/main` (`4835ead63`):

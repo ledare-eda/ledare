@@ -614,29 +614,13 @@ fn crosses(section: &Section, rect: &Rect) -> bool {
             at,
             low,
             high,
-        } => {
-            let (x0, y0, x1, y1) = (
-                rect.x0 as f64,
-                rect.y0 as f64,
-                rect.x1 as f64,
-                rect.y1 as f64,
-            );
-            x0 <= at && at <= x1 && y0 < high && low < y1
-        }
+        } => (rect.x0 as f64) <= at && at <= (rect.x1 as f64) && rect.y0 < high && low < rect.y1,
         Span::Axis {
             axis: Axis::Y,
             at,
             low,
             high,
-        } => {
-            let (x0, y0, x1, y1) = (
-                rect.x0 as f64,
-                rect.y0 as f64,
-                rect.x1 as f64,
-                rect.y1 as f64,
-            );
-            y0 <= at && at <= y1 && x0 < high && low < x1
-        }
+        } => (rect.y0 as f64) <= at && at <= (rect.y1 as f64) && rect.x0 < high && low < rect.x1,
         Span::Diagonal {
             x0: ax,
             y0: ay,
@@ -3245,7 +3229,7 @@ pub fn wires(
             })?;
         }
         for axis in [Axis::X, Axis::Y] {
-            let mut on: Vec<(usize, f64, f64, f64)> = (0..sections.len())
+            let mut on: Vec<(usize, f64, i64, i64)> = (0..sections.len())
                 .filter_map(|i| match sections[i].span {
                     Span::Axis {
                         axis: a,
@@ -3257,12 +3241,12 @@ pub fn wires(
                 })
                 .collect();
             on.sort_by(|a, b| {
-                (a.1, a.2)
-                    .partial_cmp(&(b.1, b.2))
+                a.1.partial_cmp(&b.1)
                     .unwrap_or(std::cmp::Ordering::Equal)
+                    .then_with(|| a.2.cmp(&b.2))
             });
             // The last cross-section of each run yet, by its place in `ks`.
-            let mut runs: Vec<(usize, f64, f64, f64)> = Vec::new();
+            let mut runs: Vec<(usize, f64, i64, i64)> = Vec::new();
             for (i, at, low_i, high_i) in on {
                 let mut joined = Vec::new();
                 for &(j, last_at, last_low, last_high) in &runs {
@@ -3271,8 +3255,8 @@ pub fn wires(
                         axis,
                         first: last_at,
                         last: at,
-                        low,
-                        high,
+                        low: low as f64,
+                        high: high as f64,
                     };
                     if high > low && covered(rects, &index, &strip) {
                         sets.union(i, j);

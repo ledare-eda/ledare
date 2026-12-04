@@ -378,13 +378,13 @@ impl Axis {
 /// or a diagonal cut between two opposing concave corners of the union.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Span {
-    /// Along a grid line: `X` for `x = at`, `y` in `[low, high]`; `Y` for
-    /// `y = at`, `x` in `[low, high]`.
+    /// Along a grid line: `X` for `x = at`, `y` in exact integer `[low, high]`;
+    /// `Y` for `y = at`, `x` in exact integer `[low, high]`.
     Axis {
         axis: Axis,
         at: f64,
-        low: f64,
-        high: f64,
+        low: i64,
+        high: i64,
     },
     /// Across a diagonal between two opposing concave corners `(x0, y0)` and
     /// `(x1, y1)` in exact integer nanometres, with `x0 < x1` and `y0 != y1`.
@@ -392,10 +392,10 @@ pub enum Span {
 }
 
 impl Span {
-    /// The length of the cross-section in nm.
+    /// The exact length of the cross-section in nm.
     pub fn length(self) -> f64 {
         match self {
-            Span::Axis { low, high, .. } => high - low,
+            Span::Axis { low, high, .. } => (i128::from(high) - i128::from(low)) as f64,
             Span::Diagonal { x0, y0, x1, y1 } => {
                 let dx = (i128::from(x1) - i128::from(x0)) as f64;
                 let dy = (i128::from(y1) - i128::from(y0)) as f64;
@@ -412,13 +412,13 @@ impl Span {
                 at,
                 low,
                 high,
-            } => (at, (low + high) / 2.0),
+            } => (at, (i128::from(low) + i128::from(high)) as f64 / 2.0),
             Span::Axis {
                 axis: Axis::Y,
                 at,
                 low,
                 high,
-            } => ((low + high) / 2.0, at),
+            } => ((i128::from(low) + i128::from(high)) as f64 / 2.0, at),
             Span::Diagonal { x0, y0, x1, y1 } => (
                 (i128::from(x0) + i128::from(x1)) as f64 / 2.0,
                 (i128::from(y0) + i128::from(y1)) as f64 / 2.0,
@@ -446,8 +446,8 @@ impl Span {
             ) => a1
                 .cmp(&a2)
                 .then_with(|| at1.partial_cmp(&at2).expect("no NaN"))
-                .then_with(|| l1.partial_cmp(&l2).expect("no NaN"))
-                .then_with(|| h1.partial_cmp(&h2).expect("no NaN")),
+                .then_with(|| l1.cmp(&l2))
+                .then_with(|| h1.cmp(&h2)),
             (Span::Axis { .. }, Span::Diagonal { .. }) => Ordering::Less,
             (Span::Diagonal { .. }, Span::Axis { .. }) => Ordering::Greater,
             (
@@ -500,18 +500,37 @@ impl Mesh {
         if !x.is_finite() || !y.is_finite() || self.cells.is_empty() {
             return Vec::new();
         }
+        let exact_local = |v: f64, origin: i64| -> f64 {
+            if v.abs() <= (1i128 << 100) as f64 && v.fract() == 0.0 {
+                (v as i128 - i128::from(origin)) as f64
+            } else {
+                v - origin as f64
+            }
+        };
         let (lx, ly) = if self.space.scale_shift.is_some() {
-            (x - self.origin.0 as f64, y - self.origin.1 as f64)
+            (exact_local(x, self.origin.0), exact_local(y, self.origin.1))
         } else {
             (
                 self.space.world_f64_to_centered_f64(x, true),
                 self.space.world_f64_to_centered_f64(y, false),
             )
         };
-        let pad = (lx.abs().max(ly.abs()) * 1e-11).max(1e-9);
+        if !lx.is_finite() || !ly.is_finite() {
+            return Vec::new();
+        }
+        // Cover the full single-rounding discrepancy between exact local cell
+        // edges and their rounded world `f64` rectangles in `self.cells`.
+        let pad_x = (x.abs().max(lx.abs()).max((self.origin.0 as f64).abs()) * 4.0 * f64::EPSILON)
+            .max(lx.abs() * 1e-11)
+            .max(1e-9);
+        let pad_y = (y.abs().max(ly.abs()).max((self.origin.1 as f64).abs()) * 4.0 * f64::EPSILON)
+            .max(ly.abs() * 1e-11)
+            .max(1e-9);
         let mut cands = Vec::new();
-        self.cell_bvh
-            .collect_touching(&[lx - pad, ly - pad, lx + pad, ly + pad], &mut cands);
+        self.cell_bvh.collect_touching(
+            &[lx - pad_x, ly - pad_y, lx + pad_x, ly + pad_y],
+            &mut cands,
+        );
         let mut found: Vec<usize> = cands
             .into_iter()
             .filter(|&k| {
@@ -555,11 +574,16 @@ impl Mesh {
         found
     }
 
-    /// The cells whose open interiors overlap integer `rect`, tested in
-    /// piece-local coordinates.
-    pub fn over(&self, rect: &Rect) -> Vec<usize> {
+    /// Budgeted variant of [`Self::over`], charging both BVH node visits and
+    /// candidate cell hits before filtering exact piece-local overlaps.
+    pub(crate) fn over_budgeted(
+        &self,
+        rect: &Rect,
+        visits_left: &mut usize,
+        hits_left: &mut usize,
+    ) -> Result<Vec<usize>, ()> {
         if rect.x0 >= rect.x1 || rect.y0 >= rect.y1 || self.cells.is_empty() {
-            return Vec::new();
+            return Ok(Vec::new());
         }
         let (rx0, ry0, rx1, ry1) = if self.space.scale_shift.is_some() {
             (
@@ -578,14 +602,29 @@ impl Mesh {
         };
         let pad = (rx0.abs().max(rx1.abs()).max(ry0.abs()).max(ry1.abs()) * 1e-11).max(1e-9);
         let mut cands = Vec::new();
-        self.cell_bvh
-            .collect_overlapping(&[rx0 - pad, ry0 - pad, rx1 + pad, ry1 + pad], &mut cands);
+        if !self.cell_bvh.collect_overlapping_budgeted(
+            &[rx0 - pad, ry0 - pad, rx1 + pad, ry1 + pad],
+            &mut cands,
+            visits_left,
+            hits_left,
+        ) {
+            return Err(());
+        }
         let mut found: Vec<usize> = cands
             .into_iter()
             .filter(|&k| self.local_cells[k].overlaps_world_rect(rect, &self.space))
             .collect();
         found.sort_unstable();
-        found
+        Ok(found)
+    }
+
+    /// The cells whose open interiors overlap integer `rect`, tested in
+    /// piece-local coordinates.
+    pub fn over(&self, rect: &Rect) -> Vec<usize> {
+        let mut v = usize::MAX;
+        let mut h = usize::MAX;
+        self.over_budgeted(rect, &mut v, &mut h)
+            .expect("unlimited over")
     }
 
     /// Exact piece-local overlap area between cell `cell` and integer `rect`.

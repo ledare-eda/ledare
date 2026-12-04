@@ -272,26 +272,26 @@ fn a_wires_cells_faces_and_cross_sections() {
             Span::Axis {
                 axis: Axis::X,
                 at: 250.0,
-                low: 0.0,
-                high: 200.0,
+                low: 0,
+                high: 200,
             },
             Span::Axis {
                 axis: Axis::X,
                 at: 500.0,
-                low: 0.0,
-                high: 200.0,
+                low: 0,
+                high: 200,
             },
             Span::Axis {
                 axis: Axis::X,
                 at: 750.0,
-                low: 0.0,
-                high: 200.0,
+                low: 0,
+                high: 200,
             },
             Span::Axis {
                 axis: Axis::Y,
                 at: 100.0,
-                low: 0.0,
-                high: 1000.0,
+                low: 0,
+                high: 1000,
             },
         ]
     );
@@ -346,8 +346,8 @@ fn a_long_block_is_split_along_its_length() {
         Span::Axis {
             axis: Axis::X,
             at: 500.0,
-            low: 0.0,
-            high: 200.0,
+            low: 0,
+            high: 200,
         }
     );
     assert_eq!(found.sections[0].faces, vec![(0, 1)]);
@@ -365,10 +365,7 @@ fn a_cross_section_runs_from_edge_to_edge() {
     let wide = mesh_of(&[rect(0, 0, 1000, 800)], 500.0, 3.0, &[]);
     assert_eq!(
         spans(&wide),
-        vec![
-            axis(Axis::X, 500.0, 0.0, 800.0),
-            axis(Axis::Y, 400.0, 0.0, 1000.0)
-        ]
+        vec![axis(Axis::X, 500.0, 0, 800), axis(Axis::Y, 400.0, 0, 1000)]
     );
     assert!(wide.sections.iter().all(|s| s.faces.len() == 2));
     let apart = mesh_of(
@@ -379,10 +376,7 @@ fn a_cross_section_runs_from_edge_to_edge() {
     );
     assert_eq!(
         spans(&apart),
-        vec![
-            axis(Axis::X, 500.0, 0.0, 200.0),
-            axis(Axis::X, 500.0, 400.0, 600.0)
-        ]
+        vec![axis(Axis::X, 500.0, 0, 200), axis(Axis::X, 500.0, 400, 600)]
     );
     let corner = mesh_of(
         &[rect(0, 0, 1000, 200), rect(800, 0, 1000, 1000)],
@@ -393,8 +387,8 @@ fn a_cross_section_runs_from_edge_to_edge() {
     assert_eq!(
         spans(&corner),
         vec![
-            axis(Axis::X, 800.0, 0.0, 200.0),
-            axis(Axis::Y, 200.0, 800.0, 1000.0)
+            axis(Axis::X, 800.0, 0, 200),
+            axis(Axis::Y, 200.0, 800, 1000)
         ]
     );
 }
@@ -1517,21 +1511,39 @@ fn memory_diagnostics_include_piece_context_counts_and_top_contributors() {
         "{msg_standalone_diag}"
     );
 
-    // Standalone `meshed` cell cap includes `most`, piece bbox, shapes, cuts, and leaves.
-    let Err(Raised::Memory(msg_cells)) = meshed(
+    // Standalone `meshed` cell cap refuses before allocating initial subrectangles
+    // when the pre-allocation bound already exceeds `most`, and reports leaf count
+    // once leaf subdivision passes `most` during final cell emission.
+    let Err(Raised::Memory(msg_prealloc)) = meshed(
         &[rect(0, 0, 1000, 100)],
         f64::INFINITY,
         3.0,
         &[rect(100, 10, 200, 90)],
         3,
     ) else {
-        panic!("expected cell-cap MemoryError");
+        panic!("expected pre-allocation cell-cap MemoryError");
     };
     assert!(
-        msg_cells.contains("more than 3 cells")
+        msg_prealloc.contains("more than 3 cells")
+            && msg_prealloc.contains("(0, 0)-(1, 0.1) um")
+            && msg_prealloc.contains("1 shapes, 1 cuts")
+            && msg_prealloc.contains("pre-allocation strip bound"),
+        "{msg_prealloc}"
+    );
+    let Err(Raised::Memory(msg_cells)) = meshed(
+        &[rect(0, 0, 1000, 100)],
+        f64::INFINITY,
+        3.0,
+        &[rect(100, 10, 200, 90)],
+        10,
+    ) else {
+        panic!("expected leaf-to-cell cell-cap MemoryError");
+    };
+    assert!(
+        msg_cells.contains("more than 10 cells")
             && msg_cells.contains("(0, 0)-(1, 0.1) um")
             && msg_cells.contains("1 shapes, 1 cuts")
-            && msg_cells.contains("leaves"),
+            && msg_cells.contains("9 leaves"),
         "{msg_cells}"
     );
 

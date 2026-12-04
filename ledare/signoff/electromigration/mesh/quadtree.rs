@@ -15,7 +15,7 @@ use super::coords::{
     CoordSpace, Dyadic, ExactCoord, LineKey, MAX_EXACT_FRAC_BITS, MAX_EXACT_SCALED_MAG,
 };
 use super::strip_bvh::{BoundaryBvh, LocalIRect, LocalRectBvh, Point2dBvh, StripBvh};
-use super::union_sweep::PieceUnion;
+use super::union_sweep::{BoundarySegment, PieceUnion};
 use super::{MeshError, MeshMemoryError};
 use crate::Raised;
 use crate::exact::S384;
@@ -45,8 +45,8 @@ pub(crate) struct PieceFeatures {
     pub(crate) bound: Rect,
     pub(crate) h_bvh: StripBvh,
     pub(crate) v_bvh: StripBvh,
-    pub(crate) v_bedges: BoundaryBvh,
-    pub(crate) h_bedges: BoundaryBvh,
+    pub(crate) v_clip_edges: BoundaryBvh,
+    pub(crate) h_clip_edges: BoundaryBvh,
     pub(crate) cut_bvh: LocalRectBvh,
     pub(crate) face_bvh: LocalRectBvh,
     pub(crate) raw_faces: Vec<LocalIRect>,
@@ -186,6 +186,43 @@ fn collect_feature_rects(
     entries
 }
 
+fn build_clip_boundaries(
+    v_edges: &[BoundarySegment],
+    h_edges: &[BoundarySegment],
+    cut_entries: &[(LocalIRect, u8)],
+    face_entries: &[(LocalIRect, u8)],
+    origin: (i64, i64),
+) -> (BoundaryBvh, BoundaryBvh) {
+    let mut v_segs =
+        Vec::with_capacity(v_edges.len() + 2 * (cut_entries.len() + face_entries.len()));
+    let mut h_segs =
+        Vec::with_capacity(h_edges.len() + 2 * (cut_entries.len() + face_entries.len()));
+    for s in v_edges {
+        v_segs.push((
+            i128::from(s.at) - i128::from(origin.0),
+            i128::from(s.lo) - i128::from(origin.1),
+            i128::from(s.hi) - i128::from(origin.1),
+        ));
+    }
+    for s in h_edges {
+        h_segs.push((
+            i128::from(s.at) - i128::from(origin.1),
+            i128::from(s.lo) - i128::from(origin.0),
+            i128::from(s.hi) - i128::from(origin.0),
+        ));
+    }
+    for &(r, _) in cut_entries.iter().chain(face_entries.iter()) {
+        v_segs.push((r.x0, r.y0, r.y1));
+        v_segs.push((r.x1, r.y0, r.y1));
+        h_segs.push((r.y0, r.x0, r.x1));
+        h_segs.push((r.y1, r.x0, r.x1));
+    }
+    (
+        BoundaryBvh::build_merged(v_segs, true),
+        BoundaryBvh::build_merged(h_segs, false),
+    )
+}
+
 /// Builds piece-local BVH indexes and critical coordinate lists from exact
 /// piece union geometry and piece-overlapping cuts, faces, and doubled pins.
 #[allow(clippy::too_many_arguments)]
@@ -207,8 +244,6 @@ pub(crate) fn build_piece_features(
 
     let h_bvh = StripBvh::build(&union.h_strips, origin, true);
     let v_bvh = StripBvh::build(&union.v_strips, origin, false);
-    let v_bedges = BoundaryBvh::build(&union.v_edges, origin, true);
-    let h_bedges = BoundaryBvh::build(&union.h_edges, origin, false);
 
     let mut x_crit_int = Vec::new();
     let mut y_crit_int = Vec::new();
@@ -248,6 +283,13 @@ pub(crate) fn build_piece_features(
     );
     raw_faces.sort_unstable();
     raw_faces.dedup();
+    let (v_clip_edges, h_clip_edges) = build_clip_boundaries(
+        &union.v_edges,
+        &union.h_edges,
+        &cut_entries,
+        &face_entries,
+        origin,
+    );
 
     let concave_pts: Vec<(i128, i128)> = union
         .concave
@@ -297,8 +339,8 @@ pub(crate) fn build_piece_features(
         bound,
         h_bvh,
         v_bvh,
-        v_bedges,
-        h_bedges,
+        v_clip_edges,
+        h_clip_edges,
         cut_bvh: LocalRectBvh::build(cut_entries),
         face_bvh: LocalRectBvh::build(face_entries),
         raw_faces,
@@ -1465,10 +1507,29 @@ fn box_can_subdivide(b: LeafBox, space: &CoordSpace) -> bool {
     }
 }
 
+fn check_no_size_live_cells(
+    live: usize,
+    most: usize,
+    features: &PieceFeatures,
+) -> Result<(), MeshError> {
+    if live > most {
+        return Err(MeshError::Memory(MeshMemoryError::Cells {
+            most,
+            counted: live as f64,
+            leaves: live,
+            bound: features.bound,
+            shapes: features.shapes_count,
+            cuts: features.cuts_count,
+        }));
+    }
+    Ok(())
+}
+
 fn bisect_no_size_multi_pins(
     mut boxes: Vec<LeafBox>,
     space: &mut CoordSpace,
     features: &PieceFeatures,
+    most: usize,
     allocated: &mut usize,
 ) -> Result<Vec<LeafBox>, MeshError> {
     if features.pins.len() < 2 {
@@ -1506,10 +1567,13 @@ fn bisect_no_size_multi_pins(
             ensure_even_span(&mut boxes, space, idx);
         }
         let split_set: HashSet<usize> = to_split.into_iter().collect();
+        let mut live = boxes.len();
         let mut next_boxes = Vec::with_capacity(boxes.len() + split_set.len() * 3);
         for (idx, b) in boxes.into_iter().enumerate() {
             if split_set.contains(&idx) {
                 let kids = symmetric_split_box(b);
+                live = live - 1 + kids.len();
+                check_no_size_live_cells(live, most, features)?;
                 charge_nodes(allocated, kids.len(), features)?;
                 next_boxes.extend(kids);
             } else {
@@ -1528,6 +1592,8 @@ fn split_marked_no_size_slots(
     face_boxes: &mut HashMap<usize, Vec<usize>>,
     box_faces: &mut HashMap<usize, Vec<usize>>,
     features: &PieceFeatures,
+    most: usize,
+    live_boxes: &mut usize,
     allocated: &mut usize,
     work_left: &mut usize,
 ) -> Result<(), MeshError> {
@@ -1544,6 +1610,8 @@ fn split_marked_no_size_slots(
             affected_faces.extend(fids);
         }
         let kids = symmetric_split_box(b);
+        *live_boxes = *live_boxes - 1 + kids.len();
+        check_no_size_live_cells(*live_boxes, most, features)?;
         charge_nodes(allocated, kids.len(), features)?;
         let mut child_ids = Vec::with_capacity(kids.len());
         for kb in kids {
@@ -1578,12 +1646,14 @@ fn split_marked_no_size_slots(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn isolate_no_size_pin_faces(
     boxes: Vec<LeafBox>,
     space: &mut CoordSpace,
     features: &PieceFeatures,
     h_fine: f64,
     aspect: f64,
+    most: usize,
     allocated: &mut usize,
     work_left: &mut usize,
 ) -> Result<Vec<LeafBox>, MeshError> {
@@ -1618,6 +1688,7 @@ fn isolate_no_size_pin_faces(
         }
     }
 
+    let mut live_boxes = boxes.len();
     let mut slots: Vec<Option<LeafBox>> = boxes.into_iter().map(Some).collect();
     let mut active_pairs = pairs;
     loop {
@@ -1675,6 +1746,8 @@ fn isolate_no_size_pin_faces(
             &mut face_boxes,
             &mut box_faces,
             features,
+            most,
+            &mut live_boxes,
             allocated,
             work_left,
         )?;
@@ -1686,6 +1759,7 @@ fn build_no_size_refinement(
     features: &PieceFeatures,
     h_fine: f64,
     aspect: f64,
+    most: usize,
     isolation_work_left: &mut usize,
 ) -> Result<BuiltQuadtree, MeshError> {
     let w = i128::from(features.bound.x1) - i128::from(features.bound.x0);
@@ -1699,15 +1773,16 @@ fn build_no_size_refinement(
     } else {
         CoordSpace::new_float(features.bound)
     };
-    let boxes = initial_no_size_subrects(&space, features, MOST_QUADTREE_NODES)?;
+    let boxes = initial_no_size_subrects(&space, features, most, isolation_work_left)?;
     let mut allocated = boxes.len();
-    let boxes = bisect_no_size_multi_pins(boxes, &mut space, features, &mut allocated)?;
+    let boxes = bisect_no_size_multi_pins(boxes, &mut space, features, most, &mut allocated)?;
     let boxes = isolate_no_size_pin_faces(
         boxes,
         &mut space,
         features,
         h_fine,
         aspect,
+        most,
         &mut allocated,
         isolation_work_left,
     )?;
@@ -1766,7 +1841,7 @@ fn build_quadtree_with_isolation_work(
     validate_size_and_aspect(max_span, h_fine, aspect).map_err(MeshError::Raised)?;
 
     if h_fine < 0.0 || h_fine.is_infinite() {
-        return build_no_size_refinement(features, h_fine, aspect, isolation_work_left);
+        return build_no_size_refinement(features, h_fine, aspect, most, isolation_work_left);
     }
 
     let lb = strip_cell_lower_bound(union, h_fine, coarse_log2);

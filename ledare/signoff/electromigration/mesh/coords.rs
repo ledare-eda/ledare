@@ -11,6 +11,7 @@ use std::cmp::Ordering;
 
 use geometry::Rect;
 
+use super::strip_bvh::partition_symmetric_f64;
 use crate::exact::S384;
 use crate::{Amount, Raised};
 
@@ -674,6 +675,53 @@ impl LocalCell {
         }
     }
 
+    /// Symmetric piece-centered `f64` box `[-W/2, +W/2] × [-H/2, +H/2]` for
+    /// `D_4`-invariant spatial tree keys.
+    pub(crate) fn centered_f64_box(&self, space: &CoordSpace) -> [f64; 4] {
+        match *self {
+            Self::Exact {
+                base_x,
+                span_x,
+                s,
+                p,
+                base_y,
+                span_y,
+                t,
+                q,
+            } => {
+                let sh = space.scale_shift.expect("exact scale");
+                let edge_c = |base: i128, span: i128, idx: u32, cnt: u32, piece: i128| -> f64 {
+                    let c128 = i128::from(cnt);
+                    let scaled = base.checked_mul(c128).and_then(|a| {
+                        i128::from(idx)
+                            .checked_mul(span)
+                            .and_then(|b| a.checked_add(b))
+                    });
+                    let w_scaled = piece.checked_shl(sh).and_then(|w| w.checked_mul(c128));
+                    let den = c128.checked_shl(sh + 1);
+                    if let (Some(sc), Some(ws), Some(d)) = (scaled, w_scaled, den)
+                        && let Some(n2) = sc.checked_mul(2)
+                        && let Some(num) = n2.checked_sub(ws)
+                    {
+                        return python_format::true_divide_wide(num, d);
+                    }
+                    let local = python_format::true_divide_wide(
+                        base * c128 + i128::from(idx) * span,
+                        c128 << sh,
+                    );
+                    local - (piece as f64) * 0.5
+                };
+                [
+                    edge_c(base_x, span_x, s, p, space.width),
+                    edge_c(base_y, span_y, t, q, space.height),
+                    edge_c(base_x, span_x, s + 1, p, space.width),
+                    edge_c(base_y, span_y, t + 1, q, space.height),
+                ]
+            }
+            Self::Float(b) => b,
+        }
+    }
+
     pub(crate) fn overlaps_world_rect(&self, rect: &Rect, space: &CoordSpace) -> bool {
         match *self {
             Self::Exact {
@@ -997,19 +1045,21 @@ impl LocalCell {
     }
 }
 
-/// Static 2D BVH over emitted piece-local cells for `O(log N)` point, box,
-/// chord, and diagonal overlap queries.
+/// Static `D_4`-symmetric 2D BVH over emitted piece-local cells for `O(log N)`
+/// point, box, chord, and diagonal overlap queries.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct LocalCellBvh {
     nodes: Vec<LocalCellBvhNode>,
+    child_pool: Vec<usize>,
+    leaf_items: Vec<usize>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct LocalCellBvhNode {
     bbox: [f64; 4],
-    left: usize,
-    right: usize,
-    item: usize,
+    start: u32,
+    len: u32,
+    is_leaf: bool,
 }
 
 /// Piece-local `f64` representation of a diagonal chord `(x0, y0) -> (x1, y1)`
@@ -1021,6 +1071,8 @@ pub(crate) struct LocalDiagLine {
     ly_anchor: f64,
     dx: f64,
     h: f64,
+    span_x: f64,
+    span_y: f64,
     rising: bool,
 }
 
@@ -1050,13 +1102,17 @@ impl LocalDiagLine {
                 space.world_int_to_centered_f64(y_hi, false),
             )
         };
-        let pad = (bx0.abs().max(bx1.abs()).max(by0.abs()).max(by1.abs()) * 1e-11).max(1e-9);
+        let span_x = space.width as f64;
+        let span_y = space.height as f64;
+        let pad = (span_x.max(span_y) * 1e-11).max(1e-9);
         Self {
             query: [bx0 - pad, by0 - pad, bx1 + pad, by1 + pad],
             lx0: bx0,
             ly_anchor: if rising { by0 } else { by1 },
             dx: (i128::from(x1) - i128::from(x0)) as f64,
             h: (i128::from(y_hi) - i128::from(y_lo)) as f64,
+            span_x,
+            span_y,
             rising,
         }
     }
@@ -1077,9 +1133,7 @@ impl LocalDiagLine {
         if !g_min.is_finite() || !g_max.is_finite() {
             return None;
         }
-        let scale = ((x0.abs().max(x1.abs()) + self.lx0.abs()) * self.h
-            + (y0.abs().max(y1.abs()) + self.ly_anchor.abs()) * self.dx)
-            .max(1.0);
+        let scale = (2.0 * self.span_x * self.h + 2.0 * self.span_y * self.dx).max(1.0);
         Some((g_min, g_max, scale * 1e-9))
     }
 
@@ -1130,79 +1184,90 @@ fn f64_box_union(a: &[f64; 4], b: &[f64; 4]) -> [f64; 4] {
 
 impl LocalCellBvh {
     pub(crate) fn build(cells: &[LocalCell], space: &CoordSpace) -> Self {
-        let mut items: Vec<([f64; 4], usize)> = cells
+        let mut items: Vec<([f64; 4], [f64; 4], usize)> = cells
             .iter()
             .enumerate()
-            .map(|(k, c)| (c.local_f64_box(space), k))
+            .map(|(k, c)| {
+                let b = c.local_f64_box(space);
+                let cb = c.centered_f64_box(space);
+                (
+                    b,
+                    [cb[0] + cb[2], cb[1] + cb[3], cb[2] - cb[0], cb[3] - cb[1]],
+                    k,
+                )
+            })
             .collect();
         let mut nodes = Vec::with_capacity(items.len().saturating_mul(2));
+        let mut child_pool = Vec::with_capacity(items.len().saturating_mul(2));
+        let mut leaf_items = Vec::with_capacity(items.len());
         if !items.is_empty() {
-            Self::build_slice(&mut items, &mut nodes, 0);
+            Self::build_slice(&mut items, &mut nodes, &mut child_pool, &mut leaf_items);
         }
-        Self { nodes }
+        Self {
+            nodes,
+            child_pool,
+            leaf_items,
+        }
     }
 
     fn build_slice(
-        items: &mut [([f64; 4], usize)],
+        items: &mut [([f64; 4], [f64; 4], usize)],
         nodes: &mut Vec<LocalCellBvhNode>,
-        depth: usize,
+        child_pool: &mut Vec<usize>,
+        leaf_items: &mut Vec<usize>,
     ) -> usize {
-        if items.len() == 1 {
+        let mut bbox = items[0].0;
+        for &(r, _, _) in &items[1..] {
+            bbox = f64_box_union(&bbox, &r);
+        }
+        let (ranges, n_ranges) = if items.len() <= 1 {
+            let mut r = [(0usize, 0usize); 9];
+            r[0] = (0, items.len());
+            (r, 1)
+        } else {
+            partition_symmetric_f64(items, |it| it.1)
+        };
+        if n_ranges <= 1 {
+            let start = leaf_items.len() as u32;
+            for &(_, _, item) in items.iter() {
+                leaf_items.push(item);
+            }
             let idx = nodes.len();
             nodes.push(LocalCellBvhNode {
-                bbox: items[0].0,
-                left: 0,
-                right: 0,
-                item: items[0].1,
+                bbox,
+                start,
+                len: items.len() as u32,
+                is_leaf: true,
             });
             return idx;
         }
-        let mut bbox = items[0].0;
-        let (mut min_cx, mut max_cx) = (bbox[0] + bbox[2], bbox[0] + bbox[2]);
-        let (mut min_cy, mut max_cy) = (bbox[1] + bbox[3], bbox[1] + bbox[3]);
-        for &(r, _) in &items[1..] {
-            bbox = f64_box_union(&bbox, &r);
-            let cx = r[0] + r[2];
-            let cy = r[1] + r[3];
-            min_cx = min_cx.min(cx);
-            max_cx = max_cx.max(cx);
-            min_cy = min_cy.min(cy);
-            max_cy = max_cy.max(cy);
-        }
-        let sx = max_cx - min_cx;
-        let sy = max_cy - min_cy;
-        let split_x = if sx != sy {
-            sx > sy
-        } else {
-            depth.is_multiple_of(2)
-        };
-        let mid = items.len() / 2;
-        items.select_nth_unstable_by(mid, |a, b| {
-            let ka = if split_x {
-                a.0[0] + a.0[2]
-            } else {
-                a.0[1] + a.0[3]
-            };
-            let kb = if split_x {
-                b.0[0] + b.0[2]
-            } else {
-                b.0[1] + b.0[3]
-            };
-            ka.total_cmp(&kb)
-        });
         let idx = nodes.len();
         nodes.push(LocalCellBvhNode {
             bbox,
-            left: 0,
-            right: 0,
-            item: usize::MAX,
+            start: 0,
+            len: 0,
+            is_leaf: false,
         });
-        let (l, r) = items.split_at_mut(mid);
-        let left = Self::build_slice(l, nodes, depth + 1);
-        let right = Self::build_slice(r, nodes, depth + 1);
-        nodes[idx].left = left;
-        nodes[idx].right = right;
+        let mut children = [0usize; 9];
+        for (ci, &(lo, hi)) in ranges[..n_ranges].iter().enumerate() {
+            children[ci] = Self::build_slice(&mut items[lo..hi], nodes, child_pool, leaf_items);
+        }
+        let start = child_pool.len() as u32;
+        child_pool.extend_from_slice(&children[..n_ranges]);
+        nodes[idx].start = start;
+        nodes[idx].len = n_ranges as u32;
         idx
+    }
+
+    fn push_children(&self, node: &LocalCellBvhNode, stack: &mut Vec<usize>) {
+        let slice = &self.child_pool[node.start as usize..(node.start + node.len) as usize];
+        for &child in slice.iter().rev() {
+            stack.push(child);
+        }
+    }
+
+    fn leaf_slice(&self, node: &LocalCellBvhNode) -> &[usize] {
+        &self.leaf_items[node.start as usize..(node.start + node.len) as usize]
     }
 
     pub(crate) fn collect_touching(&self, query: &[f64; 4], out: &mut Vec<usize>) -> usize {
@@ -1218,34 +1283,51 @@ impl LocalCellBvh {
             if !f64_boxes_touch(&node.bbox, query) {
                 continue;
             }
-            if node.item != usize::MAX {
-                out.push(node.item);
+            if node.is_leaf {
+                out.extend_from_slice(self.leaf_slice(node));
             } else {
-                stack.push(node.right);
-                stack.push(node.left);
+                self.push_children(node, &mut stack);
             }
         }
         visited
     }
 
-    pub(crate) fn collect_overlapping(&self, query: &[f64; 4], out: &mut Vec<usize>) {
+    /// Budgeted variant of [`Self::collect_overlapping`], charging both BVH
+    /// node visits and emitted cell indices.
+    pub(crate) fn collect_overlapping_budgeted(
+        &self,
+        query: &[f64; 4],
+        out: &mut Vec<usize>,
+        visits_left: &mut usize,
+        hits_left: &mut usize,
+    ) -> bool {
         if self.nodes.is_empty() {
-            return;
+            return true;
         }
         let mut stack = Vec::with_capacity(64);
         stack.push(0usize);
         while let Some(idx) = stack.pop() {
+            if *visits_left == 0 {
+                return false;
+            }
+            *visits_left -= 1;
             let node = &self.nodes[idx];
             if !f64_boxes_overlap(&node.bbox, query) {
                 continue;
             }
-            if node.item != usize::MAX {
-                out.push(node.item);
+            if node.is_leaf {
+                let items = self.leaf_slice(node);
+                if items.len() > *hits_left {
+                    *hits_left = 0;
+                    return false;
+                }
+                *hits_left -= items.len();
+                out.extend_from_slice(items);
             } else {
-                stack.push(node.right);
-                stack.push(node.left);
+                self.push_children(node, &mut stack);
             }
         }
+        true
     }
 
     /// Collects cells overlapping `line.query` whose closure may intersect the
@@ -1267,11 +1349,10 @@ impl LocalCellBvh {
             if !line.box_may_cross(&node.bbox) {
                 continue;
             }
-            if node.item != usize::MAX {
-                out.push(node.item);
+            if node.is_leaf {
+                out.extend_from_slice(self.leaf_slice(node));
             } else {
-                stack.push(node.right);
-                stack.push(node.left);
+                self.push_children(node, &mut stack);
             }
         }
         visited

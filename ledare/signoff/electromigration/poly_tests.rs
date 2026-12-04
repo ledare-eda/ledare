@@ -281,8 +281,8 @@ fn a_cross_section_s_sides() {
         span: Span::Axis {
             axis: Axis::X,
             at: 0.0,
-            low: 0.0,
-            high: 1.0,
+            low: 0,
+            high: 1,
         },
     };
     let network = Network {

@@ -20,16 +20,16 @@ use std::collections::HashMap;
 
 use geometry::Rect;
 
-use super::coords::{ExactCoord, LineKey, LocalDiagLine};
+use super::coords::{CoordSpace, ExactCoord, LineKey, LocalDiagLine};
 use super::discovery::DiagonalCut;
 use super::finalize::{OutsideSide, cell_outside_box_side, spec_side_of_diagonal};
 use super::ortho::{
-    CleanChordMeta, RootGraph, axis_chord_reported_length, interior_chords_at,
-    line_key_from_local_int,
+    CleanChordMeta, RootGraph, axis_chord_reported_length, line_key_from_local_int,
 };
 use super::pruning::MAX_PRUNE_INDEX_FACES;
 use super::quadtree::PieceFeatures;
 use super::{Axis, MOST_RAW_DIAGONALS, Mesh, SpecialNode};
+use crate::Raised;
 use crate::exact::{next_up_pos, sign_side_doubled};
 
 /// Piece-level diagonal-count gate for orthogonal-split pruning.
@@ -45,6 +45,11 @@ const MAX_SPLIT_CLEAN_CHORDS: usize = MAX_PRUNE_INDEX_FACES;
 /// `SourcedTree` window classification; exceeding it declines optional pruning
 /// in `O(1)` while remaining orientation- and reflection-invariant.
 const MAX_SPLIT_MEMBER_VISITS: usize = 4_096;
+
+/// Per-candidate-probe cap on range-filtered strip-BVH visits and chord merges
+/// during orthogonal-split certification, keeping optional pruning sublinear
+/// with zero whole-line caching and `D_4`-invariant budget behavior.
+const MAX_SPLIT_PROBE_VISITS: usize = 4_096;
 
 fn cutset_fits_u128(w: u128, factor: f64, diag_len: f64) -> bool {
     if !factor.is_finite() || factor < 1.0 || !diag_len.is_finite() || diag_len <= 0.0 {
@@ -267,115 +272,135 @@ impl SourcedTree {
     }
 }
 
-struct LineChordIndex {
-    at: LineKey,
-    chords: Vec<(LineKey, LineKey)>,
-    prefix_len: Vec<u128>,
-    prefix_bad_full: Vec<usize>,
-    metas: Vec<CleanChordMeta>,
+fn line_key_window_to_local_ints(
+    a: LineKey,
+    b: LineKey,
+    trans_is_x: bool,
+    space: &CoordSpace,
+) -> (i128, i128) {
+    match (a, b) {
+        (LineKey::Exact(ea), LineKey::Exact(eb)) => {
+            let lo = ea.num.div_euclid(ea.den);
+            let hi = -((-eb.num).div_euclid(eb.den));
+            (lo, hi)
+        }
+        (LineKey::Float(ba), LineKey::Float(bb)) => {
+            let span = if trans_is_x {
+                space.width
+            } else {
+                space.height
+            };
+            let half = (span as f64) * 0.5;
+            let pad = ((span as f64) * 4.0 * f64::EPSILON).ceil() as i128 + 2;
+            let fa = f64::from_bits(ba) + half;
+            let fb = f64::from_bits(bb) + half;
+            let lo = if fa.is_finite() && fa.abs() < (1i128 << 100) as f64 {
+                (fa.floor() as i128).saturating_sub(pad)
+            } else {
+                i128::MIN / 2
+            };
+            let hi = if fb.is_finite() && fb.abs() < (1i128 << 100) as f64 {
+                (fb.ceil() as i128).saturating_add(pad)
+            } else {
+                i128::MAX / 2
+            };
+            (lo, hi)
+        }
+        _ => (i128::MIN / 2, i128::MAX / 2),
+    }
 }
 
-impl LineChordIndex {
-    fn build(
-        axis: Axis,
-        at: LineKey,
-        mesh: &Mesh,
-        features: &PieceFeatures,
-        full_clean: &HashMap<(LineKey, i128, i128), CleanChordMeta>,
-    ) -> Self {
-        let trans_is_x = axis == Axis::Y;
-        let raw = interior_chords_at(at, axis, &mesh.space, features);
-        let mut chords = Vec::with_capacity(raw.len());
-        let mut prefix_len = Vec::with_capacity(raw.len() + 1);
-        let mut prefix_bad_full = Vec::with_capacity(raw.len() + 1);
-        let mut metas = Vec::with_capacity(raw.len());
-        prefix_len.push(0);
-        prefix_bad_full.push(0);
-        for (lo_int, hi_int) in raw {
-            let lo_key = line_key_from_local_int(lo_int, trans_is_x, &mesh.space);
-            let hi_key = line_key_from_local_int(hi_int, trans_is_x, &mesh.space);
-            chords.push((lo_key, hi_key));
-            // Sum each chord's exact reported `Span::Axis::length()` (`high - low`
-            // in rounded world `f64`, always an exact integer because integer world
-            // endpoints convert to exact integer floats) so pruning never drops a
-            // diagonal whose reported density exceeds its axis witnesses past `2^53`.
-            let rep_len = axis_chord_reported_length(axis, lo_int, hi_int, &mesh.space);
-            let rep_u128 = if rep_len.is_finite()
-                && rep_len > 0.0
-                && rep_len.fract() == 0.0
-                && rep_len < (1u128 << 100) as f64
-            {
-                Some(rep_len as u128)
-            } else {
-                None
-            };
-            let prev_len: u128 = prefix_len.last().copied().unwrap_or(0u128);
-            let (len_ok, next_len) = match rep_u128.and_then(|w| prev_len.checked_add(w)) {
-                Some(sum) => (true, sum),
-                None => (false, prev_len),
-            };
-            prefix_len.push(next_len);
-            let (bad, meta) = match (len_ok, full_clean.get(&(at, lo_int, hi_int))) {
-                (true, Some(&m)) => (0usize, m),
-                _ => (1usize, CleanChordMeta::collinear(at)),
-            };
-            prefix_bad_full.push(prefix_bad_full.last().copied().unwrap_or(0) + bad);
-            metas.push(meta);
+/// Queries every maximal interior chord along `at` overlapping `(a, b)` via a
+/// range-filtered closed-window `StripBvh` traversal under `probe_steps_left`,
+/// requiring every such chord to lie wholly inside `[tight_lo, tight_hi]` and
+/// be an emitted full-chord root-clean `Span::Axis` section.
+#[allow(clippy::too_many_arguments)]
+fn query_clean_contained_window(
+    axis: Axis,
+    at: LineKey,
+    a: LineKey,
+    b: LineKey,
+    tight_lo: LineKey,
+    tight_hi: LineKey,
+    mesh: &Mesh,
+    features: &PieceFeatures,
+    full_clean: &HashMap<(LineKey, i128, i128), CleanChordMeta>,
+    probe_steps_left: &mut usize,
+) -> Option<(u128, usize, CleanChordMeta)> {
+    if a >= b {
+        return Some((0, 0, CleanChordMeta::collinear(at)));
+    }
+    let trans_is_x = axis == Axis::Y;
+    let (win_lo, win_hi) = line_key_window_to_local_ints(a, b, trans_is_x, &mesh.space);
+    let mut take = |n: usize| -> Result<(), Raised> {
+        if n > *probe_steps_left {
+            *probe_steps_left = 0;
+            Err(Raised::Memory(String::new()))
+        } else {
+            *probe_steps_left -= n;
+            Ok(())
         }
-        Self {
-            at,
-            chords,
-            prefix_len,
-            prefix_bad_full,
-            metas,
+    };
+    let raw = match (axis, at) {
+        (Axis::X, LineKey::Exact(c)) => features
+            .h_bvh
+            .interior_chords_closed_window_x_exact_budgeted(c, win_lo, win_hi, &mut take),
+        (Axis::Y, LineKey::Exact(c)) => features
+            .v_bvh
+            .interior_chords_closed_window_y_exact_budgeted(c, win_lo, win_hi, &mut take),
+        (Axis::X, LineKey::Float(bits)) => {
+            features.h_bvh.interior_chords_closed_window_x_f64_budgeted(
+                f64::from_bits(bits),
+                win_lo,
+                win_hi,
+                &mesh.space,
+                &mut take,
+            )
+        }
+        (Axis::Y, LineKey::Float(bits)) => {
+            features.v_bvh.interior_chords_closed_window_y_f64_budgeted(
+                f64::from_bits(bits),
+                win_lo,
+                win_hi,
+                &mesh.space,
+                &mut take,
+            )
         }
     }
-
-    /// Queries every interior chord overlapping `(a, b)`, requiring that every
-    /// such chord lies wholly within `[tight_lo, tight_hi]` and is an emitted
-    /// full-chord root-clean `Span::Axis` section whose straddling cells (if
-    /// any) are single-cell and strictly source-free.
-    ///
-    /// Returns `(total_width, count, merged_meta)` where `at_lo` / `at_hi`
-    /// track straddling cells touching `tight_lo` / `tight_hi` respectively.
-    fn query_clean_contained(
-        &self,
-        a: LineKey,
-        b: LineKey,
-        tight_lo: LineKey,
-        tight_hi: LineKey,
-    ) -> Option<(u128, usize, CleanChordMeta)> {
-        if a >= b || self.chords.is_empty() {
-            return Some((0, 0, CleanChordMeta::collinear(self.at)));
+    .ok()?;
+    let mut total_w = 0u128;
+    let mut count = 0usize;
+    let mut out = CleanChordMeta::collinear(at);
+    for (lo_int, hi_int) in raw {
+        let lo_key = line_key_from_local_int(lo_int, trans_is_x, &mesh.space);
+        let hi_key = line_key_from_local_int(hi_int, trans_is_x, &mesh.space);
+        if hi_key <= a || lo_key >= b {
+            continue;
         }
-        let first = self.chords.partition_point(|&(_, hi)| hi <= a);
-        let end = self.chords.partition_point(|&(lo, _)| lo < b);
-        if first >= end {
-            return Some((0, 0, CleanChordMeta::collinear(self.at)));
-        }
-        if self.chords[first].0 < tight_lo || self.chords[end - 1].1 > tight_hi {
+        if lo_key < tight_lo || hi_key > tight_hi {
             return None;
         }
-        if self.prefix_bad_full[end] != self.prefix_bad_full[first] {
+        let rep_len = axis_chord_reported_length(lo_int, hi_int);
+        if !rep_len.is_finite()
+            || rep_len <= 0.0
+            || rep_len.fract() != 0.0
+            || rep_len >= (1u128 << 100) as f64
+        {
             return None;
         }
-        let mut out = CleanChordMeta::collinear(self.at);
-        for &m in &self.metas[first..end] {
-            out.body.0 = out.body.0.min(m.body.0);
-            out.body.1 = out.body.1.max(m.body.1);
+        let &meta = full_clean.get(&(at, lo_int, hi_int))?;
+        total_w = total_w.checked_add(rep_len as u128)?;
+        out.body.0 = out.body.0.min(meta.body.0);
+        out.body.1 = out.body.1.max(meta.body.1);
+        if lo_key == tight_lo {
+            out.at_lo = meta.at_lo;
         }
-        if self.chords[first].0 == tight_lo {
-            out.at_lo = self.metas[first].at_lo;
+        if hi_key == tight_hi {
+            out.at_hi = meta.at_hi;
         }
-        if self.chords[end - 1].1 == tight_hi {
-            out.at_hi = self.metas[end - 1].at_hi;
-        }
-        Some((
-            self.prefix_len[end] - self.prefix_len[first],
-            end - first,
-            out,
-        ))
+        count += 1;
     }
+    Some((total_w, count, out))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -741,9 +766,9 @@ pub(super) struct OrthoSplitPruner<'a> {
     full_clean_y: &'a HashMap<(LineKey, i128, i128), CleanChordMeta>,
     clean_x_lines: Vec<LineKey>,
     clean_y_lines: Vec<LineKey>,
-    x_cache: HashMap<LineKey, LineChordIndex>,
-    y_cache: HashMap<LineKey, LineChordIndex>,
     corner_cands: Vec<usize>,
+    #[cfg(test)]
+    total_probe_steps: usize,
 }
 
 impl<'a> OrthoSplitPruner<'a> {
@@ -780,22 +805,18 @@ impl<'a> OrthoSplitPruner<'a> {
             full_clean_y,
             clean_x_lines,
             clean_y_lines,
-            x_cache: HashMap::new(),
-            y_cache: HashMap::new(),
             corner_cands: Vec::new(),
+            #[cfg(test)]
+            total_probe_steps: 0,
         })
     }
 
-    fn line_index(&mut self, axis: Axis, at: LineKey) -> &LineChordIndex {
-        let (cache, full_clean) = match axis {
-            Axis::X => (&mut self.x_cache, self.full_clean_x),
-            Axis::Y => (&mut self.y_cache, self.full_clean_y),
-        };
-        cache.entry(at).or_insert_with(|| {
-            LineChordIndex::build(axis, at, self.mesh, self.features, full_clean)
-        })
+    #[cfg(test)]
+    pub(super) fn total_probe_steps(&self) -> usize {
+        self.total_probe_steps
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn query_full(
         &mut self,
         axis: Axis,
@@ -804,9 +825,31 @@ impl<'a> OrthoSplitPruner<'a> {
         b: LineKey,
         tight_lo: LineKey,
         tight_hi: LineKey,
+        probe_steps_left: &mut usize,
     ) -> Option<(u128, usize, CleanChordMeta)> {
-        self.line_index(axis, at)
-            .query_clean_contained(a, b, tight_lo, tight_hi)
+        let full_clean = match axis {
+            Axis::X => self.full_clean_x,
+            Axis::Y => self.full_clean_y,
+        };
+        let before = *probe_steps_left;
+        let res = query_clean_contained_window(
+            axis,
+            at,
+            a,
+            b,
+            tight_lo,
+            tight_hi,
+            self.mesh,
+            self.features,
+            full_clean,
+            probe_steps_left,
+        );
+        #[cfg(test)]
+        {
+            self.total_probe_steps += before - *probe_steps_left;
+        }
+        let _ = before;
+        res
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -820,8 +863,9 @@ impl<'a> OrthoSplitPruner<'a> {
         tight_hi: LineKey,
         inward_limit: LineKey,
         check_inward_upper: bool,
+        probe_steps_left: &mut usize,
     ) -> Option<(u128, usize)> {
-        let (w, n, meta) = self.query_full(axis, at, a, b, tight_lo, tight_hi)?;
+        let (w, n, meta) = self.query_full(axis, at, a, b, tight_lo, tight_hi, probe_steps_left)?;
         if check_inward_upper {
             if meta.body.1 > inward_limit {
                 return None;
@@ -855,9 +899,16 @@ impl<'a> OrthoSplitPruner<'a> {
             .map(|i| self.clean_x_lines[i])
             .collect();
         for x_s in probes {
-            let Some((w_v, n_v, v_st)) =
-                self.query_full(Axis::X, x_s, y0_key, y1_key, y0_key, y1_key)
-            else {
+            let mut probe_budget = MAX_SPLIT_PROBE_VISITS;
+            let Some((w_v, n_v, v_st)) = self.query_full(
+                Axis::X,
+                x_s,
+                y0_key,
+                y1_key,
+                y0_key,
+                y1_key,
+                &mut probe_budget,
+            ) else {
                 continue;
             };
             if v_st.body.0 < x0_key || v_st.body.1 > x1_key {
@@ -878,14 +929,30 @@ impl<'a> OrthoSplitPruner<'a> {
                     (x0_key, v_st.at_hi.1, x0_key, v_st.at_hi.0),
                 )
             };
-            let Some((w_s, n_s)) =
-                self.query_boundary(Axis::Y, y0_key, s_a, s_b, s_tlo, s_thi, y1_key, true)
-            else {
+            let Some((w_s, n_s)) = self.query_boundary(
+                Axis::Y,
+                y0_key,
+                s_a,
+                s_b,
+                s_tlo,
+                s_thi,
+                y1_key,
+                true,
+                &mut probe_budget,
+            ) else {
                 continue;
             };
-            let Some((w_n, n_n)) =
-                self.query_boundary(Axis::Y, y1_key, n_a, n_b, n_tlo, n_thi, y0_key, false)
-            else {
+            let Some((w_n, n_n)) = self.query_boundary(
+                Axis::Y,
+                y1_key,
+                n_a,
+                n_b,
+                n_tlo,
+                n_thi,
+                y0_key,
+                false,
+                &mut probe_budget,
+            ) else {
                 continue;
             };
             let total_n = n_v + n_s + n_n;
@@ -924,9 +991,16 @@ impl<'a> OrthoSplitPruner<'a> {
             .map(|i| self.clean_y_lines[i])
             .collect();
         for y_s in probes {
-            let Some((w_h, n_h, h_st)) =
-                self.query_full(Axis::Y, y_s, x0_key, x1_key, x0_key, x1_key)
-            else {
+            let mut probe_budget = MAX_SPLIT_PROBE_VISITS;
+            let Some((w_h, n_h, h_st)) = self.query_full(
+                Axis::Y,
+                y_s,
+                x0_key,
+                x1_key,
+                x0_key,
+                x1_key,
+                &mut probe_budget,
+            ) else {
                 continue;
             };
             if h_st.body.0 < y0_key || h_st.body.1 > y1_key {
@@ -943,14 +1017,30 @@ impl<'a> OrthoSplitPruner<'a> {
                     (y0_key, h_st.at_hi.1, y0_key, h_st.at_hi.0),
                 )
             };
-            let Some((w_w, n_w)) =
-                self.query_boundary(Axis::X, x0_key, w_a, w_b, w_tlo, w_thi, x1_key, true)
-            else {
+            let Some((w_w, n_w)) = self.query_boundary(
+                Axis::X,
+                x0_key,
+                w_a,
+                w_b,
+                w_tlo,
+                w_thi,
+                x1_key,
+                true,
+                &mut probe_budget,
+            ) else {
                 continue;
             };
-            let Some((w_e, n_e)) =
-                self.query_boundary(Axis::X, x1_key, e_a, e_b, e_tlo, e_thi, x0_key, false)
-            else {
+            let Some((w_e, n_e)) = self.query_boundary(
+                Axis::X,
+                x1_key,
+                e_a,
+                e_b,
+                e_tlo,
+                e_thi,
+                x0_key,
+                false,
+                &mut probe_budget,
+            ) else {
                 continue;
             };
             let total_n = n_h + n_w + n_e;

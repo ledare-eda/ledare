@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Compact static 2D BVH over merged electrical nodes (`SpecialTree`) in
-//! piece-local coordinates for budgeted overlap queries during diagonal
-//! finalization.
+//! Compact static `D_4`-symmetric 2D BVH over merged electrical nodes
+//! (`SpecialTree`) in piece-local coordinates for budgeted overlap queries
+//! during diagonal finalization.
 
 use super::coords::{CoordSpace, LocalDiagLine};
+use super::strip_bvh::partition_symmetric_f64;
 use super::{DiagonalBudget, SpecialNode};
 use crate::Raised;
 use crate::exact::bvh_build_steps;
@@ -42,18 +43,31 @@ fn special_bvh_box(spec: &SpecialNode, space: &CoordSpace) -> [f64; 4] {
     b
 }
 
-/// Static 2D BVH over piece-local `SpecialNode` bounding boxes (extended with
-/// any merged pin coordinates so diagonal line-straddling pruning never misses
-/// a pin-driven flip).
+fn special_centered_key(b: [f64; 4], space: &CoordSpace) -> [f64; 4] {
+    let (half_w, half_h) = if space.scale_shift.is_some() {
+        ((space.width as f64) * 0.5, (space.height as f64) * 0.5)
+    } else {
+        (0.0, 0.0)
+    };
+    let cx = (b[0] - half_w) + (b[2] - half_w);
+    let cy = (b[1] - half_h) + (b[3] - half_h);
+    [cx, cy, b[2] - b[0], b[3] - b[1]]
+}
+
+/// Static `D_4`-symmetric 2D BVH over piece-local `SpecialNode` bounding boxes
+/// (extended with any merged pin coordinates so diagonal line-straddling
+/// pruning never misses a pin-driven flip).
 pub(super) struct SpecialTree {
     nodes: Vec<SpecialTreeNode>,
+    child_pool: Vec<usize>,
+    leaf_items: Vec<usize>,
 }
 
 struct SpecialTreeNode {
     bbox: [f64; 4],
-    left: usize,
-    right: usize,
-    item: usize,
+    start: u32,
+    len: u32,
+    is_leaf: bool,
 }
 
 impl SpecialTree {
@@ -63,79 +77,73 @@ impl SpecialTree {
         budget: &mut DiagonalBudget,
     ) -> Result<Self, Raised> {
         budget.take_steps(bvh_build_steps(specials.len()))?;
-        let mut items: Vec<([f64; 4], usize)> = specials
+        let mut items: Vec<([f64; 4], [f64; 4], usize)> = specials
             .iter()
             .enumerate()
-            .map(|(idx, s)| (special_bvh_box(s, space), idx))
+            .map(|(idx, s)| {
+                let b = special_bvh_box(s, space);
+                (b, special_centered_key(b, space), idx)
+            })
             .collect();
         let mut nodes = Vec::with_capacity(items.len().saturating_mul(2));
+        let mut child_pool = Vec::with_capacity(items.len().saturating_mul(2));
+        let mut leaf_items = Vec::with_capacity(items.len());
         if !items.is_empty() {
-            Self::build_slice(&mut items, &mut nodes, 0);
+            Self::build_slice(&mut items, &mut nodes, &mut child_pool, &mut leaf_items);
         }
-        Ok(Self { nodes })
+        Ok(Self {
+            nodes,
+            child_pool,
+            leaf_items,
+        })
     }
 
     fn build_slice(
-        items: &mut [([f64; 4], usize)],
+        items: &mut [([f64; 4], [f64; 4], usize)],
         nodes: &mut Vec<SpecialTreeNode>,
-        depth: usize,
+        child_pool: &mut Vec<usize>,
+        leaf_items: &mut Vec<usize>,
     ) -> usize {
-        if items.len() == 1 {
-            let (bbox, item) = items[0];
+        let mut bbox = items[0].0;
+        for &(r, _, _) in &items[1..] {
+            bbox = box_union_f64(&bbox, &r);
+        }
+        let (ranges, n_ranges) = if items.len() <= 1 {
+            let mut r = [(0usize, 0usize); 9];
+            r[0] = (0, items.len());
+            (r, 1)
+        } else {
+            partition_symmetric_f64(items, |it| it.1)
+        };
+        if n_ranges <= 1 {
+            let start = leaf_items.len() as u32;
+            for &(_, _, item) in items.iter() {
+                leaf_items.push(item);
+            }
             let idx = nodes.len();
             nodes.push(SpecialTreeNode {
                 bbox,
-                left: 0,
-                right: 0,
-                item,
+                start,
+                len: items.len() as u32,
+                is_leaf: true,
             });
             return idx;
         }
-        let mut bbox = items[0].0;
-        let (mut min_cx, mut max_cx) = (bbox[0] + bbox[2], bbox[0] + bbox[2]);
-        let (mut min_cy, mut max_cy) = (bbox[1] + bbox[3], bbox[1] + bbox[3]);
-        for &(r, _) in &items[1..] {
-            bbox = box_union_f64(&bbox, &r);
-            let cx = r[0] + r[2];
-            let cy = r[1] + r[3];
-            min_cx = min_cx.min(cx);
-            max_cx = max_cx.max(cx);
-            min_cy = min_cy.min(cy);
-            max_cy = max_cy.max(cy);
-        }
-        let sx = max_cx - min_cx;
-        let sy = max_cy - min_cy;
-        let split_x = if sx != sy {
-            sx > sy
-        } else {
-            depth.is_multiple_of(2)
-        };
-        let mid = items.len() / 2;
-        items.select_nth_unstable_by(mid, |a, b| {
-            let ka = if split_x {
-                a.0[0] + a.0[2]
-            } else {
-                a.0[1] + a.0[3]
-            };
-            let kb = if split_x {
-                b.0[0] + b.0[2]
-            } else {
-                b.0[1] + b.0[3]
-            };
-            ka.total_cmp(&kb)
-        });
         let idx = nodes.len();
         nodes.push(SpecialTreeNode {
             bbox,
-            left: 0,
-            right: 0,
-            item: usize::MAX,
+            start: 0,
+            len: 0,
+            is_leaf: false,
         });
-        let (l, r) = items.split_at_mut(mid);
-        let left = Self::build_slice(l, nodes, depth + 1);
-        let right = Self::build_slice(r, nodes, depth + 1);
-        nodes[idx].left = left;
-        nodes[idx].right = right;
+        let mut children = [0usize; 9];
+        for (ci, &(lo, hi)) in ranges[..n_ranges].iter().enumerate() {
+            children[ci] = Self::build_slice(&mut items[lo..hi], nodes, child_pool, leaf_items);
+        }
+        let start = child_pool.len() as u32;
+        child_pool.extend_from_slice(&children[..n_ranges]);
+        nodes[idx].start = start;
+        nodes[idx].len = n_ranges as u32;
         idx
     }
 
@@ -148,18 +156,24 @@ impl SpecialTree {
         if self.nodes.is_empty() {
             return Ok(());
         }
-        let mut stack = vec![0usize];
+        let mut stack = Vec::with_capacity(64);
+        stack.push(0usize);
         while let Some(idx) = stack.pop() {
             budget.take_step()?;
             let node = &self.nodes[idx];
             if !line.box_may_cross(&node.bbox) {
                 continue;
             }
-            if node.item != usize::MAX {
-                out.push(node.item);
+            if node.is_leaf {
+                let items = &self.leaf_items[node.start as usize..(node.start + node.len) as usize];
+                budget.take_steps(items.len().saturating_sub(1))?;
+                out.extend_from_slice(items);
             } else {
-                stack.push(node.right);
-                stack.push(node.left);
+                let children =
+                    &self.child_pool[node.start as usize..(node.start + node.len) as usize];
+                for &child in children.iter().rev() {
+                    stack.push(child);
+                }
             }
         }
         Ok(())

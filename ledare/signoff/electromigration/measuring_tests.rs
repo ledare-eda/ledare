@@ -70,8 +70,8 @@ fn a_cross_section_s_row_as_scipy_s() {
                 span: Span::Axis {
                     axis: Axis::X,
                     at: 0.0,
-                    low: 0.0,
-                    high: 1.0,
+                    low: 0,
+                    high: 1,
                 },
             };
             2
@@ -806,8 +806,8 @@ fn a_cut_layer_of_a_wire_layer_s_name_takes_its_place() {
                 span: Span::Axis {
                     axis: Axis::X,
                     at: 0.0,
-                    low: 0.0,
-                    high: 10.0,
+                    low: 0,
+                    high: 10,
                 },
             },
             Section {
@@ -815,8 +815,8 @@ fn a_cut_layer_of_a_wire_layer_s_name_takes_its_place() {
                 span: Span::Axis {
                     axis: Axis::X,
                     at: 0.0,
-                    low: 0.0,
-                    high: 10.0,
+                    low: 0,
+                    high: 10,
                 },
             },
         ],
@@ -950,12 +950,12 @@ fn what_the_floor_left_out_is_tolerated() {
 /// measure.py's `Units`).
 #[test]
 fn the_units_of_cross_sections_and_cuts() {
-    let section = |high: f64| Section {
+    let section = |high: i64| Section {
         layer: "m1".to_string(),
         span: Span::Axis {
             axis: Axis::X,
             at: 0.0,
-            low: 0.0,
+            low: 0,
             high,
         },
     };
@@ -968,7 +968,7 @@ fn the_units_of_cross_sections_and_cuts() {
         shapes: (0..cuts).collect(),
     };
     let network = Network {
-        sections: vec![section(400.0), section(200.0)],
+        sections: vec![section(400), section(200)],
         cuts: vec![cut(1), cut(4)],
         ..Default::default()
     };
@@ -2313,7 +2313,7 @@ fn a_loop_splits_its_current_by_its_paths_widths() {
     let (_, sections) = flowing(&network, Resistances::Typical, &[(region, MA)], &exit);
     // Each path's current, in mA, by its cross-section's span, the last
     // of those across it near the middle, as the Python's dict kept it.
-    let mut middle: Vec<((f64, f64), f64)> = Vec::new();
+    let mut middle: Vec<((i64, i64), f64)> = Vec::new();
     for (s, f) in per_um(&network, &sections, "m1") {
         if let Span::Axis {
             axis: Axis::X,
@@ -2324,16 +2324,16 @@ fn a_loop_splits_its_current_by_its_paths_widths() {
             && 11800.0 < at
             && at < 12200.0
         {
-            let (span, carried) = ((low, high), f * (high - low) / 1000.0);
+            let (span, carried) = ((low, high), f * ((high - low) as f64) / 1000.0);
             match middle.iter_mut().find(|(at, _)| *at == span) {
                 Some((_, value)) => *value = carried,
                 None => middle.push((span, carried)),
             }
         }
     }
-    middle.sort_by(|a, b| a.0.0.total_cmp(&b.0.0));
-    let spans: Vec<(f64, f64)> = middle.iter().map(|m| m.0).collect();
-    assert_eq!(spans, [(0.0, 800.0), (1600.0, 1900.0)]);
+    middle.sort_by_key(|m| m.0.0);
+    let spans: Vec<(i64, i64)> = middle.iter().map(|m| m.0).collect();
+    assert_eq!(spans, [(0, 800), (1600, 1900)]);
     let (wide, narrow) = (middle[0].1, middle[1].1);
     assert!((narrow - 0.3 / 1.1).abs() <= 0.01, "{narrow}");
     assert!(almost(wide + narrow, 1.0, 7), "{}", wide + narrow);
@@ -2538,8 +2538,8 @@ fn crossed_at(mut network: Network, faces: &[i64]) -> Network {
             span: Span::Axis {
                 axis: Axis::X,
                 at: 0.0,
-                low: 0.0,
-                high: 1000.0,
+                low: 0,
+                high: 1000,
             },
         })
         .collect();
@@ -3834,49 +3834,60 @@ fn bidirectional_non_subadditive_diagonal_is_not_pruned() {
     );
 }
 
-/// At coordinates >= 2^53 nm where `f64` rounds
-/// grid lines apart, certificate widths must use the reported `Span::Axis`
-/// widths rather than exact integer widths so a narrower diagonal is never
-/// pruned by an orthogonal span whose reported width rounded up.
+/// At coordinates >= 2^53 nm where `f64` rounds world endpoints apart,
+/// `Span::Axis` retains exact integer endpoints so the 7 nm left arm preserves
+/// its exact physical width and current density (`~0.7286 mA/um > 0.67`),
+/// matching the untranslated origin-centered staircase and exposing the
+/// over-limit violation without rounding inflation.
 #[test]
-fn high_coordinate_certificate_uses_reported_span_widths() {
-    let y_base: i64 = 1i64 << 53;
-    // At y_base = 2^53, `(y_base + 7) as f64 == y_base + 8` and
-    // `(y_base + 3) as f64 == y_base + 4`. Left arm has exact height 7 nm
-    // (<= sqrt(52) = 7.2111 nm), while its reported Span::Axis height rounds up
-    // to 8 nm (> sqrt(52) nm). Diagonal (100, y_base + 7) -> (106, y_base + 3)
-    // has length sqrt(52) nm. At 5.1 uA, the 8 nm orthogonal span reads
-    // 0.6375 mA/um (< 0.67) while the diagonal reads 0.7072 mA/um (> 0.67).
-    let mut s = Sketch::default();
-    let r_in = s.diffusion("a", centered(-500, y_base, 360, 360));
-    s.add("m1", rect(-1000, y_base - 500, 0, y_base + 500), "a");
-    s.add("m1", rect(0, y_base, 106, y_base + 7), "a");
-    s.add("m1", rect(100, y_base + 3, 200, y_base + 11), "a");
-    s.add("m1", rect(200, y_base - 500, 1200, y_base + 500), "a");
-    s.pin("a", "m1", rect(600, y_base - 500, 1200, y_base + 500));
+fn high_coordinate_axis_span_preserves_exact_width_and_verdict() {
+    let build = |y_base: i64| -> ElectromigrationReport {
+        let mut s = Sketch::default();
+        let r_in = s.diffusion("a", centered(-500, y_base, 360, 360));
+        s.add("m1", rect(-1000, y_base - 500, 0, y_base + 500), "a");
+        s.add("m1", rect(0, y_base, 106, y_base + 7), "a");
+        s.add("m1", rect(100, y_base + 3, 200, y_base + 11), "a");
+        s.add("m1", rect(200, y_base - 500, 1200, y_base + 500), "a");
+        s.pin("a", "m1", rect(600, y_base - 500, 1200, y_base + 500));
 
-    let (report, problems) = report_of(
-        "high_y_staircase",
-        &s,
-        &[held_at("on", TT, &[(r_in, 5.1e-6)])],
-        1.0,
-    );
-    assert!(problems.is_empty(), "{problems:?}");
-    let m1 = layer_of(&report, "a", "m1");
-    let diag_um = 52.0_f64.sqrt() / 1000.0;
+        let (report, problems) = report_of(
+            "high_y_staircase",
+            &s,
+            &[held_at("on", TT, &[(r_in, 5.1e-6)])],
+            1.0,
+        );
+        assert!(problems.is_empty(), "{problems:?}");
+        report
+    };
+    let base_report = build(0);
+    let high_report = build(1i64 << 53);
+    let m1_base = layer_of(&base_report, "a", "m1");
+    let m1_high = layer_of(&high_report, "a", "m1");
     assert!(
-        (m1.worst.width_um - diag_um).abs() < 1e-9,
-        "expected diagonal width {diag_um}, got {:?}",
-        m1.worst
+        (m1_high.worst.width_um - 0.007).abs() < 1e-12,
+        "expected exact 7 nm arm width, got {:?}",
+        m1_high.worst
     );
     assert!(
-        (m1.worst.value_ma - 5.1e-3 / diag_um).abs() < 1e-4,
-        "expected ~0.7072 mA/um on diagonal, got {:?}",
-        m1.worst
+        (m1_high.worst.width_um - m1_base.worst.width_um).abs() < 1e-12,
+        "translated width drifted: base={:?} high={:?}",
+        m1_base.worst,
+        m1_high.worst
     );
     assert!(
-        !m1.over.is_empty(),
-        "diagonal violation (0.7072 > 0.67 mA/um) must be reported"
+        (m1_high.worst.value_ma - m1_base.worst.value_ma).abs() < 1e-9,
+        "translated density drifted: base={:?} high={:?}",
+        m1_base.worst,
+        m1_high.worst
+    );
+    assert!(
+        (m1_high.worst.value_ma - 5.1e-3 / 0.007).abs() < 1e-4,
+        "expected ~0.7286 mA/um on 7 nm arm, got {:?}",
+        m1_high.worst
+    );
+    assert!(
+        !m1_high.over.is_empty(),
+        "7 nm arm violation (0.7286 > 0.67 mA/um) must be reported"
     );
 }
 

@@ -240,7 +240,7 @@ fn close_opposite_side_stubs_coboundary_captures_exact_current() {
                 at,
                 low,
                 high,
-            } => (4_500.0..=5_000.0).contains(&at) && low <= 0.0 && high >= 10_000.0,
+            } => (4_500.0..=5_000.0).contains(&at) && low <= 0 && high >= 10_000,
             _ => false,
         })
         .collect();
@@ -283,8 +283,7 @@ fn ring_arm_t_junction_compact_cut_and_pin_merged_chords() {
                     low,
                     high,
                 } if (at - 6.0).abs() < 1e-9
-                    && (((low - 0.0).abs() < 1e-9 && (high - 4.0).abs() < 1e-9)
-                        || ((low - 8.0).abs() < 1e-9 && (high - 12.0).abs() < 1e-9))
+                    && ((low == 0 && high == 4) || (low == 8 && high == 12))
             )
         })
         .collect();
@@ -324,12 +323,7 @@ fn ring_arm_t_junction_compact_cut_and_pin_merged_chords() {
                 at,
                 low,
                 high,
-            } if (0.0..=3.0).contains(&at)
-                && (low - 0.0).abs() < 1e-9
-                && (high - 2.0).abs() < 1e-9 =>
-            {
-                Some(c.abs())
-            }
+            } if (0.0..=3.0).contains(&at) && low == 0 && high == 2 => Some(c.abs()),
             _ => None,
         })
         .collect();
@@ -1007,8 +1001,8 @@ fn span_key(layer: &str, s: Span) -> (String, u8, i64, i64, i64, i64) {
             layer.to_string(),
             if axis == Axis::X { 0 } else { 1 },
             (at * 1024.0).round() as i64,
-            (low * 1024.0).round() as i64,
-            (high * 1024.0).round() as i64,
+            low,
+            high,
             0,
         ),
         Span::Diagonal { x0, y0, x1, y1 } => (layer.to_string(), 2, x0, y0, x1, y1),
@@ -1456,8 +1450,33 @@ fn rotation_and_reflection_raw_readout_and_ordered_replay_invariance() {
             for &(n, j) in &worsts {
                 keyed[n] = sec_store.key[j];
             }
+            let ref_tied = |a: f64, b: f64, zero: f64| -> bool {
+                if !(a.is_finite() && b.is_finite()) {
+                    a == b
+                } else {
+                    (a - b).abs() <= TIES * a.abs().max(b.abs())
+                        || (a.abs() <= zero && b.abs() <= zero)
+                }
+            };
+            let independent_ordered = |ks: &[usize], value: &[f64], zero: f64| -> Vec<usize> {
+                let mut rem: Vec<usize> = ks.to_vec();
+                rem.sort_unstable();
+                let mut sorted = Vec::with_capacity(rem.len());
+                while !rem.is_empty() {
+                    let max_v = rem
+                        .iter()
+                        .map(|&k| value[k])
+                        .fold(f64::NEG_INFINITY, f64::max);
+                    let pos = rem
+                        .iter()
+                        .position(|&k| ref_tied(value[k], max_v, zero))
+                        .expect("maximum element is tied with itself");
+                    sorted.push(rem.remove(pos));
+                }
+                sorted
+            };
             let places: Vec<usize> = worsts.iter().map(|&(n, _)| n).collect();
-            let over: Vec<ReplayedWire> = crate::measuring::ordered(&places, &keyed, 0.0)
+            let over: Vec<ReplayedWire> = independent_ordered(&places, &keyed, 0.0)
                 .into_iter()
                 .map(|n| make_sec(n, worsts[place[&n]].1, sec_zero))
                 .collect();
@@ -1491,7 +1510,32 @@ fn rotation_and_reflection_raw_readout_and_ordered_replay_invariance() {
                 .copied()
                 .filter(|&k| cut_store.limit[k] > 0.0 && cut_store.key[k] > 1.0)
                 .collect();
-            let over: Vec<ReplayedWire> = crate::measuring::ordered(&over_ks, &cut_store.key, 0.0)
+            let ref_tied_cut = |a: f64, b: f64, zero: f64| -> bool {
+                if !(a.is_finite() && b.is_finite()) {
+                    a == b
+                } else {
+                    (a - b).abs() <= TIES * a.abs().max(b.abs())
+                        || (a.abs() <= zero && b.abs() <= zero)
+                }
+            };
+            let independent_ordered_cuts = |ks: &[usize], value: &[f64], zero: f64| -> Vec<usize> {
+                let mut rem: Vec<usize> = ks.to_vec();
+                rem.sort_unstable();
+                let mut sorted = Vec::with_capacity(rem.len());
+                while !rem.is_empty() {
+                    let max_v = rem
+                        .iter()
+                        .map(|&k| value[k])
+                        .fold(f64::NEG_INFINITY, f64::max);
+                    let pos = rem
+                        .iter()
+                        .position(|&k| ref_tied_cut(value[k], max_v, zero))
+                        .expect("maximum element is tied with itself");
+                    sorted.push(rem.remove(pos));
+                }
+                sorted
+            };
+            let over: Vec<ReplayedWire> = independent_ordered_cuts(&over_ks, &cut_store.key, 0.0)
                 .into_iter()
                 .map(|k| make_cut(k, k, cut_zero))
                 .collect();
@@ -2572,15 +2616,14 @@ fn ortho_split_pruner_preserves_rising_horizontal_sign_and_rejects_leaking_strad
     );
 }
 
-/// Past `2^53 nm`, rounded world `Span::Axis::length()` can exceed exact local
-/// integer width (`(T+6) - round(T+1) = 6 > 5`). `OrthoSplitPruner` must sum
-/// reported world chord widths rather than local integer widths so it prunes
-/// the diagonal at `T = 0` (`5 + 1 + 1 = 7 <= sqrt(61)`) while retaining it
-/// at `T = 2^53` (`6 + 1 + 1 = 8 > sqrt(61)`).
+/// Past `2^53 nm`, `Span::Axis` preserves exact integer endpoints (`[T+1, T+6]`
+/// keeps width `5 nm`, not `6 nm`), so `OrthoSplitPruner` sums exact widths
+/// matching `Span::Axis::length()` and prunes identically at `T = 0` and
+/// `T = 2^53` (`5 + 1 + 1 = 7 <= sqrt(61)`).
 #[test]
-fn ortho_split_pruner_uses_reported_world_width_past_2_to_53() {
+fn ortho_split_pruner_preserves_exact_axis_width_past_2_to_53() {
     let rules = unit_rules(1);
-    let build_has_diag = |t: i64, mode: LayerSections| -> bool {
+    let build_info = |t: i64, mode: LayerSections| -> (bool, Vec<f64>) {
         let cell = Cell {
             shapes: vec![
                 shape("m1", rect(0, t + 1, 10, t + 6), "a"),
@@ -2639,23 +2682,41 @@ fn ortho_split_pruner_uses_reported_world_width_past_2_to_53() {
             x1: 8,
             y1: t + 6,
         };
-        nets[0].sections.iter().any(|s| s.span == target)
+        let has_diag = nets[0].sections.iter().any(|s| s.span == target);
+        let x_widths: Vec<f64> = nets[0]
+            .sections
+            .iter()
+            .filter_map(|s| match s.span {
+                Span::Axis { axis: Axis::X, .. } => Some(s.length()),
+                _ => None,
+            })
+            .collect();
+        (has_diag, x_widths)
     };
+    let (has_0_keep, w_0) = build_info(0, LayerSections::KeepAllDiagonals);
+    let (has_0_prune, _) = build_info(0, LayerSections::CurrentDensity(1.0));
+    let (has_hi_keep, w_hi) = build_info(1i64 << 53, LayerSections::KeepAllDiagonals);
+    let (has_hi_prune, _) = build_info(1i64 << 53, LayerSections::CurrentDensity(1.0));
     assert!(
-        build_has_diag(0, LayerSections::KeepAllDiagonals),
+        has_0_keep,
         "at T=0, diagonal (2,1)->(8,6) must exist before pruning"
     );
     assert!(
-        !build_has_diag(0, LayerSections::CurrentDensity(1.0)),
-        "at T=0, exact and reported split widths both equal 5+1+1=7 <= sqrt(61) so diagonal prunes"
+        !has_0_prune,
+        "at T=0, split width 5+1+1=7 <= sqrt(61) prunes diagonal"
+    );
+    assert!(has_hi_keep, "at T=2^53, diagonal must exist before pruning");
+    assert!(
+        !has_hi_prune,
+        "at T=2^53, exact integer Span::Axis keeps 5+1+1=7 <= sqrt(61) so pruning is translation-invariant"
+    );
+    assert_eq!(
+        w_0, w_hi,
+        "Span::Axis lengths must be translation-invariant past 2^53"
     );
     assert!(
-        build_has_diag(1i64 << 53, LayerSections::KeepAllDiagonals),
-        "at T=2^53, diagonal must exist before pruning"
-    );
-    assert!(
-        build_has_diag(1i64 << 53, LayerSections::CurrentDensity(1.0)),
-        "at T=2^53, reported split widths equal 6+1+1=8 > sqrt(61) so diagonal must be retained"
+        w_hi.contains(&5.0),
+        "vertical bus chord must report exact 5.0 nm width"
     );
 }
 
@@ -3648,5 +3709,602 @@ fn ortho_split_pruner_caps_merged_root_member_scans() {
     assert_eq!(
         d_orig, d_flip,
         "reflection must retain identical diagonal count above the member cap"
+    );
+}
+
+/// The no-size-refinement path (`h_fine = +∞` and `h_fine = -1.0`) must enforce
+/// `most` (`max_cells`) before materializing a quadratic crossing-strip grid.
+#[test]
+fn no_size_crossing_strips_refuses_before_quadratic_allocation() {
+    let square = [rect(0, 0, 10_000, 10_000)];
+    let mut faces = Vec::with_capacity(4_000);
+    for i in 0..2_000i64 {
+        let lo = 4 * i + 1;
+        faces.push(rect(lo, 0, lo + 1, 10_000));
+        faces.push(rect(0, lo, 10_000, lo + 1));
+    }
+    for h_fine in [f64::INFINITY, -1.0] {
+        let mut diag_budget = DiagonalBudget::default();
+        let err = match crate::mesh::meshed_raw_detailed(
+            &square,
+            h_fine,
+            3.0,
+            &[],
+            &faces,
+            &[],
+            50_000,
+            LayerSections::None,
+            QUADTREE_COARSE_LOG2,
+            None,
+            &mut diag_budget,
+        ) {
+            Ok(_) => {
+                panic!("expected cell-limit refusal on 2000x2000 crossing strips (h={h_fine})")
+            }
+            Err(e) => e,
+        };
+        assert!(
+            matches!(
+                err,
+                crate::mesh::MeshError::Memory(crate::mesh::MeshMemoryError::Cells {
+                    most: 50_000,
+                    counted,
+                    ..
+                }) if counted > 50_000.0
+            ),
+            "expected MeshMemoryError::Cells past 50_000 for h_fine={h_fine}"
+        );
+    }
+}
+
+/// Ordinary leaf clipping on nested source faces `[i, 4N - i] × [0, 1]` must
+/// stay near-linear rather than enumerating all `N` faces per leaf, clip work
+/// must respect its explicit budget, and source attachment must refuse once
+/// face-cell contacts exceed its budget.
+#[test]
+fn nested_faces_clip_in_near_linear_work_and_attachment_respects_contact_budget() {
+    let measure_clip_work = |n: i64| -> (usize, usize) {
+        let wire = [rect(0, 0, 4 * n, 1)];
+        let faces: Vec<Rect> = (0..n).map(|i| rect(i, 0, 4 * n - i, 1)).collect();
+        let mut diag_budget = DiagonalBudget::default();
+        let union = build_piece_union(&wire, &mut diag_budget).expect("union");
+        let features = build_piece_features(&union, &[], &faces, &[], 1.0, QUADTREE_COARSE_LOG2, 1);
+        let qt = build_quadtree(
+            &union,
+            &features,
+            1.0,
+            3.0,
+            MOST_CELLS,
+            QUADTREE_COARSE_LOG2,
+            None,
+        )
+        .ok()
+        .expect("qt");
+        let start = super::MOST_QUADTREE_NODES;
+        let mut work_left = start;
+        let clipped = crate::mesh::clip::clip_and_build_mesh_with_work(
+            &qt,
+            &features,
+            MOST_CELLS,
+            &mut work_left,
+        )
+        .ok()
+        .expect("clip");
+        let used = start - work_left;
+        // Tight clip-work budget strictly below `used` must refuse cleanly.
+        let mut tight = used / 2;
+        let refused = crate::mesh::clip::clip_and_build_mesh_with_work(
+            &qt, &features, MOST_CELLS, &mut tight,
+        );
+        assert!(
+            matches!(
+                refused,
+                Err(crate::mesh::MeshError::Memory(
+                    crate::mesh::MeshMemoryError::QuadtreeNodes { .. }
+                ))
+            ),
+            "tight clip work budget must refuse cleanly"
+        );
+        (clipped.mesh.cells.len(), used)
+    };
+    let (cells_512, work_512) = measure_clip_work(512);
+    let (cells_1024, work_1024) = measure_clip_work(1_024);
+    assert_eq!(cells_1024, 2 * cells_512);
+    assert!(cells_512 >= 2_048);
+    let ratio = work_1024 as f64 / work_512.max(1) as f64;
+    assert!(
+        ratio < 2.5,
+        "doubling nested faces must keep leaf clipping near-linear: w512={work_512}, w1024={work_1024}, ratio={ratio:.2}"
+    );
+
+    // Source attachment on `[0, 4N] × [0, 1]` with `N` distinct nested faces
+    // produces Θ(N²) contacts and must refuse under a bounded contact limit.
+    let n = 200i64;
+    let cell = Cell {
+        shapes: vec![shape("m1", rect(0, 0, 4 * n, 1), "a")],
+        pins: vec![Pin {
+            net: "a".into(),
+            layer: "m1".into(),
+            rect: rect(0, 0, 1, 1),
+        }],
+        faces: (0..n)
+            .map(|i| Face {
+                key: i + 1,
+                plate: 0,
+                layer: "m1".into(),
+                rect: rect(i, 0, 4 * n - i, 1),
+            })
+            .collect(),
+    };
+    let rules = unit_rules(1);
+    let err = crate::networks_with_face_contact_limit(&cell, &rules, 1.0, 3.0, 5_000)
+        .expect_err("source attachment must refuse past contact limit");
+    assert!(
+        matches!(&err, Raised::Memory(msg) if msg.contains("source attachment")),
+        "expected source attachment memory refusal, got {err:?}"
+    );
+    let ok = crate::networks_with_face_contact_limit(&cell, &rules, 1.0, 3.0, 500_000)
+        .expect("ample contact limit must succeed");
+    assert_eq!(ok[0].contacts.len(), n as usize);
+}
+
+/// Reflected and rotated port queries over abutting horizontal strips of widths
+/// 10, 11, and 12 (and equal-spread multi-strip sets) must consume the exact
+/// same step budget and accept/refuse identically across `D_4`.
+#[test]
+fn reflected_and_rotated_strip_port_queries_consume_identical_budget() {
+    use crate::mesh::coords::ExactCoord;
+    use crate::mesh::strip_bvh::StripBvh;
+
+    let run_x = |strips: &[Rect],
+                 x_at: i128,
+                 y_lo: i128,
+                 y_hi: i128,
+                 cap: usize|
+     -> Result<usize, Raised> {
+        let bvh = StripBvh::build(strips, (0, 0), true);
+        let mut left = cap;
+        let _ = bvh.interior_chords_in_range_x_exact_budgeted(
+            ExactCoord::from_int(x_at),
+            y_lo,
+            y_hi,
+            &mut |n| {
+                if n > left {
+                    left = 0;
+                    Err(Raised::Memory("budget".into()))
+                } else {
+                    left -= n;
+                    Ok(())
+                }
+            },
+        )?;
+        Ok(cap - left)
+    };
+    let run_y = |strips: &[Rect],
+                 y_at: i128,
+                 x_lo: i128,
+                 x_hi: i128,
+                 cap: usize|
+     -> Result<usize, Raised> {
+        let bvh = StripBvh::build(strips, (0, 0), false);
+        let mut left = cap;
+        let _ = bvh.interior_chords_in_range_y_exact_budgeted(
+            ExactCoord::from_int(y_at),
+            x_lo,
+            x_hi,
+            &mut |n| {
+                if n > left {
+                    left = 0;
+                    Err(Raised::Memory("budget".into()))
+                } else {
+                    left -= n;
+                    Ok(())
+                }
+            },
+        )?;
+        Ok(cap - left)
+    };
+
+    let orig = [rect(0, 0, 10, 10), rect(0, 10, 11, 20), rect(0, 20, 12, 30)];
+    let flip_y = [rect(0, 0, 12, 10), rect(0, 10, 11, 20), rect(0, 20, 10, 30)];
+    let flip_x = [rect(2, 0, 12, 10), rect(1, 10, 12, 20), rect(0, 20, 12, 30)];
+    let rot90 = [rect(0, 0, 10, 10), rect(10, 0, 20, 11), rect(20, 0, 30, 12)];
+
+    let s_orig = run_x(&orig, 1, 0, 9, 1_000).expect("orig");
+    let s_fy = run_x(&flip_y, 1, 21, 30, 1_000).expect("flip_y");
+    let s_fx = run_x(&flip_x, 11, 0, 9, 1_000).expect("flip_x");
+    let s_rot = run_y(&rot90, 1, 0, 9, 1_000).expect("rot90");
+    assert_eq!(
+        s_orig, s_fy,
+        "Y-reflection must consume identical port query steps"
+    );
+    assert_eq!(
+        s_orig, s_fx,
+        "X-reflection must consume identical port query steps"
+    );
+    assert_eq!(
+        s_orig, s_rot,
+        "90-degree rotation must consume identical port query steps"
+    );
+
+    // Exact boundary: `s_orig` accepts all 4 orientations; `s_orig - 1` refuses all 4.
+    assert!(run_x(&orig, 1, 0, 9, s_orig).is_ok());
+    assert!(run_x(&flip_y, 1, 21, 30, s_orig).is_ok());
+    assert!(run_x(&flip_x, 11, 0, 9, s_orig).is_ok());
+    assert!(run_y(&rot90, 1, 0, 9, s_orig).is_ok());
+    assert!(run_x(&orig, 1, 0, 9, s_orig - 1).is_err());
+    assert!(run_x(&flip_y, 1, 21, 30, s_orig - 1).is_err());
+    assert!(run_x(&flip_x, 11, 0, 9, s_orig - 1).is_err());
+    assert!(run_y(&rot90, 1, 0, 9, s_orig - 1).is_err());
+
+    // Equal centroid spread (`sx == sy > 0`) under 90-degree rotation & reflection.
+    let diag_orig = [
+        rect(0, 0, 10, 10),
+        rect(10, 10, 20, 20),
+        rect(20, 20, 30, 30),
+        rect(0, 20, 10, 30),
+        rect(20, 0, 30, 10),
+    ];
+    let diag_rot: Vec<Rect> = diag_orig
+        .iter()
+        .map(|r| rect(r.y0, 30 - r.x1, r.y1, 30 - r.x0))
+        .collect();
+    let d_orig = run_x(&diag_orig, 5, 0, 9, 1_000).expect("diag orig");
+    let d_rot = run_y(&diag_rot, 25, 0, 9, 1_000).expect("diag rot");
+    assert_eq!(
+        d_orig, d_rot,
+        "equal-spread sx==sy tree must be 90-degree rotation invariant"
+    );
+}
+
+/// On a `[0, 2^52] × [0, 2]` bar split at `x = 1` and `x = 2` (where piece-wide
+/// `at_tol = 4 nm` exceeds the 1 nm cell width), the zero-flux Neumann stencil
+/// at exterior boundary `x = 0` (and its X-reflection `x = 2^52`) must sample
+/// strictly the boundary-incident cell, and never bleed across empty space.
+#[test]
+fn poly_boundary_stencil_selects_incident_cell_under_reflection_on_long_bar() {
+    let w: i64 = 1i64 << 52;
+    let bar = [rect(0, 0, w, 2)];
+
+    let sample_exterior = |faces: &[Rect], at_local: f64, expect_box: [f64; 4]| {
+        let mut diag_budget = DiagonalBudget::default();
+        let raw = meshed_raw_for_test(
+            &bar,
+            f64::INFINITY,
+            f64::INFINITY,
+            &[],
+            faces,
+            &[],
+            MOST_CELLS,
+            LayerSections::KeepAllDiagonals,
+            &mut diag_budget,
+        )
+        .expect("long bar mesh");
+        assert_eq!(raw.mesh.cells.len(), 3, "expected 3 split cells");
+        let graph = RootGraph::build(
+            &raw.mesh,
+            0,
+            &mut |n| n,
+            &std::collections::HashSet::new(),
+            &HashMap::new(),
+            &std::collections::HashSet::new(),
+        );
+        let mut acc = BTreeMap::new();
+        let covered = crate::mesh::ortho::sample_line_weights(
+            &raw.mesh,
+            &raw.face_geom,
+            &graph,
+            Axis::X,
+            at_local,
+            0.0,
+            2.0,
+            &mut acc,
+            &mut |_| Ok(()),
+        )
+        .expect("sample");
+        let weights = crate::mesh::ortho::normalize_weight_map(acc, covered);
+        assert_eq!(
+            weights.len(),
+            1,
+            "exterior Neumann stencil must sample exactly one incident cell: {weights:?}"
+        );
+        let (cell_id, weight) = weights[0];
+        assert!((weight - 1.0).abs() < 1e-12);
+        assert_eq!(
+            raw.mesh.cells[cell_id as usize], expect_box,
+            "sampled non-incident cell instead of {expect_box:?}"
+        );
+    };
+
+    // Original: cells `[0, 1]`, `[1, 2]`, `[2, 2^52]`; exterior sample at `x = 0`.
+    sample_exterior(
+        &[rect(0, 0, 1, 2), rect(1, 0, 2, 2)],
+        0.0,
+        [0.0, 0.0, 1.0, 2.0],
+    );
+    // Reflected in X: cells `[0, 2^52 - 2]`, `[2^52 - 2, 2^52 - 1]`, `[2^52 - 1, 2^52]`;
+    // exterior sample at `x = 2^52`.
+    sample_exterior(
+        &[rect(w - 2, 0, w - 1, 2), rect(w - 1, 0, w, 2)],
+        w as f64,
+        [(w - 1) as f64, 0.0, w as f64, 2.0],
+    );
+
+    // U-shaped bar `[0, 1] × [0, 2] ∪ [2, 2^52] × [0, 2]` joined at `y ∈ [2, 4]`:
+    // empty space `[1, 2] × [0, 2]` is narrower than `at_tol = 4 nm`. Sampling
+    // the exterior boundary `x = 2` over `y ∈ [0, 2]` must still sample only `[2, 3]`
+    // with zero interpolation across empty space from `[0, 1]`.
+    let u_shapes = [rect(0, 0, 1, 2), rect(2, 0, w, 2), rect(0, 2, w, 4)];
+    let u_faces = [rect(2, 0, 3, 2)];
+    let mut diag_budget_u = DiagonalBudget::default();
+    let raw_u = meshed_raw_for_test(
+        &u_shapes,
+        f64::INFINITY,
+        f64::INFINITY,
+        &[],
+        &u_faces,
+        &[],
+        MOST_CELLS,
+        LayerSections::KeepAllDiagonals,
+        &mut diag_budget_u,
+    )
+    .expect("U bar mesh");
+    let graph_u = RootGraph::build(
+        &raw_u.mesh,
+        0,
+        &mut |n| n,
+        &std::collections::HashSet::new(),
+        &HashMap::new(),
+        &std::collections::HashSet::new(),
+    );
+    let mut acc_u = BTreeMap::new();
+    let cov_u = crate::mesh::ortho::sample_line_weights(
+        &raw_u.mesh,
+        &raw_u.face_geom,
+        &graph_u,
+        Axis::X,
+        2.0,
+        0.0,
+        2.0,
+        &mut acc_u,
+        &mut |_| Ok(()),
+    )
+    .expect("sample U");
+    let w_u = crate::mesh::ortho::normalize_weight_map(acc_u, cov_u);
+    assert_eq!(
+        w_u.len(),
+        1,
+        "must not interpolate across empty gap: {w_u:?}"
+    );
+    let sampled_box = raw_u.mesh.cells[w_u[0].0 as usize];
+    assert_eq!(sampled_box, [2.0, 0.0, 3.0, 2.0]);
+}
+
+/// `OrthoSplitPruner` must range-filter strip queries to each diagonal's window
+/// rather than scanning and caching entire comb lines outside the diagonal box.
+#[test]
+fn ortho_split_pruner_ignores_distant_comb_fingers_and_caps_probe_visits() {
+    let measure_pruner_steps = |distant_fingers: i64| -> (bool, usize) {
+        // Horizontal bus `[0, 60] × [10, 20]` (10 nm high) with opposite 2 nm
+        // stubs at `x ∈ [10, 12]` and `x ∈ [50, 52]`: diagonal `(10, 10) -> (52, 20)`
+        // has length `sqrt(1864) ≈ 43.17 nm` while a vertical split at `x = 30`
+        // plus both stubs costs `10 + 2 + 2 = 14 nm`. Add `distant_fingers` comb
+        // teeth at `y >= 1000` crossed by the same vertical split lines.
+        let mut rects = vec![
+            rect(0, 10, 60, 20),
+            rect(10, 0, 12, 10),
+            rect(50, 20, 52, 30),
+            rect(0, 10, 5, 1_000 + 20 * distant_fingers),
+        ];
+        for k in 0..distant_fingers {
+            let y0 = 1_000 + 20 * k;
+            rects.push(rect(0, y0, 60, y0 + 10));
+        }
+        let mut diag_budget = DiagonalBudget::default();
+        let raw = meshed_raw_for_test(
+            &rects,
+            f64::INFINITY,
+            f64::INFINITY,
+            &[],
+            &[rect(28, 10, 32, 20)],
+            &[],
+            MOST_CELLS,
+            LayerSections::CurrentDensity(1.0),
+            &mut diag_budget,
+        )
+        .expect("comb mesh");
+        let graph = RootGraph::build(
+            &raw.mesh,
+            0,
+            &mut |n| n,
+            &std::collections::HashSet::new(),
+            &HashMap::new(),
+            &std::collections::HashSet::new(),
+        );
+        let mut ortho_budget = OrthoBudget::default();
+        let extracted = crate::mesh::ortho::extract_ortho_sections(
+            &raw.mesh,
+            &raw.face_geom,
+            &raw.x_line_faces,
+            &raw.y_line_faces,
+            &graph,
+            &[],
+            &raw.features,
+            &raw.odd_pin_x_flanks,
+            &raw.odd_pin_y_flanks,
+            raw.diagonals.len(),
+            None,
+            &mut ortho_budget,
+        )
+        .expect("extract ortho");
+        let diag = raw
+            .diagonals
+            .iter()
+            .copied()
+            .find(|d| d.x0 == 10 && d.x1 == 52 && d.y0 == 10 && d.y1 == 20)
+            .expect("local bus-stub diagonal");
+        let mut pruner = crate::mesh::ortho_split::OrthoSplitPruner::build(
+            &raw.mesh,
+            &raw.features,
+            &graph,
+            &[],
+            &extracted.full_clean_x,
+            &extracted.full_clean_y,
+            raw.diagonals.len(),
+        )
+        .expect("split pruner");
+        let b_rect = rect(diag.x0, diag.y0.min(diag.y1), diag.x1, diag.y0.max(diag.y1));
+        let span = Span::Diagonal {
+            x0: diag.x0,
+            y0: diag.y0,
+            x1: diag.x1,
+            y1: diag.y1,
+        };
+        let line = crate::mesh::coords::LocalDiagLine::new(
+            &raw.mesh.space,
+            diag.x0,
+            diag.y0,
+            diag.x1,
+            diag.y1,
+            diag.rising,
+        );
+        let pruned = pruner.prunes(&diag, &b_rect, &line, span.length(), 1.0);
+        (pruned, pruner.total_probe_steps())
+    };
+    let (pruned_100, steps_100) = measure_pruner_steps(100);
+    let (pruned_800, steps_800) = measure_pruner_steps(800);
+    assert!(
+        pruned_100 && pruned_800,
+        "local diagonal must prune cleanly"
+    );
+    let ratio = steps_800 as f64 / steps_100.max(1) as f64;
+    assert!(
+        ratio < 2.0,
+        "8x more distant comb fingers must scale sublinearly in probe steps: s100={steps_100}, s800={steps_800}, ratio={ratio:.2}"
+    );
+}
+
+/// A 5 nm chord over `[1, 6]` translated transversely by `2^53 nm` must keep
+/// its exact `5 nm` width in `Span::Axis::length()` and `Units::of`, so its
+/// EM ratio (`~1.10 > 1.0`) and over-limit verdict remain translation-invariant.
+#[test]
+fn translated_axis_span_preserves_em_density_and_verdict_past_2_to_53() {
+    let tech = gf180_tech();
+    let run_at = |t: i64| -> electromigration_report_rust_proto::ledare::LayerCurrent {
+        let cell = Cell {
+            shapes: vec![shape("m1", rect(0, t + 1, 30, t + 6), "a")],
+            pins: vec![Pin {
+                net: "a".into(),
+                layer: "m1".into(),
+                rect: rect(14, t + 1, 30, t + 6),
+            }],
+            faces: vec![Face {
+                key: 1,
+                plate: 0,
+                layer: "m1".into(),
+                rect: rect(0, t + 1, 2, t + 6),
+            }],
+        };
+        // GF180MCU `m1` DC limit at 125 C is 0.67 mA/um; at 5 nm (0.005 um),
+        // 3.685 uA gives 0.737 mA/um (ratio 1.10 > 1.0), whereas a rounded
+        // 6 nm width would drop to 0.614 mA/um (ratio 0.917 < 1.0) and flip.
+        let rules = rules_of(&tech, &cell);
+        let dc = Entering {
+            state: "on".into(),
+            condition: String::new(),
+            times: None,
+            amperes: vec![(1, vec![3.685e-6])],
+            gross: HashMap::from([(1, vec![3.685e-6])]),
+            left_out: HashMap::new(),
+        };
+        let (nets, problems) = measure_entering(
+            &cell,
+            &[],
+            &rules,
+            &tech,
+            125.0,
+            &[dc],
+            f64::INFINITY,
+            f64::INFINITY,
+        )
+        .expect("measure_entering");
+        assert!(problems.is_empty(), "{problems:?}");
+        nets.iter()
+            .find(|n| n.net == "a")
+            .expect("net a")
+            .layers
+            .iter()
+            .find(|l| l.layer == "m1")
+            .expect("layer m1")
+            .clone()
+    };
+    let base = run_at(0);
+    let shifted = run_at(1i64 << 53);
+    let bw = base.worst.as_option().expect("base worst");
+    let sw = shifted.worst.as_option().expect("shifted worst");
+    assert!(
+        (sw.width_um - 0.005).abs() < 1e-12,
+        "expected exact 5 nm width (0.005 um), got {}",
+        sw.width_um
+    );
+    assert!(
+        (sw.width_um - bw.width_um).abs() < 1e-12,
+        "width drifted under 2^53 translation: base={}, shifted={}",
+        bw.width_um,
+        sw.width_um
+    );
+    assert!(
+        (sw.value_ma - bw.value_ma).abs() <= 1e-9,
+        "density drifted under 2^53 translation: base={}, shifted={}",
+        bw.value_ma,
+        sw.value_ma
+    );
+    assert!(
+        (sw.ratio - bw.ratio).abs() <= 1e-9 && sw.ratio > 1.05,
+        "ratio drifted or flipped under 2^53 translation: base={}, shifted={}",
+        bw.ratio,
+        sw.ratio
+    );
+    assert!(
+        !base.over.is_empty() && !shifted.over.is_empty(),
+        "EM over-limit verdict must not flip under 2^53 translation"
+    );
+}
+
+/// Standalone `Mesh::at` must find every cell whose reported world `f64` box
+/// contains `(x, y)` even when `origin` and cell edges round at `T = 2^53`.
+#[test]
+fn standalone_mesh_at_finds_both_cells_on_reported_edge_past_2_to_53() {
+    let t: i64 = 1i64 << 53;
+    let mesh = meshed(
+        &[rect(t + 1, 0, t + 8, 1)],
+        f64::INFINITY,
+        2.0,
+        &[],
+        MOST_CELLS,
+    )
+    .expect("mesh past 2^53");
+    assert_eq!(mesh.cells.len(), 4);
+    for dx in [0i64, 2, 4, 6, 8] {
+        let qx = (t + dx) as f64;
+        let expected: Vec<usize> = mesh
+            .cells
+            .iter()
+            .enumerate()
+            .filter_map(|(k, &[x0, y0, x1, y1])| {
+                (x0 <= qx && qx <= x1 && y0 <= 0.5 && 0.5 <= y1).then_some(k)
+            })
+            .collect();
+        let got = mesh.at(qx, 0.5);
+        assert_eq!(
+            got, expected,
+            "Mesh::at(T+{dx}, 0.5) missed reported closed-box cell(s): cells={:?}",
+            mesh.cells
+        );
+    }
+    assert_eq!(
+        mesh.at((t + 4) as f64, 0.5).len(),
+        2,
+        "interior reported edge T+4 must return both incident cells"
     );
 }

@@ -15,6 +15,7 @@ use super::clip::FaceGeom;
 use super::coords::{CoordSpace, ExactCoord, LineKey, exact_midpoint_side_of_axis};
 use super::pruning::{MAX_PRUNE_FACES, MAX_PRUNE_INDEX_FACES, MAX_PRUNED_DIAGONALS};
 use super::quadtree::PieceFeatures;
+use super::strip_bvh::sort_step_cost;
 use super::{Axis, Mesh, Run, Span, SpecialNode};
 use crate::Raised;
 
@@ -320,15 +321,6 @@ pub(crate) fn interior_chords_at_budgeted(
             take_steps,
         ),
     }
-}
-
-pub(crate) fn interior_chords_at(
-    at: LineKey,
-    axis: Axis,
-    space: &CoordSpace,
-    features: &PieceFeatures,
-) -> Vec<(i128, i128)> {
-    interior_chords_at_budgeted(at, axis, space, features, &mut |_| Ok(())).expect("unbudgeted")
 }
 
 fn is_root_clean(mesh: &Mesh, graph: &RootGraph, faces: &[(usize, i8)]) -> bool {
@@ -697,6 +689,7 @@ struct SampleCell {
     b: [f64; 4],
     t0: f64,
     t1: f64,
+    gap: f64,
     kind: SampleKind,
 }
 
@@ -709,21 +702,38 @@ fn f64_order_key(v: f64) -> u64 {
     }
 }
 
-fn pop_expired(
-    heap: &mut BinaryHeap<Reverse<(u64, usize)>>,
-    entries: &[SampleCell],
-    ym: f64,
-    take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
-) -> Result<(), Raised> {
+fn pop_expired(heap: &mut BinaryHeap<Reverse<(u64, usize)>>, entries: &[SampleCell], ym: f64) {
     while let Some(&Reverse((_, idx))) = heap.peek() {
         if entries[idx].t1 <= ym {
             heap.pop();
-            take_steps(1)?;
         } else {
             break;
         }
     }
-    Ok(())
+}
+
+fn cells_share_axis_face(
+    mesh: &Mesh,
+    face_geom: &[FaceGeom],
+    graph: &RootGraph,
+    axis: Axis,
+    cl: usize,
+    cr: usize,
+    take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
+) -> Result<bool, Raised> {
+    let fl = graph.cell_faces(cl);
+    let fr = graph.cell_faces(cr);
+    let (scan, other) = if fl.len() <= fr.len() {
+        (fl, cr)
+    } else {
+        (fr, cl)
+    };
+    take_steps(scan.len().max(1))?;
+    Ok(scan.iter().any(|&f| {
+        face_geom[f].axis == axis
+            && ((mesh.a[f] == cl && mesh.b[f] == cr) || (mesh.a[f] == cr && mesh.b[f] == cl))
+            && (mesh.a[f] == other || mesh.b[f] == other)
+    }))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -732,13 +742,12 @@ fn accumulate_sample_interval(
     face_geom: &[FaceGeom],
     graph: &RootGraph,
     strict_cell: Option<(usize, [f64; 4])>,
-    neg_cell: Option<(usize, [f64; 4])>,
-    pos_cell: Option<(usize, [f64; 4])>,
+    neg_cell: Option<(usize, [f64; 4], f64)>,
+    pos_cell: Option<(usize, [f64; 4], f64)>,
     axis: Axis,
     at_local: f64,
     ya: f64,
     yb: f64,
-    at_tol: f64,
     acc: &mut BTreeMap<i64, f64>,
     take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
 ) -> Result<f64, Raised> {
@@ -746,27 +755,36 @@ fn accumulate_sample_interval(
     let dy = yb - ya;
     if let Some((c, b)) = strict_cell {
         sample_inside_cell(
-            mesh, face_geom, graph, c, b, axis, at_local, ya, yb, at_tol, acc, take_steps,
+            mesh, face_geom, graph, c, b, axis, at_local, ya, yb, acc, take_steps,
         )?;
-        Ok(dy)
-    } else if let (Some((cl, bl)), Some((cr, br))) = (neg_cell, pos_cell) {
-        let (wl, wr) = if along_x {
-            (bl[2] - bl[0], br[2] - br[0])
-        } else {
-            (bl[3] - bl[1], br[3] - br[1])
-        };
-        let denom = wl + wr;
-        let rl = graph.root_to_global[graph.cell_root[cl]] as i64;
-        let rr = graph.root_to_global[graph.cell_root[cr]] as i64;
-        if denom > 0.0 {
-            *acc.entry(rl).or_insert(0.0) += dy * (wr / denom);
-            *acc.entry(rr).or_insert(0.0) += dy * (wl / denom);
-        } else {
-            *acc.entry(rl).or_insert(0.0) += 0.5 * dy;
-            *acc.entry(rr).or_insert(0.0) += 0.5 * dy;
+        return Ok(dy);
+    }
+    if let (Some((cl, bl, gl)), Some((cr, br, gr))) = (neg_cell, pos_cell) {
+        if cells_share_axis_face(mesh, face_geom, graph, axis, cl, cr, take_steps)? {
+            let (wl, wr) = if along_x {
+                (bl[2] - bl[0], br[2] - br[0])
+            } else {
+                (bl[3] - bl[1], br[3] - br[1])
+            };
+            let denom = wl + wr;
+            let rl = graph.root_to_global[graph.cell_root[cl]] as i64;
+            let rr = graph.root_to_global[graph.cell_root[cr]] as i64;
+            if denom > 0.0 {
+                *acc.entry(rl).or_insert(0.0) += dy * (wr / denom);
+                *acc.entry(rr).or_insert(0.0) += dy * (wl / denom);
+            } else {
+                *acc.entry(rl).or_insert(0.0) += 0.5 * dy;
+                *acc.entry(rr).or_insert(0.0) += 0.5 * dy;
+            }
+            return Ok(dy);
         }
-        Ok(dy)
-    } else if let Some((c, _)) = neg_cell.or(pos_cell) {
+        // Empty space separates `cl` and `cr`: use only the boundary-incident cell.
+        let c = if gl <= gr { cl } else { cr };
+        let r = graph.root_to_global[graph.cell_root[c]] as i64;
+        *acc.entry(r).or_insert(0.0) += dy;
+        return Ok(dy);
+    }
+    if let Some((c, _, _)) = neg_cell.or(pos_cell) {
         // `at_local` lies on exterior boundary `∂U`: zero-flux Neumann stencil.
         let r = graph.root_to_global[graph.cell_root[c]] as i64;
         *acc.entry(r).or_insert(0.0) += dy;
@@ -817,27 +835,24 @@ fn collect_sample_cells(
         } else {
             (b[1], b[3], b[0], b[2])
         };
-        if !(a0 - at_tol <= at_local && at_local <= a1 + at_tol && t0 < hi_local && lo_local < t1) {
+        if !(t0 < hi_local && lo_local < t1) {
             continue;
         }
-        let kind = if a0 + at_tol < at_local && at_local < a1 - at_tol {
-            SampleKind::Strict
-        } else if (a1 - at_local).abs() <= at_tol && (a0 - at_local).abs() > at_tol {
-            SampleKind::Neg
-        } else if (a0 - at_local).abs() <= at_tol && (a1 - at_local).abs() > at_tol {
-            SampleKind::Pos
-        } else if a0 < at_local && at_local < a1 {
-            SampleKind::Strict
-        } else if a1 <= at_local {
-            SampleKind::Neg
+        let (kind, gap) = if a0 < at_local && at_local < a1 {
+            (SampleKind::Strict, 0.0)
+        } else if a1 <= at_local && at_local - a1 <= at_tol {
+            (SampleKind::Neg, at_local - a1)
+        } else if a0 >= at_local && a0 - at_local <= at_tol {
+            (SampleKind::Pos, a0 - at_local)
         } else {
-            SampleKind::Pos
+            continue;
         };
         entries.push(SampleCell {
             cell: c,
             b,
             t0,
             t1,
+            gap,
             kind,
         });
         let c0 = t0.max(lo_local);
@@ -849,8 +864,9 @@ fn collect_sample_cells(
             breaks.push(c1);
         }
     }
-    crate::exact::sort_budgeted_by(&mut entries, |x, y| x.t0.total_cmp(&y.t0), || take_steps(1))?;
-    crate::exact::sort_budgeted_by(&mut breaks, f64::total_cmp, || take_steps(1))?;
+    take_steps(sort_step_cost(entries.len()).saturating_add(sort_step_cost(breaks.len())))?;
+    entries.sort_unstable_by(|x, y| x.t0.total_cmp(&y.t0));
+    breaks.sort_unstable_by(f64::total_cmp);
     breaks.dedup_by(|a, b| (*b - *a).abs() <= trans_tol);
     if let Some(last) = breaks.last_mut()
         && (*last - hi_local).abs() <= trans_tol
@@ -863,10 +879,10 @@ fn collect_sample_cells(
 /// Samples potential weights along a fixed vertical (`axis == Axis::X`,
 /// coordinate `at_local`, interval `[lo_local, hi_local]`) or horizontal
 /// (`axis == Axis::Y`) line inside `U`, sweeping active cells in strict
-/// `O(K log K)` time via per-role expiration min-heaps under `take_steps`,
-/// applying exact linear interpolation across face neighbors (including
-/// hanging-node faces) and the exact first-order zero-flux Neumann stencil
-/// (`∂V/∂n = 0`) on `∂U`.
+/// `O(K log K)` time via per-role gap-ordered min-heaps with lazy expiration
+/// under `take_steps`, applying exact linear interpolation across face
+/// neighbors (including hanging-node faces) and the exact first-order
+/// zero-flux Neumann stencil (`∂V/∂n = 0`) on `∂U`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn sample_line_weights(
     mesh: &Mesh,
@@ -914,8 +930,10 @@ pub(crate) fn sample_line_weights(
         while next_entry < entries.len() && entries[next_entry].t0 < ym {
             let e = entries[next_entry];
             if e.t1 > ym {
-                take_steps(1)?;
-                let item = Reverse((f64_order_key(e.t1), next_entry));
+                // Pre-pay both push and at-most-one lazy pop so step counts are
+                // independent of traversal direction under reflection.
+                take_steps(2)?;
+                let item = Reverse((f64_order_key(e.gap), next_entry));
                 match e.kind {
                     SampleKind::Strict => strict_heap.push(item),
                     SampleKind::Neg => neg_heap.push(item),
@@ -924,18 +942,18 @@ pub(crate) fn sample_line_weights(
             }
             next_entry += 1;
         }
-        pop_expired(&mut strict_heap, &entries, ym, take_steps)?;
-        pop_expired(&mut neg_heap, &entries, ym, take_steps)?;
-        pop_expired(&mut pos_heap, &entries, ym, take_steps)?;
+        pop_expired(&mut strict_heap, &entries, ym);
+        pop_expired(&mut neg_heap, &entries, ym);
+        pop_expired(&mut pos_heap, &entries, ym);
         let strict_cell = strict_heap
             .peek()
             .map(|&Reverse((_, i))| (entries[i].cell, entries[i].b));
         let neg_cell = neg_heap
             .peek()
-            .map(|&Reverse((_, i))| (entries[i].cell, entries[i].b));
+            .map(|&Reverse((_, i))| (entries[i].cell, entries[i].b, entries[i].gap));
         let pos_cell = pos_heap
             .peek()
-            .map(|&Reverse((_, i))| (entries[i].cell, entries[i].b));
+            .map(|&Reverse((_, i))| (entries[i].cell, entries[i].b, entries[i].gap));
         covered += accumulate_sample_interval(
             mesh,
             face_geom,
@@ -947,7 +965,6 @@ pub(crate) fn sample_line_weights(
             at_local,
             ya,
             yb,
-            at_tol,
             acc,
             take_steps,
         )?;
@@ -966,16 +983,16 @@ fn sample_inside_cell(
     at_local: f64,
     ya: f64,
     yb: f64,
-    pad: f64,
     acc: &mut BTreeMap<i64, f64>,
     take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
 ) -> Result<(), Raised> {
     let along_x = axis == Axis::X;
     let (a0, a1) = if along_x { (b[0], b[2]) } else { (b[1], b[3]) };
     let center = 0.5 * (a0 + a1);
+    let cell_w = a1 - a0;
     let rc = graph.root_to_global[graph.cell_root[cell]] as i64;
     let dy = yb - ya;
-    if (at_local - center).abs() <= pad {
+    if (at_local - center).abs() <= cell_w * 4.0 * f64::EPSILON {
         *acc.entry(rc).or_insert(0.0) += dy;
         return Ok(());
     }
@@ -1005,7 +1022,8 @@ fn sample_inside_cell(
             nbr_spans.push((ov0, ov1, nb));
         }
     }
-    crate::exact::sort_budgeted_by(&mut nbr_spans, |x, y| x.0.total_cmp(&y.0), || take_steps(1))?;
+    take_steps(sort_step_cost(nbr_spans.len()))?;
+    nbr_spans.sort_unstable_by(|x, y| x.0.total_cmp(&y.0));
     let mut cursor = ya;
     for (ov0, ov1, nb) in nbr_spans {
         if ov0 > cursor {
@@ -1179,24 +1197,8 @@ impl WitnessTracker {
     }
 }
 
-pub(super) fn axis_chord_reported_length(
-    axis: Axis,
-    lo_int: i128,
-    hi_int: i128,
-    space: &CoordSpace,
-) -> f64 {
-    let trans_origin = if axis == Axis::X {
-        space.origin.1
-    } else {
-        space.origin.0
-    };
-    Span::Axis {
-        axis,
-        at: 0.0,
-        low: (i128::from(trans_origin) + lo_int) as f64,
-        high: (i128::from(trans_origin) + hi_int) as f64,
-    }
-    .length()
+pub(super) fn axis_chord_reported_length(lo_int: i128, hi_int: i128) -> f64 {
+    (hi_int - lo_int) as f64
 }
 
 fn make_axis_span(axis: Axis, at: LineKey, lo_int: i128, hi_int: i128, space: &CoordSpace) -> Span {
@@ -1206,11 +1208,13 @@ fn make_axis_span(axis: Axis, at: LineKey, lo_int: i128, hi_int: i128, space: &C
     } else {
         space.origin.0
     };
+    let low = i64::try_from(i128::from(trans_origin) + lo_int).expect("axis span low in i64");
+    let high = i64::try_from(i128::from(trans_origin) + hi_int).expect("axis span high in i64");
     Span::Axis {
         axis,
         at: at.to_world_f64(space, along_x),
-        low: (i128::from(trans_origin) + lo_int) as f64,
-        high: (i128::from(trans_origin) + hi_int) as f64,
+        low,
+        high,
     }
 }
 

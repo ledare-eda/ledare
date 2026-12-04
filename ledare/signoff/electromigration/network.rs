@@ -1094,6 +1094,7 @@ pub fn networks_without_sections_with_anchor(
         None,
         NetworkBudgets::collecting(),
         anchor,
+        MOST_ENTRIES,
         sink,
     )
     .map_err(|stopped| match stopped {
@@ -1180,8 +1181,42 @@ pub fn each_network_with_budgets<E>(
         overrides,
         budgets,
         None,
+        MOST_ENTRIES,
         sink,
     )
+}
+
+#[cfg(test)]
+pub(crate) fn networks_with_face_contact_limit(
+    cell: &Cell,
+    rules: &Rules,
+    size: f64,
+    aspect: f64,
+    face_contact_limit: usize,
+) -> Result<Vec<Network>, Raised> {
+    let mut found = Vec::new();
+    let sink = |network| {
+        found.push(network);
+        Ok::<(), std::convert::Infallible>(())
+    };
+    each_network_with_budgets_and_anchor(
+        cell,
+        rules,
+        size,
+        aspect,
+        None,
+        LayerSections::CurrentDensity(1.0),
+        None,
+        NetworkBudgets::collecting(),
+        None,
+        face_contact_limit,
+        sink,
+    )
+    .map_err(|stopped| match stopped {
+        Stopped::Raised(raised) => raised,
+        Stopped::Sink(never) => match never {},
+    })?;
+    Ok(found)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1195,6 +1230,7 @@ fn each_network_with_budgets_and_anchor<E>(
     overrides: Option<&HashMap<String, LayerSections>>,
     budgets: NetworkBudgets,
     anchor: Option<RootAnchorOverride>,
+    face_contact_limit: usize,
     mut sink: impl FnMut(Network) -> Result<(), E>,
 ) -> Result<(), Stopped<E>> {
     let region_of = regions(&cell.shapes);
@@ -1241,7 +1277,7 @@ fn each_network_with_budgets_and_anchor<E>(
         let ours = runs(&mut pins, net, |pin| &*pin.net);
         let faced = runs(&mut faces, net, |face| &*cell.shapes[face.plate].net);
         let mut net_budget = cell_budgets.start_net(net);
-        let builder = Builder::new_with_budget_and_anchor(
+        let mut builder = Builder::new_with_budget_and_anchor(
             net,
             cell,
             members.to_vec(),
@@ -1257,6 +1293,7 @@ fn each_network_with_budgets_and_anchor<E>(
             anchor,
             &mut net_budget,
         )?;
+        builder.face_contact_limit = face_contact_limit;
         let built = builder.build_with_budget(&mut net_budget)?;
         net_budget.finish();
         sink(built).map_err(Stopped::Sink)?;
@@ -1346,6 +1383,7 @@ struct Builder<'a> {
     default_sections: LayerSections,
     section_overrides: Option<&'a HashMap<String, LayerSections>>,
     anchor_override: Option<RootAnchorOverride>,
+    face_contact_limit: usize,
 }
 
 type PinPoint = (usize, (i128, i128));
@@ -1905,6 +1943,7 @@ impl<'a> Builder<'a> {
             default_sections,
             section_overrides,
             anchor_override,
+            face_contact_limit: MOST_ENTRIES,
         };
         match builder.plan_cuts_with_budget(plan_visit_budget)? {
             PlanCutsOutcome::Planned(planned) => builder.planned_cuts = Some(planned),
@@ -2947,15 +2986,42 @@ impl<'a> Builder<'a> {
 
     /// `_faces`: the cells of each plate's mesh over where the current
     /// enters it, each weighted by its exact piece-local overlap area (invariant
-    /// to world translation even past `2^52 nm`), also recording `Face`-touched
-    /// nodes for final-root section collapse and diagonal pruning.
-    fn faces(&mut self) {
+    /// to world translation even past `2^52 nm`), bounded by
+    /// `face_contact_limit` on both spatial visits and emitted contacts, and
+    /// recording `Face`-touched nodes for final-root section collapse and
+    /// diagonal pruning.
+    fn faces(&mut self) -> Result<(), Raised> {
+        let limit = self.face_contact_limit;
+        let mut visits_left = limit;
+        let mut contacts_left = limit;
         let faces = self.faces.clone();
-        for face in faces {
+        for face in &faces {
             let r = face.rect;
             let mut found = Vec::new();
-            for (mesh, first) in self.near(&face.layer, &r) {
-                for k in mesh.over(&r) {
+            let near = self.near(&face.layer, &r);
+            if near.len() > visits_left {
+                return Err(Raised::Memory(format!(
+                    "net {}, layer {} ({} faces, source attachment): too many spatial \
+                     visits (more than {limit} visits)",
+                    self.net,
+                    face.layer,
+                    faces.len(),
+                )));
+            }
+            visits_left -= near.len();
+            for (mesh, first) in near {
+                let cells = mesh
+                    .over_budgeted(&r, &mut visits_left, &mut contacts_left)
+                    .map_err(|()| {
+                        Raised::Memory(format!(
+                            "net {}, layer {} ({} faces, source attachment): too many \
+                             face-cell contacts (more than {limit} entries)",
+                            self.net,
+                            face.layer,
+                            faces.len(),
+                        ))
+                    })?;
+                for k in cells {
                     let area = mesh.local_overlap_area(k, &r);
                     found.push((first + k, area));
                 }
@@ -2971,6 +3037,7 @@ impl<'a> Builder<'a> {
                 self.contact(face.key, node, area);
             }
         }
+        Ok(())
     }
 
     fn pin(&mut self, pin: &Pin) -> Result<[Exit; 3], Raised> {
@@ -3134,7 +3201,7 @@ impl<'a> Builder<'a> {
 
     fn build_with_budget(mut self, budget: &mut NetBudget<'_, '_>) -> Result<Network, Raised> {
         self.cuts()?;
-        self.faces();
+        self.faces()?;
         let pins = self.pins.clone();
         let mut exits = Vec::new();
         for pin in pins {

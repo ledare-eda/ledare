@@ -180,8 +180,8 @@ fn network_lines(n: &Network) -> Vec<String> {
                     "section {} {axis} {} {} {}",
                     s.layer,
                     bits(at),
-                    bits(low),
-                    bits(high)
+                    bits(low as f64),
+                    bits(high as f64)
                 ));
             }
             Span::Diagonal { x0, y0, x1, y1 } => {
