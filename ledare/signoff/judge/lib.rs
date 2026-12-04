@@ -3,16 +3,16 @@
 
 //! The sign-off judge (`ledare/signoff/judge`): reads a PDK's compiled
 //! `ledare.PdkList`, a block's extracted exceptions and estimate reasons, and
-//! each run's reports; judges every entry in list order as today's per-check
-//! tests do; honors Bazel's `--test_filter` (`TESTBRIDGE_TEST_ONLY`); and
-//! writes one JUnit `<testcase>` per entry to `XML_OUTPUT_FILE`.
+//! each run's reports; judges every entry in list order by delegating to the
+//! shared judging functions in `answers_program` and `reading_program`; honors
+//! Bazel's `--test_filter` (`TESTBRIDGE_TEST_ONLY`); and writes one JUnit
+//! `<testcase>` per `PdkList.checks` entry to `XML_OUTPUT_FILE`.
 //!
 //! A key that the PDK does not list judges nothing on that PDK, reports so on
 //! the last log line and in `test.xml`, and passes (decision 22 of
 //! `docs/proposals/pdk_packages.md`). An implemented, non-opted-out entry whose
 //! run did not report fails.
 
-use std::collections::HashSet;
 use std::ffi::OsString;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -22,9 +22,8 @@ use holds_rust_proto::ledare::Holds;
 use list_rust_proto::ledare::{
     CheckEntry, CheckToolShape, PdkList, check_entry::Kind as CheckKind,
 };
-use listing::Dict;
 use tests_program::Ended;
-use tests_program::files::{Raised, bytes_of, print, print_problems, runfile, undeclared_outputs};
+use tests_program::files::{Raised, bytes_of, print, runfile, undeclared_outputs};
 
 pub mod arguments;
 mod common;
@@ -40,7 +39,7 @@ mod tests;
 
 use crate::arguments::{EntryArgs, ParseFailure, ParsedArgs};
 pub use crate::common::EntryVerdict;
-use crate::common::{CatalogueCache, decoded, taken_from, taken_without};
+use crate::common::{CatalogueCache, decoded_full};
 use crate::drc::DrcRunCache;
 use crate::filter::Filter;
 use crate::junit::{Case, CaseOutcome, Suite};
@@ -96,7 +95,8 @@ fn validate_entries(pdk_list: &PdkList, args: &ParsedArgs) -> Result<(), Raised>
 }
 
 /// Judges every entry of `pdk_list` in list order, returning the JUnit `Suite`
-/// and printing human-readable diagnostics to `out`.
+/// (with exactly one `<testcase>` per `pdk_list.checks` entry) and printing
+/// human-readable diagnostics to `out`.
 pub fn judge_list(
     pdk_list: &PdkList,
     args: &ParsedArgs,
@@ -105,9 +105,6 @@ pub fn judge_list(
     out: &mut dyn Write,
 ) -> Result<Suite, Raised> {
     validate_entries(pdk_list, args)?;
-
-    let global_taken = taken_from(&args.global.estimates, &pdk_list.name)?;
-    let mut claimed_global_estimates: HashSet<String> = HashSet::new();
 
     let mut catalogues = CatalogueCache::default();
     let mut drc_cache = DrcRunCache::default();
@@ -183,8 +180,6 @@ pub fn judge_list(
                     entry_args,
                     args,
                     has_drc_entry,
-                    &global_taken,
-                    &mut claimed_global_estimates,
                     &mut drc_cache,
                     &mut signoff_cache,
                     &mut catalogues,
@@ -248,48 +243,6 @@ pub fn judge_list(
         cases.push(case);
     }
 
-    // Check for globally specified estimates that no check report held when
-    // running unfiltered in full layout mode.
-    if !filter.is_active()
-        && !args.global.circuit_only
-        && (!global_taken.declined.is_empty() || !global_taken.overridden.is_empty())
-    {
-        let unclaimed = taken_without(&global_taken, &claimed_global_estimates);
-        let stale_problems = listing::stale(&unclaimed, &Dict::new(), "sign-off", &pdk_list.name);
-        if !stale_problems.is_empty() {
-            print_problems(out, "The sign-off check fails:", &stale_problems)?;
-            if let Some(first_tool) = cases
-                .iter_mut()
-                .find(|c| matches!(c.outcome, CaseOutcome::Passed | CaseOutcome::Failed { .. }))
-            {
-                match &mut first_tool.outcome {
-                    CaseOutcome::Passed => {
-                        first_tool.outcome = CaseOutcome::Failed {
-                            message: stale_problems[0].clone(),
-                            details: stale_problems.join("\n"),
-                        };
-                    }
-                    CaseOutcome::Failed { details, .. } => {
-                        if !details.is_empty() {
-                            details.push('\n');
-                        }
-                        details.push_str(&stale_problems.join("\n"));
-                    }
-                    _ => {}
-                }
-            } else {
-                cases.push(Case {
-                    name: "estimates".to_owned(),
-                    duration: Duration::ZERO,
-                    outcome: CaseOutcome::Failed {
-                        message: stale_problems[0].clone(),
-                        details: stale_problems.join("\n"),
-                    },
-                });
-            }
-        }
-    }
-
     if filter.is_active() && matched_count == 0 {
         let listed_keys: Vec<&str> = pdk_list.checks.iter().map(|c| c.key.as_str()).collect();
         print(
@@ -311,8 +264,6 @@ fn judge_tool_entry(
     entry_args: Option<&EntryArgs>,
     all_args: &ParsedArgs,
     has_drc_entry: bool,
-    global_taken: &listing::Taken,
-    claimed_global_estimates: &mut HashSet<String>,
     drc_cache: &mut DrcRunCache,
     signoff_cache: &mut SignoffRunCache,
     catalogues: &mut CatalogueCache,
@@ -334,22 +285,14 @@ fn judge_tool_entry(
             entry,
             entry_args,
             all_args,
-            global_taken,
-            claimed_global_estimates,
             signoff_cache,
             catalogues,
             outputs,
             out,
         ),
-        Some(CheckToolShape::CHECK_TOOL_SHAPE_POOL_CHECK) => pool::judge_pool_entry(
-            entry,
-            entry_args,
-            all_args,
-            global_taken,
-            claimed_global_estimates,
-            outputs,
-            out,
-        ),
+        Some(CheckToolShape::CHECK_TOOL_SHAPE_POOL_CHECK) => {
+            pool::judge_pool_entry(entry, entry_args, all_args, outputs, out)
+        }
         None | Some(CheckToolShape::CHECK_TOOL_SHAPE_UNSPECIFIED) => Err(Raised::new(
             "ValueError",
             format!("{}: unspecified tool shape in PdkList", entry.key),
@@ -385,7 +328,7 @@ pub fn run_into(argv: &[OsString], out: &mut dyn Write) -> (i32, Vec<u8>) {
         Ok(bytes) => bytes,
         Err(raised) => return (1, format!("{}\n", raised.line()).into_bytes()),
     };
-    let pdk_list: PdkList = match decoded(&list_bytes, "PdkList") {
+    let pdk_list: PdkList = match decoded_full(&list_bytes, "ledare.PdkList") {
         Ok(list) => list,
         Err(raised) => return (1, format!("{}\n", raised.line()).into_bytes()),
     };

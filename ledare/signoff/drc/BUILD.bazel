@@ -53,7 +53,6 @@ rust_library(
     visibility = [
         "//ledare/signoff:__pkg__",
         "//ledare/signoff/answers_tests:__pkg__",
-        "//ledare/signoff/judge:__pkg__",
         "//ledare/signoff/table:__pkg__",
     ],
     deps = [

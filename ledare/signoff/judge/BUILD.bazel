@@ -13,25 +13,15 @@ package(
     default_visibility = ["//ledare:internal"],
 )
 
-# Descriptors of every report and PDK proto that the sign-off judge decodes or
-# writes as textproto (`report_files::text` and `report_files::known_fields`).
+# Descriptors of the protos that the sign-off judge decodes directly
+# (`ledare.PdkList` and `drc.Decks`); check reports and PDK catalogues are
+# decoded through `answers_program_rust` and `reading_program_rust`.
 descriptor_set(
     name = "report_descriptors",
     visibility = ["//visibility:private"],
     deps = [
-        "//ledare:exceptions_proto",
         "//ledare/pdk:list_proto",
-        "//ledare/pdk:pdk_proto",
-        "//ledare/pdk:signoff_proto",
-        "//ledare/signoff:report_proto",
-        "//ledare/signoff/diode_bias:diode_bias_report_proto",
-        "//ledare/signoff/drc:drc_report_proto",
-        "//ledare/signoff/electromigration:electromigration_report_proto",
-        "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_proto",
-        "//ledare/signoff/hot_carriers:hot_carriers_report_proto",
-        "//ledare/signoff/poly_currents:poly_currents_report_proto",
-        "//ledare/signoff/resistor_currents:resistor_currents_report_proto",
-        "//ledare/signoff/voltages:voltages_report_proto",
+        "//third_party/drc:decks_proto",
     ],
 )
 
@@ -61,13 +51,8 @@ rust_library(
     rustc_flags = ["-Coverflow-checks=on"],
     tags = ["judges"],
     deps = [
-        "//ledare:exceptions_rust_proto",
         "//ledare:listing_rust",
-        "//ledare:literals_rust",
-        "//ledare:python_format_rust",
-        "//ledare/pdk:estimated_figure_rust_proto",
         "//ledare/pdk:list_rust_proto",
-        "//ledare/pdk:manifest_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/pdk:signoff_rust_proto",
         "//ledare/signoff:answers_reading_rust",
@@ -76,27 +61,12 @@ rust_library(
         "//ledare/signoff:pool_reading_rust",
         "//ledare/signoff:report_files_rust",
         "//ledare/signoff:report_rust_proto",
-        "//ledare/signoff:signoff_file_rust",
-        "//ledare/signoff/diode_bias:diode_bias_reading_rust",
-        "//ledare/signoff/diode_bias:diode_bias_report_rust_proto",
+        "//ledare/signoff/answers_tests:answers_program_rust",
         "//ledare/signoff/drc:drc_report_rust_proto",
-        "//ledare/signoff/drc:klayout_report_rust",
-        "//ledare/signoff/electromigration:electromigration_reading_rust",
-        "//ledare/signoff/electromigration:electromigration_report_rust_proto",
-        "//ledare/signoff/guidelines:guidelines_rust",
-        "//ledare/signoff/high_voltage_wells:high_voltage_wells_reading_rust",
-        "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_rust_proto",
-        "//ledare/signoff/hot_carriers:hot_carriers_reading_rust",
-        "//ledare/signoff/hot_carriers:hot_carriers_report_rust_proto",
-        "//ledare/signoff/poly_currents:poly_currents_reading_rust",
-        "//ledare/signoff/poly_currents:poly_currents_report_rust_proto",
+        "//ledare/signoff/reading_tests:reading_program_rust",
         "//ledare/signoff/reading_tests:tests_program_rust",
-        "//ledare/signoff/resistor_currents:resistor_currents_reading_rust",
-        "//ledare/signoff/resistor_currents:resistor_currents_report_rust_proto",
-        "//ledare/signoff/voltages:voltages_reading_rust",
-        "//ledare/signoff/voltages:voltages_report_rust_proto",
         "//ledare/spec:holds_rust_proto",
-        "//third_party/cpython:shutil",
+        "//third_party/drc:decks_rust_proto",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
     ],
@@ -117,17 +87,19 @@ rust_binary(
 rust_test(
     name = "judge_rust_test",
     size = "small",
-    aliases = {"//third_party/drc:report_rust_proto": "drc_proto"},
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md); the tests set the environment.
     args = ["--test-threads=1"],
     crate = ":judge_rust",
     edition = RUST_EDITION,
     deps = [
-        "//ledare/pdk:high_voltage_well_rule_rust_proto",
+        "//ledare:exceptions_rust_proto",
+        "//ledare/pdk:estimated_figure_rust_proto",
         "//ledare/pdk:manifest_rust_proto",
-        "//ledare/quantity:quantity_rust_proto",
-        "//third_party/drc:report_rust_proto",
+        "//ledare/signoff/diode_bias:diode_bias_report_rust_proto",
+        "//ledare/signoff/electromigration:electromigration_report_rust_proto",
+        "//ledare/signoff/resistor_currents:resistor_currents_report_rust_proto",
+        "//ledare/signoff/voltages:voltages_report_rust_proto",
         "@crates//:roxmltree",
     ],
 )
@@ -206,6 +178,8 @@ rust_test(
         "//pdks/gf180mcuD:gf180mcuD_signoff_binpb",
         "//pdks/sky130A:sky130A_descriptor_binpb",
         "//pdks/sky130A:sky130A_signoff_binpb",
+        "//third_party/drc/gf180mcuD:decks",
+        "//third_party/drc/sky130A:decks",
     ],
     edition = RUST_EDITION,
     env = {
@@ -213,15 +187,18 @@ rust_test(
         "CONFORMANCE_REPORTS": "$(rlocationpath :conformance_reports_golden_binpb)",
         "DIODE_BIAS_POOL_REPORTS": "$(rlocationpath :diode_bias_pool_reports_golden_binpb)",
         "ELECTROMIGRATION_POOL_REPORTS": "$(rlocationpath :electromigration_pool_reports_golden_binpb)",
+        "GF180_DECKS": "$(rlocationpath //third_party/drc/gf180mcuD:decks)",
         "GF180_DESCRIPTOR": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
         "GF180_SIGNOFF": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_signoff_binpb)",
         "HOT_CARRIERS_POOL_REPORTS": "$(rlocationpath :hot_carriers_pool_reports_golden_binpb)",
+        "SKY130_DECKS": "$(rlocationpath //third_party/drc/sky130A:decks)",
         "SKY130_DESCRIPTOR": "$(rlocationpath //pdks/sky130A:sky130A_descriptor_binpb)",
         "SKY130_SIGNOFF": "$(rlocationpath //pdks/sky130A:sky130A_signoff_binpb)",
     },
     deps = [
         ":judge_rust",
         "//ledare:exceptions_rust_proto",
+        "//ledare/pdk:estimated_figure_rust_proto",
         "//ledare/pdk:list_rust_proto",
         "//ledare/pdk:manifest_rust_proto",
         "//ledare/pdk:pdk_rust_proto",

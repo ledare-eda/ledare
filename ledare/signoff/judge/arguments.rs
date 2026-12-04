@@ -11,7 +11,6 @@
 //! --block=<label>               block or variant label (required)
 //! --pdk-manifest=<rlocation>    compiled ledare.PdkManifest for DRC/signoff runs
 //! --circuit-only                skip entries whose CheckEntry.circuit_mode is false
-//! --estimates=<pdk>|<rlocation> global EstimateReasons file (repeatable)
 //! --filter=<expr>               override TESTBRIDGE_TEST_ONLY filter expression
 //! ```
 //!
@@ -25,10 +24,11 @@
 //!   --listed-guidelines=<rlocation>         extracted GuidelineDeclines (repeatable)
 //!   --transient-figures=<rlocation>         extracted TransientFigures (repeatable)
 //!   --estimates=<pdk>|<rlocation>           entry-scoped EstimateReasons (repeatable)
+//!   --owns-estimate=<name>                  estimate name owned by this entry (repeatable)
 //!   --files=<rlocation>                     DRC output directory containing drc.lyrdb
 //!   --signoff-report=<rlocation>            SignoffReport for DRC package guidelines
 //!   --pdk-manifest=<rlocation>              entry-level PdkManifest override
-//!   --config=<rlocation>                    run configuration file (repeatable)
+//!   --config=<rlocation>                    run configuration file, e.g. drc.Decks (repeatable)
 //!   --pool-check=<kind>                     pool-check report kind (defaults to key)
 //! ```
 
@@ -50,8 +50,6 @@ pub struct GlobalArgs {
     pub pdk_manifest: Option<String>,
     /// True for circuit-only sign-off (no-layout sweeps).
     pub circuit_only: bool,
-    /// Global `--estimates=<pdk>|<rlocation>` arguments.
-    pub estimates: Vec<String>,
     /// Optional explicit `--filter=<expr>` overriding `TESTBRIDGE_TEST_ONLY`.
     pub filter: Option<String>,
 }
@@ -73,13 +71,17 @@ pub struct EntryArgs {
     pub transient_figures: Vec<String>,
     /// Entry-scoped `EstimateReasons` (`<pdk>|<rlocation>`).
     pub estimates: Vec<String>,
+    /// Estimate names explicitly owned by this entry (for shared sign-off
+    /// `EstimateReasons` files, so stale estimates route strictly to their
+    /// owning hazard).
+    pub owns_estimate: Vec<String>,
     /// DRC files directory rlocation.
     pub files: Option<String>,
     /// Sign-off report rlocation passed alongside DRC for package guidelines.
     pub signoff_report: Option<String>,
     /// Optional per-entry `PdkManifest` override.
     pub pdk_manifest: Option<String>,
-    /// Run configuration file rlocations.
+    /// Run configuration file rlocations (e.g., compiled `drc.Decks` `.binpb`).
     pub config: Vec<String>,
     /// Explicit pool-check report kind (defaults to `key` when `None`).
     pub pool_check: Option<String>,
@@ -227,13 +229,14 @@ fn parse_global_flag(
         "--pdk-list" => global.pdk_list = non_empty(flag, value)?.to_owned(),
         "--block" => global.block = non_empty(flag, value)?.to_owned(),
         "--pdk-manifest" => global.pdk_manifest = Some(non_empty(flag, value)?.to_owned()),
-        "--estimates" => global.estimates.push(non_empty(flag, value)?.to_owned()),
         "--filter" => global.filter = Some(value.to_owned()),
         "--report"
         | "--listed"
         | "--listed-child"
         | "--listed-guidelines"
         | "--transient-figures"
+        | "--estimates"
+        | "--owns-estimate"
         | "--files"
         | "--signoff-report"
         | "--config"
@@ -262,6 +265,7 @@ fn parse_entry_flag(
             .transient_figures
             .push(non_empty(flag, value)?.to_owned()),
         "--estimates" => entry.estimates.push(non_empty(flag, value)?.to_owned()),
+        "--owns-estimate" => entry.owns_estimate.push(non_empty(flag, value)?.to_owned()),
         "--files" => entry.files = Some(non_empty(flag, value)?.to_owned()),
         "--signoff-report" => entry.signoff_report = Some(non_empty(flag, value)?.to_owned()),
         "--pdk-manifest" => entry.pdk_manifest = Some(non_empty(flag, value)?.to_owned()),
