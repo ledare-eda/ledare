@@ -2754,30 +2754,36 @@ near each row rather than every pair of rows, shape by shape: a capacitor array
 stacked as sixteen rows of cells, a tile of two rows of units each, by a
 parent's pinned gaps, compared all 120 pairs of those rows, which took over two
 minutes. Every row stands where reading every row below puts it, and a stack is
-refused, or ends, where that refuses it or ends: the window reads every rule of
-the frame's layers that reading a row could fail on, and reads every row where
-one fails or asks a space past the placement's reach; and it reads a row that it
-would pass over where that row's coordinates, or the sums that reading it makes,
+refused where that refuses it, wherever the rows' coordinates and the PDK's
+figures that the stacking reads are within the placement's reach ("The placement
+moves no row or frame further than 2^53 nm ..."), as every layout's and every
+PDK's are, so that no sum of either reading passes 64 bits: the window reads
+every row where a row's coordinate or a drawing's clearance passes the reach, or
+where a rule of the frame's layers that reading a row could fail on fails; and
+it reads a row that it would pass over where the sums that reading it makes
 could pass the reach (rows/stacking_tests.rs compares generated stacks both
-ways); every golden is as before. *Rejected:* each layer's extremes for a row of
-cells too (the DAC comparator's arrays could never meet its inputs); the
-clearance between every two rows (it would move the goldens of rows of
-transistors that no row of cells stands beside); the neighbour alone (above); a
-row's own width for its implant and well (a child's well facing only the wider
-row's part of the drawn well came within gf180mcuD's 1.4 µm well space: commit
-f7532956b); a meet's net counted as one conductor throughout (the net's other
-metal, nearer than the space, would notch: DRC measures space between shapes,
-not nets, as layout_library.md's "Blocks side by side are as close as the rules
-between their shapes allow." says); one pass over the cut layers (a move that
-parts one layer's cuts may leave another's joined under its array's space); the
-array gate across rows, as cells side by side keep it (above: no bound of the
-lowering's could say "this near, or past the reach"); the neighbour alone across
-a gap that a statement pins (a pin holds the gap in the lowering, not the rules
-from a row beyond the neighbour, which a thin row leaves as near as its height);
-a fixed count of rows below (a tall stated gap or a thin row moves the rows that
-can ask anything, which only their distance says). Two rows of cells stand edge
-to edge, across a gap pinned at 0, where every two of their cells that face abut
-("Two cells of a row of cells stand edge to edge where both abut there, ...").
+ways); every golden is as before. Past the reach in a PDK's own figures, which
+the window doesn't check, either reading may panic where the other doesn't, as
+the window reads the rows' shapes before the stacking reaches them. *Rejected:*
+each layer's extremes for a row of cells too (the DAC comparator's arrays could
+never meet its inputs); the clearance between every two rows (it would move the
+goldens of rows of transistors that no row of cells stands beside); the
+neighbour alone (above); a row's own width for its implant and well (a child's
+well facing only the wider row's part of the drawn well came within gf180mcuD's
+1.4 µm well space: commit f7532956b); a meet's net counted as one conductor
+throughout (the net's other metal, nearer than the space, would notch: DRC
+measures space between shapes, not nets, as layout_library.md's "Blocks side by
+side are as close as the rules between their shapes allow." says); one pass over
+the cut layers (a move that parts one layer's cuts may leave another's joined
+under its array's space); the array gate across rows, as cells side by side keep
+it (above: no bound of the lowering's could say "this near, or past the reach");
+the neighbour alone across a gap that a statement pins (a pin holds the gap in
+the lowering, not the rules from a row beyond the neighbour, which a thin row
+leaves as near as its height); a fixed count of rows below (a tall stated gap or
+a thin row moves the rows that can ask anything, which only their distance
+says). Two rows of cells stand edge to edge, across a gap pinned at 0, where
+every two of their cells that face abut ("Two cells of a row of cells stand edge
+to edge where both abut there, ...").
 
 **Two cells of a row of cells stand edge to edge where both abut there, after
 their placements, and the seam between the two holds; two rows of cells, across

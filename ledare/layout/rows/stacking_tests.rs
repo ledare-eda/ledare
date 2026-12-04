@@ -3029,3 +3029,58 @@ fn a_row_whose_shapes_reach_past_the_reach_is_read() {
     assert!(!matches!(all, Ok(Ok(_))), "{all:?}");
     assert_eq!(ends(true), all);
 }
+
+#[test]
+fn a_row_past_the_reach_reads_every_row_before_the_window_reads_it() {
+    // gf180mcuD: two rows of cells and an NMOS row whose diffusion ends at
+    // the most of 64 bits, the first gap the placement's reach. Reading
+    // every row refuses the gap before it reads the NMOS row, which the
+    // window would read first, and panic on its implant; past the reach,
+    // it reads every row, and the stack is refused alike.
+    let tech = tech("gf180mcuD");
+    let cell = || {
+        cells(
+            vec![Shape::new("m5", r(0, 0, 500, 440), "n")],
+            r(0, 0, 6000, 440),
+            &[],
+        )
+    };
+    let nmos = Stacked::Row(bare("nmos", r(0, 0, i64::MAX, 500)));
+    let built = [cell(), cell(), nmos];
+    let all = stacked_reading(&tech, &built, &[REACH, 0], false);
+    assert!(all.is_err(), "{all:?}");
+    assert_eq!(stacked_reading(&tech, &built, &[REACH, 0], true), all);
+}
+
+#[test]
+fn a_drawing_s_clearance_past_the_reach_reads_every_row() {
+    // gf180mcuD: a row of cells of m5, an empty row of cells and a drawing
+    // of m5 whose clearance is the least of 64 bits. Reading every row
+    // reads the first against the drawing, whose clearance less a space
+    // passes 64 bits and panics, the crate's overflow checks on; the
+    // window, past the reach, reads every row, and ends alike.
+    let tech = tech("gf180mcuD");
+    let built = [
+        cells(
+            vec![Shape::new("m5", r(0, 0, 500, 300), "n")],
+            r(0, 0, 6000, 440),
+            &[],
+        ),
+        cells(Vec::new(), r(0, 0, 6000, 440), &[]),
+        Stacked::Drawing(Drawing {
+            shapes: vec![Shape::new("m5", r(0, 0, 500, 440), "n")],
+            terminals: Vec::new(),
+            turnable: false,
+            clearance: i64::MIN,
+        }),
+    ];
+    let ends = |windowed: bool| {
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            stacked_reading(&tech, &built, &[10_000, 10_000], windowed)
+        }))
+        .map_err(|_| "a panic")
+    };
+    let all = ends(false);
+    assert!(!matches!(all, Ok(Ok(_))), "{all:?}");
+    assert_eq!(ends(true), all);
+}

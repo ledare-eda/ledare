@@ -1308,6 +1308,28 @@ fn read_below(
         .collect()
 }
 
+/// Whether each coordinate of `row` that the stacking reads, its shapes',
+/// its envelope's, a row of transistors' or taps' diffusion and rail, and
+/// a drawing's clearance, is within [`REACH`], as every layout's are: so
+/// that, with the PDK's figures within it, as every PDK's are, no sum of
+/// a few of them passes 64 bits, which [`Window`] holds of what it reads.
+fn within_reach(row: &Stacked) -> bool {
+    let near = |v: i64| v.unsigned_abs() <= REACH.unsigned_abs();
+    let rect = |r: &Rect| [r.x0, r.y0, r.x1, r.y1].into_iter().all(near);
+    let shapes = |shapes: &[Shape]| shapes.iter().all(|s| rect(&s.rect));
+    match row {
+        Stacked::Row(r) => {
+            shapes(&r.shapes)
+                && rect(&r.active)
+                && near(r.top)
+                && near(r.bottom)
+                && r.rail.as_ref().is_none_or(rect)
+        }
+        Stacked::Drawing(d) => shapes(&d.shapes) && near(d.clearance),
+        Stacked::Cells(c) => shapes(&c.shapes) && rect(&c.bbox),
+    }
+}
+
 /// What [`faced`] reads of a frame's rows to pass over a row below that
 /// stands too far beneath a row to hold it higher: each row's span in its
 /// own coordinates, from the lower to the higher of its envelope's ends
@@ -1345,11 +1367,18 @@ fn read_below(
 ///
 /// It passes over such a row only where reading it would have failed in
 /// nothing, so that a stack stands, or is refused, as reading every row
-/// would have it: [`Window::of`] reads every rule of the frame's layers
-/// that reading a row could fail on, and is none where one fails, so that
-/// every row is read; and [`Window::passes`] reads a row that the bound
-/// passes over where its sums could pass [`REACH`], as the stacking would
-/// refuse them ([`reached`]).
+/// would have it, wherever the rows' coordinates and the PDK's figures that
+/// the stacking reads are within [`REACH`], as every layout's and every
+/// PDK's are, so that no sum that either reading makes passes 64 bits:
+/// [`Window::of`] is none, and every row is read, where a row's coordinate
+/// or a drawing's clearance is past the reach ([`within_reach`]) or a rule
+/// of the frame's layers that reading a row could fail on fails; and
+/// [`Window::passes`] reads a row that the bound passes over where its
+/// sums could pass the reach, as the stacking would refuse them
+/// ([`reached`]). A PDK's figure past the reach, which no PDK has, it
+/// doesn't read for: there either reading may panic where the other
+/// doesn't, as the window reads the rows' shapes before the stacking
+/// reaches them.
 struct Window {
     spans: Vec<(i64, i64)>,
     envelopes: Vec<(i64, i64)>,
@@ -1363,6 +1392,11 @@ impl Window {
         built: &[Stacked],
         across: Option<&Across>,
     ) -> Result<Window> {
+        if !built.iter().all(within_reach) {
+            return Err(Error::value(
+                "a row's coordinates past the placement's reach",
+            ));
+        }
         let read = built
             .iter()
             .map(|row| stacked_shapes(tech, of(row), across))
