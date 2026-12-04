@@ -555,6 +555,7 @@ license_check(name = "license_query")
 # holds to naming no passive corner.
 filegroup(
     name = "rust_sources",
+    testonly = True,
     srcs = glob(["*.rs"]),
     visibility = ["//ledare/signoff:__pkg__"],
 )
