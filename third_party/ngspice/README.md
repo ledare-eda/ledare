@@ -177,12 +177,16 @@ source stepping.
   The patch keeps stock's statement
   (`ckt->CKTdiagGmin = ckt->CKTgmin = gminstart;`) unchanged whenever
   `ckt->CKTgshunt > 0`, and otherwise (including the default `gshunt = 0`)
-  restores `CKTgmin` to `gminstart` and sets `CKTdiagGmin` to `0`. This build
-  therefore does not change how an explicit positive `gshunt` behaves: stock
-  ngspice applies an explicit `gshunt` inconsistently (the first direct solve
-  ignores it, after any gmin stepping it applies, and on the zero-source-ladder
-  path a transient following a shunted operating point runs without it), and
-  Ledare's decks never set `gshunt`.
+  restores `CKTgmin` to `gminstart` and sets `CKTdiagGmin` to `0`. With a
+  positive `gshunt` the routine therefore does what stock does from the same
+  incoming state. A session that source-steps at `gshunt = 0` and then sets a
+  positive `gshunt` still differs from stock, which carries the earlier `1e-12`
+  S into the later analysis: after source stepping on the 100 GΩ divider at
+  `gshunt = 0`, a direct `op` at `gshunt = 0.001` reads 0.5 V in this build and
+  0.47619 V in stock. Stock ngspice applies an explicit `gshunt` inconsistently
+  (the first direct solve ignores it, after any gmin stepping it applies, and on
+  the zero-source-ladder path a transient following a shunted operating point
+  runs without it), and Ledare's decks never set `gshunt`.
 
 Unlike `keep_lines.patch`, this patch changes the simulator binary, so every
 simulation reruns. Upstream ngspice's `master` is the ngspice-47 tag and its

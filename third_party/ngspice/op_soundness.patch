@@ -45,9 +45,11 @@ Fixes operating-point soundness bugs in ngspice 47:
    nothing resets it, every node with a diagonal entry carried a 1e-12 S shunt
    to ground for the rest of that job and later analyses in the session until
    gmin stepping happened to reset it. When CKTgshunt > 0, execute stock's
-   statement unchanged so explicit gshunt behaviour stays identical to stock
-   across every path; otherwise (including the default gshunt = 0), restore
-   CKTgmin to gminstart and set CKTdiagGmin to 0.
+   statement unchanged, so that from the same incoming state the routine does
+   what stock does; otherwise (including the default gshunt = 0), restore
+   CKTgmin to gminstart and set CKTdiagGmin to 0. A session that source-steps
+   at gshunt = 0 and then sets a positive gshunt still differs from stock,
+   which carries the earlier 1e-12 S into the later analysis.
 
 diff --git a/src/frontend/init.c b/src/frontend/init.c
 --- a/src/frontend/init.c

@@ -943,10 +943,12 @@ and corrupts healthy nodes); (b) makes `NIconvTest` reject
 zero-pivot divide during refactorisation, since `KLU_solve` divides by zero and
 writes `±inf` or `NaN`); and (c) guards `gillespie_src`'s exit assignment on
 `ckt->CKTgshunt > 0`: when `gshunt` is positive, it runs stock's statement
-(`ckt->CKTdiagGmin = ckt->CKTgmin = gminstart;`) unchanged so explicit `gshunt`
-behaviour stays identical to stock on every path; otherwise (including the
+(`ckt->CKTdiagGmin = ckt->CKTgmin = gminstart;`) unchanged, so that from the
+same incoming state the routine does what stock does; otherwise (including the
 default `gshunt = 0`), it restores `CKTgmin` to `gminstart` and sets
-`CKTdiagGmin` to `0`, removing the `1e-12` S leak.
+`CKTdiagGmin` to `0`, removing the `1e-12` S leak. A session that source-steps
+at `gshunt = 0` and then sets a positive `gshunt` still differs from stock,
+which carries the earlier `1e-12` S into the later analysis.
 
 This is a soundness rule, not a convergence aid: circuits that previously
 appeared to converge only through the transient fallback, a leaked shunt, an

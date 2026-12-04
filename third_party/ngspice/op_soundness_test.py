@@ -1,7 +1,12 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: Apache-2.0
 
-"""Regression tests for op_soundness.patch, each failing without its fix:
+"""Regression and stock-compatibility tests for op_soundness.patch.
+
+Each regression test fails without its fix. The explicit-`gshunt` tests of item
+3 are compatibility tests: they pass on stock ngspice 47 by design, and fail for
+the other forms that `gillespie_src`'s exit line has had.
+
 
 1. A 1e11 ohm divider reads 0.5 V in a plain `op` after a source-stepped `op`
    (without the patch, the leaked 1e-12 S diagonal shunt pulls it to 0.47619 V).

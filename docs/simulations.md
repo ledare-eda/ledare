@@ -227,13 +227,13 @@ turns off stock ngspice's transient fallback if a deck is run by hand on an
 unpatched build. The bundled simulator also rejects non-ground circuit equations
 with no matrix entry in their row or column at setup (naming the first ten
 missing nodes and counting any remaining ones), rejects non-finite iterates
-(`±inf` or `NaN`), and does not leak a diagonal `gmin` shunt after source
-stepping. When an analysis a request asks for cannot find a DC solution through
-direct Newton iteration, gmin stepping or source stepping, the session fails. A
-transient-settled endpoint is not a DC solution: on a circuit with no steady DC
-state, a short transient stops at an arbitrary voltage that depends on
-capacitances and step length and can produce fabricated currents or start a
-transient volts away from steady state.
+(`±inf` or `NaN`), and, with the default `gshunt` of 0 that Ledare's decks use,
+does not leak a diagonal `gmin` shunt after source stepping. When an analysis a
+request asks for cannot find a DC solution through direct Newton iteration, gmin
+stepping or source stepping, the session fails. A transient-settled endpoint is
+not a DC solution: on a circuit with no steady DC state, a short transient stops
+at an arbitrary voltage that depends on capacitances and step length and can
+produce fabricated currents or start a transient volts away from steady state.
 
 When an operating point fails for an analysis a request asks for, the session
 fails with ngspice's reported error line (for example
