@@ -160,18 +160,18 @@ order to its devices by name, each as many as its multiplier
 ([simulations.md](simulations.md#populations)). So passives of different sizes,
 back-to-back capacitors, tied-end dummies, and passives joined in parallel
 across child instances can be mapped for post-layout simulation when their
-extracted cards agree with the schematic: each extracted passive's width and
-length must equal its schematic device's in whole nm (rounded half to even as
-LVS reads capacitor sizes, using a resistor class's fixed width where it states
-no width parameter), even for resistors where LVS allows a size tolerance, and a
-card missing its size, of no candidate's plate order or size, or a pool whose
-count differs from its multipliers' sum is refused (even for nominal tests).
-Where no intent needs two alike passives apart, write two capacitors of one cell
-and size on the same plates' nets the same way round, or two resistors of one
-cell, size and body net on the same two nets, as one device with a multiplier;
-replace the two names with the merged device in any matched group that still has
-two or more distinct members, and drop any group left with only the merged
-device (validation requires at least two distinct members in a matched group).
+extracted cards agree with the schematic: each mapped passive's width and length
+must equal its schematic device's in whole nm (rounded half to even as LVS reads
+capacitor sizes, using a resistor class's fixed width where it states no width
+parameter), even for resistors where LVS allows a size tolerance, and a card
+missing its size, of no candidate's plate order or size, or a pool whose count
+differs from its multipliers' sum is refused (even for nominal tests). Where no
+intent needs two alike passives apart, write two capacitors of one cell and size
+on the same plates' nets the same way round, or two resistors of one cell, size
+and body net on the same two nets, as one device with a multiplier; replace the
+two names with the merged device in any matched group that still has two or more
+distinct members, and drop any group left with only the merged device
+(validation requires at least two distinct members in a matched group).
 
 ## Electrical scope and sign-off
 

@@ -86,9 +86,10 @@ bottom plates in order; for a resistor, its two ends either way round and its
 body net) — are pooled and their extracted cards dealt in the netlist's order to
 the pool's devices by name, each as many as its multiplier, so that every
 schematic unit's draw is dealt to one card and a change that reorders them
-exchanges their values and leaves the pool's sum; each extracted passive's width
-and length must equal its schematic device's in whole nm (rounded half to even
-as LVS reads capacitor sizes, even for resistors where LVS allows a size
+exchanges their values and leaves the pool's sum; each extracted passive of a
+cell whose mismatch the PDK or a loaded Ledare estimate deals must have a width
+and length equal to its schematic device's in whole nm (rounded half to even as
+LVS reads capacitor sizes, even for resistors where LVS allows a size
 tolerance), or the post-layout check refuses it. Complete SKY130 sessions retain
 their eight seeds, including unused seeds in the final session. Sample counts
 and statistical reductions do not depend on scheduling. Nominal results and
