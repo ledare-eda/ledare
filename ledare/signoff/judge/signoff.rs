@@ -123,9 +123,21 @@ fn resolve_signoff_taken(
         }
     }
 
-    // Map estimates that the report itself attributes to a hazard.
+    // Map estimates that the report itself attributes to a hazard, refusing
+    // conflicting attributions across different hazards.
     let mut report_owner: HashMap<&str, &str> = HashMap::new();
     for found in &full_report.estimated {
+        if let Some(&prev) = report_owner.get(found.estimate.as_str())
+            && prev != found.hazard.as_str()
+        {
+            return Err(Raised::new(
+                "ValueError",
+                format!(
+                    "estimate {} is attributed to both {prev} and {} in {report_rlocation}",
+                    found.estimate, found.hazard
+                ),
+            ));
+        }
         report_owner.insert(found.estimate.as_str(), found.hazard.as_str());
     }
 

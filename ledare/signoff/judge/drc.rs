@@ -19,6 +19,7 @@ use answers_program::drc::{
     answers_raised, checked_rules, copytree, drc_guideline_problems, exists, known_from,
     print_drc_rules, read_drc_report, write_drc_report,
 };
+use answers_program::signoff::read_signoff_report;
 use answers_reading::{DRC, Known, deck_name, drc_problems};
 use decks_rust_proto::drc::{
     Deck as ConfiguredDeck, Decks as ConfiguredDecks, deck::Runner, klayout_drc::Source,
@@ -46,10 +47,10 @@ struct LoadedDrcRun {
     has_lyrdb: bool,
 }
 
-/// Cache of loaded DRC runs keyed by `report_rlocation`.
+/// Cache of loaded DRC runs keyed by `(report_rlocation, manifest_rlocation)`.
 #[derive(Default)]
 pub(crate) struct DrcRunCache {
-    runs: HashMap<String, LoadedDrcRun>,
+    runs: HashMap<(String, String), LoadedDrcRun>,
     written_reports: usize,
     copied_files: HashSet<String>,
 }
@@ -200,7 +201,8 @@ fn validate_configured_decks(
 }
 
 impl DrcRunCache {
-    /// Loads and evaluates a shared DRC run once per unique `report_rlocation`.
+    /// Validates the entry's manifest against `expected_pdk`, then loads and
+    /// evaluates a shared DRC run once per unique `(report_rlocation, manifest_rlocation)`.
     #[allow(clippy::too_many_arguments)]
     fn load_or_get(
         &mut self,
@@ -214,7 +216,10 @@ impl DrcRunCache {
         outputs: &Path,
         out: &mut dyn Write,
     ) -> Result<&LoadedDrcRun, Raised> {
-        if !self.runs.contains_key(report_rlocation) {
+        // Validate every selected entry's manifest before reusing any cached run.
+        catalogues.get_for_pdk(manifest_rlocation, expected_pdk)?;
+        let cache_key = (report_rlocation.to_owned(), manifest_rlocation.to_owned());
+        if !self.runs.contains_key(&cache_key) {
             let report = read_drc_report(report_rlocation)?;
             check_pdk(
                 expected_pdk,
@@ -292,7 +297,7 @@ impl DrcRunCache {
                 .unwrap_or_default();
 
             self.runs.insert(
-                report_rlocation.to_owned(),
+                cache_key.clone(),
                 LoadedDrcRun {
                     report,
                     decked: decked_owned,
@@ -305,10 +310,7 @@ impl DrcRunCache {
                 },
             );
         }
-        Ok(self
-            .runs
-            .get(report_rlocation)
-            .expect("inserted loaded DRC run"))
+        Ok(self.runs.get(&cache_key).expect("inserted loaded DRC run"))
     }
 }
 
@@ -463,11 +465,22 @@ pub(crate) fn judge_drc_entry(
         let guideline_refs: Vec<&str> = entry_args
             .map(|a| a.listed_guidelines.iter().map(String::as_str).collect())
             .unwrap_or_default();
+        let signoff_report = entry_args
+            .and_then(|a| a.signoff_report.as_deref())
+            .filter(|s| !s.is_empty());
+        if let Some(path) = signoff_report {
+            let secondary = read_signoff_report(path)?;
+            check_pdk(
+                expected_pdk,
+                &secondary.pdk,
+                &format!("DRC --signoff-report {path}"),
+            )?;
+        }
         problems.extend(drc_guideline_problems(
             &run.report,
             &run.package_guidelines,
             &guideline_refs,
-            entry_args.and_then(|a| a.signoff_report.as_deref()),
+            signoff_report,
         )?);
     }
 

@@ -1361,6 +1361,95 @@ fn signoff_split_unreported_and_scoped_estimate_ownership() {
     );
 }
 
+#[test]
+fn signoff_refuses_doubly_claimed_report_estimate() {
+    let mut ws = Workspace::new("doubly_claimed_report_estimate");
+    let manifest_rloc = ws.write_toy_pdk(
+        catalogue::KLAYOUT_DRC,
+        &[],
+        PackageGuidelines::default(),
+        true,
+    );
+    let list_rloc = ws.write_proto(
+        "_main/list.binpb",
+        &PdkList {
+            name: "toy".into(),
+            checks: vec![
+                tool_entry("well_bias", CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF),
+                tool_entry("tap_contacts", CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF),
+            ],
+            ..Default::default()
+        },
+    );
+    // Malformed report attributing the same shared estimate to both `well_bias`
+    // and `tap_contacts`.
+    let report_rloc = ws.write_proto(
+        "_main/doubly_claimed.binpb",
+        &SignoffReport {
+            cell: "inv".into(),
+            pdk: "toy".into(),
+            checked: vec!["well_bias".into(), "tap_contacts".into()],
+            estimated: vec![
+                EstimatedFigure {
+                    hazard: "well_bias".into(),
+                    estimate: "est_shared".into(),
+                    phrase: "well bias".into(),
+                    held: 1,
+                    ..Default::default()
+                },
+                EstimatedFigure {
+                    hazard: "tap_contacts".into(),
+                    estimate: "est_shared".into(),
+                    phrase: "tap contacts".into(),
+                    held: 1,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+    );
+    let est_rloc = ws.write_proto(
+        "_main/est_shared.binpb",
+        &EstimateReasons {
+            declined: vec![ExtractedEstimateDecline {
+                estimate: "est_shared".into(),
+                why: "declined for test".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let argv = vec![
+        format!("--pdk-list={list_rloc}"),
+        "--block=//b:inv".into(),
+        format!("--pdk-manifest={manifest_rloc}"),
+        "--entry=well_bias".into(),
+        format!("--report={report_rloc}"),
+        format!("--estimates=toy|{est_rloc}"),
+        "--entry=tap_contacts".into(),
+        format!("--report={report_rloc}"),
+        format!("--estimates=toy|{est_rloc}"),
+    ];
+
+    for (tag, filt) in [
+        ("unfiltered", None),
+        ("well_bias", Some("well_bias")),
+        ("tap_contacts", Some("tap_contacts")),
+    ] {
+        let xml = ws.dir.join(format!("doubly_claimed_{tag}.xml"));
+        let (status, _, _) = ws.run_judge(&argv, filt, Some(&xml));
+        assert_eq!(status, 1, "doubly claimed estimate must fail ({tag})");
+        let cases = parse_xml_cases(&xml);
+        assert!(
+            cases.iter().any(|(_, kind, msg)| *kind == "error"
+                && msg.as_deref().is_some_and(|m| m.contains("est_shared")
+                    && m.contains("well_bias")
+                    && m.contains("tap_contacts"))),
+            "expected conflicting-owner ValueError ({tag}), got {cases:?}"
+        );
+    }
+}
+
 // =========================================================================
 // 5. Pool checks: all 9 families, Finding 3 (missing report + opt-out),
 //    Finding 6 (inherited opt-out on 0-resistor block), --listed-child

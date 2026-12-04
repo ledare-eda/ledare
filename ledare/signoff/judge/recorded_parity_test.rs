@@ -27,6 +27,7 @@ use list_rust_proto::ledare::{
 };
 use manifest_rust_proto::ledare::{PdkManifest, pdk_manifest::PathKind};
 use report_golden_rust_proto::ledare::ReportGoldens;
+use report_rust_proto::ledare::{G13LineFinding, SignoffError, SignoffReport};
 use runfiles::{Runfiles, rlocation};
 
 const GF180_MANIFEST: &str = "_main/pdks/gf180mcuD/gf180mcuD_manifest.binpb";
@@ -235,9 +236,10 @@ impl Harness {
         )
     }
 
-    fn run_judge(
+    fn run_judge_filtered(
         &mut self,
         argv: &[String],
+        filter: Option<&str>,
     ) -> (i32, BTreeMap<String, (&'static str, Option<String>)>) {
         let m = self.flush_manifest();
         let out = self.next_out_dir();
@@ -249,12 +251,19 @@ impl Harness {
                 ("RUNFILES_MANIFEST_FILE", Some(&m)),
                 ("RUNFILES_DIR", None),
                 ("TEST_UNDECLARED_OUTPUTS_DIR", Some(&out)),
-                ("TESTBRIDGE_TEST_ONLY", None),
+                ("TESTBRIDGE_TEST_ONLY", filter),
                 ("XML_OUTPUT_FILE", Some(&xml_s)),
             ],
             || signoff_judge::run(&os).status,
         );
         (status, parse_outcomes(&xml))
+    }
+
+    fn run_judge(
+        &mut self,
+        argv: &[String],
+    ) -> (i32, BTreeMap<String, (&'static str, Option<String>)>) {
+        self.run_judge_filtered(argv, None)
     }
 }
 
@@ -469,6 +478,30 @@ const RECORDED_SIGNOFF_FAILURES: &[(&str, &[&str])] = &[
     ),
 ];
 
+/// Parses the exact set of failing hazard keys reported under
+/// `"The sign-off check fails:"` in legacy `answers_reading signoff` stdout.
+fn parse_legacy_signoff_failing_hazards(stdout: &str) -> BTreeSet<String> {
+    let Some((_, tail)) = stdout.split_once("The sign-off check fails:") else {
+        return BTreeSet::new();
+    };
+    let mut found = BTreeSet::new();
+    for line in tail.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let hazard = if let Some((h, _)) = trimmed.split_once(" couldn't measure the cell:") {
+            h
+        } else if let Some((h, _)) = trimmed.split_once(": ") {
+            h
+        } else {
+            panic!("unrecognized legacy sign-off failure line: {trimmed:?}\n{stdout}");
+        };
+        found.insert(hazard.to_owned());
+    }
+    found
+}
+
 // =========================================================================
 // 1. Recorded SignoffReports against independently declared PDK lists
 // =========================================================================
@@ -517,19 +550,14 @@ fn recorded_signoff_reports_match_answers_program_per_entry() {
             "legacy status on {}",
             golden.name
         );
-        if !expected_failing.is_empty() {
-            let failures_section = old_stdout
-                .split_once("The sign-off check fails:")
-                .map(|(_, tail)| tail)
-                .unwrap_or("");
-            for &hz in expected_failing {
-                assert!(
-                    failures_section.contains(hz),
-                    "legacy stdout missing failing hazard {hz} on {}:\n{old_stdout}",
-                    golden.name
-                );
-            }
-        }
+        let actual_legacy_failing = parse_legacy_signoff_failing_hazards(&old_stdout);
+        let expected_legacy_failing: BTreeSet<String> =
+            expected_failing.iter().map(|&h| h.to_owned()).collect();
+        assert_eq!(
+            actual_legacy_failing, expected_legacy_failing,
+            "legacy failing hazards mismatch on {}:\n{old_stdout}",
+            golden.name
+        );
 
         let mut new_argv = vec![
             format!("--pdk-list={list_rloc}"),
@@ -1268,6 +1296,258 @@ fn drc_real_pdk_decks_config_and_guideline_decline_parity() {
         assert_eq!(
             (outcomes["drc"].0, outcomes["antenna"].0),
             (expected_drc, "passed")
+        );
+    }
+}
+
+#[test]
+fn legacy_signoff_stdout_exact_set_catches_extra_failing_hazard() {
+    let goldens = load_goldens("CONFORMANCE_REPORTS");
+    let (base_name, base_expected) = RECORDED_SIGNOFF_FAILURES
+        .iter()
+        .find(|(_, failing)| !failing.is_empty())
+        .expect("at least one failing recorded signoff report");
+    let base_report = goldens
+        .reports
+        .iter()
+        .find(|g| g.name == *base_name)
+        .and_then(|g| g.report.as_option())
+        .expect("recorded report")
+        .clone();
+    let pdk_manifest = if base_report.pdk == "gf180mcuD" {
+        GF180_MANIFEST
+    } else {
+        SKY130_MANIFEST
+    };
+    let expected_set: BTreeSet<String> = base_expected.iter().map(|&h| h.to_owned()).collect();
+    let extra_hazard = ["well_bias", "tap_distance", "tap_contacts"]
+        .into_iter()
+        .find(|h| !expected_set.contains(*h))
+        .expect("spare hazard not already failing");
+
+    let mut h = Harness::new("legacy_extra_hazard");
+    let base_rloc = h.write_proto("_main/base.binpb", &base_report);
+    let (base_status, base_stdout) = h.run_answers_full(&[
+        "signoff".into(),
+        format!("--report={base_rloc}"),
+        format!("--pdk-manifest={pdk_manifest}"),
+    ]);
+    assert_eq!(base_status, 1);
+    assert_eq!(
+        parse_legacy_signoff_failing_hazards(&base_stdout),
+        expected_set
+    );
+
+    // Inject an unexpected extra failing hazard onto the already-failing report:
+    // exit status stays 1 and every expected substring stays present, yet the
+    // exact parsed failing-hazard set catches the extra hazard.
+    let mut augmented = base_report;
+    augmented.errors.push(SignoffError {
+        hazard: extra_hazard.into(),
+        reason: "unexpected injected failure".into(),
+        ..Default::default()
+    });
+    let aug_rloc = h.write_proto("_main/aug.binpb", &augmented);
+    let (aug_status, aug_stdout) = h.run_answers_full(&[
+        "signoff".into(),
+        format!("--report={aug_rloc}"),
+        format!("--pdk-manifest={pdk_manifest}"),
+    ]);
+    assert_eq!(aug_status, 1);
+    let mut expected_with_extra = expected_set.clone();
+    expected_with_extra.insert(extra_hazard.to_owned());
+    let actual_aug = parse_legacy_signoff_failing_hazards(&aug_stdout);
+    assert_eq!(actual_aug, expected_with_extra);
+    assert_ne!(
+        actual_aug, expected_set,
+        "exact failing-hazard set must reject unexpected extra failure {extra_hazard}"
+    );
+}
+
+#[test]
+fn drc_rejects_foreign_signoff_report_for_guidelines() {
+    let mut h = Harness::new("drc_foreign_signoff");
+    let gf_list = h.write_proto(
+        "_main/gf_list.binpb",
+        &PdkList {
+            name: "gf180mcuD".into(),
+            checks: vec![
+                tool_entry("drc", CheckToolShape::CHECK_TOOL_SHAPE_DRC, false),
+                tool_entry("antenna", CheckToolShape::CHECK_TOOL_SHAPE_DRC, false),
+            ],
+            ..Default::default()
+        },
+    );
+    let gf_drc_report = h.write_proto(
+        "_main/gf_drc.binpb",
+        &DrcReport {
+            cell: "inv".into(),
+            pdk: "gf180mcuD".into(),
+            decks: vec![
+                DrcDeck {
+                    kind: catalogue::KLAYOUT_DRC.into(),
+                    deck: "gf180mcu.drc".into(),
+                    options: vec!["variant=D".into(), "decks=all,-density".into()],
+                    ..Default::default()
+                },
+                DrcDeck {
+                    kind: catalogue::OWN.into(),
+                    deck: "own.drc".into(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+    );
+    let gf_files = h.write_dir_file("_main/gf_files", "empty.txt", "");
+    let gf_g13_signoff = h.write_proto(
+        "_main/gf_g13_signoff.binpb",
+        &SignoffReport {
+            cell: "inv".into(),
+            pdk: "gf180mcuD".into(),
+            g13_lines: vec![G13LineFinding {
+                layer: "m1".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let sky_clean_signoff = h.write_proto(
+        "_main/sky_clean_signoff.binpb",
+        &SignoffReport {
+            cell: "inv".into(),
+            pdk: "sky130A".into(),
+            ..Default::default()
+        },
+    );
+
+    // Baseline: with its own gf180mcuD sign-off report, both legacy
+    // `answers_reading drc` and `signoff_judge` fail G13.
+    let (old_status, old_stdout) = h.run_answers_full(&[
+        "drc".into(),
+        format!("--report={gf_drc_report}"),
+        format!("--pdk-manifest={GF180_MANIFEST}"),
+        format!("--files={gf_files}"),
+        format!("--signoff-report={gf_g13_signoff}"),
+    ]);
+    assert_eq!(old_status, 1, "legacy drc should fail G13:\n{old_stdout}");
+    assert!(old_stdout.contains("G13:"), "legacy stdout:\n{old_stdout}");
+
+    let (own_status, own_outcomes) = h.run_judge(&[
+        format!("--pdk-list={gf_list}"),
+        "--block=//test:inv".into(),
+        format!("--pdk-manifest={GF180_MANIFEST}"),
+        "--entry=drc".into(),
+        format!("--report={gf_drc_report}"),
+        format!("--files={gf_files}"),
+        format!("--config={GF180_DECKS}"),
+        format!("--signoff-report={gf_g13_signoff}"),
+        "--entry=antenna".into(),
+        format!("--report={gf_drc_report}"),
+        format!("--config={GF180_DECKS}"),
+    ]);
+    assert_eq!(own_status, 1);
+    assert_eq!(own_outcomes["drc"].0, "failure");
+    assert!(own_outcomes["drc"].1.as_deref().unwrap().contains("G13:"));
+
+    // Substituting a clean sky130A sign-off report MUST NOT pass: the judge
+    // must reject the foreign secondary report's PDK before using its evidence.
+    let (foreign_status, foreign_outcomes) = h.run_judge(&[
+        format!("--pdk-list={gf_list}"),
+        "--block=//test:inv".into(),
+        format!("--pdk-manifest={GF180_MANIFEST}"),
+        "--entry=drc".into(),
+        format!("--report={gf_drc_report}"),
+        format!("--files={gf_files}"),
+        format!("--config={GF180_DECKS}"),
+        format!("--signoff-report={sky_clean_signoff}"),
+        "--entry=antenna".into(),
+        format!("--report={gf_drc_report}"),
+        format!("--config={GF180_DECKS}"),
+    ]);
+    assert_eq!(foreign_status, 1);
+    assert_eq!(foreign_outcomes["drc"].0, "error");
+    assert!(
+        foreign_outcomes["drc"]
+            .1
+            .as_deref()
+            .unwrap()
+            .contains("PDK mismatch"),
+        "expected PDK mismatch error, got {:?}",
+        foreign_outcomes["drc"]
+    );
+}
+
+#[test]
+fn drc_entry_manifest_override_is_validated_with_and_without_filter() {
+    let mut h = Harness::new("drc_entry_manifest_override");
+    let sky_list = h.write_proto(
+        "_main/sky_list.binpb",
+        &PdkList {
+            name: "sky130A".into(),
+            checks: vec![
+                tool_entry("drc", CheckToolShape::CHECK_TOOL_SHAPE_DRC, false),
+                tool_entry("antenna", CheckToolShape::CHECK_TOOL_SHAPE_DRC, false),
+            ],
+            ..Default::default()
+        },
+    );
+    let sky_complete = h.write_proto(
+        "_main/sky_full.binpb",
+        &DrcReport {
+            cell: "inv".into(),
+            pdk: "sky130A".into(),
+            decks: vec![
+                DrcDeck {
+                    kind: catalogue::KLAYOUT_DRC.into(),
+                    deck: "sky130A_mr.drc".into(),
+                    options: vec![
+                        "feol=true".into(),
+                        "beol=true".into(),
+                        "offgrid=true".into(),
+                        "seal=false".into(),
+                        "thr=1".into(),
+                    ],
+                    ..Default::default()
+                },
+                DrcDeck {
+                    kind: catalogue::OWN.into(),
+                    deck: "own.drc".into(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+    );
+    let argv = vec![
+        format!("--pdk-list={sky_list}"),
+        "--block=//test:inv".into(),
+        format!("--pdk-manifest={SKY130_MANIFEST}"),
+        "--entry=drc".into(),
+        format!("--report={sky_complete}"),
+        format!("--config={SKY130_DECKS}"),
+        "--entry=antenna".into(),
+        format!("--report={sky_complete}"),
+        format!("--config={SKY130_DECKS}"),
+        format!("--pdk-manifest={GF180_MANIFEST}"),
+    ];
+
+    for (tag, filter, expected_drc) in [
+        ("unfiltered", None, "passed"),
+        ("filtered", Some("antenna"), "skipped"),
+    ] {
+        let (status, outcomes) = h.run_judge_filtered(&argv, filter);
+        assert_eq!(status, 1, "foreign entry manifest must fail ({tag})");
+        assert_eq!(outcomes["drc"].0, expected_drc, "{tag}");
+        assert_eq!(outcomes["antenna"].0, "error", "{tag}");
+        assert!(
+            outcomes["antenna"]
+                .1
+                .as_deref()
+                .unwrap()
+                .contains("PDK mismatch"),
+            "expected PDK mismatch on antenna ({tag}), got {:?}",
+            outcomes["antenna"]
         );
     }
 }
