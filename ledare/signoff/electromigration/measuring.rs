@@ -1735,12 +1735,7 @@ fn measure_net(
     if network.a.is_empty() || most < FLOOR {
         return Ok(None);
     }
-    let net = Net::load(network, reading)?;
-    let mut worst = Worst {
-        section: Store::of(network.sections.len())?,
-        cut: Store::of(network.cuts.len())?,
-        by: Vec::new(),
-    };
+    let (net, mut worst) = prepare_net_measurement(network, reading)?;
     let mut on_entries: Vec<(usize, f64)> = Vec::new();
     for component in components(network) {
         let comp = component_feeds(
@@ -1794,26 +1789,36 @@ struct Net {
     dc_cut_limits: Vec<f64>,
 }
 
-impl Net {
-    fn load(network: &Network, reading: &mut Reading<'_>) -> Result<Self, Refused> {
-        let mut section_limits = Vec::with_capacity(network.sections.len() * FIGURES);
-        for s in &network.sections {
-            section_limits.extend(reading.limit(&s.layer, "")?);
-        }
-        let mut cut_limits = Vec::with_capacity(network.cuts.len() * FIGURES);
-        for c in &network.cuts {
-            cut_limits.extend(reading.limit(&c.layer, &c.below)?);
-        }
-        let dc_section_limits: Vec<f64> = section_limits.iter().step_by(FIGURES).copied().collect();
-        let dc_cut_limits: Vec<f64> = cut_limits.iter().step_by(FIGURES).copied().collect();
-        Ok(Self {
-            units: Units::of(network),
-            section_limits,
-            cut_limits,
-            dc_section_limits,
-            dc_cut_limits,
-        })
+/// Loads per-section and per-cut limits, allocates the fallible `Worst` stores,
+/// and then computes `Units::of(network)` so `Store::of`'s fallible reservation
+/// reports `Raised::Memory` before `Units`'s allocations run.
+fn prepare_net_measurement(
+    network: &Network,
+    reading: &mut Reading<'_>,
+) -> Result<(Net, Worst), Refused> {
+    let mut section_limits = Vec::with_capacity(network.sections.len() * FIGURES);
+    for s in &network.sections {
+        section_limits.extend(reading.limit(&s.layer, "")?);
     }
+    let mut cut_limits = Vec::with_capacity(network.cuts.len() * FIGURES);
+    for c in &network.cuts {
+        cut_limits.extend(reading.limit(&c.layer, &c.below)?);
+    }
+    let dc_section_limits: Vec<f64> = section_limits.iter().step_by(FIGURES).copied().collect();
+    let dc_cut_limits: Vec<f64> = cut_limits.iter().step_by(FIGURES).copied().collect();
+    let worst = Worst {
+        section: Store::of(network.sections.len())?,
+        cut: Store::of(network.cuts.len())?,
+        by: Vec::new(),
+    };
+    let net = Net {
+        units: Units::of(network),
+        section_limits,
+        cut_limits,
+        dc_section_limits,
+        dc_cut_limits,
+    };
+    Ok((net, worst))
 }
 
 /// The figures over each of `active`'s periods of the rows of `response`,
