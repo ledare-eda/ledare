@@ -39,6 +39,7 @@ from ledare.spec import spec_report_pb2
 from ledare.sweep import sweep_pb2
 
 _PACKAGE = "//framework_tests/private/sweeps/attribution/fixture"
+_FIXTURE_DIR = "framework_tests/private/sweeps/attribution/fixture"
 _LVS = "netgen stopped: a stand-in for an LVS action that fails"
 _DRC = "magic stopped: a stand-in for a DRC action that fails"
 _SIGNOFF = "signoff stopped: a stand-in for a sign-off action that fails"
@@ -52,6 +53,36 @@ _PARTIAL = (
 _FAILING_DRC_RUN = "magic stopped: failing DRC run action for both drc and antenna"
 _FAULT_RULE_MESSAGE = "it reserves 768 MB, where an action reserves 512 or 1024"
 _HVW_REASON = "no high-voltage well rule on this fixture PDK"
+
+# Every sign-off key tabulated by a sweep with layout (`_SWEPT_KEYS` in
+# ledare/ledare.bzl), in alphabetical order.
+_SWEPT_KEYS = (
+    "antenna",
+    "butted_taps",
+    "contact_coverage",
+    "device_sizes",
+    "diode_bias",
+    "drc",
+    "electromigration",
+    "guard_rings",
+    "high_voltage_wells",
+    "hot_carriers",
+    "matched_cuts",
+    "mos_capacitor_area",
+    "narrow_poly",
+    "poly_currents",
+    "preferred_resistor_currents",
+    "redundant_cuts",
+    "resistor_currents",
+    "routing_over_resistors",
+    "source_tap_distance",
+    "speed_critical_fanout",
+    "tap_contacts",
+    "tap_distance",
+    "u_shaped_diffusion",
+    "voltages",
+    "well_bias",
+)
 
 
 class Checks:
@@ -210,12 +241,63 @@ def _status_only(
     )
 
 
+def _table_section(table: str) -> list[str]:
+    """The table's header and variant rows, up to the first blank line."""
+    rows: list[str] = []
+    for line in table.splitlines():
+        if not line.strip():
+            break
+        rows.append(line)
+    return rows
+
+
+def _check_error_labels(table: str) -> list[str]:
+    """The `<variant>, <label>` prefixes listed under `Check errors:`."""
+    lines = table.splitlines()
+    try:
+        start = lines.index("Check errors:") + 1
+    except ValueError:
+        return []
+    labels: list[str] = []
+    for line in lines[start:]:
+        if not line.strip():
+            break
+        if line.startswith("  ") and ":" in line:
+            labels.append(line[2:].split(":", 1)[0])
+    return labels
+
+
+def _assert_key_reports(
+    checks: Checks,
+    entries: dict[str, EntryOutcome],
+    sweep: str,
+    variant: str,
+    expected_reports: dict[str, str],
+    case_label: str,
+) -> None:
+    """Asserts that every unaffected sign-off key entry built and published
+    both its own metadata `.txtpb` and its expected `.binpb` report in BEP."""
+    for key, report_suffix in expected_reports.items():
+        entry_name = f"{sweep}_{variant}+{key}_entry"
+        outcome = entries.get(entry_name, EntryOutcome())
+        expected_own = f"{_FIXTURE_DIR}/{entry_name}.txtpb"
+        expected_report = f"{_FIXTURE_DIR}/{sweep}_{variant}_gf180mcuD_{report_suffix}"
+        binpb_files = [f for f in outcome.files if f.endswith(".binpb")]
+        checks.that(
+            outcome.success
+            and expected_own in outcome.files
+            and binpb_files == [expected_report],
+            f"{case_label}: {entry_name} published its own metadata and report {report_suffix} in BEP (files={outcome.files})",
+        )
+
+
 def check_attr(checks: Checks, directory: Path) -> None:
     record = _record(directory, "attr")
     table = (directory / "attr.txt").read_text()
+    variant_names = [variant.name for variant in record.variants]
     variants = {variant.name: variant for variant in record.variants}
     checks.that(
-        list(variants)
+        variant_names
         == [
             "analysis",
             "drc",
@@ -354,8 +436,9 @@ def check_single(checks: Checks, directory: Path) -> None:
         ),
     ):
         record = _record(directory, sweep)
+        variant_names = [variant.name for variant in record.variants]
         variants = {variant.name: variant for variant in record.variants}
-        checks.that(list(variants) == names, f"{sweep} has its own variants alone")
+        checks.that(variant_names == names, f"{sweep} has its own variants alone")
         bad = variants["bad"]
         checks.that(
             words in _errors(bad.schematic) and not bad.error,
@@ -379,12 +462,19 @@ def check_case1_run_fails(
         failed_entries == ["run_fails_v+antenna_entry", "run_fails_v+drc_entry"],
         f"Case 1: only drc and antenna entries failed in BEP: {failed_entries}",
     )
-    checks.that(
-        entries.get("run_fails_v+well_bias_entry", EntryOutcome()).success
-        and entries.get("run_fails_v+tap_distance_entry", EntryOutcome()).success
-        and entries.get("run_fails_v+electromigration_entry", EntryOutcome()).success
-        and entries.get("run_fails_v+voltages_entry", EntryOutcome()).success,
-        "Case 1: the other signoff_reports projections succeeded in BEP",
+    _assert_key_reports(
+        checks,
+        entries,
+        "run_fails",
+        "v",
+        {
+            "tap_distance": "signoff_report.binpb",
+            "well_bias": "signoff_report.binpb",
+            "electromigration": "electromigration_report.binpb",
+            "voltages": "voltages_report.binpb",
+            "resistor_currents": "resistor_currents_report.binpb",
+        },
+        "Case 1",
     )
 
     record = _record(directory, "run_fails")
@@ -440,17 +530,20 @@ def check_case2_misconfigured(
         failed_entries == ["misconfigured_v+voltages_entry"],
         f"Case 2: only voltages entry failed in BEP: {failed_entries}",
     )
-    checks.that(
-        entries.get("misconfigured_v+drc_entry", EntryOutcome()).success
-        and entries.get("misconfigured_v+antenna_entry", EntryOutcome()).success
-        and entries.get("misconfigured_v+well_bias_entry", EntryOutcome()).success
-        and entries.get(
-            "misconfigured_v+electromigration_entry", EntryOutcome()
-        ).success
-        and entries.get(
-            "misconfigured_v+resistor_currents_entry", EntryOutcome()
-        ).success,
-        "Case 2: every other signoff_reports projection succeeded in BEP",
+    _assert_key_reports(
+        checks,
+        entries,
+        "misconfigured",
+        "v",
+        {
+            "drc": "drc_report.binpb",
+            "antenna": "drc_report.binpb",
+            "tap_distance": "signoff_report.binpb",
+            "well_bias": "signoff_report.binpb",
+            "electromigration": "electromigration_report.binpb",
+            "resistor_currents": "resistor_currents_report.binpb",
+        },
+        "Case 2",
     )
 
     record = _record(directory, "misconfigured")
@@ -511,24 +604,75 @@ def check_case3_pdk_fails(
         "broken_pdk" in record.pdk_error and "electromigration" in record.pdk_error,
         "Case 3: record.pdk_error names the broken PDK and unlisted pool failure",
     )
+    checks.that(
+        [variant.name for variant in record.variants] == ["v"],
+        "Case 3: pdk_fails has exactly one variant `v`",
+    )
     (v,) = record.variants
     checks.that(
         not v.error,
         "Case 3: PDK analysis failure is not collapsed into variant.error",
     )
-    checks.that(
-        "entry of drc" in v.check_errors
-        and "entry of antenna" in v.check_errors
-        and "entry of voltages" in v.check_errors
-        and "entry of other runs" in v.check_errors
-        and "drc" not in v.check_errors,
-        "Case 3: failed sign-off keys are named by themselves (`entry of <key>`), not guessed into fields",
+    expected_signoff_entries = sorted(
+        [f"entry of {key}" for key in _SWEPT_KEYS] + ["entry of other runs"]
+    )
+    expected_record_errors = sorted(
+        expected_signoff_entries + ["layout", "parameters", "symmetry"]
     )
     checks.that(
-        "  v, entry of drc:" in table
-        and "  v, entry of antenna:" in table
-        and "  v, entry of voltages:" in table,
-        "Case 3: table lists failed sign-off keys by themselves under Check errors",
+        sorted(v.check_errors) == expected_record_errors
+        and all(
+            "broken_pdk" in v.check_errors[key]
+            and "electromigration" in v.check_errors[key]
+            for key in expected_signoff_entries
+        ),
+        "Case 3: record.check_errors has the complete set of per-key entries (`entry of <key>`), with no guessed field",
+    )
+    table_rows = _table_section(table)
+    checks.that(
+        len(table_rows) == 2
+        and table_rows[0].split()
+        == [
+            "variant",
+            "size",
+            "µm",
+            "DRC",
+            "LVS",
+            "sym",
+            "match",
+            "em",
+            "signoff",
+            "volts",
+            "spec",
+        ],
+        f"Case 3: table renders its header and single variant row (rows={len(table_rows)})",
+    )
+    checks.that(
+        len(table_rows) == 2
+        and table_rows[1].split()
+        == [
+            "v",
+            "error",
+            "-",
+            "FAIL",
+            "error",
+            "error",
+            "-",
+            "-",
+            "-",
+            "error",
+            "/",
+            "error",
+        ],
+        f"Case 3: table renders v's row with expected columns ({table_rows[1] if len(table_rows) > 1 else '<missing>'})",
+    )
+    expected_table_errors = [
+        f"v, {name}"
+        for name in expected_signoff_entries + ["size µm", "parameters", "sym"]
+    ]
+    checks.that(
+        _check_error_labels(table) == expected_table_errors,
+        "Case 3: table lists the complete set of per-key diagnostics under Check errors",
     )
     checks.that(
         "PDK: the sweep's entry of its PDK failed to build" in table,
@@ -580,9 +724,11 @@ def check_cases4_and_5_status_sweep(
 
     record = _record(directory, "status_sweep")
     table = (directory / "status_sweep.txt").read_text()
+    variant_names = [variant.name for variant in record.variants]
     variants = {variant.name: variant for variant in record.variants}
     checks.that(
-        list(variants) == ["ok", "own_fails"], "status_sweep has ok and own_fails"
+        variant_names == ["ok", "own_fails"],
+        f"Case 5: status_sweep record has variants ['ok', 'own_fails'] once each (got {variant_names})",
     )
 
     # Case 4 record checks on `ok`.
@@ -647,10 +793,16 @@ def check_cases4_and_5_status_sweep(
         and not own_fails.check_errors,
         "Case 5: own_fails has no report, no carried status, and no check_errors",
     )
-    own_row = next(line for line in table.splitlines() if line.startswith("own_fails "))
+    table_rows = _table_section(table)
+    rendered_names = [row.split()[0] for row in table_rows[1:]]
     checks.that(
-        own_row.split()[1] == "error:",
-        f"Case 5: table shows own_fails as a single whole-variant error row: {own_row}",
+        rendered_names == ["ok", "own_fails"],
+        f"Case 5: table renders exactly one ok row and one own_fails row (got {rendered_names})",
+    )
+    own_rows = [line for line in table.splitlines() if line.startswith("own_fails ")]
+    checks.that(
+        len(own_rows) == 1 and own_rows[0].split()[1] == "error:",
+        f"Case 5: table shows own_fails once as a single whole-variant error row: {own_rows}",
     )
     checks.that(
         "  own_fails," not in table,

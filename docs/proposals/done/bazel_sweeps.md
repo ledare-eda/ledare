@@ -712,19 +712,20 @@ And the sweep's own targets:
 
 *Note (PDK packages, step 2):* A block's PDK-listed sign-off checks now live in
 one target, `<block>_<pdk>_signoff_reports`, and a sweep's sign-off entries
-(`<name>_<variant>+<key>_entry`, `<name>_<variant>+_runs_entry`, plus
-`<name>_pdk_entry`) project each key's run's report from its provider rather
-than analysing each report as a separate target. Under `--keep_going`, the
-per-report isolation guarantee narrows to each failure's scope: a failing run
-action or a fault the sign-off rule finds in one check (`LedareSignoffFault`)
-fails that run's keys' entries alone; a prerequisite's failure fails what reads
-it; a variant's exceptions' failure fails its sign-off whole; and an analysis
-failure of `ledare_pdk` or one of a PDK's tool targets fails every report on the
-PDK, while `<name>_table` (depending on no `PdkInfo`) still renders the table
-with each failed sign-off key named by itself. See
-[specs.md](../../internal/decisions/specs.md#sweeps), "Sweeps run the block's
-own spec, through layout, as Bazel targets: ..." and "A sweep's entries of the
-sign-off are one for each key ...".
+(`<name>_<variant>+<key>_entry` and `<name>_<variant>+_runs_entry`) project each
+key's run's report from its provider rather than analysing each report as a
+separate target; separately, `<name>_pdk_entry` emits the sweep's PDK metadata
+(`SweepPdk`) and optional block transient figures rather than a check report.
+Under `--keep_going`, the per-report isolation guarantee narrows to each
+failure's scope: a failing run action or a fault the sign-off rule finds in one
+check (`LedareSignoffFault`) fails that run's keys' entries alone; a
+prerequisite's failure fails what reads it; a variant's exceptions' failure
+fails its sign-off whole; and an analysis failure of `ledare_pdk` or one of a
+PDK's tool targets fails every report on the PDK, while `<name>_table`
+(depending on no `PdkInfo`) still renders the table with each failed sign-off
+key named by itself. See [specs.md](../../internal/decisions/specs.md#sweeps),
+"Sweeps run the block's own spec, through layout, as Bazel targets: ..." and "A
+sweep's entries of the sign-off are one for each key ...".
 
 ### The table
 
