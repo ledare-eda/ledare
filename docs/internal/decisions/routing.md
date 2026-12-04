@@ -2753,27 +2753,30 @@ and the row only moves up from there. So a stack of rows of cells costs the rows
 near each row rather than every pair of rows, shape by shape: a capacitor array
 of sixteen tiles of two rows of units each, stacked by a parent's pinned gaps,
 compared all 120 pairs of its rows, which took over two minutes. Every row
-stands where reading every row below puts it (rows/stacking_tests.rs compares
-generated stacks both ways), and every golden as before. *Rejected:* each
-layer's extremes for a row of cells too (the DAC comparator's arrays could never
-meet its inputs); the clearance between every two rows (it would move the
-goldens of rows of transistors that no row of cells stands beside); the
-neighbour alone (above); a row's own width for its implant and well (a child's
-well facing only the wider row's part of the drawn well came within gf180mcuD's
-1.4 µm well space: commit f7532956b); a meet's net counted as one conductor
-throughout (the net's other metal, nearer than the space, would notch: DRC
-measures space between shapes, not nets, as layout_library.md's "Blocks side by
-side are as close as the rules between their shapes allow." says); one pass over
-the cut layers (a move that parts one layer's cuts may leave another's joined
-under its array's space); the array gate across rows, as cells side by side keep
-it (above: no bound of the lowering's could say "this near, or past the reach");
-the neighbour alone across a gap that a statement pins (a pin holds the gap in
-the lowering, not the rules from a row beyond the neighbour, which a thin row
-leaves as near as its height); a fixed count of rows below (a tall stated gap or
-a thin row moves the rows that can ask anything, which only their distance
-says). Two rows of cells stand edge to edge, across a gap pinned at 0, where
-every two of their cells that face abut ("Two cells of a row of cells stand edge
-to edge where both abut there, ...").
+stands where reading every row below puts it, and a stack is refused where that
+refuses it: the window reads every rule of the frame's layers that reading a row
+could fail on, and every row where one fails, and reads a row that it would pass
+over where that row's sums could pass the placement's reach
+(rows/stacking_tests.rs compares generated stacks both ways); every golden is as
+before. *Rejected:* each layer's extremes for a row of cells too (the DAC
+comparator's arrays could never meet its inputs); the clearance between every
+two rows (it would move the goldens of rows of transistors that no row of cells
+stands beside); the neighbour alone (above); a row's own width for its implant
+and well (a child's well facing only the wider row's part of the drawn well came
+within gf180mcuD's 1.4 µm well space: commit f7532956b); a meet's net counted as
+one conductor throughout (the net's other metal, nearer than the space, would
+notch: DRC measures space between shapes, not nets, as layout_library.md's
+"Blocks side by side are as close as the rules between their shapes allow."
+says); one pass over the cut layers (a move that parts one layer's cuts may
+leave another's joined under its array's space); the array gate across rows, as
+cells side by side keep it (above: no bound of the lowering's could say "this
+near, or past the reach"); the neighbour alone across a gap that a statement
+pins (a pin holds the gap in the lowering, not the rules from a row beyond the
+neighbour, which a thin row leaves as near as its height); a fixed count of rows
+below (a tall stated gap or a thin row moves the rows that can ask anything,
+which only their distance says). Two rows of cells stand edge to edge, across a
+gap pinned at 0, where every two of their cells that face abut ("Two cells of a
+row of cells stand edge to edge where both abut there, ...").
 
 **Two cells of a row of cells stand edge to edge where both abut there, after
 their placements, and the seam between the two holds; two rows of cells, across

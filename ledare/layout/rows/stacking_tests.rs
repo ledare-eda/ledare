@@ -9,7 +9,7 @@
 //! enclosures, through the whole placement, is rows/native_test.py's.
 
 use super::*;
-use crate::fixtures::{PDKS, r, row, tech, varied};
+use crate::fixtures::{PDKS, r, row, tech, varied, with_layer};
 
 /// A row of `kind` made for a test: its diffusion at `active`, and
 /// `shapes`; its extent as far as they reach, but where `bottom` or `top`
@@ -2737,13 +2737,57 @@ fn a_row_of_cells_reads_only_the_rows_below_within_the_rules_reach() {
     );
     let window = Window::of(&tech, LeastRows::default(), &built, None).expect("the window");
     assert_eq!(window.reach, space);
+    let none: [usize; 0] = [];
     for i in 1..built.len() {
-        let on = found[i - 1] + 2000;
-        let read: Vec<usize> = (0..i)
-            .filter(|&j| !window.beneath(j, found[j], i, on))
-            .collect();
-        assert_eq!(read, [i - 1], "row {i}");
+        let below = &found[..i];
+        // Where `faced` is given it, its neighbour's rules already kept,
+        // the row reads no row below; standing on its neighbour, it reads
+        // that neighbour alone; and with no window, every row below.
+        let read = |at: i64, window: Option<&Window>| read_below(&built, below, at, false, window);
+        assert_eq!(read(found[i], Some(&window)), none, "row {i}");
+        assert_eq!(read(found[i - 1] + 2000, Some(&window)), [i - 1], "row {i}");
+        assert_eq!(read(found[i], None), (0..i).collect::<Vec<_>>(), "row {i}");
     }
+}
+
+#[test]
+fn a_row_that_the_window_would_pass_over_is_read_where_its_sums_could_pass_the_reach() {
+    // Three gf180mcuD rows of cells, the first's top 502 nm above -REACH in
+    // its own coordinates and the third's bottom at 1000 in its: standing
+    // the third on the first, as reading the two does, moves it past the
+    // reach, which is refused, though the first stands far beneath it. The
+    // window reads it, and the stack is refused as reading every row
+    // refuses it.
+    let tech = tech("gf180mcuD");
+    let row = |y0: i64, y1: i64| {
+        cells(
+            vec![Shape::new("m5", r(0, y0, 500, y1), "n")],
+            r(0, y0, 6000, y1),
+            &[],
+        )
+    };
+    let built = [row(-REACH + 2, -REACH + 502), row(0, 440), row(1000, 1440)];
+    let all = stacked_reading(&tech, &built, &[5000, 1000], false);
+    assert!(all.is_err(), "{all:?}");
+    assert_eq!(stacked_reading(&tech, &built, &[5000, 1000], true), all);
+}
+
+#[test]
+fn where_a_rule_that_the_window_reads_fails_every_row_is_read() {
+    // gf180mcuD with no least space for m5: a single row of cells of m5
+    // reads no rule between two rows, and stands; the window, which reads
+    // the rules of every layer of the frame, fails, and the row stands as
+    // reading every row stands it.
+    let tech = with_layer("gf180mcuD", "m5", |layer| layer.min_space_nm = 0);
+    let built = [cells(
+        vec![Shape::new("m5", r(0, 0, 500, 440), "n")],
+        r(0, 0, 6000, 440),
+        &[],
+    )];
+    assert!(Window::of(&tech, LeastRows::default(), &built, None).is_err());
+    let all = stacked_reading(&tech, &built, &[], false);
+    assert_eq!(all, Ok((vec![0], Vec::new(), false)));
+    assert_eq!(stacked_reading(&tech, &built, &[], true), all);
 }
 
 #[test]
@@ -2816,7 +2860,7 @@ fn reading_only_the_rows_below_within_the_rules_reach_places_every_row_as_readin
             .collect();
         layers.extend(tech.pdk().layout.cuts.iter().map(|c| c.name.clone()));
         let mut stream = Stream(7);
-        let mut compared = 0;
+        let (mut compared, mut passed) = (0, 0);
         for case in 0..150 {
             let count = 3 + stream.below(10);
             let mut built = Vec::new();
@@ -2866,7 +2910,18 @@ fn reading_only_the_rows_below_within_the_rules_reach_places_every_row_as_readin
             let near = stacked_reading(&tech, &built, &gaps, true);
             assert_eq!(near, all, "{pdk} case {case}");
             compared += usize::from(all.is_ok());
+            // The window stands, and passes over rows where the stack
+            // stands, so that the comparison holds of it.
+            let window = Window::of(&tech, LeastRows::default(), &built, None)
+                .unwrap_or_else(|e| panic!("{pdk} case {case}: {e:?}"));
+            if let Ok((found, _, _)) = &all {
+                for i in 1..built.len() {
+                    let read = |window| read_below(&built, &found[..i], found[i], false, window);
+                    passed += read(None).len() - read(Some(&window)).len();
+                }
+            }
         }
         assert!(compared > 100, "{pdk}: {compared} stacks placed");
+        assert!(passed > 100, "{pdk}: {passed} rows passed over");
     }
 }

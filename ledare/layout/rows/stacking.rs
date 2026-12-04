@@ -910,8 +910,10 @@ fn stacked(
     };
     // What `faced` reads to pass over the rows too far below a row; none
     // where `windowed` is false, as the tests compare every row read.
+    // Where a rule that the window reads fails, every row is read, which
+    // fails, or not, as it would without one.
     let window = if any_cells && windowed {
-        Some(Window::of(tech, least_rows, built, across.as_ref())?)
+        Window::of(tech, least_rows, built, across.as_ref()).ok()
     } else {
         None
     };
@@ -1252,18 +1254,7 @@ fn faced(
     let i = offsets.len();
     let b = of(&built[i]);
     let wide = i128::from;
-    // The rows below that the row keeps the rules from, by index: those at
-    // or below the last row of cells up to it, as a row of cells is then
-    // it or one between; but its neighbour where it abuts it, and those
-    // too far beneath it to hold it higher.
-    let cells = (0..=i)
-        .rev()
-        .find(|&k| matches!(built[k], Stacked::Cells(_)));
-    let below: Vec<usize> = (0..i)
-        .filter(|&j| cells.is_some_and(|k| j <= k))
-        .filter(|&j| !(abutting && j + 1 == i))
-        .filter(|&j| window.is_none_or(|w| !w.beneath(j, offsets[j], i, offset)))
-        .collect();
+    let below = read_below(built, offsets, offset, abutting, window);
     let mut offset = offset;
     for &j in &below {
         let a = of(&built[j]);
@@ -1294,6 +1285,29 @@ fn faced(
     clear_of_arrays(tech, &lower, &upper, offset, true, false)
 }
 
+/// The rows below row `i` of `built` (bottom up, `offsets` those of the
+/// rows below it) that [`faced`] keeps the rules from, at `offset`, by
+/// index: those at or below the last row of cells up to it, as a row of
+/// cells is then it or one between; but its neighbour where it abuts it
+/// (`abutting`), and those that `window` passes over ([`Window::passes`]).
+fn read_below(
+    built: &[Stacked],
+    offsets: &[i64],
+    offset: i64,
+    abutting: bool,
+    window: Option<&Window>,
+) -> Vec<usize> {
+    let i = offsets.len();
+    let cells = (0..=i)
+        .rev()
+        .find(|&k| matches!(built[k], Stacked::Cells(_)));
+    (0..i)
+        .filter(|&j| cells.is_some_and(|k| j <= k))
+        .filter(|&j| !(abutting && j + 1 == i))
+        .filter(|&j| window.is_none_or(|w| !w.passes(j, offsets[j], i, offset)))
+        .collect()
+}
+
 /// What [`faced`] reads of a frame's rows to pass over a row below that
 /// stands too far beneath a row to hold it higher: each row's span in its
 /// own coordinates, from the lower to the higher of its envelope's ends
@@ -1317,18 +1331,28 @@ fn faced(
 /// - the reach that cuts keep across a seam on a layer among them whose
 ///   PDK holds an array's cuts further apart ([`array_pass`] ungated).
 ///
-/// A top plate's projection asks only that shapes not overlap it, and a
-/// row of transistors' or taps' implant and well kept out of a row of
-/// cells' box only that the two not overlap; and a gap below 0 is none, so
-/// that the rows' envelopes don't overlap. So row `j`, its offset `below`,
-/// asks of row `i` an offset no higher than `below`, its span's top and
-/// `reach` above its lowest point, each of these the distance from a shape
-/// or an envelope's end of `j` to one of `i`; at `at` or above that, as
-/// the row only moves up from where [`faced`] is given it, and a cut that
-/// stands that far apart asks no more of [`clear_of_arrays`], no rule
-/// that it reads asks more of `j`, and it is read for none.
+/// A top plate's projection adds no space: it asks nothing of a shape that
+/// doesn't overlap it, so nothing of one past its edge (a shape may also
+/// enclose it). A row of transistors' or taps' implant and well kept out
+/// of a row of cells' box asks only that the two not overlap; and a gap
+/// below 0 is none, so that the rows' envelopes don't overlap. So row `j`,
+/// its offset `below`, asks of row `i` an offset no higher than `below`,
+/// its span's top and `reach` above its lowest point, each of these the
+/// distance from a shape or an envelope's end of `j` to one of `i`; at
+/// `at` or above that, as the row only moves up from where [`faced`] is
+/// given it, and a cut that stands that far apart asks no more of
+/// [`clear_of_arrays`], no rule that it reads asks more of `j`.
+///
+/// It passes over such a row only where reading it would have failed in
+/// nothing, so that a stack stands, or is refused, as reading every row
+/// would have it: [`Window::of`] reads every rule of the frame's layers
+/// that reading a row could fail on, and is none where one fails, so that
+/// every row is read; and [`Window::passes`] reads a row that the bound
+/// passes over where its sums could pass [`REACH`], as the stacking would
+/// refuse them ([`reached`]).
 struct Window {
     spans: Vec<(i64, i64)>,
+    envelopes: Vec<(i64, i64)>,
     reach: i64,
 }
 
@@ -1346,15 +1370,18 @@ impl Window {
         let fill = tech.pdk().layout.fill_exclusion.as_str();
         let mut layers: BTreeSet<&str> = BTreeSet::new();
         let mut spans = Vec::with_capacity(built.len());
+        let mut envelopes = Vec::with_capacity(built.len());
         let mut reach = 0;
         for (row, shapes) in built.iter().zip(&read) {
-            let (mut low, mut high) = (bottom(of(row))?, top(of(row))?);
+            let (bottom, top) = (bottom(of(row))?, top(of(row))?);
+            let (mut low, mut high) = (bottom, top);
             for s in shapes {
                 low = low.min(s.rect.y0);
                 high = high.max(s.rect.y1);
                 layers.insert(&s.layer);
             }
             spans.push((low, high));
+            envelopes.push((bottom, top));
             if let Stacked::Drawing(d) = row {
                 reach = reach.max(d.clearance);
                 if !fill.is_empty() {
@@ -1367,6 +1394,19 @@ impl Window {
                 reach = reach.max(seams::space(tech, least_rows, a, b, &layers)?);
             }
         }
+        // What `spacing::clearance_above` reads of each shape's layer, which
+        // fails as it would of a row's shapes on it: its own space, a
+        // metal's drawn space and its wide metal's; between two layers,
+        // only rules that may be absent.
+        let probes: Vec<spacing::Shape<'_>> = layers
+            .iter()
+            .map(|&layer| spacing::Shape {
+                layer,
+                rect: Rect::new(0, 0, 1, 1),
+                net: "",
+            })
+            .collect();
+        spacing::obstacles_of(tech, &probes, least_rows)?;
         for c in &tech.pdk().layout.capacitors {
             if layers.contains(c.bottom.as_str()) {
                 reach = reach.max(c.space_nm);
@@ -1382,14 +1422,30 @@ impl Window {
                 reach = reach.max(keep);
             }
         }
-        Ok(Window { spans, reach })
+        Ok(Window {
+            spans,
+            envelopes,
+            reach,
+        })
     }
 
-    /// Whether row `j`, at offset `below`, stands far enough beneath row
-    /// `i` at offset `at` that nothing between them holds `i` higher.
-    fn beneath(&self, j: usize, below: i64, i: usize, at: i64) -> bool {
+    /// Whether [`faced`] may pass over row `j`, at offset `below`, as it
+    /// places row `i` at offset `at` or above: `j` stands far enough
+    /// beneath that nothing between them holds `i` higher, and none of
+    /// the sums that reading it makes can pass [`REACH`]. Reading it,
+    /// `cells_gap` stands `i`'s bottom on `j`'s top, a move of `j`'s top
+    /// less `i`'s bottom, and asks a gap of 0 or more, which [`faced`]
+    /// adds to `j`'s offset and that move, `low`, for an offset no higher
+    /// than `at`: so each sum is within `low` and `at`, the gap within
+    /// their difference, and where those four are within the reach, none
+    /// is refused.
+    fn passes(&self, j: usize, below: i64, i: usize, at: i64) -> bool {
         let w = i128::from;
-        w(below) + w(self.spans[j].1) + w(self.reach) <= w(at) + w(self.spans[i].0)
+        let beneath = w(below) + w(self.spans[j].1) + w(self.reach) <= w(at) + w(self.spans[i].0);
+        let moved = w(self.envelopes[j].1) - w(self.envelopes[i].0);
+        let low = w(below) + moved;
+        let within = |value: i128| value.unsigned_abs() <= REACH as u128;
+        beneath && within(moved) && within(low) && within(w(at)) && within(w(at) - low)
     }
 }
 
