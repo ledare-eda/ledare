@@ -345,6 +345,73 @@ impl Default for CoordSpace {
     }
 }
 
+/// Exact single-rounding evaluation of `half_int / 2 + val` for `|half_int| <= 2^66`
+/// and any finite `val`, avoiding intermediate rounding of `half_int / 2` near
+/// or past `2^53`.
+fn sum_half_int_and_f64(half_int: i128, val: f64) -> f64 {
+    if !val.is_finite() {
+        return val;
+    }
+    if val == 0.0 {
+        return if half_int & 1 == 0 {
+            (half_int >> 1) as f64
+        } else {
+            python_format::true_divide_wide(half_int, 2)
+        };
+    }
+    if half_int == 0 {
+        return val;
+    }
+    let bits = val.to_bits();
+    let neg = (bits >> 63) != 0;
+    let biased_exp = ((bits >> 52) & 0x7ff) as i32;
+    let frac = bits & ((1u64 << 52) - 1);
+    let (mut mant, mut exp) = if biased_exp == 0 {
+        (frac, -1074i32)
+    } else {
+        ((1u64 << 52) | frac, biased_exp - 1023 - 52)
+    };
+    let tz = mant.trailing_zeros() as i32;
+    mant >>= tz;
+    exp += tz;
+    let signed_mant = if neg {
+        -i128::from(mant)
+    } else {
+        i128::from(mant)
+    };
+    if exp >= -1 {
+        let shift = (exp + 1) as u32;
+        if shift < 126
+            && let Some(scaled) = signed_mant.checked_shl(shift)
+            && let Some(total2) = half_int.checked_add(scaled)
+        {
+            return if total2 & 1 == 0 {
+                (total2 >> 1) as f64
+            } else {
+                python_format::true_divide_wide(total2, 2)
+            };
+        }
+        return (half_int as f64) * 0.5 + val;
+    }
+    let shift = (-exp) as u32;
+    if shift < 126
+        && let Some(scaled_h) = half_int.checked_shl(shift - 1)
+        && let Some(num) = scaled_h.checked_add(signed_mant)
+    {
+        return python_format::true_divide_wide(num, 1i128 << shift);
+    }
+    if half_int.unsigned_abs() <= (1u128 << 53) {
+        return (half_int as f64) * 0.5 + val;
+    }
+    // `|val| / |half_int / 2| < 2^-72`, so `val` only contributes a nonzero
+    // sticky bit below the half-ULP midpoint (`>= 0.5` for `|half_int| > 2^53`).
+    let sticky = if neg { -1i128 } else { 1i128 };
+    if let Some(num) = half_int.checked_mul(4).and_then(|v| v.checked_add(sticky)) {
+        return python_format::true_divide_wide(num, 8);
+    }
+    (half_int as f64) * 0.5 + val
+}
+
 impl CoordSpace {
     pub(crate) fn new_exact(bound: Rect, scale_shift: u32) -> Self {
         Self {
@@ -385,9 +452,7 @@ impl CoordSpace {
             (self.origin.1, self.height)
         };
         let o2 = 2 * i128::from(orig) + span;
-        let c_int = o2.div_euclid(2);
-        let c_half = (o2 & 1) as f64 * 0.5;
-        (world - c_int as f64) - c_half
+        sum_half_int_and_f64(-o2, world)
     }
 
     pub(crate) fn centered_f64_to_world(&self, local: f64, along_x: bool) -> f64 {
@@ -397,9 +462,7 @@ impl CoordSpace {
             (self.origin.1, self.height)
         };
         let o2 = 2 * i128::from(orig) + span;
-        let c_int = o2.div_euclid(2);
-        let c_half = (o2 & 1) as f64 * 0.5;
-        c_int as f64 + (c_half + local)
+        sum_half_int_and_f64(o2, local)
     }
 
     pub(crate) fn doubled_world_to_centered_f64(&self, world2: i128, along_x: bool) -> f64 {
@@ -1106,13 +1169,15 @@ impl LocalCellBvh {
         idx
     }
 
-    pub(crate) fn collect_touching(&self, query: &[f64; 4], out: &mut Vec<usize>) {
+    pub(crate) fn collect_touching(&self, query: &[f64; 4], out: &mut Vec<usize>) -> usize {
         if self.nodes.is_empty() {
-            return;
+            return 0;
         }
+        let mut visited = 0usize;
         let mut stack = Vec::with_capacity(64);
         stack.push(0usize);
         while let Some(idx) = stack.pop() {
+            visited += 1;
             let node = &self.nodes[idx];
             if !f64_boxes_touch(&node.bbox, query) {
                 continue;
@@ -1124,6 +1189,7 @@ impl LocalCellBvh {
                 stack.push(node.left);
             }
         }
+        visited
     }
 
     pub(crate) fn collect_overlapping(&self, query: &[f64; 4], out: &mut Vec<usize>) {

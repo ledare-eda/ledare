@@ -4905,15 +4905,17 @@ and 270° concave corners) under explicit pre-allocation budgets
   demand as pin refinement grows `p_max`), all quadtree edges, leaf midpoints,
   `∂U`/`∂B_k`/`∂F_k`, and doubled-integer pin exits `(dx2, dy2)` remain exact in
   `i128`; non-dyadic `h_fine` or spans past `i128` headroom fall back cleanly to
-  centered `f64` relative to `(cx, cy)`. FVM conductances, adjacency,
-  `Mesh::local_overlap_area`, `Mesh::over`, and `Mesh::at_exact(x2, y2)` run in
-  piece-local coordinates so electrical networks remain translation-invariant
-  even past `2^52 nm`, while refusing with `Raised::Overflow` if any emitted
-  world `f64` cell edge falls or collapses. Negative finite or infinite `h_fine`
-  bypasses quadtree sizing, starts from `[bx0, bx1] × [by0, by1]`, applies
-  leaf-local `∂U`/`∂B_k`/`∂F_k` clipping, orientation-symmetric multi-pin and
-  pin-`Face` splitting (splitting both axes into 4 equal child squares on square
-  ties), and `divisions(long, short, aspect)` without the `h_fine` sliver floor.
+  centered `f64` relative to `(cx, cy)` using exact single-rounding conversion
+  between centered and world coordinates (avoiding double-rounding past
+  `2^53 nm`). FVM conductances, adjacency, `Mesh::local_overlap_area`,
+  `Mesh::over`, and `Mesh::at_exact(x2, y2)` run in piece-local coordinates so
+  electrical networks remain translation-invariant even past `2^52 nm`, while
+  refusing with `Raised::Overflow` if any emitted world `f64` cell edge falls or
+  collapses. Negative finite or infinite `h_fine` bypasses quadtree sizing,
+  starts from `[bx0, bx1] × [by0, by1]`, applies leaf-local `∂U`/`∂B_k`/`∂F_k`
+  clipping, orientation-symmetric multi-pin and pin-`Face` splitting (splitting
+  both axes into 4 equal child squares on square ties), and
+  `divisions(long, short, aspect)` without the `h_fine` sliver floor.
 - *Refinement rules, fixed halos, and 2:1 balancing (`W_FACTOR = 4`, `K = 3`):*
   Empty nodes disjoint from `U` are discarded immediately via the `H_strips`
   BVH. Intersecting nodes with `H > h_fine` subdivide when
@@ -4927,31 +4929,39 @@ and 270° concave corners) under explicit pre-allocation budgets
   contains a pin exit one level to `h_fine / 2` (halving pin-corner vs.
   pin-interior shorted footprint variation without widening `q_tree` or rippling
   outside the pin halo), followed by multi-pin bisection (every closed leaf
-  holds `<= 1` distinct pin exit), synchronous-snapshot pin-`Face` isolation
-  (invariant to `Face`/pin order, 90° rotation, and reflection), and 2:1
-  face-neighbor balancing across shared positive-length segments inside `U`.
+  holds `<= 1` distinct pin exit), BVH-indexed synchronous-snapshot pin-`Face`
+  isolation under `MOST_QUADTREE_NODES` work bounds (invariant to `Face`/pin
+  order, 90° rotation, and reflection), and 2:1 face-neighbor balancing across
+  shared positive-length segments inside `U`.
 - *Final-root orthogonal cross-sections and conservative diagonal pruning:*
   Natural collinear edge-to-edge chains and critical-coordinate chords (`∂U`,
   `∂B_k`, `∂F_k`, and pin coordinates) are extracted on the final electrical
-  root graph after `cuts`, `faces`, and `pin`. Chords straddled by a merged cut
-  or pin root are skipped rather than emitting KCL-violating partial chords or
-  wrapping around a cut's perimeter, relying on clean flanking `∂B` chords
-  instead. Symmetric center ties form reflection-equivariant whole-cut pairs
-  `{C_L, C_H}` (collapsed to `C_L` on non-`poly` layers only when every
-  reassigned root is source-free and `faces(C_H) - faces(C_L) == ±∂_G(R)`).
-  Diagonal candidates discovered directly on `H_strips` are finalized on the
-  final root graph using line-straddling BVH queries, whole-section `{D_L, D_H}`
-  tie handling, and conservative KCL pruning (`OrthoSplitPruner` over
-  `SourcedTree`—expanding each boundary chord query across any single-cell
-  source-free straddler at the split line's endpoints, verifying corner
-  neighbors against `OutsideSide::Ambiguous`, applying `multi_factor`
-  conservatively across orthogonal-split cutsets, and gating on
-  orientation-invariant piece-level cardinality pre-checks—and `WitnessIndex`
-  exact `±∂_G(R)` certificates, both strictly isolated from `DiagonalBudget`).
-  Per-layer `Face` and pin-exit assignment maps each feature directly onto its
-  owning pieces via the tagged shape `RectBvh` under `MOST_ENTRIES` visit and
-  pair caps, avoiding quadratic bounding-box scans across nested disconnected
-  rings.
+  root graph after `cuts`, `faces`, and `pin`. Chords straddled geometrically by
+  any merged cut or pin cell are skipped regardless of which side of the chord
+  that cell's center lies on, avoiding KCL-violating partial chords or perimeter
+  wrapping around a cut and relying on clean flanking `∂B` chords instead.
+  Symmetric center ties form reflection-equivariant whole-cut pairs `{C_L, C_H}`
+  (collapsed to `C_L` on non-`poly` layers only when every reassigned root is
+  source-free and `faces(C_H) - faces(C_L) == ±∂_G(R)`, while charging
+  `max(|C_L|, |C_H|)` faces so section-face budget refusal stays
+  reflection-invariant). Fixed-offset `poly` `SectionEnds` sampling sweeps
+  active cells in `O(K log K)` under `OrthoBudget` / `DiagonalBudget` and
+  charges stored end entries to the face budget. Diagonal candidates discovered
+  directly on `H_strips` are finalized on the final root graph using
+  line-straddling BVH queries, whole-section `{D_L, D_H}` tie handling (charging
+  `max(|D_L|, |D_H|)` on collapsed pairs), and conservative KCL pruning
+  (`OrthoSplitPruner` over `SourcedTree`—summing each chord's exact reported
+  `Span::Axis::length()` so world-`f64` rounding past `2^53 nm` cannot drop a
+  denser diagonal, expanding boundary queries across single-cell source-free
+  straddlers at the split line's endpoints, verifying corner neighbors against
+  `OutsideSide::Ambiguous`, applying `multi_factor` conservatively across
+  orthogonal-split cutsets, capping per-diagonal merged-root member inspections
+  at `MAX_SPLIT_MEMBER_VISITS = 4,096`, and gating on orientation-invariant
+  piece-level cardinality pre-checks—and `WitnessIndex` exact `±∂_G(R)`
+  certificates, both strictly isolated from `DiagonalBudget`). Per-layer `Face`
+  and pin-exit assignment maps each feature directly onto its owning pieces via
+  the tagged shape `RectBvh` under `MOST_ENTRIES` visit and pair caps, avoiding
+  quadratic bounding-box scans across nested disconnected rings.
 
 Measured across all 59 `//blocks/...` layouts (236 reports) against
 `origin/main` (`4835ead63`):
@@ -4962,36 +4972,55 @@ Measured across all 59 `//blocks/...` layouts (236 reports) against
   block contains an unobstructed metal region `>= 64 * h_fine` wide; `K = 3` is
   kept for tighter coarsening bounds and smaller root-anchor shift periods on
   wider buses.
-- *Quadtree mesh (`K = 3`, `size = 1.0`) vs `origin/main` (`4835ead63`) and
-  `size = 0.25` fine-mesh convergence:*
+- *Quadtree mesh (`K = 3`, `size = 1.0`) vs `origin/main` (`4835ead63`),
+  fine-mesh convergence, and accepted baseline deltas:* Three deltas against the
+  coarse `size = 1.0` legacy Cartesian baseline exceed the initial nominal
+  comparison band; each has zero pass/fail verdict flips and is explicitly
+  accepted on the basis of `size = 0.25` / `0.125` fine-mesh convergence:
   - Electromigration (59 reports, 2,066 net-layers, 1,913 limited, 475 at
     `>= 0.1` of limit, 0 threshold flips, 0 errors): max `|Δratio|` overall =
     `0.018654` (`folded_cascode_gf180mcuD` `vss` `m1`: `0.375750 -> 0.394404`,
-    `+4.964%` relative, tracking the fine-mesh upward trend already observed on
-    the Cartesian grid at `size = 0.5`: `0.384562`), max `|Δratio|` below `0.1`
-    = `0.009786` (`mirror_bank_gf180mcuD` `vss` `m2`: `0.046657 -> 0.056442`).
+    `+4.964%` relative), max `|Δratio|` below `0.1` = `0.009786`
+    (`mirror_bank_gf180mcuD` `vss` `m2`: `0.046657 -> 0.056442`). Accepted: on
+    `folded_cascode_gf180mcuD` `vss` `m1`, the legacy Cartesian mesh is still
+    climbing with refinement (`0.375750` at `size = 1.0` -> `0.384562` at `0.5`
+    -> `0.390865` at `0.25`), while the quadtree is already converged at
+    `size = 1.0` (`0.394404` -> `0.394267` at `0.5` -> `0.396477` at `0.25`,
+    within `+0.0035` / `+0.9%` of fine Cartesian and within `0.56%` of its own
+    `size = 0.25` limit).
   - `poly_currents` and `narrow_poly` (59 reports each, 63 common poly-carrying
     nets, 0 over-limit flips): `poly_currents` max `|Δratio|` = `0.022626`
     (`resistor_preamp_sky130A`: `0.037440 -> 0.014814`, where root-clean chords
     eliminate the former non-root-clean partial chord through SKY130's
     `0.19 × 2.00 µm` bar contact and report the exact `2.08 µm` contact flank);
     `narrow_poly` max `|Δdrop_mv|` on critical runs = `0.3689 mV`
-    (`voltage_divider_gf180mcuD`: `1.2228 -> 1.5917 mV`, from exact `∂F_k`
-    body-edge face placement and fixed-offset `SectionEnds`), promoting
+    (`voltage_divider_gf180mcuD`: `1.2228 -> 1.5917 mV`), promoting
     `voltage_divider_units2_2*_gf180mcuD`'s `1.0 µm` resistor heads from
-    `0.917 mV` to `1.194 mV` (critical, ratio `0.36`, passing).
+    `0.917 mV` to `1.194 mV` (critical, ratio `0.36`, passing). Accepted: on
+    `voltage_divider_gf180mcuD`'s `1.0 × 0.61 µm` poly head (`1 nm` body `Face`
+    at `y = 6.000..6.001 µm` and two `220 nm` contacts at
+    `y = 6.320..6.540 µm`), legacy Cartesian climbs `1.2228` (`1.0`) -> `1.3106`
+    (`0.5`) -> `1.3335` (`0.25`) -> `1.3282 mV` (`0.125`) because unclipped
+    Cartesian smearing of the `1 nm` `Face` into `[6.000, 6.160] µm` (`-80 nm`
+    shorter head) cancelled the `+55 nm` inside-contact FVM half-cell; the
+    quadtree places `∂F_k` exactly at `6.001 µm` while keeping
+    `h_cut = h_fine = 180 nm` (`+82.5 nm` inside-contact half-cell at
+    `size = 1.0`, halving cleanly with refinement: `1.5917` -> `1.4594` ->
+    `1.3745` -> `1.3744 mV`), giving a conservative reading without subdividing
+    contacts below `h_fine` (which would quadruple cell counts on
+    multi-thousand-contact blocks).
   - Matching `same_wiring` (59 reports, 1,604 rules, 0 verdict flips): max
     `|Δval|` = `5.705` percentage points (`dac_comparator_sky130A`
     `XN`/`XP:C0..CD`: `47.397% -> 53.103%`, agreeing with standalone
-    `cdac_sky130A`'s `53.134%` within `0.031` percentage points). Fine-mesh
-    convergence at `size = 0.25` confirms that the shift removes legacy
-    Cartesian sliver-aspect resistance under-estimation: on `cdac_sky130A`
-    `C0..CD`, the Cartesian mesh climbs from `5.55 Ω` (`48.4%`) at `size = 1.0`
-    to `6.25 Ω` (`52.1%`) at `size = 0.25`, while the quadtree is already
-    converged at `6.39 Ω` (`53.1%`) at `size = 1.0` and `6.36 Ω` (`53.0%`) at
-    `size = 0.25`; on `mirror_bank_gf180mcuD` `ibias`, Cartesian climbs from
-    `59.3%` (`16.8 Ω`) at `size = 1.0` to `61.1%` (`19.0 Ω`) at `size = 0.25`,
-    while quadtree holds `61.3%` (`20.2 -> 19.7 Ω`); and on
+    `cdac_sky130A`'s `53.134%` within `0.031` percentage points). Accepted:
+    fine-mesh convergence at `size = 0.25` confirms that the shift removes
+    legacy Cartesian sliver-aspect resistance under-estimation: on
+    `cdac_sky130A` `C0..CD`, the Cartesian mesh climbs from `5.55 Ω` (`48.4%`)
+    at `size = 1.0` to `6.25 Ω` (`52.1%`) at `size = 0.25`, while the quadtree
+    is already converged at `6.39 Ω` (`53.1%`) at `size = 1.0` and `6.36 Ω`
+    (`53.0%`) at `size = 0.25`; on `mirror_bank_gf180mcuD` `ibias`, Cartesian
+    climbs from `59.3%` (`16.8 Ω`) at `size = 1.0` to `61.1%` (`19.0 Ω`) at
+    `size = 0.25`, while quadtree holds `61.3%` (`20.2 -> 19.7 Ω`); and on
     `folded_cascode_gf180mcuD` `MB1/MB2`, Cartesian (`21.7% -> 19.3%`) and
     quadtree (`16.7% -> 19.1%`) converge to the same `size = 0.25` solution
     (`8.44/6.81 Ω` vs `8.49/6.86 Ω`).
@@ -5013,19 +5042,25 @@ Measured across all 59 `//blocks/...` layouts (236 reports) against
     (`current_dac_gf180mcuD` `M0..M4`: `26.307% -> 25.185%`), with `cdac` and
     `dac_comparator` moving by `0.062–0.242` percentage points.
 - *Symmetry and anchor-offset checks:* 90° rotation and X/Y reflection agree
-  within `<= 1e-12` on resistance/current readouts and exact `0.000%` spread on
-  symmetric matched pairs, and the isolated offset-padded root-anchor sweep
-  across `[0, h_coarse)^2` stays well under `< 0.5%` spread.
+  within `<= 1e-12` on resistance/current readouts (DC and all switching figures
+  across both sections and cuts, including `LayerCurrent.over` ordered replay
+  and raw provenance) and exact `0.000%` spread on symmetric matched pairs, and
+  the isolated offset-padded root-anchor sweep across all `32 × 32 = 1,024`
+  quarter-step offsets in `[0, h_coarse)^2` stays well under `< 0.5%` spread.
 
 *Rejected:* retaining the piece-global Cartesian grid and raising `MOST_CELLS`
 alone (keeps quadratic line-projection memory and slow solves on large arrays);
 globally raising `MESH_SIZE` (coarsens minimum-width wires equally with wide
 plates); fixed-axis slabs or global 1-span splitting (orientation-asymmetric);
-wrapping orthogonal chords around straddling cut/via roots (overcounts
-perpendicular branch inflow divided by bus width); emitting non-root-clean
-partial chords through straddled contacts (breaks KCL and creates large
-mesh-halving jumps on bar-contacted poly resistor heads); and raising `K` to `4`
-when `K = 3` already matches every existing block byte-for-byte.
+subdividing every contact below `h_fine` solely to shrink the conservative
+`voltage_divider` `narrow_poly` head drop (quadruples cells on
+multi-thousand-contact power stages while the default mesh already converges
+cleanly under halving with zero verdict flips); wrapping orthogonal chords
+around straddling cut/via roots (overcounts perpendicular branch inflow divided
+by bus width); emitting non-root-clean partial chords through straddled contacts
+(breaks KCL and creates large mesh-halving jumps on bar-contacted poly resistor
+heads); and raising `K` to `4` when `K = 3` already matches every existing block
+byte-for-byte.
 
 **A switching block's wires are held over the period that each activity's
 transient ends with, through a 0 V source at each terminal of its devices,

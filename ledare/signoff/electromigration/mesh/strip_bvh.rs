@@ -14,7 +14,7 @@ use super::union_sweep::BoundarySegment;
 use crate::exact::S384;
 
 /// Piece-local integer rectangle `[x0, y0, x1, y1]` relative to `origin`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct LocalIRect {
     pub(crate) x0: i128,
     pub(crate) y0: i128,
@@ -1121,12 +1121,41 @@ impl Point2dBvh {
         point_shift: u32,
         out: &mut Vec<usize>,
     ) {
+        let mut unlimited = usize::MAX;
+        let _ = self.collect_in_closed_scaled_budgeted(
+            qx0,
+            qy0,
+            qx1,
+            qy1,
+            point_shift,
+            out,
+            &mut unlimited,
+        );
+    }
+
+    /// Budgeted variant of [`Self::collect_in_closed_scaled`]; returns `false`
+    /// if `visits_left` is exhausted during traversal.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn collect_in_closed_scaled_budgeted(
+        &self,
+        qx0: i128,
+        qy0: i128,
+        qx1: i128,
+        qy1: i128,
+        point_shift: u32,
+        out: &mut Vec<usize>,
+        visits_left: &mut usize,
+    ) -> bool {
         if self.nodes.is_empty() {
-            return;
+            return true;
         }
         let mut stack = Vec::with_capacity(64);
         stack.push(0usize);
         while let Some(idx) = stack.pop() {
+            if *visits_left == 0 {
+                return false;
+            }
+            *visits_left -= 1;
             let n = &self.nodes[idx];
             if !((n.x1 << point_shift) >= qx0
                 && (n.x0 << point_shift) <= qx1
@@ -1142,6 +1171,7 @@ impl Point2dBvh {
                 stack.push(n.left);
             }
         }
+        true
     }
 
     pub(crate) fn collect_in_closed_f64(
@@ -1372,12 +1402,32 @@ impl LocalRectBvh {
         sh: u32,
         out: &mut Vec<usize>,
     ) {
+        let mut unlimited = usize::MAX;
+        let _ =
+            self.collect_overlapping_scaled_budgeted(qx0, qy0, qx1, qy1, sh, out, &mut unlimited);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn collect_overlapping_scaled_budgeted(
+        &self,
+        qx0: i128,
+        qy0: i128,
+        qx1: i128,
+        qy1: i128,
+        sh: u32,
+        out: &mut Vec<usize>,
+        visits_left: &mut usize,
+    ) -> bool {
         if self.nodes.is_empty() {
-            return;
+            return true;
         }
         let mut stack = Vec::with_capacity(64);
         stack.push(0usize);
         while let Some(idx) = stack.pop() {
+            if *visits_left == 0 {
+                return false;
+            }
+            *visits_left -= 1;
             let n = &self.nodes[idx];
             if !n.bbox.overlaps_scaled(qx0, qy0, qx1, qy1, sh) {
                 continue;
@@ -1389,6 +1439,7 @@ impl LocalRectBvh {
                 stack.push(n.left);
             }
         }
+        true
     }
 
     pub(crate) fn collect_overlapping_f64(
@@ -1397,12 +1448,27 @@ impl LocalRectBvh {
         space: &CoordSpace,
         out: &mut Vec<usize>,
     ) {
+        let mut unlimited = usize::MAX;
+        let _ = self.collect_overlapping_f64_budgeted(q, space, out, &mut unlimited);
+    }
+
+    pub(crate) fn collect_overlapping_f64_budgeted(
+        &self,
+        q: &[f64; 4],
+        space: &CoordSpace,
+        out: &mut Vec<usize>,
+        visits_left: &mut usize,
+    ) -> bool {
         if self.nodes.is_empty() {
-            return;
+            return true;
         }
         let mut stack = Vec::with_capacity(64);
         stack.push(0usize);
         while let Some(idx) = stack.pop() {
+            if *visits_left == 0 {
+                return false;
+            }
+            *visits_left -= 1;
             let n = &self.nodes[idx];
             if !n.bbox.overlaps_centered_f64(q, space) {
                 continue;
@@ -1414,5 +1480,6 @@ impl LocalRectBvh {
                 stack.push(n.left);
             }
         }
+        true
     }
 }

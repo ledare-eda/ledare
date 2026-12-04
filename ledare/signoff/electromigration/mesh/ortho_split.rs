@@ -23,7 +23,10 @@ use geometry::Rect;
 use super::coords::{ExactCoord, LineKey, LocalDiagLine};
 use super::discovery::DiagonalCut;
 use super::finalize::{OutsideSide, cell_outside_box_side, spec_side_of_diagonal};
-use super::ortho::{CleanChordMeta, RootGraph, interior_chords_at, line_key_from_local_int};
+use super::ortho::{
+    CleanChordMeta, RootGraph, axis_chord_reported_length, interior_chords_at,
+    line_key_from_local_int,
+};
 use super::pruning::MAX_PRUNE_INDEX_FACES;
 use super::quadtree::PieceFeatures;
 use super::{Axis, MOST_RAW_DIAGONALS, Mesh, SpecialNode};
@@ -37,6 +40,11 @@ const MAX_SPLIT_SOURCED_ROOTS: usize = 32_768;
 
 /// Piece-level clean axis-chord count gate for orthogonal-split indexing.
 const MAX_SPLIT_CLEAN_CHORDS: usize = MAX_PRUNE_INDEX_FACES;
+
+/// Per-diagonal cap on merged-root member (cell + pin) inspections during
+/// `SourcedTree` window classification; exceeding it declines optional pruning
+/// in `O(1)` while remaining orientation- and reflection-invariant.
+const MAX_SPLIT_MEMBER_VISITS: usize = 4_096;
 
 fn cutset_fits_u128(w: u128, factor: f64, diag_len: f64) -> bool {
     if !factor.is_finite() || factor < 1.0 || !diag_len.is_finite() || diag_len <= 0.0 {
@@ -273,11 +281,29 @@ impl LineChordIndex {
             let lo_key = line_key_from_local_int(lo_int, trans_is_x, &mesh.space);
             let hi_key = line_key_from_local_int(hi_int, trans_is_x, &mesh.space);
             chords.push((lo_key, hi_key));
-            let len = hi_int.abs_diff(lo_int);
-            prefix_len.push(prefix_len.last().copied().unwrap_or(0) + len);
-            let (bad, meta) = match full_clean.get(&(at, lo_int, hi_int)) {
-                Some(&m) => (0usize, m),
-                None => (1usize, CleanChordMeta::collinear(at)),
+            // Sum each chord's exact reported `Span::Axis::length()` (`high - low`
+            // in rounded world `f64`, always an exact integer because integer world
+            // endpoints convert to exact integer floats) so pruning never drops a
+            // diagonal whose reported density exceeds its axis witnesses past `2^53`.
+            let rep_len = axis_chord_reported_length(axis, lo_int, hi_int, &mesh.space);
+            let rep_u128 = if rep_len.is_finite()
+                && rep_len > 0.0
+                && rep_len.fract() == 0.0
+                && rep_len < (1u128 << 100) as f64
+            {
+                Some(rep_len as u128)
+            } else {
+                None
+            };
+            let prev_len: u128 = prefix_len.last().copied().unwrap_or(0u128);
+            let (len_ok, next_len) = match rep_u128.and_then(|w| prev_len.checked_add(w)) {
+                Some(sum) => (true, sum),
+                None => (false, prev_len),
+            };
+            prefix_len.push(next_len);
+            let (bad, meta) = match (len_ok, full_clean.get(&(at, lo_int, hi_int))) {
+                (true, Some(&m)) => (0usize, m),
+                _ => (1usize, CleanChordMeta::collinear(at)),
             };
             prefix_bad_full.push(prefix_bad_full.last().copied().unwrap_or(0) + bad);
             metas.push(meta);
@@ -345,15 +371,69 @@ enum LeafSide {
     Impossible,
 }
 
+/// Exact `O(1)` side classification for a pin-free `SourcedRoot` whose bbox
+/// overlaps `B = [x0, x1] × [y0, y1]`, crosses at most one unambiguous exterior
+/// half-plane, is guaranteed to have a cell inside `B` (one axis wholly inside
+/// `B`), and lies strictly on one side of the diagonal line.
+fn leaf_unambiguous_side(
+    sr: &SourcedRoot,
+    box_keys: [LineKey; 4],
+    line: &LocalDiagLine,
+    rising: bool,
+) -> Option<i8> {
+    if sr.any_pin {
+        return None;
+    }
+    let [x0, y0, x1, y1] = box_keys;
+    if rising {
+        if sr.span_x.1 <= x1
+            && sr.span_y.0 >= y0
+            && (sr.span_x.0 >= x0 || sr.span_y.1 <= y1)
+            && line.box_strictly_low(&sr.local_box)
+        {
+            return Some(-1);
+        }
+        if sr.span_x.0 >= x0
+            && sr.span_y.1 <= y1
+            && (sr.span_x.1 <= x1 || sr.span_y.0 >= y0)
+            && line.box_strictly_high(&sr.local_box)
+        {
+            return Some(1);
+        }
+    } else {
+        if sr.span_x.1 <= x1
+            && sr.span_y.1 <= y1
+            && (sr.span_x.0 >= x0 || sr.span_y.0 >= y0)
+            && line.box_strictly_low(&sr.local_box)
+        {
+            return Some(-1);
+        }
+        if sr.span_x.0 >= x0
+            && sr.span_y.0 >= y0
+            && (sr.span_x.1 <= x1 || sr.span_y.1 <= y1)
+            && line.box_strictly_high(&sr.local_box)
+        {
+            return Some(1);
+        }
+    }
+    None
+}
+
 fn classify_sourced_leaf(
     sr: &SourcedRoot,
     mesh: &Mesh,
     diag: &DiagonalCut,
     b_rect: &Rect,
     specials: &[SpecialNode],
+    member_budget: &mut usize,
 ) -> LeafSide {
     if let Some(si) = sr.special_idx {
         let spec = &specials[si];
+        let cost = spec.cells.len().saturating_add(spec.pins.len()).max(1);
+        if cost > *member_budget {
+            return LeafSide::Impossible;
+        }
+        *member_budget -= cost;
         let (mut in_box, mut has_low_ext, mut has_high_ext) = (false, false, false);
         for &c in &spec.cells {
             if mesh.local_cells[c].overlaps_world_rect(b_rect, &mesh.space) {
@@ -406,6 +486,10 @@ fn classify_sourced_leaf(
         };
         LeafSide::Side(target)
     } else {
+        if *member_budget == 0 {
+            return LeafSide::Impossible;
+        }
+        *member_budget -= 1;
         if !mesh.local_cells[sr.single_cell].overlaps_world_rect(b_rect, &mesh.space) {
             return LeafSide::Outside;
         }
@@ -484,6 +568,7 @@ fn compute_split_windows(
     if tree.nodes.is_empty() {
         return Some(win);
     }
+    let mut member_budget = MAX_SPLIT_MEMBER_VISITS;
     let mut stack = Vec::with_capacity(64);
     stack.push(0usize);
     while let Some(idx) = stack.pop() {
@@ -517,7 +602,18 @@ fn compute_split_windows(
         }
         if node.item != usize::MAX {
             let sr = &tree.roots[node.item];
-            match classify_sourced_leaf(sr, mesh, diag, b_rect, specials) {
+            if let Some(target) = leaf_unambiguous_side(sr, box_keys, line, diag.rising) {
+                if member_budget == 0 {
+                    return None;
+                }
+                member_budget -= 1;
+                win.update_side(target, sr.span_x, sr.span_y, diag.rising);
+                if win.both_empty() {
+                    return None;
+                }
+                continue;
+            }
+            match classify_sourced_leaf(sr, mesh, diag, b_rect, specials, &mut member_budget) {
                 LeafSide::Outside => continue,
                 LeafSide::Impossible => return None,
                 LeafSide::Side(target) => {
@@ -782,7 +878,9 @@ impl<'a> OrthoSplitPruner<'a> {
             if total_n == 0 {
                 continue;
             }
-            if cutset_fits_u128(w_v + w_s + w_n, multi_factor, diag_len) {
+            if let Some(total_w) = w_v.checked_add(w_s).and_then(|w| w.checked_add(w_n))
+                && cutset_fits_u128(total_w, multi_factor, diag_len)
+            {
                 return true;
             }
         }
@@ -845,7 +943,9 @@ impl<'a> OrthoSplitPruner<'a> {
             if total_n == 0 {
                 continue;
             }
-            if cutset_fits_u128(w_h + w_w + w_e, multi_factor, diag_len) {
+            if let Some(total_w) = w_h.checked_add(w_w).and_then(|w| w.checked_add(w_e))
+                && cutset_fits_u128(total_w, multi_factor, diag_len)
+            {
                 return true;
             }
         }

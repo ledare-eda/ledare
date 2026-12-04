@@ -418,7 +418,8 @@ fn sample_open_port(
     world_lo: i64,
     world_hi: i64,
     acc: &mut BTreeMap<i64, f64>,
-) -> f64 {
+    budget: &mut DiagonalBudget,
+) -> Result<f64, Raised> {
     let along_x = axis == Axis::X;
     let (orig_at, orig_tr) = if along_x {
         (mesh.space.origin.0, mesh.space.origin.1)
@@ -437,6 +438,7 @@ fn sample_open_port(
             .v_bvh
             .interior_chords_at_y_exact(ExactCoord::from_int(at_int))
     };
+    budget.take_steps(chords.len().max(1))?;
     let centered = mesh.space.scale_shift.is_none();
     let at_local = if centered {
         mesh.space.local_int_to_centered_f64(at_int, along_x)
@@ -459,10 +461,18 @@ fn sample_open_port(
             (s0 as f64, s1 as f64)
         };
         total += sample_line_weights(
-            mesh, face_geom, graph, axis, at_local, lo_local, hi_local, acc,
-        );
+            mesh,
+            face_geom,
+            graph,
+            axis,
+            at_local,
+            lo_local,
+            hi_local,
+            acc,
+            &mut |n| budget.take_steps(n),
+        )?;
     }
-    total
+    Ok(total)
 }
 
 fn compute_poly_diagonal_ends(
@@ -491,7 +501,8 @@ fn compute_poly_diagonal_ends(
         y_lo,
         y_hi,
         &mut low_acc,
-    );
+        budget,
+    )?;
     if low_acc.len() > budget.faces_left {
         return Err(budget.refuse_faces(low_acc.len()));
     }
@@ -505,7 +516,8 @@ fn compute_poly_diagonal_ends(
         y_lo,
         y_hi,
         &mut high_acc,
-    );
+        budget,
+    )?;
     if low_acc.len().saturating_add(high_acc.len()) > budget.faces_left {
         return Err(budget.refuse_faces(low_acc.len().saturating_add(high_acc.len())));
     }
@@ -520,7 +532,8 @@ fn compute_poly_diagonal_ends(
             diag.x0,
             diag.x1,
             &mut low_acc,
-        );
+            budget,
+        )?;
         if low_acc.len().saturating_add(high_acc.len()) > budget.faces_left {
             return Err(budget.refuse_faces(low_acc.len().saturating_add(high_acc.len())));
         }
@@ -534,7 +547,8 @@ fn compute_poly_diagonal_ends(
             diag.x0,
             diag.x1,
             &mut high_acc,
-        );
+            budget,
+        )?;
     } else {
         low_len += sample_open_port(
             mesh,
@@ -546,7 +560,8 @@ fn compute_poly_diagonal_ends(
             diag.x0,
             diag.x1,
             &mut low_acc,
-        );
+            budget,
+        )?;
         if low_acc.len().saturating_add(high_acc.len()) > budget.faces_left {
             return Err(budget.refuse_faces(low_acc.len().saturating_add(high_acc.len())));
         }
@@ -560,13 +575,16 @@ fn compute_poly_diagonal_ends(
             diag.x0,
             diag.x1,
             &mut high_acc,
-        );
+            budget,
+        )?;
     }
     budget.take_faces(low_acc.len().saturating_add(high_acc.len()))?;
     let low = normalize_weight_map(low_acc, low_len);
     let high = normalize_weight_map(high_acc, high_len);
     Ok((low, high))
 }
+
+type SelectedDiagonal = (Vec<(usize, i8)>, usize);
 
 #[allow(clippy::too_many_arguments)]
 fn select_diagonal_variants(
@@ -583,7 +601,7 @@ fn select_diagonal_variants(
     multi_factor: Option<f64>,
     diag_len: f64,
     budget: &mut DiagonalBudget,
-) -> Result<Vec<Vec<(usize, i8)>>, Raised> {
+) -> Result<Vec<SelectedDiagonal>, Raised> {
     let var_l = build_diagonal_variant(
         layer, net, mesh, graph, diag, b_rect, b_cells, specials, touching, -1, budget,
     )?;
@@ -593,10 +611,11 @@ fn select_diagonal_variants(
             _ => false,
         }
     };
-    let mut emit_variants: Vec<Vec<(usize, i8)>> = Vec::with_capacity(2);
+    let mut emit_variants: Vec<SelectedDiagonal> = Vec::with_capacity(2);
     if !var_l.had_tie {
         if !is_pruned(&var_l.faces) {
-            emit_variants.push(var_l.faces);
+            let charge = var_l.faces.len();
+            emit_variants.push((var_l.faces, charge));
         }
         return Ok(emit_variants);
     }
@@ -612,19 +631,25 @@ fn select_diagonal_variants(
         .collect();
     if reassigned.is_empty() && var_l.faces == var_h.faces {
         if !is_pruned(&var_l.faces) {
-            emit_variants.push(var_l.faces);
+            let charge = var_l.faces.len();
+            emit_variants.push((var_l.faces, charge));
         }
     } else if layer != "poly" && graph.equals_pm_coboundary(&reassigned, &var_h.faces, &var_l.faces)
     {
         if !is_pruned(&var_l.faces) && !is_pruned(&var_h.faces) {
-            emit_variants.push(var_l.faces);
+            // Charge the orientation-invariant maximum variant face count so
+            // collapsing `{D_L, D_H}` accepts/refuses identically under reflection.
+            let charge = var_l.faces.len().max(var_h.faces.len());
+            emit_variants.push((var_l.faces, charge));
         }
     } else {
         if !is_pruned(&var_l.faces) {
-            emit_variants.push(var_l.faces);
+            let charge = var_l.faces.len();
+            emit_variants.push((var_l.faces, charge));
         }
         if !is_pruned(&var_h.faces) {
-            emit_variants.push(var_h.faces);
+            let charge = var_h.faces.len();
+            emit_variants.push((var_h.faces, charge));
         }
     }
     Ok(emit_variants)
@@ -717,9 +742,9 @@ impl RawMesh {
         if emit_variants.is_empty() {
             return Ok(());
         }
-        for faces in &emit_variants {
+        for (faces, face_charge) in &emit_variants {
             budget.take_diagonal()?;
-            budget.take_faces(faces.len())?;
+            budget.take_faces(*face_charge)?;
             validate_diagonal_faces(layer, net, &self.mesh, graph, diag, faces)?;
         }
         let (low_end, high_end) = if layer == "poly" {
@@ -734,7 +759,7 @@ impl RawMesh {
         } else {
             (Vec::new(), Vec::new())
         };
-        for faces in emit_variants {
+        for (faces, _) in emit_variants {
             built.push(BuiltDiagonal {
                 run: Run { span, faces },
                 low_end: low_end.clone(),

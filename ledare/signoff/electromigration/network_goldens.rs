@@ -8,11 +8,11 @@
 pub const GOLDENS: &[(&str, &str)] = &[
     (
         "straps",
-        "4b4f24caa0bdd9bfeeac33232904d0b17c013cb1960857f386d726332e6c328b",
+        "a798b908a299628e2eac854fad35bccd722da8ec385bd92cd9d84fb330203c5b",
     ),
     (
         "contacts",
-        "168cb02bf0421de4a55bae048cd23955058ba8aa99b9ceb7894c3081e644a3b2",
+        "059fb4cf8fbb322f5447c594e302b94230a8e2c6e0db554b4de2d5bbe3c37697",
     ),
     (
         "plates",
@@ -24,7 +24,7 @@ pub const GOLDENS: &[(&str, &str)] = &[
     ),
     (
         "poly",
-        "a40ac552045105064e94305b269f729ad57bbee090bf87c597af07c89cf166fd",
+        "ad72096c88e0119a66bc8299166b0164a7ff070d95029219bb15460e3c7f2902",
     ),
     (
         "pin end",

@@ -11,11 +11,14 @@ use super::{
 };
 use crate::figures::{Period, over_periods};
 use crate::measuring::{Entering, Solved, measure_entering};
-use crate::mesh::pruning::{MAX_PRUNE_SCAN, MAX_PRUNE_WITNESSES};
+use crate::mesh::ortho::{OrthoBudget, RootGraph};
+use crate::mesh::pruning::{MAX_PRUNE_SCAN, MAX_PRUNE_WITNESSES, WitnessIndex};
 use crate::mesh::union_sweep::build_piece_union;
-use crate::mesh::{Axis, DiagonalBudget, MOST_CELLS, Span, meshed};
+use crate::mesh::{
+    Axis, DiagonalBudget, LayerSections, MOST_CELLS, Span, meshed, meshed_raw_for_test,
+};
 use crate::worst::{Matrix, ROUNDING, TIES};
-use crate::{Amount, Cell, CutRule, Face, Network, Pin, Rules, Shape, networks};
+use crate::{Amount, Cell, CutRule, Face, Network, Pin, Raised, Rules, Shape, networks};
 
 fn rect(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
     Rect { x0, y0, x1, y1 }
@@ -111,23 +114,22 @@ fn unit_rules(min_width_nm: i64) -> Rules {
     }
 }
 
-/// Solves a single-net DC injection (`1 mA` split uniformly across `face_key`
-/// by contact area) with the first pin's middle exit grounded, returning each
-/// section's `(span, signed_current_mA)`.
-fn solve_section_currents_ma(net: &Network, face_key: i64, injected_ma: f64) -> Vec<(Span, f64)> {
-    let g: Vec<f64> = (0..net.a.len())
-        .map(|e| {
-            if e < net.cuts.len() {
-                1.0
-            } else {
-                net.face_factor[e - net.cuts.len()]
-            }
-        })
-        .collect();
+type RawLayerReadouts = (Vec<(Span, f64)>, Vec<(String, f64, f64, f64)>);
+
+/// Solves a single-net DC injection (`injected_ma` split uniformly across
+/// `face_key` by contact area) with the chosen exit grounded and given edge
+/// conductances `g`, returning each section's `(span, signed_current_mA)` and
+/// each cut's `(layer, x_nm, y_nm, signed_current_mA)`.
+fn solve_with_conductances(
+    net: &Network,
+    face_key: i64,
+    injected_ma: f64,
+    grounded: &[usize],
+    g: &[f64],
+) -> RawLayerReadouts {
     let member = vec![true; net.nodes];
     let comp: Vec<usize> = (0..net.nodes).collect();
-    let grounded: Vec<usize> = net.pins[0][0].nodes.iter().map(|&n| n as usize).collect();
-    let solved = Solved::of(net, &comp, &member, &grounded, &g).expect("solved");
+    let solved = Solved::of(net, &comp, &member, grounded, g).expect("solved");
 
     let contacts = net
         .contacts
@@ -163,11 +165,44 @@ fn solve_section_currents_ma(net: &Network, face_key: i64, injected_ma: f64) -> 
         let f = net.columns[k] as usize;
         sec_i[r] += f64::from(net.sign(k)) * edge_i[net.cuts.len() + f];
     }
-    net.sections
+    let sections = net
+        .sections
         .iter()
         .zip(sec_i)
         .map(|(s, cur)| (s.span, cur))
-        .collect()
+        .collect();
+    let cuts = net
+        .cuts
+        .iter()
+        .enumerate()
+        .map(|(c, cut)| (cut.layer.clone(), cut.x_nm, cut.y_nm, edge_i[c]))
+        .collect();
+    (sections, cuts)
+}
+
+fn solve_section_and_cut_currents_ma(
+    net: &Network,
+    face_key: i64,
+    injected_ma: f64,
+) -> RawLayerReadouts {
+    let g: Vec<f64> = (0..net.a.len())
+        .map(|e| {
+            if e < net.cuts.len() {
+                1.0
+            } else {
+                net.face_factor[e - net.cuts.len()]
+            }
+        })
+        .collect();
+    let grounded: Vec<usize> = net.pins[0][0].nodes.iter().map(|&n| n as usize).collect();
+    solve_with_conductances(net, face_key, injected_ma, &grounded, &g)
+}
+
+/// Solves a single-net DC injection (`injected_ma` split uniformly across
+/// `face_key` by contact area) with the first pin's middle exit grounded,
+/// returning each section's `(span, signed_current_mA)`.
+fn solve_section_currents_ma(net: &Network, face_key: i64, injected_ma: f64) -> Vec<(Span, f64)> {
+    solve_section_and_cut_currents_ma(net, face_key, injected_ma).0
 }
 
 /// Close opposite-side stubs (`0.5 um` wide, `0.5 um` apart) on a `10 um` bus:
@@ -1016,30 +1051,159 @@ fn rotation_and_reflection_raw_readout_and_ordered_replay_invariance() {
         gross: HashMap::from([(1, vec![0.4e-3])]),
         left_out: HashMap::new(),
     };
+    let sw_times = vec![0.0, 1e-9, 2e-9, 3e-9];
+    // High-current switching waveform (asymmetric peak ordering) so both wire
+    // and cut layers emit non-empty `over` lists alongside `worst`.
+    let sw_wave = vec![3.6e-3, -1.2e-3, 3.0e-3, 3.6e-3];
     let sw = Entering {
         state: "sw".into(),
         condition: String::new(),
-        times: Some(vec![0.0, 1e-9, 2e-9, 3e-9]),
-        amperes: vec![(1, vec![0.6e-3, -0.2e-3, 0.5e-3, 0.6e-3])],
-        gross: HashMap::from([(1, vec![0.6e-3, 0.2e-3, 0.5e-3, 0.6e-3])]),
+        times: Some(sw_times.clone()),
+        amperes: vec![(1, sw_wave.clone())],
+        gross: HashMap::from([(1, sw_wave.iter().map(|v| v.abs()).collect())]),
         left_out: HashMap::new(),
+    };
+    let sw_period = Period {
+        w: Matrix {
+            values: &sw_wave,
+            rows: 1,
+            columns: sw_wave.len(),
+        },
+        times: &sw_times,
+    };
+    let switching_figs = |unit_currents: &[f64]| -> Vec<[f64; 4]> {
+        let flat = over_periods(
+            Matrix {
+                values: unit_currents,
+                rows: unit_currents.len(),
+                columns: 1,
+            },
+            &[sw_period],
+        );
+        flat[0]
+            .chunks_exact(4)
+            .map(|c| [c[0], c[1], c[2], c[3]])
+            .collect()
+    };
+    let transform_pt_f64 = |t: Transform, x: f64, y: f64| -> (f64, f64) {
+        match t {
+            Transform::Rot90 => (-y, x),
+            Transform::FlipX => (-x, y),
+            Transform::FlipY => (x, -y),
+        }
+    };
+    let cut_key = |layer: &str, x_nm: f64, y_nm: f64| -> (String, i64, i64) {
+        (
+            layer.to_string(),
+            (x_nm * 1024.0).round() as i64,
+            (y_nm * 1024.0).round() as i64,
+        )
+    };
+    let assert_wc_provenance = |tag: &str,
+                                layer: &str,
+                                wc: &electromigration_report_rust_proto::ledare::WireCurrent,
+                                net: &Network| {
+        let is_cut = wc.cuts > 0;
+        assert!(!wc.state.is_empty(), "{tag} {layer} missing state");
+        assert!(!wc.figure.is_empty(), "{tag} {layer} missing figure");
+        assert!(
+            !wc.resistances.is_empty(),
+            "{tag} {layer} missing resistances"
+        );
+        assert!(!wc.exit.is_empty(), "{tag} {layer} missing exit");
+        let res_kind = match wc.resistances.as_str() {
+            "typical" => tech::Resistances::Typical,
+            "high" => tech::Resistances::High,
+            "low" => tech::Resistances::Low,
+            other => panic!("unexpected resistances {other}"),
+        };
+        let exit = net
+            .pins
+            .iter()
+            .flat_map(|p| p.iter())
+            .find(|e| e.name == wc.exit)
+            .unwrap_or_else(|| panic!("{tag} {layer}: exit {:?} not found", wc.exit));
+        let grounded: Vec<usize> = exit.nodes.iter().map(|&n| n as usize).collect();
+        let g =
+            crate::measuring::conductances(net, &tech, res_kind, None).expect("tech conductances");
+        let (sec_unit, cut_unit) = solve_with_conductances(net, 1, 1.0, &grounded, &g);
+        let fig_idx = match wc.figure.as_str() {
+            "average" => 0,
+            "bidirectional" => 1,
+            "each direction" => 2,
+            "rms" => 3,
+            other => panic!("unexpected figure {other}"),
+        };
+        if is_cut {
+            let (_, _, _, unit_c) = cut_unit
+                .iter()
+                .find(|(l, x_nm, y_nm, _)| {
+                    l == layer
+                        && ((x_nm / 1000.0) - wc.x_um).abs() <= 1e-9
+                        && ((y_nm / 1000.0) - wc.y_um).abs() <= 1e-9
+                })
+                .unwrap_or_else(|| panic!("{tag} {layer}: no cut at ({}, {})", wc.x_um, wc.y_um));
+            let expected_ma = if wc.state == "dc" {
+                (unit_c * 0.4).abs()
+            } else {
+                switching_figs(&[*unit_c])[0][fig_idx] * 1e3
+            };
+            assert!(
+                (wc.value_ma - expected_ma).abs() <= 1e-12 * expected_ma.abs().max(1.0),
+                "{tag} {layer} cut provenance: reported {} vs raw {expected_ma}",
+                wc.value_ma
+            );
+        } else {
+            assert!(
+                !wc.shapes.is_empty(),
+                "{tag} {layer} wire entry must record crossed shapes"
+            );
+            let matched = net
+                .sections
+                .iter()
+                .zip(&sec_unit)
+                .filter(|(s, _)| s.layer == layer)
+                .any(|(_, (span, unit_c))| {
+                    let (mx, my) = span.middle();
+                    if ((mx / 1000.0) - wc.x_um).abs() > 1e-9
+                        || ((my / 1000.0) - wc.y_um).abs() > 1e-9
+                        || ((span.length() / 1000.0) - wc.width_um).abs() > 1e-9
+                    {
+                        return false;
+                    }
+                    let raw_per_um = if wc.state == "dc" {
+                        (unit_c * 0.4).abs() / (span.length() / 1000.0)
+                    } else {
+                        (switching_figs(&[*unit_c])[0][fig_idx] * 1e3) / (span.length() / 1000.0)
+                    };
+                    (wc.value_ma - raw_per_um).abs() <= 1e-12 * raw_per_um.abs().max(1.0)
+                });
+            assert!(
+                matched,
+                "{tag} {layer}: wire ({}, {}) w={} val={} failed raw provenance match",
+                wc.x_um, wc.y_um, wc.width_um, wc.value_ma
+            );
+        }
     };
 
     for size in [1.0, 0.5] {
         let base_net = networks(&base, &rules, size, 3.0, None).expect("base net");
-        let base_dc = solve_section_currents_ma(&base_net[0], 1, 0.4);
+        let (base_unit_sec, base_unit_cut) =
+            solve_section_and_cut_currents_ma(&base_net[0], 1, 1.0);
+        assert!(
+            !base_unit_cut.is_empty(),
+            "fixture must exercise cut currents"
+        );
+        let base_sec_sw =
+            switching_figs(&base_unit_sec.iter().map(|(_, c)| *c).collect::<Vec<_>>());
+        let base_cut_sw = switching_figs(
+            &base_unit_cut
+                .iter()
+                .map(|(_, _, _, c)| *c)
+                .collect::<Vec<_>>(),
+        );
         let mut base_factors = base_net[0].face_factor.clone();
         base_factors.sort_by(f64::total_cmp);
-        let mut base_map: BTreeMap<_, Vec<f64>> = BTreeMap::new();
-        for (sec, (_, cur)) in base_net[0].sections.iter().zip(&base_dc) {
-            base_map
-                .entry(span_key(&sec.layer, sec.span))
-                .or_default()
-                .push(cur.abs());
-        }
-        for vals in base_map.values_mut() {
-            vals.sort_by(f64::total_cmp);
-        }
         let (base_rep, base_probs) = measure_entering(
             &base,
             &[],
@@ -1052,6 +1216,16 @@ fn rotation_and_reflection_raw_readout_and_ordered_replay_invariance() {
         )
         .expect("base measure");
         assert!(base_probs.is_empty(), "{base_probs:?}");
+        assert!(
+            base_rep[0].layers.iter().any(|l| !l.over.is_empty()),
+            "fixture must exercise non-empty LayerCurrent.over entries"
+        );
+        for bl in &base_rep[0].layers {
+            assert_wc_provenance("base worst", &bl.layer, &bl.worst, &base_net[0]);
+            for ov in &bl.over {
+                assert_wc_provenance("base over", &bl.layer, ov, &base_net[0]);
+            }
+        }
 
         for t in [Transform::Rot90, Transform::FlipX, Transform::FlipY] {
             let xform = transform_cell(t, &base);
@@ -1067,50 +1241,101 @@ fn rotation_and_reflection_raw_readout_and_ordered_replay_invariance() {
                 );
             }
 
-            let x_dc = solve_section_currents_ma(&x_net[0], 1, 0.4);
-            let mut x_map: BTreeMap<_, Vec<f64>> = BTreeMap::new();
-            for (sec, (_, cur)) in x_net[0].sections.iter().zip(&x_dc) {
-                x_map
+            // Compare raw DC AND switching (average, bidirectional, each direction,
+            // rms) readouts for EVERY section and EVERY cut within `<= 1e-12`.
+            let (x_unit_sec, x_unit_cut) = solve_section_and_cut_currents_ma(&x_net[0], 1, 1.0);
+            let x_sec_sw = switching_figs(&x_unit_sec.iter().map(|(_, c)| *c).collect::<Vec<_>>());
+            let x_cut_sw =
+                switching_figs(&x_unit_cut.iter().map(|(_, _, _, c)| *c).collect::<Vec<_>>());
+
+            let mut x_sec_map: BTreeMap<_, Vec<(f64, [f64; 4])>> = BTreeMap::new();
+            for ((sec, (_, cur)), &figs) in x_net[0].sections.iter().zip(&x_unit_sec).zip(&x_sec_sw)
+            {
+                x_sec_map
                     .entry(span_key(&sec.layer, sec.span))
                     .or_default()
-                    .push(cur.abs());
+                    .push((cur.abs(), figs));
             }
-            for vals in x_map.values_mut() {
-                vals.sort_by(f64::total_cmp);
+            for vals in x_sec_map.values_mut() {
+                vals.sort_by(|a, b| a.0.total_cmp(&b.0));
             }
-            let expected_map: BTreeMap<_, Vec<f64>> = base_net[0]
+            let mut exp_sec_map: BTreeMap<_, Vec<(f64, [f64; 4])>> = BTreeMap::new();
+            for ((sec, (_, cur)), &figs) in base_net[0]
                 .sections
                 .iter()
-                .zip(&base_dc)
-                .fold(BTreeMap::new(), |mut acc, (sec, (_, cur))| {
-                    acc.entry(span_key(&sec.layer, transform_span(t, sec.span)))
-                        .or_default()
-                        .push(cur.abs());
-                    acc
-                });
-            let expected_map: BTreeMap<_, Vec<f64>> = expected_map
-                .into_iter()
-                .map(|(k, mut v)| {
-                    v.sort_by(f64::total_cmp);
-                    (k, v)
-                })
-                .collect();
-            assert_eq!(x_map.len(), expected_map.len(), "{t:?} size={size}");
-            for (k, exp_vals) in &expected_map {
-                let got_vals = x_map
+                .zip(&base_unit_sec)
+                .zip(&base_sec_sw)
+            {
+                exp_sec_map
+                    .entry(span_key(&sec.layer, transform_span(t, sec.span)))
+                    .or_default()
+                    .push((cur.abs(), figs));
+            }
+            for vals in exp_sec_map.values_mut() {
+                vals.sort_by(|a, b| a.0.total_cmp(&b.0));
+            }
+            assert_eq!(x_sec_map.len(), exp_sec_map.len(), "{t:?} size={size}");
+            for (k, exp_vals) in &exp_sec_map {
+                let got_vals = x_sec_map
                     .get(k)
                     .unwrap_or_else(|| panic!("missing span {k:?} under {t:?}"));
                 assert_eq!(got_vals.len(), exp_vals.len(), "{k:?}");
-                for (g, e) in got_vals.iter().zip(exp_vals) {
+                for ((g_dc, g_sw), (e_dc, e_sw)) in got_vals.iter().zip(exp_vals) {
                     assert!(
-                        (g - e).abs() <= 1e-12 * e.abs().max(0.4),
-                        "{t:?} size={size} {k:?}: {g} vs {e}"
+                        (g_dc - e_dc).abs() <= 1e-12 * e_dc.abs().max(1.0),
+                        "{t:?} size={size} {k:?} DC: {g_dc} vs {e_dc}"
                     );
+                    for f in 0..4 {
+                        assert!(
+                            (g_sw[f] - e_sw[f]).abs() <= 1e-12 * e_sw[f].abs().max(1e-3),
+                            "{t:?} size={size} {k:?} sw fig {f}: {} vs {}",
+                            g_sw[f],
+                            e_sw[f]
+                        );
+                    }
                 }
             }
 
-            // Full DC + switching report comparison: worst ratios and over-limit
-            // verdicts match within solver rounding (`ROUNDING` / `TIES`).
+            let mut x_cut_map: BTreeMap<_, Vec<(f64, [f64; 4])>> = BTreeMap::new();
+            for ((layer, x_nm, y_nm, cur), &figs) in x_unit_cut.iter().zip(&x_cut_sw) {
+                x_cut_map
+                    .entry(cut_key(layer, *x_nm, *y_nm))
+                    .or_default()
+                    .push((cur.abs(), figs));
+            }
+            let mut exp_cut_map: BTreeMap<_, Vec<(f64, [f64; 4])>> = BTreeMap::new();
+            for ((layer, x_nm, y_nm, cur), &figs) in base_unit_cut.iter().zip(&base_cut_sw) {
+                let (tx, ty) = transform_pt_f64(t, *x_nm, *y_nm);
+                exp_cut_map
+                    .entry(cut_key(layer, tx, ty))
+                    .or_default()
+                    .push((cur.abs(), figs));
+            }
+            assert_eq!(x_cut_map.len(), exp_cut_map.len(), "{t:?} cuts");
+            for (k, exp_vals) in &exp_cut_map {
+                let got_vals = x_cut_map
+                    .get(k)
+                    .unwrap_or_else(|| panic!("missing cut {k:?} under {t:?}"));
+                assert_eq!(got_vals.len(), exp_vals.len());
+                for ((g_dc, g_sw), (e_dc, e_sw)) in got_vals.iter().zip(exp_vals) {
+                    assert!(
+                        (g_dc - e_dc).abs() <= 1e-12 * e_dc.abs().max(1.0),
+                        "{t:?} size={size} cut {k:?} DC: {g_dc} vs {e_dc}"
+                    );
+                    for f in 0..4 {
+                        assert!(
+                            (g_sw[f] - e_sw[f]).abs() <= 1e-12 * e_sw[f].abs().max(1e-3),
+                            "{t:?} size={size} cut {k:?} sw fig {f}: {} vs {}",
+                            g_sw[f],
+                            e_sw[f]
+                        );
+                    }
+                }
+            }
+
+            // Full DC + switching report comparison: worst and over-limit
+            // entries match within solver rounding (`ROUNDING` / `TIES`) with
+            // exact named and judged raw provenance.
             let (x_rep, x_probs) = measure_entering(
                 &xform,
                 &[],
@@ -1126,19 +1351,38 @@ fn rotation_and_reflection_raw_readout_and_ordered_replay_invariance() {
             assert_eq!(x_rep[0].layers.len(), base_rep[0].layers.len());
             for (bl, xl) in base_rep[0].layers.iter().zip(&x_rep[0].layers) {
                 assert_eq!(bl.layer, xl.layer);
-                let br = bl.worst.ratio;
-                let xr = xl.worst.ratio;
+                let br = bl.worst.judged_ratio.unwrap_or(bl.worst.ratio);
+                let xr = xl.worst.judged_ratio.unwrap_or(xl.worst.ratio);
                 assert!(
                     (br - xr).abs() <= (ROUNDING + TIES) * br.abs().max(1.0),
-                    "{t:?} size={size} layer {}: worst ratio {br} vs {xr}",
+                    "{t:?} size={size} layer {}: judged worst ratio {br} vs {xr}",
                     bl.layer
                 );
+                assert_eq!(bl.worst.state, xl.worst.state);
+                assert_eq!(bl.worst.figure, xl.worst.figure);
+                assert_eq!(bl.worst.resistances, xl.worst.resistances);
+                assert_eq!(bl.worst.cuts, xl.worst.cuts);
+                assert_eq!(bl.worst.below, xl.worst.below);
+                assert_wc_provenance(&format!("{t:?} worst"), &xl.layer, &xl.worst, &x_net[0]);
                 assert_eq!(
                     bl.over.len(),
                     xl.over.len(),
                     "{t:?} layer {} over count",
                     bl.layer
                 );
+                for (bo, xo) in bl.over.iter().zip(&xl.over) {
+                    let bor = bo.judged_ratio.unwrap_or(bo.ratio);
+                    let xor = xo.judged_ratio.unwrap_or(xo.ratio);
+                    assert!(
+                        (bor - xor).abs() <= (ROUNDING + TIES) * bor.abs().max(1.0),
+                        "{t:?} size={size} layer {} over judged ratio {bor} vs {xor}",
+                        bl.layer
+                    );
+                    assert_eq!(bo.state, xo.state);
+                    assert_eq!(bo.figure, xo.figure);
+                    assert_eq!(bo.resistances, xo.resistances);
+                    assert_wc_provenance(&format!("{t:?} over"), &xl.layer, xo, &x_net[0]);
+                }
             }
         }
     }
@@ -1396,39 +1640,133 @@ fn diagonal_reflection_four_fixtures() {
     assert_eq!(cw_d_flip, 0);
 
     // (iv) Pruning-cap fixture below and above `MAX_PRUNE_WITNESSES` /
-    // `MAX_PRUNE_SCAN`: identical prune/keep decisions under X reflection.
-    let _ = (MAX_PRUNE_WITNESSES, MAX_PRUNE_SCAN);
-    for teeth in [4i64, 24i64] {
-        let mut shapes = vec![
-            shape("m1", rect(0, 0, 1000, 200 * teeth + 400), "a"),
-            shape("m1", rect(-400, 0, 0, 200), "a"),
-        ];
-        for k in 1..teeth {
-            shapes.push(shape("m1", rect(1000, 200 * k, 1300, 200 * k + 100), "a"));
-        }
-        let cap_cell = Cell {
-            shapes,
-            pins: Vec::new(),
-            faces: Vec::new(),
+    // `MAX_PRUNE_SCAN`: explicitly prove that below the cap the diagonal is
+    // pruned by `WitnessIndex` (not `OrthoSplitPruner`), that above the cap
+    // the cap triggers and retains the diagonal, and that X reflection makes
+    // identical prune/keep decisions in both regimes.
+    let cap_test = |distractors: usize| -> (bool, bool) {
+        let run_one = |flip: bool| -> bool {
+            let shapes = vec![
+                shape("m1", rect(0, 0, 100, 100), "a"),
+                shape("m1", rect(100, 0, 200, 200), "a"),
+                shape("m1", rect(200, 90, 300, 200), "a"),
+            ];
+            let faces = vec![
+                Face {
+                    key: 1,
+                    plate: 0,
+                    layer: "m1".into(),
+                    rect: rect(0, 0, 10, 100),
+                },
+                Face {
+                    key: 2,
+                    plate: 0,
+                    layer: "m1".into(),
+                    rect: rect(290, 90, 300, 200),
+                },
+            ];
+            let cell = Cell {
+                shapes,
+                pins: Vec::new(),
+                faces,
+            };
+            let cell = if flip {
+                transform_cell(Transform::FlipX, &cell)
+            } else {
+                cell
+            };
+            let raw_rects: Vec<Rect> = cell.shapes.iter().map(|s| s.rect).collect();
+            let raw_faces: Vec<Rect> = cell.faces.iter().map(|f| f.rect).collect();
+            let raw = meshed_raw_for_test(
+                &raw_rects,
+                f64::INFINITY,
+                f64::INFINITY,
+                &[],
+                &raw_faces,
+                &[],
+                MOST_CELLS,
+                LayerSections::KeepAllDiagonals,
+                &mut DiagonalBudget::default(),
+            )
+            .expect("cap mesh");
+            let mut face_roots = std::collections::HashSet::new();
+            for f in &raw_faces {
+                for c in raw.mesh.over(f) {
+                    face_roots.insert(c);
+                }
+            }
+            let graph = RootGraph::build(
+                &raw.mesh,
+                0,
+                &mut |n| n,
+                &std::collections::HashSet::new(),
+                &HashMap::new(),
+                &face_roots,
+            );
+            let extracted = raw
+                .finalize_sections(
+                    "m1",
+                    "a",
+                    0,
+                    &mut |n| n,
+                    &std::collections::HashSet::new(),
+                    &HashMap::new(),
+                    &face_roots,
+                    LayerSections::KeepAllDiagonals,
+                    None,
+                    &mut OrthoBudget::default(),
+                    &mut DiagonalBudget::default(),
+                )
+                .expect("finalize");
+            let diag = extracted
+                .diagonals
+                .iter()
+                .find(|d| {
+                    let s = d.run.span;
+                    matches!(s, Span::Diagonal { .. }) && (s.length() - 100.498_756).abs() < 1e-2
+                })
+                .expect("target diagonal (100,100)->(200,110)");
+            let mut witnesses: Vec<crate::mesh::ortho::AxisWitnessFamily> = extracted
+                .ortho
+                .iter()
+                .map(|o| crate::mesh::ortho::AxisWitnessFamily {
+                    length: o.run.span.length(),
+                    variants: vec![o.run.faces.clone()],
+                })
+                .collect();
+            // Inject synthetic distractor witnesses touching the diagonal's
+            // source-free ball without matching its coboundary so we cleanly
+            // cross `MAX_PRUNE_WITNESSES` (and `MAX_PRUNE_SCAN`) in both
+            // orientations.
+            let anchor_face = diag.run.faces[0];
+            for _ in 0..distractors {
+                witnesses.push(crate::mesh::ortho::AxisWitnessFamily {
+                    length: 10.0,
+                    variants: vec![vec![anchor_face]],
+                });
+            }
+            let idx = WitnessIndex::build(&witnesses, false, 1, &graph, &raw.mesh)
+                .expect("witness index");
+            idx.certifies_diagonal(
+                &diag.run.faces,
+                diag.run.span.length(),
+                1.0,
+                &graph,
+                &raw.mesh,
+            )
         };
-        let cap_flip = transform_cell(Transform::FlipX, &cap_cell);
-        let n_a = networks(&cap_cell, &unit_rules(200), 1.0, 3.0, None).expect("cap orig");
-        let n_b = networks(&cap_flip, &unit_rules(200), 1.0, 3.0, None).expect("cap flip");
-        let d_a = n_a[0]
-            .sections
-            .iter()
-            .filter(|s| matches!(s.span, Span::Diagonal { .. }))
-            .count();
-        let d_b = n_b[0]
-            .sections
-            .iter()
-            .filter(|s| matches!(s.span, Span::Diagonal { .. }))
-            .count();
-        assert_eq!(
-            d_a, d_b,
-            "pruning-cap fixture (teeth={teeth}) must make identical prune/keep decision under reflection"
-        );
-    }
+        (run_one(false), run_one(true))
+    };
+    let (below_orig, below_flip) = cap_test(0);
+    assert!(
+        below_orig && below_flip,
+        "below MAX_PRUNE_WITNESSES ({MAX_PRUNE_WITNESSES}): both orientations must prune"
+    );
+    let (above_orig, above_flip) = cap_test(MAX_PRUNE_WITNESSES + 4);
+    assert!(
+        !above_orig && !above_flip,
+        "above MAX_PRUNE_WITNESSES ({MAX_PRUNE_WITNESSES}) / MAX_PRUNE_SCAN ({MAX_PRUNE_SCAN}): both orientations must decline pruning"
+    );
 }
 
 /// Ensures `RootAnchorOverride` with `pad_coarse = true` keeps piece-local
@@ -1755,5 +2093,504 @@ fn ortho_split_pruner_preserves_rising_horizontal_sign_and_rejects_leaking_strad
     assert!(
         (d_pruned - d_kept).abs() <= 1e-12,
         "orthogonal-split pruning must preserve exact worst current density: pruned={d_pruned}, kept={d_kept}"
+    );
+}
+
+/// Past `2^53 nm`, rounded world `Span::Axis::length()` can exceed exact local
+/// integer width (`(T+6) - round(T+1) = 6 > 5`). `OrthoSplitPruner` must sum
+/// reported world chord widths rather than local integer widths so it prunes
+/// the diagonal at `T = 0` (`5 + 1 + 1 = 7 <= sqrt(61)`) while retaining it
+/// at `T = 2^53` (`6 + 1 + 1 = 8 > sqrt(61)`).
+#[test]
+fn ortho_split_pruner_uses_reported_world_width_past_2_to_53() {
+    let rules = unit_rules(1);
+    let build_has_diag = |t: i64, mode: LayerSections| -> bool {
+        let cell = Cell {
+            shapes: vec![
+                shape("m1", rect(0, t + 1, 10, t + 6), "a"),
+                shape("m1", rect(2, t - 2, 3, t + 1), "a"),
+                shape("m1", rect(7, t + 6, 8, t + 8), "a"),
+            ],
+            pins: Vec::new(),
+            faces: vec![
+                Face {
+                    key: 1,
+                    plate: 0,
+                    layer: "m1".into(),
+                    rect: rect(2, t + 4, 4, t + 6),
+                },
+                Face {
+                    key: 2,
+                    plate: 0,
+                    layer: "m1".into(),
+                    rect: rect(6, t + 1, 8, t + 4),
+                },
+                Face {
+                    key: 3,
+                    plate: 1,
+                    layer: "m1".into(),
+                    rect: rect(2, t - 2, 3, t + 1),
+                },
+                Face {
+                    key: 4,
+                    plate: 2,
+                    layer: "m1".into(),
+                    rect: rect(7, t + 6, 8, t + 8),
+                },
+            ],
+        };
+        let mut overrides = HashMap::new();
+        overrides.insert("m1".to_string(), mode);
+        let mut nets = Vec::new();
+        crate::each_network_with_budgets(
+            &cell,
+            &rules,
+            f64::INFINITY,
+            f64::INFINITY,
+            None,
+            mode,
+            Some(&overrides),
+            crate::NetworkBudgets::collecting(),
+            |net| {
+                nets.push(net);
+                Ok::<(), std::convert::Infallible>(())
+            },
+        )
+        .expect("build");
+        let target = Span::Diagonal {
+            x0: 2,
+            y0: t + 1,
+            x1: 8,
+            y1: t + 6,
+        };
+        nets[0].sections.iter().any(|s| s.span == target)
+    };
+    assert!(
+        build_has_diag(0, LayerSections::KeepAllDiagonals),
+        "at T=0, diagonal (2,1)->(8,6) must exist before pruning"
+    );
+    assert!(
+        !build_has_diag(0, LayerSections::CurrentDensity(1.0)),
+        "at T=0, exact and reported split widths both equal 5+1+1=7 <= sqrt(61) so diagonal prunes"
+    );
+    assert!(
+        build_has_diag(1i64 << 53, LayerSections::KeepAllDiagonals),
+        "at T=2^53, diagonal must exist before pruning"
+    );
+    assert!(
+        build_has_diag(1i64 << 53, LayerSections::CurrentDensity(1.0)),
+        "at T=2^53, reported split widths equal 6+1+1=8 > sqrt(61) so diagonal must be retained"
+    );
+}
+
+/// Critical-chord completion must reject a chord whenever any cell of a cut or
+/// pin root geometrically straddles `at` (`c_lo < at < c_hi`), even when the
+/// straddling cell's center lies strictly on one side of `at`.
+#[test]
+fn critical_chord_rejects_geometrically_straddling_cut_even_when_center_is_one_sided() {
+    let cell = Cell {
+        shapes: vec![
+            shape("m1", rect(0, 0, 12, 12), "a"),
+            shape("via1", rect(2, 2, 6, 6), "a"),
+            shape("m2", rect(2, 2, 6, 6), "a"),
+        ],
+        pins: vec![Pin {
+            net: "a".into(),
+            layer: "m2".into(),
+            rect: rect(2, 2, 6, 6),
+        }],
+        faces: vec![Face {
+            key: 1,
+            plate: 0,
+            layer: "m1".into(),
+            rect: rect(3, 10, 4, 12),
+        }],
+    };
+    let rules = unit_rules(4);
+    let built = networks(&cell, &rules, 1.0, 3.0, None).expect("build");
+    let has_x3 = built[0].sections.iter().any(|s| {
+        s.layer == "m1"
+            && matches!(
+                s.span,
+                Span::Axis {
+                    axis: Axis::X,
+                    at,
+                    ..
+                } if (at - 3.0).abs() < 1e-9
+            )
+    });
+    assert!(
+        !has_x3,
+        "critical chord x=3 must not wrap the geometrically straddling cut root [2,6]^2"
+    );
+}
+
+/// Fixed-offset `poly` sampling must sweep active cells in `O(K log K)` rather
+/// than scanning all cells per interval, and charge both step work and stored
+/// `SectionEnds` entries against `OrthoBudget`.
+#[test]
+fn poly_fixed_offset_sampling_runs_near_linear_and_charges_ortho_budget() {
+    let bar = rect(0, 0, 2, 16_384);
+    let raw = meshed_raw_for_test(
+        &[bar],
+        1.0,
+        3.0,
+        &[],
+        &[],
+        &[],
+        MOST_CELLS,
+        LayerSections::KeepAllDiagonals,
+        &mut DiagonalBudget::default(),
+    )
+    .expect("tall poly bar mesh");
+    let empty_cuts = std::collections::HashSet::new();
+    let empty_pins = HashMap::new();
+    let empty_faces = std::collections::HashSet::new();
+
+    // Default budget succeeds quickly and populates fixed-offset `SectionEnds`.
+    let mut default_ortho = OrthoBudget::default();
+    let ok = raw
+        .finalize_sections(
+            "poly",
+            "a",
+            0,
+            &mut |n| n,
+            &empty_cuts,
+            &empty_pins,
+            &empty_faces,
+            LayerSections::KeepAllDiagonals,
+            Some(1.0),
+            &mut default_ortho,
+            &mut DiagonalBudget::default(),
+        )
+        .expect("tall poly bar succeeds under default OrthoBudget");
+    assert!(
+        ok.ortho.iter().any(|s| s.ends.is_some()),
+        "poly bar must emit SectionEnds"
+    );
+    assert!(
+        default_ortho.steps_left < crate::mesh::MOST_ORTHO_STEPS,
+        "sampling must charge OrthoBudget::steps_left"
+    );
+
+    // Tight step budget refuses during fixed-offset sampling.
+    let mut tight_steps = OrthoBudget {
+        steps_left: 50_000,
+        faces_left: crate::mesh::MOST_SECTION_FACES,
+    };
+    let err_steps = raw
+        .finalize_sections(
+            "poly",
+            "a",
+            0,
+            &mut |n| n,
+            &empty_cuts,
+            &empty_pins,
+            &empty_faces,
+            LayerSections::KeepAllDiagonals,
+            Some(1.0),
+            &mut tight_steps,
+            &mut DiagonalBudget::default(),
+        )
+        .err()
+        .expect("tight step budget must refuse");
+    assert!(matches!(err_steps, Raised::Memory(_)), "{err_steps:?}");
+
+    // Tight face budget (enough for natural faces, not enough for stored
+    // SectionEnds entries) must refuse before storing ends.
+    let mut tight_faces = OrthoBudget {
+        steps_left: crate::mesh::MOST_ORTHO_STEPS,
+        faces_left: 20_000,
+    };
+    let err_faces = raw
+        .finalize_sections(
+            "poly",
+            "a",
+            0,
+            &mut |n| n,
+            &empty_cuts,
+            &empty_pins,
+            &empty_faces,
+            LayerSections::KeepAllDiagonals,
+            Some(1.0),
+            &mut tight_faces,
+            &mut DiagonalBudget::default(),
+        )
+        .err()
+        .expect("tight face budget must refuse SectionEnds storage");
+    assert!(matches!(err_faces, Raised::Memory(_)), "{err_faces:?}");
+}
+
+/// Pin-`Face` isolation must use indexed spatial lookups inside a piece so a
+/// single bar carrying thousands of separated pins and faces completes quickly
+/// in both positive-size and no-size modes without `O(N^2)` pair or leaf scans.
+#[test]
+fn pin_face_isolation_handles_many_separated_pins_and_faces_without_quadratic_scans() {
+    let n: i64 = 2_000;
+    let pitch: i64 = 400;
+    let bar = rect(0, 0, n * pitch, 200);
+    let mut pins = Vec::with_capacity(n as usize);
+    let mut faces = Vec::with_capacity(n as usize);
+    for i in 0..n {
+        let x0 = i * pitch + 50;
+        let x1 = x0 + 200;
+        faces.push(Face {
+            key: i + 1,
+            plate: 0,
+            layer: "m1".into(),
+            rect: rect(x0, 0, x1, 200),
+        });
+        pins.push(Pin {
+            net: "a".into(),
+            layer: "m1".into(),
+            rect: rect(x0 + 50, 50, x1 - 50, 150),
+        });
+    }
+    let cell = Cell {
+        shapes: vec![shape("m1", bar, "a")],
+        pins,
+        faces,
+    };
+    let rules = unit_rules(200);
+    for size in [1.0, f64::INFINITY] {
+        let built =
+            crate::networks_without_sections(&cell, &rules, size, 3.0, None).expect("isolated bar");
+        assert_eq!(built.len(), 1);
+        assert!(
+            built[0].nodes > (n as usize) * 2,
+            "size={size}: every pin/face pair must remain isolated without shorting"
+        );
+    }
+}
+
+/// Centered `f64` world-edge conversion must round `o2 / 2 + local` once so
+/// representable world edges (`T+2`, `T+4` at `T = 2^53`) never double-round
+/// through the midpoint (`T+3 -> T+4`) into a false `Raised::Overflow`.
+#[test]
+fn centered_f64_world_edges_avoid_double_rounding_past_2_to_53() {
+    let t: i64 = 1i64 << 53;
+    let bar = rect(t, 0, t + 6, 2);
+    let face = rect(t + 2, 0, t + 4, 2);
+    let raw = meshed_raw_for_test(
+        &[bar],
+        6.1,
+        3.0,
+        &[],
+        &[face],
+        &[],
+        MOST_CELLS,
+        LayerSections::None,
+        &mut DiagonalBudget::default(),
+    )
+    .expect("representable world edges T+2 and T+4 must not falsely overflow");
+    assert!(
+        !raw.mesh.is_exact_coords(),
+        "h_fine=6.1 must exercise the centered f64 fallback"
+    );
+    let exp_lo = (t + 2) as f64;
+    let exp_hi = (t + 4) as f64;
+    assert!(
+        raw.mesh
+            .cells
+            .iter()
+            .any(|c| c[0] == exp_lo && c[2] == exp_hi),
+        "clipped face cell must preserve exact world edges [{exp_lo}, {exp_hi}]"
+    );
+}
+
+/// Collapsing a KCL-equivalent orthogonal tie pair `{C_L, C_H}` whose variants
+/// have different face counts (`1` vs `2`) must charge `max(|C_L|, |C_H|)` so
+/// X-reflection accepts and refuses identically at every `OrthoBudget::faces_left`.
+#[test]
+fn collapsed_ortho_tie_budget_is_reflection_invariant() {
+    // Source-free tied cell `[200,400] x [200,400]` straddling critical chord
+    // `x = 300`: one full-height neighbor on its left (`[0,200] x [200,400]`)
+    // and two half-height neighbors on its right (`[400,550] x [200,300]` and
+    // `[400,550] x [300,400]`, split by the second face box).
+    let make_raw = |flip: bool| {
+        let mut rects = vec![rect(0, 0, 800, 400)];
+        let mut faces = vec![rect(300, 0, 310, 10), rect(400, 200, 550, 300)];
+        if flip {
+            for r in &mut rects {
+                *r = transform_rect(Transform::FlipX, *r);
+            }
+            for f in &mut faces {
+                *f = transform_rect(Transform::FlipX, *f);
+            }
+        }
+        meshed_raw_for_test(
+            &rects,
+            200.0,
+            3.0,
+            &[],
+            &faces,
+            &[],
+            MOST_CELLS,
+            LayerSections::CurrentDensity(1.0),
+            &mut DiagonalBudget::default(),
+        )
+        .expect("tie mesh")
+    };
+    let raw_orig = make_raw(false);
+    let raw_flip = make_raw(true);
+    let empty_cuts = std::collections::HashSet::new();
+    let empty_pins = HashMap::new();
+    let empty_faces = std::collections::HashSet::new();
+
+    let mut b_orig = OrthoBudget::default();
+    let mut b_flip = OrthoBudget::default();
+    let fin_orig = raw_orig
+        .finalize_sections(
+            "m1",
+            "a",
+            0,
+            &mut |n| n,
+            &empty_cuts,
+            &empty_pins,
+            &empty_faces,
+            LayerSections::CurrentDensity(1.0),
+            None,
+            &mut b_orig,
+            &mut DiagonalBudget::default(),
+        )
+        .expect("orig");
+    let fin_flip = raw_flip
+        .finalize_sections(
+            "m1",
+            "a",
+            0,
+            &mut |n| n,
+            &empty_cuts,
+            &empty_pins,
+            &empty_faces,
+            LayerSections::CurrentDensity(1.0),
+            None,
+            &mut b_flip,
+            &mut DiagonalBudget::default(),
+        )
+        .expect("flip");
+    let emitted_orig: usize = fin_orig.ortho.iter().map(|s| s.run.faces.len()).sum();
+    let emitted_flip: usize = fin_flip.ortho.iter().map(|s| s.run.faces.len()).sum();
+    assert_ne!(
+        emitted_orig, emitted_flip,
+        "fixture must exercise an asymmetric collapsed tie pair (|C_L| != |C_H|)"
+    );
+    let used_orig = crate::mesh::MOST_SECTION_FACES - b_orig.faces_left;
+    let used_flip = crate::mesh::MOST_SECTION_FACES - b_flip.faces_left;
+    assert_eq!(
+        used_orig, used_flip,
+        "orthogonal face budget spent must be identical under X reflection: {used_orig} vs {used_flip}"
+    );
+    assert!(
+        used_orig > emitted_orig.min(emitted_flip),
+        "budget charge must use max(|C_L|, |C_H|) rather than the smaller stored variant"
+    );
+    for cap in [used_orig.saturating_sub(1), used_orig] {
+        let res_a = raw_orig
+            .finalize_sections(
+                "m1",
+                "a",
+                0,
+                &mut |n| n,
+                &empty_cuts,
+                &empty_pins,
+                &empty_faces,
+                LayerSections::CurrentDensity(1.0),
+                None,
+                &mut OrthoBudget {
+                    steps_left: crate::mesh::MOST_ORTHO_STEPS,
+                    faces_left: cap,
+                },
+                &mut DiagonalBudget::default(),
+            )
+            .is_ok();
+        let res_b = raw_flip
+            .finalize_sections(
+                "m1",
+                "a",
+                0,
+                &mut |n| n,
+                &empty_cuts,
+                &empty_pins,
+                &empty_faces,
+                LayerSections::CurrentDensity(1.0),
+                None,
+                &mut OrthoBudget {
+                    steps_left: crate::mesh::MOST_ORTHO_STEPS,
+                    faces_left: cap,
+                },
+                &mut DiagonalBudget::default(),
+            )
+            .is_ok();
+        assert_eq!(res_a, res_b, "cap={cap}: reflection budget mismatch");
+        assert_eq!(res_a, cap == used_orig);
+    }
+}
+
+/// A long merged cut row exceeding `MAX_SPLIT_MEMBER_VISITS` must be declined
+/// in `O(1)` by `OrthoSplitPruner` rather than scanning every cell in the row,
+/// while the identical geometry with a below-cap cut row is pruned, with
+/// identical decisions under X-reflection.
+#[test]
+fn ortho_split_pruner_caps_merged_root_member_scans() {
+    let build = |bar_len: i64| -> Cell {
+        let x_left = 1_100 - bar_len;
+        Cell {
+            shapes: vec![
+                shape("m1", rect(x_left - 200, 0, 41_000, 300), "a"),
+                shape("m1", rect(800, -300, 1_000, 0), "a"),
+                shape("m1", rect(40_000, 300, 40_200, 600), "a"),
+                shape("via1", rect(x_left, 0, 1_100, 200), "a"),
+                shape("m2", rect(x_left, 0, 1_100, 200), "a"),
+            ],
+            pins: vec![Pin {
+                net: "a".into(),
+                layer: "m2".into(),
+                rect: rect(x_left, 0, x_left + 200, 200),
+            }],
+            faces: Vec::new(),
+        }
+    };
+    let diag_count = |cell: &Cell| -> usize {
+        let rules = unit_rules(100);
+        networks(cell, &rules, 1.0, 3.0, None)
+            .expect("networks")
+            .into_iter()
+            .next()
+            .expect("net")
+            .sections
+            .iter()
+            .filter(|s| s.layer == "m1" && matches!(s.span, Span::Diagonal { .. }))
+            .count()
+    };
+
+    // Below `MAX_SPLIT_MEMBER_VISITS` (`20 x 2 = 40` cells in the merged cut):
+    // `OrthoSplitPruner` classifies the cut as Low (`has_low_ext`) and prunes
+    // the `(1000, 0) -> (40000, 300)` diagonal via a clean vertical split.
+    let small = build(2_000);
+    assert_eq!(
+        diag_count(&small),
+        0,
+        "below-cap merged cut must be classified and pruned by OrthoSplitPruner"
+    );
+    assert_eq!(
+        diag_count(&transform_cell(Transform::FlipX, &small)),
+        0,
+        "reflected below-cap merged cut must also be pruned"
+    );
+
+    // Above `MAX_SPLIT_MEMBER_VISITS` (`2200 x 2 = 4400 > 4096` cells in the
+    // merged cut): `OrthoSplitPruner` declines scanning `spec.cells` in O(1),
+    // and the diagonal spans > 256 roots so `WitnessIndex` cannot substitute.
+    let large = build(220_000);
+    let d_orig = diag_count(&large);
+    let d_flip = diag_count(&transform_cell(Transform::FlipX, &large));
+    assert!(
+        d_orig > 0,
+        "oversized merged cut row must decline split pruning and retain the diagonal"
+    );
+    assert_eq!(
+        d_orig, d_flip,
+        "reflection must retain identical diagonal count above the member cap"
     );
 }

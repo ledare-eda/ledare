@@ -246,6 +246,8 @@ pub(crate) fn build_piece_features(
         &mut y_crit_int,
         Some(&mut raw_faces),
     );
+    raw_faces.sort_unstable();
+    raw_faces.dedup();
 
     let concave_pts: Vec<(i128, i128)> = union
         .concave
@@ -920,42 +922,113 @@ fn bisect_multi_pin_leaves(
     Ok(out)
 }
 
+fn charge_isolation_work(
+    work_left: &mut usize,
+    count: usize,
+    features: &PieceFeatures,
+) -> Result<(), MeshError> {
+    if count > *work_left {
+        return Err(node_budget_err(MOST_QUADTREE_NODES + 1, features));
+    }
+    *work_left -= count;
+    Ok(())
+}
+
+type PinFacePair = ((i128, i128), usize);
+
+/// Collects all `(pin, face_idx)` pairs where `pin` lies in the closed face
+/// box using `features.pin_bvh` in `O(F log P + |pairs|)` under `work_left`.
+fn collect_pin_face_pairs(
+    features: &PieceFeatures,
+    work_left: &mut usize,
+) -> Result<Vec<PinFacePair>, MeshError> {
+    let mut pairs: Vec<PinFacePair> = Vec::new();
+    let mut hit: Vec<usize> = Vec::new();
+    for (fi, &face) in features.raw_faces.iter().enumerate() {
+        hit.clear();
+        if !features.pin_bvh.collect_in_closed_scaled_budgeted(
+            face.x0 << 1,
+            face.y0 << 1,
+            face.x1 << 1,
+            face.y1 << 1,
+            0,
+            &mut hit,
+            work_left,
+        ) {
+            return Err(node_budget_err(MOST_QUADTREE_NODES + 1, features));
+        }
+        charge_isolation_work(work_left, hit.len(), features)?;
+        hit.sort_unstable();
+        for &pi in &hit {
+            pairs.push((features.pins[pi], fi));
+        }
+    }
+    Ok(pairs)
+}
+
+fn collect_box_overlapping_faces(
+    lb: LeafBox,
+    space: &CoordSpace,
+    face_bvh: &LocalRectBvh,
+    out: &mut Vec<usize>,
+    work_left: &mut usize,
+    features: &PieceFeatures,
+) -> Result<(), MeshError> {
+    out.clear();
+    let ok = match lb {
+        LeafBox::Exact([qx0, qy0, qx1, qy1]) => {
+            let sh = space.scale_shift.expect("exact scale");
+            face_bvh.collect_overlapping_scaled_budgeted(qx0, qy0, qx1, qy1, sh, out, work_left)
+        }
+        LeafBox::Float(q) => face_bvh.collect_overlapping_f64_budgeted(&q, space, out, work_left),
+    };
+    if !ok {
+        return Err(node_budget_err(MOST_QUADTREE_NODES + 1, features));
+    }
+    charge_isolation_work(work_left, out.len(), features)
+}
+
+#[allow(clippy::too_many_arguments)]
 fn split_marked_quadtree_leaves(
     frame: &mut QuadtreeFrame,
-    leaves: Vec<QtKey>,
+    leaf_set: &mut BTreeSet<QtKey>,
     marked: &BTreeSet<QtKey>,
     face_leaves: &mut HashMap<usize, Vec<QtKey>>,
+    leaf_faces: &mut HashMap<QtKey, Vec<usize>>,
     features: &PieceFeatures,
     allocated: &mut usize,
-) -> Result<Vec<QtKey>, MeshError> {
+    work_left: &mut usize,
+) -> Result<(), MeshError> {
     let max_cd = marked.iter().map(|k| k.0 + 1).max().unwrap_or(0);
     frame.ensure_depth(max_cd);
 
     let mut replacement: HashMap<QtKey, Vec<QtKey>> = HashMap::with_capacity(marked.len());
+    let mut affected_faces: BTreeSet<usize> = BTreeSet::new();
     for &k in marked {
+        leaf_set.remove(&k);
+        if let Some(fids) = leaf_faces.remove(&k) {
+            affected_faces.extend(fids);
+        }
         let cd = k.0 + 1;
         let mut kids = Vec::with_capacity(4);
         for (ix, iy) in [(0u128, 0u128), (1, 0), (0, 1), (1, 1)] {
             let (cx, cy) = ((k.1 << 1) | ix, (k.2 << 1) | iy);
             if frame.overlaps_u(cd, cx, cy, features) {
                 charge_nodes(allocated, 1, features)?;
-                kids.push((cd, cx, cy));
+                let ck = (cd, cx, cy);
+                leaf_set.insert(ck);
+                kids.push(ck);
             }
         }
         replacement.insert(k, kids);
     }
 
-    let mut updated_leaves = Vec::with_capacity(leaves.len() + marked.len() * 3);
-    for k in leaves {
-        if let Some(kids) = replacement.get(&k) {
-            updated_leaves.extend_from_slice(kids);
-        } else {
-            updated_leaves.push(k);
-        }
-    }
-
-    for (&fi, touching) in face_leaves.iter_mut() {
+    for fi in affected_faces {
         let face = features.raw_faces[fi];
+        let Some(touching) = face_leaves.get_mut(&fi) else {
+            continue;
+        };
+        charge_isolation_work(work_left, touching.len().max(1), features)?;
         let mut next_t = Vec::with_capacity(touching.len());
         for &k in touching.iter() {
             if let Some(kids) = replacement.get(&k) {
@@ -963,6 +1036,7 @@ fn split_marked_quadtree_leaves(
                     let lb = frame.leaf_box(ck.0, ck.1, ck.2);
                     if leaf_overlaps_face_and_u(lb, face, &frame.space, features) {
                         next_t.push(ck);
+                        leaf_faces.entry(ck).or_default().push(fi);
                     }
                 }
             } else {
@@ -971,12 +1045,12 @@ fn split_marked_quadtree_leaves(
         }
         *touching = next_t;
     }
-    Ok(updated_leaves)
+    Ok(())
 }
 
 fn isolate_pin_faces_quadtree(
     frame: &mut QuadtreeFrame,
-    mut leaves: Vec<QtKey>,
+    leaves: Vec<QtKey>,
     features: &PieceFeatures,
     aspect: f64,
     allocated: &mut usize,
@@ -984,18 +1058,8 @@ fn isolate_pin_faces_quadtree(
     if features.pins.is_empty() || features.raw_faces.is_empty() {
         return Ok(leaves);
     }
-    let mut pairs: Vec<((i128, i128), usize)> = Vec::new();
-    for &pin in &features.pins {
-        for (fi, &face) in features.raw_faces.iter().enumerate() {
-            if 2 * face.x0 <= pin.0
-                && pin.0 <= 2 * face.x1
-                && 2 * face.y0 <= pin.1
-                && pin.1 <= 2 * face.y1
-            {
-                pairs.push((pin, fi));
-            }
-        }
-    }
+    let mut work_left = MOST_QUADTREE_NODES;
+    let pairs = collect_pin_face_pairs(features, &mut work_left)?;
     if pairs.is_empty() {
         return Ok(leaves);
     }
@@ -1004,19 +1068,36 @@ fn isolate_pin_faces_quadtree(
     let mut active_faces: Vec<usize> = pairs.iter().map(|&(_, fi)| fi).collect();
     active_faces.sort_unstable();
     active_faces.dedup();
-    let mut face_leaves: HashMap<usize, Vec<QtKey>> = HashMap::new();
-    for &fi in &active_faces {
-        let face = features.raw_faces[fi];
-        let mut touching = Vec::new();
-        for &key in &leaves {
-            let lb = frame.leaf_box(key.0, key.1, key.2);
-            if leaf_overlaps_face_and_u(lb, face, &frame.space, features) {
-                touching.push(key);
+    let active_face_bvh = LocalRectBvh::build(
+        active_faces
+            .iter()
+            .map(|&fi| (features.raw_faces[fi], 0))
+            .collect(),
+    );
+    let mut face_leaves: HashMap<usize, Vec<QtKey>> =
+        active_faces.iter().map(|&fi| (fi, Vec::new())).collect();
+    let mut leaf_faces: HashMap<QtKey, Vec<usize>> = HashMap::new();
+    let mut hit: Vec<usize> = Vec::new();
+    for &key in &leaves {
+        let lb = frame.leaf_box(key.0, key.1, key.2);
+        collect_box_overlapping_faces(
+            lb,
+            &frame.space,
+            &active_face_bvh,
+            &mut hit,
+            &mut work_left,
+            features,
+        )?;
+        for &local_i in &hit {
+            let fi = active_faces[local_i];
+            if leaf_overlaps_face_and_u(lb, features.raw_faces[fi], &frame.space, features) {
+                face_leaves.get_mut(&fi).expect("active face").push(key);
+                leaf_faces.entry(key).or_default().push(fi);
             }
         }
-        face_leaves.insert(fi, touching);
     }
 
+    let mut leaf_set: BTreeSet<QtKey> = leaves.into_iter().collect();
     let mut active_pairs = pairs;
     loop {
         let mut marked: BTreeSet<QtKey> = BTreeSet::new();
@@ -1024,6 +1105,7 @@ fn isolate_pin_faces_quadtree(
         for &(pin, fi) in &active_pairs {
             let face = features.raw_faces[fi];
             let touching = &face_leaves[&fi];
+            charge_isolation_work(&mut work_left, touching.len().max(1), features)?;
             if touching.is_empty()
                 || !touching.iter().all(|&k| {
                     leaf_closed_contains_pin(frame.leaf_box(k.0, k.1, k.2), pin, &frame.space)
@@ -1065,18 +1147,20 @@ fn isolate_pin_faces_quadtree(
         if marked.is_empty() {
             break;
         }
-        leaves = split_marked_quadtree_leaves(
+        split_marked_quadtree_leaves(
             frame,
-            leaves,
+            &mut leaf_set,
             &marked,
             &mut face_leaves,
+            &mut leaf_faces,
             features,
             allocated,
+            &mut work_left,
         )?;
         active_pairs = next_pairs;
     }
 
-    Ok(leaves)
+    Ok(leaf_set.into_iter().collect())
 }
 
 fn edge_crosses_u(frame: &QuadtreeFrame, leaf: QtKey, dir: u8, features: &PieceFeatures) -> bool {
@@ -1235,55 +1319,74 @@ fn collect_odd_pin_flanks(
     (x_flanks, y_flanks)
 }
 
-fn ensure_even_span(boxes: &mut [LeafBox], space: &mut CoordSpace, target_idx: usize) {
-    let LeafBox::Exact([x0, y0, x1, y1]) = boxes[target_idx] else {
+fn rescale_exact_leaf_box(b: &mut LeafBox, old_space: CoordSpace, new_sh: Option<u32>) {
+    let LeafBox::Exact([ax0, ay0, ax1, ay1]) = *b else {
         return;
+    };
+    if new_sh.is_some() {
+        *b = LeafBox::Exact([ax0 << 1, ay0 << 1, ax1 << 1, ay1 << 1]);
+    } else {
+        let sh = old_space.scale_shift.expect("exact scale");
+        let to_cf = |v: i128, along_x: bool| -> f64 {
+            let span = if along_x {
+                old_space.width
+            } else {
+                old_space.height
+            };
+            let num = 2 * v - (span << sh);
+            python_format::true_divide_wide(num, 2i128 << sh)
+        };
+        *b = LeafBox::Float([
+            to_cf(ax0, true),
+            to_cf(ay0, false),
+            to_cf(ax1, true),
+            to_cf(ay1, false),
+        ]);
+    }
+}
+
+fn advance_scale_if_odd(b: LeafBox, space: &mut CoordSpace) -> Option<(CoordSpace, Option<u32>)> {
+    let LeafBox::Exact([x0, y0, x1, y1]) = b else {
+        return None;
     };
     let w = x1 - x0;
     let h = y1 - y0;
     let split_x = w >= h;
     let split_y = h >= w;
     if (!split_x || w % 2 == 0) && (!split_y || h % 2 == 0) {
-        return;
+        return None;
     }
-    let sh = space.scale_shift.expect("exact scale");
+    let old_space = *space;
+    let sh = old_space.scale_shift.expect("exact scale");
     let new_sh = sh + 1;
-    let max_span = space.width.max(space.height);
+    let max_span = old_space.width.max(old_space.height);
     let can_scale = new_sh <= MAX_EXACT_FRAC_BITS + 2
         && max_span
             .checked_shl(new_sh)
             .is_some_and(|v| v <= MAX_EXACT_SCALED_MAG);
-    if can_scale {
-        space.scale_shift = Some(new_sh);
+    space.scale_shift = can_scale.then_some(new_sh);
+    Some((old_space, space.scale_shift))
+}
+
+fn ensure_even_span(boxes: &mut [LeafBox], space: &mut CoordSpace, target_idx: usize) {
+    if let Some((old_space, new_sh)) = advance_scale_if_odd(boxes[target_idx], space) {
         for b in boxes.iter_mut() {
-            if let LeafBox::Exact(r) = b {
-                r[0] <<= 1;
-                r[1] <<= 1;
-                r[2] <<= 1;
-                r[3] <<= 1;
-            }
+            rescale_exact_leaf_box(b, old_space, new_sh);
         }
-    } else {
-        let old_space = *space;
-        space.scale_shift = None;
-        for b in boxes.iter_mut() {
-            if let LeafBox::Exact([ax0, ay0, ax1, ay1]) = *b {
-                let to_cf = |v: i128, along_x: bool| -> f64 {
-                    let span = if along_x {
-                        old_space.width
-                    } else {
-                        old_space.height
-                    };
-                    let num = 2 * v - (span << sh);
-                    python_format::true_divide_wide(num, 2i128 << sh)
-                };
-                *b = LeafBox::Float([
-                    to_cf(ax0, true),
-                    to_cf(ay0, false),
-                    to_cf(ax1, true),
-                    to_cf(ay1, false),
-                ]);
-            }
+    }
+}
+
+fn ensure_even_span_slots(
+    slots: &mut [Option<LeafBox>],
+    space: &mut CoordSpace,
+    target_idx: usize,
+) {
+    let Some(target) = slots[target_idx] else {
+        return;
+    };
+    if let Some((old_space, new_sh)) = advance_scale_if_odd(target, space) {
+        for b in slots.iter_mut().flatten() {
+            rescale_exact_leaf_box(b, old_space, new_sh);
         }
     }
 }
@@ -1416,8 +1519,66 @@ fn bisect_no_size_multi_pins(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
+fn split_marked_no_size_slots(
+    slots: &mut Vec<Option<LeafBox>>,
+    space: &mut CoordSpace,
+    marked: &BTreeSet<usize>,
+    face_boxes: &mut HashMap<usize, Vec<usize>>,
+    box_faces: &mut HashMap<usize, Vec<usize>>,
+    features: &PieceFeatures,
+    allocated: &mut usize,
+    work_left: &mut usize,
+) -> Result<(), MeshError> {
+    for &idx in marked {
+        ensure_even_span_slots(slots, space, idx);
+    }
+    let mut replacement: HashMap<usize, Vec<usize>> = HashMap::with_capacity(marked.len());
+    let mut affected_faces: BTreeSet<usize> = BTreeSet::new();
+    for &idx in marked {
+        let Some(b) = slots[idx].take() else {
+            continue;
+        };
+        if let Some(fids) = box_faces.remove(&idx) {
+            affected_faces.extend(fids);
+        }
+        let kids = symmetric_split_box(b);
+        charge_nodes(allocated, kids.len(), features)?;
+        let mut child_ids = Vec::with_capacity(kids.len());
+        for kb in kids {
+            let cid = slots.len();
+            slots.push(Some(kb));
+            child_ids.push(cid);
+        }
+        replacement.insert(idx, child_ids);
+    }
+    for fi in affected_faces {
+        let face = features.raw_faces[fi];
+        let Some(touching) = face_boxes.get_mut(&fi) else {
+            continue;
+        };
+        charge_isolation_work(work_left, touching.len().max(1), features)?;
+        let mut next_t = Vec::with_capacity(touching.len());
+        for &idx in touching.iter() {
+            if let Some(cids) = replacement.get(&idx) {
+                for &cid in cids {
+                    let kb = slots[cid].expect("new child slot");
+                    if leaf_overlaps_face_and_u(kb, face, space, features) {
+                        next_t.push(cid);
+                        box_faces.entry(cid).or_default().push(fi);
+                    }
+                }
+            } else {
+                next_t.push(idx);
+            }
+        }
+        *touching = next_t;
+    }
+    Ok(())
+}
+
 fn isolate_no_size_pin_faces(
-    mut boxes: Vec<LeafBox>,
+    boxes: Vec<LeafBox>,
     space: &mut CoordSpace,
     features: &PieceFeatures,
     h_fine: f64,
@@ -1427,76 +1588,102 @@ fn isolate_no_size_pin_faces(
     if features.pins.is_empty() || features.raw_faces.is_empty() {
         return Ok(boxes);
     }
-    let pairs: Vec<((i128, i128), usize)> = features
-        .pins
-        .iter()
-        .flat_map(|&pin| {
-            features
-                .raw_faces
-                .iter()
-                .enumerate()
-                .filter(move |(_, f)| {
-                    2 * f.x0 <= pin.0 && pin.0 <= 2 * f.x1 && 2 * f.y0 <= pin.1 && pin.1 <= 2 * f.y1
-                })
-                .map(move |(fi, _)| (pin, fi))
-        })
-        .collect();
+    let mut work_left = MOST_QUADTREE_NODES;
+    let pairs = collect_pin_face_pairs(features, &mut work_left)?;
     if pairs.is_empty() {
         return Ok(boxes);
     }
+    let mut active_faces: Vec<usize> = pairs.iter().map(|&(_, fi)| fi).collect();
+    active_faces.sort_unstable();
+    active_faces.dedup();
+    let active_face_bvh = LocalRectBvh::build(
+        active_faces
+            .iter()
+            .map(|&fi| (features.raw_faces[fi], 0))
+            .collect(),
+    );
+    let mut face_boxes: HashMap<usize, Vec<usize>> =
+        active_faces.iter().map(|&fi| (fi, Vec::new())).collect();
+    let mut box_faces: HashMap<usize, Vec<usize>> = HashMap::new();
+    let mut hit: Vec<usize> = Vec::new();
+    for (idx, &b) in boxes.iter().enumerate() {
+        collect_box_overlapping_faces(
+            b,
+            space,
+            &active_face_bvh,
+            &mut hit,
+            &mut work_left,
+            features,
+        )?;
+        for &local_i in &hit {
+            let fi = active_faces[local_i];
+            if leaf_overlaps_face_and_u(b, features.raw_faces[fi], space, features) {
+                face_boxes.get_mut(&fi).expect("active face").push(idx);
+                box_faces.entry(idx).or_default().push(fi);
+            }
+        }
+    }
+
+    let mut slots: Vec<Option<LeafBox>> = boxes.into_iter().map(Some).collect();
+    let mut active_pairs = pairs;
     loop {
-        let mut marked: HashSet<usize> = HashSet::new();
-        for &(pin, fi) in &pairs {
+        let mut marked: BTreeSet<usize> = BTreeSet::new();
+        let mut next_pairs = Vec::with_capacity(active_pairs.len());
+        for &(pin, fi) in &active_pairs {
             let face = features.raw_faces[fi];
-            let touching: Vec<usize> = boxes
-                .iter()
-                .enumerate()
-                .filter(|(_, b)| leaf_overlaps_face_and_u(**b, face, space, features))
-                .map(|(i, _)| i)
-                .collect();
+            let touching = &face_boxes[&fi];
+            charge_isolation_work(&mut work_left, touching.len().max(1), features)?;
             if touching.is_empty()
                 || !touching
                     .iter()
-                    .all(|&i| leaf_closed_contains_pin(boxes[i], pin, space))
+                    .all(|&i| leaf_closed_contains_pin(slots[i].expect("live slot"), pin, space))
             {
                 continue;
             }
             let mut has_unshorted = false;
-            for &i in &touching {
+            for &i in touching {
                 if leaf_has_unshorted_cell_for_face(
-                    boxes[i], space, features, face, pin, h_fine, aspect, false,
+                    slots[i].expect("live slot"),
+                    space,
+                    features,
+                    face,
+                    pin,
+                    h_fine,
+                    aspect,
+                    false,
                 )? {
                     has_unshorted = true;
                     break;
                 }
             }
-            if !has_unshorted {
-                for i in touching {
-                    if box_can_subdivide(boxes[i], space) {
-                        marked.insert(i);
-                    }
+            if has_unshorted {
+                continue;
+            }
+            let mut any_splittable = false;
+            for &i in touching {
+                if box_can_subdivide(slots[i].expect("live slot"), space) {
+                    marked.insert(i);
+                    any_splittable = true;
                 }
+            }
+            if any_splittable {
+                next_pairs.push((pin, fi));
             }
         }
         if marked.is_empty() {
-            return Ok(boxes);
+            return Ok(slots.into_iter().flatten().collect());
         }
-        let mut ordered: Vec<usize> = marked.iter().copied().collect();
-        ordered.sort_unstable();
-        for &idx in &ordered {
-            ensure_even_span(&mut boxes, space, idx);
-        }
-        let mut next_boxes = Vec::with_capacity(boxes.len() + marked.len() * 3);
-        for (idx, b) in boxes.into_iter().enumerate() {
-            if marked.contains(&idx) {
-                let kids = symmetric_split_box(b);
-                charge_nodes(allocated, kids.len(), features)?;
-                next_boxes.extend(kids);
-            } else {
-                next_boxes.push(b);
-            }
-        }
-        boxes = next_boxes;
+        split_marked_no_size_slots(
+            &mut slots,
+            space,
+            &marked,
+            &mut face_boxes,
+            &mut box_faces,
+            features,
+            allocated,
+            &mut work_left,
+        )?;
+        active_pairs = next_pairs;
     }
 }
 

@@ -1692,26 +1692,17 @@ fn matching_symmetry_phase_shift_and_asymmetric_tail() {
         "90-degree rotated pair must have 0.000% spread: spread={spread_90}%"
     );
 
-    // 2. Isolated numerical discretization phase-shift sweep across [0, h_coarse)^2
-    // in h_fine / 4 increments (sampling a dense 2D lattice covering the full
-    // coarse tile with offset-padded root): mismatch must stay < 0.5%.
+    // 2. Isolated numerical discretization phase-shift sweep across the full
+    // 32 x 32 quarter-step lattice covering `[0, h_coarse)^2` in `h_fine / 4`
+    // increments with an offset-padded root: mismatch must stay < 0.5%.
     let h_fine = rules.min_width_nm["m1"] as f64;
-    let h_coarse = h_fine * 8.0;
-    let mut max_phase_spread_pct = 0.0f64;
     let step = h_fine * 0.25;
-    let mut ix = 0usize;
-    while (ix as f64) * step < h_coarse {
+    let mut max_phase_spread_pct = 0.0f64;
+    let mut evaluated = 0usize;
+    for ix in 0..32usize {
         let sx = (ix as f64) * step;
-        // Sweep full 1D axes, diagonal, and 4x4 coarse grid covering [0, h_coarse)^2.
-        let ys: Vec<f64> = if ix.is_multiple_of(8) {
-            (0..32).map(|iy| (iy as f64) * step).collect()
-        } else {
-            vec![0.0, sx]
-        };
-        for sy in ys {
-            if sy >= h_coarse {
-                continue;
-            }
+        for iy in 0..32usize {
+            let sy = (iy as f64) * step;
             let spread_pct = measure_spread_pct(
                 sym_cell.clone(),
                 sym_inlets.clone(),
@@ -1723,9 +1714,10 @@ fn matching_symmetry_phase_shift_and_asymmetric_tail() {
                 }),
             );
             max_phase_spread_pct = max_phase_spread_pct.max(spread_pct);
+            evaluated += 1;
         }
-        ix += 1;
     }
+    assert_eq!(evaluated, 1_024);
     assert!(
         max_phase_spread_pct < 0.5,
         "discretization phase-shift mismatch {max_phase_spread_pct:.4}% exceeded 0.5% bound"
