@@ -653,15 +653,17 @@ both tools take.
 A PDK lists its checks, each a target of `ledare_check`. Each entry states:
 
 - its key, by which a block's exceptions file names it, and its words for the
-  sign-off table. The key is the entry's name. `ledare_pdk` refuses a key that
-  Ledare owns: its invariants' (`symmetry`, `drops`, `matching`, `postlayout`),
-  the keys that the rules index takes beside them (`lvs`, `extraction`,
-  `Layout.finish`), and `spec` and `signoff`, which name a block's spec checks
-  and the sign-off test; one that begins with `_`, which Bazel hides as an
-  output group; and one that is an output group that Ledare's rules and aspects
-  give (`pdk_names`, `gate_artifacts`). A key may be a declared pool's opt-out
-  key only where the entry is the check that plans that pool, as
-  `electromigration` is today;
+  sign-off table (`title`). The key is the entry's target name unless `key`
+  gives another, and is lowercase letters, digits and `_`, beginning with a
+  letter, so that `--test_filter` and an output group can name it. `ledare_pdk`
+  refuses a key that Ledare owns: its invariants' (`symmetry`, `drops`,
+  `matching`, `postlayout`), the keys that the rules index takes beside them
+  (`lvs`, `extraction`, `Layout.finish`), and `spec` and `signoff`, which name a
+  block's spec checks and the sign-off test; one that begins with `_`, which
+  Bazel hides as an output group; and one that is an output group that Bazel or
+  Ledare's rules and aspects give (`default`, `pdk_names`, `gate_artifacts`). A
+  key may be a declared pool's opt-out key only where the entry is the check
+  that plans that pool, as `electromigration` is today;
 - what `CHECKS` states of a check today: whether it holds a figure, so that an
   accepted shortfall states a ratio to it; whether it reads a layout, and
   whether it reads the spec's reports; whether a block may opt out of it, and
@@ -681,7 +683,9 @@ A PDK lists its checks, each a target of `ledare_check`. Each entry states:
     runner with a deck and its rules (`ledare/toolbox/drc`), or a program of the
     PDK's own;
   - **unimplemented, with a reason**: the PDK says that the check matters and
-    that nothing checks it.
+    that nothing checks it;
+  - **held by the block's spec** (`spec_held`), with no tool: a guideline that
+    the block's spec holds, as today's `spec_held_guidelines` are.
 
 The sign-off table lists the PDK's entries and Ledare's own invariants. It has
 no line for something that the PDK doesn't list.
@@ -1418,15 +1422,26 @@ Steps 4 to 6 are written on Arrow's results.
    move.
 2. **The PDK's list of checks, and the sign-off by stage.** `ledare_check`,
    `ledare_check_tool`, `ledare_pool` and `ledare_estimate`; each PDK's list,
-   with its pools; each toolbox check's configuration from its tool's target; a
-   per-block-and-PDK manifest extending step 1's per-PDK manifest with the check
-   list, the checks' configurations and the tools (joining the layout and
-   simulator tools as steps 3 and 4 move them onto `PdkInfo`);
-   `<block>_<pdk>_signoff_reports` and the sign-off test, with their output
-   groups, JUnit cases and `--test_filter`; the 11 families' per-check targets,
-   the electromigration check's answers target, and 10 families' tags and suites
-   go; the layout pools declared for every PDK and planning nothing where
-   unlisted, and kept for a sweep that draws no layout; a sweep's entries, each
+   with its pools; each toolbox check's configuration from its tool's target.
+   `ledare_check_tool`'s shapes in step 2 are closed to today's three toolbox
+   programs (`drc`, `signoff`, and `pool_check`); a generic program interface
+   for a PDK's own checks, the per-block-and-PDK manifest (which nothing in step
+   2 would read), and a public `checks` attribute on `ledare_sweep` are
+   deferred. Every hazard that is unchecked today is listed by its PDK as
+   unimplemented (`unimplemented_reason`) with today's reason during step 2 so
+   every sign-off table stays identical (pruning per PDK is a separate later PR
+   for review); `spec_held_guidelines` becomes `ledare_check` entries of kind
+   `spec_held` ("held by the block's spec", with no tool), and `left_out`
+   becomes each entry's omission words (`left_out` / `left_out_guidelines` on
+   `ledare_check`, plus `PdkList.invariant_left_out` via `matching_left_out` /
+   `matching_left_out_guidelines` on `ledare_pdk` for invariants' omissions).
+   Check and pool opt-out keys follow `[a-z][a-z0-9_]*` so every key works in
+   `--test_filter` and as a Bazel output group. `<block>_<pdk>_signoff_reports`
+   and the sign-off test, with their output groups, JUnit cases and
+   `--test_filter`; the 11 families' per-check targets, the electromigration
+   check's answers target, and 10 families' tags and suites go; the layout pools
+   declared for every PDK and planning nothing where unlisted, and kept for a
+   sweep that draws no layout; a sweep's entries, per tabulated key, each
    projecting its key's report from the sign-off target, a fault that the
    sign-off rule finds in one check declared as a failing action rather than a
    failed analysis, status entries that are no report, a reader that depends on
