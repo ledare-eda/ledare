@@ -6,11 +6,12 @@ SPDX-License-Identifier: Apache-2.0
 # Proposal: a large capacitor drawn in tiles, and passives in parallel taken as one
 
 Status: proposed on 2026-12-04, based on `main` at `4835ead63`. Revised after
-Sol xhigh's review of `28844bb77` (round 1). No production code has been
-changed. [Where the code stands](#where-the-code-stands) is read from the code,
-in part by three read-only audits and the review, whose claims were checked
-against the source; nothing was built or run for it ([Risks](#risks), "What
-reading can't show").
+Sol xhigh's reviews of `28844bb77` (round 1) and `40c490b19` (round 2). No
+production code has been changed.
+[Where the code stands](#where-the-code-stands) is read from the code, in part
+by three read-only audits and the reviews, whose claims were checked against the
+source; nothing was built or run for it ([Risks](#risks), "What reading can't
+show").
 
 ## What
 
@@ -24,13 +25,15 @@ Five steps:
    candidates are refused.
 2. **Unit recognition pools passives in parallel.** The matching test's reading
    of strips and plates takes passives of one size on the same nets as one pool,
-   as it takes dummies today, and tells those of other sizes apart by size.
+   as it takes dummies today, and tells those of other sizes apart by size. The
+   two readers that share a current among devices in parallel refuse to where
+   the devices aren't alike.
 3. **A matched group with a member in parallel with another passive is listed as
    not checked by the matching test,** as the symmetry test lists it today, in
    words that say how to write it. Neither test measures it.
 4. **A fill exclusion names rows, so a capacitor may stand in several,** and
-   `finish` refuses a merged exclusion larger than the PDK allows before DRC
-   does.
+   `finish` refuses a merged exclusion larger than the PDK allows, and one that
+   joins two statements, before DRC does.
 5. **A subcell draws some of a capacitor's units.** The call tree checks that
    the units drawn across the block's layout and its subcells are as many as the
    multiplier. Step 5b lets a paired capacitor be drawn so where every tile
@@ -94,11 +97,12 @@ def tile(k):
 
 In scope: the post-layout mapping of extracted passives to schematic devices;
 the matching test's recognition of passive units and its report of a group that
-it can't measure; `exclude_fill` in scripts and diagrams, the rows' placement
-and `finish`'s checks of it, and the descriptor's figure for the largest
-exclusion; a subcell's part, the call tree's checks, the placement's count of
-capacitor units, the centroid guard, `finish`'s counts and the flatten; and the
-docs and decisions that state them.
+it can't measure; the electromigration check's inlets and the symmetry test's
+drops where they share a current among devices in parallel; `exclude_fill` in
+scripts and diagrams, the rows' placement and `finish`'s checks of it, and the
+descriptor's figure for the largest exclusion; a subcell's part, the call tree's
+checks, the placement's count of capacitor units, the centroid guard, `finish`'s
+counts and the flatten; and the docs and decisions that state them.
 
 Out of scope, each with its reason under [Not chosen](#not-chosen) or
 [Left for later](#left-for-later):
@@ -115,13 +119,13 @@ Out of scope, each with its reason under [Not chosen](#not-chosen) or
 
 ### Post-layout units
 
-`ledare/layout/places.py`, `units()`, pairs each extracted passive with the
-schematic's candidates through `names.matched`, by `names.Device.key`
-(`ledare/layout/names.py`): the cell, the two ends' nets either way round, and a
-resistor's body net. It raises a `PlacesError` where a device has more than one
-candidate ("which a Monte Carlo sample can't tell apart"). It is reached by
-every post-layout test of an extracted block whose cells vary, as the fixture's
-annotation asks for the units whatever the test
+`ledare/layout/places.py`, `units()`, pairs each extracted passive of a cell
+that varies with the schematic's candidates through `names.matched`, by
+`names.Device.key` (`ledare/layout/names.py`): the cell, the two ends' nets
+either way round, and a resistor's body net. It raises a `PlacesError` where a
+device has more than one candidate ("which a Monte Carlo sample can't tell
+apart"). It is reached by every post-layout test of an extracted block, as the
+fixture's annotation asks for the units whatever the test
 (`ledare/spec/measurements/framework/protocol.py`, `_annotated`).
 
 - **The key has no size, and a capacitor's ends are unordered in it.** Both PDKs
@@ -133,11 +137,14 @@ annotation asks for the units whatever the test
 - **A card that no schematic device's key matches is left out** by
   `names.matched`, which is the names check's to find: the extraction marks the
   netlist, and post-layout fails on the mark.
-- **The extracted netlist carries each passive's width and length**
-  (`ledare/circuit/external_spice.py`'s vocabulary reads them by the class's
-  parameter names), restored to the schematic's for a plate turned a quarter
-  (`ledare/layout/devices/turned.rs`). LVS's reader is the capacitors' alone,
-  and counts a card as many times as its `m`; `units()` reads no `m`.
+- **A card is one unit, with its width and length.** The extracted netlist's
+  grammar gives a passive its class's width and length parameters and no `m`
+  (`ledare/circuit/external_spice.rs`, `vocabulary`), which the extraction
+  refuses a netlist outside of (`ledare/layout/extraction/extract.rs`). The
+  sizes are the schematic's, restored for a plate turned a quarter
+  (`ledare/layout/devices/turned.rs`). LVS reads a length as ngspice reads the
+  parameter, times the netlist's unit of length, rounded to whole nm
+  (`ledare/signoff/lvs/lvs.rs`, `nm`).
 - **A sample is tied to a unit by its device's path and its index**
   (`ledare/sim/compile/mismatch.rs`, `unit`: `"DUT/X1/C1#3:..."`). Before layout
   a device of multiplier m is one instance whose value is its units' sum over
@@ -153,8 +160,9 @@ annotation asks for the units whatever the test
 - **The other readers of the same match take devices in parallel as one.** The
   names check (`ledare/circuit/net_names.rs`, `check`) tests presence by key.
   The symmetry test's `extracted_terminals` names them `A+B`, by the same key,
-  so whatever their sizes; the voltage, hot carrier and resistor current checks
-  read the schematic alone.
+  on the block's flat nets: whatever their sizes, and a device of the block's
+  own with a child's (`CA+XX1.CB`). The voltage, hot carrier and resistor
+  current checks read the schematic alone.
 
 ### The matching test's units
 
@@ -162,31 +170,46 @@ annotation asks for the units whatever the test
 its device by the nets of its ends (`Devices::matched`), and refuses a unit with
 more than one candidate unless they are dummies, both ends on one net, which are
 told apart by size and pooled where of one size (`pools`), "as which of them a
-unit is matters to nothing" (`ledare/signoff/passive_units.py`). The count of a
-pool's units against its multipliers' sum is there already (`miscounted`).
+unit is matters to nothing" (`ledare/signoff/passive_units.py`). A unit with one
+candidate is that device's whatever its size, which the unit devices rule then
+measures. The count of a pool's units against its multipliers' sum is there
+already (`miscounted`).
 
-- **The recognition is the cell's, not a group's.** A block with two passives in
-  parallel that are in no matched group fails its matching test whole.
-- **What the shapes show.** A plate shows its top and bottom plates' nets, in
-  order, and its size. A strip shows its two heads' nets, which end is which
-  only by a device's own naming, and its size; it shows neither its body net nor
-  which of two classes of one body and head layer it is. gf180mcuD's `ppolyf_u`
-  and `ppolyf_u_1k` are such classes: the second alone has an `hres` marker over
-  its strip, which the recognition doesn't read.
+- **The recognition is the cell's, not a group's.** It runs in the matching test
+  where any group is checked and the circuit has passives
+  (`ledare/signoff/matching/report.rs`), and in the routing over resistors'
+  check where the PDK states its limits and the circuit has resistors of their
+  classes (`ledare/signoff/cells/matched.rs`, `resistor_routing`). Either fails
+  whole on two passives in parallel, in a group or not.
+- **What the shapes show.** A plate shows its class by its layers, its top and
+  bottom plates' nets, in order, and its size. A strip shows its body's and
+  heads' layers, its two heads' nets, which end is which only by a device's own
+  naming, and its size; it shows neither its body net nor which of two classes
+  of one body and head layer it is. gf180mcuD's `ppolyf_u` and `ppolyf_u_1k` are
+  such classes: the second alone has an `hres` marker over its strip, which the
+  recognition doesn't read.
 - **A resistor's key is its ends either way round** (`either_way`), and the
   current direction rule reads which side its terminal a is on (`a_side`) from
   the one device found; a dummy has none.
-- **Its only readers are the matching test and the routing over resistors**
-  (`ledare/signoff/cells/matched.rs`), which reads a unit's device's body net.
+- **The routing over resistors reads a unit's device's nets, its body's among
+  them,** and names a finding by that one device.
 - **The same wiring rule reads the electromigration check's inlets, not these
   units** (`ledare/signoff/matching/wiring.rs`;
   `ledare/signoff/electromigration/entering.rs`). They pair plates and strips
-  with devices by the cell's path and the nets alone, whatever the size: each
-  capacitor on a pair of nets has an inlet at every plate on them, its share the
-  plate's area, and each resistor one at every strip, its share one over their
-  number. So a member's inlets stand at the plates of anything in parallel with
-  it, of another size too; and resistors of two sizes in parallel are given
-  equal currents a strip, which is the check's own limit today.
+  with the devices of the cell at their path by the nets as the block joins
+  them, a capacitor's in order, whatever the size: each capacitor on a pair of
+  nets has an inlet at every plate on them, its share the plate's area, and each
+  resistor one at every strip, its share one over their number. So a member's
+  inlets stand at the plates of anything of its cell in parallel with it, of
+  another size too, and of a device on other nets of its module that the block
+  joins to its own.
+- **The electromigration check holds wires by those shares.** Resistors of two
+  sizes, or of two classes, in parallel draw unlike currents and are given like
+  ones a strip. Capacitors of two sizes of one class are given theirs by area,
+  which is right.
+- **The matched cuts' reader finds a matched resistor's strips by its cell's
+  path, layers and end nets** (`ledare/signoff/cells/matched.rs`,
+  `resistor_heads`), so the strips of anything in parallel with it are its.
 - **The sign-off table reads a group's members from its name**, split at `/`
   (`ledare/signoff/table/matching.rs`, `members_of`), and exceptions name items
   by it.
@@ -194,17 +217,17 @@ pool's units against its multipliers' sum is there already (`miscounted`).
 ### The symmetry test
 
 `extracted_terminals` (`ledare/signoff/symmetry/compare.rs`) names devices in
-parallel `A+B`, and `compare_groups` (`ledare/signoff/symmetry/groups.rs`)
-reports a group with such a member as not compared, which the sign-off table
-rates Unsupported
+parallel on the flat nets `A+B`, and `compare_groups`
+(`ledare/signoff/symmetry/groups.rs`) reports a group with such a member as not
+compared, which the sign-off table rates Unsupported
 ([signoff.md](../internal/decisions/signoff.md#the-sign-off-table), "A line of
 the sign-off table is rated ..."). On a net that a compared group's drops read,
 it sums the currents of an `A+B` that is no member and gives each of its cards
 an equal share (`potentials`), so branches of two sizes are given the wrong
-currents, a limit of today's. The circuit's validation holds a group's members
-to one cell, width and length (`ledare/circuit/validate.rs`, `check_group` and
-`unit`; `ledare/schematic/validate.py` for a schematic built in Python, which
-circuit parity holds to the same answers).
+currents. The circuit's validation holds a group's members to one cell, width
+and length (`ledare/circuit/validate.rs`, `check_group` and `unit`;
+`ledare/circuit/validate.py` for a schematic built in Python, which circuit
+parity holds to the same answers).
 
 ### A fill exclusion takes a capacitor whole
 
@@ -231,13 +254,18 @@ circuit parity holds to the same answers).
   (`ledare/layout/draw/finishing_checks.rs`, `excluded_areas`): of members that
   are all placed blocks, their stated areas bridged where nearer than the
   exclusion's space; of any other, one box over every passive row that holds a
-  member and every block's area. A box covers whatever stands between its rows.
+  member and every block's area. A box covers whatever stands between: a row
+  between its rows, a row of placed blocks with exclusions of their own, another
+  frame's rows beside it.
 - **`finish` holds the exclusion's space on every shape of the layer in the
   finished cell,** its placed blocks' among them, merged as the deck reads the
   layer
   ([layout_library.md](../internal/decisions/layout_library.md#resistors-capacitors-and-diodes),
-  "A block states where the foundry's fill is kept out, ..."), but names only
-  its own drawing's statements. A cell drawn elsewhere has no shapes to read.
+  "A block states where the foundry's fill is kept out, ..."). Shapes that touch
+  are one piece to it, so a box that runs into another statement's area, or into
+  a block's that it doesn't name, breaks no space and is refused by nothing. It
+  names only its own drawing's statements. A cell drawn elsewhere has no shapes
+  to read.
 - **DE.3 is a comment.** `pdks/gf180mcuD/gf180mcuD.txtpb` states DE.4's 20 µm as
   the layer's space and DE.3's 15000 µm² in a comment only; the pinned deck
   refuses a merged shape of more than that, and allows exactly it
@@ -266,7 +294,8 @@ circuit parity holds to the same answers).
   refuses a second drawing of it, refuses a pair of the schematic's whose
   members have two owners, "as no statement holds a point of one solve against
   one of another", and lets a subcell waive (`allow_unrelated_conductors`) only
-  a group whose every member it owns. Both front ends share it.
+  a group whose every member its own rows draw: a callee's is another drawing's.
+  Both front ends share it.
 - **A part lists device names, without counts**
   (`ledare/layout/model/part.proto`), and a subcell's lists hold its callees'
   too (`ledare/layout/procedural/plan.rs`, `parts_of`;
@@ -277,30 +306,42 @@ circuit parity holds to the same answers).
 - **The placement holds one drawing's units to the whole multiplier**
   (`ledare/layout/rows/native.rs`, `units_counted`), and holds a capacitor that
   isn't square to one quarter-turn parity across that drawing's rows only.
-- **`finish` credits a subcell with the whole device, twice over.** Its count of
-  a device adds the schematic's whole count where any placed subcell's part
-  names it (`ledare/layout/draw/finishing.rs`, `owned` and `fingers`), and the
-  flatten's records add each owned device's whole count once for each subcell
-  whose part names it (`ledare/layout/draw/finishing_records.rs`).
-- **A cell records each device that it turns a quarter once**
-  (`ledare/layout/cell.proto`, `TurnedDevice`: its turn, its mirror, and a
-  capacitor's turned plates), and the flatten appends each subcell's records,
-  composed with its placement (`ledare/layout/subcells.py`).
+- **`finish` credits a subcell with the whole device, twice over, from its
+  part.** Its count of a device adds the schematic's whole count where any
+  placed subcell's part names it, keeping one owner a name
+  (`ledare/layout/draw/finishing.rs`, `owned` and `fingers`), and the flatten's
+  records add each owned device's whole count once for each subcell whose part
+  names it (`ledare/layout/draw/finishing_records.rs`). A finished drawing
+  writes the tally of what it drew (`ledare/layout/draw/finishing_files.rs`),
+  which no placer reads.
+- **A cell records the plates that it turns a quarter**
+  (`ledare/layout/cell.proto`, `TurnedDevice`: a device once, its turn, 90 or
+  270, its mirror, and a capacitor's turned plates). A subcell's own cell
+  records every passive that it draws, whatever its turn, and the flatten keeps
+  in the block's cell those that stand a quarter turned once composed with the
+  placement (`ledare/layout/subcells.py`). The flat extraction and the
+  recognition take every plate in the record as turned a quarter
+  (`ledare/layout/devices/turned.rs`; `ledare/signoff/passive_units.rs`), and
+  two writers take the record's device names
+  (`ledare/layout/draw/finishing_files.rs`; `ledare/layout/core_extension.rs`).
 - **The centroid guard reads each row's places of each member**
-  (`ledare/layout/rows/centroids.rs`). The host gives it a row of transistors'
-  and a row of capacitor units' and nothing of a row of cells
-  (`ledare/layout/procedural/centroids.rs`), and it skips a group of which a
-  member has no place in the drawing. So neither a gap between tiles nor one
-  inside a tile is held by anything before the matching test, where the decision
-  holds the check "at every size that the statements do"
-  ([routing.md](../internal/decisions/routing.md#stick-diagrams), "A group in
-  several rows across a derived gap is declared symmetric top to bottom.").
+  (`ledare/layout/rows/centroids.rs`), once the script has run. The host gives
+  it a row of transistors' and a row of capacitor units' and nothing of a row of
+  cells or of a whole capacitor (`ledare/layout/procedural/centroids.rs`), and
+  it skips a group of which a member has no place in the drawing. So neither a
+  gap between tiles nor one inside a tile is held by anything before the
+  matching test, where the decision holds the check "at every size that the
+  statements do" ([routing.md](../internal/decisions/routing.md#stick-diagrams),
+  "A group in several rows across a derived gap is declared symmetric top to
+  bottom."). A row of cells stands in a layout of one frame: frames side by side
+  refuse it (`ledare/layout/rows/native.rs`).
 - **A pair in a subcell.** A subcell that draws both members of a pair in a
   mirrored row of units carries that axis at its x = 0, stands alone in its row
   of cells, and its own rows' check holds the row's images to the schematic's
   pairs. Its parent credits it with every pair of which it owns both members, by
   ownership (`ledare/layout/rows/inputs.rs`), and asks nothing more of a device
-  once any row pictures it. Pairing two rows top to bottom inside a subcell is
+  once any row pictures it. A drawing's own rows may picture a pair top to
+  bottom too, by `images`, which is about another axis; inside a subcell that is
   refused ([capacitor_pairs.md](done/capacitor_pairs.md)).
 - **After the flatten the block is one cell on the block's nets**
   ([layout_library.md](../internal/decisions/layout_library.md#hierarchy-and-pins),
@@ -321,8 +362,8 @@ needs told apart.
 | -- | -- | -- |
 | Scope | The flat netlist: the block's nets, children's devices by their paths | Each placed cell: its module's nets |
 | Evidence | A card's cell, nets in order, width and length | A plate's or a strip's class by its layers, its ends' nets, its size |
-| A capacitor's key | Cell, top and bottom plates' nets in order, size | Top and bottom plates' nets in order, size |
-| A resistor's key | Cell, its two ends either way round, body net, size | Its two heads' nets either way round, size |
+| A capacitor's key | Cell, top and bottom plates' nets in order, size | Its class's layers, top and bottom plates' nets in order, size |
+| A resistor's key | Cell, its two ends either way round, body net, size | Its class's layers, its two heads' nets either way round, size |
 
 A pool is the schematic devices of one key. Its first device by name stands for
 it, and its units are as many as its members' multipliers together, as for
@@ -340,17 +381,18 @@ dummies today. A device alone on its key is a pool of one, so there is one path.
 | A child's capacitor whose two ports its parent joins | On the flat nets, tied-end: pooled with the others of its size on that net | In its own cell, on its module's two nets, as today |
 | Two children's capacitors on the same nets of their parent | One pool, dealt | Each in its own cell, no pool |
 
-- **Step 1, `places.py`.** Each card's candidates from `names.matched` are
-  narrowed to those of its width and length and, for a capacitor, of its ends in
-  the card's order. The width is the class's parameter's, or its fixed width
-  where the class states none, and both are read in the netlist's unit of
-  length. A pool's cards must be as many as its multipliers' sum, one error for
-  the pool otherwise, and they are dealt in the netlist's order to its devices
-  by name, each as many as its multiplier. Refused, each a `PlacesError` that
-  names the card: one without its class's width or length; one of no candidate's
-  size, naming the sizes; one whose `m` isn't 1, as a unit is one card and one
-  draw. A card that `names.matched` leaves out stays the names check's. The
-  mapping runs for nominal tests as today, so its refusals are theirs too.
+- **Step 1, `places.py`.** Each card of a cell that varies, as today, has its
+  candidates from `names.matched` narrowed to those of its width and length and,
+  for a capacitor, of its ends in the card's order. The width is the class's
+  parameter's, or its fixed width where the class states none, and both are read
+  as LVS reads them, in whole nm. A pool's cards must be as many as its
+  multipliers' sum, one error for the pool otherwise, and they are dealt in the
+  netlist's order to its devices by name, each as many as its multiplier.
+  Refused, each a `PlacesError` that names the card: one without its class's
+  width or length, and one of no candidate's size, naming the sizes. A card with
+  an `m` is the extraction's to refuse, as today, and a card that
+  `names.matched` leaves out the names check's. The mapping runs for nominal
+  tests as today, so its refusals are theirs too.
 - **What dealing keeps.** Each schematic device's indices, 0 to its multiplier
   less one, are each dealt to exactly one card of its pool, so the pool's cards
   take the same set of draws as its devices had before layout. That is all the
@@ -360,26 +402,48 @@ dummies today. A device alone on its key is a pool of one, so there is one path.
   networks, as a single device's units do, so which card takes which draw moves
   the response by what the wiring between them does. The step tests the
   identities, not a simulated total.
-- **Step 2, `passive_units.rs`.** A unit with several candidates takes those of
-  its size, as a dummy's does today, and is the pool's. It stays an error where
-  those candidates are of two body nets or two cells, which its shapes don't
-  show as the recognition reads them. `Passive` gains its cell and body net to
-  find that. The crate gives each pool's members beside the units, so that a
-  finding of the routing over resistors names them all.
+- **Step 2, `passive_units.rs`.** A unit's candidates are the devices on its
+  nets of the class that its layers are. One candidate is its device whatever
+  its size, as today, so that a unit of the wrong size still reaches the unit
+  devices rule. Several are narrowed to those of its size, as a dummy's are
+  today, and they are its pool. It stays an error where those are of two body
+  nets or two cells, which its shapes don't show as the recognition reads them;
+  `Passive` gains its cell and body net to find that.
+- **A finding of the routing over resistors on a pool's strip** names the pool's
+  members, all of them, as its devices and in its item, so that an exception
+  accepts it of the pool and not of the first by name. Its check of a strip
+  reads the nets that a pool's members share, their body's among them.
+- **A current shared among unlike devices is refused.** The electromigration
+  check's inlets give each resistor on a pair of nets an equal share at every
+  strip on them. Where those resistors are of two sizes or two cells the check
+  fails, naming them: their currents differ and their strips can't be given
+  their own. The symmetry test's drops do the same of an `A+B`'s cards: a
+  comparison that reads a net with an `A+B` of two sizes on it isn't made, and
+  the report says why. Capacitors' inlets share by area and stay as they are.
+  Both are refusals of what passes with wrong figures today.
 - **What doesn't change.** `names.matched`, the names check and the extraction.
 
 ### A group with a member in parallel isn't measured (step 3)
 
-A member is in parallel where another resistor or capacitor of its module, of
-its kind, has its two ends on the member's two nets, either way round, whatever
-its size or cell. That is the widest of the three readers' reach: the same
-wiring rule's inlets pair by nets alone, the symmetry test's `A+B` by cell and
-nets, the recognition by nets and size. Any narrower rule would hand one of them
-a member that it reads together with a device that isn't it.
+A member is in parallel where another resistor or capacitor, of its kind, at any
+path in the block, has its two ends on the member's two nets as the block joins
+them, either way round, whatever its size or cell. That is every reader's reach
+together:
+
+| Reader | Pairs a member with |
+| -- | -- |
+| The recognition | Devices of its module on its module's nets, of its size and class |
+| The same wiring rule's inlets, the matched cuts | Devices of its cell at its path on its nets as the block joins them, a capacitor's in order |
+| The symmetry test's `A+B` | Devices at any path, of its cell, on its flat nets either way round |
+
+Any narrower rule would hand one of them a member that it reads together with a
+device that isn't it. So the rule holds a device of the block's own in parallel
+with a child's, and two devices of a child on nets that the block joins.
 
 - **The matching test** lists such a group as not checked, measuring none of its
   rules, as it lists a group of instances, and the sign-off table rates its line
-  Unsupported:
+  Unsupported. The readers that it feeds from a group's members, the same wiring
+  rule and the matched cuts, are asked of checked groups alone.
 
   ```text
   CA/CB (precise): not checked, CA and CB are in parallel, on the same nets,
@@ -387,7 +451,9 @@ a member that it reads together with a device that isn't it.
   multipliers' sum for its rules to be measured
   ```
 
-- **The symmetry test** keeps reporting it not compared, in the same words.
+- **The symmetry test** keeps its check of the flat netlist's `A+B` as it is,
+  and adds the cases of the rule that its key doesn't join, two cells on one
+  pair of nets, reporting each not compared in the same words.
 
 - **Steps 2 and 3 land together.** Step 2 alone would hand a group with pooled
   members to rules that find one member with every unit and the others with
@@ -406,14 +472,19 @@ a member that it reads together with a device that isn't it.
   row named once over the script's calls. The rule that a statement names every
   row of a capacitor goes: a capacitor's rows may be in several statements, or
   some in none, each unit keeping its own exclusion as today.
-- **No statement's box crosses another's row.** A statement is refused, naming
-  both, where a passive row that another statement names stands between its
-  first and last rows: its box would cover that row and join the two. A row that
-  no statement names is covered as today, as two rows of a capacitor cover the
-  rail between them.
 - **What a statement draws** is as today: of placed blocks alone, their areas
   bridged where nearer than the space; of anything else, one box. A diagram's
   row of cells that places a subcell gives no member, as today.
+- **A statement's area holds what it names.** `finish` refuses a statement whose
+  area, a box or a bridge, overlaps or touches an exclusion that another
+  statement states, a row's units' that another names among them, or one that a
+  placed block states which the statement doesn't name. It names both. It reads
+  the areas as drawn, so it holds whatever the rows' order, a row of cells
+  between two passive rows, and frames side by side. A passive row that no
+  statement names is covered as today, as a rail between two rows of a capacitor
+  is. Where a statement's rows stand in one frame's stack with another
+  statement's row between them, the host says so at the statement, before
+  anything is drawn.
 - **The messages** carry the passive rows' names beside the members:
   `FillGroup.rows`, `FillExclusion.rows` and the drawing's record, with its
   replay, the expansion's text and the layout view. The placement finds a
@@ -447,9 +518,19 @@ units of it elsewhere are refused.
 
 | Count | What | Carried by | Held by |
 | -- | -- | -- | -- |
-| Own | The units that the drawing's own rows draw | The placement's request | `units_counted`: its rows draw exactly these |
-| Subtree | Its own and its callees' subtrees' | `Part.units`, a device and its count | The cut's ports; the call tree; the block's centroid guard; its placer's `finish` |
-| Drawn | The plates that `finish` counts in the drawn cell | The cell's records | `finish`: the drawing's own drawn are its own count, and with each placed subcell's subtree count they are its subtree count; the block's are the multiplier |
+| Own | The units that the drawing's own rows are to draw | The placement's request | `units_counted`: its rows draw exactly these |
+| Subtree | Its own and its callees' subtrees', as planned | `Part.units`, a device and its count | The cut's ports; the call tree; the centroid guard |
+| Drawn | The plates that `finish` counted in the finished drawing | The finished drawing's tally, which it writes today | Its own `finish`, and its placer's |
+
+**The drawn count is the evidence, and the plan is what it is held to.** A
+drawing's `finish` counts its own rows' plates and holds them to its own count.
+For each subcell that it places it reads that subcell's finished tally, which
+that subcell's own `finish` counted, holds it to the subcell's part's subtree
+count, refusing a difference by the placement's name, and only then adds it. Its
+own tally is the sum, which its placer reads the same way; the block's is held
+to the multiplier. So no drawing is credited by its part alone, and a subcell
+whose plates are other than its plan is refused where it is placed, whatever the
+plan sums to.
 
 `Part.devices` keeps naming every device that the subtree draws, in whole or in
 part, so its readers that ask only whether a subcell has a device read as today:
@@ -458,57 +539,75 @@ entry in `units` is whole. A diagram's parts have none. The readers that took a
 name for the whole device change:
 
 - **The cut's ports.** A capacitor whose subtree count is less than its
-  multiplier is outside the cut too, so both of its nets cross it.
+  multiplier is outside the cut too, so both of its nets cross it. A subcell
+  that doesn't export such a net is refused when it runs, as today.
 - **The call tree** sums each capacitor's own counts over the block's layout and
   every subcell, and refuses a sum other than its multiplier, naming each
   drawing's count. It holds a capacitor that isn't square to one quarter-turn
   parity across them, each subcell's turn composed with its placements': a
   quarter and three quarters agree, a quarter and none don't.
-- **`finish`** adds each placed subcell's subtree count where it added the whole
-  count, in its own count and in the flatten's records.
-- **A waiver.** A subcell waives a group only where its subtree draws every unit
-  of every member. A group in tiles is the block's own layout's to waive, as a
-  group that several layouts draw is today, so a tile's own conductors over its
-  units are no waiver's
+- **`finish`** adds each placed subcell's tally where it added the whole count,
+  in its own count and in the flatten's records, each placement its own.
+- **A waiver.** A subcell waives a group only where its own rows draw every unit
+  of every member, as its own rows draw every member today. One that holds the
+  whole group through its callees doesn't, as today. A group in tiles is the
+  block's own layout's to waive, as a group that several layouts draw is today,
+  so a tile's own conductors over its units are no waiver's
   ([signoff.md](../internal/decisions/signoff.md#the-matching-test), "A
   drawing's waiver of a matched group's keep-off covers that drawing's
-  conductors alone: ...").
-- **The record of turned plates.** `Geometry.turned` holds a device once for
-  each turn and mirror that its units stand at, where today it holds it once.
-  The flatten unites the plates of entries of one device, turn and mirror, and
-  keeps the others apart, so a square capacitor's units keep their own turns.
-  Its readers take a device's entries together: the flat extraction's
-  (`ledare/layout/devices/turned.rs`), the recognition's
-  (`ledare/signoff/passive_units.py`) and the layout view's iterate them
-  already; LVS's reference and the dummies' reader are to check in the step.
+  conductors alone: ..."). A placed block's group, named by its members' paths,
+  is waived as today.
+- **The record of turned plates** keeps its meaning: the plates that stand a
+  quarter turned, and no others. It holds a device once for each quarter turn
+  and mirror that its units stand at, where today it holds it once: a drawing's
+  own rows are recorded so, and the flatten unites the plates of entries of one
+  device, turn and mirror. A plate that stands upright or half turned once
+  composed is in no entry, as today. The flat extraction and the recognition
+  read a plate's presence, which is unchanged; the two writers of a cell's
+  turned devices' names take each name once.
 
-**The centroid guard** holds the tiles as it holds rows:
+**The centroid guard** holds the tiles as it holds rows. A group here is one
+whose rules place its members across y, as the decision has it.
 
-- **In the block,** a row of cells gives the guard its subcells' subtree counts
-  as its places, so a gap between two rows of tiles that the lowering derives is
-  refused where the members stand on its two sides in unequal shares, as between
-  two rows of units today.
-- **In a subcell** that draws a matched group's capacitor in part, every gap
-  between its rows is pinned, and a free one is refused at its `place_rows`,
-  naming the gap. A tile's own guard can't judge a gap: it moves the tile's rows
-  and every row beyond the tile in the block, which the tile doesn't see. A
-  pinned gap moves nothing. This is the rule that rows of units in unequal
-  shares meet already.
+- **Every drawing's guard counts what stands in its rows:** a row of units'
+  places, as today; a row of cells' subcells' subtree counts; and a whole
+  capacitor's row's units. So where a drawing's subtree holds every unit of a
+  group, in a block or a subcell that places tiles, a gap between its rows that
+  the lowering derives is refused where the members stand on its two sides in
+  unequal shares, as between two rows of units today.
+- **A subcell whose subtree holds some of a group's units and not all of them
+  pins every gap between its rows,** and is of one frame. Its own guard can't
+  judge a gap: it moves the subcell's rows and every row beyond the subcell in
+  its placer, which the subcell doesn't see, and the placer sees the subcell as
+  one count. A pinned gap moves nothing. So a tile is pinned, and so is a
+  subcell that places tiles of one member where another's stand outside it. This
+  is the rule that rows of units in unequal shares meet already. It is refused
+  where the subcell's `place_rows` draws, which has the schematic's groups, the
+  part and the gaps as stated; the plan's run stops before the gaps are built.
+- **A subcell whose subtree holds none of a group's units** is as today.
 
 ### A paired capacitor in tiles (step 5b)
 
 A pair may be drawn in part where every drawing that draws units of either
-member pictures the pair about its own axis.
+member pictures the pair about the vertical axis at its x = 0.
 
-- **A part states the pairs that it pictures.** A subcell pictures a pair where
-  its own rows' check held every unit that it draws of one member to a unit of
-  the other as its image, about its axis at x = 0; or where each of its callees
-  that draws units of either does, standing alone in its row, turned no quarter,
-  and its own rows draw units of neither. The cut rule that a subcell that draws
-  a pair has an axis reads so of one that draws units of a member.
-- **The parent asks it of every contribution.** For each pair, its own rows that
-  draw units of a member picture it, as today, and so does each subcell that it
-  places whose subtree draws units of either. One that doesn't is refused,
+- **A part states the pairs that it pictures about that axis.** A subcell
+  pictures a pair where its own rows that draw units of a member are mirrored
+  rows of units, whose check held every unit of one member to a unit of the
+  other as its image; and each of its callees that draws units of either
+  pictures it, standing alone in its row, turned no quarter. It needs one of the
+  two at least. The cut rule that a subcell that draws a pair has an axis reads
+  so of one that draws units of a member.
+- **One axis for every contribution.** A pair that a drawing's rows picture top
+  to bottom, by `images`, is pictured about another axis, and that evidence
+  doesn't join a tile's. So a drawing that places a subcell that draws units of
+  a pair's member, and whose own rows draw units of it too, pictures it by
+  mirrored rows; `images` over those rows is refused, naming the row and the
+  subcell. A layout that draws the whole pair in its own rows pictures it either
+  way, as today.
+- **The parent asks it of every contribution.** For each pair, each of its own
+  rows that draws units of a member pictures it, and so does each subcell that
+  it places whose subtree draws units of either. One that doesn't is refused,
   naming it, where today any one row that pictures the pair answers for all.
 - **So each tile is a mirrored row of units,** alone in its row of cells, and
   the tiles stand in a column on the block's axis. The call tree's rule becomes
@@ -541,17 +640,19 @@ The steps are numbered as under [What](#what).
 
 - **Steps 2 and 3, one merge request: pools in the recognition, and the group
   that isn't measured.** `passive_units.rs` and its Python, the routing over
-  resistors' findings, the matching report's and the symmetry report's words,
-  the sign-off table, [intents.md](../intents.md) and
-  [layout_coverage.md](../layout_coverage.md). Gate: [Acceptance](#acceptance),
-  steps 2 and 3; every existing matching and symmetry report unchanged.
+  resistors' findings, the two refusals of a shared current, the matching
+  report's and the symmetry report's words, the sign-off table,
+  [intents.md](../intents.md) and [layout_coverage.md](../layout_coverage.md).
+  Gate: [Acceptance](#acceptance), steps 2 and 3; every existing block's
+  matching, symmetry and electromigration report unchanged.
 
 - **Step 4: fill exclusions by row.**
 
-  - **4a. The descriptor's figure and `finish`'s refusal.** It reads the shapes
-    as drawn, so it is independent of 4b.
+  - **4a. The descriptor's figure and `finish`'s refusal of the largest.** It
+    reads the shapes as drawn, so it is independent of 4b.
   - **4b. Rows in the statement's messages,** the placement, the drawing and
-    `excluded_areas`; the diagram's form, which names rows already.
+    `excluded_areas`; `finish`'s refusal of a statement that holds another's;
+    the diagram's form, which names rows already.
 
   Gate: [Acceptance](#acceptance), step 4; every existing layout's GDS and cell
   library byte-identical. The messages that gain a field change.
@@ -577,17 +678,28 @@ Step 1, in `ledare/layout/places_test.py` and beside
   order that interleaves them: each device's indices are each dealt to one card,
   and the deck names the same set of draws as before layout.
 - A pool with too few or too many cards is one error that names the pool.
-- A card without a size, one of no candidate's size, and one whose `m` is 2,
-  each refused by its name; a card that no device's key matches, left to the
-  names check as today.
+- A card without a size and one of no candidate's size, each refused by its
+  name; a card that no device's key matches, left to the names check as today; a
+  cell that doesn't vary, left out as today.
 - A nominal test of a block with two capacitors in parallel builds and runs.
 
-Step 2: a block with two capacitors in parallel in no group passes its matching
-test; so does one with two resistors in parallel with their ends swapped. Two
-resistors of one size on two body nets, and gf180mcuD's `ppolyf_u` beside
-`ppolyf_u_1k` of one size on the same nets, are refused, each in words that say
-what the shapes don't show. The three tests that pin today's refusal change
-(`passive_units_tests.rs`, `passive_units_test.py`, `matching/report_tests.rs`).
+Step 2:
+
+- **The recognition, called itself,** gives every case of the table its result,
+  and a unit of the wrong size with one candidate its device, as today. The
+  three tests that pin today's refusal change (`passive_units_tests.rs`,
+  `passive_units_test.py`, `matching/report_tests.rs`).
+- **Through the matching test,** a block with a checked group and, apart from
+  it, two capacitors in parallel passes; so does one with two resistors in
+  parallel with their ends swapped.
+- **The routing over resistors:** a conductor over a pool's strip is one finding
+  that names both members, which an exception of the pool accepts and one of the
+  first member alone doesn't.
+- **A shared current:** two resistors of two lengths in parallel fail the
+  electromigration check, naming both; two of one size pass with each strip its
+  share. A group whose drops read a net with two such resistors on it, neither a
+  member, isn't compared, in words that name them; with two of one size it is
+  compared as today.
 
 Step 3, each through the matching test, the symmetry test and the sign-off
 table:
@@ -599,6 +711,12 @@ table:
   same, though the recognition tells `CB`'s plates from `CA`'s. The same wiring
   rule and the drops measure nothing of it.
 - The same with `CB` back to back with `CA`.
+- A group of the block's `CA` and `CC` where a child's capacitor stands on
+  `CA`'s nets: the same.
+- A child's group of two capacitors on its own two pairs of nets, which the
+  block joins into one: not checked in the block's report, and checked in the
+  child's own.
+- A group of resistors with a member in parallel: its matched cuts aren't read.
 - A group none of whose members is in parallel, in a block that has two other
   capacitors in parallel: measured and compared as today.
 
@@ -616,39 +734,54 @@ Step 4, on gf180mcuD:
   among it, and LVS; its matching test measures the group with each bit one
   member. A capacitor in two statements keeps 20 µm between the two groups'
   rows.
-- **Refused:** a statement over the first and third rows where another names the
-  second, naming both.
+- **Refused, each naming both:** a statement over the first and third rows where
+  another names the second, at the statement; a statement of passive rows above
+  and below a row of placed blocks that state exclusions of their own, which it
+  doesn't name; two statements in frames side by side whose boxes overlap.
+- **Accepted, as today:** a statement over two rows of a capacitor either side
+  of a rail; a statement of a block and a passive row, one box.
 - **A diagram and a script** that state the same rows draw the same exclusions.
-- **A statement of a block and a passive row** draws one box, as today.
 
 Step 5, the same array drawn in tiles:
 
 - Through DRC, LVS, the matching test, the symmetry test, which compares the
   group, and the spec after layout with its Monte Carlo samples, each with one
   capacitor a bit.
-- **Nested:** a capacitor of four units, one drawn by the block's own layout,
-  one by a subcell, one by that subcell's callee and one by a sibling, draws
-  through LVS. A net that only that capacitor's units in the subcell and its
-  callee join is a port of the callee and none of the subcell.
+- **Nested counts:** a capacitor of four units, one drawn by the block's own
+  layout, one by a subcell, one by that subcell's callee and one by a sibling,
+  draws through LVS.
+- **A net inside a subtree:** a capacitor of two units, one drawn by a subcell
+  and one by its callee, and a net that it and another device of the subcell's
+  alone join: a port of the callee and none of the subcell.
 - **Refused by the plan,** each naming the drawings: units that sum to other
-  than the multiplier; a net that a capacitor's units in two subcells join and
-  that a subcell doesn't pin; a capacitor that isn't square, turned a quarter in
-  one tile and not in another; a capacitor in a row of its own and in units
-  elsewhere.
-- **Refused by `finish`:** a subcell's cell whose plates of a capacitor are
-  other than its part's count, handed to `finish` past the plan.
+  than the multiplier; a capacitor that isn't square, turned a quarter in one
+  tile and not in another; a capacitor in a row of its own and in units
+  elsewhere. **Refused when the subcell runs:** a net of a capacitor drawn in
+  part that it doesn't export.
+- **Refused by `finish`, past the plan:** a subcell's finished tally of a
+  capacitor other than its part's count, at its placement, in a tree whose plan
+  sums to the multiplier; and the same one level down, which the subcell that
+  places it refuses.
 - **Turned:** a capacitor that isn't square, a quarter in one tile and three
   quarters in another, through LVS and an extraction that writes the schematic's
-  width and length; a square one at four turns, each plate recorded at its own.
+  width and length; a square one in four tiles at the four turns, whose quarter
+  and three-quarter plates are in the record and whose upright and half-turned
+  ones are in none, read so by the extraction and the recognition; the cell's
+  turned devices' names, each once.
 - **The guard:** two rows of tiles with a member in unequal shares across a free
   gap, refused, naming the group and the gap, and accepted with the gap pinned;
-  a free gap inside a tile, refused at the tile.
-- **A waiver** of the group in a tile, refused; in the block's own layout,
-  accepted, with a tile's conductors named as what no waiver covers.
-- 5b: a pair in two mirrored tiles in a column, through the symmetry test; a
-  second tile that draws as many units of each member in a row without an axis,
-  and one whose mirrored row gives a member itself as its image, each refused
-  naming the second tile.
+  a free gap inside a tile, refused at the tile; a subcell that places two tiles
+  that hold all of one member, with another member's tiles beside it, refused
+  for its free gap; a group of a whole capacitor's row and tiles, counted.
+- **A waiver** of the group in a tile, refused; in a subcell that holds the
+  whole group through its callees, refused; in the block's own layout, accepted,
+  with a tile's conductors named as what no waiver covers.
+- 5b: a pair in two mirrored tiles in a column, through the symmetry test, and
+  the same through a subcell that places the two; a second tile that draws as
+  many units of each member in a row without an axis, and one whose mirrored row
+  gives a member itself as its image, each refused naming the second tile; a
+  layout whose own rows picture the pair top to bottom beside a tile that
+  pictures it about its axis, refused naming the row.
 
 Each new target states its size and timeout beside it.
 
@@ -661,18 +794,19 @@ Each entry is rewritten by the step that changes it, not by this proposal.
 | [netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md#the-simulator), "Mismatch is dealt by device: ..." | A passive's units are ranked in the netlist among those of its pool, of its size and, of a capacitor, its ends' order; what dealing keeps is the set of draws; "ranking a resistor's or capacitor's units by place" stays rejected | 1 |
 | [signoff.md](../internal/decisions/signoff.md#net-names), "Extraction checks the labels against the schematic." | Stands: devices in parallel on the same nets are one | 1 |
 | [signoff.md](../internal/decisions/signoff.md#the-matching-test), "A group of resistors or of capacitors is measured by the same rules, ..." | The recognition pools passives in parallel of one size, not dummies alone, and says what it refuses for want of evidence; "the drawing code's account of what it drew" stays rejected | 2 |
+| [signoff.md](../internal/decisions/signoff.md#the-electromigration-test), "Each net's current is split over a mesh of its drawn metal, ..." | Resistors of two sizes or cells in parallel in one cell are refused, as their strips can't be given their own currents | 2 |
 | [signoff.md](../internal/decisions/signoff.md#the-matching-test), "A layout's matched groups are measured by a check per block and PDK, ..." | A group with a member in parallel with another passive is listed as not checked, beside groups of instances | 3 |
-| [signoff.md](../internal/decisions/signoff.md#the-symmetry-test), "The symmetry test compares the members of matched groups, ..." | Says what in parallel is: of a passive, another of its kind on its two nets, whatever its size | 3 |
+| [signoff.md](../internal/decisions/signoff.md#the-symmetry-test), "The symmetry test compares the members of matched groups, ..." | Says what in parallel is: of a passive, another of its kind on its two flat nets, whatever its size or cell; a comparison that reads a net with unlike devices in parallel on it isn't made | 2, 3 |
 | [signoff.md](../internal/decisions/signoff.md#the-sign-off-table), "A line of the sign-off table is rated ..." | Of the matching test too, such a group is Unsupported | 3 |
 | [layout_library.md](../internal/decisions/layout_library.md#resistors-capacitors-and-diodes), "MIM capacitors keep the foundry's fill out from under them." | "Splitting the NDMY of a capacitor larger than DE.3 allows" is no longer rejected: a block has one; the descriptor states the limit and `finish` holds it | 4 |
-| [layout_library.md](../internal/decisions/layout_library.md#resistors-capacitors-and-diodes), "A block states where the foundry's fill is kept out, ..." | A statement names passive rows; a capacitor's rows may be in several; no statement's box crosses another's row | 4 |
+| [layout_library.md](../internal/decisions/layout_library.md#resistors-capacitors-and-diodes), "A block states where the foundry's fill is kept out, ..." | A statement names passive rows; a capacitor's rows may be in several; a statement's area holds no exclusion that another states or that a block it doesn't name states | 4 |
 | [routing.md](../internal/decisions/routing.md#procedural-layouts), "A row of capacitor units is a script's word, ..." | "Every unit of a capacitor in one `exclude_fill` row by row, as two statements" is no longer rejected | 4 |
 | [routing.md](../internal/decisions/routing.md#stick-diagrams), "A subcell's part is a cut of its block's circuit, ..." | A part counts the units that its subtree draws of a capacitor in rows of units; such a capacitor drawn in part is outside the cut too | 5a |
-| [layout_library.md](../internal/decisions/layout_library.md#hierarchy-and-pins), "A layout flattens each subcell of its stick diagram as `finish`'s last step, ..." | The flatten credits each subcell's count, and unites the records of turned plates by device, turn and mirror | 5a |
+| [layout_library.md](../internal/decisions/layout_library.md#hierarchy-and-pins), "A layout flattens each subcell of its stick diagram as `finish`'s last step, ..." | A placer credits a subcell with its finished tally, held to its part; the record of turned plates holds a device once for each quarter turn and mirror | 5a |
 | [rows.md](../internal/decisions/rows.md#rows), "A row of capacitor units draws one unit of a capacitor of the schematic at each place of its pattern, ..." | A drawing's rows hold as many units as its own count; a quarter-turn parity holds across the tree | 5a |
-| [routing.md](../internal/decisions/routing.md#stick-diagrams), "A group in several rows across a derived gap is declared symmetric top to bottom." | A row of cells counts its subcells' units; a subcell that draws a group's capacitor in part pins its gaps | 5a |
+| [routing.md](../internal/decisions/routing.md#stick-diagrams), "A group in several rows across a derived gap is declared symmetric top to bottom." | A row of cells and a whole capacitor's row count their units; a subcell that holds some of a group's units and not all pins its gaps | 5a |
 | [signoff.md](../internal/decisions/signoff.md#the-matching-test), "A drawing's waiver of a matched group's keep-off covers that drawing's conductors alone: ..." | Stands; a group of which a subcell draws a member in part is several layouts' | 5a |
-| [routing.md](../internal/decisions/routing.md#native-rows-and-frames), "A row of cells places the schematic's instances as the cells that their ..." | A subcell is credited with the pairs that its part pictures, and every drawing that draws units of a pair's member pictures it | 5b |
+| [routing.md](../internal/decisions/routing.md#native-rows-and-frames), "A row of cells places the schematic's instances as the cells that their ..." | A subcell is credited with the pairs that its part pictures about its axis, and every drawing that draws units of a pair's member pictures it so | 5b |
 
 ## Risks
 
@@ -681,12 +815,19 @@ Each entry is rewritten by the step that changes it, not by this proposal.
   that they miss changes a step's size, not the design. Step 5a's list is the
   longest and the likeliest to be short.
 - **Step 5a's misses are silent.** A net that crosses no cut, a count credited
-  twice and a guard that skips a group each pass without a word. Each has a
-  refusal in [Acceptance](#acceptance), the count's handed to `finish` past the
-  plan, so that the fixture, not the reading, shows it closed.
+  from a plan and a guard that skips a group each pass without a word. Each has
+  a refusal in [Acceptance](#acceptance), the count's handed to `finish` past
+  the plan, so that the fixture, not the reading, shows it closed.
 - **Step 3 is quieter than today.** A block whose matching test fails whole
   today passes with a line rated Unsupported. The line and the report's words
   are what say it ([Open questions](#open-questions), 1).
+- **Step 2 refuses what passes today.** A block with resistors of two sizes in
+  parallel passes its electromigration check today on currents that aren't
+  theirs, and stops passing. None of the repository's has them, which the step's
+  gate shows.
+- **Step 4 refuses what draws today.** A statement whose box runs over another's
+  area, or over a block's that it doesn't name, draws today. The step's gate
+  shows whether a block of the repository states one.
 - **An exact size.** Step 1 tells candidates apart by width and length in nm,
   which rests on the extraction writing the schematic's size, as LVS's
   comparison of capacitors does today. A PDK whose extraction rounds would
@@ -724,33 +865,47 @@ Each entry is rewritten by the step that changes it, not by this proposal.
   checks, which the matching decision rejects; and a piece's own centroid is a
   fact about names, not about silicon.
 - **Measuring a group with a member in parallel.** It needs the pool as one
-  member through the matching report, the same wiring rule's inlets, the
-  symmetry test's drops and coupling, and the table's places, and each reader
-  taught the size and order that the others tell devices apart by, for a
-  schematic shape that the decisions reject and that step 5 leaves no reason
-  for.
+  member through the matching report, the same wiring rule's inlets, the matched
+  cuts, the symmetry test's drops and coupling, and the table's places, and each
+  reader taught the size, order and path that the others tell devices apart by,
+  for a schematic shape that the decisions reject and that step 5 leaves no
+  reason for.
 - **Refusing such a group where the circuit is validated.** It refuses circuits
   that state something
   ([above](#a-group-with-a-member-in-parallel-isnt-measured-step-3)), in two
   validators.
+- **In parallel as the group's own module has it.** A device of the block's and
+  a child's on the same flat nets are one to the symmetry test, and two devices
+  of a child on nets that the block joins are one to the inlets.
 - **Refusing only a group whose members are in one pool.** A member in parallel
   with a device of another size is told apart by the recognition and by nothing
   else: the same wiring rule would measure the other's plates as the member's.
+- **Leaving a shared current among unlike devices as it is.** The proposal lets
+  more blocks with passives in parallel finish, and what they would finish on is
+  wrong for two sizes of resistor.
 - **Dealing by cell and nets alone**, the downstream patch. Wrong for two sizes
   on one pair of nets, and for two capacitors back to back.
 - **Mapping extracted passives by where they stand.** The extraction has their
   points, but writing them changes every extracted netlist, which the decision
   rejects, and units of one size in parallel are interchangeable.
+- **Holding fill statements apart by their rows' order alone.** A row of cells
+  between two passive rows, and frames side by side, have areas that the order
+  doesn't show.
 - **Splitting a capacitor's exclusion inside `finish`.** The 20 µm between the
   pieces changes the placement and the routing, which are done by then.
 - **Step 4 alone.** One layout of a 12-bit array is one lowering, which the
   downstream block measured at 228 s for 8 bits against 23 s in tiles.
 - **A child block a tile.** It changes the schematic's hierarchy to suit the
   layout, and joins the tiles' capacitors in parallel across instances.
+- **Crediting a subcell with its part's count.** A subcell that draws other than
+  its plan would pass wherever the plan sums right.
 - **Leaving the gaps between tiles to the matching test.** The decision holds
   the guard at every size that the statements do, not at the one drawn.
-- **One record of turned plates a device.** A square capacitor's units in tiles
-  turned unalike have no one turn to record.
+- **Pinning only the subcells that draw a capacitor in part.** A subcell that
+  holds all of one member through its callees has a gap that moves that member
+  against the others outside it.
+- **Recording every turn of a plate.** The record's readers take a plate's
+  presence for a quarter turn.
 
 ## Left for later
 
@@ -766,11 +921,12 @@ Each entry is rewritten by the step that changes it, not by this proposal.
   with a size and a capacitor's order, so that the symmetry test names devices
   of two sizes apart and gives each its own current, and the electromigration
   check's inlets give resistors of two sizes their own strips. It would let a
-  group with a member in parallel with a device of another size be measured.
+  group with a member in parallel with a device of another size be measured, and
+  lift step 2's two refusals of a shared current.
 - **Telling `ppolyf_u` from `ppolyf_u_1k` by the marker,** in the recognition,
   when a block has both on one pair of nets.
-- **A part that states its free gaps,** each with the units beyond it, so that
-  the block's guard could judge a tile's gap where a tile must not pin it.
+- **A part that states its free gaps,** each with the units beyond it, so that a
+  placer's guard could judge a subcell's gap where it must not be pinned.
 - **MOSFETs in parallel on the same nets.** A finger's device feeds the
   electromigration check's split of its current, the tap checks and the places
   of a Monte Carlo sample, so the passives' reasoning doesn't carry.
