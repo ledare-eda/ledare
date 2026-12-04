@@ -12,10 +12,9 @@ use exceptions_rust_proto::ledare::{
     ExtractedTransientFigure, GuidelineDeclines, GuidelineOutput, TakenEstimate, TakenEstimates,
     TransientFigures, exception_entry,
 };
+use list_rust_proto::ledare::{CheckBasis, PdkList, check_entry::Kind as CheckKind};
 
-use crate::items::{
-    ItemValidator, builtin_item_validator, counted_noun, is_guideline_item, py_trim,
-};
+use crate::items::{ItemValidator, builtin_item_validator, counted_noun, py_trim};
 use crate::textproto::{
     Located, ParsedDouble, ParsedEntry, ParsedEstimateDecline, ParsedEstimateFigure,
     ParsedEstimateOverride, ParsedFile, ParsedItem, ParsedOutput, ParsedTransientFigure,
@@ -50,14 +49,10 @@ pub struct TargetSpec {
     pub processes: Vec<String>,
     pub layout: bool,
     pub spec: bool,
-    /// Per-process guideline checks for this reader (`PdkInfo.guideline_checks`),
-    /// overriding `ValidationContext::guideline_checks` when `Some`.
-    pub guideline_checks: Option<BTreeMap<String, BTreeSet<String>>>,
-    /// Per-process guideline matching rules for this reader
-    /// (`PdkInfo.guideline_matching_rules`), overriding
-    /// `ValidationContext::guideline_matching_rules` when `Some`.
-    pub guideline_matching_rules: Option<BTreeMap<String, BTreeSet<String>>>,
-    /// Per-process estimates that this reader's PDKs have (`PdkInfo.estimates`),
+    /// Per-process check lists for this reader (`PdkList` + Ledare's
+    /// invariants), overriding `ValidationContext::pdk_checks` when `Some`.
+    pub pdk_checks: Option<BTreeMap<String, PdkChecks>>,
+    /// Per-process estimates that this reader's PDKs have (`PdkList.estimates`),
     /// overriding `EstimateSpec::pdks` when `Some`.
     pub pdk_estimates: Option<BTreeMap<String, BTreeSet<String>>>,
 }
@@ -71,14 +66,279 @@ impl TargetSpec {
                 .collect(),
             layout: true,
             spec: true,
-            guideline_checks: None,
-            guideline_matching_rules: None,
+            pdk_checks: None,
             pdk_estimates: None,
         }
     }
 }
 
-/// Flags for one check key from `CHECKS` in `ledare/listing.bzl`.
+/// Ledare's own invariant checks, which no PDK's list declares.
+/// Each tuple is `(key, figure, layout, opt_out, spec, unfinished)`.
+pub const INVARIANT_CHECKS: [(&str, bool, bool, bool, bool, bool); 4] = [
+    ("drops", false, true, true, false, false),
+    ("matching", false, true, false, false, false),
+    ("postlayout", false, true, false, true, true),
+    ("symmetry", false, true, false, false, false),
+];
+
+/// Returns Ledare's invariant checks as a map from key to `CheckSpec`.
+pub fn invariant_checks() -> BTreeMap<String, CheckSpec> {
+    INVARIANT_CHECKS
+        .iter()
+        .map(|&(key, figure, layout, opt_out, spec, unfinished)| {
+            (
+                key.to_string(),
+                CheckSpec {
+                    figure,
+                    layout,
+                    opt_out,
+                    spec,
+                    unfinished,
+                    opt_out_follows: None,
+                },
+            )
+        })
+        .collect()
+}
+
+/// Whether a check item's published basis on a PDK is a foundry rule or a
+/// guideline.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckBasisSpec {
+    Rule,
+    Guideline,
+}
+
+/// How a check key is known on one `(reader, pdk)`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PdkCheckEntry {
+    /// Implemented check (a `PdkList` entry with `kind = Tool`, or one of
+    /// Ledare's invariants).
+    Implemented {
+        spec: CheckSpec,
+        basis: CheckBasisSpec,
+        /// Per-item basis overrides (`CheckEntry.item_basis`).
+        item_basis: BTreeMap<String, CheckBasisSpec>,
+    },
+    /// Unimplemented check (`PdkList` entry with `kind = Unimplemented`).
+    Unimplemented { reason: String },
+    /// Spec-held guideline (`PdkList` entry with `kind = SpecHeld`).
+    SpecHeld { source: String },
+}
+
+/// Validated checks, pool opt-out keys, and matching-rule classifications for
+/// one `(reader, pdk)`, built from its `ledare.PdkList` plus Ledare's
+/// invariants.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PdkChecks {
+    /// Ledare's invariants plus every entry in `PdkList.checks`.
+    pub entries: BTreeMap<String, PdkCheckEntry>,
+    /// Standalone opt-out keys declared on `PdkList.pools` (for example
+    /// `electromigration` on a PDK listing the electromigration pool without
+    /// the electromigration check).
+    pub pool_opt_outs: BTreeSet<String>,
+    /// Matching rule names whose published basis is a guideline on this PDK
+    /// (`PdkList.guideline_matching_rules`).
+    pub guideline_matching_rules: BTreeSet<String>,
+}
+
+fn convert_basis(raw: buffa::EnumValue<CheckBasis>, key: &str) -> Result<CheckBasisSpec, String> {
+    match raw.as_known() {
+        Some(CheckBasis::CHECK_BASIS_RULE) => Ok(CheckBasisSpec::Rule),
+        Some(CheckBasis::CHECK_BASIS_GUIDELINE) => Ok(CheckBasisSpec::Guideline),
+        _ => Err(format!("check {key:?} has unspecified basis")),
+    }
+}
+
+impl PdkChecks {
+    /// Returns a `PdkChecks` containing only Ledare's four invariants.
+    pub fn with_invariants() -> Self {
+        let entries = invariant_checks()
+            .into_iter()
+            .map(|(key, spec)| {
+                (
+                    key,
+                    PdkCheckEntry::Implemented {
+                        spec,
+                        basis: CheckBasisSpec::Rule,
+                        item_basis: BTreeMap::new(),
+                    },
+                )
+            })
+            .collect();
+        Self {
+            entries,
+            pool_opt_outs: BTreeSet::new(),
+            guideline_matching_rules: BTreeSet::new(),
+        }
+    }
+
+    /// Builds `PdkChecks` from a compiled `ledare.PdkList`, adding Ledare's
+    /// invariants and checking internal consistency (`opt_out_follows`,
+    /// duplicates, invariant collisions).
+    pub fn from_pdk_list(list: &PdkList) -> Result<Self, String> {
+        let mut checks = Self::with_invariants();
+        let invariant_keys: BTreeSet<&str> = INVARIANT_CHECKS.iter().map(|&(k, ..)| k).collect();
+
+        for pool in &list.pools {
+            if pool.opt_out_key.is_empty() {
+                continue;
+            }
+            if invariant_keys.contains(pool.opt_out_key.as_str()) {
+                return Err(format!(
+                    "pool opt_out_key {} collides with a Ledare invariant",
+                    py_repr(&pool.opt_out_key)
+                ));
+            }
+            if !checks.pool_opt_outs.insert(pool.opt_out_key.clone()) {
+                return Err(format!(
+                    "duplicate pool opt_out_key {}",
+                    py_repr(&pool.opt_out_key)
+                ));
+            }
+        }
+
+        for entry in &list.checks {
+            if entry.key.is_empty() {
+                return Err("PdkList contains a check with an empty key".to_string());
+            }
+            if invariant_keys.contains(entry.key.as_str()) {
+                return Err(format!(
+                    "PdkList check {} collides with a Ledare invariant",
+                    py_repr(&entry.key)
+                ));
+            }
+            if checks.entries.contains_key(&entry.key) {
+                return Err(format!(
+                    "PdkList lists check {} more than once",
+                    py_repr(&entry.key)
+                ));
+            }
+            let converted = match entry.kind.as_ref() {
+                Some(CheckKind::Tool(_)) => {
+                    let basis = convert_basis(entry.basis, &entry.key)?;
+                    let mut item_basis = BTreeMap::new();
+                    for (item_name, raw_basis) in &entry.item_basis {
+                        item_basis
+                            .insert(item_name.clone(), convert_basis(*raw_basis, &entry.key)?);
+                    }
+                    PdkCheckEntry::Implemented {
+                        spec: CheckSpec {
+                            figure: entry.shortfall_uses_figure,
+                            layout: entry.reads_layout,
+                            opt_out: entry.opt_out,
+                            spec: entry.reads_spec,
+                            unfinished: entry.unfinished,
+                            opt_out_follows: (!entry.opt_out_follows.is_empty())
+                                .then(|| entry.opt_out_follows.clone()),
+                        },
+                        basis,
+                        item_basis,
+                    }
+                }
+                Some(CheckKind::Unimplemented(unimpl)) => PdkCheckEntry::Unimplemented {
+                    reason: unimpl.reason.clone(),
+                },
+                Some(CheckKind::SpecHeld(sh)) => PdkCheckEntry::SpecHeld {
+                    source: sh.source.clone(),
+                },
+                None => {
+                    return Err(format!(
+                        "PdkList check {} has no kind (tool, unimplemented, or spec_held)",
+                        py_repr(&entry.key)
+                    ));
+                }
+            };
+            checks.entries.insert(entry.key.clone(), converted);
+        }
+
+        for rule_name in &list.guideline_matching_rules {
+            checks.guideline_matching_rules.insert(rule_name.clone());
+        }
+
+        checks.validate_opt_out_follows()?;
+        Ok(checks)
+    }
+
+    /// Checks that every `opt_out_follows` on an implemented entry has
+    /// `opt_out = true` and points to either a declared pool's `opt_out_key`
+    /// or an implemented check with its own opt-out.
+    pub fn validate_opt_out_follows(&self) -> Result<(), String> {
+        for (name, entry) in &self.entries {
+            let PdkCheckEntry::Implemented { spec, .. } = entry else {
+                continue;
+            };
+            let Some(followed) = &spec.opt_out_follows else {
+                continue;
+            };
+            if !spec.opt_out {
+                return Err(format!(
+                    "check {name} follows {followed}'s opt-out, but has no opt_out"
+                ));
+            }
+            if self.is_own_opt_out(followed).is_none() {
+                if self.entries.contains_key(followed) {
+                    return Err(format!(
+                        "check {name} follows {followed}'s opt-out, which isn't an opt-out of its own"
+                    ));
+                }
+                return Err(format!(
+                    "check {name} follows {followed}'s opt-out, which no check or pool names"
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// Returns the `CheckSpec` for `check` if it is implemented on this PDK.
+    pub fn implemented(&self, check: &str) -> Option<&CheckSpec> {
+        match self.entries.get(check) {
+            Some(PdkCheckEntry::Implemented { spec, .. }) => Some(spec),
+            _ => None,
+        }
+    }
+
+    /// Iterates over `(key, spec)` for every implemented check on this PDK.
+    pub fn implemented_entries(&self) -> impl Iterator<Item = (&str, &CheckSpec)> {
+        self.entries.iter().filter_map(|(k, v)| match v {
+            PdkCheckEntry::Implemented { spec, .. } => Some((k.as_str(), spec)),
+            _ => None,
+        })
+    }
+
+    /// Whether `check` can be named directly in `unchecked` on this PDK,
+    /// returning `Some((requires_layout, requires_spec))`.
+    pub fn is_own_opt_out(&self, check: &str) -> Option<(bool, bool)> {
+        match self.entries.get(check) {
+            Some(PdkCheckEntry::Implemented { spec, .. })
+                if spec.opt_out && spec.opt_out_follows.is_none() =>
+            {
+                Some((spec.layout, spec.spec))
+            }
+            Some(_) => None,
+            None if self.pool_opt_outs.contains(check) => Some((true, false)),
+            None => None,
+        }
+    }
+
+    /// Whether `item` of implemented check `check` belongs in
+    /// `guideline_decline` on this PDK.
+    pub fn is_guideline_item(&self, check: &str, item: &str) -> bool {
+        if check == "matching" {
+            let rule = item.rsplit_once(": ").map_or(item, |(_, after)| after);
+            return rule == "non-minimum size" || self.guideline_matching_rules.contains(rule);
+        }
+        match self.entries.get(check) {
+            Some(PdkCheckEntry::Implemented {
+                basis, item_basis, ..
+            }) => item_basis.get(item).copied().unwrap_or(*basis) == CheckBasisSpec::Guideline,
+            _ => false,
+        }
+    }
+}
+
+/// Flags for one implemented check key (from a PDK's `PdkList` or Ledare's
+/// invariants).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CheckSpec {
     pub figure: bool,
@@ -151,6 +411,8 @@ pub struct Estimates {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Extracted {
     pub checks: BTreeMap<(String, String), CheckExceptions>,
+    /// Target's own opt-outs (`unchecked` entries), mapping opt-out key to `why`.
+    pub opt_outs: BTreeMap<String, String>,
     pub guidelines: BTreeMap<String, GuidelineDeclines>,
     pub transient_figures: BTreeMap<String, TransientFigures>,
     /// What the target takes of each kind of estimate on each process, by
@@ -166,9 +428,9 @@ pub struct ValidationContext<'a> {
     pub source: &'a str,
     pub target: &'a str,
     pub readers: &'a BTreeMap<String, TargetSpec>,
-    pub checks: &'a BTreeMap<String, CheckSpec>,
-    pub guideline_checks: &'a BTreeMap<String, BTreeSet<String>>,
-    pub guideline_matching_rules: &'a BTreeMap<String, BTreeSet<String>>,
+    /// Default per-process check lists (used when a reader's
+    /// `TargetSpec::pdk_checks` is `None`).
+    pub pdk_checks: &'a BTreeMap<String, PdkChecks>,
     pub known_pdks: Option<&'a BTreeSet<String>>,
     pub unfinished_pdks: &'a BTreeSet<String>,
     pub item_checks: Option<&'a BTreeMap<String, ItemValidator>>,
@@ -363,8 +625,53 @@ struct Validator<'a> {
 }
 
 impl<'a> Validator<'a> {
+    fn pdk_checks_for_ctx<'b>(
+        ctx: &'b ValidationContext<'b>,
+        reader: &str,
+        pdk: &str,
+    ) -> Option<&'b PdkChecks> {
+        let target_spec = ctx.readers.get(reader)?;
+        if let Some(ref map) = target_spec.pdk_checks {
+            map.get(pdk)
+        } else {
+            ctx.pdk_checks.get(pdk)
+        }
+    }
+
+    fn pdk_checks_for(&self, reader: &str, pdk: &str) -> Option<&'a PdkChecks> {
+        Self::pdk_checks_for_ctx(self.ctx, reader, pdk)
+    }
+
+    fn all_pdk_checks_iter<'b>(ctx: &'b ValidationContext<'b>) -> Vec<&'b PdkChecks> {
+        let mut all = Vec::new();
+        for target_spec in ctx.readers.values() {
+            if let Some(ref map) = target_spec.pdk_checks {
+                all.extend(map.values());
+            } else {
+                for pdk in &target_spec.processes {
+                    if let Some(pc) = ctx.pdk_checks.get(pdk) {
+                        all.push(pc);
+                    }
+                }
+            }
+        }
+        if all.is_empty() {
+            all.extend(ctx.pdk_checks.values());
+        }
+        all
+    }
+
     fn new(ctx: &'a ValidationContext<'a>) -> Self {
-        let check_names = ctx.checks.keys().cloned().collect::<Vec<_>>().join(", ");
+        let mut known_names: BTreeSet<String> = BTreeSet::new();
+        for pc in Self::all_pdk_checks_iter(ctx) {
+            for (k, _) in pc.implemented_entries() {
+                known_names.insert(k.to_string());
+            }
+            for k in &pc.pool_opt_outs {
+                known_names.insert(k.clone());
+            }
+        }
+        let check_names = known_names.into_iter().collect::<Vec<_>>().join(", ");
         let target_processes = &ctx.readers[ctx.target].processes;
         let reader_process_sets = ctx
             .readers
@@ -378,8 +685,10 @@ impl<'a> Validator<'a> {
             .collect();
         let mut items_by_pdk_check = BTreeMap::new();
         for pdk in target_processes {
-            for check in ctx.checks.keys() {
-                items_by_pdk_check.insert((pdk.clone(), check.clone()), BTreeMap::new());
+            if let Some(pc) = Self::pdk_checks_for_ctx(ctx, ctx.target, pdk) {
+                for (check, _) in pc.implemented_entries() {
+                    items_by_pdk_check.insert((pdk.clone(), check.to_string()), BTreeMap::new());
+                }
             }
         }
         let declines_by_pdk = target_processes
@@ -541,9 +850,17 @@ impl<'a> Validator<'a> {
             let (entry_targets, _, _) = self.resolve_entry_targets(&u_entry.targets, "unchecked");
             let check = u_entry.check.as_ref().map_or("", |c| c.value.as_str());
             let check_line = u_entry.check.as_ref().map_or(u_entry.line, |c| c.line);
-            let rules = self.ctx.checks.get(check).cloned();
-            if check.is_empty() || rules.is_none() {
-                self.err(
+
+            let mut emitted_errors: BTreeSet<String> = BTreeSet::new();
+            let mut emit_once = |validator: &mut Self, line: usize, msg: String| {
+                if emitted_errors.insert(msg.clone()) {
+                    validator.err(line, msg);
+                }
+            };
+
+            if check.is_empty() {
+                emit_once(
+                    self,
                     check_line,
                     format!(
                         "unchecked: {} is no check that Ledare's blocks list; those are {}",
@@ -551,32 +868,193 @@ impl<'a> Validator<'a> {
                         self.check_names
                     ),
                 );
-            } else if let Some(rules) = rules {
-                if !rules.opt_out {
-                    self.err(
-                        check_line,
-                        format!(
-                            "unchecked: {check} can't be unchecked: the check always has something to read in a block"
-                        ),
-                    );
-                } else if let Some(followed) = &rules.opt_out_follows {
-                    self.err(
+            } else if entry_targets.is_empty() {
+                // Still diagnose the check name against known PDK lists when
+                // top-level or entry targets failed to resolve.
+                let all_pcs = Self::all_pdk_checks_iter(self.ctx);
+                let mut valid_opt_out = false;
+                let mut follows_err: Option<String> = None;
+                let mut no_opt_out_err = false;
+                let mut unimpl_reason: Option<String> = None;
+                let mut spec_held_source: Option<String> = None;
+                for pc in all_pcs {
+                    match pc.entries.get(check) {
+                        Some(PdkCheckEntry::Implemented { spec, .. }) => {
+                            if !spec.opt_out {
+                                no_opt_out_err = true;
+                            } else if let Some(followed) = &spec.opt_out_follows {
+                                follows_err.get_or_insert_with(|| followed.clone());
+                            } else {
+                                valid_opt_out = true;
+                            }
+                        }
+                        Some(PdkCheckEntry::Unimplemented { reason }) => {
+                            unimpl_reason.get_or_insert_with(|| reason.clone());
+                        }
+                        Some(PdkCheckEntry::SpecHeld { source }) => {
+                            spec_held_source.get_or_insert_with(|| source.clone());
+                        }
+                        None => {
+                            if pc.pool_opt_outs.contains(check) {
+                                valid_opt_out = true;
+                            }
+                        }
+                    }
+                }
+                if let Some(followed) = follows_err {
+                    emit_once(
+                        self,
                         check_line,
                         format!(
                             "unchecked: {check} follows {followed}'s opt-out, which says that {check} has nothing to read too: remove this entry, and only where a target that it names needs that opt-out and has none, add an unchecked entry for {followed} with that target"
                         ),
                     );
+                } else if no_opt_out_err {
+                    emit_once(
+                        self,
+                        check_line,
+                        format!(
+                            "unchecked: {check} can't be unchecked: the check always has something to read in a block"
+                        ),
+                    );
+                } else if valid_opt_out {
+                    // Valid check name; target resolution errors were already reported.
+                } else if let Some(reason) = unimpl_reason {
+                    emit_once(
+                        self,
+                        check_line,
+                        format!("unchecked: {check} is unimplemented: {reason}"),
+                    );
+                } else if let Some(source) = spec_held_source {
+                    emit_once(
+                        self,
+                        check_line,
+                        format!(
+                            "unchecked: {check} is held by the block's spec ({source}), not an opt-out check"
+                        ),
+                    );
                 } else {
-                    for t in &entry_targets {
-                        let t_spec = &self.ctx.readers[t];
-                        if rules.layout && !t_spec.layout {
+                    emit_once(
+                        self,
+                        check_line,
+                        format!(
+                            "unchecked: {} is no check that Ledare's blocks list; those are {}",
+                            py_repr(check),
+                            self.check_names
+                        ),
+                    );
+                }
+            } else {
+                for t in &entry_targets {
+                    let t_spec = &self.ctx.readers[t];
+                    let mut valid_opt_out = false;
+                    let mut needs_layout = false;
+                    let mut needs_spec = false;
+                    let mut follows_err: Option<String> = None;
+                    let mut no_opt_out_err = false;
+                    let mut unimpl_pdks: Vec<(String, String)> = Vec::new();
+                    let mut spec_held_pdks: Vec<(String, String)> = Vec::new();
+
+                    let check_one_pdk =
+                        |pdk: Option<&str>,
+                         pc: &PdkChecks,
+                         valid_opt_out: &mut bool,
+                         needs_layout: &mut bool,
+                         needs_spec: &mut bool,
+                         follows_err: &mut Option<String>,
+                         no_opt_out_err: &mut bool,
+                         unimpl_pdks: &mut Vec<(String, String)>,
+                         spec_held_pdks: &mut Vec<(String, String)>| {
+                            match pc.entries.get(check) {
+                                Some(PdkCheckEntry::Implemented { spec, .. }) => {
+                                    if !spec.opt_out {
+                                        *no_opt_out_err = true;
+                                    } else if let Some(followed) = &spec.opt_out_follows {
+                                        follows_err.get_or_insert_with(|| followed.clone());
+                                    } else {
+                                        *valid_opt_out = true;
+                                        *needs_layout |= spec.layout;
+                                        *needs_spec |= spec.spec;
+                                    }
+                                }
+                                Some(PdkCheckEntry::Unimplemented { reason }) => {
+                                    unimpl_pdks.push((
+                                        pdk.unwrap_or_default().to_string(),
+                                        reason.clone(),
+                                    ));
+                                }
+                                Some(PdkCheckEntry::SpecHeld { source }) => {
+                                    spec_held_pdks.push((
+                                        pdk.unwrap_or_default().to_string(),
+                                        source.clone(),
+                                    ));
+                                }
+                                None => {
+                                    if pc.pool_opt_outs.contains(check) {
+                                        *valid_opt_out = true;
+                                        *needs_layout = true;
+                                    }
+                                }
+                            }
+                        };
+
+                    if t_spec.processes.is_empty() {
+                        for pc in Self::all_pdk_checks_iter(self.ctx) {
+                            check_one_pdk(
+                                None,
+                                pc,
+                                &mut valid_opt_out,
+                                &mut needs_layout,
+                                &mut needs_spec,
+                                &mut follows_err,
+                                &mut no_opt_out_err,
+                                &mut unimpl_pdks,
+                                &mut spec_held_pdks,
+                            );
+                        }
+                    } else {
+                        for pdk in &t_spec.processes {
+                            if let Some(pc) = self.pdk_checks_for(t, pdk) {
+                                check_one_pdk(
+                                    Some(pdk),
+                                    pc,
+                                    &mut valid_opt_out,
+                                    &mut needs_layout,
+                                    &mut needs_spec,
+                                    &mut follows_err,
+                                    &mut no_opt_out_err,
+                                    &mut unimpl_pdks,
+                                    &mut spec_held_pdks,
+                                );
+                            }
+                        }
+                    }
+
+                    if let Some(followed) = follows_err {
+                        emit_once(
+                            self,
+                            check_line,
+                            format!(
+                                "unchecked: {check} follows {followed}'s opt-out, which says that {check} has nothing to read too: remove this entry, and only where a target that it names needs that opt-out and has none, add an unchecked entry for {followed} with that target"
+                            ),
+                        );
+                    } else if no_opt_out_err {
+                        emit_once(
+                            self,
+                            check_line,
+                            format!(
+                                "unchecked: {check} can't be unchecked: the check always has something to read in a block"
+                            ),
+                        );
+                    } else if valid_opt_out {
+                        if needs_layout && !t_spec.layout {
                             self.err(
                                 check_line,
                                 format!(
                                     "unchecked: {t}'s {check} can't be unchecked: {t} has no layout, which the check would read"
                                 ),
                             );
-                        } else if rules.spec && !t_spec.spec {
+                        } else if needs_spec && !t_spec.spec {
                             self.err(
                                 check_line,
                                 format!(
@@ -603,6 +1081,38 @@ impl<'a> Validator<'a> {
                                 .expect("reader exists")
                                 .insert(check.to_string(), (why, u_entry.line));
                         }
+                    } else if !unimpl_pdks.is_empty() {
+                        for (pdk, reason) in unimpl_pdks {
+                            let msg = if pdk.is_empty() {
+                                format!("unchecked: {check} is unimplemented: {reason}")
+                            } else {
+                                format!("unchecked: {check} is unimplemented on {pdk}: {reason}")
+                            };
+                            emit_once(self, check_line, msg);
+                        }
+                    } else if !spec_held_pdks.is_empty() {
+                        for (pdk, source) in spec_held_pdks {
+                            let msg = if pdk.is_empty() {
+                                format!(
+                                    "unchecked: {check} is held by the block's spec ({source}), not an opt-out check"
+                                )
+                            } else {
+                                format!(
+                                    "unchecked: {check} is held by the block's spec on {pdk} ({source}), not an opt-out check"
+                                )
+                            };
+                            emit_once(self, check_line, msg);
+                        }
+                    } else {
+                        emit_once(
+                            self,
+                            check_line,
+                            format!(
+                                "unchecked: {} is no check that Ledare's blocks list; those are {}",
+                                py_repr(check),
+                                self.check_names
+                            ),
+                        );
                     }
                 }
             }
@@ -768,12 +1278,7 @@ impl<'a> Validator<'a> {
     ) {
         let check = check_loc.value.as_str();
         let check_line = check_loc.line;
-        let rules = if check.is_empty() {
-            None
-        } else {
-            self.ctx.checks.get(check).cloned()
-        };
-        let Some(rules) = rules else {
+        if check.is_empty() {
             self.err(
                 check_line,
                 format!(
@@ -783,34 +1288,238 @@ impl<'a> Validator<'a> {
                 ),
             );
             return;
-        };
+        }
+
+        // Collect all (target, pdk) pairs that this entry applies to, preserving
+        // first-seen PDK order for deterministic diagnostics.
+        let mut ordered_pdks: Vec<String> = Vec::new();
+        let mut seen_ordered_pdks: BTreeSet<String> = BTreeSet::new();
+        let mut targets_by_pdk: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for t in entry_targets {
+            if let Some(pdks) = entry_pdks_by_target.get(t) {
+                for pdk in pdks {
+                    if seen_ordered_pdks.insert(pdk.clone()) {
+                        ordered_pdks.push(pdk.clone());
+                    }
+                    targets_by_pdk
+                        .entry(pdk.clone())
+                        .or_default()
+                        .push(t.clone());
+                }
+            }
+        }
+
+        if ordered_pdks.is_empty() {
+            // Entry had no resolved (target, pdk) pairs (e.g., invalid targets
+            // or PDKs); still validate the check name against known PDK lists.
+            let all_pcs = Self::all_pdk_checks_iter(self.ctx);
+            let mut any_impl = false;
+            let mut unimpl_reason: Option<String> = None;
+            let mut spec_held_source: Option<String> = None;
+            for pc in all_pcs {
+                match pc.entries.get(check) {
+                    Some(PdkCheckEntry::Implemented { .. }) => any_impl = true,
+                    Some(PdkCheckEntry::Unimplemented { reason }) => {
+                        unimpl_reason.get_or_insert_with(|| reason.clone());
+                    }
+                    Some(PdkCheckEntry::SpecHeld { source }) => {
+                        spec_held_source.get_or_insert_with(|| source.clone());
+                    }
+                    None => {}
+                }
+            }
+            if !any_impl {
+                if let Some(reason) = unimpl_reason {
+                    self.err(
+                        check_line,
+                        format!("{kind} lists {check}, which is unimplemented: {reason}"),
+                    );
+                } else if let Some(source) = spec_held_source {
+                    self.err(
+                        check_line,
+                        format!(
+                            "{kind} lists {check}, which is held by the block's spec ({source}), not a check of its own"
+                        ),
+                    );
+                } else {
+                    self.err(
+                        check_line,
+                        format!(
+                            "{kind}: {} is no check that Ledare's blocks list; those are {}",
+                            py_repr(check),
+                            self.check_names
+                        ),
+                    );
+                }
+                return;
+            }
+            if entry.items.is_empty() {
+                self.err(entry.line, format!("{kind} for {check} lists no items"));
+            }
+            return;
+        }
+
+        let mut implemented_pairs: BTreeMap<(String, String), CheckSpec> = BTreeMap::new();
+        let mut unimpl_by_pdk: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+        let mut spec_held_by_pdk: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+        let mut unknown_by_pdk: BTreeMap<String, Vec<String>> = BTreeMap::new();
+
+        for pdk in &ordered_pdks {
+            for t in &targets_by_pdk[pdk] {
+                match self
+                    .pdk_checks_for(t, pdk)
+                    .and_then(|pc| pc.entries.get(check))
+                {
+                    Some(PdkCheckEntry::Implemented { spec, .. }) => {
+                        implemented_pairs.insert((t.clone(), pdk.clone()), spec.clone());
+                    }
+                    Some(PdkCheckEntry::Unimplemented { reason }) => {
+                        unimpl_by_pdk
+                            .entry(pdk.clone())
+                            .or_default()
+                            .push((t.clone(), reason.clone()));
+                    }
+                    Some(PdkCheckEntry::SpecHeld { source }) => {
+                        spec_held_by_pdk
+                            .entry(pdk.clone())
+                            .or_default()
+                            .push((t.clone(), source.clone()));
+                    }
+                    None => {
+                        unknown_by_pdk
+                            .entry(pdk.clone())
+                            .or_default()
+                            .push(t.clone());
+                    }
+                }
+            }
+        }
+
+        if implemented_pairs.is_empty() && unimpl_by_pdk.is_empty() && spec_held_by_pdk.is_empty() {
+            self.err(
+                check_line,
+                format!(
+                    "{kind}: {} is no check that Ledare's blocks list; those are {}",
+                    py_repr(check),
+                    self.check_names
+                ),
+            );
+            return;
+        }
+
+        for pdk in &ordered_pdks {
+            let total_for_pdk = targets_by_pdk[pdk].len();
+            if let Some(unimpl_list) = unimpl_by_pdk.get(pdk) {
+                let first_reason = &unimpl_list[0].1;
+                let all_same = unimpl_list.len() == total_for_pdk
+                    && unimpl_list.iter().all(|(_, r)| r == first_reason);
+                if all_same {
+                    self.err(
+                        check_line,
+                        format!(
+                            "{kind} on {pdk} lists {check}, which is unimplemented: {first_reason}"
+                        ),
+                    );
+                } else {
+                    for (t, reason) in unimpl_list {
+                        self.err(
+                            check_line,
+                            format!(
+                                "{kind}: {t} on {pdk} lists {check}, which is unimplemented: {reason}"
+                            ),
+                        );
+                    }
+                }
+            }
+            if let Some(sh_list) = spec_held_by_pdk.get(pdk) {
+                let first_source = &sh_list[0].1;
+                let all_same = sh_list.len() == total_for_pdk
+                    && sh_list.iter().all(|(_, s)| s == first_source);
+                if all_same {
+                    self.err(
+                        check_line,
+                        format!(
+                            "{kind} on {pdk} lists {check}, which is held by the block's spec ({first_source}), not a check of its own"
+                        ),
+                    );
+                } else {
+                    for (t, source) in sh_list {
+                        self.err(
+                            check_line,
+                            format!(
+                                "{kind}: {t} on {pdk} lists {check}, which is held by the block's spec ({source}), not a check of its own"
+                            ),
+                        );
+                    }
+                }
+            }
+            if let Some(unk_list) = unknown_by_pdk.get(pdk) {
+                if unk_list.len() == total_for_pdk {
+                    self.err(
+                        check_line,
+                        format!(
+                            "{kind} on {pdk}: {} is not a check listed on {pdk}",
+                            py_repr(check)
+                        ),
+                    );
+                } else {
+                    for t in unk_list {
+                        self.err(
+                            check_line,
+                            format!(
+                                "{kind}: {t} on {pdk}: {} is not a check listed on {pdk}",
+                                py_repr(check)
+                            ),
+                        );
+                    }
+                }
+            }
+        }
+
+        if implemented_pairs.is_empty() {
+            return;
+        }
 
         for t in entry_targets {
             let t_spec = &self.ctx.readers[t];
-            if rules.layout && !t_spec.layout {
+            let mut needs_layout = false;
+            let mut needs_spec = false;
+            let mut checked_opt_outs: BTreeSet<String> = BTreeSet::new();
+            if let Some(pdks) = entry_pdks_by_target.get(t) {
+                for pdk in pdks {
+                    let Some(rules) = implemented_pairs.get(&(t.clone(), pdk.clone())) else {
+                        continue;
+                    };
+                    needs_layout |= rules.layout;
+                    needs_spec |= rules.spec;
+                    let opt_out = rules.opt_out_of(check).to_string();
+                    if checked_opt_outs.insert(opt_out.clone())
+                        && self.unchecked_by_target[t].contains_key(&opt_out)
+                    {
+                        let whose = if opt_out == check {
+                            String::new()
+                        } else {
+                            format!(", by {opt_out}'s opt-out, which {check} follows,")
+                        };
+                        self.err(
+                            check_line,
+                            format!(
+                                "{kind}: unchecked says{whose} that {check} has nothing to read for {t}, so it finds no shortfall"
+                            ),
+                        );
+                    }
+                }
+            }
+            if needs_layout && !t_spec.layout {
                 self.err(
                     check_line,
                     format!("{kind}: {t} has no layout, which {check} would read"),
                 );
             }
-            if rules.spec && !t_spec.spec {
+            if needs_spec && !t_spec.spec {
                 self.err(
                     check_line,
                     format!("{kind}: {t} has no spec, whose reports {check} would read"),
-                );
-            }
-            let opt_out = rules.opt_out_of(check);
-            if self.unchecked_by_target[t].contains_key(opt_out) {
-                let whose = if opt_out == check {
-                    String::new()
-                } else {
-                    format!(", by {opt_out}'s opt-out, which {check} follows,")
-                };
-                self.err(
-                    check_line,
-                    format!(
-                        "{kind}: unchecked says{whose} that {check} has nothing to read for {t}, so it finds no shortfall"
-                    ),
                 );
             }
         }
@@ -902,7 +1611,9 @@ impl<'a> Validator<'a> {
                 for t in &item_targets {
                     if let Some(pdks) = entry_pdks_by_target.get(t) {
                         for pdk in pdks {
-                            if seen_item_pdks.insert(pdk.clone()) {
+                            if implemented_pairs.contains_key(&(t.clone(), pdk.clone()))
+                                && seen_item_pdks.insert(pdk.clone())
+                            {
                                 item_pdks.push(pdk.clone());
                             }
                         }
@@ -911,27 +1622,15 @@ impl<'a> Validator<'a> {
                 for pdk in item_pdks {
                     let targets_for_pdk: Vec<&String> = item_targets
                         .iter()
-                        .filter(|t| {
-                            entry_pdks_by_target
-                                .get(*t)
-                                .is_some_and(|pdks| pdks.iter().any(|p| p == &pdk))
-                        })
+                        .filter(|t| implemented_pairs.contains_key(&((*t).clone(), pdk.clone())))
                         .collect();
                     let failing_targets: Vec<&String> = targets_for_pdk
                         .iter()
                         .copied()
                         .filter(|t| {
-                            let reader = &self.ctx.readers[*t];
-                            let checks_map = reader
-                                .guideline_checks
-                                .as_ref()
-                                .unwrap_or(self.ctx.guideline_checks);
-                            let matching_map = reader
-                                .guideline_matching_rules
-                                .as_ref()
-                                .unwrap_or(self.ctx.guideline_matching_rules);
-                            let guideline =
-                                is_guideline_item(&pdk, check, item_name, checks_map, matching_map);
+                            let guideline = self
+                                .pdk_checks_for(t, &pdk)
+                                .is_some_and(|pc| pc.is_guideline_item(check, item_name));
                             (!expect_guideline && guideline) || (expect_guideline && !guideline)
                         })
                         .collect();
@@ -980,7 +1679,31 @@ impl<'a> Validator<'a> {
                 }
             }
 
-            if let Some((at_most_line, msg)) = check_at_most(check, &rules, item) {
+            let mut seen_at_most_errs: BTreeSet<(usize, String)> = BTreeSet::new();
+            let mut checked_any_at_most = false;
+            for t in &item_targets {
+                let Some(pdks) = entry_pdks_by_target.get(t) else {
+                    continue;
+                };
+                for pdk in pdks {
+                    let Some(rules) = implemented_pairs.get(&(t.clone(), pdk.clone())) else {
+                        continue;
+                    };
+                    checked_any_at_most = true;
+                    if let Some((at_most_line, msg)) = check_at_most(check, rules, item)
+                        && seen_at_most_errs.insert((at_most_line, msg.clone()))
+                    {
+                        self.err(
+                            at_most_line,
+                            format!("{kind}: the {check} item {} {msg}", py_repr(item_name)),
+                        );
+                    }
+                }
+            }
+            if !checked_any_at_most
+                && let Some(rules) = implemented_pairs.values().next()
+                && let Some((at_most_line, msg)) = check_at_most(check, rules, item)
+            {
                 self.err(
                     at_most_line,
                     format!("{kind}: the {check} item {} {msg}", py_repr(item_name)),
@@ -992,6 +1715,9 @@ impl<'a> Validator<'a> {
                     continue;
                 };
                 for pdk in pdks {
+                    let Some(rules) = implemented_pairs.get(&(t.clone(), pdk.clone())) else {
+                        continue;
+                    };
                     let key = (
                         t.clone(),
                         pdk.clone(),
@@ -1171,7 +1897,10 @@ impl<'a> Validator<'a> {
             );
             return;
         }
-        if self.ctx.checks.contains_key(guideline_id) {
+        let is_known_check = Self::all_pdk_checks_iter(self.ctx)
+            .into_iter()
+            .any(|pc| pc.entries.contains_key(guideline_id));
+        if is_known_check {
             self.err(
                 g_line,
                 format!(
@@ -1334,20 +2063,30 @@ impl<'a> Validator<'a> {
                         ),
                     );
                 }
-                if let Some(rules) = self.ctx.checks.get("voltages") {
-                    let opt_out = rules.opt_out_of("voltages");
-                    if self.unchecked_by_target[t].contains_key(opt_out) {
-                        let whose = if opt_out == "voltages" {
-                            String::new()
-                        } else {
-                            format!(", by {opt_out}'s opt-out, which voltages follows,")
-                        };
-                        self.err(
-                            entry.line,
-                            format!(
-                                "transient_figure: unchecked says{whose} that voltages has nothing to read for {t}, so it holds no transient's figure"
-                            ),
-                        );
+                let mut checked_opt_outs: BTreeSet<String> = BTreeSet::new();
+                if let Some(pdks) = entry_pdks_by_target.get(t) {
+                    for pdk in pdks {
+                        if let Some(rules) = self
+                            .pdk_checks_for(t, pdk)
+                            .and_then(|pc| pc.implemented("voltages"))
+                        {
+                            let opt_out = rules.opt_out_of("voltages").to_string();
+                            if checked_opt_outs.insert(opt_out.clone())
+                                && self.unchecked_by_target[t].contains_key(&opt_out)
+                            {
+                                let whose = if opt_out == "voltages" {
+                                    String::new()
+                                } else {
+                                    format!(", by {opt_out}'s opt-out, which voltages follows,")
+                                };
+                                self.err(
+                                    entry.line,
+                                    format!(
+                                        "transient_figure: unchecked says{whose} that voltages has nothing to read for {t}, so it holds no transient's figure"
+                                    ),
+                                );
+                            }
+                        }
                     }
                 }
             }
@@ -2146,8 +2885,11 @@ impl<'a> Validator<'a> {
 
         let mut checks = BTreeMap::new();
         for pdk in target_processes {
-            for (check, rules) in self.ctx.checks {
-                let items = self.items_by_pdk_check[&(pdk.clone(), check.clone())]
+            let Some(pc) = self.pdk_checks_for(self.ctx.target, pdk) else {
+                continue;
+            };
+            for (check, rules) in pc.implemented_entries() {
+                let items = self.items_by_pdk_check[&(pdk.clone(), check.to_string())]
                     .values()
                     .cloned()
                     .collect();
@@ -2157,9 +2899,9 @@ impl<'a> Validator<'a> {
                     .get(rules.opt_out_of(check))
                     .map(|(why, _)| why.clone());
                 checks.insert(
-                    (pdk.clone(), check.clone()),
+                    (pdk.clone(), check.to_string()),
                     CheckExceptions {
-                        check: check.clone(),
+                        check: check.to_string(),
                         items,
                         unchecked_why,
                         ..Default::default()
@@ -2167,6 +2909,10 @@ impl<'a> Validator<'a> {
                 );
             }
         }
+        let opt_outs: BTreeMap<String, String> = unchecked_for_target
+            .iter()
+            .map(|(k, (why, _))| (k.clone(), why.clone()))
+            .collect();
 
         let mut guidelines = BTreeMap::new();
         for pdk in target_processes {
@@ -2200,6 +2946,7 @@ impl<'a> Validator<'a> {
             self.problems,
             Extracted {
                 checks,
+                opt_outs,
                 guidelines,
                 transient_figures,
                 taken,
@@ -2488,10 +3235,11 @@ pub fn validate_message(
 /// (`"unchecked"`) so edits to shortfall reasons or opt-out wording keep the
 /// output bytes identical for consumers that only test opt-out status.
 pub fn opt_out_message(extracted: &Extracted, check: &str) -> CheckExceptions {
-    let opted_out = extracted
-        .checks
-        .iter()
-        .any(|((_, msg_check), msg)| msg_check == check && msg.unchecked_why.is_some());
+    let opted_out = extracted.opt_outs.contains_key(check)
+        || extracted
+            .checks
+            .iter()
+            .any(|((_, msg_check), msg)| msg_check == check && msg.unchecked_why.is_some());
     CheckExceptions {
         check: check.to_string(),
         unchecked_why: opted_out.then(|| "unchecked".to_string()),

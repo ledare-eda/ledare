@@ -20,10 +20,11 @@ pub mod items;
 pub mod textproto;
 pub mod validate;
 
-pub use items::{COUNTED, ITEM_CHECKS, ItemValidator, VOLTAGE_CAUSES, is_guideline_item};
+pub use items::{COUNTED, ITEM_CHECKS, ItemValidator, VOLTAGE_CAUSES};
 pub use validate::{
-    CheckSpec, ESTIMATE_KINDS, EstimateSpec, Estimates, ExceptionsError, Extracted, TargetSpec,
-    ValidationContext, opt_out_message, parse_and_extract, parse_problems, validate_message,
+    CheckBasisSpec, CheckSpec, ESTIMATE_KINDS, EstimateSpec, Estimates, ExceptionsError, Extracted,
+    INVARIANT_CHECKS, PdkCheckEntry, PdkChecks, TargetSpec, ValidationContext, invariant_checks,
+    opt_out_message, parse_and_extract, parse_problems, validate_message,
 };
 
 #[cfg(test)]

@@ -186,23 +186,139 @@ fails_to_build_test(
 
 # 3. Shared `ledare_exceptions` file read by two targets mapping the same short
 # PDK name to two different `ledare_pdk` targets with disjoint guidelines and
-# estimates: each reader validates against its own `PdkInfo`.
+# estimates: each reader validates against its own `PdkInfo.list`.
+ledare_check(
+    name = "pdk_a_well_bias",
+    basis = "guideline",
+    key = "well_bias",
+    title = "Well bias",
+    tool = ":fixture_signoff_tool",
+)
+
+ledare_check(
+    name = "pdk_a_tap_contacts",
+    basis = "rule",
+    key = "tap_contacts",
+    shortfall_uses_figure = True,
+    title = "Tap contacts",
+    tool = ":fixture_signoff_tool",
+)
+
+ledare_check(
+    name = "pdk_b_well_bias",
+    basis = "rule",
+    key = "well_bias",
+    title = "Well bias",
+    tool = ":fixture_signoff_tool",
+)
+
+ledare_check(
+    name = "pdk_b_tap_contacts",
+    basis = "guideline",
+    key = "tap_contacts",
+    shortfall_uses_figure = True,
+    title = "Tap contacts",
+    tool = ":fixture_signoff_tool",
+)
+
 ledare_pdk(
     name = "pdk_a",
+    checks = [
+        ":pdk_a_well_bias",
+        ":pdk_a_tap_contacts",
+    ],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
     estimates = ["estimated_resistor_mismatch"],
-    guideline_checks = ["well_bias"],
     guideline_matching_rules = ["same well"],
     pdk_name = "gf180mcuD",
 )
 
 ledare_pdk(
     name = "pdk_b",
+    checks = [
+        ":pdk_b_well_bias",
+        ":pdk_b_tap_contacts",
+    ],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
     estimates = ["estimated_hot_carriers"],
-    guideline_checks = ["tap_contacts"],
     guideline_matching_rules = ["no MIM above"],
     pdk_name = "gf180mcuD",
+)
+
+filegroup(
+    name = "pdk_a_list",
+    srcs = [":pdk_a"],
+    output_group = "list",
+)
+
+filegroup(
+    name = "pdk_b_list",
+    srcs = [":pdk_b"],
+    output_group = "list",
+)
+
+# Step 2.4 fixture: a PDK listing `voltages`, an unimplemented check
+# (`high_voltage_wells`), and the electromigration pool without the
+# `electromigration` check.
+ledare_pool(
+    name = "voltages_only_em_pool",
+    kind = "electromigration",
+    opt_out_key = "electromigration",
+)
+
+ledare_check(
+    name = "voltages_only_voltages",
+    key = "voltages",
+    opt_out = True,
+    opt_out_follows = "electromigration",
+    shortfall_uses_figure = True,
+    title = "Voltages",
+    tool = ":fixture_voltages_tool",
+)
+
+ledare_check(
+    name = "voltages_only_unimpl_hvw",
+    key = "high_voltage_wells",
+    title = "High-voltage wells",
+    unimplemented_reason = "no high-voltage well rule on this fixture PDK",
+)
+
+ledare_pdk(
+    name = "voltages_only_pdk",
+    checks = [
+        ":voltages_only_voltages",
+        ":voltages_only_unimpl_hvw",
+    ],
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    pdk_name = "gf180mcuD",
+    pools = [":voltages_only_em_pool"],
+)
+
+filegroup(
+    name = "voltages_only_pdk_list",
+    srcs = [":voltages_only_pdk"],
+    output_group = "list",
+)
+
+rules_for_tests.facts(
+    name = "voltages_pool_opt_out_target_facts",
+    exceptions = "voltages_pool_opt_out_exceptions.txtpb",
+    has_layout = True,
+    has_spec = True,
+    pdks = {"gf180mcuD": ":voltages_only_pdk"},
+    processes = ["gf180mcuD"],
+    target = "voltages_pool_opt_out_target",
+)
+
+rules_for_tests.exceptions_extract(
+    name = "voltages_pool_opt_out_target_exceptions_extract",
+    exceptions = "voltages_pool_opt_out_exceptions.txtpb",
+    facts = ":voltages_pool_opt_out_target_facts",
+)
+
+build_test(
+    name = "voltages_pool_opt_out_ok_test",
+    targets = [":voltages_pool_opt_out_target_exceptions_extract"],
 )
 
 ledare_exceptions(
@@ -263,6 +379,11 @@ py_test(
     data = [
         "shared_bad_estimate_exceptions.txtpb",
         "shared_bad_guideline_exceptions.txtpb",
+        "voltages_pool_opt_out_exceptions.txtpb",
+        ":pdk_a_list",
+        ":pdk_b_list",
+        ":voltages_only_pdk_list",
+        ":voltages_pool_opt_out_target_exceptions_extract",
         "//ledare/exceptions:exceptions_extract",
         "//ledare/pdk:validate_pdk_name",
         "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
@@ -272,10 +393,17 @@ py_test(
         "BAD_GUIDELINE_FILE": "$(rlocationpath shared_bad_guideline_exceptions.txtpb)",
         "EXCEPTIONS_EXTRACT": "$(rlocationpath //ledare/exceptions:exceptions_extract)",
         "GF180_DESCRIPTOR": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
+        "PDK_A_LIST": "$(rlocationpath :pdk_a_list)",
+        "PDK_B_LIST": "$(rlocationpath :pdk_b_list)",
         "VALIDATE_PDK_NAME": "$(rlocationpath //ledare/pdk:validate_pdk_name)",
+        "VOLTAGES_ONLY_LIST": "$(rlocationpath :voltages_only_pdk_list)",
+        "VOLTAGES_OPT_OUT_FILE": "$(rlocationpath voltages_pool_opt_out_exceptions.txtpb)",
     },
     python_version = PYTHON_VERSION,
-    deps = ["@rules_python//python/runfiles"],
+    deps = [
+        "//ledare:exceptions_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 # 4. Wrong-process `ledare_values` refused at analysis.

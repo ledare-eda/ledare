@@ -14,11 +14,15 @@ use exceptions_rust_proto::ledare::{
     CheckExceptions, EstimateReasons, ExceptionEntry, ExceptionItem, Exceptions, GuidelineDeclines,
     TakenEstimates, TransientFigureEntry, TransientFigures, exception_entry,
 };
+use list_rust_proto::ledare::{
+    CheckBasis, CheckEntry, CheckTool, CheckToolShape, PdkList, PoolEntry, PoolKind,
+    check_entry::Kind as CheckKind,
+};
 
 use crate::{
-    CheckSpec, EstimateSpec, Estimates, Extracted, ITEM_CHECKS, ItemValidator, TargetSpec,
-    ValidationContext, cli, is_guideline_item, opt_out_message, parse_and_extract, parse_problems,
-    validate_message,
+    CheckBasisSpec, CheckSpec, EstimateSpec, Estimates, Extracted, INVARIANT_CHECKS, ITEM_CHECKS,
+    ItemValidator, PdkCheckEntry, PdkChecks, TargetSpec, ValidationContext, cli, opt_out_message,
+    parse_and_extract, parse_problems, validate_message,
 };
 
 const WHY: &str = "a test of the exceptions file";
@@ -26,253 +30,43 @@ const SOURCE: &str = "blocks/example/example_exceptions.txtpb";
 const KNOWN_PDKS: &[&str] = &["gf180mcuD", "sky130A"];
 
 struct ListingMetadata {
-    checks: BTreeMap<String, CheckSpec>,
-    guideline_checks: BTreeMap<String, BTreeSet<String>>,
-    guideline_matching_rules: BTreeMap<String, BTreeSet<String>>,
+    pdk_checks: BTreeMap<String, PdkChecks>,
+    list_paths: BTreeMap<String, PathBuf>,
+}
+
+fn runfile_path(env_key: &str) -> PathBuf {
+    let rf = runfiles::Runfiles::create().expect("Bazel runfiles available in test");
+    let rlocation = std::env::var(env_key).expect("the test supplies the runfiles path");
+    rf.rlocation(&rlocation)
+        .unwrap_or_else(|| panic!("runfile {rlocation} not found"))
 }
 
 fn read_runfile(env_key: &str) -> String {
-    let rf = runfiles::Runfiles::create().expect("Bazel runfiles available in test");
-    let rlocation = std::env::var(env_key).expect("the test supplies the runfiles path");
-    let path = rf
-        .rlocation(&rlocation)
-        .unwrap_or_else(|| panic!("runfile {rlocation} not found"));
+    let path = runfile_path(env_key);
     fs::read_to_string(&path)
         .unwrap_or_else(|err| panic!("failed to read {}: {err}", path.display()))
-}
-
-// --- Minimal Starlark parser for CHECKS ---
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum BzlTok {
-    Ident(String),
-    Str(String),
-    Punct(char),
-}
-
-fn tokenize_bzl(src: &str) -> Vec<BzlTok> {
-    let bytes = src.as_bytes();
-    let n = bytes.len();
-    let mut i = 0;
-    let mut out = Vec::new();
-    while i < n {
-        let b = bytes[i];
-        match b {
-            b' ' | b'\t' | b'\r' | b'\n' => i += 1,
-            b'#' => {
-                while i < n && bytes[i] != b'\n' {
-                    i += 1;
-                }
-            }
-            b'"' | b'\'' => {
-                let quote = b;
-                // Handle triple-quoted strings (docstrings in listing.bzl).
-                if i + 2 < n && bytes[i + 1] == quote && bytes[i + 2] == quote {
-                    i += 3;
-                    while i + 2 < n
-                        && !(bytes[i] == quote && bytes[i + 1] == quote && bytes[i + 2] == quote)
-                    {
-                        if bytes[i] == b'\\' {
-                            i += 2;
-                        } else {
-                            i += 1;
-                        }
-                    }
-                    i = (i + 3).min(n);
-                    out.push(BzlTok::Str(String::new()));
-                    continue;
-                }
-                i += 1;
-                let mut s = String::new();
-                while i < n && bytes[i] != quote {
-                    if bytes[i] == b'\\' && i + 1 < n {
-                        i += 1;
-                        match bytes[i] {
-                            b'n' => s.push('\n'),
-                            b't' => s.push('\t'),
-                            b'\\' => s.push('\\'),
-                            b'"' => s.push('"'),
-                            b'\'' => s.push('\''),
-                            other => s.push(other as char),
-                        }
-                        i += 1;
-                    } else {
-                        let ch = src[i..].chars().next().unwrap();
-                        s.push(ch);
-                        i += ch.len_utf8();
-                    }
-                }
-                if i < n {
-                    i += 1;
-                }
-                out.push(BzlTok::Str(s));
-            }
-            b'a'..=b'z' | b'A'..=b'Z' | b'_' => {
-                let start = i;
-                i += 1;
-                while i < n && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
-                    i += 1;
-                }
-                out.push(BzlTok::Ident(src[start..i].to_string()));
-            }
-            _ => {
-                out.push(BzlTok::Punct(b as char));
-                i += 1;
-            }
-        }
-    }
-    out
-}
-
-fn find_assignment(tokens: &[BzlTok], name: &str) -> usize {
-    for i in 0..tokens.len().saturating_sub(2) {
-        if tokens[i] == BzlTok::Ident(name.to_string()) && tokens[i + 1] == BzlTok::Punct('=') {
-            return i + 2;
-        }
-    }
-    panic!("assignment `{name} =` not found in listing.bzl");
-}
-
-fn parse_bzl_bool(tokens: &[BzlTok], pos: &mut usize) -> bool {
-    match tokens.get(*pos) {
-        Some(BzlTok::Ident(s)) if s == "True" => {
-            *pos += 1;
-            true
-        }
-        Some(BzlTok::Ident(s)) if s == "False" => {
-            *pos += 1;
-            false
-        }
-        other => panic!("expected bool in listing.bzl, got {other:?}"),
-    }
-}
-
-fn parse_bzl_str(tokens: &[BzlTok], pos: &mut usize) -> String {
-    match tokens.get(*pos) {
-        Some(BzlTok::Str(s)) => {
-            *pos += 1;
-            s.clone()
-        }
-        other => panic!("expected string in listing.bzl, got {other:?}"),
-    }
-}
-
-fn expect_bzl_punct(tokens: &[BzlTok], pos: &mut usize, ch: char) {
-    assert_eq!(
-        tokens.get(*pos),
-        Some(&BzlTok::Punct(ch)),
-        "expected '{ch}' in listing.bzl at {pos}"
-    );
-    *pos += 1;
-}
-
-fn parse_pdk_guidelines(
-    text: &str,
-) -> (
-    BTreeMap<String, BTreeSet<String>>,
-    BTreeMap<String, BTreeSet<String>>,
-) {
-    let mut checks: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    let mut matching: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    for line in text.lines() {
-        let parts: Vec<&str> = line.split('|').collect();
-        match parts.as_slice() {
-            ["pdk", pdk] => {
-                checks.entry((*pdk).to_string()).or_default();
-                matching.entry((*pdk).to_string()).or_default();
-            }
-            ["check", pdk, name] => {
-                checks
-                    .entry((*pdk).to_string())
-                    .or_default()
-                    .insert((*name).to_string());
-            }
-            ["matching", pdk, name] => {
-                matching
-                    .entry((*pdk).to_string())
-                    .or_default()
-                    .insert((*name).to_string());
-            }
-            _ => panic!("unexpected line in PDK_GUIDELINES: {line:?}"),
-        }
-    }
-    (checks, matching)
-}
-
-fn parse_bzl_checks(tokens: &[BzlTok]) -> BTreeMap<String, CheckSpec> {
-    let mut pos = find_assignment(tokens, "CHECKS");
-    expect_bzl_punct(tokens, &mut pos, '{');
-    let mut checks = BTreeMap::new();
-    while tokens.get(pos) != Some(&BzlTok::Punct('}')) {
-        let key = parse_bzl_str(tokens, &mut pos);
-        expect_bzl_punct(tokens, &mut pos, ':');
-        assert_eq!(tokens.get(pos), Some(&BzlTok::Ident("struct".to_string())));
-        pos += 1;
-        expect_bzl_punct(tokens, &mut pos, '(');
-        let mut figure = None;
-        let mut layout = None;
-        let mut opt_out = None;
-        let mut spec = None;
-        let mut unfinished = None;
-        let mut opt_out_follows = None;
-        while tokens.get(pos) != Some(&BzlTok::Punct(')')) {
-            let field = match tokens.get(pos) {
-                Some(BzlTok::Ident(s)) => {
-                    pos += 1;
-                    s.as_str()
-                }
-                other => panic!("expected struct field name, got {other:?}"),
-            };
-            expect_bzl_punct(tokens, &mut pos, '=');
-            if field == "opt_out_follows" {
-                let followed = parse_bzl_str(tokens, &mut pos);
-                opt_out_follows = Some((!followed.is_empty()).then_some(followed));
-            } else {
-                let val = parse_bzl_bool(tokens, &mut pos);
-                match field {
-                    "figure" => figure = Some(val),
-                    "layout" => layout = Some(val),
-                    "opt_out" => opt_out = Some(val),
-                    "spec" => spec = Some(val),
-                    "unfinished" => unfinished = Some(val),
-                    "deck" => {}
-                    other => panic!("unexpected field {other} in CHECKS[{key}]"),
-                }
-            }
-            if tokens.get(pos) == Some(&BzlTok::Punct(',')) {
-                pos += 1;
-            }
-        }
-        expect_bzl_punct(tokens, &mut pos, ')');
-        checks.insert(
-            key,
-            CheckSpec {
-                figure: figure.expect("figure set"),
-                layout: layout.expect("layout set"),
-                opt_out: opt_out.expect("opt_out set"),
-                spec: spec.expect("spec set"),
-                unfinished: unfinished.expect("unfinished set"),
-                opt_out_follows: opt_out_follows.expect("opt_out_follows set"),
-            },
-        );
-        if tokens.get(pos) == Some(&BzlTok::Punct(',')) {
-            pos += 1;
-        }
-    }
-    checks
 }
 
 fn listing_metadata() -> &'static ListingMetadata {
     static META: OnceLock<ListingMetadata> = OnceLock::new();
     META.get_or_init(|| {
-        let src = read_runfile("LISTING_BZL");
-        let tokens = tokenize_bzl(&src);
-        let (guideline_checks, guideline_matching_rules) =
-            parse_pdk_guidelines(&read_runfile("PDK_GUIDELINES"));
+        let mut pdk_checks = BTreeMap::new();
+        let mut list_paths = BTreeMap::new();
+        for (pdk, env_key) in [("gf180mcuD", "GF180MCUD_LIST"), ("sky130A", "SKY130A_LIST")] {
+            let path = runfile_path(env_key);
+            let bytes = fs::read(&path)
+                .unwrap_or_else(|err| panic!("failed to read {}: {err}", path.display()));
+            let list = PdkList::decode_from_slice(&bytes)
+                .unwrap_or_else(|err| panic!("failed to decode {}: {err}", path.display()));
+            assert_eq!(list.name, pdk, "PdkList.name mismatch for {env_key}");
+            let checks = PdkChecks::from_pdk_list(&list)
+                .unwrap_or_else(|err| panic!("invalid PdkList for {pdk}: {err}"));
+            pdk_checks.insert(pdk.to_string(), checks);
+            list_paths.insert(pdk.to_string(), path);
+        }
         ListingMetadata {
-            checks: parse_bzl_checks(&tokens),
-            guideline_checks,
-            guideline_matching_rules,
+            pdk_checks,
+            list_paths,
         }
     })
 }
@@ -285,7 +79,7 @@ struct TestOpts<'a> {
     target: &'a str,
     processes: &'a [&'a str],
     readers: Option<BTreeMap<String, TargetSpec>>,
-    checks: Option<BTreeMap<String, CheckSpec>>,
+    pdk_checks: Option<BTreeMap<String, PdkChecks>>,
     known_pdks: Option<BTreeSet<String>>,
     layout: bool,
     spec: bool,
@@ -300,7 +94,7 @@ impl Default for TestOpts<'_> {
             target: "t",
             processes: KNOWN_PDKS,
             readers: None,
-            checks: None,
+            pdk_checks: None,
             known_pdks: Some(known_pdks_set()),
             layout: true,
             spec: true,
@@ -320,13 +114,12 @@ fn problems_with(text: &str, opts: TestOpts<'_>) -> Vec<String> {
                 processes: opts.processes.iter().map(|s| (*s).to_string()).collect(),
                 layout: opts.layout,
                 spec: opts.spec,
-                guideline_checks: None,
-                guideline_matching_rules: None,
+                pdk_checks: None,
                 pdk_estimates: None,
             },
         )])
     });
-    let checks = opts.checks.as_ref().unwrap_or(&meta.checks);
+    let pdk_checks = opts.pdk_checks.as_ref().unwrap_or(&meta.pdk_checks);
     let unfinished: BTreeSet<String> = opts
         .unfinished_pdks
         .iter()
@@ -336,9 +129,7 @@ fn problems_with(text: &str, opts: TestOpts<'_>) -> Vec<String> {
         source: SOURCE,
         target: opts.target,
         readers: &readers,
-        checks,
-        guideline_checks: &meta.guideline_checks,
-        guideline_matching_rules: &meta.guideline_matching_rules,
+        pdk_checks,
         known_pdks: opts.known_pdks.as_ref(),
         unfinished_pdks: &unfinished,
         item_checks: opts.item_checks.as_ref(),
@@ -373,8 +164,7 @@ fn ab_readers_custom(
                 processes: a_procs.iter().map(|s| (*s).to_string()).collect(),
                 layout: a_layout,
                 spec: a_spec,
-                guideline_checks: None,
-                guideline_matching_rules: None,
+                pdk_checks: None,
                 pdk_estimates: None,
             },
         ),
@@ -384,8 +174,7 @@ fn ab_readers_custom(
                 processes: b_procs.iter().map(|s| (*s).to_string()).collect(),
                 layout: b_layout,
                 spec: b_spec,
-                guideline_checks: None,
-                guideline_matching_rules: None,
+                pdk_checks: None,
                 pdk_estimates: None,
             },
         ),
@@ -493,11 +282,16 @@ impl Drop for TempDir {
 // =========================================================================
 
 #[test]
-fn item_checks_matches_listing_bzl_exactly() {
+fn item_checks_matches_pdk_lists_and_invariants_exactly() {
     let meta = listing_metadata();
     let rust_keys: BTreeSet<&str> = ITEM_CHECKS.iter().map(|&(k, _)| k).collect();
-    let bzl_keys: BTreeSet<&str> = meta.checks.keys().map(String::as_str).collect();
-    assert_eq!(rust_keys, bzl_keys);
+    let mut list_keys: BTreeSet<&str> = INVARIANT_CHECKS.iter().map(|&(k, ..)| k).collect();
+    for pc in meta.pdk_checks.values() {
+        for (key, _) in pc.implemented_entries() {
+            list_keys.insert(key);
+        }
+    }
+    assert_eq!(rust_keys, list_keys);
     assert_eq!(
         ITEM_CHECKS.len(),
         rust_keys.len(),
@@ -724,7 +518,7 @@ fn unknown_and_opt_out_checks() {
             None,
             WHY,
         )),
-        &["'aging' is no check"],
+        &["on sky130A lists aging, which is unimplemented"],
     );
 }
 
@@ -1169,30 +963,46 @@ fn figure_at_most_and_custom_rules() {
     }
 
     let custom_checks = || {
-        BTreeMap::from([
-            (
-                "circuit".to_string(),
-                CheckSpec {
-                    figure: false,
-                    layout: false,
-                    opt_out: true,
-                    spec: false,
-                    unfinished: false,
-                    opt_out_follows: None,
-                },
-            ),
-            (
-                "rules".to_string(),
-                CheckSpec {
-                    figure: false,
-                    layout: true,
-                    opt_out: false,
-                    spec: false,
-                    unfinished: false,
-                    opt_out_follows: None,
-                },
-            ),
-        ])
+        let pc = PdkChecks {
+            entries: BTreeMap::from([
+                (
+                    "circuit".to_string(),
+                    PdkCheckEntry::Implemented {
+                        spec: CheckSpec {
+                            figure: false,
+                            layout: false,
+                            opt_out: true,
+                            spec: false,
+                            unfinished: false,
+                            opt_out_follows: None,
+                        },
+                        basis: CheckBasisSpec::Rule,
+                        item_basis: BTreeMap::new(),
+                    },
+                ),
+                (
+                    "rules".to_string(),
+                    PdkCheckEntry::Implemented {
+                        spec: CheckSpec {
+                            figure: false,
+                            layout: true,
+                            opt_out: false,
+                            spec: false,
+                            unfinished: false,
+                            opt_out_follows: None,
+                        },
+                        basis: CheckBasisSpec::Rule,
+                        item_basis: BTreeMap::new(),
+                    },
+                ),
+            ]),
+            pool_opt_outs: BTreeSet::new(),
+            guideline_matching_rules: BTreeSet::new(),
+        };
+        KNOWN_PDKS
+            .iter()
+            .map(|p| ((*p).to_string(), pc.clone()))
+            .collect::<BTreeMap<_, _>>()
     };
     fn accept_all(_: &str) -> Option<String> {
         None
@@ -1222,7 +1032,7 @@ fn figure_at_most_and_custom_rules() {
                 WHY,
             ),
             TestOpts {
-                checks: Some(custom_checks()),
+                pdk_checks: Some(custom_checks()),
                 item_checks: Some(custom_validators()),
                 ..Default::default()
             },
@@ -1240,7 +1050,7 @@ fn figure_at_most_and_custom_rules() {
                 WHY,
             ),
             TestOpts {
-                checks: Some(custom_checks()),
+                pdk_checks: Some(custom_checks()),
                 item_checks: Some(custom_validators()),
                 ..Default::default()
             },
@@ -1251,7 +1061,7 @@ fn figure_at_most_and_custom_rules() {
         &problems_with(
             &entry_text("known_violation", "rules", "gf180mcuD", "M1/M2", None, WHY),
             TestOpts {
-                checks: Some(custom_checks()),
+                pdk_checks: Some(custom_checks()),
                 item_checks: Some(custom_validators()),
                 ..Default::default()
             },
@@ -1262,7 +1072,7 @@ fn figure_at_most_and_custom_rules() {
         &problems_with(
             "target: \"t\"\nunchecked { check: \"rules\" why: \"w\" }\n",
             TestOpts {
-                checks: Some(custom_checks()),
+                pdk_checks: Some(custom_checks()),
                 item_checks: Some(custom_validators()),
                 ..Default::default()
             },
@@ -1280,7 +1090,7 @@ fn figure_at_most_and_custom_rules() {
                 WHY,
             ),
             TestOpts {
-                checks: Some(custom_checks()),
+                pdk_checks: Some(custom_checks()),
                 item_checks: Some(custom_validators()),
                 estimates: None,
                 layout: false,
@@ -1293,7 +1103,7 @@ fn figure_at_most_and_custom_rules() {
         problems_with(
             "target: \"t\"\nunchecked { check: \"circuit\" why: \"w\" }\n",
             TestOpts {
-                checks: Some(custom_checks()),
+                pdk_checks: Some(custom_checks()),
                 item_checks: Some(custom_validators()),
                 estimates: None,
                 layout: false,
@@ -1336,17 +1146,30 @@ fn net_and_layer_forms_and_pipe_allowed() {
 
 #[test]
 fn whitespace_parity_with_listing_bzl_and_multiline_drc_item() {
-    let cases: &[(&str, &str, Option<&str>, &[&str])] = &[
-        ("electromigration", r"vdd: m\t3", Some("1.3"), &[]),
-        ("high_voltage_wells", r"v\tdd", None, &[]),
-        ("device_sizes", r"M1\tA", None, &["gf180mcuD"]),
-        ("matching", r"M1\tA/M2: dummies", None, &[]),
-        ("postlayout", r"delay\t1: energy", None, &["gf180mcuD"]),
+    type ParityCase<'a> = (&'a str, &'a str, &'a str, Option<&'a str>, &'a [&'a str]);
+    let cases: &[ParityCase<'_>] = &[
+        (
+            "electromigration",
+            "gf180mcuD",
+            r"vdd: m\t3",
+            Some("1.3"),
+            &[],
+        ),
+        ("high_voltage_wells", "sky130A", r"v\tdd", None, &[]),
+        ("device_sizes", "gf180mcuD", r"M1\tA", None, &["gf180mcuD"]),
+        ("matching", "gf180mcuD", r"M1\tA/M2: dummies", None, &[]),
+        (
+            "postlayout",
+            "gf180mcuD",
+            r"delay\t1: energy",
+            None,
+            &["gf180mcuD"],
+        ),
     ];
-    for &(check, item, at_most, unfinished) in cases {
+    for &(check, pdk, item, at_most, unfinished) in cases {
         assert_eq!(
             problems_with(
-                &entry_text("known_violation", check, "gf180mcuD", item, at_most, WHY),
+                &entry_text("known_violation", check, pdk, item, at_most, WHY),
                 TestOpts {
                     unfinished_pdks: unfinished,
                     ..Default::default()
@@ -1366,9 +1189,7 @@ fn whitespace_parity_with_listing_bzl_and_multiline_drc_item() {
         source: SOURCE,
         target: "t",
         readers: &readers,
-        checks: &meta.checks,
-        guideline_checks: &meta.guideline_checks,
-        guideline_matching_rules: &meta.guideline_matching_rules,
+        pdk_checks: &meta.pdk_checks,
         known_pdks: Some(&known),
         unfinished_pdks: &unfinished,
         item_checks: None,
@@ -1711,39 +1532,42 @@ fn diode_bias_undeclinable() {
             ],
         );
     }
-    assert!(!is_guideline_item(
-        "gf180mcuD",
-        "diode_bias",
-        "D1",
-        &meta.guideline_checks,
-        &meta.guideline_matching_rules
-    ));
-    assert!(!is_guideline_item(
-        "sky130A",
-        "diode_bias",
-        "D1",
-        &meta.guideline_checks,
-        &meta.guideline_matching_rules
-    ));
+    assert!(!meta.pdk_checks["gf180mcuD"].is_guideline_item("diode_bias", "D1"));
+    assert!(!meta.pdk_checks["sky130A"].is_guideline_item("diode_bias", "D1"));
     assert_follows("diode_bias");
 }
 
 #[test]
 fn the_pool_checks_follow_the_electromigration_opt_out() {
-    // Each check that reads the electromigration check's pool follows its
-    // opt-out, and no other check does.
+    // Each implemented check that reads the electromigration check's pool
+    // follows its opt-out, and no other check does.
     let meta = listing_metadata();
-    let followers: BTreeSet<&str> = meta
-        .checks
-        .iter()
-        .filter_map(|(name, spec)| {
-            let followed = spec.opt_out_follows.as_deref()?;
-            assert_eq!(followed, "electromigration", "{name} follows {followed}");
-            Some(name.as_str())
-        })
-        .collect();
+    let followers_of = |pdk: &str| -> BTreeSet<&str> {
+        meta.pdk_checks[pdk]
+            .implemented_entries()
+            .filter_map(|(name, spec)| {
+                let followed = spec.opt_out_follows.as_deref()?;
+                assert_eq!(
+                    followed, "electromigration",
+                    "{pdk}: {name} follows {followed}"
+                );
+                Some(name)
+            })
+            .collect()
+    };
     assert_eq!(
-        followers,
+        followers_of("gf180mcuD"),
+        BTreeSet::from([
+            "diode_bias",
+            "hot_carriers",
+            "narrow_poly",
+            "poly_currents",
+            "resistor_currents",
+            "voltages",
+        ])
+    );
+    assert_eq!(
+        followers_of("sky130A"),
         BTreeSet::from([
             "diode_bias",
             "high_voltage_wells",
@@ -1755,11 +1579,13 @@ fn the_pool_checks_follow_the_electromigration_opt_out() {
             "voltages",
         ])
     );
-    assert!(cli::check_opt_out_follows(&meta.checks).is_ok());
+    for pc in meta.pdk_checks.values() {
+        assert!(pc.validate_opt_out_follows().is_ok());
+    }
 
     // Each follower's file gets the electromigration entry's reason, on
-    // every process; the drops keep their own, and a check without an
-    // opt-out none.
+    // every process where it is implemented; the drops keep their own, and a
+    // check without an opt-out none.
     let readers = BTreeMap::from([("t".to_string(), TargetSpec::new(KNOWN_PDKS))]);
     let known = known_pdks_set();
     let empty_unfinished = BTreeSet::new();
@@ -1767,9 +1593,7 @@ fn the_pool_checks_follow_the_electromigration_opt_out() {
         source: SOURCE,
         target: "t",
         readers: &readers,
-        checks: &meta.checks,
-        guideline_checks: &meta.guideline_checks,
-        guideline_matching_rules: &meta.guideline_matching_rules,
+        pdk_checks: &meta.pdk_checks,
         known_pdks: Some(&known),
         unfinished_pdks: &empty_unfinished,
         item_checks: None,
@@ -1791,6 +1615,7 @@ fn the_pool_checks_follow_the_electromigration_opt_out() {
             .clone()
     };
     for pdk in KNOWN_PDKS {
+        let followers = followers_of(pdk);
         for check in followers.iter().copied().chain(["electromigration"]) {
             assert_eq!(why(&opted, pdk, check).as_deref(), Some("no DC state"));
             assert_eq!(why(&plain, pdk, check), None);
@@ -1810,50 +1635,61 @@ fn the_pool_checks_follow_the_electromigration_opt_out() {
         ],
     );
 
-    // What the extraction refuses of `CHECKS` (cli.rs's `parse_checks`).
-    let spec = |opt_out: bool, follows: Option<&str>| CheckSpec {
-        figure: false,
-        layout: true,
-        opt_out,
-        spec: false,
-        unfinished: false,
-        opt_out_follows: follows.map(str::to_string),
+    // What `PdkChecks::validate_opt_out_follows` refuses of a PDK's list.
+    let impl_entry = |opt_out: bool, follows: Option<&str>| PdkCheckEntry::Implemented {
+        spec: CheckSpec {
+            figure: false,
+            layout: true,
+            opt_out,
+            spec: false,
+            unfinished: false,
+            opt_out_follows: follows.map(str::to_string),
+        },
+        basis: CheckBasisSpec::Rule,
+        item_basis: BTreeMap::new(),
     };
     for (checks, problem) in [
         (
-            vec![("a", spec(true, Some("b")))],
-            "--check=a follows b's opt-out, which no --check names",
-        ),
-        (
-            vec![("a", spec(false, Some("b"))), ("b", spec(true, None))],
-            "--check=a follows b's opt-out, but has no opt_out",
+            vec![("a", impl_entry(true, Some("b")))],
+            "check a follows b's opt-out, which no check or pool names",
         ),
         (
             vec![
-                ("a", spec(true, Some("b"))),
-                ("b", spec(true, Some("c"))),
-                ("c", spec(true, None)),
+                ("a", impl_entry(false, Some("b"))),
+                ("b", impl_entry(true, None)),
             ],
-            "--check=a follows b's opt-out, which isn't an opt-out of its own",
+            "check a follows b's opt-out, but has no opt_out",
         ),
         (
-            vec![("a", spec(true, Some("b"))), ("b", spec(false, None))],
-            "--check=a follows b's opt-out, which isn't an opt-out of its own",
+            vec![
+                ("a", impl_entry(true, Some("b"))),
+                ("b", impl_entry(true, Some("c"))),
+                ("c", impl_entry(true, None)),
+            ],
+            "check a follows b's opt-out, which isn't an opt-out of its own",
+        ),
+        (
+            vec![
+                ("a", impl_entry(true, Some("b"))),
+                ("b", impl_entry(false, None)),
+            ],
+            "check a follows b's opt-out, which isn't an opt-out of its own",
         ),
     ] {
-        let checks: BTreeMap<String, CheckSpec> = checks
-            .into_iter()
-            .map(|(name, spec)| (name.to_string(), spec))
-            .collect();
-        assert_eq!(
-            cli::check_opt_out_follows(&checks),
-            Err(problem.to_string())
-        );
+        let pc = PdkChecks {
+            entries: checks
+                .into_iter()
+                .map(|(name, entry)| (name.to_string(), entry))
+                .collect(),
+            pool_opt_outs: BTreeSet::new(),
+            guideline_matching_rules: BTreeSet::new(),
+        };
+        assert_eq!(pc.validate_opt_out_follows(), Err(problem.to_string()));
     }
 }
 
 /// `text` extracted for `target`, one of `a` and `b` (`ab_readers`), with
-/// `CHECKS` as listing.bzl states it.
+/// the real PDKs' lists.
 fn extract_ab(text: &str, target: &str) -> Result<Extracted, crate::ExceptionsError> {
     let meta = listing_metadata();
     let readers = ab_readers();
@@ -1865,9 +1701,7 @@ fn extract_ab(text: &str, target: &str) -> Result<Extracted, crate::ExceptionsEr
             source: SOURCE,
             target,
             readers: &readers,
-            checks: &meta.checks,
-            guideline_checks: &meta.guideline_checks,
-            guideline_matching_rules: &meta.guideline_matching_rules,
+            pdk_checks: &meta.pdk_checks,
             known_pdks: Some(&known),
             unfinished_pdks: &empty_unfinished,
             item_checks: None,
@@ -1938,51 +1772,117 @@ fn a_followed_opt_out_scoped_to_one_target_leaves_its_siblings() {
 }
 
 #[test]
-fn cli_refuses_malformed_opt_out_follows() {
-    // `CHECKS` as listing.bzl states it, but with a follower whose followed
-    // check no --check names, through the command line, as an action runs it:
-    // an argument error, exit code 2, naming the check.
+fn cli_refuses_malformed_opt_out_follows_and_list_flags() {
+    // A PDK list whose follower names a missing opt-out fails with exit code 2.
     let tmp = TempDir::new("cli_follows");
     let root = tmp.path();
     let src = root.join("t_exceptions.txtpb");
     fs::write(&src, "target: \"t\"\n").unwrap();
-    let mut args = vec![
+
+    let meta = listing_metadata();
+    let mut bad_list =
+        PdkList::decode_from_slice(&fs::read(&meta.list_paths["gf180mcuD"]).unwrap()).unwrap();
+    let voltages = bad_list
+        .checks
+        .iter_mut()
+        .find(|c| c.key == "voltages")
+        .expect("voltages entry in gf180mcuD list");
+    voltages.opt_out_follows = "nowhere".to_string();
+    let bad_list_path = root.join("bad_follows.binpb");
+    fs::write(&bad_list_path, bad_list.encode_to_vec()).unwrap();
+
+    let args = vec![
         format!("--file={}", src.display()),
         "--target=t".to_string(),
         "--reader=t|gf180mcuD|1|1".to_string(),
+        "--known-pdk=gf180mcuD".to_string(),
+        format!("--list=t|gf180mcuD|{}", bad_list_path.display()),
     ];
-    let metadata = cli_metadata_args();
-    assert!(
-        metadata
-            .iter()
-            .any(|arg| arg.starts_with("--check=voltages|"))
-    );
-    args.extend(metadata.into_iter().map(|arg| {
-        if arg.starts_with("--check=voltages|") {
-            arg.replace("|electromigration", "|nowhere")
-        } else {
-            arg
-        }
-    }));
     let mut stderr = Vec::new();
     assert_eq!(cli::run(&args, &mut stderr), 2);
     let printed = String::from_utf8_lossy(&stderr);
     assert!(
-        printed.contains("--check=voltages follows nowhere's opt-out, which no --check names"),
+        printed.contains("check voltages follows nowhere's opt-out, which no check or pool names"),
         "stderr={printed}"
     );
 
-    // A --check of the six parts before the follow was stated.
-    let mut args = vec![
-        format!("--file={}", src.display()),
-        "--target=t".to_string(),
-        "--reader=t|gf180mcuD|1|1".to_string(),
-        "--check=drc|0|1|0|0|1".to_string(),
-    ];
-    args.push("--known-pdk=gf180mcuD".to_string());
-    let mut stderr = Vec::new();
-    assert_eq!(cli::run(&args, &mut stderr), 2);
-    assert!(String::from_utf8_lossy(&stderr).contains("|<unfinished>|<opt_out_follows>"));
+    // Malformed --list syntax, missing --list, duplicate --list, wrong reader/pdk,
+    // and mismatched PdkList.name all exit 2.
+    let wrong_name_list = PdkList {
+        name: "other_pdk".to_string(),
+        ..Default::default()
+    };
+    let wrong_name_path = root.join("wrong_name.binpb");
+    fs::write(&wrong_name_path, wrong_name_list.encode_to_vec()).unwrap();
+
+    let gf_list = meta.list_paths["gf180mcuD"].display().to_string();
+    for (extra, expected) in [
+        (
+            vec!["--list=gf180mcuD|x.binpb".to_string()],
+            "<reader>|<pdk>|<path>",
+        ),
+        (vec![], "missing --list for ('t', 'gf180mcuD')"),
+        (
+            vec![
+                format!("--list=t|gf180mcuD|{gf_list}"),
+                format!("--list=t|gf180mcuD|{gf_list}"),
+            ],
+            "--list names ('t', 'gf180mcuD') more than once",
+        ),
+        (
+            vec![
+                format!("--list=t|gf180mcuD|{gf_list}"),
+                format!("--list=ghost|gf180mcuD|{gf_list}"),
+            ],
+            "reader 'ghost' is not among --reader targets",
+        ),
+        (
+            vec![
+                format!("--list=t|gf180mcuD|{gf_list}"),
+                format!("--list=t|sky130A|{gf_list}"),
+            ],
+            "PDK 'sky130A' is not among 't''s processes",
+        ),
+        (
+            vec![format!("--list=t|gf180mcuD|{}", wrong_name_path.display())],
+            "PdkList names 'other_pdk', not 'gf180mcuD'",
+        ),
+    ] {
+        let mut args = vec![
+            format!("--file={}", src.display()),
+            "--target=t".to_string(),
+            "--reader=t|gf180mcuD|1|1".to_string(),
+            "--known-pdk=gf180mcuD".to_string(),
+        ];
+        args.extend(extra);
+        let mut stderr = Vec::new();
+        assert_eq!(cli::run(&args, &mut stderr), 2);
+        let printed = String::from_utf8_lossy(&stderr);
+        assert!(
+            printed.contains(expected),
+            "expected {expected:?} in stderr={printed:?}"
+        );
+    }
+
+    // Unreadable or corrupt --list file exits 1.
+    let corrupt_path = root.join("corrupt.binpb");
+    fs::write(&corrupt_path, b"\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff").unwrap();
+    for bad_path in [root.join("missing.binpb"), corrupt_path] {
+        let args = vec![
+            format!("--file={}", src.display()),
+            "--target=t".to_string(),
+            "--reader=t|gf180mcuD|1|1".to_string(),
+            "--known-pdk=gf180mcuD".to_string(),
+            format!("--list=t|gf180mcuD|{}", bad_path.display()),
+        ];
+        let mut stderr = Vec::new();
+        assert_eq!(cli::run(&args, &mut stderr), 1);
+        assert!(
+            String::from_utf8_lossy(&stderr).contains(&bad_path.display().to_string()),
+            "stderr={}",
+            String::from_utf8_lossy(&stderr)
+        );
+    }
 }
 
 #[test]
@@ -2687,9 +2587,7 @@ known_violation {
             source: SOURCE,
             target: "a",
             readers: &readers,
-            checks: &meta.checks,
-            guideline_checks: &meta.guideline_checks,
-            guideline_matching_rules: &meta.guideline_matching_rules,
+            pdk_checks: &meta.pdk_checks,
             known_pdks: Some(&known),
             unfinished_pdks: &empty_unfinished,
             item_checks: None,
@@ -2703,9 +2601,7 @@ known_violation {
             source: SOURCE,
             target: "b",
             readers: &readers,
-            checks: &meta.checks,
-            guideline_checks: &meta.guideline_checks,
-            guideline_matching_rules: &meta.guideline_matching_rules,
+            pdk_checks: &meta.pdk_checks,
             known_pdks: Some(&known),
             unfinished_pdks: &empty_unfinished,
             item_checks: None,
@@ -2905,9 +2801,7 @@ guideline_decline {
             source: SOURCE,
             target: "missing",
             readers: &readers,
-            checks: &meta.checks,
-            guideline_checks: &meta.guideline_checks,
-            guideline_matching_rules: &meta.guideline_matching_rules,
+            pdk_checks: &meta.pdk_checks,
             known_pdks: Some(&known),
             unfinished_pdks: &empty_unfinished,
             item_checks: None,
@@ -3361,9 +3255,7 @@ fn validate_message_in_memory() {
             source: SOURCE,
             target: "t",
             readers: &readers,
-            checks: &meta.checks,
-            guideline_checks: &meta.guideline_checks,
-            guideline_matching_rules: &meta.guideline_matching_rules,
+            pdk_checks: &meta.pdk_checks,
             known_pdks: Some(&known),
             unfinished_pdks: &empty_unfinished,
             item_checks: None,
@@ -3389,31 +3281,16 @@ fn fixture_readers() -> BTreeMap<String, TargetSpec> {
     ])
 }
 
-fn cli_metadata_args() -> Vec<String> {
+fn cli_metadata_args_for(readers: &[(&str, &[&str])]) -> Vec<String> {
     let meta = listing_metadata();
     let mut args = Vec::new();
     for pdk in KNOWN_PDKS {
         args.push(format!("--known-pdk={pdk}"));
     }
-    for (name, spec) in &meta.checks {
-        args.push(format!(
-            "--check={name}|{}|{}|{}|{}|{}|{}",
-            spec.figure,
-            spec.layout,
-            spec.opt_out,
-            spec.spec,
-            spec.unfinished,
-            spec.opt_out_follows.as_deref().unwrap_or_default()
-        ));
-    }
-    for (pdk, names) in &meta.guideline_checks {
-        for name in names {
-            args.push(format!("--guideline-check={pdk}|{name}"));
-        }
-    }
-    for (pdk, rules) in &meta.guideline_matching_rules {
-        for rule in rules {
-            args.push(format!("--guideline-matching-rule={pdk}|{rule}"));
+    for (reader, pdks) in readers {
+        for pdk in *pdks {
+            let path = &meta.list_paths[*pdk];
+            args.push(format!("--list={reader}|{pdk}|{}", path.display()));
         }
     }
     args
@@ -3434,9 +3311,7 @@ fn fixture_validates_and_extracts_for_both_targets() {
             source: src,
             target: "sample_block",
             readers: &readers,
-            checks: &meta.checks,
-            guideline_checks: &meta.guideline_checks,
-            guideline_matching_rules: &meta.guideline_matching_rules,
+            pdk_checks: &meta.pdk_checks,
             known_pdks: Some(&known),
             unfinished_pdks: &empty_unfinished,
             item_checks: None,
@@ -3451,9 +3326,7 @@ fn fixture_validates_and_extracts_for_both_targets() {
             source: src,
             target: "sample_block_alt",
             readers: &readers,
-            checks: &meta.checks,
-            guideline_checks: &meta.guideline_checks,
-            guideline_matching_rules: &meta.guideline_matching_rules,
+            pdk_checks: &meta.pdk_checks,
             known_pdks: Some(&known),
             unfinished_pdks: &empty_unfinished,
             item_checks: None,
@@ -3580,9 +3453,7 @@ fn editing_one_why_only_changes_that_checks_extracted_bytes() {
         source: "ledare/exceptions/exceptions_test_fixture.txtpb",
         target: "sample_block",
         readers: &readers,
-        checks: &meta.checks,
-        guideline_checks: &meta.guideline_checks,
-        guideline_matching_rules: &meta.guideline_matching_rules,
+        pdk_checks: &meta.pdk_checks,
         known_pdks: Some(&known),
         unfinished_pdks: &empty_unfinished,
         item_checks: None,
@@ -3626,7 +3497,10 @@ fn cli_end_to_end_with_argfile_empty_outputs_and_error_exits() {
         "--reader=sample_block|gf180mcuD,sky130A|1|1".to_string(),
         "--reader=sample_block_alt|gf180mcuD,sky130A|1|1".to_string(),
     ];
-    arg_lines.extend(cli_metadata_args());
+    arg_lines.extend(cli_metadata_args_for(&[
+        ("sample_block", KNOWN_PDKS),
+        ("sample_block_alt", KNOWN_PDKS),
+    ]));
     arg_lines.extend([
         format!("--out-check=gf180mcuD|redundant_cuts|{}", out_rc.display()),
         format!("--out-check=sky130A|drops|{}", out_drops.display()),
@@ -3697,7 +3571,7 @@ fn cli_end_to_end_with_argfile_empty_outputs_and_error_exits() {
         "--target=sample_block".to_string(),
         "--reader=sample_block|gf180mcuD|1|1".to_string(),
     ];
-    bad_args.extend(cli_metadata_args());
+    bad_args.extend(cli_metadata_args_for(&[("sample_block", &["gf180mcuD"])]));
     bad_args.push(format!("--out-check=gf180mcuD|drc|{}", bad_out.display()));
     let mut bad_stderr = Vec::new();
     let bad_code = cli::run(&bad_args, &mut bad_stderr);
@@ -3748,7 +3622,7 @@ fn cli_reader_and_io_error_handling() {
         "--target=t".to_string(),
         "--reader=t|gf180mcuD|1|1".to_string(),
     ];
-    args.extend(cli_metadata_args());
+    args.extend(cli_metadata_args_for(&[("t", &["gf180mcuD"])]));
     let mut stderr = Vec::new();
     assert_eq!(cli::run(&args, &mut stderr), 1);
     assert!(String::from_utf8_lossy(&stderr).contains(&bad_utf8.display().to_string()));
@@ -3762,7 +3636,7 @@ fn cli_reader_and_io_error_handling() {
         "--target=t".to_string(),
         "--reader=t|gf180mcuD|1|1".to_string(),
     ];
-    args.extend(cli_metadata_args());
+    args.extend(cli_metadata_args_for(&[("t", &["gf180mcuD"])]));
     args.push(format!(
         "--out-check=gf180mcuD|drc|{}",
         unwritable.display()
@@ -3786,7 +3660,7 @@ fn cli_reader_and_io_error_handling() {
             "--target=t".to_string(),
         ];
         args.extend(bad_readers.iter().map(|s| (*s).to_string()));
-        args.extend(cli_metadata_args());
+        args.extend(cli_metadata_args_for(&[("t", &["gf180mcuD"])]));
         let mut stderr = Vec::new();
         let code = cli::run(&args, &mut stderr);
         assert_eq!(
@@ -3802,7 +3676,7 @@ fn cli_reader_and_io_error_handling() {
         "--target=t".to_string(),
         "--reader=t|gf180mcuD|1|1".to_string(),
     ];
-    bad_out_check.extend(cli_metadata_args());
+    bad_out_check.extend(cli_metadata_args_for(&[("t", &["gf180mcuD"])]));
     bad_out_check.push(format!(
         "--out-check=sky130A|drc|{}",
         root.join("x.binpb").display()
@@ -3815,7 +3689,7 @@ fn cli_reader_and_io_error_handling() {
         "--target=t".to_string(),
         "--reader=t|gf180mcuD|1|1".to_string(),
     ];
-    bad_out_guide.extend(cli_metadata_args());
+    bad_out_guide.extend(cli_metadata_args_for(&[("t", &["gf180mcuD"])]));
     bad_out_guide.push(format!(
         "--out-guidelines=sky130A|{}",
         root.join("g.binpb").display()
@@ -3884,7 +3758,7 @@ fn cli_out_opt_out_isolation() {
             "--target=t".to_string(),
             "--reader=t|gf180mcuD|1|1".to_string(),
         ];
-        args.extend(cli_metadata_args());
+        args.extend(cli_metadata_args_for(&[("t", &["gf180mcuD"])]));
         args.push(format!("--out-opt-out=electromigration|{}", out.display()));
         let mut stderr = Vec::new();
         let code = cli::run(&args, &mut stderr);
@@ -3925,7 +3799,7 @@ fn cli_out_opt_out_isolation() {
         "--target=t".to_string(),
         "--reader=t|gf180mcuD|1|1".to_string(),
     ];
-    bad_args.extend(cli_metadata_args());
+    bad_args.extend(cli_metadata_args_for(&[("t", &["gf180mcuD"])]));
     bad_args.push(format!("--out-opt-out=drc|{}", out.display()));
     let mut stderr = Vec::new();
     let bad = cli::run(&bad_args, &mut stderr);
@@ -3996,7 +3870,7 @@ fn cli_argfile_unicode_breaks_flag_value_guard_and_non_utf8_argv() {
             "--target=t".to_string(),
             "--reader=t|gf180mcuD|1|1".to_string(),
         ];
-        lines.extend(cli_metadata_args());
+        lines.extend(cli_metadata_args_for(&[("t", &["gf180mcuD"])]));
         lines.push("--known-pdk=gf180mcuD".to_string());
         lines.push(format!(
             "--out-opt-out=drc|{}",
@@ -4047,7 +3921,7 @@ fn cli_argfile_unicode_breaks_flag_value_guard_and_non_utf8_argv() {
         "--target=t".to_string(),
         "--reader=t|gf180mcuD|1|1".to_string(),
     ];
-    neg_args.extend(cli_metadata_args());
+    neg_args.extend(cli_metadata_args_for(&[("t", &["gf180mcuD"])]));
     let mut stderr = Vec::new();
     let neg_code = cli::run(&neg_args, &mut stderr);
     assert_eq!(
@@ -4148,6 +4022,8 @@ fn cli_argfile_unicode_breaks_flag_value_guard_and_non_utf8_argv() {
 
             let raw_src = root.join(OsStr::from_bytes(b"source\xff.txtpb"));
             fs::write(&raw_src, "target: \"t\"\n").unwrap();
+            let raw_list = root.join(OsStr::from_bytes(b"list\xff.binpb"));
+            fs::copy(&listing_metadata().list_paths["gf180mcuD"], &raw_list).unwrap();
             let raw_out_check = root.join(OsStr::from_bytes(b"drc\xff.binpb"));
             let raw_out_guide = root.join(OsStr::from_bytes(b"guide\xff.binpb"));
             let raw_out_opt = root.join(OsStr::from_bytes(b"opt\xff.binpb"));
@@ -4156,8 +4032,9 @@ fn cli_argfile_unicode_breaks_flag_value_guard_and_non_utf8_argv() {
                 os_with_prefix(b"--file=", raw_src.as_os_str()),
                 OsString::from("--target=t"),
                 OsString::from("--reader=t|gf180mcuD|1|1"),
+                OsString::from("--known-pdk=gf180mcuD"),
+                os_with_prefix(b"--list=t|gf180mcuD|", raw_list.as_os_str()),
             ];
-            args.extend(cli_metadata_args().into_iter().map(OsString::from));
             args.push(os_with_prefix(
                 b"--out-check=gf180mcuD|drc|",
                 raw_out_check.as_os_str(),
@@ -4188,7 +4065,7 @@ fn cli_argfile_unicode_breaks_flag_value_guard_and_non_utf8_argv() {
                 "--target=t".to_string(),
                 "--reader=t|gf180mcuD|1|1".to_string(),
             ];
-            argfile_lines.extend(cli_metadata_args());
+            argfile_lines.extend(cli_metadata_args_for(&[("t", &["gf180mcuD"])]));
             fs::write(&raw_argfile, format!("{}\n", argfile_lines.join("\n"))).unwrap();
             let mut stderr = Vec::new();
             assert_eq!(
@@ -4205,11 +4082,10 @@ fn cli_argfile_unicode_breaks_flag_value_guard_and_non_utf8_argv() {
         // Non-UTF-8 data fields exit 2 with a "not UTF-8" error.
         let bad_data_cases: &[&[u8]] = &[
             b"--target=t\xff",
-            b"--check=drc\xff|0|1|0|0|0|",
+            b"--list=t\xff|gf180mcuD|list.binpb",
+            b"--list=t|gf180\xff|list.binpb",
             b"--known-pdk=gf180\xff",
             b"--unfinished=gf180\xff",
-            b"--guideline-check=gf180\xff|x",
-            b"--guideline-matching-rule=gf180\xff|x",
             b"--reader=t\xff|gf180mcuD|1|1",
             b"--out-check=gf180\xff|drc|out.binpb",
             b"--out-check=gf180mcuD|drc\xff|out.binpb",
@@ -4223,6 +4099,13 @@ fn cli_argfile_unicode_breaks_flag_value_guard_and_non_utf8_argv() {
                 OsString::from("--target=t"),
                 OsString::from("--reader=t|gf180mcuD|1|1"),
             ];
+            if !bad_arg.starts_with(b"--list=") {
+                argv.extend(
+                    cli_metadata_args_for(&[("t", &["gf180mcuD"])])
+                        .into_iter()
+                        .map(OsString::from),
+                );
+            }
             argv.push(OsString::from_vec(bad_arg.to_vec()));
             let mut stderr = Vec::new();
             let code = cli::run_os(&argv, &mut stderr);
@@ -4290,9 +4173,7 @@ transient_figure {{
         source: SOURCE,
         target: "t",
         readers: &readers,
-        checks: &meta.checks,
-        guideline_checks: &meta.guideline_checks,
-        guideline_matching_rules: &meta.guideline_matching_rules,
+        pdk_checks: &meta.pdk_checks,
         known_pdks: Some(&known),
         unfinished_pdks: &unfinished,
         item_checks: None,
@@ -4333,8 +4214,7 @@ transient_figure {{
                     processes: vec!["gf180mcuD".to_string(), "sky130A".to_string()],
                     layout: false,
                     spec: true,
-                    guideline_checks: None,
-                    guideline_matching_rules: None,
+                    pdk_checks: None,
                     pdk_estimates: None,
                 },
             )])),
@@ -4510,9 +4390,7 @@ transient_figure {
         source: SOURCE,
         target: "a",
         readers: &ab,
-        checks: &meta.checks,
-        guideline_checks: &meta.guideline_checks,
-        guideline_matching_rules: &meta.guideline_matching_rules,
+        pdk_checks: &meta.pdk_checks,
         known_pdks: Some(&known),
         unfinished_pdks: &unfinished,
         item_checks: None,
@@ -4559,7 +4437,7 @@ fn editing_transient_figure_only_changes_that_pdks_transient_figures_bytes() {
             "--target=t".to_string(),
             "--reader=t|gf180mcuD,sky130A|1|1".to_string(),
         ];
-        args.extend(cli_metadata_args());
+        args.extend(cli_metadata_args_for(&[("t", KNOWN_PDKS)]));
         for pdk in KNOWN_PDKS {
             args.push(format!(
                 "--out-check={pdk}|voltages|{}",
@@ -4643,7 +4521,7 @@ transient_figure {
         "--target=t".to_string(),
         "--reader=t|gf180mcuD|1|1".to_string(),
     ];
-    bad_args.extend(cli_metadata_args());
+    bad_args.extend(cli_metadata_args_for(&[("t", &["gf180mcuD"])]));
     bad_args.push(format!(
         "--out-transient-figures=sky130A|{}",
         root.join("bad.binpb").display()
@@ -4781,9 +4659,7 @@ fn extract_estimates(
         source: SOURCE,
         target,
         readers,
-        checks: &meta.checks,
-        guideline_checks: &meta.guideline_checks,
-        guideline_matching_rules: &meta.guideline_matching_rules,
+        pdk_checks: &meta.pdk_checks,
         known_pdks: Some(&known),
         unfinished_pdks: &unfinished,
         item_checks: None,
@@ -5273,9 +5149,7 @@ fn estimates_in_memory() {
         source: SOURCE,
         target: "t",
         readers: &readers,
-        checks: &meta.checks,
-        guideline_checks: &meta.guideline_checks,
-        guideline_matching_rules: &meta.guideline_matching_rules,
+        pdk_checks: &meta.pdk_checks,
         known_pdks: Some(&known),
         unfinished_pdks: &unfinished,
         item_checks: None,
@@ -5325,7 +5199,7 @@ fn cli_writes_estimate_files() {
         "--target=t".to_string(),
         "--reader=t|gf180mcuD,sky130A|1|1".to_string(),
     ];
-    args.extend(cli_metadata_args());
+    args.extend(cli_metadata_args_for(&[("t", KNOWN_PDKS)]));
     for (name, spec) in &estimates.estimates {
         args.push(format!(
             "--estimate={name}|{}|{}|{}|{}|{}",
@@ -5410,6 +5284,40 @@ fn cli_writes_estimate_files() {
 fn per_reader_guidelines_and_estimates_validate_each_reader_against_its_own_pdk() {
     let dir = TempDir::new("per_reader_pdk");
     let root = dir.path();
+
+    let make_well_bias = |basis: CheckBasis| CheckEntry {
+        key: "well_bias".to_string(),
+        title: "Well bias".to_string(),
+        basis: buffa::EnumValue::Known(basis),
+        reads_layout: true,
+        kind: Some(CheckKind::Tool(Box::new(CheckTool {
+            label: "//test:signoff".to_string(),
+            shape: buffa::EnumValue::Known(CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+
+    // On shared_pdk: reader `a` has well_bias as a guideline, `dummies` as a
+    // guideline matching rule, and `estimated_mismatch` as an estimate.
+    // Reader `b` has well_bias as a rule, `dummies` as a rule, and no estimates.
+    let list_a = PdkList {
+        name: "shared_pdk".to_string(),
+        checks: vec![make_well_bias(CheckBasis::CHECK_BASIS_GUIDELINE)],
+        estimates: vec!["estimated_mismatch".to_string()],
+        guideline_matching_rules: vec!["dummies".to_string()],
+        ..Default::default()
+    };
+    let list_b = PdkList {
+        name: "shared_pdk".to_string(),
+        checks: vec![make_well_bias(CheckBasis::CHECK_BASIS_RULE)],
+        ..Default::default()
+    };
+    let list_a_path = root.join("list_a.binpb");
+    let list_b_path = root.join("list_b.binpb");
+    fs::write(&list_a_path, list_a.encode_to_vec()).unwrap();
+    fs::write(&list_b_path, list_b.encode_to_vec()).unwrap();
+
     let base_args = |file: &Path| {
         let mut args = vec![
             format!("--file={}", file.display()),
@@ -5417,16 +5325,9 @@ fn per_reader_guidelines_and_estimates_validate_each_reader_against_its_own_pdk(
             "--reader=a|shared_pdk|1|1".to_string(),
             "--reader=b|shared_pdk|1|1".to_string(),
             "--known-pdk=shared_pdk".to_string(),
-            "--check=well_bias|false|true|false|false|false|".to_string(),
-            "--check=matching|false|true|false|false|false|".to_string(),
-            // On shared_pdk: reader `a` has well_bias as a guideline, `dummies` as a
-            // guideline matching rule, and `estimated_mismatch` as an estimate.
-            // Reader `b` has well_bias as a rule, `dummies` as a rule, and no estimates.
-            "--guideline-check=a|shared_pdk|well_bias".to_string(),
-            "--guideline-matching-rule=a|shared_pdk|dummies".to_string(),
+            format!("--list=a|shared_pdk|{}", list_a_path.display()),
+            format!("--list=b|shared_pdk|{}", list_b_path.display()),
             "--estimate-spec=estimated_mismatch|mismatch||%|0".to_string(),
-            "--reader-pdk-estimates=a|shared_pdk|estimated_mismatch".to_string(),
-            "--reader-pdk-estimates=b|shared_pdk|".to_string(),
             "--estimate-reader=spec|estimated_mismatch".to_string(),
         ];
         args.push(format!(
@@ -5569,12 +5470,8 @@ estimate_decline {{
     );
     assert!(!said.contains("a's estimated_mismatch"), "{said}");
 
-    // Mixing 2-part and 3-part guideline flags or --estimate with --estimate-spec exits 2.
+    // Combining --estimate with --estimate-spec or passing an unknown reader exits 2.
     for (extra, expected) in [
-        (
-            "--guideline-check=shared_pdk|well_bias",
-            "may not mix <pdk>|<name> and <reader>|<pdk>|<name>",
-        ),
         (
             "--estimate=estimated_x|shared_pdk|mismatch||%|0",
             "--estimate and --estimate-spec may not be combined",
@@ -5591,4 +5488,279 @@ estimate_decline {{
         let said = String::from_utf8_lossy(&stderr);
         assert!(said.contains(expected), "{said}");
     }
+}
+
+#[test]
+fn unimplemented_and_spec_held_checks_are_refused() {
+    // high_voltage_wells is unimplemented on gf180mcuD, implemented on sky130A.
+    assert_one(
+        &problems(&entry_text(
+            "known_violation",
+            "high_voltage_wells",
+            "gf180mcuD",
+            "vdd",
+            None,
+            WHY,
+        )),
+        &[
+            &format!("{SOURCE}:3:"),
+            "known_violation on gf180mcuD lists high_voltage_wells, which is unimplemented",
+        ],
+    );
+    // top_metal_for_supply_and_ground is spec-held on gf180mcuD.
+    assert_one(
+        &problems(&entry_text(
+            "guideline_decline",
+            "top_metal_for_supply_and_ground",
+            "gf180mcuD",
+            "vdd",
+            None,
+            WHY,
+        )),
+        &[
+            &format!("{SOURCE}:3:"),
+            "guideline_decline on gf180mcuD lists top_metal_for_supply_and_ground, which is held by the block's spec",
+        ],
+    );
+    // unchecked refuses both unimplemented and spec-held entries.
+    let aging_probs = problems("target: \"t\"\nunchecked { check: \"aging\" why: \"w\" }\n");
+    assert_eq!(aging_probs.len(), 2, "{aging_probs:?}");
+    assert!(
+        aging_probs[0].contains("unchecked: aging is unimplemented on gf180mcuD"),
+        "{aging_probs:?}"
+    );
+    assert!(
+        aging_probs[1].contains("unchecked: aging is unimplemented on sky130A"),
+        "{aging_probs:?}"
+    );
+    assert_one(
+        &problems_with(
+            "target: \"t\"\nunchecked { check: \"top_metal_for_supply_and_ground\" why: \"w\" }\n",
+            TestOpts {
+                processes: &["gf180mcuD"],
+                ..Default::default()
+            },
+        ),
+        &[
+            &format!("{SOURCE}:2:"),
+            "unchecked: top_metal_for_supply_and_ground is held by the block's spec on gf180mcuD",
+        ],
+    );
+}
+
+#[test]
+fn pool_opt_out_without_electromigration_check() {
+    // A custom PDK with `voltages` following the `electromigration` pool's
+    // opt_out_key, and NO `electromigration` check entry.
+    let list = PdkList {
+        name: "voltages_only".to_string(),
+        checks: vec![CheckEntry {
+            key: "voltages".to_string(),
+            title: "Voltages".to_string(),
+            basis: buffa::EnumValue::Known(CheckBasis::CHECK_BASIS_RULE),
+            shortfall_uses_figure: true,
+            reads_layout: true,
+            opt_out: true,
+            opt_out_follows: "electromigration".to_string(),
+            kind: Some(CheckKind::Tool(Box::new(CheckTool {
+                label: "//test:voltages".to_string(),
+                shape: buffa::EnumValue::Known(CheckToolShape::CHECK_TOOL_SHAPE_POOL_CHECK),
+                reads_pools: vec![buffa::EnumValue::Known(
+                    PoolKind::POOL_KIND_ELECTROMIGRATION,
+                )],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        pools: vec![PoolEntry {
+            kind: buffa::EnumValue::Known(PoolKind::POOL_KIND_ELECTROMIGRATION),
+            opt_out_key: "electromigration".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let pc = PdkChecks::from_pdk_list(&list).expect("valid voltages_only list");
+    let pdk_checks = BTreeMap::from([("voltages_only".to_string(), pc)]);
+    let readers = BTreeMap::from([("t".to_string(), TargetSpec::new(["voltages_only"]))]);
+    let known = BTreeSet::from(["voltages_only".to_string()]);
+    let empty_unfinished = BTreeSet::new();
+    let ctx = ValidationContext {
+        source: SOURCE,
+        target: "t",
+        readers: &readers,
+        pdk_checks: &pdk_checks,
+        known_pdks: Some(&known),
+        unfinished_pdks: &empty_unfinished,
+        item_checks: None,
+        estimates: None,
+    };
+
+    let opted_text =
+        "target: \"t\"\nunchecked { check: \"electromigration\" why: \"no DC operating point\" }\n";
+    let extracted = parse_and_extract(opted_text, &ctx).expect("pool opt-out validates");
+    assert_eq!(
+        extracted.checks[&("voltages_only".to_string(), "voltages".to_string())]
+            .unchecked_why
+            .as_deref(),
+        Some("no DC operating point")
+    );
+    assert!(
+        !extracted
+            .checks
+            .contains_key(&("voltages_only".to_string(), "electromigration".to_string()))
+    );
+    let em_opt = opt_out_message(&extracted, "electromigration");
+    assert_eq!(em_opt.check, "electromigration");
+    assert_eq!(em_opt.unchecked_why.as_deref(), Some("unchecked"));
+
+    // Listing a shortfall against the pool opt-out key itself is refused.
+    let bad_em = entry_text(
+        "known_violation",
+        "electromigration",
+        "voltages_only",
+        "vdd: m1",
+        Some("1.2"),
+        WHY,
+    );
+    let probs = parse_problems(&bad_em, &ctx).expect("valid target");
+    assert_one(&probs, &["'electromigration' is no check"]);
+
+    // Combining the pool opt-out with a voltages shortfall is refused.
+    let conflict = format!(
+        "{opted_text}known_violation {{\n  check: \"voltages\"\n  pdk: \"voltages_only\"\n  why: \"w\"\n  item {{ name: \"M1: V_GS\" at_most: 1.2 }}\n}}\n"
+    );
+    let probs = parse_problems(&conflict, &ctx).expect("valid target");
+    assert_one(
+        &probs,
+        &[
+            "by electromigration's opt-out, which voltages follows, that voltages has nothing to read for t",
+        ],
+    );
+}
+
+#[test]
+fn per_pdk_unfinished_and_item_basis_from_pdk_list() {
+    let make_list = |name: &str, unfinished: bool| PdkList {
+        name: name.to_string(),
+        checks: vec![CheckEntry {
+            key: "custom_check".to_string(),
+            title: "Custom check".to_string(),
+            basis: buffa::EnumValue::Known(CheckBasis::CHECK_BASIS_RULE),
+            item_basis: BTreeMap::from([(
+                "soft_item".to_string(),
+                buffa::EnumValue::Known(CheckBasis::CHECK_BASIS_GUIDELINE),
+            )]),
+            reads_layout: true,
+            unfinished,
+            kind: Some(CheckKind::Tool(Box::new(CheckTool {
+                label: "//test:custom".to_string(),
+                shape: buffa::EnumValue::Known(CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let pdk_checks = BTreeMap::from([
+        (
+            "pdk_a".to_string(),
+            PdkChecks::from_pdk_list(&make_list("pdk_a", true)).unwrap(),
+        ),
+        (
+            "pdk_b".to_string(),
+            PdkChecks::from_pdk_list(&make_list("pdk_b", false)).unwrap(),
+        ),
+    ]);
+    fn accept_all(_: &str) -> Option<String> {
+        None
+    }
+    let validators = BTreeMap::from([("custom_check".to_string(), accept_all as ItemValidator)]);
+
+    // `custom_check` is unfinished on pdk_a (requires unfinished_pdks) but not on pdk_b.
+    let on_a = entry_text(
+        "known_violation",
+        "custom_check",
+        "pdk_a",
+        "hard_item",
+        None,
+        WHY,
+    );
+    let on_b = entry_text(
+        "known_violation",
+        "custom_check",
+        "pdk_b",
+        "hard_item",
+        None,
+        WHY,
+    );
+    assert_one(
+        &problems_with(
+            &on_a,
+            TestOpts {
+                processes: &["pdk_a", "pdk_b"],
+                pdk_checks: Some(pdk_checks.clone()),
+                known_pdks: Some(BTreeSet::from(["pdk_a".to_string(), "pdk_b".to_string()])),
+                item_checks: Some(validators.clone()),
+                ..Default::default()
+            },
+        ),
+        &["pdk_a", "unfinished"],
+    );
+    assert_eq!(
+        problems_with(
+            &on_b,
+            TestOpts {
+                processes: &["pdk_a", "pdk_b"],
+                pdk_checks: Some(pdk_checks.clone()),
+                known_pdks: Some(BTreeSet::from(["pdk_a".to_string(), "pdk_b".to_string()])),
+                item_checks: Some(validators.clone()),
+                ..Default::default()
+            },
+        ),
+        Vec::<String>::new()
+    );
+
+    // `item_basis` overrides the entry's rule basis to guideline for `soft_item`.
+    let soft_decline = entry_text(
+        "guideline_decline",
+        "custom_check",
+        "pdk_b",
+        "soft_item",
+        None,
+        WHY,
+    );
+    assert_eq!(
+        problems_with(
+            &soft_decline,
+            TestOpts {
+                processes: &["pdk_b"],
+                pdk_checks: Some(pdk_checks.clone()),
+                known_pdks: Some(BTreeSet::from(["pdk_b".to_string()])),
+                item_checks: Some(validators.clone()),
+                ..Default::default()
+            },
+        ),
+        Vec::<String>::new()
+    );
+    let soft_violation = entry_text(
+        "known_violation",
+        "custom_check",
+        "pdk_b",
+        "soft_item",
+        None,
+        WHY,
+    );
+    assert_one(
+        &problems_with(
+            &soft_violation,
+            TestOpts {
+                processes: &["pdk_b"],
+                pdk_checks: Some(pdk_checks),
+                known_pdks: Some(BTreeSet::from(["pdk_b".to_string()])),
+                item_checks: Some(validators),
+                ..Default::default()
+            },
+        ),
+        &["lists guideline custom_check's 'soft_item'; use guideline_decline"],
+    );
 }

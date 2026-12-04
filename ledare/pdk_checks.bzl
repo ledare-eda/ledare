@@ -37,6 +37,8 @@ _KEY_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789_"
 
 # Check keys owned by Ledare that `ledare_check`, `ledare_pool`, and
 # `ledare_pdk` refuse.
+INVARIANT_CHECKS = ("drops", "matching", "postlayout", "symmetry")
+
 RESERVED_CHECK_KEYS = {
     "Layout.finish": "Ledare's drawing finish check (rules index key)",
     "default": "Bazel's default output group, which would build every report",
@@ -959,7 +961,7 @@ def _append_omissions(lines, indent, omissions):
             lines.append(indent + "  guideline: true")
         lines.append(indent + "}")
 
-def write_pdk_list(ctx, pdk_name, checks, pools, estimates, invariant_left_out, list_proto):
+def write_pdk_list(ctx, pdk_name, checks, pools, estimates, invariant_left_out, list_proto, guideline_matching_rules = []):
     """Writes and compiles `<name>_list.binpb` (`ledare.PdkList`) for `ledare_pdk`.
 
     Args:
@@ -970,6 +972,8 @@ def write_pdk_list(ctx, pdk_name, checks, pools, estimates, invariant_left_out, 
       estimates: Sorted list of estimate names declared on the PDK.
       invariant_left_out: Dict from Ledare invariant key to list of omission structs.
       list_proto: Target providing `ProtoInfo` for `//ledare/pdk:list_proto`.
+      guideline_matching_rules: Sorted list of matching rule names whose published
+        basis is a guideline on this PDK.
 
     Returns:
       The compiled `<name>_list.binpb` File.
@@ -1060,6 +1064,9 @@ def write_pdk_list(ctx, pdk_name, checks, pools, estimates, invariant_left_out, 
         lines.append("  key: " + _textproto_str(invariant_key))
         _append_omissions(lines, "  ", omissions)
         lines.append("}")
+
+    for rule_name in guideline_matching_rules:
+        lines.append("guideline_matching_rules: " + _textproto_str(rule_name))
 
     txtpb = ctx.actions.declare_file(ctx.label.name + "_list.txtpb")
     ctx.actions.write(txtpb, "\n".join(lines) + "\n")

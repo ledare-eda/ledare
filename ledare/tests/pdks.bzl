@@ -294,7 +294,7 @@ def _pdk_guidelines_file_impl(ctx):
     for target in sorted(ctx.attr.pdks, key = lambda t: t[PdkInfo].name):
         info = target[PdkInfo]
         lines.append("pdk|%s" % info.name)
-        for check in info.guideline_checks:
+        for check in sorted([c.key for c in info.checks if c.kind == "tool" and c.basis == "guideline"]):
             lines.append("check|%s|%s" % (info.name, check))
         for rule_name in info.guideline_matching_rules:
             lines.append("matching|%s|%s" % (info.name, rule_name))
@@ -307,5 +307,5 @@ pdk_guidelines_file = rule(
     attrs = {
         "pdks": attr.label_list(mandatory = True, providers = [PdkInfo]),
     },
-    doc = "Writes `PdkInfo.guideline_checks` and `PdkInfo.guideline_matching_rules` for test fixtures.",
+    doc = "Writes implemented guideline checks from `PdkInfo.checks` and `PdkInfo.guideline_matching_rules` for test fixtures.",
 )

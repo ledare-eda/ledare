@@ -29,6 +29,7 @@ rust_library(
     edition = RUST_EDITION,
     deps = [
         "//ledare:exceptions_rust_proto",
+        "//ledare/pdk:list_rust_proto",
         "@crates//:buffa",
         "@crates//:lexopt",
         "@rules_rust//rust/runfiles",
@@ -98,14 +99,14 @@ rust_test(
     crate = ":exceptions",
     data = [
         "exceptions_test_fixture.txtpb",
-        "//ledare:listing.bzl",
-        "//ledare/tests:pdk_guidelines",
+        "//pdks/gf180mcuD:list",
+        "//pdks/sky130A:list",
     ],
     edition = RUST_EDITION,
     env = {
         "EXCEPTIONS_TEST_FIXTURE": "$(rlocationpath exceptions_test_fixture.txtpb)",
-        "LISTING_BZL": "$(rlocationpath //ledare:listing.bzl)",
-        "PDK_GUIDELINES": "$(rlocationpath //ledare/tests:pdk_guidelines)",
+        "GF180MCUD_LIST": "$(rlocationpath //pdks/gf180mcuD:list)",
+        "SKY130A_LIST": "$(rlocationpath //pdks/sky130A:list)",
     },
 )
 

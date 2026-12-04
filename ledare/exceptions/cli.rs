@@ -24,16 +24,16 @@ use std::path::{Path, PathBuf};
 
 use buffa::Message;
 use lexopt::Arg;
+use list_rust_proto::ledare::PdkList;
 
 use crate::items::py_trim;
 use crate::validate::{
-    CheckSpec, ESTIMATE_KINDS, EstimateSpec, Estimates, TargetSpec, ValidationContext,
+    ESTIMATE_KINDS, EstimateSpec, Estimates, PdkChecks, TargetSpec, ValidationContext,
     opt_out_message, parse_and_extract, py_repr,
 };
 
 const USAGE: &str = "usage: exceptions_extract [-h] --file=PATH --target=TARGET --reader=SPEC \
-                     [--known-pdk=PDK] [--unfinished=PDK] [--check=SPEC] \
-                     [--guideline-check=SPEC] [--guideline-matching-rule=SPEC] \
+                     [--list=SPEC] [--known-pdk=PDK] [--unfinished=PDK] \
                      [--estimate=SPEC] [--estimate-spec=SPEC] [--reader-pdk-estimates=SPEC] \
                      [--estimate-reader=SPEC] \
                      [--out-check=SPEC] [--out-guidelines=SPEC] [--out-transient-figures=SPEC] \
@@ -42,17 +42,6 @@ const USAGE: &str = "usage: exceptions_extract [-h] --file=PATH --target=TARGET 
 fn write_usage_error<W: Write>(stderr: &mut W, message: &str) {
     let clean = message.replace('\n', "\\n").replace('\r', "\\r");
     let _ = writeln!(stderr, "{USAGE}\nexceptions_extract: error: {clean}");
-}
-
-fn parse_bool(value: &str, flag: &str, field_name: &str) -> Result<bool, String> {
-    match value.trim().to_ascii_lowercase().as_str() {
-        "true" | "1" => Ok(true),
-        "false" | "0" => Ok(false),
-        _ => Err(format!(
-            "{flag}: {field_name} must be true/false or 1/0, got {}",
-            py_repr(value)
-        )),
-    }
 }
 
 fn parse_flag01(value: &str, flag: &str, field_name: &str) -> Result<bool, String> {
@@ -125,8 +114,7 @@ fn parse_readers(
                 processes,
                 layout,
                 spec,
-                guideline_checks: None,
-                guideline_matching_rules: None,
+                pdk_checks: None,
                 pdk_estimates: None,
             },
         );
@@ -141,64 +129,111 @@ fn parse_readers(
     Ok(readers)
 }
 
-fn parse_checks(raw_checks: &[String]) -> Result<BTreeMap<String, CheckSpec>, String> {
-    let mut checks = BTreeMap::new();
-    for raw in raw_checks {
-        let parts: Vec<&str> = raw.split('|').collect();
-        if parts.len() != 7 || parts[0].is_empty() {
-            return Err(format!(
-                "--check={} must be <name>|<figure>|<layout>|<opt_out>|<spec>|<unfinished>|<opt_out_follows>",
-                py_repr(raw)
-            ));
-        }
-        let name = parts[0];
-        if checks.contains_key(name) {
-            return Err(format!("--check names {} more than once", py_repr(name)));
-        }
-        let flag = format!("--check={raw}");
-        checks.insert(
-            name.to_string(),
-            CheckSpec {
-                figure: parse_bool(parts[1], &flag, "figure")?,
-                layout: parse_bool(parts[2], &flag, "layout")?,
-                opt_out: parse_bool(parts[3], &flag, "opt_out")?,
-                spec: parse_bool(parts[4], &flag, "spec")?,
-                unfinished: parse_bool(parts[5], &flag, "unfinished")?,
-                opt_out_follows: (!parts[6].is_empty()).then(|| parts[6].to_string()),
-            },
-        );
-    }
-    check_opt_out_follows(&checks)?;
-    Ok(checks)
+enum ListError {
+    Usage(String),
+    Io(String),
 }
 
-/// That each check that follows another's opt-out can opt out, and follows
-/// one whose opt-out is its own: the entry whose reason its file gets.
-pub(crate) fn check_opt_out_follows(checks: &BTreeMap<String, CheckSpec>) -> Result<(), String> {
-    for (name, spec) in checks {
-        let Some(followed) = &spec.opt_out_follows else {
-            continue;
+fn parse_lists(
+    raw_lists: &[OsString],
+    readers: &mut BTreeMap<String, TargetSpec>,
+) -> Result<BTreeMap<(String, String), Vec<String>>, ListError> {
+    for target_spec in readers.values_mut() {
+        target_spec.pdk_checks = Some(BTreeMap::new());
+    }
+    let mut list_estimates: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+    for raw in raw_lists {
+        let mut parts = raw.as_bytes().splitn(3, |&b| b == b'|');
+        let (Some(raw_reader), Some(raw_pdk), Some(raw_path)) =
+            (parts.next(), parts.next(), parts.next())
+        else {
+            return Err(ListError::Usage(format!(
+                "--list={} must be <reader>|<pdk>|<path>",
+                format_raw_spec(raw)
+            )));
         };
-        if !spec.opt_out {
-            return Err(format!(
-                "--check={name} follows {followed}'s opt-out, but has no opt_out"
-            ));
+        if raw_reader.is_empty() || raw_pdk.is_empty() || raw_path.is_empty() {
+            return Err(ListError::Usage(format!(
+                "--list={} must be <reader>|<pdk>|<path>",
+                format_raw_spec(raw)
+            )));
         }
-        match checks.get(followed) {
-            Some(rules) if rules.opt_out && rules.opt_out_follows.is_none() => {}
-            Some(_) => {
-                return Err(format!(
-                    "--check={name} follows {followed}'s opt-out, which isn't an opt-out of its own"
-                ));
-            }
-            None => {
-                return Err(format!(
-                    "--check={name} follows {followed}'s opt-out, which no --check names"
-                ));
+        let reader = std::str::from_utf8(raw_reader).map_err(|_| {
+            ListError::Usage(format!(
+                "--list: reader is not UTF-8: {:?}",
+                OsStr::from_bytes(raw_reader)
+            ))
+        })?;
+        let pdk = std::str::from_utf8(raw_pdk).map_err(|_| {
+            ListError::Usage(format!(
+                "--list: PDK is not UTF-8: {:?}",
+                OsStr::from_bytes(raw_pdk)
+            ))
+        })?;
+        if reader != py_trim(reader) || pdk != py_trim(pdk) {
+            return Err(ListError::Usage(format!(
+                "--list={}: reader and PDK must be trimmed",
+                format_raw_spec(raw)
+            )));
+        }
+        let Some(target_spec) = readers.get_mut(reader) else {
+            return Err(ListError::Usage(format!(
+                "--list={}: reader {} is not among --reader targets",
+                format_raw_spec(raw),
+                py_repr(reader)
+            )));
+        };
+        if !target_spec.processes.iter().any(|p| p == pdk) {
+            return Err(ListError::Usage(format!(
+                "--list={}: PDK {} is not among {}'s processes",
+                format_raw_spec(raw),
+                py_repr(pdk),
+                py_repr(reader)
+            )));
+        }
+        let by_pdk = target_spec.pdk_checks.as_mut().expect("initialized above");
+        if by_pdk.contains_key(pdk) {
+            return Err(ListError::Usage(format!(
+                "--list names ({}, {}) more than once",
+                py_repr(reader),
+                py_repr(pdk)
+            )));
+        }
+        let path = PathBuf::from(OsStr::from_bytes(raw_path));
+        let bytes =
+            fs::read(&path).map_err(|err| ListError::Io(format!("{}: {err}", path.display())))?;
+        let pdk_list = PdkList::decode_from_slice(&bytes).map_err(|err| {
+            ListError::Io(format!(
+                "{}: failed to decode PdkList: {err}",
+                path.display()
+            ))
+        })?;
+        if !pdk_list.name.is_empty() && pdk_list.name != pdk {
+            return Err(ListError::Usage(format!(
+                "--list={}: PdkList names {}, not {}",
+                format_raw_spec(raw),
+                py_repr(&pdk_list.name),
+                py_repr(pdk)
+            )));
+        }
+        let pdk_checks = PdkChecks::from_pdk_list(&pdk_list)
+            .map_err(|err| ListError::Usage(format!("--list={}: {err}", format_raw_spec(raw))))?;
+        by_pdk.insert(pdk.to_string(), pdk_checks);
+        list_estimates.insert((reader.to_string(), pdk.to_string()), pdk_list.estimates);
+    }
+    for (reader, target_spec) in readers.iter() {
+        let by_pdk = target_spec.pdk_checks.as_ref().expect("initialized above");
+        for pdk in &target_spec.processes {
+            if !by_pdk.contains_key(pdk) {
+                return Err(ListError::Usage(format!(
+                    "missing --list for ({}, {})",
+                    py_repr(reader),
+                    py_repr(pdk)
+                )));
             }
         }
     }
-    Ok(())
+    Ok(list_estimates)
 }
 
 /// Ledare's estimates, from either `--estimate` arguments
@@ -210,6 +245,7 @@ fn parse_estimates(
     raw_estimates: &[String],
     raw_estimate_specs: &[String],
     raw_reader_pdk_estimates: &[String],
+    list_estimates: &BTreeMap<(String, String), Vec<String>>,
     raw_readers: &[String],
     readers: &mut BTreeMap<String, TargetSpec>,
 ) -> Result<Estimates, String> {
@@ -305,6 +341,28 @@ fn parse_estimates(
         for target_spec in readers.values_mut() {
             target_spec.pdk_estimates = Some(BTreeMap::new());
         }
+        if raw_reader_pdk_estimates.is_empty() {
+            for ((reader, pdk), names_vec) in list_estimates {
+                let target_spec = readers.get_mut(reader).expect("validated reader");
+                let by_pdk = target_spec
+                    .pdk_estimates
+                    .as_mut()
+                    .expect("initialized above");
+                let mut names = BTreeSet::new();
+                for name in names_vec {
+                    if !found.estimates.contains_key(name) {
+                        return Err(format!(
+                            "--list for ({}, {}): {} is no --estimate-spec",
+                            py_repr(reader),
+                            py_repr(pdk),
+                            py_repr(name)
+                        ));
+                    }
+                    names.insert(name.clone());
+                }
+                by_pdk.insert(pdk.clone(), names);
+            }
+        }
         for raw in raw_reader_pdk_estimates {
             let parts: Vec<&str> = raw.split('|').collect();
             if parts.len() != 3 || parts[0].is_empty() || parts[1].is_empty() {
@@ -395,64 +453,6 @@ fn parse_estimates(
         found.readers.insert(reader.to_string(), reads);
     }
     Ok(found)
-}
-
-type PerPdkSet = BTreeMap<String, BTreeSet<String>>;
-type GuidelineFieldAccessor = fn(&mut TargetSpec) -> &mut Option<PerPdkSet>;
-
-fn parse_guideline_map(
-    raw_pairs: &[String],
-    flag: &str,
-    readers: &mut BTreeMap<String, TargetSpec>,
-    field: GuidelineFieldAccessor,
-) -> Result<PerPdkSet, String> {
-    let mut global_mapping: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    let mut saw_global = false;
-    let mut saw_per_reader = false;
-    for raw in raw_pairs {
-        let parts: Vec<&str> = raw.split('|').collect();
-        match parts.as_slice() {
-            [pdk, item] if !pdk.is_empty() && !item.is_empty() => {
-                saw_global = true;
-                global_mapping
-                    .entry((*pdk).to_string())
-                    .or_default()
-                    .insert((*item).to_string());
-            }
-            [reader, pdk, item] if !reader.is_empty() && !pdk.is_empty() && !item.is_empty() => {
-                saw_per_reader = true;
-                let Some(target_spec) = readers.get_mut(*reader) else {
-                    return Err(format!(
-                        "{flag}={}: reader {} is not among --reader targets",
-                        py_repr(raw),
-                        py_repr(reader)
-                    ));
-                };
-                field(target_spec)
-                    .get_or_insert_with(BTreeMap::new)
-                    .entry((*pdk).to_string())
-                    .or_default()
-                    .insert((*item).to_string());
-            }
-            _ => {
-                return Err(format!(
-                    "{flag}={} must be <pdk>|<name> or <reader>|<pdk>|<name>",
-                    py_repr(raw)
-                ));
-            }
-        }
-    }
-    if saw_global && saw_per_reader {
-        return Err(format!(
-            "{flag} may not mix <pdk>|<name> and <reader>|<pdk>|<name>"
-        ));
-    }
-    if saw_per_reader {
-        for target_spec in readers.values_mut() {
-            field(target_spec).get_or_insert_with(BTreeMap::new);
-        }
-    }
-    Ok(global_mapping)
 }
 
 fn format_raw_spec(raw: &OsStr) -> String {
@@ -671,11 +671,9 @@ struct RawArgs {
     file: Option<PathBuf>,
     target: Option<String>,
     readers: Vec<String>,
+    lists: Vec<OsString>,
     known_pdks: Vec<String>,
     unfinished: Vec<String>,
-    checks: Vec<String>,
-    guideline_checks: Vec<String>,
-    guideline_matching_rules: Vec<String>,
     out_checks: Vec<OsString>,
     out_guidelines: Vec<OsString>,
     out_transient_figures: Vec<OsString>,
@@ -725,11 +723,9 @@ fn parse_cli_args(args: &[OsString]) -> Result<ParseOutcome, String> {
                     "file" => "--file",
                     "target" => "--target",
                     "reader" => "--reader",
+                    "list" => "--list",
                     "known-pdk" => "--known-pdk",
                     "unfinished" => "--unfinished",
-                    "check" => "--check",
-                    "guideline-check" => "--guideline-check",
-                    "guideline-matching-rule" => "--guideline-matching-rule",
                     "out-check" => "--out-check",
                     "out-guidelines" => "--out-guidelines",
                     "out-transient-figures" => "--out-transient-figures",
@@ -749,6 +745,7 @@ fn parse_cli_args(args: &[OsString]) -> Result<ParseOutcome, String> {
                 };
                 match flag {
                     "--file" => parsed.file = Some(PathBuf::from(raw_value)),
+                    "--list" => parsed.lists.push(raw_value),
                     "--out-check" => parsed.out_checks.push(raw_value),
                     "--out-guidelines" => parsed.out_guidelines.push(raw_value),
                     "--out-transient-figures" => parsed.out_transient_figures.push(raw_value),
@@ -767,13 +764,6 @@ fn parse_cli_args(args: &[OsString]) -> Result<ParseOutcome, String> {
                     "--reader" => parsed.readers.push(require_utf8(flag, raw_value)?),
                     "--known-pdk" => parsed.known_pdks.push(require_utf8(flag, raw_value)?),
                     "--unfinished" => parsed.unfinished.push(require_utf8(flag, raw_value)?),
-                    "--check" => parsed.checks.push(require_utf8(flag, raw_value)?),
-                    "--guideline-check" => {
-                        parsed.guideline_checks.push(require_utf8(flag, raw_value)?)
-                    }
-                    "--guideline-matching-rule" => parsed
-                        .guideline_matching_rules
-                        .push(require_utf8(flag, raw_value)?),
                     _ => unreachable!("known flags handled above"),
                 }
             }
@@ -846,11 +836,27 @@ pub fn run_os<W: Write>(argv: &[OsString], stderr: &mut W) -> i32 {
     let file = raw.file.expect("--file checked");
     let target = raw.target.expect("--target checked");
 
+    let mut readers = match parse_readers(&raw.readers, &target) {
+        Ok(readers) => readers,
+        Err(error) => {
+            write_usage_error(stderr, &error);
+            return 2;
+        }
+    };
+
+    let list_estimates = match parse_lists(&raw.lists, &mut readers) {
+        Ok(estimates) => estimates,
+        Err(ListError::Usage(error)) => {
+            write_usage_error(stderr, &error);
+            return 2;
+        }
+        Err(ListError::Io(error)) => {
+            let _ = writeln!(stderr, "{error}");
+            return 1;
+        }
+    };
+
     let (
-        readers,
-        checks,
-        guideline_checks,
-        guideline_matching_rules,
         out_checks,
         out_guidelines,
         out_transient_figures,
@@ -859,20 +865,6 @@ pub fn run_os<W: Write>(argv: &[OsString], stderr: &mut W) -> i32 {
         out_estimate_reasons,
         out_opt_outs,
     ) = match (|| {
-        let mut readers = parse_readers(&raw.readers, &target)?;
-        let checks = parse_checks(&raw.checks)?;
-        let guideline_checks = parse_guideline_map(
-            &raw.guideline_checks,
-            "--guideline-check",
-            &mut readers,
-            |spec| &mut spec.guideline_checks,
-        )?;
-        let guideline_matching_rules = parse_guideline_map(
-            &raw.guideline_matching_rules,
-            "--guideline-matching-rule",
-            &mut readers,
-            |spec| &mut spec.guideline_matching_rules,
-        )?;
         let out_checks = parse_out_checks(&raw.out_checks)?;
         let out_guidelines = parse_out_pdk_file(&raw.out_guidelines, "--out-guidelines")?;
         let out_transient_figures =
@@ -881,6 +873,7 @@ pub fn run_os<W: Write>(argv: &[OsString], stderr: &mut W) -> i32 {
             &raw.estimates,
             &raw.estimate_specs,
             &raw.reader_pdk_estimates,
+            &list_estimates,
             &raw.estimate_readers,
             &mut readers,
         )?;
@@ -892,10 +885,6 @@ pub fn run_os<W: Write>(argv: &[OsString], stderr: &mut W) -> i32 {
         )?;
         let out_opt_outs = parse_out_opt_outs(&raw.out_opt_outs)?;
         Ok::<_, String>((
-            readers,
-            checks,
-            guideline_checks,
-            guideline_matching_rules,
             out_checks,
             out_guidelines,
             out_transient_figures,
@@ -927,14 +916,13 @@ pub fn run_os<W: Write>(argv: &[OsString], stderr: &mut W) -> i32 {
         }
     };
 
+    let empty_pdk_checks = BTreeMap::new();
     let source_str = file.to_string_lossy();
     let ctx = ValidationContext {
         source: &source_str,
         target: &target,
         readers: &readers,
-        checks: &checks,
-        guideline_checks: &guideline_checks,
-        guideline_matching_rules: &guideline_matching_rules,
+        pdk_checks: &empty_pdk_checks,
         known_pdks: known_pdk_set.as_ref(),
         unfinished_pdks: &unfinished_set,
         item_checks: None,
@@ -1021,8 +1009,11 @@ pub fn run_os<W: Write>(argv: &[OsString], stderr: &mut W) -> i32 {
         }
     }
 
+    let target_pdk_checks = readers[&target].pdk_checks.as_ref();
     for (check, _) in &out_opt_outs {
-        if !checks.get(check).is_some_and(|spec| spec.opt_out) {
+        let is_opt_out = target_pdk_checks
+            .is_some_and(|by_pdk| by_pdk.values().any(|pc| pc.is_own_opt_out(check).is_some()));
+        if !is_opt_out {
             write_usage_error(
                 stderr,
                 &format!(

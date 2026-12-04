@@ -195,7 +195,7 @@ def _checks_metadata_file_impl(ctx):
     for pdk_name, target in sorted(ctx.attr.pdks.items()):
         info = target[PdkInfo]
         lines.append("pdk_estimates|%s|%s" % (pdk_name, ",".join(info.estimates)))
-        lines.append("pdk_guideline_checks|%s|%s" % (pdk_name, ",".join(info.guideline_checks)))
+        lines.append("pdk_guideline_matching_rules|%s|%s" % (pdk_name, ",".join(info.guideline_matching_rules)))
     out = ctx.actions.declare_file(ctx.label.name + ".txt")
     ctx.actions.write(out, "\n".join(lines) + "\n")
     return [DefaultInfo(files = depset([out]), runfiles = ctx.runfiles(files = [out]))]
