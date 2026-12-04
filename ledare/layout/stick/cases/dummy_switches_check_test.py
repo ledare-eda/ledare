@@ -38,7 +38,7 @@ from pathlib import Path
 import gdstk
 from python.runfiles import runfiles
 
-from ledare.circuit import circuit_pb2
+from ledare.circuit import circuit_pb2, external_spice
 from ledare.layout import dummies, extraction_check, gds
 from ledare.layout.cell import Cell
 from ledare.layout.stick.cases import fixture_goldens
@@ -198,13 +198,18 @@ BENT_OUTSIDE = 4 * 4 - (0.6 * 2.5 + 0.6 * 1.9) - 1.9 * 1.9
 
 
 def parameters(words: Sequence[str]) -> dict[str, float]:
-    """A device line's `key=value` parameters, in its units' numbers: the
-    value without its unit's suffix (`0.26p`, `1.52u`), so µm and µm²."""
+    """A device line's `key=value` parameters, an area (`ad`, `as`) in µm²
+    and the rest in µm, of whichever suffix Magic writes (`0.26p`,
+    `93.59999f`, `1.52u`); a value without one as it is."""
     values = {}
     for word in words:
         key, equals, value = word.partition("=")
         if equals:
-            values[key] = float(value.rstrip("pu"))
+            power = -12 if key.startswith("a") else -6
+            scaled = value[-1:].isalpha()
+            values[key] = (
+                external_spice.number(value, power) if scaled else float(value)
+            )
     return values
 
 

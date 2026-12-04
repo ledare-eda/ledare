@@ -509,6 +509,7 @@ py_test(
         deps = [
             ":fixture_goldens",
             "//ledare/circuit:circuit_py_pb2",
+            "//ledare/circuit:external_spice",
             "//ledare/layout:cells",
             "//ledare/layout:dummies",
             "//ledare/layout:extraction_check",

@@ -28,6 +28,7 @@ from python.runfiles import runfiles
 
 from ledare import block as block_lib
 from ledare import units
+from ledare.circuit import external_spice
 from ledare.layout import (
     child_cells,
     extracted_marks,
@@ -820,7 +821,7 @@ class PassivesCheckTest(unittest.TestCase):
         words = [line.split() for line in spice.splitlines()]
         (device,) = [w for w in words if w and w[0].startswith("X")]
         to_vss = {
-            w[1]: float(w[3].rstrip("f"))
+            w[1]: external_spice.number(w[3], -15)
             for w in words
             if w[:1] and w[0][0] == "C" and w[2] == "vss"
         }

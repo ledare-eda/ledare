@@ -67,11 +67,12 @@ The grammar:
   digits, with one "." between two of them or none, then perhaps an
   exponent, "e", a sign and one or two digits, then perhaps a scale's suffix:
   none on an R card, whose value ngspice reads otherwise (`4k7`, and
-  neither `f` nor `a`), "f", "p" or "n" on a C card, and "f", "p", "n",
-  "u" or "m" on a parameter, all in lower case. Magic's ext2spice chooses a
-  value's suffix by its magnitude (`esSIvalue`), so an area under 0.1 um^2
-  is in femto, `93.59999f`, one over 100 um^2 in nano, a length over
-  100 um in milli and a capacitance of 100 pF or more in nano. An R card's is at least 1 milliohm,
+  neither `f` nor `a`), and "f", "p", "n", "u" or "m" on a C card and a
+  parameter, all in lower case. Magic's ext2spice chooses those values'
+  suffixes by their magnitude (`esSIvalue`), so an area under about
+  0.1 um^2 is in femto, `93.59999f`, one over about 100 um^2 in nano, a
+  length over about 100 um in milli and a capacitance over about 100 pF
+  in nano. An R card's is at least 1 milliohm,
   Magic's least, as ngspice raises a resistance below 1e-12 ohm to it. Its producers write no more (Magic's `%g`,
   Python's `.9g`, `.6g`, `repr` and `.17g`, which writes 21 digits at most),
   and an exponent of two digits at most keeps every value well inside a
@@ -110,13 +111,10 @@ _NUMBER = re.compile(r"(\d+)(?:\.(\d+))?(?:e[+-]\d\d?)?(f|p|n|u|m)?", re.ASCII)
 _DIGITS = 21
 # The scales' suffixes that a value may have, by its card's kind, in an R
 # or a C card's value or in a parameter.
-_PARAMETER_SUFFIXES = ("", "f", "p", "n", "u", "m")
-_SUFFIXES = {
-    "R": ("",),
-    "C": ("", "f", "p", "n"),
-    "X": _PARAMETER_SUFFIXES,
-    "D": _PARAMETER_SUFFIXES,
-}
+# Magic writes every value but an R card's in whichever suffix its
+# magnitude takes (`esSIvalue`).
+_SCALED = ("", "f", "p", "n", "u", "m")
+_SUFFIXES = {"R": ("",), "C": _SCALED, "X": _SCALED, "D": _SCALED}
 # Each suffix's power of ten.
 _POWERS = {"": 0, "m": -3, "u": -6, "n": -9, "p": -12, "f": -15}
 # The least resistance of an R card, in ohms: Magic's least as the

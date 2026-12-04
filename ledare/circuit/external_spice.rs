@@ -463,11 +463,11 @@ fn words<'a>(module: &str, number: usize, line: &'a str) -> Result<Vec<&'a str>,
 }
 
 /// The scales' suffixes that a value may have, by its card's kind
-/// (`_SUFFIXES`), and as the refusal names them.
+/// (`_SUFFIXES`), and as the refusal names them: none on an R card, and on
+/// a C card's value or a parameter each that Magic writes (`esSIvalue`).
 fn suffixes(kind: char) -> (&'static [Option<char>], &'static str) {
     match kind {
         'R' => (&[None], "none"),
-        'C' => (&[None, Some('f'), Some('p'), Some('n')], "'f', 'p' or 'n'"),
         _ => (
             &[None, Some('f'), Some('p'), Some('n'), Some('u'), Some('m')],
             "'f', 'p', 'n', 'u' or 'm'",
