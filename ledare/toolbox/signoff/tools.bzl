@@ -19,8 +19,11 @@ their guideline's 24 MB and the diode bias's 5 MB.
 """
 
 load("//ledare:pdk.bzl", "ledare_check_tool", "ledare_pool")
+load("//ledare/toolbox/signoff/voltages:config.bzl", _voltages_config = "voltages_config")
 
 visibility("public")
+
+voltages_config = _voltages_config
 
 def drc_tool(name, config = [], **kwargs):
     """Declares the toolbox DRC tool (`shape = "drc"`)."""
@@ -111,7 +114,6 @@ def voltages_tool(name, config = [], **kwargs):
         reads_pools = ["electromigration"],
         reads_circuit = True,
         reads_periods = True,
-        answers_set = "voltages",
         circuit_mode = True,
         config = config,
         **kwargs
@@ -169,7 +171,6 @@ def high_voltage_wells_tool(name, config = [], **kwargs):
         reads_cells = True,
         reads_circuit = True,
         reads_periods = True,
-        reads_signoff = True,
         config = config,
         **kwargs
     )
@@ -252,8 +253,6 @@ def diode_bias_tool(name, config = [], **kwargs):
         reads_pools = ["electromigration"],
         reads_circuit = True,
         reads_periods = True,
-        reads_signoff = True,
-        answers_set = "voltages",
         circuit_mode = True,
         config = config,
         **kwargs

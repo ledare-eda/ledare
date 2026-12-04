@@ -287,6 +287,7 @@ def run(
     records_reported: tuple[type[BaseException], ...] | None = None,
     limits: bool = False,
     in_process: bool = True,
+    configs: Sequence[bytes | Path] = (),
 ) -> bytes:
     """The report's bytes that the program at `name`, a path in the
     runfiles, writes of `given`, the check's answers filled from the PDK
@@ -349,6 +350,9 @@ def run(
     if signoff is not None:
         arguments.append("--signoff={signoff}")
         inputs["signoff"] = signoff
+    for i, config in enumerate(configs):
+        arguments.append(f"--config={{config_{i}}}")
+        inputs[f"config_{i}"] = config
     reports = reported if records_reported is None else records_reported
     # What each unmade fill raises where the check asks for its record: what
     # making it raised, of an error that the check doesn't report there; or

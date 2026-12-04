@@ -11,7 +11,7 @@ textproto formatter (//tools/format:textproto_format), as
 where the recordings are held exactly, which builds the pools' targets
 first:
 
-    bazel run //ledare/signoff/voltages:record_readings -- "$PWD"
+    bazel run //ledare/toolbox/signoff/voltages:record_readings -- "$PWD"
 """
 
 from __future__ import annotations

@@ -12,10 +12,12 @@ Re-exported from `//ledare:pdk.bzl` so a PDK package needs one `load`.
 """
 
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
-load("//ledare/signoff:program.bzl", "LedareProgramInfo")
+load("//ledare/signoff:program.bzl", "LedareProgramInfo", _PdkCheckProgramInfo = "PdkCheckProgramInfo")
 load("//tools/proto:binary_proto.bzl", "binary_proto_action")
 
 visibility("public")
+
+PdkCheckProgramInfo = _PdkCheckProgramInfo
 
 # Characters that break a single-line field in tables, logs or arguments files.
 _LINE_BREAKS = {
@@ -126,32 +128,42 @@ ESTIMATE_ANSWER_FIELDS = (
 
 POOL_KINDS = ["electromigration", "channel"]
 
-# Ledare's pool checks' programs, by the target that builds each one's
-# executable, and the readings of the pool that each reads. A `pool_check`
-# tool around one of them states its readings and no other, as a program given
-# another check's readings, of the same message, would find nothing in them
-# and pass with nothing checked; step 2's 2.13 to 2.16 move the programs into
-# the toolbox and this with them. The program is known through aliases and
-# through Ledare's `exec_program` symlinks (`LedareProgramInfo`); another
-# wrapper of the executable hides it, which only the readings file stating its
-# kind and the program refusing another's would close, at a family's rerun.
+# Ledare's pool checks' programs still in `ledare/signoff`, by the target that
+# builds each one's executable, and the readings of the pool that each reads.
+# Programs that have moved to `ledare/toolbox/signoff` state their readings on
+# `PdkCheckProgramInfo` (`check_program`) instead; step 2's 2.14 to 2.16 move
+# each remaining family into the toolbox and drop its entry here. A
+# `pool_check` tool around one of them states its readings and no other, as a
+# program given another check's readings, of the same message, would find
+# nothing in them and pass with nothing checked. The program is known through
+# aliases and through Ledare's `exec_program` symlinks (`LedareProgramInfo` /
+# `PdkCheckProgramInfo`); another wrapper of the executable hides it, which
+# only the readings file stating its kind and the program refusing another's
+# would close, at a family's rerun (2.16).
 _LEDARE_POOL_PROGRAMS = {
-    Label("//ledare/signoff/diode_bias:diode_bias_report"): "diode_bias",
     Label("//ledare/signoff/electromigration:electromigration_report"): "electromigration",
-    Label("//ledare/signoff/high_voltage_wells:high_voltage_wells_report"): "high_voltage_wells",
     Label("//ledare/signoff/hot_carriers:hot_carriers_report"): "hot_carriers",
     Label("//ledare/signoff/poly_currents:narrow_poly_report"): "narrow_poly",
     Label("//ledare/signoff/poly_currents:poly_currents_report"): "poly_currents",
     Label("//ledare/signoff/resistor_currents:preferred_resistor_currents_report"): "preferred_resistor_currents",
     Label("//ledare/signoff/resistor_currents:resistor_currents_report"): "resistor_currents",
-    Label("//ledare/signoff/voltages:voltages_report"): "voltages",
 }
 
 # The readings that the pools' readings program writes, a file of each
 # (`//ledare/toolbox/signoff:pool_readings`, of each key of `_POOL_CHECKS` in
 # ledare/ledare.bzl, which holds them equal) that a tool of the PDK's list
 # reads, one of which a `pool_check` tool states (`readings`).
-POOL_READINGS = sorted(_LEDARE_POOL_PROGRAMS.values())
+POOL_READINGS = [
+    "diode_bias",
+    "electromigration",
+    "high_voltage_wells",
+    "hot_carriers",
+    "narrow_poly",
+    "poly_currents",
+    "preferred_resistor_currents",
+    "resistor_currents",
+    "voltages",
+]
 
 # The layout pools required by each readings kind (`//ledare/toolbox/signoff:pool_readings`,
 # matching `_POOL_CHECKS`'s `channels` in ledare/ledare.bzl): every pool reading
@@ -538,11 +550,15 @@ def _ledare_check_tool_impl(ctx):
                     ", ".join(reads_pools),
                 ))
         program = ctx.attr.program
-        if LedareProgramInfo in program:
-            owner = program[LedareProgramInfo].builder
+        if PdkCheckProgramInfo in program:
+            owner = program[PdkCheckProgramInfo].program
+            own = program[PdkCheckProgramInfo].readings
         else:
-            owner = program[DefaultInfo].files_to_run.executable.owner
-        own = _LEDARE_POOL_PROGRAMS.get(owner)
+            if LedareProgramInfo in program:
+                owner = program[LedareProgramInfo].builder
+            else:
+                owner = program[DefaultInfo].files_to_run.executable.owner
+            own = _LEDARE_POOL_PROGRAMS.get(owner)
         if own and own != readings:
             fail("%s: its program, Ledare's %s, reads the %r readings, not %r" % (ctx.label, owner, own, readings))
 

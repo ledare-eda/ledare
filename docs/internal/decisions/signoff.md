@@ -5489,13 +5489,13 @@ electromigration check's pool, a transient by the figures that hold DC unless
 the block gives its own for the class ("A block may hold its devices' transients
 to a figure of its own, ...").** Its action,
 `<block>_<pdk>_voltages_report.binpb` of `:<block>_<pdk>_signoff_reports` (the
-crate ledare/signoff/voltages/voltages.rs; its program
-signoff/voltages/voltages_report.rs), which `_layout_checks` in ledare.bzl makes
-for every block with a layout, with its test, `:<block>_<pdk>_voltages`, reads
-the circuit that the layout action drew and the PDK's answer to the hazard
-(pdks_and_tools.md, "A PDK's voltage figures are each class's and polarity's,
-..."), in three parts (proposals/done/signoff.md, "Safe operating voltages",
-decisions 3, 7 and 11):
+crate ledare/toolbox/signoff/voltages/voltages.rs; its program
+toolbox/signoff/voltages/voltages_report.rs), which `_layout_checks` in
+ledare.bzl makes for every block with a layout, with its test,
+`:<block>_<pdk>_voltages`, reads the circuit that the layout action drew and the
+PDK's answer to the hazard (pdks_and_tools.md, "A PDK's voltage figures are each
+class's and polarity's, ..."), in three parts (proposals/done/signoff.md, "Safe
+operating voltages", decisions 3, 7 and 11):
 
 - the use's highest supply, which bounds every DC terminal voltage of a block
   that its bench drives from its supplies, as no DC node of a circuit of
@@ -5609,13 +5609,14 @@ lacks, and an unstated one past it fails, which no entry waives (G7 of
 proposals/done/pdk_rules.md).** GF180MCU's 14.3 asks that a diffusion that a
 circuit forward-biases "must be marked" and ringed, which a block states
 (`ForwardBiased`; rows.md, "A stated forward-biased junction's diffusion is
-marked ..."). The measurement (ledare/signoff/voltages/voltages.rs) records the
-statements of the block's modules, a placed block's by its instance's path,
-where the descriptor names the marker (`VoltagesReport.forward_biased`,
-`latchup_marked`). The reader holds them after the target's own figures and its
-overrides of estimates (signoff/voltages/voltages_reading.rs, `held_statements`,
-the last step of `hold`), so that one figure decides both whether a junction
-needs its statement and whether a statement is stale:
+marked ..."). The measurement (ledare/toolbox/signoff/voltages/voltages.rs)
+records the statements of the block's modules, a placed block's by its
+instance's path, where the descriptor names the marker
+(`VoltagesReport.forward_biased`, `latchup_marked`). The reader holds them after
+the target's own figures and its overrides of estimates
+(signoff/voltages/voltages_reading.rs, `held_statements`, the last step of
+`hold`), so that one figure decides both whether a junction needs its statement
+and whether a statement is stale:
 
 - a finding of a stated junction over its figure is the block's, `over` unset
   and its statement's reason on it (`stated`), as the layout marks and rings it,
@@ -6169,8 +6170,8 @@ increase); MP.9's 3 (its upper end, where the matching test reads its lower).
 activities' periods at the supply that the PDK's rule states, is covered by the
 PDK's marker.** Its action, `<block>_<pdk>_high_voltage_wells_report.binpb` of
 `:<block>_<pdk>_signoff_reports` (the crate
-ledare/signoff/high_voltage_wells/high_voltage_wells.rs; its program
-signoff/high_voltage_wells/high_voltage_wells_report.rs), with its test,
+ledare/toolbox/signoff/high_voltage_wells/high_voltage_wells.rs; its program
+toolbox/signoff/high_voltage_wells/high_voltage_wells_report.rs), with its test,
 `:<block>_<pdk>_high_voltage_wells`, reads the cells and the circuit that the
 layout action drew, the PDK's rule (pdks_and_tools.md, "A PDK's high-voltage
 wells' rule is a well layer, a voltage, a marker, ...") and the pool's results:
@@ -6376,8 +6377,8 @@ so a forward-biased diode credited against a ratio is a shortfall of the antenna
 rule, not a trade-off (the independent review of G15's check, 2026-11-06). Its
 action, `<block>_<pdk>_diode_bias_report.binpb` of
 `:<block>_<pdk>_signoff_reports` (the crate
-ledare/signoff/diode_bias/diode_bias.rs; its program
-signoff/diode_bias/diode_bias_report.rs), with its test,
+ledare/toolbox/signoff/diode_bias/diode_bias.rs; its program
+toolbox/signoff/diode_bias/diode_bias_report.rs), with its test,
 `:<block>_<pdk>_diode_bias` (signoff/diode_bias/diode_bias_reading.rs):
 
 - It reads each diode's anode and cathode, flat, as the voltage check holds a

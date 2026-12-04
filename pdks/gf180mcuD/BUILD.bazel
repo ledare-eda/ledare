@@ -28,6 +28,7 @@ load(
     "poly_currents_tool",
     "resistor_currents_tool",
     "signoff_tool",
+    "voltages_config",
     "voltages_tool",
 )
 load("//LICENSES:lint.bzl", "license_check")
@@ -46,10 +47,12 @@ exports_files(
     [
         "gf180mcuD.txtpb",
         "gf180mcuD_cell_devices.txtpb",
+        "gf180mcuD_diode_bias.txtpb",
         "gf180mcuD_estimates.txtpb",
         "gf180mcuD_fill.txtpb",
         "gf180mcuD_lvs.txtpb",
         "gf180mcuD_signoff.txtpb",
+        "gf180mcuD_voltages.txtpb",
     ],
     visibility = ["//visibility:private"],
 )
@@ -378,9 +381,19 @@ electromigration_tool(
     config = [":gf180mcuD_electromigration_answers"],
 )
 
+voltages_config(
+    name = "gf180mcuD_voltages_config",
+    src = "gf180mcuD_voltages.txtpb",
+    estimates = [
+        ":estimated_forward_bias",
+        ":estimated_poly_resistor_voltage",
+    ],
+    pdk = "gf180mcuD",
+)
+
 voltages_tool(
     name = "voltages_tool",
-    config = [":gf180mcuD_voltages_answers"],
+    config = [":gf180mcuD_voltages_config"],
 )
 
 resistor_currents_tool(
@@ -403,11 +416,19 @@ hot_carriers_tool(
     config = [":gf180mcuD_hot_carriers_answers"],
 )
 
+binary_proto(
+    name = "gf180mcuD_diode_bias_binpb",
+    src = "gf180mcuD_diode_bias.txtpb",
+    out = "gf180mcuD_diode_bias.binpb",
+    message = "ledare.DiodeBias",
+    proto = "//ledare/pdk:signoff_proto",
+)
+
 diode_bias_tool(
     name = "diode_bias_tool",
     config = [
-        ":gf180mcuD_signoff_binpb",
-        ":gf180mcuD_voltages_answers",
+        ":gf180mcuD_diode_bias_binpb",
+        ":gf180mcuD_voltages_config",
     ],
 )
 

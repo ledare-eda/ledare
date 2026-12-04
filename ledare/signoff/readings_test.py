@@ -43,7 +43,6 @@ from ledare.signoff import (
     pool,
     pool_readings,
 )
-from ledare.signoff.diode_bias import diode_bias_program
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Waveforms
 from ledare.signoff.electromigration.inverter_pools import POOLS
@@ -71,9 +70,11 @@ from ledare.signoff.readings import (
     voltages_part,
 )
 from ledare.signoff.readings_pb2 import PoolReadings
-from ledare.signoff.voltages import voltages_program
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Activity, Spec, activity, operating_point
+from ledare.toolbox.signoff import config_files
+from ledare.toolbox.signoff.diode_bias import diode_bias_program
+from ledare.toolbox.signoff.voltages import voltages_program
 
 TARGET = "//t:inverter"
 
@@ -165,7 +166,9 @@ class RoundTripTest(unittest.TestCase):
             "voltages",
             fixture_files.PoolFixture(package, GF180, message, target=TARGET),
             fixture_files.Program(
-                voltages_program.PROGRAM, signoff=False, answers="voltages"
+                voltages_program.PROGRAM,
+                signoff=False,
+                configs=lambda f: (config_files.voltages(f.pdk.name),),
             ),
         )
         self.assertEqual(report.SerializeToString(), direct)

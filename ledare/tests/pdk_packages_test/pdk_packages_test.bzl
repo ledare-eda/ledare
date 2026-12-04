@@ -329,8 +329,9 @@ checks_metadata_file = rule(
 # (`ledare/signoff_reports.bzl`), whose command lines they keep.
 _EXPECTED_POOL_TOOL_TRAITS = {
     "diode_bias": struct(
-        answers_set = "voltages",
+        answers_set = "",
         circuit_mode = True,
+        config_attr = "expected_diode_bias_config",
         memory_mb = 512,
         mnemonic = "LedareDiodeBiasReport",
         plans_pool = "",
@@ -341,7 +342,7 @@ _EXPECTED_POOL_TOOL_TRAITS = {
         reads_circuit = True,
         reads_periods = True,
         reads_pools = ["electromigration"],
-        reads_signoff = True,
+        reads_signoff = False,
     ),
     "electromigration": struct(
         answers_set = "electromigration",
@@ -361,6 +362,7 @@ _EXPECTED_POOL_TOOL_TRAITS = {
     "high_voltage_wells": struct(
         answers_set = "",
         circuit_mode = False,
+        config_attr = "expected_high_voltage_wells_config",
         memory_mb = 512,
         mnemonic = "LedareHighVoltageWellsReport",
         plans_pool = "",
@@ -371,7 +373,7 @@ _EXPECTED_POOL_TOOL_TRAITS = {
         reads_circuit = True,
         reads_periods = True,
         reads_pools = ["electromigration"],
-        reads_signoff = True,
+        reads_signoff = False,
     ),
     "hot_carriers": struct(
         answers_set = "hot_carriers",
@@ -449,8 +451,9 @@ _EXPECTED_POOL_TOOL_TRAITS = {
         reads_signoff = True,
     ),
     "voltages": struct(
-        answers_set = "voltages",
+        answers_set = "",
         circuit_mode = True,
+        config_attr = "expected_voltages_config",
         memory_mb = 512,
         mnemonic = "LedareVoltagesReport",
         plans_pool = "",
@@ -466,7 +469,10 @@ _EXPECTED_POOL_TOOL_TRAITS = {
 }
 
 _TOOLS_AGREEMENT_ATTRS = {
+    "expected_diode_bias_config": attr.label_list(allow_files = True),
     "expected_drc_config": attr.label_list(allow_files = True),
+    "expected_high_voltage_wells_config": attr.label_list(allow_files = True),
+    "expected_voltages_config": attr.label_list(allow_files = True),
     "_expected_channel_planner": attr.label(
         cfg = "exec",
         default = "//ledare/toolbox/signoff:channel_planner",
@@ -474,7 +480,7 @@ _TOOLS_AGREEMENT_ATTRS = {
     ),
     "_expected_diode_bias_report": attr.label(
         cfg = "exec",
-        default = "//ledare/signoff/diode_bias:diode_bias_report",
+        default = "//ledare/toolbox/signoff:diode_bias_report",
         executable = True,
     ),
     "_expected_drc_adapt": attr.label(
@@ -499,7 +505,7 @@ _TOOLS_AGREEMENT_ATTRS = {
     ),
     "_expected_high_voltage_wells_report": attr.label(
         cfg = "exec",
-        default = "//ledare/signoff/high_voltage_wells:high_voltage_wells_report",
+        default = "//ledare/toolbox/signoff:high_voltage_wells_report",
         executable = True,
     ),
     "_expected_hot_carriers_report": attr.label(
@@ -539,7 +545,7 @@ _TOOLS_AGREEMENT_ATTRS = {
     ),
     "_expected_voltages_report": attr.label(
         cfg = "exec",
-        default = "//ledare/signoff/voltages:voltages_report",
+        default = "//ledare/toolbox/signoff:voltages_report",
         executable = True,
     ),
 }
@@ -704,17 +710,26 @@ def _pdk_tools_agreement_errors(ctx, info):
 
             # Each real PDK's pool tools read the readings of their entry's key.
             _check_eq(errors, "%s readings" % check.key, check.key, tool.readings)
-            expected_config = []
-            if exp.reads_signoff:
-                expected_config.append(info.signoff.short_path)
-            if exp.answers_set:
-                expected_config.append(info.answers[exp.answers_set].short_path)
-            _check_eq(
-                errors,
-                "%s config" % check.key,
-                sorted(expected_config),
-                sorted([f.short_path for f in tool.config.to_list()]),
-            )
+            config_attr = getattr(exp, "config_attr", None)
+            if config_attr:
+                _check_eq(
+                    errors,
+                    "%s config" % check.key,
+                    [f.short_path for f in getattr(ctx.files, config_attr)],
+                    [f.short_path for f in tool.config.to_list()],
+                )
+            else:
+                expected_config = []
+                if exp.reads_signoff:
+                    expected_config.append(info.signoff.short_path)
+                if exp.answers_set:
+                    expected_config.append(info.answers[exp.answers_set].short_path)
+                _check_eq(
+                    errors,
+                    "%s config" % check.key,
+                    sorted(expected_config),
+                    sorted([f.short_path for f in tool.config.to_list()]),
+                )
 
     return errors
 

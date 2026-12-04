@@ -1,0 +1,364 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:dependency_test.bzl", "no_dependency_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
+load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
+load("//ledare/signoff:fixture_pools.bzl", "signoff_fixture_recordings", "signoff_pool_inputs")
+load("//ledare/signoff:program.bzl", "exec_program")
+load("//ledare/toolbox/signoff:check_config_test.bzl", "pdk_check_tool_config")
+load("//ledare/toolbox/signoff:check_program.bzl", "check_program")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:internal"],
+)
+
+# The check's measuring in Rust, the crate `signoff_high_voltage_wells`
+# (high_voltage_wells.rs), which its program runs.
+rust_library(
+    name = "high_voltage_wells_rust",
+    srcs = [
+        "high_voltage_wells.rs",
+        "high_voltage_wells_tests.rs",
+    ],
+    crate_name = "signoff_high_voltage_wells",
+    crate_root = "high_voltage_wells.rs",
+    edition = RUST_EDITION,
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare:literals_rust",
+        "//ledare:python_format_rust",
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/pdk:figures_rust",
+        "//ledare/pdk:high_voltage_well_rule_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/signoff:holding_rust",
+        "//ledare/signoff:python_int_rust",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_rust_proto",
+        "//ledare/signoff/voltages:devices_rust",
+        "//third_party/numpy:signoff_numpy",
+        "@crates//:buffa",
+    ],
+)
+
+# The crate's measuring on plain data, of cells built as their message's
+# tree and readings as readings.py records them, against sky130A's rule,
+# read from its compiled `HighVoltageWells` tool configuration.
+rust_test(
+    name = "high_voltage_wells_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":high_voltage_wells_rust",
+    data = ["//pdks/sky130A:sky130A_high_voltage_wells_binpb"],
+    edition = RUST_EDITION,
+    env = {"SKY130A_HIGH_VOLTAGE_WELLS_CONFIG": "$(rlocationpath //pdks/sky130A:sky130A_high_voltage_wells_binpb)"},
+    deps = [
+        "//ledare/signoff:readings_rust_proto",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# The check's program, of blocks' `<block>_<pdk>_high_voltage_wells_report`
+# actions (ledare/signoff_reports.bzl), one for every block and PDK.
+rust_binary(
+    name = "high_voltage_wells_report_binary",
+    srcs = ["high_voltage_wells_report.rs"],
+    crate_root = "high_voltage_wells_report.rs",
+    edition = RUST_EDITION,
+    visibility = ["//visibility:private"],
+    deps = [
+        ":high_voltage_wells_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/pdk:descriptor_answers_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:pool_program_rust",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff/voltages:devices_rust",
+        "//ledare/toolbox/signoff:pool_config_rust",
+        "@crates//:buffa",
+    ],
+)
+
+check_program(
+    name = "high_voltage_wells_report",
+    program = ":high_voltage_wells_report_binary",
+    readings = "high_voltage_wells",
+    visibility = ["//visibility:public"],
+)
+
+# The program as its action builds it, which a test runs
+# (ledare/signoff/program.bzl).
+exec_program(
+    name = "high_voltage_wells_report_program",
+    program = ":high_voltage_wells_report",
+)
+
+# The program as a test measures a block with it, run as a process on the
+# files that its action reads.
+py_library(
+    name = "high_voltage_wells_program",
+    srcs = ["high_voltage_wells_program.py"],
+    data = [":high_voltage_wells_report_program"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//ledare:runfiles",
+        "//ledare/pdk:signoff",
+        "//ledare/signoff:pool",
+        "//ledare/signoff:pool_measuring",
+        "//ledare/signoff:pool_program",
+        "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_py_pb2",
+    ],
+)
+
+# The high-voltage wells' fixtures, cells that Ledare draws, and the readings
+# of the inverter of the electromigration check's tests on sky130A, made up
+# or simulated in process, and of cells of no well and of a well that no tap
+# ties, and the program's reports of them (high_voltage_wells_fixtures.py),
+# which the generator writes running the program as its action does.
+py_binary(
+    name = "high_voltage_wells_fixtures",
+    testonly = True,
+    main_module = "ledare.toolbox.signoff.high_voltage_wells.high_voltage_wells_fixtures",
+    python_version = PYTHON_VERSION,
+    visibility = ["//visibility:private"],
+    deps = [":high_voltage_wells_fixtures_library"],
+)
+
+py_library(
+    name = "high_voltage_wells_fixtures_library",
+    testonly = True,
+    srcs = ["high_voltage_wells_fixtures.py"],
+    # The readings that the fixtures' pools simulated, recorded
+    # (recordings.py), which it reads in their place.
+    data = glob(["testdata/*.readings.txtpb"]),
+    visibility = ["//visibility:private"],
+    deps = [
+        ":high_voltage_wells_program",
+        "//ledare:units",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/pdk",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/pdk:testing",
+        "//ledare/signoff:fixture_files",
+        "//ledare/signoff:hazard_fixtures",
+        "//ledare/signoff:pool_inputs",
+        "//ledare/signoff:pool_readings",
+        "//ledare/signoff:readings",
+        "//ledare/signoff:readings_py_pb2",
+        "//ledare/signoff:recordings",
+        "//ledare/signoff/electromigration:at",
+        "//ledare/signoff/electromigration:inverters",
+        "//ledare/spec",
+        "//ledare/toolbox/signoff:config_files",
+        # The processes' descriptors, not their models, as the generator
+        # simulates nothing: the fixtures' pools simulate (fixture_pools.bzl).
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_signoff",
+        "//pdks/sky130A:sky130A_descriptor",
+        "//pdks/sky130A:sky130A_signoff",
+        "@pypi//numpy",
+    ],
+)
+
+# The generator of what the simulated fixtures' pools are planned of
+# (pool_inputs.py); their pools, by the pool rules that a block's are, and
+# their readings; their recorder, run by hand on x86; and the test that holds
+# each recording to them (fixture_pools.bzl).
+signoff_pool_inputs(
+    library = ":high_voltage_wells_fixtures_library",
+    deps = ["//pdks/sky130A:sky130A_descriptor"],
+)
+
+signoff_fixture_recordings(
+    name = "high_voltage_wells_recordings_test",
+    block = "//t",
+    cases = {
+        # The activity at the first two of the pool's conditions.
+        "activity_simulated": {
+            "max_conditions": 2,
+            "pdks": ["sky130A"],
+            "spec": "inverter_logic",
+        },
+        "simulated": {
+            "pdks": ["sky130A"],
+            "spec": "inverter_biased",
+        },
+    },
+    check = "high_voltage_wells",
+    module = "ledare.toolbox.signoff.high_voltage_wells.high_voltage_wells_fixtures",
+)
+
+# The fixtures of the program's reports, as high_voltage_wells_test.py
+# measured them, each on the PDK that it is read on: sky130A, but for
+# gf180mcuD's answer, unchecked.
+_REPORTED = {
+    "above_supply": "sky130A",
+    "activities": "sky130A",
+    "activity_simulated": "sky130A",
+    "at_supply": "sky130A",
+    "decked": "sky130A",
+    "empty": "sky130A",
+    "empty_bare": "sky130A",
+    "no_rule_supply": "sky130A",
+    "no_supply_scale": "sky130A",
+    "simulated": "sky130A",
+    "unanswered": "gf180mcuD",
+    "untied": "sky130A",
+    "whole_pool": "sky130A",
+}
+
+_POOLED = {case: [pdk] for case, pdk in _REPORTED.items()}
+
+check_fixtures(
+    name = "fixtures",
+    check = "high_voltage_wells",
+    # The cells alone, whose wells the Rust test finds.
+    drawn = {
+        "finished_untied": ["sky130A"],
+        "fixture_well": ["sky130A"],
+        "inverter": ["sky130A"],
+    },
+    generator = ":high_voltage_wells_fixtures",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    messages = {"high_voltage_wells": "ledare.HighVoltageWellsReport"},
+    pool_reports = {
+        "high_voltage_wells": ["%s_%s" % fixture for fixture in _REPORTED.items()],
+    },
+    pooled = _POOLED,
+    pooled_cells = _POOLED,
+)
+
+# The wells of the drawn cells and the program's reports of the fixtures,
+# each held to what high_voltage_wells_test.py held the check to in
+# process.
+rust_test(
+    name = "high_voltage_wells_fixtures_test",
+    size = "small",
+    srcs = ["high_voltage_wells_fixtures_test.rs"],
+    args = ["--test-threads=1"],
+    data = [":fixtures"],
+    edition = RUST_EDITION,
+    deps = [
+        ":high_voltage_wells_rust",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:fixture_reading_rust",
+        "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_rust_proto",
+    ],
+)
+
+# The program as a sweep and a test run it, through programs.py and
+# high_voltage_wells_program.py: the cells of another top refused, the
+# sign-off file loaded before the cells, and an uncovered use's error in
+# the check's own words. The check's reports are
+# `high_voltage_wells_fixtures_test`'s.
+py_test(
+    name = "high_voltage_wells_test",
+    size = "small",
+    srcs = ["high_voltage_wells_test.py"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":high_voltage_wells_program",
+        "//ledare:units",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/pdk",
+        "//ledare/pdk:answers_files",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:testing",
+        "//ledare/signoff:pool",
+        "//ledare/signoff:pool_readings",
+        "//ledare/signoff:programs",
+        "//ledare/signoff:readings",
+        "//ledare/signoff:readings_py_pb2",
+        "//ledare/signoff/electromigration:entering",
+        "//ledare/signoff/electromigration:inverters",
+        "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_py_pb2",
+        "//ledare/spec",
+        "//ledare/toolbox/signoff:config_files",
+        "//pdks/sky130A:sky130A_library",
+        "//pdks/sky130A:sky130A_signoff",
+    ],
+)
+
+pdk_check_tool_config(
+    name = "sky130A_tool_config",
+    testonly = True,
+    check = "high_voltage_wells",
+    pdk = "//pdks/sky130A",
+)
+
+# Holds sky130A's `high_voltage_wells` tool config equal to its sign-off
+# catalogue's `high_voltage_wells` until 2.18 drops the catalogue's copy.
+rust_test(
+    name = "config_agreement_test",
+    size = "small",
+    srcs = ["config_agreement_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        ":sky130A_tool_config",
+        "//pdks/sky130A:sky130A_signoff_binpb",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "SKY130A_HIGH_VOLTAGE_WELLS_CONFIG": "$(rlocationpath :sky130A_tool_config)",
+        "SKY130A_SIGNOFF": "$(rlocationpath //pdks/sky130A:sky130A_signoff_binpb)",
+    },
+    deps = [
+        "//ledare/pdk:signoff_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+no_dependency_test(
+    name = "high_voltage_wells_check_imports_test",
+    size = "small",
+    forbidden_directories = ["blocks/"],
+    forbidden_pdks = "//ledare/tests:all_pdks",
+    forbidden_suffixes = [
+        ".stk",
+        ".stk.star",
+    ],
+    forbidden_targets = [
+        "//ledare/layout/procedural:script",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/routing/lowering/program:lower",
+        "//ledare/layout/stick:diagram",
+    ],
+    programs = [":high_voltage_wells_report"],
+    why = "The high-voltage wells check's program reads what a layout's action drew and draws nothing: it depends on no PDK file nor copy of the models, nor on the drawing or any block's layout file (decisions/blocks.md, \"A block's layout code is apart from its other code, ...\")",
+)
+
+license_check(name = "license_query")
+
+# The package's Rust sources, which //ledare/signoff:pool_checks_passive_corner_test
+# holds to naming no passive corner.
+filegroup(
+    name = "rust_sources",
+    testonly = True,
+    srcs = glob(["*.rs"]),
+    visibility = ["//ledare/signoff:__pkg__"],
+)

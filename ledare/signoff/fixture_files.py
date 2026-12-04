@@ -176,6 +176,7 @@ class Program:
     parts: tuple[str, ...] = ("pool",)
     report: type[Message] | None = None
     pool_answers: bool = True
+    configs: Callable[[PoolFixture], Sequence[bytes | Path]] | None = None
 
 
 Case = Callable[[str], Fixture | PoolFixture]
@@ -274,6 +275,10 @@ def invocation(
     if program.answers is not None:
         arguments.append("--answers={answers}")
         inputs["answers"] = _answers(fixture, program.answers)
+    if program.configs is not None:
+        for i, config in enumerate(program.configs(fixture)):
+            arguments.append(f"--config={{config_{i}}}")
+            inputs[f"config_{i}"] = config
     if fixture.deferred:
         arguments.extend(f"--{part}-part=deferred" for part in program.parts)
     return arguments, inputs

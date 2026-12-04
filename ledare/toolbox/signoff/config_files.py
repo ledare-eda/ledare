@@ -1,0 +1,40 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""Where a test finds a PDK's compiled toolbox check configuration file,
+as the PDK package builds it, to pass to a check's `--config` flag."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from python.runfiles import runfiles
+
+from ledare import runfiles as ledare_runfiles
+
+
+def _path(pdk: str, suffix: str) -> Path:
+    files = runfiles.Create()
+    name = ledare_runfiles.own_path(f"pdks/{pdk}/{pdk}_{suffix}.binpb")
+    located = files.Rlocation(name) if files is not None else None
+    if located is None or not Path(located).exists():
+        raise FileNotFoundError(
+            f"{name} is not in the runfiles; a test depends on "
+            "//ledare/toolbox/signoff:config_files for it"
+        )
+    return Path(located)
+
+
+def voltages(pdk: str) -> Path:
+    """`pdk`'s compiled `VoltagesConfig` (`<pdk>_voltages_config.binpb`)."""
+    return _path(pdk, "voltages_config")
+
+
+def diode_bias(pdk: str) -> Path:
+    """`pdk`'s compiled `DiodeBias` (`<pdk>_diode_bias.binpb`)."""
+    return _path(pdk, "diode_bias")
+
+
+def high_voltage_wells(pdk: str) -> Path:
+    """`pdk`'s compiled `HighVoltageWells` (`<pdk>_high_voltage_wells.binpb`)."""
+    return _path(pdk, "high_voltage_wells")

@@ -154,7 +154,7 @@ binary_proto(
 binary_proto(
     name = "diode_bias_pool_reports_golden_binpb",
     testonly = True,
-    src = "//ledare/signoff/diode_bias:testdata/diode_bias_pool_reports_golden.txtpb",
+    src = "//ledare/toolbox/signoff/diode_bias:testdata/diode_bias_pool_reports_golden.txtpb",
     out = "diode_bias_pool_reports_golden.binpb",
     message = "ledare.ReportGoldens",
     proto = "//ledare/signoff:report_golden_proto",

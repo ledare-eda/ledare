@@ -1711,12 +1711,13 @@ layout_action_test(
         "--block=//ledare/tests/known_failure_test:mismatched",
     ],
     environment = SINGLE_CPU_ENV,
-    executable = "ledare/signoff/voltages/voltages_report",
+    executable = "ledare/toolbox/signoff/voltages/voltages_report",
     files = [
         "--simulation-mismatch-results=ledare/sim/sessions/solve/mismatch_results#2",
         "--simulation-results=ledare/sim/sessions/solve/results#2",
     ],
     input_targets = {
+        "--config": PDK_TARGETS["gf180mcuD"].voltages_config,
         "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
     },
     inputs = {
@@ -1731,14 +1732,14 @@ layout_action_test(
     ],
 )
 
-# The diode bias check's report, which reads the PDK's answers of the
-# voltage check's readers, gf180mcuD's estimate of a junction's forward
-# bias among them, and the pool's programs', as the block takes no column
-# that the pool's planning reads: the files that ledare/sweep's listing
-# names its set by (`ANSWERS` there), resolved as the build gives them.
+# The diode bias check's report, which reads its own hazard config and the
+# voltage check's filled config (carrying gf180mcuD's estimate of a junction's
+# forward bias), and the pool's programs', as the block takes no column that
+# the pool's planning reads.
 layout_action_test(
     name = "mismatched_diode_bias_report_test",
     absent = [
+        "--answers",
         "--cells",
         "--channel-results",
         "--child",
@@ -1746,6 +1747,7 @@ layout_action_test(
         "--listed",
         "--parameters-file",
         "--requirements-file",
+        "--signoff",
         "--simulation-manifest",
         "--spec",
     ],
@@ -1754,15 +1756,15 @@ layout_action_test(
         "--pdk=gf180mcuD",
     ],
     environment = SINGLE_CPU_ENV,
-    executable = "ledare/signoff/diode_bias/diode_bias_report",
+    executable = "ledare/toolbox/signoff/diode_bias/diode_bias_report",
     files = [
+        "--config=pdks/gf180mcuD/gf180mcuD_diode_bias.binpb",
+        "--config=pdks/gf180mcuD/gf180mcuD_voltages_config.binpb",
         "--simulation-mismatch-results=ledare/sim/sessions/solve/mismatch_results#2",
         "--simulation-results=ledare/sim/sessions/solve/results#2",
     ],
     input_targets = {
-        "--answers": pdk_answers_target("gf180mcuD", "voltages"),
         "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
-        "--signoff": PDK_TARGETS["gf180mcuD"].signoff_binpb,
     },
     inputs = {
         "--pool-answers": "ledare/tests/known_failure_test/mismatched_gf180mcuD_pool_answers.binpb",

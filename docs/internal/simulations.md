@@ -420,10 +420,10 @@ recorder and recordings test read in place of simulating
 
 ```sh
 # A fixture's pools and readings, and the tests that read them:
-bazel build //ledare/signoff/voltages:simulated_gf180mcuD_pool
-bazel test //ledare/signoff/voltages:voltages_recordings_test
+bazel build //ledare/toolbox/signoff/voltages:simulated_gf180mcuD_pool
+bazel test //ledare/toolbox/signoff/voltages:voltages_recordings_test
 # Its recordings written again from its pools' readings, on x86:
-bazel run //ledare/signoff/voltages:record_readings -- "$PWD"
+bazel run //ledare/toolbox/signoff/voltages:record_readings -- "$PWD"
 ```
 
 ## Measurement API boundary tests

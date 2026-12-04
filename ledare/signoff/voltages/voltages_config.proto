@@ -1,0 +1,29 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The voltage check tool's compiled configuration: the PDK's own voltage
+// figures (`Voltages`), those figures filled from the PDK package's
+// estimates, and each fill's record in the order of the fill. Read by the
+// voltage check and the diode bias check in place of the PDK descriptor's
+// `signoff.voltages` and the `voltages` answers set, and by the sign-off
+// table from 2.18 (proposals/pdk_packages.md, "Step 2's toolbox split",
+// 2.14).
+
+syntax = "proto3";
+
+package ledare;
+
+import "ledare/pdk/estimated_figure.proto";
+import "ledare/pdk/pdk.proto";
+
+message VoltagesConfig {
+  // The PDK's own answer to the voltages hazard, before any estimate fills
+  // unchecked figures (as the descriptor's `signoff.voltages` held it).
+  Voltages own = 1;
+  // `own` with unchecked figures filled from the PDK package's estimates
+  // (as `DescriptorAnswers.answers.voltages` held it).
+  Voltages answers = 2;
+  // Each fill's record, in the order of the estimates, with `held = 0`
+  // (as `DescriptorAnswers.fills` held it).
+  repeated EstimatedFigure fills = 3;
+}

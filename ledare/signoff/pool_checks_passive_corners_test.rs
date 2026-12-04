@@ -28,8 +28,8 @@ fn the_voltage_check_treats_passive_corners_alike() {
         FIXTURES,
         ("voltage", "gf180mcuD"),
         Reads {
-            answers: Some(runfile("GF180MCUD_VOLTAGES_ANSWERS")),
             pool_answers: pool_answers("gf180mcuD"),
+            configs: vec![runfile("GF180MCUD_VOLTAGES_CONFIG")],
             ..Reads::default()
         },
         "voltages",
@@ -85,8 +85,8 @@ fn the_high_voltage_wells_check_treats_passive_corners_alike() {
         ("high_voltage_well", "sky130A"),
         Reads {
             cells: true,
-            signoff: true,
             pool_answers: pool_answers("sky130A"),
+            configs: vec![runfile("SKY130A_HIGH_VOLTAGE_WELLS_CONFIG")],
             ..Reads::default()
         },
         "high_voltage_wells",

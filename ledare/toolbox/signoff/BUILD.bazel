@@ -1,6 +1,10 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
+load("//ledare/tests:pdks.bzl", "PDK_TARGETS")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -9,6 +13,61 @@ package(
 )
 
 exports_files(["tools.bzl"])
+
+exports_files(
+    [
+        "check_config_test.bzl",
+        "check_program.bzl",
+    ],
+    visibility = ["//ledare/toolbox/signoff:__subpackages__"],
+)
+
+# Command-line parsing shared by toolbox pool-check programs that take
+# `--config=<path>` in place of `--answers` and `--signoff`
+# (proposals/pdk_packages.md, "Step 2's toolbox split", 2.14).
+rust_library(
+    name = "pool_config_rust",
+    srcs = ["pool_config.rs"],
+    crate_name = "toolbox_pool_config",
+    crate_root = "pool_config.rs",
+    edition = RUST_EDITION,
+    visibility = ["//ledare/toolbox/signoff:__subpackages__"],
+    deps = [
+        "//ledare/signoff:pool_program_rust",
+        "//ledare/signoff/command",
+    ],
+)
+
+rust_test(
+    name = "pool_config_rust_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":pool_config_rust",
+    edition = RUST_EDITION,
+)
+
+# Each PDK's compiled toolbox check configuration files, where a test that
+# runs a check's command line finds them (config_files.py).
+py_library(
+    name = "config_files",
+    testonly = True,
+    srcs = ["config_files.py"],
+    data = [
+        getattr(targets, field)
+        for targets in PDK_TARGETS.values()
+        for field in (
+            "voltages_config",
+            "diode_bias_config",
+            "high_voltage_wells_config",
+        )
+        if hasattr(targets, field)
+    ],
+    visibility = ["//ledare:internal"],
+    deps = [
+        "//ledare:runfiles",
+        "@rules_python//python/runfiles",
+    ],
+)
 
 # Public toolbox aliases for Ledare's sign-off check programs, pool planners,
 # and pool readings runner. Exporting them here keeps internal targets like
@@ -41,7 +100,7 @@ alias(
 
 alias(
     name = "voltages_report",
-    actual = "//ledare/signoff/voltages:voltages_report",
+    actual = "//ledare/toolbox/signoff/voltages:voltages_report",
 )
 
 alias(
@@ -56,7 +115,7 @@ alias(
 
 alias(
     name = "high_voltage_wells_report",
-    actual = "//ledare/signoff/high_voltage_wells:high_voltage_wells_report",
+    actual = "//ledare/toolbox/signoff/high_voltage_wells:high_voltage_wells_report",
 )
 
 alias(
@@ -76,7 +135,7 @@ alias(
 
 alias(
     name = "diode_bias_report",
-    actual = "//ledare/signoff/diode_bias:diode_bias_report",
+    actual = "//ledare/toolbox/signoff/diode_bias:diode_bias_report",
 )
 
 alias(

@@ -1,0 +1,85 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+# proto-file: ledare/pdk/pdk.proto
+# proto-message: ledare.Voltages
+#
+# Voltage check configuration for sky130A. Held equal to `signoff.voltages` in
+# `sky130A.txtpb` until 2.18 drops the descriptor's copy.
+
+source: "SkyWater's device details: the operating voltages where the SPICE "
+        "models are valid"
+limits {
+  kind: MODEL_VALIDITY
+  mosfets {
+    device_class: "core"
+    # nfet_01v8: V_DS 0 to 1.95 V, V_GS 0 to 1.95 V, V_BS +0.3 to
+    # -1.95 V.
+    nmos {
+      gate_source { at_most { value: 1.95 unit: "V" } }
+      gate_drain { at_most { value: 1.95 unit: "V" } }
+      gate_body { unchecked { reason: "SkyWater's ranges give none" } }
+      drain_source { at_most { value: 1.95 unit: "V" } }
+      forward_bias { at_most { value: 0.3 unit: "V" } }
+      reverse_bias { at_most { value: 1.95 unit: "V" } }
+    }
+    # pfet_01v8: V_DS 0 to -1.95 V, V_GS 0 to -1.95 V, V_BS -0.1 to
+    # +1.95 V.
+    pmos {
+      gate_source { at_most { value: 1.95 unit: "V" } }
+      gate_drain { at_most { value: 1.95 unit: "V" } }
+      gate_body { unchecked { reason: "SkyWater's ranges give none" } }
+      drain_source { at_most { value: 1.95 unit: "V" } }
+      forward_bias { at_most { value: 0.1 unit: "V" } }
+      reverse_bias { at_most { value: 1.95 unit: "V" } }
+    }
+  }
+  mosfets {
+    device_class: "thick_oxide"
+    # nfet_g5v0d10v5: V_DS 0 to 11.0 V, V_GS 0 to 5.5 V, V_BS 0 to
+    # -5.5 V, and no forward bias. Its ranges take V_GD to -11 V, at
+    # V_GS 0 and V_DS 11 V, but a magnitude can't tell that from drain
+    # and source swapped, the gate 11 V from its source, beyond V_GS's
+    # 5.5 V and the 7.3 V at which hv.rst's gate oxide fails: so
+    # |V_GD| holds V_GS's figure, which a block whose drain swings past
+    # 5.5 V with its gate low lists.
+    nmos {
+      gate_source { at_most { value: 5.5 unit: "V" } }
+      gate_drain { at_most { value: 5.5 unit: "V" } }
+      gate_body { unchecked { reason: "SkyWater's ranges give none" } }
+      drain_source { at_most { value: 11.0 unit: "V" } }
+      forward_bias { at_most { value: 0 unit: "V" } }
+      reverse_bias { at_most { value: 5.5 unit: "V" } }
+    }
+    # pfet_g5v0d10v5: V_DS 0 to -11.0 V, V_GS 0 to -5.5 V, V_BS 0 to
+    # +5.5 V, held as the NMOS's.
+    pmos {
+      gate_source { at_most { value: 5.5 unit: "V" } }
+      gate_drain { at_most { value: 5.5 unit: "V" } }
+      gate_body { unchecked { reason: "SkyWater's ranges give none" } }
+      drain_source { at_most { value: 11.0 unit: "V" } }
+      forward_bias { at_most { value: 0 unit: "V" } }
+      reverse_bias { at_most { value: 5.5 unit: "V" } }
+    }
+  }
+  resistors {
+    device_class: "poly_high"
+    # res_high: |V_r0 - V_r1| 0 to 5.0 V.
+    across { at_most { value: 5.0 unit: "V" } }
+  }
+  capacitors {
+    device_class: "mim"
+    # cap_mim: |V_c0 - V_c1| 0 to 5.0 V.
+    across { at_most { value: 5.0 unit: "V" } }
+  }
+  # The diodes: |V_d0 - V_d1| 0 to 5.0 V (docs/rules/device-details/
+  # diodes/index.rst, line 14).
+  diodes {
+    device_class: "ndiode"
+    across { at_most { value: 5.0 unit: "V" } }
+  }
+  diodes {
+    device_class: "pdiode"
+    across { at_most { value: 5.0 unit: "V" } }
+  }
+}

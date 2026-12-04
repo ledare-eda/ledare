@@ -383,7 +383,7 @@ no_target_test(
     forbidden = [
         "//ledare/signoff/voltages:voltages_report_proto",
         "//ledare/signoff/voltages:voltages_report_rust_proto",
-        "//ledare/signoff/voltages:voltages_rust",
+        "//ledare/toolbox/signoff/voltages:voltages_rust",
     ],
     programs = [
         ":preferred_resistor_currents_report",
@@ -400,9 +400,9 @@ no_target_test(
     forbidden = [
         "//ledare/signoff/voltages:voltages_report_proto",
         "//ledare/signoff/voltages:voltages_report_rust_proto",
-        "//ledare/signoff/voltages:voltages_rust",
+        "//ledare/toolbox/signoff/voltages:voltages_rust",
     ],
-    programs = ["//ledare/signoff/voltages:voltages_report"],
+    programs = ["//ledare/toolbox/signoff/voltages:voltages_report"],
 )
 
 license_check(name = "license_query")

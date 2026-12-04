@@ -8398,10 +8398,10 @@ def _matching_check(name, block, pdk, drawn, test_tags = []):
 # `--pool-check`), as the electromigration check's in its `em` column.
 _POOL_CHECKS = {
     # Each diode's forward bias against the voltage check's figure of its
-    # junction, a guideline that reads each terminal's voltage.
+    # junction, a guideline that reads each terminal's voltage. Moved to the
+    # toolbox in step 2.14 (`//ledare/toolbox/signoff/diode_bias`).
     "diode_bias": struct(
-        program = Label("//ledare/signoff/diode_bias:diode_bias_program"),
-        binary = Label("//ledare/signoff/diode_bias:diode_bias_report"),
+        module = "ledare.signoff.diode_bias.diode_bias_program",
         plans = False,
         signoff = True,
         cells = False,
@@ -8415,9 +8415,10 @@ _POOL_CHECKS = {
         cells = True,
         children = True,
     ),
+    # Moved to the toolbox in step 2.14
+    # (`//ledare/toolbox/signoff/high_voltage_wells`).
     "high_voltage_wells": struct(
-        program = Label("//ledare/signoff/high_voltage_wells:high_voltage_wells_program"),
-        binary = Label("//ledare/signoff/high_voltage_wells:high_voltage_wells_report"),
+        module = "ledare.signoff.high_voltage_wells.high_voltage_wells_program",
         plans = False,
         signoff = True,
         cells = True,
@@ -8480,9 +8481,9 @@ _POOL_CHECKS = {
         cells = False,
         children = False,
     ),
+    # Moved to the toolbox in step 2.14 (`//ledare/toolbox/signoff/voltages`).
     "voltages": struct(
-        program = Label("//ledare/signoff/voltages:voltages_program"),
-        binary = Label("//ledare/signoff/voltages:voltages_report"),
+        module = "ledare.signoff.voltages.voltages_program",
         plans = False,
         signoff = False,
         cells = False,
@@ -8509,7 +8510,7 @@ def _pool_check_argument(check, traits):
     """
     return "%s|%s|%s" % (
         check,
-        _library_module(traits.program),
+        getattr(traits, "module", None) or _library_module(traits.program),
         "cells" if traits.cells else "",
     )
 
@@ -10141,20 +10142,23 @@ def _block_checks(
                 test_tags = test_tags,
             )
             pooled = [
-                getattr(traits, "binary", None) or ":%s_%s_%s_tool" % (name, pdk, check)
-                for check, traits in _CIRCUIT_POOL_CHECKS.items()
+                (traits, traits.binary)
+                for traits in _CIRCUIT_POOL_CHECKS.values()
+                if getattr(traits, "binary", None) != None
             ]
-            programs += [program for program, traits in zip(pooled, _CIRCUIT_POOL_CHECKS.values()) if not traits.signoff]
-            checking += pooled
+            programs += [program for traits, program in pooled if not traits.signoff]
+            checking += [program for _, program in pooled]
             circuit_reports.append(":%s_%s_circuit_signoff_reports" % (name, pdk))
         if not draws:
             continue
 
-        # Each check's report's program, `_tool`, or its Rust program, which
-        # every block shares (`binary`).
+        # Each unmoved check's Rust program, which every block shares
+        # (`binary`); moved toolbox checks have their own `no_dependency_test`
+        # suites in `//ledare/toolbox/signoff/...`.
         pooled = [
-            (traits, getattr(traits, "binary", None) or ":%s_%s_%s_tool" % (name, pdk, check))
-            for check, traits in _POOL_CHECKS.items()
+            (traits, traits.binary)
+            for traits in _POOL_CHECKS.values()
+            if getattr(traits, "binary", None) != None
         ]
 
         # And the symmetry check's planner, the program of its readings

@@ -33,7 +33,10 @@ rust_library(
         ":license",
         "//LICENSES:apache_2_0",
     ],
-    visibility = ["//ledare/signoff:__subpackages__"],
+    visibility = [
+        "//ledare/signoff:__subpackages__",
+        "//ledare/toolbox/signoff:__subpackages__",
+    ],
 )
 
 rust_library(

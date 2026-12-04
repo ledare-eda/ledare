@@ -36,7 +36,7 @@ from ledare.signoff import (
     programs,
     report_golden_pb2,
 )
-from ledare.signoff.diode_bias import diode_bias_program, diode_bias_report_pb2
+from ledare.signoff.diode_bias import diode_bias_report_pb2
 from ledare.signoff.electromigration.shapes import ElectromigrationError
 from ledare.signoff.readings import Readings
 from ledare.signoff.readings_pb2 import PoolReadings
@@ -44,8 +44,11 @@ from ledare.signoff.resistor_currents import (
     preferred_resistor_currents_program,
     resistor_currents_program,
 )
-from ledare.signoff.voltages import voltages_program, voltages_report_pb2
+from ledare.signoff.voltages import voltages_report_pb2
 from ledare.spec.conditions import Condition
+from ledare.toolbox.signoff import config_files
+from ledare.toolbox.signoff.diode_bias import diode_bias_program
+from ledare.toolbox.signoff.voltages import voltages_program
 
 GF180 = pdk_testing.load("gf180mcuD")
 SKY130 = pdk_testing.load("sky130A")
@@ -325,15 +328,26 @@ class PartTest(unittest.TestCase):
             message.MergeFrom(held)
             held = PoolReadings()
         part = held
-        for program, hazard, signoff in (
-            (diode_bias_program, "diode_bias", True),
-            (voltages_program, "voltages", False),
+        for program, hazard, configs in (
+            (
+                diode_bias_program,
+                "diode_bias",
+                lambda f: (
+                    config_files.diode_bias(f.pdk.name),
+                    config_files.voltages(f.pdk.name),
+                ),
+            ),
+            (
+                voltages_program,
+                "voltages",
+                lambda f: (config_files.voltages(f.pdk.name),),
+            ),
         ):
 
             def run(
                 program: Any = program,
                 hazard: str = hazard,
-                signoff: bool = signoff,
+                configs: Any = configs,
                 package: circuit_pb2.Package = package,
                 message: PoolReadings = message,
                 part: PoolReadings = part,
@@ -341,8 +355,8 @@ class PartTest(unittest.TestCase):
                 given = _given(package, Readings(message, lambda: part))
                 found = program.measure(given).SerializeToString()
                 # The program run directly on the readings' file, as its
-                # action runs it, by the PDK's answers file of the voltage
-                # figures, apart from the sweep's Python.
+                # action runs it, by the PDK's compiled tool configuration,
+                # apart from the sweep's Python.
                 fixture = fixture_files.PoolFixture(
                     package, GF180, _written(message, part), target="//t:b"
                 )
@@ -350,7 +364,7 @@ class PartTest(unittest.TestCase):
                     hazard,
                     fixture,
                     fixture_files.Program(
-                        program.PROGRAM, signoff=signoff, answers="voltages"
+                        program.PROGRAM, signoff=False, configs=configs
                     ),
                 )
                 return found, expected

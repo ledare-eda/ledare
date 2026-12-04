@@ -1952,13 +1952,24 @@ rust_test(
 
 pdk_tools_agreement_test(
     name = "sky130A_tools_agreement_test",
+    expected_diode_bias_config = [
+        "//pdks/sky130A:sky130A_diode_bias_binpb",
+        "//pdks/sky130A:sky130A_voltages_config",
+    ],
     expected_drc_config = ["//third_party/drc/sky130A:decks"],
+    expected_high_voltage_wells_config = ["//pdks/sky130A:sky130A_high_voltage_wells_binpb"],
+    expected_voltages_config = ["//pdks/sky130A:sky130A_voltages_config"],
     target_under_test = "//pdks/sky130A",
 )
 
 pdk_tools_agreement_test(
     name = "gf180mcuD_tools_agreement_test",
+    expected_diode_bias_config = [
+        "//pdks/gf180mcuD:gf180mcuD_diode_bias_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_voltages_config",
+    ],
     expected_drc_config = ["//third_party/drc/gf180mcuD:decks"],
+    expected_voltages_config = ["//pdks/gf180mcuD:gf180mcuD_voltages_config"],
     target_under_test = "//pdks/gf180mcuD",
 )
 
@@ -2318,8 +2329,8 @@ ledare_check(
 # which faults its run, under `supply_voltage`.
 ledare_check_tool(
     name = "greedy_voltages_tool",
-    answers_set = "voltages",
     circuit_mode = True,
+    config = ["//pdks/sky130A:sky130A_voltages_config"],
     memory_mb = 768,
     mnemonic = "LedareVoltagesReport",
     program = "//ledare/toolbox/signoff:voltages_report",
