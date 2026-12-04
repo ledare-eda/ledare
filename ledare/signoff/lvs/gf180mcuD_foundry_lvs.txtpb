@@ -6,9 +6,9 @@
 #
 # gf180mcuD's fixtures of device recognition (foundry_lvs_test), each of
 # the devices that Ledare draws, run through the PDK's KLayout LVS deck and
-# through Ledare's LVS. Each answers rows of the rules index
-# (ledare/pdk/gf180mcuD_rules.txtpb), which its comment names; a
-# variant whose change breaks a rule of marking is caught by both, but
+# through Ledare's LVS. Each answers rows of the PDK's rules index, which its
+# comment names; a variant whose change breaks a rule of marking is caught by
+# both, but
 # where it says otherwise.
 
 # Variant D's options (lvs/run_lvs.py): five metals, the 11 kA top metal,

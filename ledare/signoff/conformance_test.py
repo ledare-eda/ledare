@@ -773,7 +773,7 @@ class ConformanceTest(unittest.TestCase):
         read the catalogue: gf180mcuD's answers the hazard by LU.9 and LU.10,
         and sky130A's, which answers it unchecked (SkyWater's latch-up rules
         being under NDA), is filled from Ledare's estimate of the same two,
-        `estimated_well_bias` (ledare/pdk/sky130A_estimates.txtpb). Only a
+        `estimated_well_bias` (the PDK's estimates file). Only a
         catalogue left unchecked with no estimate, which this test doesn't
         read, would find none and list the hazard unchecked."""
         signoff = self._report("well_bias")

@@ -44,7 +44,7 @@
 //! contacts across a source or drain region best and a contact at its corner
 //! worst, and its DFM.10 warns that a corner contact raises a drain's
 //! resistance, without a figure; Ledare estimates one in DMF.4's form, the
-//! sources' and drains' alone (ledare/pdk/gf180mcuD_estimates.txtpb), which the
+//! sources' and drains' alone (the PDK's estimates file), which the
 //! sign-off checks' action fills the answer from
 //! (ledare/pdk/check_estimates.py).
 //!

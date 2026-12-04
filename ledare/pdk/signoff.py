@@ -4,9 +4,8 @@
 """A PDK's answers to every hazard of the catalogue (`Signoff` in
 ledare/pdk/signoff.proto): its descriptor's, which every program that
 draws or simulates loads (`IN_DESCRIPTOR` in pdk.py), with its sign-off
-file's, `<name>_signoff.txtpb`, which only a target that depends on
-`//ledare/pdk:<name>_signoff` has, compiled as the descriptor is
-(BUILD.bazel). For the checks and tests that read them: a program that
+file's, which only a target carrying the PDK's sign-off file has, compiled
+as the descriptor is. For the checks and tests that read them: a program that
 draws or simulates imports neither this module nor signoff.proto's
 messages, so that an edit of a sign-off answer, or a new hazard, reruns none
 of them (decisions/pdks_and_tools.md, "A sign-off answer is in a file that
@@ -51,8 +50,7 @@ def file_of(pdk: pdk_lib.Pdk) -> signoff_pb2.Signoff:
 
 def load(pdk: pdk_lib.Pdk) -> signoff_pb2.Signoff:
     """`pdk`'s answers to every hazard of the catalogue: its descriptor's,
-    which every program loads, and its sign-off file's, which only a target
-    that depends on `//ledare/pdk:<name>_signoff` has (`whole`). For the
-    checks and tests that read them: a program that draws or simulates
-    reads only the descriptor's, `pdk.descriptor.signoff`."""
+    which every program loads, and its sign-off file's, resolved from `pdk`'s
+    manifest (`whole`). For the checks and tests that read them: a program that
+    draws or simulates reads only the descriptor's, `pdk.descriptor.signoff`."""
     return whole(pdk.descriptor, file_of(pdk))

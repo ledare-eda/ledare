@@ -14,7 +14,7 @@
 //! instance of a PDK cell or a child block and `r1` of a primitive; after
 //! layout an extraction's card, `x7`, which the block under test's places
 //! and units name the schematic device of. One level inside the card is the
-//! device that a PDK cell builds (`ledare/pdk/<pdk>_cell_devices.txtpb`),
+//! device that a PDK cell builds (the PDK's cell-devices file),
 //! `msky130_fd_pr__nfet_01v8`; deeper ones are inside a child block, whose
 //! devices count toward the child's instance in its noise at the block's
 //! level, and are kept by their path too, `X1/MN`, the instance's name, a

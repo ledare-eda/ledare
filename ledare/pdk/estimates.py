@@ -5,12 +5,10 @@
 from the PDK's descriptor and sign-off file, which hold the PDK's answers
 alone (docs/internal/decisions/pdks_and_tools.md, "Estimates").
 
-Each PDK's are in `ledare/pdk/<pdk>_estimates.txtpb`, each compiled to a
-binary of its own, `<pdk>_<name>.binpb`, of which a build step extracts
-the part that programs read, `<pdk>_<name>_read.binpb`, its figure and the
-words that results quote, in a library of its own,
-`//ledare/pdk:<pdk>_<name>`, on which only the programs that read it
-depend, so that an edit of one reruns its readers alone, and an edit of
+Each PDK's are in its estimates file, each compiled to a binary of its own,
+of which a build step extracts the part that programs read, its figure and
+the words that results quote, in a target of its own in the PDK's package,
+on which only the programs that read it depend, so that an edit of one reruns its readers alone, and an edit of
 what they don't read, as its citations, none of them. A program loads
 those that it reads by their names (`load`): each that `ESTIMATES` in
 ledare/listing.bzl gives the PDK must be in its runfiles, and one that

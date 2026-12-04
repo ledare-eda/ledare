@@ -7,9 +7,9 @@
 # SkyWater's rules for parasitic extraction (docs/rules/rcx/
 # resistance-rules.csv and capacitance-rules.csv, google/skywater-pdk at
 # the commit that third_party/drc/sources.bzl pins), each held to its figures by
-# the fixtures of extraction_rules_test.py. The rules index
-# (ledare/pdk/sky130A_rules.txtpb) answers each rule here, and the rules
-# that no fixture can hold, as they ask of what Ledare doesn't draw. A
+# the fixtures of extraction_rules_test.py. The PDK's rules index answers each
+# rule here, and the rules that no fixture can hold, as they ask of what Ledare
+# doesn't draw. A
 # characterization is no rule's: it pins what Magic extracts beside a
 # reference of Ledare's, which no row of the index answers.
 #

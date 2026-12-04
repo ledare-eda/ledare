@@ -336,8 +336,8 @@ PDKs:
 So nothing falls short, and `buffer_exceptions.txtpb` lists no electromigration
 shortfall. On sky130A its contacts carry at most 0.06 of `licon`'s figure at 90
 °C, 0.28 mA, Ledare's rough estimate of it, GF180MCU's COMP contact's at 110 °C
-(ledare/pdk/sky130A_estimates.txtpb). Its first stage, the inverter, states 125
-°C in its own use there, at which its own test holds it to Ledare's rough
+(pdks/sky130A/sky130A_estimates.txtpb). Its first stage, the inverter, states
+125 °C in its own use there, at which its own test holds it to Ledare's rough
 estimate of SKY130's limits; placed in the buffer, its wires are held at the
 buffer's 90 °C (decisions/specs.md, "A child's use runs no cooler than its
 parent's, ..."). In the buffer, the second stage's wires carry the most, as

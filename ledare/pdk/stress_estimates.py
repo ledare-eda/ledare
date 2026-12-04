@@ -28,8 +28,8 @@ LISTED = estimates.listed(ESTIMATES)
 
 
 def load(pdk: pdk_lib.Pdk) -> list[estimate_part_pb2.EstimatePart]:
-    """`pdk`'s estimates of a finger's stress, each from its library
-    (`//ledare/pdk:<pdk>_<name>`), which must be in the runfiles."""
+    """`pdk`'s estimates of a finger's stress, each resolved from `pdk`'s
+    manifest."""
     return estimates.load(pdk, sorted(LISTED), LISTED, estimate_part_pb2.EstimatePart)
 
 

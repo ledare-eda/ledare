@@ -33,7 +33,7 @@ known_violation {
 
 # The input pair's length and the loads' width against Ledare's rough estimate
 # of matched sizes on sky130A, GF180MCU's MP.9
-# (ledare/pdk/sky130A_estimates.txtpb).
+# (pdks/sky130A/sky130A_estimates.txtpb).
 guideline_decline {
   check: "matching"
   pdk: "sky130A"

@@ -60,7 +60,7 @@ rate { value: 333333333.3333333 unit: "Hz" }
 # or its supply, so these are 125 C, the hottest temperature at which any
 # block's spec checks that it works, as on gf180mcuD, where Ledare's rough
 # estimate of SKY130's limits holds it, as their source gives them at 90 C
-# alone (ledare/pdk/sky130A_estimates.txtpb): of the sky130A blocks,
+# alone (pdks/sky130A/sky130A_estimates.txtpb): of the sky130A blocks,
 # which are demos of the framework, the inverter alone states it, so that
 # one block exercises that column, and the buffer, which places it, still
 # passes at 90 C, as the user decided (docs/proposals/done/

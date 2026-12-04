@@ -384,7 +384,7 @@ class ExtractedTest(unittest.TestCase):
     def test_a_resistor_whose_mismatch_ledare_estimates_is_a_unit(self) -> None:
         """On GF180MCU, whose models vary no resistor: a resistor's units
         are found where Ledare estimates its mismatch, as a Monte Carlo
-        sample then deals them (ledare/pdk/gf180mcuD_estimates.txtpb),
+        sample then deals them (the PDK's estimates file),
         and without the estimate it is no unit, as nothing varies it; the
         MIM capacitor, whose mismatch the copy of the models adds, is a
         unit either way, by the schematic's cell."""

@@ -9,16 +9,38 @@ load("//ledare:pdk.bzl", "PdkInfo")
 def _pdk_validation_wired_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
-    validations = [f.short_path for f in target[OutputGroupInfo]._validation.to_list()]
+    has_path = bool(ctx.attr.expected_validation)
+    has_target = ctx.attr.expected_validation_from != None
     asserts.true(
         env,
-        ctx.attr.expected_validation in validations,
-        "%s _validation (%s) should contain %s" % (
-            target.label,
-            validations,
-            ctx.attr.expected_validation,
-        ),
+        has_path != has_target,
+        "set exactly one of expected_validation or expected_validation_from",
     )
+    if has_target:
+        expected = [f.path for f in ctx.attr.expected_validation_from[OutputGroupInfo]._validation.to_list()]
+        actual = [f.path for f in target[OutputGroupInfo]._validation.to_list()]
+        asserts.true(
+            env,
+            len(expected) > 0,
+            "%s should have _validation outputs" % ctx.attr.expected_validation_from.label,
+        )
+        for path in expected:
+            asserts.true(
+                env,
+                path in actual,
+                "%s _validation (%s) should contain %s" % (target.label, actual, path),
+            )
+    elif has_path:
+        validations = [f.short_path for f in target[OutputGroupInfo]._validation.to_list()]
+        asserts.true(
+            env,
+            ctx.attr.expected_validation in validations,
+            "%s _validation (%s) should contain %s" % (
+                target.label,
+                validations,
+                ctx.attr.expected_validation,
+            ),
+        )
     if ctx.attr.expected_arg:
         actions = [a for a in target.actions if a.mnemonic == "LedareValidatePdkName"]
         asserts.equals(env, 1, len(actions), "expected one LedareValidatePdkName action")
@@ -36,7 +58,8 @@ pdk_validation_wired_test = analysistest.make(
     _pdk_validation_wired_impl,
     attrs = {
         "expected_arg": attr.string(),
-        "expected_validation": attr.string(mandatory = True),
+        "expected_validation": attr.string(),
+        "expected_validation_from": attr.label(),
     },
 )
 

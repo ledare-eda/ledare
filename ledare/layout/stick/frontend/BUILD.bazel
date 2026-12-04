@@ -200,7 +200,7 @@ rust_binary(
 )
 
 # The descriptors of pdk.proto, by which `PdkLayers` decodes a PDK's
-# descriptor (`//ledare/pdk:<pdk>_descriptor_binpb`).
+# compiled descriptor.
 descriptor_set(
     name = "pdk_descriptors",
     visibility = ["//visibility:public"],
