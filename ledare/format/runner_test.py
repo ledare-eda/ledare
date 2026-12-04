@@ -7,6 +7,7 @@ import os
 import subprocess
 import tempfile
 import unittest
+from collections.abc import Iterable
 from pathlib import Path
 
 from python.runfiles import runfiles
@@ -57,10 +58,12 @@ class RunnerTest(unittest.TestCase):
             '[tool.ruff.lint]\nselect = ["ANN", "E4", "E7", "E9", "F", "I"]\n'
         )
 
-    def _run(self, mode: str, *args: str) -> subprocess.CompletedProcess[str]:
+    def _run(
+        self, mode: str, *args: str, cwd: Path | None = None
+    ) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [self.program, mode, *args],
-            cwd=self.root,
+            cwd=cwd or self.root,
             env=self.env,
             capture_output=True,
             text=True,
@@ -71,7 +74,9 @@ class RunnerTest(unittest.TestCase):
         fixed = self._run("fix")
         self.assertEqual(fixed.returncode, 0, fixed.stdout + fixed.stderr)
 
-    def _lint(self, *selection: str) -> subprocess.CompletedProcess[str]:
+    def _lint(
+        self, *selection: str, names: Iterable[str] = _FILES
+    ) -> subprocess.CompletedProcess[str]:
         # The source repository renames files so BUILD files do not create
         # package boundaries. Check the original names, not `.source` names.
         with tempfile.TemporaryDirectory() as directory:
@@ -80,13 +85,14 @@ class RunnerTest(unittest.TestCase):
                 "--python-config=" + str(self.root / "pyproject.toml"),
                 "--report=" + str(view / "report"),
             ]
-            for name in sorted(_FILES):
+            for name in sorted(names):
                 file = view / (name + ".source")
+                file.parent.mkdir(parents=True, exist_ok=True)
                 file.write_bytes((self.root / name).read_bytes())
                 args.extend(
                     ["--source=" + str(file), "--name=" + name, "--path=" + name]
                 )
-            return self._run("lint", *args, *selection)
+            return self._run("lint", *args, *selection, cwd=view)
 
     def test_all_formats_are_checked_fixed_and_idempotent(self) -> None:
         before = {name: (self.root / name).read_bytes() for name in _FILES}
@@ -118,6 +124,32 @@ class RunnerTest(unittest.TestCase):
         self.assertNotEqual(linted.returncode, 0)
         self.assertIn("F401", linted.stdout + linted.stderr)
         self.assertIn("does not exist", linted.stdout + linted.stderr)
+
+    def test_import_sorting_matches_lint_in_renamed_source_view(self) -> None:
+        package = self.root / "blocks" / "example" / "measurements"
+        package.mkdir(parents=True)
+        module = package / "weights.py"
+        module.write_text("LIMIT = 1\n")
+        test = package / "weights_test.py"
+        test.write_text(
+            "from blocks.example.measurements.weights import LIMIT\n"
+            "from blocks.example.measurements.weights_pb2 import Weights\n"
+            "from ledare.quantity.quantity import Quantity\n"
+            "import numpy as np\n\n"
+            "EXAMPLE = (LIMIT, Weights, Quantity, np)\n"
+        )
+        self._fix()
+        self.assertIn(
+            "\n\nfrom blocks.example.measurements.weights import LIMIT\n",
+            test.read_text(),
+        )
+        checked = self._run("check")
+        self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+        linted = self._lint(
+            "--checkers=ruff",
+            names=[str(file.relative_to(self.root)) for file in (module, test)],
+        )
+        self.assertEqual(linted.returncode, 0, linted.stdout + linted.stderr)
 
     def test_formats_can_be_disabled_individually(self) -> None:
         formats = {"schi", "stk", "spec", "bench", "star", "py", "bazel", "bzl", "md"}

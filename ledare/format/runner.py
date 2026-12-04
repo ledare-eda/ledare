@@ -10,6 +10,7 @@ import difflib
 import os
 import subprocess
 import sys
+import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -67,10 +68,11 @@ def _starlark_type(name: str) -> str:
 
 
 def _run(
-    command: Sequence[str], data: bytes | None = None
+    command: Sequence[str], data: bytes | None = None, *, cwd: Path | None = None
 ) -> subprocess.CompletedProcess[bytes]:
     return subprocess.run(
         command,
+        cwd=cwd,
         input=data,
         stdout=subprocess.PIPE,
         env={
@@ -139,26 +141,39 @@ def _format(source: Source, fix: bool) -> int:
     return 0
 
 
+def _lint_python(ruff: str, files: Sequence[Source], config: str | None) -> int:
+    command = [ruff, "check", "--no-fix", "--force-exclude"]
+    if config:
+        command.append(f"--config={Path(config).absolute()}")
+    status = 0
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        # Ruff looks for modules at their original paths when sorting imports.
+        # It only needs their names for that lookup and reads the text on stdin.
+        for source in files:
+            name = Path(source.name)
+            if name.is_absolute() or ".." in name.parts:
+                raise RuntimeError(f"expected a project-relative source name: {name}")
+            module = root / name
+            module.parent.mkdir(parents=True, exist_ok=True)
+            module.touch()
+        for source in files:
+            result = _run(
+                [*command, f"--stdin-filename={source.name}", "-"],
+                source.path.read_bytes(),
+                cwd=root,
+            )
+            sys.stdout.buffer.write(result.stdout)
+            status |= bool(result.returncode)
+    return int(status)
+
+
 def _python(files: Sequence[Source], mode: str, config: str | None) -> int:
     if not files:
         return 0
     ruff = _tool("ruff")
     if mode == "lint":
-        status = 0
-        for source in files:
-            command = [
-                ruff,
-                "check",
-                "--no-fix",
-                "--force-exclude",
-                f"--stdin-filename={source.name}",
-            ]
-            if config:
-                command.append(f"--config={config}")
-            result = _run([*command, "-"], source.path.read_bytes())
-            sys.stdout.buffer.write(result.stdout)
-            status |= bool(result.returncode)
-        return int(status)
+        return _lint_python(ruff, files, config)
     paths = [str(file.path) for file in files]
     imports = [ruff, "check", "--select", "I", "--force-exclude"]
     formatting = [ruff, "format", "--force-exclude"]
