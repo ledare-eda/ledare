@@ -500,35 +500,36 @@ impl Mesh {
         if !x.is_finite() || !y.is_finite() || self.cells.is_empty() {
             return Vec::new();
         }
-        let exact_local = |v: f64, origin: i64| -> f64 {
-            if v.abs() <= (1i128 << 100) as f64 && v.fract() == 0.0 {
-                (v as i128 - i128::from(origin)) as f64
-            } else {
-                v - origin as f64
-            }
-        };
-        let (lx, ly) = if self.space.scale_shift.is_some() {
-            (exact_local(x, self.origin.0), exact_local(y, self.origin.1))
-        } else {
-            (
-                self.space.world_f64_to_centered_f64(x, true),
-                self.space.world_f64_to_centered_f64(y, false),
-            )
-        };
-        if !lx.is_finite() || !ly.is_finite() {
+        let cx = self.space.world_f64_to_centered_f64(x, true);
+        let cy = self.space.world_f64_to_centered_f64(y, false);
+        if !cx.is_finite() || !cy.is_finite() {
             return Vec::new();
         }
-        // Cover the full single-rounding discrepancy between exact local cell
+        // Cover the full single-rounding discrepancy between centered cell
         // edges and their rounded world `f64` rectangles in `self.cells`.
-        let pad_x = (x.abs().max(lx.abs()).max((self.origin.0 as f64).abs()) * 4.0 * f64::EPSILON)
-            .max(lx.abs() * 1e-11)
+        let span_x = self.space.width as f64;
+        let span_y = self.space.height as f64;
+        let pad_x = (x
+            .abs()
+            .max(cx.abs())
+            .max((self.origin.0 as f64).abs())
+            .max(span_x)
+            * 4.0
+            * f64::EPSILON)
+            .max(cx.abs().max(span_x) * 1e-11)
             .max(1e-9);
-        let pad_y = (y.abs().max(ly.abs()).max((self.origin.1 as f64).abs()) * 4.0 * f64::EPSILON)
-            .max(ly.abs() * 1e-11)
+        let pad_y = (y
+            .abs()
+            .max(cy.abs())
+            .max((self.origin.1 as f64).abs())
+            .max(span_y)
+            * 4.0
+            * f64::EPSILON)
+            .max(cy.abs().max(span_y) * 1e-11)
             .max(1e-9);
         let mut cands = Vec::new();
         self.cell_bvh.collect_touching(
-            &[lx - pad_x, ly - pad_y, lx + pad_x, ly + pad_y],
+            &[cx - pad_x, cy - pad_y, cx + pad_x, cy + pad_y],
             &mut cands,
         );
         let mut found: Vec<usize> = cands
@@ -549,21 +550,13 @@ impl Mesh {
         if self.cells.is_empty() {
             return Vec::new();
         }
-        let (lx, ly) = if self.space.scale_shift.is_some() {
-            (
-                (world_x2 - 2 * i128::from(self.origin.0)) as f64 * 0.5,
-                (world_y2 - 2 * i128::from(self.origin.1)) as f64 * 0.5,
-            )
-        } else {
-            (
-                self.space.doubled_world_to_centered_f64(world_x2, true),
-                self.space.doubled_world_to_centered_f64(world_y2, false),
-            )
-        };
-        let pad = (lx.abs().max(ly.abs()) * 1e-11).max(1e-9);
+        let cx = self.space.doubled_world_to_centered_f64(world_x2, true);
+        let cy = self.space.doubled_world_to_centered_f64(world_y2, false);
+        let span = (self.space.width as f64).max(self.space.height as f64);
+        let pad = (cx.abs().max(cy.abs()).max(span) * 1e-11).max(1e-9);
         let mut cands = Vec::new();
         self.cell_bvh
-            .collect_touching(&[lx - pad, ly - pad, lx + pad, ly + pad], &mut cands);
+            .collect_touching(&[cx - pad, cy - pad, cx + pad, cy + pad], &mut cands);
         let mut found: Vec<usize> = cands
             .into_iter()
             .filter(|&k| {
@@ -585,22 +578,19 @@ impl Mesh {
         if rect.x0 >= rect.x1 || rect.y0 >= rect.y1 || self.cells.is_empty() {
             return Ok(Vec::new());
         }
-        let (rx0, ry0, rx1, ry1) = if self.space.scale_shift.is_some() {
-            (
-                (i128::from(rect.x0) - i128::from(self.origin.0)) as f64,
-                (i128::from(rect.y0) - i128::from(self.origin.1)) as f64,
-                (i128::from(rect.x1) - i128::from(self.origin.0)) as f64,
-                (i128::from(rect.y1) - i128::from(self.origin.1)) as f64,
-            )
-        } else {
-            (
-                self.space.world_int_to_centered_f64(rect.x0, true),
-                self.space.world_int_to_centered_f64(rect.y0, false),
-                self.space.world_int_to_centered_f64(rect.x1, true),
-                self.space.world_int_to_centered_f64(rect.y1, false),
-            )
-        };
-        let pad = (rx0.abs().max(rx1.abs()).max(ry0.abs()).max(ry1.abs()) * 1e-11).max(1e-9);
+        let rx0 = self.space.world_int_to_centered_f64(rect.x0, true);
+        let ry0 = self.space.world_int_to_centered_f64(rect.y0, false);
+        let rx1 = self.space.world_int_to_centered_f64(rect.x1, true);
+        let ry1 = self.space.world_int_to_centered_f64(rect.y1, false);
+        let span = (self.space.width as f64).max(self.space.height as f64);
+        let pad = (rx0
+            .abs()
+            .max(rx1.abs())
+            .max(ry0.abs())
+            .max(ry1.abs())
+            .max(span)
+            * 1e-11)
+            .max(1e-9);
         let mut cands = Vec::new();
         if !self.cell_bvh.collect_overlapping_budgeted(
             &[rx0 - pad, ry0 - pad, rx1 + pad, ry1 + pad],
@@ -636,6 +626,15 @@ impl Mesh {
         self.space.scale_shift.is_some()
     }
 
+    pub(crate) fn bound(&self) -> Rect {
+        Rect {
+            x0: self.space.origin.0,
+            y0: self.space.origin.1,
+            x1: (i128::from(self.space.origin.0) + self.space.width) as i64,
+            y1: (i128::from(self.space.origin.1) + self.space.height) as i64,
+        }
+    }
+
     pub(super) fn face(&mut self, a: usize, b: usize, factor: f64) -> usize {
         self.a.push(a);
         self.b.push(b);
@@ -665,6 +664,7 @@ pub(crate) struct SpecialNode {
     pub(crate) root: usize,
     pub(crate) cells: Vec<usize>,
     pub(crate) local_box: [f64; 4],
+    pub(crate) centered_box: [f64; 4],
     pub(crate) exact_box: Option<[ExactCoord; 4]>,
     pub(crate) pins: Vec<(i128, i128)>,
 }
@@ -818,6 +818,7 @@ pub(crate) fn collect_specials(
             Vec::new()
         };
         let mut local_box = mesh.local_cells[cells[0]].local_f64_box(&mesh.space);
+        let mut centered_box = mesh.local_cells[cells[0]].centered_f64_box(&mesh.space);
         let mut exact_box = mesh.local_cells[cells[0]].exact_bounds(&mesh.space);
         for &c in &cells[1..] {
             let b = mesh.local_cells[c].local_f64_box(&mesh.space);
@@ -825,14 +826,19 @@ pub(crate) fn collect_specials(
             local_box[1] = local_box[1].min(b[1]);
             local_box[2] = local_box[2].max(b[2]);
             local_box[3] = local_box[3].max(b[3]);
-            if let (Some(eb), Some(cb)) = (
+            let cb = mesh.local_cells[c].centered_f64_box(&mesh.space);
+            centered_box[0] = centered_box[0].min(cb[0]);
+            centered_box[1] = centered_box[1].min(cb[1]);
+            centered_box[2] = centered_box[2].max(cb[2]);
+            centered_box[3] = centered_box[3].max(cb[3]);
+            if let (Some(eb), Some(ex)) = (
                 &mut exact_box,
                 mesh.local_cells[c].exact_bounds(&mesh.space),
             ) {
-                eb[0] = eb[0].min(cb[0]);
-                eb[1] = eb[1].min(cb[1]);
-                eb[2] = eb[2].max(cb[2]);
-                eb[3] = eb[3].max(cb[3]);
+                eb[0] = eb[0].min(ex[0]);
+                eb[1] = eb[1].min(ex[1]);
+                eb[2] = eb[2].max(ex[2]);
+                eb[3] = eb[3].max(ex[3]);
             } else {
                 exact_box = None;
             }
@@ -841,6 +847,7 @@ pub(crate) fn collect_specials(
             root,
             cells,
             local_box,
+            centered_box,
             exact_box,
             pins,
         });

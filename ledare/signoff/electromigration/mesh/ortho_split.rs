@@ -28,6 +28,7 @@ use super::ortho::{
 };
 use super::pruning::MAX_PRUNE_INDEX_FACES;
 use super::quadtree::PieceFeatures;
+use super::strip_bvh::partition_symmetric_f64;
 use super::{Axis, MOST_RAW_DIAGONALS, Mesh, SpecialNode};
 use crate::Raised;
 use crate::exact::{next_up_pos, sign_side_doubled};
@@ -109,7 +110,7 @@ fn spans_from_boxes(
 }
 
 struct SourcedRoot {
-    local_box: [f64; 4],
+    centered_box: [f64; 4],
     span_x: (LineKey, LineKey),
     span_y: (LineKey, LineKey),
     special_idx: Option<usize>,
@@ -122,14 +123,16 @@ struct SourcedTreeNode {
     span_x: (LineKey, LineKey),
     span_y: (LineKey, LineKey),
     any_pin: bool,
-    left: usize,
-    right: usize,
-    item: usize,
+    start: u32,
+    len: u32,
+    is_leaf: bool,
 }
 
 struct SourcedTree {
     roots: Vec<SourcedRoot>,
     nodes: Vec<SourcedTreeNode>,
+    child_pool: Vec<usize>,
+    leaf_items: Vec<usize>,
 }
 
 impl SourcedTree {
@@ -159,7 +162,7 @@ impl SourcedTree {
                 let spec = &specials[si];
                 let (span_x, span_y) = spans_from_boxes(spec.local_box, spec.exact_box);
                 roots.push(SourcedRoot {
-                    local_box: spec.local_box,
+                    centered_box: spec.centered_box,
                     span_x,
                     span_y,
                     special_idx: Some(si),
@@ -168,10 +171,11 @@ impl SourcedTree {
                 });
             } else {
                 let local_box = mesh.local_cells[c].local_f64_box(&mesh.space);
+                let centered_box = mesh.local_cells[c].centered_f64_box(&mesh.space);
                 let exact_box = mesh.local_cells[c].exact_bounds(&mesh.space);
                 let (span_x, span_y) = spans_from_boxes(local_box, exact_box);
                 roots.push(SourcedRoot {
-                    local_box,
+                    centered_box,
                     span_x,
                     span_y,
                     special_idx: None,
@@ -182,92 +186,90 @@ impl SourcedTree {
         }
         let mut order: Vec<usize> = (0..roots.len()).collect();
         let mut nodes = Vec::with_capacity(roots.len().saturating_mul(2));
+        let mut child_pool = Vec::with_capacity(roots.len().saturating_mul(2));
+        let mut leaf_items = Vec::with_capacity(roots.len());
         if !order.is_empty() {
-            Self::build_slice(&roots, &mut order, &mut nodes, 0);
+            Self::build_slice(
+                &roots,
+                &mut order,
+                &mut nodes,
+                &mut child_pool,
+                &mut leaf_items,
+            );
         }
-        Some(Self { roots, nodes })
+        Some(Self {
+            roots,
+            nodes,
+            child_pool,
+            leaf_items,
+        })
     }
 
     fn build_slice(
         roots: &[SourcedRoot],
         order: &mut [usize],
         nodes: &mut Vec<SourcedTreeNode>,
-        depth: usize,
+        child_pool: &mut Vec<usize>,
+        leaf_items: &mut Vec<usize>,
     ) -> usize {
-        if order.len() == 1 {
-            let item = order[0];
-            let r = &roots[item];
-            let idx = nodes.len();
-            nodes.push(SourcedTreeNode {
-                bbox: r.local_box,
-                span_x: r.span_x,
-                span_y: r.span_y,
-                any_pin: r.any_pin,
-                left: 0,
-                right: 0,
-                item,
-            });
-            return idx;
-        }
         let first = &roots[order[0]];
-        let mut bbox = first.local_box;
+        let mut bbox = first.centered_box;
         let mut span_x = first.span_x;
         let mut span_y = first.span_y;
         let mut any_pin = first.any_pin;
-        let (mut min_cx, mut max_cx) = (bbox[0] + bbox[2], bbox[0] + bbox[2]);
-        let (mut min_cy, mut max_cy) = (bbox[1] + bbox[3], bbox[1] + bbox[3]);
         for &k in &order[1..] {
             let r = &roots[k];
-            bbox = box_union_f64(&bbox, &r.local_box);
+            bbox = box_union_f64(&bbox, &r.centered_box);
             span_x.0 = span_x.0.min(r.span_x.0);
             span_x.1 = span_x.1.max(r.span_x.1);
             span_y.0 = span_y.0.min(r.span_y.0);
             span_y.1 = span_y.1.max(r.span_y.1);
             any_pin |= r.any_pin;
-            let cx = r.local_box[0] + r.local_box[2];
-            let cy = r.local_box[1] + r.local_box[3];
-            min_cx = min_cx.min(cx);
-            max_cx = max_cx.max(cx);
-            min_cy = min_cy.min(cy);
-            max_cy = max_cy.max(cy);
         }
-        let sx = max_cx - min_cx;
-        let sy = max_cy - min_cy;
-        let split_x = if sx != sy {
-            sx > sy
+        let (ranges, n_ranges) = if order.len() <= 1 {
+            let mut r = [(0usize, 0usize); 9];
+            r[0] = (0, order.len());
+            (r, 1)
         } else {
-            depth.is_multiple_of(2)
+            partition_symmetric_f64(order, |&k| {
+                let b = roots[k].centered_box;
+                [b[0] + b[2], b[1] + b[3], b[2] - b[0], b[3] - b[1]]
+            })
         };
-        let mid = order.len() / 2;
-        order.select_nth_unstable_by(mid, |&a, &b| {
-            let (ba, bb) = (roots[a].local_box, roots[b].local_box);
-            let ka = if split_x {
-                ba[0] + ba[2]
-            } else {
-                ba[1] + ba[3]
-            };
-            let kb = if split_x {
-                bb[0] + bb[2]
-            } else {
-                bb[1] + bb[3]
-            };
-            ka.total_cmp(&kb)
-        });
+        if n_ranges <= 1 {
+            let start = leaf_items.len() as u32;
+            leaf_items.extend_from_slice(order);
+            let idx = nodes.len();
+            nodes.push(SourcedTreeNode {
+                bbox,
+                span_x,
+                span_y,
+                any_pin,
+                start,
+                len: order.len() as u32,
+                is_leaf: true,
+            });
+            return idx;
+        }
         let idx = nodes.len();
         nodes.push(SourcedTreeNode {
             bbox,
             span_x,
             span_y,
             any_pin,
-            left: 0,
-            right: 0,
-            item: usize::MAX,
+            start: 0,
+            len: 0,
+            is_leaf: false,
         });
-        let (l, r) = order.split_at_mut(mid);
-        let left = Self::build_slice(roots, l, nodes, depth + 1);
-        let right = Self::build_slice(roots, r, nodes, depth + 1);
-        nodes[idx].left = left;
-        nodes[idx].right = right;
+        let mut children = [0usize; 9];
+        for (ci, &(lo, hi)) in ranges[..n_ranges].iter().enumerate() {
+            children[ci] =
+                Self::build_slice(roots, &mut order[lo..hi], nodes, child_pool, leaf_items);
+        }
+        let start = child_pool.len() as u32;
+        child_pool.extend_from_slice(&children[..n_ranges]);
+        nodes[idx].start = start;
+        nodes[idx].len = n_ranges as u32;
         idx
     }
 }
@@ -428,14 +430,14 @@ fn leaf_unambiguous_side(
         if sr.span_x.1 <= x1
             && sr.span_y.0 >= y0
             && (sr.span_x.0 >= x0 || sr.span_y.1 <= y1)
-            && line.box_strictly_low(&sr.local_box)
+            && line.box_strictly_low(&sr.centered_box)
         {
             return Some(-1);
         }
         if sr.span_x.0 >= x0
             && sr.span_y.1 <= y1
             && (sr.span_x.1 <= x1 || sr.span_y.0 >= y0)
-            && line.box_strictly_high(&sr.local_box)
+            && line.box_strictly_high(&sr.centered_box)
         {
             return Some(1);
         }
@@ -443,14 +445,14 @@ fn leaf_unambiguous_side(
         if sr.span_x.1 <= x1
             && sr.span_y.1 <= y1
             && (sr.span_x.0 >= x0 || sr.span_y.0 >= y0)
-            && line.box_strictly_low(&sr.local_box)
+            && line.box_strictly_low(&sr.centered_box)
         {
             return Some(-1);
         }
         if sr.span_x.0 >= x0
             && sr.span_y.0 >= y0
             && (sr.span_x.1 <= x1 || sr.span_y.1 <= y1)
-            && line.box_strictly_high(&sr.local_box)
+            && line.box_strictly_high(&sr.centered_box)
         {
             return Some(1);
         }
@@ -611,6 +613,10 @@ fn compute_split_windows(
     let mut stack = Vec::with_capacity(64);
     stack.push(0usize);
     while let Some(idx) = stack.pop() {
+        if member_budget == 0 {
+            return None;
+        }
+        member_budget -= 1;
         let node = &tree.nodes[idx];
         if !(node.span_x.0 < box_keys[2]
             && box_keys[0] < node.span_x.1
@@ -639,32 +645,37 @@ fn compute_split_windows(
                 continue;
             }
         }
-        if node.item != usize::MAX {
-            let sr = &tree.roots[node.item];
-            if let Some(target) = leaf_unambiguous_side(sr, box_keys, line, diag.rising) {
-                if member_budget == 0 {
-                    return None;
-                }
-                member_budget -= 1;
-                win.update_side(target, sr.span_x, sr.span_y, diag.rising);
-                if win.both_empty() {
-                    return None;
-                }
-                continue;
-            }
-            match classify_sourced_leaf(sr, mesh, diag, b_rect, specials, &mut member_budget) {
-                LeafSide::Outside => continue,
-                LeafSide::Impossible => return None,
-                LeafSide::Side(target) => {
+        if node.is_leaf {
+            let items = &tree.leaf_items[node.start as usize..(node.start + node.len) as usize];
+            for &item in items {
+                let sr = &tree.roots[item];
+                if let Some(target) = leaf_unambiguous_side(sr, box_keys, line, diag.rising) {
+                    if member_budget == 0 {
+                        return None;
+                    }
+                    member_budget -= 1;
                     win.update_side(target, sr.span_x, sr.span_y, diag.rising);
                     if win.both_empty() {
                         return None;
                     }
+                    continue;
+                }
+                match classify_sourced_leaf(sr, mesh, diag, b_rect, specials, &mut member_budget) {
+                    LeafSide::Outside => continue,
+                    LeafSide::Impossible => return None,
+                    LeafSide::Side(target) => {
+                        win.update_side(target, sr.span_x, sr.span_y, diag.rising);
+                        if win.both_empty() {
+                            return None;
+                        }
+                    }
                 }
             }
         } else {
-            stack.push(node.right);
-            stack.push(node.left);
+            let children = &tree.child_pool[node.start as usize..(node.start + node.len) as usize];
+            for &child in children.iter().rev() {
+                stack.push(child);
+            }
         }
     }
     Some(win)
@@ -673,7 +684,9 @@ fn compute_split_windows(
 /// Verifies that no mesh cell overlapping `b_rect` near either diagonal
 /// endpoint corner shares a face with an `OutsideSide::Ambiguous` outside cell
 /// (SW/NE for a rising diagonal; NW/SE for a falling diagonal), which `D`
-/// excludes from its initial face cutset.
+/// excludes from its initial face cutset. Bounded by `probe_budget`, returning
+/// `false` conservatively if the corner check exceeds its cap.
+#[allow(clippy::too_many_arguments)]
 fn corners_clean_for_split(
     mesh: &Mesh,
     graph: &RootGraph,
@@ -681,6 +694,7 @@ fn corners_clean_for_split(
     b_rect: &Rect,
     box_keys: [LineKey; 4],
     corner_cands: &mut Vec<usize>,
+    probe_budget: &mut usize,
 ) -> bool {
     let [x0_key, y0_key, x1_key, y1_key] = box_keys;
     let corners: [(LineKey, LineKey, bool, bool); 2] = if diag.rising {
@@ -688,13 +702,24 @@ fn corners_clean_for_split(
     } else {
         [(x0_key, y1_key, true, false), (x1_key, y0_key, false, true)]
     };
+    let span = (mesh.space.width as f64).max(mesh.space.height as f64);
+    let pad = (span * 1e-11).max(1e-9);
     for (cx_key, cy_key, check_lo_x, check_lo_y) in corners {
-        let (cx, cy) = (cx_key.to_local_f64(), cy_key.to_local_f64());
-        let pad = (cx.abs().max(cy.abs()) * 1e-11).max(1e-9);
+        let cx = cx_key.to_centered_f64(&mesh.space, true);
+        let cy = cy_key.to_centered_f64(&mesh.space, false);
         let q = [cx - pad, cy - pad, cx + pad, cy + pad];
         corner_cands.clear();
-        mesh.cell_bvh.collect_touching(&q, corner_cands);
+        if !mesh
+            .cell_bvh
+            .collect_touching_budgeted(&q, corner_cands, probe_budget)
+        {
+            return false;
+        }
         for &c in corner_cands.iter() {
+            if *probe_budget == 0 {
+                return false;
+            }
+            *probe_budget -= 1;
             if !mesh.local_cells[c].overlaps_world_rect(b_rect, &mesh.space) {
                 continue;
             }
@@ -717,6 +742,10 @@ fn corners_clean_for_split(
             };
             if spills_x || spills_y {
                 for &f in graph.cell_faces(c) {
+                    if *probe_budget == 0 {
+                        return false;
+                    }
+                    *probe_budget -= 1;
                     let nb = if mesh.a[f] == c { mesh.b[f] } else { mesh.a[f] };
                     if !mesh.local_cells[nb].overlaps_world_rect(b_rect, &mesh.space)
                         && cell_outside_box_side(mesh, nb, diag) == OutsideSide::Ambiguous
@@ -754,7 +783,7 @@ fn symmetric_probe_indices(lo: usize, hi: usize) -> Vec<usize> {
 }
 
 /// Piece-level post-cut orthogonal-split pruner backed by `SourcedTree` and
-/// lazily cached `LineChordIndex`es over emitted full-chord root-clean
+/// budgeted closed-window `StripBvh` probes over emitted full-chord root-clean
 /// sections.
 pub(super) struct OrthoSplitPruner<'a> {
     mesh: &'a Mesh,
@@ -1100,14 +1129,23 @@ impl<'a> OrthoSplitPruner<'a> {
         ) else {
             return false;
         };
-        if !corners_clean_for_split(
+        let mut corner_budget = MAX_SPLIT_PROBE_VISITS;
+        let corners_ok = corners_clean_for_split(
             self.mesh,
             self.graph,
             diag,
             b_rect,
             box_keys,
             &mut self.corner_cands,
-        ) {
+            &mut corner_budget,
+        );
+        #[cfg(test)]
+        {
+            self.total_probe_steps = self
+                .total_probe_steps
+                .saturating_add(MAX_SPLIT_PROBE_VISITS - corner_budget);
+        }
+        if !corners_ok {
             return false;
         }
         if self.probe_vertical_window(diag, box_keys, win.x_lo, win.x_hi, diag_len, multi_factor) {

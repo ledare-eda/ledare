@@ -131,8 +131,8 @@ fn a_run_covered_and_broken() {
         axis: Axis::X,
         first: 2.0,
         last,
-        low: 0.0,
-        high: 4.0,
+        low: 0,
+        high: 4,
     };
     assert!(covered(&rects, &indexed(&rects), &strip(18.0)));
     assert!(!covered(&rects[..1], &indexed(&rects[..1]), &strip(18.0)));
@@ -3888,6 +3888,52 @@ fn high_coordinate_axis_span_preserves_exact_width_and_verdict() {
     assert!(
         !m1_high.over.is_empty(),
         "7 nm arm violation (0.7286 > 0.67 mA/um) must be reported"
+    );
+}
+
+/// Two over-limit sections with a 1 nm transverse overlap at `[2^53, 2^53 + 1]`
+/// and an uncovered longitudinal gap must stay separate wire groups just as at
+/// the origin, rather than collapsing `[2^53, 2^53 + 1]` in `f64` and merging
+/// across the gap.
+#[test]
+fn over_limit_wire_grouping_does_not_merge_1nm_overlap_across_gap_past_2_to_53() {
+    let check_at = |y_base: i64| -> usize {
+        let mut s = Sketch::default();
+        // Two disconnected `m1` pieces on the same net with 6 nm narrow wires
+        // whose transverse spans `[y_base - 5, y_base + 1]` and `[y_base, y_base + 6]`
+        // overlap by exactly 1 nm (`[y_base, y_base + 1]`) across an uncovered
+        // longitudinal gap `x ∈ [80, 120]`, while every piece's own cell edges
+        // stay >= 5 nm apart so world `f64` edges stay distinct at `2^53`.
+        let r_left = s.diffusion("a", centered(-200, y_base - 200, 200, 200));
+        s.add("m1", rect(-400, y_base - 400, 0, y_base + 1), "a");
+        s.add("m1", rect(0, y_base - 5, 30, y_base + 1), "a");
+        s.add("m1", rect(30, y_base - 400, 80, y_base + 1), "a");
+        s.pin("a", "m1", rect(40, y_base - 300, 70, y_base - 200));
+
+        let r_right = s.diffusion("a", centered(400, y_base + 200, 200, 200));
+        s.add("m1", rect(120, y_base, 170, y_base + 400), "a");
+        s.add("m1", rect(170, y_base, 200, y_base + 6), "a");
+        s.add("m1", rect(200, y_base, 600, y_base + 400), "a");
+        s.pin("a", "m1", rect(130, y_base + 200, 160, y_base + 300));
+
+        let (report, problems) = report_of(
+            "gap_wires",
+            &s,
+            &[held_at("on", TT, &[(r_left, 4.5e-6), (r_right, 4.5e-6)])],
+            f64::INFINITY,
+        );
+        assert!(problems.is_empty(), "{problems:?}");
+        layer_of(&report, "a", "m1").over.len()
+    };
+    let base_groups = check_at(0);
+    let high_groups = check_at(1i64 << 53);
+    assert_eq!(
+        base_groups, 2,
+        "expected two separate over-limit wires at origin"
+    );
+    assert_eq!(
+        high_groups, base_groups,
+        "1 nm transverse overlap at [2^53, 2^53+1] must not merge across uncovered gap"
     );
 }
 

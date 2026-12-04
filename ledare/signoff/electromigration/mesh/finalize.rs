@@ -444,12 +444,7 @@ fn sample_open_port(
             &mut |n| budget.take_steps(n),
         )?
     };
-    let centered = mesh.space.scale_shift.is_none();
-    let at_local = if centered {
-        mesh.space.local_int_to_centered_f64(at_int, along_x)
-    } else {
-        at_int as f64
-    };
+    let at_centered = mesh.space.local_int_to_centered_f64(at_int, along_x);
     let mut total = 0.0;
     for (c0, c1) in chords {
         let s0 = c0.max(lo_int);
@@ -457,22 +452,16 @@ fn sample_open_port(
         if s1 <= s0 {
             continue;
         }
-        let (lo_local, hi_local) = if centered {
-            (
-                mesh.space.local_int_to_centered_f64(s0, !along_x),
-                mesh.space.local_int_to_centered_f64(s1, !along_x),
-            )
-        } else {
-            (s0 as f64, s1 as f64)
-        };
+        let lo_centered = mesh.space.local_int_to_centered_f64(s0, !along_x);
+        let hi_centered = mesh.space.local_int_to_centered_f64(s1, !along_x);
         total += sample_line_weights(
             mesh,
             face_geom,
             graph,
             axis,
-            at_local,
-            lo_local,
-            hi_local,
+            at_centered,
+            lo_centered,
+            hi_centered,
             acc,
             &mut |n| budget.take_steps(n),
         )?;

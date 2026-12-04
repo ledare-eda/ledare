@@ -141,6 +141,24 @@ impl ExactCoord {
         python_format::true_divide_wide(self.num, self.den)
     }
 
+    /// Converts piece-local `self` to centered `f64` relative to `span / 2`
+    /// (`num / den - span / 2 = (2 * num - span * den) / (2 * den)`) with single
+    /// rounding so reflections negate the result bit-for-bit.
+    pub(crate) fn to_centered_f64(self, span: i128) -> f64 {
+        if let (Some(n2), Some(sd), Some(d2)) = (
+            self.num.checked_mul(2),
+            span.checked_mul(self.den),
+            self.den.checked_mul(2),
+        ) && let Some(diff) = n2.checked_sub(sd)
+        {
+            if (d2 as u128).is_power_of_two() && diff.unsigned_abs() <= (1u128 << 53) {
+                return (diff as f64) / (d2 as f64);
+            }
+            return python_format::true_divide_wide(diff, d2);
+        }
+        self.to_local_f64() - (span as f64) * 0.5
+    }
+
     /// Converts piece-local `self` plus integer `origin` to world `f64` with
     /// single IEEE-754 rounding whenever `(origin + quot) * den + rem` fits in
     /// `i128` (exact across `|world_coord| <= 2^(53 - q_emit)` for all dyadic
@@ -269,6 +287,13 @@ impl LineKey {
     pub(crate) fn to_local_f64(self) -> f64 {
         match self {
             Self::Exact(c) => c.to_local_f64(),
+            Self::Float(bits) => f64::from_bits(bits),
+        }
+    }
+
+    pub(crate) fn to_centered_f64(self, space: &CoordSpace, along_x: bool) -> f64 {
+        match self {
+            Self::Exact(c) => c.to_centered_f64(if along_x { space.width } else { space.height }),
             Self::Float(bits) => f64::from_bits(bits),
         }
     }
@@ -1062,13 +1087,15 @@ struct LocalCellBvhNode {
     is_leaf: bool,
 }
 
-/// Piece-local `f64` representation of a diagonal chord `(x0, y0) -> (x1, y1)`
-/// for fast conservative BVH line-straddling pruning.
+/// Piece-centered `f64` representation of a diagonal chord `(x0, y0) -> (x1, y1)`
+/// anchored at the diagonal's own centered midpoint `(mx, my)` so bounding-box
+/// and signed-distance predicates stay bit-for-bit invariant across all eight
+/// `D_4` symmetries.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct LocalDiagLine {
     pub(crate) query: [f64; 4],
-    lx0: f64,
-    ly_anchor: f64,
+    mx: f64,
+    my: f64,
     dx: f64,
     h: f64,
     span_x: f64,
@@ -1087,28 +1114,23 @@ impl LocalDiagLine {
     ) -> Self {
         let y_lo = y0.min(y1);
         let y_hi = y0.max(y1);
-        let (bx0, by0, bx1, by1) = if space.scale_shift.is_some() {
-            (
-                (i128::from(x0) - i128::from(space.origin.0)) as f64,
-                (i128::from(y_lo) - i128::from(space.origin.1)) as f64,
-                (i128::from(x1) - i128::from(space.origin.0)) as f64,
-                (i128::from(y_hi) - i128::from(space.origin.1)) as f64,
-            )
-        } else {
-            (
-                space.world_int_to_centered_f64(x0, true),
-                space.world_int_to_centered_f64(y_lo, false),
-                space.world_int_to_centered_f64(x1, true),
-                space.world_int_to_centered_f64(y_hi, false),
-            )
-        };
+        let bx0 = space.world_int_to_centered_f64(x0, true);
+        let by0 = space.world_int_to_centered_f64(y_lo, false);
+        let bx1 = space.world_int_to_centered_f64(x1, true);
+        let by1 = space.world_int_to_centered_f64(y_hi, false);
+        let cx0_2 = 2 * (i128::from(x0) - i128::from(space.origin.0)) - space.width;
+        let cx1_2 = 2 * (i128::from(x1) - i128::from(space.origin.0)) - space.width;
+        let cy0_2 = 2 * (i128::from(y_lo) - i128::from(space.origin.1)) - space.height;
+        let cy1_2 = 2 * (i128::from(y_hi) - i128::from(space.origin.1)) - space.height;
+        let mx = ((cx0_2 + cx1_2) as f64) * 0.25;
+        let my = ((cy0_2 + cy1_2) as f64) * 0.25;
         let span_x = space.width as f64;
         let span_y = space.height as f64;
         let pad = (span_x.max(span_y) * 1e-11).max(1e-9);
         Self {
             query: [bx0 - pad, by0 - pad, bx1 + pad, by1 + pad],
-            lx0: bx0,
-            ly_anchor: if rising { by0 } else { by1 },
+            mx,
+            my,
             dx: (i128::from(x1) - i128::from(x0)) as f64,
             h: (i128::from(y_hi) - i128::from(y_lo)) as f64,
             span_x,
@@ -1121,13 +1143,13 @@ impl LocalDiagLine {
         let [x0, y0, x1, y1] = *bbox;
         let (g_min, g_max) = if self.rising {
             (
-                (x0 - self.lx0) * self.h - (y1 - self.ly_anchor) * self.dx,
-                (x1 - self.lx0) * self.h - (y0 - self.ly_anchor) * self.dx,
+                (x0 - self.mx) * self.h - (y1 - self.my) * self.dx,
+                (x1 - self.mx) * self.h - (y0 - self.my) * self.dx,
             )
         } else {
             (
-                (x0 - self.lx0) * self.h + (y0 - self.ly_anchor) * self.dx,
-                (x1 - self.lx0) * self.h + (y1 - self.ly_anchor) * self.dx,
+                (x0 - self.mx) * self.h + (y0 - self.my) * self.dx,
+                (x1 - self.mx) * self.h + (y1 - self.my) * self.dx,
             )
         };
         if !g_min.is_finite() || !g_max.is_finite() {
@@ -1188,10 +1210,9 @@ impl LocalCellBvh {
             .iter()
             .enumerate()
             .map(|(k, c)| {
-                let b = c.local_f64_box(space);
                 let cb = c.centered_f64_box(space);
                 (
-                    b,
+                    cb,
                     [cb[0] + cb[2], cb[1] + cb[3], cb[2] - cb[0], cb[3] - cb[1]],
                     k,
                 )
@@ -1290,6 +1311,42 @@ impl LocalCellBvh {
             }
         }
         visited
+    }
+
+    pub(crate) fn collect_touching_budgeted(
+        &self,
+        query: &[f64; 4],
+        out: &mut Vec<usize>,
+        visits_left: &mut usize,
+    ) -> bool {
+        if self.nodes.is_empty() {
+            return true;
+        }
+        let mut stack = Vec::with_capacity(64);
+        stack.push(0usize);
+        while let Some(idx) = stack.pop() {
+            if *visits_left == 0 {
+                return false;
+            }
+            *visits_left -= 1;
+            let node = &self.nodes[idx];
+            if !f64_boxes_touch(&node.bbox, query) {
+                continue;
+            }
+            if node.is_leaf {
+                let items = self.leaf_slice(node);
+                let extra = items.len().saturating_sub(1);
+                if extra > *visits_left {
+                    *visits_left = 0;
+                    return false;
+                }
+                *visits_left -= extra;
+                out.extend_from_slice(items);
+            } else {
+                self.push_children(node, &mut stack);
+            }
+        }
+        true
     }
 
     /// Budgeted variant of [`Self::collect_overlapping`], charging both BVH

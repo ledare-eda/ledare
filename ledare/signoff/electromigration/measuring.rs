@@ -3255,8 +3255,8 @@ pub fn wires(
                         axis,
                         first: last_at,
                         last: at,
-                        low: low as f64,
-                        high: high as f64,
+                        low,
+                        high,
                     };
                     if high > low && covered(rects, &index, &strip) {
                         sets.union(i, j);
@@ -3307,64 +3307,135 @@ pub fn wires(
 }
 
 /// The rectangle between two cross-sections of a run: from line `first` to
-/// line `last` of `axis`, from `low` to `high` along them.
+/// line `last` of `axis`, from exact integer `low` to `high` along them.
 struct Strip {
     axis: Axis,
     first: f64,
     last: f64,
-    low: f64,
-    high: f64,
+    low: i64,
+    high: i64,
 }
 
-/// worst.py's `_covered`: whether `rects` cover `strip`.
+/// Exact totally ordered longitudinal coordinate combining an exact `i128`
+/// floor with a non-negative IEEE-754 fractional offset in `[0.0, 1.0)`, so
+/// `Rect` integer edges and `f64` section positions compare without precision
+/// collapse past `2^53`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct LongCoord {
+    floor: i128,
+    frac_bits: u64,
+}
+
+impl LongCoord {
+    fn from_i64(v: i64) -> Self {
+        Self {
+            floor: i128::from(v),
+            frac_bits: 0,
+        }
+    }
+
+    fn from_f64(v: f64) -> Self {
+        if v.abs() >= (1u64 << 52) as f64 {
+            let clamped = v.clamp((i128::MIN / 2) as f64, (i128::MAX / 2) as f64);
+            Self {
+                floor: clamped as i128,
+                frac_bits: 0,
+            }
+        } else {
+            let fl = v.floor();
+            let frac = v - fl;
+            let frac_bits = if frac <= 0.0 {
+                0
+            } else if frac >= 1.0 {
+                1.0_f64.to_bits() - 1
+            } else {
+                frac.to_bits()
+            };
+            Self {
+                floor: fl as i128,
+                frac_bits,
+            }
+        }
+    }
+}
+
+/// worst.py's `_covered`: whether `rects` cover `strip` without precision
+/// collapse on either the exact `i64` transverse span or longitudinal span.
 fn covered(rects: &[Rect], index: &Index, strip: &Strip) -> bool {
-    let (x0, x1, y0, y1) = match strip.axis {
-        Axis::X => (strip.first, strip.last, strip.low, strip.high),
-        Axis::Y => (strip.low, strip.high, strip.first, strip.last),
+    if strip.high <= strip.low {
+        return false;
+    }
+    let l0 = LongCoord::from_f64(strip.first);
+    let l1 = LongCoord::from_f64(strip.last);
+    if l0 >= l1 {
+        return true;
+    }
+    let l_lo = l0.floor.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64;
+    let l_hi = l1
+        .floor
+        .saturating_add(if l1.frac_bits > 0 { 2 } else { 1 })
+        .clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64;
+    let query = match strip.axis {
+        Axis::X => Rect {
+            x0: l_lo,
+            y0: strip.low,
+            x1: l_hi,
+            y1: strip.high,
+        },
+        Axis::Y => Rect {
+            x0: strip.low,
+            y0: l_lo,
+            x1: strip.high,
+            y1: l_hi,
+        },
     };
-    let near = index.near(&Rect {
-        x0: x0.floor() as i64,
-        y0: y0.floor() as i64,
-        x1: x1.ceil() as i64 + 1,
-        y1: y1.ceil() as i64 + 1,
-    });
-    let clipped: Vec<(f64, f64, f64, f64)> = (near.into_iter())
+    let near = index.near(&query);
+    let clipped: Vec<(LongCoord, i64, LongCoord, i64)> = (near.into_iter())
         .map(|k| rects[k])
-        .filter(|r| {
-            (r.x0 as f64) < x1 && x0 < r.x1 as f64 && (r.y0 as f64) < y1 && y0 < r.y1 as f64
-        })
-        .map(|r| {
-            (
-                (r.x0 as f64).max(x0),
-                (r.y0 as f64).max(y0),
-                (r.x1 as f64).min(x1),
-                (r.y1 as f64).min(y1),
-            )
+        .filter_map(|r| {
+            let (rl0, rl1, rt0, rt1) = match strip.axis {
+                Axis::X => (
+                    LongCoord::from_i64(r.x0),
+                    LongCoord::from_i64(r.x1),
+                    r.y0,
+                    r.y1,
+                ),
+                Axis::Y => (
+                    LongCoord::from_i64(r.y0),
+                    LongCoord::from_i64(r.y1),
+                    r.x0,
+                    r.x1,
+                ),
+            };
+            if rl0 < l1 && l0 < rl1 && rt0 < strip.high && strip.low < rt1 {
+                Some((
+                    rl0.max(l0),
+                    rt0.max(strip.low),
+                    rl1.min(l1),
+                    rt1.min(strip.high),
+                ))
+            } else {
+                None
+            }
         })
         .collect();
-    let sorted = |mut v: Vec<f64>| {
-        v.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-        v.dedup();
-        v
-    };
-    let xs = sorted(
-        [x0, x1]
-            .into_iter()
-            .chain(clipped.iter().flat_map(|c| [c.0, c.2]))
-            .collect(),
-    );
-    let ys = sorted(
-        [y0, y1]
-            .into_iter()
-            .chain(clipped.iter().flat_map(|c| [c.1, c.3]))
-            .collect(),
-    );
-    for xp in xs.windows(2) {
-        for yp in ys.windows(2) {
-            let (x, y) = ((xp[0] + xp[1]) / 2.0, (yp[0] + yp[1]) / 2.0);
+    let mut ls: Vec<LongCoord> = [l0, l1]
+        .into_iter()
+        .chain(clipped.iter().flat_map(|c| [c.0, c.2]))
+        .collect();
+    ls.sort_unstable();
+    ls.dedup();
+    let mut ts: Vec<i64> = [strip.low, strip.high]
+        .into_iter()
+        .chain(clipped.iter().flat_map(|c| [c.1, c.3]))
+        .collect();
+    ts.sort_unstable();
+    ts.dedup();
+    for lp in ls.windows(2) {
+        for tp in ts.windows(2) {
             if !clipped
                 .iter()
-                .any(|c| c.0 <= x && x <= c.2 && c.1 <= y && y <= c.3)
+                .any(|c| c.0 <= lp[0] && lp[1] <= c.2 && c.1 <= tp[0] && tp[1] <= c.3)
             {
                 return false;
             }

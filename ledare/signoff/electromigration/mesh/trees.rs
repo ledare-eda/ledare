@@ -21,20 +21,10 @@ fn box_union_f64(a: &[f64; 4], b: &[f64; 4]) -> [f64; 4] {
 }
 
 fn special_bvh_box(spec: &SpecialNode, space: &CoordSpace) -> [f64; 4] {
-    let mut b = spec.local_box;
-    let centered = space.scale_shift.is_none();
+    let mut b = spec.centered_box;
     for &(wx2, wy2) in &spec.pins {
-        let (px, py) = if centered {
-            (
-                ((wx2 - 2 * i128::from(space.origin.0) - space.width) as f64) * 0.5,
-                ((wy2 - 2 * i128::from(space.origin.1) - space.height) as f64) * 0.5,
-            )
-        } else {
-            (
-                ((wx2 - 2 * i128::from(space.origin.0)) as f64) * 0.5,
-                ((wy2 - 2 * i128::from(space.origin.1)) as f64) * 0.5,
-            )
-        };
+        let px = space.doubled_world_to_centered_f64(wx2, true);
+        let py = space.doubled_world_to_centered_f64(wy2, false);
         b[0] = b[0].min(px);
         b[1] = b[1].min(py);
         b[2] = b[2].max(px);
@@ -43,15 +33,8 @@ fn special_bvh_box(spec: &SpecialNode, space: &CoordSpace) -> [f64; 4] {
     b
 }
 
-fn special_centered_key(b: [f64; 4], space: &CoordSpace) -> [f64; 4] {
-    let (half_w, half_h) = if space.scale_shift.is_some() {
-        ((space.width as f64) * 0.5, (space.height as f64) * 0.5)
-    } else {
-        (0.0, 0.0)
-    };
-    let cx = (b[0] - half_w) + (b[2] - half_w);
-    let cy = (b[1] - half_h) + (b[3] - half_h);
-    [cx, cy, b[2] - b[0], b[3] - b[1]]
+fn special_centered_key(b: [f64; 4]) -> [f64; 4] {
+    [b[0] + b[2], b[1] + b[3], b[2] - b[0], b[3] - b[1]]
 }
 
 /// Static `D_4`-symmetric 2D BVH over piece-local `SpecialNode` bounding boxes
@@ -82,7 +65,7 @@ impl SpecialTree {
             .enumerate()
             .map(|(idx, s)| {
                 let b = special_bvh_box(s, space);
-                (b, special_centered_key(b, space), idx)
+                (b, special_centered_key(b), idx)
             })
             .collect();
         let mut nodes = Vec::with_capacity(items.len().saturating_mul(2));

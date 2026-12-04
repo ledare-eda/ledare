@@ -3990,14 +3990,20 @@ fn poly_boundary_stencil_selects_incident_cell_under_reflection_on_long_bar() {
             &std::collections::HashSet::new(),
         );
         let mut acc = BTreeMap::new();
+        let at_centered = raw
+            .mesh
+            .space
+            .local_int_to_centered_f64(at_local as i128, true);
+        let lo_centered = raw.mesh.space.local_int_to_centered_f64(0, false);
+        let hi_centered = raw.mesh.space.local_int_to_centered_f64(2, false);
         let covered = crate::mesh::ortho::sample_line_weights(
             &raw.mesh,
             &raw.face_geom,
             &graph,
             Axis::X,
-            at_local,
-            0.0,
-            2.0,
+            at_centered,
+            lo_centered,
+            hi_centered,
             &mut acc,
             &mut |_| Ok(()),
         )
@@ -4063,9 +4069,9 @@ fn poly_boundary_stencil_selects_incident_cell_under_reflection_on_long_bar() {
         &raw_u.face_geom,
         &graph_u,
         Axis::X,
-        2.0,
-        0.0,
-        2.0,
+        raw_u.mesh.space.local_int_to_centered_f64(2, true),
+        raw_u.mesh.space.local_int_to_centered_f64(0, false),
+        raw_u.mesh.space.local_int_to_centered_f64(2, false),
         &mut acc_u,
         &mut |_| Ok(()),
     )
@@ -4306,5 +4312,497 @@ fn standalone_mesh_at_finds_both_cells_on_reported_edge_past_2_to_53() {
         mesh.at((t + 4) as f64, 0.5).len(),
         2,
         "interior reported edge T+4 must return both incident cells"
+    );
+}
+
+/// On a comb with `N` fingers and `N` transverse feature breakpoints, every
+/// single strip and row stays below `most = 2 * N`, yet total cells are
+/// `Theta(N^2)`. Incremental cell-cap enforcement must refuse immediately once
+/// `total > most`, without accumulating quadratic runs or spending quadratic
+/// work.
+#[test]
+fn no_size_comb_refuses_incrementally_at_caller_cell_cap() {
+    let n: i64 = 200;
+    let most = (2 * n) as usize;
+    let mut rects = vec![rect(0, 0, 10, 20 * n)];
+    for k in 0..n {
+        let y0 = 20 * k;
+        rects.push(rect(0, y0, 20 * n + 100, y0 + 10));
+    }
+    let mut faces = Vec::with_capacity(n as usize);
+    for k in 0..n {
+        let x0 = 50 + 20 * k;
+        faces.push(rect(x0, 0, x0 + 10, 20 * n));
+    }
+    let mut diag_budget = DiagonalBudget::default();
+    let union = build_piece_union(&rects, &mut diag_budget).expect("union");
+    let features = build_piece_features(&union, &[], &faces, &[], f64::INFINITY, 3, rects.len());
+    let space = crate::mesh::coords::CoordSpace::new_exact(union.bound, 2);
+    let mut work_left = super::MOST_QUADTREE_NODES;
+    let err = crate::mesh::clip::initial_no_size_subrects(&space, &features, most, &mut work_left)
+        .expect_err("comb must fail caller cell cap before quadratic run accumulation");
+    let spent = super::MOST_QUADTREE_NODES - work_left;
+    match err {
+        crate::mesh::MeshError::Memory(crate::mesh::MeshMemoryError::Cells {
+            most: m,
+            counted,
+            ..
+        }) => {
+            assert_eq!(m, most);
+            assert!(
+                counted > most as f64 && counted <= (most * 4) as f64,
+                "expected incremental cell-cap trip near {most}, got {counted}"
+            );
+        }
+        _ => panic!("expected Cells cap error"),
+    }
+    assert!(
+        spent < 40_000,
+        "comb cell-cap refusal spent {spent} work (expected sub-quadratic near-linear refusal)"
+    );
+}
+
+/// Top-down refinement over `N` nested faces covering the middle of a long bar
+/// must query `O(log N)` boundary edges per interior node rather than scanning
+/// all `N` nested faces, and pin-face isolation must meter its strip-BVH checks.
+#[test]
+fn nested_faces_top_down_refinement_is_polylog_and_pin_isolation_meters_strips() {
+    let measure_interior_visits = |n: i64| -> usize {
+        let bar_w = 40_000i64;
+        let bar = [rect(0, 0, bar_w, 2_000)];
+        let mut faces = Vec::with_capacity(n as usize + 2);
+        for k in 0..n {
+            faces.push(rect(100 + k * 2, 0, bar_w - 100 - k * 2, 2_000));
+        }
+        // Also add small off-center faces to defeat naive root-only intersection.
+        faces.push(rect(0, 0, 40, 40));
+        faces.push(rect(bar_w - 40, 0, bar_w, 40));
+        let mut diag_budget = DiagonalBudget::default();
+        let union = build_piece_union(&bar, &mut diag_budget).expect("union");
+        let features = build_piece_features(&union, &[], &faces, &[], 50.0, 3, bar.len());
+        let sh = 2u32;
+        let mut total_visits = 0usize;
+        for step in 0..32i128 {
+            let x0 = (16_000 + step * 200) << sh;
+            let x1 = x0 + (200 << sh);
+            let (hit, v) =
+                features
+                    .v_face_edges
+                    .any_vertical_in_scaled_visits(x0, 0, x1, 2_000 << sh, 2, sh);
+            assert!(
+                !hit,
+                "interior middle node has no face boundaries inside it"
+            );
+            total_visits += v;
+        }
+        total_visits
+    };
+    let v256 = measure_interior_visits(256);
+    let v1024 = measure_interior_visits(1024);
+    assert!(
+        v1024 <= v256.saturating_mul(2) + 32,
+        "interior face-edge queries grew faster than O(log N): v256={v256}, v1024={v1024}"
+    );
+
+    // Pin-face isolation must charge `h_bvh` overlap checks to `work_left`:
+    // build a comb with many horizontal strips, a pin on the spine, and a face
+    // overlapping the pin leaf, then exhaust `work_left` strictly below the
+    // required `h_bvh` + face visits and confirm clean refusal.
+    let mut comb = vec![rect(0, 0, 200, 4_000)];
+    for k in 0..200i64 {
+        comb.push(rect(0, k * 20, 400, k * 20 + 10));
+    }
+    let mut diag_budget = DiagonalBudget::default();
+    let union = build_piece_union(&comb, &mut diag_budget).expect("union");
+    let pin = (20i128, 20i128);
+    let face = rect(0, 0, 20, 20);
+    let features = build_piece_features(&union, &[], &[face], &[pin], 100.0, 3, comb.len());
+    let mut full_work = super::MOST_QUADTREE_NODES;
+    super::build_quadtree_with_isolation_work(
+        &union,
+        &features,
+        100.0,
+        3.0,
+        MOST_CELLS,
+        3,
+        None,
+        &mut full_work,
+    )
+    .ok()
+    .expect("unbounded isolation succeeds");
+    let needed = super::MOST_QUADTREE_NODES - full_work;
+    assert!(needed > 1, "expected nonzero metered isolation work");
+    let mut tight = 1usize;
+    let err = super::build_quadtree_with_isolation_work(
+        &union, &features, 100.0, 3.0, MOST_CELLS, 3, None, &mut tight,
+    );
+    assert!(
+        matches!(
+            err,
+            Err(crate::mesh::MeshError::Memory(
+                crate::mesh::MeshMemoryError::QuadtreeNodes { .. }
+            ))
+        ),
+        "tight isolation work cap must fail cleanly"
+    );
+}
+
+/// `Builder::faces` must look up meshes via a budgeted `RectBvh` rather than
+/// scanning `Index::near` buckets across broad faces.
+#[test]
+fn broad_faces_source_attachment_avoids_bucket_scan_and_meters_mesh_bvh() {
+    let rules = unit_rules(100);
+    // Single 1 mm × 100 µm plate (~25,000 `2000 nm` buckets) with 250 broad faces.
+    let plate = rect(0, 0, 1_000_000, 100_000);
+    let mut faces = Vec::with_capacity(250);
+    for k in 0..250usize {
+        let inset = (k as i64) * 100;
+        faces.push(crate::Face {
+            key: (k + 1) as i64,
+            plate: 0,
+            layer: "m1".into(),
+            rect: rect(inset, 0, 1_000_000 - inset, 100_000),
+        });
+    }
+    let cell = Cell {
+        shapes: vec![shape("m1", plate, "n")],
+        pins: vec![Pin {
+            net: "n".into(),
+            layer: "m1".into(),
+            rect: rect(0, 0, 2_000, 2_000),
+        }],
+        faces,
+    };
+    // With `face_contact_limit = 50`, `RectBvh` refuses in `O(limit)` visits
+    // before collecting all 250 broad faces.
+    let err = crate::networks_with_face_contact_limit(&cell, &rules, f64::INFINITY, 100.0, 50);
+    assert!(
+        matches!(err, Err(Raised::Memory(ref msg)) if msg.contains("source attachment")),
+        "expected source attachment budget refusal"
+    );
+}
+
+/// `emit_inter_subrect_faces_axis` must sweep hanging-node interfaces in a
+/// single linear pass (`O(N)` faces in `O(N)` steps) rather than restarting the
+/// inner cell sweep quadratically.
+#[test]
+fn inter_subrect_face_emission_is_linear_on_hanging_interface() {
+    let build_interface = |n: i64| -> usize {
+        let rects = [rect(0, 0, 10, 20 * n), rect(10, 0, 20, 20 * n)];
+        let mut faces = Vec::with_capacity(n as usize);
+        for k in 0..n {
+            faces.push(rect(10, 20 * k, 20, 20 * k + 10));
+        }
+        let mut diag_budget = DiagonalBudget::default();
+        let raw = meshed_raw_for_test(
+            &rects,
+            f64::INFINITY,
+            2.0,
+            &[],
+            &faces,
+            &[],
+            MOST_CELLS,
+            LayerSections::None,
+            &mut diag_budget,
+        )
+        .expect("hanging interface mesh");
+        raw.x_line_faces.values().map(Vec::len).sum::<usize>()
+    };
+    let f64_n = build_interface(64);
+    let f256_n = build_interface(256);
+    assert!(f64_n >= 64 && f256_n >= 256);
+    assert!(
+        f256_n <= f64_n * 5,
+        "inter-subrect faces should scale linearly: f64={f64_n}, f256={f256_n}"
+    );
+}
+
+/// Clipping work must be identical for a single rectangle with `N` vertical vs
+/// `N` horizontal intervals, and `LocalDiagLine::box_may_cross` must agree
+/// bit-for-bit under X/Y reflection and 90° rotation even at `W = 2^54`.
+#[test]
+fn d4_symmetric_clip_work_and_local_diag_line_predicate_at_2_to_54() {
+    let n = 64i64;
+    let bar_h = [rect(0, 0, 10 * n, 10)];
+    let faces_h: Vec<Rect> = (1..n).map(|k| rect(10 * k, 0, 10 * k + 5, 10)).collect();
+    let bar_v = [rect(0, 0, 10, 10 * n)];
+    let faces_v: Vec<Rect> = (1..n).map(|k| rect(0, 10 * k, 10, 10 * k + 5)).collect();
+
+    let clip_cost = |rects: &[Rect], faces: &[Rect]| -> usize {
+        let mut diag_budget = DiagonalBudget::default();
+        let union = build_piece_union(rects, &mut diag_budget).expect("union");
+        let features = build_piece_features(&union, &[], faces, &[], f64::INFINITY, 3, rects.len());
+        let space = crate::mesh::coords::CoordSpace::new_exact(union.bound, 2);
+        let mut work = super::MOST_QUADTREE_NODES;
+        let subs =
+            crate::mesh::clip::initial_no_size_subrects(&space, &features, MOST_CELLS, &mut work)
+                .ok()
+                .expect("clip");
+        assert_eq!(subs.len(), (2 * n - 1) as usize);
+        super::MOST_QUADTREE_NODES - work
+    };
+    let cost_h = clip_cost(&bar_h, &faces_h);
+    let cost_v = clip_cost(&bar_v, &faces_v);
+    assert_eq!(
+        cost_h, cost_v,
+        "90-degree rotated single-rectangle clipping must consume identical work: h={cost_h}, v={cost_v}"
+    );
+
+    // Exact `W = 2^54` reflection test for `LocalDiagLine::box_may_cross`.
+    let w: i64 = 1i64 << 54;
+    let bound = rect(0, 0, w, w);
+    let space = crate::mesh::coords::CoordSpace::new_exact(bound, 2);
+    let line_orig = crate::mesh::coords::LocalDiagLine::new(&space, 2, 2, w - 2, w - 2, true);
+    let bx = [
+        space.world_int_to_centered_f64(w - 3, true),
+        space.world_int_to_centered_f64(w - 72_057_598, false),
+        space.world_int_to_centered_f64(w - 2, true),
+        space.world_int_to_centered_f64(w - 72_057_597, false),
+    ];
+    let hit_orig = line_orig.box_may_cross(&bx);
+
+    // Flip X: `x -> w - x`, rising becomes falling, `bx -> [-bx[2], bx[1], -bx[0], bx[3]]`.
+    let line_fx = crate::mesh::coords::LocalDiagLine::new(&space, 2, w - 2, w - 2, 2, false);
+    let bx_fx = [-bx[2], bx[1], -bx[0], bx[3]];
+    assert_eq!(
+        line_fx.box_may_cross(&bx_fx),
+        hit_orig,
+        "LocalDiagLine::box_may_cross changed under X reflection at W=2^54"
+    );
+
+    // Flip Y: `y -> w - y`, rising becomes falling, `bx -> [bx[0], -bx[3], bx[2], -bx[1]]`.
+    let bx_fy = [bx[0], -bx[3], bx[2], -bx[1]];
+    assert_eq!(
+        line_fx.box_may_cross(&bx_fy),
+        hit_orig,
+        "LocalDiagLine::box_may_cross changed under Y reflection at W=2^54"
+    );
+
+    // Rot90: `(x, y) -> (w - y, x)`, rising becomes falling, `bx -> [-bx[3], bx[0], -bx[1], bx[2]]`.
+    let bx_rot = [-bx[3], bx[0], -bx[1], bx[2]];
+    assert_eq!(
+        line_fx.box_may_cross(&bx_rot),
+        hit_orig,
+        "LocalDiagLine::box_may_cross changed under 90-degree rotation at W=2^54"
+    );
+}
+
+/// `poly` sampling must preserve real 1 nm intervals on a `2^52 nm` bar under
+/// reflection, and a strict cell spanning `K` hanging neighbors must sweep its
+/// neighbor faces in `O(K log K)` rather than rescanning all `K` faces per
+/// interval.
+#[test]
+fn poly_stencil_preserves_1nm_interval_on_2_to_52_bar_and_avoids_quadratic_neighbor_rescan() {
+    // 1. Real 1 nm interval `[10, 11]` along Y on a `2 × 2^52` vertical bar.
+    let h: i64 = 1i64 << 52;
+    let sample_1nm = |y_face_lo: i64, y_face_hi: i64| -> Vec<(f64, f64)> {
+        let bar = [rect(0, 0, 2, h)];
+        let faces = [rect(0, y_face_lo, 2, y_face_hi)];
+        let mut diag_budget = DiagonalBudget::default();
+        let raw = meshed_raw_for_test(
+            &bar,
+            f64::INFINITY,
+            f64::INFINITY,
+            &[],
+            &faces,
+            &[],
+            MOST_CELLS,
+            LayerSections::KeepAllDiagonals,
+            &mut diag_budget,
+        )
+        .expect("long vertical bar");
+        let graph = RootGraph::build(
+            &raw.mesh,
+            0,
+            &mut |n| n,
+            &std::collections::HashSet::new(),
+            &HashMap::new(),
+            &std::collections::HashSet::new(),
+        );
+        let mut acc = BTreeMap::new();
+        let cov = crate::mesh::ortho::sample_line_weights(
+            &raw.mesh,
+            &raw.face_geom,
+            &graph,
+            Axis::X,
+            raw.mesh.space.local_int_to_centered_f64(1, true),
+            raw.mesh.space.local_int_to_centered_f64(0, false),
+            raw.mesh.space.local_int_to_centered_f64(h as i128, false),
+            &mut acc,
+            &mut |_| Ok(()),
+        )
+        .expect("sample 1nm");
+        assert!((cov - h as f64).abs() <= 1e-6);
+        let mut cell_weights: Vec<(f64, f64)> = acc
+            .into_iter()
+            .map(|(cid, w)| {
+                let c = raw.mesh.cells[cid as usize];
+                (c[3] - c[1], w)
+            })
+            .collect();
+        cell_weights.sort_by(|a, b| a.0.total_cmp(&b.0));
+        cell_weights
+    };
+    let orig = sample_1nm(10, 11);
+    let refl = sample_1nm(h - 11, h - 10);
+    assert_eq!(
+        orig.len(),
+        3,
+        "must preserve all 3 cells including 1 nm interval: {orig:?}"
+    );
+    assert_eq!(
+        refl.len(),
+        3,
+        "reflected must also preserve 1 nm interval: {refl:?}"
+    );
+    assert!(
+        (orig[0].0 - 1.0).abs() < 1e-9 && (orig[0].1 - 1.0).abs() < 1e-9,
+        "1 nm cell must get exact weight 1.0: {orig:?}"
+    );
+    for (a, b) in orig.iter().zip(refl.iter()) {
+        assert!(
+            (a.0 - b.0).abs() <= 1e-9 && (a.1 - b.1).abs() <= 1e-6,
+            "{orig:?} vs {refl:?}"
+        );
+    }
+
+    // 2. Tall strict cell bordering `K` hanging neighbor faces: step count
+    //    must scale near-linearly (`O(K log K)`), not quadratically.
+    let measure_strict_steps = |k: i64| -> usize {
+        let rects = [rect(0, 0, 200, 10 * k), rect(200, 0, 210, 10 * k)];
+        let mut faces = Vec::with_capacity(k as usize);
+        for i in 0..k {
+            faces.push(rect(200, 10 * i, 210, 10 * i + 5));
+        }
+        let mut diag_budget = DiagonalBudget::default();
+        let raw = meshed_raw_for_test(
+            &rects,
+            f64::INFINITY,
+            f64::INFINITY,
+            &[],
+            &faces,
+            &[],
+            MOST_CELLS,
+            LayerSections::None,
+            &mut diag_budget,
+        )
+        .expect("hanging neighbor mesh");
+        let graph = RootGraph::build(
+            &raw.mesh,
+            0,
+            &mut |n| n,
+            &std::collections::HashSet::new(),
+            &HashMap::new(),
+            &std::collections::HashSet::new(),
+        );
+        let mut steps = 0usize;
+        let mut acc = BTreeMap::new();
+        let cov = crate::mesh::ortho::sample_line_weights(
+            &raw.mesh,
+            &raw.face_geom,
+            &graph,
+            Axis::X,
+            raw.mesh.space.local_int_to_centered_f64(150, true),
+            raw.mesh.space.local_int_to_centered_f64(0, false),
+            raw.mesh
+                .space
+                .local_int_to_centered_f64((10 * k) as i128, false),
+            &mut acc,
+            &mut |n| {
+                steps += n;
+                Ok(())
+            },
+        )
+        .expect("sample hanging");
+        assert!((cov - (10 * k) as f64).abs() <= 1e-6);
+        steps
+    };
+    let s64 = measure_strict_steps(64);
+    let s256 = measure_strict_steps(256);
+    assert!(
+        s256 <= s64.saturating_mul(6),
+        "strict cell neighbor sampling grew faster than O(K log K): s64={s64}, s256={s256}"
+    );
+}
+
+/// `OrthoSplitPruner`'s corner check must cap BVH candidate visits and spilling
+/// corner cell face scans at `MAX_SPLIT_PROBE_VISITS` rather than scanning
+/// arbitrarily many hanging neighbors outside all pruning budgets.
+#[test]
+fn ortho_split_pruner_caps_corner_check_neighbor_scans() {
+    let n_hang = 5_000i64;
+    let rects = [
+        rect(0, 10, 60, 20),
+        rect(10, 0, 12, 10),
+        rect(50, 20, 52, 30),
+        rect(0, 10 - n_hang, 10, 20),
+        rect(-10, 10 - n_hang, 0, 20),
+    ];
+    let mut faces = vec![rect(28, 10, 32, 20)];
+    for k in 0..n_hang {
+        faces.push(rect(-10, 10 - n_hang + k, 0, 10 - n_hang + k + 1));
+    }
+    let mut diag_budget = DiagonalBudget::default();
+    let raw = meshed_raw_for_test(
+        &rects,
+        f64::INFINITY,
+        f64::INFINITY,
+        &[],
+        &faces,
+        &[],
+        MOST_CELLS,
+        LayerSections::CurrentDensity(1.0),
+        &mut diag_budget,
+    )
+    .expect("spilling corner mesh");
+    let graph = RootGraph::build(
+        &raw.mesh,
+        0,
+        &mut |n| n,
+        &std::collections::HashSet::new(),
+        &HashMap::new(),
+        &std::collections::HashSet::new(),
+    );
+    let mut ortho_budget = OrthoBudget::default();
+    let ortho = crate::mesh::ortho::extract_ortho_sections(
+        &raw.mesh,
+        &raw.face_geom,
+        &raw.x_line_faces,
+        &raw.y_line_faces,
+        &graph,
+        &[],
+        &raw.features,
+        &raw.odd_pin_x_flanks,
+        &raw.odd_pin_y_flanks,
+        1,
+        None,
+        &mut ortho_budget,
+    )
+    .expect("ortho");
+    let mut pruner = crate::mesh::ortho_split::OrthoSplitPruner::build(
+        &raw.mesh,
+        &raw.features,
+        &graph,
+        &[],
+        &ortho.full_clean_x,
+        &ortho.full_clean_y,
+        1,
+    )
+    .expect("pruner");
+    let diag = crate::mesh::discovery::DiagonalCut {
+        x0: 10,
+        y0: 10,
+        x1: 52,
+        y1: 20,
+        rising: true,
+    };
+    let b_rect = rect(10, 10, 52, 20);
+    let line = crate::mesh::coords::LocalDiagLine::new(&raw.mesh.space, 10, 10, 52, 20, true);
+    let diag_len = (42.0_f64).hypot(10.0).max(1.0);
+    let _ = pruner.prunes(&diag, &b_rect, &line, diag_len, 1.0);
+    assert!(
+        pruner.total_probe_steps() <= 12_288,
+        "corner check + split probes exceeded bounded cap: {}",
+        pruner.total_probe_steps()
     );
 }

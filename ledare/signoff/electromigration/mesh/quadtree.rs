@@ -48,7 +48,8 @@ pub(crate) struct PieceFeatures {
     pub(crate) v_clip_edges: BoundaryBvh,
     pub(crate) h_clip_edges: BoundaryBvh,
     pub(crate) cut_bvh: LocalRectBvh,
-    pub(crate) face_bvh: LocalRectBvh,
+    pub(crate) v_face_edges: BoundaryBvh,
+    pub(crate) h_face_edges: BoundaryBvh,
     pub(crate) raw_faces: Vec<LocalIRect>,
     pub(crate) concave_bvh: Point2dBvh,
     pub(crate) pin_bvh: Point2dBvh,
@@ -223,6 +224,21 @@ fn build_clip_boundaries(
     )
 }
 
+fn build_face_edge_bvhs(face_entries: &[(LocalIRect, u8)]) -> (BoundaryBvh, BoundaryBvh) {
+    let mut v_segs = Vec::with_capacity(face_entries.len().saturating_mul(2));
+    let mut h_segs = Vec::with_capacity(face_entries.len().saturating_mul(2));
+    for &(r, lvl) in face_entries {
+        v_segs.push((r.x0, r.y0, r.y1, lvl));
+        v_segs.push((r.x1, r.y0, r.y1, lvl));
+        h_segs.push((r.y0, r.x0, r.x1, lvl));
+        h_segs.push((r.y1, r.x0, r.x1, lvl));
+    }
+    (
+        BoundaryBvh::build_merged_with_levels(v_segs, true),
+        BoundaryBvh::build_merged_with_levels(h_segs, false),
+    )
+}
+
 /// Builds piece-local BVH indexes and critical coordinate lists from exact
 /// piece union geometry and piece-overlapping cuts, faces, and doubled pins.
 #[allow(clippy::too_many_arguments)]
@@ -335,6 +351,8 @@ pub(crate) fn build_piece_features(
     y_crit_int.sort_unstable();
     y_crit_int.dedup();
 
+    let (v_face_edges, h_face_edges) = build_face_edge_bvhs(&face_entries);
+
     PieceFeatures {
         bound,
         h_bvh,
@@ -342,7 +360,8 @@ pub(crate) fn build_piece_features(
         v_clip_edges,
         h_clip_edges,
         cut_bvh: LocalRectBvh::build(cut_entries),
-        face_bvh: LocalRectBvh::build(face_entries),
+        v_face_edges,
+        h_face_edges,
         raw_faces,
         concave_bvh: Point2dBvh::build(&concave_pts),
         pin_bvh: Point2dBvh::build(&pins),
@@ -717,8 +736,11 @@ impl QuadtreeFrame {
                     return true;
                 }
                 if features
-                    .face_bvh
-                    .any_needs_refine_scaled(qx0, qy0, qx1, qy1, cur_level, hf, false, sh)
+                    .v_face_edges
+                    .any_vertical_in_scaled(qx0, qy0, qx1, qy1, cur_level, sh)
+                    || features
+                        .h_face_edges
+                        .any_horizontal_in_scaled(qx0, qy0, qx1, qy1, cur_level, sh)
                 {
                     return true;
                 }
@@ -760,8 +782,11 @@ impl QuadtreeFrame {
                     return true;
                 }
                 if features
-                    .face_bvh
-                    .any_needs_refine_f64(&q, cur_level, hf, false, &self.space)
+                    .v_face_edges
+                    .any_vertical_in_f64(&q, cur_level, &self.space)
+                    || features
+                        .h_face_edges
+                        .any_horizontal_in_f64(&q, cur_level, &self.space)
                 {
                     return true;
                 }
@@ -843,7 +868,8 @@ fn leaf_overlaps_face_and_u(
     face: LocalIRect,
     space: &CoordSpace,
     features: &PieceFeatures,
-) -> bool {
+    work_left: &mut usize,
+) -> Result<bool, MeshError> {
     match leaf {
         LeafBox::Exact([qx0, qy0, qx1, qy1]) => {
             let sh = space.scale_shift.expect("exact scale");
@@ -851,7 +877,13 @@ fn leaf_overlaps_face_and_u(
             let iy0 = qy0.max(face.y0 << sh);
             let ix1 = qx1.min(face.x1 << sh);
             let iy1 = qy1.min(face.y1 << sh);
-            ix0 < ix1 && iy0 < iy1 && features.h_bvh.overlaps_scaled(ix0, iy0, ix1, iy1, sh)
+            if ix0 >= ix1 || iy0 >= iy1 {
+                return Ok(false);
+            }
+            features
+                .h_bvh
+                .overlaps_scaled_budgeted(ix0, iy0, ix1, iy1, sh, work_left)
+                .map_err(|()| node_budget_err(MOST_QUADTREE_NODES + 1, features))
         }
         LeafBox::Float(q) => {
             let f = face.to_centered_f64(space);
@@ -859,11 +891,13 @@ fn leaf_overlaps_face_and_u(
             let iy0 = q[1].max(f[1]);
             let ix1 = q[2].min(f[2]);
             let iy1 = q[3].min(f[3]);
-            ix0 < ix1
-                && iy0 < iy1
-                && features
-                    .h_bvh
-                    .overlaps_centered_f64(&[ix0, iy0, ix1, iy1], space)
+            if ix0 >= ix1 || iy0 >= iy1 {
+                return Ok(false);
+            }
+            features
+                .h_bvh
+                .overlaps_centered_f64_budgeted(&[ix0, iy0, ix1, iy1], space, work_left)
+                .map_err(|()| node_budget_err(MOST_QUADTREE_NODES + 1, features))
         }
     }
 }
@@ -1076,7 +1110,7 @@ fn split_marked_quadtree_leaves(
             if let Some(kids) = replacement.get(&k) {
                 for &ck in kids {
                     let lb = frame.leaf_box(ck.0, ck.1, ck.2);
-                    if leaf_overlaps_face_and_u(lb, face, &frame.space, features) {
+                    if leaf_overlaps_face_and_u(lb, face, &frame.space, features, work_left)? {
                         next_t.push(ck);
                         leaf_faces.entry(ck).or_default().push(fi);
                     }
@@ -1132,7 +1166,13 @@ fn isolate_pin_faces_quadtree(
         )?;
         for &local_i in &hit {
             let fi = active_faces[local_i];
-            if leaf_overlaps_face_and_u(lb, features.raw_faces[fi], &frame.space, features) {
+            if leaf_overlaps_face_and_u(
+                lb,
+                features.raw_faces[fi],
+                &frame.space,
+                features,
+                work_left,
+            )? {
                 face_leaves.get_mut(&fi).expect("active face").push(key);
                 leaf_faces.entry(key).or_default().push(fi);
             }
@@ -1632,7 +1672,7 @@ fn split_marked_no_size_slots(
             if let Some(cids) = replacement.get(&idx) {
                 for &cid in cids {
                     let kb = slots[cid].expect("new child slot");
-                    if leaf_overlaps_face_and_u(kb, face, space, features) {
+                    if leaf_overlaps_face_and_u(kb, face, space, features, work_left)? {
                         next_t.push(cid);
                         box_faces.entry(cid).or_default().push(fi);
                     }
@@ -1681,7 +1721,7 @@ fn isolate_no_size_pin_faces(
         collect_box_overlapping_faces(b, space, &active_face_bvh, &mut hit, work_left, features)?;
         for &local_i in &hit {
             let fi = active_faces[local_i];
-            if leaf_overlaps_face_and_u(b, features.raw_faces[fi], space, features) {
+            if leaf_overlaps_face_and_u(b, features.raw_faces[fi], space, features, work_left)? {
                 face_boxes.get_mut(&fi).expect("active face").push(idx);
                 box_faces.entry(idx).or_default().push(fi);
             }

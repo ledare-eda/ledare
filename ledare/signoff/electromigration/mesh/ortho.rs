@@ -736,6 +736,14 @@ fn cells_share_axis_face(
     }))
 }
 
+struct StrictCellCache {
+    cell: usize,
+    center: f64,
+    at_center: bool,
+    nbr_spans: Vec<(f64, f64, usize)>,
+    cursor: usize,
+}
+
 #[allow(clippy::too_many_arguments)]
 fn accumulate_sample_interval(
     mesh: &Mesh,
@@ -745,9 +753,11 @@ fn accumulate_sample_interval(
     neg_cell: Option<(usize, [f64; 4], f64)>,
     pos_cell: Option<(usize, [f64; 4], f64)>,
     axis: Axis,
-    at_local: f64,
+    at_centered: f64,
     ya: f64,
     yb: f64,
+    strict_cache: &mut Option<StrictCellCache>,
+    adj_cache: &mut Option<(usize, usize, bool)>,
     acc: &mut BTreeMap<i64, f64>,
     take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
 ) -> Result<f64, Raised> {
@@ -755,12 +765,31 @@ fn accumulate_sample_interval(
     let dy = yb - ya;
     if let Some((c, b)) = strict_cell {
         sample_inside_cell(
-            mesh, face_geom, graph, c, b, axis, at_local, ya, yb, acc, take_steps,
+            mesh,
+            face_geom,
+            graph,
+            c,
+            b,
+            axis,
+            at_centered,
+            ya,
+            yb,
+            strict_cache,
+            acc,
+            take_steps,
         )?;
         return Ok(dy);
     }
     if let (Some((cl, bl, gl)), Some((cr, br, gr))) = (neg_cell, pos_cell) {
-        if cells_share_axis_face(mesh, face_geom, graph, axis, cl, cr, take_steps)? {
+        let shared = match *adj_cache {
+            Some((acl, acr, s)) if acl == cl && acr == cr => s,
+            _ => {
+                let s = cells_share_axis_face(mesh, face_geom, graph, axis, cl, cr, take_steps)?;
+                *adj_cache = Some((cl, cr, s));
+                s
+            }
+        };
+        if shared {
             let (wl, wr) = if along_x {
                 (bl[2] - bl[0], br[2] - br[0])
             } else {
@@ -785,7 +814,7 @@ fn accumulate_sample_interval(
         return Ok(dy);
     }
     if let Some((c, _, _)) = neg_cell.or(pos_cell) {
-        // `at_local` lies on exterior boundary `∂U`: zero-flux Neumann stencil.
+        // `at_centered` lies on exterior boundary `∂U`: zero-flux Neumann stencil.
         let r = graph.root_to_global[graph.cell_root[c]] as i64;
         *acc.entry(r).or_insert(0.0) += dy;
         Ok(dy)
@@ -798,27 +827,28 @@ fn accumulate_sample_interval(
 fn collect_sample_cells(
     mesh: &Mesh,
     axis: Axis,
-    at_local: f64,
-    lo_local: f64,
-    hi_local: f64,
+    at_centered: f64,
+    lo_centered: f64,
+    hi_centered: f64,
     at_tol: f64,
-    trans_tol: f64,
+    trans_pad: f64,
     take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
 ) -> Result<(Vec<SampleCell>, Vec<f64>), Raised> {
     let along_x = axis == Axis::X;
+    let norm0 = |v: f64| if v == 0.0 { 0.0 } else { v };
     let query = if along_x {
         [
-            at_local - at_tol,
-            lo_local - trans_tol,
-            at_local + at_tol,
-            hi_local + trans_tol,
+            at_centered - at_tol,
+            lo_centered - trans_pad,
+            at_centered + at_tol,
+            hi_centered + trans_pad,
         ]
     } else {
         [
-            lo_local - trans_tol,
-            at_local - at_tol,
-            hi_local + trans_tol,
-            at_local + at_tol,
+            lo_centered - trans_pad,
+            at_centered - at_tol,
+            hi_centered + trans_pad,
+            at_centered + at_tol,
         ]
     };
     let mut cands = Vec::new();
@@ -827,23 +857,23 @@ fn collect_sample_cells(
     take_steps(cands.len())?;
 
     let mut entries: Vec<SampleCell> = Vec::with_capacity(cands.len());
-    let mut breaks: Vec<f64> = vec![lo_local, hi_local];
+    let mut breaks: Vec<f64> = vec![norm0(lo_centered), norm0(hi_centered)];
     for c in cands {
-        let b = mesh.local_cells[c].local_f64_box(&mesh.space);
+        let b = mesh.local_cells[c].centered_f64_box(&mesh.space);
         let (a0, a1, t0, t1) = if along_x {
             (b[0], b[2], b[1], b[3])
         } else {
             (b[1], b[3], b[0], b[2])
         };
-        if !(t0 < hi_local && lo_local < t1) {
+        if !(t0 < hi_centered && lo_centered < t1) {
             continue;
         }
-        let (kind, gap) = if a0 < at_local && at_local < a1 {
+        let (kind, gap) = if a0 < at_centered && at_centered < a1 {
             (SampleKind::Strict, 0.0)
-        } else if a1 <= at_local && at_local - a1 <= at_tol {
-            (SampleKind::Neg, at_local - a1)
-        } else if a0 >= at_local && a0 - at_local <= at_tol {
-            (SampleKind::Pos, a0 - at_local)
+        } else if a1 <= at_centered && at_centered - a1 <= at_tol {
+            (SampleKind::Neg, at_centered - a1)
+        } else if a0 >= at_centered && a0 - at_centered <= at_tol {
+            (SampleKind::Pos, a0 - at_centered)
         } else {
             continue;
         };
@@ -855,33 +885,28 @@ fn collect_sample_cells(
             gap,
             kind,
         });
-        let c0 = t0.max(lo_local);
-        let c1 = t1.min(hi_local);
-        if c0 > lo_local && c0 < hi_local {
-            breaks.push(c0);
+        let c0 = t0.max(lo_centered);
+        let c1 = t1.min(hi_centered);
+        if c0 > lo_centered && c0 < hi_centered {
+            breaks.push(norm0(c0));
         }
-        if c1 > lo_local && c1 < hi_local {
-            breaks.push(c1);
+        if c1 > lo_centered && c1 < hi_centered {
+            breaks.push(norm0(c1));
         }
     }
     take_steps(sort_step_cost(entries.len()).saturating_add(sort_step_cost(breaks.len())))?;
     entries.sort_unstable_by(|x, y| x.t0.total_cmp(&y.t0));
     breaks.sort_unstable_by(f64::total_cmp);
-    breaks.dedup_by(|a, b| (*b - *a).abs() <= trans_tol);
-    if let Some(last) = breaks.last_mut()
-        && (*last - hi_local).abs() <= trans_tol
-    {
-        *last = hi_local;
-    }
+    breaks.dedup_by(|a, b| a.to_bits() == b.to_bits());
     Ok((entries, breaks))
 }
 
 /// Samples potential weights along a fixed vertical (`axis == Axis::X`,
-/// coordinate `at_local`, interval `[lo_local, hi_local]`) or horizontal
-/// (`axis == Axis::Y`) line inside `U`, sweeping active cells in strict
-/// `O(K log K)` time via per-role gap-ordered min-heaps with lazy expiration
-/// under `take_steps`, applying exact linear interpolation across face
-/// neighbors (including hanging-node faces) and the exact first-order
+/// centered coordinate `at_centered`, interval `[lo_centered, hi_centered]`) or
+/// horizontal (`axis == Axis::Y`) line inside `U`, sweeping active cells in
+/// strict `O(K log K)` time via per-role gap-ordered min-heaps with lazy
+/// expiration under `take_steps`, applying exact linear interpolation across
+/// face neighbors (including hanging-node faces) and the exact first-order
 /// zero-flux Neumann stencil (`∂V/∂n = 0`) on `∂U`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn sample_line_weights(
@@ -889,13 +914,13 @@ pub(crate) fn sample_line_weights(
     face_geom: &[FaceGeom],
     graph: &RootGraph,
     axis: Axis,
-    at_local: f64,
-    lo_local: f64,
-    hi_local: f64,
+    at_centered: f64,
+    lo_centered: f64,
+    hi_centered: f64,
     acc: &mut BTreeMap<i64, f64>,
     take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
 ) -> Result<f64, Raised> {
-    if hi_local <= lo_local {
+    if hi_centered <= lo_centered {
         return Ok(0.0);
     }
     let along_x = axis == Axis::X;
@@ -904,15 +929,17 @@ pub(crate) fn sample_line_weights(
     } else {
         (mesh.space.height as f64, mesh.space.width as f64)
     };
-    // Per-axis tolerances depend only on piece dimensions (invariant under
-    // 90° rotation and X/Y reflection), and `trans_tol` is capped strictly
-    // below the chord length so breakpoint deduplication never collapses ends.
     let at_tol = (at_span * 4.0 * f64::EPSILON).max(1e-9);
-    let trans_tol = (trans_span * 4.0 * f64::EPSILON)
-        .max(1e-9)
-        .min((hi_local - lo_local) * 1e-6);
+    let trans_pad = (trans_span * 4.0 * f64::EPSILON).max(1e-9);
     let (entries, breaks) = collect_sample_cells(
-        mesh, axis, at_local, lo_local, hi_local, at_tol, trans_tol, take_steps,
+        mesh,
+        axis,
+        at_centered,
+        lo_centered,
+        hi_centered,
+        at_tol,
+        trans_pad,
+        take_steps,
     )?;
 
     let mut covered = 0.0f64;
@@ -920,6 +947,8 @@ pub(crate) fn sample_line_weights(
     let mut strict_heap: BinaryHeap<Reverse<(u64, usize)>> = BinaryHeap::new();
     let mut neg_heap: BinaryHeap<Reverse<(u64, usize)>> = BinaryHeap::new();
     let mut pos_heap: BinaryHeap<Reverse<(u64, usize)>> = BinaryHeap::new();
+    let mut strict_cache: Option<StrictCellCache> = None;
+    let mut adj_cache: Option<(usize, usize, bool)> = None;
     for w in breaks.windows(2) {
         let (ya, yb) = (w[0], w[1]);
         if yb <= ya {
@@ -962,9 +991,11 @@ pub(crate) fn sample_line_weights(
             neg_cell,
             pos_cell,
             axis,
-            at_local,
+            at_centered,
             ya,
             yb,
+            &mut strict_cache,
+            &mut adj_cache,
             acc,
             take_steps,
         )?;
@@ -980,78 +1011,101 @@ fn sample_inside_cell(
     cell: usize,
     b: [f64; 4],
     axis: Axis,
-    at_local: f64,
+    at_centered: f64,
     ya: f64,
     yb: f64,
+    strict_cache: &mut Option<StrictCellCache>,
     acc: &mut BTreeMap<i64, f64>,
     take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
 ) -> Result<(), Raised> {
     let along_x = axis == Axis::X;
-    let (a0, a1) = if along_x { (b[0], b[2]) } else { (b[1], b[3]) };
-    let center = 0.5 * (a0 + a1);
-    let cell_w = a1 - a0;
     let rc = graph.root_to_global[graph.cell_root[cell]] as i64;
     let dy = yb - ya;
-    if (at_local - center).abs() <= cell_w * 4.0 * f64::EPSILON {
+    if strict_cache.as_ref().is_none_or(|c| c.cell != cell) {
+        let (a0, a1) = if along_x { (b[0], b[2]) } else { (b[1], b[3]) };
+        let center = 0.5 * (a0 + a1);
+        let cell_w = a1 - a0;
+        let at_center = (at_centered - center).abs() <= cell_w * 4.0 * f64::EPSILON;
+        let mut nbr_spans: Vec<(f64, f64, usize)> = Vec::new();
+        if !at_center {
+            let toward_pos = at_centered > center;
+            let incident = graph.cell_faces(cell);
+            take_steps(incident.len().max(1))?;
+            for &f in incident {
+                let fg = face_geom[f];
+                if fg.axis != axis {
+                    continue;
+                }
+                let is_target_side = if toward_pos {
+                    mesh.a[f] == cell
+                } else {
+                    mesh.b[f] == cell
+                };
+                if !is_target_side {
+                    continue;
+                }
+                let nb = if toward_pos { mesh.b[f] } else { mesh.a[f] };
+                let flo = fg.lo.to_centered_f64(&mesh.space, !along_x);
+                let fhi = fg.hi.to_centered_f64(&mesh.space, !along_x);
+                if fhi > flo {
+                    nbr_spans.push((flo, fhi, nb));
+                }
+            }
+            take_steps(sort_step_cost(nbr_spans.len()))?;
+            nbr_spans.sort_unstable_by(|x, y| x.0.total_cmp(&y.0));
+        }
+        *strict_cache = Some(StrictCellCache {
+            cell,
+            center,
+            at_center,
+            nbr_spans,
+            cursor: 0,
+        });
+    }
+    let cache = strict_cache.as_mut().expect("strict cache populated");
+    if cache.at_center {
         *acc.entry(rc).or_insert(0.0) += dy;
         return Ok(());
     }
-    let toward_pos = at_local > center;
-    let incident = graph.cell_faces(cell);
-    take_steps(incident.len().max(1))?;
-    let mut nbr_spans: Vec<(f64, f64, usize)> = Vec::new();
-    for &f in incident {
-        let fg = face_geom[f];
-        if fg.axis != axis {
-            continue;
-        }
-        let is_target_side = if toward_pos {
-            mesh.a[f] == cell
-        } else {
-            mesh.b[f] == cell
-        };
-        if !is_target_side {
-            continue;
-        }
-        let nb = if toward_pos { mesh.b[f] } else { mesh.a[f] };
-        let flo = fg.lo.to_local_f64();
-        let fhi = fg.hi.to_local_f64();
+    while cache.cursor < cache.nbr_spans.len() && cache.nbr_spans[cache.cursor].1 <= ya {
+        cache.cursor += 1;
+    }
+    let mut y_cur = ya;
+    let mut idx = cache.cursor;
+    while idx < cache.nbr_spans.len() && cache.nbr_spans[idx].0 < yb {
+        let (flo, fhi, nb) = cache.nbr_spans[idx];
         let ov0 = flo.max(ya);
         let ov1 = fhi.min(yb);
-        if ov1 > ov0 {
-            nbr_spans.push((ov0, ov1, nb));
-        }
-    }
-    take_steps(sort_step_cost(nbr_spans.len()))?;
-    nbr_spans.sort_unstable_by(|x, y| x.0.total_cmp(&y.0));
-    let mut cursor = ya;
-    for (ov0, ov1, nb) in nbr_spans {
-        if ov0 > cursor {
+        if ov0 > y_cur {
             // Uncovered portion faces `∂U`: exact Neumann zero-flux stencil.
-            *acc.entry(rc).or_insert(0.0) += ov0 - cursor;
+            *acc.entry(rc).or_insert(0.0) += ov0 - y_cur;
         }
-        let seg = ov1 - ov0.max(cursor);
+        let seg = ov1 - ov0.max(y_cur);
         if seg > 0.0 {
-            let nb_box = mesh.local_cells[nb].local_f64_box(&mesh.space);
+            let nb_box = mesh.local_cells[nb].centered_f64_box(&mesh.space);
             let nb_center = if along_x {
                 0.5 * (nb_box[0] + nb_box[2])
             } else {
                 0.5 * (nb_box[1] + nb_box[3])
             };
-            let denom = (nb_center - center).abs();
+            let denom = (nb_center - cache.center).abs();
             let t = if denom > 0.0 {
-                ((at_local - center).abs() / denom).clamp(0.0, 1.0)
+                ((at_centered - cache.center).abs() / denom).clamp(0.0, 1.0)
             } else {
                 0.0
             };
             let rn = graph.root_to_global[graph.cell_root[nb]] as i64;
             *acc.entry(rc).or_insert(0.0) += seg * (1.0 - t);
             *acc.entry(rn).or_insert(0.0) += seg * t;
-            cursor = ov1;
+            y_cur = ov1;
         }
+        if fhi <= yb {
+            cache.cursor = idx + 1;
+        }
+        idx += 1;
     }
-    if cursor < yb {
-        *acc.entry(rc).or_insert(0.0) += yb - cursor;
+    if y_cur < yb {
+        *acc.entry(rc).or_insert(0.0) += yb - y_cur;
     }
     Ok(())
 }
@@ -1079,32 +1133,25 @@ fn compute_poly_axis_ends(
     budget: &mut OrthoBudget,
 ) -> Result<Option<PolyEnds>, Raised> {
     let along_x = axis == Axis::X;
-    let centered = mesh.space.scale_shift.is_none();
-    let at_local = at.to_local_f64();
-    let (lo_local, hi_local) = if centered {
-        (
-            mesh.space.local_int_to_centered_f64(lo_int, !along_x),
-            mesh.space.local_int_to_centered_f64(hi_int, !along_x),
-        )
-    } else {
-        (lo_int as f64, hi_int as f64)
-    };
+    let at_centered = at.to_centered_f64(&mesh.space, along_x);
+    let lo_centered = mesh.space.local_int_to_centered_f64(lo_int, !along_x);
+    let hi_centered = mesh.space.local_int_to_centered_f64(hi_int, !along_x);
     let Some((dist_lo, dist_hi)) = (if along_x {
         features.h_bvh.chord_clearances_at_x_budgeted(
-            at_local,
-            lo_local,
-            hi_local,
+            at_centered,
+            lo_centered,
+            hi_centered,
             &mesh.space,
-            centered,
+            true,
             &mut |n| budget.take_steps(n),
         )?
     } else {
         features.v_bvh.chord_clearances_at_y_budgeted(
-            at_local,
-            lo_local,
-            hi_local,
+            at_centered,
+            lo_centered,
+            hi_centered,
             &mesh.space,
-            centered,
+            true,
             &mut |n| budget.take_steps(n),
         )?
     }) else {
@@ -1121,9 +1168,9 @@ fn compute_poly_axis_ends(
         face_geom,
         graph,
         axis,
-        at_local - d,
-        lo_local,
-        hi_local,
+        at_centered - d,
+        lo_centered,
+        hi_centered,
         &mut low_acc,
         &mut |n| budget.take_steps(n),
     )?;
@@ -1132,9 +1179,9 @@ fn compute_poly_axis_ends(
         face_geom,
         graph,
         axis,
-        at_local + d,
-        lo_local,
-        hi_local,
+        at_centered + d,
+        lo_centered,
+        hi_centered,
         &mut high_acc,
         &mut |n| budget.take_steps(n),
     )?;
@@ -1298,21 +1345,15 @@ fn collect_chord_cells(
     budget: &mut OrthoBudget,
 ) -> Result<Vec<usize>, Raised> {
     let along_x = axis == Axis::X;
-    let at_f = at.to_local_f64();
-    let centered = mesh.space.scale_shift.is_none();
-    let (lo_f, hi_f) = if centered {
-        (
-            mesh.space.local_int_to_centered_f64(lo_int, !along_x),
-            mesh.space.local_int_to_centered_f64(hi_int, !along_x),
-        )
-    } else {
-        (lo_int as f64, hi_int as f64)
-    };
-    let pad = (at_f.abs().max(lo_f.abs()).max(hi_f.abs()) * 1e-11).max(1e-9);
+    let at_c = at.to_centered_f64(&mesh.space, along_x);
+    let lo_c = mesh.space.local_int_to_centered_f64(lo_int, !along_x);
+    let hi_c = mesh.space.local_int_to_centered_f64(hi_int, !along_x);
+    let span = (mesh.space.width as f64).max(mesh.space.height as f64);
+    let pad = (span * 1e-11).max(1e-9);
     let query = if along_x {
-        [at_f - pad, lo_f - pad, at_f + pad, hi_f + pad]
+        [at_c - pad, lo_c - pad, at_c + pad, hi_c + pad]
     } else {
-        [lo_f - pad, at_f - pad, hi_f + pad, at_f + pad]
+        [lo_c - pad, at_c - pad, hi_c + pad, at_c + pad]
     };
     let mut cands = Vec::new();
     let visited = mesh.cell_bvh.collect_touching(&query, &mut cands);

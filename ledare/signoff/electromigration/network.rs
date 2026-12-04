@@ -2991,39 +2991,78 @@ impl<'a> Builder<'a> {
     /// recording `Face`-touched nodes for final-root section collapse and
     /// diagonal pruning.
     fn faces(&mut self) -> Result<(), Raised> {
+        if self.faces.is_empty() {
+            return Ok(());
+        }
         let limit = self.face_contact_limit;
         let mut visits_left = limit;
         let mut contacts_left = limit;
         let faces = self.faces.clone();
+        let mut layer_bvhs: HashMap<&str, footprint::RectBvh> = HashMap::new();
+        for face in &faces {
+            let layer: &str = &face.layer;
+            layer_bvhs.entry(layer).or_insert_with(|| {
+                let items: Vec<(Rect, usize)> = self
+                    .meshes
+                    .get(layer)
+                    .map(|meshes| {
+                        meshes
+                            .iter()
+                            .enumerate()
+                            .map(|(idx, (raw, _))| (raw.mesh.bound(), idx))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                footprint::RectBvh::build(items)
+            });
+        }
+        let mut near_indices: Vec<usize> = Vec::new();
         for face in &faces {
             let r = face.rect;
             let mut found = Vec::new();
-            let near = self.near(&face.layer, &r);
-            if near.len() > visits_left {
-                return Err(Raised::Memory(format!(
-                    "net {}, layer {} ({} faces, source attachment): too many spatial \
-                     visits (more than {limit} visits)",
-                    self.net,
-                    face.layer,
-                    faces.len(),
-                )));
+            near_indices.clear();
+            let layer: &str = &face.layer;
+            if let Some(bvh) = layer_bvhs.get(layer) {
+                bvh.for_each_overlapping_budgeted(
+                    &r,
+                    &mut visits_left,
+                    &mut near_indices,
+                    |_, _| false,
+                    |out, _, item, _, _| {
+                        out.push(item);
+                        Ok(true)
+                    },
+                )
+                .map_err(|()| {
+                    Raised::Memory(format!(
+                        "net {}, layer {} ({} faces, source attachment): too many spatial \
+                         visits (more than {limit} visits)",
+                        self.net,
+                        face.layer,
+                        faces.len(),
+                    ))
+                })?;
             }
-            visits_left -= near.len();
-            for (mesh, first) in near {
-                let cells = mesh
-                    .over_budgeted(&r, &mut visits_left, &mut contacts_left)
-                    .map_err(|()| {
-                        Raised::Memory(format!(
-                            "net {}, layer {} ({} faces, source attachment): too many \
-                             face-cell contacts (more than {limit} entries)",
-                            self.net,
-                            face.layer,
-                            faces.len(),
-                        ))
-                    })?;
-                for k in cells {
-                    let area = mesh.local_overlap_area(k, &r);
-                    found.push((first + k, area));
+            near_indices.sort_unstable();
+            if let Some(meshes) = self.meshes.get(layer) {
+                for &idx in &near_indices {
+                    let (raw, first) = &meshes[idx];
+                    let cells = raw
+                        .mesh
+                        .over_budgeted(&r, &mut visits_left, &mut contacts_left)
+                        .map_err(|()| {
+                            Raised::Memory(format!(
+                                "net {}, layer {} ({} faces, source attachment): too many \
+                                 face-cell contacts (more than {limit} entries)",
+                                self.net,
+                                face.layer,
+                                faces.len(),
+                            ))
+                        })?;
+                    for k in cells {
+                        let area = raw.mesh.local_overlap_area(k, &r);
+                        found.push((first + k, area));
+                    }
                 }
             }
             let record_face_nodes = self.layer_sections(&face.layer).has_sections();

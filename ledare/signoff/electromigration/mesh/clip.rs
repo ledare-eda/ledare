@@ -189,92 +189,82 @@ fn charge_subrect_work(work_left: &mut usize, cost: usize) -> Result<(), ClipLim
     }
 }
 
-fn merge_index_runs(
-    runs: &mut Vec<(usize, usize)>,
-    work_left: &mut usize,
-) -> Result<(), ClipLimit> {
-    if runs.len() <= 1 {
-        return Ok(());
+/// Incremental exact-count tracker of occupied `(ix, iy)` grid cells across a
+/// leaf's clipping grid. Stores disjoint merged half-open runs along the longer
+/// grid axis so `D_4`-rotated grids allocate and charge identically, and
+/// enforces `max_subrects` immediately as occupied cells accumulate so a comb
+/// cannot accumulate quadratic runs before failing the cell cap.
+struct OccupiedSlices {
+    transpose: bool,
+    slices: BTreeMap<usize, BTreeMap<usize, usize>>,
+    total: usize,
+}
+
+impl OccupiedSlices {
+    fn new(nx: usize, ny: usize) -> Self {
+        Self {
+            transpose: nx < ny,
+            slices: BTreeMap::new(),
+            total: 0,
+        }
     }
-    charge_subrect_work(
-        work_left,
-        sort_step_cost(runs.len()).saturating_add(runs.len()),
-    )?;
-    runs.sort_unstable();
-    let mut write = 0usize;
-    for i in 0..runs.len() {
-        let (lo, hi) = runs[i];
-        if write > 0 && runs[write - 1].1 >= lo {
-            runs[write - 1].1 = runs[write - 1].1.max(hi);
+
+    #[allow(clippy::too_many_arguments)]
+    fn insert_rect(
+        &mut self,
+        ix0: usize,
+        ix1: usize,
+        iy0: usize,
+        iy1: usize,
+        max_subrects: Option<usize>,
+        work_left: &mut usize,
+    ) -> Result<(), ClipLimit> {
+        let strip_cells = (ix1 - ix0).saturating_mul(iy1 - iy0);
+        if let Some(cap) = max_subrects
+            && strip_cells > cap
+        {
+            return Err(ClipLimit::Cells(strip_cells));
+        }
+        // Charging the `D_4`-invariant strip cell area bounds the primary loop
+        // (`p1 - p0 <= strip_cells`) while keeping work identical under 90°
+        // rotation and X/Y reflection.
+        charge_subrect_work(work_left, strip_cells.max(1))?;
+        let (p0, p1, s0, s1) = if self.transpose {
+            (ix0, ix1, iy0, iy1)
         } else {
-            runs[write] = (lo, hi);
-            write += 1;
-        }
-    }
-    runs.truncate(write);
-    Ok(())
-}
-
-fn push_row_run_checked(
-    row: &mut Vec<(usize, usize)>,
-    ix0: usize,
-    ix1: usize,
-    nx: usize,
-    cap: Option<usize>,
-    work_left: &mut usize,
-) -> Result<(), ClipLimit> {
-    charge_subrect_work(work_left, 1)?;
-    if row.last() == Some(&(ix0, ix1)) {
-        return Ok(());
-    }
-    row.push((ix0, ix1));
-    if row.len() >= nx.saturating_mul(2).max(16) {
-        merge_index_runs(row, work_left)?;
-        if let Some(limit) = cap {
-            let count: usize = row.iter().map(|&(a, b)| b - a).sum();
-            if count > limit {
-                return Err(ClipLimit::Cells(count));
-            }
-        }
-    }
-    Ok(())
-}
-
-type OccupiedRowRuns = Vec<(usize, Vec<(usize, usize)>)>;
-
-fn finalize_merged_rows(
-    use_sparse: bool,
-    sparse_rows: BTreeMap<usize, Vec<(usize, usize)>>,
-    dense_rows: Vec<Vec<(usize, usize)>>,
-    max_subrects: Option<usize>,
-    work_left: &mut usize,
-) -> Result<(OccupiedRowRuns, usize), ClipLimit> {
-    let rows_iter: OccupiedRowRuns = if use_sparse {
-        sparse_rows.into_iter().collect()
-    } else {
-        dense_rows
-            .into_iter()
-            .enumerate()
-            .filter(|(_, r)| !r.is_empty())
-            .collect()
-    };
-    let mut total = 0usize;
-    let mut merged_rows = Vec::with_capacity(rows_iter.len());
-    for (iy, mut row) in rows_iter {
-        merge_index_runs(&mut row, work_left)?;
-        charge_subrect_work(work_left, row.len().max(1))?;
-        for &(a, b) in &row {
-            total = total.saturating_add(b - a);
-            if let Some(cap) = max_subrects
-                && total > cap
+            (iy0, iy1, ix0, ix1)
+        };
+        let mut absorbed_keys = Vec::new();
+        for p in p0..p1 {
+            let runs = self.slices.entry(p).or_default();
+            let mut lo = s0;
+            let mut hi = s1;
+            if let Some((&prev_a, &prev_b)) = runs.range(..=s0).next_back()
+                && prev_b >= s0
             {
-                return Err(ClipLimit::Cells(total));
+                lo = prev_a;
+            }
+            absorbed_keys.clear();
+            let mut removed_cells = 0usize;
+            for (&a, &b) in runs.range(lo..=s1) {
+                absorbed_keys.push(a);
+                removed_cells = removed_cells.saturating_add(b - a);
+                hi = hi.max(b);
+            }
+            for &k in &absorbed_keys {
+                runs.remove(&k);
+            }
+            runs.insert(lo, hi);
+            let added = (hi - lo).saturating_sub(removed_cells);
+            self.total = self.total.saturating_add(added);
+            if let Some(cap) = max_subrects
+                && self.total > cap
+            {
+                return Err(ClipLimit::Cells(self.total));
             }
         }
-        merged_rows.push((iy, row));
+        Ok(())
     }
-    charge_subrect_work(work_left, total)?;
-    Ok((merged_rows, total))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -282,24 +272,17 @@ fn occupied_subrects_from_strips_exact(
     xs: &[i128],
     ys: &[i128],
     sh: u32,
+    strip_bvh: &super::strip_bvh::StripBvh,
     strips: &[usize],
-    features: &PieceFeatures,
     max_subrects: Option<usize>,
     work_left: &mut usize,
 ) -> Result<Vec<[i128; 4]>, ClipLimit> {
     let nx = xs.len() - 1;
     let ny = ys.len() - 1;
-    let mut sparse_rows: BTreeMap<usize, Vec<(usize, usize)>> = BTreeMap::new();
-    let use_sparse = max_subrects.is_some_and(|cap| ny > cap);
-    let mut dense_rows: Vec<Vec<(usize, usize)>> = if use_sparse {
-        Vec::new()
-    } else {
-        charge_subrect_work(work_left, ny)?;
-        vec![Vec::new(); ny]
-    };
+    let mut occ = OccupiedSlices::new(nx, ny);
     for &si in strips {
         charge_subrect_work(work_left, 1)?;
-        let s = features.h_bvh.strip(si);
+        let s = strip_bvh.strip(si);
         let ix0 = xs.partition_point(|&x| x <= (s.x0 << sh)).saturating_sub(1);
         let ix1 = xs.partition_point(|&x| x < (s.x1 << sh)).min(nx);
         if ix0 >= ix1 {
@@ -310,35 +293,30 @@ fn occupied_subrects_from_strips_exact(
         if iy0 >= iy1 {
             continue;
         }
-        if let Some(cap) = max_subrects {
-            let strip_cells = (ix1 - ix0).saturating_mul(iy1 - iy0);
-            if strip_cells > cap {
-                return Err(ClipLimit::Cells(strip_cells));
-            }
-        }
-        if use_sparse {
-            let cap = max_subrects.expect("sparse only when capped");
-            for iy in iy0..iy1 {
-                if !sparse_rows.contains_key(&iy) && sparse_rows.len() >= cap {
-                    return Err(ClipLimit::Cells(sparse_rows.len() + 1));
-                }
-                let row = sparse_rows.entry(iy).or_default();
-                push_row_run_checked(row, ix0, ix1, nx, max_subrects, work_left)?;
-            }
-        } else {
-            for row in dense_rows.iter_mut().take(iy1).skip(iy0) {
-                push_row_run_checked(row, ix0, ix1, nx, max_subrects, work_left)?;
-            }
-        }
+        occ.insert_rect(ix0, ix1, iy0, iy1, max_subrects, work_left)?;
     }
-    let (merged_rows, total) =
-        finalize_merged_rows(use_sparse, sparse_rows, dense_rows, max_subrects, work_left)?;
-    let mut out = Vec::with_capacity(total);
-    for (iy, row) in merged_rows {
-        let (y0, y1) = (ys[iy], ys[iy + 1]);
-        for (a, b) in row {
-            for ix in a..b {
-                out.push([xs[ix], y0, xs[ix + 1], y1]);
+    charge_subrect_work(
+        work_left,
+        occ.total.saturating_add(sort_step_cost(occ.total)),
+    )?;
+    let mut out = Vec::with_capacity(occ.total);
+    if occ.transpose {
+        for (ix, runs) in occ.slices {
+            let (x0, x1) = (xs[ix], xs[ix + 1]);
+            for (a, b) in runs {
+                for iy in a..b {
+                    out.push([x0, ys[iy], x1, ys[iy + 1]]);
+                }
+            }
+        }
+        out.sort_unstable_by_key(|r| (r[1], r[0]));
+    } else {
+        for (iy, runs) in occ.slices {
+            let (y0, y1) = (ys[iy], ys[iy + 1]);
+            for (a, b) in runs {
+                for ix in a..b {
+                    out.push([xs[ix], y0, xs[ix + 1], y1]);
+                }
             }
         }
     }
@@ -350,24 +328,17 @@ fn occupied_subrects_from_strips_f64(
     xs: &[f64],
     ys: &[f64],
     space: &CoordSpace,
+    strip_bvh: &super::strip_bvh::StripBvh,
     strips: &[usize],
-    features: &PieceFeatures,
     max_subrects: Option<usize>,
     work_left: &mut usize,
 ) -> Result<Vec<[f64; 4]>, ClipLimit> {
     let nx = xs.len() - 1;
     let ny = ys.len() - 1;
-    let mut sparse_rows: BTreeMap<usize, Vec<(usize, usize)>> = BTreeMap::new();
-    let use_sparse = max_subrects.is_some_and(|cap| ny > cap);
-    let mut dense_rows: Vec<Vec<(usize, usize)>> = if use_sparse {
-        Vec::new()
-    } else {
-        charge_subrect_work(work_left, ny)?;
-        vec![Vec::new(); ny]
-    };
+    let mut occ = OccupiedSlices::new(nx, ny);
     for &si in strips {
         charge_subrect_work(work_left, 1)?;
-        let b = features.h_bvh.strip(si).to_centered_f64(space);
+        let b = strip_bvh.strip(si).to_centered_f64(space);
         let ix0 = xs.partition_point(|&x| x <= b[0]).saturating_sub(1);
         let ix1 = xs.partition_point(|&x| x < b[2]).min(nx);
         if ix0 >= ix1 {
@@ -378,35 +349,30 @@ fn occupied_subrects_from_strips_f64(
         if iy0 >= iy1 {
             continue;
         }
-        if let Some(cap) = max_subrects {
-            let strip_cells = (ix1 - ix0).saturating_mul(iy1 - iy0);
-            if strip_cells > cap {
-                return Err(ClipLimit::Cells(strip_cells));
-            }
-        }
-        if use_sparse {
-            let cap = max_subrects.expect("sparse only when capped");
-            for iy in iy0..iy1 {
-                if !sparse_rows.contains_key(&iy) && sparse_rows.len() >= cap {
-                    return Err(ClipLimit::Cells(sparse_rows.len() + 1));
-                }
-                let row = sparse_rows.entry(iy).or_default();
-                push_row_run_checked(row, ix0, ix1, nx, max_subrects, work_left)?;
-            }
-        } else {
-            for row in dense_rows.iter_mut().take(iy1).skip(iy0) {
-                push_row_run_checked(row, ix0, ix1, nx, max_subrects, work_left)?;
-            }
-        }
+        occ.insert_rect(ix0, ix1, iy0, iy1, max_subrects, work_left)?;
     }
-    let (merged_rows, total) =
-        finalize_merged_rows(use_sparse, sparse_rows, dense_rows, max_subrects, work_left)?;
-    let mut out = Vec::with_capacity(total);
-    for (iy, row) in merged_rows {
-        let (y0, y1) = (ys[iy], ys[iy + 1]);
-        for (a, b) in row {
-            for ix in a..b {
-                out.push([xs[ix], y0, xs[ix + 1], y1]);
+    charge_subrect_work(
+        work_left,
+        occ.total.saturating_add(sort_step_cost(occ.total)),
+    )?;
+    let mut out = Vec::with_capacity(occ.total);
+    if occ.transpose {
+        for (ix, runs) in occ.slices {
+            let (x0, x1) = (xs[ix], xs[ix + 1]);
+            for (a, b) in runs {
+                for iy in a..b {
+                    out.push([x0, ys[iy], x1, ys[iy + 1]]);
+                }
+            }
+        }
+        out.sort_unstable_by(|a, b| a[1].total_cmp(&b[1]).then_with(|| a[0].total_cmp(&b[0])));
+    } else {
+        for (iy, runs) in occ.slices {
+            let (y0, y1) = (ys[iy], ys[iy + 1]);
+            for (a, b) in runs {
+                for ix in a..b {
+                    out.push([xs[ix], y0, xs[ix + 1], y1]);
+                }
             }
         }
     }
@@ -426,8 +392,13 @@ fn clip_leaf_exact_subrects(
         return Ok(vec![q]);
     }
     let [qx0, qy0, qx1, qy1] = q;
+    let strip_bvh = if features.v_bvh.len() < features.h_bvh.len() {
+        &features.v_bvh
+    } else {
+        &features.h_bvh
+    };
     let mut strips = Vec::new();
-    if !features.h_bvh.collect_overlapping_scaled_budgeted(
+    if !strip_bvh.collect_overlapping_scaled_budgeted(
         qx0,
         qy0,
         qx1,
@@ -438,7 +409,7 @@ fn clip_leaf_exact_subrects(
     ) {
         return Err(ClipLimit::Work);
     }
-    occupied_subrects_from_strips_exact(&xs, &ys, sh, &strips, features, max_subrects, work_left)
+    occupied_subrects_from_strips_exact(&xs, &ys, sh, strip_bvh, &strips, max_subrects, work_left)
 }
 
 fn clip_leaf_f64_subrects(
@@ -453,14 +424,16 @@ fn clip_leaf_f64_subrects(
     if xs.len() == 2 && ys.len() == 2 {
         return Ok(vec![q]);
     }
+    let strip_bvh = if features.v_bvh.len() < features.h_bvh.len() {
+        &features.v_bvh
+    } else {
+        &features.h_bvh
+    };
     let mut strips = Vec::new();
-    if !features
-        .h_bvh
-        .collect_overlapping_centered_f64_budgeted(&q, space, &mut strips, work_left)
-    {
+    if !strip_bvh.collect_overlapping_centered_f64_budgeted(&q, space, &mut strips, work_left) {
         return Err(ClipLimit::Work);
     }
-    occupied_subrects_from_strips_f64(&xs, &ys, space, &strips, features, max_subrects, work_left)
+    occupied_subrects_from_strips_f64(&xs, &ys, space, strip_bvh, &strips, max_subrects, work_left)
 }
 
 /// Initial canonical `∂U`/`∂B_k`/`∂F_k` decomposition of the whole piece
@@ -1246,17 +1219,20 @@ fn emit_inter_subrect_faces_axis(
         };
         left_runs.sort_unstable_by_key(|a| a.lo);
         right_runs.sort_unstable_by_key(|a| a.lo);
-        let (mut li, mut ri) = (0usize, 0usize);
+        let (mut li, mut ca) = (0usize, 0u32);
+        let (mut ri, mut cb) = (0usize, 0u32);
         let bucket = line_faces.entry(at).or_default();
         while li < left_runs.len() && ri < right_runs.len() {
             let lr = left_runs[li];
             let rr = right_runs[ri];
             if lr.hi <= rr.lo {
                 li += 1;
+                ca = 0;
                 continue;
             }
             if rr.hi <= lr.lo {
                 ri += 1;
+                cb = 0;
                 continue;
             }
             let sr_a = &kept[lr.sr_idx];
@@ -1269,7 +1245,6 @@ fn emit_inter_subrect_faces_axis(
                 Axis::X => (sr_a.q, sr_b.q),
                 Axis::Y => (sr_a.p, sr_b.p),
             };
-            let (mut ca, mut cb) = (0u32, 0u32);
             while ca < na && cb < nb {
                 let (a_lo, a_hi, b_lo, b_hi) = match axis {
                     Axis::X => (
@@ -1321,11 +1296,15 @@ fn emit_inter_subrect_faces_axis(
             }
             if lr.hi < rr.hi {
                 li += 1;
+                ca = 0;
             } else if rr.hi < lr.hi {
                 ri += 1;
+                cb = 0;
             } else {
                 li += 1;
+                ca = 0;
                 ri += 1;
+                cb = 0;
             }
         }
     }
