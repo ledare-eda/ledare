@@ -35,11 +35,11 @@ message CdacParameters {
   // another number of bits only where `track_pitch` is the lowering's own.
   // Set together with `track_pitch`.
   ledare.Length channel_base = 5;
-  // A track's pitch in a channel: its width and the space to the next
-  // track's via's end pad, which the lowering keeps the room of, on gf180mcuD
-  // 1060 nm against the metal's 950 nm of width and space; on sky130A,
-  // which asks for no end pad, the metal's width and space. Set together with
-  // `channel_base`.
+  // A track's pitch in a channel: the room that the lowering keeps for the
+  // track's landing via's pad on the tracks' metal, from the via's centre,
+  // the space to the next track and half that track's width, which is more
+  // than the metal's width and space: 1060 nm on gf180mcuD against 950 nm,
+  // and 615 nm on sky130A against 600 nm. Set together with `channel_base`.
   ledare.Length track_pitch = 7;
   // The width of vss's column, the outermost, on m2; unset for a via's pad
   // across it. Wider, it holds the cell at least as wide as the SAR ADC's

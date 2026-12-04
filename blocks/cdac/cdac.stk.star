@@ -135,13 +135,10 @@ def _channel_height(grid):
     It is the parameters' `channel_base`, and their `track_pitch` for each
     track of the row with the most bottom plates' nets, so that it follows
     from `bits`. The pitch is a parameter because it is more than the
-    tracks' metal's least width and space where a track's landing via keeps
-    the room of its end pad, as on gf180mcuD, a figure that `rules()` doesn't
-    give.
+    tracks' metal's least width and space: the lowering keeps the room of a
+    track's landing via's pad, which `rules()` doesn't give.
     """
     r = rules()
-    if p().track_pitch == None:
-        fail("channel_base is set, so track_pitch must be too")
     tracks = max([len({name: None for name in row if name}) for row in grid])
     return r.snap_up(p().channel_base + tracks * p().track_pitch)
 
@@ -301,6 +298,8 @@ def layout():
               "units' parasitics and matching",
         *names
     )
+    if (p().channel_base == None) != (p().track_pitch == None):
+        fail("the parameters' channel_base and track_pitch are set together, or neither is")
     gaps = []
     if p().channel_base != None:
         channel = _channel_height(grid)
