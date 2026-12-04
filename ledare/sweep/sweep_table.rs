@@ -355,15 +355,16 @@ fn decoded<M: Message + Default>(bytes: &[u8], path: &Path) -> Result<M, Stop> {
 }
 
 /// The block's own figures for its devices' transients, by device class,
-/// from its extraction's file of them (`TransientFigures`), as the tests'
-/// program reads them (`BlockTransientFigures`), each class once, at its
-/// last figure, in the order that first names it; none without a file.
-pub fn figures_of(path: Option<&Path>) -> Result<BlockTransientFigures, Stop> {
+/// from its extraction's file of them (`TransientFigures`), of the bytes
+/// that the reader read of it once, as the tests' program reads them
+/// (`BlockTransientFigures`), each class once, at its last figure, in the
+/// order that first names it; none without a file.
+pub fn figures_of(file: Option<&record::Loaded>) -> Result<BlockTransientFigures, Stop> {
     let mut figures = BlockTransientFigures::default();
-    let Some(path) = path else {
+    let Some(file) = file else {
         return Ok(figures);
     };
-    let found: TransientFigures = decoded(&read(path)?, path)?;
+    let found: TransientFigures = decoded(&file.bytes, &file.path)?;
     for figure in &found.figures {
         let held = BlockTransientFigure {
             device_class: figure.device_class.clone(),
@@ -404,9 +405,12 @@ fn split3(found: &str) -> Result<(String, String, String), Stop> {
 /// The program, on its parsed arguments: its table and its record written
 /// where they are asked for, and the table printed of an event file.
 pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
-    let mut figures_path = match (&args.transient_figures_file, &args.transient_figures) {
-        (Some(file), _) if !file.is_empty() => Some(PathBuf::from(file)),
-        (_, Some(runfile)) if !runfile.is_empty() => Some(located(runfile)?),
+    // Each file that the arguments name read once, here, and parsed and
+    // merged of those bytes (`record::Loaded`), as the reader of a build's
+    // events does of the files that it held to the build's digests.
+    let mut figures = match (&args.transient_figures_file, &args.transient_figures) {
+        (Some(file), _) if !file.is_empty() => Some(record::Loaded::read(PathBuf::from(file))?),
+        (_, Some(runfile)) if !runfile.is_empty() => Some(record::Loaded::read(located(runfile)?)?),
         _ => None,
     };
     let pool_checks = args
@@ -417,12 +421,12 @@ pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
     let mut reports = Vec::new();
     for found in &args.reports {
         let (variant, check, path) = split3(found)?;
-        reports.push((variant, check, PathBuf::from(path)));
+        reports.push((variant, check, record::Loaded::read(PathBuf::from(path))?));
     }
     let mut entries = Vec::new();
     for found in &args.entries {
         let (variant, check, path) = split3(found)?;
-        entries.push((variant, check, PathBuf::from(path)));
+        entries.push((variant, check, record::Loaded::read(PathBuf::from(path))?));
     }
     let mut variants = args.variants.clone();
     let mut failures = BTreeMap::new();
@@ -430,12 +434,11 @@ pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
     let mut diagnostics = BTreeMap::new();
     let mut sweep = None;
     let mut errors = BTreeMap::new();
-    let mut digests = BTreeMap::new();
-    let mut estimate_paths: Vec<PathBuf> = args
+    let mut estimate_files = args
         .sweep_estimates_files
         .iter()
-        .map(PathBuf::from)
-        .collect();
+        .map(|path| record::Loaded::read(PathBuf::from(path)))
+        .collect::<Result<Vec<_>, _>>()?;
     let mut estimates_error = String::new();
     let mut pdk_error = String::new();
     let events = args.events.as_deref().filter(|events| !events.is_empty());
@@ -465,7 +468,6 @@ pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
         diagnostics = found.diagnostics;
         sweep = Some((manifest.sweep.clone(), manifest.pdk.clone()));
         errors = found.errors;
-        digests = found.digests;
         // The sweep's own estimates' and its PDK's entries' failures, apart
         // from the variants' reports', so that every other check renders.
         estimates_error = failures
@@ -491,16 +493,16 @@ pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
     // key's report and failure fill the field of the record that its run's
     // report fills.
     let mut variant_reports = Vec::new();
-    for (variant, check, path) in reports {
+    for (variant, check, file) in reports {
         let place = (variant.as_str(), check.as_str());
         if place == ESTIMATES {
-            estimate_paths.push(path);
+            estimate_files.push(file);
         } else if place == PDK {
-            if figures_path.is_none() {
-                figures_path = Some(path);
+            if figures.is_none() {
+                figures = Some(file);
             }
         } else {
-            variant_reports.push((variant, check, path));
+            variant_reports.push((variant, check, file));
         }
     }
     let mut keyed = record::Keyed::read(&entries)?;
@@ -514,8 +516,8 @@ pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
         .map(|found| split3(found))
         .collect::<Result<Vec<_>, _>>()?;
     let mut estimates = Vec::new();
-    for path in &estimate_paths {
-        estimates.push(decoded::<TakenEstimates>(&read(path)?, path)?);
+    for file in &estimate_files {
+        estimates.push(decoded::<TakenEstimates>(&file.bytes, &file.path)?);
     }
     // The block's own label, which the PDK's entry states, else the one
     // that the sweep names it by.
@@ -534,7 +536,6 @@ pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
         &errors,
         &children,
         &estimates,
-        &digests,
     )?;
     record::name_failures(&mut report, &placed.named);
     record::name_diagnostics(&mut report, &diagnostics);
@@ -548,7 +549,7 @@ pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
     let counting = Counting {
         reading: own_runfile(READING).unwrap_or_else(|| PathBuf::from(READING)),
         answers: own_runfile(ANSWERS).unwrap_or_else(|| PathBuf::from(ANSWERS)),
-        figures: figures_of(figures_path.as_deref())?.encode_to_vec(),
+        figures: figures_of(figures.as_ref())?.encode_to_vec(),
     };
     let mut lines = vec![render::table(
         &report,

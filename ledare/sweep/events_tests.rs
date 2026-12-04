@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 use sweep_rust_proto::ledare::{SweepEntry, SweepManifest, SweepOwnTarget};
 
 use crate::events::{Read, canonical, read};
+use crate::record::Loaded;
 use crate::sweep_table_tests::Directory;
 
 const PACKAGE: &str = "//p";
@@ -193,8 +194,14 @@ fn failures(pairs: &[((&str, &str), &str)]) -> BTreeMap<(String, String), String
         .collect()
 }
 
-fn report(variant: &str, check: &str, path: &Path) -> (String, String, PathBuf) {
-    (variant.to_owned(), check.to_owned(), path.to_path_buf())
+/// The file at `path` of `check`'s entry of `variant`, as the reader reads
+/// it once (`Loaded`).
+fn report(variant: &str, check: &str, path: &Path) -> (String, String, Loaded) {
+    (
+        variant.to_owned(),
+        check.to_owned(),
+        Loaded::read(path.to_path_buf()).expect("the file reads"),
+    )
 }
 
 #[test]
@@ -747,9 +754,14 @@ fn a_parameters_file_is_the_builds() {
         found.reports,
         vec![report("b", "parameters", &b), report("c", "parameters", &c)]
     );
+    // The record's digest of each is of the bytes that the reader read of it.
     assert_eq!(
-        found.digests,
-        BTreeMap::from([(b.clone(), digest_b), (c.clone(), digest_c)])
+        found
+            .reports
+            .iter()
+            .map(|(_, _, file)| crate::record::sha256_hex(&file.bytes))
+            .collect::<Vec<_>>(),
+        vec![digest_b, digest_c]
     );
     assert_eq!(
         found.failures,
@@ -802,7 +814,6 @@ fn a_parameters_file_of_another_digest_function() {
     let path = directory.write("events.json", lines.as_bytes());
     let found = read(&path, &manifest_with_parameters()).expect("the event file reads");
     assert_eq!(found.reports, Vec::new());
-    assert_eq!(found.digests, BTreeMap::new());
     let unverified = |variant: &str, path: &Path| {
         format!(
             "//p:s_{variant}_parameters_entry built, but the reader can't read it: its file \
@@ -898,6 +909,82 @@ fn a_sign_off_report_of_another_digest_function() {
             .contains("isn't the one that the build wrote: its sha512"),
         "{:?}",
         found.failures
+    );
+}
+
+/// What the reader says of `variant`'s DRC entry whose events name no own
+/// file of it, its file of its runs.
+fn names_none(variant: &str) -> String {
+    format!("the event file names no file s_{variant}_drc_entry.txtpb of it")
+}
+
+/// Events of an entry of the sign-off that name its report but not its own
+/// file, its file of its runs, of a SHA-256 build: each file that they name
+/// is held to what they record of it, whatever else they name of the entry,
+/// so that `a`'s DRC report, replaced at its path by another of the same
+/// size, is its entry's failure, never a report; and the file that they
+/// leave out is the entry's diagnostic.
+#[test]
+fn a_replaced_report_without_its_entrys_file_is_refused() {
+    let directory = Directory::new();
+    let replaced = directory.write("s_a_gf180mcuD_drc_report.binpb", b"later");
+    let built_digest = crate::record::sha256_hex(b"built");
+    let found = reading(
+        &directory,
+        &[
+            named_with("0", &[(&replaced, Some(&built_digest), Some("5"))]),
+            built("//p:s_a_drc_entry", "0"),
+        ],
+    );
+    assert_eq!(found.reports, Vec::new());
+    assert!(
+        found.failures[&("a".to_owned(), "drc".to_owned())].contains(&format!(
+            "isn't the one that the build wrote: its sha256 {}, not the build's digest \
+             {built_digest}",
+            crate::record::sha256_hex(b"later")
+        )),
+        "{:?}",
+        found.failures
+    );
+    assert!(
+        found.diagnostics[&("a".to_owned(), "drc".to_owned())].contains(&names_none("a")),
+        "{:?}",
+        found.diagnostics
+    );
+}
+
+/// The same of a BLAKE3 build, whose digests the reader can't verify: `b`'s
+/// DRC report, intact, is its entry's failure, never a report taken by its
+/// length alone, and the file that the events leave out its diagnostic.
+#[test]
+fn a_blake3_report_without_its_entrys_file_is_refused() {
+    let directory = Directory::new();
+    let intact = directory.write("s_b_gf180mcuD_drc_report.binpb", b"built");
+    let blake3 = "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262";
+    let found = reading(
+        &directory,
+        &[
+            json!({
+                "id": {"optionsParsed": {}},
+                "optionsParsed": {"startupOptions": ["--digest_function=blake3"]},
+            }),
+            named_with("0", &[(&intact, Some(blake3), Some("5"))]),
+            built("//p:s_b_drc_entry", "0"),
+        ],
+    );
+    assert_eq!(found.reports, Vec::new());
+    assert!(
+        found.failures[&("b".to_owned(), "drc".to_owned())].contains(
+            "can't be verified: the build's digest function, blake3, is none that the reader \
+             computes"
+        ),
+        "{:?}",
+        found.failures
+    );
+    assert!(
+        found.diagnostics[&("b".to_owned(), "drc".to_owned())].contains(&names_none("b")),
+        "{:?}",
+        found.diagnostics
     );
 }
 
