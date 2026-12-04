@@ -65,6 +65,113 @@ pdk_validation_wired_test = analysistest.make(
     },
 )
 
+def _pdk_estimate_files_validated_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    info = target[PdkInfo]
+    validations = {f.path: True for f in target[OutputGroupInfo]._validation.to_list()}
+    actions = [
+        a
+        for a in target.actions
+        if any([out.path in validations for out in a.outputs.to_list()])
+    ]
+    asserts.true(
+        env,
+        len(actions) > 0,
+        "%s should have at least one _validation action" % target.label,
+    )
+    validated_inputs = {
+        f.path: True
+        for a in actions
+        for f in a.inputs.to_list()
+    }
+    asserts.true(
+        env,
+        len(info.estimates) > 0,
+        "%s should declare at least one estimate" % target.label,
+    )
+    for est in info.estimates:
+        asserts.true(
+            env,
+            est.file.path in validated_inputs,
+            "%s _validation actions must depend on estimate file %s" % (target.label, est.file.path),
+        )
+        if est.coefficients != None:
+            asserts.true(
+                env,
+                est.coefficients.path in validated_inputs,
+                "%s _validation actions must depend on stress coefficients %s" % (
+                    target.label,
+                    est.coefficients.path,
+                ),
+            )
+    return analysistest.end(env)
+
+pdk_estimate_files_validated_test = analysistest.make(_pdk_estimate_files_validated_impl)
+
+_DutActionsInfo = provider(
+    doc = "Collects `LedareBlockUnderTest` actions along a spec pool's `previous` round chain.",
+    fields = ["actions"],
+)
+
+def _collect_dut_actions_aspect_impl(target, ctx):
+    found = [a for a in target.actions if a.mnemonic == "LedareBlockUnderTest"]
+    prev = getattr(ctx.rule.attr, "previous", None)
+    if prev != None and _DutActionsInfo in prev:
+        found = prev[_DutActionsInfo].actions + found
+    return [_DutActionsInfo(actions = found)]
+
+_collect_dut_actions_aspect = aspect(
+    implementation = _collect_dut_actions_aspect_impl,
+    attr_aspects = ["previous"],
+)
+
+def _dut_action_excludes_pdk_list_impl(ctx):
+    env = analysistest.begin(ctx)
+    pdk_info = ctx.attr.pdk[PdkInfo]
+    actions = ctx.attr.pool[_DutActionsInfo].actions
+    asserts.equals(
+        env,
+        1,
+        len(actions),
+        "%s should declare one LedareBlockUnderTest action" % ctx.attr.pool.label,
+    )
+    action = actions[0]
+    inputs = {f.path: True for f in action.inputs.to_list()}
+    asserts.false(
+        env,
+        pdk_info.list.path in inputs,
+        "LedareBlockUnderTest must not depend on PdkInfo.list (%s)" % pdk_info.list.path,
+    )
+    for arg in action.argv:
+        asserts.false(
+            env,
+            arg.startswith("--pdk-list="),
+            "LedareBlockUnderTest must not take --pdk-list: %s" % arg,
+        )
+    for expected in ctx.attr.expected_args:
+        asserts.true(
+            env,
+            expected in action.argv,
+            "LedareBlockUnderTest argv %s should contain %s" % (action.argv, expected),
+        )
+    return analysistest.end(env)
+
+dut_action_excludes_pdk_list_test = analysistest.make(
+    _dut_action_excludes_pdk_list_impl,
+    attrs = {
+        "expected_args": attr.string_list(),
+        "pdk": attr.label(
+            mandatory = True,
+            providers = [PdkInfo],
+        ),
+        "pool": attr.label(
+            aspects = [_collect_dut_actions_aspect],
+            mandatory = True,
+        ),
+    },
+)
+
 def _pdk_default_runfiles_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)

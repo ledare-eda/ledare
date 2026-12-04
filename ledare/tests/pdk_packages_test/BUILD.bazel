@@ -31,8 +31,10 @@ load(
     ":pdk_packages_test.bzl",
     "block_with_pdk",
     "checks_metadata_file",
+    "dut_action_excludes_pdk_list_test",
     "layout_tool_action_test",
     "pdk_default_runfiles_test",
+    "pdk_estimate_files_validated_test",
     "pdk_layout_tools_agreement_test",
     "pdk_list_provider_test",
     "pdk_render_runfiles_test",
@@ -3526,6 +3528,77 @@ fails_to_build_test(
     name = "estimate_undeclared_reader_refused_test",
     message = "neither \"matching\" nor an implemented check in `checks`",
     target_under_test = ":estimate_undeclared_reader_pdk",
+)
+
+ledare_estimate(
+    name = "estimate_unknown_answers",
+    answers = "mos_capaciter_area",
+    estimate_name = "estimated_unknown_answers",
+    file = "//pdks/sky130A:sky130A_estimated_mos_capacitor_area_read.binpb",
+    fills = "signoff",
+    readers = ["mos_capacitor_area"],
+    tags = ["manual"],
+    unit = "um^2",
+)
+
+fails_to_build_test(
+    name = "estimate_unknown_answers_refused_test",
+    message = "has unknown `answers` \"mos_capaciter_area\"",
+    target_under_test = ":estimate_unknown_answers",
+)
+
+ledare_estimate(
+    name = "estimate_custom_reader_without_answers",
+    estimate_name = "estimated_custom_reader_without_answers",
+    file = "//pdks/sky130A:sky130A_estimated_well_bias_read.binpb",
+    fills = "signoff",
+    readers = ["custom_check"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "estimate_custom_reader_without_answers_refused_test",
+    message = "has unknown `answers` \"custom_check\"",
+    target_under_test = ":estimate_custom_reader_without_answers",
+)
+
+pdk_estimate_files_validated_test(
+    name = "gf180mcuD_estimate_files_validated_test",
+    target_under_test = "//pdks/gf180mcuD",
+)
+
+pdk_estimate_files_validated_test(
+    name = "sky130A_estimate_files_validated_test",
+    target_under_test = "//pdks/sky130A",
+)
+
+dut_action_excludes_pdk_list_test(
+    name = "dut_action_excludes_pdk_list_test",
+    expected_args = [
+        "--mismatch-estimate=estimated_resistor_mismatch",
+        "--stress-estimate=estimated_diffusion_stress",
+    ],
+    pdk = "//pdks/gf180mcuD",
+    pool = ":child_gf180mcuD_simulations",
+    target_under_test = ":child_gf180mcuD_simulations",
+)
+
+ledare_estimate(
+    name = "absent_file_estimate",
+    estimate_name = "estimated_absent_file",
+    file = ":absent_estimate_file.binpb",
+    fills = "signoff",
+    readers = ["well_bias"],
+    tags = ["manual"],
+)
+
+ledare_pdk(
+    name = "absent_file_estimate_pdk",
+    checks = ["//pdks/sky130A:well_bias"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = [":absent_file_estimate"],
+    pdk_name = "sky130A",
+    tags = ["manual"],
 )
 
 license_check(name = "license_query")

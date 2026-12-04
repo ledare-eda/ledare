@@ -1136,8 +1136,10 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
     # which every block has, empty where it takes none.
     taken = [info.estimates[pdk][kind] for kind in ("mismatch", "stress")]
     pdk_info = info.pdks[pdk]
+    mismatch_names = sorted([e.name for e in pdk_info.estimates if e.fills == "mismatch"])
+    stress_names = sorted([e.name for e in pdk_info.estimates if e.fills == "stress"])
     pdk_inputs = (
-        [pdk_info.manifest, pdk_info.descriptor, pdk_info.list] +
+        [pdk_info.manifest, pdk_info.descriptor] +
         [
             e.file
             for e in sorted(pdk_info.estimates, key = lambda e: e.name)
@@ -1155,12 +1157,17 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
         args = [
             "--generator=" + info.generator.path,
             "--pdk-manifest=" + pdk_info.manifest.path,
-            "--pdk-list=" + pdk_info.list.path,
             "--block=" + info.block,
             "--parameters-file=" + parameters_file.path,
             "--requirements-file=" + requirements_file.path,
             "--requirements-type=" + data.requirements_message,
             "--descriptors=" + data.descriptors.path,
+        ] + [
+            "--mismatch-estimate=" + est_name
+            for est_name in mismatch_names
+        ] + [
+            "--stress-estimate=" + est_name
+            for est_name in stress_names
         ] + [flag + "=" + file.path for flag, file in files] + [
             "--taken-estimates=" + found.path
             for found in taken

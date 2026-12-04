@@ -87,6 +87,23 @@ CHECK_TOOL_SHAPES = ["drc", "signoff", "pool_check"]
 
 ESTIMATE_FILLS = ["mismatch", "stress", "signoff"]
 
+# The `ledare.Signoff` fields whose answers an `ANSWERS` set fills from
+# `fills = "signoff"` estimates (`ledare/pdk/answers.bzl`).
+ESTIMATE_ANSWER_FIELDS = (
+    "contact_coverage",
+    "electromigration",
+    "hot_carriers",
+    "matching",
+    "mos_capacitor_area",
+    "narrow_poly",
+    "poly_currents",
+    "redundant_cuts",
+    "speed_critical_fanout",
+    "tap_contacts",
+    "voltages",
+    "well_bias",
+)
+
 POOL_KINDS = ["electromigration", "channel"]
 
 # Ledare's pool checks' programs, by the target that builds each one's
@@ -1023,6 +1040,13 @@ def _ledare_estimate_impl(ctx):
                     est_name,
                     ", ".join(readers),
                 ))
+        if answers not in ESTIMATE_ANSWER_FIELDS:
+            fail("%s: estimate %r has unknown `answers` %r (known: %s)" % (
+                ctx.label,
+                est_name,
+                answers,
+                ", ".join(ESTIMATE_ANSWER_FIELDS),
+            ))
 
     files = [ctx.file.file] + ([coefficients] if coefficients != None else [])
     return [

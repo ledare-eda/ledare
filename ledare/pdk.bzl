@@ -251,30 +251,6 @@ def _ledare_pdk_impl(ctx):
         ctx.attr._cell_devices_proto,
     )
 
-    # Validation action holding the descriptor's own `name` field to `pdk_name`.
-    validated = ctx.actions.declare_file(ctx.label.name + ".pdk_name.validated")
-    ctx.actions.run(
-        executable = ctx.executable._validate_pdk_name,
-        arguments = [
-            "--descriptor=" + descriptor.path,
-            "--pdk-name=" + pdk_name,
-            "--target=" + str(ctx.label),
-            "--out=" + validated.path,
-        ],
-        inputs = [descriptor],
-        outputs = [validated],
-        mnemonic = "LedareValidatePdkName",
-        progress_message = "Validating PDK name for %{label}",
-    )
-
-    guideline_matching_rules = _check_unique_sorted(ctx, "guideline_matching_rules", ctx.attr.guideline_matching_rules)
-
-    answers = {}
-    for key, target in sorted(ctx.attr.answers.items()):
-        if key not in ANSWERS:
-            fail("%s: answers names unknown set %r (known: %s)" % (ctx.label, key, ", ".join(sorted(ANSWERS))))
-        answers[key] = _single_file(ctx, "answers", key, target)
-
     estimates_by_name = {}
     for target in ctx.attr.estimates:
         est = target[_PdkEstimateInfo]
@@ -289,6 +265,35 @@ def _ledare_pdk_impl(ctx):
     estimates = [estimates_by_name[name] for name in sorted(estimates_by_name)]
     estimate_read_files = {est.name: est.file for est in estimates}
     stress_coefficients = {est.name: est.coefficients for est in estimates if est.fills == "stress"}
+    estimate_files = (
+        [est.file for est in estimates] +
+        [est.coefficients for est in estimates if est.coefficients != None]
+    )
+
+    # Validation action holding the descriptor's own `name` field to `pdk_name`
+    # and requiring every declared estimate's files to exist and build.
+    validated = ctx.actions.declare_file(ctx.label.name + ".pdk_name.validated")
+    ctx.actions.run(
+        executable = ctx.executable._validate_pdk_name,
+        arguments = [
+            "--descriptor=" + descriptor.path,
+            "--pdk-name=" + pdk_name,
+            "--target=" + str(ctx.label),
+            "--out=" + validated.path,
+        ] + ["--estimate-file=" + f.path for f in estimate_files],
+        inputs = [descriptor] + estimate_files,
+        outputs = [validated],
+        mnemonic = "LedareValidatePdkName",
+        progress_message = "Validating PDK name for %{label}",
+    )
+
+    guideline_matching_rules = _check_unique_sorted(ctx, "guideline_matching_rules", ctx.attr.guideline_matching_rules)
+
+    answers = {}
+    for key, target in sorted(ctx.attr.answers.items()):
+        if key not in ANSWERS:
+            fail("%s: answers names unknown set %r (known: %s)" % (ctx.label, key, ", ".join(sorted(ANSWERS))))
+        answers[key] = _single_file(ctx, "answers", key, target)
 
     installed = [
         struct(label = _canonical_name(target.label), files = _target_files(target))

@@ -126,7 +126,7 @@ def answers_action_files(ctx, out, descriptor, signoff, estimates, planned, take
         inputs = [descriptor] + signoff_files + estimates + planned + taken_files,
         outputs = [out],
         mnemonic = "LedareAnswers",
-        progress_message = "Filling the PDK's answers of %{label} from Ledare's estimates",
+        progress_message = "Filling the PDK's answers of %{label} from the PDK package's estimates",
     )
 
 ANSWERS_TOOL_ATTR = {

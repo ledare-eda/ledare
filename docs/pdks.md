@@ -274,6 +274,10 @@ Each `ledare_estimate` declares:
 - `answers`: for `"signoff"` estimates, the `ledare.Signoff` catalogue field
   filled by this estimate (defaults to the sole entry of `readers`; required
   when `readers` has multiple entries, such as `["diode_bias", "voltages"]`).
+  Must be one of the known answer fields (`contact_coverage`,
+  `electromigration`, `hot_carriers`, `matching`, `mos_capacitor_area`,
+  `narrow_poly`, `poly_currents`, `redundant_cuts`, `speed_critical_fanout`,
+  `tap_contacts`, `voltages`, `well_bias`).
 - `figures` and `unit`: named sub-figures (when an estimate holds more than one
   figure) and their unit (empty for a rule with no numeric figure).
 - `plans`: whether a layout simulation pool's planning reads this `"signoff"`
@@ -282,12 +286,14 @@ Each `ledare_estimate` declares:
   file (and stress coefficients file).
 
 `ledare_pdk` validates that estimate names are unique, every estimate listed by
-a pool sets `plans = True`, and every `"signoff"` estimate's `readers` name
-either `"matching"`, an implemented check in `checks`, or (when `plans = True`)
-a declared pool's `opt_out_key`. It compiles all declared estimates into
-`PdkList.estimates` (`PdkInfo.list`), which exceptions extraction, the sign-off
-judge, and the sign-off tables validate and read against. Results resting on an
-estimate present it as `"the PDK package's [rough] estimate"` or
+a pool sets `plans = True`, every `"signoff"` estimate's `readers` name either
+`"matching"`, an implemented check in `checks`, or (when `plans = True`) a
+declared pool's `opt_out_key`, and (in its `_validation` action) that every
+declared estimate's `file` and stress `coefficients` exist and build. It
+compiles all declared estimates into `PdkList.estimates` (`PdkInfo.list`), which
+exceptions extraction, the sign-off judge, and the sign-off tables validate and
+read against. Results resting on an estimate present it as
+`"the PDK package's [rough] estimate"` or
 `"the PDK package's [roughly] estimated ..."`.
 
 ## Invariant omissions

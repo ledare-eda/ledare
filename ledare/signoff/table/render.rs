@@ -42,7 +42,7 @@ checks, as pads, ESD and the seal ring, and what the PDK can't support in the bl
 /// estimates, or the block's own figure in its place (`ESTIMATES_INTRO`):
 /// that such a line is not the foundry's sign-off.
 pub const ESTIMATES_INTRO: &str = "A line against the PDK package's estimate, rough or not, is \
-held to a figure recorded in the PDK package's estimates file, where the PDK publishes none, and \
+held to a figure recorded among the PDK package's estimates, where the PDK publishes none, and \
 is not the foundry's sign-off; one against the block's own figure, to the figure that its \
 exceptions file gives in the estimate's place.";
 

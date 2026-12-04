@@ -135,7 +135,7 @@ fn file_problem(path: &Path, text: &str, sweep: &str) -> Option<String> {
     }
     Some(format!(
         "{sweep}: its exceptions file, {}, has {}, but a sweep's states what its \
-         variants take of Ledare's estimates alone, `estimate_decline` and \
+         variants take of the PDK package's estimates alone, `estimate_decline` and \
          `estimate_override`: a sweep's variant lists no shortfalls of its own",
         path.display(),
         others.join(", ")
@@ -263,7 +263,7 @@ fn run(args: &[String]) -> Result<(), String> {
     if !refused.is_empty() {
         return Err(format!(
             "{sweep}: its exceptions file, {exceptions}, declines or overrides {} on {pdk}, \
-             Ledare's estimates of a check's figure, which a sweep's checks hold as the \
+             the PDK package's estimates of a check's figure, which a sweep's checks hold as the \
              block's actions do, so that no column of its table would follow it: a sweep \
              declines and overrides the estimates that its variants' simulations and the \
              pool's planning read alone (docs/sweeps.md, \"A sweep as Bazel targets\")",

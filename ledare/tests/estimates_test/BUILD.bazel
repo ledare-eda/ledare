@@ -773,7 +773,7 @@ refused_action_test(
     size = "small",
     mnemonic = "LedareSweepEstimates",
     target = ":hot_sweep_estimates",
-    words = "@@//ledare/tests/estimates_test:hot_sweep: its exceptions file, ledare/tests/estimates_test/hot_sweep_exceptions.txtpb, declines or overrides estimated_hot_carriers on gf180mcuD, Ledare's estimates of a check's figure",
+    words = "@@//ledare/tests/estimates_test:hot_sweep: its exceptions file, ledare/tests/estimates_test/hot_sweep_exceptions.txtpb, declines or overrides estimated_hot_carriers on gf180mcuD, the PDK package's estimates of a check's figure",
 )
 
 # A variant that runs a verification of its own in place of its block's

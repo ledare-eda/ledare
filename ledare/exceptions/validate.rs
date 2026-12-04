@@ -2486,31 +2486,45 @@ impl<'a> Validator<'a> {
         for t in targets {
             let line = target_lines.get(t).copied().unwrap_or(entry_line);
             let t_spec = self.ctx.readers[t].clone();
-            let t_est_spec = self
-                .target_estimate_spec(t, estimate)
-                .unwrap_or_else(|| spec.clone());
-            let problem = match t_est_spec.fills.as_str() {
-                "mismatch" if !t_spec.spec => Some(format!(
-                    "is a mismatch, which only a spec's Monte Carlo samples deal, but {t} has no spec"
-                )),
-                "stress" if !(t_spec.spec && t_spec.layout) => Some(format!(
-                    "is a finger's stress, which only a spec's simulations after layout give, but {t} has no {}",
-                    if t_spec.spec { "layout" } else { "spec" }
-                )),
-                "signoff" if !t_spec.layout => Some(format!(
-                    "is a check's figure, which only a layout's checks hold, but {t} has no layout"
-                )),
-                _ => None,
-            };
-            if let Some(problem) = problem {
-                self.err(line, format!("{kind}: {t}'s {estimate} {problem}"));
-            }
             let candidates = by_target.get(t).cloned().unwrap_or_default();
             let kept: Vec<String> = candidates
                 .iter()
                 .filter(|pdk| self.target_has_estimate(t, pdk, estimate, spec))
                 .cloned()
                 .collect();
+            let fills_to_check: Vec<String> = if !kept.is_empty() {
+                let mut seen = BTreeSet::new();
+                kept.iter()
+                    .map(|pdk| {
+                        self.estimate_spec_for(t, pdk, estimate)
+                            .map_or_else(|| spec.fills.clone(), |s| s.fills.clone())
+                    })
+                    .filter(|fills| seen.insert(fills.clone()))
+                    .collect()
+            } else {
+                vec![
+                    self.target_estimate_spec(t, estimate)
+                        .map_or_else(|| spec.fills.clone(), |s| s.fills),
+                ]
+            };
+            for fills in fills_to_check {
+                let problem = match fills.as_str() {
+                    "mismatch" if !t_spec.spec => Some(format!(
+                        "is a mismatch, which only a spec's Monte Carlo samples deal, but {t} has no spec"
+                    )),
+                    "stress" if !(t_spec.spec && t_spec.layout) => Some(format!(
+                        "is a finger's stress, which only a spec's simulations after layout give, but {t} has no {}",
+                        if t_spec.spec { "layout" } else { "spec" }
+                    )),
+                    "signoff" if !t_spec.layout => Some(format!(
+                        "is a check's figure, which only a layout's checks hold, but {t} has no layout"
+                    )),
+                    _ => None,
+                };
+                if let Some(problem) = problem {
+                    self.err(line, format!("{kind}: {t}'s {estimate} {problem}"));
+                }
+            }
             if explicit {
                 for pdk in &candidates {
                     all_by_pdk.entry(pdk.clone()).or_default().push(t.clone());
@@ -2820,7 +2834,6 @@ impl<'a> Validator<'a> {
             let Some((estimate, spec)) = named else {
                 continue;
             };
-            let figures = self.override_figures(&label, entry, &estimate, &spec);
             let pdks_by_target = self.estimate_pdks(
                 KIND,
                 entry.line,
@@ -2830,11 +2843,36 @@ impl<'a> Validator<'a> {
                 &estimate,
                 &spec,
             );
-            let Some((value, figures)) = figures else {
+            if pdks_by_target.values().all(Vec::is_empty) {
+                let _ = self.override_figures(&label, entry, &estimate, &spec);
                 continue;
-            };
+            }
+            #[allow(clippy::type_complexity)]
+            let mut validated_by_shape: BTreeMap<
+                (String, Vec<String>, bool),
+                Option<(Option<f64>, BTreeMap<String, f64>)>,
+            > = BTreeMap::new();
             for (t, pdks) in pdks_by_target {
                 for pdk in pdks {
+                    let pdk_spec = self
+                        .estimate_spec_for(&t, &pdk, &estimate)
+                        .cloned()
+                        .unwrap_or_else(|| spec.clone());
+                    let shape = (
+                        pdk_spec.unit.clone(),
+                        pdk_spec.figures.clone(),
+                        pdk_spec.plans,
+                    );
+                    let figures = if let Some(cached) = validated_by_shape.get(&shape) {
+                        cached.clone()
+                    } else {
+                        let checked = self.override_figures(&label, entry, &estimate, &pdk_spec);
+                        validated_by_shape.insert(shape, checked.clone());
+                        checked
+                    };
+                    let Some((value, figures)) = figures else {
+                        continue;
+                    };
                     let key = (t.clone(), pdk.clone(), estimate.clone());
                     if let Some((_, first)) = self.overridden_estimates.get(&key) {
                         let first = *first;
@@ -2852,7 +2890,7 @@ impl<'a> Validator<'a> {
                             Override {
                                 why: why.clone(),
                                 value,
-                                figures: figures.clone(),
+                                figures,
                             },
                             entry.line,
                         ),
