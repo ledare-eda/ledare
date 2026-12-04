@@ -216,8 +216,8 @@ pub fn clearance(tech: &Tech, least: LeastRows, left: &[Shape], right: &[Shape])
 /// those present. But a shape of `below` and one of `above` that `joined`
 /// takes for one conductor, by their indices, keep none, as the metal
 /// of a meet's pins, which the meet's own check holds where the rows
-/// meet (`native::touching`). 0 where none asks for more; refused past
-/// [`crate::stacking::REACH`].
+/// meet (`native::touching`); `joined` a relation, as [`apart`] reads it.
+/// 0 where none asks for more; refused past [`crate::stacking::REACH`].
 pub fn clearance_above(
     tech: &Tech,
     least: LeastRows,
@@ -286,7 +286,12 @@ fn plates(tech: &Tech, shapes: &[Shape]) -> Vec<i64> {
 /// it moves than that space, but those that `joined` takes for one
 /// conductor ([`clearance`], [`clearance_above`]). Only the shapes within
 /// the largest such space of the seam's two sides can ask for anything,
-/// which the search keeps to.
+/// and of those only two within it of each other across, which the search
+/// keeps to ([`Across`]); each pair's space is read by its layers' places
+/// among each side's, not their names. `joined` is a relation, the same
+/// answer for the same two shapes whenever it is asked, as every caller's
+/// is: it is asked of the pairs that the search reads alone, in no order
+/// that the answer depends on.
 pub(crate) fn apart(
     tech: &Tech,
     least: LeastRows,
@@ -299,13 +304,6 @@ pub(crate) fn apart(
     // A MIM capacitor's bottom plate's space from other metal of its layer,
     // which a shape of the plate's piece of metal keeps, and no other.
     let (first_plates, second_plates) = (plates(tech, first), plates(tech, second));
-    let plate = |i: usize, a: &Shape, j: usize, b: &Shape| -> i64 {
-        if a.layer == b.layer {
-            first_plates[i].max(second_plates[j])
-        } else {
-            0
-        }
-    };
     let w = i128::from;
     // A rectangle's ends along the way that `second` moves, and across it.
     let along = |r: &Rect| {
@@ -345,18 +343,57 @@ pub(crate) fn apart(
         .enumerate()
         .filter(|(_, s)| along(&s.rect).0 < edge + most)
         .collect();
+    // Each side's layers by place, and each pair's space and whether the
+    // two are one layer (a bottom plate's space holds only there), by the
+    // pair's places.
+    let before: Vec<&str> = first
+        .iter()
+        .map(|s| s.layer.as_str())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let after: Vec<&str> = second
+        .iter()
+        .map(|s| s.layer.as_str())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let place =
+        |layers: &[&str], layer: &str| layers.binary_search(&layer).expect("a layer of its side");
+    let mut pairs = Vec::with_capacity(before.len() * after.len());
+    for a in &before {
+        for b in &after {
+            pairs.push((spaces[&(*a, *b)], a == b));
+        }
+    }
     let mut need: i128 = 0;
+    let index = Across::of(near_second.iter().map(|&(_, b)| {
+        if up {
+            (b.rect.x0, b.rect.x1)
+        } else {
+            (b.rect.y0, b.rect.y1)
+        }
+    }));
     for &(i, a) in &near_first {
-        for &(j, b) in &near_second {
-            let s = w(spaces[&(a.layer.as_str(), b.layer.as_str())].max(plate(i, a, j, b)));
+        let la = place(&before, &a.layer) * after.len();
+        let (a0, a1) = across(&a.rect);
+        index.within(a0 - most, a1 + most, |k| {
+            let (j, b) = near_second[k];
+            let (space, one) = pairs[la + place(&after, &b.layer)];
+            let plate = if one {
+                first_plates[i].max(second_plates[j])
+            } else {
+                0
+            };
+            let s = w(space.max(plate));
             if s == 0 || joined(i, j) {
-                continue;
+                return;
             }
-            let ((a0, a1), (b0, b1)) = (across(&a.rect), across(&b.rect));
+            let (b0, b1) = across(&b.rect);
             if b0 < a1 + s && a0 < b1 + s {
                 need = need.max(along(&a.rect).1 + s - along(&b.rect).0);
             }
-        }
+        });
     }
     let what = if up {
         "a row clear of the shapes below it"
@@ -364,6 +401,55 @@ pub(crate) fn apart(
         "a cell clear of the shapes before it"
     };
     reached(need, what)
+}
+
+/// Intervals across the way that a side moves, by their index, kept so that
+/// those that come within a span are found without reading every one: in
+/// classes by length, each of lengths below a power of two, sorted by
+/// their starts, so that an interval of a class that reaches into a span
+/// starts at most the class's bound before it.
+struct Across {
+    classes: Vec<(i128, Vec<(i128, usize)>)>,
+}
+
+impl Across {
+    /// The index of `intervals`, each from its start to its end, in nm: a
+    /// rectangle's ends across, so that a length is below 2^64 and its
+    /// class's bound at most 2^64.
+    fn of(intervals: impl Iterator<Item = (i64, i64)>) -> Across {
+        let mut by: BTreeMap<u32, Vec<(i128, usize)>> = BTreeMap::new();
+        for (k, (lo, hi)) in intervals.enumerate() {
+            // Below 2^bits, as a length of 0, or an end before the start,
+            // is below 2^0.
+            let length = (i128::from(hi) - i128::from(lo)).max(0).unsigned_abs();
+            let bits = 128 - length.leading_zeros();
+            by.entry(bits).or_default().push((i128::from(lo), k));
+        }
+        let classes = by
+            .into_iter()
+            .map(|(bits, mut starts)| {
+                starts.sort_unstable();
+                (1i128 << bits, starts)
+            })
+            .collect();
+        Across { classes }
+    }
+
+    /// Calls `found` with each interval, by index, that may reach into
+    /// the span from `lo` to `hi`, ends excluded: every one that starts
+    /// before `hi` and ends after `lo`, and perhaps others. The span's ends
+    /// may lie past 64 bits by a 64-bit length, as a rectangle's ends
+    /// widened by a space do, which `i128` holds exactly with a class's
+    /// bound taken off.
+    fn within(&self, lo: i128, hi: i128, mut found: impl FnMut(usize)) {
+        for (bound, starts) in &self.classes {
+            let from = starts.partition_point(|&(start, _)| start <= lo - bound);
+            let to = starts.partition_point(|&(start, _)| start < hi);
+            for &(_, k) in starts.get(from..to).unwrap_or(&[]) {
+                found(k);
+            }
+        }
+    }
 }
 
 #[cfg(test)]

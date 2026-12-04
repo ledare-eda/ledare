@@ -381,3 +381,312 @@ fn every_extra_names_its_descriptor_s_layers_and_its_rules() {
         }
     }
 }
+
+/// [`apart`] as it read every pair of shapes near the seam, by their
+/// layers' names: the reference that the search across is held to.
+fn apart_every_pair(
+    tech: &Tech,
+    least: LeastRows,
+    first: &[Shape],
+    second: &[Shape],
+    up: bool,
+    joined: &dyn Fn(usize, usize) -> bool,
+) -> Result<i64> {
+    let spaces = spaces(tech, least, first, second)?;
+    let (first_plates, second_plates) = (plates(tech, first), plates(tech, second));
+    let plate = |i: usize, a: &Shape, j: usize, b: &Shape| -> i64 {
+        if a.layer == b.layer {
+            first_plates[i].max(second_plates[j])
+        } else {
+            0
+        }
+    };
+    let w = i128::from;
+    let along = |r: &Rect| {
+        if up {
+            (w(r.y0), w(r.y1))
+        } else {
+            (w(r.x0), w(r.x1))
+        }
+    };
+    let across = |r: &Rect| {
+        if up {
+            (w(r.x0), w(r.x1))
+        } else {
+            (w(r.y0), w(r.y1))
+        }
+    };
+    let most = w(spaces
+        .values()
+        .chain(&first_plates)
+        .chain(&second_plates)
+        .copied()
+        .max()
+        .unwrap_or(0));
+    let (Some(edge), Some(start)) = (
+        first.iter().map(|s| along(&s.rect).1).max(),
+        second.iter().map(|s| along(&s.rect).0).min(),
+    ) else {
+        return Ok(0);
+    };
+    let mut need: i128 = 0;
+    for (i, a) in first.iter().enumerate() {
+        if along(&a.rect).1 + most <= start {
+            continue;
+        }
+        for (j, b) in second.iter().enumerate() {
+            if along(&b.rect).0 >= edge + most {
+                continue;
+            }
+            let s = w(spaces[&(a.layer.as_str(), b.layer.as_str())].max(plate(i, a, j, b)));
+            if s == 0 || joined(i, j) {
+                continue;
+            }
+            let ((a0, a1), (b0, b1)) = (across(&a.rect), across(&b.rect));
+            if b0 < a1 + s && a0 < b1 + s {
+                need = need.max(along(&a.rect).1 + s - along(&b.rect).0);
+            }
+        }
+    }
+    let what = if up {
+        "a row clear of the shapes below it"
+    } else {
+        "a cell clear of the shapes before it"
+    };
+    crate::stacking::reached(need, what)
+}
+
+/// A deterministic stream of numbers, for the shapes that a test
+/// generates.
+struct Stream(u64);
+
+impl Stream {
+    /// The next number from 0 up to `n`, not `n`.
+    fn below(&mut self, n: i64) -> i64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        i64::try_from((self.0 >> 33) % u64::try_from(n).unwrap()).unwrap()
+    }
+}
+
+#[test]
+fn the_search_across_finds_every_interval_that_reaches_into_a_span() {
+    // Intervals of every length, from none to past 2^40, and spans
+    // anywhere: each that starts before the span's end and ends after its
+    // start is found, once.
+    let mut stream = Stream(3);
+    for _ in 0..200 {
+        let count = stream.below(60);
+        let intervals: Vec<(i128, i128)> = (0..count)
+            .map(|_| {
+                let lo = i128::from(stream.below(20_000) - 10_000);
+                let length = match stream.below(4) {
+                    0 => 0,
+                    1 => i128::from(stream.below(50)),
+                    2 => i128::from(stream.below(5_000)),
+                    _ => 1 << (20 + stream.below(21)),
+                };
+                (lo, lo + length)
+            })
+            .collect();
+        let index = Across::of(
+            intervals
+                .iter()
+                .map(|&(a, b)| (i64::try_from(a).unwrap(), i64::try_from(b).unwrap())),
+        );
+        for _ in 0..20 {
+            let lo = i128::from(stream.below(24_000) - 12_000);
+            let hi = lo + i128::from(stream.below(3_000));
+            let mut found = Vec::new();
+            index.within(lo, hi, |k| found.push(k));
+            found.sort_unstable();
+            let mut unique = found.clone();
+            unique.dedup();
+            assert_eq!(found, unique, "found twice");
+            for (k, &(a, b)) in intervals.iter().enumerate() {
+                if a < hi && b > lo {
+                    assert!(found.contains(&k), "{k} {a}..{b} reaches {lo}..{hi}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_search_across_asks_what_reading_every_pair_asks() {
+    // Two sides of shapes on each PDK's layers, its capacitors' plates and
+    // fill exclusion among them, narrow and as wide as a row, near the
+    // seam and far from it, either way, some of them joined: each asks for
+    // the move that reading every pair asked for.
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let tech = tech(pdk);
+        let layout = &tech.pdk().layout;
+        let mut layers: Vec<String> = layout
+            .layers
+            .iter()
+            .filter(|l| tech.is_metal(&l.name) || tech.is_cut(&l.name))
+            .map(|l| l.name.clone())
+            .collect();
+        for c in &layout.capacitors {
+            layers.push(c.plate.clone());
+            layers.push(c.bottom.clone());
+        }
+        if !layout.fill_exclusion.is_empty() {
+            layers.push(layout.fill_exclusion.clone());
+        }
+        for extra in ["poly", "diff", "tap", "nwell", "nplus", "pplus"] {
+            if tech.layer(extra).is_ok() {
+                layers.push(extra.to_string());
+            }
+        }
+        let mut stream = Stream(11);
+        let mut asked = 0;
+        for case in 0..300 {
+            let side = |stream: &mut Stream, from: i64| -> Vec<Shape> {
+                (0..stream.below(40))
+                    .map(|_| {
+                        let layer = &layers[usize::try_from(
+                            stream.below(i64::try_from(layers.len()).unwrap()),
+                        )
+                        .unwrap()];
+                        let wide = match stream.below(5) {
+                            0 => 5 * (1 + stream.below(100)),
+                            1 => 5 * (1 + stream.below(20_000)),
+                            _ => 5 * (1 + stream.below(1_000)),
+                        };
+                        let tall = 5 * (1 + stream.below(800));
+                        let x0 = 5 * (stream.below(8_000) - 4_000);
+                        let y0 = from + 5 * stream.below(1_500);
+                        Shape::new(layer, Rect::new(x0, y0, x0 + wide, y0 + tall), "n")
+                    })
+                    .collect()
+            };
+            let first = side(&mut stream, -7_500);
+            // The second side's shapes from 10 um below the first's top to
+            // as far above it.
+            let from = 5 * stream.below(4_000) - 10_000;
+            let second = side(&mut stream, from);
+            let seed = usize::try_from(stream.below(5)).unwrap();
+            let joined =
+                move |i: usize, j: usize| seed > 0 && (i * 31 + j * 17 + seed).is_multiple_of(7);
+            for up in [true, false] {
+                let (first, second) = if up {
+                    (first.clone(), second.clone())
+                } else {
+                    let turned = |shapes: &[Shape]| -> Vec<Shape> {
+                        shapes
+                            .iter()
+                            .map(|s| {
+                                let r = s.rect;
+                                Shape::new(&s.layer, Rect::new(r.y0, r.x0, r.y1, r.x1), &s.net)
+                            })
+                            .collect()
+                    };
+                    (turned(&first), turned(&second))
+                };
+                let found = apart(&tech, LeastRows::default(), &first, &second, up, &joined);
+                let every =
+                    apart_every_pair(&tech, LeastRows::default(), &first, &second, up, &joined);
+                assert_eq!(found, every, "{pdk} case {case} up {up}");
+                asked += usize::from(matches!(found, Ok(n) if n > 0));
+            }
+        }
+        assert!(asked > 200, "{pdk}: {asked} asked for a move");
+    }
+}
+
+#[test]
+fn the_search_across_asks_what_reading_every_pair_asks_at_the_edges() {
+    // Rows one above the other, each case's move as both ask it: at m1's
+    // space exactly and a nm nearer, up and across; a shape whose ends run
+    // backwards across, below and above; shapes across the whole of 64
+    // bits; and a move past the placement's reach, which both refuse.
+    // Side by side, each case turned, the same.
+    let tech = tech("sky130A");
+    let least = LeastRows::default();
+    let s = space(&tech, least, "m1", "m1", &["m1"].into()).expect("m1's space");
+    let m1 = |x0: i64, y0: i64, x1: i64, y1: i64| Shape::new("m1", Rect::new(x0, y0, x1, y1), "n");
+    let reach = crate::stacking::REACH;
+    let lower = m1(0, 0, 500, 500);
+    // Each case's shapes below and above, and the move asked up, or none
+    // where it is refused.
+    let cases: Vec<(Vec<Shape>, Vec<Shape>, Option<i64>)> = vec![
+        // Up: the space apart, and a nm nearer.
+        (
+            vec![lower.clone()],
+            vec![m1(0, 500 + s, 500, 1000 + s)],
+            Some(0),
+        ),
+        (
+            vec![lower.clone()],
+            vec![m1(0, 499 + s, 500, 1000 + s)],
+            Some(1),
+        ),
+        // Across: the space apart, which faces nothing, and a nm nearer.
+        (
+            vec![lower.clone()],
+            vec![m1(500 + s, 500, 900 + s, 1000)],
+            Some(0),
+        ),
+        (
+            vec![lower.clone()],
+            vec![m1(499 + s, 500, 900 + s, 1000)],
+            Some(s),
+        ),
+        // Ends across that run backwards, above and below.
+        (vec![lower.clone()], vec![m1(400, 500, 100, 1000)], Some(s)),
+        (
+            vec![m1(500, 0, 0, 500)],
+            vec![m1(100, 500, 400, 1000)],
+            Some(if 100 < s { s } else { 0 }),
+        ),
+        // Across the whole of 64 bits, either way.
+        (
+            vec![m1(i64::MIN, 0, i64::MAX, 500)],
+            vec![
+                m1(i64::MIN, 500, i64::MIN + 10, 1000),
+                m1(i64::MAX - 10, 500, i64::MAX, 1000),
+            ],
+            Some(s),
+        ),
+        (
+            vec![
+                m1(i64::MIN, 0, i64::MIN + 10, 500),
+                m1(i64::MAX - 10, 0, i64::MAX, 500),
+            ],
+            vec![m1(i64::MIN, 500, i64::MAX, 1000)],
+            Some(s),
+        ),
+        // A move past the reach.
+        (
+            vec![m1(0, reach, 500, reach + 500)],
+            vec![m1(0, -reach, 500, 0)],
+            None,
+        ),
+    ];
+    let turned = |shapes: &[Shape]| -> Vec<Shape> {
+        shapes
+            .iter()
+            .map(|s| {
+                let r = s.rect;
+                Shape::new(&s.layer, Rect::new(r.y0, r.x0, r.y1, r.x1), &s.net)
+            })
+            .collect()
+    };
+    let none = |_: usize, _: usize| false;
+    for (k, (first, second, asked)) in cases.iter().enumerate() {
+        for up in [true, false] {
+            let (first, second) = if up {
+                (first.clone(), second.clone())
+            } else {
+                (turned(first), turned(second))
+            };
+            let found = apart(&tech, least, &first, &second, up, &none);
+            let every = apart_every_pair(&tech, least, &first, &second, up, &none);
+            assert_eq!(found, every, "case {k} up {up}");
+            assert_eq!(found.ok(), *asked, "case {k} up {up}");
+        }
+    }
+}
