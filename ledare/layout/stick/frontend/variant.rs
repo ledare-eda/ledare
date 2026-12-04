@@ -63,6 +63,14 @@ pub struct Variant {
     /// call a `when` drops isn't drawn there, nor are those that it calls,
     /// and they aren't here.
     pub subcells: Vec<Subcell>,
+    /// Of a subcell's layout, its part, which the centroid guard holds its
+    /// share of each matched group to; None of the block's own layout.
+    pub part: Option<crate::parts::Part>,
+    /// The parts of the subcells that its rows of cells call, the level
+    /// below its own, sorted by name, whose subtrees the centroid guard
+    /// counts in those rows: of the whole file, those of its call tree; of
+    /// a derived source, those that its scope gives.
+    pub callees: Vec<crate::parts::Part>,
 }
 
 /// A subcell of the diagram in the variant: its layout resolved in its own
@@ -83,6 +91,15 @@ pub struct Subcell {
 }
 
 impl Variant {
+    /// The part of the subcell `name` that a row of cells of this layout
+    /// calls: among its `callees`, or, of the whole file's block, its
+    /// `subcells`.
+    pub fn callee(&self, name: &str) -> Option<&crate::parts::Part> {
+        (self.callees.iter())
+            .chain(self.subcells.iter().map(|s| &s.part))
+            .find(|p| p.name == name)
+    }
+
     /// The nets of the pins that this layout makes, each once, sorted: those
     /// that a wire, a column, a rail or a strap pins, and the ports that a
     /// `pass_through` passes, its rows' cells' pins; a subcell's exports,

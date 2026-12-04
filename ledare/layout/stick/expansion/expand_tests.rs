@@ -2225,3 +2225,179 @@ fn an_unexpected_row_kind_in_exclude_fill_fails_expansion() {
         ])
     );
 }
+
+/// The diagram `text` expanded as [`expanded_on_rows`] expands it, its
+/// facts edited by `facts` first, and its `Variant` edited by `edit` once
+/// its rows are placed, so that a row of cells may place a subcell that
+/// the fixtures' library has no cell of.
+fn expanded_placed_then(
+    text: &str,
+    facts: impl FnOnce(&mut Facts),
+    edit: impl FnOnce(&mut stick_frontend::Variant),
+) -> Result<Expanded, Vec<String>> {
+    let messages = |found: Vec<stick_frontend::Diagnostic>| -> Vec<String> {
+        found.into_iter().map(|d| d.message).collect()
+    };
+    let pool = Arc::new(DescriptorPool::decode(&runfile("EXPANSION_TEST_DESCRIPTORS")).unwrap());
+    let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
+    let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
+    let circuit = runfile("FIXTURE_CIRCUIT");
+    let mut decoded = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers).unwrap();
+    facts(&mut decoded);
+    let pdk = Pdk::new("gf180mcuD");
+    let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).map_err(messages)?;
+    let document = read(text, &schema).map_err(messages)?;
+    let parameters = DynamicMessage::new_by_name(pool.clone(), MESSAGE).unwrap();
+    let values = evaluate(&document, &parameters, pdk.clone()).map_err(messages)?;
+    let switches = switches(&document, &parameters, pdk);
+    let mut variant = resolve(&document, &switches, &values, &decoded).map_err(messages)?;
+    let declarations = crate::declarations(&variant, "test.stk", text).map_err(messages)?;
+    let rows = stick_expansion_testing::placed(
+        declarations,
+        &Package::decode_from_slice(&circuit).unwrap(),
+        &PdkDescriptor::decode_from_slice(&runfile("GF180MCUD")).unwrap(),
+        &Library::decode_from_slice(&runfile("FIXTURE_CELLS")).unwrap(),
+    )
+    .map_err(|problems| vec![problems])?;
+    edit(&mut variant);
+    super::expand_freeing(&variant, &rows, &decoded, &super::Free::Nothing).map_err(messages)
+}
+
+/// The part of a subcell `half` that draws MA, of the fixtures' group of MA
+/// and MB, which asks for a common centroid.
+fn half_of_ma() -> stick_frontend::Part {
+    stick_frontend::Part {
+        name: "half".to_string(),
+        devices: vec!["MA".to_string()],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_subcell_that_holds_some_of_a_group_pins_every_gap_between_its_rows() {
+    // MA over a ground rail, as the subcell `half` whose part draws MA and
+    // not MB: its gap that the lowering derives is refused.
+    let text = |statements: &str| {
+        format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(a, ground),
+                right_end(a, ground),
+            ],
+            rows = [
+                a := row(\"MA\", sd = \"up\"),
+                ground := rail(\"vss\"),
+            ],
+        ),
+    ],
+    statements = [{statements}],
+)
+"
+        )
+    };
+    let as_half = |variant: &mut stick_frontend::Variant| variant.part = Some(half_of_ma());
+    assert_eq!(
+        expanded_placed_then(&text(""), |_| {}, as_half).err(),
+        Some(vec![
+            "the subcell `half` draws 2 of the 4 fingers of the group MA/MB, some and not all, \
+             and the lowering derives the gap a to ground, which would move its fingers against \
+             the group's others outside it, where its placer's guard sees it as one count: a \
+             subcell that holds some of a group's units and not all states every gap between \
+             its rows (`exact_gap`) and has one frame"
+                .to_string()
+        ])
+    );
+    // Pinned: nothing.
+    assert!(expanded_placed_then(&text("exact_gap(a, ground, 600)"), |_| {}, as_half).is_ok());
+    // The block's own layout, of no part: as before.
+    assert!(expanded_placed_then(&text(""), |_| {}, |_| {}).is_ok());
+}
+
+#[test]
+fn a_row_of_cells_counts_its_subcells_units_of_a_group() {
+    // A row of cells of the subcell `half`, of MA, over a row of MB across a
+    // gap that the lowering derives: MA stands wholly above it and MB wholly
+    // below, refused as two rows of transistors are. Placed as a row of the
+    // fixtures' plug, X3, then read as the subcell's.
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(halves, b, ground),
+                right_end(halves, b, ground),
+            ],
+            rows = [
+                halves := cells(\"X3\"),
+                b := row(\"MB\", sd = \"up\"),
+                ground := rail(\"vss\"),
+            ],
+        ),
+    ],
+)
+";
+    let calls_half = |variant: &mut stick_frontend::Variant| {
+        let row = (variant.things.iter_mut())
+            .find(|t| t.label.as_deref() == Some("halves"))
+            .unwrap();
+        let stick_frontend::variant::Def::Cells(cells) = &mut row.def else {
+            panic!("a row of cells");
+        };
+        cells.subcell = Some("half".into());
+        variant.callees = vec![half_of_ma()];
+    };
+    let found = expanded_placed_then(text, |_| {}, calls_half)
+        .err()
+        .unwrap_or_default();
+    assert!(
+        found.iter().any(|m| m.starts_with(
+            "MA/MB stand in rows `halves` to `b` in unequal shares, and the lowering derives the \
+             gap halves to b, which could move the members' centroids apart"
+        )),
+        "{found:?}"
+    );
+    // The plug's row, of no subcell: as before.
+    assert!(expanded_placed_then(text, |_| {}, |_| {}).is_ok());
+}
+
+#[test]
+fn a_whole_capacitors_row_counts_its_units() {
+    // C1 and C2, a group that asks for a common centroid here, each in a
+    // row of its own across a gap that the lowering derives: refused.
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(one, two, ground),
+                right_end(one, two, ground),
+            ],
+            rows = [
+                one := capacitors(\"C1\", contacts = \"left\"),
+                two := capacitors(\"C2\", contacts = \"left\"),
+                ground := rail(\"vss\"),
+            ],
+        ),
+    ],
+)
+";
+    let grouped = |facts: &mut Facts| {
+        facts.groups.push(stick_frontend::MatchGroup {
+            members: vec!["C1".to_string(), "C2".to_string()],
+            equal_metal_coverage: false,
+            no_unrelated_conductors: false,
+            common_centroid: true,
+            equal_second_moments: false,
+        });
+    };
+    let found = expanded_placed_then(text, grouped, |_| {})
+        .err()
+        .unwrap_or_default();
+    assert!(
+        found.iter().any(|m| m.starts_with(
+            "C1/C2 stand in rows `one` to `two` in unequal shares, and the lowering derives the \
+             gap one to two"
+        )),
+        "{found:?}"
+    );
+}

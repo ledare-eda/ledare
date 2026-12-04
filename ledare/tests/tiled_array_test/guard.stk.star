@@ -1,0 +1,272 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""Tiles of capacitor units that the centroid guard holds (parallel passives,
+step 3a), each case a layout of guard_test.py's, which rewrites `CASE`:
+
+- "rows", "rows_pinned": two tiles, CA's and CB's units in unequal shares,
+  in two rows of cells across a gap that the lowering derives, or pinned,
+  the block's own layout waiving the group's keep-off where it is pinned;
+- "tile": a tile of CA's units over CB's, two rows across a derived gap;
+- "outer": a subcell `outer` that places two tiles of all of CA's units,
+  across a derived gap, beside a tile of CB's;
+- "whole": CW in a row of its own over a tile of CT's units, across a
+  derived gap;
+- "waive_tile": "rows_pinned" with the first tile waiving the group's
+  keep-off of other nets' conductors;
+- "waive_outer": a subcell `whole_group` that places two tiles of every
+  unit of CA and CB, and waives the group;
+- "frames": a subcell `framed` of CA's units and CB's in two frames side
+  by side, the gaps pinned, beside a tile of the rest;
+- "half", "halves": the MOSFETs M1 and M2 of a precise group, each in a
+  subcell `half` over a tie, across a gap in the subcell that the lowering
+  derives, or pinned there and in two rows of cells across a gap that the
+  lowering derives.
+
+Each tile draws its rows' units, each row's pads run left to a column of
+top and its feet tracked right, in a channel below it, to a column of each
+bottom plates' net, its pins, every tile's columns alike, so that a column
+of one tile stands where another's does."""
+
+plate = "m4"
+above_plate = "m5"
+column = "m3"
+PIN_WIDTH = 600
+
+CASE = "rows"
+
+# Each tile's rows' patterns, by its number.
+TILES = {
+    0: ["CA CA CA CB"],
+    1: ["CA CB CB CB"],
+    2: ["CA CA", "CB CB"],
+    3: ["CA CA CB CB"],
+    4: ["CA CA"],
+    5: ["CB CB CB CB"],
+    6: ["CT CT"],
+    7: ["CA CA"],
+    8: ["CA CA CB CB"],
+    9: ["CB CB CA CA"],
+}
+
+BOTTOMS = {"CA": "ba", "CB": "bb", "CT": "bt"}
+
+def _bottoms(patterns):
+    """The bottom plates' nets of `patterns`' capacitors, sorted."""
+    nets = []
+    for pattern in patterns:
+        for name in pattern.split(" "):
+            if BOTTOMS[name] not in nets:
+                nets.append(BOTTOMS[name])
+    return sorted(nets)
+
+def _channel(row, nets, below):
+    """A row's pads run left to top's column, its feet's tracks right.
+
+    In the channel below the row, above `below`, each foot's stub and via,
+    then its net's track to a drop on its column.
+    """
+    pads = contacts(row, "top")
+    top = via(row + ".top.drop", bottom = column, top = above_plate, cuts = "two_y")
+    segment(row + ".top.run", top, pads[0], layer = above_plate, direction = "right")
+    for k in range(len(pads) - 1):
+        segment(
+            "%s.top.%d" % (row, k),
+            pads[k],
+            pads[k + 1],
+            layer = above_plate,
+            direction = "right",
+        )
+    drops = {}
+    tracks = []
+    for net in nets:
+        points = []
+        for k, foot in enumerate(contacts(row, net)):
+            landing = via("%s.%s.via%d" % (row, net, k), bottom = plate, top = above_plate, cuts = "two_y")
+            segment("%s.%s.stub%d" % (row, net, k), foot, landing, layer = plate, direction = "down")
+            points.append(landing)
+        drop = via("%s.%s.drop" % (row, net), bottom = column, top = above_plate, cuts = "two_y")
+        points.append(drop)
+        for k in range(len(points) - 1):
+            track = segment(
+                "%s.%s.track%d" % (row, net, k),
+                points[k],
+                points[k + 1],
+                layer = above_plate,
+                direction = "right",
+            )
+            if k == 0:
+                tracks.append(track)
+            above(bound(row), track, name = "%s.%s.held%d" % (row, net, k))
+        drops[net] = drop
+    above(name = row + ".channel", *([bound(row)] + tracks + below))
+    return top, drops
+
+def _column(net, stops):
+    """`net`'s pin, a column on m3 from the cell's bottom edge to its top.
+
+    It runs through `stops`, bottom up.
+    """
+    points = [boundary(net + ".bottom", layer = column, side = "bottom")] + stops
+    points.append(boundary(net + ".top", layer = column, side = "top"))
+    piece = None
+    for k in range(len(points) - 1):
+        piece = segment(
+            "%s.column%d" % (net, k),
+            points[k],
+            points[k + 1],
+            layer = column,
+            direction = "up",
+            width = PIN_WIDTH,
+        )
+    export(net, piece, run = True)
+    return piece
+
+def tile(k):
+    """A tile's rows of units, their channels and columns, its pins.
+
+    Args:
+      k: The tile's number, a key of `TILES`, its rows' patterns.
+    """
+    patterns = TILES[k]
+    names = ["r%d" % r for r in range(len(patterns))]
+    nets = _bottoms(patterns)
+    declared = [
+        capacitor_units(name, pattern, legs = "down")
+        for name, pattern in zip(names, patterns)
+    ]
+    exclude_fill(why = "the tile's units, one exclusion", *names)
+
+    # The tile "tile" leaves its gap to the lowering; every other pins it.
+    gaps = [] if CASE == "tile" else [
+        exact_gap(names[r], names[r + 1], 6000)
+        for r in range(len(names) - 1)
+    ]
+    place_rows(declared, gaps = gaps)
+    tops = []
+    drops = {}
+    for r, name in enumerate(names):
+        below = [bound(names[r + 1])] if r + 1 < len(names) else []
+        top, found = _channel(name, _bottoms([patterns[r]]), below)
+        tops.append(top)
+        for net, drop in found.items():
+            drops.setdefault(net, []).append(drop)
+    top_column = _column("top", list(reversed(tops)))
+    columns = [_column(net, list(reversed(drops[net]))) for net in nets]
+    for name in names:
+        left_of(top_column, bound(name), name = "top." + name)
+        left_of(name = "columns." + name, *([bound(name)] + columns))
+    if CASE == "waive_tile" and k == 0:
+        allow_unrelated_conductors(["CA", "CB"], why = "a tile's own wiring")
+
+def framed():
+    """CA's units and CB's, two each, in two frames side by side, the gap between them pinned."""
+    left = frame("left", [capacitor_units("r0", "CA CA", legs = "down")])
+    right = frame("right", [capacitor_units("r1", "CB CB", legs = "down")])
+    exclude_fill("r0", why = "CA's units, one exclusion")
+    exclude_fill("r1", why = "CB's units, one exclusion")
+    place_rows([left, right], gaps = [exact_gap("left", "right", 6000)], align = "top")
+
+def half(name):
+    """`name`, a MOSFET of the pair, over a tie, routed to its pins.
+
+    Its gate rises to the top edge on m3, its drain falls to the bottom edge
+    from a foot between the row and the tie, and its sources are strapped to
+    the tie, whose rail goes on right to the ground's column, as
+    script_layout_test's drawn_cut.stk.star routes its pair.
+
+    Args:
+      name: The MOSFET's name, M1 or M2.
+    """
+    drain = {"M1": "da", "M2": "db"}[name]
+    gaps = [] if CASE == "half" else [exact_gap("m", "tie", 4000)]
+    place_rows([row("m", name, sd = "down"), rail("tie", "vss")], gaps = gaps)
+    [g] = gate("m", "g")
+    reach = access("g_reach", g, layer = "m3", side = "up")
+    gate_column = segment(
+        "g_column",
+        reach.landing,
+        boundary("g_top", layer = "m3", side = "top"),
+        layer = "m3",
+        direction = "up",
+    )
+    [d] = contacts("m", drain)
+    foot = access(drain + "_reach", d, layer = "m3", side = "down").landing
+    drain_column = segment(
+        drain + "_column",
+        foot,
+        boundary(drain + "_bottom", layer = "m3", side = "bottom"),
+        layer = "m3",
+        direction = "down",
+    )
+    for i, contact in enumerate(contacts("m", "vss")):
+        pin = terminal("vss_rail%d" % i, source = "tie.rail")
+        segment("vss_strap%d" % i, contact, pin, layer = "m1", direction = "down")
+    landing = via("vss_landing", bottom = "m1", top = "m3")
+    segment(
+        "vss_rail_on",
+        terminal("vss_rail_end", source = "tie.rail"),
+        landing,
+        layer = "m1",
+        direction = "right",
+        continues = True,
+    )
+    ground = segment(
+        "vss_column",
+        landing,
+        boundary("vss_top", layer = "m3", side = "top"),
+        layer = "m3",
+        direction = "up",
+    )
+    export("g", gate_column)
+    export(drain, drain_column)
+    export("vss", ground)
+    above(bound("m"), foot, bound("tie"), name = "drain_lane")
+    left_of(gate_column, ground, layers = ["m3"], name = "gate_ground")
+    left_of(drain_column, ground, layers = ["m3"], name = "drain_ground")
+
+def outer():
+    """Two tiles of all of CA's units, across a gap that the lowering derives."""
+    place_rows([cells("a0", subcell(tile, 4)), cells("a1", subcell(tile, 7))])
+
+def whole_group():
+    """Two tiles of every unit of CA and CB, which it waives."""
+    place_rows(
+        [cells("w0", subcell(tile, 8)), cells("w1", subcell(tile, 9))],
+        gaps = [exact_gap("w0", "w1", 25000)],
+    )
+    allow_unrelated_conductors(["CA", "CB"], why = "its tiles' wiring")
+
+def layout():
+    """The case's rows over a tie, their columns joined where they draw."""
+    if CASE in ("rows", "rows_pinned", "waive_tile"):
+        rows = [("t0", subcell(tile, 0)), ("t1", subcell(tile, 1))]
+    elif CASE == "waive_outer":
+        rows = [("g", whole_group)]
+    elif CASE == "tile":
+        rows = [("t2", subcell(tile, 2)), ("t3", subcell(tile, 3))]
+    elif CASE == "outer":
+        rows = [("o", outer), ("t5", subcell(tile, 5))]
+    elif CASE == "frames":
+        rows = [("f", framed), ("t3", subcell(tile, 3))]
+    elif CASE in ("half", "halves"):
+        rows = [("h1", subcell(half, "M1")), ("h2", subcell(half, "M2"))]
+    else:
+        rows = [("t6", subcell(tile, 6))]
+    names = [name for name, _ in rows]
+    declared = [cells(name, cell) for name, cell in rows]
+    gaps = [exact_gap(names[-1], "tie", 10000)]
+    if CASE not in ("rows", "halves"):
+        gaps += [exact_gap(names[k], names[k + 1], 25000) for k in range(len(names) - 1)]
+    if CASE == "whole":
+        declared = [capacitors("whole", "CW", contacts = "left")] + declared
+    place_rows(declared + [rail("tie", "vss")], gaps = gaps)
+    if CASE in ("rows", "rows_pinned"):
+        for net in ("top", "ba", "bb"):
+            [upper] = contacts("t0", net)
+            [lower] = contacts("t1", net)
+            segment(net + ".join", upper, lower, layer = column, direction = "down")
+            export(net, upper)
+        export("vss", terminal("tie.pin", source = "tie.rail"))
+    if CASE == "rows_pinned":
+        allow_unrelated_conductors(["CA", "CB"], why = "the tiles' columns")

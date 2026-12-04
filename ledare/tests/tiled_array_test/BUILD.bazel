@@ -157,4 +157,48 @@ py_test(
     ],
 )
 
+# The centroid guard over tiles, guard.stk.star's cases drawn in the test's
+# process by the build's programs on gf180mcuD (guard_test.py): tiles across a
+# derived gap in unequal shares, a derived gap in a tile, a tile of two
+# frames, a subcell of all of a member's tiles, a whole capacitor's row beside
+# a tile, a waiver of the group in a tile and in a subcell of all of its
+# tiles, and a precise pair of MOSFETs in two subcells, across a derived gap
+# in each or between them, each refused; tiles across a pinned gap, drawn
+# with the block's waiver. Small, its timeout moderate: it draws some twenty
+# subcells of a few units or a transistor and one block, each by the host and
+# the drawing program, seconds warm and under a minute cold.
+py_test(
+    name = "guard_test",
+    size = "small",
+    timeout = "moderate",
+    srcs = ["guard_test.py"],
+    args = [
+        "--host=$(rlocationpath //ledare/layout/procedural:script_layout)",
+        "--draw=$(rlocationpath //ledare/layout/draw:draw_for_tests)",
+        "--descriptors=$(rlocationpath :tiled_parameters_descriptors)",
+        "--script=$(rlocationpath guard.stk.star)",
+        "--parameters=$(rlocationpath :tiled_gf180mcuD_parameters.binpb)",
+    ],
+    data = [
+        "guard.stk.star",
+        ":tiled_gf180mcuD_parameters.binpb",
+        ":tiled_parameters_descriptors",
+        "//ledare/layout/draw:draw_for_tests",
+        "//ledare/layout/procedural:script_layout",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":tiled_py_pb2",
+        "//ledare/layout/drawers:diagram_drawer",
+        "//ledare/layout/drawers:script_drawer",
+        "//ledare/layout/procedural:script",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "//ledare/pdk:testing",
+        "//ledare/schematic/procedural:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 license_check(name = "license_query")

@@ -11,10 +11,25 @@
 //! moving together, as a diagram's symmetry statements hold their images.
 //! Each refusal stands at the word of the first row that holds a member, as
 //! Stick's stands at its band.
+//!
+//! A row counts what stands in it (parallel passives, step 3a): a row of
+//! transistors its pattern's places, a row of capacitor units its units, a
+//! row of a capacitor its units, and a row of cells each subcell's
+//! subtree's units of a capacitor, its part's count or every unit of one
+//! that it draws whole, and fingers of a MOSFET that it draws, fingers times
+//! multiplier, as a member stands whole in one drawing and the guard reads
+//! each member's share of its own count. A subcell whose subtree holds some
+//! of a group's units and not all, of a group of capacitors or of MOSFETs,
+//! pins every gap between its rows and is of one frame, refused at its
+//! `place_rows`: its own guard can't judge a gap that moves its rows and
+//! every row beyond it in its placer, which it doesn't see, and its placer
+//! sees it as one count. A group of resistors is left as the guard leaves it
+//! in one drawing, unguarded: no row of resistors is counted.
 
 use std::collections::BTreeMap;
 
-use circuit_rust_proto::ledare::{intent, match_group, module};
+use circuit_rust_proto::ledare::{device, intent, match_group, module};
+use part_rust_proto::ledare::stick::Part;
 use placed::Align;
 use placed::centroids::{self, Mover, Placement, Uncentred};
 use placed_rust_proto::ledare::rows::{align, gap};
@@ -52,6 +67,123 @@ fn groups(inputs: &Inputs) -> Vec<Vec<String>> {
         }
     }
     found
+}
+
+/// What the guard counts of a device whole, and the word for its units.
+#[derive(Clone, Copy)]
+struct Whole {
+    count: i64,
+    word: &'static str,
+}
+
+/// The block's capacitors and MOSFETs by name, each with what the guard
+/// counts of it whole: a capacitor's units, its multiplier, and a MOSFET's
+/// fingers, fingers times multiplier. A resistor is none's, as no row of
+/// resistors is counted.
+fn units(inputs: &Inputs) -> BTreeMap<String, Whole> {
+    let Some(module::Body::Netlist(netlist)) = &inputs.module().body else {
+        return BTreeMap::new();
+    };
+    (netlist.devices.iter())
+        .filter_map(|d| {
+            let whole = match &d.kind {
+                Some(device::Kind::PdkCapacitor(c)) => Whole {
+                    count: i64::from(c.multiplier),
+                    word: "units",
+                },
+                Some(device::Kind::Mosfet(m)) => Whole {
+                    count: i64::from(m.fingers) * i64::from(m.multiplier),
+                    word: "fingers",
+                },
+                _ => return None,
+            };
+            Some((d.name.clone(), whole))
+        })
+        .collect()
+}
+
+/// What `part`'s subtree draws of `device`, of `whole` units: its count
+/// where it draws a capacitor in part (`Part.units`), every unit where it
+/// names it whole, or none.
+fn subtree(part: &Part, device: &str, whole: i64) -> i64 {
+    match part.units.iter().find(|u| u.device == device) {
+        Some(units) => units.count,
+        None if part.devices.iter().any(|d| d == device) => whole,
+        None => 0,
+    }
+}
+
+/// Of each of `groups` whose members are all counted in `units`,
+/// capacitors or MOSFETs, that the subtree of `part`, a subcell's, holds
+/// some units of and not all, a refusal at `recorder`'s `place_rows` where a
+/// gap between its rows is free, or its frames stand side by side; and the
+/// groups that it refused, which the guard leaves to it.
+fn partial(
+    part: &Part,
+    groups: &[Vec<String>],
+    units: &BTreeMap<String, Whole>,
+    recorder: &Recorder,
+) -> (Vec<Diagnostic>, Vec<usize>) {
+    let mut failures = Vec::new();
+    let mut refused = Vec::new();
+    let Some(placed) = &recorder.placed else {
+        return (failures, refused);
+    };
+    let rows = &placed.rows;
+    let names: Vec<&str> = rows.rows.iter().map(|r| r.name.as_str()).collect();
+    let row_frames: Vec<&str> = rows.rows.iter().map(|r| r.frame.as_str()).collect();
+    let adjacent = row_gaps::adjacent(&row_frames);
+    let free: Vec<String> = (adjacent.iter().zip(&rows.stated))
+        .filter(|(_, g)| matches!(g.gap, Some(gap::Gap::AtLeast(_))))
+        .map(|(&(upper, lower), _)| format!("{} to {}", names[upper], names[lower]))
+        .collect();
+    let frames = rows.frames.len() > 1;
+    if free.is_empty() && !frames {
+        return (failures, refused);
+    }
+    for (k, members) in groups.iter().enumerate() {
+        let Some(wholes) = (members.iter())
+            .map(|m| units.get(m).copied())
+            .collect::<Option<Vec<Whole>>>()
+        else {
+            continue;
+        };
+        let total: i64 = wholes.iter().map(|w| w.count).sum();
+        let held: i64 = (members.iter().zip(&wholes))
+            .map(|(m, w)| subtree(part, m, w.count))
+            .sum();
+        if held == 0 || held >= total {
+            continue;
+        }
+        // A group is of one kind, as the intents' validation holds it.
+        let what = wholes[0].word;
+        let mut moves = Vec::new();
+        if !free.is_empty() {
+            moves.push(format!(
+                "the lowering derives the {} {}",
+                if free.len() == 1 { "gap" } else { "gaps" },
+                free.join(", ")
+            ));
+        }
+        if frames {
+            moves.push("it places frames side by side".to_string());
+        }
+        failures.push(Diagnostic::at(
+            &placed.place,
+            format!(
+                "the subcell `{}` draws {held} of the {total} {what} of the group {}, some and \
+                 not all, and {}, which would move its {what} against the group's others \
+                 outside it, where its placer's guard sees it as one count: a subcell that \
+                 holds some of a group's units and not all states every gap between its rows \
+                 (`exact_gap`) and places one frame",
+                part.name,
+                members.join("/"),
+                moves.join(", and ")
+            ),
+        ));
+        refused.push(k);
+    }
+    (failures, refused)
 }
 
 /// The sets of `adjacent`'s gaps, each by its two rows of `names`, that the
@@ -97,9 +229,21 @@ pub(crate) fn check(inputs: &Inputs, recorder: &Recorder) -> Vec<Diagnostic> {
         return Vec::new();
     };
     let rows = &placed.rows;
-    let groups = groups(inputs);
+    let mut groups = groups(inputs);
     if groups.is_empty() {
         return Vec::new();
+    }
+    let units = units(inputs);
+    // A subcell that holds some of a group's units and not all: refused
+    // where a gap between its rows is free, which the guard then leaves.
+    let mut failures = Vec::new();
+    if let Some(part) = inputs.part() {
+        let (found, refused) = partial(part, &groups, &units, recorder);
+        failures.extend(found);
+        groups = (groups.into_iter().enumerate())
+            .filter(|(k, _)| !refused.contains(k))
+            .map(|(_, members)| members)
+            .collect();
     }
     let at_least =
         |g: &placed_rust_proto::ledare::rows::Gap| matches!(g.gap, Some(gap::Gap::AtLeast(_)));
@@ -111,11 +255,13 @@ pub(crate) fn check(inputs: &Inputs, recorder: &Recorder) -> Vec<Diagnostic> {
     // As Stick's expansion reads the gaps where the placement states them
     // as its rows' neighbours.
     if adjacent.len() != rows.stated.len() {
-        return Vec::new();
+        return failures;
     }
     // Each placed row's places of each device: a row of transistors', as
-    // its pattern holds them, and a row of capacitor units', a capacitor's
-    // units, whatever their turn.
+    // its pattern holds them; a row of capacitor units', a capacitor's
+    // units, whatever their turn; a row of a capacitor's, its units; and a
+    // row of cells', each subcell's subtree's units of each capacitor and
+    // fingers of each MOSFET.
     let places: Vec<BTreeMap<String, i64>> = names
         .iter()
         .map(|name| {
@@ -134,6 +280,29 @@ pub(crate) fn check(inputs: &Inputs, recorder: &Recorder) -> Vec<Diagnostic> {
                         .filter(|p| *p != EMPTY_PLACE)
                     {
                         *counts.entry(place.clone()).or_insert(0) += 1;
+                    }
+                }
+                Some(Native::Capacitors(row)) => {
+                    for name in &row.names {
+                        let whole = units.get(name).map_or(0, |w| w.count);
+                        *counts.entry(name.clone()).or_insert(0) += whole;
+                    }
+                }
+                Some(Native::Instances(_)) => {
+                    let parts = (recorder.row(name).into_iter())
+                        .flat_map(|d| &d.subcells)
+                        .filter_map(|called| inputs.subcell(&called.name))
+                        .filter_map(|s| s.part.as_option());
+                    for part in parts {
+                        for device in &part.devices {
+                            let Some(whole) = units.get(device) else {
+                                continue;
+                            };
+                            let held = subtree(part, device, whole.count);
+                            if held > 0 {
+                                *counts.entry(device.clone()).or_insert(0) += held;
+                            }
+                        }
                     }
                 }
                 _ => {}
@@ -163,7 +332,6 @@ pub(crate) fn check(inputs: &Inputs, recorder: &Recorder) -> Vec<Diagnostic> {
     };
     let members: Vec<&[String]> = groups.iter().map(Vec::as_slice).collect();
     let gap_words = |k: usize| format!("{} to {}", names[adjacent[k].0], names[adjacent[k].1]);
-    let mut failures = Vec::new();
     for found in centroids::uncentred(&placement, &members) {
         let (row, words) = match found {
             Uncentred::Rows {

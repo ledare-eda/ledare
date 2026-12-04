@@ -83,7 +83,7 @@ pub fn resolve(
         exports.insert(subcell.name.value.clone(), variant.exports());
         checked_variants.insert(k, variant);
     }
-    let subcells: Vec<Subcell> = tree
+    let mut subcells: Vec<Subcell> = tree
         .found
         .into_iter()
         .enumerate()
@@ -94,17 +94,39 @@ pub fn resolve(
             part: found.part,
         })
         .collect();
+    // Each subcell's layout carries its part and its callees' parts, as a
+    // derived source of its scope does, for the centroid guard.
+    let parts: Vec<parts::Part> = subcells.iter().map(|s| s.part.clone()).collect();
+    for subcell in &mut subcells {
+        subcell.variant.part = Some(subcell.part.clone());
+        subcell.variant.callees = called(&parts, &subcell.part.subcells);
+    }
     let (mut variant, found) = checked(&document.layout, switches.block(), values, facts, &exports);
     diagnostics.extend(found);
     diagnostics.extend(parts::unrowed_same_metal(&variant, &subcells, facts));
     if diagnostics.is_empty() {
         diagnostics.extend(parts::check_tree(document, &variant, &subcells, facts));
     }
+    let level_1: Vec<String> = (subcells.iter())
+        .filter(|s| s.level == 1)
+        .map(|s| s.name.clone())
+        .collect();
+    variant.callees = called(&parts, &level_1);
     variant.subcells = subcells;
     if diagnostics.is_empty() {
         return Ok(variant);
     }
     Err(sorted(diagnostics))
+}
+
+/// Of `parts`, those of the subcells `names`, sorted by name.
+fn called(parts: &[parts::Part], names: &[String]) -> Vec<parts::Part> {
+    let mut found: Vec<parts::Part> = (parts.iter())
+        .filter(|p| names.contains(&p.name))
+        .cloned()
+        .collect();
+    found.sort_by(|a, b| a.name.cmp(&b.name));
+    found
 }
 
 /// A subcell of the call tree in a variant, built in its own scope, and its
@@ -322,8 +344,10 @@ pub fn resolve_derived(
     let (variant, diagnostics) = match scope {
         Scope::Block(callees) => {
             let exports = pins(callees);
-            let (variant, mut diagnostics) =
+            let (mut variant, mut diagnostics) =
                 checked(&document.layout, switches.block(), values, facts, &exports);
+            variant.callees = callees.to_vec();
+            variant.callees.sort_by(|a, b| a.name.cmp(&b.name));
             diagnostics.extend(ungiven(&variant, &exports));
             // Its `same_metal`'s devices: its own rows' or its callees'; and
             // the blocks whose groups its statements name by path: those
@@ -341,13 +365,16 @@ pub fn resolve_derived(
         }
         Scope::Subcell(part, callees) => {
             let exports = pins(callees);
-            let (variant, mut diagnostics) = checked(
+            let (mut variant, mut diagnostics) = checked(
                 &document.layout,
                 switches.block(),
                 values,
                 &facts.of_part(&part.ports),
                 &exports,
             );
+            variant.part = Some(part.clone());
+            variant.callees = callees.to_vec();
+            variant.callees.sort_by(|a, b| a.name.cmp(&b.name));
             diagnostics.extend(ungiven(&variant, &exports));
             diagnostics.extend(symmetry::subcell_capacitor_pairs(&variant));
             // Its `same_metal`'s devices: its own rows' alone; and the
@@ -1497,6 +1524,8 @@ impl<'a> Builder<'a> {
             unpaired: Vec::new(),
             bound: Vec::new(),
             subcells: Vec::new(),
+            part: None,
+            callees: Vec::new(),
         }
     }
 

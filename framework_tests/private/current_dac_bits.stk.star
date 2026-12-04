@@ -55,6 +55,20 @@ OUTPUT_WIDTH = _two_cuts("m3", "m4") if pdk() == "gf180mcuD" else PIN_WIDTH
 # group's member that asks for no unrelated conductors.
 STATES_NONE = pdk() == "gf180mcuD"
 
+# The gaps that the centroid guard holds pinned
+# (proposals/parallel_passives.md, "The centroid guard"): each slice draws one
+# source of the sources' precise group and not all of it, so it states every
+# gap between its rows, switches to tap and tap to source; and the block states
+# its gap from the reference row to the slices, as M0 and the dummy LSB stand
+# wholly above it and the bits' sources wholly below. Each is the width that
+# the lowering solved where it was free, the same in every slice, so that the
+# drawing stays as it was. A change of the devices' sizes or of a PDK's rules
+# can need more room than a pin gives, which the lowering then refuses: solve
+# that gap again free, in a probe of the script with the pin left out, and
+# state the width that it gives.
+SLICE_GAPS = {"gf180mcuD": (925, 1110), "sky130A": (200, 65)}[pdk()]
+REFERENCE_GAP = {"gf180mcuD": 2210, "sky130A": 2010}[pdk()]
+
 def _foot(name, terminals, side):
     """`terminals`' via up to m3 on `side` of their row.
 
@@ -126,11 +140,17 @@ def bit(i):
     letter = LETTERS[i]
     drain = "x" + letter
     source = "M%d" % (i + 1)
-    place_rows([
-        row("switches", "M%sp M%sn" % (letter.upper(), letter.upper()), sd = "up"),
-        rail("tap", "vss"),
-        row("source", source, sd = "up", dummies = 1, butted = True),
-    ])
+    place_rows(
+        [
+            row("switches", "M%sp M%sn" % (letter.upper(), letter.upper()), sd = "up"),
+            rail("tap", "vss"),
+            row("source", source, sd = "up", dummies = 1, butted = True),
+        ],
+        gaps = [
+            exact_gap("switches", "tap", SLICE_GAPS[0]),
+            exact_gap("tap", "source", SLICE_GAPS[1]),
+        ],
+    )
 
     # The outputs, each from its switch's drains up to the top edge.
     for net in ("outp", "outn"):
@@ -208,12 +228,15 @@ def layout():
     """MD above M0 and the dummy LSB, above the bits' slices side by side."""
     bits = p().bits
     dummy = "M%d" % (bits + 1)
-    place_rows([
-        row("switch", "MD", sd = "down"),
-        rail("tap", "vss"),
-        row("reference", "M0 %s M0" % dummy, sd = "up", dummies = 1, butted = True),
-        cells("bits", [subcell(bit, i) for i in range(bits)]),
-    ])
+    place_rows(
+        [
+            row("switch", "MD", sd = "down"),
+            rail("tap", "vss"),
+            row("reference", "M0 %s M0" % dummy, sd = "up", dummies = 1, butted = True),
+            cells("bits", [subcell(bit, i) for i in range(bits)]),
+        ],
+        gaps = [exact_gap("reference", "bits", REFERENCE_GAP)],
+    )
 
     # The reference row's sources up to the tap row, whose rail goes on
     # beyond the rows' right end to the ground's column.

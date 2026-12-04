@@ -7,9 +7,9 @@ use circuit_rust_proto::ledare::{intent, match_group, module};
 use crate::testing::{NAME, package, parameters, pdk, program};
 use crate::{Inputs, run};
 
-/// The errors of `text`, on the fixtures' circuit whose pair, M1 and M2,
-/// asks for a common centroid too.
-fn refusals(text: &str) -> Vec<String> {
+/// The fixtures' circuit whose pair, M1 and M2, asks for a common centroid
+/// too.
+fn centred() -> circuit_rust_proto::ledare::Package {
     let mut package = package();
     let top = package.top.clone();
     let module = (package.modules.iter_mut())
@@ -25,7 +25,13 @@ fn refusals(text: &str) -> Vec<String> {
                 .push(EnumValue::from(match_group::Geometry::COMMON_CENTROID));
         }
     }
-    let inputs = Inputs::new(NAME, text.to_string(), parameters(), package, pdk()).expect("inputs");
+    package
+}
+
+/// The errors of `text`, on the circuit [`centred`].
+fn refusals(text: &str) -> Vec<String> {
+    let inputs =
+        Inputs::new(NAME, text.to_string(), parameters(), centred(), pdk()).expect("inputs");
     match run(&inputs) {
         Ok(_) => Vec::new(),
         Err(errors) => errors.iter().map(|e| e.render(NAME, text)).collect(),
@@ -68,4 +74,195 @@ fn a_pinned_gap_between_frames_holds_a_centred_group() {
     // As Stick's centroids_frames_pinned.stk is taken.
     let found = refusals(&frames("exact_gap(\"left\", \"right\", 2000)"));
     assert!(found.is_empty(), "{found:?}");
+}
+
+/// The fixtures' circuit with CA and CB, four units each, 5 um square, from
+/// top to ba and to bb, a precise group, which a script draws in tiles.
+fn tiled_package() -> circuit_rust_proto::ledare::Package {
+    use circuit_rust_proto::ledare::{Device, Intent, MatchGroup, PdkCapacitor, device};
+    let mut package = package();
+    let top = package.top.clone();
+    let module = (package.modules.iter_mut())
+        .find(|m| m.name == top)
+        .expect("the top module");
+    let Some(module::Body::Netlist(netlist)) = &mut module.body else {
+        panic!("the top module's netlist");
+    };
+    let template = netlist
+        .devices
+        .iter()
+        .find_map(|d| match &d.kind {
+            Some(device::Kind::PdkCapacitor(c)) if d.name == "C0" => Some(c.as_ref().clone()),
+            _ => None,
+        })
+        .expect("C0");
+    for (name, b) in [("CA", "outp"), ("CB", "outn")] {
+        netlist.devices.push(Device {
+            name: name.to_string(),
+            kind: Some(device::Kind::PdkCapacitor(Box::new(PdkCapacitor {
+                a: "vdd".to_string(),
+                b: b.to_string(),
+                multiplier: 4,
+                ..template.clone()
+            }))),
+            ..Default::default()
+        });
+    }
+    netlist.intents.push(Intent {
+        kind: Some(intent::Kind::Match(Box::new(MatchGroup {
+            members: vec!["CA".to_string(), "CB".to_string()],
+            geometry: vec![EnumValue::from(match_group::Geometry::COMMON_CENTROID)],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    package
+}
+
+/// A script whose subcell `tile` draws two units of CA over two of CB, its
+/// gaps `gaps`, and whose own layout draws the fixtures' devices and the
+/// rest of CA and CB.
+fn tiled(gaps: &str) -> String {
+    format!(
+        r#"def tile():
+    """Two units of CA over two of CB."""
+    place_rows([
+        capacitor_units("r0", "CA CA", legs = "down"),
+        capacitor_units("r1", "CB CB", legs = "down"),
+    ]{gaps})
+
+def layout():
+    """The fixtures' devices, the rest of CA and CB, and the tile."""
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("pair", "M1 M2", sd = "up"),
+        row("tail", "M0", sd = "up"),
+        resistors("bias", "R0 R1 R2"),
+        capacitors("cap", "C0", contacts = "left"),
+        capacitor_units("own", "CA CB CA CB", legs = "down"),
+        cells("tiles", tile),
+    ])
+"#
+    )
+}
+
+/// The errors of the run of `text`'s subcell `tile`, given its planned
+/// part, of the circuit [`tiled_package`].
+fn tile_errors(text: &str) -> Vec<String> {
+    subcell_errors(text, tiled_package, "tile")
+}
+
+/// The errors of the run of `text`'s subcell `name`, given its planned
+/// part, of the circuit that `circuit` makes.
+fn subcell_errors(
+    text: &str,
+    circuit: fn() -> circuit_rust_proto::ledare::Package,
+    name: &str,
+) -> Vec<String> {
+    let inputs =
+        || Inputs::new(NAME, text.to_string(), parameters(), circuit(), pdk()).expect("inputs");
+    let plan = crate::plan(&inputs()).expect("the plan");
+    let (_, part) = (plan.subcells.iter())
+        .find(|(_, p)| p.name == name)
+        .expect("the subcell's part");
+    match run(&inputs().of_subcell(part.clone())) {
+        Ok(_) => Vec::new(),
+        Err(errors) => errors.iter().map(|e| e.render(NAME, text)).collect(),
+    }
+}
+
+#[test]
+fn a_subcell_that_holds_some_of_a_groups_units_pins_every_gap_between_its_rows() {
+    // Its gap free: refused at its `place_rows`, naming the group and the
+    // gap.
+    let found = tile_errors(&tiled(""));
+    assert!(
+        found.iter().any(|e| e.starts_with(
+            "test.stk.star:3:5: the subcell `tile` draws 4 of the 8 units of the group CA/CB, \
+             some and not all, and the lowering derives the gap r0 to r1, which would move its \
+             units against the group's others outside it, where its placer's guard sees it as \
+             one count: a subcell that holds some of a group's units and not all states every \
+             gap between its rows (`exact_gap`) and places one frame"
+        )),
+        "{found:?}"
+    );
+    // Pinned: its guard holds nothing against it.
+    let found = tile_errors(&tiled(", gaps = [exact_gap(\"r0\", \"r1\", 3600)]"));
+    assert!(
+        !found.iter().any(|e| e.contains("some and not all")),
+        "{found:?}"
+    );
+}
+
+/// The circuit [`centred`] with no symmetric pair, so that M1 and M2 may
+/// stand in two layouts, as a precise group of MOSFETs that no pair holds.
+fn unpaired() -> circuit_rust_proto::ledare::Package {
+    let mut package = centred();
+    let top = package.top.clone();
+    let module = (package.modules.iter_mut())
+        .find(|m| m.name == top)
+        .expect("the top module");
+    let Some(module::Body::Netlist(netlist)) = &mut module.body else {
+        panic!("the top module's netlist");
+    };
+    netlist
+        .intents
+        .retain(|i| !matches!(i.kind, Some(intent::Kind::Symmetry(_))));
+    package
+}
+
+/// A script whose subcell `half` draws M1, of the pair, over a ground rail,
+/// its gaps `gaps`, and whose own layout draws M2 and the fixtures' other
+/// devices.
+fn halved(gaps: &str) -> String {
+    format!(
+        r#"def half():
+    """M1 over a ground rail."""
+    place_rows([
+        row("a", "M1", sd = "up"),
+        rail("ground", "vss"),
+    ]{gaps})
+
+def layout():
+    """The fixtures' devices but M1, and the half."""
+    place_rows([
+        rail("top", "vdd"),
+        row("loads", "M3 M4", sd = "down"),
+        row("pair", "M2", sd = "up"),
+        row("tail", "M0", sd = "up"),
+        resistors("bias", "R0 R1 R2"),
+        capacitors("cap", "C0", contacts = "left"),
+        cells("halves", half),
+    ])
+"#
+    )
+}
+
+#[test]
+fn a_subcell_that_holds_one_of_a_pair_of_mosfets_pins_every_gap_between_its_rows() {
+    // Its gap free: refused at its `place_rows`, naming the group, its
+    // fingers and the gap, as a subcell that holds some of a group of
+    // capacitors' units is.
+    let found = subcell_errors(&halved(""), unpaired, "half");
+    assert!(
+        found.iter().any(|e| e.starts_with(
+            "test.stk.star:3:5: the subcell `half` draws 2 of the 4 fingers of the group M1/M2, \
+             some and not all, and the lowering derives the gap a to ground, which would move \
+             its fingers against the group's others outside it, where its placer's guard sees \
+             it as one count: a subcell that holds some of a group's units and not all states \
+             every gap between its rows (`exact_gap`) and places one frame"
+        )),
+        "{found:?}"
+    );
+    // Pinned: its guard holds nothing against it.
+    let found = subcell_errors(
+        &halved(", gaps = [exact_gap(\"a\", \"ground\", 600)]"),
+        unpaired,
+        "half",
+    );
+    assert!(
+        !found.iter().any(|e| e.contains("some and not all")),
+        "{found:?}"
+    );
 }

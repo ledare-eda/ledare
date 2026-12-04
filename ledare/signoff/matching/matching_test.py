@@ -3261,6 +3261,61 @@ class AllowedTest(unittest.TestCase):
             [("", "the parent's track"), ("core", "core's column")],
         )
 
+    def test_a_tiles_crossing_is_no_waiver_of_the_blocks(self) -> None:
+        """CA and CB, two units each, drawn in two tiles, subcells that each
+        draw one unit of each (parallel passives, step 3a), flattened into
+        the block's cell, the first tile's own m3 of x under CA's plate: a
+        group drawn in tiles is the block's own layout's to waive, and its
+        waiver covers its own drawing alone, so the report gives the
+        crossing the tile's drawing, which no waiver covers, and the waiver
+        the block's own."""
+        mim = self.pdk.capacitor_class("mim").capacitor(
+            w=units.um(6), l=units.um(6), multiplier=2
+        )
+        netlist = Netlist()
+        netlist.add("CA", mim, a="top", b="ba")
+        netlist.add("CB", mim, a="top", b="bb")
+        netlist.add_intents(*precise_match(("CA", "CB")))
+        block = netlist.build(
+            "tiled",
+            [
+                inout("top"),
+                inout("ba"),
+                inout("bb"),
+                inout("x", no_connect=True),
+                ground("vss", no_connect=True),
+            ],
+        )
+
+        def tile(crossed: bool) -> Cell:
+            cell = Cell("tile")
+            for name, bottom, x in (("CA", "ba", 0), ("CB", "bb", 9000)):
+                cell.add("capm", Rect(x, -2500, x + 6000, 3500), "top")
+                cell.add("m4", Rect(x - 600, -3100, x + 6600, 4100), bottom)
+            if crossed:
+                cell.add("m3", Rect(1000, -4000, 2000, 5000), "x")
+            cell.subcell = True
+            cell.freeze()
+            return cell
+
+        top = Cell(block.name)
+        top.place("t0", tile(crossed=True))
+        top.place("t1", tile(crossed=False)).transform = Transform(0, 12000)
+        subcells.flatten(top, block.module)
+        top.allow_unrelated_conductors = [
+            AllowUnrelatedStatement(("CA", "CB"), "the block's columns")
+        ]
+        top.freeze()
+        (group,) = _report(top, block.package, "gf180mcuD", status=1).groups
+        self.assertEqual(group.name, "CA/CB")
+        rule = _rules_of(group)["no unrelated conductors"]
+        self.assertFalse(rule.passed)
+        self.assertEqual([c.drawing for c in rule.crossings], ["t0"])
+        self.assertEqual(
+            [(w.drawing, w.why) for w in group.waivers],
+            [("", "the block's columns")],
+        )
+
     def test_a_parents_crossing_fails_whatever_a_subcells_allowance(self) -> None:
         """MA and MB drawn by a subcell `first`, which allows other nets'
         conductors over their gates, flattened into a cell whose own m3 of
