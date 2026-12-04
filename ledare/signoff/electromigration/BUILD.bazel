@@ -607,16 +607,6 @@ rust_test(
     ],
 )
 
-# The planner of the pool, Rust's, one for every block and PDK, which
-# `electromigration_simulations` runs (plan_rust.rs).
-rust_binary(
-    name = "plan_rust",
-    srcs = ["plan_rust.rs"],
-    edition = RUST_EDITION,
-    visibility = ["//visibility:public"],
-    deps = ["//ledare/signoff/measure:layout_pools_rust"],
-)
-
 proto_library(
     name = "testing_proto",
     testonly = True,
@@ -1090,10 +1080,11 @@ py_test(
     # Small: 1.2 s on a quiet machine.
     size = "small",
     srcs = ["electromigration_report_test.py"],
-    # The pool's planner and the readings' program, which it runs.
+    # The pool's planner and the readings' program, the toolbox's, which it
+    # runs.
     data = [
-        ":plan_rust",
-        "//ledare/signoff:pool_readings_rust",
+        "//ledare/toolbox/signoff:electromigration_planner",
+        "//ledare/toolbox/signoff:pool_readings",
     ],
     python_version = PYTHON_VERSION,
     deps = [
@@ -1144,8 +1135,8 @@ no_target_test(
     size = "small",
     forbidden = _REPORT_CRATES,
     programs = [
-        ":plan_rust",
-        "//ledare/signoff:pool_readings_rust",
+        "//ledare/toolbox/signoff:electromigration_planner",
+        "//ledare/toolbox/signoff:pool_readings",
     ],
     why = "The electromigration check's planner and the pool's readings' program are programs of their own, apart from its report's, so that an edit of the report reruns no plan or readings (proposals/done/layout_in_rust.md, steps 16b and 16c)",
 )

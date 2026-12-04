@@ -24,22 +24,40 @@ to select entries and follow references.
 ## Reports and their tests
 
 **Finished-block checks live in `ledare/signoff`, one Bazel package per check
-with several files; drawing, extraction and drawing-time checks stay in
+with several files, and the toolbox's programs that a PDK names in
+`ledare/toolbox/signoff`; drawing, extraction and drawing-time checks stay in
 `ledare/layout`.** Shared sign-off code and single-file checks stay at signoff's
-top level. A module that draws as well as checks, or that drawing imports, stays
-in layout without being split: `layout/finish`'s `latchup` crate draws the
-markers and checks the rings in `finish`. Only the non-test layout libraries
-`extracted` and `verified` depend on signoff, through `signoff/lvs`: extraction
-runs LVS first. Drawing libraries have no such dependency; layout's tests may
-run sign-off checks on their fixtures. The block's own dummy fill lives in
-`layout/fill`. The drawing program's `finish` uses the independent
-`fill_exclusion` crate in `layout/finish`. Floating-metal extraction and G13's
-same-net notch fill stay with extraction and drawing. This separates what makes
-a block from what judges it, and keeps each check findable. *Rejected:* checks
-under layout (the directory mixes making a block with judging it); a flat
-signoff directory (a check's files are spread among unrelated checks); moving
-drawing-time checks out of layout (drawing would depend on its finished-block
-checks).
+top level. A program that a PDK's tool or pool entry names is the toolbox's,
+with its own crates, its fixtures and its tests: a check's program in
+`ledare/toolbox/signoff/<check>`, and the layout pools' planners, their
+readings' program and their crate, `signoff_layout_pools`, in
+`ledare/toolbox/signoff/pools`. What a framework target reads or links stays in
+`ledare/signoff/<check>`: the reports' and the readings' formats, the words, and
+the code that the framework shares with a program, as the measuring that the
+symmetry and matching checks' pools share with the layout pools
+(`signoff_measure`, `signoff_prepared`), so that no framework target depends on
+the toolbox (pdks_and_tools.md, "Ledare's non-test code names no PDK or PDK
+package, ..."). A report program still in `ledare/signoff` moves there with the
+PR that configures it from its tool (proposals/pdk_packages.md, "Step 2's
+toolbox split"). A module that draws as well as checks, or that drawing imports,
+stays in layout without being split: `layout/finish`'s `latchup` crate draws the
+markers and checks the rings in `finish`. Only the non-test layout library
+`extracted` depends on signoff, through `signoff/lvs`, as the test-only
+`verified` does too: extraction runs LVS first. Drawing libraries have no such
+dependency; layout's tests may run sign-off checks on their fixtures. The
+block's own dummy fill lives in `layout/fill`. The drawing program's `finish`
+uses the independent `fill_exclusion` crate in `layout/finish`. Floating-metal
+extraction and G13's same-net notch fill stay with extraction and drawing. This
+separates what makes a block from what judges it, and keeps each check findable.
+*Rejected:* checks under layout (the directory mixes making a block with judging
+it); a flat signoff directory (a check's files are spread among unrelated
+checks); moving drawing-time checks out of layout (drawing would depend on its
+finished-block checks); moving a crate that a framework target links with the
+program that also links it (the crate's paths are in every binary that links it,
+in its panic messages and the exception tables that the linker keeps, so its
+framework readers would rerun too: the symmetry planning for `signoff_measure`,
+the tables and views for a report's format); a program of the toolbox's left in
+`ledare/signoff` behind an alias (the framework could depend on it unseen).
 
 **Every check of a layout is a build action that writes its report, whether or
 not the layout passes, and a test that reads it.** DRC
@@ -745,39 +763,41 @@ their sign-off test's arguments one rule, `signoff_arguments`
 (`ledare/signoff_test.bzl`), over the block's sign-off reports; and
 `_POOL_CHECKS` (ledare.bzl) holds what loading reads of each: whether it plans
 the pool (`plans`) or a pool of its own (`channels`), whose planner, a Rust
-program apart, one for every block and PDK, the pool's rule names. Each reads
-the spec and the pools through its readings (signoff/readings.proto;
+program apart, one for every block and PDK, the PDK's pool entry names. Each
+reads the spec and the pools through its readings (signoff/readings.proto;
 proposals/done/layout_in_rust.md, step 16c): one action of the pool's,
-`name_<pdk>_electromigration_readings` (`_pool_readings`; the program
-`//ledare/signoff:pool_readings_rust`, signoff/measure/pool_readings.rs, one for
-every block and PDK, which builds the spec's hooks of its file and carries no
-block's code), reads the pool once, and the hot carrier check's pool of
-channels, at the conditions that their planning finds, a reading for each
-logical entry, a group's of one stored entry ("A sign-off pool of a check of a
-layout plans, simulates and reads one stored entry ..."), and writes each
-check's file of what it reads: what the spec declares and refuses, the
-conditions of the use apart from the PDK's limits, which each check holds to its
-own as `conditions_of` does, the spec's block under test where the check reads
-its devices, the DC states' currents or the terminals' voltages, of the DC
-states alone of a check that holds no activity, as the poly checks, of the hot
-carrier check both, of its DC states alone, and its activities' channels, and,
-of the electromigration check, its steered states and the children's targets.
-What fails as a check reads the pools, of a class of readings.py's `FAILURES`,
-is recorded in that check's file, as its own reading failed it, and the action
-writes every file: of the pool, a manifest of another pool or of no identity, or
-a result that it lacks or that doesn't parse, in each reader's; of the hot
-carrier check's pool of channels, a manifest not given, of another pool or that
-doesn't parse, or a result of it that doesn't parse, in that check's alone; so
-that a check that reads nothing there, of a block without what it holds, still
-reports, and what a check reports (pool_measuring.py's `ERRORS`) stays its
-report's error. Anything else fails the whole action, which then writes none of
-the nine files, so that every check's report and test fails to build with it, as
-a fault of the build's, not of the block: a file that it is given and that isn't
-there, the pool's manifest or the channels', the pool's own manifest that
-doesn't parse, which it reads before any check, a session whose read-back of the
-stress doesn't hold, and its command line (signoff/measure/pool_readings.rs and
-its tests). The report's program carries none of the block's code nor the pools'
-benches (`reports_read_no_benches_test`, and of the benches in Rust, the pools'
+`name_<pdk>_electromigration_readings` (`_pool_readings`; the program that the
+PDK's electromigration pool entry names, the toolbox's
+`//ledare/toolbox/signoff:pool_readings`,
+toolbox/signoff/pools/pool_readings.rs, one for every block and PDK, which
+builds the spec's hooks of its file and carries no block's code), reads the pool
+once, and the hot carrier check's pool of channels, at the conditions that their
+planning finds, a reading for each logical entry, a group's of one stored entry
+("A sign-off pool of a check of a layout plans, simulates and reads one stored
+entry ..."), and writes each check's file of what it reads: what the spec
+declares and refuses, the conditions of the use apart from the PDK's limits,
+which each check holds to its own as `conditions_of` does, the spec's block
+under test where the check reads its devices, the DC states' currents or the
+terminals' voltages, of the DC states alone of a check that holds no activity,
+as the poly checks, of the hot carrier check both, of its DC states alone, and
+its activities' channels, and, of the electromigration check, its steered states
+and the children's targets. What fails as a check reads the pools, of a class of
+readings.py's `FAILURES`, is recorded in that check's file, as its own reading
+failed it, and the action writes every file: of the pool, a manifest of another
+pool or of no identity, or a result that it lacks or that doesn't parse, in each
+reader's; of the hot carrier check's pool of channels, a manifest not given, of
+another pool or that doesn't parse, or a result of it that doesn't parse, in
+that check's alone; so that a check that reads nothing there, of a block without
+what it holds, still reports, and what a check reports (pool_measuring.py's
+`ERRORS`) stays its report's error. Anything else fails the whole action, which
+then writes none of the nine files, so that every check's report and test fails
+to build with it, as a fault of the build's, not of the block: a file that it is
+given and that isn't there, the pool's manifest or the channels', the pool's own
+manifest that doesn't parse, which it reads before any check, a session whose
+read-back of the stress doesn't hold, and its command line
+(toolbox/signoff/pools/pool_readings.rs and its tests). The report's program
+carries none of the block's code nor the pools' benches
+(`reports_read_no_benches_test`, and of the benches in Rust, the pools'
 measuring crates, `reports_read_no_rust_benches_test`; the limits that the
 reports hold are signoff/electromigration/limits.py, apart) and reads its file
 in place of the spec and the pools, and, of a check whose readings hold the
@@ -919,21 +939,22 @@ that carries waveforms; the spool stays for those, and for a pool of many
 entries, whose records still add up: peak RSS was 12.0 MB at most over the 282
 pools (StrongARM's four tracks on sky130A, 2026-12-03), and the 2,376 readings
 files of this repository's blocks and sweeps together 20.3 MB, where they were
-1,296 MB. `pool_readings_rust` (`ledare/signoff/measure/pool_readings.rs`,
-`_pool_readings` in `ledare/ledare.bzl`) decodes one session's result at a time,
-but cannot write each check's file directly while reading the pool: any failed
-logical entry discards its sequence's earlier records, duplicate
-`(state, condition)` pairs are rejected across the whole pool before a reading
-failure is reported, `voltages` places every DC state before every activity
-while the pool is read condition by condition, several checks share the same
-sequences with different surrounding fields, and `HotCarriersReadings` wraps its
-pool part in a length-prefixed field. Spooling the encoded `Reading` records of
-`currents`, `cycled_voltages`, and the hot carrier check's `channels` through
-`ledare/signoff/measure/spool.rs` keeps those three sequences' records bounded
-to at most one entry's decoded result, period, and encoded record in memory at
-once; the small DC-only sequences (`held_currents`, `held_voltages`) and
-per-entry bookkeeping (`ats`, `seen`, and the pool plans) still grow with the
-pool. Each spool file is created lazily on the first record written to a
+1,296 MB. The readings' program
+(`ledare/toolbox/signoff/pools/pool_readings.rs`, `_pool_readings` in
+`ledare/ledare.bzl`) decodes one session's result at a time, but cannot write
+each check's file directly while reading the pool: any failed logical entry
+discards its sequence's earlier records, duplicate `(state, condition)` pairs
+are rejected across the whole pool before a reading failure is reported,
+`voltages` places every DC state before every activity while the pool is read
+condition by condition, several checks share the same sequences with different
+surrounding fields, and `HotCarriersReadings` wraps its pool part in a
+length-prefixed field. Spooling the encoded `Reading` records of `currents`,
+`cycled_voltages`, and the hot carrier check's `channels` through
+`ledare/toolbox/signoff/pools/spool.rs` keeps those three sequences' records
+bounded to at most one entry's decoded result, period, and encoded record in
+memory at once; the small DC-only sequences (`held_currents`, `held_voltages`)
+and per-entry bookkeeping (`ats`, `seen`, and the pool plans) still grow with
+the pool. Each spool file is created lazily on the first record written to a
 sequence that a requested check actually reads (skipping unused waveform
 sequences) in the directory of the first declared `--readings` output, opened
 with `create_new` and unlinked immediately while keeping the open handle so no
@@ -973,14 +994,14 @@ logical entry, in its order, a group's later ones naming the reading that holds
 their values (`same_as`), which every decoder gives them, so that every check's
 report and the sign-off tables are what they were.** A pool's *logical* entries
 are one for each bench's call at each condition of the use, in the order of the
-use's conditions, `bench/<n>` (`catalog` in signoff/measure/em_plan.rs and
+use's conditions, `bench/<n>` (`catalog` in toolbox/signoff/pools/em_plan.rs and
 channels_plan.rs). Its *stored* entries hold them (`Pooled`, `pooled` in
-signoff/measure/layout_pool.rs): a group's logical entries, the conditions that
-differ only in their passive corner, the corner, the temperature and the supply
-the same, share the stored entry of the first of them in the use's order, its
-own, at the typical passive corner, whose condition it is simulated at and whose
-id names it in words (`Measurement::named`, and `data_of`'s name, so that a
-failure's words name the logical `bench/<n>` as before); a logical entry of no
+toolbox/signoff/pools/layout_pool.rs): a group's logical entries, the conditions
+that differ only in their passive corner, the corner, the temperature and the
+supply the same, share the stored entry of the first of them in the use's order,
+its own, at the typical passive corner, whose condition it is simulated at and
+whose id names it in words (`Measurement::named`, and `data_of`'s name, so that
+a failure's words name the logical `bench/<n>` as before); a logical entry of no
 group is a stored entry of its own. The plan holds the stored entries alone,
 named by their position among them, `bench/<k>`, densely, for its lookup; the
 merge orders a session's members by their digests, so the invocations' names
@@ -1810,10 +1831,10 @@ ask for ("The symmetry calibration is planned by the group comparison itself,
 of no other check's. The electromigration check's pool and the hot carrier
 check's (`electromigration_simulations` and `channel_simulations`) are planned
 alike, from the same provider and the layout's circuit, by their checks'
-planners, Rust programs, one for every block and PDK, which the rules name
-(`//ledare/signoff/electromigration:plan_rust` and
-`//ledare/signoff/hot_carriers:plan_rust`; signoff/measure/em_plan.rs and
-channels_plan.rs) and give the PDK's descriptor, the block's spec's hooks' file
+planners, Rust programs, one for every block and PDK, which the PDK's pool
+entries name (`//ledare/toolbox/signoff:electromigration_planner` and
+`:channel_planner`; toolbox/signoff/pools/em_plan.rs and channels_plan.rs) and
+which the rules give the PDK's descriptor, the block's spec's hooks' file
 (`--spec-file`) and the coefficients of the PDK's estimates of each finger's
 stress, as they carry no PDK's files and build no block, apart from their
 reports' programs (`pool_programs_crates_test`), as are the programs of the
@@ -5443,7 +5464,7 @@ on fixtures of Ledare's own (signoff/electromigration/testing.py). A name that
 another module uses is public, and one that only its own uses is private. The
 report action's program, signoff/electromigration/electromigration_report.rs, a
 Rust program (proposals/done/layout_in_rust.md, step 16g), and the pool's
-planner, signoff/measure/em_plan.rs, a Rust program too (step 16b;
+planner, toolbox/signoff/pools/em_plan.rs, a Rust program too (step 16b;
 proposals/done/measurement_api.md, step 7), are apart, so that no action runs a
 module that `signoff/electromigration/__init__.py` imports; so is the test's
 verdict, the crate `electromigration_reading`
@@ -5744,7 +5765,7 @@ benches keep the terminals' voltages, with no request changed by what they
 keep.** The pool's last stage at a DC state holds each device at its terminals'
 voltages, by a source on a net of its own, `n<k>_<terminal>` (`held_devices`,
 signoff/measure/transform.rs), which its operating point saves, so the DC
-state's measurement (`Electromigration` in signoff/measure/em_plan.rs, the
+state's measurement (`Electromigration` in toolbox/signoff/pools/em_plan.rs, the
 Python's `_DcTerminals` until the planner was Rust's) keeps each terminal's
 voltage beside its current (`DcTerminalsState.voltages`, `read_voltages` in
 signoff/measure/extract.rs), and the voltage check reads them from the pool's
@@ -6219,8 +6240,8 @@ signoff/hot_carriers/hot_carriers_report.rs), with its test,
   check reads the electromigration check's simulations, ..."); over each
   activity's period, the current through its channel and its terminals' voltages
   from a pool of the check's own, `:<block>_<pdk>_hot_carriers_simulations`
-  (signoff/measure/channels_plan.rs, planned by its program, Rust's, as the
-  electromigration check's plans its own, a rule of simulation.bzl's,
+  (toolbox/signoff/pools/channels_plan.rs, planned by its program, Rust's, as
+  the electromigration check's plans its own, a rule of simulation.bzl's,
   `channel_simulations`): the same transient of the metered testbench at the
   same conditions, its plan's `device_currents` set, by which the deck compiler
   adds `.options savecurrents_bsim4` to its deck and refuses to share its

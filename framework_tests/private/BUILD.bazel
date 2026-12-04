@@ -4100,10 +4100,11 @@ py_proto_library(
 )
 
 # The checks that read the electromigration check's pool beside it, as
-# ledare.bzl lists them (`pool_checks_listing`), whose readings every pool
-# writes (python_baselines.py's `required`).
+# ledare.bzl lists them (`pool_checks_listing`), and of each PDK those whose
+# readings its pools write, its list's (python_baselines.py's `required`).
 pool_checks_listing(
     name = "pool_checks_listing",
+    pdks = PDKS,
     visibility = ["//visibility:private"],
 )
 

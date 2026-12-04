@@ -10,37 +10,8 @@ import os
 import unittest
 from pathlib import Path
 
-from python.runfiles import runfiles
-
 from ledare.lint import pdk_names
-
-
-def _is_test_bzl(relative: str) -> bool:
-    """Whether `relative` (under `ledare/`) is a test, fixture or test helper."""
-    if relative.startswith("ledare/tests/"):
-        return True
-    parts = Path(relative).parts
-    if "testing" in parts:
-        return True
-    name = Path(relative).name
-    return (
-        name.endswith("_test.bzl")
-        or name.endswith("_testing.bzl")
-        or name.endswith("_fixture.bzl")
-        or name.endswith("_fixtures.bzl")
-        or name.startswith("fixture_")
-        or name.startswith("check_fixtures")
-    )
-
-
-def _locate(rlocation: str) -> Path:
-    files = runfiles.Create()
-    if files is None:
-        raise AssertionError("runfiles were not supplied")
-    found = files.Rlocation(rlocation)
-    if found is None:
-        raise FileNotFoundError(rlocation)
-    return Path(found)
+from ledare.lint.bzl_sources import is_test_bzl, locate
 
 
 class PdkBzlNamesTest(unittest.TestCase):
@@ -48,7 +19,7 @@ class PdkBzlNamesTest(unittest.TestCase):
         descriptor_rlocations = [
             path for path in os.environ["PDK_DESCRIPTORS"].split() if path
         ]
-        descriptors = [_locate(path) for path in descriptor_rlocations]
+        descriptors = [locate(path) for path in descriptor_rlocations]
         pdks = pdk_names.names(descriptors)
         pdk_packages: set[str] = set()
         pdk_root_packages: set[str] = set()
@@ -72,10 +43,10 @@ class PdkBzlNamesTest(unittest.TestCase):
                 "ledare/pdk/pdks.bzl",
                 "ledare/pdk/pdks.bzl must be removed",
             )
-            if _is_test_bzl(relative):
+            if is_test_bzl(relative):
                 continue
             checked.append(relative)
-            source = _locate(rlocation).read_text(encoding="utf-8")
+            source = locate(rlocation).read_text(encoding="utf-8")
             # ledare/internal.bzl is the in-repo visibility allowlist granting
             # `//pdks/...` access to internal PDK-building rules until steps
             # 2-4 move them to the public toolbox; it still may never name a

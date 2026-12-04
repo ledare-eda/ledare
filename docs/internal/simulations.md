@@ -15,10 +15,10 @@ A sign-off check that simulates, as the symmetry test's calibration, the
 electromigration test and the hot carrier check's channels, states what it
 simulates in the program that plans its pool, never as a measurement type. The
 electromigration test's, the hot carrier check's and the symmetry test's
-planners are Rust programs, one for every block and PDK
-(`ledare/signoff/measure`, `em_plan.rs`, `channels_plan.rs` and
-`symmetry_plan.rs`; `//ledare/signoff/electromigration:plan_rust`,
-`//ledare/signoff/hot_carriers:plan_rust` and
+planners are Rust programs, one for every block and PDK (the toolbox's
+`ledare/toolbox/signoff/pools`, `em_plan.rs` and `channels_plan.rs`, which a
+PDK's pool entries name, `//ledare/toolbox/signoff:electromigration_planner` and
+`:channel_planner`; and `ledare/signoff/measure/symmetry_plan.rs`,
 `//ledare/signoff/symmetry:plan_rust`), whose measurements are each a
 `Measurement` of the stages that every sign-off pool shares (the crate
 `signoff_prepared`, `ledare/signoff/measure/prepared.rs`): an entry's first
@@ -57,8 +57,9 @@ transient and for the operating point kept after it, restoring KLU after each
 
 Their hooks are the block's spec of data's, built from its hooks' file by the
 runner's crate `spec_fixtures` (`ledare/signoff/measure/hooks.rs`), and the
-readings of the checks that read the pools are the readings' programs',
-`//ledare/signoff:pool_readings_rust` and, of the symmetry test's calibration,
+readings of the checks that read the pools are the readings' programs', the
+toolbox's `//ledare/toolbox/signoff:pool_readings`, which the PDK's
+electromigration pool entry names, and, of the symmetry test's calibration,
 `//ledare/signoff/symmetry:read_rust`, from the pools' results.
 
 ### Adaptive sign-off planners

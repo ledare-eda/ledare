@@ -74,6 +74,7 @@ pdk_set(
         "//framework_tests/private:__pkg__",
         "//ledare/exceptions:__pkg__",
         "//ledare/signoff:__pkg__",
+        "//ledare/toolbox/signoff/pools:__pkg__",
     ],
 )
 

@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """The `pdk_names` aspect: no non-test code of Ledare's names a PDK or a PDK
-package, and only `testonly` targets of `ledare` may depend on a PDK package
-(decisions/pdks_and_tools.md, "Ledare's non-test code names no PDK or PDK
-package, ...").
+package, only `testonly` targets of `ledare` may depend on a PDK package, and
+only `testonly` targets of `ledare` outside `ledare/toolbox` may depend on the
+toolbox (decisions/pdks_and_tools.md, "Ledare's non-test code names no PDK or
+PDK package, ...").
 
 .bazelrc applies it to every build, as it does ty's (typecheck.bzl), sets
 `--//ledare/lint:pdk_descriptors=//pdks:descriptors`, and asks for its output
@@ -21,7 +22,26 @@ downstream module doesn't depend on any PDK package.
 Of a non-test target in an ledare package of the main repository:
 - Dependency check: fails analysis if any transitive dependency returns
   `PdkInfo` or lives in the PDK packages given by `//ledare/lint:pdk_descriptors`
-  (including targets tagged `BLOCK_CODE`).
+  (including targets tagged `BLOCK_CODE`); and, of a target outside
+  `ledare/toolbox`, if any transitive dependency lives in `ledare/toolbox`,
+  the tools that a PDK may use (proposals/pdk_packages.md, "The dependency
+  test"). The toolbox's targets are carried through every target, those
+  outside `ledare`, external repositories' and a PDK's among them, whatever
+  the descriptors' flag, and the toolbox's rule exempts no target that the
+  flag selects, which the PDK's rule does. Bazel resolves an `alias` before an
+  aspect sees the edge, so an alias anywhere that resolves into the toolbox is
+  caught, and one of the toolbox's that resolves outside it isn't. A rule's
+  private attribute is an edge of the targets that the rule makes, in the
+  blocks' packages, which this check exempts: `toolbox_bzl_labels_test`
+  refuses a toolbox label in the framework's `.bzl` files instead. The aspect
+  follows no toolchain: an aspect follows a resolved toolchain only of a type
+  that it names (`toolchains_aspects`, whose function is given a rule's kind
+  and attributes, not its toolchain types), and no framework rule resolves a
+  toolchain, as a PDK's tools reach the framework by `PdkInfo`
+  (proposals/pdk_packages.md, the user's decision 1). A framework rule of a
+  toolbox toolchain type would name the type's label, which
+  `toolbox_bzl_labels_test` refuses; a toolchain of another type that the
+  toolbox implemented is this check's hole.
 - Source and command scan (skipped for targets tagged `BLOCK_CODE` and when
   `//ledare/lint:pdk_descriptors` is empty): reads source files of Python
   (`py_library`, `py_binary`), Rust (`rust_library`, `rust_binary`,
@@ -57,6 +77,9 @@ _ANALYSIS_TEST_KINDS = (
     "_pdk_names_select_descriptors_test",
     "_pdk_names_refused_test",
     "_pdk_names_refuses_pdk_dep_test",
+    "_pdk_names_refuses_toolbox_dep_test",
+    "_pdk_names_refuses_toolbox_dep_unset_test",
+    "_pdk_names_refuses_toolbox_dep_as_descriptors_test",
 )
 
 _PDK_DESCRIPTORS_LABEL = Label("//ledare/lint:pdk_descriptors")
@@ -131,15 +154,21 @@ pdk_names_runtime = rule(
 )
 
 _PdkClosureInfo = provider(
-    doc = "PDK target labels reachable transitively from a target.",
+    doc = "PDK and toolbox target labels reachable transitively from a target.",
     fields = {
         "pdk_deps": "depset of PDK target label strings reachable from this target.",
+        "toolbox_deps": "depset of label strings of `ledare/toolbox` targets reachable from this target, its own among them.",
     },
 )
 
 def _in_ledare(label):
     return not label.workspace_root and (
         label.package == "ledare" or label.package.startswith("ledare/")
+    )
+
+def _in_toolbox(label):
+    return not label.workspace_root and (
+        label.package == "ledare/toolbox" or label.package.startswith("ledare/toolbox/")
     )
 
 def _pdk_packages(descriptors):
@@ -203,21 +232,33 @@ def _pdk_names_impl(target, ctx):
         PDK_NAMES_SKIP in rule.attr.tags
     ):
         return [
-            _PdkClosureInfo(pdk_deps = depset()),
-            OutputGroupInfo(pdk_names = depset()),
-        ]
-
-    runtime = ctx.attr._runtime[_PdkNamesRuntimeInfo]
-    pdk_packages = _pdk_packages(runtime)
-    if not _in_ledare(target.label) and (PdkInfo in target or _in_packages(target.label, pdk_packages)):
-        return [
-            _PdkClosureInfo(pdk_deps = depset([str(target.label)])),
+            _PdkClosureInfo(pdk_deps = depset(), toolbox_deps = depset()),
             OutputGroupInfo(pdk_names = depset()),
         ]
 
     all_attr_targets = []
     for attribute in dir(rule.attr):
         all_attr_targets.extend(_attribute_targets(getattr(rule.attr, attribute)))
+
+    # The toolbox's targets that this one reaches, its own among them, through
+    # every edge and every target, a PDK's too, whose package uses the
+    # toolbox, so that what reaches a PDK reaches its tools.
+    transitive_toolbox = depset(
+        [str(target.label)] if _in_toolbox(target.label) else [str(dep.label) for dep in all_attr_targets if _in_toolbox(dep.label)],
+        transitive = [
+            dep[_PdkClosureInfo].toolbox_deps
+            for dep in all_attr_targets
+            if _PdkClosureInfo in dep
+        ],
+    )
+
+    runtime = ctx.attr._runtime[_PdkNamesRuntimeInfo]
+    pdk_packages = _pdk_packages(runtime)
+    if not _in_ledare(target.label) and (PdkInfo in target or _in_packages(target.label, pdk_packages)):
+        return [
+            _PdkClosureInfo(pdk_deps = depset([str(target.label)]), toolbox_deps = transitive_toolbox),
+            OutputGroupInfo(pdk_names = depset()),
+        ]
 
     checked = [
         dep[OutputGroupInfo].pdk_names
@@ -255,7 +296,19 @@ def _pdk_names_impl(target, ctx):
                 ", ".join(sorted(pdk_deps)),
             ))
 
-    closure_provider = _PdkClosureInfo(pdk_deps = transitive_pdk)
+    # Not the descriptors' flag, its runtime and the target that the flag
+    # selects alone, which the PDK check exempts as they are a PDK's files by
+    # their purpose: a target selected as the descriptors is held to the
+    # toolbox's rule as it is under the flag's other values.
+    if not dep_exempt and not _in_toolbox(target.label):
+        toolbox_deps = transitive_toolbox.to_list()
+        if toolbox_deps:
+            fail("%s depends on %s, in the toolbox; only testonly targets of ledare outside ledare/toolbox may depend on the toolbox" % (
+                target.label,
+                ", ".join(sorted(toolbox_deps)[:5]) + (", ..." if len(toolbox_deps) > 5 else ""),
+            ))
+
+    closure_provider = _PdkClosureInfo(pdk_deps = transitive_pdk, toolbox_deps = transitive_toolbox)
     if not runtime.files or src_exempt:
         return [closure_provider, OutputGroupInfo(pdk_names = depset(transitive = checked))]
 

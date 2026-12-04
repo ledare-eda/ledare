@@ -14,11 +14,11 @@ load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:runfiles.bzl", _rlocationpath = "rlocationpath")
 load("//ledare/layout:layout.bzl", "LedareCellsInfo", "LedareCircuitInfo", "LedareLayoutInfo", "LedareLvsInfo", "block_layout", "layout_extraction", "layout_gds", "layout_lvs", "layout_process", "layout_view")
 load("//ledare/lint:pdk_names.bzl", "BLOCK_CODE")
-load("//ledare/pdk:answers.bzl", "ANSWERS", "ANSWERS_TOOL_ATTR", "answers_action_files", "answers_inputs_from_pdk")
+load("//ledare/pdk:answers.bzl", "ANSWERS", "ANSWERS_TOOL_ATTR", "answers_action_files", "answers_inputs_from_pdk", "pool_answers_inputs")
 load("//ledare/schematic/procedural:script.bzl", "FINISH", "GENERATOR_FILE_ATTRS", "SCHEMATIC_KINDS", "generator_file_action", "generator_identity_action", "schematic_kind", "schematic_problems", "schematic_stem", "script_circuit_actions")
 load("//ledare/signoff/table:table.bzl", "signoff_table_binary", "signoff_table_consistency_test")
 load("//ledare/spec:report.bzl", "spec_report")
-load("//ledare/spec:simulation.bzl", "DEFAULT_STAGES", "RunnerPoolInfo", "SYMMETRY_ATTRS", "SYMMETRY_STAGES", "SimulationsInfo", "channel_pool", "drawn_or_circuit", "electromigration_pool", "file_arguments", "pool_reading_files", "pool_readings_arguments", "resolved_readings_action", "signoff_block_files", "signoff_pdk_files", "simulation_schedule", "spec_pool", "symmetry_inputs", "symmetry_pool")
+load("//ledare/spec:simulation.bzl", "DEFAULT_STAGES", "RunnerPoolInfo", "SYMMETRY_ATTRS", "SYMMETRY_STAGES", "SimulationsInfo", "channel_pool", "drawn_or_circuit", "electromigration_pool", "file_arguments", "listed_pool", "pool_reading_files", "pool_readings_arguments", "resolved_readings_action", "signoff_block_files", "signoff_pdk_files", "simulation_schedule", "spec_pool", "symmetry_inputs", "symmetry_pool")
 load("//ledare/sweep:sweep_parts.bzl", _sweep_child = "sweep_child", _sweep_entry_name = "sweep_entry_name", _sweep_parts = "sweep_parts", _sweep_targets = "sweep_targets")
 load("//ledare/tables:tables.bzl", "ledare_table")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
@@ -8513,10 +8513,39 @@ def _pool_check_argument(check, traits):
         "cells" if traits.cells else "",
     )
 
+def _listed_readings(pdk_info):
+    """The readings that a PDK's list reads of its layout pools.
+
+    Of each `pool_check` tool of the list that reads the electromigration
+    pool, its `readings`, the hot carrier check's where the channel pool is
+    listed too, in `_POOL_CHECKS`' order; none of an unimplemented entry,
+    which no tool reads, nor where the PDK lists no electromigration pool.
+    What a block's readings action writes (`_pool_readings`).
+
+    Args:
+      pdk_info: The process's `PdkInfo` provider.
+
+    Returns:
+      A list of `_POOL_CHECKS`' keys.
+    """
+    listed_pools = {pool.kind: True for pool in pdk_info.pools}
+    if "electromigration" not in listed_pools:
+        return []
+    needed = {}
+    for entry in pdk_info.checks:
+        if entry.kind == "tool" and entry.tool.shape == "pool_check" and "electromigration" in entry.tool.reads_pools:
+            if not getattr(_POOL_CHECKS[entry.tool.readings], "channels", False) or "channel" in listed_pools:
+                needed[entry.tool.readings] = True
+    return [check for check in _POOL_CHECKS if check in needed]
+
 def _pool_checks_listing_impl(ctx):
     checks = "".join([
         "    %r,\n" % _pool_check_argument(check, traits)
         for check, traits in _SWEPT_POOL_CHECKS.items()
+    ])
+    readings = "".join([
+        "    %r: (%s),\n" % (name, "".join(["%r, " % check for check in _listed_readings(target[PdkInfo])]))
+        for name, target in sorted(ctx.attr.pdks.items())
     ])
     ctx.actions.write(ctx.outputs.out, """\
 # Generated from _POOL_CHECKS in ledare/ledare.bzl; edit it there.
@@ -8525,14 +8554,25 @@ def _pool_checks_listing_impl(ctx):
 # plans none of it, "<check>|<program>|[cells]".
 POOL_CHECKS: tuple[str, ...] = (
 %s)
-""" % checks)
+
+# Of each PDK of the listing's, by its name, the readings that its list reads
+# of its layout pools, which a block's readings action writes.
+POOL_READINGS: dict[str, tuple[str, ...]] = {
+%s}
+""" % (checks, readings))
     return [DefaultInfo(files = depset([ctx.outputs.out]))]
 
 # The checks that read the electromigration check's pool beside it
-# (`_SWEPT_POOL_CHECKS`) as Python constants, `<name>.py`, so that a test that
-# names each copies none of them (framework_tests/private/python_baselines.py).
+# (`_SWEPT_POOL_CHECKS`), and of each of `pdks` the readings that its list
+# reads (`_listed_readings`), as Python constants, `<name>.py`, so that a test
+# that names each copies none of them
+# (framework_tests/private/python_baselines.py).
 pool_checks_listing = rule(
     implementation = _pool_checks_listing_impl,
+    attrs = {
+        # The PDKs whose readings to list, by their names.
+        "pdks": attr.string_keyed_label_dict(providers = [PdkInfo]),
+    },
     outputs = {"out": "%{name}.py"},
 )
 
@@ -8559,25 +8599,12 @@ def _pool_readings_impl(ctx):
             results = struct(pool = [], mismatch = [], channels = []),
         ),
     ]
-    listed_pools = {pool.kind: True for pool in pdk_info.pools}
-    if "electromigration" not in listed_pools:
+    pool = listed_pool(pdk_info, "electromigration")
+    if not pool:
         return empty
 
-    # Output the readings for the PDK's listed tools that read the
-    # electromigration pool (and, transitionally, any unimplemented pool-check
-    # entries whose pools are listed, keeping all 9 readings on the bundled
-    # PDKs until step 2.13 narrows them to listed tools when it reruns every
-    # readings action).
-    needed = {}
-    for entry in pdk_info.checks:
-        if entry.kind == "tool" and entry.tool.shape == "pool_check" and "electromigration" in entry.tool.reads_pools:
-            if not getattr(_POOL_CHECKS[entry.tool.readings], "channels", False) or "channel" in listed_pools:
-                needed[entry.tool.readings] = True
-        elif entry.kind == "unimplemented" and entry.key in _POOL_CHECKS:
-            if not getattr(_POOL_CHECKS[entry.key], "channels", False) or "channel" in listed_pools:
-                needed[entry.key] = True
-
-    checks = [check for check in _POOL_CHECKS if check in needed]
+    # The readings that the PDK's listed tools read of its pools.
+    checks = _listed_readings(pdk_info)
     if not checks:
         return empty
 
@@ -8605,7 +8632,7 @@ def _pool_readings_impl(ctx):
         declarations = [schematic.declarations]
 
     simulations = ctx.attr.simulations[SimulationsInfo]
-    uses_channels = "channel" in listed_pools and any([getattr(_POOL_CHECKS[check], "channels", False) for check in checks])
+    uses_channels = any([getattr(_POOL_CHECKS[check], "channels", False) for check in checks])
     channels = ctx.attr.channels[SimulationsInfo] if uses_channels else None
 
     # What the pools were planned of, as their planners are given it, by
@@ -8627,7 +8654,7 @@ def _pool_readings_impl(ctx):
     )
     single_cpu_action(
         ctx,
-        runner = ctx.attr._runner[DefaultInfo].files_to_run,
+        runner = pool.readings_program,
         args = given.args,
         inputs = given.inputs,
         outputs = files.values(),
@@ -8664,12 +8691,15 @@ def _pool_readings_impl(ctx):
         ),
     ]
 
-# The readings of a block's pool, `<prefix>_<check>_readings.binpb` for each
-# listed pool-reading check (all 9 on the bundled PDKs; empty with no action
-# where the PDK lists no `electromigration` pool or no tool reading it): one
-# action (ledare/signoff/measure/pool_readings.rs,
-# the program `_runner`, one for every block and PDK, which carries no
-# block's code) that builds the hooks of the block's spec of data from its
+# The readings of a block's pool, `<prefix>_<check>_readings.binpb` of each
+# that a tool of the PDK's list reads (all 9 where it lists every pool check
+# implemented, none of a check that it lists unimplemented; empty with no
+# action where the PDK lists no `electromigration` pool or no tool reading
+# it): one action
+# (ledare/toolbox/signoff/pools/pool_readings.rs, the program that the PDK's
+# electromigration pool's entry names, `readings_program`, the toolbox's, one
+# for every block and PDK, which carries no block's code) that builds the
+# hooks of the block's spec of data from its
 # hooks' file with the runner's crate `spec_fixtures`, of its parameters and
 # requirements on the process, from its LedareBlockInfo, and of the circuit
 # that the layout action drew, from the layout's LedareLayoutInfo, reads
@@ -8710,11 +8740,6 @@ _pool_readings = rule(
         "schematic_circuit": attr.label(providers = [_SchematicCircuitInfo]),
         # The block's `name_<pdk>_electromigration_simulations`.
         "simulations": attr.label(mandatory = True, providers = [SimulationsInfo]),
-        "_runner": attr.label(
-            default = "//ledare/signoff:pool_readings_rust",
-            executable = True,
-            cfg = "exec",
-        ),
     },
 )
 
@@ -8761,9 +8786,14 @@ def _planned_answers_impl(ctx):
     pdk = ctx.attr.pdk
     check_process(info, pdk)
     pdk_info = info.pdks[pdk]
-    if ctx.attr.answers_set == "pool" and not pdk_info.pools:
-        return [DefaultInfo(files = depset())]
-    inputs = answers_inputs_from_pdk(pdk_info, ctx.attr.answers_set)
+    if ctx.attr.answers_set == "pool":
+        if not pdk_info.pools:
+            return [DefaultInfo(files = depset())]
+
+        # The pools' planning reads the estimates that their entries list.
+        inputs = pool_answers_inputs(pdk_info)
+    else:
+        inputs = answers_inputs_from_pdk(pdk_info, ctx.attr.answers_set)
     out = ctx.actions.declare_file(ctx.label.name + ".binpb")
     answers_action_files(
         ctx,
@@ -8778,7 +8808,9 @@ def _planned_answers_impl(ctx):
 
 # The PDK's answers file of a set of readers that reads the estimates that
 # the pool's planning reads (`planned` in ANSWERS, ledare/pdk/answers.bzl),
-# as the block takes them, `<name>.binpb`, the block's own, which an action
+# of the `pool` set those that the PDK's pool entries list
+# (`pool_answers_inputs`), as the block takes them, `<name>.binpb`, the
+# block's own, which an action
 # compiles from its extraction's file of what it takes of those estimates,
 # without why (`planned` of `ESTIMATE_KINDS` in ledare/listing.bzl), so that
 # a block's decline or override of a column that planning reads reaches the
@@ -10098,25 +10130,22 @@ def _block_checks(
             programs.append(":%s_%s_block_under_test" % (name, pdk))
             planners.append(":%s_%s_block_under_test" % (name, pdk))
         if layout and not drawn:
-            # The checks that read no drawn cells, of the circuit alone, and
-            # their pools' planners and readings' program, as below.
+            # The checks that read no drawn cells, of the circuit alone, as
+            # below. Their pools' planners and readings' program are the
+            # PDK's pool entries', the toolbox's, whose own tests hold them
+            # (//ledare/toolbox/signoff/pools).
             _circuit_checks(
                 name = name + "_" + pdk,
                 block = block,
                 pdk = pdk,
                 test_tags = test_tags,
             )
-            pools = [
-                Label("//ledare/signoff:pool_readings_rust"),
-                Label("//ledare/signoff/electromigration:plan_rust"),
-                Label("//ledare/signoff/hot_carriers:plan_rust"),
-            ]
             pooled = [
                 getattr(traits, "binary", None) or ":%s_%s_%s_tool" % (name, pdk, check)
                 for check, traits in _CIRCUIT_POOL_CHECKS.items()
             ]
-            programs += pools + [program for program, traits in zip(pooled, _CIRCUIT_POOL_CHECKS.values()) if not traits.signoff]
-            checking += pools + pooled
+            programs += [program for program, traits in zip(pooled, _CIRCUIT_POOL_CHECKS.values()) if not traits.signoff]
+            checking += pooled
             circuit_reports.append(":%s_%s_circuit_signoff_reports" % (name, pdk))
         if not draws:
             continue
@@ -10128,22 +10157,19 @@ def _block_checks(
             for check, traits in _POOL_CHECKS.items()
         ]
 
-        # And the programs of the pools' readings actions, the symmetry
-        # check's and the electromigration pool's, which every check that
-        # reads that pool reads.
-        readers = [
+        # And the symmetry check's planner, the program of its readings
+        # action and its report's program, Rust programs that every block
+        # shares. The layout pools' planners and readings' program are the
+        # PDK's pool entries', the toolbox's, whose own tests hold them
+        # (//ledare/toolbox/signoff/pools).
+        symmetry = [
+            Label("//ledare/signoff/symmetry:plan_rust"),
             Label("//ledare/signoff/symmetry:read_rust"),
-            Label("//ledare/signoff:pool_readings_rust"),
+            Label("//ledare/signoff/symmetry:symmetry_report"),
         ]
-
-        # The symmetry check's planner and its report's program, and the
-        # planners of the electromigration check's pool and of the hot
-        # carrier check's, Rust programs that every block shares.
-        symmetry = [Label("//ledare/signoff/symmetry:plan_rust"), Label("//ledare/signoff/symmetry:symmetry_report")]
-        layout_pools = [Label("//ledare/signoff/electromigration:plan_rust"), Label("//ledare/signoff/hot_carriers:plan_rust")]
-        programs += symmetry + readers + layout_pools
+        programs += symmetry
         programs += [program for traits, program in pooled if not traits.signoff]
-        checking += symmetry + readers + layout_pools
+        checking += symmetry
         checking += [program for _, program in pooled]
         _layout_targets(
             name = name + "_" + pdk,

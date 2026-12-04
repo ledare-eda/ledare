@@ -148,12 +148,12 @@ _LEDARE_POOL_PROGRAMS = {
 }
 
 # The readings that the pools' readings program writes, a file of each
-# (`//ledare/signoff:pool_readings_rust`, of each key of `_POOL_CHECKS` in
-# ledare/ledare.bzl, which holds them equal), one of which a `pool_check`
-# tool states (`readings`).
+# (`//ledare/toolbox/signoff:pool_readings`, of each key of `_POOL_CHECKS` in
+# ledare/ledare.bzl, which holds them equal) that a tool of the PDK's list
+# reads, one of which a `pool_check` tool states (`readings`).
 POOL_READINGS = sorted(_LEDARE_POOL_PROGRAMS.values())
 
-# The layout pools required by each readings kind (`//ledare/signoff:pool_readings_rust`,
+# The layout pools required by each readings kind (`//ledare/toolbox/signoff:pool_readings`,
 # matching `_POOL_CHECKS`'s `channels` in ledare/ledare.bzl): every pool reading
 # reads the `electromigration` pool, and `hot_carriers` also reads `channel`.
 POOL_READINGS_POOLS = {
@@ -239,8 +239,22 @@ PdkPoolInfo = provider(
         "kind": "Toolbox pool kind: `\"electromigration\"` or `\"channel\"`.",
         "label": "Canonical Label of the `ledare_pool` target.",
         "opt_out_key": "Exceptions key by which a block opts out of this pool, or empty string.",
-        "planner": "Optional DefaultInfo.files_to_run of the pool's planner executable, or None.",
-        "readings_program": "Optional DefaultInfo.files_to_run of the pool's readings executable, or None.",
+        "planner": "DefaultInfo.files_to_run of the pool's planner, which plans pools of its `kind` (`PdkPoolProgramInfo.plans`) and which the pool's rounds run.",
+        "readings_program": "Of an `electromigration` pool, DefaultInfo.files_to_run of the readings' program, which reads the pools' results (`PdkPoolProgramInfo.reads`) and which a block's readings action runs; None of a `channel` pool.",
+        "readings_reads": "Of an `electromigration` pool, the pool kinds whose results its `readings_program` reads (`PdkPoolProgramInfo.reads`), which `ledare_pdk` holds to those that its listed checks' readings need; empty of a `channel` pool.",
+    },
+)
+
+PdkPoolProgramInfo = provider(
+    doc = """What one of the toolbox's layout-pool programs does, which it states
+and `ledare_pool` holds a pool entry's `planner` and `readings_program` to: a
+planner of one kind of pool given another's would plan the wrong measurements,
+and the framework's rounds and readings action, which take their programs from
+the PDK's pool entry, keep no default of their own to hold it to
+(proposals/pdk_packages.md, "Step 2's toolbox split", 2.13).""",
+    fields = {
+        "plans": "Of a planner, the pool kind (one of `POOL_KINDS`) whose rounds it plans; empty string of the readings' program.",
+        "reads": "Of the readings' program, the pool kinds whose results its action reads; empty list of a planner.",
     },
 )
 
@@ -652,21 +666,57 @@ shapes: `drc`, `signoff`, and `pool_check`.
     },
 )
 
+def _pool_program_role(ctx, attr_name):
+    """The `PdkPoolProgramInfo` of `ledare_pool`'s `attr_name`, which it requires."""
+    program = getattr(ctx.attr, attr_name)
+    if PdkPoolProgramInfo not in program:
+        fail("%s: `%s` %s states nothing of the pools that it plans or reads (`PdkPoolProgramInfo`): give the toolbox's (`electromigration_pool` and `channel_pool` of ledare/toolbox/signoff/tools.bzl)" % (
+            ctx.label,
+            attr_name,
+            program.label,
+        ))
+    return program[PdkPoolProgramInfo]
+
 def _ledare_pool_impl(ctx):
+    kind = ctx.attr.kind
     opt_out_key = ctx.attr.opt_out_key
     if opt_out_key:
         _validate_check_key(ctx.label, "opt_out_key", opt_out_key)
     estimates = _check_unique_list(ctx.label, "estimates", ctx.attr.estimates, sort = True)
+
+    # The pool's rounds run its planner, and a block's readings action the
+    # electromigration pool's readings' program, which no framework default
+    # holds to the pool's kind: each states what it does.
+    if ctx.attr.planner == None:
+        fail("%s: a pool requires `planner`, which its rounds run" % ctx.label)
+    plans = _pool_program_role(ctx, "planner").plans
+    if plans != kind:
+        fail("%s: `planner` %s plans %s pools, not %r ones" % (
+            ctx.label,
+            ctx.attr.planner.label,
+            repr(plans) if plans else "no",
+            kind,
+        ))
+    reads = []
+    if kind == "electromigration":
+        if ctx.attr.readings_program == None:
+            fail("%s: an electromigration pool requires `readings_program`, which a block's readings action runs" % ctx.label)
+        reads = _pool_program_role(ctx, "readings_program").reads
+        if kind not in reads:
+            fail("%s: `readings_program` %s reads no %r pool's results" % (ctx.label, ctx.attr.readings_program.label, kind))
+    elif ctx.attr.readings_program != None:
+        fail("%s: a %r pool's readings are the electromigration pool's `readings_program`'s, so it takes none" % (ctx.label, kind))
     return [
         DefaultInfo(files = depset(ctx.files.figures)),
         PdkPoolInfo(
             estimates = estimates,
             figures = depset(ctx.files.figures),
-            kind = ctx.attr.kind,
+            kind = kind,
             label = ctx.label,
             opt_out_key = opt_out_key,
-            planner = ctx.attr.planner[DefaultInfo].files_to_run if ctx.attr.planner != None else None,
+            planner = ctx.attr.planner[DefaultInfo].files_to_run,
             readings_program = ctx.attr.readings_program[DefaultInfo].files_to_run if ctx.attr.readings_program != None else None,
+            readings_reads = sorted(reads),
         ),
     ]
 
@@ -676,7 +726,10 @@ ledare_pool = rule(
 
 A PDK lists each pool that its `pool_check` tools read. A block opts out of a
 pool by its `opt_out_key` (for example `electromigration`) whether or not the
-PDK also lists a check with that key.
+PDK also lists a check with that key. The pool's rounds run its `planner`, and
+a block's readings action the electromigration pool's `readings_program`; each
+states what it does of the pools (`PdkPoolProgramInfo`), as the toolbox's do
+(//ledare/toolbox/signoff:tools.bzl), which this rule holds to the pool's kind.
 """,
     attrs = {
         "estimates": attr.string_list(
@@ -684,7 +737,7 @@ PDK also lists a check with that key.
         ),
         "figures": attr.label_list(
             allow_files = True,
-            doc = "Configuration or answers files that this pool's planning reads.",
+            doc = "Configuration or answers files that this pool's planning reads: the toolbox's planners read one, the PDK's answers file of the pools' programs, where no block compiles its own (a test's fixture).",
         ),
         "kind": attr.string(
             mandatory = True,
@@ -697,12 +750,12 @@ PDK also lists a check with that key.
         "planner": attr.label(
             executable = True,
             cfg = "exec",
-            doc = "Optional planner executable for this pool kind.",
+            doc = "The planner that the pool's rounds run (required), which states that it plans pools of `kind` (`PdkPoolProgramInfo`).",
         ),
         "readings_program": attr.label(
             executable = True,
             cfg = "exec",
-            doc = "Optional readings-extraction executable for this pool kind.",
+            doc = "Of an `electromigration` pool (required there, refused of a `channel` one), the readings' program that a block's readings action runs, which states that it reads the electromigration pool's results (`PdkPoolProgramInfo`).",
         ),
     },
 )
@@ -1163,6 +1216,10 @@ def validate_pdk_checks_and_pools(ctx, checks, pools, estimates):
     - no duplicate pool kinds or duplicate non-empty pool opt-out keys;
     - every estimate named by a pool is declared on the PDK (`estimates`) with
       `plans = True`;
+    - every pool lists the same `estimates` and `figures`, as a block's pools
+      and their readings share one answers file of the pools' programs,
+      compiled from those estimates (`_planned_answers` in ledare/ledare.bzl),
+      and a fixture's the figures;
     - a pool's `opt_out_key` may appear as a check key only on an entry whose
       tool plans that pool;
     - at most one distinct tool plans any given pool kind (multiple entries
@@ -1171,6 +1228,13 @@ def validate_pdk_checks_and_pools(ctx, checks, pools, estimates):
     - every `opt_out_follows` names either a declared pool's `opt_out_key` or
       an implemented check with `opt_out = True` and no `opt_out_follows` of
       its own (no follow chains, no unimplemented targets);
+    - every estimate that sets `plans = True` is named by a listed pool, whose
+      planning reads it, as a block's answers file of the pools' programs is
+      filled from the estimates that the pools name, so that a block's
+      decline of a planned estimate always finds it there;
+    - the electromigration pool's readings program reads every pool kind that
+      the readings of the listed `pool_check` tools need (`POOL_READINGS_POOLS`),
+      as the block's readings action gives it those pools' results;
     - every signoff estimate's `readers` name either Ledare's `"matching"`
       invariant, an implemented check key in `checks`, or (when `plans = True`)
       a declared pool's `opt_out_key`.
@@ -1227,6 +1291,25 @@ def validate_pdk_checks_and_pools(ctx, checks, pools, estimates):
                     pool.label,
                     est_name,
                     declared_estimates[est_name].label,
+                ))
+
+    if pools:
+        first = pools[0]
+        first_figures = sorted([f.path for f in first.figures.to_list()])
+        for pool in pools[1:]:
+            if pool.estimates != first.estimates:
+                fail("%s: pools %s and %s list other estimates (%s and %s), but a block's pools share one answers file of their programs, filled from them" % (
+                    ctx.label,
+                    first.label,
+                    pool.label,
+                    first.estimates,
+                    pool.estimates,
+                ))
+            if sorted([f.path for f in pool.figures.to_list()]) != first_figures:
+                fail("%s: pools %s and %s list other figures, but a fixture's pools and readings share one answers file of their programs, their figures" % (
+                    ctx.label,
+                    first.label,
+                    pool.label,
                 ))
 
     checks_by_key = {}
@@ -1311,6 +1394,37 @@ def validate_pdk_checks_and_pools(ctx, checks, pools, estimates):
                 est.label,
                 reader,
             ))
+
+    # A planned estimate that no pool names would be in no block's answers
+    # file of the pools' programs, which their entries' estimates fill
+    # (`pool_answers_inputs` in ledare/pdk/answers.bzl), though a block may
+    # decline or override it, as one that the planning reads.
+    named = {name: True for pool in pools for name in pool.estimates}
+    for est in estimates:
+        if est.plans and est.name not in named:
+            fail("%s: estimate %r (%s) sets `plans = True`, but no pool of `pools` names it in its `estimates`, so no pool's planning reads it" % (
+                ctx.label,
+                est.name,
+                est.label,
+            ))
+
+    # The readings action gives the electromigration pool's readings program
+    # the results of each pool that a listed check's readings need.
+    em_pool = pools_by_kind.get("electromigration")
+    if em_pool != None:
+        for check in checks:
+            if check.tool == None or check.tool.shape != "pool_check" or "electromigration" not in check.tool.reads_pools:
+                continue
+            for kind in POOL_READINGS_POOLS[check.tool.readings]:
+                if kind not in em_pool.readings_reads:
+                    fail("%s: check %r reads the %r readings, of the %s pools' results, but the electromigration pool's `readings_program` (%s) reads no %r pool's results" % (
+                        ctx.label,
+                        check.key,
+                        check.tool.readings,
+                        " and ".join([repr(k) for k in POOL_READINGS_POOLS[check.tool.readings]]),
+                        em_pool.label,
+                        kind,
+                    ))
 
 def _append_omissions(lines, indent, omissions):
     for omission in omissions:

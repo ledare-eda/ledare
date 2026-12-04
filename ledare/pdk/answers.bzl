@@ -111,6 +111,34 @@ def answers_inputs_from_pdk(pdk_info, answers):
         planned = selected.planned,
     )
 
+def pool_answers_inputs(pdk_info):
+    """The Files of what a block's answers file of the pools' programs is filled from.
+
+    The `pool` set's, of the PDK's layout pools' entries (`PdkInfo.pools`) in
+    place of the set's choice of `PdkInfo.estimates`: the PDK's descriptor and
+    the estimates that the pools' planning reads, their entries' `estimates`,
+    in their names' order, which `ledare_pdk` holds every pool to list alike
+    (proposals/pdk_packages.md, "Step 2's toolbox split", 2.13).
+
+    Args:
+      pdk_info: A `PdkInfo` provider that lists a layout pool.
+
+    Returns:
+      A struct as `answers_inputs_from_pdk`'s: `descriptor`, `signoff`
+      (None), `estimates` (empty) and `planned`.
+    """
+    names = {name: True for pool in pdk_info.pools for name in pool.estimates}
+    return struct(
+        descriptor = pdk_info.descriptor,
+        signoff = None,
+        estimates = [],
+        planned = [
+            est.file
+            for est in sorted(pdk_info.estimates, key = lambda est: est.name)
+            if est.name in names
+        ],
+    )
+
 def answers_action_files(ctx, out, descriptor, signoff, estimates, planned, taken = None):
     """Writes `out` from explicit File inputs (`answers_inputs_from_pdk`)."""
     signoff_files = [signoff] if signoff else []

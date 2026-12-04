@@ -4,10 +4,10 @@
 """Tests the check's program (electromigration_report.rs), run as its
 action runs it, on the inverter of Ledare's own fixtures, with the test's
 verdict on its report (the tests' program, signoff/reading_tests), the
-pool's planner and the readings' program, run as the pool's and the
-readings' actions run them (//ledare/signoff/electromigration:plan_rust,
-//ledare/signoff:pool_readings_rust), and the limits that the answers
-files give."""
+pool's planner and the readings' program, the toolbox's, run as the pool's
+and the readings' actions run them
+(//ledare/toolbox/signoff:electromigration_planner and :pool_readings), and
+the limits that the answers files give."""
 
 from __future__ import annotations
 
@@ -45,8 +45,8 @@ _STAGES = 2
 
 # The pool's planner and the readings' program, by their paths in the
 # runfiles, as the pool's and the readings' actions run them.
-_PLANNER = own_path("ledare/signoff/electromigration/plan_rust")
-_READINGS = own_path("ledare/signoff/pool_readings_rust")
+_PLANNER = own_path("ledare/toolbox/signoff/pools/electromigration_planner")
+_READINGS = own_path("ledare/toolbox/signoff/pools/pool_readings")
 
 
 def _limit(

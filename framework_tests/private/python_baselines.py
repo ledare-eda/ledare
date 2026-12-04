@@ -22,7 +22,7 @@ from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from framework_tests.private import python_baselines_pb2
-from framework_tests.private.pool_checks_listing import POOL_CHECKS
+from framework_tests.private.pool_checks_listing import POOL_READINGS
 
 # What the symmetry check's readings are of, beside the checks that read the
 # electromigration check's pool.
@@ -32,13 +32,14 @@ SYMMETRY = "symmetry"
 Found = tuple[str, Path]
 
 
-def required() -> list[str]:
-    """What every pool's readings are of, by their names, sorted: the
-    electromigration check's and each that reads its pool beside it, as the
-    build's listing of them gives them (ledare.bzl's `_POOL_CHECKS`), and
-    the symmetry check's."""
-    checks = [found.split("|")[0] for found in POOL_CHECKS]
-    return sorted(["electromigration", *checks, SYMMETRY])
+def required(pdk: str) -> list[str]:
+    """What every pool's readings on `pdk` are of, by their names, sorted:
+    of each check that reads the electromigration check's pool that the
+    PDK's list reads, the electromigration check's among them, as the
+    build's listing of them gives them (ledare.bzl's `_listed_readings`),
+    and the symmetry check's. A check that the PDK lists unimplemented has
+    none (proposals/pdk_packages.md, "Step 2's toolbox split", 2.13)."""
+    return sorted([*POOL_READINGS[pdk], SYMMETRY])
 
 
 def located(rlocation: str) -> Path:
@@ -269,11 +270,12 @@ def _hashed_pieces(
 def differences(pool: python_baselines_pb2.Pool, found: Sequence[Found]) -> list[str]:
     """What differs between `found`, every readings file that the programs
     wrote, by what it is of, and `pool`'s recording: each that either
-    lacks of those that every pool has (`required`), or has beyond them, or
-    has twice, and each file whose bytes aren't those recorded, by their
-    size and SHA-256, which the Python wrote, or the programs since where the
-    file was recorded again (`Readings.rerecorded`). Empty where none does."""
-    names = required()
+    lacks of those that every pool on its PDK has (`required`), or has
+    beyond them, or has twice, and each file whose bytes aren't those
+    recorded, by their size and SHA-256, which the Python wrote, or the
+    programs since where the file was recorded again (`Readings.rerecorded`).
+    Empty where none does."""
+    names = required(pool.pdk)
     listed = [readings.of for readings in pool.readings]
     wrote = [name for name, _ in found]
     problems = [

@@ -5,10 +5,10 @@
 //! each check's file of what it reads of the pool and of the block's spec
 //! (readings.proto's `PoolReadings`, and of the hot carrier check, which
 //! reads a pool of its own, channel_readings.proto's `HotCarriersReadings`),
-//! as `//ledare/signoff:pool_readings_rust` writes them, the Python's
+//! as `//ledare/toolbox/signoff:pool_readings` writes them, the Python's
 //! ledare/signoff/pool_readings.py:
 //!
-//!     pool_readings_rust --block=<label> --pdk=<name> --descriptor=<path>
+//!     pool_readings --block=<label> --pdk=<name> --descriptor=<path>
 //!         --circuit=<path> [--spec-file=<path> --requirements-file=<path>]
 //!         --parameters-file=<path> --pool-answers=<path>
 //!         [--stress-coefficients=<path> ...] [--max-conditions=<n>]

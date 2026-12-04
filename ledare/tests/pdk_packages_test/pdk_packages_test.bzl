@@ -7,6 +7,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ledare:block_info.bzl", "LedareBlockInfo")
 load("//ledare:listing.bzl", "CHECKS")
 load("//ledare:pdk.bzl", "PdkInfo")
+load("//ledare:pdk_checks.bzl", "PdkPoolProgramInfo")
 load("//ledare:signoff_reports.bzl", "LedareReadingsInfo")
 load("//ledare/spec:simulation.bzl", "SimulationsInfo")
 
@@ -468,7 +469,7 @@ _TOOLS_AGREEMENT_ATTRS = {
     "expected_drc_config": attr.label_list(allow_files = True),
     "_expected_channel_planner": attr.label(
         cfg = "exec",
-        default = "//ledare/signoff/hot_carriers:plan_rust",
+        default = "//ledare/toolbox/signoff:channel_planner",
         executable = True,
     ),
     "_expected_diode_bias_report": attr.label(
@@ -488,7 +489,7 @@ _TOOLS_AGREEMENT_ATTRS = {
     ),
     "_expected_electromigration_planner": attr.label(
         cfg = "exec",
-        default = "//ledare/signoff/electromigration:plan_rust",
+        default = "//ledare/toolbox/signoff:electromigration_planner",
         executable = True,
     ),
     "_expected_electromigration_report": attr.label(
@@ -518,7 +519,7 @@ _TOOLS_AGREEMENT_ATTRS = {
     ),
     "_expected_pool_readings": attr.label(
         cfg = "exec",
-        default = "//ledare/signoff:pool_readings_rust",
+        default = "//ledare/toolbox/signoff:pool_readings",
         executable = True,
     ),
     "_expected_preferred_resistor_currents_report": attr.label(
@@ -728,38 +729,6 @@ def _pdk_tools_agreement_impl(ctx):
 
 pdk_tools_agreement_test = analysistest.make(
     _pdk_tools_agreement_impl,
-    attrs = _TOOLS_AGREEMENT_ATTRS,
-)
-
-def _pdk_tools_agreement_rejects_swapped_planners_impl(ctx):
-    env = analysistest.begin(ctx)
-    target = analysistest.target_under_test(env)
-    info = target[PdkInfo]
-    errors = _pdk_tools_agreement_errors(ctx, info)
-    asserts.equals(
-        env,
-        2,
-        len(errors),
-        "expected exactly 2 swapped-planner errors, got: %r" % errors,
-    )
-    asserts.true(
-        env,
-        errors[0].startswith("electromigration pool planner executable mismatch:") and
-        "hot_carriers:plan_rust" in errors[0] and
-        "electromigration:plan_rust" in errors[0],
-        "unexpected electromigration planner error: %r" % errors[0],
-    )
-    asserts.true(
-        env,
-        errors[1].startswith("channel pool planner executable mismatch:") and
-        "electromigration:plan_rust" in errors[1] and
-        "hot_carriers:plan_rust" in errors[1],
-        "unexpected channel planner error: %r" % errors[1],
-    )
-    return analysistest.end(env)
-
-pdk_tools_agreement_rejects_swapped_planners_test = analysistest.make(
-    _pdk_tools_agreement_rejects_swapped_planners_impl,
     attrs = _TOOLS_AGREEMENT_ATTRS,
 )
 
@@ -1247,4 +1216,24 @@ direct_answers_action_test = analysistest.make(
         "flag": attr.string(mandatory = True),
         "mnemonic": attr.string(mandatory = True),
     },
+)
+
+def _fixture_pool_program_impl(ctx):
+    executable = ctx.actions.declare_file(ctx.label.name + ".sh")
+    ctx.actions.write(executable, "#!/bin/sh\nexit 1\n", is_executable = True)
+    return [
+        DefaultInfo(executable = executable),
+        PdkPoolProgramInfo(plans = ctx.attr.plans, reads = ctx.attr.reads),
+    ]
+
+# A layout pool's program of a PDK's own, which states what it does of the
+# pools as the toolbox's do (`PdkPoolProgramInfo`), for `ledare_pool`'s and
+# `ledare_pdk`'s refusals; it runs nothing.
+fixture_pool_program = rule(
+    implementation = _fixture_pool_program_impl,
+    attrs = {
+        "plans": attr.string(),
+        "reads": attr.string_list(),
+    },
+    executable = True,
 )

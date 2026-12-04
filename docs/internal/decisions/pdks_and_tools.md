@@ -214,12 +214,13 @@ a PDK's `PDK_ROOT` marker is generated under `bazel-out` while its `.lyp` is a
 checked-in source file in another directory).
 
 **Ledare's non-test code names no PDK or PDK package, and only `testonly`
-targets of `ledare` may depend on a PDK package (approved by the user,
-2026-11-05; extended in proposals/pdk_packages.md, step 1 parts 3 and 4).** Each
-PDK is a package of its own under `pdks/<pdk>/` (Apache-2.0) holding its
-descriptor, sign-off catalogue, cell devices, estimates, model copies, model
-bins, answers, rules index, and `ledare_pdk` target; `ledare/pdk/` holds only
-shared protos, readers, and rules, and `ledare/pdk/pdks.bzl` is removed. Neither
+targets of `ledare` may depend on a PDK package, or, outside `ledare/toolbox`,
+on the toolbox (approved by the user, 2026-11-05; extended in
+proposals/pdk_packages.md, step 1 parts 3 and 4, and step 2's 2.13).** Each PDK
+is a package of its own under `pdks/<pdk>/` (Apache-2.0) holding its descriptor,
+sign-off catalogue, cell devices, estimates, model copies, model bins, answers,
+rules index, and `ledare_pdk` target; `ledare/pdk/` holds only shared protos,
+readers, and rules, and `ledare/pdk/pdks.bzl` is removed. Neither
 `ledare/listing.bzl` nor `ledare/pdk/answers.bzl` lists PDK names or builds
 labels from a PDK's name (`pdk_answers` takes `ledare_estimate` targets and
 computes its inputs at analysis time). A PDK's facts are in its descriptor,
@@ -321,6 +322,60 @@ dependencies; resetting `//ledare/sim/sessions:which` via `pdk_names_runtime`
 keeps full-repo analysis bounded without skipping propagation); putting
 `cfg = "exec"` on `_descriptors` (drops target-configuration `select()`s on
 `//ledare/lint:pdk_descriptors`).
+
+The toolbox, `ledare/toolbox`, holds the tools that a PDK may use
+(proposals/pdk_packages.md, the user's decision 15), and the framework depends
+on none of them: no target of `ledare` outside `ledare/toolbox` that isn't
+`testonly` reaches one, so that a PDK chooses its tools and the framework takes
+them from `PdkInfo`. The `pdk_names` aspect holds it in the same pass as the PDK
+rule: beside the PDK targets it carries the toolbox's targets that each target
+reaches (`toolbox_deps`), through every edge and every target, those outside
+`ledare`, external repositories' and a PDK's among them, whatever the
+descriptors' flag, and fails the analysis of a non-test target of `ledare`
+outside `ledare/toolbox` that reaches one ("in the toolbox; only testonly
+targets of ledare outside ledare/toolbox may depend on the toolbox"). A target
+that reaches a PDK reaches its tools, and the PDK rule refuses it first. A
+framework rule's private attribute is an edge of the targets that the rule
+makes, which are in the blocks' packages, where the aspect exempts them, so
+`//ledare/lint:toolbox_bzl_labels_test` refuses a label of the toolbox, as a
+literal private default, in every non-test `.bzl` file of `ledare` outside the
+toolbox, with `pdk_bzl_names_test`'s exemptions (`ledare/lint/bzl_sources.py`);
+a docstring, a `doc` argument and a comment may name it. The toolbox's rule
+exempts no target that `//ledare/lint:pdk_descriptors` selects, nor the flag and
+its runtime, which the PDK's rule exempts as a PDK's files by their purpose. Its
+limits: a label that a rule computes escapes the literal scan; the aspect sees
+an alias's resolved destination, so the toolbox's aliases of programs that are
+still the framework's (`//ledare/toolbox/signoff:voltages_report` and the other
+report programs, until each family moves) are no toolbox edges; and it follows
+no toolchain, as an aspect follows a resolved toolchain only of a type that it
+names (`toolchains_aspects`, whose function is given a rule's kind and
+attributes, not its toolchain types) and no framework rule resolves one, a PDK's
+tools reaching the framework by `PdkInfo` (the user's decision 1): a framework
+rule of a toolbox toolchain type would name its label, which the `.bzl` test
+refuses, and a toolchain that the toolbox implemented of another type is the
+hole. So the framework runs no toolbox program of its own choosing: the layout
+pools' rounds and the readings action take the planner and the readings' program
+from the PDK's pool entry (`PdkPoolInfo`, ledare/spec/simulation.bzl's
+`listed_pool`), which `ledare_pool` holds to the pool's kind by what each
+program states (`PdkPoolProgramInfo`, ledare/pdk_checks.bzl; the toolbox's
+`pool_program`), and `ledare_pdk` holds the readings program to the pools that
+its listed checks' readings need (`POOL_READINGS_POOLS`); a block's answers file
+of the pools' programs is filled from the estimates that the pool entries name,
+and `ledare_pdk` refuses a planned estimate that no pool names, whose decline by
+a block would otherwise fail the block's answers action, which loads no such
+estimate. LVS's and the extraction's Python fronts, `//ledare/layout:verified`
+and `:extraction_check`, which run the toolbox's programs, are `testonly`, as
+only tests use them. A reader can run the rule's query:
+`attr(testonly, 0, kind(rule, //ledare/... - //ledare/toolbox/...)) intersect rdeps(//ledare/..., //ledare/toolbox/...)`,
+which gives only `manual` fixtures that fail to build by design. Step 2 lists no
+exceptions; step 4 names the conditions and the symmetry calibration, which read
+the ngspice simulator's configuration or link its compiler. *Rejected:* the
+framework's private defaults of the pools' programs kept beside the pool entry's
+(the entry's programs would be unused, and the framework would depend on the
+toolbox); a test that runs the query (a second pass over the graph, apart from
+the build, which the aspect already walks in every build of this repository);
+listing each framework target's allowed toolbox edges (none is needed, and a
+list goes stale unseen).
 
 **SKY130 and GF180MCU from the start.** Two PDKs keep the framework honest.
 GF180MCU uses the same tools but differs in voltages, metal stacks and model
