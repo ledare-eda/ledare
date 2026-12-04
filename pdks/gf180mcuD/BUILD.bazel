@@ -15,6 +15,9 @@ load(
 )
 load("//ledare/pdk:model_bins.bzl", "pdk_model_bins")
 load("//ledare/pdk:models.bzl", "pdk_models")
+load("//ledare/toolbox/extraction:defs.bzl", "magic_extraction")
+load("//ledare/toolbox/fill:defs.bzl", "pdk_fill")
+load("//ledare/toolbox/lvs:defs.bzl", "netgen_lvs")
 load(
     "//ledare/toolbox/signoff:tools.bzl",
     "channel_pool",
@@ -206,6 +209,34 @@ filegroup(
     )
     for key in ANSWERS
 ]
+
+magic_extraction(
+    name = "extraction",
+    files = [
+        "@gf180mcu//:PDK_ROOT",
+        "@gf180mcu//:gf180mcuD_magic",
+        "@gf180mcu//:gf180mcuD_magic_extraction",
+        "@gf180mcu//:gf180mcuD_netgen",
+    ],
+)
+
+netgen_lvs(
+    name = "lvs",
+    files = [
+        "@gf180mcu//:PDK_ROOT",
+        "@gf180mcu//:gf180mcuD_magic",
+        "@gf180mcu//:gf180mcuD_magic_extraction",
+        "@gf180mcu//:gf180mcuD_netgen",
+    ],
+)
+
+pdk_fill(
+    name = "fill",
+    files = [
+        "@gf180mcu//:PDK_ROOT",
+        "@gf180mcu//:gf180mcuD_klayout_fill",
+    ],
+)
 
 drc_tool(
     name = "drc_tool",
@@ -570,10 +601,8 @@ ledare_pdk(
     ],
     descriptor = ":gf180mcuD_descriptor_binpb",
     estimate_read_files = _ESTIMATE_READ_FILES,
-    fill_files = [
-        "@gf180mcu//:PDK_ROOT",
-        "@gf180mcu//:gf180mcuD_klayout_fill",
-    ],
+    extraction = ":extraction",
+    fill = ":fill",
     guideline_matching_rules = [
         "no MIM above",
         "same contact positions",
@@ -581,6 +610,7 @@ ledare_pdk(
     ],
     installed = ["@gf180mcu//:gf180mcuD"],
     layer_properties = [":gf180mcuD_klayout_layer_files"],
+    lvs = ":lvs",
     matching_left_out_guidelines = {
         "MP.12": "states no threshold: the symmetry test's same drops hold it, where a group asks for them, to a tenth of its units' random spread, a tolerance of Ledare's own",
         "MP.3, MP.4, MP.7, MP.8 and MP.10": "state no threshold: the distance, the compactness, the reach of a strip's or a plate's dummies, the gate and the current direction, the interdigitation, the common centroid and no unrelated conductors, other nets' metal, poly or diffusion over or under 1 % of a gate's, a strip's or a plate's area, hold them, to tolerances of Ledare's own",
@@ -589,12 +619,6 @@ ledare_pdk(
     mismatch_models = ":gf180mcuD_mismatch_models",
     model_bins = ":gf180mcuD_model_bins_binpb",
     models = ":gf180mcuD_models",
-    physical_verification = [
-        "@gf180mcu//:PDK_ROOT",
-        "@gf180mcu//:gf180mcuD_magic",
-        "@gf180mcu//:gf180mcuD_magic_extraction",
-        "@gf180mcu//:gf180mcuD_netgen",
-    ],
     pools = [
         ":electromigration_pool",
         ":channel_pool",

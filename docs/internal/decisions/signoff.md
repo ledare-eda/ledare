@@ -1720,33 +1720,36 @@ and `--transient-figures`, from its LedareBlockInfo), with the files that they
 name in their runfiles; the tests, which run the sign-off judge
 (`//ledare/signoff/judge`) and the LVS reading program
 (`signoff/reading_tests`), get `@<its path in the runfiles>`. The tools that the
-actions run (the DRC package's `//third_party/drc:check`, signoff/drc/adapt.rs's
-`drc_adapt`, signoff/lvs/lvs_main.rs, layout/extraction/extract_main.rs, Magic,
-KLayout, netgen) are the rules' own attributes or, of DRC, its tool's, alike on
-every process, and carry the files of the PDKs that they read, so no PDK's files
-come with the block or reach what depends on it. What is chosen when BUILD files
-load stays there: whether the block has a layout, which decides whether these
-targets exist; the targets' names and their outputs', which other targets name
-as files (the spec check after layout and the render; the symmetry check names
-the layout and the extraction, below); the tests' sizes and dependencies; and
-the processes that the target states in `unfinished`, which `name_<pdk>_gds`
-fails with, naming its exceptions file, and which tags it manual. So a block's
-layout targets can be made in any package from the block's target alone, as a
-variant's are (blocks.md, "A variant is made from its block's target, ..."), at
-the cost of a target of arguments per test. *Rejected:* genrules whose commands
-the macro formats, as they were (a variant's would name its block's layout
-generator, a target private to the block's package, and its entry point, which
-only the block's sources say); the layout's files in LedareBlockInfo (the
-block's `name` would draw its layouts with its own provider's generator, and a
-variant's `name` would have to draw its own); checks that take the block and the
-process and find the layout's files by their names (each would repeat what the
-layout states, and could name another process's files); outputs that the rules
-declare from their own names (the targets that name the files as labels, the
-spec check after layout and the render, would have to read them from the
-providers instead); the DRC and LVS tests' arguments in their `args`, from the
-files' labels (they would name the layout's files by the macro's names for them
-rather than by the layout that they check, and a block's checks would get their
-arguments two ways).
+actions run come from the PDK: DRC's runner and adapter from the PDK's `drc`
+check tool (`PdkCheckToolInfo`), and fill, LVS and extraction from the PDK's
+configured layout tools (`PdkInfo.fill`, `PdkInfo.lvs`, and
+`PdkInfo.extraction`, each a `ledare_layout_tool` returning `PdkLayoutToolInfo`
+with its program, external EDA tools in exec configuration, and PDK files).
+`block_layout`, `layout_lvs` and `layout_extraction` hold no private tool
+attributes for fill, LVS or extraction, fail at analysis naming the PDK and
+missing kind if the PDK omits that tool, and keep PDK files out of the block and
+everything that depends on it. What is chosen when BUILD files load stays there:
+whether the block has a layout, which decides whether these targets exist; the
+targets' names and their outputs', which other targets name as files (the spec
+check after layout and the render; the symmetry check names the layout and the
+extraction, below); the tests' sizes and dependencies; and the processes that
+the target states in `unfinished`, which `name_<pdk>_gds` fails with, naming its
+exceptions file, and which tags it manual. So a block's layout targets can be
+made in any package from the block's target alone, as a variant's are
+(blocks.md, "A variant is made from its block's target, ..."), at the cost of a
+target of arguments per test. *Rejected:* genrules whose commands the macro
+formats, as they were (a variant's would name its block's layout generator, a
+target private to the block's package, and its entry point, which only the
+block's sources say); the layout's files in LedareBlockInfo (the block's `name`
+would draw its layouts with its own provider's generator, and a variant's `name`
+would have to draw its own); checks that take the block and the process and find
+the layout's files by their names (each would repeat what the layout states, and
+could name another process's files); outputs that the rules declare from their
+own names (the targets that name the files as labels, the spec check after
+layout and the render, would have to read them from the providers instead); the
+DRC and LVS tests' arguments in their `args`, from the files' labels (they would
+name the layout's files by the macro's names for them rather than by the layout
+that they check, and a block's checks would get their arguments two ways).
 
 **The symmetry, matching and electromigration checks' simulations, reports and
 arguments are rules that read the block's LedareBlockInfo and its layout's.**

@@ -15,6 +15,9 @@ load(
 )
 load("//ledare/pdk:model_bins.bzl", "pdk_model_bins")
 load("//ledare/pdk:models.bzl", "pdk_models")
+load("//ledare/toolbox/extraction:defs.bzl", "magic_extraction")
+load("//ledare/toolbox/fill:defs.bzl", "pdk_fill")
+load("//ledare/toolbox/lvs:defs.bzl", "netgen_lvs")
 load(
     "//ledare/toolbox/signoff:tools.bzl",
     "channel_pool",
@@ -211,6 +214,34 @@ filegroup(
     )
     for key in ANSWERS
 ]
+
+magic_extraction(
+    name = "extraction",
+    files = [
+        "@sky130//:PDK_ROOT",
+        "@sky130//:sky130A_magic",
+        "@sky130//:sky130A_magic_extraction",
+        "@sky130//:sky130A_netgen",
+    ],
+)
+
+netgen_lvs(
+    name = "lvs",
+    files = [
+        "@sky130//:PDK_ROOT",
+        "@sky130//:sky130A_magic",
+        "@sky130//:sky130A_magic_extraction",
+        "@sky130//:sky130A_netgen",
+    ],
+)
+
+pdk_fill(
+    name = "fill",
+    files = [
+        "@sky130//:PDK_ROOT",
+        "@sky130//:sky130A_magic",
+    ],
+)
 
 drc_tool(
     name = "drc_tool",
@@ -561,22 +592,15 @@ ledare_pdk(
     ],
     descriptor = ":sky130A_descriptor_binpb",
     estimate_read_files = _ESTIMATE_READ_FILES,
-    fill_files = [
-        "@sky130//:PDK_ROOT",
-        "@sky130//:sky130A_magic",
-    ],
+    extraction = ":extraction",
+    fill = ":fill",
     guideline_matching_rules = [],
     installed = ["@sky130//:sky130A"],
     layer_properties = [":sky130A_klayout_layer_files"],
+    lvs = ":lvs",
     mismatch_models = ":sky130A_mismatch_models",
     model_bins = ":sky130A_model_bins_binpb",
     models = ":sky130A_models",
-    physical_verification = [
-        "@sky130//:PDK_ROOT",
-        "@sky130//:sky130A_magic",
-        "@sky130//:sky130A_magic_extraction",
-        "@sky130//:sky130A_netgen",
-    ],
     pools = [
         ":electromigration_pool",
         ":channel_pool",

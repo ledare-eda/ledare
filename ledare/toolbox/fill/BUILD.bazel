@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//visibility:public"],
+)
+
+exports_files(["defs.bzl"])
+
+# Public toolbox aliases for Ledare's fill and mirrored-fill executables.
+# Exporting them here keeps `//ledare/layout/fill:*` inside `//ledare:internal`
+# without changing executable paths.
+alias(
+    name = "fill_program",
+    actual = "//ledare/layout/fill:fill_program",
+)
+
+alias(
+    name = "fill_mirrored_program",
+    actual = "//ledare/layout/fill:fill_mirrored_program",
+)
+
+license_check(name = "license_query")
