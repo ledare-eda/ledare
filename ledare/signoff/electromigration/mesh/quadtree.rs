@@ -708,15 +708,39 @@ struct QuadtreeFrame {
     ry0_s: i128,
 }
 
-fn root_depth_exact(max_span: i128, d: Dyadic, coarse_log2: u8, pad_coarse: bool) -> Option<u32> {
-    let base = S384::from_i128(max_span).mul(S384::from_i128(1i128 << d.m));
+fn root_depth_exact(
+    w: i128,
+    h: i128,
+    d: Dyadic,
+    coarse_log2: u8,
+    shift_x_qnm: i64,
+    shift_y_qnm: i64,
+    pad_coarse: bool,
+) -> Option<u32> {
+    let req_x_qnm = (w as u128)
+        .checked_mul(4)?
+        .checked_add(u128::from(shift_x_qnm.unsigned_abs()).checked_mul(2)?)?;
+    let req_y_qnm = (h as u128)
+        .checked_mul(4)?
+        .checked_add(u128::from(shift_y_qnm.unsigned_abs()).checked_mul(2)?)?;
+    let base_qnm = req_x_qnm.max(req_y_qnm);
+    let scale_m = S384::from_i128(1i128 << d.m);
+    let req_shift = S384::from_i128(i128::try_from(base_qnm).ok()?).mul(scale_m);
+    let k4 = S384::from_i128(d.k.checked_mul(4)?);
     let req = if pad_coarse {
-        let extra = S384::from_i128(d.k).mul(S384::from_u64(1u64 << (coarse_log2 + 1)));
-        base.add(extra)
+        let max_qnm = (w.max(h) as u128).checked_mul(4)?;
+        let base_pad = S384::from_i128(i128::try_from(max_qnm).ok()?).mul(scale_m);
+        let extra = k4.mul(S384::from_u64(1u64 << (coarse_log2 + 1)));
+        let padded = base_pad.add(extra);
+        if padded > req_shift {
+            padded
+        } else {
+            req_shift
+        }
     } else {
-        base
+        req_shift
     };
-    let mut k_pow = S384::from_i128(d.k);
+    let mut k_pow = k4;
     for depth in 0..=62u32 {
         if k_pow >= req {
             return Some(depth);
@@ -747,7 +771,8 @@ impl QuadtreeFrame {
             return Err(overflow());
         }
         let root_depth =
-            root_depth_exact(max_span, d, coarse_log2, pad_coarse).ok_or_else(overflow)?;
+            root_depth_exact(w, h, d, coarse_log2, shift_x_qnm, shift_y_qnm, pad_coarse)
+                .ok_or_else(overflow)?;
         let sh = d.m + 2;
         let sx = i128::from(shift_x_qnm)
             .checked_shl(sh - 2)
@@ -779,6 +804,9 @@ impl QuadtreeFrame {
         if max_mag > (MAX_EXACT_SCALED_MAG as u128) {
             return Err(overflow());
         }
+        let w_s = w.checked_shl(sh).ok_or_else(overflow)?;
+        let h_s = h.checked_shl(sh).ok_or_else(overflow)?;
+        debug_assert!(rx0_s <= 0 && rx1_s >= w_s && ry0_s <= 0 && ry1_s >= h_s);
         Ok(Self {
             space: CoordSpace::new_exact(bound, sh),
             root_depth,

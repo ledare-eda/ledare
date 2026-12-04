@@ -4644,22 +4644,24 @@ of a net's metal on each layer, its shapes there that overlap or share a stretch
 of edge, is first resolved into its exact rectilinear union (`H_strips`,
 `V_strips`, exterior boundary `∂U`, and 270° concave corners) and meshed by a
 sparse, 2:1-balanced, width-adaptive, orientation-symmetric piece-local quadtree
-(below), anchored symmetrically on the union bounding-box midpoint with exact
-scaled `i128` dyadic coordinates (falling back to centered `f64` for non-dyadic
-cell targets or past `i128` headroom). Leaves crossing `∂U`, cut footprints
-`∂B_k`, or `Face` boundaries `∂F_k` are clipped locally to those canonical
-boundaries alone (never interior drawn-rectangle seams), so no cell straddles an
-edge, each piece of metal counts once however the shapes were drawn, each cut
-covers whole cells, and metal placed level with it adds no line. The fine cell
-target is the layer's least width times `MESH_SIZE` (where the descriptor gives
-none, as for gf180mcuD's `capm` alone, each piece's own canonical minimum strip
-width `least_piece = min(min(w_x(H_strips)), min(w_y(V_strips)))`, invariant to
-shape splitting, buried shapes, and sibling pieces); wide regions coarsen up to
+(below), anchored symmetrically on the union bounding-box midpoint in
+unconditional exact scaled `i128` dyadic coordinates for `MeshSize::Dyadic`
+(refusing with `Raised::Overflow` if exact integer headroom is exceeded, and
+bypassing quadtree sizing for `MeshSize::Unbounded`). Leaves crossing `∂U`, cut
+footprints `∂B_k`, or `Face` boundaries `∂F_k` are clipped locally to those
+canonical boundaries alone (never interior drawn-rectangle seams), so no cell
+straddles an edge, each piece of metal counts once however the shapes were
+drawn, each cut covers whole cells, and metal placed level with it adds no line.
+The fine cell target is the layer's least width times `MESH_SIZE` (where the
+descriptor gives none, as for gf180mcuD's `capm` alone, each piece's own
+canonical minimum strip width
+`least_piece = min(min(w_x(H_strips)), min(w_y(V_strips)))`, invariant to shape
+splitting, buried shapes, and sibling pieces); wide regions coarsen up to
 `h_coarse = 8 * h_fine` (`W_FACTOR = 4`, `K = 3`) away from fixed physical halos
 around pin exits, concave corners, cut-footprint exteriors, and `Face` edges;
 and each clipped sub-cell more than `MESH_ASPECT` (3) times as long as wide is
-split along its length with a local `short.max(h_fine)` sliver floor on positive
-finite `h_fine` (and no sliver floor when size refinement is disabled). It is a
+split along its length with a local `short.max(h_fine)` sliver floor on
+`MeshSize::Dyadic` (and no sliver floor on `MeshSize::Unbounded`). It is a
 finite-volume network in piece-local coordinates: each cell a node, neighbours
 joined by the layer's resistance per square times the distance between their
 centres over the length of their shared edge. A cross-section is a maximal
@@ -4932,25 +4934,27 @@ attribution remain unchanged:
   cut in `joining_indices(L)` (singletons, unattached raw cuts, and cuts
   attached to a different `below_layer`) together with every candidate compact
   array's bounding box `B'` on `L` in a static `D_4`-symmetric rank-partition 2D
-  `RectBvh` queried via level-by-level BFS (with multi-child/multi-item
-  dual-tree clustering so visit-budget refusals remain invariant under rotations
-  and reflections), and rejects `(A, L)` if `B` strictly overlaps any obstacle
-  not owned by `A` (rejecting overlapping candidates symmetrically regardless of
-  array order and keeping staggered corner-to-corner landings such as
-  `preamp_gf180mcuD`'s `vss` `m2` unshorted).
+  `RectBvh` queried via level-by-level BFS (with synchronous wavefront dual-tree
+  clustering so sibling-join pruning, visit-budget refusals, and `Visits` vs.
+  `Pairs` precedence in stamped piece-cut overlap collection remain invariant
+  under rotations and reflections), and rejects `(A, L)` if `B` strictly
+  overlaps any obstacle not owned by `A` (rejecting overlapping candidates
+  symmetrically regardless of array order and keeping staggered corner-to-corner
+  landings such as `preamp_gf180mcuD`'s `vss` `m2` unshorted).
 - *Exact doubled-integer closed pin-exit exclusion:* indexes every pin exit on
-  `(net, L)` in exact doubled integer coordinates `(x2, y2)` inside an
-  `ExactPointBvh` and rejects `(A, L)` if any pin exit lies in closed `B`
+  `(net, L)` in exact doubled integer coordinates `(x2, y2)` inside a
+  `D_4`-symmetric rank-partition `ExactPointBvh` queried via level-by-level BFS
+  and rejects `(A, L)` if any pin exit lies in closed `B`
   (`2 * B.x0 <= x2 <= 2 * B.x1` and `2 * B.y0 <= y2 <= 2 * B.y1`), with no
-  `< 2^52 nm` coordinate cliff. Under the quadtree mesh, exact `∂B_k` leaf
-  clipping, exact piece-local `Mesh::at_exact(x2, y2)` pin lookup, multi-pin
-  bisection, and synchronous-snapshot pin-`Face` isolation guarantee identical
-  final terminal partitions by construction without replaying a raw Cartesian
-  grid. Piece-cut overlap collection runs one piece at a time against a cut
-  `RectBvh` with subtree stamp propagation
-  (`collect_overlapping_items_stamped_budgeted`), deduplicating stacked shapes
-  within a piece and enforcing shared layer-wide `MOST_ENTRIES` visit and pair
-  caps.
+  `< 2^52 nm` coordinate cliff and reflection-invariant visit counts. Under the
+  quadtree mesh, exact `∂B_k` leaf clipping, exact piece-local
+  `Mesh::at_exact(x2, y2)` pin lookup, multi-pin bisection, and
+  synchronous-snapshot pin-`Face` isolation guarantee identical final terminal
+  partitions by construction without replaying a raw Cartesian grid. Piece-cut
+  overlap collection runs one piece at a time against a cut `RectBvh` with
+  subtree stamp propagation (`collect_overlapping_items_stamped_budgeted`),
+  deduplicating stacked shapes within a piece and enforcing shared layer-wide
+  `MOST_ENTRIES` visit and pair caps.
 - *Exact `i128`/`u128` `L_∞` distance cover:* grows every cut in `A.shapes` by
   `±ceil(A.gap / 2)` in `i128`, clips to `B`, and verifies
   `exact_union_area_u128 == B.wide_area()` so hollow rings and sparse L-shapes

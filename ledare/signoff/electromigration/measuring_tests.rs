@@ -5849,4 +5849,37 @@ fn over_limit_wire_grouping_handles_many_disjoint_teeth_islands_stubbed_spine_an
         matches!(err, Raised::Memory(ref msg) if msg.contains("operation budget")),
         "expected MemoryError on operation budget, got {err:?}"
     );
+
+    // 5. Irrelevant layer rectangles outside `[min_at, max_at]` and large
+    //    relevant endpoint sets must be charged before scanning or sorting.
+    let mut irrelevant_shapes = vec![crate::Shape {
+        layer: "m1".into(),
+        rect: rect(0, 0, 4, 1),
+        net: "a".into(),
+    }];
+    for k in 0..10_000i64 {
+        irrelevant_shapes.push(crate::Shape {
+            layer: "m1".into(),
+            rect: rect(10 + 2 * k, 0, 11 + 2 * k, 1),
+            net: "a".into(),
+        });
+    }
+    let irr_cell = Cell {
+        shapes: irrelevant_shapes,
+        pins: Vec::new(),
+        faces: Vec::new(),
+    };
+    let irr_net = Network {
+        net: "a".to_string(),
+        shapes: vec![("m1".to_string(), (0..irr_cell.shapes.len()).collect())],
+        sections: vec![ax(Axis::X, 1.0, 0, 1), ax(Axis::X, 3.0, 0, 1)],
+        ..Default::default()
+    };
+    let irr_drawn = Drawn::of(&irr_net, &irr_cell, &[]);
+    let irr_err = wires_with_budget(&irr_net, &[0, 1], &irr_drawn, 500)
+        .expect_err("irrelevant layer rects must charge ops before scanning");
+    assert!(
+        matches!(irr_err, Raised::Memory(ref msg) if msg.contains("operation budget")),
+        "expected MemoryError charging irrelevant rects, got {irr_err:?}"
+    );
 }

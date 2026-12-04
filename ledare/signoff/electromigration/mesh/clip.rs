@@ -1008,6 +1008,12 @@ fn collect_kept_subrects(
     most: usize,
     work_left: &mut usize,
 ) -> Result<(Vec<KeptSubRect>, usize), MeshError> {
+    let order_cost = sort_step_cost(qt.leaves.len()).max(qt.leaves.len());
+    if order_cost > *work_left {
+        *work_left = 0;
+        return Err(isolation_budget_err(features));
+    }
+    *work_left -= order_cost;
     let mut order: Vec<((u128, u128, u128, u128), usize)> = qt
         .leaves
         .iter()

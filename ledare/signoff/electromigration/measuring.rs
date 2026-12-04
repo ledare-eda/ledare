@@ -3815,18 +3815,41 @@ fn collect_canonical_nodes(
     }
 }
 
-/// Group all axis-aligned cross-sections along `axis` connected by unbroken
-/// drawn metal across their transverse overlap using a longitudinal sweep.
-fn group_axis_wires(
+#[inline]
+fn wire_sort_cost(n: usize) -> usize {
+    if n <= 1 {
+        n
+    } else {
+        let bits = (usize::BITS - (n - 1).leading_zeros()) as usize;
+        n.saturating_mul(bits.max(1))
+    }
+}
+
+type AxisSectionEntry = (usize, f64, LongCoord, i64, i64);
+type AxisRectEvent = (LongCoord, i32, usize, usize);
+
+struct AxisSweepData {
+    on: Vec<AxisSectionEntry>,
+    ts: Vec<i64>,
+    events: Vec<AxisRectEvent>,
+}
+
+/// Prepare sorted axis sections, compressed transverse coordinates, and sorted
+/// rectangle cover events while charging every scan, allocation, and sort
+/// against `ops_left` up front.
+fn prepare_axis_sweep(
     sections: &[&Section],
     rects: &[Rect],
     axis: Axis,
-    sets: &mut Sets,
     ops_left: &mut usize,
     net: &str,
     layer: &str,
-) -> Result<(), Raised> {
-    let mut on: Vec<(usize, f64, LongCoord, i64, i64)> = (0..sections.len())
+) -> Result<Option<AxisSweepData>, Raised> {
+    if sections.len() <= 1 {
+        return Ok(None);
+    }
+    charge_wire_ops(ops_left, sections.len(), net, layer)?;
+    let mut on: Vec<AxisSectionEntry> = (0..sections.len())
         .filter_map(|i| match sections[i].span {
             Span::Axis {
                 axis: a,
@@ -3838,8 +3861,9 @@ fn group_axis_wires(
         })
         .collect();
     if on.len() <= 1 {
-        return Ok(());
+        return Ok(None);
     }
+    charge_wire_ops(ops_left, wire_sort_cost(on.len()), net, layer)?;
     on.sort_by(|a, b| {
         a.1.partial_cmp(&b.1)
             .unwrap_or(std::cmp::Ordering::Equal)
@@ -3851,6 +3875,7 @@ fn group_axis_wires(
     let max_high = on.iter().map(|e| e.4).max().unwrap_or(0);
     let mut relevant: Vec<(LongCoord, LongCoord, i64, i64)> = Vec::new();
     if min_at < max_at {
+        charge_wire_ops(ops_left, rects.len(), net, layer)?;
         for r in rects {
             let (rl0, rl1, rt0, rt1) = match axis {
                 Axis::X => (
@@ -3877,11 +3902,12 @@ fn group_axis_wires(
             }
         }
     }
-    let mut ts: Vec<i64> = Vec::with_capacity(
-        on.len()
-            .saturating_mul(2)
-            .saturating_add(relevant.len().saturating_mul(2)),
-    );
+    let raw_ts = on
+        .len()
+        .saturating_mul(2)
+        .saturating_add(relevant.len().saturating_mul(2));
+    charge_wire_ops(ops_left, wire_sort_cost(raw_ts), net, layer)?;
+    let mut ts: Vec<i64> = Vec::with_capacity(raw_ts);
     for &(_, _, _, low, high) in &on {
         ts.push(low);
         ts.push(high);
@@ -3893,13 +3919,15 @@ fn group_axis_wires(
     ts.sort_unstable();
     ts.dedup();
     let m = ts.len() - 1;
-    let setup_cost = on
-        .len()
-        .saturating_add(relevant.len())
-        .saturating_add(m.saturating_mul(128));
+    let ev_count = relevant.len().saturating_mul(2);
+    let log_ts = (usize::BITS - ts.len().max(1).leading_zeros()) as usize;
+    let setup_cost = m
+        .saturating_mul(128)
+        .saturating_add(wire_sort_cost(ev_count))
+        .saturating_add(ev_count.saturating_mul(log_ts))
+        .saturating_add(on.len().saturating_mul(log_ts));
     charge_wire_ops(ops_left, setup_cost, net, layer)?;
-    let mut events: Vec<(LongCoord, i32, usize, usize)> =
-        Vec::with_capacity(relevant.len().saturating_mul(2));
+    let mut events: Vec<AxisRectEvent> = Vec::with_capacity(ev_count);
     for &(rl0, rl1, rt0, rt1) in &relevant {
         let j0 = ts.binary_search(&rt0).expect("rect low present");
         let j1 = ts.binary_search(&rt1).expect("rect high present");
@@ -3909,6 +3937,26 @@ fn group_axis_wires(
     // Process rectangle additions (+1) before removals (-1) at equal
     // coordinates so abutting rectangles leave no synthetic zero-cover gap.
     events.sort_unstable_by(|a, b| a.0.cmp(&b.0).then_with(|| b.1.cmp(&a.1)));
+    Ok(Some(AxisSweepData { on, ts, events }))
+}
+
+/// Group all axis-aligned cross-sections along `axis` connected by unbroken
+/// drawn metal across their transverse overlap using a longitudinal sweep.
+fn group_axis_wires(
+    sections: &[&Section],
+    rects: &[Rect],
+    axis: Axis,
+    sets: &mut Sets,
+    ops_left: &mut usize,
+    net: &str,
+    layer: &str,
+) -> Result<(), Raised> {
+    let Some(AxisSweepData { on, ts, events }) =
+        prepare_axis_sweep(sections, rects, axis, ops_left, net, layer)?
+    else {
+        return Ok(());
+    };
+    let m = ts.len() - 1;
     let mut gap_tree = WireGapTree::new(m);
     let mut sweep = WireSweepIndex::new(m, on.len());
     let mut canonical: Vec<(usize, usize, usize)> = Vec::new();

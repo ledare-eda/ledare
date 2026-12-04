@@ -1739,3 +1739,141 @@ fn cut_planning_visit_budget_is_reflection_invariant_across_upper_plates() {
         );
     }
 }
+
+/// Synchronous wavefront dual-tree clustering, stamped piece-cut overlap
+/// collection (`Visits` vs. `Pairs`), and closed-box `ExactPointBvh` pin
+/// exclusion must spend identical budgets and return identical error kinds
+/// across all 8 `D_4` symmetries.
+#[test]
+fn clustering_stamped_overlap_and_exact_point_bvh_budgets_are_d4_invariant() {
+    let xform_pt = |mut x: i128, mut y: i128, op: u8| -> (i128, i128) {
+        if op & 4 != 0 {
+            x = -x;
+        }
+        for _ in 0..(op & 3) {
+            let (nx, ny) = (-y, x);
+            x = nx;
+            y = ny;
+        }
+        (x, y)
+    };
+    let xform_rect = |r: Rect, op: u8| -> Rect {
+        let (ax, ay) = xform_pt(i128::from(r.x0), i128::from(r.y0), op);
+        let (bx, by) = xform_pt(i128::from(r.x1), i128::from(r.y1), op);
+        rect(
+            ax.min(bx) as i64,
+            ay.min(by) as i64,
+            ax.max(bx) as i64,
+            ay.max(by) as i64,
+        )
+    };
+
+    // 1. Four disjoint cuts `[(8,2,9,3), (6,2,7,3), (10,0,11,1), (10,4,11,5)]`
+    //    with `gap = 3` (equal X/Y spread triggering a 3-child root split).
+    let cuts = [
+        rect(8, 2, 9, 3),
+        rect(6, 2, 7, 3),
+        rect(10, 0, 11, 1),
+        rect(10, 4, 11, 5),
+    ];
+    let mut saw_none = false;
+    let mut saw_some = false;
+    for cap in 0..=16usize {
+        let mut results = Vec::new();
+        for op in 0..8u8 {
+            let t_cuts: Vec<Rect> = cuts.iter().map(|&r| xform_rect(r, op)).collect();
+            let mut left = cap;
+            let got = cluster_rects_within_gap(&t_cuts, 3, &mut left).expect("valid cuts");
+            let single_comp = got.map(|mut s| {
+                let r0 = s.find(0);
+                (1..4).all(|k| s.find(k) == r0)
+            });
+            if single_comp.is_some() {
+                assert_eq!(single_comp, Some(true), "all 4 cuts form one cluster");
+            }
+            results.push((single_comp.is_some(), left));
+        }
+        if results[0].0 {
+            saw_some = true;
+        } else {
+            saw_none = true;
+        }
+        assert!(
+            results.iter().all(|&r| r == results[0]),
+            "dual-tree clustering at cap={cap} drifted across D_4: {results:?}"
+        );
+    }
+    assert!(saw_none && saw_some);
+
+    // 2. Stamped piece-cut overlap collection with singleton `[0,0,1,1]` and
+    //    duplicate `[2,0,3,1]` queried by `[0,0,3,1]` must preserve `Visits`
+    //    vs. `Pairs` precedence and remaining budgets across `D_4`.
+    let dup_cuts = [rect(0, 0, 1, 1), rect(2, 0, 3, 1), rect(2, 0, 3, 1)];
+    let q_rect = rect(0, 0, 3, 1);
+    let mut saw_visits = false;
+    let mut saw_pairs = false;
+    let mut saw_ok = false;
+    for v_cap in 0..=8usize {
+        for p_cap in 0..=4usize {
+            let mut outcomes = Vec::new();
+            for op in 0..8u8 {
+                let items: Vec<(Rect, usize)> = dup_cuts
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &r)| (xform_rect(r, op), i))
+                    .collect();
+                let bvh = RectBvh::build(items);
+                let mut stamped = vec![0usize; bvh.node_count()];
+                let mut v_left = v_cap;
+                let mut p_left = p_cap;
+                let mut out = Vec::new();
+                let res = bvh.collect_overlapping_items_stamped_budgeted(
+                    &xform_rect(q_rect, op),
+                    1,
+                    &mut stamped,
+                    &mut v_left,
+                    &mut p_left,
+                    &mut out,
+                );
+                outcomes.push((res, v_left, p_left, out.len()));
+            }
+            match outcomes[0].0 {
+                Err(OverlapBudgetExceeded::Visits) => saw_visits = true,
+                Err(OverlapBudgetExceeded::Pairs) => saw_pairs = true,
+                Ok(()) => saw_ok = true,
+            }
+            assert!(
+                outcomes.iter().all(|&o| o == outcomes[0]),
+                "stamped overlap at v={v_cap}, p={p_cap} drifted across D_4: {outcomes:?}"
+            );
+        }
+    }
+    assert!(saw_visits && saw_pairs && saw_ok);
+
+    // 3. `ExactPointBvh` pin exclusion on doubled pins `[(2,2), (6,2)]`
+    //    queried by `[0,0,2,2]` must spend identical visits across `D_4`.
+    let pins = [(2i128, 2i128), (6i128, 2i128)];
+    let pin_q = rect(0, 0, 2, 2);
+    let mut pin_saw_err = false;
+    let mut pin_saw_hit = false;
+    for cap in 0..=6usize {
+        let mut outcomes = Vec::new();
+        for op in 0..8u8 {
+            let t_pins: Vec<(i128, i128)> = pins.iter().map(|&(x, y)| xform_pt(x, y, op)).collect();
+            let bvh = ExactPointBvh::build(&t_pins);
+            let mut left = cap;
+            let res = bvh.any_in_closed_rect_budgeted(&xform_rect(pin_q, op), &mut left);
+            outcomes.push((res, left));
+        }
+        match outcomes[0].0 {
+            Err(()) => pin_saw_err = true,
+            Ok(true) => pin_saw_hit = true,
+            Ok(false) => panic!("query [0,0,2,2] contains pin (2,2)"),
+        }
+        assert!(
+            outcomes.iter().all(|&o| o == outcomes[0]),
+            "ExactPointBvh query at cap={cap} drifted across D_4: {outcomes:?}"
+        );
+    }
+    assert!(pin_saw_err && pin_saw_hit);
+}

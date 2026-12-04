@@ -6056,3 +6056,103 @@ fn multi_leaf_clipping_refusal_precedence_is_d4_invariant() {
         "multi-leaf budget sweep must span both Work and Cells refusal outcomes"
     );
 }
+
+/// Quarter-nanometre `RootAnchorOverride` shifts with `pad_coarse = false` must
+/// still size the root square to cover the entire piece without dropping metal.
+#[test]
+fn quarter_nm_anchor_shift_without_pad_coarse_preserves_full_metal_area() {
+    let square = [rect(0, 0, 16, 16)];
+    let union = build_piece_union(&square, &mut DiagonalBudget::default()).expect("union");
+    let features =
+        build_piece_features(&union, &[], &[], &[], dyadic_int(16), 3, 1).expect("features");
+    for (sx, sy) in [(1i64, 0i64), (-1, 0), (0, 1), (0, -1), (3, -5), (-17, 19)] {
+        let anchor = RootAnchorOverride {
+            shift_x_qnm: sx,
+            shift_y_qnm: sy,
+            pad_coarse: false,
+        };
+        let qt = build_quadtree(
+            &union,
+            &features,
+            dyadic_int(16),
+            3.0,
+            MOST_CELLS,
+            3,
+            Some(anchor),
+        )
+        .expect("shifted quadtree");
+        let clipped = crate::mesh::clip::clip_and_build_mesh(&qt, &features, MOST_CELLS)
+            .expect("shifted clip");
+        let area: f64 = clipped
+            .mesh
+            .cells
+            .iter()
+            .map(|c| (c[2] - c[0]) * (c[3] - c[1]))
+            .sum();
+        assert!(
+            (area - 256.0).abs() < 1e-9,
+            "shift=({sx},{sy}) qnm dropped metal: area={area}, cells={:?}",
+            clipped.mesh.cells
+        );
+        let min_x = clipped
+            .mesh
+            .cells
+            .iter()
+            .map(|c| c[0])
+            .fold(f64::INFINITY, f64::min);
+        let max_x = clipped
+            .mesh
+            .cells
+            .iter()
+            .map(|c| c[2])
+            .fold(f64::NEG_INFINITY, f64::max);
+        let min_y = clipped
+            .mesh
+            .cells
+            .iter()
+            .map(|c| c[1])
+            .fold(f64::INFINITY, f64::min);
+        let max_y = clipped
+            .mesh
+            .cells
+            .iter()
+            .map(|c| c[3])
+            .fold(f64::NEG_INFINITY, f64::max);
+        assert_eq!(
+            (min_x, max_x, min_y, max_y),
+            (0.0, 16.0, 0.0, 16.0),
+            "shift=({sx},{sy}) qnm clipped piece extent"
+        );
+    }
+}
+
+/// Multi-leaf clipping must charge leaf-ordering work against `work_left`
+/// before sorting or allocating per-leaf buffers.
+#[test]
+fn collect_kept_subrects_charges_leaf_ordering_before_allocating() {
+    let square = [rect(0, 0, 64, 64)];
+    let union = build_piece_union(&square, &mut DiagonalBudget::default()).expect("union");
+    let features =
+        build_piece_features(&union, &[], &[], &[], dyadic_int(4), 3, 1).expect("features");
+    let qt = build_quadtree(&union, &features, dyadic_int(4), 3.0, MOST_CELLS, 3, None)
+        .expect("quadtree");
+    assert!(qt.leaves.len() >= 4);
+    let order_cost = crate::mesh::strip_bvh::sort_step_cost(qt.leaves.len()).max(qt.leaves.len());
+    for budget in [0usize, order_cost.saturating_sub(1)] {
+        let mut work = budget;
+        let err = match crate::mesh::clip::clip_and_build_mesh_with_work(
+            &qt, &features, MOST_CELLS, &mut work,
+        ) {
+            Ok(_) => panic!("budget={budget} < order_cost={order_cost} must refuse"),
+            Err(e) => e,
+        };
+        assert!(
+            matches!(
+                err,
+                crate::mesh::MeshError::Memory(crate::mesh::MeshMemoryError::QuadtreeNodes { .. })
+            ),
+            "expected QuadtreeNodes refusal at budget={budget}"
+        );
+        assert_eq!(work, 0);
+    }
+}
