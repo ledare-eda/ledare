@@ -125,25 +125,43 @@ private toolbox aliases of the programs behind symbolic macros, to hold a tool's
 readings (the programs are public targets, which a tool may name directly); the
 tool's configuration as an input of its run (DRC's would rerun on an edit of a
 deck's rules, which only the judge reads, and every report would rerun for a
-file that its program doesn't read yet). Its test, `name_<pdk>_<check>`, small,
-reads that report, prints what it says, and writes it, marked with what the
-block lists where the report has a field for it (DRC's hasn't), as textproto to
-its undeclared outputs for people, with KLayout's DRC report, `drc/drc.lyrdb`,
-or netgen's report. So a check runs once, for its test and for whatever else
-reads its report: the sign-off table ("Ledare renders every block's and
-variant's sign-off table, ..."), a parent's test that reads its children's
-(framework_feedback.md). A test judges as the check in a test did, so making a
-check an action changes no verdict. As of a spec check, `bazel build` of a test
-runs its check. A sweep's variants are checked by their own targets, the block's
-actions of each check, whose reports its table reads (specs.md, "Sweeps run the
-block's own spec, ..."); the in-process sweep, whose variants had no targets,
-called the functions that the actions call, and went at
+file that its program doesn't read yet). In step 2's 2.8, the 10 per-check test
+families (`drc`, `electromigration`, `voltages`, `resistor_currents`,
+`preferred_resistor_currents`, `high_voltage_wells`, `poly_currents`,
+`narrow_poly`, `hot_carriers`, `diode_bias`) and their argument rules and suites
+are folded into one small test per block and PDK, `name_<pdk>_signoff` (and
+`name_<pdk>_circuit_signoff` for no-layout sweep variants), running
+`//ledare/signoff/judge` over `signoff_arguments` (`ledare/signoff_test.bzl`),
+which reads `LedareSignoffReportsInfo`, `PdkInfo.list`, listed exceptions,
+estimate reasons (emitting explicit `--owns-estimate` ownership for shared
+`estimates_signoff.binpb`, including layout-only owners in circuit-only mode),
+transient figures, and DRC deck configurations (`drc_tool.config`, wired to
+`//third_party/drc/<pdk>:decks` on each real PDK). The judge writes one JUnit
+case per entry of the PDK's list (marking unimplemented and spec-held entries
+skipped with their reason per decision 27), prints what the reports say, writes
+them as textproto to its undeclared outputs with KLayout's `drc/drc.lyrdb`, and
+honours `--test_filter=<key>` (a filter naming no listed key passes per decision
+22). Ledare's own invariants (`lvs`, `symmetry`, `matching`) keep their own
+report and test targets (`name_<pdk>_<check>`, small, reading their reports and
+writing textproto and netgen's report to their undeclared outputs). Transitional
+runs of unimplemented families stay in `signoff_reports` only until step 2's
+2.10 moves sweeps off per-report families. So a check runs once, for its test
+and for whatever else reads its report: the sign-off table ("Ledare renders
+every block's and variant's sign-off table, ..."), a parent's test that reads
+its children's (framework_feedback.md). A test judges as the check in a test
+did, so making a check an action changes no verdict. As of a spec check,
+`bazel build` of a test runs its check. A sweep's variants are checked by their
+own targets, the block's actions of each check, whose reports its table reads
+(specs.md, "Sweeps run the block's own spec, ..."); the in-process sweep, whose
+variants had no targets, called the functions that the actions call, and went at
 proposals/done/bazel_sweeps.md's step 3. *Rejected:* the checks in their tests,
 writing to the undeclared outputs (no other target can read a test's outputs, so
 the table could be checked only by hand, from `bazel-testlogs`, which keeps the
 last report that passed); a test that measures again what the action measured
 (each check twice); textproto reports (LVS's are binary, as programs read them;
-people read the test's).
+people read the test's); keeping a per-check test target for each PDK-listed
+check (about 7,400 targets across tests, arguments and suites, and tied to
+loading-time check lists).
 
 **A check's action measures, and its test judges by what the block lists.** What
 the block lists, and what its children list (in their exceptions files), reaches
@@ -724,7 +742,8 @@ rule, the block's sign-off reports (`signoff_reports`), of each check's tool,
 whose traits hold what differs (`ledare/toolbox/signoff/tools.bzl`): its
 report's program, its mnemonic and memory, whether it plans the pool
 (`plans_pool`), what it reads beside the circuit, the block's spec and the pool;
-their tests' arguments one rule, `_pool_arguments`, by the check's key; and
+their sign-off test's arguments one rule, `signoff_arguments`
+(`ledare/signoff_test.bzl`), over the block's sign-off reports; and
 `_POOL_CHECKS` (ledare.bzl) holds what loading reads of each: whether it plans
 the pool (`plans`) or a pool of its own (`channels`), whose planner, a Rust
 program apart, one for every block and PDK, the pool's rule names. Each reads
@@ -1678,7 +1697,7 @@ decisions.md, "Ledare's Python names no PDK"); a class read from the GDS where
 its layers are another's (the GDS can't say it, the circuit does).
 
 **A block's layout, DRC, LVS and extraction are rules that read its
-LedareBlockInfo, and the DRC and LVS tests' arguments rules that read their
+LedareBlockInfo, and the sign-off and LVS tests' arguments rules that read their
 reports'.** `_layout_targets` in ledare.bzl makes a block's layout targets on a
 process. `name_<pdk>_layout` (`block_layout` in ledare/layout/layout.bzl) draws
 the layout from the block's `name`: its stick diagram or its procedural layout,
@@ -1690,43 +1709,44 @@ Drawing of the layout, the netlist that LVS compares and the circuit as
 `name_<pdk>_extraction` (`layout_extraction`) and `name_<pdk>_gds`
 (`layout_gds`) read the files and the process, and the golden, matching and spec
 checks and the spec checks' pools what they measure, rather than drawing the
-layout again (specs.md, "Area, power and delay"). `name_<pdk>_drc_arguments` and
-`name_<pdk>_lvs_arguments` write the DRC and LVS tests' arguments, one a line,
-from DRC's run of the sign-off reports (`LedareSignoffReportsInfo`: its report
-and KLayout's `drc.lyrdb`) and LVS's provider (`LedareLvsInfo`), and the DRC
-test's from what the block lists for the checks that it reads (`--listed` and
-`--listed-guidelines`, from its LedareBlockInfo), with the files that they name
-in their runfiles; the tests, which run the answers program
-(signoff/answers_tests) and the tests' program (signoff/reading_tests), get
-`@<its path in the runfiles>`. The tools that the actions run (the DRC package's
-`//third_party/drc:check`, signoff/drc/adapt.rs's `drc_adapt`,
-signoff/lvs/lvs_main.rs, layout/extraction/extract_main.rs, Magic, KLayout,
-netgen) are the rules' own attributes or, of DRC, its tool's, alike on every
-process, and carry the files of the PDKs that they read, so no PDK's files come
-with the block or reach what depends on it. What is chosen when BUILD files load
-stays there: whether the block has a layout, which decides whether these targets
-exist; the targets' names and their outputs', which other targets name as files
-(the spec check after layout and the render; the symmetry check names the layout
-and the extraction, below); the tests' sizes and dependencies, the DRC test's
-PDK's descriptor among them ("The DRC test reads `drc` and each hazard that a
-deck answers, ..."); and the processes that the target states in `unfinished`,
-which `name_<pdk>_gds` fails with, naming its exceptions file, and which tags it
-manual. So a block's layout targets can be made in any package from the block's
-target alone, as a variant's are (blocks.md, "A variant is made from its block's
-target, ..."), at the cost of a target of arguments per test. *Rejected:*
-genrules whose commands the macro formats, as they were (a variant's would name
-its block's layout generator, a target private to the block's package, and its
-entry point, which only the block's sources say); the layout's files in
-LedareBlockInfo (the block's `name` would draw its layouts with its own
-provider's generator, and a variant's `name` would have to draw its own); checks
-that take the block and the process and find the layout's files by their names
-(each would repeat what the layout states, and could name another process's
-files); outputs that the rules declare from their own names (the targets that
-name the files as labels, the spec check after layout and the render, would have
-to read them from the providers instead); the DRC and LVS tests' arguments in
-their `args`, from the files' labels (they would name the layout's files by the
-macro's names for them rather than by the layout that they check, and a block's
-checks would get their arguments two ways).
+layout again (specs.md, "Area, power and delay"). `name_<pdk>_signoff_arguments`
+(`signoff_arguments` in ledare/signoff_test.bzl) and `name_<pdk>_lvs_arguments`
+write the sign-off and LVS tests' arguments, one a line, from the block's
+sign-off reports (`LedareSignoffReportsInfo`: DRC's report, KLayout's
+`drc.lyrdb`, its deck config, and every other listed tool's report) and LVS's
+provider (`LedareLvsInfo`), and the sign-off test's from what the block lists
+for the checks that it reads (`--listed`, `--listed-guidelines`, `--estimates`
+and `--transient-figures`, from its LedareBlockInfo), with the files that they
+name in their runfiles; the tests, which run the sign-off judge
+(`//ledare/signoff/judge`) and the LVS reading program
+(`signoff/reading_tests`), get `@<its path in the runfiles>`. The tools that the
+actions run (the DRC package's `//third_party/drc:check`, signoff/drc/adapt.rs's
+`drc_adapt`, signoff/lvs/lvs_main.rs, layout/extraction/extract_main.rs, Magic,
+KLayout, netgen) are the rules' own attributes or, of DRC, its tool's, alike on
+every process, and carry the files of the PDKs that they read, so no PDK's files
+come with the block or reach what depends on it. What is chosen when BUILD files
+load stays there: whether the block has a layout, which decides whether these
+targets exist; the targets' names and their outputs', which other targets name
+as files (the spec check after layout and the render; the symmetry check names
+the layout and the extraction, below); the tests' sizes and dependencies; and
+the processes that the target states in `unfinished`, which `name_<pdk>_gds`
+fails with, naming its exceptions file, and which tags it manual. So a block's
+layout targets can be made in any package from the block's target alone, as a
+variant's are (blocks.md, "A variant is made from its block's target, ..."), at
+the cost of a target of arguments per test. *Rejected:* genrules whose commands
+the macro formats, as they were (a variant's would name its block's layout
+generator, a target private to the block's package, and its entry point, which
+only the block's sources say); the layout's files in LedareBlockInfo (the
+block's `name` would draw its layouts with its own provider's generator, and a
+variant's `name` would have to draw its own); checks that take the block and the
+process and find the layout's files by their names (each would repeat what the
+layout states, and could name another process's files); outputs that the rules
+declare from their own names (the targets that name the files as labels, the
+spec check after layout and the render, would have to read them from the
+providers instead); the DRC and LVS tests' arguments in their `args`, from the
+files' labels (they would name the layout's files by the macro's names for them
+rather than by the layout that they check, and a block's checks would get their
+arguments two ways).
 
 **The symmetry, matching and electromigration checks' simulations, reports and
 arguments are rules that read the block's LedareBlockInfo and its layout's.**
@@ -1800,17 +1820,17 @@ each block that the block depends on but its own (its `--other`), which the
 do (see "A cell placed that another block's code made ...", and "The matching
 check reads whose code each placed module is from a file of its own, ...").
 `name_<pdk>_symmetry_arguments`, `name_<pdk>_matching_arguments` and
-`name_<pdk>_electromigration_arguments` write the tests' arguments, one a line:
-the report, and the target's extracted exception binaries for the checks that
-each test reads (see "A check's accepted shortfalls and opt-outs live in the
-target's exceptions file; ..."), from the block's provider, with the files that
-they name in their runfiles; the tests get `@<its path in the runfiles>`, as the
-DRC and LVS tests do. What is chosen when BUILD files load stays there: the
-targets' names and the programs' dependencies (the PDK that each imports). So
-every check of a block's layout can be made in any package from the block's
-target alone (proposals/done/block_instances.md, step 5d). *Rejected:* the pool
-as a `simulation_pool` whose arguments, files and schedule the macro states, as
-it was (a variant's would name its block's generator and spec, which only the
+`name_<pdk>_signoff_arguments` write the tests' arguments, one a line: the
+report, and the target's extracted exception binaries for the checks that each
+test reads (see "A check's accepted shortfalls and opt-outs live in the target's
+exceptions file; ..."), from the block's provider, with the files that they name
+in their runfiles; the tests get `@<its path in the runfiles>`, as the LVS test
+does. What is chosen when BUILD files load stays there: the targets' names and
+the programs' dependencies (the PDK that each imports). So every check of a
+block's layout can be made in any package from the block's target alone
+(proposals/done/block_instances.md, step 5d). *Rejected:* the pool as a
+`simulation_pool` whose arguments, files and schedule the macro states, as it
+was (a variant's would name its block's generator and spec, which only the
 block's BUILD file states); the planner in the provider (blocks.md, "A block's
 name is a rule that forwards its code and returns LedareBlockInfo"); the circuit
 and the extracted netlist by their files' labels (the test would name the

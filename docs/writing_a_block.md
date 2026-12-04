@@ -1501,35 +1501,35 @@ when it is built, `:inverter_sky130A_requirements`, so that a misspelled or
 missing field fails the build, and every target of the block reads that one.
 With a layout, the spec tests get it, for tests that measure the layout
 (`layout()`), and it also creates, per PDK, the layout
-(`:inverter_sky130A_layout`, which builds `inverter_sky130A.gds`) and its DRC
-and LVS tests (`:inverter_sky130A_drc`, `:inverter_sky130A_lvs`), the netlist
-extracted from the layout with its wiring's capacitance and resistance
-(`:inverter_sky130A_extraction`), the spec test with that netlist as the block
-under test (`:inverter_sky130A_postlayout`), which fails to build, without
-simulating, if the layout doesn't pass LVS, a symmetry test
-(`:inverter_sky130A_symmetry`, below), a test that the layout does what the
-schematic's explicit geometric matching requirements ask of it
+(`:inverter_sky130A_layout`, which builds `inverter_sky130A.gds`), its LVS test
+(`:inverter_sky130A_lvs`), the netlist extracted from the layout with its
+wiring's capacitance and resistance (`:inverter_sky130A_extraction`), the spec
+test with that netlist as the block under test (`:inverter_sky130A_postlayout`),
+which fails to build, without simulating, if the layout doesn't pass LVS, a
+symmetry test (`:inverter_sky130A_symmetry`, below), a test that the layout does
+what the schematic's explicit geometric matching requirements ask of it
 (`:inverter_sky130A_matching`; it passes trivially without groups; see
-[Checks](layout.md#checks)), a sign-off test of what Ledare checks of the PDK's
-sign-off from the drawn cell and the circuit, the tap distance and the well bias
-(`:inverter_sky130A_signoff`; see [Checks](layout.md#checks)), an
-electromigration test (`:inverter_sky130A_electromigration`, below), a voltage
-test (`:inverter_sky130A_voltages`, below), and an image of the layout
-(`:inverter_sky130A_render`, tagged manual; see
+[Checks](layout.md#checks)), a sign-off test (`:inverter_sky130A_signoff`; see
+[Checks](layout.md#checks)) that judges every check the PDK lists—DRC, antenna,
+tap distance, well bias, electromigration, voltages, resistor currents, poly
+currents, high-voltage wells, hot carriers and diode bias—with one JUnit case
+per check and `--test_filter=<key>` to run a subset (for example
+`bazel test :inverter_sky130A_signoff --test_filter=drc`), and an image of the
+layout (`:inverter_sky130A_render`, tagged manual; see
 [Looking at a layout](#looking-at-a-layout)). Each check of the layout, as each
 spec check, is a build action that writes its report, whether or not the layout
 passes, and a small test that reads it and judges it by what the block lists
 (below): the reports are `inverter_sky130A_<check>_report.binpb` in `bazel-bin`
 (of `:inverter_sky130A_lvs_report`, `_symmetry_report` and `_matching_report`,
-and of every check that the PDK lists, DRC, the sign-off checks, the
-electromigration and voltage checks among them, runs of
+and of every check that the PDK lists, runs of
 `:inverter_sky130A_signoff_reports`, whose output group of a check's key,
 `--output_groups=drc`, builds that check's report alone), and each test writes
-its report, marked with what the block lists (DRC's test prints it instead), as
-textproto to its outputs, `<check>_report.txtpb` in
-`bazel-testlogs/blocks/inverter/inverter_sky130A_<check>/test.outputs/`. So a
-change to what the block lists reruns only its tests, and a check runs once for
-its test and whatever else reads its report.
+its reports, marked with what the block lists (DRC's rules are printed beside
+each rule instead), as textproto to its outputs, `<check>_report.txtpb` in
+`bazel-testlogs/blocks/inverter/inverter_sky130A_<test>/test.outputs/` (under
+`inverter_sky130A_signoff` for PDK-listed checks). So a change to what the block
+lists reruns only its tests, and a check runs once for its test and whatever
+else reads its report.
 
 A block's spec is optional, as work before its spec: leave out `verification`
 (`blocks/dac_comparator`, which has no spec yet of what the DAC and the
@@ -2671,9 +2671,17 @@ aggregate suite, for example:
 
 ```sh
 bazel test //blocks:signoff_tests
-bazel test //blocks:drc_tests //blocks:lvs_tests
+bazel test //blocks:signoff_tests --test_filter=drc
+bazel test //blocks:lvs_tests
 bazel test //blocks:spec_tests //blocks:postlayout_tests
 ```
+
+Pass `--test_filter=<key>` (or `-<key>` to exclude) to `//blocks:signoff_tests`
+or a single `:<block>_<pdk>_signoff` target to judge a subset of a PDK's checks;
+a filter that names no key listed by a PDK judges nothing on that PDK and
+passes. To build only one check's report without judging the rest, pass
+`--output_groups=<key>` to `:<block>_<pdk>_signoff_reports` (for example
+`bazel build //blocks/inverter:inverter_sky130A_signoff_reports --output_groups=drc`).
 
 The suites include later variant declarations and select tests without analyzing
 an unfinished block's unusable `name` target. They are `manual`, so

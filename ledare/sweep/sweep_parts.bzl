@@ -78,37 +78,21 @@ _VARIANT_TARGETS = [
 ]
 
 _LAYOUT_TARGETS = [
-    "{pdk}_diode_bias",
-    "{pdk}_diode_bias_arguments",
     "{pdk}_electromigration_readings",
     "{pdk}_electromigration_simulations",
-    "{pdk}_hot_carriers",
-    "{pdk}_hot_carriers_arguments",
     "{pdk}_hot_carriers_simulations",
     "{pdk}_pool_answers",
-    "{pdk}_preferred_resistor_currents",
-    "{pdk}_preferred_resistor_currents_arguments",
-    "{pdk}_resistor_currents",
-    "{pdk}_resistor_currents_arguments",
-    "{pdk}_voltages",
-    "{pdk}_voltages_arguments",
 ]
 
 _DRAWN_TARGETS = [
     "{pdk}_choices",
     "{pdk}_drawing_lines",
     "{pdk}_drawing_lines_files",
-    "{pdk}_drc",
-    "{pdk}_drc_arguments",
-    "{pdk}_electromigration",
-    "{pdk}_electromigration_arguments",
     "{pdk}_electromigration_readings_baseline",
     "{pdk}_extraction",
     "{pdk}_gds",
     "{pdk}_gds_files",
     "{pdk}_gds_view",
-    "{pdk}_high_voltage_wells",
-    "{pdk}_high_voltage_wells_arguments",
     "{pdk}_layout",
     "{pdk}_layout_reference",
     "{pdk}_layout_script",
@@ -120,10 +104,6 @@ _DRAWN_TARGETS = [
     "{pdk}_matching_origins",
     "{pdk}_matching_origins_tool",
     "{pdk}_matching_report",
-    "{pdk}_narrow_poly",
-    "{pdk}_narrow_poly_arguments",
-    "{pdk}_poly_currents",
-    "{pdk}_poly_currents_arguments",
     "{pdk}_postlayout",
     "{pdk}_postlayout_arguments",
     "{pdk}_postlayout_block_under_test",
@@ -145,6 +125,8 @@ _DRAWN_TARGETS = [
 ]
 
 _UNDRAWN_TARGETS = [
+    "{pdk}_circuit_signoff",
+    "{pdk}_circuit_signoff_arguments",
     "{pdk}_circuit_signoff_reports",
 ]
 

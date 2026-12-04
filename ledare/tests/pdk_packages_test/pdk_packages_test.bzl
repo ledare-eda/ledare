@@ -353,6 +353,7 @@ _EXPECTED_POOL_TOOL_TRAITS = {
 }
 
 _TOOLS_AGREEMENT_ATTRS = {
+    "expected_drc_config": attr.label_list(allow_files = True),
     "_expected_channel_planner": attr.label(
         cfg = "exec",
         default = "//ledare/signoff/hot_carriers:plan_rust",
@@ -531,8 +532,8 @@ def _pdk_tools_agreement_errors(ctx, info):
             _check_eq(
                 errors,
                 "%s config" % check.key,
-                [],
-                [f.short_path for f in tool.config.to_list()],
+                sorted([f.short_path for f in ctx.files.expected_drc_config]),
+                sorted([f.short_path for f in tool.config.to_list()]),
             )
         elif tool.shape == "signoff":
             _check_eq(errors, "%s mnemonic" % check.key, "LedareSignoff", tool.mnemonic)
