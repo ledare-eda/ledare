@@ -78,6 +78,14 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
     })
 }
 
+fn is_valid_pdk_name(name: &str) -> bool {
+    let mut bytes = name.bytes();
+    let Some(first) = bytes.next() else {
+        return false;
+    };
+    first.is_ascii_alphabetic() && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
 fn run(args: &[String], stderr: &mut dyn Write) -> i32 {
     let parsed = match parse_args(args) {
         Ok(parsed) => parsed,
@@ -86,6 +94,15 @@ fn run(args: &[String], stderr: &mut dyn Write) -> i32 {
             return 1;
         }
     };
+
+    if !is_valid_pdk_name(&parsed.pdk_name) {
+        let _ = writeln!(
+            stderr,
+            "{}: pdk_name {:?} must match [A-Za-z][A-Za-z0-9_]*",
+            parsed.target, parsed.pdk_name
+        );
+        return 1;
+    }
 
     let bytes = match fs::read(&parsed.descriptor) {
         Ok(bytes) => bytes,
@@ -223,5 +240,37 @@ mod tests {
         assert!(printed.contains("//pdks/toy1A:toy1A"), "{printed}");
         assert!(printed.contains("\"toy1A\""), "{printed}");
         assert!(printed.contains("\"other1A\""), "{printed}");
+    }
+
+    #[test]
+    fn rejects_invalid_pdk_names() {
+        let dir = TempDir::new("invalid_name");
+        for bad in [".", "..", "a/b", "1pdk", "bad-pdk", " toy1A"] {
+            let desc = dir.0.join("toy.binpb");
+            let out = dir.0.join("toy.validated");
+            let msg = Pdk {
+                name: bad.to_string(),
+                ..Default::default()
+            };
+            fs::write(&desc, msg.encode_to_vec()).expect("write descriptor");
+
+            let mut stderr = Vec::new();
+            let code = run(
+                &[
+                    format!("--descriptor={}", desc.display()),
+                    format!("--pdk-name={bad}"),
+                    "--target=//pdks/bad:bad".to_string(),
+                    format!("--out={}", out.display()),
+                ],
+                &mut stderr,
+            );
+            assert_eq!(code, 1, "bad={bad:?} should fail");
+            assert!(!out.exists(), "bad={bad:?} must not write stamp");
+            let printed = String::from_utf8(stderr).expect("utf-8");
+            assert!(
+                printed.contains("must match [A-Za-z][A-Za-z0-9_]*"),
+                "bad={bad:?}, stderr={printed}"
+            );
+        }
     }
 }

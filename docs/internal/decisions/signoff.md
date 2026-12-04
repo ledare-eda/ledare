@@ -1297,49 +1297,58 @@ an item's `target` narrows its entry's).
   longer falls short, and on an entry that names nothing that it measures; a
   listing tags no test manual, so the block's other items stay checked.
 - One build action per target, `name_exceptions_extract`
-  (`//ledare/exceptions:exceptions_extract`, Rust), validates the file and
-  extracts one binary `CheckExceptions` file per process and check of `CHECKS`,
-  one `GuidelineDeclines` file per process for package-deck guidelines, one
-  `TransientFigures` file per process for the target's transient figures, and
-  `electromigration_opt_out.binpb` for the children test. It fails, naming the
-  file's line, on a check not in `CHECKS`, an item out of its check's form, an
-  entry without `why`, `at_most` where the check takes none or its absence where
-  it does, a rule's item in `guideline_decline` or a guideline's in
-  `known_violation`, duplicate items for one target/PDK/check, a check of a
-  layout in a block without one, `postlayout` in a block without a spec, an
-  `unchecked` entry of a check that follows another's opt-out, a check both
-  listed and unchecked, or listed beside the opt-out that it follows, a
-  malformed or duplicate `transient_figure` (missing layout, unknown process,
-  invalid device class, peak not above 1, duty not strictly between 0 and 1,
-  blank or multi-line `why`, or beside an `unchecked` entry for
-  `electromigration`), an unknown target or PDK, or a mismatch with the target's
-  `unfinished` attribute. Because each check and each process's transient
-  figures get their own binary output, editing one entry's reason changes only
-  that check's file (and those of the checks that follow its opt-out) or that
-  process's `transient_figures.binpb`, and reruns only its readers (tests,
-  tables, sweeps, and any `name_<pdk>_signoff_data` that someone builds), never
-  simulations or report actions. Its program contains no test's judging code and
-  no check's measuring code, and no other action's program contains it.
-- One mechanism serves every check: a check that a block can list adds its key
-  to `CHECKS` in `ledare/listing.bzl` (with `figure`, `opt_out`,
-  `opt_out_follows`, `layout`, `spec`, `deck` and `unfinished`; guidelines in
-  `GUIDELINE_CHECKS` and `GUIDELINE_MATCHING_RULES`), and its item-form
-  validator to `ledare/exceptions/` (which `//ledare/exceptions:exceptions_test`
-  holds in strict parity with `CHECKS`). Each test reads its checks' extracted
-  binary files via `--listed=<check>|<rlocation>`, a parent's pool tests read
-  their children's via `--listed-child=<target>|<check>|<rlocation>`, and DRC
-  and the sign-off table read deck declines via
-  `--listed-guidelines=<rlocation>`, from `LedareBlockInfo`'s `exceptions`,
-  `guideline_files`, `electromigration_opt_out` and `children` structs. The
-  judges' crate `listing` (`ledare/listing.rs`) parses them into entries, each
-  its `why` and `at_most`, for the checks that the test names, refusing another
-  check's file: the electromigration test reads `electromigration`, the voltage
-  test `voltages`, the symmetry test `symmetry` and `drops`, the matching test
-  `matching`, and the children test the parent's `electromigration_opt_out`. It
-  is in the tests' and the tables' programs alone
-  (`//ledare/signoff/table:signoff_data`'s under the manual-view exemption, "No
-  action's program contains a test's judging code"), so an edit of how a test
-  reads a listing reruns no check's action.
+  (`//ledare/exceptions:exceptions_extract`, Rust), reads each reader's PDK's
+  compiled `ledare.PdkList` (`PdkInfo.list`, via `--list=<reader>|<pdk>|<path>`)
+  together with Ledare's four invariants (`drops`, `matching`, `postlayout`,
+  `symmetry`), validates the file process by process, and extracts one binary
+  `CheckExceptions` file per process and implemented check (including the four
+  invariants), one `GuidelineDeclines` file per process for package-deck
+  guidelines, one `TransientFigures` file per process for the target's transient
+  figures, and `electromigration_opt_out.binpb` for the children test (when the
+  target's PDKs declare an `electromigration` opt-out, either as a check or as a
+  pool's `opt_out_key`). It fails, naming the file's line, on a check absent
+  from the reader's PDK's list (or unimplemented or spec-held on that PDK), an
+  item out of its check's form, an entry without `why`, `at_most` where the
+  check takes none or its absence where it does, a rule's item in
+  `guideline_decline` or a guideline's in `known_violation` (including per-item
+  `item_basis` overrides and `PdkList.guideline_matching_rules`), duplicate
+  items for one target/PDK/check, a check of a layout in a block without one,
+  `postlayout` in a block without a spec, an `unchecked` entry of a check that
+  follows another's opt-out, a check both listed and unchecked, or listed beside
+  the opt-out that it follows, a malformed or duplicate `transient_figure`
+  (missing layout, unknown process, invalid device class, peak not above 1, duty
+  not strictly between 0 and 1, blank or multi-line `why`, or beside an
+  `unchecked` entry for `electromigration`), an unknown target or PDK, or a
+  mismatch with the target's `unfinished` attribute. Because each check and each
+  process's transient figures get their own binary output, editing one entry's
+  reason changes only that check's file (and those of the checks that follow its
+  opt-out) or that process's `transient_figures.binpb`, and reruns only its
+  readers (tests, tables, sweeps, and any `name_<pdk>_signoff_data` that someone
+  builds), never simulations or report actions. Its program contains no test's
+  judging code and no check's measuring code, and no other action's program
+  contains it.
+- One mechanism serves every check: a PDK declares its checks and pools on its
+  `ledare_pdk` target (`ledare_check` and `ledare_pool`, compiled into
+  `PdkInfo.list`), with each check's `basis` (and optional `item_basis`),
+  `shortfall_uses_figure`, `opt_out`, `opt_out_follows`, `reads_layout`,
+  `reads_spec`, and `unfinished`, while Ledare holds the four invariants
+  (`drops`, `matching`, `postlayout`, `symmetry`) and each check's item-form
+  validator in `ledare/exceptions/` (which `//ledare/exceptions:exceptions_test`
+  holds in parity with the real PDKs' lists and invariants). Each test reads its
+  checks' extracted binary files via `--listed=<check>|<rlocation>`, a parent's
+  pool tests read their children's via
+  `--listed-child=<target>|<check>|<rlocation>`, and DRC and the sign-off table
+  read deck declines via `--listed-guidelines=<rlocation>`, from
+  `LedareBlockInfo`'s `exceptions`, `guideline_files`,
+  `electromigration_opt_out` and `children` structs. The judges' crate `listing`
+  (`ledare/listing.rs`) parses them into entries, each its `why` and `at_most`,
+  for the checks that the test names, refusing another check's file: the
+  electromigration test reads `electromigration`, the voltage test `voltages`,
+  the symmetry test `symmetry` and `drops`, the matching test `matching`, and
+  the children test the parent's `electromigration_opt_out`. It is in the tests'
+  and the tables' programs alone (`//ledare/signoff/table:signoff_data`'s under
+  the manual-view exemption, "No action's program contains a test's judging
+  code"), so an edit of how a test reads a listing reruns no check's action.
 
 *Rejected:* keeping the three dicts (`known_violations`, `guideline_declines`,
 `unchecked`) in `BUILD.bazel` (they grew to half the blocks' BUILD files,
@@ -1352,10 +1361,10 @@ attribute per check, as `known_overcurrents` and `no_electromigration_check`
 were; an item as a structure of the check's own.
 
 **A block that lists what a foundry or its use rejects is unfinished: no other
-block and no chip can use it.** A listed shortfall of `drc`, of a hazard that a
-deck answers (`antenna`), of `tap_distance`, of `device_sizes` or of
-`postlayout`, the checks of `CHECKS` whose `unfinished` is set
-(proposals/done/signoff.md, decisions 10 and 12, the tap distance's decided by
+block and no chip can use it.** A listed shortfall of `postlayout` (an
+invariant) or of any check whose PDK list (`PdkInfo.list`) marks `unfinished`
+(`drc`, `antenna`, `tap_distance`, and `device_sizes` on today's PDKs;
+proposals/done/signoff.md, decisions 10 and 12, the tap distance's decided by
 the user on commit 30a628178: a foundry's rule, which GF180MCU's deck doesn't
 code and the foundry rejects all the same; the device sizes' since G27 of
 proposals/done/pdk_rules.md, "A device's sizes are held to what its class

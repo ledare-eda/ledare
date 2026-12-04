@@ -28,6 +28,7 @@ load(":dependency_test.bzl", "no_dependency_test", "no_judging_test")
 load(":layout_file.bzl", "layout_problem")
 load(":listing.bzl", "CHECKS", "ESTIMATES", "ESTIMATE_KINDS", "ESTIMATE_READERS", "ESTIMATE_REASON_READERS", "LINE_BREAKS", "check_unsimulated", "estimate_spec_extraction_arguments", "unsimulated_arguments", "unsimulated_words")
 load(":pdk.bzl", _PdkInfo = "PdkInfo", _PdkSetInfo = "PdkSetInfo", _ledare_pdk = "ledare_pdk", _ledare_pdk_render = "ledare_pdk_render")
+load(":pdk_checks.bzl", "INVARIANT_CHECKS")
 load(":proto_sets.bzl", "ProtoSetsInfo", "proto_sets")
 load(":single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
 load(":values.bzl", "LedareValuesInfo")
@@ -429,6 +430,19 @@ def _exceptions_extract_impl(ctx):
     transient_figures_out = {}
     reasons_out = {}
     outputs = []
+    declared_paths = {}
+
+    def _record_output(out, role):
+        if out.path in declared_paths:
+            fail("%s: exceptions output path %r collides between %s and %s" % (
+                ctx.label,
+                out.path,
+                declared_paths[out.path],
+                role,
+            ))
+        declared_paths[out.path] = role
+        outputs.append(out)
+
     raw_args = [
         "--file=" + source_file.path,
         "--target=" + facts.target,
@@ -443,53 +457,57 @@ def _exceptions_extract_impl(ctx):
         raw_args.append("--known-pdk=" + pdk)
     for pdk in facts.unfinished:
         raw_args.append("--unfinished=" + pdk)
-    for check_name, spec in sorted(CHECKS.items()):
-        raw_args.append("--check=%s|%d|%d|%d|%d|%d|%s" % (
-            check_name,
-            1 if spec.figure else 0,
-            1 if spec.layout else 0,
-            1 if spec.opt_out else 0,
-            1 if spec.spec else 0,
-            1 if spec.unfinished else 0,
-            spec.opt_out_follows,
-        ))
+    list_inputs = []
+    seen_lists = {}
     for rf in reader_facts_list:
         for pdk in rf.processes:
             pdk_info = rf.pdks[pdk]
-            for check_name in pdk_info.guideline_checks:
-                raw_args.append("--guideline-check=%s|%s|%s" % (rf.target, pdk, check_name))
-            for rule_name in pdk_info.guideline_matching_rules:
-                raw_args.append("--guideline-matching-rule=%s|%s|%s" % (rf.target, pdk, rule_name))
-            raw_args.append("--reader-pdk-estimates=%s|%s|%s" % (rf.target, pdk, ",".join(pdk_info.estimates)))
+            list_file = pdk_info.list
+            raw_args.append("--list=%s|%s|%s" % (rf.target, pdk, list_file.path))
+            if list_file not in seen_lists:
+                seen_lists[list_file] = True
+                list_inputs.append(list_file)
     raw_args.extend(estimate_spec_extraction_arguments())
+    has_em_opt_out = False
     for pdk in facts.processes:
+        pdk_info = facts.pdks[pdk]
+        check_names = sorted(
+            list(INVARIANT_CHECKS) + [c.key for c in pdk_info.checks if c.kind == "tool"],
+        )
+        if any([
+            c.key == "electromigration" and c.kind == "tool" and c.opt_out and not c.opt_out_follows
+            for c in pdk_info.checks
+        ]) or any([pool.opt_out_key == "electromigration" for pool in pdk_info.pools]):
+            has_em_opt_out = True
         by_check = {}
-        for check_name in sorted(CHECKS):
+        for check_name in check_names:
             out = ctx.actions.declare_file("%s/%s/%s.binpb" % (ctx.label.name, pdk, check_name))
             by_check[check_name] = out
-            outputs.append(out)
+            _record_output(out, "check %r on %s" % (check_name, pdk))
             raw_args.append("--out-check=%s|%s|%s" % (pdk, check_name, out.path))
         checks_out[pdk] = by_check
         guide_out = ctx.actions.declare_file("%s/%s/guidelines.binpb" % (ctx.label.name, pdk))
         guidelines_out[pdk] = guide_out
-        outputs.append(guide_out)
+        _record_output(guide_out, "guidelines on %s" % pdk)
         raw_args.append("--out-guidelines=%s|%s" % (pdk, guide_out.path))
         tf_out = ctx.actions.declare_file("%s/%s/transient_figures.binpb" % (ctx.label.name, pdk))
         transient_figures_out[pdk] = tf_out
-        outputs.append(tf_out)
+        _record_output(tf_out, "transient_figures on %s" % pdk)
         raw_args.append("--out-transient-figures=%s|%s" % (pdk, tf_out.path))
         for kind, found in sorted(estimates_out[pdk].items()):
-            outputs.append(found)
+            _record_output(found, "estimates %r on %s" % (kind, pdk))
             raw_args.append("--out-estimates=%s|%s|%s" % (pdk, kind, found.path))
         reasons_out[pdk] = {}
         for reader in sorted(ESTIMATE_REASON_READERS):
             found = ctx.actions.declare_file("%s/%s/estimates_%s.binpb" % (ctx.label.name, pdk, reader))
             reasons_out[pdk][reader] = found
-            outputs.append(found)
+            _record_output(found, "estimate reasons %r on %s" % (reader, pdk))
             raw_args.append("--out-estimate-reasons=%s|%s|%s" % (pdk, reader, found.path))
-    opt_out = ctx.actions.declare_file("%s/electromigration_opt_out.binpb" % ctx.label.name)
-    outputs.append(opt_out)
-    raw_args.append("--out-opt-out=electromigration|" + opt_out.path)
+    opt_out = None
+    if has_em_opt_out:
+        opt_out = ctx.actions.declare_file("%s/electromigration_opt_out.binpb" % ctx.label.name)
+        _record_output(opt_out, "electromigration opt-out")
+        raw_args.append("--out-opt-out=electromigration|" + opt_out.path)
     action_args = ctx.actions.args()
     action_args.use_param_file("@%s", use_always = True)
     action_args.set_param_file_format("multiline")
@@ -498,12 +516,12 @@ def _exceptions_extract_impl(ctx):
         ctx,
         runner = ctx.attr._extract[DefaultInfo].files_to_run,
         args = [action_args],
-        inputs = [source_file],
+        inputs = [source_file] + list_inputs,
         outputs = outputs,
         mnemonic = "LedareExceptions",
         progress_message = "Extracting exceptions for %{label}",
     )
-    validation = depset([opt_out], transitive = [facts_validation])
+    validation = depset([opt_out] if opt_out else outputs[:1], transitive = [facts_validation])
     return [
         DefaultInfo(files = depset(outputs)),
         _ExceptionsInfo(

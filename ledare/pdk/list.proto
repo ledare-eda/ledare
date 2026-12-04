@@ -185,4 +185,7 @@ message PdkList {
   // Omissions recorded by this PDK on Ledare's own invariant checks (such as
   // `matching`), ordered by invariant key.
   repeated InvariantOmissions invariant_left_out = 5;
+  // Sorted names of matching rules whose published basis is a guideline on
+  // this PDK (`ledare_pdk.guideline_matching_rules`).
+  repeated string guideline_matching_rules = 6;
 }

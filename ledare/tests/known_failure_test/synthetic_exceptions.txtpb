@@ -14,6 +14,7 @@ target: "mismatched_overcurrents"
 target: "mismatched_parent_overcurrents"
 target: "mismatched_child_overcurrents"
 target: "mismatched_groups"
+target: "unfinished_unmarked_wells"
 
 known_violation {
   check: "matching"
@@ -161,8 +162,8 @@ known_violation {
 
 known_violation {
   check: "high_voltage_wells"
-  pdk: "gf180mcuD"
-  target: "mismatched_overcurrents_in_resistors"
+  pdk: "sky130A"
+  target: "unfinished_unmarked_wells"
   why: "a test of the arguments, with $ and | and ' in its reason"
   item { name: "vdd" }
 }

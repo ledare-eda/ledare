@@ -186,23 +186,208 @@ fails_to_build_test(
 
 # 3. Shared `ledare_exceptions` file read by two targets mapping the same short
 # PDK name to two different `ledare_pdk` targets with disjoint guidelines and
-# estimates: each reader validates against its own `PdkInfo`.
+# estimates: each reader validates against its own `PdkInfo.list`.
+ledare_check(
+    name = "pdk_a_well_bias",
+    basis = "guideline",
+    key = "well_bias",
+    title = "Well bias",
+    tool = ":fixture_signoff_tool",
+)
+
+ledare_check(
+    name = "pdk_a_tap_contacts",
+    basis = "rule",
+    key = "tap_contacts",
+    shortfall_uses_figure = True,
+    title = "Tap contacts",
+    tool = ":fixture_signoff_tool",
+)
+
+ledare_check(
+    name = "pdk_b_well_bias",
+    basis = "rule",
+    key = "well_bias",
+    title = "Well bias",
+    tool = ":fixture_signoff_tool",
+)
+
+ledare_check(
+    name = "pdk_b_tap_contacts",
+    basis = "guideline",
+    key = "tap_contacts",
+    shortfall_uses_figure = True,
+    title = "Tap contacts",
+    tool = ":fixture_signoff_tool",
+)
+
 ledare_pdk(
     name = "pdk_a",
+    checks = [
+        ":pdk_a_well_bias",
+        ":pdk_a_tap_contacts",
+    ],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
     estimates = ["estimated_resistor_mismatch"],
-    guideline_checks = ["well_bias"],
     guideline_matching_rules = ["same well"],
     pdk_name = "gf180mcuD",
 )
 
 ledare_pdk(
     name = "pdk_b",
+    checks = [
+        ":pdk_b_well_bias",
+        ":pdk_b_tap_contacts",
+    ],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
     estimates = ["estimated_hot_carriers"],
-    guideline_checks = ["tap_contacts"],
     guideline_matching_rules = ["no MIM above"],
     pdk_name = "gf180mcuD",
+)
+
+filegroup(
+    name = "pdk_a_list",
+    srcs = [":pdk_a"],
+    output_group = "list",
+)
+
+filegroup(
+    name = "pdk_b_list",
+    srcs = [":pdk_b"],
+    output_group = "list",
+)
+
+# Step 2.4 fixture: a PDK listing `voltages`, an unimplemented check
+# (`high_voltage_wells`), and the electromigration pool without the
+# `electromigration` check.
+ledare_pool(
+    name = "voltages_only_em_pool",
+    kind = "electromigration",
+    opt_out_key = "electromigration",
+)
+
+ledare_check(
+    name = "voltages_only_voltages",
+    key = "voltages",
+    opt_out = True,
+    opt_out_follows = "electromigration",
+    shortfall_uses_figure = True,
+    title = "Voltages",
+    tool = ":fixture_voltages_tool",
+)
+
+ledare_check(
+    name = "voltages_only_unimpl_hvw",
+    key = "high_voltage_wells",
+    title = "High-voltage wells",
+    unimplemented_reason = "no high-voltage well rule on this fixture PDK",
+)
+
+ledare_pdk(
+    name = "voltages_only_pdk",
+    checks = [
+        ":voltages_only_voltages",
+        ":voltages_only_unimpl_hvw",
+    ],
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    pdk_name = "gf180mcuD",
+    pools = [":voltages_only_em_pool"],
+)
+
+filegroup(
+    name = "voltages_only_pdk_list",
+    srcs = [":voltages_only_pdk"],
+    output_group = "list",
+)
+
+rules_for_tests.facts(
+    name = "voltages_pool_opt_out_target_facts",
+    exceptions = "voltages_pool_opt_out_exceptions.txtpb",
+    has_layout = True,
+    has_spec = True,
+    pdks = {"gf180mcuD": ":voltages_only_pdk"},
+    processes = ["gf180mcuD"],
+    target = "voltages_pool_opt_out_target",
+)
+
+rules_for_tests.exceptions_extract(
+    name = "voltages_pool_opt_out_target_exceptions_extract",
+    exceptions = "voltages_pool_opt_out_exceptions.txtpb",
+    facts = ":voltages_pool_opt_out_target_facts",
+)
+
+build_test(
+    name = "voltages_pool_opt_out_ok_test",
+    targets = [":voltages_pool_opt_out_target_exceptions_extract"],
+)
+
+# A check that plans a pool and shares the pool's `opt_out_key` with default
+# `opt_out = False` must extract cleanly both with a follower and without one.
+ledare_check(
+    name = "em_default_opt_out_check",
+    key = "electromigration",
+    shortfall_uses_figure = True,
+    title = "Electromigration",
+    tool = ":fixture_em_tool",
+)
+
+ledare_pdk(
+    name = "em_default_opt_out_with_follower_pdk",
+    checks = [
+        ":em_default_opt_out_check",
+        ":voltages_only_voltages",
+    ],
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    pdk_name = "gf180mcuD",
+    pools = [":voltages_only_em_pool"],
+)
+
+ledare_pdk(
+    name = "em_default_opt_out_solo_pdk",
+    checks = [":em_default_opt_out_check"],
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    pdk_name = "gf180mcuD",
+    pools = [":voltages_only_em_pool"],
+)
+
+rules_for_tests.facts(
+    name = "em_default_opt_out_with_follower_facts",
+    exceptions = "voltages_pool_opt_out_exceptions.txtpb",
+    has_layout = True,
+    has_spec = True,
+    pdks = {"gf180mcuD": ":em_default_opt_out_with_follower_pdk"},
+    processes = ["gf180mcuD"],
+    target = "voltages_pool_opt_out_target",
+)
+
+rules_for_tests.exceptions_extract(
+    name = "em_default_opt_out_with_follower_exceptions_extract",
+    exceptions = "voltages_pool_opt_out_exceptions.txtpb",
+    facts = ":em_default_opt_out_with_follower_facts",
+)
+
+rules_for_tests.facts(
+    name = "em_default_opt_out_solo_facts",
+    exceptions = "voltages_pool_opt_out_exceptions.txtpb",
+    has_layout = True,
+    has_spec = True,
+    pdks = {"gf180mcuD": ":em_default_opt_out_solo_pdk"},
+    processes = ["gf180mcuD"],
+    target = "voltages_pool_opt_out_target",
+)
+
+rules_for_tests.exceptions_extract(
+    name = "em_default_opt_out_solo_exceptions_extract",
+    exceptions = "voltages_pool_opt_out_exceptions.txtpb",
+    facts = ":em_default_opt_out_solo_facts",
+)
+
+build_test(
+    name = "em_default_opt_out_pool_ok_test",
+    targets = [
+        ":em_default_opt_out_with_follower_exceptions_extract",
+        ":em_default_opt_out_solo_exceptions_extract",
+    ],
 )
 
 ledare_exceptions(
@@ -263,6 +448,11 @@ py_test(
     data = [
         "shared_bad_estimate_exceptions.txtpb",
         "shared_bad_guideline_exceptions.txtpb",
+        "voltages_pool_opt_out_exceptions.txtpb",
+        ":pdk_a_list",
+        ":pdk_b_list",
+        ":voltages_only_pdk_list",
+        ":voltages_pool_opt_out_target_exceptions_extract",
         "//ledare/exceptions:exceptions_extract",
         "//ledare/pdk:validate_pdk_name",
         "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
@@ -272,10 +462,17 @@ py_test(
         "BAD_GUIDELINE_FILE": "$(rlocationpath shared_bad_guideline_exceptions.txtpb)",
         "EXCEPTIONS_EXTRACT": "$(rlocationpath //ledare/exceptions:exceptions_extract)",
         "GF180_DESCRIPTOR": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
+        "PDK_A_LIST": "$(rlocationpath :pdk_a_list)",
+        "PDK_B_LIST": "$(rlocationpath :pdk_b_list)",
         "VALIDATE_PDK_NAME": "$(rlocationpath //ledare/pdk:validate_pdk_name)",
+        "VOLTAGES_ONLY_LIST": "$(rlocationpath :voltages_only_pdk_list)",
+        "VOLTAGES_OPT_OUT_FILE": "$(rlocationpath voltages_pool_opt_out_exceptions.txtpb)",
     },
     python_version = PYTHON_VERSION,
-    deps = ["@rules_python//python/runfiles"],
+    deps = [
+        "//ledare:exceptions_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 # 4. Wrong-process `ledare_values` refused at analysis.
@@ -898,7 +1095,8 @@ rust_test(
     ],
 )
 
-# Every reserved key owned by Ledare is refused on `ledare_pdk`.
+# Every reserved key (and reserved exceptions-output prefix/suffix) owned by
+# Ledare is refused on `ledare_pdk`.
 _RESERVED_KEYS = [
     ("symmetry", "symmetry"),
     ("drops", "drops"),
@@ -912,6 +1110,10 @@ _RESERVED_KEYS = [
     ("pdk_names", "pdk_names"),
     ("gate_artifacts", "gate_artifacts"),
     ("default", "default"),
+    ("guidelines", "guidelines"),
+    ("transient_figures", "transient_figures"),
+    ("estimates_prefix", "estimates_spec"),
+    ("estimates_suffix", "mismatch_estimates"),
 ]
 
 [
@@ -1084,6 +1286,71 @@ fails_to_build_test(
     message = "only the check that plans that pool may use",
     target_under_test = ":pool_opt_out_unimplemented_pdk",
 )
+
+# A check whose key is a pool's `opt_out_key` may not set `opt_out_follows`.
+ledare_check(
+    name = "other_opt_out_check",
+    opt_out = True,
+    tags = ["manual"],
+    title = "Other opt-out check",
+    tool = ":fixture_signoff_tool",
+)
+
+ledare_check(
+    name = "em_key_with_opt_out_follows",
+    key = "electromigration",
+    opt_out = True,
+    opt_out_follows = "other_opt_out_check",
+    tags = ["manual"],
+    title = "Electromigration following another check",
+    tool = ":fixture_em_tool",
+)
+
+ledare_pdk(
+    name = "pool_opt_out_follows_refused_pdk",
+    checks = [
+        ":other_opt_out_check",
+        ":em_key_with_opt_out_follows",
+    ],
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    estimates = ["estimated_electromigration_at_125c"],
+    pdk_name = "gf180mcuD",
+    pools = [":fixture_em_pool"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "pool_opt_out_follows_refused_test",
+    message = "may not set `opt_out_follows`",
+    target_under_test = ":pool_opt_out_follows_refused_pdk",
+)
+
+# Invalid PDK names (path segments, hyphens, leading digits) are refused at
+# analysis time on `ledare_pdk`.
+_BAD_PDK_NAMES = [
+    ("dot", "."),
+    ("dotdot", ".."),
+    ("slash", "a/b"),
+    ("leading_digit", "1pdk"),
+    ("hyphen", "bad-pdk"),
+]
+
+[
+    (
+        ledare_pdk(
+            name = "bad_pdk_name_pdk_" + slug,
+            descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+            pdk_name = bad_name,
+            tags = ["manual"],
+        ),
+        fails_to_build_test(
+            name = "bad_pdk_name_refused_" + slug + "_test",
+            message = "must match [A-Za-z][A-Za-z0-9_]*",
+            target_under_test = ":bad_pdk_name_pdk_" + slug,
+        ),
+    )
+    for slug, bad_name in _BAD_PDK_NAMES
+]
 
 # A tool that reads a pool the list does not name is refused.
 ledare_pdk(

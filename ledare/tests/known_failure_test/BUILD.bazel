@@ -11,7 +11,7 @@ load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "gds_test", "layout_action_test")
 load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_exceptions", "ledare_layout_edit", "ledare_variant", "ledare_verification", "rules_for_tests")
-load("//ledare:listing.bzl", "CHECKS", "ESTIMATES", "ESTIMATE_READERS")
+load("//ledare:listing.bzl", "ESTIMATES", "ESTIMATE_READERS")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare:spec_check_test.bzl", "spec_runner_report_test", "spec_runner_simulations_test", "spec_simulations_test")
@@ -1127,6 +1127,54 @@ _TABLE_REPORTS = [
     ("postlayout", "postlayout_report_0.txtpb"),
 ]
 
+_TABLE_CHECK_KEYS = (
+    "antenna",
+    "butted_taps",
+    "contact_coverage",
+    "device_sizes",
+    "diode_bias",
+    "drc",
+    "drops",
+    "electromigration",
+    "guard_rings",
+    "high_voltage_wells",
+    "hot_carriers",
+    "matched_cuts",
+    "matching",
+    "mos_capacitor_area",
+    "narrow_poly",
+    "poly_currents",
+    "postlayout",
+    "preferred_resistor_currents",
+    "redundant_cuts",
+    "resistor_currents",
+    "routing_over_resistors",
+    "source_tap_distance",
+    "speed_critical_fanout",
+    "symmetry",
+    "tap_contacts",
+    "tap_distance",
+    "u_shaped_diffusion",
+    "voltages",
+    "well_bias",
+)
+
+# Per-PDK implemented checks plus Ledare's four invariants (`drops`, `matching`,
+# `postlayout`, `symmetry`), matching each PDK's `PdkInfo.checks`.
+_UNIMPLEMENTED_CHECKS_BY_PDK = {
+    "gf180mcuD": (
+        "high_voltage_wells",
+        "preferred_resistor_currents",
+        "routing_over_resistors",
+    ),
+    "sky130A": (
+        "butted_taps",
+        "guard_rings",
+        "source_tap_distance",
+        "u_shaped_diffusion",
+    ),
+}
+
 check_arguments_test(
     name = "unfinished_signoff_table_arguments_test",
     arguments = [
@@ -1136,7 +1184,7 @@ check_arguments_test(
         "--spec",
     ] + [
         "--check=" + check
-        for check in sorted(CHECKS)
+        for check in _TABLE_CHECK_KEYS
     ] + [
         "--unfinishing=antenna",
         "--unfinishing=device_sizes",
@@ -1172,7 +1220,8 @@ check_arguments_test(
             for check, file in _TABLE_REPORTS
         ] + [
             ("--listed=%s|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/%s/%s.binpb") % (check, pdk, check)
-            for check in sorted(CHECKS)
+            for check in _TABLE_CHECK_KEYS
+            if check not in _UNIMPLEMENTED_CHECKS_BY_PDK[pdk]
         ] + [
             ("--listed-guidelines=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/%s/guidelines.binpb") % pdk,
             ("--transient-figures=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/%s/transient_figures.binpb") % pdk,
@@ -1684,6 +1733,7 @@ ledare_exceptions(
         ":mismatched_overcurrents_in_resistors",
         ":mismatched_overvoltages",
         ":mismatched_parent_overcurrents",
+        ":unfinished_unmarked_wells",
     ],
 )
 
@@ -2084,18 +2134,53 @@ rules_for_tests.block(
     deps = [":mismatched"],
 )
 
-[
-    rules_for_tests.pool_arguments(
-        name = "mismatched_overcurrents_in_resistors_" + check + "_arguments",
-        testonly = True,
-        block = ":mismatched_overcurrents_in_resistors",
-        check = check,
-        layout = ":mismatched_gf180mcuD_layout",
-        report = ":mismatched_gf180mcuD_" + check + "_report",
-        tags = ["manual"],
-    )
-    for check in ("resistor_currents", "high_voltage_wells")
-]
+rules_for_tests.pool_arguments(
+    name = "mismatched_overcurrents_in_resistors_resistor_currents_arguments",
+    testonly = True,
+    block = ":mismatched_overcurrents_in_resistors",
+    check = "resistor_currents",
+    layout = ":mismatched_gf180mcuD_layout",
+    report = ":mismatched_gf180mcuD_resistor_currents_report",
+    tags = ["manual"],
+)
+
+rules_for_tests.facts(
+    name = "unfinished_unmarked_wells_facts",
+    exceptions = "@@//ledare/tests/known_failure_test:synthetic_shared_exceptions",
+    has_layout = True,
+    has_spec = True,
+    pdks = PDKS,
+    processes = ["sky130A"],
+    target = "unfinished_unmarked_wells",
+    visibility = ["//ledare:__pkg__"],
+)
+
+rules_for_tests.exceptions_extract(
+    name = "unfinished_unmarked_wells_exceptions_extract",
+    exceptions = ":synthetic_shared_exceptions",
+    facts = ":unfinished_unmarked_wells_facts",
+)
+
+rules_for_tests.block(
+    name = "unfinished_unmarked_wells",
+    block = "//ledare/tests/known_failure_test:unfinished",
+    exceptions = ":unfinished_unmarked_wells_exceptions_extract",
+    parameters_files = {"sky130A": ":unfinished_sky130A_parameters"},
+    processes = ["sky130A"],
+    requirements_files = {"sky130A": ":unfinished_sky130A_requirements"},
+    tags = ["manual"],
+    deps = [":unfinished_library"],
+)
+
+rules_for_tests.pool_arguments(
+    name = "unfinished_unmarked_wells_high_voltage_wells_arguments",
+    testonly = True,
+    block = ":unfinished_unmarked_wells",
+    check = "high_voltage_wells",
+    layout = ":unfinished_sky130A_layout",
+    report = ":unfinished_sky130A_high_voltage_wells_report",
+    tags = ["manual"],
+)
 
 check_arguments_test(
     name = "overcurrents_in_resistors_arguments_test",
@@ -2116,15 +2201,15 @@ check_arguments_test(
     name = "unmarked_wells_arguments_test",
     arguments = [
         "high_voltage_wells",
-        ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_high_voltage_wells_report.binpb"),
-        "--block=//ledare/tests/known_failure_test:mismatched",
-        ("--listed=high_voltage_wells|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_overcurrents_in_resistors_exceptions_extract/gf180mcuD/high_voltage_wells.binpb"),
+        ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_sky130A_high_voltage_wells_report.binpb"),
+        "--block=//ledare/tests/known_failure_test:unfinished",
+        ("--listed=high_voltage_wells|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_unmarked_wells_exceptions_extract/sky130A/high_voltage_wells.binpb"),
     ],
     files = [
         "--listed",
         "--report",
     ],
-    target_under_test = ":mismatched_overcurrents_in_resistors_high_voltage_wells_arguments",
+    target_under_test = ":unfinished_unmarked_wells_high_voltage_wells_arguments",
 )
 
 check_arguments_test(

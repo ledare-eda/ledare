@@ -293,25 +293,25 @@ a test, a `testonly` fixture, a block's sources, and a file that the build
 writes from data, as the estimates' listings from listing.bzl's `ESTIMATES`. Its
 one trade-off: a `manual` target that nothing built depends on is read only when
 something builds it. Guideline check and matching-rule sets live on each PDK's
-`ledare_pdk` target (`PdkInfo.guideline_checks` and
-`PdkInfo.guideline_matching_rules`, checked against the PDKs' files by
-`guideline_basis_test.py`) rather than in `ledare/listing.bzl`. *Rejected:* a
-finalizer macro that every BUILD file of Ledare's called, `non_test_python`,
-gathering the package's files for one test (the user, 2026-11-05: a call in
-every BUILD file is brittle, and its name unclear); a list of the files, or of
-the fixtures, by hand (each new one needs an entry, and a stale one passes
-unseen); the files that the programs reach from a few roots (rules_index.py,
-which only a test loads, is out of their reach); a check of the names in code
-against a central `pdks.bzl` list (a new PDK would still edit code for its
-data); the DRC action given the PDK's end pads' guideline (every DRC would rerun
-on an edit of the sign-off file, which only its readers load); filename
-heuristics for skipping Rust test files in `rust_library` `srcs` (fragile and
-misses un-gated helpers compiled into production; crate-root traversal skipping
-`#[cfg(test)]` follows Rust's actual module graph); a `propagation_predicate`
-skipping external repositories, `*_test` rules, or `sessions_solve` by rule kind
-(Bazel forbids combining `propagation_predicate` with
-`apply_to_generating_rules = True`, external repositories can reference main
-repository PDK targets, and rule-kind skips hide non-`testonly` or `data`
+`ledare_pdk` target (`ledare_check` `basis = "guideline"` and
+`guideline_matching_rules`, compiled into `PdkInfo.list` and checked against the
+PDKs' files by `guideline_basis_test.py`) rather than in `ledare/listing.bzl`.
+*Rejected:* a finalizer macro that every BUILD file of Ledare's called,
+`non_test_python`, gathering the package's files for one test (the user,
+2026-11-05: a call in every BUILD file is brittle, and its name unclear); a list
+of the files, or of the fixtures, by hand (each new one needs an entry, and a
+stale one passes unseen); the files that the programs reach from a few roots
+(rules_index.py, which only a test loads, is out of their reach); a check of the
+names in code against a central `pdks.bzl` list (a new PDK would still edit code
+for its data); the DRC action given the PDK's end pads' guideline (every DRC
+would rerun on an edit of the sign-off file, which only its readers load);
+filename heuristics for skipping Rust test files in `rust_library` `srcs`
+(fragile and misses un-gated helpers compiled into production; crate-root
+traversal skipping `#[cfg(test)]` follows Rust's actual module graph); a
+`propagation_predicate` skipping external repositories, `*_test` rules, or
+`sessions_solve` by rule kind (Bazel forbids combining `propagation_predicate`
+with `apply_to_generating_rules = True`, external repositories can reference
+main repository PDK targets, and rule-kind skips hide non-`testonly` or `data`
 dependencies; resetting `//ledare/sim/sessions:which` via `pdk_names_runtime`
 keeps full-repo analysis bounded without skipping propagation); putting
 `cfg = "exec"` on `_descriptors` (drops target-configuration `select()`s on
@@ -747,36 +747,37 @@ with today's reason so that rendered sign-off tables stay identical; pruning
 inapplicable hazards per PDK is a separate later change for review.
 `narrow_poly` is classified as `basis = "guideline"` on both `gf180mcuD` and
 `sky130A` (matching `Signoff.narrow_poly.guideline = true` and the sign-off
-table's Guidelines part, and added to `guideline_checks` after confirming that
-no exceptions file in `blocks/` or `ledare/tests/` listed a `narrow_poly`
-entry), so accepted `narrow_poly` shortfalls use `guideline_decline` rather than
-`known_violation`. Sweep entries stay per key. Analysis on `ledare_check`,
-`ledare_pool` and `ledare_pdk` refuses Ledare's reserved keys (`symmetry`,
-`drops`, `matching`, `postlayout`, `lvs`, `extraction`, `Layout.finish`, `spec`,
-`signoff`, `pdk_names`, `gate_artifacts`), keys beginning with `_` (hidden Bazel
-output groups), keys that fail `[a-z][a-z0-9_]*` (such as commas or leading `-`
-that collide with `--test_filter`), duplicate check keys, duplicate pool kinds
-or pool opt-out keys, a pool naming an estimate not declared on its
-`ledare_pdk`, a pool's `opt_out_key` on any check entry that does not plan that
-pool, more than one distinct tool claiming to plan the same pool (while multiple
-entries sharing one configured tool share one run), a tool that reads an
-undeclared pool kind, and invalid `opt_out_follows` targets (dangling keys,
-follow chains, or unimplemented targets). `ledare_pdk` compiles
-`<name>_list.binpb` from Starlark-emitted textproto via
-`//tools/proto:binary_proto` (no Python on the build path) and exposes it on
-`PdkInfo.list` and `OutputGroupInfo.list`, leaving `DefaultInfo` descriptor-only
-and keeping `list.proto` free of execution-root or runfiles paths so one binary
-serves both build actions and tests without invalidating when a tool binary or
-configuration file changes. *Rejected:* adding the list rules to `ledare.bzl`
-(already over 11,000 lines); compiling the list in a new Python program (new
-programs are Rust or Starlark); an open PDK-own tool command-line interface in
-step 2 (would force command-line churn before folding); encoding execution-root
-paths into `PdkList` (would force two files per PDK and couple list metadata to
-tool paths); keeping `spec_held_guidelines` and `left_out` in separate side
-messages (splits a PDK's check metadata across multiple lists); allowing
-`matching` as a `ledare_check` entry to carry its omissions (weakens the
-invariant boundary); pruning unchecked hazards inside step 2 (mixes
-table-content changes with structural migration).
+table's Guidelines part, after confirming that no exceptions file in `blocks/`
+or `ledare/tests/` listed a `narrow_poly` entry), so accepted `narrow_poly`
+shortfalls use `guideline_decline` rather than `known_violation`. Sweep entries
+stay per key. Analysis on `ledare_check`, `ledare_pool` and `ledare_pdk` refuses
+Ledare's reserved keys (`symmetry`, `drops`, `matching`, `postlayout`, `lvs`,
+`extraction`, `Layout.finish`, `spec`, `signoff`, `default`, `pdk_names`,
+`gate_artifacts`, `guidelines`, `transient_figures`), keys beginning with `_`
+(hidden Bazel output groups) or `estimates_` or ending with `_estimates`
+(colliding with exceptions extraction's per-PDK estimate outputs), keys that
+fail `[a-z][a-z0-9_]*` (such as commas or leading `-` that collide with
+`--test_filter`), duplicate check keys, duplicate pool kinds or pool opt-out
+keys, a pool naming an estimate not declared on its `ledare_pdk`, a pool's
+`opt_out_key` on any check entry that does not plan that pool, more than one
+distinct tool claiming to plan the same pool (while multiple entries sharing one
+configured tool share one run), a tool that reads an undeclared pool kind, and
+invalid `opt_out_follows` targets (dangling keys, follow chains, or
+unimplemented targets). `ledare_pdk` compiles `<name>_list.binpb` from
+Starlark-emitted textproto via `//tools/proto:binary_proto` (no Python on the
+build path) and exposes it on `PdkInfo.list` and `OutputGroupInfo.list`, leaving
+`DefaultInfo` descriptor-only and keeping `list.proto` free of execution-root or
+runfiles paths so one binary serves both build actions and tests without
+invalidating when a tool binary or configuration file changes. *Rejected:*
+adding the list rules to `ledare.bzl` (already over 11,000 lines); compiling the
+list in a new Python program (new programs are Rust or Starlark); an open
+PDK-own tool command-line interface in step 2 (would force command-line churn
+before folding); encoding execution-root paths into `PdkList` (would force two
+files per PDK and couple list metadata to tool paths); keeping
+`spec_held_guidelines` and `left_out` in separate side messages (splits a PDK's
+check metadata across multiple lists); allowing `matching` as a `ledare_check`
+entry to carry its omissions (weakens the invariant boundary); pruning unchecked
+hazards inside step 2 (mixes table-content changes with structural migration).
 
 **Every PDK answers every hazard of `Signoff`: by a deck and its rules, by the
 figures that Ledare's generic check reads, each with its source, or as unchecked

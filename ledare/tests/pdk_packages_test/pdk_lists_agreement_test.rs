@@ -88,7 +88,7 @@ struct Metadata {
     checks: BTreeMap<String, CheckSpec>,
     planned_estimates: BTreeSet<String>,
     pdk_estimates: BTreeMap<String, Vec<String>>,
-    pdk_guideline_checks: BTreeMap<String, BTreeSet<String>>,
+    pdk_guideline_matching_rules: BTreeMap<String, Vec<String>>,
 }
 
 fn read_runfile_bytes(env_var: &str) -> Vec<u8> {
@@ -105,7 +105,7 @@ fn load_metadata() -> Metadata {
     let mut checks = BTreeMap::new();
     let mut planned_estimates = BTreeSet::new();
     let mut pdk_estimates = BTreeMap::new();
-    let mut pdk_guideline_checks = BTreeMap::new();
+    let mut pdk_guideline_matching_rules = BTreeMap::new();
     for line in text.lines() {
         let parts: Vec<&str> = line.split('|').collect();
         match parts.as_slice() {
@@ -144,13 +144,13 @@ fn load_metadata() -> Metadata {
                 };
                 pdk_estimates.insert((*pdk).to_string(), items);
             }
-            ["pdk_guideline_checks", pdk, list] => {
-                let items: BTreeSet<String> = if list.is_empty() {
-                    BTreeSet::new()
+            ["pdk_guideline_matching_rules", pdk, list] => {
+                let items: Vec<String> = if list.is_empty() {
+                    Vec::new()
                 } else {
                     list.split(',').map(str::to_string).collect()
                 };
-                pdk_guideline_checks.insert((*pdk).to_string(), items);
+                pdk_guideline_matching_rules.insert((*pdk).to_string(), items);
             }
             other => panic!("unexpected metadata line: {other:?}"),
         }
@@ -159,7 +159,7 @@ fn load_metadata() -> Metadata {
         checks,
         planned_estimates,
         pdk_estimates,
-        pdk_guideline_checks,
+        pdk_guideline_matching_rules,
     }
 }
 
@@ -331,7 +331,6 @@ fn verify_pdk(pdk: &str, list_env: &str, table_answers_env: &str, meta: &Metadat
 
     // 3. Verify every hazard in catalogue order.
     let mut signoff_tool_label: Option<String> = None;
-    let mut implemented_guidelines: BTreeSet<String> = BTreeSet::new();
     for (idx, (hazard, answer)) in catalogue_hazards.iter().enumerate() {
         let entry = &list.checks[1 + idx];
         let answer = answer
@@ -416,7 +415,6 @@ fn verify_pdk(pdk: &str, list_env: &str, table_answers_env: &str, meta: &Metadat
             "{pdk}: {hazard} circuit_mode"
         );
         let expected_basis = if is_guideline {
-            implemented_guidelines.insert((*hazard).to_string());
             CheckBasis::CHECK_BASIS_GUIDELINE
         } else {
             CheckBasis::CHECK_BASIS_RULE
@@ -512,11 +510,21 @@ fn verify_pdk(pdk: &str, list_env: &str, table_answers_env: &str, meta: &Metadat
         }
     }
 
-    // Verify PdkInfo.guideline_checks agrees with the filled catalogue's
-    // guideline flags across every implemented check.
+    // Verify PdkList.guideline_matching_rules agrees with PdkInfo and the
+    // catalogue's `matching.guideline_rules`.
+    let mut expected_matching_guidelines: Vec<String> = catalogue
+        .matching
+        .as_option()
+        .map(|m| m.guideline_rules.iter().map(|r| r.name.clone()).collect())
+        .unwrap_or_default();
+    expected_matching_guidelines.sort();
     assert_eq!(
-        implemented_guidelines, meta.pdk_guideline_checks[pdk],
-        "{pdk}: guideline basis disagrees with PdkInfo.guideline_checks"
+        list.guideline_matching_rules, meta.pdk_guideline_matching_rules[pdk],
+        "{pdk}: PdkList.guideline_matching_rules disagrees with PdkInfo.guideline_matching_rules"
+    );
+    assert_eq!(
+        list.guideline_matching_rules, expected_matching_guidelines,
+        "{pdk}: PdkList.guideline_matching_rules disagrees with Signoff.matching.guideline_rules"
     );
 
     // 4. Verify spec-held guideline entries.

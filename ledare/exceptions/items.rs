@@ -3,11 +3,9 @@
 
 //! Item-form validators and check constants for block exceptions files.
 //!
-//! Each check key in `CHECKS` (`ledare/listing.bzl`) has a validator here that
-//! checks the textual form of an item as the check's failure names it. No PDK
-//! name appears anywhere in this module.
-
-use std::collections::{BTreeMap, BTreeSet};
+//! Each check key in Ledare's invariants and toolbox checks has a validator
+//! here that checks the textual form of an item as the check's failure names
+//! it. No PDK name appears anywhere in this module.
 
 /// Function validating the item string for one check key; returns `Some(reason)`
 /// when the item is malformed, or `None` when well-formed.
@@ -460,24 +458,4 @@ pub fn builtin_item_validator(check: &str) -> Option<ItemValidator> {
     ITEM_CHECKS
         .iter()
         .find_map(|&(key, validator)| (key == check).then_some(validator))
-}
-
-/// Whether a listed check item belongs in `guideline_decline`.
-pub fn is_guideline_item(
-    pdk: &str,
-    check: &str,
-    item: &str,
-    guideline_checks: &BTreeMap<String, BTreeSet<String>>,
-    guideline_matching_rules: &BTreeMap<String, BTreeSet<String>>,
-) -> bool {
-    if check == "matching" {
-        let rule = item.rsplit_once(": ").map_or(item, |(_, after)| after);
-        return rule == "non-minimum size"
-            || guideline_matching_rules
-                .get(pdk)
-                .is_some_and(|rules| rules.contains(rule));
-    }
-    guideline_checks
-        .get(pdk)
-        .is_some_and(|checks| checks.contains(check))
 }

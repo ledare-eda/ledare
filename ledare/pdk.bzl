@@ -12,7 +12,7 @@ mapping short name to `ledare_pdk` label), its facts carry the `PdkInfo` map
 """
 
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
-load("//ledare:listing.bzl", "CHECKS", "ESTIMATES")
+load("//ledare:listing.bzl", "ESTIMATES")
 load(
     "//ledare:pdk_checks.bzl",
     _PdkCheckInfo = "PdkCheckInfo",
@@ -52,7 +52,6 @@ PdkInfo = provider(
         "estimate_read_files": "Dict from estimate name to its `_read.binpb` File.",
         "estimates": "Sorted list of estimate names (keys of `ESTIMATES`) that this PDK has.",
         "fill_files": "Depset of Files for the PDK's fill generator.",
-        "guideline_checks": "Sorted list of check keys whose published basis is a guideline on this PDK.",
         "guideline_matching_rules": "Sorted list of matching rule names whose published basis is a guideline on this PDK.",
         "installed": "List of `struct(label = <str>, files = <depset of Files>)` for the PDK's installed tree and copies of its models, which `no_dependency_test` forbids from check programs.",
         "invariant_left_out": "Dict from Ledare invariant key (such as `\"matching\"`) to list of `struct(what, reason, guideline)` omissions.",
@@ -202,10 +201,20 @@ def _check_unique_sorted(ctx, attr_name, values, allowed = None):
         seen[value] = True
     return sorted(seen.keys())
 
+_PDK_NAME_FIRST_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+_PDK_NAME_CHARS = _PDK_NAME_FIRST_CHARS + "0123456789_"
+
+def _validate_pdk_name(label, pdk_name):
+    if (
+        not pdk_name or
+        pdk_name[0] not in _PDK_NAME_FIRST_CHARS or
+        any([ch not in _PDK_NAME_CHARS for ch in pdk_name.elems()])
+    ):
+        fail("%s: pdk_name %r must match [A-Za-z][A-Za-z0-9_]*" % (label, pdk_name))
+
 def _ledare_pdk_impl(ctx):
     pdk_name = ctx.attr.pdk_name or ctx.label.name
-    if not pdk_name or pdk_name != pdk_name.strip():
-        fail("%s: pdk_name must be non-empty and trimmed, got %r" % (ctx.label, pdk_name))
+    _validate_pdk_name(ctx.label, pdk_name)
 
     descriptor = _compile_or_keep(
         ctx,
@@ -245,7 +254,6 @@ def _ledare_pdk_impl(ctx):
         progress_message = "Validating PDK name for %{label}",
     )
 
-    guideline_checks = _check_unique_sorted(ctx, "guideline_checks", ctx.attr.guideline_checks, allowed = CHECKS)
     guideline_matching_rules = _check_unique_sorted(ctx, "guideline_matching_rules", ctx.attr.guideline_matching_rules)
 
     answers = {}
@@ -319,6 +327,7 @@ def _ledare_pdk_impl(ctx):
         estimates,
         invariant_left_out,
         ctx.attr._list_proto,
+        guideline_matching_rules = guideline_matching_rules,
     )
 
     manifest = _write_manifest(
@@ -376,7 +385,6 @@ def _ledare_pdk_impl(ctx):
             estimate_read_files = estimate_read_files,
             estimates = estimates,
             fill_files = depset(ctx.files.fill_files),
-            guideline_checks = guideline_checks,
             guideline_matching_rules = guideline_matching_rules,
             installed = installed,
             invariant_left_out = invariant_left_out,
@@ -436,9 +444,6 @@ PDK's files, models, answers, estimates and guideline basis through `PdkInfo`.
         "fill_files": attr.label_list(
             allow_files = True,
             doc = "Files for the PDK's fill generator.",
-        ),
-        "guideline_checks": attr.string_list(
-            doc = "Check keys whose published basis is a guideline on this PDK.",
         ),
         "guideline_matching_rules": attr.string_list(
             doc = "Matching rule names whose published basis is a guideline on this PDK.",

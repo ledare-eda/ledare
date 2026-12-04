@@ -37,12 +37,15 @@ _KEY_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789_"
 
 # Check keys owned by Ledare that `ledare_check`, `ledare_pool`, and
 # `ledare_pdk` refuse.
+INVARIANT_CHECKS = ("drops", "matching", "postlayout", "symmetry")
+
 RESERVED_CHECK_KEYS = {
     "Layout.finish": "Ledare's drawing finish check (rules index key)",
     "default": "Bazel's default output group, which would build every report",
     "drops": "Ledare's invariant (matched drops)",
     "extraction": "Ledare's invariant (rules index key)",
     "gate_artifacts": "Ledare's output group",
+    "guidelines": "Ledare's extracted package-deck guideline declines output (guidelines.binpb)",
     "lvs": "Ledare's invariant (LVS)",
     "matching": "Ledare's invariant (geometric matching)",
     "pdk_names": "Ledare's lint aspect output group",
@@ -50,6 +53,17 @@ RESERVED_CHECK_KEYS = {
     "signoff": "Ledare's sign-off test name",
     "spec": "Ledare's spec check name",
     "symmetry": "Ledare's invariant (electrical symmetry)",
+    "transient_figures": "Ledare's extracted transient figures output (transient_figures.binpb)",
+}
+
+# Check key prefixes and suffixes reserved because exceptions extraction writes
+# open-ended estimate outputs into `<extract>/<pdk>/` alongside `<check>.binpb`.
+RESERVED_CHECK_KEY_PREFIXES = {
+    "estimates_": "Ledare's extracted estimate-reasons outputs (estimates_<reader>.binpb)",
+}
+
+RESERVED_CHECK_KEY_SUFFIXES = {
+    "_estimates": "Ledare's extracted taken-estimates outputs (<kind>_estimates.binpb)",
 }
 
 CHECK_BASIS = ["rule", "guideline"]
@@ -206,6 +220,24 @@ def _validate_check_key(label, attr_name, key):
             key,
             RESERVED_CHECK_KEYS[key],
         ))
+    for prefix, reason in RESERVED_CHECK_KEY_PREFIXES.items():
+        if key.startswith(prefix):
+            fail("%s: %s %r uses prefix %r, which is reserved by Ledare (%s)" % (
+                label,
+                attr_name,
+                key,
+                prefix,
+                reason,
+            ))
+    for suffix, reason in RESERVED_CHECK_KEY_SUFFIXES.items():
+        if key.endswith(suffix):
+            fail("%s: %s %r uses suffix %r, which is reserved by Ledare (%s)" % (
+                label,
+                attr_name,
+                key,
+                suffix,
+                reason,
+            ))
     if key[0] not in _KEY_FIRST_CHARS or any([ch not in _KEY_CHARS for ch in key.elems()]):
         fail("%s: %s %r must match [a-z][a-z0-9_]* (needed for --test_filter and Bazel output groups)" % (
             label,
@@ -936,6 +968,14 @@ def validate_pdk_checks_and_pools(ctx, checks, pools, estimates):
                     pool.kind,
                     pool.opt_out_key,
                 ))
+            if check.opt_out_follows:
+                fail("%s: check %r uses pool %r's opt_out_key %r and may not set `opt_out_follows` (%r)" % (
+                    ctx.label,
+                    check.key,
+                    pool.kind,
+                    pool.opt_out_key,
+                    check.opt_out_follows,
+                ))
 
     valid_opt_out_targets = {key: True for key in pools_by_opt_out}
     for check in checks:
@@ -959,7 +999,7 @@ def _append_omissions(lines, indent, omissions):
             lines.append(indent + "  guideline: true")
         lines.append(indent + "}")
 
-def write_pdk_list(ctx, pdk_name, checks, pools, estimates, invariant_left_out, list_proto):
+def write_pdk_list(ctx, pdk_name, checks, pools, estimates, invariant_left_out, list_proto, guideline_matching_rules = []):
     """Writes and compiles `<name>_list.binpb` (`ledare.PdkList`) for `ledare_pdk`.
 
     Args:
@@ -970,6 +1010,8 @@ def write_pdk_list(ctx, pdk_name, checks, pools, estimates, invariant_left_out, 
       estimates: Sorted list of estimate names declared on the PDK.
       invariant_left_out: Dict from Ledare invariant key to list of omission structs.
       list_proto: Target providing `ProtoInfo` for `//ledare/pdk:list_proto`.
+      guideline_matching_rules: Sorted list of matching rule names whose published
+        basis is a guideline on this PDK.
 
     Returns:
       The compiled `<name>_list.binpb` File.
@@ -1060,6 +1102,9 @@ def write_pdk_list(ctx, pdk_name, checks, pools, estimates, invariant_left_out, 
         lines.append("  key: " + _textproto_str(invariant_key))
         _append_omissions(lines, "  ", omissions)
         lines.append("}")
+
+    for rule_name in guideline_matching_rules:
+        lines.append("guideline_matching_rules: " + _textproto_str(rule_name))
 
     txtpb = ctx.actions.declare_file(ctx.label.name + "_list.txtpb")
     ctx.actions.write(txtpb, "\n".join(lines) + "\n")
