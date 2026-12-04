@@ -199,7 +199,7 @@ fn many_duplicate_verticals_remove_in_o_1_and_union_with_crossing() {
     assert_eq!(crossed[0].len(), 16_385);
 }
 
-/// Round-9 Finding 4B regression: `group_diagonals_with_budget` must charge
+/// `group_diagonals_with_budget` must charge
 /// its sorting passes to `steps_left` so exhausting the budget during endpoint
 /// hashing refuses before sorting rather than running an uncharged `O(n log n)`
 /// sort with zero remaining budget.
@@ -249,7 +249,7 @@ fn group_diagonals_charges_sorting_to_budget() {
     assert_eq!(roots.len(), n);
 }
 
-/// Round-10 Finding 4B regression: `sweep_slab` must charge `O(log |events|)`
+/// `sweep_slab` must charge `O(log |events|)`
 /// per `BTreeMap` endpoint insertion and pop rather than a flat 1 step per
 /// segment, refusing cleanly before inserting thousands of events on a tight
 /// budget.

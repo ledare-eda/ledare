@@ -877,7 +877,7 @@ fn the_size_s_errors_come_before_a_negative_aspect_s() {
     ));
 }
 
-/// Round-4 Finding 2 regression: many disjoint rectangular pieces with pins on
+/// Many disjoint rectangular pieces with pins on
 /// one layer must not perform quadratic per-piece obstacle scans when no piece
 /// has opposing concave corners, and lazy layer obstacle indexing must charge
 /// its shared `DiagonalBudget` when a prunable corner queries obstacles.
@@ -1149,7 +1149,7 @@ fn networks_without_sections_matches_full_networks_bit_for_bit() {
     assert_eq!(corner_no_sec[0], corner_stripped);
 }
 
-/// Round-10 Finding 4A regression: `Builder::build` must charge `diagonal_budget`
+/// `Builder::build` must charge `diagonal_budget`
 /// for remapping/sorting poly diagonal boundary ends (`map_end`) and sorting
 /// diagonal sections across pieces.
 #[test]
@@ -1269,7 +1269,7 @@ fn builder_budgets_poly_end_remapping_and_diagonal_sorting() {
     assert_eq!(exact_budget.steps_left, 0);
 }
 
-/// Round-11 Finding 2 regression: when a wire layer has no configured
+/// When a wire layer has no configured
 /// `min_width_nm` at or past `2^53` nm, fallback mesh sizing must derive from
 /// the canonical union's feature width so adding a buried rectangle or
 /// splitting a rectangle never shrinks `least` to a sub-ULP step and causes

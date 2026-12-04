@@ -345,10 +345,33 @@ impl Default for CoordSpace {
     }
 }
 
+/// Left-shifts a signed `i128` without truncating any significant bits.
+fn checked_shl_no_loss(v: i128, shift: u32) -> Option<i128> {
+    if v == 0 {
+        return Some(0);
+    }
+    if shift >= 127 {
+        return None;
+    }
+    let abs = v.unsigned_abs();
+    if shift >= abs.leading_zeros() {
+        return None;
+    }
+    let shifted = abs << shift;
+    if shifted >= (1u128 << 127) {
+        return None;
+    }
+    Some(if v < 0 {
+        -(shifted as i128)
+    } else {
+        shifted as i128
+    })
+}
+
 /// Exact single-rounding evaluation of `half_int / 2 + val` for `|half_int| <= 2^66`
 /// and any finite `val`, avoiding intermediate rounding of `half_int / 2` near
 /// or past `2^53`.
-fn sum_half_int_and_f64(half_int: i128, val: f64) -> f64 {
+pub(super) fn sum_half_int_and_f64(half_int: i128, val: f64) -> f64 {
     if !val.is_finite() {
         return val;
     }
@@ -381,8 +404,7 @@ fn sum_half_int_and_f64(half_int: i128, val: f64) -> f64 {
     };
     if exp >= -1 {
         let shift = (exp + 1) as u32;
-        if shift < 126
-            && let Some(scaled) = signed_mant.checked_shl(shift)
+        if let Some(scaled) = checked_shl_no_loss(signed_mant, shift)
             && let Some(total2) = half_int.checked_add(scaled)
         {
             return if total2 & 1 == 0 {
@@ -394,8 +416,8 @@ fn sum_half_int_and_f64(half_int: i128, val: f64) -> f64 {
         return (half_int as f64) * 0.5 + val;
     }
     let shift = (-exp) as u32;
-    if shift < 126
-        && let Some(scaled_h) = half_int.checked_shl(shift - 1)
+    if shift < 127
+        && let Some(scaled_h) = checked_shl_no_loss(half_int, shift - 1)
         && let Some(num) = scaled_h.checked_add(signed_mant)
     {
         return python_format::true_divide_wide(num, 1i128 << shift);
@@ -1136,10 +1158,24 @@ impl LocalCellBvh {
             return idx;
         }
         let mut bbox = items[0].0;
+        let (mut min_cx, mut max_cx) = (bbox[0] + bbox[2], bbox[0] + bbox[2]);
+        let (mut min_cy, mut max_cy) = (bbox[1] + bbox[3], bbox[1] + bbox[3]);
         for &(r, _) in &items[1..] {
             bbox = f64_box_union(&bbox, &r);
+            let cx = r[0] + r[2];
+            let cy = r[1] + r[3];
+            min_cx = min_cx.min(cx);
+            max_cx = max_cx.max(cx);
+            min_cy = min_cy.min(cy);
+            max_cy = max_cy.max(cy);
         }
-        let split_x = depth.is_multiple_of(2);
+        let sx = max_cx - min_cx;
+        let sy = max_cy - min_cy;
+        let split_x = if sx != sy {
+            sx > sy
+        } else {
+            depth.is_multiple_of(2)
+        };
         let mid = items.len() / 2;
         items.select_nth_unstable_by(mid, |a, b| {
             let ka = if split_x {

@@ -4929,8 +4929,10 @@ and 270° concave corners) under explicit pre-allocation budgets
   contains a pin exit one level to `h_fine / 2` (halving pin-corner vs.
   pin-interior shorted footprint variation without widening `q_tree` or rippling
   outside the pin halo), followed by multi-pin bisection (every closed leaf
-  holds `<= 1` distinct pin exit), BVH-indexed synchronous-snapshot pin-`Face`
-  isolation under `MOST_QUADTREE_NODES` work bounds (invariant to `Face`/pin
+  holds `<= 1` distinct pin exit), centroid-spread-split BVH-indexed
+  synchronous-snapshot pin-`Face` isolation probing each overlapping strip's
+  four corner grid cells without materializing the leaf's full Cartesian
+  clipping grid under `MOST_QUADTREE_NODES` work bounds (invariant to `Face`/pin
   order, 90° rotation, and reflection), and 2:1 face-neighbor balancing across
   shared positive-length segments inside `U`.
 - *Final-root orthogonal cross-sections and conservative diagonal pruning:*
@@ -4944,19 +4946,23 @@ and 270° concave corners) under explicit pre-allocation budgets
   (collapsed to `C_L` on non-`poly` layers only when every reassigned root is
   source-free and `faces(C_H) - faces(C_L) == ±∂_G(R)`, while charging
   `max(|C_L|, |C_H|)` faces so section-face budget refusal stays
-  reflection-invariant). Fixed-offset `poly` `SectionEnds` sampling sweeps
-  active cells in `O(K log K)` under `OrthoBudget` / `DiagonalBudget` and
-  charges stored end entries to the face budget. Diagonal candidates discovered
-  directly on `H_strips` are finalized on the final root graph using
-  line-straddling BVH queries, whole-section `{D_L, D_H}` tie handling (charging
-  `max(|D_L|, |D_H|)` on collapsed pairs), and conservative KCL pruning
-  (`OrthoSplitPruner` over `SourcedTree`—summing each chord's exact reported
-  `Span::Axis::length()` so world-`f64` rounding past `2^53 nm` cannot drop a
-  denser diagonal, expanding boundary queries across single-cell source-free
-  straddlers at the split line's endpoints, verifying corner neighbors against
-  `OutsideSide::Ambiguous`, applying `multi_factor` conservatively across
-  orthogonal-split cutsets, capping per-diagonal merged-root member inspections
-  at `MAX_SPLIT_MEMBER_VISITS = 4,096`, and gating on orientation-invariant
+  reflection-invariant). Fixed-offset `poly` `SectionEnds` sampling charges
+  every strip-BVH clearance, range-filtered port chord, and merge step to
+  `OrthoBudget` / `DiagonalBudget`, sweeps active cells in strict `O(K log K)`
+  via per-role expiration min-heaps with orientation-invariant per-axis
+  tolerances capped strictly below chord length, and charges every stored copy
+  of `SectionEnds` (including both variants of a tied `poly` diagonal) to the
+  face budget. Diagonal candidates discovered directly on `H_strips` are
+  finalized on the final root graph using line-straddling BVH queries,
+  whole-section `{D_L, D_H}` tie handling (charging `max(|D_L|, |D_H|)` on
+  collapsed pairs), and conservative KCL pruning (`OrthoSplitPruner` over
+  `SourcedTree`—summing each chord's exact reported `Span::Axis::length()` so
+  world-`f64` rounding past `2^53 nm` cannot drop a denser diagonal, expanding
+  boundary queries across single-cell source-free straddlers at the split line's
+  endpoints, verifying corner neighbors against `OutsideSide::Ambiguous`,
+  applying `multi_factor` conservatively across orthogonal-split cutsets,
+  capping per-diagonal merged-root member inspections at
+  `MAX_SPLIT_MEMBER_VISITS = 4,096`, and gating on orientation-invariant
   piece-level cardinality pre-checks—and `WitnessIndex` exact `±∂_G(R)`
   certificates, both strictly isolated from `DiagonalBudget`). Per-layer `Face`
   and pin-exit assignment maps each feature directly onto its owning pieces via
@@ -4973,21 +4979,23 @@ Measured across all 59 `//blocks/...` layouts (236 reports) against
   kept for tighter coarsening bounds and smaller root-anchor shift periods on
   wider buses.
 - *Quadtree mesh (`K = 3`, `size = 1.0`) vs `origin/main` (`4835ead63`),
-  fine-mesh convergence, and accepted baseline deltas:* Three deltas against the
-  coarse `size = 1.0` legacy Cartesian baseline exceed the initial nominal
-  comparison band; each has zero pass/fail verdict flips and is explicitly
-  accepted on the basis of `size = 0.25` / `0.125` fine-mesh convergence:
+  four-size (`1.0 / 0.5 / 0.25 / 0.125`) convergence, and accepted baseline
+  deltas:* Three deltas against the coarse `size = 1.0` legacy Cartesian
+  baseline exceed the initial nominal comparison band; each has zero pass/fail
+  verdict flips and is explicitly accepted on the basis of four-size fine-mesh
+  convergence:
   - Electromigration (59 reports, 2,066 net-layers, 1,913 limited, 475 at
     `>= 0.1` of limit, 0 threshold flips, 0 errors): max `|Δratio|` overall =
     `0.018654` (`folded_cascode_gf180mcuD` `vss` `m1`: `0.375750 -> 0.394404`,
     `+4.964%` relative), max `|Δratio|` below `0.1` = `0.009786`
     (`mirror_bank_gf180mcuD` `vss` `m2`: `0.046657 -> 0.056442`). Accepted: on
-    `folded_cascode_gf180mcuD` `vss` `m1`, the legacy Cartesian mesh is still
-    climbing with refinement (`0.375750` at `size = 1.0` -> `0.384562` at `0.5`
-    -> `0.390865` at `0.25`), while the quadtree is already converged at
-    `size = 1.0` (`0.394404` -> `0.394267` at `0.5` -> `0.396477` at `0.25`,
-    within `+0.0035` / `+0.9%` of fine Cartesian and within `0.56%` of its own
-    `size = 0.25` limit).
+    `folded_cascode_gf180mcuD` `vss` `m1`, the legacy Cartesian mesh climbs
+    monotonically across all four sizes (`0.375750` at `1.0` -> `0.384562` at
+    `0.5` -> `0.390865` at `0.25` -> `0.394171` at `0.125`), while the quadtree
+    already lands at that fine-mesh limit at `size = 1.0` (`0.394404` ->
+    `0.394267` at `0.5` -> `0.396477` at `0.25` -> `0.393212` at `0.125`, within
+    `+0.000233` / `+0.06%` of `size = 0.125` Cartesian at `size = 1.0` and
+    within `-0.000959` / `-0.24%` at `size = 0.125`).
   - `poly_currents` and `narrow_poly` (59 reports each, 63 common poly-carrying
     nets, 0 over-limit flips): `poly_currents` max `|Δratio|` = `0.022626`
     (`resistor_preamp_sky130A`: `0.037440 -> 0.014814`, where root-clean chords
@@ -5013,17 +5021,19 @@ Measured across all 59 `//blocks/...` layouts (236 reports) against
     `|Δval|` = `5.705` percentage points (`dac_comparator_sky130A`
     `XN`/`XP:C0..CD`: `47.397% -> 53.103%`, agreeing with standalone
     `cdac_sky130A`'s `53.134%` within `0.031` percentage points). Accepted:
-    fine-mesh convergence at `size = 0.25` confirms that the shift removes
-    legacy Cartesian sliver-aspect resistance under-estimation: on
-    `cdac_sky130A` `C0..CD`, the Cartesian mesh climbs from `5.55 Ω` (`48.4%`)
-    at `size = 1.0` to `6.25 Ω` (`52.1%`) at `size = 0.25`, while the quadtree
-    is already converged at `6.39 Ω` (`53.1%`) at `size = 1.0` and `6.36 Ω`
-    (`53.0%`) at `size = 0.25`; on `mirror_bank_gf180mcuD` `ibias`, Cartesian
-    climbs from `59.3%` (`16.8 Ω`) at `size = 1.0` to `61.1%` (`19.0 Ω`) at
-    `size = 0.25`, while quadtree holds `61.3%` (`20.2 -> 19.7 Ω`); and on
-    `folded_cascode_gf180mcuD` `MB1/MB2`, Cartesian (`21.7% -> 19.3%`) and
-    quadtree (`16.7% -> 19.1%`) converge to the same `size = 0.25` solution
-    (`8.44/6.81 Ω` vs `8.49/6.86 Ω`).
+    four-size convergence on `dac_comparator_sky130A` `XN`/`XP:C0..CD` directly
+    confirms that the shift removes legacy Cartesian sliver-aspect resistance
+    under-estimation—legacy Cartesian climbs monotonically by `+4.86` percentage
+    points across `1.0 / 0.5 / 0.25 / 0.125` (`47.397%` -> `49.892%` ->
+    `51.590%` -> `52.258%`, still climbing `+0.67` percentage points on the
+    final halving), whereas the quadtree is already converged within `0.31`
+    percentage points (`53.103%` -> `52.943%` -> `52.844%` -> `52.796%`, within
+    `0.54` percentage points of `size = 0.125` Cartesian). Standalone
+    `cdac_sky130A` `C0..CD` (`48.4% -> 52.1%` / `5.55 -> 6.25 Ω` Cartesian vs
+    `53.1% -> 53.0%` / `6.39 -> 6.36 Ω` quadtree at `1.0 -> 0.25`),
+    `mirror_bank_gf180mcuD` `ibias` (`59.3% -> 61.1%` vs `61.3% -> 61.3%`), and
+    `folded_cascode_gf180mcuD` `MB1/MB2` (`21.7% -> 19.3%` vs `16.7% -> 19.1%`,
+    `8.44/6.81 Ω` vs `8.49/6.86 Ω`) show the same convergence.
 - *Quadtree mesh halving (`K = 3`, `size = 0.5` vs `size = 1.0`, all 59 blocks
   and 236 reports passing under default budgets including
   `buck_stage_sky130A`):*

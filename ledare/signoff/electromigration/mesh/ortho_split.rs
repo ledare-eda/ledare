@@ -209,6 +209,8 @@ impl SourcedTree {
         let mut span_x = first.span_x;
         let mut span_y = first.span_y;
         let mut any_pin = first.any_pin;
+        let (mut min_cx, mut max_cx) = (bbox[0] + bbox[2], bbox[0] + bbox[2]);
+        let (mut min_cy, mut max_cy) = (bbox[1] + bbox[3], bbox[1] + bbox[3]);
         for &k in &order[1..] {
             let r = &roots[k];
             bbox = box_union_f64(&bbox, &r.local_box);
@@ -217,8 +219,20 @@ impl SourcedTree {
             span_y.0 = span_y.0.min(r.span_y.0);
             span_y.1 = span_y.1.max(r.span_y.1);
             any_pin |= r.any_pin;
+            let cx = r.local_box[0] + r.local_box[2];
+            let cy = r.local_box[1] + r.local_box[3];
+            min_cx = min_cx.min(cx);
+            max_cx = max_cx.max(cx);
+            min_cy = min_cy.min(cy);
+            max_cy = max_cy.max(cy);
         }
-        let split_x = depth.is_multiple_of(2);
+        let sx = max_cx - min_cx;
+        let sy = max_cy - min_cy;
+        let split_x = if sx != sy {
+            sx > sy
+        } else {
+            depth.is_multiple_of(2)
+        };
         let mid = order.len() / 2;
         order.select_nth_unstable_by(mid, |&a, &b| {
             let (ba, bb) = (roots[a].local_box, roots[b].local_box);

@@ -8,7 +8,8 @@
 //! pruning, and consistent fixed-offset `poly` sampling with an explicit
 //! zero-flux Neumann boundary stencil on `∂U`.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
 
 use super::clip::FaceGeom;
 use super::coords::{CoordSpace, ExactCoord, LineKey, exact_midpoint_side_of_axis};
@@ -294,22 +295,40 @@ pub(crate) fn line_key_from_local_int(v: i128, along_x: bool, space: &CoordSpace
     }
 }
 
+pub(crate) fn interior_chords_at_budgeted(
+    at: LineKey,
+    axis: Axis,
+    space: &CoordSpace,
+    features: &PieceFeatures,
+    take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
+) -> Result<Vec<(i128, i128)>, Raised> {
+    match (axis, at) {
+        (Axis::X, LineKey::Exact(c)) => features
+            .h_bvh
+            .interior_chords_at_x_exact_budgeted(c, take_steps),
+        (Axis::Y, LineKey::Exact(c)) => features
+            .v_bvh
+            .interior_chords_at_y_exact_budgeted(c, take_steps),
+        (Axis::X, LineKey::Float(bits)) => features.h_bvh.interior_chords_at_x_f64_budgeted(
+            f64::from_bits(bits),
+            space,
+            take_steps,
+        ),
+        (Axis::Y, LineKey::Float(bits)) => features.v_bvh.interior_chords_at_y_f64_budgeted(
+            f64::from_bits(bits),
+            space,
+            take_steps,
+        ),
+    }
+}
+
 pub(crate) fn interior_chords_at(
     at: LineKey,
     axis: Axis,
     space: &CoordSpace,
     features: &PieceFeatures,
 ) -> Vec<(i128, i128)> {
-    match (axis, at) {
-        (Axis::X, LineKey::Exact(c)) => features.h_bvh.interior_chords_at_x_exact(c),
-        (Axis::Y, LineKey::Exact(c)) => features.v_bvh.interior_chords_at_y_exact(c),
-        (Axis::X, LineKey::Float(bits)) => features
-            .h_bvh
-            .interior_chords_at_x_f64(f64::from_bits(bits), space),
-        (Axis::Y, LineKey::Float(bits)) => features
-            .v_bvh
-            .interior_chords_at_y_f64(f64::from_bits(bits), space),
-    }
+    interior_chords_at_budgeted(at, axis, space, features, &mut |_| Ok(())).expect("unbudgeted")
 }
 
 fn is_root_clean(mesh: &Mesh, graph: &RootGraph, faces: &[(usize, i8)]) -> bool {
@@ -666,14 +685,45 @@ fn build_chord_variant(
 }
 
 #[derive(Clone, Copy)]
+enum SampleKind {
+    Strict,
+    Neg,
+    Pos,
+}
+
+#[derive(Clone, Copy)]
 struct SampleCell {
     cell: usize,
     b: [f64; 4],
     t0: f64,
     t1: f64,
-    is_strict: bool,
-    is_neg: bool,
-    is_pos: bool,
+    kind: SampleKind,
+}
+
+fn f64_order_key(v: f64) -> u64 {
+    let bits = v.to_bits();
+    if (bits >> 63) != 0 {
+        !bits
+    } else {
+        bits ^ (1u64 << 63)
+    }
+}
+
+fn pop_expired(
+    heap: &mut BinaryHeap<Reverse<(u64, usize)>>,
+    entries: &[SampleCell],
+    ym: f64,
+    take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
+) -> Result<(), Raised> {
+    while let Some(&Reverse((_, idx))) = heap.peek() {
+        if entries[idx].t1 <= ym {
+            heap.pop();
+            take_steps(1)?;
+        } else {
+            break;
+        }
+    }
+    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -681,37 +731,22 @@ fn accumulate_sample_interval(
     mesh: &Mesh,
     face_geom: &[FaceGeom],
     graph: &RootGraph,
-    entries: &[SampleCell],
-    cur_active: &[usize],
+    strict_cell: Option<(usize, [f64; 4])>,
+    neg_cell: Option<(usize, [f64; 4])>,
+    pos_cell: Option<(usize, [f64; 4])>,
     axis: Axis,
     at_local: f64,
     ya: f64,
     yb: f64,
-    pad: f64,
+    at_tol: f64,
     acc: &mut BTreeMap<i64, f64>,
     take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
 ) -> Result<f64, Raised> {
     let along_x = axis == Axis::X;
     let dy = yb - ya;
-    let mut strict_cell: Option<(usize, [f64; 4])> = None;
-    let mut neg_cell: Option<(usize, [f64; 4])> = None;
-    let mut pos_cell: Option<(usize, [f64; 4])> = None;
-    for &idx in cur_active {
-        let e = &entries[idx];
-        if e.is_strict {
-            strict_cell = Some((e.cell, e.b));
-            break;
-        }
-        if e.is_neg {
-            neg_cell = Some((e.cell, e.b));
-        }
-        if e.is_pos {
-            pos_cell = Some((e.cell, e.b));
-        }
-    }
     if let Some((c, b)) = strict_cell {
         sample_inside_cell(
-            mesh, face_geom, graph, c, b, axis, at_local, ya, yb, pad, acc, take_steps,
+            mesh, face_geom, graph, c, b, axis, at_local, ya, yb, at_tol, acc, take_steps,
         )?;
         Ok(dy)
     } else if let (Some((cl, bl)), Some((cr, br))) = (neg_cell, pos_cell) {
@@ -741,12 +776,97 @@ fn accumulate_sample_interval(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
+fn collect_sample_cells(
+    mesh: &Mesh,
+    axis: Axis,
+    at_local: f64,
+    lo_local: f64,
+    hi_local: f64,
+    at_tol: f64,
+    trans_tol: f64,
+    take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
+) -> Result<(Vec<SampleCell>, Vec<f64>), Raised> {
+    let along_x = axis == Axis::X;
+    let query = if along_x {
+        [
+            at_local - at_tol,
+            lo_local - trans_tol,
+            at_local + at_tol,
+            hi_local + trans_tol,
+        ]
+    } else {
+        [
+            lo_local - trans_tol,
+            at_local - at_tol,
+            hi_local + trans_tol,
+            at_local + at_tol,
+        ]
+    };
+    let mut cands = Vec::new();
+    let visited = mesh.cell_bvh.collect_touching(&query, &mut cands);
+    take_steps(visited.max(1))?;
+    take_steps(cands.len())?;
+
+    let mut entries: Vec<SampleCell> = Vec::with_capacity(cands.len());
+    let mut breaks: Vec<f64> = vec![lo_local, hi_local];
+    for c in cands {
+        let b = mesh.local_cells[c].local_f64_box(&mesh.space);
+        let (a0, a1, t0, t1) = if along_x {
+            (b[0], b[2], b[1], b[3])
+        } else {
+            (b[1], b[3], b[0], b[2])
+        };
+        if !(a0 - at_tol <= at_local && at_local <= a1 + at_tol && t0 < hi_local && lo_local < t1) {
+            continue;
+        }
+        let kind = if a0 + at_tol < at_local && at_local < a1 - at_tol {
+            SampleKind::Strict
+        } else if (a1 - at_local).abs() <= at_tol && (a0 - at_local).abs() > at_tol {
+            SampleKind::Neg
+        } else if (a0 - at_local).abs() <= at_tol && (a1 - at_local).abs() > at_tol {
+            SampleKind::Pos
+        } else if a0 < at_local && at_local < a1 {
+            SampleKind::Strict
+        } else if a1 <= at_local {
+            SampleKind::Neg
+        } else {
+            SampleKind::Pos
+        };
+        entries.push(SampleCell {
+            cell: c,
+            b,
+            t0,
+            t1,
+            kind,
+        });
+        let c0 = t0.max(lo_local);
+        let c1 = t1.min(hi_local);
+        if c0 > lo_local && c0 < hi_local {
+            breaks.push(c0);
+        }
+        if c1 > lo_local && c1 < hi_local {
+            breaks.push(c1);
+        }
+    }
+    crate::exact::sort_budgeted_by(&mut entries, |x, y| x.t0.total_cmp(&y.t0), || take_steps(1))?;
+    crate::exact::sort_budgeted_by(&mut breaks, f64::total_cmp, || take_steps(1))?;
+    breaks.dedup_by(|a, b| (*b - *a).abs() <= trans_tol);
+    if let Some(last) = breaks.last_mut()
+        && (*last - hi_local).abs() <= trans_tol
+    {
+        *last = hi_local;
+    }
+    Ok((entries, breaks))
+}
+
 /// Samples potential weights along a fixed vertical (`axis == Axis::X`,
 /// coordinate `at_local`, interval `[lo_local, hi_local]`) or horizontal
-/// (`axis == Axis::Y`) line inside `U`, sweeping active cells in `O(K log K)`
-/// under `take_steps`, applying exact linear interpolation across face
-/// neighbors (including hanging-node faces) and the exact first-order
-/// zero-flux Neumann stencil (`∂V/∂n = 0`) on `∂U`.
+/// (`axis == Axis::Y`) line inside `U`, sweeping active cells in strict
+/// `O(K log K)` time via per-role expiration min-heaps under `take_steps`,
+/// applying exact linear interpolation across face neighbors (including
+/// hanging-node faces) and the exact first-order zero-flux Neumann stencil
+/// (`∂V/∂n = 0`) on `∂U`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn sample_line_weights(
     mesh: &Mesh,
@@ -763,92 +883,71 @@ pub(crate) fn sample_line_weights(
         return Ok(0.0);
     }
     let along_x = axis == Axis::X;
-    let pad = (at_local.abs().max(lo_local.abs()).max(hi_local.abs()) * 1e-11).max(1e-9);
-    let query = if along_x {
-        [
-            at_local - pad,
-            lo_local - pad,
-            at_local + pad,
-            hi_local + pad,
-        ]
+    let (at_span, trans_span) = if along_x {
+        (mesh.space.width as f64, mesh.space.height as f64)
     } else {
-        [
-            lo_local - pad,
-            at_local - pad,
-            hi_local + pad,
-            at_local + pad,
-        ]
+        (mesh.space.height as f64, mesh.space.width as f64)
     };
-    let mut cands = Vec::new();
-    let visited = mesh.cell_bvh.collect_touching(&query, &mut cands);
-    take_steps(visited.max(1))?;
-    take_steps(cands.len())?;
-
-    // Keep cells touching `{at_local}` and overlapping `(lo_local, hi_local)`.
-    let mut entries: Vec<SampleCell> = Vec::with_capacity(cands.len());
-    let mut breaks: Vec<f64> = vec![lo_local, hi_local];
-    for c in cands {
-        let b = mesh.local_cells[c].local_f64_box(&mesh.space);
-        let (a0, a1, t0, t1) = if along_x {
-            (b[0], b[2], b[1], b[3])
-        } else {
-            (b[1], b[3], b[0], b[2])
-        };
-        if a0 - pad <= at_local && at_local <= a1 + pad && t0 < hi_local && lo_local < t1 {
-            let is_strict = a0 + pad < at_local && at_local < a1 - pad;
-            let is_neg = !is_strict && (a1 - at_local).abs() <= pad;
-            let is_pos = !is_strict && (a0 - at_local).abs() <= pad;
-            entries.push(SampleCell {
-                cell: c,
-                b,
-                t0,
-                t1,
-                is_strict,
-                is_neg,
-                is_pos,
-            });
-            let c0 = t0.max(lo_local);
-            let c1 = t1.min(hi_local);
-            if c0 > lo_local && c0 < hi_local {
-                breaks.push(c0);
-            }
-            if c1 > lo_local && c1 < hi_local {
-                breaks.push(c1);
-            }
-        }
-    }
-    crate::exact::sort_budgeted_by(&mut entries, |x, y| x.t0.total_cmp(&y.t0), || take_steps(1))?;
-    crate::exact::sort_budgeted_by(&mut breaks, f64::total_cmp, || take_steps(1))?;
-    breaks.dedup_by(|a, b| (*b - *a).abs() <= pad);
+    // Per-axis tolerances depend only on piece dimensions (invariant under
+    // 90° rotation and X/Y reflection), and `trans_tol` is capped strictly
+    // below the chord length so breakpoint deduplication never collapses ends.
+    let at_tol = (at_span * 4.0 * f64::EPSILON).max(1e-9);
+    let trans_tol = (trans_span * 4.0 * f64::EPSILON)
+        .max(1e-9)
+        .min((hi_local - lo_local) * 1e-6);
+    let (entries, breaks) = collect_sample_cells(
+        mesh, axis, at_local, lo_local, hi_local, at_tol, trans_tol, take_steps,
+    )?;
 
     let mut covered = 0.0f64;
     let mut next_entry = 0usize;
-    let mut cur_active: Vec<usize> = Vec::new();
+    let mut strict_heap: BinaryHeap<Reverse<(u64, usize)>> = BinaryHeap::new();
+    let mut neg_heap: BinaryHeap<Reverse<(u64, usize)>> = BinaryHeap::new();
+    let mut pos_heap: BinaryHeap<Reverse<(u64, usize)>> = BinaryHeap::new();
     for w in breaks.windows(2) {
         let (ya, yb) = (w[0], w[1]);
         if yb <= ya {
             continue;
         }
+        take_steps(1)?;
         let ym = 0.5 * (ya + yb);
         while next_entry < entries.len() && entries[next_entry].t0 < ym {
-            if entries[next_entry].t1 > ym {
-                cur_active.push(next_entry);
+            let e = entries[next_entry];
+            if e.t1 > ym {
+                take_steps(1)?;
+                let item = Reverse((f64_order_key(e.t1), next_entry));
+                match e.kind {
+                    SampleKind::Strict => strict_heap.push(item),
+                    SampleKind::Neg => neg_heap.push(item),
+                    SampleKind::Pos => pos_heap.push(item),
+                }
             }
             next_entry += 1;
         }
-        cur_active.retain(|&idx| entries[idx].t1 > ym);
-        take_steps(cur_active.len().max(1))?;
+        pop_expired(&mut strict_heap, &entries, ym, take_steps)?;
+        pop_expired(&mut neg_heap, &entries, ym, take_steps)?;
+        pop_expired(&mut pos_heap, &entries, ym, take_steps)?;
+        let strict_cell = strict_heap
+            .peek()
+            .map(|&Reverse((_, i))| (entries[i].cell, entries[i].b));
+        let neg_cell = neg_heap
+            .peek()
+            .map(|&Reverse((_, i))| (entries[i].cell, entries[i].b));
+        let pos_cell = pos_heap
+            .peek()
+            .map(|&Reverse((_, i))| (entries[i].cell, entries[i].b));
         covered += accumulate_sample_interval(
             mesh,
             face_geom,
             graph,
-            &entries,
-            &cur_active,
+            strict_cell,
+            neg_cell,
+            pos_cell,
             axis,
             at_local,
             ya,
             yb,
-            pad,
+            at_tol,
             acc,
             take_steps,
         )?;
@@ -972,15 +1071,24 @@ fn compute_poly_axis_ends(
     } else {
         (lo_int as f64, hi_int as f64)
     };
-    budget.take_steps(2)?;
     let Some((dist_lo, dist_hi)) = (if along_x {
-        features
-            .h_bvh
-            .chord_clearances_at_x(at_local, lo_local, hi_local, &mesh.space, centered)
+        features.h_bvh.chord_clearances_at_x_budgeted(
+            at_local,
+            lo_local,
+            hi_local,
+            &mesh.space,
+            centered,
+            &mut |n| budget.take_steps(n),
+        )?
     } else {
-        features
-            .v_bvh
-            .chord_clearances_at_y(at_local, lo_local, hi_local, &mesh.space, centered)
+        features.v_bvh.chord_clearances_at_y_budgeted(
+            at_local,
+            lo_local,
+            hi_local,
+            &mesh.space,
+            centered,
+            &mut |n| budget.take_steps(n),
+        )?
     }) else {
         return Ok(None);
     };
@@ -1129,8 +1237,9 @@ fn extract_natural_axis_runs(
     let mut full_clean: HashMap<(LineKey, i128, i128), CleanChordMeta> = HashMap::new();
     for (&at, faces_on_line) in line_faces {
         budget.take_steps(faces_on_line.len().max(1))?;
-        let chords = interior_chords_at(at, axis, &mesh.space, features);
-        budget.take_steps(chords.len())?;
+        let chords = interior_chords_at_budgeted(at, axis, &mesh.space, features, &mut |n| {
+            budget.take_steps(n)
+        })?;
         for (lo_int, hi_int) in chords {
             let lo_key = line_key_from_local_int(lo_int, !along_x, &mesh.space);
             let hi_key = line_key_from_local_int(hi_int, !along_x, &mesh.space);
@@ -1356,8 +1465,9 @@ fn complete_critical_axis_chords(
     let is_poly = poly_min_width_nm.is_some();
     for &at in crit_keys {
         budget.take_steps(1)?;
-        let chords = interior_chords_at(at, axis, &mesh.space, features);
-        budget.take_steps(chords.len())?;
+        let chords = interior_chords_at_budgeted(at, axis, &mesh.space, features, &mut |n| {
+            budget.take_steps(n)
+        })?;
         for (lo_int, hi_int) in chords {
             if covered.contains(&(at, lo_int, hi_int)) {
                 continue;

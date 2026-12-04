@@ -92,10 +92,24 @@ impl SpecialTree {
             return idx;
         }
         let mut bbox = items[0].0;
+        let (mut min_cx, mut max_cx) = (bbox[0] + bbox[2], bbox[0] + bbox[2]);
+        let (mut min_cy, mut max_cy) = (bbox[1] + bbox[3], bbox[1] + bbox[3]);
         for &(r, _) in &items[1..] {
             bbox = box_union_f64(&bbox, &r);
+            let cx = r[0] + r[2];
+            let cy = r[1] + r[3];
+            min_cx = min_cx.min(cx);
+            max_cx = max_cx.max(cx);
+            min_cy = min_cy.min(cy);
+            max_cy = max_cy.max(cy);
         }
-        let split_x = depth.is_multiple_of(2);
+        let sx = max_cx - min_cx;
+        let sy = max_cy - min_cy;
+        let split_x = if sx != sy {
+            sx > sy
+        } else {
+            depth.is_multiple_of(2)
+        };
         let mid = items.len() / 2;
         items.select_nth_unstable_by(mid, |a, b| {
             let ka = if split_x {

@@ -1054,12 +1054,12 @@ fn isolate_pin_faces_quadtree(
     features: &PieceFeatures,
     aspect: f64,
     allocated: &mut usize,
+    work_left: &mut usize,
 ) -> Result<Vec<QtKey>, MeshError> {
     if features.pins.is_empty() || features.raw_faces.is_empty() {
         return Ok(leaves);
     }
-    let mut work_left = MOST_QUADTREE_NODES;
-    let pairs = collect_pin_face_pairs(features, &mut work_left)?;
+    let pairs = collect_pin_face_pairs(features, work_left)?;
     if pairs.is_empty() {
         return Ok(leaves);
     }
@@ -1085,7 +1085,7 @@ fn isolate_pin_faces_quadtree(
             &frame.space,
             &active_face_bvh,
             &mut hit,
-            &mut work_left,
+            work_left,
             features,
         )?;
         for &local_i in &hit {
@@ -1105,7 +1105,7 @@ fn isolate_pin_faces_quadtree(
         for &(pin, fi) in &active_pairs {
             let face = features.raw_faces[fi];
             let touching = &face_leaves[&fi];
-            charge_isolation_work(&mut work_left, touching.len().max(1), features)?;
+            charge_isolation_work(work_left, touching.len().max(1), features)?;
             if touching.is_empty()
                 || !touching.iter().all(|&k| {
                     leaf_closed_contains_pin(frame.leaf_box(k.0, k.1, k.2), pin, &frame.space)
@@ -1125,6 +1125,7 @@ fn isolate_pin_faces_quadtree(
                     frame.h_fine,
                     aspect,
                     true,
+                    work_left,
                 )? {
                     has_unshorted = true;
                     break;
@@ -1155,7 +1156,7 @@ fn isolate_pin_faces_quadtree(
             &mut leaf_faces,
             features,
             allocated,
-            &mut work_left,
+            work_left,
         )?;
         active_pairs = next_pairs;
     }
@@ -1584,12 +1585,12 @@ fn isolate_no_size_pin_faces(
     h_fine: f64,
     aspect: f64,
     allocated: &mut usize,
+    work_left: &mut usize,
 ) -> Result<Vec<LeafBox>, MeshError> {
     if features.pins.is_empty() || features.raw_faces.is_empty() {
         return Ok(boxes);
     }
-    let mut work_left = MOST_QUADTREE_NODES;
-    let pairs = collect_pin_face_pairs(features, &mut work_left)?;
+    let pairs = collect_pin_face_pairs(features, work_left)?;
     if pairs.is_empty() {
         return Ok(boxes);
     }
@@ -1607,14 +1608,7 @@ fn isolate_no_size_pin_faces(
     let mut box_faces: HashMap<usize, Vec<usize>> = HashMap::new();
     let mut hit: Vec<usize> = Vec::new();
     for (idx, &b) in boxes.iter().enumerate() {
-        collect_box_overlapping_faces(
-            b,
-            space,
-            &active_face_bvh,
-            &mut hit,
-            &mut work_left,
-            features,
-        )?;
+        collect_box_overlapping_faces(b, space, &active_face_bvh, &mut hit, work_left, features)?;
         for &local_i in &hit {
             let fi = active_faces[local_i];
             if leaf_overlaps_face_and_u(b, features.raw_faces[fi], space, features) {
@@ -1632,7 +1626,7 @@ fn isolate_no_size_pin_faces(
         for &(pin, fi) in &active_pairs {
             let face = features.raw_faces[fi];
             let touching = &face_boxes[&fi];
-            charge_isolation_work(&mut work_left, touching.len().max(1), features)?;
+            charge_isolation_work(work_left, touching.len().max(1), features)?;
             if touching.is_empty()
                 || !touching
                     .iter()
@@ -1651,6 +1645,7 @@ fn isolate_no_size_pin_faces(
                     h_fine,
                     aspect,
                     false,
+                    work_left,
                 )? {
                     has_unshorted = true;
                     break;
@@ -1681,7 +1676,7 @@ fn isolate_no_size_pin_faces(
             &mut box_faces,
             features,
             allocated,
-            &mut work_left,
+            work_left,
         )?;
         active_pairs = next_pairs;
     }
@@ -1691,6 +1686,7 @@ fn build_no_size_refinement(
     features: &PieceFeatures,
     h_fine: f64,
     aspect: f64,
+    isolation_work_left: &mut usize,
 ) -> Result<BuiltQuadtree, MeshError> {
     let w = i128::from(features.bound.x1) - i128::from(features.bound.x0);
     let h = i128::from(features.bound.y1) - i128::from(features.bound.y0);
@@ -1706,8 +1702,15 @@ fn build_no_size_refinement(
     let boxes = initial_no_size_subrects(&space, features, MOST_QUADTREE_NODES)?;
     let mut allocated = boxes.len();
     let boxes = bisect_no_size_multi_pins(boxes, &mut space, features, &mut allocated)?;
-    let boxes =
-        isolate_no_size_pin_faces(boxes, &mut space, features, h_fine, aspect, &mut allocated)?;
+    let boxes = isolate_no_size_pin_faces(
+        boxes,
+        &mut space,
+        features,
+        h_fine,
+        aspect,
+        &mut allocated,
+        isolation_work_left,
+    )?;
     let (odd_pin_x_flanks, odd_pin_y_flanks) = collect_odd_pin_flanks(&boxes, &space, features);
     Ok(BuiltQuadtree {
         space,
@@ -1733,13 +1736,37 @@ pub(crate) fn build_quadtree(
     coarse_log2: u8,
     anchor: Option<RootAnchorOverride>,
 ) -> Result<BuiltQuadtree, MeshError> {
+    let mut work_left = MOST_QUADTREE_NODES;
+    build_quadtree_with_isolation_work(
+        union,
+        features,
+        h_fine,
+        aspect,
+        most,
+        coarse_log2,
+        anchor,
+        &mut work_left,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_quadtree_with_isolation_work(
+    union: &PieceUnion,
+    features: &PieceFeatures,
+    h_fine: f64,
+    aspect: f64,
+    most: usize,
+    coarse_log2: u8,
+    anchor: Option<RootAnchorOverride>,
+    isolation_work_left: &mut usize,
+) -> Result<BuiltQuadtree, MeshError> {
     let w = i128::from(union.bound.x1) - i128::from(union.bound.x0);
     let h = i128::from(union.bound.y1) - i128::from(union.bound.y0);
     let max_span = w.max(h);
     validate_size_and_aspect(max_span, h_fine, aspect).map_err(MeshError::Raised)?;
 
     if h_fine < 0.0 || h_fine.is_infinite() {
-        return build_no_size_refinement(features, h_fine, aspect);
+        return build_no_size_refinement(features, h_fine, aspect, isolation_work_left);
     }
 
     let lb = strip_cell_lower_bound(union, h_fine, coarse_log2);
@@ -1760,7 +1787,14 @@ pub(crate) fn build_quadtree(
     let leaves = top_down_leaves(&frame, features, &mut allocated)?;
     let leaves = refine_pin_exit_leaves(&mut frame, leaves, features, &mut allocated)?;
     let leaves = bisect_multi_pin_leaves(&mut frame, leaves, features, &mut allocated)?;
-    let leaves = isolate_pin_faces_quadtree(&mut frame, leaves, features, aspect, &mut allocated)?;
+    let leaves = isolate_pin_faces_quadtree(
+        &mut frame,
+        leaves,
+        features,
+        aspect,
+        &mut allocated,
+        isolation_work_left,
+    )?;
     let leaves = balance_2_to_1(&frame, leaves, features, &mut allocated)?;
 
     let leaf_boxes: Vec<LeafBox> = leaves

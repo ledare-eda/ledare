@@ -11,7 +11,8 @@ use geometry::Rect;
 
 use super::coords::{CoordSpace, ExactCoord};
 use super::union_sweep::BoundarySegment;
-use crate::exact::S384;
+use crate::Raised;
+use crate::exact::{S384, sort_budgeted_by};
 
 /// Piece-local integer rectangle `[x0, y0, x1, y1]` relative to `origin`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -147,11 +148,25 @@ impl StripBvh {
         }
         let mut bbox = items[0].0;
         let mut min_width = items[0].1;
+        let (mut min_cx, mut max_cx) = (bbox.x0 + bbox.x1, bbox.x0 + bbox.x1);
+        let (mut min_cy, mut max_cy) = (bbox.y0 + bbox.y1, bbox.y0 + bbox.y1);
         for &(r, w, _) in &items[1..] {
             bbox = bbox.union(r);
             min_width = min_width.min(w);
+            let cx = r.x0 + r.x1;
+            let cy = r.y0 + r.y1;
+            min_cx = min_cx.min(cx);
+            max_cx = max_cx.max(cx);
+            min_cy = min_cy.min(cy);
+            max_cy = max_cy.max(cy);
         }
-        let split_x = depth.is_multiple_of(2);
+        let sx = max_cx - min_cx;
+        let sy = max_cy - min_cy;
+        let split_x = if sx != sy {
+            sx > sy
+        } else {
+            depth.is_multiple_of(2)
+        };
         let mid = items.len() / 2;
         items.select_nth_unstable_by(mid, |a, b| {
             let ka = if split_x {
@@ -291,7 +306,8 @@ impl StripBvh {
         false
     }
 
-    pub(crate) fn collect_overlapping_scaled(
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn collect_overlapping_scaled_budgeted(
         &self,
         qx0: i128,
         qy0: i128,
@@ -299,13 +315,18 @@ impl StripBvh {
         qy1: i128,
         sh: u32,
         out: &mut Vec<usize>,
-    ) {
+        work_left: &mut usize,
+    ) -> bool {
         if self.nodes.is_empty() {
-            return;
+            return true;
         }
         let mut stack = Vec::with_capacity(64);
         stack.push(0usize);
         while let Some(idx) = stack.pop() {
+            if *work_left == 0 {
+                return false;
+            }
+            *work_left -= 1;
             let node = &self.nodes[idx];
             if !node.bbox.overlaps_scaled(qx0, qy0, qx1, qy1, sh) {
                 continue;
@@ -317,20 +338,26 @@ impl StripBvh {
                 stack.push(node.left);
             }
         }
+        true
     }
 
-    pub(crate) fn collect_overlapping_centered_f64(
+    pub(crate) fn collect_overlapping_centered_f64_budgeted(
         &self,
         q: &[f64; 4],
         space: &CoordSpace,
         out: &mut Vec<usize>,
-    ) {
+        work_left: &mut usize,
+    ) -> bool {
         if self.nodes.is_empty() {
-            return;
+            return true;
         }
         let mut stack = Vec::with_capacity(64);
         stack.push(0usize);
         while let Some(idx) = stack.pop() {
+            if *work_left == 0 {
+                return false;
+            }
+            *work_left -= 1;
             let node = &self.nodes[idx];
             if !node.bbox.overlaps_centered_f64(q, space) {
                 continue;
@@ -342,6 +369,30 @@ impl StripBvh {
                 stack.push(node.left);
             }
         }
+        true
+    }
+
+    pub(crate) fn collect_overlapping_scaled(
+        &self,
+        qx0: i128,
+        qy0: i128,
+        qx1: i128,
+        qy1: i128,
+        sh: u32,
+        out: &mut Vec<usize>,
+    ) {
+        let mut unlimited = usize::MAX;
+        self.collect_overlapping_scaled_budgeted(qx0, qy0, qx1, qy1, sh, out, &mut unlimited);
+    }
+
+    pub(crate) fn collect_overlapping_centered_f64(
+        &self,
+        q: &[f64; 4],
+        space: &CoordSpace,
+        out: &mut Vec<usize>,
+    ) {
+        let mut unlimited = usize::MAX;
+        self.collect_overlapping_centered_f64_budgeted(q, space, out, &mut unlimited);
     }
 
     /// True iff a positive-length stretch of `{x = x_s} × (y0_s, y1_s)` lies
@@ -488,77 +539,121 @@ impl StripBvh {
     }
 
     /// Merged maximal contiguous open-interior vertical chords `[y_lo, y_hi]`
-    /// (in piece-local integer nm) along `x = at` (called on `H_strips` BVH).
-    pub(crate) fn interior_chords_at_x_exact(&self, at: ExactCoord) -> Vec<(i128, i128)> {
+    /// (in piece-local integer nm) along `x = at` overlapping `(y_lo, y_hi)`
+    /// (called on `H_strips` BVH), charging BVH visits, sorting, and merging.
+    pub(crate) fn interior_chords_in_range_x_exact_budgeted(
+        &self,
+        at: ExactCoord,
+        y_lo: i128,
+        y_hi: i128,
+        take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
+    ) -> Result<Vec<(i128, i128)>, Raised> {
         let mut spans: Vec<(i128, i128)> = Vec::new();
-        if self.nodes.is_empty() {
-            return spans;
+        if self.nodes.is_empty() || y_hi <= y_lo {
+            return Ok(spans);
         }
         let at_num = S384::from_i128(at.num);
         let at_den = S384::from_i128(at.den);
         let mut stack = Vec::with_capacity(64);
         stack.push(0usize);
         while let Some(idx) = stack.pop() {
+            take_steps(1)?;
             let node = &self.nodes[idx];
             let b = node.bbox;
-            if !(S384::from_i128(b.x0).mul(at_den) < at_num
+            if !(b.y0 < y_hi
+                && y_lo < b.y1
+                && S384::from_i128(b.x0).mul(at_den) < at_num
                 && at_num < S384::from_i128(b.x1).mul(at_den))
             {
                 continue;
             }
             if node.item != usize::MAX {
-                spans.push((b.y0, b.y1));
+                spans.push((b.y0.max(y_lo), b.y1.min(y_hi)));
             } else {
                 stack.push(node.right);
                 stack.push(node.left);
             }
         }
-        merge_intervals_i128(spans)
+        merge_intervals_i128_budgeted(spans, take_steps)
     }
 
     /// Merged maximal contiguous open-interior horizontal chords `[x_lo, x_hi]`
-    /// (in piece-local integer nm) along `y = at` (called on `V_strips` BVH).
-    pub(crate) fn interior_chords_at_y_exact(&self, at: ExactCoord) -> Vec<(i128, i128)> {
+    /// (in piece-local integer nm) along `y = at` overlapping `(x_lo, x_hi)`
+    /// (called on `V_strips` BVH), charging BVH visits, sorting, and merging.
+    pub(crate) fn interior_chords_in_range_y_exact_budgeted(
+        &self,
+        at: ExactCoord,
+        x_lo: i128,
+        x_hi: i128,
+        take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
+    ) -> Result<Vec<(i128, i128)>, Raised> {
         let mut spans: Vec<(i128, i128)> = Vec::new();
-        if self.nodes.is_empty() {
-            return spans;
+        if self.nodes.is_empty() || x_hi <= x_lo {
+            return Ok(spans);
         }
         let at_num = S384::from_i128(at.num);
         let at_den = S384::from_i128(at.den);
         let mut stack = Vec::with_capacity(64);
         stack.push(0usize);
         while let Some(idx) = stack.pop() {
+            take_steps(1)?;
             let node = &self.nodes[idx];
             let b = node.bbox;
-            if !(S384::from_i128(b.y0).mul(at_den) < at_num
+            if !(b.x0 < x_hi
+                && x_lo < b.x1
+                && S384::from_i128(b.y0).mul(at_den) < at_num
                 && at_num < S384::from_i128(b.y1).mul(at_den))
             {
                 continue;
             }
             if node.item != usize::MAX {
-                spans.push((b.x0, b.x1));
+                spans.push((b.x0.max(x_lo), b.x1.min(x_hi)));
             } else {
                 stack.push(node.right);
                 stack.push(node.left);
             }
         }
-        merge_intervals_i128(spans)
+        merge_intervals_i128_budgeted(spans, take_steps)
+    }
+
+    /// Merged maximal contiguous open-interior vertical chords `[y_lo, y_hi]`
+    /// (in piece-local integer nm) along `x = at` (called on `H_strips` BVH),
+    /// charging BVH visits, sorting, and merging.
+    pub(crate) fn interior_chords_at_x_exact_budgeted(
+        &self,
+        at: ExactCoord,
+        take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
+    ) -> Result<Vec<(i128, i128)>, Raised> {
+        self.interior_chords_in_range_x_exact_budgeted(at, i128::MIN, i128::MAX, take_steps)
+    }
+
+    /// Merged maximal contiguous open-interior horizontal chords `[x_lo, x_hi]`
+    /// (in piece-local integer nm) along `y = at` (called on `V_strips` BVH),
+    /// charging BVH visits, sorting, and merging.
+    pub(crate) fn interior_chords_at_y_exact_budgeted(
+        &self,
+        at: ExactCoord,
+        take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
+    ) -> Result<Vec<(i128, i128)>, Raised> {
+        self.interior_chords_in_range_y_exact_budgeted(at, i128::MIN, i128::MAX, take_steps)
     }
 
     /// Merged maximal contiguous open-interior vertical chords along centered
-    /// `f64` coordinate `x_c` (called on `H_strips` BVH).
-    pub(crate) fn interior_chords_at_x_f64(
+    /// `f64` coordinate `x_c` (called on `H_strips` BVH), charging steps.
+    pub(crate) fn interior_chords_at_x_f64_budgeted(
         &self,
         x_c: f64,
         space: &CoordSpace,
-    ) -> Vec<(i128, i128)> {
+        take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
+    ) -> Result<Vec<(i128, i128)>, Raised> {
         let mut spans = Vec::new();
         if self.nodes.is_empty() {
-            return spans;
+            return Ok(spans);
         }
         let mut stack = Vec::with_capacity(64);
         stack.push(0usize);
         while let Some(idx) = stack.pop() {
+            take_steps(1)?;
             let node = &self.nodes[idx];
             let b = node.bbox.to_centered_f64(space);
             if !(b[0] < x_c && x_c < b[2]) {
@@ -571,23 +666,25 @@ impl StripBvh {
                 stack.push(node.left);
             }
         }
-        merge_intervals_i128(spans)
+        merge_intervals_i128_budgeted(spans, take_steps)
     }
 
     /// Merged maximal contiguous open-interior horizontal chords along centered
-    /// `f64` coordinate `y_c` (called on `V_strips` BVH).
-    pub(crate) fn interior_chords_at_y_f64(
+    /// `f64` coordinate `y_c` (called on `V_strips` BVH), charging steps.
+    pub(crate) fn interior_chords_at_y_f64_budgeted(
         &self,
         y_c: f64,
         space: &CoordSpace,
-    ) -> Vec<(i128, i128)> {
+        take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
+    ) -> Result<Vec<(i128, i128)>, Raised> {
         let mut spans = Vec::new();
         if self.nodes.is_empty() {
-            return spans;
+            return Ok(spans);
         }
         let mut stack = Vec::with_capacity(64);
         stack.push(0usize);
         while let Some(idx) = stack.pop() {
+            take_steps(1)?;
             let node = &self.nodes[idx];
             let b = node.bbox.to_centered_f64(space);
             if !(b[1] < y_c && y_c < b[3]) {
@@ -600,29 +697,30 @@ impl StripBvh {
                 stack.push(node.left);
             }
         }
-        merge_intervals_i128(spans)
+        merge_intervals_i128_budgeted(spans, take_steps)
     }
 
     /// Chord-wide minimum left and right clearances `(dist_left, dist_right)`
     /// in nm from vertical chord `{x_local} × (y_lo, y_hi)` to `∂U` across
-    /// `H_strips` (piece-local `f64` relative to `origin` when `centered == false`,
-    /// or centered when `centered == true`).
-    pub(crate) fn chord_clearances_at_x(
+    /// `H_strips`, charging every visited BVH node to `take_steps`.
+    pub(crate) fn chord_clearances_at_x_budgeted(
         &self,
         x_local: f64,
         y_lo: f64,
         y_hi: f64,
         space: &CoordSpace,
         centered: bool,
-    ) -> Option<(f64, f64)> {
+        take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
+    ) -> Result<Option<(f64, f64)>, Raised> {
         if self.nodes.is_empty() {
-            return None;
+            return Ok(None);
         }
         let mut dist_left = f64::INFINITY;
         let mut dist_right = f64::INFINITY;
         let mut stack = Vec::with_capacity(64);
         stack.push(0usize);
         while let Some(idx) = stack.pop() {
+            take_steps(1)?;
             let node = &self.nodes[idx];
             let [bx0, by0, bx1, by1] = if centered {
                 node.bbox.to_centered_f64(space)
@@ -645,28 +743,30 @@ impl StripBvh {
                 stack.push(node.left);
             }
         }
-        (dist_left.is_finite() && dist_right.is_finite()).then_some((dist_left, dist_right))
+        Ok((dist_left.is_finite() && dist_right.is_finite()).then_some((dist_left, dist_right)))
     }
 
     /// Chord-wide minimum lower and upper clearances `(dist_low, dist_high)`
     /// in nm from horizontal chord `(x_lo, x_hi) × {y_local}` to `∂U` across
-    /// `V_strips`.
-    pub(crate) fn chord_clearances_at_y(
+    /// `V_strips`, charging every visited BVH node to `take_steps`.
+    pub(crate) fn chord_clearances_at_y_budgeted(
         &self,
         y_local: f64,
         x_lo: f64,
         x_hi: f64,
         space: &CoordSpace,
         centered: bool,
-    ) -> Option<(f64, f64)> {
+        take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
+    ) -> Result<Option<(f64, f64)>, Raised> {
         if self.nodes.is_empty() {
-            return None;
+            return Ok(None);
         }
         let mut dist_low = f64::INFINITY;
         let mut dist_high = f64::INFINITY;
         let mut stack = Vec::with_capacity(64);
         stack.push(0usize);
         while let Some(idx) = stack.pop() {
+            take_steps(1)?;
             let node = &self.nodes[idx];
             let [bx0, by0, bx1, by1] = if centered {
                 node.bbox.to_centered_f64(space)
@@ -689,15 +789,19 @@ impl StripBvh {
                 stack.push(node.left);
             }
         }
-        (dist_low.is_finite() && dist_high.is_finite()).then_some((dist_low, dist_high))
+        Ok((dist_low.is_finite() && dist_high.is_finite()).then_some((dist_low, dist_high)))
     }
 }
 
-fn merge_intervals_i128(mut spans: Vec<(i128, i128)>) -> Vec<(i128, i128)> {
+fn merge_intervals_i128_budgeted(
+    mut spans: Vec<(i128, i128)>,
+    take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
+) -> Result<Vec<(i128, i128)>, Raised> {
     if spans.is_empty() {
-        return spans;
+        return Ok(spans);
     }
-    spans.sort_unstable();
+    sort_budgeted_by(&mut spans, Ord::cmp, || take_steps(1))?;
+    take_steps(spans.len())?;
     let mut write = 0usize;
     for i in 0..spans.len() {
         let (lo, hi) = spans[i];
@@ -709,7 +813,7 @@ fn merge_intervals_i128(mut spans: Vec<(i128, i128)>) -> Vec<(i128, i128)> {
         }
     }
     spans.truncate(write);
-    spans
+    Ok(spans)
 }
 
 /// Static 2D BVH over `∂U` vertical or horizontal boundary segments (in
@@ -787,10 +891,24 @@ impl BoundaryBvh {
             return idx;
         }
         let mut bbox = items[0].0;
+        let (mut min_cx, mut max_cx) = (bbox.x0 + bbox.x1, bbox.x0 + bbox.x1);
+        let (mut min_cy, mut max_cy) = (bbox.y0 + bbox.y1, bbox.y0 + bbox.y1);
         for &(r, _) in &items[1..] {
             bbox = bbox.union(r);
+            let cx = r.x0 + r.x1;
+            let cy = r.y0 + r.y1;
+            min_cx = min_cx.min(cx);
+            max_cx = max_cx.max(cx);
+            min_cy = min_cy.min(cy);
+            max_cy = max_cy.max(cy);
         }
-        let split_x = depth.is_multiple_of(2);
+        let sx = max_cx - min_cx;
+        let sy = max_cy - min_cy;
+        let split_x = if sx != sy {
+            sx > sy
+        } else {
+            depth.is_multiple_of(2)
+        };
         let mid = items.len() / 2;
         items.select_nth_unstable_by(mid, |a, b| {
             let ka = if split_x {
@@ -822,8 +940,10 @@ impl BoundaryBvh {
     }
 
     /// Collects scaled `x` coordinates of vertical `∂U` segments strictly
-    /// crossing `interior(Q)`.
-    pub(crate) fn collect_vertical_in_scaled(
+    /// Collects scaled `x` coordinates of vertical `∂U` segments strictly
+    /// crossing `interior(Q)`, charging visited nodes to `work_left`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn collect_vertical_in_scaled_budgeted(
         &self,
         qx0: i128,
         qy0: i128,
@@ -831,13 +951,18 @@ impl BoundaryBvh {
         qy1: i128,
         sh: u32,
         out: &mut Vec<i128>,
-    ) {
+        work_left: &mut usize,
+    ) -> bool {
         if self.nodes.is_empty() {
-            return;
+            return true;
         }
         let mut stack = Vec::with_capacity(64);
         stack.push(0usize);
         while let Some(idx) = stack.pop() {
+            if *work_left == 0 {
+                return false;
+            }
+            *work_left -= 1;
             let node = &self.nodes[idx];
             let b = node.bbox;
             if !((b.x1 << sh) > qx0
@@ -857,11 +982,13 @@ impl BoundaryBvh {
                 stack.push(node.left);
             }
         }
+        true
     }
 
     /// Collects scaled `y` coordinates of horizontal `∂U` segments strictly
-    /// crossing `interior(Q)`.
-    pub(crate) fn collect_horizontal_in_scaled(
+    /// crossing `interior(Q)`, charging visited nodes to `work_left`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn collect_horizontal_in_scaled_budgeted(
         &self,
         qx0: i128,
         qy0: i128,
@@ -869,13 +996,18 @@ impl BoundaryBvh {
         qy1: i128,
         sh: u32,
         out: &mut Vec<i128>,
-    ) {
+        work_left: &mut usize,
+    ) -> bool {
         if self.nodes.is_empty() {
-            return;
+            return true;
         }
         let mut stack = Vec::with_capacity(64);
         stack.push(0usize);
         while let Some(idx) = stack.pop() {
+            if *work_left == 0 {
+                return false;
+            }
+            *work_left -= 1;
             let node = &self.nodes[idx];
             let b = node.bbox;
             if !((b.y1 << sh) > qy0
@@ -895,20 +1027,26 @@ impl BoundaryBvh {
                 stack.push(node.left);
             }
         }
+        true
     }
 
-    pub(crate) fn collect_vertical_in_f64(
+    pub(crate) fn collect_vertical_in_f64_budgeted(
         &self,
         q: &[f64; 4],
         space: &CoordSpace,
         out: &mut Vec<f64>,
-    ) {
+        work_left: &mut usize,
+    ) -> bool {
         if self.nodes.is_empty() {
-            return;
+            return true;
         }
         let mut stack = Vec::with_capacity(64);
         stack.push(0usize);
         while let Some(idx) = stack.pop() {
+            if *work_left == 0 {
+                return false;
+            }
+            *work_left -= 1;
             let node = &self.nodes[idx];
             let b = node.bbox.to_centered_f64(space);
             if !(b[2] > q[0] && b[0] < q[2] && b[1] < q[3] && q[1] < b[3]) {
@@ -923,20 +1061,26 @@ impl BoundaryBvh {
                 stack.push(node.left);
             }
         }
+        true
     }
 
-    pub(crate) fn collect_horizontal_in_f64(
+    pub(crate) fn collect_horizontal_in_f64_budgeted(
         &self,
         q: &[f64; 4],
         space: &CoordSpace,
         out: &mut Vec<f64>,
-    ) {
+        work_left: &mut usize,
+    ) -> bool {
         if self.nodes.is_empty() {
-            return;
+            return true;
         }
         let mut stack = Vec::with_capacity(64);
         stack.push(0usize);
         while let Some(idx) = stack.pop() {
+            if *work_left == 0 {
+                return false;
+            }
+            *work_left -= 1;
             let node = &self.nodes[idx];
             let b = node.bbox.to_centered_f64(space);
             if !(b[3] > q[1] && b[1] < q[3] && b[0] < q[2] && q[0] < b[2]) {
@@ -951,6 +1095,53 @@ impl BoundaryBvh {
                 stack.push(node.left);
             }
         }
+        true
+    }
+
+    pub(crate) fn collect_vertical_in_scaled(
+        &self,
+        qx0: i128,
+        qy0: i128,
+        qx1: i128,
+        qy1: i128,
+        sh: u32,
+        out: &mut Vec<i128>,
+    ) {
+        let mut unlimited = usize::MAX;
+        self.collect_vertical_in_scaled_budgeted(qx0, qy0, qx1, qy1, sh, out, &mut unlimited);
+    }
+
+    pub(crate) fn collect_horizontal_in_scaled(
+        &self,
+        qx0: i128,
+        qy0: i128,
+        qx1: i128,
+        qy1: i128,
+        sh: u32,
+        out: &mut Vec<i128>,
+    ) {
+        let mut unlimited = usize::MAX;
+        self.collect_horizontal_in_scaled_budgeted(qx0, qy0, qx1, qy1, sh, out, &mut unlimited);
+    }
+
+    pub(crate) fn collect_vertical_in_f64(
+        &self,
+        q: &[f64; 4],
+        space: &CoordSpace,
+        out: &mut Vec<f64>,
+    ) {
+        let mut unlimited = usize::MAX;
+        self.collect_vertical_in_f64_budgeted(q, space, out, &mut unlimited);
+    }
+
+    pub(crate) fn collect_horizontal_in_f64(
+        &self,
+        q: &[f64; 4],
+        space: &CoordSpace,
+        out: &mut Vec<f64>,
+    ) {
+        let mut unlimited = usize::MAX;
+        self.collect_horizontal_in_f64_budgeted(q, space, out, &mut unlimited);
     }
 }
 
@@ -1012,7 +1203,13 @@ impl Point2dBvh {
             x1 = x1.max(x);
             y1 = y1.max(y);
         }
-        let split_x = depth.is_multiple_of(2);
+        let sx = x1 - x0;
+        let sy = y1 - y0;
+        let split_x = if sx != sy {
+            sx > sy
+        } else {
+            depth.is_multiple_of(2)
+        };
         let mid = items.len() / 2;
         items.select_nth_unstable_by(mid, |a, b| {
             if split_x {
@@ -1174,15 +1371,16 @@ impl Point2dBvh {
         true
     }
 
-    pub(crate) fn collect_in_closed_f64(
+    pub(crate) fn collect_in_closed_f64_budgeted(
         &self,
         q: &[f64; 4],
         doubled: bool,
         space: &CoordSpace,
         out: &mut Vec<usize>,
-    ) {
+        work_left: &mut usize,
+    ) -> bool {
         if self.nodes.is_empty() {
-            return;
+            return true;
         }
         let to_f64 = |v: i128, along_x: bool| -> f64 {
             let span = if along_x { space.width } else { space.height };
@@ -1195,6 +1393,10 @@ impl Point2dBvh {
         let mut stack = Vec::with_capacity(64);
         stack.push(0usize);
         while let Some(idx) = stack.pop() {
+            if *work_left == 0 {
+                return false;
+            }
+            *work_left -= 1;
             let n = &self.nodes[idx];
             let (nx0, nx1) = (to_f64(n.x0, true), to_f64(n.x1, true));
             let (ny0, ny1) = (to_f64(n.y0, false), to_f64(n.y1, false));
@@ -1208,6 +1410,18 @@ impl Point2dBvh {
                 stack.push(n.left);
             }
         }
+        true
+    }
+
+    pub(crate) fn collect_in_closed_f64(
+        &self,
+        q: &[f64; 4],
+        doubled: bool,
+        space: &CoordSpace,
+        out: &mut Vec<usize>,
+    ) {
+        let mut unlimited = usize::MAX;
+        self.collect_in_closed_f64_budgeted(q, doubled, space, out, &mut unlimited);
     }
 }
 
@@ -1267,12 +1481,26 @@ impl LocalRectBvh {
         let mut bbox = items[0].0;
         let mut min_lvl = items[0].1;
         let mut max_lvl = items[0].1;
+        let (mut min_cx, mut max_cx) = (bbox.x0 + bbox.x1, bbox.x0 + bbox.x1);
+        let (mut min_cy, mut max_cy) = (bbox.y0 + bbox.y1, bbox.y0 + bbox.y1);
         for &(r, lvl, _) in &items[1..] {
             bbox = bbox.union(r);
             min_lvl = min_lvl.min(lvl);
             max_lvl = max_lvl.max(lvl);
+            let cx = r.x0 + r.x1;
+            let cy = r.y0 + r.y1;
+            min_cx = min_cx.min(cx);
+            max_cx = max_cx.max(cx);
+            min_cy = min_cy.min(cy);
+            max_cy = max_cy.max(cy);
         }
-        let split_x = depth.is_multiple_of(2);
+        let sx = max_cx - min_cx;
+        let sy = max_cy - min_cy;
+        let split_x = if sx != sy {
+            sx > sy
+        } else {
+            depth.is_multiple_of(2)
+        };
         let mid = items.len() / 2;
         items.select_nth_unstable_by(mid, |a, b| {
             let ka = if split_x {

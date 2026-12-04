@@ -430,15 +430,20 @@ fn sample_open_port(
     let lo_int = i128::from(world_lo) - i128::from(orig_tr);
     let hi_int = i128::from(world_hi) - i128::from(orig_tr);
     let chords = if along_x {
-        features
-            .h_bvh
-            .interior_chords_at_x_exact(ExactCoord::from_int(at_int))
+        features.h_bvh.interior_chords_in_range_x_exact_budgeted(
+            ExactCoord::from_int(at_int),
+            lo_int,
+            hi_int,
+            &mut |n| budget.take_steps(n),
+        )?
     } else {
-        features
-            .v_bvh
-            .interior_chords_at_y_exact(ExactCoord::from_int(at_int))
+        features.v_bvh.interior_chords_in_range_y_exact_budgeted(
+            ExactCoord::from_int(at_int),
+            lo_int,
+            hi_int,
+            &mut |n| budget.take_steps(n),
+        )?
     };
-    budget.take_steps(chords.len().max(1))?;
     let centered = mesh.space.scale_shift.is_none();
     let at_local = if centered {
         mesh.space.local_int_to_centered_f64(at_int, along_x)
@@ -481,6 +486,7 @@ fn compute_poly_diagonal_ends(
     graph: &RootGraph,
     features: &PieceFeatures,
     diag: &DiagonalCut,
+    copies: usize,
     budget: &mut DiagonalBudget,
 ) -> Result<PolyEnds, Raised> {
     if budget.faces_left == 0 {
@@ -503,8 +509,9 @@ fn compute_poly_diagonal_ends(
         &mut low_acc,
         budget,
     )?;
-    if low_acc.len() > budget.faces_left {
-        return Err(budget.refuse_faces(low_acc.len()));
+    let low_cost = low_acc.len().saturating_mul(copies);
+    if low_cost > budget.faces_left {
+        return Err(budget.refuse_faces(low_cost));
     }
     let mut high_len = sample_open_port(
         mesh,
@@ -518,8 +525,12 @@ fn compute_poly_diagonal_ends(
         &mut high_acc,
         budget,
     )?;
-    if low_acc.len().saturating_add(high_acc.len()) > budget.faces_left {
-        return Err(budget.refuse_faces(low_acc.len().saturating_add(high_acc.len())));
+    let both_cost = low_acc
+        .len()
+        .saturating_add(high_acc.len())
+        .saturating_mul(copies);
+    if both_cost > budget.faces_left {
+        return Err(budget.refuse_faces(both_cost));
     }
     if diag.rising {
         low_len += sample_open_port(
@@ -534,8 +545,12 @@ fn compute_poly_diagonal_ends(
             &mut low_acc,
             budget,
         )?;
-        if low_acc.len().saturating_add(high_acc.len()) > budget.faces_left {
-            return Err(budget.refuse_faces(low_acc.len().saturating_add(high_acc.len())));
+        let cost = low_acc
+            .len()
+            .saturating_add(high_acc.len())
+            .saturating_mul(copies);
+        if cost > budget.faces_left {
+            return Err(budget.refuse_faces(cost));
         }
         high_len += sample_open_port(
             mesh,
@@ -562,8 +577,12 @@ fn compute_poly_diagonal_ends(
             &mut low_acc,
             budget,
         )?;
-        if low_acc.len().saturating_add(high_acc.len()) > budget.faces_left {
-            return Err(budget.refuse_faces(low_acc.len().saturating_add(high_acc.len())));
+        let cost = low_acc
+            .len()
+            .saturating_add(high_acc.len())
+            .saturating_mul(copies);
+        if cost > budget.faces_left {
+            return Err(budget.refuse_faces(cost));
         }
         high_len += sample_open_port(
             mesh,
@@ -578,7 +597,11 @@ fn compute_poly_diagonal_ends(
             budget,
         )?;
     }
-    budget.take_faces(low_acc.len().saturating_add(high_acc.len()))?;
+    let total_cost = low_acc
+        .len()
+        .saturating_add(high_acc.len())
+        .saturating_mul(copies);
+    budget.take_faces(total_cost)?;
     let low = normalize_weight_map(low_acc, low_len);
     let high = normalize_weight_map(high_acc, high_len);
     Ok((low, high))
@@ -754,6 +777,7 @@ impl RawMesh {
                 graph,
                 &self.features,
                 diag,
+                emit_variants.len(),
                 budget,
             )?
         } else {

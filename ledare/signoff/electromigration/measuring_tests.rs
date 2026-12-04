@@ -3355,7 +3355,7 @@ fn stepped_corner_groups_one_wire_and_cut_in_overlap_stays_whole() {
     }
 }
 
-/// Finding 1 regression: diagonal cuts are built against the network's final
+/// Diagonal cuts are built against the network's final
 /// electrical nodes, so pins inside the overlap, compact multi-via arrays, and
 /// wide cuts extending into exterior strips all carry the full 1 mA without
 /// undercounting, while genuinely unmeasurable crossings (opposite-side pins
@@ -3498,7 +3498,7 @@ fn diagonal_cut_handles_shorted_pins_arrays_and_wide_cuts_and_refuses_unmeasurab
     );
 }
 
-/// Finding 2 regression: the orthogonal-cutset pruning keeps a diagonal
+/// Orthogonal-cutset pruning keeps a diagonal
 /// whenever no source-free orthogonal cutset bounds its current density.
 #[test]
 fn orthogonal_cutset_pruning_keeps_worst_diagonal_section() {
@@ -3561,7 +3561,7 @@ fn orthogonal_cutset_pruning_keeps_worst_diagonal_section() {
     );
 }
 
-/// Finding 3 & 5 regression: a 32-step opposing staircase (1,024 visible
+/// A 32-step opposing staircase (1,024 visible
 /// diagonals) finishes quickly and collapses all overlapping over-limit
 /// diagonals into one wire; exact integer diagonal-rectangle intersection works
 /// past float rounding precision.
@@ -3661,7 +3661,7 @@ fn opposing_staircase_grouping_and_exact_crosses() {
     assert_eq!(m1.over.len(), 3, "{:?}", m1.over);
 }
 
-/// Round-2 Finding 1 regression: GF180MCU's bidirectional peak-selected figure
+/// GF180MCU's bidirectional peak-selected figure
 /// is non-subadditive, so multi-section and sign-reversing KCL pruning must
 /// inflate cutset widths by `1 + steady / reversing` rather than pruning at 1x.
 #[test]
@@ -3834,7 +3834,7 @@ fn bidirectional_non_subadditive_diagonal_is_not_pruned() {
     );
 }
 
-/// Round-2 Finding 4 regression: at coordinates >= 2^53 nm where `f64` rounds
+/// At coordinates >= 2^53 nm where `f64` rounds
 /// grid lines apart, certificate widths must use the reported `Span::Axis`
 /// widths rather than exact integer widths so a narrower diagonal is never
 /// pruned by an orthogonal span whose reported width rounded up.
@@ -3880,7 +3880,7 @@ fn high_coordinate_certificate_uses_reported_span_widths() {
     );
 }
 
-/// Round-3 Finding 1 regression: when a pin's exact integer rect stops strictly
+/// When a pin's exact integer rect stops strictly
 /// before a certificate boundary (`x1 = X - 1 < X`) at `X = 2^54` nm, its
 /// rounded mesh exit points land on `x = X` and short cells across the west
 /// certificate boundary. Obstacle checks use rounded mesh coordinates so the

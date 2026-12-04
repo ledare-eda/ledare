@@ -725,7 +725,7 @@ fn poly_beside_metal_shares_its_current() {
     );
 }
 
-/// Finding 4 regression: a diagonal-only poly run measures its DC voltage drop
+/// A diagonal-only poly run measures its DC voltage drop
 /// across fixed physical box-boundary ends rather than immediately adjacent
 /// staircase cells, so the reported drop converges on mesh refinement instead
 /// of halving with each halving, keeping the `narrow_poly` verdict consistent.
@@ -819,7 +819,7 @@ fn diagonal_poly_run_drop_and_verdict_stay_consistent_on_refinement() {
     }
 }
 
-/// Round-4 Finding 1 regression: `measure_poly_entering` must not apply
+/// `measure_poly_entering` must not apply
 /// current-density KCL diagonal pruning to `poly`, because a pruned diagonal
 /// still contributes boundary potential samples to its grouped run's voltage
 /// drop in `narrow_poly`.
@@ -914,7 +914,7 @@ fn poly_voltage_drop_keeps_all_visible_diagonals_without_density_pruning() {
     );
 }
 
-/// Round-5 Finding 1 regression: an unmeasurable metal diagonal on the same net
+/// An unmeasurable metal diagonal on the same net
 /// (e.g. an `m1` pin whose opposite-side exits share a mesh node across an `m1`
 /// diagonal) must not block `measure_poly_entering`, because both poly checks
 /// only read poly cross-sections while using metal solely for the resistor graph.
