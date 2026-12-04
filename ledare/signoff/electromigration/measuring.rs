@@ -44,8 +44,8 @@ use crate::mesh::{Axis, Span};
 use crate::solve::{self, Factored};
 use crate::worst::{self, Kept, Matrix, Named, Names};
 use crate::{
-    Amount, Cell, Exit, Index, LayerSections, Network, Raised, Rules, Section, Sets,
-    each_network_with_sections,
+    Amount, Cell, Exit, Index, LayerSections, Network, NetworkBudgets, Raised, Rules, Section,
+    Sets, each_network_with_budgets, map_index_error,
 };
 
 /// A current smaller than this, in amperes, 1 pA, is none (entering.py's
@@ -702,6 +702,31 @@ pub fn measure_states(
     size: f64,
     aspect: f64,
 ) -> Result<(Vec<NetCurrent>, Vec<String>), Refused> {
+    measure_states_with_budgets(
+        cell,
+        held,
+        rules,
+        tech,
+        temperature_c,
+        states,
+        size,
+        aspect,
+        NetworkBudgets::streaming(),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn measure_states_with_budgets(
+    cell: &Cell,
+    held: &[(String, String)],
+    rules: &Rules,
+    tech: &Tech,
+    temperature_c: f64,
+    states: &[State<'_>],
+    size: f64,
+    aspect: f64,
+    budgets: NetworkBudgets,
+) -> Result<(Vec<NetCurrent>, Vec<String>), Refused> {
     let has_switching = states.iter().any(|at| !at.is_dc());
     let mut layer_sections: HashMap<String, LayerSections> = HashMap::new();
     if has_switching {
@@ -720,35 +745,6 @@ pub fn measure_states(
             };
             layer_sections.insert(layer.clone(), LayerSections::CurrentDensity(factor));
         }
-    }
-    let mut built: Vec<Network> = Vec::new();
-    each_network_with_sections(
-        cell,
-        rules,
-        size,
-        aspect,
-        None,
-        LayerSections::CurrentDensity(1.0),
-        has_switching.then_some(&layer_sections),
-        |n| {
-            // Each of the network's shapes' holders, as network.py's
-            // `_network_of` looked them up of `held`, its cuts' first: an
-            // IndexError of a shape past its end.
-            let ks = (n.cuts.iter().flat_map(|c| c.shapes.iter()))
-                .chain(n.shapes.iter().flat_map(|(_, ks)| ks.iter()));
-            if !held.is_empty() && ks.copied().any(|k| k >= held.len()) {
-                return Err(Raised::Index("list index out of range".to_string()));
-            }
-            built.push(n);
-            Ok(())
-        },
-    )
-    .map_err(|stopped| match stopped {
-        crate::Stopped::Raised(raised) | crate::Stopped::Sink(raised) => raised,
-    })?;
-    let mut problems = Vec::new();
-    for at in states {
-        problems.extend(contactless(cell, *at, &built)?);
     }
     let mut reading = Reading {
         tech,
@@ -776,22 +772,56 @@ pub fn measure_states(
         dc: &dc,
         switching: &switching,
     };
+    let mut contacted: HashSet<i64> = HashSet::new();
     let mut nets = Vec::new();
-    for network in &built {
-        let Some((amperes, worst)) = measure_net(network, &mut reading, &ats, &mut problems)?
-        else {
-            continue;
-        };
-        let drawn = Drawn::of(network, cell, held);
-        let mut layers = layers(network, &worst, &drawn, states)?;
-        layers.sort_by_key(|l| order.get(&l.layer).copied().unwrap_or(order.len()));
-        nets.push(NetCurrent {
-            net: network.net.clone(),
-            amperes,
-            layers,
-            ..Default::default()
-        });
+    let mut net_problems = Vec::new();
+    each_network_with_budgets(
+        cell,
+        rules,
+        size,
+        aspect,
+        None,
+        LayerSections::CurrentDensity(1.0),
+        has_switching.then_some(&layer_sections),
+        budgets,
+        |network| -> Result<(), Refused> {
+            // Each of the network's shapes' holders, as network.py's
+            // `_network_of` looked them up of `held`, its cuts' first: an
+            // IndexError of a shape past its end.
+            let ks = (network.cuts.iter().flat_map(|c| c.shapes.iter()))
+                .chain(network.shapes.iter().flat_map(|(_, ks)| ks.iter()));
+            if !held.is_empty() && ks.copied().any(|k| k >= held.len()) {
+                return Err(Refused::Raised(Raised::Index(
+                    "list index out of range".to_string(),
+                )));
+            }
+            contacted.extend(network.contacts.iter().map(|&(r, _)| r));
+            let Some((amperes, worst)) =
+                measure_net(&network, &mut reading, &ats, &mut net_problems)?
+            else {
+                return Ok(());
+            };
+            let drawn = Drawn::of(&network, cell, held);
+            let mut layers = layers(&network, &worst, &drawn, states)?;
+            layers.sort_by_key(|l| order.get(&l.layer).copied().unwrap_or(order.len()));
+            nets.push(NetCurrent {
+                net: network.net,
+                amperes,
+                layers,
+                ..Default::default()
+            });
+            Ok(())
+        },
+    )
+    .map_err(|stopped| match stopped {
+        crate::Stopped::Raised(raised) => Refused::Raised(raised),
+        crate::Stopped::Sink(refused) => refused,
+    })?;
+    let mut problems = Vec::new();
+    for at in states {
+        problems.extend(contactless(cell, *at, &contacted)?);
     }
+    problems.extend(net_problems);
     Ok((nets, problems))
 }
 
@@ -808,10 +838,11 @@ struct Ats<'a> {
 /// measure.py's `_contactless`: what enters diffusion, a tap or poly that
 /// no contact joins to metal, at `at`, and doesn't add up to nothing; of a
 /// period derived, of the regions that no contact joins derived alone.
-fn contactless(cell: &Cell, at: State<'_>, built: &[Network]) -> Result<Vec<String>, Raised> {
-    let contacted: HashSet<i64> = (built.iter())
-        .flat_map(|n| n.contacts.iter().map(|(r, _)| *r))
-        .collect();
+fn contactless(
+    cell: &Cell,
+    at: State<'_>,
+    contacted: &HashSet<i64>,
+) -> Result<Vec<String>, Raised> {
     let mut problems = Vec::new();
     let mut each = |region: i64, amperes: &[f64], gross: Option<&[f64]>, out: Option<&[f64]>| {
         let gross = gross.ok_or(Raised::Key(region))?;
@@ -1957,7 +1988,19 @@ pub fn wires(
         let rects = drawn.rects(&first.layer);
         let mut index = Index::default();
         for (k, rect) in rects.iter().enumerate() {
-            index.add(k, rect)?;
+            index.add(k, rect).map_err(|err| {
+                map_index_error(
+                    || {
+                        format!(
+                            "net {}, layer {} ({} shapes, wire grouping index)",
+                            network.net,
+                            first.layer,
+                            rects.len(),
+                        )
+                    },
+                    err,
+                )
+            })?;
         }
         for axis in [Axis::X, Axis::Y] {
             let mut on: Vec<(usize, f64, f64, f64)> = (0..sections.len())

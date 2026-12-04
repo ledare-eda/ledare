@@ -3949,3 +3949,280 @@ fn pin_rounding_onto_certificate_boundary_is_not_pruned() {
         bare_m1.over
     );
 }
+
+/// Streaming `measure_states`: two nets whose combined cells exceed a per-net
+/// cap pass under streaming while failing under collecting budgets; exceeding
+/// `total_cells` fails with top-3 `(net, layer)` contributors; `contactless`
+/// problems across states precede `no_pin` problems across nets (while zero-
+/// current contacted nets still mark their regions as contacted); and
+/// `!held.is_empty()` shape-index bounds checks (cuts then wire shapes) still
+/// fire cleanly.
+#[test]
+fn measure_states_streaming_budgets_problem_order_and_held_bounds() {
+    let tech = Tech::new(gf180()).expect("gf180mcuD's rules");
+
+    // 1. Two pinned nets carrying 1 mA each: verify streaming budget lift and total cap.
+    let mut two_shapes = vec![("m1", rect(0, 0, 5000, 400), "a")];
+    let r_a = two_shapes.len() as i64;
+    contacted(&mut two_shapes, "a", rect(70, 70, 360, 360));
+    two_shapes.push(("m1", rect(0, 2000, 5000, 2400), "b"));
+    let r_b = two_shapes.len() as i64;
+    contacted(&mut two_shapes, "b", rect(70, 2070, 360, 2360));
+    let two_cell = cell_of(
+        &two_shapes,
+        &[
+            ("a", "m1", rect(4600, 0, 5000, 400)),
+            ("b", "m1", rect(4600, 2000, 5000, 2400)),
+        ],
+    );
+    let two_rules = rules_of(&tech, &two_cell);
+    let built_two = crate::networks(&two_cell, &two_rules, 1.0, 3.0, None).expect("networks");
+    assert_eq!(built_two.len(), 2);
+    // Each net's mesh cell count is strictly below `nodes` (which also counts 1 contact node).
+    let per_net_cap = built_two[0].nodes.max(built_two[1].nodes);
+    let combined_min = (built_two[0].nodes - 1) + (built_two[1].nodes - 1);
+    assert!(per_net_cap < combined_min);
+
+    let dc_state = entering(None, &[(r_a, vec![1e-3]), (r_b, vec![1e-3])]);
+    let states = [State::Held(&dc_state)];
+    let baseline = measure_states(&two_cell, &[], &two_rules, &tech, 125.0, &states, 1.0, 3.0)
+        .expect("baseline measure_states");
+
+    // Streaming passes when combined cells > net_cells but <= total_cells.
+    let streaming_budgets = NetworkBudgets {
+        net_cells: per_net_cap,
+        total_cells: combined_min + 10,
+        ..NetworkBudgets::streaming()
+    };
+    let streamed = measure_states_with_budgets(
+        &two_cell,
+        &[],
+        &two_rules,
+        &tech,
+        125.0,
+        &states,
+        1.0,
+        3.0,
+        streaming_budgets,
+    )
+    .expect("streaming measure_states must pass");
+    assert_eq!(streamed, baseline);
+
+    // Collecting with the same per-net cap fails on net b.
+    let collecting_budgets = NetworkBudgets {
+        net_cells: per_net_cap,
+        total_cells: per_net_cap,
+        ..NetworkBudgets::collecting()
+    };
+    let collect_err = measure_states_with_budgets(
+        &two_cell,
+        &[],
+        &two_rules,
+        &tech,
+        125.0,
+        &states,
+        1.0,
+        3.0,
+        collecting_budgets,
+    );
+    assert!(
+        matches!(
+            &collect_err,
+            Err(Refused::Raised(Raised::Memory(msg)))
+                if msg.contains("net b, layer m1") && msg.contains("(a, m1):")
+        ),
+        "{collect_err:?}"
+    );
+
+    // Streaming exceeding `total_cells` fails with top-3 contributors.
+    let total_fail_budgets = NetworkBudgets {
+        net_cells: per_net_cap,
+        total_cells: combined_min - 1,
+        ..NetworkBudgets::streaming()
+    };
+    let total_err = measure_states_with_budgets(
+        &two_cell,
+        &[],
+        &two_rules,
+        &tech,
+        125.0,
+        &states,
+        1.0,
+        3.0,
+        total_fail_budgets,
+    );
+    assert!(
+        matches!(
+            &total_err,
+            Err(Refused::Raised(Raised::Memory(msg)))
+                if msg.contains("net b, layer m1")
+                    && msg.contains("cumulative cell-wide mesh limit")
+                    && msg.contains("top (net, layer) contributors:")
+                    && msg.contains("(a, m1):")
+        ),
+        "{total_err:?}"
+    );
+
+    // 2. `!held.is_empty()` shape-index bounds checks: cuts and wire shapes on later nets.
+    let short_held = vec![("X1".to_string(), "n".to_string()); two_cell.shapes.len() - 1];
+    let held_err = measure_states(
+        &two_cell,
+        &short_held,
+        &two_rules,
+        &tech,
+        125.0,
+        &states,
+        1.0,
+        3.0,
+    );
+    assert!(
+        matches!(
+            &held_err,
+            Err(Refused::Raised(Raised::Index(words))) if words == "list index out of range"
+        ),
+        "{held_err:?}"
+    );
+    // Also verify wire-shape index out-of-bounds when all cut indices fit in `held`.
+    let mut wire_last_shapes = two_shapes.clone();
+    wire_last_shapes.push(("m1", rect(2500, 2000, 5000, 2400), "b"));
+    let wire_last_cell = cell_of(
+        &wire_last_shapes,
+        &[
+            ("a", "m1", rect(4600, 0, 5000, 400)),
+            ("b", "m1", rect(4600, 2000, 5000, 2400)),
+        ],
+    );
+    let cuts_fit_wire_oob =
+        vec![("X1".to_string(), "n".to_string()); wire_last_cell.shapes.len() - 1];
+    let wire_err = measure_states(
+        &wire_last_cell,
+        &cuts_fit_wire_oob,
+        &rules_of(&tech, &wire_last_cell),
+        &tech,
+        125.0,
+        &states,
+        1.0,
+        3.0,
+    );
+    assert!(
+        matches!(
+            &wire_err,
+            Err(Refused::Raised(Raised::Index(words))) if words == "list index out of range"
+        ),
+        "{wire_err:?}"
+    );
+    let exact_held = vec![("X1".to_string(), "n".to_string()); two_cell.shapes.len()];
+    measure_states(
+        &two_cell,
+        &exact_held,
+        &two_rules,
+        &tech,
+        125.0,
+        &states,
+        1.0,
+        3.0,
+    )
+    .expect("exact held length must pass");
+
+    // 3. `contactless` across states precedes `no_pin` across nets in exact order,
+    //    and a quiet (< FLOOR) contacted net still registers its contact region.
+    let mut prob_shapes = vec![("m1", rect(0, 0, 2000, 400), "a")];
+    let pinless_a = prob_shapes.len() as i64;
+    contacted(&mut prob_shapes, "a", rect(70, 70, 360, 360));
+    prob_shapes.push(("m1", rect(0, 2000, 2000, 2400), "b"));
+    let pinless_b = prob_shapes.len() as i64;
+    contacted(&mut prob_shapes, "b", rect(70, 2070, 360, 2360));
+    // Contactless diffusion regions on c and d.
+    let loose_c = prob_shapes.len() as i64;
+    prob_shapes.push(("diff", rect(0, 4000, 400, 4400), "c"));
+    let loose_d = prob_shapes.len() as i64;
+    prob_shapes.push(("diff", rect(0, 5000, 400, 5400), "d"));
+    // Quiet contacted net z carrying 0 A (no pin): must not show up as contactless.
+    prob_shapes.push(("m1", rect(0, 6000, 2000, 6400), "z"));
+    let quiet_z = prob_shapes.len() as i64;
+    contacted(&mut prob_shapes, "z", rect(70, 6070, 360, 6360));
+
+    let prob_cell = cell_of(&prob_shapes, &[]);
+    let prob_rules = rules_of(&tech, &prob_cell);
+    let mut s0 = entering(
+        None,
+        &[
+            (pinless_a, vec![1e-3]),
+            (pinless_b, vec![2e-3]),
+            (loose_c, vec![3e-3]),
+            (loose_d, vec![4e-3]),
+            (quiet_z, vec![0.0]),
+        ],
+    );
+    s0.state = "s0".to_string();
+    let mut s1 = entering(
+        None,
+        &[
+            (pinless_a, vec![5e-3]),
+            (pinless_b, vec![6e-3]),
+            (loose_c, vec![7e-3]),
+            (loose_d, vec![8e-3]),
+            (quiet_z, vec![0.0]),
+        ],
+    );
+    s1.state = "s1".to_string();
+    let (_, problems) = measure_entering(
+        &prob_cell,
+        &[],
+        &prob_rules,
+        &tech,
+        125.0,
+        &[s0, s1],
+        1.0,
+        3.0,
+    )
+    .expect("problems reported");
+    // Expected order:
+    //   contactless: s0 (c, d), s1 (c, d)
+    //   no_pin:      net a (s0, s1), net b (s0, s1)
+    assert_eq!(problems.len(), 8, "{problems:#?}");
+    assert!(
+        problems[0].starts_with("s0:") && problems[0].contains("c's diff"),
+        "{:?}",
+        problems[0]
+    );
+    assert!(
+        problems[1].starts_with("s0:") && problems[1].contains("d's diff"),
+        "{:?}",
+        problems[1]
+    );
+    assert!(
+        problems[2].starts_with("s1:") && problems[2].contains("c's diff"),
+        "{:?}",
+        problems[2]
+    );
+    assert!(
+        problems[3].starts_with("s1:") && problems[3].contains("d's diff"),
+        "{:?}",
+        problems[3]
+    );
+    assert!(
+        problems[4].starts_with("s0:") && problems[4].contains("a's metal"),
+        "{:?}",
+        problems[4]
+    );
+    assert!(
+        problems[5].starts_with("s1:") && problems[5].contains("a's metal"),
+        "{:?}",
+        problems[5]
+    );
+    assert!(
+        problems[6].starts_with("s0:") && problems[6].contains("b's metal"),
+        "{:?}",
+        problems[6]
+    );
+    assert!(
+        problems[7].starts_with("s1:") && problems[7].contains("b's metal"),
+        "{:?}",
+        problems[7]
+    );
+    assert!(
+        problems.iter().all(|p| !p.contains("z's")),
+        "quiet contacted net z must not appear in contactless problems: {problems:#?}"
+    );
+}

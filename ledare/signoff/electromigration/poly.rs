@@ -40,7 +40,8 @@ use em_network::measuring::{
 };
 use em_network::worst::{Names, over};
 use em_network::{
-    Cell, Exit, LayerSections, Network, Raised, Rules, Stopped, each_network_with_sections,
+    Cell, Exit, LayerSections, Network, NetworkBudgets, Raised, Rules, Stopped,
+    each_network_with_budgets,
 };
 use signoff_numpy::sum;
 use tech::{Resistances, Tech};
@@ -157,17 +158,46 @@ pub fn measure_poly_entering(
     size: f64,
     aspect: f64,
 ) -> Result<(Vec<Run>, Vec<Problem>), Refused> {
+    measure_poly_entering_with_budgets(
+        cell,
+        held,
+        rules,
+        tech,
+        states,
+        poly,
+        size,
+        aspect,
+        NetworkBudgets::streaming(),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn measure_poly_entering_with_budgets(
+    cell: &Cell,
+    held: &[(String, String)],
+    rules: &Rules,
+    tech: &Tech,
+    states: &[Entering],
+    poly: Sheets,
+    size: f64,
+    aspect: f64,
+    budgets: NetworkBudgets,
+) -> Result<(Vec<Run>, Vec<Problem>), Refused> {
     let on_poly: HashSet<String> = (cell.shapes.iter())
         .filter(|s| &*s.layer == POLY && !s.net.is_empty())
         .map(|s| s.net.to_string())
         .collect();
-    let mut built: Vec<Network> = Vec::new();
     // Build cross-sections only on `poly` (leaving metal layers as resistor
     // graphs for the solve) and preserve every visible poly diagonal without
     // current-density pruning so `narrow_poly` retains all diagonal boundary
     // potential samples.
     let poly_sections = HashMap::from([(POLY.to_string(), LayerSections::KeepAllDiagonals)]);
-    each_network_with_sections(
+    let amperes: Vec<HashMap<i64, &[f64]>> = (states.iter())
+        .map(|at| at.amperes.iter().map(|(r, v)| (*r, v.as_slice())).collect())
+        .collect();
+    let mut runs = Vec::new();
+    let mut problems = Vec::new();
+    each_network_with_budgets(
         cell,
         rules,
         size,
@@ -175,39 +205,34 @@ pub fn measure_poly_entering(
         Some(&on_poly),
         LayerSections::None,
         Some(&poly_sections),
-        |n| {
+        budgets,
+        |network| -> Result<(), Refused> {
             // Each of the network's shapes' holders, as network.py's
             // `_network_of` looked them up of `held`, its cuts' first: an
             // IndexError of a shape past its end.
-            let ks = (n.cuts.iter().flat_map(|c| c.shapes.iter()))
-                .chain(n.shapes.iter().flat_map(|(_, ks)| ks.iter()));
+            let ks = (network.cuts.iter().flat_map(|c| c.shapes.iter()))
+                .chain(network.shapes.iter().flat_map(|(_, ks)| ks.iter()));
             if !held.is_empty() && ks.copied().any(|k| k >= held.len()) {
-                return Err(Raised::Index("list index out of range".to_string()));
+                return Err(Refused::Raised(Raised::Index(
+                    "list index out of range".to_string(),
+                )));
             }
-            built.push(n);
-            Ok(())
+            let net = Net {
+                network: &network,
+                cell,
+                held,
+                tech,
+                states,
+                amperes: &amperes,
+                poly,
+            };
+            net.measure(&mut runs, &mut problems)
         },
     )
     .map_err(|stopped| match stopped {
-        Stopped::Raised(raised) | Stopped::Sink(raised) => raised,
+        Stopped::Raised(raised) => Refused::Raised(raised),
+        Stopped::Sink(refused) => refused,
     })?;
-    let amperes: Vec<HashMap<i64, &[f64]>> = (states.iter())
-        .map(|at| at.amperes.iter().map(|(r, v)| (*r, v.as_slice())).collect())
-        .collect();
-    let mut runs = Vec::new();
-    let mut problems = Vec::new();
-    for network in &built {
-        let net = Net {
-            network,
-            cell,
-            held,
-            tech,
-            states,
-            amperes: &amperes,
-            poly,
-        };
-        net.measure(&mut runs, &mut problems)?;
-    }
     Ok((runs, problems))
 }
 

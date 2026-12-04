@@ -44,33 +44,70 @@ use crate::{Raised, Sets};
 /// The most grid lines along an axis of a mesh.
 pub const MOST_LINES: usize = 1 << 24;
 
-/// The most cells of the meshes of a cell, all its nets' together: some 37
-/// times the largest network of any block (445,914 nodes).
+/// The most cells of the meshes of a cell when all its nets are held at once:
+/// some 37 times the largest network of any block (445,914 nodes).
 pub const MOST_CELLS: usize = 1 << 24;
+
+/// The most cells of one net's meshes when nets are streamed one at a time.
+pub const MOST_NET_CELLS: usize = MOST_CELLS;
+
+/// The most cells meshed across all nets of a cell when nets are streamed.
+pub const MOST_TOTAL_CELLS: usize = 1 << 27;
 
 /// The most rectangles of a mesh's grid, which it marks inside the union
 /// or not, a byte each.
 pub const MOST_BLOCKS: usize = 1 << 28;
 
-/// The most finalized diagonal cross-sections across a cell's nets.
+/// The most finalized diagonal cross-sections of one net (or across a cell
+/// when nets are collected together).
 pub const MOST_DIAGONALS: usize = 1 << 16;
 
-/// The most raw diagonal candidates collected before post-cut KCL pruning.
-const MOST_RAW_DIAGONALS: usize = 1 << 18;
+/// The most raw diagonal candidates collected before post-cut KCL pruning
+/// for one net (or across a cell when nets are collected together).
+pub const MOST_RAW_DIAGONALS: usize = 1 << 18;
 
-/// The most stored diagonal face and boundary-end entries across a cell's nets.
+/// The most raw diagonal candidates collected across all streamed nets of a
+/// cell.
+pub const MOST_TOTAL_RAW_DIAGONALS: usize = 1 << 20;
+
+/// The most stored diagonal face and boundary-end entries of one net (or
+/// across a cell when nets are collected together).
 pub const MOST_DIAGONAL_FACES: usize = 1 << 22;
 
 /// The most geometry inspection steps while searching and finalizing diagonal
-/// cross-sections across a cell's nets.
+/// cross-sections for one net (or across a cell when nets are collected
+/// together).
 pub const MOST_DIAGONAL_STEPS: usize = 1 << 26;
+
+/// The most geometry inspection steps while searching and finalizing diagonal
+/// cross-sections across all streamed nets of a cell.
+pub const MOST_TOTAL_DIAGONAL_STEPS: usize = 1 << 29;
 
 /// The most coarse-grid prefix entries allocated to accelerate sound diagonal
 /// pruning; beyond this, pruning falls back to budgeted direct scans.
 const MOST_PREFIX_ENTRIES: usize = 1 << 20;
 
+/// Which diagonal budget counter was exceeded.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DiagonalLimitKind {
+    RawDiagonals,
+    Diagonals,
+    Faces,
+    Steps,
+}
+
+/// Exact details recorded when a [`DiagonalBudget`] check refuses work or
+/// storage, so callers at the network boundary can distinguish per-net vs.
+/// cumulative limits and report accurate counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct DiagonalRefusal {
+    pub kind: DiagonalLimitKind,
+    pub needed: usize,
+    pub remaining: usize,
+}
+
 /// Remaining budgets for diagonal discovery, pruning, and cut storage across a
-/// cell's nets, refused with a MemoryError before work or allocation runs
+/// net or cell, refused with a MemoryError before work or allocation runs
 /// unbounded.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct DiagonalBudget {
@@ -78,28 +115,51 @@ pub(crate) struct DiagonalBudget {
     pub diagonals_left: usize,
     pub faces_left: usize,
     pub steps_left: usize,
+    pub(crate) exceeded: Option<DiagonalRefusal>,
 }
 
 impl Default for DiagonalBudget {
     fn default() -> Self {
-        Self {
-            raw_diagonals_left: MOST_RAW_DIAGONALS,
-            diagonals_left: MOST_DIAGONALS,
-            faces_left: MOST_DIAGONAL_FACES,
-            steps_left: MOST_DIAGONAL_STEPS,
-        }
+        Self::with_limits(
+            MOST_RAW_DIAGONALS,
+            MOST_DIAGONALS,
+            MOST_DIAGONAL_FACES,
+            MOST_DIAGONAL_STEPS,
+        )
     }
 }
 
 impl DiagonalBudget {
+    pub(crate) const fn with_limits(
+        raw_diagonals_left: usize,
+        diagonals_left: usize,
+        faces_left: usize,
+        steps_left: usize,
+    ) -> Self {
+        Self {
+            raw_diagonals_left,
+            diagonals_left,
+            faces_left,
+            steps_left,
+            exceeded: None,
+        }
+    }
+
     pub(crate) fn take_step(&mut self) -> Result<(), Raised> {
         self.take_steps(1)
     }
 
     pub(crate) fn take_steps(&mut self, count: usize) -> Result<(), Raised> {
         if count > self.steps_left {
+            let remaining = self.steps_left;
+            self.exceeded = Some(DiagonalRefusal {
+                kind: DiagonalLimitKind::Steps,
+                needed: count,
+                remaining,
+            });
             return Err(Raised::Memory(format!(
-                "more than {MOST_DIAGONAL_STEPS} steps searching diagonal cross-sections"
+                "more than {MOST_DIAGONAL_STEPS} steps searching diagonal cross-sections \
+                 (needed {count}, {remaining} remaining)"
             )));
         }
         self.steps_left -= count;
@@ -108,8 +168,14 @@ impl DiagonalBudget {
 
     pub(super) fn take_raw_diagonal(&mut self) -> Result<(), Raised> {
         if self.raw_diagonals_left == 0 {
+            self.exceeded = Some(DiagonalRefusal {
+                kind: DiagonalLimitKind::RawDiagonals,
+                needed: 1,
+                remaining: 0,
+            });
             return Err(Raised::Memory(format!(
-                "more than {MOST_RAW_DIAGONALS} diagonal cross-section candidates"
+                "more than {MOST_RAW_DIAGONALS} diagonal cross-section candidates \
+                 (needed 1, 0 remaining)"
             )));
         }
         self.raw_diagonals_left -= 1;
@@ -118,22 +184,145 @@ impl DiagonalBudget {
 
     pub(super) fn take_diagonal(&mut self) -> Result<(), Raised> {
         if self.diagonals_left == 0 {
+            self.exceeded = Some(DiagonalRefusal {
+                kind: DiagonalLimitKind::Diagonals,
+                needed: 1,
+                remaining: 0,
+            });
             return Err(Raised::Memory(format!(
-                "more than {MOST_DIAGONALS} diagonal cross-sections"
+                "more than {MOST_DIAGONALS} diagonal cross-sections (needed 1, 0 remaining)"
             )));
         }
         self.diagonals_left -= 1;
         Ok(())
     }
 
+    pub(crate) fn refuse_faces(&mut self, needed: usize) -> Raised {
+        let remaining = self.faces_left;
+        self.exceeded = Some(DiagonalRefusal {
+            kind: DiagonalLimitKind::Faces,
+            needed,
+            remaining,
+        });
+        Raised::Memory(format!(
+            "more than {MOST_DIAGONAL_FACES} diagonal cross-section face entries \
+             (needed {needed}, {remaining} remaining)"
+        ))
+    }
+
     pub(crate) fn take_faces(&mut self, count: usize) -> Result<(), Raised> {
         if count > self.faces_left {
-            return Err(Raised::Memory(format!(
-                "more than {MOST_DIAGONAL_FACES} diagonal cross-section face entries"
-            )));
+            return Err(self.refuse_faces(count));
         }
         self.faces_left -= count;
         Ok(())
+    }
+}
+
+/// Formats a non-negative integer-valued float count deterministically: exact
+/// decimal digits up to 2^53, else Ledare's portable `format_g`.
+pub(crate) fn format_float_count(count: f64) -> String {
+    if count.is_finite() && count >= 0.0 && count <= ((1u64 << 53) as f64) {
+        (count as u64).to_string()
+    } else if count.is_finite() {
+        python_format::format_g(count)
+    } else {
+        "overflow".to_string()
+    }
+}
+
+/// Structured details of a mesh-construction `MemoryError`, formatted with
+/// piece context in standalone `mesh::meshed` calls and enriched with
+/// `(net, layer)` and cell-wide contributor details in `network.rs`.
+pub(crate) enum MeshMemoryError {
+    Lines {
+        axis: Axis,
+        lines: f64,
+        bound: Rect,
+        shapes: usize,
+        cuts: usize,
+    },
+    Blocks {
+        columns: i128,
+        rows: i128,
+        bound: Rect,
+        shapes: usize,
+        cuts: usize,
+    },
+    Cells {
+        most: usize,
+        counted: f64,
+        blocks: usize,
+        bound: Rect,
+        shapes: usize,
+        cuts: usize,
+    },
+    Diagonal {
+        message: String,
+        bound: Rect,
+        shapes: usize,
+        cuts: usize,
+    },
+}
+
+impl MeshMemoryError {
+    pub(crate) fn format_standalone(&self) -> String {
+        match self {
+            Self::Lines {
+                axis,
+                lines,
+                bound,
+                shapes,
+                cuts,
+            } => format!(
+                "more than {MOST_LINES} grid lines along the {} axis (at least {} lines) \
+                 on piece {bound} ({shapes} shapes, {cuts} cuts)",
+                axis.name(),
+                format_float_count(*lines),
+            ),
+            Self::Blocks {
+                columns,
+                rows,
+                bound,
+                shapes,
+                cuts,
+            } => format!(
+                "a mesh's grid of {columns} by {rows} ({} blocks), more than {MOST_BLOCKS} \
+                 blocks, on piece {bound} ({shapes} shapes, {cuts} cuts)",
+                columns * rows,
+            ),
+            Self::Cells {
+                most,
+                counted,
+                blocks,
+                bound,
+                shapes,
+                cuts,
+            } => format!(
+                "more than {most} cells (at least {} cells across {blocks} blocks) \
+                 on piece {bound} ({shapes} shapes, {cuts} cuts)",
+                format_float_count(*counted),
+            ),
+            Self::Diagonal {
+                message,
+                bound,
+                shapes,
+                cuts,
+            } => format!("{message} on piece {bound} ({shapes} shapes, {cuts} cuts)"),
+        }
+    }
+}
+
+/// Failure from `meshed_raw_detailed`: either a non-memory error (`Raised`) or
+/// a structured memory refusal (`MeshMemoryError`).
+pub(crate) enum MeshError {
+    Raised(Raised),
+    Memory(MeshMemoryError),
+}
+
+impl From<Raised> for MeshError {
+    fn from(raised: Raised) -> Self {
+        Self::Raised(raised)
     }
 }
 
@@ -412,26 +601,37 @@ fn ceil(value: f64) -> Result<f64, Raised> {
     }
 }
 
+enum PartsError {
+    Raised(Raised),
+    TooManyLines(f64),
+}
+
+impl From<Raised> for PartsError {
+    fn from(raised: Raised) -> Self {
+        Self::Raised(raised)
+    }
+}
+
 /// How many parts `_lines` splits each interval between `edges` into, so
 /// that none is longer than `size`, counted before any line is made.
 /// Raises as `(e1 - e0) / size` and `math.ceil` raised: a
 /// ZeroDivisionError for a size of zero, and a ValueError or an
-/// OverflowError for a count that isn't finite; and a MemoryError for more
+/// OverflowError for a count that isn't finite; and `TooManyLines` for more
 /// than `MOST_LINES` lines.
-fn parts(edges: &[i64], size: f64) -> Result<Vec<i128>, Raised> {
+fn parts(edges: &[i64], size: f64) -> Result<Vec<i128>, PartsError> {
     let mut found = Vec::with_capacity(edges.len().saturating_sub(1));
     let mut total = 1.0;
     for pair in edges.windows(2) {
         let span = i128::from(pair[1]) - i128::from(pair[0]);
         if size == 0.0 {
-            return Err(Raised::ZeroDivision("float division by zero".to_string()));
+            return Err(PartsError::Raised(Raised::ZeroDivision(
+                "float division by zero".to_string(),
+            )));
         }
         let n = ceil((span as f64) / size)?.max(1.0);
         total += n;
         if total > MOST_LINES as f64 {
-            return Err(Raised::Memory(format!(
-                "more than {MOST_LINES} grid lines along an axis of a mesh"
-            )));
+            return Err(PartsError::TooManyLines(total));
         }
         found.push(n as i128);
     }
@@ -459,7 +659,14 @@ fn split(edges: &[i64], parts: &[i128]) -> Vec<f64> {
 /// none is longer than `size` (`parts`, `split`), raising as `parts` does
 /// before it makes a line.
 pub fn lines(edges: &[i64], size: f64) -> Result<Vec<f64>, Raised> {
-    Ok(split(edges, &parts(edges, size)?))
+    let found = parts(edges, size).map_err(|err| match err {
+        PartsError::Raised(raised) => raised,
+        PartsError::TooManyLines(total) => Raised::Memory(format!(
+            "more than {MOST_LINES} grid lines along an axis of a mesh (at least {} lines)",
+            format_float_count(total),
+        )),
+    })?;
+    Ok(split(edges, &found))
 }
 
 /// How many cells divide a grid rectangle `long` by `short` along `long`
@@ -561,6 +768,15 @@ pub(crate) fn meshed_with_sections(
         &mut budget,
     )?;
     if with_sections && !raw.diagonals.is_empty() {
+        let bound = Rect::bounding(rects.iter().copied());
+        let enrich = |err: Raised| match (err, bound) {
+            (Raised::Memory(msg), Some(bound)) => Raised::Memory(format!(
+                "{msg} on piece {bound} ({} shapes, {} cuts)",
+                rects.len(),
+                cuts.len(),
+            )),
+            (other, _) => other,
+        };
         let mut nodes = Sets::default();
         for _ in 0..raw.mesh.cells.len() {
             nodes.add();
@@ -583,18 +799,21 @@ pub(crate) fn meshed_with_sections(
             &cut_roots,
             &HashMap::new(),
             &mut budget,
-        )?;
+        )
+        .map_err(enrich)?;
         let mut face_tree = LazyRectTree::empty();
-        let built = raw.finalize_diagonals(
-            "",
-            "",
-            0,
-            &mut |k| nodes.find(k),
-            &specials,
-            &mut face_tree,
-            sections,
-            &mut budget,
-        )?;
+        let built = raw
+            .finalize_diagonals(
+                "",
+                "",
+                0,
+                &mut |k| nodes.find(k),
+                &specials,
+                &mut face_tree,
+                sections,
+                &mut budget,
+            )
+            .map_err(enrich)?;
         for item in built {
             raw.mesh.sections.push(item.run);
         }
@@ -689,7 +908,8 @@ fn prepare_grid(
     most: usize,
     with_sections: bool,
     budget: &mut DiagonalBudget,
-) -> Result<PreparedGrid, Raised> {
+) -> Result<PreparedGrid, MeshError> {
+    let bound = Rect::bounding(rects.iter().copied()).expect("a piece has shapes");
     // When multiple shapes include coordinates at or past 2^53 nm where f64
     // loses nanometre precision, canonicalize their exact integer union via a
     // budgeted O((N + S) log N) sweep into pairwise-disjoint maximal horizontal
@@ -705,7 +925,15 @@ fn prepare_grid(
             } else {
                 &mut local_budget
             };
-            let strips = canonical_union_strips(rects, active_budget)?;
+            let strips = canonical_union_strips(rects, active_budget).map_err(|err| match err {
+                Raised::Memory(message) => MeshError::Memory(MeshMemoryError::Diagonal {
+                    message,
+                    bound,
+                    shapes: rects.len(),
+                    cuts: cuts.len(),
+                }),
+                other => MeshError::Raised(other),
+            })?;
             (!strips.is_empty()).then_some(strips)
         } else {
             None
@@ -718,25 +946,42 @@ fn prepare_grid(
     };
     let x_edges = edges(&spans(true, mesh_rects), &spans(true, cuts));
     let y_edges = edges(&spans(false, mesh_rects), &spans(false, cuts));
-    let (x_parts, y_parts) = (parts(&x_edges, size)?, parts(&y_edges, size)?);
+    let map_parts = |axis: Axis, err: PartsError| match err {
+        PartsError::Raised(raised) => MeshError::Raised(raised),
+        PartsError::TooManyLines(lines) => MeshError::Memory(MeshMemoryError::Lines {
+            axis,
+            lines,
+            bound,
+            shapes: rects.len(),
+            cuts: cuts.len(),
+        }),
+    };
+    let x_parts = parts(&x_edges, size).map_err(|err| map_parts(Axis::X, err))?;
+    let y_parts = parts(&y_edges, size).map_err(|err| map_parts(Axis::Y, err))?;
     let columns: i128 = x_parts.iter().sum();
     let rows: i128 = y_parts.iter().sum();
     if columns * rows > MOST_BLOCKS as i128 {
-        return Err(Raised::Memory(format!(
-            "a mesh's grid of {columns} by {rows} rectangles, more than {MOST_BLOCKS}"
-        )));
+        return Err(MeshError::Memory(MeshMemoryError::Blocks {
+            columns,
+            rows,
+            bound,
+            shapes: rects.len(),
+            cuts: cuts.len(),
+        }));
     }
     if aspect < 0.0 {
-        return Err(Raised::Value(format!("a mesh's aspect of {aspect}")));
+        return Err(MeshError::Raised(Raised::Value(format!(
+            "a mesh's aspect of {aspect}"
+        ))));
     }
     let (xs, ys) = (split(&x_edges, &x_parts), split(&y_edges, &y_parts));
     for found in [&xs, &ys] {
         if found.windows(2).any(|pair| pair[1] < pair[0]) {
-            return Err(Raised::Overflow(
+            return Err(MeshError::Raised(Raised::Overflow(
                 "a mesh's grid lines fall, its coordinates past what a float \
                  holds to the nanometre"
                     .to_string(),
-            ));
+            )));
         }
     }
     let (columns, rows) = (xs.len() - 1, ys.len() - 1);
@@ -771,9 +1016,14 @@ fn prepare_grid(
             // Both at least one: the lines rise, and the aspect isn't negative.
             cells += p * q;
             if cells > most as f64 {
-                return Err(Raised::Memory(format!(
-                    "the meshes of a cell's nets, more than {MOST_CELLS} cells"
-                )));
+                return Err(MeshError::Memory(MeshMemoryError::Cells {
+                    most,
+                    counted: cells,
+                    blocks: divided_blocks.len() + 1,
+                    bound,
+                    shapes: rects.len(),
+                    cuts: cuts.len(),
+                }));
             }
             divided_blocks.push((i, j, p as usize, q as usize));
         }
@@ -930,7 +1180,7 @@ fn build_axis_runs(mesh: &mut Mesh, runs: Runs) {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn meshed_raw(
+pub(crate) fn meshed_raw_detailed(
     rects: &[Rect],
     size: f64,
     aspect: f64,
@@ -939,9 +1189,10 @@ pub(crate) fn meshed_raw(
     most: usize,
     sections: LayerSections,
     budget: &mut DiagonalBudget,
-) -> Result<RawMesh, Raised> {
+) -> Result<RawMesh, MeshError> {
     let with_sections = sections.has_sections();
     let prepared = prepare_grid(rects, size, aspect, cuts, most, with_sections, budget)?;
+    let bound = Rect::bounding(rects.iter().copied()).expect("a piece has shapes");
     let already_canonical = prepared.canonical_rects.is_some();
     let mesh_rects: &[Rect] = prepared.canonical_rects.as_deref().unwrap_or(rects);
     let (diagonals, split_grid) = if with_sections {
@@ -960,7 +1211,16 @@ pub(crate) fn meshed_raw(
             extra_obstacles,
             sections,
             budget,
-        )?
+        )
+        .map_err(|err| match err {
+            Raised::Memory(message) => MeshError::Memory(MeshMemoryError::Diagonal {
+                message,
+                bound,
+                shapes: rects.len(),
+                cuts: cuts.len(),
+            }),
+            other => MeshError::Raised(other),
+        })?
     } else {
         (Vec::new(), None)
     };
@@ -983,6 +1243,33 @@ pub(crate) fn meshed_raw(
         block_internal,
         right_faces,
         above_faces,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn meshed_raw(
+    rects: &[Rect],
+    size: f64,
+    aspect: f64,
+    cuts: &[Rect],
+    extra_obstacles: &mut LazyRectTree<'_>,
+    most: usize,
+    sections: LayerSections,
+    budget: &mut DiagonalBudget,
+) -> Result<RawMesh, Raised> {
+    meshed_raw_detailed(
+        rects,
+        size,
+        aspect,
+        cuts,
+        extra_obstacles,
+        most,
+        sections,
+        budget,
+    )
+    .map_err(|err| match err {
+        MeshError::Raised(raised) => raised,
+        MeshError::Memory(memory) => Raised::Memory(memory.format_standalone()),
     })
 }
 
