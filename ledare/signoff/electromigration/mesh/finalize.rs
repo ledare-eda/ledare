@@ -12,8 +12,7 @@ use std::ops::Range;
 use super::pruning::{DiagGeom, DiagonalCut};
 use super::trees::{LazyRectTree, SpecialTree};
 use super::{
-    BuiltDiagonal, DiagonalBudget, LayerSections, MOST_DIAGONAL_FACES, Mesh, RawMesh, Run, Span,
-    SpecialNode, max, min,
+    BuiltDiagonal, DiagonalBudget, LayerSections, Mesh, RawMesh, Run, Span, SpecialNode, max, min,
 };
 use crate::Raised;
 use crate::exact::{sign_side_doubled, sort_budgeted_by};
@@ -185,17 +184,13 @@ impl CutAccumulator {
             return Ok(());
         }
         if budget.faces_left == 0 {
-            return Err(Raised::Memory(format!(
-                "more than {MOST_DIAGONAL_FACES} diagonal cross-section face entries"
-            )));
+            return Err(budget.refuse_faces(1));
         }
         self.entries.push((face, change));
         if self.entries.len() > self.compact_limit {
             compact_cut_entries(&mut self.entries, budget)?;
             if self.entries.len() > budget.faces_left {
-                return Err(Raised::Memory(format!(
-                    "more than {MOST_DIAGONAL_FACES} diagonal cross-section face entries"
-                )));
+                return Err(budget.refuse_faces(self.entries.len()));
             }
         }
         Ok(())
@@ -298,9 +293,7 @@ impl PolyWeightEnd {
                 continue;
             }
             if budget.faces_left == 0 {
-                return Err(Raised::Memory(format!(
-                    "more than {MOST_DIAGONAL_FACES} diagonal cross-section face entries"
-                )));
+                return Err(budget.refuse_faces(1));
             }
             let span = da + db;
             let (wa, wb) = if span > 0.0 {
@@ -313,9 +306,7 @@ impl PolyWeightEnd {
             if self.entries.len() > compact_limit {
                 compact_poly_weights(&mut self.entries, budget)?;
                 if self.entries.len() > budget.faces_left {
-                    return Err(Raised::Memory(format!(
-                        "more than {MOST_DIAGONAL_FACES} diagonal cross-section face entries"
-                    )));
+                    return Err(budget.refuse_faces(self.entries.len()));
                 }
             }
             self.total += len;

@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use em_network::{Axis, CutRule, Pin, Section, Shape, Span};
+use em_network::{Axis, CutRule, Face, Pin, Section, Shape, Span};
 use geometry::Rect;
 
 use super::*;
@@ -1008,5 +1008,161 @@ fn unmeasurable_metal_diagonal_does_not_block_poly_checks() {
     assert!(
         (straddling_drop - shifted_drop).abs() < 1e-9,
         "straddling ({straddling_drop}) and shifted ({shifted_drop}) drops must match"
+    );
+}
+
+/// Streaming `measure_poly_entering`: two poly nets whose combined cells exceed
+/// a per-net cap pass under streaming while failing under collecting budgets;
+/// exceeding `total_cells` fails with top-3 `(net, layer)` contributors; and
+/// `!held.is_empty()` shape-index bounds checks trigger cleanly across nets.
+#[test]
+fn measure_poly_entering_streams_nets_and_checks_budgets_and_held() {
+    let tech = Tech::new(gf180()).expect("gf180mcuD's rules");
+    let two_cell = Cell {
+        shapes: vec![
+            Shape {
+                layer: "poly".into(),
+                rect: rect(0, 0, 5000, 180),
+                net: "a".into(),
+            },
+            Shape {
+                layer: "poly".into(),
+                rect: rect(0, 2000, 5000, 2180),
+                net: "b".into(),
+            },
+        ],
+        pins: vec![
+            Pin {
+                net: "a".into(),
+                layer: "poly".into(),
+                rect: rect(4820, 0, 5000, 180),
+            },
+            Pin {
+                net: "b".into(),
+                layer: "poly".into(),
+                rect: rect(4820, 2000, 5000, 2180),
+            },
+        ],
+        faces: vec![
+            Face {
+                key: 1,
+                plate: 0,
+                layer: "poly".into(),
+                rect: rect(0, 0, 180, 180),
+            },
+            Face {
+                key: 2,
+                plate: 1,
+                layer: "poly".into(),
+                rect: rect(0, 2000, 180, 2180),
+            },
+        ],
+    };
+    let rules = rules_of(&tech, &two_cell);
+    let built = em_network::networks(&two_cell, &rules, 1.0, 3.0, None).expect("networks");
+    assert_eq!(built.len(), 2);
+    let cells_a = built[0].nodes;
+    let cells_b = built[1].nodes;
+    assert_eq!(cells_a, cells_b);
+    let states = [at("on", &[(1, 1e-3), (2, 2e-3)])];
+
+    let baseline = measure_poly_entering(&two_cell, &[], &rules, &tech, &states, SHEETS, 1.0, 3.0)
+        .expect("baseline measure_poly_entering");
+    assert_eq!(baseline.0.len(), 2);
+    assert!(baseline.1.is_empty());
+
+    // Streaming with net_cells = cells_a and total_cells = cells_a + cells_b passes!
+    let streaming_budgets = NetworkBudgets {
+        net_cells: cells_a,
+        total_cells: cells_a + cells_b,
+        ..NetworkBudgets::streaming()
+    };
+    let streamed = measure_poly_entering_with_budgets(
+        &two_cell,
+        &[],
+        &rules,
+        &tech,
+        &states,
+        SHEETS,
+        1.0,
+        3.0,
+        streaming_budgets,
+    )
+    .expect("streaming measure_poly_entering must pass");
+    assert_eq!(streamed, baseline);
+
+    // Collecting with the same cap fails on net b.
+    let collecting_budgets = NetworkBudgets {
+        net_cells: cells_a,
+        total_cells: cells_a,
+        ..NetworkBudgets::collecting()
+    };
+    let collect_err = measure_poly_entering_with_budgets(
+        &two_cell,
+        &[],
+        &rules,
+        &tech,
+        &states,
+        SHEETS,
+        1.0,
+        3.0,
+        collecting_budgets,
+    );
+    assert!(
+        matches!(
+            &collect_err,
+            Err(Refused::Raised(Raised::Memory(msg)))
+                if msg.contains("net b, layer poly") && msg.contains("(a, poly):")
+        ),
+        "{collect_err:?}"
+    );
+
+    // Streaming exceeding `total_cells` fails with top-3 contributors.
+    let total_fail_budgets = NetworkBudgets {
+        net_cells: cells_a,
+        total_cells: cells_a + cells_b - 1,
+        ..NetworkBudgets::streaming()
+    };
+    let total_err = measure_poly_entering_with_budgets(
+        &two_cell,
+        &[],
+        &rules,
+        &tech,
+        &states,
+        SHEETS,
+        1.0,
+        3.0,
+        total_fail_budgets,
+    );
+    assert!(
+        matches!(
+            &total_err,
+            Err(Refused::Raised(Raised::Memory(msg)))
+                if msg.contains("net b, layer poly")
+                    && msg.contains("cumulative cell-wide mesh limit")
+                    && msg.contains("top (net, layer) contributors:")
+                    && msg.contains("(a, poly):")
+        ),
+        "{total_err:?}"
+    );
+
+    // `!held.is_empty()` shape-index bounds check fires on net b's shape index (1).
+    let short_held = [("X1".to_string(), "a".to_string())];
+    let held_err = measure_poly_entering(
+        &two_cell,
+        &short_held,
+        &rules,
+        &tech,
+        &states,
+        SHEETS,
+        1.0,
+        3.0,
+    );
+    assert!(
+        matches!(
+            &held_err,
+            Err(Refused::Raised(Raised::Index(words))) if words == "list index out of range"
+        ),
+        "{held_err:?}"
     );
 }
