@@ -412,16 +412,27 @@ writes a typed result, ..."), and its readers read it
   the cards: a comment line of a card's words writes as the card's line, so a
   deck of the message would leave out a capacitor that the text, which the
   pool's identity binds, holds (the review of the change that made this).
-- The runner's probe walk takes an extracted module's nodes of the message, its
-  module's ports and its devices' and parasitics' nets, refusing an extraction
-  whose pins aren't the module's ports, so that no probe resolves to a pin's
-  node that the deck hasn't (ledare/spec/runner/lookup.rs, `extraction_nodes`).
+- The runner's probe walk takes an extracted module's nodes of the message's
+  cards, refusing an extraction whose pins aren't the module's ports or whose
+  cards aren't those that the grammar parses of the module's text, so that no
+  probe resolves to a node that the deck hasn't (ledare/spec/runner/lookup.rs,
+  probed.rs's `extraction_nodes`).
 - The symmetry check's planner and readings take a block's message
   (`--extraction`; signoff/symmetry/calibration_files.rs): the pool's identity
   binds the card writer's text of it, the bytes of the SPICE text that the
-  extraction writes, its naming is the message's field, and the readings record
-  the card writer's netlist of it. A test's fixture's netlist stays text
-  (`--extracted`) until the fixtures are typed.
+  extraction writes, and its naming is the message's field. Before anything is
+  planned or read, the calibration holds the message as the deck compiler does:
+  its ports and pins to the schematic's ports, and its cards to those that the
+  grammar parses of its text with the PDK's vocabulary
+  (signoff/measure/symmetry_plan.rs, `validated_cards`), and the readings record
+  those cards. A test's fixture's netlist stays text (`--extracted`) until the
+  fixtures are typed.
+- Each reader holds the message to its pins and its text by the same functions
+  (ledare/sim/compile/probed.rs: `extraction_ports`, `extracted_cards`,
+  `same_cards`), so that no reader takes a card or a pin that the text, which
+  names the module and binds a pool's identity, doesn't hold. The block under
+  test takes no card of the message but those that the grammar parses of the
+  card writer's text of it, held to the schematic's ports.
 - A runner pool's identity hashes its first round's compile inputs without the
   messages (ledare/spec/runner/rounds.rs, `without_extractions`), which the
   modules' texts bind already: the compiler compiles a message's cards only

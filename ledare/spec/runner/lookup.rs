@@ -52,10 +52,11 @@ struct BaseLookup {
 }
 
 /// The nodes of `module`, an external SPICE module of `fixture`'s testbench
-/// `package`, whose text is `spice`: of its block's extraction, where the
-/// fixture carries it (`Annotated.extraction`), refused where its pins aren't
-/// the module's ports (`extraction_nodes`), else its text's, parsed with
-/// `vocabulary`.
+/// `package`, whose text is `spice`: of its block's extraction's cards, where
+/// the fixture carries it (`Annotated.extraction`), refused where its pins
+/// aren't the module's ports or its cards aren't those that the grammar
+/// parses of the text with `vocabulary` (`extraction_nodes`), else its
+/// text's.
 fn module_nodes(
     fixture: &compile::Fixture,
     package: &Package,
@@ -71,7 +72,7 @@ fn module_nodes(
             let own = (package.modules.iter())
                 .find(|found| found.name == module)
                 .ok_or_else(|| format!("the testbench has no module {module:?}"))?;
-            extraction_nodes(own, extraction)
+            extraction_nodes(own, extraction, spice, vocabulary)
         }
         None => spice_nodes(module, spice, vocabulary),
     }

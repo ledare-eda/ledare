@@ -2,15 +2,20 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The walk that finds a probed net inside a circuit's instances or extracted
-//! SPICE text (`probed`; decisions/netlists_and_simulation.md), and the nodes
-//! of an extracted module of its block's extraction (`extraction_nodes`).
+//! SPICE text (`probed`; decisions/netlists_and_simulation.md), and what
+//! every reader of an extraction's typed result holds it to before it takes
+//! its cards or its pins (decisions/netlists_and_simulation.md, "Code that
+//! reads an extracted netlist reads its typed result, ..."): its pins, the
+//! ports of the module or schematic that it is of (`extraction_ports`); its
+//! cards, renamed to its module (`extracted_cards`), those that the grammar
+//! parses of the text that the module holds of them (`same_cards`); and the
+//! nodes of a module of them (`extraction_nodes`).
 
 use std::collections::{HashMap, HashSet};
 
 use circuit_rust_proto::ledare::{Module, Package, module};
-use external_spice::Vocabulary;
+use external_spice::{Spice, Vocabulary};
 use extraction_rust_proto::ledare::Extraction;
-use extraction_rust_proto::ledare::extraction::card;
 use pdk_rust_proto::ledare::Pdk;
 
 /// The net that a probe's path names inside an instance of a testbench
@@ -33,15 +38,36 @@ pub fn spice_nodes(
 ) -> Result<HashSet<String>, String> {
     let parsed = external_spice::parse(module, spice, vocabulary, false)
         .map_err(|error| error.to_string())?;
-    let mut nodes: HashSet<String> = parsed.pins.into_iter().collect();
-    for item in &parsed.body {
+    Ok(nodes_of(&parsed))
+}
+
+/// The subcircuit pins and every card's nodes of `spice`, a parsed module.
+pub fn nodes_of(spice: &Spice) -> HashSet<String> {
+    let mut nodes: HashSet<String> = spice.pins.iter().cloned().collect();
+    for item in &spice.body {
         if let external_spice::Item::Card(card) = item {
             for node in card.nodes() {
                 nodes.insert(node.to_string());
             }
         }
     }
-    Ok(nodes)
+    nodes
+}
+
+/// That `cards`, an extraction's cards as the card writer gives them, are
+/// `parsed`, those that the grammar parses of the text that `module` holds of
+/// them: each item's kind, a card or a comment line, and in order, a card's
+/// words, its line and its end comment, and the text's frame. The text that
+/// a pool's identity binds pins the cards only so: a comment line of a card's
+/// words writes the card's line, so that a reader of the cards alone would
+/// leave the card out where the text holds it.
+pub fn same_cards(module: &str, cards: &Spice, parsed: &Spice) -> Result<(), String> {
+    if cards == parsed {
+        return Ok(());
+    }
+    Err(format!(
+        "{module}: its extraction's cards aren't the cards that the grammar parses of its text"
+    ))
 }
 
 /// That `extraction`'s pins are `module`'s ports, the module of an extracted
@@ -73,29 +99,57 @@ pub fn extraction_ports(module: &Module, extraction: &Extraction) -> Result<(), 
     Ok(())
 }
 
-/// The pins and every card's nodes of `module`, an extracted block's, of its
-/// extraction (ledare/circuit/extraction.proto): its ports, which the
-/// extraction's are (`extraction_ports`), and the nets of each device and
-/// parasitic, the nodes that `spice_nodes` reads of the text that the card
-/// writer writes of it, as a device's nets are an X or a D card's words
-/// between its name and its cell or model.
+/// The cards of `module`, an external SPICE module of a block extracted from
+/// its layout, of the extraction's typed result, `extraction`, refused where
+/// its pins aren't the module's ports (`extraction_ports`), before they are
+/// renamed: the card writer's netlist of it (`extraction_cards::spice`), its
+/// subcircuit the module's, its pins the module's ports in their order, its
+/// `.ends` card naming the subcircuit where it names one, and its text ending
+/// in a newline, as the block under test renames the extraction's netlist
+/// (ledare/layout/extracted.py, `_renamed`). Refused, too, where `module`
+/// isn't an external SPICE module, or where the message is no netlist of the
+/// grammar.
+pub fn extracted_cards(module: &Module, extraction: &Extraction) -> Result<Spice, String> {
+    let Some(module::Body::ExternalSpice(external)) = &module.body else {
+        return Err(format!(
+            "{}: its block carries an extraction, but it isn't an external SPICE module",
+            module.name
+        ));
+    };
+    extraction_ports(module, extraction)?;
+    let mut spice = extraction_cards::spice(extraction)
+        .map_err(|error| format!("{}: its extraction: {error}", module.name))?;
+    spice.subckt = external.subckt.clone();
+    spice.pins = module.ports.iter().map(|port| port.name.clone()).collect();
+    if spice.ends.len() == 2 {
+        spice.ends[1] = external.subckt.clone();
+    }
+    // The block under test writes the text as `"\n".join(text.splitlines())
+    // + "\n"`, which ends in one newline, so that its last line, the
+    // `.ends` card's or a comment's, is followed by an empty one.
+    if spice.tail.last().is_none_or(|line| !line.is_empty()) {
+        spice.tail.push(String::new());
+    }
+    Ok(spice)
+}
+
+/// The pins and every card's nodes of `module`, an extracted block's whose
+/// text is `text`, of its extraction (ledare/circuit/extraction.proto): its
+/// cards renamed to it (`extracted_cards`), refused where they aren't those
+/// that the grammar parses of the text with `vocabulary` (`same_cards`), so
+/// that no probe resolves to a node that the deck, which the deck compiler
+/// writes of the same cards, hasn't.
 pub fn extraction_nodes(
     module: &Module,
     extraction: &Extraction,
+    text: &str,
+    vocabulary: &Vocabulary,
 ) -> Result<HashSet<String>, String> {
-    extraction_ports(module, extraction)?;
-    let mut nodes: HashSet<String> = module.ports.iter().map(|port| port.name.clone()).collect();
-    for found in &extraction.cards {
-        let nets = match &found.element {
-            Some(card::Element::Device(device)) => &device.nets,
-            Some(card::Element::Resistor(parasitic) | card::Element::Capacitor(parasitic)) => {
-                &parasitic.nets
-            }
-            Some(card::Element::Comment(_)) | None => continue,
-        };
-        nodes.extend(nets.iter().cloned());
-    }
-    Ok(nodes)
+    let cards = extracted_cards(module, extraction)?;
+    let parsed = external_spice::parse(&module.name, text, vocabulary, false)
+        .map_err(|error| error.to_string())?;
+    same_cards(&module.name, &cards, &parsed)?;
+    Ok(nodes_of(&cards))
 }
 
 /// Walks `package` to resolve `probe`, calling `nodes_of(module_name, spice)`

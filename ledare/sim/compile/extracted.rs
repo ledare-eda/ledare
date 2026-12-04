@@ -20,14 +20,16 @@
 //! (`extracted`), and of cards that aren't those that the grammar parses of
 //! the text, a comment line that the text writes as a card's, as the deck
 //! compiler's cache refuses them where it parses the text with the PDK's
-//! vocabulary (ledare/sim/compile/spice_writer.rs, `SpiceCache`).
+//! vocabulary (ledare/sim/compile/spice_writer.rs, `SpiceCache`; probed.rs's
+//! `same_cards`, which the runner's probe walk and the symmetry check hold
+//! the cards to alike).
 
 use std::sync::Arc;
 
 use circuit_rust_proto::ledare::{Module, module};
 use external_spice::Spice;
 use extraction_rust_proto::ledare::Extraction;
-use sim_compile_probed::extraction_ports;
+use sim_compile_probed::extracted_cards;
 
 /// An extracted module's cards, of its block's extraction, and its text, the
 /// card writer's of them, which the module holds.
@@ -38,37 +40,15 @@ pub struct Extracted {
 }
 
 /// The cards of `module`, an external SPICE module of a block extracted from
-/// its layout, of the extraction's typed result, `extraction`: the card
-/// writer's netlist of it (`extraction_cards::spice`), its subcircuit the
-/// module's, its pins the module's ports in their order, its `.ends` card
-/// naming the subcircuit where it names one, and its text ending in a
-/// newline, as the block under test renames the extraction's netlist
-/// (ledare/layout/extracted.py, `_renamed`). Refused where `module` isn't an
-/// external SPICE module, where the extraction's pins aren't the module's
-/// ports (`extraction_ports`), before they are renamed, where the message is
-/// no netlist of the grammar, or where the module's text isn't the text of
-/// those cards.
+/// its layout, of the extraction's typed result, `extraction`, renamed to the
+/// module (`extracted_cards`), and its text, refused where the module's text
+/// isn't the text of those cards. The deck compiler's cache holds the cards,
+/// too, to those that the grammar parses of the text (`same_cards`).
 pub fn extracted(module: &Module, extraction: &Extraction) -> Result<Extracted, String> {
+    let spice = extracted_cards(module, extraction)?;
     let Some(module::Body::ExternalSpice(external)) = &module.body else {
-        return Err(format!(
-            "{}: its block carries an extraction, but it isn't an external SPICE module",
-            module.name
-        ));
+        unreachable!("extracted_cards refuses a module of another body");
     };
-    extraction_ports(module, extraction)?;
-    let mut spice = extraction_cards::spice(extraction)
-        .map_err(|error| format!("{}: its extraction: {error}", module.name))?;
-    spice.subckt = external.subckt.clone();
-    spice.pins = module.ports.iter().map(|port| port.name.clone()).collect();
-    if spice.ends.len() == 2 {
-        spice.ends[1] = external.subckt.clone();
-    }
-    // The block under test writes the text as `"\n".join(text.splitlines())
-    // + "\n"`, which ends in one newline, so that its last line, the
-    // `.ends` card's or a comment's, is followed by an empty one.
-    if spice.tail.last().is_none_or(|line| !line.is_empty()) {
-        spice.tail.push(String::new());
-    }
     let text = spice.text();
     if text != external.spice {
         return Err(format!(

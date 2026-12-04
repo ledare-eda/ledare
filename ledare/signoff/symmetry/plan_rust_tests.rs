@@ -331,3 +331,71 @@ fn a_blocks_extraction_plans_what_its_text_planned() {
     assert_eq!(requests(&of_message), requests(&of_text));
     assert_eq!(requests(&of_text).len(), 4);
 }
+
+/// The planning of the array of its block's extraction, `message`, in
+/// `here`, at its first stage.
+fn planned_of(here: &Path, message: &Extraction) -> Given {
+    let mut given = planned(here, "", false);
+    let path = here.join("extraction.binpb");
+    std::fs::write(&path, message.encode_to_vec()).unwrap();
+    given.files.extracted = Extracted::Extraction(path);
+    given
+}
+
+/// The review of 3.3's case: the array's MIMs as comment lines of their
+/// words, which the text writes as the MIMs' lines, so that the text and the
+/// pool's identity are those of the MIMs, are refused before anything is
+/// planned, as the readings would record a netlist of no MIM.
+#[test]
+fn an_extractions_cards_that_its_text_doesnt_mean_are_refused() {
+    let mut message = array_extraction();
+    for (found, line) in message.cards.iter_mut().zip([
+        "XC10 top b1 cap_mim_2f0fF",
+        "XC20 top b2 cap_mim_2f0fF",
+        "XC21 top b2 cap_mim_2f0fF",
+    ]) {
+        *found = Card {
+            element: Some(card::Element::Comment(line.to_string())),
+            ..Default::default()
+        };
+    }
+    assert_eq!(
+        extraction_cards::text(&message).unwrap(),
+        extraction_cards::text(&array_extraction()).unwrap()
+    );
+    let here = directory("commented");
+    assert_eq!(
+        plan(&planned_of(&here, &message)).unwrap_err(),
+        value_error(
+            "array: its extraction's cards aren't the cards that the grammar parses of its text"
+        )
+    );
+    assert!(!here.join("plan.binpb").exists());
+}
+
+/// The review of 3.3's case: an extraction whose ports and `.subckt` pins
+/// name a pin that the schematic hasn't is refused before anything is
+/// planned.
+#[test]
+fn an_extraction_of_other_pins_than_its_schematics_is_refused() {
+    let mut message = array_extraction();
+    let frame = message.text.as_option_mut().expect("its frame");
+    for pin in frame.pins.iter_mut() {
+        if pin == "b2" {
+            *pin = "ghost_review_probe".to_string();
+        }
+    }
+    for pin in message.ports.iter_mut() {
+        if pin == "b2" {
+            *pin = "ghost_review_probe".to_string();
+        }
+    }
+    let here = directory("ghost");
+    assert_eq!(
+        plan(&planned_of(&here, &message)).unwrap_err(),
+        value_error(
+            "array: its extraction's ports top b1 ghost_review_probe aren't its ports top b1 b2"
+        )
+    );
+    assert!(!here.join("plan.binpb").exists());
+}

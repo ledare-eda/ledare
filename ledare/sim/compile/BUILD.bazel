@@ -63,7 +63,9 @@ buffa_rust_library(
 )
 
 # Pure probe walk shared by the deck compiler and `spec_decode::lookup`, and
-# the nodes of an extracted module of its block's extraction.
+# what every reader of an extraction's typed result holds it to: its pins,
+# the module's ports, and its cards, those that the grammar parses of its
+# module's text.
 rust_library(
     name = "probed",
     srcs = ["probed.rs"],
@@ -74,6 +76,7 @@ rust_library(
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:external_spice_rust",
+        "//ledare/circuit:extraction_cards_rust",
         "//ledare/circuit:extraction_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
     ],

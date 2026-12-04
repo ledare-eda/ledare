@@ -25,6 +25,7 @@ use pdk_rust_proto::ledare::{DiodeSpice, Pdk, Simulation, SourceDrain, SpiceGeom
 
 use crate::extracted::Extracted;
 use crate::gradient::{self, Gradient, Parameter, Place, Polarity, Shifted};
+use crate::probed::same_cards;
 use crate::stress::{self, Mosfets, Stressed};
 
 /// What a netlist of a Monte Carlo sample writes of its devices' random values,
@@ -849,12 +850,7 @@ impl SpiceCache {
         if Arc::ptr_eq(&parsed, &found.spice) {
             return Ok(parsed);
         }
-        if *parsed != *found.spice {
-            return Err(format!(
-                "{module}: its extraction's cards aren't the cards that the grammar parses of its \
-                 text"
-            ));
-        }
+        same_cards(module, &found.spice, &parsed)?;
         let cards = Arc::clone(&found.spice);
         // The parse's entry keeps the extraction's cards, the same, so that
         // the next reader's are held to them by their pointers.

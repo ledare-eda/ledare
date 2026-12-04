@@ -220,7 +220,12 @@ fn a_fixture_whose_modules_text_isnt_its_extractions_is_refused() {
 fn an_extractions_nodes_are_those_of_its_modules_text() {
     let text = renamed(".ends");
     assert_eq!(
-        crate::probed::extraction_nodes(&module_of(&text), &extraction(".ends")),
+        crate::probed::extraction_nodes(
+            &module_of(&text),
+            &extraction(".ends"),
+            &text,
+            &vocabulary()
+        ),
         crate::probed::spice_nodes("top_extracted", &text, &vocabulary())
     );
 }

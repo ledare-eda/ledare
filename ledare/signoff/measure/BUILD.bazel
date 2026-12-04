@@ -373,6 +373,7 @@ rust_library(
         "//ledare/signoff/symmetry:symmetry_readings_rust_proto",
         "//ledare/signoff/symmetry:symmetry_rust",
         "//ledare/sim/compile:compile_rust_proto",
+        "//ledare/sim/compile:probed",
         "//ledare/spec:expectations_rust",
         "//ledare/spec/runner:data_spec_rust_proto",
         "//ledare/spec/runner:decode",

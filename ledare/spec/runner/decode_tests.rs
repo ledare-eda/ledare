@@ -16,7 +16,7 @@ use circuit_rust_proto::ledare::{
     Package, Port, SourceValue, VoltageSource, device, module, port,
 };
 use extraction_rust_proto::ledare::Extraction;
-use extraction_rust_proto::ledare::extraction::{Card, Parasitic, card};
+use extraction_rust_proto::ledare::extraction::{Card, OwnFill, Parasitic, Text, card};
 use preparation_rust_proto::ledare::spec::PreparedSession;
 use session_testing::{plot, write_session};
 
@@ -501,41 +501,67 @@ fn probes_inside_extracted_block_at_multiple_levels() {
 }
 
 /// The extraction of `extracted_multilevel`'s block: its resistors, by the
-/// nets that its text names.
+/// nets that its text names, and its text's frame.
 fn multilevel_extraction() -> Extraction {
-    let resistor = |name: &str, a: &str, b: &str| Card {
+    let resistor = |name: &str, a: &str, b: &str, value: &str| Card {
         name: name.to_string(),
         element: Some(card::Element::Resistor(Box::new(Parasitic {
             nets: vec![a.to_string(), b.to_string()],
-            value: "100".to_string(),
+            value: value.to_string(),
             ..Default::default()
         }))),
         ..Default::default()
     };
     Extraction {
+        gds_sha256: "ab12".to_string(),
         subcircuit: "top".to_string(),
         ports: vec!["a".to_string(), "y".to_string()],
         cards: vec![
-            resistor("R0", "a", "mid"),
-            resistor("R1", "mid", "XX1.mid"),
-            resistor("R2", "XX1.mid", "XX1.XX2.tail"),
-            resistor("R3", "XX1.XX2.tail", "XX1.R1.b"),
-            resistor("R4", "XX1.R1.b", "y"),
+            resistor("R0", "a", "mid", "100"),
+            resistor("R1", "mid", "XX1.mid", "200"),
+            resistor("R2", "XX1.mid", "XX1.XX2.tail", "300"),
+            resistor("R3", "XX1.XX2.tail", "XX1.R1.b", "400"),
+            resistor("R4", "XX1.R1.b", "y", "500"),
         ],
+        own_fill: MessageField::some(OwnFill::default()),
+        text: MessageField::some(Text {
+            pins: vec!["a".to_string(), "y".to_string()],
+            widths: vec![2],
+            ends: vec![".ends".to_string()],
+            tail: vec![String::new()],
+            ..Default::default()
+        }),
         ..Default::default()
     }
 }
 
-/// A probe inside an extracted block whose fixture carries its extraction
-/// is found among the extraction's nodes, which the deck's cards are of,
-/// not by parsing the module's text, here none.
-#[test]
-fn probes_inside_an_extracted_block_of_its_extraction() {
+/// `extracted_multilevel`'s module with the text that the block under test
+/// writes of `multilevel_extraction`, the card writer's, renamed.
+fn multilevel_of_its_extraction() -> Module {
     let mut module = extracted_multilevel();
     if let Some(module::Body::ExternalSpice(external)) = &mut module.body {
-        external.spice.clear();
+        external.spice = "\
+* ledare: extracted from the GDS with sha256 ab12
+* ledare: own fill 0 squares, 0 stated exclusions
+.subckt top_extracted a y
+R0 a mid 100
+R1 mid XX1.mid 200
+R2 XX1.mid XX1.XX2.tail 300
+R3 XX1.XX2.tail XX1.R1.b 400
+R4 XX1.R1.b y 500
+.ends
+"
+        .to_string();
     }
-    let package = bench_with_dut("gnd", "top_extracted", vec![module]);
+    module
+}
+
+/// A probe inside an extracted block whose fixture carries its extraction
+/// is found among the nodes of the extraction's cards, which the deck's
+/// cards are, where they are the cards that the module's text holds.
+#[test]
+fn probes_inside_an_extracted_block_of_its_extraction() {
+    let package = bench_with_dut("gnd", "top_extracted", vec![multilevel_of_its_extraction()]);
     let fixture = compile::Fixture {
         annotated: vec![compile::Annotated {
             module: "top_extracted".to_string(),
@@ -571,8 +597,38 @@ fn probes_inside_an_extracted_block_of_its_extraction() {
             .expect_err("missing net refused")
             .contains("has no net 'X1.nope'")
     );
-    // Without the extraction, the module's text, here none, is parsed.
-    assert!(Lookup::for_fixture(&fixture_of(package), None, &probes).is_err());
+    // Without the extraction, the module's text is parsed, to the same nodes.
+    assert_eq!(
+        Lookup::for_fixture(&fixture_of(package), None, &probes).expect("lookup"),
+        found
+    );
+}
+
+/// The review of 3.3's case, of the probe walk: an extraction one of whose
+/// cards is a comment line of its words, which the module's text writes as
+/// the card's line, is refused, rather than its nodes taken for the deck's.
+#[test]
+fn an_extractions_cards_that_its_text_doesnt_mean_are_refused() {
+    let package = bench_with_dut("gnd", "top_extracted", vec![multilevel_of_its_extraction()]);
+    let mut extraction = multilevel_extraction();
+    extraction.cards[4] = Card {
+        element: Some(card::Element::Comment("R4 XX1.R1.b y 500".to_string())),
+        ..Default::default()
+    };
+    let fixture = compile::Fixture {
+        annotated: vec![compile::Annotated {
+            module: "top_extracted".to_string(),
+            extraction: MessageField::some(extraction),
+            ..Default::default()
+        }],
+        ..fixture_of(package)
+    };
+    let refused =
+        Lookup::for_fixture(&fixture, None, &["DUT.mid".to_string()]).expect_err("refused");
+    assert_eq!(
+        refused,
+        "top_extracted: its extraction's cards aren't the cards that the grammar parses of its text"
+    );
 }
 
 /// The review of 3.3's case: an extraction whose ports name a pin that its
