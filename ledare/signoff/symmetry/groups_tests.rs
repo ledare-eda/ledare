@@ -8,8 +8,8 @@
 
 use buffa::Message as _;
 use circuit_rust_proto::ledare::{
-    Instance, Intent, Module, Netlist as Circuit, PdkCapacitor, PdkResistor, Polarity, Port,
-    SymmetryPair, intent, match_group,
+    Connection, Instance, Intent, Module, Netlist as Circuit, PdkCapacitor, PdkResistor, Polarity,
+    Port, SymmetryPair, intent, match_group,
 };
 use symmetry_readings_rust_proto::ledare::SymmetryReadings;
 use symmetry_readings_rust_proto::ledare::symmetry_readings::{
@@ -463,7 +463,12 @@ fn a_member_s_mean_on_a_net_is_numpy_s() {
     // Sixteen terminals, whose pairwise sum in eight lanes keeps what a sum
     // left to right rounds away.
     let on_net: Vec<OnNet> = (0..16)
-        .map(|k| ("M1".to_string(), "s".to_string(), format!("n{k}")))
+        .map(|k| OnNet {
+            name: "M1".to_string(),
+            label: "s",
+            members: vec![("M1".to_string(), "s")],
+            node: format!("n{k}"),
+        })
         .collect();
     let at: HashMap<String, f64> = (0..16)
         .map(|k| (format!("n{k}"), if k == 0 { 1.0 } else { 1e-16 }))
@@ -659,4 +664,362 @@ fn a_share_of_infinities_is_x86s_nan() {
     let nan = f64::from_bits(0x7ff8_0000_0000_0123);
     assert_eq!(share(nan, inf, inf).to_bits(), 0x7ff8_0000_0000_0123);
     assert_eq!(share(3.0, 1.0, 4.0), 0.5);
+}
+
+fn netlist_of(lines: &[&str]) -> Netlist {
+    Netlist {
+        body: lines
+            .iter()
+            .map(|line| Item {
+                item: Some(item::Item::Card(Box::new(Message {
+                    words: line.split(' ').map(String::from).collect(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+fn resistor_device(name: &str, a: &str, b: &str, body: &str) -> Device {
+    Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::PdkResistor(Box::new(PdkResistor {
+            a: a.into(),
+            b: b.into(),
+            body: body.into(),
+            cell: "rcell".into(),
+            multiplier: 1,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn capacitor_device(name: &str, a: &str, b: &str) -> Device {
+    Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::PdkCapacitor(Box::new(PdkCapacitor {
+            a: a.into(),
+            b: b.into(),
+            cell: "ccell".into(),
+            multiplier: 1,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+/// Builds a package with matched pair M1/M2 sharing `tail` (optionally a port)
+/// plus extra top-level devices, instances, and modules, and returns its drops
+/// comparison on `tail` for the given extracted netlist and currents.
+fn tail_drops(
+    tail_is_port: bool,
+    extra_devices: Vec<Device>,
+    instances: Vec<Instance>,
+    extra_modules: Vec<Module>,
+    lines: &[&str],
+    extra_currents: &[(&str, &[(&str, f64)])],
+) -> MemberComparison {
+    let nets = ["inp", "inn", "outp", "outn", "tail", "vss"];
+    let ports: Vec<Port> = nets
+        .iter()
+        .filter(|&&n| tail_is_port || n != "tail")
+        .map(|n| Port {
+            name: n.to_string(),
+            ..Default::default()
+        })
+        .collect();
+    let mut devices = vec![
+        mosfet_device("M1", "outp", "inp", "tail"),
+        mosfet_device("M2", "outn", "inn", "tail"),
+    ];
+    devices.extend(extra_devices);
+    let mut modules = vec![Module {
+        name: "top".into(),
+        ports,
+        body: Some(Body::Netlist(Box::new(Circuit {
+            nets: nets.iter().map(|n| n.to_string()).collect(),
+            devices,
+            instances,
+            intents: vec![intent(intent::Kind::Match(Box::new(MatchGroup {
+                members: vec!["M1".into(), "M2".into()],
+                electrical: vec![match_group::Electrical::WIRING_DROP_MATCH.into()],
+                ..Default::default()
+            })))],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }];
+    modules.extend(extra_modules);
+    let package = Package {
+        top: "top".into(),
+        modules,
+        ..Default::default()
+    };
+    let mut currents: calibration::ByTerminal = [
+        (
+            "M1".to_string(),
+            [("d".to_string(), 1e-3), ("s".to_string(), -1e-3)].into(),
+        ),
+        (
+            "M2".to_string(),
+            [("d".to_string(), 1e-3), ("s".to_string(), -1e-3)].into(),
+        ),
+    ]
+    .into();
+    for &(device, terminals) in extra_currents {
+        currents.insert(
+            device.to_string(),
+            terminals.iter().map(|&(t, v)| (t.to_string(), v)).collect(),
+        );
+    }
+    let sigma_key = Mosfet {
+        cell: "nfet".into(),
+        fingers: 1,
+        multiplier: 1,
+        ..Default::default()
+    }
+    .encode_to_vec();
+    let calibrated = Calibrated {
+        operating: Some(OperatingPoint::new(
+            currents,
+            Default::default(),
+            vec![(sigma_key, 1e-3, 2e-3)],
+        )),
+        without: UNMEASURED.to_string(),
+        ..Default::default()
+    };
+    let read = netlist_of(lines);
+    let found = compare_groups(&cards(&read), &package, &HashMap::new(), &calibrated).unwrap();
+    found[0].rules[0].comparisons[0].clone()
+}
+
+#[test]
+fn swapped_end_parallel_resistors_add_currents_on_pinned_and_unpinned_nets() {
+    // Pinned net with equal swapped-end parallel resistors: R1 (a=tail, b=vss)
+    // and R2 (a=vss, b=tail) each sink 1 mA from tail, matching M1 and M2's
+    // 1 mA each; split across two extracted copies in opposite pin orders.
+    let equal = tail_drops(
+        true,
+        vec![
+            resistor_device("R1", "tail", "vss", "vss"),
+            resistor_device("R2", "vss", "tail", "vss"),
+        ],
+        Vec::new(),
+        Vec::new(),
+        &[
+            "XM1 outp inp tail.m1 vss nfet w=1",
+            "XM2 outn inn tail.m2 vss nfet w=1",
+            "XR1 tail.m1 vss vss rcell",
+            "XR2 vss tail.m2 vss rcell",
+            "R_m1 tail tail.m1 5",
+            "R_m2 tail tail.m2 10",
+        ],
+        &[
+            ("R1", &[("a", 1e-3), ("b", -1e-3)]),
+            ("R2", &[("a", -1e-3), ("b", 1e-3)]),
+        ],
+    );
+    // Each branch injects +1 mA (MOSFET) - 1 mA (half of 2 mA) = 0 A.
+    assert!(
+        equal.value.abs() < 1e-12 && equal.other_value.abs() < 1e-12,
+        "{equal:?}"
+    );
+
+    // Unequal swapped-end parallel resistors (3 mA + 1 mA = 4 mA total, 2 mA
+    // per copy -> net -1 mA on each branch, -5 mV on M1 and -10 mV on M2).
+    let unequal = tail_drops(
+        true,
+        vec![
+            resistor_device("R1", "tail", "vss", "vss"),
+            resistor_device("R2", "vss", "tail", "vss"),
+        ],
+        Vec::new(),
+        Vec::new(),
+        &[
+            "XM1 outp inp tail.m1 vss nfet w=1",
+            "XM2 outn inn tail.m2 vss nfet w=1",
+            "XR1 tail.m1 vss vss rcell",
+            "XR2 vss tail.m2 vss rcell",
+            "R_m1 tail tail.m1 5",
+            "R_m2 tail tail.m2 10",
+        ],
+        &[
+            ("R1", &[("a", 3e-3), ("b", -3e-3)]),
+            ("R2", &[("a", -1e-3), ("b", 1e-3)]),
+        ],
+    );
+    assert!(
+        (unequal.value - (-5e-3)).abs() < 1e-12 && (unequal.other_value - (-10e-3)).abs() < 1e-12,
+        "{unequal:?}"
+    );
+
+    // Unpinned internal net: M1 (+1 mA) and M2 (+1 mA) feed tail.r1 through
+    // 5 ohm and 9 ohm branches, while R1+R2 sinks 2 mA at tail.r1 so KCL holds.
+    // With reference at tail.m1 (0 V), V(tail.r1) = -5 mV and V(tail.m2) = +4 mV.
+    let unpinned = tail_drops(
+        false,
+        vec![
+            resistor_device("R1", "tail", "vss", "vss"),
+            resistor_device("R2", "vss", "tail", "vss"),
+        ],
+        Vec::new(),
+        Vec::new(),
+        &[
+            "XM1 outp inp tail.m1 vss nfet w=1",
+            "XM2 outn inn tail.m2 vss nfet w=1",
+            "XR1 tail.r1 vss vss rcell",
+            "XR2 vss tail.r1 vss rcell",
+            "R_a tail.m1 tail.r1 5",
+            "R_b tail.m2 tail.r1 9",
+        ],
+        &[
+            ("R1", &[("a", 1e-3), ("b", -1e-3)]),
+            ("R2", &[("a", -1e-3), ("b", 1e-3)]),
+        ],
+    );
+    assert!(
+        unpinned.value.abs() < 1e-12 && (unpinned.other_value - 4e-3).abs() < 1e-12,
+        "{unpinned:?}"
+    );
+}
+
+#[test]
+fn swapped_ds_parallel_mosfets_including_diode_connected_add_currents() {
+    let mut m3 = mosfet_device("M3", "tail", "tail", "vss");
+    let mut m4 = mosfet_device("M4", "vss", "tail", "tail");
+    for d in [&mut m3, &mut m4] {
+        if let Some(device::Kind::Mosfet(m)) = &mut d.kind {
+            m.cell = "nfet_bias".into();
+        }
+    }
+    let found = tail_drops(
+        true,
+        vec![m3, m4],
+        Vec::new(),
+        Vec::new(),
+        &[
+            "XM1 outp inp tail.m1 vss nfet w=1",
+            "XM2 outn inn tail.m2 vss nfet w=1",
+            "XM34 tail.r1 tail.g1 vss vss nfet_bias w=1",
+            "R_1 tail tail.m1 10",
+            "R_2 tail.m1 tail.r1 1",
+            "R_3 tail tail.m2 10",
+            "R_4 tail tail.g1 1",
+        ],
+        &[
+            ("M3", &[("d", 1e-3), ("g", 0.0), ("s", -1e-3)]),
+            ("M4", &[("d", -1e-3), ("g", 0.0), ("s", 1e-3)]),
+        ],
+    );
+    // M3.d (+1 mA) and M4.s (+1 mA) draw 2 mA through R_1 alongside M1.s (-1 mA),
+    // leaving -1 mA through R_1 -> -10 mV at tail.m1 vs +10 mV at tail.m2.
+    assert!(
+        (found.value - (-10e-3)).abs() < 1e-12 && (found.other_value - 10e-3).abs() < 1e-12,
+        "{found:?}"
+    );
+}
+
+#[test]
+fn cross_instance_swapped_parallel_resistors_add_currents() {
+    let child = Module {
+        name: "leg".into(),
+        ports: vec![
+            Port {
+                name: "p".into(),
+                ..Default::default()
+            },
+            Port {
+                name: "q".into(),
+                ..Default::default()
+            },
+            Port {
+                name: "sub".into(),
+                ..Default::default()
+            },
+        ],
+        body: Some(Body::Netlist(Box::new(Circuit {
+            nets: vec!["p".into(), "q".into(), "sub".into()],
+            devices: vec![resistor_device("R1", "p", "q", "sub")],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let inst = |name: &str, p: &str, q: &str| Instance {
+        name: name.into(),
+        module: "leg".into(),
+        connections: vec![
+            Connection {
+                port: "p".into(),
+                net: p.into(),
+                ..Default::default()
+            },
+            Connection {
+                port: "q".into(),
+                net: q.into(),
+                ..Default::default()
+            },
+            Connection {
+                port: "sub".into(),
+                net: "vss".into(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let found = tail_drops(
+        true,
+        Vec::new(),
+        vec![inst("X1", "tail", "vss"), inst("X2", "vss", "tail")],
+        vec![child],
+        &[
+            "XM1 outp inp tail.m1 vss nfet w=1",
+            "XM2 outn inn tail.m2 vss nfet w=1",
+            "XR tail.m1 vss vss rcell",
+            "R_1 tail tail.m1 10",
+            "R_2 tail tail.m2 10",
+        ],
+        &[
+            ("XX1.R1", &[("a", 1e-3), ("b", -1e-3)]),
+            ("XX2.R1", &[("a", -1e-3), ("b", 1e-3)]),
+        ],
+    );
+    // XX1.R1.a (+1 mA) + XX2.R1.b (+1 mA) = 2 mA drawn at tail.m1 alongside
+    // M1.s (-1 mA) -> -10 mV at tail.m1 vs +10 mV at tail.m2.
+    assert!(
+        (found.value - (-10e-3)).abs() < 1e-12 && (found.other_value - 10e-3).abs() < 1e-12,
+        "{found:?}"
+    );
+}
+
+#[test]
+fn back_to_back_parallel_capacitors_with_dc_leakage_add_currents() {
+    let found = tail_drops(
+        true,
+        vec![
+            capacitor_device("C1", "tail", "vss"),
+            capacitor_device("C2", "vss", "tail"),
+        ],
+        Vec::new(),
+        Vec::new(),
+        &[
+            "XM1 outp inp tail.m1 vss nfet w=1",
+            "XM2 outn inn tail.m2 vss nfet w=1",
+            "XC tail.m1 vss ccell",
+            "R_1 tail tail.m1 10",
+            "R_2 tail tail.m2 10",
+        ],
+        &[
+            ("C1", &[("a", 1e-3), ("b", -1e-3)]),
+            ("C2", &[("a", -1e-3), ("b", 1e-3)]),
+        ],
+    );
+    // C1.a (+1 mA) + C2.b (+1 mA) = 2 mA leakage drawn at tail.m1 alongside
+    // M1.s (-1 mA) -> -10 mV at tail.m1 vs +10 mV at tail.m2.
+    assert!(
+        (found.value - (-10e-3)).abs() < 1e-12 && (found.other_value - 10e-3).abs() < 1e-12,
+        "{found:?}"
+    );
 }

@@ -5,8 +5,8 @@
 //! gave of the same inputs before this crate replaced it.
 
 use circuit_rust_proto::ledare::{
-    Device, Intent, MirrorParasitics, MirroredPair, Mosfet, NetPair, Netlist as Circuit, Port,
-    SymmetryPair, device,
+    Device, Intent, MirrorParasitics, MirroredPair, Mosfet, NetPair, Netlist as Circuit,
+    PdkResistor, Port, SymmetryPair, device,
 };
 use symmetry_readings_rust_proto::ledare::symmetry_readings::{
     Card as Message, Item, Netlist, item,
@@ -490,5 +490,163 @@ fn a_placed_block_s_nets_and_devices_are_named_by_its_path() {
             nets: vec!["outp".into()],
             devices: vec!["X1:M1".into()]
         }
+    );
+}
+
+#[test]
+fn parallel_devices_wired_opposite_ways_keep_each_member_s_terminal_labels() {
+    let resistor = |name: &str, a: &str, b: &str, body: &str| Device {
+        name: name.into(),
+        kind: Some(device::Kind::PdkResistor(Box::new(PdkResistor {
+            a: a.into(),
+            b: b.into(),
+            body: body.into(),
+            cell: "rcell".into(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let nets = ["x", "y", "vss"];
+    let package = Package {
+        top: "top".into(),
+        modules: vec![Module {
+            name: "top".into(),
+            ports: nets
+                .iter()
+                .map(|n| Port {
+                    name: n.to_string(),
+                    ..Default::default()
+                })
+                .collect(),
+            body: Some(Body::Netlist(Box::new(Circuit {
+                nets: nets.iter().map(|n| n.to_string()).collect(),
+                devices: vec![
+                    // Listed out of alphabetical order to verify member order
+                    // follows the sorted "+" name, while representative label
+                    // follows the first matched device.
+                    resistor("R2", "y", "x", "x"),
+                    resistor("R1", "x", "y", "x"),
+                    // Diode-connected MOSFETs with swapped drain and source.
+                    mosfet("M2", "y", "x", "x"),
+                    mosfet("M1", "x", "x", "y"),
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let read = netlist(&[
+        "XR_xy x.n1 y.n1 x.b1 rcell",
+        "XR_yx y.n2 x.n2 x.b2 rcell",
+        "XM_xy x.d1 x.g1 y.s1 vss nfet w=1",
+        "XM_yx y.d2 x.g2 x.s2 vss nfet w=1",
+    ]);
+    let found = extracted_terminals(&cards(&read), &package, &HashMap::new()).unwrap();
+    assert_eq!(found.len(), 4);
+
+    // XR_xy (x, y, x): R1 has a on x and b on y; R2 has b on x and a on y;
+    // body stays "body" for both even when tied to x.
+    assert_eq!(found[0].0, "R1+R2");
+    assert_eq!(
+        found[0].1,
+        vec![
+            Terminal {
+                label: "b",
+                members: vec![("R1".into(), "a"), ("R2".into(), "b")],
+                node: "x.n1".into(),
+                net: "x".into(),
+            },
+            Terminal {
+                label: "a",
+                members: vec![("R1".into(), "b"), ("R2".into(), "a")],
+                node: "y.n1".into(),
+                net: "y".into(),
+            },
+            Terminal {
+                label: "body",
+                members: vec![("R1".into(), "body"), ("R2".into(), "body")],
+                node: "x.b1".into(),
+                net: "x".into(),
+            },
+        ]
+    );
+
+    // XR_yx (y, x, x): reversed extraction order still maps each net to the
+    // exact same member labels.
+    assert_eq!(found[1].0, "R1+R2");
+    assert_eq!(
+        found[1].1,
+        vec![
+            Terminal {
+                label: "a",
+                members: vec![("R1".into(), "b"), ("R2".into(), "a")],
+                node: "y.n2".into(),
+                net: "y".into(),
+            },
+            Terminal {
+                label: "b",
+                members: vec![("R1".into(), "a"), ("R2".into(), "b")],
+                node: "x.n2".into(),
+                net: "x".into(),
+            },
+            Terminal {
+                label: "body",
+                members: vec![("R1".into(), "body"), ("R2".into(), "body")],
+                node: "x.b2".into(),
+                net: "x".into(),
+            },
+        ]
+    );
+
+    // XM_xy and XM_yx: swapped d/s diode-connected MOSFETs resolve d/s per
+    // member, keep gate "g" for both, and drop bulk.
+    assert_eq!(found[2].0, "M1+M2");
+    assert_eq!(
+        found[2].1,
+        vec![
+            Terminal {
+                label: "s",
+                members: vec![("M1".into(), "d"), ("M2".into(), "s")],
+                node: "x.d1".into(),
+                net: "x".into(),
+            },
+            Terminal {
+                label: "g",
+                members: vec![("M1".into(), "g"), ("M2".into(), "g")],
+                node: "x.g1".into(),
+                net: "x".into(),
+            },
+            Terminal {
+                label: "d",
+                members: vec![("M1".into(), "s"), ("M2".into(), "d")],
+                node: "y.s1".into(),
+                net: "y".into(),
+            },
+        ]
+    );
+    assert_eq!(found[3].0, "M1+M2");
+    assert_eq!(
+        found[3].1,
+        vec![
+            Terminal {
+                label: "d",
+                members: vec![("M1".into(), "s"), ("M2".into(), "d")],
+                node: "y.d2".into(),
+                net: "y".into(),
+            },
+            Terminal {
+                label: "g",
+                members: vec![("M1".into(), "g"), ("M2".into(), "g")],
+                node: "x.g2".into(),
+                net: "x".into(),
+            },
+            Terminal {
+                label: "s",
+                members: vec![("M1".into(), "d"), ("M2".into(), "s")],
+                node: "x.s2".into(),
+                net: "x".into(),
+            },
+        ]
     );
 }
