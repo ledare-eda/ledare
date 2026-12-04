@@ -5946,39 +5946,46 @@ that no report is read as another's message and the record and the table keep
 their formats: each field holds its run's report once, though two keys' entries
 built it, found among an entry's files by its path; where an entry's own file
 didn't build or can't be read, by the one run that the PDK's entry, or another
-variant's, names of it, and where none does, the entry is named by itself in
-`check_errors` with why, and the reader goes on; a report that an entry of the
-sign-off that failed built, which Bazel names in the entry's incomplete output
-group, as a run's beside one that faulted, goes as any other, whether or not the
-events name the entry's own file, where an entry of another kind, as a spec
-check's of shards, shows its failure alone, as before. Which entries are the
-sign-off's, a key's or the other runs', the manifest says, by their checks
+variant's, names of it, and where none does, the report is left out, never
+placed by a guess, and named by its path with why, on one line under
+`reports of <key>` in `check_errors`, which the table's list of check errors
+shows, and the reader goes on; a report that an entry of the sign-off that
+failed built, which Bazel names in the entry's incomplete output group, as a
+run's beside one that faulted, goes as any other, whether or not the events name
+the entry's own file, where an entry of another kind, as a spec check's of
+shards, shows its failure alone, as before. Which entries are the sign-off's, a
+key's or the other runs', the manifest says, by their checks
 (`record::is_signoff`), never what the events name of them. Each file that the
 events name of an entry, its reports and its own file alike, whatever else they
 name of it, is held to the length and the digest that they record of it, as a
 variant's parameters' file is, by the build's digest function, SHA-256, SHA-384
-or SHA-512; of another, as BLAKE3, which no crate of the reader's computes, a
-file can't be verified, and is refused with why, never taken by its length
-alone. So a report that a later build put at its path is its entry's failure,
-with why, not the build's report. The reader reads each file once, into memory
-(`record::Loaded`), holds those bytes to the digest, and parses and merges those
-same bytes, the entries' own files, the reports, the parameters' digest, the
-estimates and the figures, never reading a path again after it verified it, so
-that no file that a later build puts at a path between the check and the parse
-is read as the build's. An entry's own file, its file of its runs, that can't be
-read, isn't the build's or that the events don't name is a diagnostic of the
-entry's, `entry of <key>` in `check_errors`, never a run's failure: the PDK's
-entry names each run's report's path after a variant's prefix (`SweepRun.stem`,
-of `signoff_runs`, as the sign-off reports name it), so its reports are placed
-by their paths and its runs' status decided as ever, and a report that no file
-names is a diagnostic too. A run of an entry failed if and only if its report
-isn't among the files that the entry built, by their paths in its own file or
-the PDK's entry's: that is its status, decided from what built alone, so that a
-failure that two runs share, as their pool's planned answers', fails both, and
-no run that built fails, whatever failed action the build names. Each failed
-run's failure is in the field that it fills, never in another run's, its words
-the failed actions of the entry's sign-off reports target (`reports` in its
-file) whose outputs begin with its report's stem (`<prefix>_voltages_`,
+or SHA-512; a file whose event records no digest, or of another function, as
+BLAKE3, which no crate of the reader's computes, can't be verified, and is
+refused with why, never taken by its length alone. So a report that a later
+build put at its path is its entry's failure, with why, not the build's report.
+The reader parses only bytes that it holds to the digest, and holds one file's
+bytes at a time (`record::Loaded`): an entry's own file it reads once, holds to
+the digest and parses of those bytes when it reads the events; a report it reads
+in pieces and hashes then, keeping none of its bytes, and reads again when the
+record parses it, the report, the parameters' digest, the estimates or the
+figures, holding those bytes to the same digest before it parses them and
+keeping only what the record needs of them, so that a report that a later build
+replaced in between is its check's failure, never its report. `<name>_all`'s
+action reads each file that its arguments name when the record parses it, so
+that a report that two keys' entries name is read once. An entry's own file, its
+file of its runs, that can't be read, isn't the build's or that the events don't
+name is a diagnostic of the entry's, `entry of <key>` in `check_errors`, never a
+run's failure: the PDK's entry names each run's report's path after a variant's
+prefix (`SweepRun.stem`, of `signoff_runs`, as the sign-off reports name it), so
+its reports are placed by their paths and its runs' status decided as ever, and
+a report that no file names is a diagnostic too. A run of an entry failed if and
+only if its report isn't among the files that the entry built, by their paths in
+its own file or the PDK's entry's: that is its status, decided from what built
+alone, so that a failure that two runs share, as their pool's planned answers',
+fails both, and no run that built fails, whatever failed action the build names.
+Each failed run's failure is in the field that it fills, never in another run's,
+its words the failed actions of the entry's sign-off reports target (`reports`
+in its file) whose outputs begin with its report's stem (`<prefix>_voltages_`,
 `<target>/<key>/`), where any do, else the entry's whole failure: an action
 refines a failure's words and never decides which runs failed. A failure that no
 field holds goes in `check_errors` under a name of words with a space, which no
@@ -5986,69 +5993,76 @@ field and no key holds, so that the table never reads it as a field's column's:
 a run's that fills no field, `run of <keys>`; several runs' that nothing tells
 apart, `runs of <keys>` (`custom_geometry and supply_voltage`); a status
 entry's, which builds no run, `entries of <keys>`, where no other entry of the
-variant says it; and an entry's whose runs no file names, `entry of <key>`. The
-sweep's `<sweep>_pdk_entry` (`_sweep_pdk_entry_test`) writes a `SweepPdk` from
-the block's provider: the block's own label, each key's status, words and run as
-its variants' sign-off reports answer it (`signoff_runs` in
-ledare/signoff_reports.bzl, which the reports' rule runs too), the runs that the
-entries of the other runs build, and the keys that the PDK lists and the sweep
-doesn't tabulate; and its default outputs hold the block's figures for its
-transients. The reader's arguments name the block by the label that the sweep
-gives, as a string, and no file of the block's (`_sweep_reader_arguments`), and
-the reader reads the PDK's entry by the build's events, where it built, for the
-block's own label, as of a block named by an alias, the figures that `volts`
-counts by, and the fields of failed keys; where it didn't, the record's
-`pdk_error` and a line under the table say so, each failed key's entry is named
-by itself and `volts` counts by no figure. `rules_for_tests.sweep`'s stand-ins
-of a variant's sign-off reports are by the record's field, which a key's entry
-whose run fills it projects. With the per-report entries went the sign-off
-reports' transitional runs of a report family that the PDK's list answers by no
-tool, and with them the one exception to every sweep's record keeping its bytes:
-gf180mcuD's records hold the high-voltage wells' and the preferred resistor
-currents' status, its process and words alone, where the transitional run's
-report held its cell, declared states and well count, which nothing reads; every
-sweep's table is the same bytes, and every other byte of each record.
-*Rejected:* an entry of each report, by run, which keeps the count of entries
-but ties the sweep to the toolbox's grouping when the BUILD file loads (the
-plan's choice, after the design's text); the key's run in the manifest (written
-when the BUILD file loads, it can't know a run); the reader reading `PdkInfo`
-for the words, the statuses or the figures (an analysis failure of the PDK would
-keep it from reading the build's events); a field of the record for each key's
-status (every record would change, and the table has no place for it); keeping
-the transitional runs for sweeps (each ran a check that the PDK says nothing
-checks); the block's label from its provider in the reader's arguments, or from
-the sweep's label alone in the record (the first depends on the block, the
-second names an alias, as estimates_test's `parent_elsewhere`, where the record
-names the block); the figures in the reader's runfiles, as before (`bazel run`
-of the reader would build the block's extraction, which may be what failed); `_`
-between the variant and the key (two variants named one entry); the entry of a
-key that names a field building that field's family's run too, under another key
-(it left runs of keys of no field's name unbuilt, as the sign-off family's under
-`custom_geometry`, and a fault of one of its two runs marked the other's field,
-as a voltage tool's under `supply_voltage` marked a geometric run's under
-`voltages`); an entry of each field of the record (eleven more targets a
-variant, and a run of a key of the PDK's own that fills none still unbuilt);
-placing a report or a failure by the key's name where no file names its run (a
-geometric report given under `voltages` was read as a voltages report, and
-aborted the reader); a failed entry's reports left out, its failure every run's
-(a faulted voltage run hid a geometric run's report that built); a file taken by
-its length where its digest's function is none that the reader computes (a
-BLAKE3 build's report replaced by another of the same size was recorded as the
-build's); an entry's files held to their digests only where the events name its
-own file, or a failed entry's read only then (a report that they named without
-its entry's file was taken unverified, and a failed entry of the other runs'
-healthy report was left out, both its runs failed); a verified file read again
-by its path to parse it (a file replaced between the check and the parse decided
-which field a report filled, or was merged unchecked); an entry's own file that
-isn't the build's as its runs' failure (a key entry rebuilt with another title
-marked its healthy report `error`); which runs failed decided by the failed
-actions' outputs (a failure of the planned answers that two runs share named the
-one's outputs alone, and hid the other's); reading what a failed spec check's
-entry built (a passing shard showed its value as the worst, where its failed
-shard made the cell `error`); a fieldless run's failure under its key alone in
-`check_errors` (under `voltages` the table read it as the `volts` column's
-failure); a field of the record apart for such failures (every record's format
-would change).
+variant says it; an entry's whose runs no file names, `entry of <key>`; and its
+reports that no file places, `reports of <key>`. The sweep's `<sweep>_pdk_entry`
+(`_sweep_pdk_entry_test`) writes a `SweepPdk` from the block's provider: the
+block's own label, each key's status, words and run as its variants' sign-off
+reports answer it (`signoff_runs` in ledare/signoff_reports.bzl, which the
+reports' rule runs too), the runs that the entries of the other runs build, and
+the keys that the PDK lists and the sweep doesn't tabulate; and its default
+outputs hold the block's figures for its transients. The reader's arguments name
+the block by the label that the sweep gives, as a string, and no file of the
+block's (`_sweep_reader_arguments`), and the reader reads the PDK's entry by the
+build's events, where it built, for the block's own label, as of a block named
+by an alias, the figures that `volts` counts by, and the fields of failed keys;
+where it didn't, the record's `pdk_error` and a line under the table say so,
+each failed key's entry is named by itself and `volts` counts by no figure.
+`rules_for_tests.sweep`'s stand-ins of a variant's sign-off reports are by the
+record's field, which a key's entry whose run fills it projects. With the
+per-report entries went the sign-off reports' transitional runs of a report
+family that the PDK's list answers by no tool, and with them the one exception
+to every sweep's record keeping its bytes: gf180mcuD's records hold the
+high-voltage wells' and the preferred resistor currents' status, its process and
+words alone, where the transitional run's report held its cell, declared states
+and well count, which nothing reads; every sweep's table is the same bytes, and
+every other byte of each record. *Rejected:* an entry of each report, by run,
+which keeps the count of entries but ties the sweep to the toolbox's grouping
+when the BUILD file loads (the plan's choice, after the design's text); the
+key's run in the manifest (written when the BUILD file loads, it can't know a
+run); the reader reading `PdkInfo` for the words, the statuses or the figures
+(an analysis failure of the PDK would keep it from reading the build's events);
+a field of the record for each key's status (every record would change, and the
+table has no place for it); keeping the transitional runs for sweeps (each ran a
+check that the PDK says nothing checks); the block's label from its provider in
+the reader's arguments, or from the sweep's label alone in the record (the first
+depends on the block, the second names an alias, as estimates_test's
+`parent_elsewhere`, where the record names the block); the figures in the
+reader's runfiles, as before (`bazel run` of the reader would build the block's
+extraction, which may be what failed); `_` between the variant and the key (two
+variants named one entry); the entry of a key that names a field building that
+field's family's run too, under another key (it left runs of keys of no field's
+name unbuilt, as the sign-off family's under `custom_geometry`, and a fault of
+one of its two runs marked the other's field, as a voltage tool's under
+`supply_voltage` marked a geometric run's under `voltages`); an entry of each
+field of the record (eleven more targets a variant, and a run of a key of the
+PDK's own that fills none still unbuilt); placing a report or a failure by the
+key's name where no file names its run (a geometric report given under
+`voltages` was read as a voltages report, and aborted the reader); a failed
+entry's reports left out, its failure every run's (a faulted voltage run hid a
+geometric run's report that built); a file taken by its length where its
+digest's function is none that the reader computes (a BLAKE3 build's report
+replaced by another of the same size was recorded as the build's); an entry's
+files held to their digests only where the events name its own file, or a failed
+entry's read only then (a report that they named without its entry's file was
+taken unverified, and a failed entry of the other runs' healthy report was left
+out, both its runs failed); a file taken where its event records its length and
+no digest (a report replaced by another of the same size was taken as the
+build's); a verified file read again by its path and parsed unchecked (a file
+replaced between the check and the parse decided which field a report filled, or
+was merged as the build's); every report's bytes held from the reading of the
+events to the record's (the reader's peak memory grew with the sweep's reports,
+to 570 MB of twenty files of 25 MB, where one file's bytes at a time peak at 35
+MB); a report that no file places named under its entry's name (the table's list
+of check errors shows each one's last line, which was the entry's other words);
+an entry's own file that isn't the build's as its runs' failure (a key entry
+rebuilt with another title marked its healthy report `error`); which runs failed
+decided by the failed actions' outputs (a failure of the planned answers that
+two runs share named the one's outputs alone, and hid the other's); reading what
+a failed spec check's entry built (a passing shard showed its value as the
+worst, where its failed shard made the cell `error`); a fieldless run's failure
+under its key alone in `check_errors` (under `voltages` the table read it as the
+`volts` column's failure); a field of the record apart for such failures (every
+record's format would change).
 
 ## Area, power and delay
 

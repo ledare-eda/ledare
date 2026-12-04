@@ -91,7 +91,7 @@ fn loaded(reports: &[(String, String, PathBuf)]) -> record::Reports {
             (
                 variant.clone(),
                 check.clone(),
-                record::Loaded::read(path.clone()).expect("the report reads"),
+                record::Loaded::given(path.clone()),
             )
         })
         .collect()
@@ -409,7 +409,7 @@ fn the_blocks_figures_for_its_transients() {
         }
         .encode_to_vec(),
     );
-    let figures = figures_of(Some(&record::Loaded::read(path).unwrap())).unwrap();
+    let figures = figures_of(Some((&path, &std::fs::read(&path).unwrap()))).unwrap();
     assert_eq!(figures.figures.len(), 1);
     let core = &figures.figures[0];
     assert_eq!(
@@ -890,7 +890,7 @@ fn a_failed_entrys_runs_that_built_stand() {
     };
     let configuration = json!({"id": "c0ffee"});
     let mut written: Vec<Value> = Vec::new();
-    let file = |path: &Path| json!({"name": path.file_name().unwrap().to_string_lossy(), "uri": uri(path)});
+    let file = |path: &Path| file_event(path, None);
     let failed_action = |variant: &str, family: &str, said: &str| {
         let output =
             format!("bazel-out/k8-fastbuild/bin/p/s_{variant}_gf180mcuD_{family}_report.binpb");
@@ -1447,12 +1447,109 @@ fn a_failed_runs_entry_without_its_file_keeps_its_built_report() {
     assert_eq!(c.check_errors.len(), 1, "{:?}", c.check_errors);
 }
 
-/// The reader parses and merges the bytes that it held to the build's
-/// digests, never the files at their paths again: after it read the events,
-/// a later build put at their paths a valid file of the other runs' entry
-/// that names each run's report as the other's, and another DRC report; the
-/// record holds each report as the build wrote it, in the field of its run as
-/// the build's file of the runs names it.
+/// A failed entry of the other runs whose events name a report that is the
+/// build's but not the entry's own file, of a sweep whose PDK's entry failed
+/// too, so that no file names the report's run: the reader can't tell which
+/// field the report fills, and leaves it out, never guessing, but names it,
+/// by its path, with why, in the record and on a line of the table's list of
+/// check errors of its own.
+#[test]
+fn a_report_that_no_file_places_is_named_in_the_table() {
+    let directory = Directory::new();
+    std::fs::create_dir_all(directory.path().join("p")).unwrap();
+    let configuration = json!({"id": "c0ffee"});
+    let mut manifest = SweepManifest {
+        sweep: "@@//p:s".to_owned(),
+        pdk: "gf180mcuD".to_owned(),
+        variants: vec!["c".to_owned()],
+        ..Default::default()
+    };
+    for (variant, check, name) in [
+        ("c", "_runs", "s_c+_runs_entry"),
+        ("", "pdk", "s_pdk_entry"),
+    ] {
+        manifest.entries.push(SweepEntry {
+            label: format!("@@//p:{name}"),
+            variant: variant.to_owned(),
+            check: check.to_owned(),
+            ..Default::default()
+        });
+    }
+    let voltages = directory.write("p/s_c_gf180mcuD_voltages_report.binpb", b"");
+    let written = [
+        named_with_digests("0", &[(&voltages, None)]),
+        json!({
+            "id": {"targetCompleted": {"label": "//p:s_c+_runs_entry", "configuration": configuration}},
+            "completed": {
+                "outputGroup": [{"name": "default", "fileSets": [{"id": "0"}], "incomplete": true}],
+                "failureDetail": {"message": "its action failed"},
+            },
+        }),
+        json!({
+            "id": {"targetCompleted": {"label": "//p:s_pdk_entry", "configuration": configuration}},
+            "completed": {"failureDetail": {"message": "the PDK's entry failed"}},
+        }),
+    ];
+    let manifest_path = directory.write(
+        "s_manifest.txtpb",
+        record::text("ledare.SweepManifest", &manifest).as_bytes(),
+    );
+    let lines: String = written
+        .iter()
+        .map(|event| format!("{}\n", serde_json::to_string(event).unwrap()))
+        .collect();
+    let events = directory.write("events.json", lines.as_bytes());
+    let table = directory.path().join("s.txt");
+    let record_path = directory.path().join("s.txtpb");
+    run(
+        &arguments(&[
+            "--block=//b:block".to_owned(),
+            "--pdk=gf180mcuD".to_owned(),
+            "--pool-check=voltages|ledare.signoff.voltages.voltages_program|".to_owned(),
+            format!("--events={}", events.display()),
+            format!("--manifest={}", manifest_path.display()),
+            format!("--table={}", table.display()),
+            format!("--record={}", record_path.display()),
+        ]),
+        &mut Vec::new(),
+    )
+    .expect("it runs");
+    let found: SweepReport = record::parsed(
+        "ledare.SweepReport",
+        &std::fs::read_to_string(&record_path).unwrap(),
+        "record",
+    )
+    .unwrap();
+    let c = variant(&found, "c");
+    assert!(!c.voltages.is_set(), "{c:?}");
+    let said = format!(
+        "the reader can't tell which field of the record each report that the entry built \
+         fills, and leaves it out: {}, as no file, the entry's own, the PDK's entry's nor another \
+         variant's, names its run",
+        voltages.display()
+    );
+    assert_eq!(c.check_errors["reports of other runs"], said);
+    assert!(
+        c.check_errors["entry of other runs"].contains("its action failed"),
+        "{:?}",
+        c.check_errors
+    );
+    let text = std::fs::read_to_string(&table).unwrap();
+    assert!(
+        text.lines()
+            .any(|line| line == format!("  c, reports of other runs: {said}")),
+        "{text}"
+    );
+}
+
+/// The reader parses only bytes that it holds to the build's digests: after
+/// it read the events, a later build put at their paths a valid file of the
+/// other runs' entry that names each run's report as the other's, and another
+/// DRC report of the same size. The entry's file, parsed of the bytes that
+/// the reader verified when it read the events, places each report in the
+/// field of its run as the build's file names it; the DRC report, whose bytes
+/// the record holds to the build's digest again when it reads them to parse
+/// them, is its check's failure, never the later build's report.
 #[test]
 fn the_reader_parses_the_bytes_that_it_verified() {
     let directory = Directory::new();
@@ -1516,30 +1613,62 @@ fn the_reader_parses_the_bytes_that_it_verified() {
     std::fs::write(&own, runs("voltages", "drc")).unwrap();
     std::fs::write(&drc, drc_report("later")).unwrap();
 
-    let keyed = record::Keyed::read(&found.entries).expect("the entry's file parses");
+    let keyed = record::Keyed::of(found.entries);
     let placed = record::by_field(found.reports, found.failures, &found.causes, &keyed);
     assert!(placed.named.is_empty(), "{placed:?}");
+    assert_eq!(
+        paths_of(&placed.reports),
+        vec![
+            ("v".to_owned(), "drc".to_owned(), drc.clone()),
+            ("v".to_owned(), "voltages".to_owned(), voltages.clone()),
+        ]
+    );
     let record = assembled(&["v"], &placed.reports, &placed.failures, &BTreeMap::new());
     let only = &record.variants[0];
-    assert_eq!(only.drc.cell, "built", "{only:?}");
-    assert!(only.voltages.is_set(), "{only:?}");
+    assert!(!only.drc.is_set(), "{only:?}");
+    assert!(
+        only.check_errors["drc"].contains(&format!(
+            "its file s_v_gf180mcuD_drc_report.binpb at {} isn't the one that the build wrote: \
+             its sha256 {}, not the build's digest {}",
+            drc.display(),
+            crate::record::sha256_hex(&drc_report("later")),
+            digests[1]
+        )),
+        "{:?}",
+        only.check_errors
+    );
+    assert!(
+        only.voltages.is_set() && only.voltages.error.is_empty(),
+        "{only:?}"
+    );
+}
+
+/// The event of the file at `path`, as Bazel records a file that it built:
+/// with `digest`, where one is given, as the build's of a file that a later
+/// build replaced; else the SHA-256 of its bytes, and their length, where it
+/// is there.
+fn file_event(path: &Path, digest: Option<&str>) -> Value {
+    let mut found = json!({
+        "name": path.file_name().unwrap().to_string_lossy(),
+        "uri": uri(path),
+    });
+    match (digest, crate::events_tests::recorded(path)) {
+        (Some(digest), _) => found["digest"] = json!(digest),
+        (None, Some((digest, length))) => {
+            found["digest"] = json!(digest);
+            found["length"] = json!(length);
+        }
+        (None, None) => {}
+    }
+    found
 }
 
 /// A named set of `files`, each with the digest that the event file records
-/// of it, or none.
+/// of it, or, where none is given, its own (`file_event`).
 fn named_with_digests(named: &str, files: &[(&Path, Option<&str>)]) -> Value {
     let files: Vec<Value> = files
         .iter()
-        .map(|(file, digest)| {
-            let mut found = json!({
-                "name": file.file_name().unwrap().to_string_lossy(),
-                "uri": uri(file),
-            });
-            if let Some(digest) = digest {
-                found["digest"] = json!(digest);
-            }
-            found
-        })
+        .map(|(file, digest)| file_event(file, *digest))
         .collect();
     json!({"id": {"namedSet": {"id": named}}, "namedSetOfFiles": {"files": files}})
 }
@@ -1619,9 +1748,10 @@ fn a_report_whose_entrys_file_is_missing() {
         );
     }
 
-    // Nothing names it: the key by itself, with why, and the record of the
-    // others, as `<name>_all`'s action writes it of a report given without
-    // its entry's file. Of `voltages`, a sign-off report whose strings
+    // Nothing names it: the report left out, by its path, with why, under
+    // its key's reports' name, and the record of the others, as
+    // `<name>_all`'s action writes it of a report given without its entry's
+    // file. Of `voltages`, a sign-off report whose strings
     // aren't a voltages report's, which is never decoded as one.
     let not_voltages = directory.write("v_signoff.binpb", &[0x0a, 0x02, 0xff, 0xfe]);
     let table = directory.path().join("missing.txt");
@@ -1651,9 +1781,17 @@ fn a_report_whose_entrys_file_is_missing() {
     assert!(only.lvs.netlists_match);
     assert!(!only.drc.is_set());
     assert!(!only.voltages.is_set());
-    for key in ["entry of antenna", "entry of voltages"] {
+    for (key, path) in [
+        ("reports of antenna", &drc),
+        ("reports of voltages", &not_voltages),
+    ] {
         assert!(
-            only.check_errors[key].contains("names the run whose report"),
+            only.check_errors[key].contains(&format!(
+                "the reader can't tell which field of the record each report that the entry \
+                 built fills, and leaves it out: {}, as no file, the entry's own, the PDK's \
+                 entry's nor another variant's, names its run",
+                path.display()
+            )),
             "{:?}",
             only.check_errors
         );
@@ -1745,15 +1883,7 @@ fn the_reader_renders_the_others_where_the_estimates_failed() {
         .collect();
     let configuration = json!({"id": "c0ffee"});
     let named = |id: &str, paths: &[&PathBuf]| {
-        let files: Vec<Value> = paths
-            .iter()
-            .map(|path| {
-                json!({
-                    "name": path.file_name().unwrap().to_string_lossy(),
-                    "uri": uri(path),
-                })
-            })
-            .collect();
+        let files: Vec<Value> = paths.iter().map(|path| file_event(path, None)).collect();
         json!({
             "id": {"namedSet": {"id": id}},
             "namedSetOfFiles": {"files": files},

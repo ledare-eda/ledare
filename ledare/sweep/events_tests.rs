@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use sweep_rust_proto::ledare::{SweepEntry, SweepManifest, SweepOwnTarget};
 
 use crate::events::{Read, canonical, read};
-use crate::record::Loaded;
+use crate::record::{Loaded, Own};
 use crate::sweep_table_tests::Directory;
 
 const PACKAGE: &str = "//p";
@@ -75,14 +75,28 @@ fn built(label: &str, named: &str) -> Value {
     })
 }
 
+/// The SHA-256 of the bytes at `path`, and their length, as Bazel records
+/// a file that it built, or none of a file that isn't there.
+pub fn recorded(path: &Path) -> Option<(String, String)> {
+    let bytes = std::fs::read(path).ok()?;
+    Some((crate::record::sha256_hex(&bytes), bytes.len().to_string()))
+}
+
+/// A named set of `files`, each with the digest and the length of its
+/// bytes, as Bazel records the files that it built.
 fn named(named: &str, files: &[PathBuf]) -> Value {
     let files: Vec<Value> = files
         .iter()
         .map(|file| {
-            json!({
+            let mut found = json!({
                 "name": file.file_name().unwrap().to_string_lossy(),
                 "uri": uri(file),
-            })
+            });
+            if let Some((digest, length)) = recorded(file) {
+                found["digest"] = json!(digest);
+                found["length"] = json!(length);
+            }
+            found
         })
         .collect();
     json!({"id": {"namedSet": {"id": named}}, "namedSetOfFiles": {"files": files}})
@@ -194,14 +208,29 @@ fn failures(pairs: &[((&str, &str), &str)]) -> BTreeMap<(String, String), String
         .collect()
 }
 
-/// The file at `path` of `check`'s entry of `variant`, as the reader reads
-/// it once (`Loaded`).
-fn report(variant: &str, check: &str, path: &Path) -> (String, String, Loaded) {
-    (
-        variant.to_owned(),
-        check.to_owned(),
-        Loaded::read(path.to_path_buf()).expect("the file reads"),
-    )
+fn report(variant: &str, check: &str, path: &Path) -> (String, String, PathBuf) {
+    (variant.to_owned(), check.to_owned(), path.to_path_buf())
+}
+
+/// The paths of the files that the reader found, each (variant, check,
+/// path).
+fn paths(found: &[(String, String, Loaded)]) -> Vec<(String, String, PathBuf)> {
+    found
+        .iter()
+        .map(|(variant, check, file)| (variant.clone(), check.clone(), file.path.clone()))
+        .collect()
+}
+
+/// The entries whose own files the reader parsed, each (variant, check).
+fn owned(found: &[(String, String, Own)]) -> Vec<(String, String)> {
+    found
+        .iter()
+        .map(|(variant, check, _)| (variant.clone(), check.clone()))
+        .collect()
+}
+
+fn place(variant: &str, check: &str) -> (String, String) {
+    (variant.to_owned(), check.to_owned())
 }
 
 #[test]
@@ -272,7 +301,7 @@ fn each_failure_is_its_reports_or_its_variants() {
             failed("//p:s_other_bad_drc_entry", &["stage"]),
         ],
     );
-    assert_eq!(found.reports, vec![report("a", "drc", &drc)]);
+    assert_eq!(paths(&found.reports), vec![report("a", "drc", &drc)]);
     assert_eq!(
         found.failures,
         failures(&[
@@ -344,7 +373,7 @@ fn an_own_targets_failure_where_a_report_built() {
         ],
     );
     assert_eq!(found.errors, BTreeMap::new());
-    assert_eq!(found.reports, vec![report("a", "drc", &drc)]);
+    assert_eq!(paths(&found.reports), vec![report("a", "drc", &drc)]);
     assert_eq!(
         found.failures,
         failures(&[(
@@ -418,7 +447,7 @@ fn a_variant_whose_parameters_alone_built_failed_whole() {
     let path = directory.write("events.json", lines.as_bytes());
     let found = read(&path, &manifest_with_parameters()).expect("the event file reads");
     assert_eq!(
-        found.reports,
+        paths(&found.reports),
         vec![
             report("a", "parameters", &parameters[0]),
             report("b", "parameters", &parameters[1]),
@@ -519,7 +548,7 @@ fn the_entries_of_keys_and_their_statuses() {
     let path = directory.write("events.json", lines.as_bytes());
     let found = read(&path, &manifest).expect("the event file reads");
     assert_eq!(
-        found.reports,
+        paths(&found.reports),
         vec![
             report("a", "drc", &drc),
             report("a", "antenna", &drc),
@@ -527,13 +556,13 @@ fn the_entries_of_keys_and_their_statuses() {
         ]
     );
     assert_eq!(
-        found.entries,
+        owned(&found.entries),
         vec![
-            report("a", "drc", &a_drc),
-            report("a", "antenna", &a_antenna),
-            report("a", "high_voltage_wells", &a_wells),
-            report("c", "high_voltage_wells", &c_wells),
-            report("", "pdk", &pdk),
+            place("a", "drc"),
+            place("a", "antenna"),
+            place("a", "high_voltage_wells"),
+            place("c", "high_voltage_wells"),
+            place("", "pdk"),
         ]
     );
     assert_eq!(found.failures, BTreeMap::new());
@@ -583,8 +612,8 @@ fn an_entry_of_other_runs_that_builds_one_is_a_report() {
         .collect();
     let path = directory.write("events.json", lines.as_bytes());
     let found = read(&path, &manifest).expect("the event file reads");
-    assert_eq!(found.reports, vec![report("c", "_runs", &voltages)]);
-    assert_eq!(found.entries, vec![report("c", "_runs", &own)]);
+    assert_eq!(paths(&found.reports), vec![report("c", "_runs", &voltages)]);
+    assert_eq!(owned(&found.entries), vec![place("c", "_runs")]);
     assert_eq!(found.errors, BTreeMap::new());
     assert_eq!(
         found.failures,
@@ -616,6 +645,7 @@ fn a_sign_off_report_is_the_builds() {
     };
     let own_a = own("a");
     let own_b = own("b");
+    let (digest_a, digest_b) = (recorded(&own_a).unwrap().0, recorded(&own_b).unwrap().0);
     let replaced = directory.write("s_a_gf180mcuD_drc_report.binpb", b"later!");
     let removed = directory.path().join("s_b_gf180mcuD_drc_report.binpb");
     let built_digest = crate::record::sha256_hex(b"built");
@@ -623,12 +653,15 @@ fn a_sign_off_report_is_the_builds() {
         named_with(
             "0",
             &[
-                (&own_a, None, None),
+                (&own_a, Some(&digest_a), None),
                 (&replaced, Some(&built_digest), Some("5")),
             ],
         ),
         built("//p:s_a_drc_entry", "0"),
-        named_with("1", &[(&own_b, None, None), (&removed, None, None)]),
+        named_with(
+            "1",
+            &[(&own_b, Some(&digest_b), None), (&removed, None, None)],
+        ),
         json!({
             "id": {"targetCompleted": {"label": "//p:s_b_drc_entry", "configuration": configuration()}},
             "completed": {
@@ -643,7 +676,7 @@ fn a_sign_off_report_is_the_builds() {
         .collect();
     let path = directory.write("events.json", lines.as_bytes());
     let found = read(&path, &manifest()).expect("the event file reads");
-    assert_eq!(found.reports, Vec::new());
+    assert_eq!(paths(&found.reports), Vec::new());
     assert!(
         found.failures[&("a".to_owned(), "drc".to_owned())]
             .contains("isn't the one that the build wrote: 6 bytes, not the build's 5"),
@@ -688,8 +721,8 @@ fn a_failed_spec_checks_shards_stand_as_before() {
         .collect();
     let path = directory.write("events.json", lines.as_bytes());
     let found = read(&path, &manifest()).expect("the event file reads");
-    assert_eq!(found.reports, Vec::new());
-    assert_eq!(found.entries, Vec::new());
+    assert_eq!(paths(&found.reports), Vec::new());
+    assert_eq!(owned(&found.entries), Vec::new());
     assert_eq!(
         found.failures,
         failures(&[(
@@ -725,7 +758,8 @@ fn named_with(named: &str, files: &[(&Path, Option<&str>, Option<&str>)]) -> Val
 /// records of the build's: `a`'s, replaced at its path after the build, is
 /// its entry's failure, of no digest; `b`'s, whose bytes are the build's,
 /// gives the digest of those bytes; and `c`'s, of an event file that
-/// records no digest of it, the digest of the bytes at its path.
+/// records no digest of it, can't be verified, its entry's failure, never
+/// the bytes at its path taken.
 #[test]
 fn a_parameters_file_is_the_builds() {
     let directory = Directory::new();
@@ -735,7 +769,6 @@ fn a_parameters_file_is_the_builds() {
     let built_a = crate::record::sha256_hex(b"built");
     let later_a = crate::record::sha256_hex(b"later!");
     let digest_b = crate::record::sha256_hex(b"b-params");
-    let digest_c = crate::record::sha256_hex(b"c-params");
     let written = [
         named_with("0", &[(&a, Some(&built_a), Some("5"))]),
         built("//p:s_a_parameters_entry", "0"),
@@ -750,31 +783,40 @@ fn a_parameters_file_is_the_builds() {
         .collect();
     let path = directory.write("events.json", lines.as_bytes());
     let found = read(&path, &manifest_with_parameters()).expect("the event file reads");
-    assert_eq!(
-        found.reports,
-        vec![report("b", "parameters", &b), report("c", "parameters", &c)]
-    );
-    // The record's digest of each is of the bytes that the reader read of it.
+    assert_eq!(paths(&found.reports), vec![report("b", "parameters", &b)]);
+    // The record's digest is of the bytes that the reader reads of it,
+    // held to the build's digest.
     assert_eq!(
         found
             .reports
             .iter()
-            .map(|(_, _, file)| crate::record::sha256_hex(&file.bytes))
+            .map(|(_, _, file)| crate::record::sha256_hex(&file.bytes().unwrap()))
             .collect::<Vec<_>>(),
-        vec![digest_b, digest_c]
+        vec![digest_b]
     );
     assert_eq!(
         found.failures,
-        failures(&[(
-            ("a", "parameters"),
-            &format!(
-                "//p:s_a_parameters_entry built, but the reader can't read it: its file \
-                 s_a_gf180mcuD_parameters.binpb at {} isn't the one that the build wrote: 6 \
-                 bytes, not the build's 5, its sha256 {later_a}, not the build's digest \
-                 {built_a}; a later build may have replaced it: build the sweep again",
-                a.display()
-            )
-        )])
+        failures(&[
+            (
+                ("a", "parameters"),
+                &format!(
+                    "//p:s_a_parameters_entry built, but the reader can't read it: its file \
+                     s_a_gf180mcuD_parameters.binpb at {} isn't the one that the build wrote: 6 \
+                     bytes, not the build's 5, its sha256 {later_a}, not the build's digest \
+                     {built_a}; a later build may have replaced it: build the sweep again",
+                    a.display()
+                )
+            ),
+            (
+                ("c", "parameters"),
+                &format!(
+                    "//p:s_c_parameters_entry built, but the reader can't read it: its file \
+                     s_c_gf180mcuD_parameters.binpb at {} can't be verified: the event file \
+                     records no digest of it",
+                    c.display()
+                )
+            ),
+        ])
     );
     assert_eq!(found.errors, BTreeMap::new());
 }
@@ -813,7 +855,7 @@ fn a_parameters_file_of_another_digest_function() {
         .collect();
     let path = directory.write("events.json", lines.as_bytes());
     let found = read(&path, &manifest_with_parameters()).expect("the event file reads");
-    assert_eq!(found.reports, Vec::new());
+    assert_eq!(paths(&found.reports), Vec::new());
     let unverified = |variant: &str, path: &Path| {
         format!(
             "//p:s_{variant}_parameters_entry built, but the reader can't read it: its file \
@@ -903,7 +945,7 @@ fn a_sign_off_report_of_another_digest_function() {
         .collect();
     let path = directory.write("events.json", lines.as_bytes());
     let found = read(&path, &manifest()).expect("the event file reads");
-    assert_eq!(found.reports, vec![report("a", "drc", &intact)]);
+    assert_eq!(paths(&found.reports), vec![report("a", "drc", &intact)]);
     assert!(
         found.failures[&("b".to_owned(), "drc".to_owned())]
             .contains("isn't the one that the build wrote: its sha512"),
@@ -936,7 +978,7 @@ fn a_replaced_report_without_its_entrys_file_is_refused() {
             built("//p:s_a_drc_entry", "0"),
         ],
     );
-    assert_eq!(found.reports, Vec::new());
+    assert_eq!(paths(&found.reports), Vec::new());
     assert!(
         found.failures[&("a".to_owned(), "drc".to_owned())].contains(&format!(
             "isn't the one that the build wrote: its sha256 {}, not the build's digest \
@@ -972,7 +1014,7 @@ fn a_blake3_report_without_its_entrys_file_is_refused() {
             built("//p:s_b_drc_entry", "0"),
         ],
     );
-    assert_eq!(found.reports, Vec::new());
+    assert_eq!(paths(&found.reports), Vec::new());
     assert!(
         found.failures[&("b".to_owned(), "drc".to_owned())].contains(
             "can't be verified: the build's digest function, blake3, is none that the reader \
@@ -985,6 +1027,97 @@ fn a_blake3_report_without_its_entrys_file_is_refused() {
         found.diagnostics[&("b".to_owned(), "drc".to_owned())].contains(&names_none("b")),
         "{:?}",
         found.diagnostics
+    );
+}
+
+/// A report whose event records its length but no digest can't be
+/// verified, and is refused, never placed, as one of a digest function that
+/// the reader doesn't compute, of an entry that built and of one that failed
+/// alike: `a`'s DRC report and `b`'s, each replaced by another of the same
+/// size, are each entry's failure, never a report taken by its length alone.
+#[test]
+fn a_same_size_report_without_a_digest_is_refused() {
+    let directory = Directory::new();
+    let own = |variant: &str| {
+        directory.write(
+            &format!("s_{variant}_drc_entry.txtpb"),
+            format!(
+                "key: \"drc\"\nstatus: \"run\"\nruns {{ tool: \"drc_tool\" field: \"drc\" \
+                 keys: \"drc\" report: \"s_{variant}_gf180mcuD_drc_report.binpb\" }}\n"
+            )
+            .as_bytes(),
+        )
+    };
+    let (own_a, own_b) = (own("a"), own("b"));
+    let (digest_a, digest_b) = (recorded(&own_a).unwrap().0, recorded(&own_b).unwrap().0);
+    let report_a = directory.write("s_a_gf180mcuD_drc_report.binpb", b"later");
+    let report_b = directory.write("s_b_gf180mcuD_drc_report.binpb", b"LATER");
+    let found = reading(
+        &directory,
+        &[
+            named_with(
+                "0",
+                &[
+                    (&own_a, Some(&digest_a), None),
+                    (&report_a, None, Some("5")),
+                ],
+            ),
+            built("//p:s_a_drc_entry", "0"),
+            named_with(
+                "1",
+                &[
+                    (&own_b, Some(&digest_b), None),
+                    (&report_b, None, Some("5")),
+                ],
+            ),
+            json!({
+                "id": {"targetCompleted": {"label": "//p:s_b_drc_entry", "configuration": configuration()}},
+                "completed": {
+                    "outputGroup": [{"name": "default", "fileSets": [{"id": "1"}], "incomplete": true}],
+                    "failureDetail": {"message": "its build failed"},
+                },
+            }),
+        ],
+    );
+    assert_eq!(paths(&found.reports), Vec::new());
+    for (variant, path) in [("a", &report_a), ("b", &report_b)] {
+        assert!(
+            found.failures[&place(variant, "drc")].contains(&format!(
+                "its file s_{variant}_gf180mcuD_drc_report.binpb at {} can't be verified: the \
+                 event file records no digest of it",
+                path.display()
+            )),
+            "{:?}",
+            found.failures
+        );
+    }
+}
+
+/// The same of a BLAKE3 build whose event of a report records no digest: it
+/// can't be verified, and is refused, never placed.
+#[test]
+fn a_blake3_report_without_a_digest_is_refused() {
+    let directory = Directory::new();
+    let report = directory.write("s_a_gf180mcuD_drc_report.binpb", b"built");
+    let found = reading(
+        &directory,
+        &[
+            json!({
+                "id": {"optionsParsed": {}},
+                "optionsParsed": {"startupOptions": ["--digest_function=blake3"]},
+            }),
+            named_with("0", &[(&report, None, Some("5"))]),
+            built("//p:s_a_drc_entry", "0"),
+        ],
+    );
+    assert_eq!(paths(&found.reports), Vec::new());
+    assert!(
+        found.failures[&place("a", "drc")].contains(
+            "can't be verified: the event file records \
+                                                    no digest of it"
+        ),
+        "{:?}",
+        found.failures
     );
 }
 
@@ -1060,7 +1193,7 @@ fn a_built_entry_that_names_no_default_outputs() {
             "completed": {"success": true},
         })],
     );
-    assert_eq!(found.reports, vec![]);
+    assert_eq!(paths(&found.reports), vec![]);
     assert_eq!(
         found.failures,
         failures(&[(
@@ -1092,7 +1225,7 @@ fn a_report_that_cant_be_read() {
             built("//p:s_a_lvs_entry", "1"),
         ],
     );
-    assert_eq!(found.reports, vec![]);
+    assert_eq!(paths(&found.reports), vec![]);
     assert_eq!(found.errors, BTreeMap::new());
     let drc = &found.failures[&("a".to_owned(), "drc".to_owned())];
     assert!(
@@ -1124,7 +1257,7 @@ fn bazels_reason_for_stopping_an_entry() {
             aborted("//p:s_a_lvs_entry", &[], configuration(), "SKIPPED"),
         ],
     );
-    assert_eq!(found.reports, vec![report("a", "drc", &drc)]);
+    assert_eq!(paths(&found.reports), vec![report("a", "drc", &drc)]);
     assert_eq!(
         found.failures,
         failures(&[(("a", "lvs"), "Bazel stopped it (SKIPPED)")])
@@ -1163,10 +1296,11 @@ fn a_reports_name_as_its_uri_writes_it() {
     let directory = Directory::new();
     let drc = directory.write("report;variant.binpb", b"");
     let lvs = directory.write("s_a lvs.binpb", b"");
+    let (digest, length) = recorded(&drc).unwrap();
     let files = json!({
         "id": {"namedSet": {"id": "0"}},
         "namedSetOfFiles": {"files": [
-            {"name": "report;variant.binpb", "uri": uri(&drc)},
+            {"name": "report;variant.binpb", "uri": uri(&drc), "digest": digest, "length": length},
         ]},
     });
     let escaped = json!({
@@ -1174,6 +1308,8 @@ fn a_reports_name_as_its_uri_writes_it() {
         "namedSetOfFiles": {"files": [{
             "name": "s_a lvs.binpb",
             "uri": format!("file://{}/s_a%20lvs.binpb", directory.path().display()),
+            "digest": digest,
+            "length": length,
         }]},
     });
     let found = reading(
@@ -1187,7 +1323,7 @@ fn a_reports_name_as_its_uri_writes_it() {
     );
     assert_eq!(found.failures, BTreeMap::new());
     assert_eq!(
-        found.reports,
+        paths(&found.reports),
         vec![report("a", "drc", &drc), report("a", "lvs", &lvs)]
     );
 }

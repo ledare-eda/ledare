@@ -49,32 +49,79 @@ fn read(path: &Path) -> Result<Vec<u8>, Error> {
     std::fs::read(path).map_err(|error| Error(format!("{}: {error}", path.display())))
 }
 
-/// A file that the reader read once: its path, by which it places the file,
-/// and the bytes of that one read, which it parses and merges, never reading
-/// the path again. Of a build's events, these are the bytes that the reader
-/// held to the build's digest of the file (`events::read`), so that no file
-/// that a later build put at its path after the reader verified it is read
-/// as the build's, its report nor its entry's file of its runs.
+/// A file of a report or of an entry's own: its path, by which the reader
+/// places it, and, of a file that a build's events name, what they record of
+/// it (`events::Recorded`). The reader reads its bytes when it parses them,
+/// one file at a time, and keeps what the record needs of them, never the
+/// bytes (`taken`); of a file that a build's events name, it holds the bytes
+/// that it parses to the build's digest of it, so that the bytes that it
+/// parses are the ones that it verified, and no file that a later build put
+/// at its path is read as the build's.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Loaded {
     pub path: PathBuf,
-    pub bytes: Arc<[u8]>,
+    pub recorded: Option<crate::events::Recorded>,
 }
 
 impl Loaded {
-    /// The file at `path`, read once.
-    pub fn read(path: PathBuf) -> Result<Loaded, Error> {
-        let bytes = read(&path)?;
-        Ok(Loaded {
+    /// A file that the arguments name, by its path, of `<name>_all`'s
+    /// action, which Bazel gives the files that it built.
+    pub fn given(path: PathBuf) -> Loaded {
+        Loaded {
             path,
-            bytes: bytes.into(),
-        })
+            recorded: None,
+        }
     }
 
-    /// Its bytes as text, or the error that they aren't UTF-8.
-    pub fn text(&self) -> Result<&str, Error> {
-        std::str::from_utf8(&self.bytes)
-            .map_err(|_| Error(format!("{}: not UTF-8", self.path.display())))
+    /// The file's bytes, read now; of a file that a build's events name,
+    /// held to what they record of it (`events::Recorded::judge`), and
+    /// `Ok(Err(why))` where they aren't the build's or can't be read, as a
+    /// later build replaced or removed it after the reader verified it, which
+    /// is its check's failure, never its report. Of a file that the arguments
+    /// name, the error that it can't be read, as before.
+    pub fn taken(&self) -> Result<Result<Vec<u8>, String>, Error> {
+        let Some(recorded) = &self.recorded else {
+            return read(&self.path).map(Ok);
+        };
+        let bytes = match std::fs::read(&self.path) {
+            Ok(bytes) => bytes,
+            Err(error) => return Ok(Err(recorded.unread(&self.path, &error.to_string()))),
+        };
+        let found = recorded.digest_of(&bytes);
+        Ok(recorded
+            .judge(&self.path, bytes.len() as u64, found.as_deref())
+            .map(|()| bytes))
+    }
+
+    /// The file's bytes, read now, as `taken` takes them, or why not.
+    pub fn bytes(&self) -> Result<Vec<u8>, Error> {
+        self.taken()?.map_err(Error)
+    }
+}
+
+/// An entry's own file, parsed of the bytes that the reader read of it once
+/// and, of a build's events, held to the build's digest of it: a key's or the
+/// other runs' (`SweepKey`), or the PDK's (`SweepPdk`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Own {
+    Key(SweepKey),
+    Pdk(SweepPdk),
+}
+
+impl Own {
+    /// The own file of `check`'s entry of `variant`, `file`, read once and
+    /// parsed: of the sweep's entry of its PDK (`events::PDK`, of no
+    /// variant), a `SweepPdk`, else a `SweepKey`; or why it can't be read.
+    pub fn read(variant: &str, check: &str, file: &Loaded) -> Result<Own, Error> {
+        let bytes = file.bytes()?;
+        let what = file.path.display().to_string();
+        let unread = |words: &str| Error(format!("its file {what} can't be read: {words}"));
+        let text = std::str::from_utf8(&bytes).map_err(|_| unread("not UTF-8"))?;
+        Ok(if variant.is_empty() && check == crate::events::PDK {
+            Own::Pdk(parsed("ledare.SweepPdk", text, &what).map_err(|Error(words)| unread(&words))?)
+        } else {
+            Own::Key(parsed("ledare.SweepKey", text, &what).map_err(|Error(words)| unread(&words))?)
+        })
     }
 }
 
@@ -103,20 +150,27 @@ pub fn text<M: Message>(name: &str, message: &M) -> String {
 }
 
 /// A spec check's report of its shards' files, merged as a check's readers
-/// merge them, the shards in their paths' order.
-fn spec_report(files: &[&Loaded]) -> Result<SpecReport, Error> {
+/// merge them, the shards in their paths' order, each shard's file read and
+/// parsed in turn; or why a shard's bytes aren't the build's (`Loaded::taken`).
+fn spec_report(files: &[&Loaded]) -> Result<Result<SpecReport, String>, Error> {
     let mut sorted: Vec<&Loaded> = files.to_vec();
     sorted.sort_by(|one, other| one.path.cmp(&other.path));
     let mut shards = Vec::new();
     for file in sorted {
+        let bytes = match file.taken()? {
+            Ok(bytes) => bytes,
+            Err(why) => return Ok(Err(why)),
+        };
+        let text = String::from_utf8(bytes)
+            .map_err(|_| Error(format!("{}: not UTF-8", file.path.display())))?;
         shards.push(parsed::<SpecReport>(
             "ledare.SpecReport",
-            file.text()?,
+            &text,
             &file.path.display().to_string(),
         )?);
     }
     if shards.len() == 1 {
-        return Ok(shards.remove(0));
+        return Ok(Ok(shards.remove(0)));
     }
     let mut merged = reading::merges::merge(&shards).map_err(|error| Error(error.to_string()))?;
     if merged.len() != 1 {
@@ -126,7 +180,7 @@ fn spec_report(files: &[&Loaded]) -> Result<SpecReport, Error> {
             merged.len()
         )));
     }
-    Ok(merged.remove(0))
+    Ok(Ok(merged.remove(0)))
 }
 
 /// The box of the top cell of `library`, a `cell.proto` `Library`'s bytes,
@@ -343,13 +397,68 @@ fn merge(variant: &mut VariantReport, check: &str, bytes: &[u8]) -> Result<(), E
     }
 }
 
+/// `files`, the files of `check`'s report of the variant `name`, merged into
+/// its record, `variant`, each file's bytes read now and parsed, one file at
+/// a time, and what the record needs of them kept, never the bytes; or why
+/// the bytes of one that a build's events name aren't the build's
+/// (`Loaded::taken`), which is the check's failure.
+fn merged(
+    variant: &mut VariantReport,
+    name: &str,
+    check: &str,
+    files: &[&Loaded],
+) -> Result<Result<(), String>, Error> {
+    macro_rules! taken {
+        ($file:expr) => {
+            match $file.taken()? {
+                Ok(bytes) => bytes,
+                Err(why) => return Ok(Err(why)),
+            }
+        };
+    }
+    if SPEC_CHECKS.contains(&check) {
+        let merged = match spec_report(files)? {
+            Ok(merged) => merged,
+            Err(why) => return Ok(Err(why)),
+        };
+        if check == "schematic" {
+            variant.schematic = merged.into();
+        } else {
+            variant.extracted = merged.into();
+        }
+        return Ok(Ok(()));
+    }
+    let [file] = files else {
+        return Err(Error(format!(
+            "{} files of {name}'s {check}, not one",
+            files.len()
+        )));
+    };
+    if check == "parameters" {
+        // The variant's merged parameters, which the record holds by their
+        // file's digest alone: the SHA-256 of the bytes that the reader read
+        // of it, which, of a build's events, it held to the build's digest of
+        // the file, or, of `<name>_all`'s action, which Bazel gives the file
+        // that it built, the file's own.
+        variant.parameters_sha256 = sha256_hex(&taken!(file));
+    } else if check == "layout" {
+        let bounds = bounds(&taken!(file))?;
+        // Of spans past 64 bits too, as Python's ints divide them.
+        let (width, height) = bounds.spans();
+        variant.width_um = python_format::true_divide_wide(width, 1000);
+        variant.height_um = python_format::true_divide_wide(height, 1000);
+    } else {
+        merge(variant, check, &taken!(file))?;
+    }
+    Ok(Ok(()))
+}
+
 /// The record of a sweep, as sweep_table.py's `assemble` makes it: each of
 /// `variants`, in their order, then any other that a report names; its
-/// reports' files, each (variant, check, file), of the bytes that the reader
-/// read of each once (`Loaded`); each failure of a report, by variant and
-/// check; each variant's own error; its child variants, each (variant,
-/// field, label); and what the sweep's own file declines and overrides of
-/// Ledare's estimates.
+/// reports' files, each (variant, check, file), each read when it is parsed
+/// (`Loaded`); each failure of a report, by variant and check; each
+/// variant's own error; its child variants, each (variant, field, label); and
+/// what the sweep's own file declines and overrides of Ledare's estimates.
 // Its arguments as sweep_table.py's `assemble` took them, each a part of
 // the record.
 #[allow(clippy::too_many_arguments)]
@@ -400,50 +509,14 @@ pub fn assemble(
             None => grouped.push((key, vec![file])),
         }
     }
-    for ((name, check), paths) in &grouped {
+    // Each file read when it is parsed, one at a time, and what the record
+    // needs of it kept, never its bytes; a file of a build's events whose
+    // bytes aren't the build's then, as a later build replaced it after the
+    // reader verified it, its check's failure, never its report.
+    for ((name, check), files) in &grouped {
         let at = of(&mut report, name);
-        let variant = &mut report.variants[at];
-        if SPEC_CHECKS.contains(&check.as_str()) {
-            let merged = spec_report(paths)?;
-            if check == "schematic" {
-                variant.schematic = merged.into();
-            } else {
-                variant.extracted = merged.into();
-            }
-        } else if check == "parameters" {
-            // The variant's merged parameters, which the record holds by
-            // their file's digest alone: the SHA-256 of the bytes that the
-            // reader read of it, which, of a build's events, it held to the
-            // build's digest of the file (`events::read`), or, of
-            // `<name>_all`'s action, which Bazel gives the file that it
-            // built, the file's own.
-            let [file] = paths.as_slice() else {
-                return Err(Error(format!(
-                    "{} files of {name}'s parameters, not one",
-                    paths.len()
-                )));
-            };
-            variant.parameters_sha256 = sha256_hex(&file.bytes);
-        } else if check == "layout" {
-            let [file] = paths.as_slice() else {
-                return Err(Error(format!(
-                    "{} files of {name}'s layout, not one",
-                    paths.len()
-                )));
-            };
-            let bounds = bounds(&file.bytes)?;
-            // Of spans past 64 bits too, as Python's ints divide them.
-            let (width, height) = bounds.spans();
-            variant.width_um = python_format::true_divide_wide(width, 1000);
-            variant.height_um = python_format::true_divide_wide(height, 1000);
-        } else {
-            let [file] = paths.as_slice() else {
-                return Err(Error(format!(
-                    "{} files of {name}'s {check}, not one",
-                    paths.len()
-                )));
-            };
-            merge(variant, check, &file.bytes)?;
+        if let Err(why) = merged(&mut report.variants[at], name, check, files)? {
+            record_failure(&mut report.variants[at], check, &why, pdk)?;
         }
     }
     for ((name, check), words) in failures {
@@ -522,26 +595,21 @@ pub fn is_signoff(variant: &str, check: &str) -> bool {
 }
 
 impl Keyed {
-    /// The files of the entries of keys of variants, `entries`, each
-    /// (variant, check, file): a key's `SweepKey` of each variant's, and
-    /// the PDK's `SweepPdk` of the sweep's own (`events::PDK`), each parsed
-    /// of the bytes that the reader read of it once (`Loaded`), never of
-    /// its path again.
-    pub fn read(entries: &[(String, String, Loaded)]) -> Result<Keyed, Error> {
+    /// What the entries' own files, `owns`, say, each (variant, check,
+    /// file) parsed of the bytes that the reader read of it once (`Own`): a
+    /// key's `SweepKey` of each variant's, and the PDK's `SweepPdk` of the
+    /// sweep's own.
+    pub fn of(owns: Vec<(String, String, Own)>) -> Keyed {
         let mut keyed = Keyed::default();
-        for (variant, check, file) in entries {
-            let text = file.text()?;
-            let what = file.path.display().to_string();
-            if variant.is_empty() && check == crate::events::PDK {
-                keyed.pdk = Some(parsed("ledare.SweepPdk", text, &what)?);
-            } else {
-                keyed.keys.insert(
-                    (variant.clone(), check.clone()),
-                    parsed("ledare.SweepKey", text, &what)?,
-                );
+        for (variant, check, own) in owns {
+            match own {
+                Own::Pdk(pdk) => keyed.pdk = Some(pdk),
+                Own::Key(key) => {
+                    keyed.keys.insert((variant, check), key);
+                }
             }
         }
-        Ok(keyed)
+        keyed
     }
 
     /// The prefix of a sweep's variants' paths, of its label as its
@@ -677,6 +745,20 @@ fn entries_name(checks: &[&str]) -> String {
     }
 }
 
+/// Of an entry's reports that the reader can't place, as no file names
+/// their runs: `reports of <key>`, or of the variant's entry of the other
+/// runs, `reports of other runs`.
+fn reports_name(check: &str) -> String {
+    format!(
+        "reports of {}",
+        if check == OTHER_RUNS {
+            "other runs"
+        } else {
+            check
+        }
+    )
+}
+
 /// Whether `output`, a failed action's primary output by its path in the
 /// action's tree (`bazel-out/<configuration>/bin/...`), is one that the run
 /// whose report is `report`, its path in the output tree, writes: each of a
@@ -744,9 +826,11 @@ fn joined(found: BTreeMap<(String, String), Vec<String>>) -> Failures {
 /// never by the key's name, so that no report is read as another's message.
 /// Each run's report goes once, though each of its keys' entries built it,
 /// and a run's that fills no field, as another run of its family fills it,
-/// nowhere; where no file tells its run, the entry is named with why, and the
-/// reader goes on. A report that an entry that failed built, of a run beside
-/// one that failed, goes as any other.
+/// nowhere; where no file tells its run, the reader leaves it out, as it can't
+/// tell which field it fills, and names it by its path with why, on one line
+/// of the entry's reports' name (`reports of ...`), which the table's list of
+/// check errors shows, and goes on. A report that an entry that failed built,
+/// of a run beside one that failed, goes as any other.
 ///
 /// A failure of an entry is the failure of exactly its runs whose reports
 /// aren't among the files that it built, as its own file names each run's
@@ -780,6 +864,10 @@ pub fn by_field(
     let mut placed: Reports = Vec::new();
     let mut fields = BTreeMap::new();
     let mut named = BTreeMap::new();
+    // Of each entry, each report that it built that the reader can't place,
+    // by its path and why, which its record names on one line, so that the
+    // table's list of check errors, which shows each one's last line, shows it.
+    let mut unplaced: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
     for (variant, check, file) in reports {
         if OWN_CHECKS.contains(&check.as_str()) {
             placed.push((variant, check, file));
@@ -788,9 +876,8 @@ pub fn by_field(
         let path = &file.path;
         let field = match keyed.runs(&variant, &check) {
             None => Err(format!(
-                "its entry built, but no file of it, its own, the PDK's entry's nor another \
-                 variant's, names the run whose report {} is, so the reader can't tell which \
-                 field of the record it fills",
+                "{}, as no file, the entry's own, the PDK's entry's nor another variant's, names \
+                 its run",
                 path.display()
             )),
             Some((runs, paths)) => {
@@ -802,8 +889,8 @@ pub fn by_field(
                 match (by_path, runs.as_slice()) {
                     (Some(run), _) | (None, [run]) => Ok(run.field.clone()),
                     (None, runs) => Err(format!(
-                        "its report {} is none that the sweep's files name of its {} runs, so the \
-                         reader can't tell which field of the record it fills",
+                        "{}, as it is the report of none of the {} runs that the sweep's files \
+                         name of the entry",
                         path.display(),
                         runs.len()
                     )),
@@ -821,8 +908,24 @@ pub fn by_field(
                     placed.push((variant, field, file));
                 }
             }
-            Err(why) => add(&mut named, (variant, entries_name(&[&check])), why),
+            Err(why) => {
+                let found = unplaced.entry((variant, check)).or_default();
+                if !found.contains(&why) {
+                    found.push(why);
+                }
+            }
         }
+    }
+    for ((variant, check), why) in unplaced {
+        add(
+            &mut named,
+            (variant, reports_name(&check)),
+            format!(
+                "the reader can't tell which field of the record each report that the entry built \
+                 fills, and leaves it out: {}",
+                why.join("; ")
+            ),
+        );
     }
     let mut statuses: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
     let none = Vec::new();

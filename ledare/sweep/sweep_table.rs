@@ -355,16 +355,16 @@ fn decoded<M: Message + Default>(bytes: &[u8], path: &Path) -> Result<M, Stop> {
 }
 
 /// The block's own figures for its devices' transients, by device class,
-/// from its extraction's file of them (`TransientFigures`), of the bytes
-/// that the reader read of it once, as the tests' program reads them
+/// from its extraction's file of them (`TransientFigures`), its path and the
+/// bytes that the reader read of it, as the tests' program reads them
 /// (`BlockTransientFigures`), each class once, at its last figure, in the
 /// order that first names it; none without a file.
-pub fn figures_of(file: Option<&record::Loaded>) -> Result<BlockTransientFigures, Stop> {
+pub fn figures_of(file: Option<(&Path, &[u8])>) -> Result<BlockTransientFigures, Stop> {
     let mut figures = BlockTransientFigures::default();
-    let Some(file) = file else {
+    let Some((path, bytes)) = file else {
         return Ok(figures);
     };
-    let found: TransientFigures = decoded(&file.bytes, &file.path)?;
+    let found: TransientFigures = decoded(bytes, path)?;
     for figure in &found.figures {
         let held = BlockTransientFigure {
             device_class: figure.device_class.clone(),
@@ -383,6 +383,14 @@ pub fn figures_of(file: Option<&record::Loaded>) -> Result<BlockTransientFigures
         }
     }
     Ok(figures)
+}
+
+/// `words` after the lines that `into` holds, each a line of its own.
+fn joined(into: &mut String, words: &str) {
+    if !into.is_empty() {
+        into.push('\n');
+    }
+    into.push_str(words);
 }
 
 /// `found` split as Python's `found.split("|", 2)` unpacked into three,
@@ -405,12 +413,15 @@ fn split3(found: &str) -> Result<(String, String, String), Stop> {
 /// The program, on its parsed arguments: its table and its record written
 /// where they are asked for, and the table printed of an event file.
 pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
-    // Each file that the arguments name read once, here, and parsed and
-    // merged of those bytes (`record::Loaded`), as the reader of a build's
-    // events does of the files that it held to the build's digests.
+    // Each report's file, of the arguments or of a build's events, read when
+    // it is parsed, one file at a time, and what the table needs of it kept,
+    // never its bytes (`record::Loaded`), so that the reader holds one file's
+    // bytes at a time, and each file once, though several entries name it; of
+    // a build's events, its bytes held to the build's digest of it each time.
+    // Each entry's own file, which names its runs, parsed once, as given.
     let mut figures = match (&args.transient_figures_file, &args.transient_figures) {
-        (Some(file), _) if !file.is_empty() => Some(record::Loaded::read(PathBuf::from(file))?),
-        (_, Some(runfile)) if !runfile.is_empty() => Some(record::Loaded::read(located(runfile)?)?),
+        (Some(file), _) if !file.is_empty() => Some(record::Loaded::given(PathBuf::from(file))),
+        (_, Some(runfile)) if !runfile.is_empty() => Some(record::Loaded::given(located(runfile)?)),
         _ => None,
     };
     let pool_checks = args
@@ -421,12 +432,13 @@ pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
     let mut reports = Vec::new();
     for found in &args.reports {
         let (variant, check, path) = split3(found)?;
-        reports.push((variant, check, record::Loaded::read(PathBuf::from(path))?));
+        reports.push((variant, check, record::Loaded::given(PathBuf::from(path))));
     }
-    let mut entries = Vec::new();
+    let mut owns = Vec::new();
     for found in &args.entries {
         let (variant, check, path) = split3(found)?;
-        entries.push((variant, check, record::Loaded::read(PathBuf::from(path))?));
+        let own = record::Own::read(&variant, &check, &record::Loaded::given(path.into()))?;
+        owns.push((variant, check, own));
     }
     let mut variants = args.variants.clone();
     let mut failures = BTreeMap::new();
@@ -434,11 +446,11 @@ pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
     let mut diagnostics = BTreeMap::new();
     let mut sweep = None;
     let mut errors = BTreeMap::new();
-    let mut estimate_files = args
+    let mut estimate_files: Vec<record::Loaded> = args
         .sweep_estimates_files
         .iter()
-        .map(|path| record::Loaded::read(PathBuf::from(path)))
-        .collect::<Result<Vec<_>, _>>()?;
+        .map(|path| record::Loaded::given(PathBuf::from(path)))
+        .collect();
     let mut estimates_error = String::new();
     let mut pdk_error = String::new();
     let events = args.events.as_deref().filter(|events| !events.is_empty());
@@ -462,7 +474,7 @@ pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
         )?;
         let found = events::read(&user_path(events), &manifest)?;
         reports.extend(found.reports);
-        entries.extend(found.entries);
+        owns.extend(found.entries);
         failures = found.failures;
         causes = found.causes;
         diagnostics = found.diagnostics;
@@ -505,7 +517,7 @@ pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
             variant_reports.push((variant, check, file));
         }
     }
-    let mut keyed = record::Keyed::read(&entries)?;
+    let mut keyed = record::Keyed::of(owns);
     if let Some((label, pdk)) = &sweep {
         keyed.of_sweep(label, pdk);
     }
@@ -515,10 +527,27 @@ pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
         .iter()
         .map(|found| split3(found))
         .collect::<Result<Vec<_>, _>>()?;
+    // Of a build's events, a file whose bytes aren't the build's when the
+    // reader reads them, as a later build replaced it after the reader
+    // verified it, is its entry's failure, as one that the events name that
+    // didn't build.
     let mut estimates = Vec::new();
     for file in &estimate_files {
-        estimates.push(decoded::<TakenEstimates>(&file.bytes, &file.path)?);
+        match file.taken()? {
+            Ok(bytes) => estimates.push(decoded::<TakenEstimates>(&bytes, &file.path)?),
+            Err(why) => joined(&mut estimates_error, &why),
+        }
     }
+    let figures = match &figures {
+        None => figures_of(None)?,
+        Some(file) => match file.taken()? {
+            Ok(bytes) => figures_of(Some((&file.path, &bytes)))?,
+            Err(why) => {
+                joined(&mut pdk_error, &why);
+                figures_of(None)?
+            }
+        },
+    };
     // The block's own label, which the PDK's entry states, else the one
     // that the sweep names it by.
     let block = keyed
@@ -549,7 +578,7 @@ pub fn run(args: &Arguments, out: &mut dyn std::io::Write) -> Result<(), Stop> {
     let counting = Counting {
         reading: own_runfile(READING).unwrap_or_else(|| PathBuf::from(READING)),
         answers: own_runfile(ANSWERS).unwrap_or_else(|| PathBuf::from(ANSWERS)),
-        figures: figures_of(figures.as_ref())?.encode_to_vec(),
+        figures: figures.encode_to_vec(),
     };
     let mut lines = vec![render::table(
         &report,

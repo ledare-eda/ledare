@@ -260,10 +260,12 @@ downloads by default (`--remote_download_outputs=toplevel`). The reader names a
 report that it can't read, in its column, never leaving it out without a word.
 It holds each file that the events name of an entry, its reports and its file of
 its runs alike, to the digest that the build's events record of it, by SHA-256
-(Bazel's default), SHA-384 or SHA-512, and reads each file once, parsing the
-bytes that it checked; of a build with another `--digest_function`, as BLAKE3,
-it can't verify them, and names each as its entry's failure, never taking a file
-by its length alone.
+(Bazel's default), SHA-384 or SHA-512, and parses only bytes that it holds to
+that digest, one file at a time; a file whose event records no digest, or of a
+build with another `--digest_function`, as BLAKE3, it can't verify, and names as
+its entry's failure, never taking a file by its length alone. A report that it
+can't place, as no file names its run, it names by its path under the table, in
+the check errors.
 
 Bazel schedules the work: `--jobs` bounds it, as for any build, and a variant
 runs its actions as the block's do, one CPU each. A variant takes about as long
