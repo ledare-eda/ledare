@@ -658,27 +658,30 @@ by its cell, its two ends either way round, its body net, and its width and
 length in whole nm (using a class's fixed width where it states no width
 parameter, read as LVS reads sizes) — and each pool's cards are dealt in netlist
 order to its schematic devices sorted by path, each as many as its multiplier; a
-unit carries its schematic device's cell, and a card missing a size, of no
-candidate's plate order or size, or a pool whose count differs from its
-multipliers' sum is refused. A device alone on its key is a pool of one, and
-every schematic unit index is dealt to one card, so what dealing keeps is the
-pool's set of draws: its units are alike and in parallel, so their order matters
-to their own values only, not to the pool's response to first order (moving only
-by what the extracted wiring between them does). A schematic device is one
-instance, whose value is its units' sum over the square root of their number,
-which moves it as its units move its fingers, to first order, so that the same
-sample before and after layout differs by what the layout does. A module placed
-at several paths is written once per path; a dummy, no unit, takes the models'
-nominal values. Monte Carlo samples simulate in solver actions of their own,
-which depend on the copy, so that the others don't. Their sessions' plans name
-the models (`PreparedSession.mismatch_models`), not their requests: the kernel
-reads requests, and only planning, merging and readers need the models. So a
-result is named by its request's digest and its models, and a request that
-sessions simulate with both is simulated with each. Values are written to 12
-significant digits, so that a machine's last bit of libm doesn't change a
-request. A sample's values are held to this definition, not to CPython's bits:
-the inverse normal is written from AS 241's published method and the sum from
-Shewchuk's, neither a translation of CPython's, which would carry its notice
+unit carries its schematic device's cell, and each extracted passive's width and
+length must equal its schematic device's in whole nm (rounded half to even, as
+LVS's `nm` reads capacitor sizes), even for resistors where LVS allows a size
+tolerance: a card missing a size, of no candidate's plate order or size, or a
+pool whose count differs from its multipliers' sum is refused. A device alone on
+its key is a pool of one, and every schematic unit index is dealt to one card,
+so what dealing keeps is the pool's set of draws: its units are alike and in
+parallel, so their order matters to their own values only, not to the pool's
+response to first order (moving only by what the extracted wiring between them
+does). A schematic device is one instance, whose value is its units' sum over
+the square root of their number, which moves it as its units move its fingers,
+to first order, so that the same sample before and after layout differs by what
+the layout does. A module placed at several paths is written once per path; a
+dummy, no unit, takes the models' nominal values. Monte Carlo samples simulate
+in solver actions of their own, which depend on the copy, so that the others
+don't. Their sessions' plans name the models
+(`PreparedSession.mismatch_models`), not their requests: the kernel reads
+requests, and only planning, merging and readers need the models. So a result is
+named by its request's digest and its models, and a request that sessions
+simulate with both is simulated with each. Values are written to 12 significant
+digits, so that a machine's last bit of libm doesn't change a request. A
+sample's values are held to this definition, not to CPython's bits: the inverse
+normal is written from AS 241's published method and the sum from Shewchuk's,
+neither a translation of CPython's, which would carry its notice
 (../decisions.md, "Code that translates another project's code keeps its
 notice"), and a sample whose dealt values a change moves simulates again rather
 than a quirk being kept (the lead's words: "accept resimulation rather than

@@ -143,10 +143,11 @@ Checks used below:
   apart among — capacitors by cell, ordered top and bottom plates' nets and size
   in whole nm; resistors by cell, unordered end nets, body net and size in whole
   nm — and dealing each pool's cards in netlist order to its devices by name,
-  each as many as its multiplier ([simulations.md](simulations.md#populations));
-  a card missing its size, of no candidate's plate order or size, or a pool
-  whose count differs from its multipliers' sum is refused (even for nominal
-  tests).
+  each as many as its multiplier ([simulations.md](simulations.md#populations)).
+  Each extracted passive's width and length must equal its schematic device's in
+  whole nm (even for resistors, where LVS allows a size tolerance); a card
+  missing its size, of no candidate's plate order or size, or a pool whose count
+  differs from its multipliers' sum is refused (even for nominal tests).
 - **MC**: random mismatch; no spatial gradients. A PDK’s device mismatch
   coverage also matters: GF180MCU’s 1 kOhm a square poly resistor’s
   (`poly_high`) is Ledare’s estimate, which the results that rest on it name,

@@ -668,7 +668,6 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
                     w=ledare_units.um(side), l=ledare_units.um(side)
                 )
                 netlist = Netlist()
-                # Added in reverse name order to verify dealing sorts by path.
                 netlist.add("C2", cap, a="top", b="bot")
                 netlist.add("C1", cap, a="top", b="bot")
                 block = netlist.build("caps", [inout("top"), inout("bot")])
@@ -962,8 +961,10 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
         child_net.add("C", cap, a="p", b="q")
         child = child_net.build("leaf", [inout("p"), inout("q")])
 
+        # `_devices` visits top-module devices ("CD") before child instances
+        # ("A1/C"), whereas dealing sorts pool members by path ("A1/C" < "CD").
         parent_net = Netlist()
-        parent_net.add("X1", child, p="vss", q="vss")
+        parent_net.add("A1", child, p="vss", q="vss")
         parent_net.add("CD", cap, a="vss", b="vss")
         parent = parent_net.build("joined", [ground("vss")])
 
@@ -979,9 +980,120 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
         found = places.units(spice, parent.package, self.gf, ())
         cell = self.gf.capacitor_class("mim").descriptor.cell
         self.assertEqual(
-            {(u.instance, u.device, u.index, u.cell) for u in found},
-            {("X0", "CD", 0, cell), ("X1", "X1/C", 0, cell)},
+            found,
+            [
+                Unit("X1", "CD", 0, cell),
+                Unit("X0", "A1/C", 0, cell),
+            ],
         )
+
+    def test_passive_sizes_round_half_to_even_in_whole_nm(self) -> None:
+        """Extracted dimensions round to whole nm using round-half-to-even,
+        matching `lvs.rs`'s `nm` (`round_ties_even`), and must match the
+        schematic's exact whole-nm size."""
+        for pdk in (self.gf, self.sky):
+            with self.subTest(pdk=pdk.name):
+                cap_cls = pdk.capacitor_class("mim")
+                spec = cap_cls.descriptor
+                unit_m = pdk.descriptor.simulation.length_unit_m
+                suffix = "u" if unit_m == 1 else ""
+                extracted_cell = spec.extracted_cell or spec.cell
+
+                # Verify our half-nm literals are exact .5 ties in IEEE 754 f64.
+                for raw, expected in (
+                    (f"4.9995{suffix}", 4999.5),
+                    (f"5.0005{suffix}", 5000.5),
+                    (f"5.0045{suffix}", 5004.5),
+                    (f"5.0055{suffix}", 5005.5),
+                ):
+                    self.assertEqual(
+                        external_spice.number(raw, 0) * unit_m * 1e9, expected
+                    )
+
+                def raw_cap(instance: str, w_str: str, l_str: str) -> str:
+                    return (
+                        f"{instance} top.t0 bot.t0 {extracted_cell} "
+                        f"{spec.spice.width}={w_str}{suffix} "
+                        f"{spec.spice.length}={l_str}{suffix}"
+                    )
+
+                netlist = Netlist()
+                netlist.add(
+                    "C1",
+                    cap_cls.capacitor(w=ledare_units.um(5), l=ledare_units.um(5)),
+                    a="top",
+                    b="bot",
+                )
+                block = netlist.build("round_even", [inout("top"), inout("bot")])
+
+                # Non-tie rounding up (4999.6 -> 5000) and down (5000.4 -> 5000).
+                spice_up = _passive_spice(
+                    pdk,
+                    block.name,
+                    ("top", "bot"),
+                    [raw_cap("X0", "4.9996", "5.0004")],
+                )
+                self.assertEqual(
+                    places.units(spice_up, block.package, pdk, ()),
+                    [Unit("X0", "C1", 0, spec.cell)],
+                )
+
+                # Exact half-nm ties rounding to even: 4999.5 -> 5000 (up) and
+                # 5000.5 -> 5000 (down).
+                spice_tie = _passive_spice(
+                    pdk,
+                    block.name,
+                    ("top", "bot"),
+                    [raw_cap("X0", "4.9995", "5.0005")],
+                )
+                self.assertEqual(
+                    places.units(spice_tie, block.package, pdk, ()),
+                    [Unit("X0", "C1", 0, spec.cell)],
+                )
+
+                # Exact half-nm ties rounding to even *away* from an odd
+                # schematic size (5005 nm): 5004.5 -> 5004 and 5005.5 -> 5006.
+                odd_net = Netlist()
+                odd_net.add(
+                    "C1",
+                    cap_cls.capacitor(w=ledare_units.nm(5005), l=ledare_units.nm(5005)),
+                    a="top",
+                    b="bot",
+                )
+                odd_block = odd_net.build("round_odd", [inout("top"), inout("bot")])
+                spice_away = _passive_spice(
+                    pdk,
+                    odd_block.name,
+                    ("top", "bot"),
+                    [raw_cap("X0", "5.0045", "5.0055")],
+                )
+                with self.assertRaises(places.PlacesError) as raised:
+                    places.units(spice_away, odd_block.package, pdk, ())
+                joined = "\n".join(raised.exception.problems)
+                self.assertIn("X0", joined)
+                self.assertIn("5.004 by 5.006 um", joined)
+                self.assertIn("5.005 by 5.005 um", joined)
+
+        # Exact whole-nm equality also holds for resistors, refusing a 5 nm
+        # length drift even where LVS allows a resistor tolerance.
+        res = self.gf.resistor_class("poly_p").resistor(
+            w=ledare_units.um(1), l=ledare_units.um(5)
+        )
+        rnet = Netlist()
+        rnet.add("R1", res, a="a", b="b", body="vss")
+        rblock = rnet.build("res_exact", [inout("a"), inout("b"), ground("vss")])
+        rspice = _passive_spice(
+            self.gf,
+            rblock.name,
+            ("a", "b", "vss"),
+            ["X0 a.t0 b.t0 vss.t0 ppolyf_u r_width=1u r_length=5.005u"],
+        )
+        with self.assertRaises(places.PlacesError) as raised_res:
+            places.units(rspice, rblock.package, self.gf, ())
+        joined_res = "\n".join(raised_res.exception.problems)
+        self.assertIn("X0", joined_res)
+        self.assertIn("1 by 5.005 um", joined_res)
+        self.assertIn("1 by 5 um", joined_res)
 
     def test_two_children_capacitors_on_same_parent_nets_pooled(self) -> None:
         cap = self.gf.capacitor_class("mim").capacitor(
