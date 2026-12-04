@@ -367,15 +367,22 @@ rows of cells alone, and `exclude_fill` of rows of cells and passive rows:
   saying what to write; `b` is a half where its row has an axis,
   `contact_set(left("arrays"), "topp")`; the two sets are of one net, and a set
   meets one other.
-- **`exclude_fill(row, ..., why = ...)`** excludes foundry fill from the rows'
-  cells, and of a passive row's devices, each capacitor once, for the reason
-  `why`: their areas merged over the gaps between them, where the rows'
-  placement keeps no fill marker's space, nor a fill exclusion's between two
-  passive rows of one, neighbours or not, where no row of cells stands between
-  them: so two capacitor rows either side of a rail stand as near as their other
-  rules allow. Each row is named once over the script's calls, declared before
-  it, and a row of a capacitor's units with every other row that `place_rows`
-  takes that holds one, which `place_rows` checks.
+- **`exclude_fill(row, ..., why = ...)`** excludes foundry fill from the named
+  rows of cells and passive rows for the reason `why`: their areas merged over
+  the gaps between them, where the rows' placement keeps no fill marker's space,
+  nor a fill exclusion's between two passive rows of one statement, neighbours
+  or not, where no row of cells stands between them: so two capacitor rows
+  either side of a rail stand as near as their other rules allow. Each row is
+  named at most once over the script's calls, declared before it; a capacitor's
+  rows of units may be split across several `exclude_fill` statements (keeping
+  DE.4's 20 µm between groups on gf180mcuD) or some left unnamed, each unit
+  keeping its own exclusion. A statement that names any passive row draws one
+  bounding box from its first contributing row to its last, so where another
+  statement's passive row stands between them in one frame, the host refuses it
+  at the statement before drawing; a statement of placed blocks alone draws
+  bridges that may leave an intervening row untouched, so `finish` decides from
+  the drawn areas and refuses any statement area overlapping or touching another
+  statement's exclusion or an unnamed placed block's stated exclusion.
 
 The host's fixture `cells_dac.stk.star`, on the rows' fixtures' DAC, places a
 comparator above a mirrored pair of arrays that meet it:
@@ -422,16 +429,15 @@ in rows of units alone, which `place_rows` checks. `contacts(row, net)` gives a
 net's terminals in the row, left to right: each unit's pad over its top plate,
 `a`, on the top plates' net, and its leg's foot, `b`, on its bottom plate's;
 `place_rows`' value names them `<row>.<capacitor>.<a or b>.<k>`. Before
-`place_rows`, `exclude_fill` of the rows merges the units' fill exclusions
-(needed on gf180mcuD where unmerged NDMY shapes stand nearer than DE.4's 20 µm
-space). Each `exclude_fill` statement that names a row of capacitor units draws
-one bounding box over its rows, and `place_rows` requires a statement naming a
-row of capacitor units to name every row that holds a unit of that capacitor
-(the capacitor is one member, whole), so all of a capacitor's units stand under
-one exclusion; on gf180mcuD, DRC caps each merged NDMY shape at DE.3's 15,000
-µm² limit, which a large capacitor's rows exceed. A channel between rows whose
-members stand in them in unequal shares is pinned (`exact_gap`), as the centroid
-guard counts a unit row's places.
+`place_rows`, `exclude_fill` names the passive rows whose units' fill exclusions
+merge into one box (needed on gf180mcuD where unmerged NDMY shapes stand nearer
+than DE.4's 20 µm space), or splits an array's rows across several statements so
+each merged NDMY shape stays under gf180mcuD's DE.3 15,000 µm² limit while
+keeping DE.4's 20 µm between groups; a matched group split across 20 µm gaps
+falls short of the matching test's 5 µm compactness tolerance and lists that
+shortfall in its exceptions file. A channel between rows whose members stand in
+them in unequal shares is pinned (`exact_gap`), as the centroid guard counts a
+unit row's places.
 
 **A foot is left by a stub to a via that an order holds beyond the row's bound,
 next to it.** The lowering takes the pad and the plate that the stub joins as
