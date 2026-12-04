@@ -688,8 +688,8 @@ struct SampleCell {
     cell: usize,
     rel_a0: f64,
     rel_a1: f64,
-    t0: f64,
-    t1: f64,
+    t0: LineKey,
+    t1: LineKey,
     gap: f64,
     kind: SampleKind,
 }
@@ -703,7 +703,7 @@ fn f64_order_key(v: f64) -> u64 {
     }
 }
 
-fn pop_expired(heap: &mut BinaryHeap<Reverse<(u64, usize)>>, entries: &[SampleCell], ym: f64) {
+fn pop_expired(heap: &mut BinaryHeap<Reverse<(u64, usize)>>, entries: &[SampleCell], ym: LineKey) {
     while let Some(&Reverse((_, idx))) = heap.peek() {
         if entries[idx].t1 <= ym {
             heap.pop();
@@ -741,7 +741,7 @@ struct StrictCellCache {
     cell: usize,
     center: f64,
     at_center: bool,
-    nbr_spans: Vec<(f64, f64, usize)>,
+    nbr_spans: Vec<(LineKey, LineKey, usize)>,
     cursor: usize,
 }
 
@@ -756,14 +756,14 @@ fn accumulate_sample_interval(
     axis: Axis,
     at: LineKey,
     delta: f64,
-    ya: f64,
-    yb: f64,
+    ya: LineKey,
+    yb: LineKey,
     strict_cache: &mut Option<StrictCellCache>,
     adj_cache: &mut Option<(usize, usize, bool)>,
     acc: &mut BTreeMap<i64, f64>,
     take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
 ) -> Result<f64, Raised> {
-    let dy = yb - ya;
+    let dy = LineKey::span_f64(ya, yb);
     if let Some((c, rel_a0, rel_a1)) = strict_cell {
         sample_inside_cell(
             mesh,
@@ -828,28 +828,30 @@ fn collect_sample_cells(
     axis: Axis,
     at: LineKey,
     delta: f64,
-    lo_centered: f64,
-    hi_centered: f64,
+    lo: LineKey,
+    hi: LineKey,
+    exact_trans: bool,
     bvh_pad: f64,
     rel_tol: f64,
     trans_pad: f64,
     take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
-) -> Result<(Vec<SampleCell>, Vec<f64>), Raised> {
+) -> Result<(Vec<SampleCell>, Vec<LineKey>), Raised> {
     let along_x = axis == Axis::X;
-    let norm0 = |v: f64| if v == 0.0 { 0.0 } else { v };
     let at_c = at.to_centered_f64(&mesh.space, along_x);
+    let lo_c = lo.to_centered_f64(&mesh.space, !along_x);
+    let hi_c = hi.to_centered_f64(&mesh.space, !along_x);
     let query = if along_x {
         [
             at_c - bvh_pad,
-            lo_centered - trans_pad,
+            lo_c - trans_pad,
             at_c + bvh_pad,
-            hi_centered + trans_pad,
+            hi_c + trans_pad,
         ]
     } else {
         [
-            lo_centered - trans_pad,
+            lo_c - trans_pad,
             at_c - bvh_pad,
-            hi_centered + trans_pad,
+            hi_c + trans_pad,
             at_c + bvh_pad,
         ]
     };
@@ -859,12 +861,11 @@ fn collect_sample_cells(
     take_steps(cands.len())?;
 
     let mut entries: Vec<SampleCell> = Vec::with_capacity(cands.len());
-    let mut breaks: Vec<f64> = vec![norm0(lo_centered), norm0(hi_centered)];
+    let mut breaks: Vec<LineKey> = vec![lo, hi];
     for c in cands {
         let cell_geom = mesh.local_cells[c];
-        let b = cell_geom.centered_f64_box(&mesh.space);
-        let (t0, t1) = if along_x { (b[1], b[3]) } else { (b[0], b[2]) };
-        if !(t0 < hi_centered && lo_centered < t1) {
+        let (t0, t1) = cell_geom.transverse_keys(&mesh.space, along_x, exact_trans);
+        if !(t0 < hi && lo < t1) {
             continue;
         }
         let (rel_a0, rel_a1) = cell_geom.normal_bounds_rel_to(&mesh.space, along_x, at);
@@ -886,28 +887,28 @@ fn collect_sample_cells(
             gap,
             kind,
         });
-        let c0 = t0.max(lo_centered);
-        let c1 = t1.min(hi_centered);
-        if c0 > lo_centered && c0 < hi_centered {
-            breaks.push(norm0(c0));
+        let c0 = t0.max(lo);
+        let c1 = t1.min(hi);
+        if c0 > lo && c0 < hi {
+            breaks.push(c0);
         }
-        if c1 > lo_centered && c1 < hi_centered {
-            breaks.push(norm0(c1));
+        if c1 > lo && c1 < hi {
+            breaks.push(c1);
         }
     }
     take_steps(sort_step_cost(entries.len()).saturating_add(sort_step_cost(breaks.len())))?;
-    entries.sort_unstable_by(|x, y| x.t0.total_cmp(&y.t0));
-    breaks.sort_unstable_by(f64::total_cmp);
-    breaks.dedup_by(|a, b| a.to_bits() == b.to_bits());
+    entries.sort_unstable_by_key(|x| x.t0);
+    breaks.sort_unstable();
+    breaks.dedup();
     Ok((entries, breaks))
 }
 
 /// Samples potential weights along a fixed vertical (`axis == Axis::X`) or
 /// horizontal (`axis == Axis::Y`) line at `at + delta` (evaluating normal-axis
-/// cell intervals relative to `at` so small fixed offsets such as `±0.5 nm`
-/// never collapse onto `at` on `2^54 nm` pieces), sweeping active cells in
-/// strict `O(K log K)` time via per-role gap-ordered min-heaps with lazy
-/// expiration under `take_steps`.
+/// cell intervals relative to `at` and keeping transverse endpoints exact in
+/// exact-coordinate mode so 1 nm chords and small fixed offsets never collapse
+/// on `2^54 nm` pieces), sweeping active cells in strict `O(K log K)` time via
+/// per-role gap-ordered min-heaps with lazy expiration under `take_steps`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn sample_line_weights_at(
     mesh: &Mesh,
@@ -916,12 +917,12 @@ pub(crate) fn sample_line_weights_at(
     axis: Axis,
     at: LineKey,
     delta: f64,
-    lo_centered: f64,
-    hi_centered: f64,
+    lo: LineKey,
+    hi: LineKey,
     acc: &mut BTreeMap<i64, f64>,
     take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
 ) -> Result<f64, Raised> {
-    if hi_centered <= lo_centered {
+    if hi <= lo {
         return Ok(0.0);
     }
     let along_x = axis == Axis::X;
@@ -933,6 +934,9 @@ pub(crate) fn sample_line_weights_at(
     let span_tol = (at_span * 4.0 * f64::EPSILON).max(1e-9);
     let bvh_pad = span_tol + delta.abs();
     let exact_normal = matches!(at, LineKey::Exact(_)) && mesh.space.scale_shift.is_some();
+    let exact_trans = matches!(lo, LineKey::Exact(_))
+        && matches!(hi, LineKey::Exact(_))
+        && mesh.space.scale_shift.is_some();
     let rel_tol = if exact_normal {
         (delta.abs().max(1.0) * 4.0 * f64::EPSILON).max(1e-9)
     } else {
@@ -944,8 +948,9 @@ pub(crate) fn sample_line_weights_at(
         axis,
         at,
         delta,
-        lo_centered,
-        hi_centered,
+        lo,
+        hi,
+        exact_trans,
         bvh_pad,
         rel_tol,
         trans_pad,
@@ -1056,8 +1061,8 @@ pub(crate) fn sample_line_weights(
         axis,
         LineKey::from_f64(at_centered),
         0.0,
-        lo_centered,
-        hi_centered,
+        LineKey::from_f64(lo_centered),
+        LineKey::from_f64(hi_centered),
         acc,
         take_steps,
     )
@@ -1074,20 +1079,21 @@ fn sample_inside_cell(
     axis: Axis,
     at: LineKey,
     delta: f64,
-    ya: f64,
-    yb: f64,
+    ya: LineKey,
+    yb: LineKey,
     strict_cache: &mut Option<StrictCellCache>,
     acc: &mut BTreeMap<i64, f64>,
     take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
 ) -> Result<(), Raised> {
     let along_x = axis == Axis::X;
+    let exact_trans = matches!(ya, LineKey::Exact(_)) && mesh.space.scale_shift.is_some();
     let rc = graph.root_to_global[graph.cell_root[cell]] as i64;
-    let dy = yb - ya;
+    let dy = LineKey::span_f64(ya, yb);
     if strict_cache.as_ref().is_none_or(|c| c.cell != cell) {
         let center = 0.5 * (rel_a0 + rel_a1);
         let cell_w = rel_a1 - rel_a0;
         let at_center = (delta - center).abs() <= cell_w * 4.0 * f64::EPSILON;
-        let mut nbr_spans: Vec<(f64, f64, usize)> = Vec::new();
+        let mut nbr_spans: Vec<(LineKey, LineKey, usize)> = Vec::new();
         if !at_center {
             let toward_pos = delta > center;
             let incident = graph.cell_faces(cell);
@@ -1106,14 +1112,20 @@ fn sample_inside_cell(
                     continue;
                 }
                 let nb = if toward_pos { mesh.b[f] } else { mesh.a[f] };
-                let flo = fg.lo.to_centered_f64(&mesh.space, !along_x);
-                let fhi = fg.hi.to_centered_f64(&mesh.space, !along_x);
+                let (flo, fhi) = if exact_trans {
+                    (fg.lo, fg.hi)
+                } else {
+                    (
+                        LineKey::from_f64(fg.lo.to_centered_f64(&mesh.space, !along_x)),
+                        LineKey::from_f64(fg.hi.to_centered_f64(&mesh.space, !along_x)),
+                    )
+                };
                 if fhi > flo {
                     nbr_spans.push((flo, fhi, nb));
                 }
             }
             take_steps(sort_step_cost(nbr_spans.len()))?;
-            nbr_spans.sort_unstable_by(|x, y| x.0.total_cmp(&y.0));
+            nbr_spans.sort_unstable_by_key(|x| x.0);
         }
         *strict_cache = Some(StrictCellCache {
             cell,
@@ -1139,10 +1151,11 @@ fn sample_inside_cell(
         let ov1 = fhi.min(yb);
         if ov0 > y_cur {
             // Uncovered portion faces `∂U`: exact Neumann zero-flux stencil.
-            *acc.entry(rc).or_insert(0.0) += ov0 - y_cur;
+            *acc.entry(rc).or_insert(0.0) += LineKey::span_f64(y_cur, ov0);
         }
-        let seg = ov1 - ov0.max(y_cur);
-        if seg > 0.0 {
+        let seg_lo = ov0.max(y_cur);
+        if ov1 > seg_lo {
+            let seg = LineKey::span_f64(seg_lo, ov1);
             let (nb_a0, nb_a1) =
                 mesh.local_cells[nb].normal_bounds_rel_to(&mesh.space, along_x, at);
             let nb_center = 0.5 * (nb_a0 + nb_a1);
@@ -1174,7 +1187,7 @@ fn sample_inside_cell(
         idx += 1;
     }
     if y_cur < yb {
-        *acc.entry(rc).or_insert(0.0) += yb - y_cur;
+        *acc.entry(rc).or_insert(0.0) += LineKey::span_f64(y_cur, yb);
     }
     Ok(())
 }
@@ -1202,21 +1215,19 @@ fn compute_poly_axis_ends(
     budget: &mut OrthoBudget,
 ) -> Result<Option<PolyEnds>, Raised> {
     let along_x = axis == Axis::X;
-    let lo_centered = mesh.space.local_int_to_centered_f64(lo_int, !along_x);
-    let hi_centered = mesh.space.local_int_to_centered_f64(hi_int, !along_x);
     let Some((dist_lo, dist_hi)) = (if along_x {
         features.h_bvh.chord_clearances_at_x_budgeted(
             at,
-            lo_centered,
-            hi_centered,
+            lo_int,
+            hi_int,
             &mesh.space,
             &mut |n| budget.take_steps(n),
         )?
     } else {
         features.v_bvh.chord_clearances_at_y_budgeted(
             at,
-            lo_centered,
-            hi_centered,
+            lo_int,
+            hi_int,
             &mesh.space,
             &mut |n| budget.take_steps(n),
         )?
@@ -1227,6 +1238,8 @@ fn compute_poly_axis_ends(
     if !d.is_finite() || d <= 0.0 {
         return Ok(None);
     }
+    let lo_key = line_key_from_local_int(lo_int, !along_x, &mesh.space);
+    let hi_key = line_key_from_local_int(hi_int, !along_x, &mesh.space);
     let mut low_acc = BTreeMap::new();
     let mut high_acc = BTreeMap::new();
     let low_len = sample_line_weights_at(
@@ -1236,8 +1249,8 @@ fn compute_poly_axis_ends(
         axis,
         at,
         -d,
-        lo_centered,
-        hi_centered,
+        lo_key,
+        hi_key,
         &mut low_acc,
         &mut |n| budget.take_steps(n),
     )?;
@@ -1248,8 +1261,8 @@ fn compute_poly_axis_ends(
         axis,
         at,
         d,
-        lo_centered,
-        hi_centered,
+        lo_key,
+        hi_key,
         &mut high_acc,
         &mut |n| budget.take_steps(n),
     )?;

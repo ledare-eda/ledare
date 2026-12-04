@@ -29,12 +29,10 @@ fn cover_collect_uncovered(
     l: usize,
     r: usize,
     out: &mut Vec<(usize, usize)>,
-    budget: &mut DiagonalBudget,
-) -> Result<(), Raised> {
-    budget.take_step()?;
+) {
     let cur = tree[node];
     if cur.full {
-        return Ok(());
+        return;
     }
     if !cur.any {
         if let Some(last) = out.last_mut()
@@ -44,11 +42,11 @@ fn cover_collect_uncovered(
         } else {
             out.push((l, r));
         }
-        return Ok(());
+        return;
     }
     let mid = l + (r - l) / 2;
-    cover_collect_uncovered(tree, node * 2, l, mid, out, budget)?;
-    cover_collect_uncovered(tree, node * 2 + 1, mid, r, out, budget)
+    cover_collect_uncovered(tree, node * 2, l, mid, out);
+    cover_collect_uncovered(tree, node * 2 + 1, mid, r, out);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -62,13 +60,11 @@ fn cover_update(
     delta: i32,
     anc_covered: bool,
     flipped: &mut Vec<(usize, usize)>,
-    budget: &mut DiagonalBudget,
-) -> Result<(), Raised> {
-    budget.take_step()?;
+) {
     if ql <= l && r <= qr {
         if delta > 0 {
             if !anc_covered && tree[node].cover == 0 && !tree[node].full {
-                cover_collect_uncovered(tree, node, l, r, flipped, budget)?;
+                cover_collect_uncovered(tree, node, l, r, flipped);
             }
             tree[node].cover += 1;
             tree[node].full = true;
@@ -88,26 +84,15 @@ fn cover_update(
                 tree[node].any = left.any || right.any;
             }
             if !anc_covered && tree[node].cover == 0 && !tree[node].full {
-                cover_collect_uncovered(tree, node, l, r, flipped, budget)?;
+                cover_collect_uncovered(tree, node, l, r, flipped);
             }
         }
-        return Ok(());
+        return;
     }
     let child_anc = anc_covered || tree[node].cover > 0;
     let mid = l + (r - l) / 2;
     if ql < mid {
-        cover_update(
-            tree,
-            node * 2,
-            l,
-            mid,
-            ql,
-            qr,
-            delta,
-            child_anc,
-            flipped,
-            budget,
-        )?;
+        cover_update(tree, node * 2, l, mid, ql, qr, delta, child_anc, flipped);
     }
     if qr > mid {
         cover_update(
@@ -120,8 +105,7 @@ fn cover_update(
             delta,
             child_anc,
             flipped,
-            budget,
-        )?;
+        );
     }
     if tree[node].cover > 0 {
         tree[node].full = true;
@@ -132,7 +116,6 @@ fn cover_update(
         tree[node].full = left.full && right.full;
         tree[node].any = left.any || right.any;
     }
-    Ok(())
 }
 
 type SweepEvents = (Vec<i64>, Vec<(i64, i32, usize, usize)>);
@@ -173,14 +156,20 @@ fn build_sweep_events(
         events.push((r.y1, -1, i0, i1));
     }
     // Sort by `y` ascending, `+1` before `-1` at equal `y` so abutting or
-    // overlapping entries and exits never spuriously flip coverage, then
-    // tie-break deterministically by `(i0, i1)`.
+    // overlapping entries and exits never spuriously flip coverage. Ordering
+    // `+1` events by ascending `(i0, i1)` and `-1` events by ascending
+    // `(i1, i0)` guarantees that newly covered runs in `added` and newly
+    // uncovered runs in `removed` are emitted in strictly increasing order and
+    // auto-coalesced in `cover_collect_uncovered` without post-sorting.
     budget.take_steps(sort_step_cost(events.len()))?;
     events.sort_unstable_by(|a, b| {
-        a.0.cmp(&b.0)
-            .then_with(|| b.1.cmp(&a.1))
-            .then_with(|| a.2.cmp(&b.2))
-            .then_with(|| a.3.cmp(&b.3))
+        a.0.cmp(&b.0).then_with(|| b.1.cmp(&a.1)).then_with(|| {
+            if a.1 > 0 {
+                a.2.cmp(&b.2).then_with(|| a.3.cmp(&b.3))
+            } else {
+                a.3.cmp(&b.3).then_with(|| a.2.cmp(&b.2))
+            }
+        })
     });
     Ok(Some((ex, events)))
 }
@@ -191,13 +180,8 @@ fn apply_removed_runs(
     ex: &[i64],
     active: &mut BTreeMap<usize, (usize, i64)>,
     strips: &mut Vec<Rect>,
-    budget: &mut DiagonalBudget,
-) -> Result<(), Raised> {
+) {
     for &(rl, rr) in removed {
-        let op_cost = binary_search_steps(active.len().max(1))
-            .saturating_mul(3)
-            .max(1);
-        budget.take_steps(op_cost)?;
         let (&a0, &(a1, y_start)) = active
             .range(..=rl)
             .next_back()
@@ -219,7 +203,6 @@ fn apply_removed_runs(
             active.insert(rr, (a1, y_cur));
         }
     }
-    Ok(())
 }
 
 fn apply_added_runs(
@@ -228,13 +211,8 @@ fn apply_added_runs(
     ex: &[i64],
     active: &mut BTreeMap<usize, (usize, i64)>,
     strips: &mut Vec<Rect>,
-    budget: &mut DiagonalBudget,
-) -> Result<(), Raised> {
+) {
     for &(al, ar) in added {
-        let op_cost = binary_search_steps(active.len().max(1))
-            .saturating_mul(3)
-            .max(1);
-        budget.take_steps(op_cost)?;
         let mut new_l = al;
         let mut new_r = ar;
         if let Some((&prev_a0, &(prev_a1, prev_y))) = active.range(..al).next_back()
@@ -264,7 +242,6 @@ fn apply_added_runs(
         }
         active.insert(new_l, (new_r, y_cur));
     }
-    Ok(())
 }
 
 /// Computes the exact canonical horizontal trapezoidal decomposition of the
@@ -273,7 +250,9 @@ fn apply_added_runs(
 /// `removed` capture the exact symmetric difference `C_after \ C_before` and
 /// `C_before \ C_after` with zero cancellation, updating only the affected runs
 /// in `active` so buried shapes or persistent comb teeth never rescan unchanged
-/// intervals.
+/// intervals. Segment-tree and active-set work charges depend only on
+/// reflection-invariant quantities (`nx`, event counts, and coalesced flip
+/// counts) so reflecting across X or Y spends identical budget.
 pub(crate) fn canonical_union_strips(
     rects: &[Rect],
     budget: &mut DiagonalBudget,
@@ -284,6 +263,7 @@ pub(crate) fn canonical_union_strips(
     let nx = ex.len() - 1;
     let tree_size = nx.saturating_mul(4).max(4);
     budget.take_steps(tree_size)?;
+    let depth = ((usize::BITS - nx.saturating_sub(1).leading_zeros()) as usize).max(1);
     let mut tree = vec![CoverNode::default(); tree_size];
     // Disjoint, non-adjacent active maximal covered runs `a0 -> (a1, y_start)`.
     let mut active: BTreeMap<usize, (usize, i64)> = BTreeMap::new();
@@ -298,15 +278,31 @@ pub(crate) fn canonical_union_strips(
         removed.clear();
         while idx < events.len() && events[idx].0 == y_cur {
             let (_, delta, i0, i1) = events[idx];
+            let span = i1 - i0;
+            let event_cost = if span == nx {
+                1
+            } else if span == 1 {
+                depth
+            } else {
+                depth.saturating_mul(2)
+            };
+            budget.take_steps(event_cost)?;
             let flipped = if delta > 0 { &mut added } else { &mut removed };
-            cover_update(&mut tree, 1, 0, nx, i0, i1, delta, false, flipped, budget)?;
+            cover_update(&mut tree, 1, 0, nx, i0, i1, delta, false, flipped);
             idx += 1;
         }
         if added.is_empty() && removed.is_empty() {
             continue;
         }
-        apply_removed_runs(&removed, y_cur, &ex, &mut active, &mut strips, budget)?;
-        apply_added_runs(&added, y_cur, &ex, &mut active, &mut strips, budget)?;
+        debug_assert!(removed.windows(2).all(|w| w[0].1 < w[1].0));
+        debug_assert!(added.windows(2).all(|w| w[0].1 < w[1].0));
+        let run_cost = removed
+            .len()
+            .saturating_add(added.len())
+            .saturating_mul(depth);
+        budget.take_steps(run_cost)?;
+        apply_removed_runs(&removed, y_cur, &ex, &mut active, &mut strips);
+        apply_added_runs(&added, y_cur, &ex, &mut active, &mut strips);
     }
     debug_assert!(active.is_empty());
     Ok(strips)

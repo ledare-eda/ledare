@@ -16,8 +16,8 @@ use super::clip::FaceGeom;
 use super::coords::{ExactCoord, LineKey, LocalDiagLine, exact_midpoint_side_of_diagonal};
 use super::discovery::DiagonalCut;
 use super::ortho::{
-    AxisWitnessFamily, CleanChordMeta, PolyEnds, RootGraph, normalize_weight_map,
-    sample_line_weights_at,
+    AxisWitnessFamily, CleanChordMeta, PolyEnds, RootGraph, line_key_from_local_int,
+    normalize_weight_map, sample_line_weights_at,
 };
 use super::ortho_split::OrthoSplitPruner;
 use super::pruning::WitnessIndex;
@@ -452,8 +452,8 @@ fn sample_open_port(
         if s1 <= s0 {
             continue;
         }
-        let lo_centered = mesh.space.local_int_to_centered_f64(s0, !along_x);
-        let hi_centered = mesh.space.local_int_to_centered_f64(s1, !along_x);
+        let lo_key = line_key_from_local_int(s0, !along_x, &mesh.space);
+        let hi_key = line_key_from_local_int(s1, !along_x, &mesh.space);
         total += sample_line_weights_at(
             mesh,
             face_geom,
@@ -461,8 +461,8 @@ fn sample_open_port(
             axis,
             at_key,
             0.0,
-            lo_centered,
-            hi_centered,
+            lo_key,
+            hi_key,
             acc,
             &mut |n| budget.take_steps(n),
         )?;

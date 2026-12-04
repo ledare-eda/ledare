@@ -5376,3 +5376,381 @@ fn d4_invariance_isolation_probe_staircase_limits_piece_assign_and_union_budget(
         "build_piece_union caller diagonal work budget must match under 90-degree rotation"
     );
 }
+
+/// Directed level-indexed cut-edge range trees keep cut-halo refinement queries
+/// worst-case `O(log^2 N)` even when `N` long cuts alternate above and below an
+/// empty gap so every naive bounding-box internal node would span the gap,
+/// while still matching exact halo-inclusion and interior-exclusion semantics.
+#[test]
+fn cut_halo_refinement_is_polylog_across_alternating_gap_cuts() {
+    let measure = |n: usize| -> usize {
+        let bar = [rect(0, 0, 100_000, 40_000)];
+        let mut cuts = Vec::with_capacity(n);
+        for k in 0..n {
+            let x0 = 1_000 + (k as i64) * 10;
+            let x1 = 99_000 - (k as i64) * 10;
+            let y0 = if k % 2 == 0 {
+                18_900 - (k as i64) * 15
+            } else {
+                21_080 + (k as i64) * 15
+            };
+            cuts.push(rect(x0, y0, x1, y0 + 20));
+        }
+        let union = build_piece_union(&bar, &mut DiagonalBudget::default()).expect("bar union");
+        let features =
+            build_piece_features(&union, &cuts, &[], &[], 10.0, 3, bar.len()).expect("features");
+        let sh = 2u32;
+        let hf = 10i128 << sh;
+        let (gap_hit, visits) = features.any_cut_halo_scaled_visits(
+            49_000 << sh,
+            19_800 << sh,
+            51_000 << sh,
+            20_200 << sh,
+            3,
+            hf,
+            sh,
+        );
+        assert!(!gap_hit, "gap query must not refine for n={n}");
+        let (halo_hit, _) = features.any_cut_halo_scaled_visits(
+            49_000 << sh,
+            18_925 << sh,
+            51_000 << sh,
+            19_000 << sh,
+            3,
+            hf,
+            sh,
+        );
+        assert!(
+            halo_hit,
+            "query within 10 nm halo of top edge y=18920 must refine for n={n}"
+        );
+        visits
+    };
+    let v64 = measure(64);
+    let v512 = measure(512);
+    assert!(
+        v512 <= v64 * 4 && v512 <= 128,
+        "alternating-gap cut-halo query must stay polylog in N: v64={v64}, v512={v512}"
+    );
+
+    // A leaf wholly contained inside one wide cut must not trigger halo
+    // refinement, whereas a leaf within the cut's adaptive halo (`lvl = 2 < 3`
+    // at `h_fine = 100`, `halo = 400 nm`) outside its right edge must refine.
+    let plate = [rect(0, 0, 2_400, 2_400)];
+    let wide_cut = [rect(200, 200, 1_800, 1_800)];
+    let union = build_piece_union(&plate, &mut DiagonalBudget::default()).expect("plate union");
+    let features =
+        build_piece_features(&union, &wide_cut, &[], &[], 100.0, 3, plate.len()).expect("features");
+    let sh = 2u32;
+    let (inside_hit, _) = features.any_cut_halo_scaled_visits(
+        600 << sh,
+        600 << sh,
+        1_400 << sh,
+        1_400 << sh,
+        3,
+        100 << sh,
+        sh,
+    );
+    assert!(
+        !inside_hit,
+        "leaf wholly inside wide cut must not refine via cut halo"
+    );
+    let (outside_hit, _) = features.any_cut_halo_scaled_visits(
+        1_900 << sh,
+        600 << sh,
+        2_000 << sh,
+        1_400 << sh,
+        3,
+        100 << sh,
+        sh,
+    );
+    assert!(
+        outside_hit,
+        "leaf within halo of wide cut's right edge must refine"
+    );
+}
+
+/// Reflecting an unequal-depth rank-tree union fixture (`[0,1]`, `[1,3]`,
+/// `[1,2]` across `x = 1.5`) or overlapping exits (`[0,2]`, `[0,3]`, `[1,2]`)
+/// must spend identical `build_piece_union` budget across all 8 `D_4`
+/// symmetries and agree at the exact accept/refuse boundary.
+#[test]
+fn build_piece_union_step_budget_is_reflection_invariant_on_unequal_depth_tree() {
+    let d4_rect = |r: Rect, span: i64, op: usize| -> Rect {
+        let mut pts = [(r.x0, r.y0), (r.x1, r.y1)];
+        if op & 4 != 0 {
+            for (x, _) in &mut pts {
+                *x = span - *x;
+            }
+        }
+        for _ in 0..(op & 3) {
+            for (x, y) in &mut pts {
+                let (nx, ny) = (span - *y, *x);
+                *x = nx;
+                *y = ny;
+            }
+        }
+        rect(
+            pts[0].0.min(pts[1].0),
+            pts[0].1.min(pts[1].1),
+            pts[0].0.max(pts[1].0),
+            pts[0].1.max(pts[1].1),
+        )
+    };
+    let fixtures: [&[Rect]; 2] = [
+        &[rect(0, 0, 1, 1), rect(1, 0, 3, 1), rect(1, 0, 2, 1)],
+        &[rect(0, 0, 2, 1), rect(0, 0, 3, 1), rect(1, 0, 2, 1)],
+    ];
+    for (fi, rects) in fixtures.iter().enumerate() {
+        let measure = |op: usize, cap: usize| -> Result<usize, crate::Raised> {
+            let tr: Vec<Rect> = rects.iter().map(|&r| d4_rect(r, 3, op)).collect();
+            let mut b = DiagonalBudget {
+                steps_left: cap,
+                ..DiagonalBudget::default()
+            };
+            build_piece_union(&tr, &mut b)?;
+            Ok(cap - b.steps_left)
+        };
+        let spent = measure(0, 10_000).expect("full union");
+        for op in 0..8 {
+            assert_eq!(
+                measure(op, 10_000).expect("d4 union"),
+                spent,
+                "fixture {fi} spent steps drifted for D_4 op={op}"
+            );
+            assert_eq!(
+                measure(op, spent).expect("exact-budget union"),
+                spent,
+                "fixture {fi} exact-budget accept drifted for D_4 op={op}"
+            );
+            assert!(
+                measure(op, spent - 1).is_err(),
+                "fixture {fi} exact-budget refusal drifted for D_4 op={op}"
+            );
+        }
+    }
+}
+
+/// On a `[0, 50]^2` leaf with 10 nm grid lines, a right protrusion at
+/// `y = [25, 40]`, and a top protrusion at `x = [25, 30]`, both `H_strips` and
+/// `V_strips` tie on snapped strip-size profile `[15, 10, 5]` while covering
+/// different distinct cell counts on their first two strips (`20` vs `25`).
+/// Dual-cover symmetric execution and `D_4`-invariant strip bucketing must keep
+/// `Cells` vs `Work` error precedence and remaining work identical across all 8
+/// `D_4` transforms and every tight work budget.
+#[test]
+fn clipping_equal_strip_size_tie_preserves_cells_vs_work_precedence_under_d4() {
+    let d4_rect = |r: Rect, span: i64, op: usize| -> Rect {
+        let mut pts = [(r.x0, r.y0), (r.x1, r.y1)];
+        if op & 4 != 0 {
+            for (x, _) in &mut pts {
+                *x = span - *x;
+            }
+        }
+        for _ in 0..(op & 3) {
+            for (x, y) in &mut pts {
+                let (nx, ny) = (span - *y, *x);
+                *x = nx;
+                *y = ny;
+            }
+        }
+        rect(
+            pts[0].0.min(pts[1].0),
+            pts[0].1.min(pts[1].1),
+            pts[0].0.max(pts[1].0),
+            pts[0].1.max(pts[1].1),
+        )
+    };
+    let grid_faces: Vec<Rect> = (0..5i64)
+        .flat_map(|k| {
+            [
+                rect(k * 10, 0, (k + 1) * 10, 50),
+                rect(0, k * 10, 50, (k + 1) * 10),
+            ]
+        })
+        .collect();
+    // Case 1: `H_strips`/`V_strips` tie `[15, 10, 5]` with `20` vs `25` cells
+    // on the first two strips (transpose stress).
+    // Case 2: Equal-size reflection strips (`5`-cell overlapping vs disjoint)
+    // within one strip cover (Y-reflection stress).
+    let pieces: [Vec<Rect>; 2] = [
+        vec![
+            rect(0, 0, 50, 50),
+            rect(50, 25, 60, 40),
+            rect(25, 50, 30, 60),
+        ],
+        vec![
+            rect(0, 0, 50, 50),
+            rect(50, 25, 60, 30),
+            rect(50, 30, 60, 40),
+        ],
+    ];
+    for (ci, shapes) in pieces.iter().enumerate() {
+        let sh = 2u32;
+        for cap in [Some(20usize), Some(25usize)] {
+            let run_case = |op: usize,
+                            budget: usize|
+             -> (Result<usize, crate::mesh::clip::ClipLimit>, usize) {
+                let tr: Vec<Rect> = shapes.iter().map(|&r| d4_rect(r, 60, op)).collect();
+                let tf: Vec<Rect> = grid_faces.iter().map(|&r| d4_rect(r, 60, op)).collect();
+                let leaf = d4_rect(rect(0, 0, 50, 50), 60, op);
+                let union =
+                    build_piece_union(&tr, &mut DiagonalBudget::default()).expect("tie union");
+                let features = build_piece_features(&union, &[], &tf, &[], 50.0, 3, tr.len())
+                    .expect("tie features");
+                if ci == 0 {
+                    assert_eq!(features.h_bvh.len(), features.v_bvh.len());
+                }
+                let q = [
+                    (i128::from(leaf.x0) - i128::from(union.bound.x0)) << sh,
+                    (i128::from(leaf.y0) - i128::from(union.bound.y0)) << sh,
+                    (i128::from(leaf.x1) - i128::from(union.bound.x0)) << sh,
+                    (i128::from(leaf.y1) - i128::from(union.bound.y0)) << sh,
+                ];
+                let mut work = budget;
+                let res = crate::mesh::clip::clip_leaf_exact_subrects_for_test(
+                    q, sh, &features, false, cap, &mut work,
+                )
+                .map(|v| v.len());
+                (res, work)
+            };
+            let mut saw_work = false;
+            let mut saw_cells_or_ok = false;
+            let max_budget = if cap == Some(25) { 600 } else { 260 };
+            for budget in 0..=max_budget {
+                let base = run_case(0, budget);
+                match base.0 {
+                    Err(crate::mesh::clip::ClipLimit::Work) => saw_work = true,
+                    Err(crate::mesh::clip::ClipLimit::Cells(_)) | Ok(_) => saw_cells_or_ok = true,
+                }
+                for op in 1..8 {
+                    assert_eq!(
+                        base,
+                        run_case(op, budget),
+                        "clip case {ci} cap={cap:?} budget={budget} drifted at D_4 op={op}"
+                    );
+                }
+            }
+            assert!(
+                saw_work && saw_cells_or_ok,
+                "case {ci} cap={cap:?} sweep must span both Work and Cells/Ok outcomes"
+            );
+        }
+    }
+}
+
+/// On an exact L-shaped `poly` mesh with a `[0, 20] x [0, 1]` foot and a
+/// `[0, 2] x [0, 2^54 + 8]` riser, centered `f64` endpoints for `y = [0, 1]`
+/// collapse to `-2^53 - 4` even though world edges `0.0` and `1.0` are
+/// distinct. Keeping transverse coordinates exact through clearance lookup and
+/// sampling preserves `SectionEnds` and the exact fixed-offset voltage drop.
+#[test]
+fn poly_sampling_preserves_1nm_chord_on_2_to_54_plus_8_l_shape() {
+    let riser_h = (1i64 << 54) + 8;
+    let orig = [rect(0, 0, 20, 1), rect(0, 0, 2, riser_h)];
+    let reflected = [rect(0, 0, 20, 1), rect(18, 0, 20, riser_h)];
+
+    // Confirm centered `f64` endpoints genuinely collapse on this geometry.
+    let space = crate::mesh::coords::CoordSpace::new_exact(rect(0, 0, 20, riser_h), 2);
+    assert_eq!(
+        space.local_int_to_centered_f64(0, false),
+        space.local_int_to_centered_f64(1, false),
+        "expected centered f64 endpoints for y=[0, 1] to collapse on 2^54 + 8 piece"
+    );
+
+    let eval_drop = |shapes: &[Rect], chord_x: f64, h_fine: f64| -> f64 {
+        let mut diag_budget = DiagonalBudget::default();
+        let raw = meshed_raw_for_test(
+            shapes,
+            h_fine,
+            f64::INFINITY,
+            &[],
+            &[],
+            &[],
+            MOST_CELLS,
+            LayerSections::None,
+            &mut diag_budget,
+        )
+        .expect("exact L-shape mesh");
+        assert!(
+            raw.mesh.space.scale_shift.is_some(),
+            "L-shape must remain in exact coordinate mode"
+        );
+        let graph = RootGraph::build(
+            &raw.mesh,
+            0,
+            &mut |n| n,
+            &std::collections::HashSet::new(),
+            &HashMap::new(),
+            &std::collections::HashSet::new(),
+        );
+        let extracted = crate::mesh::ortho::extract_ortho_sections(
+            &raw.mesh,
+            &raw.face_geom,
+            &raw.x_line_faces,
+            &raw.y_line_faces,
+            &graph,
+            &[],
+            &raw.features,
+            &raw.odd_pin_x_flanks,
+            &raw.odd_pin_y_flanks,
+            0,
+            Some(1.0),
+            &mut OrthoBudget::default(),
+        )
+        .expect("poly ortho sections");
+        let target = extracted
+            .sections
+            .iter()
+            .find(|sec| match sec.run.span {
+                Span::Axis {
+                    axis: Axis::X,
+                    at,
+                    low,
+                    high,
+                } => at == chord_x && low == 0 && high == 1,
+                _ => false,
+            })
+            .expect("missing 1 nm chord section at foot-riser junction");
+        let (low_w, high_w) = target
+            .ends
+            .as_ref()
+            .expect("1 nm chord on 2^54 + 8 L-shape must keep non-empty fixed-offset SectionEnds");
+        let sum_low: f64 = low_w.iter().map(|&(_, w)| w).sum();
+        let sum_high: f64 = high_w.iter().map(|&(_, w)| w).sum();
+        assert!((sum_low - 1.0).abs() < 1e-12, "low weights sum={sum_low}");
+        assert!(
+            (sum_high - 1.0).abs() < 1e-12,
+            "high weights sum={sum_high}"
+        );
+        assert_ne!(
+            low_w, high_w,
+            "fixed-offset SectionEnds must sample distinct sides of the 1 nm chord"
+        );
+        // Linear potential `V(x) = x` across the foot (`x in [0, 20]`):
+        // fixed offsets at `chord_x ± 0.5 nm` must measure exact `1.0 V` drop.
+        let pot = |weights: &[(i64, f64)]| -> f64 {
+            weights
+                .iter()
+                .map(|&(r, w)| {
+                    let c = raw.mesh.cells[r as usize];
+                    w * 0.5 * (c[0] + c[2])
+                })
+                .sum()
+        };
+        (pot(high_w) - pot(low_w)).abs()
+    };
+
+    for h_fine in [f64::INFINITY, (1u64 << 50) as f64] {
+        let d_orig = eval_drop(&orig, 2.0, h_fine);
+        let d_refl = eval_drop(&reflected, 18.0, h_fine);
+        assert!(
+            (d_orig - 1.0).abs() < 1e-9,
+            "h_fine={h_fine}: expected 1.0 V fixed-offset drop on original L-shape, got {d_orig}"
+        );
+        assert!(
+            (d_refl - 1.0).abs() < 1e-9,
+            "h_fine={h_fine}: expected 1.0 V fixed-offset drop on reflected L-shape, got {d_refl}"
+        );
+    }
+}

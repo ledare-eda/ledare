@@ -328,20 +328,6 @@ impl LocalIRect {
             && qy0 < (self.y1 << sh)
     }
 
-    pub(crate) fn contains_scaled(
-        self,
-        qx0: i128,
-        qy0: i128,
-        qx1: i128,
-        qy1: i128,
-        sh: u32,
-    ) -> bool {
-        (self.x0 << sh) <= qx0
-            && qx1 <= (self.x1 << sh)
-            && (self.y0 << sh) <= qy0
-            && qy1 <= (self.y1 << sh)
-    }
-
     pub(crate) fn to_centered_f64(self, space: &CoordSpace) -> [f64; 4] {
         [
             space.local_int_to_centered_f64(self.x0, true),
@@ -354,11 +340,6 @@ impl LocalIRect {
     pub(crate) fn overlaps_centered_f64(self, q: &[f64; 4], space: &CoordSpace) -> bool {
         let b = self.to_centered_f64(space);
         b[0] < q[2] && q[0] < b[2] && b[1] < q[3] && q[1] < b[3]
-    }
-
-    pub(crate) fn contains_centered_f64(self, q: &[f64; 4], space: &CoordSpace) -> bool {
-        let b = self.to_centered_f64(space);
-        b[0] <= q[0] && q[2] <= b[2] && b[1] <= q[1] && q[3] <= b[3]
     }
 }
 
@@ -1211,16 +1192,17 @@ impl StripBvh {
 
     /// Chord-wide minimum left and right clearances `(dist_left, dist_right)`
     /// in nm from vertical chord `{at} × (y_lo, y_hi)` to `∂U` across
-    /// `H_strips`, charging every visited BVH node to `take_steps`.
+    /// `H_strips` using exact integer transverse bounds, charging every
+    /// visited BVH node to `take_steps`.
     pub(crate) fn chord_clearances_at_x_budgeted(
         &self,
         at: LineKey,
-        y_lo: f64,
-        y_hi: f64,
+        y_lo: i128,
+        y_hi: i128,
         space: &CoordSpace,
         take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
     ) -> Result<Option<(f64, f64)>, Raised> {
-        if self.nodes.is_empty() {
+        if self.nodes.is_empty() || y_hi <= y_lo {
             return Ok(None);
         }
         let at_centered = at.to_centered_f64(space, true);
@@ -1235,8 +1217,7 @@ impl StripBvh {
         while let Some(idx) = stack.pop() {
             take_steps(1)?;
             let node = &self.nodes[idx];
-            let [bx0, by0, bx1, by1] = node.bbox.to_centered_f64(space);
-            if !(by0 < y_hi && y_lo < by1) {
+            if !(node.bbox.y0 < y_hi && y_lo < node.bbox.y1) {
                 continue;
             }
             let x_inside = match at_exact {
@@ -1244,7 +1225,10 @@ impl StripBvh {
                     S384::from_i128(node.bbox.x0).mul(ad) < an
                         && an < S384::from_i128(node.bbox.x1).mul(ad)
                 }
-                None => bx0 < at_centered && at_centered < bx1,
+                None => {
+                    let [bx0, _, bx1, _] = node.bbox.to_centered_f64(space);
+                    bx0 < at_centered && at_centered < bx1
+                }
             };
             if !x_inside {
                 continue;
@@ -1255,7 +1239,10 @@ impl StripBvh {
                         LineKey::span_f64(LineKey::Exact(ExactCoord::from_int(node.bbox.x0)), at),
                         LineKey::span_f64(at, LineKey::Exact(ExactCoord::from_int(node.bbox.x1))),
                     ),
-                    LineKey::Float(_) => (at_centered - bx0, bx1 - at_centered),
+                    LineKey::Float(_) => {
+                        let [bx0, _, bx1, _] = node.bbox.to_centered_f64(space);
+                        (at_centered - bx0, bx1 - at_centered)
+                    }
                 };
                 dist_left = dist_left.min(dl);
                 dist_right = dist_right.min(dr);
@@ -1268,16 +1255,17 @@ impl StripBvh {
 
     /// Chord-wide minimum lower and upper clearances `(dist_low, dist_high)`
     /// in nm from horizontal chord `(x_lo, x_hi) × {at}` to `∂U` across
-    /// `V_strips`, charging every visited BVH node to `take_steps`.
+    /// `V_strips` using exact integer transverse bounds, charging every
+    /// visited BVH node to `take_steps`.
     pub(crate) fn chord_clearances_at_y_budgeted(
         &self,
         at: LineKey,
-        x_lo: f64,
-        x_hi: f64,
+        x_lo: i128,
+        x_hi: i128,
         space: &CoordSpace,
         take_steps: &mut impl FnMut(usize) -> Result<(), Raised>,
     ) -> Result<Option<(f64, f64)>, Raised> {
-        if self.nodes.is_empty() {
+        if self.nodes.is_empty() || x_hi <= x_lo {
             return Ok(None);
         }
         let at_centered = at.to_centered_f64(space, false);
@@ -1292,8 +1280,7 @@ impl StripBvh {
         while let Some(idx) = stack.pop() {
             take_steps(1)?;
             let node = &self.nodes[idx];
-            let [bx0, by0, bx1, by1] = node.bbox.to_centered_f64(space);
-            if !(bx0 < x_hi && x_lo < bx1) {
+            if !(node.bbox.x0 < x_hi && x_lo < node.bbox.x1) {
                 continue;
             }
             let y_inside = match at_exact {
@@ -1301,7 +1288,10 @@ impl StripBvh {
                     S384::from_i128(node.bbox.y0).mul(ad) < an
                         && an < S384::from_i128(node.bbox.y1).mul(ad)
                 }
-                None => by0 < at_centered && at_centered < by1,
+                None => {
+                    let [_, by0, _, by1] = node.bbox.to_centered_f64(space);
+                    by0 < at_centered && at_centered < by1
+                }
             };
             if !y_inside {
                 continue;
@@ -1312,7 +1302,10 @@ impl StripBvh {
                         LineKey::span_f64(LineKey::Exact(ExactCoord::from_int(node.bbox.y0)), at),
                         LineKey::span_f64(at, LineKey::Exact(ExactCoord::from_int(node.bbox.y1))),
                     ),
-                    LineKey::Float(_) => (at_centered - by0, by1 - at_centered),
+                    LineKey::Float(_) => {
+                        let [_, by0, _, by1] = node.bbox.to_centered_f64(space);
+                        (at_centered - by0, by1 - at_centered)
+                    }
                 };
                 dist_low = dist_low.min(dl);
                 dist_high = dist_high.min(dh);
@@ -1915,51 +1908,57 @@ impl BoundaryBvh {
         }
     }
 
-    /// Builds a level-indexed `BoundaryBvh` from piece-local
-    /// `(at, lo, hi, target_level)` segments, merging collinear overlapping or
-    /// touching segments per `(target_level, at)` and charging exact `entries`
-    /// slots against `slots_left` before allocating.
-    pub(crate) fn build_merged_with_levels_budgeted(
-        mut segs: Vec<(i128, i128, i128, u8)>,
+    /// Builds `K` level-indexed `BoundaryBvh` trees from piece-local
+    /// `(at, lo, hi, target_level)` segment sets, merging collinear overlapping
+    /// or touching segments per `(target_level, at)` and checking their combined
+    /// exact slot demand against `slots_left` before allocating any tree.
+    pub(crate) fn build_merged_with_levels_many_budgeted<const K: usize>(
+        sets: [Vec<(i128, i128, i128, u8)>; K],
         slots_left: &mut usize,
-    ) -> Result<Self, ()> {
-        segs.retain(|&(_, lo, hi, _)| lo < hi);
-        if segs.is_empty() {
-            return Ok(Self::default());
-        }
-        segs.sort_unstable_by_key(|&(at, lo, hi, lvl)| (lvl, at, lo, hi));
-        let mut merged_groups: Vec<(u8, Vec<SegItem>)> = Vec::new();
+    ) -> Result<[Self; K], ()> {
+        let mut prepared: Vec<Vec<(u8, Vec<SegItem>)>> = Vec::with_capacity(K);
         let mut needed = 0usize;
-        let mut i = 0usize;
-        while i < segs.len() {
-            let lvl = segs[i].3;
-            let mut group = Vec::new();
-            while i < segs.len() && segs[i].3 == lvl {
-                group.push((segs[i].0, segs[i].1, segs[i].2));
-                i += 1;
-            }
-            let merged = merge_collinear_segs(group);
-            if !merged.is_empty() {
-                let Some((e_len, h_len)) = seg_level_tree_exact_sizes(merged.len(), false) else {
-                    *slots_left = 0;
-                    return Err(());
-                };
-                needed = needed.saturating_add(e_len.saturating_add(h_len));
-                if needed > *slots_left {
-                    *slots_left = 0;
-                    return Err(());
+        for mut segs in sets {
+            segs.retain(|&(_, lo, hi, _)| lo < hi);
+            segs.sort_unstable_by_key(|&(at, lo, hi, lvl)| (lvl, at, lo, hi));
+            let mut merged_groups: Vec<(u8, Vec<SegItem>)> = Vec::new();
+            let mut i = 0usize;
+            while i < segs.len() {
+                let lvl = segs[i].3;
+                let mut group = Vec::new();
+                while i < segs.len() && segs[i].3 == lvl {
+                    group.push((segs[i].0, segs[i].1, segs[i].2));
+                    i += 1;
                 }
-                merged_groups.push((lvl, merged));
+                let merged = merge_collinear_segs(group);
+                if !merged.is_empty() {
+                    let Some((e_len, h_len)) = seg_level_tree_exact_sizes(merged.len(), false)
+                    else {
+                        *slots_left = 0;
+                        return Err(());
+                    };
+                    needed = needed.saturating_add(e_len.saturating_add(h_len));
+                    if needed > *slots_left {
+                        *slots_left = 0;
+                        return Err(());
+                    }
+                    merged_groups.push((lvl, merged));
+                }
             }
+            prepared.push(merged_groups);
         }
-        let mut levels = Vec::with_capacity(merged_groups.len());
-        for (lvl, merged) in merged_groups {
-            levels.push((
-                lvl,
-                SegLevelTree::build_budgeted(merged, false, slots_left)?,
-            ));
+        let mut out: [Self; K] = std::array::from_fn(|_| Self::default());
+        for (slot, merged_groups) in out.iter_mut().zip(prepared) {
+            let mut levels = Vec::with_capacity(merged_groups.len());
+            for (lvl, merged) in merged_groups {
+                levels.push((
+                    lvl,
+                    SegLevelTree::build_budgeted(merged, false, slots_left)?,
+                ));
+            }
+            *slot = Self { levels };
         }
-        Ok(Self { levels })
+        Ok(out)
     }
 
     /// Collects scaled `x` coordinates of vertical clip segments strictly
@@ -2185,6 +2184,86 @@ impl BoundaryBvh {
                 break;
             }
             if tree.any_in_f64_range(q[1], q[3], q[0], q[2], space, false) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// True iff any directed cut edge (`vertical`: left/right, `!vertical`:
+    /// bottom/top) at `lvl < cur_level` lies inside `Q` expanded on its outer
+    /// halo side(s) by `h_fine_s << lvl` while proving `Q` is not wholly
+    /// contained inside the cut rectangle. Runs in worst-case `O(log^2 N)`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn any_cut_edge_in_scaled(
+        &self,
+        qx0: i128,
+        qy0: i128,
+        qx1: i128,
+        qy1: i128,
+        cur_level: u8,
+        h_fine_s: i128,
+        vertical: bool,
+        grow_at_lo: bool,
+        grow_at_hi: bool,
+        sh: u32,
+        visits: &mut usize,
+    ) -> bool {
+        if cur_level == 0 || qx0 >= qx1 || qy0 >= qy1 {
+            return false;
+        }
+        let (a0, a1, p0, p1) = if vertical {
+            (qx0, qx1, qy0, qy1)
+        } else {
+            (qy0, qy1, qx0, qx1)
+        };
+        for (lvl, tree) in &self.levels {
+            if *lvl >= cur_level {
+                break;
+            }
+            let halo = h_fine_s << *lvl;
+            let lo = if grow_at_lo { a0 - halo } else { a0 };
+            let hi = if grow_at_hi { a1 + halo } else { a1 };
+            let at_lo_gt = lo >> sh;
+            let at_hi_le = (hi - 1) >> sh;
+            let perp_lo_gt = (p0 - halo) >> sh;
+            let perp_hi_le = (p1 + halo - 1) >> sh;
+            if tree.any_in_int_range(at_lo_gt, at_hi_le, perp_lo_gt, perp_hi_le, visits) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Centered-`f64` counterpart to [`Self::any_cut_edge_in_scaled`], running
+    /// in worst-case `O(log^2 N)`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn any_cut_edge_in_f64(
+        &self,
+        q: &[f64; 4],
+        cur_level: u8,
+        h_fine: f64,
+        vertical: bool,
+        grow_at_lo: bool,
+        grow_at_hi: bool,
+        space: &CoordSpace,
+    ) -> bool {
+        if cur_level == 0 {
+            return false;
+        }
+        let (a0, a1, p0, p1) = if vertical {
+            (q[0], q[2], q[1], q[3])
+        } else {
+            (q[1], q[3], q[0], q[2])
+        };
+        for (lvl, tree) in &self.levels {
+            if *lvl >= cur_level {
+                break;
+            }
+            let halo = h_fine * (1u64 << *lvl) as f64;
+            let at_lo = if grow_at_lo { a0 - halo } else { a0 };
+            let at_hi = if grow_at_hi { a1 + halo } else { a1 };
+            if tree.any_in_f64_range(at_lo, at_hi, p0 - halo, p1 + halo, space, vertical) {
                 return true;
             }
         }
@@ -2492,13 +2571,10 @@ impl Point2dBvh {
     }
 }
 
-/// Static `D_4`-symmetric 2D BVH over piece-local `LocalIRect` features (cuts
-/// `B_k` or `Face`s `F_k`) with per-feature adaptive target levels
-/// (`h_target = h_fine * 2^lvl`), supporting exact halo-outside-interior
-/// refinement queries and budgeted overlap lookup.
+/// Static `D_4`-symmetric 2D BVH over piece-local `LocalIRect` features
+/// supporting budgeted overlap lookup (used for pin-`Face` isolation).
 #[derive(Clone, Debug, Default)]
 pub(crate) struct LocalRectBvh {
-    levels: Vec<u8>,
     nodes: Vec<LocalRectNode>,
     child_pool: Vec<usize>,
     leaf_items: Vec<usize>,
@@ -2507,22 +2583,15 @@ pub(crate) struct LocalRectBvh {
 #[derive(Clone, Copy, Debug)]
 struct LocalRectNode {
     bbox: LocalIRect,
-    inner_bbox: LocalIRect,
-    min_target_level: u8,
-    max_target_level: u8,
     start: u32,
     len: u32,
     is_leaf: bool,
 }
 
 impl LocalRectBvh {
-    pub(crate) fn build(entries: Vec<(LocalIRect, u8)>) -> Self {
-        let levels: Vec<u8> = entries.iter().map(|&(_, lvl)| lvl).collect();
-        let mut items: Vec<(LocalIRect, u8, usize)> = entries
-            .into_iter()
-            .enumerate()
-            .map(|(i, (r, lvl))| (r, lvl, i))
-            .collect();
+    pub(crate) fn build(rects: Vec<LocalIRect>) -> Self {
+        let mut items: Vec<(LocalIRect, usize)> =
+            rects.into_iter().enumerate().map(|(i, r)| (r, i)).collect();
         let mut nodes = Vec::with_capacity(items.len().saturating_mul(2));
         let mut child_pool = Vec::with_capacity(items.len().saturating_mul(2));
         let mut leaf_items = Vec::with_capacity(items.len());
@@ -2530,7 +2599,6 @@ impl LocalRectBvh {
             Self::build_slice(&mut items, &mut nodes, &mut child_pool, &mut leaf_items);
         }
         Self {
-            levels,
             nodes,
             child_pool,
             leaf_items,
@@ -2538,25 +2606,14 @@ impl LocalRectBvh {
     }
 
     fn build_slice(
-        items: &mut [(LocalIRect, u8, usize)],
+        items: &mut [(LocalIRect, usize)],
         nodes: &mut Vec<LocalRectNode>,
         child_pool: &mut Vec<usize>,
         leaf_items: &mut Vec<usize>,
     ) -> usize {
         let mut bbox = items[0].0;
-        let mut inner_bbox = items[0].0;
-        let mut min_lvl = items[0].1;
-        let mut max_lvl = items[0].1;
-        for &(r, lvl, _) in &items[1..] {
+        for &(r, _) in &items[1..] {
             bbox = bbox.union(r);
-            inner_bbox = LocalIRect {
-                x0: inner_bbox.x0.max(r.x0),
-                y0: inner_bbox.y0.max(r.y0),
-                x1: inner_bbox.x1.min(r.x1),
-                y1: inner_bbox.y1.min(r.y1),
-            };
-            min_lvl = min_lvl.min(lvl);
-            max_lvl = max_lvl.max(lvl);
         }
         let (ranges, n_ranges) = if items.len() <= 1 {
             let mut r = [(0usize, 0usize); 9];
@@ -2567,15 +2624,12 @@ impl LocalRectBvh {
         };
         if n_ranges <= 1 {
             let start = leaf_items.len() as u32;
-            for &(_, _, item) in items.iter() {
+            for &(_, item) in items.iter() {
                 leaf_items.push(item);
             }
             let idx = nodes.len();
             nodes.push(LocalRectNode {
                 bbox,
-                inner_bbox,
-                min_target_level: min_lvl,
-                max_target_level: max_lvl,
                 start,
                 len: items.len() as u32,
                 is_leaf: true,
@@ -2585,9 +2639,6 @@ impl LocalRectBvh {
         let idx = nodes.len();
         nodes.push(LocalRectNode {
             bbox,
-            inner_bbox,
-            min_target_level: min_lvl,
-            max_target_level: max_lvl,
             start: 0,
             len: 0,
             is_leaf: false,
@@ -2612,126 +2663,6 @@ impl LocalRectBvh {
 
     fn leaf_slice(&self, node: &LocalRectNode) -> &[usize] {
         &self.leaf_items[node.start as usize..(node.start + node.len) as usize]
-    }
-
-    /// True iff some stored feature `R` has `target_level < cur_level`, overlaps
-    /// `Q` grown by its own halo (`h_fine_s << target_level` when `with_halo`,
-    /// else `0`), and does not wholly contain `Q`.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn any_needs_refine_scaled(
-        &self,
-        qx0: i128,
-        qy0: i128,
-        qx1: i128,
-        qy1: i128,
-        cur_level: u8,
-        h_fine_s: i128,
-        with_halo: bool,
-        sh: u32,
-    ) -> bool {
-        if self.nodes.is_empty() || cur_level == 0 {
-            return false;
-        }
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            let n = &self.nodes[idx];
-            if n.min_target_level >= cur_level {
-                continue;
-            }
-            let halo_lvl = n.max_target_level.min(cur_level - 1);
-            let halo = if with_halo { h_fine_s << halo_lvl } else { 0 };
-            if !n
-                .bbox
-                .overlaps_scaled(qx0 - halo, qy0 - halo, qx1 + halo, qy1 + halo, sh)
-            {
-                continue;
-            }
-            if n.inner_bbox.x0 < n.inner_bbox.x1
-                && n.inner_bbox.y0 < n.inner_bbox.y1
-                && n.inner_bbox.contains_scaled(qx0, qy0, qx1, qy1, sh)
-            {
-                continue;
-            }
-            if n.is_leaf {
-                if n.bbox.contains_scaled(qx0, qy0, qx1, qy1, sh) {
-                    continue;
-                }
-                for &item in self.leaf_slice(n) {
-                    let lvl = self.levels[item];
-                    if lvl < cur_level {
-                        let ih = if with_halo { h_fine_s << lvl } else { 0 };
-                        if n.bbox
-                            .overlaps_scaled(qx0 - ih, qy0 - ih, qx1 + ih, qy1 + ih, sh)
-                        {
-                            return true;
-                        }
-                    }
-                }
-            } else {
-                self.push_children(n, &mut stack);
-            }
-        }
-        false
-    }
-
-    pub(crate) fn any_needs_refine_f64(
-        &self,
-        q: &[f64; 4],
-        cur_level: u8,
-        h_fine: f64,
-        with_halo: bool,
-        space: &CoordSpace,
-    ) -> bool {
-        if self.nodes.is_empty() || cur_level == 0 {
-            return false;
-        }
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            let n = &self.nodes[idx];
-            if n.min_target_level >= cur_level {
-                continue;
-            }
-            let halo_lvl = n.max_target_level.min(cur_level - 1);
-            let halo = if with_halo {
-                h_fine * (1u64 << halo_lvl) as f64
-            } else {
-                0.0
-            };
-            let g = [q[0] - halo, q[1] - halo, q[2] + halo, q[3] + halo];
-            if !n.bbox.overlaps_centered_f64(&g, space) {
-                continue;
-            }
-            if n.inner_bbox.x0 < n.inner_bbox.x1
-                && n.inner_bbox.y0 < n.inner_bbox.y1
-                && n.inner_bbox.contains_centered_f64(q, space)
-            {
-                continue;
-            }
-            if n.is_leaf {
-                if n.bbox.contains_centered_f64(q, space) {
-                    continue;
-                }
-                for &item in self.leaf_slice(n) {
-                    let lvl = self.levels[item];
-                    if lvl < cur_level {
-                        let ih = if with_halo {
-                            h_fine * (1u64 << lvl) as f64
-                        } else {
-                            0.0
-                        };
-                        let gi = [q[0] - ih, q[1] - ih, q[2] + ih, q[3] + ih];
-                        if n.bbox.overlaps_centered_f64(&gi, space) {
-                            return true;
-                        }
-                    }
-                }
-            } else {
-                self.push_children(n, &mut stack);
-            }
-        }
-        false
     }
 
     #[allow(clippy::too_many_arguments)]

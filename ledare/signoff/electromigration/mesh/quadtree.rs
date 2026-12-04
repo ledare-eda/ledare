@@ -50,7 +50,10 @@ pub(crate) struct PieceFeatures {
     pub(crate) v_bvh: StripBvh,
     pub(crate) v_clip_edges: BoundaryBvh,
     pub(crate) h_clip_edges: BoundaryBvh,
-    pub(crate) cut_bvh: LocalRectBvh,
+    pub(crate) cut_left_edges: BoundaryBvh,
+    pub(crate) cut_right_edges: BoundaryBvh,
+    pub(crate) cut_bottom_edges: BoundaryBvh,
+    pub(crate) cut_top_edges: BoundaryBvh,
     pub(crate) v_face_edges: BoundaryBvh,
     pub(crate) h_face_edges: BoundaryBvh,
     pub(crate) raw_faces: Vec<LocalIRect>,
@@ -61,6 +64,96 @@ pub(crate) struct PieceFeatures {
     pub(crate) y_crit_int: Vec<i128>,
     pub(crate) shapes_count: usize,
     pub(crate) cuts_count: usize,
+}
+
+impl PieceFeatures {
+    /// True iff any cut rectangle with `target_level < cur_level` overlaps the
+    /// open halo box `(Q ± h_fine * 2^lvl)` without wholly containing `Q`.
+    /// Evaluated as four directed cut-edge range queries in worst-case
+    /// `O(log^2 N)`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn any_cut_halo_scaled(
+        &self,
+        qx0: i128,
+        qy0: i128,
+        qx1: i128,
+        qy1: i128,
+        cur_level: u8,
+        h_fine_s: i128,
+        sh: u32,
+    ) -> bool {
+        let mut visits = 0usize;
+        self.any_cut_halo_scaled_counted(qx0, qy0, qx1, qy1, cur_level, h_fine_s, sh, &mut visits)
+    }
+
+    #[cfg(test)]
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn any_cut_halo_scaled_visits(
+        &self,
+        qx0: i128,
+        qy0: i128,
+        qx1: i128,
+        qy1: i128,
+        cur_level: u8,
+        h_fine_s: i128,
+        sh: u32,
+    ) -> (bool, usize) {
+        let mut visits = 0usize;
+        let hit = self.any_cut_halo_scaled_counted(
+            qx0,
+            qy0,
+            qx1,
+            qy1,
+            cur_level,
+            h_fine_s,
+            sh,
+            &mut visits,
+        );
+        (hit, visits)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn any_cut_halo_scaled_counted(
+        &self,
+        qx0: i128,
+        qy0: i128,
+        qx1: i128,
+        qy1: i128,
+        cur_level: u8,
+        h_fine_s: i128,
+        sh: u32,
+        visits: &mut usize,
+    ) -> bool {
+        self.cut_left_edges.any_cut_edge_in_scaled(
+            qx0, qy0, qx1, qy1, cur_level, h_fine_s, true, false, true, sh, visits,
+        ) || self.cut_right_edges.any_cut_edge_in_scaled(
+            qx0, qy0, qx1, qy1, cur_level, h_fine_s, true, true, false, sh, visits,
+        ) || self.cut_bottom_edges.any_cut_edge_in_scaled(
+            qx0, qy0, qx1, qy1, cur_level, h_fine_s, false, false, true, sh, visits,
+        ) || self.cut_top_edges.any_cut_edge_in_scaled(
+            qx0, qy0, qx1, qy1, cur_level, h_fine_s, false, true, false, sh, visits,
+        )
+    }
+
+    pub(crate) fn any_cut_halo_f64(
+        &self,
+        q: &[f64; 4],
+        cur_level: u8,
+        h_fine: f64,
+        space: &CoordSpace,
+    ) -> bool {
+        self.cut_left_edges
+            .any_cut_edge_in_f64(q, cur_level, h_fine, true, false, true, space)
+            || self
+                .cut_right_edges
+                .any_cut_edge_in_f64(q, cur_level, h_fine, true, true, false, space)
+            || self
+                .cut_bottom_edges
+                .any_cut_edge_in_f64(q, cur_level, h_fine, false, false, true, space)
+            || self
+                .cut_top_edges
+                .any_cut_edge_in_f64(q, cur_level, h_fine, false, true, false, space)
+    }
 }
 
 /// One final leaf box handed to leaf clipping, in either exact `2^-scale_shift`
@@ -312,11 +405,36 @@ fn build_face_edge_bvhs(
         h_segs.push((r.y1, r.x0, r.x1, lvl));
     }
     let map_err = |()| feature_budget_err(bound, shapes_count, cuts_count);
-    let v_bvh =
-        BoundaryBvh::build_merged_with_levels_budgeted(v_segs, slots_left).map_err(map_err)?;
-    let h_bvh =
-        BoundaryBvh::build_merged_with_levels_budgeted(h_segs, slots_left).map_err(map_err)?;
+    let [v_bvh, h_bvh] =
+        BoundaryBvh::build_merged_with_levels_many_budgeted([v_segs, h_segs], slots_left)
+            .map_err(map_err)?;
     Ok((v_bvh, h_bvh))
+}
+
+fn build_cut_edge_bvhs(
+    cut_entries: &[(LocalIRect, u8)],
+    slots_left: &mut usize,
+    bound: Rect,
+    shapes_count: usize,
+    cuts_count: usize,
+) -> Result<[BoundaryBvh; 4], MeshError> {
+    let cap = cut_entries.len();
+    let mut left_segs = Vec::with_capacity(cap);
+    let mut right_segs = Vec::with_capacity(cap);
+    let mut bottom_segs = Vec::with_capacity(cap);
+    let mut top_segs = Vec::with_capacity(cap);
+    for &(r, lvl) in cut_entries {
+        left_segs.push((r.x0, r.y0, r.y1, lvl));
+        right_segs.push((r.x1, r.y0, r.y1, lvl));
+        bottom_segs.push((r.y0, r.x0, r.x1, lvl));
+        top_segs.push((r.y1, r.x0, r.x1, lvl));
+    }
+    let map_err = |()| feature_budget_err(bound, shapes_count, cuts_count);
+    BoundaryBvh::build_merged_with_levels_many_budgeted(
+        [left_segs, right_segs, bottom_segs, top_segs],
+        slots_left,
+    )
+    .map_err(map_err)
 }
 
 /// Builds piece-local BVH and range-segment indexes and critical coordinate
@@ -402,6 +520,55 @@ fn collect_feature_pins(
     Ok(pins)
 }
 
+struct FeatureBoundaryIndexes {
+    v_clip: BoundaryBvh,
+    h_clip: BoundaryBvh,
+    cut_left: BoundaryBvh,
+    cut_right: BoundaryBvh,
+    cut_bottom: BoundaryBvh,
+    cut_top: BoundaryBvh,
+    v_face: BoundaryBvh,
+    h_face: BoundaryBvh,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_feature_boundary_indexes(
+    union: &PieceUnion,
+    cut_entries: &[(LocalIRect, u8)],
+    face_entries: &[(LocalIRect, u8)],
+    origin: (i64, i64),
+    slots_left: &mut usize,
+    bound: Rect,
+    shapes_count: usize,
+    cuts_count: usize,
+) -> Result<FeatureBoundaryIndexes, MeshError> {
+    let (v_clip, h_clip) = build_clip_boundaries(
+        &union.v_edges,
+        &union.h_edges,
+        cut_entries,
+        face_entries,
+        origin,
+        slots_left,
+        bound,
+        shapes_count,
+        cuts_count,
+    )?;
+    let [cut_left, cut_right, cut_bottom, cut_top] =
+        build_cut_edge_bvhs(cut_entries, slots_left, bound, shapes_count, cuts_count)?;
+    let (v_face, h_face) =
+        build_face_edge_bvhs(face_entries, slots_left, bound, shapes_count, cuts_count)?;
+    Ok(FeatureBoundaryIndexes {
+        v_clip,
+        h_clip,
+        cut_left,
+        cut_right,
+        cut_bottom,
+        cut_top,
+        v_face,
+        h_face,
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn build_piece_features_with_budgets(
     union: &PieceUnion,
@@ -425,14 +592,16 @@ pub(crate) fn build_piece_features_with_budgets(
     let h_bvh = StripBvh::build(&union.h_strips, origin, true);
     let v_bvh = StripBvh::build(&union.v_strips, origin, false);
 
-    let mut x_crit_int = Vec::new();
-    let mut y_crit_int = Vec::new();
-    for seg in &union.v_edges {
-        x_crit_int.push(i128::from(seg.at) - i128::from(origin.0));
-    }
-    for seg in &union.h_edges {
-        y_crit_int.push(i128::from(seg.at) - i128::from(origin.1));
-    }
+    let mut x_crit_int: Vec<i128> = union
+        .v_edges
+        .iter()
+        .map(|seg| i128::from(seg.at) - i128::from(origin.0))
+        .collect();
+    let mut y_crit_int: Vec<i128> = union
+        .h_edges
+        .iter()
+        .map(|seg| i128::from(seg.at) - i128::from(origin.1))
+        .collect();
 
     let cut_entries = collect_feature_rects(
         cuts,
@@ -469,9 +638,8 @@ pub(crate) fn build_piece_features_with_budgets(
         shapes_count,
         cuts_count,
     )?;
-    let (v_clip_edges, h_clip_edges) = build_clip_boundaries(
-        &union.v_edges,
-        &union.h_edges,
+    let boundaries = build_feature_boundary_indexes(
+        union,
         &cut_entries,
         &face_entries,
         origin,
@@ -480,7 +648,6 @@ pub(crate) fn build_piece_features_with_budgets(
         shapes_count,
         cuts_count,
     )?;
-
     let concave_pts: Vec<(i128, i128)> = union
         .concave
         .all()
@@ -491,7 +658,6 @@ pub(crate) fn build_piece_features_with_budgets(
             )
         })
         .collect();
-
     let pins = collect_feature_pins(
         world_pins_doubled,
         bound,
@@ -512,23 +678,18 @@ pub(crate) fn build_piece_features_with_budgets(
     y_crit_int.sort_unstable();
     y_crit_int.dedup();
 
-    let (v_face_edges, h_face_edges) = build_face_edge_bvhs(
-        &face_entries,
-        index_slots_left,
-        bound,
-        shapes_count,
-        cuts_count,
-    )?;
-
     Ok(PieceFeatures {
         bound,
         h_bvh,
         v_bvh,
-        v_clip_edges,
-        h_clip_edges,
-        cut_bvh: LocalRectBvh::build(cut_entries),
-        v_face_edges,
-        h_face_edges,
+        v_clip_edges: boundaries.v_clip,
+        h_clip_edges: boundaries.h_clip,
+        cut_left_edges: boundaries.cut_left,
+        cut_right_edges: boundaries.cut_right,
+        cut_bottom_edges: boundaries.cut_bottom,
+        cut_top_edges: boundaries.cut_top,
+        v_face_edges: boundaries.v_face,
+        h_face_edges: boundaries.h_face,
         raw_faces,
         concave_bvh: Point2dBvh::build(&concave_pts),
         pin_bvh: Point2dBvh::build(&pins),
@@ -896,10 +1057,7 @@ impl QuadtreeFrame {
                 ) {
                     return true;
                 }
-                if features
-                    .cut_bvh
-                    .any_needs_refine_scaled(qx0, qy0, qx1, qy1, cur_level, hf, true, sh)
-                {
+                if features.any_cut_halo_scaled(qx0, qy0, qx1, qy1, cur_level, hf, sh) {
                     return true;
                 }
                 if features
@@ -942,10 +1100,7 @@ impl QuadtreeFrame {
                 ) {
                     return true;
                 }
-                if features
-                    .cut_bvh
-                    .any_needs_refine_f64(&q, cur_level, hf, true, &self.space)
-                {
+                if features.any_cut_halo_f64(&q, cur_level, hf, &self.space) {
                     return true;
                 }
                 if features
@@ -1350,7 +1505,7 @@ fn isolate_pin_faces_quadtree(
     let active_face_bvh = LocalRectBvh::build(
         active_faces
             .iter()
-            .map(|&fi| (features.raw_faces[fi], 0))
+            .map(|&fi| features.raw_faces[fi])
             .collect(),
     );
     let mut face_leaves: HashMap<usize, Vec<QtKey>> =
@@ -1913,7 +2068,7 @@ fn isolate_no_size_pin_faces(
     let active_face_bvh = LocalRectBvh::build(
         active_faces
             .iter()
-            .map(|&fi| (features.raw_faces[fi], 0))
+            .map(|&fi| features.raw_faces[fi])
             .collect(),
     );
     let mut face_boxes: HashMap<usize, Vec<usize>> =

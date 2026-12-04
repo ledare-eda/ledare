@@ -652,6 +652,47 @@ impl LocalCell {
         }
     }
 
+    /// Returns the cell's transverse-axis endpoints as exact `LineKey::Exact`
+    /// when `exact_trans` is true (preserving 1 nm chords even on `2^54 + 8`
+    /// pieces where centered `f64` endpoints would collapse) or centered
+    /// `LineKey::Float` otherwise.
+    pub(crate) fn transverse_keys(
+        &self,
+        space: &CoordSpace,
+        along_x: bool,
+        exact_trans: bool,
+    ) -> (LineKey, LineKey) {
+        if exact_trans
+            && let Self::Exact {
+                base_x,
+                span_x,
+                s,
+                p,
+                base_y,
+                span_y,
+                t,
+                q,
+            } = *self
+        {
+            let sh = space.scale_shift.expect("exact scale");
+            let (base, span, idx, count) = if along_x {
+                (base_y, span_y, t, q)
+            } else {
+                (base_x, span_x, s, p)
+            };
+            return (
+                LineKey::Exact(ExactCoord::from_sub_edge(base, span, idx, count, sh)),
+                LineKey::Exact(ExactCoord::from_sub_edge(base, span, idx + 1, count, sh)),
+            );
+        }
+        let b = self.centered_f64_box(space);
+        if along_x {
+            (LineKey::from_f64(b[1]), LineKey::from_f64(b[3]))
+        } else {
+            (LineKey::from_f64(b[0]), LineKey::from_f64(b[2]))
+        }
+    }
+
     pub(crate) fn local_f64_box(&self, space: &CoordSpace) -> [f64; 4] {
         match *self {
             Self::Exact {
