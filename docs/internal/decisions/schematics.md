@@ -1856,15 +1856,16 @@ canvas (the drawing is an SVG, which the browser draws sharp at every zoom).
 
 **The standalone schematic page fills its browser viewport. Inline T3 Code views
 and fragments use their configured height, which defaults to 560 px.** The
-whole-page stylesheet sizes the view to the viewport while allowing the drawing
-and its panels to handle their own scrolling. T3 Code injects `#t3-theme` into
-the inline page. The viewport rule is scoped to pages without that marker so the
-view stays in document flow for T3 Code to measure. `--height` gives a fixed
-size in either context. *Rejected:* viewport sizing in the shared fragment,
-which would take sizing control away from the tabbed block view and other hosts,
-and unconditional viewport sizing in the whole page, which would make an inline
-frame's measured height depend on the frame height that measurement is meant to
-determine.
+whole-page stylesheet sizes the view to the viewport, with a 480 px minimum so
+short browser windows can scroll to the drawing and its panels. The gutter sits
+outside the view so responsive breakpoints use the view's usable width. T3 Code
+injects `#t3-theme` into the inline page. The viewport rule is scoped to pages
+without that marker so the view stays in document flow for T3 Code to measure.
+`--height` gives a fixed size in either context. *Rejected:* viewport sizing in
+the shared fragment, which would take sizing control away from the tabbed block
+view and other hosts, and unconditional viewport sizing in the whole page, which
+would make an inline frame's measured height depend on the frame height that
+measurement is meant to determine.
 
 **The schematic view scrolls nothing but itself: a pinned intent's row is
 brought into view by its list's own scroll offsets, never by `scrollIntoView`.**

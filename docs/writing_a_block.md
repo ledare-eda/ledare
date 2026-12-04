@@ -1289,9 +1289,10 @@ bazel build --output_groups=fragment //blocks/ota:ota_sky130A_view
 # writes bazel-bin/blocks/ota/ota_sky130A_view_fragment.html
 ```
 
-The standalone block layout and Mask-only GDS pages fill the browser viewport.
-Inline T3 Code views and full layout fragments default to 640 pixels high. The
-`layout_view` command's `--height=<px>` option sets a fixed height.
+The standalone block layout and Mask-only GDS pages fill the browser viewport
+and scroll in short windows. Inline T3 Code views and full layout fragments
+default to 640 pixels high. The `layout_view` command's `--height=<px>` option
+sets a fixed height.
 
 Every block view target (`<block>_<pdk>_parameters_view`,
 `<block>_<pdk>_schematic_view`, `<block>_<pdk>_view`, `<block>_<pdk>_gds_view`,
@@ -1319,10 +1320,11 @@ blocks and their variants; omitted cleanly for `.schi.star` scripts),
 top-level tab bar (`@ledare//ledare/view/tabs:tab_view`), with Alpine supplied
 once and matching `data-probe-group` across every tab (including Parameters &
 Requirements' device chips and Signoff's embedded Mask layout). In a standalone
-browser, the Schematic and Layout tabs fill the space below the tab bar. An
-explicit `--height` on a drawing fragment still sets a fixed height. Inline T3
-Code views use the fragments' configured heights. To compose a custom subset of
-fragments manually, invoke `@ledare//ledare/view/tabs:tab_view` directly:
+browser, the Schematic and Layout tabs fill the space below the tab bar, with
+document scrolling in short windows. An explicit `--height` on a drawing
+fragment still sets a fixed height. Inline T3 Code views use the fragments'
+configured heights. To compose a custom subset of fragments manually, invoke
+`@ledare//ledare/view/tabs:tab_view` directly:
 
 ```sh
 bazel build --output_groups=fragment \

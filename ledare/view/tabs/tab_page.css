@@ -9,7 +9,8 @@ html {
 
 /* T3 Code injects #t3-theme and measures the in-flow content of each tab.
  * In the browser, only a pane containing a single resizable drawing gets
- * a viewport-sized frame. Report panes keep the document's scrollbar. */
+ * a viewport-sized frame. The minimum keeps the drawing and inspector
+ * reachable by scrolling in short windows. */
 :root:not(:has(#t3-theme)):has(
     > body
       > .tab-view
@@ -19,8 +20,9 @@ html {
   scrollbar-gutter: auto;
 
   & > body > .tab-view {
-    position: fixed;
+    position: absolute;
     inset: 8px;
+    min-height: 480px;
 
     &
       > .tab-pane:not([hidden])

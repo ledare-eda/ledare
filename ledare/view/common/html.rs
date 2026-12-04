@@ -362,11 +362,10 @@ pub fn viewer_page(title: &str, fragment: &str, fill_viewport: bool) -> String {
     let style = if fill_viewport {
         "
         :root:not(:has(#t3-theme)) > body > .ledare-view {
-            position: fixed;
-            inset: 0;
+            position: absolute;
+            inset: 8px;
+            min-height: 480px;
             height: auto !important;
-            padding: 8px;
-            box-sizing: border-box;
         }"
     } else {
         ""
