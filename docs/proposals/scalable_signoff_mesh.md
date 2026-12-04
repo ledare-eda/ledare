@@ -9,21 +9,24 @@ Status: proposed on 2026-12-03, based on `main` at `334c78472` (after PR #78's
 matching-report solver/memory improvements and PR #80's diagonal cross-section
 support). Revised after Sol xhigh's reviews of `98ac35ef3` (round 1),
 `a7368d5a7` (round 2), `cc6bc8ae4` (round 3), `c79cc0da7` (round 4), `6abe57979`
-(round 5), and `a4c80ebac` (round 6), closing: Stage-1 `Derive::amperes_flat`
-quiet-inlet skip order, exact `wave()` error precedence, `places[k] == None`
-handling, and full-scope bounded streaming `no_pin`; Stage-2 open-channel
-via-grid physics and bidirectional `Π_fp == Π_raw`; Stage-3 `∂F_k` leaf clipping
-plus adaptive pin-`Face` unshorted-readout refinement (guaranteed termination
-`<= p_bound` down to `H < 0.5 nm`, with verified 1,024-unit GF180MCU counts of
-`119,227` `top`-net / `452,091` total cells), piece-local `Builder::faces()`
-overlap areas, emitted-edge dyadic world bound `2^(53 - q_emit)` including
-power-of-2 `aspect` splits, dynamic `4 * 2^(m + p_max)` `i128` scale,
-bounding-box no-size-refinement path, chord-wide `poly` clearance and Neumann
-stencil, `∂_G(R)` collapse/pruning, Criterion 5 raw-readout vs. judged-key
-(`1e-9`) vs. `first_named` (`1e-6`) gates, and full Criteria 2–7 gating on PR 5.
-No production code has been changed yet; the 1,024-unit cell counts match
-independent integer-coordinate simulations of the exact specified quadtree and
-canonical `∂U`/`∂B_k`/`∂F_k` clipping rules over the concrete fixture geometry.
+(round 5), `a4c80ebac` (round 6), and `44c482497` (round 7), closing: Stage-1
+`Derive::amperes_flat` quiet-inlet skip order, exact `wave()` error precedence,
+`places[k] == None` handling, and full-scope bounded streaming `no_pin`; Stage-2
+open-channel via-grid physics and bidirectional `Π_fp == Π_raw`; Stage-3
+synchronous snapshot-round adaptive pin-`Face` refinement (order- and
+transpose-invariant, with verified 1,024-unit GF180MCU counts of `119,227`
+`top`-net / `452,091` total cells), separated geometric pin-`Face` isolation vs.
+final-root readout eligibility (including equipotential cuts covering a `Face`
+and pin), piece-local `Builder::faces()` overlap areas, emitted-edge dyadic
+world bound `2^(53 - q_emit)` using `v_2(p)` across all `aspect` split counts
+`p`, dynamic `4 * 2^(m + p_max)` `i128` scale, bounding-box no-size-refinement
+path, chord-wide `poly` clearance and Neumann stencil, `∂_G(R)`
+collapse/pruning, per-stage candidate validation for Criterion 5's chained
+`worst::record`/`first_worst` and `first_named`/`naming()` selections, and full
+Criteria 2–7 gating on PR 5. No production code has been changed yet; the
+1,024-unit cell counts match independent integer-coordinate simulations of the
+exact specified quadtree and canonical `∂U`/`∂B_k`/`∂F_k` clipping rules over
+the concrete fixture geometry.
 
 ## What
 
@@ -997,21 +1000,25 @@ For every connected piece `rects` of a wire layer (with Stage-2 cut footprints
       `max(W, H_box, S) * scale` exceeds `i128` headroom, build piece-local
       coordinates in `f64` relative to `(cx, cy)`.
   - **World `f64` conversion and narrowed exact-invariance contract:**
-    - Let `a_max >= 0` be the maximum exponent among power-of-2 `aspect` split
-      counts `p = 2^a` emitted on the piece (`0` if none), so every emitted
-      dyadic cell edge has resolution at most `2^-q_emit nm` where
-      **`q_emit = q_tree + a_max = m + max(1, p_max) + a_max`** (for example, on
-      `U = [0, 17] × [0, 23] nm` with `h_fine = 1 nm`, `aspect = 3`, a `4 nm`
-      leaf clipped to `0.5 × 3.5 nm` bisects at `y = 1.75 nm` with `q_tree = 1`,
-      `a_max = 1`, giving `q_emit = 2`). Across
+    - Let `v2_max = max_p v_2(p)` be the maximum 2-adic valuation
+      (`p.trailing_zeros()`) across **all** emitted `aspect` split counts `p` on
+      the piece (`0` if none; for example, `v_2(6) = 1`), so every emitted
+      **dyadic** cell edge has reduced denominator dividing `2^q_emit` where
+      **`q_emit = q_tree + v2_max = m + max(1, p_max) + v2_max`** (for example:
+      on `U = [0, 17] × [0, 23] nm` with `h_fine = 1 nm`, `aspect = 3`, a `4 nm`
+      leaf clipped to `0.5 × 3.5 nm` splits into `p = 2` at `y = 1.75 nm` with
+      `q_tree = 1, v_2(2) = 1 → q_emit = 2`; and on `[0, 129] × [0, 159]` with
+      `h_fine = 1, K = 4, aspect = 3`, a `0.5 × 15.5 nm` corner cell splits into
+      `p = 6` whose dyadic middle edge `3/6 = 1/2` lies at `y = 7.75 nm` with
+      `q_tree = 1, v_2(6) = 1 → q_emit = 2`). Across
       **`|world_coord| <= 2^(53 - q_emit) nm`**, world `f64` coordinates in
       `Mesh.cells` and `Span::Axis` are exact and translation-invariant for all
-      **dyadic boundaries** (quadtree, `∂U`, `∂B_k`, `∂F_k`, and power-of-2
-      `aspect` splits). Where a non-power-of-2 `aspect` subdivision occurs
-      (e.g., a `700 × 50 nm` clipped cell at `h_fine = 100 nm`, `aspect = 3` →
-      thirds), its internal edges are stored exactly in piece-local
-      `(base, span, s, p)` while its emitted world `f64` coordinates round to
-      nearest `f64`.
+      emitted **dyadic** edges (quadtree, `∂U`, `∂B_k`, `∂F_k`, and every dyadic
+      fraction `s / p` of an `aspect` split). Any non-dyadic `aspect` edge
+      (`s / p` whose reduced denominator has an odd factor `> 1`, such as thirds
+      on `700 × 50 nm` at `h_fine = 100 nm`, `aspect = 3`) is stored exactly in
+      piece-local `(base, span, s, p)` while its emitted world `f64` coordinate
+      rounds to nearest `f64`.
     - Keeping internal FVM conductances (`shared / gap`), adjacency,
       `Builder::faces()` overlap areas (`local_overlap_area`—so e.g. translating
       four `1.5 nm` cells by `2^52 nm` retains exact `1.5 nm` weights instead of
@@ -1079,30 +1086,35 @@ graded transition outward):
        splits at `0.625 nm` for `h_fine = 5 nm` on `[0, 5]²` with exits
        `(0.5, 0.5)` and `(1, 1)`, all exact in `i128` at
        `scale = 4 * 2^(m + p_max)`).
-     - **Adaptive pin-`Face` unshorted-readout refinement:** For any `Face` `F`
-       overlapping `U` and any pin exit `p ∈ closed(F)` on the piece, if
-       **every** clipped cell overlapping `F ∩ U` would still contain `p` in its
-       closed box (so `Builder::pin(p)` would short the entire `Face` `F` into
-       `p`'s root leaving zero unshorted cells in `F` and erasing current
-       readouts), symmetrically subdivide every leaf `Q` containing `p` in its
-       closed box and overlapping `F ∩ U` into 4 child quadrants, repeating
-       until `F ∩ U` contains **at least one clipped cell strictly disjoint from
-       `p`'s closed box**. Because every non-empty integer `F ∩ U` contains at
-       least one `1 × 1 nm` square with a corner at `L_∞` distance `>= 0.5 nm`
-       from any doubled-integer exit `p`, termination is guaranteed once
-       **`H < 0.5 nm`** (the exact same `p_bound` bound as multi-pin bisection,
-       exact in `i128` at `scale = 4 * 2^(m + p_max)` and 100% invariant under
-       90° rotation and reflection). For example: on `[0, 560] × [0, 280]`
+     - **Synchronous-round adaptive pin-`Face` isolation refinement:** Execute
+       pin-`Face` refinement in **synchronous snapshot rounds** (so the mesh is
+       100% invariant to `Face` and pin input ordering as well as 90° rotation
+       and reflection): in each round, evaluate **all** `(p, F)` pairs with
+       `p ∈ closed(F)` simultaneously against the **same** immutable mesh
+       snapshot; a pair `(p, F)` qualifies if **every** clipped cell overlapping
+       `F ∩ U` in that snapshot contains `p` in its closed box (so bare-metal
+       `Builder::pin(p)` alone would short the entire `Face` `F` into `p`'s
+       root). Mark the **union** of all leaves `Q` containing `p` in their
+       closed box and overlapping `F ∩ U` across all qualifying `(p, F)` pairs,
+       and split every marked leaf into 4 child quadrants in one synchronous
+       batch before starting the next round, repeating until no `(p, F)` pair
+       qualifies. Because every non-empty integer `F ∩ U` contains at least one
+       `1 × 1 nm` square with a corner at `L_∞` distance `>= 0.5 nm` from any
+       doubled-integer exit `p`, termination is guaranteed once **`H < 0.5 nm`**
+       (the exact same `p_bound` bound as multi-pin bisection, exact in `i128`
+       at `scale = 4 * 2^(m + p_max)`). For example: on `[0, 560] × [0, 280]`
        (`h_fine = 280`, pin `(280, 140)`) with abutting left/right `Face`s, 1
-       split to `H = 140` yields unshorted cells and sections at `x = 140` and
+       round (`H = 140`) yields unshorted cells and sections at `x = 140` and
        `x = 420`; on `[0, 280]²` (`h_fine = 280`, pin `(140, 140)`) with
-       left/right `Face`s `[0, 140]` and `[140, 280]`, 1 split to `H = 140`
-       leaves all 4 quadrants touching `(140, 140)`, so the condition triggers a
-       2nd split to `H = 70`, yielding unshorted cells on `[0, 70]` and
-       `[210, 280]` and exact collinear sections at `x = 70` and `x = 210`
-       measuring half the injected current. (On the no-size-refinement path,
-       bisect any clipped cell overlapping `F ∩ U` that contains `p` whenever
-       `F ∩ U` has zero cells disjoint from `p`.)
+       left/right `Face`s `[0, 140]` and `[140, 280]`, round 1 (`H = 140`)
+       leaves all 4 quadrants touching `(140, 140)`, so round 2 (`H = 70`)
+       yields unshorted cells on `[0, 70]` and `[210, 280]` and exact collinear
+       sections at `x = 70` and `x = 210` measuring half the injected current;
+       and on `[0, 280]²` (`h_fine = 140`, pin `(140, 140)`) with bottom and
+       left `Face`s, evaluating both faces on the same snapshot marks SW, SE,
+       and NW together in round 1 regardless of `Face` order or transposition.
+       (On the no-size-refinement path, likewise evaluate all `(p, F)` pairs on
+       the same snapshot and bisect the union of marked cells each round.)
    - **Concave corner of `∂U`:** refine to `h_fine` whenever `Q` grown by fixed
      radius **`h_fine`** holds a concave corner (2:1 balance then grades
      smoothly from `h_fine` → `2 * h_fine` → `4 * h_fine` outward without
@@ -1162,11 +1174,19 @@ Rules 1–4 above):
      distinct pin exits are strictly disjoint. Because `∂B_k` and `∂F_k` are
      clipped inside every leaf, no pin exit `p ∉ closed(B_k)` can share a cell
      with `mesh.over(&B_k)` and no pin exit `p ∉ closed(F_k)` can share a cell
-     with `mesh.over(&F_k)`; and when `p ∈ closed(F_k)`, Rule 2's adaptive
-     pin-`Face` refinement guarantees `F_k ∩ U` retains at least one clipped
-     cell strictly disjoint from `p`'s closed box, preserving unshorted readout
-     sections even on `[0, 280]²` (`h_fine = 280`, pin `(140, 140)`, left/right
-     `Face`s).
+     with `mesh.over(&F_k)`. **Geometric vs. final-root distinction:** Rule 2's
+     synchronous-round pin-`Face` refinement guarantees the **geometric**
+     property that `F_k ∩ U` retains at least one clipped cell strictly disjoint
+     from `p`'s closed box (preventing bare-metal point-pin coarseness from
+     shorting `F_k`, e.g. on `[0, 280]²` with `h_fine = 280`, pin `(140, 140)`,
+     and left/right `Face`s). Actual cross-section readout eligibility is always
+     determined on the **final electrical root graph** (Section 3.5) after
+     `Builder::side` (`network.rs:1052`), `Builder::faces`, and `Builder::pin`:
+     if an equipotential cut or footprint `B` physically covers both `F_k` and
+     `p`, `Builder::side` legitimately joins every cell under `F_k` into `v_B`'s
+     electrical root with `p`, leaving zero unshorted horizontal wire faces
+     inside `B` (wire current leaving `B` is measured on flanking `∂B` chords,
+     or exits vertically through the cut itself if `B` covers the entire pad).
   2. If a leaf `Q` containing that single pin exit `p` is crossed by a distinct
      critical chord line `x_c` (`2 * x_c != dx2`, or symmetrically `y_c`)
      strictly inside `Q`, split `Q` along `x_c`—NOT at `p`—placing `p` strictly
@@ -1696,7 +1716,12 @@ Per-stage merge gates:
        end or abutting `Face`s reading current at `x = 140` and `x = 420`;
        `[0,280]²`, `h_fine = 280`, pin `(140,140)` with left/right `Face`s
        `[0,140]` and `[140,280]` refining to `H = 70` and reading half the
-       injected current at `x = 70` and `x = 210`) + translated half-integer pin
+       injected current at `x = 70` and `x = 210`; `[0,280]²`, `h_fine = 140`,
+       pin `(140,140)` with bottom and left `Face`s verifying identical mesh
+       when reversing `Face` input order and transposing `(x, y)`; plus a `Face`
+       physically covered by an equipotential cut containing `p`, verifying
+       geometric cell separation under Rule 2 while final-root validation omits
+       zero-face shorted crossings inside the cut) + translated half-integer pin
        lookup (`[1,2]²` shifted by `2^52 nm`) + translated `Face` overlap
        weights (four `1.5 nm` cells shifted by `2^52 nm` keeping exact
        piece-local `1.5 nm` shares) + no-size-refinement `100 × 1` at
@@ -1736,34 +1761,43 @@ Per-stage merge gates:
    - **Physical asymmetric-tail test:** A symmetric pair on a shared wide bus
      with an asymmetric tail agrees with a `size = 0.25` fine reference mesh
      within `< 0.5%`.
-5. **90° rotation and X/Y reflection invariance (raw-readout vs. judged-key vs.
-   named-section gates):** Under dyadic `size` (`1.0`, `0.5`) within the
+5. **90° rotation and X/Y reflection invariance (raw-readout vs. per-stage
+   selection gates):** Under dyadic `size` (`1.0`, `0.5`) within the
    representable world-`f64` range `|coord| <= 2^(53 - q_emit) nm`
-   (`q_emit = m + max(1, p_max) + a_max`), test three separate levels under 90°
-   rotation and X/Y reflection:
+   (`q_emit = m + max(1, p_max) + v2_max`, where `v2_max` is the maximum 2-adic
+   valuation across all emitted `aspect` split counts `p`), validate each stage
+   separately under 90° rotation and X/Y reflection:
    - **Per-element raw readouts (`<= 1e-12` relative):** Mesh cell count,
      piece-local FVM resistance network, `same_wiring` resistances, and every
-     corresponding transformed raw section and cut readout (DC plus all
+     corresponding transformed raw section and cut readout across every
+     transformed `(state, resistance, exit, figure)` candidate (DC plus all
      sign-reversal-invariant switching figures: `average`, `each direction`,
      `rms`, and `bidirectional` whenever positive and negative waveform peaks do
      not tie exactly) match within solver rounding (`<= 1e-12` relative).
-   - **Report-level judged key (`<= 1e-9` relative) and verdicts (identical):**
-     Because `measuring.rs::first_worst` (`measuring.rs:1856`) picks the
-     earliest section/cut within `worst::ROUNDING = 1e-9` of the maximum and
-     reflection reverses section order, the **judged key** (`s.key[k]`,
-     `measuring.rs:1764`) stays within `worst::ROUNDING` (`<= 1e-9` relative)
-     and report pass/fail verdicts remain identical.
-   - **Report-level named fields (`worst.value_ma` / `worst.ratio`):** Because
-     `measuring.rs::first_named` (`measuring.rs:1765`) selects the earliest
-     section/cut within `ties::TIES = 1e-6` of the judged key
-     (`measuring.rs:2977`), two sections differing by e.g. `5e-7` relative can
-     exchange the named slot under reflection; verify that the emitted named
-     figures match the corresponding transformed raw readout of the specific
-     section they describe within `<= 1e-12` relative (and lie within `TIES` of
-     the judged key). *(And `figures.rs`'s existing `higher` tie-breaker breaks
-     exact equal positive/negative waveform peaks in favor of `+`,
-     `figures.rs:250, 349`, so an asymmetric tied-peak waveform such as
-     `[1, 1, -1, 1]` changes its bidirectional figure when negated by
+   - **Judged-selection chain (`worst::record` → `first_worst`) and verdicts:**
+     Because reflection can reorder both pin exits (affecting `worst::record`,
+     `worst.rs:363`, `ROUNDING = 1e-9`) and sections/cuts (affecting
+     `first_worst`, `measuring.rs:1856`, `ROUNDING = 1e-9`), validate each stage
+     against its own candidates: each `store.key[k]` is a valid `ROUNDING`
+     winner over that element's own transformed candidates, `first_worst` picks
+     a valid `ROUNDING` winner over `store.key` preserving over-limit status
+     (two chained `1e-9` tolerances can compound to `< 2e-9` relative across
+     both stages), and report pass/fail verdicts remain identical.
+   - **Named-selection chain (`first_named` → `naming()`):** Because
+     `first_named` (`measuring.rs:1765`) selects a section/cut tied with the
+     judged element under `ties::tied` (`TIES = 1e-6`, or both `<= zero`
+     near-zero) and `naming()` (`measuring.rs:3058`) then selects a candidate on
+     that element under `ties::tied` (`TIES = 1e-6`, or both `<= zero`
+     near-zero, preserving `over` and falling back to judged if non-finite), two
+     chained `1e-6` tolerances can compound to `< 2e-6` relative. Validate each
+     stage against its own candidates (including the `<= zero` near-zero tie
+     rule), and verify that every emitted named figure (`worst.value_ma`,
+     `worst.limit_ma`, `worst.ratio`) matches the corresponding transformed raw
+     readout of the specific `(section/cut, state, resistance, exit, figure)` it
+     describes within `<= 1e-12` relative. *(And `figures.rs`'s existing
+     `higher` tie-breaker breaks exact equal positive/negative waveform peaks in
+     favor of `+`, `figures.rs:250, 349`, so an asymmetric tied-peak waveform
+     such as `[1, 1, -1, 1]` changes its bidirectional figure when negated by
      reflection—an existing `figures.rs` property outside this proposal's
      scope.)*
 6. **Reproducible in-tree 1,024-unit GF180MCU MIM array scaling gate (Stage 3b /
