@@ -423,7 +423,11 @@ net's terminals in the row, left to right: each unit's pad over its top plate,
 `a`, on the top plates' net, and its leg's foot, `b`, on its bottom plate's;
 `place_rows`' value names them `<row>.<capacitor>.<a or b>.<k>`. Before
 `place_rows`, `exclude_fill` of the rows merges the units' fill exclusions,
-which gf180mcuD's DE.4 asks, and a channel between rows whose members stand in
+which gf180mcuD's DE.4 asks: one statement draws one exclusion over its rows,
+and must name every row that holds a capacitor's units (the capacitor is one
+member, whole), so all of a capacitor's units stand under one exclusion; on
+gf180mcuD a merged exclusion may be at most DE.3's area, 15000 µm², which a
+large capacitor's rows exceed. A channel between rows whose members stand in
 them in unequal shares is pinned (`exact_gap`), as the centroid guard counts a
 unit row's places.
 

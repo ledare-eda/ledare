@@ -121,10 +121,29 @@ Checks used below:
   report names each as not compared.
 - **match**: requested geometric properties measured from the finished cell’s
   recognised fingers, resistors’ strips and capacitors’ plates, including placed
-  children and their surroundings. Instance groups are listed as unchecked; the
-  CDAC has its own **geom** placement test too.
+  children and their surroundings. When any group is checked and the circuit has
+  passives (and in the routing-over-resistors sign-off check where the PDK sets
+  its limits and the circuit has resistors of those classes), passive
+  recognition runs per placed cell and fails the whole check on any module with
+  two capacitors on the same plates' nets the same way round (whatever their
+  sizes) or two resistors on the same two nets, in a group or not; two
+  capacitors back to back are recognised, and tied-end dummies (both ends on one
+  net) are told apart by size and pooled where of one size. Where no intent
+  needs two alike passives apart, write two capacitors of one cell and size on
+  the same plates' nets the same way round, or two resistors of one cell, size
+  and body net on the same two nets, as one device with a multiplier. Instance
+  groups are listed as unchecked; the CDAC has its own **geom** placement test
+  too.
 - **post**: the block’s spec on the extracted netlist, with wiring R/C and
-  junction geometry, limited to what the spec measures.
+  junction geometry, limited to what the spec measures. Every post-layout test
+  of an extracted block (nominal tests included) maps each extracted passive of
+  a cell that varies to its schematic device on the flat netlist by cell,
+  unordered end nets and a resistor's body net, without size, and refuses any
+  passive that more than one schematic device could be: parallel passives of one
+  cell (and body net) in one module, two capacitors of different sizes or back
+  to back on the same nets, two resistors of different sizes on the same nets
+  and body net, tied-end dummies of one cell (and body net) on one net, and
+  passives that a parent joins in parallel across child instances.
 - **MC**: random mismatch; no spatial gradients. A PDK’s device mismatch
   coverage also matters: GF180MCU’s 1 kOhm a square poly resistor’s
   (`poly_high`) is Ledare’s estimate, which the results that rest on it name,

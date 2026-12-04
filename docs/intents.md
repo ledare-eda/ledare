@@ -143,6 +143,24 @@ for the same properties, which the matching test measures on its strips and
 plates; one that its kind can't break, such as a plate's current direction,
 passes, and its report says why.
 
+In one module, the matching test's passive recognition fails whole (whenever any
+group is checked, whether the parallel passives are in a group or not) on two
+capacitors on the same plates' nets the same way round (whatever their sizes) or
+two resistors on the same two nets; two capacitors back to back are recognised,
+and tied-end dummies (both ends on one net) are told apart by size and pooled
+where of one size. Post-layout simulation (nominal tests included) refuses those
+and more: it maps each extracted passive of a cell that varies on the flat
+netlist by cell, unordered end nets and a resistor's body net, without size, and
+refuses any extracted passive that more than one schematic device could be,
+including two capacitors of different sizes or back to back on the same nets,
+two resistors of different sizes on the same nets and body net, tied-end dummies
+of one cell (and body net) on one net, and passives that a parent joins in
+parallel across child instances. Write two capacitors of one cell and size on
+the same plates' nets the same way round, or two resistors of one cell, size and
+body net on the same two nets, as one device with a multiplier where no intent
+needs the two apart; an intent that named both only because they were split
+names the one, or goes if nothing else remains in the group.
+
 ## Electrical scope and sign-off
 
 `parasitic_symmetry` requires wiring parasitics to match under the mirror
