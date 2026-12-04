@@ -121,7 +121,10 @@ def _substituted(value: float) -> float:
 
 
 def _run(deck: str) -> subprocess.CompletedProcess[str]:
-    """ngspice's run of `deck`, in batch mode, with Ledare's `hsa`."""
+    """ngspice's run of `deck`, in batch mode, with Ledare's `hsa`. Its
+    output is read with any byte that isn't UTF-8 replaced, as ngspice can
+    write stray bytes as it crashes, which the tests that expect a crash
+    (`test_temper`) read only for its exit code."""
     path, environment = kernel.ngspice()
     with tempfile.TemporaryDirectory() as directory:
         (Path(directory) / ".spiceinit").write_text("set ngbehavior=hsa\n")
@@ -131,6 +134,8 @@ def _run(deck: str) -> subprocess.CompletedProcess[str]:
             cwd=directory,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=300,
             env={**os.environ, **environment},
         )
@@ -647,9 +652,10 @@ class RefusedTest(unittest.TestCase):
                 self.assertRegex(_refused("dut", [card], None), "parameter")
 
     def test_temper(self) -> None:
-        """ngspice crashes on a node, a pin or a subcircuit named `temper`,
-        in any case, as the netlister would write it; the grammar refuses
-        each."""
+        """ngspice fails on a node, a pin or a subcircuit named `temper`, in
+        any case, as the netlister would write it: it crashes, or now and
+        then stops with an error instead, so the test holds it to failing,
+        not to how; the grammar refuses each."""
         for name in ("temper", "TEMPER"):
             for subckt, pins, card in (
                 ("dut", "a b", f"R0 a {name} 1000"),
@@ -662,7 +668,7 @@ class RefusedTest(unittest.TestCase):
                         f".ends\nVA a 0 1\nXdut a 0 {subckt}\n"
                         ".control\nop\n.endc\n.end\n"
                     )
-                    self.assertLess(ran.returncode, 0)
+                    self.assertNotEqual(ran.returncode, 0)
                     with self.assertRaisesRegex(
                         external_spice.SpiceError, "temperature|outside"
                     ):
