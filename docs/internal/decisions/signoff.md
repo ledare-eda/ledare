@@ -1657,19 +1657,22 @@ their sizes itself, and a difference fails its properties too
 turns a quarter, ..."). Magic's rc file and netgen's setup file come from the
 LVS tool's own configuration (`<pdk>_lvs.txtpb`, compiled as
 `ledare.toolbox.lvs.LvsConfig` in `ledare/toolbox/lvs/config.proto`, paths
-relative to `PDK_ROOT`), rather than from `Pdk.verification`; an agreement test
-(`//ledare/toolbox/lvs:lvs_config_agreement_test`) holds the descriptor's
-retained `Verification` fields equal to each built-in PDK's `LvsConfig` and
-checks that both referenced files exist in `//pdks/<pdk>:lvs` until the
-descriptor fields are removed. The reference netlist that LVS compares the
-layout with is written in `layout_lvs`'s own run (`LedareReferenceNetlist`,
-`//ledare/toolbox/lvs:reference_netlist`) as the first of LVS's two actions,
-reading the drawn circuit exposed on `LedareLayoutInfo`, rather than in
-`block_layout`. *Rejected:* keeping `LedareReferenceNetlist` in `block_layout`
-(ties a layout rule that doesn't run LVS to the LVS tool's reference-netlist
-format); removing `Verification.magicrc` and `netgen_setup` from `pdk.proto` in
-the same change (would alter the compiled descriptor bytes and rerun ~12,900
-downstream actions).
+relative to `--pdk-root`, refusing absolute paths and `..`), rather than from
+`Pdk.verification`; `layout_lvs` passes `--descriptor`, `--pdk-root` (requiring
+`ledare_pdk`'s `root` marker), and `--config`, and an agreement test
+(`//ledare/toolbox/lvs:descriptor_agreement_test`) holds the descriptor's
+retained `Verification` fields equal to each built-in PDK's `PdkInfo.lvs.config`
+and checks that both referenced files exist in `PdkInfo.lvs.files` until the
+descriptor fields are removed (while test harnesses that invoke `lvs_check.py`
+without an explicit `config` default to its `descriptor_config`). The reference
+netlist that LVS compares the layout with is written in `layout_lvs`'s own run
+(`LedareReferenceNetlist`, `//ledare/toolbox/lvs:reference_netlist`) as the
+first of LVS's two actions, reading the drawn circuit exposed on
+`LedareLayoutInfo`, rather than in `block_layout`. *Rejected:* keeping
+`LedareReferenceNetlist` in `block_layout` (ties a layout rule that doesn't run
+LVS to the LVS tool's reference-netlist format); removing `Verification.magicrc`
+and `netgen_setup` from `pdk.proto` in the same change (would alter the compiled
+descriptor bytes and rerun ~12,900 downstream actions).
 
 **The devices that Ledare draws are held to each PDK's rules of device
 recognition by fixtures of Ledare's own, which the PDK's own KLayout LVS deck

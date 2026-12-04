@@ -460,3 +460,31 @@ The extraction writes its typed result, `<block>_<pdk>_extraction.binpb`, a
 `ledare.Extraction` (`@ledare//ledare/circuit:extraction.proto`), in the
 extraction target's `extraction` output group, and the SPICE text written of it,
 `<block>_<pdk>_extracted.spice`, as the target's file.
+
+### The LVS tool's configuration
+
+The LVS tool's `config` is a `ledare.toolbox.lvs.LvsConfig`
+(`@ledare//ledare/toolbox/lvs:config.proto`), written as `<pdk>_lvs.txtpb` in
+the PDK's package and compiled to binary with `binary_proto`, as above:
+
+```textproto
+# proto-file: ledare/toolbox/lvs/config.proto
+# proto-message: ledare.toolbox.lvs.LvsConfig
+
+magicrc: "my_pdk/libs.tech/magic/my_pdk.magicrc"
+netgen_setup: "my_pdk/libs.tech/netgen/my_pdk_setup.tcl"
+```
+
+- **`magicrc`**: the rc file that Magic starts its LVS extraction with.
+- **`netgen_setup`**: netgen's setup Tcl file for the PDK.
+
+Its paths are relative to the PDK's root, the directory of the `ledare_pdk`'s
+`root` marker, which LVS needs: a layout's LVS on a PDK without `root` fails at
+analysis. Name the PDK's files where they are, and list them in the tool's
+`files`; don't copy them into the PDK's package. LVS refuses a configuration
+that names a file by an absolute path or by a path through `..`, as Bazel tracks
+only the files that the tool lists, under the root.
+
+LVS runs as two build actions on the layout target's drawn circuit: writing the
+reference netlist (`<block>_<pdk>.spice`) and comparing the layout against it to
+write `<block>_<pdk>_lvs_report.binpb` and `<block>_<pdk>_lvs.report`.

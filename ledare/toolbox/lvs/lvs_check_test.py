@@ -37,7 +37,7 @@ class LvsCheckTest(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(tempfile.mkdtemp(dir=os.environ.get("TEST_TMPDIR")))
         self.pdk = pdk_testing.load("sky130A")
-        self.config = pdk_testing.lvs_config_path("sky130A")
+        self.config = programs.located(os.environ["SKY130A_LVS_CONFIG"])
         self.gds = self.root / "cell.gds"
         self.gds.write_bytes(b"gds bits")
         self.spice = self.root / "reference.spice"
@@ -152,6 +152,25 @@ class LvsCheckTest(unittest.TestCase):
         netgen_args = (self.root / "netgen_args").read_text().splitlines()
         self.assertIn(str(pdk_root / "custom/tool_setup.tcl"), netgen_args)
         self.assertNotIn(str(pdk_root / "bogus/descriptor_setup.tcl"), netgen_args)
+
+    def test_default_config_uses_descriptor_copy(self) -> None:
+        """When `config` is omitted, `lvs_check` uses `descriptor_config(pdk)`."""
+        report = lvs_check.lvs_report(
+            self._magic(_netlist(1)),
+            self.netgen,
+            self.pdk,
+            self.gds,
+            self.spice,
+            self.root / "default_config",
+        )
+        self.assertTrue(report.netlists_match)
+        self.assertTrue(report.properties_match)
+        pdk_root = pdk_lib.root(self.pdk)
+        expected = lvs_check.descriptor_config(self.pdk)
+        magic_args = (self.root / "magic_args").read_text().splitlines()
+        self.assertIn(str(pdk_root / expected.magicrc), magic_args)
+        netgen_args = (self.root / "netgen_args").read_text().splitlines()
+        self.assertIn(str(pdk_root / expected.netgen_setup), netgen_args)
 
     def test_empty_or_escaping_config_is_refused(self) -> None:
         magic = self._magic(_netlist(1))

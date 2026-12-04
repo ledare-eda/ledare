@@ -192,6 +192,7 @@ magic_extraction(
 netgen_lvs(
     name = "public_netgen_lvs",
     testonly = True,
+    config = "//pdks/gf180mcuD:gf180mcuD_lvs_binpb",
 )
 
 pdk_fill(

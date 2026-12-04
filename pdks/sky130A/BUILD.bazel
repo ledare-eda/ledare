@@ -343,6 +343,9 @@ magic_extraction(
     ],
 )
 
+# The Magic + netgen LVS tool's configuration
+# (//ledare/toolbox/lvs:config.proto), which names the PDK's files that it
+# reads by their paths under the PDK's root.
 binary_proto(
     name = "sky130A_lvs_binpb",
     src = "sky130A_lvs.txtpb",
@@ -353,7 +356,7 @@ binary_proto(
 
 netgen_lvs(
     name = "lvs",
-    config = [":sky130A_lvs_binpb"],
+    config = ":sky130A_lvs_binpb",
     files = [
         "@sky130//:PDK_ROOT",
         "@sky130//:sky130A_magic",

@@ -11,7 +11,8 @@ failed with is raised as its class and words: a tool's failure as
 eda.py's ToolError, which the module's dependency on eda.py lets
 signoff/programs.py raise again. The program reads the caller's PDK's
 descriptor, as it holds it, not the stock one of its name, and Magic's rc
-file and netgen's setup file from the caller's `LvsConfig`. A module of its
+file and netgen's setup file from the caller's `LvsConfig` (or from the
+descriptor's copy of it, `descriptor_config`, when omitted). A module of its
 own, which loads LVS's report alone and none of the other checks' code, so
 that a change to another check's report or code reruns no LVS
 (decisions/signoff.md, "A report is in a file that only its readers load"),
@@ -33,7 +34,24 @@ from ledare.toolbox.lvs import config_pb2
 PROGRAM = ledare_runfiles.own_path("ledare/toolbox/lvs/lvs_program")
 
 
-def _config_input(config: Path | config_pb2.LvsConfig) -> Path | bytes:
+def descriptor_config(pdk: pdk_lib.Pdk) -> config_pb2.LvsConfig:
+    """The LVS tool's configuration as `pdk`'s descriptor names it still: its
+    `magicrc` and `netgen_setup`, which
+    //ledare/toolbox/lvs:descriptor_agreement_test holds to each PDK's LVS
+    tool's configuration while the descriptor keeps them
+    (proposals/pdk_packages.md, step 3)."""
+    verification = pdk.descriptor.verification
+    return config_pb2.LvsConfig(
+        magicrc=verification.magicrc,
+        netgen_setup=verification.netgen_setup,
+    )
+
+
+def _config_input(
+    pdk: pdk_lib.Pdk, config: Path | config_pb2.LvsConfig | None
+) -> Path | bytes:
+    if config is None:
+        return descriptor_config(pdk).SerializeToString()
     if isinstance(config, Path):
         return config
     return config.SerializeToString()
@@ -47,7 +65,7 @@ def lvs_report(
     spice: Path,
     workdir: Path,
     *,
-    config: Path | config_pb2.LvsConfig,
+    config: Path | config_pb2.LvsConfig | None = None,
 ) -> lvs_report_pb2.LvsReport:
     """Compares the top cell of `gds` with the subcircuit of the same name in
     `spice`, in `workdir`: by netgen, and the MIM capacitors' sizes, which
@@ -74,7 +92,7 @@ def lvs_report(
             "spice": spice,
             "descriptor": pdk.descriptor.SerializeToString(),
             "pdk_root": pdk_lib.root(pdk),
-            "config": _config_input(config),
+            "config": _config_input(pdk, config),
             "magic": magic,
             "netgen": netgen,
             "workdir": workdir,
@@ -90,7 +108,7 @@ def extract(
     gds: Path,
     workdir: Path,
     *,
-    config: Path | config_pb2.LvsConfig,
+    config: Path | config_pb2.LvsConfig | None = None,
 ) -> Path:
     """Extracts the top cell of `gds` as a netlist for LVS, in `workdir`, as
     LVS compares it: its file, `extracted.spice` there."""
@@ -109,7 +127,7 @@ def extract(
             "gds": gds,
             "descriptor": pdk.descriptor.SerializeToString(),
             "pdk_root": pdk_lib.root(pdk),
-            "config": _config_input(config),
+            "config": _config_input(pdk, config),
             "magic": magic,
             "workdir": workdir,
         },

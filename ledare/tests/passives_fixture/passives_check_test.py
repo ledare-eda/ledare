@@ -162,13 +162,7 @@ class PassivesCheckTest(unittest.TestCase):
         drc = drc_check.drc_report(self.pdk, path, directory / "drc")
         self.assertEqual(drc.violations, 0, f"{name}: {drc}")
         lvs = lvs_check.lvs_report(
-            self.magic,
-            self.netgen,
-            self.pdk,
-            path,
-            spice,
-            directory / "lvs",
-            config=pdk_testing.lvs_config_path(self.pdk.name),
+            self.magic, self.netgen, self.pdk, path, spice, directory / "lvs"
         )
         self.assertTrue(lvs.netlists_match and lvs.properties_match, f"{name}: {lvs}")
         return path

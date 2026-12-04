@@ -221,11 +221,7 @@ class ExtractionDevicesTest(unittest.TestCase):
                 path = self.directory / f"{name}.gds"
                 gds.write(draw(), self.tech, path)
                 lvs = lvs_check.extract(
-                    self.magic,
-                    self.pdk,
-                    path,
-                    self.directory / name,
-                    config=pdk_testing.lvs_config_path(self.pdk.name),
+                    self.magic, self.pdk, path, self.directory / name
                 )
                 pex = extraction_check.extract_parasitics(
                     self.magic, self.pdk, path, self.directory / f"{name}_pex"

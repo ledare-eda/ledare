@@ -584,15 +584,7 @@ def check(outcome: Outcome, directory: Path, magic: Path, netgen: Path) -> Outco
         return outcome.failed("drc", "".join(f"{n}: {count}\n" for n, count in rules))
     start = time.perf_counter()
     cpu = _cpu()
-    lvs = lvs_check.lvs_report(
-        magic,
-        netgen,
-        pdk,
-        drawing,
-        spice,
-        directory / "lvs",
-        config=pdk_testing.lvs_config_path(pdk.name),
-    )
+    lvs = lvs_check.lvs_report(magic, netgen, pdk, drawing, spice, directory / "lvs")
     outcome.times["lvs"] = time.perf_counter() - start
     outcome.cpu["lvs"] = _cpu() - cpu
     if not (lvs.netlists_match and lvs.properties_match):

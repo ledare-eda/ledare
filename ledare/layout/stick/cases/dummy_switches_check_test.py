@@ -346,7 +346,6 @@ class DummySwitchesCheckTest(unittest.TestCase):
                     drawing,
                     spice,
                     files / "lvs",
-                    config=pdk_testing.lvs_config_path(pdk.name),
                 )
                 self.assertTrue(lvs.netlists_match and lvs.properties_match, lvs)
 

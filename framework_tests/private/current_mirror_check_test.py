@@ -64,7 +64,6 @@ class MirrorCheckTest(unittest.TestCase):
             drawing,
             spice,
             directory / "lvs",
-            config=pdk_testing.lvs_config_path(pdk.name),
         )
         self.assertTrue(lvs.netlists_match and lvs.properties_match, lvs)
 
@@ -94,7 +93,6 @@ class MirrorCheckTest(unittest.TestCase):
             case.block,
             directory,
             stated,
-            lvs_config=pdk_testing.lvs_config_path(pdk.name),
         )
         # Without them the names check would refuse the dummy fingers as
         # devices of no schematic's.

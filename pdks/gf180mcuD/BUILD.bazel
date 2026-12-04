@@ -323,6 +323,9 @@ magic_extraction(
     ],
 )
 
+# The Magic + netgen LVS tool's configuration
+# (//ledare/toolbox/lvs:config.proto), which names the PDK's files that it
+# reads by their paths under the PDK's root.
 binary_proto(
     name = "gf180mcuD_lvs_binpb",
     src = "gf180mcuD_lvs.txtpb",
@@ -333,7 +336,7 @@ binary_proto(
 
 netgen_lvs(
     name = "lvs",
-    config = [":gf180mcuD_lvs_binpb"],
+    config = ":gf180mcuD_lvs_binpb",
     files = [
         "@gf180mcu//:PDK_ROOT",
         "@gf180mcu//:gf180mcuD_magic",

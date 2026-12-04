@@ -33,7 +33,6 @@ from ledare.circuit import external_spice
 from ledare.layout import dummies, extracted_marks, extraction_check, gds, names
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.tech import Tech
-from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block
 from ledare.signoff.drc import drc_check
@@ -190,7 +189,6 @@ class DiodesCheckTest(unittest.TestCase):
                     drawing,
                     spice,
                     directory / "lvs",
-                    config=pdk_testing.lvs_config_path(pdk.name),
                 )
                 self.assertTrue(lvs.netlists_match and lvs.properties_match, lvs)
                 self._diodes(

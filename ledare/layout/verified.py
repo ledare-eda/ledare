@@ -6,7 +6,7 @@ which a sweep and tests run (`extract_verified`): LVS and the extraction
 with parasitics, each its program run as a process (toolbox/lvs/
 lvs_check.py and extraction_check.py), which the build runs as actions of
 their own (LVS's program, toolbox/lvs/lvs_main.rs, and the extraction's,
-extraction/extract_main.rs).
+toolbox/extraction/extract_main.rs).
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from ledare.parallel import map_conditions
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block
 from ledare.signoff.lvs import lvs_report_pb2
-from ledare.toolbox.lvs import config_pb2, lvs_check
+from ledare.toolbox.lvs import lvs_check
 
 
 @dataclass(frozen=True)
@@ -44,8 +44,6 @@ def extract_verified(
     workdir: Path,
     dummies: dummies_lib.ByModule | None = None,
     cells: cell_pb2.Library | None = None,
-    *,
-    lvs_config: Path | config_pb2.LvsConfig,
 ) -> PostLayout:
     """Runs LVS of `gds` against `schematic` and extracts its parasitics,
     within the worker budget, in `workdir` (`schematic.spice`, `lvs/`, `pex/`), with
@@ -71,9 +69,7 @@ def extract_verified(
     )
 
     def run_lvs() -> lvs_report_pb2.LvsReport:
-        report = lvs_check.lvs_report(
-            magic, netgen, pdk, gds, spice, workdir / "lvs", config=lvs_config
-        )
+        report = lvs_check.lvs_report(magic, netgen, pdk, gds, spice, workdir / "lvs")
         # Report an LVS failure before inspecting a PEX failure.
         extracted.require_lvs(report)
         return report

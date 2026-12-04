@@ -3104,7 +3104,7 @@ pdk_layout_tools_agreement_test(
         "@sky130//:PDK_ROOT",
         "@sky130//:sky130A_magic",
     ],
-    expected_lvs_config = ["//pdks/sky130A:sky130A_lvs_binpb"],
+    expected_lvs_config = "//pdks/sky130A:sky130A_lvs_binpb",
     expected_lvs_files = [
         "@sky130//:PDK_ROOT",
         "@sky130//:sky130A_magic",
@@ -3127,7 +3127,7 @@ pdk_layout_tools_agreement_test(
         "@gf180mcu//:PDK_ROOT",
         "@gf180mcu//:gf180mcuD_klayout_fill",
     ],
-    expected_lvs_config = ["//pdks/gf180mcuD:gf180mcuD_lvs_binpb"],
+    expected_lvs_config = "//pdks/gf180mcuD:gf180mcuD_lvs_binpb",
     expected_lvs_files = [
         "@gf180mcu//:PDK_ROOT",
         "@gf180mcu//:gf180mcuD_magic",
@@ -3207,8 +3207,8 @@ ledare_pdk(
     fill = ":custom_fill_tool",
     lvs = ":custom_lvs_tool",
     pdk_name = "sky130A",
-    # The PDK_ROOT marker, under which the extraction tool's configuration
-    # names its files, as the extraction's action passes it.
+    # The PDK_ROOT marker, under which the extraction and LVS tools'
+    # configurations name their files, as their actions pass it.
     root = "@sky130//:PDK_ROOT",
     tags = ["manual"],
 )
@@ -3275,6 +3275,8 @@ layout_tool_action_test(
     target_under_test = ":custom_layout_tools_layout",
 )
 
+# LVS reads its tool's configuration, which it is given as `--config`, and its
+# files, not another tool's.
 layout_tool_action_test(
     name = "custom_lvs_action_wired_test",
     expected_file_flags = {
@@ -3289,12 +3291,11 @@ layout_tool_action_test(
         "--magic": ":fixture_magic_bin",
         "--netgen": ":fixture_netgen_bin",
     },
+    forbidden_inputs = ["child.spec"],
     mnemonic = "FixtureLvs",
     target_under_test = ":custom_layout_tools_lvs",
 )
 
-# The extraction reads its tool's configuration, which it is given as
-# `--config`, and its files, not another tool's.
 layout_tool_action_test(
     name = "custom_reference_netlist_action_wired_test",
     expected_program = ":fixture_reference_netlist_bin",
@@ -3302,6 +3303,8 @@ layout_tool_action_test(
     target_under_test = ":custom_layout_tools_lvs",
 )
 
+# The extraction reads its tool's configuration, which it is given as
+# `--config`, and its files, not another tool's.
 layout_tool_action_test(
     name = "custom_extraction_action_wired_test",
     expected_file_flags = {"--config": "child.bench"},
@@ -3456,6 +3459,23 @@ fails_to_build_test(
     target_under_test = ":no_root_netlist",
 )
 
+# LVS on a PDK that names no PDK_ROOT marker, under which its LVS tool's
+# configuration names its files, fails at analysis.
+layout_lvs(
+    name = "no_root_lvs_report",
+    layout = ":no_extraction_layout",
+    netgen_report = "no_root_lvs.report",
+    report = "no_root_lvs_report.binpb",
+    spice = "no_root_lvs.spice",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "layout_lvs_without_root_refused_test",
+    message = "PDK sky130A (@@//ledare/tests/pdk_packages_test:no_extraction_pdk) names no `root`, the PDK_ROOT marker under which its LVS tool's configuration names its files",
+    target_under_test = ":no_root_lvs_report",
+)
+
 # Wrong tool kind wired on `ledare_pdk` is refused at analysis.
 ledare_pdk(
     name = "wrong_extraction_kind_pdk",
@@ -3585,6 +3605,7 @@ fails_to_build_test(
 
 ledare_layout_tool(
     name = "bad_lvs_missing_netgen",
+    config = ["child.bench"],
     kind = "lvs",
     mnemonic = "LedareLvs",
     program = ":fixture_lvs_bin",
@@ -3602,6 +3623,7 @@ fails_to_build_test(
 
 ledare_layout_tool(
     name = "bad_lvs_missing_reference_netlist_program",
+    config = ["child.bench"],
     kind = "lvs",
     mnemonic = "LedareLvs",
     program = ":fixture_lvs_bin",
@@ -3621,6 +3643,7 @@ fails_to_build_test(
 
 ledare_layout_tool(
     name = "bad_lvs_missing_reference_netlist_mnemonic",
+    config = ["child.bench"],
     kind = "lvs",
     mnemonic = "LedareLvs",
     program = ":fixture_lvs_bin",
@@ -3640,6 +3663,7 @@ fails_to_build_test(
 
 ledare_layout_tool(
     name = "bad_extraction_with_reference_netlist",
+    config = ["child.bench"],
     kind = "extraction",
     mnemonic = "LedareExtract",
     program = ":fixture_extract_bin",
@@ -3654,12 +3678,13 @@ fails_to_build_test(
     target_under_test = ":bad_extraction_with_reference_netlist",
 )
 
+# An LVS tool gives its configuration, one file.
 ledare_layout_tool(
-    name = "lvs_tool_without_config",
+    name = "bad_lvs_without_config",
     kind = "lvs",
-    mnemonic = "FixtureLvs",
+    mnemonic = "LedareLvs",
     program = ":fixture_lvs_bin",
-    reference_netlist_mnemonic = "FixtureReferenceNetlist",
+    reference_netlist_mnemonic = "LedareReferenceNetlist",
     reference_netlist_program = ":fixture_reference_netlist_bin",
     tags = ["manual"],
     tools = {
@@ -3668,60 +3693,22 @@ ledare_layout_tool(
     },
 )
 
-ledare_pdk(
-    name = "lvs_without_config_pdk",
-    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
-    fill = ":custom_fill_tool",
-    lvs = ":lvs_tool_without_config",
-    pdk_name = "sky130A",
-    tags = ["manual"],
-)
-
-block_with_pdk(
-    name = "lvs_without_config_block",
-    block = ":omitted_hazard_block_library",
-    pdk = ":lvs_without_config_pdk",
-    tags = ["manual"],
-)
-
-block_layout(
-    name = "lvs_without_config_layout",
-    block = ":lvs_without_config_block",
-    cells = "lvs_without_config_cells.binpb",
-    circuit = "lvs_without_config_circuit.binpb",
-    drawing = "lvs_without_config_drawing.binpb",
-    gds = "lvs_without_config.gds",
-    parameters_binary = ":omitted_hazard_block_sky130A_parameters_binary",
-    pdk = "sky130A",
-    schematic_circuit = ":omitted_hazard_block_sky130A_schematic_circuit",
-    tags = ["manual"],
-)
-
-layout_lvs(
-    name = "lvs_without_config_report",
-    layout = ":lvs_without_config_layout",
-    netgen_report = "lvs_without_config.report",
-    report = "lvs_without_config_report.binpb",
-    spice = "lvs_without_config.spice",
-    tags = ["manual"],
-)
-
 fails_to_build_test(
-    name = "layout_lvs_missing_config_refused_test",
-    message = "must declare exactly one config file (got 0)",
-    target_under_test = ":lvs_without_config_report",
+    name = "layout_tool_lvs_without_config_refused_test",
+    message = "kind \"lvs\" requires exactly one `config` file, its configuration (got 0)",
+    target_under_test = ":bad_lvs_without_config",
 )
 
 ledare_layout_tool(
-    name = "lvs_tool_two_configs",
+    name = "bad_lvs_two_configs",
     config = [
         "child.bench",
         "child.spec",
     ],
     kind = "lvs",
-    mnemonic = "FixtureLvs",
+    mnemonic = "LedareLvs",
     program = ":fixture_lvs_bin",
-    reference_netlist_mnemonic = "FixtureReferenceNetlist",
+    reference_netlist_mnemonic = "LedareReferenceNetlist",
     reference_netlist_program = ":fixture_reference_netlist_bin",
     tags = ["manual"],
     tools = {
@@ -3730,48 +3717,10 @@ ledare_layout_tool(
     },
 )
 
-ledare_pdk(
-    name = "lvs_two_configs_pdk",
-    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
-    fill = ":custom_fill_tool",
-    lvs = ":lvs_tool_two_configs",
-    pdk_name = "sky130A",
-    tags = ["manual"],
-)
-
-block_with_pdk(
-    name = "lvs_two_configs_block",
-    block = ":omitted_hazard_block_library",
-    pdk = ":lvs_two_configs_pdk",
-    tags = ["manual"],
-)
-
-block_layout(
-    name = "lvs_two_configs_layout",
-    block = ":lvs_two_configs_block",
-    cells = "lvs_two_configs_cells.binpb",
-    circuit = "lvs_two_configs_circuit.binpb",
-    drawing = "lvs_two_configs_drawing.binpb",
-    gds = "lvs_two_configs.gds",
-    parameters_binary = ":omitted_hazard_block_sky130A_parameters_binary",
-    pdk = "sky130A",
-    schematic_circuit = ":omitted_hazard_block_sky130A_schematic_circuit",
-    tags = ["manual"],
-)
-
-layout_lvs(
-    name = "lvs_two_configs_report",
-    layout = ":lvs_two_configs_layout",
-    netgen_report = "lvs_two_configs.report",
-    report = "lvs_two_configs_report.binpb",
-    spice = "lvs_two_configs.spice",
-    tags = ["manual"],
-)
-
 fails_to_build_test(
-    name = "layout_lvs_extra_config_refused_test",
-    message = "must declare exactly one config file (got 2)",
-    target_under_test = ":lvs_two_configs_report",
+    name = "layout_tool_lvs_two_configs_refused_test",
+    message = "kind \"lvs\" requires exactly one `config` file, its configuration (got 2)",
+    target_under_test = ":bad_lvs_two_configs",
 )
 
 ledare_layout_tool(

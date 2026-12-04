@@ -138,13 +138,7 @@ class TurnedPassivesTest(unittest.TestCase):
             )
         )
         report = lvs_check.lvs_report(
-            self.magic,
-            self.netgen,
-            self.pdk,
-            path,
-            reference,
-            work / "lvs",
-            config=pdk_testing.lvs_config_path(self.pdk.name),
+            self.magic, self.netgen, self.pdk, path, reference, work / "lvs"
         )
         extracted = extraction_check.extract_parasitics(
             self.magic,

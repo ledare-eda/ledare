@@ -515,13 +515,7 @@ class FoundryLvsTest(unittest.TestCase):
         spice = directory / "circuit.spice"
         spice.write_text(subcircuits(block.package, self.pdk.descriptor))
         lvs = lvs_check.lvs_report(
-            self.magic,
-            self.netgen,
-            self.pdk,
-            layout,
-            spice,
-            directory / "lvs",
-            config=pdk_testing.lvs_config_path(PDK),
+            self.magic, self.netgen, self.pdk, layout, spice, directory / "lvs"
         )
         return matched, netlist, lvs.netlists_match and lvs.properties_match
 

@@ -891,7 +891,6 @@ def _pdk_layout_tools_agreement_impl(ctx):
 
     expected_extraction_files = sorted({f.short_path: True for f in ctx.files.expected_extraction_files}.keys())
     expected_lvs_files = sorted({f.short_path: True for f in ctx.files.expected_lvs_files}.keys())
-    expected_lvs_config = sorted({f.short_path: True for f in ctx.files.expected_lvs_config}.keys())
     expected_fill_files = sorted({f.short_path: True for f in ctx.files.expected_fill_files}.keys())
 
     # Forbidden PDK files (whole installed tree and model copies, excluding
@@ -957,7 +956,12 @@ def _pdk_layout_tools_agreement_impl(ctx):
             _check_exec_executable(errors, "lvs.tools[netgen]", lvs.tools["netgen"], ctx.executable._expected_netgen)
         lvs_files = sorted({f.short_path: True for f in lvs.files.to_list()}.keys())
         _check_eq(errors, "lvs.files", expected_lvs_files, lvs_files)
-        _check_eq(errors, "lvs.config", expected_lvs_config, sorted({f.short_path: True for f in lvs.config.to_list()}.keys()))
+        _check_eq(
+            errors,
+            "lvs.config",
+            [ctx.file.expected_lvs_config.short_path],
+            [f.short_path for f in lvs.config.to_list()],
+        )
         for path in lvs_files:
             if path in forbidden_paths:
                 errors.append("lvs.files carries forbidden %s (%s)" % (forbidden_paths[path], path))
@@ -998,7 +1002,8 @@ pdk_layout_tools_agreement_test = analysistest.make(
         "expected_extraction_config": attr.label(allow_single_file = True, mandatory = True),
         "expected_extraction_files": attr.label_list(allow_files = True, mandatory = True),
         "expected_fill_files": attr.label_list(allow_files = True, mandatory = True),
-        "expected_lvs_config": attr.label_list(allow_files = True, mandatory = True),
+        # The LVS tool's configuration, its one `config` file.
+        "expected_lvs_config": attr.label(allow_single_file = True, mandatory = True),
         "expected_lvs_files": attr.label_list(allow_files = True, mandatory = True),
         "_expected_extract": attr.label(
             cfg = "exec",

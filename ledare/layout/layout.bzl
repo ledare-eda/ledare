@@ -1516,23 +1516,21 @@ def _layout_lvs_impl(ctx):
     layout = ctx.attr.layout[LedareLayoutInfo]
     pdk_info = layout.pdk_info
     lvs_tool = _require_layout_tool(ctx, pdk_info, "lvs")
-    config_files = lvs_tool.config.to_list()
-    if len(config_files) != 1:
-        fail("%s: LVS layout tool %s must declare exactly one config file (got %d)" % (
+    if pdk_info.root == None:
+        fail("%s: PDK %s (%s) names no `root`, the PDK_ROOT marker under which its LVS tool's configuration names its files" % (
             ctx.label,
-            lvs_tool.label,
-            len(config_files),
+            pdk_info.name,
+            pdk_info.label,
         ))
-    config = config_files[0]
     magic = lvs_tool.tools["magic"]
     netgen = lvs_tool.tools["netgen"]
+
+    # `ledare_layout_tool` holds an LVS tool to one file of configuration.
+    config = lvs_tool.config.to_list()[0]
     spice = ctx.outputs.spice
     report = ctx.outputs.report
     netgen_report = ctx.outputs.netgen_report
     _reference_netlist(ctx, pdk_info.descriptor, layout.drawn_circuit, spice, lvs_tool)
-    direct_inputs = [layout.gds, spice, pdk_info.manifest, pdk_info.descriptor, config]
-    if pdk_info.root != None:
-        direct_inputs.append(pdk_info.root)
     ctx.actions.run(
         executable = lvs_tool.program,
         tools = [magic, netgen],
@@ -1540,14 +1538,18 @@ def _layout_lvs_impl(ctx):
             "report",
             "--gds=" + layout.gds.path,
             "--spice=" + spice.path,
-            "--pdk-manifest=" + pdk_info.manifest.path,
+            "--descriptor=" + pdk_info.descriptor.path,
+            "--pdk-root=" + pdk_info.root.dirname,
             "--config=" + config.path,
             "--magic=" + magic.executable.path,
             "--netgen=" + netgen.executable.path,
             "--report=" + report.path,
             "--netgen_report=" + netgen_report.path,
         ],
-        inputs = depset(direct_inputs, transitive = [lvs_tool.files]),
+        inputs = depset(
+            [layout.gds, spice, pdk_info.descriptor, pdk_info.root, config],
+            transitive = [lvs_tool.files],
+        ),
         outputs = [report, netgen_report],
         use_default_shell_env = True,
         mnemonic = lvs_tool.mnemonic,

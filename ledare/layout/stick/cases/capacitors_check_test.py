@@ -216,7 +216,6 @@ class CapacitorsCheckTest(unittest.TestCase):
             drawing,
             spice,
             directory / "lvs",
-            config=pdk_testing.lvs_config_path(pdk.name),
         )
         self.assertTrue(lvs.netlists_match and lvs.properties_match, lvs)
 

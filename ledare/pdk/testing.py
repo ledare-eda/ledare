@@ -24,7 +24,6 @@ from ledare.pdk import pdk as pdk_lib
 
 _CATALOG_RLOCATION = "ledare/pdk/test_catalog.binpb"
 _LIST_CATALOG_RLOCATION = "ledare/pdk/test_catalog_lists.binpb"
-_LVS_CONFIG_CATALOG_RLOCATION = "ledare/pdk/test_catalog_lvs_configs.binpb"
 
 
 @functools.cache
@@ -43,18 +42,6 @@ def _catalog() -> manifest_pb2.PdkCatalog:
 def _list_catalog() -> manifest_pb2.PdkCatalog:
     files = runfiles.Create()
     path = ledare_runfiles.own_path(_LIST_CATALOG_RLOCATION)
-    located = files.Rlocation(path) if files is not None else None
-    if located is None or not Path(located).exists():
-        raise FileNotFoundError(
-            f"{path} is not in the runfiles; depend on //ledare/pdk:testing"
-        )
-    return manifest_pb2.PdkCatalog.FromString(Path(located).read_bytes())
-
-
-@functools.cache
-def _lvs_config_catalog() -> manifest_pb2.PdkCatalog:
-    files = runfiles.Create()
-    path = ledare_runfiles.own_path(_LVS_CONFIG_CATALOG_RLOCATION)
     located = files.Rlocation(path) if files is not None else None
     if located is None or not Path(located).exists():
         raise FileNotFoundError(
@@ -87,25 +74,6 @@ def list_path(name: str) -> Path:
     if name not in catalog.manifests:
         known = ", ".join(sorted(catalog.manifests))
         raise FileNotFoundError(f"unknown test PDK {name!r} (known: {known})")
-    rloc = catalog.manifests[name]
-    files = runfiles.Create()
-    located = files.Rlocation(rloc) if files is not None else None
-    if located is None or not Path(located).exists():
-        raise FileNotFoundError(
-            f"{rloc} is not in the runfiles; depend on //ledare/pdk:testing"
-        )
-    return Path(located)
-
-
-@functools.cache
-def lvs_config_path(name: str) -> Path:
-    """Path to the compiled `ledare.toolbox.lvs.LvsConfig` `.binpb` of PDK `name`."""
-    catalog = _lvs_config_catalog()
-    if name not in catalog.manifests:
-        known = ", ".join(sorted(catalog.manifests))
-        raise FileNotFoundError(
-            f"unknown test PDK LVS config {name!r} (known: {known})"
-        )
     rloc = catalog.manifests[name]
     files = runfiles.Create()
     located = files.Rlocation(rloc) if files is not None else None

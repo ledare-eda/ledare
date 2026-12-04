@@ -1,17 +1,22 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Configuration of Ledare's Magic + netgen LVS tool (`netgen_lvs`),
-// compiled from a PDK's `<pdk>_lvs.txtpb` into `<pdk>_lvs.binpb` and passed
-// to `lvs_program` via `--config`.
+// The configuration of the toolbox's Magic + netgen LVS tool (`netgen_lvs`),
+// which a PDK's package gives its `netgen_lvs` tool as `<pdk>_lvs.txtpb`
+// (docs/pdks.md, "Layout tools"). Its paths are relative to the PDK's root,
+// which `lvs_program` is given as `--pdk-root`, and name the PDK's files where
+// they are, never a copy of them in the PDK's package; the program refuses an
+// absolute path, or one through `..`, which would name a file outside the PDK's
+// files that the tool lists and Bazel tracks.
 
 syntax = "proto3";
 
 package ledare.toolbox.lvs;
 
 message LvsConfig {
-  // Path to Magic's rc file, relative to `PDK_ROOT`.
+  // The rc file that Magic starts its LVS extraction with, relative to
+  // `PDK_ROOT`.
   string magicrc = 1;
-  // Path to netgen's setup Tcl file, relative to `PDK_ROOT`.
+  // netgen's setup Tcl file for the PDK, relative to `PDK_ROOT`.
   string netgen_setup = 2;
 }

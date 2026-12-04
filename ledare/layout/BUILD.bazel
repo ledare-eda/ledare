@@ -1456,7 +1456,6 @@ py_library(
         "//ledare/pdk",
         "//ledare/schematic",
         "//ledare/signoff/lvs:lvs_report_py_pb2",
-        "//ledare/toolbox/lvs:config_py_pb2",
         "//ledare/toolbox/lvs:lvs_check",
     ],
 )

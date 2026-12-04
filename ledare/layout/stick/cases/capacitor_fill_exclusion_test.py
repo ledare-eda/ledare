@@ -516,7 +516,6 @@ def _check_drc_and_lvs(name: str, pdk: pdks.Pdk, block: Block, cell: Cell) -> No
         drawing,
         spice,
         directory / "lvs",
-        config=pdk_testing.lvs_config_path(pdk.name),
     )
     assert lvs.netlists_match and lvs.properties_match, (
         f"{name} on {PDK} failed LVS:\n{lvs}"

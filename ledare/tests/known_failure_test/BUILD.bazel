@@ -925,17 +925,22 @@ layout_action_test(
     },
 )
 
+# LVS, with its PDK's descriptor, its root and its LVS tool's configuration,
+# not the PDK's manifest nor a working directory.
 layout_action_test(
     name = "unfinished_lvs_report_test",
-    absent = ["--workdir"],
+    absent = [
+        "--pdk-manifest",
+        "--workdir",
+    ],
     arguments = [
         "report",
     ],
     environment = {"PATH": "/bin:/usr/bin:/usr/local/bin"},
     executable = "ledare/toolbox/lvs/lvs_program",
     input_targets = {
-        "--config": PDK_TARGETS["gf180mcuD"].lvs_binpb,
-        "--pdk-manifest": PDK_TARGETS["gf180mcuD"].manifest,
+        "--config": PDK_TARGETS["gf180mcuD"].lvs_config,
+        "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
     },
     inputs = {
         "--gds": "ledare/tests/known_failure_test/unfinished_gf180mcuD.gds",

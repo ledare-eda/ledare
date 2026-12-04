@@ -99,8 +99,9 @@ rust_test(
 
 # LVS's program (lvs_main.rs), of a block's `:<block>_<pdk>_lvs_report`
 # action (ledare/layout/layout.bzl's `layout_lvs`), which a sweep and the
-# tests run as a process (`:lvs_check`). Its action passes the PDK's manifest,
-# tool configuration (`LvsConfig`), and physical-verification files as inputs.
+# tests run as a process (`:lvs_check`). Its action passes the PDK's
+# descriptor, root (`--pdk-root`), tool configuration (`LvsConfig`), and
+# physical-verification files as inputs.
 rust_binary(
     name = "lvs_program",
     srcs = ["lvs_main.rs"],
@@ -178,6 +179,10 @@ py_test(
     name = "lvs_check_test",
     size = "small",
     srcs = ["lvs_check_test.py"],
+    data = [PDK_TARGETS["sky130A"].lvs_config],
+    env = {
+        "SKY130A_LVS_CONFIG": "$(rlocationpath %s)" % PDK_TARGETS["sky130A"].lvs_config,
+    },
     python_version = PYTHON_VERSION,
     # Not eda.py, which only the wrapper's dependency may give, so that the
     # test holds it.
@@ -192,7 +197,7 @@ py_test(
 )
 
 # Exposes the single LvsConfig file selected by each PDK's `PdkInfo.lvs.config`
-# (and carries `PdkInfo.lvs.files` in runfiles) so `lvs_config_agreement_test`
+# (and carries `PdkInfo.lvs.files` in runfiles) so `descriptor_agreement_test`
 # checks what each PDK's LVS tool actually wires rather than a hardcoded label.
 [
     pdk_lvs_tool_config(
@@ -208,9 +213,9 @@ py_test(
 # descriptor and verifies that both referenced files are present in
 # `PdkInfo.lvs.files`.
 rust_test(
-    name = "lvs_config_agreement_test",
+    name = "descriptor_agreement_test",
     size = "small",
-    srcs = ["lvs_config_agreement_test.rs"],
+    srcs = ["descriptor_agreement_test.rs"],
     args = ["--test-threads=1"],
     data = [
         target
