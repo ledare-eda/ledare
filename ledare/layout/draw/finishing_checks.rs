@@ -311,6 +311,7 @@ impl Finishing<'_, '_> {
         match step {
             "excluded_areas" => self.excluded_areas(),
             "crowded" => self.crowded(),
+            "fill_exclusion_limit" => self.fill_exclusion_limit(),
             "unexcluded" => self.unexcluded(),
             "blocks_fill" => self.blocks_fill(),
             "plates" => {
@@ -711,6 +712,68 @@ impl Finishing<'_, '_> {
             .collect();
         Ok(fill_exclusion::crowded(
             &shapes, &areas, &layer, space, corner,
+        ))
+    }
+
+    /// What passes the PDK's area limit on one merged piece of its fill
+    /// exclusion layer (`LayoutRules.fill_exclusion_limit`,
+    /// `fill_exclusion::oversized`), on the cell's own shapes (the units'
+    /// own and the statements' boxes) and its placed blocks' and subcells'
+    /// at any depth, where they stand, as `Cell.flat` gives them. A cell
+    /// drawn elsewhere has no shapes to read, so its exclusion isn't
+    /// counted here (DRC still finds it). Scans untransformed first and
+    /// skips the walk where nothing draws on `fill_exclusion`.
+    fn fill_exclusion_limit(&self) -> Result<Vec<String>, Stop> {
+        let rules = self.rules();
+        let layer = rules.fill_exclusion.clone();
+        let Some(limit) = rules.fill_exclusion_limit.as_option().cloned() else {
+            return Ok(Vec::new());
+        };
+        if layer.is_empty() || !self.draws(&layer) {
+            return Ok(Vec::new());
+        }
+        let mut found: Vec<(String, Rect)> = Vec::new();
+        for s in &self.drawing.cell.shapes {
+            if s.layer == layer {
+                found.push((String::new(), cell_tree::rect(s.rect.as_option())));
+            }
+        }
+        for p in &self.placed {
+            for item in p.tree.flat(0) {
+                let item = item.map_err(|_| self.overflow())?;
+                let message = item.message(p.tree);
+                if message.layer != layer {
+                    continue;
+                }
+                let rect = p
+                    .transform
+                    .checked_rect(&item.rect)
+                    .ok_or_else(|| self.overflow())?;
+                found.push((cells::within(&p.name, &item.path), rect));
+            }
+        }
+        let areas = self.area_words();
+        let areas: Vec<fill_exclusion::Area<'_>> = areas
+            .iter()
+            .map(|(statement, rect)| fill_exclusion::Area {
+                statement,
+                rect: *rect,
+            })
+            .collect();
+        let shapes: Vec<fill_exclusion::Flat<'_>> = found
+            .iter()
+            .map(|(path, rect)| fill_exclusion::Flat {
+                path,
+                layer: &layer,
+                rect: *rect,
+            })
+            .collect();
+        Ok(fill_exclusion::oversized(
+            &shapes,
+            &areas,
+            &layer,
+            &limit.rule,
+            limit.area_nm2,
         ))
     }
 

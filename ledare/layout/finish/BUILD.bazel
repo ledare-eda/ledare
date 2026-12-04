@@ -214,10 +214,12 @@ rust_test(
 # The checks that the foundry's fill is kept out of a
 # cell's MIM capacitors and the areas that its block states, and out of
 # nothing else (`unexcluded`), that a cell keeps off the fill of the blocks
-# that it places (`over_reserved`, `reaching_fill`), and
-# that the fill exclusions keep their space (`bridges`, `crowded`), which
+# that it places (`over_reserved`, `reaching_fill`), that the fill
+# exclusions keep their space (`bridges`, `crowded`), and that no merged
+# fill exclusion exceeds the PDK's area limit (`oversized`), which
 # `Layout.finish` runs on every cell (decisions/layout_library.md, "A block
-# states where the foundry's fill is kept out, ...").
+# states where the foundry's fill is kept out, ..." and "MIM capacitors
+# keep the foundry's fill out from under them.").
 rust_library(
     name = "fill_exclusion_rust",
     srcs = [
@@ -230,6 +232,7 @@ rust_library(
     # panics rather than wraps.
     rustc_flags = ["-Coverflow-checks=on"],
     deps = [
+        ":shared_plates_rust",
         "//ledare:python_format_rust",
         "//ledare/layout/model:cornered_rust",
         "//ledare/layout/model:geometry_rust",

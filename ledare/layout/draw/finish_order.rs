@@ -18,6 +18,8 @@ use std::fmt;
 /// the check is reached, as `finish` read it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fact {
+    /// A rule caps the area of one merged piece of the fill exclusion layer.
+    FillExclusionLimit,
     /// The block states junctions forward-biased that the cell owns.
     ForwardBiased,
     /// The PDK gives a marker over forward-biased diffusion.
@@ -59,6 +61,7 @@ impl Fact {
     /// `has_` before it.
     pub fn name(self) -> &'static str {
         match self {
+            Fact::FillExclusionLimit => "fill_exclusion_limit",
             Fact::ForwardBiased => "forward_biased",
             Fact::LatchupMark => "latchup_mark",
             Fact::SecondRing => "second_ring",
@@ -110,6 +113,10 @@ pub const CHECKS: &[(Step, When)] = &[
     // The fill exclusions over the stated areas, and their problems.
     (Step("excluded_areas"), When::Always),
     (Step("crowded"), When::Always),
+    (
+        Step("fill_exclusion_limit"),
+        When::All(&[Fact::FillExclusionLimit]),
+    ),
     // The junctions that the block states forward-biased.
     (
         Step("unringed_junctions"),

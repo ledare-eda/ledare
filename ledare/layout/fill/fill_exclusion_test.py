@@ -23,7 +23,7 @@ import functools
 import subprocess
 import tempfile
 import unittest
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from google.protobuf import text_format
@@ -46,6 +46,7 @@ from ledare.layout.stick.cases import capacitors
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import NoParameters
+from ledare.pdk import pdk_pb2
 from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.runfiles import own_path
@@ -82,10 +83,12 @@ _CAPACITOR_OVER_ROWS = """layout(
 
 @dataclass(frozen=True)
 class _Finished:
-    """A finished cell and its deterministic Library bytes for `--child-cells`."""
+    """A finished cell, its deterministic Library bytes for `--child-cells`,
+    and its GDS bytes when finished through `finish_placed`."""
 
     cell: Cell
     library_bytes: bytes
+    gds_bytes: bytes = b""
 
 
 @dataclass
@@ -172,6 +175,7 @@ def _finish(case: _PlacedCase) -> _Finished:
         circuit_path = work / "circuit.binpb"
         descriptor_path = work / "descriptor.binpb"
         cells_path = work / "cells.binpb"
+        gds_path = work / "cell.gds"
         placed_path.write_bytes(case.placed.SerializeToString())
         circuit_path.write_bytes(
             case.block.package.SerializeToString(deterministic=True)
@@ -185,6 +189,7 @@ def _finish(case: _PlacedCase) -> _Finished:
             f"--circuit-in={circuit_path}",
             f"--pdk-descriptor={descriptor_path}",
             f"--cells={cells_path}",
+            f"--gds={gds_path}",
         ]
         if case.declarations is not None:
             decl_path = work / "declarations.binpb"
@@ -205,7 +210,11 @@ def _finish(case: _PlacedCase) -> _Finished:
                 raise RuntimeError(f"finish_placed exited {ran.returncode}: {output}")
             raise LayoutError(output)
         raw = cells_path.read_bytes()
-        return _Finished(from_library(cell_pb2.Library.FromString(raw)), raw)
+        return _Finished(
+            from_library(cell_pb2.Library.FromString(raw)),
+            raw,
+            gds_path.read_bytes(),
+        )
 
 
 def _parts(pdk: Pdk, *, transistor: bool = False) -> Block:
@@ -967,6 +976,367 @@ class StatementTest(unittest.TestCase):
         case.exclude_fill("R1", why=WHY)
         with self.assertRaisesRegex(LayoutError, "R1 is drawn with R2"):
             case.finish()
+
+
+def _with_limit(
+    pdk: Pdk,
+    area_nm2: int | None,
+    *,
+    rule: str = "DE.3",
+    space_nm: int | None = None,
+) -> Pdk:
+    """Copy of `pdk` with `fill_exclusion_limit` set to (`rule`, `area_nm2`)
+    (or cleared when `area_nm2` is None) and optionally its fill exclusion
+    layer's `min_space_nm` overridden for small-fixture geometry tests."""
+    descriptor = pdk_pb2.Pdk()
+    descriptor.CopyFrom(pdk.descriptor)
+    if area_nm2 is None:
+        descriptor.layout.ClearField("fill_exclusion_limit")
+    else:
+        descriptor.layout.fill_exclusion_limit.rule = rule
+        descriptor.layout.fill_exclusion_limit.area_nm2 = area_nm2
+    if space_nm is not None:
+        for layer in descriptor.layout.layers:
+            if layer.name == descriptor.layout.fill_exclusion:
+                layer.min_space_nm = space_nm
+    return replace(pdk, descriptor=descriptor)
+
+
+@schematic_script(parameters=units_pb2.Length)
+def rect_capacitor(p: units_pb2.Length, pdk: Pdk) -> str:
+    """A MIM capacitor 6 um wide and `p` long."""
+    del pdk
+    length = units.length_nm(p)
+    return f"""
+        ports([inout("top"), inout("bottom")])
+        capacitor("C", "mim", a = "top", b = "bottom", w = 6000, l = {length})
+    """
+
+
+wrapped_capacitor = schematic_script(
+    "wrapped_capacitor",
+    """
+    ports([inout("top"), inout("bottom")])
+    instance("inner", child("cap"), top = "top", bottom = "bottom")
+    """,
+    parameters=units_pb2.Length,
+    children={"cap": capacitor},
+    module=__name__,
+)
+
+# `capacitor` as X1 beside `wrapped_capacitor` as X2 (which places `cap` as `inner`).
+nested_placed = schematic_script(
+    "nested_placed",
+    """
+    ports([inout("top"), inout("bottom"), inout("top2"), inout("bottom2")])
+    instance("X1", child("cap"), top = "top", bottom = "bottom")
+    instance("X2", child("wrap"), top = "top2", bottom = "bottom2")
+    """,
+    parameters=units_pb2.Length,
+    children={"cap": capacitor, "wrap": wrapped_capacitor},
+    module=__name__,
+)
+
+
+def _ndmy_child(name: str, rects: list[Rect]) -> tuple[Block, _Finished]:
+    """A minimal finished block whose cell holds a pin on m1 inside its
+    first rectangle and the given NDMY rectangles."""
+    block = Netlist().build(name, [inout("p", no_connect=True)])
+    first = rects[0]
+    pin_rect = Rect(first.x0, first.y0, first.x0 + 1000, first.y0 + 1000)
+    cell = Cell(block.name)
+    cell.add("m1", pin_rect, "p")
+    cell.pin("p", "m1", pin_rect)
+    for rect in rects:
+        cell.add(NDMY, rect, "")
+    cell.freeze()
+    return block, _Finished(
+        cell, cell.library(GF.name).SerializeToString(deterministic=True)
+    )
+
+
+def _place_ndmy_children(
+    pdk: Pdk, children: list[tuple[str, list[Rect]]]
+) -> _PlacedCase:
+    """A parent block placing synthetic NDMY child blocks at the origin."""
+    netlist = Netlist()
+    ports = []
+    built: list[tuple[str, _Finished]] = []
+    for k, (inst, rects) in enumerate(children):
+        child_block, finished = _ndmy_child(f"ndmy_box_{k}", rects)
+        port_name = f"p{k}"
+        ports.append(inout(port_name))
+        netlist.add(inst, child_block, p=port_name)
+        built.append((inst, finished))
+    parent = netlist.build("ndmy_parent", ports)
+    pb = draw_placed_pb2.Placed()
+    for k, (inst, finished) in enumerate(built):
+        _place_child(pb, inst, finished, Transform(0, 0), f"_{k}")
+        # Rename exported pin/shape to the parent port name.
+        for shape in pb.cell.shapes:
+            if shape.net == f"p_{k}":
+                shape.net = f"p{k}"
+        for pin in pb.cell.pins:
+            if pin.net == f"p_{k}":
+                pin.net = f"p{k}"
+    return _PlacedCase(parent, pdk, pb, children=tuple(f for _, f in built))
+
+
+class LimitTest(unittest.TestCase):
+    """The PDK's largest merged fill exclusion (`LayoutRules.fill_exclusion_limit`,
+    GF180MCU's DE.3) held by `finish` (`fill_exclusion::oversized`)."""
+
+    def test_pdk_descriptors_state_the_limit(self) -> None:
+        self.assertTrue(GF.descriptor.layout.HasField("fill_exclusion_limit"))
+        limit = GF.descriptor.layout.fill_exclusion_limit
+        self.assertEqual(limit.rule, "DE.3")
+        self.assertEqual(limit.area_nm2, 15_000_000_000)
+
+        sky = pdk_testing.load("sky130A")
+        self.assertFalse(sky.descriptor.layout.HasField("fill_exclusion_limit"))
+
+    def test_exact_limit_passes_and_one_grid_step_more_is_refused(self) -> None:
+        """A piece of exactly the limit passes and one 5 nm grid step more
+        is refused, both for an unstated MIM bottom plate and for a stated
+        exclusion."""
+        exact_block = rect_capacitor(units.nm(6000), GF)
+        exact_case, areas = _place_script(
+            exact_block, GF, 'capacitors("c", "C", contacts = "right")'
+        )
+        (plate_ndmy,) = [
+            Rect.of(s.rect) for s in exact_case.placed.cell.shapes if s.layer == NDMY
+        ]
+        plate_area = (plate_ndmy.x1 - plate_ndmy.x0) * (plate_ndmy.y1 - plate_ndmy.y0)
+
+        # Unstated capacitor: exactly at the limit passes.
+        ok = exact_case.clone()
+        ok.pdk = _with_limit(GF, plate_area)
+        ok.finish()
+
+        # One 5 nm grid step longer: refused, naming the rule and the cell's own.
+        over_block = rect_capacitor(units.nm(6005), GF)
+        over_case, _ = _place_script(
+            over_block, GF, 'capacitors("c", "C", contacts = "right")'
+        )
+        over_case.pdk = _with_limit(GF, plate_area)
+        with self.assertRaises(LayoutError) as refused:
+            over_case.finish()
+        said = str(refused.exception)
+        self.assertIn("DE.3", said)
+        self.assertIn("the cell's own", said)
+
+        # Stated capacitor: exactly at the stated box's area passes; 5 nm taller refuses
+        # naming the statement.
+        box = areas["c"]
+        box_area = (box.x1 - box.x0) * (box.y1 - box.y0)
+        stated_ok = exact_case.clone()
+        stated_ok.pdk = _with_limit(GF, box_area)
+        stated_ok.exclude_fill("C", why=WHY)
+        stated_ok.finish()
+
+        stated_over = over_case.clone()
+        stated_over.pdk = _with_limit(GF, box_area)
+        stated_over.exclude_fill("C", why=WHY)
+        with self.assertRaises(LayoutError) as refused:
+            stated_over.finish()
+        said = str(refused.exception)
+        self.assertIn("DE.3", said)
+        self.assertIn('exclude_fill("C"', said)
+        self.assertNotIn("the cell's own", said)
+
+        # Without a limit on the descriptor, the same exclusion passes.
+        no_limit = stated_over.clone()
+        no_limit.pdk = _with_limit(GF, None)
+        no_limit.finish()
+
+    def test_edge_sharing_overlap_corner_and_hole(self) -> None:
+        """Two shapes sharing an edge are one piece; two overlapping count
+        their union once; two meeting at a corner alone are one piece (as
+        GF180MCU's pinned DE.3 deck holds them); and a piece with a hole
+        counts no hole."""
+        # 1. Edge-sharing: two 10 x 10 um shapes touching along x = 10 um -> 200 um^2.
+        edge_rects = [
+            ("X1", [Rect(0, 0, 10_000, 10_000)]),
+            ("X2", [Rect(10_000, 0, 20_000, 10_000)]),
+        ]
+        _place_ndmy_children(_with_limit(GF, 200_000_000), edge_rects).finish()
+        with self.assertRaises(LayoutError) as refused:
+            _place_ndmy_children(_with_limit(GF, 150_000_000), edge_rects).finish()
+        said = str(refused.exception)
+        self.assertIn("200 um^2", said)
+        self.assertIn("DE.3", said)
+        self.assertIn("X1 and X2", said)
+
+        # 2. Overlapping: two 10 x 10 um shapes overlapping by 5 um -> union 150 um^2
+        # (not 200 um^2); 5 nm wider -> 150.05 um^2 refused.
+        overlap_ok = [
+            ("X1", [Rect(0, 0, 10_000, 10_000), Rect(5_000, 0, 15_000, 10_000)])
+        ]
+        _place_ndmy_children(_with_limit(GF, 150_000_000), overlap_ok).finish()
+        overlap_over = [
+            ("X1", [Rect(0, 0, 10_000, 10_000), Rect(5_005, 0, 15_005, 10_000)])
+        ]
+        with self.assertRaises(LayoutError) as refused:
+            _place_ndmy_children(_with_limit(GF, 150_000_000), overlap_over).finish()
+        said = str(refused.exception)
+        self.assertIn("150.05 um^2", said)
+        self.assertIn("X1", said)
+
+        # 3. Corner-touching: two 10 x 10 um shapes meeting only at (10, 10) um ->
+        # one 200 um^2 piece (matching GF180MCU's pinned DE.3); 5 nm apart -> two
+        # 100 um^2 pieces, passing at 150 um^2. Space is 0 to isolate DE.3 from DE.4.
+        corner = [
+            ("X1", [Rect(0, 0, 10_000, 10_000)]),
+            ("X2", [Rect(10_000, 10_000, 20_000, 20_000)]),
+        ]
+        _place_ndmy_children(_with_limit(GF, 200_000_000, space_nm=0), corner).finish()
+        with self.assertRaises(LayoutError) as refused:
+            _place_ndmy_children(
+                _with_limit(GF, 150_000_000, space_nm=0), corner
+            ).finish()
+        said = str(refused.exception)
+        self.assertIn("200 um^2", said)
+        self.assertIn("X1 and X2", said)
+        corner_apart = [
+            ("X1", [Rect(0, 0, 10_000, 10_000)]),
+            ("X2", [Rect(10_005, 10_000, 20_005, 20_000)]),
+        ]
+        _place_ndmy_children(
+            _with_limit(GF, 150_000_000, space_nm=0), corner_apart
+        ).finish()
+
+        # 4. Piece with a hole: 10 x 10 um outer (100 um^2) with a 4 x 4 um hole
+        # (16 um^2) -> net area 84 um^2; passes at 84 um^2 even though its bounding
+        # box is 100 um^2, and refuses one 5 nm step wider (84.05 um^2).
+        hole = [
+            (
+                "X1",
+                [
+                    Rect(0, 0, 10_000, 3_000),
+                    Rect(0, 7_000, 10_000, 10_000),
+                    Rect(0, 3_000, 3_000, 7_000),
+                    Rect(7_000, 3_000, 10_000, 7_000),
+                ],
+            )
+        ]
+        _place_ndmy_children(_with_limit(GF, 84_000_000, space_nm=2000), hole).finish()
+        hole_over = [
+            (
+                "X1",
+                [
+                    Rect(0, 0, 10_005, 3_000),
+                    Rect(0, 7_000, 10_005, 10_000),
+                    Rect(0, 3_000, 3_000, 7_000),
+                    Rect(7_000, 3_000, 10_005, 7_000),
+                ],
+            )
+        ]
+        with self.assertRaises(LayoutError) as refused:
+            _place_ndmy_children(
+                _with_limit(GF, 84_000_000, space_nm=2000), hole_over
+            ).finish()
+        said = str(refused.exception)
+        self.assertIn("84.05 um^2", said)
+        self.assertIn("DE.3", said)
+        self.assertIn("X1", said)
+
+    def test_a_statements_box_bridging_nested_placed_cells_names_statement_and_paths(
+        self,
+    ) -> None:
+        """A statement's box bridging two placed cells, one nested inside
+        another, is one piece with them, and the refusal names the statement
+        and both cells' paths."""
+        leaf = capacitor_cell()
+        # Wrapper placing `leaf` as `inner`.
+        wrap_block = wrapped_capacitor(units.um(6), GF)
+        wrap_pb = draw_placed_pb2.Placed()
+        _place_child(wrap_pb, "inner", leaf, Transform(0, 0), "")
+        wrapper = _PlacedCase(wrap_block, GF, wrap_pb, children=(leaf,)).finish()
+
+        # Top placing `leaf` as X1 and `wrapper` as X2 (holding `X2/inner`),
+        # 1 um apart, bridged by `exclude_fill("X1", "X2", why=WHY)`.
+        top_block = nested_placed(units.um(6), GF)
+        pb = draw_placed_pb2.Placed()
+        b1 = _place_child(pb, "X1", leaf, Transform(7000, 3000), "")
+        b2_origin = wrapper.cell.bbox
+        _place_child(
+            pb,
+            "X2",
+            wrapper,
+            Transform(b1.x1 + 1000 - b2_origin.x0, b1.y0 - b2_origin.y0),
+            "2",
+        )
+        base = _PlacedCase(top_block, GF, pb, children=(leaf, wrapper))
+        base.exclude_fill("X1", "X2", why=WHY)
+
+        # Measure the exact bridged box area under GF's normal limit.
+        finished = base.clone().finish().cell
+        (bridge,) = _rects(finished, NDMY)
+        bridge_area = (bridge.x1 - bridge.x0) * (bridge.y1 - bridge.y0)
+
+        # Exactly the bridged area passes.
+        ok = base.clone()
+        ok.pdk = _with_limit(GF, bridge_area)
+        ok.finish()
+
+        # Without the bridge (placed 25 um apart so no bridge box is drawn),
+        # each cell alone is well under `bridge_area - 1` and passes.
+        far_pb = draw_placed_pb2.Placed()
+        far_b1 = _place_child(far_pb, "X1", leaf, Transform(7000, 3000), "")
+        _place_child(
+            far_pb,
+            "X2",
+            wrapper,
+            Transform(far_b1.x1 + 25_000 - b2_origin.x0, far_b1.y0 - b2_origin.y0),
+            "2",
+        )
+        far = _PlacedCase(
+            top_block,
+            _with_limit(GF, bridge_area - 1),
+            far_pb,
+            children=(leaf, wrapper),
+        )
+        far.exclude_fill("X1", "X2", why=WHY)
+        far.finish()
+
+        # One nm^2 under the bridged area is refused, naming the statement, X1 and X2/inner.
+        over = base.clone()
+        over.pdk = _with_limit(GF, bridge_area - 1)
+        with self.assertRaises(LayoutError) as refused:
+            over.finish()
+        said = str(refused.exception)
+        self.assertIn("DE.3", said)
+        self.assertIn(
+            f'holds shapes of exclude_fill("X1", "X2", why={WHY!r}), X1 and X2/inner',
+            said,
+        )
+
+    def test_an_external_cell_has_no_shapes_to_count(self) -> None:
+        """A cell drawn elsewhere (external GDS) has no shapes for `finish`
+        to read, so its exclusion isn't counted against the limit."""
+        real = capacitor_cell(margin=None)
+        drawn = real.cell
+        (plate_ndmy,) = [s.rect for s in drawn.shapes if s.layer == NDMY]
+        plate_area = (plate_ndmy.x1 - plate_ndmy.x0) * (plate_ndmy.y1 - plate_ndmy.y0)
+
+        external_cell = Cell.from_gds(drawn.name, real.gds_bytes, drawn.pins)
+        external = _Finished(
+            external_cell,
+            external_cell.library(GF.name).SerializeToString(deterministic=True),
+        )
+        block = wrapped_capacitor(units.um(6), GF)
+        tight = _with_limit(GF, plate_area - 1)
+
+        # Placing the real cell is refused at plate_area - 1.
+        real_pb = draw_placed_pb2.Placed()
+        _place_child(real_pb, "inner", real, Transform(0, 0), "")
+        with self.assertRaisesRegex(LayoutError, r"DE\.3.*inner"):
+            _PlacedCase(block, tight, real_pb, children=(real,)).finish()
+
+        # Placing the same cell as an external GDS has no shapes to count, so passes.
+        ext_pb = draw_placed_pb2.Placed()
+        _place_child(ext_pb, "inner", external, Transform(0, 0), "")
+        _PlacedCase(block, tight, ext_pb, children=(external,)).finish()
 
 
 if __name__ == "__main__":
