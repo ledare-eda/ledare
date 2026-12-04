@@ -968,6 +968,14 @@ def validate_pdk_checks_and_pools(ctx, checks, pools, estimates):
                     pool.kind,
                     pool.opt_out_key,
                 ))
+            if check.opt_out_follows:
+                fail("%s: check %r uses pool %r's opt_out_key %r and may not set `opt_out_follows` (%r)" % (
+                    ctx.label,
+                    check.key,
+                    pool.kind,
+                    pool.opt_out_key,
+                    check.opt_out_follows,
+                ))
 
     valid_opt_out_targets = {key: True for key in pools_by_opt_out}
     for check in checks:

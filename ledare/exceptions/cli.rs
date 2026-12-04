@@ -1025,17 +1025,10 @@ pub fn run_os<W: Write>(argv: &[OsString], stderr: &mut W) -> i32 {
         }
     }
 
+    let cwd = std::env::current_dir().unwrap_or_default();
     let mut seen_outputs: BTreeMap<PathBuf, String> = BTreeMap::new();
     let mut check_unique_output = |path: &Path, owner: String| -> Result<(), String> {
-        let mut normalized = PathBuf::new();
-        for component in path.components() {
-            if !matches!(component, std::path::Component::CurDir) {
-                normalized.push(component.as_os_str());
-            }
-        }
-        if normalized.as_os_str().is_empty() {
-            normalized = path.to_path_buf();
-        }
+        let normalized = normalize_output_path(&cwd, path);
         if let Some(first) = seen_outputs.insert(normalized, owner.clone()) {
             return Err(format!(
                 "output path {} is requested more than once (by {first} and {owner})",
@@ -1132,4 +1125,40 @@ pub fn run_os<W: Write>(argv: &[OsString], stderr: &mut W) -> i32 {
     }
 
     0
+}
+
+/// Normalizes an output path lexically against `cwd`: resolves relative paths
+/// against `cwd`, drops `.` components, and collapses `..` components.
+fn normalize_output_path(cwd: &Path, path: &Path) -> PathBuf {
+    use std::path::Component;
+
+    let joined = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        cwd.join(path)
+    };
+    let mut normalized = PathBuf::new();
+    for component in joined.components() {
+        match component {
+            Component::Prefix(prefix) => normalized.push(prefix.as_os_str()),
+            Component::RootDir => normalized.push(component.as_os_str()),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if matches!(
+                    normalized.components().next_back(),
+                    Some(Component::Normal(_))
+                ) {
+                    normalized.pop();
+                } else if !normalized.has_root() {
+                    normalized.push(component.as_os_str());
+                }
+            }
+            Component::Normal(part) => normalized.push(part),
+        }
+    }
+    if normalized.as_os_str().is_empty() {
+        joined
+    } else {
+        normalized
+    }
 }

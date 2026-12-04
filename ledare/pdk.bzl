@@ -201,10 +201,20 @@ def _check_unique_sorted(ctx, attr_name, values, allowed = None):
         seen[value] = True
     return sorted(seen.keys())
 
+_PDK_NAME_FIRST_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+_PDK_NAME_CHARS = _PDK_NAME_FIRST_CHARS + "0123456789_"
+
+def _validate_pdk_name(label, pdk_name):
+    if (
+        not pdk_name or
+        pdk_name[0] not in _PDK_NAME_FIRST_CHARS or
+        any([ch not in _PDK_NAME_CHARS for ch in pdk_name.elems()])
+    ):
+        fail("%s: pdk_name %r must match [A-Za-z][A-Za-z0-9_]*" % (label, pdk_name))
+
 def _ledare_pdk_impl(ctx):
     pdk_name = ctx.attr.pdk_name or ctx.label.name
-    if not pdk_name or pdk_name != pdk_name.strip():
-        fail("%s: pdk_name must be non-empty and trimmed, got %r" % (ctx.label, pdk_name))
+    _validate_pdk_name(ctx.label, pdk_name)
 
     descriptor = _compile_or_keep(
         ctx,

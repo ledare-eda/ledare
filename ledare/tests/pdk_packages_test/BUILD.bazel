@@ -1287,6 +1287,71 @@ fails_to_build_test(
     target_under_test = ":pool_opt_out_unimplemented_pdk",
 )
 
+# A check whose key is a pool's `opt_out_key` may not set `opt_out_follows`.
+ledare_check(
+    name = "other_opt_out_check",
+    opt_out = True,
+    tags = ["manual"],
+    title = "Other opt-out check",
+    tool = ":fixture_signoff_tool",
+)
+
+ledare_check(
+    name = "em_key_with_opt_out_follows",
+    key = "electromigration",
+    opt_out = True,
+    opt_out_follows = "other_opt_out_check",
+    tags = ["manual"],
+    title = "Electromigration following another check",
+    tool = ":fixture_em_tool",
+)
+
+ledare_pdk(
+    name = "pool_opt_out_follows_refused_pdk",
+    checks = [
+        ":other_opt_out_check",
+        ":em_key_with_opt_out_follows",
+    ],
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    estimates = ["estimated_electromigration_at_125c"],
+    pdk_name = "gf180mcuD",
+    pools = [":fixture_em_pool"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "pool_opt_out_follows_refused_test",
+    message = "may not set `opt_out_follows`",
+    target_under_test = ":pool_opt_out_follows_refused_pdk",
+)
+
+# Invalid PDK names (path segments, hyphens, leading digits) are refused at
+# analysis time on `ledare_pdk`.
+_BAD_PDK_NAMES = [
+    ("dot", "."),
+    ("dotdot", ".."),
+    ("slash", "a/b"),
+    ("leading_digit", "1pdk"),
+    ("hyphen", "bad-pdk"),
+]
+
+[
+    (
+        ledare_pdk(
+            name = "bad_pdk_name_pdk_" + slug,
+            descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+            pdk_name = bad_name,
+            tags = ["manual"],
+        ),
+        fails_to_build_test(
+            name = "bad_pdk_name_refused_" + slug + "_test",
+            message = "must match [A-Za-z][A-Za-z0-9_]*",
+            target_under_test = ":bad_pdk_name_pdk_" + slug,
+        ),
+    )
+    for slug, bad_name in _BAD_PDK_NAMES
+]
+
 # A tool that reads a pool the list does not name is refused.
 ledare_pdk(
     name = "unlisted_em_pool_pdk",

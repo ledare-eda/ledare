@@ -199,14 +199,23 @@ fn entry_text(
 }
 
 /// That `check`, which follows the electromigration check's opt-out, refuses
-/// an `unchecked` entry of its own, with or without a layout.
+/// an `unchecked` entry of its own, with or without a layout, on the PDKs that
+/// implement it.
 fn assert_follows(check: &str) {
+    let meta = listing_metadata();
+    let pdks: Vec<&str> = KNOWN_PDKS
+        .iter()
+        .copied()
+        .filter(|pdk| meta.pdk_checks[*pdk].implemented(check).is_some())
+        .collect();
+    assert!(!pdks.is_empty(), "{check} is implemented on no known PDK");
     let text = format!("target: \"t\"\nunchecked {{ check: \"{check}\" why: \"w\" }}\n");
     for layout in [true, false] {
         assert_one(
             &problems_with(
                 &text,
                 TestOpts {
+                    processes: &pdks,
                     layout,
                     ..Default::default()
                 },
@@ -5847,6 +5856,51 @@ fn cli_refuses_colliding_output_paths() {
         "stderr={printed}"
     );
     assert!(!tf_path.exists());
+
+    // Relative path vs same file's absolute path (resolved against cwd).
+    let cwd = std::env::current_dir().expect("current_dir");
+    let rel_name = "shared_collision_test.binpb";
+    let abs_same = cwd.join(rel_name);
+    let args = vec![
+        format!("--file={}", src.display()),
+        "--target=t".to_string(),
+        "--reader=t|custom_pdk|1|1".to_string(),
+        "--known-pdk=custom_pdk".to_string(),
+        format!("--list=t|custom_pdk|{}", list_path.display()),
+        format!("--out-check=custom_pdk|drops|{rel_name}"),
+        format!("--out-guidelines=custom_pdk|{}", abs_same.display()),
+    ];
+    let mut stderr = Vec::new();
+    assert_eq!(cli::run(&args, &mut stderr), 2);
+    let printed = String::from_utf8_lossy(&stderr);
+    assert!(
+        printed.contains("is requested more than once")
+            && printed.contains("--out-check=custom_pdk|drops")
+            && printed.contains("--out-guidelines=custom_pdk"),
+        "stderr={printed}"
+    );
+    assert!(!abs_same.exists());
+
+    // `..` parent-segment alias: `shared.binpb` vs `nested/../shared.binpb`.
+    let args = vec![
+        format!("--file={}", src.display()),
+        "--target=t".to_string(),
+        "--reader=t|custom_pdk|1|1".to_string(),
+        "--known-pdk=custom_pdk".to_string(),
+        format!("--list=t|custom_pdk|{}", list_path.display()),
+        format!("--out-check=custom_pdk|drops|{rel_name}"),
+        format!("--out-guidelines=custom_pdk|nested/../{rel_name}"),
+    ];
+    let mut stderr = Vec::new();
+    assert_eq!(cli::run(&args, &mut stderr), 2);
+    let printed = String::from_utf8_lossy(&stderr);
+    assert!(
+        printed.contains("is requested more than once")
+            && printed.contains("--out-check=custom_pdk|drops")
+            && printed.contains("--out-guidelines=custom_pdk"),
+        "stderr={printed}"
+    );
+    assert!(!abs_same.exists());
 }
 
 #[test]
@@ -6101,8 +6155,8 @@ fn unchecked_on_one_pdk_does_not_mask_unimplemented_or_spec_held_on_another() {
         text,
         TestOpts {
             processes: &["pdk_a", "pdk_b", "pdk_c"],
-            pdk_checks: Some(pdk_checks),
-            known_pdks: Some(known),
+            pdk_checks: Some(pdk_checks.clone()),
+            known_pdks: Some(known.clone()),
             ..Default::default()
         },
     );
@@ -6114,5 +6168,165 @@ fn unchecked_on_one_pdk_does_not_mask_unimplemented_or_spec_held_on_another() {
     assert!(
         both[1].contains("unchecked: analog_check is held by the block's spec on pdk_c"),
         "{both:?}"
+    );
+
+    // Adding a fourth PDK where `analog_check` follows another opt-out must
+    // report the follower diagnostic AND still report pdk_b and pdk_c.
+    let list_d = PdkList {
+        name: "pdk_d".to_string(),
+        checks: vec![
+            CheckEntry {
+                key: "other_opt".to_string(),
+                title: "Other opt-out".to_string(),
+                basis: buffa::EnumValue::Known(CheckBasis::CHECK_BASIS_RULE),
+                reads_layout: true,
+                opt_out: true,
+                kind: Some(CheckKind::Tool(Box::new(CheckTool {
+                    label: "//test:other".to_string(),
+                    shape: buffa::EnumValue::Known(CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            CheckEntry {
+                key: "analog_check".to_string(),
+                title: "Analog check".to_string(),
+                basis: buffa::EnumValue::Known(CheckBasis::CHECK_BASIS_RULE),
+                reads_layout: true,
+                opt_out: true,
+                opt_out_follows: "other_opt".to_string(),
+                kind: Some(CheckKind::Tool(Box::new(CheckTool {
+                    label: "//test:analog".to_string(),
+                    shape: buffa::EnumValue::Known(CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let mut all_pdk_checks = pdk_checks;
+    all_pdk_checks.insert(
+        "pdk_d".to_string(),
+        PdkChecks::from_pdk_list(&list_d).unwrap(),
+    );
+    let mut all_known = known;
+    all_known.insert("pdk_d".to_string());
+    let all_three = problems_with(
+        text,
+        TestOpts {
+            processes: &["pdk_a", "pdk_b", "pdk_c", "pdk_d"],
+            pdk_checks: Some(all_pdk_checks),
+            known_pdks: Some(all_known),
+            ..Default::default()
+        },
+    );
+    assert_eq!(all_three.len(), 3, "{all_three:?}");
+    assert!(
+        all_three
+            .iter()
+            .any(|p| p.contains("unchecked: analog_check follows other_opt's opt-out")),
+        "{all_three:?}"
+    );
+    assert!(
+        all_three
+            .iter()
+            .any(|p| p.contains("unchecked: analog_check is unimplemented on pdk_b")),
+        "{all_three:?}"
+    );
+    assert!(
+        all_three
+            .iter()
+            .any(|p| p.contains("unchecked: analog_check is held by the block's spec on pdk_c")),
+        "{all_three:?}"
+    );
+}
+
+#[test]
+fn pool_opt_out_follows_and_self_follow_are_refused() {
+    let em_pool = PoolEntry {
+        kind: buffa::EnumValue::Known(PoolKind::POOL_KIND_ELECTROMIGRATION),
+        opt_out_key: "electromigration".to_string(),
+        ..Default::default()
+    };
+    let other_check = CheckEntry {
+        key: "other_opt".to_string(),
+        title: "Other opt-out".to_string(),
+        basis: buffa::EnumValue::Known(CheckBasis::CHECK_BASIS_RULE),
+        reads_layout: true,
+        opt_out: true,
+        kind: Some(CheckKind::Tool(Box::new(CheckTool {
+            label: "//test:other".to_string(),
+            shape: buffa::EnumValue::Known(CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+
+    // A check sharing a pool's `opt_out_key` may not set `opt_out_follows`
+    // (whether pointing to another check or to itself).
+    for (followed, expected_err) in [
+        (
+            "other_opt",
+            "check electromigration is a pool's opt_out_key and may not set opt_out_follows (other_opt)",
+        ),
+        (
+            "electromigration",
+            "check electromigration is a pool's opt_out_key and may not set opt_out_follows (electromigration)",
+        ),
+    ] {
+        let em_check = CheckEntry {
+            key: "electromigration".to_string(),
+            title: "Electromigration".to_string(),
+            basis: buffa::EnumValue::Known(CheckBasis::CHECK_BASIS_RULE),
+            reads_layout: true,
+            opt_out: true,
+            opt_out_follows: followed.to_string(),
+            kind: Some(CheckKind::Tool(Box::new(CheckTool {
+                label: "//test:em".to_string(),
+                shape: buffa::EnumValue::Known(CheckToolShape::CHECK_TOOL_SHAPE_POOL_CHECK),
+                reads_pools: vec![buffa::EnumValue::Known(
+                    PoolKind::POOL_KIND_ELECTROMIGRATION,
+                )],
+                plans_pool: buffa::EnumValue::Known(PoolKind::POOL_KIND_ELECTROMIGRATION),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let list = PdkList {
+            name: "pdk_em".to_string(),
+            checks: vec![other_check.clone(), em_check],
+            pools: vec![em_pool.clone()],
+            ..Default::default()
+        };
+        assert_eq!(
+            PdkChecks::from_pdk_list(&list).unwrap_err(),
+            expected_err,
+            "followed={followed}"
+        );
+    }
+
+    // A non-pool check following itself is also refused.
+    let self_follow = PdkList {
+        name: "pdk_self".to_string(),
+        checks: vec![CheckEntry {
+            key: "self_check".to_string(),
+            title: "Self check".to_string(),
+            basis: buffa::EnumValue::Known(CheckBasis::CHECK_BASIS_RULE),
+            reads_layout: true,
+            opt_out: true,
+            opt_out_follows: "self_check".to_string(),
+            kind: Some(CheckKind::Tool(Box::new(CheckTool {
+                label: "//test:self".to_string(),
+                shape: buffa::EnumValue::Known(CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    assert_eq!(
+        PdkChecks::from_pdk_list(&self_follow).unwrap_err(),
+        "check self_check may not follow its own opt-out"
     );
 }
