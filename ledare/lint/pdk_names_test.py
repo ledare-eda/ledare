@@ -358,6 +358,66 @@ const SCANNED_NOT_TEST: &str = "GF180MCU";
                 [],
             )
 
+    def test_first_path_attr_wins_over_later_cfg_attr_path(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root_dir = Path(tmp)
+            lib_rs = root_dir / "lib.rs"
+            backend_rs = root_dir / "backend.rs"
+            alternate_rs = root_dir / "alternate.rs"
+            lib_rs.write_text(
+                '#[path = "backend.rs"]\n'
+                '#[cfg_attr(not(test), path = "alternate.rs")]\n'
+                "mod backend;\n",
+                encoding="utf-8",
+            )
+            backend_rs.write_text('pub const P: &str = "SKY130";\n', encoding="utf-8")
+            alternate_rs.write_text('pub const P: &str = "clean";\n', encoding="utf-8")
+            hits = pdk_names.named_rust_crate(
+                lib_rs,
+                [lib_rs, backend_rs, alternate_rs],
+                PDKS,
+            )
+            self.assertEqual(
+                [(p.name, line, term) for p, line, term in hits],
+                [("backend.rs", 1, "sky130")],
+            )
+
+    def test_crate_traversal_deduplicates_by_file_and_mod_dir(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root_dir = Path(tmp)
+            alt_dir = root_dir / "alt"
+            alt_child_dir = alt_dir / "child"
+            alt_child_dir.mkdir(parents=True)
+            lib_rs = root_dir / "lib.rs"
+            alt_rs = root_dir / "alt.rs"
+            child_rs = alt_dir / "child.rs"
+            sibling_leaf_rs = alt_dir / "leaf.rs"
+            nested_leaf_rs = alt_child_dir / "leaf.rs"
+            lib_rs.write_text(
+                '#[cfg_attr(unix, path = "alt/child.rs")]\nmod first;\nmod alt;\n',
+                encoding="utf-8",
+            )
+            alt_rs.write_text("mod child;\n", encoding="utf-8")
+            child_rs.write_text("mod leaf;\n", encoding="utf-8")
+            sibling_leaf_rs.write_text(
+                'pub const CLEAN: &str = "ok";\n', encoding="utf-8"
+            )
+            nested_leaf_rs.write_text(
+                'pub const BAD: &str = "SKY130";\n', encoding="utf-8"
+            )
+            hits = pdk_names.named_rust_crate(
+                lib_rs,
+                [lib_rs, alt_rs, child_rs, sibling_leaf_rs, nested_leaf_rs],
+                PDKS,
+            )
+            self.assertEqual(
+                [
+                    (p.relative_to(root_dir).as_posix(), line, term)
+                    for p, line, term in hits
+                ],
+                [("alt/child/leaf.rs", 1, "sky130")],
+            )
+
 
 class JsNamedTest(unittest.TestCase):
     def test_strings_templates_regex_and_identifiers_vs_comments(self) -> None:
@@ -463,6 +523,13 @@ int gf180mcu_count = 0;
                 (6, "pdks/"),
                 (9, "sky130"),
             ],
+        )
+
+    def test_spliced_raw_string_prefix(self) -> None:
+        source = 'u8\\\nR"(" // )"; const char* pdk = "SKY130";\n'
+        self.assertEqual(
+            pdk_names.named_cc(source, PDKS),
+            [(2, "sky130")],
         )
 
 

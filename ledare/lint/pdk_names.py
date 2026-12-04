@@ -543,8 +543,10 @@ def _collect_cfg_attr_paths(
     unconditional: list[str],
     conditional: list[str],
 ) -> None:
-    """Recursively collect `path = "..."` targets inside non-test-only `cfg_attr`,
-    recording whether each applies unconditionally outside `cfg(test)`."""
+    """Recursively collect `path = "..."` targets inside non-test-only `cfg_attr`
+    in source order, stopping once an unconditional production `path` is found."""
+    if unconditional:
+        return
     if (
         len(attr_tokens) == 3
         and attr_tokens[0].kind == "IDENT"
@@ -575,6 +577,8 @@ def _collect_cfg_attr_paths(
                 unconditional=unconditional,
                 conditional=conditional,
             )
+            if unconditional:
+                return
 
 
 def _extract_path_attrs(
@@ -582,12 +586,16 @@ def _extract_path_attrs(
 ) -> tuple[str | None, list[str]]:
     """Return `(unconditional_path, cfg_attr_paths)` from an outer attribute group.
 
-    A `#[cfg_attr(COND, path = "...")]` whose `COND` is unconditionally true
-    outside `cfg(test)` (such as `not(test)`) populates `unconditional_path` so
-    the test-only default module path is not scanned."""
+    In each configuration, the first `path` attribute in source order (after
+    expanding `cfg_attr`) decides the module's file. A `#[cfg_attr(COND, path = "...")]`
+    whose `COND` is unconditionally true outside `cfg(test)` (such as `not(test)`)
+    acts as an unconditional override when no earlier `path` applies, and any
+    attributes after the first unconditional production `path` are ignored."""
     unconditional_list: list[str] = []
     conditional: list[str] = []
     for attr in attrs:
+        if unconditional_list:
+            break
         if (
             len(attr) == 3
             and attr[0].kind == "IDENT"
@@ -609,7 +617,7 @@ def _extract_path_attrs(
                 unconditional=unconditional_list,
                 conditional=conditional,
             )
-    unconditional = unconditional_list[-1] if unconditional_list else None
+    unconditional = unconditional_list[0] if unconditional_list else None
     return unconditional, conditional
 
 
@@ -1016,12 +1024,12 @@ def _resolve_rust_mods(
     """Resolve an out-of-line `mod` declaration to all reachable
     `(path, loaded_via_path_attr)` targets (including `cfg_attr` paths)."""
     resolved: list[tuple[Path, bool]] = []
-    seen: set[Path] = set()
+    seen: set[tuple[Path, bool]] = set()
 
     def add(path: Path | None, via_path_attr: bool) -> None:
         if path is None:
             return
-        key = _norm_path(path)
+        key = (_norm_path(path), via_path_attr)
         if key not in seen:
             seen.add(key)
             resolved.append((path, via_path_attr))
@@ -1074,9 +1082,9 @@ def named_rust_crate(
     available_data: dict[Path, Path] = dict(available_srcs)
     for data_file in compile_data:
         available_data.setdefault(_norm_path(data_file), data_file)
-    visited: set[Path] = set()
+    visited: set[tuple[Path, tuple[Path, ...]]] = set()
     visited_data: set[Path] = set()
-    results: list[tuple[Path, int, str]] = []
+    results_set: set[tuple[Path, int, str]] = set()
 
     def scan_file(
         path: Path,
@@ -1086,9 +1094,6 @@ def named_rust_crate(
         override_mod_dirs: tuple[Path, ...] | None = None,
     ) -> None:
         key = _norm_path(path)
-        if key in visited:
-            return
-        visited.add(key)
         file_dir = key.parent
         if override_mod_dirs is not None:
             mod_dirs = override_mod_dirs
@@ -1096,6 +1101,10 @@ def named_rust_crate(
             mod_dirs = (file_dir,)
         else:
             mod_dirs = (file_dir / key.stem,)
+        visit_key = (key, mod_dirs)
+        if visit_key in visited:
+            return
+        visited.add(visit_key)
 
         tokens = _lex_rust(path.read_text(encoding="utf-8"))
         found: set[tuple[int, str]] = set()
@@ -1114,7 +1123,7 @@ def named_rust_crate(
             includes=includes,
         )
         for line, term in sorted(found):
-            results.append((path, line, term))
+            results_set.add((path, line, term))
 
         for child in child_mods:
             for child_path, used_path_attr in _resolve_rust_mods(child, available_srcs):
@@ -1141,10 +1150,10 @@ def named_rust_crate(
                 inc_found: set[tuple[int, str]] = set()
                 _record_multiline(text, 1, terms, inc_found)
                 for line, term in sorted(inc_found):
-                    results.append((inc_path, line, term))
+                    results_set.add((inc_path, line, term))
 
     scan_file(root, is_root=True, via_path_attr=False)
-    return sorted(results, key=lambda item: (str(item[0]), item[1], item[2]))
+    return sorted(results_set, key=lambda item: (str(item[0]), item[1], item[2]))
 
 
 # ---------------------------------------------------------------------------
@@ -1461,6 +1470,74 @@ def _cc_skip_block_comment(source: str, start: int, line: int) -> tuple[int, int
     return n, line
 
 
+_CC_RAW_STRING_PREFIXES = ("R", "u8R", "uR", "UR", "LR")
+_CC_STRING_PREFIXES = ("u8", "u", "U", "L")
+
+
+def _cc_lex_raw_string(
+    source: str,
+    quote_pos: int,
+    line: int,
+    terms: Sequence[tuple[str, str]],
+    found: set[tuple[int, str]],
+) -> tuple[int, int]:
+    """Scan a C++ raw string literal starting at `quote_pos` (`"`)."""
+    start_line = line
+    paren = source.find("(", quote_pos + 1)
+    if paren == -1:
+        return len(source), line
+    delim = source[quote_pos + 1 : paren]
+    closing = ")" + delim + '"'
+    end = source.find(closing, paren + 1)
+    if end == -1:
+        content = source[paren + 1 :]
+        _record_multiline(content, start_line, terms, found)
+        return len(source), line + content.count("\n")
+    content = source[paren + 1 : end]
+    _record_multiline(content, start_line, terms, found)
+    return end + len(closing), line + content.count("\n")
+
+
+def _cc_lex_quoted_string(
+    source: str,
+    quote_pos: int,
+    line: int,
+    terms: Sequence[tuple[str, str]],
+    found: set[tuple[int, str]],
+) -> tuple[int, int]:
+    """Scan a C/C++ normal string literal starting at `quote_pos` (`"`)."""
+    n = len(source)
+    start_line = line
+    j = quote_pos + 1
+    buf: list[str] = []
+    while j < n:
+        sc = source[j]
+        if sc == "\\":
+            if j + 1 < n:
+                nxt = source[j + 1]
+                if nxt == "\n":
+                    line += 1
+                elif nxt == "\r" and j + 2 < n and source[j + 2] == "\n":
+                    line += 1
+                    j += 3
+                    continue
+                else:
+                    buf.append(nxt)
+                j += 2
+            else:
+                j += 1
+            continue
+        if sc == '"':
+            j += 1
+            break
+        if sc == "\n":
+            line += 1
+        buf.append(sc)
+        j += 1
+    _record_multiline("".join(buf), start_line, terms, found)
+    return j, line
+
+
 def _cc_string_prefix_end(source: str, i: int) -> tuple[int, bool] | None:
     """If a C/C++ string literal begins at `i`, return `(quote_pos, is_raw)`."""
     n = len(source)
@@ -1604,51 +1681,10 @@ def named_cc(
         prefix_hit = _cc_string_prefix_end(source, i)
         if prefix_hit is not None:
             quote_pos, is_raw = prefix_hit
-            start_line = line
             if is_raw:
-                paren = source.find("(", quote_pos + 1)
-                if paren == -1:
-                    break
-                delim = source[quote_pos + 1 : paren]
-                closing = ")" + delim + '"'
-                end = source.find(closing, paren + 1)
-                if end == -1:
-                    content = source[paren + 1 :]
-                    _record_multiline(content, start_line, terms, found)
-                    break
-                content = source[paren + 1 : end]
-                _record_multiline(content, start_line, terms, found)
-                line += content.count("\n")
-                i = end + len(closing)
-                continue
-            j = quote_pos + 1
-            buf: list[str] = []
-            while j < n:
-                sc = source[j]
-                if sc == "\\":
-                    if j + 1 < n:
-                        nxt = source[j + 1]
-                        if nxt == "\n":
-                            line += 1
-                        elif nxt == "\r" and j + 2 < n and source[j + 2] == "\n":
-                            line += 1
-                            j += 3
-                            continue
-                        else:
-                            buf.append(nxt)
-                        j += 2
-                    else:
-                        j += 1
-                    continue
-                if sc == '"':
-                    j += 1
-                    break
-                if sc == "\n":
-                    line += 1
-                buf.append(sc)
-                j += 1
-            _record_multiline("".join(buf), start_line, terms, found)
-            i = j
+                i, line = _cc_lex_raw_string(source, quote_pos, line, terms, found)
+            else:
+                i, line = _cc_lex_quoted_string(source, quote_pos, line, terms, found)
             continue
         # Character literal (plain or prefixed `u8'x'`, `u'x'`, `U'x'`, `L'x'`)
         char_quote = -1
@@ -1697,7 +1733,7 @@ def named_cc(
                     break
             i = j
             continue
-        # Identifier
+        # Identifier (also handles splice-split string prefixes like `u8\<nl>R"..."`)
         if _is_ident_start(ch):
             start_line = line
             ident_chars = [ch]
@@ -1710,6 +1746,13 @@ def named_cc(
                 else:
                     break
             ident = "".join(ident_chars)
+            if j < n and source[j] == '"':
+                if ident in _CC_RAW_STRING_PREFIXES:
+                    i, line = _cc_lex_raw_string(source, j, line, terms, found)
+                    continue
+                if ident in _CC_STRING_PREFIXES:
+                    i, line = _cc_lex_quoted_string(source, j, line, terms, found)
+                    continue
             for term in _matched_terms(ident, terms):
                 found.add((start_line, term))
             i = j
