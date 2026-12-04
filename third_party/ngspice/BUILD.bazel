@@ -53,9 +53,9 @@ ngspice_binary(
 # storage semantics), entry-less circuit equation rejection after CKTsetup and
 # SPARSE/KLU parity battery across re-setup and internal-node circuits,
 # NIconvTest rejecting +/-inf (including KLU's unpatched 1x1 zero-pivot divide),
-# and source stepping leaving CKTdiagGmin unchanged on exit (no 1e-12 S leak at
-# default gshunt, and no shunt turned on after source stepping under explicit
-# .options gshunt).
+# and source stepping setting CKTdiagGmin = 0 on exit (removing the 1e-12 S leak
+# at default gshunt while matching stock to within 1e-12 S across all paths at
+# explicit .options gshunt).
 py_test(
     name = "op_soundness_test",
     size = "small",

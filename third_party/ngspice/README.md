@@ -163,30 +163,26 @@ source stepping.
   `±inf` or `NaN`; this non-finite check is what rejects the result, and KLU
   itself is left unpatched.
 - **Source-stepping diagonal shunt leak (`src/spicelib/analysis/cktop.c`)**:
-  `gillespie_src` ended with `ckt->CKTdiagGmin = ckt->CKTgmin = gminstart;`,
-  clobbering `CKTdiagGmin` with `gminstart` (`1e-12` S by default) after the
-  source-stepping loop finished. Because the matrix loaders add `CKTdiagGmin` to
-  the matrix diagonals that exist and nothing resets it, any source-stepped
-  operating point left a `gmin` shunt (`1e-12` S by default) to ground on every
-  node with a diagonal entry for the rest of that job (a `tran` after its own
-  source-stepped operating point, or later points of a `dc` sweep) and for every
-  later analysis in the session until some gmin-stepping run happened to reset
-  it: a 1 V source across two 100 GΩ resistors reads 0.5 V before source
-  stepping and 0.47619 V in a following plain `op` and during a `tran` whose own
-  operating point was source-stepped. Inside `gillespie_src`, the zero-source
-  gmin ladder already restores `CKTdiagGmin` to `CKTgshunt` on both failure and
-  completion before the sources are raised, and the source-stepping loop itself
-  never modifies `CKTdiagGmin`, so `CKTdiagGmin` on exit is already the value
-  the last source step was solved with. The patch therefore restores `CKTgmin`
-  only (`ckt->CKTgmin = gminstart;`) and does not assign `CKTdiagGmin` on exit:
-  neither the default (`gshunt = 0`) nor an explicit `.options gshunt=...`
-  (where the source-stepped operating point solved with `CKTdiagGmin = 0`) turns
-  a diagonal shunt on for subsequent points or analyses. `CKTdoJob` is
-  intentionally not touched: `CKTdoJob` already copies `TSKgshunt` into
-  `CKTgshunt` (leaving `CKTdiagGmin` at `0` for the initial direct solve), so
-  copying `TSKgshunt` into `CKTdiagGmin` there would add a diagonal shunt to the
-  first direct solve and change a 1 mA / 1 kΩ circuit with
-  `.options gshunt=0.001` from 1 V to 0.5 V.
+  `gillespie_src` ended its source-stepping block with
+  `ckt->CKTdiagGmin = ckt->CKTgmin = gminstart;`, leaving `CKTdiagGmin` at
+  `gminstart` (`1e-12` S by default) after the source-stepping loop finished.
+  Because the matrix loaders add `CKTdiagGmin` to the matrix diagonals that
+  exist and nothing resets it, any source-stepped operating point left a `gmin`
+  shunt (`1e-12` S by default) to ground on every node with a diagonal entry for
+  the rest of that job (a `tran` after its own source-stepped operating point,
+  or later points of a `dc` sweep) and for every later analysis in the session
+  until some gmin-stepping run happened to reset it: a 1 V source across two 100
+  GΩ resistors reads 0.5 V before source stepping and 0.47619 V in a following
+  plain `op` and during a `tran` whose own operating point was source-stepped.
+  The patch replaces that line with
+  `ckt->CKTgmin = gminstart; ckt->CKTdiagGmin = 0;`, changing only the leaked
+  `gminstart` to `0` relative to stock so every path through `gillespie_src`
+  gives the same result as stock to within the removed `1e-12` S. This build
+  does not change how an explicit `gshunt` behaves: stock ngspice applies an
+  explicit `gshunt` inconsistently (the first direct solve ignores it, after any
+  gmin stepping it applies, and on the zero-source-ladder path a transient
+  following a shunted operating point runs without it), and Ledare's decks never
+  set `gshunt`.
 
 Unlike `keep_lines.patch`, this patch changes the simulator binary, so every
 simulation reruns. Upstream ngspice's `master` is the ngspice-47 tag and its
@@ -200,8 +196,9 @@ storage semantics, SPARSE/KLU parity across the entry-less and no-DC battery
 including `#` / `#branch` user names and re-setup, healthy internal-node and
 pure-digital XSPICE decks, `NIconvTest` rejecting `+inf` on SPARSE and KLU as
 well as KLU's 1-node zero-pivot circuit, cross-job and within-job
-source-stepping shunt checks at default and explicit `.options gshunt=0.001`,
-and `.options gshunt` first-direct-solve preservation).
+source-stepping shunt checks at default and explicit `.options gshunt=0.001` on
+both direct and zero-source-ladder paths, and `.options gshunt`
+first-direct-solve preservation).
 
 [`show_exact.patch`](show_exact.patch) lets `show` print each name whole and
 each real value in 17 significant digits, which read back to the same double,
@@ -324,6 +321,6 @@ its file's own).
    step size with stock storage semantics), checks for entry-less equations
    after setup in `cktsetup.c` (and whether KLU `NodeCollapsing` still mis-maps
    empty columns), checks `!isfinite` in `NIconvTest` (`niconv.c`), or still
-   assigns `CKTdiagGmin` on exit from `gillespie_src` in `cktop.c`; drop any
-   hunks it no longer needs from `op_soundness.patch`, and run
-   `//third_party/ngspice:op_soundness_test`.
+   assigns `gminstart` to `CKTdiagGmin` on exit from `gillespie_src` in
+   `cktop.c`; drop any hunks it no longer needs from `op_soundness.patch`, and
+   run `//third_party/ngspice:op_soundness_test`.

@@ -7,11 +7,18 @@
    (without the patch, the leaked 1e-12 S diagonal shunt pulls it to 0.47619 V).
 2. The same divider reads 0.5 V throughout a `tran` whose own initial operating
    point ran source stepping (the within-job case).
-3. With explicit `.options gshunt=0.001`, a 1 V / 1 kOhm / 1 kOhm divider whose
-   `tran` operating point ran source stepping reads 0.5 V at the first transient
-   point, the following transient points, and a later `op` after `option
-   gshunt=0` under both SPARSE and KLU (leaving `CKTdiagGmin` untouched on exit
-   from `gillespie_src` instead of turning `gshunt` on).
+3. With explicit `.options gshunt=0.001`:
+   - When `gillespie_src` solves the zero-source step directly (1 V / 1 kOhm /
+     1 kOhm divider), `tran` reads 0.5 V at the first and following points and
+     a later `op` after `option gshunt=0` reads 0.5 V under both SPARSE and KLU
+     (fails if `gillespie_src` assigns `CKTdiagGmin = CKTgshunt` on exit).
+   - When the zero-source solve fails and runs the inner gmin ladder (`B1 m 0
+     I=(v(a)>0.5 ? 0.002*v(m)-0.001*v(a) : 0)`), the first `op` solves with the
+     ladder's 1 mS shunt (0.333000 V under SPARSE, 0.333333 V under KLU, as on
+     stock) and a second `op` after `option gshunt=0` reads 0.5 V under both
+     solvers (fails if `gillespie_src` assigns `CKTdiagGmin = CKTgshunt` or
+     leaves `CKTdiagGmin` untouched on exit, and fails at `places=10` on stock
+     due to the 1e-12 S leak).
 4. A one-node capacitor-only circuit under `.options klu` fails instead of
    returning `sim_status = 0` and `v(n) = inf` (KLU's unpatched `KLU_refactor`
    accepts the 1x1 zero pivot, and `NIconvTest` rejects the resulting
@@ -98,6 +105,25 @@ option gshunt=0
 optran 1 1 1 0 0 0
 op
 print v(m) > ./after.txt
+.endc
+.end
+"""
+
+_GSHUNT_LADDER_CLEAR_DECK = """* after a zero-source gmin ladder, disabling gshunt restores 0.5 V
+{solver}
+.options gshunt=0.001
+V1 a 0 1
+B1 m 0 I=(v(a)>0.5 ? 0.002*v(m)-0.001*v(a) : 0)
+.control
+set numdgt=12
+optran 0 0 1 0 0 0
+op
+print v(m) > ./first.txt
+option gshunt=0
+optran 1 1 1 0 0 0
+op
+echo status=$sim_status > ./status.txt
+print v(m) > ./second.txt
 .endc
 .end
 """
@@ -428,6 +454,18 @@ class OpSoundnessTest(unittest.TestCase):
                 self.assertAlmostEqual(values["v(m)[0]"], 0.5, places=10)
                 self.assertAlmostEqual(values["v(m)[last_idx]"], 0.5, places=10)
 
+    # The four source-stepping exit tests below distinguish all four forms of
+    # `gillespie_src`'s exit assignment to `CKTdiagGmin`:
+    # - stock (`= gminstart`): fails the default-gshunt 1e11 ohm tests (0.47619 V
+    #   instead of 0.5 V) and the ladder-clear second `op` at `places=10`
+    #   (0.49999999975 V instead of 0.5 V).
+    # - `= CKTgshunt`: fails both explicit-gshunt tests (turns the 1 mS shunt on
+    #   after the divider's unshunted `tran` OP -> 0.333 V, and keeps it on in
+    #   the ladder-clear second `op` after `option gshunt=0` -> 0.333 V).
+    # - untouched (no assignment): fails the ladder-clear second `op` after
+    #   `option gshunt=0` (keeps the ladder's 1 mS shunt -> 0.333 V).
+    # - `= 0` (the patch): passes all four tests under both SPARSE and KLU.
+
     def test_source_stepping_with_explicit_gshunt_does_not_turn_shunt_on(self) -> None:
         for solver_name, solver_line in (("sparse", ""), ("klu", ".options klu")):
             with self.subTest(solver=solver_name):
@@ -437,11 +475,31 @@ class OpSoundnessTest(unittest.TestCase):
                 self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
                 self.assertIn("Starting source stepping", ran.stderr)
                 tran_values = _printed_values(outputs["tran.txt"])
-                self.assertAlmostEqual(tran_values["v(m)[0]"], 0.5, places=9)
-                self.assertAlmostEqual(tran_values["v(m)[1]"], 0.5, places=9)
-                self.assertAlmostEqual(tran_values["v(m)[last_idx]"], 0.5, places=9)
+                self.assertAlmostEqual(tran_values["v(m)[0]"], 0.5, places=10)
+                self.assertAlmostEqual(tran_values["v(m)[1]"], 0.5, places=10)
+                self.assertAlmostEqual(tran_values["v(m)[last_idx]"], 0.5, places=10)
                 after_values = _printed_values(outputs["after.txt"])
-                self.assertAlmostEqual(after_values["v(m)"], 0.5, places=9)
+                self.assertAlmostEqual(after_values["v(m)"], 0.5, places=10)
+
+    def test_source_stepping_after_gmin_ladder_clears_shunt_when_disabled(
+        self,
+    ) -> None:
+        expected_first = {
+            "sparse": 0.333000,
+            "klu": 1.0 / 3.0,
+        }
+        for solver_name, solver_line in (("sparse", ""), ("klu", ".options klu")):
+            with self.subTest(solver=solver_name):
+                ran, outputs = _run_ngspice(
+                    _GSHUNT_LADDER_CLEAR_DECK.format(solver=solver_line)
+                )
+                self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+                self.assertIn("Starting source stepping", ran.stderr)
+                self.assertEqual(outputs["status.txt"].strip(), "status=0", ran.stderr)
+                first_v = _printed_values(outputs["first.txt"])["v(m)"]
+                second_v = _printed_values(outputs["second.txt"])["v(m)"]
+                self.assertAlmostEqual(first_v, expected_first[solver_name], places=5)
+                self.assertAlmostEqual(second_v, 0.5, places=10)
 
     def test_klu_singleton_capacitor_node_fails(self) -> None:
         ran, outputs = _run_ngspice(_KLU_SINGLETON_DECK)
