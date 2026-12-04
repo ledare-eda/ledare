@@ -87,9 +87,17 @@ pub struct Omitted {
 /// What the matching line says of the PDK's sources beside its rules
 /// (`matching_left_out`).
 pub fn matching_left_out(answers: &Signoff, estimated: &[EstimatedFigure]) -> Vec<Omitted> {
-    let mut found: Vec<Omitted> = answers
-        .left_out
-        .matching
+    matching_left_out_with(&answers.left_out.matching, answers, estimated)
+}
+
+/// What the matching line says of the PDK's sources beside its rules,
+/// taking the PDK's matching omissions directly (from `PdkList`).
+pub fn matching_left_out_with(
+    omissions: &[Omission],
+    answers: &Signoff,
+    estimated: &[EstimatedFigure],
+) -> Vec<Omitted> {
+    let mut found: Vec<Omitted> = omissions
         .iter()
         .map(|omission| Omitted {
             omission: omission.clone(),
@@ -714,12 +722,38 @@ pub fn matching_lines(
     listed: &Listed,
     block: &Block,
 ) -> Result<Vec<Line>, String> {
-    let omissions = matching_left_out(answers, &report.estimated);
+    let guideline_rules: Vec<String> = answers
+        .matching
+        .guideline_rules
+        .iter()
+        .map(|entry| entry.name.clone())
+        .collect();
+    matching_lines_with_list(
+        report,
+        answers,
+        &answers.left_out.matching,
+        &guideline_rules,
+        listed,
+        block,
+    )
+}
+
+/// The matching test's lines, taking the PDK's matching omissions and
+/// guideline rule classification directly from `PdkList`.
+pub fn matching_lines_with_list(
+    report: &MatchingReport,
+    answers: &Signoff,
+    omissions: &[Omission],
+    guideline_rules: &[String],
+    listed: &Listed,
+    block: &Block,
+) -> Result<Vec<Line>, String> {
+    let omissions = matching_left_out_with(omissions, answers, &report.estimated);
     let sizes = &answers.matching.sizes;
     let mut guide_rules: Vec<&str> = Vec::new();
-    for entry in &answers.matching.guideline_rules {
-        if !guide_rules.contains(&entry.name.as_str()) {
-            guide_rules.push(&entry.name);
+    for rule in guideline_rules {
+        if !guide_rules.contains(&rule.as_str()) {
+            guide_rules.push(rule.as_str());
         }
     }
     if sizes.guideline && !guide_rules.contains(&SIZE_RULE) {
@@ -777,6 +811,7 @@ pub fn matching_lines(
         .matching
         .guideline_rules
         .iter()
+        .filter(|entry| guide_rules.contains(&entry.name.as_str()))
         .map(|entry| entry.source.as_str())
         .collect();
     if sizes.guideline && !sizes.source.is_empty() {
@@ -785,10 +820,10 @@ pub fn matching_lines(
     sources.sort();
     sources.dedup();
     let basis = and(&sources);
-    let check = if guide_rules.len() > 1 {
-        "Matching guidance"
-    } else {
+    let check = if guide_rules.as_slice() == [SIZE_RULE] {
         "Matched pair size"
+    } else {
+        "Matching guidance"
     };
     let mut sentences = guide_line.sentences.clone();
     sentences.push(note(SCOPE));
@@ -814,10 +849,15 @@ pub fn matching_lines(
         Some(Rating::NOT_OK) => Rating::NOT_FOLLOWED.into(),
         _ => guide_line.rating,
     };
+    let by = if basis.is_empty() {
+        "The matched groups' intents; for matching variation".to_string()
+    } else {
+        format!("The matched groups' intents; {basis}; for matching variation")
+    };
     let guidance = Line {
         key: "matching_guidance".to_string(),
         check: check.to_string(),
-        by: format!("The matched groups' intents; {basis}; for matching variation"),
+        by,
         joined: join(&words(&sentences)) == result,
         result,
         sentences,
@@ -1190,10 +1230,14 @@ fn by_problems(line: &Line, by: &CheckedBy) -> Vec<String> {
         }
         "matching_guidance" => {
             let sources: Vec<&str> = by.sources.iter().map(|s| s.words.as_str()).collect();
-            let said = format!(
-                "The matched groups' intents; {}; for matching variation",
-                and(&sources)
-            );
+            let said = if sources.is_empty() {
+                "The matched groups' intents; for matching variation".to_string()
+            } else {
+                format!(
+                    "The matched groups' intents; {}; for matching variation",
+                    and(&sources)
+                )
+            };
             if said != line.by || !by.sources.iter().all(|s| s.guideline) {
                 found.push("what checked it isn't its sources'".to_string());
             }

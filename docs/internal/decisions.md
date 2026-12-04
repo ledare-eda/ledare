@@ -447,7 +447,9 @@ import. [Details](decisions/pdks_and_tools.md#sign-off).
 
 **A PDK's rules index moves with its checks, drawable features and techniques.**
 Its per-rule answers and Ledare's coverage test use the DRC package's complete
-manual ledger; the index names each case Ledare still needs to hold or except.
+manual ledger and the PDK's compiled `PdkList` (`:list`); the index names each
+case Ledare still needs to hold or except, and check references must name an
+implemented entry in that PDK's list or one of Ledare's own invariant checks.
 [Details](decisions/pdks_and_tools.md#sign-off).
 
 **What a PDK doesn't publish, Ledare estimates where anything gives a basis, in

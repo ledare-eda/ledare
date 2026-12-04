@@ -152,14 +152,18 @@ fn data_mode_writes_protobuf_only_and_reads_exec_paths() {
         .expect("written");
         p
     };
-    // Copy sky130A's real table answers so every hazard in the catalogue is
-    // answered (a layoutless, specless block then produces just Layout and Spec).
-    let answers_src = runfiles::Runfiles::create()
-        .expect("runfiles")
-        .rlocation(std::env::var("SKY130A_ANSWERS").expect("SKY130A_ANSWERS"))
-        .expect("answers in runfiles");
-    let answers = at.join("answers.binpb");
-    std::fs::copy(&answers_src, &answers).expect("copied answers");
+    let rf = runfiles::Runfiles::create().expect("runfiles");
+    let copy_rf = |var: &str, name: &str| {
+        let src = rf
+            .rlocation(std::env::var(var).expect(var))
+            .expect("in runfiles");
+        let dst = at.join(name);
+        std::fs::copy(&src, &dst).expect("copied");
+        dst
+    };
+    let answers = copy_rf("SKY130A_ANSWERS", "answers.binpb");
+    let sky_list = copy_rf("SKY130A_LIST", "sky130A_list.binpb");
+    let gf_list = copy_rf("GF180MCUD_LIST", "gf180mcuD_list.binpb");
     let sky = pdk_file("sky130A");
     let gf = pdk_file("gf180mcuD");
 
@@ -169,12 +173,16 @@ fn data_mode_writes_protobuf_only_and_reads_exec_paths() {
         &args_file,
         format!(
             "--block=//blocks/toy:toy\n\
+             --list=gf180mcuD|{}\n\
+             --list=sky130A|{}\n\
              --process=gf180mcuD\n\
              --answers={}\n\
              --descriptor={}\n\
              --process=sky130A\n\
              --answers={}\n\
              --descriptor={}\n",
+            rel(&gf_list),
+            rel(&sky_list),
             rel(&answers),
             rel(&gf),
             rel(&answers),
@@ -257,9 +265,11 @@ fn data_mode_writes_protobuf_only_and_reads_exec_paths() {
         format!(
             "--block=//blocks/toy:toy\n\
              --layout\n\
+             --list=sky130A|{}\n\
              --process=sky130A\n\
              --answers={}\n\
              --descriptor={}\n",
+            rel(&sky_list),
             rel(&answers),
             rel(&sky),
         ),
@@ -321,6 +331,8 @@ fn only_process_introduction_follows_kept_pdk_lines() {
     };
     let sky_answers = copy_env("SKY130A_ANSWERS", "sky130A_answers.binpb");
     let gf_answers = copy_env("GF180MCUD_ANSWERS", "gf180mcuD_answers.binpb");
+    let sky_list = copy_env("SKY130A_LIST", "sky130A_list.binpb");
+    let gf_list = copy_env("GF180MCUD_LIST", "gf180mcuD_list.binpb");
 
     let write_msg = |name: &str, bytes: Vec<u8>| {
         let p = at.join(name);
@@ -544,6 +556,8 @@ fn only_process_introduction_follows_kept_pdk_lines() {
     let mut args_lines = vec![
         "--block=//blocks/toy:toy".to_string(),
         "--layout".to_string(),
+        format!("--list=gf180mcuD|{}", gf_list.display()),
+        format!("--list=sky130A|{}", sky_list.display()),
     ];
     args_lines.extend(process_flags("gf180mcuD", &gf_answers));
     args_lines.extend(process_flags("sky130A", &sky_answers));

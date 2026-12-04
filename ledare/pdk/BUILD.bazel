@@ -83,6 +83,7 @@ py_library(
     name = "rules_index",
     srcs = ["rules_index.py"],
     deps = [
+        ":list_py_pb2",
         ":pdk_py_pb2",
         ":rules_py_pb2",
         "//third_party/drc:rules_py_pb2",

@@ -10894,8 +10894,11 @@ def _signoff_table_arguments_impl(ctx):
         args.append("--diagram")
     if info.spec:
         args.append("--spec")
-    args += ["--check=" + check for check in sorted(CHECKS)]
-    args += ["--unfinishing=" + check for check, rules in sorted(CHECKS.items()) if rules.unfinished]
+    files = []
+    for pdk in processes:
+        list_file = info.pdks[pdk].list
+        args.append("--list=%s|%s" % (pdk, path_of(ctx, list_file)))
+        files.append(list_file)
     args += unsimulated_arguments(info.unsimulated)
 
     # Each estimate of a check's figures and each of its readers, with the
@@ -10914,7 +10917,6 @@ def _signoff_table_arguments_impl(ctx):
         "--estimate-reader=%s|%s" % (reader, ",".join(answers))
         for reader, answers in sorted(ESTIMATE_READERS.items())
     ]
-    files = []
     for pdk in processes:
         args.append("--process=" + pdk)
         pdk_info = info.pdks[pdk]
@@ -10951,7 +10953,14 @@ def _signoff_table_arguments_impl(ctx):
                 found = target[DefaultInfo].files.to_list()
             args += ["--report=%s|%s" % (check, path_of(ctx, file)) for file in found]
             files += found
-        listed = _listed_arguments(ctx, info, pdk, sorted(CHECKS), path_of = path_of)
+        listed_keys = {key: True for key in INVARIANT_CHECKS}
+        for entry in pdk_info.checks:
+            if entry.kind != "spec_held":
+                listed_keys[entry.key] = True
+        for pool in pdk_info.pools:
+            if pool.opt_out_key:
+                listed_keys[pool.opt_out_key] = True
+        listed = _listed_arguments(ctx, info, pdk, sorted(listed_keys), path_of = path_of)
         args += listed.args
         files += listed.files
         guideline_file = info.guideline_files.get(pdk)
@@ -10985,16 +10994,18 @@ def _signoff_table_arguments_impl(ctx):
 # The sign-off table's arguments, a file of them, one a line, which its
 # binary reads (`@` and its path in the runfiles; see
 # ledare/signoff/table/arguments.rs): what the block is (its label, whether
-# it has a layout and a spec), the checks whose listed shortfall marks a
-# block unfinished, from `CHECKS`, and each estimate of a check's figures
-# and each of their readers (`--estimate`, `--estimate-reader`); then, on
-# each of its processes, the PDK's answers of the table's set and its
-# descriptor (`--answers`, `--descriptor`), every check's report there, the
-# spec's shards compiled to binary (`_compiled_reports`), the circuit that
-# its layout drew and its extracted exceptions, guideline declines,
-# transient figures and what it takes of Ledare's estimates, with why
-# (`--estimates`), from its LedareBlockInfo. With the reports and extracted exceptions
-# in its runfiles. With `exec_paths`, paths are written relative to the execution
+# it has a layout and a spec), each process's compiled `PdkList`
+# (`--list=<pdk>|<path>`, supplying its check keys, unfinishing checks, line
+# order, titles, omissions, unimplemented reasons and spec-held guidelines),
+# and each estimate of a check's figures and each of their readers
+# (`--estimate`, `--estimate-reader`); then, on each of its processes, the
+# PDK's answers of the table's set and its descriptor (`--answers`,
+# `--descriptor`), every check's report there, the spec's shards compiled to
+# binary (`_compiled_reports`), the circuit that its layout drew and its
+# extracted exceptions, guideline declines, transient figures and what it
+# takes of Ledare's estimates, with why (`--estimates`), from its
+# LedareBlockInfo. With the lists, reports and extracted exceptions in its
+# runfiles. With `exec_paths`, paths are written relative to the execution
 # root (`file.path`) for build actions (`_signoff_data`); with `processes`,
 # only the named PDKs are emitted.
 _signoff_table_arguments = rule(

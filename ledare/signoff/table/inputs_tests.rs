@@ -9,6 +9,7 @@ use std::path::PathBuf;
 
 use buffa::Message;
 use exceptions_rust_proto::ledare::{CheckExceptions, ExtractedItem};
+use list_rust_proto::ledare::{CheckEntry, PoolEntry, check_entry::Kind as CheckKind};
 
 use super::*;
 use crate::arguments::{Estimate, parse};
@@ -232,16 +233,18 @@ fn exec_paths_are_located_without_runfiles() {
     assert_eq!(reports.drc.expect("DRC's").cell, "exec_cell");
 }
 
-/// A block of a process: its descriptor and its answers given, and what
-/// else `arguments` give.
-fn block_of(at: &Path, arguments: &[&str]) -> (Block, Process) {
+/// A block of a process: its descriptor, its answers and its PDK list
+/// given, and what else `arguments` give.
+fn block_of_list(at: &Path, list: &PdkList, arguments: &[&str]) -> (Block, Process) {
     let descriptor = Pdk {
         name: "sky130A".to_string(),
         ..Default::default()
     };
     let descriptor = written(at, "sky130A.binpb", &descriptor);
     let answers = written(at, "answers.binpb", &SignoffAnswers::default());
-    let mut argv: Vec<String> = arguments.iter().map(|a| a.to_string()).collect();
+    let list_path = written(at, "sky130A_list.binpb", list);
+    let mut argv: Vec<String> = vec![format!("--list=sky130A|{list_path}")];
+    argv.extend(arguments.iter().map(|a| a.to_string()));
     argv.extend([
         "--process=sky130A".to_string(),
         format!("--answers={answers}"),
@@ -252,9 +255,46 @@ fn block_of(at: &Path, arguments: &[&str]) -> (Block, Process) {
     (block, process)
 }
 
+fn default_list() -> PdkList {
+    PdkList {
+        name: "sky130A".to_string(),
+        checks: vec![
+            CheckEntry {
+                key: "drc".to_string(),
+                title: "DRC".to_string(),
+                unfinished: true,
+                kind: Some(CheckKind::Tool(Box::default())),
+                ..Default::default()
+            },
+            CheckEntry {
+                key: "tap_distance".to_string(),
+                title: "Tap distance".to_string(),
+                unfinished: true,
+                kind: Some(CheckKind::Tool(Box::default())),
+                ..Default::default()
+            },
+            CheckEntry {
+                key: "spec_held_example".to_string(),
+                title: "Spec held".to_string(),
+                kind: Some(CheckKind::SpecHeld(Box::default())),
+                ..Default::default()
+            },
+        ],
+        pools: vec![PoolEntry {
+            opt_out_key: "pool_opt_out".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
+fn block_of(at: &Path, arguments: &[&str]) -> (Block, Process) {
+    block_of_list(at, &default_list(), arguments)
+}
+
 /// What the block lists, by check, and why it opts out, of its extracted
-/// files; MainTest.test_listed_rejects_unknown_check_key's block that names
-/// a check that it doesn't take, refused by the listing.
+/// files; unknown keys (and keys omitted from `PdkList`) are refused when
+/// reading the process, with unfinishing keys derived from `PdkList`.
 #[test]
 fn what_the_block_lists() {
     let at = directory("listed");
@@ -276,12 +316,18 @@ fn what_the_block_lists() {
         ..Default::default()
     };
     let opted = written(&at, "drops.binpb", &opted);
-    let (block, process) = block_of(
-        &at,
-        &["--check=drops", "--check=tap_distance", "--check=drc"],
-    );
-    let mut process = process;
-    process.listed = vec![format!("tap_distance|{entries}"), format!("drops|{opted}")];
+    let pool_opted = CheckExceptions {
+        check: "pool_opt_out".to_string(),
+        unchecked_why: Some("pool opt out".to_string()),
+        ..Default::default()
+    };
+    let pool_opted = written(&at, "pool_opt_out.binpb", &pool_opted);
+    let (block, mut process) = block_of(&at, &[]);
+    process.listed = vec![
+        format!("tap_distance|{entries}"),
+        format!("drops|{opted}"),
+        format!("pool_opt_out|{pool_opted}"),
+    ];
     let found = read_process(&block, &process, &nothing)
         .expect("read")
         .listed;
@@ -295,14 +341,32 @@ fn what_the_block_lists() {
     );
     assert!(found.entries("drc").is_empty() && found.entries("nothing").is_empty());
     assert_eq!(found.why_unchecked("drops"), "a | in it");
+    assert_eq!(found.why_unchecked("pool_opt_out"), "pool opt out");
     assert_eq!(found.why_unchecked("drc"), "");
+    assert_eq!(
+        found.unfinishing,
+        BTreeSet::from([
+            "drc".to_string(),
+            "postlayout".to_string(),
+            "tap_distance".to_string(),
+        ])
+    );
 
-    let mut bad = block.clone();
-    bad.checks = BTreeSet::from(["drc".to_string()]);
+    // An unknown check key (or one omitted from PdkList) is refused, quoted
+    // as Python's repr.
     let mut bogus = process.clone();
-    bogus.listed = vec!["bogus|/tmp/bogus.binpb".to_string()];
-    let refusal = read_process(&bad, &bogus, &nothing).expect_err("refused");
-    assert!(refusal.contains("names 'bogus'"), "{refusal}");
+    bogus.listed = vec!["it's|/tmp/bogus.binpb".to_string()];
+    let refusal = read_process(&block, &bogus, &nothing).expect_err("refused");
+    assert!(
+        refusal.contains("names 'it\\'s', which this test doesn't read:"),
+        "{refusal}"
+    );
+
+    // A spec-held entry is not a valid --listed key.
+    let mut spec_held = process.clone();
+    spec_held.listed = vec!["spec_held_example|/tmp/x.binpb".to_string()];
+    let refusal = read_process(&block, &spec_held, &nothing).expect_err("refused");
+    assert!(refusal.contains("names 'spec_held_example'"), "{refusal}");
 }
 
 /// Why the block declines or overrides each estimate, the latter of the
@@ -406,20 +470,56 @@ fn what_the_block_takes_of_ledares_estimates() {
     assert_eq!(found.transient_figures.len(), 1);
 }
 
-/// The Rust table's own files: each process's descriptor, of its PDK, and
-/// its answers.
+/// The Rust table's own files: each process's PDK list, descriptor, and
+/// answers.
 #[test]
 fn the_rust_tables_own_files() {
     let at = directory("own");
     let (block, process) = block_of(&at, &[]);
     let inputs = read_process(&block, &process, &nothing).expect("read");
+    assert_eq!(inputs.list.name, "sky130A");
     assert_eq!(inputs.descriptor.name, "sky130A");
     assert_eq!(inputs.answers, Signoff::default());
 
+    let mut no_list = block.clone();
+    no_list.lists.clear();
+    assert_eq!(
+        read_process(&no_list, &process, &nothing),
+        Err(
+            "--process=sky130A has no --list: the Rust table's file of arguments gives it"
+                .to_string()
+        )
+    );
+
+    let wrong_list = written(
+        &at,
+        "wrong_list.binpb",
+        &PdkList {
+            name: "gf180mcuD".to_string(),
+            ..Default::default()
+        },
+    );
+    let mut mismatched = block.clone();
+    mismatched.lists = vec![("sky130A".to_string(), wrong_list.clone())];
+    assert_eq!(
+        read_process(&mismatched, &process, &nothing),
+        Err(format!("{wrong_list} is gf180mcuD's list, not sky130A's"))
+    );
+
+    let mut other_block = block.clone();
+    let gf_list = written(
+        &at,
+        "gf180mcuD_list.binpb",
+        &PdkList {
+            name: "gf180mcuD".to_string(),
+            ..Default::default()
+        },
+    );
+    other_block.lists.push(("gf180mcuD".to_string(), gf_list));
     let mut other = process.clone();
     other.pdk = "gf180mcuD".to_string();
     assert_eq!(
-        read_process(&block, &other, &nothing),
+        read_process(&other_block, &other, &nothing),
         Err(format!(
             "{} is sky130A's descriptor, not gf180mcuD's",
             process.descriptor.as_deref().expect("given")
@@ -451,7 +551,7 @@ fn the_first_refusal_across_the_inputs() {
     std::fs::create_dir_all(&files).expect("made");
     std::fs::write(files.join("drc.lyrdb"), "<report-database><categories>").expect("written");
     let missing = at.join("missing.binpb").to_string_lossy().into_owned();
-    let (block, mut process) = block_of(&at, &["--check=drc"]);
+    let (block, mut process) = block_of(&at, &[]);
     process.listed = vec![format!("drc|{missing}")];
     process.estimates = vec![missing.clone()];
     process.reports = vec![

@@ -149,8 +149,13 @@ fn a_check_with_nothing_that_it_holds() {
 fn the_families_slots() {
     for pdk in ["gf180mcuD", "sky130A"] {
         let bytes = catalogue_bytes(pdk);
+        let list_var = match pdk {
+            "gf180mcuD" => "GF180MCUD_LIST",
+            _ => "SKY130A_LIST",
+        };
         let mut on = ProcessInputs {
             pdk: pdk.into(),
+            list: crate::lines::whole_table_tests::pdk_list(list_var),
             answers: Signoff::decode_from_slice(&bytes).expect("decoded"),
             answers_bytes: bytes,
             listed: listed(&[], &["high_voltage_wells|no spec yet"], Taken::default()),

@@ -31,6 +31,7 @@ use guidelines::{Decline, GuidelineDeclines};
 use high_voltage_wells_report_rust_proto::ledare::HighVoltageWellsReport;
 use hot_carriers_report_rust_proto::ledare::HotCarriersReport;
 use klayout_report::read_categories;
+use list_rust_proto::ledare::{PdkList, check_entry::Kind as CheckKind};
 use listing::{Dict, Entry, Failure, Taken, TransientFigure, Unread};
 use lvs_report_rust_proto::ledare::LvsReport;
 use matching_report_rust_proto::ledare::MatchingReport;
@@ -165,12 +166,57 @@ pub struct Reports {
     pub circuit: Option<Package>,
 }
 
+/// Ledare's own invariant check keys, which no PDK list declares and which
+/// every process may list exceptions for alongside its list's checks and
+/// pools' opt-out keys.
+pub const INVARIANT_CHECKS: [&str; 4] = ["drops", "matching", "postlayout", "symmetry"];
+
+/// Ledare's own invariant checks whose listed shortfall marks a block
+/// unfinished on every PDK.
+pub const INVARIANT_UNFINISHING: [&str; 1] = ["postlayout"];
+
+/// Every check key a block may list exceptions for on a process whose PDK list
+/// is `list`: Ledare's invariants, every non-spec-held entry of `list.checks`,
+/// and every declared pool's non-empty `opt_out_key`.
+pub fn valid_check_keys(list: &PdkList) -> BTreeSet<String> {
+    let mut keys: BTreeSet<String> = INVARIANT_CHECKS.iter().map(|s| (*s).to_string()).collect();
+    for entry in &list.checks {
+        if !matches!(entry.kind, Some(CheckKind::SpecHeld(_))) {
+            keys.insert(entry.key.clone());
+        }
+    }
+    for pool in &list.pools {
+        if !pool.opt_out_key.is_empty() {
+            keys.insert(pool.opt_out_key.clone());
+        }
+    }
+    keys
+}
+
+/// Every check key whose listed shortfall marks a block unfinished on a
+/// process whose PDK list is `list`: Ledare's unfinishing invariants plus
+/// every entry in `list.checks` with `unfinished = true`.
+pub fn unfinishing_keys(list: &PdkList) -> BTreeSet<String> {
+    let mut keys: BTreeSet<String> = INVARIANT_UNFINISHING
+        .iter()
+        .map(|s| (*s).to_string())
+        .collect();
+    for entry in &list.checks {
+        if entry.unfinished {
+            keys.insert(entry.key.clone());
+        }
+    }
+    keys
+}
+
 /// What the table reads of one process.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProcessInputs {
     pub pdk: String,
     /// The PDK's descriptor.
     pub descriptor: Pdk,
+    /// The PDK's compiled check and pool list (`PdkInfo.list`).
+    pub list: PdkList,
     /// Its whole catalogue, filled from every estimate of a check's figures
     /// as no block takes one (table.py's `answers_of`), and the catalogue's
     /// bytes, which the crate `catalogue` reads its hazards of.
@@ -189,6 +235,7 @@ impl Default for ProcessInputs {
         ProcessInputs {
             pdk: String::new(),
             descriptor: Pdk::default(),
+            list: PdkList::default(),
             answers: Signoff::default(),
             answers_bytes: Vec::new(),
             reports: Reports::default(),
@@ -387,20 +434,19 @@ fn failure_words(failure: Failure<String>) -> String {
 }
 
 /// What the block lists on `process`, by check, and why it opts out of
-/// each check that it does (`listing.listed`, `locate=_located`).
+/// each check that it does (`listing.listed`, `locate=_located`), validated
+/// against `valid_checks` derived from the process's `PdkList` and Ledare's
+/// invariants.
 fn listed(
-    block: &Block,
+    valid_checks: &BTreeSet<String>,
     process: &Process,
     find: &Find<'_>,
 ) -> Result<(Dict<Dict<Entry>>, Dict<String>), String> {
     if process.listed.is_empty() {
         return Ok((Dict::new(), Dict::new()));
     }
-    if block.checks.is_empty() {
-        return Err("--listed requires --check=<check> to declare valid check keys".into());
-    }
     let arguments: Vec<&str> = process.listed.iter().map(String::as_str).collect();
-    let checks: Vec<&str> = block.checks.iter().map(String::as_str).collect();
+    let checks: Vec<&str> = valid_checks.iter().map(String::as_str).collect();
     let mut reader = |rlocation: &str| {
         let path = located(rlocation, find);
         let words = path.display().to_string();
@@ -506,15 +552,32 @@ fn given<'a>(
 }
 
 /// What the table reads of `process` (`render`'s loop, up to its lines):
-/// what the block lists there, the PDK's descriptor and answers, every
-/// report, and what the block takes of Ledare's estimates, refused in that
-/// order.
+/// the PDK's list (`--list`), what the block lists there, the PDK's
+/// descriptor and answers, every report, and what the block takes of
+/// Ledare's estimates, refused in that order.
 pub fn read_process(
     block: &Block,
     process: &Process,
     find: &Find<'_>,
 ) -> Result<ProcessInputs, String> {
-    let (listed_entries, listed_unchecked) = listed(block, process, find)?;
+    let list_rlocation = block.list(&process.pdk).ok_or_else(|| {
+        format!(
+            "--process={} has no --list: the Rust table's file of arguments gives it",
+            process.pdk
+        )
+    })?;
+    let list: PdkList = decoded(&bytes_of(&located(list_rlocation, find))?)
+        .map_err(|error| format!("{list_rlocation} is no PdkList: {error}"))?;
+    if list.name != process.pdk {
+        return Err(format!(
+            "{list_rlocation} is {}'s list, not {}'s",
+            list.name, process.pdk
+        ));
+    }
+    let valid_checks = valid_check_keys(&list);
+    let unfinishing = unfinishing_keys(&list);
+
+    let (listed_entries, listed_unchecked) = listed(&valid_checks, process, find)?;
 
     let rlocation = given(process, &process.descriptor, "--descriptor")?;
     let descriptor: Pdk = decoded(&bytes_of(&located(rlocation, find))?)
@@ -551,11 +614,12 @@ pub fn read_process(
         declines,
         pdk: process.pdk.clone(),
         descriptor,
+        list,
         answers,
         answers_bytes,
         reports,
         listed: Listed {
-            unfinishing: block.unfinishing.clone(),
+            unfinishing,
             unsimulated: block.unsimulated.clone(),
             estimates,
             taken,

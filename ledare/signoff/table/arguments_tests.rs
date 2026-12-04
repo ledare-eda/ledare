@@ -39,8 +39,8 @@ fn a_process_holds_the_lines_after_it() {
         &format!("--block={BLOCK}"),
         "--layout",
         "--diagram",
-        "--check=drc",
-        "--unfinishing=drc",
+        "--list=gf180mcuD|gf180mcuD_list.binpb",
+        "--list=sky130A|sky130A_list.binpb",
         "--process=gf180mcuD",
         "--report=spec|a_0.txtpb",
         "--report=spec|a_1.txtpb",
@@ -64,8 +64,9 @@ fn a_process_holds_the_lines_after_it() {
         ),
         (BLOCK, true, false, true)
     );
-    assert_eq!(block.checks, BTreeSet::from(["drc".to_string()]));
-    assert_eq!(block.unfinishing, BTreeSet::from(["drc".to_string()]));
+    assert_eq!(block.list("gf180mcuD"), Some("gf180mcuD_list.binpb"));
+    assert_eq!(block.list("sky130A"), Some("sky130A_list.binpb"));
+    assert_eq!(block.list("other"), None);
     let found: Vec<_> = block
         .processes
         .iter()
@@ -122,8 +123,26 @@ fn it_refuses_what_it_doesnt_take() {
     );
     assert_eq!(refused(&["--layouts"]), "--layouts: no such argument");
     assert_eq!(refused(&["--layout=1"]), "--layout=1: no such argument");
-    assert_eq!(refused(&["--check="]), "--check= names no check");
-    assert_eq!(refused(&["--check"]), "--check names no check");
+    assert_eq!(
+        refused(&["--list="]),
+        "--list= isn't --list=<pdk>|<rlocation>"
+    );
+    assert_eq!(
+        refused(&["--list=sky130A"]),
+        "--list=sky130A isn't --list=<pdk>|<rlocation>"
+    );
+    assert_eq!(
+        refused(&["--list=sky130A|"]),
+        "--list=sky130A| isn't --list=<pdk>|<rlocation>"
+    );
+    assert_eq!(
+        refused(&["--list=|a.binpb"]),
+        "--list=|a.binpb isn't --list=<pdk>|<rlocation>"
+    );
+    assert_eq!(
+        refused(&["--list=sky130A|a.binpb", "--list=sky130A|b.binpb"]),
+        "--list=sky130A|b.binpb: --list of sky130A is given already"
+    );
 }
 
 /// MainTest.test_guideline_decline_argument_has_a_process, and the same
@@ -145,49 +164,31 @@ fn guideline_decline_argument_has_a_process() {
     assert_eq!(block.processes[0].transient_figures, strings(&["tf.binpb"]));
 }
 
-/// MainTest.test_listed_rejects_unknown_check_key, its parsing; its case of
-/// a block that names no check reaches `inputs::read_process`'s test.
+/// `--listed` requires `--list=<pdk>|<rlocation>` for the process's PDK and
+/// `<check>|<rlocation>` syntax; unknown check keys are validated against
+/// the decoded `PdkList` in `inputs::read_process`.
 #[test]
-fn listed_rejects_unknown_check_key() {
+fn listed_requires_list_for_process_and_well_formed_value() {
     assert_eq!(
         refused(&["--process=sky130A", "--listed=drc|/tmp/drc.binpb"]),
-        "--listed requires --check=<check> to declare valid check keys"
+        "--listed for sky130A requires --list=sky130A|<rlocation> to declare valid check keys"
     );
     assert_eq!(
         refused(&[
-            "--check=drc",
-            "--check=electromigration",
+            "--list=sky130A|sky130A_list.binpb",
             "--process=sky130A",
-            "--listed=bogus|/tmp/bogus.binpb",
+            "--listed=drc",
         ]),
-        "--listed=bogus|/tmp/bogus.binpb names 'bogus', which isn't a known check: drc, \
-         electromigration"
-    );
-    assert_eq!(
-        refused(&["--check=drc", "--process=sky130A", "--listed=drc"]),
         "--listed=drc isn't <check>|<rlocation>"
     );
     let (_, block) = parsed(&[
-        "--check=drc",
-        "--check=electromigration",
+        "--list=sky130A|sky130A_list.binpb",
         "--process=sky130A",
         "--listed=drc|/tmp/drc.binpb",
     ])
     .expect("parsed");
-    assert_eq!(
-        block.checks,
-        BTreeSet::from(["drc".to_string(), "electromigration".to_string()])
-    );
+    assert_eq!(block.list("sky130A"), Some("sky130A_list.binpb"));
     assert_eq!(block.processes[0].listed, strings(&["drc|/tmp/drc.binpb"]));
-}
-
-/// A check's name is written as Python's repr writes it.
-#[test]
-fn an_unknown_checks_name_is_its_repr() {
-    assert!(
-        refused(&["--check=drc", "--process=p", "--listed=it's|x"])
-            .contains("names 'it\\'s', which isn't a known check: drc")
-    );
 }
 
 /// MainTest.test_it_needs_its_target, of the command line's reading.
@@ -366,13 +367,11 @@ fn delimiters_in_values_are_kept() {
         "--target=//t:x=y|z",
         "--output=o=p|q",
         "--block=//a:b=c|d",
-        "--check=drc",
-        "--check=a=b|c",
-        "--unfinishing=u=v|w",
+        "--list=p=q|path=a|b",
         "--unsimulated=monte_carlo|why = a|b",
         "--estimate=n|p,q|a|u|v=w",
         "--estimate-reader=r|a,b=c",
-        "--process=p=q|r",
+        "--process=p=q",
         "--report=drc|path=a|b",
         "--listed=drc|l=a|b",
         "--listed-guidelines=g=a|b",
@@ -387,12 +386,12 @@ fn delimiters_in_values_are_kept() {
         ("//t:x=y|z", "o=p|q")
     );
     assert_eq!(block.label, "//a:b=c|d");
-    assert!(block.checks.contains("a=b|c") && block.unfinishing.contains("u=v|w"));
+    assert_eq!(block.list("p=q"), Some("path=a|b"));
     assert_eq!(block.unsimulated, strings(&["monte_carlo|why = a|b"]));
     assert_eq!(block.estimates[0].unit, "u|v=w");
     assert_eq!(block.readers[0].1, strings(&["a", "b=c"]));
     let process = &block.processes[0];
-    assert_eq!(process.pdk, "p=q|r");
+    assert_eq!(process.pdk, "p=q");
     assert_eq!(process.reports("drc"), &strings(&["path=a|b"])[..]);
     assert_eq!(process.listed, strings(&["drc|l=a|b"]));
     assert_eq!(process.listed_guidelines, strings(&["g=a|b"]));

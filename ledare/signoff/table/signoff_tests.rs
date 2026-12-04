@@ -1079,6 +1079,7 @@ fn the_family_s_slots() {
     let bytes = catalogue_bytes("gf180mcuD");
     let mut on = ProcessInputs {
         pdk: "gf180mcuD".into(),
+        list: crate::lines::whole_table_tests::pdk_list("GF180MCUD_LIST"),
         answers: Signoff::decode_from_slice(&bytes).expect("decoded"),
         answers_bytes: bytes,
         ..ProcessInputs::default()

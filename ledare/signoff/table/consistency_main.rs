@@ -36,7 +36,7 @@ mod tests;
 /// What is missing of a table that `lines::slots` always composes: a
 /// process at least, as every block has one; and in each process its Rules
 /// part, first, with the Spec line, of a block without a spec too, and the
-/// DRC line, or of a block without a layout the Layout line, none of which
+/// LVS line, or of a block without a layout the Layout line, none of which
 /// is ever Unlisted. So a file of arguments that names no process, or a
 /// process whose lines went missing, fails rather than passing with
 /// nothing held.
@@ -58,9 +58,9 @@ fn populated(table: &SignoffTable) -> Vec<String> {
         if !has("spec") {
             found.push(format!("{}: no Spec line", process.pdk));
         }
-        if !has("drc") && !has("layout") {
+        if !has("lvs") && !has("layout") {
             found.push(format!(
-                "{}: neither a DRC line nor a Layout line",
+                "{}: neither an LVS line nor a Layout line",
                 process.pdk
             ));
         }

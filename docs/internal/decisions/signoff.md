@@ -6317,9 +6317,21 @@ renderer discovers the tables' launchers by tag ..."). The binary is a script
 that runs the binary of the crate `signoff_table` (ledare/signoff/table, one for
 every table) on a file of arguments that a rule writes from the target's
 LedareBlockInfo (its label, whether it has a layout and a spec, and, on each
-process, its extracted exception and guideline-decline binaries), from `CHECKS`
-(the valid check keys and the checks whose listed shortfall marks a block
-unfinished), from `ESTIMATES` and `ESTIMATE_READERS` (each estimate of a check's
+process, its extracted exception and guideline-decline binaries), from each
+process's compiled `PdkList` (`--list=<pdk>|<path>` from `PdkInfo.list`,
+supplying the valid check keys alongside Ledare's invariants, the unfinishing
+checks, line order, titles, basis, `guideline_matching_rules`, DRC and matching
+omissions, unimplemented checks with their reasons, and spec-held guidelines,
+dropping any catalogue hazard the list leaves out while keeping full deck
+ownership during DRC classification so omitted decked hazards do not fall back
+onto the DRC row; for every PDK, unimplemented entries whose key has no
+counterpart in the legacy catalogue (such as a PDK listing `drc` or a custom
+check as unimplemented) render an `Unsupported` row with the PDK's reason,
+whereas unimplemented entries whose key is in the legacy catalogue (such as
+`aging`) keep the legacy behaviour—normally `UNLISTED` (no visible row), while
+existing failure rows are kept—so bundled PDKs' tables remain byte-identical
+until a later content PR whose table diff the user reviews exposes their
+reasons), from `ESTIMATES` and `ESTIMATE_READERS` (each estimate of a check's
 figures and its readers) and from every report that its checks' actions wrote:
 DRC's, with the KLayout report among its files, LVS's, the sign-off checks', the
 matching, symmetry and electromigration checks', the voltage, resistor current,

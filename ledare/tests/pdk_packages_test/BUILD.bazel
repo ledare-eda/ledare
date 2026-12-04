@@ -18,7 +18,8 @@ load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_pdk", "ledare_variant", "ledare_verification", "rules_for_tests")
 load("//ledare:pdk.bzl", "ledare_check", "ledare_check_tool", "ledare_pool")
 load("//ledare:values.bzl", "ledare_values")
-load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
+load("//ledare/pdk:answers.bzl", "ANSWERS")
+load("//ledare/tests:pdks.bzl", "PDKS", "PDK_ESTIMATES", "PDK_TARGETS")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//LICENSES:lint.bzl", "license_check")
 load(
@@ -1926,6 +1927,113 @@ ledare_pdk(
 pdk_tools_agreement_rejects_swapped_planners_test(
     name = "pdk_tools_agreement_rejects_swapped_planners_test",
     target_under_test = ":swapped_planners_pdk",
+)
+
+# 12. Step 2.5 end-to-end fixture PDK: a `ledare_pdk` reusing sky130A's
+# descriptor, answers, and tools whose `checks` omits `tap_distance` (Rules)
+# and `routing_over_resistors` (Guidelines). The sign-off table, data, and
+# view for a block built against this PDK must drop both omitted lines.
+ledare_pdk(
+    name = "omitted_hazard_pdk",
+    answers = {
+        key: "//pdks/sky130A:sky130A_%s_answers" % key
+        for key in ANSWERS
+    },
+    cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
+    checks = [
+        "//pdks/sky130A:drc",
+        "//pdks/sky130A:antenna",
+        # `tap_distance` intentionally omitted.
+        "//pdks/sky130A:well_bias",
+        "//pdks/sky130A:voltages",
+        "//pdks/sky130A:resistor_currents",
+        "//pdks/sky130A:preferred_resistor_currents",
+        "//pdks/sky130A:poly_currents",
+        "//pdks/sky130A:narrow_poly",
+        "//pdks/sky130A:high_voltage_wells",
+        "//pdks/sky130A:electromigration",
+        "//pdks/sky130A:tap_contacts",
+        "//pdks/sky130A:contact_coverage",
+        "//pdks/sky130A:redundant_cuts",
+        "//pdks/sky130A:matched_cuts",
+        "//pdks/sky130A:device_sizes",
+        "//pdks/sky130A:mos_capacitor_area",
+        "//pdks/sky130A:hot_carriers",
+        "//pdks/sky130A:speed_critical_fanout",
+        "//pdks/sky130A:butted_taps",
+        "//pdks/sky130A:diode_bias",
+        "//pdks/sky130A:guard_rings",
+        # `routing_over_resistors` intentionally omitted.
+        "//pdks/sky130A:u_shaped_diffusion",
+        "//pdks/sky130A:source_tap_distance",
+        "//pdks/sky130A:aging",
+        "//pdks/sky130A:stress_migration",
+        "//pdks/sky130A:density_gradients",
+        "//pdks/sky130A:self_heating",
+        "//pdks/sky130A:substrate_injection",
+    ],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimate_read_files = {
+        name: "//pdks/sky130A:sky130A_%s_read.binpb" % name
+        for name in PDK_ESTIMATES["sky130A"]
+    },
+    fill_files = [
+        "@sky130//:PDK_ROOT",
+        "@sky130//:sky130A_magic",
+    ],
+    guideline_matching_rules = [],
+    installed = ["@sky130//:sky130A"],
+    layer_properties = ["//pdks/sky130A:sky130A_klayout_layer_files"],
+    mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
+    model_bins = "//pdks/sky130A:sky130A_model_bins_binpb",
+    models = "//pdks/sky130A:sky130A_models",
+    pdk_name = "sky130A",
+    physical_verification = [
+        "@sky130//:PDK_ROOT",
+        "@sky130//:sky130A_magic",
+        "@sky130//:sky130A_magic_extraction",
+        "@sky130//:sky130A_netgen",
+    ],
+    pools = [
+        "//pdks/sky130A:electromigration_pool",
+        "//pdks/sky130A:channel_pool",
+    ],
+    root = "@sky130//:PDK_ROOT",
+    signoff = "//pdks/sky130A:sky130A_signoff_binpb",
+)
+
+ledare_block(
+    name = "omitted_hazard_block",
+    exceptions = "omitted_hazard_exceptions.txtpb",
+    layout = "omitted_hazard.stk",
+    parameters_files = {"sky130A": "parameters.txtpb"},
+    parameters_message = "ledare.NoParameters",
+    pdks = {"sky130A": ":omitted_hazard_pdk"},
+    schematic = "omitted_hazard.schi",
+)
+
+rust_test(
+    name = "omitted_hazard_test",
+    size = "small",
+    srcs = ["omitted_hazard_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        ":omitted_hazard_block_signoff_table",
+        ":omitted_hazard_block_sky130A_signoff_data",
+        ":omitted_hazard_block_sky130A_signoff_view",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "SIGNOFF_DATA": "$(rlocationpath :omitted_hazard_block_sky130A_signoff_data)",
+        "SIGNOFF_TABLE_BIN": "$(rlocationpath :omitted_hazard_block_signoff_table)",
+        "SIGNOFF_VIEW": "$(rlocationpath :omitted_hazard_block_sky130A_signoff_view)",
+    },
+    deps = [
+        "//ledare/signoff/table:signoff_table_rust",
+        "//ledare/signoff/table:signoff_table_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 license_check(name = "license_query")

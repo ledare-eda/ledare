@@ -862,6 +862,7 @@ fn the_familys_slot() {
     let (answers_bytes, answers) = sky130a();
     let mut on = ProcessInputs {
         pdk: "sky130A".into(),
+        list: crate::lines::whole_table_tests::pdk_list("SKY130A_LIST"),
         answers,
         answers_bytes,
         listed: listed(&[], &[], Taken::default()),
