@@ -1394,10 +1394,11 @@ impl Window {
                 reach = reach.max(seams::space(tech, least_rows, a, b, &layers)?);
             }
         }
-        // What `spacing::clearance_above` reads of each shape's layer, which
-        // fails as it would of a row's shapes on it: its own space, a
-        // metal's drawn space and its wide metal's; between two layers,
-        // only rules that may be absent.
+        // What `spacing::clearance_above` reads of the layers, which fails
+        // as it would of two rows' shapes on them: each layer's own space,
+        // a metal's drawn space and its wide metal's, a top plate's
+        // projections' layers and the spaces between every two, read of a
+        // shape of each layer facing one of each.
         let probes: Vec<spacing::Shape<'_>> = layers
             .iter()
             .map(|&layer| spacing::Shape {
@@ -1406,7 +1407,14 @@ impl Window {
                 net: "",
             })
             .collect();
-        spacing::obstacles_of(tech, &probes, least_rows)?;
+        spacing::clearance_above(
+            tech,
+            &probes,
+            &probes,
+            least_rows,
+            &|_, _| false,
+            (&[], &[]),
+        )?;
         for c in &tech.pdk().layout.capacitors {
             if layers.contains(c.bottom.as_str()) {
                 reach = reach.max(c.space_nm);
@@ -1415,10 +1423,12 @@ impl Window {
         for cut in &tech.pdk().layout.cuts {
             if cut.array_space_nm > 0 && layers.contains(cut.name.as_str()) {
                 let keep = if cut.array_reach_nm > 0 {
-                    cut.array_reach_nm + tech.grid()
+                    cut.array_reach_nm.checked_add(tech.grid())
                 } else {
-                    cut.array_space_nm
+                    Some(cut.array_space_nm)
                 };
+                let keep =
+                    keep.ok_or_else(|| Error::value("a cut's arrays' reach past 64 bits"))?;
                 reach = reach.max(keep);
             }
         }
@@ -1431,21 +1441,29 @@ impl Window {
 
     /// Whether [`faced`] may pass over row `j`, at offset `below`, as it
     /// places row `i` at offset `at` or above: `j` stands far enough
-    /// beneath that nothing between them holds `i` higher, and none of
-    /// the sums that reading it makes can pass [`REACH`]. Reading it,
-    /// `cells_gap` stands `i`'s bottom on `j`'s top, a move of `j`'s top
-    /// less `i`'s bottom, and asks a gap of 0 or more, which [`faced`]
-    /// adds to `j`'s offset and that move, `low`, for an offset no higher
-    /// than `at`: so each sum is within `low` and `at`, the gap within
-    /// their difference, and where those four are within the reach, none
-    /// is refused.
+    /// beneath that nothing between them holds `i` higher, and reading it
+    /// would have failed in nothing. Each of the two rows' spans, which
+    /// hold their envelopes, and the two offsets, are within [`REACH`],
+    /// and so `reach`, which with them is no more than four times it
+    /// where `j` stands beneath, so that no sum of a few of them that
+    /// reading `j` makes, a shape moved or a space added, passes 64 bits. And none that the stacking bounds by the reach
+    /// ([`reached`]) passes it: `cells_gap` stands `i`'s bottom on `j`'s
+    /// top, a move of `j`'s top less `i`'s bottom, and asks a gap of 0 or
+    /// more, which [`faced`] adds to `j`'s offset and that move, `low`,
+    /// for an offset no higher than `at`; so each such sum is within `low`
+    /// and `at`, the gap within their difference, and where those four are
+    /// within the reach, none is refused.
     fn passes(&self, j: usize, below: i64, i: usize, at: i64) -> bool {
         let w = i128::from;
-        let beneath = w(below) + w(self.spans[j].1) + w(self.reach) <= w(at) + w(self.spans[i].0);
+        let within = |value: i128| value.unsigned_abs() <= REACH as u128;
+        let (lower, upper) = (self.spans[j], self.spans[i]);
+        let bounded = [lower.0, lower.1, upper.0, upper.1, below, at]
+            .into_iter()
+            .all(|v| within(w(v)));
+        let beneath = w(below) + w(lower.1) + w(self.reach) <= w(at) + w(upper.0);
         let moved = w(self.envelopes[j].1) - w(self.envelopes[i].0);
         let low = w(below) + moved;
-        let within = |value: i128| value.unsigned_abs() <= REACH as u128;
-        beneath && within(moved) && within(low) && within(w(at)) && within(w(at) - low)
+        bounded && beneath && within(moved) && within(low) && within(w(at) - low)
     }
 }
 
@@ -1908,6 +1926,8 @@ fn cells_gap(
     group_a: Option<usize>,
     group_b: Option<usize>,
 ) -> Result<i64> {
+    #[cfg(test)]
+    tests::CELLS_GAPS.with(|read| read.set(read.get() + 1));
     let (mut lower, mut upper) = (
         stacked_shapes(tech, a, across)?,
         stacked_shapes(tech, b, across)?,

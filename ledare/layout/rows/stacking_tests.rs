@@ -11,6 +11,19 @@
 use super::*;
 use crate::fixtures::{PDKS, r, row, tech, varied, with_layer};
 
+thread_local! {
+    /// How many pairs of rows `cells_gap` has read on this thread, which
+    /// a test reads around a stacking.
+    pub(super) static CELLS_GAPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many pairs of rows `cells_gap` reads as `run` runs.
+fn cells_gaps<T>(run: impl FnOnce() -> T) -> (T, usize) {
+    let before = CELLS_GAPS.with(std::cell::Cell::get);
+    let found = run();
+    (found, CELLS_GAPS.with(std::cell::Cell::get) - before)
+}
+
 /// A row of `kind` made for a test: its diffusion at `active`, and
 /// `shapes`; its extent as far as they reach, but where `bottom` or `top`
 /// says otherwise.
@@ -2727,7 +2740,14 @@ fn a_row_of_cells_reads_only_the_rows_below_within_the_rules_reach() {
     );
     let built = vec![row; 40];
     let gaps = vec![0; built.len() - 1];
-    let (found, _, _) = stacked_reading(&tech, &built, &gaps, true).expect("placed");
+    // Stacked, each row reads its neighbour alone, as the stacking reads
+    // each neighbour before `faced`: none twice, where reading every row
+    // below reads each pair.
+    let (placed, read) = cells_gaps(|| stacked_reading(&tech, &built, &gaps, true));
+    let (found, _, _) = placed.expect("placed");
+    assert_eq!(read, 39);
+    let (_, every) = cells_gaps(|| stacked_reading(&tech, &built, &gaps, false));
+    assert_eq!(every, 39 + 39 * 40 / 2);
     let step = tech.snap_up(2000 + space).unwrap();
     let expected: Vec<i64> = (0..40).map(|i| i * step).collect();
     assert_eq!(found, expected);
@@ -2924,4 +2944,88 @@ fn reading_only_the_rows_below_within_the_rules_reach_places_every_row_as_readin
         assert!(compared > 100, "{pdk}: {compared} stacks placed");
         assert!(passed > 100, "{pdk}: {passed} rows passed over");
     }
+}
+
+#[test]
+fn a_rule_that_only_reading_a_far_row_fails_on_fails_as_reading_it() {
+    // sky130A with an undeclared layer that its capacitor's top plate must
+    // not straddle: reading two rows of top plates fails on its space,
+    // whether or not they are neighbours, and three rows, the outer two of
+    // plates, fail as reading every row fails.
+    let tech = varied("sky130A", |pdk| {
+        let layout = pdk.layout.get_or_insert_default();
+        layout.capacitors[0]
+            .no_straddle
+            .push("undeclared".to_string());
+    });
+    let plate = tech.pdk().layout.capacitors[0].plate.clone();
+    let row = |layer: &str| {
+        cells(
+            vec![Shape::new(layer, r(0, 0, 500, 1000), "n")],
+            r(0, 0, 6000, 1000),
+            &[],
+        )
+    };
+    let built = [row(&plate), row("m5"), row(&plate)];
+    let all = stacked_reading(&tech, &built, &[10_000, 10_000], false);
+    assert!(all.is_err(), "{all:?}");
+    assert_eq!(stacked_reading(&tech, &built, &[10_000, 10_000], true), all);
+}
+
+#[test]
+fn a_cut_s_reach_past_64_bits_reads_every_row() {
+    // gf180mcuD with via2's arrays' reach at the most of 64 bits: one row
+    // of cells of via2 reads no pair, and stands, as reading every row
+    // stands it; the window, which can't hold the reach, reads every row.
+    let tech = varied("gf180mcuD", |pdk| {
+        let layout = pdk.layout.get_or_insert_default();
+        let cut = layout
+            .cuts
+            .iter_mut()
+            .find(|c| c.name == "via2")
+            .expect("via2");
+        assert!(cut.array_space_nm > 0);
+        cut.array_reach_nm = i64::MAX;
+    });
+    let built = [cells(
+        vec![Shape::new("via2", r(0, 0, 260, 260), "n")],
+        r(0, 0, 6000, 440),
+        &[],
+    )];
+    assert!(Window::of(&tech, LeastRows::default(), &built, None).is_err());
+    let all = stacked_reading(&tech, &built, &[], false);
+    assert_eq!(all, Ok((vec![0], Vec::new(), false)));
+    assert_eq!(stacked_reading(&tech, &built, &[], true), all);
+}
+
+#[test]
+fn a_row_whose_shapes_reach_past_the_reach_is_read() {
+    // gf180mcuD rows of cells of m5, the fourth reaching to 4500 nm short
+    // of 64 bits in its own coordinates: reading it against the first
+    // moves its shapes past 64 bits, which ends in a panic, the
+    // crate's overflow checks on; the window reads it, as reading every
+    // row does, and ends as that ends.
+    let tech = tech("gf180mcuD");
+    let row = |y0: i64, y1: i64| {
+        cells(
+            vec![Shape::new("m5", r(0, y0, 500, y1), "n")],
+            r(0, y0, 6000, y1),
+            &[],
+        )
+    };
+    let built = [
+        row(0, 440),
+        row(10_000, 10_440),
+        row(-440, 0),
+        row(0, i64::MAX - 4500),
+    ];
+    let ends = |windowed: bool| {
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            stacked_reading(&tech, &built, &[0, 1000, 0], windowed)
+        }))
+        .map_err(|_| "a panic")
+    };
+    let all = ends(false);
+    assert!(!matches!(all, Ok(Ok(_))), "{all:?}");
+    assert_eq!(ends(true), all);
 }
