@@ -2394,6 +2394,36 @@ _LONE_RUNS_FIXTURE_CHECKS = {
     ],
 }
 
+# The check that reads each of sky130A's estimates (its `readers` in
+# pdks/sky130A/BUILD.bazel), and the keys of the fixtures' own entries whose
+# target isn't named by their key, so that each fixture PDK takes only the
+# estimates that a check it lists reads: `ledare_pdk` refuses one whose
+# reader it doesn't list, but for the electromigration pool's planned
+# estimate, which the listed pool reads.
+_SKY130A_ESTIMATE_READERS = {
+    "estimated_electromigration_at_125c": "electromigration",
+    "estimated_gate_body_voltage": "voltages",
+    "estimated_hot_carriers": "hot_carriers",
+    "estimated_hot_carriers_current": "hot_carriers",
+    "estimated_licon_electromigration": "electromigration",
+    "estimated_matched_sizes": "matching",
+    "estimated_mos_capacitor_area": "mos_capacitor_area",
+    "estimated_narrow_poly": "narrow_poly",
+    "estimated_narrow_poly_drop": "narrow_poly",
+    "estimated_poly_currents": "poly_currents",
+    "estimated_speed_critical_fanout": "speed_critical_fanout",
+    "estimated_tap_contacts": "tap_contacts",
+    "estimated_well_bias": "well_bias",
+}
+
+_SKY130A_PLANNED_ESTIMATES = ["estimated_electromigration_at_125c"]
+
+_FIXTURE_ENTRY_KEYS = {
+    ":custom_geometry_check": "custom_geometry",
+    ":geometric_voltages_check": "voltages",
+    ":greedy_supply_voltage": "supply_voltage",
+}
+
 [
     ledare_pdk(
         name = name,
@@ -2407,6 +2437,17 @@ _LONE_RUNS_FIXTURE_CHECKS = {
         estimates = [
             PDK_TARGETS["sky130A"].estimate_targets[estimate]
             for estimate in PDK_ESTIMATES["sky130A"]
+            if (
+                estimate in _SKY130A_PLANNED_ESTIMATES or
+                _SKY130A_ESTIMATE_READERS[estimate] == "matching" or
+                _SKY130A_ESTIMATE_READERS[estimate] in [
+                    _FIXTURE_ENTRY_KEYS.get(
+                        check,
+                        check.split(":")[-1],
+                    )
+                    for check in checks
+                ]
+            )
         ],
         extraction = "//pdks/sky130A:extraction",
         fill = "//pdks/sky130A:fill",
