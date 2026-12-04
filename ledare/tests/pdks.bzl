@@ -105,7 +105,6 @@ PDK_TARGETS = {
         runfiles_manifest = "//pdks/gf180mcuD:runfiles_manifest",
         signoff_binpb = "//pdks/gf180mcuD:gf180mcuD_signoff_binpb",
         signoff_lib = "//pdks/gf180mcuD:gf180mcuD_signoff",
-        signoff_tool_binpb = "//pdks/gf180mcuD:gf180mcuD_signoff_tool_binpb",
         signoff_tool_config = "//pdks/gf180mcuD:signoff_tool_config",
         stress_coefficients = {
             "estimated_diffusion_stress": "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_coefficients",
@@ -219,7 +218,6 @@ PDK_TARGETS = {
         runfiles_manifest = "//pdks/sky130A:runfiles_manifest",
         signoff_binpb = "//pdks/sky130A:sky130A_signoff_binpb",
         signoff_lib = "//pdks/sky130A:sky130A_signoff",
-        signoff_tool_binpb = "//pdks/sky130A:sky130A_signoff_tool_binpb",
         signoff_tool_config = "//pdks/sky130A:signoff_tool_config",
         stress_coefficients = {},
         stress_coefficients_binpb = {},

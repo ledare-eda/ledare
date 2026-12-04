@@ -1090,17 +1090,22 @@ catalogue's order, gf180mcuD's `high_voltage_wells` and `aging` among them, with
 which the program begins every report (`unchecked`), a projection that 2.18
 replaces or drops with the report's field; and the fills' records in their
 order, which only the fill writes. The PDK's `signoff_tool`
-(ledare/toolbox/signoff/tools.bzl) takes its compiled file, its descriptor and
-its estimates, and its `<name>_config` fills the file from the estimates that
-fill one of its hazards, as the `signoff` answers set was (answers.py's
-`--signoff-tool`, `check_estimates.filled`, which fills a hazard by its field's
-name); the tool's `config` is that one file, which the run gives the program
-(`--config`) where it gave the set's file (`--answers`), its report under
-today's name, the user's choice 1 of the design's "What is left to decide". The
-program reads whether a hazard runs from its answer's member and records the
-estimates in its configuration's order, linking none of the catalogue's
-reflection (`hazards_rust`), its report's beginning of it (`report_rust`), or
-`SignoffAnswers` (`program_catalogue_crates_test`). The tool's agreement test
+(ledare/toolbox/signoff/tools.bzl) takes its file, its descriptor and its
+estimates. Its `<name>_config` compiles the file, a textproto, itself, as
+`voltages_config` does, so that a PDK package outside Ledare needs none of
+Ledare's internal schema targets (a compiled `.binpb` is taken too). It fills
+the file from the estimates of the six hazards whose estimates filled the
+`signoff` answers set (`SIGNOFF_ANSWERS` in ledare/pdk/answers.bzl), as that set
+was (answers.py's `--signoff-tool`, `check_estimates.filled`, which fills a
+hazard by its field's name), and from no other's, so that the move fills nothing
+that the set left unfilled; the tool's `config` is that one file, which the run
+gives the program (`--config`) where it gave the set's file (`--answers`), its
+report under today's name, the user's choice 1 of the design's "What is left to
+decide". The program reads whether a hazard runs from its answer's member and
+records the estimates in its configuration's order, linking none of the
+catalogue's reflection (`hazards_rust`), its report's beginning of it
+(`report_rust`), or `SignoffAnswers` (`program_catalogue_crates_test`). The
+tool's agreement test
 (`//ledare/toolbox/signoff/program:signoff_tool_agreement_test`) holds each
 PDK's own file's fourteen hazards and guidelines to its whole catalogue's, and
 the configuration that its list wires, filled, to the `signoff` answers set: the
@@ -1120,7 +1125,12 @@ hazard); a filler of its own in Python (no new production Python: answers.py is
 edited, and one rewritten would be Rust); renaming the reports
 `<target>/<key>.binpb` (their readers have their paths in their actions' keys,
 and would rerun); deleting the `signoff` set with the move (its tests and the
-agreement test read it until 2.18).
+agreement test read it until 2.18); filling the configuration from the estimates
+of all fourteen hazards (an estimate of another, as a downstream PDK's of its
+guard rings, would fill an answer that the report still lists as unchecked,
+which the review of the first draft found); the PDK compiling its file with
+`binary_proto` (the schema target is Ledare's internal one, which a package
+outside Ledare can't name, as the review found too).
 
 **A deck's answer is checked on every PDK by a fixture that breaks the hazard,
 drawn with Ledare's API from the PDK's rules: every rule that the answer names

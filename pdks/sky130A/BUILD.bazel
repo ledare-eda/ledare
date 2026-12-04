@@ -99,20 +99,6 @@ binary_proto(
     proto = "//ledare/pdk:signoff_proto",
 )
 
-# The sign-off tool's own configuration (//ledare/pdk:signoff_tool.proto):
-# the fourteen hazards that the sign-off program checks, copied from the
-# catalogue and the descriptor, which keep theirs until 2.18, and what the
-# program's report carries of the rest of the catalogue, which `signoff_tool`
-# fills from the PDK package's estimates (proposals/pdk_packages.md, "Step 2's
-# toolbox split", 2.17).
-binary_proto(
-    name = "sky130A_signoff_tool_binpb",
-    src = "sky130A_signoff_tool.txtpb",
-    out = "sky130A_signoff_tool.binpb",
-    message = "ledare.SignoffToolConfig",
-    proto = "//ledare/pdk:signoff_tool_proto",
-)
-
 binary_proto(
     name = "sky130A_cell_devices_binpb",
     src = "sky130A_cell_devices.txtpb",
@@ -407,9 +393,15 @@ drc_tool(
     config = ["//third_party/drc/sky130A:decks"],
 )
 
+# The sign-off tool's own configuration (//ledare/pdk:signoff_tool.proto):
+# the fourteen hazards that the sign-off program checks, copied from the
+# catalogue and the descriptor, which keep theirs until 2.18, and what the
+# program's report carries of the rest of the catalogue, which `signoff_tool`
+# compiles and fills from the PDK package's estimates (proposals/pdk_packages.md,
+# "Step 2's toolbox split", 2.17).
 signoff_tool(
     name = "signoff_tool",
-    config = ":sky130A_signoff_tool_binpb",
+    config = "sky130A_signoff_tool.txtpb",
     descriptor = ":sky130A_descriptor_binpb",
     estimates = _ESTIMATE_TARGETS,
 )

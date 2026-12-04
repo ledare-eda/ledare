@@ -190,3 +190,43 @@ fn the_program_s_hazards_are_in_the_catalogue_s_order() {
         .collect();
     assert_eq!(catalogue, signoff_program::HAZARDS);
 }
+
+/// sky130A's configuration filled from the sky130A package's estimates and
+/// a test's estimate of its guard rings, which it answers as unchecked and
+/// whose estimates the catalogue's `signoff` set didn't read: the PDK's own
+/// configuration, the guard rings unchecked and unfilled, as the report
+/// lists them unchecked, so that the move fills nothing that the set left
+/// unfilled.
+#[test]
+fn an_estimate_of_a_hazard_that_the_set_left_unfilled_fills_nothing() {
+    let rf = runfiles::Runfiles::create().expect("runfiles");
+    let estimated: SignoffToolConfig = read(&rf, "SKY130A_GUARD_RINGS_ESTIMATED");
+    let config: SignoffToolConfig = read(&rf, "SKY130A_CONFIG");
+    assert!(
+        matches!(
+            estimated.guard_rings.answer,
+            Some(signoff_rust_proto::ledare::guard_rings::Answer::Unchecked(
+                _
+            ))
+        ),
+        "sky130A's guard rings, with a test's estimate of them, aren't unchecked: {:?}",
+        estimated.guard_rings.answer
+    );
+    assert!(
+        estimated.fills.iter().all(|f| f.hazard != "guard_rings"),
+        "a test's estimate of sky130A's guard rings filled them: {:?}",
+        estimated.fills
+    );
+    assert!(
+        estimated
+            .unchecked
+            .iter()
+            .any(|u| u.hazard == "guard_rings"),
+        "sky130A's report no longer lists its guard rings unchecked"
+    );
+    assert_eq!(
+        estimated.encode_to_vec(),
+        config.encode_to_vec(),
+        "a test's estimate of sky130A's guard rings changed its configuration"
+    );
+}

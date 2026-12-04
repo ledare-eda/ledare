@@ -18,8 +18,10 @@ visibility(INTERNAL)
 # answers set, which the sign-off program read until it took its own
 # configuration (`signoff_tool` of ledare/toolbox/signoff/tools.bzl,
 # proposals/pdk_packages.md, "Step 2's toolbox split", 2.17), and which the
-# sign-off tool's agreement test holds that configuration to until 2.18.
-_SIGNOFF_ANSWERS = (
+# sign-off tool's agreement test holds that configuration to until 2.18. The
+# sign-off tool's configuration is filled from the estimates of these hazards
+# alone too, so that the move fills nothing that the set left unfilled.
+SIGNOFF_ANSWERS = (
     "contact_coverage",
     "mos_capacitor_area",
     "redundant_cuts",
@@ -64,7 +66,7 @@ ANSWERS = {
     # which reads the sign-off tool's own configuration now: the tests that
     # read the catalogue so, and the tool's agreement test, which holds the
     # tool's configuration to it (ledare/toolbox/signoff/program).
-    "signoff": struct(catalogue = True, answers_fields = _SIGNOFF_ANSWERS, all_signoff = False, planned = False),
+    "signoff": struct(catalogue = True, answers_fields = SIGNOFF_ANSWERS, all_signoff = False, planned = False),
     # The sign-off table's, which reads every hazard's answer as the checks'
     # programs fill them, so every estimate of a check's figures, as no block
     # takes one (proposals/done/signoff_table_in_rust.md, "The answers: a set of

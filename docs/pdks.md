@@ -54,7 +54,7 @@ load(
 
 signoff_tool(
     name = "signoff_tool",
-    config = ":my_pdk_signoff_tool_binpb",
+    config = "my_pdk_signoff_tool.txtpb",
     descriptor = ":my_pdk_descriptor_binpb",
     estimates = [":estimated_well_bias"],
 )
@@ -255,11 +255,13 @@ estimates:
 | `electromigration_pool` | `electromigration` | Declares the electromigration layout simulation pool with the toolbox's planner and readings program, and its opt-out key |
 | `channel_pool` | `channel` | Declares the channel-current simulation pool with the toolbox's planner |
 
-`signoff_tool` takes three PDK files. `config` is the PDK's compiled
-`ledare.SignoffToolConfig` (`ledare/pdk/signoff_tool.proto`), which a PDK writes
-as a textproto (`pdks/<pdk>/<pdk>_signoff_tool.txtpb` in this repository) and
-compiles with `binary_proto`. `descriptor` is the PDK's compiled descriptor, and
-`estimates` its `ledare_estimate` targets. The configuration holds:
+`signoff_tool` takes three PDK files. `config` is the PDK's own
+`ledare.SignoffToolConfig` (`ledare/pdk/signoff_tool.proto`) as a textproto
+(`pdks/<pdk>/<pdk>_signoff_tool.txtpb` in this repository), which the macro
+compiles itself, so a PDK package outside Ledare needs no schema target of
+Ledare's; a compiled `.binpb` is accepted too. `descriptor` is the PDK's
+compiled descriptor, and `estimates` its `ledare_estimate` targets. The
+configuration holds:
 
 - the PDK's answers to the fourteen hazards that the sign-off program checks,
   each of the catalogue's message of the same name;
@@ -268,11 +270,14 @@ compiles with `binary_proto`. `descriptor` is the PDK's compiled descriptor, and
 - the hazards that the PDK answers as unchecked, with their reasons, in the
   catalogue's order (`unchecked`), which every report begins with.
 
-The macro's `<name>_config` target fills the file from those of `estimates` that
-fill one of its hazards, and records each fill in `fills`, which a PDK's own
-file leaves empty. That filled file is the tool's `config`, which the program
-reads. The bundled PDKs' configurations copy their catalogues' answers, and a
-test holds them equal.
+The macro's `<name>_config` target compiles the file and fills it from those of
+`estimates` that fill the well bias, the tap contacts, the contact coverage, the
+redundant cuts, the MOS capacitors' area or the speed-critical fanout, and
+records each fill in `fills`, which a PDK's own file leaves empty. An estimate
+of another of the fourteen hazards fills nothing yet. That filled file is the
+tool's `config`, which the program reads; the target's output group `own` holds
+the PDK's own file, compiled. The bundled PDKs' configurations copy their
+catalogues' answers, and a test holds them equal.
 
 At analysis time, `ledare_check_tool` and `ledare_pdk` enforce that:
 

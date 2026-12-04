@@ -46,15 +46,17 @@ def signoff_tool(name, config, descriptor, estimates = [], **kwargs):
     """Declares the toolbox geometric/circuit sign-off program (`shape = "signoff"`).
 
     The program reads the tool's configuration, of the fourteen hazards that
-    it checks: `config`, the PDK's compiled `SignoffToolConfig`
-    (ledare/pdk/signoff_tool.proto), which `<name>_config` fills from those of
-    `estimates`, the PDK package's `ledare_estimate` targets, that fill one of
-    its hazards, `descriptor`'s PDK's, into the tool's `config`
-    (proposals/pdk_packages.md, "Step 2's toolbox split", 2.17).
+    it checks: `config`, the PDK's own `SignoffToolConfig`
+    (ledare/pdk/signoff_tool.proto), its textproto or a compiled `.binpb`,
+    which `<name>_config` compiles and fills from those of `estimates`, the
+    PDK package's `ledare_estimate` targets, that filled the catalogue's
+    `signoff` set, `descriptor`'s PDK's, into the tool's `config`
+    (proposals/pdk_packages.md, "Step 2's toolbox split", 2.17). The output
+    group `own` of `<name>_config` holds the PDK's own file compiled.
 
     Args:
       name: The tool's target name.
-      config: The PDK's compiled `SignoffToolConfig` `.binpb`.
+      config: The PDK's own `SignoffToolConfig`, a `.txtpb` or a `.binpb`.
       descriptor: The PDK's compiled descriptor `.binpb`.
       estimates: The PDK package's `ledare_estimate` targets.
       **kwargs: `ledare_check_tool`'s common attributes; `testonly` and

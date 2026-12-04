@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/pdk/signoff_tool.proto
+# proto-message: ledare.SignoffToolConfig
+
+# A sign-off tool's own configuration of a package outside Ledare, which
+# `signoff_tool` compiles and fills from gf180mcuD's estimate of the MOS
+# capacitors' area, through the public macro alone, as a downstream PDK's
+# would be.
+tap_distance {
+  unchecked { reason: "the public API test's PDK publishes no tap distance" }
+}
+mos_capacitor_area {
+  unchecked {
+    reason: "the public API test's PDK publishes no MOS capacitor area"
+  }
+}
+unchecked {
+  hazard: "tap_distance"
+  reason: "the public API test's PDK publishes no tap distance"
+}

@@ -6,9 +6,12 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_target_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
+load("//ledare:pdk.bzl", "ledare_estimate")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS", "pdk_answers_target")
 load("//LICENSES:lint.bzl", "license_check")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
+load(":config.bzl", "signoff_tool_config")
 load(":testing.bzl", "pdk_signoff_tool_config")
 
 # The toolbox's sign-off program, of a layout's cells and circuit and of a
@@ -226,6 +229,50 @@ py_test(
     for pdk in PDKS
 ]
 
+# Each PDK's own sign-off tool's file, compiled and unfilled: the output
+# group `own` of its `signoff_tool`'s configuration.
+[
+    filegroup(
+        name = pdk + "_signoff_tool_own",
+        testonly = True,
+        srcs = [PDK_TARGETS[pdk].signoff_tool_config],
+        output_group = "own",
+    )
+    for pdk in PDKS
+]
+
+# An estimate of sky130A's guard rings, which sky130A answers as unchecked:
+# one of the fourteen hazards' whose estimates the catalogue's `signoff` set
+# didn't read. The configuration filled from the sky130A package's estimates
+# and it is the PDK's own, as the move fills nothing that the set left
+# unfilled, which the report would list unchecked (the agreement test).
+binary_proto(
+    name = "sky130A_estimated_guard_rings_read_binpb",
+    testonly = True,
+    src = "testdata/sky130A_estimated_guard_rings_read.txtpb",
+    out = "sky130A_estimated_guard_rings_read.binpb",
+    message = "ledare.PdkEstimate",
+    proto = "//ledare/pdk:estimates_proto",
+)
+
+ledare_estimate(
+    name = "estimated_guard_rings",
+    testonly = True,
+    file = ":sky130A_estimated_guard_rings_read_binpb",
+    fills = "signoff",
+    readers = ["guard_rings"],
+)
+
+signoff_tool_config(
+    name = "sky130A_guard_rings_estimated_config",
+    testonly = True,
+    config = ":sky130A_signoff_tool_own",
+    descriptor = PDK_TARGETS["sky130A"].descriptor_binpb,
+    estimates = sorted(PDK_TARGETS["sky130A"].estimate_targets.values()) + [
+        ":estimated_guard_rings",
+    ],
+)
+
 # The catalogue keeps its copy of what the sign-off tool's configuration
 # holds until 2.18 (proposals/pdk_packages.md, "Step 2's toolbox split"):
 # each PDK's own file's fourteen hazards are its whole catalogue's, the
@@ -234,7 +281,8 @@ py_test(
 # wires, filled, holds what the program read of the catalogue filled (the
 # `signoff` answers set) before it: those hazards' answers, the unchecked
 # hazards in the catalogue's order, the guidelines and the fills in their
-# order, so that the program's report keeps its bytes; and the program's
+# order, so that the program's report keeps its bytes; an estimate of a hazard
+# whose estimates the set didn't read fills nothing; and the program's
 # hazards are in the catalogue's order. Small: a few files of each PDK.
 rust_test(
     name = "signoff_tool_agreement_test",
@@ -246,14 +294,17 @@ rust_test(
         for pdk in PDKS
         for target in (
             ":" + pdk + "_signoff_tool_config",
+            ":" + pdk + "_signoff_tool_own",
             PDK_TARGETS[pdk].descriptor_binpb,
             PDK_TARGETS[pdk].signoff_binpb,
-            PDK_TARGETS[pdk].signoff_tool_binpb,
             pdk_answers_target(pdk, "signoff"),
         )
-    ],
+    ] + [":sky130A_guard_rings_estimated_config"],
     edition = RUST_EDITION,
-    env = {"PDKS": ",".join(PDKS)} | {
+    env = {
+        "PDKS": ",".join(PDKS),
+        "SKY130A_GUARD_RINGS_ESTIMATED": "$(rlocationpath :sky130A_guard_rings_estimated_config)",
+    } | {
         "%s_%s" % (
             pdk.upper(),
             key,
@@ -278,7 +329,7 @@ rust_test(
             ),
             (
                 "OWN",
-                PDK_TARGETS[pdk].signoff_tool_binpb,
+                ":" + pdk + "_signoff_tool_own",
             ),
         )
     },
