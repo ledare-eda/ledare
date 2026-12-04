@@ -28,7 +28,6 @@ exports_files([
     "bsim4_mulu0_stress.patch",
     "cards.c",
     "keep_lines.patch",
-    "klu_refactor_singleton.patch",
     "ngspice.sh.tpl",
     "op_soundness.patch",
     "show_exact.patch",
@@ -49,13 +48,14 @@ ngspice_binary(
     tags = ["manual"],
 )
 
-# Regression tests of op_soundness.patch and klu_refactor_singleton.patch: no
-# transient operating point (OPtran removed from CKTop, non-zero step size
-# errors in com_optran, stock com_optran storage semantics), entry-less circuit
-# equation rejection after CKTsetup and SPARSE/KLU parity battery across
-# re-setup and internal-node circuits, NIconvTest rejecting +/-inf, KLU
-# singleton zero-pivot detection, and source stepping leaving no diagonal shunt
-# (while .options gshunt keeps stock first-direct-solve behavior).
+# Regression tests of op_soundness.patch: no transient operating point (OPtran
+# removed from CKTop, non-zero step size errors in com_optran, stock com_optran
+# storage semantics), entry-less circuit equation rejection after CKTsetup and
+# SPARSE/KLU parity battery across re-setup and internal-node circuits,
+# NIconvTest rejecting +/-inf (including KLU's unpatched 1x1 zero-pivot divide),
+# and source stepping leaving CKTdiagGmin unchanged on exit (no 1e-12 S leak at
+# default gshunt, and no shunt turned on after source stepping under explicit
+# .options gshunt).
 py_test(
     name = "op_soundness_test",
     size = "small",

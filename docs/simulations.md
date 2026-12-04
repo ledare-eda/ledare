@@ -217,31 +217,43 @@ finger.
 
 ## When an operating point fails
 
-Every analysis in Ledare that requires a DC operating point — `Op`, the initial
-operating point of `Tran`, `Ac` and `Noise`, and every point of a `Dc` sweep —
-must converge to a finite DC solution. Unlike stock ngspice, Ledare's bundled
-ngspice binary has no transient operating-point fallback (`OPtran`) by
+Every analysis a request asks for that requires a DC operating point — `Op`, the
+initial operating point of `Tran`, `Ac` and `Noise`, and every point of a `Dc`
+sweep — must converge to a finite DC solution. Unlike stock ngspice, Ledare's
+bundled ngspice binary has no transient operating-point fallback (`OPtran`) by
 construction: any `optran` command with a non-zero step size is an error, while
 every compiled deck still emits `optran 1 1 1 0 0 0` so that the `optran` line
 turns off stock ngspice's transient fallback if a deck is run by hand on an
 unpatched build. The bundled simulator also rejects non-ground circuit equations
-with no matrix entry in their row or column at setup (naming each missing node),
-rejects non-finite iterates (`±inf` or `NaN`), fixes KLU's 1×1 zero-pivot check,
-restores `CKTdiagGmin` after source stepping, and fails the session when it
-cannot find a DC solution through direct Newton iteration, gmin stepping or
-source stepping. A transient-settled endpoint is not a DC solution: on a circuit
-with no steady DC state, a short transient stops at an arbitrary voltage that
-depends on capacitances and step length and can produce fabricated currents or
-start a transient volts away from steady state.
+with no matrix entry in their row or column at setup (naming the first ten
+missing nodes and counting any remaining ones), rejects non-finite iterates
+(`±inf` or `NaN`), and does not leak a diagonal `gmin` shunt after source
+stepping. When an analysis a request asks for cannot find a DC solution through
+direct Newton iteration, gmin stepping or source stepping, the session fails. A
+transient-settled endpoint is not a DC solution: on a circuit with no steady DC
+state, a short transient stops at an arbitrary voltage that depends on
+capacitances and step length and can produce fabricated currents or start a
+transient volts away from steady state.
 
-When an operating point fails, the session fails with ngspice's reported error
-line (for example `Error: circuit node <name> has no matrix entry in its ...` at
-setup, or `Error: The operating point could not be simulated successfully.`) and
-the tail of ngspice's log. ngspice's own output in the log — its
-`Last Node Voltages` table and `Warning: singular matrix` messages — shows where
-it stopped, with the caveat that `Last Node Voltages` reflects ngspice's last
-attempt, which may be source stepping near zero supply and so may not name the
-nets that have no DC path.
+When an operating point fails for an analysis a request asks for, the session
+fails with ngspice's reported error line (for example
+`Error: circuit node <name> has no matrix entry in its ...` at setup, or
+`Error: The operating point could not be simulated successfully.`) and the tail
+of ngspice's log. ngspice's own output in the log — its `Last Node Voltages`
+table and `Warning: singular matrix` messages — shows where it stopped, with the
+caveat that `Last Node Voltages` reflects ngspice's last attempt, which may be
+source stepping near zero supply and so may not name the nets that have no DC
+path.
+
+By contrast, the post-analysis operating-point capture (`op` run after a seed's
+analyses, redirected to `ledare_capture.log`) can fail to converge without
+failing the session — for example after a `Dc` sweep whose swept points
+converged while the circuit's resting DC bias does not. In that case the session
+still publishes the requested analyses' plots, `<s>_op.arrow` holds a single
+vector `no_operating_point` with value `1`, and `<s>_devices.show` contains the
+single line `no operating point` (see
+[What every simulation keeps of its operating point](#what-every-simulation-keeps-of-its-operating-point);
+a circuit reload failure after a converged capture still fails the session).
 
 In an extracted netlist, the usual cause of an operating-point failure is a net
 with no DC path in that bias state — for example a node isolated between two off

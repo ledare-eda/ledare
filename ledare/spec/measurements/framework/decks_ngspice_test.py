@@ -357,9 +357,9 @@ class IdealCircuitTest(unittest.TestCase):
     def test_a_circuit_with_no_dc_solution_fails_op_tran_and_dc(self) -> None:
         """A compiled deck runs under KLU with ngspice's transient fallback
         disabled (`optran 1 1 1 0 0 0`), so both a one-node capacitor-only
-        circuit (exercising KLU's 1x1 singleton refactor check and NIconvTest's
-        non-finite guard) and a two-node capacitor-only island fail `Op`,
-        `Tran` and `Dc` with ngspice's operating-point error."""
+        circuit (whose zero 1x1 KLU pivot during refactorisation is rejected by
+        NIconvTest's non-finite guard) and a two-node capacitor-only island fail
+        `Op`, `Tran` and `Dc` with ngspice's operating-point error."""
         singleton = Netlist(kind=circuit_pb2.Module.TESTBENCH)
         singleton.add("I1", parts.isource(1e-3), p=GROUND, n="n")
         singleton.add("C1", parts.capacitor(_C), a="n", b=GROUND)

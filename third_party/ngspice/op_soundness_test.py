@@ -1,33 +1,40 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: Apache-2.0
 
-"""Regression tests for op_soundness.patch and klu_refactor_singleton.patch,
-each failing without its fix:
+"""Regression tests for op_soundness.patch, each failing without its fix:
 
 1. A 1e11 ohm divider reads 0.5 V in a plain `op` after a source-stepped `op`
    (without the patch, the leaked 1e-12 S diagonal shunt pulls it to 0.47619 V).
 2. The same divider reads 0.5 V throughout a `tran` whose own initial operating
    point ran source stepping (the within-job case).
-3. A one-node capacitor-only circuit under `.options klu` fails with a singular
-   matrix instead of returning `sim_status = 0` and `v(n) = inf`.
-4. `NIconvTest` rejects a non-finite (`inf`) solution entry instead of accepting
+3. With explicit `.options gshunt=0.001`, a 1 V / 1 kOhm / 1 kOhm divider whose
+   `tran` operating point ran source stepping reads 0.5 V at the first transient
+   point, the following transient points, and a later `op` after `option
+   gshunt=0` under both SPARSE and KLU (leaving `CKTdiagGmin` untouched on exit
+   from `gillespie_src` instead of turning `gshunt` on).
+4. A one-node capacitor-only circuit under `.options klu` fails instead of
+   returning `sim_status = 0` and `v(n) = inf` (KLU's unpatched `KLU_refactor`
+   accepts the 1x1 zero pivot, and `NIconvTest` rejects the resulting
+   non-finite solution entry).
+5. `NIconvTest` rejects a non-finite (`inf`) solution entry instead of accepting
    it as converged.
-5. Transient operating-point fallback (`OPtran`) is disabled completely in this
+6. Transient operating-point fallback (`OPtran`) is disabled completely in this
    build: no `optran` command gives stock stepping defaults (direct solve on,
    gmin stepping = 1, source stepping = 1) with no startup noise; any non-zero
    step size produces a clear `Error:` without running `OPtran` or mutating
    stepping settings; `optran 1 1 1 0 0 0` stays valid; `.control` stepping
    settings do not leak into unrelated circuits or reloads; and `.spiceinit`
    stepping settings (step size 0) still apply on load and reload.
-6. `.options gshunt=0.001` keeps stock first-direct-solve behavior (a 1 mA
+7. `.options gshunt=0.001` keeps stock first-direct-solve behavior (a 1 mA
    source into 1 kOhm reads 1 V on the first direct `op`).
-7. Every non-ground circuit equation (voltage or current, netlist-named or
+8. Every non-ground circuit equation (voltage or current, netlist-named or
    device-internal, regardless of `#` or `#branch` in its name) with no matrix
    entry in its row or in its column fails under both SPARSE and KLU in either
-   card order, naming the node; every no-DC circuit in the parity battery fails
-   under both solvers; re-setup after `altermod`, `alter`, `mc_source`, and
-   sourcing a second circuit enforces the check cleanly; and healthy circuits
-   with device-internal nodes and pure-digital XSPICE circuits still simulate.
+   card order, naming the first ten missing nodes and counting any remaining
+   ones; every no-DC circuit in the parity battery fails under both solvers;
+   re-setup after `altermod`, `alter`, `mc_source`, and sourcing a second
+   circuit enforces the check cleanly; and healthy circuits with device-internal
+   nodes and pure-digital XSPICE circuits still simulate.
 """
 
 from __future__ import annotations
@@ -71,6 +78,26 @@ optran 0 0 1 0 0 0
 tran 1n 5n
 let last_idx = length(v(m)) - 1
 print v(m)[0] v(m)[last_idx] > ./tran.txt
+.endc
+.end
+"""
+
+_GSHUNT_SOURCE_STEPPING_DECK = """* explicit .options gshunt must not be turned on by gillespie_src exit
+{solver}
+.options gshunt=0.001
+V1 a 0 1
+R1 a m 1k
+R2 m 0 1k
+.control
+set numdgt=12
+optran 0 0 1 0 0 0
+tran 1n 5n
+let last_idx = length(v(m)) - 1
+print v(m)[0] v(m)[1] v(m)[last_idx] > ./tran.txt
+option gshunt=0
+optran 1 1 1 0 0 0
+op
+print v(m) > ./after.txt
 .endc
 .end
 """
@@ -400,6 +427,21 @@ class OpSoundnessTest(unittest.TestCase):
                 values = _printed_values(outputs["tran.txt"])
                 self.assertAlmostEqual(values["v(m)[0]"], 0.5, places=10)
                 self.assertAlmostEqual(values["v(m)[last_idx]"], 0.5, places=10)
+
+    def test_source_stepping_with_explicit_gshunt_does_not_turn_shunt_on(self) -> None:
+        for solver_name, solver_line in (("sparse", ""), ("klu", ".options klu")):
+            with self.subTest(solver=solver_name):
+                ran, outputs = _run_ngspice(
+                    _GSHUNT_SOURCE_STEPPING_DECK.format(solver=solver_line)
+                )
+                self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+                self.assertIn("Starting source stepping", ran.stderr)
+                tran_values = _printed_values(outputs["tran.txt"])
+                self.assertAlmostEqual(tran_values["v(m)[0]"], 0.5, places=9)
+                self.assertAlmostEqual(tran_values["v(m)[1]"], 0.5, places=9)
+                self.assertAlmostEqual(tran_values["v(m)[last_idx]"], 0.5, places=9)
+                after_values = _printed_values(outputs["after.txt"])
+                self.assertAlmostEqual(after_values["v(m)"], 0.5, places=9)
 
     def test_klu_singleton_capacitor_node_fails(self) -> None:
         ran, outputs = _run_ngspice(_KLU_SINGLETON_DECK)

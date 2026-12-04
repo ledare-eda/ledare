@@ -872,16 +872,16 @@ under 0.5 %); selecting KLU in the PDKs' `.spiceinit` (the matrix solver is no
 PDK's choice, and every deck, with a PDK or without, is simulated alike).
 
 **The pinned ngspice binary has no transient operating point by construction,
-rejects entry-less circuit equations at setup, rejects non-finite iterates and
-singular KLU 1×1 pivots, and restores `CKTdiagGmin` after source stepping; every
-compiled deck also emits `optran 1 1 1 0 0 0`.** Stock ngspice 47 enables
+rejects entry-less circuit equations at setup, rejects non-finite iterates, and
+does not leak a diagonal `gmin` shunt after source stepping; every compiled deck
+also emits `optran 1 1 1 0 0 0`.** Stock ngspice 47 enables
 `optran 1 1 1 100n 10u 0` by default (`src/frontend/init.c`), so when `CKTop`
 fails direct Newton iteration, gmin stepping and source stepping, it silently
 runs a 10 µs transient (`OPtran`) and publishes the final time point as the
 operating point, printing only `Note: Transient op started` and
 `Note: Transient op finished successfully` on stderr. Every caller of `CKTop` is
 affected (`op`, `tran`, `ac`, `noise`, and each point of a `dc` sweep under
-`ngbehavior=hsa`). In addition, four simulator bugs undermine operating-point
+`ngbehavior=hsa`). In addition, three simulator bugs undermine operating-point
 soundness: (1) a circuit equation with no matrix entry in its row or column
 (such as a dangling current source `I1 0 n 1m`, or two current sources in
 series) is silently ignored by SPARSE (`TRANSLATE=YES`) and hits KLU's
@@ -891,19 +891,17 @@ when `RTH = 0`), whose 0-based/1-based indexing bug on
 `KLUmatrixNodeCollapsingNewToOld` shifts the solution mapping and corrupts
 healthy nodes when an empty node precedes another node; (2) `NIconvTest`
 (`src/maths/ni/niconv.c`) checked only `isnan(new)`, letting `±inf` pass because
-`fabs(inf - old) > inf` is false; (3) `KLU_refactor`
-(`src/maths/KLU/klu_refactor.c`) omitted the `IS_ZERO (s)` singularity check in
-both singleton (`nk == 1`) branches, so a singular 1×1 BTF block (such as a
-single floating node driven by a current source with a capacitor to ground)
-divided by zero in `KLU_solve` and published `inf` with exit status 0 (also
-reproducible on upstream `pre-master-48` at `6af3a7d08` with SuiteSparse
-7.14.1); and (4) `gillespie_src` in `src/spicelib/analysis/cktop.c` restored
-`CKTdiagGmin` to `gminstart` (`1e-12` S) instead of `CKTgshunt` (0), leaking a
-`1e-12` S shunt to ground on the matrix diagonals that exist for the rest of
-that job (a transient after its own source-stepped operating point or later `dc`
-points) and later analyses in the session until a gmin-stepping run reset it. A
-downstream extracted block reported 70 nA where the circuit carried 12 pA and a
-transient that started 1.87 V from its DC state because of these behaviours.
+`fabs(inf - old) > inf` is false — including when `KLU_refactor` accepts a zero
+pivot in a 1×1 block (such as a single floating node driven by a current source
+with a capacitor to ground) and `KLU_solve` divides by zero to produce `±inf` or
+`NaN`; and (3) `gillespie_src` in `src/spicelib/analysis/cktop.c` ended with
+`ckt->CKTdiagGmin = ckt->CKTgmin = gminstart;`, clobbering `CKTdiagGmin` with
+`gminstart` (`1e-12` S) and leaking a `1e-12` S shunt to ground on the matrix
+diagonals that exist for the rest of that job (a transient after its own
+source-stepped operating point or later `dc` points) and later analyses in the
+session until a gmin-stepping run reset it. A downstream extracted block
+reported 70 nA where the circuit carried 12 pA and a transient that started 1.87
+V from its DC state because of these behaviours.
 
 Because every log-scanning guard against `OPtran` has holes (`set printinfo`
 suppresses `ERR_INFO` notes, `op >& file` redirects output, and `.spiceinit` can
@@ -932,22 +930,26 @@ in `src/spicelib/analysis/cktsetup.c` (before `SMPconvertCOOtoCSC`) that every
 non-ground equation in `ckt->CKTnodes` — voltage or current, netlist-named or
 device-internal, with no name-based or origin-based exemption — has at least one
 allocated matrix entry in both its row and its column under both KLU and SPARSE,
-failing with `E_SINGULAR` and an `Error:` naming each missing node before any
-solve or KLU node collapsing (exempting `#` names can be bypassed by user nodes
-such as `bad#foo`; no built-in device in this build produces a legitimately
-entry-less internal node — VBIC's `dt` in `examples/vbic/self-heat.sp` is an
-explicit 5th netlist terminal, and the only built-in `CKTmkVolt` node that can
-end up entry-less, `BSIM3SOI-FD`'s `m1#Body`, is an upstream
-missing-`B3SOIFDBbPtr` bug — and exempting any entry-less internal node still
-triggers KLU's `NodeCollapsing` bug and corrupts healthy nodes); (b) makes
-`NIconvTest` reject `!isfinite(new) || !isfinite(old)`; and (c) fixes
-`gillespie_src` to restore `CKTgmin` to `gminstart` and `CKTdiagGmin` to
-`CKTgshunt`. `third_party/ngspice/klu_refactor_singleton.patch` (kept separate
-under `LGPL-2.1-or-later` for `src/maths/KLU`, citing
-`2004-2011 University of Florida`, `Timothy A. Davis` and `Ekanathan Palamadai`
-per SuiteSparse 3.7.0 `KLU/README.txt`, and source-file notice
-`2004-2009 Tim Davis`) adds the missing `IS_ZERO (s)` checks to both singleton
-branches of `KLU_refactor`.
+failing with `E_SINGULAR` and `Error:` lines naming the first ten missing nodes
+and counting any remaining ones before any solve or KLU node collapsing
+(exempting `#` names can be bypassed by user nodes such as `bad#foo`; no
+built-in device in this build produces a legitimately entry-less internal node —
+VBIC's `dt` in `examples/vbic/self-heat.sp` is an explicit 5th netlist terminal,
+and the only built-in `CKTmkVolt` node that can end up entry-less,
+`BSIM3SOI-FD`'s `m1#Body`, is an upstream missing-`B3SOIFDBbPtr` bug — and
+exempting any entry-less internal node still triggers KLU's `NodeCollapsing` bug
+and corrupts healthy nodes); (b) makes `NIconvTest` reject
+`!isfinite(new) || !isfinite(old)` (which also rejects KLU's unpatched 1×1
+zero-pivot divide during refactorisation, since `KLU_solve` divides by zero and
+writes `±inf` or `NaN`); and (c) changes `gillespie_src` to restore `CKTgmin`
+only (`ckt->CKTgmin = gminstart;`) and leave `CKTdiagGmin` untouched on exit —
+the zero-source gmin ladder inside `gillespie_src` already restores
+`CKTdiagGmin` to `CKTgshunt` on both failure and completion before the sources
+are raised, and the source-stepping loop itself never modifies `CKTdiagGmin`, so
+`CKTdiagGmin` on exit remains the value the last source step was solved with
+(avoiding both the default `1e-12` S leak and turning a shunt on after a
+source-stepped operating point solved with `CKTdiagGmin = 0` under
+`.options gshunt=...`).
 
 This is a soundness rule, not a convergence aid: circuits that previously
 appeared to converge only through the transient fallback, a leaked shunt, an
@@ -956,28 +958,39 @@ took the fallback now take the existing `no_operating_point` path. *Limits:* a
 device model's own internal `gmin` conductance can still carry an entire bias
 current (for example, a reverse-biased diode with `IS=1p` fed by a 1 mA current
 source solves to `1e9 V` under both SPARSE and KLU, in stock ngspice and in this
-build alike); that is ngspice's device model rather than the leaked diagonal
-shunt fixed here and is outside this rule. *Rejected:* leaving the transient
-fallback on and flagging it (a transient-settled endpoint is not a DC solution
-and still lets fabricated currents, voltages and transient initial states
-through unless every consumer inspects warnings); keeping an opt-in `optran`
-guarded by kernel log scanning (`set printinfo`, `op >& file`, and `.spiceinit`
-bypassed log-text checks, and saving `.control` stepping flags in `com_optran`'s
-statics leaked one circuit's stepping flags into unrelated sourced circuits);
-initializing `CKTdiagGmin` from `TSKgshunt` in `CKTdoJob` (`CKTdoJob` already
-copies `TSKgshunt` into `CKTgshunt`, leaving `CKTdiagGmin` at `0` on the initial
-direct solve; copying `TSKgshunt` into `CKTdiagGmin` there added a diagonal
-shunt to the first direct solve, changing a 1 mA / 1 kΩ circuit with
-`.options gshunt=0.001` from 1 V to 0.5 V); a DC re-solve after the transient
-fallback (the final Newton solve fails the same way when the circuit has no DC
-solution or is singular; the second `op` in the motivating report only appeared
-to converge because the leaked `1e-12` S diagonal shunt remained on existing
-matrix diagonals); setting `optran` in `spinit` or a PDK's `.spiceinit` (a
-compiled deck run by hand on stock ngspice should still turn off stock's
-transient fallback, and refusing transient fallback is no PDK's choice; compare
-the KLU decision above); `optran 0 0 0 0 0 0` (also disables direct Newton
-iteration, gmin stepping and source stepping instead of removing only the
-transient fallback).
+build alike), which is ngspice's device model rather than the leaked diagonal
+shunt fixed here; and a matrix entry that overflows during assembly (for
+example, two behavioural sources each stamping `1e308 * v(a)` with a 1 A source
+into `a`) gives SPARSE a finite iterate (`v(a) = 0`) that leaves the current
+unbalanced, on `main` and on this build alike, because `NIconvTest` checks the
+solution rather than the matrix. Both are outside this rule. *Rejected:* leaving
+the transient fallback on and flagging it (a transient-settled endpoint is not a
+DC solution and still lets fabricated currents, voltages and transient initial
+states through unless every consumer inspects warnings); keeping an opt-in
+`optran` guarded by kernel log scanning (`set printinfo`, `op >& file`, and
+`.spiceinit` bypassed log-text checks, and saving `.control` stepping flags in
+`com_optran`'s statics leaked one circuit's stepping flags into unrelated
+sourced circuits); assigning `CKTdiagGmin = CKTgshunt` on exit from
+`gillespie_src` (when `.options gshunt=0.001` is set and the source-stepped
+operating point solves with `CKTdiagGmin = 0`, turning `CKTdiagGmin` on at exit
+shifts the next transient point and later `op`s from 0.5 V to 0.333 V even after
+`option gshunt=0`); initializing `CKTdiagGmin` from `TSKgshunt` in `CKTdoJob`
+(`CKTdoJob` already copies `TSKgshunt` into `CKTgshunt`, leaving `CKTdiagGmin`
+at `0` on the initial direct solve; copying `TSKgshunt` into `CKTdiagGmin` there
+added a diagonal shunt to the first direct solve, changing a 1 mA / 1 kΩ circuit
+with `.options gshunt=0.001` from 1 V to 0.5 V); patching KLU's `klu_refactor.c`
+to reject 1×1 zero pivots (`NIconvTest`'s non-finite check already rejects the
+resulting `±inf`/`NaN` solution, and patching SuiteSparse KLU adds an
+`LGPL-2.1-or-later` patch that would need re-deriving across upstream
+SuiteSparse bumps); a DC re-solve after the transient fallback (the final Newton
+solve fails the same way when the circuit has no DC solution or is singular; the
+second `op` in the motivating report only appeared to converge because the
+leaked `1e-12` S diagonal shunt remained on existing matrix diagonals); setting
+`optran` in `spinit` or a PDK's `.spiceinit` (a compiled deck run by hand on
+stock ngspice should still turn off stock's transient fallback, and refusing
+transient fallback is no PDK's choice; compare the KLU decision above);
+`optran 0 0 0 0 0 0` (also disables direct Newton iteration, gmin stepping and
+source stepping instead of removing only the transient fallback).
 
 **A `Noise` analysis's output is its spectra plot, which readers integrate over
 the band that they state; its totals plot, of each device's contribution, is the

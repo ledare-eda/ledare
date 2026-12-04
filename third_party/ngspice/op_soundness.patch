@@ -28,8 +28,9 @@ Fixes operating-point soundness bugs in ngspice 47:
    COO-to-CSC compaction) and SPARSE (FirstInCol via IntToExt maps) against
    every non-ground node in CKTnodes (voltage or current, netlist-named or
    device-internal, with no name-based or origin-based exemption). Fails with an
-   Error: line naming each missing node and returns E_SINGULAR before any solve
-   or KLU node collapsing can corrupt healthy nodes or silently ignore the node.
+   Error: line naming the first ten missing nodes and counting any remaining
+   ones, and returns E_SINGULAR before any solve or KLU node collapsing can
+   corrupt healthy nodes or silently ignore the node.
 
 3. Rejects any non-finite solution entry in src/maths/ni/niconv.c: NIconvTest
    previously checked only isnan(new), allowing +/-inf to pass because
@@ -38,14 +39,20 @@ Fixes operating-point soundness bugs in ngspice 47:
 
 4. Fixes the source-stepping diagonal shunt leak in
    src/spicelib/analysis/cktop.c: gillespie_src ended with
-   `ckt->CKTdiagGmin = ckt->CKTgmin = gminstart;`, leaving CKTdiagGmin at gmin
-   (1e-12 S by default) instead of restoring it to CKTgshunt (0 by default), as
-   dynamic_gmin, spice3_gmin, and gillespie_src's own initial gmin stepping all
-   do. Because the matrix loaders add CKTdiagGmin to the matrix diagonals that
-   exist and nothing resets it, every node with a diagonal entry carried a
-   1e-12 S shunt to ground for the rest of that job and later analyses in the
-   session until gmin stepping happened to reset it. Restore CKTgmin to
-   gminstart and CKTdiagGmin to CKTgshunt.
+   `ckt->CKTdiagGmin = ckt->CKTgmin = gminstart;`, clobbering CKTdiagGmin with
+   gmin (1e-12 S by default) after the source-stepping loop finished. Because the
+   matrix loaders add CKTdiagGmin to the matrix diagonals that exist and nothing
+   resets it, every node with a diagonal entry carried a 1e-12 S shunt to ground
+   for the rest of that job and later analyses in the session until gmin
+   stepping happened to reset it. Inside gillespie_src, the zero-source gmin
+   ladder already restores CKTdiagGmin to CKTgshunt on both failure and
+   completion before the sources are raised, and the source-stepping loop never
+   modifies CKTdiagGmin, so CKTdiagGmin on exit is already the value the last
+   source step was solved with. Restore CKTgmin only (`ckt->CKTgmin =
+   gminstart;`) and do not assign CKTdiagGmin on exit, so neither the default
+   (gshunt = 0) nor an explicit `.options gshunt=...` (where the source-stepped
+   operating point solved with CKTdiagGmin = 0) turns a diagonal shunt on after
+   the solve.
 
 diff --git a/src/frontend/init.c b/src/frontend/init.c
 --- a/src/frontend/init.c
@@ -118,13 +125,12 @@ diff --git a/src/spicelib/analysis/cktop.c b/src/spicelib/analysis/cktop.c
  #ifdef XSPICE
      /* gtri - wbk - add convergence problem reporting flags */
      ckt->enh->conv_debug.last_NIiter_call = MIF_FALSE;
-@@ -640,7 +629,8 @@
+@@ -640,7 +629,7 @@
  
          } while ((raise >= 1e-7) && (ConvFact < 1));
  
 -        ckt->CKTdiagGmin = ckt->CKTgmin = gminstart;
 +        ckt->CKTgmin = gminstart;
-+        ckt->CKTdiagGmin = ckt->CKTgshunt;
          FREE (OldRhsOld);
          FREE (OldCKTstate0);
      }
