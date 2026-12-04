@@ -1934,13 +1934,14 @@ clustered by distance). `finish` refuses any statement's area (box or bridge)
 that overlaps or touches an exclusion stated by another statement (including the
 units' exclusions of a passive row named by another statement) or an exclusion
 stated by a placed block or flattened subcell that the statement doesn't name,
-naming both; where another statement's passive row stands between a
-passive-naming statement's first and last rows in one frame, the host (or
-diagram front end) refuses it early at the statement before drawing. `finish`
-also refuses any statement's box that reaches further into a block or that names
-a block that states no area, as a block drawn elsewhere, and holds the fill
-exclusion that the cell and its blocks draw, merged, the blocks', the boxes and
-its own devices', to the space, notches within one piece included: a box near an
+naming both; where another statement's passive row stands between a statement's
+first and last named passive rows in one frame, the host (or diagram front end)
+refuses it early at the statement before drawing (mixed placed-block and passive
+spans and blocks-only bridges are left to `finish`). `finish` also refuses any
+statement's box that reaches further into a block or that names a block that
+states no area, as a block drawn elsewhere, and holds the fill exclusion that
+the cell and its blocks draw, merged, the blocks', the boxes and its own
+devices', to the space, notches within one piece included: a box near an
 unstated MIM's NDMY is refused, and a statement that names that row too joins
 them. A passive row that no statement names is covered when it stands between
 rows of one statement, just as a rail between two rows of a capacitor is. Where

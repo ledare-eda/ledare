@@ -979,11 +979,12 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
             }));
         }
         // The rows whose fill exclusions merge, each of its list; where a
-        // statement naming a passive row spans another statement's passive row
+        // statement's named passive rows span another statement's passive row
         // in one frame's stack, refuse at the statement before anything is
-        // drawn (a statement of placed blocks alone draws bridges, which
-        // `finish` checks). Each becomes a `FillGroup` of its instances and
-        // passive rows, which the placement keeps no fill marker's space within.
+        // drawn (mixed block+passive spans and blocks-only bridges are left
+        // to `finish`'s geometric check). Each becomes a `FillGroup` of its
+        // instances and passive rows, which the placement keeps no fill
+        // marker's space within.
         let mut passive_owner: std::collections::BTreeMap<&str, usize> =
             std::collections::BTreeMap::new();
         for (idx, fill) in recorder.fills.iter().enumerate() {
@@ -1003,12 +1004,12 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
         }
         let mut fill_groups = Vec::new();
         for (idx, fill) in recorder.fills.iter().enumerate() {
-            if !fill.passive_rows.is_empty() {
+            if fill.passive_rows.len() >= 2 {
                 for (_, names, _) in &framed {
                     let positions: Vec<usize> = names
                         .iter()
                         .enumerate()
-                        .filter(|(_, name)| fill.rows.iter().any(|r| r == *name))
+                        .filter(|(_, name)| fill.passive_rows.iter().any(|r| r == *name))
                         .map(|(k, _)| k)
                         .collect();
                     let (Some(&first), Some(&last)) = (positions.first(), positions.last()) else {

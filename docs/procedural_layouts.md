@@ -376,13 +376,14 @@ rows of cells alone, and `exclude_fill` of rows of cells and passive rows:
   named at most once over the script's calls, declared before it; a capacitor's
   rows of units may be split across several `exclude_fill` statements (keeping
   DE.4's 20 µm between groups on gf180mcuD) or some left unnamed, each unit
-  keeping its own exclusion. A statement that names any passive row draws one
-  bounding box from its first contributing row to its last, so where another
-  statement's passive row stands between them in one frame, the host refuses it
-  at the statement before drawing; a statement of placed blocks alone draws
-  bridges that may leave an intervening row untouched, so `finish` decides from
-  the drawn areas and refuses any statement area overlapping or touching another
-  statement's exclusion or an unnamed placed block's stated exclusion.
+  keeping its own exclusion. A statement that names passive rows draws one
+  bounding box covering them, so where another statement's passive row stands
+  between its first and last named passive rows in one frame, the host refuses
+  it at the statement before drawing; mixed placed-block and passive spans and
+  blocks-only statements (which draw bridges that may leave an intervening row
+  untouched) are left to `finish`, which decides from the drawn areas and
+  refuses any statement area overlapping or touching another statement's
+  exclusion or an unnamed placed block's stated exclusion.
 
 The host's fixture `cells_dac.stk.star`, on the rows' fixtures' DAC, places a
 comparator above a mirrored pair of arrays that meet it:

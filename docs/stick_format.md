@@ -1374,12 +1374,13 @@ exclude_fill(*rows: Ref<Cells | Resistors | Capacitors>, why: Text) -> Statement
   (`Declarations.fill_groups`), neighbours or not, where no row of cells stands
   between them, as the merged markers keep none: so two capacitor rows either
   side of a rail stand as near as their other rules allow. Each row is named at
-  most once. Where a statement naming a passive row spans another statement's
+  most once. Where a statement's named passive rows span another statement's
   passive row in one frame, the front end refuses it at the statement before
-  drawing; `finish` refuses any statement area (box or bridge) that overlaps or
-  touches another statement's exclusion or an unnamed placed block's stated
-  exclusion. A row of a diode, a row of transistors, a rail and a track are
-  refused.
+  drawing (mixed placed-block and passive spans and blocks-only bridges are left
+  to `finish`); `finish` refuses any statement area (box or bridge) that
+  overlaps or touches another statement's exclusion or an unnamed placed block's
+  stated exclusion. A row of a diode, a row of transistors, a rail and a track
+  are refused.
 
 | Written | Says |
 | -- | -- |
@@ -2734,7 +2735,7 @@ rows or the drawn cell, as below.
   pin on its own net's metal, as for any pin.
 - **`exclude_fill(row, ..., why = ...)`.** Reading: its `why`, and a row at
   least, each a row of cells, of resistors or of a capacitor. `resolve`: each
-  row named at most once, and no statement naming a passive row spanning another
+  row named at most once, and no statement's named passive rows spanning another
   statement's passive row in one frame. The expansion: the rows of cells'
   instances (`members`) and the passive rows' names (`rows`)
   (`Expanded.fill_exclusions`). The drawing step: it states the fill exclusions
@@ -2987,8 +2988,8 @@ schematic; a row of cells that calls a subcell places no instance, and its
   passed through once, and each `pass_through` passes a port, one that the
   diagram pins nowhere and that a cell of its rows joins; a row is named by one
   `exclude_fill`, once, across rows of cells and passive rows alike, and a
-  statement naming a passive row does not span another statement's passive row
-  in one frame.
+  statement's named passive rows do not span another statement's passive row in
+  one frame.
 - **The schematic's nets:** a symmetry statement's `nets = schematic()` gives a
   pair of which either net is its frame's, the other's net standing in its frame
   or not.

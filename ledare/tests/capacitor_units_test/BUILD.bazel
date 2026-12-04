@@ -609,7 +609,7 @@ py_test(
 # 20 um, interleaved/unnamed-block/side-by-side-frame refusals naming both,
 # rail-between/block-with-passive/spaced-blocks accepted cases through DRC and
 # LVS, and diagram-vs-script exclusion parity (fill_exclusion_rows_test.py).
-# Small (short timeout), in eight shards (one test each): each shard runs at
+# Small (short timeout), in ten shards (one test each): each shard runs at
 # most two small layouts through draw, DRC and LVS (~1 to 5 s each).
 py_test(
     name = "fill_exclusion_rows_test",
@@ -639,7 +639,7 @@ py_test(
         "//tools/netgen",
     ],
     python_version = PYTHON_VERSION,
-    shard_count = 8,
+    shard_count = 10,
     deps = [
         ":two_bit",
         ":two_bit_description",
@@ -662,7 +662,7 @@ py_test(
         "//ledare/schematic",
         "//ledare/schematic/procedural:testing",
         "//ledare/signoff/drc:drc_check",
-        "//ledare/signoff/lvs:lvs_check",
+        "//ledare/toolbox/lvs:lvs_check",
         "//third_party/python:sharded_unittest",
         "@rules_python//python/runfiles",
     ],

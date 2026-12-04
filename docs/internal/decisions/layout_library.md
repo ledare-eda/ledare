@@ -2082,29 +2082,30 @@ naming both and composing each shape's recorded `Shape.scope` with its placement
 path (`fill_exclusion::overlapping`); it reads the areas as drawn, so it holds
 regardless of row order, a row of placed blocks between two passive rows, or
 frames side by side. Where another statement's passive row stands between a
-passive-naming statement's first and last rows in one frame's stack, the host
-(and Stick's front end) refuses it early at the statement before drawing; a
-statement of placed blocks alone draws bridges that may leave an intervening row
-untouched, so the host says nothing of it and `finish` decides. `finish` also
-checks the exclusion's space on every shape of it that the cell and the blocks
-that it places draw, its placed blocks', the statements' boxes and its own
-devices', so that no break of DE.4 among them is drawn without a refusal, before
-the block's DRC, its backstop, would find it: merged and netless as the decks
-read the layer, they keep the space, measured as the deck measures it,
-Euclidean, notches within one piece included: two shapes facing across a gap
-under the space that the layer doesn't cover (`Rect::facing_gap`) and corners
-under it (the crate `cornered`), `finish`'s own notch checks of a net, read on
-the layer (`fill_exclusion::crowded`), naming the statement whose box is one of
-the two or the instance whose marker it is. It doesn't read a block drawn
-elsewhere, an external GDS, whose shapes `Cell.flat` doesn't give: its markers
-are left to the block's DRC at sign-off, which runs DE.4 on the written GDS, the
-external cell's geometry in it. Such a block states no area, so no statement
-draws a box over it, and the rows' placement refuses one, so it waives no space
-beside it. The placement waives the space only where it shows that the layer
-keeps it, else keeping the whole space (routing.md, "At a seam between two
-cells, ..."). A statement whose box would stand near an unstated MIM capacitor's
-exclusion names that row too, as layout/fill's fixture of a MIM capacitor 1.2 um
-over a resistor (testdata/capacitor_over.txtpb; stated in
+statement's first and last named passive rows in one frame's stack, the host
+(and Stick's front end) refuses it early at the statement before drawing; mixed
+placed-block and passive spans (whose box may clear an intervening row
+horizontally) and statements of placed blocks alone (which draw bridges that may
+leave an intervening row untouched) are left to `finish` to judge from the drawn
+areas. `finish` also checks the exclusion's space on every shape of it that the
+cell and the blocks that it places draw, its placed blocks', the statements'
+boxes and its own devices', so that no break of DE.4 among them is drawn without
+a refusal, before the block's DRC, its backstop, would find it: merged and
+netless as the decks read the layer, they keep the space, measured as the deck
+measures it, Euclidean, notches within one piece included: two shapes facing
+across a gap under the space that the layer doesn't cover (`Rect::facing_gap`)
+and corners under it (the crate `cornered`), `finish`'s own notch checks of a
+net, read on the layer (`fill_exclusion::crowded`), naming the statement whose
+box is one of the two or the instance whose marker it is. It doesn't read a
+block drawn elsewhere, an external GDS, whose shapes `Cell.flat` doesn't give:
+its markers are left to the block's DRC at sign-off, which runs DE.4 on the
+written GDS, the external cell's geometry in it. Such a block states no area, so
+no statement draws a box over it, and the rows' placement refuses one, so it
+waives no space beside it. The placement waives the space only where it shows
+that the layer keeps it, else keeping the whole space (routing.md, "At a seam
+between two cells, ..."). A statement whose box would stand near an unstated MIM
+capacitor's exclusion names that row too, as layout/fill's fixture of a MIM
+capacitor 1.2 um over a resistor (testdata/capacitor_over.txtpb; stated in
 fill_exclusion_test.py's `test_passive_rows`) states both rows. The descriptor
 names the layers: `fill_exclusion`, NDMY, the dummy COMP's exclusion, and
 `stated_fill_exclusions`, the others that cover the stated areas alone: on

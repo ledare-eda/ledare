@@ -1683,19 +1683,30 @@ fn units_counted(given: &Given<'_>, rows: &[&CapacitorUnits], what: &str) -> Pla
 
 /// For each of `rows`, bottom up, the `exclude_fill` that names it, where
 /// it is a passive row that one names (`Given::fill_groups`, by its row's
-/// name): two rows of one, neighbours or not, keep no space between
-/// their fill exclusions, which the layout merges over what stands between
-/// them (`stacking::native_offsets_abutting`).
+/// name in `FillGroup.rows`, falling back to legacy passive device names in
+/// `FillGroup.instances` so saved declarations match drawing replay): two rows
+/// of one, neighbours or not, keep no space between their fill exclusions,
+/// which the layout merges over what stands between them
+/// (`stacking::native_offsets_abutting`).
 fn fill_groups(given: &Given<'_>, rows: &[Native]) -> Vec<Option<usize>> {
     let group = |row: &Native| -> Option<usize> {
-        row.passives()?;
-        let Value::Str(name) = row.name_value() else {
-            return None;
+        let passives = row.passives()?;
+        let name = match row.name_value() {
+            Value::Str(name) => Some(name),
+            _ => None,
         };
+        if let Some(name) = name.as_deref()
+            && let Some(idx) = given
+                .fill_groups
+                .iter()
+                .position(|g| g.rows.iter().any(|r| r == name))
+        {
+            return Some(idx);
+        }
         given
             .fill_groups
             .iter()
-            .position(|g| g.rows.iter().any(|r| r == &name))
+            .position(|g| passives.iter().any(|p| g.instances.iter().any(|i| i == p)))
     };
     rows.iter().rev().map(group).collect()
 }

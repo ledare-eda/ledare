@@ -3374,12 +3374,40 @@ layout(
         ["`cap` is excluded from the fill twice: name each row once, in one `exclude_fill`"]
     );
 
-    // A statement naming a passive row spans from its first row to its last;
-    // where another statement's passive row stands between them in the frame's
-    // stack, the front end refuses at the spanning statement, naming both.
-    let spanned = text.replace(
+    // A mixed statement (one placed-block row and one passive row) whose span
+    // includes another statement's passive row is left to `finish`'s geometric
+    // check, because the mixed box may clear the middle row horizontally.
+    let mixed_spanned = text.replace(
         "exclude_fill(arrays, chain, cap, why = \"cells and passives keep the fill out\"),",
         "exclude_fill(arrays, cap, why = \"outer\"),\n        exclude_fill(chain, why = \"middle\"),",
+    );
+    let doc_mixed = read(&mixed_spanned, &schema).unwrap();
+    let report_mixed = check_variants(&mixed_spanned, &doc_mixed, &variants);
+    assert!(
+        report_mixed.diagnostics.is_empty(),
+        "{:?}",
+        report_mixed.diagnostics
+    );
+
+    // Where a statement's own named passive rows span another statement's
+    // passive row in one frame's stack, the front end refuses at the spanning
+    // statement, naming both.
+    let three_passives = text
+        .replace(
+            "left_end(arrays, chain, body, cap),",
+            "left_end(arrays, r1, body1, r2, body2, cap),",
+        )
+        .replace(
+            "right_end(arrays, chain, body, cap),",
+            "right_end(arrays, r1, body1, r2, body2, cap),",
+        )
+        .replace(
+            "chain := resistors(\"R1 R2\", body := rail(\"vss\")),",
+            "r1 := resistors(\"R1\", body1 := rail(\"vss\")),\n                r2 := resistors(\"R2\", body2 := rail(\"vss\")),",
+        );
+    let spanned = three_passives.replace(
+        "exclude_fill(arrays, chain, cap, why = \"cells and passives keep the fill out\"),",
+        "exclude_fill(r1, cap, why = \"outer\"),\n        exclude_fill(r2, why = \"middle\"),",
     );
     let doc_spanned = read(&spanned, &schema).unwrap();
     let report_spanned = check_variants(&spanned, &doc_spanned, &variants);
@@ -3387,22 +3415,22 @@ layout(
     assert_eq!(report_spanned.diagnostics.len(), 1);
     let msg = &report_spanned.diagnostics[0].message;
     assert!(
-        msg.contains("exclude_fill(arrays, cap, why = \"outer\")")
-            && msg.contains("`chain`")
-            && msg.contains("exclude_fill(chain, why = \"middle\")"),
+        msg.contains("exclude_fill(r1, cap, why = \"outer\")")
+            && msg.contains("`r2`")
+            && msg.contains("exclude_fill(r2, why = \"middle\")"),
         "{msg}"
     );
     // The diagnostic points at the spanning statement, not the middle one.
     let span = report_spanned.diagnostics[0].range;
     assert_eq!(
         &spanned[span.start as usize..span.end as usize],
-        "exclude_fill(arrays, cap, why = \"outer\")"
+        "exclude_fill(r1, cap, why = \"outer\")"
     );
 
-    // An unnamed passive row between two rows of one statement is allowed.
-    let unnamed_middle = text.replace(
+    // An unnamed passive row between two passive rows of one statement is allowed.
+    let unnamed_middle = three_passives.replace(
         "exclude_fill(arrays, chain, cap, why = \"cells and passives keep the fill out\"),",
-        "exclude_fill(arrays, cap, why = \"outer\"),",
+        "exclude_fill(r1, cap, why = \"outer\"),",
     );
     let doc_unnamed = read(&unnamed_middle, &schema).unwrap();
     let report_unnamed = check_variants(&unnamed_middle, &doc_unnamed, &variants);

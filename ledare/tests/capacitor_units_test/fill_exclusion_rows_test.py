@@ -5,8 +5,8 @@
 (docs/proposals/parallel_passives.md, step 2b):
 
 - A single capacitor split across two `exclude_fill` statements keeps 20 um
-  (DE.4) between the two groups' rows without a pinned gap, and passes DRC and
-  LVS.
+  (DE.4) between the two groups' rows without a pinned gap — both when
+  neighbours and when separated by a row of cells — and passes DRC and LVS.
 - Refused, each naming both:
   * a statement over the first and third passive rows where another names the
     second, at the statement (before drawing), in both a procedural script and
@@ -18,7 +18,10 @@
   * a statement over two rows of one capacitor either side of a substrate tie;
   * a statement of a placed block and a passive row, drawing one merged box;
   * a statement of two rows of placed blocks far enough apart that it draws no
-    bridge between them, with another statement's passive row between them.
+    bridge between them, with another statement's passive row between them;
+  * a mixed statement of a placed block and a passive row whose box clears an
+    intervening statement's passive row horizontally (not refused early by the
+    host, and accepted by `finish`).
 - A stick diagram and a procedural script that state the same passive rows draw
   the same fill exclusions (merged and split), both through DRC and LVS.
 
@@ -55,7 +58,7 @@ from ledare.pdk import testing as pdk_testing
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import Block, Generator
 from ledare.signoff.drc import drc_check
-from ledare.signoff.lvs import lvs_check
+from ledare.toolbox.lvs import lvs_check
 from ledare.tests.capacitor_units_test.units_pb2 import UnitsParameters
 from third_party.python import sharded_unittest
 
@@ -103,6 +106,76 @@ def _two_bit_child(_params: UnitsParameters, pdk: pdks.Pdk) -> Block:
 def _two_bit_children() -> ChildCells:
     library = cell_pb2.Library.FromString(_Files.two_bit_cells.read_bytes())
     return ChildCells([ChildCell.of_library(library, _TWO_BIT_LABEL)])
+
+
+_TINY_CELL = schematic_script(
+    "tiny_cell",
+    """
+    ports([inout("d"), inp("g"), ground("vss")])
+    nmos("M1", "core", d = "d", g = "g", s = "vss", b = "vss", w = 1000, l = 280)
+    """,
+    parameters=UnitsParameters,
+    module=__name__,
+)
+
+_TINY_CELL_SCRIPT = """
+def layout():
+    place_rows([row("m", "M1", sd = "down"), rail("tie", "vss")])
+    [g] = gate("m", "g")
+    [d] = contacts("m", "d")
+    [s] = contacts("m", "vss")
+    segment("s_tie", s, terminal("tie.s", source = "tie.rail"), layer = "m1", direction = "down")
+    g_reach = access("g_reach", g, layer = "m3", side = "up")
+    d_reach = access("d_reach", d, layer = "m3", side = "down")
+    vss_via = via("vss_via", bottom = "m1", top = "m3")
+    segment("vss_on", terminal("tie.end", source = "tie.rail"), vss_via, layer = "m1", direction = "right", continues = True)
+    export("g", segment("g_col", g_reach.landing, boundary("g_top", layer = "m3", side = "top"), layer = "m3", direction = "up"))
+    export("d", segment("d_col", d_reach.landing, boundary("d_bot", layer = "m3", side = "bottom"), layer = "m3", direction = "down"))
+    export("vss", segment("vss_col", vss_via, boundary("vss_top", layer = "m3", side = "top"), layer = "m3", direction = "up"))
+"""
+
+
+def _tiny_cell_child(params: UnitsParameters, pdk: pdks.Pdk) -> Block:
+    return _TINY_CELL(params, pdk)
+
+
+_SPLIT_ACROSS_CELLS = schematic_script(
+    "split_across_cells",
+    """
+    ports([inout("top"), inout("b1"), inout("cell_d"), inp("cell_g"), ground("vss")])
+    capacitor("C1", "mim", a = "top", b = "b1", w = 5000, l = 5000, multiplier = 2)
+    instance("XCELL", child("tiny_cell"), d = "cell_d", g = "cell_g", vss = "vss")
+    """,
+    parameters=UnitsParameters,
+    children={"tiny_cell": _tiny_cell_child},
+    module=__name__,
+)
+
+_MIXED_CLEARING_MIDDLE = schematic_script(
+    "mixed_clearing_middle",
+    """
+    ports([
+        inout("a1"), inout("b1"),
+        inout("a2"), inout("b2"),
+        inout("x_top"), inout("x_b0"), inout("x_b1"), inout("x_bd"),
+        ground("vss"),
+    ])
+    capacitor("C1", "mim", a = "a1", b = "b1", w = 5000, l = 5000)
+    capacitor("C2", "mim", a = "a2", b = "b2", w = 5000, l = 5000)
+    instance(
+        "X1",
+        child("two_bit"),
+        top = "x_top",
+        b0 = "x_b0",
+        b1 = "x_b1",
+        bd = "x_bd",
+        vss = "vss",
+    )
+    """,
+    parameters=UnitsParameters,
+    children={"two_bit": _two_bit_child},
+    module=__name__,
+)
 
 
 _ONE_CAP_TWO_UNITS = schematic_script(
@@ -719,6 +792,132 @@ def layout():
         boxes = _rects(drawn.cell, pmndmy)
         self.assertEqual(len(boxes), 1, boxes)
         _check_drc_and_lvs("spaced_blocks_over_cap", pdk, blk, drawn.cell)
+
+    def test_split_capacitor_across_cells_row_keeps_20um(self) -> None:
+        # Two `legs = "down"` rows of one capacitor in separate `exclude_fill`
+        # statements separated by a row of cells (`faced` -> `cells_gap`) must
+        # still keep DE.4's full 20 um between their drawn stated boxes
+        # (including the upper row's 460 nm leg), without pinning the gaps.
+        _, _, child_drawn = _draw_script("tiny_cell", _TINY_CELL, _TINY_CELL_SCRIPT)
+        children = ChildCells(
+            [
+                ChildCell.of_library(
+                    child_drawn.library,
+                    "//ledare/tests/capacitor_units_test:tiny_cell",
+                )
+            ]
+        )
+        script = """
+plate = "m4"
+above_plate = "m5"
+column = "m3"
+
+def _column(net, stops):
+    points = [boundary(net + "_column.bottom", layer = column, side = "bottom")] + stops
+    points.append(boundary(net + "_column.top", layer = column, side = "top"))
+    piece = None
+    for k in range(len(points) - 1):
+        piece = segment(
+            "%s_column.%d" % (net, k),
+            points[k],
+            points[k + 1],
+            layer = column,
+            direction = "up",
+        )
+    export(net, piece, run = True)
+    return piece
+
+def _channel(row, below):
+    foot = contacts(row, "b1")[0]
+    landing = via(row + ".b1.via", bottom = plate, top = above_plate)
+    segment(row + ".b1.stub", foot, landing, layer = plate, direction = "down")
+    drop = via(row + ".b1.drop", bottom = column, top = above_plate)
+    track = segment(row + ".b1.track", landing, drop, layer = above_plate, direction = "right")
+    above(bound(row), track, name = row + ".b1.held")
+    above(name = row + ".channel", *([bound(row), track] + below))
+    return drop
+
+def _top(row):
+    pad = contacts(row, "top")[0]
+    drop = via(row + ".top.drop", bottom = column, top = above_plate)
+    segment(row + ".top.run", drop, pad, layer = above_plate, direction = "right")
+    return drop
+
+def layout():
+    upper = capacitor_units("upper", "C1", legs = "down")
+    mid = cells("mid", "XCELL")
+    lower = capacitor_units("lower", "C1", legs = "down")
+    exclude_fill("upper", why = "upper group")
+    exclude_fill("lower", why = "lower group")
+    place_rows([upper, mid, lower])
+
+    upper_drop = _channel("upper", [bound("mid")])
+    lower_drop = _channel("lower", [])
+
+    top_col = _column("top", [_top("lower"), _top("upper")])
+    left_of(top_col, bound("upper"), name = "top.upper")
+    left_of(top_col, bound("mid"), name = "top.mid")
+    left_of(top_col, bound("lower"), name = "top.lower")
+
+    b1_col = _column("b1", [lower_drop, upper_drop])
+    left_of(bound("upper"), b1_col, name = "cols.upper")
+    left_of(bound("mid"), b1_col, name = "cols.mid")
+    left_of(bound("lower"), b1_col, name = "cols.lower")
+
+    for net in ["cell_d", "cell_g", "vss"]:
+        export(net, contacts("mid", net)[0])
+"""
+        pdk, blk, drawn = _draw_script(
+            "split_across_cells",
+            _SPLIT_ACROSS_CELLS,
+            script,
+            children=children,
+        )
+        (pmndmy,) = pdk.descriptor.layout.stated_fill_exclusions
+        boxes = sorted(_rects(drawn.cell, pmndmy), key=lambda r: r.y0)
+        self.assertEqual(len(boxes), 2, boxes)
+        gap_nm = boxes[1].y0 - boxes[0].y1
+        self.assertGreaterEqual(gap_nm, 20_000, boxes)
+        _check_drc_and_lvs("split_across_cells", pdk, blk, drawn.cell)
+
+    def test_mixed_statement_clearing_middle_passive_row_accepted(self) -> None:
+        # A mixed statement (`side_cap`, `bot_blk`) whose box clears an
+        # intervening statement's passive row (`mid_cap`) horizontally must not
+        # be refused early by the host, and must pass `finish`, DRC and LVS.
+        # (`bot_blk` stands at the bottom so the box extends upward from
+        # `two_bit`'s top edge, where its stated `pmndmy` reaches the edge.)
+        script = """
+def layout():
+    side_cap = capacitor_units("side_cap", "C2", legs = "down")
+    mid_cap = capacitor_units("mid_cap", "- - - - - - - - - - - - C1", legs = "down")
+    bot_blk = cells("bot_blk", "X1")
+    exclude_fill("side_cap", "bot_blk", why = "one mixed box")
+    exclude_fill("mid_cap", why = "middle row")
+    place_rows(
+        [side_cap, mid_cap, bot_blk],
+        gaps = [
+            least_gap("side_cap", "mid_cap", 25000),
+            least_gap("mid_cap", "bot_blk", 25000),
+        ],
+    )
+    export("a1", contacts("mid_cap", "a1")[0])
+    export("b1", contacts("mid_cap", "b1")[0])
+    export("a2", contacts("side_cap", "a2")[0])
+    export("b2", contacts("side_cap", "b2")[0])
+    for net in ["x_top", "x_b0", "x_b1", "x_bd", "vss"]:
+        export(net, contacts("bot_blk", net)[0])
+"""
+        pdk, blk, drawn = _draw_script(
+            "mixed_clearing_middle",
+            _MIXED_CLEARING_MIDDLE,
+            script,
+            children=_two_bit_children(),
+        )
+        (pmndmy,) = pdk.descriptor.layout.stated_fill_exclusions
+        boxes = sorted(_rects(drawn.cell, pmndmy), key=lambda r: r.x0)
+        self.assertEqual(len(boxes), 2, boxes)
+        self.assertGreaterEqual(boxes[1].x0 - boxes[0].x1, 20_000, boxes)
+        _check_drc_and_lvs("mixed_clearing_middle", pdk, blk, drawn.cell)
 
     def test_diagram_and_script_draw_same_exclusions(self) -> None:
         for split in (False, True):

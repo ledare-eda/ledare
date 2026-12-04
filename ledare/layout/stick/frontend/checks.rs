@@ -3136,10 +3136,11 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// A statement that names a passive row draws one box from its first row
-    /// to its last. Where another statement's passive row stands between them
-    /// in one frame's stack, refuse at the statement before anything is drawn.
-    /// A statement of placed blocks alone draws bridges, which `finish` checks.
+    /// A statement naming passive rows draws one box from its first named
+    /// passive row to its last. Where another statement's passive row stands
+    /// between them in one frame's stack, refuse at the statement before
+    /// anything is drawn. Mixed block+passive spans and blocks-only bridges
+    /// are left to `finish`'s geometric check.
     fn exclude_fill_spans(&mut self) {
         let is_passive = |row: Id| {
             matches!(
@@ -3147,28 +3148,24 @@ impl<'a> Checker<'a> {
                 Def::Resistors(_) | Def::Capacitors(_)
             )
         };
-        let contributes = |row: Id| match &self.v.thing(row).def {
-            Def::Cells(cells) => cells.subcell.is_none(),
-            Def::Resistors(_) | Def::Capacitors(_) => true,
-            _ => false,
-        };
-        let mut fills: Vec<(&str, Span, &[Id], bool)> = Vec::new();
+        let mut fills: Vec<(&str, Span, &[Id], usize)> = Vec::new();
         let mut passive_owner: BTreeMap<Id, usize> = BTreeMap::new();
         for s in &self.v.statements {
             let StatementKind::ExcludeFill { rows } = &s.kind else {
                 continue;
             };
             let idx = fills.len();
-            let has_passive = rows.iter().any(|&r| is_passive(r));
+            let mut passive_count = 0usize;
             for &r in rows {
                 if is_passive(r) {
+                    passive_count += 1;
                     passive_owner.entry(r).or_insert(idx);
                 }
             }
-            fills.push((s.text.as_str(), s.range, rows.as_slice(), has_passive));
+            fills.push((s.text.as_str(), s.range, rows.as_slice(), passive_count));
         }
-        for (idx, &(text, range, rows, has_passive)) in fills.iter().enumerate() {
-            if !has_passive {
+        for (idx, &(text, range, rows, passive_count)) in fills.iter().enumerate() {
+            if passive_count < 2 {
                 continue;
             }
             for &frame in &self.v.frames {
@@ -3176,7 +3173,7 @@ impl<'a> Checker<'a> {
                 let positions: Vec<usize> = stack
                     .iter()
                     .enumerate()
-                    .filter(|(_, r)| rows.contains(r) && contributes(**r))
+                    .filter(|(_, r)| rows.contains(r) && is_passive(**r))
                     .map(|(k, _)| k)
                     .collect();
                 let (Some(&first), Some(&last)) = (positions.first(), positions.last()) else {

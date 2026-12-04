@@ -777,6 +777,106 @@ fn one_capacitor_split_across_two_fill_groups_keeps_the_exclusions_space() {
     assert!(apart(&merged) >= 1200, "{}", apart(&merged));
 }
 
+#[test]
+fn one_capacitor_split_across_a_row_of_cells_keeps_the_exclusions_space() {
+    // On gf180mcuD, two `legs = "down"` rows of units in two separate
+    // `exclude_fill` statements separated by a row of cells (`faced` ->
+    // `cells_gap`) must still keep DE.4's full 20 um between their drawn
+    // bounding boxes (including the upper row's 460 nm leg), not just between
+    // their raw unit NDMY shapes.
+    use crate::declarations::Instances;
+    use crate::fixtures::{cell_modules, libraries};
+    let modules = cell_modules();
+    let instances: BTreeMap<String, circuit_rust_proto::ledare::Instance> =
+        match &modules["top"].body {
+            Some(circuit_rust_proto::ledare::module::Body::Netlist(netlist)) => netlist
+                .instances
+                .iter()
+                .map(|i| (i.name.clone(), i.clone()))
+                .collect(),
+            _ => panic!("top has a netlist"),
+        };
+    let cells = libraries("gf180mcuD");
+    let rows = [
+        Native::CapacitorUnits(units("upper", "C1", "down", &[])),
+        Native::Instances(Instances {
+            left: vec!["X1".into()],
+            right: None,
+            name: Value::from("mid"),
+            mirrored: Vec::new(),
+            turned: Vec::new(),
+            source: None,
+        }),
+        Native::CapacitorUnits(units("lower", "C1", "down", &[])),
+    ];
+    let split = [
+        crate::native::FillGroup {
+            instances: Vec::new(),
+            rows: vec!["upper".to_string()],
+        },
+        crate::native::FillGroup {
+            instances: Vec::new(),
+            rows: vec!["lower".to_string()],
+        },
+    ];
+    let found = placed_among(
+        "gf180mcuD",
+        &rows,
+        &instances,
+        &cells,
+        &modules,
+        &split,
+        &[],
+    )
+    .expect("placed");
+    let upper = found
+        .rows
+        .iter()
+        .find(|r| r.name == "upper")
+        .expect("upper");
+    let lower = found
+        .rows
+        .iter()
+        .find(|r| r.name == "lower")
+        .expect("lower");
+    let gap = upper.envelope.y0 - lower.envelope.y1;
+    assert!(
+        gap >= 20000,
+        "expected >= 20000 nm between stated boxes across cells row, got {gap}"
+    );
+}
+
+#[test]
+fn legacy_fill_group_instances_places_capacitor_units_identically_to_rows() {
+    // Saved declarations that still carry passive device names in
+    // `FillGroup.instances` (with empty `rows`) map those devices' rows to
+    // the group rather than silently dropping the grouping.
+    let rows = [
+        Native::CapacitorUnits(units("upper", "C1 C2", "down", &[])),
+        Native::CapacitorUnits(units("lower", "C2 C1", "down", &[])),
+    ];
+    let by_rows = placed_grouped(
+        "gf180mcuD",
+        &rows,
+        &[crate::native::FillGroup {
+            instances: Vec::new(),
+            rows: vec!["upper".to_string(), "lower".to_string()],
+        }],
+    )
+    .expect("placed by rows");
+    let legacy = placed_grouped(
+        "gf180mcuD",
+        &rows,
+        &[crate::native::FillGroup {
+            instances: vec!["C1".to_string(), "C2".to_string()],
+            rows: Vec::new(),
+        }],
+    )
+    .expect("placed by legacy instances");
+    let offsets = |p: &Placement| -> Vec<i64> { p.rows.iter().map(|r| r.offset).collect() };
+    assert_eq!(offsets(&legacy), offsets(&by_rows));
+}
+
 /// A row of a capacitor, `name`, of the schematic's `capacitor`, its
 /// bottom plate's cuts on the right.
 fn capacitor_row(name: &str, capacitor: &str) -> Native {
