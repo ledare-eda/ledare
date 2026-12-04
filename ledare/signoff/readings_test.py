@@ -33,6 +33,7 @@ from ledare.circuit import circuit_pb2
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
+from ledare.pdk import testing as pdk_testing
 from ledare.requirements import RequirementError
 from ledare.schematic.schematic import Block
 from ledare.signoff import (
@@ -523,7 +524,7 @@ class LazyTest(unittest.TestCase):
         readings of the inverter on sky130A at 0.9, 1.0 and 1.083 of its
         supply, 75 conditions, which high_voltage_wells.py's test held of
         the check reading its pool (`asked == [75]`)."""
-        sky130 = pdk_lib.load("sky130A")
+        sky130 = pdk_testing.load("sky130A")
         spec = inverter_spec(celsius=90, pdk=sky130, scales=(0.9, 1.0, 1.083))
         asked: list[int] = []
         times = np.array([0.0, 1e-9])

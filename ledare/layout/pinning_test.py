@@ -24,6 +24,7 @@ from ledare.layout.draw import placed_pb2 as draw_placed_pb2
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import (
@@ -284,7 +285,7 @@ class EdgesTest(unittest.TestCase):
     joins it."""
 
     def test_the_schematic_declares_edges_on_ports(self) -> None:
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         self.assertEqual(inverter(units.um(1), pdk).edges, {"a": "bottom", "y": "top"})
         self.assertEqual(anywhere(units.um(1), pdk).edges, {})
         # Only ports that declare an edge change the circuit, and its name.
@@ -298,7 +299,7 @@ class EdgesTest(unittest.TestCase):
         the drains, and not the bottom."""
         for name in _PDKS:
             with self.subTest(name):
-                pdk = pdk_lib.load(name)
+                pdk = pdk_testing.load(name)
                 cell, _ = _draw_script(
                     anywhere(units.um(1), pdk), pdk, "pinning_inverter.stk.star"
                 )
@@ -325,7 +326,7 @@ class EdgesTest(unittest.TestCase):
         which rises from the bottom edge to the gates."""
         for name in _PDKS:
             with self.subTest(name):
-                pdk = pdk_lib.load(name)
+                pdk = pdk_testing.load(name)
                 cell, expanded_text = _draw_script(
                     inverter(units.um(1), pdk), pdk, "pinning_stage.stk.star"
                 )
@@ -344,7 +345,7 @@ class EdgesTest(unittest.TestCase):
         parent joins them: a's the bottom, and y's, its whole column, the
         top. Metal drawn above them makes the cell taller than y's pin
         reaches."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         block = inverter(units.um(1), pdk)
         recorded: list[Rect] = []
 
@@ -377,7 +378,7 @@ class EdgesTest(unittest.TestCase):
         leaving the port out, is checked alike: y's pin over its column, from
         the NMOS's drain up to the top edge, passes, and one that stops short
         of the edge doesn't."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         block = inverter(units.um(1), pdk)
         for short in (0, 500):
             with self.subTest(short=short):

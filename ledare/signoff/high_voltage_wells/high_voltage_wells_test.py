@@ -24,8 +24,8 @@ from ledare.circuit import circuit_pb2
 from ledare.layout.cell import Cell
 from ledare.layout.geometry import Rect
 from ledare.pdk import answers_files
-from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import PdkError
 from ledare.signoff import pool, pool_readings, programs
 from ledare.signoff.electromigration.inverters import inverter_layout, inverter_spec
@@ -39,7 +39,7 @@ from ledare.signoff.readings_pb2 import PoolReadings
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec
 
-SKY130 = pdk_lib.load("sky130A")
+SKY130 = pdk_testing.load("sky130A")
 
 
 def _run(

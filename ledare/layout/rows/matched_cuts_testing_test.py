@@ -9,8 +9,8 @@ from __future__ import annotations
 import unittest
 
 from ledare.layout.rows.matched_cuts_testing import unheld
-from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
+from ledare.pdk import testing as pdk_testing
 
 
 class UnheldTest(unittest.TestCase):
@@ -21,7 +21,7 @@ class UnheldTest(unittest.TestCase):
         PDK's."""
         for name in ("gf180mcuD", "sky130A"):
             with self.subTest(name):
-                pdk = pdk_lib.load(name)
+                pdk = pdk_testing.load(name)
                 copy = unheld(pdk)
                 self.assertEqual(copy.name, name)
                 own_answer = pdk.descriptor.signoff.matched_cuts

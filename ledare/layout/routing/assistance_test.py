@@ -12,7 +12,7 @@ from copy import deepcopy
 from ledare import units
 from ledare.layout.errors import LayoutError
 from ledare.layout.routing.assistance import MatchedNets
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.intents import ParasiticSymmetry, Symmetric
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out
@@ -34,7 +34,7 @@ def schematic(pdk: Pdk) -> Block:
 
 class AssistanceTest(unittest.TestCase):
     def test_queries_are_validated(self) -> None:
-        block = schematic(pdks.load("gf180mcuD"))
+        block = schematic(pdk_testing.load("gf180mcuD"))
         for net, mate in (("ina", "inb"), ("inb", "ina")):
             query = MatchedNets(block, net)
             self.assertEqual((query.a, query.b), (net, mate))
@@ -63,7 +63,7 @@ class AssistanceTest(unittest.TestCase):
     def test_malformed_symmetry_is_a_layout_error(self) -> None:
         for malformed in ("self", "duplicate"):
             with self.subTest(malformed=malformed):
-                block = schematic(pdks.load("gf180mcuD"))
+                block = schematic(pdk_testing.load("gf180mcuD"))
                 pair = block.module.netlist.intents.add().symmetry
                 pair.a = "M1"
                 pair.b = "M1" if malformed == "self" else "M2"
@@ -74,7 +74,7 @@ class AssistanceTest(unittest.TestCase):
 
     def test_intent_scopes_and_additive_exclusions(self) -> None:
         for resistance in (False, True):
-            block = schematic(pdks.load("gf180mcuD"))
+            block = schematic(pdk_testing.load("gf180mcuD"))
             scope = next(
                 c.mirror_parasitics
                 for c in block.module.netlist.intents

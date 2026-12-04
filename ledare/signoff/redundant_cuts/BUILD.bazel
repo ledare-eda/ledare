@@ -59,6 +59,7 @@ py_binary(
         "//ledare/layout:cells",
         "//ledare/layout:subcells",
         "//ledare/pdk",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/signoff:fixture_files",
         "//ledare/signoff:placed_rows",

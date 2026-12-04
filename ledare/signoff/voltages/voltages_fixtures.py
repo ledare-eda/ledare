@@ -61,6 +61,7 @@ testing.py, which holds that check's verdict.
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
@@ -75,7 +76,7 @@ from ledare.pdk import (
     pdk_pb2,
     voltages_estimates_listing,
 )
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import Quantity
 from ledare.schematic.intents import ForwardBiased
@@ -130,7 +131,7 @@ def _stating(name: str) -> Fixture:
     """A block of M1, an NMOS from a to vss, its drain stated forward-
     biased, and X1, a placed block of M3, an NMOS from c to vss, its source
     stated forward-biased in its own module."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     core = pdk.device_class("core")
     nmos = core.nmos(w=1000, l=core.min_length_nm)
     child = Netlist()
@@ -170,7 +171,7 @@ _KINDS = (
 def _kinds(name: str) -> PoolFixture:
     """A device of each kind that the check holds, each terminal at 0 V at
     a DC state at one condition, at 90 °C and the nominal supply."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     package = circuit_pb2.Package(top="kinds")
     module = package.modules.add(name="kinds")
     for device in _KINDS:
@@ -280,7 +281,7 @@ def _measured(
     where given, and `answers` of it."""
 
     def case(name: str) -> PoolFixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         made = spec(pdk)
         if read is None:
             readings = recordings.read(PACKAGE, recorded, pdk.name, PoolReadings)
@@ -301,7 +302,7 @@ def _readings_of(
     gives, whole."""
 
     def readings(name: str) -> PoolReadings:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         found = pool_readings.of_spec(spec(pdk), TARGET, name, _CHECK, voltages=read)
         return found.complete()
 
@@ -315,7 +316,7 @@ def _changed(pdk: Pdk, descriptor: Callable[[pdk_pb2.Pdk], None] | None) -> Pdk:
     changed = pdk_pb2.Pdk()
     changed.CopyFrom(pdk.descriptor)
     descriptor(changed)
-    return pdk_lib.Pdk(changed)
+    return dataclasses.replace(pdk, descriptor=changed)
 
 
 def _unread(
@@ -329,7 +330,7 @@ def _unread(
     `descriptor` changes them where given."""
 
     def case(name: str) -> PoolFixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         made = spec(pdk)
         readings = pool_readings.base(made, target, pdk.name, _CHECK)
         circuit = made.dut.package if package is None else package(made)
@@ -385,7 +386,7 @@ def _action_spec(pdk: Pdk) -> Spec[Any, Any]:
 def _action(name: str) -> PoolFixture:
     """The inverter's DC state at the nominal supply, its readings
     simulated by its pools, recorded, by the PDK's answers file."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     readings = recordings.read(PACKAGE, "action", pdk.name, PoolReadings)
     return PoolFixture(_action_spec(pdk).dut.package, pdk, readings, target=TARGET)
 

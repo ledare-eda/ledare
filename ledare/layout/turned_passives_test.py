@@ -37,6 +37,7 @@ from ledare.layout.geometry import Rect
 from ledare.layout.rows import placed_pb2
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic.schematic import Block, Netlist, ground, inout
 from ledare.signoff.drc import drc_check
@@ -106,7 +107,7 @@ class TurnedPassivesTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.pdk = pdk_lib.load(_PDK)
+        cls.pdk = pdk_testing.load(_PDK)
         cls.tech = Tech(cls.pdk)
         cls.magic = _tool(_MAGIC)
         cls.netgen = _tool(_NETGEN)

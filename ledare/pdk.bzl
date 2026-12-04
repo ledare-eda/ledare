@@ -13,6 +13,7 @@ mapping short name to `ledare_pdk` label), its facts carry the `PdkInfo` map
 
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
 load("//ledare:listing.bzl", "CHECKS", "ESTIMATES")
+load("//ledare:runfiles.bzl", "rlocationpath")
 load("//ledare/pdk:answers.bzl", "ANSWERS")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
 
@@ -34,12 +35,15 @@ PdkInfo = provider(
         "installed": "List of `struct(label = <str>, files = <depset of Files>)` for the PDK's installed tree and copies of its models, which `no_dependency_test` forbids from check programs.",
         "label": "The canonical Label of the `ledare_pdk` target, by which a parent and its children are held to one PDK per name.",
         "layer_properties": "Depset of Files for KLayout layer properties (`.lyp` and root marker).",
+        "layer_properties_file": "The PDK's KLayout layer properties (`.lyp`) File, or None.",
+        "manifest": "Compiled `ledare.PdkManifest` `.binpb` File with `EXEC_PATH` paths for build actions.",
         "mismatch_models": "Directory File of Ledare's mismatch copy of the PDK's models, or None.",
         "model_bins": "Compiled `ledare.ModelBins` `.binpb` File, or None.",
         "models": "Directory File of Ledare's copy of the PDK's models, or None.",
         "name": "The PDK's short name (`pdk_name`, defaulting to the target's name), held equal to the descriptor's `name` field by a validation action.",
         "physical_verification": "Depset of Files for Magic/netgen extraction and LVS.",
         "root": "The PDK's `PDK_ROOT` marker File, or None.",
+        "runfiles_manifest": "Compiled `ledare.PdkManifest` `.binpb` File with `RLOCATION_PATH` paths for tests and `bazel run` binaries.",
         "signoff": "Compiled `ledare.Signoff` `.binpb` File, or None.",
         "stress_coefficients": "Dict from stress estimate name to its `_coefficients.binpb` File.",
         "validation": "Depset of validation Files for this PDK (the descriptor-name check).",
@@ -87,6 +91,79 @@ def _compile_or_keep(ctx, src, out_name, message, proto_target):
         )
         return out
     return src
+
+def _textproto_str(value):
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
+
+def _write_manifest(
+        ctx,
+        suffix,
+        path_kind,
+        path_of,
+        pdk_name,
+        descriptor,
+        signoff,
+        cell_devices,
+        model_bins,
+        root,
+        models,
+        mismatch_models,
+        layer_properties,
+        estimate_read_files,
+        stress_coefficients):
+    out = ctx.actions.declare_file(ctx.label.name + suffix + ".binpb")
+    lines = [
+        "name: " + _textproto_str(pdk_name),
+        "path_kind: " + path_kind,
+        "descriptor: " + _textproto_str(path_of(descriptor)),
+    ]
+    for field_name, file in [
+        ("signoff", signoff),
+        ("cell_devices", cell_devices),
+        ("model_bins", model_bins),
+        ("root", root),
+        ("models_root", models),
+        ("mismatch_models_root", mismatch_models),
+        ("layer_properties", layer_properties),
+    ]:
+        if file != None:
+            lines.append("%s: %s" % (field_name, _textproto_str(path_of(file))))
+    for field_name, entries in [
+        ("estimate_read_files", estimate_read_files),
+        ("stress_coefficients", stress_coefficients),
+    ]:
+        for key, file in sorted(entries.items()):
+            lines.append("%s {" % field_name)
+            lines.append("  key: " + _textproto_str(key))
+            lines.append("  value: " + _textproto_str(path_of(file)))
+            lines.append("}")
+    txtpb = ctx.actions.declare_file(ctx.label.name + suffix + ".txtpb")
+    ctx.actions.write(txtpb, "\n".join(lines) + "\n")
+    binary_proto_action(
+        ctx,
+        src = txtpb,
+        out = out,
+        message = "ledare.PdkManifest",
+        descriptor_sets = ctx.attr._manifest_proto[ProtoInfo].transitive_descriptor_sets,
+    )
+    return out
+
+def _layer_properties_file(ctx):
+    lyp_files = [f for f in ctx.files.layer_properties if f.extension == "lyp"]
+    if len(lyp_files) > 1:
+        fail("%s: layer_properties must contain at most one .lyp file, got %s" % (
+            ctx.label,
+            ", ".join([f.short_path for f in lyp_files]),
+        ))
+    if not lyp_files:
+        non_marker = [f for f in ctx.files.layer_properties if f.basename != "PDK_ROOT"]
+        if non_marker:
+            fail("%s: layer_properties has no .lyp file (got %s)" % (
+                ctx.label,
+                ", ".join([f.short_path for f in non_marker]),
+            ))
+        return None
+    return lyp_files[0]
 
 def _check_unique_sorted(ctx, attr_name, values, allowed = None):
     seen = {}
@@ -196,6 +273,43 @@ def _ledare_pdk_impl(ctx):
             files = depset([ctx.file.mismatch_models]),
         ))
 
+    layer_properties_file = _layer_properties_file(ctx)
+
+    manifest = _write_manifest(
+        ctx,
+        "_manifest",
+        "EXEC_PATH",
+        lambda f: f.path,
+        pdk_name,
+        descriptor,
+        signoff,
+        cell_devices,
+        ctx.file.model_bins,
+        ctx.file.root,
+        ctx.file.models,
+        ctx.file.mismatch_models,
+        layer_properties_file,
+        estimate_read_files,
+        stress_coefficients,
+    )
+    runfiles_manifest = _write_manifest(
+        ctx,
+        "_runfiles_manifest",
+        "RLOCATION_PATH",
+        lambda f: rlocationpath(ctx, f),
+        pdk_name,
+        descriptor,
+        signoff,
+        cell_devices,
+        ctx.file.model_bins,
+        ctx.file.root,
+        ctx.file.models,
+        ctx.file.mismatch_models,
+        layer_properties_file,
+        estimate_read_files,
+        stress_coefficients,
+    )
+
     return [
         DefaultInfo(
             files = depset([descriptor]),
@@ -203,6 +317,9 @@ def _ledare_pdk_impl(ctx):
         ),
         OutputGroupInfo(
             _validation = depset([validated]),
+            descriptor = depset([descriptor]),
+            manifest = depset([manifest]),
+            runfiles_manifest = depset([runfiles_manifest]),
         ),
         PdkInfo(
             answers = answers,
@@ -216,12 +333,15 @@ def _ledare_pdk_impl(ctx):
             installed = installed,
             label = ctx.label,
             layer_properties = depset(ctx.files.layer_properties),
+            layer_properties_file = layer_properties_file,
+            manifest = manifest,
             mismatch_models = ctx.file.mismatch_models,
             model_bins = ctx.file.model_bins,
             models = ctx.file.models,
             name = pdk_name,
             physical_verification = depset(ctx.files.physical_verification),
             root = ctx.file.root,
+            runfiles_manifest = runfiles_manifest,
             signoff = signoff,
             stress_coefficients = stress_coefficients,
             validation = depset([validated]),
@@ -274,7 +394,10 @@ PDK's files, models, answers, estimates and guideline basis through `PdkInfo`.
         ),
         "layer_properties": attr.label_list(
             allow_files = True,
-            doc = "KLayout layer properties files (`.lyp` and root marker) for layout views and renders.",
+            doc = """KLayout layer properties for layout views and renders: at most one `.lyp`
+file, which the manifest names, and the PDK's `PDK_ROOT` marker, which the GDS
+view still reads. A group of several `.lyp` files, such as a default and a debug
+palette, is refused; pass the default alone.""",
         ),
         "mismatch_models": attr.label(
             allow_single_file = True,
@@ -312,6 +435,10 @@ PDK's files, models, answers, estimates and guideline basis through `PdkInfo`.
             default = "//ledare/pdk:cell_devices_proto",
             providers = [ProtoInfo],
         ),
+        "_manifest_proto": attr.label(
+            default = "//ledare/pdk:manifest_proto",
+            providers = [ProtoInfo],
+        ),
         "_pdk_proto": attr.label(
             default = "//ledare/pdk:pdk_proto",
             providers = [ProtoInfo],
@@ -324,6 +451,154 @@ PDK's files, models, answers, estimates and guideline basis through `PdkInfo`.
             default = "//ledare/pdk:validate_pdk_name",
             executable = True,
             cfg = "exec",
+        ),
+    },
+)
+
+def _shell_quoted(text):
+    return "'" + text.replace("'", "'\\''") + "'"
+
+# The program that `ledare_pdk_render` writes. It tries the runfiles directory
+# that its caller names (`RUNFILES_DIR`), as `bazel test` and a Python caller
+# do, and falls back to its own beside it (`$0.runfiles`), as `bazel run` makes,
+# so a stale `RUNFILES_DIR` doesn't hide a populated tree beside the wrapper;
+# both of its paths are rlocation paths, which name a file of a populated
+# runfiles directory directly. A runfiles manifest alone can't run the renderer,
+# whose Python launcher needs the directory, so it reads none and says so.
+_RENDER_WRAPPER = """#!/bin/sh
+set -eu
+dir=""
+for candidate in "${{RUNFILES_DIR:-}}" "$0.runfiles"; do
+  [ -n "$candidate" ] || continue
+  case "$candidate" in
+    /*) ;;
+    *) candidate="$PWD/$candidate" ;;
+  esac
+  if [ -e "$candidate/"{renderer} ] && [ -e "$candidate/"{manifest} ]; then
+    dir="$candidate"
+    break
+  fi
+done
+if [ -z "$dir" ]; then
+  echo "$0: runfiles directory not found, or not populated: ${{RUNFILES_DIR:-$0.runfiles}}" >&2
+  echo "$0: Ledare's Python programs need one; a runfiles manifest alone, as with --enable_runfiles=no, is not supported" >&2
+  exit 1
+fi
+RUNFILES_DIR="$dir"
+export RUNFILES_DIR
+unset RUNFILES_MANIFEST_FILE
+exec "$dir/"{renderer} "--pdk-manifest=$dir/"{manifest} "$@"
+"""
+
+def _ledare_pdk_render_impl(ctx):
+    pdk_info = ctx.attr.pdk[PdkInfo]
+    renderer = ctx.attr._render[DefaultInfo]
+    executable = renderer.files_to_run.executable
+    files = [executable, pdk_info.runfiles_manifest, pdk_info.descriptor]
+    if pdk_info.layer_properties_file != None:
+        files.append(pdk_info.layer_properties_file)
+
+    script = ctx.actions.declare_file(ctx.label.name + ".sh")
+    ctx.actions.write(
+        script,
+        _RENDER_WRAPPER.format(
+            renderer = _shell_quoted(rlocationpath(ctx, executable)),
+            manifest = _shell_quoted(rlocationpath(ctx, pdk_info.runfiles_manifest)),
+        ),
+        is_executable = True,
+    )
+    runfiles = ctx.runfiles(
+        files = files,
+    ).merge(renderer.default_runfiles)
+    return [
+        DefaultInfo(
+            executable = script,
+            runfiles = runfiles,
+        ),
+        OutputGroupInfo(
+            _validation = pdk_info.validation,
+        ),
+    ]
+
+ledare_pdk_render = rule(
+    implementation = _ledare_pdk_render_impl,
+    executable = True,
+    doc = """Declares a standalone layout renderer bound to one `ledare_pdk` target.
+
+Runs `//ledare/view/layout:render` with `--pdk-manifest` bound to the PDK's
+`RLOCATION_PATH` manifest (a caller cannot override `--pdk-manifest`, though
+`--layer-properties` may still override the `.lyp` per invocation). The
+wrapper's runfiles carry only the renderer's own runfiles, the PDK's runfiles
+manifest, its descriptor, and its KLayout layer properties file — never
+simulator models, model bins, sign-off catalogues, or estimates.
+
+Requires a populated runfiles directory, its caller's (`RUNFILES_DIR`) or its
+own (as `bazel run` provides); a manifest-only launch (such as
+`--enable_runfiles=no`) is not supported for any of Ledare's Python programs
+because `rules_python`'s launcher requires a runfiles directory.
+""",
+    attrs = {
+        "pdk": attr.label(
+            mandatory = True,
+            providers = [PdkInfo],
+            doc = "The `ledare_pdk` target to bind the renderer to.",
+        ),
+        "_render": attr.label(
+            default = Label("//ledare/view/layout:render"),
+            executable = True,
+            cfg = "target",
+        ),
+    },
+)
+
+def _pdk_test_catalog_impl(ctx):
+    lines = []
+    runfiles_files = []
+    for name, target in sorted(ctx.attr.pdks.items()):
+        info = target[PdkInfo]
+        if name != info.name:
+            fail("%s: pdks key %r does not match %s's pdk_name %r" % (
+                ctx.label,
+                name,
+                target.label,
+                info.name,
+            ))
+        lines.append("manifests {")
+        lines.append("  key: " + _textproto_str(name))
+        lines.append("  value: " + _textproto_str(rlocationpath(ctx, info.runfiles_manifest)))
+        lines.append("}")
+        runfiles_files.append(info.runfiles_manifest)
+        runfiles_files.append(info.descriptor)
+    txtpb = ctx.actions.declare_file(ctx.label.name + ".txtpb")
+    ctx.actions.write(txtpb, "\n".join(lines) + ("\n" if lines else ""))
+    out = ctx.actions.declare_file(ctx.label.name + ".binpb")
+    binary_proto_action(
+        ctx,
+        src = txtpb,
+        out = out,
+        message = "ledare.PdkCatalog",
+        descriptor_sets = ctx.attr._manifest_proto[ProtoInfo].transitive_descriptor_sets,
+    )
+    return [
+        DefaultInfo(
+            files = depset([out]),
+            runfiles = ctx.runfiles(files = [out] + runfiles_files),
+        ),
+    ]
+
+pdk_test_catalog = rule(
+    implementation = _pdk_test_catalog_impl,
+    doc = "Compiles a test-only `ledare.PdkCatalog` mapping PDK short names to their `runfiles_manifest` rlocationpaths.",
+    attrs = {
+        "pdks": attr.string_keyed_label_dict(
+            mandatory = True,
+            providers = [PdkInfo],
+            doc = "Map from PDK short name to `ledare_pdk` target.",
+        ),
+        "_binary_proto_compiler": BINARY_PROTO_COMPILER,
+        "_manifest_proto": attr.label(
+            default = "//ledare/pdk:manifest_proto",
+            providers = [ProtoInfo],
         ),
     },
 )

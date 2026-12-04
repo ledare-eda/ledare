@@ -53,7 +53,7 @@ from ledare.layout.routing.graph import Graph
 from ledare.layout.routing.graph_messages import graph_of_message
 from ledare.layout.stick import diagram
 from ledare.layout.stick.expansion import expansion_pb2
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 
 POWER_SWITCH = block_lib.load("//blocks/power_switch:power_switch")
 power_switch = POWER_SWITCH.generator
@@ -121,7 +121,11 @@ def _drawn(name: str, least: bool = False) -> Cell:
     """The block drawn from its diagram on `name`, at its parameters, or
     at least wire width where `least`."""
     p = params(name)
-    return _layout().draw(_without_wire_width(p) if least else p, pdks.load(name)).cell
+    return (
+        _layout()
+        .draw(_without_wire_width(p) if least else p, pdk_testing.load(name))
+        .cell
+    )
 
 
 def _graphs(name: str) -> tuple[Graph, Graph]:
@@ -129,7 +133,7 @@ def _graphs(name: str) -> tuple[Graph, Graph]:
     widths, both widths cleared, each expanded on the rows that the
     parameters place, as the picture's test expanded its picture twice on
     one placement."""
-    pdk = pdks.load(name)
+    pdk = pdk_testing.load(name)
     stated = params(name)
     least = PowerSwitchParameters()
     least.CopyFrom(stated)
@@ -239,7 +243,7 @@ class NamesTest(unittest.TestCase):
         self.assertNotEqual(relabelled, _text())
         for name in _PDKS:
             with self.subTest(pdk=name):
-                layout = _layout(relabelled).draw(params(name), pdks.load(name))
+                layout = _layout(relabelled).draw(params(name), pdk_testing.load(name))
                 self.assertEqual(layout.cell.fingerprint(), _drawn(name).fingerprint())
 
 

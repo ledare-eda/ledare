@@ -23,6 +23,7 @@ from ledare.circuit import circuit_pb2
 from ledare.layout.cell import Cell, Shape
 from ledare.layout.geometry import Rect
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import Block, Netlist, ground, inout
 from ledare.signoff import fixture_files, placed_rows
 from ledare.signoff.fixture_files import Fixture
@@ -49,7 +50,7 @@ def _rows(names: str, up: bool) -> fixture_files.Case:
     rows alone."""
 
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         block = _block(pdk)
         sd = "up" if up else "down"
         placed = placed_rows.rows(
@@ -70,7 +71,7 @@ def _hand(shapes: list[Shape]) -> fixture_files.Case:
     """`shapes` in a cell named `hand`, whose circuit has no device."""
 
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         cell = Cell("hand")
         cell.shapes = list(shapes)
         cell.freeze()

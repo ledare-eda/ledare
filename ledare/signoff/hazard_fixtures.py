@@ -535,7 +535,7 @@ def device_sizes(pdk: Pdk) -> Fixture:
     the tap contacts' NMOS is drawn, at `fixture_pdk`'s tap distance, as
     their fixture's is."""
     least = _least(pdk)
-    (bins,) = [c for c in model_bins.load(pdk.name).cells if c.cell == least.cell]
+    (bins,) = [c for c in model_bins.load(pdk).cells if c.cell == least.cell]
     longest = max(b.max_length_nm for b in bins.bins)
     longer = longest - longest % pdk.grid_nm + pdk.grid_nm
     pdk = fixture_pdk(pdk.name)

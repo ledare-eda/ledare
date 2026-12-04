@@ -16,7 +16,7 @@ load("//ledare/schematic/procedural:script.bzl", "generator_file")
 load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//ledare/tests:fixtures.bzl", "fixture_block", "fixture_variant")
 load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
-load("//ledare/tests:pdks.bzl", "PDKS")
+load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -251,12 +251,14 @@ layout_action_test(
     block = "//ledare/tests/script_layout_test:drawn",
     environment = {},
     executable = "ledare/layout/procedural/script_layout",
+    input_targets = {
+        "--pdk-descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
+    },
     inputs = {
         "--circuit": "ledare/tests/script_layout_test/drawn_gf180mcuD_schematic_circuit.binpb",
         "--descriptors": "ledare/tests/script_layout_test/drawn_parameters_descriptors.binpb",
         "--parameters": "ledare/tests/script_layout_test/drawn_gf180mcuD_parameters.binpb",
         "--parameters-text": "ledare/tests/script_layout_test/drawn_gf180mcuD_layout_script_parameters_message.txtpb",
-        "--pdk-descriptor": "ledare/pdk/gf180mcuD.binpb",
         "--script": "ledare/tests/script_layout_test/drawn.stk.star",
     },
     mnemonic = "LedareScriptLayout",
@@ -422,12 +424,14 @@ layout_action_test(
     environment = {},
     executable = "ledare/layout/procedural/script_layout",
     files = ["--cells=ledare/tests/script_layout_test/drawn_gf180mcuD_cells.binpb"],
+    input_targets = {
+        "--pdk-descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
+    },
     inputs = {
         "--circuit": "ledare/tests/script_layout_test/paired_gf180mcuD_schematic_circuit.binpb",
         "--descriptors": "ledare/tests/script_layout_test/paired_parameters_descriptors.binpb",
         "--parameters": "ledare/tests/script_layout_test/paired_gf180mcuD_parameters.binpb",
         "--parameters-text": "ledare/tests/script_layout_test/paired_gf180mcuD_layout_script_parameters_message.txtpb",
-        "--pdk-descriptor": "ledare/pdk/gf180mcuD.binpb",
         "--script": "ledare/tests/script_layout_test/paired.stk.star",
     },
     mnemonic = "LedareScriptLayout",
@@ -639,12 +643,14 @@ layout_action_test(
     environment = SINGLE_CPU_ENV,
     executable = "ledare/signoff/matching/matching_report",
     files = ["--tested=ledare/tests/script_layout_test/drawn_gf180mcuD_cells.binpb"],
+    input_targets = {
+        "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
+        "--signoff": PDK_TARGETS["gf180mcuD"].signoff_binpb,
+    },
     inputs = {
         "--cells": "ledare/tests/script_layout_test/placing_gf180mcuD_cells.binpb",
         "--circuit": "ledare/tests/script_layout_test/placing_gf180mcuD_circuit.binpb",
-        "--descriptor": "ledare/pdk/gf180mcuD.binpb",
         "--origins": "ledare/tests/script_layout_test/placing_gf180mcuD_matching_origins.binpb",
-        "--signoff": "ledare/pdk/gf180mcuD_signoff.binpb",
     },
     mnemonic = "LedareMatchingReport",
     outputs = {"--report": "ledare/tests/script_layout_test/placing_gf180mcuD_matching_report.binpb"},
@@ -1038,9 +1044,10 @@ py_test(
         "//ledare/layout/procedural:script",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
         "//ledare/schematic/procedural:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
         "@rules_python//python/runfiles",
     ],
 )
@@ -1392,10 +1399,11 @@ py_test(
         "//ledare/layout/procedural:script",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic/procedural:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
@@ -1444,7 +1452,7 @@ py_test(
     deps = [
         ":drawn_nested",
         "//ledare/layout:drawer_lines",
-        "//ledare/pdk:gf180mcuD_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
     ],
 )
 

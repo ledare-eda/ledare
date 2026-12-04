@@ -17,14 +17,14 @@ from google.protobuf import text_format
 
 from ledare import block_spec, child, importing, units
 from ledare.circuit import circuit_pb2
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.requirements_test_pb2 import Use
 from ledare.schematic.schematic import Block, Generator, Netlist, inout
 from ledare.spec.spec import Spec
 from ledare.units_pb2 import Length
 
-_PDK = pdk_lib.load("sky130A")
+_PDK = pdk_testing.load("sky130A")
 
 
 def _stage(p: Length, pdk: Pdk) -> Block:

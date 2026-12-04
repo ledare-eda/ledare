@@ -57,6 +57,7 @@ from ledare.layout.rows.native import (
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import Netlist
 from ledare.schematic.testing import fragment
 
@@ -69,7 +70,7 @@ PDKS = ("gf180mcuD", "sky130A")
 def tech(name: str) -> Tech:
     """The layout rules of PDK `name`, loaded once for all of a test's
     cases."""
-    return Tech(pdk_lib.load(name))
+    return Tech(pdk_testing.load(name))
 
 
 def varied(

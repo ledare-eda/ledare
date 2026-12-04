@@ -55,10 +55,11 @@ py_test(
         "//ledare:runfiles",
         "//ledare:units",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
         "//ledare/quantity:quantity_py_pb2",
         "//ledare/schematic/procedural:script",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
         "@rules_python//python/runfiles",
     ],
 )

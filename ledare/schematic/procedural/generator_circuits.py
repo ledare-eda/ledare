@@ -78,23 +78,33 @@ def _difference(built: bytes, written: bytes) -> str:
 
 
 def main(argv: Sequence[str]) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser = argparse.ArgumentParser(
+        description=__doc__.split("\n\n")[0],
+        allow_abbrev=False,
+    )
     parser.add_argument("--description", required=True)
     parser.add_argument("--circuit", action="append", required=True, type=_circuit)
     parser.add_argument("--pdk-descriptor", action="append", default=[], type=_circuit)
+    parser.add_argument("--pdk-descriptors-file", default="")
     args = parser.parse_args(argv)
     described = block_lib.load_description(args.description)
     generator = described.generator
-    descriptors = dict(args.pdk_descriptor)
+    descriptors: dict[str, str] = {}
+    if args.pdk_descriptors_file:
+        for line in _located(args.pdk_descriptors_file).read_text().splitlines():
+            pdk_name, rloc = _circuit(line.removeprefix("--pdk-descriptor="))
+            descriptors[pdk_name] = rloc
+    descriptors.update(args.pdk_descriptor)
     failures = 0
     for pdk, path in args.circuit:
         parameters = described.parameters(pdk, generator.parameters_type)
-        if pdk in descriptors:
-            loaded_pdk = pdk_lib.Pdk(
-                pdk_pb2.Pdk.FromString(_located(descriptors[pdk]).read_bytes())
+        if pdk not in descriptors:
+            parser.error(
+                f"missing --pdk-descriptor={pdk}=<rlocation> for --circuit={pdk}={path}"
             )
-        else:
-            loaded_pdk = pdk_lib.load(pdk)
+        loaded_pdk = pdk_lib.Pdk(
+            pdk_pb2.Pdk.FromString(_located(descriptors[pdk]).read_bytes())
+        )
         block = generator(parameters, loaded_pdk)
         built = block.package.SerializeToString(deterministic=True)
         written = _located(path).read_bytes()

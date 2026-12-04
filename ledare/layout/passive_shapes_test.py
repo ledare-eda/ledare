@@ -15,10 +15,10 @@ from typing import Any, cast
 from ledare.layout.cell import Pin, Shape
 from ledare.layout.geometry import Rect
 from ledare.layout.passive_shapes import Plate, plates
-from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
+from ledare.pdk import testing as pdk_testing
 
-RULES = pdk_lib.load("gf180mcuD").descriptor.layout
+RULES = pdk_testing.load("gf180mcuD").descriptor.layout
 
 # A body 1 um wide and 5 um long, upright, without a net.
 BODY = Shape("resistor", Rect(0, 0, 1000, 5000))
@@ -85,7 +85,7 @@ class BoundaryTest(unittest.TestCase):
                     TypeError,
                     "rules must be a LayoutRules, not Pdk",
                     lambda call=call: call(
-                        shapes, cast(Any, pdk_lib.load("gf180mcuD").descriptor)
+                        shapes, cast(Any, pdk_testing.load("gf180mcuD").descriptor)
                     ),
                 ),
                 (

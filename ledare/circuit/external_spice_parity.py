@@ -15,7 +15,7 @@ every block's (external_spice_parity.bzl), the file itself read by each
 language as its callers read one, and its text and the mutations of it as
 the Python read it:
 
-    external_spice_parity --extracted=<path> --pdk=<pdk> --out=<path>
+    external_spice_parity --extracted=<path> --pdk-manifest=<path> --out=<path>
 
 It writes how many cases and values were the same, or prints the first
 differences and exits 1."""
@@ -346,8 +346,8 @@ def differences(
 
 
 def main(argv: Sequence[str]) -> int:
-    parser = argparse.ArgumentParser()
-    for flag in ("extracted", "pdk", "out"):
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    for flag in ("extracted", "pdk-manifest", "out"):
         parser.add_argument("--" + flag, required=True)
     args = parser.parse_args(argv)
     path = Path(args.extracted)
@@ -359,7 +359,9 @@ def main(argv: Sequence[str]) -> int:
         found.cases.add(
             module=path.stem, path=str(path.absolute()), generated=generated
         )
-    unlike = differences(found, pdk_lib.load(args.pdk).descriptor)
+    unlike = differences(
+        found, pdk_lib.from_manifest(Path(args.pdk_manifest)).descriptor
+    )
     if unlike:
         print(f"{path}: the crate differs from external_spice.py:", file=sys.stderr)
         for line in unlike:

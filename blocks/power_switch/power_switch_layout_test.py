@@ -40,7 +40,7 @@ from ledare.layout.drawers import diagram_drawer
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.rows.placed_pb2 import Rows
 from ledare.layout.stick import diagram
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.units_pb2 import Length
 
 POWER_SWITCH = block_lib.load("//blocks/power_switch:power_switch")
@@ -79,7 +79,7 @@ def _placed(name: str, p: PowerSwitchParameters) -> tuple[Declarations, Rows]:
     `place_rows` as the layout's actions place them, before anything is
     expanded or lowered: a DiagramError where the front end refuses the
     parameters."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     block = power_switch(p, pdk)
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)

@@ -112,7 +112,7 @@ known_violation {
        "activities kick past a rail, ...\"); or it puts a poly resistor's voltage "
        "past 5.0 V, Ledare's rough estimate of it, which GF180MCU's electrical "
        "specifications give none of, from res_high_po's figure on SKY130 "
-       "(ledare/pdk/gf180mcuD_estimates.txtpb), listed, as a shortfall against "
+       "(pdks/gf180mcuD/gf180mcuD_estimates.txtpb), listed, as a shortfall against "
        "Ledare's estimate is (proposals/done/estimates.md, decision 4); with the "
        "activities' ideal clock edges, 2 % of a period, as no use states what "
        "drives the clocks: a gate's edge adds items (README.md, "
@@ -134,7 +134,7 @@ known_violation {
        "gate-to-body voltage, which SKY130's ranges give no figure of, past "
        "Ledare's rough estimate of it, SKY130's V_GS figure, 1.95 V, held to the "
        "body as GF180MCU holds a gate to any node "
-       "(ledare/pdk/sky130A_estimates.txtpb), worst at the use's highest supply; "
+       "(pdks/sky130A/sky130A_estimates.txtpb), worst at the use's highest supply; "
        "listed, as the user decided, rather than answered unchecked, since a "
        "result outside the models' range means nothing at a time as at DC "
        "(sign-off decisions 3, 7 and 11; decisions/signoff.md, \"A switching "
@@ -169,7 +169,7 @@ guideline_decline {
 }
 
 # The latch's length against Ledare's rough estimate of matched sizes on
-# sky130A, GF180MCU's MP.9 (ledare/pdk/sky130A_estimates.txtpb), which
+# sky130A, GF180MCU's MP.9 (pdks/sky130A/sky130A_estimates.txtpb), which
 # the pair, 0.30 um, meets.
 guideline_decline {
   check: "matching"

@@ -14,10 +14,12 @@ then passes, and every other PDK as its descriptor gives it."""
 
 from __future__ import annotations
 
+import dataclasses
 import functools
 
 from ledare.pdk import figures, pdk_pb2
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 
 # The tap distance at which a fixture draws a PDK whose descriptor's figure
 # would refuse it: on sky130A, the 15 um from a tap to which Magic's
@@ -38,7 +40,7 @@ def at_tap_distance(pdk: pdk_lib.Pdk, distance_nm: int) -> pdk_lib.Pdk:
     for rule in hazard.limits.rules:
         for step in rule.steps:
             step.distance_nm = distance_nm
-    return pdk_lib.Pdk(descriptor)
+    return dataclasses.replace(pdk, descriptor=descriptor)
 
 
 @functools.cache
@@ -48,6 +50,6 @@ def fixture_pdk(name: str) -> pdk_lib.Pdk:
     `FIXTURE_TAP_DISTANCE_NM`, or as `pdk.load` gives it. One object a
     name, as `pdk.load` gives, so that a layout's cache serves a test's
     cases alike."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     distance = FIXTURE_TAP_DISTANCE_NM.get(name)
     return pdk if distance is None else at_tap_distance(pdk, distance)

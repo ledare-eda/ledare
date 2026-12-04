@@ -11,7 +11,7 @@ from __future__ import annotations
 import unittest
 
 from ledare import block as block_lib
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.tests.chain_fixture import testing
 
 chain = block_lib.load("//ledare/tests/chain_fixture:chain").generator
@@ -35,7 +35,7 @@ class ChainFixtureCircuitsTest(unittest.TestCase):
         schematic circuit action, containing the chain and its two stages."""
         for pdk in testing.PDKS:
             with self.subTest(pdk=pdk):
-                block = chain(testing.parameters(pdk), pdk_lib.load(pdk))
+                block = chain(testing.parameters(pdk), pdk_testing.load(pdk))
                 self.assertEqual(
                     block.package.SerializeToString(deterministic=True),
                     testing.built("chain", pdk).schematic_circuit.read_bytes(),

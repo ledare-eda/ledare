@@ -6,7 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//blocks:pdks.bzl", "PDKS")
+load("//blocks:pdks.bzl", "PDKS", "PDK_RUNFILES_MANIFESTS")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_verification")
@@ -183,8 +183,9 @@ py_test(
         "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
         "@rules_python//python/runfiles",
     ],
 )
@@ -383,8 +384,9 @@ py_test(
         "//ledare/layout/routing:inspection",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
         "@rules_python//python/runfiles",
     ],
 )
@@ -432,8 +434,7 @@ parallel_py_test(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:sky130A",
+        "//ledare/pdk:testing",
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/schematic:parts",
@@ -449,6 +450,8 @@ parallel_py_test(
         "//ledare/spec/measurements/library:comparator_cycles_py_pb2",
         "//ledare/spec/measurements/library:regeneration_offset_library",
         "//ledare/spec/measurements/library:regeneration_offset_py_pb2",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "//pdks/sky130A:sky130A_library",
         "//third_party/python:sharded_unittest",
         "@rules_python//python/runfiles",
     ],
@@ -501,8 +504,21 @@ py_binary(
     name = "double_tail_inspection",
     testonly = True,
     srcs = ["double_tail_inspection.py"],
-    args = _SCRIPT_ARGUMENTS + _DIAGRAM_ARGUMENTS + ["--draw=$(rlocationpath //ledare/layout/draw:draw)"],
-    data = _SCRIPT_DATA + _DIAGRAM_DATA + ["//ledare/layout/draw"],
+    args = _SCRIPT_ARGUMENTS + _DIAGRAM_ARGUMENTS + [
+        "--draw=$(rlocationpath //ledare/layout/draw:draw)",
+    ] + [
+        "--pdk-manifest=%s=$(rlocationpath %s)" % (
+            pdk,
+            PDK_RUNFILES_MANIFESTS[pdk],
+        )
+        for pdk in sorted(_PARAMETERS_FILES)
+    ],
+    data = _SCRIPT_DATA + _DIAGRAM_DATA + [
+        "//ledare/layout/draw",
+    ] + [
+        PDK_RUNFILES_MANIFESTS[pdk]
+        for pdk in sorted(_PARAMETERS_FILES)
+    ],
     python_version = PYTHON_VERSION,
     deps = [
         ":double_tail",
@@ -516,8 +532,9 @@ py_binary(
         "//ledare/layout/procedural:script",
         "//ledare/layout/routing:inspection",
         "//ledare/layout/stick:diagram",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],

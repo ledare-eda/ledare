@@ -75,7 +75,7 @@ def variant_inputs(block: str, name: str, pdk: str) -> list[str]:
         f"blocks/{package}/{name}_{pdk}_parameters.binpb",
         f"blocks/{package}/{name}_{pdk}_schematic_circuit.binpb",
         f"blocks/{package}/{name}_{pdk}_net_images.binpb",
-        f"ledare/pdk/{pdk}.binpb",
+        f"pdks/{pdk}/{pdk}.binpb",
     ]
 
 

@@ -63,6 +63,7 @@ py_binary(
         "//ledare/layout/rows/taps:tap_distance_testing",
         "//ledare/pdk",
         "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic/procedural:testing",
         "//ledare/signoff:fixture_files",
@@ -129,9 +130,10 @@ py_test(
     deps = [
         "//ledare:exceptions_py_pb2",
         "//ledare:runfiles",
-        "//ledare/pdk:sky130A_signoff",
+        "//ledare/pdk:testing",
         "//ledare/signoff:report_py_pb2",
         "//ledare/signoff/reading_tests:processes",
+        "//pdks/sky130A:sky130A_signoff",
         "@rules_python//python/runfiles",
     ],
 )

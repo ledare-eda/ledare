@@ -86,6 +86,7 @@ from ledare.pdk import (
     stress_estimates,
 )
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.parts import DevicePart, Part
@@ -402,7 +403,7 @@ def _gradient_runs(pdk_name: str) -> dict[_Run, dict[str, float]]:
     along x) or of current factor (1 %/mm along x); and A's and B's drain
     currents in Monte Carlo samples, without a gradient and with each of
     `_SAMPLE_GRADIENTS`."""
-    pdk = pdk_lib.load(pdk_name)
+    pdk = pdk_testing.load(pdk_name)
     devices = _placed(pdk)
     condition = _nominal(pdk)
     runs: dict[_Run, Callable[[], dict[str, float]]] = {
@@ -519,7 +520,12 @@ def _drawn(condition: Condition) -> Condition:
     del simulation.process_params[:]
     simulation.process_params.extend(drawing)
     simulation.ClearField("stress_subcircuits")
-    return replace(condition, pdk=pdk_lib.Pdk(descriptor), mismatch=False, process=True)
+    return replace(
+        condition,
+        pdk=replace(condition.pdk, descriptor=descriptor),
+        mismatch=False,
+        process=True,
+    )
 
 
 @cache
@@ -527,7 +533,7 @@ def _dealt_runs(pdk_name: str) -> dict[bool, list[dict[str, float]]]:
     """`_pair_and_passives` in `_DEALT_SAMPLES` samples, dealt and not, with
     Ledare's estimates of a mismatch that the models don't draw, which
     only the dealt ones deal."""
-    pdk = pdk_lib.load(pdk_name)
+    pdk = pdk_testing.load(pdk_name)
     samples = _monte_carlo_conditions(_estimated(pdk), _DEALT_SAMPLES)
     cases = [(dealt, sample) for dealt in (True, False) for sample in samples]
     measured = _map_samples(
@@ -552,7 +558,7 @@ def _finger_runs(
     devices of `_placed` that have several fingers, F and M, move from the
     nominal ones, as fractions: written whole, and a finger at a time,
     under a threshold gradient of size 0."""
-    pdk = pdk_lib.load(pdk_name)
+    pdk = pdk_testing.load(pdk_name)
     devices = [d for d in _placed(pdk) if d[0] in ("F", "M")]
     condition = _nominal(pdk)
     nominal = _drain_currents(condition, devices)
@@ -675,7 +681,7 @@ def _outputs(
 
 class ConformanceTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load(PDK)
+        self.pdk = pdk_testing.load(PDK)
         self.core = self.pdk.device_class("core")
         self.length = 2 * self.core.min_length_nm
         self.finger = 4 * self.core.min_width_nm
@@ -706,7 +712,7 @@ class ConformanceTest(unittest.TestCase):
         finger a grid step wider is in no bin, where ngspice finds no
         model."""
         cell = self.core.descriptor.nmos.cell
-        (bins,) = [c for c in model_bins.load(self.pdk.name).cells if c.cell == cell]
+        (bins,) = [c for c in model_bins.load(self.pdk).cells if c.cell == cell]
         widest = max(b.max_width_nm for b in bins.bins)
         finger = widest - widest % self.pdk.grid_nm
         devices: list[tuple[str, Part]] = [
@@ -1589,7 +1595,7 @@ class ConformanceTest(unittest.TestCase):
                 for entry in probed.resistor_classes:
                     entry.noise.thermal = True
                 op, noise = _run(
-                    _nominal(pdk_lib.Pdk(probed)),
+                    _nominal(replace(self.pdk, descriptor=probed)),
                     block,
                     [Op(), Noise("out", "VIN", 1.0, 1e5, points_per_decade=5)],
                 )

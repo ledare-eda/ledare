@@ -24,7 +24,7 @@ from python.runfiles import runfiles
 
 from ledare.layout import gds as gds_lib
 from ledare.layout.fill.fill_cells import SUFFIX
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 
 
 def _runfile(rlocation: str) -> Path:
@@ -36,7 +36,7 @@ def _runfile(rlocation: str) -> Path:
 
 
 _GDS = _runfile(sys.argv[1])
-_FILL = pdk_lib.load("gf180mcuD").descriptor.verification.fill
+_FILL = pdk_testing.load("gf180mcuD").descriptor.verification.fill
 
 
 def _holder(path: Path) -> gdstk.Cell:

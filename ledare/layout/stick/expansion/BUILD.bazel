@@ -377,12 +377,12 @@ _BLOCK = [
     "fixtures/library.binpb",
     "fixtures/net_images.binpb",
     "//ledare/layout/stick/frontend:pdk_descriptors",
-    "//ledare/pdk:gf180mcuD_descriptor_binpb",
+    "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
 ]
 
 _BLOCK_ARGS = [
     "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
-    "--pdk=$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+    "--pdk=$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
     "--circuit=$(rlocationpath fixtures/circuit.binpb)",
     "--cells=$(rlocationpath fixtures/library.binpb)",
     "--images=$(rlocationpath fixtures/net_images.binpb)",
@@ -402,7 +402,7 @@ rust_test(
         "FIXTURE_CELLS": "$(rlocationpath fixtures/library.binpb)",
         "FIXTURE_CIRCUIT": "$(rlocationpath fixtures/circuit.binpb)",
         "FIXTURE_IMAGES": "$(rlocationpath fixtures/net_images.binpb)",
-        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "GF180MCUD": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
         "PDK_DESCRIPTORS": "$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
     },
     deps = [
@@ -523,7 +523,7 @@ rust_test(
         "--golden=$(rlocationpath fixtures_sky130A_golden.commented.txt)",
         "--pdk-name=sky130A",
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
-        "--pdk=$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+        "--pdk=$(rlocationpath //pdks/sky130A:sky130A_descriptor_binpb)",
         "--circuit=$(rlocationpath fixtures/circuit.binpb)",
         "--cells=$(rlocationpath fixtures/library_sky130A.binpb)",
         "--images=$(rlocationpath fixtures/net_images.binpb)",
@@ -542,7 +542,7 @@ rust_test(
         "fixtures_sky130A_golden.commented.txt",
         ":expansion_test_descriptors",
         "//ledare/layout/stick/frontend:pdk_descriptors",
-        "//ledare/pdk:sky130A_descriptor_binpb",
+        "//pdks/sky130A:sky130A_descriptor_binpb",
     ] + ["fixtures/%s.stk" % fixture for fixture in _SKY130A_FIXTURES] + [
         "fixtures/%s.binpb" % fixture
         for fixture in _SKY130A_FIXTURES
@@ -826,7 +826,7 @@ py_test(
         "--place_rows=$(rlocationpath //ledare/layout/rows:place_rows)",
         "--descriptors=$(rlocationpath :expansion_test_descriptors)",
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
-        "--pdk=$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+        "--pdk=$(rlocationpath //pdks/sky130A:sky130A_descriptor_binpb)",
         "--diagram=$(rlocationpath testdata/subcells.stk)",
         "--circuit=$(rlocationpath //ledare/layout/rows:testdata/cells_circuit.txtpb)",
         "--cells=$(rlocationpath //ledare/layout/rows:testdata/cells.txtpb)",
@@ -841,7 +841,7 @@ py_test(
         "//ledare/layout/rows:testdata/cells_circuit.txtpb",
         "//ledare/layout/stick:stated_descriptors",
         "//ledare/layout/stick/frontend:pdk_descriptors",
-        "//ledare/pdk:sky130A_descriptor_binpb",
+        "//pdks/sky130A:sky130A_descriptor_binpb",
     ],
     python_version = PYTHON_VERSION,
     deps = [

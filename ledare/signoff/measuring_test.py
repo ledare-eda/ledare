@@ -10,6 +10,7 @@ directory and removed; and answers given both filled and not refused."""
 
 from __future__ import annotations
 
+import dataclasses
 import os
 import tempfile
 import unittest
@@ -24,13 +25,13 @@ from ledare.layout.geometry import Rect
 from ledare.layout.rows.taps import taps
 from ledare.layout.tech import Tech, TechError
 from ledare.pdk import estimates_pb2, pdk_pb2, signoff_pb2
-from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.check_estimates import FillError
 from ledare.runfiles import own_path
 from ledare.signoff import hazard_fixtures, measuring, programs
 
-GF180 = pdk_lib.load("gf180mcuD")
+GF180 = pdk_testing.load("gf180mcuD")
 
 
 class RaisedTest(unittest.TestCase):
@@ -182,7 +183,7 @@ class MeasuringTest(unittest.TestCase):
             manifest = Path(directory) / "MANIFEST"
             manifest.write_text(
                 f"{measuring.PROGRAM} {programs.located(measuring.PROGRAM)}\n"
-                f"{own_path('ledare/pdk/gf180mcuD_model_bins.binpb')} {bins}\n"
+                f"{own_path('pdks/gf180mcuD/gf180mcuD_model_bins.binpb')} {bins}\n"
             )
             with mock.patch.dict(os.environ, {"RUNFILES_MANIFEST_FILE": str(manifest)}):
                 with self.assertRaises(IsADirectoryError) as directory_error:
@@ -205,7 +206,7 @@ class MeasuringTest(unittest.TestCase):
         descriptor.name = "custom\0name"
         found = measuring.measure_circuit(
             hazard_fixtures.device_sizes(GF180).circuit,
-            pdk_lib.Pdk(descriptor),
+            dataclasses.replace(GF180, descriptor=descriptor),
             signoff_pb2.Signoff(),
         )
         self.assertEqual(found.pdk, "custom\0name")
@@ -219,7 +220,7 @@ class MeasuringTest(unittest.TestCase):
         broken.CopyFrom(GF180.descriptor)
         broken.signoff.tap_distance.Clear()
         broken.signoff.tap_distance.limits.SetInParent()
-        pdk = pdk_lib.Pdk(broken)
+        pdk = dataclasses.replace(GF180, descriptor=broken)
         cell = Cell("top")
         for layer, rect, net in (
             ("diff", Rect(0, 0, 500, 1000), "s"),

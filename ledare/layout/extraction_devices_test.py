@@ -30,6 +30,7 @@ from ledare.layout.cell import Cell
 from ledare.layout.devices import mos
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic.schematic import Block, Netlist, ground, inout, supply
 from ledare.signoff.lvs import lvs_check
@@ -124,7 +125,7 @@ def _passive(block: Block, pdk: pdk_lib.Pdk, script: str) -> Cell:
 
 class ExtractionDevicesTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load(PDK)
+        self.pdk = pdk_testing.load(PDK)
         self.tech = Tech(self.pdk)
         self.magic = _runfile(MAGIC)
         self.directory = Path(tempfile.mkdtemp())

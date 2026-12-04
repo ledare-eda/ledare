@@ -34,7 +34,7 @@ from ledare.layout import child_cells
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.routing.derived_gaps import points_decided, points_unlike
 from ledare.layout.stick import diagram
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 
 BUFFER = block_lib.load("//blocks/buffer:buffer")
 buffer = BUFFER.generator
@@ -66,7 +66,7 @@ class DecidedPointsTest(unittest.TestCase):
                 # The buffer by the drawing program, and the inverters'
                 # cells, as `child_cells.drawn` draws them.
                 parameters = BUFFER.parameters(pdk, BufferParameters)
-                rules = pdk_lib.load(pdk)
+                rules = pdk_testing.load(pdk)
                 drawn = (
                     _Files.buffer.drawn(
                         parameters,

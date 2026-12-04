@@ -6,7 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions")
-load("//ledare/tests:pdks.bzl", "PDKS")
+load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS", "pdk_answers_target")
 load("//ledare/tests/assisted_pair:lowered.bzl", "lowered")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -157,8 +157,9 @@ py_test(
         "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
         "@rules_python//python/runfiles",
     ],
 )
@@ -216,7 +217,14 @@ py_test(
             "--cells=%s=$(rlocationpath :one_frame_%s_cells.binpb)" % (pdk, pdk),
             "--circuit=%s=$(rlocationpath :one_frame_%s_circuit.binpb)" % (pdk, pdk),
             "--fill-removed=%s=$(rlocationpath :one_frame_%s_fill_removed)" % (pdk, pdk),
-            "--answers=%s=$(rlocationpath //ledare/pdk:%s_signoff_answers)" % (pdk, pdk),
+            "--answers=%s=$(rlocationpath %s)" % (
+                pdk,
+                pdk_answers_target(pdk, "signoff"),
+            ),
+            "--pdk-manifest=%s=$(rlocationpath %s)" % (
+                pdk,
+                PDK_TARGETS[pdk].runfiles_manifest,
+            ),
             "--drc-args=%s=$(rlocationpath :one_frame_%s_drc_arguments)" % (pdk, pdk),
             "--signoff-args=%s=$(rlocationpath :one_frame_%s_signoff_arguments)" % (pdk, pdk),
         )
@@ -244,10 +252,17 @@ py_test(
             ":one_frame_%s_fill_removed" % pdk,
             ":one_frame_%s_gds_files" % pdk,
             ":one_frame_%s_signoff_arguments" % pdk,
-            "//ledare/pdk:%s_descriptor_binpb" % pdk,
-            "//ledare/pdk:%s_signoff_answers" % pdk,
-            "//ledare/pdk:%s_signoff_binpb" % pdk,
+            PDK_TARGETS[pdk].descriptor_binpb,
+            PDK_TARGETS[pdk].model_bins_binpb,
+            pdk_answers_target(pdk, "signoff"),
+            PDK_TARGETS[pdk].signoff_binpb,
+            PDK_TARGETS[pdk].runfiles_manifest,
         )
+    ] + [
+        "@gf180mcu//:PDK_ROOT",
+        "@gf180mcu//:gf180mcuD_klayout_fill",
+        "@sky130//:PDK_ROOT",
+        "@sky130//:sky130A_magic",
     ] + [
         ":one_frame_%s_%s_arguments" % (pdk, check)
         for pdk in _PDKS

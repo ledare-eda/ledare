@@ -21,7 +21,7 @@ from pathlib import Path
 from ledare.layout import corner_cases, gds
 from ledare.layout.cell import Cell
 from ledare.layout.tech import Tech
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 from ledare.signoff.drc import drc_check
 
 PDK = ""
@@ -51,7 +51,7 @@ _RULES = {
 
 class CornerCheckTest(unittest.TestCase):
     def test_the_decks_find_the_kinds_of_each_case(self) -> None:
-        pdk = pdks.load(PDK)
+        pdk = pdk_testing.load(PDK)
         tech = Tech(pdk)
         root = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp())
         layers = list(tech.conductors)

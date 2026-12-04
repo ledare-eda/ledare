@@ -66,7 +66,7 @@ from ledare.layout.drawers import diagram_drawer
 from ledare.layout.errors import LayoutError
 from ledare.layout.stick import diagram
 from ledare.layout.tech import Tech
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 
 RESISTOR_PREAMP = block_lib.load("//blocks/resistor_preamp:resistor_preamp")
 resistor_preamp = RESISTOR_PREAMP.generator
@@ -127,7 +127,7 @@ def _layout(text: str | None = None) -> diagram_drawer.DiagramLayout:
 @functools.cache
 def _drawn() -> diagram_drawer.DrawnLayout:
     """The block drawn from its diagram."""
-    return _layout().draw(params(), pdks.load(_PDK))
+    return _layout().draw(params(), pdk_testing.load(_PDK))
 
 
 def _gaps(layout: diagram_drawer.DrawnLayout) -> tuple[int, ...]:
@@ -237,7 +237,7 @@ class ResistorPreampTechniquesTest(unittest.TestCase):
             + '                ibias_col := column("ibias", to = ["top", "bottom"]),\n',
         )
         with self.assertRaises(diagram.DiagramError) as raised:
-            _layout(moved).draw(params(), pdks.load(_PDK))
+            _layout(moved).draw(params(), pdk_testing.load(_PDK))
         self.assertEqual(raised.exception.stage, "declarations")
         self.assertIn(
             '`ibias_col` on "ibias" stands within the rows\' ends over the bands '
@@ -276,7 +276,7 @@ class ResistorPreampCrossingsTest(unittest.TestCase):
         # the outputs' capacitances to each other and to vss stood up to 5.0
         # times the symmetry test's tolerance apart (the block's README,
         # "Layout").
-        tech = Tech(pdks.load(_PDK))
+        tech = Tech(pdk_testing.load(_PDK))
         space = tech.drawn_space("m2")
         shapes = _drawn().cell.shapes
         found = {}
@@ -346,7 +346,7 @@ class ResistorPreampNamesTest(unittest.TestCase):
         # names reversed did.
         relabelled = _relabelled(_text())
         self.assertNotEqual(relabelled, _text())
-        drawn = _layout(relabelled).draw(params(), pdks.load(_PDK))
+        drawn = _layout(relabelled).draw(params(), pdk_testing.load(_PDK))
         self.assertEqual(drawn.cell.fingerprint(), _drawn().cell.fingerprint())
 
 
@@ -373,7 +373,7 @@ class RowsHeldTest(unittest.TestCase):
                 _layout(),
                 programs=dataclasses.replace(_Files.programs, draw=program),
             )
-            return layout.draw(params(), pdks.load(_PDK))
+            return layout.draw(params(), pdk_testing.load(_PDK))
 
     def test_a_drawing_that_writes_no_rows_that_it_drew_on_is_refused(self) -> None:
         for flags in (["--lowered-rows"], ["--drawn", "--lowered-rows"], ["--drawn"]):

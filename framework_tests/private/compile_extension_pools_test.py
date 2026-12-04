@@ -28,6 +28,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.framework import _compile, compile_rust
@@ -80,8 +81,10 @@ class CompileExtensionPoolsSmokeTest(unittest.TestCase):
     ) -> None:
         cli_binary = _resolve(_COMPILER_RUST_RLOC)
         cell_devices_by_pdk = {
-            "gf180mcuD": _resolve(own_path("ledare/pdk/gf180mcuD_cell_devices.binpb")),
-            "sky130A": _resolve(own_path("ledare/pdk/sky130A_cell_devices.binpb")),
+            "gf180mcuD": _resolve(
+                own_path("pdks/gf180mcuD/gf180mcuD_cell_devices.binpb")
+            ),
+            "sky130A": _resolve(own_path("pdks/sky130A/sky130A_cell_devices.binpb")),
         }
         pools = (
             ("ota_gf180mcuD_postlayout", "OTA_GF180MCUD_POSTLAYOUT_FILES", "gf180mcuD"),
@@ -179,6 +182,7 @@ class CompileExtensionPoolsSmokeTest(unittest.TestCase):
                             plans_bytes,
                             read_back="show",
                             cell_devices=None,
+                            pdk=pdk_testing.load(expected_pdk),
                             subset=False,
                         )
                         self.assertEqual(_digest(lazy_bytes), cli_summary)

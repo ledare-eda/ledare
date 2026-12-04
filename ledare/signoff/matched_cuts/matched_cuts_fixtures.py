@@ -49,7 +49,7 @@ from ledare.layout.cell import Cell, Shape
 from ledare.layout.rows.matched_cuts_testing import unheld
 from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.tech import Tech
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.intents import (
     ResistanceCritical,
@@ -413,13 +413,13 @@ def _unheld(name: str) -> Pdk:
 def _unheld_resistors(name: str) -> Pdk:
     """PDK `name` drawn as a PDK that holds no figure for a matched device's
     cuts draws them, its resistors as the PDK's own."""
-    return unheld(pdk_lib.load(name))
+    return unheld(pdk_testing.load(name))
 
 
 def _of(cell: Cell, block: Block, name: str) -> Fixture:
     """`cell` of `block`, read on PDK `name`'s own descriptor and reported by
     its own answer."""
-    return Fixture(cell.library(name), block.package, pdk_lib.load(name))
+    return Fixture(cell.library(name), block.package, pdk_testing.load(name))
 
 
 def _transistors(
@@ -458,7 +458,7 @@ def _chain(
 def _chain_strip(name: str) -> Fixture:
     """The matched chain with R1's head on a moved to another net, q, as a
     resistor drawn as strips in series would have a head on their joint."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     block, cell = _resistors(pdk, matched=True)
     (module,) = (m for m in block.package.modules if m.name == block.name)
     (r1,) = (d for d in module.netlist.devices if d.name == "R1")
@@ -538,14 +538,14 @@ CASES: dict[str, fixture_files.Case] = {
         declined=("M1", "M2"),
         declined_too=("M3", "M4"),
     ),
-    "chain": _chain(pdk_lib.load, matched=True),
+    "chain": _chain(pdk_testing.load, matched=True),
     "chain_unheld": _chain(_unheld_resistors, matched=True),
     "plain_chain_unheld": _chain(_unheld_resistors, matched=False),
-    "chain_via": _chain(pdk_lib.load, matched=True, via=True),
+    "chain_via": _chain(pdk_testing.load, matched=True, via=True),
     "chain_strip": _chain_strip,
     "critical": _transistors(fixture_pdk, _critical),
     "critical_unheld": _transistors(_unheld, _critical),
-    "chain_critical": _chain(pdk_lib.load, matched=False, critical="a"),
+    "chain_critical": _chain(pdk_testing.load, matched=False, critical="a"),
 }
 
 

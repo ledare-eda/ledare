@@ -15,6 +15,7 @@ from ledare.circuit import circuit_pb2
 from ledare.layout import extracted_marks as marks
 from ledare.pdk import estimate_part_pb2
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import Quantity
 from ledare.schematic.schematic import Block, Netlist, ground, inout
 from ledare.spec import spec_report_pb2
@@ -127,7 +128,7 @@ class RestingTest(unittest.TestCase):
         and the most that it adds to a terminal; where it counts none, or
         has no transistors, it rests on none."""
         for name in ("gf180mcuD", "sky130A"):
-            pdk = pdk_lib.load(name)
+            pdk = pdk_testing.load(name)
             with self.subTest(pdk=name):
                 schematic = _schematic(pdk, True)
                 counted = marks.EstimatedSquares(2, 6, 0.0523416)
@@ -189,7 +190,7 @@ class RestingTest(unittest.TestCase):
         gf180mcuD, whose models have it at 0, leave nothing out."""
         expected = {"gf180mcuD": [], "sky130A": [block.WITHOUT_STRESS]}
         for name, words in expected.items():
-            pdk = pdk_lib.load(name)
+            pdk = pdk_testing.load(name)
             with self.subTest(pdk=name):
                 self.assertEqual(
                     pdk.descriptor.simulation.diffusion_stress, bool(words)
@@ -203,7 +204,7 @@ class RestingTest(unittest.TestCase):
         basis, or what the block declines or scales of it; before layout,
         its want, but where the block declines it; of a block without
         transistors, none."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         schematic = _schematic(pdk, True)
         dut = _extracted(schematic, body=_finger(pdk))
         stressed = (_STRESS,)
@@ -245,7 +246,7 @@ class RestingTest(unittest.TestCase):
         block declines or scales of it; one that the block declines or
         scales though no finger is of its classes too, with none, so that
         the spec test can refuse it; before layout, none."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         schematic = _schematic(pdk, True)
         dut = _extracted(
             schematic, body=_finger(pdk) + _finger(pdk).replace("X0", "X1")
@@ -302,7 +303,7 @@ class RestingTest(unittest.TestCase):
         Without squares or stated areas, it rests on none of them, as before
         fill."""
         for name in ("gf180mcuD", "sky130A"):
-            pdk = pdk_lib.load(name)
+            pdk = pdk_testing.load(name)
             fill = pdk.descriptor.verification.fill.reading
             reading = pdk.descriptor.layout.stated_fill_exclusions_reading
             schematic = _schematic(pdk, False)
@@ -325,10 +326,12 @@ class RestingTest(unittest.TestCase):
                 )
                 self.assertEqual(_recorded(pdk, empty, True), [])
         self.assertTrue(
-            pdk_lib.load("sky130A").descriptor.layout.stated_fill_exclusions_reading
+            pdk_testing.load("sky130A").descriptor.layout.stated_fill_exclusions_reading
         )
         self.assertFalse(
-            pdk_lib.load("gf180mcuD").descriptor.layout.stated_fill_exclusions_reading
+            pdk_testing.load(
+                "gf180mcuD"
+            ).descriptor.layout.stated_fill_exclusions_reading
         )
 
 

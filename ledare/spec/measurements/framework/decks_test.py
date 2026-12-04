@@ -30,7 +30,7 @@ from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
 from ledare.parameters_pb2 import NoParameters
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.runfiles import own_path
 from ledare.schematic import parts
@@ -53,8 +53,8 @@ from ledare.spec.measurements.measurement_type import (
 )
 from ledare.spec.measurements.protocol import simulation_proto
 
-_GF = pdk_lib.load("gf180mcuD")
-_SKY = pdk_lib.load("sky130A")
+_GF = pdk_testing.load("gf180mcuD")
+_SKY = pdk_testing.load("sky130A")
 _GRADIENT = Gradient("threshold", "nmos", 1.0, 0.0, 10.0)
 
 

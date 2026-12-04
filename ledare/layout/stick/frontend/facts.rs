@@ -152,8 +152,7 @@ pub struct PdkLayers {
 
 impl PdkLayers {
     /// The layers of a PDK's descriptor, `bytes` a binary `ledare.Pdk`
-    /// (`//ledare/pdk:<pdk>_descriptor_binpb`) of the descriptors in
-    /// `pool`, which hold ledare/pdk/pdk.proto's.
+    /// of the descriptors in `pool`, which hold ledare/pdk/pdk.proto's.
     pub fn decode(pool: &Arc<DescriptorPool>, bytes: &[u8]) -> Result<PdkLayers, String> {
         let mut pdk = DynamicMessage::new_by_name(pool.clone(), "ledare.Pdk")
             .ok_or("the descriptor set has no `ledare.Pdk`")?;

@@ -14,6 +14,7 @@ from unittest.mock import patch
 from ledare import units, units_pb2
 from ledare.layout.errors import LayoutError
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import Netlist, ground, inp, out, supply
@@ -49,7 +50,7 @@ class PlacedRowsTest(unittest.TestCase):
         `around` on the outer tap row's declaration: `placed_rows.rows` reads
         both guard rings, width-derived tap `contact_rows` and transistor rows
         from `finish_placed --records`."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         core = pdk.device_class("core")
         netlist = Netlist()
         netlist.add(
@@ -97,7 +98,7 @@ class PlacedRowsTest(unittest.TestCase):
     def test_of_block_draws_inverter(self) -> None:
         """`of_block` draws `testdata/inverter.stk` through the Rust chain and
         returns the finished frozen cell."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         core = pdk.device_class("core")
         netlist = Netlist()
         w, l = 1000, core.min_length_nm
@@ -116,7 +117,7 @@ class PlacedRowsTest(unittest.TestCase):
         """`layout` caches drawn cells by parameters and `Pdk` object identity
         (drawing once per key), and `reference` formats the build-style stick
         diagram reference."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         inv_layout = placed_rows.layout(inverter, "inverter.stk")
         with patch.object(
             placed_rows, "of_block", wraps=placed_rows.of_block
@@ -148,7 +149,7 @@ class PlacedRowsTest(unittest.TestCase):
         """`of_block` and `layout` pass `--cells` to `place_rows` and
         `--child-cells` to `draw`, placing a child cell in a parent diagram
         (`matching_holder.stk`)."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         inv_layout = placed_rows.layout(inverter, "inverter.stk")
         child = inv_layout(units.um(2), pdk)
         parent = holder(units.um(2), pdk)
@@ -173,7 +174,7 @@ class PlacedRowsTest(unittest.TestCase):
     def test_subcell_diagram_refused(self) -> None:
         """Diagrams declaring `def` subcells are explicitly refused by
         `stick_declarations` since `placed_rows` does not draw subcells."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         core = pdk.device_class("core")
         netlist = Netlist()
         netlist.add(

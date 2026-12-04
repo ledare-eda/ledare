@@ -88,7 +88,7 @@ apart from the check's testing.py, which holds its verdict.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from ledare import units, units_pb2
@@ -101,6 +101,7 @@ from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import Block, Netlist, inout
 from ledare.signoff import fixture_files, placed_rows, pool_readings
@@ -263,7 +264,7 @@ def _inverter(
     cell without the pins of the net `without`, if any."""
 
     def case(name: str) -> Inputs:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         cell, package = drawn_inverter()
         if without:
             cell = without_pins(cell, without)
@@ -279,10 +280,11 @@ def _bare(spec_class: type[Spec[units_pb2.Length, Use]]) -> Made:
     without its limits, deferred where its spec declares nothing."""
 
     def case(name: str) -> Inputs:
+        base = pdk_testing.load(name)
         bare = pdk_pb2.Pdk()
-        bare.CopyFrom(pdk_lib.load(name).descriptor)
+        bare.CopyFrom(base.descriptor)
         bare.signoff.electromigration.limits.ClearField("columns")
-        pdk = pdk_lib.Pdk(bare)
+        pdk = replace(base, descriptor=bare)
         cell, package = drawn_inverter()
         idle = spec_class is IdleSpec
         return _inputs(
@@ -304,7 +306,7 @@ def _estimated(celsius: float, declined: bool = False) -> Made:
     a use at `celsius` at the nominal supply alone."""
 
     def case(name: str) -> Inputs:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         limits = limits_of(
             pdk,
             [estimated_column()],
@@ -330,7 +332,7 @@ def chained(first: float, second: float, child: units_pb2.Length | None = None) 
     where given."""
 
     def case(name: str) -> Inputs:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         p = units.um(2)
         drawn = drawn_chain(p, pdk)
         spec = BiasedSpec(
@@ -474,7 +476,7 @@ def _split(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> dict[At, Me
 
 def _pair_steered(name: str) -> Inputs:
     """The pair's row, placed unrouted, of `_Steered`."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     block = differential_pair(units.um(2), pdk)
     placed = placed_rows.rows(
         block,
@@ -493,7 +495,7 @@ def _pair_steered(name: str) -> Inputs:
 
 def _pair_idle(name: str) -> Inputs:
     """An empty cell of the pair, of `IdleSpec`, deferred."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     block = differential_pair(units.um(2), pdk)
     spec = IdleSpec(block, pdk, units.um(2), requirements=Use(lifetime=lifetime()))
     return _inputs(
@@ -507,7 +509,7 @@ def _declared(spec_class: type[Spec[Any, Any]]) -> fixture_files.Case:
     conditions of its use and its pool's part."""
 
     def case(name: str) -> PoolFixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         readings = PoolReadings(
             spec=True, declared=pool_readings.declared_part(spec_class, steering=True)
         )
@@ -523,7 +525,7 @@ def _circuit(
     """The circuit alone of `make`'s block, 2 um wide."""
 
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         return Fixture(None, make(units.um(2), pdk).package, pdk)
 
     return case
@@ -532,7 +534,7 @@ def _circuit(
 def _capacitors(name: str) -> Fixture:
     """inverters.py's two capacitors on one bottom plate, drawn."""
     cell, package = drawn_capacitors()
-    return Fixture(cell.library(name), package, pdk_lib.load(name))
+    return Fixture(cell.library(name), package, pdk_testing.load(name))
 
 
 def _placed(cell: Cell, package: circuit_pb2.Package) -> None:
@@ -550,7 +552,7 @@ def _oriented(rotation: int, mirror: bool) -> fixture_files.Case:
     first, whose edges cross its own along x."""
 
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         p = units.um(2)
         leaf = inverter_layout.draw(p, pdk).cell
         block = chain(p, pdk)
@@ -579,7 +581,7 @@ chains = schematic_script(
 
 def _chains(name: str) -> Fixture:
     """`chains`, each the chain's cell, the second turned and mirrored."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     p = units.um(2)
     inner = drawn_chain(p, pdk).cell
     block = chains(p, pdk)
@@ -593,7 +595,7 @@ def _chains(name: str) -> Fixture:
 
 def _drawn_inverter(name: str) -> Fixture:
     """The inverter drawn on the PDK, 2 um wide."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     drawn = inverter_layout.draw(units.um(2), pdk)
     return Fixture(drawn.cell.library(name), drawn.schematic.package, pdk)
 
@@ -611,7 +613,7 @@ capacitor = schematic_script(
 def _plates(name: str) -> Fixture:
     """`capacitor` as the passives' drawing draws it, a pin over each
     terminal."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     block = capacitor(NoParameters(), pdk)
     (device,) = block.module.netlist.devices
     drawing = passives.capacitor(Tech(pdk), "C1", device.pdk_capacitor)
@@ -636,7 +638,7 @@ resistor = schematic_script(
 def _resistor(name: str) -> Fixture:
     """`resistor` as the passives' drawing draws it, a pin on m1 over each
     end's pad."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     block = resistor(NoParameters(), pdk)
     (device,) = block.module.netlist.devices
     drawing = passives.resistors(Tech(pdk), [("R1", device.pdk_resistor)], ())
@@ -721,7 +723,7 @@ def _finished(name: str, shapes: Sequence[Any]) -> Cell:
 
 def _body_resistor(name: str) -> Fixture:
     """`body_resistor`, 5 um long, as the passives' drawing draws it."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     block = body_resistor(units.um(5), pdk)
     (device,) = block.module.netlist.devices
     drawing = passives.resistors(Tech(pdk), [("R1", device.pdk_resistor)], ())
@@ -733,7 +735,7 @@ def _body_resistor(name: str) -> Fixture:
 def _passives_parent(name: str) -> Fixture:
     """`passives_parent`, each child as the passives' drawing draws it, the
     capacitor 40 um to the right."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     tech = Tech(pdk)
     block = passives_parent(NoParameters(), pdk)
     child_r, child_c = block.blocks["X1"], block.blocks["X2"]
@@ -752,7 +754,7 @@ def _placed_finger(name: str) -> Fixture:
     """A placed NMOS finger, its cell drawn by hand, in a parent that draws
     diffusion of the finger's source's net beside its channel's left edge,
     above the child's own source diffusion and apart from it."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     core = pdk.device_class("core")
     inner = Netlist()
     inner.add("MA", core.nmos(w=400, l=500), d="y", g="a", s="vss", b="vss")
@@ -775,7 +777,7 @@ def _placed_finger(name: str) -> Fixture:
 
 def _diode_parent(name: str) -> Fixture:
     """`diode_parent`, its diode as the passives' drawing draws it."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     block = diode_parent(NoParameters(), pdk)
     child = block.blocks["X1"]
     (d,) = child.module.netlist.devices
@@ -789,7 +791,7 @@ def _diode_parent(name: str) -> Fixture:
 def _protection(name: str) -> Fixture:
     """`protection`, each diode as the passives' drawing draws it, left to
     right, 5 um apart, their lower edges level."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     tech = Tech(pdk)
     block = protection(NoParameters(), pdk)
     devices = {d.name: d for d in block.module.netlist.devices}
@@ -807,7 +809,7 @@ def _protection(name: str) -> Fixture:
 
 def _diode(name: str) -> Fixture:
     """`diode`'s circuit alone, which the crate's test draws no cell of."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     return Fixture(None, diode(NoParameters(), pdk).package, pdk)
 
 

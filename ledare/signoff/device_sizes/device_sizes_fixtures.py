@@ -30,6 +30,7 @@ from collections.abc import Callable, Sequence
 from ledare.circuit import circuit_pb2
 from ledare.pdk import model_bins, model_bins_pb2
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic import parts
 from ledare.schematic.parts import Part
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
@@ -52,7 +53,7 @@ def _bins() -> model_bins_pb2.ModelBins:
     short and wide corner: fingers up to 2 um wide at every length, wider
     ones of 1 um and longer; its PMOS's model unbinned. The Rust tests give
     them as data too."""
-    core = pdk_lib.load("gf180mcuD").device_class("core")
+    core = pdk_testing.load("gf180mcuD").device_class("core")
     return model_bins_pb2.ModelBins(
         cells=[
             model_bins_pb2.CellBins(
@@ -104,7 +105,7 @@ def _of(devices: Devices, **sizes: int) -> fixture_files.Case:
     `sizes` where they are given."""
 
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         package = _block(*devices(pdk)).package
         if sizes:
             package = _resized(package, **sizes)
@@ -128,7 +129,7 @@ def _bench(unknown: bool) -> fixture_files.Case:
     Q1, where `unknown`."""
 
     def case(name: str) -> Fixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
         bench.add("V1", parts.vsource(1.0), p="y", n="vss")
         core = pdk.device_class("core")
@@ -146,7 +147,7 @@ def _bench(unknown: bool) -> fixture_files.Case:
 def _grandparent(name: str) -> Fixture:
     """A child's NMOS in no bin, placed in a parent, placed in a block of an
     NMOS of its own as large."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     core = pdk.device_class("core")
     child = _block(("M1", core.nmos(w=5_000, l=500)), name="child")
     netlist = Netlist()
@@ -160,7 +161,7 @@ def _grandparent(name: str) -> Fixture:
 
 def _spice(name: str) -> Fixture:
     """A block of SPICE text."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     package = circuit_pb2.Package()
     core = pdk.device_class("core")
     package.CopyFrom(_block(("M1", core.nmos(w=1_000, l=500))).package)
@@ -188,7 +189,7 @@ def _diodes(pdk: pdk_lib.Pdk) -> list[tuple[str, Part]]:
 def _narrow_diodes(name: str) -> Fixture:
     """`diodes_least` with each diode a grid step narrower, as each class's
     constructor refuses it."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     package = circuit_pb2.Package()
     package.CopyFrom(_block(*_diodes(pdk)).package)
     (top,) = [m for m in package.modules if m.name == package.top]
@@ -204,7 +205,7 @@ def _transistors(beyond: bool) -> Devices:
     `beyond`, named by its class and polarity."""
 
     def devices(pdk: pdk_lib.Pdk) -> list[tuple[str, Part]]:
-        bins = {c.cell: c for c in model_bins.load(pdk.name).cells}
+        bins = {c.cell: c for c in model_bins.load(pdk).cells}
         found: list[tuple[str, Part]] = []
         for c in pdk.descriptor.device_classes:
             device_class = pdk.device_class(c.name)
@@ -239,7 +240,7 @@ def _inverter(pdk: pdk_lib.Pdk) -> tuple[Block, Fixture]:
 
 
 def _inverter_case(name: str) -> Fixture:
-    return _inverter(pdk_lib.load(name))[1]
+    return _inverter(pdk_testing.load(name))[1]
 
 
 def _long(bins: model_bins_pb2.ModelBins | None) -> fixture_files.Case:
@@ -247,7 +248,7 @@ def _long(bins: model_bins_pb2.ModelBins | None) -> fixture_files.Case:
     the cell doesn't see, by `bins`, the PDK's where None."""
 
     def case(name: str) -> Fixture:
-        block, fixture = _inverter(pdk_lib.load(name))
+        block, fixture = _inverter(pdk_testing.load(name))
         package = circuit_pb2.Package()
         package.CopyFrom(block.package)
         (top,) = [m for m in package.modules if m.name == package.top]
@@ -261,7 +262,7 @@ def _long(bins: model_bins_pb2.ModelBins | None) -> fixture_files.Case:
 def _unbinned(name: str) -> Fixture:
     """The inverter by no bins."""
     return dataclasses.replace(
-        _inverter(pdk_lib.load(name))[1], bins=model_bins_pb2.ModelBins()
+        _inverter(pdk_testing.load(name))[1], bins=model_bins_pb2.ModelBins()
     )
 
 

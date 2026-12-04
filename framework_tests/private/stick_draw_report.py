@@ -580,7 +580,7 @@ def draw(
         find(f"blocks/{package}/{name}_{pdk}_parameters.binpb"),
         find(f"blocks/{package}/{name}_{pdk}_schematic_circuit.binpb"),
         find(f"blocks/{package}/{name}_{pdk}_net_images.binpb"),
-        find(f"ledare/pdk/{pdk}.binpb"),
+        find(f"pdks/{pdk}/{pdk}.binpb"),
     ]
     pdk_descriptors = find("ledare/layout/stick/frontend/pdk_descriptors.binpb")
     with tempfile.TemporaryDirectory() as directory:

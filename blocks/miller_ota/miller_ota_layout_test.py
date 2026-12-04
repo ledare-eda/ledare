@@ -42,7 +42,7 @@ from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.rows.placed_pb2 import Rows
 from ledare.layout.stick import diagram
 from ledare.layout.tech import Tech
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 from ledare.units import length_nm
 
 MILLER_OTA = block_lib.load("//blocks/miller_ota:miller_ota")
@@ -106,7 +106,7 @@ def _built_rows(name: str) -> Rows:
 def _drawn(name: str, extra: str = "") -> diagram_drawer.DrawnLayout:
     """The block drawn from its diagram in the test's process on `name`, at
     its parameters with `extra` over them."""
-    return _Files.layout.draw(params(name, extra), pdks.load(name))
+    return _Files.layout.draw(params(name, extra), pdk_testing.load(name))
 
 
 def _lowered_rows(layout: diagram_drawer.DrawnLayout) -> Rows:
@@ -161,7 +161,7 @@ class MillerOtaLayoutTest(unittest.TestCase):
                 wide = length_nm(p.wire_width) if p.HasField("wire_width") else None
                 self.assertEqual(wide is not None, name == "gf180mcuD")
                 cell = _cell(name)
-                tech = Tech(pdks.load(name))
+                tech = Tech(pdk_testing.load(name))
                 straps = {
                     pin.rect.width
                     for pin in cell.pins
@@ -295,7 +295,7 @@ class MillerOtaLayoutTest(unittest.TestCase):
         # before it declares any row.
         with self.assertRaises(diagram.DiagramError) as raised:
             _Files.layout.draw(
-                params("sky130A", "stage_gap { um: 5 }"), pdks.load("sky130A")
+                params("sky130A", "stage_gap { um: 5 }"), pdk_testing.load("sky130A")
             )
         self.assertEqual(raised.exception.stage, "declarations")
         self.assertRegex(

@@ -90,8 +90,9 @@ guides that apply to your task:
   the written files) or `bazel run <target> -- --update` followed by formatting
   the updated file (`bazel run //:format -- <file>` where canonical formatting
   is used), and review the diff.
-- **Public Bazel surface.** Block-authoring macros
-  (`@ledare//ledare:ledare.bzl`, `@ledare//ledare:values.bzl`,
+- **Public Bazel surface.** Block-authoring and PDK macros/rules
+  (`@ledare//ledare:ledare.bzl`, `@ledare//ledare:pdk.bzl`,
+  `@ledare//ledare:values.bzl`,
   `@ledare//ledare/layout/stick/frontend:stick.bzl`,
   `@ledare//ledare/spec/runner:runner.bzl`, `@ledare//ledare/tables:tables.bzl`,
   `@ledare//ledare/layout/golden:spdx.bzl`), formatting and lint macros
@@ -105,8 +106,7 @@ guides that apply to your task:
   (`@ledare//ledare/layout:golden_update`, `@ledare//ledare/tables:render`,
   `@ledare//ledare/spec:datasheet`, `@ledare//ledare/layout/routing:inspection`,
   `@ledare//ledare/view/tabs:tab_view`, `@ledare//ledare/view/layout:gds_view`,
-  `@ledare//ledare/view/layout:layout_view`,
-  `@ledare//ledare/view/layout:render`,
+  `@ledare//ledare/view/layout:layout_view`, `@ledare//pdks/<pdk>:render`,
   `@ledare//ledare/view/layout:layout_view_png`,
   `@ledare//ledare/view/spec:bench_view`) are publicly visible to downstream
   Bazel modules.

@@ -78,6 +78,17 @@ source_files(
 )
 
 source_files(
+    name = "bzl_sources",
+    dev_dependency = True,
+    exclude = [
+        "framework_tests/downstream_sweep",
+        "project_template",
+    ],
+    root = "//:MODULE.bazel",
+    suffix = ".bzl",
+)
+
+source_files(
     name = "markdown_sources",
     dev_dependency = True,
     inventory = True,

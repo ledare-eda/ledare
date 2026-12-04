@@ -31,7 +31,7 @@ from ledare.layout import cell_pb2
 from ledare.layout.cell import from_library
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 
 PREAMP = block_lib.load("//blocks/preamp:preamp")
 preamp = PREAMP.generator
@@ -85,7 +85,7 @@ class PreampLayoutTest(unittest.TestCase):
         # The diagram accesses each place's drain of the quad on its own, so
         # another number of the pair's fingers is refused by its `require`,
         # which its front end checks before it declares any row.
-        pdk = pdks.load(_PDK)
+        pdk = pdk_testing.load(_PDK)
         for field, value in (("fingers", 16), ("multiplier", 2)):
             with self.subTest(field=field):
                 p = params()
@@ -101,7 +101,7 @@ class PreampLayoutTest(unittest.TestCase):
         # The tail's drains collect on one track, which the tail's columns
         # land on wherever they stand: a tail of ten or fourteen fingers
         # draws as its twelve do, the cell as wide as the tail's row.
-        pdk = pdks.load(_PDK)
+        pdk = pdk_testing.load(_PDK)
         for ratio, width in ((5, 19.46), (7, 25.54)):
             with self.subTest(tail_ratio=ratio):
                 p = params()

@@ -1743,7 +1743,7 @@ script, `diode("D1", "ndiode", a = "vss", c = "g", w = 2000, l = 2000)`.
 
 Coordinates are integer nanometers on the PDK's grid. Layers have the same names
 on every PDK, mapped to GDS layers by the PDK's descriptor (`layout` in
-`ledare/pdk/<pdk>.txtpb`):
+`pdks/<pdk>/<pdk>.txtpb`):
 
 | Layer | What |
 | -- | -- |

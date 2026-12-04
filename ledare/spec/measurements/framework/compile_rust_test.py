@@ -41,7 +41,7 @@ from google.protobuf import text_format
 
 from ledare.circuit import circuit_pb2
 from ledare.pdk import cell_devices_pb2, pdk_pb2
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import Quantity
 from ledare.runfiles import own_path
@@ -84,11 +84,11 @@ from ledare.spec.measurements.protocol import (
 )
 from ledare.spec.measurements.roles_pb2 import Net
 
-_GF = pdk_lib.load("gf180mcuD")
-_SKY = pdk_lib.load("sky130A")
+_GF = pdk_testing.load("gf180mcuD")
+_SKY = pdk_testing.load("sky130A")
 _COMPILER_RUST = own_path("ledare/spec/measurements/framework/compile_rust")
-_GF_CELL_DEVICES = own_path("ledare/pdk/gf180mcuD_cell_devices.binpb")
-_SKY_CELL_DEVICES = own_path("ledare/pdk/sky130A_cell_devices.binpb")
+_GF_CELL_DEVICES = own_path("pdks/gf180mcuD/gf180mcuD_cell_devices.binpb")
+_SKY_CELL_DEVICES = own_path("pdks/sky130A/sky130A_cell_devices.binpb")
 _TESTDATA_PREFIX = own_path("ledare/spec/measurements/framework/testdata")
 
 

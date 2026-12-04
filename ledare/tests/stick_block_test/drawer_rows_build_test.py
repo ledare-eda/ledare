@@ -29,7 +29,7 @@ from ledare import parameters
 from ledare.layout import references
 from ledare.layout.drawers import diagram_drawer, rows_parity
 from ledare.layout.stick import diagram
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 
 _ARGUMENTS: list[str] = []
 
@@ -89,7 +89,7 @@ class DrawerRowsBuildTest(unittest.TestCase):
                         mock.patch.object(diagram, "expand", _stopped),
                         self.assertRaises(_Placed),
                     ):
-                        layout.drawn(params, pdk_lib.load(pdk_name))
+                        layout.drawn(params, pdk_testing.load(pdk_name))
 
                 # Each that Bazel put in the runfiles: no entry of an empty
                 # level's directory, as of a block without subcells.

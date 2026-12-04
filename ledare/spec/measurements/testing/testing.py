@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from google.protobuf.message import Message
 
 from ledare.pdk import pdk as _pdk_lib
+from ledare.pdk import testing as _pdk_testing
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
 from ledare.sim import kernel as _kernel
@@ -101,7 +102,7 @@ def fixture_view(
     probes: Sequence[str] = (),
 ) -> _protocol_pb2.FixtureView:
     """The `FixtureView` proto for `testbench`."""
-    descriptor = _pdk_lib.load(pdk).descriptor if pdk is not None else None
+    descriptor = _pdk_testing.load(pdk).descriptor if pdk is not None else None
     return _decode_fixture_view(_fixture_proto(testbench), descriptor, probes)
 
 
@@ -129,7 +130,7 @@ def call(
 
     If `request.fixture` is empty, a copy with `fixture = "fixture"` is sent.
     """
-    loaded = _pdk_lib.load(pdk)
+    loaded = _pdk_testing.load(pdk)
     proto = _fixture_proto(testbench)
     name = request.fixture or _FIXTURE_NAME
     sent = request
@@ -155,7 +156,7 @@ def call(
                 )
             ],
         )
-        responses = _compile_responses(compile_inputs, responses)
+        responses = _compile_responses(compile_inputs, responses, pdk=loaded)
     (response,) = responses.responses
     return response
 
@@ -170,7 +171,7 @@ def simulate(
     """Simulates `simulations` on `testbench` with ngspice and decodes each
     into a `SimulationResult`, each session's files in a directory of its
     own, removed once they are decoded."""
-    loaded = _pdk_lib.load(pdk)
+    loaded = _pdk_testing.load(pdk)
     ngspice, environment = _kernel.ngspice()
     proto = _fixture_proto(testbench)
     models = _pdk_lib.models_root(loaded)
@@ -208,7 +209,7 @@ def simulate_plans(
 ) -> list[_protocol_pb2.SimulationResult]:
     """Compiles and simulates raw measurement `Simulation` plans on
     `testbench` at the PDK's nominal condition."""
-    loaded = _pdk_lib.load(pdk)
+    loaded = _pdk_testing.load(pdk)
     proto = _fixture_proto(testbench)
     (condition,) = _nominal.resolve(loaded)
     (compiled_resp,) = _compile_responses(
@@ -233,6 +234,7 @@ def simulate_plans(
                 )
             ]
         ),
+        pdk=loaded,
     ).responses
     assert compiled_resp.WhichOneof("outcome") == "planned", compiled_resp
     return simulate(

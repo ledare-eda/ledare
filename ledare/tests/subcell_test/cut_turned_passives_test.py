@@ -33,8 +33,8 @@ from python.runfiles import runfiles
 
 from ledare.circuit import external_spice
 from ledare.layout import cell_pb2
-from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
+from ledare.pdk import testing as pdk_testing
 from ledare.signoff.lvs import lvs_report_pb2
 
 # Each passive by its class's kind and name, and the nodes of its
@@ -150,7 +150,7 @@ class CutTurnedPassivesTest(unittest.TestCase):
                     ),
                     [("C1", 270, True), ("R1", 90, True)],
                 )
-                descriptor = pdk_lib.load(pdk).descriptor
+                descriptor = pdk_testing.load(pdk).descriptor
                 stated = _runfile(reference).read_text()
                 self.assertEqual(_stated(descriptor, stated, "C1"), (8.0, 5.0))
                 self.assertEqual(_stated(descriptor, stated, "C2"), (5.0, 8.0))

@@ -14,7 +14,7 @@ import unittest
 from collections.abc import Sequence
 from typing import Any
 
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.signoff import pool, pool_readings
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Measured
@@ -24,7 +24,7 @@ from ledare.signoff.testing import loaded_spec
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec
 
-GF180 = pdk_lib.load("gf180mcuD")
+GF180 = pdk_testing.load("gf180mcuD")
 
 
 def _made_up(

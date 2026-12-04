@@ -34,7 +34,7 @@ from python.runfiles import runfiles
 from ledare import block, parameters_pb2, units
 from ledare.circuit import circuit_pb2, net_images, net_images_pb2
 from ledare.descriptor_set import descriptor_set
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.runfiles import own_path
 from ledare.schematic.schematic import Block
@@ -161,7 +161,7 @@ def _large(pdk: str) -> AlikeParameters:
 def _cases() -> Iterator[tuple[str, AlikeParameters, Pdk]]:
     """Each case's name, `<pdk> <size>`, its parameters and its PDK."""
     for pdk_name in sorted(_LOAD_WIDTH_NM):
-        pdk = pdk_lib.load(pdk_name)
+        pdk = pdk_testing.load(pdk_name)
         for size in (_small, _large):
             yield f"{pdk_name} {size.__name__.removeprefix('_')}", size(pdk_name), pdk
 

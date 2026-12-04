@@ -33,6 +33,7 @@ from ledare.layout.geometry import Rect
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import signoff_pb2
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
 from ledare.signoff import fixture_files, placed_rows
 from ledare.signoff.fixture_files import Fixture
@@ -53,14 +54,14 @@ def _inverter(pdk: pdk_lib.Pdk) -> tuple[Block, Cell]:
 
 
 def inverter(name: str) -> Fixture:
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     block, cell = _inverter(pdk)
     return Fixture(cell.library(pdk.name), block.package, pdk)
 
 
 def stripped(name: str) -> Fixture:
     """The inverter with its well's taps' contacts left out of the cell."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     block, cell = _inverter(pdk)
     stripped = Cell(cell.name)
     wells = [s.rect for s in cell.shapes if s.layer == "nwell"]
@@ -74,7 +75,7 @@ def stripped(name: str) -> Fixture:
 
 def placed(name: str) -> Fixture:
     """The inverter placed as X1 in a parent."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     child, cell = _inverter(pdk)
     netlist = Netlist()
     netlist.add("X1", child, a="a", y="y", vdd="vdd", vss="vss")
@@ -89,7 +90,7 @@ def _contact_rows(n: int) -> fixture_files.Case:
     def drawn(name: str) -> Fixture:
         """The inverter's rows placed from a diagram of rows alone, its taps
         of `n` rows of contacts, unrouted."""
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         block, _ = _inverter(pdk)
         placed = placed_rows.rows(
             block,
@@ -111,7 +112,7 @@ def _contact_rows(n: int) -> fixture_files.Case:
 def split(name: str) -> Fixture:
     """A PMOS whose two fingers stand in two n-wells, each with a tap of its
     own, so that each well's first device is MP."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     core = pdk.device_class("core")
     netlist = Netlist()
     netlist.add("MP", core.pmos(w=2000, l=500, fingers=2), d="d", g="g", s="s", b="vdd")
@@ -134,7 +135,7 @@ def split(name: str) -> Fixture:
 
 def unrecognised(name: str) -> Fixture:
     """The inverter, its circuit with a device that the cell doesn't draw."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     block, cell = _inverter(pdk)
     package = circuit_pb2.Package()
     package.CopyFrom(block.package)
@@ -148,7 +149,7 @@ def unrecognised(name: str) -> Fixture:
 def lu7(name: str) -> Fixture:
     """The inverter, by the PDK's catalogue held to 99 % of its channels'
     area, its butted taps unchecked."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     block, cell = _inverter(pdk)
     answers = signoff_pb2.Signoff()
     answers.CopyFrom(signoff_lib.load(pdk))

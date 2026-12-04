@@ -24,13 +24,13 @@ package(
 # The PDKs' descriptors, which the cases' rules are, by the variables that
 # the lowering's cases read them by (request_testing.rs's `descriptor`).
 _DATA = [
-    "//ledare/pdk:gf180mcuD_descriptor_binpb",
-    "//ledare/pdk:sky130A_descriptor_binpb",
+    "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    "//pdks/sky130A:sky130A_descriptor_binpb",
 ]
 
 _ENV = {
-    "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
-    "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+    "GF180MCUD": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
+    "SKY130A": "$(rlocationpath //pdks/sky130A:sky130A_descriptor_binpb)",
 }
 
 # The lowering's program, which a case whose later request is of what an
@@ -1079,6 +1079,10 @@ rust_test(
     data = _DATA + _PROGRAM_DATA + [
         "//ledare/signoff/lvs:lvs_program",
         "//ledare/sim:reference_netlist",
+        "//pdks/gf180mcuD:gf180mcuD_physical_verification",
+        "//pdks/gf180mcuD:runfiles_manifest",
+        "//pdks/sky130A:runfiles_manifest",
+        "//pdks/sky130A:sky130A_physical_verification",
         "//third_party/drc:check",
         "//third_party/magic",
         "//tools/netgen",
@@ -1086,10 +1090,12 @@ rust_test(
     edition = RUST_EDITION,
     env = _ENV | _PROGRAM_ENV | {
         "DRC_CHECK": "$(rlocationpath //third_party/drc:check)",
+        "GF180MCUD_MANIFEST": "$(rlocationpath //pdks/gf180mcuD:runfiles_manifest)",
         "LVS_PROGRAM": "$(rlocationpath //ledare/signoff/lvs:lvs_program)",
         "MAGIC": "$(rlocationpath //third_party/magic)",
         "NETGEN": "$(rlocationpath //tools/netgen)",
         "REFERENCE_NETLIST": "$(rlocationpath //ledare/sim:reference_netlist)",
+        "SKY130A_MANIFEST": "$(rlocationpath //pdks/sky130A:runfiles_manifest)",
     },
     deps = [
         ":drc_cases",
@@ -1119,15 +1125,15 @@ rust_test(
 _MATCHED_GATES_DATA = [
     "//ledare/layout:matched_fixed_graph_binpb",
     "//ledare/layout:matched_free_graph_binpb",
-    "//ledare/pdk:gf180mcuD_signoff_binpb",
-    "//ledare/pdk:sky130A_signoff_binpb",
+    "//pdks/gf180mcuD:gf180mcuD_signoff_binpb",
+    "//pdks/sky130A:sky130A_signoff_binpb",
 ]
 
 _MATCHED_GATES_ENV = {
-    "GF180MCUD_SIGNOFF": "$(rlocationpath //ledare/pdk:gf180mcuD_signoff_binpb)",
+    "GF180MCUD_SIGNOFF": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_signoff_binpb)",
     "MATCHED_FIXED": "$(rlocationpath //ledare/layout:matched_fixed_graph_binpb)",
     "MATCHED_FREE": "$(rlocationpath //ledare/layout:matched_free_graph_binpb)",
-    "SKY130A_SIGNOFF": "$(rlocationpath //ledare/pdk:sky130A_signoff_binpb)",
+    "SKY130A_SIGNOFF": "$(rlocationpath //pdks/sky130A:sky130A_signoff_binpb)",
 }
 
 # `ledare/layout/matched_pair_case.py` and the cases ported from

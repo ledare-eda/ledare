@@ -40,7 +40,8 @@ use em_network::measuring::{
 };
 use em_network::worst::{Names, over};
 use em_network::{
-    Cell, Exit, LayerSections, Network, Raised, Rules, Stopped, each_network_with_sections,
+    Cell, Exit, LayerSections, Network, NetworkBudgets, Raised, Rules, Stopped,
+    each_network_with_budgets,
 };
 use signoff_numpy::sum;
 use tech::{Resistances, Tech};
@@ -157,17 +158,46 @@ pub fn measure_poly_entering(
     size: f64,
     aspect: f64,
 ) -> Result<(Vec<Run>, Vec<Problem>), Refused> {
+    measure_poly_entering_with_budgets(
+        cell,
+        held,
+        rules,
+        tech,
+        states,
+        poly,
+        size,
+        aspect,
+        NetworkBudgets::streaming(),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn measure_poly_entering_with_budgets(
+    cell: &Cell,
+    held: &[(String, String)],
+    rules: &Rules,
+    tech: &Tech,
+    states: &[Entering],
+    poly: Sheets,
+    size: f64,
+    aspect: f64,
+    budgets: NetworkBudgets,
+) -> Result<(Vec<Run>, Vec<Problem>), Refused> {
     let on_poly: HashSet<String> = (cell.shapes.iter())
         .filter(|s| &*s.layer == POLY && !s.net.is_empty())
         .map(|s| s.net.to_string())
         .collect();
-    let mut built: Vec<Network> = Vec::new();
     // Build cross-sections only on `poly` (leaving metal layers as resistor
     // graphs for the solve) and preserve every visible poly diagonal without
     // current-density pruning so `narrow_poly` retains all diagonal boundary
     // potential samples.
     let poly_sections = HashMap::from([(POLY.to_string(), LayerSections::KeepAllDiagonals)]);
-    each_network_with_sections(
+    let amperes: Vec<HashMap<i64, &[f64]>> = (states.iter())
+        .map(|at| at.amperes.iter().map(|(r, v)| (*r, v.as_slice())).collect())
+        .collect();
+    let mut runs = Vec::new();
+    let mut problems = Vec::new();
+    each_network_with_budgets(
         cell,
         rules,
         size,
@@ -175,39 +205,34 @@ pub fn measure_poly_entering(
         Some(&on_poly),
         LayerSections::None,
         Some(&poly_sections),
-        |n| {
+        budgets,
+        |network| -> Result<(), Refused> {
             // Each of the network's shapes' holders, as network.py's
             // `_network_of` looked them up of `held`, its cuts' first: an
             // IndexError of a shape past its end.
-            let ks = (n.cuts.iter().flat_map(|c| c.shapes.iter()))
-                .chain(n.shapes.iter().flat_map(|(_, ks)| ks.iter()));
+            let ks = (network.cuts.iter().flat_map(|c| c.shapes.iter()))
+                .chain(network.shapes.iter().flat_map(|(_, ks)| ks.iter()));
             if !held.is_empty() && ks.copied().any(|k| k >= held.len()) {
-                return Err(Raised::Index("list index out of range".to_string()));
+                return Err(Refused::Raised(Raised::Index(
+                    "list index out of range".to_string(),
+                )));
             }
-            built.push(n);
-            Ok(())
+            let net = Net {
+                network: &network,
+                cell,
+                held,
+                tech,
+                states,
+                amperes: &amperes,
+                poly,
+            };
+            net.measure(&mut runs, &mut problems)
         },
     )
     .map_err(|stopped| match stopped {
-        Stopped::Raised(raised) | Stopped::Sink(raised) => raised,
+        Stopped::Raised(raised) => Refused::Raised(raised),
+        Stopped::Sink(refused) => refused,
     })?;
-    let amperes: Vec<HashMap<i64, &[f64]>> = (states.iter())
-        .map(|at| at.amperes.iter().map(|(r, v)| (*r, v.as_slice())).collect())
-        .collect();
-    let mut runs = Vec::new();
-    let mut problems = Vec::new();
-    for network in &built {
-        let net = Net {
-            network,
-            cell,
-            held,
-            tech,
-            states,
-            amperes: &amperes,
-            poly,
-        };
-        net.measure(&mut runs, &mut problems)?;
-    }
     Ok((runs, problems))
 }
 
@@ -233,7 +258,83 @@ struct Drops {
     namings: Vec<By>,
 }
 
-impl Net<'_> {
+/// Per-node exact and fallback feed sums for one net across all DC states.
+struct NetFeeds {
+    feeds: Feeds,
+    exact: Vec<Vec<Option<f64>>>,
+    into: Vec<Vec<f64>>,
+    sizes: Vec<Vec<f64>>,
+}
+
+impl NetFeeds {
+    fn carries(&self, rows: &[usize], j: usize, summed: f64) -> bool {
+        floor_sum(&self.exact, rows, j).unwrap_or(summed) >= FLOOR
+    }
+
+    fn states_carrying(&self, on: &[usize], state_count: usize) -> Vec<usize> {
+        (0..state_count)
+            .filter(|&j| {
+                let sizes: Vec<f64> = on.iter().map(|&n| self.into[n][j].abs()).collect();
+                self.carries(on, j, sum(&sizes))
+            })
+            .collect()
+    }
+}
+
+/// Poly cross-section runs for one net together with their boundary-averaging
+/// rows and the network nodes each run spans.
+struct PolyRuns<'a> {
+    drawn: Drawn<'a>,
+    groups: Vec<Vec<usize>>,
+    low: Vec<Row>,
+    high: Vec<Row>,
+    rows: Vec<Vec<usize>>,
+    between: Vec<Vec<usize>>,
+}
+
+/// Accumulated current-density and voltage-drop measurements across every
+/// connected component, resistance corner, and exit of one net.
+struct Measurement {
+    drops: Drops,
+    section_limits: Vec<f64>,
+    cut_limits: Vec<f64>,
+    section: Store,
+    cut: Store,
+    by: Vec<By>,
+    units: Units,
+}
+
+impl Measurement {
+    fn new(network: &Network, ks: &[usize], group_count: usize) -> Result<Self, Raised> {
+        let drops = Drops {
+            most: vec![-1.0; group_count],
+            by: vec![None; group_count],
+            names: Names::new(group_count)?,
+            namings: Vec::new(),
+        };
+        // Each poly cross-section's value is compared, as a layer's that no
+        // source limits is (`record`); nothing else of the network's is.
+        let mut section_limits = vec![f64::NAN; network.sections.len()];
+        for &k in ks {
+            section_limits[k] = 0.0;
+        }
+        let cut_limits = vec![f64::NAN; network.cuts.len()];
+        let section = Store::of(network.sections.len())?;
+        let cut = Store::of(network.cuts.len())?;
+        let units = Units::of(network);
+        Ok(Self {
+            drops,
+            section_limits,
+            cut_limits,
+            section,
+            cut,
+            by: Vec::new(),
+            units,
+        })
+    }
+}
+
+impl<'a> Net<'a> {
     /// poly.py's loop over one net: its runs added to `runs` and its
     /// problems to `problems`.
     fn measure(&self, runs: &mut Vec<Run>, problems: &mut Vec<Problem>) -> Result<(), Refused> {
@@ -244,7 +345,29 @@ impl Net<'_> {
         if ks.is_empty() || self.states.is_empty() {
             return Ok(());
         }
-        let feeds = Feeds::of(network);
+        let Some(net_feeds) = self.prepare_feeds() else {
+            // Nothing enters the net at a DC state: its poly carries none.
+            return Ok(());
+        };
+        let poly_runs = self.poly_runs(&ks)?;
+        let mut measurement = Measurement::new(network, &ks, poly_runs.groups.len())?;
+        for component in measuring::components(network) {
+            self.measure_component(
+                &component,
+                &net_feeds,
+                &poly_runs,
+                &mut measurement,
+                problems,
+            )?;
+        }
+        self.collect_runs(&poly_runs, &measurement, runs)?;
+        Ok(())
+    }
+
+    /// Sums what enters each feed node across all DC states and checks the
+    /// 1 pA floor; returns `None` when nothing enters the net at any state.
+    fn prepare_feeds(&self) -> Option<NetFeeds> {
+        let feeds = Feeds::of(self.network);
         let every: Vec<usize> = (0..self.states.len()).collect();
         let summed = product(&feeds, &every, |i, r| {
             rested(self.amperes[i].get(&r).copied())
@@ -271,23 +394,33 @@ impl Net<'_> {
             })
             .collect();
         let all: Vec<usize> = (0..feeds.nodes.len()).collect();
-        let carries = |rows: &[usize], j: usize, summed: f64| {
-            floor_sum(&exact, rows, j).unwrap_or(summed) >= FLOOR
-        };
-        if !(0..every.len()).any(|j| carries(&all, j, carried(&into, j))) {
-            // Nothing enters the net at a DC state: its poly carries none.
-            return Ok(());
+        let carries = (0..every.len())
+            .any(|j| floor_sum(&exact, &all, j).unwrap_or_else(|| carried(&into, j)) >= FLOOR);
+        if !carries {
+            return None;
         }
         let sizes = product(&feeds, &every, |i, r| {
             rested(self.states[i].gross.get(&r).map(Vec::as_slice))
         });
+        Some(NetFeeds {
+            feeds,
+            exact,
+            into,
+            sizes,
+        })
+    }
+
+    /// Groups poly cross-sections into straight runs and computes the
+    /// boundary-averaging rows and spanning nodes for each run.
+    fn poly_runs(&self, ks: &[usize]) -> Result<PolyRuns<'a>, Refused> {
+        let network = self.network;
         // The net's runs of poly, by their cross-sections, whatever they
         // carry; the potential on either side of each cross-section, the
         // mean of its cells' there; and each run's rows of those, and its
         // cells.
         let drawn = Drawn::of(network, self.cell, self.held);
-        let groups = wires(network, &ks, &drawn)?;
-        let (low, high) = averaging(network, &ks)?;
+        let groups = wires(network, ks, &drawn)?;
+        let (low, high) = averaging(network, ks)?;
         let row_of: HashMap<usize, usize> = ks.iter().enumerate().map(|(r, &k)| (k, r)).collect();
         let rows: Vec<Vec<usize>> = (groups.iter())
             .map(|group| group.iter().map(|k| row_of[k]).collect())
@@ -302,101 +435,125 @@ impl Net<'_> {
                 nodes
             })
             .collect();
-        let mut drops = Drops {
-            most: vec![-1.0; groups.len()],
-            by: vec![None; groups.len()],
-            names: Names::new(groups.len())?,
-            namings: Vec::new(),
-        };
-        // Each poly cross-section's value is compared, as a layer's that no
-        // source limits is (`record`); nothing else of the network's is.
-        let mut section_limits = vec![f64::NAN; network.sections.len()];
-        for &k in &ks {
-            section_limits[k] = 0.0;
+        Ok(PolyRuns {
+            drawn,
+            groups,
+            low,
+            high,
+            rows,
+            between,
+        })
+    }
+
+    /// Solves one connected component across all resistance corners and exits,
+    /// accumulating worst-case section currents and run voltage drops.
+    fn measure_component(
+        &self,
+        component: &[usize],
+        net_feeds: &NetFeeds,
+        poly_runs: &PolyRuns<'_>,
+        measurement: &mut Measurement,
+        problems: &mut Vec<Problem>,
+    ) -> Result<(), Refused> {
+        let network = self.network;
+        let feeds = &net_feeds.feeds;
+        let into = &net_feeds.into;
+        let mut member = vec![false; network.nodes];
+        for &n in component {
+            member[n] = true;
         }
-        let cut_limits = vec![f64::NAN; network.cuts.len()];
-        let mut section = Store::of(network.sections.len())?;
-        let mut cut = Store::of(network.cuts.len())?;
-        let mut by: Vec<By> = Vec::new();
-        let units = Units::of(network);
-        for component in measuring::components(network) {
-            let mut member = vec![false; network.nodes];
-            for &n in &component {
-                member[n] = true;
-            }
-            let on: Vec<usize> = (0..feeds.nodes.len())
-                .filter(|&n| member[feeds.nodes[n] as usize])
-                .collect();
-            let column =
-                |m: &[Vec<f64>], j: usize| -> Vec<f64> { on.iter().map(|&n| m[n][j]).collect() };
-            let here: Vec<usize> = (0..every.len())
-                .filter(|&j| {
-                    let sizes: Vec<f64> = column(&into, j).iter().map(|v| v.abs()).collect();
-                    carries(&on, j, sum(&sizes))
-                })
-                .collect();
-            if here.is_empty() {
-                continue;
-            }
-            let inside: Vec<usize> = (0..between.len())
-                .filter(|&i| between[i].iter().all(|&n| member[n]))
-                .collect();
-            let mut leaving = measuring::exits(network, &member)?;
-            if leaving.is_empty() {
-                problems.extend(self.no_pin(&feeds, &on, &here, &into, &sizes)?);
-                let first = on
-                    .iter()
-                    .copied()
-                    .find(|&n| here.iter().any(|&j| into[n][j] != 0.0));
-                let Some(first) = first else {
-                    let words = "index 0 is out of bounds for axis 0 with size 0";
-                    return Err(Raised::Index(words.to_string()).into());
+        let on: Vec<usize> = (0..feeds.nodes.len())
+            .filter(|&n| member[feeds.nodes[n] as usize])
+            .collect();
+        let here = net_feeds.states_carrying(&on, self.states.len());
+        if here.is_empty() {
+            return Ok(());
+        }
+        let inside: Vec<usize> = (0..poly_runs.between.len())
+            .filter(|&i| poly_runs.between[i].iter().all(|&n| member[n]))
+            .collect();
+        let mut leaving = measuring::exits(network, &member)?;
+        if leaving.is_empty() {
+            problems.extend(self.no_pin(feeds, &on, &here, into, &net_feeds.sizes)?);
+            let first = on
+                .iter()
+                .copied()
+                .find(|&n| here.iter().any(|&j| into[n][j] != 0.0));
+            let Some(first) = first else {
+                let words = "index 0 is out of bounds for axis 0 with size 0";
+                return Err(Raised::Index(words.to_string()).into());
+            };
+            leaving = vec![Exit {
+                nodes: vec![feeds.nodes[first]],
+                name: "no pin, so what enters it leaves through its other terminals".to_string(),
+            }];
+        }
+        let entering: Vec<Vec<f64>> = (into.iter())
+            .map(|row| here.iter().map(|&j| row[j]).collect())
+            .collect();
+        for (resistances, named) in RESISTANCES {
+            let sheet = Some(self.poly.at(resistances));
+            let conductances = measuring::conductances(network, self.tech, resistances, sheet)?;
+            for exit in &leaving {
+                let grounded: Vec<usize> = exit.nodes.iter().map(|&n| n as usize).collect();
+                let solved = Solved::of(network, component, &member, &grounded, &conductances)?;
+                let found = solved.potentials(&feeds.nodes, &entering)?;
+                let (cuts, sections) = solved.read(&found);
+                let kept = found.kept.len();
+                let first = measurement.by.len() as i64;
+                measurement
+                    .by
+                    .extend((found.kept.iter()).map(|&c| (here[c], named, exit.name.clone())));
+                let sections =
+                    measurement
+                        .units
+                        .scaled(&sections, &measurement.units.per_section, f64::abs);
+                let cuts = measurement
+                    .units
+                    .scaled(&cuts, &measurement.units.per_cut, f64::abs);
+                let n = network.sections.len();
+                measurement.section.record(
+                    matrix(&sections, n, kept),
+                    matrix(&measurement.section_limits, n, 1),
+                    first,
+                )?;
+                let n = network.cuts.len();
+                measurement.cut.record(
+                    matrix(&cuts, n, kept),
+                    matrix(&measurement.cut_limits, n, 1),
+                    first,
+                )?;
+                let sides = Sides {
+                    solved: &solved,
+                    found: &found,
+                    low: &poly_runs.low,
+                    high: &poly_runs.high,
                 };
-                leaving = vec![Exit {
-                    nodes: vec![feeds.nodes[first]],
-                    name: "no pin, so what enters it leaves through its other terminals"
-                        .to_string(),
-                }];
-            }
-            let entering: Vec<Vec<f64>> = (into.iter())
-                .map(|row| here.iter().map(|&j| row[j]).collect())
-                .collect();
-            for (resistances, named) in RESISTANCES {
-                let sheet = Some(self.poly.at(resistances));
-                let conductances = measuring::conductances(network, self.tech, resistances, sheet)?;
-                for exit in &leaving {
-                    let grounded: Vec<usize> = exit.nodes.iter().map(|&n| n as usize).collect();
-                    let solved =
-                        Solved::of(network, &component, &member, &grounded, &conductances)?;
-                    let found = solved.potentials(&feeds.nodes, &entering)?;
-                    let (cuts, sections) = solved.read(&found);
-                    let kept = found.kept.len();
-                    let first = by.len() as i64;
-                    by.extend((found.kept.iter()).map(|&c| (here[c], named, exit.name.clone())));
-                    let sections = units.scaled(&sections, &units.per_section, f64::abs);
-                    let cuts = units.scaled(&cuts, &units.per_cut, f64::abs);
-                    let n = network.sections.len();
-                    section.record(
-                        matrix(&sections, n, kept),
-                        matrix(&section_limits, n, 1),
-                        first,
-                    )?;
-                    let n = network.cuts.len();
-                    cut.record(matrix(&cuts, n, kept), matrix(&cut_limits, n, 1), first)?;
-                    let sides = Sides {
-                        solved: &solved,
-                        found: &found,
-                        low: &low,
-                        high: &high,
-                    };
-                    let of = |c: usize| (here[found.kept[c]], named, exit.name.clone());
-                    drops.add(&sides, &rows_inside(&rows, &inside), &inside, &of)?;
-                }
+                let of = |c: usize| (here[found.kept[c]], named, exit.name.clone());
+                measurement.drops.add(
+                    &sides,
+                    &rows_inside(&poly_runs.rows, &inside),
+                    &inside,
+                    &of,
+                )?;
             }
         }
+        Ok(())
+    }
+
+    /// Formats every poly run that carries at least `FLOOR` into `runs`.
+    fn collect_runs(
+        &self,
+        poly_runs: &PolyRuns<'_>,
+        measurement: &Measurement,
+        runs: &mut Vec<Run>,
+    ) -> Result<(), Raised> {
+        let network = self.network;
+        let section = &measurement.section;
+        let drops = &measurement.drops;
         let zero = section.names.zero();
         let drop_zero = drops.names.zero();
-        for (i, group) in groups.iter().enumerate() {
+        for (i, group) in poly_runs.groups.iter().enumerate() {
             let carrying: Vec<usize> = (group.iter().copied())
                 .filter(|&k| {
                     let s = &network.sections[k];
@@ -416,13 +573,14 @@ impl Net<'_> {
                     best
                 }
             });
-            let (k, ma_per_um, named_by) = named(&section, &carrying, judged, zero);
+            let (k, ma_per_um, named_by) = named(section, &carrying, judged, zero);
             let s = &network.sections[k];
-            let (at, resistances, exit) = by
+            let (at, resistances, exit) = measurement
+                .by
                 .get(named_by as usize)
                 .ok_or_else(|| Raised::Index("list index out of range".to_string()))?;
             let (x, y) = s.middle();
-            let (instance, instance_net) = drawn.holder(s);
+            let (instance, instance_net) = poly_runs.drawn.holder(s);
             let drop_mv = python_max(drops.most[i], 0.0);
             let mut dropped = drops.by[i].clone();
             // A drop has no limit: no figure of it is over one.
@@ -453,7 +611,12 @@ impl Net<'_> {
                 at: *at,
                 resistances,
                 exit: exit.clone(),
-                shapes: drawn.crossed(s).iter().map(|r| r.to_string()).collect(),
+                shapes: poly_runs
+                    .drawn
+                    .crossed(s)
+                    .iter()
+                    .map(|r| r.to_string())
+                    .collect(),
                 instance,
                 instance_net,
                 drop_mv: shown,

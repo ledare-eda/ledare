@@ -113,6 +113,10 @@ message VoltagesReport {
   // its forward-bias figure must be stated (14.3), which no entry of
   // known_violations waives.
   bool latchup_marked = 22;
+  // Where the PDK requires a forward-biased junction to be stated and
+  // marked (`LayoutRules.latchup_mark_source`, e.g. "GF180MCU's 14.3"),
+  // quoted in diagnostics when `latchup_marked` is true.
+  string latchup_mark_source = 25;
 }
 
 // The diodes whose junction a figure of an estimate holds.

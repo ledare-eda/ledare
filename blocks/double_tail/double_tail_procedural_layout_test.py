@@ -46,7 +46,7 @@ from ledare.layout.procedural import script_layout
 from ledare.layout.routing.graph_pb2 import Graph
 from ledare.layout.routing.inspection import Frame, difference, inspect
 from ledare.layout.stick import diagram
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 
 DOUBLE_TAIL_PROCEDURAL = block_lib.load("//blocks/double_tail:double_tail_procedural")
 double_tail = block_lib.load("//blocks/double_tail:double_tail").generator
@@ -152,7 +152,7 @@ class DoubleTailProceduralLayoutTest(unittest.TestCase):
         for pdk_name in DOUBLE_TAIL_PROCEDURAL.processes:
             with self.subTest(pdk=pdk_name):
                 p = DOUBLE_TAIL_PROCEDURAL.parameters(pdk_name, DoubleTailParameters)
-                written = _Files.layout.written(p, pdks.load(pdk_name))
+                written = _Files.layout.written(p, pdk_testing.load(pdk_name))
                 action = _Files.written[pdk_name]
                 for field in ("declarations", "statements", "rows", "expanded"):
                     self.assertEqual(
@@ -175,7 +175,7 @@ class DoubleTailProceduralLayoutTest(unittest.TestCase):
         # layer too.
         for pdk_name in DOUBLE_TAIL_PROCEDURAL.processes:
             with self.subTest(pdk=pdk_name):
-                pdk = pdks.load(pdk_name)
+                pdk = pdk_testing.load(pdk_name)
                 p = DOUBLE_TAIL_PROCEDURAL.parameters(pdk_name, DoubleTailParameters)
                 if not stated:
                     p.ClearField("single_cuts")
@@ -311,7 +311,7 @@ class DoubleTailProceduralLayoutTest(unittest.TestCase):
                     pdk_name, DoubleTailParameters
                 )
                 p.ClearField("dummy_switches")
-                layout = _Files.layout.draw(p, pdks.load(pdk_name))
+                layout = _Files.layout.draw(p, pdk_testing.load(pdk_name))
                 self.assertEqual(
                     {pin.net for pin in layout.cell.pins}, set(layout.schematic.pins)
                 )

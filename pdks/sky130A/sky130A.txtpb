@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0
 
 # proto-file: ledare/pdk/pdk.proto
 # proto-message: ledare.Pdk
@@ -881,6 +881,128 @@ layout {
   rules { layer: "m3" other: "capm" enclosure_nm: 140 }
   rules { layer: "capm" other: "capm_via" enclosure_nm: 140 }
   rules { layer: "m4" other: "capm_via" enclosure_nm: 65 }
+
+  # Extra spaces across a seam between cells beyond `rules`, layer and cut
+  # figures: the periphery rules (third_party/drc/sky130A/rules.txtpb) and
+  # the manual's assumptions, by their table names.
+  seam_spaces {
+    layer: "capm"
+    other: "m3"
+    space_nm: 500
+    rules: [ "capm.11" ]
+  }
+  seam_spaces {
+    layer: "capm"
+    other: "via2"
+    space_nm: 140
+    rules: [ "capm.8" ]
+  }
+  seam_spaces {
+    layer: "contact"
+    other: "contact"
+    space_nm: 510
+    rules: [ "licon.2b", "licon.2c", "licon.2d" ]
+  }
+  seam_spaces {
+    layer: "contact"
+    other: "diff"
+    space_nm: 190
+    rules: [ "licon.14" ]
+  }
+  seam_spaces {
+    layer: "contact"
+    other: "poly"
+    space_nm: 250
+    rules: [ "varac.4", "licon.10", "licon.11" ]
+  }
+  seam_spaces {
+    layer: "contact"
+    other: "pplus"
+    space_nm: 110
+    rules: [ "licon.9" ]
+  }
+  seam_spaces {
+    layer: "diff"
+    other: "nplus"
+    space_nm: 130
+    rules: [ "n/psd.7" ]
+  }
+  seam_spaces {
+    layer: "diff"
+    other: "pplus"
+    space_nm: 130
+    rules: [ "n/psd.7" ]
+  }
+  seam_spaces {
+    layer: "tap"
+    other: "nplus"
+    space_nm: 130
+    rules: [ "n/psd.7" ]
+  }
+  seam_spaces {
+    layer: "tap"
+    other: "pplus"
+    space_nm: 130
+    rules: [ "n/psd.7" ]
+  }
+  seam_spaces {
+    layer: "npc"
+    other: "poly"
+    space_nm: 90
+    rules: [ "npc.4" ]
+  }
+  seam_spaces {
+    layer: "rpm"
+    other: "nplus"
+    space_nm: 200
+    rules: [ "rpm.6" ]
+  }
+  seam_spaces {
+    layer: "rpm"
+    other: "poly"
+    space_nm: 200
+    rules: [ "rpm.7" ]
+  }
+  seam_spaces {
+    layer: "nwell"
+    other: "tap"
+    space_nm: 230
+    rules: [ "NPNWLU" ]
+  }
+  seam_spaces {
+    layer: "poly"
+    other: "tap"
+    space_nm: 300
+    rules: [ "poly.6" ]
+  }
+  seam_spaces {
+    layer: "poly"
+    other: "poly"
+    space_nm: 480
+    when: [ "polyres" ]
+    rules: [ "poly.9" ]
+  }
+  seam_spaces {
+    layer: "poly"
+    other: "diff"
+    space_nm: 480
+    when: [ "polyres" ]
+    rules: [ "poly.9" ]
+  }
+  seam_spaces {
+    layer: "poly"
+    other: "tap"
+    space_nm: 480
+    when: [ "polyres" ]
+    rules: [ "poly.9" ]
+  }
+  # poly.res makes resistor poly of all poly that it touches.
+  seam_spaces {
+    layer: "polyres"
+    other: "poly"
+    space_nm: 480
+    rules: [ "poly.9" ]
+  }
 
   mos {
     # licon.11.

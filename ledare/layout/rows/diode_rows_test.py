@@ -19,6 +19,7 @@ from ledare.layout.rows import native, testing
 from ledare.layout.rows.declarations import RowsError
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import Block, Netlist, ground, inout
 
 
@@ -47,7 +48,7 @@ class PlacementTest(unittest.TestCase):
     def test_a_row_draws_its_diode_once_with_its_own_tap(self) -> None:
         for pdk in testing.PDKS:
             with self.subTest(pdk=pdk):
-                process = pdk_lib.load(pdk)
+                process = pdk_testing.load(pdk)
                 placed = _place(process, native.Diodes(("D1",), "guard"))
                 self.assertEqual(dict(placed.diodes), {"D1": 1})
                 self.assertEqual(dict(placed.strips), {})
@@ -63,7 +64,7 @@ class PlacementTest(unittest.TestCase):
                 self.assertEqual(placed.pins[cathode.name], cathode.shape)
 
     def test_a_row_of_no_diode_of_the_schematic_is_refused(self) -> None:
-        process = pdk_lib.load("sky130A")
+        process = pdk_testing.load("sky130A")
         with self.assertRaises(RowsError) as raised:
             line = _line() + 1
             _place(process, native.Diodes(("D9",), "guard"))

@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0
 
 # proto-file: ledare/pdk/pdk.proto
 # proto-message: ledare.Pdk
@@ -1178,6 +1178,137 @@ layout {
   rules { layer: "capm" other: "capm_via" enclosure_nm: 400 }
   rules { layer: "m5" other: "capm_via" enclosure_nm: 10 end_enclosure_nm: 60 }
 
+  # Extra spaces across a seam between cells beyond `rules`, layer and cut
+  # figures: the rules outside Dualgate, the LV column, as the descriptor
+  # draws no Dualgate (third_party/drc/gf180mcuD/rules.txtpb).
+  seam_spaces {
+    layer: "contact"
+    other: "poly"
+    space_nm: 150
+    rules: [ "CO.7" ]
+  }
+  seam_spaces {
+    layer: "contact"
+    other: "sab"
+    space_nm: 220
+    rules: [ "SB.4", "PRES.7", "LRES.7", "HRES.8" ]
+  }
+  seam_spaces {
+    layer: "diff"
+    other: "nplus"
+    space_nm: 160
+    rules: [ "NP.3a", "NP.3c" ]
+  }
+  seam_spaces {
+    layer: "diff"
+    other: "pplus"
+    space_nm: 160
+    rules: [ "PP.3a", "PP.3c" ]
+  }
+  seam_spaces {
+    layer: "diff"
+    other: "sab"
+    space_nm: 220
+    rules: [ "SB.3" ]
+  }
+  seam_spaces {
+    layer: "diff"
+    other: "hres"
+    space_nm: 300
+    rules: [ "HRES.6" ]
+  }
+  # RESISTOR makes high-resistance poly of the poly that it touches.
+  seam_spaces {
+    layer: "hres"
+    other: "poly"
+    space_nm: 400
+    rules: [ "HRES.5", "HRES.3" ]
+  }
+  seam_spaces {
+    layer: "nplus"
+    other: "poly"
+    space_nm: 320
+    rules: [ "NP.4a", "NP.4b" ]
+  }
+  seam_spaces {
+    layer: "pplus"
+    other: "poly"
+    space_nm: 320
+    rules: [ "PP.4a", "PP.4b" ]
+  }
+  seam_spaces {
+    layer: "nplus"
+    other: "sab"
+    space_nm: 320
+    rules: [ "NP.7", "SB.15a", "SB.15b" ]
+  }
+  seam_spaces {
+    layer: "pplus"
+    other: "sab"
+    space_nm: 320
+    rules: [ "PP.7", "SB.15a", "SB.15b" ]
+  }
+  # SAB and RES_MK make resistor poly of the implanted poly that they touch.
+  seam_spaces {
+    layer: "poly"
+    other: "sab"
+    space_nm: 600
+    rules: [
+      "SB.5a",
+      "SB.5b",
+      "SB.14b",
+      "PRES.3",
+      "PRES.4",
+      "LRES.3",
+      "LRES.4"
+    ]
+  }
+  seam_spaces {
+    layer: "res_mk"
+    other: "poly"
+    space_nm: 600
+    rules: [ "PRES.3", "PRES.4", "LRES.3", "LRES.4" ]
+  }
+  seam_spaces {
+    layer: "res_mk"
+    other: "res_mk"
+    space_nm: 20000
+    rules: [ "PRES.9b", "LRES.9b", "HRES.12b" ]
+  }
+  seam_spaces {
+    layer: "nwell"
+    other: "pplus"
+    space_nm: 430
+    rules: [ "PP.5d" ]
+  }
+  seam_spaces {
+    layer: "sab"
+    other: "sab"
+    space_nm: 560
+    rules: [ "SB.14a" ]
+  }
+  seam_spaces {
+    layer: "poly"
+    other: "poly"
+    space_nm: 400
+    when: [ "hres" ]
+    rules: [ "HRES.3" ]
+  }
+  seam_spaces {
+    layer: "poly"
+    other: "poly"
+    space_nm: 600
+    when: [ "res_mk" ]
+    rules: [ "PRES.2", "PRES.4", "LRES.2", "LRES.4" ]
+  }
+  seam_spaces {
+    layer: "poly"
+    other: "diff"
+    space_nm: 600
+    when: [ "res_mk" ]
+    rules: [ "PRES.3", "LRES.3" ]
+  }
+
   mos {
     # CO.7; fingers are at least 0.36 wide (a contact and CO.4 on each
     # side), so their COMP is no narrower at the contacts.
@@ -1207,6 +1338,7 @@ layout {
   # so a MIM needs no PMNDMY, which DE.1 asks "only if necessary".
   fill_exclusion: "ndmy"
   latchup_mark: "latchup_mk"
+  latchup_mark_source: "GF180MCU's 14.3"
   # GF180MCU §14.3 applies the I/O rules to forward-biased core diffusion.
   # The second ring must be within 15 um (IO.1(a2), IO.3(a2)). IO.2 and
   # IO.4 recommend a minimum width of 2 um and contact coverage above
@@ -1345,6 +1477,13 @@ layout {
     # inside the component. It reports the component only when that area
     # exceeds 10,000 um^2.
     shared_plate { rule: "MIMTM.11" top_plate_area_nm2: 10000000000 }
+    # MIMTM.10: Via3 on Metal4 that touches FuseTop, outside FuseTop
+    # (third_party/drc/gf180mcuD/sections/metal.drc), as the manual says
+    # that the plate is reached through Via4 alone.
+    forbidden_bottom_cuts {
+      cut: "via3"
+      rules: [ "MIMTM.10" ]
+    }
   }
 }
 

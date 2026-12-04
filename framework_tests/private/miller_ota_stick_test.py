@@ -49,7 +49,7 @@ from blocks.miller_ota.miller_ota_pb2 import MillerOtaParameters
 from ledare import block as block_lib
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 
 MILLER_OTA = block_lib.load("//blocks/miller_ota:miller_ota")
 miller_ota = MILLER_OTA.generator
@@ -110,7 +110,7 @@ def _layout(text: str | None = None) -> diagram_drawer.DiagramLayout:
 @functools.cache
 def _drawn(name: str) -> diagram_drawer.DrawnLayout:
     """The block drawn from its diagram on `name`, at its parameters."""
-    return _layout().draw(params(name), pdks.load(name))
+    return _layout().draw(params(name), pdk_testing.load(name))
 
 
 # sky130A's out column left of the core, between the rails' left ends and
@@ -172,7 +172,7 @@ class MillerOtaTechniquesTest(unittest.TestCase):
         assert text.count(_QUADS_END) == 1
         moved = text.replace(_QUADS_END, _QUADS_END + _OUT_COLUMN)
         with self.assertRaises(diagram.DiagramError) as raised:
-            _layout(moved).draw(params("sky130A"), pdks.load("sky130A"))
+            _layout(moved).draw(params("sky130A"), pdk_testing.load("sky130A"))
         self.assertEqual(raised.exception.stage, "declarations")
         self.assertRegex(
             str(raised.exception),
@@ -216,7 +216,7 @@ class MillerOtaNamesTest(unittest.TestCase):
         self.assertNotEqual(relabelled, _text())
         for name in _PDKS:
             with self.subTest(pdk=name):
-                layout = _layout(relabelled).draw(params(name), pdks.load(name))
+                layout = _layout(relabelled).draw(params(name), pdk_testing.load(name))
                 self.assertEqual(
                     layout.cell.fingerprint(), _drawn(name).cell.fingerprint()
                 )

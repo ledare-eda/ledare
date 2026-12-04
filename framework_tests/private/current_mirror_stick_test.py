@@ -56,7 +56,7 @@ from framework_tests.private import current_mirror_case
 from ledare import block as block_lib
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 
 CURRENT_MIRROR = block_lib.load("//blocks/current_mirror:current_mirror")
 current_mirror = CURRENT_MIRROR.generator
@@ -141,7 +141,7 @@ def _layout(text: str | None = None) -> diagram_drawer.DiagramLayout:
 @functools.cache
 def _drawn(variant: str, pdk: str) -> diagram_drawer.DrawnLayout:
     """The block's `variant` drawn from its diagram on `pdk`."""
-    return _layout().draw(params(variant, pdk), pdks.load(pdk))
+    return _layout().draw(params(variant, pdk), pdk_testing.load(pdk))
 
 
 def _sizes(fingers: int, ratio: int) -> CurrentMirrorParameters:
@@ -188,7 +188,7 @@ class MirrorRowsTest(unittest.TestCase):
         for name in CURRENT_MIRROR.processes:
             for count in (1, 3):
                 with self.subTest(pdk=name, fingers=count):
-                    layout = _layout().draw(_sizes(count, 2), pdks.load(name))
+                    layout = _layout().draw(_sizes(count, 2), pdk_testing.load(name))
                     native = layout.rows
                     assert native is not None
                     row = native.rows[0]
@@ -206,7 +206,7 @@ class MirrorRowsTest(unittest.TestCase):
         for name in CURRENT_MIRROR.processes:
             with self.subTest(pdk=name):
                 with self.assertRaises(diagram.DiagramError) as raised:
-                    _layout().draw(_sizes(1, 1), pdks.load(name))
+                    _layout().draw(_sizes(1, 1), pdk_testing.load(name))
                 self.assertEqual(raised.exception.stage, "placement")
                 self.assertRegex(str(raised.exception), "M2.*can't be split evenly")
 
@@ -222,7 +222,7 @@ class MirrorPinsTest(unittest.TestCase):
         )
         with self.assertRaises(diagram.DiagramError) as raised:
             _layout(moved).draw(
-                params("current_mirror", "gf180mcuD"), pdks.load("gf180mcuD")
+                params("current_mirror", "gf180mcuD"), pdk_testing.load("gf180mcuD")
             )
         self.assertEqual(raised.exception.stage, "declarations")
         self.assertIn(
@@ -277,7 +277,7 @@ class MirrorNamesTest(unittest.TestCase):
             written, renamed = _layout(text), _layout(relabelled)
             for variant, pdk in _cases():
                 with self.subTest(layer=layer, variant=variant, pdk=pdk):
-                    p, rules = params(variant, pdk), pdks.load(pdk)
+                    p, rules = params(variant, pdk), pdk_testing.load(pdk)
                     self.assertEqual(
                         renamed.draw(p, rules).cell.fingerprint(),
                         written.draw(p, rules).cell.fingerprint(),

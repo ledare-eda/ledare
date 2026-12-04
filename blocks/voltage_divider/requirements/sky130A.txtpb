@@ -58,7 +58,7 @@ max_area { value: 93e-12 unit: "m^2" }
 # check holds the layout's wires and cuts to the PDK's limits, and the
 # voltage check its devices to the PDK's figures. No use states its lifetime
 # or its supply, so these are 90 C, the temperature of SKY130's own limits
-# (its standard cells' tech LEF; ledare/pdk/sky130A.txtpb): of the
+# (its standard cells' tech LEF; pdks/sky130A/sky130A.txtpb): of the
 # sky130A blocks, which are demos of the framework, the inverter alone
 # states 125 C, the hottest at which any block's spec checks that it works,
 # where Ledare's rough estimate of the limits holds it, and the rest stay

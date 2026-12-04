@@ -9,6 +9,10 @@
 
 use std::ffi::OsString;
 use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
+
+use manifest_rust_proto::ledare::PdkManifest;
+use manifest_rust_proto::ledare::pdk_manifest::PathKind;
 
 use super::*;
 
@@ -75,7 +79,15 @@ fn the_catalogue_is_signoff_py_s() {
         ..Default::default()
     };
     let manifest = at.join("MANIFEST");
-    let pdk_dir = ledare_runfiles::own_path("ledare/pdk");
+    let pdk_manifest = at.join("toy_manifest.binpb");
+    let pdk_manifest_proto = PdkManifest {
+        name: "toy".into(),
+        path_kind: PathKind::RLOCATION_PATH.into(),
+        descriptor: "_main/pdks/toy/toy.binpb".into(),
+        signoff: "_main/pdks/toy/toy_signoff.binpb".into(),
+        ..Default::default()
+    };
+    std::fs::write(&pdk_manifest, pdk_manifest_proto.encode_to_vec()).unwrap();
     let write = |descriptor: &Pdk, answers_file: &Signoff| {
         std::fs::write(at.join("toy.binpb"), descriptor.encode_to_vec()).unwrap();
         std::fs::write(at.join("toy_signoff.binpb"), answers_file.encode_to_vec()).unwrap();
@@ -84,46 +96,47 @@ fn the_catalogue_is_signoff_py_s() {
     std::fs::write(
         &manifest,
         format!(
-            "{pdk_dir}/toy.binpb {}\n{pdk_dir}/toy_signoff.binpb {}\n",
+            "_main/pdks/toy/toy_manifest.binpb {}\n\
+             _main/pdks/toy/toy.binpb {}\n\
+             _main/pdks/toy/toy_signoff.binpb {}\n",
+            pdk_manifest.display(),
             at.join("toy.binpb").display(),
             at.join("toy_signoff.binpb").display()
         ),
     )
     .unwrap();
-    let (_, whole) = with_manifest(&manifest, || answers("toy")).expect("read");
+    let (_, whole) =
+        with_manifest(&manifest, || answers("_main/pdks/toy/toy_manifest.binpb")).expect("read");
     let guidelines = whole.package_guidelines.as_option().unwrap();
     assert_eq!(guidelines.matched_cuts[0].guideline, "V1.a");
     assert_eq!(guidelines.redundant_cuts, ["V2.b"]);
-    // Of a PDK that the runfiles don't hold, pdk.py's words; of a sign-off
-    // file that they don't, signoff.py's.
-    let missing = with_manifest(&manifest, || answers("other")).unwrap_err();
-    assert_eq!(
-        missing,
-        Raised::new(
-            "FileNotFoundError",
-            format!("{pdk_dir}/other.binpb is not in the runfiles; is the PDK a dependency?")
-        )
-    );
+    // Of a manifest that the runfiles don't hold, FileNotFoundError; of a
+    // sign-off file that they don't, FileNotFoundError.
+    let missing = with_manifest(&manifest, || {
+        answers("_main/pdks/other/other_manifest.binpb")
+    })
+    .unwrap_err();
+    assert_eq!(missing.class, "FileNotFoundError");
     std::fs::write(
         &manifest,
-        format!("{pdk_dir}/toy.binpb {}\n", at.join("toy.binpb").display()),
+        format!(
+            "_main/pdks/toy/toy_manifest.binpb {}\n_main/pdks/toy/toy.binpb {}\n",
+            pdk_manifest.display(),
+            at.join("toy.binpb").display()
+        ),
     )
     .unwrap();
-    assert_eq!(
-        with_manifest(&manifest, || answers("toy")).unwrap_err(),
-        Raised::new(
-            "FileNotFoundError",
-            format!(
-                "{pdk_dir}/toy_signoff.binpb, compiled from ledare/pdk/toy_signoff.txtpb, \
-             is not in the runfiles; toy's sign-off file is //ledare/pdk:toy_signoff's"
-            )
-        )
-    );
+    let missing_signoff =
+        with_manifest(&manifest, || answers("_main/pdks/toy/toy_manifest.binpb")).unwrap_err();
+    assert_eq!(missing_signoff.class, "FileNotFoundError");
     // A sign-off file that answers the tap distance, the descriptor's.
     std::fs::write(
         &manifest,
         format!(
-            "{pdk_dir}/toy.binpb {}\n{pdk_dir}/toy_signoff.binpb {}\n",
+            "_main/pdks/toy/toy_manifest.binpb {}\n\
+             _main/pdks/toy/toy.binpb {}\n\
+             _main/pdks/toy/toy_signoff.binpb {}\n",
+            pdk_manifest.display(),
             at.join("toy.binpb").display(),
             at.join("toy_signoff.binpb").display()
         ),
@@ -132,7 +145,7 @@ fn the_catalogue_is_signoff_py_s() {
     *answers_file.tap_distance.get_or_insert_default() = TapDistance::default();
     write(&descriptor, &answers_file);
     assert_eq!(
-        with_manifest(&manifest, || answers("toy")).unwrap_err(),
+        with_manifest(&manifest, || answers("_main/pdks/toy/toy_manifest.binpb")).unwrap_err(),
         Raised::new(
             "ledare.pdk.pdk.PdkError",
             "toy_signoff.txtpb answers tap_distance, which programs that draw or simulate \
@@ -326,12 +339,27 @@ fn deck_of(rule: &str) -> Vec<u8> {
 #[test]
 fn the_descriptor_s_own_answers_are_its_known_fields() {
     let at = directory("descriptor");
+    let pdk_manifest = at.join("toy_manifest.binpb");
+    std::fs::write(
+        &pdk_manifest,
+        PdkManifest {
+            name: "toy".into(),
+            path_kind: PathKind::RLOCATION_PATH.into(),
+            descriptor: "_main/pdks/toy/toy.binpb".into(),
+            signoff: "_main/pdks/toy/toy_signoff.binpb".into(),
+            ..Default::default()
+        }
+        .encode_to_vec(),
+    )
+    .unwrap();
     let manifest = at.join("MANIFEST");
-    let pdk_dir = ledare_runfiles::own_path("ledare/pdk");
     std::fs::write(
         &manifest,
         format!(
-            "{pdk_dir}/toy.binpb {}\n{pdk_dir}/toy_signoff.binpb {}\n",
+            "_main/pdks/toy/toy_manifest.binpb {}\n\
+             _main/pdks/toy/toy.binpb {}\n\
+             _main/pdks/toy/toy_signoff.binpb {}\n",
+            pdk_manifest.display(),
             at.join("toy.binpb").display(),
             at.join("toy_signoff.binpb").display()
         ),
@@ -340,7 +368,7 @@ fn the_descriptor_s_own_answers_are_its_known_fields() {
     let read = |descriptor: &[u8], file: &[u8]| {
         std::fs::write(at.join("toy.binpb"), descriptor).unwrap();
         std::fs::write(at.join("toy_signoff.binpb"), file).unwrap();
-        with_manifest(&manifest, || answers("toy"))
+        with_manifest(&manifest, || answers("_main/pdks/toy/toy_manifest.binpb"))
     };
     let named = field(1, b"toy");
     // The tap distance's deck, the descriptor's own answer, and an antenna
@@ -368,19 +396,6 @@ fn the_descriptor_s_own_answers_are_its_known_fields() {
     let merged: Signoff = decoded(&bytes, "Signoff").expect("the catalogue");
     assert_eq!(merged, whole);
     assert_eq!(known(&bytes, "Signoff").unwrap(), bytes);
-    // A descriptor that names another PDK: its sign-off file, by its name.
-    let raised = read(&field(1, b"another"), b"").unwrap_err();
-    assert_eq!(
-        raised,
-        Raised::new(
-            "FileNotFoundError",
-            format!(
-                "{pdk_dir}/another_signoff.binpb, compiled from \
-             ledare/pdk/another_signoff.txtpb, is not in the runfiles; another's sign-off \
-             file is //ledare/pdk:another_signoff's"
-            )
-        )
-    );
     // Bytes that upb refuses, of each file.
     assert_eq!(
         read(b"\x0a\x01\xff", b"").unwrap_err(),
@@ -650,12 +665,27 @@ fn the_drc_test_says_what_fails() {
     };
     std::fs::write(at.join("toy.binpb"), descriptor.encode_to_vec()).unwrap();
     std::fs::write(at.join("toy_signoff.binpb"), answers_file.encode_to_vec()).unwrap();
+    let pdk_manifest = at.join("toy_manifest.binpb");
+    std::fs::write(
+        &pdk_manifest,
+        PdkManifest {
+            name: "toy".into(),
+            path_kind: PathKind::RLOCATION_PATH.into(),
+            descriptor: "_main/pdks/toy/toy.binpb".into(),
+            signoff: "_main/pdks/toy/toy_signoff.binpb".into(),
+            ..Default::default()
+        }
+        .encode_to_vec(),
+    )
+    .unwrap();
     let manifest = at.join("MANIFEST");
-    let pdk_dir = ledare_runfiles::own_path("ledare/pdk");
     std::fs::write(
         &manifest,
         format!(
-            "{pdk_dir}/toy.binpb {}\n{pdk_dir}/toy_signoff.binpb {}\n",
+            "_main/pdks/toy/toy_manifest.binpb {}\n\
+             _main/pdks/toy/toy.binpb {}\n\
+             _main/pdks/toy/toy_signoff.binpb {}\n",
+            pdk_manifest.display(),
             at.join("toy.binpb").display(),
             at.join("toy_signoff.binpb").display()
         ),
@@ -706,6 +736,7 @@ fn the_drc_test_says_what_fails() {
             &[
                 "drc".to_string(),
                 format!("--report={}", path.display()),
+                "--pdk-manifest=_main/pdks/toy/toy_manifest.binpb".to_string(),
                 format!("--files={}", files.display()),
             ],
         )
@@ -754,6 +785,7 @@ fn the_drc_test_says_what_fails() {
         let mut argv = vec![
             "drc".to_string(),
             format!("--report={}", path.display()),
+            "--pdk-manifest=_main/pdks/toy/toy_manifest.binpb".to_string(),
             format!("--files={}", files.display()),
         ];
         argv.extend_from_slice(extra);

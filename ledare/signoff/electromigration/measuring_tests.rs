@@ -3577,7 +3577,7 @@ fn opposing_staircase_grouping_and_exact_crosses() {
     };
     assert!(crosses(&section, &rect(d - 1, d - 1, d + 1, d)));
     assert!(!crosses(&section, &rect(d, 0, d + 10, d)));
-    assert!(segments_meet(
+    assert!(crate::diagonal_groups::segments_meet(
         (0, 0),
         (d, d + 1),
         (d - 1, d),
@@ -3830,193 +3830,6 @@ fn bidirectional_non_subadditive_diagonal_is_not_pruned() {
     );
 }
 
-/// Round-2 Finding 3 regression: exact budgeted Bentley-Ottmann diagonal
-/// grouping handles 4,096 parallel disjoint overlapping-bbox segments rapidly,
-/// handles 3-way rational crossings, collinear overlaps, T-junctions, vertical
-/// segments, extreme i64 coordinates, a 2,048 x 2,048 crossing grid, matches
-/// brute-force `segments_meet` on randomized inputs, and refuses when its step
-/// budget is exceeded.
-#[test]
-fn diagonal_grouping_bentley_ottmann_cases_and_budget() {
-    let run_groups =
-        |segs: &[(i64, i64, i64, i64)], budget: usize| -> Result<Vec<Vec<usize>>, Raised> {
-            let mut sets = Sets::default();
-            let mut diags = Vec::with_capacity(segs.len());
-            for (i, &(x0, y0, x1, y1)) in segs.iter().enumerate() {
-                sets.add();
-                let ((x0, y0), (x1, y1)) = if (x0, y0) <= (x1, y1) {
-                    ((x0, y0), (x1, y1))
-                } else {
-                    ((x1, y1), (x0, y0))
-                };
-                diags.push(DiagSeg {
-                    idx: i,
-                    x0,
-                    y0,
-                    x1,
-                    y1,
-                });
-            }
-            let mut steps_left = budget;
-            group_diagonals_with_budget(diags, &mut sets, &mut steps_left)?;
-            let mut by_root: HashMap<usize, Vec<usize>> = HashMap::new();
-            for i in 0..segs.len() {
-                by_root.entry(sets.find(i)).or_default().push(i);
-            }
-            let mut groups: Vec<Vec<usize>> = by_root.into_values().collect();
-            for g in &mut groups {
-                g.sort_unstable();
-            }
-            groups.sort_unstable();
-            Ok(groups)
-        };
-
-    // 1. 4,096 parallel disjoint segments with distinct endpoints and mutually
-    // overlapping bounding boxes.
-    let parallel: Vec<(i64, i64, i64, i64)> =
-        (0..4096i64).map(|k| (k, 0, k + 10_000, 10_000)).collect();
-    let mut steps_left = MOST_GROUPING_STEPS;
-    let mut sets = Sets::default();
-    let parallel_diags: Vec<DiagSeg> = parallel
-        .iter()
-        .enumerate()
-        .map(|(i, &(x0, y0, x1, y1))| {
-            sets.add();
-            DiagSeg {
-                idx: i,
-                x0,
-                y0,
-                x1,
-                y1,
-            }
-        })
-        .collect();
-    group_diagonals_with_budget(parallel_diags, &mut sets, &mut steps_left).expect("parallel");
-    let used = MOST_GROUPING_STEPS - steps_left;
-    assert!(
-        used < 1_000_000,
-        "4,096 parallel disjoint segments should take O(D log D) steps, used {used}"
-    );
-    let unique_roots: HashSet<usize> = (0..4096).map(|i| sets.find(i)).collect();
-    assert_eq!(unique_roots.len(), 4096);
-
-    // 2. Three segments meeting at a single non-integer rational point (1/3, 2/3)
-    // with distinct denominators, plus a disjoint parallel segment.
-    let rational = [(0, 0, 1, 2), (0, 1, 1, 0), (-1, 0, 3, 2), (10, 0, 11, 2)];
-    let groups = run_groups(&rational, MOST_GROUPING_STEPS).expect("rational");
-    assert_eq!(groups, vec![vec![0, 1, 2], vec![3]]);
-
-    // 3. Collinear overlap, T-junction (endpoint on interior), and vertical crossing.
-    let degenerate = [
-        (0, 0, 4, 4),
-        (2, 2, 6, 6),
-        (5, 5, 8, 2),
-        (7, 0, 7, 10),
-        (20, 0, 25, 5),
-    ];
-    let groups = run_groups(&degenerate, MOST_GROUPING_STEPS).expect("degenerate");
-    assert_eq!(groups, vec![vec![0, 1, 2, 3], vec![4]]);
-
-    // 4. Extreme i64 coordinates (full 64-bit dynamic range, testing U384/S384).
-    let hi = i64::MAX - 10;
-    let lo = i64::MIN + 10;
-    let extreme = [(lo, lo, hi, hi), (lo, hi, hi, lo), (lo, lo + 5, hi - 5, hi)];
-    let groups = run_groups(&extreme, MOST_GROUPING_STEPS).expect("extreme");
-    assert_eq!(groups, vec![vec![0, 1, 2]]);
-
-    // 5. Randomized cross-check against exact brute-force `segments_meet`.
-    let mut seed: u64 = 0x5eed_cafe_1234_5678;
-    let mut next_u64 = || -> u64 {
-        seed = splitmix64(seed);
-        seed
-    };
-    for _ in 0..40 {
-        let n = 24usize;
-        let mut segs = Vec::with_capacity(n);
-        for _ in 0..n {
-            let x0 = (next_u64() % 13) as i64 - 6;
-            let y0 = (next_u64() % 13) as i64 - 6;
-            let dx = (next_u64() % 7) as i64;
-            let dy = (next_u64() % 13) as i64 - 6;
-            segs.push((x0, y0, x0 + dx, y0 + dy));
-        }
-        let got = run_groups(&segs, MOST_GROUPING_STEPS).expect("random");
-        let mut oracle = Sets::default();
-        for _ in 0..n {
-            oracle.add();
-        }
-        for i in 0..n {
-            for j in i + 1..n {
-                if segments_meet(
-                    (segs[i].0, segs[i].1),
-                    (segs[i].2, segs[i].3),
-                    (segs[j].0, segs[j].1),
-                    (segs[j].2, segs[j].3),
-                ) {
-                    oracle.union(i, j);
-                }
-            }
-        }
-        let mut by_root: HashMap<usize, Vec<usize>> = HashMap::new();
-        for i in 0..n {
-            by_root.entry(oracle.find(i)).or_default().push(i);
-        }
-        let mut expected: Vec<Vec<usize>> = by_root.into_values().collect();
-        for g in &mut expected {
-            g.sort_unstable();
-        }
-        expected.sort_unstable();
-        assert_eq!(got, expected, "mismatch on {segs:?}");
-    }
-
-    // 6. A 128 x 128 crossing grid collapses to 1 wire, while a dense
-    // 2,048 x 2,048 distinct-endpoint crossing grid (4,194,304 crossings) is
-    // cleanly refused by `MOST_GROUPING_STEPS` rather than running unbounded.
-    let mut small_grid = Vec::with_capacity(256);
-    for k in 0..128i64 {
-        small_grid.push((0, k * 2, 10_000, k * 2 + 10_000));
-        small_grid.push((0, k * 2 + 10_000, 10_000, k * 2));
-    }
-    let groups = run_groups(&small_grid, MOST_GROUPING_STEPS).expect("128x128 grid");
-    assert_eq!(groups.len(), 1);
-
-    let mut dense_grid = Vec::with_capacity(4096);
-    for k in 0..2048i64 {
-        dense_grid.push((0, k * 2, 10_000, k * 2 + 10_000));
-        dense_grid.push((0, k * 2 + 10_000, 10_000, k * 2));
-    }
-    assert!(matches!(
-        run_groups(&dense_grid, MOST_GROUPING_STEPS),
-        Err(Raised::Memory(ref msg)) if msg.contains("grouping steps")
-    ));
-
-    // 7. Tight step budget returns Raised::Memory.
-    let err = run_groups(&parallel[..64], 10);
-    assert!(
-        matches!(err, Err(Raised::Memory(ref msg)) if msg.contains("grouping steps")),
-        "{err:?}"
-    );
-
-    // 8. Many duplicate verticals in one slab must remove in O(1) per segment
-    // without quadratic scans, and still union cleanly with crossing segments.
-    let mut dup_verticals = Vec::with_capacity(16_385);
-    for _ in 0..16_384 {
-        dup_verticals.push((0, 0, 0, 1));
-    }
-    dup_verticals.push((-1, 0, 0, 2));
-    let groups = run_groups(&dup_verticals, 1_500_000).expect("16384 verticals within 1.5M steps");
-    assert_eq!(groups.len(), 2);
-    assert_eq!(groups[0].len(), 16_384);
-    assert_eq!(groups[1], vec![16_384]);
-
-    // Replace the disjoint segment with one crossing `(0, 0)-(0, 1)` at `(0, 1/2)`:
-    // all 16,385 must collapse into one component in O(N log N) steps.
-    dup_verticals[16_384] = (-1, 0, 1, 1);
-    let crossed = run_groups(&dup_verticals, 1_500_000).expect("16384 verticals crossing");
-    assert_eq!(crossed.len(), 1);
-    assert_eq!(crossed[0].len(), 16_385);
-}
-
 /// Round-2 Finding 4 regression: at coordinates >= 2^53 nm where `f64` rounds
 /// grid lines apart, certificate widths must use the reported `Span::Axis`
 /// widths rather than exact integer widths so a narrower diagonal is never
@@ -4137,108 +3950,283 @@ fn pin_rounding_onto_certificate_boundary_is_not_pruned() {
     );
 }
 
-/// Round-9 Finding 4B regression: `group_diagonals_with_budget` must charge
-/// its sorting passes to `steps_left` so exhausting the budget during endpoint
-/// hashing refuses before sorting rather than running an uncharged `O(n log n)`
-/// sort with zero remaining budget.
+/// Streaming `measure_states`: two nets whose combined cells exceed a per-net
+/// cap pass under streaming while failing under collecting budgets; exceeding
+/// `total_cells` fails with top-3 `(net, layer)` contributors; `contactless`
+/// problems across states precede `no_pin` problems across nets (while zero-
+/// current contacted nets still mark their regions as contacted); and
+/// `!held.is_empty()` shape-index bounds checks (cuts then wire shapes) still
+/// fire cleanly.
 #[test]
-fn group_diagonals_charges_sorting_to_budget() {
-    let n = 65_536usize;
-    let make_diags = || -> Vec<DiagSeg> {
-        (0..n)
-            .map(|i| {
-                let j = ((40_503 * i) % n) as i64;
-                DiagSeg {
-                    idx: i,
-                    x0: 3 * j,
-                    y0: 0,
-                    x1: 3 * j + 1,
-                    y1: 1,
-                }
-            })
-            .collect()
+fn measure_states_streaming_budgets_problem_order_and_held_bounds() {
+    let tech = Tech::new(gf180()).expect("gf180mcuD's rules");
+
+    // 1. Two pinned nets carrying 1 mA each: verify streaming budget lift and total cap.
+    let mut two_shapes = vec![("m1", rect(0, 0, 5000, 400), "a")];
+    let r_a = two_shapes.len() as i64;
+    contacted(&mut two_shapes, "a", rect(70, 70, 360, 360));
+    two_shapes.push(("m1", rect(0, 2000, 5000, 2400), "b"));
+    let r_b = two_shapes.len() as i64;
+    contacted(&mut two_shapes, "b", rect(70, 2070, 360, 2360));
+    let two_cell = cell_of(
+        &two_shapes,
+        &[
+            ("a", "m1", rect(4600, 0, 5000, 400)),
+            ("b", "m1", rect(4600, 2000, 5000, 2400)),
+        ],
+    );
+    let two_rules = rules_of(&tech, &two_cell);
+    let built_two = crate::networks(&two_cell, &two_rules, 1.0, 3.0, None).expect("networks");
+    assert_eq!(built_two.len(), 2);
+    // Each net's mesh cell count is strictly below `nodes` (which also counts 1 contact node).
+    let per_net_cap = built_two[0].nodes.max(built_two[1].nodes);
+    let combined_min = (built_two[0].nodes - 1) + (built_two[1].nodes - 1);
+    assert!(per_net_cap < combined_min);
+
+    let dc_state = entering(None, &[(r_a, vec![1e-3]), (r_b, vec![1e-3])]);
+    let states = [State::Held(&dc_state)];
+    let baseline = measure_states(&two_cell, &[], &two_rules, &tech, 125.0, &states, 1.0, 3.0)
+        .expect("baseline measure_states");
+
+    // Streaming passes when combined cells > net_cells but <= total_cells.
+    let streaming_budgets = NetworkBudgets {
+        net_cells: per_net_cap,
+        total_cells: combined_min + 10,
+        ..NetworkBudgets::streaming()
     };
+    let streamed = measure_states_with_budgets(
+        &two_cell,
+        &[],
+        &two_rules,
+        &tech,
+        125.0,
+        &states,
+        1.0,
+        3.0,
+        streaming_budgets,
+    )
+    .expect("streaming measure_states must pass");
+    assert_eq!(streamed, baseline);
 
-    let mut sets = Sets::default();
-    for _ in 0..n {
-        sets.add();
-    }
-    let mut tight = n;
-    let err = group_diagonals_with_budget(make_diags(), &mut sets, &mut tight);
-    assert!(
-        matches!(&err, Err(Raised::Memory(msg)) if msg.contains("grouping steps")),
-        "expected grouping step budget error once hashing exhausted budget, got {err:?}"
-    );
-    assert_eq!(tight, 0);
-
-    let mut full_sets = Sets::default();
-    for _ in 0..n {
-        full_sets.add();
-    }
-    let mut full = MOST_GROUPING_STEPS;
-    group_diagonals_with_budget(make_diags(), &mut full_sets, &mut full)
-        .expect("65536 disjoint segments within full grouping budget");
-    let spent = MOST_GROUPING_STEPS - full;
-    assert!(
-        spent > n * 10,
-        "expected O(n log n) sort comparisons to be charged, only spent {spent}"
-    );
-    let roots: HashSet<usize> = (0..n).map(|i| full_sets.find(i)).collect();
-    assert_eq!(roots.len(), n);
-}
-
-/// Round-10 Finding 4B regression: `sweep_slab` must charge `O(log |events|)`
-/// per `BTreeMap` endpoint insertion and pop rather than a flat 1 step per
-/// segment, refusing cleanly before inserting thousands of events on a tight
-/// budget.
-#[test]
-fn sweep_slab_charges_btree_event_operations() {
-    // 2,048 disjoint parallel diagonals stacked inside one overlapping (x, y)
-    // slab so every segment enters `sweep_slab` and inserts 2 distinct events
-    // into `events: BTreeMap<ExactPoint, SweepEvent>`.
-    let n = 2_048usize;
-    let make_slab = || -> Vec<DiagSeg> {
-        (0..n)
-            .map(|i| {
-                let k = i as i64;
-                DiagSeg {
-                    idx: i,
-                    x0: k,
-                    y0: 10_000 - k,
-                    x1: k + 10_000,
-                    y1: 20_000 - k,
-                }
-            })
-            .collect()
+    // Collecting with the same per-net cap fails on net b.
+    let collecting_budgets = NetworkBudgets {
+        net_cells: per_net_cap,
+        total_cells: per_net_cap,
+        ..NetworkBudgets::collecting()
     };
-
-    // Run once on full budget to measure exact spend.
-    let mut full_sets = Sets::default();
-    for _ in 0..n {
-        full_sets.add();
-    }
-    let mut full = MOST_GROUPING_STEPS;
-    group_diagonals_with_budget(make_slab(), &mut full_sets, &mut full)
-        .expect("2048 parallel segments within full budget");
-    let spent = MOST_GROUPING_STEPS - full;
-    // Endpoint hashing + x/y sorts + slab scans take ~5*n steps on already-sorted
-    // parallel segments; charging `2 * binary_search_steps(|events|)` per segment
-    // insertion plus `binary_search_steps(|events|)` per pop adds > 25*n steps.
+    let collect_err = measure_states_with_budgets(
+        &two_cell,
+        &[],
+        &two_rules,
+        &tech,
+        125.0,
+        &states,
+        1.0,
+        3.0,
+        collecting_budgets,
+    );
     assert!(
-        spent > n * 30,
-        "expected O(n log n) BTreeMap event cost (> {}), only spent {spent}",
-        n * 30
+        matches!(
+            &collect_err,
+            Err(Refused::Raised(Raised::Memory(msg)))
+                if msg.contains("net b, layer m1") && msg.contains("(a, m1):")
+        ),
+        "{collect_err:?}"
     );
 
-    // A tight budget of `spent - 1` must refuse with a grouping-steps MemoryError.
-    let mut tight_sets = Sets::default();
-    for _ in 0..n {
-        tight_sets.add();
-    }
-    let mut tight = spent - 1;
-    let err = group_diagonals_with_budget(make_slab(), &mut tight_sets, &mut tight);
+    // Streaming exceeding `total_cells` fails with top-3 contributors.
+    let total_fail_budgets = NetworkBudgets {
+        net_cells: per_net_cap,
+        total_cells: combined_min - 1,
+        ..NetworkBudgets::streaming()
+    };
+    let total_err = measure_states_with_budgets(
+        &two_cell,
+        &[],
+        &two_rules,
+        &tech,
+        125.0,
+        &states,
+        1.0,
+        3.0,
+        total_fail_budgets,
+    );
     assert!(
-        matches!(&err, Err(Raised::Memory(msg)) if msg.contains("grouping steps")),
-        "expected grouping step budget error at spent - 1, got {err:?}"
+        matches!(
+            &total_err,
+            Err(Refused::Raised(Raised::Memory(msg)))
+                if msg.contains("net b, layer m1")
+                    && msg.contains("cumulative cell-wide mesh limit")
+                    && msg.contains("top (net, layer) contributors:")
+                    && msg.contains("(a, m1):")
+        ),
+        "{total_err:?}"
+    );
+
+    // 2. `!held.is_empty()` shape-index bounds checks: cuts and wire shapes on later nets.
+    let short_held = vec![("X1".to_string(), "n".to_string()); two_cell.shapes.len() - 1];
+    let held_err = measure_states(
+        &two_cell,
+        &short_held,
+        &two_rules,
+        &tech,
+        125.0,
+        &states,
+        1.0,
+        3.0,
+    );
+    assert!(
+        matches!(
+            &held_err,
+            Err(Refused::Raised(Raised::Index(words))) if words == "list index out of range"
+        ),
+        "{held_err:?}"
+    );
+    // Also verify wire-shape index out-of-bounds when all cut indices fit in `held`.
+    let mut wire_last_shapes = two_shapes.clone();
+    wire_last_shapes.push(("m1", rect(2500, 2000, 5000, 2400), "b"));
+    let wire_last_cell = cell_of(
+        &wire_last_shapes,
+        &[
+            ("a", "m1", rect(4600, 0, 5000, 400)),
+            ("b", "m1", rect(4600, 2000, 5000, 2400)),
+        ],
+    );
+    let cuts_fit_wire_oob =
+        vec![("X1".to_string(), "n".to_string()); wire_last_cell.shapes.len() - 1];
+    let wire_err = measure_states(
+        &wire_last_cell,
+        &cuts_fit_wire_oob,
+        &rules_of(&tech, &wire_last_cell),
+        &tech,
+        125.0,
+        &states,
+        1.0,
+        3.0,
+    );
+    assert!(
+        matches!(
+            &wire_err,
+            Err(Refused::Raised(Raised::Index(words))) if words == "list index out of range"
+        ),
+        "{wire_err:?}"
+    );
+    let exact_held = vec![("X1".to_string(), "n".to_string()); two_cell.shapes.len()];
+    measure_states(
+        &two_cell,
+        &exact_held,
+        &two_rules,
+        &tech,
+        125.0,
+        &states,
+        1.0,
+        3.0,
+    )
+    .expect("exact held length must pass");
+
+    // 3. `contactless` across states precedes `no_pin` across nets in exact order,
+    //    and a quiet (< FLOOR) contacted net still registers its contact region.
+    let mut prob_shapes = vec![("m1", rect(0, 0, 2000, 400), "a")];
+    let pinless_a = prob_shapes.len() as i64;
+    contacted(&mut prob_shapes, "a", rect(70, 70, 360, 360));
+    prob_shapes.push(("m1", rect(0, 2000, 2000, 2400), "b"));
+    let pinless_b = prob_shapes.len() as i64;
+    contacted(&mut prob_shapes, "b", rect(70, 2070, 360, 2360));
+    // Contactless diffusion regions on c and d.
+    let loose_c = prob_shapes.len() as i64;
+    prob_shapes.push(("diff", rect(0, 4000, 400, 4400), "c"));
+    let loose_d = prob_shapes.len() as i64;
+    prob_shapes.push(("diff", rect(0, 5000, 400, 5400), "d"));
+    // Quiet contacted net z carrying 0 A (no pin): must not show up as contactless.
+    prob_shapes.push(("m1", rect(0, 6000, 2000, 6400), "z"));
+    let quiet_z = prob_shapes.len() as i64;
+    contacted(&mut prob_shapes, "z", rect(70, 6070, 360, 6360));
+
+    let prob_cell = cell_of(&prob_shapes, &[]);
+    let prob_rules = rules_of(&tech, &prob_cell);
+    let mut s0 = entering(
+        None,
+        &[
+            (pinless_a, vec![1e-3]),
+            (pinless_b, vec![2e-3]),
+            (loose_c, vec![3e-3]),
+            (loose_d, vec![4e-3]),
+            (quiet_z, vec![0.0]),
+        ],
+    );
+    s0.state = "s0".to_string();
+    // Drop `quiet_z` from `s0.gross` so `contactless` would fail with
+    // `Raised::Key(quiet_z)` if contact registration ever moved below the
+    // quiet-net early return.
+    s0.gross.remove(&quiet_z);
+    let mut s1 = entering(
+        None,
+        &[
+            (pinless_a, vec![5e-3]),
+            (pinless_b, vec![6e-3]),
+            (loose_c, vec![7e-3]),
+            (loose_d, vec![8e-3]),
+            (quiet_z, vec![0.0]),
+        ],
+    );
+    s1.state = "s1".to_string();
+    let (_, problems) = measure_entering(
+        &prob_cell,
+        &[],
+        &prob_rules,
+        &tech,
+        125.0,
+        &[s0, s1],
+        1.0,
+        3.0,
+    )
+    .expect("problems reported");
+    // Expected order:
+    //   contactless: s0 (c, d), s1 (c, d)
+    //   no_pin:      net a (s0, s1), net b (s0, s1)
+    assert_eq!(problems.len(), 8, "{problems:#?}");
+    assert!(
+        problems[0].starts_with("s0:") && problems[0].contains("c's diff"),
+        "{:?}",
+        problems[0]
+    );
+    assert!(
+        problems[1].starts_with("s0:") && problems[1].contains("d's diff"),
+        "{:?}",
+        problems[1]
+    );
+    assert!(
+        problems[2].starts_with("s1:") && problems[2].contains("c's diff"),
+        "{:?}",
+        problems[2]
+    );
+    assert!(
+        problems[3].starts_with("s1:") && problems[3].contains("d's diff"),
+        "{:?}",
+        problems[3]
+    );
+    assert!(
+        problems[4].starts_with("s0:") && problems[4].contains("a's metal"),
+        "{:?}",
+        problems[4]
+    );
+    assert!(
+        problems[5].starts_with("s1:") && problems[5].contains("a's metal"),
+        "{:?}",
+        problems[5]
+    );
+    assert!(
+        problems[6].starts_with("s0:") && problems[6].contains("b's metal"),
+        "{:?}",
+        problems[6]
+    );
+    assert!(
+        problems[7].starts_with("s1:") && problems[7].contains("b's metal"),
+        "{:?}",
+        problems[7]
+    );
+    assert!(
+        problems.iter().all(|p| !p.contains("z's")),
+        "quiet contacted net z must not appear in contactless problems: {problems:#?}"
     );
 }

@@ -16,7 +16,7 @@ import unittest
 import numpy as np
 
 from ledare.circuit import circuit_pb2
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
@@ -29,7 +29,7 @@ from ledare.spec.measurements.library.swept_offset_pb2 import (
 from ledare.spec.measurements.protocol import unpack
 from ledare.spec.measurements.roles_pb2 import Net, Source
 
-_PDK = pdk_lib.load("gf180mcuD")
+_PDK = pdk_testing.load("gf180mcuD")
 
 _GM = 1e-3
 _R = 1e3

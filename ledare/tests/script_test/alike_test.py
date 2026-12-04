@@ -13,7 +13,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare import parameters_pb2, units
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.quantity import quantity_pb2
 from ledare.runfiles import own_path
 from ledare.schematic.procedural.script import ScriptGenerator
@@ -91,7 +91,7 @@ class AlikeTest(unittest.TestCase):
         )
         names: set[str] = set()
         for pdk_name in sorted(_RESISTOR_WIDTH_NM):
-            pdk = pdk_lib.load(pdk_name)
+            pdk = pdk_testing.load(pdk_name)
             for size in (_small, _large):
                 with self.subTest(pdk=pdk_name, size=size.__name__):
                     parameters = size(pdk_name)

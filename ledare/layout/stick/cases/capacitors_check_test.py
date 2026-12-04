@@ -46,6 +46,7 @@ from ledare.layout.stick.cases.capacitors import GUARDED_SIDE, guarded_input
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out
 from ledare.signoff.drc import drc_check
 from ledare.signoff.lvs import lvs_check
@@ -240,7 +241,7 @@ class CapacitorsCheckTest(unittest.TestCase):
         them: `finish` names each, and the PDK's DRC, on the rows as placed,
         finds them (DCF.11b); with it between them, the guarded case passes
         DRC and LVS above."""
-        pdk = pdks.load(PDK)
+        pdk = pdk_testing.load(PDK)
         rules = pdk.descriptor.layout.intervening_rows
         block = guarded_input(CaseParameters(), pdk)
         cell, named = _place_and_finish("unguarded", block, pdk, _UNGUARDED_DIAGRAM)
@@ -278,7 +279,7 @@ class CapacitorsCheckTest(unittest.TestCase):
         """Beside the 85 um capacitor, `finish` refuses what the PDK's DRC
         finds of DCF.11b and takes what it doesn't, on the rows of the tie
         `name` (`TIES`)."""
-        pdk = pdks.load(PDK)
+        pdk = pdk_testing.load(PDK)
         if not pdk.descriptor.layout.intervening_rows.markers:
             self.skipTest(
                 f"{PDK} asks for no tie between a fill exclusion and a channel"

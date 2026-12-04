@@ -56,6 +56,7 @@ py_binary(
         "//ledare/layout:cells",
         "//ledare/layout/devices",
         "//ledare/pdk",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/signoff:fixture_files",
         "//ledare/signoff:placed_rows",

@@ -60,6 +60,7 @@ py_binary(
         "//ledare/pdk",
         "//ledare/pdk:signoff",
         "//ledare/pdk:signoff_py_pb2",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/signoff:fixture_files",
         "//ledare/signoff:passive_units",

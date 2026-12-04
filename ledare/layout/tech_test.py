@@ -21,10 +21,11 @@ from ledare.layout.tech import (
 from ledare.pdk import model_bins, model_bins_pb2, pdk_pb2, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.signoff.hazards import hazards
 
-# Every PDK descriptor in ledare/pdk.
+# The PDKs covered by these descriptor tests.
 _PDKS = ("gf180mcuD", "sky130A")
 
 # The layers that layouts use on every PDK (see `Layer` in pdk.proto).
@@ -173,8 +174,8 @@ class PdkTest(unittest.TestCase):
     """Tech on the real PDKs."""
 
     def setUp(self) -> None:
-        self.gf180 = Tech(pdk_lib.load("gf180mcuD"))
-        self.sky130 = Tech(pdk_lib.load("sky130A"))
+        self.gf180 = Tech(pdk_testing.load("gf180mcuD"))
+        self.sky130 = Tech(pdk_testing.load("sky130A"))
 
     def test_conductors_bottom_up(self) -> None:
         metals = ("m1", "m2", "m3", "m4", "m5")
@@ -538,7 +539,7 @@ class DescriptorTest(unittest.TestCase):
 
     def test_layers_are_sorted_and_known(self) -> None:
         for name in _PDKS:
-            rules = pdk_lib.load(name).descriptor.layout
+            rules = pdk_testing.load(name).descriptor.layout
             layers = [layer.name for layer in rules.layers]
             with self.subTest(pdk=name):
                 self.assertEqual(layers, sorted(layers))
@@ -563,14 +564,14 @@ class DescriptorTest(unittest.TestCase):
 
     def test_every_layer_that_is_drawn_has_a_gds_layer(self) -> None:
         for name in _PDKS:
-            tech = Tech(pdk_lib.load(name))
+            tech = Tech(pdk_testing.load(name))
             for layer in tech.rules.layers:
                 with self.subTest(pdk=name, layer=layer.name):
                     self.assertTrue(layer.HasField("gds"))
 
     def test_metals_have_pin_and_label_layers(self) -> None:
         for name in _PDKS:
-            tech = Tech(pdk_lib.load(name))
+            tech = Tech(pdk_testing.load(name))
             self.assertEqual(tech.metals[0], "m1", name)
             for metal in tech.metals:
                 with self.subTest(pdk=name, metal=metal):
@@ -585,7 +586,7 @@ class DescriptorTest(unittest.TestCase):
         it joins, is the crate `tech`'s (model/tech_tests.rs's
         `every_descriptors_cuts_join_the_conductors_that_the_layout_looks_up`)."""
         for name in _PDKS:
-            tech = Tech(pdk_lib.load(name))
+            tech = Tech(pdk_testing.load(name))
             with self.subTest(pdk=name):
                 for cut in tech.rules.cuts:
                     self.assertGreater(cut.size_nm, 0, cut.name)
@@ -596,7 +597,7 @@ class DescriptorTest(unittest.TestCase):
 
     def test_rules_the_layout_code_looks_up(self) -> None:
         for name in _PDKS:
-            tech = Tech(pdk_lib.load(name))
+            tech = Tech(pdk_testing.load(name))
             for layer in ("diff", "tap", "poly", *tech.conductors):
                 with self.subTest(pdk=name, layer=layer):
                     tech.width(layer)
@@ -626,12 +627,12 @@ class DescriptorTest(unittest.TestCase):
         loads them (`signoff.whole`)."""
         for name in _PDKS:
             with self.subTest(pdk=name):
-                signoff = pdk_lib.load(name).descriptor.signoff
+                signoff = pdk_testing.load(name).descriptor.signoff
                 self.assertEqual(
                     sorted(field.name for field, _ in signoff.ListFields()),
                     sorted(pdk_lib.IN_DESCRIPTOR),
                 )
-                answers = signoff_lib.load(pdk_lib.load(name))
+                answers = signoff_lib.load(pdk_testing.load(name))
                 self.assertEqual(
                     sorted(field.name for field, _ in answers.ListFields()),
                     sorted(
@@ -711,7 +712,7 @@ class DescriptorTest(unittest.TestCase):
         `holds`); and a rule of several steps, how far from the diffusion
         its space is looked for."""
         for name in _PDKS:
-            descriptor = pdk_lib.load(name).descriptor
+            descriptor = pdk_testing.load(name).descriptor
             classes = {c.name for c in descriptor.device_classes}
             rules = descriptor.signoff.tap_distance.limits.rules
             self.assertEqual({rule.device_class for rule in rules}, classes, name)
@@ -732,7 +733,7 @@ class DescriptorTest(unittest.TestCase):
         source's rule for each body, which a finding cites: the n-well's and
         the substrate's."""
         for name in _PDKS:
-            answer = signoff_lib.load(pdk_lib.load(name)).well_bias
+            answer = signoff_lib.load(pdk_testing.load(name)).well_bias
             if answer.WhichOneof("answer") == "limits":
                 with self.subTest(pdk=name):
                     self.assertTrue(answer.limits.n_well)
@@ -742,7 +743,7 @@ class DescriptorTest(unittest.TestCase):
         """A PDK that answers the tap contacts by its figure gives a least
         fraction of the channels' area, above 0 and below 1."""
         for name in _PDKS:
-            answer = signoff_lib.load(pdk_lib.load(name)).tap_contacts
+            answer = signoff_lib.load(pdk_testing.load(name)).tap_contacts
             if answer.WhichOneof("answer") == "limits":
                 with self.subTest(pdk=name):
                     self.assertGreater(answer.limits.at_least_fraction, 0)
@@ -754,7 +755,7 @@ class DescriptorTest(unittest.TestCase):
         conductor that it bounds, one of its layout's conductors, once, the
         most squares of it without a cut."""
         for name in _PDKS:
-            pdk = pdk_lib.load(name)
+            pdk = pdk_testing.load(name)
             answer = signoff_lib.load(pdk).contact_coverage
             if answer.WhichOneof("answer") != "limits":
                 continue
@@ -775,7 +776,7 @@ class DescriptorTest(unittest.TestCase):
         above the layout encloses them by, so that the check can say where
         two fit."""
         for name in _PDKS:
-            pdk = pdk_lib.load(name)
+            pdk = pdk_testing.load(name)
             answer = signoff_lib.load(pdk).redundant_cuts
             if answer.WhichOneof("answer") != "limits":
                 continue
@@ -793,7 +794,7 @@ class DescriptorTest(unittest.TestCase):
         multiple of at least 1 of its classes' least, with its source, or
         unchecked, with why."""
         for name in _PDKS:
-            sizes = signoff_lib.load(pdk_lib.load(name)).matching.sizes
+            sizes = signoff_lib.load(pdk_testing.load(name)).matching.sizes
             with self.subTest(pdk=name):
                 kind = sizes.WhichOneof("answer")
                 self.assertIn(kind, ("least_multiple", "unchecked"))
@@ -813,7 +814,7 @@ class DescriptorTest(unittest.TestCase):
         that its cut joins, is the crate `tech`'s (model/tech_tests.rs's
         `every_descriptors_cuts_join_the_conductors_that_the_layout_looks_up`)."""
         for name in _PDKS:
-            pdk = pdk_lib.load(name)
+            pdk = pdk_testing.load(name)
             answer = signoff_lib.load(pdk).matched_cuts
             tech = Tech(pdk)
             with self.subTest(pdk=name):
@@ -835,7 +836,7 @@ class DescriptorTest(unittest.TestCase):
         """Each omission that a PDK's answers name, of DRC's decks or of the
         matching test's rules, says what and why."""
         for name in _PDKS:
-            left_out = signoff_lib.load(pdk_lib.load(name)).left_out
+            left_out = signoff_lib.load(pdk_testing.load(name)).left_out
             for omission in (*left_out.drc, *left_out.matching):
                 with self.subTest(pdk=name, what=omission.what):
                     self.assertTrue(omission.what)
@@ -849,7 +850,7 @@ class DescriptorTest(unittest.TestCase):
         where it gives figures, each below the class's figure that the
         check holds."""
         for name in _PDKS:
-            pdk = pdk_lib.load(name)
+            pdk = pdk_testing.load(name)
             answers = signoff_lib.load(pdk)
             for hazard in ("resistor_currents", "preferred_resistor_currents"):
                 with self.subTest(pdk=name, hazard=hazard):
@@ -884,7 +885,7 @@ class DescriptorTest(unittest.TestCase):
         }
         units = {"at_most": "mA/um", "drop": "mV"}
         for name in _PDKS:
-            answers = signoff_lib.load(pdk_lib.load(name))
+            answers = signoff_lib.load(pdk_testing.load(name))
             with self.subTest(pdk=name, figure="poly_resistance"):
                 resistance = answers.poly_resistance
                 self.assertEqual(resistance.layer, "poly")
@@ -945,14 +946,14 @@ class DescriptorTest(unittest.TestCase):
         descriptor, or unchecked with why; or answers the hazard
         unchecked."""
         for name in _PDKS:
-            pdk = pdk_lib.load(name)
+            pdk = pdk_testing.load(name)
             answer = signoff_lib.load(pdk).device_sizes
             with self.subTest(pdk=name):
                 self.assertIn(answer.WhichOneof("answer"), ("limits", "unchecked"))
                 if answer.WhichOneof("answer") != "limits":
                     continue
                 descriptor = pdk.descriptor
-                bins = {c.cell: c for c in model_bins.load(name).cells}
+                bins = {c.cell: c for c in model_bins.load(pdk).cells}
                 for kind, classes in (
                     ("mosfets", descriptor.device_classes),
                     ("resistors", descriptor.resistor_classes),
@@ -1023,7 +1024,7 @@ class DescriptorTest(unittest.TestCase):
         draws, a voltage, a marker and the supply at which the check reads
         a well's net; else it answers unchecked."""
         for name in _PDKS:
-            pdk = pdk_lib.load(name)
+            pdk = pdk_testing.load(name)
             answer = signoff_lib.load(pdk).high_voltage_wells
             with self.subTest(pdk=name):
                 self.assertIn(answer.WhichOneof("answer"), ("limits", "unchecked"))
@@ -1043,7 +1044,7 @@ class DescriptorTest(unittest.TestCase):
         more, or unchecked with a reason, none left empty, which the check
         would fail on. No deck checks the voltages, so none answers them."""
         for name in _PDKS:
-            descriptor = pdk_lib.load(name).descriptor
+            descriptor = pdk_testing.load(name).descriptor
             answer = descriptor.signoff.voltages
             with self.subTest(pdk=name):
                 self.assertIn(answer.WhichOneof("answer"), ("limits", "unchecked"))
@@ -1098,7 +1099,7 @@ class DescriptorTest(unittest.TestCase):
         (model/tech_tests.rs's
         `every_descriptors_steady_limit_is_no_more_than_a_reversing_ones`)."""
         for name in _PDKS:
-            tech = Tech(pdk_lib.load(name))
+            tech = Tech(pdk_testing.load(name))
             rules = tech.pdk.descriptor.signoff.electromigration.limits
             self.assertTrue(tech.current_limits, f"{name} gives no limits")
             cuts = [cut.name for cut in tech.rules.cuts]
@@ -1114,7 +1115,7 @@ class DescriptorTest(unittest.TestCase):
         likewise, as a source tabulates them by kind of layer: so that one
         left out reads as a mistake, not as none given."""
         for name in _PDKS:
-            tech = Tech(pdk_lib.load(name))
+            tech = Tech(pdk_testing.load(name))
             cuts = {cut.name for cut in tech.rules.cuts}
             rules = tech.pdk.descriptor.signoff.electromigration.limits
             for column in rules.columns:
@@ -1142,7 +1143,7 @@ class DescriptorTest(unittest.TestCase):
         check's network, for a contact on diffusion and taps through either
         implant and on poly, low, typical and high in order."""
         for name in _PDKS:
-            tech = Tech(pdk_lib.load(name))
+            tech = Tech(pdk_testing.load(name))
             looked_up: list[tuple[str, str, str]] = [
                 (layer, "", "") for layer in tech.wires
             ]

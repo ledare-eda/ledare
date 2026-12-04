@@ -32,7 +32,7 @@ from ledare.layout import cell_pb2
 from ledare.layout.cell import from_library
 from ledare.layout.drawers import script_drawer
 from ledare.layout.stick import diagram
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.tests.capacitor_units_test.units_pb2 import UnitsParameters
 
 turned = block.load("//ledare/tests/capacitor_units_test:turned").generator
@@ -103,7 +103,7 @@ class TurnedUnitsRecordTest(unittest.TestCase):
                     lower_turn=90,
                     channel=units.um(6),
                 )
-                drawn = layout.draw(parameters, pdk_lib.load(pdk))
+                drawn = layout.draw(parameters, pdk_testing.load(pdk))
                 (record,) = drawn.cell.turned
                 self.assertEqual((record.device, record.rotation), ("CB", 90))
                 self.assertEqual(len(record.plates), 2)

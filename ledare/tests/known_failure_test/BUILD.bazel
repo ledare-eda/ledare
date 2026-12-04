@@ -21,7 +21,7 @@ load("//ledare/spec:simulation.bzl", "spec_pool", "symmetry_pool")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
 load("//ledare/tests:fixtures.bzl", "fixture_block", "fixture_variant")
 load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
-load("//ledare/tests:pdks.bzl", "PDKS")
+load("//ledare/tests:pdks.bzl", "PDKS", "PDK_ESTIMATES", "PDK_TARGETS", "pdk_answers_target", "pdk_estimate")
 load("//ledare/tests/estimates_test:pool_estimates.bzl", "pool_actions_test")
 load("//LICENSES:lint.bzl", "license_check")
 load(":known_failure_test.bzl", "fails_to_build_test", "violations")
@@ -157,7 +157,7 @@ py_test(
         arg
         for pdk in ("gf180mcuD", "sky130A")
         for arg in (
-            "$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk,
+            "$(rlocationpath %s)" % PDK_TARGETS[pdk].descriptor_binpb,
             "$(rlocationpaths :unfinished_%s_edit_files)" % pdk,
             "$(rlocationpath :unfinished_%s_cells.binpb)" % pdk,
             "$(rlocationpaths :unfinished_%s_gds_files)" % pdk,
@@ -167,7 +167,7 @@ py_test(
         target
         for pdk in ("gf180mcuD", "sky130A")
         for target in (
-            "//ledare/pdk:%s_descriptor_binpb" % pdk,
+            PDK_TARGETS[pdk].descriptor_binpb,
             ":unfinished_%s_cells.binpb" % pdk,
             ":unfinished_%s_edit_files" % pdk,
             ":unfinished_%s_gds_files" % pdk,
@@ -212,7 +212,8 @@ py_test(
         "//ledare/layout:errors",
         "//ledare/layout:references",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
         "@rules_python//python/runfiles",
     ],
 )
@@ -407,10 +408,11 @@ py_test(
     # the PDKs' sign-off files, by which it tells a hazard's rules.
     deps = [
         "//ledare:exceptions_py_pb2",
-        "//ledare/pdk:gf180mcuD_signoff",
-        "//ledare/pdk:sky130A_signoff",
+        "//ledare/pdk:testing",
         "//ledare/signoff/reading_tests:processes",
         "//ledare/spec:reading",
+        "//pdks/gf180mcuD:gf180mcuD_signoff",
+        "//pdks/sky130A:sky130A_signoff",
     ],
 )
 
@@ -630,7 +632,6 @@ spec_runner_simulations_test(
         "--lvs",
     ],
     arguments = [
-        "--pdk=gf180mcuD",
         "--block=//ledare/tests/known_failure_test:mismatched",
         "--requirements-type=ledare.NoRequirements",
     ],
@@ -638,6 +639,9 @@ spec_runner_simulations_test(
         "--bench": "ledare/tests/known_failure_test/mismatched.bench",
         "--descriptors": "ledare/tests/known_failure_test/mismatched_verification_descriptors.binpb",
         "--spec": "ledare/tests/known_failure_test/mismatched.spec",
+    },
+    file_targets = {
+        "--pdk-manifest": PDK_TARGETS["gf180mcuD"].manifest,
     },
     files = {
         "--cells": "ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb",
@@ -691,7 +695,6 @@ spec_runner_report_test(
 spec_runner_simulations_test(
     name = "unfinished_postlayout_spec_simulations_test",
     arguments = [
-        "--pdk=gf180mcuD",
         "--block=//ledare/tests/known_failure_test:unfinished",
         "--requirements-type=ledare.tests.known_failure_test.UnfinishedRequirements",
     ],
@@ -699,6 +702,9 @@ spec_runner_simulations_test(
         "--bench": "ledare/tests/known_failure_test/unfinished.bench",
         "--descriptors": "ledare/tests/known_failure_test/unfinished_verification_descriptors.binpb",
         "--spec": "ledare/tests/known_failure_test/unfinished.spec",
+    },
+    file_targets = {
+        "--pdk-manifest": PDK_TARGETS["gf180mcuD"].manifest,
     },
     files = {
         "--cells": "ledare/tests/known_failure_test/unfinished_gf180mcuD_cells.binpb",
@@ -846,12 +852,14 @@ layout_action_test(
     environment = {},
     executable = "ledare/tests/known_failure_test/unfinished_edit_program",
     gds = "ledare/tests/known_failure_test/unfinished_gf180mcuD.gds",
+    input_targets = {
+        "--pdk-descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
+    },
     inputs = {
         "--cells-in": "ledare/tests/known_failure_test/unfinished_gf180mcuD_unedited_cells.binpb",
         "--drawing-in": "ledare/tests/known_failure_test/unfinished_gf180mcuD_unedited_drawing.binpb",
         "--gds-in": "ledare/tests/known_failure_test/unfinished_gf180mcuD_unedited_drawn.gds",
         "--parameters-file": "ledare/tests/known_failure_test/unfinished_gf180mcuD_parameters.binpb",
-        "--pdk-descriptor": "ledare/pdk/gf180mcuD.binpb",
     },
     mnemonic = "LedareLayoutEdit",
     outputs = {
@@ -867,10 +875,13 @@ layout_action_test(
 # as the cells and the circuit say.
 layout_action_test(
     name = "mismatched_fill_test",
-    arguments = ["--pdk=gf180mcuD"],
+    arguments = [],
     block = "//ledare/tests/known_failure_test:mismatched",
     environment = {"PATH": "/bin:/usr/bin:/usr/local/bin"},
     executable = "ledare/layout/fill/fill_program",
+    input_targets = {
+        "--pdk-manifest": PDK_TARGETS["gf180mcuD"].manifest,
+    },
     inputs = {
         "--cells": "ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb",
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
@@ -894,10 +905,12 @@ layout_action_test(
     absent = ["--workdir"],
     arguments = [
         "report",
-        "--pdk=gf180mcuD",
     ],
     environment = {"PATH": "/bin:/usr/bin:/usr/local/bin"},
     executable = "ledare/signoff/lvs/lvs_program",
+    input_targets = {
+        "--pdk-manifest": PDK_TARGETS["gf180mcuD"].manifest,
+    },
     inputs = {
         "--gds": "ledare/tests/known_failure_test/unfinished_gf180mcuD.gds",
         "--spice": "ledare/tests/known_failure_test/unfinished_gf180mcuD.spice",
@@ -916,13 +929,35 @@ layout_action_test(
 
 layout_action_test(
     name = "unfinished_extraction_test",
-    arguments = ["--pdk=gf180mcuD"],
+    arguments = [],
     environment = {"PATH": "/bin:/usr/bin:/usr/local/bin"},
     executable = "ledare/layout/extraction/extract_program",
+    input_targets = {
+        "--pdk-manifest": PDK_TARGETS["gf180mcuD"].manifest,
+    },
     inputs = {
         "--cells": "ledare/tests/known_failure_test/unfinished_gf180mcuD_cells.binpb",
         "--circuit": "ledare/tests/known_failure_test/unfinished_gf180mcuD_circuit.binpb",
         "--gds": "ledare/tests/known_failure_test/unfinished_gf180mcuD.gds",
+    },
+    mnemonic = "LedareExtract",
+    outputs = {"--out": "ledare/tests/known_failure_test/unfinished_gf180mcuD_extracted.spice"},
+    target_under_test = ":unfinished_gf180mcuD_extraction",
+    tools = {"--magic": "+http_archive+magic/magic"},
+)
+
+layout_action_test(
+    name = "unfinished_extraction_input_target_gds_test",
+    arguments = [],
+    environment = {"PATH": "/bin:/usr/bin:/usr/local/bin"},
+    executable = "ledare/layout/extraction/extract_program",
+    input_targets = {
+        "--gds": ":unfinished_gf180mcuD.gds",
+        "--pdk-manifest": PDK_TARGETS["gf180mcuD"].manifest,
+    },
+    inputs = {
+        "--cells": "ledare/tests/known_failure_test/unfinished_gf180mcuD_cells.binpb",
+        "--circuit": "ledare/tests/known_failure_test/unfinished_gf180mcuD_circuit.binpb",
     },
     mnemonic = "LedareExtract",
     outputs = {"--out": "ledare/tests/known_failure_test/unfinished_gf180mcuD_extracted.spice"},
@@ -990,16 +1025,19 @@ check_arguments_test(
     arguments = [
         "drc",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_gf180mcuD_drc_report.binpb"),
+        "--pdk-manifest=$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].runfiles_manifest,
         ("--files=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_gf180mcuD_drc_files"),
         ("--signoff-report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_gf180mcuD_signoff_report.binpb"),
         ("--listed=drc|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/gf180mcuD/drc.binpb"),
         ("--listed=antenna|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/gf180mcuD/antenna.binpb"),
         ("--listed-guidelines=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/gf180mcuD/guidelines.binpb"),
     ],
+    data = [PDK_TARGETS["gf180mcuD"].runfiles_manifest],
     files = [
         "--files",
         "--listed",
         "--listed-guidelines",
+        "--pdk-manifest",
         "--report",
         "--signoff-report",
     ],
@@ -1011,16 +1049,19 @@ check_arguments_test(
     arguments = [
         "drc",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_sky130A_drc_report.binpb"),
+        "--pdk-manifest=$(rlocationpath %s)" % PDK_TARGETS["sky130A"].runfiles_manifest,
         ("--files=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_sky130A_drc_files"),
         ("--signoff-report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_sky130A_signoff_report.binpb"),
         ("--listed=drc|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/sky130A/drc.binpb"),
         ("--listed=antenna|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/sky130A/antenna.binpb"),
         ("--listed-guidelines=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/sky130A/guidelines.binpb"),
     ],
+    data = [PDK_TARGETS["sky130A"].runfiles_manifest],
     files = [
         "--files",
         "--listed",
         "--listed-guidelines",
+        "--pdk-manifest",
         "--report",
         "--signoff-report",
     ],
@@ -1105,7 +1146,7 @@ check_arguments_test(
     ] + [
         "--estimate=%s|%s|%s|%s" % (
             name,
-            ",".join(estimate.pdks),
+            ",".join([pdk for pdk in sorted(PDK_ESTIMATES) if name in PDK_ESTIMATES[pdk]]),
             estimate.answers,
             estimate.unit,
         )
@@ -1122,8 +1163,8 @@ check_arguments_test(
         for pdk in ("gf180mcuD", "sky130A")
         for arg in [
             "--process=" + pdk,
-            ("--answers=" + LEDARE_REPOSITORY + "/ledare/pdk/%s_table_answers.binpb") % pdk,
-            ("--descriptor=" + LEDARE_REPOSITORY + "/ledare/pdk/%s.binpb") % pdk,
+            "--answers=$(rlocationpath %s)" % pdk_answers_target(pdk, "table"),
+            "--descriptor=$(rlocationpath %s)" % PDK_TARGETS[pdk].descriptor_binpb,
         ] + [
             (
                 ("--report=%s|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_signoff_table_arguments_%s_%s_report_0.binpb") % (check, pdk, check) if check in ("spec", "postlayout") else ("--report=%s|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_%s_%s") % (check, pdk, file)
@@ -1137,6 +1178,14 @@ check_arguments_test(
             ("--transient-figures=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/%s/transient_figures.binpb") % pdk,
             ("--estimates=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_exceptions_extract/%s/estimates_table.binpb") % pdk,
         ]
+    ],
+    data = [
+        target
+        for pdk in ("gf180mcuD", "sky130A")
+        for target in (
+            pdk_answers_target(pdk, "table"),
+            PDK_TARGETS[pdk].descriptor_binpb,
+        )
     ],
     files = [
         "--answers",
@@ -1219,15 +1268,17 @@ spec_simulations_test(
     # block takes, and the coefficients of its estimate of each finger's
     # stress, without which a gf180mcuD session that reads back the stress
     # fails (ledare/signoff/measure:symmetry_physics_test).
+    file_targets = {
+        "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
+        "--estimate": pdk_estimate("gf180mcuD", "estimated_resistor_mismatch", "read_binpb"),
+        "--stress-coefficients": pdk_estimate("gf180mcuD", "estimated_diffusion_stress", "coefficients_binpb"),
+    },
     files = {
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
-        "--descriptor": "ledare/pdk/gf180mcuD.binpb",
-        "--estimate": "ledare/pdk/gf180mcuD_estimated_resistor_mismatch_read.binpb",
         "--extracted": "ledare/tests/known_failure_test/mismatched_gf180mcuD_extracted.spice",
         "--parameters-file": "ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.binpb",
         "--requirements-file": "ledare/tests/known_failure_test/mismatched_gf180mcuD_requirements.binpb",
         "--spec-file": "ledare/tests/known_failure_test/mismatched_verification_hooks_spec.binpb",
-        "--stress-coefficients": "ledare/pdk/gf180mcuD_estimated_diffusion_stress_coefficients.binpb",
     },
     stages = 3,
     target_under_test = ":mismatched_gf180mcuD_symmetry_simulations",
@@ -1300,16 +1351,18 @@ layout_action_test(
     # The pool's planning's own files, the same: the PDK's descriptor, its
     # estimate of a mismatch and the coefficients of its estimate of each
     # finger's stress.
+    input_targets = {
+        "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
+        "--estimate": pdk_estimate("gf180mcuD", "estimated_resistor_mismatch", "read_binpb"),
+        "--stress-coefficients": pdk_estimate("gf180mcuD", "estimated_diffusion_stress", "coefficients_binpb"),
+    },
     inputs = {
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
-        "--descriptor": "ledare/pdk/gf180mcuD.binpb",
-        "--estimate": "ledare/pdk/gf180mcuD_estimated_resistor_mismatch_read.binpb",
         "--extracted": "ledare/tests/known_failure_test/mismatched_gf180mcuD_extracted.spice",
         "--parameters-file": "ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.binpb",
         "--requirements-file": "ledare/tests/known_failure_test/mismatched_gf180mcuD_requirements.binpb",
         "--simulation-manifest": "ledare/tests/known_failure_test/mismatched_gf180mcuD_symmetry_simulations/stage_3.binpb",
         "--spec-file": "ledare/tests/known_failure_test/mismatched_verification_hooks_spec.binpb",
-        "--stress-coefficients": "ledare/pdk/gf180mcuD_estimated_diffusion_stress_coefficients.binpb",
     },
     mnemonic = "LedareSymmetryReadings",
     outputs = {"--readings": "ledare/tests/known_failure_test/mismatched_gf180mcuD_symmetry_readings.binpb"},
@@ -1341,9 +1394,11 @@ layout_action_test(
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/signoff/symmetry/symmetry_report",
+    input_targets = {
+        "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
+    },
     inputs = {
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
-        "--descriptor": "ledare/pdk/gf180mcuD.binpb",
         "--readings": "ledare/tests/known_failure_test/mismatched_gf180mcuD_symmetry_readings.binpb",
     },
     mnemonic = "LedareSymmetryReport",
@@ -1384,12 +1439,14 @@ layout_action_test(
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/signoff/matching/matching_report",
+    input_targets = {
+        "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
+        "--signoff": PDK_TARGETS["gf180mcuD"].signoff_binpb,
+    },
     inputs = {
         "--cells": "ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb",
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
-        "--descriptor": "ledare/pdk/gf180mcuD.binpb",
         "--origins": "ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_origins.binpb",
-        "--signoff": "ledare/pdk/gf180mcuD_signoff.binpb",
     },
     mnemonic = "LedareMatchingReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_report.binpb"},
@@ -1438,14 +1495,16 @@ spec_simulations_test(
         "--pdk=gf180mcuD",
         "--block=//ledare/tests/known_failure_test:mismatched",
     ],
+    file_targets = {
+        "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
+        "--stress-coefficients": pdk_estimate("gf180mcuD", "estimated_diffusion_stress", "coefficients_binpb"),
+    },
     files = {
         "--answers": "ledare/tests/known_failure_test/mismatched_gf180mcuD_pool_answers.binpb",
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
-        "--descriptor": "ledare/pdk/gf180mcuD.binpb",
         "--parameters-file": "ledare/tests/known_failure_test/mismatched_gf180mcuD_parameters.binpb",
         "--requirements-file": "ledare/tests/known_failure_test/mismatched_gf180mcuD_requirements.binpb",
         "--spec-file": "ledare/tests/known_failure_test/mismatched_verification_hooks_spec.binpb",
-        "--stress-coefficients": "ledare/pdk/gf180mcuD_estimated_diffusion_stress_coefficients.binpb",
     },
     stages = 2,
     target_under_test = ":mismatched_gf180mcuD_electromigration_simulations",
@@ -1478,10 +1537,12 @@ layout_action_test(
         "--simulation-mismatch-results=ledare/sim/sessions/solve/mismatch_results#2",
         "--simulation-results=ledare/sim/sessions/solve/results#2",
     ],
+    input_targets = {
+        "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
+    },
     inputs = {
         "--cells": "ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb",
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
-        "--descriptor": "ledare/pdk/gf180mcuD.binpb",
         "--readings": "ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_readings.binpb",
     },
     mnemonic = "LedareElectromigrationReport",
@@ -1535,9 +1596,11 @@ layout_action_test(
         "--simulation-mismatch-results=ledare/sim/sessions/solve/mismatch_results#2",
         "--simulation-results=ledare/sim/sessions/solve/results#2",
     ],
+    input_targets = {
+        "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
+    },
     inputs = {
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
-        "--descriptor": "ledare/pdk/gf180mcuD.binpb",
         "--readings": "ledare/tests/known_failure_test/mismatched_gf180mcuD_voltages_readings.binpb",
     },
     mnemonic = "LedareVoltagesReport",
@@ -1576,12 +1639,14 @@ layout_action_test(
         "--simulation-mismatch-results=ledare/sim/sessions/solve/mismatch_results#2",
         "--simulation-results=ledare/sim/sessions/solve/results#2",
     ],
+    input_targets = {
+        "--answers": pdk_answers_target("gf180mcuD", "voltages"),
+        "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
+        "--signoff": PDK_TARGETS["gf180mcuD"].signoff_binpb,
+    },
     inputs = {
-        "--answers": "ledare/pdk/gf180mcuD_voltages_answers.binpb",
-        "--descriptor": "ledare/pdk/gf180mcuD.binpb",
         "--pool-answers": "ledare/tests/known_failure_test/mismatched_gf180mcuD_pool_answers.binpb",
         "--readings": "ledare/tests/known_failure_test/mismatched_gf180mcuD_diode_bias_readings.binpb",
-        "--signoff": "ledare/pdk/gf180mcuD_signoff.binpb",
     },
     mnemonic = "LedareDiodeBiasReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_diode_bias_report.binpb"},
@@ -1877,11 +1942,13 @@ layout_action_test(
         "--simulation-mismatch-results=ledare/sim/sessions/solve/mismatch_results#2",
         "--simulation-results=ledare/sim/sessions/solve/results#2",
     ],
+    input_targets = {
+        "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
+        "--signoff": PDK_TARGETS["gf180mcuD"].signoff_binpb,
+    },
     inputs = {
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
-        "--descriptor": "ledare/pdk/gf180mcuD.binpb",
         "--readings": "ledare/tests/known_failure_test/mismatched_gf180mcuD_resistor_currents_readings.binpb",
-        "--signoff": "ledare/pdk/gf180mcuD_signoff.binpb",
     },
     mnemonic = "LedareResistorCurrentsReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_resistor_currents_report.binpb"},
@@ -1914,10 +1981,12 @@ layout_action_test(
     environment = SINGLE_CPU_ENV,
     executable = "ledare/signoff/hot_carriers/hot_carriers_report",
     files = ["--channel-results=ledare/sim/sessions/solve/results#1"],
+    input_targets = {
+        "--answers": pdk_answers_target("gf180mcuD", "hot_carriers"),
+        "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
+    },
     inputs = {
-        "--answers": "ledare/pdk/gf180mcuD_hot_carriers_answers.binpb",
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
-        "--descriptor": "ledare/pdk/gf180mcuD.binpb",
         "--pool-answers": "ledare/tests/known_failure_test/mismatched_gf180mcuD_pool_answers.binpb",
         "--readings": "ledare/tests/known_failure_test/mismatched_gf180mcuD_hot_carriers_readings.binpb",
     },
@@ -1949,12 +2018,14 @@ layout_action_test(
         "--simulation-mismatch-results=ledare/sim/sessions/solve/mismatch_results#2",
         "--simulation-results=ledare/sim/sessions/solve/results#2",
     ],
+    input_targets = {
+        "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
+        "--signoff": PDK_TARGETS["gf180mcuD"].signoff_binpb,
+    },
     inputs = {
         "--cells": "ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb",
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
-        "--descriptor": "ledare/pdk/gf180mcuD.binpb",
         "--readings": "ledare/tests/known_failure_test/mismatched_gf180mcuD_high_voltage_wells_readings.binpb",
-        "--signoff": "ledare/pdk/gf180mcuD_signoff.binpb",
     },
     mnemonic = "LedareHighVoltageWellsReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_gf180mcuD_high_voltage_wells_report.binpb"},
@@ -2174,10 +2245,12 @@ layout_action_test(
         "--simulation-mismatch-results=ledare/sim/sessions/solve/mismatch_results#2",
         "--simulation-results=ledare/sim/sessions/solve/results#2",
     ],
+    input_targets = {
+        "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
+    },
     inputs = {
         "--cells": "ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb",
         "--circuit": "ledare/tests/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
-        "--descriptor": "ledare/pdk/gf180mcuD.binpb",
         "--readings": "ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_readings.binpb",
     },
     mnemonic = "LedareElectromigrationReport",
@@ -2321,10 +2394,12 @@ layout_action_test(
         "--simulation-mismatch-results=ledare/sim/sessions/solve/mismatch_results#2",
         "--simulation-results=ledare/sim/sessions/solve/results#2",
     ],
+    input_targets = {
+        "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
+    },
     inputs = {
         "--cells": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_cells.binpb",
         "--circuit": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_circuit.binpb",
-        "--descriptor": "ledare/pdk/gf180mcuD.binpb",
         "--readings": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_electromigration_readings.binpb",
     },
     mnemonic = "LedareElectromigrationReport",
@@ -2382,12 +2457,14 @@ layout_action_test(
     environment = SINGLE_CPU_ENV,
     executable = "ledare/signoff/matching/matching_report",
     files = ["--tested=ledare/tests/known_failure_test/mismatched_gf180mcuD_cells.binpb"],
+    input_targets = {
+        "--descriptor": PDK_TARGETS["gf180mcuD"].descriptor_binpb,
+        "--signoff": PDK_TARGETS["gf180mcuD"].signoff_binpb,
+    },
     inputs = {
         "--cells": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_cells.binpb",
         "--circuit": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_circuit.binpb",
-        "--descriptor": "ledare/pdk/gf180mcuD.binpb",
         "--origins": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_matching_origins.binpb",
-        "--signoff": "ledare/pdk/gf180mcuD_signoff.binpb",
     },
     mnemonic = "LedareMatchingReport",
     outputs = {"--report": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_matching_report.binpb"},
@@ -2408,10 +2485,12 @@ layout_action_test(
     absent = ["--layout"],
     arguments = [
         "origins",
-        "--pdk=gf180mcuD",
     ],
     environment = SINGLE_CPU_ENV,
     executable = "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_matching_origins_tool",
+    input_targets = {
+        "--pdk-manifest": PDK_TARGETS["gf180mcuD"].manifest,
+    },
     inputs = {
         "--generator": "ledare/tests/known_failure_test/mismatched_parent_generator.binpb",
         "--parameters-file": "ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_parameters.binpb",
@@ -2764,7 +2843,7 @@ check_arguments_test(
     arguments = [
         "--block=//ledare/tests/known_failure_test:mismatched_parent",
         ("--generator=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_generator.binpb"),
-        "--pdk=gf180mcuD",
+        "--pdk-manifest=$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].runfiles_manifest,
         ("--parameters-file=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_parameters.binpb"),
         ("--spec=ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_verification_hooks_spec.binpb"),
         ("--requirements-file=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_requirements.binpb"),
@@ -2774,12 +2853,14 @@ check_arguments_test(
         ("--child-use=mismatched|ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_verification_hooks_spec.binpb|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_requirements.binpb"),
         ("--other=//ledare/tests/known_failure_test:mismatched|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_generator.binpb|"),
     ],
+    data = [PDK_TARGETS["gf180mcuD"].runfiles_manifest],
     files = [
         "--child",
         "--child-use",
         "--listed",
         "--listed-child",
         "--parameters-file",
+        "--pdk-manifest",
         "--requirements-file",
     ],
     target_under_test = ":mismatched_parent_gf180mcuD_children_arguments",
@@ -2926,7 +3007,7 @@ check_arguments_test(
     arguments = [
         "--block=//ledare/tests/known_failure_test:mismatched_parent_kept",
         ("--generator=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_generator.binpb"),
-        "--pdk=gf180mcuD",
+        "--pdk-manifest=$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].runfiles_manifest,
         ("--parameters-file=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_kept_gf180mcuD_parameters.binpb"),
         ("--spec=ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_verification_hooks_spec.binpb"),
         ("--requirements-file=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_kept_gf180mcuD_requirements.binpb"),
@@ -2936,12 +3017,14 @@ check_arguments_test(
         ("--child-use=mismatched|ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_verification_hooks_spec.binpb|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_requirements.binpb"),
         ("--other=//ledare/tests/known_failure_test:mismatched|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_generator.binpb|"),
     ],
+    data = [PDK_TARGETS["gf180mcuD"].runfiles_manifest],
     files = [
         "--child",
         "--child-use",
         "--listed",
         "--listed-child",
         "--parameters-file",
+        "--pdk-manifest",
         "--requirements-file",
     ],
     target_under_test = ":mismatched_parent_kept_gf180mcuD_children_arguments",
@@ -3419,9 +3502,10 @@ layout_action_test(
             "postlayout.binpb",
             "tap_distance.binpb",
         )
-    ] + [
-        "ledare/pdk/gf180mcuD.binpb",
-        "ledare/pdk/gf180mcuD_table_answers.binpb",
+    ],
+    unread_targets = [
+        PDK_TARGETS["gf180mcuD"].descriptor_binpb,
+        pdk_answers_target("gf180mcuD", "table"),
     ],
 )
 
@@ -3676,16 +3760,19 @@ check_arguments_test(
     arguments = [
         "drc",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_gf180mcuD_drc_report.binpb"),
+        "--pdk-manifest=$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].runfiles_manifest,
         ("--files=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_gf180mcuD_drc_files"),
         ("--signoff-report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_gf180mcuD_signoff_report.binpb"),
         ("--listed=drc|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_exceptions_extract/gf180mcuD/drc.binpb"),
         ("--listed=antenna|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_exceptions_extract/gf180mcuD/antenna.binpb"),
         ("--listed-guidelines=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_exceptions_extract/gf180mcuD/guidelines.binpb"),
     ],
+    data = [PDK_TARGETS["gf180mcuD"].runfiles_manifest],
     files = [
         "--files",
         "--listed",
         "--listed-guidelines",
+        "--pdk-manifest",
         "--report",
         "--signoff-report",
     ],
@@ -3697,16 +3784,19 @@ check_arguments_test(
     arguments = [
         "drc",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_variant_gf180mcuD_drc_report.binpb"),
+        "--pdk-manifest=$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].runfiles_manifest,
         ("--files=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_variant_gf180mcuD_drc_files"),
         ("--signoff-report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_variant_gf180mcuD_signoff_report.binpb"),
         ("--listed=drc|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_variant_exceptions_extract/gf180mcuD/drc.binpb"),
         ("--listed=antenna|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_variant_exceptions_extract/gf180mcuD/antenna.binpb"),
         ("--listed-guidelines=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_file_variant_exceptions_extract/gf180mcuD/guidelines.binpb"),
     ],
+    data = [PDK_TARGETS["gf180mcuD"].runfiles_manifest],
     files = [
         "--files",
         "--listed",
         "--listed-guidelines",
+        "--pdk-manifest",
         "--report",
         "--signoff-report",
     ],

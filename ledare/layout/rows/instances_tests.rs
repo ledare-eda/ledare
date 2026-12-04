@@ -3496,9 +3496,16 @@ fn a_pin_on_a_mim_bottom_plate_refuses_a_via3_on_gf180mcu() {
         "its metal is of A1's MIM capacitor's bottom plate, on m4, which gf180mcuD's decks \
          reach from above alone: no via3 on it (MIMTM.10)"
     );
-    // sky130A's bottom plate takes via2 from below: no plate refuses a cut
-    // there by itself (`seams::plate_cuts`).
-    assert!(seams::plate_cuts("sky130A").is_empty());
+    // sky130A's bottom plate takes via2 from below: no capacitor refuses a cut
+    // there by itself (`CapacitorLayout.forbidden_bottom_cuts`).
+    let sky = tech("sky130A");
+    assert!(
+        sky.pdk()
+            .layout
+            .capacitors
+            .iter()
+            .all(|c| c.forbidden_bottom_cuts.is_empty())
+    );
 }
 
 #[test]

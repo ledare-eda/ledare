@@ -4,7 +4,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:language_versions.bzl", "RUST_EDITION")
-load("//ledare/pdk:pdks.bzl", "PDKS", "REPOSITORIES")
+load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
@@ -72,25 +72,19 @@ rust_test(
     data = [
         "testdata/python_strips.binpb",
         ":python_cases",
-    ] + ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS] + [
-        "@%s//:%s_magic_extraction" % (
-            REPOSITORIES[pdk],
-            pdk,
-        )
+    ] + [PDK_TARGETS[pdk].descriptor_binpb for pdk in PDKS] + [
+        PDK_TARGETS[pdk].magic_extraction
         for pdk in PDKS
     ],
     edition = RUST_EDITION,
     env = {
-        pdk.upper(): "$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk
+        pdk.upper(): "$(rlocationpath %s)" % PDK_TARGETS[pdk].descriptor_binpb
         for pdk in PDKS
     } | {
         "PYTHON_CASES": "$(rlocationpath :python_cases)",
         "PYTHON_STRIPS": "$(rlocationpath testdata/python_strips.binpb)",
     } | {
-        pdk.upper() + "_MAGIC": "$(rlocationpaths @%s//:%s_magic_extraction)" % (
-            REPOSITORIES[pdk],
-            pdk,
-        )
+        pdk.upper() + "_MAGIC": "$(rlocationpaths %s)" % PDK_TARGETS[pdk].magic_extraction
         for pdk in PDKS
     },
     deps = [
@@ -101,21 +95,19 @@ rust_test(
 )
 
 # The extraction's program, which the layout's extraction action runs, and
-# a sweep and the tests as a process (ledare/layout/extraction_check.py). It
-# carries every PDK's Magic files and descriptor's file, as LVS's program
-# does, but no Python.
+# a sweep and the tests as a process (ledare/layout/extraction_check.py). Its
+# action passes the PDK's manifest and physical-verification files as inputs.
 rust_binary(
     name = "extract_program",
     srcs = ["extract_main.rs"],
-    data = ["//ledare/pdk:%s_physical_verification" % pdk for pdk in PDKS],
     edition = RUST_EDITION,
     deps = [
         ":extraction",
-        "//ledare:runfiles_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:eda_rust",
         "//ledare/layout/devices:turned_rust",
+        "//ledare/pdk:manifest_rust",
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
         "@crates//:lexopt",
@@ -128,9 +120,16 @@ rust_test(
     name = "extract_program_test",
     size = "small",
     crate = ":extract_program",
-    data = [":extract_program"],
+    data = [
+        ":extract_program",
+        "//pdks/gf180mcuD:gf180mcuD_physical_verification",
+        "//pdks/gf180mcuD:runfiles_manifest",
+    ],
     edition = RUST_EDITION,
-    env = {"EXTRACT_PROGRAM": "$(rootpath :extract_program)"},
+    env = {
+        "EXTRACT_PROGRAM": "$(rootpath :extract_program)",
+        "GF180MCUD_MANIFEST": "$(rootpath //pdks/gf180mcuD:runfiles_manifest)",
+    },
 )
 
 # Each transistor's diffusion of a layout, as the crate figures it, for the

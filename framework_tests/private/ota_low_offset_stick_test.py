@@ -56,7 +56,7 @@ from ledare import block as block_lib
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.layout.stick.expansion import expansion_pb2
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 
 OTA_LOW_OFFSET = block_lib.load("//blocks/ota:ota_low_offset")
 ota = block_lib.load("//blocks/ota:ota").generator
@@ -120,7 +120,7 @@ def _layout(text: str | None = None) -> diagram_drawer.DiagramLayout:
 def _drawing(pdk: str) -> tuple[diagram_drawer.DrawnLayout, expansion_pb2.Expanded]:
     """The block drawn from its diagram on `pdk`, and the expansion that it
     was drawn from, which the drawing program is given (`--expanded`)."""
-    layout = _layout().draw(params(pdk), pdks.load(pdk))
+    layout = _layout().draw(params(pdk), pdk_testing.load(pdk))
     return layout, layout.expanded
 
 
@@ -196,7 +196,7 @@ class OtaLowOffsetTechniquesTest(unittest.TestCase):
             _X + '                vss_col := column("vss", to = ["top", "bottom"]),\n',
         )
         with self.assertRaises(diagram.DiagramError) as raised:
-            _layout(moved).draw(params("gf180mcuD"), pdks.load("gf180mcuD"))
+            _layout(moved).draw(params("gf180mcuD"), pdk_testing.load("gf180mcuD"))
         self.assertEqual(raised.exception.stage, "declarations")
         self.assertIn(
             '`vss_col` on "vss" stands within the rows\' ends over the bands '
@@ -271,7 +271,7 @@ class OtaLowOffsetNamesTest(unittest.TestCase):
         layout = _layout(relabelled)
         for pdk in PDKS:
             with self.subTest(pdk=pdk):
-                drawn = layout.draw(params(pdk), pdks.load(pdk))
+                drawn = layout.draw(params(pdk), pdk_testing.load(pdk))
                 self.assertEqual(
                     drawn.cell.fingerprint(), _drawn(pdk).cell.fingerprint()
                 )

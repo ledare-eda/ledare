@@ -26,7 +26,7 @@ from python.runfiles import runfiles
 from ledare import parameters
 from ledare.layout import child_cells, references
 from ledare.layout.drawers import diagram_drawer, rows_parity
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 
 _ARGUMENTS: list[str] = []
 
@@ -78,7 +78,7 @@ class DrawerRowsBuildTest(unittest.TestCase):
                 params = parameters.read_file(
                     _runfile(given), layout.schematic.parameters_type, given
                 )
-                pdk = pdk_lib.load(pdk_name)
+                pdk = pdk_testing.load(pdk_name)
                 children = child_cells.drawn(
                     layout.schematic(params, pdk), pdk, declared
                 )

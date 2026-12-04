@@ -43,7 +43,7 @@ from ledare.layout.cell import (
     from_library,
 )
 from ledare.layout.geometry import Rect, Transform
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 
 
 class _Marker:
@@ -3002,7 +3002,7 @@ class CellsTest(unittest.TestCase):
         parent's library says to the extraction (the crate `turned`'s
         `standing`, whose plates turned_tests.rs checks) and its reference,
         which compares the leaf in its own frame, doesn't."""
-        pdk = pdk_lib.load("gf180mcuD").descriptor
+        pdk = pdk_testing.load("gf180mcuD").descriptor
         plate = pdk.layout.capacitors[0].plate
         c1, c2 = Rect(0, 0, 8000, 5000), Rect(10_000, 0, 15_000, 8000)
         leaf = Cell("leaf")

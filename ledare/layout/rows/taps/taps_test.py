@@ -25,7 +25,7 @@ from ledare.layout.cell import Shape
 from ledare.layout.geometry import Rect
 from ledare.layout.rows.taps import taps
 from ledare.layout.tech import Tech
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 
 PDKS = ("gf180mcuD", "sky130A")
 
@@ -95,7 +95,7 @@ def _tap(tech: Tech, kind: str, x0: int, x1: int, y: int) -> list[Shape]:
 
 def _within() -> int:
     """gf180mcuD's reach of LU.3 and LU.4's space to an n-well, 50 um."""
-    descriptor = pdk_lib.load("gf180mcuD").descriptor
+    descriptor = pdk_testing.load("gf180mcuD").descriptor
     (rule,) = [
         r for r in descriptor.signoff.tap_distance.limits.rules if len(r.steps) > 1
     ]
@@ -140,7 +140,7 @@ class FurthestTest(unittest.TestCase):
         is a micron, which DF.13 and DF.14 bound as their deck codes them."""
         for name in PDKS:
             with self.subTest(name):
-                tech = Tech(pdk_lib.load(name))
+                tech = Tech(pdk_testing.load(name))
                 tap = _tap(tech, "ptap", 0, 2000, 0)
                 top = max(s.rect.y1 for s in tap if s.layer == "tap")
                 run = Rect(0, top + 1000, 20_000, top + 1000 + tech.width("diff"))
@@ -160,7 +160,7 @@ class FurthestTest(unittest.TestCase):
         brute force over a 10 nm grid agrees within the grid's reach."""
         for name in PDKS:
             with self.subTest(name):
-                tech = Tech(pdk_lib.load(name))
+                tech = Tech(pdk_testing.load(name))
                 below = _tap(tech, "ptap", 0, 6000, 0)
                 above = _tap(tech, "ptap", 0, 6000, 7000)
                 run = Rect(500, 2500, 5500, 4500)
@@ -177,7 +177,7 @@ class FurthestTest(unittest.TestCase):
         on to the tap's contact, not straight through it."""
         for name in PDKS:
             with self.subTest(name):
-                tech = Tech(pdk_lib.load(name))
+                tech = Tech(pdk_testing.load(name))
                 tap = _tap(tech, "ptap", 0, 4000, 0)
                 top = max(s.rect.y1 for s in tap)
                 well = Rect(-5000, top + 1000, 30_000, top + 4000)
@@ -201,7 +201,7 @@ class FurthestTest(unittest.TestCase):
         along the edge that they share."""
         for name in PDKS:
             with self.subTest(name):
-                tech = Tech(pdk_lib.load(name))
+                tech = Tech(pdk_testing.load(name))
                 tap = _tap(tech, "ptap", 0, 4000, 0)
                 top = max(s.rect.y1 for s in tap)
                 whole = Rect(-5000, top + 1000, 30_000, top + 4000)
@@ -228,7 +228,7 @@ class FurthestTest(unittest.TestCase):
         """In an L-shaped n-well, of two shapes that overlap, a PMOS run in
         one arm reaches the tap in the other around the L's inner corner,
         the one point where a path in it can bend."""
-        tech = Tech(pdk_lib.load("sky130A"))
+        tech = Tech(pdk_testing.load("sky130A"))
         arm = Rect(0, 0, 10_000, 3000)
         leg = Rect(7000, 0, 10_000, 12_000)
         run = Rect(500, 1000, 2500, 2000)
@@ -259,7 +259,7 @@ class FurthestTest(unittest.TestCase):
         tap beside it, and one in a well without a tap reaches none."""
         for name in PDKS:
             with self.subTest(name):
-                tech = Tech(pdk_lib.load(name))
+                tech = Tech(pdk_testing.load(name))
                 well = Rect(0, 0, 10_000, 10_000)
                 ntap = _tap(tech, "ntap", 1000, 9000, 1000)
                 ptap = _tap(tech, "ptap", 1000, 9000, 11_000)
@@ -317,7 +317,7 @@ class WidestSumTest(unittest.TestCase):
     def test_a_tap_row_that_reaches_no_point_leaves_no_sum(self) -> None:
         """Where either tap row's contacts are in another region, the sum is
         infinite, as the furthest point's distance is."""
-        tech = Tech(pdk_lib.load("sky130A"))
+        tech = Tech(pdk_testing.load("sky130A"))
         ptap = _tap(tech, "ptap", 0, 6000, 0)
         ntap = _tap(tech, "ntap", 500, 5500, 9000)
         well = Shape("nwell", Rect(0, 8500, 6000, 11_000))
@@ -379,7 +379,7 @@ class WellSpaceTest(unittest.TestCase):
     def test_only_n_type_diffusion_outside_wells_counts(self) -> None:
         """P-type diffusion beside a well, as a substrate tap is, sets no
         y; nor does n-type diffusion in a well, as a well tap is."""
-        tech = Tech(pdk_lib.load("sky130A"))
+        tech = Tech(pdk_testing.load("sky130A"))
         well = Rect(0, 2000, 5000, 6000)
         ptap = _tap(tech, "ptap", 0, 5000, 0)
         ntap = _tap(tech, "ntap", 500, 4500, 3000)
@@ -400,7 +400,7 @@ class WellSpaceTest(unittest.TestCase):
         """A substrate tap is p-type outside wells, a well tap n-type in
         one: a tap of the other implant there, or of none, is no tap of
         the region, and its contacts count for nothing."""
-        tech = Tech(pdk_lib.load("gf180mcuD"))
+        tech = Tech(pdk_testing.load("gf180mcuD"))
         well = Shape("nwell", Rect(0, 2000, 5000, 6000))
         ptap, ntap = _tap(tech, "ptap", 0, 5000, 0), _tap(tech, "ntap", 500, 4500, 3000)
         bare = [s for s in ptap if s.layer != "pplus"]

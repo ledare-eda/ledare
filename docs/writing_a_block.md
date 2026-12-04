@@ -1140,22 +1140,43 @@ but not for one that fails the checks of `finish` (a short, an open, a missing
 pin), which has no GDS; its error gives the places in um, in the cell's frame,
 and the rows' description.
 
-To zoom in, or to render another layout, run the tool directly. It prints the
-cell's extent in micrometers, the coordinates `--window` takes, and the cells it
-instantiates. Build the layout target explicitly first so its GDS is available
-even when the render target was served from cache:
+To zoom in, or to render another layout, run the PDK's render target directly.
+It prints the cell's extent in micrometers, the coordinates `--window` takes,
+and the cells it instantiates. Build the layout target explicitly first so the
+GDS is present even when the render target was served from cache:
 
 ```sh
 bazel build //blocks/strongarm:strongarm_sky130A_layout
-bazel run @ledare//ledare/view/layout:render -- \
-    --gds=bazel-bin/blocks/strongarm/strongarm_sky130A.gds --pdk=sky130A \
+bazel run @ledare//pdks/sky130A:render -- \
+    --gds=bazel-bin/blocks/strongarm/strongarm_sky130A.gds \
     --out=scratch/strongarm.png --window=0,0,8,8 --size=1200
 ```
 
-`--cell` renders another cell of the GDS, such as an instantiated block's.
-Relative paths are relative to where `bazel run` was invoked. Labels, such as
-pins' net names, are too small to read unless zoomed far in. The descriptor's
-pin layers are visible even where the PDK's layer properties hide them.
+Each PDK package provides a `:render` program bound to its PDK's runfiles
+manifest, descriptor, and KLayout layer properties (carrying only what rendering
+reads, with no simulator models or model bins). A project that uses Ledare as a
+Bazel module runs Ledare's bundled PDKs as `@ledare//pdks/<pdk>:render` (for
+example, `@ledare//pdks/gf180mcuD:render` or `@ledare//pdks/sky130A:render`;
+inside a Ledare checkout, `//pdks/<pdk>:render` is equivalent). A project with
+its own `ledare_pdk` target declares one in its PDK package with
+`ledare_pdk_render` (its `layer_properties` `.lyp` file is resolved through the
+manifest and does not need to sit beside `PDK_ROOT`):
+
+```starlark
+load("@ledare//ledare:pdk.bzl", "ledare_pdk_render")
+
+ledare_pdk_render(
+    name = "render",
+    pdk = ":my_pdk",
+)
+```
+
+`--cell` renders another cell of the GDS, such as an instantiated block's, and
+`--layer-properties` overrides the `.lyp` file for one invocation (the bound PDK
+itself cannot be overridden with `--pdk-manifest`). Relative paths are relative
+to where `bazel run` was invoked. Labels, such as pins' net names, are too small
+to read unless zoomed far in. The descriptor's pin layers are visible even where
+the PDK's layer properties hide them.
 
 To pan and zoom, look at the GDS view: one HTML page with everything inline,
 which opens from `bazel-bin` in a browser and shows in a T3 Code reply given its
@@ -1648,7 +1669,7 @@ estimate holds, beside what to list.
 Seven more tests read the same simulations, each a report of its own. The
 resistor current test holds each resistor's current per µm of its width, each
 strip's width times their number, at the DC states to the PDK's figure
-(`resistor_currents` in its sign-off file, `ledare/pdk/<pdk>_signoff.txtpb`):
+(`resistor_currents` in its sign-off file, `pdks/<pdk>/<pdk>_signoff.txtpb`):
 GF180MCU's HRES.11 and PRES.8, 1 mA per µm each, SKY130's 500 µA where
 `res_high_po`'s models are valid; it reports each resistor's peak over the
 activities unchecked, as neither source says whether its figure is an average,
@@ -1865,7 +1886,7 @@ framework limitation, or the geometry that the block chose. A listed shortfall
 of another check is a trade-off that a finished block accepts, with why.
 
 Ledare's estimates stand in for figures and model data that a PDK doesn't
-publish, in `ledare/pdk/<pdk>_estimates.txtpb`: gf180mcuD's `poly_high`
+publish, in `pdks/<pdk>/<pdk>_estimates.txtpb`: gf180mcuD's `poly_high`
 mismatch, say, sky130A's well bias, tap contacts, |V_GB| and matched sizes,
 which GF180MCU's rules give, sky130A's electromigration limits at 125 °C and of
 `licon`, which GF180MCU's derating and its contact give, gf180mcuD's junctions'
@@ -2032,11 +2053,11 @@ and `requirements_files`, textproto files or files that a rule writes. A block
 whose parameters are all its children's has no parameters file, and names its
 processes in `processes` (below). The block's processes are the keys of
 `parameters_files` and `processes`, and its requirements name the same ones, or
-none for a spec of `NoRequirements`. Each key is a PDK of `ledare/pdk/pdks.bzl`,
-or the BUILD file fails to load, naming the attribute, so that a misspelled one
-can't leave the PDK meant with its file's values. There is no shorthand for all
-processes: each has its own file. The files hold the values, with comments that
-say where each comes from.
+none for a spec of `NoRequirements`. Each key is a key of the block's `pdks`
+table, or the BUILD file fails to load, naming the attribute, so that a
+misspelled one can't leave the PDK meant with its file's values. There is no
+shorthand for all processes: each has its own file. The files hold the values,
+with comments that say where each comes from.
 
 Where values are shared, or composed from a `.bzl` file's constants, as a budget
 that several blocks take, `ledare_values` (`@ledare//ledare:values.bzl`) writes
@@ -2900,7 +2921,7 @@ estimate", or in part, "Voltages: gate and channel: Not OK, V_GB against
 Ledare's rough estimate", Not OK so only where an item that the estimate holds
 falls short, and what checked it is the estimate, with why the PDK has none:
 such a line is held to a figure that Ledare chose
-(`ledare/pdk/<pdk>_estimates.txtpb`), not the foundry's sign-off, as the table's
+(`pdks/<pdk>/<pdk>_estimates.txtpb`), not the foundry's sign-off, as the table's
 introduction says wherever one is; declined, it is Unchecked, with the reason;
 overridden, "against the block's own figure, in place of Ledare's estimate",
 with both figures and the reason. The voltage check keeps the one `voltages` key

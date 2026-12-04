@@ -25,7 +25,7 @@ from blocks.mirror_bank.mirror_bank_pb2 import (
     MirrorBankRequirements,
 )
 from ledare import block as block_lib
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.runfiles import own_path
 from ledare.schematic.schematic import Generator
@@ -51,7 +51,7 @@ class _Bank:
     instances."""
 
     def __init__(self, name: str) -> None:
-        self.pdk = pdk_lib.load(name)
+        self.pdk = pdk_testing.load(name)
         params = MIRROR_BANK.parameters(name, MirrorBankParameters)
         schematic = mirror_bank(params, self.pdk)
         self.block: dut_pb2.BlockUnderTest = dut_lib.block_under_test(

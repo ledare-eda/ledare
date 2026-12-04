@@ -10,8 +10,8 @@ load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare/layout/stick/cases:cases.bzl", "stick_args", "stick_data")
-load("//ledare/pdk:pdks.bzl", "PDKS")
 load("//ledare/signoff:fixture_pools.bzl", "fixture_spec", "signoff_fixture_symmetry", "signoff_pool_inputs")
+load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
@@ -110,8 +110,9 @@ py_test(
     deps = [
         ":notch_fill_case",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_physical_verification",
+        "//ledare/pdk:testing",
         "//ledare/signoff/drc:drc_check",
+        "//pdks/gf180mcuD:gf180mcuD_physical_verification",
     ],
 )
 
@@ -155,8 +156,9 @@ py_library(
             ":cells",
             ":plate_end_pad_case",
             "//ledare/pdk",
-            "//ledare/pdk:gf180mcuD_physical_verification",
+            "//ledare/pdk:testing",
             "//ledare/signoff/drc:drc_check",
+            "//pdks/gf180mcuD:gf180mcuD_physical_verification",
         ],
     )
     for name, size, args in [
@@ -192,7 +194,8 @@ py_library(
             ":corner_cases",
             ":gds",
             "//ledare/pdk",
-            "//ledare/pdk:" + pdk + "_physical_verification",
+            PDK_TARGETS[pdk].physical_verification,
+            "//ledare/pdk:testing",
             "//ledare/signoff/drc:drc_check",
         ],
     )
@@ -361,8 +364,8 @@ py_test(
         ":statements",
         ":statements_py_pb2",
         "//ledare:parameters_py_pb2",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
         "//third_party/python:protobuf",
     ],
 )
@@ -537,8 +540,9 @@ py_library(
         "//ledare/layout/devices",
         "//ledare/layout/rows:placed",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
         "//third_party/python:sharded_unittest",
     ],
 )
@@ -625,7 +629,8 @@ py_test(
         ":turned",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
     ],
 )
 
@@ -637,17 +642,18 @@ py_test(
     deps = [
         ":cells",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_model_bins",
-        "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:model_bins",
         "//ledare/pdk:model_bins_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff",
         "//ledare/pdk:signoff_py_pb2",
-        "//ledare/pdk:sky130A_model_bins",
-        "//ledare/pdk:sky130A_signoff",
+        "//ledare/pdk:testing",
         "//ledare/quantity",
         "//ledare/signoff:hazards",
+        "//pdks/gf180mcuD:gf180mcuD_model_bins",
+        "//pdks/gf180mcuD:gf180mcuD_signoff",
+        "//pdks/sky130A:sky130A_model_bins",
+        "//pdks/sky130A:sky130A_signoff",
         "//third_party/python:protobuf",
     ],
 )
@@ -661,9 +667,10 @@ py_test(
         ":cells",
         ":corner_cases",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
     ],
 )
 
@@ -690,8 +697,9 @@ py_test(
         ":gds",
         ":names",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
         "@pypi//gdstk",
     ],
 )
@@ -834,9 +842,10 @@ py_test(
         "//ledare/layout/stick/cases:case_drawing",
         "//ledare/layout/stick/cases:fixture_goldens",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
         "//ledare/schematic/procedural:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
         "//third_party/python:protobuf",
         "//third_party/python:shard",
         "@rules_python//python/runfiles",
@@ -895,8 +904,7 @@ py_test(
         "//ledare/layout/stick/cases:case_drawing",
         "//ledare/layout/stick/cases:fixture_goldens",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
         "//ledare/schematic/procedural:testing",
         "//ledare/tests/chain_fixture:chain",
         "//ledare/tests/chain_fixture:chain_description",
@@ -904,6 +912,8 @@ py_test(
         "//ledare/tests/chain_fixture:stage",
         "//ledare/tests/chain_fixture:stage_description",
         "//ledare/tests/chain_fixture:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
     ],
 )
 
@@ -918,9 +928,10 @@ py_test(
         ":cell_py_pb2",
         ":cells",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
         "//ledare/tests/chain_fixture:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
     ],
 )
 
@@ -947,10 +958,7 @@ py_test(
         "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:gf180mcuD_signoff",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/pdk:sky130A_signoff",
+        "//ledare/pdk:testing",
         "//ledare/signoff/matching:matching_program",
         "//ledare/signoff/matching:matching_report_py_pb2",
         "//ledare/tests/chain_fixture:chain_fixture_py_pb2",
@@ -958,6 +966,10 @@ py_test(
         "//ledare/tests/stick_block_test:drawn_py_pb2",
         "//ledare/tests/stick_block_test:matched_description",
         "//ledare/tests/stick_block_test:matched_testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_signoff",
+        "//pdks/sky130A:sky130A_descriptor",
+        "//pdks/sky130A:sky130A_signoff",
         "//third_party/python:protobuf",
     ],
 )
@@ -1037,7 +1049,8 @@ rust_test(
             ":extraction_check",
             ":gds",
             "//ledare/pdk",
-            "//ledare/pdk:" + pdk + "_physical_verification",
+            PDK_TARGETS[pdk].physical_verification,
+            "//ledare/pdk:testing",
             "@pypi//gdstk",
             "@rules_python//python/runfiles",
         ],
@@ -1051,9 +1064,14 @@ py_test(
     name = "extract_program_test",
     size = "small",
     srcs = ["extract_program_test.py"],
-    args = ["$(rlocationpath //third_party/magic)"],
+    args = [
+        "$(rlocationpath //third_party/magic)",
+        "$(rlocationpath //pdks/gf180mcuD:runfiles_manifest)",
+    ],
     data = [
         "//ledare/layout/extraction:extract_program",
+        "//pdks/gf180mcuD:gf180mcuD_physical_verification",
+        "//pdks/gf180mcuD:runfiles_manifest",
         "//third_party/magic",
     ],
     python_version = PYTHON_VERSION,
@@ -1062,7 +1080,8 @@ py_test(
         "//ledare:runfiles",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
         "@pypi//gdstk",
         "@rules_python//python/runfiles",
     ],
@@ -1085,8 +1104,9 @@ py_test(
         "//ledare:runfiles",
         "//ledare/layout/rows/taps:tap_distance_testing",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
         "@rules_python//python/runfiles",
     ],
 )
@@ -1125,8 +1145,9 @@ py_test(
         "//ledare:units",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
     ],
 )
 
@@ -1155,9 +1176,10 @@ py_test(
         "//ledare:units",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/sim/compile:subcircuits",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
     ],
 )
 
@@ -1172,8 +1194,9 @@ py_test(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/circuit:external_spice",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
     ],
 )
 
@@ -1195,7 +1218,8 @@ py_test(
         ":parasitics",
         "//ledare/circuit:external_spice",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
     ],
 )
 
@@ -1236,11 +1260,12 @@ py_test(
         "//ledare:units",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
-        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/signoff:reports_py_pb2",
         "//ledare/sim/compile:netlister_testing",
+        "//pdks/sky130A:sky130A_descriptor",
     ],
 )
 
@@ -1253,8 +1278,9 @@ py_test(
         ":cells",
         "//ledare/layout/devices",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
     ],
 )
 
@@ -1275,10 +1301,10 @@ _PHYSICAL_VERIFICATION_ALLOWED = [
 ]
 
 _NOT_PHYSICAL_VERIFICATION = [
-    "//ledare/pdk:gf180mcuD_mismatch_models",
-    "//ledare/pdk:gf180mcuD_models",
-    "//ledare/pdk:sky130A_mismatch_models",
-    "//ledare/pdk:sky130A_models",
+    "//pdks/gf180mcuD:gf180mcuD_mismatch_models",
+    "//pdks/gf180mcuD:gf180mcuD_models",
+    "//pdks/sky130A:sky130A_mismatch_models",
+    "//pdks/sky130A:sky130A_models",
     "@gf180mcu//:gf180mcuD",
     "@sky130//:sky130A",
 ]
@@ -1304,10 +1330,10 @@ no_dependency_test(
     expected = True,
     forbidden_targets = _NOT_PHYSICAL_VERIFICATION,
     programs = [
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:gf180mcuD_model_sources",
-        "//ledare/pdk:sky130A",
-        "//ledare/pdk:sky130A_model_sources",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "//pdks/gf180mcuD:gf180mcuD_model_sources",
+        "//pdks/sky130A:sky130A_library",
+        "//pdks/sky130A:sky130A_model_sources",
     ],
 )
 
@@ -1484,11 +1510,12 @@ py_test(
         "//ledare/layout/stick/cases:cases_py_pb2",
         "//ledare/layout/stick/cases:rings",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic/procedural:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
         "//third_party/python:protobuf",
     ],
 )
@@ -1509,9 +1536,10 @@ py_test(
         "//ledare:runfiles",
         "//ledare:units",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
     ],
 )
 
@@ -1559,6 +1587,7 @@ py_library(
         "//ledare/layout/draw:draw_placed_py_pb2",
         "//ledare/layout/rows/taps:tap_distance_testing",
         "//ledare/pdk",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/signoff:reports_py_pb2",
@@ -1576,8 +1605,9 @@ py_test(
         ":cells",
         ":passive_shapes",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
     ],
 )
 
@@ -1607,14 +1637,15 @@ py_test(
         "//ledare/layout/rows:testing",
         "//ledare/layout/rows/taps:tap_distance_testing",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic:testing",
         "//ledare/schematic/procedural:testing",
         "//ledare/tests/chain_fixture:chain",
         "//ledare/tests/chain_fixture:chain_description",
         "//ledare/tests/chain_fixture:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
     ],
 )
 
@@ -1645,9 +1676,7 @@ py_test(
         "//ledare/layout/rows/taps:tap_distance_testing",
         "//ledare/layout/stick/cases:cases_py_pb2",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/schematic/procedural:testing",
@@ -1657,6 +1686,9 @@ py_test(
         "//ledare/spec/measurements",
         "//ledare/spec/measurements/framework:measured",
         "//ledare/spec/measurements/framework:protocol",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "//pdks/sky130A:sky130A_descriptor",
     ],
 )
 
@@ -1708,10 +1740,11 @@ py_test(
         "//ledare:runfiles",
         "//ledare:units_py_pb2",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic/procedural:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
         "//third_party/python:protobuf",
     ],
 )
@@ -1761,10 +1794,11 @@ py_test(
         "//ledare:units_py_pb2",
         "//ledare/layout/draw:draw_placed_py_pb2",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic/procedural:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
         "//third_party/python:protobuf",
     ],
 )
@@ -1845,7 +1879,8 @@ py_test(
         ":subcells",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
-        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
+        "//pdks/sky130A:sky130A_descriptor",
     ],
 )
 
@@ -1883,7 +1918,8 @@ py_test(
             "//ledare/circuit:external_spice",
             "//ledare/layout/rows:placed_py_pb2",
             "//ledare/pdk",
-            "//ledare/pdk:" + pdk + "_physical_verification",
+            PDK_TARGETS[pdk].physical_verification,
+            "//ledare/pdk:testing",
             "//ledare/schematic",
             "//ledare/signoff/drc:drc_check",
             "//ledare/signoff/lvs:lvs_check",
@@ -1926,7 +1962,8 @@ py_test(
             "//ledare/layout/draw:draw_placed_py_pb2",
             "//ledare/layout/rows/taps:tap_distance_testing",
             "//ledare/pdk",
-            "//ledare/pdk:" + pdk + "_physical_verification",
+            PDK_TARGETS[pdk].physical_verification,
+            "//ledare/pdk:testing",
             "//ledare/schematic",
             "//ledare/schematic:parts",
             "//ledare/signoff:reports_py_pb2",
@@ -1962,9 +1999,10 @@ py_test(
         "//ledare/layout/devices",
         "//ledare/layout/draw:draw_placed_py_pb2",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic/procedural:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
     ],
 )
 
@@ -1996,7 +2034,8 @@ py_test(
             "//ledare/circuit",
             "//ledare/layout/devices",
             "//ledare/pdk",
-            "//ledare/pdk:" + pdk + "_physical_verification",
+            PDK_TARGETS[pdk].physical_verification,
+            "//ledare/pdk:testing",
             "//ledare/schematic",
             "//ledare/signoff/lvs:lvs_check",
             "@rules_python//python/runfiles",
@@ -2052,14 +2091,14 @@ _EXTRACTION_RULE_SOURCES = {
             pdk,
             "$(rlocationpath //third_party/magic)",
             "$(rlocationpath extraction_rules/%s.txtpb)" % pdk,
-            "$(rlocationpath //ledare/pdk:%s_rules.txtpb)" % pdk,
+            "$(rlocationpath %s)" % PDK_TARGETS[pdk].rules_txtpb,
         ] + ["$(rlocationpath %s)" % source for source in sources],
         data = [
             "extraction_rules/%s.txtpb" % pdk,
             "//ledare/layout/draw",
             "//ledare/layout/procedural:script_layout",
             "//ledare/layout/stick/cases:cases_descriptors",
-            "//ledare/pdk:%s_rules.txtpb" % pdk,
+            PDK_TARGETS[pdk].rules_txtpb,
             "//third_party/magic",
         ] + sources,
         env = {
@@ -2082,10 +2121,11 @@ _EXTRACTION_RULE_SOURCES = {
             "//ledare/circuit:external_spice",
             "//ledare/layout/devices",
             "//ledare/pdk",
-            "//ledare/pdk:" + pdk + "_model_sources",
-            "//ledare/pdk:" + pdk + "_physical_verification",
+            PDK_TARGETS[pdk].model_sources,
+            PDK_TARGETS[pdk].physical_verification,
             "//ledare/pdk:rules_index",
             "//ledare/pdk:rules_py_pb2",
+            "//ledare/pdk:testing",
             "//ledare/schematic",
             "//third_party/python:protobuf",
             "@pypi//numpy",
@@ -2112,7 +2152,8 @@ _EXTRACTION_RULE_SOURCES = {
             ":magic_testing",
             ":names",
             "//ledare/pdk",
-            "//ledare/pdk:" + pdk,
+            PDK_TARGETS[pdk].library,
+            "//ledare/pdk:testing",
             "@pypi//gdstk",
             "@rules_python//python/runfiles",
         ],
@@ -2167,8 +2208,8 @@ signoff_pool_inputs(
     library = ":check_mirror",
     deps = [
         # The processes, whose Magic files the extraction reads.
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:sky130A",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "//pdks/sky130A:sky130A_library",
     ],
 )
 
@@ -2252,11 +2293,12 @@ signoff_pool_inputs(
             "//third_party/drc:report_py_pb2",
             "//third_party/drc:resources",
             "//third_party/drc:rules_py_pb2",
-            "//ledare/pdk:" + pdk,
-            "//ledare/pdk:" + pdk + "_signoff",
+            PDK_TARGETS[pdk].library,
+            PDK_TARGETS[pdk].signoff_lib,
         ] + [
             ":verified",
             "//ledare/pdk:pdk_py_pb2",
+            "//ledare/pdk:testing",
             "//ledare/schematic",
             "//ledare/schematic:parts",
             "//ledare/schematic/procedural:testing",
@@ -2302,6 +2344,7 @@ py_library(
         "//ledare/layout/routing/lowering",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
+        "//ledare/pdk:pdk_py_pb2",
         "@rules_python//python/runfiles",
     ],
 )

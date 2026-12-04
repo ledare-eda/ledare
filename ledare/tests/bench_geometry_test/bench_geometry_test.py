@@ -56,13 +56,20 @@ _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 #   `Requests` and `CompileInputs` into the manifest's identity. Every
 #   simulation request in the manifest kept its bytes, and the hooks' spec kept
 #   its bytes.
+# - `_EXPECTED_MANIFEST_SHA256` was recorded again when `LayoutRules.seam_spaces`,
+#   `LayoutRules.latchup_mark_source`, and `CapacitorLayout.forbidden_bottom_cuts`
+#   were added to `pdk.proto` and populated in the PDK descriptors (pdk_packages
+#   step 1, part 4A): `First::identity` hashes `CompileInputs` (which includes
+#   the PDK descriptor) into the manifest's identity, while every simulation
+#   request, the planned operating_point requests, and the hooks' spec kept
+#   their bytes.
 # - `_EXPECTED_MANIFEST_SHA256` was recorded again when every compiled deck
 #   gained `optran 1 1 1 0 0 0` in `.control` to disable ngspice's transient
 #   operating-point fallback: the manifest names each session by its request's
 #   digest and `shared` offset, both of which cover the deck. The planned
 #   operating_point requests and the hooks' spec kept their bytes.
 _EXPECTED_MANIFEST_SHA256 = (
-    "e2755f20ab522cbdbce91a8a9db919b344f4e5e1cc7723952a79655fd8d443e0"
+    "d9151c84700f5d9b5ddd33c16b4e78768bedd2db325bb33f9331dcedf372c92c"
 )
 _EXPECTED_OPERATING_POINT_REQUESTS_SHA256 = (
     "7bfa0dc5d2a7edbc021fbc48c7c698222ae604229d67643e97deef2a5141a1c9"

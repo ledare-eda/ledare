@@ -5,12 +5,11 @@
 from the PDK's descriptor and sign-off file, which hold the PDK's answers
 alone (docs/internal/decisions/pdks_and_tools.md, "Estimates").
 
-Each PDK's are in `ledare/pdk/<pdk>_estimates.txtpb`, each compiled to a
-binary of its own, `<pdk>_<name>.binpb`, of which a build step extracts
-the part that programs read, `<pdk>_<name>_read.binpb`, its figure and the
-words that results quote, in a library of its own,
-`//ledare/pdk:<pdk>_<name>`, on which only the programs that read it
-depend, so that an edit of one reruns its readers alone, and an edit of
+Each PDK's are in its estimates file, each compiled to a binary of its own,
+`<pdk>_<name>.binpb`, of which a build step extracts the part that programs
+read, `<pdk>_<name>_read.binpb`, its figure and the words that results
+quote, in a target of its own in the PDK's package,
+on which only the programs that read it depend, so that an edit of one reruns its readers alone, and an edit of
 what they don't read, as its citations, none of them. A program loads
 those that it reads by their names (`load`): each that `ESTIMATES` in
 ledare/listing.bzl gives the PDK must be in its runfiles, and one that
@@ -38,15 +37,11 @@ estimates")."""
 
 from __future__ import annotations
 
-import functools
 from collections.abc import Collection, Mapping, Sequence
-from pathlib import Path
 from typing import NamedTuple, TypeVar
 
 from google.protobuf.message import Message
-from python.runfiles import runfiles
 
-from ledare import runfiles as ledare_runfiles
 from ledare.pdk import _estimates, estimate_part_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.quantity import quantity
@@ -86,12 +81,11 @@ MEASURED_BASES = (
 
 
 class Listed(NamedTuple):
-    """An estimate as `ESTIMATES` gives it: the PDKs that have it, what it
-    fills (`PdkEstimate.fills`), the field of the catalogue (`Signoff`) whose
+    """An estimate as `ESTIMATES` gives it: what it fills
+    (`PdkEstimate.fills`), the field of the catalogue (`Signoff`) whose
     answer it fills, of a check's figures, the names of its figures, where
     it has several, and their unit, "" for a rule's."""
 
-    pdks: tuple[str, ...]
     fills: str
     answers: str
     figures: tuple[str, ...]
@@ -99,33 +93,11 @@ class Listed(NamedTuple):
 
 
 def listed(
-    listing: Mapping[str, tuple[tuple[str, ...], str, str, tuple[str, ...], str]],
+    listing: Mapping[str, tuple[str, str, tuple[str, ...], str]],
 ) -> dict[str, Listed]:
     """A generated listing's `ESTIMATES` (estimates.bzl), by each
     estimate's name."""
     return {name: Listed(*entry) for name, entry in listing.items()}
-
-
-def library(pdk: str, name: str, whole: bool = False) -> str:
-    """The library that carries `pdk`'s estimate `name`: the part that a
-    program reads, or the whole."""
-    return f"//ledare/pdk:{pdk}_{name}" + ("_whole" if whole else "")
-
-
-@functools.cache
-def _file(pdk: str, name: str, whole: bool) -> bytes:
-    files = runfiles.Create()
-    path = ledare_runfiles.own_path(
-        f"ledare/pdk/{pdk}_{name}{'' if whole else '_read'}.binpb"
-    )
-    located = files.Rlocation(path) if files is not None else None
-    if located is None or not Path(located).exists():
-        raise FileNotFoundError(
-            f"{path}, compiled from ledare/pdk/{pdk}_estimates.txtpb, is not "
-            f"in the runfiles; {pdk}'s estimate {name} is "
-            f"{library(pdk, name, whole)}'s"
-        )
-    return Path(located).read_bytes()
 
 
 def load(
@@ -133,30 +105,35 @@ def load(
     names: Sequence[str],
     listing: Mapping[str, Listed],
     message: type[_Estimate],
-    whole: bool = False,
 ) -> list[_Estimate]:
-    """`pdk`'s estimates of `names`, in their order, as `listing` gives
-    them, each a `message`: each that it gives the PDK, from its library,
-    which must be in the runfiles; one that it doesn't give the PDK loads
-    nothing. A name that `listing` doesn't have is an error. Each is the
-    part that a program reads, its figure and the words that results
-    quote, which a build step extracts (`estimate_part`), or with `whole`,
-    for the estimates' test, the whole, with its citations, its derivation,
-    its spread and its pins. A program that loads no sign-off file reads it
-    as an `EstimatePart` (estimate_part.proto), one that does as a
-    `PdkEstimate` (estimates.proto), whose `signoff` is the catalogue's; an
-    estimate with a field that `message` doesn't carry, which it would drop,
-    is an error."""
+    """`pdk`'s estimates of `names`, in their order, resolved from `pdk`'s
+    manifest: each that the manifest carries, read as `message`; one that
+    the PDK doesn't have loads nothing. A name that `listing` doesn't have
+    is an error. Each is the part that a program reads, its figure and the
+    words that results quote, which a build step extracts (`estimate_part`).
+    A program that loads no sign-off file reads it as an `EstimatePart`
+    (estimate_part.proto), one that does as a `PdkEstimate`
+    (estimates.proto), whose `signoff` is the catalogue's; an estimate with
+    a field that `message` doesn't carry, which it would drop, is an
+    error."""
     unknown = [name for name in names if name not in listing]
     if unknown:
         raise ValueError(
             f"no estimate is named {', '.join(unknown)} here: ESTIMATES in "
             "ledare/listing.bzl names each, with what it fills"
         )
+    manifest = pdk_lib.manifest_of(pdk)
     return [
-        parsed(pdk.name, name, _file(pdk.name, name, whole), message)
+        parsed(
+            pdk.name,
+            name,
+            pdk_lib.resolve(
+                pdk, manifest.estimate_read_files[name], f"estimate {name}"
+            ).read_bytes(),
+            message,
+        )
         for name in names
-        if pdk.name in listing[name].pdks
+        if name in manifest.estimate_read_files
     ]
 
 

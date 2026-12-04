@@ -53,6 +53,7 @@ py_binary(
     deps = [
         "//ledare/layout:cells",
         "//ledare/pdk",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/signoff:fixture_files",
         "//ledare/signoff:placed_rows",

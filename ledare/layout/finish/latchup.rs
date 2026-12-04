@@ -281,11 +281,14 @@ fn sorted_names(stated: &[String]) -> Vec<&str> {
 }
 
 /// Why the rows don't surround each `stated` device by a guard ring of
-/// its region's taps, as GF180MCU's IO.1 (a1) and IO.3 (a1) ask of a
+/// its region's taps, as a PDK's latch-up rules ask of a
 /// diffusion that a circuit may forward-bias: a row that holds it, each of
 /// them where its fingers span several, stands in no ring, or no row of
-/// the rows draws it (as latchup.py's `unringed` did).
-pub fn unringed(native: Option<&Native>, stated: &[String]) -> Vec<String> {
+/// the rows draws it (as latchup.py's `unringed` did). `source` names the
+/// PDK's rule source (e.g. `LayoutRules.second_ring.source` or
+/// `LayoutRules.latchup_mark_source`); when empty, a PDK-neutral wording
+/// is used.
+pub fn unringed(native: Option<&Native>, stated: &[String], source: &str) -> Vec<String> {
     let mut problems = Vec::new();
     let ringed: HashSet<&str> = native.map_or(HashSet::new(), |n| {
         n.rings
@@ -303,10 +306,17 @@ pub fn unringed(native: Option<&Native>, stated: &[String]) -> Vec<String> {
         }
         for row in rows {
             if !ringed.contains(row.name.as_str()) {
+                let reason = if source.is_empty() {
+                    "which a forward-biased diffusion needs for latch-up protection".to_owned()
+                } else {
+                    format!(
+                        "which a forward-biased diffusion needs for latch-up protection \
+                         ({source})"
+                    )
+                };
                 problems.push(format!(
                     "{device} is stated forward-biased (ForwardBiased), and its row {} stands in \
-                     no guard ring, which GF180MCU's I/O latch-up rules ask of a forward-biased \
-                     diffusion (IO.1 a1, IO.3 a1): state ring(...) around it",
+                     no guard ring, {reason}: state ring(...) around it",
                     quoted(&row.name)
                 ));
             }

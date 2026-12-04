@@ -31,6 +31,7 @@ from ledare.layout.child_cells import Drawer
 from ledare.layout.drawers.diagram_drawer import DiagramLayout, DrawnLayout
 from ledare.layout.errors import LayoutError
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.signoff.matching import matching_program, matching_report_pb2
 from ledare.tests.chain_fixture import testing
 from ledare.tests.chain_fixture.chain_fixture_pb2 import (
@@ -81,7 +82,7 @@ class GenerateTest(unittest.TestCase):
         of the shared chain, a parent drawn from its stick diagram, its draw
         step's, as its build ran it."""
         for pdk_name in testing.PDKS:
-            pdk = pdk_lib.load(pdk_name)
+            pdk = pdk_testing.load(pdk_name)
             with self.subTest(pdk=pdk_name):
                 built = testing.built("chain", pdk_name)
                 drawing = self._written(
@@ -98,7 +99,7 @@ class GenerateTest(unittest.TestCase):
         reference netlist of the layout drawn in process (`dummies.netlist`),
         byte for byte: of the shared chain, its stages' dummies among it."""
         for pdk_name in testing.PDKS:
-            pdk = pdk_lib.load(pdk_name)
+            pdk = pdk_testing.load(pdk_name)
             with self.subTest(pdk=pdk_name):
                 drawn = testing.draw(pdk)
                 library = drawn.cell.library(pdk.name)
@@ -128,7 +129,12 @@ class GenerateTest(unittest.TestCase):
         }
         unrecognised: list[str] = []
         entries = list(
-            block_golden.entries(testing.stage_layout(), params, unrecognised)
+            block_golden.entries(
+                testing.stage_layout(),
+                params,
+                unrecognised,
+                pdks={pdk: pdk_testing.load(pdk) for pdk in testing.PDKS},
+            )
         )
         self.assertEqual([e.name for e in entries], list(testing.PDKS))
         self.assertEqual([e.drawing for e in entries], read)
@@ -146,7 +152,7 @@ class GenerateTest(unittest.TestCase):
         group."""
         matched = DiagramLayout.of(matched_built.LAYOUT, testing.runfile)
         for pdk_name in testing.PDKS:
-            pdk = pdk_lib.load(pdk_name)
+            pdk = pdk_testing.load(pdk_name)
             with self.subTest(pdk=pdk_name, layout="matched"):
                 p = MATCHED.parameters(pdk_name, DrawnParameters)
                 other = DrawnParameters()
@@ -228,7 +234,7 @@ class GenerateTest(unittest.TestCase):
     def test_cells_read_are_the_cells_drawn(self) -> None:
         """The shared chain's cells that its build wrote, read, are the
         cells that its diagram draws here."""
-        pdk = pdk_lib.load("sky130A")
+        pdk = pdk_testing.load("sky130A")
         read = from_library(_library(testing.built("chain", pdk.name).cells))
         drawn = testing.draw(pdk).cell
         self.assertEqual(read.name, drawn.name)
@@ -241,7 +247,7 @@ class GenerateTest(unittest.TestCase):
         draw step, its stages' cells as their builds wrote them, whose
         diagram, drawn here without them, is refused, naming their modules
         and what to pass."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         library = _library(testing.built("chain", pdk.name).cells)
         for child in ("stage", "stage_x2"):
             given = _library(testing.built(child, pdk.name).cells)

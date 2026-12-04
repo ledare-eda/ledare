@@ -6,7 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:defs.bzl", "py_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//blocks:pdks.bzl", "PDKS")
+load("//blocks:pdks.bzl", "PDKS", "PDK_RUNFILES_MANIFESTS")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_variant", "ledare_verification")
@@ -35,9 +35,10 @@ py_test(
         ":strongarm_description",
         ":strongarm_py_pb2",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
         "//ledare/signoff/symmetry:symmetry_program",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
     ],
 )
 
@@ -219,8 +220,7 @@ parallel_py_test(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:sky130A",
+        "//ledare/pdk:testing",
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/schematic:parts",
@@ -233,6 +233,8 @@ parallel_py_test(
         "//ledare/spec/measurements/library:comparator_cycles_py_pb2",
         "//ledare/spec/measurements/library:regeneration_offset_library",
         "//ledare/spec/measurements/library:regeneration_offset_py_pb2",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "//pdks/sky130A:sky130A_library",
         "//third_party/python:sharded_unittest",
     ],
 )
@@ -254,14 +256,15 @@ py_test(
         ":strongarm",
         ":strongarm_description",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:sky130A",
+        "//ledare/pdk:testing",
         "//ledare/quantity",
         "//ledare/spec",
         "//ledare/spec:data_run",
         "//ledare/spec:data_spec",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements/framework:compile_rust_library",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "//pdks/sky130A:sky130A_library",
     ],
 )
 
@@ -315,8 +318,17 @@ py_binary(
     name = "strongarm_characterize",
     testonly = True,
     srcs = ["characterize.py"],
-    args = ["--spec=$(rlocationpath :strongarm_verification_data_spec)"],
-    data = [":strongarm_verification_data_spec"],
+    args = ["--spec=$(rlocationpath :strongarm_verification_data_spec)"] + [
+        "--pdk-manifest=%s=$(rlocationpath %s)" % (
+            pdk,
+            PDK_RUNFILES_MANIFESTS[pdk],
+        )
+        for pdk in sorted(_PARAMETERS_FILES)
+    ],
+    data = [":strongarm_verification_data_spec"] + [
+        PDK_RUNFILES_MANIFESTS[pdk]
+        for pdk in sorted(_PARAMETERS_FILES)
+    ],
     main = "characterize.py",
     python_version = PYTHON_VERSION,
     deps = [
@@ -333,8 +345,6 @@ py_binary(
         "//ledare/layout:names",
         "//ledare/layout:parasitics",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:sky130A",
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/spec:conditions",
@@ -343,7 +353,10 @@ py_binary(
         "//ledare/spec:data_spec_py_pb2",
         "//ledare/spec/dut:block",
         "//ledare/sweep:sweep_py_pb2",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "//pdks/sky130A:sky130A_library",
         "//third_party/python:protobuf",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -379,10 +392,11 @@ py_test(
         "//ledare/layout:extracted",
         "//ledare/layout:parasitics",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/signoff:reports_py_pb2",
         "//ledare/sweep:sweep_py_pb2",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
@@ -493,8 +507,9 @@ py_test(
         "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
         "@rules_python//python/runfiles",
     ],
 )
@@ -539,8 +554,8 @@ py_test(
         "//ledare:runfiles",
         "//ledare/layout:extracted",
         "//ledare/pdk",
-        "//ledare/pdk:sky130A",
         "//ledare/pdk:stress_estimates",
+        "//ledare/pdk:testing",
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/signoff/lvs:lvs_report_py_pb2",
@@ -552,6 +567,7 @@ py_test(
         "//ledare/spec/measurements:roles_py_pb2",
         "//ledare/spec/measurements/library:comparator_cycles_library",
         "//ledare/spec/measurements/library:comparator_cycles_py_pb2",
+        "//pdks/sky130A:sky130A_library",
         "//third_party/python:sharded_unittest",
         "@rules_python//python/runfiles",
     ],

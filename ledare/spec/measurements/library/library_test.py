@@ -55,6 +55,7 @@ from google.protobuf.message import Message
 
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.runfiles import own_path
 from ledare.schematic import parts
@@ -120,7 +121,7 @@ from ledare.spec.measurements.protocol import (
 )
 from ledare.spec.measurements.roles_pb2 import Net, Probe, Source
 
-_PDK = pdk_lib.load("gf180mcuD")
+_PDK = pdk_testing.load("gf180mcuD")
 
 _GM = 1e-3
 _R = 1e6
@@ -370,7 +371,9 @@ def _simulated(
             for id in instances
         ],
     )
-    planned = compile_responses(compile_inputs, run(path, plan_requests)).responses
+    planned = compile_responses(
+        compile_inputs, run(path, plan_requests), pdk=_PDK
+    ).responses
     results = {
         response.id: [
             _decoded(simulation, fixture) for simulation in response.planned.simulations

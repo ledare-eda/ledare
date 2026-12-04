@@ -40,7 +40,7 @@ from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, from_library
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 
 STRONGARM = block_lib.load("//blocks/strongarm:strongarm")
 strongarm = STRONGARM.generator
@@ -76,7 +76,7 @@ class StrongArmLayoutTest(unittest.TestCase):
     def test_draws_the_pins_where_stated_and_the_rails_to_the_edges(self) -> None:
         for pdk_name in STRONGARM.processes:
             p = STRONGARM.parameters(pdk_name, StrongArmParameters)
-            edges = strongarm(p, pdks.load(pdk_name)).edges
+            edges = strongarm(p, pdk_testing.load(pdk_name)).edges
             for variant in _VARIANTS:
                 with self.subTest(pdk=pdk_name, variant=variant):
                     cell = _cell(pdk_name, variant)
@@ -146,7 +146,7 @@ class StrongArmLayoutTest(unittest.TestCase):
         p.CopyFrom(STRONGARM.parameters("sky130A", StrongArmParameters))
         setattr(p, "output_crossing", 7)
         with self.assertRaises(diagram.DiagramError) as raised:
-            _Files.layout.draw(p, pdks.load("sky130A"))
+            _Files.layout.draw(p, pdk_testing.load("sky130A"))
         self.assertEqual(raised.exception.stage, "declarations")
         self.assertRegex(
             str(raised.exception),

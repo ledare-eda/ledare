@@ -99,8 +99,8 @@ from ledare.pdk import (
     signoff_pb2,
     voltages_estimates_listing,
 )
-from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.runfiles import own_path
 from ledare.signoff import (
@@ -169,8 +169,20 @@ def attributed(drc: reports_pb2.DrcReport, files: Path) -> list[tuple[str, str, 
     given.write_bytes(drc.SerializeToString())
     outputs = directory / "outputs"
     outputs.mkdir()
+    manifest_arg = (
+        f"--pdk-manifest={pdk_testing.manifest_path(drc.pdk)}"
+        if drc.pdk
+        else "--pdk-manifest="
+    )
     status, printed = processes.run(
-        processes.ANSWERS, ["drc", f"--report={given}", f"--files={files}"], outputs
+        processes.ANSWERS,
+        [
+            "drc",
+            f"--report={given}",
+            manifest_arg,
+            f"--files={files}",
+        ],
+        outputs,
     )
     _, _, failing = printed.partition("\nThe DRC check fails:\n")
     problems = [line.removeprefix("  ") for line in failing.splitlines()]
@@ -657,7 +669,7 @@ class ConformanceTest(unittest.TestCase):
     """The fixtures on the PDK."""
 
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load(PDK)
+        self.pdk = pdk_testing.load(PDK)
         # The catalogue as the checks' programs read it: with what the PDK
         # leaves out of their figures filled from Ledare's estimates.
         estimated = check_estimates.load(
@@ -761,7 +773,7 @@ class ConformanceTest(unittest.TestCase):
         read the catalogue: gf180mcuD's answers the hazard by LU.9 and LU.10,
         and sky130A's, which answers it unchecked (SkyWater's latch-up rules
         being under NDA), is filled from Ledare's estimate of the same two,
-        `estimated_well_bias` (ledare/pdk/sky130A_estimates.txtpb). Only a
+        `estimated_well_bias` (the PDK's estimates file). Only a
         catalogue left unchecked with no estimate, which this test doesn't
         read, would find none and list the hazard unchecked."""
         signoff = self._report("well_bias")

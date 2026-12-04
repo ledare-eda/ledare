@@ -130,8 +130,8 @@ py_test(
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:errors",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
         "//third_party/python:protobuf",
     ],
 )
@@ -353,9 +353,10 @@ py_library(
             "//ledare/layout/routing/lowering",
             "//ledare/layout/routing/lowering:lowering_py_pb2",
             "//ledare/pdk",
-            "//ledare/pdk:gf180mcuD_descriptor",
-            "//ledare/pdk:sky130A_descriptor",
+            "//ledare/pdk:testing",
             "//ledare/schematic",
+            "//pdks/gf180mcuD:gf180mcuD_descriptor",
+            "//pdks/sky130A:sky130A_descriptor",
         ],
     )
     for name in [
@@ -424,10 +425,10 @@ py_test(
     srcs = ["renaming_test.py"],
     data = [
         "//ledare/layout/routing/lowering/program:lower",
-        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
     ],
     env = {
-        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "GF180MCUD": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
     },
     python_version = PYTHON_VERSION,
     deps = [

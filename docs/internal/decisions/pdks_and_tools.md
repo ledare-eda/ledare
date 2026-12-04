@@ -53,6 +53,26 @@ the deck fails); the rule's 1.06 µm written as a larger `space_nm` (it would
 hold other nets' metal further from the drawn plate than the deck asks, and
 still not from a leg).
 
+**Seam-spacing extras, MIM bottom-plate forbidden cuts and latch-up rule
+citations live in the PDK descriptor, never in production Rust tables or
+diagnostic strings (proposals/pdk_packages.md, step 1 part 4).** Beyond
+`LayoutRules.rules`, layer and cut figures, a PDK states cross-seam spacing
+rules in `LayoutRules.seam_spaces` (with optional `when` marker layers and rule
+citations, read by `ledare/layout/rows/seams.rs`), cuts refused on metal merged
+with a MIM capacitor's bottom plate in `CapacitorLayout.forbidden_bottom_cuts`
+(read by `ledare/layout/rows/instances.rs`), and the rule citation for marking
+and stating forward-biased junctions in `LayoutRules.latchup_mark_source`
+(required whenever `latchup_mark` is set, checked by `pdk_files_test.py`).
+`latchup::unringed` cites `second_ring.source` (falling back to
+`latchup_mark_source`, or neutral wording where the PDK gives neither), and the
+voltage check copies `latchup_mark_source` onto `VoltagesReport` so
+`voltages_reading.rs` and `voltages_words.rs` quote the PDK's own source without
+loading the descriptor or naming a PDK. *Rejected:* folding `seam_spaces` into
+`LayoutRules.rules` (`LayoutRules.rules` governs intra-cell drawing and lowering
+and has no `when` marker scope, so merging them would alter layouts); keying
+tables on `pdk.name` in Rust (silently drops rules for any renamed or new PDK
+and violates the rule that non-test `ledare/` code names no PDK).
+
 **Devices by role.** Blocks ask the PDK for a device class (`core`,
 `thick_oxide`, ...; `pdk.device_class`) instead of naming its cells, so that one
 generator serves every PDK. Escape hatch: a block may use a PDK-specific cell by
@@ -101,40 +121,141 @@ analysis. *Rejected:* keying dicts by Bazel labels (breaks target naming and
 `ledare_values` keys); passing a Starlark struct dict to `ledare_block`
 (impossible on symbolic macros, whose attributes are typed).
 
-**Ledare's Python names no PDK: what differs between PDKs is in their files, so
-that a new PDK is added by data alone, and the build fails on a PDK's name, or
-its family's, in a string of a Python file of Ledare's but its tests' (approved
-by the user, 2026-11-05).** A PDK's facts are in its descriptor, sign-off file,
-estimates and rules index. The index's file names the section of pdk_rules.md's
-inventory that lists its guidance, the inventory's cells that name several rows,
-each flagged ledger entry that a guidance row of another ID answers, and its
-device library's prefix (`inventory`, `groups`, `flagged_rows`,
-`library_prefix`); the sign-off file, the DRC package's guideline IDs that
-Ledare's checks judge in its deck's place, and the two whose findings G13's
-statements and records explain, its relaxed widths' and its end pads'
-(`package_guidelines`). The DRC action, which loads no sign-off file, records
-the provenance of every landing output, a cut's on a conductor, whatever its ID,
-and the readers judge by it the end pads' guideline. The package's own readings,
-a guideline output's title and published ID, are in its ledger, which its report
-carries (signoff.md, "The sign-off table names guideline checks in words in
-Check ..."). The `pdk_names` aspect (ledare/lint/pdk_names.bzl) holds it,
-applied to every build in this repository's `.bazelrc` with its output group, as
-ty's aspect is, so that `bazel test //...` fails on a name, and following
-`deps`, so that building a binary checks its libraries. The aspect reads its
-descriptors from the label flag `//ledare/lint:pdk_descriptors`, which defaults
-to the empty `//ledare/lint:no_pdk_descriptors` (so downstream modules emit no
-actions and incur no PDK dependency without setting anything in their
+**Programs receive a PDK's files through a compiled `ledare.PdkManifest`
+(`ledare/pdk/manifest.proto`) written from `PdkInfo`, never by looking up a PDK
+by name in runfiles; standalone programs are bound to a PDK in its package, and
+tests load real PDKs through the `testonly` helper `//ledare/pdk:testing`
+(proposals/pdk_packages.md, step 1 part 2).** `ledare_pdk` compiles two binary
+manifests from `PdkInfo`: `PdkInfo.manifest` (`EXEC_PATH`, holding Bazel exec
+paths) for build actions (`LedareBlockUnderTest`, `LedareMatchingOrigins`,
+`LedareLayoutRender`, `LedareFill`, `LedareFillMirrored`, `LedareSignoff`,
+`LedareCircuitSignoff`, `LedareLvs`, `LedareExtract`), and
+`PdkInfo.runfiles_manifest` (`RLOCATION_PATH`, holding Bazel rlocation paths)
+for tests and runnable programs (`children_test`, `layout_golden_test`,
+`answers_reading`, block characterization/inspection tools, and PDK-bound
+standalone renderers). Both the Python (`ledare/pdk/pdk.py`) and Rust
+(`ledare/pdk/manifest.rs`) readers resolve `EXEC_PATH` manifests strictly
+relative to the current working directory (the build action's execution root or
+sandbox) with no canonicalization, no execution-root search, and no fallback; an
+`EXEC_PATH` manifest is for the build action that declared its inputs and
+nothing else. Standalone rendering gets its PDK from runfiles through
+`ledare_pdk_render` (`ledare/pdk.bzl`), declared in each PDK's package (such as
+`//pdks/sky130A:render` and `//pdks/gf180mcuD:render`, or
+`@ledare//pdks/<pdk>:render` from a downstream module): its wrapper, a short
+POSIX shell program of Ledare's own that tries `$RUNFILES_DIR` first and falls
+back to `$0.runfiles` when `$RUNFILES_DIR` is unset or stale, failing only when
+neither holds both the renderer and the manifest, invokes
+`//ledare/view/layout:render` with `--pdk-manifest` bound to the PDK's
+`RLOCATION_PATH` manifest (which `render.py` refuses to accept more than once,
+so callers cannot override the bound PDK, while keeping `--layer-properties` for
+per-invocation `.lyp` overrides), and carries only the renderer's own runfiles,
+the PDK's runfiles manifest, its descriptor, and its KLayout `.lyp` file—never
+simulator models, model bins, sign-off catalogues, or estimates. Because
+`rules_python`'s launcher requires a runfiles directory for all of Ledare's
+Python programs, manifest-only launches (such as `--enable_runfiles=no`) are
+unsupported and the wrapper fails with a clear error if no runfiles directory is
+found. `PdkManifest` records the PDK's `layer_properties` (`.lyp`) path from
+`ledare_pdk`'s `layer_properties` in both `EXEC_PATH` and `RLOCATION_PATH`
+forms, and `render.py` resolves it through the manifest
+(`pdk.layer_properties_path`) rather than beside `PDK_ROOT`, so the PNG
+renderer, the block's `_render` and the bound one, finds no `.lyp` file relative
+to the root marker. The GDS view (`_layout_view_impl` in
+`ledare/layout/layout.bzl`) still takes the marker with the layer properties
+until it reads the manifest too. `ledare_pdk`'s `DefaultInfo` carries only the
+compiled descriptor in its `files` and `default_runfiles` (keeping installed
+trees and models out of default runfiles), while `OutputGroupInfo` exposes
+`descriptor`, `manifest`, and `runfiles_manifest` (`//pdks/<pdk>:descriptor`,
+`:manifest`, `:runfiles_manifest`). Each manifest records file paths alone—never
+file contents—so editing one PDK file neither rewrites the manifest nor
+invalidates actions that do not declare that file as an input; every rule
+declares only the `PdkInfo` files its action reads. As a step-1 departure from
+the proposal's per-block-and-PDK manifest, `ledare_pdk` writes one manifest per
+PDK because the check list, check configurations and tools do not move onto
+`PdkInfo` until steps 2 to 4; block-specific files (such as answers compiled for
+a variant's chosen estimates) stay separate explicit arguments rather than
+fields on `PdkManifest` (so `PdkManifest` intentionally has no `answers` map
+that could mislead a reader about variant-specific estimates), and a
+per-block-and-PDK manifest arrives in step 2. `pdk.load(name)` and by-name path
+construction are removed from production Python and Rust (`pdk.py`,
+`signoff.py`, `estimates.py`, `stress_estimates.py`, `model_bins.py`,
+`compile_rust.py`, `answers_reading`, `fill_program`, `fill_mirrored_program`,
+`extract_program`, `lvs_program`, `signoff`), Python CLI parsers moved to
+`--pdk-manifest` set `allow_abbrev=False` so a stale `--pdk=<name>` fails as
+unrecognized, and `_spec_check_report`'s `block_under_test` no longer calls
+`estimates_of` at loading time—it reads mismatch and stress estimates from
+`PdkInfo` at analysis. Tests that exercise real PDKs call
+`ledare.pdk.testing.load(name)` (`//ledare/pdk:testing`, `testonly = True`),
+which resolves the PDK's `runfiles_manifest` through a generated `PdkCatalog`
+built from `PdkInfo`; each `pdks/<pdk>:test_library` stays minimal
+(`:descriptor` and `:runfiles_manifest` only) so lightweight tests do not pull
+in models or installed trees. *Rejected:* using `EXEC_PATH` manifests under
+`bazel run` or finding the execution root from the manifest's canonicalized
+location (via a `manifest_exec_path` field, a `"bazel-out"` search, or
+`BUILD_WORKING_DIRECTORY`): inside a sandbox, canonicalizing the manifest
+follows its input link out to the real execution root and reads undeclared
+inputs (failing remotely or leaving cached outputs stale), and outside a build
+action the execution root's symlinks to external repositories do not survive
+subsequent `bazel run` builds that do not depend on them; embedding file
+contents in the manifest (would invalidate unrelated actions on any PDK edit);
+keeping `pdk.load(name)` in production code (couples `ledare/` to
+`ledare/pdk/<name>.*` paths); carrying PDK-level `answers` in `PdkManifest`
+(variants can decline or override estimates differently, so answers are
+block-specific and passed directly); bundling every PDK file into `test_library`
+(bloats lightweight unit tests and breaks minimal-sandbox tests like
+`compile_extension_no_cell_devices_test`); carrying every file named by
+`PdkManifest` in `ledare_pdk_render`'s runfiles (copies simulator model trees
+and runs model-bin extraction for a layout-only command); resolving `.lyp`
+relative to `PDK_ROOT` in `render.py` (fails under `RUNFILES_MANIFEST_FILE` when
+a PDK's `PDK_ROOT` marker is generated under `bazel-out` while its `.lyp` is a
+checked-in source file in another directory).
+
+**Ledare's non-test code names no PDK or PDK package, and only `testonly`
+targets of `ledare` may depend on a PDK package (approved by the user,
+2026-11-05; extended in proposals/pdk_packages.md, step 1 part 3).** Each PDK is
+a package of its own under `pdks/<pdk>/` (Apache-2.0) holding its descriptor,
+sign-off catalogue, cell devices, estimates, model copies, model bins, answers,
+rules index, and `ledare_pdk` target; `ledare/pdk/` holds only shared protos,
+readers, and rules, and `ledare/pdk/pdks.bzl` is removed. Neither
+`ledare/listing.bzl`'s `ESTIMATES` nor `ledare/pdk/answers.bzl` lists PDK names
+or builds labels from a PDK's name (`pdk_answers` takes explicit targets). A
+PDK's facts are in its descriptor, sign-off file, estimates and rules index. The
+index's file names the section of pdk_rules.md's inventory that lists its
+guidance, the inventory's cells that name several rows, each flagged ledger
+entry that a guidance row of another ID answers, and its device library's prefix
+(`inventory`, `groups`, `flagged_rows`, `library_prefix`); the sign-off file,
+the DRC package's guideline IDs that Ledare's checks judge in its deck's place,
+and the two whose findings G13's statements and records explain, its relaxed
+widths' and its end pads' (`package_guidelines`). The DRC action, which loads no
+sign-off file, records the provenance of every landing output, a cut's on a
+conductor, whatever its ID, and the readers judge by it the end pads' guideline.
+The package's own readings, a guideline output's title and published ID, are in
+its ledger, which its report carries (signoff.md, "The sign-off table names
+guideline checks in words in Check ..."). The `pdk_names` aspect
+(ledare/lint/pdk_names.bzl) holds both the naming and dependency rules, applied
+to every build in this repository's `.bazelrc` with its output group, as ty's
+aspect is, so that `bazel test //...` fails on a name or forbidden dependency,
+and following `deps`, so that building a binary checks its libraries. The aspect
+reads its descriptors from the label flag `//ledare/lint:pdk_descriptors`, which
+defaults to the empty `//ledare/lint:no_pdk_descriptors` (so downstream modules
+emit no actions and incur no PDK dependency without setting anything in their
 `.bazelrc`); this repository's `.bazelrc` sets it to `//pdks:descriptors`. Of a
 target in an ledare package of the main repository, but one that is `testonly`
-or a test or that `ledare_block` tags as a block's code (`block-code`), it reads
-a `py_library`'s or `py_binary`'s own source files in one action, pdk_names.py,
-against the PDKs' names and families from the flag's compiled descriptors, and
-fails a rule of another kind with Python sources at analysis, as they would go
-unread. A docstring, another string that stands alone as a statement, or a
-comment may name a PDK, as pdk.py's example does; so may a test, a `testonly`
-fixture, a block, whose layout may differ on one PDK, and a file that the build
-writes from data, as the estimates' listings from listing.bzl's `ESTIMATES`. Its
-one trade-off: a `manual` target, which `//...` leaves out, is read only when
+or a test or that `ledare_block` tags as a block's code (`block-code`): it fails
+analysis if any rule attribute depends on a target returning `PdkInfo` or in the
+PDK packages given by `//ledare/lint:pdk_descriptors`; and when descriptors are
+set, it reads a `py_library`'s or `py_binary`'s own source files in one action,
+pdk_names.py, against the PDKs' names, families, and package prefixes derived
+from the flag's descriptors, failing a rule of another kind with Python sources
+at analysis, as they would go unread. `//ledare/lint:pdk_bzl_names_test`
+enforces the same naming rule across every non-test `.bzl` file in `ledare/`
+(allowing `ledare/internal.bzl` alone to grant `//pdks/...` visibility while
+still forbidding it from naming any PDK or specific PDK package) and asserts
+that `ledare/pdk/pdks.bzl` does not exist. A docstring, a Starlark `doc = ...`
+keyword argument, another string that stands alone as a statement, or a comment
+may name a PDK, as pdk.py's example does; so may a test, a `testonly` fixture, a
+block, whose layout may differ on one PDK, and a file that the build writes from
+data, as the estimates' listings from listing.bzl's `ESTIMATES`. Its one
+trade-off: a `manual` target, which `//...` leaves out, is read only when
 something builds it. Guideline check and matching-rule sets live on each PDK's
 `ledare_pdk` target (`PdkInfo.guideline_checks` and
 `PdkInfo.guideline_matching_rules`, checked against the PDKs' files by
@@ -145,9 +266,9 @@ every BUILD file is brittle, and its name unclear); a list of the files, or of
 the fixtures, by hand (each new one needs an entry, and a stale one passes
 unseen); the files that the programs reach from a few roots (rules_index.py,
 which only a test loads, is out of their reach); a check of the names in code
-against pdks.bzl's (a new PDK would still edit code for its data); the DRC
-action given the PDK's end pads' guideline (every DRC would rerun on an edit of
-the sign-off file, which only its readers load).
+against a central `pdks.bzl` list (a new PDK would still edit code for its
+data); the DRC action given the PDK's end pads' guideline (every DRC would rerun
+on an edit of the sign-off file, which only its readers load).
 
 **SKY130 and GF180MCU from the start.** Two PDKs keep the framework honest.
 GF180MCU uses the same tools but differs in voltages, metal stacks and model
@@ -297,7 +418,7 @@ on the PDK's whole tree, nor on Ledare's copies of its models.** DRC reads the
 package's deck configuration and, of the PDK's files, KLayout's decks and
 Magic's setup, which the DRC package names (`//third_party/drc:resources`),
 while extraction and LVS read Ledare's descriptor and Magic's and netgen's
-setup, which `//ledare/pdk:<pdk>_physical_verification` holds (`<variant>_magic`
+setup, which `//pdks/<pdk>:<pdk>_physical_verification` holds (`<variant>_magic`
 and `<variant>_netgen` in third_party/pdk/ciel.bzl), with the parasitic
 extraction's patched copy of the tech file (`<variant>_magic_extraction`;
 signoff.md, "The parasitic extraction reads a copy of a PDK's Magic tech file,
@@ -322,7 +443,7 @@ signoff.md, "The devices that Ledare draws ...").
 and the extraction's programs carry nothing else of a PDK's tree, nor a copy of
 the models, and each block's `name_check_imports_test` that the programs of its
 checks carry no PDK file at all, both judged at analysis. The DRC tests read the
-PDK's answers from `//ledare/pdk:<pdk>_signoff` ("A sign-off answer is in a file
+PDK's answers from `//pdks/<pdk>:<pdk>_signoff` ("A sign-off answer is in a file
 that only its readers load, ..."), and `:<pdk>` adds the copies for what
 simulates, so that a change to the copies reruns no block's DRC, LVS or
 extraction, as it reran every one on both PDKs while `:<pdk>` held them (commit
@@ -385,26 +506,27 @@ descriptor hazard misplaced in `<pdk>_signoff.txtpb` — live in
 error that names a PDK's file names its textproto, which a human edits. Each
 `binary_proto` action passes only its own `proto_library`'s transitive
 descriptor sets (`pdk_proto` alone for descriptors), so that an edit of
-signoff.proto reruns no descriptor's compile. The textprotos are private to
-ledare/pdk (`exports_files(..., visibility = ["//visibility:private"])`), as
-Bazel 9 exports to every package a source file that a rule names, so that a
-target elsewhere that names one fails with a visibility error, and in the
-package only the compiles read them: an aquery finds no other action with one
-among its inputs or runfiles (commit 333a32fbf). A block's parameters and
-requirements reach its programs written again by an action, its parameters also
-where the block merges no values (blocks.md, "`ledare_block` states a block's
-loading-time facts, ..."), as textprotos, the format of every block's built
-parameters; the other textprotos are goldens, qualification tables and fixtures,
-each read by a few tests, and sweeps' inputs, which `bazel run` reads.
-*Rejected:* the textprotos in the runfiles, as they were (an edit of a comment
-reran every program that loads them); protoc's `--encode` (its errors name the
-file as `input`, `input:3:9`); a Python compiler per message (Python on the
-build path, and duplicated textproto compilation beside
-`//tools/proto:binary_proto`); the textprotos visible, as Bazel exports them by
-default (a target elsewhere could read one again, and rerun on every comment,
-without a word); a block's built parameters compiled too (every reader of a
-block's parameters, the merge, the sweeps and the tools that print them, reads
-them as text, and writing a block's file again spares as much).
+signoff.proto reruns no descriptor's compile. The descriptor and sign-off
+textprotos are private to their PDK's package, `pdks/<pdk>`
+(`exports_files(..., visibility = ["//visibility:private"])`), as Bazel 9
+exports to every package a source file that a rule names, so that a target
+elsewhere that names one fails with a visibility error, and in the package only
+the compiles read them: an aquery finds no other action with one among its
+inputs or runfiles (commit 333a32fbf). A block's parameters and requirements
+reach its programs written again by an action, its parameters also where the
+block merges no values (blocks.md, "`ledare_block` states a block's loading-time
+facts, ..."), as textprotos, the format of every block's built parameters; the
+other textprotos are goldens, qualification tables and fixtures, each read by a
+few tests, and sweeps' inputs, which `bazel run` reads. *Rejected:* the
+textprotos in the runfiles, as they were (an edit of a comment reran every
+program that loads them); protoc's `--encode` (its errors name the file as
+`input`, `input:3:9`); a Python compiler per message (Python on the build path,
+and duplicated textproto compilation beside `//tools/proto:binary_proto`); the
+textprotos visible, as Bazel exports them by default (a target elsewhere could
+read one again, and rerun on every comment, without a word); a block's built
+parameters compiled too (every reader of a block's parameters, the merge, the
+sweeps and the tools that print them, reads them as text, and writing a block's
+file again spares as much).
 
 **The devices that ngspice builds of each subcircuit cell are a file of their
 own per PDK, `<pdk>_cell_devices.txtpb`, of a message of their own
@@ -631,7 +753,7 @@ plans nothing for a use whose temperature they don't cover), and so every check
 of the pool. The sign-off file is a `Signoff`, the catalogue (signoff.proto),
 each of whose fields that `DescriptorSignoff` has too is the same, by name,
 number and message (pdk_test.py), in a library of its own,
-`//ledare/pdk:<pdk>_signoff`, on which only the programs of the checks that read
+`//pdks/<pdk>:<pdk>_signoff`, on which only the programs of the checks that read
 it depend (the sign-off checks' of the cell and the circuit,
 `//ledare/signoff:report`, which reads the well bias and lists the unchecked
 hazards, on both PDKs' files, the resistor currents', the high-voltage wells'
@@ -1398,7 +1520,7 @@ needs).
 ## Estimates
 
 **What a PDK doesn't publish, Ledare estimates in a file of its own per PDK,
-`ledare/pdk/<pdk>_estimates.txtpb`, apart from the PDK's descriptor and sign-off
+`pdks/<pdk>/<pdk>_estimates.txtpb`, apart from the PDK's descriptor and sign-off
 file, which hold the PDK's answers alone; every gap with any basis gets an
 estimate, on by default, and the PDK's own figure always wins (decided by the
 user, 2026-10-31: proposals/done/estimates.md).** The user: "Ledare shouldn't
@@ -1502,7 +1624,7 @@ naming the file and `ESTIMATES`, where the file's names aren't those, each once,
 a file of none too (via `<name>.checked` in `_validation`). `estimate_part`
 (estimates.bzl, estimate_part.py) extracts of each the part that programs read,
 `<pdk>_<name>_read.binpb`, its figure and the words that results quote, the
-library `//ledare/pdk:<pdk>_<name>`, on which a program that reads it depends,
+library `//pdks/<pdk>:<pdk>_<name>`, on which a program that reads it depends,
 and of a mismatch's its form alone, without its coefficient,
 `<pdk>_<name>_form.binpb`, which the copy of the models reads; the whole, with
 its citations, derivation, spread and pins, is `<pdk>_<name>_whole`'s, the

@@ -343,8 +343,9 @@ py_test(
         "//ledare/layout:cells",
         "//ledare/layout:gds",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_physical_verification",
+        "//ledare/pdk:testing",
         "//ledare/signoff/drc:drc_check",
+        "//pdks/gf180mcuD:gf180mcuD_physical_verification",
     ],
 )
 
@@ -703,11 +704,11 @@ rust_test(
     data = [
         ":lower_proxy",
         "//ledare/layout/routing/lowering/program:lower",
-        "//ledare/pdk:gf180mcuD_descriptor_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
     ],
     edition = RUST_EDITION,
     env = {
-        "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+        "GF180MCUD": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
         "LOWER": "$(rlocationpath //ledare/layout/routing/lowering/program:lower)",
         "LOWER_PROXY": "$(rlocationpath :lower_proxy)",
     },

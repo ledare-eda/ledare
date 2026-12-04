@@ -65,6 +65,7 @@ from ledare.layout.geometry import Rect
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2, signoff_pb2
 from ledare.pdk import signoff as signoff_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.signoff import fixture_files, hazard_fixtures, pool_readings, recordings
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.inverters import (
@@ -105,7 +106,7 @@ def _sky130_spec(
 ) -> Spec[Any, Any]:
     """The inverter's spec of `cls` on sky130A at 90 C, its supply at
     `scales` of its nominal."""
-    sky130 = pdk_lib.load("sky130A")
+    sky130 = pdk_testing.load("sky130A")
     return inverter_spec(cls=cls, celsius=90, pdk=sky130, scales=scales)
 
 
@@ -177,13 +178,13 @@ def _answered(
 
 
 def _inverter(name: str) -> Fixture:
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     library, package = _drawn(pdk)
     return Fixture(library, package, pdk)
 
 
 def _fixture_well(name: str) -> Fixture:
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     rule = signoff_lib.load(pdk).high_voltage_wells.limits
     fixture = hazard_fixtures.high_voltage_well(pdk, rule)
     return Fixture(fixture.cell.library(pdk.name), fixture.package, pdk)
@@ -193,7 +194,7 @@ def _finished_untied(name: str) -> Fixture:
     """The fixture's layout, a well of w's net, a net that a tap of the cell
     ties another well to, written into its cell before it is finished:
     `finish` gives it none, so that no net stands in for its missing tap."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     drawing = hazard_fixtures.high_voltage_well_layout(pdk)
     drawing.add("nwell", Rect(50_000, 0, 52_000, 2_000), "w", cell_pb2.Shape.BLOCK)
     cell = drawing.finish()
@@ -205,7 +206,7 @@ def _empty(with_spec: bool) -> fixture_files.Case:
     state, or without one, its readings without their pool's part."""
 
     def case(name: str) -> PoolFixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         spec = _sky130_spec() if with_spec else None
         readings = pool_readings.base(
             spec, _TARGET, pdk.name if with_spec else "", _CHECK
@@ -222,7 +223,7 @@ def _empty(with_spec: bool) -> fixture_files.Case:
 
 
 def _untied(name: str) -> PoolFixture:
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     cell = Cell("t")
     cell.add("nwell", Rect(0, 0, 1000, 1000))
     readings = _readings(_sky130_spec(), _made_up(1.8))
@@ -232,7 +233,7 @@ def _untied(name: str) -> PoolFixture:
 
 
 def _unanswered(name: str) -> PoolFixture:
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     library, package = _drawn(pdk)
     readings = _readings(inverter_spec(pdk=pdk), _made_up(1.8))
     return PoolFixture(package, pdk, readings, library=library)
@@ -250,7 +251,7 @@ def _drawn_inverter(
     `answer`'s where given."""
 
     def case(name: str) -> PoolFixture:
-        pdk = pdk_lib.load(name)
+        pdk = pdk_testing.load(name)
         library, package = _drawn(pdk)
         signoff = None if answer is None else _answered(pdk, answer(pdk))
         if read is None:
@@ -285,7 +286,7 @@ def _simulated_spec(pdk: pdk_lib.Pdk) -> Spec[Any, Any]:
 def _simulated(name: str) -> PoolFixture:
     """The inverter at its nominal supply, its readings simulated by its
     pools, recorded."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     library, _ = _drawn(pdk)
     readings = recordings.read(PACKAGE, "simulated", name, PoolReadings)
     return PoolFixture(_simulated_spec(pdk).dut.package, pdk, readings, library=library)

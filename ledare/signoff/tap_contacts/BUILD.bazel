@@ -62,6 +62,7 @@ py_binary(
         "//ledare/pdk",
         "//ledare/pdk:signoff",
         "//ledare/pdk:signoff_py_pb2",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/signoff:fixture_files",
         "//ledare/signoff:placed_rows",
@@ -141,9 +142,10 @@ py_test(
     deps = [
         "//ledare:exceptions_py_pb2",
         "//ledare:runfiles",
-        "//ledare/pdk:gf180mcuD_signoff",
+        "//ledare/pdk:testing",
         "//ledare/signoff:report_py_pb2",
         "//ledare/signoff/reading_tests:processes",
+        "//pdks/gf180mcuD:gf180mcuD_signoff",
         "@rules_python//python/runfiles",
     ],
 )

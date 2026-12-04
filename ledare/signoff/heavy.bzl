@@ -22,14 +22,8 @@ MEASURING = [
 
 HEAVY = [
     "//ledare/layout/routing/lowering/program:lower",
-    "//ledare/pdk:gf180mcuD_mismatch_models",
-    "//ledare/pdk:gf180mcuD_models",
-    "//ledare/pdk:sky130A_mismatch_models",
-    "//ledare/pdk:sky130A_models",
     "//third_party/ngspice",
-    "@gf180mcu//:gf180mcuD",
     "@pypi//gdstk",
     "@pypi//numpy",
     "@pypi//scipy",
-    "@sky130//:sky130A",
 ]

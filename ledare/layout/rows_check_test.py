@@ -43,6 +43,7 @@ from ledare.layout.errors import LayoutError
 from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic import parts
 from ledare.schematic.intents import Mirrored, ParasiticSymmetry, Symmetric
@@ -1059,12 +1060,12 @@ AT_15_UM = frozenset({"cascode", "strongarm"})
 
 def case_pdk(name: str, case: str) -> pdk_lib.Pdk:
     """PDK `name` as case `case` draws it."""
-    return fixture_pdk(name) if case in AT_15_UM else pdk_lib.load(name)
+    return fixture_pdk(name) if case in AT_15_UM else pdk_testing.load(name)
 
 
 def _drawn_cases(name: str) -> dict[str, tuple[pdk_lib.Pdk, Callable[[], _Case]]]:
     """Every case on PDK `name`, by name, with the PDK that it draws."""
-    descriptor, fifteen = _cases(pdk_lib.load(name)), _cases(fixture_pdk(name))
+    descriptor, fifteen = _cases(pdk_testing.load(name)), _cases(fixture_pdk(name))
     return {
         case: (
             case_pdk(name, case),
@@ -1268,7 +1269,7 @@ class RowsCheckTest(unittest.TestCase):
     def test_nitride_poly_cuts_are_apart(self) -> None:
         """SKY130's npc, which Magic's DRC ignores, is merged or apart
         (npc.2), also where mirrored halves of a row meet."""
-        tech = Tech(pdk_lib.load(PDK))
+        tech = Tech(pdk_testing.load(PDK))
         if not tech.has("npc"):
             self.skipTest(f"{PDK} has no nitride poly cut")
         space = tech.space("npc")

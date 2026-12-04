@@ -27,7 +27,7 @@ from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
 from ledare.pdk import check_estimates
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.signoff import (
     fixture_files,
@@ -47,8 +47,8 @@ from ledare.signoff.resistor_currents import (
 from ledare.signoff.voltages import voltages_program, voltages_report_pb2
 from ledare.spec.conditions import Condition
 
-GF180 = pdk_lib.load("gf180mcuD")
-SKY130 = pdk_lib.load("sky130A")
+GF180 = pdk_testing.load("gf180mcuD")
+SKY130 = pdk_testing.load("sky130A")
 
 
 def _recorded() -> dict[tuple[str, str], Message]:

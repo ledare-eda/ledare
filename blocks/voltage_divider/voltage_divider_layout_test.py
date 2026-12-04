@@ -40,7 +40,7 @@ from ledare.layout.drawers import diagram_drawer
 from ledare.layout.geometry import Rect
 from ledare.layout.rows import placed_pb2
 from ledare.layout.stick import diagram
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.procedural.testing import schematic_script
 
 VOLTAGE_DIVIDER = block_lib.load("//blocks/voltage_divider:voltage_divider")
@@ -214,7 +214,7 @@ class DividerLayoutTest(unittest.TestCase):
         # and vss's either and out's its own, to an m4 track beyond it, the
         # parent's port.
         for pdk_name in _PDKS:
-            pdk = pdks.load(pdk_name)
+            pdk = pdk_testing.load(pdk_name)
             for target in _TARGETS:
                 with self.subTest(pdk=pdk_name, target=target):
                     built = cell_pb2.Library.FromString(
@@ -237,7 +237,7 @@ class DividerLayoutTest(unittest.TestCase):
         # declares the row, refuses another, and names the block that draws
         # any.
         for pdk_name in _PDKS:
-            pdk = pdks.load(pdk_name)
+            pdk = pdk_testing.load(pdk_name)
             for top, bottom in ((1, 1), (1, 2), (3, 1), (4, 3)):
                 with self.subTest(pdk=pdk_name, chain=(top, bottom)):
                     p = params("voltage_divider", pdk_name)
@@ -264,7 +264,7 @@ class DividerLayoutTest(unittest.TestCase):
                     p = params(target, pdk_name)
                     w = widths[pdk_name]
                     p.wire_width.nm = w
-                    layout = _layout().draw(p, pdks.load(pdk_name))
+                    layout = _layout().draw(p, pdk_testing.load(pdk_name))
                     pins = {pin.net: pin.rect for pin in layout.cell.pins}
                     self.assertEqual((pins["vin"].width, pins["vss"].width), (w, w))
 

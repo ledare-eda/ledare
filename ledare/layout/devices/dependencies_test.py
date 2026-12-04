@@ -158,14 +158,14 @@ class DependenciesTest(unittest.TestCase):
 
     def test_devices_loads_nothing_below_it(self) -> None:
         build = _read(sys.argv[2] if len(sys.argv) > 2 else _BUILD)
-        self.assertIn("//ledare/pdk:pdks.bzl", loads(build))
+        self.assertIn("//ledare/tests:pdks.bzl", loads(build))
         self.assertEqual(below(loads(build)), [])
 
     def test_a_load_below_devices_is_found(self) -> None:
         build = (
             'load("@rules_rust//rust:defs.bzl", "rust_library")\n'
             'load("//ledare/layout/rows:dependencies.bzl", "rows_dependencies")\n'
-            'load("//ledare/pdk:pdks.bzl", "PDKS")\n'
+            'load("//ledare/tests:pdks.bzl", "PDKS")\n'
         )
         self.assertEqual(below(loads(build)), ["//ledare/layout/rows:dependencies.bzl"])
 

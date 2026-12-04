@@ -14,8 +14,18 @@ package(
 filegroup(
     name = "descriptors",
     srcs = [
-        "//pdks/gf180mcuD",
-        "//pdks/sky130A",
+        "//pdks/gf180mcuD:descriptor",
+        "//pdks/sky130A:descriptor",
+    ],
+)
+
+# Each PDK's compiled subcircuit cell-devices file, for tests that run
+# in-process Noise deck compilation across PDKs.
+filegroup(
+    name = "cell_devices",
+    srcs = [
+        "//pdks/gf180mcuD:gf180mcuD_cell_devices_binpb",
+        "//pdks/sky130A:sky130A_cell_devices_binpb",
     ],
 )
 

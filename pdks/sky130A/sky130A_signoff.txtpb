@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0
 
 # proto-file: ledare/pdk/signoff.proto
 # proto-message: ledare.Signoff
@@ -10,7 +10,7 @@
 # for those that a program which draws or simulates reads, which its
 # descriptor, sky130A.txtpb, holds (`IN_DESCRIPTOR` in pdk.py). Only the
 # checks and the tests that read these load this file, compiled to
-# sky130A_signoff.binpb (`//ledare/pdk:sky130A_signoff`, `signoff.load`),
+# sky130A_signoff.binpb (`//pdks/sky130A:sky130A_signoff`, `signoff.load`),
 # so that an edit of one reruns them alone, and an edit that changes no
 # answer, as a comment's, its compile alone (decisions/pdks_and_tools.md, "A
 # sign-off answer is in a file that only its readers load"). Each is

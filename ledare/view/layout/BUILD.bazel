@@ -6,6 +6,8 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
+load("//ledare:pdk.bzl", "ledare_pdk", "ledare_pdk_render")
+load("//ledare/tests:pdks.bzl", "PDK_TARGETS")
 load("//ledare/view:bundle.bzl", "view_js_bundle")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -519,23 +521,64 @@ py_binary(
     visibility = ["//visibility:public"],
     deps = [
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_klayout_layers",
-        "//ledare/pdk:sky130A_klayout_layers",
         "@pypi//klayout",
     ],
+)
+
+# Test PDK whose generated PDK_ROOT marker lives under bazel-out while its
+# checked-in .lyp lives in another directory (regression test for manifest
+# layer_properties resolution when the wrapper exports RUNFILES_MANIFEST_FILE).
+genrule(
+    name = "split_pdk_root",
+    testonly = True,
+    outs = ["split_pdk/PDK_ROOT"],
+    cmd = "touch $@",
+)
+
+ledare_pdk(
+    name = "split_pdk",
+    testonly = True,
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    layer_properties = [
+        ":split_pdk_root",
+        "//ledare/view/layout/gds:testdata/square.lyp",
+    ],
+    pdk_name = "sky130A",
+    root = ":split_pdk_root",
+)
+
+ledare_pdk_render(
+    name = "split_pdk_render",
+    testonly = True,
+    pdk = ":split_pdk",
 )
 
 py_test(
     name = "render_test",
     size = "small",
     srcs = ["render_test.py"],
+    data = [
+        ":split_pdk_render",
+        "//ledare/view/layout/gds:testdata/square.lyp",
+        "//pdks/gf180mcuD:render",
+        "//pdks/sky130A:render",
+    ],
+    env = {
+        "GF180MCUD_RENDER": "$(rlocationpath //pdks/gf180mcuD:render)",
+        "SKY130A_RENDER": "$(rlocationpath //pdks/sky130A:render)",
+        "SPLIT_PDK_RENDER": "$(rlocationpath :split_pdk_render)",
+        "SQUARE_LYP": "$(rlocationpath //ledare/view/layout/gds:testdata/square.lyp)",
+    },
     python_version = PYTHON_VERSION,
     deps = [
         ":render",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_klayout_layers",
+        "//ledare/pdk:testing",
+        "//pdks/gf180mcuD:gf180mcuD_klayout_layers",
+        "//pdks/sky130A:sky130A_klayout_layers",
         "@pypi//gdstk",
         "@pypi//klayout",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -570,14 +613,19 @@ _RENDERS = {
     genrule(
         name = "klayout_%s_render" % name,
         testonly = True,
-        srcs = ["//ledare/view/layout/gds:testdata/klayout_%s.gds" % case] + (
+        srcs = [
+            "//ledare/view/layout/gds:testdata/klayout_%s.gds" % case,
+            PDK_TARGETS[_COMPARED[case][0]].descriptor,
+            PDK_TARGETS[_COMPARED[case][0]].manifest,
+            PDK_TARGETS[_COMPARED[case][0]].klayout_layer_files,
+        ] + (
             [_COMPARED[case][1]] if _COMPARED[case][1] else []
         ),
         outs = ["klayout_%s.png" % name],
         cmd = " ".join([
             "$(execpath :render)",
             "--gds=$(execpath //ledare/view/layout/gds:testdata/klayout_%s.gds)" % case,
-            "--pdk=" + _COMPARED[case][0],
+            "--pdk-manifest=$(execpath %s)" % PDK_TARGETS[_COMPARED[case][0]].manifest,
             "--out=$@",
             "--window=" + window,
             "--size=400",
@@ -596,14 +644,14 @@ _RENDERS = {
         testonly = True,
         srcs = [
             "//ledare/view/layout/gds:testdata/klayout_%s.gds" % case,
-            "//ledare/pdk:%s_descriptor_binpb" % pdk,
-            "//ledare/pdk:%s_klayout_layer_files" % pdk,
+            PDK_TARGETS[pdk].descriptor_binpb,
+            PDK_TARGETS[pdk].klayout_layer_files,
         ] + ([lyp] if lyp else []),
         outs = ["klayout_%s.html" % case],
         cmd = " ".join([
-            "root=; for file in $(execpaths //ledare/pdk:%s_klayout_layer_files); do case $$file in */PDK_ROOT) root=$$(dirname $$file);; esac; done;" % pdk,
+            "root=; for file in $(execpaths %s); do case $$file in */PDK_ROOT) root=$$(dirname $$file);; esac; done;" % PDK_TARGETS[pdk].klayout_layer_files,
             "$(execpath :gds_view) $(execpath //ledare/view/layout/gds:testdata/klayout_%s.gds)" % case,
-            "--pdk-descriptor=$(execpath //ledare/pdk:%s_descriptor_binpb)" % pdk,
+            "--pdk-descriptor=$(execpath %s)" % PDK_TARGETS[pdk].descriptor_binpb,
             "--pdk-root=$$root",
             "--output=$@",
         ] + (["--layer-properties=$(execpath %s)" % lyp] if lyp else [])),

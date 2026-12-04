@@ -10,20 +10,22 @@ length or passive dimensions into `.schi.star` files, a test package calls
 `ledare_block`, optionally merging on top of existing per-PDK `.txtpb` files.
 """
 
+load("//ledare:pdk.bzl", "PdkInfo")
 load("//ledare/tests:pdks.bzl", "PDKS")
 
 visibility("//ledare/tests/...")
 
 def _pdk_parameters_file_impl(ctx):
+    descriptor = ctx.attr.pdk_descriptor[PdkInfo].descriptor
     out = ctx.actions.declare_file(ctx.label.name + ".txtpb")
     args = ctx.actions.args()
-    args.add("--pdk-descriptor", ctx.file.pdk_descriptor)
+    args.add("--pdk-descriptor", descriptor)
     if ctx.file.base:
         args.add("--base", ctx.file.base)
     for field_name in sorted(ctx.attr.fields):
         args.add("--field", "%s=%s" % (field_name, ctx.attr.fields[field_name]))
     args.add("--out", out)
-    inputs = [ctx.file.pdk_descriptor]
+    inputs = [descriptor]
     if ctx.file.base:
         inputs.append(ctx.file.base)
     ctx.actions.run(
@@ -42,8 +44,8 @@ _pdk_parameters_file = rule(
         "base": attr.label(allow_single_file = [".txtpb"]),
         "fields": attr.string_dict(mandatory = True),
         "pdk_descriptor": attr.label(
-            allow_single_file = [".binpb"],
             mandatory = True,
+            providers = [PdkInfo],
         ),
         "_tool": attr.label(
             default = "//ledare/tests:pdk_parameters_tool",

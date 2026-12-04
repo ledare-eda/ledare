@@ -22,13 +22,13 @@ import unittest
 from ledare.layout.rows.taps.tap_distance_testing import at_tap_distance, fixture_pdk
 from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 
 
 class TapDistanceTest(unittest.TestCase):
     def test_a_case_takes_the_copys_tap_distance(self) -> None:
         (two, *_) = fixture_goldens.fixtures("dummies")
-        plain = pdk_lib.load("sky130A")
+        plain = pdk_testing.load("sky130A")
         near = at_tap_distance(plain, 500)
         with self.assertRaisesRegex(
             diagram.DiagramError, r"tap rows that reach it.*sky130A allows 0.5 um"

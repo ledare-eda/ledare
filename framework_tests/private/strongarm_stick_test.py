@@ -61,7 +61,7 @@ from ledare.layout.drawers import diagram_drawer
 from ledare.layout.routing.lowering.metric import ConstraintError
 from ledare.layout.stick import diagram
 from ledare.layout.tech import Tech
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 
 STRONGARM = block_lib.load("//blocks/strongarm:strongarm")
 strongarm = STRONGARM.generator
@@ -126,7 +126,7 @@ def _layout(text: str | None = None) -> diagram_drawer.DiagramLayout:
 @functools.cache
 def _drawn(variant: str, pdk: str) -> diagram_drawer.DrawnLayout:
     """`variant` drawn from the block's diagram on `pdk`."""
-    return _layout().draw(params(variant, pdk), pdks.load(pdk))
+    return _layout().draw(params(variant, pdk), pdk_testing.load(pdk))
 
 
 def _gaps(layout: diagram_drawer.DrawnLayout) -> tuple[int, ...]:
@@ -187,7 +187,9 @@ class StrongArmRowsTest(unittest.TestCase):
         for pdk in STRONGARM.processes:
             with self.subTest(pdk=pdk):
                 with self.assertRaises(diagram.DiagramError) as raised:
-                    _layout(kept_clear).draw(params("strongarm", pdk), pdks.load(pdk))
+                    _layout(kept_clear).draw(
+                        params("strongarm", pdk), pdk_testing.load(pdk)
+                    )
                 self.assertEqual(raised.exception.stage, "declarations")
                 for column in ("clk_left", "clk_right"):
                     self.assertIn(
@@ -210,7 +212,9 @@ class StrongArmClockTest(unittest.TestCase):
         widened = {"gf180mcuD": None, "sky130A": None}
         for pdk in STRONGARM.processes:
             with self.subTest(pdk=pdk):
-                layout = _layout(spaced).draw(params("strongarm", pdk), pdks.load(pdk))
+                layout = _layout(spaced).draw(
+                    params("strongarm", pdk), pdk_testing.load(pdk)
+                )
                 without, with_ = _gaps(_drawn("strongarm", pdk)), _gaps(layout)
                 self.assertEqual(len(without), len(with_))
                 self.assertTrue(
@@ -253,7 +257,9 @@ class StrongArmGapsTest(unittest.TestCase):
                 # The drawing program's refusal, whose record holds the
                 # room that its words say (draw_failure.proto).
                 with self.assertRaises(diagram_drawer.DrawingRefused) as caught:
-                    _layout(pinned).drawn(params("strongarm", pdk), pdks.load(pdk))
+                    _layout(pinned).drawn(
+                        params("strongarm", pdk), pdk_testing.load(pdk)
+                    )
                 self.assertIsInstance(caught.exception.lowering, ConstraintError)
                 room = caught.exception.room
                 assert room is not None and room.gaps is not None
@@ -285,7 +291,7 @@ class FourTracksTest(unittest.TestCase):
         found = {}
         for pdk_name in STRONGARM.processes:
             with self.subTest(pdk=pdk_name):
-                space = Tech(pdks.load(pdk_name)).drawn_space("m2")
+                space = Tech(pdk_testing.load(pdk_name)).drawn_space("m2")
                 shapes = _drawn("strongarm_four_tracks", pdk_name).cell.shapes
                 outp = [s.rect for s in shapes if s.layer == "m2" and s.net == "outp"]
                 outn = [s.rect for s in shapes if s.layer == "m2" and s.net == "outn"]
@@ -355,7 +361,7 @@ class StrongArmNamesTest(unittest.TestCase):
         for variant in _VARIANTS:
             with self.subTest(variant=variant):
                 drawn = _layout(relabelled).draw(
-                    params(variant, "gf180mcuD"), pdks.load("gf180mcuD")
+                    params(variant, "gf180mcuD"), pdk_testing.load("gf180mcuD")
                 )
                 self.assertEqual(
                     drawn.cell.fingerprint(),

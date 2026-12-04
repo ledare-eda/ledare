@@ -7,3 +7,8 @@ PDKS = {
     "gf180mcuD": "//pdks/gf180mcuD",
     "sky130A": "//pdks/sky130A",
 }
+
+PDK_RUNFILES_MANIFESTS = {
+    "gf180mcuD": "//pdks/gf180mcuD:runfiles_manifest",
+    "sky130A": "//pdks/sky130A:runfiles_manifest",
+}

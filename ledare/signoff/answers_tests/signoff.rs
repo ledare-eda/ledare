@@ -38,7 +38,7 @@ pub fn signoff(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result<
         |r: &SignoffReport| r.cell.as_str(),
     )?;
     let taken = taken(args, &report.pdk)?;
-    let (catalogue, _) = catalogue_of(&report.pdk)?;
+    let (catalogue, _) = catalogue_of(args.one("--pdk-manifest"))?;
     let hazards: Vec<&str> = catalogue::hazards(&catalogue)
         .iter()
         .map(|(hazard, _)| *hazard)

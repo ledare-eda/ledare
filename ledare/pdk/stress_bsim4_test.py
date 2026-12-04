@@ -46,6 +46,7 @@ from ledare.pdk import (
     stress_models,
 )
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
@@ -234,7 +235,9 @@ def _currents(
         for named in cells.values():
             added = descriptor.device_classes.add(name=named)
             added.nmos.cell = added.pmos.cell = named
-        including = dataclasses.replace(condition, pdk=pdk_lib.Pdk(descriptor))
+        including = dataclasses.replace(
+            condition, pdk=dataclasses.replace(pdk, descriptor=descriptor)
+        )
         (result,) = analysed(bench.build("stress", [ground("gnd")]), [Op()], including)
     return {name: abs(result.scalar_i(f"V{name}")) for name in cases}
 
@@ -257,9 +260,9 @@ def _scaled(text: str, cell: str, scale: float) -> str:
 
 class StressBsim4Test(unittest.TestCase):
     def test_the_estimate_moves_a_finger_as_bsim4_does(self) -> None:
-        native = pdk_lib.load("sky130A")
+        native = pdk_testing.load("sky130A")
         self.assertTrue(native.descriptor.simulation.diffusion_stress)
-        estimated = pdk_lib.load("gf180mcuD")
+        estimated = pdk_testing.load("gf180mcuD")
         (estimate,) = stress_estimates.load(estimated)
         (condition,) = nominal.resolve(native)
         for polarity in ("nmos", "pmos"):

@@ -35,7 +35,7 @@ from ledare.layout.rows import placement_pb2, testing
 from ledare.layout.rows.taps.tap_distance_testing import fixture_pdk
 from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import NoParameters
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.runfiles import own_path
 from ledare.schematic.procedural.testing import schematic_script
@@ -443,7 +443,7 @@ class RowsTest(unittest.TestCase):
             # Each case on the PDK that rows_check_test draws it on
             # (`case_pdk`), its rows made on it.
             for at_15 in (False, True):
-                pdk = fixture_pdk(pdk_name) if at_15 else pdk_lib.load(pdk_name)
+                pdk = fixture_pdk(pdk_name) if at_15 else pdk_testing.load(pdk_name)
                 tech = Tech(pdk)
                 for name, rows in _rows_check(pdk):
                     if (name in rows_check_test.AT_15_UM) != at_15:
@@ -466,7 +466,7 @@ class RowsTest(unittest.TestCase):
                             _counts(found),
                             {n: m.fingers * m.multiplier for n, m in devices.items()},
                         )
-            pdk = pdk_lib.load(pdk_name)
+            pdk = pdk_testing.load(pdk_name)
             others = rows_check_test._cases(pdk)
             self.assertIn("rings_in_frames", set(others) - checked)
             for name, make in others.items():
@@ -483,7 +483,7 @@ class RowsTest(unittest.TestCase):
         there is as long as one between gates, as their gates' head joins
         across it), and M5 and M6 a gap apart at the axis."""
         for pdk_name in testing.PDKS:
-            pdk = pdk_lib.load(pdk_name)
+            pdk = pdk_testing.load(pdk_name)
             n = rows_check_test._Kind(pdk, nmos=True)
             d = mos.dimensions(Tech(pdk), n.length)
             pitch = n.length + d.shared
@@ -523,7 +523,7 @@ class RowsTest(unittest.TestCase):
         the pair's outer fingers have two gates and their regions beyond
         them, where they would have `d.end` alone."""
         for pdk_name in testing.PDKS:
-            pdk = pdk_lib.load(pdk_name)
+            pdk = pdk_testing.load(pdk_name)
             n = rows_check_test._Kind(pdk, nmos=True)
             d = mos.dimensions(Tech(pdk), n.length)
             found = _placed(pdk, rows_check_test._dummies_at_bulk(n))
@@ -546,7 +546,7 @@ class RowsTest(unittest.TestCase):
         second mirrored, as its build drew it: each stage's fingers, by its
         path, of its module."""
         for pdk_name in testing.PDKS:
-            pdk = pdk_lib.load(pdk_name)
+            pdk = pdk_testing.load(pdk_name)
             block = chain(shared_chain.parameters(pdk_name), pdk)
             cell = from_library(
                 cell_pb2.Library.FromString(
@@ -621,7 +621,7 @@ class ShapesTest(unittest.TestCase):
     """Transistors drawn with shapes, not rows."""
 
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
 
     def test_gates_either_way(self) -> None:
         """MA's gate runs along y, its source on the left; MB's along x, its
@@ -770,7 +770,7 @@ class ErrorTest(unittest.TestCase):
     than their fingers."""
 
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
 
     def _problems(self, block: Block, cell: Cell) -> list[str]:
         cell.freeze()
@@ -1096,7 +1096,7 @@ class PlacedTest(unittest.TestCase):
     axis, and turned by quarters; and beside their parent's shapes."""
 
     def test_mirrored_and_turned(self) -> None:
-        pdk = pdk_lib.load("sky130A")
+        pdk = pdk_testing.load("sky130A")
         block = stages(NoParameters(), pdk)
         child = _stage_cell(pdk)
         own = fingers_lib.fingers(child, stage(NoParameters(), pdk).package)
@@ -1142,7 +1142,7 @@ class PlacedTest(unittest.TestCase):
         `_along_y` draws it, with a well 1.9 um right of its channel; the
         parent places it as X1 and, 8 um to the left, as X2, and draws
         diffusion 0.6 um long on the right of X1's, and a well above it."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         child = _transistors(pdk, ("MA", "y", "a", "vss", False))
         netlist = Netlist()
         for i in (1, 2):
@@ -1257,7 +1257,7 @@ class BoundaryTest(unittest.TestCase):
         """A net that the recognition doesn't read, on a layer of none of
         its shapes, may hold what UTF-8 doesn't, as Python's str may: the
         finger is found as the Python found it."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         core = pdk.device_class("core")
         netlist = Netlist()
         netlist.add(

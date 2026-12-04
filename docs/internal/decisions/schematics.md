@@ -854,7 +854,7 @@ variant's block's built file comes first, then the variant's file, merged over
 it as a sweep's variant merges (`parameters.replaced`), by the fields that the
 file sets, so that its `[]` leaves the block's values, then the block's
 children's fields, filled in again. A block's processes are the keys of
-`parameters_files` and its `processes`, each a PDK of `ledare/pdk/pdks.bzl`,
+`parameters_files` and its `processes`, each a key of the block's `pdks` table,
 checked when the BUILD file loads, as a misspelled one would leave the PDK meant
 with its file's values; its requirements name the same ones, and there is no
 value for all processes. A variant's are the keys of its files and its

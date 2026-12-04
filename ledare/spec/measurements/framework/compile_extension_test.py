@@ -22,7 +22,7 @@ Step 4i):
   empty `{}` / `b""`).
 - Lazy Noise-only runfiles resolution: non-Noise calls never call
   `runfiles.Create()` when `cell_devices=None`, while Noise calls lazily load
-  `ledare/pdk/<pdk>_cell_devices.binpb` from Ledare's runfiles.
+  the PDK's compiled cell-devices file from runfiles.
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
 from ledare.pdk import cell_devices_pb2
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import Quantity
 from ledare.runfiles import own_path
@@ -80,11 +80,11 @@ from ledare.spec.measurements.protocol import (
 )
 from ledare.spec.measurements.roles_pb2 import Net
 
-_GF = pdk_lib.load("gf180mcuD")
-_SKY = pdk_lib.load("sky130A")
+_GF = pdk_testing.load("gf180mcuD")
+_SKY = pdk_testing.load("sky130A")
 _COMPILER_RUST = own_path("ledare/spec/measurements/framework/compile_rust")
-_GF_CELL_DEVICES = own_path("ledare/pdk/gf180mcuD_cell_devices.binpb")
-_SKY_CELL_DEVICES = own_path("ledare/pdk/sky130A_cell_devices.binpb")
+_GF_CELL_DEVICES = own_path("pdks/gf180mcuD/gf180mcuD_cell_devices.binpb")
+_SKY_CELL_DEVICES = own_path("pdks/sky130A/sky130A_cell_devices.binpb")
 
 
 def _divider_subblock() -> Block:
@@ -394,7 +394,9 @@ class CompileExtensionParityTest(unittest.TestCase):
                             inputs_bytes, plans_bytes
                         )
                 else:
-                    got_bytes = compile_rust.compile_bytes(inputs_bytes, plans_bytes)
+                    got_bytes = compile_rust.compile_bytes(
+                        inputs_bytes, plans_bytes, pdk=_GF
+                    )
                 self.assertEqual(got_bytes, cli_bytes)
 
         # Also check explicit read_back="show" parity with CLI (and unknown read_back refusal).
@@ -478,7 +480,7 @@ class CompileExtensionParityTest(unittest.TestCase):
         self.assertEqual(_compile.pdk_name(inputs_bytes), "sky130A")
 
         # Lazy runfiles load for sky130A when cell_devices is omitted.
-        got_bytes = compile_rust.compile_bytes(inputs_bytes, plans_bytes)
+        got_bytes = compile_rust.compile_bytes(inputs_bytes, plans_bytes, pdk=_SKY)
         self.assertEqual(got_bytes, cli_bytes)
 
         # Direct extension call with cell_devices=None refuses loudly instead of

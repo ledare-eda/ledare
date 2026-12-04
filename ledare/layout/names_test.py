@@ -10,6 +10,7 @@ from ledare.circuit import circuit_pb2, external_spice
 from ledare.circuit.external_spice import Spice
 from ledare.layout import names
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import Block, Netlist, ground, inout, inp
 
 
@@ -40,7 +41,7 @@ def _stacks(pdk: pdk_lib.Pdk) -> Block:
 
 class NamesTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
         self.block = _stacks(self.pdk)
         self.cell = self.block.package.modules[0].netlist.devices[0].mosfet.cell
 

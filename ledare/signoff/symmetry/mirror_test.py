@@ -19,6 +19,7 @@ from ledare.circuit import canonical, circuit_pb2, symmetry, validate
 from ledare.parameters_pb2 import NoParameters, NoRequirements
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic import parts
 from ledare.schematic.intents import (
     Mirrored,
@@ -181,7 +182,7 @@ def _compared(
     `package`'s top module, as the check's program writes it, run as a
     sweep runs it (symmetry_program.py's `symmetry_report`), of a block
     without a spec."""
-    pdk = pdk_lib.load("gf180mcuD")
+    pdk = pdk_testing.load("gf180mcuD")
     return symmetry_program.symmetry_report(pdk, spice, package, spec_class=None)
 
 
@@ -291,7 +292,7 @@ class FlatMirrorTest(unittest.TestCase):
     mirror.py's held these cases of before its comparison went."""
 
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
 
     def test_a_block_on_the_axis_mirrors_inside(self) -> None:
         netlist = Netlist()
@@ -405,7 +406,7 @@ class FlatMirrorTest(unittest.TestCase):
 
 class CompareTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.pair = _pair(pdk_lib.load("gf180mcuD"))
+        self.pair = _pair(pdk_testing.load("gf180mcuD"))
 
     def test_mirror_images_match(self) -> None:
         comparison = _compared(_netlist(self.pair, (50, 50)), self.pair.package)
@@ -428,7 +429,7 @@ class CompareTest(unittest.TestCase):
 
     def test_exclusion_keeps_other_couplings_substrate_and_resistance(self) -> None:
         block = _pair(
-            pdk_lib.load("gf180mcuD"),
+            pdk_testing.load("gf180mcuD"),
             ParasiticSymmetry(exclude_capacitances=(("o2", "vss"),)),
         )
         spice = _netlist(block, (50, 50)).replace("C1 o2 vss 1f", "C1 o2 vss 2f")
@@ -450,7 +451,7 @@ class CompareTest(unittest.TestCase):
 
     def test_checker_unions_raw_declarations_without_global_removals(self) -> None:
         block = _pair(
-            pdk_lib.load("gf180mcuD"),
+            pdk_testing.load("gf180mcuD"),
             ParasiticSymmetry(exclude_capacitances=(("o1", "vss"),)),
         )
         spice = _netlist(block, (50, 50)).replace("C1 o2 vss 1f", "C1 o2 vss 2f")
@@ -464,7 +465,7 @@ class CompareTest(unittest.TestCase):
     def test_exclusion_uses_symmetric_fallback_for_a_partially_mirrored_net(
         self,
     ) -> None:
-        block = _biased(pdk_lib.load("gf180mcuD"))
+        block = _biased(pdk_testing.load("gf180mcuD"))
         for intent in block.module.netlist.intents:
             if intent.HasField("mirror_parasitics"):
                 intent.mirror_parasitics.exclude_capacitances.add(a="o2", b="t")
@@ -474,7 +475,7 @@ class CompareTest(unittest.TestCase):
         self.assertEqual(list(_compared(spice, package).mismatches), [])
         # With no symmetric fallback, the OTA's unmatched drain cannot name
         # an electrical equality to remove.
-        ota = _ota(pdk_lib.load("gf180mcuD"))
+        ota = _ota(pdk_testing.load("gf180mcuD"))
         for intent in ota.module.netlist.intents:
             if intent.HasField("mirror_parasitics"):
                 intent.mirror_parasitics.exclude_capacitances.add(a="x", b="vss")
@@ -519,7 +520,7 @@ class CompareTest(unittest.TestCase):
         """A switch between the sides is its own mirror image, with its
         source and drain swapped, and Magic writes the ends of resistors
         either way round."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         netlist = Netlist()
         nmos = pdk.device_class("core").nmos(w=units.um(1), l=units.um(0.5))
         resistor = pdk.resistor_class("poly_high").resistor(l=units.um(5))
@@ -568,7 +569,7 @@ R7 vdd vdd.t1 3
         """Only nets with a mirror image are compared: the capacitances of
         the inputs to vss, and the resistances from the input pair's
         sources to the tail's and from the gates to the inputs' pins."""
-        ota = _ota(pdk_lib.load("gf180mcuD"))
+        ota = _ota(pdk_testing.load("gf180mcuD"))
         comparison = _compared(_ota_netlist(ota), ota.package)
         self.assertEqual(list(comparison.mismatches), [])
         self.assertEqual(comparison.compared, 3)
@@ -583,7 +584,7 @@ R7 vdd vdd.t1 3
         symmetry with the mirror's transistors their own mirror images,
         through which the tail's resistances from the pair's sources are
         compared, and the bias's capacitances to the drains."""
-        block = _biased(pdk_lib.load("gf180mcuD"))
+        block = _biased(pdk_testing.load("gf180mcuD"))
         comparison = _compared(_biased_netlist(block), block.package)
         self.assertEqual(list(comparison.mismatches), [])
         self.assertEqual(list(comparison.unmirrored), ["bias", "t"])
@@ -666,7 +667,7 @@ class SymmetryReportTest(unittest.TestCase):
         summary of a layout whose parasitics all match names the one
         nearest its limit: the capacitances' 0.012 fF of 0.0201, not the
         drains' resistances' larger 0.5 ohm of 2.01."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         pair = _pair(pdk)
         spice = _netlist(pair, (50, 50.5)).replace("C1 o2 vss 1f", "C1 o2 vss 1.012f")
         report = symmetry_program.symmetry_report(
@@ -689,7 +690,7 @@ class SymmetryReportTest(unittest.TestCase):
     def test_nets_without_a_mirror_image(self) -> None:
         """The report and its summary list the nets that the mirrored pairs
         give no mirror image."""
-        pdk = pdk_lib.load("gf180mcuD")
+        pdk = pdk_testing.load("gf180mcuD")
         ota = _ota(pdk)
         report = symmetry_program.symmetry_report(
             pdk, _ota_netlist(ota, tail_ohms=20), ota.package, spec_class=None
@@ -937,7 +938,7 @@ def _grouped(
     without a spec: every comparison of the crate's, each rule's shortfalls
     the report's (group_comparisons.py)."""
     return group_comparisons.groups(
-        pdk_lib.load("gf180mcuD"),
+        pdk_testing.load("gf180mcuD"),
         spice,
         package,
         operating,
@@ -959,7 +960,7 @@ class GroupDropsTest(unittest.TestCase):
     and coupling")."""
 
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
 
     def _drops(
         self, block: Block, spice: str, currents: dict[str, float], sigma: float = 5e-3
@@ -1225,7 +1226,7 @@ class GroupCouplingTest(unittest.TestCase):
     """The same coupling, and which members the groups' rules compare."""
 
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
 
     def test_a_drain_couples_more_per_finger(self) -> None:
         """M3, of two units, has 1.5 fF per finger to the gates' net, where
@@ -1336,7 +1337,7 @@ class GroupsTest(unittest.TestCase):
     """Which groups and rules are compared."""
 
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
 
     def test_electrical_only_group_and_geometry_without_electrical(self) -> None:
         block = _mirror(self.pdk, level="minimal")
@@ -1527,7 +1528,7 @@ class PassiveGroupsTest(unittest.TestCase):
     """Groups of resistors and of capacitors, wired alike and unalike."""
 
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
 
     def _drops(
         self,
@@ -1861,7 +1862,7 @@ class GroupReportTest(unittest.TestCase):
     shortfalls that a target lists as known."""
 
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
         self.block = _mirror(self.pdk)
         self.spice = _mirror_netlist(self.block, [10], [100, 100])
         self.operating = _operating({"M1": 10e-6, "M2": 20e-6})
@@ -2144,7 +2145,7 @@ class SymmetryProgramTest(unittest.TestCase):
     Python's comparison called its callables."""
 
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        self.pdk = pdk_testing.load("gf180mcuD")
         self.bank = _bank(self.pdk)
         # Every member at 10 uA a finger: the bank's drops and M1/M2's ask
         # for the same unit's spread at the same current, twice.

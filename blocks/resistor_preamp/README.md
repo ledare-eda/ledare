@@ -652,7 +652,7 @@ LEF doesn't limit, is reported with its worst values. The resistors' heads'
 contacts, licons on poly, carry 0.135 mA a cut, steered, 0.48 of `licon`'s
 figure at 90 °C, 0.28 mA, Ledare's rough estimate of it, GF180MCU's COMP
 contact's at 110 °C, its coolest column at or above 90 °C
-(ledare/pdk/sky130A_estimates.txtpb), where two strips a load put 0.203 mA
+(pdks/sky130A/sky130A_estimates.txtpb), where two strips a load put 0.203 mA
 through each; GF180MCU holds its contact on poly lower, 0.21 mA at 110 °C,
 against which they would be at 0.64. With two strips a load, after layout,
 against the `m1` runs, the bandwidth was the same, 792.1 MHz, the gain 13.67 dB

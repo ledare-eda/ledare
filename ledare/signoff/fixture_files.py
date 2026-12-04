@@ -96,6 +96,7 @@ from ledare.layout import cell_pb2
 from ledare.pdk import answers_files, model_bins, model_bins_pb2, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.signoff import measuring, programs
 from ledare.signoff.hot_carriers.channel_readings_pb2 import HotCarriersReadings
 from ledare.signoff.readings_pb2 import PoolReadings
@@ -359,11 +360,11 @@ def _pool_written(
 def _pdk_written(part: str, name: str) -> bytes:
     """The PDK `name`'s file `part`: its catalogue, its models' bins, its
     descriptor, or its catalogue filled from Ledare's estimates."""
-    pdk = pdk_lib.load(name)
+    pdk = pdk_testing.load(name)
     if part == "signoff":
         return signoff_lib.load(pdk).SerializeToString()
     if part == "bins":
-        return model_bins.load(pdk.name).SerializeToString()
+        return model_bins.load(pdk).SerializeToString()
     if part == "answers":
         return measuring.checked_answers(pdk).answers.SerializeToString()
     return pdk.descriptor.SerializeToString()

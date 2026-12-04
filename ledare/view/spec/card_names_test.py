@@ -18,8 +18,8 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
-from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
+from ledare.pdk import testing as pdk_testing
 from ledare.sim.compile import netlister_testing
 
 
@@ -33,7 +33,9 @@ def _binary() -> Path:
 
 def _pdks() -> list[tuple[str, pdk_pb2.Pdk]]:
     """Each PDK, and SKY130's with its MOSFETs as models, not subcircuits."""
-    found = [(name, pdk_lib.load(name).descriptor) for name in ("sky130A", "gf180mcuD")]
+    found = [
+        (name, pdk_testing.load(name).descriptor) for name in ("sky130A", "gf180mcuD")
+    ]
     models = pdk_pb2.Pdk()
     models.CopyFrom(found[0][1])
     models.simulation.mosfet_form = pdk_pb2.Simulation.MODEL

@@ -20,13 +20,12 @@ py_library(
     testonly = True,
     srcs = ["testing.py"],
     data = [
-        "//ledare/pdk:cell_devices",
+        "//pdks:cell_devices",
         "//third_party/ngspice",
     ],
     deps = [
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:sky130A",
+        "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/sim:kernel_lib",
@@ -38,6 +37,8 @@ py_library(
         "//ledare/spec/measurements/framework:compile_rust_library",
         "//ledare/spec/measurements/framework:decode",
         "//ledare/spec/measurements/framework:protocol",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "//pdks/sky130A:sky130A_library",
         "//third_party/python:protobuf",
     ],
 )

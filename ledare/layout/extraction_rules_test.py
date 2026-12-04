@@ -48,6 +48,7 @@ from ledare.layout.geometry import Rect
 from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import rules_index, rules_pb2
+from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.schematic.schematic import Block, Netlist, ground, inout
 
@@ -272,7 +273,7 @@ def _capacitance(spice: str, net: str, other: str | None = None) -> float:
     parsed = external_spice.parse(
         "extracted",
         spice,
-        external_spice.vocabulary(pdk_lib.load(PDK).descriptor),
+        external_spice.vocabulary(pdk_testing.load(PDK).descriptor),
         generated=True,
     )
     return sum(
@@ -753,7 +754,7 @@ class ExtractionRulesTest(unittest.TestCase):
         cls.rules = text_format.Parse(
             _runfile(RULES).read_text(), extraction_rules_pb2.ExtractionRules()
         )
-        cls.pdk = pdk_lib.load(PDK)
+        cls.pdk = pdk_testing.load(PDK)
         cls.fixtures = _Fixtures(cls.pdk, _runfile(MAGIC), Path(tempfile.mkdtemp()))
 
     def _close(self, measured: float, predicted: float, scale: float = 0.0) -> bool:

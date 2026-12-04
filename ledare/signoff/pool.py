@@ -86,7 +86,7 @@ def planned_limits(args: argparse.Namespace, pdk: pdk_lib.Pdk) -> Limits:
 
 def filled_descriptor(
     given: Given,
-    listing: Mapping[str, tuple[tuple[str, ...], str, str, tuple[str, ...], str]],
+    listing: Mapping[str, tuple[str, str, tuple[str, ...], str]],
 ) -> check_estimates.Filled[pdk_pb2.DescriptorSignoff]:
     """The descriptor's answers filled from Ledare's estimates of the
     figures that a check that loads no sign-off file reads: as the PDK's

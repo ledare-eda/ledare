@@ -32,7 +32,7 @@ from ledare import block as block_lib
 from ledare.layout.drawers import script_drawer
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.stick import diagram
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.procedural.script import ScriptError
 
 cdac = block_lib.load("//blocks/cdac:cdac").generator
@@ -96,7 +96,7 @@ def _shape(units: int) -> tuple[int, int]:
 def _written(bits: int) -> Grid:
     """The grid that the host declares at `bits` bits on sky130A, the
     block's parameters there but its single cuts, none."""
-    pdk = pdk_lib.load("sky130A")
+    pdk = pdk_testing.load("sky130A")
     parameters = CdacParameters(
         bits=bits,
         unit_width={"nm": 3000},

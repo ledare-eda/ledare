@@ -9,7 +9,7 @@ load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:spec_check_test.bzl", "spec_runner_report_test", "spec_runner_simulations_test")
 load("//ledare/layout:layout.bzl", "block_layout")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
-load("//ledare/tests:pdks.bzl", "PDKS")
+load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -116,11 +116,13 @@ _FILES = [
 spec_runner_simulations_test(
     name = "staged_spec_simulations_test",
     arguments = [
-        "--pdk=gf180mcuD",
         "--block=//ledare/tests/scheduling_test:staged",
     ],
     # Its own verification's descriptors, of the same protos.
     data = _DATA | {"--descriptors": "ledare/tests/scheduling_test/staged_verification_descriptors.binpb"},
+    file_targets = {
+        "--pdk-manifest": PDK_TARGETS["gf180mcuD"].manifest,
+    },
     files = {
         "--generator": "ledare/tests/scheduling_test/staged_generator.binpb",
         "--parameters-file": "ledare/tests/scheduling_test/staged_gf180mcuD_parameters.binpb",
@@ -217,10 +219,12 @@ ledare_variant(
     spec_runner_simulations_test(
         name = target + "_spec_simulations_test",
         arguments = [
-            "--pdk=gf180mcuD",
             "--block=//ledare/tests/scheduling_test:" + target,
         ],
         data = _DATA | {"--descriptors": "ledare/tests/scheduling_test/five_verification_descriptors.binpb"},
+        file_targets = {
+            "--pdk-manifest": PDK_TARGETS["gf180mcuD"].manifest,
+        },
         files = {
             # The block's, which its variants take.
             "--generator": "ledare/tests/scheduling_test/five_generator.binpb",
@@ -341,10 +345,12 @@ fails_to_build_test(
 spec_runner_simulations_test(
     name = "nominal_spec_simulations_test",
     arguments = [
-        "--pdk=gf180mcuD",
         "--block=//ledare/tests/scheduling_test:nominal",
     ],
     data = _DATA,
+    file_targets = {
+        "--pdk-manifest": PDK_TARGETS["gf180mcuD"].manifest,
+    },
     files = {
         "--generator": "ledare/tests/scheduling_test/scheduled_generator.binpb",
         "--parameters-file": "ledare/tests/scheduling_test/nominal_gf180mcuD_parameters.binpb",

@@ -26,8 +26,12 @@ import math
 import re
 import sys
 import unittest
+from pathlib import Path
 from unittest import mock
 
+from python.runfiles import runfiles
+
+from ledare import runfiles as ledare_runfiles
 from ledare.pdk import (
     check_estimates,
     electromigration_estimates_listing,
@@ -49,6 +53,7 @@ from ledare.pdk import (
 )
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.estimates_listing import ESTIMATES
 from ledare.pdk.mismatch_models import MismatchModelsError, class_cells, transform
 from ledare.pdk.models import model_files
@@ -162,22 +167,34 @@ class EstimatesTest(unittest.TestCase):
     def setUp(self) -> None:
         self.listed = estimates.listed(ESTIMATES)
 
+    def _pdk_estimates(self, pdk: str) -> set[str]:
+        return set(pdk_lib.manifest_of(pdk_testing.load(pdk)).estimate_read_files)
+
     def loaded(self, name: str) -> list[estimates_pb2.PdkEstimate]:
-        """The PDK's estimates: each that `ESTIMATES` gives it, from its
-        library, which the loader finds or fails on."""
-        return estimates.load(
-            pdk_lib.load(name),
-            sorted(self.listed),
-            self.listed,
-            estimates_pb2.PdkEstimate,
-            whole=True,
-        )
+        """The PDK's whole estimates: each that the PDK's manifest gives it,
+        from its whole `.binpb` runfile."""
+        rf = runfiles.Create()
+        assert rf is not None
+        found = []
+        for estimate_name in sorted(self._pdk_estimates(name)):
+            path = ledare_runfiles.own_path(f"pdks/{name}/{name}_{estimate_name}.binpb")
+            located = rf.Rlocation(path)
+            assert located is not None, f"{path} not in runfiles"
+            found.append(
+                estimates.parsed(
+                    name,
+                    estimate_name,
+                    Path(located).read_bytes(),
+                    estimates_pb2.PdkEstimate,
+                )
+            )
+        return found
 
     def test_what_a_program_reads_is_the_estimates_part(self) -> None:
         """The part of each estimate that programs load, its figure and the
         words that results quote, without what only this test reads."""
         for name in PDKS:
-            pdk = pdk_lib.load(name)
+            pdk = pdk_testing.load(name)
             for whole in self.loaded(name):
                 with self.subTest(pdk=name, estimate=whole.name):
                     (read,) = estimates.load(
@@ -290,10 +307,11 @@ class EstimatesTest(unittest.TestCase):
             with self.subTest(pdk=pdk):
                 expected = [
                     name
-                    for name, entry in sorted(self.listed.items())
-                    if entry.fills == "stress" and pdk in entry.pdks
+                    for name in sorted(self._pdk_estimates(pdk))
+                    if self.listed[name].fills == "stress"
                 ]
-                files = stress_estimates.coefficient_files(pdk)
+                loaded_pdk = pdk_testing.load(pdk)
+                files = stress_estimates.coefficient_files(loaded_pdk)
                 self.assertEqual(
                     [path.name for path in files],
                     [f"{pdk}_{name}_coefficients.binpb" for name in expected],
@@ -310,31 +328,22 @@ class EstimatesTest(unittest.TestCase):
                             ),
                         ),
                     )
-        self.assertEqual(stress_estimates.coefficient_files("no_pdk"), [])
         stressed = sorted(
             (pdk, name)
-            for name, entry in self.listed.items()
-            if entry.fills == "stress"
-            for pdk in entry.pdks
+            for pdk in PDKS
+            for name in self._pdk_estimates(pdk)
+            if self.listed[name].fills == "stress"
         )
         pdk, name = stressed[0]
         lacking = mock.Mock()
         lacking.Rlocation.return_value = None
         with (
-            mock.patch.object(
-                stress_estimates.ledare_runfiles, "REPOSITORY", "ledare+"
-            ),
-            mock.patch.object(
-                stress_estimates.runfiles, "Create", return_value=lacking
-            ),
+            mock.patch.object(pdk_lib.runfiles, "Create", return_value=lacking),
             self.assertRaises(FileNotFoundError) as raised,
         ):
-            stress_estimates.coefficient_files(pdk)
-        self.assertEqual(
-            str(raised.exception),
-            f"ledare+/ledare/pdk/{pdk}_{name}_coefficients.binpb is not in the "
-            f"runfiles: depend on //ledare/pdk:{pdk}_{name}_coefficients",
-        )
+            stress_estimates.coefficient_files(pdk_testing.load(pdk))
+        self.assertIn(f"stress coefficients for {name}", str(raised.exception))
+        self.assertIn("is not in the runfiles", str(raised.exception))
 
     def test_a_stress_is_of_classes_whose_models_leave_it_out(self) -> None:
         """Of the descriptor's classes by their roles, each polarity once,
@@ -344,7 +353,7 @@ class EstimatesTest(unittest.TestCase):
         BSIM4's default of 1e-6 m where its cards give none), and its
         coefficients a pinned PDK's."""
         for name in PDKS:
-            pdk = pdk_lib.load(name)
+            pdk = pdk_testing.load(name)
             for estimate in self.loaded(name):
                 if estimate.WhichOneof("fills") != "stress":
                     continue
@@ -382,8 +391,10 @@ class EstimatesTest(unittest.TestCase):
         for name, entry in self.listed.items():
             with self.subTest(estimate=name):
                 self.assertRegex(name, _NAME)
-                self.assertTrue(entry.pdks)
-                self.assertLessEqual(set(entry.pdks), set(PDKS))
+                self.assertTrue(
+                    any(name in self._pdk_estimates(pdk) for pdk in PDKS),
+                    f"{name} is not listed by any PDK",
+                )
                 self.assertIn(entry.fills, [field.name for field in fills.fields])
                 if entry.fills == "signoff":
                     catalogue = signoff_pb2.Signoff.DESCRIPTOR
@@ -423,7 +434,7 @@ class EstimatesTest(unittest.TestCase):
         `ESTIMATES` names, by the figures that it names, or whole, each a
         figure that the PDK answers unchecked; and all fill it together."""
         for name in PDKS:
-            catalogue = signoff_lib.load(pdk_lib.load(name))
+            catalogue = signoff_lib.load(pdk_testing.load(name))
             found = [e for e in self.loaded(name) if e.WhichOneof("fills") == "signoff"]
             for estimate in found:
                 entry = self.listed[estimate.name]
@@ -473,11 +484,7 @@ class EstimatesTest(unittest.TestCase):
     def test_each_pdks_are_those_that_the_listing_gives_it(self) -> None:
         for name in PDKS:
             with self.subTest(pdk=name):
-                expected = sorted(
-                    estimate
-                    for estimate, entry in self.listed.items()
-                    if name in entry.pdks
-                )
+                expected = sorted(self._pdk_estimates(name))
                 found = self.loaded(name)
                 self.assertEqual([e.name for e in found], expected)
                 for estimate in found:
@@ -489,7 +496,8 @@ class EstimatesTest(unittest.TestCase):
         """One that the listing gives no PDK is an error; one that it gives
         another PDK loads nothing."""
         for name in PDKS:
-            pdk = pdk_lib.load(name)
+            pdk = pdk_testing.load(name)
+            present = self._pdk_estimates(name)
             with self.subTest(pdk=name):
                 with self.assertRaisesRegex(ValueError, "no estimate is named"):
                     estimates.load(
@@ -498,8 +506,8 @@ class EstimatesTest(unittest.TestCase):
                         self.listed,
                         estimates_pb2.PdkEstimate,
                     )
-                for estimate, entry in self.listed.items():
-                    if name not in entry.pdks:
+                for estimate in self.listed:
+                    if estimate not in present:
                         found = estimates.load(
                             pdk, [estimate], self.listed, estimates_pb2.PdkEstimate
                         )
@@ -535,7 +543,7 @@ class EstimatesTest(unittest.TestCase):
                     continue
                 seen.add(estimate.name)
                 source, fields, resistor = _A_DESCRIPTORS[estimate.name]
-                theirs = pdk_lib.load(source).descriptor.signoff.voltages.limits
+                theirs = pdk_testing.load(source).descriptor.signoff.voltages.limits
                 given = estimate.signoff.voltages.limits
                 with self.subTest(pdk=name, estimate=estimate.name):
                     held = []
@@ -576,7 +584,7 @@ class EstimatesTest(unittest.TestCase):
         which writes the same bytes (decisions/pdks_and_tools.md, "Each
         estimate is compiled to a binary of its own, ...")."""
         for name in PDKS:
-            catalogue = signoff_lib.load(pdk_lib.load(name))
+            catalogue = signoff_lib.load(pdk_testing.load(name))
             for estimate in self.loaded(name):
                 if estimate.WhichOneof("fills") != "signoff":
                     continue
@@ -602,7 +610,9 @@ class EstimatesTest(unittest.TestCase):
         seen = set()
         for name in PDKS:
             hottest = max(
-                pdk_lib.load(name).descriptor.signoff.electromigration.limits.columns,
+                pdk_testing.load(
+                    name
+                ).descriptor.signoff.electromigration.limits.columns,
                 key=lambda column: value_in(column.temperature, "degC"),
             )
             own = {(limit.layer, limit.below): limit for limit in hottest.limits}
@@ -656,7 +666,7 @@ class EstimatesTest(unittest.TestCase):
                 seen.add(estimate.name)
                 source, layer, below = _ANOTHERS_LAYER[estimate.name]
                 theirs = sorted(
-                    pdk_lib.load(
+                    pdk_testing.load(
                         source
                     ).descriptor.signoff.electromigration.limits.columns,
                     key=lambda column: value_in(column.temperature, "degC"),
@@ -698,7 +708,7 @@ class EstimatesTest(unittest.TestCase):
         of them shows here."""
         seen = set()
         for name in PDKS:
-            layout = pdk_lib.load(name).descriptor.layout
+            layout = pdk_testing.load(name).descriptor.layout
             for estimate in self.loaded(name):
                 if estimate.name not in _COLUMN:
                     continue
@@ -730,7 +740,7 @@ class EstimatesTest(unittest.TestCase):
         doesn't list as varying and whose definitions draw no random
         number: the PDK's own mismatch always wins."""
         for name in PDKS:
-            pdk = pdk_lib.load(name)
+            pdk = pdk_testing.load(name)
             descriptor = pdk.descriptor
             listed = {c.cell.lower() for c in descriptor.simulation.mismatch_cells}
             classes = {cell.lower() for cell in class_cells(descriptor)}
@@ -770,7 +780,7 @@ class EstimatesTest(unittest.TestCase):
                     ):
                         variant = pin.file.split("/", 1)[0]
                         self.assertIn(variant, PDKS, pin.file)
-                        root = pdk_lib.root(pdk_lib.load(variant))
+                        root = pdk_lib.root(pdk_testing.load(variant))
                         path = root / pin.file
                         self.assertTrue(path.is_file(), pin.file)
                         found = _definitions(path.read_text(errors="replace"), pin.cell)

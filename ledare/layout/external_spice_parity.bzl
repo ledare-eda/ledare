@@ -19,6 +19,7 @@ def _external_spice_parity_impl(target, ctx):
     if LedareExtractionInfo not in target:
         return []
     info = target[LedareExtractionInfo]
+    pdk_info = info.layout.pdk_info
     same = ctx.actions.declare_file(
         info.extracted.basename.removesuffix(".spice") + "_external_spice_parity.txt",
     )
@@ -26,10 +27,10 @@ def _external_spice_parity_impl(target, ctx):
         executable = ctx.attr._parity[DefaultInfo].files_to_run,
         arguments = [
             "--extracted=" + info.extracted.path,
-            "--pdk=" + info.layout.pdk,
+            "--pdk-manifest=" + pdk_info.manifest.path,
             "--out=" + same.path,
         ],
-        inputs = [info.extracted],
+        inputs = [info.extracted, pdk_info.manifest, pdk_info.descriptor],
         outputs = [same],
         mnemonic = "LedareExternalSpiceParity",
         progress_message = "Parsing the extracted netlist of %{label} by both grammars",

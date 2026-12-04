@@ -58,7 +58,7 @@ from ledare import block as block_lib
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.fill.fill_cells import SUFFIX
 from ledare.layout.stick import diagram
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 
 INVERTER_X3 = block_lib.load("//blocks/buffer:inverter_x3")
 INVERTER = block_lib.load("//blocks/inverter:inverter")
@@ -122,7 +122,7 @@ def _layout(text: str | None = None) -> diagram_drawer.DiagramLayout:
 @functools.cache
 def _drawn(name: str, pdk: str) -> diagram_drawer.DrawnLayout:
     """The variant `name` drawn from the block's diagram on `pdk`."""
-    return _layout().draw(_params(name, pdk), pdks.load(pdk))
+    return _layout().draw(_params(name, pdk), pdk_testing.load(pdk))
 
 
 def _box_of(polygons: list[gdstk.Polygon]) -> tuple[int, int, int, int]:
@@ -209,7 +209,7 @@ class InverterRowsTest(unittest.TestCase):
                 (holder,) = [c for c in library.cells if c.name == top.name + SUFFIX]
                 assert isinstance(holder, gdstk.Cell)
                 box = _box_of(top.polygons)
-                fill = pdks.load(pdk).descriptor.verification.fill
+                fill = pdk_testing.load(pdk).descriptor.verification.fill
                 marks = [m for m in fill.marks if {"m3", "m4"} & set(m.keeps)]
                 self.assertEqual(len(marks), 2, [m.name for m in marks])
                 for mark in marks:
@@ -253,7 +253,7 @@ class InverterNamesTest(unittest.TestCase):
         layout = _layout(relabelled)
         for name, pdk in _variants():
             with self.subTest(variant=name, pdk=pdk):
-                drawn = layout.draw(_params(name, pdk), pdks.load(pdk))
+                drawn = layout.draw(_params(name, pdk), pdk_testing.load(pdk))
                 self.assertEqual(
                     drawn.cell.fingerprint(), _drawn(name, pdk).cell.fingerprint()
                 )

@@ -18,7 +18,7 @@ from python.runfiles import runfiles
 from ledare import taken_estimates
 from ledare.layout.tech import Tech, TechError
 from ledare.pdk import answers
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.runfiles import own_path
 from ledare.signoff.pool import Given, planned_limits
@@ -49,7 +49,7 @@ def _limit(
 def _runfile(path: str) -> str:
     files = runfiles.Create()
     assert files is not None
-    found = files.Rlocation(own_path(f"ledare/pdk/{path}"))
+    found = files.Rlocation(own_path(f"pdks/sky130A/{path}"))
     assert found is not None
     return found
 
@@ -91,7 +91,7 @@ class PlannedLimitsTest(unittest.TestCase):
         return argparse.Namespace(pool_answers=str(out))
 
     def test_the_column_as_the_block_takes_it(self) -> None:
-        pdk = pdk_lib.load("sky130A")
+        pdk = pdk_testing.load("sky130A")
         with tempfile.TemporaryDirectory() as directory:
             for overridden, share in (
                 ({}, 0.374),

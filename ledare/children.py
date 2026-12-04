@@ -567,10 +567,10 @@ def _runfile(path: str) -> Path:
 
 
 def main(argv: Sequence[str]) -> int:
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument("--block", required=True)
     parser.add_argument("--generator", required=True)
-    parser.add_argument("--pdk", required=True)
+    parser.add_argument("--pdk-manifest", required=True)
     parser.add_argument("--parameters-file", required=True)
     parser.add_argument("--spec")
     parser.add_argument("--requirements-file")
@@ -604,7 +604,7 @@ def main(argv: Sequence[str]) -> int:
             if "electromigration" in checks
         }
     generator = child_lib.generator(args.generator, locate=_runfile)
-    pdk = pdk_lib.load(args.pdk)
+    pdk = pdk_lib.from_manifest(_runfile(args.pdk_manifest))
     params = parameters.read_file(
         _runfile(args.parameters_file),
         generator.parameters_type,

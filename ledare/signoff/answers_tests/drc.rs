@@ -9,7 +9,7 @@
 //! guidelines that the block declines.
 
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use answers_reading::{
     DRC, Items, Known, deck_name, describe_antenna, describe_drc_rule, drc_finding, drc_problems,
@@ -19,6 +19,7 @@ use buffa_descriptor::reflect::DynamicMessage;
 use drc_report_rust_proto::ledare::DrcReport;
 use exceptions_rust_proto::ledare::GuidelineDeclines;
 use listing::Dict;
+use pdk_manifest::LoadedManifest;
 use pdk_rust_proto::ledare::Pdk;
 use report_rust_proto::ledare::SignoffReport;
 use signoff_rust_proto::ledare::Signoff;
@@ -36,19 +37,15 @@ mod tests;
 /// and of those that they import, which it writes them by.
 pub(crate) static DESCRIPTORS: &[u8] = include_bytes!(env!("ANSWERS_REPORT_DESCRIPTORS"));
 
-/// A file of the program's runfiles that a PDK's name names, refused in
-/// `missing`'s words where the runfiles don't hold it, as pdk.py and
-/// signoff.py refused theirs.
-fn pdk_file(rlocation: &str, missing: String) -> Result<PathBuf, Raised> {
-    runfile(rlocation).map_err(|raised| {
-        if raised.class == "FileNotFoundError"
-            && raised.words == format!("{rlocation} is not in the runfiles")
-        {
-            Raised::new("FileNotFoundError", missing)
-        } else {
-            raised
+/// Converts a manifest load/resolution error into a Python-shaped `Raised`.
+fn manifest_raised(error: pdk_manifest::Error) -> Raised {
+    match error {
+        pdk_manifest::Error::Io(path, io_err) => {
+            Raised::from(report_files::os_error(&io_err, &path))
         }
-    })
+        pdk_manifest::Error::NotFound(words) => Raised::new("FileNotFoundError", words),
+        other => Raised::new("ValueError", other.to_string()),
+    }
 }
 
 /// The DecodeError of bytes that aren't a `ledare.<name>`, in protobuf's
@@ -79,25 +76,19 @@ fn decoded<M: Message + Default>(bytes: &[u8], name: &str) -> Result<M, Raised> 
         .map_err(|_| undecoded(name))
 }
 
-/// The PDK's whole catalogue of answers, as signoff.py's `load` gives it
-/// of `pdk.load(name)`: its descriptor's answers, `ledare/pdk/
-/// <name>.binpb`, and the sign-off file of the name that the descriptor
-/// gives (`pdk.name`), `<its name>_signoff.binpb`, each of its known fields
-/// alone, merged, as the descriptor's fields of `DescriptorSignoff` are
-/// `Signoff`'s of the same numbers; the PdkError of a sign-off file that
-/// answers one of them. The catalogue's bytes, which catalogue.rs reads,
-/// and its message.
-fn answers(name: &str) -> Result<(Vec<u8>, Signoff), Raised> {
-    let path = ledare_runfiles::own_path(&format!("ledare/pdk/{name}.binpb"));
-    let missing = format!("{path} is not in the runfiles; is the PDK a dependency?");
-    let descriptor: Pdk = decoded(&bytes_of(&pdk_file(&path, missing)?)?, "Pdk")?;
-    let name = descriptor.name.as_str();
-    let path = ledare_runfiles::own_path(&format!("ledare/pdk/{name}_signoff.binpb"));
-    let missing = format!(
-        "{path}, compiled from ledare/pdk/{name}_signoff.txtpb, is not in the runfiles; \
-         {name}'s sign-off file is //ledare/pdk:{name}_signoff's"
-    );
-    let file_bytes = known(&bytes_of(&pdk_file(&path, missing)?)?, "Signoff")?;
+/// The PDK's whole catalogue of answers, read from the PDK manifest at
+/// `manifest_rlocation`: its descriptor's answers and its sign-off file, each
+/// of its known fields alone, merged, as the descriptor's fields of
+/// `DescriptorSignoff` are `Signoff`'s of the same numbers; the PdkError of a
+/// sign-off file that answers one of them. The catalogue's bytes, which
+/// catalogue.rs reads, and its message.
+fn answers(manifest_rlocation: &str) -> Result<(Vec<u8>, Signoff), Raised> {
+    let manifest_path = runfile(manifest_rlocation)?;
+    let manifest = LoadedManifest::load(&manifest_path).map_err(manifest_raised)?;
+    let descriptor_path = manifest.descriptor_path().map_err(manifest_raised)?;
+    let descriptor: Pdk = decoded(&bytes_of(&descriptor_path)?, "Pdk")?;
+    let signoff_path = manifest.signoff_path().map_err(manifest_raised)?;
+    let file_bytes = known(&bytes_of(&signoff_path)?, "Signoff")?;
     let file: Signoff = decoded(&file_bytes, "Signoff")?;
     signoff_file::whole(&descriptor, &file)
         .map_err(|raised| Raised::new(&raised.class.traceback(), raised.words))?;
@@ -178,8 +169,8 @@ fn listed_declines(paths: &[&str]) -> Result<Vec<guidelines::Decline>, Raised> {
 /// under its key, and by the package guidelines that it declines.
 /// The PDK's whole catalogue of answers, of `pdk` (`answers`), as the
 /// catalogue's crate reads it, and as a message.
-pub(crate) fn catalogue_of(pdk: &str) -> Result<(DynamicMessage, Signoff), Raised> {
-    let (catalogue_bytes, whole) = answers(pdk)?;
+pub(crate) fn catalogue_of(manifest_rlocation: &str) -> Result<(DynamicMessage, Signoff), Raised> {
+    let (catalogue_bytes, whole) = answers(manifest_rlocation)?;
     let catalogue = catalogue::read(&catalogue_bytes).ok_or_else(|| {
         Raised::new(
             "google.protobuf.message.DecodeError",
@@ -216,7 +207,7 @@ pub fn drc(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result<bool
         "DrcReport",
         |r: &DrcReport| r.cell.as_str(),
     )?;
-    let (catalogue, whole) = catalogue_of(&report.pdk)?;
+    let (catalogue, whole) = catalogue_of(args.one("--pdk-manifest"))?;
     let mut checks: Vec<&str> = vec![DRC];
     checks.extend(
         catalogue::hazards(&catalogue)

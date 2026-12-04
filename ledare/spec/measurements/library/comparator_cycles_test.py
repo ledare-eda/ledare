@@ -30,7 +30,7 @@ from google.protobuf.descriptor import Descriptor
 from google.protobuf.message import Message
 
 from ledare.circuit import circuit_pb2
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground, inp
@@ -50,7 +50,7 @@ from ledare.spec.measurements.measurement_type import Fixture, Result, Results
 from ledare.spec.measurements.protocol import unpack
 from ledare.spec.measurements.roles_pb2 import Net, Probe, Source
 
-_PDK = pdk_lib.load("gf180mcuD")
+_PDK = pdk_testing.load("gf180mcuD")
 
 _V = 2.0
 _T = 10e-9

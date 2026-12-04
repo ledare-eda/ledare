@@ -55,6 +55,7 @@ from ledare.layout.stick.choices_testing import (
     places,
 )
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 
 _ARGUMENTS: list[str] = []
@@ -142,7 +143,7 @@ class ChoicesTest(ChoicesChecks):
                     and any(Path(found).iterdir()),
                     found,
                 )
-                self._check(layout, text, params, pdk_lib.load(pdk_name), built)
+                self._check(layout, text, params, pdk_testing.load(pdk_name), built)
 
     def _check(
         self,

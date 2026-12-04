@@ -31,6 +31,7 @@ from ledare import block
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.signoff import measuring, report_pb2
 
 INVERTER = block.load("//blocks/inverter:inverter")
@@ -81,7 +82,7 @@ class WellTapTest(unittest.TestCase):
         # on sky130A 6.575 um away, beyond its 6 um, which the rows refuse.
         for name in INVERTER.processes:
             with self.subTest(name):
-                pdk = pdk_lib.load(name)
+                pdk = pdk_testing.load(name)
                 p = INVERTER.parameters(name, InverterParameters)
                 p.wn.um, p.wp.um = _X3_WIDTHS[name]
                 worst: dict[bool, float] = {}

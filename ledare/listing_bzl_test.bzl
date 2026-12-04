@@ -7,7 +7,7 @@ the exceptions' extraction gets them, with their readers."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
 load(":internal.bzl", "INTERNAL")
-load(":listing.bzl", "ESTIMATES", "ESTIMATE_KINDS", "ESTIMATE_READERS", "ESTIMATE_REASON_READERS", "estimate_extraction_arguments", "estimate_spec_extraction_arguments", "unsimulated_arguments", "unsimulated_problems")
+load(":listing.bzl", "ESTIMATES", "ESTIMATE_KINDS", "ESTIMATE_READERS", "ESTIMATE_REASON_READERS", "estimate_spec_extraction_arguments", "unsimulated_arguments", "unsimulated_problems")
 
 visibility(INTERNAL)
 
@@ -46,17 +46,17 @@ _unsimulated_test = unittest.make(_unsimulated_impl)
 # of gf180mcuD's, and of sky130A's check figures one of several figures, a
 # column that the pool's planning reads, and a rule, which states none.
 _ESTIMATES = {
-    "estimated_column": struct(pdks = ["sky130A"], fills = "signoff", answers = "electromigration", figures = [], unit = "times", plans = True),
-    "estimated_mismatch": struct(pdks = ["gf180mcuD"], fills = "mismatch", answers = "", figures = [], unit = "% um"),
-    "estimated_rule": struct(pdks = ["sky130A"], fills = "signoff", answers = "voltages", figures = ["core: nmos", "core: pmos"], unit = "V"),
-    "estimated_stress": struct(pdks = ["gf180mcuD"], fills = "stress", answers = "", figures = [], unit = "times the coefficients"),
-    "estimated_well": struct(pdks = ["sky130A"], fills = "signoff", answers = "well_bias", figures = [], unit = ""),
+    "estimated_column": struct(fills = "signoff", answers = "electromigration", figures = [], unit = "times", plans = True),
+    "estimated_mismatch": struct(fills = "mismatch", answers = "", figures = [], unit = "% um"),
+    "estimated_rule": struct(fills = "signoff", answers = "voltages", figures = ["core: nmos", "core: pmos"], unit = "V"),
+    "estimated_stress": struct(fills = "stress", answers = "", figures = [], unit = "times the coefficients"),
+    "estimated_well": struct(fills = "signoff", answers = "well_bias", figures = [], unit = ""),
 }
 
 def _estimates_impl(ctx):
     """Ledare's estimates as the extraction gets them, and their readers.
 
-    Each estimate with its PDKs, what it fills, its figures, its unit and
+    Each estimate with what it fills, its figures, its unit and
     whether the pool's planning reads it, which the extraction validates a
     target's declines and overrides by (ledare/exceptions/, whose tests
     hold what it refuses), and each reader of the reasons by the names of
@@ -65,18 +65,6 @@ def _estimates_impl(ctx):
     and the table's, every estimate.
     """
     env = unittest.begin(ctx)
-    asserts.equals(env, [
-        "--estimate=estimated_column|sky130A|signoff||times|1",
-        "--estimate=estimated_mismatch|gf180mcuD|mismatch||% um|0",
-        "--estimate=estimated_rule|sky130A|signoff|core: nmos,core: pmos|V|0",
-        "--estimate=estimated_stress|gf180mcuD|stress||times the coefficients|0",
-        "--estimate=estimated_well|sky130A|signoff|||0",
-        "--estimate-reader=spec|estimated_mismatch,estimated_stress",
-        "--estimate-reader=voltages|",
-    ], estimate_extraction_arguments(
-        estimates = _ESTIMATES,
-        readers = {"spec": ["estimated_mismatch", "estimated_stress"], "voltages": []},
-    ))
     asserts.equals(env, [
         "--estimate-spec=estimated_column|signoff||times|1",
         "--estimate-spec=estimated_mismatch|mismatch||% um|0",

@@ -13,6 +13,7 @@ load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare:spec_check_test.bzl", "spec_runner_simulations_test")
 load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//ledare/tests:fixtures.bzl", "fixture_block", "fixture_variant")
+load("//ledare/tests:pdks.bzl", "PDK_TARGETS")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//ledare/tests/turned_passives_test:spec_view_analysis_test.bzl", "spec_view_actions_test")
 load("//LICENSES:lint.bzl", "license_check")
@@ -194,10 +195,12 @@ ledare_sweep(
     spec_runner_simulations_test(
         name = "deep_%s_spec_simulations_test" % variant,
         arguments = [
-            "--pdk=gf180mcuD",
             "--block=//ledare/tests/script_block_test:deep_" + variant,
         ],
         data = {},
+        file_targets = {
+            "--pdk-manifest": PDK_TARGETS["gf180mcuD"].manifest,
+        },
         files = {},
         measures = True,
         stages = stages,
@@ -342,14 +345,20 @@ py_test(
     args = ["--description=$(rlocationpath :scripted_long_description_file)"] + [
         "--circuit=%s=$(rlocationpath :scripted_long_%s_schematic_circuit.binpb)" % (pdk, pdk)
         for pdk in _PDKS
+    ] + [
+        "--pdk-descriptor=%s=$(rlocationpath %s)" % (
+            pdk,
+            PDK_TARGETS[pdk].descriptor,
+        )
+        for pdk in _PDKS
     ],
-    data = [":scripted_long_description_file"] + [":scripted_long_%s_schematic_circuit.binpb" % pdk for pdk in _PDKS],
+    data = [":scripted_long_description_file"] + [":scripted_long_%s_schematic_circuit.binpb" % pdk for pdk in _PDKS] + [PDK_TARGETS[pdk].descriptor for pdk in _PDKS],
     main_module = "ledare.schematic.procedural.generator_circuits",
     python_version = PYTHON_VERSION,
     deps = [
         ":scripted_long_description",
         "//ledare/schematic/procedural:generator_circuits",
-    ] + ["//ledare/pdk:%s_descriptor" % pdk for pdk in _PDKS],
+    ],
 )
 
 # A script states no drawing, so a `.schi.star` block's and its variant's

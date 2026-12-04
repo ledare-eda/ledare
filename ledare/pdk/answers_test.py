@@ -31,6 +31,7 @@ from ledare.pdk import (
 )
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.pdk.electromigration_estimates_listing import (
     ESTIMATES as ELECTROMIGRATION,
 )
@@ -49,7 +50,7 @@ _PDKS = ("gf180mcuD", "sky130A")
 # and the listing of the estimates of a check's figures that their
 # programs loaded, by which they filled it, beside the planned columns
 # where the set reads them (`ANSWERS` in answers.bzl).
-_Listing = dict[str, tuple[tuple[str, ...], str, str, tuple[str, ...], str]]
+_Listing = dict[str, tuple[str, str, tuple[str, ...], str]]
 _SETS: dict[str, tuple[bool, _Listing, bool]] = {
     "signoff": (True, SIGNOFF, False),
     "matching": (True, MATCHING, False),
@@ -80,15 +81,14 @@ _SETS: dict[str, tuple[bool, _Listing, bool]] = {
 
 def _names(pdk: str, listing: _Listing) -> list[str]:
     """The names of `pdk`'s estimates that `listing` gives, in order."""
-    return sorted(
-        name for name, listed in estimates.listed(listing).items() if pdk in listed.pdks
-    )
+    present = pdk_lib.manifest_of(pdk_testing.load(pdk)).estimate_read_files
+    return sorted(name for name in estimates.listed(listing) if name in present)
 
 
 def _file(pdk: str, name: str) -> Path:
     files = runfiles.Create()
     assert files is not None
-    found = files.Rlocation(own_path(f"ledare/pdk/{pdk}_{name}_answers.binpb"))
+    found = files.Rlocation(own_path(f"pdks/{pdk}/{pdk}_{name}_answers.binpb"))
     assert found is not None
     return Path(found)
 
@@ -112,7 +112,7 @@ class AnswersTest(unittest.TestCase):
         columns first, as no block takes one; and its fills in their order,
         holding nothing."""
         for pdk_name in _PDKS:
-            pdk = pdk_lib.load(pdk_name)
+            pdk = pdk_testing.load(pdk_name)
             for name, (catalogue, listing, plans) in _SETS.items():
                 with self.subTest(pdk=pdk_name, answers=name):
                     listed = estimates.listed({**listing, **PLANNED})
@@ -151,7 +151,7 @@ class AnswersTest(unittest.TestCase):
         keeps; a fill read back has the words of the one made, held or
         not, and is the same as another read back, but not as the one made,
         which holds its estimate's figures too (check_estimates.Fill)."""
-        pdk = pdk_lib.load("sky130A")
+        pdk = pdk_testing.load("sky130A")
         found = signoff_answers.read(_file("sky130A", "signoff"))
         self.assertEqual(
             [fill.name for fill in found.fills],
@@ -189,14 +189,16 @@ class AnswersTest(unittest.TestCase):
         derates it, Ledare's derating kept: the descriptor's answers that
         the action writes of the block's arguments are those that its
         planning filled, read back the same."""
-        pdk = pdk_lib.load("sky130A")
+        pdk = pdk_testing.load("sky130A")
         (column,) = _names("sky130A", PLANNED)
         part = estimate_part_pb2.EstimatePart
         planned = estimates.load(pdk, [column], estimates.listed(PLANNED), part)
         files = runfiles.Create()
         assert files is not None
-        part_path = files.Rlocation(own_path(f"ledare/pdk/sky130A_{column}_read.binpb"))
-        descriptor_path = files.Rlocation(own_path("ledare/pdk/sky130A.binpb"))
+        part_path = files.Rlocation(
+            own_path(f"pdks/sky130A/sky130A_{column}_read.binpb")
+        )
+        descriptor_path = files.Rlocation(own_path("pdks/sky130A/sky130A.binpb"))
         assert part_path is not None and descriptor_path is not None
         for declined, overrides in (
             ([column], {}),
@@ -247,8 +249,8 @@ class AnswersTest(unittest.TestCase):
         (column,) = _names(pdk, PLANNED)
         files = runfiles.Create()
         assert files is not None
-        part_path = files.Rlocation(own_path(f"ledare/pdk/{pdk}_{column}_read.binpb"))
-        descriptor_path = files.Rlocation(own_path(f"ledare/pdk/{pdk}.binpb"))
+        part_path = files.Rlocation(own_path(f"pdks/{pdk}/{pdk}_{column}_read.binpb"))
+        descriptor_path = files.Rlocation(own_path(f"pdks/{pdk}/{pdk}.binpb"))
         assert part_path is not None and descriptor_path is not None
         with tempfile.TemporaryDirectory() as directory:
             given = Path(directory) / "planned_estimates.binpb"
@@ -273,8 +275,8 @@ class AnswersTest(unittest.TestCase):
         beside the sign-off file."""
         files = runfiles.Create()
         assert files is not None
-        descriptor_path = files.Rlocation(own_path("ledare/pdk/sky130A.binpb"))
-        signoff_path = files.Rlocation(own_path("ledare/pdk/sky130A_signoff.binpb"))
+        descriptor_path = files.Rlocation(own_path("pdks/sky130A/sky130A.binpb"))
+        signoff_path = files.Rlocation(own_path("pdks/sky130A/sky130A_signoff.binpb"))
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaisesRegex(ValueError, "the descriptor's answers'"):
                 answers.main(
@@ -292,9 +294,9 @@ class AnswersTest(unittest.TestCase):
         refuses it, rather than dropped."""
         files = runfiles.Create()
         assert files is not None
-        descriptor_path = files.Rlocation(own_path("ledare/pdk/sky130A.binpb"))
+        descriptor_path = files.Rlocation(own_path("pdks/sky130A/sky130A.binpb"))
         part_path = files.Rlocation(
-            own_path("ledare/pdk/sky130A_estimated_well_bias_read.binpb")
+            own_path("pdks/sky130A/sky130A_estimated_well_bias_read.binpb")
         )
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaisesRegex(

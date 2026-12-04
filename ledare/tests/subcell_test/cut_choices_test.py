@@ -48,7 +48,7 @@ from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram, diagram_choices
 from ledare.layout.stick.choices_pb2 import DiagramChoices
 from ledare.layout.stick.choices_testing import ChoicesChecks, definition, places
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 
 ARGUMENTS = argparse.Namespace()
 
@@ -135,7 +135,7 @@ class ChoicesTest(ChoicesChecks):
         ]
         layout = references.resolve(reference, _located)
         assert isinstance(layout, diagram_drawer.DiagramLayout), layout
-        pdk = pdk_lib.load(_PDK)
+        pdk = pdk_testing.load(_PDK)
         params = parameters.read_binary(
             _located(given), layout.schematic.parameters_type, given
         )

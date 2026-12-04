@@ -38,7 +38,7 @@ from ledare.layout import child_cells, places
 from ledare.layout.child_cells import Drawer
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import Netlist, ground
 from ledare.sim.compile import netlister_testing
 
@@ -76,7 +76,7 @@ def _identities(
     """The unit identities that the schematic's netlist deals, and those of
     the drawn cell's fingers, of the block under test as DUT, the blocks
     that it places drawn first by `children`."""
-    pdk = pdk_lib.load(_PDK)
+    pdk = pdk_testing.load(_PDK)
     schematic = layout.schematic(p, pdk)
     bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
     grounds = {

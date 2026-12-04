@@ -187,8 +187,9 @@ py_test(
         "//ledare/layout/rows:placement_py_pb2",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
@@ -250,7 +251,8 @@ py_test(
         "//ledare/circuit:external_spice",
         "//ledare/layout:extracted_marks",
         "//ledare/pdk",
-        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
+        "//pdks/sky130A:sky130A_descriptor",
     ],
 )
 
@@ -277,9 +279,10 @@ py_test(
         "//ledare:runfiles",
         "//ledare/layout:extracted",
         "//ledare/pdk",
-        "//ledare/pdk:sky130A_descriptor",
+        "//ledare/pdk:testing",
         "//ledare/signoff/lvs:lvs_report_py_pb2",
         "//ledare/spec:preparation_py_pb2",
+        "//pdks/sky130A:sky130A_descriptor",
         "@rules_python//python/runfiles",
     ],
 )

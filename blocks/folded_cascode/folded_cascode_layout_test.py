@@ -34,7 +34,7 @@ from ledare.layout import cell_pb2
 from ledare.layout.cell import from_library
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
-from ledare.pdk import pdk as pdks
+from ledare.pdk import testing as pdk_testing
 
 FOLDED_CASCODE = block_lib.load("//blocks/folded_cascode:folded_cascode")
 folded_cascode = FOLDED_CASCODE.generator
@@ -99,7 +99,7 @@ class FoldedCascodeLayoutTest(unittest.TestCase):
         # device's fingers is refused by its `require`s, which its front end
         # checks before it declares any row, as are supplies without their
         # width.
-        pdk = pdks.load(_PDK)
+        pdk = pdk_testing.load(_PDK)
 
         def fingers(
             field: str, count: int
