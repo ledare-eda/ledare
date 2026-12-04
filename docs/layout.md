@@ -1917,7 +1917,7 @@ One `exclude_fill` statement over passive rows draws one exclusion, a single
 bounding box, over its rows. A statement that names a row of capacitor units
 must name every row that holds a unit of the same capacitor (the capacitor is
 one member, whole), so all of a capacitor's units stand under one exclusion. On
-gf180mcuD, DRC limits a merged NDMY shape to at most DE.3's area, 15000 µm²,
+gf180mcuD, DRC limits a merged NDMY shape to at most DE.3's area, 15,000 µm²,
 which the single exclusion over a large capacitor's rows exceeds.
 
 A block that a parent places states its own areas. A statement naming placed

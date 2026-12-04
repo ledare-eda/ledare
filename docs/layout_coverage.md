@@ -126,24 +126,26 @@ Checks used below:
   its limits and the circuit has resistors of those classes), passive
   recognition runs per placed cell and fails the whole check on any module with
   two capacitors on the same plates' nets the same way round (whatever their
-  sizes) or two resistors on the same two nets, in a group or not; two
-  capacitors back to back are recognised, and tied-end dummies (both ends on one
-  net) are told apart by size and pooled where of one size. Where no intent
-  needs two alike passives apart, write two capacitors of one cell and size on
-  the same plates' nets the same way round, or two resistors of one cell, size
-  and body net on the same two nets, as one device with a multiplier. Instance
-  groups are listed as unchecked; the CDAC has its own **geom** placement test
-  too.
+  sizes or cells) or two resistors on the same two end nets (whatever their
+  sizes, cells or body nets), in a group or not; two capacitors back to back are
+  recognised, and tied-end dummies (both ends on one net) are told apart by size
+  and pooled where of one size. Where no intent needs two alike passives apart,
+  write two capacitors of one cell and size on the same plates' nets the same
+  way round, or two resistors of one cell, size and body net on the same two
+  nets, as one device with a multiplier. Instance groups are listed as
+  unchecked; the CDAC has its own **geom** placement test too.
 - **post**: the block’s spec on the extracted netlist, with wiring R/C and
   junction geometry, limited to what the spec measures. Every post-layout test
-  of an extracted block (nominal tests included) maps each extracted passive of
-  a cell that varies to its schematic device on the flat netlist by cell,
-  unordered end nets and a resistor's body net, without size, and refuses any
-  passive that more than one schematic device could be: parallel passives of one
-  cell (and body net) in one module, two capacitors of different sizes or back
-  to back on the same nets, two resistors of different sizes on the same nets
-  and body net, tied-end dummies of one cell (and body net) on one net, and
-  passives that a parent joins in parallel across child instances.
+  of an extracted block (nominal tests included) maps each extracted passive
+  whose cell the PDK lists for mismatch or has a loaded Ledare mismatch estimate
+  for (even if the block declines that estimate) to its schematic device on the
+  flat netlist by cell, unordered end nets and a resistor's body net, without
+  size, and refuses any passive whose key more than one schematic device shares:
+  two capacitors of one cell on the same two nets (even of different sizes, back
+  to back, or tied-end dummies on one net), two resistors of one cell and body
+  net on the same two nets (even of different sizes or tied-end dummies on one
+  net), and passives of one cell (and body net, for resistors) that a parent
+  joins in parallel across child instances.
 - **MC**: random mismatch; no spatial gradients. A PDK’s device mismatch
   coverage also matters: GF180MCU’s 1 kOhm a square poly resistor’s
   (`poly_high`) is Ledare’s estimate, which the results that rest on it name,

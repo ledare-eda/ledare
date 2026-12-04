@@ -145,21 +145,26 @@ passes, and its report says why.
 
 In one module, the matching test's passive recognition fails whole (whenever any
 group is checked, whether the parallel passives are in a group or not) on two
-capacitors on the same plates' nets the same way round (whatever their sizes) or
-two resistors on the same two nets; two capacitors back to back are recognised,
-and tied-end dummies (both ends on one net) are told apart by size and pooled
-where of one size. Post-layout simulation (nominal tests included) refuses those
-and more: it maps each extracted passive of a cell that varies on the flat
-netlist by cell, unordered end nets and a resistor's body net, without size, and
-refuses any extracted passive that more than one schematic device could be,
-including two capacitors of different sizes or back to back on the same nets,
-two resistors of different sizes on the same nets and body net, tied-end dummies
-of one cell (and body net) on one net, and passives that a parent joins in
-parallel across child instances. Write two capacitors of one cell and size on
-the same plates' nets the same way round, or two resistors of one cell, size and
-body net on the same two nets, as one device with a multiplier where no intent
-needs the two apart; an intent that named both only because they were split
-names the one, or goes if nothing else remains in the group.
+capacitors on the same plates' nets the same way round (whatever their sizes or
+cells) or two resistors on the same two end nets (whatever their sizes, cells or
+body nets); two capacitors back to back are recognised, and tied-end dummies
+(both ends on one net) are told apart by size and pooled where of one size.
+Separately, every post-layout simulation of an extracted block (nominal tests
+included) maps each extracted passive whose cell the PDK lists for mismatch or
+has a loaded Ledare mismatch estimate for (even if the block declines that
+estimate) to its schematic device on the flat netlist by cell, unordered end
+nets and a resistor's body net, without size, and refuses any passive whose key
+more than one schematic device shares: two capacitors of one cell on the same
+two nets (even of different sizes, back to back, or tied-end dummies on one
+net), two resistors of one cell and body net on the same two nets (even of
+different sizes or tied-end dummies on one net), and passives of one cell (and
+body net, for resistors) that a parent joins in parallel across child instances.
+Where no intent needs two alike passives apart, write two capacitors of one cell
+and size on the same plates' nets the same way round, or two resistors of one
+cell, size and body net on the same two nets, as one device with a multiplier;
+replace the two names with the merged device in any matched group that still has
+two or more distinct members, and drop any group left with only the merged
+device (validation requires at least two distinct members in a matched group).
 
 ## Electrical scope and sign-off
 
