@@ -64,6 +64,12 @@ fn a_distance_past_128_bits_squared() {
     assert_eq!(distance(&a, &b), (2.0 * gap * gap).sqrt());
 }
 
+fn strips_top(shapes: &[Shape], rules: &LayoutRules) -> Result<Vec<Strip>, Raised> {
+    let local_nets: Vec<Name> = shapes.iter().map(|s| s.net.clone()).collect();
+    let paths: Vec<String> = vec![String::new(); shapes.len()];
+    strips(shapes, &local_nets, &paths, rules)
+}
+
 /// Each strip with the two heads of its nets at its ends, the lower first;
 /// a body without two heads fails, in the Python's words.
 #[test]
@@ -73,10 +79,18 @@ fn a_resistor_s_strips() {
         shape("poly", rect(0, 5000, 1000, 6000), "a"),
         shape("poly", rect(0, -1000, 1000, 0), "b"),
     ];
-    assert_eq!(strips(&shapes, &rules()), Ok(vec![(1, 2, 0)]));
+    assert_eq!(
+        strips_top(&shapes, &rules()),
+        Ok(vec![Strip {
+            first: 1,
+            second: 2,
+            body: 0,
+            size: (1000, 5000),
+        }])
+    );
     shapes.remove(2);
     assert_eq!(
-        strips(&shapes, &rules()),
+        strips_top(&shapes, &rules()),
         Err(Raised::Electromigration(
             "the resistor body at (0, 0)-(1, 5) um: heads on upper end, not on two opposite ends"
                 .to_string()
@@ -92,7 +106,15 @@ fn a_head_that_overlaps_into_its_body() {
         shape("poly", rect(0, -1000, 1000, 200), "b"),
         shape("poly", rect(0, 4800, 1000, 6000), "a"),
     ];
-    assert_eq!(strips(&shapes, &rules()), Ok(vec![(1, 2, 0)]));
+    assert_eq!(
+        strips_top(&shapes, &rules()),
+        Ok(vec![Strip {
+            first: 1,
+            second: 2,
+            body: 0,
+            size: (1000, 5000),
+        }])
+    );
 }
 
 /// Shapes of one net on an end are its head together, the lowest of them
@@ -105,10 +127,18 @@ fn several_heads_of_one_net_on_an_end() {
         shape("poly", rect(500, -1000, 1000, 0), "b"),
         shape("poly", rect(0, -1000, 500, 0), "b"),
     ];
-    assert_eq!(strips(&shapes, &rules()), Ok(vec![(1, 2, 0)]));
+    assert_eq!(
+        strips_top(&shapes, &rules()),
+        Ok(vec![Strip {
+            first: 1,
+            second: 2,
+            body: 0,
+            size: (1000, 5000),
+        }])
+    );
     shapes[3] = shape("poly", rect(0, -1000, 500, 0), "c");
     assert_eq!(
-        strips(&shapes, &rules()),
+        strips_top(&shapes, &rules()),
         Err(Raised::Electromigration(
             "the resistor body at (0, 0)-(1, 5) um: heads of b and c on its lower end".to_string()
         ))
@@ -207,4 +237,87 @@ fn wide_shapes_are_held_in_coarser_squares() {
             Some(k)
         );
     }
+}
+
+#[test]
+fn nearest_common_ancestor_and_net_in_ancestor() {
+    use circuit_rust_proto::ledare::{Connection, Instance, Netlist};
+
+    assert_eq!(nearest_common_ancestor("", ""), "");
+    assert_eq!(nearest_common_ancestor("X1", ""), "");
+    assert_eq!(nearest_common_ancestor("", "X1"), "");
+    assert_eq!(nearest_common_ancestor("X1", "Y1"), "");
+    assert_eq!(nearest_common_ancestor("X10/X2", "X1/X2"), "");
+    assert_eq!(nearest_common_ancestor("X1/X2", "X1"), "X1");
+    assert_eq!(nearest_common_ancestor("X1", "X1/X2"), "X1");
+    assert_eq!(nearest_common_ancestor("X1/X2", "X1/X3"), "X1");
+    assert_eq!(nearest_common_ancestor("X1/X2", "X1/X2"), "X1/X2");
+    assert_eq!(nearest_common_ancestor("X1/X2/X3", "X1/X2/X4"), "X1/X2");
+
+    let conn = |port: &str, net: &str| Connection {
+        port: port.to_string(),
+        net: net.to_string(),
+        ..Default::default()
+    };
+    // `mid` has duplicate instance X2 (last wins) and duplicate connection for
+    // `w1` (last wins), matching `cell_tree::Nets`.
+    let mid = Module {
+        name: "mid".to_string(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            instances: vec![
+                Instance {
+                    name: "X2".to_string(),
+                    module: "leaf".to_string(),
+                    connections: vec![conn("w1", "stale")],
+                    ..Default::default()
+                },
+                Instance {
+                    name: "X2".to_string(),
+                    module: "leaf".to_string(),
+                    connections: vec![
+                        conn("w1", "wrong"),
+                        conn("w1", "mw1"),
+                        conn("w2", "mw2"),
+                        conn("unconn", ""),
+                    ],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let leaf = Module {
+        name: "leaf".to_string(),
+        body: Some(module::Body::Netlist(Box::default())),
+        ..Default::default()
+    };
+    let by_path: HashMap<&str, &Module> = HashMap::from([("X1", &mid), ("X1/X2", &leaf)]);
+
+    assert_eq!(
+        net_in_ancestor("X1/X2", "", "X1", &by_path),
+        Some(String::new())
+    );
+    assert_eq!(
+        net_in_ancestor("X1", "mw1", "X1", &by_path),
+        Some("mw1".to_string())
+    );
+    assert_eq!(
+        net_in_ancestor("X1/X2", "w1", "X1", &by_path),
+        Some("mw1".to_string())
+    );
+    assert_eq!(
+        net_in_ancestor("X1/X2", "w2", "X1", &by_path),
+        Some("mw2".to_string())
+    );
+    assert_eq!(
+        net_in_ancestor("X1/X2", "unconn", "X1", &by_path),
+        Some(String::new())
+    );
+    assert_eq!(
+        net_in_ancestor("X1/X2", "internal", "X1", &by_path),
+        Some("X2/internal".to_string())
+    );
+    assert_eq!(net_in_ancestor("X1/X3", "w1", "X1", &by_path), None);
+    assert_eq!(net_in_ancestor("X1/X2", "w1", "", &by_path), None);
 }
