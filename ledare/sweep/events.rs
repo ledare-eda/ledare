@@ -360,19 +360,22 @@ fn report_files(sets: &HashMap<String, Value>, ids: &[String]) -> (Vec<PathBuf>,
     (found.into_iter().map(|(path, _)| path).collect(), unread)
 }
 
-/// The merged parameters' files among the files of the named sets `ids`,
-/// a variant's entry `parameters`, each with the SHA-256 of the bytes of
-/// one read of it, which the record holds as the variant's; and why each
-/// other can't be read. A file whose bytes aren't those that the event file
+/// The files among the files of the named sets `ids` that are the ones that
+/// the build wrote, each with the SHA-256 of the bytes of one read of it,
+/// which the record holds of a variant's merged parameters (its entry
+/// `parameters`); and why each other can't be read: of a variant's
+/// parameters, and of an entry of the sign-off, its own file's and its runs'
+/// reports, so that no report that another build put at its path is placed
+/// as this one's. A file whose bytes aren't those that the event file
 /// records of it, its `length` and its `digest`, isn't the one that the
 /// build wrote, as a later build may have replaced it at its path: that is
-/// its entry's failure, and the record holds no digest of it. Bazel writes
+/// its entry's failure, and the record holds nothing of it. Bazel writes
 /// `digest` by the build's digest function, which `sha256` says is
 /// SHA-256: of another, as BLAKE3, whose digest no crate of the reader's
 /// computes, its length alone is compared. Of an event file that records
 /// no digest of a file, the bytes that are at its path are taken, as the
 /// reader takes a report's.
-fn parameters_files(
+fn checked_files(
     sets: &HashMap<String, Value>,
     ids: &[String],
     sha256: bool,
@@ -421,6 +424,16 @@ fn parameters_files(
         }
     }
     (readable, unread)
+}
+
+/// Whether the named sets `ids`, an entry's default outputs, hold the
+/// entry's own file, `own`: of an entry of a key's or of the other runs',
+/// of the sign-off.
+fn signoff(sets: &HashMap<String, Value>, ids: &[String], own: &str) -> bool {
+    files(sets, ids).iter().any(|file| {
+        let name = string(file, "name");
+        Path::new(&name).file_name().and_then(|name| name.to_str()) == Some(own)
+    })
 }
 
 /// Whether `function`, a build's `--digest_function`, as Bazel takes its
@@ -731,18 +744,20 @@ pub fn read(path: &Path, manifest: &SweepManifest) -> Result<Read, Error> {
     let mut statuses: HashSet<(String, String)> = HashSet::new();
     let mut digests = BTreeMap::new();
     for (place, ids) in &built.entries {
-        let (readable, mut unread) = if place.1 == PARAMETERS {
-            let (found, unread) = parameters_files(&sets, ids, sha256(&digest_function));
+        let own = own_name(&labels[place]);
+        let (readable, mut unread) = if place.1 == PARAMETERS || signoff(&sets, ids, &own) {
+            let (found, unread) = checked_files(&sets, ids, sha256(&digest_function));
             let mut paths = Vec::new();
             for (path, digest) in found {
-                digests.insert(path.clone(), digest);
+                if place.1 == PARAMETERS {
+                    digests.insert(path.clone(), digest);
+                }
                 paths.push(path);
             }
             (paths, unread)
         } else {
             report_files(&sets, ids)
         };
-        let own = own_name(&labels[place]);
         for path in readable {
             if path.file_name().and_then(|name| name.to_str()) != Some(own.as_str()) {
                 reports.push((place.0.clone(), place.1.clone(), path));
@@ -770,21 +785,37 @@ pub fn read(path: &Path, manifest: &SweepManifest) -> Result<Read, Error> {
                 .collect(),
         );
     }
-    // What built of an entry that failed: each readable report, as a run's
-    // that built beside a run that failed, and its own file, which names its
-    // runs; why another can't be read is its build's failure already.
+    // What built of an entry of the sign-off that failed, which writes its
+    // own file: each report that the build wrote, as a run's that built
+    // beside a run that failed, and its own file, which names its runs; and
+    // why a file that its build names can't be read, as a later build
+    // replaced it, beside its failure. Of an entry of another kind, as a
+    // spec check's of shards, nothing, so that it shows its failure alone,
+    // as before the entries were a key's.
     let mut partly_built: HashSet<(String, String)> = HashSet::new();
     for (place, ids) in &partial.entries {
-        if ids.is_empty() || place.1 == PARAMETERS || built.contains(place) {
+        let own = own_name(&labels[place]);
+        if ids.is_empty()
+            || built.contains(place)
+            || place.0.is_empty()
+            || !signoff(&sets, ids, &own)
+        {
             continue;
         }
-        let own = own_name(&labels[place]);
-        for (path, _) in located_reports(&sets, ids).0 {
+        let (found, unread) = checked_files(&sets, ids, sha256(&digest_function));
+        for (path, _) in found {
             if path.file_name().and_then(|name| name.to_str()) != Some(own.as_str()) {
                 reports.push((place.0.clone(), place.1.clone(), path));
                 partly_built.insert(place.clone());
-            } else if place.0.is_empty() || is_status(&path).is_ok() {
+            } else if is_status(&path).is_ok() {
                 owned.push((place.0.clone(), place.1.clone(), path));
+            }
+        }
+        let named = causes.setdefault(place, Vec::new);
+        for words in unread {
+            let cause = Cause::Unread(labels[place].clone(), words);
+            if !named.contains(&cause) {
+                named.push(cause);
             }
         }
     }

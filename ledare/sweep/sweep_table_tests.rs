@@ -854,7 +854,7 @@ fn a_fieldless_runs_failure_is_no_fields() {
 /// didn't build, the voltages' run's under `supply_voltage`. Of a variant
 /// whose two runs failed, each failed action of its sign-off reports target
 /// the failure of the run that writes its output; of one whose failure no
-/// action of the target tells, the runs named together.
+/// action of the target tells, each failed run's the entry's whole failure.
 #[test]
 fn a_failed_entrys_runs_that_built_stand() {
     let directory = Directory::new();
@@ -1017,15 +1017,147 @@ fn a_failed_entrys_runs_that_built_stand() {
     assert!(b.signoff.errors[0].reason.contains("geometry stopped"));
     assert!(!b.signoff.errors[0].reason.contains("768 MB"));
     let c = variant(&found, "c");
-    assert!(!c.signoff.is_set() && !c.voltages.is_set(), "{c:?}");
     assert!(
-        c.check_errors["runs of custom_geometry and supply_voltage"].contains("ngspice stopped"),
-        "{:?}",
-        c.check_errors
+        c.signoff.errors[0].reason.contains("ngspice stopped"),
+        "{c:?}"
     );
+    assert!(c.voltages.error.contains("ngspice stopped"), "{c:?}");
+    assert!(c.check_errors.is_empty(), "{:?}", c.check_errors);
     let text = std::fs::read_to_string(&table).unwrap();
     let row = split(text.lines().nth(1).unwrap());
     assert_eq!((row[0], row[8]), ("a", "error"), "{text}");
+}
+
+/// Which runs of an entry failed is which runs' reports it didn't build,
+/// whatever failed action the build names: of an entry of two runs, the
+/// electromigration check's and the voltages' family's, and a dependency
+/// that they share, their pool's planned answers, whose output's name is the
+/// electromigration run's, each combination of failed actions fails exactly
+/// the runs whose reports are absent, each in its field, and places every
+/// report that built; a run's own failed action its failure's words, else the
+/// entry's whole failure, as the shared answers' failure fails both.
+#[test]
+fn failed_runs_are_those_whose_reports_are_absent() {
+    let directory = Directory::new();
+    std::fs::create_dir_all(directory.path().join("p")).unwrap();
+    let owner = "//p:v_gf180mcuD_signoff_reports";
+    let em = "p/v_gf180mcuD_electromigration_report.binpb";
+    let volts = "p/v_gf180mcuD_voltages_report.binpb";
+    let keyed = record::Keyed {
+        keys: BTreeMap::from([(
+            ("v".to_owned(), "_runs".to_owned()),
+            record::parsed(
+                "ledare.SweepKey",
+                &format!(
+                    "key: \"_runs\" status: \"run\" reports: \"@@{owner}\" \
+                     runs {{ tool: \"em\" field: \"electromigration\" keys: \"em_key\" report: \"{em}\" }} \
+                     runs {{ tool: \"volts\" field: \"voltages\" keys: \"supply_voltage\" report: \"{volts}\" }}"
+                ),
+                "key",
+            )
+            .unwrap(),
+        )]),
+        pdk: None,
+    };
+    let em_path = directory.write(em, b"");
+    let volts_path = directory.write(volts, b"");
+    // Each action, its output, and which runs' reports it keeps from
+    // building: each run's own, and the answers that both read.
+    let actions = [
+        (
+            "bazel-out/k8-fastbuild/bin/p/v_gf180mcuD_electromigration_report.binpb",
+            "em stopped",
+            [true, false],
+        ),
+        (
+            "bazel-out/k8-fastbuild/bin/p/v_gf180mcuD_voltages_report.binpb",
+            "volts stopped",
+            [false, true],
+        ),
+        (
+            "bazel-out/k8-fastbuild/bin/p/v_gf180mcuD_electromigration_answers.binpb",
+            "answers stopped",
+            [true, true],
+        ),
+    ];
+    for mask in 1..(1 << actions.len()) {
+        let failing: Vec<_> = actions
+            .iter()
+            .enumerate()
+            .filter(|(at, _)| mask & (1 << at) != 0)
+            .map(|(_, action)| action)
+            .collect();
+        let absent = [
+            failing.iter().any(|(_, _, keeps)| keeps[0]),
+            failing.iter().any(|(_, _, keeps)| keeps[1]),
+        ];
+        let mut reports: Reports = Vec::new();
+        for (path, gone) in [(&em_path, absent[0]), (&volts_path, absent[1])] {
+            if !gone {
+                reports.push(("v".to_owned(), "_runs".to_owned(), path.clone()));
+            }
+        }
+        let said: Vec<crate::events::Said> = failing
+            .iter()
+            .map(|(output, words, _)| crate::events::Said {
+                action: Some((owner.to_owned(), (*output).to_owned())),
+                words: (*words).to_owned(),
+            })
+            .collect();
+        let whole = said
+            .iter()
+            .map(|found| found.words.clone())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let placed = record::by_field(
+            reports,
+            BTreeMap::from([(("v".to_owned(), "_runs".to_owned()), whole.clone())]),
+            &BTreeMap::from([(("v".to_owned(), "_runs".to_owned()), said)]),
+            &keyed,
+        );
+        let failed: Vec<&str> = placed
+            .failures
+            .keys()
+            .map(|(_, field)| field.as_str())
+            .collect();
+        let expected: Vec<&str> = [("electromigration", absent[0]), ("voltages", absent[1])]
+            .iter()
+            .filter(|(_, gone)| *gone)
+            .map(|(field, _)| *field)
+            .collect();
+        assert_eq!(failed, expected, "mask {mask}: {placed:?}");
+        let placed_fields: Vec<&str> = placed
+            .reports
+            .iter()
+            .map(|(_, field, _)| field.as_str())
+            .collect();
+        let built: Vec<&str> = [("electromigration", absent[0]), ("voltages", absent[1])]
+            .iter()
+            .filter(|(_, gone)| !*gone)
+            .map(|(field, _)| *field)
+            .collect();
+        assert_eq!(placed_fields, built, "mask {mask}");
+        assert!(placed.named.is_empty(), "mask {mask}: {placed:?}");
+        // The shared answers alone: both runs fail, the voltages' run by the
+        // entry's whole failure, as no action of it names its outputs.
+        if mask == 0b100 {
+            assert_eq!(
+                placed.failures[&("v".to_owned(), "voltages".to_owned())],
+                "answers stopped"
+            );
+        }
+        // Each run's own action: each its own words.
+        if mask == 0b011 {
+            assert_eq!(
+                placed.failures[&("v".to_owned(), "voltages".to_owned())],
+                "volts stopped"
+            );
+            assert_eq!(
+                placed.failures[&("v".to_owned(), "electromigration".to_owned())],
+                "em stopped"
+            );
+        }
+    }
 }
 
 /// A report of a key's entry whose own file didn't build, or the event file

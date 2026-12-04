@@ -296,22 +296,23 @@ PDK's own, as `custom_geometry` or `supply_voltage`, is built by the variant's
 The record holds each run's report by its family, in the field of
 `VariantReport` named by it: `drc`, `signoff`, or a pool check's, as `voltages`,
 whatever key the PDK gives the run, as the reader finds each report's run in the
-entries' files, a report that an entry that failed built among them. A failure
-is the failed runs': in the field of each run whose report didn't build, told
-apart by the failed actions' outputs where an entry builds several, or, where a
-run fills no field or nothing tells which of several failed, under
-`Check errors` as `run of <keys>` or `runs of <keys>`, which no column is, never
-in another run's field. A key that no run answers has no report: its entry says
-so, and is no result, never a pass or a failure. The table shows `-` for it, and
-where the key names one of the fields that hold why a check had nothing to
-measure, `electromigration` and the checks that `volts` counts, and no run fills
-that field, the record holds the PDK's status there, its process and words
-alone, as `unchecked: "gf180mcuD lists it as unimplemented: ..."`; a key of
-another field, as a sign-off hazard's, and one that a sweep without layout
-doesn't answer, carry none. The sweep's own `<name>_pdk_entry` gives the reader
-what the PDK's list says of each key and the block's figures for its transients,
-which `volts` counts by; where it fails to build, the table says so under it,
-and names a check that failed to build by its entry.
+entries' files, a report that an entry that failed built among them, each held
+to the digest that the build's events record of it. A run failed exactly where
+its report didn't build, and its failure is in its field, never in another
+run's, with the words of the failed action that wrote it where the build names
+one; where a run fills no field, or nothing tells which of several runs failed,
+it is under `Check errors` as `run of <keys>` or `runs of <keys>`, which no
+column is. A key that no run answers has no report: its entry says so, and is no
+result, never a pass or a failure. The table shows `-` for it, and where the key
+names one of the fields that hold why a check had nothing to measure,
+`electromigration` and the checks that `volts` counts, and no run fills that
+field, the record holds the PDK's status there, its process and words alone, as
+`unchecked: "gf180mcuD lists it as unimplemented: ..."`; a key of another field,
+as a sign-off hazard's, and one that a sweep without layout doesn't answer,
+carry none. The sweep's own `<name>_pdk_entry` gives the reader what the PDK's
+list says of each key and the block's figures for its transients, which `volts`
+counts by; where it fails to build, the table says so under it, and names a
+check that failed to build by its entry.
 
 ## Results
 

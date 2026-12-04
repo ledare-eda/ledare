@@ -5947,16 +5947,23 @@ their formats: each field holds its run's report once, though two keys' entries
 built it, found among an entry's files by its path; where an entry's own file
 didn't build or can't be read, by the one run that the PDK's entry, or another
 variant's, names of it, and where none does, the entry is named by itself in
-`check_errors` with why, and the reader goes on; a report that an entry that
-failed built, which Bazel names in the entry's incomplete output group, as a
-run's beside one that faulted, goes as any other. A failure of an entry is the
-failure of its runs whose reports didn't build, by their paths in its own file,
-as Bazel tells failures by target: of one run, in the field that it fills; of
-several, each failed action of the entry's sign-off reports target (`reports` in
-its file) the failure of the run whose outputs begin with its report's stem
-(`<prefix>_voltages_`, `<target>/<key>/`), and what no action tells, of the
-others together; never in another run's field, so that a fault of one run never
-marks a run that built. A failure that no field holds goes in `check_errors`
+`check_errors` with why, and the reader goes on; a report that an entry of the
+sign-off that failed built, which Bazel names in the entry's incomplete output
+group, as a run's beside one that faulted, goes as any other, where an entry of
+another kind, as a spec check's of shards, shows its failure alone, as before.
+Each file of an entry of the sign-off is held to the length and the digest that
+the build's events record of it, as a variant's parameters' file is, so that a
+report that a later build put at its path is its entry's failure, with why, not
+the build's report. A run of an entry failed if and only if its report isn't
+among the files that the entry built, by their paths in its own file: that is
+its status, decided from what built alone, so that a failure that two runs
+share, as their pool's planned answers', fails both, and no run that built
+fails, whatever failed action the build names. Each failed run's failure is in
+the field that it fills, never in another run's, its words the failed actions of
+the entry's sign-off reports target (`reports` in its file) whose outputs begin
+with its report's stem (`<prefix>_voltages_`, `<target>/<key>/`), where any do,
+else the entry's whole failure: an action refines a failure's words and never
+decides which runs failed. A failure that no field holds goes in `check_errors`
 under a name of words with a space, which no field and no key holds, so that the
 table never reads it as a field's column's: a run's that fills no field,
 `run of <keys>`; several runs' that nothing tells apart, `runs of <keys>`
@@ -6007,10 +6014,14 @@ PDK's own that fills none still unbuilt); placing a report or a failure by the
 key's name where no file names its run (a geometric report given under
 `voltages` was read as a voltages report, and aborted the reader); a failed
 entry's reports left out, its failure every run's (a faulted voltage run hid a
-geometric run's report that built); a fieldless run's failure under its key
-alone in `check_errors` (under `voltages` the table read it as the `volts`
-column's failure); a field of the record apart for such failures (every record's
-format would change).
+geometric run's report that built); which runs failed decided by the failed
+actions' outputs (a failure of the planned answers that two runs share named the
+one's outputs alone, and hid the other's); reading what a failed spec check's
+entry built (a passing shard showed its value as the worst, where its failed
+shard made the cell `error`); a fieldless run's failure under its key alone in
+`check_errors` (under `voltages` the table read it as the `volts` column's
+failure); a field of the record apart for such failures (every record's format
+would change).
 
 ## Area, power and delay
 

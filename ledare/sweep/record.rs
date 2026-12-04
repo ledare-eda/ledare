@@ -658,18 +658,22 @@ fn joined(found: BTreeMap<(String, String), Vec<String>>) -> Failures {
 /// reader goes on. A report that an entry that failed built, of a run beside
 /// one that failed, goes as any other.
 ///
-/// A failure of an entry is the failure of its runs whose reports didn't
-/// build, as its own file names them by their reports' paths: of one run, in
-/// the field that it fills, or, where it fills none, named by its keys (`run
-/// of ...`); of several, each failed action of the entry's sign-off reports
-/// target the failure of the run that writes its output, and what no action
-/// tells of the failed runs, named by their keys together (`runs of ...`),
-/// never in a field. A status entry, which builds no run, gives its failure
-/// to no run: where no other entry of the variant says it, it is named by the
-/// status entries together (`entries of ...`). Where no file names an entry's
-/// runs, its failure is named by the entry (`entry of ...`). No such name is
-/// a field's, so that no failure of a run that fills none marks a field's
-/// column.
+/// A failure of an entry is the failure of exactly its runs whose reports
+/// aren't among the files that it built, as its own file names each run's
+/// report by its path, whatever failed action the build names: each in the
+/// field that it fills, or, where it fills none, named by its keys (`run of
+/// ...`), with the failed actions of the entry's sign-off reports target that
+/// write its outputs, where any do, else the entry's whole failure, so that a
+/// failure that two runs share, as their pool's planned answers', which names
+/// the one's outputs alone, fails both, and no run that built fails. Where
+/// every report built, the failure is the entry's own (`entry of ...`). Where
+/// no own file names its runs' reports, of one run, that run's; of several,
+/// named by their keys together (`runs of ...`), never in a field. A status
+/// entry, which builds no run, gives its failure to no run: where no other
+/// entry of the variant says it, it is named by the status entries together
+/// (`entries of ...`). Where no file names an entry's runs, its failure is
+/// named by the entry (`entry of ...`). No such name is a field's, so that no
+/// failure of a run that fills none marks a field's column.
 pub fn by_field(
     reports: Reports,
     failures: Failures,
@@ -767,82 +771,64 @@ pub fn by_field(
             }
         };
 
-        // The runs whose reports didn't build, by their paths in its own
-        // file; else, or where every report built, every run.
+        // Which runs failed: of its own file, which names each run's report
+        // by its path, exactly those whose reports aren't among the files
+        // that the entry built, whatever failed action the build names;
+        // where every report built, none, as the failure is the entry's
+        // own, as a file that it can't read. Without its own file, which
+        // runs failed can't be told: of one run, that run; of several, the
+        // runs together, never a field.
+        if !own {
+            match runs {
+                [run] => add_to(&mut fields, &mut named, run, said),
+                runs => {
+                    let runs: Vec<&SweepRun> = runs.iter().collect();
+                    add(&mut named, (variant.clone(), runs_name(&runs)), said);
+                }
+            }
+            continue;
+        }
         let paths = built
             .get(&(variant.clone(), check.clone()))
             .unwrap_or(&none);
-        let mut failed: Vec<&SweepRun> = if own {
-            runs.iter()
-                .filter(|run| !paths.iter().any(|path| is_report(path, &run.report)))
-                .collect()
-        } else {
-            Vec::new()
-        };
+        let failed: Vec<&SweepRun> = runs
+            .iter()
+            .filter(|run| !paths.iter().any(|path| is_report(path, &run.report)))
+            .collect();
         if failed.is_empty() {
-            failed = runs.iter().collect();
-        }
-        if let [run] = failed.as_slice() {
-            add_to(&mut fields, &mut named, run, said);
+            add(&mut named, (variant.clone(), entries_name(&[&check])), said);
             continue;
         }
 
-        // Of several, each failed action of the entry's sign-off reports
-        // target the failure of the run that writes its output.
-        let owner = if own {
-            keyed
-                .keys
-                .get(&(variant.clone(), check.clone()))
-                .map(|found| crate::events::canonical(&found.reports))
-                .unwrap_or_default()
-        } else {
-            String::new()
-        };
-        let told = causes.get(&(variant.clone(), check.clone()));
-        let mut untold: Vec<String> = Vec::new();
-        let mut identified: Vec<(&SweepRun, Vec<String>)> = Vec::new();
-        for cause in told.map_or(&[][..], Vec::as_slice) {
-            let run = cause.action.as_ref().and_then(|(label, output)| {
-                (!owner.is_empty() && *label == owner)
-                    .then(|| failed.iter().find(|run| writes(output, &run.report)))
-                    .flatten()
-            });
-            match run {
-                Some(run) => match identified
-                    .iter_mut()
-                    .find(|(found, _)| std::ptr::eq(*found, *run))
-                {
-                    Some((_, words)) => words.push(cause.words.clone()),
-                    None => identified.push((run, vec![cause.words.clone()])),
-                },
-                None => untold.push(cause.words.clone()),
-            }
-        }
-        if told.is_none_or(Vec::is_empty) {
-            untold.push(said);
-        }
-        for (run, words) in &identified {
-            add_to(&mut fields, &mut named, run, words.join("\n"));
-        }
-        if !untold.is_empty() {
-            let mut rest: Vec<&SweepRun> = failed
+        // Each failed run's failure: the failed actions of the entry's
+        // sign-off reports target that write its outputs, which tell its
+        // own cause apart; else the entry's whole failure, as a failure that
+        // two runs share, as their pool's planned answers', may name the
+        // one's outputs alone, and a failed run always fails.
+        let owner = keyed
+            .keys
+            .get(&(variant.clone(), check.clone()))
+            .map(|found| crate::events::canonical(&found.reports))
+            .unwrap_or_default();
+        let told = causes
+            .get(&(variant.clone(), check.clone()))
+            .map_or(&[][..], Vec::as_slice);
+        for run in failed {
+            let own_words: Vec<String> = told
                 .iter()
-                .copied()
-                .filter(|run| {
-                    !identified
-                        .iter()
-                        .any(|(found, _)| std::ptr::eq(*found, *run))
+                .filter(|cause| {
+                    cause.action.as_ref().is_some_and(|(label, output)| {
+                        !owner.is_empty() && *label == owner && writes(output, &run.report)
+                    })
                 })
+                .map(|cause| cause.words.clone())
                 .collect();
-            if rest.is_empty() {
-                rest = failed.clone();
-            }
-            let words = untold.join("\n");
-            if let [run] = rest.as_slice() {
-                add_to(&mut fields, &mut named, run, words);
+            let words = if own_words.is_empty() {
+                said.clone()
             } else {
-                add(&mut named, (variant.clone(), runs_name(&rest)), words);
-            }
+                own_words.join("\n")
+            };
+            add_to(&mut fields, &mut named, run, words);
         }
     }
     for ((variant, said), keys) in statuses {

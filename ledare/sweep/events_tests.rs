@@ -588,6 +588,110 @@ fn an_entry_of_other_runs_that_builds_one_is_a_report() {
     );
 }
 
+/// A report of an entry of the sign-off is placed only where it is the one
+/// that the build wrote: `a`'s DRC report, which a later build replaced at
+/// its path, of another length and digest than the event file records, is
+/// its entry's failure, not a report; and `b`'s, of an entry that failed,
+/// which the build wrote and a clean removed, is its failure, with why, not
+/// left out without a word.
+#[test]
+fn a_sign_off_report_is_the_builds() {
+    let directory = Directory::new();
+    let own = |variant: &str| {
+        directory.write(
+            &format!("s_{variant}_drc_entry.txtpb"),
+            format!(
+                "key: \"drc\"\nstatus: \"run\"\nruns {{ tool: \"drc_tool\" field: \"drc\" \
+                 keys: \"drc\" report: \"s_{variant}_gf180mcuD_drc_report.binpb\" }}\n"
+            )
+            .as_bytes(),
+        )
+    };
+    let own_a = own("a");
+    let own_b = own("b");
+    let replaced = directory.write("s_a_gf180mcuD_drc_report.binpb", b"later!");
+    let removed = directory.path().join("s_b_gf180mcuD_drc_report.binpb");
+    let built_digest = crate::record::sha256_hex(b"built");
+    let written = [
+        named_with(
+            "0",
+            &[
+                (&own_a, None, None),
+                (&replaced, Some(&built_digest), Some("5")),
+            ],
+        ),
+        built("//p:s_a_drc_entry", "0"),
+        named_with("1", &[(&own_b, None, None), (&removed, None, None)]),
+        json!({
+            "id": {"targetCompleted": {"label": "//p:s_b_drc_entry", "configuration": configuration()}},
+            "completed": {
+                "outputGroup": [{"name": "default", "fileSets": [{"id": "1"}], "incomplete": true}],
+                "failureDetail": {"message": "its build failed"},
+            },
+        }),
+    ];
+    let lines: String = written
+        .iter()
+        .map(|event| format!("{}\n", serde_json::to_string(event).unwrap()))
+        .collect();
+    let path = directory.write("events.json", lines.as_bytes());
+    let found = read(&path, &manifest()).expect("the event file reads");
+    assert_eq!(found.reports, Vec::new());
+    assert!(
+        found.failures[&("a".to_owned(), "drc".to_owned())]
+            .contains("isn't the one that the build wrote: 6 bytes, not the build's 5"),
+        "{:?}",
+        found.failures
+    );
+    assert!(
+        found.failures[&("b".to_owned(), "drc".to_owned())].contains("is no longer at"),
+        "{:?}",
+        found.failures
+    );
+}
+
+/// What a failed entry of another kind than the sign-off's built, as a spec
+/// check's passing shard beside a failed one, is no report, as before the
+/// entries were a key's, so that the check shows its failure alone, never a
+/// shard's passing value as the worst.
+#[test]
+fn a_failed_spec_checks_shards_stand_as_before() {
+    let directory = Directory::new();
+    let shard = directory.write("s_b_report_0.txtpb", b"");
+    let stderr = directory.write("stderr-shard", b"ngspice stopped: the second shard");
+    let written = [
+        named("0", std::slice::from_ref(&shard)),
+        action("shard_1", &stderr),
+        json!({
+            "id": {"targetCompleted": {"label": "//p:s_b_schematic_entry", "configuration": configuration()}},
+            "children": [{"actionCompleted": {
+                "primaryOutput": "bazel-out/k8-fastbuild/bin/p/shard_1.binpb",
+                "label": "//p:shard_1",
+                "configuration": configuration(),
+            }}],
+            "completed": {
+                "outputGroup": [{"name": "default", "fileSets": [{"id": "0"}], "incomplete": true}],
+                "failureDetail": {"message": "its action failed"},
+            },
+        }),
+    ];
+    let lines: String = written
+        .iter()
+        .map(|event| format!("{}\n", serde_json::to_string(event).unwrap()))
+        .collect();
+    let path = directory.write("events.json", lines.as_bytes());
+    let found = read(&path, &manifest()).expect("the event file reads");
+    assert_eq!(found.reports, Vec::new());
+    assert_eq!(found.entries, Vec::new());
+    assert_eq!(
+        found.failures,
+        failures(&[(
+            ("b", "schematic"),
+            "//p:shard_1's Genrule failed:\nngspice stopped: the second shard"
+        )])
+    );
+}
+
 /// A named set of `files`, each with the digest and the length that the
 /// event file records of it, as Bazel writes them, or none.
 fn named_with(named: &str, files: &[(&Path, Option<&str>, Option<&str>)]) -> Value {
