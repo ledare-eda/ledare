@@ -136,6 +136,7 @@ PdkCheckToolInfo = provider(
         "plans_pool": "Pool kind that this tool's check plans, or empty string.",
         "program": "DefaultInfo.files_to_run of the check executable.",
         "progress_message": "Bazel progress message for this tool's primary action, or empty string.",
+        "readings": "Of a `pool_check`, the key of the pool's readings file that its program reads, by which its run's report is named; empty string otherwise.",
         "reads_cells": "Whether this tool reads the layout's drawn cells.",
         "reads_children": "Whether this tool reads placed children's listed exceptions or cells.",
         "reads_circuit": "Whether this tool reads the block's circuit.",
@@ -350,6 +351,7 @@ def _ledare_check_tool_impl(ctx):
         allow_empty = True,
     )
     answers_set = _check_text(ctx.label, "answers_set", ctx.attr.answers_set, allow_empty = True)
+    readings = _check_text(ctx.label, "readings", ctx.attr.readings, allow_empty = True)
 
     if ctx.attr.memory_mb < 0:
         fail("%s: memory_mb must be non-negative, got %d" % (ctx.label, ctx.attr.memory_mb))
@@ -374,6 +376,8 @@ def _ledare_check_tool_impl(ctx):
             fail("%s: shape \"drc\" does not support `circuit_mode`" % ctx.label)
         if answers_set:
             fail("%s: shape \"drc\" cannot set `answers_set`" % ctx.label)
+        if readings:
+            fail("%s: shape \"drc\" cannot set `readings`" % ctx.label)
     elif shape == "signoff":
         if ctx.attr.adapter != None or adapter_mnemonic or adapter_progress_message:
             fail("%s: shape \"signoff\" cannot set `adapter`, `adapter_mnemonic`, or `adapter_progress_message`" % ctx.label)
@@ -387,6 +391,8 @@ def _ledare_check_tool_impl(ctx):
             fail("%s: shape \"signoff\" cannot set `reads_signoff`" % ctx.label)
         if (circuit_mnemonic or circuit_progress_message) and not ctx.attr.circuit_mode:
             fail("%s: `circuit_mnemonic` and `circuit_progress_message` require `circuit_mode = True`" % ctx.label)
+        if readings:
+            fail("%s: shape \"signoff\" cannot set `readings`" % ctx.label)
     elif shape == "pool_check":
         if ctx.attr.adapter != None or adapter_mnemonic or adapter_progress_message:
             fail("%s: shape \"pool_check\" cannot set `adapter`, `adapter_mnemonic`, or `adapter_progress_message`" % ctx.label)
@@ -404,6 +410,9 @@ def _ledare_check_tool_impl(ctx):
             fail("%s: shape \"pool_check\" with `reads_cells = True` cannot support `circuit_mode = True`" % ctx.label)
         if ctx.attr.circuit_mode and plans_pool:
             fail("%s: shape \"pool_check\" with `plans_pool` cannot support `circuit_mode = True`" % ctx.label)
+        if not readings:
+            fail("%s: shape \"pool_check\" requires `readings`, the key of the pool's readings file that its program reads" % ctx.label)
+        _validate_check_key(ctx.label, "readings", readings)
 
     return [
         DefaultInfo(files = depset(ctx.files.config)),
@@ -428,6 +437,7 @@ def _ledare_check_tool_impl(ctx):
             reads_periods = ctx.attr.reads_periods,
             reads_pools = reads_pools,
             reads_signoff = ctx.attr.reads_signoff,
+            readings = readings,
             shape = shape,
         ),
     ]
@@ -489,6 +499,9 @@ shapes: `drc`, `signoff`, and `pool_check`.
         ),
         "progress_message": attr.string(
             doc = "Bazel progress message for this tool's primary action.",
+        ),
+        "readings": attr.string(
+            doc = "The key of the pool's readings file that this `pool_check`'s program reads (`shape = \"pool_check\"` only, required), by which its run's report is named, whatever keys the entries that name the tool have.",
         ),
         "reads_cells": attr.bool(
             default = False,

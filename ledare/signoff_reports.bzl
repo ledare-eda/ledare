@@ -50,9 +50,11 @@ entry whose tool ran, with its run; "unimplemented" (with the PDK's
 `reason`) and "spec_held", which have no run; and "not_run", with why, for
 an entry whose tool reads a layout of a circuit alone.""",
         "families": """Dict from each of today's report families, `drc`,
-`signoff` and each pool check's key, to the run whose report its readers read
-under today's per-check names: the run of a tool that the list names, or,
-where the list names none for it, a transitional run of the toolbox's tool,
+`signoff` and each pool check's readings, to the run whose report its readers
+read under today's per-check names: of the list's runs of the family, the one
+that answers the family's own key, or else most keys, then by its tool's
+label, or, where the list names none for it, a transitional run of the
+toolbox's tool,
 so that the per-check tests, the tables and a sweep's entries read the reports
 that they read before. Step 2's 2.8 and 2.10 drop the readers and the
 transitional runs.""",
@@ -60,7 +62,9 @@ transitional runs.""",
         "runs": """The runs, in the list's order and then the transitional
 runs', each a struct of `tool` (the tool's Label), `shape`, `keys` (the
 list's keys that it answers, empty for a transitional run), `family` (its
-report family), `report` (the File that a table and a test read), `files`
+report family: `drc`, `signoff`, or a pool check's tool's `readings`),
+`report` (the File that a table and a test read, under today's name for the
+family's run in `families` and under `<target>/<key>_` for another), `files`
 (DRC's directory of the decks' files, or None), `outputs` (every File that
 it writes and its readers read), `config` (a depset of the tool's
 configuration Files, which no action of it reads) and `transitional`.""",
@@ -83,24 +87,38 @@ def _fault(ctx, outputs, message):
         progress_message = "Refusing a sign-off run of %{label}",
     )
 
+def _faulted_run(ctx, tool, keys, family, stem, why):
+    """Declares a run's outputs, as its shape names them, from a failing action.
+
+    `<stem>_report.binpb`, and of DRC `<stem>_files`, from an action that
+    fails saying `why` of the run's keys (`_fault`).
+    """
+    report = ctx.actions.declare_file(stem + "_report.binpb")
+    outputs = [report]
+    files = None
+    if tool.shape == "drc":
+        files = ctx.actions.declare_directory(stem + "_files")
+        outputs.append(files)
+    _fault(ctx, outputs, "%s: %s, of %s: %s" % (ctx.label, ", ".join(keys) or family, tool.label, why))
+    return struct(report = report, files = files, outputs = outputs)
+
 def _memory(tool):
     """The memory that a tool's action reserves, as `single_cpu_action` takes it."""
     return tool.memory_mb or 512
 
-def _drc_run(ctx, tool, layout, prefix):
+def _drc_run(ctx, tool, layout, stem):
     """DRC's two actions (`drc_actions`), with today's outputs.
 
     The DRC package's run of its decks and Ledare's adaptation of its
-    report, which read none of the tool's configuration, as what a deck's
-    rules mean is the judge's.
+    report, `<stem>_report.binpb` and `<stem>_files`, which read none of the
+    tool's configuration, as what a deck's rules mean is the judge's.
     """
-    name = prefix + "_drc_report"
-    report = ctx.actions.declare_file(name + ".binpb")
-    files = ctx.actions.declare_directory(prefix + "_drc_files")
+    report = ctx.actions.declare_file(stem + "_report.binpb")
+    files = ctx.actions.declare_directory(stem + "_files")
     drc_actions(
         ctx,
         layout,
-        name,
+        stem + "_report",
         report,
         files,
         runner = tool.program,
@@ -113,18 +131,15 @@ def _drc_run(ctx, tool, layout, prefix):
     )
     return struct(report = report, files = files, outputs = [report, files])
 
-def _signoff_run(ctx, tool, drawn, prefix, circuit_only):
+def _signoff_run(ctx, tool, drawn, stem, circuit_only):
     """The sign-off program's action, with today's command line and output.
 
     `layout_signoff`'s of a layout's cells and circuit, or
-    `circuit_signoff`'s of a circuit alone.
+    `circuit_signoff`'s of a circuit alone, writing `<stem>_report.binpb`.
     """
     pdk_info = drawn.pdk_info
     answers = pdk_info.answers.get("signoff")
-    if circuit_only:
-        report = ctx.actions.declare_file(prefix + "_circuit_signoff_report.binpb")
-    else:
-        report = ctx.actions.declare_file(prefix + "_signoff_report.binpb")
+    report = ctx.actions.declare_file(stem + "_report.binpb")
     if not answers:
         _fault(ctx, [report], "%s: %s reads the PDK's `signoff` answers, which %s has none of" % (ctx.label, tool.label, pdk_info.name))
         return struct(report = report, files = None, outputs = [report])
@@ -196,15 +211,15 @@ def _planned_answers(ctx, info, pdk, pdk_info, answers_set, prefix, planned):
     planned[answers_set] = out
     return out
 
-def _pool_check_run(ctx, tool, family, info, found, pdk, prefix, planned):
+def _pool_check_run(ctx, tool, family, info, found, pdk, prefix, stem, planned):
     """A pool check's action, with `_pool_report`'s command line and output.
 
-    Of the check that reads the readings of `family`, its key in
-    `_POOL_CHECKS`.
+    Of the check that reads the readings of `family`, its tool's `readings`,
+    writing `<stem>_report.binpb`.
     """
     drawn = found.drawn
     pdk_info = info.pdks[pdk]
-    report = ctx.actions.declare_file("%s_%s_report.binpb" % (prefix, family))
+    report = ctx.actions.declare_file(stem + "_report.binpb")
     done = struct(report = report, files = None, outputs = [report])
 
     def refuse(why):
@@ -241,8 +256,6 @@ def _pool_check_run(ctx, tool, family, info, found, pdk, prefix, planned):
         pool_answers = [ctx.file.pool_answers]
     if tool.reads_signoff and not pdk_info.signoff:
         return refuse("it reads the PDK's sign-off file, which %s has none of" % pdk_info.name)
-    if _memory(tool) not in (512, 1024):
-        return refuse("it reserves %d MB, where an action reserves 512 or 1024" % tool.memory_mb)
 
     # What the check reads of the block's spec and the pool, its readings,
     # in place of them, and, of a check whose readings hold the activities'
@@ -280,13 +293,30 @@ def _pool_check_run(ctx, tool, family, info, found, pdk, prefix, planned):
     )
     return done
 
-def _family(shape, keys):
-    """The report family of a run of a tool of `shape` answering `keys`."""
-    if shape == "drc":
+def _family(tool):
+    """The report family of a run of `tool`: of a pool check, its readings.
+
+    Of the tool alone, whatever keys the entries that name it have and in
+    whatever order the list gives them.
+    """
+    if tool.shape == "drc":
         return "drc"
-    if shape == "signoff":
+    if tool.shape == "signoff":
         return "signoff"
-    return keys[0]
+    return tool.readings
+
+def _legacy(family, groups):
+    """Of the list's runs of `family`, the one whose report keeps today's paths.
+
+    The run that answers the family's own key (`drc`, or a pool check's), or
+    else the one that answers most keys, then by its tool's label: chosen by
+    what the runs are, never by the list's order (decision 21), as the
+    family's readers read that run's report under today's names.
+    """
+    return sorted(
+        groups,
+        key = lambda group: (family not in group.keys, -len(group.keys), str(group.tool.label)),
+    )[0]
 
 def _signoff_reports_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
@@ -320,18 +350,15 @@ def _signoff_reports_impl(ctx):
     runs = []
     families = {}
 
-    def declare(tool, keys, family, transitional):
-        if family in families:
-            # A second run of one family would write the first's outputs.
-            report = ctx.actions.declare_file("%s_%s_fault.binpb" % (prefix, "_".join(keys) or family))
-            _fault(ctx, [report], "%s: %s answers %s, whose report %s already writes" % (ctx.label, tool.label, ", ".join(keys) or family, families[family].tool))
-            made = struct(report = report, files = None, outputs = [report])
+    def declare(tool, keys, family, stem, legacy, transitional):
+        if _memory(tool) not in (512, 1024):
+            made = _faulted_run(ctx, tool, keys, family, stem, "it reserves %d MB, where an action reserves 512 or 1024" % tool.memory_mb)
         elif tool.shape == "drc":
-            made = _drc_run(ctx, tool, found.drawn, prefix)
+            made = _drc_run(ctx, tool, found.drawn, stem)
         elif tool.shape == "signoff":
-            made = _signoff_run(ctx, tool, found.drawn, prefix, circuit_only)
+            made = _signoff_run(ctx, tool, found.drawn, stem, circuit_only)
         else:
-            made = _pool_check_run(ctx, tool, family, info, found, pdk, prefix, planned)
+            made = _pool_check_run(ctx, tool, family, info, found, pdk, prefix, stem, planned)
         run = struct(
             tool = tool.label,
             shape = tool.shape,
@@ -344,12 +371,29 @@ def _signoff_reports_impl(ctx):
             transitional = transitional,
         )
         runs.append(run)
-        if family not in families:
+        if legacy:
             families[family] = run
         return run
 
+    # Of each family, the run whose report keeps today's paths,
+    # `<prefix>_<family>_...`, which today's readers read (`_legacy`); any
+    # other run of the family writes under the target's own directory, named
+    # by its first key, `<target>/<key>_...`, as keys are the list's own.
+    by_family = {}
     for group in grouped.values():
-        run = declare(group.tool, group.keys, _family(group.tool.shape, group.keys), False)
+        by_family.setdefault(_family(group.tool), []).append(group)
+    legacy_runs = {family: _legacy(family, groups).tool.label for family, groups in by_family.items()}
+
+    def legacy_stem(family):
+        if family == "signoff" and circuit_only:
+            return prefix + "_circuit_signoff"
+        return prefix + "_" + family
+
+    for group in grouped.values():
+        family = _family(group.tool)
+        legacy = legacy_runs[family] == group.tool.label
+        stem = legacy_stem(family) if legacy else "%s/%s" % (ctx.label.name, group.keys[0])
+        run = declare(group.tool, group.keys, family, stem, legacy, False)
         for key in group.keys:
             entries[key] = struct(status = "run", title = entries[key].title, reason = "", run = run)
 
@@ -363,7 +407,7 @@ def _signoff_reports_impl(ctx):
             continue
         if circuit_only and not tool.circuit_mode:
             continue
-        declare(tool, [], family, True)
+        declare(tool, [], family, legacy_stem(family), True, True)
 
     outputs = depset([output for run in runs for output in run.outputs])
     groups = {

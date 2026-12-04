@@ -746,52 +746,56 @@ list proto. Each `ledare_pool` declares a layout simulation pool
 and the `estimates` its planning reads. In step 2, `ledare_check_tool` is closed
 to today's three toolbox shapes (`drc`, `signoff`, and `pool_check`) so that
 folding the per-check targets preserves today's action command lines and disk
-cache hits; a generic program interface for a PDK's own checks, a
-per-block-and-PDK manifest (which nothing would read yet), and a public `checks`
-attribute on `ledare_sweep` are deferred. During step 2, every hazard that is
-unchecked today is listed by its PDK as unimplemented (`unimplemented_reason`)
-with today's reason; per decision 27 (2026-12-04), unimplemented entries never
-render as rows among findings and instead appear only in the closed bottom
-section ("Unchecked by the PDK") of the Markdown sign-off table and sign-off
-view, while pruning inapplicable hazards per PDK remains a separate later change
-for review. `narrow_poly` is classified as `basis = "guideline"` on both bundled
-PDKs (`gf180mcuD` and `sky130A`), while a downstream PDK may still declare it as
-a rule (confirmed in decision 30, 2026-12-04, matching
-`Signoff.narrow_poly.guideline = true` and the sign-off table's Guidelines part,
-after confirming that no exceptions file in `blocks/` or `ledare/tests/` listed
-a `narrow_poly` entry), so accepted `narrow_poly` shortfalls use
-`guideline_decline` rather than `known_violation`. The list rules' attribute
-names stand as declared (decision 29, 2026-12-04). Sweep entries stay per key.
-Analysis on `ledare_check`, `ledare_pool` and `ledare_pdk` refuses Ledare's
-reserved keys (`symmetry`, `drops`, `matching`, `matching_guidance`,
-`postlayout`, `lvs`, `extraction`, `layout`, `Layout.finish`, `fill_removed`,
-`fill_mirrored`, `gaps_alike`, `g13`, `g13_end_cap`, `g13_enclosure`,
-`g13_space`, `rows_diff`, `rows_poly`, `spec`, `signoff`, `default`,
-`pdk_names`, `gate_artifacts`, `guidelines`, `transient_figures`), keys
-beginning with `_` (hidden Bazel output groups) or `estimates_` or ending with
-`_estimates` (colliding with exceptions extraction's per-PDK estimate outputs),
-keys that fail `[a-z][a-z0-9_]*` (such as commas or leading `-` that collide
-with `--test_filter`), duplicate check keys, duplicate pool kinds or pool
-opt-out keys, a pool naming an estimate not declared on its `ledare_pdk`, a
-pool's `opt_out_key` on any check entry that does not plan that pool, more than
-one distinct tool claiming to plan the same pool (while multiple entries sharing
-one configured tool share one run), a tool that reads an undeclared pool kind,
-and invalid `opt_out_follows` targets (dangling keys, follow chains, or
-unimplemented targets). `ledare_pdk` compiles `<name>_list.binpb` from
-Starlark-emitted textproto via `//tools/proto:binary_proto` (no Python on the
-build path) and exposes it on `PdkInfo.list` and `OutputGroupInfo.list`, leaving
-`DefaultInfo` descriptor-only and keeping `list.proto` free of execution-root or
-runfiles paths so one binary serves both build actions and tests without
-invalidating when a tool binary or configuration file changes. *Rejected:*
-adding the list rules to `ledare.bzl` (already over 11,000 lines); compiling the
-list in a new Python program (new programs are Rust or Starlark); an open
-PDK-own tool command-line interface in step 2 (would force command-line churn
-before folding); encoding execution-root paths into `PdkList` (would force two
-files per PDK and couple list metadata to tool paths); keeping
-`spec_held_guidelines` and `left_out` in separate side messages (splits a PDK's
-check metadata across multiple lists); allowing `matching` as a `ledare_check`
-entry to carry its omissions (weakens the invariant boundary); pruning unchecked
-hazards inside step 2 (mixes table-content changes with structural migration).
+cache hits; a `pool_check` tool states the readings that its program reads
+(`readings`, required), by which its run's report is named, so that which entry
+of the tool the list puts first changes no run (signoff.md, "Every check of a
+layout is a build action ..."); a generic program interface for a PDK's own
+checks, a per-block-and-PDK manifest (which nothing would read yet), and a
+public `checks` attribute on `ledare_sweep` are deferred. During step 2, every
+hazard that is unchecked today is listed by its PDK as unimplemented
+(`unimplemented_reason`) with today's reason; per decision 27 (2026-12-04),
+unimplemented entries never render as rows among findings and instead appear
+only in the closed bottom section ("Unchecked by the PDK") of the Markdown
+sign-off table and sign-off view, while pruning inapplicable hazards per PDK
+remains a separate later change for review. `narrow_poly` is classified as
+`basis = "guideline"` on both bundled PDKs (`gf180mcuD` and `sky130A`), while a
+downstream PDK may still declare it as a rule (confirmed in decision 30,
+2026-12-04, matching `Signoff.narrow_poly.guideline = true` and the sign-off
+table's Guidelines part, after confirming that no exceptions file in `blocks/`
+or `ledare/tests/` listed a `narrow_poly` entry), so accepted `narrow_poly`
+shortfalls use `guideline_decline` rather than `known_violation`. The list
+rules' attribute names stand as declared (decision 29, 2026-12-04). Sweep
+entries stay per key. Analysis on `ledare_check`, `ledare_pool` and `ledare_pdk`
+refuses Ledare's reserved keys (`symmetry`, `drops`, `matching`,
+`matching_guidance`, `postlayout`, `lvs`, `extraction`, `layout`,
+`Layout.finish`, `fill_removed`, `fill_mirrored`, `gaps_alike`, `g13`,
+`g13_end_cap`, `g13_enclosure`, `g13_space`, `rows_diff`, `rows_poly`, `spec`,
+`signoff`, `default`, `pdk_names`, `gate_artifacts`, `guidelines`,
+`transient_figures`), keys beginning with `_` (hidden Bazel output groups) or
+`estimates_` or ending with `_estimates` (colliding with exceptions extraction's
+per-PDK estimate outputs), keys that fail `[a-z][a-z0-9_]*` (such as commas or
+leading `-` that collide with `--test_filter`), duplicate check keys, duplicate
+pool kinds or pool opt-out keys, a pool naming an estimate not declared on its
+`ledare_pdk`, a pool's `opt_out_key` on any check entry that does not plan that
+pool, more than one distinct tool claiming to plan the same pool (while multiple
+entries sharing one configured tool share one run), a tool that reads an
+undeclared pool kind, and invalid `opt_out_follows` targets (dangling keys,
+follow chains, or unimplemented targets). `ledare_pdk` compiles
+`<name>_list.binpb` from Starlark-emitted textproto via
+`//tools/proto:binary_proto` (no Python on the build path) and exposes it on
+`PdkInfo.list` and `OutputGroupInfo.list`, leaving `DefaultInfo` descriptor-only
+and keeping `list.proto` free of execution-root or runfiles paths so one binary
+serves both build actions and tests without invalidating when a tool binary or
+configuration file changes. *Rejected:* adding the list rules to `ledare.bzl`
+(already over 11,000 lines); compiling the list in a new Python program (new
+programs are Rust or Starlark); an open PDK-own tool command-line interface in
+step 2 (would force command-line churn before folding); encoding execution-root
+paths into `PdkList` (would force two files per PDK and couple list metadata to
+tool paths); keeping `spec_held_guidelines` and `left_out` in separate side
+messages (splits a PDK's check metadata across multiple lists); allowing
+`matching` as a `ledare_check` entry to carry its omissions (weakens the
+invariant boundary); pruning unchecked hazards inside step 2 (mixes
+table-content changes with structural migration).
 
 **Every PDK answers every hazard of `Signoff`: by a deck and its rules, by the
 figures that Ledare's generic check reads, each with its source, or as unchecked

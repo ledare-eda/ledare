@@ -14,10 +14,14 @@ PDK's compiled files through its `PdkInfo` provider.
 > [!NOTE] `ledare_pdk`'s `checks`, `pools`, `matching_left_out`, and
 > `matching_left_out_guidelines` attributes declare and validate check-list
 > metadata (compiled into `<name>_list.binpb` on `PdkInfo.list` and the `list`
-> output group). Exceptions extraction, validation, and `unfinished` checking
-> read `PdkInfo.list`; block sign-off actions, tests, and sign-off tables still
-> read the built-in sign-off wiring and catalogue while runtime adoption
-> proceeds.
+> output group). Exceptions extraction, validation, `unfinished` checking and
+> the sign-off tables read `PdkInfo.list`. A block's sign-off report actions run
+> through each listed tool's executable and action traits, one run of each tool
+> in the block's `<block>_<pdk>_signoff_reports` target, with an output group of
+> each check's key. Until the block's sign-off test judges every entry and
+> sweeps read the list, a block keeps its per-check tests, and a report that
+> they read of a check that the list answers by no tool is a run of Ledare's own
+> tool; the reports' programs still read the PDK's sign-off catalogue.
 
 Ledare's own invariants—shorts, opens and floating conductors (`Layout.finish`),
 LVS (`lvs`), geometric matching (`matching`), electrical symmetry and matched
@@ -182,10 +186,13 @@ Every `ledare_check` sets **exactly one** of three entry kinds:
 
 `ledare_check_tool` declares a check tool's shape (`"drc"`, `"signoff"`, or
 `"pool_check"`), its executable (`program`, plus `adapter` for `"drc"`), action
-metadata (`mnemonic`, `progress_message`, `memory_mb`, and circuit-mode
-variants), input traits (`reads_cells`, `reads_circuit`, `reads_children`,
-`reads_periods`, `reads_signoff`, `answers_set`, `reads_pools`, `plans_pool`),
-and any `config` files the tool's action reads.
+metadata (`mnemonic`, `progress_message`, `memory_mb` of 0, 512 or 1024, and
+circuit-mode variants), input traits (`reads_cells`, `reads_circuit`,
+`reads_children`, `reads_periods`, `reads_signoff`, `answers_set`,
+`reads_pools`, `plans_pool`), of a `"pool_check"` the readings that its program
+reads (`readings`, required), and any `config` files the tool's action reads.
+Entries that name one configured tool share one run of it, whatever their order
+in `checks`.
 
 `ledare_pool` declares a layout simulation pool's `kind`, optional
 `opt_out_key`, `figures` files, declared `estimates`, `planner` executable, and
