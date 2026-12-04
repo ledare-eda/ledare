@@ -1,0 +1,66 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "eight_bit"
+
+# A layout fixture of an 8-bit capacitor array split across four fill-exclusion
+# statements, which simulates nothing: no DC state and no activity.
+unchecked {
+  check: "electromigration"
+  why: "a fixture of rows of capacitor units, which simulates nothing: it has no "
+       "spec, and so no DC state and no activity"
+}
+
+unchecked {
+  check: "drops"
+  why: "a fixture of rows of capacitor units, which simulates nothing: it has no "
+       "spec, and so no DC state and no activity"
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "the four fill-exclusion statements keep DE.4's 20 um between the groups "
+       "of rows so each exclusion stays under DE.3's 15000 um^2, past Ledare's "
+       "5 um compactness tolerance"
+  item { name: "C0/C1/C2/C3/C4/C5/C6/C7/CD: compactness" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "the fixture's row pattern places each bit in band rows with one unit of "
+       "C0 in the top group and CD in the bottom group and no surrounding dummy "
+       "units, so interdigitation, common centroid, dispersion and dummies fall "
+       "short"
+  item { name: "C0/C1/C2/C3/C4/C5/C6/C7/CD: interdigitation" }
+  item { name: "C0/C1/C2/C3/C4/C5/C6/C7/CD: common centroid" }
+  item { name: "C0/C1/C2/C3/C4/C5/C6/C7/CD: dispersion" }
+  item { name: "C0/C1/C2/C3/C4/C5/C6/C7/CD: dummies" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "each row's top plates are chained left to the top-plate column, so wiring "
+       "resistance per plate varies across the 16 columns"
+  item { name: "C0/C1/C2/C3/C4/C5/C6/C7/CD: same wiring" }
+}
+
+guideline_decline {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "the units are gf180mcuD's smallest 5 um x 5 um MIM plate"
+  item { name: "C0/C1/C2/C3/C4/C5/C6/C7/CD: non-minimum size" }
+}
+
+known_violation {
+  check: "symmetry"
+  pdk: "gf180mcuD"
+  why: "the fixture's simple band-row routing does not equalize bottom-to-top "
+       "wiring coupling per unit across the 9 bits"
+  item { name: "C0/C1/C2/C3/C4/C5/C6/C7/CD: same coupling" }
+}

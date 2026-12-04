@@ -7,6 +7,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_exceptions", "ledare_verification")
 load("//ledare/tests:fixtures.bzl", "fixture_block")
+load("//ledare/tests:pdks.bzl", "PDK_TARGETS")
 load("//ledare/tests/assisted_pair:lowered.bzl", "lowered")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -552,6 +553,117 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         "//ledare/layout/rows:placed_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# An 8-bit MIM capacitor array (one capacitor per bit, 256 units of 5 um x 5 um)
+# on gf180mcuD in one layout with its 16 rows split across four `exclude_fill`
+# statements so each stays under DE.3's 15,000 um^2 while keeping DE.4's 20 um
+# between groups (docs/proposals/parallel_passives.md, step 2b). Its sign-off
+# tests (`_signoff`, `_lvs`, `_matching`, `_symmetry`) use `fixture_block`'s own
+# sizes and timeouts.
+fixture_block(
+    name = "eight_bit",
+    exceptions = "eight_bit_exceptions.txtpb",
+    layout = "eight_bit.stk.star",
+    parameters = {
+        "gf180mcuD": {
+            "unit_length": {"um": 5},
+            "unit_width": {"um": 5},
+        },
+    },
+    parameters_message = "ledare.tests.capacitor_units_test.UnitsParameters",
+    schematic = "eight_bit.schi.star",
+    deps = [":units_py_pb2"],
+)
+
+# Checks that eight_bit on gf180mcuD draws four separate exclusions under DE.3
+# separated by DE.4's 20 um (where one combined box exceeds DE.3), and that the
+# matching report measures all 9 members at the precise level with compactness
+# short by the 20 um between groups (eight_bit_test.py). Small (short timeout):
+# reads two built proto outputs.
+py_test(
+    name = "eight_bit_test",
+    size = "small",
+    timeout = "short",
+    srcs = ["eight_bit_test.py"],
+    args = [
+        "--cells=$(rlocationpath :eight_bit_gf180mcuD_cells.binpb)",
+        "--matching=$(rlocationpath :eight_bit_gf180mcuD_matching_report)",
+    ],
+    data = [
+        ":eight_bit_gf180mcuD_cells.binpb",
+        ":eight_bit_gf180mcuD_matching_report",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/signoff/matching:matching_report_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Acceptance tests for row-named `exclude_fill` on gf180mcuD
+# (docs/proposals/parallel_passives.md, step 2b): split capacitor keeping DE.4's
+# 20 um, interleaved/unnamed-block/side-by-side-frame refusals naming both,
+# rail-between/block-with-passive/spaced-blocks accepted cases through DRC and
+# LVS, and diagram-vs-script exclusion parity (fill_exclusion_rows_test.py).
+# Small (short timeout), in eight shards (one test each): each shard runs at
+# most two small layouts through draw, DRC and LVS (~1 to 5 s each).
+py_test(
+    name = "fill_exclusion_rows_test",
+    size = "small",
+    timeout = "short",
+    srcs = ["fill_exclusion_rows_test.py"],
+    args = [
+        "--host=$(rlocationpath //ledare/layout/procedural:script_layout)",
+        "--draw=$(rlocationpath //ledare/layout/draw:draw_for_tests)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "--descriptors=$(rlocationpath :two_bit_parameters_descriptors)",
+        "--two-bit-cells=$(rlocationpath :two_bit_gf180mcuD_cells.binpb)",
+        "--magic=$(rlocationpath //third_party/magic)",
+        "--netgen=$(rlocationpath //tools/netgen)",
+    ],
+    data = [
+        ":two_bit_gf180mcuD_cells.binpb",
+        ":two_bit_parameters_descriptors",
+        "//ledare/layout/draw:draw_for_tests",
+        "//ledare/layout/procedural:script_layout",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+        "//third_party/magic",
+        "//tools/netgen",
+    ],
+    python_version = PYTHON_VERSION,
+    shard_count = 8,
+    deps = [
+        ":two_bit",
+        ":two_bit_description",
+        ":units_py_pb2",
+        "//ledare:block",
+        "//ledare:units",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:cells",
+        "//ledare/layout:child_cells",
+        "//ledare/layout:draw_failure_py_pb2",
+        "//ledare/layout:dummies",
+        "//ledare/layout:gds",
+        "//ledare/layout/drawers:diagram_drawer",
+        "//ledare/layout/drawers:script_drawer",
+        "//ledare/layout/procedural:script",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        PDK_TARGETS["gf180mcuD"].physical_verification,
+        "//ledare/pdk:testing",
+        "//ledare/schematic",
+        "//ledare/schematic/procedural:testing",
+        "//ledare/signoff/drc:drc_check",
+        "//ledare/signoff/lvs:lvs_check",
+        "//third_party/python:sharded_unittest",
         "@rules_python//python/runfiles",
     ],
 )
