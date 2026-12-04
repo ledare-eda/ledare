@@ -11166,24 +11166,26 @@ cells of one, and extends a stated passive row's fill exclusion to its full
 drawn bounding box (including a `legs = "down"` stub) in both `passive_gap` and
 `cells_gap` (`extend_stated_passive_fill`) when spacing it from another
 statement or an unstated capacitor row so that DE.4's full space holds between
-the drawn boxes even across a row of cells. Without `exclude_fill` merging them,
-gf180mcuD's NDMY holds two rows of units 20 µm apart. The centroid guard counts
-a unit row's places of each capacitor, whatever their turn
-(procedural/centroids.rs), so an array whose members stand in two rows in
-unequal shares pins the channel between them, as the two-bit fixture does. A
-stub from a foot (`<row>.<capacitor>.b.<k>`) ends at a via, or at a point where
-a via stands whose stack takes the bottom plates' metal, at an end or within it,
-that one order holds beyond the row's bound on the legs' side
-(procedural/feet.rs): an order that names the row's bound and, next to it, the
-via or a segment that ends at the via or at the point that it stands at, that
-orders their shapes with their pads (no `own`), from the top down, the via below
-the bound where the legs leave down and above it where they leave up, on every
-layer or on the bottom plates'; refused after the run, at the stub, saying which
-it misses: no order, a reversed one, one across, one of other layers alone, an
-`own` one, one with things between the bound and the via; and a stub that ends
-where no via stands whose stack takes the plates' metal. The two stand next to
-each other as the lowering holds apart only an order's neighbours, each two by
-the space of the metal that both stand on
+the drawn boxes even across a row of cells (frames side by side remain spaced by
+their rows' drawn shapes in `facing::clearance`, not by statement boxes, so
+`finish` refuses side-by-side statement boxes nearer than DE.4 until the frame
+gap is widened). Without `exclude_fill` merging them, gf180mcuD's NDMY holds two
+rows of units 20 µm apart. The centroid guard counts a unit row's places of each
+capacitor, whatever their turn (procedural/centroids.rs), so an array whose
+members stand in two rows in unequal shares pins the channel between them, as
+the two-bit fixture does. A stub from a foot (`<row>.<capacitor>.b.<k>`) ends at
+a via, or at a point where a via stands whose stack takes the bottom plates'
+metal, at an end or within it, that one order holds beyond the row's bound on
+the legs' side (procedural/feet.rs): an order that names the row's bound and,
+next to it, the via or a segment that ends at the via or at the point that it
+stands at, that orders their shapes with their pads (no `own`), from the top
+down, the via below the bound where the legs leave down and above it where they
+leave up, on every layer or on the bottom plates'; refused after the run, at the
+stub, saying which it misses: no order, a reversed one, one across, one of other
+layers alone, an `own` one, one with things between the bound and the via; and a
+stub that ends where no via stands whose stack takes the plates' metal. The two
+stand next to each other as the lowering holds apart only an order's neighbours,
+each two by the space of the metal that both stand on
 (routing/lowering/passes/graph_rows.rs): a shield between them, on other metal,
 holds nothing on the plates', nor do two orders that reach the via through a
 third thing. A via at a foot, and an access or a collector that escapes from

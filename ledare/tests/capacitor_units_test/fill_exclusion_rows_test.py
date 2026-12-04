@@ -58,8 +58,8 @@ from ledare.pdk import testing as pdk_testing
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import Block, Generator
 from ledare.signoff.drc import drc_check
-from ledare.toolbox.lvs import lvs_check
 from ledare.tests.capacitor_units_test.units_pb2 import UnitsParameters
+from ledare.toolbox.lvs import lvs_check
 from third_party.python import sharded_unittest
 
 _PDK = "gf180mcuD"

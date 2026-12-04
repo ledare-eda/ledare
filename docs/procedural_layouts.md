@@ -218,7 +218,11 @@ and `place_rows` takes two frames or more, left to right, each placed about an
 axis of its own, the gaps between neighbouring frames in its `gaps`, each named
 by the two frames' names, and `align`, where they stand level: `"top"`,
 `"bottom"`, or a tuple of rows' names, one of each frame, left to right, whose
-rails stand at one height.
+rails stand at one height. Placement spaces frames side by side by their rows'
+drawn shapes, not by the boxes that `exclude_fill` statements draw, so where two
+frames carry separate statements whose drawn boxes stand nearer than the PDK's
+fill-exclusion space (DE.4 on gf180mcuD), `finish` refuses them; widen the gap
+between the frames in `place_rows`' `gaps`.
 
 **Row images** (`images = [...]` on `frame`, or on a single-frame `place_rows`)
 state that two rows of a capacitor or of capacitor units of that frame are each

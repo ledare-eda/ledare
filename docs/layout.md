@@ -1943,17 +1943,20 @@ states no area, as a block drawn elsewhere, and holds the fill exclusion that
 the cell and its blocks draw, merged, the blocks', the boxes and its own
 devices', to the space, notches within one piece included: a box near an
 unstated MIM's NDMY is refused, and a statement that names that row too joins
-them. A passive row that no statement names is covered when it stands between
-rows of one statement, just as a rail between two rows of a capacitor is. Where
-the PDK caps the area of one merged fill exclusion (GF180MCU's DE.3, 15,000 µm²;
-SKY130 has no such limit), `finish` also merges every shape of the exclusion's
-layer across the finished cell — the cell's own units' and statements' boxes,
-and placed blocks' and subcells' at any depth, joining shapes that overlap, abut
-or meet at a corner — and refuses each piece whose merged area (excluding holes)
-exceeds the limit, naming the rule, the area against the limit, the statements
-whose boxes are in the piece and the placed cells by their paths. A block drawn
-elsewhere has no shapes for `finish` to read, so its own exclusion is the
-block's DRC's to hold, at sign-off.
+them. Placement spaces statements in frames side by side by their rows' drawn
+shapes, not by the boxes the statements draw, so `finish` may refuse two such
+boxes nearer than the exclusion's space (DE.4 on gf180mcuD); widen the gap
+between the frames. A passive row that no statement names is covered when it
+stands between rows of one statement, just as a rail between two rows of a
+capacitor is. Where the PDK caps the area of one merged fill exclusion
+(GF180MCU's DE.3, 15,000 µm²; SKY130 has no such limit), `finish` also merges
+every shape of the exclusion's layer across the finished cell — the cell's own
+units' and statements' boxes, and placed blocks' and subcells' at any depth,
+joining shapes that overlap, abut or meet at a corner — and refuses each piece
+whose merged area (excluding holes) exceeds the limit, naming the rule, the area
+against the limit, the statements whose boxes are in the piece and the placed
+cells by their paths. A block drawn elsewhere has no shapes for `finish` to
+read, so its own exclusion is the block's DRC's to hold, at sign-off.
 
 #### For an integrator
 

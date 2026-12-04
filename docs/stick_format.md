@@ -820,10 +820,14 @@ those that exist in it.
 
 The frames stand left to right, in the order of `frames`. How far apart two
 neighbours stand is the lowering's choice unless a gap statement says (see
-[Stating a choice](#stating-a-choice)). Everything in one frame's `columns`
-stands left of everything in the next frame's. A column that stands between two
-frames is written in the left frame's list, after its `right_end` entries. A
-wire or rail of either frame may list it.
+[Stating a choice](#stating-a-choice)); placement spaces frames side by side by
+their rows' drawn shapes, not by the boxes that `exclude_fill` statements draw,
+so where two frames carry separate statements whose drawn boxes stand nearer
+than the PDK's fill-exclusion space (DE.4 on gf180mcuD), `finish` refuses them
+and a gap statement widens the gap between the frames. Everything in one frame's
+`columns` stands left of everything in the next frame's. A column that stands
+between two frames is written in the left frame's list, after its `right_end`
+entries. A wire or rail of either frame may list it.
 
 Heights in two frames have nothing to do with each other, except where a strap
 joins two rails, or a wire of one frame lists something of the other, or `align`
