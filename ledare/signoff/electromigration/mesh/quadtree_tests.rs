@@ -6156,3 +6156,122 @@ fn collect_kept_subrects_charges_leaf_ordering_before_allocating() {
         assert_eq!(work, 0);
     }
 }
+
+/// Pin-face isolation must probe every leaf touching a `(pin, face)` pair
+/// (at most 4 sharing `pin`) without early exit, keeping isolation work and
+/// budget refusals invariant across `D_4` on both quadtree and unbounded paths.
+#[test]
+fn pin_face_isolation_work_is_d4_invariant_on_asymmetric_cut_witness() {
+    let d4_rect = |r: Rect, op: usize| -> Rect {
+        let map = |mut x: i64, mut y: i64| {
+            if op & 4 != 0 {
+                x = -x;
+            }
+            for _ in 0..(op & 3) {
+                let (nx, ny) = (-y, x);
+                x = nx;
+                y = ny;
+            }
+            (x, y)
+        };
+        let (ax, ay) = map(r.x0, r.y0);
+        let (bx, by) = map(r.x1, r.y1);
+        rect(ax.min(bx), ay.min(by), ax.max(bx), ay.max(by))
+    };
+    let d4_pin2 = |(mut x, mut y): (i128, i128), op: usize| -> (i128, i128) {
+        if op & 4 != 0 {
+            x = -x;
+        }
+        for _ in 0..(op & 3) {
+            let (nx, ny) = (-y, x);
+            x = nx;
+            y = ny;
+        }
+        (x, y)
+    };
+    let metal = rect(0, 0, 16, 8);
+    let cut = rect(6, 2, 7, 6);
+    let face = rect(6, 2, 10, 6);
+    let pin = (16i128, 8i128);
+
+    for h_fine in [dyadic_int(8), None] {
+        let run_case = |op: usize, budget: usize| -> (bool, usize) {
+            let tm = [d4_rect(metal, op)];
+            let tc = [d4_rect(cut, op)];
+            let tf = [d4_rect(face, op)];
+            let tp = [d4_pin2(pin, op)];
+            let union = build_piece_union(&tm, &mut DiagonalBudget::default()).expect("union");
+            let features =
+                build_piece_features(&union, &tc, &tf, &tp, h_fine, 3, 1).expect("features");
+            let mut work = budget;
+            let ok = super::build_quadtree_with_isolation_work(
+                &union, &features, h_fine, 3.0, MOST_CELLS, 3, None, &mut work,
+            )
+            .is_ok();
+            (ok, work)
+        };
+        let (ok_full, rem_full) = run_case(0, 10_000);
+        assert!(ok_full);
+        let needed = 10_000 - rem_full;
+        assert!(needed > 0);
+        let mut saw_err = false;
+        let mut saw_ok = false;
+        for budget in 0..=(needed + 4) {
+            let base = run_case(0, budget);
+            if base.0 {
+                saw_ok = true;
+            } else {
+                saw_err = true;
+            }
+            for op in 1..8 {
+                assert_eq!(
+                    base,
+                    run_case(op, budget),
+                    "isolation drifted for h_fine={h_fine:?}, budget={budget}, D_4 op={op}"
+                );
+            }
+        }
+        assert!(saw_err && saw_ok);
+    }
+}
+
+/// Feature preparation must charge raw input lengths before filtering,
+/// reserving `raw_faces`, or sorting so oversized cut/face/pin inputs refuse
+/// immediately against `work_left`.
+#[test]
+fn build_piece_features_charges_input_len_before_scanning_or_reserving() {
+    let square = [rect(0, 0, 10, 10)];
+    let union = build_piece_union(&square, &mut DiagonalBudget::default()).expect("union");
+    let many_rects = vec![rect(2, 2, 4, 4); 200];
+    let many_pins = vec![(10i128, 10i128); 200];
+
+    for (cuts, faces, pins) in [
+        (&many_rects[..], &[][..], &[][..]),
+        (&[][..], &many_rects[..], &[][..]),
+        (&[][..], &[][..], &many_pins[..]),
+    ] {
+        let mut work = 50usize;
+        let mut slots = crate::mesh::strip_bvh::MOST_BOUNDARY_INDEX_ENTRIES;
+        let err = super::build_piece_features_with_budgets(
+            &union,
+            cuts,
+            faces,
+            pins,
+            dyadic_int(10),
+            3,
+            1,
+            &mut work,
+            &mut slots,
+        );
+        assert!(
+            matches!(
+                err,
+                Err(crate::mesh::MeshError::Memory(
+                    crate::mesh::MeshMemoryError::QuadtreeNodes { .. }
+                ))
+            ),
+            "expected immediate feature work-budget refusal"
+        );
+        assert_eq!(work, 0);
+    }
+}

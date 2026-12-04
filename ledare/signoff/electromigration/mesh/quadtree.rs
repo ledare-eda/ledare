@@ -267,17 +267,22 @@ fn collect_feature_rects(
     let w = i128::from(bound.x1) - i128::from(bound.x0);
     let h = i128::from(bound.y1) - i128::from(bound.y0);
     let (cl_x0, cl_x1, cl_y0, cl_y1) = clamp;
+    if rects.len() > *work_left {
+        *work_left = 0;
+        return Err(feature_budget_err(bound, shapes_count, cuts_count));
+    }
+    *work_left -= rects.len();
     let mut unique: Vec<LocalIRect> = rects
         .iter()
         .filter(|r| r.overlaps(&bound))
         .map(|r| LocalIRect::from_world(r, origin))
         .collect();
-    let prep_cost = rects.len().saturating_add(sort_step_cost(unique.len()));
-    if prep_cost > *work_left {
+    let sort_cost = sort_step_cost(unique.len());
+    if sort_cost > *work_left {
         *work_left = 0;
         return Err(feature_budget_err(bound, shapes_count, cuts_count));
     }
-    *work_left -= prep_cost;
+    *work_left -= sort_cost;
     unique.sort_unstable();
     unique.dedup();
     let mut entries = Vec::with_capacity(unique.len());
@@ -443,19 +448,22 @@ fn collect_feature_pins(
     shapes_count: usize,
     cuts_count: usize,
 ) -> Result<Vec<(i128, i128)>, MeshError> {
+    if world_pins_doubled.len() > *work_left {
+        *work_left = 0;
+        return Err(feature_budget_err(bound, shapes_count, cuts_count));
+    }
+    *work_left -= world_pins_doubled.len();
     let mut unique_pins: Vec<(i128, i128)> = world_pins_doubled
         .iter()
         .map(|&(x2, y2)| (x2 - 2 * i128::from(origin.0), y2 - 2 * i128::from(origin.1)))
         .filter(|&(dx2, dy2)| 0 <= dx2 && dx2 <= 2 * w && 0 <= dy2 && dy2 <= 2 * h)
         .collect();
-    let pin_prep = world_pins_doubled
-        .len()
-        .saturating_add(sort_step_cost(unique_pins.len()));
-    if pin_prep > *work_left {
+    let sort_cost = sort_step_cost(unique_pins.len());
+    if sort_cost > *work_left {
         *work_left = 0;
         return Err(feature_budget_err(bound, shapes_count, cuts_count));
     }
-    *work_left -= pin_prep;
+    *work_left -= sort_cost;
     unique_pins.sort_unstable();
     unique_pins.dedup();
     let mut pins = Vec::with_capacity(unique_pins.len());
@@ -581,7 +589,7 @@ pub(crate) fn build_piece_features_with_budgets(
         shapes_count,
         cuts_count,
     )?;
-    let mut raw_faces = Vec::with_capacity(faces.len());
+    let mut raw_faces = Vec::new();
     let face_entries = collect_feature_rects(
         faces,
         bound,
@@ -1132,6 +1140,7 @@ fn charge_isolation_work(
     features: &PieceFeatures,
 ) -> Result<(), MeshError> {
     if count > *work_left {
+        *work_left = 0;
         return Err(node_budget_err(MOST_QUADTREE_NODES + 1, features));
     }
     *work_left -= count;
@@ -1330,6 +1339,8 @@ fn isolate_pin_faces_quadtree(
             {
                 continue;
             }
+            // Probe every touching leaf (at most 4 sharing `pin`) without
+            // early exit so isolation work stays invariant under `D_4`.
             let mut has_unshorted = false;
             for &k in touching {
                 let lb = frame.leaf_box(k.0, k.1, k.2);
@@ -1344,7 +1355,6 @@ fn isolate_pin_faces_quadtree(
                     work_left,
                 )? {
                     has_unshorted = true;
-                    break;
                 }
             }
             if has_unshorted {
@@ -1782,6 +1792,8 @@ fn isolate_no_size_pin_faces(
             {
                 continue;
             }
+            // Probe every touching slot (at most 4 sharing `pin`) without
+            // early exit so isolation work stays invariant under `D_4`.
             let mut has_unshorted = false;
             for &i in touching {
                 if leaf_has_unshorted_cell_for_face(
@@ -1795,7 +1807,6 @@ fn isolate_no_size_pin_faces(
                     work_left,
                 )? {
                     has_unshorted = true;
-                    break;
                 }
             }
             if has_unshorted {

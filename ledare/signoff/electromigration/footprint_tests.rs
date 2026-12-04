@@ -1877,3 +1877,59 @@ fn clustering_stamped_overlap_and_exact_point_bvh_budgets_are_d4_invariant() {
     }
     assert!(pin_saw_err && pin_saw_hit);
 }
+
+/// Clustering must preserve `Rect::distance`'s exact squared-integer rounding
+/// at the cutoff and pre-charge each wavefront size before materializing large
+/// child-pair frontiers on dense cut grids.
+#[test]
+fn clustering_preserves_distance_cutoff_and_precharges_dense_grid_frontiers() {
+    // 1. Cutoff parity with `Rect::distance`: `dx = 268435459, dy = 4` gives
+    //    `sqrt(dx^2 + 16) = 268435459.00000006 > 268435459.0` (must NOT join),
+    //    invariant across all 8 `D_4` symmetries.
+    let gap = 268_435_459i64;
+    let base = [rect(0, 0, 1, 1), rect(gap + 1, 5, gap + 2, 6)];
+    let xform = |r: Rect, op: u8| -> Rect {
+        let map = |mut x: i64, mut y: i64| {
+            if op & 4 != 0 {
+                x = -x;
+            }
+            for _ in 0..(op & 3) {
+                let (nx, ny) = (-y, x);
+                x = nx;
+                y = ny;
+            }
+            (x, y)
+        };
+        let (ax, ay) = map(r.x0, r.y0);
+        let (bx, by) = map(r.x1, r.y1);
+        rect(ax.min(bx), ay.min(by), ax.max(bx), ay.max(by))
+    };
+    for op in 0..8u8 {
+        let pair = [xform(base[0], op), xform(base[1], op)];
+        let mut budget = 100usize;
+        let mut sets = cluster_rects_within_gap(&pair, gap, &mut budget)
+            .expect("valid cutoff pair")
+            .expect("sufficient budget");
+        assert_ne!(
+            sets.find(0),
+            sets.find(1),
+            "D_4 op={op} must keep cuts separate past Rect::distance cutoff"
+        );
+    }
+
+    // 2. Dense `97 × 97` grid of 1 nm cuts on 2 nm pitch with `gap = 300`:
+    //    refuses cleanly before allocating the ~33.6M-pair frontier.
+    let mut grid = Vec::with_capacity(97 * 97);
+    for ix in 0..97i64 {
+        for iy in 0..97i64 {
+            grid.push(rect(2 * ix, 2 * iy, 2 * ix + 1, 2 * iy + 1));
+        }
+    }
+    let mut budget = 2_000_000usize;
+    let res = cluster_rects_within_gap(&grid, 300, &mut budget).expect("valid dense grid");
+    assert!(
+        res.is_none(),
+        "dense grid frontier exceeding budget must refuse cleanly before materializing"
+    );
+    assert_eq!(budget, 0);
+}
