@@ -10,6 +10,7 @@ import { addListener, clearListeners } from "../../common/js/listeners.mjs";
 import {
   BUTTON_ZOOM,
   COMPACT_WIDTH,
+  bindTrackpadPinch,
   focusHostWithoutScroll,
   isEditableKeyTarget,
   keyTargetsViewOrPage,
@@ -155,9 +156,6 @@ export function zoomer(view) {
     press: null,
     dragged: false,
     pinch: null,
-    // An active Safari trackpad pinch (`GestureEvent`), tracked by its
-    // previous cumulative `event.scale`.
-    gesture: null,
     // Active touch points on the scroller, so Safari's GestureEvents that fire
     // alongside a two-finger touch pinch on iOS don't zoom a second time.
     touches: 0,
@@ -420,12 +418,20 @@ export function zoomer(view) {
     return [event.clientX - box.left, event.clientY - box.top];
   }
 
+  const trackpad = bindTrackpadPinch(cleanups, {
+    win,
+    shadow: sr,
+    surface: scroller,
+    point: framePoint,
+    centre,
+    lastPointer: () => state.pointer,
+    hasTouch: () => state.touches > 0 || state.pinch !== null,
+    zoom,
+  });
   const onWheel = (event) => {
     if (!event.ctrlKey && !event.metaKey) return;
     event.preventDefault();
-    // If Safari is already driving this pinch through GestureEvent, don't
-    // zoom a second time from a synthetic Ctrl-wheel emitted alongside it.
-    if (state.gesture && event.ctrlKey && !event.metaKey) return;
+    if (trackpad.consumesWheel(event)) return;
     zoom(wheelZoomFactor(event), ...framePoint(event));
   };
   addListener(cleanups, scroller, "wheel", onWheel, { passive: false });
@@ -443,7 +449,7 @@ export function zoomer(view) {
   // panel's selection. One finger scrolls natively; two pinch.
   const onPointerDown = (event) => {
     if (event.pointerType !== "mouse" || event.button !== 0) return;
-    state.gesture = null;
+    trackpad.cancel();
     state.touches = 0;
     focusHostWithoutScroll(root, doc);
     state.press = { x: event.clientX, y: event.clientY };
@@ -510,7 +516,7 @@ export function zoomer(view) {
   };
   const onTouchStart = (event) => {
     state.touches = event.touches.length;
-    state.gesture = null;
+    trackpad.cancel();
     if (event.touches.length === 2) seedPinch(event.touches);
     else state.pinch = null;
   };
@@ -575,99 +581,16 @@ export function zoomer(view) {
     passive: true,
   });
 
-  // Safari reports trackpad pinch-to-zoom through proprietary GestureEvents
-  // (`gesturestart`/`gesturechange`/`gestureend`, with cumulative `scale`)
-  // rather than synthetic `Ctrl`-wheel events. Zoom on those over the drawing
-  // when no touch contact is active (on iOS Safari both fire together, and
-  // `touchmove` already handles the pinch and pan), and prevent default across
-  // the shadow root so pinching chrome never zooms the host page.
-  const gestureScale = (event) =>
-    typeof event.scale === "number" &&
-    Number.isFinite(event.scale) &&
-    event.scale > 0
-      ? event.scale
-      : 0;
-  const gesturePoint = (event) => {
-    if (
-      Number.isFinite(event.clientX) &&
-      Number.isFinite(event.clientY) &&
-      (event.clientX !== 0 || event.clientY !== 0)
-    ) {
-      return framePoint(event);
-    }
-    if (state.pointer) return framePoint(state.pointer);
-    if (
-      Number.isFinite(event.pageX) &&
-      Number.isFinite(event.pageY) &&
-      (event.pageX !== 0 || event.pageY !== 0)
-    ) {
-      return framePoint({
-        clientX: event.pageX - (win.scrollX || 0),
-        clientY: event.pageY - (win.scrollY || 0),
-      });
-    }
-    if (Number.isFinite(event.clientX) && Number.isFinite(event.clientY)) {
-      return framePoint(event);
-    }
-    return centre();
-  };
-  const onGestureStart = (event) => {
-    if (event.cancelable) event.preventDefault();
-    if (state.pinch || state.touches > 0) {
-      state.gesture = null;
-      return;
-    }
-    state.gesture = { scale: gestureScale(event) || 1 };
-  };
-  const onGestureChange = (event) => {
-    if (event.cancelable) event.preventDefault();
-    if (state.pinch || state.touches > 0 || !state.gesture) {
-      state.gesture = null;
-      return;
-    }
-    const scale = gestureScale(event);
-    if (!(scale > 0)) return;
-    const prev = state.gesture.scale;
-    state.gesture.scale = scale;
-    zoom(scale / prev, ...gesturePoint(event));
-  };
-  const onGestureEnd = (event) => {
-    if (event && event.cancelable) event.preventDefault();
-    state.gesture = null;
-  };
-  addListener(cleanups, scroller, "gesturestart", onGestureStart, {
-    passive: false,
-  });
-  addListener(cleanups, scroller, "gesturechange", onGestureChange, {
-    passive: false,
-  });
-  addListener(cleanups, scroller, "gestureend", onGestureEnd, {
-    passive: false,
-  });
-  addListener(
-    cleanups,
-    win,
-    "gestureend",
-    () => {
-      if (!root.isConnected) {
-        view.destroy();
-        return;
-      }
-      state.gesture = null;
-    },
-    { capture: true },
-  );
   addListener(cleanups, win, "blur", () => {
     if (!root.isConnected) {
       view.destroy();
       return;
     }
-    state.gesture = null;
+    trackpad.cancel();
     state.pinch = null;
     state.touches = 0;
   });
-  // A copy of the layout view's: no page zoom from a pinch on the view's
-  // chrome, nor from Safari's gestures.
+  // Prevent a browser-level touch pinch on the view's chrome.
   addListener(
     cleanups,
     sr,
@@ -679,17 +602,6 @@ export function zoomer(view) {
     },
     { passive: false },
   );
-  for (const type of ["gesturestart", "gesturechange", "gestureend"]) {
-    addListener(
-      cleanups,
-      sr,
-      type,
-      (event) => {
-        if (event.cancelable) event.preventDefault();
-      },
-      { passive: false },
-    );
-  }
 
   if (zoomIn) {
     addListener(cleanups, zoomIn, "click", () =>
@@ -771,7 +683,7 @@ export function zoomer(view) {
     state.press = null;
     state.dragged = false;
     state.pinch = null;
-    state.gesture = null;
+    trackpad.cancel();
     state.touches = 0;
     scroller.classList.remove("dragging");
     measure();

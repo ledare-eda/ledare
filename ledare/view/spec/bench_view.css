@@ -183,6 +183,11 @@ table.roles tr.hl td {
   color: var(--bv-bad);
   font-weight: 650;
 }
+.results,
+.static {
+  max-inline-size: 50rem;
+}
+
 .results {
   display: block;
   flex: 1;

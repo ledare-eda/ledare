@@ -4868,6 +4868,14 @@ be drawn again); a modifier to pan (a gesture to learn, where scrolling already
 pans everything else on the page); a slight zoom snapped back to the domains (a
 slow pinch's small steps were each dropped).
 
+**Parameters & Requirements, Verification and Signoff line tables use a reading
+width of at most 50 rem.** The report controls align with the content. On a wide
+screen the cap keeps field names near their values and limits near their results
+and graphical strips. Narrow hosts still determine the available width. The
+Signoff layout tab can use the full available width for its canvas. *Rejected:*
+limiting only the strips, which would leave the numerical columns spread across
+the browser.
+
 **In-cell strips of every view are drawn by the shared widget from a plain-data
 description.** A view says what a table row's horizontal strip shows, and the
 widget, a package of its own (`ledare/view/common/strip`: `js/strip.mjs`,

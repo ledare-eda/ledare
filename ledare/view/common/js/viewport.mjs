@@ -6,6 +6,7 @@
 // calibration, button zoom step, focus-safe keyboard scoping, and gesture
 // guards.
 
+import { addListener } from "./listeners.mjs";
 import {
   closestAcrossShadows,
   containsAcrossShadows,
@@ -26,6 +27,93 @@ export const VIEW_SELECTOR = ".ledare-view, .layout-view, .schematic-view";
 export function wheelZoomFactor(event) {
   const lines = event.deltaMode === 1 ? LINE_PIXELS : 1;
   return Math.exp(-event.deltaY * lines * WHEEL_ZOOM);
+}
+
+// Safari reports a trackpad pinch as cumulative GestureEvent scale values.
+// The drawing takes incremental zoom steps, while gestures on its chrome
+// also prevent page zoom. Touch events already drive the pinch on iOS.
+export function bindTrackpadPinch(
+  cleanups,
+  { win, shadow, surface, point, centre, lastPointer, hasTouch, zoom },
+) {
+  let scale = 0;
+  const cancel = () => {
+    scale = 0;
+  };
+  const prevent = (event) => {
+    if (event.cancelable) event.preventDefault();
+  };
+  const inDrawing = (event) => surface.contains(event.target);
+  const validScale = (event) =>
+    Number.isFinite(event.scale) && event.scale > 0 ? event.scale : 0;
+  const anchor = (event) => {
+    const hasClient =
+      Number.isFinite(event.clientX) && Number.isFinite(event.clientY);
+    if (hasClient && (event.clientX !== 0 || event.clientY !== 0)) {
+      return point(event);
+    }
+    const pointer = lastPointer();
+    if (pointer) return point(pointer);
+    if (
+      Number.isFinite(event.pageX) &&
+      Number.isFinite(event.pageY) &&
+      (event.pageX !== 0 || event.pageY !== 0)
+    ) {
+      return point({
+        clientX: event.pageX - (win.scrollX || 0),
+        clientY: event.pageY - (win.scrollY || 0),
+      });
+    }
+    return hasClient ? point(event) : centre();
+  };
+
+  const options = { capture: true, passive: false };
+  addListener(
+    cleanups,
+    shadow,
+    "gesturestart",
+    (event) => {
+      prevent(event);
+      scale = inDrawing(event) && !hasTouch() ? validScale(event) || 1 : 0;
+    },
+    options,
+  );
+  addListener(
+    cleanups,
+    shadow,
+    "gesturechange",
+    (event) => {
+      prevent(event);
+      if (!inDrawing(event)) return;
+      if (hasTouch()) {
+        cancel();
+        return;
+      }
+      const next = validScale(event);
+      if (!scale || !next) return;
+      const factor = next / scale;
+      scale = next;
+      zoom(factor, ...anchor(event));
+    },
+    options,
+  );
+  addListener(
+    cleanups,
+    shadow,
+    "gestureend",
+    (event) => {
+      prevent(event);
+      cancel();
+    },
+    options,
+  );
+  addListener(cleanups, win, "gestureend", cancel, { capture: true });
+
+  return {
+    cancel,
+    // Some hosts also emit a synthetic Ctrl-wheel for the same pinch.
+    consumesWheel: (event) => scale > 0 && event.ctrlKey && !event.metaKey,
+  };
 }
 
 const NON_EDITABLE_INPUT_TYPES = new Set([

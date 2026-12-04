@@ -15,6 +15,7 @@
  */
 
 .shell {
+  max-inline-size: 50rem;
   container-type: inline-size;
   container-name: pv;
   --pv-fg: var(--foreground, currentColor);

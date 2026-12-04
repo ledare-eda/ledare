@@ -1620,6 +1620,89 @@ test("Mask -> Logical jumps without animation, compact statement buttons use pil
   );
 });
 
+test("Safari trackpad pinches share the layout camera with touch and wheel zoom", async () => {
+  const { window, root, sr } = await mountFixture(1000, 600, null, {
+    shadow: true,
+  });
+  const { view } = root._layoutView;
+  const stage = sr.querySelector(".scroller");
+  const bar = sr.querySelector(".bar");
+  const initialScale = view.scale;
+  const x = view.canvas.width / 2 + 12;
+  const y = view.canvas.height / 2 - 8;
+  const world = () => [(x - view.x) / view.scale, (y - view.y) / view.scale];
+  const before = world();
+  const dispatch = (target, type, props) => {
+    const event = new window.Event(type, {
+      bubbles: true,
+      composed: true,
+      cancelable: true,
+    });
+    Object.assign(event, props);
+    return target.dispatchEvent(event);
+  };
+  const wheel = (options) =>
+    stage.dispatchEvent(
+      new window.WheelEvent("wheel", {
+        bubbles: true,
+        cancelable: true,
+        deltaY: -100,
+        clientX: x,
+        clientY: y,
+        ...options,
+      }),
+    );
+  const assertScale = (factor) =>
+    assert.ok(Math.abs(view.scale / initialScale - factor) < 1e-8);
+
+  stage.dispatchEvent(
+    new window.MouseEvent("mousemove", { clientX: x, clientY: y }),
+  );
+  assert.equal(dispatch(stage, "gesturestart", { scale: 1 }), false);
+  assert.equal(dispatch(stage, "gesturechange", { scale: 1.5 }), false);
+  assertScale(1.5);
+  assert.equal(
+    dispatch(view.canvas, "gesturechange", {
+      scale: 2,
+      clientX: x,
+      clientY: y,
+    }),
+    false,
+  );
+  assertScale(2);
+  for (const [index, coordinate] of world().entries()) {
+    assert.ok(
+      Math.abs(coordinate - before[index]) < 1e-8,
+      "pointer stays anchored",
+    );
+  }
+  assert.equal(wheel({ ctrlKey: true }), false, "synthetic wheel is prevented");
+  assertScale(2);
+  assert.equal(wheel({}), true, "ordinary scrolling remains native");
+  dispatch(window, "gestureend", {});
+  assert.equal(wheel({ ctrlKey: true }), false);
+  assertScale(2 * Math.exp(0.5));
+
+  sr.querySelector(".fit").click();
+  assert.equal(dispatch(bar, "gesturestart", { scale: 1 }), false);
+  assert.equal(dispatch(bar, "gesturechange", { scale: 2 }), false);
+  assert.equal(dispatch(bar, "gestureend", {}), false);
+  assertScale(1);
+
+  const touch = { clientX: x, clientY: y };
+  dispatch(stage, "touchstart", { touches: [touch] });
+  dispatch(stage, "gesturestart", { scale: 1 });
+  dispatch(stage, "gesturechange", { scale: 2 });
+  assertScale(1);
+  dispatch(bar, "touchend", { touches: [] });
+  dispatch(stage, "gesturechange", { scale: 2 });
+  assertScale(1);
+  dispatch(stage, "gesturestart", { scale: 1 });
+  dispatch(stage, "gesturechange", { scale: 1.5 });
+  assertScale(1.5);
+  window.close();
+});
+
 test("empty layers are hidden, disabled, and tagged 'empty' in Logical/Prop and Mask modes", async () => {
   const scene = sampleSceneData();
   // Add an unused layer (index 3) with zero geometry in Logical/Prop.

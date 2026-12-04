@@ -16,6 +16,7 @@ import { addListener, clearListeners } from "../../common/js/listeners.mjs";
 import { attachShadow, findMountHost } from "../../common/js/shadow.mjs";
 import {
   BUTTON_ZOOM,
+  bindTrackpadPinch,
   focusHostWithoutScroll,
   isEditableKeyTarget,
   ownsKeyEvent,
@@ -64,6 +65,7 @@ function mount(root) {
   const data = decode(JSON.parse(dataNode.textContent || "{}"));
   const shell = sr.querySelector(".shell");
   const body = sr.querySelector(".body");
+  const frame = sr.querySelector(".frame");
   const canvas = sr.querySelector("canvas");
   const scroller = sr.querySelector(".scroller");
   const spacer = sr.querySelector(".spacer");
@@ -267,6 +269,20 @@ function mount(root) {
   }
 
   const surfaces = scroller ? [scroller, canvas] : [canvas];
+  let pinch = null;
+  let touches = 0;
+  const trackpad = bindTrackpadPinch(cleanups, {
+    win,
+    shadow: sr,
+    surface: frame,
+    point: (event) => devicePoint(view, event),
+    centre: () => [canvas.width / 2, canvas.height / 2],
+    lastPointer: () => view.lastPointer,
+    hasTouch: () => touches > 0 || pinch !== null,
+    zoom: (factor, px, py) => {
+      if (zoom(view, factor, px, py)) requestDraw(view);
+    },
+  });
   if (scroller) {
     addListener(cleanups, scroller, "scroll", () => {
       const left = scroller.scrollLeft;
@@ -305,6 +321,7 @@ function mount(root) {
   const onWheel = (event) => {
     if (!event.ctrlKey && !event.metaKey) return;
     event.preventDefault();
+    if (trackpad.consumesWheel(event)) return;
     const factor = wheelZoomFactor(event);
     const [px, py] = devicePoint(view, event);
     if (zoom(view, factor, px, py)) requestDraw(view);
@@ -326,25 +343,6 @@ function mount(root) {
     },
     { passive: false },
   );
-  addListener(
-    cleanups,
-    sr,
-    "gesturestart",
-    (event) => {
-      event.preventDefault();
-    },
-    { passive: false },
-  );
-  addListener(
-    cleanups,
-    sr,
-    "gesturechange",
-    (event) => {
-      event.preventDefault();
-    },
-    { passive: false },
-  );
-
   const handleSurfaceTap = (clientX, clientY) => {
     if (view.mode === "mask") return;
     const box = view.canvas.getBoundingClientRect();
@@ -372,9 +370,8 @@ function mount(root) {
     requestDraw(view);
   };
 
-  let pinch = null;
-  const seedPinch = (touches) => {
-    const [t0, t1] = touches;
+  const seedPinch = (points) => {
+    const [t0, t1] = points;
     const [x0, y0] = devicePoint(view, t0);
     const [x1, y1] = devicePoint(view, t1);
     pinch = {
@@ -387,18 +384,21 @@ function mount(root) {
   // scroll view on mobile) behaves cleanly with zero jump; handle 2-finger
   // pinch-zoom and 2-finger 2D pan directly.
   const onTouchStart = (event) => {
-    if (event.touches.length === 2) {
+    touches = event.touches.length;
+    trackpad.cancel();
+    if (touches === 2) {
       seedPinch(event.touches);
     } else {
       pinch = null;
     }
   };
   const onTouchMove = (event) => {
-    if (event.touches.length > 2) {
+    touches = event.touches.length;
+    if (touches > 2) {
       if (event.cancelable) event.preventDefault();
       return;
     }
-    if (event.touches.length !== 2 || !pinch) return;
+    if (touches !== 2 || !pinch) return;
     if (event.cancelable) event.preventDefault();
     const [t0, t1] = event.touches;
     const [x0, y0] = devicePoint(view, t0);
@@ -413,18 +413,37 @@ function mount(root) {
     pinch = { dist, midX, midY };
   };
   const onTouchEnd = (event) => {
-    if (event.touches.length === 2) {
+    touches = event.touches.length;
+    if (touches === 2) {
       seedPinch(event.touches);
     } else {
       pinch = null;
     }
   };
-  const onTouchCancel = () => {
+  const onTouchCancel = (event) => {
+    touches = event.touches?.length ?? 0;
     pinch = null;
   };
+  // The last touch of a mixed-target pinch can end outside the drawing.
+  const onWindowTouchEnd = (event) => {
+    touches = event.touches?.length ?? 0;
+    if (touches < 2) pinch = null;
+  };
+  for (const type of ["touchend", "touchcancel"]) {
+    addListener(cleanups, win, type, onWindowTouchEnd, {
+      capture: true,
+      passive: true,
+    });
+  }
+  addListener(cleanups, win, "blur", () => {
+    trackpad.cancel();
+    touches = 0;
+    pinch = null;
+  });
 
   const onMouseDown = (event) => {
     if (event.button !== 0) return;
+    trackpad.cancel();
     focusHostWithoutScroll(shell || root, doc);
     view.dragging = true;
     view.dragMoved = false;
