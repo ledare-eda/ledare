@@ -269,6 +269,12 @@ Each layout tool is a `ledare_layout_tool` target (loaded from
 - **`mnemonic`**, **`progress_message`** (and **`mirrored_mnemonic`**,
   **`mirrored_progress_message`** for `kind = "fill"`): Bazel action metadata.
 
+A layout tool's executables are built for the tool target's execution platform,
+while the layout's own actions run them on the layout target's. Leave
+`exec_compatible_with` unset on a `ledare_layout_tool` target, so that both are
+the default execution platform; a build on more than one kind of execution
+platform isn't supported yet.
+
 Ledare's toolbox provides thin macros wrapping its bundled executables so a PDK
 package passes only its PDK files (and, later, tool configuration):
 
