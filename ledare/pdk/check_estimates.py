@@ -161,7 +161,7 @@ class Filled(Generic[_Answers]):
 
 def load(
     pdk: pdk_lib.Pdk,
-    listing: Mapping[str, tuple[tuple[str, ...], str, str, tuple[str, ...], str]],
+    listing: Mapping[str, tuple[str, str, tuple[str, ...], str]],
     message: type[_Estimate],
 ) -> list[_Estimate]:
     """`pdk`'s estimates of a check's figures that `listing`, a program's

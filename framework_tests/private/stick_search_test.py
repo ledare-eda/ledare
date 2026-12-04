@@ -79,7 +79,7 @@ class VariantInputsTest(unittest.TestCase):
                 "blocks/ota/ota_low_offset_sky130A_parameters.binpb",
                 "blocks/ota/ota_low_offset_sky130A_schematic_circuit.binpb",
                 "blocks/ota/ota_low_offset_sky130A_net_images.binpb",
-                "ledare/pdk/sky130A.binpb",
+                "pdks/sky130A/sky130A.binpb",
             ],
         )
 

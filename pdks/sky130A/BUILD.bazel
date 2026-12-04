@@ -2,25 +2,42 @@
 # SPDX-License-Identifier: Apache-2.0
 
 load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:pdk.bzl", "ledare_pdk", "ledare_pdk_render")
+load("//ledare/pdk:answers.bzl", "ANSWERS", "pdk_answers")
+load(
+    "//ledare/pdk:estimates.bzl",
+    "estimate_fills",
+    "estimate_part",
+    "estimates_with_fills",
+    "split_estimates",
+)
+load("//ledare/pdk:model_bins.bzl", "pdk_model_bins")
+load("//ledare/pdk:models.bzl", "pdk_models")
 load("//LICENSES:lint.bzl", "license_check")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
 
 package(
     default_package_metadata = ["//LICENSES:apache_2_0"],
     default_visibility = ["//visibility:public"],
 )
 
-_ANSWERS = [
-    "electromigration",
-    "hot_carriers",
-    "matching",
-    "narrow_poly",
-    "poly_currents",
-    "pool",
-    "signoff",
-    "table",
-    "voltages",
-]
+# The PDK's descriptor, sign-off, estimates and cell-devices textprotos are
+# private to this package so no target elsewhere reads them directly and reruns
+# on a comment edit (decisions/pdks_and_tools.md, "A PDK's descriptor and
+# sign-off file are compiled to binary protos, ...").
+exports_files(
+    [
+        "sky130A.txtpb",
+        "sky130A_cell_devices.txtpb",
+        "sky130A_estimates.txtpb",
+        "sky130A_signoff.txtpb",
+    ],
+    visibility = ["//visibility:private"],
+)
+
+exports_files(["sky130A_rules.txtpb"])
 
 _ESTIMATES = [
     "estimated_electromigration_at_125c",
@@ -38,18 +55,156 @@ _ESTIMATES = [
     "estimated_well_bias",
 ]
 
+_MISMATCH_ESTIMATES = estimates_with_fills(_ESTIMATES, "mismatch")
+
+_STRESS_ESTIMATES = estimates_with_fills(_ESTIMATES, "stress")
+
+binary_proto(
+    name = "sky130A_descriptor_binpb",
+    src = "sky130A.txtpb",
+    out = "sky130A.binpb",
+    message = "ledare.Pdk",
+    proto = "//ledare/pdk:pdk_proto",
+)
+
+binary_proto(
+    name = "sky130A_signoff_binpb",
+    src = "sky130A_signoff.txtpb",
+    out = "sky130A_signoff.binpb",
+    message = "ledare.Signoff",
+    proto = "//ledare/pdk:signoff_proto",
+)
+
+binary_proto(
+    name = "sky130A_cell_devices_binpb",
+    src = "sky130A_cell_devices.txtpb",
+    out = "sky130A_cell_devices.binpb",
+    message = "ledare.CellDevices",
+    proto = "//ledare/pdk:cell_devices_proto",
+)
+
+binary_proto(
+    name = "sky130A_estimates_all_binpb",
+    src = "sky130A_estimates.txtpb",
+    out = "sky130A_estimates.binpb",
+    message = "ledare.Estimates",
+    proto = "//ledare/pdk:estimates_proto",
+)
+
+split_estimates(
+    name = "sky130A_estimates_binpb",
+    src = ":sky130A_estimates_all_binpb",
+    outs = ["sky130A_" + name + ".binpb" for name in _ESTIMATES],
+    parts_from = "_ESTIMATES in pdks/sky130A/BUILD.bazel",
+    prefix = "sky130A_",
+    source = "pdks/sky130A/sky130A_estimates.txtpb",
+)
+
+[
+    estimate_part(
+        name = "sky130A_" + name + "_read_binpb",
+        src = ":sky130A_" + name + ".binpb",
+        out = "sky130A_" + name + "_read.binpb",
+        keep = [
+            "name",
+            "phrase",
+            "missing",
+            "basis",
+            "firmness",
+            "source",
+            estimate_fills(name),
+        ],
+    )
+    for name in _ESTIMATES
+]
+
+[
+    estimate_part(
+        name = "sky130A_" + name + "_form_binpb",
+        src = ":sky130A_" + name + ".binpb",
+        out = "sky130A_" + name + "_form.binpb",
+        clear = ["mismatch.coefficient"],
+        keep = [
+            "name",
+            "mismatch",
+        ],
+    )
+    for name in _MISMATCH_ESTIMATES
+]
+
+[
+    estimate_part(
+        name = "sky130A_" + name + "_coefficients_binpb",
+        src = ":sky130A_" + name + ".binpb",
+        out = "sky130A_" + name + "_coefficients.binpb",
+        keep = [
+            "name",
+            "stress",
+        ],
+    )
+    for name in _STRESS_ESTIMATES
+]
+
+_ESTIMATE_READ_FILES = {
+    name: ":sky130A_%s_read_binpb" % name
+    for name in _ESTIMATES
+}
+
+[
+    pdk_models(
+        name = "sky130A" + suffix,
+        descriptor = ":sky130A_descriptor_binpb",
+        estimates = [
+            ":sky130A_" + name + "_form.binpb"
+            for name in _MISMATCH_ESTIMATES
+        ] if mismatch else [],
+        mismatch = mismatch,
+        models = "@sky130//:sky130A_simulation",
+        root = "@sky130//:PDK_ROOT",
+        stress = [
+            ":sky130A_" + name + "_coefficients.binpb"
+            for name in _STRESS_ESTIMATES
+        ],
+        variant = "sky130A",
+    )
+    for suffix, mismatch in [
+        ("_models", False),
+        ("_mismatch_models", True),
+    ]
+]
+
+pdk_model_bins(
+    name = "sky130A_model_bins_binpb",
+    out = "sky130A_model_bins.binpb",
+    descriptor = ":sky130A_descriptor_binpb",
+    models = ":sky130A_models",
+)
+
+filegroup(
+    name = "sky130A_klayout_layer_files",
+    srcs = ["@sky130//:sky130A_klayout_layers"],
+)
+
+[
+    pdk_answers(
+        name = "sky130A_%s_answers" % key,
+        answers = key,
+        descriptor = ":sky130A_descriptor_binpb",
+        estimate_read_files = _ESTIMATE_READ_FILES,
+        signoff = ":sky130A_signoff_binpb",
+    )
+    for key in ANSWERS
+]
+
 ledare_pdk(
     name = "sky130A",
     answers = {
-        key: "//ledare/pdk:sky130A_%s_answers" % key
-        for key in _ANSWERS
+        key: ":sky130A_%s_answers" % key
+        for key in ANSWERS
     },
-    cell_devices = "//ledare/pdk:sky130A_cell_devices_binpb",
-    descriptor = "//ledare/pdk:sky130A_descriptor_binpb",
-    estimate_read_files = {
-        name: "//ledare/pdk:sky130A_%s_read_binpb" % name
-        for name in _ESTIMATES
-    },
+    cell_devices = ":sky130A_cell_devices_binpb",
+    descriptor = ":sky130A_descriptor_binpb",
+    estimate_read_files = _ESTIMATE_READ_FILES,
     fill_files = [
         "@sky130//:PDK_ROOT",
         "@sky130//:sky130A_magic",
@@ -68,10 +223,10 @@ ledare_pdk(
     ],
     guideline_matching_rules = [],
     installed = ["@sky130//:sky130A"],
-    layer_properties = ["//ledare/pdk:sky130A_klayout_layer_files"],
-    mismatch_models = "//ledare/pdk:sky130A_mismatch_models",
-    model_bins = "//ledare/pdk:sky130A_model_bins_binpb",
-    models = "//ledare/pdk:sky130A_models",
+    layer_properties = [":sky130A_klayout_layer_files"],
+    mismatch_models = ":sky130A_mismatch_models",
+    model_bins = ":sky130A_model_bins_binpb",
+    models = ":sky130A_models",
     physical_verification = [
         "@sky130//:PDK_ROOT",
         "@sky130//:sky130A_magic",
@@ -79,7 +234,7 @@ ledare_pdk(
         "@sky130//:sky130A_netgen",
     ],
     root = "@sky130//:PDK_ROOT",
-    signoff = "//ledare/pdk:sky130A_signoff_binpb",
+    signoff = ":sky130A_signoff_binpb",
 )
 
 ledare_pdk_render(
@@ -111,6 +266,153 @@ py_library(
     data = [
         ":descriptor",
         ":runfiles_manifest",
+    ],
+)
+
+py_library(
+    name = "sky130A_descriptor",
+    testonly = True,
+    data = [":sky130A_descriptor_binpb"],
+    deps = ["//ledare/pdk"],
+)
+
+py_library(
+    name = "sky130A_signoff",
+    testonly = True,
+    data = [":sky130A_signoff_binpb"],
+    deps = [
+        ":sky130A_descriptor",
+        "//ledare/pdk:signoff",
+    ],
+)
+
+py_library(
+    name = "sky130A_fill_files",
+    testonly = True,
+    data = [
+        ":sky130A_descriptor_binpb",
+        "@sky130//:PDK_ROOT",
+        "@sky130//:sky130A_magic",
+    ],
+)
+
+py_library(
+    name = "sky130A_fill",
+    testonly = True,
+    data = [":sky130A_fill_files"],
+    deps = [":sky130A_descriptor"],
+)
+
+py_library(
+    name = "sky130A_physical_verification",
+    testonly = True,
+    data = [
+        "@sky130//:PDK_ROOT",
+        "@sky130//:sky130A_magic",
+        "@sky130//:sky130A_magic_extraction",
+        "@sky130//:sky130A_netgen",
+    ],
+    deps = [":sky130A_descriptor"],
+)
+
+py_library(
+    name = "sky130A_library",
+    testonly = True,
+    data = [
+        ":sky130A_mismatch_models",
+        ":sky130A_models",
+    ],
+    deps = [
+        ":sky130A_fill",
+        ":sky130A_physical_verification",
+    ],
+)
+
+py_library(
+    name = "sky130A_model_sources",
+    testonly = True,
+    data = [
+        "@sky130//:sky130A_simulation",
+        "@sky130//:sky130A_xyce",
+    ],
+    deps = [":sky130A_descriptor"],
+)
+
+py_library(
+    name = "sky130A_klayout_lvs",
+    testonly = True,
+    data = ["@sky130//:sky130A_klayout_lvs"],
+    deps = [":sky130A_descriptor"],
+)
+
+py_library(
+    name = "sky130A_klayout_layers",
+    testonly = True,
+    data = ["@sky130//:sky130A_klayout_layers"],
+    deps = [":sky130A_descriptor"],
+)
+
+py_library(
+    name = "sky130A_model_bins",
+    testonly = True,
+    data = [":sky130A_model_bins_binpb"],
+    deps = ["//ledare/pdk:model_bins"],
+)
+
+[
+    py_library(
+        name = "sky130A_" + name,
+        testonly = True,
+        data = [":sky130A_" + name + "_read.binpb"],
+        deps = ["//ledare/pdk:estimates"],
+    )
+    for name in _ESTIMATES
+]
+
+[
+    py_library(
+        name = "sky130A_" + name + "_whole",
+        testonly = True,
+        data = [":sky130A_" + name + ".binpb"],
+        deps = ["//ledare/pdk:estimates"],
+    )
+    for name in _ESTIMATES
+]
+
+py_test(
+    name = "rules_test",
+    size = "medium",
+    srcs = ["//ledare/pdk:rules_index_test.py"],
+    args = [
+        "sky130A",
+        "$(rlocationpath :sky130A_rules.txtpb)",
+        "$(rlocationpath //third_party/drc/sky130A:rules.txtpb)",
+        "$(rlocationpath :sky130A_descriptor_binpb)",
+        "$(rlocationpath //ledare/pdk:rules_steps.txtpb)",
+        "$(rlocationpath //ledare:listing.bzl)",
+        "$(rlocationpath //docs:proposals/done/pdk_rules.md)",
+    ],
+    data = [
+        "sky130A.txtpb",
+        "sky130A_rules.txtpb",
+        ":sky130A_descriptor_binpb",
+        "//docs:layout_coverage.md",
+        "//docs:proposals/done/pdk_rules.md",
+        "//ledare:listing.bzl",
+        "//ledare/pdk:pdk.py",
+        "//ledare/pdk:rules_steps.txtpb",
+        "//ledare/signoff/lvs:lvs.rs",
+        "//third_party/drc/sky130A:rules.txtpb",
+    ],
+    main = "//ledare/pdk:rules_index_test.py",
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:rules_index",
+        "//ledare/pdk:rules_py_pb2",
+        "//third_party/drc:rules_py_pb2",
+        "//third_party/python:protobuf",
+        "@rules_python//python/runfiles",
     ],
 )
 

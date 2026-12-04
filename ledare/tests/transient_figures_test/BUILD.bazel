@@ -111,7 +111,7 @@ layout_action_test(
     executable = "ledare/signoff/voltages/voltages_report",
     inputs = {
         "--circuit": "ledare/tests/transient_figures_test/kicked_sky130A_circuit.binpb",
-        "--descriptor": "ledare/pdk/sky130A.binpb",
+        "--descriptor": "pdks/sky130A/sky130A.binpb",
         "--readings": "ledare/tests/transient_figures_test/kicked_sky130A_voltages_readings.binpb",
     },
     mnemonic = "LedareVoltagesReport",

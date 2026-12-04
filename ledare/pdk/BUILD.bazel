@@ -9,35 +9,38 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
-load("//ledare:listing.bzl", "ESTIMATES", "ESTIMATE_READERS", "estimates_of")
+load("//ledare:listing.bzl", "ESTIMATES", "ESTIMATE_READERS")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare:pdk.bzl", "pdk_test_catalog")
+load("//ledare/tests:pdks.bzl", "PDKS", "PDK_ESTIMATES", "test_estimates_of")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
-load("//tools/proto:binary_proto.bzl", "binary_proto")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
-load(":answers.bzl", "ANSWERS", "pdk_answers")
-load(":estimates.bzl", "estimate_part", "estimates_listing_python", "split_estimates")
-load(":model_bins.bzl", "pdk_model_bins")
-load(":models.bzl", "pdk_models")
-load(":pdks.bzl", "PDKS", "REPOSITORIES")
+load(":answers.bzl", "ANSWERS")
+load(":estimates.bzl", "estimates_listing_python")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
     default_visibility = ["//ledare:internal"],
 )
 
+exports_files([
+    "pdk.py",
+    "rules_index_test.py",
+    "rules_steps.txtpb",
+])
+
 py_test(
     name = "guideline_basis_test",
     srcs = ["guideline_basis_test.py"],
     data = [
-        "gf180mcuD.txtpb",
-        "gf180mcuD_estimates.txtpb",
-        "gf180mcuD_signoff.txtpb",
-        "sky130A.txtpb",
-        "sky130A_estimates.txtpb",
-        "sky130A_signoff.txtpb",
         "//ledare/tests:pdk_guidelines",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_estimates_all_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_signoff_binpb",
+        "//pdks/sky130A:sky130A_descriptor_binpb",
+        "//pdks/sky130A:sky130A_estimates_all_binpb",
+        "//pdks/sky130A:sky130A_signoff_binpb",
         "//third_party/drc/gf180mcuD:rules.txtpb",
         "//third_party/drc/sky130A:rules.txtpb",
     ],
@@ -78,55 +81,6 @@ py_library(
     ],
 )
 
-[
-    py_test(
-        name = pdk + "_rules_test",
-        size = "medium",
-        srcs = ["rules_index_test.py"],
-        args = [
-            pdk,
-            "$(rlocationpath :%s_rules.txtpb)" % pdk,
-            "$(rlocationpath //third_party/drc/%s:rules.txtpb)" % pdk,
-            "$(rlocationpath :%s_descriptor_binpb)" % pdk,
-            "$(rlocationpath :rules_steps.txtpb)",
-            "$(rlocationpath //ledare:listing.bzl)",
-            "$(rlocationpath //docs:proposals/done/pdk_rules.md)",
-        ],
-        data = [
-            pdk + "_rules.txtpb",
-            "rules_steps.txtpb",
-            ":%s_descriptor_binpb" % pdk,
-            "//third_party/drc/%s:rules.txtpb" % pdk,
-            "//docs:layout_coverage.md",
-            "//docs:proposals/done/pdk_rules.md",
-            "//ledare:listing.bzl",
-        ] + {
-            # The files that the PDK's rows cite (`refs { file: ... }`).
-            "gf180mcuD": [
-                "//ledare/signoff/lvs:foundry_lvs_test.py",
-                "//ledare/layout/rows:intervening_rows.rs",
-                "//ledare/layout/devices:passives.py",
-            ],
-            "sky130A": [
-                "sky130A.txtpb",
-                "pdk.py",
-                "//ledare/signoff/lvs:lvs.rs",
-            ],
-        }[pdk],
-        main = "rules_index_test.py",
-        python_version = PYTHON_VERSION,
-        deps = [
-            ":pdk_py_pb2",
-            ":rules_index",
-            ":rules_py_pb2",
-            "//third_party/drc:rules_py_pb2",
-            "//third_party/python:protobuf",
-            "@rules_python//python/runfiles",
-        ],
-    )
-    for pdk in PDKS
-]
-
 rust_binary(
     name = "validate_pdk_name",
     srcs = ["validate_pdk_name.rs"],
@@ -155,21 +109,6 @@ no_dependency_test(
     why = "The PDK name validator runs in Rust with no Python on the build path.",
 )
 
-# The PDKs' descriptors and sign-off files, which programs load only
-# compiled (`<pdk>_descriptor_binpb` and `<pdk>_signoff_binpb` below), are
-# private to this package, so that no target elsewhere can read one and
-# rerun on an edit of its comments (decisions/pdks_and_tools.md, "A PDK's
-# descriptor and sign-off file are compiled to binary protos, ..."). Bazel
-# 9 exports a source file that a rule here names to every package unless
-# it is declared so.
-exports_files(
-    [pdk + ".txtpb" for pdk in PDKS] + [pdk + "_signoff.txtpb" for pdk in PDKS] + [
-        pdk + "_estimates.txtpb"
-        for pdk in PDKS
-    ] + [pdk + "_cell_devices.txtpb" for pdk in PDKS],
-    visibility = ["//visibility:private"],
-)
-
 # The devices that ngspice builds of each subcircuit cell of each PDK's
 # classes, a file of its own, apart from the descriptor, which only the
 # deck compiler loads (ledare/sim/compile/deck.rs, `load_cell_devices`),
@@ -191,31 +130,6 @@ buffa_rust_library(
     name = "cell_devices_rust_proto",
     ordered_maps = True,
     proto = ":cell_devices_proto",
-)
-
-[
-    binary_proto(
-        name = pdk + "_cell_devices_binpb",
-        src = pdk + "_cell_devices.txtpb",
-        out = pdk + "_cell_devices.binpb",
-        message = "ledare.CellDevices",
-        proto = ":cell_devices_proto",
-        visibility = ["//visibility:public"],
-    )
-    for pdk in PDKS
-]
-
-# Every PDK's, which the simulator's deck writer loads by its PDK's name.
-filegroup(
-    name = "cell_devices",
-    srcs = [":" + pdk + "_cell_devices_binpb" for pdk in PDKS],
-)
-
-# Each PDK's compiled descriptor, from which the pdk_names aspect reads the
-# PDKs' names and families (ledare/lint/pdk_names.bzl).
-filegroup(
-    name = "descriptors",
-    srcs = [":%s_descriptor_binpb" % pdk for pdk in PDKS],
 )
 
 proto_library(
@@ -302,226 +216,12 @@ py_library(
     ],
 )
 
-# One target per PDK variant, with its descriptor, the PDK's files that
-# extraction and LVS read and Ledare's copies of its models, which
-# simulations include: what simulates in its process, as tests and sweeps
-# do, depends on the PDKs it uses. Code that only needs the descriptor
-# depends on <variant>_descriptor instead: layout generation, and the
-# checks' planning and reports, which name the copies by the kernel's
-# placeholder. The extraction and LVS, which read the PDK's files but no
-# models, depend on <variant>_physical_verification, so that a change to the copies
-# doesn't rerun them, which holds Magic's and netgen's setup alone of the
-# PDK's files. DRC's decks reach DRC from the DRC package
-# (//third_party/drc:resources), and tests that read the PDK's own models depend on
-# <variant>_model_sources. The checks and tests that read its answers to
-# what sign-off checks beyond the descriptor's depend on <variant>_signoff
-# too, which nothing else does. The descriptor and the sign-off file reach
-# them compiled (below).
-py_library(
-    name = "sky130A",
-    data = [
-        ":sky130A_mismatch_models",
-        ":sky130A_models",
-    ],
-    visibility = ["//visibility:public"],
-    deps = [
-        ":sky130A_fill",
-        ":sky130A_physical_verification",
-    ],
-)
-
-# What the layout's fill action runs: the PDK's fill generator
-# (`Verification.fill`) and its descriptor's file, which the fill's program
-# carries without pdk.py, so that an edit of pdk.py reruns no fill. A
-# py_library of data alone, as the generator holds Python scripts, which
-# the pdk_names aspect reads of a py_library.
-py_library(
-    name = "sky130A_fill_files",
-    data = [
-        ":sky130A_descriptor_binpb",
-        "@sky130//:PDK_ROOT",
-        "@sky130//:sky130A_magic",
-    ],
-)
-
-py_library(
-    name = "sky130A_fill",
-    data = [":sky130A_fill_files"],
-    deps = [":sky130A_descriptor"],
-)
-
-py_library(
-    name = "sky130A_physical_verification",
-    data = [
-        "@sky130//:PDK_ROOT",
-        "@sky130//:sky130A_magic",
-        "@sky130//:sky130A_magic_extraction",
-        "@sky130//:sky130A_netgen",
-    ],
-    deps = [":sky130A_descriptor"],
-)
-
-# The PDK's own models, which the tests that check the descriptor, Ledare's
-# copies and its estimates against them read: its ngspice models, its
-# libraries' SPICE files and its other simulators' models.
-py_library(
-    name = "sky130A_model_sources",
-    testonly = True,
-    data = [
-        "@sky130//:sky130A_simulation",
-        "@sky130//:sky130A_xyce",
-    ],
-    deps = [":sky130A_descriptor"],
-)
-
-py_library(
-    name = "sky130A_descriptor",
-    data = [":sky130A_descriptor_binpb"],
-    visibility = ["//visibility:public"],
-    deps = [":pdk"],
-)
-
-# Its answers to what sign-off checks that only checks and tests read, which
-# only they depend on (signoff.py), apart from the descriptor, which every
-# program that draws or simulates loads (`IN_DESCRIPTOR` in pdk.py).
-py_library(
-    name = "sky130A_signoff",
-    data = [":sky130A_signoff_binpb"],
-    visibility = ["//visibility:public"],
-    deps = [
-        ":signoff",
-        ":sky130A_descriptor",
-    ],
-)
-
-py_library(
-    name = "gf180mcuD",
-    data = [
-        ":gf180mcuD_mismatch_models",
-        ":gf180mcuD_models",
-    ],
-    visibility = ["//visibility:public"],
-    # And the coefficients of Ledare's estimates of each finger's stress,
-    # which the copies write into its subcircuits, and against which the
-    # read-back of what ngspice simulated holds each instance
-    # (ledare/sim/readback.py).
-    deps = [
-        ":gf180mcuD_fill",
-        ":gf180mcuD_physical_verification",
-    ] + [
-        ":gf180mcuD_" + name + "_coefficients"
-        for name in estimates_of("gf180mcuD", "stress")
-    ],
-)
-
-# What the layout's fill action runs: the PDK's fill generator
-# (`Verification.fill`) and its descriptor's file, which the fill's program
-# carries without pdk.py, so that an edit of pdk.py reruns no fill. A
-# py_library of data alone, as the generator holds Python scripts, which
-# the pdk_names aspect reads of a py_library.
-py_library(
-    name = "gf180mcuD_fill_files",
-    data = [
-        ":gf180mcuD_descriptor_binpb",
-        "@gf180mcu//:PDK_ROOT",
-        "@gf180mcu//:gf180mcuD_klayout_fill",
-    ],
-)
-
-py_library(
-    name = "gf180mcuD_fill",
-    data = [":gf180mcuD_fill_files"],
-    deps = [":gf180mcuD_descriptor"],
-)
-
-py_library(
-    name = "gf180mcuD_physical_verification",
-    data = [
-        "@gf180mcu//:PDK_ROOT",
-        "@gf180mcu//:gf180mcuD_magic",
-        "@gf180mcu//:gf180mcuD_magic_extraction",
-        "@gf180mcu//:gf180mcuD_netgen",
-    ],
-    deps = [":gf180mcuD_descriptor"],
-)
-
-py_library(
-    name = "gf180mcuD_model_sources",
-    testonly = True,
-    data = [
-        "@gf180mcu//:gf180mcuD_simulation",
-        "@gf180mcu//:gf180mcuD_xyce",
-    ],
-    deps = [":gf180mcuD_descriptor"],
-)
-
-py_library(
-    name = "gf180mcuD_descriptor",
-    data = [":gf180mcuD_descriptor_binpb"],
-    visibility = ["//visibility:public"],
-    deps = [":pdk"],
-)
-
-# Its answers to what sign-off checks that only checks and tests read, which
-# only they depend on (signoff.py), apart from the descriptor, which every
-# program that draws or simulates loads (`IN_DESCRIPTOR` in pdk.py).
-py_library(
-    name = "gf180mcuD_signoff",
-    data = [":gf180mcuD_signoff_binpb"],
-    visibility = ["//visibility:public"],
-    deps = [
-        ":gf180mcuD_descriptor",
-        ":signoff",
-    ],
-)
-
-# Each PDK's KLayout LVS deck, which a test runs on what Ledare draws
-# (ledare/signoff/lvs/foundry_lvs_test.py); Ledare's own LVS is Magic's and
-# netgen's.
-[
-    py_library(
-        name = pdk + "_klayout_lvs",
-        testonly = True,
-        data = ["@" + REPOSITORIES[pdk] + "//:" + pdk + "_klayout_lvs"],
-        deps = [":" + pdk + "_descriptor"],
-    )
-    for pdk in PDKS
-]
-
-# The PDKs' layer properties, for rendering layouts. The PDK targets above
-# leave out KLayout's technology files, which are large.
-[
-    py_library(
-        name = pdk + "_klayout_layers",
-        data = ["@" + family + "//:" + pdk + "_klayout_layers"],
-        deps = [":" + pdk + "_descriptor"],
-    )
-    for family, pdk in [
-        ("gf180mcu", "gf180mcuD"),
-        ("sky130", "sky130A"),
-    ]
-]
-
-# The same files for a program that isn't Python's, such as the layout view
-# (ledare/view/layout): the PDK's .lyp, which the descriptor names
-# (`klayout_layer_properties`), with the PDK's root's marker.
-[
-    filegroup(
-        name = pdk + "_klayout_layer_files",
-        srcs = ["@" + REPOSITORIES[pdk] + "//:" + pdk + "_klayout_layers"],
-        visibility = ["//visibility:public"],
-    )
-    for pdk in PDKS
-]
-
 py_test(
     name = "pdk_test",
     size = "small",
     srcs = ["pdk_test.py"],
     python_version = PYTHON_VERSION,
     deps = [
-        ":gf180mcuD",
-        ":gf180mcuD_model_sources",
         ":manifest_py_pb2",
         ":mismatch_models",
         ":pdk",
@@ -529,13 +229,15 @@ py_test(
         ":section_files",
         ":signoff",
         ":signoff_py_pb2",
-        ":sky130A",
-        ":sky130A_model_sources",
-        ":sky130A_signoff",
         ":testing",
         "//ledare:units",
         "//ledare/quantity",
         "//ledare/spec",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "//pdks/gf180mcuD:gf180mcuD_model_sources",
+        "//pdks/sky130A:sky130A_library",
+        "//pdks/sky130A:sky130A_model_sources",
+        "//pdks/sky130A:sky130A_signoff",
         "//third_party/python:protobuf",
     ],
 )
@@ -570,10 +272,10 @@ rust_test(
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
-    compile_data = [":%s_descriptor_binpb" % pdk for pdk in PDKS],
+    compile_data = ["//pdks/%s:%s_descriptor_binpb" % (pdk, pdk) for pdk in PDKS],
     edition = RUST_EDITION,
     rustc_env = {
-        pdk.upper(): "$(execpath :%s_descriptor_binpb)" % pdk
+        pdk.upper(): "$(execpath //pdks/%s:%s_descriptor_binpb)" % (pdk, pdk)
         for pdk in PDKS
     },
     deps = [
@@ -612,10 +314,10 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":pdk_classes_rust",
-    data = [":%s_descriptor_binpb" % pdk for pdk in PDKS],
+    data = ["//pdks/%s:%s_descriptor_binpb" % (pdk, pdk) for pdk in PDKS],
     edition = RUST_EDITION,
     env = {
-        pdk.upper(): "$(rlocationpath :%s_descriptor_binpb)" % pdk
+        pdk.upper(): "$(rlocationpath //pdks/%s:%s_descriptor_binpb)" % (pdk, pdk)
         for pdk in PDKS
     },
     deps = [
@@ -729,38 +431,6 @@ py_library(
     ],
 )
 
-# Each PDK's descriptor and sign-off file compiled to the binary protos that
-# programs load, `<pdk>.binpb` and `<pdk>_signoff.binpb`, deterministically
-# by //tools/proto:binary_proto, so that an edit that changes no answer, as
-# a comment's, reruns these actions alone, whose outputs are the same
-# (decisions/pdks_and_tools.md, "A PDK's descriptor and sign-off file are
-# compiled to binary protos, ..."). Each passes only its proto_library's
-# transitive descriptor sets, so that an edit of signoff.proto reruns no
-# descriptor's compile.
-[
-    binary_proto(
-        name = pdk + "_descriptor_binpb",
-        src = pdk + ".txtpb",
-        out = pdk + ".binpb",
-        message = "ledare.Pdk",
-        proto = ":pdk_proto",
-        visibility = ["//visibility:public"],
-    )
-    for pdk in PDKS
-]
-
-[
-    binary_proto(
-        name = pdk + "_signoff_binpb",
-        src = pdk + "_signoff.txtpb",
-        out = pdk + "_signoff.binpb",
-        message = "ledare.Signoff",
-        proto = ":signoff_proto",
-        visibility = ["//visibility:public"],
-    )
-    for pdk in PDKS
-]
-
 # Validates every PDK's compiled binary protos (quantity dimensions and
 # presence, conditionally required figures such as
 # `high_voltage_wells.limits.above`, and no descriptor hazards in
@@ -771,7 +441,7 @@ py_test(
     size = "small",
     srcs = ["pdk_files_test.py"],
     data = [
-        ":%s_%s" % (pdk, suffix)
+        "//pdks/%s:%s_%s" % (pdk, pdk, suffix)
         for pdk in PDKS
         for suffix in (
             "cell_devices_binpb",
@@ -781,14 +451,15 @@ py_test(
             "signoff_binpb",
         )
     ],
-    env = {"PDKS": " ".join(PDKS)},
+    env = {"PDKS": " ".join(sorted(PDKS))},
     python_version = PYTHON_VERSION,
     deps = [
         ":cell_devices_py_pb2",
-        ":estimates_listed",
         ":estimates_py_pb2",
+        ":pdk",
         ":pdk_py_pb2",
         ":signoff_py_pb2",
+        ":testing",
         "//ledare:runfiles",
         "//ledare/quantity",
         "//third_party/python:protobuf",
@@ -873,41 +544,6 @@ py_proto_library(
     deps = [":estimated_figure_proto"],
 )
 
-# Each PDK's estimates file compiled to binary (`<pdk>_estimates.binpb`) by
-# //tools/proto:binary_proto, then split by the Rust splitter
-# (`split_estimates_tool`) into one binary per estimate, `<pdk>_<name>.binpb`,
-# declared from `ESTIMATES` (ledare/listing.bzl), deterministically: an edit
-# of one estimate reruns the readers of its binary alone, one that changes
-# none, as a comment's, its `binary_proto` compile alone, and a file whose
-# estimates aren't those that `ESTIMATES` gives the PDK fails at the split,
-# one with none too.
-[
-    binary_proto(
-        name = pdk + "_estimates_all_binpb",
-        src = pdk + "_estimates.txtpb",
-        out = pdk + "_estimates.binpb",
-        message = "ledare.Estimates",
-        proto = ":estimates_proto",
-    )
-    for pdk in PDKS
-]
-
-[
-    split_estimates(
-        name = pdk + "_estimates_binpb",
-        src = ":" + pdk + "_estimates_all_binpb",
-        outs = [
-            pdk + "_" + name + ".binpb"
-            for name, estimate in ESTIMATES.items()
-            if pdk in estimate.pdks
-        ],
-        parts_from = "ESTIMATES in ledare/listing.bzl for " + pdk,
-        prefix = pdk + "_",
-        source = "ledare/pdk/" + pdk + "_estimates.txtpb",
-    )
-    for pdk in PDKS
-]
-
 rust_binary(
     name = "split_estimates_tool",
     srcs = ["split_estimates.rs"],
@@ -935,109 +571,6 @@ no_dependency_test(
     programs = [":split_estimates_tool"],
     why = "The PDK estimates splitter runs in Rust with no Python on the build path.",
 )
-
-# Each estimate of each PDK in a library of its own, which a program that
-# reads it depends on and loads by its name (estimates.py): the part of it
-# that a program reads, `<pdk>_<name>_read.binpb`, its figure and the
-# words that results quote, which a build step extracts, so that an edit
-# of its citations, its derivation, its spread or its pins, which only the
-# estimates' test reads, reruns no program (decisions/pdks_and_tools.md,
-# "A program reads the part of a PDK's file that it needs, ..."); and the
-# whole, `<pdk>_<name>_whole`, the estimates' test's.
-[
-    estimate_part(
-        name = pdk + "_" + name + "_read_binpb",
-        src = ":" + pdk + "_" + name + ".binpb",
-        out = pdk + "_" + name + "_read.binpb",
-        keep = [
-            "name",
-            "phrase",
-            "missing",
-            "basis",
-            "firmness",
-            "source",
-            estimate.fills,
-        ],
-        visibility = ["//visibility:public"],
-    )
-    for name, estimate in ESTIMATES.items()
-    for pdk in estimate.pdks
-]
-
-[
-    py_library(
-        name = pdk + "_" + name,
-        data = [":" + pdk + "_" + name + "_read.binpb"],
-        visibility = ["//visibility:public"],
-        deps = [":estimates"],
-    )
-    for name, estimate in ESTIMATES.items()
-    for pdk in estimate.pdks
-]
-
-[
-    py_library(
-        name = pdk + "_" + name + "_whole",
-        data = [":" + pdk + "_" + name + ".binpb"],
-        deps = [":estimates"],
-    )
-    for name, estimate in ESTIMATES.items()
-    for pdk in estimate.pdks
-]
-
-# Of an estimate of a mismatch, its form alone, which the copy of the models
-# reads, without its coefficient, which a sample's netlist writes, nor its
-# words, so that an edit of either reruns the copy of no model.
-[
-    estimate_part(
-        name = pdk + "_" + name + "_form_binpb",
-        src = ":" + pdk + "_" + name + ".binpb",
-        out = pdk + "_" + name + "_form.binpb",
-        clear = ["mismatch.coefficient"],
-        keep = [
-            "name",
-            "mismatch",
-        ],
-    )
-    for name in ESTIMATES
-    for pdk in PDKS
-    if name in estimates_of(pdk, "mismatch")
-]
-
-# Of an estimate of a finger's stress, its coefficients alone, which both
-# copies of the models write into the subcircuits that the descriptor names
-# (stress_models.py), without its words, so that an edit of them reruns the
-# copy of no model.
-[
-    estimate_part(
-        name = pdk + "_" + name + "_coefficients_binpb",
-        src = ":" + pdk + "_" + name + ".binpb",
-        out = pdk + "_" + name + "_coefficients.binpb",
-        keep = [
-            "name",
-            "stress",
-        ],
-        visibility = ["//visibility:public"],
-    )
-    for name in ESTIMATES
-    for pdk in PDKS
-    if name in estimates_of(pdk, "stress")
-]
-
-# Of an estimate of a finger's stress, the library of its coefficients
-# alone, from which in-process simulation holds what ngspice simulated to it
-# (stress_estimates.coefficients), so that an edit of its words reruns none
-# of it.
-[
-    py_library(
-        name = pdk + "_" + name + "_coefficients",
-        data = [":" + pdk + "_" + name + "_coefficients.binpb"],
-        visibility = ["//visibility:public"],
-    )
-    for name in ESTIMATES
-    for pdk in PDKS
-    if name in estimates_of(pdk, "stress")
-]
 
 py_binary(
     name = "estimate_part_tool",
@@ -1290,8 +823,8 @@ py_test(
     name = "estimates_test",
     size = "small",
     srcs = ["estimates_test.py"],
-    args = PDKS,
-    data = [":" + pdk + "_estimates_binpb" for pdk in PDKS],
+    args = sorted(PDKS),
+    data = ["//pdks/%s:%s_estimates_binpb" % (pdk, pdk) for pdk in PDKS],
     python_version = PYTHON_VERSION,
     deps = [
         ":check_estimates",
@@ -1315,19 +848,19 @@ py_test(
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ] + [":" + reader + "_estimates_listed" for reader in ESTIMATE_READERS] + [
-        ":" + pdk + "_signoff"
+        "//pdks/%s:%s_signoff" % (pdk, pdk)
         for pdk in PDKS
-    ] + [":" + pdk + "_model_sources" for pdk in PDKS] + [
-        ":" + pdk + "_" + name + suffix
-        for name, estimate in ESTIMATES.items()
-        for pdk in estimate.pdks
+    ] + ["//pdks/%s:%s_model_sources" % (pdk, pdk) for pdk in PDKS] + [
+        "//pdks/%s:%s_%s%s" % (pdk, pdk, name, suffix)
+        for pdk, names in PDK_ESTIMATES.items()
+        for name in names
         for suffix in ("", "_whole")
     ] + [
         # The parts of the estimates of a finger's stress that hold their
         # coefficients alone (`stress_estimates.coefficient_files`).
-        ":" + pdk + "_" + name + "_coefficients"
+        "//pdks/%s:%s_%s_coefficients" % (pdk, pdk, name)
         for pdk in PDKS
-        for name in estimates_of(pdk, "stress")
+        for name in test_estimates_of(pdk, "stress")
     ],
 )
 
@@ -1408,13 +941,10 @@ py_test(
     data = ["//third_party/ngspice"],
     python_version = PYTHON_VERSION,
     deps = [
-        ":gf180mcuD_descriptor",
-        ":gf180mcuD_estimated_diffusion_stress",
         ":model_cards",
         ":pdk",
         ":pdk_py_pb2",
         ":section_files",
-        ":sky130A",
         ":stress_estimates",
         ":stress_models",
         ":testing",
@@ -1427,6 +957,9 @@ py_test(
         "//ledare/spec",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements/framework:measured",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress",
+        "//pdks/sky130A:sky130A_library",
     ],
 )
 
@@ -1443,13 +976,10 @@ py_test(
     data = ["//third_party/ngspice"],
     python_version = PYTHON_VERSION,
     deps = [
-        ":gf180mcuD",
-        ":gf180mcuD_estimated_diffusion_stress",
         ":model_cards",
         ":pdk",
         ":pdk_py_pb2",
         ":section_files",
-        ":sky130A",
         ":stress_estimates",
         ":testing",
         "//ledare/circuit:circuit_py_pb2",
@@ -1461,6 +991,9 @@ py_test(
         "//ledare/spec",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements/framework:measured",
+        "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "//pdks/sky130A:sky130A_library",
     ],
 )
 
@@ -1474,15 +1007,13 @@ py_test(
     size = "small",
     srcs = ["cell_devices_test.py"],
     data = [
-        ":cell_devices",
+        "//pdks:cell_devices",
         "//third_party/ngspice",
     ],
     python_version = PYTHON_VERSION,
     deps = [
         ":cell_devices_py_pb2",
-        ":gf180mcuD",
         ":pdk",
-        ":sky130A",
         ":testing",
         "//ledare:runfiles",
         "//ledare/circuit:circuit_py_pb2",
@@ -1494,6 +1025,8 @@ py_test(
         "//ledare/spec/measurements",
         "//ledare/spec/measurements/framework:measured",
         "//ledare/spec/measurements/framework:protocol",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "//pdks/sky130A:sky130A_library",
         "@rules_python//python/runfiles",
     ],
 )
@@ -1504,11 +1037,11 @@ py_test(
     srcs = ["vocabulary_test.py"],
     python_version = PYTHON_VERSION,
     deps = [
-        ":gf180mcuD",
         ":pdk",
-        ":sky130A",
         ":testing",
         "//ledare/circuit:external_spice",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "//pdks/sky130A:sky130A_library",
     ],
 )
 
@@ -1534,7 +1067,7 @@ py_test(
 )
 
 # Physical invariants every PDK must satisfy as described and simulated by
-# Ledare; see conformance_test.py. One target for each PDK of pdks.bzl.
+# Ledare; see conformance_test.py.
 [
     parallel_py_test(
         name = "conformance_" + pdk,
@@ -1557,7 +1090,7 @@ py_test(
         # ngspice, and the devices of each PDK's subcircuit cells, which the
         # deck compiler reads for a noise analysis.
         data = [
-            ":cell_devices",
+            "//pdks:cell_devices",
             "//third_party/ngspice",
         ],
         main = "conformance_test.py",
@@ -1567,9 +1100,6 @@ py_test(
         precompile = "disabled" if pdk == "gf180mcuD" else "inherit",
         workers = 4 if pdk == "gf180mcuD" else 12,
         deps = [
-            ":" + pdk,
-            ":" + pdk + "_model_bins",
-            ":" + pdk + "_model_sources",
             ":estimates",
             ":mismatch_estimates",
             ":model_bins",
@@ -1594,9 +1124,12 @@ py_test(
             "//ledare/spec/measurements:protocol_py_pb2",
             "//ledare/spec/measurements/framework:measured",
             "//ledare/spec/measurements/framework:protocol",
+            "//pdks/%s:%s_library" % (pdk, pdk),
+            "//pdks/%s:%s_model_bins" % (pdk, pdk),
+            "//pdks/%s:%s_model_sources" % (pdk, pdk),
         ] + [
-            ":" + pdk + "_" + name
-            for name in estimates_of(pdk, "mismatch") + estimates_of(pdk, "stress")
+            "//pdks/%s:%s_%s" % (pdk, pdk, name)
+            for name in test_estimates_of(pdk, "mismatch") + test_estimates_of(pdk, "stress")
         ],
     )
     for pdk in PDKS
@@ -1744,42 +1277,11 @@ py_test(
     ],
 )
 
-[
-    pdk_models(
-        name = pdk + suffix,
-        descriptor = ":" + pdk + "_descriptor_binpb",
-        estimates = [
-            ":" + pdk + "_" + name + "_form.binpb"
-            for name in estimates_of(pdk, "mismatch")
-        ] if mismatch else [],
-        mismatch = mismatch,
-        models = "@" + family + "//:" + pdk + "_simulation",
-        root = "@" + family + "//:PDK_ROOT",
-        stress = [
-            ":" + pdk + "_" + name + "_coefficients.binpb"
-            for name in estimates_of(pdk, "stress")
-        ],
-        variant = pdk,
-        visibility = ["//visibility:public"],
-    )
-    for family, pdk in [
-        ("sky130", "sky130A"),
-        ("gf180mcu", "gf180mcuD"),
-    ]
-    for suffix, mismatch in [
-        ("_models", False),
-        ("_mismatch_models", True),
-    ]
-]
-
 # The bins of each PDK's MOSFET cells' models, which the device sizes' check
 # reads, extracted from Ledare's copy of its models, `<pdk>_models`, as its
 # simulations include them (model_bins_extraction.py), so that no copy of
 # them is in the repository (decisions/pdks_and_tools.md, "A program reads
-# the part of a PDK's file that it needs, ..."), in a library of their own,
-# `<pdk>_model_bins`, on which only the programs of that check and its
-# tests depend. Each PDK of pdks.bzl has them, from its `<pdk>_models`,
-# whose family and name the list of `pdk_models` below gives.
+# the part of a PDK's file that it needs, ...").
 proto_library(
     name = "model_bins_proto",
     srcs = ["model_bins.proto"],
@@ -1834,26 +1336,6 @@ py_test(
         ":pdk_py_pb2",
     ],
 )
-
-[
-    pdk_model_bins(
-        name = pdk + "_model_bins_binpb",
-        out = pdk + "_model_bins.binpb",
-        descriptor = ":" + pdk + "_descriptor_binpb",
-        models = ":" + pdk + "_models",
-        visibility = ["//visibility:public"],
-    )
-    for pdk in PDKS
-]
-
-[
-    py_library(
-        name = pdk + "_model_bins",
-        data = [":" + pdk + "_model_bins_binpb"],
-        deps = [":model_bins"],
-    )
-    for pdk in PDKS
-]
 
 # Requiring figures is shared by layout code and sign-off readers, with no
 # dependency on the sign-off catalogue or its judging code: judged in Rust
@@ -2013,22 +1495,6 @@ py_binary(
     ],
 )
 
-# Each PDK's answers of each set of readers, as a block that takes no
-# estimate that the pool's planning reads has them; every block compiles its
-# pool's and its electromigration check's of its own, from its extraction's
-# file of what it takes of those estimates, whose bytes are these where it
-# takes none (`_planned_answers` in ledare/ledare.bzl).
-[
-    pdk_answers(
-        name = "%s_%s_answers" % (pdk, answers),
-        answers = answers,
-        pdk = pdk,
-        visibility = ["//visibility:public"],
-    )
-    for pdk in PDKS
-    for answers in ANSWERS
-]
-
 # Each file the fill that its readers made in their processes before, read
 # back, its fills in their order; a block's decline and override of a
 # column that the pool's planning reads, as its planning took them; and
@@ -2038,33 +1504,33 @@ py_test(
     size = "small",
     srcs = ["answers_test.py"],
     data = [
-        ":%s_%s_answers" % (pdk, answers)
+        "//pdks/%s:%s_%s_answers" % (pdk, pdk, answers)
         for pdk in PDKS
         for answers in ANSWERS
-    ] + [":%s_descriptor_binpb" % pdk for pdk in PDKS],
+    ] + ["//pdks/%s:%s_descriptor_binpb" % (pdk, pdk) for pdk in PDKS],
     python_version = PYTHON_VERSION,
     deps = [
-        "//ledare:runfiles",
-        "//ledare:taken_estimates",
-    ] + [
         ":answers_tool",
         ":check_estimates",
         ":descriptor_answers",
         ":estimate_part_py_pb2",
         ":estimates",
         ":estimates_py_pb2",
+        ":pdk",
         ":planned_estimates",
         ":pool_estimates_listed",
         ":signoff",
         ":signoff_answers",
         ":testing",
+        "//ledare:runfiles",
+        "//ledare:taken_estimates",
         "@rules_python//python/runfiles",
     ] + [":%s_estimates_listed" % reader for reader in ESTIMATE_READERS] + [
-        ":%s_%s" % (pdk, name)
-        for name, estimate in ESTIMATES.items()
-        for pdk in estimate.pdks
-        if estimate.fills == "signoff"
-    ] + [":%s_signoff" % pdk for pdk in PDKS],
+        "//pdks/%s:%s_%s" % (pdk, pdk, name)
+        for pdk, names in PDK_ESTIMATES.items()
+        for name in names
+        if ESTIMATES[name].fills == "signoff"
+    ] + ["//pdks/%s:%s_signoff" % (pdk, pdk) for pdk in PDKS],
 )
 
 # Each PDK's answers files, where a test that runs a check's command line
@@ -2074,7 +1540,7 @@ py_library(
     testonly = True,
     srcs = ["answers_files.py"],
     data = [
-        ":%s_%s_answers" % (pdk, answers)
+        "//pdks/%s:%s_%s_answers" % (pdk, pdk, answers)
         for pdk in PDKS
         for answers in ANSWERS
     ],

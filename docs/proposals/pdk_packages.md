@@ -7,17 +7,26 @@ SPDX-License-Identifier: Apache-2.0
 
 Status: proposed on 2026-11-30, from a design discussion with the user, whose
 decisions are recorded in [The user's decisions](#the-users-decisions). Step 1
-is in progress in an ordered 3-PR split: PR 1 (#85, merged: `ledare_pdk`,
-`PdkInfo`, `pdks/<pdk>` targets, `pdks = PDKS` on blocks,
+is in progress in an ordered split of four parts: PR 1 (#85, merged:
+`ledare_pdk`, `PdkInfo`, `pdks/<pdk>` targets, `pdks = PDKS` on blocks,
 facts/exceptions/Starlark rules and the `pdk_names` label flag, with source
-files still in `ledare/pdk/` so no simulations rerun); PR 2 (this change:
+files still in `ledare/pdk/` so no simulations rerun); PR 2 (#87, merged:
 compiled `PdkManifest` for build actions and test/run programs, production code
 moved off PDK-by-name loading, `testonly` `//ledare/pdk:testing` loader, and
 loading-time `estimates_of` removed from `block_under_test`, with zero
-simulation reruns); PR 3 (remaining: move per-PDK files into `pdks/<pdk>/`, move
-`ledare/pdk/answers.bzl`'s `//ledare/pdk:` labels with them, and delete
-`ledare/pdk/pdks.bzl`). Revised on 2026-12-01 after an independent review, which
-found readers of a PDK's facts that the design had given no place
+simulation reruns); PR 3 (this change: moved per-PDK files and targets into
+`pdks/<pdk>/` under Apache-2.0, removed `ledare/pdk/pdks.bzl` and PDK-name label
+builders including `answers_inputs` and `ESTIMATES`'s `pdks` field, and extended
+`pdk_names` and `pdk_bzl_names_test` to enforce the dependency and naming rules
+for Python and Starlark); part 4 (remaining, in small PRs: the production Rust
+that still names a PDK, the seam spaces and the MIM plate's forbidden cuts that
+`ledare/layout/rows/seams.rs` chooses by a PDK's name and the GF180MCU citations
+of three diagnostics, moves into the descriptor; the naming and dependency
+checks extend to Rust, JavaScript, C++, `genrule` commands and transitive `data`
+dependencies; tests stop building a PDK's labels from its name; and stale
+`ledare/pdk/` paths are corrected). Step 1's acceptance waits for part 4.
+Revised on 2026-12-01 after an independent review, which found readers of a
+PDK's facts that the design had given no place
 ([What crosses the boundary today](#what-crosses-the-boundary-today)).
 
 Revised again on 2026-12-03, as three pieces of work have landed since:

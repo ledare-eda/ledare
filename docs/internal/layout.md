@@ -133,15 +133,14 @@ framework-level layout baselines:
    simulates reads, `tap_distance`, `voltages`, `electromigration` and
    `matched_cuts` (`IN_DESCRIPTOR` in `pdk.py`), and the PDK's sign-off file,
    `<pdk>_signoff.txtpb` beside it, a `Signoff` (`ledare/pdk/signoff.proto`)
-   with a library of its own, `:<pdk>_signoff` in `ledare/pdk/BUILD.bazel`,
+   with a library of its own, `:<pdk>_signoff` in `pdks/<pdk>/BUILD.bazel`,
    every other ([decisions/pdks_and_tools.md](decisions/pdks_and_tools.md), "A
    sign-off answer is in a file that only its readers load, ..."). Programs load
    both compiled, `<pdk>.binpb` and `<pdk>_signoff.binpb`
-   (`:<pdk>_descriptor_binpb` and `:<pdk>_signoff_binpb`, for each PDK of
-   `pdks.bzl`), so a file that doesn't parse fails at its compile, naming the
-   line. Its layout rules are whole nanometers (`*_nm`), and its other figures
-   quantities in the units that its sources state them,
-   `nominal_supply { value: 1.8 unit: "V" }`,
+   (`:<pdk>_descriptor_binpb` and `:<pdk>_signoff_binpb` in `pdks/<pdk>/`), so a
+   file that doesn't parse fails at its compile, naming the line. Its layout
+   rules are whole nanometers (`*_nm`), and its other figures quantities in the
+   units that its sources state them, `nominal_supply { value: 1.8 unit: "V" }`,
    `density { value: 2.0 unit: "fF/um^2" }`, each of the dimension that its
    field states, which `//ledare/pdk:pdk_files_test` checks
    ([decisions/pdks_and_tools.md](decisions/pdks_and_tools.md), "A PDK's figures
@@ -183,28 +182,28 @@ framework-level layout baselines:
    "The devices that ngspice builds of each subcircuit cell are a file of their
    own per PDK, ..."). Its sign-off file's `device_sizes` gives each class's
    sizes: a MOSFET class by its models' bins, which `<pdk>_model_bins` extracts
-   from the copy of its models that the simulations include, `<pdk>_models`, for
-   each PDK of `pdks.bzl` (`pdk_model_bins` in `ledare/pdk/BUILD.bazel`, from
-   the family and the name that its list of `pdk_models` gives); a resistor or
-   capacitor class by each size that the PDK publishes for it, in its form, an
-   area as an area, and by its Magic generator's limit for a size of which it
-   publishes no figure. The extraction fails the build on what it can't read as
-   ngspice would, and the conformance suite simulates at the widest bin's edge
+   from the copy of its models that the simulations include, `<pdk>_models`, in
+   `pdks/<pdk>/BUILD.bazel` (`pdk_model_bins`, from the family and the name that
+   its `pdk_models` target gives); a resistor or capacitor class by each size
+   that the PDK publishes for it, in its form, an area as an area, and by its
+   Magic generator's limit for a size of which it publishes no figure. The
+   extraction fails the build on what it can't read as ngspice would, and the
+   conformance suite simulates at the widest bin's edge
    ([decisions/pdks_and_tools.md](decisions/pdks_and_tools.md), "A PDK's device
    sizes are each class's, ...").
 2. Give the PDK's files to the programs that read them, and only to them
    ([decisions/pdks_and_tools.md](decisions/pdks_and_tools.md), "DRC, LVS and
    extraction depend on the PDK's files that their tools read, ..."). `ciel_pdk`
    (`third_party/pdk/ciel.bzl`) makes its repository's filegroups, of its tree
-   and of each tool's files; `REPOSITORIES` in `pdks.bzl` names the repository.
-   In `ledare/pdk/BUILD.bazel`, `:<pdk>_physical_verification` carries its root
-   and Magic's and netgen's setup, which the extraction and LVS read, `:<pdk>`
-   adds Ledare's copies of its models, which the simulations include, and
-   `:<pdk>_model_sources` its own models, for the tests that compare against
-   them. The tests that hold programs to what they may carry name its targets:
-   `HEAVY` in `ledare/signoff/heavy.bzl`, and `_PHYSICAL_VERIFICATION_ALLOWED`
-   and `_NOT_PHYSICAL_VERIFICATION` in `ledare/layout/BUILD.bazel`; each block's
-   `name_check_imports_test` finds its tree by `REPOSITORIES`.
+   and of each tool's files; `REPOSITORIES` in `ledare/tests/pdks.bzl` names the
+   repository for in-repo tests. In `pdks/<pdk>/BUILD.bazel`, the `ledare_pdk`
+   target exposes its compiled descriptor, models, physical verification setup,
+   and installed tree via `PdkInfo`, while `testonly` libraries
+   (`:<pdk>_physical_verification`, `:<pdk>_library`, `:<pdk>_model_sources`)
+   bundle subsets for tests. The tests that hold programs to what they may carry
+   name `forbidden_pdks` (such as `//ledare/tests:all_pdks`), `HEAVY` in
+   `ledare/signoff/heavy.bzl`, and `_PHYSICAL_VERIFICATION_ALLOWED` and
+   `_NOT_PHYSICAL_VERIFICATION` in `ledare/layout/BUILD.bazel`.
 3. Add the PDK to the layout tests, which list the PDKs they run on: the
    `for pdk in [...]` loops in `ledare/layout/BUILD.bazel` (`check_test_<pdk>`,
    `rows_check_test_<pdk>`, `extraction_devices_test_<pdk>`,
@@ -230,9 +229,9 @@ framework-level layout baselines:
    kind, draw via stacks, resistors and capacitors and check them with its DRC
    decks and LVS, and check that DRC, LVS and extraction catch what they should.
    The sign-off conformance suite (`//ledare/signoff:conformance_<pdk>`, for
-   every PDK of `pdks.bzl`) draws a layout that breaks each hazard that has a
-   fixture, a least gate on a long `m1` wire, joined on `m3` alone, through
-   stacked vias, to a larger one, for the antenna, and checks that the
+   every PDK of `ledare/tests/pdks.bzl`) draws a layout that breaks each hazard
+   that has a fixture, a least gate on a long `m1` wire, joined on `m3` alone,
+   through stacked vias, to a larger one, for the antenna, and checks that the
    descriptor's answer catches it: the deck that it names reports one of its
    rules, Ledare's check finds it, or the report lists it unchecked.
 

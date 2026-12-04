@@ -424,7 +424,7 @@ layout_action_test(
     executable = "ledare/schematic/procedural/script_circuit",
     inputs = {
         "--declarations": "ledare/tests/variant_test/elsewhere/sized_wide_gf180mcuD_declarations.binpb",
-        "--pdk-descriptor": "ledare/pdk/gf180mcuD.binpb",
+        "--pdk-descriptor": "pdks/gf180mcuD/gf180mcuD.binpb",
         "--script": "ledare/tests/variant_test/sized.schi.star",
     },
     mnemonic = "LedareScriptCircuit",

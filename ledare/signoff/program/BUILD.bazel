@@ -4,8 +4,8 @@
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
-load("//ledare/pdk:pdks.bzl", "PDKS")
 load("//ledare/signoff:program.bzl", "exec_program")
+load("//ledare/tests:pdks.bzl", "PDKS")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -102,9 +102,9 @@ py_test(
     size = "small",
     srcs = ["program_test.py"],
     data = [":signoff_program"] + glob(["testdata/**"]) +
-           ["//ledare/pdk:%s_signoff_answers" % pdk for pdk in PDKS] +
-           ["//ledare/pdk:%s_descriptor_binpb" % pdk for pdk in PDKS] +
-           ["//ledare/pdk:%s_model_bins_binpb" % pdk for pdk in PDKS] +
+           ["//pdks/%s:%s_signoff_answers" % (pdk, pdk) for pdk in PDKS] +
+           ["//pdks/%s:%s_descriptor_binpb" % (pdk, pdk) for pdk in PDKS] +
+           ["//pdks/%s:%s_model_bins_binpb" % (pdk, pdk) for pdk in PDKS] +
            ["//pdks/%s:runfiles_manifest" % pdk for pdk in PDKS],
     python_version = PYTHON_VERSION,
     deps = [
@@ -112,11 +112,11 @@ py_test(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cell_py_pb2",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:manifest_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:testing",
         "//ledare/signoff:hazard_fixtures",
+        "//pdks/gf180mcuD:gf180mcuD_signoff",
         "@rules_python//python/runfiles",
     ],
 )

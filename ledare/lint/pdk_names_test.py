@@ -44,6 +44,13 @@ class NamedTest(unittest.TestCase):
             [(1, "gf180mcu")],
         )
 
+    def test_a_pdk_package_reference_is_caught(self) -> None:
+        source = 'LABEL = "//pdks/foo:bar"\nPATH = "pdks/foo/bar.binpb"\n'
+        self.assertEqual(
+            pdk_names.named(source, ("gf180mcuD",), packages=("pdks",)),
+            [(1, "//pdks"), (1, "pdks/"), (2, "pdks/")],
+        )
+
 
 class MainTest(unittest.TestCase):
     def setUp(self) -> None:

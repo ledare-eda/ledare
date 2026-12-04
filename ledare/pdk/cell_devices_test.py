@@ -113,7 +113,7 @@ def _listed(pdk: pdk_lib.Pdk) -> dict[str, list[str]]:
     (`<pdk>_cell_devices.binpb`, which the deck compiler reads)."""
     files = runfiles.Create()
     assert files is not None
-    path = files.Rlocation(own_path(f"ledare/pdk/{pdk.name}_cell_devices.binpb"))
+    path = files.Rlocation(own_path(f"pdks/{pdk.name}/{pdk.name}_cell_devices.binpb"))
     assert path is not None
     message = cell_devices_pb2.CellDevices.FromString(Path(path).read_bytes())
     return {c.cell.lower(): sorted(c.devices) for c in message.cells}

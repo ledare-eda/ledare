@@ -231,7 +231,7 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
     # of the pool's programs, which hold what it takes, never the PDK's.
     given = {
         "--circuit": "%s/%s_%s_circuit.binpb" % (package, of, pdk),
-        "--descriptor": "ledare/pdk/%s.binpb" % pdk,
+        "--descriptor": "pdks/%s/%s.binpb" % (pdk, pdk),
         "--parameters-file": "%s/%s_%s_parameters.binpb" % (package, of, pdk),
         "--requirements-file": "%s/%s_%s_requirements.binpb" % (package, of, pdk),
         "--spec-file": "%s/%s_verification_hooks_spec.binpb" % (package, of),

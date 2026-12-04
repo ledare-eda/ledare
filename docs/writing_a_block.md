@@ -2053,11 +2053,11 @@ and `requirements_files`, textproto files or files that a rule writes. A block
 whose parameters are all its children's has no parameters file, and names its
 processes in `processes` (below). The block's processes are the keys of
 `parameters_files` and `processes`, and its requirements name the same ones, or
-none for a spec of `NoRequirements`. Each key is a PDK of `ledare/pdk/pdks.bzl`,
-or the BUILD file fails to load, naming the attribute, so that a misspelled one
-can't leave the PDK meant with its file's values. There is no shorthand for all
-processes: each has its own file. The files hold the values, with comments that
-say where each comes from.
+none for a spec of `NoRequirements`. Each key is a key of the block's `pdks`
+table, or the BUILD file fails to load, naming the attribute, so that a
+misspelled one can't leave the PDK meant with its file's values. There is no
+shorthand for all processes: each has its own file. The files hold the values,
+with comments that say where each comes from.
 
 Where values are shared, or composed from a `.bzl` file's constants, as a budget
 that several blocks take, `ledare_values` (`@ledare//ledare:values.bzl`) writes

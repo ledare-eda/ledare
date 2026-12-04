@@ -303,8 +303,8 @@ class RenderTest(unittest.TestCase):
         isolated.mkdir()
         wrapper = isolated / "render.sh"
         shutil.copy2(binary, wrapper)
-        # A runfiles manifest that names the renderer, which the wrapper
-        # must not take for a runfiles directory.
+        # A runfiles manifest that names the PDK-bound wrapper, which the
+        # wrapper must not take for a runfiles directory.
         manifest_entry = f"{os.environ['SKY130A_RENDER']} {binary}\n"
         env = {
             k: v
@@ -343,6 +343,60 @@ class RenderTest(unittest.TestCase):
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("runfiles directory not found", result.stderr)
+
+    def test_bound_render_falls_back_to_own_runfiles_when_env_is_stale(self) -> None:
+        rf = runfiles.Create()
+        assert rf is not None
+        binary = rf.Rlocation(os.environ["SKY130A_RENDER"])
+        assert binary is not None
+
+        # Locate the populated runfiles tree of this test to expose beside a
+        # copied wrapper as `<wrapper>.runfiles`, while pointing RUNFILES_DIR
+        # at an unrelated directory.
+        runfiles_root = os.environ.get("RUNFILES_DIR") or os.environ.get("TEST_SRCDIR")
+        assert runfiles_root is not None and Path(runfiles_root).is_dir()
+
+        isolated = self.dir / "stale_env"
+        isolated.mkdir()
+        wrapper = isolated / "render.sh"
+        shutil.copy2(binary, wrapper)
+        (isolated / "render.sh.runfiles").symlink_to(Path(runfiles_root).resolve())
+        unrelated = isolated / "unrelated_runfiles"
+        unrelated.mkdir()
+
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if k not in ("RUNFILES_MANIFEST_FILE", "TEST_SRCDIR")
+        }
+        env["RUNFILES_DIR"] = str(unrelated)
+        env["BUILD_WORKING_DIRECTORY"] = str(self.dir)
+
+        help_result = subprocess.run(
+            [str(wrapper), "--help"],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(help_result.returncode, 0, help_result.stderr)
+
+        out = self.dir / "stale_env.png"
+        render_result = subprocess.run(
+            [
+                str(wrapper),
+                "--gds=layout.gds",
+                "--out=stale_env.png",
+                "--cell=top",
+                "--size=100",
+            ],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(render_result.returncode, 0, render_result.stderr)
+        self.assertTrue(out.is_file())
 
 
 if __name__ == "__main__":

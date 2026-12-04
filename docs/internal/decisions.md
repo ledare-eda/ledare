@@ -95,7 +95,10 @@ decisions, including their rationale and rejected alternatives.
 
 **Ledare's reusable framework logic and tools live in `ledare`; `blocks`
 contains example block implementations and their project configuration.** The
-library must work with blocks in other projects. The DRC package lives in
+library must work with blocks in other projects. Each PDK is a top-level
+Apache-2.0 package of its own, `pdks/<pdk>`, declaring a `ledare_pdk` target
+returning `PdkInfo`, which `ledare` depends on only from tests and `testonly`
+targets ([PDKs](decisions/pdks_and_tools.md#pdks)). The DRC package lives in
 `third_party/drc/` and depends on no circuit or framework package, nor names any
 of its users, Ledare included. Internal framework targets default to
 `//ledare:internal`, while the public block-authoring, measurement, formatting,

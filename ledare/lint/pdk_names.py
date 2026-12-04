@@ -25,11 +25,10 @@ from pathlib import Path
 from ledare.pdk import pdk_pb2
 
 WHERE = (
-    "Ledare's Python names a PDK. Give what differs between PDKs to their "
-    "files, such as <pdk>.txtpb, <pdk>_signoff.txtpb or <pdk>_rules.txtpb in "
-    "ledare/pdk, or to the DRC package's ledger; a test, a testonly target "
-    "or a block's code may name one (decisions/pdks_and_tools.md, \"Ledare's "
-    'Python names no PDK, ...").'
+    "Ledare's code names a PDK or a PDK package. Give what differs between "
+    "PDKs to their packages, or to the DRC package's ledger; a test, a "
+    "testonly target or a block's code may name one "
+    '(decisions/pdks_and_tools.md, "Ledare\'s Python names no PDK, ...").'
 )
 
 
@@ -47,24 +46,48 @@ def names(descriptors: Sequence[Path]) -> list[str]:
     return sorted(found)
 
 
-def named(source: str, pdks: Sequence[str]) -> list[tuple[int, str]]:
-    """Each line of `source` with a string that names one of `pdks`, and
-    the PDK, but of the strings that stand alone as statements."""
+def named(
+    source: str,
+    pdks: Sequence[str],
+    *,
+    packages: Sequence[str] = (),
+    allow_doc_kwargs: bool = False,
+) -> list[tuple[int, str]]:
+    """Each line of `source` with a string that names one of `pdks` or one of
+    `packages` (as `//<pkg>` or `<pkg>/`), and the matched token, skipping
+    strings that stand alone as statements (docstrings) and, when
+    `allow_doc_kwargs` is set, `doc = "..."` keyword arguments of Starlark
+    rules, attributes, providers and macros."""
     tree = ast.parse(source)
-    alone = {
+    skipped: set[ast.AST] = {
         node.value
         for node in ast.walk(tree)
         if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
     }
+    if allow_doc_kwargs:
+        skipped.update(
+            kw.value
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Call)
+            for kw in node.keywords
+            if kw.arg == "doc" and isinstance(kw.value, ast.Constant)
+        )
+    package_terms: list[str] = []
+    for pkg in packages:
+        cleaned = pkg.strip("/")
+        if cleaned:
+            package_terms.append(f"//{cleaned}")
+            package_terms.append(f"{cleaned}/")
+    terms = (*pdks, *package_terms)
     return sorted(
         {
-            (node.lineno, pdk)
+            (node.lineno, term)
             for node in ast.walk(tree)
             if isinstance(node, ast.Constant)
             and isinstance(node.value, str)
-            and node not in alone
-            for pdk in pdks
-            if pdk in node.value
+            and node not in skipped
+            for term in terms
+            if term in node.value
         }
     )
 
@@ -78,6 +101,12 @@ def main(argv: Sequence[str]) -> int:
         type=Path,
         help="a PDK's compiled descriptor, <pdk>.binpb, one for each PDK",
     )
+    parser.add_argument(
+        "--package",
+        action="append",
+        default=[],
+        help="a PDK package prefix (such as a top-level package tree) to forbid",
+    )
     parser.add_argument("--out", required=True, type=Path, help="written on a pass")
     parser.add_argument("sources", nargs="+", type=Path, help="the Python to read")
     args = parser.parse_args(argv)
@@ -85,7 +114,7 @@ def main(argv: Sequence[str]) -> int:
     found = [
         f"{source}:{line}: names {pdk}"
         for source in args.sources
-        for line, pdk in named(source.read_text(), pdks)
+        for line, pdk in named(source.read_text(), pdks, packages=args.package)
     ]
     if found:
         print("\n".join(found), file=sys.stderr)
