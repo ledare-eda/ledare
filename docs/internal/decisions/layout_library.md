@@ -4244,7 +4244,7 @@ as a label of a missing file fails the test's build (the user's decision of
 Ledare, pinning layouts across `blocks/` and framework tests is essential to
 verify that engine refactors, ports and lowering changes preserve geometry
 (`//framework_tests/private:blocks_layout_goldens_test` enforces that every
-layout target in the block packages aggregated by `//blocks:drc_tests` sets
+layout target in the block packages aggregated by `//blocks:lvs_tests` sets
 `layout_golden`). For downstream projects that author blocks on top of Ledare,
 mandatory goldens mostly add ceremony, merge conflicts and churn on normal
 parameter/layout edits and Ledare upgrades when `finish`, DRC, LVS, matching,

@@ -7,26 +7,21 @@ SPDX-License-Identifier: Apache-2.0
 
 Status: proposed on 2026-11-30, from a design discussion with the user, whose
 decisions are recorded in [The user's decisions](#the-users-decisions). Step 1
-is in progress in an ordered split of four parts: PR 1 (#85, merged:
-`ledare_pdk`, `PdkInfo`, `pdks/<pdk>` targets, `pdks = PDKS` on blocks,
-facts/exceptions/Starlark rules and the `pdk_names` label flag, with source
-files still in `ledare/pdk/` so no simulations rerun); PR 2 (#87, merged:
-compiled `PdkManifest` for build actions and test/run programs, production code
-moved off PDK-by-name loading, `testonly` `//ledare/pdk:testing` loader, and
-loading-time `estimates_of` removed from `block_under_test`, with zero
-simulation reruns); PR 3 (this change: moved per-PDK files and targets into
-`pdks/<pdk>/` under Apache-2.0, removed `ledare/pdk/pdks.bzl` and PDK-name label
-builders including `answers_inputs` and `ESTIMATES`'s `pdks` field, and extended
-`pdk_names` and `pdk_bzl_names_test` to enforce the dependency and naming rules
-for Python and Starlark); part 4 (remaining, in small PRs: the production Rust
-that still names a PDK, the seam spaces and the MIM plate's forbidden cuts that
-`ledare/layout/rows/seams.rs` chooses by a PDK's name and the GF180MCU citations
-of three diagnostics, moves into the descriptor; the naming and dependency
-checks extend to Rust, JavaScript, C++, `genrule` commands and transitive `data`
-dependencies; tests stop building a PDK's labels from its name; and stale
-`ledare/pdk/` paths are corrected). Step 1's acceptance waits for part 4.
-Revised on 2026-12-01 after an independent review, which found readers of a
-PDK's facts that the design had given no place
+is done (#85, #87, #93, #95, #96, #97 and #99): `ledare_pdk` and `PdkInfo`,
+per-PDK packages in `pdks/<pdk>/` under Apache-2.0, `pdks = PDKS` on blocks,
+compiled `PdkManifest`, production code off PDK-by-name loading,
+descriptor-driven seam spaces/MIM cuts/latch-up citations, explicit
+`PDK_TARGETS` in tests, and the hardened `pdk_names` aspect and scanner. Step 2
+is in progress, in an ordered sequence: moving the framework's layout
+inventories onto `//blocks:lvs_tests`, landing the check-list rules, protobuf
+format, and each PDK's list beside the old tables, moving exceptions, tables,
+views, rules index, and the Rust sign-off judge onto the list, then folding the
+per-check report targets and tests into `<block>_<pdk>_signoff_reports` and
+`<block>_<pdk>_signoff` without rerunning cached reports; layout pools, sweeps,
+`ledare_estimate`, the toolbox moves (planners and each check family with its
+per-tool configuration), catalogue removal, and Gate M's custom PDK follow in
+order. Revised on 2026-12-01 after an independent review, which found readers of
+a PDK's facts that the design had given no place
 ([What crosses the boundary today](#what-crosses-the-boundary-today)).
 
 Revised again on 2026-12-03, as three pieces of work have landed since:
