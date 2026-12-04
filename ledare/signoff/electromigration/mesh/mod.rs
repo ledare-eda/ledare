@@ -231,6 +231,34 @@ pub(crate) fn format_float_count(count: f64) -> String {
     }
 }
 
+/// Piece (or layer) mesh counts available once grid lines and cells have been computed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PieceMeshCounts {
+    pub cells: usize,
+    pub blocks: usize,
+    pub lines: Option<(usize, usize)>,
+}
+
+impl PieceMeshCounts {
+    pub(crate) fn from_mesh(mesh: &Mesh) -> Self {
+        Self {
+            cells: mesh.cells.len(),
+            blocks: mesh.blocks.len(),
+            lines: Some((mesh.xs.len(), mesh.ys.len())),
+        }
+    }
+
+    pub(crate) fn format(&self) -> String {
+        match self.lines {
+            Some((x_lines, y_lines)) => format!(
+                "{} cells across {} blocks, {x_lines}x{y_lines} grid lines",
+                self.cells, self.blocks,
+            ),
+            None => format!("{} cells across {} blocks", self.cells, self.blocks),
+        }
+    }
+}
+
 /// Structured details of a mesh-construction `MemoryError`, formatted with
 /// piece context in standalone `mesh::meshed` calls and enriched with
 /// `(net, layer)` and cell-wide contributor details in `network.rs`.
@@ -253,6 +281,8 @@ pub(crate) enum MeshMemoryError {
         most: usize,
         counted: f64,
         blocks: usize,
+        x_lines: usize,
+        y_lines: usize,
         bound: Rect,
         shapes: usize,
         cuts: usize,
@@ -262,6 +292,7 @@ pub(crate) enum MeshMemoryError {
         bound: Rect,
         shapes: usize,
         cuts: usize,
+        mesh: Option<PieceMeshCounts>,
     },
 }
 
@@ -295,12 +326,14 @@ impl MeshMemoryError {
                 most,
                 counted,
                 blocks,
+                x_lines,
+                y_lines,
                 bound,
                 shapes,
                 cuts,
             } => format!(
-                "more than {most} cells (at least {} cells across {blocks} blocks) \
-                 on piece {bound} ({shapes} shapes, {cuts} cuts)",
+                "more than {most} cells (at least {} cells across {blocks} blocks, \
+                 {x_lines}x{y_lines} grid lines) on piece {bound} ({shapes} shapes, {cuts} cuts)",
                 format_float_count(*counted),
             ),
             Self::Diagonal {
@@ -308,7 +341,14 @@ impl MeshMemoryError {
                 bound,
                 shapes,
                 cuts,
-            } => format!("{message} on piece {bound} ({shapes} shapes, {cuts} cuts)"),
+                mesh,
+            } => match mesh {
+                Some(counts) => format!(
+                    "{message} on piece {bound} ({shapes} shapes, {cuts} cuts; {})",
+                    counts.format(),
+                ),
+                None => format!("{message} on piece {bound} ({shapes} shapes, {cuts} cuts)"),
+            },
         }
     }
 }
@@ -906,7 +946,7 @@ fn prepare_grid(
     aspect: f64,
     cuts: &[Rect],
     most: usize,
-    with_sections: bool,
+    charge_canonical: bool,
     budget: &mut DiagonalBudget,
 ) -> Result<PreparedGrid, MeshError> {
     let bound = Rect::bounding(rects.iter().copied()).expect("a piece has shapes");
@@ -920,7 +960,7 @@ fn prepare_grid(
     let canonical_rects =
         if rects.len() >= 2 && size != 0.0 && !size.is_nan() && rects.iter().any(near_f64_limit) {
             let mut local_budget = DiagonalBudget::default();
-            let active_budget: &mut DiagonalBudget = if with_sections {
+            let active_budget: &mut DiagonalBudget = if charge_canonical {
                 &mut *budget
             } else {
                 &mut local_budget
@@ -931,6 +971,7 @@ fn prepare_grid(
                     bound,
                     shapes: rects.len(),
                     cuts: cuts.len(),
+                    mesh: None,
                 }),
                 other => MeshError::Raised(other),
             })?;
@@ -1020,6 +1061,8 @@ fn prepare_grid(
                     most,
                     counted: cells,
                     blocks: divided_blocks.len() + 1,
+                    x_lines: xs.len(),
+                    y_lines: ys.len(),
                     bound,
                     shapes: rects.len(),
                     cuts: cuts.len(),
@@ -1188,10 +1231,11 @@ pub(crate) fn meshed_raw_detailed(
     extra_obstacles: &mut LazyRectTree<'_>,
     most: usize,
     sections: LayerSections,
+    charge_canonical: bool,
     budget: &mut DiagonalBudget,
 ) -> Result<RawMesh, MeshError> {
     let with_sections = sections.has_sections();
-    let prepared = prepare_grid(rects, size, aspect, cuts, most, with_sections, budget)?;
+    let prepared = prepare_grid(rects, size, aspect, cuts, most, charge_canonical, budget)?;
     let bound = Rect::bounding(rects.iter().copied()).expect("a piece has shapes");
     let already_canonical = prepared.canonical_rects.is_some();
     let mesh_rects: &[Rect] = prepared.canonical_rects.as_deref().unwrap_or(rects);
@@ -1218,6 +1262,11 @@ pub(crate) fn meshed_raw_detailed(
                 bound,
                 shapes: rects.len(),
                 cuts: cuts.len(),
+                mesh: Some(PieceMeshCounts {
+                    cells: prepared.cells,
+                    blocks: prepared.divided_blocks.len(),
+                    lines: Some((prepared.xs.len(), prepared.ys.len())),
+                }),
             }),
             other => MeshError::Raised(other),
         })?
@@ -1265,6 +1314,7 @@ pub(crate) fn meshed_raw(
         extra_obstacles,
         most,
         sections,
+        sections.has_sections(),
         budget,
     )
     .map_err(|err| match err {

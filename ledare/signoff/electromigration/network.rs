@@ -34,7 +34,7 @@ pub use mesh::{
 };
 use mesh::{
     DiagonalBudget, DiagonalLimitKind, DiagonalRefusal, LazyRectTree, MeshError, MeshMemoryError,
-    RawMesh, format_float_count,
+    PieceMeshCounts, RawMesh, format_float_count,
 };
 
 /// The bounds of a mesh's cells (mesh.py's `MESH_SIZE`, `MESH_ASPECT`).
@@ -689,12 +689,15 @@ impl NetBudget<'_> {
         cuts: usize,
         counted: f64,
         blocks: usize,
+        x_lines: usize,
+        y_lines: usize,
     ) -> String {
         let config = self.cell.config;
         let total_used = self.cell.total_cells_used;
         let total_left = config.total_cells - total_used;
         let piece_desc = format!(
-            "on piece {bound} ({shapes} shapes, {cuts} cuts; at least {} cells across {blocks} blocks)",
+            "on piece {bound} ({shapes} shapes, {cuts} cuts; at least {} cells across {blocks} \
+             blocks, {x_lines}x{y_lines} grid lines)",
             format_float_count(counted),
         );
         let total_needed = format_sum_count(total_used, counted);
@@ -741,6 +744,7 @@ impl NetBudget<'_> {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn format_diagonal_refusal(
         &self,
         net: &str,
@@ -748,12 +752,16 @@ impl NetBudget<'_> {
         bound: Option<Rect>,
         shapes: usize,
         cuts: usize,
+        mesh: Option<PieceMeshCounts>,
         refusal: DiagonalRefusal,
     ) -> String {
         let config = self.cell.config;
+        let counts = mesh
+            .map(|m| format!("; {}", m.format()))
+            .unwrap_or_default();
         let loc = match bound {
-            Some(b) => format!("on piece {b} ({shapes} shapes, {cuts} cuts)"),
-            None => format!("({shapes} shapes, {cuts} cuts)"),
+            Some(b) => format!("on piece {b} ({shapes} shapes, {cuts} cuts{counts})"),
+            None => format!("({shapes} shapes, {cuts} cuts{counts})"),
         };
         match refusal.kind {
             DiagonalLimitKind::Steps => {
@@ -870,6 +878,7 @@ impl NetBudget<'_> {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn map_diagonal_error(
         &mut self,
         net: &str,
@@ -877,18 +886,24 @@ impl NetBudget<'_> {
         bound: Option<Rect>,
         shapes: usize,
         cuts: usize,
+        mesh: Option<PieceMeshCounts>,
         err: Raised,
     ) -> Raised {
         match err {
             Raised::Memory(msg) => {
                 if let Some(refusal) = self.diag.exceeded.take() {
                     Raised::Memory(
-                        self.format_diagonal_refusal(net, layer, bound, shapes, cuts, refusal),
+                        self.format_diagonal_refusal(
+                            net, layer, bound, shapes, cuts, mesh, refusal,
+                        ),
                     )
                 } else {
+                    let counts = mesh
+                        .map(|m| format!("; {}", m.format()))
+                        .unwrap_or_default();
                     let loc = match bound {
-                        Some(b) => format!(" on piece {b} ({shapes} shapes, {cuts} cuts)"),
-                        None => format!(" ({shapes} shapes, {cuts} cuts)"),
+                        Some(b) => format!(" on piece {b} ({shapes} shapes, {cuts} cuts{counts})"),
+                        None => format!(" ({shapes} shapes, {cuts} cuts{counts})"),
                     };
                     Raised::Memory(format!("net {net}, layer {layer}: {msg}{loc}"))
                 }
@@ -1124,6 +1139,18 @@ fn layer_meta(pieces: &[PieceMeta]) -> (Option<Rect>, usize, usize) {
     (bound, shapes, cuts)
 }
 
+fn layer_mesh_counts(pieces: &[(RawMesh, usize)]) -> Option<PieceMeshCounts> {
+    match pieces {
+        [] => None,
+        [(raw, _)] => Some(PieceMeshCounts::from_mesh(&raw.mesh)),
+        many => Some(PieceMeshCounts {
+            cells: many.iter().map(|(raw, _)| raw.mesh.cells.len()).sum(),
+            blocks: many.iter().map(|(raw, _)| raw.mesh.blocks.len()).sum(),
+            lines: None,
+        }),
+    }
+}
+
 struct Builder<'a> {
     net: &'a str,
     shapes: &'a [Shape],
@@ -1352,14 +1379,15 @@ fn layer_min_width_nm(
                 .any(|&k| exact::near_f64_limit(&piece_rects[k]))
         {
             let piece: Vec<Rect> = group.iter().map(|&k| piece_rects[k]).collect();
-            let result = if layer_sections.has_sections() {
+            let charge_canonical = layer_sections.has_sections() || budget.cell.config.streaming;
+            let result = if charge_canonical {
                 mesh::canonical_min_feature_nm(&piece, &mut budget.diag)
             } else {
                 mesh::canonical_min_feature_nm(&piece, &mut local_budget)
             };
             result.map_err(|err| {
                 let bound = Rect::bounding(piece.iter().copied());
-                budget.map_diagonal_error(net, layer, bound, piece.len(), 0, err)
+                budget.map_diagonal_error(net, layer, bound, piece.len(), 0, None, err)
             })?
         } else {
             None
@@ -1574,6 +1602,7 @@ impl<'a> Builder<'a> {
             let cuts: Vec<Rect> = under.iter().map(|&k| joining_cuts[k]).collect();
             let bound = Rect::bounding(piece.iter().copied()).expect("a piece has shapes");
             let most = budget.most_cells();
+            let charge_canonical = layer_sections.has_sections() || budget.cell.config.streaming;
             let raw = mesh::meshed_raw_detailed(
                 &piece,
                 least as f64 * config.size,
@@ -1582,6 +1611,7 @@ impl<'a> Builder<'a> {
                 &mut layer_obstacles,
                 most,
                 layer_sections,
+                charge_canonical,
                 &mut budget.diag,
             )
             .map_err(|err| match err {
@@ -1597,24 +1627,28 @@ impl<'a> Builder<'a> {
                     MeshMemoryError::Cells {
                         counted,
                         blocks,
+                        x_lines,
+                        y_lines,
                         bound,
                         shapes,
                         cuts,
                         ..
                     } => Raised::Memory(budget.format_cells_refusal(
-                        self.net, layer, bound, shapes, cuts, counted, blocks,
+                        self.net, layer, bound, shapes, cuts, counted, blocks, x_lines, y_lines,
                     )),
                     MeshMemoryError::Diagonal {
                         message,
                         bound,
                         shapes,
                         cuts,
+                        mesh,
                     } => budget.map_diagonal_error(
                         self.net,
                         layer,
                         Some(bound),
                         shapes,
                         cuts,
+                        mesh,
                         Raised::Memory(message),
                     ),
                 },
@@ -2078,7 +2112,15 @@ impl<'a> Builder<'a> {
         )
         .map_err(|err| {
             let (bound, shapes, cuts) = layer_meta(piece_meta);
-            budget.map_diagonal_error(self.net, layer, bound, shapes, cuts, err)
+            budget.map_diagonal_error(
+                self.net,
+                layer,
+                bound,
+                shapes,
+                cuts,
+                layer_mesh_counts(pieces),
+                err,
+            )
         })?;
         let mut found: Vec<BuiltSection> = Vec::new();
         for (idx, (raw, first)) in pieces.iter().enumerate() {
@@ -2127,6 +2169,7 @@ impl<'a> Builder<'a> {
                             Some(meta.bound),
                             meta.shapes,
                             meta.cuts,
+                            Some(PieceMeshCounts::from_mesh(mesh)),
                             err,
                         )
                     })?,
@@ -2139,7 +2182,15 @@ impl<'a> Builder<'a> {
                 .append_layer(layer, found, &mut budget.diag)
                 .map_err(|err| {
                     let (bound, shapes, cuts) = layer_meta(piece_meta);
-                    budget.map_diagonal_error(self.net, layer, bound, shapes, cuts, err)
+                    budget.map_diagonal_error(
+                        self.net,
+                        layer,
+                        bound,
+                        shapes,
+                        cuts,
+                        layer_mesh_counts(pieces),
+                        err,
+                    )
                 })?;
         }
         Ok(())

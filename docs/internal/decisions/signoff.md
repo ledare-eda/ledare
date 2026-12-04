@@ -4658,6 +4658,33 @@ superposition over exits, one factorization for a piece at a set of resistances
 (exact where an exit is one node, not as plain where every pin is joined;
 factoring is 7 % of the folded cascode's time).
 
+**Streaming electromigration and poly checks measure nets one at a time with
+per-net storage budgets and cell-wide work guards, while collecting APIs retain
+cumulative storage caps.** `measure_states` and `measure_poly_entering` process
+each net inside the streaming callback and drop its `Network` before meshing the
+next net (recording `contacted` regions and `no_pin` problems in net order so
+`contactless` runs once afterward and keeps exact problem order). Because only
+one net's mesh and diagonal sections are resident at a time, streaming separates
+per-net storage caps (`MOST_NET_CELLS = 1 << 24`, `MOST_DIAGONALS`,
+`MOST_DIAGONAL_FACES`, all reset between nets) from cumulative cell-wide work
+guards (`MOST_TOTAL_CELLS = 1 << 27`, `MOST_TOTAL_RAW_DIAGONALS = 1 << 20` with
+per-net `MOST_RAW_DIAGONALS = 1 << 18`, and
+`MOST_TOTAL_DIAGONAL_STEPS = 1 << 29` with per-net
+`MOST_DIAGONAL_STEPS = 1 << 26`), passing `net_cells_left.min(total_cells_left)`
+into each piece before any cell allocation and charging canonicalization near
+`2^53 nm` to the active streaming step budget even when a layer disables
+cross-sections (`LayerSections::None`). Collecting APIs (`networks`,
+`networks_without_sections`) hold every net simultaneously and therefore retain
+the cumulative `MOST_CELLS = 1 << 24` and `DiagonalBudget::default()` caps.
+Every `Raised::Memory` refusal reports the offending net, layer, piece bounding
+box in µm, shape and cut counts, available grid/cell/block/line/entry/diagonal
+counts, and (for cumulative cell caps) the top three `(net, layer)` contributors
+by cell count. *Rejected:* holding all built nets in `Vec<Network>` during
+measurement (peaks resident memory at the sum of every net in the cell);
+resetting all counters per net without cell-wide work guards (allows unbounded
+multi-net CPU time on pathological layouts); or lifting the cumulative cap on
+collecting APIs (still allocates every net at once).
+
 **A switching block's wires are held over the period that each activity's
 transient ends with, through a 0 V source at each terminal of its devices,
 placed in the testbench.** An activity (specs.md, "Hooks, DC states and

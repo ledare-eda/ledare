@@ -4155,6 +4155,10 @@ fn measure_states_streaming_budgets_problem_order_and_held_bounds() {
         ],
     );
     s0.state = "s0".to_string();
+    // Drop `quiet_z` from `s0.gross` so `contactless` would fail with
+    // `Raised::Key(quiet_z)` if contact registration ever moved below the
+    // quiet-net early return.
+    s0.gross.remove(&quiet_z);
     let mut s1 = entering(
         None,
         &[

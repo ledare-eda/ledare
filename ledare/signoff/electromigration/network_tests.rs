@@ -1445,7 +1445,7 @@ fn memory_diagnostics_include_piece_context_counts_and_top_contributors() {
         "{msg_blocks}"
     );
 
-    // Standalone `meshed` cell cap includes `most`, piece bbox, shapes, cuts, blocks.
+    // Standalone `meshed` cell cap includes `most`, piece bbox, shapes, cuts, blocks, grid lines.
     let Err(Raised::Memory(msg_cells)) = meshed(
         &[rect(0, 0, 1000, 100)],
         1e12,
@@ -1459,7 +1459,8 @@ fn memory_diagnostics_include_piece_context_counts_and_top_contributors() {
         msg_cells.contains("more than 3 cells")
             && msg_cells.contains("(0, 0)-(1, 0.1) um")
             && msg_cells.contains("1 shapes, 1 cuts")
-            && msg_cells.contains("blocks"),
+            && msg_cells.contains("blocks")
+            && msg_cells.contains("4x4 grid lines"),
         "{msg_cells}"
     );
 
@@ -1585,6 +1586,7 @@ fn memory_diagnostics_include_piece_context_counts_and_top_contributors() {
         msg_collect.contains("net e, layer m1")
             && msg_collect.contains("(4, 0)-(4.4, 0.4) um")
             && msg_collect.contains("1 shapes, 0 cuts")
+            && msg_collect.contains("5x5 grid lines")
             && msg_collect.contains(
                 "top (net, layer) contributors: (a, m1): 25 cells, (b, m1): 25 cells, (c, m2): 16 cells"
             ),
@@ -1623,6 +1625,7 @@ fn memory_diagnostics_include_piece_context_counts_and_top_contributors() {
     assert!(
         msg_lead.contains("net d, layer m1")
             && msg_lead.contains("cumulative cell-wide mesh limit of 30 cells exceeded")
+            && msg_lead.contains("7x7 grid lines")
             && msg_lead.contains(
                 "top (net, layer) contributors: (d, m1): >=19 cells, (a, m1): 4 cells, (b, m1): 4 cells"
             ),
@@ -1877,6 +1880,14 @@ fn streaming_diagonal_budgets_split_storage_and_work_across_all_four_counters() 
         &mut probe,
     )
     .expect("probe new");
+    let piece_mesh = &builder.meshes["m1"][0].0.mesh;
+    let expected_counts = format!(
+        "{} cells across {} blocks, {}x{} grid lines",
+        piece_mesh.cells.len(),
+        piece_mesh.blocks.len(),
+        piece_mesh.xs.len(),
+        piece_mesh.ys.len(),
+    );
     let _net = builder.build(&mut probe).expect("probe build");
     let raw_1 = MOST_RAW_DIAGONALS - probe.raw_diagonals_left;
     let diag_1 = MOST_DIAGONALS - probe.diagonals_left;
@@ -1929,6 +1940,7 @@ fn streaming_diagonal_budgets_split_storage_and_work_across_all_four_counters() 
             && msg.contains("cumulative limit")
             && msg.contains("diagonal cross-sections")
             && msg.contains("3 shapes, 0 cuts")
+            && msg.contains(&expected_counts)
             && msg.contains(" um"),
         "{msg}"
     );
@@ -1950,7 +1962,8 @@ fn streaming_diagonal_budgets_split_storage_and_work_across_all_four_counters() 
     assert!(
         msg.contains("net a, layer m1")
             && msg.contains("per-net limit")
-            && msg.contains("diagonal cross-sections"),
+            && msg.contains("diagonal cross-sections")
+            && msg.contains(&expected_counts),
         "{msg}"
     );
 
@@ -1966,7 +1979,8 @@ fn streaming_diagonal_budgets_split_storage_and_work_across_all_four_counters() 
         msg.contains("net b, layer m1")
             && msg.contains("cumulative limit")
             && msg.contains("face entries")
-            && msg.contains("3 shapes, 0 cuts"),
+            && msg.contains("3 shapes, 0 cuts")
+            && msg.contains(&expected_counts),
         "{msg}"
     );
     let faces_stream = NetworkBudgets {
@@ -1990,7 +2004,8 @@ fn streaming_diagonal_budgets_split_storage_and_work_across_all_four_counters() 
     assert!(
         msg.contains("net a, layer m1")
             && msg.contains("per-net limit")
-            && msg.contains("face entries"),
+            && msg.contains("face entries")
+            && msg.contains(&expected_counts),
         "{msg}"
     );
 
@@ -2008,7 +2023,8 @@ fn streaming_diagonal_budgets_split_storage_and_work_across_all_four_counters() 
         msg.contains("net c, layer m1")
             && msg.contains("cumulative cell-wide limit")
             && msg.contains("diagonal cross-section candidates")
-            && msg.contains("3 shapes, 0 cuts"),
+            && msg.contains("3 shapes, 0 cuts")
+            && msg.contains(&expected_counts),
         "{msg}"
     );
     let raw_stream_net_fail = NetworkBudgets {
@@ -2022,7 +2038,8 @@ fn streaming_diagonal_budgets_split_storage_and_work_across_all_four_counters() 
     assert!(
         msg.contains("net a, layer m1")
             && msg.contains("per-net limit")
-            && msg.contains("diagonal cross-section candidates"),
+            && msg.contains("diagonal cross-section candidates")
+            && msg.contains(&expected_counts),
         "{msg}"
     );
 
@@ -2043,7 +2060,8 @@ fn streaming_diagonal_budgets_split_storage_and_work_across_all_four_counters() 
         msg.contains("net c, layer m1")
             && msg.contains("cumulative cell-wide diagonal limit")
             && msg.contains("steps")
-            && msg.contains("3 shapes, 0 cuts"),
+            && msg.contains("3 shapes, 0 cuts")
+            && msg.contains(&expected_counts),
         "{msg}"
     );
     let steps_stream_net_fail = NetworkBudgets {
@@ -2057,7 +2075,179 @@ fn streaming_diagonal_budgets_split_storage_and_work_across_all_four_counters() 
     assert!(
         msg.contains("net a, layer m1")
             && msg.contains("per-net diagonal limit")
-            && msg.contains("steps"),
+            && msg.contains("steps")
+            && msg.contains(&expected_counts),
         "{msg}"
+    );
+}
+
+/// Near `2^53 nm`, streaming meshes with cross-sections disabled (`LayerSections::None`)
+/// still charge canonical minimum-width discovery and grid preparation to the active
+/// streaming step budget, while collecting `networks_without_sections` preserves its
+/// existing behavior.
+#[test]
+fn streaming_without_sections_charges_canonicalization_to_step_budget() {
+    let base = (1i64 << 53) - 10;
+    let one_net = cell(
+        vec![
+            shape("m1", rect(base, 0, base + 10, 10), "a"),
+            shape("m1", rect(base + 10, 0, base + 20, 10), "a"),
+        ],
+        Vec::new(),
+    );
+    let two_nets = cell(
+        vec![
+            shape("m1", rect(base, 0, base + 10, 10), "a"),
+            shape("m1", rect(base + 10, 0, base + 20, 10), "a"),
+            shape("m1", rect(base, 100, base + 10, 110), "b"),
+            shape("m1", rect(base + 10, 100, base + 20, 110), "b"),
+        ],
+        Vec::new(),
+    );
+
+    let zero_steps_stream = NetworkBudgets {
+        net_diagonal_steps: 0,
+        total_diagonal_steps: 0,
+        ..NetworkBudgets::streaming()
+    };
+    let zero_steps_collect = NetworkBudgets {
+        net_diagonal_steps: 0,
+        total_diagonal_steps: 0,
+        ..NetworkBudgets::collecting()
+    };
+
+    // Case 1: unconfigured `min_width_nm` triggers canonical minimum-width discovery.
+    let mut rules_auto = rules();
+    rules_auto.min_width_nm.remove("m1");
+    let Err(Stopped::Raised(Raised::Memory(msg_auto))) = each_network_with_budgets(
+        &one_net,
+        &rules_auto,
+        1.0,
+        3.0,
+        None,
+        LayerSections::None,
+        None,
+        zero_steps_stream,
+        |_| Ok::<(), ()>(()),
+    ) else {
+        panic!("streaming without sections must charge layer_min_width_nm canonicalization");
+    };
+    assert!(
+        msg_auto.contains("net a, layer m1")
+            && msg_auto.contains("diagonal step limits exceeded")
+            && msg_auto.contains("2 shapes, 0 cuts"),
+        "{msg_auto}"
+    );
+    // Collecting preserves existing behavior with LayerSections::None.
+    each_network_with_budgets(
+        &one_net,
+        &rules_auto,
+        1.0,
+        3.0,
+        None,
+        LayerSections::None,
+        None,
+        zero_steps_collect,
+        |_| Ok::<(), ()>(()),
+    )
+    .expect("collecting without sections preserves local canonicalization budget");
+
+    // Case 2: configured `min_width_nm` skips `layer_min_width_nm` and triggers `prepare_grid`.
+    let mut rules_fixed = rules();
+    rules_fixed.min_width_nm.insert("m1".into(), 10);
+    let Err(Stopped::Raised(Raised::Memory(msg_grid))) = each_network_with_budgets(
+        &one_net,
+        &rules_fixed,
+        1.0,
+        3.0,
+        None,
+        LayerSections::None,
+        None,
+        zero_steps_stream,
+        |_| Ok::<(), ()>(()),
+    ) else {
+        panic!("streaming without sections must charge prepare_grid canonicalization");
+    };
+    assert!(
+        msg_grid.contains("net a, layer m1")
+            && msg_grid.contains("diagonal step limits exceeded")
+            && msg_grid.contains("2 shapes, 0 cuts"),
+        "{msg_grid}"
+    );
+    each_network_with_budgets(
+        &one_net,
+        &rules_fixed,
+        1.0,
+        3.0,
+        None,
+        LayerSections::None,
+        None,
+        zero_steps_collect,
+        |_| Ok::<(), ()>(()),
+    )
+    .expect("collecting without sections preserves local prepare_grid canonicalization budget");
+
+    // Cumulative cell-wide step guard accumulates canonicalization work across streamed nets.
+    let mut probe = DiagonalBudget::default();
+    let _ = mesh::canonical_min_feature_nm(
+        &[
+            rect(base, 0, base + 10, 10),
+            rect(base + 10, 0, base + 20, 10),
+        ],
+        &mut probe,
+    )
+    .expect("probe canonical steps");
+    let steps_for_one = MOST_DIAGONAL_STEPS - probe.steps_left;
+    assert!(steps_for_one > 0);
+    // With min_width_nm configured, each net runs canonicalize_union_rects once in prepare_grid.
+    // Give enough per-net budget for one net, and a tight cumulative cap that fits 1 net but not 2.
+    let mut exact_one = 0usize;
+    for limit in 1..=steps_for_one * 4 {
+        let b = NetworkBudgets {
+            net_diagonal_steps: limit,
+            total_diagonal_steps: limit,
+            ..NetworkBudgets::streaming()
+        };
+        if each_network_with_budgets(
+            &one_net,
+            &rules_fixed,
+            1.0,
+            3.0,
+            None,
+            LayerSections::None,
+            None,
+            b,
+            |_| Ok::<(), ()>(()),
+        )
+        .is_ok()
+        {
+            exact_one = limit;
+            break;
+        }
+    }
+    assert!(exact_one > 0, "expected finite prepare_grid step cost");
+    let tight_total = NetworkBudgets {
+        net_diagonal_steps: exact_one,
+        total_diagonal_steps: exact_one,
+        ..NetworkBudgets::streaming()
+    };
+    let Err(Stopped::Raised(Raised::Memory(msg_two))) = each_network_with_budgets(
+        &two_nets,
+        &rules_fixed,
+        1.0,
+        3.0,
+        None,
+        LayerSections::None,
+        None,
+        tight_total,
+        |_| Ok::<(), ()>(()),
+    ) else {
+        panic!("second streamed net must hit cumulative diagonal step guard");
+    };
+    assert!(
+        msg_two.contains("net b, layer m1")
+            && msg_two.contains("cumulative cell-wide diagonal limit")
+            && msg_two.contains("steps"),
+        "{msg_two}"
     );
 }
