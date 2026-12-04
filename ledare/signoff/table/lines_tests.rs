@@ -985,6 +985,66 @@ fn omitting_drc_retains_deck_guidelines_and_matched_cuts_scope() {
     assert!(matched.result.contains("CO.6iii 0"), "{}", matched.result);
 }
 
+/// Decision 27 on the DRC guideline deck's path: a deck output whose
+/// guideline ID is the key of an unimplemented entry gives no findings row,
+/// not even a clean output's "No findings" row, while the deck's other
+/// guidelines keep theirs.
+#[test]
+fn deck_guideline_keyed_by_an_unimplemented_entry_emits_no_findings_row() {
+    use drc_proto::drc::Rule;
+    use drc_report_rust_proto::ledare::DrcReport;
+    use list_rust_proto::ledare::UnimplementedCheck;
+
+    let mut on = inputs("GF180MCUD_ANSWERS", "GF180MCUD_LIST");
+    on.pdk = "gf180mcuD".to_string();
+    let aging = on
+        .list
+        .checks
+        .iter_mut()
+        .find(|entry| entry.key == "aging")
+        .expect("gf180mcuD lists aging");
+    aging.kind = Some(CheckKind::Unimplemented(Box::new(UnimplementedCheck {
+        reason: "No aging model".into(),
+        ..Default::default()
+    })));
+    let output = |guideline: &str, title: &str| Rule {
+        name: format!("{guideline}_out"),
+        guideline: guideline.to_string(),
+        kind: 1.into(),
+        title: title.to_string(),
+        purposes: vec![rules_rust_proto::drc::GuidelinePurpose::manufacturing_yield.into()],
+        ..Default::default()
+    };
+    on.reports.drc = Some(DrcReport {
+        cell: "toy".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        guidelines: vec![output("aging", "Aging"), output("DFM.2", "Double via")],
+        ..Default::default()
+    });
+
+    let with_layout = block(true, true);
+    let found = slots(&with_layout, &on).expect("slots");
+    assert!(
+        found
+            .iter()
+            .filter(|s| s.key == "aging")
+            .all(|s| s.listed().is_none()),
+        "{:?}",
+        found
+            .iter()
+            .filter(|s| s.key == "aging")
+            .collect::<Vec<_>>()
+    );
+    assert!(
+        found.iter().any(|s| s.family == Family::PACKAGE_GUIDELINE
+            && s.key == "DFM.2"
+            && s.listed().is_some()),
+        "the deck's other guidelines keep their rows"
+    );
+    let unimpl = unimplemented_entries(&with_layout, &on).expect("unimplemented");
+    assert!(unimpl.iter().any(|e| e.key == "aging"), "{unimpl:?}");
+}
+
 /// Finding 4: `PdkList`'s titles and order apply consistently to `voltages`
 /// rows, renamed `matched_cuts` (preserving intent scope), and moved `drc`.
 #[test]

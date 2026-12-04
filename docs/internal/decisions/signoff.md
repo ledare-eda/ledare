@@ -6327,18 +6327,21 @@ ownership during DRC classification so omitted decked hazards do not fall back
 onto the DRC row; per decision 27 of `proposals/pdk_packages.md` (2026-12-04),
 no unimplemented entry ever renders as a row among a block's findings, whatever
 legacy reports or exceptions exist — whether or not its key has a counterpart in
-the legacy catalogue. Instead, each applicable unimplemented entry on `PdkList`
-(skipping `reads_layout` entries on a block without a layout) is carried apart
-from `Part.lines` in `ProcessTable.unimplemented` (`UnimplementedEntry`) and
-shown only in a closed `<details>` block ("Unchecked by the PDK") at the bottom
-of the rendered Markdown table and inside the closed bottom `details.left-out`
-disclosure of the sign-off view), from `ESTIMATES` and `ESTIMATE_READERS` (each
-estimate of a check's figures and its readers) and from every report that its
-checks' actions wrote: DRC's, with the KLayout report among its files, LVS's,
-the sign-off checks', the matching, symmetry and electromigration checks', the
-voltage, resistor current, high-voltage wells', poly and hot carrier checks',
-and the spec's before and after layout, compiled to binary; and the circuit that
-the layout drew, by which the guidelines that only a spec's limit holds find the
+the legacy catalogue — and neither does another family's row keyed by its key,
+such as a DRC guideline deck's output whose guideline ID is that key; its title
+and reason are plain text in the Markdown disclosure. Instead, each applicable
+unimplemented entry on `PdkList` (skipping `reads_layout` entries on a block
+without a layout) is carried apart from `Part.lines` in
+`ProcessTable.unimplemented` (`UnimplementedEntry`) and shown only in a closed
+`<details>` block ("Unchecked by the PDK") at the bottom of the rendered
+Markdown table and inside the closed bottom `details.left-out` disclosure of the
+sign-off view), from `ESTIMATES` and `ESTIMATE_READERS` (each estimate of a
+check's figures and its readers) and from every report that its checks' actions
+wrote: DRC's, with the KLayout report among its files, LVS's, the sign-off
+checks', the matching, symmetry and electromigration checks', the voltage,
+resistor current, high-voltage wells', poly and hot carrier checks', and the
+spec's before and after layout, compiled to binary; and the circuit that the
+layout drew, by which the guidelines that only a spec's limit holds find the
 blocks that they are of ("A guideline of the PDK's that only a limit of the
 block's spec can hold ..."). It reads each process's whole catalogue as the
 table's set of answers fills it (pdks_and_tools.md, "A check's figure that the

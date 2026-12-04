@@ -204,15 +204,26 @@ fn unimplemented_match_checks_against_pdk_list() {
         .iter()
         .any(|p| p.contains("unimplemented reason"))
     );
-    let mut wrong_title = aging;
+    let mut wrong_title = aging.clone();
     wrong_title.check = "Other".into();
     assert!(
         unimplemented_match(
-            &table_with(vec![wrong_title, esd]),
+            &table_with(vec![wrong_title, esd.clone()]),
             &[("sky130A", &pdk_list)],
             true,
         )
         .iter()
         .any(|p| p.contains("unimplemented title"))
+    );
+
+    // A process that composition dropped, taking its entries with it, is
+    // caught from its PDK list.
+    assert_eq!(
+        unimplemented_match(
+            &table_with(vec![aging, esd]),
+            &[("sky130A", &pdk_list), ("gf180mcuD", &pdk_list)],
+            true,
+        ),
+        ["gf180mcuD: no process in the table for its PDK list"]
     );
 }

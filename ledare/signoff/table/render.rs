@@ -77,14 +77,40 @@ fn one_line(text: &str) -> String {
         .join(" ")
 }
 
-/// `text` normalized onto a single line with HTML characters escaped so raw
-/// tags such as `</details>` in a title or reason cannot close the surrounding
-/// `<details>` disclosure early.
-fn disclosure_text(text: &str) -> String {
-    one_line(text)
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
+/// `text` on a single line, as plain text in Markdown, for the `<details>`
+/// disclosure. HTML's characters become entities, so that a tag such as
+/// `</details>` in a title or reason can't close the disclosure early. The
+/// characters that start code spans, emphasis, links and strikethrough get a
+/// backslash, so that a reason renders as written and an entity never shows
+/// inside a code span. An underscore between two letters or digits can neither
+/// open nor close emphasis, so it stays bare, as in the bundled reasons'
+/// `known_issues`.
+pub(crate) fn disclosure_text(text: &str) -> String {
+    let line = one_line(text);
+    let chars: Vec<char> = line.chars().collect();
+    let mut out = String::with_capacity(line.len());
+    for (at, &c) in chars.iter().enumerate() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '\\' | '`' | '*' | '[' | ']' | '~' => {
+                out.push('\\');
+                out.push(c);
+            }
+            '_' => {
+                let inner = at > 0
+                    && chars[at - 1].is_alphanumeric()
+                    && chars.get(at + 1).is_some_and(|next| next.is_alphanumeric());
+                if !inner {
+                    out.push('\\');
+                }
+                out.push(c);
+            }
+            _ => out.push(c),
+        }
+    }
+    out
 }
 
 /// `text` as a cell of a Markdown table (`_cell`): its words, as Python's

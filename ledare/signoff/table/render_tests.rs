@@ -297,3 +297,41 @@ fn unimplemented_disclosure_escapes_html_in_titles_and_reasons() {
     );
     assert!(rendered.ends_with("\n</details>\n"), "{rendered}");
 }
+
+/// Markdown in an unimplemented entry's title or reason renders as written:
+/// no code span shows an entity, and no link, emphasis or strikethrough
+/// forms. An underscore inside a word stays bare, so the bundled reasons'
+/// text is unchanged.
+#[test]
+fn unimplemented_disclosure_keeps_markdown_literal() {
+    use crate::render::disclosure_text;
+    use signoff_table_rust_proto::ledare::signoff::table::UnimplementedEntry;
+
+    let mut tbl = table(vec![part(
+        Basis::RULE,
+        "1 OK",
+        vec![line("LVS", Basis::RULE, Rating::OK, "", "Match", "netgen")],
+    )]);
+    tbl.processes[0].unimplemented = vec![UnimplementedEntry {
+        key: "custom_check".to_string(),
+        check: "*Self* heating".to_string(),
+        reason: "Deck lacks `<limit>` | see [notes](https://example.com)".to_string(),
+        ..Default::default()
+    }];
+    let rendered = render(&tbl).expect("rendered");
+    assert!(
+        rendered.contains(
+            "- **\\*Self\\* heating**: Deck lacks \\`&lt;limit&gt;\\` | see \
+             \\[notes\\](https://example.com)\n"
+        ),
+        "unexpected rendered disclosure:\n{rendered}"
+    );
+    assert_eq!(
+        disclosure_text("_a_ ~~b~~ c\\d known_issues x_ _y"),
+        "\\_a\\_ \\~\\~b\\~\\~ c\\\\d known_issues x\\_ \\_y"
+    );
+    let bundled = "SkyWater publishes no guideline on butted taps: its latch-up rules \
+                   beyond the tap distance are under NDA (known_issues, \"Latchup and soft \
+                   design rules\")";
+    assert_eq!(disclosure_text(bundled), bundled);
+}

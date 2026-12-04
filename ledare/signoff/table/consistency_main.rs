@@ -83,6 +83,13 @@ fn unimplemented_match(
 ) -> Vec<String> {
     let lists_by_pdk: HashMap<&str, &PdkList> = lists.iter().copied().collect();
     let mut found = Vec::new();
+    // A process that composition dropped would take its unimplemented entries
+    // with it, so each list's PDK must have its process.
+    for (pdk, _) in lists {
+        if !table.processes.iter().any(|process| process.pdk == *pdk) {
+            found.push(format!("{pdk}: no process in the table for its PDK list"));
+        }
+    }
     for process in &table.processes {
         let Some(list) = lists_by_pdk.get(process.pdk.as_str()) else {
             found.push(format!("{}: no PDK list provided", process.pdk));

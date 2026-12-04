@@ -692,6 +692,18 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
             found.extend(held.into_iter().map(Slot::line));
         }
     }
+    // Decision 27 holds on every path, not only the list's own entries: a row
+    // that another family keys by an unimplemented entry's key, such as the
+    // output of a DRC guideline deck whose guideline ID is that key, has no
+    // place among findings either. The entry's own slot is Unlisted.
+    let unimplemented: HashSet<&str> = inputs
+        .list
+        .checks
+        .iter()
+        .filter(|entry| matches!(entry.kind, Some(CheckKind::Unimplemented(_))))
+        .map(|entry| entry.key.as_str())
+        .collect();
+    found.retain(|slot| slot.listed().is_none() || !unimplemented.contains(slot.key.as_str()));
     Ok(found)
 }
 
