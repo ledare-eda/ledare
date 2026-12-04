@@ -38,7 +38,7 @@ use circuit_rust_proto::ledare::{
     Module, Package, PdkCapacitor, PdkResistor, device, match_group, module,
 };
 use ledare_literals::quoted;
-use part_rust_proto::ledare::stick::Part;
+use part_rust_proto::ledare::stick::{self as message_part, Part};
 use pdk_rust_proto::ledare::Pdk;
 use placement_rust_proto::ledare::rows::{self as message, Declarations, PlaceRequest};
 use rows::declarations::{
@@ -142,6 +142,60 @@ pub fn request(
         single: statements::single_nets(statements).into_iter().collect(),
         ..Default::default()
     }
+}
+
+/// Of each capacitor of `module` that a drawing and the subcells that its
+/// rows of cells place draw in part, in rows of capacitor units, the units
+/// that the drawing's own rows are to draw (`PlaceRequest.units`), sorted by
+/// device: its part's count of it, `part`, a subcell's own drawing's, or the
+/// multiplier of the block's own layout, None, less what the parts of
+/// `subcells` count of it, a part's units, or every unit of one that a part
+/// names whole. Of the capacitors that `part` or a part of `subcells` counts
+/// alone (`Part.units`): one that none counts, the drawing's rows hold
+/// whole, as before subcells drew in part.
+pub fn own_units(
+    module: &Module,
+    part: Option<&Part>,
+    subcells: &[message::Subcell],
+) -> Vec<message_part::Units> {
+    let capacitors: BTreeMap<&str, i64> = match &module.body {
+        Some(module::Body::Netlist(netlist)) => (netlist.devices.iter())
+            .filter_map(|d| match &d.kind {
+                Some(device::Kind::PdkCapacitor(c)) => {
+                    Some((d.name.as_str(), i64::from(c.multiplier)))
+                }
+                _ => None,
+            })
+            .collect(),
+        _ => BTreeMap::new(),
+    };
+    let parts: Vec<&Part> = subcells.iter().filter_map(|s| s.part.as_option()).collect();
+    // What a part counts of `device`: its units, every one where it names
+    // it whole, or none.
+    let counted = |part: &Part, device: &str, multiplier: i64| -> i64 {
+        match part.units.iter().find(|u| u.device == device) {
+            Some(units) => units.count,
+            None if part.devices.iter().any(|d| d == device) => multiplier,
+            None => 0,
+        }
+    };
+    let named: BTreeSet<&str> = (part.into_iter().chain(parts.iter().copied()))
+        .flat_map(|p| p.units.iter().map(|u| u.device.as_str()))
+        .collect();
+    let mut found = Vec::new();
+    for device in named {
+        let Some(&multiplier) = capacitors.get(device) else {
+            continue;
+        };
+        let subtree = part.map_or(multiplier, |p| counted(p, device, multiplier));
+        let callees: i64 = parts.iter().map(|p| counted(p, device, multiplier)).sum();
+        found.push(message_part::Units {
+            device: device.to_string(),
+            count: subtree.saturating_sub(callees),
+            ..Default::default()
+        });
+    }
+    found
 }
 
 /// The modules of `package` that `module`'s instances name, and those that

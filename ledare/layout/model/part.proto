@@ -39,6 +39,19 @@ message Part {
   // name is the function of.
   string function = 7;
   repeated Argument arguments = 8;
+  // Of each capacitor that its subtree draws in part, some of its units and
+  // not all, in rows of capacitor units, its own rows' and its callees'
+  // together, as planned: the device and its count, sorted by device
+  // (docs/procedural_layouts.md, "Subcells"). `devices` names it too; a
+  // device that it names without an entry here it draws whole. A diagram's
+  // parts have none, as no diagram draws rows of units.
+  repeated Units units = 9;
+}
+
+// A count of a capacitor's units (`Part.units`, `PlaceRequest.units`).
+message Units {
+  string device = 1;
+  int64 count = 2;
 }
 
 // An argument of a script's subcell's call (`Part.arguments`).

@@ -297,6 +297,8 @@ fn drawing(variant: &Variant, at: Span) -> cuts::Drawing<Span> {
     let mut drawn = cuts::Drawing {
         at,
         devices: Vec::new(),
+        // No diagram draws rows of capacitor units.
+        units: Vec::new(),
         instances: Vec::new(),
         calls: Vec::new(),
     };
@@ -902,6 +904,8 @@ fn summary(
             .iter()
             .map(|(name, device)| (name.clone(), device.kind.what().to_string()))
             .collect(),
+        // No diagram draws rows of capacitor units, so none stands in part.
+        capacitors: BTreeMap::new(),
         pairs: facts.pairs.clone(),
         block: drawing(block, document.layout.range),
         subcells: subcells.iter().map(cut).collect(),

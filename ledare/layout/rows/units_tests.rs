@@ -119,6 +119,26 @@ fn placed_grouped(
         &BTreeMap::new(),
         fill_groups,
         &[],
+        &BTreeMap::new(),
+    )
+}
+
+/// `rows` placed as [`placed`] places them, their own rows to draw `units`
+/// of each capacitor that it names, drawn in part with subcells.
+fn placed_owning(
+    pdk: &str,
+    rows: &[Native],
+    units: &[(&str, i64)],
+) -> std::result::Result<Placement, Failure> {
+    placed_among(
+        pdk,
+        rows,
+        &BTreeMap::new(),
+        &BTreeMap::new(),
+        &BTreeMap::new(),
+        &[],
+        &[],
+        &units.iter().map(|&(n, k)| (n.to_string(), k)).collect(),
     )
 }
 
@@ -137,13 +157,16 @@ fn placed_imaged(
         &BTreeMap::new(),
         &[],
         images,
+        &BTreeMap::new(),
     )
 }
 
 /// `rows` placed as [`placed`] places them, rows of cells placing
 /// `instances`, drawn as `cells`, of `modules`, the members of each of
-/// `fill_groups` of one `exclude_fill`, and the two rows of each of
-/// `images` each other's images under a symmetry statement.
+/// `fill_groups` of one `exclude_fill`, the two rows of each of `images`
+/// each other's images under a symmetry statement, and the rows to draw
+/// `units` of each capacitor that it names.
+#[allow(clippy::too_many_arguments)]
 fn placed_among(
     pdk: &str,
     rows: &[Native],
@@ -152,6 +175,7 @@ fn placed_among(
     modules: &BTreeMap<String, circuit_rust_proto::ledare::Module>,
     fill_groups: &[crate::native::FillGroup],
     images: &[RowImage],
+    units: &BTreeMap<String, i64>,
 ) -> std::result::Result<Placement, Failure> {
     let tech = tech(pdk);
     let found = capacitors(&tech);
@@ -176,6 +200,7 @@ fn placed_among(
         single: &[],
         rows: (0x0717, PLACED.fetch_add(1, Ordering::Relaxed)),
         fill_groups,
+        units,
     };
     native::place(&given, rows, &[], None, &[], &[], images)
 }
@@ -607,6 +632,122 @@ fn a_capacitors_units_are_its_multiplier_turned_alike_where_it_isnt_square() {
 }
 
 #[test]
+fn a_layouts_rows_hold_its_own_count_of_a_capacitor_drawn_in_part() {
+    let row = |pattern: &str| Native::CapacitorUnits(units("units", pattern, "down", &[]));
+    // C1's 2 units, one the layout's own, the other a subcell's.
+    assert!(placed_owning("gf180mcuD", &[row("C1 C2 C2")], &[("C1", 1)]).is_ok());
+    assert_eq!(
+        refusal(placed_owning(
+            "gf180mcuD",
+            &[row("C1 C1 C2 C2")],
+            &[("C1", 1)]
+        )),
+        "place_rows draws 2 units of C1 in rows units, but its own rows draw 1 of the \
+         schematic's 2, as the plan counts them, its subcells the rest"
+    );
+    // One that the subcells draw whole is no unit of its rows'.
+    assert_eq!(
+        refusal(placed_owning("gf180mcuD", &[row("C1 C2 C2")], &[("C1", 0)])),
+        "place_rows draws 1 unit of C1 in rows units, but its own rows draw 0 of the \
+         schematic's 2, as the plan counts them, its subcells the rest"
+    );
+    // One that its rows are to draw and don't.
+    assert_eq!(
+        refusal(placed_owning("gf180mcuD", &[row("C2 C2")], &[("C1", 1)])),
+        "place_rows draws no unit of C1, but its own rows draw 1 of the schematic's 2, as the \
+         plan counts them, its subcells the rest"
+    );
+}
+
+/// `frames`, each its name and rows, placed side by side on `pdk` as
+/// [`placed`] places one frame's rows, their own rows to draw `units` of
+/// each capacitor that it names.
+fn frames_owning(
+    pdk: &str,
+    frames: Vec<(&str, Vec<Native>)>,
+    units: &[(&str, i64)],
+) -> std::result::Result<Placement, Failure> {
+    let tech = tech(pdk);
+    let found = capacitors(&tech);
+    let subcells = BTreeMap::new();
+    let units: BTreeMap<String, i64> = units.iter().map(|&(n, k)| (n.to_string(), k)).collect();
+    let given = Given {
+        tech: &tech,
+        least: LeastRows::default(),
+        devices: &Devices::new(),
+        grounds: &["vss".to_string()].into(),
+        resistors: &BTreeMap::new(),
+        capacitors: &found,
+        diodes: &BTreeMap::new(),
+        children: Children {
+            instances: &BTreeMap::new(),
+            cells: &BTreeMap::new(),
+            differing: &BTreeSet::new(),
+            modules: &BTreeMap::new(),
+            subcells: &subcells,
+        },
+        matched: &BTreeSet::new(),
+        current: &[],
+        single: &[],
+        rows: (0x0717, PLACED.fetch_add(1, Ordering::Relaxed)),
+        fill_groups: &[],
+        units: &units,
+    };
+    let frames: Vec<Option<native::Frame>> = frames
+        .into_iter()
+        .map(|(name, rows)| {
+            Some(native::Frame {
+                name: name.to_string(),
+                rows,
+                gaps: Vec::new(),
+                images: Vec::new(),
+            })
+        })
+        .collect();
+    native::place_frames(
+        &given,
+        &frames,
+        &[],
+        &Value::from("top"),
+        &[],
+        None,
+        None,
+        &[],
+    )
+}
+
+#[test]
+fn a_frame_that_draws_none_of_a_capacitor_drawn_in_part_leaves_it_to_another() {
+    let row = |name: &str, pattern: &str| Native::CapacitorUnits(units(name, pattern, "down", &[]));
+    // C1's one unit of its own in the left frame, CS whole in the right:
+    // the right frame's rows draw none of C1, which is no refusal.
+    assert!(
+        frames_owning(
+            "gf180mcuD",
+            vec![
+                ("left", vec![row("ones", "C1")]),
+                ("right", vec![row("others", "CS")]),
+            ],
+            &[("C1", 1)],
+        )
+        .is_ok()
+    );
+    // No frame's rows draw it: refused, of the whole layout.
+    assert_eq!(
+        refusal(frames_owning(
+            "gf180mcuD",
+            vec![
+                ("left", vec![row("twos", "C2 C2")]),
+                ("right", vec![row("others", "CS")]),
+            ],
+            &[("C1", 1)],
+        )),
+        "place_frames draws no unit of C1, but its own rows draw 1 of the schematic's 2, as the \
+         plan counts them, its subcells the rest"
+    );
+}
+
+#[test]
 fn a_tap_row_among_passive_rows_alone_is_a_tie_but_a_frame_of_taps_alone_isnt() {
     let row = || Native::CapacitorUnits(units("units", "C1 C1", "down", &[]));
     assert!(placed("gf180mcuD", &[tap("tie", "vss"), row()]).is_ok());
@@ -685,8 +826,17 @@ fn a_tie_beside_rows_of_cells_spans_them_whatever_passive_row_stands_by() {
     for pdk in PDKS {
         let cells = libraries(pdk);
         let rail = |rows: &[Native]| -> (Rect, Rect) {
-            let found =
-                placed_among(pdk, rows, &instances, &cells, &modules, &[], &[]).expect("placed");
+            let found = placed_among(
+                pdk,
+                rows,
+                &instances,
+                &cells,
+                &modules,
+                &[],
+                &[],
+                &BTreeMap::new(),
+            )
+            .expect("placed");
             let row = |name: &str| {
                 found
                     .rows
@@ -827,6 +977,7 @@ fn one_capacitor_split_across_a_row_of_cells_keeps_the_exclusions_space() {
         &modules,
         &split,
         &[],
+        &BTreeMap::new(),
     )
     .expect("placed");
     let upper = found

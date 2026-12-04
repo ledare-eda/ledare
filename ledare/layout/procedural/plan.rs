@@ -40,9 +40,9 @@ use std::path::PathBuf;
 use buffa::Message;
 use circuit_rust_proto::ledare::module::Body;
 use circuit_rust_proto::ledare::{device, intent, match_group};
-use part_rust_proto::ledare::stick::Part;
+use part_rust_proto::ledare::stick::{Part, Units};
 use procedural_host::{Defined, Diagnostic, MAX_STEPS, Place, line_and_column};
-use rows::declarations::CellRow;
+use rows::declarations::{CellRow, unit_count, unit_turn};
 use rows::native::Native;
 use statements::Stated;
 
@@ -57,8 +57,13 @@ struct Cut {
     /// Where its function's name stands in its `def`.
     at: Place,
     /// The devices of its rows of transistors, resistors and capacitors,
-    /// each at its row's word, in the order of the rows.
+    /// each at its row's word, in the order of the rows, but those of its
+    /// rows of capacitor units (`units`).
     devices: Vec<cuts::Item<Place>>,
+    /// The capacitors of its rows of capacitor units, each with the units
+    /// that they hold of it and whether they turn them a quarter, at the
+    /// word of the first row that holds one, in the order of the rows.
+    units: Vec<cuts::Units<Place>>,
     /// The instances of its rows of cells, each at its row's word.
     instances: Vec<cuts::Item<Place>>,
     /// The subcells that its rows of cells place, each by its cut's name at
@@ -563,18 +568,22 @@ fn planned(inputs: &Inputs) -> Result<Planned, Vec<Diagnostic>> {
             .chain(&part.instances)
             .map(String::as_str)
             .collect();
+        let partial = counted(&part.units);
         let outside = rails_outside(name, &block, &cuts);
         part.ports
             .iter()
             .map(|net| cuts::Port {
                 net: net.clone(),
-                why: circuit.outside(net, &owned, &outside).unwrap_or_default(),
+                why: circuit
+                    .outside(net, &owned, &partial, &outside)
+                    .unwrap_or_default(),
             })
             .collect()
     };
     let drawing = |cut: &Cut| cuts::Drawing {
         at: cut.at.clone(),
         devices: cut.devices.clone(),
+        units: cut.units.clone(),
         instances: cut.instances.clone(),
         calls: cut.calls.clone(),
     };
@@ -584,6 +593,9 @@ fn planned(inputs: &Inputs) -> Result<Planned, Vec<Diagnostic>> {
             .devices
             .iter()
             .map(|(name, device)| (name.clone(), device.what.to_string()))
+            .collect(),
+        capacitors: (circuit.devices.iter())
+            .filter_map(|(name, device)| Some((name.clone(), device.capacitor?)))
             .collect(),
         pairs: circuit.pairs.clone(),
         block: drawing(&block),
@@ -671,6 +683,7 @@ fn cut_of(
     let mut cut = Cut {
         at,
         devices: Vec::new(),
+        units: Vec::new(),
         instances: Vec::new(),
         calls: Vec::new(),
         callees: BTreeMap::new(),
@@ -704,7 +717,19 @@ fn cut_of(
             }
             Native::Capacitors(c) => cut.devices.extend(items(c.names.clone())),
             Native::CapacitorUnits(u) => {
-                cut.devices.extend(items(u.names()));
+                for name in u.names() {
+                    let count = i64::try_from(unit_count(u, &name)).unwrap_or(i64::MAX);
+                    let quarter = unit_turn(u, &name).rem_euclid(180) == 90;
+                    match cut.units.iter_mut().find(|held| held.name == name) {
+                        Some(held) => held.count = held.count.saturating_add(count),
+                        None => cut.units.push(cuts::Units {
+                            name,
+                            count,
+                            quarter,
+                            at: place.clone(),
+                        }),
+                    }
+                }
                 cut.axis |= u.right.is_some();
             }
             Native::Diodes(d) => cut.devices.extend(items(d.names.clone())),
@@ -749,6 +774,9 @@ struct Device {
     what: &'static str,
     /// The nets of its terminals, or of an instance's connections.
     nets: BTreeSet<String>,
+    /// Of a capacitor, its multiplier and whether it is square, which rows
+    /// of capacitor units may draw in part.
+    capacitor: Option<cuts::Capacitor>,
 }
 
 /// What the plan reads of the block's circuit: its devices and instances,
@@ -781,11 +809,19 @@ impl Circuit {
                     Some(device::Kind::PdkDiode(x)) => ("a diode", vec![&x.a, &x.c]),
                     _ => ("an ideal element", Vec::new()),
                 };
+                let capacitor = match &d.kind {
+                    Some(device::Kind::PdkCapacitor(c)) => Some(cuts::Capacitor {
+                        multiplier: i64::from(c.multiplier),
+                        square: c.width_nm == c.length_nm,
+                    }),
+                    _ => None,
+                };
                 devices.insert(
                     d.name.clone(),
                     Device {
                         what,
                         nets: nets.into_iter().cloned().collect(),
+                        capacitor,
                     },
                 );
             }
@@ -795,6 +831,7 @@ impl Circuit {
                     Device {
                         what: "an instance of a block",
                         nets: instance.connections.iter().map(|c| c.net.clone()).collect(),
+                        capacitor: None,
                     },
                 );
             }
@@ -825,21 +862,34 @@ impl Circuit {
     /// What has `net` outside the cut of a subcell that owns `owned`, in
     /// words, as its refusal says why the net crosses the cut: that it is a
     /// port of the block; or the first device or instance by name that it
-    /// doesn't own and that has `net`; or the cut outside it whose rail is
-    /// of `net`, of `rails` ([`rails_outside`]); None where nothing does.
+    /// doesn't own whole and that has `net`, a capacitor of which it draws
+    /// some units and not all, of `partial`, among them, as the rest of it
+    /// stands outside; or the cut outside it whose rail is of `net`, of
+    /// `rails` ([`rails_outside`]); None where nothing does.
     fn outside(
         &self,
         net: &str,
         owned: &BTreeSet<&str>,
+        partial: &BTreeMap<&str, i64>,
         rails: &BTreeMap<String, String>,
     ) -> Option<String> {
         if self.ports.contains(net) {
             return Some("it is a port of the block".to_string());
         }
-        let device = (self.devices.iter())
-            .find(|(name, device)| !owned.contains(name.as_str()) && device.nets.contains(net));
-        if let Some((name, _)) = device {
-            return Some(format!("{name:?}, which it doesn't own, joins it"));
+        let device = (self.devices.iter()).find(|(name, device)| {
+            (!owned.contains(name.as_str()) || partial.contains_key(name.as_str()))
+                && device.nets.contains(net)
+        });
+        if let Some((name, device)) = device {
+            let drawn = partial.get(name.as_str());
+            let multiplier = device.capacitor.map(|c| c.multiplier);
+            return Some(match (drawn, multiplier) {
+                (Some(drawn), Some(multiplier)) => format!(
+                    "{name:?}, of whose {multiplier} units it draws {drawn}, the rest standing \
+                     outside it, joins it"
+                ),
+                _ => format!("{name:?}, which it doesn't own, joins it"),
+            });
         }
         rails
             .get(net)
@@ -862,15 +912,20 @@ fn parts_of(
     let mut parts: BTreeMap<String, Part> = BTreeMap::new();
     for name in order {
         let cut = &cuts[name];
-        let mut devices: Vec<String> = cut.devices.iter().map(|d| d.name.clone()).collect();
+        let mut devices: Vec<String> = (cut.devices.iter().map(|d| d.name.clone()))
+            .chain(cut.units.iter().map(|u| u.name.clone()))
+            .collect();
         let mut instances: Vec<String> = cut.instances.iter().map(|i| i.name.clone()).collect();
         let mut subcells: Vec<String> = cut.calls.iter().map(|c| c.subcell.clone()).collect();
         // The nets of what it owns: its own devices', instances' and
         // rails', and its callees' ports, which stand for all that a callee
         // has, as a net inside a callee alone crosses no cut of its own.
         let mut joined: BTreeSet<String> = cut.rails.clone();
-        for item in cut.devices.iter().chain(&cut.instances) {
-            if let Some(device) = circuit.devices.get(&item.name) {
+        let own = (cut.devices.iter().map(|d| &d.name))
+            .chain(cut.units.iter().map(|u| &u.name))
+            .chain(cut.instances.iter().map(|i| &i.name));
+        for name in own {
+            if let Some(device) = circuit.devices.get(name) {
                 joined.extend(device.nets.iter().cloned());
             }
         }
@@ -891,15 +946,17 @@ fn parts_of(
             list.sort();
             list.dedup();
         }
+        let units = subtree_units(cut, &parts, circuit);
         let owned: BTreeSet<&str> = devices
             .iter()
             .chain(&instances)
             .map(String::as_str)
             .collect();
+        let partial = counted(&units);
         let outside = rails_outside(name, block, cuts);
         let ports = joined
             .into_iter()
-            .filter(|net| circuit.outside(net, &owned, &outside).is_some())
+            .filter(|net| circuit.outside(net, &owned, &partial, &outside).is_some())
             .collect();
         let part = Part {
             name: name.clone(),
@@ -908,6 +965,7 @@ fn parts_of(
             subcells,
             ports,
             axis,
+            units,
             ..Default::default()
         };
         // Its call, which its own run calls again.
@@ -918,6 +976,54 @@ fn parts_of(
         parts.insert(name.clone(), part);
     }
     parts
+}
+
+/// Of each capacitor that the subtree of `cut` draws in part, some of its
+/// units and not all, of `circuit`, in rows of capacitor units, the units
+/// that it draws, sorted by the capacitor (`Part.units`): its own rows' and
+/// those that its callees' parts, `parts`, count, a callee that draws one
+/// whole all of its units. A capacitor that it draws every unit of, or
+/// more, has none, as it stands whole in the cut; the call tree holds a
+/// capacitor's units to its multiplier (`cuts::Tree::check_planned`).
+fn subtree_units(cut: &Cut, parts: &BTreeMap<String, Part>, circuit: &Circuit) -> Vec<Units> {
+    let callees: Vec<&Part> = cut.calls.iter().map(|call| &parts[&call.subcell]).collect();
+    // Each capacitor that its own rows of units or a callee's part counts.
+    let mut counted: BTreeMap<&str, i64> = BTreeMap::new();
+    for units in &cut.units {
+        *counted.entry(units.name.as_str()).or_default() += units.count;
+    }
+    for callee in &callees {
+        for units in &callee.units {
+            *counted.entry(units.device.as_str()).or_default() += units.count;
+        }
+    }
+    let mut found = Vec::new();
+    for (device, mut count) in counted {
+        let Some(capacitor) = circuit.devices.get(device).and_then(|d| d.capacitor) else {
+            continue;
+        };
+        // A callee that draws it whole, all of its units.
+        for callee in &callees {
+            let whole = !callee.units.iter().any(|u| u.device == device)
+                && callee.devices.iter().any(|d| d == device);
+            if whole {
+                count = count.saturating_add(capacitor.multiplier);
+            }
+        }
+        if count < capacitor.multiplier {
+            found.push(Units {
+                device: device.to_string(),
+                count,
+                ..Default::default()
+            });
+        }
+    }
+    found
+}
+
+/// `units`, a part's, by device.
+fn counted(units: &[Units]) -> BTreeMap<&str, i64> {
+    units.iter().map(|u| (u.device.as_str(), u.count)).collect()
 }
 
 /// The nets of the rails of the cuts outside the subcell `name`'s, those of

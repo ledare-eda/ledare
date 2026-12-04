@@ -58,6 +58,13 @@ message PlaceRequest {
   // place, sorted by name, each alone in its row as the cell that its own
   // drawing drew (`Subcell`). None where the diagram has none.
   repeated Subcell subcells = 12;
+  // Of each capacitor that the layout and its subcells draw in part, in
+  // rows of capacitor units, the units that the layout's own rows are to
+  // draw, by device, sorted (`rows_inputs::own_units`): its part's count,
+  // or the block's multiplier, less those that the parts of `subcells`
+  // count. The rows hold exactly these; a capacitor that isn't here they
+  // hold to its multiplier. None where no part counts one.
+  repeated ledare.stick.Units units = 13;
 }
 
 // A subcell of the layout's stick diagram, `def <name>():`, which a row of
