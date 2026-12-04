@@ -1,20 +1,27 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: Apache-2.0
 
-"""Reproducible measurement harness for klu_refine.patch on this repository.
+"""Repo-only measurement harness for the v2 klu_refine study.
 
-Subcommands:
-  m1  Linear floating chains and resistor meshes against known exact answers.
-  m3  Measure-mode scan across built `bazel-bin/blocks/.../*.binpb` post-layout
-      and sign-off simulation requests (nominal or `--mismatch`), with optional
-      `--compare-apply` representative output comparison.
-  m6  Wall-time and Newton/GMRES iteration comparison (`off` vs `measure` vs
-      `apply`) on specified built `.binpb` session requests.
+Reproduces the repository-contained measurements without touching any private
+downstream decks:
+  - known: linear floating chains, floating resistor meshes, cancelling-branch
+    and load-order checks, and driven-rail KCL (`off` vs `apply`).
+  - repo:  all built post-layout and sign-off (`electromigration`,
+    `hot_carriers`, `symmetry`) SessionRequest `.binpb` files under
+    `bazel-bin/blocks/` comparing `--baseline` (or `off`) against quiet `apply`,
+    reporting failures, rawfile parity (including complex AC, missing, and
+    unreadable files), over-tolerance differences (keeping `max_abs` and
+    `max_ratio` separate), and wall-time ratios.
+  - cost:  single-threaded quiet wall-time medians (`baseline`, `off`, `apply`)
+    plus `klu_refine_debug` solve/skip/GMRES/KCL-reject statistics.
 
-Run via `bazel run //third_party/ngspice:klu_refine_study -- <subcommand> ...`
-from the repository root after building the desired block simulation targets
-and PDK model targets (`//pdks/gf180mcuD:gf180mcuD_models`,
-`//pdks/sky130A:sky130A_models`, and `*_mismatch_models` for `--mismatch`).
+Run via:
+  bazel run //third_party/ngspice:klu_refine_study -- known
+  bazel run //third_party/ngspice:klu_refine_study -- repo --workers 1
+  bazel run //third_party/ngspice:klu_refine_study -- cost <req.binpb> ...
+
+Defaults to `--workers 1` to respect the single-CPU budget unless overridden.
 """
 
 from __future__ import annotations
@@ -35,21 +42,18 @@ from typing import Any
 from python.runfiles import runfiles
 
 _KV_RE = re.compile(r"([a-zA-Z0-9_]+)=([^\s]+)")
-
-
-def _workspace_root() -> Path:
-    env_root = os.environ.get("BUILD_WORKSPACE_DIRECTORY")
-    return Path(env_root) if env_root else Path.cwd()
+_ABORT_RE = re.compile(r"simulation\(s\)\s+aborted", re.IGNORECASE)
 
 
 def _resolve_ngspice(override: str | None) -> tuple[str, dict[str, str]]:
-    if override:
-        return os.path.abspath(override), {}
     rf = runfiles.Create()
     assert rf is not None
+    env = rf.EnvVars()
+    if override:
+        return os.path.abspath(override), env
     loc = rf.Rlocation(os.environ["NGSPICE_RLOCATION"])
     assert loc is not None
-    return loc, rf.EnvVars()
+    return loc, env
 
 
 def _parse_klu_refine(stderr: str) -> list[dict[str, str]]:
@@ -113,6 +117,8 @@ def _parse_raw(path: Path) -> dict[str, Any] | None:
     if not m_v or not m_p:
         return None
     nvars, npts = int(m_v.group(1)), int(m_p.group(1))
+    if nvars <= 0 or npts <= 0:
+        return None
     is_complex = "Flags: complex" in hdr
     names: list[str] = []
     for line in hdr.split("Variables:\n", 1)[1].splitlines():
@@ -158,112 +164,178 @@ def _interp(t_src: list[float], y_src: list[float], t_dst: list[float]) -> list[
 
 
 def _compare_dirs(dir_a: Path, dir_b: Path, reltol_op: float) -> dict[str, Any]:
-    files_a = {p.name for p in dir_a.iterdir() if p.suffix in (".raw", ".show")}
-    files_b = {p.name for p in dir_b.iterdir() if p.suffix in (".raw", ".show")}
-    common = sorted(files_a & files_b)
+    files_a = {p.name: p for p in dir_a.glob("*.raw")}
+    files_b = {p.name: p for p in dir_b.glob("*.raw")}
+    only_a = sorted(set(files_a) - set(files_b))
+    only_b = sorted(set(files_b) - set(files_a))
+    common = sorted(set(files_a) & set(files_b))
+
     summary: dict[str, Any] = {
         "common_raws": 0,
+        "only_baseline_raws": len(only_a),
+        "only_apply_raws": len(only_b),
+        "unreadable_raws": 0,
+        "complex_raws": 0,
         "bit_same_raws": 0,
         "over_tol_raws": 0,
-        "common_shows": 0,
-        "exact_shows": 0,
-        "max_v_info": None,
-        "max_i_info": None,
-        "max_cap_v_info": None,
-        "max_tran_v_info": None,
-        "max_tran_i_info": None,
+        "over_tol_samples": [],
     }
-    max_v_ratio = 0.0
-    max_i_ratio = 0.0
-    max_cap_ratio = 0.0
-    max_tv_ratio = 0.0
-    max_ti_ratio = 0.0
-
     for fname in common:
-        pa, pb = dir_a / fname, dir_b / fname
-        if fname.endswith(".show"):
-            summary["common_shows"] += 1
-            if pa.read_bytes() == pb.read_bytes():
-                summary["exact_shows"] += 1
+        ra = _parse_raw(files_a[fname])
+        rb = _parse_raw(files_b[fname])
+        if ra is None or rb is None:
+            summary["unreadable_raws"] += 1
+            continue
+        if "no_operating_point" in ra["data"] or "no_operating_point" in rb["data"]:
             continue
         summary["common_raws"] += 1
-        if pa.read_bytes() == pb.read_bytes():
+        if ra["complex"] or rb["complex"]:
+            summary["complex_raws"] += 1
+            if (
+                ra["names"] == rb["names"]
+                and ra["npts"] == rb["npts"]
+                and ra["data"] == rb["data"]
+            ):
+                summary["bit_same_raws"] += 1
+                continue
+            file_over = False
+            if ra["npts"] != rb["npts"]:
+                file_over = True
+                summary["over_tol_samples"].append(
+                    [
+                        fname,
+                        "<npts_mismatch>",
+                        "ac",
+                        abs(ra["npts"] - rb["npts"]),
+                        999.0,
+                    ]
+                )
+            else:
+                for nm in ra["names"]:
+                    if nm == "frequency" or nm not in rb["data"]:
+                        continue
+                    is_curr = nm.startswith("i(") or nm.endswith("#branch")
+                    atol = 1e-12 if is_curr else 1e-6
+                    max_r = 0.0
+                    best_r: list[Any] | None = None
+                    for a, b in zip(ra["data"][nm], rb["data"][nm]):
+                        d = abs(a - b)
+                        tol = 1e-3 * max(abs(a), abs(b)) + atol
+                        ratio = d / tol
+                        if ratio > max_r:
+                            max_r = ratio
+                            best_r = [fname, nm, "ac", d, ratio, abs(a), abs(b)]
+                    if max_r > 1.0 and best_r is not None:
+                        file_over = True
+                        summary["over_tol_samples"].append(best_r)
+            if file_over:
+                summary["over_tol_raws"] += 1
+            continue
+
+        if (
+            ra["names"] == rb["names"]
+            and ra["npts"] == rb["npts"]
+            and ra["data"] == rb["data"]
+        ):
             summary["bit_same_raws"] += 1
             continue
-        ra, rb = _parse_raw(pa), _parse_raw(pb)
-        if ra is None or rb is None or ra["complex"] or rb["complex"]:
-            continue
+
+        is_tran = "time" in ra["data"] and "time" in rb["data"]
         is_cap = fname.endswith("_op.raw")
-        is_tran = "time" in ra["data"] and ra["npts"] > 1
+        kind = "tran" if is_tran else ("op_cap" if is_cap else "dc_or_op")
         rtol = 1e-3 if is_tran else reltol_op
         file_over = False
-        if is_tran:
-            ta: list[float] = ra["data"]["time"]
-            tb: list[float] = rb["data"]["time"]
+
+        if is_tran and ra["npts"] > 1 and rb["npts"] > 1:
+            ta, tb = ra["data"]["time"], rb["data"]["time"]
+            same_grid = ta == tb
             for nm in ra["names"]:
                 if nm == "time" or nm not in rb["data"]:
                     continue
-                ya: list[float] = ra["data"][nm]
-                yb = _interp(tb, rb["data"][nm], ta)
-                is_curr = nm.startswith("i(") or "#branch" in nm
+                ya = ra["data"][nm]
+                yb = rb["data"][nm] if same_grid else _interp(tb, rb["data"][nm], ta)
+                is_curr = nm.startswith("i(") or nm.endswith("#branch")
                 atol = 1e-12 if is_curr else 1e-6
-                worst_d = 0.0
-                worst_r = 0.0
-                for va, vb in zip(ya, yb):
-                    d = abs(va - vb)
-                    tol = rtol * max(abs(va), abs(vb)) + atol
+                max_r = 0.0
+                best_r = None
+                max_d = 0.0
+                best_d: list[Any] | None = None
+                for a, b in zip(ya, yb):
+                    d = abs(a - b)
+                    tol = rtol * max(abs(a), abs(b)) + atol
                     ratio = d / tol
-                    if ratio > worst_r:
-                        worst_r = ratio
-                        worst_d = d
-                if worst_r > 1.0:
+                    if ratio > max_r:
+                        max_r = ratio
+                        best_r = [fname, nm, kind, d, ratio, a, b]
+                    if d > max_d:
+                        max_d = d
+                        best_d = [fname, nm, kind, d, ratio, a, b]
+                if max_r > 1.0 and best_r is not None:
                     file_over = True
-                if is_curr and worst_r > max_ti_ratio:
-                    max_ti_ratio = worst_r
-                    summary["max_tran_i_info"] = [fname, nm, worst_d, worst_r]
-                elif not is_curr and worst_r > max_tv_ratio:
-                    max_tv_ratio = worst_r
-                    summary["max_tran_v_info"] = [fname, nm, worst_d, worst_r]
+                    summary["over_tol_samples"].append(best_r)
+                    if (
+                        best_d is not None
+                        and float(best_d[3]) > float(best_r[3]) * 1.05
+                        and float(best_d[4]) > 1.0
+                    ):
+                        summary["over_tol_samples"].append(best_d)
         else:
-            npts = min(ra["npts"], rb["npts"])
-            for nm in ra["names"]:
-                if nm not in rb["data"]:
-                    continue
-                is_curr = nm.startswith("i(") or "#branch" in nm
-                atol = 1e-12 if is_curr else (1e-12 if reltol_op <= 1e-9 else 1e-6)
-                for p in range(npts):
-                    va = float(ra["data"][nm][p])
-                    vb = float(rb["data"][nm][p])
-                    d = abs(va - vb)
-                    tol = rtol * max(abs(va), abs(vb)) + atol
-                    ratio = d / tol
-                    if ratio > 1.0:
+            if ra["npts"] != rb["npts"]:
+                file_over = True
+                summary["over_tol_samples"].append(
+                    [
+                        fname,
+                        "<npts_mismatch>",
+                        kind,
+                        abs(ra["npts"] - rb["npts"]),
+                        999.0,
+                    ]
+                )
+            else:
+                for nm in ra["names"]:
+                    if (
+                        nm in ("frequency", "v-sweep", "i-sweep", "temp-sweep")
+                        or nm not in rb["data"]
+                    ):
+                        continue
+                    is_curr = nm.startswith("i(") or nm.endswith("#branch")
+                    atol = 1e-12 if is_curr else 1e-6
+                    max_r = 0.0
+                    best_r = None
+                    for a, b in zip(ra["data"][nm], rb["data"][nm]):
+                        d = abs(a - b)
+                        tol = rtol * max(abs(a), abs(b)) + atol
+                        ratio = d / tol
+                        if ratio > max_r:
+                            max_r = ratio
+                            best_r = [fname, nm, kind, d, ratio, a, b]
+                    if max_r > 1.0 and best_r is not None:
                         file_over = True
-                    if is_curr:
-                        if ratio > max_i_ratio:
-                            max_i_ratio = ratio
-                            summary["max_i_info"] = [fname, nm, d, ratio]
-                    elif is_cap:
-                        if ratio > max_cap_ratio:
-                            max_cap_ratio = ratio
-                            summary["max_cap_v_info"] = [fname, nm, d, ratio]
-                    else:
-                        if ratio > max_v_ratio:
-                            max_v_ratio = ratio
-                            summary["max_v_info"] = [fname, nm, d, ratio]
+                        summary["over_tol_samples"].append(best_r)
         if file_over:
             summary["over_tol_raws"] += 1
+
+    if len(summary["over_tol_samples"]) > 20:
+        summary["over_tol_samples"].sort(key=lambda x: x[4], reverse=True)
+        summary["over_tol_samples"] = summary["over_tol_samples"][:20]
     return summary
 
 
-def _run_m1(ngspice: str, base_env: dict[str, str], out_path: Path | None) -> None:
-    def run_text(deck: str) -> tuple[dict[str, float], list[dict[str, str]]]:
+def _run_known(
+    ngspice: str,
+    baseline: str,
+    base_env: dict[str, str],
+    out_path: Path | None,
+) -> None:
+    def run_text(
+        binary: str, deck: str
+    ) -> tuple[int, dict[str, float], list[dict[str, str]], str]:
         with tempfile.TemporaryDirectory() as td:
             dpath = Path(td) / "deck.cir"
             dpath.write_text(deck)
             env = {**base_env, "HOME": td, "PATH": "/usr/bin:/bin"}
             proc = subprocess.run(
-                [ngspice, "-b", "deck.cir"],
+                [binary, "-b", "deck.cir"],
                 cwd=td,
                 env=env,
                 capture_output=True,
@@ -276,10 +348,10 @@ def _run_m1(ngspice: str, base_env: dict[str, str], out_path: Path | None) -> No
             if outp.exists():
                 for k, v in re.findall(r"^(\S+) = (\S+)$", outp.read_text(), re.M):
                     vals[k] = float(v)
-            return vals, _parse_klu_refine(proc.stderr)
+            return proc.returncode, vals, _parse_klu_refine(proc.stderr), proc.stderr
 
-    def chain_deck(wire_r: float, segs: int, solver: str, mode: str | None) -> str:
-        opt = f".options {solver}" + (f" klu_refine={mode}" if mode else "")
+    def chain_deck(wire_r: float, segs: int, solver: str, opt_extra: str) -> str:
+        opt = f".options {solver}" + (f" {opt_extra}" if opt_extra else "")
         lines = [opt, "V1 src 0 3.3", "Rbias src n0 500G"]
         for idx in range(segs):
             lines.append(f"Rw{idx} n{idx} n{idx + 1} {wire_r}")
@@ -290,13 +362,14 @@ def _run_m1(ngspice: str, base_env: dict[str, str], out_path: Path | None) -> No
             "option reltol=1e-6",
             "op",
             f"print {nodes} > ./out.txt",
+            "quit",
             ".endc",
             ".end",
         ]
         return "\n".join([f"* chain R={wire_r} segs={segs}", *lines, ""])
 
-    def mesh_deck(side: int, wire_r: float, spread: float, mode: str | None) -> str:
-        opt = ".options klu" + (f" klu_refine={mode}" if mode else "")
+    def mesh_deck(side: int, wire_r: float, spread: float, opt_extra: str) -> str:
+        opt = ".options klu" + (f" {opt_extra}" if opt_extra else "")
         lines = [
             f"* mesh {side}x{side} R={wire_r} spread={spread}",
             opt,
@@ -322,13 +395,14 @@ def _run_m1(ngspice: str, base_env: dict[str, str], out_path: Path | None) -> No
             "option reltol=1e-6",
             "op",
             f"print v(m_0_0) v(m_{mid}_{mid}) v(m_{side - 1}_{side - 1}) > ./out.txt",
+            "quit",
             ".endc",
             ".end",
         ]
         return "\n".join([*lines, ""])
 
     chains: list[dict[str, Any]] = []
-    for wire_r, segs in [
+    for wire_r, segs in (
         (1e-3, 1),
         (1e-3, 5),
         (1e-2, 1),
@@ -336,47 +410,45 @@ def _run_m1(ngspice: str, base_env: dict[str, str], out_path: Path | None) -> No
         (1.0, 1),
         (16.0, 1),
         (100.0, 1),
-    ]:
-        far = f"v(n{segs})"
-        v_sp, _ = run_text(chain_deck(wire_r, segs, "sparse", None))
-        v_off, _ = run_text(chain_deck(wire_r, segs, "klu", "off"))
-        v_meas, kr_m = run_text(chain_deck(wire_r, segs, "klu", "measure"))
-        v_app, kr_a = run_text(chain_deck(wire_r, segs, "klu", "apply"))
+    ):
+        _, v_sp, _, _ = run_text(baseline, chain_deck(wire_r, segs, "sparse", ""))
+        _, v_off, _, _ = run_text(baseline, chain_deck(wire_r, segs, "klu", ""))
+        _, v_app, kr_a, _ = run_text(
+            ngspice,
+            chain_deck(wire_r, segs, "klu", "klu_refine=apply klu_refine_debug"),
+        )
         chains.append(
             {
                 "wire_r": wire_r,
                 "segs": segs,
-                "sparse_err": v_sp[far] - 3.3,
-                "klu_off_err": v_off[far] - 3.3,
-                "meas_eq_off": v_meas == v_off,
-                "meas_max_dv": float(kr_m[0]["max_dv"]),
-                "meas_over_tol": int(kr_m[0]["over_tol"]),
-                "apply_err": v_app[far] - 3.3,
+                "sparse_err": max((v - 3.3 for v in v_sp.values()), key=abs),
+                "klu_off_err": max((v - 3.3 for v in v_off.values()), key=abs),
+                "apply_err": max((v - 3.3 for v in v_app.values()), key=abs),
                 "apply_gmres_steps": int(kr_a[0]["gmres_steps"]),
+                "apply_skipped": int(kr_a[0]["skipped"]),
             }
         )
 
     meshes: list[dict[str, Any]] = []
-    for side, wire_r, spread in [
+    for side, wire_r, spread in (
         (10, 1e-3, 1.0),
         (30, 1e-3, 1.0),
         (30, 1e-2, 1.0),
         (30, 1.0, 1.0),
         (30, 1e-3, 100.0),
-    ]:
+    ):
+        _, v_off, _, _ = run_text(baseline, mesh_deck(side, wire_r, spread, ""))
+        _, v_app, kr_a, _ = run_text(
+            ngspice,
+            mesh_deck(side, wire_r, spread, "klu_refine=apply klu_refine_debug"),
+        )
         far = f"v(m_{side - 1}_{side - 1})"
-        v_off, _ = run_text(mesh_deck(side, wire_r, spread, "off"))
-        v_meas, kr_m = run_text(mesh_deck(side, wire_r, spread, "measure"))
-        v_app, kr_a = run_text(mesh_deck(side, wire_r, spread, "apply"))
         meshes.append(
             {
                 "side": side,
                 "wire_r": wire_r,
                 "spread": spread,
                 "klu_off_err_far": v_off[far] - 2.64,
-                "meas_eq_off": v_meas == v_off,
-                "meas_max_dv": float(kr_m[0]["max_dv"]),
-                "meas_over_tol": int(kr_m[0]["over_tol"]),
                 "apply_err_far": v_app[far] - 2.64,
                 "apply_gmres_steps": int(kr_a[0]["gmres_steps"]),
             }
@@ -390,8 +462,8 @@ def _run_m1(ngspice: str, base_env: dict[str, str], out_path: Path | None) -> No
 
 
 def _discover_repo_requests(
-    ws: Path, mismatch_only: bool, include_mismatch: bool, compare_per_group: int
-) -> tuple[list[tuple[str, str, str, str, bool, bool]], dict[str, int]]:
+    ws: Path, mismatch_only: bool, include_mismatch: bool
+) -> tuple[list[tuple[str, str, str, str, bool]], dict[str, int]]:
     base = ws / "bazel-bin" / "blocks"
     first_entry: dict[tuple[str, bool, str], tuple[str, str, str, str, bool, int]] = {}
     raw_count = 0
@@ -430,135 +502,99 @@ def _discover_repo_requests(
         if key not in first_entry:
             first_entry[key] = (block, pdk, suite, str(p), is_mm, p.stat().st_size)
 
-    counts: dict[tuple[str, str, str], int] = {}
-    work: list[tuple[int, tuple[str, str, str, str, bool, bool]]] = []
-    for block, pdk, suite, path, is_mm, sz in first_entry.values():
-        bk = (block, pdk, suite)
-        c = counts.get(bk, 0)
-        always_cmp = (not is_mm) and (c < compare_per_group)
-        counts[bk] = c + 1
-        work.append((sz, (block, pdk, suite, path, is_mm, always_cmp)))
-    work.sort(key=lambda x: x[0], reverse=True)
-    return [w[1] for w in work], {
+    work = sorted(first_entry.values(), key=lambda x: x[5], reverse=True)
+    return [(b, pdk, s, path, mm) for b, pdk, s, path, mm, _ in work], {
         "raw_requests_matched": raw_count,
         "unique_requests": len(work),
     }
 
 
-def _m3_worker(args: tuple[Any, ...]) -> dict[str, Any]:
+def _repo_worker(args: tuple[Any, ...]) -> dict[str, Any]:
     (
         block,
         pdk,
         suite,
         path_str,
         is_mm,
-        always_cmp,
+        baseline,
         ngspice,
         base_env,
         model_root,
     ) = args
     deck, spiceinit = _decode_session_request(Path(path_str))
-    has_klu = ".options klu" in deck
-    reltol_match = re.search(r"option\s+reltol=([0-9eE.+-]+)", deck)
-    reltol_op = float(reltol_match.group(1)) if reltol_match else 1e-6
+    m_rts = [float(x) for x in re.findall(r"reltol=([0-9eE.+-]+)", deck)]
+    reltol_op = min(m_rts) if m_rts else 1e-6
 
-    with tempfile.TemporaryDirectory() as td:
-        td_path = Path(td)
-        if spiceinit:
-            (td_path / ".spiceinit").write_text("\n".join(spiceinit) + "\n")
-        d_meas = deck.replace("@LEDARE_MODELS@", model_root).replace(
-            "@LEDARE_OUTPUT@", "."
-        )
-        if has_klu:
-            d_meas = d_meas.replace(
-                ".options klu", ".options klu klu_refine=measure", 1
-            )
-        (td_path / "deck.sp").write_text(d_meas)
-        env = {**base_env, "HOME": td, "PATH": "/usr/bin:/bin"}
-        t0 = time.monotonic()
-        try:
-            proc = subprocess.run(
-                [ngspice, "-b", "deck.sp"],
-                cwd=td,
-                env=env,
-                capture_output=True,
-                text=True,
-                timeout=1200,
-                check=False,
-            )
-            dt_m = time.monotonic() - t0
-            timed_out = False
-            krs = _parse_klu_refine(proc.stderr)
-            aborts = sum(
-                1
-                for ln in proc.stderr.splitlines()
-                if "run simulation(s) aborted" in ln
-            )
-        except subprocess.TimeoutExpired:
-            dt_m = time.monotonic() - t0
-            timed_out = True
-            krs = []
-            aborts = 1
-
-    any_over = any(
-        int(k.get("over_tol", 0)) > 0
-        or int(k.get("over_pts", 0)) > 0
-        or int(k.get("steps_over_tol", 0)) > 0
-        for k in krs
-    )
-    cmp_res: dict[str, Any] | None = None
-    if has_klu and not timed_out and (always_cmp or any_over):
-        with (
-            tempfile.TemporaryDirectory() as td_off,
-            tempfile.TemporaryDirectory() as td_app,
+    with (
+        tempfile.TemporaryDirectory() as td_base,
+        tempfile.TemporaryDirectory() as td_app,
+    ):
+        pa, pb = Path(td_base), Path(td_app)
+        runs: dict[str, dict[str, Any]] = {}
+        for tag, binary, td_p, inject in (
+            ("baseline", baseline, pa, None),
+            ("apply", ngspice, pb, "klu_refine=apply"),
         ):
-            for td_cur, mode in ((td_off, "off"), (td_app, "apply")):
-                if spiceinit:
-                    (Path(td_cur) / ".spiceinit").write_text(
-                        "\n".join(spiceinit) + "\n"
-                    )
-                d_cur = deck.replace("@LEDARE_MODELS@", model_root).replace(
-                    "@LEDARE_OUTPUT@", "."
-                )
-                if mode != "off":
-                    d_cur = d_cur.replace(
-                        ".options klu", f".options klu klu_refine={mode}", 1
-                    )
-                (Path(td_cur) / "deck.sp").write_text(d_cur)
-                env = {**base_env, "HOME": td_cur, "PATH": "/usr/bin:/bin"}
-                subprocess.run(
-                    [ngspice, "-b", "deck.sp"],
-                    cwd=td_cur,
+            if spiceinit:
+                (td_p / ".spiceinit").write_text("\n".join(spiceinit) + "\n")
+            d_cur = deck.replace("@LEDARE_MODELS@", model_root).replace(
+                "@LEDARE_OUTPUT@", "."
+            )
+            if inject and ".options klu" in d_cur:
+                d_cur = d_cur.replace(".options klu", f".options klu {inject}", 1)
+            (td_p / "deck.sp").write_text(d_cur)
+            env = {**base_env, "HOME": str(td_p), "PATH": "/usr/bin:/bin"}
+            t0 = time.monotonic()
+            timed_out = False
+            try:
+                proc = subprocess.run(
+                    [binary, "-b", "deck.sp"],
+                    cwd=str(td_p),
                     env=env,
                     capture_output=True,
                     text=True,
-                    timeout=1200,
+                    timeout=360,
                     check=False,
                 )
-            cmp_res = _compare_dirs(Path(td_off), Path(td_app), reltol_op)
+                rc = proc.returncode
+                out_all = proc.stdout + "\n" + proc.stderr
+                klu_stderr = "klu_refine:" in proc.stderr
+            except subprocess.TimeoutExpired:
+                timed_out = True
+                rc = -9
+                out_all = ""
+                klu_stderr = False
+            dt = time.monotonic() - t0
+            runs[tag] = {
+                "rc": rc,
+                "timeout": timed_out,
+                "time": dt,
+                "aborts": len(_ABORT_RE.findall(out_all)),
+                "klu_stderr": klu_stderr,
+            }
+        cmp_res = _compare_dirs(pa, pb, reltol_op)
 
     return {
         "block": block,
         "pdk": pdk,
         "suite": suite,
+        "is_mm": is_mm,
         "file": os.path.basename(path_str),
-        "has_klu": has_klu,
-        "timeout": timed_out,
-        "aborts": aborts,
-        "time_meas": dt_m,
-        "krs": krs,
+        "reltol_op": reltol_op,
+        "baseline": runs["baseline"],
+        "apply": runs["apply"],
         "cmp": cmp_res,
     }
 
 
-def _run_m3(
+def _run_repo(
     ws: Path,
+    baseline: str,
     ngspice: str,
     base_env: dict[str, str],
     workers: int,
     mismatch_only: bool,
     include_mismatch: bool,
-    compare_per_group: int,
     out_path: Path | None,
 ) -> None:
     models = {
@@ -569,93 +605,48 @@ def _run_m3(
         ("sky130A", False): str(ws / "bazel-bin/pdks/sky130A/sky130A_models"),
         ("sky130A", True): str(ws / "bazel-bin/pdks/sky130A/sky130A_mismatch_models"),
     }
-    items, meta = _discover_repo_requests(
-        ws, mismatch_only, include_mismatch, compare_per_group
-    )
+    items, meta = _discover_repo_requests(ws, mismatch_only, include_mismatch)
     tasks = [
-        (b, pdk, s, path, is_mm, cmp_flag, ngspice, base_env, models[(pdk, is_mm)])
-        for b, pdk, s, path, is_mm, cmp_flag in items
+        (b, pdk, s, path, is_mm, baseline, ngspice, base_env, models[(pdk, is_mm)])
+        for b, pdk, s, path, is_mm in items
     ]
     t0 = time.monotonic()
     results: list[dict[str, Any]] = []
-    with cf.ProcessPoolExecutor(max_workers=workers) as ex:
-        for res in ex.map(_m3_worker, tasks):
-            results.append(res)
-
-    op_dvs: list[float] = []
-    op_over = 0
-    dc_pts = 0
-    dc_over = 0
-    dc_max_dv = 0.0
-    tran_steps = 0
-    tran_over = 0
-    tran_max_dv = 0.0
-    over_cases: list[dict[str, Any]] = []
-    m7_raws = m7_bit = m7_over = 0
-    for r in results:
-        for k in r["krs"]:
-            kind = k.get("kind", "")
-            dv = float(k.get("max_dv", 0.0))
-            if kind in ("op", "tranop"):
-                op_dvs.append(dv)
-                if int(k.get("over_tol", 0)) > 0:
-                    op_over += 1
-                    over_cases.append(
-                        {
-                            "block": r["block"],
-                            "pdk": r["pdk"],
-                            "suite": r["suite"],
-                            "kind": kind,
-                            "max_dv": dv,
-                            "max_ratio": float(k.get("max_ratio", 0.0)),
-                            "node": k.get("node"),
-                            "reltol": k.get("reltol"),
-                            "file": r["file"],
-                        }
-                    )
-            elif kind == "dc":
-                dc_pts += int(k.get("points", 0))
-                dc_over += int(k.get("over_pts", 0))
-                dc_max_dv = max(dc_max_dv, dv)
-            elif kind == "tran":
-                tran_steps += int(k.get("accepted", 0))
-                tran_over += int(k.get("steps_over_tol", 0))
-                tran_max_dv = max(tran_max_dv, dv)
-        if r["cmp"] is not None:
-            m7_raws += r["cmp"]["common_raws"]
-            m7_bit += r["cmp"]["bit_same_raws"]
-            m7_over += r["cmp"]["over_tol_raws"]
-
-    op_dvs.sort()
-
-    def pct(arr: list[float], p: float) -> float:
-        return arr[min(len(arr) - 1, int(len(arr) * p))] if arr else 0.0
+    if workers <= 1:
+        for task in tasks:
+            results.append(_repo_worker(task))
+    else:
+        with cf.ProcessPoolExecutor(max_workers=workers) as ex:
+            for res in ex.map(_repo_worker, tasks):
+                results.append(res)
 
     summary = {
         "meta": meta,
         "wall_s": time.monotonic() - t0,
-        "timeouts": sum(1 for r in results if r["timeout"]),
-        "aborts": sum(r["aborts"] for r in results),
-        "op_count": len(op_dvs),
-        "op_over_tol": op_over,
-        "op_dv_quantiles": {
-            "p50": pct(op_dvs, 0.5),
-            "p90": pct(op_dvs, 0.9),
-            "p95": pct(op_dvs, 0.95),
-            "p99": pct(op_dvs, 0.99),
-            "p999": pct(op_dvs, 0.999),
-            "max": op_dvs[-1] if op_dvs else 0.0,
-        },
-        "dc_pts": dc_pts,
-        "dc_over": dc_over,
-        "dc_max_dv": dc_max_dv,
-        "tran_steps": tran_steps,
-        "tran_over_steps": tran_over,
-        "tran_max_dv": tran_max_dv,
-        "over_cases": over_cases,
-        "m7_raws": m7_raws,
-        "m7_bit_same": m7_bit,
-        "m7_over_tol": m7_over,
+        "baseline_failures": sum(
+            1
+            for r in results
+            if r["baseline"]["rc"] != 0
+            or r["baseline"]["timeout"]
+            or r["baseline"]["aborts"] > 0
+        ),
+        "apply_failures": sum(
+            1
+            for r in results
+            if r["apply"]["rc"] != 0
+            or r["apply"]["timeout"]
+            or r["apply"]["aborts"] > 0
+        ),
+        "quiet_violations": sum(1 for r in results if r["apply"]["klu_stderr"]),
+        "common_raws": sum(r["cmp"]["common_raws"] for r in results),
+        "bit_same_raws": sum(r["cmp"]["bit_same_raws"] for r in results),
+        "over_tol_raws": sum(r["cmp"]["over_tol_raws"] for r in results),
+        "complex_raws": sum(r["cmp"]["complex_raws"] for r in results),
+        "only_baseline_raws": sum(r["cmp"]["only_baseline_raws"] for r in results),
+        "only_apply_raws": sum(r["cmp"]["only_apply_raws"] for r in results),
+        "unreadable_raws": sum(r["cmp"]["unreadable_raws"] for r in results),
+        "baseline_cpu_s": sum(r["baseline"]["time"] for r in results),
+        "apply_cpu_s": sum(r["apply"]["time"] for r in results),
     }
     text = json.dumps(summary, indent=2)
     if out_path:
@@ -663,51 +654,73 @@ def _run_m3(
     print(text)
 
 
-def _run_m6(
+def _run_cost(
     ws: Path,
+    baseline: str,
     ngspice: str,
     base_env: dict[str, str],
     requests: list[str],
-    trials: int,
+    reps: int,
     out_path: Path | None,
 ) -> None:
+    models = {
+        ("gf180mcuD", False): str(ws / "bazel-bin/pdks/gf180mcuD/gf180mcuD_models"),
+        ("gf180mcuD", True): str(
+            ws / "bazel-bin/pdks/gf180mcuD/gf180mcuD_mismatch_models"
+        ),
+        ("sky130A", False): str(ws / "bazel-bin/pdks/sky130A/sky130A_models"),
+        ("sky130A", True): str(ws / "bazel-bin/pdks/sky130A/sky130A_mismatch_models"),
+    }
     rows: list[dict[str, Any]] = []
     for req_str in requests:
-        req = Path(req_str)
-        if not req.is_absolute():
-            req = ws / req
-        pdk = "sky130A" if "_sky130A_" in str(req) else "gf180mcuD"
-        is_mm = "mismatch_requests_" in str(req)
-        model_root = str(
-            ws
-            / "bazel-bin"
-            / "pdks"
-            / pdk
-            / f"{pdk}_{'mismatch_' if is_mm else ''}models"
-        )
-        deck, spiceinit = _decode_session_request(req)
-        entry: dict[str, Any] = {"request": str(req), "modes": {}}
-        for mode in ("off", "measure", "apply"):
-            walls: list[float] = []
-            krs: list[dict[str, str]] = []
-            for _ in range(trials):
-                with tempfile.TemporaryDirectory() as td:
-                    if spiceinit:
-                        (Path(td) / ".spiceinit").write_text(
-                            "\n".join(spiceinit) + "\n"
-                        )
-                    d = deck.replace("@LEDARE_MODELS@", model_root).replace(
-                        "@LEDARE_OUTPUT@", "."
-                    )
-                    if mode != "off":
-                        d = d.replace(
-                            ".options klu", f".options klu klu_refine={mode}", 1
-                        )
-                    (Path(td) / "deck.sp").write_text(d)
-                    env = {**base_env, "HOME": td, "PATH": "/usr/bin:/bin"}
+        p = Path(req_str)
+        if not p.is_absolute():
+            p = ws / p
+        deck, spiceinit = _decode_session_request(p)
+        pdk = "sky130A" if "sky130A" in str(p) else "gf180mcuD"
+        is_mm = "mismatch_requests_" in str(p)
+        model_root = models[(pdk, is_mm)]
+
+        times: dict[str, list[float]] = {"baseline": [], "off": [], "apply": []}
+        debug_lines: list[dict[str, str]] = []
+        with tempfile.TemporaryDirectory() as td:
+            td_p = Path(td)
+            if spiceinit:
+                (td_p / ".spiceinit").write_text("\n".join(spiceinit) + "\n")
+            d_plain = deck.replace("@LEDARE_MODELS@", model_root).replace(
+                "@LEDARE_OUTPUT@", "."
+            )
+            d_app = d_plain.replace(".options klu", ".options klu klu_refine=apply", 1)
+            d_dbg = d_plain.replace(
+                ".options klu",
+                ".options klu klu_refine=apply klu_refine_debug",
+                1,
+            )
+            (td_p / "plain.sp").write_text(d_plain)
+            (td_p / "apply.sp").write_text(d_app)
+            (td_p / "dbg.sp").write_text(d_dbg)
+            env = {**base_env, "HOME": td, "PATH": "/usr/bin:/bin"}
+
+            p_dbg = subprocess.run(
+                [ngspice, "-b", "dbg.sp"],
+                cwd=td,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=600,
+                check=False,
+            )
+            debug_lines = _parse_klu_refine(p_dbg.stderr)
+
+            for _ in range(reps):
+                for tag, binary, fname in (
+                    ("baseline", baseline, "plain.sp"),
+                    ("off", ngspice, "plain.sp"),
+                    ("apply", ngspice, "apply.sp"),
+                ):
                     t0 = time.monotonic()
-                    proc = subprocess.run(
-                        [ngspice, "-b", "deck.sp"],
+                    subprocess.run(
+                        [binary, "-b", fname],
                         cwd=td,
                         env=env,
                         capture_output=True,
@@ -715,15 +728,22 @@ def _run_m6(
                         timeout=600,
                         check=False,
                     )
-                    walls.append(time.monotonic() - t0)
-                    krs = _parse_klu_refine(proc.stderr)
-            entry["modes"][mode] = {
-                "wall_median": statistics.median(walls),
-                "iters": sum(int(k.get("iters", 0)) for k in krs),
-                "solves": sum(int(k.get("solves", 0)) for k in krs),
-                "gmres_steps": sum(int(k.get("gmres_steps", 0)) for k in krs),
+                    times[tag].append(time.monotonic() - t0)
+
+        med = {k: statistics.median(v) for k, v in times.items()}
+        rows.append(
+            {
+                "request": str(p),
+                "median_s": med,
+                "ratio_off_vs_baseline": (
+                    med["off"] / med["baseline"] if med["baseline"] > 0 else 0.0
+                ),
+                "ratio_apply_vs_baseline": (
+                    med["apply"] / med["baseline"] if med["baseline"] > 0 else 0.0
+                ),
+                "debug": debug_lines,
             }
-        rows.append(entry)
+        )
     text = json.dumps(rows, indent=2)
     if out_path:
         out_path.write_text(text)
@@ -732,41 +752,52 @@ def _run_m6(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ngspice", default=None, help="Optional ngspice binary path.")
-    parser.add_argument("--out", default=None, help="Optional JSON output file path.")
+    parser.add_argument("--ngspice", default=None, help="Override v2 ngspice binary")
+    parser.add_argument(
+        "--baseline",
+        default=None,
+        help="Optional baseline ngspice binary (defaults to --ngspice with klu_refine=off)",
+    )
+    parser.add_argument("--out", default=None, help="Optional JSON output path")
     sub = parser.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("m1", help="Run M1 linear chains and floating resistor meshes.")
 
-    p_m3 = sub.add_parser("m3", help="Run M3 measure-mode scan over repo requests.")
-    p_m3.add_argument("--workers", type=int, default=8)
-    p_m3.add_argument("--mismatch-only", action="store_true")
-    p_m3.add_argument("--include-mismatch", action="store_true")
-    p_m3.add_argument("--compare-per-group", type=int, default=2)
+    sub.add_parser("known", help="Known-answer linear chains and resistor meshes")
 
-    p_m6 = sub.add_parser("m6", help="Run M6 timing benchmark on repo requests.")
-    p_m6.add_argument("--trials", type=int, default=3)
-    p_m6.add_argument("requests", nargs="+")
+    p_repo = sub.add_parser("repo", help="Repo post-layout & sign-off comparison")
+    p_repo.add_argument(
+        "--workers",
+        type=int,
+        default=1,
+        help="Worker processes (default 1 per single-CPU budget)",
+    )
+    p_repo.add_argument("--mismatch-only", action="store_true")
+    p_repo.add_argument("--include-mismatch", action="store_true")
+
+    p_cost = sub.add_parser("cost", help="Single-threaded quiet cost benchmark")
+    p_cost.add_argument("--reps", type=int, default=5)
+    p_cost.add_argument("requests", nargs="+")
 
     args = parser.parse_args()
-    ws = _workspace_root()
+    ws = Path(os.environ.get("BUILD_WORKSPACE_DIRECTORY", os.getcwd()))
     ngspice, base_env = _resolve_ngspice(args.ngspice)
+    baseline = os.path.abspath(args.baseline) if args.baseline else ngspice
     out_path = Path(args.out) if args.out else None
 
-    if args.cmd == "m1":
-        _run_m1(ngspice, base_env, out_path)
-    elif args.cmd == "m3":
-        _run_m3(
+    if args.cmd == "known":
+        _run_known(ngspice, baseline, base_env, out_path)
+    elif args.cmd == "repo":
+        _run_repo(
             ws,
+            baseline,
             ngspice,
             base_env,
             args.workers,
             args.mismatch_only,
             args.include_mismatch,
-            args.compare_per_group,
             out_path,
         )
-    elif args.cmd == "m6":
-        _run_m6(ws, ngspice, base_env, args.requests, args.trials, out_path)
+    elif args.cmd == "cost":
+        _run_cost(ws, baseline, ngspice, base_env, args.requests, args.reps, out_path)
 
 
 if __name__ == "__main__":

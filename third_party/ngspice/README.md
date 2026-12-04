@@ -204,50 +204,72 @@ source-stepping shunt checks at default `gshunt = 0`, stock-equivalence checks
 across four explicit `.options gshunt=0.001` paths, and `.options gshunt`
 first-direct-solve preservation).
 
-[`klu_refine.patch`](klu_refine.patch) adds an opt-in branch-wise residual
-instrument and KLU-preconditioned restarted GMRES linear-solve correction,
-controlled by the `klu_refine` option (`off`, `measure`, `apply`,
-`measure_solve`; default `off`). When a floating or weakly held net carries
+[`klu_refine.patch`](klu_refine.patch) adds opt-in branch-wise compensated
+residual refinement and nonlinear KCL/KVL convergence checking for real DC
+solves under `.options klu`, controlled by `klu_refine` (`off` or `apply`;
+default `off`, unknown values error with `E_BADPARM`) and an optional diagnostic
+flag `klu_refine_debug` (off by default; `apply` emits nothing to stderr unless
+`klu_refine_debug` is set). When a floating or weakly held net carries
 low-resistance wire branches or MOSFET/diode internal ohmic series conductances
 `G` alongside tiny device conductances `g` (typically `gmin = 1e-12` S), forming
 `G + g` in double precision inside `KLUmatrixAx` discards `g`'s low bits and
 shifts the net's common-mode voltage. With `klu_refine=off` (the default),
-`CKTload`, the device loaders, `NIiter`, `CKTop`, `DCtrCurv` and `DCtran`
+`CKTload`, the device loaders, `NIiter`, `NIconvTest`, `CKTop`, and `DCtrCurv`
 execute the unmodified stock code path with identical results and no diagnostic
-output. When `klu_refine` is enabled under `.options klu`:
+output. Every transient time step, `tran ... uic`, `MODEINITSMSIG` small-signal
+load, SPARSE solve, and complex `ac`/`noise` solve always takes the unmodified
+stock load and solve path. When `klu_refine=apply` is enabled under
+`.options klu`:
 
-- **Device/ohmic split (`src/spicelib/analysis/cktload.c`,
-  `src/spicelib/devices/bsim4*/b4*ld.c`, `bsim3*/b3*ld.c`, `dio/dioload.c`,
-  `src/maths/ni/niklurefine.c`)**: `CKTload` loads all non-resistor devices
-  first while BSIM4 (`bsim4`, `bsim4v5`, `bsim4v6`, `bsim4v7`), BSIM3 (`bsim3`,
-  `bsim3v32`) and diode (`dio`, without self-heating) loaders defer their linear
-  two-terminal ohmic series branches (drain/source diffusion conductances
-  `gdpr`/`gspr` when `rdsMod == 0`, gate electrode `geltd` for
+- **Single per-load activation and device/ohmic split
+  (`src/spicelib/analysis/cktload.c`, `src/spicelib/devices/bsim4*/b4*ld.c`,
+  `bsim3*/b3*ld.c`, `dio/dioload.c`, `src/maths/ni/niklurefine.c`)**:
+  `CKTkluRefineBeginLoad` decides activation once per `CKTload` (active only
+  when `CKTmode & MODEDC`, excluding `MODEINITSMSIG` and
+  `MODETRANOP && MODEUIC`) and sets `ckt->CKTkluRefineActive`. Device loaders
+  read that flag so device stamps and the deferred branch list cannot disagree.
+  `CKTload` loads all non-resistor devices first while BSIM4 (`bsim4`,
+  `bsim4v5`, `bsim4v6`, `bsim4v7`), BSIM3 (`bsim3`, `bsim3v32`), and diode
+  (`dio`, without self-heating) loaders defer their linear two-terminal ohmic
+  series branches (`gdpr`/`gspr` when `rdsMod == 0`, gate electrode `geltd` for
   `rgateMod == 1, 3`, `rbodyMod` body resistors, and diode series conductances
-  `gspr`/`gsprsw`), snapshots the uncorrupted device CSC values `A_dev`, then
-  stamps the deferred branches (restoring exact stock IEEE-754 sums on private
-  internal diagonals so `measure` mode does not perturb `KLUmatrixAx`) and loads
-  `RES`. `rshunt` and `.nodeset`/`.ic` row overrides are mirrored into `A_dev`.
-- **Branch-wise residual and restarted GMRES (`src/maths/ni/niklurefine.c`,
-  `src/maths/ni/niiter.c`)**: after `SMPsolve`, `NIkluRefineSolve` evaluates
-  `r = b - A_dev * x - diag(CKTdiagGmin) * x - sum G * (x_a - x_b)` across all
-  resistors and deferred device-internal ohmic branches (computing each branch
-  current once and applying opposite signs to its two rows) and solves for the
-  correction with left-preconditioned restarted GMRES (`M = 32`, up to 6 outer
-  cycles, twice-is-enough MGS, KLU's existing LU as preconditioner, and
-  `vntol`/`abstol` scaling for current equations) until the update is below
-  `1e-4 * (reltol * |x| + tol)`. `measure` and `measure_solve` leave `CKTrhs`
-  untouched and log summary lines (`klu_refine: ...`) to stderr; `apply` writes
-  the corrected solution back into `CKTrhs` on every real KLU Newton iteration
-  (`op`, `dc`, `tran`). SPARSE and complex `ac`/`noise` solves are left
-  untouched.
+  `gspr`/`gsprsw`), snapshots the clean device CSC values `A_dev`, stamps the
+  deferred branches, and then loads `RES`. `rshunt` and `.nodeset`/`.ic` row
+  overrides are mirrored into `A_dev`.
+- **Compensated branch-wise residual and restarted GMRES
+  (`src/maths/ni/niklurefine.c`, `src/maths/ni/niiter.c`)**: after `SMPsolve`,
+  `NIkluRefineSolve` evaluates
+  `r = b - A_dev * x - diag(CKTdiagGmin) * x - sum G * (x_a - x_b)` using Knuth
+  `TwoSum` and Dekker `TwoProd` double-double summation per row (with
+  `#pragma STDC FP_CONTRACT OFF`), computing each branch current once and adding
+  opposite signs to its two rows. If the plain KLU solution's first
+  preconditioned correction `z_0 = M^-1 r_0` is already within stopping
+  tolerance, GMRES is skipped immediately. Otherwise left-preconditioned
+  restarted GMRES (`M = 32`, up to 6 outer cycles, twice-is-enough MGS, KLU's
+  existing LU as preconditioner, `vntol`/`abstol` scaling for current equations)
+  refines the solve and writes a candidate back into `CKTrhs` only when it
+  strictly improves the residual over the plain solution.
+- **Nonlinear KCL/KVL false-convergence guard (`src/maths/ni/niconv.c`,
+  `src/maths/ni/niklurefine.c`)**: after iterate-difference and device
+  convergence tests pass in `NIconvTest`, `NIkluRefineConvTest` evaluates
+  `F(x_old) = b(x_old) - A_exact(x_old) * x_old` in double-double arithmetic and
+  rejects any non-overridden row whose residual exceeds
+  `abstol + reltol * I_ohm + 64 * DBL_EPSILON * M_i` (voltage rows) or
+  `vntol + reltol * |b_i| + 64 * DBL_EPSILON * M_i` (current rows), where the
+  `64 * DBL_EPSILON * M_i` term bounds binary64 representation roundoff on
+  driven low-resistance rails. This rejects out-of-range non-root states (such
+  as the BSIM4v5 `+32 V` trap at `reltol = 1e-3`) so `CKTop` continues to
+  convergence or falls back to `dyngmin`.
 
 [`klu_refine_test`](klu_refine_test.py) regresses `klu_refine.patch` on linear
 floating chains (`1 mΩ` to `100 Ω`), `10x10` and `30x30` floating resistor
-meshes, BSIM4 internal drain/source diffusion resistance on a floating node,
-`dc`/`tran`/`.nodeset`/`rshunt`/`VCCS`, runtime option toggling and SPARSE
-pass-through. Like `op_soundness.patch`, this patch changes the simulator
-binary; not upstreamed.
+meshes, cancelling-branch (`cancel.cir`) and load-order (`order-active.cir`)
+circuits, an independent forced-source two-PMOS check across `1 mΩ` to `1 kΩ`
+with `nrd` in `{0, 0.2}`, DC-only isolation (`tran`, `tran ... uic`, `ac`), the
+KCL/KVL convergence guard (`rail.cir` pass and a self-contained BSIM4v5 non-root
+trap), `dc`/`.nodeset`/`.ic`/`rshunt`/`VCCS`, quiet-by-default and
+`klu_refine_debug` output, unknown-mode rejection, and SPARSE pass-through. Like
+`op_soundness.patch`, this patch changes the simulator binary; not upstreamed.
 
 [`show_exact.patch`](show_exact.patch) lets `show` print each name whole and
 each real value in 17 significant digits, which read back to the same double,

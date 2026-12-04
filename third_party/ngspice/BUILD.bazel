@@ -80,10 +80,13 @@ py_test(
     deps = ["@rules_python//python/runfiles"],
 )
 
-# Regression tests of klu_refine.patch: exact recovery on linear floating
-# chains, floating resistor meshes, BSIM4 internal ohmic series resistance,
-# dc/tran/.nodeset/rshunt/VCCS, unchanged output in measure and off modes,
-# and clean SPARSE pass-through.
+# Regression tests of klu_refine.patch (v2, DC-only KLU refinement): exact
+# recovery on linear floating chains and meshes, cancelling-branch and
+# load-order regressions, independent forced-source two-PMOS check, DC-only
+# isolation (no transient time-step refinement, no uic output), nonlinear
+# KCL/KVL false-convergence guard (rail pass + BSIM4v5 non-root trap),
+# dc/.nodeset/.ic/rshunt/VCCS, quiet default, unknown-mode rejection, and
+# SPARSE pass-through. Measured ~0.5 s on Linux x86_64.
 py_test(
     name = "klu_refine_test",
     size = "small",
@@ -94,9 +97,11 @@ py_test(
     deps = ["@rules_python//python/runfiles"],
 )
 
-# Reproducible repo-only measurement harness for the klu_refine study (M1, M3,
-# M6). Manual so `//...` does not force a target-configuration ngspice build
-# beyond the existing tests.
+# Reproducible repo-only measurement harness for the klu_refine v2 study
+# (known-answer checks, repo request comparison, and quiet cost benchmarks).
+# Defaults to 1 worker to respect Bazel's 1-CPU action budget unless overridden.
+# Manual so `//...` does not force a target-configuration ngspice build beyond
+# the existing tests.
 py_binary(
     name = "klu_refine_study",
     srcs = ["klu_refine_study.py"],
