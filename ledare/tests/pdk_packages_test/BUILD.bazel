@@ -21,7 +21,15 @@ load("//ledare:values.bzl", "ledare_values")
 load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//LICENSES:lint.bzl", "license_check")
-load(":pdk_packages_test.bzl", "pdk_default_runfiles_test", "pdk_list_provider_test", "pdk_render_runfiles_test", "pdk_validation_wired_test")
+load(
+    ":pdk_packages_test.bzl",
+    "checks_metadata_file",
+    "pdk_default_runfiles_test",
+    "pdk_list_provider_test",
+    "pdk_render_runfiles_test",
+    "pdk_tools_agreement_test",
+    "pdk_validation_wired_test",
+)
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
@@ -1559,6 +1567,60 @@ fails_to_build_test(
     name = "tool_signoff_with_reads_pools_refused_test",
     message = "shape \"signoff\" cannot set `reads_pools`",
     target_under_test = ":tool_signoff_with_reads_pools",
+)
+
+# 11. Step 2.3 transitional holding tests (deleted in step 2.18 when `CHECKS`
+# and the catalogue go): hold both real PDKs' `ledare.PdkList` and tool/pool
+# providers to `CHECKS`, `_POOL_CHECKS`, and the filled catalogue.
+checks_metadata_file(
+    name = "checks_metadata",
+    pdks = {
+        "gf180mcuD": "//pdks/gf180mcuD",
+        "sky130A": "//pdks/sky130A",
+    },
+)
+
+rust_test(
+    name = "pdk_lists_agreement_test",
+    size = "small",
+    srcs = ["pdk_lists_agreement_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        ":checks_metadata",
+        "//pdks/gf180mcuD:gf180mcuD_table_answers",
+        "//pdks/gf180mcuD:list",
+        "//pdks/sky130A:list",
+        "//pdks/sky130A:sky130A_table_answers",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "CHECKS_METADATA": "$(rlocationpath :checks_metadata)",
+        "GF180MCUD_LIST": "$(rlocationpath //pdks/gf180mcuD:list)",
+        "GF180MCUD_TABLE_ANSWERS": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_table_answers)",
+        "SKY130A_LIST": "$(rlocationpath //pdks/sky130A:list)",
+        "SKY130A_TABLE_ANSWERS": "$(rlocationpath //pdks/sky130A:sky130A_table_answers)",
+    },
+    deps = [
+        "//ledare/pdk:list_rust_proto",
+        "//ledare/pdk:signoff_answers_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:catalogue_rust",
+        "//ledare/signoff/table:signoff_table_rust",
+        "//ledare/spec:holds_rust_proto",
+        "//third_party/drc:rules_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+pdk_tools_agreement_test(
+    name = "sky130A_tools_agreement_test",
+    target_under_test = "//pdks/sky130A",
+)
+
+pdk_tools_agreement_test(
+    name = "gf180mcuD_tools_agreement_test",
+    target_under_test = "//pdks/gf180mcuD",
 )
 
 license_check(name = "license_query")
