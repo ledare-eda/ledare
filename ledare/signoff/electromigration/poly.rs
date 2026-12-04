@@ -567,8 +567,10 @@ impl<'a> Net<'a> {
                 let of = |c: usize| (here[dedup.kept[c]], named, exit.name.clone());
                 let mut drops_batch = DropsBatch::new(inside.len());
                 let mut readout_buf: Vec<f64> = Vec::new();
-                solved.solve_chunks_with_overhead(
+                solved.solve_chunks_columns(
                     &dedup,
+                    &feeds.nodes,
+                    |n, c| into[n][here[c]],
                     poly_overhead,
                     self.options.solve_chunk,
                     |k_range, pot_chunk| -> Result<(), Refused> {

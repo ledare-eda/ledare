@@ -4698,12 +4698,15 @@ sparse `(region_idx, share)` rows (`node_shares`) and transposed
 non-finite, and computing per-component region share sums with
 `signoff_numpy::sum_sparse` matching `signoff_numpy::sum` bit-for-bit across
 `BUFFER = 8192`, `n < 8`, `8..=128`, `> 128`, and NaN payload selection in
-`O(nnz * log(len))` time. `Solved` deduplicates columns by sparse bit keys
-(omitting only `+0.0`, keeping `-0.0` distinct), preserves `size == 0`
+`O(nnz * log(len))` time. `Solved` deduplicates columns by 64-bit fingerprints
+plus exact bitwise comparison against the caller's original columns (omitting
+only `+0.0`, keeping `-0.0` distinct, and retaining only column indices so no
+`rows × columns` key or RHS copies are allocated), preserves `size == 0`
 all-grounded metadata before short-circuiting workspace allocation, validates
 all kept RHS columns in logical order before solving any chunk (so an earlier
 chunk's solution overflow cannot mask a later column's non-finite RHS), and
-solves chunks of width `B = (SOLVE_BUDGET_BYTES / per_col).clamp(1, kept)` via
+fills and solves chunks of width
+`B = (SOLVE_BUDGET_BYTES / per_col).clamp(1, kept)` via
 `sparse::Factored::solve_columns_with` with `SOLVE_BUDGET_BYTES = 64 MiB` and
 `per_col` accounting for the chunk RHS, faer's solve workspace
 (`2 * size.next_multiple_of(64) * 8`), and the single reused per-column DC

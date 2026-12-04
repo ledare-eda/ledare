@@ -29,7 +29,9 @@
 //! their exits, a piece solved, what is kept of its rows, their units, its
 //! wires and its conductances.
 
+use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
+use std::hash::{Hash, Hasher};
 
 use electromigration_report_rust_proto::ledare::{LayerCurrent, NetCurrent, WireCurrent};
 use geometry::Rect;
@@ -1503,8 +1505,10 @@ fn measure_net(
                         } else {
                             0
                         };
-                        solved.solve_chunks_with_overhead(
+                        solved.solve_chunks_columns(
                             &dedup,
+                            &feeds.nodes,
+                            |n, c| into[n][dc_here[c]],
                             dc_overhead,
                             options.solve_chunk,
                             |k_range, pot_chunk| -> Result<(), Refused> {
@@ -1558,23 +1562,26 @@ fn measure_net(
                 }
                 if !active.is_empty() {
                     let regions_count = here.len();
-                    let dedup = solved.deduplicate_sparse(&feeds.nodes, regions_count, |c| {
-                        &feeds.region_shares[here[c]]
-                    });
+                    let col_entries = |c: usize| feeds.region_shares[here[c]].as_slice();
+                    let dedup = solved.deduplicate_sparse(&feeds.nodes, regions_count, col_entries);
                     let within: Vec<i64> = here.iter().map(|&k| regions[k]).collect();
                     let n_sec = network.sections.len();
                     let n_cut = network.cuts.len();
                     let total_rows = n_sec + n_cut;
                     if total_rows == 0 {
-                        solved.solve_chunks(&dedup, options.solve_chunk, |_, _| {
-                            Ok::<(), Refused>(())
-                        })?;
+                        solved.solve_chunks_sparse(
+                            &dedup,
+                            &feeds.nodes,
+                            col_entries,
+                            options.solve_chunk,
+                            |_, _| Ok::<(), Refused>(()),
+                        )?;
                         let _ = figures_over(&[], &active, &within, ats)?;
                         for period in &active {
                             worst.by.extend((0..FIGURES).map(|f| by(period.i, f)));
                         }
                     } else {
-                        solved.validate_rhs(&dedup)?;
+                        solved.validate_rhs_sparse(&dedup, &feeds.nodes, col_entries)?;
                         let tile_height = response_tile_rows(
                             total_rows,
                             regions_count,
@@ -1603,8 +1610,10 @@ fn measure_net(
                             let r1 = (r0 + tile_height).min(total_rows);
                             let tile_rows = r1 - r0;
                             let tile_buf = &mut response[..tile_rows * regions_count];
-                            solved.solve_chunks(
+                            solved.solve_chunks_sparse(
                                 &dedup,
+                                &feeds.nodes,
+                                col_entries,
                                 options.solve_chunk,
                                 |k_range, pot_chunk| -> Result<(), Refused> {
                                     for (local, k) in k_range.enumerate() {
@@ -2062,15 +2071,89 @@ pub struct Solved {
 #[cfg(test)]
 type Currents = (Vec<Vec<f64>>, Vec<Vec<f64>>, Vec<usize>, Vec<usize>);
 
-/// Deduplicated sparse right-hand sides for a piece's unknown nodes:
+/// Deduplicated right-hand side column classes for a piece's unknown nodes:
 /// `kept[k]` is the first logical column of equivalence class `k`,
 /// `inverse[c]` maps each original column `c` to its class `k`, and
 /// `cols_of_kept[k]` lists all original columns `c` in class `k`.
+///
+/// Retains only column indices (`O(columns)`)—no copied RHS keys, column
+/// vectors, or per-node mappings.
 pub struct Deduplicated {
     pub kept: Vec<usize>,
     pub inverse: Vec<usize>,
     pub cols_of_kept: Vec<Vec<usize>>,
-    sparse_cols: Vec<Vec<(usize, f64)>>,
+}
+
+/// Iterator over unknown `(row, feed_index)` pairs in canonical ascending
+/// `row` order, avoiding scratch allocations when `nodes` is already sorted
+/// and unique (the common `Feeds` path).
+enum NodeRowIter<'a> {
+    Fast {
+        nodes: std::iter::Enumerate<std::slice::Iter<'a, i64>>,
+        unknown: &'a [bool],
+        index: &'a [i64],
+    },
+    Scratch(std::slice::Iter<'a, (usize, usize)>),
+}
+
+impl Iterator for NodeRowIter<'_> {
+    type Item = (usize, usize);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Fast {
+                nodes,
+                unknown,
+                index,
+            } => {
+                for (n, &node) in nodes.by_ref() {
+                    let node = node as usize;
+                    if unknown[node] {
+                        return Some((index[node] as usize, n));
+                    }
+                }
+                None
+            }
+            Self::Scratch(iter) => iter.next().copied(),
+        }
+    }
+}
+
+/// Iterator over a sparse column's canonical non-`+0.0` `(row, val)` pairs in
+/// ascending `row` order, avoiding scratch allocations on the common sorted
+/// path.
+enum SparseColIter<'a> {
+    Fast {
+        entries: std::slice::Iter<'a, (usize, f64)>,
+        nodes: &'a [i64],
+        unknown: &'a [bool],
+        index: &'a [i64],
+    },
+    Scratch(std::slice::Iter<'a, (usize, f64)>),
+}
+
+impl Iterator for SparseColIter<'_> {
+    type Item = (usize, f64);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Fast {
+                entries,
+                nodes,
+                unknown,
+                index,
+            } => {
+                for &(n, v) in entries.by_ref() {
+                    let node = nodes[n] as usize;
+                    if unknown[node] && v.to_bits() != 0 {
+                        return Some((index[node] as usize, v));
+                    }
+                }
+                None
+            }
+            Self::Scratch(iter) => iter.next().copied(),
+        }
+    }
 }
 
 /// Computes the column chunk width `B` covering the RHS slice, faer's solve
@@ -2181,53 +2264,119 @@ impl Solved {
         self.factored.as_ref().map_or(0, Factored::n)
     }
 
+    fn canonical_node_rows<'a>(
+        &'a self,
+        nodes: &'a [i64],
+        scratch: &'a mut Vec<(usize, usize)>,
+    ) -> NodeRowIter<'a> {
+        let mut prev_row: Option<usize> = None;
+        let mut needs_sort = false;
+        for &node in nodes {
+            let node = node as usize;
+            if !self.unknown[node] {
+                continue;
+            }
+            let row = self.index[node] as usize;
+            if let Some(prev) = prev_row
+                && row <= prev
+            {
+                needs_sort = true;
+                break;
+            }
+            prev_row = Some(row);
+        }
+        if !needs_sort {
+            return NodeRowIter::Fast {
+                nodes: nodes.iter().enumerate(),
+                unknown: &self.unknown,
+                index: &self.index,
+            };
+        }
+        scratch.clear();
+        for (n, &node) in nodes.iter().enumerate() {
+            let node = node as usize;
+            if self.unknown[node] {
+                scratch.push((self.index[node] as usize, n));
+            }
+        }
+        scratch.sort_by_key(|&(row, _)| row);
+        // Keep the last feed index for any duplicate unknown row.
+        let mut write = 0usize;
+        for read in 0..scratch.len() {
+            let (row, n) = scratch[read];
+            if write > 0 && scratch[write - 1].0 == row {
+                scratch[write - 1].1 = n;
+            } else {
+                scratch[write] = (row, n);
+                write += 1;
+            }
+        }
+        scratch.truncate(write);
+        NodeRowIter::Scratch(scratch.iter())
+    }
+
     /// Deduplicates `columns` right-hand sides sampled via `value_at(n, c)` for
     /// feed nodes `nodes`, omitting only `+0.0` (`to_bits() == 0`) so `-0.0`
     /// and distinct `NaN` payloads remain distinct. Preserves `size == 0`
-    /// metadata (`kept = [0]`, `inverse = [0; columns]` when `columns > 0`).
+    /// metadata (`kept = [0]`, `inverse = [0; columns]` when `columns > 0`)
+    /// using 64-bit fingerprints and exact bitwise comparison against original
+    /// columns so no column copies are retained.
     pub fn deduplicate_columns(
         &self,
         nodes: &[i64],
         columns: usize,
         value_at: impl Fn(usize, usize) -> f64,
     ) -> Deduplicated {
-        let mut held: Vec<(usize, usize)> = (0..nodes.len())
-            .filter_map(|n| {
-                let node = nodes[n] as usize;
-                self.unknown[node].then_some((self.index[node] as usize, n))
-            })
-            .collect();
-        held.sort_by_key(|&(row, _)| row);
-        let mut unique_held: Vec<(usize, usize)> = Vec::with_capacity(held.len());
-        for (row, n) in held {
-            match unique_held.last_mut() {
-                Some((last_row, last_n)) if *last_row == row => *last_n = n,
-                _ => unique_held.push((row, n)),
+        let mut scratch: Vec<(usize, usize)> = Vec::new();
+        // Materialize `scratch` once if `nodes` needs sorting/deduplication;
+        // otherwise iterate `nodes` directly with zero extra allocation.
+        let sorted_scratch = matches!(
+            self.canonical_node_rows(nodes, &mut scratch),
+            NodeRowIter::Scratch(_)
+        );
+        let row_iter = || {
+            if sorted_scratch {
+                NodeRowIter::Scratch(scratch.iter())
+            } else {
+                NodeRowIter::Fast {
+                    nodes: nodes.iter().enumerate(),
+                    unknown: &self.unknown,
+                    index: &self.index,
+                }
             }
-        }
-        let mut first: HashMap<Vec<(usize, u64)>, usize> = HashMap::new();
+        };
+        let mut by_hash: HashMap<u64, Vec<usize>> = HashMap::new();
         let mut kept = Vec::new();
         let mut inverse = Vec::with_capacity(columns);
         let mut cols_of_kept: Vec<Vec<usize>> = Vec::new();
-        let mut sparse_cols: Vec<Vec<(usize, f64)>> = Vec::new();
         for c in 0..columns {
-            let mut key: Vec<(usize, u64)> = Vec::new();
-            let mut col: Vec<(usize, f64)> = Vec::new();
-            for &(row, n) in &unique_held {
-                let v = value_at(n, c);
-                let bits = v.to_bits();
+            let mut hasher = DefaultHasher::new();
+            let mut nnz = 0usize;
+            for (row, n) in row_iter() {
+                let bits = value_at(n, c).to_bits();
                 if bits != 0 {
-                    key.push((row, bits));
-                    col.push((row, v));
+                    row.hash(&mut hasher);
+                    bits.hash(&mut hasher);
+                    nnz += 1;
                 }
             }
-            let at = *first.entry(key).or_insert_with(|| {
-                let idx = kept.len();
-                kept.push(c);
-                cols_of_kept.push(Vec::new());
-                sparse_cols.push(col);
-                idx
+            nnz.hash(&mut hasher);
+            let fp = hasher.finish();
+            let bucket = by_hash.entry(fp).or_default();
+            let found = bucket.iter().copied().find(|&k| {
+                let rep = kept[k];
+                row_iter().all(|(_, n)| value_at(n, c).to_bits() == value_at(n, rep).to_bits())
             });
+            let at = match found {
+                Some(k) => k,
+                None => {
+                    let idx = kept.len();
+                    kept.push(c);
+                    cols_of_kept.push(Vec::new());
+                    bucket.push(idx);
+                    idx
+                }
+            };
             cols_of_kept[at].push(c);
             inverse.push(at);
         }
@@ -2235,64 +2384,111 @@ impl Solved {
             kept,
             inverse,
             cols_of_kept,
-            sparse_cols,
         }
+    }
+
+    fn canonical_sparse_iter<'a>(
+        &'a self,
+        nodes: &'a [i64],
+        entries: &'a [(usize, f64)],
+        scratch: &'a mut Vec<(usize, f64)>,
+    ) -> SparseColIter<'a> {
+        let mut prev_row: Option<usize> = None;
+        let mut needs_sort = false;
+        for &(n, _) in entries {
+            let node = nodes[n] as usize;
+            if !self.unknown[node] {
+                continue;
+            }
+            let row = self.index[node] as usize;
+            if let Some(prev) = prev_row
+                && row <= prev
+            {
+                needs_sort = true;
+                break;
+            }
+            prev_row = Some(row);
+        }
+        if !needs_sort {
+            return SparseColIter::Fast {
+                entries: entries.iter(),
+                nodes,
+                unknown: &self.unknown,
+                index: &self.index,
+            };
+        }
+        scratch.clear();
+        for &(n, v) in entries {
+            let node = nodes[n] as usize;
+            if self.unknown[node] {
+                scratch.push((self.index[node] as usize, v));
+            }
+        }
+        scratch.sort_by_key(|&(row, _)| row);
+        // Keep the last entry for any duplicate row (matching `deduplicate_columns`).
+        let mut write = 0usize;
+        for read in 0..scratch.len() {
+            let (row, v) = scratch[read];
+            if write > 0 && scratch[write - 1].0 == row {
+                scratch[write - 1].1 = v;
+            } else {
+                scratch[write] = (row, v);
+                write += 1;
+            }
+        }
+        scratch.truncate(write);
+        scratch.retain(|&(_, v)| v.to_bits() != 0);
+        SparseColIter::Scratch(scratch.iter())
     }
 
     /// Deduplicates `columns` sparse right-hand side columns given as
     /// `(node_idx, val)` slices (indexing into `nodes`), skipping only `+0.0`
-    /// (`to_bits() == 0`) and preserving `size == 0` metadata.
+    /// (`to_bits() == 0`) and preserving `size == 0` metadata without
+    /// retaining column copies.
     pub fn deduplicate_sparse<'a>(
         &self,
         nodes: &[i64],
         columns: usize,
-        mut col_entries: impl FnMut(usize) -> &'a [(usize, f64)],
+        col_entries: impl Fn(usize) -> &'a [(usize, f64)],
     ) -> Deduplicated {
-        let mut first: HashMap<Vec<(usize, u64)>, usize> = HashMap::new();
+        let mut by_hash: HashMap<u64, Vec<usize>> = HashMap::new();
         let mut kept = Vec::new();
         let mut inverse = Vec::with_capacity(columns);
         let mut cols_of_kept: Vec<Vec<usize>> = Vec::new();
-        let mut sparse_cols: Vec<Vec<(usize, f64)>> = Vec::new();
+        let mut scratch_c: Vec<(usize, f64)> = Vec::new();
+        let mut scratch_rep: Vec<(usize, f64)> = Vec::new();
         for c in 0..columns {
-            let entries = col_entries(c);
-            let mut col: Vec<(usize, f64)> = Vec::new();
-            let mut prev_row: Option<usize> = None;
-            let mut needs_sort = false;
-            for &(n, v) in entries {
-                let node = nodes[n] as usize;
-                if !self.unknown[node] {
-                    continue;
-                }
-                let row = self.index[node] as usize;
-                if let Some(prev) = prev_row
-                    && row <= prev
-                {
-                    needs_sort = true;
-                }
-                prev_row = Some(row);
-                col.push((row, v));
+            let entries_c = col_entries(c);
+            let mut hasher = DefaultHasher::new();
+            let mut nnz = 0usize;
+            for (row, val) in self.canonical_sparse_iter(nodes, entries_c, &mut scratch_c) {
+                row.hash(&mut hasher);
+                val.to_bits().hash(&mut hasher);
+                nnz += 1;
             }
-            if needs_sort {
-                col.sort_by_key(|&(row, _)| row);
-                // Keep the last entry for any duplicate row (matching `deduplicate_columns`).
-                let mut deduped: Vec<(usize, f64)> = Vec::with_capacity(col.len());
-                for (row, v) in col {
-                    match deduped.last_mut() {
-                        Some((last_row, last_v)) if *last_row == row => *last_v = v,
-                        _ => deduped.push((row, v)),
-                    }
-                }
-                col = deduped;
-            }
-            col.retain(|&(_, v)| v.to_bits() != 0);
-            let key: Vec<(usize, u64)> = col.iter().map(|&(row, v)| (row, v.to_bits())).collect();
-            let at = *first.entry(key).or_insert_with(|| {
-                let idx = kept.len();
-                kept.push(c);
-                cols_of_kept.push(Vec::new());
-                sparse_cols.push(col);
-                idx
+            nnz.hash(&mut hasher);
+            let fp = hasher.finish();
+            let bucket = by_hash.entry(fp).or_default();
+            let found = bucket.iter().copied().find(|&k| {
+                let rep = kept[k];
+                let iter_c = self
+                    .canonical_sparse_iter(nodes, entries_c, &mut scratch_c)
+                    .map(|(row, v)| (row, v.to_bits()));
+                let iter_rep = self
+                    .canonical_sparse_iter(nodes, col_entries(rep), &mut scratch_rep)
+                    .map(|(row, v)| (row, v.to_bits()));
+                iter_c.eq(iter_rep)
             });
+            let at = match found {
+                Some(k) => k,
+                None => {
+                    let idx = kept.len();
+                    kept.push(c);
+                    cols_of_kept.push(Vec::new());
+                    bucket.push(idx);
+                    idx
+                }
+            };
             cols_of_kept[at].push(c);
             inverse.push(at);
         }
@@ -2300,17 +2496,36 @@ impl Solved {
             kept,
             inverse,
             cols_of_kept,
-            sparse_cols,
         }
     }
 
-    /// Pre-validates every kept right-hand side column in exact logical order
-    /// (`k = 0..kept.len()`, rows ascending within each column) before any
-    /// chunk is solved so an earlier column's solution overflow cannot mask a
-    /// later column's non-finite RHS.
-    pub fn validate_rhs(&self, dedup: &Deduplicated) -> Result<(), solve::Error> {
-        for (k, col) in dedup.sparse_cols.iter().enumerate() {
-            for &(row, val) in col {
+    /// Pre-validates every kept right-hand side column of a dense-in-caller
+    /// source in exact logical order (`k = 0..kept.len()`, rows ascending
+    /// within each column) before any chunk is solved so an earlier column's
+    /// solution overflow cannot mask a later column's non-finite RHS.
+    pub fn validate_rhs_columns(
+        &self,
+        dedup: &Deduplicated,
+        nodes: &[i64],
+        value_at: impl Fn(usize, usize) -> f64,
+    ) -> Result<(), solve::Error> {
+        let mut scratch: Vec<(usize, usize)> = Vec::new();
+        let sorted_scratch = matches!(
+            self.canonical_node_rows(nodes, &mut scratch),
+            NodeRowIter::Scratch(_)
+        );
+        for (k, &orig_col) in dedup.kept.iter().enumerate() {
+            let iter = if sorted_scratch {
+                NodeRowIter::Scratch(scratch.iter())
+            } else {
+                NodeRowIter::Fast {
+                    nodes: nodes.iter().enumerate(),
+                    unknown: &self.unknown,
+                    index: &self.index,
+                }
+            };
+            for (row, n) in iter {
+                let val = value_at(n, orig_col);
                 if !val.is_finite() {
                     return Err(solve::Error::NotFinite(format!(
                         "right-hand side {k}'s value {row} is {val}"
@@ -2321,38 +2536,111 @@ impl Solved {
         Ok(())
     }
 
-    /// Solves `dedup`'s kept right-hand side columns in bounded chunks via
-    /// `Factored::solve_columns_with`, streaming each solved potential chunk
-    /// `(k_start..k_end, pot_chunk)` to `on_chunk`.
-    pub fn solve_chunks<E>(
+    /// Pre-validates every kept right-hand side column of a sparse-in-caller
+    /// source in exact logical order (`k = 0..kept.len()`, rows ascending
+    /// within each column) before any chunk is solved.
+    pub fn validate_rhs_sparse<'a>(
         &self,
         dedup: &Deduplicated,
+        nodes: &[i64],
+        col_entries: impl Fn(usize) -> &'a [(usize, f64)],
+    ) -> Result<(), solve::Error> {
+        let mut scratch = Vec::new();
+        for (k, &orig_col) in dedup.kept.iter().enumerate() {
+            for (row, val) in self.canonical_sparse_iter(nodes, col_entries(orig_col), &mut scratch)
+            {
+                if !val.is_finite() {
+                    return Err(solve::Error::NotFinite(format!(
+                        "right-hand side {k}'s value {row} is {val}"
+                    )));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Solves `dedup`'s kept dense-in-caller right-hand side columns in bounded
+    /// chunks via `Factored::solve_columns_with`, streaming each solved
+    /// potential chunk `(k_start..k_end, pot_chunk)` to `on_chunk`.
+    pub fn solve_chunks_columns<E>(
+        &self,
+        dedup: &Deduplicated,
+        nodes: &[i64],
+        value_at: impl Fn(usize, usize) -> f64,
+        extra_per_col_bytes: usize,
         max_chunk: Option<usize>,
         on_chunk: impl FnMut(std::ops::Range<usize>, &[f64]) -> Result<(), E>,
     ) -> Result<(), E>
     where
         E: From<solve::Error>,
     {
-        self.solve_chunks_with_overhead(dedup, 0, max_chunk, on_chunk)
+        if dedup.kept.is_empty() {
+            return Ok(());
+        }
+        self.validate_rhs_columns(dedup, nodes, &value_at)?;
+        self.solve_chunks_filled(
+            dedup.kept.len(),
+            extra_per_col_bytes,
+            max_chunk,
+            |k, col_slice| {
+                let orig_col = dedup.kept[k];
+                for (n, &node) in nodes.iter().enumerate() {
+                    let node = node as usize;
+                    if self.unknown[node] {
+                        col_slice[self.index[node] as usize] = value_at(n, orig_col);
+                    }
+                }
+            },
+            on_chunk,
+        )
     }
 
-    /// As [`Solved::solve_chunks`], accounting for `extra_per_col_bytes` of
-    /// caller per-column readout/recorder buffers in chunk sizing.
-    pub fn solve_chunks_with_overhead<E>(
+    /// Solves `dedup`'s kept sparse-in-caller right-hand side columns in
+    /// bounded chunks via `Factored::solve_columns_with`, streaming each solved
+    /// potential chunk `(k_start..k_end, pot_chunk)` to `on_chunk`.
+    pub fn solve_chunks_sparse<'a, E>(
         &self,
         dedup: &Deduplicated,
+        nodes: &[i64],
+        col_entries: impl Fn(usize) -> &'a [(usize, f64)],
+        max_chunk: Option<usize>,
+        on_chunk: impl FnMut(std::ops::Range<usize>, &[f64]) -> Result<(), E>,
+    ) -> Result<(), E>
+    where
+        E: From<solve::Error>,
+    {
+        if dedup.kept.is_empty() {
+            return Ok(());
+        }
+        self.validate_rhs_sparse(dedup, nodes, &col_entries)?;
+        self.solve_chunks_filled(
+            dedup.kept.len(),
+            0,
+            max_chunk,
+            |k, col_slice| {
+                let orig_col = dedup.kept[k];
+                for &(n, val) in col_entries(orig_col) {
+                    let node = nodes[n] as usize;
+                    if self.unknown[node] {
+                        col_slice[self.index[node] as usize] = val;
+                    }
+                }
+            },
+            on_chunk,
+        )
+    }
+
+    fn solve_chunks_filled<E>(
+        &self,
+        kept_len: usize,
         extra_per_col_bytes: usize,
         max_chunk: Option<usize>,
+        mut fill_col: impl FnMut(usize, &mut [f64]),
         mut on_chunk: impl FnMut(std::ops::Range<usize>, &[f64]) -> Result<(), E>,
     ) -> Result<(), E>
     where
         E: From<solve::Error>,
     {
-        let kept_len = dedup.kept.len();
-        if kept_len == 0 {
-            return Ok(());
-        }
-        self.validate_rhs(dedup)?;
         let Some(factored) = &self.factored else {
             // `size == 0` (all-grounded component): deliver the deduplicated
             // zero-potential chunk without allocating a solve workspace.
@@ -2376,9 +2664,7 @@ impl Solved {
             slice.fill(0.0);
             for local in 0..count {
                 let base = local * size;
-                for &(row, val) in &dedup.sparse_cols[k_start + local] {
-                    slice[base + row] = val;
-                }
+                fill_col(k_start + local, &mut slice[base..base + size]);
             }
             factored.solve_columns_with(slice, count, k_start, &mut ws)?;
             on_chunk(k_start..k_end, slice)?;
@@ -2459,8 +2745,11 @@ impl Solved {
             .try_reserve_exact(total)
             .map_err(|_| solve::Error::OutOfMemory)?;
         right.resize(total, 0.0);
-        self.solve_chunks(
+        self.solve_chunks_columns(
             &dedup,
+            nodes,
+            |n, c| entering[n][c],
+            0,
             max_chunk,
             |k_range, pot_chunk| -> Result<(), solve::Error> {
                 let start = k_range.start * size;

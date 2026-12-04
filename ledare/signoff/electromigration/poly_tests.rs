@@ -1288,8 +1288,11 @@ fn drops_batch_matches_unchunked_on_nan_and_multi_chunk() {
         let mut got = mk_drops(groups.len());
         let mut batch = DropsBatch::new(inside.len());
         solved
-            .solve_chunks(
+            .solve_chunks_columns(
                 &dedup,
+                &feeds.nodes,
+                |n, c| entering[n][c],
+                0,
                 Some(chunk_w),
                 |k_range, pot_chunk| -> Result<(), Refused> {
                     let count = k_range.len();

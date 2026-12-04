@@ -4603,6 +4603,84 @@ fn chunked_solves_edge_cases_validation_and_bit_parity() {
     assert_eq!(sparse_neg_zero.kept, [0, 1]);
     assert_eq!(sparse_neg_zero.inverse, [0, 1, 0]);
 
+    // Distinct `NaN` payloads stay distinct while identical payloads deduplicate.
+    let nan_a = f64::from_bits(0x7ff8_0000_0000_0001);
+    let nan_b = f64::from_bits(0x7ff8_0000_0000_0002);
+    let nan_dedup = solved.deduplicate_columns(&[0], 3, |_, c| match c {
+        0 => nan_a,
+        1 => nan_b,
+        _ => nan_a,
+    });
+    assert_eq!(nan_dedup.kept, [0, 1]);
+    assert_eq!(nan_dedup.inverse, [0, 1, 0]);
+    let nan_cols = [[(0, nan_a)], [(0, nan_b)], [(0, nan_a)]];
+    let sparse_nan = solved.deduplicate_sparse(&[0], 3, |c| &nan_cols[c]);
+    assert_eq!(sparse_nan.kept, [0, 1]);
+    assert_eq!(sparse_nan.inverse, [0, 1, 0]);
+
+    // Unsorted / duplicate feed nodes and sparse entries keep the last write per
+    // unknown row (including overwriting with `+0.0` or overwriting a `NaN`) and
+    // solve identically without copying column vectors.
+    let net_3 = few(3, &[(0, 1), (1, 2)], 0);
+    let solved_3 =
+        Solved::of(&net_3, &[0, 1, 2], &[true, true, true], &[2], &[2.0, 2.0]).expect("2 unknowns");
+    let dup_nodes = [1i64, 0, 1];
+    let dup_entering = vec![
+        vec![f64::NAN, 9.0, 5.0],
+        vec![3.0, 3.0, 4.0],
+        vec![0.0, 0.0, 2.0],
+    ];
+    let dup_pot = solved_3
+        .potentials_with_chunk(&dup_nodes, &dup_entering, Some(1))
+        .expect("later overwrite clears earlier NaN");
+    assert_eq!(dup_pot.kept, [0, 2]);
+    assert_eq!(dup_pot.inverse, [0, 0, 1]);
+    let canon_pot = solved_3
+        .potentials_with_chunk(&[0, 1], &[vec![3.0, 4.0], vec![0.0, 2.0]], None)
+        .expect("canonical 2 unknowns");
+    assert_eq!(
+        dup_pot
+            .right
+            .iter()
+            .map(|v| v.to_bits())
+            .collect::<Vec<_>>(),
+        canon_pot
+            .right
+            .iter()
+            .map(|v| v.to_bits())
+            .collect::<Vec<_>>()
+    );
+    let sparse_cols_unsorted: Vec<Vec<(usize, f64)>> = vec![
+        vec![(0, f64::NAN), (1, 3.0), (0, 0.0)],
+        vec![(1, 3.0)],
+        vec![(0, 2.0), (1, 4.0)],
+    ];
+    let sparse_unsorted_dedup =
+        solved_3.deduplicate_sparse(&dup_nodes, 3, |c| sparse_cols_unsorted[c].as_slice());
+    assert_eq!(sparse_unsorted_dedup.kept, [0, 2]);
+    assert_eq!(sparse_unsorted_dedup.inverse, [0, 0, 1]);
+    let mut sparse_got = Vec::new();
+    solved_3
+        .solve_chunks_sparse(
+            &sparse_unsorted_dedup,
+            &dup_nodes,
+            |c| sparse_cols_unsorted[c].as_slice(),
+            Some(1),
+            |_, chunk| -> Result<(), solve::Error> {
+                sparse_got.extend_from_slice(chunk);
+                Ok(())
+            },
+        )
+        .expect("unsorted sparse solve");
+    assert_eq!(
+        sparse_got.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+        canon_pot
+            .right
+            .iter()
+            .map(|v| v.to_bits())
+            .collect::<Vec<_>>()
+    );
+
     // 5 distinct kept columns across B = 1 and B = 2 match unchunked bit-for-bit.
     let five = vec![vec![1.0, 2.0, 1.0, 3.0, 4.0, 5.0, 3.0]];
     let full = solved
