@@ -4814,14 +4814,14 @@ attribution remain unchanged:
   without charging discarded `M_fp` cells to `CellBudgets` or spending
   `DiagonalBudget`). While all geometric eligibility checks and dual-tree cut
   clustering produce identical results under 90° rotation and X/Y reflection
-  whenever their spatial-visit budgets complete (BVH split axes break equal-span
-  ties x-first, so visit counts near a tight budget can differ under 90°
-  rotation), terminal-partition verification matches the active Cartesian
-  mesher's exact `M_fp` and `M_raw` sub-cell lookup in each orientation, so
-  non-dyadic `f64` sub-cell rounding can accept a footprint in one orientation
-  and fall back in its reflection while preserving the raw terminal partition in
-  both. Piece-cut overlap collection runs one piece at a time against a cut
-  `RectBvh` with subtree stamp propagation
+  whenever their spatial-visit budgets complete (both `RectBvh` and `PointBvh`
+  alternate split axes by depth starting with X, so visit counts near a tight
+  budget can differ under 90° rotation), terminal-partition verification matches
+  the active Cartesian mesher's exact `M_fp` and `M_raw` sub-cell lookup in each
+  orientation, so non-dyadic `f64` sub-cell rounding can accept a footprint in
+  one orientation and fall back in its reflection while preserving the raw
+  terminal partition in both. Piece-cut overlap collection runs one piece at a
+  time against a cut `RectBvh` with subtree stamp propagation
   (`collect_overlapping_items_stamped_budgeted`), deduplicating stacked shapes
   within a piece, enforcing shared layer-wide `MOST_ENTRIES` visit and pair
   caps, and letting an earlier piece's `MOST_LINES` refusal fire ahead of later
@@ -4855,6 +4855,20 @@ Measured across all 59 `//blocks/...` layouts (236 reports) against
     `preamp_gf180mcuD` `vss` `m2` is bit-for-bit identical (`0.000495168 mA/µm`,
     ratio `0.000739056`) — well within the `<= 0.015` overall and `<= 2.7%`
     relative (`>= 0.1`) mesh-halving bounds.
+  - Electromigration mesh-halving (`size = 0.5` vs `size = 1.0` with compact
+    cut-array footprinting enabled, 59 reports, 2,066 net-layers, 1,913 limited,
+    475 at `>= 0.1` of limit, 0 structural diffs, 0 layer-over verdict diffs, 0
+    test verdict flips; 58/59 pass under the default
+    `MOST_DIAGONAL_STEPS = 1 << 26` cap while `buck_stage_sky130A` `vdd` `m1`'s
+    `2,642 × 210` grid with 3,165 individual contacts exceeds the per-net
+    diagonal step limit at `size = 0.5` and passes with 0 verdict flips when
+    raising the cap to `1 << 29`): max `|Δratio|` overall = `0.0125200`
+    (`resistor_preamp_sky130A` `vss` `via1`: `0.619007 -> 0.631527`, `+2.0226%`
+    relative), max relative delta at `>= 0.1` of limit = `2.3453%`
+    (`folded_cascode_gf180mcuD` `vss` `m1`: `0.375750 -> 0.384562`,
+    `+0.0088124`), and max `|Δratio|` below `0.1` = `0.00237322`
+    (`mirror_bank_gf180mcuD` `vss` `via2`: `0.0261410 -> 0.0285142`) — well
+    within the `<= 0.015` overall and `<= 2.7%` relative (`>= 0.1`) bounds.
   - `poly_currents` and `narrow_poly` (59 reports each, 63 poly-carrying nets, 0
     verdict flips, 0 critical-count diffs, 0 structural diffs): `poly_currents`
     max `|Δratio|` = `2.29539e-13` (`resistor_preamp_sky130A` `outp`, `0.0000%`

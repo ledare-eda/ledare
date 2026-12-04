@@ -891,6 +891,15 @@ pub(crate) fn cluster_rects_within_gap(
     gap: i64,
     visit_budget: &mut usize,
 ) -> Result<Option<Sets>, Raised> {
+    cluster_rects_within_gap_with_builder(rects, gap, visit_budget, RectBvh::build)
+}
+
+fn cluster_rects_within_gap_with_builder(
+    rects: &[Rect],
+    gap: i64,
+    visit_budget: &mut usize,
+    build_bvh: impl FnOnce(Vec<(Rect, usize)>) -> RectBvh,
+) -> Result<Option<Sets>, Raised> {
     let mut arrays = Sets::default();
     for _ in rects {
         arrays.add();
@@ -912,7 +921,7 @@ pub(crate) fn cluster_rects_within_gap(
         *visit_budget = 0;
         return Ok(None);
     }
-    let bvh = RectBvh::build(
+    let bvh = build_bvh(
         rects
             .iter()
             .copied()

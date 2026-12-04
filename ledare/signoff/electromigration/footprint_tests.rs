@@ -2364,31 +2364,55 @@ fn collect_piece_pins_budgeted_zero_budget_short_circuits() {
 }
 
 /// Clustering `n` cuts requires at least `n - 1` sibling joins, so budgets
-/// below `n - 1` return `Ok(None)` immediately after `checked_grown`
-/// validation (preserving overflow errors ahead of the budget check).
+/// below `n - 1` return `Ok(None)` without building the BVH after
+/// `checked_grown` validation (preserving overflow errors ahead of the budget
+/// check).
 #[test]
 fn cluster_rects_within_gap_rejects_below_n_minus_one_after_validation() {
+    use std::cell::Cell as StdCell;
+
     let cuts: Vec<Rect> = (0..8i64)
         .map(|i| rect(i * 1_000, 0, i * 1_000 + 200, 200))
         .collect();
     for budget_start in [0usize, 1, 6] {
         let mut budget = budget_start;
-        let out = cluster_rects_within_gap(&cuts, 200, &mut budget).expect("valid rects");
+        let bvh_built = StdCell::new(false);
+        let out = cluster_rects_within_gap_with_builder(&cuts, 200, &mut budget, |items| {
+            bvh_built.set(true);
+            RectBvh::build(items)
+        })
+        .expect("valid rects");
         assert!(out.is_none(), "budget {budget_start} < 7 must refuse");
+        assert!(
+            !bvh_built.get(),
+            "budget {budget_start} < 7 must skip BVH construction"
+        );
         assert_eq!(budget, 0);
     }
 
-    // With sufficient visits (`>= 7`), the separated cuts complete cleanly.
+    // With sufficient visits (`>= 7`), the BVH builds and separated cuts
+    // complete cleanly.
     let mut exact_budget = 64usize;
-    let sets = cluster_rects_within_gap(&cuts, 200, &mut exact_budget)
-        .expect("valid rects")
-        .expect("sufficient budget");
+    let bvh_built = StdCell::new(false);
+    let sets = cluster_rects_within_gap_with_builder(&cuts, 200, &mut exact_budget, |items| {
+        bvh_built.set(true);
+        RectBvh::build(items)
+    })
+    .expect("valid rects")
+    .expect("sufficient budget");
+    assert!(bvh_built.get());
     assert!(64 - exact_budget >= cuts.len() - 1);
     let _ = sets;
 
-    // `checked_grown` overflow still takes precedence over a tiny visit budget.
+    // `checked_grown` overflow still takes precedence over a tiny visit budget
+    // without building a BVH.
     let overflow_cuts = [rect(i64::MAX - 10, 0, i64::MAX - 1, 10), rect(0, 0, 10, 10)];
     let mut tiny = 0usize;
-    let err = cluster_rects_within_gap(&overflow_cuts, 100, &mut tiny);
+    let bvh_built = StdCell::new(false);
+    let err = cluster_rects_within_gap_with_builder(&overflow_cuts, 100, &mut tiny, |items| {
+        bvh_built.set(true);
+        RectBvh::build(items)
+    });
     assert!(matches!(err, Err(Raised::Overflow(_))));
+    assert!(!bvh_built.get());
 }
