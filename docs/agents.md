@@ -27,6 +27,7 @@ guides that apply to your task:
 | Write or edit a procedural layout (`.stk.star`) | [procedural_layouts.md](procedural_layouts.md) |
 | Understand rows, pins, passives, layout checks, failures, and goldens | [layout.md](layout.md) |
 | Understand routing lowering semantics, statements, and limits | [lowering.md](lowering.md) |
+| Partition a large layout into subcells | [Subcells](layout.md#subcells), [Partitioning a large array](procedural_layouts.md#partitioning-a-large-array) |
 | Check which analog layout techniques Ledare supports and checks | [layout_coverage.md](layout_coverage.md) |
 | Declare a PDK package's sign-off check list, tool, and pool metadata | [pdks.md](pdks.md) |
 | Explore device sizes with a sweep | [sweeps.md](sweeps.md) |

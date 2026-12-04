@@ -82,6 +82,11 @@ Both PDKs have 5 bits. The units are 3 µm square on sky130A (20 fF, 640 fF in
 all) and 5 µm square on gf180mcuD (54.5 fF, the smallest the PDK allows; 1.74 pF
 in all); the parameter files say why.
 
+The example draws its 32 units in one lowering. Each added bit doubles the unit
+count. When sizing a substantially larger variant, plan separate lowerings for
+its tiles and measure both tile and parent cost. See
+[Partitioning a large array](../../docs/procedural_layouts.md#partitioning-a-large-array).
+
 The bench and spec are data, `cdac.bench` and `cdac.spec`
 ([bench_format.md](../../docs/bench_format.md)), ported from the Python's, whose
 checks they recorded the same, record by record, before layout and after it on

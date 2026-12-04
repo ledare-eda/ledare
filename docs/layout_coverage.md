@@ -243,6 +243,10 @@ Checks used below:
 
 ## MIM capacitors
 
+For a large unit array, see
+[Partitioning a large array](procedural_layouts.md#partitioning-a-large-array)
+for splitting the drawing into subcells and checking the assembled geometry.
+
 | Technique | For | Ledare today | Status | Checks and remaining gaps | Evidence |
 | -- | -- | -- | -- | -- | -- |
 | Unit capacitors in a common-centroid array | A capacitor array of identical units, each value's units placed about the array's centre, so that a linear gradient changes every value in proportion to it, and spread from the centre to the edges as the array's units are (dispersion) | Rows of capacitor units (`capacitor_units`, a script's word) draw units on separate bottom plates, as `capacitor_unit` does; the CDAC’s script deals them in its common-centroid pattern. A unit row also accepts `\|` for mirror symmetry about a vertical axis (e.g. `"C1 C2 \| C1 C2"` over `"C2 C1 \| C2 C1"`), and pairs top to bottom with `images` on `frame` or `place_rows`. Native capacitor rows instead draw one named capacitor, its multipliers on one bottom plate. | yes | match (unit devices, interdigitation, common centroid, dispersion, compactness) on the plates; `cdac_grid_test` checks the CDAC's grid of names as its rows declare it; LVS and post check units and DNL/gain. No spatial-gradient model of capacitors. | [CDAC script][cdac-script]; [CDAC grid test][cdac-geom]; [passives] |
