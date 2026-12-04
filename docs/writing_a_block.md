@@ -1311,9 +1311,9 @@ bazel build --output_groups=fragment //blocks/miller_ota:miller_ota_sky130A_info
 `<pdk>` in order — **Schematic** (first and active by default for drawn `.schi`
 blocks and their variants; omitted cleanly for `.schi.star` scripts),
 **Parameters & Requirements**, **Layout** (when the block has a layout),
-**Spec** (when the block has a spec), and **Signoff** — under one top-level tab
-bar (`@ledare//ledare/view/tabs:tab_view`), with Alpine supplied once and
-matching `data-probe-group` across every tab (including Parameters &
+**Verification** (when the block has a spec), and **Signoff** — under one
+top-level tab bar (`@ledare//ledare/view/tabs:tab_view`), with Alpine supplied
+once and matching `data-probe-group` across every tab (including Parameters &
 Requirements' device chips and Signoff's embedded Mask layout). To compose a
 custom subset of fragments manually, invoke `@ledare//ledare/view/tabs:tab_view`
 directly:
@@ -1329,7 +1329,7 @@ bazel run @ledare//ledare/view/tabs:tab_view -- \
   --tab=Schematic=bazel-bin/blocks/miller_ota/miller_ota_sky130A_schematic_view_fragment.html \
   --tab="Parameters & Requirements=bazel-bin/blocks/miller_ota/miller_ota_sky130A_parameters_view_fragment.html" \
   --tab=Layout=bazel-bin/blocks/miller_ota/miller_ota_sky130A_view_fragment.html \
-  --tab=Spec=bazel-bin/blocks/miller_ota/miller_ota_sky130A_verification_view_fragment.html \
+  --tab=Verification=bazel-bin/blocks/miller_ota/miller_ota_sky130A_verification_view_fragment.html \
   --tab=Signoff=bazel-bin/blocks/miller_ota/miller_ota_sky130A_signoff_view_fragment.html \
   --title="Miller OTA (sky130A)" \
   --output=scratch/miller_ota_views.html

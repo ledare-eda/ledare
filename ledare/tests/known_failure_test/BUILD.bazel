@@ -3568,7 +3568,7 @@ layout_action_test(
         "--tab=Layout": "ledare/tests/known_failure_test/unfinished_sky130A_view_fragment.html",
         "--tab=Parameters & Requirements": "ledare/tests/known_failure_test/unfinished_sky130A_parameters_view_fragment.html",
         "--tab=Signoff": "ledare/tests/known_failure_test/unfinished_sky130A_signoff_view_fragment.html",
-        "--tab=Spec": "ledare/tests/known_failure_test/unfinished_sky130A_verification_view_fragment.html",
+        "--tab=Verification": "ledare/tests/known_failure_test/unfinished_sky130A_verification_view_fragment.html",
     },
     mnemonic = "LedareInfoView",
     outputs = {
@@ -3590,7 +3590,7 @@ layout_action_test(
         "--tab=Layout": "ledare/tests/known_failure_test/unfinished_sky130A_view_fragment.html",
         "--tab=Parameters & Requirements": "ledare/tests/known_failure_test/unfinished_sky130A_parameters_view_fragment.html",
         "--tab=Signoff": "ledare/tests/known_failure_test/unfinished_sky130A_signoff_view_fragment.html",
-        "--tab=Spec": "ledare/tests/known_failure_test/unfinished_sky130A_verification_view_fragment.html",
+        "--tab=Verification": "ledare/tests/known_failure_test/unfinished_sky130A_verification_view_fragment.html",
     },
     mnemonic = "LedareInfoViewFragment",
     outputs = {
@@ -3604,7 +3604,7 @@ layout_action_test(
     absent = [
         "--tab=Schematic",
         "--tab=Layout",
-        "--tab=Spec",
+        "--tab=Verification",
     ],
     arguments = ["--title=unjudged (gf180mcuD)"],
     environment = SINGLE_CPU_ENV,

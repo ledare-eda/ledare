@@ -5086,7 +5086,7 @@ Creates:
   composable fragment in its `fragment` output group), composing the
   block's available views for that PDK — Schematic (first and active by
   default for drawn `.schi` blocks), Parameters & Requirements, Layout,
-  Spec, and Signoff — under one top-level tab bar
+  Verification, and Signoff — under one top-level tab bar
   (`//ledare/view/tabs:tab_view`).
 * `name_qualification_table`: unless the block has no spec, a binary
   that renders its qualification table, the datasheet of the spec
@@ -10348,7 +10348,7 @@ def _block_checks(
 
     # The combined tabbed info view per PDK (`name_<pdk>_info_view`, manual),
     # composing the block's or variant's available views in order: Schematic
-    # (first and default when drawn), Parameters & Requirements, Layout, Spec,
+    # (first and default when drawn), Parameters & Requirements, Layout, Verification,
     # and Signoff.
     _info_view_targets(
         name = name,
@@ -11071,7 +11071,7 @@ def _info_view_impl(ctx):
         tabs.append(("Layout", ctx.attr.layout_view[OutputGroupInfo].fragment.to_list()[0]))
 
     if ctx.attr.verification_view != None:
-        tabs.append(("Spec", ctx.attr.verification_view[OutputGroupInfo].fragment.to_list()[0]))
+        tabs.append(("Verification", ctx.attr.verification_view[OutputGroupInfo].fragment.to_list()[0]))
 
     tabs.append(("Signoff", ctx.attr.signoff_view[OutputGroupInfo].fragment.to_list()[0]))
 
@@ -11111,7 +11111,7 @@ def _info_view_impl(ctx):
 # composing all available views for one block or variant on one PDK under a
 # top-level tab bar (`//ledare/view/tabs:tab_view`): Schematic (first and
 # active by default for drawn `.schi` blocks and their variants), Parameters &
-# Requirements, Layout, Spec, and Signoff. Adds no dependencies to `_block`;
+# Requirements, Layout, Verification, and Signoff. Adds no dependencies to `_block`;
 # `testonly` as its upstream spec and sign-off views are.
 _info_view = rule(
     implementation = _info_view_impl,

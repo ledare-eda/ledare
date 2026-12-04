@@ -4,7 +4,7 @@
 """End-to-end composition of real block view fragments with `ledare/view/tabs`.
 
 Verifies manual CLI composition via `//ledare/view/tabs:tab_view` (including
-Schematic, Parameters & Requirements, Layout, Spec, and Signoff) as well as
+Schematic, Parameters & Requirements, Layout, Verification, and Signoff) as well as
 the built-in `<name>_<pdk>_info_view` target (both standalone page and
 composable `fragment` output group) on real blocks.
 """
@@ -39,7 +39,7 @@ class TabViewBlocksTest(unittest.TestCase):
                 "Schematic",
                 "Parameters &amp; Requirements",
                 "Layout",
-                "Spec",
+                "Verification",
                 "Signoff",
             ]
         ):
@@ -98,7 +98,7 @@ class TabViewBlocksTest(unittest.TestCase):
                     f"--tab=Schematic={schematic}",
                     f"--tab=Parameters & Requirements={parameters}",
                     f"--tab=Layout={layout}",
-                    f"--tab=Spec={spec}",
+                    f"--tab=Verification={spec}",
                     "--title=Miller OTA (sky130A)",
                     f"--output={output}",
                 ],
@@ -131,7 +131,7 @@ class TabViewBlocksTest(unittest.TestCase):
                     f"--tab=Schematic={_path(self._paths['inv_schematic'])}",
                     f"--tab=Parameters & Requirements={_path(self._paths['inv_parameters'])}",
                     f"--tab=Layout={_path(self._paths['inv_layout'])}",
-                    f"--tab=Spec={_path(self._paths['inv_spec'])}",
+                    f"--tab=Verification={_path(self._paths['inv_spec'])}",
                     f"--tab=Signoff={_path(self._paths['inv_signoff'])}",
                     "--title=Inverter (sky130A)",
                     f"--output={output}",
