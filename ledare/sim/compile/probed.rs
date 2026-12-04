@@ -2,12 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The walk that finds a probed net inside a circuit's instances or extracted
-//! SPICE text (`probed`; decisions/netlists_and_simulation.md).
+//! SPICE text (`probed`; decisions/netlists_and_simulation.md), and the nodes
+//! of an extracted module of its block's extraction (`extraction_nodes`).
 
 use std::collections::{HashMap, HashSet};
 
 use circuit_rust_proto::ledare::{Module, Package, module};
 use external_spice::Vocabulary;
+use extraction_rust_proto::ledare::Extraction;
+use extraction_rust_proto::ledare::extraction::card;
 use pdk_rust_proto::ledare::Pdk;
 
 /// The net that a probe's path names inside an instance of a testbench
@@ -39,6 +42,26 @@ pub fn spice_nodes(
         }
     }
     Ok(nodes)
+}
+
+/// The pins and every card's nodes of an extracted module, of its block's
+/// extraction (ledare/circuit/extraction.proto): its ports and the nets of
+/// each device and parasitic, the nodes that `spice_nodes` reads of the text
+/// that the card writer writes of it, as a device's nets are an X or a D
+/// card's words between its name and its cell or model.
+pub fn extraction_nodes(extraction: &Extraction) -> HashSet<String> {
+    let mut nodes: HashSet<String> = extraction.ports.iter().cloned().collect();
+    for found in &extraction.cards {
+        let nets = match &found.element {
+            Some(card::Element::Device(device)) => &device.nets,
+            Some(card::Element::Resistor(parasitic) | card::Element::Capacitor(parasitic)) => {
+                &parasitic.nets
+            }
+            Some(card::Element::Comment(_)) | None => continue,
+        };
+        nodes.extend(nets.iter().cloned());
+    }
+    nodes
 }
 
 /// Walks `package` to resolve `probe`, calling `nodes_of(module_name, spice)`

@@ -28,7 +28,7 @@ from blocks.miller_ota.miller_ota_pb2 import (
 )
 from ledare import block as block_lib
 from ledare import parameters
-from ledare.circuit import circuit_pb2, external_spice
+from ledare.circuit import circuit_pb2, external_spice, extraction_pb2
 from ledare.circuit.external_spice import Card, Spice
 from ledare.layout import extracted
 from ledare.pdk import estimate_part_pb2
@@ -170,7 +170,7 @@ def main(argv: Sequence[str]) -> int:
         "--parameters-file",
         "--requirements-file",
         "--requirements-type",
-        "--extracted",
+        "--extraction",
         "--lvs",
         "--out",
     ):
@@ -201,7 +201,10 @@ def main(argv: Sequence[str]) -> int:
     )
     schematic = miller_ota(params, pdk)
     lvs = lvs_report_pb2.LvsReport.FromString(Path(args.lvs).read_bytes())
-    original = extracted.block(schematic, Path(args.extracted).read_text(), lvs, pdk)
+    extraction = extraction_pb2.Extraction.FromString(
+        Path(args.extraction).read_bytes()
+    )
+    original = extracted.of_extraction(schematic, extraction, lvs, pdk)
     dut, _, _, _ = derived(original, pdk, params.cc_multiplier)
     found = under_test(params, requirements, schematic, dut, pdk, estimated)
     Path(args.out).write_bytes(found.SerializeToString(deterministic=True))

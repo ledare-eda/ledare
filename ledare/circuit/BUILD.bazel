@@ -12,6 +12,7 @@ load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
+load("//tools/pyo3:defs.bzl", "pyo3_module")
 load(":crates.bzl", "circuit_crates")
 
 package(
@@ -137,8 +138,9 @@ py_proto_library(
 # The card writer of the extraction's result (extraction_cards.rs): its
 # cards as the grammar parses a netlist, the SPICE text written of them,
 # and the message of a netlist that the extraction parsed and named, which
-# the extraction's program writes its text by and the deck compiler will
-# build its cards by.
+# the extraction's program writes its text by, the deck compiler and the
+# symmetry check build their cards by, and the block under test writes its
+# module's text by (`extraction_cards_extension`).
 rust_library(
     name = "extraction_cards_rust",
     srcs = [
@@ -165,6 +167,21 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":extraction_cards_rust",
     edition = RUST_EDITION,
+)
+
+# ledare.circuit._extraction_cards: the card writer's text of an extraction's
+# result, which the block under test writes its module's text by
+# (ledare/layout/extracted.py, `of_extraction`).
+pyo3_module(
+    name = "extraction_cards_extension",
+    srcs = ["extraction_cards_extension.rs"],
+    module = "_extraction_cards",
+    visibility = ["//ledare/layout:__pkg__"],
+    deps = [
+        ":extraction_cards_rust",
+        ":extraction_rust_proto",
+        "@crates//:buffa",
+    ],
 )
 
 # What the parity compares: texts and values, and what each language made

@@ -343,7 +343,7 @@ spec_runner_simulations_test(
     name = "required_high_spec_simulations_test",
     absent = [
         "--cells",
-        "--extracted",
+        "--extraction",
         "--lvs",
     ],
     arguments = [

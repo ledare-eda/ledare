@@ -130,6 +130,7 @@ rust_library(
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:external_spice_rust",
+        "//ledare/circuit:extraction_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/sim:raw_plot",
         "//ledare/sim/compile:compile_rust_proto",

@@ -4,7 +4,10 @@
 //! What a simulation's fixture and plan name of the vectors that ngspice saves
 //! for it (`Lookup`), and the walk that finds a probed net inside a circuit's
 //! instances or extracted SPICE text (`probed`, re-exported from
-//! ledare/sim/compile/probed.rs).
+//! ledare/sim/compile/probed.rs): of a module whose block carries its
+//! extraction, inside its nodes of the extraction's typed result
+//! (`Annotated.extraction`, `extraction_nodes`), which the deck compiler
+//! writes its cards of.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -12,7 +15,7 @@ use circuit_rust_proto::ledare::{Package, device, module, port};
 use external_spice::Vocabulary;
 use pdk_rust_proto::ledare::Pdk;
 pub use sim_compile_probed::{Probed, probed};
-use sim_compile_probed::{probed_with, spice_nodes};
+use sim_compile_probed::{extraction_nodes, probed_with, spice_nodes};
 
 use crate::compile;
 use crate::protocol::{self, response::Outcome};
@@ -46,6 +49,24 @@ struct BaseLookup {
     nets: Vec<String>,
     ground: String,
     sources: Vec<String>,
+}
+
+/// The nodes of `module`, an external SPICE module of `fixture`, whose text
+/// is `spice`: of its block's extraction, where the fixture carries it
+/// (`Annotated.extraction`), else its text's, parsed with `vocabulary`.
+fn module_nodes(
+    fixture: &compile::Fixture,
+    module: &str,
+    spice: &str,
+    vocabulary: &Vocabulary,
+) -> Result<HashSet<String>, String> {
+    let extraction = (fixture.annotated.iter())
+        .find(|found| found.module == module)
+        .and_then(|found| found.extraction.as_option());
+    match extraction {
+        Some(extraction) => Ok(extraction_nodes(extraction)),
+        None => spice_nodes(module, spice, vocabulary),
+    }
 }
 
 /// Extracts `package`'s top module's single GROUND port name and netlist body.
@@ -157,7 +178,7 @@ pub fn fixture_view(
             if let Some(cached) = nodes_cache.get(module) {
                 return Ok(cached.clone());
             }
-            let parsed = spice_nodes(module, spice, &vocabulary)?;
+            let parsed = module_nodes(fixture, module, spice, &vocabulary)?;
             nodes_cache.insert(module.to_string(), parsed.clone());
             Ok(parsed)
         })?;
@@ -240,7 +261,7 @@ impl Lookup {
                 if let Some(cached) = nodes_cache.get(module) {
                     return Ok(cached.clone());
                 }
-                let parsed = spice_nodes(module, spice, &vocabulary)?;
+                let parsed = module_nodes(fixture, module, spice, &vocabulary)?;
                 nodes_cache.insert(module.to_string(), parsed.clone());
                 Ok(parsed)
             })?;
@@ -317,7 +338,7 @@ impl LookupCache {
             if let Some(cached) = self.spice_nodes.get(&nodes_key) {
                 return Ok(cached.clone());
             }
-            let parsed = spice_nodes(module, spice, &vocabulary)?;
+            let parsed = module_nodes(fixture, module, spice, &vocabulary)?;
             self.spice_nodes.insert(nodes_key, parsed.clone());
             Ok(parsed)
         })?;

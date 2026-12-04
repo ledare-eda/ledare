@@ -1875,29 +1875,31 @@ Devices inside the block don't survive extraction by name.
 **Post-layout results need a layout that passes LVS.** The extracted netlist of
 a layout that doesn't match its schematic simulates without complaint, and is
 wrong: an n-well not connected to the supply made a StrongARM look 10 % faster
-than it was. So `extracted.block` takes the layout's LVS report along with its
-extracted netlist, and refuses one that doesn't pass, is of another cell, or is
-of another GDS: the report and the netlist each record the SHA-256 of the GDS
-they were made from (the netlist in a comment on its first line), which catches
-a stale passing report from before a layout change, when the cell name, made
-from the schematic, stays the same. `verified.extract_verified` runs LVS and
-then extraction, on one CPU, and makes the block, for scratch code. A
-post-layout `SpecReport` holds the LVS report, and datasheets mark one without a
-passing report **UNVERIFIED**. In Bazel, LVS is a build action,
-`name_<pdk>_lvs_report`, which writes its report whether or not the netlists
-match; the LVS test and the post-layout spec check read it, so LVS runs once and
-alongside extraction. The check's planning reads it too, as it builds the block
-from the extracted netlist (`extracted.block`), which needs a passing LVS report
-of the same GDS; when the layout doesn't pass, planning and the check's report
-actions fail without simulating, naming the LVS test (next entry). The cost is
-that simulation also waits for LVS, which is quick next to it. *Rejected:* LVS
-and extraction in one action, one after the other (slower builds for large
-circuits); planning that doesn't wait for LVS (it can't build the block without
-a verified extraction); an LVS report as an argument without the GDS hash
-(nothing ties it to the netlist); wrapping the extracted netlist in a proto with
-the hash (it would no longer be a SPICE file to read in `bazel-bin`); checking
-only in sweeps (Bazel's post-layout tests and scratch code would still skip
-LVS).
+than it was. So `extracted.of_extraction` takes the layout's LVS report along
+with the extraction's typed result, and `extracted.block` along with its text,
+and each refuses one that doesn't pass, is of another cell, or is of another
+GDS: the report and the extraction each record the SHA-256 of the GDS they were
+made from (the message in its `gds_sha256`, the text in a comment on its first
+line), which catches a stale passing report from before a layout change, when
+the cell name, made from the schematic, stays the same.
+`verified.extract_verified` runs LVS and then extraction, on one CPU, and makes
+the block, for scratch code. A post-layout `SpecReport` holds the LVS report,
+and datasheets mark one without a passing report **UNVERIFIED**. In Bazel, LVS
+is a build action, `name_<pdk>_lvs_report`, which writes its report whether or
+not the netlists match; the LVS test and the post-layout spec check read it, so
+LVS runs once and alongside extraction. The check's planning reads it too, as it
+builds the block from the extraction's typed result (`extracted.of_extraction`;
+netlists_and_simulation.md, "Code that reads an extracted netlist reads its
+typed result, ..."), which needs a passing LVS report of the same GDS; when the
+layout doesn't pass, planning and the check's report actions fail without
+simulating, naming the LVS test (next entry). The cost is that simulation also
+waits for LVS, which is quick next to it. *Rejected:* LVS and extraction in one
+action, one after the other (slower builds for large circuits); planning that
+doesn't wait for LVS (it can't build the block without a verified extraction);
+an LVS report as an argument without the GDS hash (nothing ties it to the
+netlist); wrapping the extracted netlist in a proto with the hash (it would no
+longer be a SPICE file to read in `bazel-bin`); checking only in sweeps (Bazel's
+post-layout tests and scratch code would still skip LVS).
 
 **A generated layout that fails LVS fails the build.** Ledare draws a block's
 layout from its schematic, so a layout that doesn't match it is an error of
@@ -2079,7 +2081,7 @@ Extraction is a build action, so its netlist is cached and can be looked at
 (`bazel-bin/.../name_<pdk>_extracted.spice`).
 
 **The extraction writes a typed result, `<name>_extraction.binpb`, and the SPICE
-text of it by the card writer that the deck compiler will build its cards by
+text of it by the card writer that the deck compiler builds its cards by
 (proposals/pdk_packages.md, step 3).** The result is a `ledare.Extraction`
 (ledare/circuit/extraction.proto), a format of the framework's, as the
 framework's code reads it: the block under test, the deck compiler and the
@@ -2101,16 +2103,19 @@ the message can't hold as it is, and writes the text from the message alone
 (`text`), so the two agree by construction; `layout_extraction` gives the
 message in the output group `extraction` and as
 `LedareExtractionInfo.extraction`, and keeps the text as the target's file, of
-the same bytes as before, so that none of its readers reruns until it reads the
-message. framework_tests/private's `extraction_message_test` holds every block's
-text to the text that the card writer writes of its message, byte for byte, and
-to the message's cards, lines and all, as the grammar parses them. The program's
-steps are the toolbox's (ledare/toolbox/extraction/extract.rs), of the crate
-ledare/layout/extraction's, whose own `extract_parasitics` stays unedited and
-unrun until the crate moves to the toolbox: the symmetry check's programs link
-the crate, and LLD keeps the exception tables of the functions that
-`--gc-sections` drops, so an edit of any function of the crate, one that they
-never call included, changes their bytes (editing extract.rs alone moved
+the same bytes as before, for the readers that read it still, scripts, tests and
+fixtures, until they read the message too. The block under test, the deck
+compiler, the runner's probe walk and the symmetry check read the message
+(netlists_and_simulation.md, "Code that reads an extracted netlist reads its
+typed result, ..."). framework_tests/private's `extraction_message_test` holds
+every block's text to the text that the card writer writes of its message, byte
+for byte, and to the message's cards, lines and all, as the grammar parses them.
+The program's steps are the toolbox's (ledare/toolbox/extraction/extract.rs), of
+the crate ledare/layout/extraction's, whose own `extract_parasitics` stays
+unedited and unrun until the crate moves to the toolbox: the symmetry check's
+programs link the crate, and LLD keeps the exception tables of the functions
+that `--gc-sections` drops, so an edit of any function of the crate, one that
+they never call included, changes their bytes (editing extract.rs alone moved
 `plan_rust`'s `.gcc_except_table` by 92 bytes), which reruns every block's
 symmetry planning and readings. *Rejected:* a message of the typed fields alone,
 the text's frame left to the text (the symmetry check's readings record the

@@ -39,6 +39,7 @@ use circuit_rust_proto::ledare::{Device, Mosfet, Package, device};
 use compile_rust_proto::ledare::sim as compile;
 use data_spec_rust_proto::ledare::spec::DataSpec;
 use estimate_part_rust_proto::ledare::EstimatePart;
+use extraction_rust_proto::ledare::Extraction;
 use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::WorkflowState;
 use quantity_rust_proto::ledare::Quantity;
@@ -266,17 +267,20 @@ pub(crate) fn estimate_error(error: estimates::Error) -> Fault {
 /// What a block's symmetry pool is of, as its planner and its readings'
 /// writer are given it: the block's target; the PDK's descriptor and the
 /// circuit that the layout action drew, each as read; the netlist
-/// extracted from the layout, its text; the spec of data's hooks, the
-/// block's parameters and its use's requirements, the first and last of a
-/// block with a spec; Ledare's estimates of a mismatch on the process, each
-/// the part that programs read, in order; the names of those that the block
-/// declines and its own figures' arguments, `<estimate>|<value>`.
+/// extracted from the layout, its text, and of a block, the extraction's
+/// typed result, which the text is the card writer's of; the spec of data's
+/// hooks, the block's parameters and its use's requirements, the first and
+/// last of a block with a spec; Ledare's estimates of a mismatch on the
+/// process, each the part that programs read, in order; the names of those
+/// that the block declines and its own figures' arguments,
+/// `<estimate>|<value>`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Given {
     pub block: String,
     pub pdk: Vec<u8>,
     pub circuit: Vec<u8>,
     pub extracted: String,
+    pub extraction: Option<Extraction>,
     pub spec: Option<Vec<u8>>,
     pub parameters: Vec<u8>,
     pub requirements: Option<Vec<u8>>,
@@ -300,6 +304,10 @@ pub struct Calibration {
     pub pdk: Pdk,
     pub package: Package,
     pub spice: String,
+    /// Of a block, the extraction's typed result, which `spice` is the card
+    /// writer's text of, whose cards the readings record; none of a
+    /// fixture's netlist, which is its text alone.
+    pub extraction: Option<Extraction>,
     /// The spec's hooks, of a block whose groups ask for the drops, which
     /// alone read its DC states (plan.py's `instance`): a spec of data's
     /// (`DataSpecHooks`), or a test's own.
@@ -439,6 +447,7 @@ impl Calibration {
             pdk,
             package,
             spice,
+            extraction: given.extraction.clone(),
             hooks,
             estimated,
             declined,
@@ -510,9 +519,18 @@ impl Calibration {
         Ok(found)
     }
 
-    /// The extracted netlist parsed with the PDK's vocabulary, as the
-    /// readings record it (`netlist_part` of `external_spice.parse`).
+    /// The extracted netlist as the readings record it (`netlist_part`): of
+    /// a block, the card writer's netlist of its extraction
+    /// (`extraction_cards::spice`), which the grammar parses of its text, as
+    /// the extraction parsed Magic's with the PDK's vocabulary; of a
+    /// fixture, its text parsed with the PDK's vocabulary
+    /// (`external_spice.parse`).
     pub fn netlist(&self) -> Result<Netlist, Fault> {
+        if let Some(extraction) = &self.extraction {
+            let spice =
+                extraction_cards::spice(extraction).map_err(|found| value_error(found.0))?;
+            return Ok(netlist_part(&spice));
+        }
         let vocabulary = external_spice::vocabulary(Some(&self.pdk)).map_err(value_error)?;
         let parsed = external_spice::parse(&self.package.top, &self.spice, &vocabulary, false)
             .map_err(|error| raised(Class::SpiceError, error.0))?;

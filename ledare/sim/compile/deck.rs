@@ -782,6 +782,7 @@ pub fn inner_nets(
     pdk: Option<&Pdk>,
     cache: &mut SpiceCache,
 ) -> Result<Vec<String>, String> {
+    cache.extracted(&fixture.extracted);
     let modules: HashMap<&str, &Module> = fixture
         .testbench
         .modules
@@ -1004,6 +1005,9 @@ pub fn emit_deck(
             quoted(&fixture.testbench.top),
         ));
     };
+    // Every reader below takes an extracted module's cards of its block's
+    // extraction.
+    cache.extracted(&fixture.extracted);
 
     let is_shared = shares(analyses);
     let reading = readback_for(pdk, read_back)?;

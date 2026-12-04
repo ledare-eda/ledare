@@ -468,7 +468,9 @@ root.
 The extraction writes its typed result, `<block>_<pdk>_extraction.binpb`, a
 `ledare.Extraction` (`@ledare//ledare/circuit:extraction.proto`), in the
 extraction target's `extraction` output group, and the SPICE text written of it,
-`<block>_<pdk>_extracted.spice`, as the target's file.
+`<block>_<pdk>_extracted.spice`, as the target's file. The spec check after
+layout and the symmetry check read the typed result; the text is for scripts and
+tests that read it.
 
 ### The LVS tool's configuration
 

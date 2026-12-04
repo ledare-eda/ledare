@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Tests of `lookup.rs` and `results.rs`: the probe walk (including dotted
-//! nets and multi-level extracted SPICE blocks), ground handling, missing
+//! nets and multi-level extracted SPICE blocks, of their text or of their
+//! blocks' extractions), ground handling, missing
 //! vector refusal, Noise spectra decoding, complex AC decoding,
 //! `StagePlans`, and `Results`' sessions' files, each plot written as the
 //! kernel writes it (ledare/sim/session_testing.rs).
@@ -14,6 +15,8 @@ use circuit_rust_proto::ledare::{
     Connection, CurrentSource, Device, ExternalSpice, IdealResistor, Instance, Module, Netlist,
     Package, Port, SourceValue, VoltageSource, device, module, port,
 };
+use extraction_rust_proto::ledare::Extraction;
+use extraction_rust_proto::ledare::extraction::{Card, Parasitic, card};
 use preparation_rust_proto::ledare::spec::PreparedSession;
 use session_testing::{plot, write_session};
 
@@ -495,6 +498,81 @@ fn probes_inside_extracted_block_at_multiple_levels() {
             (vec!["DUT", "X1"], "R1.b", &[0.2][..]),
         ]
     );
+}
+
+/// The extraction of `extracted_multilevel`'s block: its resistors, by the
+/// nets that its text names.
+fn multilevel_extraction() -> Extraction {
+    let resistor = |name: &str, a: &str, b: &str| Card {
+        name: name.to_string(),
+        element: Some(card::Element::Resistor(Box::new(Parasitic {
+            nets: vec![a.to_string(), b.to_string()],
+            value: "100".to_string(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    Extraction {
+        subcircuit: "top".to_string(),
+        ports: vec!["a".to_string(), "y".to_string()],
+        cards: vec![
+            resistor("R0", "a", "mid"),
+            resistor("R1", "mid", "XX1.mid"),
+            resistor("R2", "XX1.mid", "XX1.XX2.tail"),
+            resistor("R3", "XX1.XX2.tail", "XX1.R1.b"),
+            resistor("R4", "XX1.R1.b", "y"),
+        ],
+        ..Default::default()
+    }
+}
+
+/// A probe inside an extracted block whose fixture carries its extraction
+/// is found among the extraction's nodes, which the deck's cards are of,
+/// not by parsing the module's text, here none.
+#[test]
+fn probes_inside_an_extracted_block_of_its_extraction() {
+    let mut module = extracted_multilevel();
+    if let Some(module::Body::ExternalSpice(external)) = &mut module.body {
+        external.spice.clear();
+    }
+    let package = bench_with_dut("gnd", "top_extracted", vec![module]);
+    let fixture = compile::Fixture {
+        annotated: vec![compile::Annotated {
+            module: "top_extracted".to_string(),
+            extraction: MessageField::some(multilevel_extraction()),
+            ..Default::default()
+        }],
+        ..fixture_of(package.clone())
+    };
+    let probes = ["DUT.mid", "DUT.X1.mid", "DUT.X1.X2.tail", "DUT.X1.R1.b"].map(String::from);
+    let vectors = [
+        "v(xDUT.mid)",
+        "v(xDUT.XX1.mid)",
+        "v(xDUT.XX1.XX2.tail)",
+        "v(xDUT.XX1.R1.b)",
+    ];
+    let found = Lookup::for_fixture(&fixture, None, &probes).expect("lookup");
+    assert_eq!(
+        found
+            .probes
+            .iter()
+            .map(|p| p.vector.as_str())
+            .collect::<Vec<_>>(),
+        vectors
+    );
+    let cached = LookupCache::new()
+        .lookup("op", "bench", &fixture, None, &probes)
+        .expect("cached lookup");
+    assert_eq!(cached, found);
+    let view = fixture_view(&fixture, None, &probes).expect("view");
+    assert_eq!(view.probes.len(), 4);
+    assert!(
+        Lookup::for_fixture(&fixture, None, &["DUT.X1.nope".to_string()])
+            .expect_err("missing net refused")
+            .contains("has no net 'X1.nope'")
+    );
+    // Without the extraction, the module's text, here none, is parsed.
+    assert!(Lookup::for_fixture(&fixture_of(package), None, &probes).is_err());
 }
 
 #[test]

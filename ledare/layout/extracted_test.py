@@ -10,7 +10,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from ledare import units
-from ledare.circuit import circuit_pb2
+from ledare.circuit import _extraction_cards, circuit_pb2, extraction_pb2
 from ledare.layout import extracted, extracted_marks
 from ledare.layout.extracted import ExtractedError, UnverifiedError
 from ledare.pdk import pdk as pdk_lib
@@ -235,6 +235,88 @@ C0 y vss 1f
         spice = self.spice.split("\n", 1)[1]
         with self.assertRaisesRegex(UnverifiedError, "doesn't say which GDS"):
             extracted.block(self.schematic, spice, self.lvs, self.pdk)
+
+
+def _extraction(schematic: Block) -> extraction_pb2.Extraction:
+    """The typed result of an extraction of `schematic`'s layout, of
+    `ExtractedTest`'s netlist: its resistor and capacitor, Magic's comment
+    line and its `.subckt` card of two lines, in Magic's order."""
+    found = extraction_pb2.Extraction(
+        gds_sha256="5c1e",
+        subcircuit=schematic.name,
+        ports=["y", "a", "vdd", "vss"],
+        text=extraction_pb2.Extraction.Text(
+            head=["* extracted"],
+            pins=["a", "y", "vss", "vdd"],
+            widths=[2, 2],
+            ends=[".ends"],
+            tail=[""],
+        ),
+    )
+    found.own_fill.SetInParent()
+    found.cards.add(
+        name="R0",
+        resistor=extraction_pb2.Extraction.Parasitic(nets=["a", "y"], value="1000"),
+    )
+    found.cards.add(
+        name="C0",
+        capacitor=extraction_pb2.Extraction.Parasitic(nets=["y", "vss"], value="1f"),
+    )
+    return found
+
+
+class OfExtractionTest(unittest.TestCase):
+    """A block of an extraction's typed result (`extracted.of_extraction`)
+    is the block of the SPICE text that the extraction writes of it, and is
+    refused alike."""
+
+    def setUp(self) -> None:
+        self.pdk = pdk_testing.load("sky130A")
+        self.schematic = _schematic(self.pdk)
+        self.extraction = _extraction(self.schematic)
+        self.lvs = reports_pb2.LvsReport(
+            cell=self.schematic.name,
+            netlists_match=True,
+            properties_match=True,
+            result="Circuits match uniquely.",
+            gds_sha256="5c1e",
+        )
+
+    def test_its_block_is_its_texts(self) -> None:
+        text = _extraction_cards.text(self.extraction.SerializeToString())
+        self.assertTrue(text.startswith(extracted_marks.EXTRACTED_FROM + "5c1e\n"))
+        made = extracted.of_extraction(
+            self.schematic, self.extraction, self.lvs, self.pdk
+        )
+        self.assertEqual(
+            made.package,
+            extracted.block(self.schematic, text, self.lvs, self.pdk).package,
+        )
+        self.assertEqual(made.pins, ("y", "a", "vdd", "vss"))
+        self.assertIs(made.schematic, self.schematic)
+
+    def test_its_marks_are_its_fields(self) -> None:
+        self.lvs.gds_sha256 = "9a0b"
+        with self.assertRaisesRegex(UnverifiedError, "another GDS"):
+            extracted.of_extraction(self.schematic, self.extraction, self.lvs, self.pdk)
+        self.lvs.gds_sha256 = "5c1e"
+        self.extraction.naming_problem = "two nets are labelled y\nand more\n"
+        with self.assertRaisesRegex(
+            ExtractedError,
+            "doesn't name its nets .*: two nets are labelled y\nand more$",
+        ):
+            extracted.of_extraction(self.schematic, self.extraction, self.lvs, self.pdk)
+        self.extraction.gds_sha256 = ""
+        with self.assertRaisesRegex(UnverifiedError, "doesn't say which GDS"):
+            extracted.of_extraction(self.schematic, self.extraction, self.lvs, self.pdk)
+
+    def test_cards_outside_the_grammar_are_refused(self) -> None:
+        self.extraction.cards[1].capacitor.value = "1n"
+        with self.assertRaisesRegex(ExtractedError, "line 7 has a value"):
+            extracted.of_extraction(self.schematic, self.extraction, self.lvs, self.pdk)
+        self.extraction.ClearField("text")
+        with self.assertRaisesRegex(ExtractedError, "no text's frame"):
+            extracted.of_extraction(self.schematic, self.extraction, self.lvs, self.pdk)
 
 
 if __name__ == "__main__":

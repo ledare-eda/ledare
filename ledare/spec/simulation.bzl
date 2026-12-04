@@ -23,7 +23,7 @@ request, ...").
 load("//ledare:block_info.bzl", "LedareBlockInfo", "check_process")
 load("//ledare:internal.bzl", "INTERNAL")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
-load("//ledare/layout:layout.bzl", "LedareCircuitInfo", "LedareExtractionInfo", "LedareLayoutInfo", "extracted_netlist", "layout_process")
+load("//ledare/layout:layout.bzl", "LedareCircuitInfo", "LedareExtractionInfo", "LedareLayoutInfo", "extraction_result", "layout_process")
 load("//ledare/sim/sessions:sessions.bzl", "sessions_reset", "to_round")
 load("//ledare/spec/stale_results:stale_results.bzl", "STALE_RESULTS_ATTR", "STALE_RESULTS_EXEC_GROUPS", "stale_results_removed")
 
@@ -1142,9 +1142,16 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
     """
     data = of_data.data
     runner = ctx.attr._runner[DefaultInfo].files_to_run
+
+    # After layout, the extraction's typed result, of the layout whose cells
+    # the planner reads, which the block under test is made of.
+    extraction = None
+    if ctx.attr.extraction:
+        found = ctx.attr.extraction[LedareExtractionInfo]
+        extraction = extraction_result(ctx.label, ctx.attr.layout[LedareLayoutInfo], found) if ctx.attr.layout else found.extraction
     files = [
         (flag, file)
-        for flag, file in (("--cells", cells), ("--extracted", ctx.file.extracted), ("--lvs", ctx.file.lvs))
+        for flag, file in (("--cells", cells), ("--extraction", extraction), ("--lvs", ctx.file.lvs))
         if file
     ]
     parameters_file = info.parameters_files[pdk]
@@ -1497,9 +1504,10 @@ _SPEC_POOL_ATTRS = dict(POOL_ATTRS, **{
     # provider's: with it, every such program would enter the closure
     # of everything that depends on a block.
     "dut": attr.label(executable = True, cfg = "exec", mandatory = True),
-    # The extracted netlist and the LVS report of its layout, for a
-    # check after layout.
-    "extracted": attr.label(allow_single_file = True),
+    # The layout's `name_<pdk>_extraction`, whose LedareExtractionInfo
+    # gives the extraction's typed result, and the LVS report of its
+    # layout, for a check after layout.
+    "extraction": attr.label(providers = [LedareExtractionInfo]),
     # The block's `name_<pdk>_layout`, for a block with a layout, whose
     # cells the planner reads for the layout's area and its fingers'
     # places.
@@ -1544,7 +1552,7 @@ _spec_round = rule(
 )
 
 # The simulations of a spec check of `block` on `pdk`, before layout or,
-# with `extracted` and `lvs`, after it, from the block's parameters and
+# with `extraction` and `lvs`, after it, from the block's parameters and
 # requirements on the process, with the block's schedule, all of which it
 # reads from the block's LedareBlockInfo, and for a block with a layout,
 # from the cells that its layout action drew, which it reads from the
@@ -1575,7 +1583,8 @@ def spec_pool(name, stages, testonly = True, tags = [], visibility = None, **kwa
 # block's, or a test's fixture's (`_PLANNED_ATTRS`).
 SYMMETRY_ATTRS = dict(_PLANNED_ATTRS, **{
     # The layout's `name_<pdk>_extraction`, whose LedareExtractionInfo gives
-    # the netlist extracted from it; none of a fixture, which gives its own.
+    # the extraction's typed result; none of a fixture, which gives its own
+    # netlist's text.
     "extraction": attr.label(providers = [LedareExtractionInfo]),
 })
 
@@ -1598,7 +1607,8 @@ def symmetry_inputs(ctx):
       A struct of `args`, the arguments that name what the programs plan and
       read: the block and the layout's process; `files`, a list of (flag,
       File) pairs: the PDK's files (`signoff_pdk_files`), the netlist
-      extracted from the layout (`--extracted`), the block's files
+      extracted from the layout, a block's extraction's typed result
+      (`--extraction`) or a fixture's text (`--extracted`), the block's files
       (`signoff_block_files`), the estimates (`--estimate`) and the
       block's extraction's file of what it takes of them there
       (`--taken-estimates`), the names and the figures alone, which its
@@ -1614,13 +1624,13 @@ def symmetry_inputs(ctx):
             fail("%s: the symmetry check's planner plans every condition, so max_conditions is none of its" % ctx.label)
         if not (fixture.extracted and fixture.taken_estimates):
             fail("%s: %s is a fixture of no symmetry check, without an extracted netlist" % (ctx.label, ctx.attr.fixture.label))
-        extracted = fixture.extracted
+        extracted = ("--extracted", fixture.extracted)
         taken = fixture.taken_estimates
         schedule = _CALIBRATION_SCHEDULE
     else:
         if not ctx.attr.extraction:
             fail("%s: a block's symmetry check reads its layout's `extraction`" % ctx.label)
-        extracted = extracted_netlist(ctx.label, planned.layout, ctx.attr.extraction[LedareExtractionInfo])
+        extracted = ("--extraction", extraction_result(ctx.label, planned.layout, ctx.attr.extraction[LedareExtractionInfo]))
         taken = planned.info.estimates[planned.pdk]["mismatch"]
         schedule = planned.info.symmetry_simulations
     pdk_info = planned.pdk_info
@@ -1634,7 +1644,7 @@ def symmetry_inputs(ctx):
             "--block=" + planned.block,
             "--pdk=" + planned.pdk,
         ],
-        files = signoff_pdk_files(pdk_info) + [("--extracted", extracted)] +
+        files = signoff_pdk_files(pdk_info) + [extracted] +
                 planned.files + [
             ("--estimate", found)
             for found in mismatch_estimates

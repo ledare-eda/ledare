@@ -125,7 +125,7 @@ LedareExtractionInfo = provider(
 writes `extracted`.""",
         "layout": """The LedareLayoutInfo of the layout that it is
 extracted from, against which a check that reads both checks it
-(`extracted_netlist`).""",
+(`extraction_result`).""",
     },
 )
 
@@ -175,13 +175,13 @@ def layout_process(label, info, layout):
         fail("%s: the layout is %s's, not %s's" % (label, layout.block, info.block))
     return layout.pdk
 
-def extracted_netlist(label, layout, extraction):
-    """The netlist of `extraction`, which must be of `layout`.
+def extraction_result(label, layout, extraction):
+    """The typed result of `extraction`, which must be of `layout`.
 
     A rule that reads a layout's LedareLayoutInfo and its extraction's, as
-    the symmetry test's pool and arguments do, gets the extracted netlist
-    so, and fails, naming its target `label`, if it was extracted from
-    another layout.
+    the symmetry test's pool and readings and the spec check after layout
+    do, gets the extraction's typed result so, and fails, naming its target
+    `label`, if it was extracted from another layout.
 
     Args:
       label: The rule's label.
@@ -189,7 +189,8 @@ def extracted_netlist(label, layout, extraction):
       extraction: The LedareExtractionInfo of an extraction.
 
     Returns:
-      The File of the extracted netlist.
+      The File of the extraction's typed result, a binary `ledare.Extraction`
+      (ledare/circuit/extraction.proto).
     """
     if extraction.layout.gds != layout.gds:
         fail("%s: the extraction is of %s, not of the layout %s" % (
@@ -197,7 +198,7 @@ def extracted_netlist(label, layout, extraction):
             extraction.layout.gds.short_path,
             layout.gds.short_path,
         ))
-    return extraction.extracted
+    return extraction.extraction
 
 def _single(target, suffix):
     """The one file of `target` whose name ends with `suffix`."""

@@ -6,7 +6,8 @@
 //! is, of the crate `symmetry_measure`:
 //!
 //!     plan_rust --block=<target> --pdk=<name> --descriptor=<path>
-//!         --extracted=<path> --circuit=<path> --parameters-file=<path>
+//!         (--extraction=<path> | --extracted=<path>) --circuit=<path>
+//!         --parameters-file=<path>
 //!         [--spec-file=<path> --requirements-file=<path>]
 //!         [--estimate=<path> ...] [--taken-estimates=<path> ...]
 //!         [--stress-coefficients=<path> ...]
@@ -15,9 +16,12 @@
 //!         [--simulation-mismatch-results=<path> ...]
 //!         [--simulation-stages=<n>] [--simulation-final]
 //!
-//! It plans a stage of the calibration of the drops at the typical DC
-//! state that the block's spec of data declares, and of the passive units
-//! of its groups of resistors and capacitors, whose samples deal Ledare's
+//! The netlist extracted from the layout is a block's extraction's typed
+//! result (`--extraction`), or a test's fixture's text (`--extracted`)
+//! (calibration_files.rs, `extracted`). It plans a stage of the calibration
+//! of the drops at the typical DC state that the block's spec of data
+//! declares, and of the passive units of its groups of resistors and
+//! capacitors, whose samples deal Ledare's
 //! estimates of a mismatch as the block takes them, after the stage before,
 //! `--simulation-previous`, whose results it reads, each session held to
 //! what it read back of Ledare's estimate of each finger's stress by the
@@ -39,7 +43,7 @@ use calibration_files::{Files, block_options, files};
 use preparation_rust_proto::ledare::spec::Preparation;
 use signoff_command::{Help, Option_, Program, Refused, Stored, Style, parse_with, refusal};
 use signoff_prepared::{Fault, decoded, last_stage, plan_stage, value_error, write_requests};
-use symmetry_measure::symmetry_plan::{Calibration, MAX_STAGES, text};
+use symmetry_measure::symmetry_plan::{Calibration, MAX_STAGES};
 
 /// The program's options: the block's and its pool's (`block_options`),
 /// and the stage's.
@@ -121,11 +125,11 @@ fn plan(given: &Given) -> Result<(), Fault> {
     let files = &given.files;
     let (pdk, pdk_bytes) = calibration_files::pdk(files)?;
     let (package, circuit) = calibration_files::circuit(files)?;
-    let spice = text(&calibration_files::read(&files.extracted)?)?;
-    if let Some(problem) = extraction::marks::naming_error(&spice) {
+    let (spice, unnamed, extraction) = calibration_files::extracted(files)?;
+    if let Some(problem) = unnamed {
         return Err(value_error(problem));
     }
-    let found = calibration_files::given(files, pdk_bytes, circuit, &spice)?;
+    let found = calibration_files::given(files, pdk_bytes, circuit, &spice, extraction)?;
     let calibration = Calibration::new(&found, pdk.clone(), package, spice)?;
     let previous: Option<Preparation> = match &given.previous {
         Some(path) => Some(decoded(&calibration_files::read(path)?)?),

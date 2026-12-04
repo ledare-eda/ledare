@@ -362,6 +362,8 @@ rust_library(
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:external_spice_rust",
+        "//ledare/circuit:extraction_cards_rust",
+        "//ledare/circuit:extraction_rust_proto",
         "//ledare/pdk:estimate_part_rust_proto",
         "//ledare/pdk:estimates_rust",
         "//ledare/pdk:pdk_rust_proto",
