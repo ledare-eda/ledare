@@ -309,7 +309,10 @@ pub fn unringed(native: Option<&Native>, stated: &[String], source: &str) -> Vec
                 let reason = if source.is_empty() {
                     "which a forward-biased diffusion needs for latch-up protection".to_owned()
                 } else {
-                    format!("which {source} ask of a forward-biased diffusion")
+                    format!(
+                        "which a forward-biased diffusion needs for latch-up protection \
+                         ({source})"
+                    )
                 };
                 problems.push(format!(
                     "{device} is stated forward-biased (ForwardBiased), and its row {} stands in \

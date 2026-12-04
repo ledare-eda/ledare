@@ -137,9 +137,9 @@ class FinishTest(unittest.TestCase):
                 "nothing that reads the layout can be built until it can.\n"
                 "marked_nmos_489d837b81b7:\n"
                 "  M1 is stated forward-biased (ForwardBiased), and its row "
-                "'row' stands in no guard ring, which GF180MCU design manual, "
-                "the I/O latch-up rules (IO.1 to IO.4) ask of a forward-biased "
-                "diffusion: state ring(...) around it\n\n"
+                "'row' stands in no guard ring, which a forward-biased diffusion "
+                "needs for latch-up protection (GF180MCU design manual, the I/O "
+                "latch-up rules (IO.1 to IO.4)): state ring(...) around it\n\n"
                 "Rows:\n"
                 "Native rows (top to bottom):\n"
                 'tap("vss", name="ringtop"): active y = 3.805 to 4.165 um\n'

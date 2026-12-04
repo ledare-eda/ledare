@@ -171,8 +171,8 @@ fn unringed_quotes_nonempty_source_and_uses_neutral_wording_when_empty() {
         unringed(Some(&native), &stated, "the foundry's latch-up rules"),
         vec![
             "M1 is stated forward-biased (ForwardBiased), and its row 'r' stands in no guard \
-             ring, which the foundry's latch-up rules ask of a forward-biased diffusion: state \
-             ring(...) around it"
+             ring, which a forward-biased diffusion needs for latch-up protection (the \
+             foundry's latch-up rules): state ring(...) around it"
                 .to_owned()
         ]
     );

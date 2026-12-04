@@ -111,7 +111,7 @@ def _layout_problems(message: pdk_pb2.Pdk, source: str) -> list[str]:
         return []
     layout = message.layout
     found: list[str] = []
-    if layout.latchup_mark and not layout.latchup_mark_source:
+    if layout.latchup_mark and not layout.latchup_mark_source.strip():
         found.append(
             f"{source}: layout.latchup_mark_source is required when "
             "layout.latchup_mark is set"
@@ -138,6 +138,12 @@ def _layout_problems(message: pdk_pb2.Pdk, source: str) -> list[str]:
             found.append(
                 f"{source}: layout.seam_spaces[{index}].rules must be non-empty"
             )
+        for rule_index, rule in enumerate(seam.rules):
+            if not rule.strip():
+                found.append(
+                    f"{source}: layout.seam_spaces[{index}].rules[{rule_index}] "
+                    "is blank"
+                )
     cuts = {cut.name for cut in layout.cuts}
     for cap_index, cap in enumerate(layout.capacitors):
         for cut_index, forbidden in enumerate(cap.forbidden_bottom_cuts):
@@ -152,6 +158,13 @@ def _layout_problems(message: pdk_pb2.Pdk, source: str) -> list[str]:
                     f"{source}: layout.capacitors[{cap_index}]"
                     f".forbidden_bottom_cuts[{cut_index}].rules must be non-empty"
                 )
+            for rule_index, rule in enumerate(forbidden.rules):
+                if not rule.strip():
+                    found.append(
+                        f"{source}: layout.capacitors[{cap_index}]"
+                        f".forbidden_bottom_cuts[{cut_index}].rules[{rule_index}] "
+                        "is blank"
+                    )
     return found
 
 
@@ -366,6 +379,17 @@ class ValidatorTest(unittest.TestCase):
                 "layout.latchup_mark is set"
             ],
         )
+        blank = text_format.Parse(
+            'layout { latchup_mark: "latchup_mk" latchup_mark_source: " " }\n',
+            pdk_pb2.Pdk(),
+        )
+        self.assertEqual(
+            validate(blank, source),
+            [
+                f"{source}: layout.latchup_mark_source is required when "
+                "layout.latchup_mark is set"
+            ],
+        )
         present = text_format.Parse(
             'layout { latchup_mark: "latchup_mk" latchup_mark_source: "toy 1.2" }\n',
             pdk_pb2.Pdk(),
@@ -391,6 +415,26 @@ class ValidatorTest(unittest.TestCase):
                 f"{source}: layout.seam_spaces[0].rules must be non-empty",
                 f"{source}: layout.capacitors[0].forbidden_bottom_cuts[0].cut names unknown cut 'via3'",
                 f"{source}: layout.capacitors[0].forbidden_bottom_cuts[0].rules must be non-empty",
+            ],
+        )
+        blank_rules = text_format.Parse(
+            "layout {\n"
+            '  layers { name: "m4" }\n'
+            '  layers { name: "poly" }\n'
+            '  cuts { name: "via3" }\n'
+            '  seam_spaces { layer: "m4" other: "poly" space_nm: 100 rules: [ "" ] }\n'
+            "  capacitors {\n"
+            '    cell: "cap"\n'
+            '    forbidden_bottom_cuts { cut: "via3" rules: [ "R.2", " " ] }\n'
+            "  }\n"
+            "}\n",
+            pdk_pb2.Pdk(),
+        )
+        self.assertEqual(
+            validate(blank_rules, source),
+            [
+                f"{source}: layout.seam_spaces[0].rules[0] is blank",
+                f"{source}: layout.capacitors[0].forbidden_bottom_cuts[0].rules[1] is blank",
             ],
         )
         valid = text_format.Parse(
