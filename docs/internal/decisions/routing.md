@@ -8155,15 +8155,58 @@ function that a row of cells places, ...", under Procedural layouts).
   evaluated nor checked in that variant**, nor are the subcells that it calls,
   their `require`s among it, nor is a track edit's merge of their tracks judged
   there (`judge_merge`), though the file reads and types whole.
+- **A capacitor drawn in part.** A capacitor that rows of capacitor units draw
+  may stand in several drawings of the call tree, each some of its units
+  (proposals/parallel_passives.md, step 3a), as each unit is a top plate on a
+  bottom plate of its own, so that nothing of it is shared between two drawings
+  but its nets; every other device stays whole, in a script and in a diagram,
+  which draws no rows of units. A part names such a capacitor among its devices,
+  as its readers that ask only whether a subcell has a device read it, and
+  counts the units that its subtree draws of it, its own rows' and its callees'
+  parts', where they are fewer than its multiplier (`Part.units`); one that it
+  names without a count it draws whole, and a diagram's parts have none. The
+  capacitor is outside the cut too, as the rest of it stands outside, so both of
+  its nets cross the cut and a subcell that doesn't export one is refused when
+  it runs; a net that it and a device of the subcell's alone join crosses the
+  cut of a callee that draws some of its units, and not the subcell's own where
+  its subtree draws every unit. The tree's checks hold, of each capacitor drawn
+  in part, by several drawings or by a subcell alone short of its multiplier:
+  its units, every drawing's count together, equal to its multiplier, refused at
+  the block's layout, naming each drawing's count, as no drawing's rows see
+  another's; of one that isn't square, every drawing's units turned a quarter in
+  the block's frame, or none, each drawing's rows' turn composed with the rows
+  of cells' turns that place it, a quarter and three quarters agreeing and a
+  quarter and none not, refused at the later drawing's row, as LVS compares one
+  width and one length for all of its units; and none drawn by a row of its own
+  (`capacitors`) in one drawing and in units in another, as such a row draws it
+  whole. A capacitor that one drawing alone draws so, every unit or more, is
+  that drawing's rows' placement's to count, as before. Each drawing's rows hold
+  the units that its own count, the plan's, gives them (rows.md, "A row of
+  capacitor units draws one unit of a capacitor ..."), and `finish` counts what
+  each drawing drew by its plates, a subcell's held to its part where it is
+  placed (layout_library.md, "A layout flattens each subcell of its stick
+  diagram as `finish`'s last step, ..."). A pair whose member stands in part in
+  several drawings is split, refused as a pair split between two drawings, until
+  a part states the pairs that it pictures about its axis (the proposal's step
+  3b). *Rejected:* crediting a subcell with its part's count, or with its rows'
+  patterns' (a subcell that draws other than its plan would pass wherever the
+  plan sums right, and one with a plate left out of its shapes wherever its
+  pattern is right); a part that lists a capacitor drawn in part as a device
+  that it owns whole (a net that only the units of one capacitor in two subcells
+  join would cross no cut, silently); a capacitor a tile in the schematic, a
+  device per tile (the schematic would follow the layout, and the decisions that
+  reject a device per unit reject it); the sum checked by each drawing's rows'
+  placement (no drawing's rows see another's count).
 - **Waivers of a matched group across a cut.** A group that several diagrams
   draw is the block's own layout's to waive (`allow_unrelated_conductors`), as
   matching measures it on the block's cell; a subcell waives only a group that
-  its own rows draw whole, not one that it owns through a callee, and its waiver
-  covers its own drawing alone, which the step that flattens it must keep to the
-  geometry that the subcell owns. A placed block draws its groups whole, so a
-  subcell may waive, or state the same metal of, a group of a block that its
-  rows of cells place, or its callees', by the members' paths
-  (`parts::unplaced_paths`), which the flatten keeps in its scope
+  its own rows draw whole, every unit of every member, not one that it owns
+  through a callee, nor one of which another drawing draws some units of a
+  member, and its waiver covers its own drawing alone, which the step that
+  flattens it must keep to the geometry that the subcell owns. A placed block
+  draws its groups whole, so a subcell may waive, or state the same metal of, a
+  group of a block that its rows of cells place, or its callees', by the
+  members' paths (`parts::unplaced_paths`), which the flatten keeps in its scope
   (`SubcellScope`) unchanged: a subcell is transparent, and the block stands at
   its own path in the cell. `same_metal` follows the same rule of who states a
   group whole, and holds the finished group, every drawing's metal; but a

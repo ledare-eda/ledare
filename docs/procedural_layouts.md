@@ -430,19 +430,20 @@ be paired top to bottom with `images` on `frame` or single-frame `place_rows`
 `"half_turn"`), or combined with `|` when both agree;
 @ledare//ledare/tests/capacitor_units_test's `pair_*` fixtures exercise both
 forms on both PDKs. A capacitor's units together are as many as its multiplier,
-in rows of units alone, which `place_rows` checks. `contacts(row, net)` gives a
-net's terminals in the row, left to right: each unit's pad over its top plate,
-`a`, on the top plates' net, and its leg's foot, `b`, on its bottom plate's;
-`place_rows`' value names them `<row>.<capacitor>.<a or b>.<k>`. Before
-`place_rows`, `exclude_fill` names the passive rows whose units' fill exclusions
-merge into one box (needed on gf180mcuD where unmerged NDMY shapes stand nearer
-than DE.4's 20 µm space), or splits an array's rows across several statements so
-each merged NDMY shape stays under gf180mcuD's DE.3 15,000 µm² limit while
-keeping DE.4's 20 µm between groups; a matched group split across 20 µm gaps
-falls short of the matching test's 5 µm compactness tolerance and lists that
-shortfall in its exceptions file. A channel between rows whose members stand in
-them in unequal shares is pinned (`exact_gap`), as the centroid guard counts a
-unit row's places.
+in rows of units alone, which `place_rows` checks; where subcells draw it in
+part, a layout's rows hold as many as its own count of them (Subcells, below).
+`contacts(row, net)` gives a net's terminals in the row, left to right: each
+unit's pad over its top plate, `a`, on the top plates' net, and its leg's foot,
+`b`, on its bottom plate's; `place_rows`' value names them
+`<row>.<capacitor>.<a or b>.<k>`. Before `place_rows`, `exclude_fill` names the
+passive rows whose units' fill exclusions merge into one box (needed on
+gf180mcuD where unmerged NDMY shapes stand nearer than DE.4's 20 µm space), or
+splits an array's rows across several statements so each merged NDMY shape stays
+under gf180mcuD's DE.3 15,000 µm² limit while keeping DE.4's 20 µm between
+groups; a matched group split across 20 µm gaps falls short of the matching
+test's 5 µm compactness tolerance and lists that shortfall in its exceptions
+file. A channel between rows whose members stand in them in unequal shares is
+pinned (`exact_gap`), as the centroid guard counts a unit row's places.
 
 **A foot is left by a stub to a via that an order holds beyond the row's bound,
 next to it.** The lowering takes the pad and the plate that the stub joins as
@@ -622,6 +623,66 @@ def layout():
   subcell has. A declaration that makes such a net a port of the cut waits for a
   script whose subcell must carry one.
 
+- **A subcell may draw some of a capacitor's units.** A capacitor that rows of
+  capacitor units draw may stand in several layouts of the call tree, the
+  block's own and its subcells', each some of its units, as each unit is a top
+  plate on a bottom plate of its own; every other device, and a capacitor that a
+  row of its own (`capacitors`) draws, stays whole in one layout. A large array
+  is drawn so in tiles, each a subcell of its own `exclude_fill`, one capacitor
+  a bit in the schematic whatever the layout.
+  `@ledare//ledare/tests/tiled_array_test`'s `tiled.stk.star` draws an 8-bit
+  array, 256 units on gf180mcuD, in four tiles, each `tile(g)` some units of
+  every bit under a fill exclusion of its own, which the block stands in a
+  column, 20 µm apart, and whose columns it joins across the gaps, abridged:
+
+  ```python
+  def tile(g):
+      names = ["r%d" % r for r in range(4)]
+      declared = [capacitor_units(n, p, legs = "down") for n, p in zip(names, _patterns(g))]
+      exclude_fill(why = "the tile's units, one exclusion under DE.3's 15000 um^2", *names)
+      place_rows(declared, gaps = [exact_gap(names[k], names[k + 1], 3600) for k in range(3)])
+      ...
+
+  def layout():
+      rows = ["t%d" % g for g in range(4)]
+      place_rows(
+          [cells(rows[g], subcell(tile, g)) for g in range(4)] + [rail("tie", "vss")],
+          gaps = [exact_gap(rows[g], rows[g + 1], 20000) for g in range(3)] + [...],
+      )
+      ...
+  ```
+
+  A subcell's part names such a capacitor among its devices and counts the units
+  that it and its callees draw where they are fewer than its multiplier
+  (part.proto's `units`). The capacitor is outside its cut too, so both of its
+  nets are ports that it exports: a net that the capacitor and a device of the
+  subcell's alone join is a port of a callee that draws some of its units, and
+  not of the subcell where its subtree draws all of them. The plan refuses, at
+  `def layout():`, a capacitor whose units in all the layouts that draw it in
+  part are other than its multiplier, naming each layout's count; at the later
+  layout's row, one that isn't square whose units stand turned a quarter in one
+  layout and not in another, each layout's rows' turn composed with the turns of
+  the rows of cells that place it, a quarter and three quarters alike; and one
+  that a row of its own draws in one layout and rows of units in another. Each
+  layout's `place_rows` holds its rows to its own count of the capacitor, its
+  part's less its callees'. `finish` counts a layout's units by the top plates
+  among its shapes: a subcell's own `finish` refuses a plate left out of its
+  drawing, and records its count in its cell, which its placer holds to its
+  part, refusing a difference by the subcell's name, before it counts the
+  subcell's plates as its own. A subcell waives a matched group only where its
+  own rows draw every unit of every member, so a group drawn in tiles is the
+  block's own layout's to waive. A capacitor drawn in part may not be a member
+  of a pair of the schematic's, which stands in one layout. The fixture's
+  `nested` draws a capacitor's four units in the block's own layout, a subcell,
+  that subcell's callee and a sibling, and its `turned` units turned in tiles: a
+  capacitor that isn't square a quarter in one tile and three quarters in
+  another, a square one at the four turns in four tiles, and a unit upright in a
+  subcell that a wrapper turns a quarter, which stands turned a quarter, and one
+  turned a quarter in a subcell that a wrapper turns a quarter, which stands
+  turned a half; the block's cell records the plates that stand turned a
+  quarter, each device once for each turn, and LVS and the extraction read each
+  unit at its schematic's size.
+
 - **The call tree is held together** by the rules that hold a diagram's, one
   crate's (`ledare/layout/model/cuts.rs`), each refusal at the script's line: a
   subcell is placed once, a call placed twice refused at the second, naming the
@@ -630,31 +691,31 @@ def layout():
   the tree; no subcell places itself, or one that places it, and no function a
   call of itself, directly or through others, whatever its arguments; the
   block's layout and its subcells draw each device and place each instance once
-  between them, and one that none draws is refused at `def layout():`; no pair
-  of the schematic's is split between two layouts; a subcell that draws a pair,
-  itself or through those that it places, has a real axis at its x = 0, in its
-  one frame (a subcell of frames side by side has no one axis), through a row
-  whose pattern has a `|` (a row of capacitor units' included, whose vertical
-  axis the cut carries and whose pairs its parent's check credits, as of a
-  mirrored row of resistors) or a row of cells that places a subcell with one,
-  turned no quarter, and is turned no quarter itself (while pairing two
-  different capacitor rows via `images` inside a subcell is refused, as a
-  subcell's cut carries only its x = 0 axis); a subcell is named after no device
-  or instance of the circuit, states no `pins_at`, as its pins are its placer's
-  to join, at no edge of the block's, waives (`allow_unrelated_conductors`) only
-  a matched group that it draws whole itself, and states the same metal
-  (`same_metal`) of its own rows' devices alone, of the devices that it names
-  directly, where the block's own layout may name any: of a group whole, or, at
-  `"none"`, of every member that its rows draw of a group that other layouts
-  draw too, as a diagram's subcell may
-  ([stick_format.md, Subcells](stick_format.md#subcells)); a part at `"equal"`
-  is refused at its statement, and one that leaves out a member that its rows
-  draw after its run. A subcell's run doesn't see the block's own layout's
-  statements, which the plan stops at its rows, so that the block's own layout
-  states such a group whole at `"none"` is its `finish` check, from the
-  subcell's cell's record of its statement and of the groups that it may mean,
-  as the call tree's checks find them (`Geometry.partial_same_metal`), of which
-  the block states any one whole
+  between them, a capacitor that rows of units draw in part aside (above), and
+  one that none draws is refused at `def layout():`; no pair of the schematic's
+  is split between two layouts; a subcell that draws a pair, itself or through
+  those that it places, has a real axis at its x = 0, in its one frame (a
+  subcell of frames side by side has no one axis), through a row whose pattern
+  has a `|` (a row of capacitor units' included, whose vertical axis the cut
+  carries and whose pairs its parent's check credits, as of a mirrored row of
+  resistors) or a row of cells that places a subcell with one, turned no
+  quarter, and is turned no quarter itself (while pairing two different
+  capacitor rows via `images` inside a subcell is refused, as a subcell's cut
+  carries only its x = 0 axis); a subcell is named after no device or instance
+  of the circuit, states no `pins_at`, as its pins are its placer's to join, at
+  no edge of the block's, waives (`allow_unrelated_conductors`) only a matched
+  group that it draws whole itself, and states the same metal (`same_metal`) of
+  its own rows' devices alone, of the devices that it names directly, where the
+  block's own layout may name any: of a group whole, or, at `"none"`, of every
+  member that its rows draw of a group that other layouts draw too, as a
+  diagram's subcell may ([stick_format.md, Subcells](stick_format.md#subcells));
+  a part at `"equal"` is refused at its statement, and one that leaves out a
+  member that its rows draw after its run. A subcell's run doesn't see the
+  block's own layout's statements, which the plan stops at its rows, so that the
+  block's own layout states such a group whole at `"none"` is its `finish`
+  check, from the subcell's cell's record of its statement and of the groups
+  that it may mean, as the call tree's checks find them
+  (`Geometry.partial_same_metal`), of which the block states any one whole
   ([stick_format.md, Same metal](stick_format.md#each-variant-checks)); a
   block's own layout that names part of a group is refused at its statement.
   Either statement may name a child block's matched group whole by its members'
@@ -740,11 +801,13 @@ and the attribution of what fails, is the diagram's:
 
 1. Plan the full array's unit pattern, orientations and gaps before choosing
    cuts. Start with rows or tiles that can route most of their connections
-   locally. Keep all units of each schematic capacitor and both devices of each
-   declared symmetry pair in the same cut. A matched group can span cuts.
-   Preserve the intended centroid and dispersion in the placed array, including
-   the offsets and gaps between tiles. Each tile's lowering works on its local
-   geometry.
+   locally. Keep each device whole in one cut, but for a capacitor drawn in rows
+   of capacitor units, which several cuts may each draw some units of
+   ([Subcells](#subcells)), and keep both devices of each declared symmetry
+   pair, and a capacitor that is a member of one, in the same cut. A matched
+   group can span cuts. Preserve the intended centroid and dispersion in the
+   placed array, including the offsets and gaps between tiles. Each tile's
+   lowering works on its local geometry.
 2. Export the nets that cross each cut. Give the pins enough width and length
    for the parent's via pads, and put the inter-tile routes in the parent's own
    channels. Plan where shield routes join or continue across the seams and

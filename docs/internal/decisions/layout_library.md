@@ -1763,9 +1763,10 @@ width. Magic reads a resistor's width and length along its strip, whatever its
 turn: every class of both PDKs, turned a quarter and a half, extracts at its own
 and matches LVS's properties (turned_passives_test.py). The layout records the
 devices that it turns a quarter in its own frame, each by its name, its angle
-and its mirror, and of a capacitor the top plates of its units that it turns, in
-the cell (`Cell.turned`, cell.proto's `Geometry.turned`), which its fingerprint
-holds, resistors too, for the subcells that compose the record
+and its mirror, once for each angle and mirror that its units stand at, and of a
+capacitor the top plates of its units that stand at it, in the cell
+(`Cell.turned`, cell.proto's `Geometry.turned`), which its fingerprint holds,
+resistors too, for the subcells that compose the record
 (proposals/done/stick_hierarchy.md): a subcell's own drawing records each MIM
 capacitor and resistor that it draws, whatever its turn, which the flatten
 composes with the subcell's placement, so that the block's cell records those
@@ -2366,21 +2367,77 @@ turned a quarter is flattened as any other: its shapes, its records' places and
 directions, and its scope's frame turn with it, so each check reads it where its
 placement puts it, as it reads a turned child block (`cut_turned`). Its MIM
 capacitors and resistors do too: a subcell's own drawing records each that it
-draws, whatever its turn, with all of a capacitor's top plates (`Cell.turned`),
-and the flatten composes each record with the subcell's placement, its plates
-where it stood them, keeping every one in a placer that is a subcell itself,
-whose own placer composes it again, and in the block's cell those that stand
-turned a quarter, which LVS's reference and the extraction read ("A cell records
-each MIM capacitor and resistor that it turns a quarter, ...";
-`cut_turned_passives`, a capacitor turned 90 in a subcell turned 270 standing
-upright). What the subcells drew of each device is the cell's (the drawing's
-`drawn`, draw/draw_state.rs), which the golden tests hash with the cells.
-*Rejected:* the placement kept to the GDS writer (some fifteen readers of the
-cells, each silent where it missed one); the subcell inlined at `finish`'s start
-(an ownership filter in each check, G13 finishing the subcell's metal, cuts and
-gates again, and its records overwritten by the cell's); its statements merged
-into the cell's (each would cover the other's cuts on its nets, its allowance
-would be reported for the cell's routing, and a via's name would mean two vias);
+draws, whatever its turn, once for each turn and mirror that its units stand at,
+with the top plates of a capacitor's units at each (`Cell.turned`), and the
+flatten composes each record with the subcell's placement, its plates where it
+stood them, keeping every one in a placer that is a subcell itself, whose own
+placer composes it again, and in the block's cell those that stand turned a
+quarter, which LVS's reference and the extraction read ("A cell records each MIM
+capacitor and resistor that it turns a quarter, ..."; `cut_turned_passives`, a
+capacitor turned 90 in a subcell turned 270 standing upright); and it unites the
+plates of the records of one device, turn and mirror, the placer's own and each
+subcell's, as a capacitor drawn in part stands in several drawings (routing.md,
+"A subcell's part is a cut of its block's circuit, ...", its bullet "A capacitor
+drawn in part"). So an upright unit of a subcell placed a quarter turned stands
+a quarter turned in the block's record, two quarters make a half, and of a
+square capacitor in four tiles at the four turns the block records the plates at
+a quarter and three quarters, each turn's once. What the subcells drew of each
+device is the cell's (the drawing's `drawn`, draw/draw_state.rs), which the
+golden tests hash with the cells: a device whole, all of it, and a MIM capacitor
+that a subcell draws in part, the units that its part counts, which `finish`
+held the subcell's record of its plates to.
+
+`finish` counts a MIM capacitor's units by the top plates among each drawing's
+own shapes, never by its rows' patterns or its plan (draw/finishing_units.rs): a
+plate of a capacitor layout's layer, of a net, over one bottom plate's net, by
+its layers, its plates' nets in order and its width and length in its
+capacitor's own frame, its sides swapped where the drawing's rows turn it a
+quarter, as the recognition of the passives' units finds one once it has undone
+the turn that the cell records (signoff/passive_units.rs), so that a capacitor 5
+µm by 8 µm and one 8 µm by 5 µm on one net are two; the capacitors that a plate
+can't tell apart so counted together and held to their counts' sum. Each
+distinct plate counts once, by its layer and rectangle, taken by the first pool
+that it matches under any of the PDK's pairs of plate and bottom layers and by
+no pair that matches none, so a copy of a plate stands for no missing one and a
+route under a plate claims nothing; a rectangle that two pools match, and a
+counted plate that overlaps or touches along an edge another plate or any other
+shape on its layer, matched or not, one plate that two shapes would count twice
+or that a bridge between two plates makes of another size, as the recognition
+reads each rectangle as a plate, are refused. The recognition reads a plate
+under every pair of layers that the PDK declares and refuses a pair under which
+it is no capacitor's, so `finish` and the recognition agree only where a PDK
+declares one bottom layer for each plate layer, as both shipped PDKs do. A
+subcell's own drawing writes its count of each in its cell (`Geometry.units`),
+its own shapes' and those that its callees' cells record; a placer reads each
+subcell's record, which names a set of capacitors that a plate can't tell apart
+whole, once, of a count more than none, holds it to the subcell's part's count,
+refusing a difference by the placement's name, and only then adds it to its own;
+and the block holds its sum to the multipliers. The drawing's tally of what it
+drew (the golden drawing's `devices`) takes each capacitor's count from those
+plates, a set of several dealt by their counts in the checked plan, never from
+its rows' patterns or its subcells' parts, so a tally that disagrees with the
+shapes reaches no golden. So a drawing with a plate left out of its shapes is
+refused at its own `finish`, whatever its pattern and its plan say, and a
+subcell whose record is other than its part where it is placed, as a placer is
+given a subcell's part and its cells and nothing else ("A child's layout never
+depends on its parent."). A block's cell records none, as nothing places it as a
+subcell, so that no reader of a block's cells reruns for the record. *Rejected:*
+crediting a subcell with its part's count, as `finish` credited it with a whole
+device (a subcell that draws other than its plan would pass wherever the plan
+sums right); counting a drawing's units by its rows' patterns (a plate left out
+of the shapes would pass wherever the pattern is right); a placer counting its
+subcells' cells' plates itself (each level would count every plate below it
+again, where the record is the count that the subcell's own `finish` held); the
+turned record keeping a device once, at its first turn (a subcell's units of a
+square capacitor at two turns would all stand at the first once placed); and a
+subcell's record keeping only quarter turns (a placement may yet turn an upright
+plate a quarter, which a record that left it out couldn't say). *Rejected:* the
+placement kept to the GDS writer (some fifteen readers of the cells, each silent
+where it missed one); the subcell inlined at `finish`'s start (an ownership
+filter in each check, G13 finishing the subcell's metal, cuts and gates again,
+and its records overwritten by the cell's); its statements merged into the
+cell's (each would cover the other's cuts on its nets, its allowance would be
+reported for the cell's routing, and a via's name would mean two vias);
 ownership inferred from geometry or names, a scope's box or a name made up for a
 cut (a parent's strap or tap within the box, a name spelled like a made-up one,
 or a line both drew, would take the other drawing's statement); its rows'
