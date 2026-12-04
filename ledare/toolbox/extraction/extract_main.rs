@@ -13,8 +13,9 @@
 //!     extract_program --gds=<path> [--cells=<path>] [--dummies=<path>]
 //!         [--circuit=<path>]
 //!         (--pdk-manifest=<path> | --descriptor=<path> --pdk-root=<path>)
-//!         --config=<path> --magic=<path> --out=<extracted.spice>
-//!         [--extraction=<extraction.binpb>] [--workdir=<path>]
+//!         (--config=<path> | --magicrc=<path>) --magic=<path>
+//!         --out=<extracted.spice> [--extraction=<extraction.binpb>]
+//!         [--workdir=<path>]
 //!
 //! It builds the extraction's typed result first (a binary
 //! `ledare.Extraction`, ledare/circuit/extraction.proto), which it writes to
@@ -32,7 +33,13 @@
 //!
 //! `--config` is the extraction tool's configuration (a binary
 //! `ledare.toolbox.extraction.ExtractionConfig`), whose Magic rc file is
-//! relative to the PDK's root. The PDK's descriptor and root are resolved
+//! relative to the PDK's root: the extraction's action gives it, and a
+//! configuration that names its rc file by an absolute path or through `..`
+//! is refused, as it would name a file outside the PDK's files that the
+//! action reads, which Bazel doesn't track. `--magicrc`, in its place, is the
+//! rc file by its own path, anywhere: for a test that starts Magic with a
+//! changed copy of the PDK's (ledare/layout/check_test.py's scaled
+//! technology), which no action does. The PDK's descriptor and root are resolved
 //! from `--pdk-manifest` (a binary `ledare.PdkManifest`), or given directly by
 //! `--descriptor` and `--pdk-root`, as the extraction's action gives them.
 //! Magic runs in `--workdir`, which is kept; else in a temporary
@@ -49,7 +56,7 @@
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use buffa::Message;
 use cell_rust_proto::ledare::Library as Cells;
@@ -73,10 +80,10 @@ const TOOL_ERROR: &str = "ledare.layout.eda.ToolError";
 
 const USAGE: &str = "usage: extract_program --gds=GDS [--cells=CELLS] [--dummies=DUMMIES] \
                      [--circuit=CIRCUIT] (--pdk-manifest=MANIFEST | --descriptor=DESCRIPTOR \
-                     --pdk-root=PDK_ROOT) --config=CONFIG --magic=MAGIC --out=OUT \
-                     [--extraction=EXTRACTION] [--workdir=WORKDIR]";
+                     --pdk-root=PDK_ROOT) (--config=CONFIG | --magicrc=MAGICRC) \
+                     --magic=MAGIC --out=OUT [--extraction=EXTRACTION] [--workdir=WORKDIR]";
 
-const REQUIRED: [&str; 4] = ["gds", "config", "magic", "out"];
+const REQUIRED: [&str; 3] = ["gds", "magic", "out"];
 
 fn next_is_double_dash(parser: &mut lexopt::Parser) -> bool {
     parser
@@ -106,6 +113,7 @@ fn arguments(argv: &[OsString]) -> Result<BTreeMap<&'static str, OsString>, Stri
                     "descriptor" => "descriptor",
                     "pdk-root" => "pdk-root",
                     "config" => "config",
+                    "magicrc" => "magicrc",
                     "magic" => "magic",
                     "out" => "out",
                     "extraction" => "extraction",
@@ -135,6 +143,14 @@ fn arguments(argv: &[OsString]) -> Result<BTreeMap<&'static str, OsString>, Stri
         .collect();
     if !missing.is_empty() {
         return Err(format!("missing {}", missing.join(", ")));
+    }
+    match (
+        options.contains_key("config"),
+        options.contains_key("magicrc"),
+    ) {
+        (true, true) => return Err("--config cannot be combined with --magicrc".to_string()),
+        (false, false) => return Err("missing --config or --magicrc".to_string()),
+        _ => {}
     }
     match (
         options.contains_key("pdk-manifest"),
@@ -196,6 +212,59 @@ fn decoded<M: Message>(bytes: &[u8], path: &Path) -> Result<M, Stop> {
     })
 }
 
+/// The Magic rc file that the extraction tool's configuration at `path`
+/// names, relative to the PDK's root, or the ValueError of a configuration
+/// that names none, or names it by an absolute path or through `..`, which
+/// would name a file outside the PDK's files that the action reads.
+fn configured_rc(path: &Path) -> Result<String, Stop> {
+    let config: ExtractionConfig = decoded(&read(path)?, path)?;
+    let refused = |what: String| {
+        Stop::Raised(
+            "ValueError".to_string(),
+            format!(
+                "{}: the extraction tool's configuration {what}",
+                eda::fs_str(path.as_os_str())
+            ),
+        )
+    };
+    let named = ledare_literals::quoted(&config.magicrc);
+    let rc = Path::new(&config.magicrc);
+    if config.magicrc.is_empty() {
+        return Err(refused("names no magicrc".to_string()));
+    }
+    let how = if rc.is_absolute() {
+        Some(format!("by an absolute path, {named}"))
+    } else if rc.components().any(|part| part == Component::ParentDir) {
+        Some(format!("by a path through '..', {named}"))
+    } else {
+        None
+    };
+    if let Some(how) = how {
+        return Err(refused(format!(
+            "names its magicrc {how}, where it names the PDK's files under the PDK's root"
+        )));
+    }
+    Ok(config.magicrc)
+}
+
+/// The Magic rc file `path`, given by `--magicrc`, made absolute, which
+/// Magic's start joins to the PDK's root as it is; or the ValueError of one
+/// whose path isn't text, as an rc file's that Magic is given is.
+fn given_rc(path: &Path) -> Result<String, Stop> {
+    eda::absolute(path)
+        .into_os_string()
+        .into_string()
+        .map_err(|path| {
+            Stop::Raised(
+                "ValueError".to_string(),
+                format!(
+                    "--magicrc={}: an rc file's path that isn't UTF-8",
+                    eda::fs_str(&path)
+                ),
+            )
+        })
+}
+
 /// Resolves a relative CLI path against `BUILD_WORKING_DIRECTORY` when invoked
 /// via `bazel run`, leaving absolute paths and build-action paths unchanged.
 fn user_path(raw: &OsStr) -> PathBuf {
@@ -232,17 +301,10 @@ fn run(given: &BTreeMap<&'static str, OsString>) -> Result<(), Stop> {
         Some(cells) => decoded(&read(&cells)?, &cells)?,
         None => Cells::default(),
     };
-    let config_path = path("config").expect("required");
-    let config: ExtractionConfig = decoded(&read(&config_path)?, &config_path)?;
-    if config.magicrc.is_empty() {
-        return Err(Stop::Raised(
-            "ValueError".to_string(),
-            format!(
-                "{}: the extraction tool's configuration names no magicrc",
-                eda::fs_str(config_path.as_os_str())
-            ),
-        ));
-    }
+    let rc = match path("config") {
+        Some(config) => configured_rc(&config)?,
+        None => given_rc(&path("magicrc").expect("required"))?,
+    };
     // Not resolved: the wrapper finds Magic in its runfiles, next to it; and
     // `pdk_root` is made absolute without resolving symlinks so Magic finds it
     // after changing into `workdir`.
@@ -254,7 +316,7 @@ fn run(given: &BTreeMap<&'static str, OsString>) -> Result<(), Stop> {
         magic: eda::absolute(&magic),
         runfiles,
         pdk_root: eda::absolute(&pdk_root),
-        rc: config.magicrc,
+        rc,
     };
     let gds = eda::resolve(&path("gds").expect("required"))?;
     let turned = turned::standing(&cells, &pdk).map_err(|refusal| match refusal {
@@ -443,6 +505,17 @@ mod tests {
                 .iter()
                 .all(|name| !found.contains_key(name))
         );
+        // An rc file by its own path, in place of the configuration.
+        let found = given(&[
+            b"--gds=g",
+            b"--magicrc=/x/r-\xf9.magicrc",
+            b"--magic=m",
+            b"--out=o",
+            b"--pdk-manifest=m",
+        ])
+        .expect("read");
+        assert_eq!(found["magicrc"].as_bytes(), b"/x/r-\xf9.magicrc");
+        assert!(!found.contains_key("config"));
         // Repeated `--pdk-manifest` keeps the last value.
         let found = given(&[
             b"--gds=g",
@@ -490,19 +563,28 @@ mod tests {
             ]),
             Err("missing --descriptor".to_string())
         );
-        // The tool's configuration is required, whatever names the PDK.
+        // The tool's configuration or an rc file of its own path, one of
+        // them, whatever names the PDK.
         assert_eq!(
             given(&[b"--gds=g", b"--magic=m", b"--out=o", b"--pdk-manifest=m"]),
-            Err("missing --config".to_string())
+            Err("missing --config or --magicrc".to_string())
+        );
+        assert_eq!(
+            given(&[
+                b"--gds=g",
+                b"--config=c",
+                b"--magicrc=r",
+                b"--magic=m",
+                b"--out=o",
+                b"--pdk-manifest=m"
+            ]),
+            Err("--config cannot be combined with --magicrc".to_string())
         );
         assert_eq!(
             given(&[b"--gds=g"]),
-            Err("missing --config, --magic, --out".to_string())
+            Err("missing --magic, --out".to_string())
         );
-        assert_eq!(
-            given(&[]),
-            Err("missing --gds, --config, --magic, --out".to_string())
-        );
+        assert_eq!(given(&[]), Err("missing --gds, --magic, --out".to_string()));
         let mut both = base.to_vec();
         both.push(b"--descriptor=d");
         assert_eq!(
@@ -653,7 +735,7 @@ mod tests {
                     &b"--out=o"[..],
                     &b"--pdk-manifest=m"[..],
                 ],
-                "missing --config",
+                "missing --config or --magicrc",
             ),
         ] {
             let output = run_proc(&args);
@@ -856,6 +938,62 @@ mod tests {
             assert!(output.stdout.is_empty(), "{config:?}");
             let stderr = String::from_utf8_lossy(&output.stderr);
             assert!(stderr.starts_with(&words), "{stderr:?} after {words:?}");
+        }
+    }
+
+    #[test]
+    fn a_configuration_s_magicrc_outside_the_pdk_root_is_refused_in_its_words() {
+        // The configuration names the PDK's files under its root, which the
+        // tool's files bring into the action: an absolute path, or one
+        // through `..`, would name a file that Bazel doesn't track. Refused
+        // after the descriptor is read and before any tool runs.
+        use std::process::Command;
+
+        let binary =
+            std::env::var_os("EXTRACT_PROGRAM").expect("EXTRACT_PROGRAM set by BUILD.bazel");
+        let manifest =
+            std::env::var_os("GF180MCUD_MANIFEST").expect("GF180MCUD_MANIFEST set by BUILD.bazel");
+        let dir = std::env::var_os("TEST_TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
+        for (name, magicrc, why) in [
+            (
+                "absolute",
+                "/etc/magicrc",
+                "by an absolute path, '/etc/magicrc'",
+            ),
+            (
+                "parent",
+                "../magicrc",
+                "by a path through '..', '../magicrc'",
+            ),
+            (
+                "inner",
+                "gf180mcuD/libs.tech/../../outside/magicrc",
+                "by a path through '..', 'gf180mcuD/libs.tech/../../outside/magicrc'",
+            ),
+        ] {
+            let config = dir.join(format!("{name}_extraction.binpb"));
+            let given = ExtractionConfig {
+                magicrc: magicrc.to_string(),
+                ..Default::default()
+            };
+            std::fs::write(&config, given.encode_to_vec()).expect("written");
+            let output = Command::new(&binary)
+                .args(["--gds=g.gds", "--magic=m", "--out=o.spice"])
+                .arg(format!("--pdk-manifest={}", Path::new(&manifest).display()))
+                .arg(format!("--config={}", config.display()))
+                .output()
+                .expect("spawn extract_program");
+            assert_eq!(output.status.code(), Some(1), "{name}");
+            assert!(output.stdout.is_empty(), "{name}");
+            assert_eq!(
+                String::from_utf8_lossy(&output.stderr),
+                format!(
+                    "ValueError: {}: the extraction tool's configuration names its magicrc {why}, \
+                     where it names the PDK's files under the PDK's root\n",
+                    config.display()
+                ),
+                "{name}"
+            );
         }
     }
 }

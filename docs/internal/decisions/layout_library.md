@@ -1024,13 +1024,14 @@ checks (unending churn for behavior no block build depends on).
 - **`extract_program`** (`ledare/toolbox/extraction/extract_main.rs`; step
   19e-L3): parses arguments on `@crates//:lexopt` strictly as `--flag=value`,
   keeping filesystem path flags (`--gds`, `--cells`, `--dummies`, `--circuit`,
-  `--pdk-manifest`, `--descriptor`, `--pdk-root`, `--config`, `--magic`,
-  `--out`, `--extraction`, `--workdir`) as raw `OsString` bytes, while refusing
-  `-h`/`--help` (all forms), `--flag value`, prefix abbreviations, `--`, short
-  options, unexpected positionals, missing required flags, and missing or
-  combined `--pdk-manifest`/`--descriptor` and `--pdk-root` with two-line
-  `usage:` / `extract_program: error:` stderr and exit 2, quoting unexpected
-  arguments with `{:?}`.
+  `--pdk-manifest`, `--descriptor`, `--pdk-root`, `--config`, `--magicrc`,
+  `--magic`, `--out`, `--extraction`, `--workdir`) as raw `OsString` bytes,
+  while refusing `-h`/`--help` (all forms), `--flag value`, prefix
+  abbreviations, `--`, short options, unexpected positionals, missing required
+  flags, missing or combined `--config`/`--magicrc`, and missing or combined
+  `--pdk-manifest`/`--descriptor` and `--pdk-root` with two-line `usage:` /
+  `extract_program: error:` stderr and exit 2, quoting unexpected arguments with
+  `{:?}`.
 - **`lower`** (`ledare/layout/routing/lowering/program/lower.rs`; step 19e-L4):
   parses arguments on `@crates//:lexopt` strictly as `--flag=value`, keeping
   `-h`/`--help` printing help and exiting 0, bare `-` for stdin/stdout, and `--`

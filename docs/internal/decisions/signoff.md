@@ -2596,7 +2596,14 @@ configuration names (`<pdk>_extraction.txtpb`, an `ExtractionConfig` of
 ledare/toolbox/extraction/config.proto, its `magicrc` relative to the PDK's
 root, which the program is given as `--pdk-root`) and the extraction's program
 loads, both of its Magic runs; the configuration names the pinned PDK's file by
-its path, never a copy of it in the PDK's package. The descriptor still names it
+its path, never a copy of it in the PDK's package. The program refuses a
+configuration that names its rc file by an absolute path or through `..`: a file
+outside the PDK's root is no file of the tool's `files`, so Bazel wouldn't track
+it, a local build could reuse an extraction after it changed and a remote worker
+could lack it. A test that loads a changed copy of the rc file, as check_test's
+scaled technology does, gives the program the copy by its own path, `--magicrc`,
+in place of a configuration, which no extraction's action passes
+(`unfinished_extraction_test` holds it absent). The descriptor still names it
 (`Verification.extraction_magicrc`), as no program of the extraction reads it
 now but removing it would change the descriptor's bytes, which some 12,900
 actions read: `//ledare/toolbox/extraction:descriptor_agreement_test` holds it

@@ -953,11 +953,14 @@ layout_action_test(
 )
 
 # The extraction, with its PDK's descriptor, its root and its extraction
-# tool's configuration, not the PDK's manifest, writing its typed result and
-# the text of it.
+# tool's configuration, not the PDK's manifest nor an rc file of its own path,
+# writing its typed result and the text of it.
 layout_action_test(
     name = "unfinished_extraction_test",
-    absent = ["--pdk-manifest"],
+    absent = [
+        "--magicrc",
+        "--pdk-manifest",
+    ],
     arguments = [],
     environment = {"PATH": "/bin:/usr/bin:/usr/local/bin"},
     executable = "ledare/toolbox/extraction/extract_program",
@@ -981,7 +984,10 @@ layout_action_test(
 
 layout_action_test(
     name = "unfinished_extraction_input_target_gds_test",
-    absent = ["--pdk-manifest"],
+    absent = [
+        "--magicrc",
+        "--pdk-manifest",
+    ],
     arguments = [],
     environment = {"PATH": "/bin:/usr/bin:/usr/local/bin"},
     executable = "ledare/toolbox/extraction/extract_program",

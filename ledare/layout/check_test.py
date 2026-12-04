@@ -84,7 +84,6 @@ from ledare.spec.conditions import nominal
 from ledare.spec.measurements.framework.measured import analysed
 from ledare.spec.measurements.measurement_type import Op
 from ledare.tests.chain_fixture import testing
-from ledare.toolbox.extraction import config_pb2
 from third_party.drc import check as drc_program
 from third_party.drc import report_pb2, rules_pb2
 from third_party.drc.resources import configuration
@@ -978,9 +977,10 @@ extract all
             (scaled_directory / source.name).write_text(tech)
         self.assertGreater(count, 0)
         scaled_tech = scaled_directory / Path(filename).name
-        # The program loads the rc file that the extraction tool's
-        # configuration names, joined to the PDK's root, which an absolute
-        # path replaces: a copy of the PDK's that loads the scaled technology.
+        # The program loads the rc file that it is given by its own path,
+        # `--magicrc`, in place of the extraction tool's configuration, which
+        # names its rc file under the PDK's root alone: a copy of the PDK's
+        # that loads the scaled technology.
         rc = Path(extraction_check.descriptor_config(self.pdk).magicrc).name
         script, loads = re.subn(
             r"(?m)^tech load .*$",
@@ -994,7 +994,7 @@ extract all
             self.pdk,
             gds,
             self.directory / "scaled",
-            config=config_pb2.ExtractionConfig(magicrc=str(scaled_directory / rc)),
+            magicrc=scaled_directory / rc,
         )
         for suffix in (".ext", ".res.ext"):
             raw = (self.directory / "scaled" / f"{block.name}{suffix}").read_text()

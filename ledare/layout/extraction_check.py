@@ -9,8 +9,8 @@ where Magic's files and logs stay. What the program failed with is raised as
 its class and words: a tool's failure as eda.py's ToolError, which the
 module's dependency on eda.py lets signoff/programs.py raise again. The
 program reads the caller's PDK's descriptor, as it holds it, not the stock
-one of its name, and the extraction tool's configuration that the caller
-gives, else the descriptor's copy of it (`descriptor_config`)."""
+one of its name, and the descriptor's copy of the extraction tool's
+configuration (`descriptor_config`), or the rc file that the caller gives."""
 
 from __future__ import annotations
 
@@ -48,7 +48,7 @@ def extract_parasitics(
     schematic: circuit_pb2.Package | None = None,
     cells: cell_pb2.Library | None = None,
     dummies: Mapping[str, Sequence[circuit_pb2.Device]] | None = None,
-    config: config_pb2.ExtractionConfig | None = None,
+    magicrc: Path | None = None,
 ) -> Path:
     """Extracts the top cell of `gds` with its parasitic capacitances and
     its wires' resistance, flat, with the net names of the `schematic` that
@@ -57,29 +57,34 @@ def extract_parasitics(
     `cells` turn a quarter, read of them, none without them; and the
     dummies by module that `dummies` gives (`dummies.by_module`), where it
     is given, else those that the `cells` report, else none. Magic starts
-    with the rc file of `config`, the extraction tool's configuration,
-    relative to the PDK's root, else of the descriptor's copy of it
-    (`descriptor_config`). Returns the netlist, `extracted.spice` in
-    `workdir`."""
+    with the rc file of the descriptor's copy of the extraction tool's
+    configuration (`descriptor_config`), relative to the PDK's root, or with
+    `magicrc` where it is given, an rc file by its own path, anywhere, as a
+    test that loads a changed copy of the PDK's gives it, which the
+    program takes as `--magicrc` and no extraction's action does. Returns the
+    netlist, `extracted.spice` in `workdir`."""
     workdir.mkdir(parents=True, exist_ok=True)
     arguments = [
         "--gds={gds}",
         "--descriptor={descriptor}",
         "--pdk-root={pdk_root}",
-        "--config={config}",
         "--magic={magic}",
         "--workdir={workdir}",
         "--out={out}",
     ]
-    given = descriptor_config(pdk) if config is None else config
     inputs: dict[str, bytes | Path] = {
         "gds": gds,
         "descriptor": pdk.descriptor.SerializeToString(),
         "pdk_root": pdk_lib.root(pdk),
-        "config": given.SerializeToString(),
         "magic": magic,
         "workdir": workdir,
     }
+    if magicrc is None:
+        arguments.append("--config={config}")
+        inputs["config"] = descriptor_config(pdk).SerializeToString()
+    else:
+        arguments.append("--magicrc={magicrc}")
+        inputs["magicrc"] = magicrc
     if schematic is not None:
         arguments.append("--circuit={circuit}")
         inputs["circuit"] = schematic.SerializeToString()

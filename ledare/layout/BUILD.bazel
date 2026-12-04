@@ -2295,7 +2295,6 @@ signoff_pool_inputs(
             "//ledare/signoff/symmetry:symmetry_report_py_pb2",
             "//ledare/tests/chain_fixture:chain_description",
             "//ledare/tests/chain_fixture:stage_description",
-            "//ledare/toolbox/extraction:config_py_pb2",
             "//third_party/drc:check",
             "//third_party/drc:report_py_pb2",
             "//third_party/drc:resources",
