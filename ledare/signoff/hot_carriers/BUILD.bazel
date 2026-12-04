@@ -231,16 +231,6 @@ py_library(
     ],
 )
 
-# The planner of the pool of channels, Rust's, one for every block and PDK,
-# which `channel_simulations` runs (plan_rust.rs).
-rust_binary(
-    name = "plan_rust",
-    srcs = ["plan_rust.rs"],
-    edition = RUST_EDITION,
-    visibility = ["//visibility:public"],
-    deps = ["//ledare/signoff/measure:layout_pools_rust"],
-)
-
 # The hot carriers' fixtures, a circuit whose modules state aging-critical
 # devices, and the readings of the cycling inverter of the electromigration
 # check's tests on gf180mcuD, made up or simulated in process, and of a
@@ -458,8 +448,8 @@ no_target_test(
     size = "small",
     forbidden = [":hot_carriers_rust"],
     programs = [
-        ":plan_rust",
-        "//ledare/signoff:pool_readings_rust",
+        "//ledare/toolbox/signoff:channel_planner",
+        "//ledare/toolbox/signoff:pool_readings",
     ],
     why = "The hot carrier check's planner and the pool's readings' program are programs of their own, apart from its report's, so that an edit of the report reruns no plan or readings (proposals/done/layout_in_rust.md, steps 16b and 16c)",
 )

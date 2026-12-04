@@ -468,7 +468,7 @@ _TOOLS_AGREEMENT_ATTRS = {
     "expected_drc_config": attr.label_list(allow_files = True),
     "_expected_channel_planner": attr.label(
         cfg = "exec",
-        default = "//ledare/signoff/hot_carriers:plan_rust",
+        default = "//ledare/toolbox/signoff:channel_planner",
         executable = True,
     ),
     "_expected_diode_bias_report": attr.label(
@@ -488,7 +488,7 @@ _TOOLS_AGREEMENT_ATTRS = {
     ),
     "_expected_electromigration_planner": attr.label(
         cfg = "exec",
-        default = "//ledare/signoff/electromigration:plan_rust",
+        default = "//ledare/toolbox/signoff:electromigration_planner",
         executable = True,
     ),
     "_expected_electromigration_report": attr.label(
@@ -518,7 +518,7 @@ _TOOLS_AGREEMENT_ATTRS = {
     ),
     "_expected_pool_readings": attr.label(
         cfg = "exec",
-        default = "//ledare/signoff:pool_readings_rust",
+        default = "//ledare/toolbox/signoff:pool_readings",
         executable = True,
     ),
     "_expected_preferred_resistor_currents_report": attr.label(
@@ -728,38 +728,6 @@ def _pdk_tools_agreement_impl(ctx):
 
 pdk_tools_agreement_test = analysistest.make(
     _pdk_tools_agreement_impl,
-    attrs = _TOOLS_AGREEMENT_ATTRS,
-)
-
-def _pdk_tools_agreement_rejects_swapped_planners_impl(ctx):
-    env = analysistest.begin(ctx)
-    target = analysistest.target_under_test(env)
-    info = target[PdkInfo]
-    errors = _pdk_tools_agreement_errors(ctx, info)
-    asserts.equals(
-        env,
-        2,
-        len(errors),
-        "expected exactly 2 swapped-planner errors, got: %r" % errors,
-    )
-    asserts.true(
-        env,
-        errors[0].startswith("electromigration pool planner executable mismatch:") and
-        "hot_carriers:plan_rust" in errors[0] and
-        "electromigration:plan_rust" in errors[0],
-        "unexpected electromigration planner error: %r" % errors[0],
-    )
-    asserts.true(
-        env,
-        errors[1].startswith("channel pool planner executable mismatch:") and
-        "electromigration:plan_rust" in errors[1] and
-        "hot_carriers:plan_rust" in errors[1],
-        "unexpected channel planner error: %r" % errors[1],
-    )
-    return analysistest.end(env)
-
-pdk_tools_agreement_rejects_swapped_planners_test = analysistest.make(
-    _pdk_tools_agreement_rejects_swapped_planners_impl,
     attrs = _TOOLS_AGREEMENT_ATTRS,
 )
 

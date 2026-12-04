@@ -41,7 +41,9 @@ class ActionsTest(unittest.TestCase):
         found = python_baselines.of_actions(
             _BLOCK, _PDK, [python_baselines.located(path) for path in _FILES]
         )
-        self.assertCountEqual([name for name, _ in found], python_baselines.required())
+        self.assertCountEqual(
+            [name for name, _ in found], python_baselines.required(_PDK)
+        )
         # The historical byte hashes were recorded on x86.
         if platform.machine().lower() in ("x86_64", "amd64"):
             self.assertEqual(python_baselines.differences(pool, found), [])

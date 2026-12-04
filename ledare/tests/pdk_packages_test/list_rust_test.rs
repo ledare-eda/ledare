@@ -280,7 +280,10 @@ fn full_fixture_list_round_trips() {
         Some(PoolKind::POOL_KIND_CHANNEL)
     );
     assert_eq!(list.pools[1].opt_out_key, "");
-    assert!(list.pools[1].estimates.is_empty());
+    assert_eq!(
+        list.pools[1].estimates,
+        vec!["estimated_electromigration_at_125c".to_string()]
+    );
 
     // Invariant omissions (e.g. GF180MCU's MP.3-MP.12 notes on `matching`).
     assert_eq!(list.invariant_left_out.len(), 1);

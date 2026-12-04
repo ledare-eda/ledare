@@ -15,6 +15,8 @@ load(
     ":pdk_names_analysis_test.bzl",
     "pdk_names_refused_test",
     "pdk_names_refuses_pdk_dep_test",
+    "pdk_names_refuses_toolbox_dep_test",
+    "pdk_names_refuses_toolbox_dep_unset_test",
     "pdk_names_scanned_test",
     "pdk_names_select_descriptors_test",
     "pdk_names_unset_test",
@@ -98,6 +100,15 @@ py_test(
     ],
 )
 
+# The source tree's `.bzl` files as the tests of what the framework names
+# read them, and which are tests' (bzl_sources.py).
+py_library(
+    name = "bzl_sources",
+    testonly = True,
+    srcs = ["bzl_sources.py"],
+    deps = ["@rules_python//python/runfiles"],
+)
+
 py_test(
     name = "pdk_bzl_names_test",
     size = "small",
@@ -112,8 +123,32 @@ py_test(
     },
     python_version = PYTHON_VERSION,
     deps = [
+        ":bzl_sources",
         ":pdk_names",
-        "@rules_python//python/runfiles",
+    ],
+)
+
+# No non-test `.bzl` file of the framework names a label of the toolbox, as
+# a framework rule's private attribute is an edge of the targets that it makes
+# in the blocks' packages, which the `pdk_names` aspect exempts
+# (toolbox_bzl_labels_test.py); and a fixture's literal private default, a
+# load and a `Label` of it are refused.
+py_test(
+    name = "toolbox_bzl_labels_test",
+    size = "small",
+    srcs = ["toolbox_bzl_labels_test.py"],
+    data = [
+        "testdata/toolbox_label_fixture.bzl",
+        "@bzl_sources//:files",
+    ],
+    env = {
+        "BZL_SOURCES": "$(rlocationpaths @bzl_sources//:files)",
+        "TOOLBOX_LABEL_FIXTURE": "$(rlocationpath testdata/toolbox_label_fixture.bzl)",
+    },
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":bzl_sources",
+        ":pdk_names",
     ],
 )
 
@@ -628,6 +663,53 @@ pdk_names_select_descriptors_test(
     name = "pdk_names_resolves_select_descriptors_in_target_config_test",
     read = ["pdk_names_fixture"],
     target_under_test = ":pdk_names_fixture",
+)
+
+# Non-testonly targets of ledare outside ledare/toolbox may not depend on the
+# toolbox, directly, through a target outside `ledare/`, or with the
+# descriptors' flag unset; testonly targets may (proposals/pdk_packages.md,
+# "The dependency test").
+py_library(
+    name = "toolbox_dep_fixture_non_testonly",
+    srcs = ["testdata/names_no_pdk.py"],
+    data = ["//ledare/toolbox/signoff:tools.bzl"],
+    tags = ["manual"],
+)
+
+py_library(
+    name = "toolbox_dep_fixture_transitive",
+    srcs = ["testdata/names_no_pdk.py"],
+    data = ["//tools/lint:toolbox_outside_ledare_fixture"],
+    tags = ["manual"],
+)
+
+py_library(
+    name = "toolbox_dep_fixture_testonly",
+    testonly = True,
+    srcs = ["testdata/names_no_pdk.py"],
+    data = ["//ledare/toolbox/signoff:tools.bzl"],
+    tags = ["manual"],
+)
+
+pdk_names_refuses_toolbox_dep_test(
+    name = "pdk_names_refuses_non_testonly_toolbox_dep_test",
+    target_under_test = ":toolbox_dep_fixture_non_testonly",
+)
+
+pdk_names_refuses_toolbox_dep_test(
+    name = "pdk_names_refuses_transitive_toolbox_dep_test",
+    target_under_test = ":toolbox_dep_fixture_transitive",
+)
+
+pdk_names_refuses_toolbox_dep_unset_test(
+    name = "pdk_names_refuses_toolbox_dep_when_flag_unset_test",
+    target_under_test = ":toolbox_dep_fixture_non_testonly",
+)
+
+pdk_names_scanned_test(
+    name = "pdk_names_allows_testonly_toolbox_dep_test",
+    read = [],
+    target_under_test = ":toolbox_dep_fixture_testonly",
 )
 
 license_check(name = "license_query")

@@ -21,7 +21,7 @@ load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "rules_for_tests")
 load("//ledare:pdk.bzl", "PdkInfo")
 load("//ledare:single_cpu.bzl", "single_cpu_action")
-load("//ledare/spec:simulation.bzl", "SignoffFixtureInfo", "SimulationsInfo", "channel_pool", "electromigration_pool", "pool_readings_arguments", "resolved_readings_action", "signoff_fixture_files", "signoff_pdk_files", "symmetry_pool")
+load("//ledare/spec:simulation.bzl", "SignoffFixtureInfo", "SimulationsInfo", "channel_pool", "electromigration_pool", "listed_pool", "pool_figures", "pool_readings_arguments", "resolved_readings_action", "signoff_fixture_files", "signoff_pdk_files", "symmetry_pool")
 load("//ledare/tests:pdks.bzl", "PDKS")
 
 visibility(INTERNAL)
@@ -146,16 +146,20 @@ def _fixture_readings_impl(ctx):
     }
     simulations = ctx.attr.simulations[SimulationsInfo]
     channels = ctx.attr.channels[SimulationsInfo] if ctx.attr.channels else None
+    pool = listed_pool(fixture.pdk_info, "electromigration")
+    if not pool:
+        fail("%s: %s lists no electromigration pool, whose readings these are" % (ctx.label, fixture.pdk))
 
-    # What the pool was planned of, as its planner was given it, by which
-    # the program binds it (`PoolIdentity`), and the pools, as a block's
-    # readings' action gives them (`pool_readings_arguments`), of a fixture
-    # of no children, at its planning's bound.
+    # What the pool was planned of, as its planner was given it, the pool
+    # entry's figures, by which the program binds it (`PoolIdentity`), and
+    # the pools, as a block's readings' action gives them
+    # (`pool_readings_arguments`), of a fixture of no children, at its
+    # planning's bound.
     given = pool_readings_arguments(
         fixture.block,
         fixture.pdk,
         signoff_pdk_files(fixture.pdk_info) + signoff_fixture_files(fixture) +
-        [("--pool-answers", fixture.pdk_info.answers["pool"])],
+        [("--pool-answers", pool_figures(ctx.label, pool))],
         simulations,
         stored,
         channels = channels,
@@ -166,7 +170,7 @@ def _fixture_readings_impl(ctx):
     )
     single_cpu_action(
         ctx,
-        runner = ctx.attr._runner[DefaultInfo].files_to_run,
+        runner = pool.readings_program,
         args = given.args,
         inputs = given.inputs,
         outputs = stored.values(),
@@ -189,8 +193,8 @@ def _fixture_readings_impl(ctx):
     ]
 
 # The readings of a fixture's pool, `<name>/<check>.binpb` of each of
-# `checks`, by the readings' program that a block's readings' action runs
-# (//ledare/signoff:pool_readings_rust), given what its pools were planned of
+# `checks`, by the readings' program that a block's readings' action runs,
+# the PDK's electromigration pool entry's, given what its pools were planned of
 # and, of the hot carrier check alone, its own pool of channels, at the first
 # `max_conditions` of its use's conditions where given, as its pools were
 # planned: each period held whole (`resolved_readings_action`), as the
@@ -215,11 +219,6 @@ _fixture_readings = rule(
             executable = True,
             cfg = "exec",
         ),
-        "_runner": attr.label(
-            default = "//ledare/signoff:pool_readings_rust",
-            executable = True,
-            cfg = "exec",
-        ),
     },
 )
 
@@ -230,7 +229,8 @@ def signoff_fixture_pools(name, generator, module, case, pdk, block, spec, check
     check's pool of it, `<name>_simulations`, and, where the hot carrier check
     is among `checks`, its pool of channels, `<name>_channel_simulations`,
     each the rule that a block's is (`electromigration_simulations`,
-    `channel_simulations`), by the PDK's answers file of the pool's programs;
+    `channel_simulations`), by the PDK's answers file of the pool's programs,
+    its pool entries' figures;
     and their readings, `<name>`, `<name>/<check>.binpb` of each check. Each
     test-only, `manual`, and private to the package.
 

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The electromigration check's pool, as its Rust planner plans it
-//! (`//ledare/signoff/electromigration:plan_rust`, the Python's
+//! (`//ledare/toolbox/signoff:electromigration_planner`, the Python's
 //! ledare/signoff/electromigration/plan.py and simulation.py): at each
 //! condition of the block's use, held to the PDK's electromigration limits
 //! filled from the pool's answers, each DC state that the block's spec
@@ -17,7 +17,7 @@
 //! the pool's identity (identity.proto's `PoolIdentity`), of its logical
 //! catalog and its groups.
 //!
-//!     plan_rust --block=<label> --pdk=<name> --descriptor=<path>
+//!     electromigration_planner --block=<label> --pdk=<name> --descriptor=<path>
 //!         --circuit=<path> [--spec-file=<path> --requirements-file=<path>]
 //!         --parameters-file=<path> --answers=<path>
 //!         [--stress-coefficients=<path> ...] [--max-conditions=<n>]

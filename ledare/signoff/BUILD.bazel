@@ -1300,7 +1300,10 @@ rust_library(
     crate_name = "signoff_pool_program",
     crate_root = "pool_program.rs",
     edition = RUST_EDITION,
-    visibility = ["//ledare/signoff:__subpackages__"],
+    visibility = [
+        "//ledare/signoff:__subpackages__",
+        "//ledare/toolbox/signoff/pools:__pkg__",
+    ],
     deps = [
         ":readings_rust",
         ":readings_rust_proto",
@@ -1364,7 +1367,10 @@ rust_library(
     crate_name = "signoff_readings",
     crate_root = "readings.rs",
     edition = RUST_EDITION,
-    visibility = ["//ledare/signoff:__subpackages__"],
+    visibility = [
+        "//ledare/signoff:__subpackages__",
+        "//ledare/toolbox/signoff/pools:__pkg__",
+    ],
     deps = [
         ":readings_rust_proto",
         "//ledare:literals_rust",
@@ -1577,8 +1583,8 @@ py_library(
 
 # The readings of each check that reads the pool, of a block's spec and of
 # values that a fixture or a test gives, built in process
-# (pool_readings.py's `of_spec`), as the readings action's program,
-# `pool_readings_rust`, writes them of the pool.
+# (pool_readings.py's `of_spec`), as the readings action's program, the
+# toolbox's (//ledare/toolbox/signoff:pool_readings), writes them of the pool.
 py_library(
     name = "pool_readings",
     srcs = ["pool_readings.py"],
@@ -1597,19 +1603,10 @@ py_library(
     ],
 )
 
-# The readings action's program, Rust's, one for every block and PDK, which
-# `_pool_readings` runs (pool_readings_rust.rs).
-rust_binary(
-    name = "pool_readings_rust",
-    srcs = ["pool_readings_rust.rs"],
-    edition = RUST_EDITION,
-    visibility = ["//visibility:public"],
-    deps = ["//ledare/signoff/measure:layout_pools_rust"],
-)
-
 # The programs of the reports that read their readings link none of the
-# crates of the pools' measurements (ledare/signoff/measure), their
-# benches, which the readings action's program alone links, so that Bazel
+# crates of the pools' measurements (ledare/signoff/measure, and the
+# toolbox's layout pools' crate), their benches, which the readings action's
+# program alone links, the toolbox's, so that Bazel
 # keys each report on its readings and an edit of the benches that leaves
 # them the same reruns no report (proposals/done/layout_in_rust.md, step
 # 16c); and the readings' program does link them, so that the test can tell.
@@ -1626,9 +1623,9 @@ _READING_REPORTS = [
 ]
 
 _RUST_BENCHES = [
-    "//ledare/signoff/measure:layout_pools_rust",
     "//ledare/signoff/measure:measure_rust",
     "//ledare/signoff/measure:prepared_rust",
+    "//ledare/toolbox/signoff/pools:layout_pools_rust",
 ]
 
 no_target_test(
@@ -1644,7 +1641,7 @@ no_target_test(
     size = "small",
     expected = True,
     forbidden = _RUST_BENCHES,
-    programs = [":pool_readings_rust"],
+    programs = ["//ledare/toolbox/signoff:pool_readings"],
 )
 
 # The readings: a block's round-tripped through their file, a failure to

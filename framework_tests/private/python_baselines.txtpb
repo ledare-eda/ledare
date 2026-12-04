@@ -10,7 +10,11 @@
 # holds the Rust programs to them. A file whose bytes a change meant to move
 # is recorded again, on x86, of what the programs then write, and says so in
 # its `rerecorded` (docs/internal/decisions/netlists_and_simulation.md,
-# "Historical simulation byte hashes ...").
+# "Historical simulation byte hashes ..."). A file that the programs write no
+# more is dropped: of the checks that gf180mcuD lists unimplemented, the
+# high-voltage wells and the preferred resistor currents, whose readings no
+# tool of its list reads (proposals/pdk_packages.md, "Step 2's toolbox split",
+# 2.13).
 
 source: "Recorded at commit e13e4b00c78fae664681b5d4ac0fb21b3a8e7399 (main 6f21b9c50 with commit c0cde38f6 and commit 2aa61c907), whose pools and readings actions ran the Python planners and readings programs, by `bazel build` of each pool's readings targets, `//blocks/<block>:<block>_<pdk>_electromigration_readings` (nine files, `<block>_<pdk>_<check>_readings.binpb`) and `//blocks/<block>:<block>_<pdk>_symmetry_readings`, then `sha256sum` and `stat -c %s` of each file in bazel-bin."
 pools {
@@ -29,12 +33,6 @@ pools {
     size: 33381
   }
   readings {
-    of: "high_voltage_wells"
-    target: "//blocks/ota:ota_gf180mcuD_electromigration_readings"
-    sha256: "3b47919083b779581e5e91e653ec635ec5c4751ad18fdd43a82657c65de1b800"
-    size: 33814
-  }
-  readings {
     of: "hot_carriers"
     target: "//blocks/ota:ota_gf180mcuD_electromigration_readings"
     sha256: "664381e417b06e05123caa88eaf7a5d86ca16892ff901432c9086be7e5cda297"
@@ -51,12 +49,6 @@ pools {
     target: "//blocks/ota:ota_gf180mcuD_electromigration_readings"
     sha256: "ce778d8107fe7ae2047e6153ee61eb7941ad5c441808fe9b7ecb33ba2fe17a2a"
     size: 33204
-  }
-  readings {
-    of: "preferred_resistor_currents"
-    target: "//blocks/ota:ota_gf180mcuD_electromigration_readings"
-    sha256: "24ad9170be92d5ce958a917a089129f19b820008a9fd33736f7004737049c943"
-    size: 33814
   }
   readings {
     of: "resistor_currents"
@@ -157,12 +149,6 @@ pools {
     size: 20076
   }
   readings {
-    of: "high_voltage_wells"
-    target: "//blocks/voltage_divider:voltage_divider_gf180mcuD_electromigration_readings"
-    sha256: "3e89172c6a16148425f1b3b8f922d88165d43c6fdf394bd424b816bcd4315695"
-    size: 20402
-  }
-  readings {
     of: "hot_carriers"
     target: "//blocks/voltage_divider:voltage_divider_gf180mcuD_electromigration_readings"
     sha256: "fb3954ccafffe92ad40a1246fe98d3d346d134a4c53adee22f819ee5e4b63ff9"
@@ -179,12 +165,6 @@ pools {
     target: "//blocks/voltage_divider:voltage_divider_gf180mcuD_electromigration_readings"
     sha256: "402946f6a667bad7638a212ff4db10bfa30e9679e645404f47a5c612783b7820"
     size: 20076
-  }
-  readings {
-    of: "preferred_resistor_currents"
-    target: "//blocks/voltage_divider:voltage_divider_gf180mcuD_electromigration_readings"
-    sha256: "e58e19f2d093ba538d8ec90cedc756e376f15fffbc8cc8dec23a0613332653c5"
-    size: 20402
   }
   readings {
     of: "resistor_currents"
@@ -285,12 +265,6 @@ pools {
     size: 83
   }
   readings {
-    of: "high_voltage_wells"
-    target: "//blocks/cdac:cdac_gf180mcuD_electromigration_readings"
-    sha256: "4531c37db90e62dddbed14c928b8f1cc4ed3a4ef521da1fe983d7ab1b7cb8d73"
-    size: 570
-  }
-  readings {
     of: "hot_carriers"
     target: "//blocks/cdac:cdac_gf180mcuD_electromigration_readings"
     sha256: "0fb57fcce390292303f3f6901bf99249a7a233feab046a821b9bc131dbd82a01"
@@ -307,12 +281,6 @@ pools {
     target: "//blocks/cdac:cdac_gf180mcuD_electromigration_readings"
     sha256: "be7835cc9405a1af57ca1841e6586357f78122170f21219b646594da33a74e65"
     size: 83
-  }
-  readings {
-    of: "preferred_resistor_currents"
-    target: "//blocks/cdac:cdac_gf180mcuD_electromigration_readings"
-    sha256: "4531c37db90e62dddbed14c928b8f1cc4ed3a4ef521da1fe983d7ab1b7cb8d73"
-    size: 570
   }
   readings {
     of: "resistor_currents"
@@ -415,13 +383,6 @@ pools {
     rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 4.79e-07 of their series' largest of the Python's, the times the same."
   }
   readings {
-    of: "high_voltage_wells"
-    target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
-    sha256: "64daa48586b90115a68fb09b1a8ed023c9283ab7641ad10786fce8af4eb4527c"
-    size: 92346488
-    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 2.56e-07 of their series' largest of the Python's, the times the same."
-  }
-  readings {
     of: "hot_carriers"
     target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
     sha256: "2f8df9c60a87ca078ed3d0c160a605ec3300d7e44708e0ff8eb5afb3c6b2e8b5"
@@ -439,13 +400,6 @@ pools {
     target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
     sha256: "b67aad30675c3afa05fc98be964274bff092c9791250afbc651388d74430ec38"
     size: 6142
-  }
-  readings {
-    of: "preferred_resistor_currents"
-    target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
-    sha256: "3e5d233b164425692ac3d6db10cad9f67e5a4e26a1f97885c1b47f02719abc83"
-    size: 92346488
-    rerecorded: "The metered transient's solver, SPARSE, moved it (docs/internal/decisions/netlists_and_simulation.md, \"An activity's metered transient solves on SPARSE ...\"): recorded again on x86_64 of the file that the build of commit 433c9912f of pull request #111 wrote, whose figures are within 4.79e-07 of their series' largest of the Python's, the times the same."
   }
   readings {
     of: "resistor_currents"

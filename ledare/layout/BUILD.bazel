@@ -1429,9 +1429,13 @@ no_dependency_test(
 # simulation, which a sweep and tests run, and LVS's program doesn't carry.
 # The extraction as a sweep and the tests run it: its program run as a
 # process, in a working directory that they keep, which carries the
-# program, not the extraction's Python.
+# program, not the extraction's Python. Both test-only: they run the
+# toolbox's programs, which no framework target that isn't depends on
+# (decisions/pdks_and_tools.md, "Ledare's non-test code names no PDK or PDK
+# package, ...").
 py_library(
     name = "extraction_check",
+    testonly = True,
     srcs = ["extraction_check.py"],
     data = ["//ledare/toolbox/extraction:extract_program"],
     deps = [
@@ -1449,6 +1453,7 @@ py_library(
 
 py_library(
     name = "verified",
+    testonly = True,
     srcs = ["verified.py"],
     deps = [
         ":cell_py_pb2",

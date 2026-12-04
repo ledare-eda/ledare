@@ -1,0 +1,283 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:dependency_test.bzl", "no_dependency_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
+load("//LICENSES:lint.bzl", "license_check")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load(":pool_program.bzl", "pool_program")
+
+# The toolbox's layout pools: the electromigration check's pool and the hot
+# carrier check's of channels, their planners and the readings of every check
+# of the pool, which a PDK's pool entries name (`electromigration_pool`,
+# `channel_pool` in ledare/toolbox/signoff/tools.bzl) and the framework's
+# rounds and readings action run (ledare/spec/simulation.bzl's `_layout_pool`,
+# ledare/ledare.bzl's `_pool_readings`). They moved here from
+# ledare/signoff/measure, electromigration, hot_carriers and the package's
+# root (proposals/pdk_packages.md, "Step 2's toolbox split", 2.13); the
+# measuring that the symmetry and matching checks share with them stays the
+# framework's (`//ledare/signoff/measure:measure_rust` and `:prepared_rust`).
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//visibility:private"],
+)
+
+# A DC state's state of the electromigration check's pool
+# (electromigration/simulation.proto), which its planner keeps and the
+# pool's readings read, its maps in their keys' order; em_plan.rs writes
+# it as protobuf's Python does.
+buffa_rust_library(
+    name = "dc_terminals_rust_proto",
+    ordered_maps = True,
+    proto = "//ledare/signoff/electromigration:simulation_proto",
+)
+
+# The crate `signoff_layout_pools` (layout_pools.rs): the electromigration
+# check's pool and the hot carrier check's of channels, their planners and
+# the readings of every check of the pool (proposals/done/measurement_api.md,
+# step 7c), which the three programs below run. Its tests share the fixtures
+# of ledare/signoff/measure (`testing.rs`, `stage_testing.rs`), which
+# `signoff_measure` and `signoff_prepared` compile too.
+rust_library(
+    name = "layout_pools_rust",
+    srcs = [
+        "channels_plan.rs",
+        "channels_plan_tests.rs",
+        "em_plan.rs",
+        "em_plan_tests.rs",
+        "layout_pool.rs",
+        "layout_pool_tests.rs",
+        "layout_pools.rs",
+        "pool_readings.rs",
+        "pool_readings_memory_tests.rs",
+        "pool_readings_tests.rs",
+        "pools_testing.rs",
+        "spool.rs",
+        "spool_tests.rs",
+        "//ledare/signoff/measure:stage_testing.rs",
+        "//ledare/signoff/measure:testing.rs",
+    ],
+    crate_name = "signoff_layout_pools",
+    crate_root = "layout_pools.rs",
+    edition = RUST_EDITION,
+    # Of the architecture tests of ledare/signoff, which hold the reports
+    # apart from it.
+    visibility = ["//ledare/signoff:__pkg__"],
+    deps = [
+        ":dc_terminals_rust_proto",
+        "//ledare:literals_rust",
+        "//ledare:python_format_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/pdk:descriptor_answers_rust_proto",
+        "//ledare/pdk:estimate_part_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/schematic/procedural:declarations_rust_proto",
+        "//ledare/signoff:pool_program_rust",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff:readings_rust_proto",
+        "//ledare/signoff/hot_carriers:channel_readings_rust_proto",
+        "//ledare/signoff/measure:measure_rust",
+        "//ledare/signoff/measure:prepared_rust",
+        "//ledare/sim:raw_plot",
+        "//ledare/sim/compile",
+        "//ledare/sim/compile:session_buffa_proto",
+        "//ledare/sim/waveforms:reader",
+        "//ledare/spec/runner",
+        "//ledare/spec/runner:data_spec_rust_proto",
+        "//ledare/spec/runner:decode",
+        "//ledare/spec/runner:fixtures",
+        "//ledare/spec/runner:preparation_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# The planner of the electromigration check's pool, one for every block and
+# PDK (em_plan_main.rs), which the pool's entry names
+# (`//ledare/toolbox/signoff:electromigration_planner`).
+rust_binary(
+    name = "em_plan",
+    srcs = ["em_plan_main.rs"],
+    crate_root = "em_plan_main.rs",
+    edition = RUST_EDITION,
+    deps = [":layout_pools_rust"],
+)
+
+pool_program(
+    name = "electromigration_planner",
+    plans = "electromigration",
+    program = ":em_plan",
+    visibility = ["//visibility:public"],
+)
+
+# The planner of the hot carrier check's pool of channels, one for every
+# block and PDK (channels_plan_main.rs), which the pool's entry names
+# (`//ledare/toolbox/signoff:channel_planner`).
+rust_binary(
+    name = "channels_plan",
+    srcs = ["channels_plan_main.rs"],
+    crate_root = "channels_plan_main.rs",
+    edition = RUST_EDITION,
+    deps = [":layout_pools_rust"],
+)
+
+pool_program(
+    name = "channel_planner",
+    plans = "channel",
+    program = ":channels_plan",
+    visibility = ["//visibility:public"],
+)
+
+# The readings' program, one for every block and PDK (pool_readings_main.rs),
+# which the electromigration pool's entry names
+# (`//ledare/toolbox/signoff:pool_readings`): one action of a block's reads
+# the electromigration pool and, for the hot carrier check, the pool of
+# channels.
+rust_binary(
+    name = "pool_readings_binary",
+    srcs = ["pool_readings_main.rs"],
+    crate_root = "pool_readings_main.rs",
+    edition = RUST_EDITION,
+    deps = [":layout_pools_rust"],
+)
+
+pool_program(
+    name = "pool_readings",
+    program = ":pool_readings_binary",
+    reads = [
+        "channel",
+        "electromigration",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+_LAYOUT_POOLS_TEST_DATA = {
+    "GF180MCUD_DESCRIPTOR": "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    "GF180MCUD_POOL_ANSWERS": "//pdks/gf180mcuD:gf180mcuD_pool_answers",
+}
+
+_LAYOUT_POOLS_TEST_DEPS = [
+    "//ledare:parameters_rust_proto",
+    "//ledare/sim:session_testing_rust",
+    "@crates//:sha2",
+    "@rules_rust//rust/runfiles",
+]
+
+# Of gf180mcuD's descriptor and its pool's answers, a pool of the current
+# mirror planned and read by hand, its requests compiled, none simulated;
+# the simulated case is layout_pools_physics_test's.
+rust_test(
+    name = "layout_pools_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = [
+        "--test-threads=1",
+        "--skip=physics_",
+    ],
+    crate = ":layout_pools_rust",
+    data = _LAYOUT_POOLS_TEST_DATA.values(),
+    edition = RUST_EDITION,
+    env = {
+        variable: "$(rlocationpath %s)" % label
+        for variable, label in _LAYOUT_POOLS_TEST_DATA.items()
+    },
+    deps = _LAYOUT_POOLS_TEST_DEPS,
+)
+
+# What the readings action allocates of its periods, the mirror's pools'
+# transients 40,000 times long, at one condition and at 25
+# (pool_readings_memory_tests.rs), counted by an allocator of its own, the
+# whole binary's: one thread, as it counts the harness's too.
+rust_test(
+    name = "pool_readings_memory_test",
+    size = "small",
+    args = [
+        "--test-threads=1",
+        "::memory::",
+    ],
+    crate = ":layout_pools_rust",
+    crate_features = ["memory_test"],
+    data = _LAYOUT_POOLS_TEST_DATA.values(),
+    edition = RUST_EDITION,
+    env = {
+        variable: "$(rlocationpath %s)" % label
+        for variable, label in _LAYOUT_POOLS_TEST_DATA.items()
+    },
+    deps = _LAYOUT_POOLS_TEST_DEPS,
+)
+
+_LAYOUT_POOLS_PHYSICS_TEST_DATA = _LAYOUT_POOLS_TEST_DATA | {
+    "GF180MCUD_MODELS": "//pdks/gf180mcuD:gf180mcuD_models",
+    "GF180MCUD_STRESS_COEFFICIENTS": "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_coefficients_binpb",
+    "KERNEL": "//ledare/sim/solver:kernel",
+}
+
+# An activity's metered transient of a nested block and its bench's own,
+# simulated by the solver's kernel on Ledare's copy of gf180mcuD's models,
+# as a pool simulates them (operating_point_test.py's `MeteredTest`): two
+# sessions of 9 ns, 0.05 s in all alone (2026-12-01); with the stored
+# transient's two sessions and a shift register's metered transient of 34
+# ns, on SPARSE, 1 s in all (2026-12-04).
+rust_test(
+    name = "layout_pools_physics_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = [
+        "--test-threads=1",
+        "physics_",
+    ],
+    crate = ":layout_pools_rust",
+    data = _LAYOUT_POOLS_PHYSICS_TEST_DATA.values(),
+    edition = RUST_EDITION,
+    env = {
+        variable: "$(rlocationpath %s)" % label
+        for variable, label in _LAYOUT_POOLS_PHYSICS_TEST_DATA.items()
+    },
+    deps = _LAYOUT_POOLS_TEST_DEPS,
+)
+
+_PROGRAMS = [
+    ":channel_planner",
+    ":electromigration_planner",
+    ":pool_readings",
+]
+
+# The programs that every block's pools run carry no sign-off file's
+# messages, so that a new hazard reruns no plan or readings, as each block's
+# `name_signoff_imports_test` holds its own programs (ledare/ledare.bzl;
+# decisions/pdks_and_tools.md, "A sign-off answer is in a file that only its
+# readers load, ..."); they named these until the programs became the
+# PDK's pool entries'.
+no_dependency_test(
+    name = "pool_programs_signoff_imports_test",
+    size = "small",
+    forbidden = ["ledare/pdk/signoff_pb2.py"],
+    programs = _PROGRAMS,
+    why = "The layout pools' programs may not depend on //ledare/pdk:signoff_py_pb2, so that a new hazard reruns none of them (decisions/pdks_and_tools.md, \"A sign-off answer is in a file that only its readers load, ...\")",
+)
+
+# Nor any PDK's file or copy of its models, which they don't read, nor what
+# draws a layout, as each block's `name_check_imports_test` holds its checks'
+# programs (decisions/blocks.md, "A block's layout code is apart from its
+# other code, ..."; decisions/pdks_and_tools.md, "DRC, LVS and extraction
+# depend on the PDK's files that their tools read, ...").
+no_dependency_test(
+    name = "pool_programs_check_imports_test",
+    size = "small",
+    forbidden_pdks = "//ledare/tests:all_pdks",
+    forbidden_targets = [
+        "//ledare/layout/procedural:script",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/routing/lowering/program:lower",
+        "//ledare/layout/stick:diagram",
+    ],
+    programs = _PROGRAMS,
+    why = "The layout pools' programs read what a layout's action drew and draw nothing: they depend on no PDK file nor copy of the models, nor on the drawing (decisions/blocks.md, \"A block's layout code is apart from its other code, ...\")",
+)
+
+license_check(name = "license_query")

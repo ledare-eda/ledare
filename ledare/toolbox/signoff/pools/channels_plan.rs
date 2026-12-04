@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The hot carrier check's pool of channels, as its Rust planner plans it
-//! (`//ledare/signoff/hot_carriers:plan_rust`, the Python's
+//! (`//ledare/toolbox/signoff:channel_planner`, the Python's
 //! ledare/signoff/hot_carriers/hot_carriers_plan.py and
 //! ledare/signoff/channels.py): at each condition of the electromigration
 //! check's pool, each activity's transient of the electromigration check's
@@ -12,7 +12,7 @@
 //! differ only in a passive corner that changes nothing share one stored
 //! entry, which alone is planned (`pooled`).
 //!
-//!     plan_rust --block=<label> --pdk=<name> --descriptor=<path>
+//!     channel_planner --block=<label> --pdk=<name> --descriptor=<path>
 //!         --circuit=<path> [--spec-file=<path> --requirements-file=<path>]
 //!         --parameters-file=<path> --pool-answers=<path>
 //!         [--stress-coefficients=<path> ...] [--max-conditions=<n>]

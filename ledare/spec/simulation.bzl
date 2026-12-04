@@ -404,7 +404,7 @@ def resolved_readings_action(ctx, resolver, stored, resolved, simulations, chann
 def pool_readings_arguments(block, pdk, files, simulations, readings, channels = None, extra = None):
     """The arguments and inputs of a pool's readings' action.
 
-    What the readings' program (//ledare/signoff:pool_readings_rust) is
+    What the readings' program (//ledare/toolbox/signoff:pool_readings) is
     given, of a block's pools (`_pool_readings` in ledare/ledare.bzl) and of
     a test's fixture's (ledare/signoff/fixture_pools.bzl) alike, so that the
     two can't drift apart.
@@ -1718,9 +1718,51 @@ def symmetry_pool(name, testonly = True, tags = [], visibility = None, **kwargs)
     """
     _pool_targets(name, SYMMETRY_STAGES, _symmetry_round, symmetry_simulations, testonly, tags, visibility, **kwargs)
 
-def _pdk_lists_pool(pdk_info, kind):
-    """Whether `pdk_info` declares a layout simulation pool of `kind`."""
-    return any([pool.kind == kind for pool in pdk_info.pools])
+def listed_pool(pdk_info, kind):
+    """The `PdkPoolInfo` of the layout pool of `kind` that `pdk_info` lists, or None.
+
+    Its entry names what the pool's rounds run and read: its planner, the
+    readings' program of the electromigration pool, and its figures
+    (`ledare_pool` in ledare/pdk_checks.bzl), the toolbox's, which no
+    framework default replaces (proposals/pdk_packages.md, "Step 2's toolbox
+    split", 2.13).
+
+    Args:
+      pdk_info: The process's `PdkInfo` provider.
+      kind: The toolbox pool kind, `"electromigration"` or `"channel"`.
+
+    Returns:
+      The pool's `PdkPoolInfo`, or None where the PDK lists no pool of `kind`.
+    """
+    for pool in pdk_info.pools:
+        if pool.kind == kind:
+            return pool
+    return None
+
+def pool_figures(label, pool):
+    """The one answers file that `pool`'s entry gives as its `figures`.
+
+    What the toolbox's planners and the readings' program read as the PDK's
+    answers file of the pools' programs where no block compiles its own (a
+    test's fixture).
+
+    Args:
+      label: The label of the rule's target, which the error names.
+      pool: The `PdkPoolInfo` of the pool's entry.
+
+    Returns:
+      The File; fails where the entry gives other than one `.binpb` file.
+    """
+    found = pool.figures.to_list()
+    if len(found) != 1 or not found[0].basename.endswith(".binpb"):
+        fail("%s: the %s pool's entry %s gives %d figures (%s), but its programs read one answers file, a .binpb" % (
+            label,
+            pool.kind,
+            pool.label,
+            len(found),
+            ", ".join([f.short_path for f in found]),
+        ))
+    return found[0]
 
 def _unlisted_layout_pool(ctx, schedule, of):
     """Empty providers with no actions for a layout pool that the PDK does not list.
@@ -1775,7 +1817,7 @@ def _unlisted_layout_pool(ctx, schedule, of):
 # The electromigration check's stages: at a DC state, the operating point,
 # then each device held at its terminals' voltages; over an activity's
 # period, its transient alone, in the first (`Measure::max_stages` in
-# ledare/signoff/measure/layout_pool.rs).
+# ledare/toolbox/signoff/pools/layout_pool.rs).
 _ELECTROMIGRATION_SCHEDULE = simulation_schedule(stages = 2)
 
 def _electromigration_simulations_impl(ctx):
@@ -1788,8 +1830,9 @@ def _layout_pool(ctx, schedule, answers_flag, of, kind):
     actions and returns empty providers (`_unlisted_layout_pool`).
 
     Args:
-      ctx: The rule's context, with `_LAYOUT_POOL_ATTRS` and the planner,
-        `_planner`, the check's Rust program, one for every block and PDK.
+      ctx: The rule's context, with `_LAYOUT_POOL_ATTRS`. The planner is the
+        PDK's pool entry's (`PdkPoolInfo.planner`), the toolbox's, one for
+        every block and PDK.
       schedule: A `simulation_schedule(...)` struct.
       answers_flag: The planner's flag of `answers`.
       of: Whose schedule it is (`_round_of`).
@@ -1800,7 +1843,8 @@ def _layout_pool(ctx, schedule, answers_flag, of, kind):
       The round's providers.
     """
     planned = _planned_of(ctx)
-    if not _pdk_lists_pool(planned.pdk_info, kind):
+    pool = listed_pool(planned.pdk_info, kind)
+    if not pool:
         return _unlisted_layout_pool(ctx, schedule, of)
 
     # A block without a spec declares no DC state or activity and has no
@@ -1815,10 +1859,10 @@ def _layout_pool(ctx, schedule, answers_flag, of, kind):
             fail("%s: `answers` must produce a .binpb file, got %s" % (ctx.label, answers_files[0].basename))
         answers_file = answers_files[0]
     else:
-        answers_file = planned.pdk_info.answers["pool"]
+        answers_file = pool_figures(ctx.label, pool)
     return _pool(
         ctx,
-        runner = ctx.attr._planner[DefaultInfo].files_to_run,
+        runner = pool.planner,
         args = [
             "--pdk=" + planned.pdk,
             "--block=" + planned.block,
@@ -1837,15 +1881,16 @@ def _layout_pool(ctx, schedule, answers_flag, of, kind):
     )
 
 # What both pools that a check of a layout plans have (`_layout_pool`): a
-# block's, or a test's fixture's (`_PLANNED_ATTRS`).
+# block's, or a test's fixture's (`_PLANNED_ATTRS`). The planner is the PDK's
+# pool entry's (`listed_pool`).
 _LAYOUT_POOL_ATTRS = dict(POOL_ATTRS, **dict(_PLANNED_ATTRS, **{
     # The PDK's answers file of the pool's programs, the block's own,
     # compiled from what it takes of the estimates that the planning reads
     # (`_planned_answers` in ledare/ledare.bzl); when omitted (as for a
-    # fixture), defaults to `PdkInfo.answers["pool"]`. Uses `allow_files = True`
-    # so both a direct source `.binpb` file and an empty `_planned_answers`
-    # target (when no layout pool is listed) analyse cleanly; the listed path
-    # enforces exactly one `.binpb` file.
+    # fixture), the pool entry's figures (`pool_figures`). Uses
+    # `allow_files = True` so both a direct source `.binpb` file and an empty
+    # `_planned_answers` target (when no layout pool is listed) analyse
+    # cleanly; the listed path enforces exactly one `.binpb` file.
     "answers": attr.label(allow_files = True),
     # The block's `name_<pdk>_schematic_circuit`, in the place of `layout`,
     # of a sweep's variant that draws no layout (`ledare_sweep`'s
@@ -1854,21 +1899,11 @@ _LAYOUT_POOL_ATTRS = dict(POOL_ATTRS, **dict(_PLANNED_ATTRS, **{
     "circuit": attr.label(providers = [LedareCircuitInfo]),
 }))
 
-_ELECTROMIGRATION_POOL_ATTRS = dict(_LAYOUT_POOL_ATTRS, **{
-    # The planner, a program apart from the report's
-    # (ledare/signoff/measure/em_plan.rs), which no block's code is in.
-    "_planner": attr.label(
-        default = "//ledare/signoff/electromigration:plan_rust",
-        executable = True,
-        cfg = "exec",
-    ),
-})
-
 # A round of the electromigration test's pool but the last.
 _electromigration_round = rule(
     implementation = _electromigration_simulations_impl,
     cfg = sessions_reset,
-    attrs = dict(_ELECTROMIGRATION_POOL_ATTRS, **_PLANNING_ATTRS),
+    attrs = dict(_LAYOUT_POOL_ATTRS, **_PLANNING_ATTRS),
 )
 
 # The simulations of the electromigration test of `block`'s `layout`: the
@@ -1887,7 +1922,7 @@ _electromigration_round = rule(
 # (`electromigration_pool`).
 electromigration_simulations = rule(
     implementation = _electromigration_simulations_impl,
-    attrs = dict(_ELECTROMIGRATION_POOL_ATTRS, **_ROUND_ATTRS),
+    attrs = dict(_LAYOUT_POOL_ATTRS, **_ROUND_ATTRS),
 )
 
 # The number of the electromigration check's pool's stages.
@@ -1906,28 +1941,17 @@ def electromigration_pool(name, testonly = True, tags = [], visibility = None, *
     _pool_targets(name, _ELECTROMIGRATION_SCHEDULE.stages, _electromigration_round, electromigration_simulations, testonly, tags, visibility, **kwargs)
 
 # The hot carrier check's stage: over an activity's period, its transient
-# alone (`Measure::Channels` in ledare/signoff/measure/layout_pool.rs).
+# alone (`Measure::Channels` in ledare/toolbox/signoff/pools/layout_pool.rs).
 _CHANNEL_SCHEDULE = simulation_schedule(stages = 1)
 
 def _channel_simulations_impl(ctx):
     return _layout_pool(ctx, _CHANNEL_SCHEDULE, "--pool-answers", "the hot carrier check", "channel")
 
-_CHANNEL_POOL_ATTRS = dict(_LAYOUT_POOL_ATTRS, **{
-    # The planner, a program apart from the report's
-    # (ledare/signoff/measure/channels_plan.rs), which no block's code
-    # is in.
-    "_planner": attr.label(
-        default = "//ledare/signoff/hot_carriers:plan_rust",
-        executable = True,
-        cfg = "exec",
-    ),
-})
-
 # A round of the hot carrier test's pool but the last.
 _channel_round = rule(
     implementation = _channel_simulations_impl,
     cfg = sessions_reset,
-    attrs = dict(_CHANNEL_POOL_ATTRS, **_PLANNING_ATTRS),
+    attrs = dict(_LAYOUT_POOL_ATTRS, **_PLANNING_ATTRS),
 )
 
 # The simulations of the hot carrier test of `block`'s `layout`: each
@@ -1938,7 +1962,7 @@ _channel_round = rule(
 # The pool's own target is its last round (`channel_pool`).
 channel_simulations = rule(
     implementation = _channel_simulations_impl,
-    attrs = dict(_CHANNEL_POOL_ATTRS, **_ROUND_ATTRS),
+    attrs = dict(_LAYOUT_POOL_ATTRS, **_ROUND_ATTRS),
 )
 
 # The number of the hot carrier check's pool's stages.

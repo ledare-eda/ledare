@@ -204,8 +204,16 @@ fails that tool's runs alone, in each block's sign-off reports. Entries that
 name one configured tool share one run of it, whatever their order in `checks`.
 
 `ledare_pool` declares a layout simulation pool's `kind`, optional
-`opt_out_key`, `figures` files, declared `estimates`, `planner` executable, and
-optional `readings_program` executable.
+`opt_out_key`, `figures` files, declared `estimates`, its `planner` and, of an
+`electromigration` pool, its `readings_program`. The pool's rounds run its
+planner, and a block's readings action runs the `electromigration` pool's
+readings program, which reads the `channel` pool too, so `ledare_pool` holds
+each program to the pool's kind by what the program states in
+`PdkPoolProgramInfo` (`plans`, `reads`), as the toolbox's programs do. It
+refuses a planner of another kind, a program that states nothing, an
+`electromigration` pool without a readings program, and a `channel` pool with
+one. Where no block compiles its own answers, as of a test's fixture, the
+planners and the readings program read the pool's one `figures` file.
 
 `@ledare//ledare/toolbox/signoff:tools.bzl` wraps `ledare_check_tool` and
 `ledare_pool` with the executables and action traits of Ledare's built-in
@@ -225,8 +233,8 @@ estimates:
 | `narrow_poly_tool` | `pool_check` | Wraps the narrow poly width and DC drop report program |
 | `hot_carriers_tool` | `pool_check` | Wraps the least-length MOSFET hot-carriers report program (reads `electromigration` and `channel` pools) |
 | `diode_bias_tool` | `pool_check` | Wraps the reverse-biased diode report program |
-| `electromigration_pool` | `electromigration` | Declares the electromigration layout simulation pool metadata and opt-out key |
-| `channel_pool` | `channel` | Declares the channel-current simulation pool metadata |
+| `electromigration_pool` | `electromigration` | Declares the electromigration layout simulation pool with the toolbox's planner and readings program, and its opt-out key |
+| `channel_pool` | `channel` | Declares the channel-current simulation pool with the toolbox's planner |
 
 At analysis time, `ledare_check_tool` and `ledare_pdk` enforce that:
 
@@ -237,6 +245,9 @@ At analysis time, `ledare_check_tool` and `ledare_pdk` enforce that:
   `ledare_pdk.pools`.
 - Every estimate named on a pool is declared in `ledare_pdk.estimates` with
   `plans = True`.
+- Every pool lists the same `estimates` and `figures`, as a block's pools and
+  their readings share one answers file of the pools' programs, filled from
+  those estimates.
 - A pool's `opt_out_key` is only used as a check's key when that check's tool
   plans that pool.
 
@@ -247,11 +258,12 @@ and read `PdkInfo.pools` at analysis time. Where a PDK does not list a pool of a
 kind, that pool's rounds, solver target, stage results, and (when no layout pool
 is listed) `"pool"` answers and readings declare zero actions and return empty
 providers. When the `electromigration` pool is listed,
-`electromigration_readings` writes readings for the PDK's listed pool-reading
-tools—and, transitionally, any unimplemented pool-check entries whose required
-pools are listed, to keep existing readings action keys and baselines unchanged
-until the pool-readings move reruns readings actions—reading
-`hot_carriers_simulations` only when a covered check reads the `channel` pool.
+`electromigration_readings` writes the readings that the PDK's listed
+`pool_check` tools read, none of an entry listed unimplemented, reading
+`hot_carriers_simulations` only when a listed tool reads the `channel` pool. So
+gf180mcuD's readings action writes seven files, without `high_voltage_wells` and
+`preferred_resistor_currents`, which it lists unimplemented, and sky130A's all
+nine.
 
 ## Estimates (`ledare_estimate`)
 

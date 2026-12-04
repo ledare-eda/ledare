@@ -12,6 +12,17 @@ package(
     default_visibility = ["//visibility:private"],
 )
 
+# The tests' fixtures that `signoff_measure` and `signoff_prepared` compile,
+# which the toolbox's layout pools' crate compiles for its tests too
+# (//ledare/toolbox/signoff/pools:layout_pools_rust).
+exports_files(
+    [
+        "stage_testing.rs",
+        "testing.rs",
+    ],
+    visibility = ["//ledare/toolbox/signoff/pools:__pkg__"],
+)
+
 # A sign-off pool's identity, which the Rust planners of the
 # electromigration, channels' and symmetry pools write as their plans'
 # (identity.rs).
@@ -29,7 +40,9 @@ buffa_rust_library(
 # (proposals/done/measurement_api.md, step 7), a pool's identity, its
 # testbenches, what it reads of their results, and the block's spec's hooks
 # and the conditions of its use, which the pools' Rust planners and their
-# readings' writers link. Of no solver, no PDK's cells and no runner.
+# readings' writers link, the symmetry check's here and the layout pools' in
+# the toolbox (ledare/toolbox/signoff/pools). Of no solver, no PDK's cells
+# and no runner.
 rust_library(
     name = "measure_rust",
     srcs = [
@@ -47,7 +60,10 @@ rust_library(
     crate_name = "signoff_measure",
     crate_root = "lib.rs",
     edition = RUST_EDITION,
-    visibility = ["//ledare/signoff:__subpackages__"],
+    visibility = [
+        "//ledare/signoff:__subpackages__",
+        "//ledare/toolbox/signoff/pools:__pkg__",
+    ],
     deps = [
         ":identity_rust_proto",
         "//ledare:literals_rust",
@@ -128,7 +144,10 @@ rust_library(
     crate_name = "signoff_prepared",
     crate_root = "prepared.rs",
     edition = RUST_EDITION,
-    visibility = ["//ledare/signoff:__subpackages__"],
+    visibility = [
+        "//ledare/signoff:__subpackages__",
+        "//ledare/toolbox/signoff/pools:__pkg__",
+    ],
     deps = [
         ":measure_rust",
         "//ledare/pdk:estimate_part_rust_proto",
@@ -173,164 +192,6 @@ rust_test(
         "@crates//:sha2",
         "@rules_rust//rust/runfiles",
     ],
-)
-
-# A DC state's state of the electromigration check's pool
-# (electromigration/simulation.proto), which its planner keeps and the
-# pool's readings read, its maps in their keys' order; em_plan.rs writes
-# it as protobuf's Python does.
-buffa_rust_library(
-    name = "dc_terminals_rust_proto",
-    ordered_maps = True,
-    proto = "//ledare/signoff/electromigration:simulation_proto",
-)
-
-# The crate `signoff_layout_pools` (layout_pools.rs): the electromigration
-# check's pool and the hot carrier check's of channels, their planners and
-# the readings of every check of the pool (proposals/done/measurement_api.md, step
-# 7c), which `//ledare/signoff/electromigration:plan_rust`,
-# `//ledare/signoff/hot_carriers:plan_rust` and
-# `//ledare/signoff:pool_readings_rust` run. A crate of its own beside
-# `signoff_measure`, so that the symmetry pool's step 7d adds there apart.
-rust_library(
-    name = "layout_pools_rust",
-    srcs = [
-        "channels_plan.rs",
-        "channels_plan_tests.rs",
-        "em_plan.rs",
-        "em_plan_tests.rs",
-        "layout_pool.rs",
-        "layout_pool_tests.rs",
-        "layout_pools.rs",
-        "pool_readings.rs",
-        "pool_readings_memory_tests.rs",
-        "pool_readings_tests.rs",
-        "pools_testing.rs",
-        "spool.rs",
-        "spool_tests.rs",
-        "stage_testing.rs",
-        "testing.rs",
-    ],
-    crate_name = "signoff_layout_pools",
-    crate_root = "layout_pools.rs",
-    edition = RUST_EDITION,
-    visibility = ["//ledare/signoff:__subpackages__"],
-    deps = [
-        ":dc_terminals_rust_proto",
-        ":measure_rust",
-        ":prepared_rust",
-        "//ledare:literals_rust",
-        "//ledare:python_format_rust",
-        "//ledare/circuit:circuit_rust_proto",
-        "//ledare/layout/model:tech_rust",
-        "//ledare/pdk:descriptor_answers_rust_proto",
-        "//ledare/pdk:estimate_part_rust_proto",
-        "//ledare/pdk:pdk_rust_proto",
-        "//ledare/quantity:quantity_rust",
-        "//ledare/quantity:quantity_rust_proto",
-        "//ledare/schematic/procedural:declarations_rust_proto",
-        "//ledare/signoff:pool_program_rust",
-        "//ledare/signoff:readings_rust",
-        "//ledare/signoff:readings_rust_proto",
-        "//ledare/signoff/hot_carriers:channel_readings_rust_proto",
-        "//ledare/sim:raw_plot",
-        "//ledare/sim/compile",
-        "//ledare/sim/compile:session_buffa_proto",
-        "//ledare/sim/waveforms:reader",
-        "//ledare/spec/runner",
-        "//ledare/spec/runner:data_spec_rust_proto",
-        "//ledare/spec/runner:decode",
-        "//ledare/spec/runner:fixtures",
-        "//ledare/spec/runner:preparation_rust_proto",
-        "@crates//:buffa",
-    ],
-)
-
-_LAYOUT_POOLS_TEST_DATA = {
-    "GF180MCUD_DESCRIPTOR": "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-    "GF180MCUD_POOL_ANSWERS": "//pdks/gf180mcuD:gf180mcuD_pool_answers",
-}
-
-_LAYOUT_POOLS_TEST_DEPS = [
-    "//ledare:parameters_rust_proto",
-    "//ledare/sim:session_testing_rust",
-    "@crates//:sha2",
-    "@rules_rust//rust/runfiles",
-]
-
-# Of gf180mcuD's descriptor and its pool's answers, a pool of the current
-# mirror planned and read by hand, its requests compiled, none simulated;
-# the simulated case is layout_pools_physics_test's.
-rust_test(
-    name = "layout_pools_rust_test",
-    size = "small",
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = [
-        "--test-threads=1",
-        "--skip=physics_",
-    ],
-    crate = ":layout_pools_rust",
-    data = _LAYOUT_POOLS_TEST_DATA.values(),
-    edition = RUST_EDITION,
-    env = {
-        variable: "$(rlocationpath %s)" % label
-        for variable, label in _LAYOUT_POOLS_TEST_DATA.items()
-    },
-    deps = _LAYOUT_POOLS_TEST_DEPS,
-)
-
-# What the readings action allocates of its periods, the mirror's pools'
-# transients 40,000 times long, at one condition and at 25
-# (pool_readings_memory_tests.rs), counted by an allocator of its own, the
-# whole binary's: one thread, as it counts the harness's too.
-rust_test(
-    name = "pool_readings_memory_test",
-    size = "small",
-    args = [
-        "--test-threads=1",
-        "::memory::",
-    ],
-    crate = ":layout_pools_rust",
-    crate_features = ["memory_test"],
-    data = _LAYOUT_POOLS_TEST_DATA.values(),
-    edition = RUST_EDITION,
-    env = {
-        variable: "$(rlocationpath %s)" % label
-        for variable, label in _LAYOUT_POOLS_TEST_DATA.items()
-    },
-    deps = _LAYOUT_POOLS_TEST_DEPS,
-)
-
-_LAYOUT_POOLS_PHYSICS_TEST_DATA = _LAYOUT_POOLS_TEST_DATA | {
-    "GF180MCUD_MODELS": "//pdks/gf180mcuD:gf180mcuD_models",
-    "GF180MCUD_STRESS_COEFFICIENTS": "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_coefficients_binpb",
-    "KERNEL": "//ledare/sim/solver:kernel",
-}
-
-# An activity's metered transient of a nested block and its bench's own,
-# simulated by the solver's kernel on Ledare's copy of gf180mcuD's models,
-# as a pool simulates them (operating_point_test.py's `MeteredTest`): two
-# sessions of 9 ns, 0.05 s in all alone (2026-12-01); with the stored
-# transient's two sessions and a shift register's metered transient of 34
-# ns, on SPARSE, 1 s in all (2026-12-04).
-rust_test(
-    name = "layout_pools_physics_test",
-    size = "small",
-    # One thread, as every test uses one CPU unless it declares more
-    # (decisions/netlists_and_simulation.md).
-    args = [
-        "--test-threads=1",
-        "physics_",
-    ],
-    crate = ":layout_pools_rust",
-    data = _LAYOUT_POOLS_PHYSICS_TEST_DATA.values(),
-    edition = RUST_EDITION,
-    env = {
-        variable: "$(rlocationpath %s)" % label
-        for variable, label in _LAYOUT_POOLS_PHYSICS_TEST_DATA.items()
-    },
-    deps = _LAYOUT_POOLS_TEST_DEPS,
 )
 
 # The crate `symmetry_measure` (symmetry_measure.rs): the symmetry test's

@@ -321,4 +321,14 @@ genrule(
     visibility = ["//ledare/lint:__pkg__"],
 )
 
+# Fixture outside `ledare/` forwarding a file of the toolbox, for
+# `//ledare/lint`'s analysis test that a non-test `ledare` target cannot reach
+# `ledare/toolbox` transitively through a target outside `ledare/`.
+filegroup(
+    name = "toolbox_outside_ledare_fixture",
+    srcs = ["//ledare/toolbox/signoff:tools.bzl"],
+    tags = ["manual"],
+    visibility = ["//ledare/lint:__pkg__"],
+)
+
 license_check(name = "license_query")

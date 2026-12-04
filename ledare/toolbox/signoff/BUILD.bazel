@@ -14,7 +14,10 @@ exports_files(["tools.bzl"])
 # and pool readings runner. Exporting them here keeps internal targets like
 # `//ledare/signoff/drc:drc_adapt` and `//ledare/signoff:report` inside
 # `//ledare:internal` while letting PDK packages instantiate toolbox macros
-# from outside `//ledare/...`.
+# from outside `//ledare/...`. The pools' planners and readings' program are
+# the toolbox's own (`pools`), each stating what it does of the pools
+# (`PdkPoolProgramInfo`, ledare/pdk_checks.bzl), by which `ledare_pool` holds
+# a pool entry's programs to its kind.
 
 alias(
     name = "drc_check",
@@ -78,17 +81,17 @@ alias(
 
 alias(
     name = "electromigration_planner",
-    actual = "//ledare/signoff/electromigration:plan_rust",
+    actual = "//ledare/toolbox/signoff/pools:electromigration_planner",
 )
 
 alias(
     name = "channel_planner",
-    actual = "//ledare/signoff/hot_carriers:plan_rust",
+    actual = "//ledare/toolbox/signoff/pools:channel_planner",
 )
 
 alias(
     name = "pool_readings",
-    actual = "//ledare/signoff:pool_readings_rust",
+    actual = "//ledare/toolbox/signoff/pools:pool_readings",
 )
 
 license_check(name = "license_query")

@@ -4,8 +4,8 @@
 """The recording of the Python's readings (python_baselines.txtpb) and the
 comparison that python_baselines_actions_test makes with it: the
 recording holds every pool that the BUILD tests, each
-with a readings file of every check that the build's listing names and
-the symmetry check's, once; the comparison names each file that differs,
+with a readings file of every check that the build's listing names of its
+PDK and the symmetry check's, once; the comparison names each file that differs,
 or that either side lacks, has beyond them or has twice, of copies changed
 from the recording, each file read from its path; and the readings
 targets' files are named by what they are of, or by their own names.
@@ -54,11 +54,22 @@ class RecordingTest(unittest.TestCase):
             sorted(_POOLS),
         )
         self.assertEqual(len(_POOLS), 8)
-        names = python_baselines.required()
-        self.assertEqual(len(names), 10)
+        # Every check's readings on sky130A, and none of the two that
+        # gf180mcuD lists unimplemented.
+        self.assertEqual(len(python_baselines.required("sky130A")), 10)
+        self.assertEqual(
+            sorted(
+                set(python_baselines.required("sky130A"))
+                - set(python_baselines.required("gf180mcuD"))
+            ),
+            ["high_voltage_wells", "preferred_resistor_currents"],
+        )
         for pool in baselines.pools:
             with self.subTest(block=pool.block, pdk=pool.pdk):
-                self.assertEqual(sorted(r.of for r in pool.readings), names)
+                self.assertEqual(
+                    sorted(r.of for r in pool.readings),
+                    python_baselines.required(pool.pdk),
+                )
                 for readings in pool.readings:
                     self.assertEqual(len(readings.sha256), 64)
                     self.assertGreater(readings.size, 0)
@@ -71,7 +82,8 @@ class DifferencesTest(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
         self.files = {
-            name: f"{name}'s readings".encode() for name in python_baselines.required()
+            name: f"{name}'s readings".encode()
+            for name in python_baselines.required("gf180mcuD")
         }
         self.pool = _pool(self.files)
 
@@ -165,6 +177,13 @@ class DifferencesTest(unittest.TestCase):
         self.assertEqual(
             python_baselines.differences(beyond, found),
             ["the recording has extra, which no pool reads"],
+        )
+        # The readings of a check that the PDK lists unimplemented, which no
+        # tool of its list reads, are beyond its pools'.
+        unlisted = self.found(dict(self.files, high_voltage_wells=b"x"))
+        self.assertEqual(
+            python_baselines.differences(self.pool, unlisted),
+            ["the programs wrote high_voltage_wells, which no pool reads"],
         )
 
     def test_a_file_written_twice_is_named_and_not_compared(self) -> None:

@@ -19,9 +19,9 @@ load("//tools/pyo3:defs.bzl", "pyo3_module")
 # model/ comes after gds/ alone in the proposal's order (gds, model,
 # devices, statements, rows, subcells, stick, procedural, routing, finish,
 # then draw, fill, extraction, golden, view): every directory below it may
-# depend on it, and sign-off, a sweep's table, which reads a variant's
-# cells, and Ledare's tests, which the proposal places below the layout, and
-# gds/, above it, may not, which its visibility says
+# depend on it, and sign-off, the toolbox's sign-off pools, a sweep's table,
+# which reads a variant's cells, and Ledare's tests, which the proposal places
+# below the layout, and gds/, above it, may not, which its visibility says
 # (`users`, gds/ negated); and it depends on none of the directories below
 # it, nor on the package root's `Layout` or extension, which
 # `dependencies_test` holds, on a query of its crates' dependencies. So
@@ -40,6 +40,7 @@ package_group(
         "//ledare/signoff/...",
         "//ledare/sweep/...",
         "//ledare/tests/...",
+        "//ledare/toolbox/signoff/...",
         "//scratch/...",
     ],
 )
