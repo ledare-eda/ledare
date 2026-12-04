@@ -76,17 +76,27 @@ fn decoded<M: Message + Default>(bytes: &[u8], name: &str) -> Result<M, Raised> 
         .map_err(|_| undecoded(name))
 }
 
+/// Decoded PDK catalogue and identity loaded from a `PdkManifest`.
+pub struct LoadedCatalogue {
+    pub manifest_pdk: String,
+    pub descriptor_pdk: String,
+    pub catalogue: DynamicMessage,
+    pub signoff: Signoff,
+}
+
 /// The PDK's whole catalogue of answers, read from the PDK manifest at
 /// `manifest_rlocation`: its descriptor's answers and, when the manifest sets
 /// `signoff`, its sign-off file, each of its known fields alone, merged, as
 /// the descriptor's fields of `DescriptorSignoff` are `Signoff`'s of the same
-/// numbers; the PdkError of a sign-off file that answers one of them. The
-/// catalogue's bytes, which catalogue.rs reads, and its message.
-fn answers(manifest_rlocation: &str) -> Result<(Vec<u8>, Signoff), Raised> {
+/// numbers; the PdkError of a sign-off file that answers one of them. Returns
+/// `(manifest_pdk, descriptor_pdk, catalogue_bytes, merged_signoff)`.
+fn load_answers(manifest_rlocation: &str) -> Result<(String, String, Vec<u8>, Signoff), Raised> {
     let manifest_path = runfile(manifest_rlocation)?;
     let manifest = LoadedManifest::load(&manifest_path).map_err(manifest_raised)?;
+    let manifest_pdk = manifest.name().to_owned();
     let descriptor_path = manifest.descriptor_path().map_err(manifest_raised)?;
     let descriptor: Pdk = decoded(&bytes_of(&descriptor_path)?, "Pdk")?;
+    let descriptor_pdk = descriptor.name.clone();
     let file_bytes = match manifest.signoff_path() {
         Ok(signoff_path) => {
             let bytes = known(&bytes_of(&signoff_path)?, "Signoff")?;
@@ -107,6 +117,12 @@ fn answers(manifest_rlocation: &str) -> Result<(Vec<u8>, Signoff), Raised> {
         .unwrap_or_default();
     whole.extend_from_slice(&file_bytes);
     let merged: Signoff = decoded(&whole, "Signoff")?;
+    Ok((manifest_pdk, descriptor_pdk, whole, merged))
+}
+
+#[cfg(test)]
+fn answers(manifest_rlocation: &str) -> Result<(Vec<u8>, Signoff), Raised> {
+    let (_, _, whole, merged) = load_answers(manifest_rlocation)?;
     Ok((whole, merged))
 }
 
@@ -188,17 +204,30 @@ fn listed_declines(paths: &[&str]) -> Result<Vec<guidelines::Decline>, Raised> {
     Ok(found)
 }
 
-/// The PDK's whole catalogue of answers, of `pdk` (`answers`), as the
-/// catalogue's crate reads it, and as a message.
-pub fn catalogue_of(manifest_rlocation: &str) -> Result<(DynamicMessage, Signoff), Raised> {
-    let (catalogue_bytes, whole) = answers(manifest_rlocation)?;
+/// Loads the PDK's whole catalogue of answers along with its manifest and
+/// descriptor PDK names.
+pub fn load_catalogue(manifest_rlocation: &str) -> Result<LoadedCatalogue, Raised> {
+    let (manifest_pdk, descriptor_pdk, catalogue_bytes, signoff) =
+        load_answers(manifest_rlocation)?;
     let catalogue = catalogue::read(&catalogue_bytes).ok_or_else(|| {
         Raised::new(
             "google.protobuf.message.DecodeError",
             "Error parsing message with type 'ledare.Signoff'",
         )
     })?;
-    Ok((catalogue, whole))
+    Ok(LoadedCatalogue {
+        manifest_pdk,
+        descriptor_pdk,
+        catalogue,
+        signoff,
+    })
+}
+
+/// The PDK's whole catalogue of answers, of `pdk` (`answers`), as the
+/// catalogue's crate reads it, and as a message.
+pub fn catalogue_of(manifest_rlocation: &str) -> Result<(DynamicMessage, Signoff), Raised> {
+    let loaded = load_catalogue(manifest_rlocation)?;
+    Ok((loaded.catalogue, loaded.signoff))
 }
 
 /// What the target lists of `checks`, of extracted `--listed` arguments, as
@@ -226,10 +255,14 @@ pub(crate) fn known_of(args: &Arguments, checks: &[&str]) -> Result<Known, Raise
     known_from(&args.all("--listed"), checks)
 }
 
-/// Prints a `DrcReport`'s deck and rule lines to `out`. When `filter_key` is
-/// `None` (today's `answers_reading drc`), prints every rule and deck as
-/// before; when `Some(key)` (`signoff_judge`), prints only the rules owned by
-/// `key`.
+/// Prints a `DrcReport`'s deck and rule lines to `out`.
+///
+/// When `filter_key` is `None` (today's `answers_reading drc`), streams the
+/// header, each deck, and each rule directly to `out` in original order without
+/// summing rule counts, so malformed reports with unknown later deck kinds or
+/// overflowing rule counts preserve legacy behavior verbatim. When `Some(key)`
+/// (`signoff_judge`), accumulates filtered rule totals in `i128` and prints
+/// only the rules owned by `key`.
 pub fn print_drc_rules(
     report: &DrcReport,
     decked: &[(&str, DeckRules)],
@@ -238,24 +271,59 @@ pub fn print_drc_rules(
     has_lyrdb: bool,
     out: &mut dyn Write,
 ) -> Result<(), Raised> {
-    let mut shown_violations: i64 = 0;
+    let Some(key) = filter_key else {
+        print(
+            out,
+            &format!(
+                "DRC of {} on {}: {} violation(s)",
+                report.cell, report.pdk, report.violations
+            ),
+        )?;
+        for deck in &report.decks {
+            let kind = deck_name(deck.kind.to_i32()).map_err(answers_raised)?;
+            let mut named = vec![kind, deck.deck.as_str()];
+            named.extend(deck.options.iter().map(String::as_str));
+            print(out, &format!("  {}: {}", named.join(" "), deck.violations))?;
+            for rule in &deck.rules {
+                let finding = drc_finding(decked, deck, rule).map_err(answers_raised)?;
+                let said = describe_drc_rule(finding.key, finding.item, rule, listed);
+                print(out, &format!("    {said}"))?;
+                // Magic's antenna check's, under the rule of their plane.
+                for violation in &deck.antennas {
+                    if rule.description
+                        == format!("Antenna violation detected at plane {}", violation.plane)
+                    {
+                        print(out, &format!("            {}", describe_antenna(violation)))?;
+                    }
+                }
+            }
+        }
+        if report.violations != 0 && has_lyrdb {
+            print(
+                out,
+                "Where each violation is: drc/drc.lyrdb in the test's outputs",
+            )?;
+        }
+        return Ok(());
+    };
+
+    let mut entry_violations: i128 = 0;
     let mut decks_out: Vec<(String, Vec<String>)> = Vec::new();
     for deck in &report.decks {
         let kind = deck_name(deck.kind.to_i32()).map_err(answers_raised)?;
         let mut named = vec![kind, deck.deck.as_str()];
         named.extend(deck.options.iter().map(String::as_str));
         let mut deck_lines = Vec::new();
-        let mut deck_violations: i64 = 0;
+        let mut deck_violations: i128 = 0;
         for rule in &deck.rules {
             let finding = drc_finding(decked, deck, rule).map_err(answers_raised)?;
-            if filter_key.is_some_and(|key| finding.key != key) {
+            if finding.key != key {
                 continue;
             }
-            deck_violations += rule.violations;
-            shown_violations += rule.violations;
+            deck_violations += i128::from(rule.violations);
+            entry_violations += i128::from(rule.violations);
             let said = describe_drc_rule(finding.key, finding.item, rule, listed);
             deck_lines.push(format!("    {said}"));
-            // Magic's antenna check's, under the rule of their plane.
             for violation in &deck.antennas {
                 if rule.description
                     == format!("Antenna violation detected at plane {}", violation.plane)
@@ -264,31 +332,18 @@ pub fn print_drc_rules(
                 }
             }
         }
-        let displayed_deck_violations = if filter_key.is_none() {
-            deck.violations
-        } else {
-            deck_violations
-        };
-        if filter_key.is_none_or(|key| key == DRC) || !deck_lines.is_empty() {
+        if key == DRC || !deck_lines.is_empty() {
             decks_out.push((
-                format!("  {}: {displayed_deck_violations}", named.join(" ")),
+                format!("  {}: {deck_violations}", named.join(" ")),
                 deck_lines,
             ));
         }
     }
-    let header_violations = if filter_key.is_none() {
-        report.violations
-    } else {
-        shown_violations
-    };
-    let subject = match filter_key {
-        None | Some(DRC) => "DRC",
-        Some(key) => key,
-    };
+    let subject = if key == DRC { "DRC" } else { key };
     print(
         out,
         &format!(
-            "{subject} of {} on {}: {header_violations} violation(s)",
+            "{subject} of {} on {}: {entry_violations} violation(s)",
             report.cell, report.pdk
         ),
     )?;
@@ -298,7 +353,7 @@ pub fn print_drc_rules(
             print(out, line)?;
         }
     }
-    if header_violations != 0 && has_lyrdb {
+    if entry_violations != 0 && has_lyrdb {
         print(
             out,
             "Where each violation is: drc/drc.lyrdb in the test's outputs",

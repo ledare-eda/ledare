@@ -833,6 +833,84 @@ fn drc_config_deck_validation_missing_and_mismatched_options() {
     assert_eq!(c3[0].1, "passed");
     assert_eq!(c3[1].1, "failure");
     assert!(c3[1].2.as_deref().unwrap().contains("antennacheck"));
+
+    // 5. Item 1: Omitted --config and empty drc.Decks protobuf both fail clearly.
+    let xml_no_cfg = ws.dir.join("no_cfg.xml");
+    let (status, _, _) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_rloc}"),
+            "--block=//b:inv".into(),
+            format!("--pdk-manifest={manifest_rloc}"),
+            "--entry=drc".into(),
+            format!("--report={only_own}"),
+            "--entry=antenna".into(),
+            format!("--report={only_own}"),
+        ],
+        None,
+        Some(&xml_no_cfg),
+    );
+    assert_eq!(status, 1);
+    let c_no_cfg = parse_xml_cases(&xml_no_cfg);
+    assert_eq!((c_no_cfg[0].1, c_no_cfg[1].1), ("error", "error"));
+    assert!(
+        c_no_cfg[0]
+            .2
+            .as_deref()
+            .unwrap()
+            .contains("requires --config")
+    );
+
+    let empty_cfg = ws.write_proto(
+        "_main/empty_decks.binpb",
+        &ConfiguredDecks {
+            pdk: "toy".into(),
+            ..Default::default()
+        },
+    );
+    let xml_empty_cfg = ws.dir.join("empty_cfg.xml");
+    let (status, _, _) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_rloc}"),
+            "--block=//b:inv".into(),
+            format!("--pdk-manifest={manifest_rloc}"),
+            "--entry=drc".into(),
+            format!("--report={only_own}"),
+            format!("--config={empty_cfg}"),
+            "--entry=antenna".into(),
+            format!("--report={only_own}"),
+            format!("--config={empty_cfg}"),
+        ],
+        None,
+        Some(&xml_empty_cfg),
+    );
+    assert_eq!(status, 1);
+    let c_empty = parse_xml_cases(&xml_empty_cfg);
+    assert_eq!((c_empty[0].1, c_empty[1].1), ("error", "error"));
+    assert!(
+        c_empty[0]
+            .2
+            .as_deref()
+            .unwrap()
+            .contains("no non-guideline decks")
+    );
+}
+
+fn toy_single_deck_config(ws: &mut Workspace) -> String {
+    ws.write_proto(
+        "_main/toy_decks.binpb",
+        &ConfiguredDecks {
+            pdk: "toy".into(),
+            decks: vec![ConfiguredDeck {
+                id: "klayout_drc".into(),
+                runner: Some(Runner::KlayoutDrc(Box::new(KlayoutDrc {
+                    source: Some(KlayoutSource::Deck("toy/toy.drc".into())),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    )
 }
 
 #[test]
@@ -840,6 +918,7 @@ fn drc_works_when_pdk_manifest_omits_signoff_file() {
     // Finding 2: PdkManifest.signoff unset must not fail generic DRC.
     let mut ws = Workspace::new("drc_no_signoff");
     let manifest_rloc = ws.write_toy_pdk(0, &[], PackageGuidelines::default(), false);
+    let decks_rloc = toy_single_deck_config(&mut ws);
     let list_rloc = ws.write_proto(
         "_main/list.binpb",
         &PdkList {
@@ -868,6 +947,7 @@ fn drc_works_when_pdk_manifest_omits_signoff_file() {
             format!("--pdk-manifest={manifest_rloc}"),
             "--entry=drc".into(),
             format!("--report={report_rloc}"),
+            format!("--config={decks_rloc}"),
         ],
         None,
         None,
@@ -884,6 +964,7 @@ fn antenna_only_pdk_catches_drc_report_count_mismatch() {
         PackageGuidelines::default(),
         true,
     );
+    let decks_rloc = toy_single_deck_config(&mut ws);
     let ant_only_list = ws.write_proto(
         "_main/ant_only_list.binpb",
         &PdkList {
@@ -914,12 +995,100 @@ fn antenna_only_pdk_catches_drc_report_count_mismatch() {
             format!("--pdk-manifest={manifest_rloc}"),
             "--entry=antenna".into(),
             format!("--report={mismatched}"),
+            format!("--config={decks_rloc}"),
         ],
         None,
         None,
     );
     assert_eq!(status, 1);
     assert!(stdout.contains("the report counts"));
+}
+
+#[test]
+fn pdk_mismatch_across_list_manifest_config_and_reports_fails() {
+    let mut ws = Workspace::new("pdk_mismatch");
+    let toy_manifest = ws.write_toy_pdk(0, &[], PackageGuidelines::default(), true);
+    let toy_decks = toy_single_deck_config(&mut ws);
+    let other_list = ws.write_proto(
+        "_main/other_list.binpb",
+        &PdkList {
+            name: "other_pdk".into(),
+            checks: vec![
+                tool_entry("drc", CheckToolShape::CHECK_TOOL_SHAPE_DRC),
+                tool_entry("well_bias", CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF),
+                tool_entry("voltages", CheckToolShape::CHECK_TOOL_SHAPE_POOL_CHECK),
+            ],
+            ..Default::default()
+        },
+    );
+    let toy_drc = ws.write_proto(
+        "_main/toy_drc.binpb",
+        &DrcReport {
+            cell: "inv".into(),
+            pdk: "toy".into(),
+            decks: vec![DrcDeck {
+                kind: catalogue::KLAYOUT_DRC.into(),
+                deck: "toy.drc".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let toy_signoff = ws.write_proto(
+        "_main/toy_signoff.binpb",
+        &SignoffReport {
+            cell: "inv".into(),
+            pdk: "toy".into(),
+            checked: vec!["well_bias".into()],
+            ..Default::default()
+        },
+    );
+    let toy_volts = ws.write_proto(
+        "_main/toy_volts.binpb",
+        &VoltagesReport {
+            cell: "inv".into(),
+            pdk: "toy".into(),
+            declared: vec!["the DC state nom".into()],
+            ..Default::default()
+        },
+    );
+
+    // 1. Global manifest mismatch fails immediately with PDK mismatch.
+    let (status, _, stderr) = ws.run_judge(
+        &[
+            format!("--pdk-list={other_list}"),
+            "--block=//b:inv".into(),
+            format!("--pdk-manifest={toy_manifest}"),
+            "--entry=drc".into(),
+            format!("--report={toy_drc}"),
+            format!("--config={toy_decks}"),
+        ],
+        None,
+        None,
+    );
+    assert_eq!(status, 1);
+    assert!(stderr.contains("PDK mismatch"), "stderr={stderr}");
+
+    // 2. Without global manifest, sign-off and pool reports from `toy` fail under `other_pdk`.
+    let xml = ws.dir.join("mismatch_reports.xml");
+    let (status, _, _) = ws.run_judge(
+        &[
+            format!("--pdk-list={other_list}"),
+            "--block=//b:inv".into(),
+            "--entry=well_bias".into(),
+            format!("--report={toy_signoff}"),
+            "--entry=voltages".into(),
+            format!("--report={toy_volts}"),
+        ],
+        Some("well_bias,voltages"),
+        Some(&xml),
+    );
+    assert_eq!(status, 1);
+    let cases = parse_xml_cases(&xml);
+    assert_eq!((cases[1].0.as_str(), cases[1].1), ("well_bias", "error"));
+    assert!(cases[1].2.as_deref().unwrap().contains("PDK mismatch"));
+    assert_eq!((cases[2].0.as_str(), cases[2].1), ("voltages", "error"));
+    assert!(cases[2].2.as_deref().unwrap().contains("PDK mismatch"));
 }
 
 // =========================================================================
@@ -930,6 +1099,7 @@ fn antenna_only_pdk_catches_drc_report_count_mismatch() {
 fn signoff_split_unreported_and_scoped_estimate_ownership() {
     let mut ws = Workspace::new("signoff_split");
     let manifest_rloc = ws.write_toy_pdk(0, &[], PackageGuidelines::default(), true);
+    let decks_rloc = toy_single_deck_config(&mut ws);
     let list_rloc = ws.write_proto(
         "_main/list.binpb",
         &PdkList {
@@ -1020,6 +1190,7 @@ fn signoff_split_unreported_and_scoped_estimate_ownership() {
             format!("--pdk-manifest={manifest_rloc}"),
             "--entry=drc".into(),
             format!("--report={drc_rloc}"),
+            format!("--config={decks_rloc}"),
             "--entry=well_bias".into(),
             format!("--report={signoff_rloc}"),
             format!("--estimates=toy|{est_rloc}"),
@@ -1065,6 +1236,7 @@ fn signoff_split_unreported_and_scoped_estimate_ownership() {
             format!("--pdk-manifest={manifest_rloc}"),
             "--entry=drc".into(),
             format!("--report={drc_rloc}"),
+            format!("--config={decks_rloc}"),
             format!("--estimates=toy|{est_rloc}"),
         ],
         Some("drc"),
@@ -1073,6 +1245,120 @@ fn signoff_split_unreported_and_scoped_estimate_ownership() {
     assert_eq!(status, 1);
     let c2 = parse_xml_cases(&xml2);
     assert_eq!((c2[0].0.as_str(), c2[0].1), ("drc", "error"));
+
+    // Item 3: Unowned stale estimate in a shared --estimates file is refused
+    // identically whether unfiltered or filtered (never misattributed to an
+    // unrelated entry like tap_distance), whereas explicit --owns-estimate
+    // routes strictly to its owner regardless of filter or list order.
+    let clean_signoff = ws.write_proto(
+        "_main/clean_signoff.binpb",
+        &SignoffReport {
+            cell: "inv".into(),
+            pdk: "toy".into(),
+            checked: vec!["tap_distance".into(), "contact_coverage".into()],
+            ..Default::default()
+        },
+    );
+    let stale_only = ws.write_proto(
+        "_main/stale_only.binpb",
+        &EstimateReasons {
+            declined: vec![ExtractedEstimateDecline {
+                estimate: "estimated_contact_coverage".into(),
+                why: "stale".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let two_list = ws.write_proto(
+        "_main/two_list.binpb",
+        &PdkList {
+            name: "toy".into(),
+            checks: vec![
+                tool_entry("tap_distance", CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF),
+                tool_entry("contact_coverage", CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF),
+            ],
+            ..Default::default()
+        },
+    );
+
+    // Without --owns-estimate on a shared file: refused unfiltered AND filtered.
+    let unowned_args = vec![
+        format!("--pdk-list={two_list}"),
+        "--block=//b:inv".into(),
+        format!("--pdk-manifest={manifest_rloc}"),
+        "--entry=tap_distance".into(),
+        format!("--report={clean_signoff}"),
+        format!("--estimates=toy|{stale_only}"),
+        "--entry=contact_coverage".into(),
+        format!("--report={clean_signoff}"),
+        format!("--estimates=toy|{stale_only}"),
+    ];
+    for (tag, filt) in [
+        ("unfiltered", None),
+        ("filt_cc", Some("contact_coverage")),
+        ("filt_td", Some("tap_distance")),
+    ] {
+        let xml_u = ws.dir.join(format!("unowned_{tag}.xml"));
+        let (s, _, _) = ws.run_judge(&unowned_args, filt, Some(&xml_u));
+        assert_eq!(s, 1, "unowned {tag} must fail");
+        let cu = parse_xml_cases(&xml_u);
+        assert!(
+            cu.iter().any(|(_, k, m)| *k == "error"
+                && m.as_deref()
+                    .is_some_and(|s| s.contains("no --owns-estimate owner"))),
+            "expected unowned ValueError for {tag}, got {cu:?}"
+        );
+    }
+
+    // With --owns-estimate=estimated_contact_coverage on contact_coverage:
+    // tap_distance passes and contact_coverage fails with stale estimate,
+    // both unfiltered and filtered.
+    let owned_args = vec![
+        format!("--pdk-list={two_list}"),
+        "--block=//b:inv".into(),
+        format!("--pdk-manifest={manifest_rloc}"),
+        "--entry=tap_distance".into(),
+        format!("--report={clean_signoff}"),
+        format!("--estimates=toy|{stale_only}"),
+        "--entry=contact_coverage".into(),
+        format!("--report={clean_signoff}"),
+        format!("--estimates=toy|{stale_only}"),
+        "--owns-estimate=estimated_contact_coverage".into(),
+    ];
+    let xml_all = ws.dir.join("owned_all.xml");
+    let (s, _, _) = ws.run_judge(&owned_args, None, Some(&xml_all));
+    assert_eq!(s, 1);
+    let ca = parse_xml_cases(&xml_all);
+    assert_eq!((ca[0].0.as_str(), ca[0].1), ("tap_distance", "passed"));
+    assert_eq!((ca[1].0.as_str(), ca[1].1), ("contact_coverage", "failure"));
+    assert!(
+        ca[1]
+            .2
+            .as_deref()
+            .unwrap()
+            .contains("estimated_contact_coverage")
+    );
+
+    let xml_cc = ws.dir.join("owned_cc.xml");
+    let (s, _, _) = ws.run_judge(&owned_args, Some("contact_coverage"), Some(&xml_cc));
+    assert_eq!(s, 1);
+    let ccc = parse_xml_cases(&xml_cc);
+    assert_eq!((ccc[0].0.as_str(), ccc[0].1), ("tap_distance", "skipped"));
+    assert_eq!(
+        (ccc[1].0.as_str(), ccc[1].1),
+        ("contact_coverage", "failure")
+    );
+
+    let xml_td = ws.dir.join("owned_td.xml");
+    let (s, _, _) = ws.run_judge(&owned_args, Some("tap_distance"), Some(&xml_td));
+    assert_eq!(s, 0);
+    let ctd = parse_xml_cases(&xml_td);
+    assert_eq!((ctd[0].0.as_str(), ctd[0].1), ("tap_distance", "passed"));
+    assert_eq!(
+        (ctd[1].0.as_str(), ctd[1].1),
+        ("contact_coverage", "skipped")
+    );
 }
 
 // =========================================================================

@@ -6,10 +6,10 @@
 //! printing, and guideline evaluation with `answers_program::drc`.
 //!
 //! Entries sharing a single `DrcReport` reuse the loaded report, copied DRC
-//! directory, KLayout checked-rules list, `--config` (`drc.Decks`) deck
-//! verification, and `answers_reading::drc_problems` run, while attributing
-//! problems, package-deck guidelines, and missing/mismatched deck diagnostics
-//! to their owning check key.
+//! directory, KLayout checked-rules list, required non-empty `--config`
+//! (`drc.Decks`) deck verification, and `answers_reading::drc_problems` run,
+//! while attributing problems, package-deck guidelines, and missing/mismatched
+//! deck diagnostics to their owning check key.
 
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
@@ -30,7 +30,9 @@ use signoff_rust_proto::ledare::PackageGuidelines;
 use tests_program::files::{Raised, bytes_of, print_problems, runfile};
 
 use crate::arguments::{EntryArgs, ParsedArgs};
-use crate::common::{CatalogueCache, EntryVerdict, decoded_full, missing_report_problem};
+use crate::common::{
+    CatalogueCache, EntryVerdict, check_pdk, decoded_full, missing_report_problem,
+};
 
 /// Cached evaluation state for one shared `DrcReport` run.
 struct LoadedDrcRun {
@@ -108,24 +110,28 @@ struct ConfiguredDeckCheck {
 }
 
 /// Validates every non-`"guidelines"` deck in `config_paths` (`drc.Decks`)
-/// against `report.decks`, returning omissions grouped by affected check key
-/// and the `(key, kind)` pairs already diagnosed.
+/// against `report.decks`, requiring at least one non-guideline deck and
+/// matching `decks.pdk` against `expected_pdk`.
 fn validate_configured_decks(
     report: &DrcReport,
+    expected_pdk: &str,
     decked: &[(&str, DeckRules)],
     config_paths: &[String],
 ) -> Result<ConfiguredDeckCheck, Raised> {
     let mut by_key: HashMap<String, Vec<String>> = HashMap::new();
     let mut reported: HashSet<(String, i32)> = HashSet::new();
+    let mut non_guideline_decks: usize = 0;
 
     for path in config_paths {
         let resolved = runfile(path)?;
         let raw = bytes_of(&resolved)?;
         let decks: ConfiguredDecks = decoded_full(&raw, "drc.Decks")?;
+        check_pdk(expected_pdk, &decks.pdk, &format!("DRC config {path}"))?;
         for configured in &decks.decks {
             if configured.id == "guidelines" {
                 continue;
             }
+            non_guideline_decks += 1;
             let expected_kind = deck_kind(&configured.id)?;
             let (expected_name, expected_options) = expected_deck_identity(configured)?;
             let exact_match = report.decks.iter().any(|d| {
@@ -183,6 +189,13 @@ fn validate_configured_decks(
         }
     }
 
+    if non_guideline_decks == 0 {
+        return Err(Raised::new(
+            "ValueError",
+            "DRC --config specifies no non-guideline decks",
+        ));
+    }
+
     Ok(ConfiguredDeckCheck { by_key, reported })
 }
 
@@ -191,6 +204,7 @@ impl DrcRunCache {
     #[allow(clippy::too_many_arguments)]
     fn load_or_get(
         &mut self,
+        expected_pdk: &str,
         report_rlocation: &str,
         manifest_rlocation: &str,
         files_rlocation: Option<&str>,
@@ -202,7 +216,14 @@ impl DrcRunCache {
     ) -> Result<&LoadedDrcRun, Raised> {
         if !self.runs.contains_key(report_rlocation) {
             let report = read_drc_report(report_rlocation)?;
-            let (catalogue, whole) = catalogues.get(manifest_rlocation)?;
+            check_pdk(
+                expected_pdk,
+                &report.pdk,
+                &format!("DRC report {report_rlocation}"),
+            )?;
+            let loaded_cat = catalogues.get_for_pdk(manifest_rlocation, expected_pdk)?;
+            let catalogue = &loaded_cat.catalogue;
+            let whole = &loaded_cat.signoff;
             let mut checks: Vec<&str> = vec![DRC];
             checks.extend(
                 catalogue::hazards(catalogue)
@@ -254,7 +275,7 @@ impl DrcRunCache {
             let ConfiguredDeckCheck {
                 by_key: config_problems,
                 reported: config_reported,
-            } = validate_configured_decks(&report, &decked_refs, config_paths)?;
+            } = validate_configured_decks(&report, expected_pdk, &decked_refs, config_paths)?;
             let config_failed_keys: HashSet<String> = config_problems.keys().cloned().collect();
 
             let mut problems_by_key = config_problems;
@@ -295,6 +316,7 @@ impl DrcRunCache {
 /// hazard listed by the PDK).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn judge_drc_entry(
+    expected_pdk: &str,
     entry: &CheckEntry,
     entry_args: Option<&EntryArgs>,
     all_args: &ParsedArgs,
@@ -353,8 +375,15 @@ pub(crate) fn judge_drc_entry(
             }
         }
     }
+    if all_config_args.is_empty() {
+        return Err(Raised::new(
+            "ValueError",
+            format!("{key}: DRC check requires --config (drc.Decks)"),
+        ));
+    }
 
     let run = drc_cache.load_or_get(
+        expected_pdk,
         report_rlocation,
         manifest_rlocation,
         files_rlocation,
@@ -381,8 +410,6 @@ pub(crate) fn judge_drc_entry(
 
     let mut problems: Vec<String> = Vec::new();
 
-    // Fallback deck presence verification (supplements `--config` checks when
-    // `--config` is absent or omits a hazard's deck kind).
     if key == DRC {
         if run.report.decks.is_empty() && !run.config_failed_keys.contains(DRC) {
             problems.push("drc: the DRC report contains no deck runs".to_owned());

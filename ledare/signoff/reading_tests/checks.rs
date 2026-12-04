@@ -73,6 +73,24 @@ pub struct PoolRequest<'a> {
     /// `problems` as an implemented-check failure (`signoff_judge`). When false,
     /// today's per-check test behavior is preserved (`reading`).
     pub fail_unanswered: bool,
+    /// When `Some(pdk)`, verifies `report.pdk == pdk` before judging
+    /// (`signoff_judge`). `None` preserves today's per-check test behavior.
+    pub expected_pdk: Option<&'a str>,
+}
+
+fn check_report_pdk(req: &PoolRequest<'_>, actual_pdk: &str) -> Result<(), Raised> {
+    if let Some(expected) = req.expected_pdk
+        && actual_pdk != expected
+    {
+        return Err(Raised::new(
+            "ValueError",
+            format!(
+                "PDK mismatch: PdkList is for {expected}, but {} report {} is for {actual_pdk}",
+                req.key, req.report
+            ),
+        ));
+    }
+    Ok(())
 }
 
 /// Structured verdict returned by `judge_pool`.
@@ -359,6 +377,7 @@ fn judge_electromigration(
         "ElectromigrationReport",
         |r: &ElectromigrationReport| r.cell.as_str(),
     )?;
+    check_report_pdk(req, &report.pdk)?;
     let estimated: Vec<&str> = report
         .estimated
         .iter()
@@ -443,6 +462,7 @@ fn run_pool_command(
         transient_figures: &transient_figures,
         output_filename: &filename,
         fail_unanswered: false,
+        expected_pdk: None,
     };
     let verdict = judge_pool(&req, |pdk, _| taken(args, pdk), outputs, out)?;
     Ok(verdict.problems.is_empty())
@@ -485,6 +505,7 @@ fn judge_poly_currents(
         "PolyCurrentsReport",
         |r: &PolyCurrentsReport| r.cell.as_str(),
     )?;
+    check_report_pdk(req, &report.pdk)?;
     let estimated: Vec<&str> = report
         .estimated
         .iter()
@@ -548,6 +569,7 @@ fn judge_hot_carriers(
         "HotCarriersReport",
         |r: &HotCarriersReport| r.cell.as_str(),
     )?;
+    check_report_pdk(req, &report.pdk)?;
     let (entries, no_check) = pool_read_from(req.listed, req.key)?;
     let known = known(&entries);
     let estimated: Vec<&str> = report
@@ -627,6 +649,7 @@ fn judge_voltages(
         "VoltagesReport",
         |r: &VoltagesReport| r.cell.as_str(),
     )?;
+    check_report_pdk(req, &measured.pdk)?;
     let (entries, no_check) = pool_read_from(req.listed, req.key)?;
     let estimated: Vec<&str> = measured
         .estimated
@@ -724,6 +747,7 @@ fn judge_resistor_currents(
         "ResistorCurrentsReport",
         |r: &ResistorCurrentsReport| r.cell.as_str(),
     )?;
+    check_report_pdk(req, &report.pdk)?;
     let (entries, no_check) = pool_read_from(req.listed, req.key)?;
     let (problems, marks) =
         resistors::judge(&report, req.block, &no_check, &known(&entries), req.kind)
@@ -777,6 +801,7 @@ fn judge_high_voltage_wells(
         "HighVoltageWellsReport",
         |r: &HighVoltageWellsReport| r.cell.as_str(),
     )?;
+    check_report_pdk(req, &report.pdk)?;
     let (entries, no_check) = pool_read_from(req.listed, req.key)?;
     let (problems, marks) = wells::judge(&report, req.block, &no_check, &known(&entries));
     wells::apply_marks(&mut report, &marks).map_err(|raised| python_raised(raised.python()))?;
@@ -827,6 +852,7 @@ fn judge_diode_bias(
         "DiodeBiasReport",
         |r: &DiodeBiasReport| r.cell.as_str(),
     )?;
+    check_report_pdk(req, &report.pdk)?;
     let (entries, no_check) = pool_read_from(req.listed, req.key)?;
     let estimated: Vec<&str> = report
         .estimated

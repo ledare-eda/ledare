@@ -1,15 +1,14 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Shared protobuf decoding, PDK catalogue caching, estimate scoping, and
+//! Shared protobuf decoding, PDK catalogue caching, PDK identity checks, and
 //! outcome types used by the DRC, sign-off, and pool-check judges.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
+use answers_program::drc::{LoadedCatalogue, load_catalogue};
 use buffa::{DecodeOptions, Message};
-use buffa_descriptor::reflect::DynamicMessage;
 use listing::Taken;
-use signoff_rust_proto::ledare::Signoff;
 use tests_program::files::{Raised, listing_failure, reader};
 
 /// Compiled FileDescriptorSet for `ledare.PdkList` and `drc.Decks`.
@@ -25,6 +24,17 @@ pub enum EntryVerdict {
     /// The entry was skipped (valid opt-out, unimplemented, spec-held,
     /// layout-only in circuit-only mode, or filtered out).
     Skipped(String),
+}
+
+/// Verifies that `actual_pdk` matches the list's `expected_pdk`.
+pub(crate) fn check_pdk(expected_pdk: &str, actual_pdk: &str, what: &str) -> Result<(), Raised> {
+    if actual_pdk != expected_pdk {
+        return Err(Raised::new(
+            "ValueError",
+            format!("PDK mismatch: PdkList is for {expected_pdk}, but {what} is for {actual_pdk}"),
+        ));
+    }
+    Ok(())
 }
 
 /// Decodes `bytes` as `full_name` (e.g. `"ledare.PdkList"` or `"drc.Decks"`),
@@ -47,19 +57,31 @@ pub(crate) fn decoded_full<M: Message + Default>(
 }
 
 /// Cached PDK catalogues keyed by manifest rlocation, reusing
-/// `answers_program::drc::catalogue_of` once per manifest.
+/// `answers_program::drc::load_catalogue` once per manifest and verifying that
+/// both the manifest and its descriptor match `PdkList.name`.
 #[derive(Default)]
 pub(crate) struct CatalogueCache {
-    loaded: HashMap<String, (DynamicMessage, Signoff)>,
+    loaded: HashMap<String, LoadedCatalogue>,
 }
 
 impl CatalogueCache {
-    pub(crate) fn get(
+    pub(crate) fn get_for_pdk(
         &mut self,
         manifest_rlocation: &str,
-    ) -> Result<&(DynamicMessage, Signoff), Raised> {
+        expected_pdk: &str,
+    ) -> Result<&LoadedCatalogue, Raised> {
         if !self.loaded.contains_key(manifest_rlocation) {
-            let loaded = answers_program::drc::catalogue_of(manifest_rlocation)?;
+            let loaded = load_catalogue(manifest_rlocation)?;
+            check_pdk(
+                expected_pdk,
+                &loaded.manifest_pdk,
+                &format!("manifest {manifest_rlocation}"),
+            )?;
+            check_pdk(
+                expected_pdk,
+                &loaded.descriptor_pdk,
+                &format!("descriptor of {manifest_rlocation}"),
+            )?;
             self.loaded.insert(manifest_rlocation.to_owned(), loaded);
         }
         Ok(self
@@ -76,39 +98,6 @@ pub(crate) fn taken_from(arguments: &[String], pdk: &str) -> Result<Taken, Raise
     }
     let refs: Vec<&str> = arguments.iter().map(String::as_str).collect();
     listing::taken(&refs, pdk, &mut reader()).map_err(listing_failure)
-}
-
-/// Merges `extra` into `base`, preserving `base` entries if an estimate appears
-/// in both.
-pub(crate) fn merge_taken(base: &mut Taken, extra: &Taken) {
-    for (name, why) in &extra.declined.items {
-        if !base.declined.contains(name) && !base.overridden.contains(name) {
-            base.declined.set(name, why.clone());
-        }
-    }
-    for (name, why) in &extra.overridden.items {
-        if !base.declined.contains(name) && !base.overridden.contains(name) {
-            base.overridden.set(name, why.clone());
-        }
-    }
-    for (name, figures) in &extra.figures.items {
-        if !base.figures.contains(name) {
-            base.figures.set(name, figures.clone());
-        }
-    }
-}
-
-/// Builds a `Taken` filtered to estimate names not in `excluded`.
-pub(crate) fn taken_without(taken: &Taken, excluded: &HashSet<String>) -> Taken {
-    let keep: HashSet<String> = taken
-        .declined
-        .items
-        .iter()
-        .chain(taken.overridden.items.iter())
-        .map(|(name, _)| name.clone())
-        .filter(|name| !excluded.contains(name))
-        .collect();
-    taken.of(&keep)
 }
 
 /// Formats an opted-out skip reason.

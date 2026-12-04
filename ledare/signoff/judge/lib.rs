@@ -107,6 +107,9 @@ pub fn judge_list(
     validate_entries(pdk_list, args)?;
 
     let mut catalogues = CatalogueCache::default();
+    if let Some(manifest) = args.global.pdk_manifest.as_deref() {
+        catalogues.get_for_pdk(manifest, &pdk_list.name)?;
+    }
     let mut drc_cache = DrcRunCache::default();
     let mut signoff_cache = SignoffRunCache::default();
 
@@ -175,6 +178,7 @@ pub fn judge_list(
             }
             Some(CheckKind::Tool(tool)) => {
                 let verdict = judge_tool_entry(
+                    &pdk_list.name,
                     entry,
                     tool.shape.as_known(),
                     entry_args,
@@ -259,6 +263,7 @@ pub fn judge_list(
 
 #[allow(clippy::too_many_arguments)]
 fn judge_tool_entry(
+    expected_pdk: &str,
     entry: &CheckEntry,
     shape: Option<CheckToolShape>,
     entry_args: Option<&EntryArgs>,
@@ -272,6 +277,7 @@ fn judge_tool_entry(
 ) -> Result<EntryVerdict, Raised> {
     match shape {
         Some(CheckToolShape::CHECK_TOOL_SHAPE_DRC) => drc::judge_drc_entry(
+            expected_pdk,
             entry,
             entry_args,
             all_args,
@@ -282,6 +288,7 @@ fn judge_tool_entry(
             out,
         ),
         Some(CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF) => signoff::judge_signoff_entry(
+            expected_pdk,
             entry,
             entry_args,
             all_args,
@@ -291,7 +298,7 @@ fn judge_tool_entry(
             out,
         ),
         Some(CheckToolShape::CHECK_TOOL_SHAPE_POOL_CHECK) => {
-            pool::judge_pool_entry(entry, entry_args, all_args, outputs, out)
+            pool::judge_pool_entry(expected_pdk, entry, entry_args, all_args, outputs, out)
         }
         None | Some(CheckToolShape::CHECK_TOOL_SHAPE_UNSPECIFIED) => Err(Raised::new(
             "ValueError",

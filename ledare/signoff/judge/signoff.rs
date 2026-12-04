@@ -6,9 +6,10 @@
 //! `signoff_problems` with `answers_program::signoff`.
 //!
 //! Entries sharing one `SignoffReport` decode and dump `signoff_report.txtpb`
-//! once, then slice the report per hazard. An implemented, non-opted-out entry
-//! whose hazard neither appears in `report.checked` nor `report.errors` fails
-//! as unreported.
+//! once, verify PDK agreement, then slice the report per hazard. Every estimate
+//! in a shared `--estimates` file has a single deterministic owner derived from
+//! `--owns-estimate` or `report.estimated`, independent of `--test_filter` and
+//! list order; unowned estimates in a shared file refuse the run.
 
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
@@ -25,8 +26,8 @@ use tests_program::files::{Raised, listing_failure, print, print_problems, reade
 
 use crate::arguments::{EntryArgs, ParsedArgs};
 use crate::common::{
-    CatalogueCache, EntryVerdict, merge_taken, missing_report_problem, opt_out_skip_reason,
-    taken_from, taken_without,
+    CatalogueCache, EntryVerdict, check_pdk, missing_report_problem, opt_out_skip_reason,
+    taken_from,
 };
 
 /// Cache of raw `SignoffReport`s keyed by report rlocation.
@@ -34,22 +35,23 @@ use crate::common::{
 pub(crate) struct SignoffRunCache {
     reports: HashMap<String, SignoffReport>,
     written_reports: usize,
-    /// Tracks `(report_rlocation, estimates_key)` pairs for which unowned stale
-    /// estimates (present in neither `report.estimated` nor any entry's
-    /// `--owns-estimate`) have already been reported on an earlier judged
-    /// sign-off entry sharing the same estimates file.
-    reported_unattributed: HashSet<(String, Vec<String>)>,
 }
 
 impl SignoffRunCache {
     fn load_or_get(
         &mut self,
+        expected_pdk: &str,
         report_rlocation: &str,
         outputs: &Path,
         out: &mut dyn Write,
     ) -> Result<&SignoffReport, Raised> {
         if !self.reports.contains_key(report_rlocation) {
             let report = read_signoff_report(report_rlocation)?;
+            check_pdk(
+                expected_pdk,
+                &report.pdk,
+                &format!("sign-off report {report_rlocation}"),
+            )?;
             let txtpb_name = if self.written_reports == 0 {
                 "signoff_report.txtpb".to_owned()
             } else {
@@ -63,9 +65,106 @@ impl SignoffRunCache {
     }
 }
 
+/// Resolves the deterministic subset of `ea.estimates` owned by `key`.
+///
+/// When an estimates file is exclusive to `key`, `key` owns all of its
+/// estimates. When an estimates file is shared across multiple entries, every
+/// declined or overridden estimate must have a unique deterministic owner from
+/// `--owns-estimate` or `full_report.estimated` (independent of filter and
+/// list order); any unowned or multiply-claimed estimate raises `ValueError`.
+fn resolve_signoff_taken(
+    key: &str,
+    ea: &EntryArgs,
+    all_args: &ParsedArgs,
+    report_rlocation: &str,
+    full_report: &SignoffReport,
+) -> Result<Taken, Raised> {
+    if ea.estimates.is_empty() {
+        return Ok(Taken::default());
+    }
+    let entry_taken = taken_from(&ea.estimates, &full_report.pdk)?;
+    let all_names: Vec<String> = entry_taken
+        .declined
+        .items
+        .iter()
+        .chain(entry_taken.overridden.items.iter())
+        .map(|(name, _)| name.clone())
+        .collect();
+    if all_names.is_empty() {
+        return Ok(Taken::default());
+    }
+
+    let sharing_entries: Vec<&EntryArgs> = all_args
+        .entries
+        .iter()
+        .filter(|other| other.estimates.iter().any(|e| ea.estimates.contains(e)))
+        .collect();
+    if sharing_entries.len() <= 1 {
+        return Ok(entry_taken);
+    }
+
+    // Build deterministic explicit ownership map from `--owns-estimate` across
+    // all entries sharing these estimate files.
+    let mut explicit_owner: HashMap<&str, &str> = HashMap::new();
+    for other in &sharing_entries {
+        for est in &other.owns_estimate {
+            if let Some(&prev) = explicit_owner.get(est.as_str())
+                && prev != other.key.as_str()
+            {
+                return Err(Raised::new(
+                    "ValueError",
+                    format!(
+                        "estimate {est} is claimed by --owns-estimate on both {prev} and {}",
+                        other.key
+                    ),
+                ));
+            }
+            explicit_owner.insert(est.as_str(), other.key.as_str());
+        }
+    }
+
+    // Map estimates that the report itself attributes to a hazard.
+    let mut report_owner: HashMap<&str, &str> = HashMap::new();
+    for found in &full_report.estimated {
+        report_owner.insert(found.estimate.as_str(), found.hazard.as_str());
+    }
+
+    let mut owned_by_me: HashSet<String> = HashSet::new();
+    for name in &all_names {
+        let exp = explicit_owner.get(name.as_str()).copied();
+        let rep = report_owner.get(name.as_str()).copied();
+        if let (Some(e_owner), Some(r_owner)) = (exp, rep)
+            && e_owner != r_owner
+        {
+            return Err(Raised::new(
+                "ValueError",
+                format!(
+                    "estimate {name} is claimed by --owns-estimate on {e_owner}, \
+                     but {report_rlocation} attributes it to {r_owner}"
+                ),
+            ));
+        }
+        let Some(owner) = exp.or(rep) else {
+            return Err(Raised::new(
+                "ValueError",
+                format!(
+                    "shared --estimates file names {name}, which has no --owns-estimate owner \
+                     and is not attributed to any hazard in {report_rlocation}"
+                ),
+            ));
+        };
+        if owner == key {
+            owned_by_me.insert(name.clone());
+        }
+    }
+
+    Ok(entry_taken.of(&owned_by_me))
+}
+
 /// Judges one `CHECK_TOOL_SHAPE_SIGNOFF` entry.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn judge_signoff_entry(
+    expected_pdk: &str,
     entry: &CheckEntry,
     entry_args: Option<&EntryArgs>,
     all_args: &ParsedArgs,
@@ -108,7 +207,7 @@ pub(crate) fn judge_signoff_entry(
     };
 
     let full_report = signoff_cache
-        .load_or_get(report_rlocation, outputs, out)?
+        .load_or_get(expected_pdk, report_rlocation, outputs, out)?
         .clone();
 
     let mut sub_report = slice_report(&full_report, key);
@@ -159,62 +258,16 @@ pub(crate) fn judge_signoff_entry(
     }
 
     let known = known_from(&listed_refs, &[key])?;
-
-    // Scope estimates strictly to this hazard:
-    // 1. Any estimate reported in `sub_report.estimated` belongs to `key`.
-    // 2. Any stale estimate (absent from `full_report.estimated`) owned via
-    //    `--owns-estimate` routes exclusively to its owning entry.
-    // 3. Any remaining unowned stale estimate in a shared sign-off
-    //    `--estimates` file is attributed once to the first judged sign-off
-    //    entry referencing that `(report, estimates)` pair.
-    let my_estimates: HashSet<String> = sub_report
-        .estimated
-        .iter()
-        .map(|e| e.estimate.clone())
-        .collect();
-    let all_report_estimates: HashSet<String> = full_report
-        .estimated
-        .iter()
-        .map(|e| e.estimate.clone())
-        .collect();
-
-    let mut sub_taken = Taken::default();
-    if let Some(ea) = entry_args
-        && !ea.estimates.is_empty()
-    {
-        let entry_taken = taken_from(&ea.estimates, &full_report.pdk)?;
-        merge_taken(&mut sub_taken, &entry_taken.of(&my_estimates));
-
-        let unattributed = taken_without(&entry_taken, &all_report_estimates);
-        if !unattributed.declined.is_empty() || !unattributed.overridden.is_empty() {
-            let my_owned: HashSet<String> = ea.owns_estimate.iter().cloned().collect();
-            if !my_owned.is_empty() {
-                merge_taken(&mut sub_taken, &unattributed.of(&my_owned));
-            }
-            let mut any_owned: HashSet<String> = HashSet::new();
-            for other in &all_args.entries {
-                if other.report.as_deref() == Some(report_rlocation)
-                    && other.estimates == ea.estimates
-                {
-                    any_owned.extend(other.owns_estimate.iter().cloned());
-                }
-            }
-            let unclaimed = taken_without(&unattributed, &any_owned);
-            if (!unclaimed.declined.is_empty() || !unclaimed.overridden.is_empty())
-                && signoff_cache
-                    .reported_unattributed
-                    .insert((report_rlocation.to_owned(), ea.estimates.clone()))
-            {
-                merge_taken(&mut sub_taken, &unclaimed);
-            }
-        }
-    }
+    let sub_taken = match entry_args {
+        Some(ea) => resolve_signoff_taken(key, ea, all_args, report_rlocation, &full_report)?,
+        None => Taken::default(),
+    };
 
     let manifest_rlocation = entry_args
         .and_then(|a| a.pdk_manifest.as_deref())
         .or(all_args.global.pdk_manifest.as_deref());
     let catalogue_ref = match manifest_rlocation {
-        Some(manifest) => Some(&catalogues.get(manifest)?.0),
+        Some(manifest) => Some(&catalogues.get_for_pdk(manifest, expected_pdk)?.catalogue),
         None => None,
     };
     let is_guideline = entry.basis.as_known() == Some(CheckBasis::CHECK_BASIS_GUIDELINE);

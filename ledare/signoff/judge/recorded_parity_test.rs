@@ -27,7 +27,6 @@ use list_rust_proto::ledare::{
 };
 use manifest_rust_proto::ledare::{PdkManifest, pdk_manifest::PathKind};
 use report_golden_rust_proto::ledare::ReportGoldens;
-use report_rust_proto::ledare::SignoffReport;
 use runfiles::{Runfiles, rlocation};
 
 const GF180_MANIFEST: &str = "_main/pdks/gf180mcuD/gf180mcuD_manifest.binpb";
@@ -179,18 +178,26 @@ impl Harness {
         d.display().to_string()
     }
 
-    fn run_answers(&mut self, argv: &[String]) -> i32 {
+    fn run_answers_full(&mut self, argv: &[String]) -> (i32, String) {
         let m = self.flush_manifest();
         let out = self.next_out_dir();
         let os: Vec<OsString> = argv.iter().map(OsString::from).collect();
-        with_env(
+        let ended = with_env(
             &[
                 ("RUNFILES_MANIFEST_FILE", Some(&m)),
                 ("RUNFILES_DIR", None),
                 ("TEST_UNDECLARED_OUTPUTS_DIR", Some(&out)),
             ],
-            || answers_program::run(&os).status,
+            || answers_program::run(&os),
+        );
+        (
+            ended.status,
+            String::from_utf8_lossy(&ended.stdout).into_owned(),
         )
+    }
+
+    fn run_answers(&mut self, argv: &[String]) -> i32 {
+        self.run_answers_full(argv).0
     }
 
     fn run_reading(&mut self, argv: &[String]) -> i32 {
@@ -204,6 +211,27 @@ impl Harness {
                 ("TEST_UNDECLARED_OUTPUTS_DIR", Some(&out)),
             ],
             || reading_program::run(&os).status,
+        )
+    }
+
+    fn run_judge_raw(&mut self, argv: &[String]) -> (i32, String, String) {
+        let m = self.flush_manifest();
+        let out = self.next_out_dir();
+        let os: Vec<OsString> = argv.iter().map(OsString::from).collect();
+        let ended = with_env(
+            &[
+                ("RUNFILES_MANIFEST_FILE", Some(&m)),
+                ("RUNFILES_DIR", None),
+                ("TEST_UNDECLARED_OUTPUTS_DIR", Some(&out)),
+                ("TESTBRIDGE_TEST_ONLY", None),
+                ("XML_OUTPUT_FILE", None),
+            ],
+            || signoff_judge::run(&os),
+        );
+        (
+            ended.status,
+            String::from_utf8_lossy(&ended.stdout).into_owned(),
+            String::from_utf8_lossy(&ended.stderr).into_owned(),
         )
     }
 
@@ -328,24 +356,118 @@ fn parse_outcomes(xml_path: &Path) -> BTreeMap<String, (&'static str, Option<Str
     map
 }
 
-/// Computes the expected failing hazard keys of a bare `SignoffReport` via
-/// `answers_program::signoff` to verify every per-entry outcome.
-fn failing_hazards_in(report: &SignoffReport, keys: &[&str]) -> BTreeSet<String> {
-    let mut failing = BTreeSet::new();
-    let known = Default::default();
-    let taken = Default::default();
-    for &key in keys {
-        let mut sub = answers_program::signoff::slice_report(report, key);
-        let mut sink = Vec::new();
-        let problems =
-            answers_program::signoff::judge_report(&mut sub, &taken, &known, None, None, &mut sink)
-                .expect("judge_report");
-        if !problems.is_empty() {
-            failing.insert(key.to_owned());
-        }
-    }
-    failing
-}
+/// Independently recorded expected failing hazards for every one of the 32
+/// recorded `SignoffReport` goldens in `conformance_reports_golden.txtpb`,
+/// cross-checked directly against legacy `answers_reading signoff` output
+/// without calling `slice_report` or `judge_report`.
+const RECORDED_SIGNOFF_FAILURES: &[(&str, &[&str])] = &[
+    (
+        "contact_coverage_gf180mcuD",
+        &["contact_coverage", "redundant_cuts", "well_bias"],
+    ),
+    (
+        "contact_coverage_sky130A",
+        &["contact_coverage", "redundant_cuts", "well_bias"],
+    ),
+    (
+        "device_sizes_gf180mcuD",
+        &["device_sizes", "redundant_cuts", "well_bias"],
+    ),
+    (
+        "device_sizes_sky130A",
+        &["device_sizes", "redundant_cuts", "well_bias"],
+    ),
+    (
+        "matched_cuts_gf180mcuD",
+        &["matched_cuts", "redundant_cuts", "well_bias"],
+    ),
+    (
+        "matched_cuts_sky130A",
+        &["matched_cuts", "redundant_cuts", "well_bias"],
+    ),
+    (
+        "mos_capacitor_area_gf180mcuD",
+        &["mos_capacitor_area", "tap_contacts", "well_bias"],
+    ),
+    (
+        "mos_capacitor_area_sky130A",
+        &[
+            "mos_capacitor_area",
+            "tap_contacts",
+            "tap_distance",
+            "well_bias",
+        ],
+    ),
+    ("redundant_cuts_gf180mcuD", &["redundant_cuts", "well_bias"]),
+    ("redundant_cuts_sky130A", &["redundant_cuts", "well_bias"]),
+    ("routing_over_resistors_gf180mcuD", &[]),
+    (
+        "routing_over_resistors_sky130A",
+        &["routing_over_resistors"],
+    ),
+    (
+        "speed_critical_fanout_gf180mcuD",
+        &["redundant_cuts", "speed_critical_fanout", "well_bias"],
+    ),
+    (
+        "speed_critical_fanout_sky130A",
+        &["redundant_cuts", "speed_critical_fanout", "well_bias"],
+    ),
+    ("tap_contacts_gf180mcuD", &["tap_contacts", "well_bias"]),
+    (
+        "tap_contacts_sky130A",
+        &["tap_contacts", "tap_distance", "well_bias"],
+    ),
+    (
+        "tap_distance_gf180mcuD",
+        &["redundant_cuts", "tap_distance", "well_bias"],
+    ),
+    (
+        "tap_distance_sky130A",
+        &["redundant_cuts", "tap_distance", "well_bias"],
+    ),
+    ("well_bias_gf180mcuD", &["redundant_cuts", "well_bias"]),
+    ("well_bias_sky130A", &["redundant_cuts", "well_bias"]),
+    ("antenna_gf180mcuD", &["redundant_cuts", "well_bias"]),
+    ("antenna_sky130A", &["redundant_cuts", "well_bias"]),
+    (
+        "matched_cuts_unmatched_gf180mcuD",
+        &["redundant_cuts", "well_bias"],
+    ),
+    (
+        "matched_cuts_unmatched_sky130A",
+        &["redundant_cuts", "well_bias"],
+    ),
+    (
+        "redundant_cuts_stated_gf180mcuD",
+        &["redundant_cuts", "well_bias"],
+    ),
+    (
+        "redundant_cuts_stated_sky130A",
+        &["redundant_cuts", "well_bias"],
+    ),
+    (
+        "redundant_cuts_two_gf180mcuD",
+        &["redundant_cuts", "well_bias"],
+    ),
+    (
+        "redundant_cuts_two_sky130A",
+        &["redundant_cuts", "well_bias"],
+    ),
+    (
+        "repaired_in_cell_gf180mcuD",
+        &["redundant_cuts", "well_bias"],
+    ),
+    ("repaired_in_cell_sky130A", &["redundant_cuts", "well_bias"]),
+    (
+        "repaired_in_child_gf180mcuD",
+        &["redundant_cuts", "well_bias"],
+    ),
+    (
+        "repaired_in_child_sky130A",
+        &["redundant_cuts", "well_bias"],
+    ),
+];
 
 // =========================================================================
 // 1. Recorded SignoffReports against independently declared PDK lists
@@ -354,7 +476,15 @@ fn failing_hazards_in(report: &SignoffReport, keys: &[&str]) -> BTreeSet<String>
 #[test]
 fn recorded_signoff_reports_match_answers_program_per_entry() {
     let goldens = load_goldens("CONFORMANCE_REPORTS");
-    assert!(goldens.reports.len() >= 20);
+    assert_eq!(
+        goldens.reports.len(),
+        RECORDED_SIGNOFF_FAILURES.len(),
+        "every recorded signoff golden must have an independent per-hazard expectation"
+    );
+    let expected_by_name: BTreeMap<&str, BTreeSet<&str>> = RECORDED_SIGNOFF_FAILURES
+        .iter()
+        .map(|&(name, failing)| (name, failing.iter().copied().collect()))
+        .collect();
     let mut h = Harness::new("signoff_conformance");
     let gf_list = declared_signoff_list("gf180mcuD");
     let sky_list = declared_signoff_list("sky130A");
@@ -366,6 +496,9 @@ fn recorded_signoff_reports_match_answers_program_per_entry() {
         let Some(report) = golden.report.as_option() else {
             continue;
         };
+        let expected_failing = expected_by_name
+            .get(golden.name.as_str())
+            .unwrap_or_else(|| panic!("missing independent expectation for {}", golden.name));
         let rep_rloc = h.write_proto(&format!("_main/rep_{idx}.binpb"), report);
         let (pdk_list, list_rloc, pdk_manifest) = if report.pdk == "gf180mcuD" {
             (&gf_list, &gf_list_rloc, GF180_MANIFEST)
@@ -373,11 +506,31 @@ fn recorded_signoff_reports_match_answers_program_per_entry() {
             (&sky_list, &sky_list_rloc, SKY130_MANIFEST)
         };
 
-        let old_status = h.run_answers(&[
+        let (old_status, old_stdout) = h.run_answers_full(&[
             "signoff".into(),
             format!("--report={rep_rloc}"),
             format!("--pdk-manifest={pdk_manifest}"),
         ]);
+        let expected_old_status = if expected_failing.is_empty() { 0 } else { 1 };
+        assert_eq!(
+            old_status, expected_old_status,
+            "legacy status on {}",
+            golden.name
+        );
+        if !expected_failing.is_empty() {
+            let failures_section = old_stdout
+                .split_once("The sign-off check fails:")
+                .map(|(_, tail)| tail)
+                .unwrap_or("");
+            for &hz in expected_failing {
+                assert!(
+                    failures_section.contains(hz),
+                    "legacy stdout missing failing hazard {hz} on {}:\n{old_stdout}",
+                    golden.name
+                );
+            }
+        }
+
         let mut new_argv = vec![
             format!("--pdk-list={list_rloc}"),
             "--block=//test:block".into(),
@@ -393,17 +546,10 @@ fn recorded_signoff_reports_match_answers_program_per_entry() {
         assert_eq!(new_status, old_status, "status mismatch on {}", golden.name);
         assert_eq!(outcomes.len(), pdk_list.checks.len());
 
-        let tool_keys: Vec<&str> = pdk_list
-            .checks
-            .iter()
-            .filter(|c| matches!(c.kind, Some(CheckKind::Tool(_))))
-            .map(|c| c.key.as_str())
-            .collect();
-        let expected_failing = failing_hazards_in(report, &tool_keys);
         for c in &pdk_list.checks {
             let expected = if matches!(c.kind, Some(CheckKind::Unimplemented(_))) {
                 "skipped"
-            } else if expected_failing.contains(&c.key) {
+            } else if expected_failing.contains(c.key.as_str()) {
                 "failure"
             } else {
                 "passed"
@@ -412,7 +558,7 @@ fn recorded_signoff_reports_match_answers_program_per_entry() {
         }
         compared += 1;
     }
-    assert!(compared >= 20, "compared {compared} signoff reports");
+    assert_eq!(compared, 32, "expected all 32 recorded signoff reports");
 
     // Independent list catches a missing required hazard (`tap_distance`).
     let mut dropped = goldens
@@ -943,6 +1089,53 @@ fn drc_real_pdk_decks_config_and_guideline_decline_parity() {
     ));
     assert_eq!(s, 0);
     assert_eq!((out["drc"].0, out["antenna"].0), ("passed", "passed"));
+
+    // Item 1 on real sky130A: omitted --config and empty protobuf both fail.
+    let (s_no_cfg, out_no_cfg) = h.run_judge(&[
+        format!("--pdk-list={sky_list}"),
+        "--block=//test:inv".into(),
+        format!("--pdk-manifest={SKY130_MANIFEST}"),
+        "--entry=drc".into(),
+        format!("--report={sky_only_own}"),
+        "--entry=antenna".into(),
+        format!("--report={sky_only_own}"),
+    ]);
+    assert_eq!(s_no_cfg, 1);
+    assert_eq!(
+        (out_no_cfg["drc"].0, out_no_cfg["antenna"].0),
+        ("error", "error")
+    );
+    assert!(
+        out_no_cfg["drc"]
+            .1
+            .as_deref()
+            .unwrap()
+            .contains("requires --config")
+    );
+
+    let empty_decks = h.write_bytes("_main/empty_sky_decks.binpb", b"");
+    let (s_empty, out_empty) = h.run_judge(&drc_args(
+        &sky_list,
+        SKY130_MANIFEST,
+        &sky_only_own,
+        &empty_decks,
+    ));
+    assert_eq!(s_empty, 1);
+    assert_eq!(
+        (out_empty["drc"].0, out_empty["antenna"].0),
+        ("error", "error")
+    );
+
+    // Item 2 on real PDKs: gf180mcuD list with a complete sky130A report,
+    // config, and manifest MUST fail with PDK mismatch.
+    let (s_cross, _, err_cross) = h.run_judge_raw(&drc_args(
+        &gf_list,
+        SKY130_MANIFEST,
+        &sky_complete,
+        SKY130_DECKS,
+    ));
+    assert_eq!(s_cross, 1);
+    assert!(err_cross.contains("PDK mismatch"), "stderr={err_cross}");
 
     // gf180mcuD with only own.drc: BOTH drc and antenna FAIL (missing gf180mcu.drc).
     let (s, out) = h.run_judge(&drc_args(

@@ -19,6 +19,7 @@ use crate::common::{EntryVerdict, missing_report_problem, opt_out_skip_reason, t
 /// Pool checks always require a report so `pool_reading` can verify the
 /// report's `declared` hooks before accepting any `unchecked` opt-out.
 pub(crate) fn judge_pool_entry(
+    expected_pdk: &str,
     entry: &CheckEntry,
     entry_args: Option<&EntryArgs>,
     all_args: &ParsedArgs,
@@ -61,6 +62,7 @@ pub(crate) fn judge_pool_entry(
         transient_figures: &transient_figures,
         output_filename: &output_filename,
         fail_unanswered: true,
+        expected_pdk: Some(expected_pdk),
     };
 
     let verdict = judge_pool(&req, |pdk, _| taken_from(&ea.estimates, pdk), outputs, out)?;
