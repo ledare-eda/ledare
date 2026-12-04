@@ -252,11 +252,12 @@ def _check_arguments_test_impl(ctx):
     target = analysistest.target_under_test(env)
     writes = [action for action in analysistest.target_actions(env) if action.mnemonic == "FileWrite"]
     asserts.equals(env, 1, len(writes))
-    asserts.equals(env, ctx.attr.arguments, writes[0].content.splitlines())
+    arguments = [ctx.expand_location(argument, ctx.attr.data) for argument in ctx.attr.arguments] if ctx.attr.data else ctx.attr.arguments
+    asserts.equals(env, arguments, writes[0].content.splitlines())
 
     # The test gets every file that its arguments name.
     runfiles = {rlocationpath(ctx, file): True for file in target[DefaultInfo].default_runfiles.files.to_list()}
-    for argument in ctx.attr.arguments:
+    for argument in arguments:
         flag, _, value = argument.partition("=")
         if flag in ctx.attr.files:
             for path in _named_files(flag, value):
@@ -271,6 +272,7 @@ check_arguments_test = analysistest.make(
     _check_arguments_test_impl,
     attrs = {
         "arguments": attr.string_list(mandatory = True),
+        "data": attr.label_list(allow_files = True),
         "files": attr.string_list(mandatory = True),
     },
 )

@@ -13,7 +13,7 @@ load("//ledare:internal.bzl", "INTERNAL")
 load("//ledare:ledare.bzl", "rules_for_tests")
 load("//ledare:spec_check_test.bzl", "all_actions", "estimate_inputs", "pool_actions", "spec_simulations_test")
 load("//ledare/spec:simulation.bzl", "channel_pool", "electromigration_pool")
-load("//ledare/tests:pdks.bzl", "PDKS")
+load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
 
 visibility(INTERNAL)
 
@@ -22,10 +22,11 @@ def _pool_actions_test_impl(ctx):
     target = analysistest.target_under_test(env)
     actions = [action for action in all_actions(env) if action.mnemonic == ctx.attr.mnemonic]
     asserts.true(env, len(actions) > 0, "%s has a %s action" % (target.label, ctx.attr.mnemonic))
+    containing = [ctx.expand_location(words, ctx.attr.data) for words in ctx.attr.containing] if ctx.attr.data else ctx.attr.containing
     for action in actions:
         for argument in ctx.attr.arguments:
             asserts.true(env, argument in action.argv, "%s's %s takes %s" % (target.label, action.mnemonic, argument))
-        for words in ctx.attr.containing:
+        for words in containing:
             found = [argument for argument in action.argv if words in argument]
             asserts.true(env, len(found) > 0, "%s's %s has an argument with %r" % (target.label, action.mnemonic, words))
         for words in ctx.attr.absent:
@@ -55,6 +56,7 @@ pool_actions_test = analysistest.make(
         "absent_inputs": attr.string_list(),
         "arguments": attr.string_list(),
         "containing": attr.string_list(),
+        "data": attr.label_list(allow_files = True),
         "estimate_inputs": attr.string_list(),
         "inputs": attr.string_list(),
         "mnemonic": attr.string(mandatory = True),
@@ -229,9 +231,10 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
     # the layout's circuit, the block's parameters, its spec's hooks' bundle
     # and its use's requirements, all of `of`'s; and the block's own answers
     # of the pool's programs, which hold what it takes, never the PDK's.
+    descriptor_target = PDK_TARGETS[pdk].descriptor_binpb
     given = {
         "--circuit": "%s/%s_%s_circuit.binpb" % (package, of, pdk),
-        "--descriptor": "pdks/%s/%s.binpb" % (pdk, pdk),
+        "--descriptor": "$(rootpath %s)" % descriptor_target,
         "--parameters-file": "%s/%s_%s_parameters.binpb" % (package, of, pdk),
         "--requirements-file": "%s/%s_%s_requirements.binpb" % (package, of, pdk),
         "--spec-file": "%s/%s_verification_hooks_spec.binpb" % (package, of),
@@ -257,6 +260,7 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
         name = pool + "_files_test",
         absent = _NOT_GIVEN,
         arguments = ["--pdk=" + pdk, "--block=//%s:%s" % (package, of)],
+        data = [descriptor_target],
         files = dict(given, **{"--answers": own_answers}),
         stages = 2,
         target_under_test = ":" + pool,
@@ -281,6 +285,7 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
         name = channels + "_files_test",
         absent = _NOT_GIVEN,
         arguments = ["--pdk=" + pdk, "--block=//%s:%s" % (package, of)],
+        data = [descriptor_target],
         files = dict(given, **{"--pool-answers": own_answers}),
         stages = 1,
         target_under_test = ":" + channels,
@@ -306,6 +311,7 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
             "--channel-manifest=",
             "--readings=hot_carriers=",
         ] + ["/" + path for path in given.values() + [own_answers]],
+        data = [descriptor_target],
         mnemonic = "LedarePoolReadings",
         target_under_test = ":" + readings,
     )

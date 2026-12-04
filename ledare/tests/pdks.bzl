@@ -21,6 +21,207 @@ REPOSITORIES = {
     "sky130A": "sky130",
 }
 
+# Explicit target labels for every PDK used by Ledare's own tests and fixtures.
+# Tests look targets up here (or via `pdk_target`, `pdk_answers_target`,
+# `pdk_estimate`) instead of formatting `//pdks/<pdk>:<pdk>_...` strings.
+PDK_TARGETS = {
+    "gf180mcuD": struct(
+        answers = {
+            "electromigration": "//pdks/gf180mcuD:gf180mcuD_electromigration_answers",
+            "hot_carriers": "//pdks/gf180mcuD:gf180mcuD_hot_carriers_answers",
+            "matching": "//pdks/gf180mcuD:gf180mcuD_matching_answers",
+            "narrow_poly": "//pdks/gf180mcuD:gf180mcuD_narrow_poly_answers",
+            "poly_currents": "//pdks/gf180mcuD:gf180mcuD_poly_currents_answers",
+            "pool": "//pdks/gf180mcuD:gf180mcuD_pool_answers",
+            "signoff": "//pdks/gf180mcuD:gf180mcuD_signoff_answers",
+            "table": "//pdks/gf180mcuD:gf180mcuD_table_answers",
+            "voltages": "//pdks/gf180mcuD:gf180mcuD_voltages_answers",
+        },
+        cell_devices_binpb = "//pdks/gf180mcuD:gf180mcuD_cell_devices_binpb",
+        descriptor = "//pdks/gf180mcuD:descriptor",
+        descriptor_binpb = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+        descriptor_lib = "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        estimates = {
+            "estimated_contact_coverage": "//pdks/gf180mcuD:gf180mcuD_estimated_contact_coverage",
+            "estimated_diffusion_stress": "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress",
+            "estimated_forward_bias": "//pdks/gf180mcuD:gf180mcuD_estimated_forward_bias",
+            "estimated_hot_carriers": "//pdks/gf180mcuD:gf180mcuD_estimated_hot_carriers",
+            "estimated_hot_carriers_current": "//pdks/gf180mcuD:gf180mcuD_estimated_hot_carriers_current",
+            "estimated_mos_capacitor_area": "//pdks/gf180mcuD:gf180mcuD_estimated_mos_capacitor_area",
+            "estimated_narrow_poly": "//pdks/gf180mcuD:gf180mcuD_estimated_narrow_poly",
+            "estimated_narrow_poly_drop": "//pdks/gf180mcuD:gf180mcuD_estimated_narrow_poly_drop",
+            "estimated_poly_resistor_voltage": "//pdks/gf180mcuD:gf180mcuD_estimated_poly_resistor_voltage",
+            "estimated_resistor_mismatch": "//pdks/gf180mcuD:gf180mcuD_estimated_resistor_mismatch",
+        },
+        estimates_all_binpb = "//pdks/gf180mcuD:gf180mcuD_estimates_all_binpb",
+        estimates_binpb = "//pdks/gf180mcuD:gf180mcuD_estimates_binpb",
+        estimates_whole = {
+            "estimated_contact_coverage": "//pdks/gf180mcuD:gf180mcuD_estimated_contact_coverage_whole",
+            "estimated_diffusion_stress": "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_whole",
+            "estimated_forward_bias": "//pdks/gf180mcuD:gf180mcuD_estimated_forward_bias_whole",
+            "estimated_hot_carriers": "//pdks/gf180mcuD:gf180mcuD_estimated_hot_carriers_whole",
+            "estimated_hot_carriers_current": "//pdks/gf180mcuD:gf180mcuD_estimated_hot_carriers_current_whole",
+            "estimated_mos_capacitor_area": "//pdks/gf180mcuD:gf180mcuD_estimated_mos_capacitor_area_whole",
+            "estimated_narrow_poly": "//pdks/gf180mcuD:gf180mcuD_estimated_narrow_poly_whole",
+            "estimated_narrow_poly_drop": "//pdks/gf180mcuD:gf180mcuD_estimated_narrow_poly_drop_whole",
+            "estimated_poly_resistor_voltage": "//pdks/gf180mcuD:gf180mcuD_estimated_poly_resistor_voltage_whole",
+            "estimated_resistor_mismatch": "//pdks/gf180mcuD:gf180mcuD_estimated_resistor_mismatch_whole",
+        },
+        fill_files = "//pdks/gf180mcuD:gf180mcuD_fill_files",
+        installed = "@gf180mcu//:gf180mcuD",
+        klayout_layer_files = "//pdks/gf180mcuD:gf180mcuD_klayout_layer_files",
+        klayout_lvs = "//pdks/gf180mcuD:gf180mcuD_klayout_lvs",
+        library = "//pdks/gf180mcuD:gf180mcuD_library",
+        magic_extraction = "@gf180mcu//:gf180mcuD_magic_extraction",
+        manifest = "//pdks/gf180mcuD:manifest",
+        mismatch_models = "//pdks/gf180mcuD:gf180mcuD_mismatch_models",
+        model_bins = "//pdks/gf180mcuD:gf180mcuD_model_bins",
+        model_bins_binpb = "//pdks/gf180mcuD:gf180mcuD_model_bins_binpb",
+        model_sources = "//pdks/gf180mcuD:gf180mcuD_model_sources",
+        models = "//pdks/gf180mcuD:gf180mcuD_models",
+        pdk = "//pdks/gf180mcuD",
+        physical_verification = "//pdks/gf180mcuD:gf180mcuD_physical_verification",
+        rules_txtpb = "//pdks/gf180mcuD:gf180mcuD_rules.txtpb",
+        runfiles_manifest = "//pdks/gf180mcuD:runfiles_manifest",
+        signoff_binpb = "//pdks/gf180mcuD:gf180mcuD_signoff_binpb",
+        signoff_lib = "//pdks/gf180mcuD:gf180mcuD_signoff",
+        stress_coefficients = {
+            "estimated_diffusion_stress": "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_coefficients",
+        },
+    ),
+    "sky130A": struct(
+        answers = {
+            "electromigration": "//pdks/sky130A:sky130A_electromigration_answers",
+            "hot_carriers": "//pdks/sky130A:sky130A_hot_carriers_answers",
+            "matching": "//pdks/sky130A:sky130A_matching_answers",
+            "narrow_poly": "//pdks/sky130A:sky130A_narrow_poly_answers",
+            "poly_currents": "//pdks/sky130A:sky130A_poly_currents_answers",
+            "pool": "//pdks/sky130A:sky130A_pool_answers",
+            "signoff": "//pdks/sky130A:sky130A_signoff_answers",
+            "table": "//pdks/sky130A:sky130A_table_answers",
+            "voltages": "//pdks/sky130A:sky130A_voltages_answers",
+        },
+        cell_devices_binpb = "//pdks/sky130A:sky130A_cell_devices_binpb",
+        descriptor = "//pdks/sky130A:descriptor",
+        descriptor_binpb = "//pdks/sky130A:sky130A_descriptor_binpb",
+        descriptor_lib = "//pdks/sky130A:sky130A_descriptor",
+        estimates = {
+            "estimated_electromigration_at_125c": "//pdks/sky130A:sky130A_estimated_electromigration_at_125c",
+            "estimated_gate_body_voltage": "//pdks/sky130A:sky130A_estimated_gate_body_voltage",
+            "estimated_hot_carriers": "//pdks/sky130A:sky130A_estimated_hot_carriers",
+            "estimated_hot_carriers_current": "//pdks/sky130A:sky130A_estimated_hot_carriers_current",
+            "estimated_licon_electromigration": "//pdks/sky130A:sky130A_estimated_licon_electromigration",
+            "estimated_matched_sizes": "//pdks/sky130A:sky130A_estimated_matched_sizes",
+            "estimated_mos_capacitor_area": "//pdks/sky130A:sky130A_estimated_mos_capacitor_area",
+            "estimated_narrow_poly": "//pdks/sky130A:sky130A_estimated_narrow_poly",
+            "estimated_narrow_poly_drop": "//pdks/sky130A:sky130A_estimated_narrow_poly_drop",
+            "estimated_poly_currents": "//pdks/sky130A:sky130A_estimated_poly_currents",
+            "estimated_speed_critical_fanout": "//pdks/sky130A:sky130A_estimated_speed_critical_fanout",
+            "estimated_tap_contacts": "//pdks/sky130A:sky130A_estimated_tap_contacts",
+            "estimated_well_bias": "//pdks/sky130A:sky130A_estimated_well_bias",
+        },
+        estimates_all_binpb = "//pdks/sky130A:sky130A_estimates_all_binpb",
+        estimates_binpb = "//pdks/sky130A:sky130A_estimates_binpb",
+        estimates_whole = {
+            "estimated_electromigration_at_125c": "//pdks/sky130A:sky130A_estimated_electromigration_at_125c_whole",
+            "estimated_gate_body_voltage": "//pdks/sky130A:sky130A_estimated_gate_body_voltage_whole",
+            "estimated_hot_carriers": "//pdks/sky130A:sky130A_estimated_hot_carriers_whole",
+            "estimated_hot_carriers_current": "//pdks/sky130A:sky130A_estimated_hot_carriers_current_whole",
+            "estimated_licon_electromigration": "//pdks/sky130A:sky130A_estimated_licon_electromigration_whole",
+            "estimated_matched_sizes": "//pdks/sky130A:sky130A_estimated_matched_sizes_whole",
+            "estimated_mos_capacitor_area": "//pdks/sky130A:sky130A_estimated_mos_capacitor_area_whole",
+            "estimated_narrow_poly": "//pdks/sky130A:sky130A_estimated_narrow_poly_whole",
+            "estimated_narrow_poly_drop": "//pdks/sky130A:sky130A_estimated_narrow_poly_drop_whole",
+            "estimated_poly_currents": "//pdks/sky130A:sky130A_estimated_poly_currents_whole",
+            "estimated_speed_critical_fanout": "//pdks/sky130A:sky130A_estimated_speed_critical_fanout_whole",
+            "estimated_tap_contacts": "//pdks/sky130A:sky130A_estimated_tap_contacts_whole",
+            "estimated_well_bias": "//pdks/sky130A:sky130A_estimated_well_bias_whole",
+        },
+        fill_files = "//pdks/sky130A:sky130A_fill_files",
+        installed = "@sky130//:sky130A",
+        klayout_layer_files = "//pdks/sky130A:sky130A_klayout_layer_files",
+        klayout_lvs = "//pdks/sky130A:sky130A_klayout_lvs",
+        library = "//pdks/sky130A:sky130A_library",
+        magic_extraction = "@sky130//:sky130A_magic_extraction",
+        manifest = "//pdks/sky130A:manifest",
+        mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
+        model_bins = "//pdks/sky130A:sky130A_model_bins",
+        model_bins_binpb = "//pdks/sky130A:sky130A_model_bins_binpb",
+        model_sources = "//pdks/sky130A:sky130A_model_sources",
+        models = "//pdks/sky130A:sky130A_models",
+        pdk = "//pdks/sky130A",
+        physical_verification = "//pdks/sky130A:sky130A_physical_verification",
+        rules_txtpb = "//pdks/sky130A:sky130A_rules.txtpb",
+        runfiles_manifest = "//pdks/sky130A:runfiles_manifest",
+        signoff_binpb = "//pdks/sky130A:sky130A_signoff_binpb",
+        signoff_lib = "//pdks/sky130A:sky130A_signoff",
+        stress_coefficients = {},
+    ),
+}
+
+def pdk_target(pdk, kind):
+    """Returns the explicit target label of `kind` for test PDK `pdk`.
+
+    Args:
+      pdk: Test PDK short name (key in `PDK_TARGETS`).
+      kind: Single-label field name on `PDK_TARGETS[pdk]`.
+
+    Returns:
+      The explicit Bazel label string.
+    """
+    if pdk not in PDK_TARGETS:
+        fail("unknown test PDK %r (known: %s)" % (pdk, ", ".join(sorted(PDK_TARGETS))))
+    targets = PDK_TARGETS[pdk]
+    if not hasattr(targets, kind):
+        fail("unknown PDK target kind %r for %r" % (kind, pdk))
+    value = getattr(targets, kind)
+    if type(value) != type(""):
+        fail("PDK target %r for %r is not a single label; use a dedicated helper" % (kind, pdk))
+    return value
+
+def pdk_answers_target(pdk, answers):
+    """Returns the explicit `pdk_answers` target label for test PDK `pdk`.
+
+    Args:
+      pdk: Test PDK short name (key in `PDK_TARGETS`).
+      answers: Answers set key (key in `//ledare/pdk:answers.bzl`'s `ANSWERS`).
+
+    Returns:
+      The explicit Bazel label string.
+    """
+    if pdk not in PDK_TARGETS:
+        fail("unknown test PDK %r (known: %s)" % (pdk, ", ".join(sorted(PDK_TARGETS))))
+    table = PDK_TARGETS[pdk].answers
+    if answers not in table:
+        fail("unknown answers key %r for %r" % (answers, pdk))
+    return table[answers]
+
+def pdk_estimate(pdk, name, kind = "read"):
+    """Returns the explicit estimate `py_library` label for test PDK `pdk`.
+
+    Args:
+      pdk: Test PDK short name (key in `PDK_TARGETS`).
+      name: Estimate name (entry in `PDK_ESTIMATES[pdk]`).
+      kind: Target variant: `"read"` (default), `"whole"`, or `"coefficients"`.
+
+    Returns:
+      The explicit Bazel label string.
+    """
+    if pdk not in PDK_TARGETS:
+        fail("unknown test PDK %r (known: %s)" % (pdk, ", ".join(sorted(PDK_TARGETS))))
+    targets = PDK_TARGETS[pdk]
+    if kind == "read":
+        table = targets.estimates
+    elif kind == "whole":
+        table = targets.estimates_whole
+    elif kind == "coefficients":
+        table = targets.stress_coefficients
+    else:
+        fail("unknown estimate target kind %r (expected 'read', 'whole', or 'coefficients')" % kind)
+    if name not in table:
+        fail("unknown %s estimate %r for %r" % (kind, name, pdk))
+    return table[name]
+
 PDK_ESTIMATES = {
     "gf180mcuD": [
         "estimated_contact_coverage",

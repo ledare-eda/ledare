@@ -152,11 +152,15 @@ def _spec_simulations_test_impl(ctx):
                 asserts.true(env, flag + "=" + result.path in plan.argv, "%s's last round plans with %s %s" % (target.label, flag, result.short_path))
                 asserts.true(env, result in inputs, "%s's last round reads %s" % (target.label, result.short_path))
 
+    files = {
+        flag: ctx.expand_location(path, ctx.attr.data) if ctx.attr.data else path
+        for flag, path in ctx.attr.files.items()
+    }
     for plan in plans:
         for argument in ctx.attr.arguments:
             asserts.true(env, argument in plan.argv, "%s plans with %s" % (target.label, argument))
         _absent(env, target, plan, ctx.attr.absent)
-        for flag, path in ctx.attr.files.items():
+        for flag, path in files.items():
             _reads(env, target, plan, flag, path)
     return analysistest.end(env)
 
@@ -171,6 +175,7 @@ spec_simulations_test = analysistest.make(
     attrs = {
         "absent": attr.string_list(),
         "arguments": attr.string_list(mandatory = True),
+        "data": attr.label_list(allow_files = True),
         "files": attr.string_dict(mandatory = True),
         "stages": attr.int(default = 1),
     },

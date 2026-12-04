@@ -7,7 +7,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare/tests:pdks.bzl", estimates_of = "test_estimates_of")
+load("//ledare/tests:pdks.bzl", "pdk_estimate", estimates_of = "test_estimates_of")
 load("//LICENSES:lint.bzl", "license_check")
 
 # What the runner of benches and specs as data (ledare/spec/runner) reads of
@@ -185,7 +185,7 @@ py_test(
         "//pdks/sky130A:sky130A_descriptor",
         "//third_party/python:protobuf",
     ] + [
-        "//pdks/%s:%s_%s" % (pdk, pdk, name)
+        pdk_estimate(pdk, name)
         for pdk in ("gf180mcuD", "sky130A")
         for name in estimates_of(pdk, "mismatch")
     ],
@@ -210,7 +210,7 @@ py_binary(
         "//ledare/spec:preparation_py_pb2",
         "//pdks/gf180mcuD:gf180mcuD_descriptor",
     ] + [
-        "//pdks/gf180mcuD:gf180mcuD_" + name
+        pdk_estimate("gf180mcuD", name)
         for name in estimates_of("gf180mcuD", "mismatch")
     ],
 )

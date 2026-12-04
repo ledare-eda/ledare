@@ -11,7 +11,7 @@ load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare/layout/stick/cases:cases.bzl", "stick_args", "stick_data")
 load("//ledare/signoff:fixture_pools.bzl", "fixture_spec", "signoff_fixture_symmetry", "signoff_pool_inputs")
-load("//ledare/tests:pdks.bzl", "PDKS")
+load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
@@ -194,7 +194,7 @@ py_library(
             ":corner_cases",
             ":gds",
             "//ledare/pdk",
-            "//pdks/%s:%s_physical_verification" % (pdk, pdk),
+            PDK_TARGETS[pdk].physical_verification,
             "//ledare/pdk:testing",
             "//ledare/signoff/drc:drc_check",
         ],
@@ -1049,7 +1049,7 @@ rust_test(
             ":extraction_check",
             ":gds",
             "//ledare/pdk",
-            "//pdks/%s:%s_physical_verification" % (pdk, pdk),
+            PDK_TARGETS[pdk].physical_verification,
             "//ledare/pdk:testing",
             "@pypi//gdstk",
             "@rules_python//python/runfiles",
@@ -1918,7 +1918,7 @@ py_test(
             "//ledare/circuit:external_spice",
             "//ledare/layout/rows:placed_py_pb2",
             "//ledare/pdk",
-            "//pdks/%s:%s_physical_verification" % (pdk, pdk),
+            PDK_TARGETS[pdk].physical_verification,
             "//ledare/pdk:testing",
             "//ledare/schematic",
             "//ledare/signoff/drc:drc_check",
@@ -1962,7 +1962,7 @@ py_test(
             "//ledare/layout/draw:draw_placed_py_pb2",
             "//ledare/layout/rows/taps:tap_distance_testing",
             "//ledare/pdk",
-            "//pdks/%s:%s_physical_verification" % (pdk, pdk),
+            PDK_TARGETS[pdk].physical_verification,
             "//ledare/pdk:testing",
             "//ledare/schematic",
             "//ledare/schematic:parts",
@@ -2034,7 +2034,7 @@ py_test(
             "//ledare/circuit",
             "//ledare/layout/devices",
             "//ledare/pdk",
-            "//pdks/%s:%s_physical_verification" % (pdk, pdk),
+            PDK_TARGETS[pdk].physical_verification,
             "//ledare/pdk:testing",
             "//ledare/schematic",
             "//ledare/signoff/lvs:lvs_check",
@@ -2091,14 +2091,14 @@ _EXTRACTION_RULE_SOURCES = {
             pdk,
             "$(rlocationpath //third_party/magic)",
             "$(rlocationpath extraction_rules/%s.txtpb)" % pdk,
-            "$(rlocationpath //pdks/%s:%s_rules.txtpb)" % (pdk, pdk),
+            "$(rlocationpath %s)" % PDK_TARGETS[pdk].rules_txtpb,
         ] + ["$(rlocationpath %s)" % source for source in sources],
         data = [
             "extraction_rules/%s.txtpb" % pdk,
             "//ledare/layout/draw",
             "//ledare/layout/procedural:script_layout",
             "//ledare/layout/stick/cases:cases_descriptors",
-            "//pdks/%s:%s_rules.txtpb" % (pdk, pdk),
+            PDK_TARGETS[pdk].rules_txtpb,
             "//third_party/magic",
         ] + sources,
         env = {
@@ -2121,8 +2121,8 @@ _EXTRACTION_RULE_SOURCES = {
             "//ledare/circuit:external_spice",
             "//ledare/layout/devices",
             "//ledare/pdk",
-            "//pdks/%s:%s_model_sources" % (pdk, pdk),
-            "//pdks/%s:%s_physical_verification" % (pdk, pdk),
+            PDK_TARGETS[pdk].model_sources,
+            PDK_TARGETS[pdk].physical_verification,
             "//ledare/pdk:rules_index",
             "//ledare/pdk:rules_py_pb2",
             "//ledare/pdk:testing",
@@ -2152,7 +2152,7 @@ _EXTRACTION_RULE_SOURCES = {
             ":magic_testing",
             ":names",
             "//ledare/pdk",
-            "//pdks/%s:%s_library" % (pdk, pdk),
+            PDK_TARGETS[pdk].library,
             "//ledare/pdk:testing",
             "@pypi//gdstk",
             "@rules_python//python/runfiles",
@@ -2293,8 +2293,8 @@ signoff_pool_inputs(
             "//third_party/drc:report_py_pb2",
             "//third_party/drc:resources",
             "//third_party/drc:rules_py_pb2",
-            "//pdks/%s:%s_library" % (pdk, pdk),
-            "//pdks/%s:%s_signoff" % (pdk, pdk),
+            PDK_TARGETS[pdk].library,
+            PDK_TARGETS[pdk].signoff_lib,
         ] + [
             ":verified",
             "//ledare/pdk:pdk_py_pb2",

@@ -16,7 +16,7 @@ load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/signoff:heavy.bzl", "HEAVY", "MEASURING")
 load("//ledare/tests:fixtures.bzl", "fixture_block")
-load("//ledare/tests:pdks.bzl", "PDKS")
+load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//ledare/tests/turned_passives_test:spec_view_analysis_test.bzl", "spec_view_actions_test")
 load("//LICENSES:lint.bzl", "license_check")
@@ -250,7 +250,7 @@ rust_test(
             "//ledare/layout/drawers:diagram_drawer",
             "//ledare/layout/stick:diagram",
             "//ledare/pdk",
-            "//pdks/%s:%s_library" % (pdk, pdk),
+            PDK_TARGETS[pdk].library,
             "//ledare/pdk:testing",
             "@rules_python//python/runfiles",
         ],
@@ -397,7 +397,7 @@ py_test(
             "//ledare/layout:verified",
             "//ledare/signoff/drc:drc_check",
             "//ledare/signoff/lvs:lvs_check",
-            "//pdks/%s:%s_physical_verification" % (pdk, pdk),
+            PDK_TARGETS[pdk].physical_verification,
             "//ledare/pdk:testing",
             "@rules_python//python/runfiles",
         ],
@@ -1589,7 +1589,7 @@ py_test(
             "//ledare/pdk",
             "//ledare/signoff/drc:drc_check",
             "//ledare/signoff/lvs:lvs_check",
-            "//pdks/%s:%s_physical_verification" % (pdk, pdk),
+            PDK_TARGETS[pdk].physical_verification,
             "//ledare/pdk:testing",
             "@rules_python//python/runfiles",
         ],
@@ -1910,7 +1910,7 @@ py_test(
         main = "proof_soundness_test.py",
         python_version = PYTHON_VERSION,
         shard_count = shards,
-        deps = [block] + _PROOF_SOUNDNESS_DEPS + ["//pdks/%s:%s_descriptor" % (pdk, pdk) for pdk in processes],
+        deps = [block] + _PROOF_SOUNDNESS_DEPS + [PDK_TARGETS[pdk].descriptor_lib for pdk in processes],
     )
     for layout, (block, processes, size, shards) in {
         "current_dac": ("//blocks/current_dac", _PDKS, "large", 3),
@@ -2001,7 +2001,7 @@ py_test(
     shard_count = len(_PDKS),
     deps = [
         "//blocks/power_switch",
-    ] + _PROOF_SOUNDNESS_DEPS + ["//pdks/%s:%s_descriptor" % (pdk, pdk) for pdk in _PDKS],
+    ] + _PROOF_SOUNDNESS_DEPS + [PDK_TARGETS[pdk].descriptor_lib for pdk in _PDKS],
 )
 
 # And of the current mirror and its variants, drawn from its stick diagram
@@ -2042,7 +2042,7 @@ _MIRRORS = [
         main = "proof_soundness_test.py",
         python_version = PYTHON_VERSION,
         shard_count = len(_PDKS),
-        deps = ["//blocks/current_mirror"] + _PROOF_SOUNDNESS_DEPS + ["//pdks/%s:%s_descriptor" % (pdk, pdk) for pdk in _PDKS],
+        deps = ["//blocks/current_mirror"] + _PROOF_SOUNDNESS_DEPS + [PDK_TARGETS[pdk].descriptor_lib for pdk in _PDKS],
     )
     for name in _MIRRORS
 ]
@@ -2075,7 +2075,7 @@ py_test(
     shard_count = len(_PDKS),
     deps = [
         "//blocks/buck_stage",
-    ] + _PROOF_SOUNDNESS_DEPS + ["//pdks/%s:%s_descriptor" % (pdk, pdk) for pdk in _PDKS],
+    ] + _PROOF_SOUNDNESS_DEPS + [PDK_TARGETS[pdk].descriptor_lib for pdk in _PDKS],
 )
 
 # And of the inverter, drawn from its stick diagram in the test's process,
@@ -2102,7 +2102,7 @@ py_test(
     shard_count = len(_PDKS),
     deps = [
         "//blocks/inverter",
-    ] + _PROOF_SOUNDNESS_DEPS + ["//pdks/%s:%s_descriptor" % (pdk, pdk) for pdk in _PDKS],
+    ] + _PROOF_SOUNDNESS_DEPS + [PDK_TARGETS[pdk].descriptor_lib for pdk in _PDKS],
 )
 
 # And of the voltage divider and its even chain, drawn from its stick
@@ -2132,7 +2132,7 @@ py_test(
         main = "proof_soundness_test.py",
         python_version = PYTHON_VERSION,
         shard_count = len(_PDKS),
-        deps = ["//blocks/voltage_divider"] + _PROOF_SOUNDNESS_DEPS + ["//pdks/%s:%s_descriptor" % (pdk, pdk) for pdk in _PDKS],
+        deps = ["//blocks/voltage_divider"] + _PROOF_SOUNDNESS_DEPS + [PDK_TARGETS[pdk].descriptor_lib for pdk in _PDKS],
     )
     for name in ("voltage_divider", "voltage_divider_units2_2")
 ]
@@ -2152,11 +2152,15 @@ check_arguments_test(
         "--target=//framework_tests/private:strongarm_four_tracks_size_variants_golden",
         ("--parameters-file=gf180mcuD=" + LEDARE_REPOSITORY + "/blocks/strongarm/strongarm_four_tracks_gf180mcuD_parameters.binpb"),
         ("--parameters-file=sky130A=" + LEDARE_REPOSITORY + "/blocks/strongarm/strongarm_four_tracks_sky130A_parameters.binpb"),
-        ("--pdk-manifest=gf180mcuD=" + LEDARE_REPOSITORY + "/pdks/gf180mcuD/gf180mcuD_runfiles_manifest.binpb"),
-        ("--pdk-manifest=sky130A=" + LEDARE_REPOSITORY + "/pdks/sky130A/sky130A_runfiles_manifest.binpb"),
+        "--pdk-manifest=gf180mcuD=$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].runfiles_manifest,
+        "--pdk-manifest=sky130A=$(rlocationpath %s)" % PDK_TARGETS["sky130A"].runfiles_manifest,
     ] + ["--changes=" + change for change in _SIZE_CHANGES] + [
         ("--golden=" + LEDARE_REPOSITORY + "/framework_tests/private/golden/strongarm_four_tracks_size_variants_golden.txtpb"),
         ("--spdx-header=" + LEDARE_REPOSITORY + "/tools/lint/gpl_3_golden_spdx.header"),
+    ],
+    data = [
+        PDK_TARGETS["gf180mcuD"].runfiles_manifest,
+        PDK_TARGETS["sky130A"].runfiles_manifest,
     ],
     files = [
         "--golden",
@@ -2175,11 +2179,15 @@ check_arguments_test(
         "--target=//framework_tests/private:double_tail_procedural_size_variants_golden",
         ("--parameters-file=gf180mcuD=" + LEDARE_REPOSITORY + "/blocks/double_tail/double_tail_procedural_gf180mcuD_parameters.binpb"),
         ("--parameters-file=sky130A=" + LEDARE_REPOSITORY + "/blocks/double_tail/double_tail_procedural_sky130A_parameters.binpb"),
-        ("--pdk-manifest=gf180mcuD=" + LEDARE_REPOSITORY + "/pdks/gf180mcuD/gf180mcuD_runfiles_manifest.binpb"),
-        ("--pdk-manifest=sky130A=" + LEDARE_REPOSITORY + "/pdks/sky130A/sky130A_runfiles_manifest.binpb"),
+        "--pdk-manifest=gf180mcuD=$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].runfiles_manifest,
+        "--pdk-manifest=sky130A=$(rlocationpath %s)" % PDK_TARGETS["sky130A"].runfiles_manifest,
     ] + ["--changes=" + change for change in _SIZE_CHANGES] + [
         ("--golden=" + LEDARE_REPOSITORY + "/framework_tests/private/golden/double_tail_procedural_size_variants_golden.txtpb"),
         ("--spdx-header=" + LEDARE_REPOSITORY + "/tools/lint/gpl_3_golden_spdx.header"),
+    ],
+    data = [
+        PDK_TARGETS["gf180mcuD"].runfiles_manifest,
+        PDK_TARGETS["sky130A"].runfiles_manifest,
     ],
     files = [
         "--golden",
@@ -2224,7 +2232,7 @@ check_arguments_test(
     arguments = [
         "--block=//blocks/buffer:buffer",
         ("--generator=" + LEDARE_REPOSITORY + "/blocks/buffer/buffer_generator.binpb"),
-        ("--pdk-manifest=" + LEDARE_REPOSITORY + "/pdks/gf180mcuD/gf180mcuD_runfiles_manifest.binpb"),
+        "--pdk-manifest=$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].runfiles_manifest,
         ("--parameters-file=" + LEDARE_REPOSITORY + "/blocks/buffer/buffer_gf180mcuD_parameters.binpb"),
         ("--spec=ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/blocks/buffer/buffer_verification_hooks_spec.binpb"),
         ("--requirements-file=" + LEDARE_REPOSITORY + "/blocks/buffer/buffer_gf180mcuD_requirements.binpb"),
@@ -2238,6 +2246,7 @@ check_arguments_test(
         ("--other=//blocks/inverter:inverter|" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_generator.binpb|"),
         ("--other=//blocks/buffer:inverter_x3|" + LEDARE_REPOSITORY + "/blocks/inverter/inverter_generator.binpb|"),
     ],
+    data = [PDK_TARGETS["gf180mcuD"].runfiles_manifest],
     files = [
         "--child",
         "--child-use",
@@ -2467,7 +2476,7 @@ _STICK_VARIANT_FILES = {
             variant,
             pdk,
         ),
-        "//pdks/%s:%s_descriptor_binpb" % (pdk, pdk),
+        PDK_TARGETS[pdk].descriptor_binpb,
     ]
     for block, (_, pdks) in _STICK_DIAGRAMS.items()
     for variant in _STICK_VARIANTS[block]
@@ -2874,7 +2883,7 @@ _STICK_CHECK_SIZES = {
             "//ledare/layout:fingers",
             "//ledare/layout/routing:derived_gaps",
             "//ledare/layout/routing/lowering",
-            "//pdks/%s:%s_physical_verification" % (pdk, pdk),
+            PDK_TARGETS[pdk].physical_verification,
             "@rules_python//python/runfiles",
         ] + _STICK_BLOCK_DEPS[block],
     )

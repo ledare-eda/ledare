@@ -11,7 +11,7 @@ load("//ledare:dependency_test.bzl", "no_target_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/circuit:crates.bzl", "circuit_crates")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
-load("//ledare/tests:pdks.bzl", "PDKS")
+load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
@@ -259,7 +259,7 @@ _PACKAGES = [path + ".binpb" for path in _CASES] + [
     for case in _DEEP_CASES
 ] + ["//ledare/circuit:inverter_binpb"]
 
-_PDKS = ["//pdks/%s:%s_descriptor_binpb" % (pdk, pdk) for pdk in PDKS] + [
+_PDKS = [PDK_TARGETS[pdk].descriptor_binpb for pdk in PDKS] + [
     "testdata/limits.binpb",
 ]
 

@@ -6,7 +6,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
-load("//ledare/tests:pdks.bzl", estimates_of = "test_estimates_of")
+load("//ledare/tests:pdks.bzl", "pdk_estimate", estimates_of = "test_estimates_of")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
 
@@ -261,7 +261,7 @@ py_test(
         "//pdks/gf180mcuD:gf180mcuD_library",
     ] + [
         # Its estimate of the stress, which the read-back holds.
-        "//pdks/gf180mcuD:gf180mcuD_" + name
+        pdk_estimate("gf180mcuD", name)
         for name in estimates_of("gf180mcuD", "stress")
     ],
 )
