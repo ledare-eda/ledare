@@ -2743,8 +2743,10 @@ fn a_row_of_cells_reads_only_the_rows_below_within_the_rules_reach() {
     // Stacked, each row reads its neighbour alone, as the stacking reads
     // each neighbour before `faced`: none twice, where reading every row
     // below reads each pair.
-    let (placed, read) = cells_gaps(|| stacked_reading(&tech, &built, &gaps, true));
-    let (found, _, _) = placed.expect("placed");
+    let (placed, read) = cells_gaps(|| {
+        native_offsets_abutting(&tech, LeastRows::default(), &built, &gaps, &[], &[])
+    });
+    let (found, _) = placed.expect("placed");
     assert_eq!(read, 39);
     let (_, every) = cells_gaps(|| stacked_reading(&tech, &built, &gaps, false));
     assert_eq!(every, 39 + 39 * 40 / 2);
@@ -3046,10 +3048,16 @@ fn a_row_past_the_reach_reads_every_row_before_the_window_reads_it() {
         )
     };
     let nmos = Stacked::Row(bare("nmos", r(0, 0, i64::MAX, 500)));
-    let built = [cell(), cell(), nmos];
-    let all = stacked_reading(&tech, &built, &[REACH, 0], false);
-    assert!(all.is_err(), "{all:?}");
-    assert_eq!(stacked_reading(&tech, &built, &[REACH, 0], true), all);
+    // The same where only a butted tap of the row reaches 64 bits, which
+    // the implant drawn across it reads.
+    let mut butted = bare("nmos", r(0, 0, 500, 500));
+    butted.butts.push(r(500, 0, i64::MAX, 500));
+    for last in [nmos, Stacked::Row(butted)] {
+        let built = [cell(), cell(), last];
+        let all = stacked_reading(&tech, &built, &[REACH, 0], false);
+        assert!(all.is_err(), "{all:?}");
+        assert_eq!(stacked_reading(&tech, &built, &[REACH, 0], true), all);
+    }
 }
 
 #[test]

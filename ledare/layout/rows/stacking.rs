@@ -1309,7 +1309,8 @@ fn read_below(
 }
 
 /// Whether each coordinate of `row` that the stacking reads, its shapes',
-/// its envelope's, a row of transistors' or taps' diffusion and rail, and
+/// its envelope's, a row of transistors' or taps' diffusion, butted taps
+/// and rail (and so its extent, `mos::Row::extent`), and
 /// a drawing's clearance, is within [`REACH`], as every layout's are: so
 /// that, with the PDK's figures within it, as every PDK's are, no sum of
 /// a few of them passes 64 bits, which [`Window`] holds of what it reads.
@@ -1321,6 +1322,7 @@ fn within_reach(row: &Stacked) -> bool {
         Stacked::Row(r) => {
             shapes(&r.shapes)
                 && rect(&r.active)
+                && r.butts.iter().all(rect)
                 && near(r.top)
                 && near(r.bottom)
                 && r.rail.as_ref().is_none_or(rect)
