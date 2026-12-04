@@ -14,7 +14,7 @@ from pathlib import Path
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from ledare.pdk import pdk_pb2, rules_index
+from ledare.pdk import list_pb2, pdk_pb2, rules_index
 from ledare.pdk import rules_pb2 as ledare
 from third_party.drc import rules_pb2 as drc
 
@@ -32,7 +32,7 @@ def _inputs() -> tuple[
     drc.RuleLedger,
     pdk_pb2.Pdk,
     ledare.RulesSteps,
-    str,
+    list_pb2.PdkList,
     Path,
 ]:
     (
@@ -41,7 +41,7 @@ def _inputs() -> tuple[
         ledger_path,
         descriptor_path,
         steps_path,
-        listing_path,
+        list_path,
         proposal_path,
     ) = sys.argv[1:8]
     proposal_file = _runfile(proposal_path)
@@ -49,6 +49,7 @@ def _inputs() -> tuple[
     ledger = text_format.Parse(_runfile(ledger_path).read_text(), drc.RuleLedger())
     descriptor = pdk_pb2.Pdk.FromString(_runfile(descriptor_path).read_bytes())
     steps = text_format.Parse(_runfile(steps_path).read_text(), ledare.RulesSteps())
+    pdk_list = list_pb2.PdkList.FromString(_runfile(list_path).read_bytes())
     if index.pdk != pdk:
         raise ValueError("wrong PDK index")
     return (
@@ -56,7 +57,7 @@ def _inputs() -> tuple[
         ledger,
         descriptor,
         steps,
-        _runfile(listing_path).read_text(),
+        pdk_list,
         proposal_file.parents[3],
     )
 
@@ -593,7 +594,7 @@ class IndexTest(unittest.TestCase):
             rules_index.validate(index, ledger, descriptor, steps, listing, root)
 
     def test_unresolved_check_and_step_fail(self) -> None:
-        index, ledger, descriptor, steps, listing, root = _inputs()
+        index, ledger, descriptor, steps, pdk_list, root = _inputs()
         row = next(
             row
             for row in index.rules
@@ -601,9 +602,9 @@ class IndexTest(unittest.TestCase):
             and row.ledger_case.WhichOneof("answer") == "has_check"
         )
         row.ledger_case.has_check = "not_a_check"
-        with self.assertRaisesRegex(ValueError, "unknown CHECKS key"):
-            rules_index.validate(index, ledger, descriptor, steps, listing, root)
-        index, ledger, descriptor, steps, listing, root = _inputs()
+        with self.assertRaisesRegex(ValueError, "unknown check key"):
+            rules_index.validate(index, ledger, descriptor, steps, pdk_list, root)
+        index, ledger, descriptor, steps, pdk_list, root = _inputs()
         row = next(
             row
             for row in index.rules
@@ -612,7 +613,37 @@ class IndexTest(unittest.TestCase):
         )
         row.ledger_case.not_yet = "G999"
         with self.assertRaisesRegex(ValueError, "unknown step"):
-            rules_index.validate(index, ledger, descriptor, steps, listing, root)
+            rules_index.validate(index, ledger, descriptor, steps, pdk_list, root)
+
+    def test_unimplemented_check_and_wrong_list_pdk_fail(self) -> None:
+        index, ledger, descriptor, steps, pdk_list, root = _inputs()
+        unimplemented = next(
+            entry.key
+            for entry in pdk_list.checks
+            if entry.WhichOneof("kind") == "unimplemented"
+        )
+        case_row = next(
+            row
+            for row in index.rules
+            if row.WhichOneof("answer") == "ledger_case"
+            and row.ledger_case.WhichOneof("answer") == "has_check"
+        )
+        case_row.ledger_case.has_check = unimplemented
+        with self.assertRaisesRegex(ValueError, "unimplemented in this PDK"):
+            rules_index.validate(index, ledger, descriptor, steps, pdk_list, root)
+
+        index, ledger, descriptor, steps, pdk_list, root = _inputs()
+        parts_row = next(
+            row for row in index.rules if row.WhichOneof("answer") == "parts"
+        )
+        parts_row.parts.check.refs.add(check=unimplemented)
+        with self.assertRaisesRegex(ValueError, "unimplemented in this PDK"):
+            rules_index.validate(index, ledger, descriptor, steps, pdk_list, root)
+
+        index, ledger, descriptor, steps, pdk_list, root = _inputs()
+        pdk_list.name = "other_pdk"
+        with self.assertRaisesRegex(ValueError, "PDK list PDK differ"):
+            rules_index.validate(index, ledger, descriptor, steps, pdk_list, root)
 
     def test_unchecked_step_name_needs_structured_answer(self) -> None:
         index, ledger, descriptor, steps, listing, root = _inputs()

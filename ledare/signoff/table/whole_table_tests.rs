@@ -84,6 +84,38 @@ fn answers(variable: &str) -> (Vec<u8>, Signoff, Vec<EstimatedFigure>) {
     (catalogue.encode_to_vec(), catalogue, filled.fills)
 }
 
+/// A PDK's compiled `PdkList`.
+pub(crate) fn pdk_list(variable: &str) -> PdkList {
+    let rlocation = std::env::var(variable).expect("set");
+    let path: PathBuf = runfiles::Runfiles::create()
+        .expect("the test's runfiles")
+        .rlocation(&rlocation)
+        .expect("in the runfiles");
+    PdkList::decode_from_slice(&std::fs::read(path).expect("read")).expect("decoded")
+}
+
+/// Adapt a PDK's list for an unfilled catalogue fixture: any entry whose
+/// unfilled catalogue answers `unchecked` becomes `Unimplemented` with that
+/// reason.
+fn list_for_unfilled(variable: &str, answers_bytes: &[u8]) -> PdkList {
+    use crate::signoff::unchecked_reason;
+    use list_rust_proto::ledare::UnimplementedCheck;
+    let mut list = pdk_list(variable);
+    let catalogue = read_catalogue(answers_bytes).expect("catalogue");
+    let by_key: HashMap<&str, Option<Answer<'_>>> = hazards(&catalogue).into_iter().collect();
+    for entry in &mut list.checks {
+        if let Some(Some(answer)) = by_key.get(entry.key.as_str())
+            && answer.member.is_some_and(|m| m.name() == "unchecked")
+        {
+            entry.kind = Some(CheckKind::Unimplemented(Box::new(UnimplementedCheck {
+                reason: unchecked_reason(answer),
+                ..Default::default()
+            })));
+        }
+    }
+    list
+}
+
 /// The estimates of a check's figures and their readers, as the build's
 /// arguments give them (`--estimate`, `--estimate-reader`).
 fn block(layout: bool, spec: bool) -> Block {
@@ -364,11 +396,17 @@ fn circuit() -> Package {
 }
 
 /// The toy block's inputs on sky130A, every report passing (`_reports`),
-/// on `variable`'s answers.
-fn toy(variable: &str) -> ProcessInputs {
+/// on `variable`'s answers and `list_variable`'s list.
+fn toy(variable: &str, list_variable: &str, adapt_unfilled: bool) -> ProcessInputs {
     let (answers_bytes, answers, _) = answers(variable);
+    let list = if adapt_unfilled {
+        list_for_unfilled(list_variable, &answers_bytes)
+    } else {
+        pdk_list(list_variable)
+    };
     let mut found = ProcessInputs {
         pdk: "sky130A".into(),
+        list,
         answers,
         answers_bytes,
         listed: listed(&[], &[], Taken::default()),
@@ -629,7 +667,7 @@ pub(crate) fn unfilled() -> ProcessInputs {
             .iter()
             .all(|fill| fill.estimate == "estimated_poly_currents")
     );
-    toy("SKY130A_POLY_ANSWERS")
+    toy("SKY130A_POLY_ANSWERS", "SKY130A_LIST", true)
 }
 
 /// The listed lines of `inputs`, by check, in their order (`_results`).
@@ -953,6 +991,13 @@ fn what_nothing_could_check_in_the_block() {
     let mut inputs = unfilled();
     inputs.answers.aging = Default::default();
     inputs.answers_bytes = inputs.answers.encode_to_vec();
+    inputs
+        .list
+        .checks
+        .iter_mut()
+        .find(|entry| entry.key == "aging")
+        .expect("aging")
+        .kind = None;
     let instances = MatchingGroup {
         name: "X1/X2".into(),
         members: vec!["X1".into(), "X2".into()],
@@ -1158,6 +1203,7 @@ fn a_line_unchecked_through_the_block_and_the_pdk() {
     let (answers_bytes, answers, fills) = answers("GF180MCUD_UNFILLED_ANSWERS");
     assert!(fills.is_empty());
     inputs.pdk = "gf180mcuD".into();
+    inputs.list = list_for_unfilled("GF180MCUD_LIST", &answers_bytes);
     inputs.answers = answers;
     inputs.answers_bytes = answers_bytes;
     inputs.listed = listed(&[], &["high_voltage_wells|no spec yet"], Taken::default());
@@ -1174,6 +1220,7 @@ fn a_hazard_that_the_pdk_leaves_unchecked_isn_t_listed() {
     let mut inputs = unfilled();
     let (answers_bytes, answers, _) = answers("GF180MCUD_UNFILLED_ANSWERS");
     inputs.pdk = "gf180mcuD".into();
+    inputs.list = list_for_unfilled("GF180MCUD_LIST", &answers_bytes);
     inputs.answers = answers;
     inputs.answers_bytes = answers_bytes;
     let found = results(&inputs, true, true);
@@ -1238,7 +1285,7 @@ fn a_block_without_a_spec_or_a_layout() {
 /// (`_estimated_reports`), on the table's answers, which `fills` gives the
 /// words of each estimate of.
 fn estimated() -> ProcessInputs {
-    let mut inputs = toy("SKY130A_ANSWERS");
+    let mut inputs = toy("SKY130A_ANSWERS", "SKY130A_LIST", false);
     let (_, _, fills) = answers("SKY130A_ANSWERS");
     let words = |name: &str, held: i32| -> Vec<EstimatedFigure> {
         let found: Vec<EstimatedFigure> = fills
@@ -1442,7 +1489,7 @@ fn a_decline_of_another_pdks_estimate_reaches_no_line() {
     ] {
         taken.declined.set(name, "a test's".to_string());
     }
-    let mut inputs = toy("GF180MCUD_ANSWERS");
+    let mut inputs = toy("GF180MCUD_ANSWERS", "GF180MCUD_LIST", false);
     inputs.pdk = "gf180mcuD".into();
     inputs.listed = listed(&[], &[], taken);
     let signoff = inputs.reports.signoff.as_mut().expect("a report");

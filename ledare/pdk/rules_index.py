@@ -10,9 +10,26 @@ import re
 from collections.abc import Sequence
 from pathlib import Path
 
-from ledare.pdk import pdk_pb2
+from ledare.pdk import list_pb2, pdk_pb2
 from ledare.pdk import rules_pb2 as ledare
 from third_party.drc import rules_pb2 as drc
+
+# Ledare's own checks that belong to no PDK's list of `ledare_check` targets:
+# the four invariant checks blocks may list in exceptions (`drops`, `matching`,
+# `postlayout`, `symmetry`), plus the three checks no block lists
+# (`Layout.finish`, `lvs`, and `extraction`, which
+# `ledare/layout/extraction_rules_test.py` holds to a rule).
+_LEDARE_CHECK_KEYS: frozenset[str] = frozenset(
+    {
+        "Layout.finish",
+        "drops",
+        "extraction",
+        "lvs",
+        "matching",
+        "postlayout",
+        "symmetry",
+    }
+)
 
 
 def inventory_ids(
@@ -57,18 +74,30 @@ def inventory_ids(
     return result
 
 
-def check_keys(listing: str) -> set[str]:
-    """Read the keys of CHECKS, not a second handwritten catalogue, with
-    the three checks that no block lists: `Layout.finish`; `lvs`, which
-    every layout passes, as a generated layout that fails it fails the
-    build; and `extraction`, Ledare's extraction, which a fixture of
-    Ledare's holds to a rule (ledare/layout/extraction_rules_test.py)."""
-    body = listing.split("\nCHECKS = {\n", 1)[1].split("\n}\n", 1)[0]
-    return set(re.findall(r'^    "([a-z_]+)": struct\(', body, re.M)) | {
-        "Layout.finish",
-        "lvs",
-        "extraction",
+def check_keys(pdk_list: list_pb2.PdkList) -> set[str]:
+    """Return the implemented check keys from `pdk_list` plus Ledare's own
+    invariant checks (`_LEDARE_CHECK_KEYS`). Unimplemented and spec-held
+    entries in `pdk_list` are excluded so a rules index cannot cite an
+    unimplemented check as answering a rule."""
+    return {
+        entry.key for entry in pdk_list.checks if entry.WhichOneof("kind") == "tool"
+    } | set(_LEDARE_CHECK_KEYS)
+
+
+def _unimplemented_keys(pdk_list: list_pb2.PdkList) -> set[str]:
+    return {
+        entry.key
+        for entry in pdk_list.checks
+        if entry.WhichOneof("kind") == "unimplemented"
     }
+
+
+def _require_check_key(
+    key: str, label: str, checks: set[str], unimplemented: set[str]
+) -> None:
+    if key in unimplemented:
+        raise ValueError(f"{label}: check key {key} is unimplemented in this PDK")
+    _require(key in checks, f"{label}: unknown check key {key}")
 
 
 def drawable_classes(descriptor: pdk_pb2.Pdk, library_prefix: str) -> set[str]:
@@ -228,15 +257,14 @@ def _reference(
     reference: ledare.Reference,
     label: str,
     checks: set[str],
+    unimplemented: set[str],
     entries: dict[str, drc.RuleEntry],
     root: Path,
 ) -> None:
     kind = reference.WhichOneof("target")
     _require(kind is not None, f"{label}: empty reference")
     if kind == "check":
-        _require(
-            reference.check in checks, f"{label}: unknown CHECKS key {reference.check}"
-        )
+        _require_check_key(reference.check, label, checks, unimplemented)
     elif kind == "ledger_key":
         _require(
             reference.ledger_key in entries,
@@ -288,13 +316,17 @@ def _parts(
     steps: dict[str, ledare.RuleStep],
     entries: dict[str, drc.RuleEntry],
     root: Path,
+    unimplemented: set[str] | None = None,
 ) -> None:
+    unimplemented_keys = set() if unimplemented is None else unimplemented
     for name in ("intent", "technique", "check", "outcome"):
         _require(parts.HasField(name), f"{label}: missing {name} part")
         part = getattr(parts, name)
         _require(part.answer, f"{label}: empty {name} part")
         for reference in part.refs:
-            _reference(reference, f"{label}/{name}", checks, entries, root)
+            _reference(
+                reference, f"{label}/{name}", checks, unimplemented_keys, entries, root
+            )
         for step in part.later_steps:
             _require(step in steps, f"{label}/{name}: unknown step {step}")
             if name == "check" and re.match(
@@ -367,7 +399,7 @@ def validate(
     ledger: drc.RuleLedger,
     descriptor: pdk_pb2.Pdk,
     steps_file: ledare.RulesSteps,
-    listing: str,
+    pdk_list: list_pb2.PdkList,
     root: Path,
 ) -> None:
     """Require every unheld case to have Ledare's answer.
@@ -377,8 +409,8 @@ def validate(
     only for ``full`` entries; a partial entry's cases still need rows.
     """
     _require(
-        index.pdk == ledger.pdk == descriptor.name,
-        "index, ledger and descriptor PDK differ",
+        index.pdk == ledger.pdk == descriptor.name == pdk_list.name,
+        "index, ledger, descriptor and PDK list PDK differ",
     )
     entries = {rule.key: rule for rule in ledger.rules}
     _require(len(entries) == len(ledger.rules), "duplicate ledger source key")
@@ -395,7 +427,8 @@ def validate(
                 bool(part.work) and bool(re.fullmatch(r"[0-9a-f]{40}", part.commit)),
                 f"{step.id}: built part needs work and a full commit SHA",
             )
-    checks = check_keys(listing)
+    checks = check_keys(pdk_list)
+    unimplemented = _unimplemented_keys(pdk_list)
     # What a block's GDS can hold: the layers that its layout draws, and
     # those that its own fill draws, the generator's squares and the marks
     # over its box (`Verification.fill`).
@@ -432,10 +465,7 @@ def validate(
             answer = case.WhichOneof("answer")
             _require(answer is not None, f"{label}: unanswered case")
             if answer == "has_check":
-                _require(
-                    case.has_check in checks,
-                    f"{label}: unknown CHECKS key {case.has_check}",
-                )
+                _require_check_key(case.has_check, label, checks, unimplemented)
             elif answer == "not_yet":
                 _require(case.not_yet in steps, f"{label}: unknown step {case.not_yet}")
                 _require(
@@ -474,7 +504,9 @@ def validate(
             f"current fingerprint is {source_sha256}",
         )
         if kind == "parts":
-            _parts(row.parts, label, source, checks, steps, entries, root)
+            _parts(
+                row.parts, label, source, checks, steps, entries, root, unimplemented
+            )
             if "guideline deck" in row.parts.check.answer.lower():
                 _require(
                     any(

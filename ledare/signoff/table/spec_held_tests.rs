@@ -5,7 +5,7 @@
 //! SpecHeldTest holds them, on its fixtures: two guidelines of the test's
 //! own, a toy circuit and the spec's reports of a spread and a drop.
 
-use buffa::{Message, MessageField};
+use buffa::MessageField;
 use circuit_rust_proto::ledare::{
     Device, Instance, Module, Netlist as CircuitNetlist, PdkResistor, Port, port,
 };
@@ -723,9 +723,69 @@ fn a_block_without_what_they_are_of_has_no_lines() {
 /// each of them OK; the circuit's report needed.
 #[test]
 fn the_guidelines_heading_counts_them() {
+    use list_rust_proto::ledare::{
+        CheckBasis, CheckEntry, SpecHeldCheck, SpecHeldPurpose, SpecHeldPurposeKind,
+        SpecHeldPurposeSource, check_entry::Kind as CheckKind,
+    };
     let mut on = crate::lines::whole_table_tests::unfilled();
-    on.answers.spec_held_guidelines.extend(guidelines());
-    on.answers_bytes = on.answers.encode_to_vec();
+    for guideline in guidelines() {
+        let purposes = guideline
+            .purposes
+            .iter()
+            .map(|p| {
+                let purpose = match p.purpose.as_known() {
+                    Some(GuidelinePurpose::manufacturing_yield) => {
+                        SpecHeldPurposeKind::SPEC_HELD_PURPOSE_MANUFACTURING_YIELD
+                    }
+                    Some(GuidelinePurpose::matching_variation) => {
+                        SpecHeldPurposeKind::SPEC_HELD_PURPOSE_MATCHING_VARIATION
+                    }
+                    Some(GuidelinePurpose::electrical_performance) => {
+                        SpecHeldPurposeKind::SPEC_HELD_PURPOSE_ELECTRICAL_PERFORMANCE
+                    }
+                    Some(GuidelinePurpose::reliability) => {
+                        SpecHeldPurposeKind::SPEC_HELD_PURPOSE_RELIABILITY
+                    }
+                    Some(GuidelinePurpose::rf_noise) => {
+                        SpecHeldPurposeKind::SPEC_HELD_PURPOSE_RF_NOISE
+                    }
+                    Some(GuidelinePurpose::other_purpose) => {
+                        SpecHeldPurposeKind::SPEC_HELD_PURPOSE_OTHER
+                    }
+                    _ => SpecHeldPurposeKind::SPEC_HELD_PURPOSE_UNSPECIFIED,
+                };
+                let source = match p.source.as_known() {
+                    Some(PurposeSource::stated) => {
+                        SpecHeldPurposeSource::SPEC_HELD_PURPOSE_SOURCE_STATED
+                    }
+                    Some(PurposeSource::package_reading) => {
+                        SpecHeldPurposeSource::SPEC_HELD_PURPOSE_SOURCE_PACKAGE_READING
+                    }
+                    _ => SpecHeldPurposeSource::SPEC_HELD_PURPOSE_SOURCE_UNSPECIFIED,
+                };
+                SpecHeldPurpose {
+                    purpose: purpose.into(),
+                    source: source.into(),
+                    reason: p.reason.clone(),
+                    manual_words: p.manual_words.clone(),
+                    ..Default::default()
+                }
+            })
+            .collect();
+        on.list.checks.push(CheckEntry {
+            key: guideline.title.to_ascii_lowercase().replace(' ', "_"),
+            title: guideline.title.clone(),
+            basis: CheckBasis::CHECK_BASIS_GUIDELINE.into(),
+            kind: Some(CheckKind::SpecHeld(Box::new(SpecHeldCheck {
+                holds: guideline.holds,
+                source: guideline.source.clone(),
+                ledger_key: guideline.ledger_key.clone(),
+                purposes,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+    }
     on.descriptor.simulation = MessageField::some(Simulation {
         mismatch_cells: vec![MismatchCell {
             cell: "sky130_fd_pr__res_high_po_0p35".to_string(),

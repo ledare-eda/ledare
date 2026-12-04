@@ -10,6 +10,11 @@
 //! finds by itself (proposals/done/signoff_table_in_rust.md, "Dependencies"):
 //!
 //! ```text
+//! --list=<pdk>|<rlocation>       each process's compiled `ledare.PdkList`
+//!                                (`PdkInfo.list`), giving its check keys,
+//!                                unfinishing entries, line order, titles,
+//!                                omissions, unimplemented reasons and
+//!                                spec-held guidelines
 //! --estimate=<name>|<pdk>,...|<answers>|<unit>  each estimate of a check's
 //!                                figures, as table.py's generated listings
 //!                                give it (`_ESTIMATED`), its name, its PDKs,
@@ -31,11 +36,9 @@
 //! and gives each process's spec shards compiled to binary. Each refusal is
 //! table.py's ValueError's words, which its `main` prints, exiting 2.
 
-use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use argument_files::expanded;
-use ledare_literals::quoted;
 
 #[cfg(test)]
 #[path = "arguments_tests.rs"]
@@ -122,8 +125,9 @@ pub struct Block {
     pub layout: bool,
     pub spec: bool,
     pub diagram: bool,
-    pub checks: BTreeSet<String>,
-    pub unfinishing: BTreeSet<String>,
+    /// Each process's compiled `ledare.PdkList`, by `(pdk, path)` from
+    /// `--list=<pdk>|<path>`.
+    pub lists: Vec<(String, String)>,
     pub unsimulated: Vec<String>,
     pub estimates: Vec<Estimate>,
     pub readers: Vec<(String, Vec<String>)>,
@@ -131,6 +135,13 @@ pub struct Block {
 }
 
 impl Block {
+    /// The `PdkList` path for `pdk`, if given via `--list`.
+    pub fn list(&self, pdk: &str) -> Option<&str> {
+        self.lists
+            .iter()
+            .find(|(name, _)| name == pdk)
+            .map(|(_, path)| path.as_str())
+    }
     /// The estimates that `reader` reads, in their names' order: those whose
     /// answers are of its fields, as its generated listing gives them
     /// (`<reader>_estimates_listing.ESTIMATES`).
@@ -227,14 +238,15 @@ pub fn parse(argv: &[String]) -> Result<(Options, Block), String> {
                     options.only_processes.push(value.to_string());
                 }
                 "--block" => block.label = value.to_string(),
-                "--check" => {
-                    if value.is_empty() {
-                        return Err(format!("{argument} names no check"));
+                "--list" => {
+                    let (pdk, path) = value.split_once('|').unwrap_or((value, ""));
+                    if !value.contains('|') || pdk.is_empty() || path.is_empty() {
+                        return Err(format!("{argument} isn't --list=<pdk>|<rlocation>"));
                     }
-                    block.checks.insert(value.to_string());
-                }
-                "--unfinishing" => {
-                    block.unfinishing.insert(value.to_string());
+                    if block.list(pdk).is_some() {
+                        return Err(format!("{argument}: --list of {pdk} is given already"));
+                    }
+                    block.lists.push((pdk.to_string(), path.to_string()));
                 }
                 "--unsimulated" => block.unsimulated.push(value.to_string()),
                 "--estimate" => block.estimates.push(estimate(argument, value)?),
@@ -259,21 +271,16 @@ pub fn parse(argv: &[String]) -> Result<(Options, Block), String> {
         if process.listed.is_empty() {
             continue;
         }
-        if block.checks.is_empty() {
-            return Err("--listed requires --check=<check> to declare valid check keys".into());
+        if block.list(&process.pdk).is_none() {
+            return Err(format!(
+                "--listed for {} requires --list={}|<rlocation> to declare valid check keys",
+                process.pdk, process.pdk
+            ));
         }
         for item in &process.listed {
-            let (check, rlocation) = item.split_once('|').unwrap_or((item, ""));
+            let (_, rlocation) = item.split_once('|').unwrap_or((item, ""));
             if !item.contains('|') || rlocation.is_empty() {
                 return Err(format!("--listed={item} isn't <check>|<rlocation>"));
-            }
-            if !block.checks.contains(check) {
-                let known: Vec<&str> = block.checks.iter().map(String::as_str).collect();
-                return Err(format!(
-                    "--listed={item} names {}, which isn't a known check: {}",
-                    quoted(check),
-                    known.join(", ")
-                ));
             }
         }
     }

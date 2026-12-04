@@ -684,16 +684,19 @@ records intent, technique, check and outcome, or a whole-row answer for the
 chip, a feature the descriptor cannot draw, or an unchecked case with why, and
 the PDK's facts that the coverage test reads, as the section of pdk_rules.md's
 inventory that lists its guidance ("Ledare's Python names no PDK, ...", above).
-A `has` check names a key of `CHECKS`, or one of the three checks that no block
-lists, `Layout.finish` (the drawing program's `finish` checks), `lvs`, Ledare's
-LVS, which every layout passes, and `extraction`, whose fixtures hold the rule
-(signoff.md, "Ledare's extraction is tested against a PDK's extraction rules,
-..."); a check supplied by the package cites its ledger entry; later work names
-a step in `rules_steps.txtpb`. The per-PDK coverage test requires the proposal's
-guidance rows, each applicable flagged rule's row, every guideline ledger
-source, and every case of an applicable partial or uncovered entry. The index
-records source keys and fingerprints for guidance. It reads the published
-wording, kind, and purpose attributions from the ledger and reads
+A `has` check names an implemented (`tool`) entry in the PDK's compiled
+`PdkList` (`:list`) or one of Ledare's own invariant checks: the four invariant
+exceptions keys (`drops`, `matching`, `postlayout`, `symmetry`) and the three
+checks that no block lists, `Layout.finish` (the drawing program's `finish`
+checks), `lvs`, Ledare's LVS, which every layout passes, and `extraction`, whose
+fixtures hold the rule (signoff.md, "Ledare's extraction is tested against a
+PDK's extraction rules, ..."); any reference to an `unimplemented` entry in
+`PdkList` is refused. A check supplied by the package cites its ledger entry;
+later work names a step in `rules_steps.txtpb`. The per-PDK coverage test
+requires the proposal's guidance rows, each applicable flagged rule's row, every
+guideline ledger source, and every case of an applicable partial or uncovered
+entry. The index records source keys and fingerprints for guidance. It reads the
+published wording, kind, and purpose attributions from the ledger and reads
 proposal-backed evidence from the cited line. A change to that evidence needs
 review before its fingerprint is updated. A case whose ledger key contains
 published prose cites the key by its fingerprint. Storing a copy in the index

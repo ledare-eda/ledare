@@ -1183,14 +1183,11 @@ check_arguments_test(
         "--diagram",
         "--spec",
     ] + [
-        "--check=" + check
-        for check in _TABLE_CHECK_KEYS
-    ] + [
-        "--unfinishing=antenna",
-        "--unfinishing=device_sizes",
-        "--unfinishing=drc",
-        "--unfinishing=postlayout",
-        "--unfinishing=tap_distance",
+        "--list=%s|$(rlocationpath %s)" % (
+            pdk,
+            PDK_TARGETS[pdk].list,
+        )
+        for pdk in ("gf180mcuD", "sky130A")
     ] + [
         "--estimate=%s|%s|%s|%s" % (
             name,
@@ -1234,12 +1231,14 @@ check_arguments_test(
         for target in (
             pdk_answers_target(pdk, "table"),
             PDK_TARGETS[pdk].descriptor_binpb,
+            PDK_TARGETS[pdk].list,
         )
     ],
     files = [
         "--answers",
         "--descriptor",
         "--estimates",
+        "--list",
         "--listed",
         "--listed-guidelines",
         "--report",

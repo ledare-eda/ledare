@@ -433,6 +433,21 @@ pub fn drc_line(
     listed: &Listed,
     verdict: &[(String, Vec<String>)],
 ) -> Result<Line, String> {
+    let omissions = answers
+        .left_out
+        .as_option()
+        .map_or(&[][..], |left| left.drc.as_slice());
+    drc_line_with_omissions(report, decked, omissions, listed, verdict)
+}
+
+/// DRC (`drc_line`), taking its PDK omissions directly (from `PdkList`).
+pub fn drc_line_with_omissions(
+    report: &DrcReport,
+    decked: &Decked<'_>,
+    omissions: &[Omission],
+    listed: &Listed,
+    verdict: &[(String, Vec<String>)],
+) -> Result<Line, String> {
     let found = findings(report, decked, DRC)?;
     let decks: Vec<Deck> = report
         .decks
@@ -442,12 +457,7 @@ pub fn drc_line(
         .collect();
     let by: Vec<String> = decks.iter().map(deck_words).collect();
     let rules = rules_result(DRC, &found, problems_of(verdict, DRC), listed)?;
-    let omitted = left_out(
-        answers
-            .left_out
-            .as_option()
-            .map_or(&[][..], |left| left.drc.as_slice()),
-    );
+    let omitted = left_out(omissions);
     let mut parts = vec![rules.words];
     parts.extend(omitted.iter().map(|s| s.words.clone()));
     let mut sentences = rules.sentences;

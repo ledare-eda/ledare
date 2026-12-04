@@ -33,11 +33,23 @@ fn answers(variable: &str) -> (Vec<u8>, Signoff) {
     (catalogue.encode_to_vec(), catalogue)
 }
 
+/// A PDK's list of checks (`PdkList`).
+fn pdk_list(variable: &str) -> PdkList {
+    let rlocation = std::env::var(variable).expect("set");
+    let path: PathBuf = runfiles::Runfiles::create()
+        .expect("the test's runfiles")
+        .rlocation(&rlocation)
+        .expect("in the runfiles");
+    PdkList::decode_from_slice(&std::fs::read(path).expect("read")).expect("decoded")
+}
+
 /// A process's inputs on `variable`'s PDK, its every report there.
-fn inputs(variable: &str) -> ProcessInputs {
+fn inputs(variable: &str, list_variable: &str) -> ProcessInputs {
     let (answers_bytes, answers) = answers(variable);
+    let list = pdk_list(list_variable);
     let mut found = ProcessInputs {
         pdk: "pdk".to_string(),
+        list,
         answers,
         answers_bytes,
         ..Default::default()
@@ -108,7 +120,7 @@ fn named(slots: &[Slot]) -> Vec<String> {
 /// figures, and the spec-held guidelines; the ported ones' families below.
 #[test]
 fn a_blocks_lines_in_order() {
-    let mut on = inputs("SKY130A_ANSWERS");
+    let mut on = inputs("SKY130A_ANSWERS", "SKY130A_LIST");
     on.descriptor.layout = buffa::MessageField::some(pdk_rust_proto::ledare::LayoutRules {
         relaxed_line_width_percent: Some(10),
         relaxed_step_percent: Some(10),
@@ -210,7 +222,7 @@ fn a_blocks_lines_in_order() {
 fn the_spec_held_guidelines_last() {
     use circuit_rust_proto::ledare::__buffa::oneof::{device::Kind, module::Body};
     use circuit_rust_proto::ledare::{Device, Module, Netlist, Package, PdkResistor, Port, port};
-    let mut on = inputs("GF180MCUD_ANSWERS");
+    let mut on = inputs("GF180MCUD_ANSWERS", "GF180MCUD_LIST");
     on.reports.circuit = Some(Package {
         modules: vec![Module {
             name: "top".to_string(),
@@ -250,7 +262,7 @@ fn the_spec_held_guidelines_last() {
 /// Unlisted here, and the Spec line of a block without a spec, all ported.
 #[test]
 fn a_block_without_a_layout_or_a_spec() {
-    let on = inputs("SKY130A_ANSWERS");
+    let on = inputs("SKY130A_ANSWERS", "SKY130A_LIST");
     let found = slots(&block(false, false), &on).expect("slots");
     assert_eq!(
         found
@@ -277,7 +289,7 @@ fn a_block_without_a_layout_or_a_spec() {
 /// don't name, at its place.
 #[test]
 fn a_report_that_the_block_has_must_be_there() {
-    let mut on = inputs("SKY130A_ANSWERS");
+    let mut on = inputs("SKY130A_ANSWERS", "SKY130A_LIST");
     on.reports.lvs = None;
     assert_eq!(
         slots(&block(true, true), &on),
@@ -288,7 +300,7 @@ fn a_report_that_the_block_has_must_be_there() {
         slots(&block(true, true), &on),
         Err("no report of drc".to_string())
     );
-    let mut on = inputs("SKY130A_ANSWERS");
+    let mut on = inputs("SKY130A_ANSWERS", "SKY130A_LIST");
     on.reports.hot_carriers = None;
     assert_eq!(
         slots(&block(true, true), &on),
@@ -423,6 +435,7 @@ fn a_slots_line_marked_or_unlisted() {
 /// without a layout: "For reliability", Unsupported, in Guidelines.
 #[test]
 fn an_unanswered_guidelines_line() {
+    use list_rust_proto::ledare::CheckEntry;
     let answers = Signoff {
         well_bias: buffa::MessageField::some(signoff_rust_proto::ledare::WellBias {
             guideline: true,
@@ -430,7 +443,26 @@ fn an_unanswered_guidelines_line() {
         }),
         ..Default::default()
     };
+    let list = PdkList {
+        name: "pdk".to_string(),
+        checks: vec![
+            CheckEntry {
+                key: "well_bias".to_string(),
+                title: "Well bias".to_string(),
+                basis: CheckBasis::CHECK_BASIS_GUIDELINE.into(),
+                ..Default::default()
+            },
+            CheckEntry {
+                key: "tap_distance".to_string(),
+                title: "Tap distance".to_string(),
+                basis: CheckBasis::CHECK_BASIS_RULE.into(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
     let on = ProcessInputs {
+        list,
         answers_bytes: answers.encode_to_vec(),
         answers,
         ..Default::default()
@@ -533,7 +565,7 @@ fn the_guideline_step() {
 /// states_them`).
 #[test]
 fn gaps_held_equal_follow_the_drops_where_a_cell_states_them() {
-    let mut on = inputs("SKY130A_ANSWERS");
+    let mut on = inputs("SKY130A_ANSWERS", "SKY130A_LIST");
     let gaps = |on: &ProcessInputs| {
         let found = slots(&block(true, true), on).expect("slots");
         let drops = found
@@ -565,5 +597,157 @@ fn gaps_held_equal_follow_the_drops_where_a_cell_states_them() {
     assert_eq!(
         (line.check.as_str(), line.rating.as_known()),
         ("Gaps held equal", Some(Rating::OK))
+    );
+}
+
+/// Leaving a hazard out of `PdkList` drops its line even when the catalogue
+/// answers it; dropping every DRC-shaped entry drops the DRC line and does
+/// not require a DRC report.
+#[test]
+fn a_list_omitting_hazards_drops_their_lines() {
+    let mut on = inputs("SKY130A_ANSWERS", "SKY130A_LIST");
+    on.list
+        .checks
+        .retain(|e| !matches!(e.key.as_str(), "tap_distance" | "routing_over_resistors"));
+    let found = slots(&block(true, true), &on).expect("slots");
+    assert!(!found.iter().any(|s| s.key == "tap_distance"));
+    assert!(!found.iter().any(|s| s.key == "routing_over_resistors"));
+    assert!(found.iter().any(|s| s.key == "drc"));
+    assert!(found.iter().any(|s| s.key == "lvs"));
+    assert!(found.iter().any(|s| s.key == "electromigration"));
+
+    // Dropping every DRC-shaped check (drc and decked hazards) removes the
+    // DRC line and allows composing without a DRC report.
+    on.list.checks.retain(|e| {
+        !matches!(
+            &e.kind,
+            Some(CheckKind::Tool(tool))
+                if tool.shape.as_known() == Some(CheckToolShape::CHECK_TOOL_SHAPE_DRC)
+        )
+    });
+    on.reports.drc = None;
+    let without_drc = slots(&block(true, true), &on).expect("slots without drc");
+    assert!(!without_drc.iter().any(|s| s.key == "drc"));
+    assert!(without_drc.iter().any(|s| s.key == "lvs"));
+    assert!(without_drc.iter().any(|s| s.key == "spec"));
+}
+
+/// `PdkList` controls check order, titles, unimplemented reasons, and
+/// DRC/matching omissions independently of the catalogue.
+#[test]
+fn list_controls_order_title_reason_and_omissions() {
+    use list_rust_proto::ledare::{CheckOmission, InvariantOmissions, UnimplementedCheck};
+    use listing::{Dict, Entry};
+    use matching_report_rust_proto::ledare::{MatchingGroup, MatchingReport, MatchingRule};
+
+    let mut on = inputs("SKY130A_ANSWERS", "SKY130A_LIST");
+    // Swap tap_distance and device_sizes and customize tap_distance's title.
+    let tap_idx = on
+        .list
+        .checks
+        .iter()
+        .position(|e| e.key == "tap_distance")
+        .expect("tap_distance");
+    let dev_idx = on
+        .list
+        .checks
+        .iter()
+        .position(|e| e.key == "device_sizes")
+        .expect("device_sizes");
+    on.list.checks[tap_idx].title = "Custom tap rule".to_string();
+    on.list.checks.swap(tap_idx, dev_idx);
+
+    // Override DRC and matching omissions in PdkList (leaving catalogue untouched).
+    let drc_entry = on
+        .list
+        .checks
+        .iter_mut()
+        .find(|e| e.key == "drc")
+        .expect("drc");
+    drc_entry.left_out = vec![CheckOmission {
+        what: "Custom DRC omission".to_string(),
+        reason: "from list".to_string(),
+        guideline: false,
+        ..Default::default()
+    }];
+    on.list.invariant_left_out = vec![InvariantOmissions {
+        key: "matching".to_string(),
+        left_out: vec![CheckOmission {
+            what: "Custom matching omission".to_string(),
+            reason: "from list".to_string(),
+            guideline: false,
+            ..Default::default()
+        }],
+        ..Default::default()
+    }];
+    on.reports.matching = Some(MatchingReport {
+        cell: "toy".to_string(),
+        pdk: "sky130A".to_string(),
+        groups: vec![MatchingGroup {
+            name: "M1/M2".to_string(),
+            members: vec!["M1".to_string(), "M2".to_string()],
+            level: "precise".to_string(),
+            rules: vec![MatchingRule {
+                rule: "dummies".to_string(),
+                passed: true,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+
+    // Give an unimplemented check a list-specific reason and list an entry for
+    // it so the table surfaces the failing line with that reason.
+    let aging = on
+        .list
+        .checks
+        .iter_mut()
+        .find(|e| e.key == "aging")
+        .expect("aging");
+    aging.kind = Some(CheckKind::Unimplemented(Box::new(UnimplementedCheck {
+        reason: "list-specific aging reason".to_string(),
+        ..Default::default()
+    })));
+    let mut entries = Dict::new();
+    entries.set(
+        "M1",
+        Entry {
+            why: "stub".to_string(),
+            at_most: None,
+        },
+    );
+    on.listed.listed_entries.set("aging", entries);
+
+    let found = slots(&block(true, true), &on).expect("slots");
+    let pos = |key: &str| {
+        found
+            .iter()
+            .position(|s| s.key == key)
+            .unwrap_or_else(|| panic!("missing {key}"))
+    };
+    assert!(pos("device_sizes") < pos("tap_distance"));
+    let tap = found[pos("tap_distance")].listed().expect("listed");
+    assert_eq!(tap.check, "Custom tap rule");
+    let drc = found[pos("drc")].listed().expect("listed");
+    assert!(
+        drc.result.contains("Custom DRC omission from list"),
+        "{}",
+        drc.result
+    );
+    assert!(!drc.result.contains("Density"), "{}", drc.result);
+    let matching = found[pos("matching")].listed().expect("listed");
+    assert!(
+        matching
+            .result
+            .contains("Custom matching omission from list"),
+        "{}",
+        matching.result
+    );
+    let aging_line = found[pos("aging")].listed().expect("listed");
+    assert!(
+        aging_line.result.contains("list-specific aging reason"),
+        "{}",
+        aging_line.result
     );
 }

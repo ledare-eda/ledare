@@ -87,9 +87,17 @@ pub struct Omitted {
 /// What the matching line says of the PDK's sources beside its rules
 /// (`matching_left_out`).
 pub fn matching_left_out(answers: &Signoff, estimated: &[EstimatedFigure]) -> Vec<Omitted> {
-    let mut found: Vec<Omitted> = answers
-        .left_out
-        .matching
+    matching_left_out_with(&answers.left_out.matching, answers, estimated)
+}
+
+/// What the matching line says of the PDK's sources beside its rules,
+/// taking the PDK's matching omissions directly (from `PdkList`).
+pub fn matching_left_out_with(
+    omissions: &[Omission],
+    answers: &Signoff,
+    estimated: &[EstimatedFigure],
+) -> Vec<Omitted> {
+    let mut found: Vec<Omitted> = omissions
         .iter()
         .map(|omission| Omitted {
             omission: omission.clone(),
@@ -714,7 +722,19 @@ pub fn matching_lines(
     listed: &Listed,
     block: &Block,
 ) -> Result<Vec<Line>, String> {
-    let omissions = matching_left_out(answers, &report.estimated);
+    matching_lines_with_omissions(report, answers, &answers.left_out.matching, listed, block)
+}
+
+/// The matching test's lines, taking the PDK's matching omissions directly
+/// (from `PdkList`).
+pub fn matching_lines_with_omissions(
+    report: &MatchingReport,
+    answers: &Signoff,
+    omissions: &[Omission],
+    listed: &Listed,
+    block: &Block,
+) -> Result<Vec<Line>, String> {
+    let omissions = matching_left_out_with(omissions, answers, &report.estimated);
     let sizes = &answers.matching.sizes;
     let mut guide_rules: Vec<&str> = Vec::new();
     for entry in &answers.matching.guideline_rules {

@@ -52,7 +52,7 @@ fn a_populated_table_passes() {
 
 /// A table of no process, as of a file of arguments with `--block` alone;
 /// a process of no part, of an empty Rules part, of Guidelines first, or
-/// without its Spec line or its DRC or Layout line: each refused.
+/// without its Spec line or its LVS or Layout line: each refused.
 #[test]
 fn an_empty_table_is_refused() {
     assert_eq!(populated(&table(vec![])), ["the table has no process"]);
@@ -61,14 +61,14 @@ fn an_empty_table_is_refused() {
         (
             vec![
                 part(Basis::GUIDELINE, &["spec"]),
-                part(Basis::RULE, &["drc", "spec"]),
+                part(Basis::RULE, &["lvs", "spec"]),
             ],
             "sky130A: no Rules part first",
         ),
-        (vec![part(Basis::RULE, &["drc"])], "sky130A: no Spec line"),
+        (vec![part(Basis::RULE, &["lvs"])], "sky130A: no Spec line"),
         (
-            vec![part(Basis::RULE, &["lvs", "spec"])],
-            "sky130A: neither a DRC line nor a Layout line",
+            vec![part(Basis::RULE, &["drc", "spec"])],
+            "sky130A: neither an LVS line nor a Layout line",
         ),
     ] {
         assert_eq!(populated(&table(vec![process(parts)])), [problem]);
@@ -77,7 +77,7 @@ fn an_empty_table_is_refused() {
         populated(&table(vec![process(vec![part(Basis::RULE, &[])])])),
         [
             "sky130A: no Spec line",
-            "sky130A: neither a DRC line nor a Layout line"
+            "sky130A: neither an LVS line nor a Layout line"
         ]
     );
 }
