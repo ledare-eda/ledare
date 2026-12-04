@@ -2998,7 +2998,7 @@ impl<'a> Builder<'a> {
         let mut visits_left = limit;
         let mut contacts_left = limit;
         let faces = self.faces.clone();
-        let mut layer_bvhs: HashMap<&str, footprint::RectBvh> = HashMap::new();
+        let mut layer_bvhs: HashMap<&str, mesh::WorldRectBvh> = HashMap::new();
         for face in &faces {
             let layer: &str = &face.layer;
             layer_bvhs.entry(layer).or_insert_with(|| {
@@ -3013,7 +3013,7 @@ impl<'a> Builder<'a> {
                             .collect()
                     })
                     .unwrap_or_default();
-                footprint::RectBvh::build(items)
+                mesh::WorldRectBvh::build(items)
             });
         }
         let mut near_indices: Vec<usize> = Vec::new();
@@ -3022,26 +3022,16 @@ impl<'a> Builder<'a> {
             let mut found = Vec::new();
             near_indices.clear();
             let layer: &str = &face.layer;
-            if let Some(bvh) = layer_bvhs.get(layer) {
-                bvh.for_each_overlapping_budgeted(
-                    &r,
-                    &mut visits_left,
-                    &mut near_indices,
-                    |_, _| false,
-                    |out, _, item, _, _| {
-                        out.push(item);
-                        Ok(true)
-                    },
-                )
-                .map_err(|()| {
-                    Raised::Memory(format!(
-                        "net {}, layer {} ({} faces, source attachment): too many spatial \
-                         visits (more than {limit} visits)",
-                        self.net,
-                        face.layer,
-                        faces.len(),
-                    ))
-                })?;
+            if let Some(bvh) = layer_bvhs.get(layer)
+                && !bvh.collect_overlapping_budgeted(&r, &mut near_indices, &mut visits_left)
+            {
+                return Err(Raised::Memory(format!(
+                    "net {}, layer {} ({} faces, source attachment): too many spatial \
+                     visits (more than {limit} visits)",
+                    self.net,
+                    face.layer,
+                    faces.len(),
+                )));
             }
             near_indices.sort_unstable();
             if let Some(meshes) = self.meshes.get(layer) {

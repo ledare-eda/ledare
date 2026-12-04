@@ -3359,8 +3359,55 @@ impl LongCoord {
     }
 }
 
-/// worst.py's `_covered`: whether `rects` cover `strip` without precision
-/// collapse on either the exact `i64` transverse span or longitudinal span.
+/// Segment tree over elementary transverse intervals `[ts[j], ts[j + 1]]`
+/// maintaining the exact union covered length in `i128` for `O(M log M)`
+/// sweep-line strip coverage queries.
+struct CoveredSegTree<'a> {
+    ts: &'a [i64],
+    count: Vec<i32>,
+    covered_len: Vec<i128>,
+}
+
+impl<'a> CoveredSegTree<'a> {
+    fn new(ts: &'a [i64]) -> Self {
+        let k = ts.len().saturating_sub(1).max(1);
+        let cap = k.saturating_mul(4);
+        Self {
+            ts,
+            count: vec![0; cap],
+            covered_len: vec![0; cap],
+        }
+    }
+
+    fn update(&mut self, node: usize, nl: usize, nr: usize, ql: usize, qr: usize, delta: i32) {
+        if ql <= nl && nr <= qr {
+            self.count[node] += delta;
+        } else {
+            let mid = nl + (nr - nl) / 2;
+            if ql < mid {
+                self.update(node * 2, nl, mid, ql, qr, delta);
+            }
+            if qr > mid {
+                self.update(node * 2 + 1, mid, nr, ql, qr, delta);
+            }
+        }
+        self.covered_len[node] = if self.count[node] > 0 {
+            i128::from(self.ts[nr]) - i128::from(self.ts[nl])
+        } else if nl + 1 == nr {
+            0
+        } else {
+            self.covered_len[node * 2] + self.covered_len[node * 2 + 1]
+        };
+    }
+
+    fn covered(&self) -> i128 {
+        self.covered_len[1]
+    }
+}
+
+/// worst.py's `_covered`: whether `rects` cover `strip` via an exact
+/// `O(M log M)` sweep-line and covered-length segment tree with no `f64`
+/// rounding on transverse spans or rectangle edges.
 fn covered(rects: &[Rect], index: &Index, strip: &Strip) -> bool {
     if strip.high <= strip.low {
         return false;
@@ -3419,29 +3466,51 @@ fn covered(rects: &[Rect], index: &Index, strip: &Strip) -> bool {
             }
         })
         .collect();
-    let mut ls: Vec<LongCoord> = [l0, l1]
-        .into_iter()
-        .chain(clipped.iter().flat_map(|c| [c.0, c.2]))
-        .collect();
-    ls.sort_unstable();
-    ls.dedup();
-    let mut ts: Vec<i64> = [strip.low, strip.high]
-        .into_iter()
-        .chain(clipped.iter().flat_map(|c| [c.1, c.3]))
-        .collect();
+    if clipped.is_empty() {
+        return false;
+    }
+    if clipped
+        .iter()
+        .any(|c| c.0 <= l0 && l1 <= c.2 && c.1 <= strip.low && strip.high <= c.3)
+    {
+        return true;
+    }
+    let mut ts: Vec<i64> = Vec::with_capacity(clipped.len().saturating_mul(2) + 2);
+    ts.push(strip.low);
+    ts.push(strip.high);
+    for c in &clipped {
+        ts.push(c.1);
+        ts.push(c.3);
+    }
     ts.sort_unstable();
     ts.dedup();
-    for lp in ls.windows(2) {
-        for tp in ts.windows(2) {
-            if !clipped
-                .iter()
-                .any(|c| c.0 <= lp[0] && lp[1] <= c.2 && c.1 <= tp[0] && tp[1] <= c.3)
-            {
-                return false;
-            }
-        }
+    let k = ts.len() - 1;
+    let target_t = i128::from(strip.high) - i128::from(strip.low);
+    let mut events: Vec<(LongCoord, i32, usize, usize)> =
+        Vec::with_capacity(clipped.len().saturating_mul(2));
+    for &(rl0, rt0, rl1, rt1) in &clipped {
+        let j0 = ts.binary_search(&rt0).expect("transverse lo present");
+        let j1 = ts.binary_search(&rt1).expect("transverse hi present");
+        events.push((rl0, 1, j0, j1));
+        events.push((rl1, -1, j0, j1));
     }
-    true
+    events.sort_unstable_by_key(|e| e.0);
+    let mut tree = CoveredSegTree::new(&ts);
+    let mut prev_pos = l0;
+    let mut i = 0usize;
+    while i < events.len() {
+        let pos = events[i].0;
+        if pos > prev_pos && tree.covered() < target_t {
+            return false;
+        }
+        while i < events.len() && events[i].0 == pos {
+            let (_, delta, j0, j1) = events[i];
+            tree.update(1, 0, k, j0, j1, delta);
+            i += 1;
+        }
+        prev_pos = pos;
+    }
+    prev_pos >= l1
 }
 
 /// A net's places, as its report names them.

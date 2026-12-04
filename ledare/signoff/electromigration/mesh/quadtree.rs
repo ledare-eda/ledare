@@ -870,6 +870,7 @@ fn leaf_overlaps_face_and_u(
     features: &PieceFeatures,
     work_left: &mut usize,
 ) -> Result<bool, MeshError> {
+    let budget_err = |()| node_budget_err(MOST_QUADTREE_NODES + 1, features);
     match leaf {
         LeafBox::Exact([qx0, qy0, qx1, qy1]) => {
             let sh = space.scale_shift.expect("exact scale");
@@ -880,10 +881,27 @@ fn leaf_overlaps_face_and_u(
             if ix0 >= ix1 || iy0 >= iy1 {
                 return Ok(false);
             }
-            features
-                .h_bvh
-                .overlaps_scaled_budgeted(ix0, iy0, ix1, iy1, sh, work_left)
-                .map_err(|()| node_budget_err(MOST_QUADTREE_NODES + 1, features))
+            match features.v_bvh.len().cmp(&features.h_bvh.len()) {
+                std::cmp::Ordering::Less => features
+                    .v_bvh
+                    .overlaps_scaled_budgeted(ix0, iy0, ix1, iy1, sh, work_left)
+                    .map_err(budget_err),
+                std::cmp::Ordering::Greater => features
+                    .h_bvh
+                    .overlaps_scaled_budgeted(ix0, iy0, ix1, iy1, sh, work_left)
+                    .map_err(budget_err),
+                std::cmp::Ordering::Equal => {
+                    let h_hit = features
+                        .h_bvh
+                        .overlaps_scaled_budgeted(ix0, iy0, ix1, iy1, sh, work_left)
+                        .map_err(budget_err)?;
+                    let v_hit = features
+                        .v_bvh
+                        .overlaps_scaled_budgeted(ix0, iy0, ix1, iy1, sh, work_left)
+                        .map_err(budget_err)?;
+                    Ok(h_hit || v_hit)
+                }
+            }
         }
         LeafBox::Float(q) => {
             let f = face.to_centered_f64(space);
@@ -894,10 +912,28 @@ fn leaf_overlaps_face_and_u(
             if ix0 >= ix1 || iy0 >= iy1 {
                 return Ok(false);
             }
-            features
-                .h_bvh
-                .overlaps_centered_f64_budgeted(&[ix0, iy0, ix1, iy1], space, work_left)
-                .map_err(|()| node_budget_err(MOST_QUADTREE_NODES + 1, features))
+            let iq = [ix0, iy0, ix1, iy1];
+            match features.v_bvh.len().cmp(&features.h_bvh.len()) {
+                std::cmp::Ordering::Less => features
+                    .v_bvh
+                    .overlaps_centered_f64_budgeted(&iq, space, work_left)
+                    .map_err(budget_err),
+                std::cmp::Ordering::Greater => features
+                    .h_bvh
+                    .overlaps_centered_f64_budgeted(&iq, space, work_left)
+                    .map_err(budget_err),
+                std::cmp::Ordering::Equal => {
+                    let h_hit = features
+                        .h_bvh
+                        .overlaps_centered_f64_budgeted(&iq, space, work_left)
+                        .map_err(budget_err)?;
+                    let v_hit = features
+                        .v_bvh
+                        .overlaps_centered_f64_budgeted(&iq, space, work_left)
+                        .map_err(budget_err)?;
+                    Ok(h_hit || v_hit)
+                }
+            }
         }
     }
 }

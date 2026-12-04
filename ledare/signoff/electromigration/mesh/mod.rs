@@ -38,6 +38,7 @@ pub use self::quadtree::{MOST_QUADTREE_NODES, RootAnchorOverride};
 pub(crate) use self::quadtree::{
     PieceFeatures, QUADTREE_COARSE_LOG2, build_piece_features, build_quadtree,
 };
+pub(crate) use self::strip_bvh::WorldRectBvh;
 #[cfg(test)]
 pub(crate) use self::union_sweep::canonical_min_feature_nm;
 pub(crate) use self::union_sweep::{PieceUnion, build_piece_union};

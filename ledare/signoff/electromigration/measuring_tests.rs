@@ -3937,6 +3937,52 @@ fn over_limit_wire_grouping_does_not_merge_1nm_overlap_across_gap_past_2_to_53()
     );
 }
 
+/// `covered()` must run in `O(M log M)` even when `N` disjoint rectangles with
+/// distinct X and Y edges sit inside one covering rectangle (indexed last) or
+/// two abutting covering halves, and still detect a 1 nm uncovered hole.
+#[test]
+fn covered_sweep_line_handles_many_nested_disjoint_rects_in_n_log_n() {
+    let n = 1_500i64;
+    let width = 4 * n;
+    let height = 4 * n;
+    let build_index = |rects: &[Rect]| -> crate::Index {
+        let mut idx = crate::Index::default();
+        for (k, r) in rects.iter().enumerate() {
+            idx.add(k, r).expect("index within cap");
+        }
+        idx
+    };
+
+    // Case 1: N small disjoint rectangles with distinct X and Y edges inside
+    // one covering rectangle indexed last.
+    let mut one_cover = Vec::with_capacity(n as usize + 1);
+    for k in 0..n {
+        one_cover.push(rect(2 * k + 1, 2 * k + 1, 2 * k + 2, 2 * k + 2));
+    }
+    one_cover.push(rect(0, 0, width, height));
+    let strip = Strip {
+        axis: Axis::X,
+        first: 0.0,
+        last: width as f64,
+        low: 0,
+        high: height,
+    };
+    assert!(covered(&one_cover, &build_index(&one_cover), &strip));
+
+    // Case 2: N small disjoint rectangles inside two abutting covering halves
+    // (defeating any single-rectangle fast path).
+    let mut two_halves = one_cover[..n as usize].to_vec();
+    two_halves.push(rect(0, 0, width / 2, height));
+    two_halves.push(rect(width / 2, 0, width, height));
+    assert!(covered(&two_halves, &build_index(&two_halves), &strip));
+
+    // Case 3: leave a 1 nm uncovered slit between the two halves -> must be false.
+    let mut with_gap = one_cover[..n as usize].to_vec();
+    with_gap.push(rect(0, 0, width / 2 - 1, height));
+    with_gap.push(rect(width / 2, 0, width, height));
+    assert!(!covered(&with_gap, &build_index(&with_gap), &strip));
+}
+
 /// When a pin's exact integer rect stops strictly
 /// before a certificate boundary (`x1 = X - 1 < X`) at `X = 2^54` nm, its
 /// rounded mesh exit points land on `x = X` and short cells across the west

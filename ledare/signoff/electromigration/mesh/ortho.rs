@@ -943,6 +943,7 @@ pub(crate) fn sample_line_weights(
     )?;
 
     let mut covered = 0.0f64;
+    let mut covered_comp = 0.0f64;
     let mut next_entry = 0usize;
     let mut strict_heap: BinaryHeap<Reverse<(u64, usize)>> = BinaryHeap::new();
     let mut neg_heap: BinaryHeap<Reverse<(u64, usize)>> = BinaryHeap::new();
@@ -955,10 +956,12 @@ pub(crate) fn sample_line_weights(
             continue;
         }
         take_steps(1)?;
-        let ym = 0.5 * (ya + yb);
-        while next_entry < entries.len() && entries[next_entry].t0 < ym {
+        // Activate and expire cells directly against the exact interval bounds
+        // `[ya, yb]` rather than a rounded midpoint `0.5 * (ya + yb)`, which
+        // collapses onto an endpoint for adjacent `f64`s on `2^54 nm` bars.
+        while next_entry < entries.len() && entries[next_entry].t0 <= ya {
             let e = entries[next_entry];
-            if e.t1 > ym {
+            if e.t1 >= yb {
                 // Pre-pay both push and at-most-one lazy pop so step counts are
                 // independent of traversal direction under reflection.
                 take_steps(2)?;
@@ -971,9 +974,9 @@ pub(crate) fn sample_line_weights(
             }
             next_entry += 1;
         }
-        pop_expired(&mut strict_heap, &entries, ym);
-        pop_expired(&mut neg_heap, &entries, ym);
-        pop_expired(&mut pos_heap, &entries, ym);
+        pop_expired(&mut strict_heap, &entries, ya);
+        pop_expired(&mut neg_heap, &entries, ya);
+        pop_expired(&mut pos_heap, &entries, ya);
         let strict_cell = strict_heap
             .peek()
             .map(|&Reverse((_, i))| (entries[i].cell, entries[i].b));
@@ -983,7 +986,7 @@ pub(crate) fn sample_line_weights(
         let pos_cell = pos_heap
             .peek()
             .map(|&Reverse((_, i))| (entries[i].cell, entries[i].b, entries[i].gap));
-        covered += accumulate_sample_interval(
+        let added = accumulate_sample_interval(
             mesh,
             face_geom,
             graph,
@@ -999,8 +1002,17 @@ pub(crate) fn sample_line_weights(
             acc,
             take_steps,
         )?;
+        // Neumaier compensated sum keeps total covered length accurate and
+        // reflection-invariant even when tiny 1 nm intervals follow 2^54 spans.
+        let t = covered + added;
+        if covered.abs() >= added.abs() {
+            covered_comp += (covered - t) + added;
+        } else {
+            covered_comp += (added - t) + covered;
+        }
+        covered = t;
     }
-    Ok(covered)
+    Ok(covered + covered_comp)
 }
 
 #[allow(clippy::too_many_arguments)]

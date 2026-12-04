@@ -517,6 +517,9 @@ impl StripBvh {
         false
     }
 
+    /// Level-by-level BFS overlap check charging each expanded level's total
+    /// child count together so visit counts and refusal thresholds stay
+    /// invariant under reflection and rotation regardless of child order.
     pub(crate) fn overlaps_scaled_budgeted(
         &self,
         qx0: i128,
@@ -529,20 +532,43 @@ impl StripBvh {
         if self.nodes.is_empty() {
             return Ok(false);
         }
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            if !charge_budget(work_left, 1) {
+        if !charge_budget(work_left, 1) {
+            return Err(());
+        }
+        let root = &self.nodes[0];
+        if !root.bbox.overlaps_scaled(qx0, qy0, qx1, qy1, sh) {
+            return Ok(false);
+        }
+        if root.is_leaf {
+            return Ok(true);
+        }
+        let mut level = vec![0usize];
+        let mut next = Vec::new();
+        while !level.is_empty() {
+            let children_total: usize = level.iter().map(|&idx| self.nodes[idx].len as usize).sum();
+            if !charge_budget(work_left, children_total) {
                 return Err(());
             }
-            let node = &self.nodes[idx];
-            if !node.bbox.overlaps_scaled(qx0, qy0, qx1, qy1, sh) {
-                continue;
+            next.clear();
+            let mut found_leaf = false;
+            for &idx in &level {
+                let node = &self.nodes[idx];
+                let slice = &self.child_pool[node.start as usize..(node.start + node.len) as usize];
+                for &child in slice {
+                    let cn = &self.nodes[child];
+                    if cn.bbox.overlaps_scaled(qx0, qy0, qx1, qy1, sh) {
+                        if cn.is_leaf {
+                            found_leaf = true;
+                        } else if !found_leaf {
+                            next.push(child);
+                        }
+                    }
+                }
             }
-            if node.is_leaf {
+            if found_leaf {
                 return Ok(true);
             }
-            self.push_children(node, &mut stack);
+            std::mem::swap(&mut level, &mut next);
         }
         Ok(false)
     }
@@ -553,6 +579,9 @@ impl StripBvh {
             .unwrap_or(false)
     }
 
+    /// Level-by-level BFS overlap check in centered `f64` coordinates,
+    /// charging each expanded level's child count together for reflection- and
+    /// rotation-invariant refusal budgets.
     pub(crate) fn overlaps_centered_f64_budgeted(
         &self,
         q: &[f64; 4],
@@ -562,20 +591,43 @@ impl StripBvh {
         if self.nodes.is_empty() {
             return Ok(false);
         }
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            if !charge_budget(work_left, 1) {
+        if !charge_budget(work_left, 1) {
+            return Err(());
+        }
+        let root = &self.nodes[0];
+        if !root.bbox.overlaps_centered_f64(q, space) {
+            return Ok(false);
+        }
+        if root.is_leaf {
+            return Ok(true);
+        }
+        let mut level = vec![0usize];
+        let mut next = Vec::new();
+        while !level.is_empty() {
+            let children_total: usize = level.iter().map(|&idx| self.nodes[idx].len as usize).sum();
+            if !charge_budget(work_left, children_total) {
                 return Err(());
             }
-            let node = &self.nodes[idx];
-            if !node.bbox.overlaps_centered_f64(q, space) {
-                continue;
+            next.clear();
+            let mut found_leaf = false;
+            for &idx in &level {
+                let node = &self.nodes[idx];
+                let slice = &self.child_pool[node.start as usize..(node.start + node.len) as usize];
+                for &child in slice {
+                    let cn = &self.nodes[child];
+                    if cn.bbox.overlaps_centered_f64(q, space) {
+                        if cn.is_leaf {
+                            found_leaf = true;
+                        } else if !found_leaf {
+                            next.push(child);
+                        }
+                    }
+                }
             }
-            if node.is_leaf {
+            if found_leaf {
                 return Ok(true);
             }
-            self.push_children(node, &mut stack);
+            std::mem::swap(&mut level, &mut next);
         }
         Ok(false)
     }
@@ -1237,142 +1289,454 @@ fn merge_intervals_i128_budgeted(
     Ok(spans)
 }
 
-/// Static `D_4`-symmetric 2D BVH over canonically merged vertical or horizontal
-/// boundary segments (`∂U ∪ ∂B_k ∪ ∂F_k` in piece-local `i128` nm) for fast,
-/// budgeted leaf-local clipping.
+/// Static 2D orthogonal range-segment index over canonically merged vertical or
+/// horizontal boundary segments (`∂U ∪ ∂B_k ∪ ∂F_k` in piece-local `i128` nm).
+///
+/// Sorts segments by their line coordinate `at` and builds a balanced segment
+/// tree whose nodes store their slices sorted by `lo` with prefix-max `hi` (and
+/// optional binary max-`hi` trees for enumeration). This guarantees worst-case
+/// `O(log^2 N)` existence queries and `O((log N + k) log N)` budgeted clip-line
+/// enumeration even under arbitrarily staggered nested rectangles.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct BoundaryBvh {
-    nodes: Vec<BoundaryBvhNode>,
-    child_pool: Vec<usize>,
+    levels: Vec<(u8, SegLevelTree)>,
 }
 
 #[derive(Clone, Copy, Debug)]
-struct BoundaryBvhNode {
-    bbox: LocalIRect,
+struct SegItem {
     at: i128,
-    min_level: u8,
-    start: u32,
-    len: u32,
-    is_leaf: bool,
+    lo: i128,
+    hi: i128,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct SegEntry {
+    at: i128,
+    lo: i128,
+    pref_max_hi: i128,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct SegNode {
+    left: u32,
+    right: u32,
+    entry_start: u32,
+    entry_len: u32,
+    hi_tree_start: u32,
+    hi_tree_cap: u32,
+}
+
+#[derive(Clone, Debug, Default)]
+struct SegLevelTree {
+    segs: Vec<SegItem>,
+    nodes: Vec<SegNode>,
+    entries: Vec<SegEntry>,
+    hi_trees: Vec<i128>,
+    depth: usize,
+}
+
+fn ceil_log2_nonzero(n: usize) -> usize {
+    if n <= 1 {
+        1
+    } else {
+        (usize::BITS - (n - 1).leading_zeros()) as usize
+    }
+}
+
+/// `D_4`-invariant per-hit segment-tree traversal cost for the `hit_num`-th
+/// emitted segment across canonical nodes partitioning `count` `at`-matching
+/// segments (`sub_depth = ceil(log2(count))`). By concavity of `x log(1/x)`,
+/// summing over `hit_num = 1..=H` tightly bounds total `hi_tree` nodes visited
+/// across all canonical nodes regardless of how hits distribute across them.
+fn seg_hit_cost(sub_depth: usize, hit_num: usize) -> usize {
+    let bit_len = (usize::BITS - hit_num.leading_zeros()) as usize;
+    sub_depth.saturating_add(1).saturating_sub(bit_len).max(2)
+}
+
+impl SegLevelTree {
+    fn build(segs: Vec<SegItem>, with_collect: bool) -> Self {
+        if segs.is_empty() {
+            return Self::default();
+        }
+        let n = segs.len();
+        let depth = ceil_log2_nonzero(n);
+        let mut nodes = Vec::with_capacity(n.saturating_mul(2));
+        let mut entries = Vec::with_capacity(n.saturating_mul(depth + 1));
+        let mut hi_trees = if with_collect {
+            Vec::with_capacity(n.saturating_mul(depth + 1).saturating_mul(3))
+        } else {
+            Vec::new()
+        };
+        Self::build_node(
+            &segs,
+            0,
+            n,
+            with_collect,
+            &mut nodes,
+            &mut entries,
+            &mut hi_trees,
+        );
+        Self {
+            segs,
+            nodes,
+            entries,
+            hi_trees,
+            depth,
+        }
+    }
+
+    fn build_node(
+        segs: &[SegItem],
+        l: usize,
+        r: usize,
+        with_collect: bool,
+        nodes: &mut Vec<SegNode>,
+        entries: &mut Vec<SegEntry>,
+        hi_trees: &mut Vec<i128>,
+    ) -> usize {
+        let mut slice: Vec<SegItem> = segs[l..r].to_vec();
+        slice.sort_unstable_by_key(|s| (s.lo, s.hi, s.at));
+        let entry_start = entries.len() as u32;
+        let entry_len = slice.len() as u32;
+        let mut pref = i128::MIN;
+        for s in &slice {
+            pref = pref.max(s.hi);
+            entries.push(SegEntry {
+                at: s.at,
+                lo: s.lo,
+                pref_max_hi: pref,
+            });
+        }
+        let (hi_tree_start, hi_tree_cap) = if with_collect {
+            let cap = slice.len().next_power_of_two();
+            let start = hi_trees.len() as u32;
+            hi_trees.resize(hi_trees.len() + cap * 2, i128::MIN);
+            let base = start as usize;
+            for (i, s) in slice.iter().enumerate() {
+                hi_trees[base + cap + i] = s.hi;
+            }
+            for u in (1..cap).rev() {
+                hi_trees[base + u] = hi_trees[base + u * 2].max(hi_trees[base + u * 2 + 1]);
+            }
+            (start, cap as u32)
+        } else {
+            (0, 0)
+        };
+        let idx = nodes.len();
+        nodes.push(SegNode {
+            left: u32::MAX,
+            right: u32::MAX,
+            entry_start,
+            entry_len,
+            hi_tree_start,
+            hi_tree_cap,
+        });
+        if r - l > 1 {
+            let mid = l + (r - l) / 2;
+            let left =
+                Self::build_node(segs, l, mid, with_collect, nodes, entries, hi_trees) as u32;
+            let right =
+                Self::build_node(segs, mid, r, with_collect, nodes, entries, hi_trees) as u32;
+            nodes[idx].left = left;
+            nodes[idx].right = right;
+        }
+        idx
+    }
+
+    fn canonical_nodes(&self, idx_lo: usize, idx_hi: usize, out: &mut Vec<usize>) {
+        if self.nodes.is_empty() || idx_lo >= idx_hi {
+            return;
+        }
+        let mut stack = Vec::with_capacity(self.depth * 2 + 4);
+        stack.push((0usize, 0usize, self.segs.len()));
+        while let Some((u, nl, nr)) = stack.pop() {
+            if nr <= idx_lo || idx_hi <= nl {
+                continue;
+            }
+            if idx_lo <= nl && nr <= idx_hi {
+                out.push(u);
+                continue;
+            }
+            let node = self.nodes[u];
+            let mid = nl + (nr - nl) / 2;
+            if node.right != u32::MAX {
+                stack.push((node.right as usize, mid, nr));
+            }
+            if node.left != u32::MAX {
+                stack.push((node.left as usize, nl, mid));
+            }
+        }
+    }
+
+    fn node_entries(&self, node: SegNode) -> &[SegEntry] {
+        let s = node.entry_start as usize;
+        &self.entries[s..s + node.entry_len as usize]
+    }
+
+    fn any_in_int_range(
+        &self,
+        at_lo_gt: i128,
+        at_hi_le: i128,
+        perp_lo_gt: i128,
+        perp_hi_le: i128,
+        visits: &mut usize,
+    ) -> bool {
+        if self.segs.is_empty() || at_lo_gt >= at_hi_le {
+            return false;
+        }
+        let idx_lo = self.segs.partition_point(|s| s.at <= at_lo_gt);
+        let idx_hi = self.segs.partition_point(|s| s.at <= at_hi_le);
+        if idx_lo >= idx_hi {
+            *visits += 1;
+            return false;
+        }
+        let mut canon = Vec::with_capacity(self.depth * 2 + 2);
+        self.canonical_nodes(idx_lo, idx_hi, &mut canon);
+        for u in canon {
+            *visits += 1;
+            let entries = self.node_entries(self.nodes[u]);
+            let k = entries.partition_point(|e| e.lo <= perp_hi_le);
+            if k > 0 && entries[k - 1].pref_max_hi > perp_lo_gt {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn any_in_f64_range(
+        &self,
+        at_lo: f64,
+        at_hi: f64,
+        perp_lo: f64,
+        perp_hi: f64,
+        space: &CoordSpace,
+        vertical: bool,
+    ) -> bool {
+        if self.segs.is_empty() || at_lo >= at_hi || perp_lo >= perp_hi {
+            return false;
+        }
+        let to_at = |v: i128| space.local_int_to_centered_f64(v, vertical);
+        let to_perp = |v: i128| space.local_int_to_centered_f64(v, !vertical);
+        let idx_lo = self.segs.partition_point(|s| to_at(s.at) <= at_lo);
+        let idx_hi = self.segs.partition_point(|s| to_at(s.at) < at_hi);
+        if idx_lo >= idx_hi {
+            return false;
+        }
+        let mut canon = Vec::with_capacity(self.depth * 2 + 2);
+        self.canonical_nodes(idx_lo, idx_hi, &mut canon);
+        for u in canon {
+            let entries = self.node_entries(self.nodes[u]);
+            let k = entries.partition_point(|e| to_perp(e.lo) < perp_hi);
+            if k > 0 && to_perp(entries[k - 1].pref_max_hi) > perp_lo {
+                return true;
+            }
+        }
+        false
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn collect_in_int_range_budgeted(
+        &self,
+        at_lo_gt: i128,
+        at_hi_le: i128,
+        perp_lo_gt: i128,
+        perp_hi_le: i128,
+        sh: u32,
+        out: &mut Vec<i128>,
+        work_left: &mut usize,
+    ) -> bool {
+        if self.segs.is_empty() {
+            return true;
+        }
+        debug_assert!(!self.hi_trees.is_empty());
+        if !charge_budget(work_left, self.depth) {
+            return false;
+        }
+        if at_lo_gt >= at_hi_le {
+            return true;
+        }
+        let idx_lo = self.segs.partition_point(|s| s.at <= at_lo_gt);
+        let idx_hi = self.segs.partition_point(|s| s.at <= at_hi_le);
+        if idx_lo >= idx_hi {
+            return true;
+        }
+        let count = idx_hi - idx_lo;
+        let canon_bound = count.min(self.depth.saturating_mul(2));
+        if !charge_budget(work_left, canon_bound) {
+            return false;
+        }
+        let sub_depth = ceil_log2_nonzero(count);
+        let mut canon = Vec::with_capacity(self.depth * 2 + 2);
+        self.canonical_nodes(idx_lo, idx_hi, &mut canon);
+        let mut stack = Vec::with_capacity(self.depth * 2 + 4);
+        let mut hits = 0usize;
+        for u in canon {
+            let node = self.nodes[u];
+            let entries = self.node_entries(node);
+            let k = entries.partition_point(|e| e.lo <= perp_hi_le);
+            if k == 0 || entries[k - 1].pref_max_hi <= perp_lo_gt {
+                continue;
+            }
+            let cap = node.hi_tree_cap as usize;
+            let base = node.hi_tree_start as usize;
+            stack.clear();
+            stack.push((1usize, 0usize, cap));
+            while let Some((tu, nl, nr)) = stack.pop() {
+                if nl >= k || self.hi_trees[base + tu] <= perp_lo_gt {
+                    continue;
+                }
+                if nl + 1 == nr {
+                    hits += 1;
+                    if !charge_budget(work_left, seg_hit_cost(sub_depth, hits)) {
+                        return false;
+                    }
+                    out.push(entries[nl].at << sh);
+                } else {
+                    let mid = nl + (nr - nl) / 2;
+                    stack.push((tu * 2 + 1, mid, nr));
+                    stack.push((tu * 2, nl, mid));
+                }
+            }
+        }
+        true
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn collect_in_f64_range_budgeted(
+        &self,
+        at_lo: f64,
+        at_hi: f64,
+        perp_lo: f64,
+        perp_hi: f64,
+        space: &CoordSpace,
+        vertical: bool,
+        out: &mut Vec<f64>,
+        work_left: &mut usize,
+    ) -> bool {
+        if self.segs.is_empty() {
+            return true;
+        }
+        debug_assert!(!self.hi_trees.is_empty());
+        if !charge_budget(work_left, self.depth) {
+            return false;
+        }
+        if at_lo >= at_hi || perp_lo >= perp_hi {
+            return true;
+        }
+        let to_at = |v: i128| space.local_int_to_centered_f64(v, vertical);
+        let to_perp = |v: i128| space.local_int_to_centered_f64(v, !vertical);
+        let idx_lo = self.segs.partition_point(|s| to_at(s.at) <= at_lo);
+        let idx_hi = self.segs.partition_point(|s| to_at(s.at) < at_hi);
+        if idx_lo >= idx_hi {
+            return true;
+        }
+        let count = idx_hi - idx_lo;
+        let canon_bound = count.min(self.depth.saturating_mul(2));
+        if !charge_budget(work_left, canon_bound) {
+            return false;
+        }
+        let sub_depth = ceil_log2_nonzero(count);
+        let mut canon = Vec::with_capacity(self.depth * 2 + 2);
+        self.canonical_nodes(idx_lo, idx_hi, &mut canon);
+        let mut stack = Vec::with_capacity(self.depth * 2 + 4);
+        let mut hits = 0usize;
+        for u in canon {
+            let node = self.nodes[u];
+            let entries = self.node_entries(node);
+            let k = entries.partition_point(|e| to_perp(e.lo) < perp_hi);
+            if k == 0 || to_perp(entries[k - 1].pref_max_hi) <= perp_lo {
+                continue;
+            }
+            let cap = node.hi_tree_cap as usize;
+            let base = node.hi_tree_start as usize;
+            stack.clear();
+            stack.push((1usize, 0usize, cap));
+            while let Some((tu, nl, nr)) = stack.pop() {
+                if nl >= k || to_perp(self.hi_trees[base + tu]) <= perp_lo {
+                    continue;
+                }
+                if nl + 1 == nr {
+                    hits += 1;
+                    if !charge_budget(work_left, seg_hit_cost(sub_depth, hits)) {
+                        return false;
+                    }
+                    out.push(to_at(entries[nl].at));
+                } else {
+                    let mid = nl + (nr - nl) / 2;
+                    stack.push((tu * 2 + 1, mid, nr));
+                    stack.push((tu * 2, nl, mid));
+                }
+            }
+        }
+        true
+    }
+}
+
+fn merge_collinear_segs(mut segs: Vec<(i128, i128, i128)>) -> Vec<SegItem> {
+    segs.retain(|&(_, lo, hi)| lo < hi);
+    segs.sort_unstable();
+    let mut merged = Vec::with_capacity(segs.len());
+    let mut i = 0usize;
+    while i < segs.len() {
+        let at = segs[i].0;
+        let lo = segs[i].1;
+        let mut hi = segs[i].2;
+        i += 1;
+        while i < segs.len() && segs[i].0 == at && segs[i].1 <= hi {
+            hi = hi.max(segs[i].2);
+            i += 1;
+        }
+        merged.push(SegItem { at, lo, hi });
+    }
+    merged
 }
 
 impl BoundaryBvh {
     /// Builds a `BoundaryBvh` from piece-local `(at, lo, hi)` segments after
     /// merging collinear overlapping or touching segments along each line.
-    pub(crate) fn build_merged(segs: Vec<(i128, i128, i128)>, vertical: bool) -> Self {
-        Self::build_merged_with_levels(
-            segs.into_iter()
-                .map(|(at, lo, hi)| (at, lo, hi, 0))
-                .collect(),
-            vertical,
-        )
+    pub(crate) fn build_merged(segs: Vec<(i128, i128, i128)>, _vertical: bool) -> Self {
+        let merged = merge_collinear_segs(segs);
+        if merged.is_empty() {
+            Self::default()
+        } else {
+            Self {
+                levels: vec![(0, SegLevelTree::build(merged, true))],
+            }
+        }
     }
 
-    /// Builds a `BoundaryBvh` from piece-local `(at, lo, hi, target_level)`
-    /// segments, merging collinear overlapping or touching segments per
-    /// `(at, target_level)` and recording subtree minimum `target_level`.
+    /// Builds a level-indexed `BoundaryBvh` from piece-local
+    /// `(at, lo, hi, target_level)` segments, merging collinear overlapping or
+    /// touching segments per `(target_level, at)`.
     pub(crate) fn build_merged_with_levels(
         mut segs: Vec<(i128, i128, i128, u8)>,
-        vertical: bool,
+        _vertical: bool,
     ) -> Self {
         segs.retain(|&(_, lo, hi, _)| lo < hi);
-        segs.sort_unstable_by_key(|&(at, lo, hi, lvl)| (at, lvl, lo, hi));
-        let mut merged: Vec<(LocalIRect, i128, u8)> = Vec::with_capacity(segs.len());
+        if segs.is_empty() {
+            return Self::default();
+        }
+        segs.sort_unstable_by_key(|&(at, lo, hi, lvl)| (lvl, at, lo, hi));
+        let mut levels = Vec::new();
         let mut i = 0usize;
         while i < segs.len() {
-            let at = segs[i].0;
-            let lo = segs[i].1;
-            let mut hi = segs[i].2;
             let lvl = segs[i].3;
-            i += 1;
-            while i < segs.len() && segs[i].0 == at && segs[i].3 == lvl && segs[i].1 <= hi {
-                hi = hi.max(segs[i].2);
+            let mut group = Vec::new();
+            while i < segs.len() && segs[i].3 == lvl {
+                group.push((segs[i].0, segs[i].1, segs[i].2));
                 i += 1;
             }
-            let bbox = if vertical {
-                LocalIRect {
-                    x0: at,
-                    y0: lo,
-                    x1: at,
-                    y1: hi,
-                }
-            } else {
-                LocalIRect {
-                    x0: lo,
-                    y0: at,
-                    x1: hi,
-                    y1: at,
-                }
-            };
-            merged.push((bbox, at, lvl));
+            let merged = merge_collinear_segs(group);
+            if !merged.is_empty() {
+                levels.push((lvl, SegLevelTree::build(merged, false)));
+            }
         }
-        let mut nodes = Vec::with_capacity(merged.len().saturating_mul(2));
-        let mut child_pool = Vec::with_capacity(merged.len().saturating_mul(2));
-        if !merged.is_empty() {
-            Self::build_slice(&mut merged, &mut nodes, &mut child_pool);
-        }
-        Self { nodes, child_pool }
-    }
-
-    fn build_slice(
-        items: &mut [(LocalIRect, i128, u8)],
-        nodes: &mut Vec<BoundaryBvhNode>,
-        child_pool: &mut Vec<usize>,
-    ) -> usize {
-        let mut bbox = items[0].0;
-        let mut min_level = items[0].2;
-        for &(r, _, lvl) in &items[1..] {
-            bbox = bbox.union(r);
-            min_level = min_level.min(lvl);
-        }
-        let (ranges, n_ranges) = if items.len() <= 1 {
-            let mut r = [(0usize, 0usize); 9];
-            r[0] = (0, items.len());
-            (r, 1)
-        } else {
-            partition_symmetric_i128(items, |it| it.0.sym_key())
-        };
-        if n_ranges <= 1 {
-            let idx = nodes.len();
-            nodes.push(BoundaryBvhNode {
-                bbox,
-                at: items[0].1,
-                min_level,
-                start: 0,
-                len: 0,
-                is_leaf: true,
-            });
-            return idx;
-        }
-        let idx = nodes.len();
-        nodes.push(BoundaryBvhNode {
-            bbox,
-            at: 0,
-            min_level,
-            start: 0,
-            len: 0,
-            is_leaf: false,
-        });
-        let mut children = [0usize; 9];
-        for (ci, &(lo, hi)) in ranges[..n_ranges].iter().enumerate() {
-            children[ci] = Self::build_slice(&mut items[lo..hi], nodes, child_pool);
-        }
-        let start = child_pool.len() as u32;
-        child_pool.extend_from_slice(&children[..n_ranges]);
-        nodes[idx].start = start;
-        nodes[idx].len = n_ranges as u32;
-        idx
-    }
-
-    fn push_children(&self, node: &BoundaryBvhNode, stack: &mut Vec<usize>) {
-        let slice = &self.child_pool[node.start as usize..(node.start + node.len) as usize];
-        for &child in slice.iter().rev() {
-            stack.push(child);
-        }
+        Self { levels }
     }
 
     /// Collects scaled `x` coordinates of vertical clip segments strictly
-    /// crossing `interior(Q)`, charging visited nodes to `work_left`.
+    /// crossing `interior(Q)`, charging `D_4`-invariant range-tree work to
+    /// `work_left`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn collect_vertical_in_scaled_budgeted(
         &self,
@@ -1384,38 +1748,26 @@ impl BoundaryBvh {
         out: &mut Vec<i128>,
         work_left: &mut usize,
     ) -> bool {
-        if self.nodes.is_empty() {
+        if qx0 >= qx1 || qy0 >= qy1 {
             return true;
         }
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            if !charge_budget(work_left, 1) {
+        let at_lo_gt = qx0 >> sh;
+        let at_hi_le = (qx1 - 1) >> sh;
+        let perp_lo_gt = qy0 >> sh;
+        let perp_hi_le = (qy1 - 1) >> sh;
+        for (_, tree) in &self.levels {
+            if !tree.collect_in_int_range_budgeted(
+                at_lo_gt, at_hi_le, perp_lo_gt, perp_hi_le, sh, out, work_left,
+            ) {
                 return false;
-            }
-            let node = &self.nodes[idx];
-            let b = node.bbox;
-            if !((b.x1 << sh) > qx0
-                && (b.x0 << sh) < qx1
-                && (b.y0 << sh) < qy1
-                && qy0 < (b.y1 << sh))
-            {
-                continue;
-            }
-            if node.is_leaf {
-                let x_s = node.at << sh;
-                if qx0 < x_s && x_s < qx1 {
-                    out.push(x_s);
-                }
-            } else {
-                self.push_children(node, &mut stack);
             }
         }
         true
     }
 
     /// Collects scaled `y` coordinates of horizontal clip segments strictly
-    /// crossing `interior(Q)`, charging visited nodes to `work_left`.
+    /// crossing `interior(Q)`, charging `D_4`-invariant range-tree work to
+    /// `work_left`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn collect_horizontal_in_scaled_budgeted(
         &self,
@@ -1427,31 +1779,18 @@ impl BoundaryBvh {
         out: &mut Vec<i128>,
         work_left: &mut usize,
     ) -> bool {
-        if self.nodes.is_empty() {
+        if qx0 >= qx1 || qy0 >= qy1 {
             return true;
         }
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            if !charge_budget(work_left, 1) {
+        let at_lo_gt = qy0 >> sh;
+        let at_hi_le = (qy1 - 1) >> sh;
+        let perp_lo_gt = qx0 >> sh;
+        let perp_hi_le = (qx1 - 1) >> sh;
+        for (_, tree) in &self.levels {
+            if !tree.collect_in_int_range_budgeted(
+                at_lo_gt, at_hi_le, perp_lo_gt, perp_hi_le, sh, out, work_left,
+            ) {
                 return false;
-            }
-            let node = &self.nodes[idx];
-            let b = node.bbox;
-            if !((b.y1 << sh) > qy0
-                && (b.y0 << sh) < qy1
-                && (b.x0 << sh) < qx1
-                && qx0 < (b.x1 << sh))
-            {
-                continue;
-            }
-            if node.is_leaf {
-                let y_s = node.at << sh;
-                if qy0 < y_s && y_s < qy1 {
-                    out.push(y_s);
-                }
-            } else {
-                self.push_children(node, &mut stack);
             }
         }
         true
@@ -1464,26 +1803,11 @@ impl BoundaryBvh {
         out: &mut Vec<f64>,
         work_left: &mut usize,
     ) -> bool {
-        if self.nodes.is_empty() {
-            return true;
-        }
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            if !charge_budget(work_left, 1) {
+        for (_, tree) in &self.levels {
+            if !tree
+                .collect_in_f64_range_budgeted(q[0], q[2], q[1], q[3], space, true, out, work_left)
+            {
                 return false;
-            }
-            let node = &self.nodes[idx];
-            let b = node.bbox.to_centered_f64(space);
-            if !(b[2] > q[0] && b[0] < q[2] && b[1] < q[3] && q[1] < b[3]) {
-                continue;
-            }
-            if node.is_leaf {
-                if q[0] < b[0] && b[0] < q[2] {
-                    out.push(b[0]);
-                }
-            } else {
-                self.push_children(node, &mut stack);
             }
         }
         true
@@ -1496,26 +1820,11 @@ impl BoundaryBvh {
         out: &mut Vec<f64>,
         work_left: &mut usize,
     ) -> bool {
-        if self.nodes.is_empty() {
-            return true;
-        }
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            if !charge_budget(work_left, 1) {
+        for (_, tree) in &self.levels {
+            if !tree
+                .collect_in_f64_range_budgeted(q[1], q[3], q[0], q[2], space, false, out, work_left)
+            {
                 return false;
-            }
-            let node = &self.nodes[idx];
-            let b = node.bbox.to_centered_f64(space);
-            if !(b[3] > q[1] && b[1] < q[3] && b[0] < q[2] && q[0] < b[2]) {
-                continue;
-            }
-            if node.is_leaf {
-                if q[1] < b[1] && b[1] < q[3] {
-                    out.push(b[1]);
-                }
-            } else {
-                self.push_children(node, &mut stack);
             }
         }
         true
@@ -1565,32 +1874,19 @@ impl BoundaryBvh {
         sh: u32,
         visits: &mut usize,
     ) -> bool {
-        if self.nodes.is_empty() || cur_level == 0 {
+        if cur_level == 0 || qx0 >= qx1 || qy0 >= qy1 {
             return false;
         }
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            *visits += 1;
-            let node = &self.nodes[idx];
-            if node.min_level >= cur_level {
-                continue;
+        let at_lo_gt = qx0 >> sh;
+        let at_hi_le = (qx1 - 1) >> sh;
+        let perp_lo_gt = qy0 >> sh;
+        let perp_hi_le = (qy1 - 1) >> sh;
+        for (lvl, tree) in &self.levels {
+            if *lvl >= cur_level {
+                break;
             }
-            let b = node.bbox;
-            if !((b.x1 << sh) > qx0
-                && (b.x0 << sh) < qx1
-                && (b.y0 << sh) < qy1
-                && qy0 < (b.y1 << sh))
-            {
-                continue;
-            }
-            if node.is_leaf {
-                let x_s = node.at << sh;
-                if qx0 < x_s && x_s < qx1 {
-                    return true;
-                }
-            } else {
-                self.push_children(node, &mut stack);
+            if tree.any_in_int_range(at_lo_gt, at_hi_le, perp_lo_gt, perp_hi_le, visits) {
+                return true;
             }
         }
         false
@@ -1608,31 +1904,20 @@ impl BoundaryBvh {
         cur_level: u8,
         sh: u32,
     ) -> bool {
-        if self.nodes.is_empty() || cur_level == 0 {
+        if cur_level == 0 || qx0 >= qx1 || qy0 >= qy1 {
             return false;
         }
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            let node = &self.nodes[idx];
-            if node.min_level >= cur_level {
-                continue;
+        let at_lo_gt = qy0 >> sh;
+        let at_hi_le = (qy1 - 1) >> sh;
+        let perp_lo_gt = qx0 >> sh;
+        let perp_hi_le = (qx1 - 1) >> sh;
+        let mut visits = 0usize;
+        for (lvl, tree) in &self.levels {
+            if *lvl >= cur_level {
+                break;
             }
-            let b = node.bbox;
-            if !((b.y1 << sh) > qy0
-                && (b.y0 << sh) < qy1
-                && (b.x0 << sh) < qx1
-                && qx0 < (b.x1 << sh))
-            {
-                continue;
-            }
-            if node.is_leaf {
-                let y_s = node.at << sh;
-                if qy0 < y_s && y_s < qy1 {
-                    return true;
-                }
-            } else {
-                self.push_children(node, &mut stack);
+            if tree.any_in_int_range(at_lo_gt, at_hi_le, perp_lo_gt, perp_hi_le, &mut visits) {
+                return true;
             }
         }
         false
@@ -1644,26 +1929,15 @@ impl BoundaryBvh {
         cur_level: u8,
         space: &CoordSpace,
     ) -> bool {
-        if self.nodes.is_empty() || cur_level == 0 {
+        if cur_level == 0 {
             return false;
         }
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            let node = &self.nodes[idx];
-            if node.min_level >= cur_level {
-                continue;
+        for (lvl, tree) in &self.levels {
+            if *lvl >= cur_level {
+                break;
             }
-            let b = node.bbox.to_centered_f64(space);
-            if !(b[2] > q[0] && b[0] < q[2] && b[1] < q[3] && q[1] < b[3]) {
-                continue;
-            }
-            if node.is_leaf {
-                if q[0] < b[0] && b[0] < q[2] {
-                    return true;
-                }
-            } else {
-                self.push_children(node, &mut stack);
+            if tree.any_in_f64_range(q[0], q[2], q[1], q[3], space, true) {
+                return true;
             }
         }
         false
@@ -1675,26 +1949,15 @@ impl BoundaryBvh {
         cur_level: u8,
         space: &CoordSpace,
     ) -> bool {
-        if self.nodes.is_empty() || cur_level == 0 {
+        if cur_level == 0 {
             return false;
         }
-        let mut stack = Vec::with_capacity(64);
-        stack.push(0usize);
-        while let Some(idx) = stack.pop() {
-            let node = &self.nodes[idx];
-            if node.min_level >= cur_level {
-                continue;
+        for (lvl, tree) in &self.levels {
+            if *lvl >= cur_level {
+                break;
             }
-            let b = node.bbox.to_centered_f64(space);
-            if !(b[3] > q[1] && b[1] < q[3] && b[0] < q[2] && q[0] < b[2]) {
-                continue;
-            }
-            if node.is_leaf {
-                if q[1] < b[1] && b[1] < q[3] {
-                    return true;
-                }
-            } else {
-                self.push_children(node, &mut stack);
+            if tree.any_in_f64_range(q[1], q[3], q[0], q[2], space, false) {
+                return true;
             }
         }
         false
@@ -2308,6 +2571,135 @@ impl LocalRectBvh {
                 out.extend_from_slice(items);
             } else {
                 self.push_children(n, &mut stack);
+            }
+        }
+        true
+    }
+}
+
+/// Static `D_4`-symmetric 2D BVH over world-coordinate `geometry::Rect` boxes
+/// (e.g. per-layer piece bounding boxes during source attachment) using exact
+/// `i128` rank-partition splitting so visit budgets stay invariant under
+/// rotation, reflection, and translation.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct WorldRectBvh {
+    nodes: Vec<WorldRectNode>,
+    child_pool: Vec<usize>,
+    leaf_items: Vec<usize>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct WorldRectNode {
+    bbox: Rect,
+    start: u32,
+    len: u32,
+    is_leaf: bool,
+}
+
+fn world_rect_sym_key(r: &Rect) -> [i128; 4] {
+    [
+        i128::from(r.x0) + i128::from(r.x1),
+        i128::from(r.y0) + i128::from(r.y1),
+        i128::from(r.x1) - i128::from(r.x0),
+        i128::from(r.y1) - i128::from(r.y0),
+    ]
+}
+
+impl WorldRectBvh {
+    pub(crate) fn build(mut items: Vec<(Rect, usize)>) -> Self {
+        let mut nodes = Vec::with_capacity(items.len().saturating_mul(2));
+        let mut child_pool = Vec::with_capacity(items.len().saturating_mul(2));
+        let mut leaf_items = Vec::with_capacity(items.len());
+        if !items.is_empty() {
+            Self::build_slice(&mut items, &mut nodes, &mut child_pool, &mut leaf_items);
+        }
+        Self {
+            nodes,
+            child_pool,
+            leaf_items,
+        }
+    }
+
+    fn build_slice(
+        items: &mut [(Rect, usize)],
+        nodes: &mut Vec<WorldRectNode>,
+        child_pool: &mut Vec<usize>,
+        leaf_items: &mut Vec<usize>,
+    ) -> usize {
+        let mut bbox = items[0].0;
+        for &(r, _) in &items[1..] {
+            bbox = bbox.union(&r);
+        }
+        let (ranges, n_ranges) = if items.len() <= 1 {
+            let mut r = [(0usize, 0usize); 9];
+            r[0] = (0, items.len());
+            (r, 1)
+        } else {
+            partition_symmetric_i128(items, |it| world_rect_sym_key(&it.0))
+        };
+        if n_ranges <= 1 {
+            let start = leaf_items.len() as u32;
+            for &(_, item) in items.iter() {
+                leaf_items.push(item);
+            }
+            let idx = nodes.len();
+            nodes.push(WorldRectNode {
+                bbox,
+                start,
+                len: items.len() as u32,
+                is_leaf: true,
+            });
+            return idx;
+        }
+        let idx = nodes.len();
+        nodes.push(WorldRectNode {
+            bbox,
+            start: 0,
+            len: 0,
+            is_leaf: false,
+        });
+        let mut children = [0usize; 9];
+        for (ci, &(lo, hi)) in ranges[..n_ranges].iter().enumerate() {
+            children[ci] = Self::build_slice(&mut items[lo..hi], nodes, child_pool, leaf_items);
+        }
+        let start = child_pool.len() as u32;
+        child_pool.extend_from_slice(&children[..n_ranges]);
+        nodes[idx].start = start;
+        nodes[idx].len = n_ranges as u32;
+        idx
+    }
+
+    pub(crate) fn collect_overlapping_budgeted(
+        &self,
+        query: &Rect,
+        out: &mut Vec<usize>,
+        visits_left: &mut usize,
+    ) -> bool {
+        if self.nodes.is_empty() {
+            return true;
+        }
+        let mut stack = Vec::with_capacity(64);
+        stack.push(0usize);
+        while let Some(idx) = stack.pop() {
+            if !charge_budget(visits_left, 1) {
+                return false;
+            }
+            let node = &self.nodes[idx];
+            if !node.bbox.overlaps(query) {
+                continue;
+            }
+            if node.is_leaf {
+                let items = &self.leaf_items[node.start as usize..(node.start + node.len) as usize];
+                if !charge_budget(visits_left, items.len().saturating_sub(1)) {
+                    return false;
+                }
+                out.extend_from_slice(items);
+            } else {
+                let children =
+                    &self.child_pool[node.start as usize..(node.start + node.len) as usize];
+                for &child in children.iter().rev() {
+                    stack.push(child);
+                }
             }
         }
         true

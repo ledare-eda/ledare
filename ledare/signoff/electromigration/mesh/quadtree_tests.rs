@@ -4316,14 +4316,14 @@ fn standalone_mesh_at_finds_both_cells_on_reported_edge_past_2_to_53() {
 }
 
 /// On a comb with `N` fingers and `N` transverse feature breakpoints, every
-/// single strip and row stays below `most = 2 * N`, yet total cells are
-/// `Theta(N^2)`. Incremental cell-cap enforcement must refuse immediately once
-/// `total > most`, without accumulating quadratic runs or spending quadratic
-/// work.
+/// single strip in both `H_strips` and `V_strips` stays strictly below `most`,
+/// yet cumulative occupied cells are `Theta(N^2)`. Incremental cell-cap
+/// enforcement must refuse on the exact cumulative cell exceeding `most`
+/// without accumulating quadratic runs or spending quadratic work.
 #[test]
 fn no_size_comb_refuses_incrementally_at_caller_cell_cap() {
     let n: i64 = 200;
-    let most = (2 * n) as usize;
+    let most = 1_500usize;
     let mut rects = vec![rect(0, 0, 10, 20 * n)];
     for k in 0..n {
         let y0 = 20 * k;
@@ -4337,6 +4337,16 @@ fn no_size_comb_refuses_incrementally_at_caller_cell_cap() {
     let mut diag_budget = DiagonalBudget::default();
     let union = build_piece_union(&rects, &mut diag_budget).expect("union");
     let features = build_piece_features(&union, &[], &faces, &[], f64::INFINITY, 3, rects.len());
+    // Verify that every individual strip in BOTH `h_bvh` and `v_bvh` has
+    // strictly fewer grid cells than `most`, so only the cumulative union cap
+    // can trigger refusal.
+    let nx_est = (2 * n + 2) as usize;
+    let ny_est = (2 * n) as usize;
+    let max_single_strip_cells = nx_est.max(ny_est);
+    assert!(
+        max_single_strip_cells < most,
+        "every single 1-row/1-col strip ({max_single_strip_cells}) must fit strictly below most={most}"
+    );
     let space = crate::mesh::coords::CoordSpace::new_exact(union.bound, 2);
     let mut work_left = super::MOST_QUADTREE_NODES;
     let err = crate::mesh::clip::initial_no_size_subrects(&space, &features, most, &mut work_left)
@@ -4350,8 +4360,9 @@ fn no_size_comb_refuses_incrementally_at_caller_cell_cap() {
         }) => {
             assert_eq!(m, most);
             assert!(
-                counted > most as f64 && counted <= (most * 4) as f64,
-                "expected incremental cell-cap trip near {most}, got {counted}"
+                counted > most as f64 && counted <= (most + max_single_strip_cells) as f64,
+                "expected incremental cumulative cell-cap trip in ({most}, {}], got {counted}",
+                most + max_single_strip_cells
             );
         }
         _ => panic!("expected Cells cap error"),
@@ -4363,16 +4374,20 @@ fn no_size_comb_refuses_incrementally_at_caller_cell_cap() {
 }
 
 /// Top-down refinement over `N` nested faces covering the middle of a long bar
-/// must query `O(log N)` boundary edges per interior node rather than scanning
-/// all `N` nested faces, and pin-face isolation must meter its strip-BVH checks.
+/// (including common-bottom faces whose staggered tops exceed their X spread)
+/// must query `O(log^2 N)` per interior node rather than scanning all `N`
+/// nested faces, and pin-face isolation must meter its strip-BVH checks.
 #[test]
 fn nested_faces_top_down_refinement_is_polylog_and_pin_isolation_meters_strips() {
     let measure_interior_visits = |n: i64| -> usize {
         let bar_w = 40_000i64;
-        let bar = [rect(0, 0, bar_w, 2_000)];
+        let bar_h = 40_000i64 + 100 * n;
+        let bar = [rect(0, 0, bar_w, bar_h)];
         let mut faces = Vec::with_capacity(n as usize + 2);
+        // Common bottom `y0 = 0`, staggered tops exceeding X spread so naive
+        // centroid-spread BVHs split on Y and pair left/right vertical edges.
         for k in 0..n {
-            faces.push(rect(100 + k * 2, 0, bar_w - 100 - k * 2, 2_000));
+            faces.push(rect(100 + k * 2, 0, bar_w - 100 - k * 2, 2_000 + 100 * k));
         }
         // Also add small off-center faces to defeat naive root-only intersection.
         faces.push(rect(0, 0, 40, 40));
@@ -4400,8 +4415,8 @@ fn nested_faces_top_down_refinement_is_polylog_and_pin_isolation_meters_strips()
     let v256 = measure_interior_visits(256);
     let v1024 = measure_interior_visits(1024);
     assert!(
-        v1024 <= v256.saturating_mul(2) + 32,
-        "interior face-edge queries grew faster than O(log N): v256={v256}, v1024={v1024}"
+        v1024 <= v256.saturating_mul(2) + 32 && v1024 <= 128,
+        "staggered-top interior face-edge queries grew faster than O(log N): v256={v256}, v1024={v1024}"
     );
 
     // Pin-face isolation must charge `h_bvh` overlap checks to `work_left`:
@@ -4804,5 +4819,227 @@ fn ortho_split_pruner_caps_corner_check_neighbor_scans() {
         pruner.total_probe_steps() <= 12_288,
         "corner check + split probes exceeded bounded cap: {}",
         pruner.total_probe_steps()
+    );
+}
+
+/// On a `2^54 nm` vertical bar, centered `[10, 11]` has adjacent `f64`
+/// endpoints whose midpoint collapses to one endpoint. Interval-bound cell
+/// activation must preserve the exact 1 nm cell weight in both original and
+/// reflected orientations.
+#[test]
+fn poly_sampling_preserves_adjacent_f64_1nm_interval_on_2_to_54_bar() {
+    let h: i64 = 1i64 << 54;
+    let sample_1nm = |y_face_lo: i64, y_face_hi: i64| -> Vec<(f64, f64)> {
+        let bar = [rect(0, 0, 2, h)];
+        let faces = [rect(0, y_face_lo, 2, y_face_hi)];
+        let mut diag_budget = DiagonalBudget::default();
+        let raw = meshed_raw_for_test(
+            &bar,
+            f64::INFINITY,
+            f64::INFINITY,
+            &[],
+            &faces,
+            &[],
+            MOST_CELLS,
+            LayerSections::KeepAllDiagonals,
+            &mut diag_budget,
+        )
+        .expect("2^54 vertical bar");
+        let graph = RootGraph::build(
+            &raw.mesh,
+            0,
+            &mut |n| n,
+            &std::collections::HashSet::new(),
+            &HashMap::new(),
+            &std::collections::HashSet::new(),
+        );
+        let mut acc = BTreeMap::new();
+        let cov = crate::mesh::ortho::sample_line_weights(
+            &raw.mesh,
+            &raw.face_geom,
+            &graph,
+            Axis::X,
+            raw.mesh.space.local_int_to_centered_f64(1, true),
+            raw.mesh.space.local_int_to_centered_f64(0, false),
+            raw.mesh.space.local_int_to_centered_f64(h as i128, false),
+            &mut acc,
+            &mut |_| Ok(()),
+        )
+        .expect("sample 1nm at 2^54");
+        assert!((cov - h as f64).abs() <= 1e-6);
+        let mut cell_weights: Vec<(f64, f64)> = acc
+            .into_iter()
+            .map(|(cid, w)| {
+                let c = raw.mesh.cells[cid as usize];
+                (c[3] - c[1], w)
+            })
+            .collect();
+        cell_weights.sort_by(|a, b| a.0.total_cmp(&b.0));
+        cell_weights
+    };
+    let orig = sample_1nm(10, 11);
+    let refl = sample_1nm(h - 11, h - 10);
+    assert_eq!(
+        orig.len(),
+        3,
+        "adjacent-f64 1 nm interval dropped: {orig:?}"
+    );
+    assert_eq!(
+        refl.len(),
+        3,
+        "reflected adjacent-f64 1 nm interval dropped: {refl:?}"
+    );
+    assert!(
+        (orig[0].1 - 1.0).abs() < 1e-9 && (refl[0].1 - 1.0).abs() < 1e-9,
+        "1 nm cell at 2^54 must get exact weight 1.0: orig={orig:?}, refl={refl:?}"
+    );
+}
+
+/// Equal-global-strip-count L-shape leaf clipping, level-by-level BFS strip
+/// overlap metering, and per-layer `WorldRectBvh` source attachment must spend
+/// identical work budgets across 90° rotations and reflections.
+#[test]
+fn d4_symmetric_equal_strip_l_clipping_bfs_overlap_and_world_rect_bvh() {
+    // 1. L-shape `[0, 16]×[0, 4] ∪ [0, 8]×[4, 16]` (2 H_strips, 2 V_strips)
+    //    with a face adding two vertical breakpoints inside the lower-left leaf
+    //    vs its 90° rotation `[0, 16]×[0, 8] ∪ [0, 4]×[8, 16]`.
+    let clip_work = |rects: &[Rect], faces: &[Rect]| -> usize {
+        let mut diag_budget = DiagonalBudget::default();
+        let union = build_piece_union(rects, &mut diag_budget).expect("union");
+        let features = build_piece_features(&union, &[], faces, &[], 8.0, 3, rects.len());
+        assert_eq!(features.h_bvh.len(), features.v_bvh.len());
+        let qt = build_quadtree(&union, &features, 8.0, 3.0, MOST_CELLS, 3, None)
+            .ok()
+            .expect("qt");
+        let mut work = super::MOST_QUADTREE_NODES;
+        crate::mesh::clip::clip_and_build_mesh_with_work(&qt, &features, MOST_CELLS, &mut work)
+            .ok()
+            .expect("clip");
+        super::MOST_QUADTREE_NODES - work
+    };
+    let orig_rects = [rect(0, 0, 16, 4), rect(0, 4, 8, 16)];
+    let orig_faces = [rect(2, 0, 6, 8)];
+    let d4_transform = |r: Rect, op: usize| -> Rect {
+        let mut pts = [(r.x0, r.y0), (r.x1, r.y1)];
+        for (x, y) in &mut pts {
+            if op & 4 != 0 {
+                *x = 16 - *x;
+            }
+            for _ in 0..(op & 3) {
+                let (nx, ny) = (16 - *y, *x);
+                *x = nx;
+                *y = ny;
+            }
+        }
+        rect(
+            pts[0].0.min(pts[1].0),
+            pts[0].1.min(pts[1].1),
+            pts[0].0.max(pts[1].0),
+            pts[0].1.max(pts[1].1),
+        )
+    };
+    let w_orig = clip_work(&orig_rects, &orig_faces);
+    for op in 1..8 {
+        let tr: Vec<Rect> = orig_rects.iter().map(|&r| d4_transform(r, op)).collect();
+        let tf: Vec<Rect> = orig_faces.iter().map(|&r| d4_transform(r, op)).collect();
+        let w = clip_work(&tr, &tf);
+        assert_eq!(
+            w_orig, w,
+            "equal-strip L-shape clipping work must match under all D_4 op={op}: orig={w_orig}, op={w}"
+        );
+    }
+
+    // 2. Two-strip and asymmetric-depth 3-strip BFS `overlaps_scaled_budgeted`:
+    //    hitting first child vs its reflection must consume identical visits
+    //    and accept/refuse identically.
+    let bvh = crate::mesh::strip_bvh::StripBvh::build(
+        &[rect(0, 0, 10, 10), rect(20, 0, 30, 10)],
+        (0, 0),
+        true,
+    );
+    let mut left_budget = 100usize;
+    let mut right_budget = 100usize;
+    assert_eq!(
+        bvh.overlaps_scaled_budgeted(2, 2, 8, 8, 0, &mut left_budget),
+        Ok(true)
+    );
+    assert_eq!(
+        bvh.overlaps_scaled_budgeted(22, 2, 28, 8, 0, &mut right_budget),
+        Ok(true)
+    );
+    let left_cost = 100 - left_budget;
+    let right_cost = 100 - right_budget;
+    assert_eq!(left_cost, 3);
+    assert_eq!(
+        left_cost, right_cost,
+        "BFS overlap cost must match across reflected children: left={left_cost}, right={right_cost}"
+    );
+    let mut tight_l = left_cost - 1;
+    let mut tight_r = right_cost - 1;
+    assert_eq!(
+        bvh.overlaps_scaled_budgeted(2, 2, 8, 8, 0, &mut tight_l),
+        Err(())
+    );
+    assert_eq!(
+        bvh.overlaps_scaled_budgeted(22, 2, 28, 8, 0, &mut tight_r),
+        Err(())
+    );
+    let bvh3_orig = crate::mesh::strip_bvh::StripBvh::build(
+        &[
+            rect(0, 0, 10, 10),
+            rect(20, 0, 30, 10),
+            rect(100, 0, 110, 10),
+        ],
+        (0, 0),
+        true,
+    );
+    let bvh3_refl = crate::mesh::strip_bvh::StripBvh::build(
+        &[
+            rect(0, 0, 10, 10),
+            rect(80, 0, 90, 10),
+            rect(100, 0, 110, 10),
+        ],
+        (0, 0),
+        true,
+    );
+    let (mut b3_l, mut b3_r) = (100usize, 100usize);
+    assert_eq!(
+        bvh3_orig.overlaps_scaled_budgeted(25, 2, 105, 8, 0, &mut b3_l),
+        Ok(true)
+    );
+    assert_eq!(
+        bvh3_refl.overlaps_scaled_budgeted(5, 2, 85, 8, 0, &mut b3_r),
+        Ok(true)
+    );
+    assert_eq!(
+        100 - b3_l,
+        100 - b3_r,
+        "asymmetric-depth 3-strip BFS overlap cost must match under reflection"
+    );
+
+    // 3. `WorldRectBvh` on 4 pieces arranged in two columns with interleaved Y
+    //    centers vs 90° rotation: identical visit counts.
+    let pieces_orig = vec![
+        (rect(0, 0, 10, 10), 0),
+        (rect(0, 20, 10, 30), 1),
+        (rect(100, 10, 110, 20), 2),
+        (rect(100, 30, 110, 40), 3),
+    ];
+    let q_orig = rect(0, 0, 10, 40);
+    let rot_r = |r: Rect| rect(-r.y1, r.x0, -r.y0, r.x1);
+    let pieces_rot: Vec<(Rect, usize)> = pieces_orig.iter().map(|&(r, i)| (rot_r(r), i)).collect();
+    let q_rot = rot_r(q_orig);
+    let wb_orig = crate::mesh::strip_bvh::WorldRectBvh::build(pieces_orig);
+    let wb_rot = crate::mesh::strip_bvh::WorldRectBvh::build(pieces_rot);
+    let (mut v_orig, mut v_rot) = (100usize, 100usize);
+    let (mut out_orig, mut out_rot) = (Vec::new(), Vec::new());
+    assert!(wb_orig.collect_overlapping_budgeted(&q_orig, &mut out_orig, &mut v_orig));
+    assert!(wb_rot.collect_overlapping_budgeted(&q_rot, &mut out_rot, &mut v_rot));
+    assert_eq!(out_orig.len(), 2);
+    assert_eq!(out_rot.len(), 2);
+    assert_eq!(
+        100 - v_orig,
+        100 - v_rot,
+        "WorldRectBvh visit budget must stay invariant under 90-degree rotation"
     );
 }
