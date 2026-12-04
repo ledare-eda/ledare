@@ -548,7 +548,6 @@ impl<'a> Net<'a> {
         } else {
             0
         };
-        let mut each_buf: Vec<f64> = Vec::new();
         for (resistances, named) in RESISTANCES {
             let sheet = Some(self.poly.at(resistances));
             let conductances = measuring::conductances(network, self.tech, resistances, sheet)?;
@@ -611,26 +610,42 @@ impl<'a> Net<'a> {
                         readout_buf.clear();
                         for run in &run_rows {
                             for local in 0..count {
-                                each_buf.clear();
+                                let mut first_val = true;
+                                let mut hi = 0.0;
+                                let mut lo = 0.0;
+                                let mut has_nan = false;
+                                let mut visit = |val: f64| {
+                                    if has_nan {
+                                        return;
+                                    }
+                                    if val.is_nan() {
+                                        hi = val;
+                                        lo = val;
+                                        has_nan = true;
+                                    } else if first_val {
+                                        hi = val;
+                                        lo = val;
+                                        first_val = false;
+                                    } else {
+                                        if val > hi {
+                                            hi = val;
+                                        }
+                                        if val < lo {
+                                            lo = val;
+                                        }
+                                    }
+                                };
                                 for &r in *run {
-                                    each_buf.push(poly_runs.low[r].iter().fold(
-                                        0.0,
-                                        |s, &(n, v)| {
-                                            s + v * solved.potential_in_chunk(pot_chunk, n, local)
-                                        },
-                                    ));
+                                    visit(poly_runs.low[r].iter().fold(0.0, |s, &(n, v)| {
+                                        s + v * solved.potential_in_chunk(pot_chunk, n, local)
+                                    }));
                                 }
                                 for &r in *run {
-                                    each_buf.push(poly_runs.high[r].iter().fold(
-                                        0.0,
-                                        |s, &(n, v)| {
-                                            s + v * solved.potential_in_chunk(pot_chunk, n, local)
-                                        },
-                                    ));
+                                    visit(poly_runs.high[r].iter().fold(0.0, |s, &(n, v)| {
+                                        s + v * solved.potential_in_chunk(pot_chunk, n, local)
+                                    }));
                                 }
-                                readout_buf.push(
-                                    (extreme(&each_buf, true) - extreme(&each_buf, false)) * 1e3,
-                                );
+                                readout_buf.push((hi - lo) * 1e3);
                             }
                         }
                         drops_batch.push(
@@ -1145,6 +1160,7 @@ impl Drops {
 
 /// NumPy's `max` (`most`) or `min` of `values`, none empty: NaN where any
 /// is.
+#[cfg(test)]
 fn extreme(values: &[f64], most: bool) -> f64 {
     let mut found = values[0];
     for &v in values {

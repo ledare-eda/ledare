@@ -226,9 +226,10 @@ impl Names {
         first: i64,
     ) -> Result<(), Raised> {
         let columns = current.columns;
-        let mut sizes = Vec::new();
-        if columns > 0 {
-            sizes.try_reserve_exact(columns).map_err(|_| {
+        let mut stack_sizes = [0.0f64; 8];
+        let mut heap_sizes = Vec::new();
+        if columns > stack_sizes.len() {
+            heap_sizes.try_reserve_exact(columns).map_err(|_| {
                 Raised::Memory(format!(
                     "Unable to allocate {} for an array with shape ({columns},) and data type \
                      float64",
@@ -251,11 +252,19 @@ impl Names {
             }
             // NumPy's `max` of the row's sizes and its `maximum` with the
             // largest yet, a NaN's payload kept as theirs.
-            sizes.clear();
-            for c in 0..columns {
-                sizes.push(if finite(c) { value.at(i, c).abs() } else { 0.0 });
-            }
-            if let Some(most) = max(&sizes) {
+            let sizes: &[f64] = if columns <= stack_sizes.len() {
+                for (c, slot) in stack_sizes.iter_mut().enumerate().take(columns) {
+                    *slot = if finite(c) { value.at(i, c).abs() } else { 0.0 };
+                }
+                &stack_sizes[..columns]
+            } else {
+                heap_sizes.clear();
+                for c in 0..columns {
+                    heap_sizes.push(if finite(c) { value.at(i, c).abs() } else { 0.0 });
+                }
+                &heap_sizes
+            };
+            if let Some(most) = max(sizes) {
                 named.largest = maximum(named.largest, most);
             }
             // Each column's figure that is the most yet of the row.
