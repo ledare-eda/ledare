@@ -7,18 +7,21 @@
    (without the patch, the leaked 1e-12 S diagonal shunt pulls it to 0.47619 V).
 2. The same divider reads 0.5 V throughout a `tran` whose own initial operating
    point ran source stepping (the within-job case).
-3. With explicit `.options gshunt=0.001`:
-   - When `gillespie_src` solves the zero-source step directly (1 V / 1 kOhm /
-     1 kOhm divider), `tran` reads 0.5 V at the first and following points and
-     a later `op` after `option gshunt=0` reads 0.5 V under both SPARSE and KLU
-     (fails if `gillespie_src` assigns `CKTdiagGmin = CKTgshunt` on exit).
-   - When the zero-source solve fails and runs the inner gmin ladder (`B1 m 0
-     I=(v(a)>0.5 ? 0.002*v(m)-0.001*v(a) : 0)`), the first `op` solves with the
-     ladder's 1 mS shunt (0.333000 V under SPARSE, 0.333333 V under KLU, as on
-     stock) and a second `op` after `option gshunt=0` reads 0.5 V under both
-     solvers (fails if `gillespie_src` assigns `CKTdiagGmin = CKTgshunt` or
-     leaves `CKTdiagGmin` untouched on exit, and fails at `places=10` on stock
-     due to the 1e-12 S leak).
+3. With explicit `.options gshunt=0.001`, `gillespie_src` executes stock's exit
+   statement (`ckt->CKTdiagGmin = ckt->CKTgmin = gminstart`) unchanged, so all
+   four explicit-`gshunt` paths match stock ngspice 47 under both SPARSE and KLU:
+   - Direct zero-source solve (`1 V / 1 kOhm / 1 kOhm` divider): `v(m)[0]` is
+     0.5 V, and `v(m)[1]`, `v(m)[last]` and a later `op` after `option gshunt=0`
+     match stock's `0.49999999975 V` (carrying stock's `1e-12` S).
+   - Zero-source gmin ladder (`B1 m 0 I=(v(a)>0.5 ? 0.002*v(m)-0.001*v(a) : 0)`):
+     first `op` matches stock's shunted value (`0.333000333... V` SPARSE,
+     `0.333333333... V` KLU) and second `op` after `option gshunt=0` matches
+     stock's `0.49999999975 V`.
+   - Failed dynamic + true gmin stepping before source stepping (`new_gmin` sets
+     `gminstart = CKTgshunt = 0.001`): second `op` matches stock's shunted value
+     (`0.333000333... V` SPARSE, `0.333333333... V` KLU).
+   - Later direct solve depending on stock's `1e-12` S diagonal shunt: second
+     `op` matches stock (`v(m) = 0.49999999975 V`, `v(n) = 1.0 V`).
 4. A one-node capacitor-only circuit under `.options klu` fails instead of
    returning `sim_status = 0` and `v(n) = inf` (KLU's unpatched `KLU_refactor`
    accepts the 1x1 zero pivot, and `NIconvTest` rejects the resulting
@@ -109,7 +112,7 @@ print v(m) > ./after.txt
 .end
 """
 
-_GSHUNT_LADDER_CLEAR_DECK = """* after a zero-source gmin ladder, disabling gshunt restores 0.5 V
+_GSHUNT_LADDER_CLEAR_DECK = """* after a zero-source gmin ladder, explicit gshunt matches stock
 {solver}
 .options gshunt=0.001
 V1 a 0 1
@@ -127,6 +130,68 @@ print v(m) > ./second.txt
 .endc
 .end
 """
+
+_GSHUNT_TRUE_GMIN_DECK = """* failed true gmin stepping sets gminstart to gshunt (matches stock)
+{solver}
+.options gshunt=0.001
+V1 a 0 1
+V2 supply 0 1
+R1 supply m 1k
+R2 m 0 1k
+B1 q 0 V=(v(a)<0.05 ? 0 : (v(a)<0.5 ? 2 : (v(q)>1.5 ? 2 : (v(q)>-0.5 ? -1 : 0))))
+.control
+set numdgt=12
+optran 1 1 1 0 0 0
+op
+echo first=$sim_status > ./first_status.txt
+print v(m) v(q) > ./first.txt
+alter V1 dc=0.25
+optran 1 0 0 0 0 0
+op
+echo second=$sim_status > ./second_status.txt
+print v(m) v(q) > ./second.txt
+.endc
+.end
+"""
+
+_GSHUNT_LATER_DIRECT_DECK = """* later direct solve depends on stock's small diagonal shunt (matches stock)
+{solver}
+.options gshunt=0.001
+V1 a 0 0
+V2 supply 0 1
+R1 supply m 1k
+R2 m 0 1k
+I1 0 n 1p
+B1 n 0 I=(v(a)>0.5 ? 0 : 0.001*v(n))
+.control
+set numdgt=12
+optran 0 0 1 0 0 0
+op
+echo first=$sim_status > ./first_status.txt
+print v(m) v(n) > ./first.txt
+alter V1 dc=1
+optran 1 1 1 0 0 0
+op
+echo second=$sim_status > ./second_status.txt
+print v(m) v(n) > ./second.txt
+.endc
+.end
+"""
+
+# Analytic stock ngspice 47 voltages for the 1 V / 1 kOhm / 1 kOhm divider and
+# equivalent 2 mS / 1 mA behavioural node when CKTdiagGmin is 1e-3 S (shunted)
+# or 1e-12 S (stock's gminstart). Under SPARSE, LoadGmin adds CKTdiagGmin to
+# internal pivoted diagonals (including V1's branch row, scaling V1 by
+# 1 / (1 + CKTdiagGmin)); under KLU, LoadGmin_CSC adds it only to pre-existing
+# matrix diagonals.
+_STOCK_SHUNTED_DIVIDER = {
+    "sparse": (1.0 / 3.0) / 1.001,
+    "klu": 1.0 / 3.0,
+}
+_STOCK_GMIN_DIVIDER = {
+    "sparse": (1e-3 / (2e-3 + 1e-12)) / (1.0 + 1e-12),
+    "klu": 1e-3 / (2e-3 + 1e-12),
+}
 
 _KLU_SINGLETON_DECK = """* one capacitor-only node under KLU
 I1 0 n 1m
@@ -454,19 +519,35 @@ class OpSoundnessTest(unittest.TestCase):
                 self.assertAlmostEqual(values["v(m)[0]"], 0.5, places=10)
                 self.assertAlmostEqual(values["v(m)[last_idx]"], 0.5, places=10)
 
-    # The four source-stepping exit tests below distinguish all four forms of
-    # `gillespie_src`'s exit assignment to `CKTdiagGmin`:
-    # - stock (`= gminstart`): fails the default-gshunt 1e11 ohm tests (0.47619 V
-    #   instead of 0.5 V) and the ladder-clear second `op` at `places=10`
-    #   (0.49999999975 V instead of 0.5 V).
-    # - `= CKTgshunt`: fails both explicit-gshunt tests (turns the 1 mS shunt on
-    #   after the divider's unshunted `tran` OP -> 0.333 V, and keeps it on in
-    #   the ladder-clear second `op` after `option gshunt=0` -> 0.333 V).
-    # - untouched (no assignment): fails the ladder-clear second `op` after
-    #   `option gshunt=0` (keeps the ladder's 1 mS shunt -> 0.333 V).
-    # - `= 0` (the patch): passes all four tests under both SPARSE and KLU.
+    # The six source-stepping exit tests (the two default-gshunt 1e11 ohm tests
+    # above plus the four explicit-gshunt tests below) distinguish every form of
+    # `gillespie_src`'s exit assignment to `CKTdiagGmin`. The `places=10` checks
+    # against `_STOCK_GMIN_DIVIDER` (0.49999999975 V, carrying stock's 1e-12 S
+    # rather than 0.5 V) pin that this build equals stock when `gshunt > 0`
+    # (not that stock's 1e-12 S is desirable):
+    # - stock (`= gminstart` unconditionally): fails the default-gshunt 1e11 ohm
+    #   tests (0.47619 V instead of 0.5 V); it passes the four explicit-gshunt
+    #   tests below (and note that stock would fail the explicit-gshunt divider
+    #   and ladder tests if asserted against 0.5 V at `places=10`).
+    # - `= CKTgshunt` unconditionally: fails the explicit-gshunt divider test
+    #   (turns the 1 mS shunt on after the unshunted `tran` OP -> 0.333 V), the
+    #   ladder test (second `op` stays 0.333 V after `option gshunt=0`), and the
+    #   later-direct-solve test (second `op` reads v(m) = 0.333 V, v(n) = 1e-9 V).
+    # - untouched (no assignment): fails the ladder test (second `op` keeps the
+    #   inner ladder's 1 mS shunt -> 0.333 V), the later-direct-solve test
+    #   (second `op` reads v(m) = 0.333 V, v(n) = 1e-9 V), and the divider test
+    #   at `places=10` (0.5 V instead of stock's 0.49999999975 V).
+    # - `= 0` unconditionally: fails the true-gmin-then-source-stepping test
+    #   (second `op` reads 0.5 V instead of stock's 0.333 V), the
+    #   later-direct-solve test (second `op` reads v(m) = 0.333 V, v(n) = 1e-9 V
+    #   instead of stock's 0.49999999975 V, 1.0 V), and the divider and ladder
+    #   tests at `places=10` (0.5 V instead of stock's 0.49999999975 V).
+    # - `CKTgshunt > 0 ? stock : 0` (the patch): passes all six tests under both
+    #   SPARSE and KLU.
 
-    def test_source_stepping_with_explicit_gshunt_does_not_turn_shunt_on(self) -> None:
+    def test_source_stepping_with_explicit_gshunt_matches_stock_in_tran_and_later_op(
+        self,
+    ) -> None:
         for solver_name, solver_line in (("sparse", ""), ("klu", ".options klu")):
             with self.subTest(solver=solver_name):
                 ran, outputs = _run_ngspice(
@@ -474,20 +555,19 @@ class OpSoundnessTest(unittest.TestCase):
                 )
                 self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
                 self.assertIn("Starting source stepping", ran.stderr)
+                expected_after = _STOCK_GMIN_DIVIDER[solver_name]
                 tran_values = _printed_values(outputs["tran.txt"])
                 self.assertAlmostEqual(tran_values["v(m)[0]"], 0.5, places=10)
-                self.assertAlmostEqual(tran_values["v(m)[1]"], 0.5, places=10)
-                self.assertAlmostEqual(tran_values["v(m)[last_idx]"], 0.5, places=10)
+                self.assertAlmostEqual(
+                    tran_values["v(m)[1]"], expected_after, places=10
+                )
+                self.assertAlmostEqual(
+                    tran_values["v(m)[last_idx]"], expected_after, places=10
+                )
                 after_values = _printed_values(outputs["after.txt"])
-                self.assertAlmostEqual(after_values["v(m)"], 0.5, places=10)
+                self.assertAlmostEqual(after_values["v(m)"], expected_after, places=10)
 
-    def test_source_stepping_after_gmin_ladder_clears_shunt_when_disabled(
-        self,
-    ) -> None:
-        expected_first = {
-            "sparse": 0.333000,
-            "klu": 1.0 / 3.0,
-        }
+    def test_source_stepping_after_gmin_ladder_matches_stock(self) -> None:
         for solver_name, solver_line in (("sparse", ""), ("klu", ".options klu")):
             with self.subTest(solver=solver_name):
                 ran, outputs = _run_ngspice(
@@ -498,8 +578,60 @@ class OpSoundnessTest(unittest.TestCase):
                 self.assertEqual(outputs["status.txt"].strip(), "status=0", ran.stderr)
                 first_v = _printed_values(outputs["first.txt"])["v(m)"]
                 second_v = _printed_values(outputs["second.txt"])["v(m)"]
-                self.assertAlmostEqual(first_v, expected_first[solver_name], places=5)
-                self.assertAlmostEqual(second_v, 0.5, places=10)
+                self.assertAlmostEqual(
+                    first_v, _STOCK_SHUNTED_DIVIDER[solver_name], places=10
+                )
+                self.assertAlmostEqual(
+                    second_v, _STOCK_GMIN_DIVIDER[solver_name], places=10
+                )
+
+    def test_source_stepping_with_explicit_gshunt_after_true_gmin_matches_stock(
+        self,
+    ) -> None:
+        for solver_name, solver_line in (("sparse", ""), ("klu", ".options klu")):
+            with self.subTest(solver=solver_name):
+                ran, outputs = _run_ngspice(
+                    _GSHUNT_TRUE_GMIN_DECK.format(solver=solver_line)
+                )
+                self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+                self.assertIn("Starting true gmin stepping", ran.stderr)
+                self.assertIn("Starting source stepping", ran.stderr)
+                self.assertEqual(
+                    outputs["first_status.txt"].strip(), "first=0", ran.stderr
+                )
+                self.assertEqual(
+                    outputs["second_status.txt"].strip(), "second=0", ran.stderr
+                )
+                expected_v = _STOCK_SHUNTED_DIVIDER[solver_name]
+                first_v = _printed_values(outputs["first.txt"])["v(m)"]
+                second_v = _printed_values(outputs["second.txt"])["v(m)"]
+                self.assertAlmostEqual(first_v, expected_v, places=10)
+                self.assertAlmostEqual(second_v, expected_v, places=10)
+
+    def test_source_stepping_with_explicit_gshunt_later_direct_solve_matches_stock(
+        self,
+    ) -> None:
+        for solver_name, solver_line in (("sparse", ""), ("klu", ".options klu")):
+            with self.subTest(solver=solver_name):
+                ran, outputs = _run_ngspice(
+                    _GSHUNT_LATER_DIRECT_DECK.format(solver=solver_line)
+                )
+                self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+                self.assertIn("Starting source stepping", ran.stderr)
+                self.assertEqual(
+                    outputs["first_status.txt"].strip(), "first=0", ran.stderr
+                )
+                self.assertEqual(
+                    outputs["second_status.txt"].strip(), "second=0", ran.stderr
+                )
+                first_vals = _printed_values(outputs["first.txt"])
+                second_vals = _printed_values(outputs["second.txt"])
+                self.assertAlmostEqual(first_vals["v(m)"], 0.5, places=10)
+                self.assertAlmostEqual(first_vals["v(n)"], 1e-9, places=12)
+                self.assertAlmostEqual(
+                    second_vals["v(m)"], _STOCK_GMIN_DIVIDER[solver_name], places=10
+                )
+                self.assertAlmostEqual(second_vals["v(n)"], 1.0, places=9)
 
     def test_klu_singleton_capacitor_node_fails(self) -> None:
         ran, outputs = _run_ngspice(_KLU_SINGLETON_DECK)

@@ -400,7 +400,10 @@ class IdealCircuitTest(unittest.TestCase):
                     "The operating point could not be simulated successfully.",
                     message,
                 )
-                self.assertIn("Warning: singular matrix:  check node n2", message)
+                self.assertRegex(
+                    message,
+                    r"Warning: singular matrix:  check (?:node n[12]|nodes n[12] and n[12])\b",
+                )
                 self.assertNotIn("Transient op started", message)
 
     def test_dangling_current_source_fails_in_either_card_order(self) -> None:

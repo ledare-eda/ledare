@@ -941,12 +941,12 @@ exempting any entry-less internal node still triggers KLU's `NodeCollapsing` bug
 and corrupts healthy nodes); (b) makes `NIconvTest` reject
 `!isfinite(new) || !isfinite(old)` (which also rejects KLU's unpatched 1×1
 zero-pivot divide during refactorisation, since `KLU_solve` divides by zero and
-writes `±inf` or `NaN`); and (c) changes `gillespie_src`'s exit assignment from
-`ckt->CKTdiagGmin = ckt->CKTgmin = gminstart;` to
-`ckt->CKTgmin = gminstart; ckt->CKTdiagGmin = 0;`, changing only the leaked
-`gminstart` to `0` relative to stock so every path through `gillespie_src`
-matches stock to within the removed `1e-12` S at both default and explicit
-`gshunt`.
+writes `±inf` or `NaN`); and (c) guards `gillespie_src`'s exit assignment on
+`ckt->CKTgshunt > 0`: when `gshunt` is positive, it runs stock's statement
+(`ckt->CKTdiagGmin = ckt->CKTgmin = gminstart;`) unchanged so explicit `gshunt`
+behaviour stays identical to stock on every path; otherwise (including the
+default `gshunt = 0`), it restores `CKTgmin` to `gminstart` and sets
+`CKTdiagGmin` to `0`, removing the `1e-12` S leak.
 
 This is a soundness rule, not a convergence aid: circuits that previously
 appeared to converge only through the transient fallback, a leaked shunt, an
@@ -960,18 +960,21 @@ shunt fixed here; a matrix entry that overflows during assembly (for example,
 two behavioural sources each stamping `1e308 * v(a)` with a 1 A source into `a`)
 gives SPARSE a finite iterate (`v(a) = 0`) that leaves the current unbalanced,
 on `main` and on this build alike, because `NIconvTest` checks the solution
-rather than the matrix; and this build does not change how an explicit `gshunt`
-behaves — stock ngspice applies an explicit `gshunt` inconsistently (the first
-direct solve ignores it, after any gmin stepping it applies, and on
+rather than the matrix; and this build does not change how an explicit positive
+`gshunt` behaves — stock ngspice applies an explicit `gshunt` inconsistently
+(the first direct solve ignores it, after any gmin stepping it applies, on
 `gillespie_src`'s zero-source-ladder path a transient following a shunted
-operating point runs without it), and Ledare's decks never set `gshunt`. All
-three are outside this rule. *Rejected:* leaving the transient fallback on and
-flagging it (a transient-settled endpoint is not a DC solution and still lets
-fabricated currents, voltages and transient initial states through unless every
-consumer inspects warnings); keeping an opt-in `optran` guarded by kernel log
-scanning (`set printinfo`, `op >& file`, and `.spiceinit` bypassed log-text
-checks, and saving `.control` stepping flags in `com_optran`'s statics leaked
-one circuit's stepping flags into unrelated sourced circuits); assigning
+operating point runs without it, and when both the zero-source solve and its
+inner gmin ladder fail, neither build reaches `gillespie_src`'s exit line and
+both leave `CKTdiagGmin = CKTgshunt`, so a 1 mS shunt can survive
+`option gshunt=0`), and Ledare's decks never set `gshunt`. All three are outside
+this rule. *Rejected:* leaving the transient fallback on and flagging it (a
+transient-settled endpoint is not a DC solution and still lets fabricated
+currents, voltages and transient initial states through unless every consumer
+inspects warnings); keeping an opt-in `optran` guarded by kernel log scanning
+(`set printinfo`, `op >& file`, and `.spiceinit` bypassed log-text checks, and
+saving `.control` stepping flags in `com_optran`'s statics leaked one circuit's
+stepping flags into unrelated sourced circuits); assigning
 `CKTdiagGmin = CKTgshunt` on exit from `gillespie_src` (when
 `.options gshunt=0.001` is set and the source-stepped operating point solves
 with `CKTdiagGmin = 0`, turning `CKTdiagGmin` on at exit shifts the next
@@ -980,24 +983,29 @@ transient point and later `op`s from 0.5 V to 0.333 V even after
 (when `.options gshunt=0.001` triggers the inner zero-source gmin ladder, the
 ladder leaves `CKTdiagGmin = 0.001` for source stepping, and leaving it
 untouched on exit keeps that 1 mS shunt in a later `op` even after
-`option gshunt=0`, holding `v(m)` at 0.333 V where stock gives 0.5 V within 0.25
-nV); initializing `CKTdiagGmin` from `TSKgshunt` in `CKTdoJob` (`CKTdoJob`
-already copies `TSKgshunt` into `CKTgshunt`, leaving `CKTdiagGmin` at `0` on the
-initial direct solve; copying `TSKgshunt` into `CKTdiagGmin` there added a
-diagonal shunt to the first direct solve, changing a 1 mA / 1 kΩ circuit with
-`.options gshunt=0.001` from 1 V to 0.5 V); patching KLU's `klu_refactor.c` to
-reject 1×1 zero pivots (`NIconvTest`'s non-finite check already rejects the
-resulting `±inf`/`NaN` solution, and patching SuiteSparse KLU adds an
-`LGPL-2.1-or-later` patch that would need re-deriving across upstream
-SuiteSparse bumps); a DC re-solve after the transient fallback (the final Newton
-solve fails the same way when the circuit has no DC solution or is singular; the
-second `op` in the motivating report only appeared to converge because the
-leaked `1e-12` S diagonal shunt remained on existing matrix diagonals); setting
-`optran` in `spinit` or a PDK's `.spiceinit` (a compiled deck run by hand on
-stock ngspice should still turn off stock's transient fallback, and refusing
-transient fallback is no PDK's choice; compare the KLU decision above);
-`optran 0 0 0 0 0 0` (also disables direct Newton iteration, gmin stepping and
-source stepping instead of removing only the transient fallback).
+`option gshunt=0`, holding `v(m)` at 0.333 V where stock gives 0.49999999975 V);
+setting `CKTdiagGmin = 0` unconditionally on exit from `gillespie_src` (with
+`.options gshunt=0.001`, failed true gmin stepping sets `gminstart = CKTgshunt`,
+so stock leaves 1 mS on the diagonals whereas `= 0` removes it, and a later
+direct solve can depend on stock's `1e-12` S diagonal shunt to avoid falling
+back to gmin stepping and applying the 1 mS shunt); initializing `CKTdiagGmin`
+from `TSKgshunt` in `CKTdoJob` (`CKTdoJob` already copies `TSKgshunt` into
+`CKTgshunt`, leaving `CKTdiagGmin` at `0` on the initial direct solve; copying
+`TSKgshunt` into `CKTdiagGmin` there added a diagonal shunt to the first direct
+solve, changing a 1 mA / 1 kΩ circuit with `.options gshunt=0.001` from 1 V to
+0.5 V); patching KLU's `klu_refactor.c` to reject 1×1 zero pivots
+(`NIconvTest`'s non-finite check already rejects the resulting `±inf`/`NaN`
+solution, and patching SuiteSparse KLU adds an `LGPL-2.1-or-later` patch that
+would need re-deriving across upstream SuiteSparse bumps); a DC re-solve after
+the transient fallback (the final Newton solve fails the same way when the
+circuit has no DC solution or is singular; the second `op` in the motivating
+report only appeared to converge because the leaked `1e-12` S diagonal shunt
+remained on existing matrix diagonals); setting `optran` in `spinit` or a PDK's
+`.spiceinit` (a compiled deck run by hand on stock ngspice should still turn off
+stock's transient fallback, and refusing transient fallback is no PDK's choice;
+compare the KLU decision above); `optran 0 0 0 0 0 0` (also disables direct
+Newton iteration, gmin stepping and source stepping instead of removing only the
+transient fallback).
 
 **A `Noise` analysis's output is its spectra plot, which readers integrate over
 the band that they state; its totals plot, of each device's contribution, is the

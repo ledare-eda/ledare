@@ -174,15 +174,15 @@ source stepping.
   until some gmin-stepping run happened to reset it: a 1 V source across two 100
   GΩ resistors reads 0.5 V before source stepping and 0.47619 V in a following
   plain `op` and during a `tran` whose own operating point was source-stepped.
-  The patch replaces that line with
-  `ckt->CKTgmin = gminstart; ckt->CKTdiagGmin = 0;`, changing only the leaked
-  `gminstart` to `0` relative to stock so every path through `gillespie_src`
-  gives the same result as stock to within the removed `1e-12` S. This build
-  does not change how an explicit `gshunt` behaves: stock ngspice applies an
-  explicit `gshunt` inconsistently (the first direct solve ignores it, after any
-  gmin stepping it applies, and on the zero-source-ladder path a transient
-  following a shunted operating point runs without it), and Ledare's decks never
-  set `gshunt`.
+  The patch keeps stock's statement
+  (`ckt->CKTdiagGmin = ckt->CKTgmin = gminstart;`) unchanged whenever
+  `ckt->CKTgshunt > 0`, and otherwise (including the default `gshunt = 0`)
+  restores `CKTgmin` to `gminstart` and sets `CKTdiagGmin` to `0`. This build
+  therefore does not change how an explicit positive `gshunt` behaves: stock
+  ngspice applies an explicit `gshunt` inconsistently (the first direct solve
+  ignores it, after any gmin stepping it applies, and on the zero-source-ladder
+  path a transient following a shunted operating point runs without it), and
+  Ledare's decks never set `gshunt`.
 
 Unlike `keep_lines.patch`, this patch changes the simulator binary, so every
 simulation reruns. Upstream ngspice's `master` is the ngspice-47 tag and its
@@ -196,8 +196,8 @@ storage semantics, SPARSE/KLU parity across the entry-less and no-DC battery
 including `#` / `#branch` user names and re-setup, healthy internal-node and
 pure-digital XSPICE decks, `NIconvTest` rejecting `+inf` on SPARSE and KLU as
 well as KLU's 1-node zero-pivot circuit, cross-job and within-job
-source-stepping shunt checks at default and explicit `.options gshunt=0.001` on
-both direct and zero-source-ladder paths, and `.options gshunt`
+source-stepping shunt checks at default `gshunt = 0`, stock-equivalence checks
+across four explicit `.options gshunt=0.001` paths, and `.options gshunt`
 first-direct-solve preservation).
 
 [`show_exact.patch`](show_exact.patch) lets `show` print each name whole and
