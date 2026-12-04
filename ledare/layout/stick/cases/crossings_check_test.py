@@ -34,8 +34,8 @@ from ledare.layout import dummies, extracted_marks, extraction_check, gds
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.tech import Tech
 from ledare.signoff.drc import drc_check
-from ledare.signoff.lvs import lvs_check
 from ledare.signoff.symmetry import symmetry_program
+from ledare.toolbox.lvs import lvs_check
 from third_party.python import sharded_unittest
 
 PDK = MAGIC = NETGEN = ""

@@ -950,7 +950,7 @@ no_dependency_test(
     size = "small",
     expected = True,
     forbidden = ["ledare/layout/eda.py"],
-    programs = ["//ledare/signoff/lvs:lvs_check"],
+    programs = ["//ledare/toolbox/lvs:lvs_check"],
 )
 
 # That block code's libraries (//ledare/spec, //ledare/layout) carry

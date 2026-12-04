@@ -1,21 +1,261 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
+load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
 load("//LICENSES:lint.bzl", "license_check")
+load("//tools/buffa:defs.bzl", "buffa_rust_library")
+load(":lvs_config_test.bzl", "pdk_lvs_tool_config")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
-    default_visibility = ["//visibility:public"],
+    default_visibility = ["//ledare:internal"],
 )
 
-exports_files(["defs.bzl"])
+exports_files(
+    ["defs.bzl"],
+    visibility = ["//visibility:public"],
+)
 
-# Public toolbox alias for Ledare's LVS executable. Exporting it here keeps
-# `//ledare/signoff/lvs:lvs_program` inside `//ledare:internal` without
-# changing the executable path.
-alias(
+exports_files(
+    ["lvs.rs"],
+    visibility = ["//pdks/sky130A:__pkg__"],
+)
+
+# Configuration schema for Ledare's Magic + netgen LVS tool (`netgen_lvs`):
+# Magic rc file and netgen setup Tcl paths relative to `PDK_ROOT`.
+proto_library(
+    name = "config_proto",
+    srcs = ["config.proto"],
+    visibility = ["//visibility:public"],
+)
+
+py_proto_library(
+    name = "config_py_pb2",
+    deps = [":config_proto"],
+)
+
+buffa_rust_library(
+    name = "config_rust_proto",
+    proto = ":config_proto",
+)
+
+# LVS of a block's layout against its schematic in Rust (lvs.rs,
+# proposals/done/layout_in_rust.md, step 11a): Magic's extraction for LVS, its
+# diodes in the netlists' units, netgen's comparison, and the MIM
+# capacitors' sizes that LVS compares itself, as netgen's setups take the
+# MIM cells for black boxes; without the other checks' code or reports, so
+# that a change to them reruns no LVS.
+rust_library(
+    name = "lvs_rust",
+    srcs = [
+        "lvs.rs",
+        "lvs_tests.rs",
+    ],
+    crate_name = "lvs",
+    crate_root = "lvs.rs",
+    edition = RUST_EDITION,
+    deps = [
+        ":config_rust_proto",
+        "//ledare:literals_rust",
+        "//ledare:python_format_rust",
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:external_spice_rust",
+        "//ledare/layout:eda_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/signoff/lvs:lvs_report_rust_proto",
+        "@crates//:num-bigint",
+        "@crates//:num-traits",
+        "@crates//:sha2",
+    ],
+)
+
+# The MIM capacitors' sizes on each PDK's descriptor (the deleted
+# mim_sizes_test.py's), the diodes' sizes as eda.py wrote them, the LvsConfig
+# path checks, and the numbers as the Python read them.
+rust_test(
+    name = "lvs_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":lvs_rust",
+    data = [PDK_TARGETS[pdk].descriptor_binpb for pdk in PDKS],
+    edition = RUST_EDITION,
+    env = {
+        pdk.upper(): "$(rlocationpath %s)" % PDK_TARGETS[pdk].descriptor_binpb
+        for pdk in PDKS
+    },
+    deps = [
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# LVS's program (lvs_main.rs), of a block's `:<block>_<pdk>_lvs_report`
+# action (ledare/layout/layout.bzl's `layout_lvs`), which a sweep and the
+# tests run as a process (`:lvs_check`). Its action passes the PDK's
+# descriptor, root (`--pdk-root`), tool configuration (`LvsConfig`), and
+# physical-verification files as inputs.
+rust_binary(
     name = "lvs_program",
-    actual = "//ledare/signoff/lvs:lvs_program",
+    srcs = ["lvs_main.rs"],
+    edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":config_rust_proto",
+        ":lvs_rust",
+        "//ledare/layout:eda_rust",
+        "//ledare/pdk:manifest_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/signoff/command",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "lvs_program_test",
+    size = "small",
+    crate = ":lvs_program",
+    edition = RUST_EDITION,
+)
+
+# The layout's reference netlist, of the circuit that its drawing step
+# wrote as drawn, which LVS's first action runs (`layout_lvs` in
+# ledare/layout/layout.bzl), by the deck compiler's writer of SPICE, so
+# that one writer of SPICE writes it (reference_netlist.rs).
+rust_binary(
+    name = "reference_netlist",
+    srcs = ["reference_netlist.rs"],
+    edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/sim/compile",
+        "@crates//:buffa",
+        "@crates//:lexopt",
+    ],
+)
+
+rust_test(
+    name = "reference_netlist_unit_test",
+    size = "small",
+    crate = ":reference_netlist",
+    edition = RUST_EDITION,
+)
+
+# LVS as a sweep and tests run it: the program run as a process, in a
+# working directory that they keep; without the other checks' code or
+# reports, so that a change to them reruns no LVS.
+py_library(
+    name = "lvs_check",
+    srcs = ["lvs_check.py"],
+    data = [":lvs_program"],
+    deps = [
+        ":config_py_pb2",
+        "//ledare:runfiles",
+        # eda.py's ToolError, which the program writes a tool's failure as,
+        # for signoff/programs.py to raise again.
+        "//ledare/layout:eda",
+        "//ledare/pdk",
+        "//ledare/signoff:programs",
+        "//ledare/signoff/lvs:lvs_report_py_pb2",
+    ],
+)
+
+# LVS as a sweep and the tests run it, in the wrapper's own runfiles, by
+# fake tools: a tool's failure raised as eda.py's ToolError, the caller's
+# descriptor and LvsConfig read, a path's bytes given a tool or refused as
+# Python refused them, the paths resolved as Python resolved them, and the
+# action's temporary directory the owner's alone, its logs printed as Python
+# read them.
+py_test(
+    name = "lvs_check_test",
+    size = "small",
+    srcs = ["lvs_check_test.py"],
+    data = [PDK_TARGETS["sky130A"].lvs_config],
+    env = {
+        "SKY130A_LVS_CONFIG": "$(rlocationpath %s)" % PDK_TARGETS["sky130A"].lvs_config,
+    },
+    python_version = PYTHON_VERSION,
+    # Not eda.py, which only the wrapper's dependency may give, so that the
+    # test holds it.
+    deps = [
+        ":config_py_pb2",
+        ":lvs_check",
+        "//ledare/pdk",
+        "//ledare/pdk:testing",
+        "//ledare/signoff:programs",
+        "//pdks/sky130A:sky130A_physical_verification",
+    ],
+)
+
+# Exposes the single LvsConfig file selected by each PDK's `PdkInfo.lvs.config`
+# (and carries `PdkInfo.lvs.files` in runfiles) so `descriptor_agreement_test`
+# checks what each PDK's LVS tool actually wires rather than a hardcoded label.
+[
+    pdk_lvs_tool_config(
+        name = pdk + "_lvs_tool_config",
+        testonly = True,
+        pdk = PDK_TARGETS[pdk].pdk,
+    )
+    for pdk in PDKS
+]
+
+# Holds the `LvsConfig` selected by each PDK's `PdkInfo.lvs.config` equal to
+# the still-retained `Pdk.verification.{magicrc,netgen_setup}` fields on its
+# descriptor and verifies that both referenced files are present in
+# `PdkInfo.lvs.files`.
+rust_test(
+    name = "descriptor_agreement_test",
+    size = "small",
+    srcs = ["descriptor_agreement_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        target
+        for pdk in PDKS
+        for target in (
+            ":" + pdk + "_lvs_tool_config",
+            PDK_TARGETS[pdk].descriptor,
+            PDK_TARGETS[pdk].runfiles_manifest,
+        )
+    ],
+    edition = RUST_EDITION,
+    env = {"PDKS": ",".join(PDKS)} | {
+        "%s_%s" % (
+            pdk.upper(),
+            key,
+        ): "$(rlocationpath %s)" % label
+        for pdk in PDKS
+        for key, label in (
+            (
+                "DESCRIPTOR",
+                PDK_TARGETS[pdk].descriptor,
+            ),
+            (
+                "LVS_CONFIG",
+                ":" + pdk + "_lvs_tool_config",
+            ),
+            (
+                "MANIFEST",
+                PDK_TARGETS[pdk].runfiles_manifest,
+            ),
+        )
+    },
+    deps = [
+        ":config_rust_proto",
+        ":lvs_rust",
+        "//ledare/pdk:manifest_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 license_check(name = "license_query")

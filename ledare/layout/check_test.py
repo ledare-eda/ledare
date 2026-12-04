@@ -72,7 +72,7 @@ from ledare.signoff import (
     reports_pb2,
 )
 from ledare.signoff.drc import drc_check
-from ledare.signoff.lvs import lvs_check, lvs_report_pb2
+from ledare.signoff.lvs import lvs_report_pb2
 from ledare.signoff.reading_tests import processes
 from ledare.signoff.symmetry import (
     symmetry_program,
@@ -84,6 +84,7 @@ from ledare.spec.conditions import nominal
 from ledare.spec.measurements.framework.measured import analysed
 from ledare.spec.measurements.measurement_type import Op
 from ledare.tests.chain_fixture import testing
+from ledare.toolbox.lvs import lvs_check
 from third_party.drc import check as drc_program
 from third_party.drc import report_pb2, rules_pb2
 from third_party.drc.resources import configuration

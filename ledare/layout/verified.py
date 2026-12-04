@@ -3,10 +3,10 @@
 
 """The extraction of a layout that passes LVS, for post-layout simulation,
 which a sweep and tests run (`extract_verified`): LVS and the extraction
-with parasitics, each its program run as a process (signoff/lvs/
+with parasitics, each its program run as a process (toolbox/lvs/
 lvs_check.py and extraction_check.py), which the build runs as actions of
-their own (LVS's program, signoff/lvs/lvs_main.rs, and the extraction's,
-extraction/extract_main.rs).
+their own (LVS's program, toolbox/lvs/lvs_main.rs, and the extraction's,
+toolbox/extraction/extract_main.rs).
 """
 
 from __future__ import annotations
@@ -20,7 +20,8 @@ from ledare.layout import dummies as dummies_lib
 from ledare.parallel import map_conditions
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block
-from ledare.signoff.lvs import lvs_check, lvs_report_pb2
+from ledare.signoff.lvs import lvs_report_pb2
+from ledare.toolbox.lvs import lvs_check
 
 
 @dataclass(frozen=True)

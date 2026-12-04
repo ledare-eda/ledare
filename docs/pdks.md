@@ -332,8 +332,9 @@ Each layout tool is a `ledare_layout_tool` target (loaded from
 `@ledare//ledare:pdk.bzl`, returning `PdkLayoutToolInfo`), closed by `kind`
 (`"extraction"`, `"lvs"`, or `"fill"`):
 
-- **`program`** (and **`mirrored_program`** for `kind = "fill"`): the tool's
-  executables, in exec configuration.
+- **`program`** (and **`reference_netlist_program`** for `kind = "lvs"`,
+  **`mirrored_program`** for `kind = "fill"`): the tool's executables, in exec
+  configuration.
 - **`tools`**: external EDA executables required by the kind (`magic` for
   `extraction`; `magic` and `netgen` for `lvs`; `klayout` and `magic` for
   `fill`), each in exec configuration.
@@ -341,9 +342,13 @@ Each layout tool is a `ledare_layout_tool` target (loaded from
   generator scripts), declared by label rather than copied into the PDK package.
 - **`config`**: the tool's configuration: for `extraction`, exactly one file,
   the extraction tool's configuration
-  ([below](#the-extraction-tools-configuration)); none yet for `lvs` and `fill`.
-- **`mnemonic`**, **`progress_message`** (and **`mirrored_mnemonic`**,
-  **`mirrored_progress_message`** for `kind = "fill"`): Bazel action metadata.
+  ([below](#the-extraction-tools-configuration)); for `lvs`, exactly one file,
+  the LVS tool's configuration ([below](#the-lvs-tools-configuration)); none yet
+  for `fill`.
+- **`mnemonic`**, **`progress_message`** (and **`reference_netlist_mnemonic`**,
+  **`reference_netlist_progress_message`** for `kind = "lvs"`,
+  **`mirrored_mnemonic`**, **`mirrored_progress_message`** for `kind = "fill"`):
+  Bazel action metadata.
 
 A layout tool's executables are built for the tool target's execution platform,
 while the layout's own actions run them on the layout target's. Leave
@@ -352,12 +357,13 @@ the default execution platform; a build on more than one kind of execution
 platform isn't supported yet.
 
 Ledare's toolbox provides thin macros wrapping its bundled executables so a PDK
-package passes only its PDK files and, for the extraction, its configuration:
+package passes only its PDK files and, for extraction and LVS, its
+configuration:
 
 | Macro | Package | Kind | Purpose |
 | -- | -- | -- | -- |
 | `magic_extraction` | `@ledare//ledare/toolbox/extraction:defs.bzl` | `extraction` | Wraps Ledare's Magic parasitic extraction executable and Magic, with the tool's configuration, `config` |
-| `netgen_lvs` | `@ledare//ledare/toolbox/lvs:defs.bzl` | `lvs` | Wraps Ledare's Magic + netgen LVS executable, Magic, and netgen |
+| `netgen_lvs` | `@ledare//ledare/toolbox/lvs:defs.bzl` | `lvs` | Wraps Ledare's reference-netlist writer, Magic + netgen LVS executable, Magic, and netgen, with the tool's configuration, `config` |
 | `pdk_fill` | `@ledare//ledare/toolbox/fill:defs.bzl` | `fill` | Wraps Ledare's fill and mirrored-fill executables, KLayout, and Magic |
 
 Example declaration in a PDK package:
@@ -377,6 +383,14 @@ binary_proto(
     proto = "@ledare//ledare/toolbox/extraction:config_proto",
 )
 
+binary_proto(
+    name = "my_pdk_lvs_binpb",
+    src = "my_pdk_lvs.txtpb",
+    out = "my_pdk_lvs.binpb",
+    message = "ledare.toolbox.lvs.LvsConfig",
+    proto = "@ledare//ledare/toolbox/lvs:config_proto",
+)
+
 magic_extraction(
     name = "extraction",
     config = ":my_pdk_extraction_binpb",
@@ -388,6 +402,7 @@ magic_extraction(
 
 netgen_lvs(
     name = "lvs",
+    config = ":my_pdk_lvs_binpb",
     files = [
         "@my_pdk//:PDK_ROOT",
         "@my_pdk//:magic_setup",
@@ -445,3 +460,31 @@ The extraction writes its typed result, `<block>_<pdk>_extraction.binpb`, a
 `ledare.Extraction` (`@ledare//ledare/circuit:extraction.proto`), in the
 extraction target's `extraction` output group, and the SPICE text written of it,
 `<block>_<pdk>_extracted.spice`, as the target's file.
+
+### The LVS tool's configuration
+
+The LVS tool's `config` is a `ledare.toolbox.lvs.LvsConfig`
+(`@ledare//ledare/toolbox/lvs:config.proto`), written as `<pdk>_lvs.txtpb` in
+the PDK's package and compiled to binary with `binary_proto`, as above:
+
+```textproto
+# proto-file: ledare/toolbox/lvs/config.proto
+# proto-message: ledare.toolbox.lvs.LvsConfig
+
+magicrc: "my_pdk/libs.tech/magic/my_pdk.magicrc"
+netgen_setup: "my_pdk/libs.tech/netgen/my_pdk_setup.tcl"
+```
+
+- **`magicrc`**: the rc file that Magic starts its LVS extraction with.
+- **`netgen_setup`**: netgen's setup Tcl file for the PDK.
+
+Its paths are relative to the PDK's root, the directory of the `ledare_pdk`'s
+`root` marker, which LVS needs: a layout's LVS on a PDK without `root` fails at
+analysis. Name the PDK's files where they are, and list them in the tool's
+`files`; don't copy them into the PDK's package. LVS refuses a configuration
+that names a file by an absolute path or by a path through `..`, as Bazel tracks
+only the files that the tool lists, under the root.
+
+LVS runs as two build actions on the layout target's drawn circuit: writing the
+reference netlist (`<block>_<pdk>.spice`) and comparing the layout against it to
+write `<block>_<pdk>_lvs_report.binpb` and `<block>_<pdk>_lvs.report`.

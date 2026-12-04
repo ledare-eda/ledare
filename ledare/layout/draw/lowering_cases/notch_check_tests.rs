@@ -8,11 +8,11 @@
 //! the layouts' actions run it:
 //! - DRC by the DRC package's program (drc_cases' `violations_of`);
 //! - LVS's netlist written by the reference netlist's program
-//!   (`//ledare/sim:reference_netlist`), of the circuit as the drawing drew
+//!   (`//ledare/toolbox/lvs:reference_netlist`), of the circuit as the drawing drew
 //!   it, with the flags and descriptor of layout.bzl's `_reference_netlist`
 //!   action, as production writes every SPICE netlist by that one writer,
 //!   whichever program drew the layout;
-//! - LVS by its program (`//ledare/signoff/lvs:lvs_program report`), with
+//! - LVS by its program (`//ledare/toolbox/lvs:lvs_program report`), with
 //!   the flags of layout.bzl's `layout_lvs` action.
 //!
 //! Where the Python test held DRC to no violation and LVS to netlists and
@@ -143,6 +143,10 @@ fn the_filled_notches_pass_drc_and_lvs() {
                 format!(
                     "--pdk-manifest={}",
                     runfile(&format!("{}_MANIFEST", pdk.to_uppercase())).display()
+                ),
+                format!(
+                    "--config={}",
+                    runfile(&format!("{}_LVS_CONFIG", pdk.to_uppercase())).display()
                 ),
                 format!("--magic={}", runfile("MAGIC").display()),
                 format!("--netgen={}", runfile("NETGEN").display()),

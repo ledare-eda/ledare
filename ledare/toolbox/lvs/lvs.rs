@@ -12,6 +12,10 @@
 //! that its verdict says nothing of them, compared by Ledare's own reading
 //! (`unlike`); in the report that LVS's action writes (`lvs_report`).
 //!
+//! Magic's rc file and netgen's setup file come from the tool's own
+//! `LvsConfig` (`ledare/toolbox/lvs/config.proto`), relative to `PDK_ROOT`,
+//! rather than from the PDK descriptor's `Verification` message.
+//!
 //! Each subcircuit of the reference, a module, has its MIM capacitors by
 //! their class, the nets of their terminals, a and b in order, and their
 //! width and length, each counted as many times as its `m`; and so does the
@@ -34,8 +38,9 @@
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStrExt;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
+use config_rust_proto::ledare::toolbox::lvs::LvsConfig;
 use eda::{Failure, Raised, ToolError};
 use lvs_report_rust_proto::ledare::LvsReport;
 use num_bigint::BigInt;
@@ -63,6 +68,29 @@ fn value_error(words: String) -> Raised {
     }
 }
 
+/// Validates a path in `LvsConfig` as a non-empty relative path under
+/// `PDK_ROOT`, refusing empty, absolute, or parent-traversing paths.
+pub fn relative_pdk_path<'a>(field: &str, value: &'a str) -> Result<&'a str, Raised> {
+    if value.is_empty() {
+        return Err(value_error(format!("LvsConfig.{field} is empty")));
+    }
+    let path = Path::new(value);
+    if path.is_absolute()
+        || path.components().any(|component| {
+            matches!(
+                component,
+                Component::ParentDir | Component::RootDir | Component::Prefix(_)
+            )
+        })
+    {
+        return Err(value_error(format!(
+            "LvsConfig.{field} must be relative to PDK_ROOT, not {}",
+            ledare_literals::quoted(value)
+        )));
+    }
+    Ok(value)
+}
+
 /// The SHA-256 of the file `gds`, in hex, which ties an LVS report and an
 /// extracted netlist to the layout that they are of (eda.py's
 /// `gds_sha256`).
@@ -82,17 +110,20 @@ pub fn gds_sha256(gds: &Path) -> Result<String, Raised> {
 pub fn lvs_report(
     tools: &Tools,
     pdk: &Pdk,
+    config: &LvsConfig,
     gds: &Path,
     spice: &Path,
     workdir: &Path,
 ) -> Result<LvsReport, Failure> {
+    let netgen_setup =
+        relative_pdk_path("netgen_setup", &config.netgen_setup).map_err(Failure::Raised)?;
     let sha256 = gds_sha256(gds).map_err(Failure::Raised)?;
-    let (cell, netlist) = extract(tools, pdk, gds, workdir)?;
+    let (cell, netlist) = extract(tools, pdk, config, gds, workdir)?;
     let found = eda::lvs(
         &tools.netgen,
         &tools.runfiles,
         &tools.pdk_root,
-        &pdk.verification.netgen_setup,
+        netgen_setup,
         (&netlist, &cell),
         (spice, &cell),
         workdir,
@@ -119,9 +150,11 @@ pub fn lvs_report(
 pub fn extract(
     tools: &Tools,
     pdk: &Pdk,
+    config: &LvsConfig,
     gds: &Path,
     workdir: &Path,
 ) -> Result<(String, PathBuf), Failure> {
+    let magicrc = relative_pdk_path("magicrc", &config.magicrc).map_err(Failure::Raised)?;
     let netlist = workdir.join("extracted.spice");
     // Non-UTF-8 paths are refused before Magic runs so no tool is given another
     // path.
@@ -139,7 +172,7 @@ pub fn extract(
         &tools.magic,
         &tools.runfiles,
         &tools.pdk_root,
-        &pdk.verification.magicrc,
+        magicrc,
         &script,
         workdir,
     )?;

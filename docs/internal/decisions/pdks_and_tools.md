@@ -469,30 +469,34 @@ inputs).
 each a configured tool of a closed kind (proposals/pdk_packages.md, step 3.1).**
 `ledare_layout_tool` and `PdkLayoutToolInfo` (`ledare/pdk_tools.bzl`,
 re-exported from `ledare/pdk.bzl`) declare a layout tool closed by `kind`
-(`extraction`, `lvs`, or `fill`), carrying `program` (and `mirrored_program` for
-`fill`), `tools` (`magic`, `netgen`, `klayout`, each `cfg = "exec"`), `files`
-(the PDK files the tool reads), `config` (the extraction's, exactly one file
-since step 3.2, its `ExtractionConfig`; empty for LVS and fill until each reads
-its own configuration), and action mnemonics and progress messages. `ledare_pdk`
-takes optional `extraction`, `lvs`, and `fill` attributes—validating each
-target's `kind` at analysis—and exposes them on `PdkInfo` in place of the
-removed `physical_verification` and `fill_files` fields; a circuit-only PDK
-needs none, while `block_layout`, `layout_lvs`, and `layout_extraction` fail at
-analysis naming the PDK and missing kind if their tool is unset. Thin toolbox
-macros (`magic_extraction` in `ledare/toolbox/extraction/defs.bzl`, `netgen_lvs`
-in `ledare/toolbox/lvs/defs.bzl`, and `pdk_fill` in
-`ledare/toolbox/fill/defs.bzl`) default to public aliases of today's executables
-so executable paths, command lines, inputs, outputs, and `actionKey`s remain
-unchanged while removing every private tool attribute from
-`ledare/layout/layout.bzl`; the extraction's program is the toolbox's own binary
-since step 3.2, which reruns it (signoff.md, "The extraction writes a typed
-result, ..."). *Rejected:* keeping private fixed tool attributes on the layout
-rules (couples the framework to toolbox targets and prevents a PDK from naming
-its own tools); Bazel toolchain resolution (`proposals/pdk_packages.md`,
-decision 1: `ledare_pdk` returning `PdkInfo` supports per-target multi-PDK
-builds without global flags); defining an open layout-tool CLI interface in step
-3.1 (today's three programs have distinct command lines, and keeping them
-unchanged avoids reruns until each tool moves onto its own configuration).
+(`extraction`, `lvs`, or `fill`), carrying `program` (plus
+`reference_netlist_program` for `lvs` and `mirrored_program` for `fill`),
+`tools` (`magic`, `netgen`, `klayout`, each `cfg = "exec"`), `files` (the PDK
+files the tool reads), `config` (for `extraction`, exactly one file since step
+3.2, its `ExtractionConfig`; for `lvs`, exactly one file since step 3.5, its
+`LvsConfig`; empty for `fill` until it reads its own configuration), and action
+mnemonics and progress messages. `ledare_pdk` takes optional `extraction`,
+`lvs`, and `fill` attributes—validating each target's `kind` at analysis—and
+exposes them on `PdkInfo` in place of the removed `physical_verification` and
+`fill_files` fields; a circuit-only PDK needs none, while `block_layout`,
+`layout_lvs`, and `layout_extraction` fail at analysis naming the PDK and
+missing kind if their tool is unset. Thin toolbox macros (`magic_extraction` in
+`ledare/toolbox/extraction/defs.bzl`, `netgen_lvs` in
+`ledare/toolbox/lvs/defs.bzl`, and `pdk_fill` in `ledare/toolbox/fill/defs.bzl`)
+default to public aliases of today's executables so executable paths, command
+lines, inputs, outputs, and `actionKey`s remain unchanged while removing every
+private tool attribute from `ledare/layout/layout.bzl`; extraction's program is
+the toolbox's own binary since step 3.2 (signoff.md, "The extraction writes a
+typed result, ..."), and LVS's programs (`lvs_program` and `reference_netlist`)
+are the toolbox's own binaries since step 3.5 (signoff.md, "LVS is Magic
+extraction and netgen."). *Rejected:* keeping private fixed tool attributes on
+the layout rules (couples the framework to toolbox targets and prevents a PDK
+from naming its own tools); Bazel toolchain resolution
+(`proposals/pdk_packages.md`, decision 1: `ledare_pdk` returning `PdkInfo`
+supports per-target multi-PDK builds without global flags); defining an open
+layout-tool CLI interface in step 3.1 (today's three programs have distinct
+command lines, and keeping them unchanged avoids reruns until each tool moves
+onto its own configuration).
 
 **DRC, LVS and extraction depend on the PDK's files that their tools read, not
 on the PDK's whole tree, nor on Ledare's copies of its models.** DRC reads the

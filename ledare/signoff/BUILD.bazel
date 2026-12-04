@@ -2671,7 +2671,7 @@ py_library(
             # As the resistor currents' below.
             "//ledare/signoff/high_voltage_wells:high_voltage_wells_program",
             "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_py_pb2",
-            "//ledare/signoff/lvs:lvs_check",
+            "//ledare/signoff/lvs:lvs_report_py_pb2",
             "//ledare/signoff/matching:matching_program",
             "//ledare/signoff/poly_currents",
             "//ledare/signoff/reading_tests:processes",

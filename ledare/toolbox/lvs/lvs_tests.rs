@@ -6,9 +6,9 @@
 //! reference states it, on each PDK's descriptor (mim_sizes_test.py's,
 //! and the reading's corners, their answers mim_sizes.py's); the diodes'
 //! sizes in the netlists' units, each line as eda.py wrote it (its answers
-//! computed by eda.py's functions); and the numbers as the Python read
-//! them. A tool's run is the crate `eda`'s tests', and the whole on blocks
-//! LVS's own tests' and actions'.
+//! computed by eda.py's functions); the `LvsConfig` path checks; and the
+//! numbers as the Python read them. A tool's run is the crate `eda`'s
+//! tests', and the whole on blocks LVS's own tests' and actions'.
 
 use buffa::Message;
 use pdk_rust_proto::ledare::Pdk;
@@ -85,6 +85,46 @@ fn pdks() -> [(&'static str, &'static str, [&'static str; 3]); 2] {
             [SKY130_EXTRACTED, SKY130_UNSWAPPED, SKY130_SWAPPED],
         ),
     ]
+}
+
+#[test]
+fn config_paths_must_be_nonempty_and_relative_to_pdk_root() {
+    assert_eq!(
+        relative_pdk_path("magicrc", "libs.tech/magic/sky130A.magicrc"),
+        Ok("libs.tech/magic/sky130A.magicrc")
+    );
+    assert_eq!(
+        relative_pdk_path("magicrc", ""),
+        Err(Raised {
+            class: "ValueError",
+            words: "LvsConfig.magicrc is empty".to_string(),
+        })
+    );
+    assert_eq!(
+        relative_pdk_path("netgen_setup", "/etc/setup.tcl"),
+        Err(Raised {
+            class: "ValueError",
+            words: "LvsConfig.netgen_setup must be relative to PDK_ROOT, not '/etc/setup.tcl'"
+                .to_string(),
+        })
+    );
+    assert_eq!(
+        relative_pdk_path("magicrc", "../outside.magicrc"),
+        Err(Raised {
+            class: "ValueError",
+            words: "LvsConfig.magicrc must be relative to PDK_ROOT, not '../outside.magicrc'"
+                .to_string(),
+        })
+    );
+    assert_eq!(
+        relative_pdk_path("netgen_setup", "libs.tech/netgen/../../outside/setup.tcl"),
+        Err(Raised {
+            class: "ValueError",
+            words: "LvsConfig.netgen_setup must be relative to PDK_ROOT, not \
+                    'libs.tech/netgen/../../outside/setup.tcl'"
+                .to_string(),
+        })
+    );
 }
 
 #[test]

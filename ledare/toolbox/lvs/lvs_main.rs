@@ -7,11 +7,12 @@
 //!
 //!     lvs_program report --gds=<path> --spice=<path>
 //!         (--pdk-manifest=<path> | --descriptor=<path> --pdk-root=<path>)
-//!         --magic=<path> --netgen=<path> --report=<lvs_report.binpb>
-//!         --netgen_report=<path> [--workdir=<path>]
+//!         --config=<lvs_config.binpb> --magic=<path> --netgen=<path>
+//!         --report=<lvs_report.binpb> --netgen_report=<path>
+//!         [--workdir=<path>]
 //!     lvs_program extract --gds=<path>
 //!         (--pdk-manifest=<path> | --descriptor=<path> --pdk-root=<path>)
-//!         --magic=<path> --workdir=<path>
+//!         --config=<lvs_config.binpb> --magic=<path> --workdir=<path>
 //!
 //! `report` compares the top cell of the GDS with the subcircuit of its
 //! name in the netlist `--spice` (lvs.rs's `lvs_report`) and writes the
@@ -29,18 +30,21 @@
 //!
 //! The PDK's descriptor and root are resolved from `--pdk-manifest` (a binary
 //! `ledare.PdkManifest`), or given directly by `--descriptor` and
-//! `--pdk-root`. What it fails with it writes to stderr, `<class>: <words>`,
-//! the class by its traceback's name, and exits 1, for ledare/signoff/programs.py
-//! to raise again. Its command line is read by the sign-off programs' parser
-//! (`signoff_command`): each option exactly `--option=value`, once, a path as
-//! the system gives it, and `--pdk-manifest` or `--descriptor` with
-//! `--pdk-root`; a line that it doesn't read ends it with its usage and why,
-//! `lvs_program ...: error: ...`, and status 2.
+//! `--pdk-root`. Magic's rc file and netgen's setup file are read from
+//! `--config` (a binary `ledare.toolbox.lvs.LvsConfig`). What it fails with
+//! it writes to stderr, `<class>: <words>`, the class by its traceback's name,
+//! and exits 1, for ledare/signoff/programs.py to raise again. Its command
+//! line is read by the sign-off programs' parser (`signoff_command`): each
+//! option exactly `--option=value`, once, a path as the system gives it, and
+//! `--pdk-manifest` or `--descriptor` with `--pdk-root`; a line that it
+//! doesn't read ends it with its usage and why, `lvs_program ...: error: ...`,
+//! and status 2.
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
 use buffa::Message;
+use config_rust_proto::ledare::toolbox::lvs::LvsConfig;
 use eda::{Failure, Raised};
 use lvs::Tools;
 use pdk_manifest::{Error as ManifestError, LoadedManifest};
@@ -51,7 +55,7 @@ use signoff_command::{
 
 /// The program's path in Ledare's repository, by which it tells its runfiles
 /// from a caller's.
-const OWN: &str = "ledare/signoff/lvs/lvs_program";
+const OWN: &str = "ledare/toolbox/lvs/lvs_program";
 
 /// eda.py's ToolError, as a traceback names it.
 const TOOL_ERROR: &str = "ledare.layout.eda.ToolError";
@@ -69,9 +73,9 @@ const STYLE: Style = Style {
 };
 
 /// `command`'s options, all paths: `report`'s the GDS and the netlist, the PDK
-/// by its manifest or its descriptor and root, the tools, the reports and the
-/// working directory; `extract`'s the GDS, the PDK, Magic and the working
-/// directory, required.
+/// by its manifest or its descriptor and root, the tool's config, the tools,
+/// the reports and the working directory; `extract`'s the GDS, the PDK, the
+/// tool's config, Magic and the working directory, required.
 fn options(command: &str) -> Vec<Option_> {
     let path = |name: &'static str, required: bool| Option_::stored(name, required).path();
     let manifest = || path("--pdk-manifest", false).nonempty().one_of("pdk");
@@ -81,6 +85,7 @@ fn options(command: &str) -> Vec<Option_> {
             manifest(),
             path("--descriptor", false).one_of("pdk"),
             path("--pdk-root", false),
+            path("--config", true).nonempty(),
             path("--magic", true),
             path("--workdir", true),
         ];
@@ -91,6 +96,7 @@ fn options(command: &str) -> Vec<Option_> {
         manifest(),
         path("--descriptor", false).one_of("pdk"),
         path("--pdk-root", false),
+        path("--config", true).nonempty(),
         path("--magic", true),
         path("--netgen", true),
         path("--report", true),
@@ -185,6 +191,29 @@ fn workdir(given: Option<&OsStr>) -> Result<Workdir, Raised> {
     })
 }
 
+/// Validates `config`'s paths relative to `PDK_ROOT`, prefixing any
+/// `ValueError` with the config file's path so callers see both the file and
+/// the rejected path.
+fn validate_config(
+    config: &LvsConfig,
+    path: &Path,
+    require_netgen_setup: bool,
+) -> Result<(), Raised> {
+    let check = |field: &str, value: &str| -> Result<(), Raised> {
+        lvs::relative_pdk_path(field, value)
+            .map(|_| ())
+            .map_err(|raised| Raised {
+                class: raised.class,
+                words: format!("{}: {}", eda::fs_str(path.as_os_str()), raised.words),
+            })
+    };
+    check("magicrc", &config.magicrc)?;
+    if require_netgen_setup || !config.netgen_setup.is_empty() {
+        check("netgen_setup", &config.netgen_setup)?;
+    }
+    Ok(())
+}
+
 fn run(given: &Arguments) -> Result<(), Stop> {
     let (descriptor, pdk_root) = if let Some(manifest_path) = given.path("--pdk-manifest") {
         let manifest = LoadedManifest::load(Path::new(manifest_path)).map_err(manifest_stop)?;
@@ -205,6 +234,16 @@ fn run(given: &Arguments) -> Result<(), Stop> {
             eda::fs_str(descriptor.as_os_str())
         ))
     })?;
+    let config_path = Path::new(given.path("--config").expect("required"));
+    let config_bytes =
+        std::fs::read(config_path).map_err(|error| eda::os_raised(&error, config_path))?;
+    let config = LvsConfig::decode_from_slice(&config_bytes).map_err(|error| {
+        Stop::Other(format!(
+            "the LVS config {}: {error}",
+            eda::fs_str(config_path.as_os_str())
+        ))
+    })?;
+    validate_config(&config, config_path, given.command == "report")?;
     // Not resolved: the wrappers find their tools in their runfiles, next
     // to them; and `pdk_root` is made absolute without resolving symlinks so
     // Magic and netgen find it after changing into `workdir`.
@@ -229,11 +268,12 @@ fn run(given: &Arguments) -> Result<(), Stop> {
     };
     let place = workdir(given.path("--workdir"))?;
     if given.command == "extract" {
-        lvs::extract(&tools, &pdk, &gds, &place.path).map_err(|failure| logged(failure, &place))?;
+        lvs::extract(&tools, &pdk, &config, &gds, &place.path)
+            .map_err(|failure| logged(failure, &place))?;
         return Ok(());
     }
     let spice = eda::resolve(path("--spice").expect("required"))?;
-    let report = lvs::lvs_report(&tools, &pdk, &gds, &spice, &place.path)
+    let report = lvs::lvs_report(&tools, &pdk, &config, &gds, &spice, &place.path)
         .map_err(|failure| logged(failure, &place))?;
     let netgen_report = path("--netgen_report").expect("required");
     let written = place.path.join("lvs.report");
@@ -298,11 +338,11 @@ mod tests {
     }
 
     const EXTRACT: &str = "usage: lvs_program extract --gds=GDS (--pdk-manifest=PDK_MANIFEST | \
-                           --descriptor=DESCRIPTOR) [--pdk-root=PDK_ROOT] --magic=MAGIC \
-                           --workdir=WORKDIR\n";
+                           --descriptor=DESCRIPTOR) [--pdk-root=PDK_ROOT] --config=CONFIG \
+                           --magic=MAGIC --workdir=WORKDIR\n";
     const REPORT: &str = "usage: lvs_program report --gds=GDS --spice=SPICE \
                           (--pdk-manifest=PDK_MANIFEST | --descriptor=DESCRIPTOR) \
-                          [--pdk-root=PDK_ROOT] --magic=MAGIC --netgen=NETGEN \
+                          [--pdk-root=PDK_ROOT] --config=CONFIG --magic=MAGIC --netgen=NETGEN \
                           --report=REPORT --netgen_report=NETGEN_REPORT [--workdir=WORKDIR]\n";
     const MAIN: &str = "usage: lvs_program {report,extract} ...\n";
 
@@ -312,6 +352,7 @@ mod tests {
             b"extract",
             b"--gds=bad-\xff.gds",
             b"--pdk-manifest=m-\xfe.binpb",
+            b"--config=c.binpb",
             b"--magic=m",
             b"--workdir=w",
         ])
@@ -322,9 +363,11 @@ mod tests {
             found.path("--pdk-manifest").unwrap().as_bytes(),
             b"m-\xfe.binpb"
         );
+        assert_eq!(found.path("--config").unwrap(), "c.binpb");
         let found = given(&[
             b"extract",
             b"--gds=g",
+            b"--config=c.binpb",
             b"--magic=m",
             b"--workdir=w",
             b"--descriptor=d.binpb",
@@ -337,20 +380,32 @@ mod tests {
 
     #[test]
     fn a_command_line_that_it_doesnt_read_is_refused_in_two_lines() {
-        let cases: [(&[&[u8]], String); 13] = [
+        let cases: [(&[&[u8]], String); 14] = [
             (
-                &[b"extract", b"--gds=g", b"--pdk-manifest=m", b"--magic=m"],
+                &[
+                    b"extract",
+                    b"--gds=g",
+                    b"--pdk-manifest=m",
+                    b"--config=c",
+                    b"--magic=m",
+                ],
                 format!("{EXTRACT}lvs_program extract: error: missing --workdir\n"),
             ),
             (
                 &[b"report", b"--gds=g", b"--pdk-manifest=m"],
                 format!(
-                    "{REPORT}lvs_program report: error: missing --spice, --magic, --netgen, \
-                     --report, --netgen_report\n"
+                    "{REPORT}lvs_program report: error: missing --spice, --config, --magic, \
+                     --netgen, --report, --netgen_report\n"
                 ),
             ),
             (
-                &[b"extract", b"--gds=g", b"--magic=m", b"--workdir=w"],
+                &[
+                    b"extract",
+                    b"--gds=g",
+                    b"--config=c",
+                    b"--magic=m",
+                    b"--workdir=w",
+                ],
                 format!(
                     "{EXTRACT}lvs_program extract: error: missing --pdk-manifest or --descriptor\n"
                 ),
@@ -359,6 +414,7 @@ mod tests {
                 &[
                     b"extract",
                     b"--gds=g",
+                    b"--config=c",
                     b"--magic=m",
                     b"--workdir=w",
                     b"--pdk-manifest=m",
@@ -373,6 +429,7 @@ mod tests {
                 &[
                     b"extract",
                     b"--gds=g",
+                    b"--config=c",
                     b"--magic=m",
                     b"--workdir=w",
                     b"--descriptor=d",
@@ -383,6 +440,7 @@ mod tests {
                 &[
                     b"extract",
                     b"--gds=g",
+                    b"--config=c",
                     b"--magic=m",
                     b"--workdir=w",
                     b"--pdk-manifest=m",
@@ -409,6 +467,7 @@ mod tests {
                 &[
                     b"extract",
                     b"--gds=g",
+                    b"--config=c",
                     b"--magic=m",
                     b"--workdir=w",
                     b"--pdk-manifest=",
@@ -416,6 +475,20 @@ mod tests {
                 format!(
                     "{EXTRACT}lvs_program extract: error: --pdk-manifest is empty: give \
                      --pdk-manifest=<value>\n"
+                ),
+            ),
+            (
+                &[
+                    b"extract",
+                    b"--gds=g",
+                    b"--pdk-manifest=m",
+                    b"--config=",
+                    b"--magic=m",
+                    b"--workdir=w",
+                ],
+                format!(
+                    "{EXTRACT}lvs_program extract: error: --config is empty: give \
+                     --config=<value>\n"
                 ),
             ),
             (
@@ -436,6 +509,126 @@ mod tests {
         ];
         for (argv, words) in cases {
             assert_eq!(given(argv).unwrap_err(), words, "{argv:?}");
+        }
+    }
+
+    #[test]
+    fn a_config_path_outside_the_pdk_root_is_refused_naming_the_file_and_path() {
+        let root = std::env::var_os("TEST_TMPDIR")
+            .map_or_else(std::env::temp_dir, PathBuf::from)
+            .join("lvs_program_config_paths");
+        std::fs::create_dir_all(&root).expect("temp dir");
+        let descriptor = root.join("pdk.binpb");
+        std::fs::write(&descriptor, Pdk::default().encode_to_vec()).expect("write descriptor");
+        let missing_gds = root.join("missing.gds");
+        let missing_spice = root.join("missing.spice");
+
+        let bad_paths = [
+            "/etc/magicrc",
+            "../outside.magicrc",
+            "gf180mcuD/libs.tech/../../outside/magicrc",
+        ];
+        for (i, bad) in bad_paths.iter().enumerate() {
+            let config_path = root.join(format!("bad_magicrc_{i}.binpb"));
+            let config = LvsConfig {
+                magicrc: (*bad).to_string(),
+                netgen_setup: "libs.tech/netgen/setup.tcl".to_string(),
+                ..Default::default()
+            };
+            std::fs::write(&config_path, config.encode_to_vec()).expect("write config");
+            let argv = [
+                OsString::from("report"),
+                OsString::from(format!("--gds={}", missing_gds.display())),
+                OsString::from(format!("--spice={}", missing_spice.display())),
+                OsString::from(format!("--descriptor={}", descriptor.display())),
+                OsString::from(format!("--pdk-root={}", root.display())),
+                OsString::from(format!("--config={}", config_path.display())),
+                OsString::from("--magic=/nonexistent/magic"),
+                OsString::from("--netgen=/nonexistent/netgen"),
+                OsString::from(format!("--report={}", root.join("r.binpb").display())),
+                OsString::from(format!("--netgen_report={}", root.join("n.rep").display())),
+            ];
+            let parsed = arguments(&argv).expect("arguments parse");
+            let err = run(&parsed).expect_err("bad magicrc must fail");
+            match err {
+                Stop::Failed(Failure::Raised(raised)) => {
+                    assert_eq!(raised.class, "ValueError");
+                    assert_eq!(
+                        raised.words,
+                        format!(
+                            "{}: LvsConfig.magicrc must be relative to PDK_ROOT, not '{bad}'",
+                            config_path.display()
+                        )
+                    );
+                }
+                Stop::Failed(Failure::Tool(other)) => {
+                    panic!("expected ValueError, got Tool({other})")
+                }
+                Stop::Other(other) => panic!("expected ValueError, got Other({other})"),
+            }
+        }
+
+        let bad_setups = [
+            "/etc/setup.tcl",
+            "../outside_setup.tcl",
+            "sky130A/libs.tech/../../outside/setup.tcl",
+        ];
+        for (i, bad) in bad_setups.iter().enumerate() {
+            let config_path = root.join(format!("bad_setup_{i}.binpb"));
+            let config = LvsConfig {
+                magicrc: "libs.tech/magic/pdk.magicrc".to_string(),
+                netgen_setup: (*bad).to_string(),
+                ..Default::default()
+            };
+            std::fs::write(&config_path, config.encode_to_vec()).expect("write config");
+            for command in ["report", "extract"] {
+                let mut argv = vec![
+                    OsString::from(command),
+                    OsString::from(format!("--gds={}", missing_gds.display())),
+                    OsString::from(format!("--descriptor={}", descriptor.display())),
+                    OsString::from(format!("--pdk-root={}", root.display())),
+                    OsString::from(format!("--config={}", config_path.display())),
+                    OsString::from("--magic=/nonexistent/magic"),
+                ];
+                if command == "report" {
+                    argv.push(OsString::from(format!(
+                        "--spice={}",
+                        missing_spice.display()
+                    )));
+                    argv.push(OsString::from("--netgen=/nonexistent/netgen"));
+                    argv.push(OsString::from(format!(
+                        "--report={}",
+                        root.join("r.binpb").display()
+                    )));
+                    argv.push(OsString::from(format!(
+                        "--netgen_report={}",
+                        root.join("n.rep").display()
+                    )));
+                } else {
+                    argv.push(OsString::from(format!(
+                        "--workdir={}",
+                        root.join("w").display()
+                    )));
+                }
+                let parsed = arguments(&argv).expect("arguments parse");
+                let err = run(&parsed).expect_err("bad netgen_setup must fail");
+                match err {
+                    Stop::Failed(Failure::Raised(raised)) => {
+                        assert_eq!(raised.class, "ValueError");
+                        assert_eq!(
+                            raised.words,
+                            format!(
+                                "{}: LvsConfig.netgen_setup must be relative to PDK_ROOT, not '{bad}'",
+                                config_path.display()
+                            )
+                        );
+                    }
+                    Stop::Failed(Failure::Tool(other)) => {
+                        panic!("expected ValueError, got Tool({other})")
+                    }
+                    Stop::Other(other) => panic!("expected ValueError, got Other({other})"),
+                }
+            }
         }
     }
 }

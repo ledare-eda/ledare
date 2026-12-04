@@ -42,7 +42,7 @@ from ledare.layout.stick import diagram
 from ledare.layout.tech import Tech
 from ledare.pdk import testing as pdk_testing
 from ledare.signoff.drc import drc_check
-from ledare.signoff.lvs import lvs_check
+from ledare.toolbox.lvs import lvs_check
 
 DOUBLE_TAIL_PROCEDURAL = block_lib.load("//blocks/double_tail:double_tail_procedural")
 double_tail = block_lib.load("//blocks/double_tail:double_tail").generator

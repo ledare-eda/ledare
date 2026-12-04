@@ -49,6 +49,7 @@ exports_files(
         "sky130A.txtpb",
         "sky130A_cell_devices.txtpb",
         "sky130A_estimates.txtpb",
+        "sky130A_lvs.txtpb",
         "sky130A_signoff.txtpb",
     ],
     visibility = ["//visibility:private"],
@@ -342,8 +343,20 @@ magic_extraction(
     ],
 )
 
+# The Magic + netgen LVS tool's configuration
+# (//ledare/toolbox/lvs:config.proto), which names the PDK's files that it
+# reads by their paths under the PDK's root.
+binary_proto(
+    name = "sky130A_lvs_binpb",
+    src = "sky130A_lvs.txtpb",
+    out = "sky130A_lvs.binpb",
+    message = "ledare.toolbox.lvs.LvsConfig",
+    proto = "//ledare/toolbox/lvs:config_proto",
+)
+
 netgen_lvs(
     name = "lvs",
+    config = ":sky130A_lvs_binpb",
     files = [
         "@sky130//:PDK_ROOT",
         "@sky130//:sky130A_magic",
@@ -897,7 +910,7 @@ py_test(
         "//docs:proposals/done/pdk_rules.md",
         "//ledare/pdk:pdk.py",
         "//ledare/pdk:rules_steps.txtpb",
-        "//ledare/signoff/lvs:lvs.rs",
+        "//ledare/toolbox/lvs:lvs.rs",
         "//third_party/drc/sky130A:rules.txtpb",
     ],
     main = "//ledare/pdk:rules_index_test.py",

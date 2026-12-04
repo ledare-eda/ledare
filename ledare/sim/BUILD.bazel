@@ -128,30 +128,6 @@ py_test(
     ],
 )
 
-# The layout's reference netlist, of the circuit that its drawing step
-# wrote as drawn, which the layout's action of its own runs
-# (ledare/layout/layout.bzl), by the deck compiler's writer of SPICE, so
-# that one writer of SPICE writes it (reference_netlist.rs).
-rust_binary(
-    name = "reference_netlist",
-    srcs = ["reference_netlist.rs"],
-    edition = RUST_EDITION,
-    deps = [
-        "//ledare/circuit:circuit_rust_proto",
-        "//ledare/pdk:pdk_rust_proto",
-        "//ledare/sim/compile",
-        "@crates//:buffa",
-        "@crates//:lexopt",
-    ],
-)
-
-rust_test(
-    name = "reference_netlist_unit_test",
-    size = "small",
-    crate = ":reference_netlist",
-    edition = RUST_EDITION,
-)
-
 py_library(
     name = "rawfile",
     srcs = ["rawfile.py"],

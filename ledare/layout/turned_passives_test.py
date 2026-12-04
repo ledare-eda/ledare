@@ -41,7 +41,8 @@ from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic.schematic import Block, Netlist, ground, inout
 from ledare.signoff.drc import drc_check
-from ledare.signoff.lvs import lvs_check, lvs_report_pb2
+from ledare.signoff.lvs import lvs_report_pb2
+from ledare.toolbox.lvs import lvs_check
 
 _PDK, _MAGIC, _NETGEN = sys.argv[1:4]
 _CASES_DESCRIPTORS = own_path("ledare/layout/stick/cases/cases_descriptors.binpb")

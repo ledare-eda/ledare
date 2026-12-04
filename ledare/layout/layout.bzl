@@ -43,6 +43,10 @@ fingers in the cells.""",
 layout, a binary Drawing (ledare/layout/golden.proto), with what only a
 layout being drawn knows: what it drew of each device and its rows'
 description.""",
+        "drawn_circuit": """The File of the drawn circuit, a binary Package,
+with the cells' dummies and each MIM capacitor that its cell turns a
+quarter with its width and length swapped (layout/devices/turned.rs), from
+which `layout_lvs` writes LVS's reference netlist.""",
         "fill_mirrored": """The File of fill polygon counts when the layout's
 fill is mirrored across its middle row against across its axis alone, a binary
 FillMirrored (ledare/layout/fill/fill_mirrored.proto), which the sign-off
@@ -56,12 +60,6 @@ own fill and the marks that keep a chip's fill off it
 (layout/fill/fill.rs).""",
         "pdk": "The process, one of the block's.",
         "pdk_info": "The `PdkInfo` provider of the layout's process.",
-        "spice": """The File of the netlist that LVS compares the layout
-with: the schematic's, with the cells' dummies, and each MIM capacitor
-that its cell turns a quarter with its width and length swapped, as Magic
-reads it (layout/devices/turned.rs), which an action of its own writes of the
-circuit as the drawing drew it (ledare/sim/reference_netlist.rs). No
-simulation reads it.""",
     },
 )
 
@@ -144,12 +142,16 @@ not the layout passes.""",
 )
 
 LedareLvsInfo = provider(
-    doc = """LVS of a block's layout, as `layout_lvs` runs it: a build
-action, whose report the LVS test and the spec check after layout read.""",
+    doc = """LVS of a block's layout, as `layout_lvs` runs it: two build
+actions, writing the reference netlist and comparing the layout with it,
+whose report the LVS test and the spec check after layout read.""",
     fields = {
         "netgen_report": "The File of netgen's report.",
         "report": """The File of the LvsReport, binary, written whether or
 not the netlists match.""",
+        "spice": """The File of the reference netlist that LVS compares the
+layout with: the schematic's, with the cells' dummies and turned MIM
+capacitors, written from the layout's drawn circuit.""",
     },
 )
 
@@ -1144,10 +1146,10 @@ def _block_layout_impl(ctx):
 
     # The layout as drawn, which the fill action fills.
     drawn = ctx.actions.declare_file(ctx.outputs.gds.basename.removesuffix(".gds") + "_drawn.gds")
-    outputs = [ctx.outputs.gds, ctx.outputs.cells, ctx.outputs.drawing, ctx.outputs.spice, ctx.outputs.circuit]
+    outputs = [ctx.outputs.gds, ctx.outputs.cells, ctx.outputs.drawing, ctx.outputs.circuit]
 
     # The circuit as drawn, its cells' dummies and turned capacitors among
-    # its devices, of which LVS's netlist is written (`_reference_netlist`).
+    # its devices, of which `layout_lvs` writes LVS's reference netlist.
     drawn_circuit = ctx.actions.declare_file(ctx.outputs.gds.basename.removesuffix(".gds") + "_drawn_circuit.binpb")
     made = struct(gds = drawn, cells = ctx.outputs.cells, drawing = ctx.outputs.drawing, drawn_circuit = drawn_circuit)
 
@@ -1169,7 +1171,6 @@ def _block_layout_impl(ctx):
     lines = stick_lines or script_lines
     if info.layout_edit:
         _edit_action(ctx, info, pdk, descriptor, parameters_file, made, edited)
-    _reference_netlist(ctx, descriptor, drawn_circuit)
 
     # What the fill left out of each placement of a block's fill, beside the
     # filled GDS (ledare/layout/fill/fill_removed.proto), and a separate action
@@ -1212,12 +1213,12 @@ def _block_layout_impl(ctx):
             cells = ctx.outputs.cells,
             circuit = ctx.outputs.circuit,
             drawing = ctx.outputs.drawing,
+            drawn_circuit = drawn_circuit,
             fill_mirrored = fill_mirrored,
             fill_removed = fill_removed,
             gds = ctx.outputs.gds,
             pdk = pdk,
             pdk_info = pdk_info,
-            spice = ctx.outputs.spice,
         ),
         LedareLayoutViewInfo(
             block = info.block,
@@ -1262,23 +1263,23 @@ def _edit_action(ctx, info, pdk, descriptor, parameters_file, made, edited):
         progress_message = "Editing the layout of %{label} by its fixture's own program",
     )
 
-def _reference_netlist(ctx, descriptor, drawn_circuit):
+def _reference_netlist(ctx, descriptor, drawn_circuit, spice, lvs_tool):
     """The action that writes LVS's netlist of the circuit as drawn.
 
     So that one writer of SPICE writes it, whichever program drew the layout
-    (ledare/sim/reference_netlist.rs).
+    (ledare/toolbox/lvs/reference_netlist.rs).
     """
     ctx.actions.run(
-        executable = ctx.attr._reference_netlist[DefaultInfo].files_to_run,
+        executable = lvs_tool.reference_netlist_program,
         arguments = [
             "--circuit=" + drawn_circuit.path,
             "--pdk-descriptor=" + descriptor.path,
-            "--spice=" + ctx.outputs.spice.path,
+            "--spice=" + spice.path,
         ],
         inputs = [drawn_circuit, descriptor],
-        outputs = [ctx.outputs.spice],
-        mnemonic = "LedareReferenceNetlist",
-        progress_message = "Writing the netlist that LVS compares the layout of %{label} with",
+        outputs = [spice],
+        mnemonic = lvs_tool.reference_netlist_mnemonic,
+        progress_message = lvs_tool.reference_netlist_progress_message or "Writing the netlist that LVS compares the layout of %{label} with",
     )
 
 def _fill(ctx, pdk_info, fill_tool, drawn, fill_removed):
@@ -1382,7 +1383,6 @@ block_layout = rule(
         "parameters_binary": attr.label(allow_single_file = [".binpb"]),
         "pdk": attr.string(mandatory = True),
         "schematic_circuit": attr.label(),
-        "spice": attr.output(mandatory = True),
         # The drawing program, which draws a block and each of its subcells
         # from a stick diagram or a procedural layout (_stick_actions,
         # _script_actions).
@@ -1390,7 +1390,6 @@ block_layout = rule(
         # Stick's programs and the actions' own (_stick_actions).
         "_pdk_descriptors": attr.label(default = "//ledare/layout/stick/frontend:pdk_descriptors", allow_single_file = True),
         "_place_rows": attr.label(default = "//ledare/layout/rows:place_rows", executable = True, cfg = "exec"),
-        "_reference_netlist": attr.label(default = "//ledare/sim:reference_netlist", executable = True, cfg = "exec"),
         # The procedural layouts' host (_script_actions).
         "_script_layout": attr.label(default = "//ledare/layout/procedural:script_layout", executable = True, cfg = "exec"),
         "_stick_declarations": attr.label(default = "//ledare/layout/stick:stick_declarations", executable = True, cfg = "exec"),
@@ -1517,27 +1516,40 @@ def _layout_lvs_impl(ctx):
     layout = ctx.attr.layout[LedareLayoutInfo]
     pdk_info = layout.pdk_info
     lvs_tool = _require_layout_tool(ctx, pdk_info, "lvs")
+    if pdk_info.root == None:
+        fail("%s: PDK %s (%s) names no `root`, the PDK_ROOT marker under which its LVS tool's configuration names its files" % (
+            ctx.label,
+            pdk_info.name,
+            pdk_info.label,
+        ))
     magic = lvs_tool.tools["magic"]
     netgen = lvs_tool.tools["netgen"]
+
+    # `ledare_layout_tool` holds an LVS tool to one file of configuration.
+    config = lvs_tool.config.to_list()[0]
+    spice = ctx.outputs.spice
     report = ctx.outputs.report
     netgen_report = ctx.outputs.netgen_report
-    direct_inputs = [layout.gds, layout.spice, pdk_info.manifest, pdk_info.descriptor]
-    if pdk_info.root != None:
-        direct_inputs.append(pdk_info.root)
+    _reference_netlist(ctx, pdk_info.descriptor, layout.drawn_circuit, spice, lvs_tool)
     ctx.actions.run(
         executable = lvs_tool.program,
         tools = [magic, netgen],
         arguments = [
             "report",
             "--gds=" + layout.gds.path,
-            "--spice=" + layout.spice.path,
-            "--pdk-manifest=" + pdk_info.manifest.path,
+            "--spice=" + spice.path,
+            "--descriptor=" + pdk_info.descriptor.path,
+            "--pdk-root=" + pdk_info.root.dirname,
+            "--config=" + config.path,
             "--magic=" + magic.executable.path,
             "--netgen=" + netgen.executable.path,
             "--report=" + report.path,
             "--netgen_report=" + netgen_report.path,
         ],
-        inputs = depset(direct_inputs, transitive = [lvs_tool.files]),
+        inputs = depset(
+            [layout.gds, spice, pdk_info.descriptor, pdk_info.root, config],
+            transitive = [lvs_tool.files],
+        ),
         outputs = [report, netgen_report],
         use_default_shell_env = True,
         mnemonic = lvs_tool.mnemonic,
@@ -1545,15 +1557,17 @@ def _layout_lvs_impl(ctx):
     )
     return [
         DefaultInfo(
-            files = depset([report, netgen_report]),
-            data_runfiles = ctx.runfiles(files = [report, netgen_report]),
+            files = depset([report, netgen_report, spice]),
+            data_runfiles = ctx.runfiles(files = [report, netgen_report, spice]),
         ),
-        LedareLvsInfo(netgen_report = netgen_report, report = report),
+        LedareLvsInfo(netgen_report = netgen_report, report = report, spice = spice),
     ]
 
 # LVS of a layout against its schematic, `name_<pdk>_lvs_report`, running the
-# PDK's `lvs` layout tool (`PdkInfo.lvs`) as a build action rather than a test,
-# so that the spec check after layout can depend on its report.
+# PDK's `lvs` layout tool (`PdkInfo.lvs`) as two build actions — writing the
+# reference netlist from the layout's drawn circuit and comparing the layout
+# with it — rather than a test, so that the spec check after layout can depend
+# on its report.
 layout_lvs = rule(
     implementation = _layout_lvs_impl,
     attrs = {
@@ -1561,6 +1575,7 @@ layout_lvs = rule(
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
         "netgen_report": attr.output(mandatory = True),
         "report": attr.output(mandatory = True),
+        "spice": attr.output(mandatory = True),
     },
 )
 

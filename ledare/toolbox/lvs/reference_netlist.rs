@@ -5,7 +5,7 @@
 //! of a drawn circuit as a subcircuit (`sim_compile::spice_writer::subcircuits`,
 //! the deck compiler's writer of SPICE), the circuit as the layout's drawing
 //! step wrote it, its cells' dummies and turned capacitors among its devices
-//! (ledare/layout/dummies.py's `drawn`). The layout's action of its own
+//! (ledare/layout/dummies.py's `drawn`). The first action of `layout_lvs`
 //! (ledare/layout/layout.bzl), so that one writer of SPICE writes it, whichever
 //! program drew the layout; a test's or a tool's process writes it by the same
 //! function (`ledare.sim.compile._subcircuits`, dummies.py's `netlist`).

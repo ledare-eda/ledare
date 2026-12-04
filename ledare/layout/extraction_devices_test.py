@@ -33,7 +33,7 @@ from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 from ledare.schematic.schematic import Block, Netlist, ground, inout, supply
-from ledare.signoff.lvs import lvs_check
+from ledare.toolbox.lvs import lvs_check
 
 PDK = ""
 MAGIC = ""

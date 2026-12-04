@@ -36,8 +36,8 @@ from ledare.layout.tech import Tech
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block
 from ledare.signoff.drc import drc_check
-from ledare.signoff.lvs import lvs_check
 from ledare.sim.compile.subcircuits import subcircuits
+from ledare.toolbox.lvs import lvs_check
 
 PDK = MAGIC = NETGEN = ""
 

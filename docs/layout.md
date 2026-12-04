@@ -2498,7 +2498,7 @@ reads the schematic's capacitor. netgen's setups take the MIM cells for black
 boxes and compare no size of theirs, so the LVS check compares the MIM
 capacitors' sizes itself, in each cell's frame, capacitor by capacitor on its
 nets, and lists what differs, or a cell with MIM capacitors that Magic didn't
-extract (`signoff/lvs/lvs.rs`'s `unlike`); a difference fails the LVS test, as a
+extract (`toolbox/lvs/lvs.rs`'s `unlike`); a difference fails the LVS test, as a
 property that doesn't match does. `turned_rc_drawn` and `turned_rc_script`
 (ledare/tests/turned_passives_test), drawn by a diagram and by a script, and
 their `_270` variants, hold all of this on a row of resistors laid across and a
