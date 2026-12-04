@@ -1180,16 +1180,16 @@ the PDK's layer properties hide them.
 
 To pan and zoom, look at the GDS view: one HTML page with everything inline,
 which opens from `bazel-bin` in a browser and shows in a T3 Code reply given its
-path. Drag to pan, pinch (`Ctrl`/`⌘` + wheel) or use `−` / `Fit` / `+` to zoom,
-and **Fit** shows the whole layout again. The layers look as in KLayout, by the
-PDK's layer properties, in the same colours, stipples, and `.lyp` groups as the
-PNG. As in the PNG, the fill's marks start hidden and the pin layers shown. The
-bar reads the layout's dimensions and the pointer's place in µm, and labels are
-drawn at a readable size at every zoom. Each block's `<block>_<pdk>_gds_view`
-runs the unified viewer in Mask-only mode with the block's cells and circuit
-metadata, so its sidebar also lets you inspect and highlight **Devices** and
-**Nets** (including nets routed inside placed child blocks) directly on the
-finished mask:
+path. Drag to pan, pinch on a trackpad or touch screen, use `Ctrl`/`⌘` + wheel,
+or use `−` / `Fit` / `+` to zoom, and **Fit** shows the whole layout again. The
+layers look as in KLayout, by the PDK's layer properties, in the same colours,
+stipples, and `.lyp` groups as the PNG. As in the PNG, the fill's marks start
+hidden and the pin layers shown. The bar reads the layout's dimensions and the
+pointer's place in µm, and labels are drawn at a readable size at every zoom.
+Each block's `<block>_<pdk>_gds_view` runs the unified viewer in Mask-only mode
+with the block's cells and circuit metadata, so its sidebar also lets you
+inspect and highlight **Devices** and **Nets** (including nets routed inside
+placed child blocks) directly on the finished mask:
 
 ```sh
 bazel build //blocks/inverter:inverter_sky130A_gds_view

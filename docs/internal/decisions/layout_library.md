@@ -3543,6 +3543,14 @@ component mounted once from `<template class="chrome">` when Alpine is present,
 with every reactive property declared on the component so an enclosing host
 Alpine component shares none.
 
+**The layout and schematic viewers share Safari's trackpad pinch handler.** The
+handler uses successive GestureEvent scale values to zoom about the pointer. A
+touch contact keeps the existing two-finger touch handler in control, and an
+active GestureEvent consumes any companion synthetic Ctrl-wheel event. Gestures
+on viewer controls are prevented from zooming the browser page. *Rejected:*
+relying on wheel events alone, which leaves Safari's trackpad gestures without a
+zoom input.
+
 **Block layout and Mask-only GDS pages fill the browser viewport through the
 same page stylesheet as the schematic view.** The standalone block pages use the
 space available for the canvas and inspector, with a 480 px minimum so short
@@ -3585,7 +3593,7 @@ views embedded in verification tables.
   on the screen, tracks pans 1:1 with the shapes, stays still during zooms so
   patterns don't swim as the origin moves, and returns to the fitted origin
   whenever the view returns to Fit (whether by `Fit`, zooming out to the fit
-  floor, or resizing into fit). Pinch (`Ctrl`/`⌘` + wheel or two-finger touch,
+  floor, or resizing into fit). Pinch (trackpad, touch, or `Ctrl`/`⌘` + wheel,
   anchored in one combined transform at the final scale) and the `−` / `Fit` /
   `+` buttons zoom between the fit scale (`−` and `Fit` disabled at fit) and a
   finite upper cap (`+` disabled at the cap) bounded by both `MAX_SCROLL` CSS
