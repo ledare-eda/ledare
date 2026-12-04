@@ -555,7 +555,9 @@ impl<'a> Net<'a> {
                 let grounded: Vec<usize> = exit.nodes.iter().map(|&n| n as usize).collect();
                 let solved = Solved::of(network, component, &member, &grounded, &conductances)?;
                 let dedup =
-                    solved.deduplicate_columns(&feeds.nodes, here.len(), |n, c| into[n][here[c]]);
+                    solved.deduplicate_selected_columns(&feeds.nodes, &on, here.len(), |n, c| {
+                        into[n][here[c]]
+                    });
                 let first = measurement.by.len() as i64;
                 let mut sec_rec = BatchRecorder::new(
                     n_sec,
@@ -569,7 +571,6 @@ impl<'a> Net<'a> {
                 let mut readout_buf: Vec<f64> = Vec::new();
                 solved.solve_chunks_columns(
                     &dedup,
-                    &feeds.nodes,
                     |n, c| into[n][here[c]],
                     poly_overhead,
                     self.options.solve_chunk,

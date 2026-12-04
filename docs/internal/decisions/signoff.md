@@ -4698,17 +4698,20 @@ sparse `(region_idx, share)` rows (`node_shares`) and transposed
 non-finite, and computing per-component region share sums with
 `signoff_numpy::sum_sparse` matching `signoff_numpy::sum` bit-for-bit across
 `BUFFER = 8192`, `n < 8`, `8..=128`, `> 128`, and NaN payload selection in
-`O(nnz * log(len))` time. `Solved` deduplicates columns by 64-bit fingerprints
-plus exact bitwise comparison against the caller's original columns (omitting
-only `+0.0`, keeping `-0.0` distinct, and retaining only column indices so no
-`rows × columns` key or RHS copies are allocated), preserves `size == 0`
-all-grounded metadata before short-circuiting workspace allocation, validates
-all kept RHS columns in logical order before solving any chunk (so an earlier
-chunk's solution overflow cannot mask a later column's non-finite RHS), and
-fills and solves chunks of width
-`B = (SOLVE_BUDGET_BYTES / per_col).clamp(1, kept)` via
-`sparse::Factored::solve_columns_with` with `SOLVE_BUDGET_BYTES = 64 MiB` and
-`per_col` accounting for the chunk RHS, faer's solve workspace
+`O(nnz * log(len))` time. `Solved` filters component-local unknown feeds once
+(short-circuiting `size == 0` or zero-unknown components in `O(columns)` with
+zero feed scans), deduplicates columns by 64-bit fingerprints plus exact bitwise
+comparison against the caller's original columns (omitting only `+0.0`, keeping
+`-0.0` distinct, and retaining only column indices plus the filtered unknown
+feed rows so no `rows × columns` key or RHS copies are allocated), preserves
+`size == 0` all-grounded metadata before short-circuiting workspace allocation,
+validates all kept RHS columns in logical order before solving any chunk (so an
+earlier chunk's solution overflow cannot mask a later column's non-finite RHS),
+and fills and solves chunks of width
+`B = ((SOLVE_BUDGET_BYTES - held_bytes) / per_col).clamp(1, kept)` via
+`sparse::Factored::solve_columns_with` with `SOLVE_BUDGET_BYTES = 64 MiB`,
+deducting `held_bytes` (`held.capacity() * 16`) for the retained unknown-feed
+mapping and charging `per_col` for the chunk RHS, faer's solve workspace
 (`2 * size.next_multiple_of(64) * 8`), and the single reused per-column DC
 readout buffer plus temporary `BatchRecorder`/`DropsBatch` and `Names::add`
 scratch (`(3 * max(n_sec, n_cut) + 1) * 8` for EM when nonempty;

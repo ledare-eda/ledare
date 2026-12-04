@@ -4544,27 +4544,90 @@ fn sparse_feeds_duplicate_contacts_and_non_finite_fallbacks() {
 /// precedence, and combined-budget chunk sizing.
 #[test]
 fn chunked_solves_edge_cases_validation_and_bit_parity() {
-    // 1. Combined `rhs + Workspace + DC readout/recorder` chunk sizing.
-    assert_eq!(solve_chunk_width(1, 0, 0, None).unwrap(), 0);
-    assert_eq!(solve_chunk_width(100, 5, 0, Some(1)).unwrap(), 1);
-    assert_eq!(solve_chunk_width(100, 5, 0, Some(2)).unwrap(), 2);
-    assert_eq!(solve_chunk_width(100, 5, 0, Some(10)).unwrap(), 5);
+    // 1. Combined `rhs + Workspace + DC readout/recorder + fixed held` chunk sizing.
+    assert_eq!(solve_chunk_width(1, 0, 0, 0, None).unwrap(), 0);
+    assert_eq!(solve_chunk_width(100, 5, 0, 0, Some(1)).unwrap(), 1);
+    assert_eq!(solve_chunk_width(100, 5, 0, 0, Some(2)).unwrap(), 2);
+    assert_eq!(solve_chunk_width(100, 5, 0, 0, Some(10)).unwrap(), 5);
     // For size = 1_000_000: aligned = 1_000_000 (divisible by 64), per_col = 2 * 1_000_000 * 8 = 16 MB,
     // so 64 MiB / 16 MB = 4.
-    assert_eq!(solve_chunk_width(1_000_000, 100, 0, None).unwrap(), 4);
+    assert_eq!(solve_chunk_width(1_000_000, 100, 0, 0, None).unwrap(), 4);
     // When 1 column exceeds budget, clamp to 1.
-    assert_eq!(solve_chunk_width(10_000_000, 10, 0, None).unwrap(), 1);
+    assert_eq!(solve_chunk_width(10_000_000, 10, 0, 0, None).unwrap(), 1);
     // Small component alongside huge net-wide readout/recorder rows still bounds chunk width.
     assert_eq!(
-        solve_chunk_width(10, 1_000, 500_000 * 3 * 8, None).unwrap(),
+        solve_chunk_width(10, 1_000, 500_000 * 3 * 8, 0, None).unwrap(),
         5
     );
+    // Fixed live `held` scratch is deducted from `SOLVE_BUDGET_BYTES` before chunk sizing.
+    assert_eq!(
+        solve_chunk_width(
+            838_848,
+            10,
+            (3 * 838_848 + 1) * 8,
+            838_848 * std::mem::size_of::<(usize, usize)>(),
+            None
+        )
+        .unwrap(),
+        1
+    );
 
-    // 2. `size == 0` (all-grounded component) with columns == 0 and columns > 0.
+    // 2. `size == 0` (all-grounded component) with columns == 0 and columns > 0,
+    //    and zero feed evaluations on all-grounded / selected component subsets.
     let net_2 = few(2, &[(0, 1)], 0);
     let solved_grounded =
         Solved::of(&net_2, &[0, 1], &[true, true], &[0, 1], &[1.0]).expect("all-grounded piece");
     assert_eq!(solved_grounded.size(), 0);
+    let grounded_calls = std::cell::Cell::new(0usize);
+    let grounded_dedup =
+        solved_grounded.deduplicate_selected_columns(&[0, 1], &[0, 1], 10, |_, _| {
+            grounded_calls.set(grounded_calls.get() + 1);
+            1.0
+        });
+    assert_eq!(grounded_dedup.kept, [0]);
+    assert_eq!(grounded_dedup.inverse, vec![0; 10]);
+    assert_eq!(
+        grounded_calls.get(),
+        0,
+        "all-grounded component must not scan feeds per column"
+    );
+    // Component-local `selected` slice only touches unknown feeds on that component.
+    let net_disjoint = few(4, &[(0, 1), (2, 3)], 0);
+    let solved_first = Solved::of(
+        &net_disjoint,
+        &[0, 1],
+        &[true, true, false, false],
+        &[1],
+        &[2.0, 2.0],
+    )
+    .expect("first component");
+    let net_nodes = [0i64, 1, 2, 3];
+    let selected_calls = std::cell::Cell::new(0usize);
+    let selected_dedup =
+        solved_first.deduplicate_selected_columns(&net_nodes, &[0, 1], 4, |n, c| {
+            assert_eq!(
+                n, 0,
+                "must only sample unknown component-local feed 0, got feed {n}"
+            );
+            selected_calls.set(selected_calls.get() + 1);
+            [1.0, 2.0, 1.0, 3.0][c]
+        });
+    assert_eq!(selected_dedup.kept, [0, 1, 3]);
+    assert_eq!(selected_dedup.inverse, [0, 1, 0, 2]);
+    // 4 fingerprint probes + 2 exact-match probes for duplicate col 2 == rep col 0.
+    assert_eq!(selected_calls.get(), 6);
+    solved_first
+        .solve_chunks_columns(
+            &selected_dedup,
+            |n, c| {
+                assert_eq!(n, 0);
+                [1.0, 2.0, 1.0, 3.0][c]
+            },
+            0,
+            Some(2),
+            |_, _| Ok::<(), solve::Error>(()),
+        )
+        .expect("selected chunk solve");
     let empty_pot = solved_grounded
         .potentials(&[0, 1], &[vec![], vec![]])
         .expect("size == 0, columns == 0");

@@ -1475,9 +1475,12 @@ fn measure_net(
                 let solved = Solved::of(network, &component, &member, &grounded, &conductances)?;
                 let by = |i: usize, figure: usize| (i, named, exit.name.clone(), figure);
                 if !dc_here.is_empty() {
-                    let dedup = solved.deduplicate_columns(&feeds.nodes, dc_here.len(), |n, c| {
-                        into[n][dc_here[c]]
-                    });
+                    let dedup = solved.deduplicate_selected_columns(
+                        &feeds.nodes,
+                        &ons,
+                        dc_here.len(),
+                        |n, c| into[n][dc_here[c]],
+                    );
                     if !dedup.kept.is_empty() {
                         let first = worst.by.len() as i64;
                         let n_sec = network.sections.len();
@@ -1507,7 +1510,6 @@ fn measure_net(
                         };
                         solved.solve_chunks_columns(
                             &dedup,
-                            &feeds.nodes,
                             |n, c| into[n][dc_here[c]],
                             dc_overhead,
                             options.solve_chunk,
@@ -2076,47 +2078,14 @@ type Currents = (Vec<Vec<f64>>, Vec<Vec<f64>>, Vec<usize>, Vec<usize>);
 /// `inverse[c]` maps each original column `c` to its class `k`, and
 /// `cols_of_kept[k]` lists all original columns `c` in class `k`.
 ///
-/// Retains only column indices (`O(columns)`)—no copied RHS keys, column
-/// vectors, or per-node mappings.
+/// Retains only column indices (`O(columns)`) plus (for dense-in-caller
+/// sources) the component-local unknown `(row, feed_index)` pairs filtered
+/// once (`O(unknown_feeds)`)—no copied RHS keys or column vectors.
 pub struct Deduplicated {
     pub kept: Vec<usize>,
     pub inverse: Vec<usize>,
     pub cols_of_kept: Vec<Vec<usize>>,
-}
-
-/// Iterator over unknown `(row, feed_index)` pairs in canonical ascending
-/// `row` order, avoiding scratch allocations when `nodes` is already sorted
-/// and unique (the common `Feeds` path).
-enum NodeRowIter<'a> {
-    Fast {
-        nodes: std::iter::Enumerate<std::slice::Iter<'a, i64>>,
-        unknown: &'a [bool],
-        index: &'a [i64],
-    },
-    Scratch(std::slice::Iter<'a, (usize, usize)>),
-}
-
-impl Iterator for NodeRowIter<'_> {
-    type Item = (usize, usize);
-
-    fn next(&mut self) -> Option<Self::Item> {
-        match self {
-            Self::Fast {
-                nodes,
-                unknown,
-                index,
-            } => {
-                for (n, &node) in nodes.by_ref() {
-                    let node = node as usize;
-                    if unknown[node] {
-                        return Some((index[node] as usize, n));
-                    }
-                }
-                None
-            }
-            Self::Scratch(iter) => iter.next().copied(),
-        }
-    }
+    held: Vec<(usize, usize)>,
 }
 
 /// Iterator over a sparse column's canonical non-`+0.0` `(row, val)` pairs in
@@ -2157,12 +2126,14 @@ impl Iterator for SparseColIter<'_> {
 }
 
 /// Computes the column chunk width `B` covering the RHS slice, faer's solve
-/// workspace, and any per-column caller readout/recorder overhead
-/// (`extra_per_col_bytes`) under `SOLVE_BUDGET_BYTES`, clamped to `1..=kept_len`.
+/// workspace, any per-column caller readout/recorder overhead
+/// (`extra_per_col_bytes`), and any fixed live scratch (`fixed_overhead_bytes`)
+/// under `SOLVE_BUDGET_BYTES`, clamped to `1..=kept_len`.
 pub(crate) fn solve_chunk_width(
     size: usize,
     kept_len: usize,
     extra_per_col_bytes: usize,
+    fixed_overhead_bytes: usize,
     max_chunk: Option<usize>,
 ) -> Result<usize, solve::Error> {
     if kept_len == 0 {
@@ -2178,7 +2149,8 @@ pub(crate) fn solve_chunk_width(
         .checked_mul(2 * std::mem::size_of::<f64>())
         .ok_or(solve::Error::OutOfMemory)?;
     let per_col = solve_per_col.saturating_add(extra_per_col_bytes).max(1);
-    Ok((SOLVE_BUDGET_BYTES / per_col).clamp(1, kept_len))
+    let budget = SOLVE_BUDGET_BYTES.saturating_sub(fixed_overhead_bytes);
+    Ok((budget / per_col).clamp(1, kept_len))
 }
 
 /// The potentials of a piece's unknown nodes (solving.py's
@@ -2264,87 +2236,75 @@ impl Solved {
         self.factored.as_ref().map_or(0, Factored::n)
     }
 
-    fn canonical_node_rows<'a>(
-        &'a self,
-        nodes: &'a [i64],
-        scratch: &'a mut Vec<(usize, usize)>,
-    ) -> NodeRowIter<'a> {
-        let mut prev_row: Option<usize> = None;
-        let mut needs_sort = false;
-        for &node in nodes {
-            let node = node as usize;
-            if !self.unknown[node] {
-                continue;
-            }
-            let row = self.index[node] as usize;
-            if let Some(prev) = prev_row
-                && row <= prev
-            {
-                needs_sort = true;
-                break;
-            }
-            prev_row = Some(row);
-        }
-        if !needs_sort {
-            return NodeRowIter::Fast {
-                nodes: nodes.iter().enumerate(),
-                unknown: &self.unknown,
-                index: &self.index,
+    fn single_empty_dedup(columns: usize) -> Deduplicated {
+        if columns == 0 {
+            return Deduplicated {
+                kept: Vec::new(),
+                inverse: Vec::new(),
+                cols_of_kept: Vec::new(),
+                held: Vec::new(),
             };
         }
-        scratch.clear();
-        for (n, &node) in nodes.iter().enumerate() {
-            let node = node as usize;
-            if self.unknown[node] {
-                scratch.push((self.index[node] as usize, n));
-            }
+        Deduplicated {
+            kept: vec![0],
+            inverse: vec![0; columns],
+            cols_of_kept: vec![(0..columns).collect()],
+            held: Vec::new(),
         }
-        scratch.sort_by_key(|&(row, _)| row);
-        // Keep the last feed index for any duplicate unknown row.
-        let mut write = 0usize;
-        for read in 0..scratch.len() {
-            let (row, n) = scratch[read];
-            if write > 0 && scratch[write - 1].0 == row {
-                scratch[write - 1].1 = n;
-            } else {
-                scratch[write] = (row, n);
-                write += 1;
-            }
-        }
-        scratch.truncate(write);
-        NodeRowIter::Scratch(scratch.iter())
     }
 
-    /// Deduplicates `columns` right-hand sides sampled via `value_at(n, c)` for
-    /// feed nodes `nodes`, omitting only `+0.0` (`to_bits() == 0`) so `-0.0`
-    /// and distinct `NaN` payloads remain distinct. Preserves `size == 0`
-    /// metadata (`kept = [0]`, `inverse = [0; columns]` when `columns > 0`)
-    /// using 64-bit fingerprints and exact bitwise comparison against original
-    /// columns so no column copies are retained.
-    pub fn deduplicate_columns(
+    fn deduplicate_columns_iter(
         &self,
         nodes: &[i64],
+        selected: impl IntoIterator<Item = usize> + Clone,
         columns: usize,
         value_at: impl Fn(usize, usize) -> f64,
     ) -> Deduplicated {
-        let mut scratch: Vec<(usize, usize)> = Vec::new();
-        // Materialize `scratch` once if `nodes` needs sorting/deduplication;
-        // otherwise iterate `nodes` directly with zero extra allocation.
-        let sorted_scratch = matches!(
-            self.canonical_node_rows(nodes, &mut scratch),
-            NodeRowIter::Scratch(_)
-        );
-        let row_iter = || {
-            if sorted_scratch {
-                NodeRowIter::Scratch(scratch.iter())
-            } else {
-                NodeRowIter::Fast {
-                    nodes: nodes.iter().enumerate(),
-                    unknown: &self.unknown,
-                    index: &self.index,
+        if columns == 0 || self.size() == 0 {
+            return Self::single_empty_dedup(columns);
+        }
+        let unknown_count = selected
+            .clone()
+            .into_iter()
+            .filter(|&n| self.unknown[nodes[n] as usize])
+            .count();
+        if unknown_count == 0 {
+            return Self::single_empty_dedup(columns);
+        }
+        let mut held: Vec<(usize, usize)> = Vec::with_capacity(unknown_count);
+        let mut prev_row: Option<usize> = None;
+        let mut needs_sort = false;
+        for n in selected {
+            let node = nodes[n] as usize;
+            if self.unknown[node] {
+                let row = self.index[node] as usize;
+                if let Some(prev) = prev_row
+                    && row <= prev
+                {
+                    needs_sort = true;
+                }
+                prev_row = Some(row);
+                held.push((row, n));
+            }
+        }
+        if needs_sort {
+            held.sort_by_key(|&(row, _)| row);
+            // Keep the last feed index for any duplicate unknown row.
+            let mut write = 0usize;
+            for read in 0..held.len() {
+                let (row, n) = held[read];
+                if write > 0 && held[write - 1].0 == row {
+                    held[write - 1].1 = n;
+                } else {
+                    held[write] = (row, n);
+                    write += 1;
                 }
             }
-        };
+            held.truncate(write);
+            if held.len() < held.capacity() {
+                held.shrink_to_fit();
+            }
+        }
         let mut by_hash: HashMap<u64, Vec<usize>> = HashMap::new();
         let mut kept = Vec::new();
         let mut inverse = Vec::with_capacity(columns);
@@ -2352,7 +2312,7 @@ impl Solved {
         for c in 0..columns {
             let mut hasher = DefaultHasher::new();
             let mut nnz = 0usize;
-            for (row, n) in row_iter() {
+            for &(row, n) in &held {
                 let bits = value_at(n, c).to_bits();
                 if bits != 0 {
                     row.hash(&mut hasher);
@@ -2365,7 +2325,8 @@ impl Solved {
             let bucket = by_hash.entry(fp).or_default();
             let found = bucket.iter().copied().find(|&k| {
                 let rep = kept[k];
-                row_iter().all(|(_, n)| value_at(n, c).to_bits() == value_at(n, rep).to_bits())
+                held.iter()
+                    .all(|&(_, n)| value_at(n, c).to_bits() == value_at(n, rep).to_bits())
             });
             let at = match found {
                 Some(k) => k,
@@ -2384,7 +2345,36 @@ impl Solved {
             kept,
             inverse,
             cols_of_kept,
+            held,
         }
+    }
+
+    /// Deduplicates `columns` right-hand sides sampled via `value_at(n, c)` for
+    /// feed nodes `nodes`, omitting only `+0.0` (`to_bits() == 0`) so `-0.0`
+    /// and distinct `NaN` payloads remain distinct. Filters unknown component
+    /// feeds once and short-circuits in `O(columns)` when `size == 0` or no
+    /// unknown feed exists, using 64-bit fingerprints and exact bitwise
+    /// comparison against original columns so no column copies are retained.
+    pub fn deduplicate_columns(
+        &self,
+        nodes: &[i64],
+        columns: usize,
+        value_at: impl Fn(usize, usize) -> f64,
+    ) -> Deduplicated {
+        self.deduplicate_columns_iter(nodes, 0..nodes.len(), columns, value_at)
+    }
+
+    /// As [`Solved::deduplicate_columns`], scanning only component-local feed
+    /// indices `selected` into `nodes` so multi-component nets avoid net-wide
+    /// scans per exit and resistance corner.
+    pub fn deduplicate_selected_columns(
+        &self,
+        nodes: &[i64],
+        selected: &[usize],
+        columns: usize,
+        value_at: impl Fn(usize, usize) -> f64,
+    ) -> Deduplicated {
+        self.deduplicate_columns_iter(nodes, selected.iter().copied(), columns, value_at)
     }
 
     fn canonical_sparse_iter<'a>(
@@ -2451,6 +2441,9 @@ impl Solved {
         columns: usize,
         col_entries: impl Fn(usize) -> &'a [(usize, f64)],
     ) -> Deduplicated {
+        if columns == 0 || self.size() == 0 {
+            return Self::single_empty_dedup(columns);
+        }
         let mut by_hash: HashMap<u64, Vec<usize>> = HashMap::new();
         let mut kept = Vec::new();
         let mut inverse = Vec::with_capacity(columns);
@@ -2496,6 +2489,7 @@ impl Solved {
             kept,
             inverse,
             cols_of_kept,
+            held: Vec::new(),
         }
     }
 
@@ -2506,25 +2500,13 @@ impl Solved {
     pub fn validate_rhs_columns(
         &self,
         dedup: &Deduplicated,
-        nodes: &[i64],
         value_at: impl Fn(usize, usize) -> f64,
     ) -> Result<(), solve::Error> {
-        let mut scratch: Vec<(usize, usize)> = Vec::new();
-        let sorted_scratch = matches!(
-            self.canonical_node_rows(nodes, &mut scratch),
-            NodeRowIter::Scratch(_)
-        );
+        if dedup.held.is_empty() {
+            return Ok(());
+        }
         for (k, &orig_col) in dedup.kept.iter().enumerate() {
-            let iter = if sorted_scratch {
-                NodeRowIter::Scratch(scratch.iter())
-            } else {
-                NodeRowIter::Fast {
-                    nodes: nodes.iter().enumerate(),
-                    unknown: &self.unknown,
-                    index: &self.index,
-                }
-            };
-            for (row, n) in iter {
+            for &(row, n) in &dedup.held {
                 let val = value_at(n, orig_col);
                 if !val.is_finite() {
                     return Err(solve::Error::NotFinite(format!(
@@ -2545,6 +2527,9 @@ impl Solved {
         nodes: &[i64],
         col_entries: impl Fn(usize) -> &'a [(usize, f64)],
     ) -> Result<(), solve::Error> {
+        if self.size() == 0 {
+            return Ok(());
+        }
         let mut scratch = Vec::new();
         for (k, &orig_col) in dedup.kept.iter().enumerate() {
             for (row, val) in self.canonical_sparse_iter(nodes, col_entries(orig_col), &mut scratch)
@@ -2565,7 +2550,6 @@ impl Solved {
     pub fn solve_chunks_columns<E>(
         &self,
         dedup: &Deduplicated,
-        nodes: &[i64],
         value_at: impl Fn(usize, usize) -> f64,
         extra_per_col_bytes: usize,
         max_chunk: Option<usize>,
@@ -2577,18 +2561,20 @@ impl Solved {
         if dedup.kept.is_empty() {
             return Ok(());
         }
-        self.validate_rhs_columns(dedup, nodes, &value_at)?;
+        self.validate_rhs_columns(dedup, &value_at)?;
+        let fixed_overhead = dedup
+            .held
+            .capacity()
+            .saturating_mul(std::mem::size_of::<(usize, usize)>());
         self.solve_chunks_filled(
             dedup.kept.len(),
             extra_per_col_bytes,
+            fixed_overhead,
             max_chunk,
             |k, col_slice| {
                 let orig_col = dedup.kept[k];
-                for (n, &node) in nodes.iter().enumerate() {
-                    let node = node as usize;
-                    if self.unknown[node] {
-                        col_slice[self.index[node] as usize] = value_at(n, orig_col);
-                    }
+                for &(row, n) in &dedup.held {
+                    col_slice[row] = value_at(n, orig_col);
                 }
             },
             on_chunk,
@@ -2616,6 +2602,7 @@ impl Solved {
         self.solve_chunks_filled(
             dedup.kept.len(),
             0,
+            0,
             max_chunk,
             |k, col_slice| {
                 let orig_col = dedup.kept[k];
@@ -2634,6 +2621,7 @@ impl Solved {
         &self,
         kept_len: usize,
         extra_per_col_bytes: usize,
+        fixed_overhead_bytes: usize,
         max_chunk: Option<usize>,
         mut fill_col: impl FnMut(usize, &mut [f64]),
         mut on_chunk: impl FnMut(std::ops::Range<usize>, &[f64]) -> Result<(), E>,
@@ -2647,7 +2635,13 @@ impl Solved {
             return on_chunk(0..kept_len, &[]);
         };
         let size = factored.n();
-        let chunk_width = solve_chunk_width(size, kept_len, extra_per_col_bytes, max_chunk)?;
+        let chunk_width = solve_chunk_width(
+            size,
+            kept_len,
+            extra_per_col_bytes,
+            fixed_overhead_bytes,
+            max_chunk,
+        )?;
         let mut ws = factored.workspace(chunk_width)?;
         let rhs_elems = size
             .checked_mul(chunk_width)
@@ -2747,7 +2741,6 @@ impl Solved {
         right.resize(total, 0.0);
         self.solve_chunks_columns(
             &dedup,
-            nodes,
             |n, c| entering[n][c],
             0,
             max_chunk,
