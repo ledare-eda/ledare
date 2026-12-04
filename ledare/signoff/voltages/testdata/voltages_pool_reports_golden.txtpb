@@ -671,16 +671,16 @@ reports {
       device_class: "core"
       kind: "nmos"
       quantity: "V_DS"
-      volts: 3.482017113255936
+      volts: 3.482017113255934
       state: "cycling"
       condition: "tt, 125 °C, vdd 3.3 V"
       limit_v: 3.63
-      ratio: 0.9592333645333158
+      ratio: 0.9592333645333152
       time_s: 5.162500000000002e-10
       causes {
         node: "y"
-        beyond_v: 0.18201711325593628
-        volts: 3.482017113255936
+        beyond_v: 0.18201711325593406
+        volts: 3.482017113255934
       }
       sources: "GF180MCU design manual, 14.1"
     }
@@ -701,15 +701,15 @@ reports {
       device_class: "core"
       kind: "nmos"
       quantity: "forward V_DB"
-      volts: 0.15131593370136803
+      volts: 0.15131593370136806
       state: "cycling"
       condition: "tt, 125 °C, vdd 3.3 V"
       unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
       time_s: 1.5124999999999999e-09
       causes {
         node: "y"
-        beyond_v: 0.15131593370136803
-        volts: -0.15131593370136803
+        beyond_v: 0.15131593370136806
+        volts: -0.15131593370136806
       }
     }
     transients {
@@ -729,15 +729,15 @@ reports {
       device_class: "core"
       kind: "nmos"
       quantity: "reverse V_DB"
-      volts: 3.482017113255936
+      volts: 3.482017113255934
       state: "cycling"
       condition: "tt, 125 °C, vdd 3.3 V"
       unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
       time_s: 5.162500000000002e-10
       causes {
         node: "y"
-        beyond_v: 0.18201711325593628
-        volts: 3.482017113255936
+        beyond_v: 0.18201711325593406
+        volts: 3.482017113255934
       }
     }
     transients {
@@ -796,8 +796,8 @@ reports {
       time_s: 1.5124999999999999e-09
       causes {
         node: "y"
-        beyond_v: 0.15131593370136803
-        volts: -0.15131593370136803
+        beyond_v: 0.15131593370136806
+        volts: -0.15131593370136806
       }
       sources: "GF180MCU design manual, 14.1"
     }
@@ -819,15 +819,15 @@ reports {
       device_class: "core"
       kind: "pmos"
       quantity: "forward V_DB"
-      volts: 0.18201711325593584
+      volts: 0.18201711325593362
       state: "cycling"
       condition: "tt, 125 °C, vdd 3.3 V"
       unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
       time_s: 5.162500000000002e-10
       causes {
         node: "y"
-        beyond_v: 0.18201711325593628
-        volts: 3.482017113255936
+        beyond_v: 0.18201711325593406
+        volts: 3.482017113255934
       }
     }
     transients {
@@ -855,8 +855,8 @@ reports {
       time_s: 1.5124999999999999e-09
       causes {
         node: "y"
-        beyond_v: 0.15131593370136803
-        volts: -0.15131593370136803
+        beyond_v: 0.15131593370136806
+        volts: -0.15131593370136806
       }
     }
     latchup_marked: true

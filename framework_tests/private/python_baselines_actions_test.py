@@ -6,11 +6,12 @@ them: every file of its readings targets,
 `:<block>_<pdk>_electromigration_readings` and
 `:<block>_<pdk>_symmetry_readings` (through their aliases
 `..._baseline`), each the bytes that the Python wrote of the same pools,
-as recorded on x86 (python_baselines.txtpb), and no file beyond them,
-on x86 alone, where the recording was made. Those actions ran the Python
-programs until steps 7f and 7g swapped them for the Rust ones, which the
-same recording then held, so that a rule that drops one of their arguments
-fails here.
+as recorded on x86 (python_baselines.txtpb), or those recorded again of a
+file that a change meant to move (`Readings.rerecorded`), and no file
+beyond them, on x86 alone, where the recording was made. Those actions ran
+the Python programs until steps 7f and 7g swapped them for the Rust ones,
+which the same recording then held, so that a rule that drops one of their
+arguments fails here.
 
     python_baselines_actions_test <block> <pdk> <rlocation of the recording>
         <rlocation of each readings file>...

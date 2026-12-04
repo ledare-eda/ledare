@@ -1055,7 +1055,8 @@ signoff_pool_inputs(
 # The fixtures' pools by the pool rules, each held to what the Python wrote
 # before step 8 of proposals/done/measurement_api.md deleted it, recorded
 # (record_python.py): the inverter's readings of every check, whole and by
-# their digests, its readings of a use that the limits don't cover, and the
+# their digests, but for those recorded again since (fixture_pools_test.py's
+# `_DIODE_BOTH`), its readings of a use that the limits don't cover, and the
 # symmetry check's of a mirror, on gf180mcuD (fixture_pools_test.py).
 # Small: it reads its pools' readings.
 py_test(
