@@ -12,7 +12,16 @@ load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:listing.bzl", "ESTIMATES", "ESTIMATE_READERS")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare:pdk.bzl", "pdk_test_catalog")
-load("//ledare/tests:pdks.bzl", "PDKS", "PDK_ESTIMATES", "test_estimates_of")
+load(
+    "//ledare/tests:pdks.bzl",
+    "PDKS",
+    "PDK_ESTIMATES",
+    "PDK_TARGETS",
+    "pdk_answers_target",
+    "pdk_estimate",
+    "pdk_target",
+    "test_estimates_of",
+)
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
@@ -272,10 +281,10 @@ rust_test(
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
-    compile_data = ["//pdks/%s:%s_descriptor_binpb" % (pdk, pdk) for pdk in PDKS],
+    compile_data = [PDK_TARGETS[pdk].descriptor_binpb for pdk in PDKS],
     edition = RUST_EDITION,
     rustc_env = {
-        pdk.upper(): "$(execpath //pdks/%s:%s_descriptor_binpb)" % (pdk, pdk)
+        pdk.upper(): "$(execpath %s)" % PDK_TARGETS[pdk].descriptor_binpb
         for pdk in PDKS
     },
     deps = [
@@ -314,10 +323,10 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":pdk_classes_rust",
-    data = ["//pdks/%s:%s_descriptor_binpb" % (pdk, pdk) for pdk in PDKS],
+    data = [PDK_TARGETS[pdk].descriptor_binpb for pdk in PDKS],
     edition = RUST_EDITION,
     env = {
-        pdk.upper(): "$(rlocationpath //pdks/%s:%s_descriptor_binpb)" % (pdk, pdk)
+        pdk.upper(): "$(rlocationpath %s)" % PDK_TARGETS[pdk].descriptor_binpb
         for pdk in PDKS
     },
     deps = [
@@ -441,9 +450,9 @@ py_test(
     size = "small",
     srcs = ["pdk_files_test.py"],
     data = [
-        "//pdks/%s:%s_%s" % (pdk, pdk, suffix)
+        pdk_target(pdk, kind)
         for pdk in PDKS
-        for suffix in (
+        for kind in (
             "cell_devices_binpb",
             "descriptor_binpb",
             "estimates_all_binpb",
@@ -824,7 +833,7 @@ py_test(
     size = "small",
     srcs = ["estimates_test.py"],
     args = sorted(PDKS),
-    data = ["//pdks/%s:%s_estimates_binpb" % (pdk, pdk) for pdk in PDKS],
+    data = [PDK_TARGETS[pdk].estimates_binpb for pdk in PDKS],
     python_version = PYTHON_VERSION,
     deps = [
         ":check_estimates",
@@ -848,17 +857,17 @@ py_test(
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ] + [":" + reader + "_estimates_listed" for reader in ESTIMATE_READERS] + [
-        "//pdks/%s:%s_signoff" % (pdk, pdk)
+        PDK_TARGETS[pdk].signoff_lib
         for pdk in PDKS
-    ] + ["//pdks/%s:%s_model_sources" % (pdk, pdk) for pdk in PDKS] + [
-        "//pdks/%s:%s_%s%s" % (pdk, pdk, name, suffix)
+    ] + [PDK_TARGETS[pdk].model_sources for pdk in PDKS] + [
+        pdk_estimate(pdk, name, kind)
         for pdk, names in PDK_ESTIMATES.items()
         for name in names
-        for suffix in ("", "_whole")
+        for kind in ("read", "whole")
     ] + [
         # The parts of the estimates of a finger's stress that hold their
         # coefficients alone (`stress_estimates.coefficient_files`).
-        "//pdks/%s:%s_%s_coefficients" % (pdk, pdk, name)
+        pdk_estimate(pdk, name, "coefficients")
         for pdk in PDKS
         for name in test_estimates_of(pdk, "stress")
     ],
@@ -1124,11 +1133,11 @@ py_test(
             "//ledare/spec/measurements:protocol_py_pb2",
             "//ledare/spec/measurements/framework:measured",
             "//ledare/spec/measurements/framework:protocol",
-            "//pdks/%s:%s_library" % (pdk, pdk),
-            "//pdks/%s:%s_model_bins" % (pdk, pdk),
-            "//pdks/%s:%s_model_sources" % (pdk, pdk),
+            PDK_TARGETS[pdk].library,
+            PDK_TARGETS[pdk].model_bins,
+            PDK_TARGETS[pdk].model_sources,
         ] + [
-            "//pdks/%s:%s_%s" % (pdk, pdk, name)
+            pdk_estimate(pdk, name)
             for name in test_estimates_of(pdk, "mismatch") + test_estimates_of(pdk, "stress")
         ],
     )
@@ -1504,10 +1513,10 @@ py_test(
     size = "small",
     srcs = ["answers_test.py"],
     data = [
-        "//pdks/%s:%s_%s_answers" % (pdk, pdk, answers)
+        pdk_answers_target(pdk, answers)
         for pdk in PDKS
         for answers in ANSWERS
-    ] + ["//pdks/%s:%s_descriptor_binpb" % (pdk, pdk) for pdk in PDKS],
+    ] + [PDK_TARGETS[pdk].descriptor_binpb for pdk in PDKS],
     python_version = PYTHON_VERSION,
     deps = [
         ":answers_tool",
@@ -1526,11 +1535,11 @@ py_test(
         "//ledare:taken_estimates",
         "@rules_python//python/runfiles",
     ] + [":%s_estimates_listed" % reader for reader in ESTIMATE_READERS] + [
-        "//pdks/%s:%s_%s" % (pdk, pdk, name)
+        pdk_estimate(pdk, name)
         for pdk, names in PDK_ESTIMATES.items()
         for name in names
         if ESTIMATES[name].fills == "signoff"
-    ] + ["//pdks/%s:%s_signoff" % (pdk, pdk) for pdk in PDKS],
+    ] + [PDK_TARGETS[pdk].signoff_lib for pdk in PDKS],
 )
 
 # Each PDK's answers files, where a test that runs a check's command line
@@ -1540,7 +1549,7 @@ py_library(
     testonly = True,
     srcs = ["answers_files.py"],
     data = [
-        "//pdks/%s:%s_%s_answers" % (pdk, pdk, answers)
+        pdk_answers_target(pdk, answers)
         for pdk in PDKS
         for answers in ANSWERS
     ],

@@ -7,6 +7,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
+load("//ledare/tests:pdks.bzl", "PDK_TARGETS")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
@@ -200,19 +201,19 @@ _FILL_TEST_DATA = [
         # (decisions/netlists_and_simulation.md).
         args = ["--test-threads=1"],
         data = _FILL_TEST_DATA + [
-            "//pdks/%s:%s_descriptor_binpb" % (pdk, pdk),
-            "//pdks/%s:%s_fill_files" % (pdk, pdk),
-            "//pdks/%s:runfiles_manifest" % pdk,
+            PDK_TARGETS[pdk].descriptor_binpb,
+            PDK_TARGETS[pdk].fill_files,
+            PDK_TARGETS[pdk].runfiles_manifest,
         ],
         edition = RUST_EDITION,
         env = {
-            "DESCRIPTOR": "$(rlocationpath //pdks/%s:%s_descriptor_binpb)" % (pdk, pdk),
+            "DESCRIPTOR": "$(rlocationpath %s)" % PDK_TARGETS[pdk].descriptor_binpb,
             "FILL_MIRRORED_PROGRAM": "$(rlocationpath :fill_mirrored_program)",
             "FILL_PROGRAM": "$(rlocationpath :fill_program)",
             "KLAYOUT": "$(rlocationpath //third_party/klayout:strmrun)",
             "MAGIC": "$(rlocationpath //third_party/magic)",
             "PDK": pdk,
-            "PDK_MANIFEST": "$(rlocationpath //pdks/%s:runfiles_manifest)" % pdk,
+            "PDK_MANIFEST": "$(rlocationpath %s)" % PDK_TARGETS[pdk].runfiles_manifest,
         },
         deps = [
             ":fill_testing_rust",
@@ -251,19 +252,19 @@ _PDK_FILL_FILES = {
         # (decisions/netlists_and_simulation.md).
         args = ["--test-threads=1"],
         data = _FILL_TEST_DATA + _PDK_FILL_FILES[pdk] + [
-            "//pdks/%s:%s_descriptor_binpb" % (pdk, pdk),
-            "//pdks/%s:%s_fill_files" % (pdk, pdk),
-            "//pdks/%s:runfiles_manifest" % pdk,
+            PDK_TARGETS[pdk].descriptor_binpb,
+            PDK_TARGETS[pdk].fill_files,
+            PDK_TARGETS[pdk].runfiles_manifest,
             _PDK_ROOTS[pdk],
         ],
         edition = RUST_EDITION,
         env = {
-            "DESCRIPTOR": "$(rlocationpath //pdks/%s:%s_descriptor_binpb)" % (pdk, pdk),
+            "DESCRIPTOR": "$(rlocationpath %s)" % PDK_TARGETS[pdk].descriptor_binpb,
             "FILL_PROGRAM": "$(rlocationpath :fill_program)",
             "KLAYOUT": "$(rlocationpath //third_party/klayout:strmrun)",
             "MAGIC": "$(rlocationpath //third_party/magic)",
             "PDK": pdk,
-            "PDK_MANIFEST": "$(rlocationpath //pdks/%s:runfiles_manifest)" % pdk,
+            "PDK_MANIFEST": "$(rlocationpath %s)" % PDK_TARGETS[pdk].runfiles_manifest,
             "PDK_ROOT": "$(rlocationpath %s)" % _PDK_ROOTS[pdk],
         },
         # The spaces' tests run on gf180mcuD alone: SkyWater states no

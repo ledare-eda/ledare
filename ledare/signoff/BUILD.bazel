@@ -11,7 +11,16 @@ load("//ledare:dependency_test.bzl", "no_dependency_test", "no_judging_test", "n
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:listing.bzl", "CHECKS")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
-load("//ledare/tests:pdks.bzl", "PDKS", estimates_of = "test_estimates_of", estimates_planned = "test_estimates_planned", estimates_read_by = "test_estimates_read_by")
+load(
+    "//ledare/tests:pdks.bzl",
+    "PDKS",
+    "PDK_TARGETS",
+    "pdk_estimate",
+    "pdk_target",
+    estimates_of = "test_estimates_of",
+    estimates_planned = "test_estimates_planned",
+    estimates_read_by = "test_estimates_read_by",
+)
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
@@ -651,7 +660,10 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     data = [
-        "//pdks/%s:%s_%s_binpb" % (pdk, pdk, kind)
+        pdk_target(
+            pdk,
+            kind + "_binpb",
+        )
         for pdk in PDKS
         for kind in ("descriptor", "signoff")
     ] + ["//third_party/drc/%s:decks" % pdk for pdk in PDKS],
@@ -664,7 +676,10 @@ rust_test(
         ]),
         "PDKS": " ".join(PDKS),
     } | {
-        pdk.upper() + "_" + kind.upper(): "$(rlocationpath //pdks/%s:%s_%s_binpb)" % (pdk, pdk, kind)
+        pdk.upper() + "_" + kind.upper(): "$(rlocationpath %s)" % pdk_target(
+            pdk,
+            kind + "_binpb",
+        )
         for pdk in PDKS
         for kind in ("descriptor", "signoff")
     } | {
@@ -1165,7 +1180,7 @@ py_test(
     ] + [
         # The estimates that the programs fill from in process, as a
         # sweep's do.
-        "//pdks/gf180mcuD:gf180mcuD_%s" % estimate
+        pdk_estimate("gf180mcuD", estimate)
         for estimate in estimates_of("gf180mcuD", "signoff")
     ],
 )
@@ -1679,7 +1694,7 @@ py_test(
     ] + [
         # The estimates that the programs fill from in process, as a
         # sweep's do.
-        "//pdks/gf180mcuD:gf180mcuD_%s" % estimate
+        pdk_estimate("gf180mcuD", estimate)
         for estimate in estimates_of("gf180mcuD", "signoff")
     ],
 )
@@ -1967,7 +1982,7 @@ py_library(
     name = "estimated",
     testonly = True,
     deps = [
-        "//pdks/%s:%s_%s" % (pdk, pdk, estimate)
+        pdk_estimate(pdk, estimate)
         for pdk in PDKS
         for estimate in estimates_read_by(pdk, "signoff")
     ],
@@ -1981,7 +1996,7 @@ py_library(
     name = "planned",
     testonly = True,
     deps = [
-        "//pdks/%s:%s_%s" % (pdk, pdk, estimate)
+        pdk_estimate(pdk, estimate)
         for pdk in PDKS
         for estimate in estimates_planned(pdk)
     ],
@@ -2409,7 +2424,7 @@ py_library(
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/schematic/procedural:testing",
-    ] + ["//pdks/%s:%s_model_bins" % (pdk, pdk) for pdk in PDKS],
+    ] + [PDK_TARGETS[pdk].model_bins for pdk in PDKS],
 )
 
 # The conformance suite's fixtures of the hazards that the sign-off program
@@ -2648,8 +2663,8 @@ py_library(
             "//ledare/signoff/voltages:voltages_program",
             "//ledare/signoff/voltages:voltages_report_py_pb2",
             "//ledare/spec:conditions",
-            "//pdks/%s:%s_signoff" % (pdk, pdk),
-            "//pdks/%s:%s_physical_verification" % (pdk, pdk),
+            PDK_TARGETS[pdk].signoff_lib,
+            PDK_TARGETS[pdk].physical_verification,
             "//ledare/pdk:check_estimates",
             "//ledare/pdk:electromigration_estimates_listed",
             "//ledare/pdk:estimate_part_py_pb2",
@@ -2665,7 +2680,7 @@ py_library(
         ] + [
             # Ledare's estimates of the checks' figures that the PDK leaves
             # out, which the checks hold, and so the fixtures.
-            "//pdks/%s:%s_%s" % (pdk, pdk, estimate)
+            pdk_estimate(pdk, estimate)
             for estimate in estimates_of(pdk, "signoff")
         ],
     )

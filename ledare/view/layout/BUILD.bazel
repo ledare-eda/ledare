@@ -7,6 +7,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:pdk.bzl", "ledare_pdk", "ledare_pdk_render")
+load("//ledare/tests:pdks.bzl", "PDK_TARGETS")
 load("//ledare/view:bundle.bzl", "view_js_bundle")
 load("//LICENSES:lint.bzl", "license_check")
 
@@ -614,12 +615,9 @@ _RENDERS = {
         testonly = True,
         srcs = [
             "//ledare/view/layout/gds:testdata/klayout_%s.gds" % case,
-            "//pdks/%s:descriptor" % _COMPARED[case][0],
-            "//pdks/%s:manifest" % _COMPARED[case][0],
-            "//pdks/%s:%s_klayout_layer_files" % (
-                _COMPARED[case][0],
-                _COMPARED[case][0],
-            ),
+            PDK_TARGETS[_COMPARED[case][0]].descriptor,
+            PDK_TARGETS[_COMPARED[case][0]].manifest,
+            PDK_TARGETS[_COMPARED[case][0]].klayout_layer_files,
         ] + (
             [_COMPARED[case][1]] if _COMPARED[case][1] else []
         ),
@@ -627,7 +625,7 @@ _RENDERS = {
         cmd = " ".join([
             "$(execpath :render)",
             "--gds=$(execpath //ledare/view/layout/gds:testdata/klayout_%s.gds)" % case,
-            "--pdk-manifest=$(execpath //pdks/%s:manifest)" % _COMPARED[case][0],
+            "--pdk-manifest=$(execpath %s)" % PDK_TARGETS[_COMPARED[case][0]].manifest,
             "--out=$@",
             "--window=" + window,
             "--size=400",
@@ -646,14 +644,14 @@ _RENDERS = {
         testonly = True,
         srcs = [
             "//ledare/view/layout/gds:testdata/klayout_%s.gds" % case,
-            "//pdks/%s:%s_descriptor_binpb" % (pdk, pdk),
-            "//pdks/%s:%s_klayout_layer_files" % (pdk, pdk),
+            PDK_TARGETS[pdk].descriptor_binpb,
+            PDK_TARGETS[pdk].klayout_layer_files,
         ] + ([lyp] if lyp else []),
         outs = ["klayout_%s.html" % case],
         cmd = " ".join([
-            "root=; for file in $(execpaths //pdks/%s:%s_klayout_layer_files); do case $$file in */PDK_ROOT) root=$$(dirname $$file);; esac; done;" % (pdk, pdk),
+            "root=; for file in $(execpaths %s); do case $$file in */PDK_ROOT) root=$$(dirname $$file);; esac; done;" % PDK_TARGETS[pdk].klayout_layer_files,
             "$(execpath :gds_view) $(execpath //ledare/view/layout/gds:testdata/klayout_%s.gds)" % case,
-            "--pdk-descriptor=$(execpath //pdks/%s:%s_descriptor_binpb)" % (pdk, pdk),
+            "--pdk-descriptor=$(execpath %s)" % PDK_TARGETS[pdk].descriptor_binpb,
             "--pdk-root=$$root",
             "--output=$@",
         ] + (["--layer-properties=$(execpath %s)" % lyp] if lyp else [])),

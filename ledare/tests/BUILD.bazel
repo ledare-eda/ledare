@@ -9,7 +9,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//LICENSES:lint.bzl", "license_check")
 load(":pdk_parameters.bzl", "pdk_parameters_files")
-load(":pdks.bzl", "PDKS", "pdk_guidelines_file", "pdk_set")
+load(":pdks.bzl", "PDKS", "PDK_TARGETS", "pdk_guidelines_file", "pdk_set")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
@@ -104,12 +104,12 @@ py_test(
     srcs = ["pdk_parameters_test.py"],
     args = [
         "%s|%s" % (
-            "$(rlocationpath %s:descriptor)" % PDKS[pdk],
+            "$(rlocationpath %s)" % PDK_TARGETS[pdk].descriptor,
             "$(rlocationpath %s)" % _TEST_MERGED_PARAMS[pdk],
         )
         for pdk in sorted(PDKS)
     ],
-    data = ["%s:descriptor" % label for label in PDKS.values()] + list(_TEST_MERGED_PARAMS.values()),
+    data = [PDK_TARGETS[pdk].descriptor for pdk in PDKS] + list(_TEST_MERGED_PARAMS.values()),
     python_version = PYTHON_VERSION,
     deps = [
         ":pdk_parameters",
