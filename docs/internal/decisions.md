@@ -366,9 +366,12 @@ parameters, which the PDK's descriptor states, and of values. Code that reads an
 extracted netlist reads its typed result, the extraction's message, whose cards
 the deck compiler writes by the card writer that writes the extraction's text,
 or, where it reads the text, its parsed cards, parsed once; a block made of the
-message keeps that text, which names its module. Code that reads the PDKs' model
-text reads the cards of ngspice's own reader, a program built from ngspice's
-source (ledare/pdk/model_cards.py), never the text by rules of its own.
+message keeps that text, which names its module, until the proposal's step 6
+(proposals/pdk_packages.md, "The extraction's result"): every testbench's name
+hashes it, and a body of the message would run circuit.proto's readers again for
+the same outputs. Code that reads the PDKs' model text reads the cards of
+ngspice's own reader, a program built from ngspice's source
+(ledare/pdk/model_cards.py), never the text by rules of its own.
 [Details](decisions/netlists_and_simulation.md#netlists).
 
 **What holds Ledare's estimate of each finger's stress is what ngspice

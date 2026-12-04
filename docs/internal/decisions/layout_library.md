@@ -866,7 +866,7 @@ checks (unending churn for behavior no block build depends on).
   (`re.ASCII` in Python), deleting `//ledare:python_digits_rust` and
   `unicode_digits.*`.
 - **A float in a tool's or an argument's text** (`ledare/listing.rs`,
-  `toolbox/lvs/lvs.rs`, `layout/extraction/readers.rs`,
+  `toolbox/lvs/lvs.rs`, `toolbox/extraction/readers.rs`,
   `signoff/measure/symmetry_plan.rs` and `signoff/pool_program.rs`;
   proposals/cpython_shaped_helpers.md, step 1): read by Rust's
   `str::parse::<f64>`, with no space around it or underscore in it, which none

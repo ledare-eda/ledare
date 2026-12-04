@@ -37,7 +37,7 @@ import functools
 import math
 import threading
 from collections import defaultdict
-from collections.abc import Callable, Collection, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from typing import Literal, assert_never
 
 from ledare.circuit import circuit_pb2, external_spice
@@ -100,14 +100,22 @@ def drawn(cell: Cell, package: circuit_pb2.Package) -> list[Place]:
     ]
 
 
-def extracted(spice: Spice, cell: Cell, package: circuit_pb2.Package) -> list[Place]:
+def extracted(
+    spice: Spice,
+    cell: Cell,
+    package: circuit_pb2.Package,
+    points: Mapping[str, tuple[int, int]] | None = None,
+) -> list[Place]:
     """The places of the transistors of the extracted netlist `spice`,
     parsed (ledare/circuit/external_spice.py), each
     a finger of the drawn `cell` (finished, of `package`'s top module): the
     place of the finger whose channel holds the device's point, by its
     name in the netlist (`Place.instance`); a device in the channel of a
     dummy that the cell reports must be that dummy, and has no place.
-    Raises a PlacesError if they aren't one to one, with their nets."""
+    The points are `points`, of the extraction's typed result where it
+    gives them (`extracted.of_extraction`), else the marks of `spice`'s
+    comment lines. Raises a PlacesError if they aren't one to one, with
+    their nets."""
     mosfets = names.mosfet_cells(package)
     schematic = {d.name: d for d in names.schematic_devices(package)}
     schematic |= {
@@ -118,7 +126,8 @@ def extracted(spice: Spice, cell: Cell, package: circuit_pb2.Package) -> list[Pl
         for d in names.extracted_devices(spice, names.flat_nets(package))
         if d.cell in mosfets
     }
-    points = extracted_marks.device_points(spice.comments)
+    if points is None:
+        points = extracted_marks.device_points(spice.comments)
     polarity = _polarities(package)
     found = fingers.fingers(cell, package)
     problems: list[str] = []
@@ -528,6 +537,8 @@ def attach(
     # ledare/spec/dut/block.py, which states the estimates that its check
     # loaded.
     estimated: Collection[str] = (),
+    cards: Spice | None = None,
+    points: Mapping[str, tuple[int, int]] | None = None,
 ) -> Block:
     """`dut` with the places of its fingers, found when a simulation first
     asks for them: from the block's cell, which `cell` gives when it is
@@ -539,7 +550,10 @@ def attach(
     ledare/sim/mismatch.py), those of the cells of `estimated`, whose
     mismatch Ledare estimates, too. `cell` is called once, for both. A cell
     or a `dut` before layout of another module than `package`'s top is an
-    error."""
+    error. Of a block of an extraction's typed result, the cards and the
+    devices' points are `cards` and `points`, the extraction's
+    (`extracted.of_extraction`), in place of `dut`'s module's text, parsed,
+    and its marks."""
     lock = threading.Lock()
     cells: list[Cell] = []
 
@@ -559,6 +573,8 @@ def attach(
 
     @functools.cache
     def spice() -> Spice:
+        if cards is not None:
+            return cards
         return external_spice.parse(
             dut.module.name,
             dut.module.external_spice.spice,
@@ -567,7 +583,7 @@ def attach(
 
     def find() -> Sequence[Place]:
         if is_extracted:
-            return extracted(spice(), draw(), package)
+            return extracted(spice(), draw(), package, points)
         if dut.name != package.top:
             raise ValueError(
                 f"{dut.name} isn't the block whose cell this is, {package.top}"

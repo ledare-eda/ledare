@@ -141,7 +141,7 @@ fixture's annotation asks for the units whatever the test
 - **A card is one unit, with its width and length.** The extracted netlist's
   grammar gives a passive its class's width and length parameters and no `m`
   (`ledare/circuit/external_spice.rs`, `vocabulary`), which the extraction
-  refuses a netlist outside of (`ledare/layout/extraction/extract.rs`). The
+  refuses a netlist outside of (`ledare/toolbox/extraction/extract.rs`). The
   sizes are the schematic's, restored for a plate turned a quarter
   (`ledare/layout/devices/turned.rs`). LVS reads a length as ngspice reads the
   parameter, times the netlist's unit of length, rounded to whole nm

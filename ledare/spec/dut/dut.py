@@ -10,7 +10,9 @@ from the cells that its layout action drew, and of an extracted block its
 units, the scale of Ledare's estimate of each finger's stress
 (ledare/spec/dut/block.py, `with_places`, `with_stress`) and the
 extraction's typed result, whose cards the deck compiler writes
-(`Annotated.extraction`);
+(`Annotated.extraction`), and of whose cards and fields the block's
+places, units, coupling and what its netlist rests on are read
+(`extracted.Extracted`);
 its parameters and its use's requirements in binary; the PDK's
 descriptor; Ledare's estimates of a mismatch that a Monte Carlo sample
 deals, of the block's choices (`estimates.dealt`); the coefficients of its
@@ -200,7 +202,12 @@ def gradients(module: str, pdk: str) -> tuple[Quantity, Quantity]:
 
 
 def coupling(
-    dut: Block, pdk: pdk_lib.Pdk, net: str, *, difference: bool = True
+    dut: Block,
+    pdk: pdk_lib.Pdk,
+    net: str,
+    *,
+    difference: bool = True,
+    cards: external_spice.Spice | None = None,
 ) -> dict[str, float]:
     """The capacitance that `dut`'s extracted wiring couples into `net`, a
     sensitive net of its source schematic, in farads by aggressor.
@@ -212,7 +219,9 @@ def coupling(
     latch's outputs. The victim and its image are excluded as aggressors.
     Before layout, every contribution is zero. Intrinsic device
     capacitances are excluded. Classification supplies no limit or swing:
-    the spec states those (`layout().coupling`).
+    the spec states those (`layout().coupling`). The wiring is `cards`, an
+    extraction's typed result's (`extracted.Extracted`), where they're
+    given, else `dut`'s module's text, parsed.
     """
     source = dut.schematic or dut
     if not source.module.HasField("netlist"):
@@ -224,10 +233,14 @@ def coupling(
     aggressors = sorted(source.aggressors - {net, image})
     if dut.module.HasField("netlist"):
         return dict.fromkeys(aggressors, 0.0)
-    spice = external_spice.parse(
-        dut.module.name,
-        dut.module.external_spice.spice,
-        external_spice.vocabulary(pdk.descriptor),
+    spice = (
+        cards
+        if cards is not None
+        else external_spice.parse(
+            dut.module.name,
+            dut.module.external_spice.spice,
+            external_spice.vocabulary(pdk.descriptor),
+        )
     )
     capacitances = parasitics.capacitances(spice, names.flat_nets(source.package))
     return {
@@ -241,15 +254,17 @@ def coupling(
     }
 
 
-def wiring_coupling(dut: Block, pdk: pdk_lib.Pdk) -> dict[str, dut_pb2.Coupling]:
+def wiring_coupling(
+    dut: Block, pdk: pdk_lib.Pdk, cards: external_spice.Spice | None = None
+) -> dict[str, dut_pb2.Coupling]:
     """The capacitance that `dut`'s extracted wiring couples into each
     sensitive net of its source schematic, by aggressor (`coupling`): of a
     mirrored net, less what couples into its image; before layout, 0 of
-    each."""
+    each. The wiring is `cards` where they're given (`coupling`)."""
     found: dict[str, dut_pb2.Coupling] = {}
     for net in sorted(dut.sensitive):
         into = dut_pb2.Coupling()
-        for aggressor, farads in coupling(dut, pdk, net).items():
+        for aggressor, farads in coupling(dut, pdk, net, cards=cards).items():
             into.aggressors[aggressor].CopyFrom(Quantity(value=farads, unit="F"))
         found[net] = into
     return found
@@ -264,7 +279,7 @@ def block_under_test(
     requirements: Message,
     pdk: pdk_lib.Pdk,
     schematic: Block,
-    dut: Block,
+    dut: Block | extracted.Extracted,
     lvs: lvs_report_pb2.LvsReport | None,
     places: Callable[[], Cell] | None,
     area: Callable[[], Cell] | None,
@@ -275,7 +290,6 @@ def block_under_test(
     overrides: Mapping[str, float],
     process: str | None,
     cases: bool,
-    extraction: extraction_pb2.Extraction | None = None,
 ) -> dut_pb2.BlockUnderTest:
     """What the runner reads of the block `label`, whose generator,
     `reference`, made `schematic` of `parameters` on `pdk`: `dut`, the
@@ -289,9 +303,17 @@ def block_under_test(
     tests read it, so that it draws no layout that they don't read;
     with the cases of its code, that its generator is deterministic and
     that its extracted fingers can be placed, where `cases` (a check's, not
-    a sweep's); and of a block made of `extraction`, the extraction's typed
-    result (`extracted.of_extraction`), the message beside its module
-    (`Annotated.extraction`), whose cards the deck compiler writes."""
+    a sweep's). Where `dut` is a block of an extraction's typed result
+    (`extracted.of_extraction`), its places, its units, what its netlist
+    rests on, its stressed fingers and its coupling are read of the
+    message's cards and fields, in place of its module's text and marks,
+    and the message is carried beside its module (`Annotated.extraction`),
+    whose cards the deck compiler writes."""
+    if isinstance(dut, extracted.Extracted):
+        of_extraction: extracted.Extracted | None = dut
+        dut = dut.block
+    else:
+        of_extraction = None
     netlist = (
         spec_report_pb2.SpecReport.EXTRACTED
         if lvs is not None
@@ -301,14 +323,21 @@ def block_under_test(
         block=label, pdk=pdk.name, module=dut.name, netlist=netlist, lvs=lvs
     )
     dut = with_stress(
-        with_places(dut, places, schematic.package, pdk, estimated=estimated),
+        with_places(
+            dut,
+            places,
+            schematic.package,
+            pdk,
+            estimated=estimated,
+            extracted=of_extraction,
+        ),
         pdk,
         stressed,
         declined,
         overrides,
     )
-    record_resting(dut, pdk, report, stressed, declined, overrides)
-    record_stressed(dut, pdk, report, stressed, declined, overrides)
+    record_resting(dut, pdk, report, stressed, declined, overrides, of_extraction)
+    record_stressed(dut, pdk, report, stressed, declined, overrides, of_extraction)
     found_cases: list[Case] = []
     if cases:
         found_cases.append(
@@ -334,7 +363,7 @@ def block_under_test(
         # layout alike.
         schematic=schematic.package,
     )
-    if extraction is not None:
+    if of_extraction is not None:
         annotated = [
             entry for entry in found.dut.annotated if entry.module == dut.module.name
         ]
@@ -343,13 +372,14 @@ def block_under_test(
             if annotated
             else found.dut.annotated.add(module=dut.module.name)
         )
-        entry.extraction.CopyFrom(extraction)
+        entry.extraction.CopyFrom(of_extraction.extraction)
     size = layout_size(area)
     if size is not None:
         found.area.CopyFrom(size().area)
         found.width.CopyFrom(size().width)
     if coupling:
-        for net, into in wiring_coupling(dut, pdk).items():
+        cards = None if of_extraction is None else of_extraction.cards
+        for net, into in wiring_coupling(dut, pdk, cards).items():
             found.coupling[net].CopyFrom(into)
     if process:
         threshold, current_factor = gradients(process, pdk.name)
@@ -434,8 +464,7 @@ def main(argv: Sequence[str]) -> int:
                 f"schematic, {schematic.name}"
             )
         cell = read_cell(library)
-    dut = schematic
-    extraction = None
+    dut: Block | extracted.Extracted = schematic
     if args.extraction:
         lvs = lvs_report_pb2.LvsReport.FromString(Path(args.lvs).read_bytes())
         extraction = extraction_pb2.Extraction.FromString(
@@ -477,7 +506,6 @@ def main(argv: Sequence[str]) -> int:
         overrides=overrides,
         process=args.process,
         cases=True,
-        extraction=extraction,
     )
     Path(args.out).write_bytes(found.SerializeToString(deterministic=True))
     return 0

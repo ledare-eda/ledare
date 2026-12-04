@@ -16,7 +16,7 @@ use std::fmt::Write as _;
 use buffa::Message;
 use external_spice::Spice;
 use pdk_rust_proto::ledare::Pdk;
-use python_cases_rust_proto::ledare::layout::extraction::{
+use python_cases_rust_proto::ledare::toolbox::extraction::{
     Netlist, PythonCases, Raised as Recorded,
 };
 use sha2::{Digest, Sha256};
@@ -476,7 +476,7 @@ fn the_flat_copies_are_pythons_bytes() {
         .clone();
     let mut generated = 0;
     for case in &found.flats {
-        let layer = |l: &python_cases_rust_proto::ledare::layout::extraction::GdsLayer| {
+        let layer = |l: &python_cases_rust_proto::ledare::toolbox::extraction::GdsLayer| {
             (l.layer as u16, l.datatype as u16)
         };
         let pins: HashSet<(u16, u16)> = case.pin_layers.iter().map(layer).collect();

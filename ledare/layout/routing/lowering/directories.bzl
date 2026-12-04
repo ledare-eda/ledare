@@ -54,7 +54,7 @@ FORMATS = [
 # extension), on neither of which the lowering depends.
 AFTER_ROUTING = [
     "ledare/layout/draw",
-    "ledare/layout/extraction",
+    "ledare/toolbox/extraction",
     "ledare/layout/fill",
     "ledare/layout/finish",
     "ledare/layout/golden",

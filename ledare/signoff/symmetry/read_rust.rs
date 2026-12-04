@@ -33,8 +33,8 @@
 mod calibration_files;
 
 /// What the readings say of an extracted netlist that doesn't name its nets
-/// as the schematic does, before why (the extraction's marks.rs,
-/// `naming_problem`).
+/// as the schematic does, before why (symmetry_readings_test.py's
+/// `NamingErrorTest`'s words).
 const UNNAMED: &str = "The extracted netlist doesn't name its nets as the schematic does: ";
 
 use std::ffi::OsString;

@@ -289,11 +289,55 @@ class OfExtractionTest(unittest.TestCase):
             self.schematic, self.extraction, self.lvs, self.pdk
         )
         self.assertEqual(
-            made.package,
+            made.block.package,
             extracted.block(self.schematic, text, self.lvs, self.pdk).package,
         )
-        self.assertEqual(made.pins, ("y", "a", "vdd", "vss"))
-        self.assertIs(made.schematic, self.schematic)
+        self.assertEqual(made.block.pins, ("y", "a", "vdd", "vss"))
+        self.assertIs(made.block.schematic, self.schematic)
+        self.assertIs(made.extraction, self.extraction)
+
+    def test_what_the_block_under_test_reads_is_its_texts(self) -> None:
+        """The cards and fields that the block under test reads of the
+        message (`extracted.Extracted`) are what it read of the module's
+        text: the cards that the grammar parses of it, and its marks."""
+        self.extraction.points.add(device="R0", x_nm=-120, y_nm=3400)
+        self.extraction.points.add(device="C0", x_nm=5, y_nm=0)
+        self.extraction.estimated_squares.estimated = 1
+        self.extraction.estimated_squares.transistors = 3
+        self.extraction.own_fill.squares = 4
+        self.extraction.own_fill.stated_exclusions = 2
+        # The text's mark writes the most that the estimate adds to six
+        # figures, which 0.05250001 rounds to 0.0525, whose two figures
+        # are 0.052 where its own are 0.053.
+        for ohms, tail in (
+            (52.25, [""]),
+            (52.25, []),
+            (52.25, ["* after", ""]),
+            (52.25, ["* after"]),
+            (0.05250001, [""]),
+        ):
+            with self.subTest(ohms=ohms, tail=tail):
+                self.extraction.estimated_squares.ohms = ohms
+                self.extraction.text.tail[:] = tail
+                made = extracted.of_extraction(
+                    self.schematic, self.extraction, self.lvs, self.pdk
+                )
+                text = made.block.module.external_spice.spice
+                self.assertTrue(text.endswith("\n"))
+                self.assertEqual(made.cards, extracted.parsed(made.block, self.pdk))
+                self.assertEqual(made.points, extracted_marks.device_points(text))
+                self.assertEqual(
+                    made.estimated_squares, extracted_marks.estimated_squares(text)
+                )
+                self.assertEqual(made.own_fill, extracted_marks.own_fill(text))
+        self.extraction.ClearField("estimated_squares")
+        made = extracted.of_extraction(
+            self.schematic, self.extraction, self.lvs, self.pdk
+        )
+        self.assertIsNone(made.estimated_squares)
+        self.assertIsNone(
+            extracted_marks.estimated_squares(made.block.module.external_spice.spice)
+        )
 
     def test_its_marks_are_its_fields(self) -> None:
         self.lvs.gds_sha256 = "9a0b"

@@ -10,14 +10,17 @@ the models' or the estimate's."""
 from __future__ import annotations
 
 import unittest
+from dataclasses import replace
 
-from ledare.circuit import circuit_pb2
+from ledare.circuit import circuit_pb2, extraction_pb2
+from ledare.layout import extracted
 from ledare.layout import extracted_marks as marks
 from ledare.pdk import estimate_part_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import Quantity
 from ledare.schematic.schematic import Block, Netlist, ground, inout
+from ledare.signoff.lvs import lvs_report_pb2
 from ledare.spec import spec_report_pb2
 from ledare.spec.dut import block
 
@@ -132,7 +135,8 @@ class RestingTest(unittest.TestCase):
             with self.subTest(pdk=name):
                 schematic = _schematic(pdk, True)
                 counted = marks.EstimatedSquares(2, 6, 0.0523416)
-                # The marks as the extraction writes them (extraction/marks.rs,
+                # The marks as the extraction writes them (the card writer's
+                # `marks`, ledare/circuit/extraction_cards.rs,
                 # which extracted_marks_rust_test.py holds to these lines).
                 marked = _extracted(
                     schematic,
@@ -308,7 +312,8 @@ class RestingTest(unittest.TestCase):
             reading = pdk.descriptor.layout.stated_fill_exclusions_reading
             schematic = _schematic(pdk, False)
             with self.subTest(pdk=name):
-                # The mark as the extraction writes it (extraction/marks.rs,
+                # The mark as the extraction writes it (the card writer's
+                # `marks`, ledare/circuit/extraction_cards.rs,
                 # which extracted_marks_rust_test.py holds to such lines).
                 filled = _extracted(
                     schematic,
@@ -333,6 +338,86 @@ class RestingTest(unittest.TestCase):
                 "gf180mcuD"
             ).descriptor.layout.stated_fill_exclusions_reading
         )
+
+    def test_of_an_extractions_result_its_fields_and_cards(self) -> None:
+        """Of a block of an extraction's typed result
+        (`extracted.of_extraction`), the report records what it records of
+        the block of the result's text, of the message's fields and cards in
+        place of the text's marks and its cards, as its fields say where
+        they say otherwise than the text."""
+        pdk = pdk_testing.load("gf180mcuD")
+        schematic = _schematic(pdk, True)
+        cell = pdk.device_class("core").descriptor.nmos.cell
+        found = extraction_pb2.Extraction(
+            gds_sha256="5c1e",
+            subcircuit=schematic.name,
+            ports=["a", "b"],
+            text=extraction_pb2.Extraction.Text(
+                pins=["a", "b"], widths=[2], ends=[".ends"], tail=[""]
+            ),
+        )
+        found.estimated_squares.estimated = 2
+        found.estimated_squares.transistors = 6
+        found.estimated_squares.ohms = 0.0523416
+        found.own_fill.squares = 120
+        found.own_fill.stated_exclusions = 2
+        found.cards.add(
+            name="X0",
+            device=extraction_pb2.Extraction.Device(
+                cell=cell,
+                nets=["a", "a", "b", "b"],
+                parameters=[
+                    extraction_pb2.Extraction.Parameter(name=name, value=value)
+                    for name, value in (
+                        ("w", "1e-06"),
+                        ("l", "2.8e-07"),
+                        ("sa", "4.4e-07"),
+                        ("sb", "1e-06"),
+                    )
+                ],
+            ),
+        )
+        lvs = lvs_report_pb2.LvsReport(
+            cell=schematic.name,
+            netlists_match=True,
+            properties_match=True,
+            result="Circuits match uniquely.",
+            gds_sha256="5c1e",
+        )
+        made = extracted.of_extraction(schematic, found, lvs, pdk)
+
+        def report(
+            dut: Block, of: extracted.Extracted | None
+        ) -> spec_report_pb2.SpecReport:
+            recorded = spec_report_pb2.SpecReport(
+                pdk=pdk.name, netlist=spec_report_pb2.SpecReport.EXTRACTED
+            )
+            block.record_resting(dut, pdk, recorded, (_STRESS,), extracted=of)
+            block.record_stressed(dut, pdk, recorded, (_STRESS,), extracted=of)
+            return recorded
+
+        # The block read of its module's text, the card writer's of the
+        # message (extracted_test.py holds it to the text's block).
+        expected = report(made.block, None)
+        self.assertEqual(len(expected.resting), 3)
+        self.assertEqual([chosen.fingers for chosen in expected.stressed], [1])
+        self.assertEqual(report(made.block, made), expected)
+        # Its words round the most that the estimate adds as of the text,
+        # whose mark has six figures: 0.05250001 ohms, 0.0525 in the mark,
+        # is 52 mΩ, where its own two figures would be 53.
+        found.estimated_squares.ohms = 0.05250001
+        made = extracted.of_extraction(schematic, found, lvs, pdk)
+        expected = report(made.block, None)
+        self.assertIn("adding at most 52 mΩ a terminal", expected.resting[0])
+        self.assertEqual(report(made.block, made), expected)
+        # Its fields and cards, not its text's marks and cards.
+        other = replace(
+            made,
+            own_fill=marks.OwnFill(0, 0),
+            estimated_squares=None,
+            cards=replace(made.cards, body=()),
+        )
+        self.assertEqual(list(report(made.block, other).resting), [])
 
 
 if __name__ == "__main__":

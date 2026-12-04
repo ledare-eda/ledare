@@ -7,8 +7,8 @@
 //! proposals/done/layout_in_rust.md, step 11): a layout extracted with its
 //! parasitics, flat, with the net names of its schematic (a binary Package),
 //! whose devices are the schematic's and the dummies that the layout's cells
-//! report (a binary Library), each transistor with its diffusion (extract.rs,
-//! of the crate ledare/layout/extraction's steps):
+//! report (a binary Library), each transistor with its diffusion (the
+//! crate `extraction`'s extract.rs, of this package):
 //!
 //!     extract_program --gds=<path> [--cells=<path>] [--dummies=<path>]
 //!         [--circuit=<path>]
@@ -62,14 +62,10 @@ use buffa::Message;
 use cell_rust_proto::ledare::Library as Cells;
 use circuit_rust_proto::ledare::Package;
 use config_rust_proto::ledare::toolbox::extraction::ExtractionConfig;
-use extraction::extract::{Schematic, Stop, reported_dummies};
+use extraction::extract::{self, Schematic, Stop, Tools, reported_dummies};
 use lexopt::Arg;
 use pdk_manifest::{Error as ManifestError, LoadedManifest};
 use pdk_rust_proto::ledare::Pdk;
-
-use crate::extract::Tools;
-
-mod extract;
 
 /// The program's path in Ledare's repository, by which it tells its runfiles
 /// from a caller's.

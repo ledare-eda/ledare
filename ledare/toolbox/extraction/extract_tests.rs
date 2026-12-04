@@ -10,7 +10,8 @@ use external_spice::{Card as Parsed, Item, Spice, Vocabulary};
 use pdk_rust_proto::ledare::{CapacitorClass, DiodeClass, DiodeSpice, Pdk, SpiceGeometry};
 
 use crate::extract::{in_netlist_units, stated_exclusions, unconnected_pins};
-use crate::{floating, marks, named, readers};
+use crate::{floating, named, readers};
+use extraction_cards::marks;
 
 /// The netlist of `cards`, a subcircuit `top` of `pins`, as the grammar
 /// parses Magic's, its names made up.

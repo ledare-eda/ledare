@@ -51,7 +51,7 @@ rust_test(
 # What gdstk held of a GDS that it read and wrote of what it held: its
 # reals, an element's properties and transform, and its dates, for the Rust
 # that writes the bytes that Ledare's Python wrote with gdstk (the
-# extraction's flattening, ledare/layout/extraction).
+# extraction's flattening, ledare/toolbox/extraction).
 rust_library(
     name = "gdstk_held",
     srcs = [

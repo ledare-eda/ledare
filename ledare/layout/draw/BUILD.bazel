@@ -51,7 +51,7 @@ package_group(
         "//ledare",
         "//ledare/layout",
         "//ledare/layout/draw/...",
-        "//ledare/layout/extraction/...",
+        "//ledare/toolbox/extraction/...",
         "//ledare/layout/fill/...",
         "//ledare/layout/golden/...",
         "//ledare/layout/view/...",

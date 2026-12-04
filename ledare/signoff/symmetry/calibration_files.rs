@@ -141,7 +141,7 @@ pub fn circuit(files: &Files) -> Result<(Package, Vec<u8>), Fault> {
 /// extraction writes of it, which the pool's identity binds, and the
 /// problem is the message's `naming_problem`, its lines as the marks'
 /// reader reads them of the text; of a fixture's text (`--extracted`), the
-/// marks' reading of it (`extraction::marks::naming_error`).
+/// reading of its marks (`naming_error`).
 pub fn extracted(files: &Files) -> Result<(String, Option<String>, Option<Extraction>), Fault> {
     match &files.extracted {
         Extracted::Extraction(path) => {
@@ -153,10 +153,24 @@ pub fn extracted(files: &Files) -> Result<(String, Option<String>, Option<Extrac
         }
         Extracted::Text(path) => {
             let spice = text(&read(path)?)?;
-            let problem = extraction::marks::naming_error(&spice);
+            let problem = naming_error(&spice);
             Ok((spice, problem, None))
         }
     }
+}
+
+/// Why a fixture's extracted netlist, `text`, doesn't name its nets as the
+/// schematic does: the lines of its marks of the problem after its first
+/// line, each without its mark (the card writer's `marks::UNNAMED`), as
+/// extracted_marks.py's `naming_error` reads them; None where it does. A
+/// block's extraction gives the problem as a field of its typed result,
+/// which the card writer writes these lines of.
+pub fn naming_error(text: &str) -> Option<String> {
+    let problem: Vec<&str> = (python_format::splitlines(text).into_iter())
+        .skip(1)
+        .filter_map(|line| line.strip_prefix(extraction_cards::marks::UNNAMED))
+        .collect();
+    (!problem.is_empty()).then(|| problem.join("\n"))
 }
 
 /// What the block takes of Ledare's estimates, of the extraction's files

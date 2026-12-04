@@ -172,10 +172,9 @@ exec_program(
 # plan.py is (plan_rust.rs), and the readings' writer, which read.py is
 # (read_rust.rs), each reading its command line and its files alike
 # (calibration_files.rs): a block's extraction's typed result, whose text the
-# card writer writes (extraction_cards.rs), or a test's fixture's text. The
-# planner links the extraction's crate for a fixture's text's naming
-# (marks.rs), as splitting it out would change the extraction's program and
-# rerun every block's extraction.
+# card writer writes (extraction_cards.rs), or a test's fixture's text, whose
+# naming they read of its marks themselves, so that they link no crate of the
+# toolbox's extraction.
 _CALIBRATION_PROGRAM_DEPS = [
     ":symmetry_readings_rust_proto",
     "//ledare:exceptions_rust_proto",
@@ -183,7 +182,6 @@ _CALIBRATION_PROGRAM_DEPS = [
     "//ledare/circuit:circuit_rust_proto",
     "//ledare/circuit:extraction_cards_rust",
     "//ledare/circuit:extraction_rust_proto",
-    "//ledare/layout/extraction",
     "//ledare/pdk:pdk_rust_proto",
     "//ledare/signoff:pool_program_rust",
     "//ledare/signoff:readings_rust",
