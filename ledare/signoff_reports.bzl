@@ -248,9 +248,12 @@ def _pool_check_run(ctx, tool, family, info, found, pdk, prefix, stem, planned):
             return refuse("%s has no answers of the set %r" % (pdk_info.name, tool.answers_set))
     pool_answers = []
     if not tool.plans_pool:
-        if not ctx.file.pool_answers:
+        pool_answers_files = ctx.attr.pool_answers[DefaultInfo].files.to_list() if ctx.attr.pool_answers else []
+        if not pool_answers_files:
             return refuse("it reads the pool's programs' answers, which the target has none of")
-        pool_answers = [ctx.file.pool_answers]
+        if len(pool_answers_files) != 1 or not pool_answers_files[0].basename.endswith(".binpb"):
+            return refuse("it reads the pool's programs' answers, which must be one .binpb file, got %d" % len(pool_answers_files))
+        pool_answers = [pool_answers_files[0]]
     if tool.reads_signoff and not pdk_info.signoff:
         return refuse("it reads the PDK's sign-off file, which %s has none of" % pdk_info.name)
 
@@ -479,8 +482,10 @@ signoff_reports = rule(
         # The block's `name_<pdk>_layout`, or with `circuit` none.
         "layout": attr.label(providers = [LedareLayoutInfo]),
         # The PDK's answers file of the pool's programs, the block's own,
-        # which every pool check but the one that plans the pool reads.
-        "pool_answers": attr.label(allow_single_file = [".binpb"]),
+        # which every pool check but the one that plans the pool reads. Omits
+        # `allow_files` so a PDK listing no layout pools accepts an empty
+        # `_planned_answers` target at analysis.
+        "pool_answers": attr.label(),
         # The prefix of the files that its runs write, `<block>_<pdk>`, as
         # today's per-check targets named them.
         "prefix": attr.string(mandatory = True),

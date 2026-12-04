@@ -8535,12 +8535,46 @@ def _pool_readings_impl(ctx):
     found = drawn_or_circuit(ctx.label, info, ctx.attr.layout, ctx.attr.circuit)
     layout = found.drawn
     pdk = found.pdk
-    checks = list(_POOL_CHECKS)
+    pdk_info = info.pdks[pdk]
 
     # The readings that a `pool_check` tool may state are those written
     # here (ledare/pdk_checks.bzl).
-    if sorted(checks) != POOL_READINGS:
-        fail("%s: the pool's readings, %s, aren't the readings that a pool check's tool may state, %s" % (ctx.label, ", ".join(sorted(checks)), ", ".join(POOL_READINGS)))
+    if sorted(list(_POOL_CHECKS)) != POOL_READINGS:
+        fail("%s: the pool's readings, %s, aren't the readings that a pool check's tool may state, %s" % (ctx.label, ", ".join(sorted(list(_POOL_CHECKS))), ", ".join(POOL_READINGS)))
+
+    empty = [
+        DefaultInfo(files = depset()),
+        LedareReadingsInfo(
+            files = {},
+            results = struct(pool = [], mismatch = [], channels = []),
+        ),
+    ]
+    listed_pools = {pool.kind: True for pool in pdk_info.pools}
+    if "electromigration" not in listed_pools:
+        return empty
+
+    # Output the readings for the PDK's listed tools that read the
+    # electromigration pool (and, transitionally, any unimplemented pool-check
+    # entries whose pools are listed, keeping all 9 readings on the bundled
+    # PDKs while transitional runs and readings baselines exist).
+    needed = {}
+    for entry in pdk_info.checks:
+        if entry.kind == "tool" and entry.tool.shape == "pool_check" and "electromigration" in entry.tool.reads_pools:
+            if not getattr(_POOL_CHECKS[entry.tool.readings], "channels", False) or "channel" in listed_pools:
+                needed[entry.tool.readings] = True
+        elif entry.kind == "unimplemented" and entry.key in _POOL_CHECKS:
+            if not getattr(_POOL_CHECKS[entry.key], "channels", False) or "channel" in listed_pools:
+                needed[entry.key] = True
+
+    checks = [check for check in _POOL_CHECKS if check in needed]
+    if not checks:
+        return empty
+
+    pool_answers_files = ctx.attr.pool_answers[DefaultInfo].files.to_list()
+    if len(pool_answers_files) != 1 or not pool_answers_files[0].basename.endswith(".binpb"):
+        fail("%s: `pool_answers` must produce one .binpb file, got %d" % (ctx.label, len(pool_answers_files)))
+    pool_answers = pool_answers_files[0]
+
     files = {
         check: ctx.actions.declare_file("%s_%s_readings.binpb" % (ctx.attr.prefix, check))
         for check in checks
@@ -8557,20 +8591,25 @@ def _pool_readings_impl(ctx):
             fail("%s: %s places children, whose instances its readings name by its schematic's declarations, which `schematic_circuit` gives of a schematic file" % (ctx.label, info.block))
         declarations = [schematic.declarations]
 
+    simulations = ctx.attr.simulations[SimulationsInfo]
+    uses_channels = "channel" in listed_pools and any([getattr(_POOL_CHECKS[check], "channels", False) for check in checks])
+    channels = ctx.attr.channels[SimulationsInfo] if uses_channels else None
+
     # What the pools were planned of, as their planners are given it, by
     # which the program binds them (`PoolIdentity`): the PDK's files and the
     # block's, and the pool's answers; the pool, and the hot carrier check's
-    # pool of channels, which no session with the models that deal mismatch
-    # simulates (`pool_readings_arguments`, which a fixture's readings share).
+    # pool of channels when listed and read, which no session with the models
+    # that deal mismatch simulates (`pool_readings_arguments`, which a
+    # fixture's readings share).
     given = pool_readings_arguments(
         info.block,
         pdk,
-        signoff_pdk_files(info.pdks[pdk]) + signoff_block_files(info, layout, pdk) +
+        signoff_pdk_files(pdk_info) + signoff_block_files(info, layout, pdk) +
         [("--declarations", found) for found in declarations] +
-        [("--pool-answers", ctx.file.pool_answers)],
-        ctx.attr.simulations[SimulationsInfo],
+        [("--pool-answers", pool_answers)],
+        simulations,
         files,
-        channels = ctx.attr.channels[SimulationsInfo],
+        channels = channels,
         extra = children,
     )
     single_cpu_action(
@@ -8600,7 +8639,6 @@ def _pool_readings_impl(ctx):
         # 20.3 MB in all, where they were 1,296 MB.
         memory = 512,
     )
-    simulations = ctx.attr.simulations[SimulationsInfo]
     return [
         DefaultInfo(files = depset(files.values())),
         LedareReadingsInfo(
@@ -8608,13 +8646,15 @@ def _pool_readings_impl(ctx):
             results = struct(
                 pool = simulations.results,
                 mismatch = simulations.mismatch_results,
-                channels = ctx.attr.channels[SimulationsInfo].results,
+                channels = channels.results if channels else [],
             ),
         ),
     ]
 
-# The readings of a block's pool, `<prefix>_<check>_readings.binpb` of each
-# check of `_POOL_CHECKS`: one action (ledare/signoff/measure/pool_readings.rs,
+# The readings of a block's pool, `<prefix>_<check>_readings.binpb` for each
+# listed pool-reading check (all 9 on the bundled PDKs; empty with no action
+# where the PDK lists no `electromigration` pool or no tool reading it): one
+# action (ledare/signoff/measure/pool_readings.rs,
 # the program `_runner`, one for every block and PDK, which carries no
 # block's code) that builds the hooks of the block's spec of data from its
 # hooks' file with the runner's crate `spec_fixtures`, of its parameters and
@@ -8622,7 +8662,8 @@ def _pool_readings_impl(ctx):
 # that the layout action drew, from the layout's LedareLayoutInfo, reads
 # the pool (`simulations`) at the conditions of the use that the pool's
 # planning finds at the limits of the pool's programs' answers
-# (`pool_answers`), and, of the hot carrier check, its own pool of channels
+# (`pool_answers`), and, of the hot carrier check when the `channel` pool is
+# listed and read, its own pool of channels
 # (`channels`), and writes what each check reads, its children too where it
 # reads them. Bazel keys each check's report action on its file's bytes
 # alone of what the spec and the pool give, so that an edit of the block's
@@ -8643,8 +8684,9 @@ _pool_readings = rule(
         "layout": attr.label(providers = [LedareLayoutInfo]),
         # The PDK's answers file of the pool's programs, the block's own,
         # compiled from what it takes of the estimates that the pool's
-        # planning reads (`_planned_answers`).
-        "pool_answers": attr.label(mandatory = True, allow_single_file = [".binpb"]),
+        # planning reads (`_planned_answers`). Omits `allow_files` so an
+        # unlisted pool accepts an empty `_planned_answers` target at analysis.
+        "pool_answers": attr.label(mandatory = True),
         # The files' prefix, `name_<pdk>`.
         "prefix": attr.string(mandatory = True),
         # The block's `name_<pdk>_schematic_circuit`, whose declarations
@@ -8703,7 +8745,10 @@ def _planned_answers_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     pdk = ctx.attr.pdk
     check_process(info, pdk)
-    inputs = answers_inputs_from_pdk(info.pdks[pdk], ctx.attr.answers_set)
+    pdk_info = info.pdks[pdk]
+    if ctx.attr.answers_set == "pool" and not pdk_info.pools:
+        return [DefaultInfo(files = depset())]
+    inputs = answers_inputs_from_pdk(pdk_info, ctx.attr.answers_set)
     out = ctx.actions.declare_file(ctx.label.name + ".binpb")
     answers_action_files(
         ctx,

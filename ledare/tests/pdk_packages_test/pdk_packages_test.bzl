@@ -7,6 +7,8 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ledare:block_info.bzl", "LedareBlockInfo")
 load("//ledare:listing.bzl", "CHECKS")
 load("//ledare:pdk.bzl", "PdkInfo")
+load("//ledare:signoff_reports.bzl", "LedareReadingsInfo")
+load("//ledare/spec:simulation.bzl", "SimulationsInfo")
 
 def _pdk_validation_wired_impl(ctx):
     env = analysistest.begin(ctx)
@@ -1070,5 +1072,92 @@ layout_tool_action_test = analysistest.make(
         "expected_tool_flags": attr.string_keyed_label_dict(cfg = "exec"),
         "forbidden_inputs": attr.label_list(allow_files = True),
         "mnemonic": attr.string(mandatory = True),
+    },
+)
+
+def _unlisted_pool_target_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    actions = analysistest.target_actions(env)
+    asserts.equals(
+        env,
+        0,
+        len(actions),
+        "%s must declare zero actions when its pool is unlisted, got %r" % (
+            target.label,
+            [a.mnemonic for a in actions],
+        ),
+    )
+    asserts.equals(
+        env,
+        [],
+        target[DefaultInfo].files.to_list(),
+        "%s DefaultInfo.files must be empty" % target.label,
+    )
+    if SimulationsInfo in target:
+        sim = target[SimulationsInfo]
+        asserts.equals(env, None, sim.manifest, "%s SimulationsInfo.manifest must be None" % target.label)
+        asserts.equals(env, [], sim.results, "%s SimulationsInfo.results must be empty" % target.label)
+        asserts.equals(env, [], sim.mismatch_results, "%s SimulationsInfo.mismatch_results must be empty" % target.label)
+        gate = getattr(target[OutputGroupInfo], "gate_artifacts", None)
+        asserts.true(env, gate != None, "%s must provide gate_artifacts output group" % target.label)
+        if gate != None:
+            asserts.equals(env, [], gate.to_list(), "%s gate_artifacts must be empty" % target.label)
+    if LedareReadingsInfo in target:
+        readings = target[LedareReadingsInfo]
+        asserts.equals(env, {}, readings.files, "%s LedareReadingsInfo.files must be empty" % target.label)
+        asserts.equals(env, [], readings.results.pool, "%s LedareReadingsInfo.results.pool must be empty" % target.label)
+        asserts.equals(env, [], readings.results.mismatch, "%s LedareReadingsInfo.results.mismatch must be empty" % target.label)
+        asserts.equals(env, [], readings.results.channels, "%s LedareReadingsInfo.results.channels must be empty" % target.label)
+    return analysistest.end(env)
+
+# Tests that a layout pool round, stage results, final pool, pool readings,
+# resolved readings, or pool answers target declares zero actions and returns
+# empty providers when the PDK does not list that pool.
+unlisted_pool_target_test = analysistest.make(
+    _unlisted_pool_target_impl,
+)
+
+def _pool_readings_outputs_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    readings = target[LedareReadingsInfo]
+    expected = sorted(ctx.attr.expected_checks)
+    asserts.equals(
+        env,
+        expected,
+        sorted(readings.files.keys()),
+        "%s LedareReadingsInfo.files keys" % target.label,
+    )
+    actions = analysistest.target_actions(env)
+    pool_actions = [a for a in actions if a.mnemonic == "LedarePoolReadings"]
+    asserts.equals(env, 1, len(pool_actions), "%s declares one LedarePoolReadings action" % target.label)
+    if pool_actions:
+        argv = pool_actions[0].argv
+        reading_checks = sorted([
+            arg.removeprefix("--readings=").partition("=")[0]
+            for arg in argv
+            if arg.startswith("--readings=")
+        ])
+        asserts.equals(env, expected, reading_checks, "%s --readings checks" % target.label)
+        has_channel_manifest = any([arg.startswith("--channel-manifest=") for arg in argv])
+        has_channel_results = any([arg.startswith("--channel-results=") for arg in argv])
+        asserts.equals(env, ctx.attr.expect_channels, has_channel_manifest, "%s --channel-manifest presence" % target.label)
+        asserts.equals(env, ctx.attr.expect_channels, has_channel_results, "%s --channel-results presence" % target.label)
+    asserts.equals(
+        env,
+        ctx.attr.expect_channels,
+        bool(readings.results.channels),
+        "%s LedareReadingsInfo.results.channels presence" % target.label,
+    )
+    return analysistest.end(env)
+
+# Tests that a `_pool_readings` target emits outputs only for `expected_checks`
+# and passes `--channel-manifest`/`--channel-results` iff `expect_channels`.
+pool_readings_outputs_test = analysistest.make(
+    _pool_readings_outputs_impl,
+    attrs = {
+        "expect_channels": attr.bool(mandatory = True),
+        "expected_checks": attr.string_list(mandatory = True),
     },
 )

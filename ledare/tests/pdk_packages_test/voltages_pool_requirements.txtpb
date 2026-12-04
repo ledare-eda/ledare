@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/tests/pdk_packages_test/parent.proto
+# proto-message: ledare.tests.pdk_packages_test.PoolFixtureRequirements
+
+lifetime {
+  temperature { value: 90 unit: "degC" }
+  supply_scales: [ 1.0 ]
+}

@@ -237,6 +237,17 @@ At analysis time, `ledare_pdk` enforces that:
 - A pool's `opt_out_key` is only used as a check's key when that check's tool
   plans that pool.
 
+The toolbox's layout pools (`electromigration_simulations`,
+`hot_carriers_simulations`), pool readings (`electromigration_readings`), and
+`"pool"` answers (`pool_answers`) targets are declared for every block and PDK
+and read `PdkInfo.pools` at analysis time. Where a PDK does not list a pool of a
+kind, that pool's rounds, solver target, stage results, and (when no layout pool
+is listed) `"pool"` answers and readings declare zero actions and return empty
+providers. When the `electromigration` pool is listed,
+`electromigration_readings` writes readings for the PDK's listed pool-reading
+checks (and reads `hot_carriers_simulations` only when a listed check reads the
+`channel` pool).
+
 ## Estimates (`ledare_estimate`)
 
 Where a foundry publishes no figure or model data, a PDK package may declare
