@@ -130,15 +130,15 @@ fn parasitics_script(heads: &[u8], flat: &Path, netlist: &Path) -> Result<Vec<u8
     let mark = eda::MARK;
     Ok([
         &loaded[..],
+        // `extresist threshold 0` / `mindelay 0`: by default Magic leaves out
+        // nets whose resistance it estimates at under 10 ohms or RC delay
+        // under 1 ps, but resistance also matters at DC (e.g. current-mirror
+        // sources) and the estimate leaves out contacts and vias (a GF180MCU
+        // transistor's drain wiring estimated under 10 ohms has 15).
         b"
 extract do capacitance
 extract do coupling
 extract do resistance
-# By default, Magic leaves out nets whose resistance it estimates at under
-# 10 ohms, or whose RC delay at under 1 ps. But resistance also matters at DC,
-# e.g. in the sources of a current mirror, and the estimate leaves out
-# contacts and vias: a GF180MCU transistor's drain wiring estimated under 10
-# ohms has 15.
 extresist threshold 0
 extresist mindelay 0
 # Keep every alternate path. Magic 8.3.703 defaults to approximate pruning
@@ -152,11 +152,12 @@ extresist minres 1
 # which their nets' networks then leave out (Magic is patched for this).
 ",
         heads,
+        // `ext2spice scale off`: write physical units rather than Magic's
+        // internal units with a global `.option scale` (which would otherwise
+        // rescale every other device, e.g. on GF180MCU).
         b"extract all
 ext2spice extresist on
 ext2spice format ngspice
-# Physical units: Magic would otherwise write GF180MCU sizes in its internal
-# units with a global \".option scale\", which rescales every other device.
 ext2spice scale off
 ext2spice subcircuit top on
 ext2spice cthresh 0

@@ -358,7 +358,15 @@ impl Finishing<'_, '_> {
             "unringed_junctions" => {
                 let stated = self.stated_junctions().to_vec();
                 let native = self.latchup_native()?;
-                Ok(latchup::unringed(native.as_ref(), &stated))
+                // The ring's own rule, if the PDK states one: the marking
+                // rule (`latchup_mark_source`) asks for a mark, not a ring.
+                let rules = self.rules();
+                let source = rules
+                    .second_ring
+                    .as_option()
+                    .map(|s| s.source.as_str())
+                    .unwrap_or("");
+                Ok(latchup::unringed(native.as_ref(), &stated, source))
             }
             "latchup_marks" => self.latchup_marks(),
             "second_rings" => {

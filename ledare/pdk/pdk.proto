@@ -685,6 +685,10 @@ message LayoutRules {
   // (`ForwardBiased`, ledare/layout/latchup.py). See GF180MCU §14.3 for
   // Latchup_MK and the associated I/O latch-up rules.
   string latchup_mark = 18;
+  // Where the PDK requires a forward-biased junction to be stated and
+  // marked (`latchup_mark`), as diagnostics quote it (e.g. "GF180MCU's
+  // 14.3"). Required whenever `latchup_mark` is non-empty.
+  string latchup_mark_source = 30;
   // The row of diffusion that must stand between a large marker that
   // keeps the diffusion fill out and a transistor's channel, if the PDK
   // asks for one (GF180MCU's DCF.8b and DCF.11b), which `Layout.finish`
@@ -724,6 +728,24 @@ message LayoutRules {
   // (tech.rs's Tech::relaxed_step_end), as `relaxed_space_percent`.
   optional int32 relaxed_step_percent = 26;
   string relaxed_step_source = 27;
+  // Extra spaces that the PDK's decks ask between two layers across a
+  // seam between cells beyond the descriptor's own layer, cut, rule
+  // and capacitor figures (ledare/layout/rows/seams.rs).
+  repeated SeamSpace seam_spaces = 29;
+}
+
+// A space that the PDK's decks ask between two layers across a seam
+// between cells beyond `LayoutRules.rules` and layer/cut figures:
+// `space_nm` between shapes on `layer` and `other`, either way, and
+// on every layer sharing their GDS layer, where either side draws
+// one of `when` (or always when `when` is empty); `rules` cites the
+// foundry rules that ask it.
+message SeamSpace {
+  string layer = 1;
+  string other = 2;
+  int64 space_nm = 3;
+  repeated string when = 4;
+  repeated string rules = 5;
 }
 
 // GF180MCU DCF.8b (RES_MK) and DCF.11b (NDMY) require a separating row
@@ -1085,6 +1107,20 @@ message CapacitorLayout {
   // corner, and of each piece the merged area of `plate` over it, refused
   // past this limit (layout/finish/shared_plates.rs).
   SharedPlateLimit shared_plate = 13;
+  // Cuts that the PDK's decks refuse on metal merged with this
+  // capacitor's bottom plate outside the top plate, however far from
+  // the plate (for example GF180MCU's MIMTM.10 refusing `via3` on
+  // `m4` touching `capm`).
+  repeated ForbiddenCut forbidden_bottom_cuts = 14;
+}
+
+// A cut that the PDK's decks refuse on a MIM capacitor's bottom plate
+// metal (`CapacitorLayout.forbidden_bottom_cuts`).
+message ForbiddenCut {
+  // The forbidden cut layer's Ledare name (e.g. "via3").
+  string cut = 1;
+  // The foundry rules that refuse it (e.g. "MIMTM.10").
+  repeated string rules = 2;
 }
 
 // The most top plate on one merged bottom plate (`CapacitorLayout.shared_plate`).

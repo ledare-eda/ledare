@@ -19,15 +19,15 @@
 //! a top plate, the plate as the decks merge it, and of no other metal of
 //! the layer, though its cell draws a capacitor (`stacking::bottom_plates`,
 //! read as `spacing::capacitor_spaces` reads a plate, [`apart`], [`reach`]).
-//! [`extras`] gives what the decks ask beyond those,
+//! `LayoutRules.seam_spaces` gives what the decks ask beyond those,
 //! each with the rules that ask it, read from the decks and the rule
-//! ledgers (third_party/drc/sky130A/rules.txtpb, third_party/drc/gf180mcuD/rules.txtpb). A rule
+//! ledgers. A rule
 //! that measures a shape within a layer, as a gate within poly or a poly
 //! contact within its contact, is held between that layer and the other:
 //! a shape within a layer stands at least as far from another as the layer
 //! does. A rule whose shapes only one marker makes, as a poly resistor's
 //! poly, which resistor poly is wherever it touches the marker, holds where
-//! either side draws that marker (`Extra.when`); and a marker that makes
+//! either side draws that marker (`SeamSpace.when`); and a marker that makes
 //! of what it touches a shape of its own rules, as poly.res makes resistor
 //! poly of all the poly that it touches, keeps from the other cell's shapes
 //! of that layer the space that its rules ask of what it makes, so that it
@@ -44,7 +44,8 @@
 //! (`stacking::clear_of_arrays`), past these. A row of cells' bound keeps
 //! these spaces from the routing too, by the routing's layer, and a cell's
 //! pin refuses a via's cut that its cell's shapes stand too near
-//! (`instances::bound_spaces`, `instances::no_cuts`); [`plate_cuts`] gives
+//! (`instances::bound_spaces`, `instances::no_cuts`);
+//! `CapacitorLayout.forbidden_bottom_cuts` gives
 //! the cuts that a PDK's decks refuse on a MIM capacitor's bottom plate
 //! metal, which no space holds.
 
@@ -55,174 +56,6 @@ use tech::{LeastRows, Tech};
 
 use crate::Result;
 use crate::stacking::reached;
-
-/// A space that a PDK's decks ask between two layers beyond its descriptor's
-/// figures: `space_nm` between shapes on `layer` and `other`, either way,
-/// and on every layer of the same GDS layer, where either side draws one of
-/// `when`, or always where `when` is empty; `rules`, the rules that ask it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Extra {
-    pub layer: &'static str,
-    pub other: &'static str,
-    pub space_nm: i64,
-    pub when: &'static [&'static str],
-    pub rules: &'static [&'static str],
-}
-
-const fn extra(
-    layer: &'static str,
-    other: &'static str,
-    space_nm: i64,
-    when: &'static [&'static str],
-    rules: &'static [&'static str],
-) -> Extra {
-    Extra {
-        layer,
-        other,
-        space_nm,
-        when,
-        rules,
-    }
-}
-
-/// sky130A's: the periphery rules (third_party/drc/sky130A/rules.txtpb) and the manual's
-/// assumptions, by their table names.
-const SKY130A: &[Extra] = &[
-    extra("capm", "m3", 500, &[], &["capm.11"]),
-    extra("capm", "via2", 140, &[], &["capm.8"]),
-    extra(
-        "contact",
-        "contact",
-        510,
-        &[],
-        &["licon.2b", "licon.2c", "licon.2d"],
-    ),
-    extra("contact", "diff", 190, &[], &["licon.14"]),
-    extra(
-        "contact",
-        "poly",
-        250,
-        &[],
-        &["varac.4", "licon.10", "licon.11"],
-    ),
-    extra("contact", "pplus", 110, &[], &["licon.9"]),
-    extra("diff", "nplus", 130, &[], &["n/psd.7"]),
-    extra("diff", "pplus", 130, &[], &["n/psd.7"]),
-    extra("tap", "nplus", 130, &[], &["n/psd.7"]),
-    extra("tap", "pplus", 130, &[], &["n/psd.7"]),
-    extra("npc", "poly", 90, &[], &["npc.4"]),
-    extra("rpm", "nplus", 200, &[], &["rpm.6"]),
-    extra("rpm", "poly", 200, &[], &["rpm.7"]),
-    extra("nwell", "tap", 230, &[], &["NPNWLU"]),
-    extra("poly", "tap", 300, &[], &["poly.6"]),
-    extra("poly", "poly", 480, &["polyres"], &["poly.9"]),
-    extra("poly", "diff", 480, &["polyres"], &["poly.9"]),
-    extra("poly", "tap", 480, &["polyres"], &["poly.9"]),
-    // poly.res makes resistor poly of all poly that it touches.
-    extra("polyres", "poly", 480, &[], &["poly.9"]),
-];
-
-/// gf180mcuD's: its rules outside Dualgate, the LV column, as the descriptor
-/// draws no Dualgate (third_party/drc/gf180mcuD/rules.txtpb).
-const GF180MCUD: &[Extra] = &[
-    extra("contact", "poly", 150, &[], &["CO.7"]),
-    extra(
-        "contact",
-        "sab",
-        220,
-        &[],
-        &["SB.4", "PRES.7", "LRES.7", "HRES.8"],
-    ),
-    extra("diff", "nplus", 160, &[], &["NP.3a", "NP.3c"]),
-    extra("diff", "pplus", 160, &[], &["PP.3a", "PP.3c"]),
-    extra("diff", "sab", 220, &[], &["SB.3"]),
-    extra("diff", "hres", 300, &[], &["HRES.6"]),
-    // RESISTOR makes high-resistance poly of the poly that it touches.
-    extra("hres", "poly", 400, &[], &["HRES.5", "HRES.3"]),
-    extra("nplus", "poly", 320, &[], &["NP.4a", "NP.4b"]),
-    extra("pplus", "poly", 320, &[], &["PP.4a", "PP.4b"]),
-    extra("nplus", "sab", 320, &[], &["NP.7", "SB.15a", "SB.15b"]),
-    extra("pplus", "sab", 320, &[], &["PP.7", "SB.15a", "SB.15b"]),
-    // SAB and RES_MK make resistor poly of the implanted poly that they
-    // touch.
-    extra(
-        "poly",
-        "sab",
-        600,
-        &[],
-        &[
-            "SB.5a", "SB.5b", "SB.14b", "PRES.3", "PRES.4", "LRES.3", "LRES.4",
-        ],
-    ),
-    extra(
-        "res_mk",
-        "poly",
-        600,
-        &[],
-        &["PRES.3", "PRES.4", "LRES.3", "LRES.4"],
-    ),
-    extra(
-        "res_mk",
-        "res_mk",
-        20000,
-        &[],
-        &["PRES.9b", "LRES.9b", "HRES.12b"],
-    ),
-    extra("nwell", "pplus", 430, &[], &["PP.5d"]),
-    extra("sab", "sab", 560, &[], &["SB.14a"]),
-    extra("poly", "poly", 400, &["hres"], &["HRES.3"]),
-    extra(
-        "poly",
-        "poly",
-        600,
-        &["res_mk"],
-        &["PRES.2", "PRES.4", "LRES.2", "LRES.4"],
-    ),
-    extra("poly", "diff", 600, &["res_mk"], &["PRES.3", "LRES.3"]),
-];
-
-/// The spaces that `pdk`'s decks ask across a seam beyond its descriptor's
-/// figures; none for a PDK that has no table here.
-pub fn extras(pdk: &str) -> &'static [Extra] {
-    match pdk {
-        "sky130A" => SKY130A,
-        "gf180mcuD" => GF180MCUD,
-        _ => &[],
-    }
-}
-
-/// A cut that a PDK's decks refuse on a MIM capacitor's bottom plate metal,
-/// on `bottom`, and on all metal of that layer merged with it, outside the
-/// top plate, however far from the plate, as the plate is reached from
-/// above alone: `cut`, for the capacitor whose bottom plate is on `bottom`;
-/// `rules`, the rules that refuse it. No space holds it, as a parent's wire
-/// joined to the plate on its layer is the plate to the decks.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PlateCut {
-    pub bottom: &'static str,
-    pub cut: &'static str,
-    pub rules: &'static [&'static str],
-}
-
-/// gf180mcuD's: its own deck's coding of MIMTM.10, Via3 on Metal4 that
-/// touches FuseTop, outside FuseTop (third_party/drc/gf180mcuD/sections/metal.drc), as
-/// the manual says that the plate is reached through Via4 alone.
-const GF180MCUD_PLATE_CUTS: &[PlateCut] = &[PlateCut {
-    bottom: "m4",
-    cut: "via3",
-    rules: &["MIMTM.10"],
-}];
-
-/// The cuts that `pdk`'s decks refuse on a MIM capacitor's bottom plate
-/// metal ([`PlateCut`]); none for a PDK that has no table here, as
-/// sky130A, whose bottom plate takes via2 from below, held 0.14 um from
-/// the top plate (capm.8, in [`extras`]).
-pub fn plate_cuts(pdk: &str) -> &'static [PlateCut] {
-    match pdk {
-        "gf180mcuD" => GF180MCUD_PLATE_CUTS,
-        _ => &[],
-    }
-}
 
 /// The GDS layer of `layer` as the decks read it, `None` where the
 /// descriptor gives none, and so the layer by its name alone.
@@ -296,8 +129,8 @@ fn own(tech: &Tech, least: LeastRows, layer: &str, by_pieces: bool) -> Result<i6
 /// are one layer ([`own`]), the descriptor's rules between the two either
 /// way, a MIM capacitor's space from its top plate to its plate's cuts
 /// (`spacing::plate_cut_space`, which the lowering's proof reads too), and
-/// [`extras`] whose `when` one of `present` meets, `present` the layers
-/// that either side draws.
+/// `LayoutRules.seam_spaces` whose `when` one of `present` meets, `present`
+/// the layers that either side draws.
 pub fn space(
     tech: &Tech,
     least: LeastRows,
@@ -352,10 +185,10 @@ fn space_of(
     // A MIM capacitor's top plate and a cut on its plate cut's GDS layer,
     // by the rule that the lowering's proof reads too.
     best = best.max(spacing::plate_cut_space(tech, layer, other));
-    for e in extras(&tech.pdk().name) {
-        let applies = e.when.is_empty() || e.when.iter().any(|w| present.contains(w));
+    for e in &tech.pdk().layout.seam_spaces {
+        let applies = e.when.is_empty() || e.when.iter().any(|w| present.contains(w.as_str()));
         let named = |x: &str, y: &str| here.contains(&x) && there.contains(&y);
-        if applies && (named(e.layer, e.other) || named(e.other, e.layer)) {
+        if applies && (named(&e.layer, &e.other) || named(&e.other, &e.layer)) {
             best = best.max(e.space_nm);
         }
     }

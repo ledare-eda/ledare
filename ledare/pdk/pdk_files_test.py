@@ -105,6 +105,69 @@ def _misplaced_hazards(message: signoff_pb2.Signoff, source: str) -> list[str]:
     return found
 
 
+def _layout_problems(message: pdk_pb2.Pdk, source: str) -> list[str]:
+    """Layout descriptor invariants on `message`, naming `source`."""
+    if not message.HasField("layout"):
+        return []
+    layout = message.layout
+    found: list[str] = []
+    if layout.latchup_mark and not layout.latchup_mark_source.strip():
+        found.append(
+            f"{source}: layout.latchup_mark_source is required when "
+            "layout.latchup_mark is set"
+        )
+    layers = {layer.name for layer in layout.layers}
+    for index, seam in enumerate(layout.seam_spaces):
+        for field, value in (("layer", seam.layer), ("other", seam.other)):
+            if value not in layers:
+                found.append(
+                    f"{source}: layout.seam_spaces[{index}].{field} names "
+                    f"unknown layer {value!r}"
+                )
+        for when_index, when in enumerate(seam.when):
+            if when not in layers:
+                found.append(
+                    f"{source}: layout.seam_spaces[{index}].when[{when_index}] "
+                    f"names unknown layer {when!r}"
+                )
+        if seam.space_nm <= 0:
+            found.append(
+                f"{source}: layout.seam_spaces[{index}].space_nm must be positive"
+            )
+        if not seam.rules:
+            found.append(
+                f"{source}: layout.seam_spaces[{index}].rules must be non-empty"
+            )
+        for rule_index, rule in enumerate(seam.rules):
+            if not rule.strip():
+                found.append(
+                    f"{source}: layout.seam_spaces[{index}].rules[{rule_index}] "
+                    "is blank"
+                )
+    cuts = {cut.name for cut in layout.cuts}
+    for cap_index, cap in enumerate(layout.capacitors):
+        for cut_index, forbidden in enumerate(cap.forbidden_bottom_cuts):
+            if forbidden.cut not in cuts:
+                found.append(
+                    f"{source}: layout.capacitors[{cap_index}]"
+                    f".forbidden_bottom_cuts[{cut_index}].cut names unknown "
+                    f"cut {forbidden.cut!r}"
+                )
+            if not forbidden.rules:
+                found.append(
+                    f"{source}: layout.capacitors[{cap_index}]"
+                    f".forbidden_bottom_cuts[{cut_index}].rules must be non-empty"
+                )
+            for rule_index, rule in enumerate(forbidden.rules):
+                if not rule.strip():
+                    found.append(
+                        f"{source}: layout.capacitors[{cap_index}]"
+                        f".forbidden_bottom_cuts[{cut_index}].rules[{rule_index}] "
+                        "is blank"
+                    )
+    return found
+
+
 def validate(message: Message, source: str) -> list[str]:
     """Every PDK-specific semantic problem in `message`, naming `source`."""
     problems: list[str] = []
@@ -113,6 +176,8 @@ def validate(message: Message, source: str) -> list[str]:
     except quantity.QuantityError as error:
         problems.append(str(error))
     problems.extend(_missing_required(message, source))
+    if isinstance(message, pdk_pb2.Pdk):
+        problems.extend(_layout_problems(message, source))
     if isinstance(message, signoff_pb2.Signoff):
         problems.extend(_misplaced_hazards(message, source))
     return problems
@@ -300,6 +365,92 @@ class ValidatorTest(unittest.TestCase):
             cell_devices_pb2.CellDevices(),
         )
         self.assertEqual(validate(devices, "ledare/pdk/toy_cell_devices.txtpb"), [])
+
+    def test_latchup_mark_requires_source(self) -> None:
+        source = "pdks/toy/toy.txtpb"
+        missing = text_format.Parse(
+            'layout { latchup_mark: "latchup_mk" }\n',
+            pdk_pb2.Pdk(),
+        )
+        self.assertEqual(
+            validate(missing, source),
+            [
+                f"{source}: layout.latchup_mark_source is required when "
+                "layout.latchup_mark is set"
+            ],
+        )
+        blank = text_format.Parse(
+            'layout { latchup_mark: "latchup_mk" latchup_mark_source: " " }\n',
+            pdk_pb2.Pdk(),
+        )
+        self.assertEqual(
+            validate(blank, source),
+            [
+                f"{source}: layout.latchup_mark_source is required when "
+                "layout.latchup_mark is set"
+            ],
+        )
+        present = text_format.Parse(
+            'layout { latchup_mark: "latchup_mk" latchup_mark_source: "toy 1.2" }\n',
+            pdk_pb2.Pdk(),
+        )
+        self.assertEqual(validate(present, source), [])
+
+    def test_seam_spaces_and_forbidden_bottom_cuts_are_validated(self) -> None:
+        source = "pdks/toy/toy.txtpb"
+        bad = text_format.Parse(
+            "layout {\n"
+            '  layers { name: "m4" }\n'
+            '  seam_spaces { layer: "m4" other: "missing" space_nm: 0 when: [ "nope" ] }\n'
+            '  capacitors { cell: "cap" forbidden_bottom_cuts { cut: "via3" } }\n'
+            "}\n",
+            pdk_pb2.Pdk(),
+        )
+        self.assertEqual(
+            validate(bad, source),
+            [
+                f"{source}: layout.seam_spaces[0].other names unknown layer 'missing'",
+                f"{source}: layout.seam_spaces[0].when[0] names unknown layer 'nope'",
+                f"{source}: layout.seam_spaces[0].space_nm must be positive",
+                f"{source}: layout.seam_spaces[0].rules must be non-empty",
+                f"{source}: layout.capacitors[0].forbidden_bottom_cuts[0].cut names unknown cut 'via3'",
+                f"{source}: layout.capacitors[0].forbidden_bottom_cuts[0].rules must be non-empty",
+            ],
+        )
+        blank_rules = text_format.Parse(
+            "layout {\n"
+            '  layers { name: "m4" }\n'
+            '  layers { name: "poly" }\n'
+            '  cuts { name: "via3" }\n'
+            '  seam_spaces { layer: "m4" other: "poly" space_nm: 100 rules: [ "" ] }\n'
+            "  capacitors {\n"
+            '    cell: "cap"\n'
+            '    forbidden_bottom_cuts { cut: "via3" rules: [ "R.2", " " ] }\n'
+            "  }\n"
+            "}\n",
+            pdk_pb2.Pdk(),
+        )
+        self.assertEqual(
+            validate(blank_rules, source),
+            [
+                f"{source}: layout.seam_spaces[0].rules[0] is blank",
+                f"{source}: layout.capacitors[0].forbidden_bottom_cuts[0].rules[1] is blank",
+            ],
+        )
+        valid = text_format.Parse(
+            "layout {\n"
+            '  layers { name: "m4" }\n'
+            '  layers { name: "poly" }\n'
+            '  cuts { name: "via3" }\n'
+            '  seam_spaces { layer: "m4" other: "poly" space_nm: 100 rules: [ "R.1" ] }\n'
+            "  capacitors {\n"
+            '    cell: "cap"\n'
+            '    forbidden_bottom_cuts { cut: "via3" rules: [ "R.2" ] }\n'
+            "  }\n"
+            "}\n",
+            pdk_pb2.Pdk(),
+        )
+        self.assertEqual(validate(valid, source), [])
 
 
 if __name__ == "__main__":

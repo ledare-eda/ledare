@@ -56,8 +56,15 @@ _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 #   `Requests` and `CompileInputs` into the manifest's identity. Every
 #   simulation request in the manifest kept its bytes, and the hooks' spec kept
 #   its bytes.
+# - `_EXPECTED_MANIFEST_SHA256` was recorded again when `LayoutRules.seam_spaces`,
+#   `LayoutRules.latchup_mark_source`, and `CapacitorLayout.forbidden_bottom_cuts`
+#   were added to `pdk.proto` and populated in the PDK descriptors (pdk_packages
+#   step 1, part 4A): `First::identity` hashes `CompileInputs` (which includes
+#   the PDK descriptor) into the manifest's identity, while every simulation
+#   request, the planned operating_point requests, and the hooks' spec kept
+#   their bytes.
 _EXPECTED_MANIFEST_SHA256 = (
-    "584918c28627498fef97a2282ee283f7e08d3fb3d78ee4dcbaaa19b7d3eb69b9"
+    "61abaa419d6d1aa9c0693fc9d2e78f7e95e032930dcf4c435255669fb8e536b1"
 )
 _EXPECTED_OPERATING_POINT_REQUESTS_SHA256 = (
     "7bfa0dc5d2a7edbc021fbc48c7c698222ae604229d67643e97deef2a5141a1c9"

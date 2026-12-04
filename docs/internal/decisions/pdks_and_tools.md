@@ -53,6 +53,26 @@ the deck fails); the rule's 1.06 µm written as a larger `space_nm` (it would
 hold other nets' metal further from the drawn plate than the deck asks, and
 still not from a leg).
 
+**Seam-spacing extras, MIM bottom-plate forbidden cuts and latch-up rule
+citations live in the PDK descriptor, never in production Rust tables or
+diagnostic strings (proposals/pdk_packages.md, step 1 part 4).** Beyond
+`LayoutRules.rules`, layer and cut figures, a PDK states cross-seam spacing
+rules in `LayoutRules.seam_spaces` (with optional `when` marker layers and rule
+citations, read by `ledare/layout/rows/seams.rs`), cuts refused on metal merged
+with a MIM capacitor's bottom plate in `CapacitorLayout.forbidden_bottom_cuts`
+(read by `ledare/layout/rows/instances.rs`), and the rule citation for marking
+and stating forward-biased junctions in `LayoutRules.latchup_mark_source`
+(required whenever `latchup_mark` is set, checked by `pdk_files_test.py`).
+`latchup::unringed` cites `second_ring.source` (falling back to
+`latchup_mark_source`, or neutral wording where the PDK gives neither), and the
+voltage check copies `latchup_mark_source` onto `VoltagesReport` so
+`voltages_reading.rs` and `voltages_words.rs` quote the PDK's own source without
+loading the descriptor or naming a PDK. *Rejected:* folding `seam_spaces` into
+`LayoutRules.rules` (`LayoutRules.rules` governs intra-cell drawing and lowering
+and has no `when` marker scope, so merging them would alter layouts); keying
+tables on `pdk.name` in Rust (silently drops rules for any renamed or new PDK
+and violates the rule that non-test `ledare/` code names no PDK).
+
 **Devices by role.** Blocks ask the PDK for a device class (`core`,
 `thick_oxide`, ...; `pdk.device_class`) instead of naming its cells, so that one
 generator serves every PDK. Escape hatch: a block may use a PDK-specific cell by

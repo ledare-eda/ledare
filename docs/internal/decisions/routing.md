@@ -2389,86 +2389,86 @@ the descriptor's figures, a layer's least space, its wide metal's whatever the
 metal's width, the relaxed space at which the layout draws metal, a cut's and
 its arrays' space, a rule's space between two layers either way, and a MIM
 capacitor's top plate's space from another and from its plate's cuts; and the
-spaces that the decks ask beyond those, a table per PDK in the rows crate, each
-entry citing its rules (`seams::extras`). A MIM capacitor's bottom plate's space
-from other metal of its layer is the one rule read by the shapes, not their
-layers alone: a shape of a piece of metal that holds a shape under a top plate
-keeps it, the plate merged as the decks measure it, read as
-`spacing::capacitor_spaces` reads a plate (`stacking::bottom_plates`), and no
-other metal of the layer, though its cell draws a capacitor; a row of cells'
-bound keeps it so from the routing too (`instances::bound_spaces`). Held of
-every m3 shape of a cell that draws a top plate, it parted the DAC comparator's
-arrays' two top-plate columns on sky130A, which its meet puts 0.97 um apart, by
-1.2 um, where KLayout holds capm.2b_a from the plate itself. Two cells that one
-`exclude_fill` groups, a diagram's statement that the rows' declarations carry
-(`Declarations.fill_groups`, rows of cells' instances and passive rows'
-devices), keep no space between two fill markers on one layer, the PDK's fill
-exclusion and its stated fill exclusions (gf180mcuD's NDMY and PMNDMY, sky130A's
-waffle drops), each within the areas that its cell states, the shapes of the
-PDK's first stated fill exclusion, as draw/finishing_checks.rs's `stated_areas`
-reads a placed block's, side by side and one above the other
-(`instances::fill_tags`, `beside_cells`, `Cells::fills`): An `exclude_fill` of
-placed blocks alone draws the PDK's fill exclusions over the box of each cluster
-of its members' stated areas, an area or a cluster joining another whose box
-stands nearer than the fill exclusion's space (layout_library.md, "A block
-states where the foundry's fill is kept out, ..."), so that two such markers
-nearer than the space have their areas nearer too, of one cluster, and the
-statement draws its box, which covers both; a statement that also names passive
-devices draws one bounding box over all of its blocks' stated areas and its
-passive rows' drawn bounds. `finish` checks the fill exclusion's space on every
-shape of it that the cell and its blocks draw, merged, notches included, so that
-a break of DE.4 among them is refused before its DRC; a block drawn elsewhere,
-an external GDS, is left to DRC at sign-off (`fill_exclusion::crowded`;
-layout_library.md, "A block states where the foundry's fill is kept out, ...").
-The placement waives the space only where it shows the layer keeps it, never
-nearer, though sometimes further than it need: side by side, a cell's markers
-keep the space from that box over the cells before it (`instances::bridges`),
-but its group's own, and a cell of a group waives the space only where the box
-that its group then forms or grows, an area joining a cluster near its box as
-the statement joins it, stands the space from every other shape of the fill
-exclusion that the placement knows: those among the cells of no group, of
-another, or beyond its cell's areas, and every other group's box; one that
-touches or overlaps it counts as nearer, as a merge alone doesn't show the
-merged outline free of notches, which the placement doesn't measure. Else it
-keeps the whole space (`instances::waiver_holds`; Sol's cases: an ungrouped
-marker over [0, 5] x [50, 55] um and a group's over [6, 11] x [0, 5] and \[25,
-30\] x [0, 55], whose box would stand 1 um from the first; and one group's box
-over [0, 5] x [0, 55] and [5, 27] x [0, 5] and another's over [28, 33] x \[75,
-80\] and [47, 52] x [25, 75], 1 um apart). In a mirrored row, whose two cells at
-mirrored places are images of each other but may be of different groups, a cell
-stands as far as either half asks: each check of a right cell runs again with
-every cell taking its image's group, which is the left half's check reflected
-(`instances::mirrored`; Sol's case: a pair 6 um wide under NDMY 5 um wide on
-each side, the right pair alone a group, which the waiver would stand 1 um
-apart, and so its images, of no group). Every cell that it places is wholly in
-its request, as it refuses a cell drawn elsewhere. One above the other, the
-placement doesn't foresee the box, and stacked rows rely on `finish`. A cell of
-no group, or of another, and a marker beyond its cell's stated areas, as a MIM
-capacitor's own NDMY over its bottom plate, which no statement's box need cover,
-keep the whole space; DE.4's 20 um held the DAC comparator's arrays' NDMY apart
-on gf180mcuD, where `exclude_fill(arrays)` merges it. A rule that measures a
-shape within a layer, as a gate within poly, a poly contact within its contact
-or an unsalicided poly within its salicide block, is held between that layer and
-the other, as a shape within a layer stands at least as far from another as the
-layer does; a rule of a cell's derived shape that grows past its layers, as
-sky130A's bottom plate sized from the top plate, by the layers that the cell's
-own rules make enclose it; and a rule whose shapes only one marker makes, where
-the marker reaches past them, as a poly resistor's poly, which is resistor poly
-wherever it touches poly.res or RES_MK, where either side draws the marker
-(`Extra.when`); else always. A marker that makes a shape of its own rules of
-what it touches, as poly.res makes resistor poly of all the poly that it touches
-and gf180mcuD's RES_MK, SAB and RESISTOR make resistor poly of implanted poly,
-keeps from the other cell's shapes of that layer the space that its rules ask of
-what it makes (poly.res 0.48 um from poly, RES_MK and SAB 0.6 um, RESISTOR 0.4
-um), so that it touches none of them and no cell's shape is ever its neighbour's
-marked shape; the scoping by `when` then holds for the cells' own shapes. This
-assumes that a parent draws no marker over its children: it draws wires. A rule
-whose requirement within a cell tightens where another layer stands near holds
-that layer from the other cell's shapes at the distance that tightens it:
-gf180mcuD's PP.5d II, a P+ implant within 0.43 um of an n-well extending 0.16 um
-past its COMP, holds nwell 0.43 um from pplus; NP.11 and PP.11, no butted
-implant within 0.43 um of an n-well edge, and NP.3c, whose 0.16 um space selects
-PCOMP outside an n-well within 0.43 um of it
+spaces that the decks ask beyond those, each entry citing its rules, which each
+PDK's descriptor states (`LayoutRules.seam_spaces`;
+decisions/pdks_and_tools.md). A MIM capacitor's bottom plate's space from other
+metal of its layer is the one rule read by the shapes, not their layers alone: a
+shape of a piece of metal that holds a shape under a top plate keeps it, the
+plate merged as the decks measure it, read as `spacing::capacitor_spaces` reads
+a plate (`stacking::bottom_plates`), and no other metal of the layer, though its
+cell draws a capacitor; a row of cells' bound keeps it so from the routing too
+(`instances::bound_spaces`). Held of every m3 shape of a cell that draws a top
+plate, it parted the DAC comparator's arrays' two top-plate columns on sky130A,
+which its meet puts 0.97 um apart, by 1.2 um, where KLayout holds capm.2b_a from
+the plate itself. Two cells that one `exclude_fill` groups, a diagram's
+statement that the rows' declarations carry (`Declarations.fill_groups`, rows of
+cells' instances and passive rows' devices), keep no space between two fill
+markers on one layer, the PDK's fill exclusion and its stated fill exclusions
+(gf180mcuD's NDMY and PMNDMY, sky130A's waffle drops), each within the areas
+that its cell states, the shapes of the PDK's first stated fill exclusion, as
+draw/finishing_checks.rs's `stated_areas` reads a placed block's, side by side
+and one above the other (`instances::fill_tags`, `beside_cells`,
+`Cells::fills`): An `exclude_fill` of placed blocks alone draws the PDK's fill
+exclusions over the box of each cluster of its members' stated areas, an area or
+a cluster joining another whose box stands nearer than the fill exclusion's
+space (layout_library.md, "A block states where the foundry's fill is kept out,
+..."), so that two such markers nearer than the space have their areas nearer
+too, of one cluster, and the statement draws its box, which covers both; a
+statement that also names passive devices draws one bounding box over all of its
+blocks' stated areas and its passive rows' drawn bounds. `finish` checks the
+fill exclusion's space on every shape of it that the cell and its blocks draw,
+merged, notches included, so that a break of DE.4 among them is refused before
+its DRC; a block drawn elsewhere, an external GDS, is left to DRC at sign-off
+(`fill_exclusion::crowded`; layout_library.md, "A block states where the
+foundry's fill is kept out, ..."). The placement waives the space only where it
+shows the layer keeps it, never nearer, though sometimes further than it need:
+side by side, a cell's markers keep the space from that box over the cells
+before it (`instances::bridges`), but its group's own, and a cell of a group
+waives the space only where the box that its group then forms or grows, an area
+joining a cluster near its box as the statement joins it, stands the space from
+every other shape of the fill exclusion that the placement knows: those among
+the cells of no group, of another, or beyond its cell's areas, and every other
+group's box; one that touches or overlaps it counts as nearer, as a merge alone
+doesn't show the merged outline free of notches, which the placement doesn't
+measure. Else it keeps the whole space (`instances::waiver_holds`; Sol's cases:
+an ungrouped marker over [0, 5] x [50, 55] um and a group's over [6, 11] x \[0,
+5\] and [25, 30] x [0, 55], whose box would stand 1 um from the first; and one
+group's box over [0, 5] x [0, 55] and [5, 27] x [0, 5] and another's over \[28,
+33\] x [75, 80] and [47, 52] x [25, 75], 1 um apart). In a mirrored row, whose
+two cells at mirrored places are images of each other but may be of different
+groups, a cell stands as far as either half asks: each check of a right cell
+runs again with every cell taking its image's group, which is the left half's
+check reflected (`instances::mirrored`; Sol's case: a pair 6 um wide under NDMY
+5 um wide on each side, the right pair alone a group, which the waiver would
+stand 1 um apart, and so its images, of no group). Every cell that it places is
+wholly in its request, as it refuses a cell drawn elsewhere. One above the
+other, the placement doesn't foresee the box, and stacked rows rely on `finish`.
+A cell of no group, or of another, and a marker beyond its cell's stated areas,
+as a MIM capacitor's own NDMY over its bottom plate, which no statement's box
+need cover, keep the whole space; DE.4's 20 um held the DAC comparator's arrays'
+NDMY apart on gf180mcuD, where `exclude_fill(arrays)` merges it. A rule that
+measures a shape within a layer, as a gate within poly, a poly contact within
+its contact or an unsalicided poly within its salicide block, is held between
+that layer and the other, as a shape within a layer stands at least as far from
+another as the layer does; a rule of a cell's derived shape that grows past its
+layers, as sky130A's bottom plate sized from the top plate, by the layers that
+the cell's own rules make enclose it; and a rule whose shapes only one marker
+makes, where the marker reaches past them, as a poly resistor's poly, which is
+resistor poly wherever it touches poly.res or RES_MK, where either side draws
+the marker (`SeamSpace.when`); else always. A marker that makes a shape of its
+own rules of what it touches, as poly.res makes resistor poly of all the poly
+that it touches and gf180mcuD's RES_MK, SAB and RESISTOR make resistor poly of
+implanted poly, keeps from the other cell's shapes of that layer the space that
+its rules ask of what it makes (poly.res 0.48 um from poly, RES_MK and SAB 0.6
+um, RESISTOR 0.4 um), so that it touches none of them and no cell's shape is
+ever its neighbour's marked shape; the scoping by `when` then holds for the
+cells' own shapes. This assumes that a parent draws no marker over its children:
+it draws wires. A rule whose requirement within a cell tightens where another
+layer stands near holds that layer from the other cell's shapes at the distance
+that tightens it: gf180mcuD's PP.5d II, a P+ implant within 0.43 um of an n-well
+extending 0.16 um past its COMP, holds nwell 0.43 um from pplus; NP.11 and
+PP.11, no butted implant within 0.43 um of an n-well edge, and NP.3c, whose 0.16
+um space selects PCOMP outside an n-well within 0.43 um of it
 (third_party/drc/gf180mcuD/sections/implants.drc), hold by nwell's 0.43 um from
 COMP; NP.5d and PP.3c measure within a cell's own well, which nwell's space
 keeps from another's; sky130A has none that reaches across a seam. The via
@@ -5176,10 +5176,11 @@ layer), and on gf180mcuD via4 within 0.4 of the top plate or 0.5 of its cuts,
 the seam's spaces for MIMTM.5 and MIMTM.9 (0.4 um between the top plate and a
 Via4 on the bottom plate's Metal4, 0.5 among the Via4s on the top plate), which
 hold any via4 so, conservatively; and each cut that the PDK's decks refuse on a
-MIM capacitor's bottom plate metal (`seams::plate_cuts`), where the pin is on
-the plate's layer and its piece of the row's metal there touches the top plate:
-gf180mcuD's via3, as its deck reads the bottom plate as the Metal4 that
-interacts with FuseTop and flags Via3 on it outside FuseTop (MIMTM.10,
+MIM capacitor's bottom plate metal, which the PDK's descriptor states
+(`CapacitorLayout.forbidden_bottom_cuts`), where the pin is on the plate's layer
+and its piece of the row's metal there touches the top plate: gf180mcuD's via3,
+as its deck reads the bottom plate as the Metal4 that interacts with FuseTop and
+flags Via3 on it outside FuseTop (MIMTM.10,
 third_party/drc/gf180mcuD/sections/metal.drc), the manual reaching the plate
 through Via4 alone. The lowering refuses, in its reading's checks, a via that
 draws such a cut where it joins the pin's metal on the pin's layer, at the pin
@@ -5215,12 +5216,10 @@ the pin, within it, and end at a via there as near the plate); a landing window
 narrowed for each cut (one window holds every cut of a via, a rectangle, and the
 pin's metal clear of a plate need be no rectangle); the proof measuring the
 seam's spaces between the routing and the shapes drawn before it (it steers
-nothing, and every block's lowering would be measured against the rows crate's
-table); the cuts that a bottom plate refuses in the PDK's descriptor (it is the
-decks' reading beyond the descriptor's figures, which the rows crate's seam
-table holds with its rules, as `seams::extras` holds the rest); the refusal by
-the graph's joins alone (a meet's pins, or two touching wires of the net that
-the graph doesn't join, merge on the plate's layer all the same).
+nothing, and every block's lowering would be measured against the seam's
+spaces); the refusal by the graph's joins alone (a meet's pins, or two touching
+wires of the net that the graph doesn't join, merge on the plate's layer all the
+same).
 
 **A row of cells' cells' own shapes on `m1` to `m5` are objects of their layer
 and their net, with their spaces, whether or not a cell has fill there; the

@@ -1461,13 +1461,13 @@ where
     report.transients.extend(found.transients);
     // On a PDK that marks a diffusion that its circuit may forward-bias,
     // the block's statements of its junctions.
-    if !pdk
+    if let Some(layout) = pdk
         .layout
         .as_option()
-        .map_or("", |l| l.latchup_mark.as_str())
-        .is_empty()
+        .filter(|l| !l.latchup_mark.is_empty())
     {
         report.latchup_marked = true;
+        report.latchup_mark_source = layout.latchup_mark_source.clone();
         let mut stated: Vec<(String, String)> = forward_biased(&*dut()?)?
             .iter()
             .map(|(item, why)| (item.clone(), why.clone()))
