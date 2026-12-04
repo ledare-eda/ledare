@@ -11,9 +11,15 @@ bits: 5
 # PDK's smallest unit, 2 um square, would give 0.23.
 unit_width { um: 3 }
 unit_length { um: 3 }
+# A track's pitch in a channel: the room that the lowering keeps for a
+# landing via's pad on m4, 165 nm from the via's centre (half its 200 nm
+# cut and met4.3's 65 nm enclosure), the 300 nm of m4's space and half the
+# next track's 300 nm width, more than m4's 600 nm of width and space.
+track_pitch { nm: 615 }
 # The channels' height less their tracks' pitches, the least that the
-# lowering asks at 5 bits, whose rows hold 4 tracks at most.
-channel_base { nm: 3025 }
+# lowering asks at 5 bits, whose rows hold 4 tracks at most; at another
+# number of bits it holds with `track_pitch`, as the lowering's own.
+channel_base { nm: 2965 }
 # vss's column, as wide as holds the cell at the SAR ADC's column's width,
 # 37.575 um.
 vss_width { nm: 1210 }

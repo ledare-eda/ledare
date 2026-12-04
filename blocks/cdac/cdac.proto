@@ -27,11 +27,20 @@ message CdacParameters {
   repeated ledare.SingleCuts single_cuts = 4 [(ledare.variant) = true];
   // The gaps between neighbouring rows of units, their channels, pinned, as
   // an array whose bits stand in its rows in unequal shares pins them
-  // (docs/procedural_layouts.md, "Rows of capacitor units"): this, and a
-  // track's pitch on the tracks' metal for each track of the row with the
-  // most bottom plates' nets, which the script derives from `bits`; unset
-  // where the lowering derives each.
+  // (docs/procedural_layouts.md, "Rows of capacitor units"): this, and
+  // `track_pitch` for each track of the row with the most bottom plates'
+  // nets, which the script counts from `bits`; unset where the lowering
+  // derives each. It is calibrated at one number of bits, the least that
+  // the lowering asks there less that many tracks' pitches, so it holds at
+  // another number of bits only where `track_pitch` is the lowering's own.
+  // Set together with `track_pitch`.
   ledare.Length channel_base = 5;
+  // A track's pitch in a channel: the room that the lowering keeps for the
+  // track's landing via's pad on the tracks' metal, from the via's centre,
+  // the space to the next track and half that track's width, which is more
+  // than the metal's width and space: 1060 nm on gf180mcuD against 950 nm,
+  // and 615 nm on sky130A against 600 nm. Set together with `channel_base`.
+  ledare.Length track_pitch = 7;
   // The width of vss's column, the outermost, on m2; unset for a via's pad
   // across it. Wider, it holds the cell at least as wide as the SAR ADC's
   // column (requirements/sar_adc.bzl, `column_width`), which is the width

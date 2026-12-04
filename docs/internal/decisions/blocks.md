@@ -4188,8 +4188,11 @@ post-layout DNL was 0.06 LSB on SKY130 instead of 0.005. Its script,
 `cdac.stk.star`, draws the grid as rows of capacitor units
 (decisions/routing.md, "A row of capacitor units is a script's word, ..."): its
 channels are pinned, as the bits stand in the rows in unequal shares, at a
-height that follows from `bits`, a base per PDK and a track's pitch for each
-track of the row with the most nets; each channel's lower shield is held the
+height that follows from `bits`, a base per PDK and a track's pitch, also the
+PDK's, for each track of the row with the most nets (gf180mcuD's is 1.06 µm and
+sky130A's 0.615 µm, more than their metals' width and space, as the lowering
+keeps the room of a track's landing via's pad, a figure that `rules()` doesn't
+give, so the parameters state it); each channel's lower shield is held the
 plate's space from the row below with its pads, and its upper shield by its own
 shapes alone, beside the feet; the shields reach the cell's left edge, past the
 top plate's column; and each variant states its own single cuts, the column
@@ -4215,7 +4218,12 @@ further from alike, for 0.002 of sky130A's gain); shields that end left of the
 array, right of the top plate's column (on sky130A the worst spread of the bits'
 coupling per unit to the top plate rose from 6.9 to 11.3 times its limit); top
 plates' runs twice as wide (their end pads stood the top plate's pin further in
-from the cell's edge, which the DAC comparator's seam reads).
+from the cell's edge, which the DAC comparator's seam reads); a track's pitch
+read from `rules()` as the tracks' metal's width and space (on gf180mcuD it is
+0.11 µm short and on sky130A 15 nm, which the base's calibration at 5 bits
+absorbed for four tracks and at 6 bits on gf180mcuD did not: the array did not
+draw), or a figure for a via's end pad's room in `rules()` (it is the lowering's
+reading of G13's pad, which would move with it).
 
 ## Voltage divider
 

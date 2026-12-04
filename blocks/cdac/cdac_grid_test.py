@@ -101,7 +101,8 @@ def _written(bits: int) -> Grid:
         bits=bits,
         unit_width={"nm": 3000},
         unit_length={"nm": 3000},
-        channel_base={"nm": 3025},
+        channel_base={"nm": 2965},
+        track_pitch={"nm": 615},
     )
     layout = script_drawer.ScriptLayout(
         cdac,

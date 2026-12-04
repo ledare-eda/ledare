@@ -133,23 +133,31 @@ plate's capacitance to `vss` from 18.1 to about 23 fF on sky130A, and the gain
 to 0.967, under its 0.97; held with their pads both, the channels were 0.8 µm
 taller. The bits stand in the rows in unequal shares, so the channels are
 pinned, which keeps the centroids where the grid puts them, at a height that
-follows from `bits`: the parameters' `channel_base`, and a track's pitch for
+follows from `bits`: the parameters' `channel_base`, and their `track_pitch` for
 each track of the row with the most nets, 5.425 µm on sky130A and 7.32 µm on
 gf180mcuD at 5 bits from a row's feet to the row below, the least that the
-lowering asked. A variant of other bits states its own single cuts, which the
-proto names. A tie of the substrate, a rail of taps below the lowest channel,
-ties it to `vss`: without one, the substrate is a node of its own in the
-extracted netlist. Its rail runs on right on `m1`, under the columns, to
-`vss`'s, which it lands on by a via1. Every port's pin is a column over the
-cell's height, a via's pad wide, on `m3`, but the substrate's, `vss`, on `m2`: a
-parent's ground column stands on it on `m2` and joins the parent's ground rail
-on `m1` by a via1 alone, as the [DAC comparator](../dac_comparator)'s does just
-above the array, where a via2's `m3` pad, from a column on `m3`, would stand
-nearer the array's other columns, at their least pitch, than the rows' placement
-holds a parent's metal from them. The shields join it by stacks of vias from
-`m2`. The vias where a track or a shield lands on its column keep one cut, by
-name (the parameters' `single_cuts`), as the columns stand at their least pitch;
-the units' escapes, the top plates' landings and the tie's hold two.
+lowering asked. A track's pitch is more than the metal's width and space, as the
+lowering keeps the room of each track's landing via's pad, which `rules()`
+doesn't give, so the pitch is a parameter: 0.615 µm on sky130A, against m4's 0.6
+µm, and 1.06 µm on gf180mcuD, against m5's 0.95 µm. The base is the least height
+that the lowering asks at 5 bits less 4 tracks' pitches, so a variant of other
+bits keeps both for its channels. It states its own single cuts, which the proto
+names; and from 7 bits on gf180mcuD the rows' one fill exclusion passes the
+15,000 µm² that DE.3 allows, which the script would have to split. A tie of the
+substrate, a rail of taps below the lowest channel, ties it to `vss`: without
+one, the substrate is a node of its own in the extracted netlist. Its rail runs
+on right on `m1`, under the columns, to `vss`'s, which it lands on by a via1.
+Every port's pin is a column over the cell's height, a via's pad wide, on `m3`,
+but the substrate's, `vss`, on `m2`, a via's pad wide or the parameters'
+`vss_width`: a parent's ground column stands on it on `m2` and joins the
+parent's ground rail on `m1` by a via1 alone, as the
+[DAC comparator](../dac_comparator)'s does just above the array, where a via2's
+`m3` pad, from a column on `m3`, would stand nearer the array's other columns,
+at their least pitch, than the rows' placement holds a parent's metal from them.
+The shields join it by stacks of vias from `m2`. The vias where a track or a
+shield lands on its column keep one cut, by name (the parameters'
+`single_cuts`), as the columns stand at their least pitch; the units' escapes,
+the top plates' landings and the tie's hold two.
 
 The layout is 37.6 × 47.0 µm on sky130A and 60.3 × 71.9 µm on gf180mcuD, mostly
 channels: across each, a row's plates stand 6.03 µm from the next row's on
