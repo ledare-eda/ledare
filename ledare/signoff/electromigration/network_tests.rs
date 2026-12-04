@@ -2345,7 +2345,8 @@ fn streaming_without_sections_charges_canonicalization_to_step_budget() {
     );
 
     // Layer-wide diagonal preparation on a multi-piece layer labels layer scope explicitly
-    // (not `on piece`) and reports the layer's combined cell and block counts.
+    // (not `on piece`), counts distinct cuts across pieces without double-counting a shared via,
+    // and reports the layer's combined cell and block counts.
     let mut diag_rules = rules();
     diag_rules.min_width_nm.insert("m1".into(), 100);
     let two_pieces_one_net = cell(
@@ -2354,6 +2355,9 @@ fn streaming_without_sections_charges_canonicalization_to_step_budget() {
             shape("m1", rect(700, 200, 1700, 500), "a"),
             shape("m1", rect(5000, 0, 6000, 300), "a"),
             shape("m1", rect(5700, 200, 6700, 500), "a"),
+            // One via straddling both disconnected m1 pieces must count as 1 distinct layer cut.
+            shape("via", rect(900, 100, 5100, 200), "a"),
+            shape("m2", rect(800, 50, 5200, 250), "a"),
         ],
         vec![Pin {
             net: "a".into(),
@@ -2411,9 +2415,54 @@ fn streaming_without_sections_charges_canonicalization_to_step_budget() {
     };
     assert!(
         msg_layer.contains("net a, layer m1")
-            && msg_layer.contains("on layer (2 pieces in (0, 0)-(6.7, 0.5) um; 4 shapes, 0 cuts;")
+            && msg_layer.contains("on layer (2 pieces in (0, 0)-(6.7, 0.5) um; 4 shapes, 1 cuts;")
             && msg_layer.contains(&format!("{total_cells} cells across {total_blocks} blocks"))
             && !msg_layer.contains("on piece"),
         "{msg_layer}"
+    );
+
+    // Bounded cut-count lookup on a canonicalization refusal stops within
+    // `MAX_DIAGNOSTIC_CUT_CHECKS` and reports `cut count unavailable` rather than doing
+    // quadratic work across many piece shapes and non-overlapping joining cuts.
+    let mut big_shapes = Vec::with_capacity(520);
+    for i in 0..260i64 {
+        big_shapes.push(shape(
+            "m1",
+            rect(
+                base + i * 10,
+                i * 10,
+                base + (i + 1) * 10 + 1,
+                (i + 1) * 10 + 1,
+            ),
+            "a",
+        ));
+    }
+    for i in 0..260i64 {
+        // Place vias inside the piece's bounding box but outside every staircase step.
+        big_shapes.push(shape(
+            "via",
+            rect(base + 500 + i * 5, 0, base + 500 + i * 5 + 2, 2),
+            "a",
+        ));
+    }
+    let big_cell = cell(big_shapes, Vec::new());
+    let Err(Stopped::Raised(Raised::Memory(msg_bounded))) = each_network_with_budgets(
+        &big_cell,
+        &rules_auto,
+        1.0,
+        3.0,
+        None,
+        LayerSections::None,
+        None,
+        zero_steps_stream,
+        |_| Ok::<(), ()>(()),
+    ) else {
+        panic!("expected canonicalization step refusal with bounded cut diagnostic");
+    };
+    assert!(
+        msg_bounded.contains("net a, layer m1")
+            && msg_bounded.contains("on piece ")
+            && msg_bounded.contains("260 shapes, cut count unavailable"),
+        "{msg_bounded}"
     );
 }

@@ -634,24 +634,33 @@ enum RefusalScope {
 }
 
 impl RefusalScope {
-    fn format_loc(self, shapes: usize, cuts: usize, mesh: Option<PieceMeshCounts>) -> String {
+    fn format_loc(
+        self,
+        shapes: usize,
+        cuts: Option<usize>,
+        mesh: Option<PieceMeshCounts>,
+    ) -> String {
+        let cuts_desc = match cuts {
+            Some(c) => format!("{c} cuts"),
+            None => "cut count unavailable".to_string(),
+        };
         let counts = mesh
             .map(|m| format!("; {}", m.format()))
             .unwrap_or_default();
         match self {
-            Self::Piece(b) => format!("on piece {b} ({shapes} shapes, {cuts} cuts{counts})"),
+            Self::Piece(b) => format!("on piece {b} ({shapes} shapes, {cuts_desc}{counts})"),
             Self::Layer {
                 bound: Some(b),
                 pieces: 1,
-            } => format!("on layer (1 piece {b}; {shapes} shapes, {cuts} cuts{counts})"),
+            } => format!("on layer (1 piece {b}; {shapes} shapes, {cuts_desc}{counts})"),
             Self::Layer {
                 bound: Some(b),
                 pieces,
-            } => format!("on layer ({pieces} pieces in {b}; {shapes} shapes, {cuts} cuts{counts})"),
+            } => format!("on layer ({pieces} pieces in {b}; {shapes} shapes, {cuts_desc}{counts})"),
             Self::Layer {
                 bound: None,
                 pieces,
-            } => format!("on layer ({pieces} pieces; {shapes} shapes, {cuts} cuts{counts})"),
+            } => format!("on layer ({pieces} pieces; {shapes} shapes, {cuts_desc}{counts})"),
         }
     }
 }
@@ -780,7 +789,7 @@ impl NetBudget<'_> {
         layer: &str,
         scope: RefusalScope,
         shapes: usize,
-        cuts: usize,
+        cuts: Option<usize>,
         mesh: Option<PieceMeshCounts>,
         refusal: DiagonalRefusal,
     ) -> String {
@@ -908,7 +917,7 @@ impl NetBudget<'_> {
         layer: &str,
         scope: RefusalScope,
         shapes: usize,
-        cuts: usize,
+        cuts: Option<usize>,
         mesh: Option<PieceMeshCounts>,
         err: Raised,
     ) -> Raised {
@@ -1149,11 +1158,16 @@ struct PieceMeta {
     cuts: usize,
 }
 
-fn layer_meta(pieces: &[PieceMeta]) -> (Option<Rect>, usize, usize) {
-    let bound = Rect::bounding(pieces.iter().map(|p| p.bound));
-    let shapes = pieces.iter().map(|p| p.shapes).sum();
-    let cuts = pieces.iter().map(|p| p.cuts).sum();
-    (bound, shapes, cuts)
+#[derive(Default)]
+struct LayerMeta {
+    pieces: Vec<PieceMeta>,
+    distinct_cuts: usize,
+}
+
+fn layer_summary(meta: &LayerMeta) -> (Option<Rect>, usize, usize) {
+    let bound = Rect::bounding(meta.pieces.iter().map(|p| p.bound));
+    let shapes = meta.pieces.iter().map(|p| p.shapes).sum();
+    (bound, shapes, meta.distinct_cuts)
 }
 
 fn layer_mesh_counts(pieces: &[(RawMesh, usize)]) -> Option<PieceMeshCounts> {
@@ -1186,8 +1200,8 @@ struct Builder<'a> {
     /// Each wire layer's meshes, with the node of each one's first cell,
     /// and the pieces by where they are.
     meshes: BTreeMap<&'a str, Vec<(RawMesh, usize)>>,
-    /// Per-piece bounding box, shape count, and cut count for diagnostics.
-    piece_meta: HashMap<&'a str, Vec<PieceMeta>>,
+    /// Per-layer piece metadata and deduplicated cut count for diagnostics.
+    layer_meta: HashMap<&'a str, LayerMeta>,
     places: HashMap<&'a str, Index>,
     cuts: Vec<Cut>,
     ends: Vec<(usize, usize)>,
@@ -1369,6 +1383,42 @@ fn group_density_obstacles<'a>(
     }
 }
 
+/// Upper bound on rectangle overlap checks performed while counting cuts for a
+/// refusal diagnostic after a step guard has already fired.
+const MAX_DIAGNOSTIC_CUT_CHECKS: usize = 1 << 16;
+
+fn bounded_piece_cut_count(
+    piece: &[Rect],
+    bound: Rect,
+    joining_cuts: &[Rect],
+    max_checks: usize,
+) -> Option<usize> {
+    if joining_cuts.is_empty() {
+        return Some(0);
+    }
+    if joining_cuts.len() > max_checks {
+        return None;
+    }
+    let mut checks = joining_cuts.len();
+    let mut count = 0usize;
+    for cut in joining_cuts {
+        if !cut.overlaps(&bound) {
+            continue;
+        }
+        for r in piece {
+            checks += 1;
+            if checks > max_checks {
+                return None;
+            }
+            if cut.overlaps(r) {
+                count += 1;
+                break;
+            }
+        }
+    }
+    Some(count)
+}
+
 /// Resolves a wire layer's minimum feature width, falling back to the
 /// narrowest drawn feature across its pieces when the PDK rule leaves it zero.
 #[allow(clippy::too_many_arguments)]
@@ -1405,10 +1455,8 @@ fn layer_min_width_nm(
             };
             result.map_err(|err| {
                 let bound = Rect::bounding(piece.iter().copied()).expect("a piece has shapes");
-                let cuts = joining_cuts
-                    .iter()
-                    .filter(|cut| piece.iter().any(|r| cut.overlaps(r)))
-                    .count();
+                let cuts =
+                    bounded_piece_cut_count(&piece, bound, joining_cuts, MAX_DIAGNOSTIC_CUT_CHECKS);
                 budget.map_diagonal_error(
                     net,
                     layer,
@@ -1550,7 +1598,7 @@ impl<'a> Builder<'a> {
             rects: Vec::new(),
             nodes: Sets::default(),
             meshes: BTreeMap::new(),
-            piece_meta: HashMap::new(),
+            layer_meta: HashMap::new(),
             places: HashMap::new(),
             cuts: Vec::new(),
             ends: Vec::new(),
@@ -1617,6 +1665,7 @@ impl<'a> Builder<'a> {
         let mut layer_obstacles = build_layer_obstacles(layer_sections, layer_faces, layer_pins);
         let mut layer_meshes = Vec::new();
         let mut layer_piece_meta = Vec::new();
+        let mut seen_cuts = vec![false; joining_cuts.len()];
         let places = self.places.entry(layer).or_default();
         for group in groups {
             let piece: Vec<Rect> = group.iter().map(|&k| piece_rects[k]).collect();
@@ -1630,6 +1679,9 @@ impl<'a> Builder<'a> {
                 .collect();
             under.sort_unstable();
             under.dedup();
+            for &k in &under {
+                seen_cuts[k] = true;
+            }
             let cuts: Vec<Rect> = under.iter().map(|&k| joining_cuts[k]).collect();
             let bound = Rect::bounding(piece.iter().copied()).expect("a piece has shapes");
             let most = budget.most_cells();
@@ -1678,7 +1730,7 @@ impl<'a> Builder<'a> {
                         layer,
                         RefusalScope::Piece(bound),
                         shapes,
-                        cuts,
+                        Some(cuts),
                         mesh,
                         Raised::Memory(message),
                     ),
@@ -1717,7 +1769,14 @@ impl<'a> Builder<'a> {
             layer_meshes.push((raw, first));
         }
         self.meshes.insert(layer, layer_meshes);
-        self.piece_meta.insert(layer, layer_piece_meta);
+        let distinct_cuts = seen_cuts.into_iter().filter(|&seen| seen).count();
+        self.layer_meta.insert(
+            layer,
+            LayerMeta {
+                pieces: layer_piece_meta,
+                distinct_cuts,
+            },
+        );
         Ok(())
     }
 
@@ -2121,7 +2180,7 @@ impl<'a> Builder<'a> {
         &mut self,
         layer: &str,
         pieces: &[(RawMesh, usize)],
-        piece_meta: &[PieceMeta],
+        meta: &LayerMeta,
         inputs: &LayerBuildInputs<'_>,
         numbers: &mut NodeNumbers,
         graph: &mut AssembledGraph,
@@ -2143,7 +2202,7 @@ impl<'a> Builder<'a> {
             &mut budget.diag,
         )
         .map_err(|err| {
-            let (bound, shapes, cuts) = layer_meta(piece_meta);
+            let (bound, shapes, cuts) = layer_summary(meta);
             budget.map_diagonal_error(
                 self.net,
                 layer,
@@ -2152,7 +2211,7 @@ impl<'a> Builder<'a> {
                     pieces: pieces.len(),
                 },
                 shapes,
-                cuts,
+                Some(cuts),
                 layer_mesh_counts(pieces),
                 err,
             )
@@ -2186,7 +2245,7 @@ impl<'a> Builder<'a> {
                 }
             }));
             if !raw.diagonals.is_empty() {
-                let meta = piece_meta[idx];
+                let piece = meta.pieces[idx];
                 found.extend(
                     finalize_piece_diagonals(
                         raw,
@@ -2201,9 +2260,9 @@ impl<'a> Builder<'a> {
                         budget.map_diagonal_error(
                             self.net,
                             layer,
-                            RefusalScope::Piece(meta.bound),
-                            meta.shapes,
-                            meta.cuts,
+                            RefusalScope::Piece(piece.bound),
+                            piece.shapes,
+                            Some(piece.cuts),
                             Some(PieceMeshCounts::from_mesh(mesh)),
                             err,
                         )
@@ -2216,7 +2275,7 @@ impl<'a> Builder<'a> {
                 .sections
                 .append_layer(layer, found, &mut budget.diag)
                 .map_err(|err| {
-                    let (bound, shapes, cuts) = layer_meta(piece_meta);
+                    let (bound, shapes, cuts) = layer_summary(meta);
                     budget.map_diagonal_error(
                         self.net,
                         layer,
@@ -2225,7 +2284,7 @@ impl<'a> Builder<'a> {
                             pieces: pieces.len(),
                         },
                         shapes,
-                        cuts,
+                        Some(cuts),
                         layer_mesh_counts(pieces),
                         err,
                     )
@@ -2255,14 +2314,15 @@ impl<'a> Builder<'a> {
         let ends = std::mem::take(&mut self.ends);
         let mut graph = AssembledGraph::with_cut_ends(&mut self.nodes, &mut numbers, ends);
         let meshes = std::mem::take(&mut self.meshes);
-        let piece_meta = std::mem::take(&mut self.piece_meta);
+        let layer_meta = std::mem::take(&mut self.layer_meta);
+        let empty_meta = LayerMeta::default();
         let inputs = LayerBuildInputs {
             pin_points: std::mem::take(&mut self.pin_points),
             cut_nodes: std::mem::take(&mut self.cut_nodes),
             faces_by_layer: self.density_faces_by_layer(&meshes),
         };
         for (layer, pieces) in &meshes {
-            let meta = piece_meta.get(layer).map(Vec::as_slice).unwrap_or(&[]);
+            let meta = layer_meta.get(layer).unwrap_or(&empty_meta);
             self.assemble_layer(
                 layer,
                 pieces,
