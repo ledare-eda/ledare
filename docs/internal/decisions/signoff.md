@@ -6324,20 +6324,22 @@ checks, line order, titles, basis, `guideline_matching_rules`, DRC and matching
 omissions, unimplemented checks with their reasons, and spec-held guidelines,
 dropping any catalogue hazard the list leaves out while keeping full deck
 ownership during DRC classification so omitted decked hazards do not fall back
-onto the DRC row; unimplemented entries that have no counterpart in today's
-catalogue, such as a PDK listing `drc` as unimplemented, render an `Unsupported`
-row with the PDK's reason, whereas bundled PDKs' unimplemented catalogue hazards
-stay `UNLISTED` so tables remain byte-identical until a later content PR whose
-table diff the user reviews exposes their reasons), from `ESTIMATES` and
-`ESTIMATE_READERS` (each estimate of a check's figures and its readers) and from
-every report that its checks' actions wrote: DRC's, with the KLayout report
-among its files, LVS's, the sign-off checks', the matching, symmetry and
-electromigration checks', the voltage, resistor current, high-voltage wells',
-poly and hot carrier checks', and the spec's before and after layout, compiled
-to binary; and the circuit that the layout drew, by which the guidelines that
-only a spec's limit holds find the blocks that they are of ("A guideline of the
-PDK's that only a limit of the block's spec can hold ..."). It reads each
-process's whole catalogue as the table's set of answers fills it
+onto the DRC row; for every PDK, unimplemented entries whose key has no
+counterpart in the legacy catalogue (such as a PDK listing `drc` or a custom
+check as unimplemented) render an `Unsupported` row with the PDK's reason,
+whereas unimplemented entries whose key is in the legacy catalogue (such as
+`aging`) keep the legacy behaviour—normally `UNLISTED` (no visible row), while
+existing failure rows are kept—so bundled PDKs' tables remain byte-identical
+until a later content PR whose table diff the user reviews exposes their
+reasons), from `ESTIMATES` and `ESTIMATE_READERS` (each estimate of a check's
+figures and its readers) and from every report that its checks' actions wrote:
+DRC's, with the KLayout report among its files, LVS's, the sign-off checks', the
+matching, symmetry and electromigration checks', the voltage, resistor current,
+high-voltage wells', poly and hot carrier checks', and the spec's before and
+after layout, compiled to binary; and the circuit that the layout drew, by which
+the guidelines that only a spec's limit holds find the blocks that they are of
+("A guideline of the PDK's that only a limit of the block's spec can hold ...").
+It reads each process's whole catalogue as the table's set of answers fills it
 (pdks_and_tools.md, "A check's figure that the PDK leaves out is filled from
 Ledare's estimate ..."), for the source of the figures that a check holds where
 its report doesn't carry it (the electromigration limits'), and which hazards

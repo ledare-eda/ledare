@@ -1157,6 +1157,10 @@ fn list_guideline_matching_rules_drives_matching_split() {
     assert_eq!(guide_line.check, "Matching guidance");
     assert_eq!(guide_line.basis.as_known(), Some(Basis::GUIDELINE));
     assert_eq!(guide_line.rating.as_known(), Some(Rating::NOT_FOLLOWED));
+    assert_eq!(
+        guide_line.by,
+        "The matched groups' intents; for matching variation"
+    );
 
     let processes = vec![crate::table::process_table("sky130A", &found)];
     let table = SignoffTable {
@@ -1215,4 +1219,106 @@ fn list_guideline_matching_rules_drives_matching_split() {
         .expect("gf matching");
     assert_eq!(gf_rule.basis.as_known(), Some(Basis::RULE));
     assert_eq!(gf_rule.rating.as_known(), Some(Rating::NOT_OK));
+}
+
+/// An accepted voltage shortfall on a PDK that declares `voltages` a guideline
+/// renders `Not followed` and passes `voltages::inconsistent` /
+/// `gate::consistent`, while a rule shortfall still requires `Not OK`.
+#[test]
+fn accepted_voltage_guideline_shortfall_is_consistent() {
+    use listing::{Dict, Entry};
+    use signoff_table_rust_proto::ledare::signoff::table::SignoffTable;
+    use voltages_report_rust_proto::ledare::{VoltageFinding, VoltagesReport};
+
+    let make = |basis: CheckBasis| -> ProcessInputs {
+        let mut on = inputs("GF180MCUD_ANSWERS", "GF180MCUD_LIST");
+        on.pdk = "gf180mcuD".to_string();
+        on.list
+            .checks
+            .iter_mut()
+            .find(|e| e.key == "voltages")
+            .expect("voltages")
+            .basis = basis.into();
+        on.reports.voltages = Some(VoltagesReport {
+            cell: "toy".to_string(),
+            pdk: "gf180mcuD".to_string(),
+            device_count: 1,
+            declared: vec!["midway".to_string()],
+            no_activity: "DC only".to_string(),
+            source: "GF180MCU limits".to_string(),
+            conditions: "tt, 90 °C".to_string(),
+            supply_v: 3.3,
+            states: vec!["midway".to_string()],
+            supplies: vec![VoltageFinding {
+                item: "core: supply".to_string(),
+                sources: vec!["GF180MCU limits".to_string()],
+                volts: 3.3,
+                limit_v: 3.0,
+                ratio: 3.3 / 3.0,
+                over: true,
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        let mut entries = Dict::new();
+        entries.set(
+            "core: supply",
+            Entry {
+                why: "short pulse over nominal".to_string(),
+                at_most: Some(1.2),
+            },
+        );
+        on.listed.listed_entries.set("voltages", entries);
+        on
+    };
+
+    // Guideline basis: accepted shortfall renders `Not followed` and passes consistency.
+    let guide_inputs = make(CheckBasis::CHECK_BASIS_GUIDELINE);
+    let guide_slots = slots(&block(true, true), &guide_inputs).expect("guideline slots");
+    let supply = guide_slots
+        .iter()
+        .find(|s| s.key == "voltages" && s.check == "Voltages: supply")
+        .and_then(Slot::listed)
+        .expect("guideline supply row");
+    assert_eq!(supply.basis.as_known(), Some(Basis::GUIDELINE));
+    assert_eq!(supply.rating.as_known(), Some(Rating::NOT_FOLLOWED));
+    let processes = vec![crate::table::process_table("gf180mcuD", &guide_slots)];
+    let table = SignoffTable {
+        target: "//blocks/toy:toy_signoff_table".to_string(),
+        block: "//blocks/toy:toy".to_string(),
+        introduction: crate::render::introduction(&processes),
+        processes,
+        ..Default::default()
+    };
+    assert_eq!(crate::gate::consistent(&table), Vec::<String>::new());
+
+    // Mutating the guideline shortfall to `Not OK` or `OK` is rejected.
+    let mut wrong_rating = supply.clone();
+    wrong_rating.rating = Rating::NOT_OK.into();
+    assert!(!crate::voltages::inconsistent(&wrong_rating).is_empty());
+    wrong_rating.rating = Rating::OK.into();
+    assert!(!crate::voltages::inconsistent(&wrong_rating).is_empty());
+
+    // Rule basis: the same fixture renders `Not OK`, passes consistency, and rejects `Not followed`.
+    let rule_inputs = make(CheckBasis::CHECK_BASIS_RULE);
+    let rule_slots = slots(&block(true, true), &rule_inputs).expect("rule slots");
+    let rule_supply = rule_slots
+        .iter()
+        .find(|s| s.key == "voltages" && s.check == "Voltages: supply")
+        .and_then(Slot::listed)
+        .expect("rule supply row");
+    assert_eq!(rule_supply.basis.as_known(), Some(Basis::RULE));
+    assert_eq!(rule_supply.rating.as_known(), Some(Rating::NOT_OK));
+    let rule_processes = vec![crate::table::process_table("gf180mcuD", &rule_slots)];
+    let rule_table = SignoffTable {
+        target: "//blocks/toy:toy_signoff_table".to_string(),
+        block: "//blocks/toy:toy".to_string(),
+        introduction: crate::render::introduction(&rule_processes),
+        processes: rule_processes,
+        ..Default::default()
+    };
+    assert_eq!(crate::gate::consistent(&rule_table), Vec::<String>::new());
+    let mut wrong_rule = rule_supply.clone();
+    wrong_rule.rating = Rating::NOT_FOLLOWED.into();
+    assert!(!crate::voltages::inconsistent(&wrong_rule).is_empty());
 }

@@ -30,9 +30,9 @@ use listing::{Dict, Taken};
 use pool_reading::{Declared, OptOut, opt_out_verdict};
 use python_format::{format_g, format_general};
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Acceptance, AcceptedItem, CheckedBy, Family, Figure, HeldEstimate, Item, LeftOut, Line, Note,
-    Place, Rating, Resting, Sentence, Source, Worst as WorstData, held_estimate, left_out::Whose,
-    note::Kind as NoteKind, resting, sentence::Of as Says,
+    Acceptance, AcceptedItem, Basis, CheckedBy, Family, Figure, HeldEstimate, Item, LeftOut, Line,
+    Note, Place, Rating, Resting, Sentence, Source, Worst as WorstData, held_estimate,
+    left_out::Whose, note::Kind as NoteKind, resting, sentence::Of as Says,
 };
 use voltages_reading::{
     CHECK, CauseAt, List, NoKind, READS, Raised, SUBJECT, TransientFigure, apply_held, at, cause,
@@ -1502,8 +1502,9 @@ fn items_problems(line: &Line) -> Vec<String> {
     // infinity or a figure of the block's own makes other. What the row's
     // words decide of it, of a row that its test doesn't fail: no judged
     // item over and accepted by nothing, which the test would fail; and its
-    // rating Not OK exactly where a judged item that its figures hold is
-    // over (`row_over`) or a statement of forward bias is stale.
+    // rating Not OK (or Not followed for a guideline) exactly where a judged
+    // item that its figures hold is over (`row_over`) or a statement of
+    // forward bias is stale.
     if composed(line) {
         if judged_items(&line.items)
             .iter()
@@ -1517,8 +1518,18 @@ fn items_problems(line: &Line) -> Vec<String> {
         let stale = line.sentences.iter().any(|s| {
             matches!(&s.of, Some(Says::Note(note)) if note.kind.as_known() == Some(NoteKind::STALE_FORWARD_BIAS))
         });
-        let not_ok = line.rating.as_known() == Some(Rating::NOT_OK);
-        if not_ok != (row_over(&line.items) || stale) {
+        let short = matches!(
+            line.rating.as_known(),
+            Some(Rating::NOT_OK | Rating::NOT_FOLLOWED)
+        );
+        let expected_short = if line.basis.as_known() == Some(Basis::GUIDELINE) {
+            Rating::NOT_FOLLOWED
+        } else {
+            Rating::NOT_OK
+        };
+        if short != (row_over(&line.items) || stale)
+            || (short && line.rating.as_known() != Some(expected_short))
+        {
             found.push(
                 "its rating isn't what its items over their figures and its stale statements say"
                     .to_string(),

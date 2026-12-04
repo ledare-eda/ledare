@@ -586,7 +586,14 @@ fn an_estimate_of_the_sizes_held_declined_or_overridden() {
     );
     assert_eq!(
         size.by,
-        "The matched groups' intents; ; for matching variation"
+        "The matched groups' intents; for matching variation"
+    );
+    assert_eq!(problems_of_line(size), Vec::<String>::new());
+    let mut empty_citation = size.clone();
+    empty_citation.by = "The matched groups' intents; ; for matching variation".to_string();
+    assert_eq!(
+        problems_of_line(&empty_citation),
+        vec!["what checked it isn't its sources'".to_string()]
     );
     assert_eq!(held["Matching"].resting, "");
 

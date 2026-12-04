@@ -849,10 +849,15 @@ pub fn matching_lines_with_list(
         Some(Rating::NOT_OK) => Rating::NOT_FOLLOWED.into(),
         _ => guide_line.rating,
     };
+    let by = if basis.is_empty() {
+        "The matched groups' intents; for matching variation".to_string()
+    } else {
+        format!("The matched groups' intents; {basis}; for matching variation")
+    };
     let guidance = Line {
         key: "matching_guidance".to_string(),
         check: check.to_string(),
-        by: format!("The matched groups' intents; {basis}; for matching variation"),
+        by,
         joined: join(&words(&sentences)) == result,
         result,
         sentences,
@@ -1225,10 +1230,14 @@ fn by_problems(line: &Line, by: &CheckedBy) -> Vec<String> {
         }
         "matching_guidance" => {
             let sources: Vec<&str> = by.sources.iter().map(|s| s.words.as_str()).collect();
-            let said = format!(
-                "The matched groups' intents; {}; for matching variation",
-                and(&sources)
-            );
+            let said = if sources.is_empty() {
+                "The matched groups' intents; for matching variation".to_string()
+            } else {
+                format!(
+                    "The matched groups' intents; {}; for matching variation",
+                    and(&sources)
+                )
+            };
             if said != line.by || !by.sources.iter().all(|s| s.guideline) {
                 found.push("what checked it isn't its sources'".to_string());
             }
