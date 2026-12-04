@@ -479,11 +479,39 @@ impl NetworkBudgets {
     }
 }
 
+const TOP_CONTRIBUTORS: usize = 3;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct TopContributor {
+    net: String,
+    layer: String,
+    cells: usize,
+}
+
+impl TopContributor {
+    fn cmp_rank(
+        a_cells: usize,
+        a_net: &str,
+        a_layer: &str,
+        b_cells: usize,
+        b_net: &str,
+        b_layer: &str,
+    ) -> std::cmp::Ordering {
+        b_cells
+            .cmp(&a_cells)
+            .then_with(|| a_net.cmp(b_net))
+            .then_with(|| a_layer.cmp(b_layer))
+    }
+}
+
 /// Cumulative cell-wide usage tracker across a cell's nets.
+///
+/// Retains only the top [`TOP_CONTRIBUTORS`] completed `(net, layer)` entries
+/// so diagnostic memory stays O(1) even across millions of streamed nets.
 struct CellBudgets {
     config: NetworkBudgets,
     total_cells_used: usize,
-    cells_by_net_layer: BTreeMap<(String, String), usize>,
+    top_completed: Vec<TopContributor>,
     total_raw_diagonals_used: usize,
     total_steps_used: usize,
     total_diagonals_used: usize,
@@ -495,7 +523,7 @@ impl CellBudgets {
         Self {
             config,
             total_cells_used: 0,
-            cells_by_net_layer: BTreeMap::new(),
+            top_completed: Vec::with_capacity(TOP_CONTRIBUTORS + 1),
             total_raw_diagonals_used: 0,
             total_steps_used: 0,
             total_diagonals_used: 0,
@@ -516,7 +544,7 @@ impl CellBudgets {
         config.total_diagonal_steps = config.total_diagonal_steps.max(diag.steps_left);
         Self {
             total_cells_used: config.total_cells - cells_left,
-            cells_by_net_layer: BTreeMap::new(),
+            top_completed: Vec::with_capacity(TOP_CONTRIBUTORS + 1),
             total_raw_diagonals_used: config.total_raw_diagonals - diag.raw_diagonals_left,
             total_steps_used: config.total_diagonal_steps - diag.steps_left,
             total_diagonals_used: config.diagonals - diag.diagonals_left,
@@ -525,7 +553,30 @@ impl CellBudgets {
         }
     }
 
-    fn start_net(&mut self) -> NetBudget<'_> {
+    fn record_completed(&mut self, net: &str, layer: &str, cells: usize) {
+        if cells == 0 {
+            return;
+        }
+        if self.top_completed.len() == TOP_CONTRIBUTORS {
+            let last = &self.top_completed[TOP_CONTRIBUTORS - 1];
+            if TopContributor::cmp_rank(cells, net, layer, last.cells, &last.net, &last.layer)
+                != std::cmp::Ordering::Less
+            {
+                return;
+            }
+        }
+        self.top_completed.push(TopContributor {
+            net: net.to_string(),
+            layer: layer.to_string(),
+            cells,
+        });
+        self.top_completed.sort_by(|a, b| {
+            TopContributor::cmp_rank(a.cells, &a.net, &a.layer, b.cells, &b.net, &b.layer)
+        });
+        self.top_completed.truncate(TOP_CONTRIBUTORS);
+    }
+
+    fn start_net<'cell, 'src>(&'cell mut self, net: &'src str) -> NetBudget<'cell, 'src> {
         let total_raw_left = self.config.total_raw_diagonals - self.total_raw_diagonals_used;
         let total_steps_left = self.config.total_diagonal_steps - self.total_steps_used;
         let (raw_start, diagonals_start, faces_start, steps_start) = if self.config.streaming {
@@ -545,85 +596,16 @@ impl CellBudgets {
         };
         NetBudget {
             cell: self,
+            net,
             net_cells_used: 0,
+            active_layer: None,
+            top_net_layers: Vec::with_capacity(TOP_CONTRIBUTORS + 1),
             raw_start,
             diagonals_start,
             faces_start,
             steps_start,
             diag: DiagonalBudget::with_limits(raw_start, diagonals_start, faces_start, steps_start),
         }
-    }
-
-    /// Formats the top 3 `(net, layer)` contributors by cell count
-    /// (descending cell count, then `(net, layer)` ascending tie-break),
-    /// including the offending piece's counted cells.
-    fn top_contributors(&self, offending_net: &str, offending_layer: &str, counted: f64) -> String {
-        struct Entry {
-            net: String,
-            layer: String,
-            cells: u128,
-            partial: bool,
-            overflow: bool,
-        }
-        let mut entries: Vec<Entry> = Vec::with_capacity(self.cells_by_net_layer.len() + 1);
-        for ((net, layer), &cells) in &self.cells_by_net_layer {
-            if net == offending_net && layer == offending_layer {
-                continue;
-            }
-            if cells > 0 {
-                entries.push(Entry {
-                    net: net.clone(),
-                    layer: layer.clone(),
-                    cells: cells as u128,
-                    partial: false,
-                    overflow: false,
-                });
-            }
-        }
-        let existing = self
-            .cells_by_net_layer
-            .get(&(offending_net.to_string(), offending_layer.to_string()))
-            .copied()
-            .unwrap_or(0) as u128;
-        if counted.is_finite() && counted >= 0.0 && counted <= (u128::MAX / 2) as f64 {
-            let piece_cells = counted as u128;
-            entries.push(Entry {
-                net: offending_net.to_string(),
-                layer: offending_layer.to_string(),
-                cells: existing.saturating_add(piece_cells),
-                partial: true,
-                overflow: false,
-            });
-        } else {
-            entries.push(Entry {
-                net: offending_net.to_string(),
-                layer: offending_layer.to_string(),
-                cells: u128::MAX,
-                partial: true,
-                overflow: true,
-            });
-        }
-        entries.sort_by(|a, b| {
-            b.overflow
-                .cmp(&a.overflow)
-                .then_with(|| b.cells.cmp(&a.cells))
-                .then_with(|| a.net.cmp(&b.net))
-                .then_with(|| a.layer.cmp(&b.layer))
-        });
-        entries
-            .into_iter()
-            .take(3)
-            .map(|e| {
-                if e.overflow {
-                    format!("({}, {}): overflow cells", e.net, e.layer)
-                } else if e.partial {
-                    format!("({}, {}): >={} cells", e.net, e.layer, e.cells)
-                } else {
-                    format!("({}, {}): {} cells", e.net, e.layer, e.cells)
-                }
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
     }
 }
 
@@ -667,9 +649,12 @@ impl RefusalScope {
 
 /// Active cell and diagonal budget state for the single net currently being
 /// meshed and built.
-struct NetBudget<'a> {
-    cell: &'a mut CellBudgets,
+struct NetBudget<'cell, 'src> {
+    cell: &'cell mut CellBudgets,
+    net: &'src str,
     net_cells_used: usize,
+    active_layer: Option<(&'src str, usize)>,
+    top_net_layers: Vec<(&'src str, usize)>,
     raw_start: usize,
     diagonals_start: usize,
     faces_start: usize,
@@ -685,7 +670,7 @@ fn format_sum_count(used: usize, extra: f64) -> String {
     }
 }
 
-impl NetBudget<'_> {
+impl<'src> NetBudget<'_, 'src> {
     fn most_cells(&self) -> usize {
         let total_left = self.cell.config.total_cells - self.cell.total_cells_used;
         let net_left = if self.cell.config.streaming {
@@ -696,17 +681,39 @@ impl NetBudget<'_> {
         net_left.min(total_left)
     }
 
-    fn record_piece_cells(&mut self, net: &str, layer: &str, count: usize) {
-        self.net_cells_used += count;
-        self.cell.total_cells_used += count;
-        *self
-            .cell
-            .cells_by_net_layer
-            .entry((net.to_string(), layer.to_string()))
-            .or_default() += count;
+    fn flush_active_layer(&mut self) {
+        let Some((layer, cells)) = self.active_layer.take() else {
+            return;
+        };
+        if cells == 0 {
+            return;
+        }
+        self.top_net_layers.push((layer, cells));
+        self.top_net_layers
+            .sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+        self.top_net_layers.truncate(TOP_CONTRIBUTORS);
     }
 
-    fn finish(self) {
+    fn record_piece_cells(&mut self, layer: &'src str, count: usize) {
+        self.net_cells_used += count;
+        self.cell.total_cells_used += count;
+        match self.active_layer {
+            Some((active, ref mut total)) if active == layer => {
+                *total += count;
+            }
+            _ => {
+                self.flush_active_layer();
+                debug_assert!(self.top_net_layers.iter().all(|(l, _)| *l != layer));
+                self.active_layer = Some((layer, count));
+            }
+        }
+    }
+
+    fn finish(mut self) {
+        self.flush_active_layer();
+        for (layer, cells) in self.top_net_layers {
+            self.cell.record_completed(self.net, layer, cells);
+        }
         let raw_spent = self.raw_start - self.diag.raw_diagonals_left;
         let steps_spent = self.steps_start - self.diag.steps_left;
         self.cell.total_raw_diagonals_used += raw_spent;
@@ -715,6 +722,96 @@ impl NetBudget<'_> {
             self.cell.total_diagonals_used += self.diagonals_start - self.diag.diagonals_left;
             self.cell.total_faces_used += self.faces_start - self.diag.faces_left;
         }
+    }
+
+    /// Formats the top 3 `(net, layer)` contributors by cell count
+    /// (descending cell count, then `(net, layer)` ascending tie-break),
+    /// combining the bounded completed-net top-3, the current net's top-3
+    /// completed layers, and the offending piece's counted cells in O(1) memory.
+    fn top_contributors(&self, offending_net: &str, offending_layer: &str, counted: f64) -> String {
+        struct Entry<'a> {
+            net: &'a str,
+            layer: &'a str,
+            cells: u128,
+            partial: bool,
+            overflow: bool,
+        }
+        let mut entries: Vec<Entry<'_>> = Vec::with_capacity(TOP_CONTRIBUTORS * 2 + 2);
+        for c in &self.cell.top_completed {
+            if c.cells > 0 {
+                entries.push(Entry {
+                    net: &c.net,
+                    layer: &c.layer,
+                    cells: c.cells as u128,
+                    partial: false,
+                    overflow: false,
+                });
+            }
+        }
+        for &(layer, cells) in &self.top_net_layers {
+            if cells > 0 {
+                entries.push(Entry {
+                    net: self.net,
+                    layer,
+                    cells: cells as u128,
+                    partial: false,
+                    overflow: false,
+                });
+            }
+        }
+        let mut existing = 0u128;
+        if let Some((layer, cells)) = self.active_layer {
+            if self.net == offending_net && layer == offending_layer {
+                existing = cells as u128;
+            } else if cells > 0 {
+                entries.push(Entry {
+                    net: self.net,
+                    layer,
+                    cells: cells as u128,
+                    partial: false,
+                    overflow: false,
+                });
+            }
+        }
+        if counted.is_finite() && counted >= 0.0 && counted <= (u128::MAX / 2) as f64 {
+            let piece_cells = counted as u128;
+            entries.push(Entry {
+                net: offending_net,
+                layer: offending_layer,
+                cells: existing.saturating_add(piece_cells),
+                partial: true,
+                overflow: false,
+            });
+        } else {
+            entries.push(Entry {
+                net: offending_net,
+                layer: offending_layer,
+                cells: u128::MAX,
+                partial: true,
+                overflow: true,
+            });
+        }
+        entries.sort_by(|a, b| {
+            b.overflow
+                .cmp(&a.overflow)
+                .then_with(|| b.cells.cmp(&a.cells))
+                .then_with(|| a.net.cmp(b.net))
+                .then_with(|| a.layer.cmp(b.layer))
+        });
+        entries
+            .into_iter()
+            .take(TOP_CONTRIBUTORS)
+            .map(|e| {
+                if e.overflow {
+                    format!("({}, {}): overflow cells", e.net, e.layer)
+                } else if e.partial {
+                    format!("({}, {}): >={} cells", e.net, e.layer, e.cells)
+                } else {
+                    format!("({}, {}): {} cells", e.net, e.layer, e.cells)
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -740,7 +837,7 @@ impl NetBudget<'_> {
         );
         let total_needed = format_sum_count(total_used, counted);
         if !config.streaming {
-            let top = self.cell.top_contributors(net, layer, counted);
+            let top = self.top_contributors(net, layer, counted);
             return format!(
                 "net {net}, layer {layer}: the meshes of a cell's nets exceed {} cells \
                  (at least {total_needed} total cells across cell, {total_used} already allocated) \
@@ -760,7 +857,7 @@ impl NetBudget<'_> {
                 config.net_cells,
             ),
             (false, true) => {
-                let top = self.cell.top_contributors(net, layer, counted);
+                let top = self.top_contributors(net, layer, counted);
                 format!(
                     "net {net}, layer {layer}: cumulative cell-wide mesh limit of {} cells \
                      exceeded (at least {total_needed} total cells across cell, {total_used} \
@@ -770,7 +867,7 @@ impl NetBudget<'_> {
                 )
             }
             _ => {
-                let top = self.cell.top_contributors(net, layer, counted);
+                let top = self.top_contributors(net, layer, counted);
                 format!(
                     "net {net}, layer {layer}: per-net mesh limit of {} cells (at least \
                      {net_needed} in net, {net_used} already allocated) and cumulative cell-wide \
@@ -1118,7 +1215,7 @@ pub fn each_network_with_budgets<E>(
         let net = net_of(members[0]);
         let ours = runs(&mut pins, net, |pin| &*pin.net);
         let faced = runs(&mut faces, net, |face| &*cell.shapes[face.plate].net);
-        let mut net_budget = cell_budgets.start_net();
+        let mut net_budget = cell_budgets.start_net(net);
         let builder = Builder::new_with_budget(
             net,
             cell,
@@ -1431,7 +1528,7 @@ fn layer_min_width_nm(
     joining_cuts: &[Rect],
     size: f64,
     layer_sections: LayerSections,
-    budget: &mut NetBudget<'_>,
+    budget: &mut NetBudget<'_, '_>,
 ) -> Result<i128, Raised> {
     if configured_min_width_nm != 0 {
         return Ok(i128::from(configured_min_width_nm));
@@ -1544,7 +1641,7 @@ impl<'a> Builder<'a> {
         diagonal_budget: &mut DiagonalBudget,
     ) -> Result<Builder<'a>, Raised> {
         let mut cell_budgets = CellBudgets::from_remaining(*cells_left, *diagonal_budget);
-        let mut net_budget = cell_budgets.start_net();
+        let mut net_budget = cell_budgets.start_net(net);
         let res = Self::new_with_budget(
             net,
             cell,
@@ -1579,7 +1676,7 @@ impl<'a> Builder<'a> {
         faces: Vec<&'a Face>,
         default_sections: LayerSections,
         section_overrides: Option<&'a HashMap<String, LayerSections>>,
-        budget: &mut NetBudget<'_>,
+        budget: &mut NetBudget<'_, 'a>,
     ) -> Result<Builder<'a>, Raised> {
         let shapes = &cell.shapes;
         let indexed = index_members(net, shapes, &members, rules)?;
@@ -1625,7 +1722,7 @@ impl<'a> Builder<'a> {
         ks: &[usize],
         obstacles: &DensityObstacles<'a>,
         config: MeshConfig,
-        budget: &mut NetBudget<'_>,
+        budget: &mut NetBudget<'_, 'a>,
     ) -> Result<(), Raised> {
         let piece_rects: Vec<Rect> = ks.iter().map(|&k| self.shapes[k].rect).collect();
         let layer_sections = self.layer_sections(layer);
@@ -1736,7 +1833,7 @@ impl<'a> Builder<'a> {
                     ),
                 },
             })?;
-            budget.record_piece_cells(self.net, layer, raw.mesh.cells.len());
+            budget.record_piece_cells(layer, raw.mesh.cells.len());
             // A piece whose grid lines all round to one float has no
             // cell, where network.py took its first node's index.
             if raw.mesh.cells.is_empty() {
@@ -2184,7 +2281,7 @@ impl<'a> Builder<'a> {
         inputs: &LayerBuildInputs<'_>,
         numbers: &mut NodeNumbers,
         graph: &mut AssembledGraph,
-        budget: &mut NetBudget<'_>,
+        budget: &mut NetBudget<'_, '_>,
     ) -> Result<(), Raised> {
         graph.layers.push(layer.to_string());
         let layer_index = graph.layers.len() as i64 - 1;
@@ -2296,13 +2393,13 @@ impl<'a> Builder<'a> {
     #[cfg(test)]
     fn build(self, diagonal_budget: &mut DiagonalBudget) -> Result<Network, Raised> {
         let mut cell_budgets = CellBudgets::from_remaining(MOST_CELLS, *diagonal_budget);
-        let mut net_budget = cell_budgets.start_net();
+        let mut net_budget = cell_budgets.start_net(self.net);
         let res = self.build_with_budget(&mut net_budget);
         *diagonal_budget = net_budget.diag;
         res
     }
 
-    fn build_with_budget(mut self, budget: &mut NetBudget<'_>) -> Result<Network, Raised> {
+    fn build_with_budget(mut self, budget: &mut NetBudget<'_, '_>) -> Result<Network, Raised> {
         self.cuts()?;
         self.faces();
         let pins = self.pins.clone();

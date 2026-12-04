@@ -1694,6 +1694,46 @@ fn memory_diagnostics_include_piece_context_counts_and_top_contributors() {
             ),
         "{msg_lead}"
     );
+
+    // Multi-layer offending net: completed layers and prior pieces of the current net
+    // combine with the bounded completed-net top-3 in O(1) diagnostic storage.
+    let mut budgets = CellBudgets::new(NetworkBudgets::streaming());
+    let ((), held_record) = peak_of(|| {
+        for i in 0..10_000usize {
+            let name = format!("n{i:05}");
+            let mut nb = budgets.start_net(&name);
+            let cells = match i {
+                100 => 40,
+                5000 => 40, // ties n00100; n00100 wins tie-break
+                9000 => 30,
+                _ => 1,
+            };
+            nb.record_piece_cells("m1", cells);
+            nb.finish();
+        }
+    });
+    assert_eq!(budgets.top_completed.len(), TOP_CONTRIBUTORS);
+    assert!(
+        held_record < 8 << 10,
+        "CellBudgets retained {held_record} bytes across 10,000 nets"
+    );
+    let mut active = budgets.start_net("z_cur");
+    active.record_piece_cells("m1", 35); // completed layer of current net
+    active.record_piece_cells("m2", 10); // first piece of offending layer
+    let (top, held_format) = peak_of(|| active.top_contributors("z_cur", "m2", 26.0));
+    assert_eq!(
+        top,
+        "(n00100, m1): 40 cells, (n05000, m1): 40 cells, (z_cur, m2): >=36 cells"
+    );
+    assert!(
+        held_format < 8 << 10,
+        "top_contributors allocated {held_format} bytes"
+    );
+    let top_with_m1 = active.top_contributors("z_cur", "m2", 5.0);
+    assert_eq!(
+        top_with_m1,
+        "(n00100, m1): 40 cells, (n05000, m1): 40 cells, (z_cur, m1): 35 cells"
+    );
 }
 
 /// Streaming separates per-net cell budgets (`MOST_NET_CELLS`) from cumulative
