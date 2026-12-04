@@ -339,8 +339,9 @@ Each layout tool is a `ledare_layout_tool` target (loaded from
   `fill`), each in exec configuration.
 - **`files`**: the PDK files the tool reads (such as Magic/netgen setup or fill
   generator scripts), declared by label rather than copied into the PDK package.
-- **`config`**: tool-specific configuration files (empty until each tool moves
-  onto its own configuration).
+- **`config`**: the tool's configuration: for `extraction`, exactly one file,
+  the extraction tool's configuration
+  ([below](#the-extraction-tools-configuration)); none yet for `lvs` and `fill`.
 - **`mnemonic`**, **`progress_message`** (and **`mirrored_mnemonic`**,
   **`mirrored_progress_message`** for `kind = "fill"`): Bazel action metadata.
 
@@ -351,11 +352,11 @@ the default execution platform; a build on more than one kind of execution
 platform isn't supported yet.
 
 Ledare's toolbox provides thin macros wrapping its bundled executables so a PDK
-package passes only its PDK files (and, later, tool configuration):
+package passes only its PDK files and, for the extraction, its configuration:
 
 | Macro | Package | Kind | Purpose |
 | -- | -- | -- | -- |
-| `magic_extraction` | `@ledare//ledare/toolbox/extraction:defs.bzl` | `extraction` | Wraps Ledare's Magic parasitic extraction executable and Magic |
+| `magic_extraction` | `@ledare//ledare/toolbox/extraction:defs.bzl` | `extraction` | Wraps Ledare's Magic parasitic extraction executable and Magic, with the tool's configuration, `config` |
 | `netgen_lvs` | `@ledare//ledare/toolbox/lvs:defs.bzl` | `lvs` | Wraps Ledare's Magic + netgen LVS executable, Magic, and netgen |
 | `pdk_fill` | `@ledare//ledare/toolbox/fill:defs.bzl` | `fill` | Wraps Ledare's fill and mirrored-fill executables, KLayout, and Magic |
 
@@ -366,9 +367,19 @@ load("@ledare//ledare:pdk.bzl", "ledare_pdk")
 load("@ledare//ledare/toolbox/extraction:defs.bzl", "magic_extraction")
 load("@ledare//ledare/toolbox/fill:defs.bzl", "pdk_fill")
 load("@ledare//ledare/toolbox/lvs:defs.bzl", "netgen_lvs")
+load("@ledare//tools/proto:binary_proto.bzl", "binary_proto")
+
+binary_proto(
+    name = "my_pdk_extraction_binpb",
+    src = "my_pdk_extraction.txtpb",
+    out = "my_pdk_extraction.binpb",
+    message = "ledare.toolbox.extraction.ExtractionConfig",
+    proto = "@ledare//ledare/toolbox/extraction:config_proto",
+)
 
 magic_extraction(
     name = "extraction",
+    config = ":my_pdk_extraction_binpb",
     files = [
         "@my_pdk//:PDK_ROOT",
         "@my_pdk//:magic_setup",
@@ -398,6 +409,36 @@ ledare_pdk(
     extraction = ":extraction",
     fill = ":fill",
     lvs = ":lvs",
+    root = "@my_pdk//:PDK_ROOT",
     ...
 )
 ```
+
+### The extraction tool's configuration
+
+The extraction tool's `config` is a `ledare.toolbox.extraction.ExtractionConfig`
+(`@ledare//ledare/toolbox/extraction:config.proto`), written as
+`<pdk>_extraction.txtpb` in the PDK's package and compiled to binary with
+`binary_proto`, as above:
+
+```textproto
+# proto-file: ledare/toolbox/extraction/config.proto
+# proto-message: ledare.toolbox.extraction.ExtractionConfig
+
+magicrc: "my_pdk/libs.tech/magic/my_pdk.magicrc"
+```
+
+- **`magicrc`**: the rc file that Magic starts both of the extraction's runs
+  with, which loads the PDK's Magic tech file. Where the PDK's parasitic
+  extraction reads a copy of the tech file patched toward what the PDK
+  publishes, it is that copy's rc file.
+
+Its paths are relative to the PDK's root, the directory of the `ledare_pdk`'s
+`root` marker, which an extraction needs: a layout's extraction on a PDK without
+`root` fails at analysis. Name the PDK's files where they are, and list them in
+the tool's `files`; don't copy them into the PDK's package.
+
+The extraction writes its typed result, `<block>_<pdk>_extraction.binpb`, a
+`ledare.Extraction` (`@ledare//ledare/circuit:extraction.proto`), in the
+extraction target's `extraction` output group, and the SPICE text written of it,
+`<block>_<pdk>_extracted.spice`, as the target's file.

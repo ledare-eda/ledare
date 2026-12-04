@@ -2058,21 +2058,72 @@ the StrongARM takes 5 times as long (a transient: 1.1 s against 0.2 s).
 Extraction is a build action, so its netlist is cached and can be looked at
 (`bazel-bin/.../name_<pdk>_extracted.spice`).
 
-**An extracted netlist's marks live apart from the EDA tool runners.**
-`layout/extracted_marks.py` owns the comment prefixes and their readers,
-`extracted_from`, `naming_error` and `device_points`. The extraction's program
-writes them (layout/extraction/marks.rs); `extracted.py` and `places.py` read
-them without importing eda.py, so an edit of how DRC, LVS or extraction runs
-doesn't rerun the spec checks' planning and reports when the extracted netlist
-and LVS report stay the same. `//ledare/spec:extracted_marks_imports_test` holds
-that boundary in the runner's and the readers' runfiles. The SPICE comment
-format and its checks are unchanged ("Post-layout results need a layout that
-passes LVS", "An extracted netlist says where each transistor is" and "Nets are
-extracted with only the pins labelled, then renamed"). *Rejected:* keeping the
-readers in eda.py, as before (an edit of a deck's runner reran every spec
-check's planning and reports, 336 planning actions and 12 reports on three
-blocks at commit 4042632f8, with no changed output); re-exporting the readers
-through eda.py (callers would still load the tool runners).
+**The extraction writes a typed result, `<name>_extraction.binpb`, and the SPICE
+text of it by the card writer that the deck compiler will build its cards by
+(proposals/pdk_packages.md, step 3).** The result is a `ledare.Extraction`
+(ledare/circuit/extraction.proto), a format of the framework's, as the
+framework's code reads it: the block under test, the deck compiler and the
+symmetry check. It holds the subcircuit's name; its ports, in the schematic
+module's order where the extraction was given the schematic and its top module
+has the subcircuit's pins, else in Magic's; its cards in Magic's order, each a
+device (its cell, the nets on its terminals and its parameters by the names that
+the PDK's cell takes them by), a parasitic resistor or capacitor (its two nets
+and its value), or a comment line; the marks as fields (the GDS's SHA-256, each
+transistor's point, the names check's words, the estimated squares and the own
+fill); and the frame of Magic's text (its comment lines before `.subckt`, the
+`.subckt` card's pins in its order and on its lines, the `.ends` card and the
+lines after it, and each card's end comment, ` ; **FLOATING`). A node keeps
+Magic's name of it, whole (the proposal's decision 26), and a value is the
+grammar's number as written, so that a deck writes the same digits. The
+toolbox's extraction program builds the message from the netlist that it parsed
+and named (ledare/circuit/extraction_cards.rs's `message`), refusing a card that
+the message can't hold as it is, and writes the text from the message alone
+(`text`), so the two agree by construction; `layout_extraction` gives the
+message in the output group `extraction` and as
+`LedareExtractionInfo.extraction`, and keeps the text as the target's file, of
+the same bytes as before, so that none of its readers reruns until it reads the
+message. framework_tests/private's `extraction_message_test` holds every block's
+text to the text that the card writer writes of its message, byte for byte, and
+to the message's cards, lines and all, as the grammar parses them. The program's
+steps are the toolbox's (ledare/toolbox/extraction/extract.rs), of the crate
+ledare/layout/extraction's, whose own `extract_parasitics` stays unedited and
+unrun until the crate moves to the toolbox: the symmetry check's programs link
+the crate, and LLD keeps the exception tables of the functions that
+`--gc-sections` drops, so an edit of any function of the crate, one that they
+never call included, changes their bytes (editing extract.rs alone moved
+`plan_rust`'s `.gcc_except_table` by 92 bytes), which reruns every block's
+symmetry planning and readings. *Rejected:* a message of the typed fields alone,
+the text's frame left to the text (the symmetry check's readings record the
+parsed netlist whole, its head, lines and end comments, so a reader of the
+message couldn't keep their bytes); the message parsed back from the text (the
+text would be its source, not its copy); reading Magic's `.ext` files into the
+message, past its SPICE (a port of Magic's reader and ext2spice, where Ledare
+writes its own message over the grammar that it reads Magic's netlist by); the
+format in `ledare/toolbox` (framework code reads it, as DrcReport stays the
+framework's); a node's name read as the schematic's path (the proposal's
+decision 26); values as floats (a deck would write other digits); editing the
+crate's `extract_parasitics` in place (above).
+
+**An extracted netlist's marks live apart from the EDA tool runners, as fields
+of the extraction's message.** `layout/extracted_marks.py` owns the comment
+prefixes' readers of the text, `extracted_from`, `naming_error` and
+`device_points`. The extraction's program writes the marks of its message's
+fields, by the card writer (ledare/circuit/extraction_cards.rs's `marks`), as
+the text's first lines; layout/extraction/marks.rs keeps the readers that the
+symmetry check links, and its own copy of the writers, which
+`//ledare/toolbox/extraction:marks_agreement_test` holds to the card writer's,
+until the crate moves to the toolbox; `extracted.py` and `places.py` read them
+without importing eda.py, so an edit of how DRC, LVS or extraction runs doesn't
+rerun the spec checks' planning and reports when the extracted netlist and LVS
+report stay the same. `//ledare/spec:extracted_marks_imports_test` holds that
+boundary in the runner's and the readers' runfiles. The SPICE comment format and
+its checks are unchanged ("Post-layout results need a layout that passes LVS",
+"An extracted netlist says where each transistor is" and "Nets are extracted
+with only the pins labelled, then renamed"). *Rejected:* keeping the readers in
+eda.py, as before (an edit of a deck's runner reran every spec check's planning
+and reports, 336 planning actions and 12 reports on three blocks at commit
+4042632f8, with no changed output); re-exporting the readers through eda.py
+(callers would still load the tool runners).
 
 **LVS's program runs Magic and netgen alone, and the extraction's what extracts
 with parasitics: LVS's program runs the tools, the extraction's extracts and
@@ -2080,26 +2131,26 @@ names the nets, and verified.py runs LVS and the extraction together, for tests
 and scratch code.** LVS's program (signoff/lvs/lvs_main.rs, of the crate
 signoff/lvs/lvs.rs) runs batch Magic, Magic's extraction for LVS and netgen
 (eda.rs) and compares the MIM capacitors' sizes; the extraction's program
-(layout/extraction/extract_main.rs, of the crate layout/extraction) flattens the
-GDS, extracts it with parasitics, running Magic by eda.rs, and names its nets;
-signoff/lvs/lvs_check.py runs LVS's program as a process (`lvs_report`), and
-layout/extraction_check.py the extraction's (`extract_parasitics`); and
-verified.py runs both (`extract_verified`) with the schematic, the SPICE writer
-and the dummies, which neither action uses. The extraction's program reads the
-dummies that the cells report from the cells' library, as reported_dummies.py
-read them (`of_library`). So neither program carries Python: an edit of the
-netlister, the mismatch, the cells' code or the schematic's reruns no LVS or
-extraction action, and each starts faster (the merge requests that made the
-changes measured them). `//ledare/layout:lvs_imports_test` and
-`:extract_imports_test` hold it at analysis, and `:drc_imports_test` that DRC's
-program carries neither gdstk nor numpy, which it no longer needs to find the
-top cell (`runner.top_cells`, drc), nor the DRC package's ledger, whose
-classifications the package's runner reads from a table compiled from it.
-*Rejected:* the imports deferred into the functions that use them (the runfiles,
-every action's inputs, would keep the modules, so an edit of them would still
-rerun every LVS and extraction); `extract_verified` beside `lvs_report` in
-signoff/lvs/lvs_check.py, as it was (LVS's program carried the schematic and the
-extraction).
+(toolbox/extraction/extract_main.rs, of the crate layout/extraction's steps)
+flattens the GDS, extracts it with parasitics, running Magic by eda.rs, and
+names its nets; signoff/lvs/lvs_check.py runs LVS's program as a process
+(`lvs_report`), and layout/extraction_check.py the extraction's
+(`extract_parasitics`); and verified.py runs both (`extract_verified`) with the
+schematic, the SPICE writer and the dummies, which neither action uses. The
+extraction's program reads the dummies that the cells report from the cells'
+library, as reported_dummies.py read them (`of_library`). So neither program
+carries Python: an edit of the netlister, the mismatch, the cells' code or the
+schematic's reruns no LVS or extraction action, and each starts faster (the
+merge requests that made the changes measured them).
+`//ledare/layout:lvs_imports_test` and `:extract_imports_test` hold it at
+analysis, and `:drc_imports_test` that DRC's program carries neither gdstk nor
+numpy, which it no longer needs to find the top cell (`runner.top_cells`, drc),
+nor the DRC package's ledger, whose classifications the package's runner reads
+from a table compiled from it. *Rejected:* the imports deferred into the
+functions that use them (the runfiles, every action's inputs, would keep the
+modules, so an edit of them would still rerun every LVS and extraction);
+`extract_verified` beside `lvs_report` in signoff/lvs/lvs_check.py, as it was
+(LVS's program carried the schematic and the extraction).
 
 **Post-layout netlists of hierarchical layouts are extracted flat.** The cells
 are flattened (extraction/flat.rs) before extraction with resistance, so that
@@ -2540,34 +2591,43 @@ extraction and its models' or its electrical specification's figures; DRC and
 LVS read the pinned file.** `ciel_pdk` (third_party/pdk/ciel.bzl) copies each
 variant's tech files, including their sibling sections, and magicrc to
 `<variant>/libs.tech/magic_extraction/`, and applies the PDK's
-`extraction_patches` to the copy, which the descriptor names
-(`Verification.extraction_magicrc`) and `extract_parasitics` loads
-(`eda.run_magic(..., parasitics=True)`), both of its Magic runs. A patch may
-change a figure or a reading of the pinned file only where: an upstream finding
-of the DRC package's names the PDK's own figure or rule that the pinned file
-contradicts, and the patch as its `workaround`; a fixture of
-`extraction_rules_test` shows the patched extraction holding it; and the patch
-goes when upstream fixes the file. So SKY130's copy gives diffusion 1 mohm a
-square, its resistance the models' through each transistor's nrs and nrd
-(SR.diff.1, SR.diff.2), its contacts the models' figures (CT.licon.1,
-CT.licon.3), li and the metals the models' width biases (SR.X; "A wire's
-resistance a square is of its width as made, ...", below), li no fringe to a
-gate within 0.055 um of it (mos.2), and a precision resistor's head poly of a
-type of its own, without capacitance, with `xpc` over its cut alone (res.6 to
-res.8); GF180MCU's gives diffusion the same, a contact on poly GF's 5.9 ohms
-where it had 8.0, and the n-channel gates and varactors, whose poly is n+, GF's
-n+ poly, 6.8 ohms a square, where all poly had p+ poly's 7.3 (Wide N+ Poly,
-gf180-magic-npoly-sheet): a gate's resistance from its contact to its channel's
-middle holds it, 273.9 ohms on its fixture where it had 294.1, and each
-n-channel gate of the blocks lost 0.02 to 5.4 % of its resistance, at most 3.6
-ohms. Poly outside the channels keeps 7.3, n+ poly's too, 7.4 % high. The
-patches change the nominal extraction style alone, the one that Ledare's
-extraction runs, and the descriptors' resistances of the contacts, which the
-electromigration check reads, follow the copies. Two copies of a tech file can
-disagree on the devices that they find, so `extraction_devices_test` extracts a
-device of every class that Ledare draws, on each PDK, both ways and holds the
-parasitic netlist's devices to LVS's: the same cells, terminals and sizes, a
-transistor's bulk aside, which no patch touches; the names check
+`extraction_patches` to the copy, whose rc file the PDK's extraction tool's
+configuration names (`<pdk>_extraction.txtpb`, an `ExtractionConfig` of
+ledare/toolbox/extraction/config.proto, its `magicrc` relative to the PDK's
+root, which the program is given as `--pdk-root`) and the extraction's program
+loads, both of its Magic runs; the configuration names the pinned PDK's file by
+its path, never a copy of it in the PDK's package. The descriptor still names it
+(`Verification.extraction_magicrc`), as no program of the extraction reads it
+now but removing it would change the descriptor's bytes, which some 12,900
+actions read: `//ledare/toolbox/extraction:descriptor_agreement_test` holds it
+to each PDK's configuration until the user decides when the descriptor loses its
+tools' fields, and the tests' harnesses that run Magic themselves, or the
+program without a configuration, still read it (magic_testing.py's `parasitics`,
+extraction_check.py's `descriptor_config`). A patch may change a figure or a
+reading of the pinned file only where: an upstream finding of the DRC package's
+names the PDK's own figure or rule that the pinned file contradicts, and the
+patch as its `workaround`; a fixture of `extraction_rules_test` shows the
+patched extraction holding it; and the patch goes when upstream fixes the file.
+So SKY130's copy gives diffusion 1 mohm a square, its resistance the models'
+through each transistor's nrs and nrd (SR.diff.1, SR.diff.2), its contacts the
+models' figures (CT.licon.1, CT.licon.3), li and the metals the models' width
+biases (SR.X; "A wire's resistance a square is of its width as made, ...",
+below), li no fringe to a gate within 0.055 um of it (mos.2), and a precision
+resistor's head poly of a type of its own, without capacitance, with `xpc` over
+its cut alone (res.6 to res.8); GF180MCU's gives diffusion the same, a contact
+on poly GF's 5.9 ohms where it had 8.0, and the n-channel gates and varactors,
+whose poly is n+, GF's n+ poly, 6.8 ohms a square, where all poly had p+ poly's
+7.3 (Wide N+ Poly, gf180-magic-npoly-sheet): a gate's resistance from its
+contact to its channel's middle holds it, 273.9 ohms on its fixture where it had
+294.1, and each n-channel gate of the blocks lost 0.02 to 5.4 % of its
+resistance, at most 3.6 ohms. Poly outside the channels keeps 7.3, n+ poly's
+too, 7.4 % high. The patches change the nominal extraction style alone, the one
+that Ledare's extraction runs, and the descriptors' resistances of the contacts,
+which the electromigration check reads, follow the copies. Two copies of a tech
+file can disagree on the devices that they find, so `extraction_devices_test`
+extracts a device of every class that Ledare draws, on each PDK, both ways and
+holds the parasitic netlist's devices to LVS's: the same cells, terminals and
+sizes, a transistor's bulk aside, which no patch touches; the names check
 (ledare/circuit/net_names.rs) compares only cells and nets with the schematic's.
 Where the tech file has no syntax for a figure, a patch to Magic's source adds
 it, and the copy gives the figure: a width bias (`widthbias`,

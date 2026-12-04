@@ -35,10 +35,15 @@ _REQUIRED_TOOLS = {
     "lvs": ("magic", "netgen"),
 }
 
+# The kinds whose program reads its tool's configuration, one file, which a
+# tool of the kind must give: the extraction's
+# (`//ledare/toolbox/extraction:config.proto`). LVS and fill read none yet.
+_CONFIGURED = ["extraction"]
+
 PdkLayoutToolInfo = provider(
     doc = "A configured layout tool (`extraction`, `lvs`, or `fill`) returned by `ledare_layout_tool`.",
     fields = {
-        "config": "Depset of configuration Files carried by this tool (empty until the tool reads its own configuration).",
+        "config": "Depset of configuration Files carried by this tool: for `extraction`, exactly one, the tool's configuration, which its action passes as `--config`; empty for `lvs` and `fill` until they read their own.",
         "files": "Depset of PDK Files that this tool reads.",
         "kind": "Closed layout tool kind: one of `\"extraction\"`, `\"lvs\"`, or `\"fill\"`.",
         "label": "Canonical Label of the `ledare_layout_tool` target.",
@@ -119,6 +124,15 @@ def _ledare_layout_tool_impl(ctx):
             ", ".join(extra),
         ))
 
+    # The extraction reads its configuration, one file, which its program
+    # is given as `--config`; LVS and fill read none yet.
+    if kind in _CONFIGURED and len(ctx.files.config) != 1:
+        fail("%s: kind %r requires exactly one `config` file, its configuration (got %d)" % (
+            ctx.label,
+            kind,
+            len(ctx.files.config),
+        ))
+
     return [
         DefaultInfo(files = depset(ctx.files.files + ctx.files.config)),
         PdkLayoutToolInfo(
@@ -148,7 +162,7 @@ tool configuration (`config`), and action metadata.
     attrs = {
         "config": attr.label_list(
             allow_files = True,
-            doc = "Tool-specific configuration files (empty until the tool reads its own configuration).",
+            doc = "Tool-specific configuration files: for `extraction`, exactly one, a binary `ledare.toolbox.extraction.ExtractionConfig` whose paths are relative to the PDK's root; empty for `lvs` and `fill` until they read their own.",
         ),
         "files": attr.label_list(
             allow_files = True,

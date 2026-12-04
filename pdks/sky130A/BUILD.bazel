@@ -320,8 +320,20 @@ filegroup(
     for key in ANSWERS
 ]
 
+# The parasitic extraction tool's configuration
+# (//ledare/toolbox/extraction:config.proto), which names the PDK's files that
+# it reads by their paths under the PDK's root.
+binary_proto(
+    name = "sky130A_extraction_binpb",
+    src = "sky130A_extraction.txtpb",
+    out = "sky130A_extraction.binpb",
+    message = "ledare.toolbox.extraction.ExtractionConfig",
+    proto = "//ledare/toolbox/extraction:config_proto",
+)
+
 magic_extraction(
     name = "extraction",
+    config = ":sky130A_extraction_binpb",
     files = [
         "@sky130//:PDK_ROOT",
         "@sky130//:sky130A_magic",

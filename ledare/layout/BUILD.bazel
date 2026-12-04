@@ -1059,7 +1059,9 @@ rust_test(
 ]
 
 # The program run by Magic on a layout of a wire, of a relative working
-# directory. Small: one extraction of a wire, Magic's two runs.
+# directory, with its PDK's extraction tool's configuration, writing the
+# extraction's message beside its text. Small: one extraction of a wire,
+# Magic's two runs.
 py_test(
     name = "extract_program_test",
     size = "small",
@@ -1067,18 +1069,21 @@ py_test(
     args = [
         "$(rlocationpath //third_party/magic)",
         "$(rlocationpath //pdks/gf180mcuD:runfiles_manifest)",
+        "$(rlocationpath %s)" % PDK_TARGETS["gf180mcuD"].extraction_config,
     ],
     data = [
-        "//ledare/layout/extraction:extract_program",
+        "//ledare/toolbox/extraction:extract_program",
         "//pdks/gf180mcuD:gf180mcuD_physical_verification",
         "//pdks/gf180mcuD:runfiles_manifest",
         "//third_party/magic",
+        PDK_TARGETS["gf180mcuD"].extraction_config,
     ],
     python_version = PYTHON_VERSION,
     deps = [
         ":cell_py_pb2",
         "//ledare:runfiles",
         "//ledare/circuit:circuit_py_pb2",
+        "//ledare/circuit:extraction_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:testing",
         "//pdks/gf180mcuD:gf180mcuD_descriptor",
@@ -1317,7 +1322,7 @@ no_dependency_test(
     programs = [
         "//third_party/drc:check",
         "//ledare/signoff/drc:drc_adapt",
-        "//ledare/layout/extraction:extract_program",
+        "//ledare/toolbox/extraction:extract_program",
         "//ledare/signoff/lvs:lvs_program",
     ],
     why = "DRC, LVS and the extraction depend on the PDK's files that their tools read, Magic's and netgen's setup and DRC's decks, not on the PDK's whole tree, nor on Ledare's copies of its models (decisions/pdks_and_tools.md, \"DRC, LVS and extraction depend on the PDK's files that their tools read, ...\")",
@@ -1395,7 +1400,7 @@ no_dependency_test(
         "@pypi//gdstk",
         "@pypi//numpy",
     ],
-    programs = ["//ledare/layout/extraction:extract_program"],
+    programs = ["//ledare/toolbox/extraction:extract_program"],
     why = "The extraction's program, which the extraction's action runs, reads the cells' dummies from their library, without the cells' code, the SPICE writer, the schematic, the Python extraction or gdstk (decisions/signoff.md, \"LVS's program runs Magic and netgen alone, ...\")",
 )
 
@@ -1424,7 +1429,7 @@ no_dependency_test(
 py_library(
     name = "extraction_check",
     srcs = ["extraction_check.py"],
-    data = ["//ledare/layout/extraction:extract_program"],
+    data = ["//ledare/toolbox/extraction:extract_program"],
     deps = [
         "//ledare:runfiles",
         ":cell_py_pb2",
@@ -1434,6 +1439,7 @@ py_library(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/signoff:programs",
+        "//ledare/toolbox/extraction:config_py_pb2",
     ],
 )
 
@@ -2289,6 +2295,7 @@ signoff_pool_inputs(
             "//ledare/signoff/symmetry:symmetry_report_py_pb2",
             "//ledare/tests/chain_fixture:chain_description",
             "//ledare/tests/chain_fixture:stage_description",
+            "//ledare/toolbox/extraction:config_py_pb2",
             "//third_party/drc:check",
             "//third_party/drc:report_py_pb2",
             "//third_party/drc:resources",

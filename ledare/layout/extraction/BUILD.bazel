@@ -94,43 +94,13 @@ rust_test(
     ],
 )
 
-# The extraction's program, which the layout's extraction action runs, and
-# a sweep and the tests as a process (ledare/layout/extraction_check.py). Its
-# action passes the PDK's manifest and physical-verification files as inputs.
-rust_binary(
-    name = "extract_program",
-    srcs = ["extract_main.rs"],
-    edition = RUST_EDITION,
-    deps = [
-        ":extraction",
-        "//ledare/circuit:circuit_rust_proto",
-        "//ledare/layout:cell_rust_proto",
-        "//ledare/layout:eda_rust",
-        "//ledare/layout/devices:turned_rust",
-        "//ledare/pdk:manifest_rust",
-        "//ledare/pdk:pdk_rust_proto",
-        "@crates//:buffa",
-        "@crates//:lexopt",
-    ],
-)
-
-# The program's arguments, each read as the system gave it, and its refusals
-# of a library's turned plates, in their words.
-rust_test(
-    name = "extract_program_test",
-    size = "small",
-    crate = ":extract_program",
-    data = [
-        ":extract_program",
-        "//pdks/gf180mcuD:gf180mcuD_physical_verification",
-        "//pdks/gf180mcuD:runfiles_manifest",
-    ],
-    edition = RUST_EDITION,
-    env = {
-        "EXTRACT_PROGRAM": "$(rootpath :extract_program)",
-        "GF180MCUD_MANIFEST": "$(rootpath //pdks/gf180mcuD:runfiles_manifest)",
-    },
-)
+# The extraction's program, which the layout's extraction action runs, is
+# the toolbox's (//ledare/toolbox/extraction:extract_program), whose steps
+# (its extract.rs) are this crate's; this crate's own extract.rs, which no
+# program runs, stays as it is, as any edit of the crate changes the
+# symmetry check's programs, which link it for the marks' readers. The crate
+# moves to the toolbox when they no longer do (proposals/pdk_packages.md,
+# step 3; decisions/signoff.md, "The extraction writes a typed result, ...").
 
 # Each transistor's diffusion of a layout, as the crate figures it, for the
 # test that holds it to the fingers' SA and SB
@@ -174,15 +144,16 @@ binary_proto(
     proto = ":python_cases_proto",
 )
 
-# An extracted netlist's marks as the extraction writes them, of the fields
-# given, for the test that holds extracted_marks.py's readers to read them
-# back (//ledare/layout:extracted_marks_rust_test).
+# An extracted netlist's marks as the extraction writes them, by the card
+# writer's writers, of the fields given, for the test that holds
+# extracted_marks.py's readers to read them back
+# (//ledare/layout:extracted_marks_rust_test).
 rust_binary(
     name = "marks_lines",
     testonly = True,
     srcs = ["marks_lines.rs"],
     edition = RUST_EDITION,
-    deps = [":extraction"],
+    deps = ["//ledare/circuit:extraction_cards_rust"],
 )
 
 license_check(name = "license_query")

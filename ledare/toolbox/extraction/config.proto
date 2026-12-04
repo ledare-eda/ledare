@@ -1,0 +1,21 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The configuration of the toolbox's parasitic extraction by Magic, which a
+// PDK's package gives its `magic_extraction` tool as `<pdk>_extraction.txtpb`
+// (docs/pdks.md, "Layout tools"). Its paths are relative to the PDK's root,
+// which the extraction's program is given as `--pdk-root`, and name the
+// PDK's files where they are, never a copy of them in the PDK's package.
+
+syntax = "proto3";
+
+package ledare.toolbox.extraction;
+
+message ExtractionConfig {
+  // The rc file that Magic starts both of the extraction's runs with, which
+  // loads the PDK's tech file: the copy that the parasitic extraction reads,
+  // patched toward what the PDK publishes, where the PDK has one
+  // (decisions/signoff.md, "The parasitic extraction reads a copy of a
+  // PDK's Magic tech file, ..."), else the PDK's own.
+  string magicrc = 1;
+}

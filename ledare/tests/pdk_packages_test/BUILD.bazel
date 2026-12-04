@@ -3093,6 +3093,7 @@ rust_test(
 # action wiring, and missing-tool / misconfigured-tool refusals at analysis.
 pdk_layout_tools_agreement_test(
     name = "sky130A_layout_tools_agreement_test",
+    expected_extraction_config = "//pdks/sky130A:sky130A_extraction_binpb",
     expected_extraction_files = [
         "@sky130//:PDK_ROOT",
         "@sky130//:sky130A_magic",
@@ -3114,6 +3115,7 @@ pdk_layout_tools_agreement_test(
 
 pdk_layout_tools_agreement_test(
     name = "gf180mcuD_layout_tools_agreement_test",
+    expected_extraction_config = "//pdks/gf180mcuD:gf180mcuD_extraction_binpb",
     expected_extraction_files = [
         "@gf180mcu//:PDK_ROOT",
         "@gf180mcu//:gf180mcuD_magic",
@@ -3200,6 +3202,9 @@ ledare_pdk(
     fill = ":custom_fill_tool",
     lvs = ":custom_lvs_tool",
     pdk_name = "sky130A",
+    # The PDK_ROOT marker, under which the extraction tool's configuration
+    # names its files, as the extraction's action passes it.
+    root = "@sky130//:PDK_ROOT",
     tags = ["manual"],
 )
 
@@ -3278,14 +3283,20 @@ layout_tool_action_test(
     target_under_test = ":custom_layout_tools_lvs",
 )
 
+# The extraction reads its tool's configuration, which it is given as
+# `--config`, and its files, not another tool's.
 layout_tool_action_test(
     name = "custom_extraction_action_wired_test",
-    expected_inputs = ["child.spec"],
+    expected_file_flags = {"--config": "child.bench"},
+    expected_inputs = [
+        "child.bench",
+        "child.spec",
+    ],
     expected_program = ":fixture_extract_bin",
     expected_tool_flags = {
         "--magic": ":fixture_magic_bin",
     },
-    forbidden_inputs = ["child.bench"],
+    forbidden_inputs = ["parent.proto"],
     mnemonic = "FixtureExtract",
     target_under_test = ":custom_layout_tools_extraction",
 )
@@ -3415,6 +3426,21 @@ fails_to_build_test(
     target_under_test = ":no_extraction_netlist",
 )
 
+# An extraction on a PDK that names no PDK_ROOT marker, under which its
+# extraction tool's configuration names its files, fails at analysis.
+layout_extraction(
+    name = "no_root_netlist",
+    extracted = "no_root_extracted.spice",
+    layout = ":no_lvs_layout",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "layout_extraction_without_root_refused_test",
+    message = "PDK sky130A (@@//ledare/tests/pdk_packages_test:no_lvs_pdk) names no `root`, the PDK_ROOT marker under which its extraction tool's configuration names its files",
+    target_under_test = ":no_root_netlist",
+)
+
 # Wrong tool kind wired on `ledare_pdk` is refused at analysis.
 ledare_pdk(
     name = "wrong_extraction_kind_pdk",
@@ -3505,6 +3531,41 @@ fails_to_build_test(
     name = "layout_tool_extraction_extra_tool_refused_test",
     message = "kind \"extraction\" accepts only tools magic (unexpected: netgen)",
     target_under_test = ":bad_extraction_extra_tool",
+)
+
+# An extraction tool gives its configuration, one file.
+ledare_layout_tool(
+    name = "bad_extraction_without_config",
+    kind = "extraction",
+    mnemonic = "LedareExtract",
+    program = ":fixture_extract_bin",
+    tags = ["manual"],
+    tools = {"magic": ":fixture_magic_bin"},
+)
+
+fails_to_build_test(
+    name = "layout_tool_extraction_without_config_refused_test",
+    message = "kind \"extraction\" requires exactly one `config` file, its configuration (got 0)",
+    target_under_test = ":bad_extraction_without_config",
+)
+
+ledare_layout_tool(
+    name = "bad_extraction_two_configs",
+    config = [
+        "child.bench",
+        "child.spec",
+    ],
+    kind = "extraction",
+    mnemonic = "LedareExtract",
+    program = ":fixture_extract_bin",
+    tags = ["manual"],
+    tools = {"magic": ":fixture_magic_bin"},
+)
+
+fails_to_build_test(
+    name = "layout_tool_extraction_two_configs_refused_test",
+    message = "kind \"extraction\" requires exactly one `config` file, its configuration (got 2)",
+    target_under_test = ":bad_extraction_two_configs",
 )
 
 ledare_layout_tool(

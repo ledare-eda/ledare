@@ -1,0 +1,168 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// A layout extracted with its parasitics, flat, its nets named as its
+// schematic's: the typed result of a layout's extraction
+// (proposals/pdk_packages.md, "The extraction's result"), which the
+// extraction's program writes as `<name>_extraction.binpb`.
+//
+// Until its readers read it, the program also writes the SPICE text of it,
+// `<name>_extracted.spice`, from the message alone, with the card writer of
+// ledare/circuit/extraction_cards.rs, which the deck compiler will build its
+// cards by; so the text and the message agree by construction
+// (decisions/signoff.md, "The extraction writes a typed result, ...").
+//
+// A node keeps Magic's name of it, whole: `XX1.mid`, the net `mid` of the
+// block's instance `X1`, is one name, not a path (proposals/pdk_packages.md,
+// "The user's decisions", 26). A value is a number of the grammar of
+// external SPICE as the extraction wrote it (`8.6086`, `0.786142f`, `1.1p`),
+// which ledare/circuit/external_spice.rs's `number` reads, so that a deck
+// that writes it writes the same digits.
+
+syntax = "proto3";
+
+package ledare;
+
+message Extraction {
+  // The SHA-256 of the GDS that the layout was extracted from, in lower-case
+  // hex, which ties it to the LVS report of the same layout
+  // (decisions/signoff.md, "Post-layout results need a layout that passes
+  // LVS").
+  string gds_sha256 = 1;
+
+  // The subcircuit's name: the layout's top cell's, which is its schematic
+  // module's.
+  string subcircuit = 2;
+
+  // The subcircuit's ports, in the order of its schematic module's ports
+  // where the extraction was given the schematic and its top module has the
+  // ports that the subcircuit has; else in the order of Magic's `.subckt`
+  // card (`text.pins`).
+  repeated string ports = 3;
+
+  // The subcircuit's cards, in the order of Magic's netlist: its devices,
+  // and the parasitic resistors and capacitors between its nets.
+  repeated Card cards = 4;
+
+  // A point of each transistor's channel, in the order found
+  // (decisions/signoff.md, "An extracted netlist says where each transistor
+  // is").
+  repeated Point points = 5;
+
+  // Why the nets aren't named as the schematic's: the names check's words,
+  // one line or more; empty where they are (decisions/signoff.md, "Nets are
+  // extracted with only the pins labelled, then renamed").
+  string naming_problem = 6;
+
+  // How many transistors' squares rest on Ledare's estimate; unset of a
+  // netlist of no transistor (decisions/signoff.md, "A transistor's nrs and
+  // nrd are Ledare's estimate ...").
+  EstimatedSquares estimated_squares = 7;
+
+  // The block's own fill that the extraction took out (decisions/signoff.md,
+  // "A block's fill is extracted as floating metal, ...").
+  OwnFill own_fill = 8;
+
+  // What the SPICE text holds beyond the fields above, as Magic's netlist
+  // had it.
+  Text text = 9;
+
+  // A card of the subcircuit: a device, a parasitic resistor or capacitor,
+  // or a comment line between cards.
+  message Card {
+    // Its name as Magic numbered it: an X or a D card's of a device, an R
+    // card's of a resistor, a C card's of a capacitor (`X0`, `D3`, `R12`,
+    // `C4`); empty of a comment line.
+    string name = 1;
+
+    oneof element {
+      Device device = 2;
+      Parasitic resistor = 3;
+      Parasitic capacitor = 4;
+      // A comment line, as written, which no reader reads.
+      string comment = 5;
+    }
+
+    // Its end comment, from the blank before its `;` to the line's end, as
+    // Magic wrote it (` ; **FLOATING`), which no reader reads; empty where
+    // it has none.
+    string end_comment = 6;
+  }
+
+  // A device: an instance of one of the PDK's cells, a subcircuit's (an X
+  // card) or a diode's model (a D card).
+  message Device {
+    // The PDK's cell, by its name.
+    string cell = 1;
+
+    // The nets on its terminals, in the cell's order.
+    repeated string nets = 2;
+
+    // What the extraction measured of it, by the names that the PDK's cell
+    // takes them by, in the order written.
+    repeated Parameter parameters = 3;
+  }
+
+  message Parameter {
+    string name = 1;
+    string value = 2;
+  }
+
+  // A parasitic resistor or capacitor: its two nets and its value, in ohms
+  // or in farads with its scale's suffix.
+  message Parasitic {
+    repeated string nets = 1;
+    string value = 2;
+  }
+
+  // A point of a transistor's channel, in nm, in the top cell's frame.
+  message Point {
+    // The device's card's name.
+    string device = 1;
+    int64 x_nm = 2;
+    int64 y_nm = 3;
+  }
+
+  message EstimatedSquares {
+    // The transistors whose nrd or nrs, as written, is other than what the
+    // wide-contact reading alone gives.
+    uint64 estimated = 1;
+    // The transistors.
+    uint64 transistors = 2;
+    // The most that the estimate adds to a terminal, at the PDK's diffusion
+    // sheet resistance.
+    double ohms = 3;
+  }
+
+  message OwnFill {
+    // The squares of the block's own fill that the extraction took out.
+    uint64 squares = 1;
+    // The areas that the block's cells state fill-sensitive.
+    uint64 stated_exclusions = 2;
+  }
+
+  // What the SPICE text that the extraction writes of the message holds
+  // beyond its typed fields, as Magic's netlist had it, so that the text is
+  // Magic's netlist, named, line for line, and a reader that records the
+  // text's lines whole, as the symmetry check's readings do, can record them
+  // from the message.
+  message Text {
+    // Magic's comment lines before its `.subckt` card, which follow the
+    // marks of the fields above.
+    repeated string head = 1;
+
+    // The `.subckt` card's pins in its order, Magic's.
+    repeated string pins = 2;
+
+    // How many of them each line of the `.subckt` card has, its first's and
+    // each `+` line's.
+    repeated uint32 widths = 3;
+
+    // The `.ends` card's words.
+    repeated string ends = 4;
+
+    // The lines after the `.ends` card, the last empty where the text ends
+    // in a newline.
+    repeated string tail = 5;
+  }
+}

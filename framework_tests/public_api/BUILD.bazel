@@ -187,6 +187,7 @@ channel_pool(
 magic_extraction(
     name = "public_magic_extraction",
     testonly = True,
+    config = "//pdks/gf180mcuD:gf180mcuD_extraction_binpb",
 )
 
 netgen_lvs(

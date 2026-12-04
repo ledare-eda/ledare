@@ -84,6 +84,7 @@ from ledare.spec.conditions import nominal
 from ledare.spec.measurements.framework.measured import analysed
 from ledare.spec.measurements.measurement_type import Op
 from ledare.tests.chain_fixture import testing
+from ledare.toolbox.extraction import config_pb2
 from third_party.drc import check as drc_program
 from third_party.drc import report_pb2, rules_pb2
 from third_party.drc.resources import configuration
@@ -977,12 +978,10 @@ extract all
             (scaled_directory / source.name).write_text(tech)
         self.assertGreater(count, 0)
         scaled_tech = scaled_directory / Path(filename).name
-        # The program loads the rc file that the descriptor names, joined to
-        # the PDK's root, which an absolute path replaces: a copy of the
-        # PDK's that loads the scaled technology.
-        descriptor = pdk_pb2.Pdk()
-        descriptor.CopyFrom(self.pdk.descriptor)
-        rc = Path(descriptor.verification.extraction_magicrc).name
+        # The program loads the rc file that the extraction tool's
+        # configuration names, joined to the PDK's root, which an absolute
+        # path replaces: a copy of the PDK's that loads the scaled technology.
+        rc = Path(extraction_check.descriptor_config(self.pdk).magicrc).name
         script, loads = re.subn(
             r"(?m)^tech load .*$",
             lambda _: f"tech load {magic_testing.tcl_string(str(scaled_tech))}",
@@ -990,12 +989,12 @@ extract all
         )
         self.assertEqual(loads, 1)
         (scaled_directory / rc).write_text(script)
-        descriptor.verification.extraction_magicrc = str(scaled_directory / rc)
         netlist = extraction_check.extract_parasitics(
             self.magic,
-            replace(self.pdk, descriptor=descriptor),
+            self.pdk,
             gds,
             self.directory / "scaled",
+            config=config_pb2.ExtractionConfig(magicrc=str(scaled_directory / rc)),
         )
         for suffix in (".ext", ".res.ext"):
             raw = (self.directory / "scaled" / f"{block.name}{suffix}").read_text()
