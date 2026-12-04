@@ -28,6 +28,7 @@ exports_files([
     "bsim4_mulu0_stress.patch",
     "cards.c",
     "keep_lines.patch",
+    "klu_refactor_singleton.patch",
     "ngspice.sh.tpl",
     "op_shunt_and_ncdump.patch",
     "show_exact.patch",
@@ -48,9 +49,13 @@ ngspice_binary(
     tags = ["manual"],
 )
 
-# A regression test of op_shunt_and_ncdump.patch, which fails without it:
-# source stepping leaves no diagonal shunt in a following `op` or in the same
-# `tran` job, and a failing `dc` sweep point prints `Last Node Voltages`.
+# Regression tests of op_shunt_and_ncdump.patch and
+# klu_refactor_singleton.patch: default-off OPtran (with explicit optran still
+# honored across reloads), NIconvTest rejecting +/-inf, KLU singleton
+# zero-pivot detection, source stepping leaving no diagonal shunt (while
+# explicit .options gshunt still applies on the first direct solve), direct
+# Newton iterates preserved in `Direct Solve Node Voltages`, and failing `dc`
+# sweep points dumping `Last Node Voltages`.
 py_test(
     name = "op_shunt_and_ncdump_test",
     size = "small",

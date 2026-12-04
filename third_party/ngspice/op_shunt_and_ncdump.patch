@@ -1,39 +1,273 @@
 SPDX-FileCopyrightText: Lumiary AB
+SPDX-FileCopyrightText: 1985 Thomas L. Quarles
 SPDX-FileCopyrightText: 1990 Regents of the University of California
+SPDX-FileCopyrightText: 1999 AG inc.
+SPDX-FileCopyrightText: 2019 Holger Vogt
 SPDX-License-Identifier: BSD-3-Clause
 
 Source: ngspice 47.
 
-Stops source stepping from leaking a diagonal shunt conductance onto every node,
-and makes failing DC sweep points dump non-converged nodes like the other
-operating-point callers.
+Fixes operating-point soundness and failure diagnostics in ngspice 47:
 
-1. In src/spicelib/analysis/cktop.c, gillespie_src ended with
+1. Disables the transient operating-point fallback (OPtran) by default in
+   src/frontend/init.c: cp_init no longer calls com_optran("1 1 1 100n 10u 0"),
+   so nooptran stays TRUE unless a deck or init file explicitly enables it, and
+   no extra note is printed on startup. In src/spicelib/analysis/optran.c,
+   initialize static opiter to FALSE (matching TSKnoOpIter = 0) and save
+   opiter, ngminsteps and nsrcsteps whenever com_optran parses arguments, so
+   com_optran(NULL) on circuit load / mc_source preserves explicit .control
+   settings instead of setting TSKnoOpIter = 1.
+
+2. Rejects any non-finite solution entry in src/maths/ni/niconv.c: NIconvTest
+   previously checked only isnan(new), allowing +/-inf to pass because
+   fabs(inf - old) > inf is false. Check !isfinite(new) || !isfinite(old), set
+   CKTtroubleNode, and return 1.
+
+3. Fixes the source-stepping diagonal shunt leak in
+   src/spicelib/analysis/cktop.c: gillespie_src ended with
    `ckt->CKTdiagGmin = ckt->CKTgmin = gminstart;`, leaving CKTdiagGmin at gmin
    (1e-12 S by default) instead of restoring it to CKTgshunt (0 by default), as
    dynamic_gmin, spice3_gmin, and gillespie_src's own initial gmin stepping all
-   do. Because NIiter adds CKTdiagGmin to every diagonal entry and nothing
-   resets it, every node carried a 1e-12 S shunt to ground for the rest of that
-   job (for example a transient after its own source-stepped operating point or
-   later points of a dc sweep) and every later analysis in the session until
-   gmin stepping happened to reset it. Restore CKTgmin to gminstart and
-   CKTdiagGmin to CKTgshunt.
+   do. Because the matrix loaders add CKTdiagGmin to the matrix diagonals that
+   exist and nothing resets it, every node with a diagonal entry carried a
+   1e-12 S shunt to ground for the rest of that job and later analyses in the
+   session until gmin stepping happened to reset it. Restore CKTgmin to
+   gminstart and CKTdiagGmin to CKTgshunt.
 
-2. In src/spicelib/analysis/cktdojob.c, initialize CKTdiagGmin from
-   task->TSKgshunt at the start of every job alongside CKTgmin and CKTgshunt, as
-   defence in depth across jobs. This does not replace the cktop.c fix because
-   the leak also acts within a single job.
+4. Preserves the failed direct Newton iterates in CKTop (cktop.c, cktncdump.c,
+   cktdefs.h): when direct NIiter fails (and CKTnoOpIter is false), snapshot
+   CKTrhs and CKTrhsOld, free the snapshots on every exit, and if the whole
+   operating point fails print a "Direct Solve Node Voltages" table in the same
+   format and star rule as CKTncDump (also starring non-finite entries in both
+   tables).
 
-3. In src/spicelib/analysis/dctrcurv.c, DCtrCurv returned directly when CKTop or
-   EVTop failed to converge, unlike dcop.c, dctran.c, acan.c and noisean.c,
-   which print the Last Node Voltages table via CKTncDump. Print "DC solution
-   failed -" and call CKTncDump(ckt) before returning on operating-point
-   failure.
+5. Makes failing DC sweep points dump non-converged nodes in
+   src/spicelib/analysis/dctrcurv.c: print "DC solution failed -" and call
+   CKTncDump(ckt) before returning on operating-point failure, matching dcop.c,
+   dctran.c, acan.c and noisean.c.
 
+diff --git a/src/frontend/init.c b/src/frontend/init.c
+--- a/src/frontend/init.c
++++ b/src/frontend/init.c
+@@ -74,22 +74,4 @@
+ #endif
+     cp_vset("oscompiled", CP_NUM, &itmp);
+ 
+-    /* To make optran the standard, call com_optran here.
+-    May be overridden by entry in spinit or .spiceinit or a local call
+-    in .control. */
+-    {
+-        wordlist* wl_optran;
+-        /* the default optran parameters: 1 1 1 100n 10u 0 */
+-        char* sbuf[7];
+-        sbuf[0] = "1";
+-        sbuf[1] = "1";
+-        sbuf[2] = "1";
+-        sbuf[3] = "100n";
+-        sbuf[4] = "10u";
+-        sbuf[5] = "0";
+-        sbuf[6] = NULL;
+-        wl_optran = wl_build((const char* const*)sbuf);
+-        com_optran(wl_optran);
+-        wl_free(wl_optran);
+-    }
+ }
+diff --git a/src/include/ngspice/cktdefs.h b/src/include/ngspice/cktdefs.h
+--- a/src/include/ngspice/cktdefs.h
++++ b/src/include/ngspice/cktdefs.h
+@@ -362,7 +362,8 @@
+ #ifdef CIDER
+ extern void NDEVacct(CKTcircuit *ckt, FILE *file);
+ #endif /* CIDER */
+ extern void CKTncDump(CKTcircuit *);
++extern void CKTncDumpDirect(CKTcircuit *, const double *, const double *);
+ extern int CKTfndAnal(CKTcircuit *, int *, JOB **, IFuid , TSKtask *, IFuid);
+ extern int CKTfndBranch(CKTcircuit *, IFuid);
+ extern GENinstance *CKTfndDev(CKTcircuit *, IFuid);
+diff --git a/src/maths/ni/niconv.c b/src/maths/ni/niconv.c
+--- a/src/maths/ni/niconv.c
++++ b/src/maths/ni/niconv.c
+@@ -41,15 +41,17 @@
+         node = node->next;
+         new =  ckt->CKTrhs [i] ;
+         old =  ckt->CKTrhsOld [i] ;
+-        if (isnan(new)) {
++        if (!isfinite(new) || !isfinite(old)) {
+             if (ft_ngdebug && nancount < 10) {
+-                fprintf(stderr, "Warning: non-convergence, node %s is nan\n", CKTnodName(ckt, i));
++                fprintf(stderr, "Warning: non-convergence, node %s is non-finite\n", CKTnodName(ckt, i));
+                 nancount++;
+             }
+             else if (ft_ngdebug && nancount == 10) {
+-                fprintf(stderr, "    non-convergence warnings (nan) limited to 10 node %s\n", CKTnodName(ckt, i));
++                fprintf(stderr, "    non-convergence warnings (non-finite) limited to 10 node %s\n", CKTnodName(ckt, i));
+                 nancount++;
+             }
++            ckt->CKTtroubleNode = i;
++            ckt->CKTtroubleElt = NULL;
+             return 1;
+         }
+         if(node->type == SP_VOLTAGE) {
+diff --git a/src/spicelib/analysis/cktncdump.c b/src/spicelib/analysis/cktncdump.c
+--- a/src/spicelib/analysis/cktncdump.c
++++ b/src/spicelib/analysis/cktncdump.c
+@@ -7,23 +7,29 @@
+ #include "ngspice/cktdefs.h"
+ #include "ngspice/suffix.h"
+ 
+-void
+-CKTncDump(
+-    CKTcircuit *ckt)
++static void
++dump_iterates(
++    CKTcircuit *ckt,
++    const char *heading,
++    const double *rhs_old,
++    const double *rhs)
+ {
+   CKTnode *node;
+   double new, old, tol;
+   int i=1;
++  size_t k, len = strlen(heading);
+ 
+   fprintf(stdout,"\n");
+-  fprintf(stdout,"Last Node Voltages\n");
+-  fprintf(stdout,"------------------\n\n");
++  fprintf(stdout,"%s\n", heading);
++  for (k = 0; k < len; k++)
++    fputc('-', stdout);
++  fprintf(stdout,"\n\n");
+   fprintf(stdout,"%-30s %20s %20s\n", "Node", "Last Voltage", "Previous Iter");
+   fprintf(stdout,"%-30s %20s %20s\n", "----", "------------", "-------------");
+   for(node=ckt->CKTnodes->next;node;node=node->next) {
+     if (strstr(node->name, "#branch") || !strchr(node->name, '#')) {
+-      new =  ckt->CKTrhsOld [i] ;
+-      old =  ckt->CKTrhs [i] ;
++      new =  rhs_old [i] ;
++      old =  rhs [i] ;
+       fprintf(stdout,"%-30s %20g %20g", node->name, new, old);
+       if(node->type == SP_VOLTAGE) {
+           tol =  ckt->CKTreltol * (MAX(fabs(old),fabs(new))) +
+@@ -32,7 +38,7 @@
+           tol =  ckt->CKTreltol * (MAX(fabs(old),fabs(new))) +
+                   ckt->CKTabstol;
+       }
+-      if (fabs(new-old) >tol ) {
++      if (!isfinite(new) || !isfinite(old) || fabs(new-old) > tol) {
+            fprintf(stdout," *");
+       }
+       fprintf(stdout,"\n");
+@@ -41,3 +47,19 @@
+   }
+   fprintf(stdout,"\n");
+ }
++
++void
++CKTncDump(
++    CKTcircuit *ckt)
++{
++  dump_iterates(ckt, "Last Node Voltages", ckt->CKTrhsOld, ckt->CKTrhs);
++}
++
++void
++CKTncDumpDirect(
++    CKTcircuit *ckt,
++    const double *rhs_old,
++    const double *rhs)
++{
++  dump_iterates(ckt, "Direct Solve Node Voltages", rhs_old, rhs);
++}
 diff --git a/src/spicelib/analysis/cktop.c b/src/spicelib/analysis/cktop.c
 --- a/src/spicelib/analysis/cktop.c
 +++ b/src/spicelib/analysis/cktop.c
-@@ -640,7 +640,8 @@
+@@ -28,6 +28,8 @@
+        int iterlim)
+ {
+     int converged;
++    double *direct_rhs = NULL;
++    double *direct_rhs_old = NULL;
+ 
+ #ifdef HAS_PROGREP
+     /* If this is called from dc simulation, don't set "op" */
+@@ -46,6 +48,27 @@
+         converged = NIiter (ckt, iterlim);
+         if (converged == 0)
+             return converged;   /* successfull */
++        if (ckt->CKTnodes && ckt->CKTrhs && ckt->CKTrhsOld && ckt->CKTmatrix) {
++            CKTnode *node;
++            int size = SMPmatSize(ckt->CKTmatrix);
++            int n_nodes = 0;
++            for (node = ckt->CKTnodes->next; node; node = node->next)
++                n_nodes++;
++            if (n_nodes > 0 && size > 0) {
++                int copy_n = n_nodes < size ? n_nodes : size;
++                direct_rhs = TMALLOC(double, n_nodes + 1);
++                direct_rhs_old = TMALLOC(double, n_nodes + 1);
++                if (direct_rhs && direct_rhs_old) {
++                    memcpy(direct_rhs, ckt->CKTrhs,
++                           (size_t)(copy_n + 1) * sizeof(double));
++                    memcpy(direct_rhs_old, ckt->CKTrhsOld,
++                           (size_t)(copy_n + 1) * sizeof(double));
++                } else {
++                    FREE(direct_rhs);
++                    FREE(direct_rhs_old);
++                }
++            }
++        }
+     } else {
+         converged = 1;          /* the 'go directly to gmin stepping' option */
+     }
+@@ -72,8 +95,11 @@
+         else {
+             converged = spice3_gmin(ckt, firstmode, continuemode, iterlim);
+         }
+-        if (converged == 0) /* If gmin-stepping worked... move out */
++        if (converged == 0) { /* If gmin-stepping worked... move out */
++            FREE(direct_rhs);
++            FREE(direct_rhs_old);
+             return converged;
++        }
+     }
+ 
+     /* ... otherwise try stepping sources ...
+@@ -87,8 +113,11 @@
+             converged = gillespie_src(ckt, firstmode, continuemode, iterlim);
+         else
+             converged = spice3_src(ckt, firstmode, continuemode, iterlim);
+-        if (converged == 0) /* If gmin-stepping worked... move out */
++        if (converged == 0) { /* If gmin-stepping worked... move out */
++            FREE(direct_rhs);
++            FREE(direct_rhs_old);
+             return converged;
++        }
+     }
+ 
+     /* If command 'optran' is not given, the function
+@@ -99,13 +128,22 @@
+         fprintf(cp_err, "Error: Transient op failed, timestep too small\n\n");
+     else if (converged != 0 && converged != prevconverged)
+         fprintf(cp_err, "Error: Transient op failed, cause unrecorded\n\n");
+-    else if (converged == 0)
++    else if (converged == 0) {
++            FREE(direct_rhs);
++            FREE(direct_rhs_old);
+             return converged;
++    }
+ 
+ #ifdef XSPICE
+     /* gtri - wbk - add convergence problem reporting flags */
+     ckt->enh->conv_debug.last_NIiter_call = MIF_FALSE;
+ #endif
++
++    if (direct_rhs && direct_rhs_old) {
++        CKTncDumpDirect(ckt, direct_rhs_old, direct_rhs);
++    }
++    FREE(direct_rhs);
++    FREE(direct_rhs_old);
+ 
+     fprintf(cp_err, "\nError: The operating point could not be simulated successfully.\n");
+     if (ft_stricterror)
+@@ -640,7 +678,8 @@
  
          } while ((raise >= 1e-7) && (ConvFact < 1));
  
@@ -43,17 +277,6 @@ diff --git a/src/spicelib/analysis/cktop.c b/src/spicelib/analysis/cktop.c
          FREE (OldRhsOld);
          FREE (OldCKTstate0);
      }
-diff --git a/src/spicelib/analysis/cktdojob.c b/src/spicelib/analysis/cktdojob.c
---- a/src/spicelib/analysis/cktdojob.c
-+++ b/src/spicelib/analysis/cktdojob.c
-@@ -71,6 +71,7 @@
-     ckt->CKTvoltTol = task->TSKvoltTol;
-     ckt->CKTgmin = task->TSKgmin;
-     ckt->CKTgshunt = task->TSKgshunt;
-+    ckt->CKTdiagGmin = task->TSKgshunt;
-     ckt->CKTcshunt = task->TSKcshunt;
-     ckt->CKTdelmin = task->TSKdelmin;
-     ckt->CKTtrtol = task->TSKtrtol;
 diff --git a/src/spicelib/analysis/dctrcurv.c b/src/spicelib/analysis/dctrcurv.c
 --- a/src/spicelib/analysis/dctrcurv.c
 +++ b/src/spicelib/analysis/dctrcurv.c
@@ -114,3 +337,65 @@ diff --git a/src/spicelib/analysis/dctrcurv.c b/src/spicelib/analysis/dctrcurv.c
          ckt->CKTmode = (ckt->CKTmode & MODEUIC) | MODEDCTRANCURVE | MODEINITPRED;
          if (job->TRCVvType[0] == vcode)
              ckt->CKTtime = ((VSRCinstance *)(job->TRCVvElt[0]))->VSRCdcValue;
+diff --git a/src/spicelib/analysis/optran.c b/src/spicelib/analysis/optran.c
+--- a/src/spicelib/analysis/optran.c
++++ b/src/spicelib/analysis/optran.c
+@@ -77,7 +77,7 @@
+     int optrancom;
+     static bool dataset = FALSE;
+     static bool getdata = FALSE;
+-    static bool opiter = TRUE;
++    static bool opiter = FALSE;
+     static int ngminsteps = 1;
+     static int nsrcsteps = 1;
+ 
+@@ -115,41 +115,33 @@
+     if ((errno == ERANGE) || (*stpstr != '\0'))
+         goto bugquit;
+     if (optrancom == 0) {
+-        if (getdata) {
+-            opiter = TRUE;
+-        }
+-        else {
++        opiter = TRUE;
++        if (!getdata) {
+             ft_curckt->ci_defTask->TSKnoOpIter = 1;
+         }
+     }
+     else {
+-        if (getdata) {
+-            opiter = FALSE;
+-        }
+-        else {
++        opiter = FALSE;
++        if (!getdata) {
+             ft_curckt->ci_defTask->TSKnoOpIter = 0;
+         }
+     }
+     wltmp = wltmp->wl_next;
+     optrancom = (int)strtol(wltmp->wl_word, &stpstr, 10);
+     if ((errno == ERANGE) || (*stpstr != '\0'))
+         goto bugquit;
+-    if (getdata) {
+-        ngminsteps = optrancom;
+-    }
+-    else {
++    ngminsteps = optrancom;
++    if (!getdata) {
+         ft_curckt->ci_defTask->TSKnumGminSteps = optrancom;
+     }
+     wltmp = wltmp->wl_next;
+     optrancom = (int)strtol(wltmp->wl_word, &stpstr, 10);
+     if ((errno == ERANGE) || (*stpstr != '\0'))
+         goto bugquit;
+-    if (getdata) {
+-        nsrcsteps = optrancom;
+-    }
+-    else {
++    nsrcsteps = optrancom;
++    if (!getdata) {
+         ft_curckt->ci_defTask->TSKnumSrcSteps = optrancom;
+     }
+     wltmp = wltmp->wl_next;
+     stpstr = wltmp->wl_word;
+     opstepsize = INPevaluate(&stpstr, &err, 1);

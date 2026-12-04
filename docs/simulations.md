@@ -219,23 +219,32 @@ finger.
 
 Every analysis in Ledare that requires a DC operating point — `Op`, the initial
 operating point of `Tran`, `Ac` and `Noise`, and every point of a `Dc` sweep —
-must converge as a DC problem. Ledare turns off ngspice's silent transient
-operating-point fallback (`optran 1 1 1 0 0 0` in every compiled deck, backed by
-a check in the solver kernel) and fails the session when ngspice cannot find a
-DC solution through direct Newton iteration, gmin stepping or source stepping. A
-transient-settled endpoint is not a DC solution: on a circuit with no steady DC
-state, a short transient stops at an arbitrary voltage that depends on
-capacitances and step length and can produce fabricated currents or start a
-transient volts away from steady state.
+must converge to a finite DC solution. Ledare disables ngspice's silent
+transient operating-point fallback by default in its bundled ngspice binary and
+in every compiled deck (`optran 1 1 1 0 0 0`, so decks run by hand on stock
+ngspice behave the same way), rejects non-finite iterates (`±inf` or `NaN`), and
+fails the session when ngspice cannot find a DC solution through direct Newton
+iteration, gmin stepping or source stepping (or if a custom deck explicitly
+re-enables the transient fallback and ngspice prints
+`Note: Transient op started` on stderr). A transient-settled endpoint is not a
+DC solution: on a circuit with no steady DC state, a short transient stops at an
+arbitrary voltage that depends on capacitances and step length and can produce
+fabricated currents or start a transient volts away from steady state.
 
 When an operating point fails, the session error reports the offending nodes
-from ngspice's full log (not only the last 40 lines) by their ngspice node
+from ngspice's full logs (not only the last 40 lines) by their ngspice node
 names, capping each list and noting how many more nodes failed:
 
-- `non-converged nodes`: nodes marked with ` *` in ngspice's
-  `Last Node Voltages` table.
-- `singular matrix nodes`: nodes named in ngspice's `Warning: singular matrix`
-  messages.
+- `direct-solve non-converged nodes`: nodes marked with ` *` in ngspice's
+  `Direct Solve Node Voltages` table from the initial direct Newton solve before
+  gmin or source stepping. When no direct solve ran (for example under
+  `noopiter`), the error reports `last-attempt non-converged nodes` from
+  ngspice's `Last Node Voltages` table instead.
+- `singular matrix warnings printed during session`: nodes named in ngspice's
+  `Warning: singular matrix` messages on stderr during the session (ngspice
+  rate-limits these warnings across analyses, and a warning may come from an
+  earlier attempt before stepping). These diagnostics are attached only when an
+  operating point fails.
 
 In an extracted netlist, the usual cause of an operating-point failure is a net
 with no DC path in that bias state — for example a node isolated between two off

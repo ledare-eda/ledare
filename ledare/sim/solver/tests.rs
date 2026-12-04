@@ -2068,7 +2068,7 @@ fn a_process_that_holds_ngspices_pipes_keeps_the_kernel_to_its_deadline() {
 }
 
 #[test]
-fn transient_op_fallback_is_detected_and_fails_a_session() {
+fn transient_op_fallback_is_detected_on_stderr_only() {
     assert!(transient_op_fallback("Note: Transient op started\n"));
     assert!(transient_op_fallback(
         "Circuit: * x\n  Note: Transient op started  \nNote: Transient op finished successfully\n"
@@ -2076,6 +2076,7 @@ fn transient_op_fallback_is_detected_and_fails_a_session() {
     assert!(!transient_op_fallback("Note: Optran is deselected.\n"));
     assert!(!transient_op_fallback("Circuit: * bench\n"));
 
+    // On stderr, the transient fallback fails the session.
     let (directory, ngspice) = stand_in(
         "kernel-optran-fallback",
         "#!/bin/sh\nset -e\n\
@@ -2103,70 +2104,134 @@ fn transient_op_fallback_is_detected_and_fails_a_session() {
         "{message}"
     );
     assert!(
-        message.contains("singular matrix nodes: float_n"),
+        message.contains("singular matrix warnings printed during session: float_n"),
         "{message}"
     );
     assert_eq!(listed(&directory.join("session")), Vec::<String>::new());
     fs::remove_dir_all(&directory).unwrap();
+
+    // The same text on stdout alone (e.g. `echo Note: Transient op started`)
+    // must not fail a sound session.
+    let (directory, ngspice) = stand_in(
+        "kernel-optran-stdout-ok",
+        "#!/bin/sh\nset -e\n\
+         cp \"$WHERE/plot.raw\" point.raw\n\
+         echo 'Note: Transient op started'\n",
+    );
+    fs::write(directory.join("plot.raw"), raw("today", "x")).unwrap();
+    let solver = Solver {
+        ngspice,
+        environment: vec![
+            ("PATH".into(), std::env::var_os("PATH").unwrap_or_default()),
+            ("WHERE".into(), directory.clone().into()),
+        ],
+        deadline: Some(60),
+    };
+    let files = files_in(&directory.join("session"), &["point.arrow"]);
+    execute(&request("* deck\n"), &directory, &solver, &files).unwrap();
+    fs::remove_dir_all(&directory).unwrap();
 }
 
 #[test]
-fn operating_point_nodes_reads_whole_log_and_bounds_output() {
-    let mut table = String::from(
-        "DC solution failed -\n\n\
-         Last Node Voltages\n\
-         ------------------\n\n\
+fn operating_point_nodes_prefers_direct_solve_and_scopes_to_op_failures() {
+    let mut stdout = String::from(
+        "Direct Solve Node Voltages\n\
+         --------------------------\n\n\
          Node                                   Last Voltage        Previous Iter\n\
          ----                                   ------------        -------------\n",
     );
-    table.push_str("x.xdut.x123.very_long_extracted_node_name_past_30_chars   1.234   -1.234 *\n");
-    table.push_str("v1#branch                              -0.001               0.001 *\n");
+    stdout.push_str("x.xdut.x123.very_long_extracted_node_name_past_30_chars   1.234   -1.234 *\n");
+    stdout.push_str("v1#branch                              -0.001               0.001 *\n");
     for i in 0..11 {
-        table.push_str(&format!("nc_{i:<27} {i:>20} {:>20} *\n", i + 1));
+        stdout.push_str(&format!("nc_{i:<27} {i:>20} {:>20} *\n", i + 1));
     }
-    // Duplicate non-converged node and 60 converged rows pushing all ` *` rows
-    // well past `tail`'s 40-line window.
-    table.push_str("nc_0                                            0                    1 *\n");
+    // Duplicate non-converged node and 60 converged rows pushing all direct-solve
+    // `*` rows well past `tail`'s 40-line window.
+    stdout.push_str("nc_0                                            0                    1 *\n");
     for i in 0..60 {
-        table.push_str(&format!("ok_{i:<27} {i:>20} {i:>20}\n"));
+        stdout.push_str(&format!("ok_{i:<27} {i:>20} {i:>20}\n"));
     }
-    table.push('\n');
-    table.push_str("Warning: singular matrix:  check node solo_a\n");
-    table.push_str("Warning: singular matrix:  check nodes pair_b and pair_c\n");
-    table.push_str("Warning: singular matrix:  check node solo_a\n");
+    stdout.push_str(
+        "\nDC solution failed -\n\n\
+         Last Node Voltages\n\
+         ------------------\n\n\
+         Node                                   Last Voltage        Previous Iter\n\
+         ----                                   ------------        -------------\n\
+         xdut.vdd.t17                           0.00153455           0.00153873 *\n\n",
+    );
+    let stderr = "Warning: singular matrix:  check node solo_a\n\
+                  Warning: singular matrix:  check nodes pair_b and pair_c\n\
+                  Warning: singular matrix:  check node solo_a\n";
 
-    let nodes = operating_point_nodes(&table);
-    assert_eq!(nodes.non_converged.len(), 13);
+    let nodes = operating_point_nodes(&stdout, stderr);
+    assert!(nodes.has_direct_table);
+    assert_eq!(nodes.direct_non_converged.len(), 13);
     assert_eq!(
-        nodes.non_converged[0],
+        nodes.direct_non_converged[0],
         "x.xdut.x123.very_long_extracted_node_name_past_30_chars"
     );
-    assert_eq!(nodes.non_converged[1], "v1#branch");
-    assert_eq!(nodes.singular, vec!["solo_a", "pair_b", "pair_c"]);
+    assert_eq!(nodes.direct_non_converged[1], "v1#branch");
+    assert_eq!(nodes.last_attempt_non_converged, vec!["xdut.vdd.t17"]);
+    assert_eq!(nodes.singular_warnings, vec!["solo_a", "pair_b", "pair_c"]);
 
     let summary = nodes.summary();
     assert!(
         summary.contains(
-            "non-converged nodes: x.xdut.x123.very_long_extracted_node_name_past_30_chars, \
+            "direct-solve non-converged nodes: x.xdut.x123.very_long_extracted_node_name_past_30_chars, \
              v1#branch, nc_0, nc_1, nc_2, nc_3, nc_4, nc_5, nc_6, nc_7 (and 3 more)"
         ),
         "{summary}"
     );
     assert!(
-        summary.contains("singular matrix nodes: solo_a, pair_b, pair_c"),
+        summary.contains("singular matrix warnings printed during session: solo_a, pair_b, pair_c"),
         "{summary}"
     );
     assert!(!summary.contains("nc_8"), "{summary}");
+    assert!(!summary.contains("xdut.vdd.t17"), "{summary}");
+    assert!(!summary.contains("last-attempt"), "{summary}");
 
-    // End-to-end through `execute`: nodes scrolled out of the 40-line `tail`
-    // are still reported in the session error.
+    // When `Direct Solve Node Voltages` exists with zero starred rows, do not
+    // present `Last Node Voltages` rows as the cause.
+    let empty_direct_stdout = "Direct Solve Node Voltages\n\
+         --------------------------\n\n\
+         Node                                   Last Voltage        Previous Iter\n\
+         ----                                   ------------        -------------\n\
+         n1                                                0                    0\n\n\
+         Last Node Voltages\n\
+         ------------------\n\n\
+         Node                                   Last Voltage        Previous Iter\n\
+         ----                                   ------------        -------------\n\
+         xdut.vdd.t17                           0.00153455           0.00153873 *\n\n";
+    let empty_direct = operating_point_nodes(empty_direct_stdout, "");
+    assert!(empty_direct.has_direct_table);
+    assert!(empty_direct.direct_non_converged.is_empty());
+    assert_eq!(empty_direct.summary(), "");
+
+    // When `Direct Solve Node Voltages` is absent (e.g. `noopiter`), label the
+    // fallback explicitly as last-attempt nodes.
+    let last_only_stdout = "Last Node Voltages\n\
+         ------------------\n\n\
+         Node                                   Last Voltage        Previous Iter\n\
+         ----                                   ------------        -------------\n\
+         last_bad                                          0                   -1 *\n\n";
+    let last_only = operating_point_nodes(last_only_stdout, "");
+    assert!(!last_only.has_direct_table);
+    assert_eq!(
+        last_only.summary(),
+        "\nlast-attempt non-converged nodes: last_bad"
+    );
+
+    // End-to-end through `execute` on an operating-point error: direct-solve
+    // nodes scrolled past the 40-line `tail` are still reported.
     let (directory, ngspice) = stand_in(
         "kernel-op-nodes",
         "#!/bin/sh\nset -e\n\
          cat \"$WHERE/stdout\"\n\
+         cat \"$WHERE/stderr\" >&2\n\
          echo 'Error: The operating point could not be simulated successfully.' >&2\n",
     );
-    fs::write(directory.join("stdout"), &table).unwrap();
+    fs::write(directory.join("stdout"), &stdout).unwrap();
+    fs::write(directory.join("stderr"), stderr).unwrap();
     let solver = Solver {
         ngspice,
         environment: vec![
@@ -2181,12 +2246,45 @@ fn operating_point_nodes_reads_whole_log_and_bounds_output() {
         panic!("expected Error::Failed, got {error:?}");
     };
     assert!(
-        message.contains("x.xdut.x123.very_long_extracted_node_name_past_30_chars"),
+        message.contains(
+            "direct-solve non-converged nodes: x.xdut.x123.very_long_extracted_node_name_past_30_chars"
+        ),
         "{message}"
     );
     assert!(message.contains("(and 3 more)"), "{message}");
     assert!(
-        message.contains("singular matrix nodes: solo_a, pair_b, pair_c"),
+        message.contains("singular matrix warnings printed during session: solo_a, pair_b, pair_c"),
+        "{message}"
+    );
+    assert!(!message.contains("last-attempt non-converged"), "{message}");
+    fs::remove_dir_all(&directory).unwrap();
+
+    // Unrelated error after an earlier singular-matrix warning must NOT attach
+    // operating-point node diagnostics.
+    let (directory, ngspice) = stand_in(
+        "kernel-non-op-error-no-nodes",
+        "#!/bin/sh\nset -e\n\
+         echo 'Warning: singular matrix:  check node recovered_n' >&2\n\
+         echo 'bogus_cmd: no such command available in ngspice' >&2\n",
+    );
+    let solver = Solver {
+        ngspice,
+        environment: vec![("PATH".into(), std::env::var_os("PATH").unwrap_or_default())],
+        deadline: Some(60),
+    };
+    let files = files_in(&directory.join("session"), &["point.arrow"]);
+    let error = execute(&request("* deck\n"), &directory, &solver, &files).unwrap_err();
+    let Error::Failed(message) = error else {
+        panic!("expected Error::Failed, got {error:?}");
+    };
+    assert!(
+        message.starts_with(
+            "ngspice reported an error: bogus_cmd: no such command available in ngspice\n"
+        ),
+        "{message}"
+    );
+    assert!(
+        !message.contains("singular matrix warnings printed during session"),
         "{message}"
     );
     fs::remove_dir_all(&directory).unwrap();

@@ -852,37 +852,54 @@ class KernelTest(unittest.TestCase):
     def test_failed_operating_points_and_transient_fallback_fail_the_session(
         self,
     ) -> None:
-        """With real ngspice: a deck without `optran 1 1 1 0 0 0` whose `op`
-        has no DC solution (a current source into a capacitor-only node, which
-        returned 0.01 V via ngspice's silent transient fallback before this
-        guard) fails the session via the defence-in-depth check; and with
-        `optran 1 1 1 0 0 0`, a failing `op`, a `tran` whose initial operating
-        point fails, and a `dc` sweep with a failing point (both singular
-        matrix and non-converging) each fail and name the offending node."""
-        cases: list[tuple[str, str, list[str], tuple[str, str], tuple[str, ...]]] = [
+        """With real patched ngspice:
+        - With no `optran` line, a capacitor-only node fails directly (default
+          fallback is disabled in ngspice).
+        - With explicit `optran 1 1 1 100n 10u 0`, the fallback runs on stderr
+          and is rejected by the kernel's secondary stderr check.
+        - Echoing `Note: Transient op started` on stdout in a sound 1 V deck
+          does not fail the session.
+        - Under KLU, the one-node capacitor-only circuit fails even when only
+          an unrelated finite node is saved.
+        - Failing `op`, `tran`, and `dc` analyses report direct-solve
+          non-converged nodes when a direct solve ran (not source-stepping
+          last-attempt nodes), last-attempt nodes under `noopiter`, and
+          singular-matrix warnings printed during the session.
+        - An unrelated error after an earlier recovered singular-matrix warning
+          does not attach singular-matrix node diagnostics."""
+        # Sound session echoing `Note: Transient op started` to stdout succeeds.
+        sound_echo = session_pb2.SessionRequest(
+            deck="* sound echo\n"
+            "V1 out 0 1\n"
+            "R1 out 0 1k\n"
+            ".control\n"
+            "set filetype=binary\n"
+            "echo Note: Transient op started\n"
+            "op\n"
+            f"write {kernel.OUTPUT}/0_0.raw all\n"
+            ".endc\n"
+            ".end\n",
+            outputs=[session_pb2.Output(name="0_0.raw", plot_prefix=_OP)],
+        )
+        self.assertEqual(self.simulate(sound_echo, None, {}, 60), (0, ""))
+
+        cases: list[
+            tuple[
+                str,
+                str,
+                list[str],
+                tuple[str, str],
+                tuple[str, ...],
+                tuple[str, ...],
+            ]
+        ] = [
             (
-                "transient fallback defence in depth",
-                "* nodc without optran off\n"
+                "default no optran fails directly",
+                "* nodc without optran\n"
                 "I1 0 n 1m\n"
                 "C1 n 0 1u\n"
                 ".control\n"
                 "set filetype=binary\n"
-                "op\n"
-                f"write {kernel.OUTPUT}/0_0.raw all\n"
-                ".endc\n"
-                ".end\n",
-                [],
-                ("0_0.raw", _OP),
-                ("transient fallback", "not a DC solution", "singular matrix nodes: n"),
-            ),
-            (
-                "op no dc solution",
-                "* nodc op\n"
-                "I1 0 n 1m\n"
-                "C1 n 0 1u\n"
-                ".control\n"
-                "set filetype=binary\n"
-                "optran 1 1 1 0 0 0\n"
                 "op\n"
                 f"write {kernel.OUTPUT}/0_0.raw all\n"
                 ".endc\n"
@@ -891,8 +908,54 @@ class KernelTest(unittest.TestCase):
                 ("0_0.raw", _OP),
                 (
                     "The operating point could not be simulated successfully.",
-                    "singular matrix nodes: n",
+                    "singular matrix warnings printed during session: n",
                 ),
+                ("Transient op started",),
+            ),
+            (
+                "explicit optran rejected on stderr",
+                "* nodc with explicit optran\n"
+                "I1 0 n 1m\n"
+                "C1 n 0 1u\n"
+                ".control\n"
+                "set filetype=binary\n"
+                "optran 1 1 1 100n 10u 0\n"
+                "op\n"
+                f"write {kernel.OUTPUT}/0_0.raw all\n"
+                ".endc\n"
+                ".end\n",
+                [],
+                ("0_0.raw", _OP),
+                (
+                    "transient fallback",
+                    "not a DC solution",
+                    "singular matrix warnings printed during session: n",
+                ),
+                (),
+            ),
+            (
+                "klu one-node fails even when saving only a finite node",
+                "* nodc klu singleton\n"
+                ".options klu\n"
+                "V1 ok 0 1\n"
+                "R1 ok 0 1k\n"
+                "I1 0 n 1m\n"
+                "C1 n 0 1u\n"
+                ".control\n"
+                "set filetype=binary\n"
+                "optran 1 1 1 0 0 0\n"
+                "save v(ok)\n"
+                "op\n"
+                f"write {kernel.OUTPUT}/0_0.raw all\n"
+                ".endc\n"
+                ".end\n",
+                [],
+                ("0_0.raw", _OP),
+                (
+                    "The operating point could not be simulated successfully.",
+                    "singular matrix warnings printed during session: n",
+                ),
+                (),
             ),
             (
                 "tran initial op fails",
@@ -910,8 +973,9 @@ class KernelTest(unittest.TestCase):
                 ("0_0.raw", "transient"),
                 (
                     "The operating point could not be simulated successfully.",
-                    "singular matrix nodes: n",
+                    "singular matrix warnings printed during session: n",
                 ),
+                (),
             ),
             (
                 "dc sweep singular point",
@@ -931,8 +995,9 @@ class KernelTest(unittest.TestCase):
                 ("0_0.raw", "dc transfer"),
                 (
                     "The operating point could not be simulated successfully.",
-                    "singular matrix nodes: n",
+                    "singular matrix warnings printed during session: n",
                 ),
+                (),
             ),
             (
                 "dc sweep non-converging point",
@@ -952,11 +1017,80 @@ class KernelTest(unittest.TestCase):
                 ("0_0.raw", "dc transfer"),
                 (
                     "The operating point could not be simulated successfully.",
-                    "non-converged nodes: bad_node",
+                    "direct-solve non-converged nodes: bad_node",
+                ),
+                ("last-attempt non-converged nodes",),
+            ),
+            (
+                "direct solve nodes preferred over source-stepping nodes",
+                "* direct_bad vs src_bad\n"
+                "V1 sup 0 1\n"
+                "R1 sup 0 1k\n"
+                "B1 direct_bad 0 V = (v(sup) > 0.5) ? ((v(direct_bad) > 0) ? -1 : 1) : 0\n"
+                "R2 direct_bad 0 1k\n"
+                "B2 src_bad 0 V = (v(sup) > 0.0005 && v(sup) < 0.5) ? ((v(src_bad) > 0) ? -1 : 1) : 0\n"
+                "R3 src_bad 0 1k\n"
+                ".control\n"
+                "set filetype=binary\n"
+                "optran 1 1 1 0 0 0\n"
+                "op\n"
+                f"write {kernel.OUTPUT}/0_0.raw all\n"
+                ".endc\n"
+                ".end\n",
+                [],
+                ("0_0.raw", _OP),
+                (
+                    "The operating point could not be simulated successfully.",
+                    "direct-solve non-converged nodes: direct_bad, b1#branch",
+                ),
+                ("last-attempt non-converged nodes",),
+            ),
+            (
+                "noopiter falls back to last-attempt label",
+                "* noopiter last attempt\n"
+                "V1 sup 0 1\n"
+                "R1 sup 0 1k\n"
+                "B1 direct_bad 0 V = (v(sup) > 0.5) ? ((v(direct_bad) > 0) ? -1 : 1) : 0\n"
+                "R2 direct_bad 0 1k\n"
+                "B2 src_bad 0 V = (v(sup) > 0.0005 && v(sup) < 0.5) ? ((v(src_bad) > 0) ? -1 : 1) : 0\n"
+                "R3 src_bad 0 1k\n"
+                ".control\n"
+                "set filetype=binary\n"
+                "optran 0 1 1 0 0 0\n"
+                "op\n"
+                f"write {kernel.OUTPUT}/0_0.raw all\n"
+                ".endc\n"
+                ".end\n",
+                [],
+                ("0_0.raw", _OP),
+                (
+                    "The operating point could not be simulated successfully.",
+                    "last-attempt non-converged nodes: src_bad, b2#branch",
+                ),
+                ("direct-solve non-converged nodes",),
+            ),
+            (
+                "unrelated error after recovered singular warning omits node summary",
+                "* recovered singular warning then unknown command\n"
+                "B1 s 0 I = v(s) * v(s) - 1\n"
+                ".control\n"
+                "set filetype=binary\n"
+                "optran 1 1 1 0 0 0\n"
+                "op\n"
+                "no_such_cmd\n"
+                f"write {kernel.OUTPUT}/0_0.raw all\n"
+                ".endc\n"
+                ".end\n",
+                [],
+                ("0_0.raw", _OP),
+                ("no_such_cmd: no such command available in ngspice",),
+                (
+                    "singular matrix warnings printed during session",
+                    "non-converged nodes",
                 ),
             ),
         ]
-        for label, deck, spiceinit, (out_name, plot_prefix), expected in cases:
+        for label, deck, spiceinit, (out_name, plot_prefix), expected, absent in cases:
             with self.subTest(case=label):
                 req = session_pb2.SessionRequest(
                     deck=deck,
@@ -969,6 +1103,8 @@ class KernelTest(unittest.TestCase):
                 self.assertEqual(status, 1, message)
                 for fragment in expected:
                     self.assertIn(fragment, message)
+                for fragment in absent:
+                    self.assertNotIn(fragment, message)
                 self.assertEqual(list(self.session.iterdir()), [])
 
 
