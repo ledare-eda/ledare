@@ -261,8 +261,12 @@ the script has run: a group that asks for a common centroid or equal second
 moments, whose members stand on the two sides of a gap that the lowering
 derives, between rows or between frames, in unequal shares, is refused at its
 first member's row, as the gap could move their centroids apart, but where the
-gaps that `alike` holds equal move them back together (Holds). The host's
-fixture `frames.stk.star` places two:
+gaps that `alike` holds equal move them back together (Holds). A row counts a
+row of transistors' places, a row of capacitor units' and a row of a capacitor's
+units, and a row of cells' subcells' units of each capacitor and fingers of each
+MOSFET (Subcells). It counts no row of resistors, so it holds no group of
+resistors, in one layout or across subcells. The host's fixture
+`frames.stk.star` places two:
 
 ```python
 left = frame("left", [row("pair", "M1 M2", sd = "up"), rail("ground", "vss")])
@@ -443,7 +447,8 @@ under gf180mcuD's DE.3 15,000 µm² limit while keeping DE.4's 20 µm between
 groups; a matched group split across 20 µm gaps falls short of the matching
 test's 5 µm compactness tolerance and lists that shortfall in its exceptions
 file. A channel between rows whose members stand in them in unequal shares is
-pinned (`exact_gap`), as the centroid guard counts a unit row's places.
+pinned (`exact_gap`), as the centroid guard counts a unit row's places, a row of
+a capacitor's units, and a row of cells' subcells' units (Subcells, below).
 
 **A foot is left by a stub to a via that an order holds beyond the row's bound,
 next to it.** The lowering takes the pad and the plate that the stub joins as
@@ -669,19 +674,26 @@ def layout():
   among its shapes: a subcell's own `finish` refuses a plate left out of its
   drawing, and records its count in its cell, which its placer holds to its
   part, refusing a difference by the subcell's name, before it counts the
-  subcell's plates as its own. A subcell waives a matched group only where its
-  own rows draw every unit of every member, so a group drawn in tiles is the
-  block's own layout's to waive. A capacitor drawn in part may not be a member
-  of a pair of the schematic's, which stands in one layout. The fixture's
-  `nested` draws a capacitor's four units in the block's own layout, a subcell,
-  that subcell's callee and a sibling, and its `turned` units turned in tiles: a
-  capacitor that isn't square a quarter in one tile and three quarters in
-  another, a square one at the four turns in four tiles, and a unit upright in a
-  subcell that a wrapper turns a quarter, which stands turned a quarter, and one
-  turned a quarter in a subcell that a wrapper turns a quarter, which stands
-  turned a half; the block's cell records the plates that stand turned a
-  quarter, each device once for each turn, and LVS and the extraction read each
-  unit at its schematic's size.
+  subcell's plates as its own. The centroid guard counts a row of cells by each
+  subcell's units of a capacitor and fingers of a MOSFET, so a gap between tiles
+  in unequal shares is pinned as one between rows of units is; and a subcell
+  whose subtree holds some of a group's units and not all, of a group of
+  capacitors or of MOSFETs, states every gap between its rows (`exact_gap`) and
+  places one frame, refused at its `place_rows` otherwise, as its placer sees it
+  as one count. A group of resistors is left unguarded, as it is in one layout.
+  A subcell waives a matched group only where its own rows draw every unit of
+  every member, so a group drawn in tiles is the block's own layout's to waive,
+  and a tile's own conductors over its units are named as what no waiver covers.
+  A capacitor drawn in part may not be a member of a pair of the schematic's,
+  which stands in one layout. The fixture's `nested` draws a capacitor's four
+  units in the block's own layout, a subcell, that subcell's callee and a
+  sibling, and its `turned` units turned in tiles: a capacitor that isn't square
+  a quarter in one tile and three quarters in another, a square one at the four
+  turns in four tiles, and a unit upright in a subcell that a wrapper turns a
+  quarter, which stands turned a quarter, and one turned a quarter in a subcell
+  that a wrapper turns a quarter, which stands turned a half; the block's cell
+  records the plates that stand turned a quarter, each device once for each
+  turn, and LVS and the extraction read each unit at its schematic's size.
 
 - **The call tree is held together** by the rules that hold a diagram's, one
   crate's (`ledare/layout/model/cuts.rs`), each refusal at the script's line: a

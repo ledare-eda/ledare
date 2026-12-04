@@ -171,7 +171,11 @@ on the same plates' nets the same way round, or two resistors of one cell, size
 and body net on the same two nets, as one device with a multiplier; replace the
 two names with the merged device in any matched group that still has two or more
 distinct members, and drop any group left with only the merged device
-(validation requires at least two distinct members in a matched group).
+(validation requires at least two distinct members in a matched group). The
+recognition's refusal of two capacitors of one cell and size says so, and a
+layout draws such a capacitor in several subcells and fill exclusions where it
+needs to, as a large array's tiles do
+([procedural_layouts.md, Subcells](procedural_layouts.md#subcells)).
 
 ## Electrical scope and sign-off
 
