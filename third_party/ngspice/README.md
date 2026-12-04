@@ -204,6 +204,51 @@ source-stepping shunt checks at default `gshunt = 0`, stock-equivalence checks
 across four explicit `.options gshunt=0.001` paths, and `.options gshunt`
 first-direct-solve preservation).
 
+[`klu_refine.patch`](klu_refine.patch) adds an opt-in branch-wise residual
+instrument and KLU-preconditioned restarted GMRES linear-solve correction,
+controlled by the `klu_refine` option (`off`, `measure`, `apply`,
+`measure_solve`; default `off`). When a floating or weakly held net carries
+low-resistance wire branches or MOSFET/diode internal ohmic series conductances
+`G` alongside tiny device conductances `g` (typically `gmin = 1e-12` S), forming
+`G + g` in double precision inside `KLUmatrixAx` discards `g`'s low bits and
+shifts the net's common-mode voltage. With `klu_refine=off` (the default),
+`CKTload`, the device loaders, `NIiter`, `CKTop`, `DCtrCurv` and `DCtran`
+execute the unmodified stock code path with identical results and no diagnostic
+output. When `klu_refine` is enabled under `.options klu`:
+
+- **Device/ohmic split (`src/spicelib/analysis/cktload.c`,
+  `src/spicelib/devices/bsim4*/b4*ld.c`, `bsim3*/b3*ld.c`, `dio/dioload.c`,
+  `src/maths/ni/niklurefine.c`)**: `CKTload` loads all non-resistor devices
+  first while BSIM4 (`bsim4`, `bsim4v5`, `bsim4v6`, `bsim4v7`), BSIM3 (`bsim3`,
+  `bsim3v32`) and diode (`dio`, without self-heating) loaders defer their linear
+  two-terminal ohmic series branches (drain/source diffusion conductances
+  `gdpr`/`gspr` when `rdsMod == 0`, gate electrode `geltd` for
+  `rgateMod == 1, 3`, `rbodyMod` body resistors, and diode series conductances
+  `gspr`/`gsprsw`), snapshots the uncorrupted device CSC values `A_dev`, then
+  stamps the deferred branches (restoring exact stock IEEE-754 sums on private
+  internal diagonals so `measure` mode does not perturb `KLUmatrixAx`) and loads
+  `RES`. `rshunt` and `.nodeset`/`.ic` row overrides are mirrored into `A_dev`.
+- **Branch-wise residual and restarted GMRES (`src/maths/ni/niklurefine.c`,
+  `src/maths/ni/niiter.c`)**: after `SMPsolve`, `NIkluRefineSolve` evaluates
+  `r = b - A_dev * x - diag(CKTdiagGmin) * x - sum G * (x_a - x_b)` across all
+  resistors and deferred device-internal ohmic branches (computing each branch
+  current once and applying opposite signs to its two rows) and solves for the
+  correction with left-preconditioned restarted GMRES (`M = 32`, up to 6 outer
+  cycles, twice-is-enough MGS, KLU's existing LU as preconditioner, and
+  `vntol`/`abstol` scaling for current equations) until the update is below
+  `1e-4 * (reltol * |x| + tol)`. `measure` and `measure_solve` leave `CKTrhs`
+  untouched and log summary lines (`klu_refine: ...`) to stderr; `apply` writes
+  the corrected solution back into `CKTrhs` on every real KLU Newton iteration
+  (`op`, `dc`, `tran`). SPARSE and complex `ac`/`noise` solves are left
+  untouched.
+
+[`klu_refine_test`](klu_refine_test.py) regresses `klu_refine.patch` on linear
+floating chains (`1 mΩ` to `100 Ω`), `10x10` and `30x30` floating resistor
+meshes, BSIM4 internal drain/source diffusion resistance on a floating node,
+`dc`/`tran`/`.nodeset`/`rshunt`/`VCCS`, runtime option toggling and SPARSE
+pass-through. Like `op_soundness.patch`, this patch changes the simulator
+binary; not upstreamed.
+
 [`show_exact.patch`](show_exact.patch) lets `show` print each name whole and
 each real value in 17 significant digits, which read back to the same double,
 after `set show_exact`. `show` lists the instances of the circuit's state, each
@@ -328,3 +373,8 @@ its file's own).
    assigns `gminstart` to `CKTdiagGmin` on exit from `gillespie_src` in
    `cktop.c`; drop any hunks it no longer needs from `op_soundness.patch`, and
    run `//third_party/ngspice:op_soundness_test`.
+8. Check that `klu_refine.patch` still applies cleanly on top of
+   `op_soundness.patch` (especially `cktload.c`, `niiter.c`, `cktop.c`, and the
+   BSIM4/BSIM3/diode matrix-load sections), verify `niklurefine.c` is included
+   in `ngspice.BUILD.bazel` or its glob, and run
+   `//third_party/ngspice:klu_refine_test`.

@@ -4,6 +4,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_license//rules:license.bzl", "license")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
@@ -28,6 +29,7 @@ exports_files([
     "bsim4_mulu0_stress.patch",
     "cards.c",
     "keep_lines.patch",
+    "klu_refine.patch",
     "ngspice.sh.tpl",
     "op_soundness.patch",
     "show_exact.patch",
@@ -75,6 +77,33 @@ py_test(
     data = [":ngspice"],
     env = {"NGSPICE_RLOCATION": "$(rlocationpath :ngspice)"},
     python_version = PYTHON_VERSION,
+    deps = ["@rules_python//python/runfiles"],
+)
+
+# Regression tests of klu_refine.patch: exact recovery on linear floating
+# chains, floating resistor meshes, BSIM4 internal ohmic series resistance,
+# dc/tran/.nodeset/rshunt/VCCS, unchanged output in measure and off modes,
+# and clean SPARSE pass-through.
+py_test(
+    name = "klu_refine_test",
+    size = "small",
+    srcs = ["klu_refine_test.py"],
+    data = [":ngspice"],
+    env = {"NGSPICE_RLOCATION": "$(rlocationpath :ngspice)"},
+    python_version = PYTHON_VERSION,
+    deps = ["@rules_python//python/runfiles"],
+)
+
+# Reproducible repo-only measurement harness for the klu_refine study (M1, M3,
+# M6). Manual so `//...` does not force a target-configuration ngspice build
+# beyond the existing tests.
+py_binary(
+    name = "klu_refine_study",
+    srcs = ["klu_refine_study.py"],
+    data = [":ngspice"],
+    env = {"NGSPICE_RLOCATION": "$(rlocationpath :ngspice)"},
+    python_version = PYTHON_VERSION,
+    tags = ["manual"],
     deps = ["@rules_python//python/runfiles"],
 )
 
