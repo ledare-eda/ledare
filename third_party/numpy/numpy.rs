@@ -114,6 +114,30 @@ pub fn sum(values: &[f64]) -> f64 {
     total
 }
 
+/// Exact sparse equivalent of [`sum`] over a logical slice of length `len`
+/// whose non-implicit entries are sorted `(pos, val)` pairs (`0 <= pos < len`),
+/// matching [`sum`] bit-for-bit in `O(nnz * log(min(len, BUFFER)))` time and
+/// `O(log(BUFFER))` stack space without allocating a dense buffer.
+pub fn sum_sparse(len: usize, entries: &[(usize, f64)]) -> f64 {
+    debug_assert!(entries.windows(2).all(|w| w[0].0 < w[1].0));
+    debug_assert!(entries.last().is_none_or(|&(pos, _)| pos < len));
+    if len == 0 || entries.is_empty() {
+        return 0.0;
+    }
+    let mut total = 0.0;
+    let mut idx = 0;
+    while idx < entries.len() {
+        let chunk_idx = entries[idx].0 / BUFFER;
+        let start = chunk_idx * BUFFER;
+        let end = len.min(start.saturating_add(BUFFER));
+        let next = idx + entries[idx..].partition_point(|&(pos, _)| pos < end);
+        let block = pairwise_sparse(start, end - start, &entries[idx..next], 0, Call::Top);
+        total = kept_add(total, block, Keep::Right);
+        idx = next;
+    }
+    total
+}
+
 /// Of two NaNs that an add meets, which one NumPy's compiled sum keeps,
 /// quieted: x86's add keeps its first operand's, and the compiler chose
 /// each add's operands' order, which a NaN's payload and sign alone show.
@@ -212,6 +236,96 @@ fn pairwise(values: &[f64], depth: usize, call: Call) -> f64 {
     kept_add(
         pairwise(&values[..half], depth + 1, Call::First),
         pairwise(&values[half..], depth + 1, Call::Second),
+        keep,
+    )
+}
+
+/// Sparse counterpart of [`pairwise`] over `[offset, offset + n)` (`n >= 1`),
+/// short-circuiting empty all-`+0.0` subranges to `+0.0` while preserving every
+/// lane addition, rounding, and NaN selection rule of [`pairwise`].
+fn pairwise_sparse(
+    offset: usize,
+    n: usize,
+    entries: &[(usize, f64)],
+    depth: usize,
+    call: Call,
+) -> f64 {
+    if entries.is_empty() {
+        return 0.0;
+    }
+    if n < 8 {
+        let mut total = -0.0;
+        let mut p = 0;
+        for i in 0..n {
+            let val = if p < entries.len() && entries[p].0 == offset + i {
+                let v = entries[p].1;
+                p += 1;
+                v
+            } else {
+                0.0
+            };
+            total = kept_add(total, val, Keep::Left);
+        }
+        return total;
+    }
+    if n <= 128 {
+        let whole = n - n % 8;
+        let rows = whole / 8;
+        let mut r = [0.0; 8];
+        let mut count = [0usize; 8];
+        let mut p = 0;
+        while p < entries.len() {
+            let rel = entries[p].0 - offset;
+            if rel >= whole {
+                break;
+            }
+            let lane = rel % 8;
+            let val = entries[p].1;
+            if count[lane] == 0 {
+                r[lane] = val;
+            } else {
+                r[lane] = kept_add(r[lane], val, Keep::Left);
+            }
+            count[lane] += 1;
+            p += 1;
+        }
+        // Any lane with at least one omitted `+0.0` row turns all-`-0.0` into
+        // `+0.0` and quiets any lone signaling NaN.
+        for lane in 0..8 {
+            if count[lane] > 0 && count[lane] < rows {
+                r[lane] = kept_add(r[lane], 0.0, Keep::Left);
+            }
+        }
+        let k = joins(depth, call);
+        let mut total = kept_add(
+            kept_add(kept_add(r[0], r[1], k[0]), kept_add(r[2], r[3], k[1]), k[4]),
+            kept_add(kept_add(r[4], r[5], k[2]), kept_add(r[6], r[7], k[3]), k[5]),
+            k[6],
+        );
+        for i in whole..n {
+            let val = if p < entries.len() && entries[p].0 == offset + i {
+                let v = entries[p].1;
+                p += 1;
+                v
+            } else {
+                0.0
+            };
+            total = kept_add(total, val, Keep::Left);
+        }
+        return total;
+    }
+    let mut half = n / 2;
+    half -= half % 8;
+    let mid = offset + half;
+    let split = entries.partition_point(|&(pos, _)| pos < mid);
+    let keep = if depth >= 2 && depth.is_multiple_of(2) {
+        Keep::Right
+    } else {
+        Keep::Left
+    };
+    kept_add(
+        pairwise_sparse(offset, half, &entries[..split], depth + 1, Call::First),
+        pairwise_sparse(mid, n - half, &entries[split..], depth + 1, Call::Second),
         keep,
     )
 }

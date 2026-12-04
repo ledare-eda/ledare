@@ -34,11 +34,13 @@
 
 use std::collections::{HashMap, HashSet};
 
+#[cfg(test)]
+use em_network::measuring::Potentials;
 use em_network::measuring::{
-    self, Drawn, Entering, FLOOR, Feeds, Potentials, RESISTANCES, Refused, Solved, Store, Units,
+    self, Drawn, Entering, FLOOR, Feeds, RESISTANCES, Refused, SolveOptions, Solved, Store, Units,
     matrix, product, rested, tied, unbalanced, wires,
 };
-use em_network::worst::{Names, over};
+use em_network::worst::{BatchRecorder, Names, over};
 use em_network::{
     Cell, Exit, LayerSections, Network, NetworkBudgets, Raised, Rules, Stopped,
     each_network_with_budgets,
@@ -183,6 +185,33 @@ fn measure_poly_entering_with_budgets(
     aspect: f64,
     budgets: NetworkBudgets,
 ) -> Result<(Vec<Run>, Vec<Problem>), Refused> {
+    measure_poly_entering_with_options(
+        cell,
+        held,
+        rules,
+        tech,
+        states,
+        poly,
+        size,
+        aspect,
+        budgets,
+        SolveOptions::default(),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn measure_poly_entering_with_options(
+    cell: &Cell,
+    held: &[(String, String)],
+    rules: &Rules,
+    tech: &Tech,
+    states: &[Entering],
+    poly: Sheets,
+    size: f64,
+    aspect: f64,
+    budgets: NetworkBudgets,
+    options: SolveOptions,
+) -> Result<(Vec<Run>, Vec<Problem>), Refused> {
     let on_poly: HashSet<String> = (cell.shapes.iter())
         .filter(|s| &*s.layer == POLY && !s.net.is_empty())
         .map(|s| s.net.to_string())
@@ -225,6 +254,7 @@ fn measure_poly_entering_with_budgets(
                 states,
                 amperes: &amperes,
                 poly,
+                options,
             };
             net.measure(&mut runs, &mut problems)
         },
@@ -246,6 +276,7 @@ struct Net<'a> {
     states: &'a [Entering],
     amperes: &'a [HashMap<i64, &'a [f64]>],
     poly: Sheets,
+    options: SolveOptions,
 }
 
 /// Of a net's runs, which DC drop is the worst yet of each, by whom, and
@@ -369,30 +400,45 @@ impl<'a> Net<'a> {
     fn prepare_feeds(&self) -> Option<NetFeeds> {
         let feeds = Feeds::of(self.network);
         let every: Vec<usize> = (0..self.states.len()).collect();
-        let summed = product(&feeds, &every, |i, r| {
-            rested(self.amperes[i].get(&r).copied())
-        });
+        let state_values: Vec<Vec<f64>> = (0..every.len())
+            .map(|i| {
+                feeds
+                    .regions
+                    .iter()
+                    .map(|&r| rested(self.amperes[i].get(&r).copied()))
+                    .collect()
+            })
+            .collect();
+        let state_finite: Vec<bool> = state_values
+            .iter()
+            .map(|values| values.iter().all(|v| v.is_finite()))
+            .collect();
         // What enters each node at each state, summed exactly and rounded
-        // once (`exactly`), by which the 1 pA floor is decided and the
-        // network solved; the regions'-order sum where it can't be.
-        let exact: Vec<Vec<Option<f64>>> = (0..feeds.nodes.len())
-            .map(|n| {
-                (0..every.len())
-                    .map(|i| {
-                        exactly(&feeds.shares[n], &feeds.regions, |r| {
-                            rested(self.amperes[i].get(&r).copied())
-                        })
-                    })
-                    .collect()
-            })
-            .collect();
-        let into: Vec<Vec<f64>> = (exact.iter().zip(&summed))
-            .map(|(exact, summed)| {
-                (exact.iter().zip(summed))
-                    .map(|(e, s)| e.unwrap_or(*s))
-                    .collect()
-            })
-            .collect();
+        // once (`exactly_sparse`), by which the 1 pA floor is decided and the
+        // network solved; the regions'-order dense fold stands in whenever any
+        // region value or node share is non-finite.
+        let mut exact = Vec::with_capacity(feeds.nodes.len());
+        let mut into = Vec::with_capacity(feeds.nodes.len());
+        for row in &feeds.node_shares {
+            let row_finite = row.iter().all(|&(_, a)| a.is_finite());
+            let mut exact_row = Vec::with_capacity(every.len());
+            let mut into_row = Vec::with_capacity(every.len());
+            for (values, &sf) in state_values.iter().zip(&state_finite) {
+                let e = if row_finite && sf {
+                    exactly_sparse(row, values, true)
+                } else {
+                    None
+                };
+                let v = match e {
+                    Some(val) => val,
+                    None => measuring::dot_row_dense(row, values),
+                };
+                exact_row.push(e);
+                into_row.push(v);
+            }
+            exact.push(exact_row);
+            into.push(into_row);
+        }
         let all: Vec<usize> = (0..feeds.nodes.len()).collect();
         let carries = (0..every.len())
             .any(|j| floor_sum(&exact, &all, j).unwrap_or_else(|| carried(&into, j)) >= FLOOR);
@@ -488,54 +534,139 @@ impl<'a> Net<'a> {
                 name: "no pin, so what enters it leaves through its other terminals".to_string(),
             }];
         }
-        let entering: Vec<Vec<f64>> = (into.iter())
-            .map(|row| here.iter().map(|&j| row[j]).collect())
-            .collect();
+        let run_rows = rows_inside(&poly_runs.rows, &inside);
+        let n_sec = network.sections.len();
+        let n_cut = network.cuts.len();
+        let max_rows = n_sec.max(n_cut).max(inside.len());
+        let max_temp = n_sec.max(n_cut).saturating_mul(2).max(inside.len());
+        // Include `Names::add`'s `sizes` scratch (`1` double/col) when nonempty.
+        let poly_overhead = if max_rows > 0 {
+            max_rows
+                .saturating_add(max_temp)
+                .saturating_add(1)
+                .saturating_mul(std::mem::size_of::<f64>())
+        } else {
+            0
+        };
         for (resistances, named) in RESISTANCES {
             let sheet = Some(self.poly.at(resistances));
             let conductances = measuring::conductances(network, self.tech, resistances, sheet)?;
             for exit in &leaving {
                 let grounded: Vec<usize> = exit.nodes.iter().map(|&n| n as usize).collect();
                 let solved = Solved::of(network, component, &member, &grounded, &conductances)?;
-                let found = solved.potentials(&feeds.nodes, &entering)?;
-                let (cuts, sections) = solved.read(&found);
-                let kept = found.kept.len();
+                let dedup =
+                    solved.deduplicate_selected_columns(&feeds.nodes, &on, here.len(), |n, c| {
+                        into[n][here[c]]
+                    });
                 let first = measurement.by.len() as i64;
+                let mut sec_rec = BatchRecorder::new(
+                    n_sec,
+                    matrix(&measurement.section_limits, n_sec, 1),
+                    first,
+                )?;
+                let mut cut_rec =
+                    BatchRecorder::new(n_cut, matrix(&measurement.cut_limits, n_cut, 1), first)?;
+                let of = |c: usize| (here[dedup.kept[c]], named, exit.name.clone());
+                let mut drops_batch = DropsBatch::new(inside.len());
+                let mut readout_buf: Vec<f64> = Vec::new();
+                solved.solve_chunks_columns(
+                    &dedup,
+                    |n, c| into[n][here[c]],
+                    poly_overhead,
+                    self.options.solve_chunk,
+                    |k_range, pot_chunk| -> Result<(), Refused> {
+                        let count = k_range.len();
+                        let buf_len = max_rows.checked_mul(count).ok_or_else(|| {
+                            Raised::Memory("poly readout size overflow".to_string())
+                        })?;
+                        readout_buf.clear();
+                        if readout_buf.capacity() < buf_len {
+                            readout_buf.try_reserve_exact(buf_len).map_err(|_| {
+                                Raised::Memory(format!(
+                                    "Unable to allocate poly readout buffer ({max_rows} x {count})"
+                                ))
+                            })?;
+                        }
+                        for s in 0..n_sec {
+                            let unit = measurement.units.per_section[s];
+                            for local in 0..count {
+                                readout_buf
+                                    .push((solved.read_section(pot_chunk, s, local) * unit).abs());
+                            }
+                        }
+                        sec_rec.push(
+                            &mut measurement.section.names,
+                            matrix(&readout_buf, n_sec, count),
+                        )?;
+                        readout_buf.clear();
+                        for c in 0..n_cut {
+                            let unit = measurement.units.per_cut[c];
+                            for local in 0..count {
+                                readout_buf
+                                    .push((solved.read_cut(pot_chunk, c, local) * unit).abs());
+                            }
+                        }
+                        cut_rec.push(
+                            &mut measurement.cut.names,
+                            matrix(&readout_buf, n_cut, count),
+                        )?;
+                        readout_buf.clear();
+                        for run in &run_rows {
+                            for local in 0..count {
+                                let mut first_val = true;
+                                let mut hi = 0.0;
+                                let mut lo = 0.0;
+                                let mut has_nan = false;
+                                let mut visit = |val: f64| {
+                                    if has_nan {
+                                        return;
+                                    }
+                                    if val.is_nan() {
+                                        hi = val;
+                                        lo = val;
+                                        has_nan = true;
+                                    } else if first_val {
+                                        hi = val;
+                                        lo = val;
+                                        first_val = false;
+                                    } else {
+                                        if val > hi {
+                                            hi = val;
+                                        }
+                                        if val < lo {
+                                            lo = val;
+                                        }
+                                    }
+                                };
+                                for &r in *run {
+                                    visit(poly_runs.low[r].iter().fold(0.0, |s, &(n, v)| {
+                                        s + v * solved.potential_in_chunk(pot_chunk, n, local)
+                                    }));
+                                }
+                                for &r in *run {
+                                    visit(poly_runs.high[r].iter().fold(0.0, |s, &(n, v)| {
+                                        s + v * solved.potential_in_chunk(pot_chunk, n, local)
+                                    }));
+                                }
+                                readout_buf.push((hi - lo) * 1e3);
+                            }
+                        }
+                        drops_batch.push(
+                            &mut measurement.drops,
+                            &inside,
+                            &readout_buf,
+                            count,
+                            &of,
+                        )?;
+                        Ok(())
+                    },
+                )?;
                 measurement
                     .by
-                    .extend((found.kept.iter()).map(|&c| (here[c], named, exit.name.clone())));
-                let sections =
-                    measurement
-                        .units
-                        .scaled(&sections, &measurement.units.per_section, f64::abs);
-                let cuts = measurement
-                    .units
-                    .scaled(&cuts, &measurement.units.per_cut, f64::abs);
-                let n = network.sections.len();
-                measurement.section.record(
-                    matrix(&sections, n, kept),
-                    matrix(&measurement.section_limits, n, 1),
-                    first,
-                )?;
-                let n = network.cuts.len();
-                measurement.cut.record(
-                    matrix(&cuts, n, kept),
-                    matrix(&measurement.cut_limits, n, 1),
-                    first,
-                )?;
-                let sides = Sides {
-                    solved: &solved,
-                    found: &found,
-                    low: &poly_runs.low,
-                    high: &poly_runs.high,
-                };
-                let of = |c: usize| (here[found.kept[c]], named, exit.name.clone());
-                measurement.drops.add(
-                    &sides,
-                    &rows_inside(&poly_runs.rows, &inside),
-                    &inside,
-                    &of,
-                )?;
+                    .extend((dedup.kept.iter()).map(|&c| (here[c], named, exit.name.clone())));
+                sec_rec.finish(measurement.section.kept())?;
+                cut_rec.finish(measurement.cut.kept())?;
+                drops_batch.finish(&mut measurement.drops, &inside, &of);
             }
         }
         Ok(())
@@ -665,7 +796,9 @@ impl<'a> Net<'a> {
 /// What the floor left out of the piece whose nodes of `feeds` are `on`,
 /// at each DC state of `here`, a row for each node on it, each a column
 /// (poly.py's `feeds.shares[on] @ rested(...)`): of the piece's rows alone,
-/// each summed in the regions' order, as `product` sums them.
+/// each summed in the regions' order, as `product` sums them, falling back to
+/// the exact dense fold (`0.0 * non_finite -> NaN`) when any region value or
+/// node share is non-finite.
 fn left_out_on(feeds: &Feeds, on: &[usize], here: &[usize], states: &[Entering]) -> Vec<Vec<f64>> {
     let rested: Vec<Vec<f64>> = (here.iter())
         .map(|&j| {
@@ -674,10 +807,22 @@ fn left_out_on(feeds: &Feeds, on: &[usize], here: &[usize], states: &[Entering])
                 .collect()
         })
         .collect();
+    let state_finite: Vec<bool> = rested
+        .iter()
+        .map(|values| values.iter().all(|v| v.is_finite()))
+        .collect();
     (on.iter())
         .map(|&n| {
-            (rested.iter())
-                .map(|values| (feeds.shares[n].iter().zip(values)).fold(0.0, |s, (a, b)| s + a * b))
+            let row = &feeds.node_shares[n];
+            let row_finite = row.iter().all(|&(_, a)| a.is_finite());
+            (rested.iter().zip(&state_finite))
+                .map(|(values, &sf)| {
+                    if row_finite && sf {
+                        row.iter().fold(0.0, |s, &(k, a)| s + a * values[k])
+                    } else {
+                        measuring::dot_row_dense(row, values)
+                    }
+                })
                 .collect()
         })
         .collect()
@@ -705,19 +850,18 @@ impl Problem {
     }
 }
 
-/// What enters a node of `shares`, a share of each of `regions`, of what
-/// enters each region, `value`, summed exactly and rounded once: each
-/// share's product with its value exactly, its rounded product and its
-/// error (Dekker's, by a fused multiply-add), summed exactly
-/// (figures.rs's `fsum`), or in integers where they can't be
-/// (`exact_dot`), where NumPy's product was OpenBLAS's, whose rounding of a
-/// sum that cancels its kernel for the processor picks: the exact sum is the
-/// answer that doesn't. None where a value or a share isn't finite, where
-/// the regions'-order sum stands in.
-fn exactly(shares: &[f64], regions: &[i64], value: impl Fn(i64) -> f64) -> Option<f64> {
-    let mut pairs = Vec::with_capacity(shares.len());
-    for (&share, &region) in shares.iter().zip(regions) {
-        let v = value(region);
+/// Sparse counterpart to `exactly`: sums `(share, values[k])` for a node's
+/// stored `row` entries exactly and rounds once via Dekker products + `fsum`
+/// (or `exact_dot` on overflow/underflow). Returns `None` whenever
+/// `!all_values_finite` (including non-finite values at omitted regions where
+/// `0.0 * non_finite -> NaN`) or any stored share in `row` is non-finite.
+fn exactly_sparse(row: &[(usize, f64)], values: &[f64], all_values_finite: bool) -> Option<f64> {
+    if !all_values_finite {
+        return None;
+    }
+    let mut pairs = Vec::with_capacity(row.len());
+    for &(k, share) in row {
+        let v = values[k];
         if !(share.is_finite() && v.is_finite()) {
             return None;
         }
@@ -740,6 +884,20 @@ fn exactly(shares: &[f64], regions: &[i64], value: impl Fn(i64) -> f64) -> Optio
     Some(
         em_network::figures::fsum(&parts).unwrap_or_else(|| em_network::figures::exact_dot(&pairs)),
     )
+}
+
+/// Dense test wrapper around [`exactly_sparse`].
+#[cfg(test)]
+fn exactly(shares: &[f64], regions: &[i64], value: impl Fn(i64) -> f64) -> Option<f64> {
+    let values: Vec<f64> = regions.iter().map(|&r| value(r)).collect();
+    let all_finite = values.iter().all(|v| v.is_finite());
+    let row: Vec<(usize, f64)> = shares
+        .iter()
+        .copied()
+        .enumerate()
+        .filter(|&(_, s)| s != 0.0)
+        .collect();
+    exactly_sparse(&row, &values, all_finite)
 }
 
 /// The sizes of what enters each of `rows`, nodes, at state `j`, of each's
@@ -835,6 +993,7 @@ type Row = Vec<(usize, f64)>;
 
 /// A piece solved at a set of resistances and an exit, its potentials, and
 /// the rows that average them on either side of each poly cross-section.
+#[cfg(test)]
 struct Sides<'a> {
     solved: &'a Solved,
     found: &'a Potentials,
@@ -842,6 +1001,7 @@ struct Sides<'a> {
     high: &'a [Row],
 }
 
+#[cfg(test)]
 impl Sides<'_> {
     /// The mean potential on one side, `rows`' row `r`, in each column,
     /// SciPy's product of the row and the potentials, from 0, each stored
@@ -862,6 +1022,90 @@ fn rows_inside<'a>(rows: &'a [Vec<usize>], inside: &[usize]) -> Vec<&'a [usize]>
     inside.iter().map(|&i| rows[i].as_slice()).collect()
 }
 
+/// Full-batch-exact streaming accumulator for [`Drops`] across chunked column
+/// solves: streams each chunk's spreads into `drops.names.add(...)` and
+/// `drops.namings` while latching each active run's batch-wide `argmax` (with
+/// permanent first-`NaN` latching so `[1.0, NaN]` across chunks leaves
+/// `drops.most` and `drops.by` untouched), committing `drops.most`/`drops.by`
+/// only in [`DropsBatch::finish`].
+struct DropsBatch {
+    best: Vec<Option<(usize, f64)>>,
+    offset: usize,
+}
+
+impl DropsBatch {
+    fn new(active_runs: usize) -> Self {
+        Self {
+            best: vec![None; active_runs],
+            offset: 0,
+        }
+    }
+
+    fn push(
+        &mut self,
+        drops: &mut Drops,
+        inside: &[usize],
+        spreads: &[f64],
+        count: usize,
+        of: &dyn Fn(usize) -> By,
+    ) -> Result<(), Raised> {
+        debug_assert_eq!(inside.len(), self.best.len());
+        debug_assert_eq!(spreads.len(), inside.len() * count);
+        for idx in 0..inside.len() {
+            let row = &spreads[idx * count..(idx + 1) * count];
+            for (local, &v) in row.iter().enumerate() {
+                let col = self.offset + local;
+                match self.best[idx] {
+                    Some((_, prev)) if prev.is_nan() => {}
+                    _ if v.is_nan() => {
+                        self.best[idx] = Some((col, v));
+                    }
+                    Some((_, prev)) if v > prev => {
+                        self.best[idx] = Some((col, v));
+                    }
+                    None => {
+                        self.best[idx] = Some((col, v));
+                    }
+                    Some(_) => {}
+                }
+            }
+        }
+        let mut zeros = Vec::new();
+        zeros.try_reserve_exact(spreads.len()).map_err(|_| {
+            Raised::Memory(format!(
+                "Unable to allocate poly drop limit buffer of {} float64 entries",
+                spreads.len()
+            ))
+        })?;
+        zeros.resize(spreads.len(), 0.0);
+        let first = drops.namings.len() as i64;
+        drops.names.add(
+            inside,
+            matrix(spreads, inside.len(), count),
+            matrix(spreads, inside.len(), count),
+            matrix(&zeros, inside.len(), count),
+            first,
+        )?;
+        drops
+            .namings
+            .extend((0..count).map(|local| of(self.offset + local)));
+        self.offset += count;
+        Ok(())
+    }
+
+    fn finish(self, drops: &mut Drops, inside: &[usize], of: &dyn Fn(usize) -> By) {
+        for (&i, candidate) in inside.iter().zip(self.best) {
+            if let Some((col, val)) = candidate
+                && val > drops.most[i]
+            {
+                drops.most[i] = val;
+                drops.by[i] = Some(of(col));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
 impl Drops {
     /// Each run of `inside`, whose rows are `rows`, its drop, in mV, the
     /// spread along it of its cross-sections' potentials of `sides`, the
@@ -896,7 +1140,14 @@ impl Drops {
             }
             spreads.extend(spread);
         }
-        let zeros = vec![0.0; spreads.len()];
+        let mut zeros = Vec::new();
+        zeros.try_reserve_exact(spreads.len()).map_err(|_| {
+            Raised::Memory(format!(
+                "Unable to allocate poly drop limit buffer of {} float64 entries",
+                spreads.len()
+            ))
+        })?;
+        zeros.resize(spreads.len(), 0.0);
         let first = self.namings.len() as i64;
         self.names.add(
             inside,
@@ -912,6 +1163,7 @@ impl Drops {
 
 /// NumPy's `max` (`most`) or `min` of `values`, none empty: NaN where any
 /// is.
+#[cfg(test)]
 fn extreme(values: &[f64], most: bool) -> f64 {
     let mut found = values[0];
     for &v in values {
@@ -927,6 +1179,7 @@ fn extreme(values: &[f64], most: bool) -> f64 {
 
 /// NumPy's `argmax` of `values`: the first NaN, else the first of the
 /// largest; None of none.
+#[cfg(test)]
 fn argmax(values: &[f64]) -> Option<usize> {
     let mut best: Option<usize> = None;
     for (i, &v) in values.iter().enumerate() {

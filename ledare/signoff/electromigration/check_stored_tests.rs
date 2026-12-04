@@ -258,6 +258,135 @@ fn a_named_periods_refusals_are_the_held_ones() {
     );
 }
 
+/// `StoredEntering::amperes_flat`: quiet-only region, quiet-inlet Arrow read
+/// error preservation, `places[k] == None` with finite `parts > 0` and with
+/// `parts == 0.0` (`0.0 * part / 0.0 -> NaN`), `times()` error precedence on
+/// mismatched series length, and bit-for-bit parity with `regions() + by_region_flat`.
+#[test]
+fn stored_entering_amperes_flat_edge_cases_and_parity() {
+    use em_network::Amount;
+
+    let dir = scratch("amperes-flat");
+    let times = vec![0.0, 1e-9, 2e-9];
+    let mut currents: Dict<String, Dict<String, Vec<f64>>> = Dict::new();
+    let mut d1 = Dict::new();
+    d1.insert("a".to_string(), vec![1e-3, -2e-3, 3e-3]);
+    d1.insert("b".to_string(), vec![0.5e-3, 0.25e-3, -0.75e-3]);
+    currents.insert("D1".to_string(), d1);
+    let stored = Rc::new(stored_of(&dir, "s0", &times, &currents));
+    // SAFETY: test's private directory, unmodified while read.
+    let plots = unsafe { Plots::new(vec![dir.clone()], Vec::new(), Vec::new()) };
+
+    let mk_inlet = |device: &str, terminal: &str, region: i64, part: f64, parts: f64| Inlet {
+        device: device.to_string(),
+        terminal: terminal.to_string(),
+        region,
+        part: Amount::Float(part),
+        parts: Amount::Float(parts),
+    };
+    let mk_inlets = |inlets: Vec<Inlet>| Inlets {
+        inlets,
+        kinds: Vec::new(),
+        passives: Vec::new(),
+        drawn: Vec::new(),
+        faces: Vec::new(),
+        entries: Vec::new(),
+        held: Vec::new(),
+    };
+    let at_act = at("act", TT);
+
+    // 1. Mixed regions: region 10 = two non-quiet inlets, region 11 = quiet-only,
+    //    region 12 = absent terminal (`places = None`, finite `parts > 0`),
+    //    region 13 = absent terminal with `parts == 0.0` (`NaN` propagation).
+    let inlets = mk_inlets(vec![
+        mk_inlet("D1", "a", 10, 1.0, 2.0),
+        mk_inlet("D1", "b", 10, 3.0, 4.0),
+        mk_inlet("D1", "a", 11, 1.0, 1.0), // quiet-only region
+        mk_inlet("MISSING", "x", 12, 1.0, 2.0),
+        mk_inlet("MISSING", "y", 13, 1.0, 0.0),
+    ]);
+    let entering = StoredEntering {
+        at: &at_act,
+        stored: stored.clone(),
+        plots: &plots,
+        inlets: &inlets,
+        places: vec![Some((0, 0)), Some((0, 1)), Some((0, 0)), None, None],
+        quiet: vec![false, false, true, false, false],
+        entered: vec![10, 12, 13],
+        points: times.len(),
+    };
+    let regs = [10, 11, 12, 13];
+    let (flat_times, flat) = entering.amperes_flat(&regs).expect("amperes_flat");
+    let rows = entering.regions(&regs).expect("regions");
+    let ref_times = entering.times().expect("times");
+    let ref_flat =
+        measuring::by_region_flat(&regs, times.len(), |idx, _| rows.amperes[idx].as_deref())
+            .expect("by_region_flat");
+    assert_eq!(flat_times, ref_times);
+    assert_eq!(
+        flat.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+        ref_flat.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+        "amperes_flat must match regions() + by_region_flat bit-for-bit"
+    );
+    // Quiet-only region 11 and finite absent-terminal region 12 are zero;
+    // `parts == 0.0` absent-terminal region 13 is all NaN.
+    assert_eq!(&flat[3..6], &[0.0, 0.0, 0.0]);
+    assert_eq!(&flat[6..9], &[0.0, 0.0, 0.0]);
+    assert!(flat[9..12].iter().all(|v| v.is_nan()), "{:?}", &flat[9..12]);
+
+    // 2. Quiet-inlet Arrow read error MUST be preserved identically to `regions()`!
+    let mut bad_quiet_stored = (*stored).clone();
+    bad_quiet_stored.devices[0].terminals[0].column = 999; // invalid Arrow column index
+    let bad_quiet_stored = Rc::new(bad_quiet_stored);
+    let quiet_only_inlets = mk_inlets(vec![mk_inlet("D1", "a", 11, 1.0, 1.0)]);
+    let bad_quiet = StoredEntering {
+        at: &at_act,
+        stored: bad_quiet_stored,
+        plots: &plots,
+        inlets: &quiet_only_inlets,
+        places: vec![Some((0, 0))],
+        quiet: vec![true],
+        entered: Vec::new(),
+        points: times.len(),
+    };
+    let err_flat = bad_quiet
+        .amperes_flat(&[11])
+        .expect_err("quiet-inlet Arrow read error must propagate");
+    let err_reg = bad_quiet
+        .regions(&[11])
+        .expect_err("regions() must fail identically");
+    assert_eq!(err_flat, err_reg);
+
+    // 3. `current.len() != width` fallback preserves exact
+    //    `regions() -> times() -> by_region_flat` broadcast error behavior.
+    let single_inlet = mk_inlets(vec![mk_inlet("D1", "a", 10, 1.0, 1.0)]);
+    let mismatched_width = StoredEntering {
+        at: &at_act,
+        stored: stored.clone(),
+        plots: &plots,
+        inlets: &single_inlet,
+        places: vec![Some((0, 0))],
+        quiet: vec![false],
+        entered: vec![10],
+        // Declare `points = 5` while Arrow series has length 3.
+        points: 5,
+    };
+    let err_mismatch = mismatched_width
+        .amperes_flat(&[10])
+        .expect_err("mismatched width must fail via fallback");
+    assert!(
+        matches!(&err_mismatch, Built::Value(msg) if msg.contains("(3,)") && msg.contains("(5,)")),
+        "{err_mismatch:?}"
+    );
+    let rows_m = mismatched_width.regions(&[10]).expect("regions");
+    let _ = mismatched_width.times().expect("times");
+    let ref_err_m = measuring::by_region_flat(&[10], 5, |idx, _| rows_m.amperes[idx].as_deref())
+        .expect_err("ref broadcast error");
+    assert_eq!(err_mismatch, ref_err_m);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[cfg(feature = "memory_test")]
 #[path = "check_memory_tests.rs"]
 mod memory;

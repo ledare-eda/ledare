@@ -718,6 +718,42 @@ impl Factored {
     }
 
     /// Solves the system for `columns` right-hand sides in place using a
+    /// reusable [`Workspace`] sized for `(self.n(), at least columns)`, tagging
+    /// any [`Error::NotFinite`] diagnostic with logical column index
+    /// `column_offset + col`.
+    pub fn solve_columns_with(
+        &self,
+        rhs: &mut [f64],
+        columns: usize,
+        column_offset: usize,
+        workspace: &mut Workspace,
+    ) -> Result<(), Error> {
+        if column_offset.checked_add(columns).is_none() {
+            return shape(format!(
+                "column offset {column_offset} plus {columns} columns overflows"
+            ));
+        }
+        if workspace.n != self.n || columns > workspace.columns {
+            return shape(format!(
+                "workspace for {} unknowns and {} columns, expected {} and at least {columns}",
+                workspace.n, workspace.columns, self.n
+            ));
+        }
+        self.check_rhs(rhs, columns, column_offset)?;
+        if rhs.is_empty() {
+            return Ok(());
+        }
+        let req = solve_in_place_scratch::<usize, f64>(self.n, columns, Par::Seq);
+        if !MemStack::new(&mut workspace.mem).can_hold(req) {
+            return shape(format!(
+                "workspace scratch too small for {} unknowns and {columns} columns",
+                self.n
+            ));
+        }
+        self.solve_checked(rhs, columns, column_offset, &mut workspace.mem)
+    }
+
+    /// Solves the system for `columns` right-hand sides in place using a
     /// reusable [`Workspace`] sized for `(self.n(), columns)`.
     pub fn solve_with(
         &self,

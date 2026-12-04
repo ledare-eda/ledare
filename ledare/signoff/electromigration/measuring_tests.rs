@@ -1951,12 +1951,7 @@ fn flowing(
     let solved = solved_at(network, resistances, exit);
     let feeds = Feeds::of(network);
     let amperes = |region: i64| (into.iter().find(|(r, _)| *r == region)).map_or(0.0, |(_, a)| *a);
-    let entering: Vec<Vec<f64>> = (feeds.shares.iter())
-        .map(|row| {
-            let shares = row.iter().zip(&feeds.regions);
-            vec![shares.map(|(s, &r)| s * amperes(r)).sum::<f64>()]
-        })
-        .collect();
+    let entering = product(&feeds, &[0], |_, r| amperes(r));
     let (cuts, sections, _, _) = solved
         .currents(&feeds.nodes, &entering)
         .expect("the currents");
@@ -2091,9 +2086,9 @@ fn each_distinct_injection_is_solved_once() {
     assert_eq!(feeds.regions, [0]);
     let up = MA.next_up();
     let amperes = [MA, up, MA, 2.0 * MA, up];
-    let entering: Vec<Vec<f64>> = (feeds.shares.iter())
-        .map(|row| amperes.iter().map(|a| row[0] * a).collect())
-        .collect();
+    let entering = product(&feeds, &(0..amperes.len()).collect::<Vec<_>>(), |i, _| {
+        amperes[i]
+    });
     let (cuts, sections, kept, inverse) =
         solved.currents(&feeds.nodes, &entering).expect("currents");
     assert_eq!(kept, [0, 1, 3]);
@@ -2151,9 +2146,8 @@ fn the_readout_gives_each_edge_s_current() {
     }
     let every: Vec<i64> = (0..network.nodes as i64).collect();
     let into_every: Vec<Vec<f64>> = injection.iter().map(|&v| vec![v]).collect();
-    let into_feeds: Vec<Vec<f64>> = (feeds.shares.iter())
-        .map(|row| vec![row[column] * MA])
-        .collect();
+    let into_feeds = product(&feeds, &[0], |_, r| if r == region { MA } else { 0.0 });
+    let _ = column;
     let count = network.cuts.len();
     for (resistances, named) in RESISTANCES {
         let g = conductances(&network, &tech, resistances, None).expect("conductances");
@@ -2569,11 +2563,19 @@ fn where_each_region_s_current_enters() {
         ..few(3, &[(0, 1)], 0)
     };
     let feeds = Feeds::of(&network);
-    assert_eq!((feeds.nodes, feeds.regions), (vec![0, 2], vec![7, 9]));
-    assert_eq!(feeds.shares, [[0.75, 0.0], [0.25, 1.0]]);
+    assert_eq!((&feeds.nodes, &feeds.regions), (&vec![0, 2], &vec![7, 9]));
+    assert_eq!(
+        feeds.node_shares,
+        [vec![(0, 0.75)], vec![(0, 0.25), (1, 1.0)]]
+    );
+    assert_eq!(
+        feeds.region_shares,
+        [vec![(0, 0.75), (1, 0.25)], vec![(1, 1.0)]]
+    );
     // 4 A into 7 and 1 A into 9: 3 A into node 0, and 1 A and 1 A into 2.
-    let into: Vec<f64> = (feeds.shares.iter())
-        .map(|row| row[0] * 4.0 + row[1])
+    let into: Vec<f64> = product(&feeds, &[0], |_, r| if r == 7 { 4.0 } else { 1.0 })
+        .into_iter()
+        .map(|row| row[0])
         .collect();
     assert_eq!(into, [3.0, 2.0]);
 }
@@ -4229,4 +4231,1164 @@ fn measure_states_streaming_budgets_problem_order_and_held_bounds() {
         problems.iter().all(|p| !p.contains("z's")),
         "quiet contacted net z must not appear in contactless problems: {problems:#?}"
     );
+}
+
+/// `sum_sparse` matches `signoff_numpy::sum` bit-for-bit across empty inputs,
+/// rounding-order-sensitive inputs, `< 8`, `8..=128`, `> 128`, `BUFFER = 8192`,
+/// `> 8192` (including empty intermediate buffer chunks), `-0.0` / omitted
+/// `+0.0` lane interactions, signaling NaNs, and distinct NaN payloads at every
+/// recursion depth and branch.
+#[test]
+fn sum_sparse_matches_numpy_sum_bit_for_bit() {
+    let check = |len: usize, entries: &[(usize, f64)], label: &str| {
+        let mut dense = vec![0.0f64; len];
+        for &(pos, val) in entries {
+            dense[pos] = val;
+        }
+        let expected = signoff_numpy::sum(&dense);
+        let actual = sum_sparse(len, entries);
+        assert_eq!(
+            actual.to_bits(),
+            expected.to_bits(),
+            "{label}: len={len} expected={expected:?} (0x{:016x}) actual={actual:?} (0x{:016x})",
+            expected.to_bits(),
+            actual.to_bits()
+        );
+    };
+
+    // Empty and all-zero slices yield +0.0.
+    assert_eq!(sum_sparse(0, &[]).to_bits(), 0.0f64.to_bits());
+    check(0, &[], "empty");
+    check(1, &[], "len1 zero");
+    check(16, &[], "len16 zero");
+    check(20_000, &[], "len20000 zero");
+
+    // Order-sensitive pairwise vs sequential witness: [0.5, 0..0, 2^-54, 2^-54].
+    let ulp_half = 2.0f64.powi(-54);
+    check(
+        8,
+        &[(0, 0.5), (6, ulp_half), (7, ulp_half)],
+        "pairwise vs sequential",
+    );
+    assert_ne!(
+        sum_sparse(8, &[(0, 0.5), (6, ulp_half), (7, ulp_half)]),
+        0.5
+    );
+
+    // Signaling NaN and distinct quiet NaN payloads.
+    let snan = f64::from_bits(0x7ff0_0000_0000_0001);
+    let qnan = |tag: u64| f64::from_bits(0x7ff8_0000_0000_0000 | tag);
+
+    // n < 8: -0.0, mixed signs, signaling NaN, two NaNs.
+    for len in [1usize, 3, 7] {
+        let all_neg_zero: Vec<(usize, f64)> = (0..len).map(|i| (i, -0.0)).collect();
+        check(len, &all_neg_zero, "n<8 all -0.0");
+        check(len, &[(0, -0.0)], "n<8 single -0.0");
+        check(len, &[(len - 1, snan)], "n<8 snan");
+        if len >= 3 {
+            check(len, &[(0, qnan(1)), (2, qnan(2))], "n<8 two qnans");
+        }
+    }
+
+    // 8 <= n <= 128: lane accumulation, omitted +0.0 rows with -0.0 and sNaN, tail remainder.
+    for len in [8usize, 9, 16, 24, 65, 128] {
+        let all_neg_zero: Vec<(usize, f64)> = (0..len).map(|i| (i, -0.0)).collect();
+        check(len, &all_neg_zero, "8..=128 all -0.0");
+        if len > 8 {
+            check(len, &[(0, -0.0), (8, -0.0)], "8..=128 partial -0.0");
+            check(len, &[(8, snan)], "8..=128 snan row 1");
+            check(len, &[(len - 1, snan)], "8..=128 snan tail");
+        } else {
+            check(len, &[(0, -0.0), (7, -0.0)], "len=8 partial -0.0");
+        }
+        check(len, &[(0, snan)], "8..=128 snan lane 0");
+        check(
+            len,
+            &[(0, 1.0), (3, 1e-16), (6, 1e-16), (len - 1, -1.0)],
+            "8..=128 sparse finite",
+        );
+    }
+
+    // Distinct NaN payloads across every lane-join pair at depths 0, 1, 2 (First & Second), 3.
+    let pairs = [(0, 1), (2, 3), (4, 5), (6, 7), (0, 2), (4, 6), (0, 4)];
+    for &(a, b) in &pairs {
+        // depth 0 (Top): len = 16
+        check(16, &[(a, qnan(10)), (b, qnan(20))], "depth 0 lane join");
+        // depth 1 (First & Second): len = 256 (half = 128)
+        check(
+            256,
+            &[(a, qnan(11)), (b, qnan(21))],
+            "depth 1 first lane join",
+        );
+        check(
+            256,
+            &[(128 + a, qnan(12)), (128 + b, qnan(22))],
+            "depth 1 second lane join",
+        );
+        // depth 2 (First & Second): len = 512 (quarters of 128)
+        check(
+            512,
+            &[(a, qnan(13)), (b, qnan(23))],
+            "depth 2 first lane join",
+        );
+        check(
+            512,
+            &[(128 + a, qnan(14)), (128 + b, qnan(24))],
+            "depth 2 second lane join",
+        );
+        check(
+            512,
+            &[(256 + a, qnan(15)), (256 + b, qnan(25))],
+            "depth 2 third lane join",
+        );
+        check(
+            512,
+            &[(384 + a, qnan(16)), (384 + b, qnan(26))],
+            "depth 2 fourth lane join",
+        );
+        // depth 3: len = 1024 (eighths of 128)
+        check(
+            1024,
+            &[(a, qnan(17)), (b, qnan(27))],
+            "depth 3 first lane join",
+        );
+        check(
+            1024,
+            &[(128 + a, qnan(18)), (128 + b, qnan(28))],
+            "depth 3 second lane join",
+        );
+    }
+
+    // Cross-half NaN joins at recursion depths 0, 1, 2, 3, 4.
+    for (len, pos_a, pos_b, tag) in [
+        (256usize, 0usize, 128usize, "depth 0 cross-half"),
+        (512, 0, 128, "depth 1 first cross-half"),
+        (512, 256, 384, "depth 1 second cross-half"),
+        (1024, 0, 128, "depth 2 cross-half"),
+        (2048, 0, 128, "depth 3 cross-half"),
+        (4096, 0, 128, "depth 4 cross-half"),
+        (8192, 5, 4096 + 7, "BUFFER cross-half"),
+        (8193, 5, 8192, "BUFFER+1 buffer-join Keep::Right"),
+        (
+            20_000,
+            3,
+            16_384 + 9,
+            "multi-BUFFER empty middle chunk Keep::Right",
+        ),
+    ] {
+        check(len, &[(pos_a, qnan(100)), (pos_b, qnan(200))], tag);
+    }
+
+    // Large lengths > 128, == 8192, > 8192 with sparse finite + non-finite values.
+    for len in [129usize, 257, 1024, 8192, 8193, 20_000] {
+        let mut entries = vec![
+            (0, 1.0),
+            (7, ulp_half),
+            (127, -0.5),
+            (128, 0.25),
+            (len - 1, 1e-12),
+        ];
+        if len > 8192 {
+            entries.push((8191, 2.0));
+            entries.push((8192, -1.5));
+        }
+        entries.sort_by_key(|&(pos, _)| pos);
+        entries.dedup_by_key(|(pos, _)| *pos);
+        check(len, &entries, "large finite");
+    }
+    // Inf + (-Inf) producing X86_INVALID across omitted +0.0 rows.
+    check(
+        24,
+        &[(0, f64::NEG_INFINITY), (16, f64::INFINITY)],
+        "inf - inf sparse",
+    );
+}
+
+/// `Feeds::of` accumulates duplicate `(node, region)` contacts in exact contact
+/// order and retains every touched entry (including `0.0` and non-finite), while
+/// `product()` and DC `no_pin` preserve `0.0 * non_finite -> NaN` on omitted
+/// regions.
+#[test]
+fn sparse_feeds_duplicate_contacts_and_non_finite_fallbacks() {
+    // Non-associative duplicate contacts on (node 0, region 10):
+    // order (1e16, 1.0, -1e16) vs (1.0, 1e16, -1e16) yields different sums.
+    let net_a = Network {
+        contacts: vec![
+            (
+                10,
+                vec![
+                    (0, Amount::Float(1e16)),
+                    (0, Amount::Float(1.0)),
+                    (0, Amount::Float(-1e16)),
+                    (1, Amount::Float(1.0)),
+                ],
+            ),
+            // Region 11 has zero total -> non-finite share (0.0 / 0.0 = NaN),
+            // and region 12 has an explicit 0.0 contact retained.
+            (11, vec![(0, Amount::Float(0.0))]),
+            (12, vec![(0, Amount::Float(0.0)), (1, Amount::Float(2.0))]),
+        ],
+        ..few(2, &[(0, 1)], 0)
+    };
+    let feeds_a = Feeds::of(&net_a);
+    assert_eq!(feeds_a.nodes, [0, 1]);
+    assert_eq!(feeds_a.regions, [10, 11, 12]);
+    // Region 10 total = ((1e16 + 1.0) - 1e16) + 1.0 = 1.0;
+    // shares for node 0 = ((0.0 + 1e16/1.0) + 1.0/1.0) + (-1e16/1.0) = 0.0 (retained!).
+    let node0_r10 = feeds_a.node_shares[0]
+        .iter()
+        .find(|&&(k, _)| k == 0)
+        .expect("touched (node 0, region 10) retained even when cancelling to 0.0")
+        .1;
+    assert_eq!(node0_r10, 0.0);
+    // Region 11 retained as NaN.
+    let node0_r11 = feeds_a.node_shares[0]
+        .iter()
+        .find(|&&(k, _)| k == 1)
+        .expect("touched (node 0, region 11) retained")
+        .1;
+    assert!(node0_r11.is_nan());
+    // Region 12 explicit 0.0 contact on node 0 retained.
+    assert!(
+        feeds_a.node_shares[0]
+            .iter()
+            .any(|&(k, s)| k == 2 && s == 0.0)
+    );
+
+    // Reversed contact order on region 10: (1.0, 1e16, -1e16) still preserves exact order.
+    let net_b = Network {
+        contacts: vec![(
+            10,
+            vec![
+                (0, Amount::Float(1.0)),
+                (0, Amount::Float(1e16)),
+                (0, Amount::Float(-1e16)),
+                (1, Amount::Float(1.0)),
+            ],
+        )],
+        ..few(2, &[(0, 1)], 0)
+    };
+    let feeds_b = Feeds::of(&net_b);
+    let expected_total = ((1.0_f64 + 1e16) + (-1e16)) + 1.0;
+    let expected_share0 =
+        ((0.0_f64 + 1.0 / expected_total) + 1e16 / expected_total) + (-1e16) / expected_total;
+    assert_eq!(
+        feeds_b.node_shares[0][0].1.to_bits(),
+        expected_share0.to_bits()
+    );
+
+    // Non-finite fallback in `product()`: region 20 is omitted from node 0's
+    // sparse row, so `0.0 * INFINITY` must produce `NaN`, not `0.0`.
+    let feeds = Feeds::from_dense(
+        vec![0, 1],
+        vec![10, 20],
+        vec![vec![1.0, 0.0], vec![0.0, 1.0]],
+    );
+    let out = product(&feeds, &[0, 1], |i, r| match (i, r) {
+        (0, 10) => 2.0,
+        (0, 20) => f64::INFINITY,
+        (1, 10) => 3.0,
+        (1, 20) => f64::NAN,
+        _ => 0.0,
+    });
+    assert!(
+        out[0][0].is_nan(),
+        "0.0 * inf must propagate NaN: {:?}",
+        out[0][0]
+    );
+    assert!(
+        out[0][1].is_nan(),
+        "0.0 * NaN must propagate NaN: {:?}",
+        out[0][1]
+    );
+    assert_eq!(out[1][0], f64::INFINITY);
+    assert!(out[1][1].is_nan());
+
+    // DC `no_pin` `left_out` non-finite fallback on an omitted region.
+    let mut state = entering(None, &[(10, vec![1e-3]), (20, vec![0.0])]);
+    state.left_out.insert(20, vec![f64::INFINITY]);
+    let states = [State::Held(&state)];
+    let ats = Ats {
+        states: &states,
+        amperes: vec![
+            state
+                .amperes
+                .iter()
+                .map(|(r, v)| (*r, v.as_slice()))
+                .collect(),
+        ],
+        dc: &[0],
+        switching: &[],
+    };
+    let piece = Piece {
+        feeds: &feeds,
+        ons: &[0],
+        here: &[0],
+        share: &HashMap::from([(0, 1.0)]),
+    };
+    let dc_state = DcState {
+        into: &[vec![1e-3], vec![0.0]],
+        sizes: &[vec![1e-3], vec![0.0]],
+        dc_here: &[0],
+    };
+    // Because node 0's `left_out` dot includes omitted region 20 (`0.0 * inf -> NaN`),
+    // `unbalanced(&[1e-3], &[1e-3], &[NaN])` treats NaN tolerance as not exceeding -> `Ok(None)`.
+    let probs = no_pin(&few(2, &[(0, 1)], 0), &piece, &ats, &dc_state, &[])
+        .expect("dc no_pin with non-finite omitted left_out");
+    assert!(probs.is_empty(), "{probs:?}");
+}
+
+/// Chunked solves: `kept.len() == 0`, `size == 0` all-grounded (`columns == 0`
+/// and `columns > 0`), `-0.0` vs `+0.0` deduplication, forced `B = 1` and `B = 2`
+/// with 5 kept columns, col-0 solution overflow vs col-1 NaN RHS error
+/// precedence, and combined-budget chunk sizing.
+#[test]
+fn chunked_solves_edge_cases_validation_and_bit_parity() {
+    // 1. Combined `rhs + Workspace + DC readout/recorder + fixed held` chunk sizing.
+    assert_eq!(solve_chunk_width(1, 0, 0, 0, None).unwrap(), 0);
+    assert_eq!(solve_chunk_width(100, 5, 0, 0, Some(1)).unwrap(), 1);
+    assert_eq!(solve_chunk_width(100, 5, 0, 0, Some(2)).unwrap(), 2);
+    assert_eq!(solve_chunk_width(100, 5, 0, 0, Some(10)).unwrap(), 5);
+    // For size = 1_000_000: aligned = 1_000_000 (divisible by 64), per_col = 2 * 1_000_000 * 8 = 16 MB,
+    // so 64 MiB / 16 MB = 4.
+    assert_eq!(solve_chunk_width(1_000_000, 100, 0, 0, None).unwrap(), 4);
+    // When 1 column exceeds budget, clamp to 1.
+    assert_eq!(solve_chunk_width(10_000_000, 10, 0, 0, None).unwrap(), 1);
+    // Small component alongside huge net-wide readout/recorder rows still bounds chunk width.
+    assert_eq!(
+        solve_chunk_width(10, 1_000, 500_000 * 3 * 8, 0, None).unwrap(),
+        5
+    );
+    // Fixed live `held` scratch is deducted from `SOLVE_BUDGET_BYTES` before chunk sizing.
+    assert_eq!(
+        solve_chunk_width(
+            838_848,
+            10,
+            (3 * 838_848 + 1) * 8,
+            838_848 * std::mem::size_of::<(usize, usize)>(),
+            None
+        )
+        .unwrap(),
+        1
+    );
+
+    // 2. `size == 0` (all-grounded component) with columns == 0 and columns > 0,
+    //    and zero feed evaluations on all-grounded / selected component subsets.
+    let net_2 = few(2, &[(0, 1)], 0);
+    let solved_grounded =
+        Solved::of(&net_2, &[0, 1], &[true, true], &[0, 1], &[1.0]).expect("all-grounded piece");
+    assert_eq!(solved_grounded.size(), 0);
+    let grounded_calls = std::cell::Cell::new(0usize);
+    let grounded_dedup =
+        solved_grounded.deduplicate_selected_columns(&[0, 1], &[0, 1], 10, |_, _| {
+            grounded_calls.set(grounded_calls.get() + 1);
+            1.0
+        });
+    assert_eq!(grounded_dedup.kept, [0]);
+    assert_eq!(grounded_dedup.inverse, vec![0; 10]);
+    assert_eq!(
+        grounded_calls.get(),
+        0,
+        "all-grounded component must not scan feeds per column"
+    );
+    // Component-local `selected` slice only touches unknown feeds on that component.
+    let net_disjoint = few(4, &[(0, 1), (2, 3)], 0);
+    let solved_first = Solved::of(
+        &net_disjoint,
+        &[0, 1],
+        &[true, true, false, false],
+        &[1],
+        &[2.0, 2.0],
+    )
+    .expect("first component");
+    let net_nodes = [0i64, 1, 2, 3];
+    let selected_calls = std::cell::Cell::new(0usize);
+    let selected_dedup =
+        solved_first.deduplicate_selected_columns(&net_nodes, &[0, 1], 4, |n, c| {
+            assert_eq!(
+                n, 0,
+                "must only sample unknown component-local feed 0, got feed {n}"
+            );
+            selected_calls.set(selected_calls.get() + 1);
+            [1.0, 2.0, 1.0, 3.0][c]
+        });
+    assert_eq!(selected_dedup.kept, [0, 1, 3]);
+    assert_eq!(selected_dedup.inverse, [0, 1, 0, 2]);
+    // 4 fingerprint probes + 2 exact-match probes for duplicate col 2 == rep col 0.
+    assert_eq!(selected_calls.get(), 6);
+    solved_first
+        .solve_chunks_columns(
+            &selected_dedup,
+            |n, c| {
+                assert_eq!(n, 0);
+                [1.0, 2.0, 1.0, 3.0][c]
+            },
+            0,
+            Some(2),
+            |_, _| Ok::<(), solve::Error>(()),
+        )
+        .expect("selected chunk solve");
+    let empty_pot = solved_grounded
+        .potentials(&[0, 1], &[vec![], vec![]])
+        .expect("size == 0, columns == 0");
+    assert!(empty_pot.kept.is_empty());
+    assert!(empty_pot.inverse.is_empty());
+    assert!(empty_pot.right.is_empty());
+    let nonempty_pot = solved_grounded
+        .potentials(&[0, 1], &[vec![1.0, 2.0, 3.0], vec![4.0, 5.0, 6.0]])
+        .expect("size == 0, columns > 0");
+    assert_eq!(nonempty_pot.kept, [0]);
+    assert_eq!(nonempty_pot.inverse, [0, 0, 0]);
+    assert!(nonempty_pot.right.is_empty());
+    let (cuts, sections) = solved_grounded.read(&nonempty_pot);
+    assert!(cuts.is_empty() && sections.is_empty());
+
+    // 3. `kept.len() == 0`, `-0.0` vs `+0.0` dedup preservation, forced B=1 & B=2 with 5 kept cols.
+    let solved = Solved::of(&net_2, &[0, 1], &[true, true], &[1], &[2.0]).expect("1 unknown");
+    assert_eq!(solved.size(), 1);
+    let zero_cols = solved.potentials(&[0], &[vec![]]).expect("kept.len() == 0");
+    assert!(zero_cols.kept.is_empty());
+    assert!(zero_cols.inverse.is_empty());
+
+    // `-0.0` and `+0.0` must stay distinct in both `deduplicate_columns` and `deduplicate_sparse`.
+    let neg_zero_dedup = solved.deduplicate_columns(&[0], 3, |_, c| match c {
+        0 => 0.0,
+        1 => -0.0,
+        _ => 0.0,
+    });
+    assert_eq!(neg_zero_dedup.kept, [0, 1]);
+    assert_eq!(neg_zero_dedup.inverse, [0, 1, 0]);
+    let sparse_neg_zero = solved.deduplicate_sparse(&[0], 3, |c| match c {
+        0 => &[(0, 0.0)],
+        1 => &[(0, -0.0)],
+        _ => &[],
+    });
+    assert_eq!(sparse_neg_zero.kept, [0, 1]);
+    assert_eq!(sparse_neg_zero.inverse, [0, 1, 0]);
+
+    // Distinct `NaN` payloads stay distinct while identical payloads deduplicate.
+    let nan_a = f64::from_bits(0x7ff8_0000_0000_0001);
+    let nan_b = f64::from_bits(0x7ff8_0000_0000_0002);
+    let nan_dedup = solved.deduplicate_columns(&[0], 3, |_, c| match c {
+        0 => nan_a,
+        1 => nan_b,
+        _ => nan_a,
+    });
+    assert_eq!(nan_dedup.kept, [0, 1]);
+    assert_eq!(nan_dedup.inverse, [0, 1, 0]);
+    let nan_cols = [[(0, nan_a)], [(0, nan_b)], [(0, nan_a)]];
+    let sparse_nan = solved.deduplicate_sparse(&[0], 3, |c| &nan_cols[c]);
+    assert_eq!(sparse_nan.kept, [0, 1]);
+    assert_eq!(sparse_nan.inverse, [0, 1, 0]);
+
+    // Unsorted / duplicate feed nodes and sparse entries keep the last write per
+    // unknown row (including overwriting with `+0.0` or overwriting a `NaN`) and
+    // solve identically without copying column vectors.
+    let net_3 = few(3, &[(0, 1), (1, 2)], 0);
+    let solved_3 =
+        Solved::of(&net_3, &[0, 1, 2], &[true, true, true], &[2], &[2.0, 2.0]).expect("2 unknowns");
+    let dup_nodes = [1i64, 0, 1];
+    let dup_entering = vec![
+        vec![f64::NAN, 9.0, 5.0],
+        vec![3.0, 3.0, 4.0],
+        vec![0.0, 0.0, 2.0],
+    ];
+    let dup_pot = solved_3
+        .potentials_with_chunk(&dup_nodes, &dup_entering, Some(1))
+        .expect("later overwrite clears earlier NaN");
+    assert_eq!(dup_pot.kept, [0, 2]);
+    assert_eq!(dup_pot.inverse, [0, 0, 1]);
+    let canon_pot = solved_3
+        .potentials_with_chunk(&[0, 1], &[vec![3.0, 4.0], vec![0.0, 2.0]], None)
+        .expect("canonical 2 unknowns");
+    assert_eq!(
+        dup_pot
+            .right
+            .iter()
+            .map(|v| v.to_bits())
+            .collect::<Vec<_>>(),
+        canon_pot
+            .right
+            .iter()
+            .map(|v| v.to_bits())
+            .collect::<Vec<_>>()
+    );
+    let sparse_cols_unsorted: Vec<Vec<(usize, f64)>> = vec![
+        vec![(0, f64::NAN), (1, 3.0), (0, 0.0)],
+        vec![(1, 3.0)],
+        vec![(0, 2.0), (1, 4.0)],
+    ];
+    let sparse_unsorted_dedup =
+        solved_3.deduplicate_sparse(&dup_nodes, 3, |c| sparse_cols_unsorted[c].as_slice());
+    assert_eq!(sparse_unsorted_dedup.kept, [0, 2]);
+    assert_eq!(sparse_unsorted_dedup.inverse, [0, 0, 1]);
+    let mut sparse_got = Vec::new();
+    solved_3
+        .solve_chunks_sparse(
+            &sparse_unsorted_dedup,
+            &dup_nodes,
+            |c| sparse_cols_unsorted[c].as_slice(),
+            Some(1),
+            |_, chunk| -> Result<(), solve::Error> {
+                sparse_got.extend_from_slice(chunk);
+                Ok(())
+            },
+        )
+        .expect("unsorted sparse solve");
+    assert_eq!(
+        sparse_got.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+        canon_pot
+            .right
+            .iter()
+            .map(|v| v.to_bits())
+            .collect::<Vec<_>>()
+    );
+
+    // 5 distinct kept columns across B = 1 and B = 2 match unchunked bit-for-bit.
+    let five = vec![vec![1.0, 2.0, 1.0, 3.0, 4.0, 5.0, 3.0]];
+    let full = solved
+        .potentials_with_chunk(&[0], &five, None)
+        .expect("full");
+    assert_eq!(full.kept.len(), 5);
+    for b in [1usize, 2] {
+        let chunked = solved
+            .potentials_with_chunk(&[0], &five, Some(b))
+            .expect("chunked");
+        assert_eq!(chunked.kept, full.kept);
+        assert_eq!(chunked.inverse, full.inverse);
+        assert_eq!(
+            chunked
+                .right
+                .iter()
+                .map(|v| v.to_bits())
+                .collect::<Vec<_>>(),
+            full.right.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
+        );
+    }
+
+    // 4. Col-0 solution overflow vs col-1 NaN RHS with forced B = 1:
+    //    pre-solve validation MUST report col-1 NaN RHS, NOT col-0 solution overflow!
+    let tiny_g =
+        Solved::of(&net_2, &[0, 1], &[true, true], &[1], &[1e-200]).expect("tiny conductance");
+    let rhs = vec![vec![1e200, f64::NAN]];
+    let err_full = tiny_g
+        .potentials_with_chunk(&[0], &rhs, None)
+        .err()
+        .expect("must refuse NaN RHS");
+    let err_b1 = tiny_g
+        .potentials_with_chunk(&[0], &rhs, Some(1))
+        .err()
+        .expect("forced B=1 must refuse NaN RHS before col-0 overflow");
+    assert_eq!(err_b1, err_full);
+    assert!(
+        matches!(&err_b1, solve::Error::NotFinite(msg) if msg == "right-hand side 1's value 0 is NaN"),
+        "expected col-1 NaN RHS error before col-0 overflow, got {err_b1:?}"
+    );
+
+    // 5. Full `measure_states_with_options` with forced B = 1 and B = 2 across
+    //    5+ DC states and switching periods matches default bit-for-bit, plus
+    //    an all-grounded net (pin covering the whole single-cell wire).
+    let tech = Tech::new(gf180()).expect("gf180mcuD");
+    let cell = Sketch::wired(
+        &[rect(0, 0, 400, 400), rect(0, 0, 10000, 400)],
+        &[rect(9600, 0, 10000, 400)],
+    )
+    .cell();
+    let rules = rules_of(&tech, &cell);
+    let mut held_states: Vec<Entering> = (1..=6)
+        .map(|k| {
+            let mut s = entering(None, &[(0, vec![k as f64 * 0.2 * MA])]);
+            s.state = format!("dc{k}");
+            s
+        })
+        .collect();
+    let times = vec![0.0, 1e-9, 2e-9];
+    let mut sw = entering(Some(times), &[(0, vec![0.5 * MA, -0.5 * MA, 0.5 * MA])]);
+    sw.state = "sw".to_string();
+    held_states.push(sw);
+    let refs: Vec<State<'_>> = held_states.iter().map(State::Held).collect();
+    let baseline = measure_states_with_options(
+        &cell,
+        &[],
+        &rules,
+        &tech,
+        125.0,
+        &refs,
+        1.0,
+        3.0,
+        NetworkBudgets::streaming(),
+        SolveOptions::default(),
+    )
+    .expect("baseline");
+    for b in [1usize, 2] {
+        let got = measure_states_with_options(
+            &cell,
+            &[],
+            &rules,
+            &tech,
+            125.0,
+            &refs,
+            1.0,
+            3.0,
+            NetworkBudgets::streaming(),
+            SolveOptions {
+                solve_chunk: Some(b),
+                response_tile: None,
+            },
+        )
+        .expect("chunked measure_states");
+        assert_eq!(got, baseline, "B={b} must match default bit-for-bit");
+    }
+
+    // All-grounded exit (`size == 0` in `measure_states` on both DC and switching):
+    // a 2-cell m1 wire with a pin on each cell so "every pin joined, at its middle"
+    // grounds every node in the component while keeping an edge (`network.a` non-empty).
+    let grounded_cell = Cell {
+        shapes: vec![crate::Shape {
+            layer: "m1".into(),
+            rect: rect(0, 0, 460, 230),
+            net: "a".into(),
+        }],
+        pins: vec![
+            crate::Pin {
+                net: "a".into(),
+                layer: "m1".into(),
+                rect: rect(0, 0, 230, 230),
+            },
+            crate::Pin {
+                net: "a".into(),
+                layer: "m1".into(),
+                rect: rect(230, 0, 460, 230),
+            },
+        ],
+        faces: vec![crate::Face {
+            key: 10,
+            plate: 0,
+            layer: "m1".into(),
+            rect: rect(0, 0, 230, 230),
+        }],
+    };
+    let grounded_rules = rules_of(&tech, &grounded_cell);
+    let grounded_net = network_of(&grounded_cell, "a");
+    let grounded_comp = components(&grounded_net);
+    assert_eq!(grounded_comp.len(), 1);
+    assert_eq!(grounded_comp[0].len(), 2);
+    assert!(!grounded_net.a.is_empty());
+    let grounded_member = vec![true; grounded_net.nodes];
+    let grounded_exits = exits(&grounded_net, &grounded_member).expect("exits");
+    let g_typ = conductances(&grounded_net, &tech, Resistances::Typical, None).expect("g");
+    let exit0_nodes: Vec<usize> = grounded_exits[0]
+        .nodes
+        .iter()
+        .map(|&n| n as usize)
+        .collect();
+    let solved0 = Solved::of(
+        &grounded_net,
+        &grounded_comp[0],
+        &grounded_member,
+        &exit0_nodes,
+        &g_typ,
+    )
+    .expect("all-grounded exit 0");
+    assert_eq!(solved0.size(), 0, "exit 0 must be all-grounded (size == 0)");
+    let one_dc = entering(None, &[(10, vec![MA])]);
+    let one_sw = entering(Some(vec![0.0, 1e-9, 2e-9]), &[(10, vec![MA, -MA, MA])]);
+    let (grounded_nets, grounded_probs) = measure_entering(
+        &grounded_cell,
+        &[],
+        &grounded_rules,
+        &tech,
+        125.0,
+        &[one_dc, one_sw],
+        1.0,
+        3.0,
+    )
+    .expect("all-grounded exit in measure_states");
+    assert!(grounded_probs.is_empty());
+    assert_eq!(grounded_nets.len(), 1);
+}
+
+/// Default `Derive::amperes_flat` and `wave_currents_only` preserve missing
+/// `gross`, length-1 broadcast `gross`, invalid `gross` length refusal, and
+/// exact `regions() -> times() -> amperes -> gross` error precedence.
+#[test]
+fn wave_currents_only_and_derive_amperes_flat_semantics() {
+    struct MockDerive {
+        points: usize,
+        times_res: Result<Vec<f64>, Raised>,
+        regions_res: Result<Derived, Raised>,
+    }
+    impl Derive for MockDerive {
+        fn state(&self) -> &str {
+            "act"
+        }
+        fn condition(&self) -> &str {
+            "tt"
+        }
+        fn points(&self) -> usize {
+            self.points
+        }
+        fn times(&self) -> Result<Vec<f64>, Raised> {
+            self.times_res.clone()
+        }
+        fn entered(&self) -> &[i64] {
+            &[10, 11]
+        }
+        fn regions(&self, _: &[i64]) -> Result<Derived, Raised> {
+            self.regions_res.clone()
+        }
+        fn key(&self) -> usize {
+            1
+        }
+    }
+
+    let call_derived =
+        |mock: &MockDerive, regions: &[i64]| -> Result<(Vec<f64>, Vec<f64>), Raised> {
+            let states = [State::Derived(mock)];
+            let ats = Ats {
+                states: &states,
+                amperes: vec![HashMap::new()],
+                dc: &[],
+                switching: &[0],
+            };
+            wave_currents_only(&ats, 0, regions).map(|(t, flat)| (t.into_owned(), flat))
+        };
+
+    // 1. Missing `gross` and length-1 broadcast `gross` succeed on both Derived and Held.
+    let ok_mock = MockDerive {
+        points: 3,
+        times_res: Ok(vec![0.0, 1.0, 2.0]),
+        regions_res: Ok(Derived {
+            amperes: vec![Some(vec![1.0, 2.0, 3.0]), Some(vec![4.0])],
+            gross: vec![None, Some(vec![4.0])],
+            left_out: vec![None, None],
+        }),
+    };
+    let (t, flat) = call_derived(&ok_mock, &[10, 11]).expect("derived ok");
+    assert_eq!(&*t, &[0.0, 1.0, 2.0]);
+    assert_eq!(flat, vec![1.0, 2.0, 3.0, 4.0, 4.0, 4.0]);
+
+    let held_ok = Entering {
+        state: "act".to_string(),
+        condition: "tt".to_string(),
+        times: Some(vec![0.0, 1.0, 2.0]),
+        amperes: [(10, vec![1.0, 2.0, 3.0]), (11, vec![4.0])]
+            .into_iter()
+            .collect(),
+        gross: [(11, vec![4.0])].into_iter().collect(),
+        left_out: HashMap::new(),
+    };
+    let held_states = [State::Held(&held_ok)];
+    let held_ats = Ats {
+        states: &held_states,
+        amperes: vec![
+            held_ok
+                .amperes
+                .iter()
+                .map(|(r, v)| (*r, v.as_slice()))
+                .collect(),
+        ],
+        dc: &[],
+        switching: &[0],
+    };
+    let (ht, hflat) = wave_currents_only(&held_ats, 0, &[10, 11]).expect("held ok");
+    assert_eq!(&*ht, &[0.0, 1.0, 2.0]);
+    assert_eq!(hflat, flat);
+
+    // 2. Invalid `gross` length refuses on both Derived and Held.
+    let bad_gross_mock = MockDerive {
+        points: 3,
+        times_res: Ok(vec![0.0, 1.0, 2.0]),
+        regions_res: Ok(Derived {
+            amperes: vec![Some(vec![1.0, 2.0, 3.0]), None],
+            gross: vec![Some(vec![1.0, 2.0]), None],
+            left_out: vec![None, None],
+        }),
+    };
+    let err_d = call_derived(&bad_gross_mock, &[10, 11]).expect_err("derived bad gross");
+    assert!(
+        matches!(&err_d, Raised::Value(msg) if msg.contains("(2,)") && msg.contains("(3,)")),
+        "{err_d:?}"
+    );
+    let mut held_bad_gross = held_ok.clone();
+    held_bad_gross.gross.insert(10, vec![1.0, 2.0]);
+    let hs = [State::Held(&held_bad_gross)];
+    let hats = Ats {
+        states: &hs,
+        amperes: vec![
+            held_bad_gross
+                .amperes
+                .iter()
+                .map(|(r, v)| (*r, v.as_slice()))
+                .collect(),
+        ],
+        dc: &[],
+        switching: &[0],
+    };
+    let err_h = wave_currents_only(&hats, 0, &[10, 11]).expect_err("held bad gross");
+    assert_eq!(err_h, err_d);
+
+    // 3. `times()` error takes precedence over bad `amperes` row length, while
+    //    `regions()` error takes precedence over `times()` error.
+    let times_before_amp = MockDerive {
+        points: 3,
+        times_res: Err(Raised::Value("times failed first".to_string())),
+        regions_res: Ok(Derived {
+            amperes: vec![Some(vec![1.0, 2.0])],
+            gross: vec![None],
+            left_out: vec![None],
+        }),
+    };
+    assert_eq!(
+        call_derived(&times_before_amp, &[10]),
+        Err(Raised::Value("times failed first".to_string()))
+    );
+    let regions_before_times = MockDerive {
+        points: 3,
+        times_res: Err(Raised::Value("times failed".to_string())),
+        regions_res: Err(Raised::Value("regions failed first".to_string())),
+    };
+    assert_eq!(
+        call_derived(&regions_before_times, &[10]),
+        Err(Raised::Value("regions failed first".to_string()))
+    );
+}
+
+/// Bounded streaming `no_pin`: validates ALL of `&feeds.regions` (including
+/// unattached regions past `NO_PIN_CHUNK = 16`) on both `Held` and `Derived`,
+/// propagates `share * 0.0 -> NaN` when `left_out` is `None` for non-finite
+/// shares, and enforces exact `left_out` broadcast length rules.
+#[test]
+fn streaming_no_pin_validation_scope_and_edge_cases() {
+    // 20 regions (spanning 2 `NO_PIN_CHUNK = 16` chunks); piece only attaches region 0.
+    let n_regions = 20usize;
+    let regions: Vec<i64> = (0..n_regions as i64).collect();
+    let mut dense = vec![vec![0.0; n_regions]; 2];
+    dense[0][0] = 1.0;
+    dense[1][1..].fill(1.0);
+    let feeds = Feeds::from_dense(vec![0, 1], regions.clone(), dense);
+    let net = few(2, &[(0, 1)], 0);
+    let sw = Switching {
+        i: 0,
+        points: 3,
+        carried: Ok((1e-3, 1e-3)),
+        switched: vec![true; n_regions],
+    };
+    let dc_empty = DcState {
+        into: &[],
+        sizes: &[],
+        dc_here: &[],
+    };
+    let piece = Piece {
+        feeds: &feeds,
+        ons: &[0],
+        here: &[0],
+        share: &HashMap::from([(0, 1.0)]),
+    };
+
+    // 1. Held: unattached region 18 (> NO_PIN_CHUNK) with invalid `gross` length MUST fail!
+    let mut held_bad = Entering {
+        state: "act".to_string(),
+        condition: "tt".to_string(),
+        times: Some(vec![0.0, 1.0, 2.0]),
+        amperes: [(0, vec![1e-3, 1e-3, 1e-3])].into_iter().collect(),
+        gross: [(0, vec![1e-3, 1e-3, 1e-3]), (18, vec![1.0, 2.0])]
+            .into_iter()
+            .collect(),
+        left_out: HashMap::new(),
+    };
+    let hs = [State::Held(&held_bad)];
+    let hats = Ats {
+        states: &hs,
+        amperes: vec![
+            held_bad
+                .amperes
+                .iter()
+                .map(|(r, v)| (*r, v.as_slice()))
+                .collect(),
+        ],
+        dc: &[],
+        switching: &[0],
+    };
+    let err_held_gross =
+        no_pin(&net, &piece, &hats, &dc_empty, &[&sw]).expect_err("unattached gross must fail");
+    assert!(
+        matches!(&err_held_gross, Raised::Value(msg) if msg.contains("(2,)") && msg.contains("(3,)")),
+        "{err_held_gross:?}"
+    );
+    // Also test unattached region 18 with invalid `amperes` length.
+    held_bad.gross.remove(&18);
+    held_bad.amperes.push((18, vec![1.0, 2.0]));
+    let hs2 = [State::Held(&held_bad)];
+    let hats2 = Ats {
+        states: &hs2,
+        amperes: vec![
+            held_bad
+                .amperes
+                .iter()
+                .map(|(r, v)| (*r, v.as_slice()))
+                .collect(),
+        ],
+        dc: &[],
+        switching: &[0],
+    };
+    let err_held_amp =
+        no_pin(&net, &piece, &hats2, &dc_empty, &[&sw]).expect_err("unattached amp must fail");
+    assert_eq!(err_held_amp, err_held_gross);
+
+    // 2. Derived: unattached region 18 (in 2nd `NO_PIN_CHUNK` chunk) with invalid
+    //    `gross` or `amperes` length MUST fail identically!
+    struct ChunkedMock {
+        bad_amp_region: Option<i64>,
+        bad_gross_region: Option<i64>,
+        bad_lo_region: Option<i64>,
+        lo_len1_region: Option<i64>,
+    }
+    impl Derive for ChunkedMock {
+        fn state(&self) -> &str {
+            "act"
+        }
+        fn condition(&self) -> &str {
+            "tt"
+        }
+        fn points(&self) -> usize {
+            3
+        }
+        fn times(&self) -> Result<Vec<f64>, Raised> {
+            Ok(vec![0.0, 1.0, 2.0])
+        }
+        fn entered(&self) -> &[i64] {
+            &[0]
+        }
+        fn regions(&self, regs: &[i64]) -> Result<Derived, Raised> {
+            assert!(
+                regs.len() <= NO_PIN_CHUNK,
+                "no_pin must stream in chunks <= {NO_PIN_CHUNK}, got {}",
+                regs.len()
+            );
+            let amperes = regs
+                .iter()
+                .map(|&r| {
+                    if self.bad_amp_region == Some(r) {
+                        Some(vec![1.0, 2.0])
+                    } else if r == 0 {
+                        Some(vec![1e-3, 1e-3, 1e-3])
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            let gross = regs
+                .iter()
+                .map(|&r| {
+                    if self.bad_gross_region == Some(r) {
+                        Some(vec![1.0, 2.0])
+                    } else if r == 0 {
+                        Some(vec![1e-3, 1e-3, 1e-3])
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            let left_out = regs
+                .iter()
+                .map(|&r| {
+                    if self.bad_lo_region == Some(r) {
+                        Some(vec![1.0, 2.0])
+                    } else if self.lo_len1_region == Some(r) {
+                        Some(vec![1e-3])
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            Ok(Derived {
+                amperes,
+                gross,
+                left_out,
+            })
+        }
+        fn key(&self) -> usize {
+            7
+        }
+    }
+
+    let run_derived = |mock: &ChunkedMock, p: &Piece<'_>| {
+        let states = [State::Derived(mock)];
+        let ats = Ats {
+            states: &states,
+            amperes: vec![HashMap::new()],
+            dc: &[],
+            switching: &[0],
+        };
+        no_pin(&net, p, &ats, &dc_empty, &[&sw])
+    };
+    let derived_bad_gross = ChunkedMock {
+        bad_amp_region: None,
+        bad_gross_region: Some(18),
+        bad_lo_region: None,
+        lo_len1_region: None,
+    };
+    assert_eq!(
+        run_derived(&derived_bad_gross, &piece),
+        Err(err_held_gross.clone())
+    );
+    let derived_bad_amp = ChunkedMock {
+        bad_amp_region: Some(18),
+        bad_gross_region: None,
+        bad_lo_region: None,
+        lo_len1_region: None,
+    };
+    assert_eq!(run_derived(&derived_bad_amp, &piece), Err(err_held_amp));
+
+    // 3. Mismatched `left_out` length on attached region 0 fails with exact broadcast error;
+    //    length-1 broadcast `left_out` covering the imbalance clears the problem.
+    let derived_bad_lo = ChunkedMock {
+        bad_amp_region: None,
+        bad_gross_region: None,
+        bad_lo_region: Some(0),
+        lo_len1_region: None,
+    };
+    let err_lo = run_derived(&derived_bad_lo, &piece).expect_err("mismatched left_out");
+    assert_eq!(
+        err_lo,
+        Raised::Value(
+            "operands could not be broadcast together with shapes (3,) (2,) ".to_string()
+        )
+    );
+    let derived_len1_lo = ChunkedMock {
+        bad_amp_region: None,
+        bad_gross_region: None,
+        bad_lo_region: None,
+        lo_len1_region: Some(0),
+    };
+    assert!(
+        run_derived(&derived_len1_lo, &piece)
+            .expect("length-1 broadcast left_out")
+            .is_empty()
+    );
+
+    // 4. Non-finite share × missing `left_out` (`None`) propagates `NaN` in O(1).
+    let mut lo_acc = vec![0.0; 3];
+    accum_weighted(&mut lo_acc, f64::INFINITY, None, 3);
+    assert!(lo_acc.iter().all(|v| v.is_nan()), "{lo_acc:?}");
+    let inf_share_map = HashMap::from([(0, f64::INFINITY)]);
+    let inf_piece = Piece {
+        feeds: &feeds,
+        ons: &[0],
+        here: &[0],
+        share: &inf_share_map,
+    };
+    let derived_ok = ChunkedMock {
+        bad_amp_region: None,
+        bad_gross_region: None,
+        bad_lo_region: None,
+        lo_len1_region: None,
+    };
+    let inf_probs = run_derived(&derived_ok, &inf_piece).expect("inf share x missing left_out");
+    assert!(inf_probs.is_empty(), "{inf_probs:?}");
+}
+
+/// Concatenated 4-row-aligned response tiling (`T = 4` with `n_sec % 4 != 0`
+/// and cuts present) matches untiled switching results bit-for-bit, and
+/// `response_bytes_per_row` / `response_tile_rows` account for
+/// `2 * FIGURES * n_act` output-figure buffers on high-activity low-region nets.
+#[test]
+fn response_tiling_aligned_bit_parity_and_output_figure_sizing() {
+    // 1. Output-figure-aware sizing: `n_act == 1` is governed by recording's
+    //    `(n_act + 2) * FIGURES` peak (`found` + `record_range`'s `current` & `limit`),
+    //    while `n_act >= 2` is governed by integration's `2 * FIGURES * n_act` peak.
+    assert_eq!(response_bytes_per_row(1, 1), (1 + 3 * FIGURES) * 8);
+    assert_eq!(response_bytes_per_row(1, 2), (1 + 4 * FIGURES) * 8);
+    assert_eq!(response_bytes_per_row(1, 100), (1 + 2 * FIGURES * 100) * 8);
+    let tile_single_act = response_tile_rows(10_000_000, 1, 1, None);
+    assert_eq!(tile_single_act % 4, 0);
+    assert!(tile_single_act * response_bytes_per_row(1, 1) <= RESPONSE_BUDGET_BYTES);
+    let tile_hi_act = response_tile_rows(1_000_000, 1, 100, None);
+    assert_eq!(tile_hi_act % 4, 0);
+    assert!(tile_hi_act >= 4);
+    assert!(tile_hi_act < 1_000_000);
+    assert!(tile_hi_act * response_bytes_per_row(1, 100) <= RESPONSE_BUDGET_BYTES);
+    // Floor to 4 when even 4 rows exceed budget (or total_rows when total_rows < 4).
+    assert_eq!(response_tile_rows(100, 10_000_000, 1, None), 4);
+    assert_eq!(response_tile_rows(3, 10_000_000, 1, None), 3);
+    assert_eq!(response_tile_rows(0, 10, 5, None), 0);
+
+    // 2. Switching net with `n_sec % 4 != 0` AND cuts present: forced `T = 4`
+    //    tiling matches untiled results bit-for-bit across both single-period
+    //    and multi-period switching runs.
+    let tech = Tech::new(gf180()).expect("gf180mcuD");
+    let mut cell = Sketch::wired(
+        &[rect(0, 0, 400, 400), rect(0, 0, 12000, 400)],
+        &[rect(11600, 0, 12000, 400)],
+    )
+    .cell();
+    // Pick a wire length whose section count is not a multiple of 4 (adjusting
+    // if needed so the test genuinely exercises a straddling section/cut tile!).
+    let mut net = network_of(&cell, "a");
+    if net.sections.len().is_multiple_of(4) {
+        cell = Sketch::wired(
+            &[rect(0, 0, 400, 400), rect(0, 0, 12400, 400)],
+            &[rect(12000, 0, 12400, 400)],
+        )
+        .cell();
+        net = network_of(&cell, "a");
+    }
+    assert_ne!(
+        net.sections.len() % 4,
+        0,
+        "test fixture must have n_sec % 4 != 0, got {}",
+        net.sections.len()
+    );
+    assert!(!net.cuts.is_empty(), "test fixture must have cuts");
+    let rules = rules_of(&tech, &cell);
+    let times = vec![0.0, 1e-9, 2e-9, 3e-9];
+    let mut p1 = entering(
+        Some(times.clone()),
+        &[(0, vec![MA, -0.5 * MA, 1.5 * MA, MA])],
+    );
+    p1.state = "act1".to_string();
+    let mut p2 = entering(Some(times), &[(0, vec![-MA, 2.0 * MA, -0.25 * MA, -MA])]);
+    p2.state = "act2".to_string();
+
+    for states_vec in [
+        vec![State::Held(&p1)],
+        vec![State::Held(&p1), State::Held(&p2)],
+    ] {
+        let baseline = measure_states_with_options(
+            &cell,
+            &[],
+            &rules,
+            &tech,
+            125.0,
+            &states_vec,
+            1.0,
+            3.0,
+            NetworkBudgets::streaming(),
+            SolveOptions::default(),
+        )
+        .expect("untiled baseline");
+        for solve_chunk in [None, Some(1)] {
+            let tiled = measure_states_with_options(
+                &cell,
+                &[],
+                &rules,
+                &tech,
+                125.0,
+                &states_vec,
+                1.0,
+                3.0,
+                NetworkBudgets::streaming(),
+                SolveOptions {
+                    solve_chunk,
+                    response_tile: Some(4),
+                },
+            )
+            .expect("T=4 tiled");
+            assert_eq!(
+                tiled, baseline,
+                "T=4 solve_chunk={solve_chunk:?} must match bit-for-bit"
+            );
+        }
+    }
 }

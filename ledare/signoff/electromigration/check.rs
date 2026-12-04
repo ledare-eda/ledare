@@ -994,6 +994,81 @@ impl Derive for StoredEntering<'_> {
     fn key(&self) -> usize {
         Rc::as_ptr(&self.stored) as usize
     }
+
+    fn amperes_flat(&self, regions: &[i64]) -> Result<(Vec<f64>, Vec<f64>), Built> {
+        let wanted: HashMap<i64, usize> =
+            (regions.iter().enumerate()).map(|(k, r)| (*r, k)).collect();
+        let period = self
+            .plots
+            .period(Pool::Pool, &self.stored)
+            .map_err(unread)?;
+        let width = self.points;
+        let total = regions
+            .len()
+            .checked_mul(width)
+            .ok_or_else(|| Built::Memory("flat waveform buffer size overflow".to_string()))?;
+        let mut out = Vec::new();
+        out.try_reserve_exact(total).map_err(|_| {
+            Built::Memory(format!(
+                "Unable to allocate {} bytes for waveform buffer ({} x {width})",
+                total.saturating_mul(std::mem::size_of::<f64>()),
+                regions.len()
+            ))
+        })?;
+        out.resize(total, 0.0);
+        for (k, inlet) in self.inlets.inlets.iter().enumerate() {
+            let Some(&at) = wanted.get(&inlet.region) else {
+                continue;
+            };
+            // Always read Arrow series for every matching inlet (including
+            // quiet ones) so read errors on quiet inlets match `regions()`.
+            let current = match self.places[k] {
+                Some((d, t)) => Some(period.series(d, t).map_err(unread)?),
+                None => None,
+            };
+            if self.quiet[k] {
+                continue;
+            }
+            let (part, parts) = (as_float(inlet.part), as_float(inlet.parts));
+            let row = &mut out[at * width..(at + 1) * width];
+            match current {
+                Some(current) => {
+                    if current.len() != width {
+                        // Fall back to the default `regions()` -> `times()` -> `by_region`
+                        // path before calling `self.times()?`, preserving exact
+                        // error precedence and broadcast semantics.
+                        drop(out);
+                        drop(period);
+                        let rows = self.regions(regions)?;
+                        let times = self.times()?;
+                        let flat = measuring::by_region_flat(regions, width, |idx, _| {
+                            rows.amperes[idx].as_deref()
+                        })?;
+                        measuring::validate_by_region(regions, width, |idx, _| {
+                            rows.gross[idx].as_deref()
+                        })?;
+                        return Ok((times, flat));
+                    }
+                    for (slot, &a) in row.iter_mut().zip(&current) {
+                        *slot -= a * part / parts;
+                    }
+                }
+                None => {
+                    // O(1) handling of absent terminal series (all zeros),
+                    // preserving non-finite `0.0 * part / parts` when e.g. `parts == 0.0`.
+                    let z = 0.0 * part / parts;
+                    if z.to_bits() != 0 {
+                        for slot in row.iter_mut() {
+                            *slot -= z;
+                        }
+                    }
+                }
+            }
+        }
+        drop(period);
+        let times = self.times()?;
+        Ok((times, out))
+    }
 }
 
 /// measure.py's `measure_entering`: the report's header, the rules'

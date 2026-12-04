@@ -384,3 +384,250 @@ fn a_figure_above_the_floor_of_rounding_ties_with_none_within_it() {
         .collect();
     assert_eq!(named, [Some(0), Some(1), Some(1), Some(0)]);
 }
+
+/// Helper running `BatchRecorder` with fixed `chunk_cols` columns per push
+/// over row-major `values` (`rows × cols`) and comparing `Store` and `Names`
+/// bit-for-bit against unchunked `record`.
+#[allow(clippy::too_many_arguments)]
+fn assert_batch_matches_record(
+    rows: usize,
+    cols: usize,
+    values: &[f64],
+    limits: &[f64],
+    limit_rows: usize,
+    limit_cols: usize,
+    first: i64,
+    chunk_cols: usize,
+) -> (Store, Names) {
+    let lim_mat = shaped(limits, limit_rows, limit_cols);
+    let mut ref_store = Store::new(rows);
+    let mut ref_names = Names::new_ok(rows);
+    record(
+        ref_store.kept(),
+        &mut ref_names,
+        shaped(values, rows, cols),
+        lim_mat,
+        first,
+    )
+    .expect("unchunked record");
+
+    let mut batch_store = Store::new(rows);
+    let mut batch_names = Names::new_ok(rows);
+    let mut rec = BatchRecorder::new(rows, lim_mat, first).expect("batch recorder");
+    let mut c0 = 0;
+    while c0 < cols {
+        let c1 = (c0 + chunk_cols).min(cols);
+        let width = c1 - c0;
+        let mut chunk = Vec::with_capacity(rows * width);
+        for r in 0..rows {
+            chunk.extend_from_slice(&values[r * cols + c0..r * cols + c1]);
+        }
+        rec.push(&mut batch_names, shaped(&chunk, rows, width))
+            .expect("push chunk");
+        c0 = c1;
+    }
+    rec.finish(batch_store.kept()).expect("finish batch");
+
+    assert_eq!(
+        batch_store
+            .key
+            .iter()
+            .map(|v| v.to_bits())
+            .collect::<Vec<_>>(),
+        ref_store
+            .key
+            .iter()
+            .map(|v| v.to_bits())
+            .collect::<Vec<_>>(),
+        "key mismatch (chunk={chunk_cols})"
+    );
+    assert_eq!(
+        batch_store
+            .value
+            .iter()
+            .map(|v| v.to_bits())
+            .collect::<Vec<_>>(),
+        ref_store
+            .value
+            .iter()
+            .map(|v| v.to_bits())
+            .collect::<Vec<_>>(),
+        "value mismatch (chunk={chunk_cols})"
+    );
+    assert_eq!(
+        batch_store
+            .limit
+            .iter()
+            .map(|v| v.to_bits())
+            .collect::<Vec<_>>(),
+        ref_store
+            .limit
+            .iter()
+            .map(|v| v.to_bits())
+            .collect::<Vec<_>>(),
+        "limit mismatch (chunk={chunk_cols})"
+    );
+    assert_eq!(
+        batch_store.by, ref_store.by,
+        "by mismatch (chunk={chunk_cols})"
+    );
+    assert_eq!(
+        batch_names.zero().to_bits(),
+        ref_names.zero().to_bits(),
+        "zero mismatch (chunk={chunk_cols})"
+    );
+    let zero = ref_names.zero();
+    for r in 0..rows {
+        for over_flag in [false, true] {
+            let got = batch_names.named(r, zero, over_flag);
+            let want = ref_names.named(r, zero, over_flag);
+            assert_eq!(got, want, "named mismatch row {r} over={over_flag}");
+        }
+    }
+    (batch_store, batch_names)
+}
+
+#[test]
+fn batch_recorder_matches_full_batch_on_rounding_band_negative_nan_and_limits() {
+    // 1. Rounding band drift case: [1.0, 1.0 + 0.75e-9, 1.0 + 1.5e-9].
+    // Full batch selects column 1 (whereas naive per-column `record` calls would
+    // skip col 1 and jump to col 2).
+    let band_vals = [1.0, 1.0 + 0.75e-9, 1.0 + 1.5e-9];
+    for chunk in [1, 2, 3] {
+        let (store, _) = assert_batch_matches_record(1, 3, &band_vals, &[1.0], 1, 1, 10, chunk);
+        assert_eq!(store.by, vec![11], "chunk={chunk} must select column 1");
+    }
+
+    // 2. All-negative finite row [-2.0, -1.0], [+1.0, NaN], [NaN, +1.0],
+    //    signed-zero / negative / NaN limits, and tiny negative subnormals.
+    let rows_vals = [
+        -2.0,
+        -1.0, // all-negative finite (empty band -> col 0, skipped by measured > 0)
+        1.0,
+        f64::NAN, // +1.0 followed by NaN -> col 0 kept
+        f64::NAN,
+        1.0, // NaN followed by +1.0 -> col 0 (NaN) does not update kept
+        2.0,
+        3.0, // limit = +0.0 -> compare values directly
+        2.0,
+        3.0, // limit = -0.0 -> compare values directly (l == 0.0)
+        2.0,
+        3.0, // limit = -1.0 -> converted to -inf, fallback col 0
+        2.0,
+        3.0, // limit = NaN -> converted to -inf, fallback col 0
+        -1e-320,
+        -1e-321, // negative subnormals where (-1e-321)*grown == -1e-321
+    ];
+    let limits = [1.0, 1.0, 1.0, 0.0, -0.0, -1.0, f64::NAN, 1.0];
+    for chunk in [1, 2] {
+        let (store, _) = assert_batch_matches_record(8, 2, &rows_vals, &limits, 8, 1, 5, chunk);
+        assert_eq!(store.key[0], -1.0);
+        assert_eq!((store.key[1], store.by[1]), (1.0, 5));
+        assert_eq!(store.key[2], -1.0);
+        assert_eq!((store.key[3], store.by[3]), (3.0, 6));
+        assert_eq!((store.key[4], store.by[4]), (3.0, 6));
+        assert_eq!(store.key[5], -1.0);
+        assert_eq!(store.key[6], -1.0);
+        assert_eq!(store.key[7], -1.0);
+    }
+
+    // 3. Repeating multi-column limits across chunk boundaries.
+    let vals = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
+    let lims = [2.0, 10.0];
+    for chunk in [1, 2, 3, 6] {
+        assert_batch_matches_record(1, 6, &vals, &lims, 1, 2, 0, chunk);
+    }
+
+    // 4. Error handling: zero columns on finish, zero-row no-op.
+    let mut empty_store = Store::new(1);
+    let rec = BatchRecorder::new(1, shaped(&[1.0], 1, 1), 0).expect("new");
+    assert_eq!(
+        rec.finish(empty_store.kept()),
+        Err(Raised::Value(
+            "zero-size array to reduction operation maximum which has no identity".to_string()
+        ))
+    );
+    let mut zero_store = Store::new(0);
+    let mut zero_names = Names::new_ok(0);
+    let mut zero_rec = BatchRecorder::new(0, shaped(&[], 0, 1), 0).expect("zero rows");
+    zero_rec.push(&mut zero_names, shaped(&[], 0, 2)).unwrap();
+    zero_rec.finish(zero_store.kept()).unwrap();
+}
+
+#[test]
+fn record_range_tiles_rows_bit_for_bit_identically_to_record() {
+    let rows = 7;
+    let cols = 4;
+    let values: Vec<f64> = (0..rows * cols)
+        .map(|k| ((k * 17 + 3) % 23) as f64 * 0.125)
+        .collect();
+    let limits: Vec<f64> = (0..rows * cols)
+        .map(|k| {
+            if k % 4 == 1 {
+                f64::NAN
+            } else {
+                1.0 + (k % 5) as f64 * 0.5
+            }
+        })
+        .collect();
+
+    let mut ref_store = Store::new(rows);
+    let mut ref_names = Names::new_ok(rows);
+    record(
+        ref_store.kept(),
+        &mut ref_names,
+        shaped(&values, rows, cols),
+        shaped(&limits, rows, cols),
+        12,
+    )
+    .expect("ref record");
+
+    let mut tiled_store = Store::new(rows);
+    let mut tiled_names = Names::new_ok(rows);
+    for (r0, r1) in [(0usize, 2usize), (2, 5), (5, 7)] {
+        let len = r1 - r0;
+        let kept = Kept {
+            key: &mut tiled_store.key[r0..r1],
+            value: &mut tiled_store.value[r0..r1],
+            limit: &mut tiled_store.limit[r0..r1],
+            by: &mut tiled_store.by[r0..r1],
+        };
+        record_range(
+            kept,
+            &mut tiled_names,
+            r0,
+            shaped(&values[r0 * cols..r1 * cols], len, cols),
+            shaped(&limits[r0 * cols..r1 * cols], len, cols),
+            12,
+        )
+        .expect("tiled record_range");
+    }
+
+    assert_eq!(tiled_store.key, ref_store.key);
+    assert_eq!(tiled_store.value, ref_store.value);
+    assert_eq!(tiled_store.limit, ref_store.limit);
+    assert_eq!(tiled_store.by, ref_store.by);
+    assert_eq!(tiled_names.zero().to_bits(), ref_names.zero().to_bits());
+    let zero = ref_names.zero();
+    for r in 0..rows {
+        for over_flag in [false, true] {
+            assert_eq!(
+                tiled_names.named(r, zero, over_flag),
+                ref_names.named(r, zero, over_flag),
+                "row {r} over={over_flag}"
+            );
+        }
+    }
+
+    // Out-of-bounds row_start fails with IndexError.
+    let mut one_store = Store::new(1);
+    let err = record_range(
+        one_store.kept(),
+        &mut tiled_names,
+        rows,
+        shaped(&values[..cols], 1, cols),
+        shaped(&limits[..cols], 1, cols),
+        0,
+    );
+    assert!(matches!(err, Err(Raised::Index(_))), "{err:?}");
+}

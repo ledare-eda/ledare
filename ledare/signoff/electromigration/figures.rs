@@ -142,6 +142,9 @@ pub fn over_periods_seen(
     if response.rows == 0 {
         return periods.iter().map(|_| Vec::new()).collect();
     }
+    if periods.len() == 1 {
+        return integrated(response, periods, seen);
+    }
     // The first of each exactly equal period, and each period's first.
     let mut first: HashMap<(usize, Vec<u64>, Vec<u64>), usize> = HashMap::new();
     let mut distinct: Vec<Period<'_>> = Vec::new();
