@@ -104,6 +104,18 @@ fn named(check: &str) -> Result<&'static str, Raised> {
     name(check).ok_or_else(|| Raised::Key(check.to_string()))
 }
 
+/// The exceptions file's statement that accepts a shortfall of `check`:
+/// `guideline_decline` for narrow poly, a guideline on every PDK that lists
+/// it (the PDK's `guideline_checks`), and `known_violations` for poly
+/// current, a rule.
+fn statement(check: &str) -> &'static str {
+    if check == NARROW {
+        "guideline_decline"
+    } else {
+        "known_violations"
+    }
+}
+
 /// A mark of the verdict's on the report, in the order that the Python made
 /// it, of a net by its index and of a run by its own.
 #[derive(Clone, Debug, PartialEq)]
@@ -498,8 +510,9 @@ pub fn known_problems(
     for (listed, entry) in pool_reading::sorted(known) {
         let Some(&n) = found.get(listed) else {
             problems.push(format!(
-                "known_violations lists {listed}, whose poly the {} check doesn't measure a DC \
-                 current in, in {} on {}",
+                "{} lists {listed}, whose poly the {} check doesn't measure a DC current in, in \
+                 {} on {}",
+                statement(check),
                 named(check)?,
                 report.cell,
                 report.pdk
@@ -523,15 +536,16 @@ pub fn known_problems(
         let net = &report.nets[n];
         if !net.over {
             problems.push(format!(
-                "known_violations lists {listed}, which is {} of its figure: remove it from the \
-                 list",
+                "{} lists {listed}, which is {} of its figure: remove it from the list",
+                statement(check),
                 format_general(net.ratio, 3)
             ));
         } else if entry.at_most.is_none_or(|pin| net.ratio > pin) {
             problems.push(format!(
-                "{listed} is {} of its figure, more than the {} that known_violations accepts: {}",
+                "{listed} is {} of its figure, more than the {} that {} accepts: {}",
                 format_general(net.ratio, 3),
                 format_g(at_most),
+                statement(check),
                 describe(net, check)?
             ));
         }
@@ -540,8 +554,9 @@ pub fn known_problems(
     for net in &report.nets {
         if net.over && !listed.contains(net.item.as_str()) {
             problems.push(format!(
-                "{}'s poly is over its figure, which known_violations doesn't list on {}: {}",
+                "{}'s poly is over its figure, which {} doesn't list on {}: {}",
                 net.item,
+                statement(check),
                 report.pdk,
                 describe(net, check)?
             ));

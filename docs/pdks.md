@@ -188,7 +188,7 @@ estimates:
 
 | Macro | Shape / kind | Purpose |
 | -- | -- | -- |
-| `drc_tool` | `drc` | Wraps Ledare's bundled DRC runner and report adapter (takes no `config`; the bundled runner currently supports only the repository's bundled PDKs) |
+| `drc_tool` | `drc` | Wraps Ledare's bundled DRC runner and report adapter (leave `config` empty for the bundled runner, which currently supports only the repository's bundled PDKs) |
 | `signoff_tool` | `signoff` | Wraps the geometric and circuit sign-off program |
 | `electromigration_tool` | `pool_check` | Wraps the wire and cut current report program; plans the `electromigration` pool |
 | `voltages_tool` | `pool_check` | Wraps the device terminal voltages report program |
