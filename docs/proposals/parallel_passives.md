@@ -210,13 +210,14 @@ reader of a passive taking those in parallel right. They don't:
   given like ones a strip. Capacitors of two sizes share by area, where both
   PDKs' MIM models have a perimeter's term too, and sky130A's a series
   resistance that goes with the plate's shape.
-- **The symmetry test's drops sum the currents of an `A+B`** by the terminal
-  labels of its first device and give each of its cards an equal share
-  (`ledare/signoff/symmetry/compare.rs`, `extracted_terminals`;
-  `ledare/signoff/symmetry/groups.rs`, `potentials`), on a net that another
-  group's comparison reads too. Two resistors with their ends swapped sum
-  opposing currents; two of two sizes take the wrong shares; and gf180mcuD's MIM
-  model has a leak, so capacitors are no exception.
+- **The symmetry test's drops sum the currents of an `A+B`** by each member's
+  own terminal on the net (`ledare/signoff/symmetry/compare.rs`,
+  `extracted_terminals`; `ledare/signoff/symmetry/groups.rs`, `potentials`), so
+  devices wired with their ends swapped add on the right net instead of
+  cancelling, but still give each of the group's extracted cards an equal share
+  on a net that another group's comparison reads too. Two devices of two sizes
+  therefore still take equal shares of the combined current per card, and
+  gf180mcuD's MIM model has a leak, so capacitors are no exception.
 - **The matched cuts' reader finds a resistor's strips by its cell's path,
   layers and end nets** (`ledare/signoff/cells/matched.rs`, `resistor_heads`),
   so the strips of anything in parallel with it are its. It reads the devices
@@ -231,8 +232,9 @@ reader of a passive taking those in parallel right. They don't:
   recognition doesn't read.
 
 Some of these give wrong figures today, in a block with resistors in parallel
-whose recognition doesn't run: the strips' equal shares, the drops' sum, and the
-matched cuts' strips.
+whose recognition doesn't run: the strips' equal shares, the drops' equal
+allocation across extracted cards of different sizes, and the matched cuts'
+strips.
 
 The symmetry test names devices in parallel on the flat nets `A+B`, either way
 round, and reports one of the block's own groups that asks for an electrical
@@ -876,14 +878,15 @@ Each entry is rewritten by the step that changes it, not by this proposal.
 - **Passives in parallel in one module, through the sign-off checks.** It takes
   one identity of a passive in parallel for every reader: the recognition's, by
   size, order and, of a strip, class and the `hres` marker; the inlets', so that
-  each device's current enters its own plates and strips; the drops', by each
-  member's own terminals; the matched cuts'; compactness's allowed devices; an
-  item of the routing over resistors that names a pool; and the recognition run
-  whatever groups are checked. Then a group with a member in parallel can be
-  measured or listed as not checked, which three revisions of this proposal
-  tried to say first. It would also right the figures that are wrong today for
-  resistors in parallel ([above](#passives-in-parallel-in-the-sign-off-checks)).
-  A proposal of its own, which this one's reading is the start of.
+  each device's current enters its own plates and strips; the drops', so
+  extracted cards of different sizes take their own shares instead of equal
+  ones; the matched cuts'; compactness's allowed devices; an item of the routing
+  over resistors that names a pool; and the recognition run whatever groups are
+  checked. Then a group with a member in parallel can be measured or listed as
+  not checked, which three revisions of this proposal tried to say first. It
+  would also right the figures that are wrong today for resistors in parallel
+  ([above](#passives-in-parallel-in-the-sign-off-checks)). A proposal of its
+  own, which this one's reading is the start of.
 - **A pair whose members stand in two tiles, and tiles in a grid about one
   axis.** Two subcells are two solves, and nothing holds a point of one against
   one of the other. It would take a subcell placed as another's mirror image
