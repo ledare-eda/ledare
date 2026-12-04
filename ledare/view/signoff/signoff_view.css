@@ -44,6 +44,11 @@
   outline: none;
 }
 
+.signoff:not(:has(> .bar [data-tab="layout"][aria-selected="true"])),
+.static {
+  max-inline-size: 50rem;
+}
+
 .signoff code,
 .static code {
   font: 11px/15.5px var(--lv-mono);
