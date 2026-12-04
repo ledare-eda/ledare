@@ -24,7 +24,6 @@ from ledare.circuit import circuit_pb2
 from ledare.layout.cell import Cell
 from ledare.pdk import check_estimates, estimates_pb2, signoff_answers_pb2, signoff_pb2
 from ledare.pdk import signoff as signoff_lib
-from ledare.pdk.matching_estimates_listing import ESTIMATES
 from ledare.pdk.pdk import Pdk
 from ledare.signoff import programs
 from ledare.signoff.matching import matching_origins_pb2, matching_report_pb2
@@ -54,7 +53,7 @@ def answers(pdk: Pdk) -> check_estimates.Filled[signoff_pb2.Signoff]:
     check's figures, as the PDK's answers file of the check keeps it
     (ledare/pdk/answers.bzl), for a sweep, which has no answers file: the
     non-minimum size's multiple, the PDK's or its estimate's."""
-    estimated = check_estimates.load(pdk, ESTIMATES, estimates_pb2.PdkEstimate)
+    estimated = check_estimates.load(pdk, ("matching",), estimates_pb2.PdkEstimate)
     return check_estimates.filled(signoff_lib.load(pdk), estimated)
 
 

@@ -31,7 +31,6 @@ from ledare.pdk import (
 )
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
-from ledare.pdk.hot_carriers_estimates_listing import ESTIMATES
 from ledare.signoff import pool, pool_measuring, pool_program
 from ledare.signoff.channel_values import Channels
 from ledare.signoff.electromigration.at import At
@@ -62,7 +61,7 @@ REPORT = hot_carriers_report_pb2.HotCarriersReport
 def estimated(pdk: pdk_lib.Pdk) -> list[estimates_pb2.PdkEstimate]:
     """Ledare's estimates of the hazard's figures on `pdk`, each from its
     library."""
-    return check_estimates.load(pdk, ESTIMATES, estimates_pb2.PdkEstimate)
+    return check_estimates.load(pdk, ("hot_carriers",), estimates_pb2.PdkEstimate)
 
 
 def _array(series: npt.ArrayLike) -> ChannelsPart.Array:

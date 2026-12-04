@@ -24,7 +24,7 @@ fn line(check: &str, basis: Basis, rating: Rating, resting: &str, result: &str, 
         basis: basis.into(),
         rating: rating.into(),
         resting: resting.to_string(),
-        rests_on_figure: resting.contains("against Ledare's"),
+        rests_on_figure: resting.contains("against the PDK package's"),
         result: result.to_string(),
         by: by.to_string(),
         ..Default::default()
@@ -141,7 +141,7 @@ fn not_ok_in_rules_and_not_followed_in_guidelines() {
                 "Matched pair size",
                 Basis::GUIDELINE,
                 Rating::NOT_FOLLOWED,
-                "non-minimum size against Ledare's rough estimate",
+                "non-minimum size against the PDK package's rough estimate",
                 "y",
                 "z",
             )],
@@ -150,7 +150,7 @@ fn not_ok_in_rules_and_not_followed_in_guidelines() {
     .expect("rendered");
     assert!(text.contains("| Matching: Not OK | "));
     assert!(text.contains(
-        "| Matched pair size: Not followed, non-minimum size against Ledare's rough estimate | "
+        "| Matched pair size: Not followed, non-minimum size against the PDK package's rough estimate | "
     ));
     assert!(text.contains(&format!("{INTRO}\n\n{ESTIMATES_INTRO}\n")));
     assert!(text.contains("is not the foundry's sign-off;"));

@@ -335,7 +335,7 @@ pub fn summary(report: &Report) -> String {
     lines.extend(report.estimated.iter().map(|e| {
         format!(
             "  {} of the {} ({}) holds {}, as {}",
-            first_upper(&e.firmness),
+            first_upper(pool_reading::estimate_firmness(&e.firmness)),
             e.phrase,
             e.estimate,
             e.figure,

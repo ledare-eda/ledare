@@ -100,27 +100,71 @@ fn asks_for_drops(group: &GroupParasitics) -> bool {
     group.rules.iter().any(|rule| rule.rule == DROPS)
 }
 
+/// Normalizes legacy mismatch-estimate resting phrases recorded in
+/// `SymmetryReport`'s `rule.resting` (`"Ledare's [roughly ]estimated ..."` /
+/// `", in place of Ledare's [rough ]estimate"`) to `"the PDK package's ..."`,
+/// leaving documented-matching phrases (`"that Ledare reads from ..."`) alone.
+fn normalize_unit_resting(raw: &str) -> String {
+    for (old, new) in [
+        (
+            "with Ledare's estimated ",
+            "with the PDK package's estimated ",
+        ),
+        (
+            "with Ledare's roughly estimated ",
+            "with the PDK package's roughly estimated ",
+        ),
+        (
+            "without Ledare's estimated ",
+            "without the PDK package's estimated ",
+        ),
+        (
+            "without Ledare's roughly estimated ",
+            "without the PDK package's roughly estimated ",
+        ),
+    ] {
+        if let Some(rest) = raw.strip_prefix(old) {
+            return format!("{new}{rest}");
+        }
+    }
+    for (old, new) in [
+        (
+            ", in place of Ledare's estimate",
+            ", in place of the PDK package's estimate",
+        ),
+        (
+            ", in place of Ledare's rough estimate",
+            ", in place of the PDK package's rough estimate",
+        ),
+    ] {
+        if let Some(head) = raw.strip_suffix(old) {
+            return format!("{head}{new}");
+        }
+    }
+    raw.to_string()
+}
+
 /// What the drops' rules (`drops`), or the other rules, of `report`'s
-/// groups of resistors and capacitors rest on of Ledare's choosing, the
-/// spread of two units that their limits are a fraction of, each once, in
+/// groups of resistors and capacitors rest on of the PDK package's estimates,
+/// the spread of two units that their limits are a fraction of, each once, in
 /// the order that they first come, as clauses of what follows a line's
 /// rating (`_units_rest`).
 fn units_rest(report: &SymmetryReport, drops: bool) -> (String, Vec<Resting>) {
-    let mut found: Vec<&str> = Vec::new();
+    let mut found: Vec<String> = Vec::new();
     for group in &report.groups {
         for rule in &group.rules {
-            if !rule.resting.is_empty()
-                && (rule.rule == DROPS) == drops
-                && !found.contains(&rule.resting.as_str())
-            {
-                found.push(&rule.resting);
+            if !rule.resting.is_empty() && (rule.rule == DROPS) == drops {
+                let words = normalize_unit_resting(&rule.resting);
+                if !found.contains(&words) {
+                    found.push(words);
+                }
             }
         }
     }
     let clauses = found
         .iter()
         .map(|words| Resting {
-            words: (*words).to_string(),
+            words: words.clone(),
             kind: resting::Kind::UNITS.into(),
             ..Resting::default()
         })

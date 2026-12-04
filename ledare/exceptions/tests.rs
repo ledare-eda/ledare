@@ -15,8 +15,8 @@ use exceptions_rust_proto::ledare::{
     TakenEstimates, TransientFigureEntry, TransientFigures, exception_entry,
 };
 use list_rust_proto::ledare::{
-    CheckBasis, CheckEntry, CheckTool, CheckToolShape, PdkList, PoolEntry, PoolKind, SpecHeldCheck,
-    UnimplementedCheck, check_entry::Kind as CheckKind,
+    CheckBasis, CheckEntry, CheckTool, CheckToolShape, EstimateEntry, EstimateFills, PdkList,
+    PoolEntry, PoolKind, SpecHeldCheck, UnimplementedCheck, check_entry::Kind as CheckKind,
 };
 
 use crate::{
@@ -4708,7 +4708,7 @@ fn estimates_that_are_no_estimate_or_not_of_the_process() {
         &estimate_problems_of(&format!("target: \"t\"\n{}", decline("estimated_none", ""))),
         &[
             &format!("{SOURCE}:3:"),
-            "estimate_decline: 'estimated_none' is no estimate of Ledare's; those are estimated_both, estimated_column, estimated_figures, estimated_fraction, estimated_mismatch, estimated_stress, estimated_well (ESTIMATES in ledare/listing.bzl)",
+            "estimate_decline: 'estimated_none' is no estimate of any listed PDK; those are estimated_both, estimated_column, estimated_figures, estimated_fraction, estimated_mismatch, estimated_stress, estimated_well",
         ],
     );
     // Without a pdk, on each of the target's processes that has it, and
@@ -5313,7 +5313,12 @@ fn per_reader_guidelines_and_estimates_validate_each_reader_against_its_own_pdk(
     let list_a = PdkList {
         name: "shared_pdk".to_string(),
         checks: vec![make_well_bias(CheckBasis::CHECK_BASIS_GUIDELINE)],
-        estimates: vec!["estimated_mismatch".to_string()],
+        estimates: vec![EstimateEntry {
+            name: "estimated_mismatch".to_string(),
+            fills: buffa::EnumValue::Known(EstimateFills::ESTIMATE_FILLS_MISMATCH),
+            unit: "%".to_string(),
+            ..Default::default()
+        }],
         guideline_matching_rules: vec!["dummies".to_string()],
         ..Default::default()
     };
@@ -5336,12 +5341,22 @@ fn per_reader_guidelines_and_estimates_validate_each_reader_against_its_own_pdk(
             "--known-pdk=shared_pdk".to_string(),
             format!("--list=a|shared_pdk|{}", list_a_path.display()),
             format!("--list=b|shared_pdk|{}", list_b_path.display()),
-            "--estimate-spec=estimated_mismatch|mismatch||%|0".to_string(),
-            "--estimate-reader=spec|estimated_mismatch".to_string(),
         ];
         args.push(format!(
             "--out-estimates=shared_pdk|mismatch|{}",
             root.join("mismatch.binpb").display()
+        ));
+        args.push(format!(
+            "--out-estimate-reasons=shared_pdk|spec|{}",
+            root.join("estimates_spec.binpb").display()
+        ));
+        args.push(format!(
+            "--out-estimate-reasons=shared_pdk|signoff|{}",
+            root.join("estimates_signoff.binpb").display()
+        ));
+        args.push(format!(
+            "--out-estimate-reasons=shared_pdk|table|{}",
+            root.join("estimates_table.binpb").display()
         ));
         args
     };
@@ -5401,6 +5416,20 @@ estimate_decline {{
     let found =
         TakenEstimates::decode_from_slice(&fs::read(root.join("mismatch.binpb")).unwrap()).unwrap();
     assert_eq!(found.declined, vec!["estimated_mismatch".to_string()]);
+    let spec_reasons =
+        EstimateReasons::decode_from_slice(&fs::read(root.join("estimates_spec.binpb")).unwrap())
+            .unwrap();
+    assert_eq!(spec_reasons.declined.len(), 1);
+    assert_eq!(spec_reasons.declined[0].estimate, "estimated_mismatch");
+    let signoff_reasons = EstimateReasons::decode_from_slice(
+        &fs::read(root.join("estimates_signoff.binpb")).unwrap(),
+    )
+    .unwrap();
+    assert!(signoff_reasons.declined.is_empty());
+    let table_reasons =
+        EstimateReasons::decode_from_slice(&fs::read(root.join("estimates_table.binpb")).unwrap())
+            .unwrap();
+    assert_eq!(table_reasons.declined.len(), 1);
 
     // Applying a known_violation to both `a` and `b` fails only for `a` (guideline).
     let mixed_check = root.join("mixed_check.txtpb");
@@ -5479,15 +5508,15 @@ estimate_decline {{
     );
     assert!(!said.contains("a's estimated_mismatch"), "{said}");
 
-    // Combining --estimate with --estimate-spec or passing an unknown reader exits 2.
+    // Removed estimate flags and malformed PdkList estimate entries exit 2.
     for (extra, expected) in [
         (
-            "--estimate=estimated_x|shared_pdk|mismatch||%|0",
-            "--estimate and --estimate-spec may not be combined",
+            "--estimate-spec=estimated_x|mismatch||%|0",
+            "unexpected option \"--estimate-spec\"",
         ),
         (
             "--reader-pdk-estimates=ghost|shared_pdk|",
-            "reader 'ghost' is not among --reader targets",
+            "unexpected option \"--reader-pdk-estimates\"",
         ),
     ] {
         let mut bad = base_args(&valid_path);
@@ -5497,6 +5526,32 @@ estimate_decline {{
         let said = String::from_utf8_lossy(&stderr);
         assert!(said.contains(expected), "{said}");
     }
+
+    let bad_list = PdkList {
+        name: "shared_pdk".to_string(),
+        checks: vec![make_well_bias(CheckBasis::CHECK_BASIS_RULE)],
+        estimates: vec![EstimateEntry {
+            name: "estimated_mismatch".to_string(),
+            fills: buffa::EnumValue::Known(EstimateFills::ESTIMATE_FILLS_UNSPECIFIED),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let bad_list_path = root.join("bad_list.binpb");
+    fs::write(&bad_list_path, bad_list.encode_to_vec()).unwrap();
+    let bad_args = vec![
+        format!("--file={}", valid_path.display()),
+        "--target=a".to_string(),
+        "--reader=a|shared_pdk|1|1".to_string(),
+        format!("--list=a|shared_pdk|{}", bad_list_path.display()),
+    ];
+    let mut stderr = Vec::new();
+    assert_eq!(cli::run(&bad_args, &mut stderr), 2);
+    let said = String::from_utf8_lossy(&stderr);
+    assert!(
+        said.contains("PdkList estimate 'estimated_mismatch' has unspecified fills"),
+        "{said}"
+    );
 }
 
 #[test]
@@ -6328,5 +6383,175 @@ fn pool_opt_out_follows_and_self_follow_are_refused() {
     assert_eq!(
         PdkChecks::from_pdk_list(&self_follow).unwrap_err(),
         "check self_check may not follow its own opt-out"
+    );
+}
+
+#[test]
+fn estimate_override_validates_against_each_scoped_pdks_own_declaration() {
+    // Two PDKs declaring `estimated_shared` with different shapes: scalar on
+    // `pdk_a`, keyed by device class on `pdk_b`. And `estimated_kind_diff`
+    // filling mismatch on `pdk_a` vs signoff on `pdk_b`.
+    let mut list_a = PdkList {
+        name: "pdk_a".to_string(),
+        ..Default::default()
+    };
+    list_a.estimates.push(EstimateEntry {
+        name: "estimated_shared".to_string(),
+        fills: buffa::EnumValue::Known(EstimateFills::ESTIMATE_FILLS_SIGNOFF),
+        unit: "V".to_string(),
+        readers: vec!["voltages".to_string()],
+        answers: "voltages".to_string(),
+        ..Default::default()
+    });
+    list_a.estimates.push(EstimateEntry {
+        name: "estimated_kind_diff".to_string(),
+        fills: buffa::EnumValue::Known(EstimateFills::ESTIMATE_FILLS_MISMATCH),
+        unit: "% um".to_string(),
+        readers: vec!["simulator".to_string()],
+        ..Default::default()
+    });
+
+    let mut list_b = PdkList {
+        name: "pdk_b".to_string(),
+        ..Default::default()
+    };
+    list_b.estimates.push(EstimateEntry {
+        name: "estimated_shared".to_string(),
+        fills: buffa::EnumValue::Known(EstimateFills::ESTIMATE_FILLS_SIGNOFF),
+        figures: vec!["core: nmos".to_string(), "core: pmos".to_string()],
+        unit: "V".to_string(),
+        readers: vec!["voltages".to_string()],
+        answers: "voltages".to_string(),
+        ..Default::default()
+    });
+    list_b.estimates.push(EstimateEntry {
+        name: "estimated_kind_diff".to_string(),
+        fills: buffa::EnumValue::Known(EstimateFills::ESTIMATE_FILLS_SIGNOFF),
+        unit: "V".to_string(),
+        readers: vec!["voltages".to_string()],
+        answers: "voltages".to_string(),
+        ..Default::default()
+    });
+
+    let pdk_checks = BTreeMap::from([
+        (
+            "pdk_a".to_string(),
+            PdkChecks::from_pdk_list(&list_a).unwrap(),
+        ),
+        (
+            "pdk_b".to_string(),
+            PdkChecks::from_pdk_list(&list_b).unwrap(),
+        ),
+    ]);
+    let pdk_estimates = BTreeMap::from([
+        (
+            "pdk_a".to_string(),
+            crate::validate::pdk_estimates_from_list(&list_a).unwrap(),
+        ),
+        (
+            "pdk_b".to_string(),
+            crate::validate::pdk_estimates_from_list(&list_b).unwrap(),
+        ),
+    ]);
+
+    let run = |text: &str, layout: bool| {
+        let mut readers = BTreeMap::new();
+        readers.insert(
+            "t".to_string(),
+            TargetSpec {
+                processes: vec!["pdk_a".to_string(), "pdk_b".to_string()],
+                layout,
+                spec: true,
+                pdk_checks: Some(pdk_checks.clone()),
+                pdk_estimates: Some(pdk_estimates.clone()),
+            },
+        );
+        let known_pdks = BTreeSet::from(["pdk_a".to_string(), "pdk_b".to_string()]);
+        let unfinished = BTreeSet::new();
+        let ctx = ValidationContext {
+            source: SOURCE,
+            target: "t",
+            readers: &readers,
+            pdk_checks: &pdk_checks,
+            known_pdks: Some(&known_pdks),
+            unfinished_pdks: &unfinished,
+            item_checks: None,
+            estimates: None,
+        };
+        parse_and_extract(text, &ctx)
+    };
+
+    // 1. Scalar override scoped to `pdk_b` (keyed) must be refused.
+    let err = run(
+        "target: \"t\"\nestimate_override {\n  estimate: \"estimated_shared\"\n  pdk: \"pdk_b\"\n  value: 1.5\n  why: \"scalar on keyed PDK\"\n}\n",
+        true,
+    )
+    .expect_err("scalar override on keyed pdk_b must fail");
+    assert_one(
+        &err.problems,
+        &["gives value 1.5, but estimated_shared has several figures, core: nmos, core: pmos"],
+    );
+
+    // 2. Keyed override scoped to `pdk_b` must succeed and populate `pdk_b` signoff reasons.
+    let ok_b = run(
+        "target: \"t\"\nestimate_override {\n  estimate: \"estimated_shared\"\n  pdk: \"pdk_b\"\n  figure { name: \"core: nmos\" value: 1.5 }\n  why: \"keyed on keyed PDK\"\n}\n",
+        true,
+    )
+    .expect("keyed override on keyed pdk_b should pass");
+    let b_reasons = &ok_b.reasons[&("pdk_b".to_string(), "signoff".to_string())];
+    assert_eq!(b_reasons.overridden.len(), 1);
+    assert_eq!(b_reasons.overridden[0].figures.len(), 1);
+    assert_eq!(b_reasons.overridden[0].figures[0].name, "core: nmos");
+    assert_eq!(b_reasons.overridden[0].figures[0].value, 1.5);
+
+    // 3. Scalar override scoped to `pdk_a` must succeed and populate `pdk_a` signoff reasons.
+    let ok_a = run(
+        "target: \"t\"\nestimate_override {\n  estimate: \"estimated_shared\"\n  pdk: \"pdk_a\"\n  value: 1.5\n  why: \"scalar on scalar PDK\"\n}\n",
+        true,
+    )
+    .expect("scalar override on scalar pdk_a should pass");
+    let a_reasons = &ok_a.reasons[&("pdk_a".to_string(), "signoff".to_string())];
+    assert_eq!(a_reasons.overridden.len(), 1);
+    assert_eq!(a_reasons.overridden[0].figures.len(), 1);
+    assert_eq!(a_reasons.overridden[0].figures[0].name, "");
+    assert_eq!(a_reasons.overridden[0].figures[0].value, 1.5);
+
+    // 4. Keyed override scoped to `pdk_a` (scalar) must be refused.
+    let err_a = run(
+        "target: \"t\"\nestimate_override {\n  estimate: \"estimated_shared\"\n  pdk: \"pdk_a\"\n  figure { name: \"core: nmos\" value: 1.5 }\n  why: \"keyed on scalar PDK\"\n}\n",
+        true,
+    )
+    .expect_err("keyed override on scalar pdk_a must fail");
+    assert_one(
+        &err_a.problems,
+        &["names figure 'core: nmos', but estimated_shared has one figure"],
+    );
+
+    // 5. Unscoped scalar override (applies to both `pdk_a` and `pdk_b`) must be refused for `pdk_b`.
+    let err_both = run(
+        "target: \"t\"\nestimate_override {\n  estimate: \"estimated_shared\"\n  value: 1.5\n  why: \"unscoped scalar\"\n}\n",
+        true,
+    )
+    .expect_err("unscoped scalar override must fail against keyed pdk_b");
+    assert_one(
+        &err_both.problems,
+        &["gives value 1.5, but estimated_shared has several figures, core: nmos, core: pmos"],
+    );
+
+    // 6. Scoped fills check on a schematic-only target (layout = false, spec = true):
+    // `estimated_kind_diff` is mismatch on `pdk_a` (allowed) and signoff on `pdk_b` (refused).
+    let ok_mismatch = run(
+        "target: \"t\"\nestimate_decline {\n  estimate: \"estimated_kind_diff\"\n  pdk: \"pdk_a\"\n  why: \"mismatch without layout\"\n}\n",
+        false,
+    );
+    assert!(ok_mismatch.is_ok(), "{ok_mismatch:?}");
+    let err_signoff = run(
+        "target: \"t\"\nestimate_decline {\n  estimate: \"estimated_kind_diff\"\n  pdk: \"pdk_b\"\n  why: \"signoff without layout\"\n}\n",
+        false,
+    )
+    .expect_err("signoff decline on schematic-only target must fail for pdk_b");
+    assert_one(
+        &err_signoff.problems,
+        &["is a check's figure, which only a layout's checks hold, but t has no layout"],
     );
 }

@@ -1549,11 +1549,11 @@ electrical requirements: `WiringDropMatch` checks drops at the typical DC state
 that the spec declares (see [Spec](#spec)); `EqualCouplingPerUnit` checks drain
 coupling to the nets they share, or a passive's other end's. A group of
 resistors or capacitors is held to a tenth of two of its units' spread, from a
-Monte Carlo of them in the test's pool, with Ledare's estimates of a mismatch as
-the block takes them. The moderate and precise helpers emit those requirements
-by default. It reads two checks from the target's exceptions file (below):
-`symmetry`, a parasitic that differs from its mirror image's, as the report
-names it, `capacitance between M1.d and vss`, and a group's coupling,
+Monte Carlo of them in the test's pool, with the PDK package's estimates of a
+mismatch as the block takes them. The moderate and precise helpers emit those
+requirements by default. It reads two checks from the target's exceptions file
+(below): `symmetry`, a parasitic that differs from its mirror image's, as the
+report names it, `capacitance between M1.d and vss`, and a group's coupling,
 `M0/M1/M2: same coupling`; and `drops`, a group whose drops fall short, or whose
 members are off at the typical state, `M1/M2`. A mirrored capacitance comparison
 is always named by the lexicographically first of the two net pairs, even when
@@ -1580,22 +1580,22 @@ held by its average to the steady limit, and as the PDK's source holds a current
 that reverses: on gf180mcuD, by its average in the direction with the higher
 peak to the bidirectional limit; on sky130A, which gives none, by each
 direction's average to the steady limit, and by its RMS to the RMS limit on the
-metals. Where the PDK's source leaves a limit out, Ledare's estimate holds it,
-and the test and the sign-off table say so: on sky130A, whose source gives its
-limits at 90 °C alone, a column at 125 °C, 0.374 of the 90 °C one, and `licon`'s
-figure, 0.28 mA a contact at 90 °C and 0.18 at 125 °C; its `li` and both PDKs'
-MIM top plates stay unchecked, as no source gives them a figure. It passes if
-the wires over their limits are exactly on the nets and layers that the target's
-exceptions file lists in `known_violation` for `electromigration` (below), by
-PDK, each named as the test's failure names it, a net and a layer (`vdd: m3`),
-with the worst ratio to its limit that it accepts (`at_most`) and why. A target
-whose block has nothing to read, as a spec that refuses DC states and activities
-(`no_dc_state` and `no_activity`) or a block without a spec, says so with an
-`unchecked` entry (`check: "electromigration"`), the same on every PDK, which
-the test requires there and refuses where the spec declares either; it then
-reports the block as unchecked. That entry is the opt-out of every test that
-reads its simulations too (below). A block that places others is measured with
-its children's cells, flat (see [Blocks of blocks](#blocks-of-blocks)). A
+metals. Where the PDK's source leaves a limit out, the PDK package's estimate
+holds it, and the test and the sign-off table say so: on sky130A, whose source
+gives its limits at 90 °C alone, a column at 125 °C, 0.374 of the 90 °C one, and
+`licon`'s figure, 0.28 mA a contact at 90 °C and 0.18 at 125 °C; its `li` and
+both PDKs' MIM top plates stay unchecked, as no source gives them a figure. It
+passes if the wires over their limits are exactly on the nets and layers that
+the target's exceptions file lists in `known_violation` for `electromigration`
+(below), by PDK, each named as the test's failure names it, a net and a layer
+(`vdd: m3`), with the worst ratio to its limit that it accepts (`at_most`) and
+why. A target whose block has nothing to read, as a spec that refuses DC states
+and activities (`no_dc_state` and `no_activity`) or a block without a spec, says
+so with an `unchecked` entry (`check: "electromigration"`), the same on every
+PDK, which the test requires there and refuses where the spec declares either;
+it then reports the block as unchecked. That entry is the opt-out of every test
+that reads its simulations too (below). A block that places others is measured
+with its children's cells, flat (see [Blocks of blocks](#blocks-of-blocks)). A
 variant states its own exceptions (or shares its block's file). The check, which
 solves every time of each activity's period, runs in its report action, with no
 deadline of its own: the comparators' and the switched-capacitor stage's
@@ -1613,17 +1613,17 @@ which it reads, simulating nothing of its own (ledare/signoff/
 voltages/voltages.rs). Each figure holds a magnitude: the gate to the source,
 the drain and the body, the drain to the source, each body junction's forward
 and reverse bias, and a resistor's or a capacitor's across it; one that the PDK
-doesn't give is held to Ledare's estimate of it, where Ledare estimates it
-(SKY130's gate to body, GF180MCU's forward bias and poly resistors' voltage), or
-else, as GF180MCU's reverse bias, reported unchecked with why. It also holds
-each device's terminals at every time of each activity's period to the same
-figures, an item by its worst at a DC state or over a period. An item over its
-figure, a device and a quantity, `M3: V_GS`, is put there by a node, the net of
-a terminal that an activity kicks past a rail, `fn` or `X1:mid`, or by two that
-are as far beyond, as mirror images are, either of which covers it, by a forward
-bias, a junction's (`forward V_DB`), a PMOS's or an NMOS's, or an overshoot, any
-other quantity. It passes if the target's exceptions file lists in
-`known_violation` for `voltages`, for each item over its figure, a node that
+doesn't give is held to the PDK package's estimate of it, where the PDK package
+estimates it (SKY130's gate to body, GF180MCU's forward bias and poly resistors'
+voltage), or else, as GF180MCU's reverse bias, reported unchecked with why. It
+also holds each device's terminals at every time of each activity's period to
+the same figures, an item by its worst at a DC state or over a period. An item
+over its figure, a device and a quantity, `M3: V_GS`, is put there by a node,
+the net of a terminal that an activity kicks past a rail, `fn` or `X1:mid`, or
+by two that are as far beyond, as mirror images are, either of which covers it,
+by a forward bias, a junction's (`forward V_DB`), a PMOS's or an NMOS's, or an
+overshoot, any other quantity. It passes if the target's exceptions file lists
+in `known_violation` for `voltages`, for each item over its figure, a node that
 covers it and its cause, `fn: overshoot`, with the worst ratio of the items of
 that cause that it covers that it accepts (`at_most`) and why, and no node and
 cause that cover none; an item that no node puts there, or a class over its
@@ -1660,17 +1660,17 @@ The check measures each item's value and its time past its DC figure in a
 period, and the test holds the class's items over their figures over the
 activities' periods to the block's figure, every quantity but a junction's
 forward bias, which stays held as above, and of every item but one whose figure
-the block gives its own in place of Ledare's estimate of (`estimate_override`):
-an item within it needs no entry, one past it is listed as above, and a figure
-that holds nothing fails. Its sign-off table rates the line against the figure,
-and its sweep's `volts` column counts as the test holds them. No PDK publishes a
-figure for a transient's excursions, so a figure is the block's judgment, whose
-reason says what it rests on: on sky130A, the models used past their validated
-range. The logic blocks give one in their exceptions files (for example,
-`blocks/inverter/inverter_exceptions.txtpb`). Where the test fails, it prints
-the least figure for each class that would hold every one of its items over its
-DC figure, those within the block's figure too, but those that an override of an
-estimate holds, beside what to list.
+the block gives its own in place of the PDK package's estimate of
+(`estimate_override`): an item within it needs no entry, one past it is listed
+as above, and a figure that holds nothing fails. Its sign-off table rates the
+line against the figure, and its sweep's `volts` column counts as the test holds
+them. No PDK publishes a figure for a transient's excursions, so a figure is the
+block's judgment, whose reason says what it rests on: on sky130A, the models
+used past their validated range. The logic blocks give one in their exceptions
+files (for example, `blocks/inverter/inverter_exceptions.txtpb`). Where the test
+fails, it prints the least figure for each class that would hold every one of
+its items over its DC figure, those within the block's figure too, but those
+that an override of an estimate holds, beside what to list.
 
 Seven more tests read the same simulations, each a report of its own. The
 resistor current test holds each resistor's current per µm of its width, each
@@ -1891,24 +1891,25 @@ Say in a DRC violation's `why` whose it is: a rule that Ledare missed, a
 framework limitation, or the geometry that the block chose. A listed shortfall
 of another check is a trade-off that a finished block accepts, with why.
 
-Ledare's estimates stand in for figures and model data that a PDK doesn't
-publish, in `pdks/<pdk>/<pdk>_estimates.txtpb`: gf180mcuD's `poly_high`
-mismatch, say, sky130A's well bias, tap contacts, |V_GB| and matched sizes,
-which GF180MCU's rules give, sky130A's electromigration limits at 125 °C and of
-`licon`, which GF180MCU's derating and its contact give, gf180mcuD's junctions'
-forward bias and poly resistors' voltage, which SKY130's ranges give, and its
-diffusion's stress, which SKY130's coefficients give, whose figure is a scale of
-them. Every check and simulation that reads one uses it, and every result that
-rests on one says so, and how far to trust it: "Spec: OK, with Ledare's
-estimated resistor mismatch"; "Well bias: OK, against Ledare's rough estimate".
-A shortfall against one is a shortfall, which the block fixes or lists as any
-other. Where you judge an estimate too strict or too loose for the block, give
-your own figure in its place, with why, in an `estimate_override` entry of its
-exceptions file; or decline it, with why, in an `estimate_decline` entry, so
-that the block's results don't rest on it. Either says so in every result that
-it moves. Each is scoped by `pdk` and `target` as the file's other entries are;
-without `pdk`, it applies on each of the block's processes that has the
-estimate:
+A PDK package's estimates stand in for figures and model data that a PDK doesn't
+publish, declared as `ledare_estimate` targets in the PDK package (for example
+`pdks/<pdk>/<pdk>_estimates.txtpb` and `pdks/<pdk>/BUILD.bazel`): gf180mcuD's
+`poly_high` mismatch, say, sky130A's well bias, tap contacts, |V_GB| and matched
+sizes, which GF180MCU's rules give, sky130A's electromigration limits at 125 °C
+and of `licon`, which GF180MCU's derating and its contact give, gf180mcuD's
+junctions' forward bias and poly resistors' voltage, which SKY130's ranges give,
+and its diffusion's stress, which SKY130's coefficients give, whose figure is a
+scale of them. Every check and simulation that reads one uses it, and every
+result that rests on one says so, and how far to trust it: "Spec: OK, with the
+PDK package's estimated resistor mismatch"; "Well bias: OK, against the PDK
+package's rough estimate". A shortfall against one is a shortfall, which the
+block fixes or lists as any other. Where you judge an estimate too strict or too
+loose for the block, give your own figure in its place, with why, in an
+`estimate_override` entry of its exceptions file; or decline it, with why, in an
+`estimate_decline` entry, so that the block's results don't rest on it. Either
+says so in every result that it moves. Each is scoped by `pdk` and `target` as
+the file's other entries are; without `pdk`, it applies on each of the block's
+processes that has the estimate:
 
 ```
 estimate_decline {
@@ -1917,9 +1918,10 @@ estimate_decline {
 }
 ```
 
-or, in the estimate's unit, which `ESTIMATES` in `ledare/listing.bzl` gives,
-`value` for an estimate of one figure, and for one of several, as |V_GB| per
-class and polarity, a `figure` for each that you give, by its name:
+or, in the estimate's unit, which its `ledare_estimate` target in the PDK
+package gives ([pdks.md](pdks.md#estimates-ledare_estimate)), `value` for an
+estimate of one figure, and for one of several, as |V_GB| per class and
+polarity, a `figure` for each that you give, by its name:
 
 ```
 estimate_override {
@@ -1951,18 +1953,18 @@ holds the names and the figures alone, so an edit of a reason reruns no
 simulation, only the tests and tables that print it. A decline or an override of
 a check's figure reaches its test, the sign-off table and the sign-off view's
 manual data action (`<name>_<pdk>_signoff_data`) alone: the check's action
-measured against Ledare's estimate, and reruns for neither. But sky130A's
-electromigration limits at 125 °C (`estimated_electromigration_at_125c`) are a
-column that the pool's planning reads, by which every check of the pool finds
-the use's temperature covered, so a decline or an override of it reaches the
-planning and those checks' actions: an override gives your own derating of the
-90 °C limits in place of its 0.374, at most 1, which the check then holds the
-layout to. A decline can't pass: at a use's 90 °C, as most sky130A uses state,
-nothing rests on the column, and the test refuses the decline; at 125 °C, as the
-inverter's use states, the use is then covered by no limits, which fails the
-checks. So if you judge the column wrong for a block at 125 °C, override it. A
-variant's are its own, and a parent's spec follows the parent's alone, also for
-its children's devices.
+measured against the PDK package's estimate, and reruns for neither. But
+sky130A's electromigration limits at 125 °C
+(`estimated_electromigration_at_125c`) are a column that the pool's planning
+reads, by which every check of the pool finds the use's temperature covered, so
+a decline or an override of it reaches the planning and those checks' actions:
+an override gives your own derating of the 90 °C limits in place of its 0.374,
+at most 1, which the check then holds the layout to. A decline can't pass: at a
+use's 90 °C, as most sky130A uses state, nothing rests on the column, and the
+test refuses the decline; at 125 °C, as the inverter's use states, the use is
+then covered by no limits, which fails the checks. So if you judge the column
+wrong for a block at 125 °C, override it. A variant's are its own, and a
+parent's spec follows the parent's alone, also for its children's devices.
 
 Layout golden tests are opt-in. Set
 `layout_golden = "inverter_layout_golden.txtpb"` (or a path in a subdirectory
@@ -2308,17 +2310,17 @@ test, as it has no sources.
   over the block's.
 
 - **Its own facts.** A variant states its own `layout_golden`, `golden_spdx`,
-  `size`, `shard_count`, `exceptions` (with its declines and overrides of
-  Ledare's estimates), `unfinished` and `unsimulated`, with Ledare's defaults
-  (it may share its block's exceptions file through a `ledare_exceptions` target
-  that names both, whose file names both): no entry is inherited from the block,
-  as each reason is a claim about sizes, or a use, that may not hold at the
-  variant's. `unfinished` makes its `name` fail to build, as a block's. But
-  `inherit_estimates = True` takes what the block takes of Ledare's estimates,
-  each decline and override with its reason, and the block's own figures for its
-  devices' transients, in place of its own, as a sweep's variants do; such a
-  variant names no `exceptions` of its own, whose declines and overrides the
-  block's would hide.
+  `size`, `shard_count`, `exceptions` (with its declines and overrides of the
+  PDK package's estimates), `unfinished` and `unsimulated`, with Ledare's
+  defaults (it may share its block's exceptions file through a
+  `ledare_exceptions` target that names both, whose file names both): no entry
+  is inherited from the block, as each reason is a claim about sizes, or a use,
+  that may not hold at the variant's. `unfinished` makes its `name` fail to
+  build, as a block's. But `inherit_estimates = True` takes what the block takes
+  of the PDK package's estimates, each decline and override with its reason, and
+  the block's own figures for its devices' transients, in place of its own, as a
+  sweep's variants do; such a variant names no `exceptions` of its own, whose
+  declines and overrides the block's would hide.
 
 - **Its block's schedule.** A variant's simulations' stages are its block's. A
   variant of a block whose `simulation_stages` isn't Ledare's default, 1, states
@@ -2852,7 +2854,7 @@ block's only where they say what it accepts and why, or why a check has nothing
 to read in it ("Unchecked, as its exceptions file lists: ..."):
 
 ```markdown
-## sky130A rules: 16 OK (2 against Ledare's estimates), 1 Not OK (1 against Ledare's estimate)
+## sky130A rules: 16 OK (2 against the PDK package's estimates), 1 Not OK (1 against the PDK package's estimate)
 ## sky130A guidelines: 2 OK
 ...
 | Tap distance: OK | Worst 0.79 of 6 µm, `M6` | SkyWater's layer table, areaid.ld (81:14): 6 um outside it |
@@ -2878,15 +2880,15 @@ block has: a matched group of instances, which the matching test has no rules
 for yet, or of resistors or capacitors, which the symmetry test and the drops
 compare none of, say, as [layout_coverage.md](layout_coverage.md) lists. What
 the PDK doesn't support checking in what the block has isn't listed: a hazard
-that the PDK answers unchecked, unless Ledare estimates it, and a check where no
-source gives a figure for anything that it measured. What is the chip's has no
-line: pads, ESD, I/O latch-up, the seal ring, fill and density, and die corners,
-which no block's check settles; the table's introduction names some of it, and
-says that it isn't listed. A device that the block chose is no opt-out: its line
-is Unsupported, or not listed. A check of part of what its line names is rated
-on that part, but Unchecked where the block's BUILD.bazel leaves the rest out.
-Each PDK's heading counts the block's three ratings, then, after a semicolon,
-the Unsupported lines, each only where a line is of it.
+that the PDK answers unchecked, unless the PDK package estimates it, and a check
+where no source gives a figure for anything that it measured. What is the chip's
+has no line: pads, ESD, I/O latch-up, the seal ring, fill and density, and die
+corners, which no block's check settles; the table's introduction names some of
+it, and says that it isn't listed. A device that the block chose is no opt-out:
+its line is Unsupported, or not listed. A check of part of what its line names
+is rated on that part, but Unchecked where the block's BUILD.bazel leaves the
+rest out. Each PDK's heading counts the block's three ratings, then, after a
+semicolon, the Unsupported lines, each only where a line is of it.
 
 A check that passed says so in a few words; one that holds a figure gives its
 worst ratio to it, the worst value's to the figure, to two significant figures,
@@ -2907,47 +2909,50 @@ item's value, place, state or condition, so a change that moves a ratio by less
 than its second figure leaves the table as it was, unless the ratio sits at a
 rounding boundary. The Spec line says, after its rating, what its results rest
 on that the PDK doesn't publish, in the words of how far to trust it, "Spec: OK,
-with Ledare's estimated resistor mismatch", or against the block's own figure,
-"with the block's own resistor mismatch, in place of Ledare's estimate", or what
-a decline leaves out, "without Ledare's estimated resistor mismatch", and in its
-result what each varies and in which tests, and the block's reason; then what
-each run's netlist rests on or leaves out: after layout, the extraction's
-estimate of the transistors' nrs and nrd, where it gives other squares than the
-wide-contact reading alone, with how many and the most that it adds to a
-terminal, "after layout, with Ledare's rough estimate of the diffusion's
-resistance where a source's or a drain's contacts don't span its width, in 6 of
-its 6 transistors, adding at most 4.0 mΩ a terminal", and the block's own fill,
-the PDK's generator's, as the descriptor names it, "and with its own fill, 196
-squares of SkyWater's Magic fill style, its coarser passes kept from the metals
-beside, Ledare's choice, extracted as floating metal and taken out exactly as
-the couplings that they add", and where the PDK asks for no exclusion, Ledare's
-reading of the areas that the block states, "and its fill kept out of 1 stated
-area by SkyWater's waffle drops, Ledare's reading, as no rule of SkyWater's asks
-for them" ([layout.md](layout.md#fill)); and before layout, on a PDK whose
-models have the stress of the diffusion's length, as sky130A's do, which a
-schematic's transistors lack, "before layout, without the PDK's stress from the
-diffusion's length"; on gf180mcuD, where Ledare estimates the stress, "before
-layout, without Ledare's rough estimate of the diffusion's stress; after layout,
-with ... and with Ledare's rough estimate of the diffusion's stress, from
-SKY130's coefficients". A line whose check holds one of Ledare's estimates of a
-check's figure is rated against it, "Well bias: OK, against Ledare's rough
-estimate", or in part, "Voltages: gate and channel: Not OK, V_GB against
-Ledare's rough estimate", Not OK so only where an item that the estimate holds
-falls short, and what checked it is the estimate, with why the PDK has none:
-such a line is held to a figure that Ledare chose
-(`pdks/<pdk>/<pdk>_estimates.txtpb`), not the foundry's sign-off, as the table's
-introduction says wherever one is; declined, it is Unchecked, with the reason;
-overridden, "against the block's own figure, in place of Ledare's estimate",
-with both figures and the reason. The voltage check keeps the one `voltages` key
-in the exceptions file and renders separate rows:
+with the PDK package's estimated resistor mismatch", or against the block's own
+figure, "with the block's own resistor mismatch, in place of the PDK package's
+estimate", or what a decline leaves out, "without the PDK package's estimated
+resistor mismatch", and in its result what each varies and in which tests, and
+the block's reason; then what each run's netlist rests on or leaves out: after
+layout, the extraction's estimate of the transistors' nrs and nrd, where it
+gives other squares than the wide-contact reading alone, with how many and the
+most that it adds to a terminal, "after layout, with Ledare's rough estimate of
+the diffusion's resistance where a source's or a drain's contacts don't span its
+width, in 6 of its 6 transistors, adding at most 4.0 mΩ a terminal", and the
+block's own fill, the PDK's generator's, as the descriptor names it, "and with
+its own fill, 196 squares of SkyWater's Magic fill style, its coarser passes
+kept from the metals beside, Ledare's choice, extracted as floating metal and
+taken out exactly as the couplings that they add", and where the PDK asks for no
+exclusion, Ledare's reading of the areas that the block states, "and its fill
+kept out of 1 stated area by SkyWater's waffle drops, Ledare's reading, as no
+rule of SkyWater's asks for them" ([layout.md](layout.md#fill)); and before
+layout, on a PDK whose models have the stress of the diffusion's length, as
+sky130A's do, which a schematic's transistors lack, "before layout, without the
+PDK's stress from the diffusion's length"; on gf180mcuD, where the PDK package
+estimates the stress, "before layout, without the PDK package's rough estimate
+of the diffusion's stress; after layout, with ... and with the PDK package's
+rough estimate of the diffusion's stress, from SKY130's coefficients". A line
+whose check holds one of the PDK package's estimates of a check's figure is
+rated against it, "Well bias: OK, against the PDK package's rough estimate", or
+in part, "Voltages: gate and channel: Not OK, V_GB against the PDK package's
+rough estimate", Not OK so only where an item that the estimate holds falls
+short, and what checked it is the estimate, with why the PDK has none: such a
+line is held to a figure that the PDK package records
+(`pdks/<pdk>/<pdk>_estimates.txtpb` for the bundled PDKs), not the foundry's
+sign-off, as the table's introduction says wherever one is; declined, it is
+Unchecked, with the reason; overridden, "against the block's own figure, in
+place of the PDK package's estimate", with both figures and the reason. The
+voltage check keeps the one `voltages` key in the exceptions file and renders
+separate rows:
 
 - `Voltages: supply`: the use's highest supply against each device class.
 - `Voltages: gate and channel`: V_GS, V_GD, V_GB and V_DS at the DC states and
-  over the activities, against the PDK's figures, with V_GB against Ledare's
-  estimate on sky130A.
+  over the activities, against the PDK's figures, with V_GB against the PDK
+  package's estimate on sky130A.
 - `Voltages: junctions`: forward and reverse V_SB and V_DB and a diode's V_AC,
   the block's marked and ringed statements, and its accepted kicked nodes. On
-  gf180mcuD forward bias uses Ledare's estimate and reverse bias is unchecked.
+  gf180mcuD forward bias uses the PDK package's estimate and reverse bias is
+  unchecked.
 - `Voltages: passives`: a resistor's or capacitor's V_AB, including the MIM
   capacitor's voltage, GF180MCU's electrical specification 6.2(c).
 - `Voltages: transients`: only findings held by the block's own figure for a
@@ -2974,12 +2979,13 @@ by layer against mirroring across the axis alone when the top cell mirrors fill
 across its drawn box's middle row ([layout.md, Fill](layout.md#fill)), or notes
 why the axis-only count couldn't be made if that comparison run failed; it is
 marked `Note` (an ungraded observation, left out of the Rules heading's counts)
-because the count judges no rule. A heading counts the lines against Ledare's
-estimates within OK, Not OK and Not followed, and those with transients against
-the block's own figure within OK and Not OK, "sky130A rules: 15 OK (2 against
-Ledare's estimates, 1 with transients against the block's own figure), 2 Not OK
-(1 against Ledare's estimate)" and "gf180mcuD guidelines: 12 OK, 3 Not followed
-(1 against Ledare's estimate)".
+because the count judges no rule. A heading counts the lines against the PDK
+package's estimates within OK, Not OK and Not followed, and those with
+transients against the block's own figure within OK and Not OK, "sky130A rules:
+15 OK (2 against the PDK package's estimates, 1 with transients against the
+block's own figure), 2 Not OK (1 against the PDK package's estimate)" and
+"gf180mcuD guidelines: 12 OK, 3 Not followed (1 against the PDK package's
+estimate)".
 
 Each block and variant also has a private `manual` target per PDK,
 `<name>_<pdk>_signoff_data` (for example

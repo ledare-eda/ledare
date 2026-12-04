@@ -237,7 +237,7 @@ class DatasheetTest(unittest.TestCase):
         self.assertEqual(
             estimate,
             "On gf180mcuD, the Monte Carlo tests' samples vary `poly_high` by "
-            "Ledare's estimated resistor mismatch, 3.47 % µm (another PDK's "
+            "the PDK package's estimated resistor mismatch, 3.47 % µm (another PDK's "
             "figure: SKY130's res_high_po and res_xhigh_po), as GF publishes "
             "none: delay.",
         )
@@ -273,7 +273,7 @@ class DatasheetTest(unittest.TestCase):
         self.assertIn("| delay† | delay |", text)
         self.assertIn(
             "\n† On gf180mcuD, the Monte Carlo tests' samples leave `poly_high` at "
-            "nominal, declining Ledare's estimated resistor mismatch, 3.47 % µm "
+            "nominal, declining the PDK package's estimated resistor mismatch, 3.47 % µm "
             "(another PDK's figure: SKY130's res_high_po and res_xhigh_po): delay. "
             "Its exceptions file declines it: why.\n",
             text,
@@ -285,7 +285,7 @@ class DatasheetTest(unittest.TestCase):
         )
         self.assertIn(
             "\n† On gf180mcuD, the Monte Carlo tests' samples vary `poly_high` by "
-            "the sweep's own resistor mismatch, 2.5 % µm, in place of Ledare's "
+            "the sweep's own resistor mismatch, 2.5 % µm, in place of the PDK package's "
             "estimate, 3.47 % µm (another PDK's figure: SKY130's res_high_po and "
             "res_xhigh_po): delay. The sweep's file gives that figure.\n",
             text,

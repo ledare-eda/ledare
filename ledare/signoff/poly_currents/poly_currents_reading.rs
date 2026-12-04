@@ -674,7 +674,10 @@ pub fn summary(report: &Report, check: &str) -> Result<String, Raised> {
     lines.extend(report.estimated.iter().map(|e| {
         format!(
             "  against {} ({}: {}), as {}",
-            e.firmness, e.basis, e.source, e.missing
+            pool_reading::estimate_firmness(&e.firmness),
+            e.basis,
+            e.source,
+            e.missing
         )
     }));
     // Their names joined, none where they join to nothing, as `or` reads it.

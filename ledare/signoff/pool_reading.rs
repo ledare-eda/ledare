@@ -251,6 +251,17 @@ const UNCASED_IN_PYTHON: [(u32, u32); 10] = [
     (0x16EBB, 0x16ED3),
 ];
 
+/// Normalizes a legacy firmness string stored in a report (`"Ledare's [rough]
+/// estimate"`) to the PDK package's wording (`"the PDK package's [rough]
+/// estimate"`), leaving any other text untouched.
+pub fn estimate_firmness(raw: &str) -> &str {
+    match raw {
+        "Ledare's estimate" => "the PDK package's estimate",
+        "Ledare's rough estimate" => "the PDK package's rough estimate",
+        other => other,
+    }
+}
+
 /// `text` with its first character upper-cased, as `text[:1].upper() +
 /// text[1:]` gives it, by Python 3.12's Unicode.
 pub fn first_upper(text: &str) -> String {

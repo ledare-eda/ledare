@@ -23,7 +23,6 @@ from ledare import runfiles as ledare_runfiles
 from ledare.pdk import check_estimates, estimates_pb2, signoff_answers_pb2, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
-from ledare.pdk.poly_currents_estimates_listing import ESTIMATES
 from ledare.signoff import pool, pool_measuring, pool_program
 from ledare.signoff.poly_currents import poly_currents_report_pb2
 from ledare.signoff.poly_currents.poly_currents import CURRENTS, NARROW
@@ -48,7 +47,7 @@ Estimated = Callable[[pdk_lib.Pdk], list[estimates_pb2.PdkEstimate]]
 def estimated(pdk: pdk_lib.Pdk) -> list[estimates_pb2.PdkEstimate]:
     """Ledare's estimates of `poly_currents`' figure on `pdk`, each from its
     library."""
-    return check_estimates.load(pdk, ESTIMATES, estimates_pb2.PdkEstimate)
+    return check_estimates.load(pdk, ("poly_currents",), estimates_pb2.PdkEstimate)
 
 
 def _recorded(

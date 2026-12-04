@@ -478,7 +478,7 @@ pub fn estimates_lines(report: &SweepReport) -> Vec<String> {
     }
     vec![
         String::new(),
-        "Estimates: the sweep's own declines and overrides of Ledare's estimates failed to \
+        "Estimates: the sweep's own declines and overrides of the PDK package's estimates failed to \
          build, so the legend can't say which are the sweep's:"
             .to_owned(),
         format!("  {}", crate::render::last_line(&report.estimates_error)),

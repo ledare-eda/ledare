@@ -94,16 +94,16 @@ class ResistorReportTest(unittest.TestCase):
                 sentence,
                 "On gf180mcuD, the Monte Carlo tests' samples vary `poly_high` by "
                 f"the block's own resistor mismatch, {self.own:g} % µm, in place of "
-                "Ledare's estimate, 3.47 % µm (another PDK's figure: SKY130's "
-                "res_high_po and res_xhigh_po): spread. Its exceptions file gives that "
-                "figure: why.",
+                "the PDK package's estimate, 3.47 % µm (another PDK's figure: "
+                "SKY130's res_high_po and res_xhigh_po): spread. Its exceptions file "
+                "gives that figure: why.",
             )
             return
         self.assertTrue(
             sentence.startswith(
                 "On gf180mcuD, the Monte Carlo tests' samples vary `poly_high` by "
-                "Ledare's estimated resistor mismatch, 3.47 % µm (another PDK's "
-                "figure: SKY130's res_high_po and res_xhigh_po), as "
+                "the PDK package's estimated resistor mismatch, 3.47 % µm (another "
+                "PDK's figure: SKY130's res_high_po and res_xhigh_po), as "
             ),
             sentence,
         )

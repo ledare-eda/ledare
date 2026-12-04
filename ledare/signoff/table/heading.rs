@@ -16,9 +16,9 @@ use signoff_table_rust_proto::ledare::signoff::table::{Count, Line, Rating};
 #[path = "heading_tests.rs"]
 mod tests;
 
-/// What a line's rating rests on where it is against one of Ledare's
+/// What a line's rating rests on where it is against one of the PDK package's
 /// estimates of a check's figure (`_AGAINST`).
-pub const AGAINST: &str = "against Ledare's";
+pub const AGAINST: &str = "against the PDK package's";
 
 /// What a Voltages line's rating rests on where the block's own figure for
 /// a class's transients holds an item of it (`_OWN_TRANSIENTS`).
@@ -75,7 +75,7 @@ fn counted(lines: &[Line], ratings: &[Rating]) -> (String, Vec<Count>) {
         let mut resting = Vec::new();
         if against > 0 {
             let s = if against > 1 { "s" } else { "" };
-            resting.push(format!("{against} against Ledare's estimate{s}"));
+            resting.push(format!("{against} against the PDK package's estimate{s}"));
         }
         if own > 0 {
             resting.push(format!(

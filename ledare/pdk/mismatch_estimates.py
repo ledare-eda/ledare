@@ -1,24 +1,26 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Ledare's estimates of a mismatch that a PDK's models don't draw, which a
+"""A PDK package's estimates of a mismatch that its models don't draw, which a
 spec check's planning and reports, the symmetry check's units of resistors
-and capacitors, the sweeps and the conformance tests deal (`PdkEstimate.mismatch` in estimates.proto): those of `ESTIMATES` in
-ledare/listing.bzl that fill `mismatch`, through a listing of their own
-(`mismatch_estimates_listing`, estimates.bzl), so that an estimate of
-another kind, which none of these programs reads, reruns none of them
-(docs/internal/decisions/pdks_and_tools.md, "Estimates").
+and capacitors, the sweeps and the conformance tests deal (`PdkEstimate.mismatch`
+in estimates.proto), resolved from the PDK's compiled `ledare.PdkList` and
+manifest.
 """
 
 from __future__ import annotations
 
-from ledare.pdk import estimate_part_pb2, estimates
+from ledare.pdk import estimate_part_pb2, estimates, list_pb2
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk.mismatch_estimates_listing import ESTIMATES
-
-LISTED = estimates.listed(ESTIMATES)
 
 
-def load(pdk: pdk_lib.Pdk) -> list[estimate_part_pb2.EstimatePart]:
+def load(
+    pdk: pdk_lib.Pdk, pdk_list: list_pb2.PdkList | None = None
+) -> list[estimate_part_pb2.EstimatePart]:
     """`pdk`'s estimates of a mismatch, each resolved from `pdk`'s manifest."""
-    return estimates.load(pdk, sorted(LISTED), LISTED, estimate_part_pb2.EstimatePart)
+    return estimates.load_fills(
+        pdk,
+        list_pb2.ESTIMATE_FILLS_MISMATCH,
+        estimate_part_pb2.EstimatePart,
+        pdk_list=pdk_list,
+    )

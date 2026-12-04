@@ -35,7 +35,6 @@ from ledare.pdk import (
     check_estimates,
     estimate_part_pb2,
     pdk_pb2,
-    voltages_estimates_listing,
 )
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
@@ -263,7 +262,7 @@ class MeasureTargetTest(unittest.TestCase):
         # Each poly resistor class's V_AB, its figure `across`, as the
         # estimates fill it.
         estimated = check_estimates.load(
-            GF180, voltages_estimates_listing.ESTIMATES, estimate_part_pb2.EstimatePart
+            GF180, ("voltages",), estimate_part_pb2.EstimatePart
         )
         filled = check_estimates.filled(GF180.descriptor.signoff, estimated)
         for device_class in ("poly_high", "poly_p"):

@@ -41,7 +41,7 @@ fn taken(declined: &[&str], overridden: &[(&str, &[(&str, f64)])]) -> Taken {
 fn what_checked_it_by_an_estimate() {
     assert_eq!(
         estimate(&found("tap", 1)),
-        "Ledare's rough estimate, from another PDK's rule, GF180MCU's LU.9 and LU.10, \
+        "the PDK package's rough estimate, from another PDK's rule, GF180MCU's LU.9 and LU.10, \
          as SkyWater's latch-up rules are under NDA"
     );
     let taken = taken(&["tap"], &[("well", &[("", 2.0)])]);
@@ -73,10 +73,13 @@ fn what_a_rating_rests_on() {
         found("declined", 1),
         found("empty", 0),
     );
-    assert_eq!(against(&rough, &taken), "against Ledare's rough estimate");
+    assert_eq!(
+        against(&rough, &taken),
+        "against the PDK package's rough estimate"
+    );
     assert_eq!(
         against(&given_, &taken),
-        "against the block's own figure, in place of Ledare's estimate"
+        "against the block's own figure, in place of the PDK package's estimate"
     );
     assert_eq!(against(&declined_, &taken), "");
     assert_eq!(against(&empty, &taken), "");
@@ -89,8 +92,8 @@ fn what_a_rating_rests_on() {
     let (words, clauses) = rests_on(&held, &taken, Rating::OK, &[]);
     assert_eq!(
         words,
-        "V_GB against Ledare's rough estimate; against the block's own figure, in \
-         place of Ledare's estimate"
+        "V_GB against the PDK package's rough estimate; against the block's own figure, in \
+         place of the PDK package's estimate"
     );
     assert_eq!(clauses[0].kind, resting::Kind::AGAINST_ESTIMATE);
     assert_eq!(clauses[0].holds, "V_GB");
@@ -99,7 +102,7 @@ fn what_a_rating_rests_on() {
     let (words, _) = rests_on(&held, &taken, Rating::NOT_OK, &["given"]);
     assert_eq!(
         words,
-        "against the block's own figure, in place of Ledare's estimate"
+        "against the block's own figure, in place of the PDK package's estimate"
     );
     assert_eq!(rests_on(&held, &taken, Rating::NOT_OK, &[]).0, "");
 }
@@ -109,7 +112,7 @@ fn an_estimate_met_declined_or_given() {
     let sentence = meeting(&found("well", 1), "`V_GB`", "item");
     assert_eq!(
         sentence.words,
-        "`V_GB` by Ledare's rough estimate, which every item that it holds meets"
+        "`V_GB` by the PDK package's rough estimate, which every item that it holds meets"
     );
     assert_eq!(
         sentence.of,
@@ -128,7 +131,7 @@ fn an_estimate_met_declined_or_given() {
     );
     assert_eq!(
         declined(&found("tap", 1), &taken).unwrap().words,
-        "Ledare's rough estimate declined, as its exceptions file lists: too rough"
+        "The PDK package's rough estimate declined, as its exceptions file lists: too rough"
     );
     assert_eq!(declined(&found("one", 1), &taken), Err("'one'".to_string()));
     let mut blank = found("tap", 1);
@@ -141,7 +144,7 @@ fn an_estimate_met_declined_or_given() {
         given(&found("one", 1), &taken, &[("", 3.0)], "%")
             .unwrap()
             .words,
-        "Its exceptions file gives 2 % in place of Ledare's rough estimate, 3 %: measured"
+        "Its exceptions file gives 2 % in place of the PDK package's rough estimate, 3 %: measured"
     );
     assert_eq!(
         given(
@@ -152,7 +155,7 @@ fn an_estimate_met_declined_or_given() {
         )
         .unwrap()
         .words,
-        "Its exceptions file gives 0.5 for cap and 2 for res in place of Ledare's rough \
+        "Its exceptions file gives 0.5 for cap and 2 for res in place of the PDK package's rough \
          estimate, 1 for cap and 3 for res: measured"
     );
     assert_eq!(
@@ -216,6 +219,102 @@ fn what_the_block_takes_of_a_reader_s_estimates() {
     );
 }
 
+/// When `listed.estimate_entries` is populated from `PdkList.estimates`,
+/// `taken` scopes estimates by reader and hazard from the PDK list alone,
+/// ignoring simulator (`mismatch`/`stress`) estimates.
+#[test]
+fn what_the_block_takes_from_pdk_list_estimates() {
+    use list_rust_proto::ledare::{EstimateEntry, EstimateFills};
+
+    let entry = |name: &str, fills: EstimateFills, readers: &[&str], answers: &str| EstimateEntry {
+        name: name.into(),
+        fills: fills.into(),
+        readers: readers.iter().map(|r| (*r).to_string()).collect(),
+        answers: answers.into(),
+        ..EstimateEntry::default()
+    };
+    let listed = Listed {
+        taken: self::taken(
+            &[
+                "estimated_well_bias",
+                "estimated_forward_bias",
+                "estimated_resistor_mismatch",
+            ],
+            &[],
+        ),
+        estimate_entries: vec![
+            entry(
+                "estimated_well_bias",
+                EstimateFills::ESTIMATE_FILLS_SIGNOFF,
+                &["well_bias"],
+                "well_bias",
+            ),
+            entry(
+                "estimated_forward_bias",
+                EstimateFills::ESTIMATE_FILLS_SIGNOFF,
+                &["diode_bias", "voltages"],
+                "voltages",
+            ),
+            entry(
+                "estimated_resistor_mismatch",
+                EstimateFills::ESTIMATE_FILLS_MISMATCH,
+                &["simulator"],
+                "",
+            ),
+        ],
+        ..Listed::default()
+    };
+    let names = |taken: Taken| -> Vec<String> {
+        taken
+            .declined
+            .items
+            .iter()
+            .map(|(name, _)| name.clone())
+            .collect()
+    };
+    let empty_block = Block::default();
+    assert_eq!(
+        names(super::taken(
+            &listed,
+            &empty_block,
+            "signoff",
+            "gf180mcuD",
+            "well_bias"
+        )),
+        ["estimated_well_bias"]
+    );
+    assert_eq!(
+        names(super::taken(
+            &listed,
+            &empty_block,
+            "voltages",
+            "gf180mcuD",
+            ""
+        )),
+        ["estimated_forward_bias"]
+    );
+    assert_eq!(
+        names(super::taken(
+            &listed,
+            &empty_block,
+            "diode_bias",
+            "gf180mcuD",
+            ""
+        )),
+        ["estimated_forward_bias"]
+    );
+    assert_eq!(
+        names(super::taken(
+            &listed,
+            &empty_block,
+            "simulator",
+            "gf180mcuD",
+            ""
+        )),
+        Vec::<String>::new()
+    );
+}
+
 /// What `held` keeps of an estimate and what the block takes of it, read
 /// back (`figure_of`, `taken_of_held`): its words, and the block's decline
 /// or override of it with why and its own figures, nothing of Ledare's
@@ -228,6 +327,7 @@ fn an_estimate_read_back_from_what_checked_it() {
         assert_eq!(
             figure,
             EstimatedFigure {
+                firmness: "the PDK package's rough estimate".into(),
                 held: 0,
                 ..found(name, 1)
             }

@@ -3,7 +3,6 @@
 
 """Test-only PDK table and helpers for Ledare's own fixtures and tests."""
 
-load("//ledare:listing.bzl", "ESTIMATES", "ESTIMATE_READERS")
 load("//ledare:pdk.bzl", "PdkInfo", "PdkSetInfo")
 
 visibility([
@@ -31,6 +30,18 @@ PDK_TARGETS = {
         descriptor = "//pdks/gf180mcuD:descriptor",
         descriptor_binpb = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
         descriptor_lib = "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        estimate_targets = {
+            "estimated_contact_coverage": "//pdks/gf180mcuD:estimated_contact_coverage",
+            "estimated_diffusion_stress": "//pdks/gf180mcuD:estimated_diffusion_stress",
+            "estimated_forward_bias": "//pdks/gf180mcuD:estimated_forward_bias",
+            "estimated_hot_carriers": "//pdks/gf180mcuD:estimated_hot_carriers",
+            "estimated_hot_carriers_current": "//pdks/gf180mcuD:estimated_hot_carriers_current",
+            "estimated_mos_capacitor_area": "//pdks/gf180mcuD:estimated_mos_capacitor_area",
+            "estimated_narrow_poly": "//pdks/gf180mcuD:estimated_narrow_poly",
+            "estimated_narrow_poly_drop": "//pdks/gf180mcuD:estimated_narrow_poly_drop",
+            "estimated_poly_resistor_voltage": "//pdks/gf180mcuD:estimated_poly_resistor_voltage",
+            "estimated_resistor_mismatch": "//pdks/gf180mcuD:estimated_resistor_mismatch",
+        },
         estimates = {
             "estimated_contact_coverage": "//pdks/gf180mcuD:gf180mcuD_estimated_contact_coverage",
             "estimated_diffusion_stress": "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress",
@@ -114,6 +125,21 @@ PDK_TARGETS = {
         descriptor = "//pdks/sky130A:descriptor",
         descriptor_binpb = "//pdks/sky130A:sky130A_descriptor_binpb",
         descriptor_lib = "//pdks/sky130A:sky130A_descriptor",
+        estimate_targets = {
+            "estimated_electromigration_at_125c": "//pdks/sky130A:estimated_electromigration_at_125c",
+            "estimated_gate_body_voltage": "//pdks/sky130A:estimated_gate_body_voltage",
+            "estimated_hot_carriers": "//pdks/sky130A:estimated_hot_carriers",
+            "estimated_hot_carriers_current": "//pdks/sky130A:estimated_hot_carriers_current",
+            "estimated_licon_electromigration": "//pdks/sky130A:estimated_licon_electromigration",
+            "estimated_matched_sizes": "//pdks/sky130A:estimated_matched_sizes",
+            "estimated_mos_capacitor_area": "//pdks/sky130A:estimated_mos_capacitor_area",
+            "estimated_narrow_poly": "//pdks/sky130A:estimated_narrow_poly",
+            "estimated_narrow_poly_drop": "//pdks/sky130A:estimated_narrow_poly_drop",
+            "estimated_poly_currents": "//pdks/sky130A:estimated_poly_currents",
+            "estimated_speed_critical_fanout": "//pdks/sky130A:estimated_speed_critical_fanout",
+            "estimated_tap_contacts": "//pdks/sky130A:estimated_tap_contacts",
+            "estimated_well_bias": "//pdks/sky130A:estimated_well_bias",
+        },
         estimates = {
             "estimated_electromigration_at_125c": "//pdks/sky130A:sky130A_estimated_electromigration_at_125c",
             "estimated_gate_body_voltage": "//pdks/sky130A:sky130A_estimated_gate_body_voltage",
@@ -260,20 +286,63 @@ def pdk_estimate(pdk, name, kind = "read"):
         fail("unknown %s estimate %r for %r" % (kind, name, pdk))
     return table[name]
 
+# Test-only metadata for the estimates in `PDK_TARGETS`, used at loading time
+# to select data deps in test BUILD files without reintroducing a central
+# framework listing. Each tuple is `(fills, answers, plans)`.
+_TEST_ESTIMATE_META = {
+    "estimated_contact_coverage": ("signoff", "contact_coverage", False),
+    "estimated_diffusion_stress": ("stress", "", False),
+    "estimated_electromigration_at_125c": ("signoff", "electromigration", True),
+    "estimated_forward_bias": ("signoff", "voltages", False),
+    "estimated_gate_body_voltage": ("signoff", "voltages", False),
+    "estimated_hot_carriers": ("signoff", "hot_carriers", False),
+    "estimated_hot_carriers_current": ("signoff", "hot_carriers", False),
+    "estimated_licon_electromigration": ("signoff", "electromigration", False),
+    "estimated_matched_sizes": ("signoff", "matching", False),
+    "estimated_mos_capacitor_area": ("signoff", "mos_capacitor_area", False),
+    "estimated_narrow_poly": ("signoff", "narrow_poly", False),
+    "estimated_narrow_poly_drop": ("signoff", "narrow_poly", False),
+    "estimated_poly_currents": ("signoff", "poly_currents", False),
+    "estimated_poly_resistor_voltage": ("signoff", "voltages", False),
+    "estimated_resistor_mismatch": ("mismatch", "", False),
+    "estimated_speed_critical_fanout": ("signoff", "speed_critical_fanout", False),
+    "estimated_tap_contacts": ("signoff", "tap_contacts", False),
+    "estimated_well_bias": ("signoff", "well_bias", False),
+}
+
+_TEST_READER_ANSWERS = {
+    "diode_bias": ("voltages",),
+    "electromigration": ("electromigration",),
+    "hot_carriers": ("hot_carriers",),
+    "matching": ("matching",),
+    "narrow_poly": ("narrow_poly",),
+    "poly_currents": ("poly_currents",),
+    "signoff": (
+        "contact_coverage",
+        "mos_capacitor_area",
+        "redundant_cuts",
+        "speed_critical_fanout",
+        "tap_contacts",
+        "well_bias",
+    ),
+    "voltages": ("voltages",),
+}
+
 def test_estimates_of(pdk, fills):
     """The names of the test PDK `pdk`'s estimates that fill `fills`, in order."""
     return sorted([
         name
         for name in PDK_ESTIMATES[pdk]
-        if ESTIMATES[name].fills == fills
+        if _TEST_ESTIMATE_META[name][0] == fills
     ])
 
 def test_estimates_read_by(pdk, reader):
     """The names of the test PDK `pdk`'s sign-off estimates read by `reader`."""
+    answers = _TEST_READER_ANSWERS[reader]
     return sorted([
         name
         for name in PDK_ESTIMATES[pdk]
-        if ESTIMATES[name].fills == "signoff" and ESTIMATES[name].answers in ESTIMATE_READERS[reader]
+        if _TEST_ESTIMATE_META[name][0] == "signoff" and _TEST_ESTIMATE_META[name][1] in answers
     ])
 
 def test_estimates_planned(pdk):
@@ -281,7 +350,7 @@ def test_estimates_planned(pdk):
     return sorted([
         name
         for name in PDK_ESTIMATES[pdk]
-        if ESTIMATES[name].plans
+        if _TEST_ESTIMATE_META[name][2]
     ])
 
 def _pdk_set_impl(ctx):

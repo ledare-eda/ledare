@@ -44,7 +44,7 @@ fn the_datas_consistency() {
     broken.introduction.push(ESTIMATES_INTRO.into());
     let wrong = &mut broken.processes[0].parts[0].lines[0];
     wrong.result = "Devices match".into();
-    wrong.resting = "against Ledare's rough estimate".into();
+    wrong.resting = "against the PDK package's rough estimate".into();
     wrong.basis = Basis::GUIDELINE.into();
     wrong.rating = Rating::RATING_UNSPECIFIED.into();
     let found = consistent(&broken);
@@ -107,7 +107,8 @@ fn the_datas_introduction_is_its_lines() {
     // sentences in order; dropping either fails.
     let mut est_and_own = lvs_line(&lvs());
     est_and_own.resting =
-        "against Ledare's rough estimate; transients against the block's own figure".into();
+        "against the PDK package's rough estimate; transients against the block's own figure"
+            .into();
     let full = table_of(&[Slot::line(est_and_own)]);
     assert_eq!(
         full.introduction,

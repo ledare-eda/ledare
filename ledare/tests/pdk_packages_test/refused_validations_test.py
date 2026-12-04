@@ -91,8 +91,6 @@ class RefusedValidationsTest(unittest.TestCase):
                 "--known-pdk=gf180mcuD",
                 f"--list=bad_est_a|gf180mcuD|{self.pdk_a_list}",
                 f"--list=bad_est_b|gf180mcuD|{self.pdk_b_list}",
-                "--estimate-spec=estimated_resistor_mismatch|mismatch||% um|0",
-                "--estimate-spec=estimated_hot_carriers|signoff|vds|V|0",
             ],
             capture_output=True,
             text=True,

@@ -220,34 +220,35 @@ PDK is a package of its own under `pdks/<pdk>/` (Apache-2.0) holding its
 descriptor, sign-off catalogue, cell devices, estimates, model copies, model
 bins, answers, rules index, and `ledare_pdk` target; `ledare/pdk/` holds only
 shared protos, readers, and rules, and `ledare/pdk/pdks.bzl` is removed. Neither
-`ledare/listing.bzl`'s `ESTIMATES` nor `ledare/pdk/answers.bzl` lists PDK names
-or builds labels from a PDK's name (`pdk_answers` takes explicit targets). A
-PDK's facts are in its descriptor, sign-off file, estimates and rules index. The
-index's file names the section of pdk_rules.md's inventory that lists its
-guidance, the inventory's cells that name several rows, each flagged ledger
-entry that a guidance row of another ID answers, and its device library's prefix
-(`inventory`, `groups`, `flagged_rows`, `library_prefix`); the sign-off file,
-the DRC package's guideline IDs that Ledare's checks judge in its deck's place,
-and the two whose findings G13's statements and records explain, its relaxed
-widths' and its end pads' (`package_guidelines`). The DRC action, which loads no
-sign-off file, records the provenance of every landing output, a cut's on a
-conductor, whatever its ID, and the readers judge by it the end pads' guideline.
-The package's own readings, a guideline output's title and published ID, are in
-its ledger, which its report carries (signoff.md, "The sign-off table names
-guideline checks in words in Check ..."). The `pdk_names` aspect
-(ledare/lint/pdk_names.bzl) holds both the naming and dependency rules, applied
-to every build in this repository's `.bazelrc` with its output group, as ty's
-aspect is, so that `bazel test //...` fails on a name or forbidden dependency.
-It follows every label attribute (`attr_aspects = ["*"]`) and output-file
-generating rule (`apply_to_generating_rules = True`), carrying a depset of
-reachable PDK targets (`_PdkClosureInfo`) across targets inside `ledare/`,
-outside `ledare/`, and in external repositories, so a non-test target in
-`ledare/` fails analysis if it reaches a `PdkInfo` target or a target in the PDK
-packages given by `//ledare/lint:pdk_descriptors` through `data`, a generated
-output file, or any other edge, even through an intermediate target outside
-`ledare/` or in an external repository. The aspect reads its descriptors and
-scanner through `//ledare/lint:pdk_names_runtime` (`cfg = sessions_reset`,
-matching `judging_libraries` in `ledare/dependency_test.bzl`), which resets
+`ledare/listing.bzl` nor `ledare/pdk/answers.bzl` lists PDK names or builds
+labels from a PDK's name (`pdk_answers` takes `ledare_estimate` targets and
+computes its inputs at analysis time). A PDK's facts are in its descriptor,
+sign-off file, estimates and rules index. The index's file names the section of
+pdk_rules.md's inventory that lists its guidance, the inventory's cells that
+name several rows, each flagged ledger entry that a guidance row of another ID
+answers, and its device library's prefix (`inventory`, `groups`, `flagged_rows`,
+`library_prefix`); the sign-off file, the DRC package's guideline IDs that
+Ledare's checks judge in its deck's place, and the two whose findings G13's
+statements and records explain, its relaxed widths' and its end pads'
+(`package_guidelines`). The DRC action, which loads no sign-off file, records
+the provenance of every landing output, a cut's on a conductor, whatever its ID,
+and the readers judge by it the end pads' guideline. The package's own readings,
+a guideline output's title and published ID, are in its ledger, which its report
+carries (signoff.md, "The sign-off table names guideline checks in words in
+Check ..."). The `pdk_names` aspect (ledare/lint/pdk_names.bzl) holds both the
+naming and dependency rules, applied to every build in this repository's
+`.bazelrc` with its output group, as ty's aspect is, so that `bazel test //...`
+fails on a name or forbidden dependency. It follows every label attribute
+(`attr_aspects = ["*"]`) and output-file generating rule
+(`apply_to_generating_rules = True`), carrying a depset of reachable PDK targets
+(`_PdkClosureInfo`) across targets inside `ledare/`, outside `ledare/`, and in
+external repositories, so a non-test target in `ledare/` fails analysis if it
+reaches a `PdkInfo` target or a target in the PDK packages given by
+`//ledare/lint:pdk_descriptors` through `data`, a generated output file, or any
+other edge, even through an intermediate target outside `ledare/` or in an
+external repository. The aspect reads its descriptors and scanner through
+`//ledare/lint:pdk_names_runtime` (`cfg = sessions_reset`, matching
+`judging_libraries` in `ledare/dependency_test.bzl`), which resets
 `//ledare/sim/sessions:which` to `:none` before resolving
 `//ledare/lint:pdk_descriptors` in target configuration (preserving `select()`
 on target flags) and `//ledare/lint:pdk_names_tool` in exec configuration, so
@@ -294,8 +295,8 @@ forbidding it from naming any PDK or specific PDK package) and asserts that
 keyword argument, a Rust `#[doc = ...]` attribute, another standalone Python
 string statement, or a comment may name a PDK, as pdk.py's example does; so may
 a test, a `testonly` fixture, a block's sources, and a file that the build
-writes from data, as the estimates' listings from listing.bzl's `ESTIMATES`. Its
-one trade-off: a `manual` target that nothing built depends on is read only when
+writes from data, as the PDKs' compiled lists (`PdkInfo.list`). Its one
+trade-off: a `manual` target that nothing built depends on is read only when
 something builds it. Guideline check and matching-rule sets live on each PDK's
 `ledare_pdk` target (`ledare_check` `basis = "guideline"` and
 `guideline_matching_rules`, compiled into `PdkInfo.list` and checked against the
@@ -1531,14 +1532,15 @@ reverse bias mode" the deck's credit of a diode rests on, and sky130A's
 "AntennaDiode", the EGAR condition's credited diode, "a reverse biased diode";
 its source names them, so that the guideline basis test holds each cited entry,
 a rule, to the answer's kind. The figure is the descriptor's `forward_bias`,
-SkyWater's own on sky130A, filled on gf180mcuD by Ledare's estimate of it
-(`estimated_forward_bias`), which the diode bias check's program reads as the
-voltage check's does (`ESTIMATE_READERS`). *Rejected:* a figure in the answer
-(it would differ from the voltage check's of the same junction, or repeat it);
-the junction's class in the sign-off answer (the voltage check, which counts the
-diodes, would load the sign-off file, and every edit of it would rerun its
-reports); an estimate of the diodes' own (no new estimate was asked for, and the
-junction's holds them); a guideline, 5.4 item 2's (signoff.md, as above).
+SkyWater's own on sky130A, filled on gf180mcuD by the PDK package's estimate of
+it (`estimated_forward_bias`), whose `ledare_estimate` target names both
+`diode_bias` and `voltages` in `readers` (`answers = "voltages"`). *Rejected:* a
+figure in the answer (it would differ from the voltage check's of the same
+junction, or repeat it); the junction's class in the sign-off answer (the
+voltage check, which counts the diodes, would load the sign-off file, and every
+edit of it would rerun its reports); an estimate of the diodes' own (no new
+estimate was asked for, and the junction's holds them); a guideline, 5.4 item
+2's (signoff.md, as above).
 
 **What a check leaves out of a PDK's sources is the PDK's answer, in its
 sign-off file, beside the hazards: `Signoff.left_out`, an omission each, what
@@ -1686,30 +1688,32 @@ needs).
 
 ## Estimates
 
-**What a PDK doesn't publish, Ledare estimates in a file of its own per PDK,
-`pdks/<pdk>/<pdk>_estimates.txtpb`, apart from the PDK's descriptor and sign-off
-file, which hold the PDK's answers alone; every gap with any basis gets an
-estimate, on by default, and the PDK's own figure always wins (decided by the
-user, 2026-10-31: proposals/done/estimates.md).** The user: "Ledare shouldn't
-make up PDK numbers to go along with actual PDK data, but Ledare could provide
-the tooling for the missing PDK data", and "I think a named rough estimate beats
-a silent zero": an agent that designs sees a rough estimate and makes a call,
-where it wouldn't consider a gap at all. An estimate fills only what the PDK
-leaves out, a figure that it answers unchecked or data that its models lack; the
-estimates' test fails one of what the PDK gives, and the copy of the models
-fails to build where the models come to draw a mismatch of a cell that the
-descriptor doesn't list (netlists_and_simulation.md, "A cell whose models draw
-no mismatch gets one from the PDK's documented matching, or, where it documents
-none, from Ledare's estimate"), so that the change that brings the PDK's figure
-into its files retires the estimate in the same change. An estimate loosens no
-figure that Ledare holds, and fills no figure by which drawing reads, so that no
-layout depends on one, nor on a block's decline of one or its own figure in its
-place, each with a reason (blocks.md, "A block declines one of Ledare's
-estimates ..."). Ledare's readings of a figure that a PDK's files publish, as
-the MIM capacitor's matching on gf180mcuD, stay the PDK's answers, in the
-descriptor, as the user decided on 2026-10-31, and the results that rest on one
-name it as Ledare's reading. G13's width, the low end of GF180MCU 5.3 item 2's
-10 % to 20 %, is such a reading, in the descriptor on the same ground
+**What a PDK doesn't publish, the PDK package estimates in a file of its own per
+PDK, `pdks/<pdk>/<pdk>_estimates.txtpb`, declared as `ledare_estimate` targets
+on `ledare_pdk.estimates`, apart from the PDK's descriptor and sign-off file,
+which hold the PDK's answers alone; every gap with any basis gets an estimate,
+on by default, and the PDK's own figure always wins (decided by the user,
+2026-10-31: proposals/done/estimates.md; moved to `ledare_estimate` and
+`PdkList.estimates` in proposals/pdk_packages.md, step 2 PR 2.12).** The user:
+"Ledare shouldn't make up PDK numbers to go along with actual PDK data, but
+Ledare could provide the tooling for the missing PDK data", and "I think a named
+rough estimate beats a silent zero": an agent that designs sees a rough estimate
+and makes a call, where it wouldn't consider a gap at all. An estimate fills
+only what the PDK leaves out, a figure that it answers unchecked or data that
+its models lack; the estimates' test fails one of what the PDK gives, and the
+copy of the models fails to build where the models come to draw a mismatch of a
+cell that the descriptor doesn't list (netlists_and_simulation.md, "A cell whose
+models draw no mismatch gets one from the PDK's documented matching, or, where
+it documents none, from Ledare's estimate"), so that the change that brings the
+PDK's figure into its files retires the estimate in the same change. An estimate
+loosens no figure that Ledare holds, and fills no figure by which drawing reads,
+so that no layout depends on one, nor on a block's decline of one or its own
+figure in its place, each with a reason (blocks.md, "A block declines one of
+Ledare's estimates ..."). Ledare's readings of a figure that a PDK's files
+publish, as the MIM capacitor's matching on gf180mcuD, stay the PDK's answers,
+in the descriptor, as the user decided on 2026-10-31, and the results that rest
+on one name it as Ledare's reading. G13's width, the low end of GF180MCU 5.3
+item 2's 10 % to 20 %, is such a reading, in the descriptor on the same ground
 (`relaxed_line_width_percent`), which drawing reads, and the sign-off names it
 as Ledare's (layout_library.md, "A finished cell draws G13's wider metal lines
 and cut end pads by default ..."). *Rejected:* each estimate in the descriptor
@@ -1743,41 +1747,48 @@ simulates draw, the Xyce figures an estimate's basis, the same PDK's figure (it
 would name as Ledare's a figure that GF publishes for the device).
 
 **Each estimate says what the PDK publishes of it, what it rests on, a basis of
-a kind that the results quote, and how firm it is, in one of two words,
-"Ledare's estimate", a measured figure of a like device within its range, or
-"Ledare's rough estimate", anything else; and it pins the figures of the PDKs
-that Ledare pins that it rests on or that its choice weighed (decided by the
-user: proposals/done/estimates.md, decisions 8 and 9).** A `PdkEstimate`
-(estimates.proto) gives its name, `estimated_<what>`, by which results name it,
-its `phrase` ("resistor mismatch"), `missing`, `basis`, `firmness`, `source`,
-`citations`, `derivation`, `spread`, the facts of what the candidates span, its
-`pins` (its basis where a pinned PDK's figure is, as SKY130's `body_pelgrom`,
-and the same PDK's figures that its choice weighed, as GF's `par_r`) and what it
-fills, a `mismatch` or a check's figures, `signoff`, a catalogue of the hazards'
-answers with only what the PDK leaves out ("A check's figure that the PDK leaves
-out is filled from Ledare's estimate ...", below); `ESTIMATES` in
-ledare/listing.bzl names each with the PDKs whose file has it, what it fills, of
-a check's figures the field of the catalogue whose answer it fills (`answers`)
-and its figures' names where it has several (`figures`, "core: pmos", by which
-an override gives each), and their unit, none of a rule's, as the well bias's,
-which takes no override. The estimates' test (ledare/pdk/estimates_test.py)
-fails an estimate without any of them, or whose name isn't `estimated_<what>`;
-"Ledare's estimate" of another basis than the same PDK's figure, another PDK's
-or a published measurement; a `mismatch` of a cell that no class names, that
-`mismatch_cells` lists, or whose definitions draw a random number; a check's
-figures that the PDK gives, that fill another field than `ESTIMATES` names,
-other figures than it names, or a figure by which drawing reads, the tap
-distance's or the matched cuts'; a pinned figure that a pinned PDK's file no
-longer gives as the estimate states it, so that an update that changes one shows
-in the estimate that rests on it; an estimate of a voltage figure that its
-derivation gives as a descriptor's, SKY130's ranges or V_GS figures, and that
-differs from the descriptor's (commit 180a69aa2); and a PDK whose estimates
-aren't those that `ESTIMATES` gives it. The results quote the firmness, the
-basis's kind and its source: "Ledare's estimated resistor mismatch, 3.47 % µm
-(another PDK's figure: SKY130's res_high_po and res_xhigh_po)". *Rejected*
-(decision 8): three levels, a third for the PDK's own figures (the basis's kind
-says so already); no level (a reader would have to know which kinds are
-measured).
+a kind that the results quote, and how firm it is, in one of two words, "the PDK
+package's estimate", a measured figure of a like device within its range, or
+"the PDK package's rough estimate", anything else; and it pins the figures of
+the PDKs that Ledare pins that it rests on or that its choice weighed (decided
+by the user: proposals/done/estimates.md, decisions 8 and 9; wording shifted
+from "Ledare's" to "the PDK package's" in proposals/pdk_packages.md, step 2 PR
+2.12).** A `PdkEstimate` (estimates.proto) gives its name, `estimated_<what>`,
+by which results name it, its `phrase` ("resistor mismatch"), `missing`,
+`basis`, `firmness`, `source`, `citations`, `derivation`, `spread`, the facts of
+what the candidates span, its `pins` (its basis where a pinned PDK's figure is,
+as SKY130's `body_pelgrom`, and the same PDK's figures that its choice weighed,
+as GF's `par_r`) and what it fills, a `mismatch`, a `stress`, or a check's
+figures, `signoff`, a catalogue of the hazards' answers with only what the PDK
+leaves out ("A check's figure that the PDK leaves out is filled from Ledare's
+estimate ...", below). Each PDK declares its estimates as `ledare_estimate`
+targets (`ledare/pdk_checks.bzl`, re-exported from `ledare/pdk.bzl`) listed in
+`ledare_pdk.estimates`, stating what each fills, its `readers` (`["simulator"]`
+or the check keys / `"matching"`), of a check's figures the field of the
+catalogue whose answer it fills (`answers`), its figures' names where it has
+several (`figures`, "core: pmos", by which an override gives each), their unit
+(none of a rule's, as the well bias's, which takes no override), and whether a
+pool's planning reads it (`plans`). `ledare_pdk` compiles those entries into
+`PdkList.estimates` (`PdkInfo.list`), replacing the former `ESTIMATES`,
+`ESTIMATE_READERS`, and `ESTIMATE_REASON_READERS` tables in `ledare/listing.bzl`
+(the exceptions extraction's reason readers are `signoff`, `spec`, and `table`).
+The estimates' test (ledare/pdk/estimates_test.py) fails an estimate without any
+of them, or whose name isn't `estimated_<what>`; "MEASURED" firmness of another
+basis than the same PDK's figure, another PDK's or a published measurement; a
+`mismatch` of a cell that no class names, that `mismatch_cells` lists, or whose
+definitions draw a random number; a check's figures that the PDK gives, that
+fill another field than its `ledare_estimate` entry names, other figures than it
+names, or a figure by which drawing reads, the tap distance's or the matched
+cuts'; a pinned figure that a pinned PDK's file no longer gives as the estimate
+states it, so that an update that changes one shows in the estimate that rests
+on it; an estimate of a voltage figure that its derivation gives as a
+descriptor's, SKY130's ranges or V_GS figures, and that differs from the
+descriptor's (commit 180a69aa2); and a PDK whose estimates file doesn't match
+`PdkList.estimates`. The results quote the firmness, the basis's kind and its
+source: "the PDK package's estimated resistor mismatch, 3.47 % µm (another PDK's
+figure: SKY130's res_high_po and res_xhigh_po)". *Rejected* (decision 8): three
+levels, a third for the PDK's own figures (the basis's kind says so already); no
+level (a reader would have to know which kinds are measured).
 
 **Each estimate is compiled to a binary of its own, of which a build step
 extracts the part that programs read, so that an edit of one reruns its readers
@@ -1786,46 +1797,38 @@ one that changes nothing, as a comment's, its compile alone.**
 `//tools/proto:binary_proto` compiles `<pdk>_estimates.txtpb` to
 `<pdk>_estimates.binpb`, and `split_estimates` (`ledare/pdk/estimates.bzl`,
 running Rust `ledare/pdk/split_estimates.rs`) splits that binary into
-`<pdk>_<name>.binpb`, one per name that `ESTIMATES` gives the PDK, and fails,
-naming the file and `ESTIMATES`, where the file's names aren't those, each once,
-a file of none too (via `<name>.checked` in `_validation`). `estimate_part`
-(estimates.bzl, estimate_part.py) extracts of each the part that programs read,
-`<pdk>_<name>_read.binpb`, its figure and the words that results quote, the
-library `//pdks/<pdk>:<pdk>_<name>`, on which a program that reads it depends,
-and of a mismatch's its form alone, without its coefficient,
-`<pdk>_<name>_form.binpb`, which the copy of the models reads; the whole, with
-its citations, derivation, spread and pins, is `<pdk>_<name>_whole`'s, the
-estimates' test's. A program that loads no sign-off file, a spec check's
-planner, the copy of the models or the voltage check, reads the part as an
-`EstimatePart` (estimate_part.proto), field for field the `PdkEstimate`'s but
-`signoff`, the descriptor's `DescriptorSignoff`, whose fields are the
-catalogue's by name, number and message (pdk_test.py), so that it imports
-nothing of estimates.proto, which imports signoff.proto for a check's figures,
-nor of signoff.proto (step 3, as the user decided on 2026-10-30 of
+`<pdk>_<name>.binpb`, one per estimate declared by the PDK, and fails where the
+file's names aren't those, each once, a file of none too (via `<name>.checked`
+in `_validation`). `estimate_part` (estimates.bzl, estimate_part.py) extracts of
+each the part that programs read, `<pdk>_<name>_read.binpb`, its figure and the
+words that results quote, wrapped by `ledare_estimate` (and the library
+`//pdks/<pdk>:<pdk>_<name>`), and of a mismatch's its form alone, without its
+coefficient, `<pdk>_<name>_form.binpb`, which the copy of the models reads; the
+whole, with its citations, derivation, spread and pins, is
+`<pdk>_<name>_whole`'s, the estimates' test's. A program that loads no sign-off
+file, a spec check's planner, the copy of the models or the voltage check, reads
+the part as an `EstimatePart` (estimate_part.proto), field for field the
+`PdkEstimate`'s but `signoff`, the descriptor's `DescriptorSignoff`, whose
+fields are the catalogue's by name, number and message (pdk_test.py), so that it
+imports nothing of estimates.proto, which imports signoff.proto for a check's
+figures, nor of signoff.proto (step 3, as the user decided on 2026-10-30 of
 signoff.proto: "A sign-off answer is in a file that only its readers load,
 ..."), as `estimate_part_imports_test` and each block's
 `name_signoff_imports_test` hold; one that does reads it as a `PdkEstimate`. A
-program loads the estimates of a kind by their names through a listing of that
-kind, `mismatch_estimates.load(pdk)` (ledare/pdk/mismatch_estimates.py): each
-that `ESTIMATES` gives the PDK must be in its runfiles, and the loader fails
-naming its library where it isn't, as `signoff.load` does; one that it doesn't
-give the PDK loads nothing. The listings are generated from `ESTIMATES`
-(`estimates_listing_python`, estimates.bzl), as the gradients' cases reach the
-crate: one of every estimate, the estimates' test's, one of the mismatches,
-which the spec checks' planning and reports, the symmetry check, the sweeps and
-the conformance tests carry, and one of each reader of a check's figures
-(`ESTIMATE_READERS` in listing.bzl: the sign-off checks' program, the voltage
-check's and the matching check's), by the fields of the catalogue that it reads,
-by which the answers action of its set of readers fills their file, and a sweep
-or a test their answers in its process ("A check's figure that the PDK leaves
-out is filled from Ledare's estimate ..."). Neither pdk.proto nor signoff.proto
-imports estimates.proto, nor does a spec report, whose readers import nothing of
-it, so that an edit of its messages reruns only the programs that load an
-estimate, as `estimates_imports_test` holds of block code's libraries, the
-spec's and the layout's, and of the programs that every block's checks share.
-What an edit reruns, by kind (the mismatches' measured in commit a333586f9, a
-new check's figure's in commit 180a69aa2; the rest by the programs that carry
-them, unmeasured):
+program loads the estimates of a kind by their names from the PDK's compiled
+`PdkList` (`mismatch_estimates.load(pdk)`, `stress_estimates.load(pdk)`,
+`check_estimates.load(pdk, ...)`): each matching entry of `PdkList.estimates`
+must be present in the manifest/runfiles, and the loader fails naming it where
+it isn't; a PDK without entries of that kind loads nothing. The answers sets
+(`pdk_answers` in `ledare/pdk/answers.bzl`) filter `ledare_estimate` providers
+at analysis time rather than reading a central `ESTIMATES` table at loading.
+Neither pdk.proto nor signoff.proto imports estimates.proto, nor does a spec
+report, whose readers import nothing of it, so that an edit of its messages
+reruns only the programs that load an estimate, as `estimates_imports_test`
+holds of block code's libraries, the spec's and the layout's, and of the
+programs that every block's checks share. What an edit reruns, by kind (the
+mismatches' measured in commit a333586f9, a new check's figure's in commit
+180a69aa2; the rest by the programs that carry them, unmeasured):
 
 - an estimate's citations, derivation, spread or pins: its compile and its
   extractions, which write the same bytes, and the estimates' test;
@@ -1946,9 +1949,9 @@ reports name: the catalogue of those that load the sign-off file
 checks' and the hot carrier check's, and the descriptor's answers of those that
 don't (descriptor_answers.proto, which imports nothing of signoff.proto), the
 voltage and diode bias checks', the pool's programs' and the electromigration
-report's; and the sign-off table's, the catalogue filled from every estimate of
-a check's figures, every reader's of `ESTIMATE_READERS`, which the table's
-binary, the crate `signoff_table`'s, reads as its file (`--answers`;
+report's; and the sign-off table's, the catalogue filled from every sign-off
+estimate declared by the PDK (`ledare_estimate` with `fills = "signoff"`), which
+the table's binary, the crate `signoff_table`'s, reads as its file (`--answers`;
 proposals/done/signoff_table_in_rust.md, "The answers: a set of the table's
 own"), as the table reads every hazard's answer; table.py filled it so in its
 process (`answers_of`) until the crate replaced it. Each action of those
@@ -1970,36 +1973,36 @@ estimate holds each device, so sky130A's |V_GB|, the class's V_GS figure,
 changes no part-1 finding, and gf180mcuD's poly resistors' voltage leaves those
 classes' part-1 findings unchecked, as each resistor's own findings hold it, and
 its forward bias, which part 1 doesn't bound, none. A column above the PDK's
-hottest is a figure that planning reads (`plans` in ESTIMATES): the pool's
-planning finds a use's temperature covered by it (`conditions_of`), and so does
-every check that reads the pool, from the answers file of the pool's programs,
-filled from it alone, and the electromigration report from its own, filled from
-it and the check's other figures (`take` in ledare/pdk/planned_estimates.py). A
-block's decline or override of it reaches the actions of the block's own two
-files (`_planned_answers` of the pool's programs, and the electromigration
-check's, which its sign-off reports compile, `signoff_reports`), without its
-reason, through its extraction's file of what the planning reads (`planned` of
-`ESTIMATE_KINDS`, `--taken-estimates`), and through them the planning and those
-actions, as a mismatch's reaches the spec checks' planning: declined, the use
-above the PDK's hottest is uncovered, and fails as where no source covers it,
-the error naming the decline (`uncovered`); overridden, its one figure is its
-derating, the share of the PDK's hottest column that it takes, 0.374 of
-sky130A's 90 °C one, at most 1, as a block may loosen Ledare's estimate but not
-past the PDK's own figures at a cooler temperature, and the block's own derating
-gives the column that the check holds, as the report says. So a decline of it
-can't pass: at a use's temperature that the PDK covers, as sky130A's uses' 90
-°C, the column holds nothing, and the test refuses the decline; at one above the
-hottest, as the inverter's 125 °C there, the check measures nothing, and fails;
-a block that judges the column wrong for it overrides it. The override as a
-derating, and that a decline can't pass, are the coordinator's calls on commit
-9e5cdc518. An estimate of a layer's figures alone, as licon's, is a check's
-figure, which the action holds and the test holds again to the block's own, in
-mA a contact, or leaves unchecked where the block declines it. Every block
-compiles its own two files, of an empty file of the extraction's where it takes
-none or has no exceptions file, whose bytes are then the PDK's own
-(`<pdk>_<answers>_answers`), so that neither a path nor a byte of what its pools
-read depends on whether it has an exceptions file, and an edit of a reason, a
-comment or another estimate reruns the extraction alone
+hottest is a figure that planning reads (`plans = True` on `ledare_estimate`):
+the pool's planning finds a use's temperature covered by it (`conditions_of`),
+and so does every check that reads the pool, from the answers file of the pool's
+programs, filled from it alone, and the electromigration report from its own,
+filled from it and the check's other figures (`take` in
+ledare/pdk/planned_estimates.py). A block's decline or override of it reaches
+the actions of the block's own two files (`_planned_answers` of the pool's
+programs, and the electromigration check's, which its sign-off reports compile,
+`signoff_reports`), without its reason, through its extraction's file of what
+the planning reads (`planned` of `ESTIMATE_KINDS`, `--taken-estimates`), and
+through them the planning and those actions, as a mismatch's reaches the spec
+checks' planning: declined, the use above the PDK's hottest is uncovered, and
+fails as where no source covers it, the error naming the decline (`uncovered`);
+overridden, its one figure is its derating, the share of the PDK's hottest
+column that it takes, 0.374 of sky130A's 90 °C one, at most 1, as a block may
+loosen Ledare's estimate but not past the PDK's own figures at a cooler
+temperature, and the block's own derating gives the column that the check holds,
+as the report says. So a decline of it can't pass: at a use's temperature that
+the PDK covers, as sky130A's uses' 90 °C, the column holds nothing, and the test
+refuses the decline; at one above the hottest, as the inverter's 125 °C there,
+the check measures nothing, and fails; a block that judges the column wrong for
+it overrides it. The override as a derating, and that a decline can't pass, are
+the coordinator's calls on commit 9e5cdc518. An estimate of a layer's figures
+alone, as licon's, is a check's figure, which the action holds and the test
+holds again to the block's own, in mA a contact, or leaves unchecked where the
+block declines it. Every block compiles its own two files, of an empty file of
+the extraction's where it takes none or has no exceptions file, whose bytes are
+then the PDK's own (`<pdk>_<answers>_answers`), so that neither a path nor a
+byte of what its pools read depends on whether it has an exceptions file, and an
+edit of a reason, a comment or another estimate reruns the extraction alone
 (proposals/done/symbolic_block_macros.md, "Exceptions"; until 2026-12-02
 ledare.bzl declared them only for a block that took one, from arguments that it
 formatted of the block's attributes, its other blocks reading the PDK's, which a

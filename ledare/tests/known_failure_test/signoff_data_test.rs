@@ -62,7 +62,7 @@ fn assert_introduction(table: &SignoffTable, expect_estimates: bool, expect_own_
     let mut next = 1;
     if expect_estimates {
         assert!(
-            table.introduction[next].starts_with("A line against Ledare's estimate"),
+            table.introduction[next].starts_with("A line against the PDK package's estimate"),
             "unexpected estimates intro: {:?}",
             table.introduction[next]
         );

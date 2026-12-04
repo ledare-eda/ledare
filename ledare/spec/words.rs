@@ -214,14 +214,36 @@ pub fn describe_supply_cap(report: &SpecReport) -> Result<Option<String>, Fault>
     )))
 }
 
-/// A mismatch of Ledare's choosing that a result rests on, in the words of
-/// how far to trust it, as the sign-off table's spec line says it: "with
-/// Ledare's estimated resistor mismatch", "with the block's own resistor
-/// mismatch, in place of Ledare's estimate", "without Ledare's estimated
-/// resistor mismatch", or of Ledare's reading of the PDK's documented
-/// matching, "with the `mim` mismatch that Ledare reads from the PDK's
-/// documented matching": the phrases of the crate `estimates`, which the
-/// symmetry check's passive units give too.
+/// Normalizes a legacy firmness string stored in a report (`"Ledare's [rough]
+/// estimate"`) to the PDK package's wording (`"the PDK package's [rough]
+/// estimate"`), leaving any other text untouched.
+pub fn firmness_words(raw: &str) -> &str {
+    match raw {
+        "Ledare's estimate" => "the PDK package's estimate",
+        "Ledare's rough estimate" => "the PDK package's rough estimate",
+        other => other,
+    }
+}
+
+/// Normalizes a legacy estimated-modifier string stored in a report
+/// (`"Ledare's [roughly] estimated"`) to the PDK package's wording (`"the PDK
+/// package's [roughly] estimated"`), leaving any other text untouched.
+fn estimated_words(raw: &str) -> &str {
+    match raw {
+        "Ledare's estimated" => "the PDK package's estimated",
+        "Ledare's roughly estimated" => "the PDK package's roughly estimated",
+        other => other,
+    }
+}
+
+/// A mismatch that a result rests on, in the words of how far to trust it,
+/// as the sign-off table's spec line says it: "with the PDK package's
+/// estimated resistor mismatch", "with the block's own resistor mismatch,
+/// in place of the PDK package's estimate", "without the PDK package's
+/// estimated resistor mismatch", or of Ledare's reading of the PDK's
+/// documented matching, "with the `mim` mismatch that Ledare reads from
+/// the PDK's documented matching": the phrases of the crate `estimates`,
+/// which the symmetry check's passive units give too.
 pub fn resting(chosen: &ChosenMismatch) -> String {
     estimates::resting_words(if chosen.estimate.is_empty() {
         Resting::Documented {
@@ -229,17 +251,17 @@ pub fn resting(chosen: &ChosenMismatch) -> String {
         }
     } else if chosen.declined {
         Resting::Declined {
-            estimated: &chosen.estimated,
+            estimated: estimated_words(&chosen.estimated),
             phrase: &chosen.phrase,
         }
     } else if chosen.own_percent_um != 0.0 {
         Resting::Own {
             phrase: &chosen.phrase,
-            firmness: &chosen.firmness,
+            firmness: firmness_words(&chosen.firmness),
         }
     } else {
         Resting::Dealt {
-            estimated: &chosen.estimated,
+            estimated: estimated_words(&chosen.estimated),
             phrase: &chosen.phrase,
         }
     })
@@ -308,7 +330,7 @@ pub fn describe_chosen(
             continue;
         }
         let basis = format!("({}: {})", chosen.basis, chosen.source);
-        let estimate = format!("{} {}", chosen.estimated, chosen.phrase);
+        let estimate = format!("{} {}", estimated_words(&chosen.estimated), chosen.phrase);
         let swept_one = swept.contains(&chosen.estimate);
         let whose = whose(swept_one);
         let why = if swept_one {
@@ -328,7 +350,10 @@ pub fn describe_chosen(
             let own = format_g(chosen.own_percent_um);
             lead = format!(
                 "vary `{}` by {} {}, {own} % µm, in place of {}, {figure} {basis}",
-                chosen.device_class, whose.own, chosen.phrase, chosen.firmness
+                chosen.device_class,
+                whose.own,
+                chosen.phrase,
+                firmness_words(&chosen.firmness)
             );
             call = format!("{} gives that figure", whose.starting);
             missed = format!(
@@ -373,7 +398,7 @@ pub fn describe_stressed(
     let mut found = Vec::new();
     for chosen in &report.stressed {
         let basis = format!("({}: {})", chosen.basis, chosen.source);
-        let estimate = format!("{} {}", chosen.estimated, chosen.phrase);
+        let estimate = format!("{} {}", estimated_words(&chosen.estimated), chosen.phrase);
         let swept_one = swept.contains(&chosen.estimate);
         let whose = whose(swept_one);
         let why = if swept_one {
@@ -404,7 +429,9 @@ pub fn describe_stressed(
             let scale = format_g(chosen.own_scale);
             lead = format!(
                 "{fingers} {take} {} {}, {scale} times the coefficients of {} {basis}",
-                whose.own, chosen.phrase, chosen.firmness
+                whose.own,
+                chosen.phrase,
+                firmness_words(&chosen.firmness)
             );
             call = format!("{} gives that scale", whose.starting);
             missed = format!(
@@ -414,7 +441,10 @@ pub fn describe_stressed(
         } else {
             found.push(format!(
                 "On {}, after layout, {fingers} {take} {} of the {} {basis}, as {}.",
-                report.pdk, chosen.firmness, chosen.phrase, chosen.missing
+                report.pdk,
+                firmness_words(&chosen.firmness),
+                chosen.phrase,
+                chosen.missing
             ));
             continue;
         }
@@ -553,7 +583,7 @@ pub fn estimate_problems(report: &SpecReport) -> Vec<String> {
         if stressed.own_scale == 1.0 {
             found.push(format!(
                 "{taken}, which is {}'s own scale; remove it",
-                stressed.firmness
+                firmness_words(&stressed.firmness)
             ));
         }
     }
@@ -585,7 +615,7 @@ pub fn estimate_problems(report: &SpecReport) -> Vec<String> {
         if chosen.own_percent_um != 0.0 && chosen.own_percent_um == chosen.coefficient_percent_um {
             found.push(format!(
                 "{taken}, which is {}'s own figure; remove it",
-                chosen.firmness
+                firmness_words(&chosen.firmness)
             ));
         }
     }

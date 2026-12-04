@@ -47,7 +47,7 @@ import contextvars
 import os
 import re
 import tempfile
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -276,7 +276,7 @@ def recorded(
 def run(
     name: str,
     given: pool.Given,
-    listing: Mapping[str, tuple[str, str, tuple[str, ...], str]] | None,
+    estimate_answers: Collection[str] | None,
     reported: tuple[type[BaseException], ...],
     signoff: bytes | None = None,
     cells: bool = False,
@@ -289,9 +289,9 @@ def run(
     in_process: bool = True,
 ) -> bytes:
     """The report's bytes that the program at `name`, a path in the
-    runfiles, writes of `given`, the check's answers filled from Ledare's
-    estimates that `listing` gives where `given` names no answers file, of
-    a check that reads answers of its own set (None of one that reads
+    runfiles, writes of `given`, the check's answers filled from the PDK
+    package's estimates of `estimate_answers` where `given` names no answers
+    file, of a check that reads answers of its own set (None of one that reads
     none), given the PDK's sign-off file, its bytes, where it reads it
     (`signoff`), and the cells that the layout action drew, its library, of
     a check that reads them (`cells`, `Given.drawn`); run first without the
@@ -303,7 +303,7 @@ def run(
     `HotCarriersReadings`, which hold the pool's readings), its own pool's
     part, of readings built in process, read where the check reads it,
     after the electromigration check's (`channels`). Of answers made in
-    process, `listing`'s or such a check's own, each fill whose record
+    process, `estimate_answers`' or such a check's own, each fill whose record
     couldn't be made, and what making it raised (`recorded`; `unrecorded`,
     of the check's own): where the program's check asks for that record,
     it reports what it raised of `records_reported`, the errors that the
@@ -335,8 +335,8 @@ def run(
     if not limits:
         inputs["pool_answers"] = pool_answers.SerializeToString()
     unmade: dict[int, Exception] = dict(unrecorded or {})
-    if listing is not None:
-        filled = pool.filled_descriptor(given, listing)
+    if estimate_answers is not None:
+        filled = pool.filled_descriptor(given, estimate_answers)
         records, unmade = recorded(filled.fills)
         found = descriptor_answers_pb2.DescriptorAnswers(
             answers=filled.answers, fills=records

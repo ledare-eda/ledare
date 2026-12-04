@@ -7,7 +7,9 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_python//python:py_info.bzl", "PyInfo")
 load(":block_info.bzl", "LedareBlockInfo")
 load(":internal.bzl", "INTERNAL")
-load(":listing.bzl", "ESTIMATE_KINDS", "ESTIMATE_REASON_READERS")
+load(":listing.bzl", "ESTIMATE_KINDS")
+
+_ESTIMATE_REASON_READERS = ["signoff", "spec", "table"]
 
 visibility(INTERNAL)
 
@@ -110,7 +112,7 @@ def _block_info_test_impl(ctx):
     if info.exceptions or ctx.attr.reasons:
         asserts.equals(env, sorted(info.processes), sorted(info.estimate_reasons.keys()), "%s's processes of reasons" % info.block)
         for pdk, by_reader in info.estimate_reasons.items():
-            asserts.equals(env, sorted(ESTIMATE_REASON_READERS), sorted(by_reader.keys()))
+            asserts.equals(env, _ESTIMATE_REASON_READERS, sorted(by_reader.keys()))
             for reader, found in by_reader.items():
                 asserts.equals(env, "%s/%s/estimates_%s.binpb" % (extraction, pdk, reader), found.short_path)
     else:

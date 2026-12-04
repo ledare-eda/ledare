@@ -294,7 +294,8 @@ pub fn estimate_problems(
         let overridden = held.taken.as_known() == Some(held_estimate::Taken::OVERRIDDEN);
         let (against, kind) = if overridden {
             (
-                "against the block's own figure, in place of Ledare's estimate".to_string(),
+                "against the block's own figure, in place of the PDK package's estimate"
+                    .to_string(),
                 resting::Kind::AGAINST_OWN_FIGURE,
             )
         } else {

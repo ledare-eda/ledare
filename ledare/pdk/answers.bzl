@@ -1,24 +1,30 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""A PDK's answers that a set of checks' programs reads, filled from
-Ledare's estimates as those programs filled them in their processes
-before, with the fill's record: a file of each PDK and set of readers
-(`ANSWERS`), which an action writes (answers.py) and each of the set reads
-in place of filling them (decisions/pdks_and_tools.md, "A check's figure
-that the PDK leaves out is filled from Ledare's estimate ...")."""
+"""A PDK's answers that a set of checks' programs reads, filled from the PDK
+package's estimates as those programs filled them in their processes before,
+with the fill's record: a file of each PDK and set of readers (`ANSWERS`),
+which an action writes (answers.py) and each of the set reads in place of
+filling them (decisions/pdks_and_tools.md, "What a PDK doesn't publish, the
+PDK package may estimate ...")."""
 
 load("//ledare:internal.bzl", "INTERNAL")
-load(
-    "//ledare:listing.bzl",
-    "ESTIMATES",
-    "ESTIMATE_READERS",
-    "pdk_estimates_planned",
-    "pdk_estimates_read_by",
-)
+load("//ledare:pdk_checks.bzl", "PdkEstimateInfo")
 load("//ledare:single_cpu.bzl", "single_cpu_action")
 
 visibility(INTERNAL)
+
+# The catalogue (`Signoff`) hazards answered by the shared geometric sign-off
+# program (`//ledare/signoff:program`), whose estimates fill the `"signoff"`
+# answers set.
+_SIGNOFF_ANSWERS = (
+    "contact_coverage",
+    "mos_capacitor_area",
+    "redundant_cuts",
+    "speed_critical_fanout",
+    "tap_contacts",
+    "well_bias",
+)
 
 # The sets of readers, each a file of each PDK, by its name, each a struct of:
 #
@@ -28,40 +34,62 @@ visibility(INTERNAL)
 #   alone (`DescriptorSignoff`), as a DescriptorAnswers
 #   (descriptor_answers.proto), which imports nothing of signoff.proto, as
 #   they load no sign-off file;
-# - `readers`: the readers of `ESTIMATE_READERS` (ledare/listing.bzl) whose
-#   estimates of a check's figures fill it, in their names' order, none for
-#   none;
-# - `planned`: whether the estimates that the pool's planning reads fill it
-#   first, as the block takes them, so that every block has a file of its
-#   own (`_planned_answers` in ledare/ledare.bzl), compiled from its
-#   extraction's file of what it takes of them, and the reader's others
-#   after them.
+# - `answers_fields`: catalogue (`Signoff`) fields whose sign-off estimates
+#   fill this answers set, or None when `all_signoff` is True;
+# - `all_signoff`: whether every `fills == "signoff"` estimate of the PDK
+#   fills this answers set (the sign-off table's);
+# - `planned`: whether the estimates that a simulation pool's planning reads
+#   (`plans = True`) fill it first, as the block takes them, so that every
+#   block has a file of its own (`_planned_answers` in ledare/ledare.bzl),
+#   compiled from its extraction's file of what it takes of them, and the
+#   reader's others after them.
 ANSWERS = {
     # The electromigration check's report, which holds every figure of the
-    # limits that Ledare estimates.
-    "electromigration": struct(catalogue = False, readers = ["electromigration"], planned = True),
+    # limits that the PDK package estimates.
+    "electromigration": struct(catalogue = False, answers_fields = ("electromigration",), all_signoff = False, planned = True),
     # The hot carrier check's report.
-    "hot_carriers": struct(catalogue = True, readers = ["hot_carriers"], planned = False),
+    "hot_carriers": struct(catalogue = True, answers_fields = ("hot_carriers",), all_signoff = False, planned = False),
     # The matching check's.
-    "matching": struct(catalogue = True, readers = ["matching"], planned = False),
+    "matching": struct(catalogue = True, answers_fields = ("matching",), all_signoff = False, planned = False),
     # The poly checks', each of its own guideline or figure.
-    "narrow_poly": struct(catalogue = True, readers = ["narrow_poly"], planned = False),
-    "poly_currents": struct(catalogue = True, readers = ["poly_currents"], planned = False),
+    "narrow_poly": struct(catalogue = True, answers_fields = ("narrow_poly",), all_signoff = False, planned = False),
+    "poly_currents": struct(catalogue = True, answers_fields = ("poly_currents",), all_signoff = False, planned = False),
     # The pool's planning, the electromigration check's and the hot carrier
     # check's, and every check that reads the pool, which find a use's
     # temperature covered by the columns that it reads.
-    "pool": struct(catalogue = False, readers = [], planned = True),
+    "pool": struct(catalogue = False, answers_fields = (), all_signoff = False, planned = True),
     # The sign-off checks' action's (ledare/signoff/program).
-    "signoff": struct(catalogue = True, readers = ["signoff"], planned = False),
+    "signoff": struct(catalogue = True, answers_fields = _SIGNOFF_ANSWERS, all_signoff = False, planned = False),
     # The sign-off table's, which reads every hazard's answer as the checks'
     # programs fill them, so every estimate of a check's figures, as no block
     # takes one (proposals/done/signoff_table_in_rust.md, "The answers: a set of
     # the table's own").
-    "table": struct(catalogue = True, readers = sorted(ESTIMATE_READERS), planned = False),
+    "table": struct(catalogue = True, answers_fields = (), all_signoff = True, planned = False),
     # The voltage check's and the diode bias check's, which holds a diode to
     # the voltage check's figure of its junction, read alike.
-    "voltages": struct(catalogue = False, readers = ["voltages"], planned = False),
+    "voltages": struct(catalogue = False, answers_fields = ("voltages",), all_signoff = False, planned = False),
 }
+
+def _select_estimates(estimates, answers):
+    """Selects estimate read-part Files for `answers` from `PdkEstimateInfo`s."""
+    traits = ANSWERS[answers]
+    planned = sorted(
+        [est for est in estimates if est.plans],
+        key = lambda est: est.name,
+    ) if traits.planned else []
+    read = sorted(
+        [
+            est
+            for est in estimates
+            if est.fills == "signoff" and (traits.all_signoff or est.answers in traits.answers_fields)
+        ],
+        key = lambda est: est.name,
+    )
+    columns = {est.name: True for est in planned}
+    return struct(
+        estimates = [est.file for est in read if est.name not in columns],
+        planned = [est.file for est in planned],
+    )
 
 def answers_inputs_from_pdk(pdk_info, answers):
     """The Files of what `answers`' file of `pdk_info` is filled from.
@@ -75,18 +103,12 @@ def answers_inputs_from_pdk(pdk_info, answers):
       and `planned` (list of Files), in the order of the estimates' names.
     """
     traits = ANSWERS[answers]
-    planned = pdk_estimates_planned(pdk_info) if traits.planned else []
-    read = sorted({
-        name: True
-        for reader in traits.readers
-        for name in pdk_estimates_read_by(pdk_info, reader)
-    })
-    columns = {name: True for name in planned}
+    selected = _select_estimates(pdk_info.estimates, answers)
     return struct(
         descriptor = pdk_info.descriptor,
         signoff = pdk_info.signoff if traits.catalogue else None,
-        estimates = [pdk_info.estimate_read_files[name] for name in read if name not in columns],
-        planned = [pdk_info.estimate_read_files[name] for name in planned],
+        estimates = selected.estimates,
+        planned = selected.planned,
     )
 
 def answers_action_files(ctx, out, descriptor, signoff, estimates, planned, taken = None):
@@ -104,86 +126,54 @@ def answers_action_files(ctx, out, descriptor, signoff, estimates, planned, take
         inputs = [descriptor] + signoff_files + estimates + planned + taken_files,
         outputs = [out],
         mnemonic = "LedareAnswers",
-        progress_message = "Filling the PDK's answers of %{label} from Ledare's estimates",
-    )
-
-def answers_action(ctx, out, taken = None):
-    """Writes `out`, the answers of `ctx`'s attributes (`ANSWERS_ATTRS`).
-
-    Args:
-      ctx: The rule's context.
-      out: The output File.
-      taken: A block's extraction's file of what it takes of the estimates
-        that the pool's planning reads (`TakenEstimates`, the names and the
-        figures, without why), or None for the PDK's own.
-    """
-    answers_action_files(
-        ctx,
-        out,
-        descriptor = ctx.file.descriptor,
-        signoff = ctx.file.signoff,
-        estimates = ctx.files.estimates,
-        planned = ctx.files.planned,
-        taken = taken,
+        progress_message = "Filling the PDK's answers of %{label} from the PDK package's estimates",
     )
 
 ANSWERS_TOOL_ATTR = {
     "_answers_tool": attr.label(default = "//ledare/pdk:answers_tool", executable = True, cfg = "exec"),
 }
 
-# The attributes from which `answers_action` writes a file, as
-# `answers_inputs` names them.
-ANSWERS_ATTRS = dict(
-    {
-        "descriptor": attr.label(allow_single_file = [".binpb"], mandatory = True),
-        "estimates": attr.label_list(allow_files = [".binpb"]),
-        "planned": attr.label_list(allow_files = [".binpb"]),
-        "signoff": attr.label(allow_single_file = [".binpb"]),
-    },
-    **ANSWERS_TOOL_ATTR
-)
-
 def _pdk_answers_impl(ctx):
+    traits = ANSWERS[ctx.attr.answers]
+    if traits.catalogue and ctx.file.signoff == None:
+        fail("%s: answers set %r reads the catalogue and requires `signoff`" % (ctx.label, ctx.attr.answers))
+    estimates = [target[PdkEstimateInfo] for target in ctx.attr.estimates]
+    selected = _select_estimates(estimates, ctx.attr.answers)
     out = ctx.actions.declare_file(ctx.label.name + ".binpb")
-    answers_action(ctx, out)
+    answers_action_files(
+        ctx,
+        out,
+        descriptor = ctx.file.descriptor,
+        signoff = ctx.file.signoff if traits.catalogue else None,
+        estimates = selected.estimates,
+        planned = selected.planned,
+    )
     return [DefaultInfo(files = depset([out]), runfiles = ctx.runfiles(files = [out]))]
 
-_pdk_answers = rule(
+pdk_answers = rule(
     implementation = _pdk_answers_impl,
-    attrs = ANSWERS_ATTRS,
+    doc = """Compiles a PDK's answers file `<name>.binpb` for one `ANSWERS` set from `ledare_estimate` providers.""",
+    attrs = dict(
+        {
+            "answers": attr.string(
+                mandatory = True,
+                values = sorted(ANSWERS),
+                doc = "Key of `ANSWERS` naming the reader set.",
+            ),
+            "descriptor": attr.label(
+                allow_single_file = [".binpb"],
+                mandatory = True,
+                doc = "Compiled PDK descriptor `.binpb`.",
+            ),
+            "estimates": attr.label_list(
+                providers = [PdkEstimateInfo],
+                doc = "The PDK package's `ledare_estimate` targets.",
+            ),
+            "signoff": attr.label(
+                allow_single_file = [".binpb"],
+                doc = "Compiled PDK sign-off catalogue `.binpb` (required when `ANSWERS[answers].catalogue` is True).",
+            ),
+        },
+        **ANSWERS_TOOL_ATTR
+    ),
 )
-
-def pdk_answers(name, answers, descriptor, signoff = None, estimate_read_files = {}, **kwargs):
-    """`answers`' file of a PDK, `<name>.binpb`, as no block takes an estimate.
-
-    Args:
-      name: The target.
-      answers: A key of `ANSWERS`.
-      descriptor: Label of the PDK's compiled descriptor `.binpb`.
-      signoff: Label of the PDK's compiled sign-off `.binpb` (required when
-        `ANSWERS[answers].catalogue` is True).
-      estimate_read_files: Dict from estimate name to the PDK's compiled
-        `_read.binpb` label.
-      **kwargs: The rule's common attributes.
-    """
-    traits = ANSWERS[answers]
-    planned = sorted([
-        est
-        for est in estimate_read_files
-        if ESTIMATES[est].plans
-    ]) if traits.planned else []
-    read = sorted({
-        est: True
-        for reader in traits.readers
-        for est in estimate_read_files
-        if ESTIMATES[est].fills == "signoff" and ESTIMATES[est].answers in ESTIMATE_READERS[reader]
-    })
-    columns = {est: True for est in planned}
-    _pdk_answers(
-        name = name,
-        descriptor = descriptor,
-        signoff = signoff if traits.catalogue else None,
-        estimates = [estimate_read_files[est] for est in read if est not in columns],
-        planned = [estimate_read_files[est] for est in planned],
-        **kwargs
-    )

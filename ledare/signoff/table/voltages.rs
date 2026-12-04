@@ -1705,7 +1705,7 @@ fn resting_problems(line: &Line) -> Vec<String> {
             Some(resting::Kind::AGAINST_OWN_FIGURE) => {
                 taken(held_estimate::Taken::OVERRIDDEN).map(|_| {
                     strip(&format!(
-                        "{} against the block's own figure, in place of Ledare's estimate",
+                        "{} against the block's own figure, in place of the PDK package's estimate",
                         clause.holds
                     ))
                     .to_string()

@@ -22,7 +22,6 @@ request, ...").
 
 load("//ledare:block_info.bzl", "LedareBlockInfo", "check_process")
 load("//ledare:internal.bzl", "INTERNAL")
-load("//ledare:listing.bzl", "ESTIMATES", "pdk_estimates_of")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
 load("//ledare/layout:layout.bzl", "LedareCircuitInfo", "LedareExtractionInfo", "LedareLayoutInfo", "extracted_netlist", "layout_process")
 load("//ledare/sim/sessions:sessions.bzl", "sessions_reset", "to_round")
@@ -1137,12 +1136,14 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
     # which every block has, empty where it takes none.
     taken = [info.estimates[pdk][kind] for kind in ("mismatch", "stress")]
     pdk_info = info.pdks[pdk]
+    mismatch_names = sorted([e.name for e in pdk_info.estimates if e.fills == "mismatch"])
+    stress_names = sorted([e.name for e in pdk_info.estimates if e.fills == "stress"])
     pdk_inputs = (
         [pdk_info.manifest, pdk_info.descriptor] +
         [
-            file
-            for est_name, file in sorted(pdk_info.estimate_read_files.items())
-            if ESTIMATES[est_name].fills in ("mismatch", "stress")
+            e.file
+            for e in sorted(pdk_info.estimates, key = lambda e: e.name)
+            if e.fills in ("mismatch", "stress")
         ] +
         [
             file
@@ -1161,6 +1162,12 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
             "--requirements-file=" + requirements_file.path,
             "--requirements-type=" + data.requirements_message,
             "--descriptors=" + data.descriptors.path,
+        ] + [
+            "--mismatch-estimate=" + est_name
+            for est_name in mismatch_names
+        ] + [
+            "--stress-estimate=" + est_name
+            for est_name in stress_names
         ] + [flag + "=" + file.path for flag, file in files] + [
             "--taken-estimates=" + found.path
             for found in taken
@@ -1598,8 +1605,9 @@ def symmetry_inputs(ctx):
         schedule = planned.info.symmetry_simulations
     pdk_info = planned.pdk_info
     mismatch_estimates = [
-        pdk_info.estimate_read_files[name]
-        for name in pdk_estimates_of(pdk_info, "mismatch")
+        e.file
+        for e in sorted(pdk_info.estimates, key = lambda e: e.name)
+        if e.fills == "mismatch"
     ]
     return struct(
         args = [

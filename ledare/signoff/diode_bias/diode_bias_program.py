@@ -15,7 +15,6 @@ from __future__ import annotations
 
 from ledare import runfiles as ledare_runfiles
 from ledare.pdk import signoff as signoff_lib
-from ledare.pdk.diode_bias_estimates_listing import ESTIMATES
 from ledare.signoff import pool, pool_measuring, pool_program
 from ledare.signoff.diode_bias import diode_bias_report_pb2
 
@@ -32,13 +31,13 @@ REPORT = diode_bias_report_pb2.DiodeBiasReport
 
 def measure(given: pool.Given) -> diode_bias_report_pb2.DiodeBiasReport:
     """The check's report of the block's diodes, by the voltage check's
-    figures, the PDK's and Ledare's estimates of those that it leaves out,
-    as the program writes it."""
+    figures, the PDK's and the PDK package's estimates of those that it leaves
+    out, as the program writes it."""
     return REPORT.FromString(
         pool_program.run(
             PROGRAM,
             given,
-            ESTIMATES,
+            ("voltages",),
             # What reading the pool in process raises that the check
             # reports, its report's error: pool_measuring.py's, as the
             # check's own refusals are the program's, which reading the pool

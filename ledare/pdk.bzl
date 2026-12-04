@@ -12,14 +12,15 @@ mapping short name to `ledare_pdk` label), its facts carry the `PdkInfo` map
 """
 
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
-load("//ledare:listing.bzl", "ESTIMATES")
 load(
     "//ledare:pdk_checks.bzl",
     _PdkCheckInfo = "PdkCheckInfo",
     _PdkCheckToolInfo = "PdkCheckToolInfo",
+    _PdkEstimateInfo = "PdkEstimateInfo",
     _PdkPoolInfo = "PdkPoolInfo",
     _ledare_check = "ledare_check",
     _ledare_check_tool = "ledare_check_tool",
+    _ledare_estimate = "ledare_estimate",
     _ledare_pool = "ledare_pool",
     _parse_omissions = "parse_omissions",
     _validate_pdk_checks_and_pools = "validate_pdk_checks_and_pools",
@@ -38,14 +39,16 @@ load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_ac
 visibility("public")
 
 # Re-exported so a PDK package can load `ledare_pdk`, `ledare_check`,
-# `ledare_check_tool`, `ledare_pool` and `ledare_layout_tool` from
-# `//ledare:pdk.bzl`.
+# `ledare_check_tool`, `ledare_pool`, `ledare_estimate`, and
+# `ledare_layout_tool` from `//ledare:pdk.bzl`.
 PdkCheckInfo = _PdkCheckInfo
 PdkCheckToolInfo = _PdkCheckToolInfo
+PdkEstimateInfo = _PdkEstimateInfo
 PdkLayoutToolInfo = _PdkLayoutToolInfo
 PdkPoolInfo = _PdkPoolInfo
 ledare_check = _ledare_check
 ledare_check_tool = _ledare_check_tool
+ledare_estimate = _ledare_estimate
 ledare_layout_tool = _ledare_layout_tool
 ledare_pool = _ledare_pool
 
@@ -59,7 +62,7 @@ PdkInfo = provider(
         "checks": "List of `PdkCheckInfo` providers in the order declared on `ledare_pdk.checks`.",
         "descriptor": "Compiled `ledare.Pdk` `.binpb` File.",
         "estimate_read_files": "Dict from estimate name to its `_read.binpb` File.",
-        "estimates": "Sorted list of estimate names (keys of `ESTIMATES`) that this PDK has.",
+        "estimates": "Sorted list of `PdkEstimateInfo` providers declared on `ledare_pdk.estimates` (ordered by estimate name).",
         "extraction": "Optional `PdkLayoutToolInfo` (`kind == \"extraction\"`) for parasitic layout extraction, or None.",
         "fill": "Optional `PdkLayoutToolInfo` (`kind == \"fill\"`) for layout fill and mirrored-fill counting, or None.",
         "guideline_matching_rules": "Sorted list of matching rule names whose published basis is a guideline on this PDK.",
@@ -248,7 +251,27 @@ def _ledare_pdk_impl(ctx):
         ctx.attr._cell_devices_proto,
     )
 
-    # Validation action holding the descriptor's own `name` field to `pdk_name`.
+    estimates_by_name = {}
+    for target in ctx.attr.estimates:
+        est = target[_PdkEstimateInfo]
+        if est.name in estimates_by_name:
+            fail("%s: estimates lists %r more than once (%s and %s)" % (
+                ctx.label,
+                est.name,
+                estimates_by_name[est.name].label,
+                est.label,
+            ))
+        estimates_by_name[est.name] = est
+    estimates = [estimates_by_name[name] for name in sorted(estimates_by_name)]
+    estimate_read_files = {est.name: est.file for est in estimates}
+    stress_coefficients = {est.name: est.coefficients for est in estimates if est.fills == "stress"}
+    estimate_files = (
+        [est.file for est in estimates] +
+        [est.coefficients for est in estimates if est.coefficients != None]
+    )
+
+    # Validation action holding the descriptor's own `name` field to `pdk_name`
+    # and requiring every declared estimate's files to exist and build.
     validated = ctx.actions.declare_file(ctx.label.name + ".pdk_name.validated")
     ctx.actions.run(
         executable = ctx.executable._validate_pdk_name,
@@ -257,8 +280,8 @@ def _ledare_pdk_impl(ctx):
             "--pdk-name=" + pdk_name,
             "--target=" + str(ctx.label),
             "--out=" + validated.path,
-        ],
-        inputs = [descriptor],
+        ] + ["--estimate-file=" + f.path for f in estimate_files],
+        inputs = [descriptor] + estimate_files,
         outputs = [validated],
         mnemonic = "LedareValidatePdkName",
         progress_message = "Validating PDK name for %{label}",
@@ -271,35 +294,6 @@ def _ledare_pdk_impl(ctx):
         if key not in ANSWERS:
             fail("%s: answers names unknown set %r (known: %s)" % (ctx.label, key, ", ".join(sorted(ANSWERS))))
         answers[key] = _single_file(ctx, "answers", key, target)
-
-    estimate_read_files = {}
-    for name, target in sorted(ctx.attr.estimate_read_files.items()):
-        if name not in ESTIMATES:
-            fail("%s: estimate_read_files names unknown estimate %r" % (ctx.label, name))
-        estimate_read_files[name] = _single_file(ctx, "estimate_read_files", name, target)
-
-    explicit_estimates = _check_unique_sorted(ctx, "estimates", ctx.attr.estimates, allowed = ESTIMATES)
-    if explicit_estimates and estimate_read_files and explicit_estimates != sorted(estimate_read_files.keys()):
-        fail("%s: estimates (%s) disagrees with estimate_read_files (%s)" % (
-            ctx.label,
-            ", ".join(explicit_estimates),
-            ", ".join(sorted(estimate_read_files.keys())),
-        ))
-    estimates = explicit_estimates if explicit_estimates else sorted(estimate_read_files.keys())
-
-    stress_coefficients = {}
-    for name, target in sorted(ctx.attr.stress_coefficients.items()):
-        if name not in ESTIMATES:
-            fail("%s: stress_coefficients names unknown estimate %r" % (ctx.label, name))
-        if ESTIMATES[name].fills != "stress":
-            fail("%s: stress_coefficients names %r, whose fills is %r, not \"stress\"" % (ctx.label, name, ESTIMATES[name].fills))
-        if name not in estimates:
-            fail("%s: stress_coefficients names %r, which isn't among this PDK's estimates" % (ctx.label, name))
-        stress_coefficients[name] = _single_file(ctx, "stress_coefficients", name, target)
-    if estimate_read_files:
-        for name in estimates:
-            if ESTIMATES[name].fills == "stress" and name not in stress_coefficients:
-                fail("%s: stress estimate %r is listed, but stress_coefficients omits it" % (ctx.label, name))
 
     installed = [
         struct(label = _canonical_name(target.label), files = _target_files(target))
@@ -449,12 +443,9 @@ PDK's files, models, answers, estimates and guideline basis through `PdkInfo`.
             mandatory = True,
             doc = "The PDK's descriptor (`ledare.Pdk`), `.txtpb` or `.binpb`.",
         ),
-        "estimate_read_files": attr.string_keyed_label_dict(
-            allow_files = [".binpb"],
-            doc = "Compiled read-part `.binpb` files of this PDK's estimates, keyed by estimate name.",
-        ),
-        "estimates": attr.string_list(
-            doc = "Names of estimates (keys of `ESTIMATES`) that this PDK has. Inferred from `estimate_read_files` when omitted.",
+        "estimates": attr.label_list(
+            providers = [_PdkEstimateInfo],
+            doc = "The PDK package's estimates (`ledare_estimate`).",
         ),
         "extraction": attr.label(
             providers = [_PdkLayoutToolInfo],
@@ -514,10 +505,6 @@ palette, is refused; pass the default alone.""",
         "signoff": attr.label(
             allow_single_file = [".txtpb", ".binpb"],
             doc = "The PDK's sign-off catalogue (`ledare.Signoff`), `.txtpb` or `.binpb`.",
-        ),
-        "stress_coefficients": attr.string_keyed_label_dict(
-            allow_files = [".binpb"],
-            doc = "Compiled stress-coefficients `.binpb` files of this PDK's stress estimates, keyed by estimate name.",
         ),
         "_binary_proto_compiler": BINARY_PROTO_COMPILER,
         "_cell_devices_proto": attr.label(
@@ -646,6 +633,7 @@ because `rules_python`'s launcher requires a runfiles directory.
 
 def _pdk_test_catalog_impl(ctx):
     lines = []
+    list_lines = []
     runfiles_files = []
     for name, target in sorted(ctx.attr.pdks.items()):
         info = target[PdkInfo]
@@ -660,8 +648,13 @@ def _pdk_test_catalog_impl(ctx):
         lines.append("  key: " + _textproto_str(name))
         lines.append("  value: " + _textproto_str(rlocationpath(ctx, info.runfiles_manifest)))
         lines.append("}")
+        list_lines.append("manifests {")
+        list_lines.append("  key: " + _textproto_str(name))
+        list_lines.append("  value: " + _textproto_str(rlocationpath(ctx, info.list)))
+        list_lines.append("}")
         runfiles_files.append(info.runfiles_manifest)
         runfiles_files.append(info.descriptor)
+        runfiles_files.append(info.list)
     txtpb = ctx.actions.declare_file(ctx.label.name + ".txtpb")
     ctx.actions.write(txtpb, "\n".join(lines) + ("\n" if lines else ""))
     out = ctx.actions.declare_file(ctx.label.name + ".binpb")
@@ -672,10 +665,20 @@ def _pdk_test_catalog_impl(ctx):
         message = "ledare.PdkCatalog",
         descriptor_sets = ctx.attr._manifest_proto[ProtoInfo].transitive_descriptor_sets,
     )
+    lists_txtpb = ctx.actions.declare_file(ctx.label.name + "_lists.txtpb")
+    ctx.actions.write(lists_txtpb, "\n".join(list_lines) + ("\n" if list_lines else ""))
+    lists_out = ctx.actions.declare_file(ctx.label.name + "_lists.binpb")
+    binary_proto_action(
+        ctx,
+        src = lists_txtpb,
+        out = lists_out,
+        message = "ledare.PdkCatalog",
+        descriptor_sets = ctx.attr._manifest_proto[ProtoInfo].transitive_descriptor_sets,
+    )
     return [
         DefaultInfo(
-            files = depset([out]),
-            runfiles = ctx.runfiles(files = [out] + runfiles_files),
+            files = depset([out, lists_out]),
+            runfiles = ctx.runfiles(files = [out, lists_out] + runfiles_files),
         ),
     ]
 

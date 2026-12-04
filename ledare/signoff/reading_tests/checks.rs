@@ -8,6 +8,7 @@
 //! crate marks a `&mut` report, then written as textproto to the test's
 //! undeclared outputs, and what it says printed.
 
+use std::collections::HashSet;
 use std::io::Write;
 use std::path::Path;
 
@@ -249,7 +250,15 @@ pub fn matching(args: &Arguments, outputs: &Path, out: &mut dyn Write) -> Result
     )?;
     let mut problems: Vec<String> = Vec::new();
     if report.error.is_empty() {
-        let taken = taken(args, &report.pdk.clone())?;
+        let mut taken = taken(args, &report.pdk.clone())?;
+        let owns: HashSet<String> = args
+            .all("--owns-estimate")
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        if !owns.is_empty() {
+            taken = taken.of(&owns);
+        }
         let (taking, groups) = matching::as_taken(&report, &taken);
         matching::apply_taking(&mut report, &groups).map_err(matching_raised)?;
         problems = taking;

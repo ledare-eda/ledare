@@ -2,12 +2,13 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Unit tests of listing.bzl: what loading a BUILD file fails on for
-`unsimulated`, and the lines that the tables read; and Ledare's estimates as
-the exceptions' extraction gets them, with their readers."""
+`unsimulated`, the lines that the tables read, and `ESTIMATE_KINDS`."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
+load("//ledare/pdk:answers.bzl", "ANSWERS")
 load(":internal.bzl", "INTERNAL")
-load(":listing.bzl", "ESTIMATES", "ESTIMATE_KINDS", "ESTIMATE_READERS", "ESTIMATE_REASON_READERS", "estimate_spec_extraction_arguments", "unsimulated_arguments", "unsimulated_problems")
+load(":listing.bzl", "ESTIMATE_KINDS", "unsimulated_arguments", "unsimulated_problems")
+load(":pdk_checks.bzl", "ESTIMATE_ANSWER_FIELDS")
 
 visibility(INTERNAL)
 
@@ -42,59 +43,22 @@ def _unsimulated_impl(ctx):
 
 _unsimulated_test = unittest.make(_unsimulated_impl)
 
-# Estimates of the tests' own: a mismatch of gf180mcuD's, a finger's stress
-# of gf180mcuD's, and of sky130A's check figures one of several figures, a
-# column that the pool's planning reads, and a rule, which states none.
-_ESTIMATES = {
-    "estimated_column": struct(fills = "signoff", answers = "electromigration", figures = [], unit = "times", plans = True),
-    "estimated_mismatch": struct(fills = "mismatch", answers = "", figures = [], unit = "% um"),
-    "estimated_rule": struct(fills = "signoff", answers = "voltages", figures = ["core: nmos", "core: pmos"], unit = "V"),
-    "estimated_stress": struct(fills = "stress", answers = "", figures = [], unit = "times the coefficients"),
-    "estimated_well": struct(fills = "signoff", answers = "well_bias", figures = [], unit = ""),
-}
-
 def _estimates_impl(ctx):
-    """Ledare's estimates as the extraction gets them, and their readers.
-
-    Each estimate with what it fills, its figures, its unit and
-    whether the pool's planning reads it, which the extraction validates a
-    target's declines and overrides by (ledare/exceptions/, whose tests
-    hold what it refuses), and each reader of the reasons by the names of
-    the estimates that it reads: the spec's, those of a model's data; a
-    check's, those of the fields of the catalogue that its program reads;
-    and the table's, every estimate.
-    """
+    """Tests estimate kinds and that `ESTIMATE_ANSWER_FIELDS` covers `ANSWERS`."""
     env = unittest.begin(ctx)
-    asserts.equals(env, [
-        "--estimate-spec=estimated_column|signoff||times|1",
-        "--estimate-spec=estimated_mismatch|mismatch||% um|0",
-        "--estimate-spec=estimated_rule|signoff|core: nmos,core: pmos|V|0",
-        "--estimate-spec=estimated_stress|stress||times the coefficients|0",
-        "--estimate-spec=estimated_well|signoff|||0",
-        "--estimate-reader=spec|estimated_mismatch,estimated_stress",
-        "--estimate-reader=voltages|",
-    ], estimate_spec_extraction_arguments(
-        estimates = _ESTIMATES,
-        readers = {"spec": ["estimated_mismatch", "estimated_stress"], "voltages": []},
-    ))
-
-    # Ledare's own: the spec's readers read a model's data alone, a check's
-    # test the figures that its program reads, and the table every one.
-    spec = ESTIMATE_REASON_READERS["spec"]
-    asserts.true(env, "estimated_resistor_mismatch" in spec)
-    asserts.true(env, "estimated_diffusion_stress" in spec)
-    asserts.false(env, "estimated_gate_body_voltage" in spec)
-    asserts.equals(env, ["estimated_forward_bias", "estimated_gate_body_voltage", "estimated_poly_resistor_voltage"], ESTIMATE_REASON_READERS["voltages"])
-    asserts.equals(env, ESTIMATE_REASON_READERS["voltages"], ESTIMATE_REASON_READERS["diode_bias"])
-    asserts.equals(env, ["estimated_electromigration_at_125c", "estimated_licon_electromigration"], ESTIMATE_REASON_READERS["electromigration"])
-    asserts.equals(env, sorted(ESTIMATES), ESTIMATE_REASON_READERS["table"])
-    asserts.equals(env, sorted(["spec", "table"] + list(ESTIMATE_READERS)), sorted(ESTIMATE_REASON_READERS))
     asserts.equals(env, ["mismatch", "planned", "stress"], ESTIMATE_KINDS)
-
-    # The column above 90 °C alone is read by the pool's planning, not
-    # licon's figure, which only the check holds.
-    asserts.true(env, ESTIMATES["estimated_electromigration_at_125c"].plans)
-    asserts.false(env, ESTIMATES["estimated_licon_electromigration"].plans)
+    asserts.equals(
+        env,
+        sorted({field: True for field in ESTIMATE_ANSWER_FIELDS}.keys()),
+        list(ESTIMATE_ANSWER_FIELDS),
+    )
+    for traits in ANSWERS.values():
+        for field in traits.answers_fields:
+            asserts.true(
+                env,
+                field in ESTIMATE_ANSWER_FIELDS,
+                "%r from ANSWERS must be in ESTIMATE_ANSWER_FIELDS" % field,
+            )
     return unittest.end(env)
 
 _estimates_test = unittest.make(_estimates_impl)

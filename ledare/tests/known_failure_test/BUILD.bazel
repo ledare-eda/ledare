@@ -11,7 +11,6 @@ load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:layout_check_test.bzl", "check_arguments_test", "gds_test", "layout_action_test")
 load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_exceptions", "ledare_layout_edit", "ledare_variant", "ledare_verification", "rules_for_tests")
-load("//ledare:listing.bzl", "ESTIMATES", "ESTIMATE_READERS")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare:spec_check_test.bzl", "spec_runner_report_test", "spec_runner_simulations_test", "spec_simulations_test")
@@ -21,7 +20,7 @@ load("//ledare/spec:simulation.bzl", "spec_pool", "symmetry_pool")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
 load("//ledare/tests:fixtures.bzl", "fixture_block", "fixture_variant")
 load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
-load("//ledare/tests:pdks.bzl", "PDKS", "PDK_ESTIMATES", "PDK_TARGETS", "pdk_answers_target", "pdk_estimate")
+load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS", "pdk_answers_target", "pdk_estimate")
 load("//ledare/tests/estimates_test:pool_estimates.bzl", "pool_actions_test")
 load("//LICENSES:lint.bzl", "license_check")
 load(":known_failure_test.bzl", "fails_to_build_test", "signoff_fault_test", "violations")
@@ -1259,21 +1258,6 @@ check_arguments_test(
         )
         for pdk in ("gf180mcuD", "sky130A")
     ] + [
-        "--estimate=%s|%s|%s|%s" % (
-            name,
-            ",".join([pdk for pdk in sorted(PDK_ESTIMATES) if name in PDK_ESTIMATES[pdk]]),
-            estimate.answers,
-            estimate.unit,
-        )
-        for name, estimate in sorted(ESTIMATES.items())
-        if estimate.fills == "signoff"
-    ] + [
-        "--estimate-reader=%s|%s" % (
-            reader,
-            ",".join(answers),
-        )
-        for reader, answers in sorted(ESTIMATE_READERS.items())
-    ] + [
         arg
         for pdk in ("gf180mcuD", "sky130A")
         for arg in [
@@ -1580,10 +1564,8 @@ check_arguments_test(
         "matching",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_report.binpb"),
         ("--listed=matching|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_exceptions_extract/gf180mcuD/matching.binpb"),
-        ("--estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_exceptions_extract/gf180mcuD/estimates_matching.binpb"),
     ],
     files = [
-        "--estimates",
         "--listed",
         "--report",
     ],
@@ -1674,11 +1656,9 @@ check_arguments_test(
         "--entry=electromigration",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_report.binpb"),
         ("--listed=electromigration|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_exceptions_extract/gf180mcuD/electromigration.binpb"),
-        ("--estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_exceptions_extract/gf180mcuD/estimates_electromigration.binpb"),
     ],
     entries = ["electromigration"],
     files = [
-        "--estimates",
         "--listed",
         "--report",
     ],
@@ -1777,7 +1757,9 @@ check_arguments_test(
         "--entry=voltages",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_voltages_report.binpb"),
         ("--listed=voltages|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_exceptions_extract/gf180mcuD/voltages.binpb"),
-        ("--estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_exceptions_extract/gf180mcuD/estimates_voltages.binpb"),
+        ("--estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_exceptions_extract/gf180mcuD/estimates_signoff.binpb"),
+        "--owns-estimate=estimated_forward_bias",
+        "--owns-estimate=estimated_poly_resistor_voltage",
         ("--transient-figures=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_exceptions_extract/gf180mcuD/transient_figures.binpb"),
     ],
     entries = ["voltages"],
@@ -2156,19 +2138,28 @@ layout_action_test(
             "--entry=" + check,
             ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_") + check + "_report.binpb",
             ("--listed=%s|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_exceptions_extract/gf180mcuD/%s.binpb") % (check, check),
+        ] + ([
             # What the block takes of the estimates that the check reads,
-            # with why, its extraction's file of them.
-            ("--estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_exceptions_extract/gf180mcuD/estimates_%s.binpb") % check,
-        ],
+            # with why, from the shared `estimates_signoff.binpb` file.
+            "--estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_exceptions_extract/gf180mcuD/estimates_signoff.binpb",
+        ] + [
+            "--owns-estimate=" + name
+            for name in owns
+        ] if owns else []),
         entries = [check],
-        files = [
-            "--estimates",
+        files = (["--estimates"] if owns else []) + [
             "--listed",
             "--report",
         ],
         target_under_test = ":mismatched_gf180mcuD_signoff_arguments",
     )
-    for check in ("hot_carriers", "poly_currents")
+    for check, owns in (
+        (
+            "hot_carriers",
+            ("estimated_hot_carriers", "estimated_hot_carriers_current"),
+        ),
+        ("poly_currents", ()),
+    )
 ]
 
 # Their tests' arguments of a block that lists shortfalls, as the voltage
@@ -2281,7 +2272,9 @@ check_arguments_test(
         "--entry=voltages",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_voltages_report.binpb"),
         ("--listed=voltages|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_overvoltages_exceptions_extract/gf180mcuD/voltages.binpb"),
-        ("--estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_overvoltages_exceptions_extract/gf180mcuD/estimates_voltages.binpb"),
+        ("--estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_overvoltages_exceptions_extract/gf180mcuD/estimates_signoff.binpb"),
+        "--owns-estimate=estimated_forward_bias",
+        "--owns-estimate=estimated_poly_resistor_voltage",
         ("--transient-figures=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_overvoltages_exceptions_extract/gf180mcuD/transient_figures.binpb"),
     ],
     entries = ["voltages"],
@@ -2342,11 +2335,9 @@ check_arguments_test(
         "--entry=electromigration",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_electromigration_report.binpb"),
         ("--listed=electromigration|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_overcurrents_exceptions_extract/gf180mcuD/electromigration.binpb"),
-        ("--estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_overcurrents_exceptions_extract/gf180mcuD/estimates_electromigration.binpb"),
     ],
     entries = ["electromigration"],
     files = [
-        "--estimates",
         "--listed",
         "--report",
     ],
@@ -2519,11 +2510,9 @@ check_arguments_test(
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_electromigration_report.binpb"),
         ("--listed=electromigration|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_overcurrents_exceptions_extract/gf180mcuD/electromigration.binpb"),
         ("--listed-child=//ledare/tests/known_failure_test:mismatched|electromigration|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_child_overcurrents_exceptions_extract/gf180mcuD/electromigration.binpb"),
-        ("--estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_overcurrents_exceptions_extract/gf180mcuD/estimates_electromigration.binpb"),
     ],
     entries = ["electromigration"],
     files = [
-        "--estimates",
         "--listed",
         "--listed-child",
         "--report",
@@ -2688,10 +2677,8 @@ check_arguments_test(
         "matching",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_gf180mcuD_matching_report.binpb"),
         ("--listed=matching|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_exceptions_extract/gf180mcuD/matching.binpb"),
-        ("--estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_exceptions_extract/gf180mcuD/estimates_matching.binpb"),
     ],
     files = [
-        "--estimates",
         "--listed",
         "--report",
     ],
@@ -2769,10 +2756,8 @@ check_arguments_test(
         "matching",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_gf180mcuD_matching_report.binpb"),
         ("--listed=matching|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_groups_exceptions_extract/gf180mcuD/matching.binpb"),
-        ("--estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_groups_exceptions_extract/gf180mcuD/estimates_matching.binpb"),
     ],
     files = [
-        "--estimates",
         "--listed",
         "--report",
     ],
@@ -3140,10 +3125,8 @@ check_arguments_test(
         "matching",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_kept_gf180mcuD_matching_report.binpb"),
         ("--listed=matching|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_kept_exceptions_extract/gf180mcuD/matching.binpb"),
-        ("--estimates=gf180mcuD|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/mismatched_parent_kept_exceptions_extract/gf180mcuD/estimates_matching.binpb"),
     ],
     files = [
-        "--estimates",
         "--listed",
         "--report",
     ],
@@ -3346,7 +3329,7 @@ rendered_table_test(
         "## gf180mcuD rules: 7 OK, 5 Unchecked, 4 Not OK",
         "| DRC: Not OK | Accepts `M1.1` (1 violation): a test of a listed DRC violation: a stub narrower than m1's least. Listing it marks the block unfinished: no other block can use it. Density isn't checked: its rules are a die's, which fill brings up to their coverage; a block alone can't be held to them | KLayout's `gf180mcu.drc` with `variant=D` and `decks=all,-density`; the DRC package's `own.drc` |",
         "| Antenna: Not OK | Accepts `ANT.16_i_ANT.2` (2 violations): a test of a listed antenna: the gate on 300 um of m1. Listing it marks the block unfinished: no other block can use it | KLayout's `gf180mcu.drc`, by the 24 of its rules that report the hazard |",
-        "| Spec: Not OK, before layout, without Ledare's rough estimate of the diffusion's stress; after layout, with Ledare's rough estimate of the diffusion's resistance where a source's or a drain's contacts don't span its width, in its transistor, adding at most 28 mΩ a terminal and with its own fill, 248 squares of GF180MCU's fill scripts, extracted as floating metal and taken out exactly as the couplings that they add and with Ledare's rough estimate of the diffusion's stress, from SKY130's coefficients | All 2 expectations met before layout, and after it all but those that it accepts. Accepts `schematic_only: unextracted`: a test of a listed post-layout shortfall, with $ and \\| and ' in its reason. Listing it marks the block unfinished: no other block can use it | Its requirements, before and after layout, at their conditions |",
+        "| Spec: Not OK, before layout, without the PDK package's rough estimate of the diffusion's stress; after layout, with Ledare's rough estimate of the diffusion's resistance where a source's or a drain's contacts don't span its width, in its transistor, adding at most 28 mΩ a terminal and with its own fill, 248 squares of GF180MCU's fill scripts, extracted as floating metal and taken out exactly as the couplings that they add and with the PDK package's rough estimate of the diffusion's stress, from SKY130's coefficients | All 2 expectations met before layout, and after it all but those that it accepts. Accepts `schematic_only: unextracted`: a test of a listed post-layout shortfall, with $ and \\| and ' in its reason. Listing it marks the block unfinished: no other block can use it | Its requirements, before and after layout, at their conditions |",
         "## sky130A rules: 12 OK, 5 Unchecked",
     ],
     parts = [

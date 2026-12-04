@@ -19,7 +19,9 @@ use answers_program::drc::known_from;
 use answers_program::signoff::{
     judge_report, read_signoff_report, slice_report, write_signoff_report,
 };
-use list_rust_proto::ledare::{CheckBasis, CheckEntry};
+use list_rust_proto::ledare::{
+    CheckBasis, CheckEntry, CheckToolShape, EstimateFills, PdkList, check_entry::Kind as CheckKind,
+};
 use listing::Taken;
 use report_rust_proto::ledare::SignoffReport;
 use tests_program::files::{Raised, listing_failure, print, print_problems, reader};
@@ -74,6 +76,7 @@ impl SignoffRunCache {
 /// list order); any unowned or multiply-claimed estimate raises `ValueError`.
 fn resolve_signoff_taken(
     key: &str,
+    pdk_list: &PdkList,
     ea: &EntryArgs,
     all_args: &ParsedArgs,
     report_rlocation: &str,
@@ -99,17 +102,43 @@ fn resolve_signoff_taken(
         .iter()
         .filter(|other| other.estimates.iter().any(|e| ea.estimates.contains(e)))
         .collect();
-    if sharing_entries.len() <= 1 {
+
+    let signoff_keys: HashSet<&str> = pdk_list
+        .checks
+        .iter()
+        .filter_map(|c| match c.kind.as_ref() {
+            Some(CheckKind::Tool(tool))
+                if tool.shape.as_known() == Some(CheckToolShape::CHECK_TOOL_SHAPE_SIGNOFF) =>
+            {
+                Some(c.key.as_str())
+            }
+            _ => None,
+        })
+        .collect();
+    let list_readers: HashMap<&str, &[String]> = pdk_list
+        .estimates
+        .iter()
+        .filter(|e| e.fills.as_known() == Some(EstimateFills::ESTIMATE_FILLS_SIGNOFF))
+        .map(|e| (e.name.as_str(), e.readers.as_slice()))
+        .collect();
+
+    if sharing_entries.len() <= 1 && ea.owns_estimate.is_empty() && list_readers.is_empty() {
         return Ok(entry_taken);
     }
 
     // Build deterministic explicit ownership map from `--owns-estimate` across
-    // all entries sharing these estimate files.
-    let mut explicit_owner: HashMap<&str, &str> = HashMap::new();
+    // all entries sharing these estimate files. Pool checks may legitimately
+    // share an estimate (e.g. `voltages` and `diode_bias`), while two distinct
+    // `signoff`-shape entries claiming the same estimate is an error.
+    let mut explicit_owners: HashMap<&str, Vec<&str>> = HashMap::new();
     for other in &sharing_entries {
+        let other_is_signoff = signoff_keys.contains(other.key.as_str());
         for est in &other.owns_estimate {
-            if let Some(&prev) = explicit_owner.get(est.as_str())
-                && prev != other.key.as_str()
+            let owners = explicit_owners.entry(est.as_str()).or_default();
+            if other_is_signoff
+                && let Some(&prev) = owners
+                    .iter()
+                    .find(|&&prev| prev != other.key.as_str() && signoff_keys.contains(prev))
             {
                 return Err(Raised::new(
                     "ValueError",
@@ -119,7 +148,9 @@ fn resolve_signoff_taken(
                     ),
                 ));
             }
-            explicit_owner.insert(est.as_str(), other.key.as_str());
+            if !owners.contains(&other.key.as_str()) {
+                owners.push(other.key.as_str());
+            }
         }
     }
 
@@ -143,20 +174,35 @@ fn resolve_signoff_taken(
 
     let mut owned_by_me: HashSet<String> = HashSet::new();
     for name in &all_names {
-        let exp = explicit_owner.get(name.as_str()).copied();
+        let exp = explicit_owners.get(name.as_str()).map(Vec::as_slice);
         let rep = report_owner.get(name.as_str()).copied();
-        if let (Some(e_owner), Some(r_owner)) = (exp, rep)
-            && e_owner != r_owner
+        if let (Some(e_owners), Some(r_owner)) = (exp, rep)
+            && !e_owners.contains(&r_owner)
         {
             return Err(Raised::new(
                 "ValueError",
                 format!(
-                    "estimate {name} is claimed by --owns-estimate on {e_owner}, \
-                     but {report_rlocation} attributes it to {r_owner}"
+                    "estimate {name} is claimed by --owns-estimate on {}, \
+                     but {report_rlocation} attributes it to {r_owner}",
+                    e_owners[0]
                 ),
             ));
         }
-        let Some(owner) = exp.or(rep) else {
+        if let Some(e_owners) = exp {
+            if e_owners.contains(&key) {
+                owned_by_me.insert(name.clone());
+            }
+        } else if let Some(r_owner) = rep {
+            if r_owner == key {
+                owned_by_me.insert(name.clone());
+            }
+        } else if let Some(&readers) = list_readers.get(name.as_str())
+            && !readers.is_empty()
+        {
+            if readers.iter().any(|r| r == key) {
+                owned_by_me.insert(name.clone());
+            }
+        } else if sharing_entries.len() > 1 || !ea.owns_estimate.is_empty() {
             return Err(Raised::new(
                 "ValueError",
                 format!(
@@ -164,8 +210,7 @@ fn resolve_signoff_taken(
                      and is not attributed to any hazard in {report_rlocation}"
                 ),
             ));
-        };
-        if owner == key {
+        } else {
             owned_by_me.insert(name.clone());
         }
     }
@@ -177,6 +222,7 @@ fn resolve_signoff_taken(
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn judge_signoff_entry(
     expected_pdk: &str,
+    pdk_list: &PdkList,
     entry: &CheckEntry,
     entry_args: Option<&EntryArgs>,
     all_args: &ParsedArgs,
@@ -271,7 +317,9 @@ pub(crate) fn judge_signoff_entry(
 
     let known = known_from(&listed_refs, &[key])?;
     let sub_taken = match entry_args {
-        Some(ea) => resolve_signoff_taken(key, ea, all_args, report_rlocation, &full_report)?,
+        Some(ea) => {
+            resolve_signoff_taken(key, pdk_list, ea, all_args, report_rlocation, &full_report)?
+        }
         None => Taken::default(),
     };
 

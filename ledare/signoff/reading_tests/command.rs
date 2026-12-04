@@ -57,6 +57,7 @@ fn options(command: &str) -> Vec<Option_> {
         "matching" => {
             found.push(append("--listed"));
             found.extend(taking());
+            found.push(append("--owns-estimate"));
         }
         "electromigration" => {
             found.extend(taking());

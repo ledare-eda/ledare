@@ -85,7 +85,7 @@ class ChosenTest(unittest.TestCase):
         (sentence,) = reading.describe_chosen(declined, {_NAME: "why"})
         self.assertEqual(
             sentence,
-            "On gf180mcuD, nothing rests on Ledare's estimated resistor mismatch, "
+            "On gf180mcuD, nothing rests on the PDK package's estimated resistor mismatch, "
             "which its exceptions file declines: no Monte Carlo test's samples have a "
             "unit of `poly_high`. Its exceptions file declines it: why.",
         )
@@ -94,7 +94,7 @@ class ChosenTest(unittest.TestCase):
             reading.estimate_problems(own),
             [
                 "its exceptions file gives 3.47 % µm for estimated_resistor_mismatch "
-                "on gf180mcuD (estimate_override), which is Ledare's estimate's own "
+                "on gf180mcuD (estimate_override), which is the PDK package's estimate's own "
                 "figure; remove it"
             ],
         )
@@ -146,7 +146,7 @@ class StressedTest(unittest.TestCase):
         self.assertEqual(
             reading.describe_stressed(_stressed(6), reasons),
             [
-                "On gf180mcuD, after layout, 6 extracted fingers take Ledare's "
+                "On gf180mcuD, after layout, 6 extracted fingers take the PDK package's "
                 "rough estimate of the diffusion's stress (another PDK's figure: "
                 "SKY130's coefficients), as GF's cards set it to 0."
             ],
@@ -155,7 +155,7 @@ class StressedTest(unittest.TestCase):
             reading.describe_stressed(_stressed(6, declined=True), reasons),
             [
                 "On gf180mcuD, after layout, 6 extracted fingers are left without "
-                "Ledare's roughly estimated diffusion's stress (another PDK's "
+                "the PDK package's roughly estimated diffusion's stress (another PDK's "
                 "figure: SKY130's coefficients). Its exceptions file declines it: why."
             ],
         )
@@ -163,7 +163,7 @@ class StressedTest(unittest.TestCase):
             reading.describe_stressed(_stressed(1, own_scale=0.5), reasons),
             [
                 "On gf180mcuD, after layout, 1 extracted finger takes the block's "
-                "own diffusion's stress, 0.5 times the coefficients of Ledare's "
+                "own diffusion's stress, 0.5 times the coefficients of the PDK package's "
                 "rough estimate (another PDK's figure: SKY130's coefficients). Its "
                 "exceptions file gives that scale: why."
             ],
@@ -177,7 +177,7 @@ class StressedTest(unittest.TestCase):
             [
                 "On gf180mcuD, after layout, its extracted fingers take the "
                 "sweep's own diffusion's stress, 0.5 times the coefficients of "
-                "Ledare's rough estimate (another PDK's figure: SKY130's "
+                "the PDK package's rough estimate (another PDK's figure: SKY130's "
                 "coefficients). The sweep's file gives that scale."
             ],
         )
@@ -202,7 +202,7 @@ class StressedTest(unittest.TestCase):
         )
         self.assertEqual(
             sentence,
-            "On gf180mcuD, nothing rests on Ledare's roughly estimated diffusion's "
+            "On gf180mcuD, nothing rests on the PDK package's roughly estimated diffusion's "
             "stress, which its exceptions file declines: no extracted finger is of its "
             "classes. Its exceptions file declines it: why.",
         )
@@ -211,7 +211,7 @@ class StressedTest(unittest.TestCase):
             [
                 "its exceptions file gives 1 times the coefficients for "
                 "estimated_diffusion_stress on gf180mcuD (estimate_override), which "
-                "is Ledare's rough "
+                "is the PDK package's rough "
                 "estimate's own scale; remove it"
             ],
         )

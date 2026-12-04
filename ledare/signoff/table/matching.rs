@@ -1291,7 +1291,7 @@ fn estimate_problems(line: &Line, by: &CheckedBy) -> Vec<String> {
             Some(resting::Kind::AGAINST_OWN_FIGURE)
                 if held.taken.as_known() == Some(held_estimate::Taken::OVERRIDDEN) =>
             {
-                "against the block's own figure, in place of Ledare's estimate".to_string()
+                "against the block's own figure, in place of the PDK package's estimate".to_string()
             }
             _ => String::new(),
         };

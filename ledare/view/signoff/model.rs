@@ -2456,7 +2456,9 @@ fn build_row(
     let estimate_title = if estimate_mark {
         let mut kind_notes: Vec<&'static str> = Vec::new();
         if line.against_estimate {
-            kind_notes.push("a figure that the PDK doesn't publish, which Ledare chose");
+            kind_notes.push(
+                "a figure that the PDK doesn't publish, which the PDK package's author chose",
+            );
         }
         if line.own_transients {
             kind_notes.push("the block's own figure for transients");
@@ -3548,7 +3550,7 @@ fn build_checked_by(cb: &CheckedBy, include_fallback_chips: bool) -> CheckedByMo
 
 fn build_estimate(e: &HeldEstimate) -> EstimateModel {
     let taken = match e.taken.as_known() {
-        Some(held_estimate::Taken::AS_LEDARES) => "held as Ledare's estimate",
+        Some(held_estimate::Taken::AS_LEDARES) => "held as the PDK package's estimate",
         Some(held_estimate::Taken::DECLINED) => "declined by block",
         Some(held_estimate::Taken::OVERRIDDEN) => "overridden by block",
         _ => "",
@@ -3568,7 +3570,7 @@ fn build_estimate(e: &HeldEstimate) -> EstimateModel {
     };
     let mut parts = Vec::new();
     if !e.ledares.is_empty() {
-        parts.push(format!("Ledare's: {}", fmt_figs(&e.ledares)));
+        parts.push(format!("PDK package's: {}", fmt_figs(&e.ledares)));
     }
     if !e.blocks.is_empty() {
         parts.push(format!("Block's: {}", fmt_figs(&e.blocks)));

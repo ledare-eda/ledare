@@ -1036,8 +1036,9 @@ fn worst_follows_table_over_first_while_attention_keeps_all_held_max_hand_built(
     assert_eq!(s0.caption_class, "bad");
     // `estimate_title` derives from line flags alone.
     assert!(
-        r0.estimate_title
-            .contains("a figure that the PDK doesn't publish, which Ledare chose"),
+        r0.estimate_title.contains(
+            "a figure that the PDK doesn't publish, which the PDK package's author chose"
+        ),
         "{}",
         r0.estimate_title
     );

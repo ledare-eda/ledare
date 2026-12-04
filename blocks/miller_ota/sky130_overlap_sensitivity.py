@@ -31,7 +31,8 @@ from ledare import parameters
 from ledare.circuit import circuit_pb2, external_spice
 from ledare.circuit.external_spice import Card, Spice
 from ledare.layout import extracted
-from ledare.pdk import mismatch_estimates
+from ledare.pdk import estimate_part_pb2
+from ledare.pdk import estimates as estimates_lib
 from ledare.pdk import pdk as pdk_lib
 from ledare.schematic.schematic import Block, Generator
 from ledare.signoff.lvs import lvs_report_pb2
@@ -126,11 +127,13 @@ def under_test(
     schematic: Block,
     dut: Block,
     pdk: pdk_lib.Pdk,
+    estimated: Sequence[estimate_part_pb2.EstimatePart],
 ) -> dut_pb2.BlockUnderTest:
     """What the runner reads of `dut`, the sensitivity circuit of the
     variant of `params`, whose schematic is `schematic`, on `pdk`: without
     its LVS, as it is a perturbation of the circuit, and without the layout,
-    which the tests don't read."""
+    which the tests don't read; with `estimated`, the PDK package's
+    estimates of the devices' mismatch that the action names."""
     return dut_lib.block_under_test(
         label="//blocks/miller_ota:sky130_overlap_sensitivity",
         reference=miller_ota.reference,
@@ -144,7 +147,7 @@ def under_test(
         places=None,
         area=None,
         coupling=False,
-        estimated=mismatch_estimates.load(pdk),
+        estimated=estimated,
         # SKY130's models have the stress of the diffusion's length: no
         # estimate of it.
         stressed=(),
@@ -173,12 +176,23 @@ def main(argv: Sequence[str]) -> int:
     ):
         parser.add_argument(flag, required=True)
     parser.add_argument("--taken-estimates", action="append", default=[])
+    # The estimates that the action names, as dut.py takes them.
+    parser.add_argument("--mismatch-estimate", action="append", default=[])
+    parser.add_argument("--stress-estimate", action="append", default=[])
     args = parser.parse_args(argv)
     pdk = pdk_lib.from_manifest(Path(args.pdk_manifest))
     if pdk.name != "sky130A":
         parser.error(
             f"--pdk-manifest={args.pdk_manifest}: the sensitivity circuit is sky130A's, not {pdk.name}'s"
         )
+    if args.stress_estimate:
+        parser.error(
+            "--stress-estimate: SKY130's models have the stress of the diffusion's length, "
+            "so the sensitivity circuit takes no estimate of it"
+        )
+    estimated = estimates_lib.load(
+        pdk, sorted(args.mismatch_estimate), estimate_part_pb2.EstimatePart
+    )
     params = parameters.read_file(
         Path(args.parameters_file), MillerOtaParameters, args.parameters_file
     )
@@ -189,7 +203,7 @@ def main(argv: Sequence[str]) -> int:
     lvs = lvs_report_pb2.LvsReport.FromString(Path(args.lvs).read_bytes())
     original = extracted.block(schematic, Path(args.extracted).read_text(), lvs, pdk)
     dut, _, _, _ = derived(original, pdk, params.cc_multiplier)
-    found = under_test(params, requirements, schematic, dut, pdk)
+    found = under_test(params, requirements, schematic, dut, pdk, estimated)
     Path(args.out).write_bytes(found.SerializeToString(deterministic=True))
     return 0
 

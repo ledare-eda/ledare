@@ -188,7 +188,6 @@ py_library(
     deps = [
         ":voltages_report_py_pb2",
         "//ledare:runfiles",
-        "//ledare/pdk:voltages_estimates_listed",
         "//ledare/signoff:pool",
         "//ledare/signoff:pool_measuring",
         "//ledare/signoff:pool_program",
@@ -235,7 +234,6 @@ py_library(
         "//pdks/gf180mcuD:gf180mcuD_descriptor",
         "//ledare/pdk:pdk_py_pb2",
         "//pdks/sky130A:sky130A_descriptor",
-        "//ledare/pdk:voltages_estimates_listed",
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/signoff:fixture_files",
@@ -527,7 +525,6 @@ py_test(
         "//ledare/pdk:estimate_part_py_pb2",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:testing",
-        "//ledare/pdk:voltages_estimates_listed",
         "//ledare/quantity",
         "//ledare/signoff:fixture_files",
         "//ledare/signoff:items",

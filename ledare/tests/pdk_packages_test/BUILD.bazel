@@ -17,22 +17,25 @@ load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:layout_check_test.bzl", "check_arguments_test")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_pdk", "ledare_variant", "ledare_verification", "rules_for_tests")
-load("//ledare:pdk.bzl", "ledare_check", "ledare_check_tool", "ledare_layout_tool", "ledare_pool")
+load("//ledare:pdk.bzl", "ledare_check", "ledare_check_tool", "ledare_estimate", "ledare_layout_tool", "ledare_pool")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:values.bzl", "ledare_values")
 load("//ledare/layout:layout.bzl", "block_layout", "layout_extraction", "layout_lvs")
-load("//ledare/pdk:answers.bzl", "ANSWERS")
+load("//ledare/pdk:answers.bzl", "ANSWERS", "pdk_answers")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//ledare/tests:pdks.bzl", "PDKS", "PDK_ESTIMATES", "PDK_TARGETS")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//ledare/toolbox/signoff:tools.bzl", "drc_tool")
 load("//LICENSES:lint.bzl", "license_check")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
 load(
     ":pdk_packages_test.bzl",
     "block_with_pdk",
     "checks_metadata_file",
+    "dut_action_excludes_pdk_list_test",
     "layout_tool_action_test",
     "pdk_default_runfiles_test",
+    "pdk_estimate_files_validated_test",
     "pdk_layout_tools_agreement_test",
     "pdk_list_provider_test",
     "pdk_render_runfiles_test",
@@ -231,6 +234,16 @@ ledare_check(
     tool = ":fixture_signoff_tool",
 )
 
+ledare_estimate(
+    name = "pdk_b_estimated_hot_carriers",
+    answers = "well_bias",
+    estimate_name = "estimated_hot_carriers",
+    file = "//pdks/gf180mcuD:gf180mcuD_estimated_hot_carriers_read.binpb",
+    fills = "signoff",
+    readers = ["well_bias"],
+    unit = "of the most V_DS",
+)
+
 ledare_pdk(
     name = "pdk_a",
     checks = [
@@ -238,7 +251,7 @@ ledare_pdk(
         ":pdk_a_tap_contacts",
     ],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-    estimates = ["estimated_resistor_mismatch"],
+    estimates = ["//pdks/gf180mcuD:estimated_resistor_mismatch"],
     guideline_matching_rules = ["same well"],
     pdk_name = "gf180mcuD",
 )
@@ -250,7 +263,7 @@ ledare_pdk(
         ":pdk_b_tap_contacts",
     ],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-    estimates = ["estimated_hot_carriers"],
+    estimates = [":pdk_b_estimated_hot_carriers"],
     guideline_matching_rules = ["no MIM above"],
     pdk_name = "gf180mcuD",
 )
@@ -983,8 +996,8 @@ ledare_pdk(
     ],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
     estimates = [
-        "estimated_electromigration_at_125c",
-        "estimated_hot_carriers",
+        "//pdks/sky130A:estimated_electromigration_at_125c",
+        "//pdks/gf180mcuD:estimated_hot_carriers",
     ],
     matching_left_out = {
         "Rule note": "is checked elsewhere",
@@ -1034,7 +1047,7 @@ ledare_pdk(
     name = "voltages_without_em_pdk",
     checks = [":voltages"],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-    estimates = ["estimated_electromigration_at_125c"],
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
     pdk_name = "gf180mcuD",
     pools = [":fixture_em_pool"],
 )
@@ -1061,7 +1074,7 @@ ledare_pdk(
         ":em_companion",
     ],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-    estimates = ["estimated_electromigration_at_125c"],
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
     pdk_name = "gf180mcuD",
     pools = [":fixture_em_pool"],
 )
@@ -1277,7 +1290,7 @@ ledare_pdk(
     name = "pool_opt_out_non_planner_pdk",
     checks = [":em_key_with_non_planner_tool"],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-    estimates = ["estimated_electromigration_at_125c"],
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
     pdk_name = "gf180mcuD",
     pools = [":fixture_em_pool"],
     tags = ["manual"],
@@ -1301,7 +1314,7 @@ ledare_pdk(
     name = "pool_opt_out_unimplemented_pdk",
     checks = [":em_key_unimplemented"],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-    estimates = ["estimated_electromigration_at_125c"],
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
     pdk_name = "gf180mcuD",
     pools = [":fixture_em_pool"],
     tags = ["manual"],
@@ -1339,7 +1352,7 @@ ledare_pdk(
         ":em_key_with_opt_out_follows",
     ],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-    estimates = ["estimated_electromigration_at_125c"],
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
     pdk_name = "gf180mcuD",
     pools = [":fixture_em_pool"],
     tags = ["manual"],
@@ -1399,7 +1412,7 @@ ledare_pdk(
     name = "unlisted_channel_pool_pdk",
     checks = [":hot_carriers"],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-    estimates = ["estimated_electromigration_at_125c"],
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
     pdk_name = "gf180mcuD",
     pools = [":fixture_em_pool"],
     tags = ["manual"],
@@ -1412,11 +1425,22 @@ fails_to_build_test(
 )
 
 # A pool that names an estimate not declared on the PDK is refused.
+ledare_estimate(
+    name = "undeclared_pool_other_estimate",
+    answers = "voltages",
+    estimate_name = "estimated_hot_carriers",
+    file = "//pdks/gf180mcuD:gf180mcuD_estimated_hot_carriers_read.binpb",
+    fills = "signoff",
+    readers = ["voltages"],
+    tags = ["manual"],
+    unit = "of the most V_DS",
+)
+
 ledare_pdk(
     name = "undeclared_pool_estimate_pdk",
     checks = [":voltages"],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-    estimates = ["estimated_hot_carriers"],
+    estimates = [":undeclared_pool_other_estimate"],
     pdk_name = "gf180mcuD",
     pools = [":fixture_em_pool"],
     tags = ["manual"],
@@ -1440,7 +1464,7 @@ ledare_pool(
 ledare_pdk(
     name = "duplicate_pool_kind_pdk",
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-    estimates = ["estimated_electromigration_at_125c"],
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
     pdk_name = "gf180mcuD",
     pools = [
         ":fixture_em_pool",
@@ -1465,7 +1489,7 @@ ledare_pool(
 ledare_pdk(
     name = "duplicate_pool_opt_out_pdk",
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-    estimates = ["estimated_electromigration_at_125c"],
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
     pdk_name = "gf180mcuD",
     pools = [
         ":fixture_em_pool",
@@ -1536,7 +1560,7 @@ ledare_pdk(
         ":second_em_planner",
     ],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-    estimates = ["estimated_electromigration_at_125c"],
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
     pdk_name = "gf180mcuD",
     pools = [":fixture_em_pool"],
     tags = ["manual"],
@@ -1605,7 +1629,7 @@ ledare_pdk(
         ":follow_chain_check",
     ],
     descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-    estimates = ["estimated_electromigration_at_125c"],
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
     pdk_name = "gf180mcuD",
     pools = [":fixture_em_pool"],
     tags = ["manual"],
@@ -2002,10 +2026,10 @@ ledare_pdk(
         "//pdks/sky130A:substrate_injection",
     ],
     descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
-    estimate_read_files = {
-        name: "//pdks/sky130A:sky130A_%s_read.binpb" % name
+    estimates = [
+        PDK_TARGETS["sky130A"].estimate_targets[name]
         for name in PDK_ESTIMATES["sky130A"]
-    },
+    ],
     extraction = "//pdks/sky130A:extraction",
     fill = "//pdks/sky130A:fill",
     guideline_matching_rules = [],
@@ -2298,10 +2322,10 @@ _RUNS_FIXTURE_CHECKS = {
         cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
         checks = checks + _SKY130A_OTHER_CHECKS,
         descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
-        estimate_read_files = {
-            estimate: "//pdks/sky130A:sky130A_%s_read.binpb" % estimate
+        estimates = [
+            PDK_TARGETS["sky130A"].estimate_targets[estimate]
             for estimate in PDK_ESTIMATES["sky130A"]
-        },
+        ],
         extraction = "//pdks/sky130A:extraction",
         fill = "//pdks/sky130A:fill",
         guideline_matching_rules = [],
@@ -2600,10 +2624,7 @@ ledare_pdk(
         "//pdks/sky130A:antenna",
     ],
     descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
-    estimate_read_files = {
-        estimate: "//pdks/sky130A:sky130A_%s_read.binpb" % estimate
-        for estimate in PDK_ESTIMATES["sky130A"]
-    },
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
     extraction = "//pdks/sky130A:extraction",
     fill = "//pdks/sky130A:fill",
     guideline_matching_rules = [],
@@ -2704,7 +2725,8 @@ check_arguments_test(
         "--entry=supply_voltage",
         ("--report=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/ordered_runs_sky130A_voltages_report.binpb"),
         "--pool-check=voltages",
-        ("--estimates=sky130A|" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/omitted_hazard_block_exceptions_extract/sky130A/estimates_voltages.binpb"),
+        ("--estimates=sky130A|" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/omitted_hazard_block_exceptions_extract/sky130A/estimates_signoff.binpb"),
+        "--owns-estimate=estimated_gate_body_voltage",
         ("--transient-figures=" + LEDARE_REPOSITORY + "/ledare/tests/pdk_packages_test/omitted_hazard_block_exceptions_extract/sky130A/transient_figures.binpb"),
     ],
     data = [
@@ -3270,6 +3292,389 @@ fails_to_build_test(
     name = "layout_tool_non_executable_tool_refused_test",
     message = "tools[\"magic\"] (@@//ledare/tests/pdk_packages_test:non_executable_tool_target) must be an executable target",
     target_under_test = ":bad_tool_non_executable",
+)
+
+# 17. Step 2.12: `ledare_estimate` and `ledare_pdk.estimates` analysis-time
+# validation refusals.
+ledare_estimate(
+    name = "estimate_bad_name",
+    estimate_name = "bad_name",
+    file = "//pdks/sky130A:sky130A_estimated_well_bias_read.binpb",
+    fills = "signoff",
+    readers = ["well_bias"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "estimate_bad_name_refused_test",
+    message = "must match estimated_[a-z][a-z0-9_]*",
+    target_under_test = ":estimate_bad_name",
+)
+
+ledare_estimate(
+    name = "estimate_empty_readers",
+    estimate_name = "estimated_empty_readers",
+    file = "//pdks/sky130A:sky130A_estimated_well_bias_read.binpb",
+    fills = "signoff",
+    readers = [],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "estimate_empty_readers_refused_test",
+    message = "must list at least one entry in `readers`",
+    target_under_test = ":estimate_empty_readers",
+)
+
+ledare_estimate(
+    name = "estimate_mismatch_wrong_reader",
+    estimate_name = "estimated_mismatch_wrong_reader",
+    file = "//pdks/gf180mcuD:gf180mcuD_estimated_resistor_mismatch_read.binpb",
+    fills = "mismatch",
+    readers = ["voltages"],
+    tags = ["manual"],
+    unit = "% um",
+)
+
+fails_to_build_test(
+    name = "estimate_mismatch_wrong_reader_refused_test",
+    message = "must set `readers = [\"simulator\"]`",
+    target_under_test = ":estimate_mismatch_wrong_reader",
+)
+
+ledare_estimate(
+    name = "estimate_stress_missing_coefficients",
+    estimate_name = "estimated_stress_missing_coefficients",
+    file = "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_read.binpb",
+    fills = "stress",
+    readers = ["simulator"],
+    tags = ["manual"],
+    unit = "1",
+)
+
+fails_to_build_test(
+    name = "estimate_stress_missing_coefficients_refused_test",
+    message = "requires `coefficients`",
+    target_under_test = ":estimate_stress_missing_coefficients",
+)
+
+ledare_estimate(
+    name = "estimate_mismatch_with_coefficients",
+    coefficients = "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_coefficients.binpb",
+    estimate_name = "estimated_mismatch_with_coefficients",
+    file = "//pdks/gf180mcuD:gf180mcuD_estimated_resistor_mismatch_read.binpb",
+    fills = "mismatch",
+    readers = ["simulator"],
+    tags = ["manual"],
+    unit = "% um",
+)
+
+fails_to_build_test(
+    name = "estimate_mismatch_with_coefficients_refused_test",
+    message = "cannot set `coefficients`",
+    target_under_test = ":estimate_mismatch_with_coefficients",
+)
+
+ledare_estimate(
+    name = "estimate_signoff_simulator_reader",
+    estimate_name = "estimated_signoff_simulator_reader",
+    file = "//pdks/sky130A:sky130A_estimated_well_bias_read.binpb",
+    fills = "signoff",
+    readers = ["simulator"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "estimate_signoff_simulator_reader_refused_test",
+    message = "cannot name \"simulator\" in `readers`",
+    target_under_test = ":estimate_signoff_simulator_reader",
+)
+
+ledare_estimate(
+    name = "estimate_figures_without_unit",
+    estimate_name = "estimated_figures_without_unit",
+    figures = ["core: nmos"],
+    file = "//pdks/sky130A:sky130A_estimated_well_bias_read.binpb",
+    fills = "signoff",
+    readers = ["voltages"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "estimate_figures_without_unit_refused_test",
+    message = "sets `figures` without `unit`",
+    target_under_test = ":estimate_figures_without_unit",
+)
+
+ledare_estimate(
+    name = "estimate_plans_with_figures",
+    estimate_name = "estimated_plans_with_figures",
+    figures = ["core: nmos"],
+    file = "//pdks/sky130A:sky130A_estimated_electromigration_at_125c_read.binpb",
+    fills = "signoff",
+    plans = True,
+    readers = ["electromigration"],
+    tags = ["manual"],
+    unit = "V",
+)
+
+fails_to_build_test(
+    name = "estimate_plans_with_figures_refused_test",
+    message = "with `plans = True` must have a single figure and a non-empty `unit`",
+    target_under_test = ":estimate_plans_with_figures",
+)
+
+ledare_estimate(
+    name = "estimate_multi_readers_without_answers",
+    estimate_name = "estimated_multi_readers_without_answers",
+    file = "//pdks/gf180mcuD:gf180mcuD_estimated_forward_bias_read.binpb",
+    fills = "signoff",
+    readers = [
+        "diode_bias",
+        "voltages",
+    ],
+    tags = ["manual"],
+    unit = "V",
+)
+
+fails_to_build_test(
+    name = "estimate_multi_readers_without_answers_refused_test",
+    message = "names multiple `readers`",
+    target_under_test = ":estimate_multi_readers_without_answers",
+)
+
+ledare_estimate(
+    name = "duplicate_estimate_a",
+    estimate_name = "estimated_dup",
+    file = "//pdks/sky130A:sky130A_estimated_well_bias_read.binpb",
+    fills = "signoff",
+    readers = ["voltages"],
+    tags = ["manual"],
+)
+
+ledare_estimate(
+    name = "duplicate_estimate_b",
+    estimate_name = "estimated_dup",
+    file = "//pdks/sky130A:sky130A_estimated_well_bias_read.binpb",
+    fills = "signoff",
+    readers = ["voltages"],
+    tags = ["manual"],
+)
+
+ledare_pdk(
+    name = "duplicate_estimate_pdk",
+    checks = [":voltages"],
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    estimates = [
+        ":duplicate_estimate_a",
+        ":duplicate_estimate_b",
+    ],
+    pdk_name = "gf180mcuD",
+    pools = [":fixture_em_pool_dup"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "duplicate_estimate_refused_test",
+    message = "estimates lists \"estimated_dup\" more than once",
+    target_under_test = ":duplicate_estimate_pdk",
+)
+
+ledare_estimate(
+    name = "non_planning_pool_estimate",
+    estimate_name = "estimated_electromigration_at_125c",
+    file = "//pdks/sky130A:sky130A_estimated_electromigration_at_125c_read.binpb",
+    fills = "signoff",
+    plans = False,
+    readers = ["voltages"],
+    tags = ["manual"],
+    unit = "1",
+)
+
+ledare_pdk(
+    name = "pool_non_planning_estimate_pdk",
+    checks = [":voltages"],
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    estimates = [":non_planning_pool_estimate"],
+    pdk_name = "gf180mcuD",
+    pools = [":fixture_em_pool"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "pool_non_planning_estimate_refused_test",
+    message = "does not set `plans = True`",
+    target_under_test = ":pool_non_planning_estimate_pdk",
+)
+
+ledare_estimate(
+    name = "undeclared_reader_estimate",
+    estimate_name = "estimated_undeclared_reader",
+    file = "//pdks/sky130A:sky130A_estimated_well_bias_read.binpb",
+    fills = "signoff",
+    readers = ["well_bias"],
+    tags = ["manual"],
+)
+
+ledare_pdk(
+    name = "estimate_undeclared_reader_pdk",
+    checks = ["//pdks/sky130A:tap_distance"],
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    estimates = [":undeclared_reader_estimate"],
+    pdk_name = "gf180mcuD",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "estimate_undeclared_reader_refused_test",
+    message = "neither \"matching\" nor an implemented check in `checks`",
+    target_under_test = ":estimate_undeclared_reader_pdk",
+)
+
+ledare_estimate(
+    name = "estimate_unknown_answers",
+    answers = "mos_capaciter_area",
+    estimate_name = "estimated_unknown_answers",
+    file = "//pdks/sky130A:sky130A_estimated_mos_capacitor_area_read.binpb",
+    fills = "signoff",
+    readers = ["mos_capacitor_area"],
+    tags = ["manual"],
+    unit = "um^2",
+)
+
+fails_to_build_test(
+    name = "estimate_unknown_answers_refused_test",
+    message = "has unknown `answers` \"mos_capaciter_area\"",
+    target_under_test = ":estimate_unknown_answers",
+)
+
+ledare_estimate(
+    name = "estimate_custom_reader_without_answers",
+    estimate_name = "estimated_custom_reader_without_answers",
+    file = "//pdks/sky130A:sky130A_estimated_well_bias_read.binpb",
+    fills = "signoff",
+    readers = ["custom_check"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "estimate_custom_reader_without_answers_refused_test",
+    message = "has unknown `answers` \"custom_check\"",
+    target_under_test = ":estimate_custom_reader_without_answers",
+)
+
+ledare_estimate(
+    name = "estimate_drawn_answers",
+    answers = "tap_distance",
+    estimate_name = "estimated_drawn_answers",
+    file = "//pdks/sky130A:sky130A_estimated_well_bias_read.binpb",
+    fills = "signoff",
+    readers = ["well_bias"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "estimate_drawn_answers_refused_test",
+    message = "has unknown `answers` \"tap_distance\"",
+    target_under_test = ":estimate_drawn_answers",
+)
+
+ledare_estimate(
+    name = "estimate_metadata_answers",
+    answers = "left_out",
+    estimate_name = "estimated_metadata_answers",
+    file = "//pdks/sky130A:sky130A_estimated_well_bias_read.binpb",
+    fills = "signoff",
+    readers = ["well_bias"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "estimate_metadata_answers_refused_test",
+    message = "has unknown `answers` \"left_out\"",
+    target_under_test = ":estimate_metadata_answers",
+)
+
+# A catalogue hazard outside the dedicated `ANSWERS` sets (such as
+# `preferred_resistor_currents`, unchecked on gf180mcuD) is still valid for
+# `ledare_estimate` and recorded by `pdk_answers(answers = "table")`.
+binary_proto(
+    name = "gf180mcuD_estimated_preferred_resistor_currents_read",
+    src = "gf180mcuD_estimated_preferred_resistor_currents_read.txtpb",
+    out = "gf180mcuD_estimated_preferred_resistor_currents_read.binpb",
+    message = "ledare.PdkEstimate",
+    proto = "//ledare/pdk:estimates_proto",
+)
+
+ledare_estimate(
+    name = "gf180mcuD_estimated_preferred_resistor_currents",
+    estimate_name = "estimated_preferred_resistor_currents",
+    file = ":gf180mcuD_estimated_preferred_resistor_currents_read",
+    fills = "signoff",
+    readers = ["preferred_resistor_currents"],
+    unit = "mA/um",
+)
+
+pdk_answers(
+    name = "gf180mcuD_preferred_resistor_currents_table_answers",
+    answers = "table",
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    estimates = [":gf180mcuD_estimated_preferred_resistor_currents"],
+    signoff = "//pdks/gf180mcuD:gf180mcuD_signoff_binpb",
+)
+
+py_test(
+    name = "table_only_answers_test",
+    size = "small",
+    srcs = ["table_only_answers_test.py"],
+    data = [":gf180mcuD_preferred_resistor_currents_table_answers"],
+    env = {
+        "TABLE_ANSWERS": "$(rlocationpath :gf180mcuD_preferred_resistor_currents_table_answers)",
+    },
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/pdk:signoff_answers",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+pdk_estimate_files_validated_test(
+    name = "gf180mcuD_estimate_files_validated_test",
+    target_under_test = "//pdks/gf180mcuD",
+)
+
+pdk_estimate_files_validated_test(
+    name = "sky130A_estimate_files_validated_test",
+    target_under_test = "//pdks/sky130A",
+)
+
+dut_action_excludes_pdk_list_test(
+    name = "dut_action_excludes_pdk_list_test",
+    expected_args = [
+        "--mismatch-estimate=estimated_resistor_mismatch",
+        "--stress-estimate=estimated_diffusion_stress",
+    ],
+    pdk = "//pdks/gf180mcuD",
+    pool = ":child_gf180mcuD_simulations",
+    target_under_test = ":child_gf180mcuD_simulations",
+)
+
+ledare_estimate(
+    name = "absent_file_estimate",
+    estimate_name = "estimated_absent_file",
+    file = ":absent_estimate_file.binpb",
+    fills = "signoff",
+    readers = ["well_bias"],
+    tags = ["manual"],
+)
+
+ledare_pdk(
+    name = "absent_file_estimate_pdk",
+    checks = ["//pdks/sky130A:well_bias"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = [":absent_file_estimate"],
+    pdk_name = "sky130A",
+    tags = ["manual"],
 )
 
 license_check(name = "license_query")

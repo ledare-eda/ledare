@@ -734,12 +734,27 @@ pub fn apply_taken(report: &mut SignoffReport, taken: &Taken) -> Result<Vec<Stri
     Ok(found.problems)
 }
 
-/// A figure that the check held by Ledare's estimate, for people, with
+/// Normalizes a legacy firmness string stored in a report (`"Ledare's [rough]
+/// estimate"`) to the PDK package's wording.
+fn estimate_firmness(raw: &str) -> &str {
+    match raw {
+        "Ledare's estimate" => "the PDK package's estimate",
+        "Ledare's rough estimate" => "the PDK package's rough estimate",
+        other => other,
+    }
+}
+
+/// A figure that the check held by the PDK package's estimate, for people, with
 /// what the target takes of it, its own figure in `unit` (`_estimated`).
 pub fn estimated(found: &EstimatedFigure, taken: &Taken, unit: &str) -> String {
     let mut text = format!(
         "  {}: against {} ({}: {}), as {}; {} held",
-        found.hazard, found.firmness, found.basis, found.source, found.missing, found.held
+        found.hazard,
+        estimate_firmness(&found.firmness),
+        found.basis,
+        found.source,
+        found.missing,
+        found.held
     );
     let estimate = found.estimate.as_str();
     if let Some(why) = taken.declined.get(estimate) {

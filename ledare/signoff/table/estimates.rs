@@ -13,8 +13,9 @@ use std::collections::HashSet;
 
 use estimated_figure_rust_proto::ledare::EstimatedFigure;
 use ledare_literals::quoted;
+use list_rust_proto::ledare::EstimateFills;
 use listing::{Dict, Taken};
-use pool_reading::first_upper;
+use pool_reading::{estimate_firmness, first_upper};
 use python_format::format_g;
 use signoff_table_rust_proto::ledare::signoff::table::{
     EstimateNote, Figure, HeldEstimate, Rating, Resting, Sentence, estimate_note, held_estimate,
@@ -29,13 +30,16 @@ use crate::words::{and, sentence, strip};
 #[path = "estimates_tests.rs"]
 mod tests;
 
-/// What checked a line by Ledare's estimate, "Ledare's rough estimate,
-/// from another PDK's rule, GF180MCU's LU.9 and LU.10, as SkyWater's
-/// latch-up rules are under NDA" (`_estimate`).
+/// What checked a line by the PDK package's estimate, "the PDK package's
+/// rough estimate, from another PDK's rule, GF180MCU's LU.9 and LU.10, as
+/// SkyWater's latch-up rules are under NDA" (`_estimate`).
 pub fn estimate(found: &EstimatedFigure) -> String {
     format!(
         "{}, from {}, {}, as {}",
-        found.firmness, found.basis, found.source, found.missing
+        estimate_firmness(&found.firmness),
+        found.basis,
+        found.source,
+        found.missing
     )
 }
 
@@ -68,7 +72,7 @@ pub fn held(found: &EstimatedFigure, holds: &str, taken: &Taken) -> HeldEstimate
     HeldEstimate {
         estimate: found.estimate.clone(),
         holds: holds.to_string(),
-        firmness: found.firmness.clone(),
+        firmness: estimate_firmness(&found.firmness).to_string(),
         basis: found.basis.clone(),
         source: found.source.clone(),
         missing: found.missing.clone(),
@@ -124,6 +128,22 @@ pub(crate) fn taken_of_held(held: &HeldEstimate) -> Taken {
 /// has the estimate, so that one of another PDK's estimate reaches none of
 /// this PDK's lines.
 pub fn taken(listed: &Listed, block: &Block, reader: &str, pdk: &str, hazard: &str) -> Taken {
+    if !listed.estimate_entries.is_empty() {
+        let names: HashSet<String> = listed
+            .estimate_entries
+            .iter()
+            .filter(|e| e.fills.as_known() == Some(EstimateFills::ESTIMATE_FILLS_SIGNOFF))
+            .filter(|e| {
+                if !hazard.is_empty() {
+                    e.answers == hazard || e.readers.iter().any(|r| r == hazard)
+                } else {
+                    e.readers.iter().any(|r| r == reader) || e.answers == reader
+                }
+            })
+            .map(|e| e.name.clone())
+            .collect();
+        return listed.taken.of(&names);
+    }
     let names: HashSet<String> = block
         .read_by(reader)
         .into_iter()
@@ -146,9 +166,10 @@ pub fn against(found: &EstimatedFigure, taken: &Taken) -> String {
         return String::new();
     }
     if taken.overridden.contains(name) {
-        return "against the block's own figure, in place of Ledare's estimate".to_string();
+        return "against the block's own figure, in place of the PDK package's estimate"
+            .to_string();
     }
-    format!("against {}", found.firmness)
+    format!("against {}", estimate_firmness(&found.firmness))
 }
 
 /// What a line rated `rating` rests on of the estimates that its check
@@ -208,7 +229,7 @@ pub fn meeting(found: &EstimatedFigure, what: &str, items: &str) -> Sentence {
     sentence(
         format!(
             "{what} by {}, which every {items} that it holds meets",
-            found.firmness
+            estimate_firmness(&found.firmness)
         ),
         noted(found, estimate_note::Kind::MET),
     )
@@ -232,7 +253,7 @@ pub fn declined(found: &EstimatedFigure, taken: &Taken) -> Result<Sentence, Stri
     Ok(sentence(
         format!(
             "{} declined, as its exceptions file lists: {why}",
-            first_upper(&found.firmness)
+            first_upper(estimate_firmness(&found.firmness))
         ),
         noted(found, estimate_note::Kind::DECLINED),
     ))
@@ -280,7 +301,7 @@ pub fn given(
     Ok(sentence(
         format!(
             "Its exceptions file gives {own} in place of {}, {estimate}: {why}",
-            found.firmness
+            estimate_firmness(&found.firmness)
         ),
         noted(found, estimate_note::Kind::GIVEN),
     ))

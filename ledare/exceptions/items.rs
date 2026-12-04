@@ -286,7 +286,7 @@ fn device_item(item: &str) -> Option<String> {
 /// Why no block lists an item, a diode that the diode bias check finds.
 fn undeclinable(_item: &str) -> Option<String> {
     Some(
-        "is a diode that its rule, the PDK's antenna diode's reverse bias, has forward-biased, which no block accepts: keep it reverse-biased, or give Ledare's estimate of the junction's forward bias a figure of the block's own in an estimate_override entry, with why"
+        "is a diode that its rule, the PDK's antenna diode's reverse bias, has forward-biased, which no block accepts: keep it reverse-biased, or give the PDK package's estimate of the junction's forward bias a figure of the block's own in an estimate_override entry, with why"
             .to_string(),
     )
 }
