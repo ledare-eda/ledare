@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+schematic(
+    ports = [
+        inp("a", edge = "top", at = (4, 9)),
+        out("y", edge = "top", at = (14, 9)),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    symbol = drawn(
+        box = ((-3, -2), (3, 2)),
+        pins = {
+            "a": pin((-3, 0), "left"),
+            "y": pin((3, 0), "right"),
+            "vdd": pin((0, -2), "up"),
+            "vss": pin((0, 2), "down"),
+        },
+        art = r"""
+            <polygon points="-2,-2 -2,2 2,0" class="outline"/>
+            <circle cx="2.32" cy="0" r="0.32" class="mark"/>
+        """,
+    ),
+    parts = {
+        "MP": pmos("core", w = 2500, l = 280, at = (10, 6)),
+        "MN": nmos("core", w = 1000, l = 280, at = (10, 12)),
+    },
+    wires = [
+        wire("a", [port("a"), x(6), "MP.g"]),
+        wire("a", [(6, 9), "MN.g"]),
+        wire("y", ["MP.d", "MN.d"]),
+        wire("y", [(10, 9), port("y")]),
+    ],
+    labels = [
+        label("vdd", at = "MP.s"),
+        label("vdd", at = "MP.b"),
+        label("vss", at = "MN.s"),
+        label("vss", at = "MN.b"),
+    ],
+    doc = "Minimal gf180mcuD inverter for sweep attribution fixture.",
+)
