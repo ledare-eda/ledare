@@ -37,22 +37,25 @@ fn assemble(
     )
 }
 
-fn assemble_with_table_capacity(
+struct UnknownIndex {
+    size: usize,
+    within: Vec<bool>,
+    index: Vec<usize>,
+    node_of: Vec<usize>,
+}
+
+struct AccumulatedEdges {
+    diag: Vec<f64>,
+    has_diag: Vec<bool>,
+    touching: Vec<bool>,
+    off_table: EdgeTable,
+}
+
+fn build_unknown_index(
     nodes: usize,
-    a: &[i64],
-    b: &[i64],
     component: &[usize],
     grounded: &[usize],
-    conductances: &[f64],
-) -> Result<Option<(Assembled, usize)>, Error> {
-    if a.len() != b.len() || a.len() != conductances.len() {
-        return Err(Error::Shape(format!(
-            "{} edges from, {} to and {} conductances",
-            a.len(),
-            b.len(),
-            conductances.len()
-        )));
-    }
+) -> Result<Option<UnknownIndex>, Error> {
     let mut within = filled(nodes, false)?;
     for &node in component {
         if node >= nodes {
@@ -85,16 +88,33 @@ fn assemble_with_table_capacity(
         }
     }
     drop(unknown);
+    Ok(Some(UnknownIndex {
+        size,
+        within,
+        index,
+        node_of,
+    }))
+}
+
+/// Single pass over input edges: validate endpoints and NaNs in order,
+/// accumulate diagonals and ground touches, and aggregate parallel
+/// off-diagonal edges in input order into a flat hash table sized by unique
+/// pairs rather than edge multiplicity.
+fn accumulate_conductances(
+    nodes: usize,
+    size: usize,
+    a: &[i64],
+    b: &[i64],
+    conductances: &[f64],
+    within: Vec<bool>,
+    index: Vec<usize>,
+) -> Result<AccumulatedEdges, Error> {
     let end = |node: i64| -> Result<usize, Error> {
         usize::try_from(node)
             .ok()
             .filter(|&n| n < nodes)
             .ok_or_else(|| Error::Shape(format!("node {node} of {nodes}")))
     };
-    // Single pass over input edges: validate endpoints and NaNs in order,
-    // accumulate diagonals and ground touches, and aggregate parallel
-    // off-diagonal edges in input order into a flat hash table sized by unique
-    // pairs rather than edge multiplicity.
     let mut diag = filled(size, 0.0f64)?;
     let mut has_diag = filled(size, false)?;
     let mut touching = filled(size, false)?;
@@ -136,6 +156,29 @@ fn assemble_with_table_capacity(
     }
     drop(within);
     drop(index);
+    Ok(AccumulatedEdges {
+        diag,
+        has_diag,
+        touching,
+        off_table,
+    })
+}
+
+struct ScatteredCsc {
+    col_ptr: Vec<usize>,
+    row_idx: Vec<usize>,
+    values: Vec<f64>,
+    table_capacity: usize,
+}
+
+/// Counts, scatters, and sorts the lower-triangle CSC matrix in place,
+/// dropping intermediate buffers as soon as they are consumed.
+fn scatter_csc(
+    size: usize,
+    diag: Vec<f64>,
+    has_diag: Vec<bool>,
+    off_table: EdgeTable,
+) -> Result<ScatteredCsc, Error> {
     let table_capacity = off_table.capacity();
     let mut col_ptr = filled(size + 1, 0usize)?;
     for col in 0..size {
@@ -188,6 +231,15 @@ fn assemble_with_table_capacity(
         sort_col_in_place(&mut row_idx[start..finish], &mut values[start..finish]);
     }
     drop(has_diag);
+    Ok(ScatteredCsc {
+        col_ptr,
+        row_idx,
+        values,
+        table_capacity,
+    })
+}
+
+fn collect_ground_indices(touching: &[bool]) -> Result<Vec<usize>, Error> {
     let ground_len = touching.iter().filter(|&&t| t).count();
     let mut ground = Vec::new();
     ground
@@ -198,6 +250,47 @@ fn assemble_with_table_capacity(
             ground.push(k);
         }
     }
+    Ok(ground)
+}
+
+fn assemble_with_table_capacity(
+    nodes: usize,
+    a: &[i64],
+    b: &[i64],
+    component: &[usize],
+    grounded: &[usize],
+    conductances: &[f64],
+) -> Result<Option<(Assembled, usize)>, Error> {
+    if a.len() != b.len() || a.len() != conductances.len() {
+        return Err(Error::Shape(format!(
+            "{} edges from, {} to and {} conductances",
+            a.len(),
+            b.len(),
+            conductances.len()
+        )));
+    }
+    let Some(UnknownIndex {
+        size,
+        within,
+        index,
+        node_of,
+    }) = build_unknown_index(nodes, component, grounded)?
+    else {
+        return Ok(None);
+    };
+    let AccumulatedEdges {
+        diag,
+        has_diag,
+        touching,
+        off_table,
+    } = accumulate_conductances(nodes, size, a, b, conductances, within, index)?;
+    let ScatteredCsc {
+        col_ptr,
+        row_idx,
+        values,
+        table_capacity,
+    } = scatter_csc(size, diag, has_diag, off_table)?;
+    let ground = collect_ground_indices(&touching)?;
     Ok(Some((
         Assembled {
             size,

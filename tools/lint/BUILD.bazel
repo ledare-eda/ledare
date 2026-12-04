@@ -299,4 +299,26 @@ py_test(
     deps = ["@rules_python//python/runfiles"],
 )
 
+# Fixture outside `ledare/` forwarding a PDK target, for `//ledare/lint`'s
+# analysis test that a non-test `ledare` target cannot reach a PDK transitively
+# through `data`.
+filegroup(
+    name = "pdk_names_outside_ledare_fixture",
+    srcs = ["//pdks/sky130A:descriptor"],
+    tags = ["manual"],
+    visibility = ["//ledare/lint:__pkg__"],
+)
+
+# Fixture outside `ledare/` generating an output file from a PDK target, for
+# `//ledare/lint`'s analysis test that `apply_to_generating_rules = True`
+# carries PDK dependencies through output-file edges.
+genrule(
+    name = "pdk_names_outside_ledare_genrule",
+    srcs = ["//pdks/sky130A:sky130A_descriptor_binpb"],
+    outs = ["pdk_names_outside_ledare_genrule.txt"],
+    cmd = "echo ok > $@",
+    tags = ["manual"],
+    visibility = ["//ledare/lint:__pkg__"],
+)
+
 license_check(name = "license_query")

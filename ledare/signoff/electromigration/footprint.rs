@@ -713,6 +713,124 @@ impl PointBvh {
     }
 }
 
+#[inline]
+fn resolve_cluster_root(arrays: &mut Sets, node_root: &mut [usize], idx: usize) -> usize {
+    let cur = node_root[idx];
+    if cur != usize::MAX {
+        let root = arrays.find(cur);
+        node_root[idx] = root;
+        root
+    } else {
+        usize::MAX
+    }
+}
+
+#[inline]
+fn update_uniform_cluster_root(
+    arrays: &mut Sets,
+    node_root: &mut [usize],
+    idx: usize,
+    left: usize,
+    right: usize,
+) {
+    let lr = resolve_cluster_root(arrays, node_root, left);
+    if lr != usize::MAX {
+        let rr = resolve_cluster_root(arrays, node_root, right);
+        if lr == rr {
+            node_root[idx] = lr;
+        }
+    }
+}
+
+struct DualTreeClusterer<'a> {
+    bvh: &'a RectBvh,
+    gap_f64: f64,
+    arrays: Sets,
+    node_root: Vec<usize>,
+}
+
+impl DualTreeClusterer<'_> {
+    fn join_nodes(
+        &mut self,
+        a: usize,
+        b: usize,
+        da: usize,
+        db: usize,
+        visit_budget: &mut usize,
+    ) -> Result<(), ()> {
+        if !charge_step(visit_budget) {
+            return Err(());
+        }
+        let ra = resolve_cluster_root(&mut self.arrays, &mut self.node_root, a);
+        let rb = resolve_cluster_root(&mut self.arrays, &mut self.node_root, b);
+        if ra != usize::MAX && ra == rb {
+            return Ok(());
+        }
+        if !self.bvh.nodes[a]
+            .bbox
+            .distance(&self.bvh.nodes[b].bbox)
+            .is_some_and(|d| d <= self.gap_f64)
+        {
+            return Ok(());
+        }
+        match (&self.bvh.nodes[a].kind, &self.bvh.nodes[b].kind) {
+            (&RectBvhKind::Leaf { item: u, .. }, &RectBvhKind::Leaf { item: v, .. }) => {
+                self.arrays.union(u, v);
+                let r = self.arrays.find(u);
+                self.node_root[a] = r;
+                self.node_root[b] = r;
+            }
+            (&RectBvhKind::Branch { left, right }, &RectBvhKind::Leaf { .. }) => {
+                self.join_nodes(left, b, da + 1, db, visit_budget)?;
+                self.join_nodes(right, b, da + 1, db, visit_budget)?;
+                update_uniform_cluster_root(&mut self.arrays, &mut self.node_root, a, left, right);
+            }
+            (&RectBvhKind::Leaf { .. }, &RectBvhKind::Branch { left, right }) => {
+                self.join_nodes(a, left, da, db + 1, visit_budget)?;
+                self.join_nodes(a, right, da, db + 1, visit_budget)?;
+                update_uniform_cluster_root(&mut self.arrays, &mut self.node_root, b, left, right);
+            }
+            (
+                &RectBvhKind::Branch {
+                    left: al,
+                    right: ar,
+                },
+                &RectBvhKind::Branch {
+                    left: bl,
+                    right: br,
+                },
+            ) => {
+                if da <= db {
+                    self.join_nodes(al, b, da + 1, db, visit_budget)?;
+                    self.join_nodes(ar, b, da + 1, db, visit_budget)?;
+                    update_uniform_cluster_root(&mut self.arrays, &mut self.node_root, a, al, ar);
+                } else {
+                    self.join_nodes(a, bl, da, db + 1, visit_budget)?;
+                    self.join_nodes(a, br, da, db + 1, visit_budget)?;
+                    update_uniform_cluster_root(&mut self.arrays, &mut self.node_root, b, bl, br);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn cluster_node(
+        &mut self,
+        idx: usize,
+        depth: usize,
+        visit_budget: &mut usize,
+    ) -> Result<(), ()> {
+        let RectBvhKind::Branch { left, right } = self.bvh.nodes[idx].kind else {
+            return Ok(());
+        };
+        self.cluster_node(left, depth + 1, visit_budget)?;
+        self.cluster_node(right, depth + 1, visit_budget)?;
+        self.join_nodes(left, right, depth + 1, depth + 1, visit_budget)?;
+        update_uniform_cluster_root(&mut self.arrays, &mut self.node_root, idx, left, right);
+        Ok(())
+    }
+}
+
 /// Clusters `rects` into connected components under Euclidean rectangle
 /// distance `<= gap as f64` using a bottom-up dual-tree self-join over a
 /// balanced 2D `RectBvh` with lazy union-find root propagation:
@@ -754,7 +872,7 @@ pub(crate) fn cluster_rects_within_gap(
             .map(|(i, r)| (r, i))
             .collect(),
     );
-    let mut node_root: Vec<usize> = bvh
+    let node_root: Vec<usize> = bvh
         .nodes
         .iter()
         .map(|node| match node.kind {
@@ -762,244 +880,16 @@ pub(crate) fn cluster_rects_within_gap(
             RectBvhKind::Branch { .. } => usize::MAX,
         })
         .collect();
-    let gap_f64 = gap as f64;
-
-    #[inline]
-    fn resolve(arrays: &mut Sets, node_root: &mut [usize], idx: usize) -> usize {
-        let cur = node_root[idx];
-        if cur != usize::MAX {
-            let root = arrays.find(cur);
-            node_root[idx] = root;
-            root
-        } else {
-            usize::MAX
-        }
-    }
-
-    #[inline]
-    fn update_uniform(
-        arrays: &mut Sets,
-        node_root: &mut [usize],
-        idx: usize,
-        left: usize,
-        right: usize,
-    ) {
-        let lr = resolve(arrays, node_root, left);
-        if lr != usize::MAX {
-            let rr = resolve(arrays, node_root, right);
-            if lr == rr {
-                node_root[idx] = lr;
-            }
-        }
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn join_nodes(
-        bvh: &RectBvh,
-        a: usize,
-        b: usize,
-        da: usize,
-        db: usize,
-        gap_f64: f64,
-        arrays: &mut Sets,
-        node_root: &mut [usize],
-        visit_budget: &mut usize,
-    ) -> Result<(), ()> {
-        if !charge_step(visit_budget) {
-            return Err(());
-        }
-        let ra = resolve(arrays, node_root, a);
-        let rb = resolve(arrays, node_root, b);
-        if ra != usize::MAX && ra == rb {
-            return Ok(());
-        }
-        if !bvh.nodes[a]
-            .bbox
-            .distance(&bvh.nodes[b].bbox)
-            .is_some_and(|d| d <= gap_f64)
-        {
-            return Ok(());
-        }
-        match (&bvh.nodes[a].kind, &bvh.nodes[b].kind) {
-            (&RectBvhKind::Leaf { item: u, .. }, &RectBvhKind::Leaf { item: v, .. }) => {
-                arrays.union(u, v);
-                let r = arrays.find(u);
-                node_root[a] = r;
-                node_root[b] = r;
-            }
-            (&RectBvhKind::Branch { left, right }, &RectBvhKind::Leaf { .. }) => {
-                join_nodes(
-                    bvh,
-                    left,
-                    b,
-                    da + 1,
-                    db,
-                    gap_f64,
-                    arrays,
-                    node_root,
-                    visit_budget,
-                )?;
-                join_nodes(
-                    bvh,
-                    right,
-                    b,
-                    da + 1,
-                    db,
-                    gap_f64,
-                    arrays,
-                    node_root,
-                    visit_budget,
-                )?;
-                update_uniform(arrays, node_root, a, left, right);
-            }
-            (&RectBvhKind::Leaf { .. }, &RectBvhKind::Branch { left, right }) => {
-                join_nodes(
-                    bvh,
-                    a,
-                    left,
-                    da,
-                    db + 1,
-                    gap_f64,
-                    arrays,
-                    node_root,
-                    visit_budget,
-                )?;
-                join_nodes(
-                    bvh,
-                    a,
-                    right,
-                    da,
-                    db + 1,
-                    gap_f64,
-                    arrays,
-                    node_root,
-                    visit_budget,
-                )?;
-                update_uniform(arrays, node_root, b, left, right);
-            }
-            (
-                &RectBvhKind::Branch {
-                    left: al,
-                    right: ar,
-                },
-                &RectBvhKind::Branch {
-                    left: bl,
-                    right: br,
-                },
-            ) => {
-                if da <= db {
-                    join_nodes(
-                        bvh,
-                        al,
-                        b,
-                        da + 1,
-                        db,
-                        gap_f64,
-                        arrays,
-                        node_root,
-                        visit_budget,
-                    )?;
-                    join_nodes(
-                        bvh,
-                        ar,
-                        b,
-                        da + 1,
-                        db,
-                        gap_f64,
-                        arrays,
-                        node_root,
-                        visit_budget,
-                    )?;
-                    update_uniform(arrays, node_root, a, al, ar);
-                } else {
-                    join_nodes(
-                        bvh,
-                        a,
-                        bl,
-                        da,
-                        db + 1,
-                        gap_f64,
-                        arrays,
-                        node_root,
-                        visit_budget,
-                    )?;
-                    join_nodes(
-                        bvh,
-                        a,
-                        br,
-                        da,
-                        db + 1,
-                        gap_f64,
-                        arrays,
-                        node_root,
-                        visit_budget,
-                    )?;
-                    update_uniform(arrays, node_root, b, bl, br);
-                }
-            }
-        }
-        Ok(())
-    }
-
-    fn cluster_node(
-        bvh: &RectBvh,
-        idx: usize,
-        depth: usize,
-        gap_f64: f64,
-        arrays: &mut Sets,
-        node_root: &mut [usize],
-        visit_budget: &mut usize,
-    ) -> Result<(), ()> {
-        let RectBvhKind::Branch { left, right } = bvh.nodes[idx].kind else {
-            return Ok(());
-        };
-        cluster_node(
-            bvh,
-            left,
-            depth + 1,
-            gap_f64,
-            arrays,
-            node_root,
-            visit_budget,
-        )?;
-        cluster_node(
-            bvh,
-            right,
-            depth + 1,
-            gap_f64,
-            arrays,
-            node_root,
-            visit_budget,
-        )?;
-        join_nodes(
-            bvh,
-            left,
-            right,
-            depth + 1,
-            depth + 1,
-            gap_f64,
-            arrays,
-            node_root,
-            visit_budget,
-        )?;
-        update_uniform(arrays, node_root, idx, left, right);
-        Ok(())
-    }
-
-    if cluster_node(
-        &bvh,
-        0,
-        0,
-        gap_f64,
-        &mut arrays,
-        &mut node_root,
-        visit_budget,
-    )
-    .is_err()
-    {
+    let mut clusterer = DualTreeClusterer {
+        bvh: &bvh,
+        gap_f64: gap as f64,
+        arrays,
+        node_root,
+    };
+    if clusterer.cluster_node(0, 0, visit_budget).is_err() {
         return Ok(None);
     }
-    Ok(Some(arrays))
+    Ok(Some(clusterer.arrays))
 }
 
 /// Exact `u128` piece-union containment check: returns `Ok(Some(piece_idx))`
@@ -1253,6 +1143,299 @@ impl AttachedTerminal {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
+fn partition_cut_to_cut(
+    num_pins: usize,
+    attached_cuts: &[AttachedTerminal],
+    cut_cut_items: Vec<(Rect, usize, usize)>,
+    inside: &InsideLookup<'_>,
+    layer_shape_bvh: &RectBvh,
+    shape_to_piece: &[usize],
+    piece_idx: usize,
+    uf: &mut Sets,
+    step_budget: &mut usize,
+) -> Option<()> {
+    if cut_cut_items.is_empty() {
+        return Some(());
+    }
+    let cut_cut_bvh = RectBvh::build_tagged(cut_cut_items);
+    for (ai, attached) in attached_cuts.iter().enumerate() {
+        if attached.proven_disjoint {
+            continue;
+        }
+        let term_a = num_pins + ai;
+        for &ra in &attached.rects {
+            if !charge_step(step_budget) {
+                return None;
+            }
+            cut_cut_bvh
+                .for_each_overlapping_budgeted(
+                    &ra,
+                    step_budget,
+                    uf,
+                    |uf, tag| tag <= term_a || uf.find(tag) == uf.find(term_a),
+                    |uf, rb, term_b, _, budget| {
+                        if term_b > term_a
+                            && uf.find(term_a) != uf.find(term_b)
+                            && let Some(inter) = rect_intersection(&ra, &rb)
+                            && inside.overlaps_piece_budgeted(
+                                &inter,
+                                layer_shape_bvh,
+                                shape_to_piece,
+                                piece_idx,
+                                budget,
+                            )?
+                        {
+                            uf.union(term_a, term_b);
+                        }
+                        Ok(true)
+                    },
+                )
+                .ok()?;
+        }
+    }
+    Some(())
+}
+
+type PinBox = (usize, usize, usize, usize);
+
+struct BlockPinsPartition {
+    dedup_boxes: Vec<(PinBox, usize)>,
+    pin_box_bvh: Option<RectBvh>,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn partition_block_pins(
+    pins: &[(f64, f64)],
+    block_pins: &[usize],
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    p: usize,
+    q: usize,
+    uf: &mut Sets,
+    present: &mut [bool],
+    step_budget: &mut usize,
+) -> Option<BlockPinsPartition> {
+    let mut box_rep: HashMap<PinBox, usize> = HashMap::new();
+    let mut dedup_boxes: Vec<(PinBox, usize)> = Vec::new();
+    let mut max_box_cells = 0usize;
+    for &pi in block_pins {
+        if !charge_step(step_budget) {
+            return None;
+        }
+        let (px, py) = pins[pi];
+        let sr = cell_range_closed(x, w, p, px);
+        let tr = cell_range_closed(y, h, q, py);
+        if sr.is_empty() || tr.is_empty() {
+            continue;
+        }
+        present[pi] = true;
+        let key = (sr.start, sr.end, tr.start, tr.end);
+        if let Some(&rep) = box_rep.get(&key) {
+            uf.union(rep, pi);
+        } else {
+            box_rep.insert(key, pi);
+            dedup_boxes.push((key, pi));
+            let cells = (sr.end - sr.start).saturating_mul(tr.end - tr.start);
+            max_box_cells = max_box_cells.max(cells);
+        }
+    }
+    let mut pin_box_bvh: Option<RectBvh> = None;
+    if dedup_boxes.len() > 1 {
+        if max_box_cells <= 16 {
+            let mut cell_owner: HashMap<(usize, usize), usize> = HashMap::new();
+            for &((s0, s1, t0, t1), rep) in &dedup_boxes {
+                for s in s0..s1 {
+                    for t in t0..t1 {
+                        if !charge_step(step_budget) {
+                            return None;
+                        }
+                        if let Some(&prev) = cell_owner.get(&(s, t)) {
+                            uf.union(prev, rep);
+                        } else {
+                            cell_owner.insert((s, t), rep);
+                        }
+                    }
+                }
+            }
+        } else {
+            let items: Vec<(Rect, usize, usize)> = dedup_boxes
+                .iter()
+                .map(|&((s0, s1, t0, t1), rep)| {
+                    (
+                        Rect::new(s0 as i64, t0 as i64, s1 as i64, t1 as i64),
+                        rep,
+                        rep,
+                    )
+                })
+                .collect();
+            let bvh = RectBvh::build_tagged(items);
+            for &((s0, s1, t0, t1), rep_a) in &dedup_boxes {
+                let qr = Rect::new(s0 as i64, t0 as i64, s1 as i64, t1 as i64);
+                bvh.for_each_overlapping_budgeted(
+                    &qr,
+                    step_budget,
+                    uf,
+                    |uf, rep_b| rep_b <= rep_a || uf.find(rep_b) == uf.find(rep_a),
+                    |uf, _, rep_b, _, _| {
+                        if rep_b > rep_a {
+                            uf.union(rep_a, rep_b);
+                        }
+                        Ok(true)
+                    },
+                )
+                .ok()?;
+            }
+            pin_box_bvh = Some(bvh);
+        }
+    }
+    Some(BlockPinsPartition {
+        dedup_boxes,
+        pin_box_bvh,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn partition_block_pin_cuts(
+    attached_cuts: &[AttachedTerminal],
+    pin_cut_bvh: &RectBvh,
+    x: f64,
+    x_hi: f64,
+    y: f64,
+    y_hi: f64,
+    p: usize,
+    q: usize,
+    dedup_boxes: &[(PinBox, usize)],
+    pin_box_bvh: &mut Option<RectBvh>,
+    uf: &mut Sets,
+    step_budget: &mut usize,
+) -> Option<()> {
+    let (w, h) = (x_hi - x, y_hi - y);
+    let block_query = Rect {
+        x0: x.floor() as i64,
+        y0: y.floor() as i64,
+        x1: x_hi.ceil() as i64,
+        y1: y_hi.ceil() as i64,
+    };
+    let mut full_block_cut_rep: Option<usize> = None;
+    let mut partial_cuts: Vec<(Rect, usize)> = Vec::new();
+    let mut cut_state = (&mut *uf, &mut full_block_cut_rep, &mut partial_cuts);
+    let record_cut_in_block = |uf: &mut Sets,
+                               full_rep: &mut Option<usize>,
+                               partial: &mut Vec<(Rect, usize)>,
+                               cut_rect: Rect,
+                               cut_term: usize| {
+        let (cx0, cy0, cx1, cy1) = (
+            cut_rect.x0 as f64,
+            cut_rect.y0 as f64,
+            cut_rect.x1 as f64,
+            cut_rect.y1 as f64,
+        );
+        if !(x < cx1 && cx0 < x_hi && y < cy1 && cy0 < y_hi) {
+            return;
+        }
+        let cs = cell_range_open(x, w, p, cx0, cx1);
+        let ct = cell_range_open(y, h, q, cy0, cy1);
+        if cs.is_empty() || ct.is_empty() {
+            return;
+        }
+        if cs.start == 0 && cs.end == p && ct.start == 0 && ct.end == q {
+            match *full_rep {
+                None => *full_rep = Some(cut_term),
+                Some(rep) => uf.union(rep, cut_term),
+            }
+        } else {
+            partial.push((
+                Rect::new(
+                    cs.start as i64,
+                    ct.start as i64,
+                    cs.end as i64,
+                    ct.end as i64,
+                ),
+                cut_term,
+            ));
+        }
+    };
+    pin_cut_bvh
+        .for_each_overlapping_budgeted(
+            &block_query,
+            step_budget,
+            &mut cut_state,
+            |(uf, full_rep, _), tag| full_rep.is_some_and(|rep| uf.find(rep) == uf.find(tag)),
+            |(uf, full_rep, partial), leaf_rect, item, cut_term, budget| {
+                if item == usize::MAX {
+                    record_cut_in_block(uf, full_rep, partial, leaf_rect, cut_term);
+                } else {
+                    for &r in &attached_cuts[item].rects {
+                        if !charge_step(budget) {
+                            return Err(());
+                        }
+                        if r.overlaps(&block_query) {
+                            record_cut_in_block(uf, full_rep, partial, r, cut_term);
+                        }
+                    }
+                }
+                Ok(true)
+            },
+        )
+        .ok()?;
+
+    if let Some(cut_rep) = full_block_cut_rep {
+        for &(_, pin_rep) in dedup_boxes {
+            if !charge_step(step_budget) {
+                return None;
+            }
+            uf.union(cut_rep, pin_rep);
+        }
+    }
+    if partial_cuts.is_empty() {
+        return Some(());
+    }
+    if dedup_boxes.len() <= 16 {
+        for (cr, cut_term) in partial_cuts {
+            for &((s0, s1, t0, t1), pin_rep) in dedup_boxes {
+                if !charge_step(step_budget) {
+                    return None;
+                }
+                let pr = Rect::new(s0 as i64, t0 as i64, s1 as i64, t1 as i64);
+                if cr.overlaps(&pr) {
+                    uf.union(cut_term, pin_rep);
+                }
+            }
+        }
+    } else {
+        let bvh = pin_box_bvh.get_or_insert_with(|| {
+            let items: Vec<(Rect, usize, usize)> = dedup_boxes
+                .iter()
+                .map(|&((s0, s1, t0, t1), rep)| {
+                    (
+                        Rect::new(s0 as i64, t0 as i64, s1 as i64, t1 as i64),
+                        rep,
+                        rep,
+                    )
+                })
+                .collect();
+            RectBvh::build_tagged(items)
+        });
+        for (cr, cut_term) in partial_cuts {
+            bvh.for_each_overlapping_budgeted(
+                &cr,
+                step_budget,
+                uf,
+                |uf, pin_rep| uf.find(pin_rep) == uf.find(cut_term),
+                |uf, _, pin_rep, _, _| {
+                    uf.union(cut_term, pin_rep);
+                    Ok(true)
+                },
+            )
+            .ok()?;
+        }
+    }
+    Some(())
+}
+
 /// Computes the canonical terminal equivalence partition (and per-terminal
 /// mesh presence) over `T_P` (indices `0..pins.len()` for pin exits, followed
 /// by `pins.len()..pins.len() + attached_cuts.len()` for attached cut arrays)
@@ -1290,10 +1473,6 @@ fn partition_on_grid(
     }
     let mut present = vec![false; num_terms];
 
-    // Cut-to-cut BVH holds only attached arrays NOT already proven disjoint
-    // from every other cut and candidate footprint on the layer.
-    // Pin-to-cut BVH retains ALL attached arrays (indexing one `bound` leaf per
-    // `proven_disjoint` array and individual rects for unfootprinted arrays).
     let mut cut_cut_items: Vec<(Rect, usize, usize)> = Vec::new();
     let mut pin_cut_items: Vec<(Rect, usize, usize)> = Vec::with_capacity(attached_cuts.len());
     for (ai, attached) in attached_cuts.iter().enumerate() {
@@ -1328,55 +1507,19 @@ fn partition_on_grid(
         }
     }
 
-    // Case (i): cut-cut merges over arrays not already proven disjoint. Since
-    // every cut edge inside the piece span is an exact grid line of `(xs, ys)`
-    // and all coordinates are `< 2^52 nm`, two cuts share a mesh cell iff their
-    // strict intersection overlaps the piece. Subtrees whose uniform tag is
-    // `<= term_a` or already unioned with `term_a` are pruned in `O(1)`, and
-    // total work is capped by `step_budget`.
-    if !cut_cut_items.is_empty() {
-        let cut_cut_bvh = RectBvh::build_tagged(cut_cut_items);
-        for (ai, attached) in attached_cuts.iter().enumerate() {
-            if attached.proven_disjoint {
-                continue;
-            }
-            let term_a = num_pins + ai;
-            for &ra in &attached.rects {
-                if !charge_step(&mut step_budget) {
-                    return None;
-                }
-                cut_cut_bvh
-                    .for_each_overlapping_budgeted(
-                        &ra,
-                        &mut step_budget,
-                        &mut uf,
-                        |uf, tag| tag <= term_a || uf.find(tag) == uf.find(term_a),
-                        |uf, rb, term_b, _, budget| {
-                            if term_b > term_a
-                                && uf.find(term_a) != uf.find(term_b)
-                                && let Some(inter) = rect_intersection(&ra, &rb)
-                                && inside.overlaps_piece_budgeted(
-                                    &inter,
-                                    layer_shape_bvh,
-                                    shape_to_piece,
-                                    piece_idx,
-                                    budget,
-                                )?
-                            {
-                                uf.union(term_a, term_b);
-                            }
-                            Ok(true)
-                        },
-                    )
-                    .ok()?;
-            }
-        }
-    }
+    partition_cut_to_cut(
+        num_pins,
+        attached_cuts,
+        cut_cut_items,
+        &inside,
+        layer_shape_bvh,
+        shape_to_piece,
+        piece_idx,
+        &mut uf,
+        &mut step_budget,
+    )?;
     let pin_cut_bvh = RectBvh::build_tagged(pin_cut_items);
 
-    // Cases (ii) & (iii): group pins by the (at most 4 per pin) `inside` grid
-    // blocks `(i, j)` they touch, then compute exact local `(p, q)` sub-cell
-    // ranges via `O(log p + log q)` binary search.
     let mut pins_by_block: HashMap<(usize, usize), Vec<usize>> = HashMap::new();
     for (pi, &(px, py)) in pins.iter().enumerate() {
         for i in mesh::mesh_ranges(px, px, xs, true) {
@@ -1395,210 +1538,39 @@ fn partition_on_grid(
         let (x, y) = (xs[i], ys[j]);
         let (w, h) = (xs[i + 1] - x, ys[j + 1] - y);
         let (p, q) = mesh::block_divisions(w, h, aspect)?;
-
-        // Deduplicate identical `(s_lo, s_hi, t_lo, t_hi)` pin boxes in O(B),
-        // unioning duplicates immediately and recording exact pin presence.
-        let mut box_rep: HashMap<(usize, usize, usize, usize), usize> = HashMap::new();
-        let mut dedup_boxes: Vec<((usize, usize, usize, usize), usize)> = Vec::new();
-        let mut max_box_cells = 0usize;
-        for pi in block_pins {
-            if !charge_step(&mut step_budget) {
-                return None;
-            }
-            let (px, py) = pins[pi];
-            let sr = cell_range_closed(x, w, p, px);
-            let tr = cell_range_closed(y, h, q, py);
-            if sr.is_empty() || tr.is_empty() {
-                continue;
-            }
-            present[pi] = true;
-            let key = (sr.start, sr.end, tr.start, tr.end);
-            if let Some(&rep) = box_rep.get(&key) {
-                uf.union(rep, pi);
-            } else {
-                box_rep.insert(key, pi);
-                dedup_boxes.push((key, pi));
-                let cells = (sr.end - sr.start).saturating_mul(tr.end - tr.start);
-                max_box_cells = max_box_cells.max(cells);
-            }
-        }
+        let BlockPinsPartition {
+            dedup_boxes,
+            mut pin_box_bvh,
+        } = partition_block_pins(
+            pins,
+            &block_pins,
+            x,
+            y,
+            w,
+            h,
+            p,
+            q,
+            &mut uf,
+            &mut present,
+            &mut step_budget,
+        )?;
         if dedup_boxes.is_empty() {
             continue;
         }
-
-        // Case (ii): pin-pin merges inside block `(i, j)`.
-        let mut pin_box_bvh: Option<RectBvh> = None;
-        if dedup_boxes.len() > 1 {
-            if max_box_cells <= 16 {
-                let mut cell_owner: HashMap<(usize, usize), usize> = HashMap::new();
-                for &((s0, s1, t0, t1), rep) in &dedup_boxes {
-                    for s in s0..s1 {
-                        for t in t0..t1 {
-                            if !charge_step(&mut step_budget) {
-                                return None;
-                            }
-                            if let Some(&prev) = cell_owner.get(&(s, t)) {
-                                uf.union(prev, rep);
-                            } else {
-                                cell_owner.insert((s, t), rep);
-                            }
-                        }
-                    }
-                }
-            } else {
-                let items: Vec<(Rect, usize, usize)> = dedup_boxes
-                    .iter()
-                    .map(|&((s0, s1, t0, t1), rep)| {
-                        (
-                            Rect::new(s0 as i64, t0 as i64, s1 as i64, t1 as i64),
-                            rep,
-                            rep,
-                        )
-                    })
-                    .collect();
-                let bvh = RectBvh::build_tagged(items);
-                for &((s0, s1, t0, t1), rep_a) in &dedup_boxes {
-                    let qr = Rect::new(s0 as i64, t0 as i64, s1 as i64, t1 as i64);
-                    bvh.for_each_overlapping_budgeted(
-                        &qr,
-                        &mut step_budget,
-                        &mut uf,
-                        |uf, rep_b| rep_b <= rep_a || uf.find(rep_b) == uf.find(rep_a),
-                        |uf, _, rep_b, _, _| {
-                            if rep_b > rep_a {
-                                uf.union(rep_a, rep_b);
-                            }
-                            Ok(true)
-                        },
-                    )
-                    .ok()?;
-                }
-                pin_box_bvh = Some(bvh);
-            }
-        }
-
-        // Case (iii): pin-cut merges inside block `(i, j)` across ALL attached
-        // arrays (including `proven_disjoint` arrays, expanding their exact
-        // `rects` whenever `block_query` overlaps their bounding box).
-        let block_query = Rect {
-            x0: x.floor() as i64,
-            y0: y.floor() as i64,
-            x1: xs[i + 1].ceil() as i64,
-            y1: ys[j + 1].ceil() as i64,
-        };
-        let mut full_block_cut_rep: Option<usize> = None;
-        let mut partial_cuts: Vec<(Rect, usize)> = Vec::new();
-        let mut cut_state = (&mut uf, &mut full_block_cut_rep, &mut partial_cuts);
-        let record_cut_in_block = |uf: &mut Sets,
-                                   full_rep: &mut Option<usize>,
-                                   partial: &mut Vec<(Rect, usize)>,
-                                   cut_rect: Rect,
-                                   cut_term: usize| {
-            let (cx0, cy0, cx1, cy1) = (
-                cut_rect.x0 as f64,
-                cut_rect.y0 as f64,
-                cut_rect.x1 as f64,
-                cut_rect.y1 as f64,
-            );
-            if !(x < cx1 && cx0 < xs[i + 1] && y < cy1 && cy0 < ys[j + 1]) {
-                return;
-            }
-            let cs = cell_range_open(x, w, p, cx0, cx1);
-            let ct = cell_range_open(y, h, q, cy0, cy1);
-            if cs.is_empty() || ct.is_empty() {
-                return;
-            }
-            if cs.start == 0 && cs.end == p && ct.start == 0 && ct.end == q {
-                match *full_rep {
-                    None => *full_rep = Some(cut_term),
-                    Some(rep) => uf.union(rep, cut_term),
-                }
-            } else {
-                partial.push((
-                    Rect::new(
-                        cs.start as i64,
-                        ct.start as i64,
-                        cs.end as i64,
-                        ct.end as i64,
-                    ),
-                    cut_term,
-                ));
-            }
-        };
-        pin_cut_bvh
-            .for_each_overlapping_budgeted(
-                &block_query,
-                &mut step_budget,
-                &mut cut_state,
-                |(uf, full_rep, _), tag| full_rep.is_some_and(|rep| uf.find(rep) == uf.find(tag)),
-                |(uf, full_rep, partial), leaf_rect, item, cut_term, budget| {
-                    if item == usize::MAX {
-                        record_cut_in_block(uf, full_rep, partial, leaf_rect, cut_term);
-                    } else {
-                        for &r in &attached_cuts[item].rects {
-                            if !charge_step(budget) {
-                                return Err(());
-                            }
-                            if r.overlaps(&block_query) {
-                                record_cut_in_block(uf, full_rep, partial, r, cut_term);
-                            }
-                        }
-                    }
-                    Ok(true)
-                },
-            )
-            .ok()?;
-
-        if let Some(cut_rep) = full_block_cut_rep {
-            for &(_, pin_rep) in &dedup_boxes {
-                if !charge_step(&mut step_budget) {
-                    return None;
-                }
-                uf.union(cut_rep, pin_rep);
-            }
-        }
-        if !partial_cuts.is_empty() {
-            if dedup_boxes.len() <= 16 {
-                for (cr, cut_term) in partial_cuts {
-                    for &((s0, s1, t0, t1), pin_rep) in &dedup_boxes {
-                        if !charge_step(&mut step_budget) {
-                            return None;
-                        }
-                        let pr = Rect::new(s0 as i64, t0 as i64, s1 as i64, t1 as i64);
-                        if cr.overlaps(&pr) {
-                            uf.union(cut_term, pin_rep);
-                        }
-                    }
-                }
-            } else {
-                let bvh = pin_box_bvh.get_or_insert_with(|| {
-                    let items: Vec<(Rect, usize, usize)> = dedup_boxes
-                        .iter()
-                        .map(|&((s0, s1, t0, t1), rep)| {
-                            (
-                                Rect::new(s0 as i64, t0 as i64, s1 as i64, t1 as i64),
-                                rep,
-                                rep,
-                            )
-                        })
-                        .collect();
-                    RectBvh::build_tagged(items)
-                });
-                for (cr, cut_term) in partial_cuts {
-                    bvh.for_each_overlapping_budgeted(
-                        &cr,
-                        &mut step_budget,
-                        &mut uf,
-                        |uf, pin_rep| uf.find(pin_rep) == uf.find(cut_term),
-                        |uf, _, pin_rep, _, _| {
-                            uf.union(cut_term, pin_rep);
-                            Ok(true)
-                        },
-                    )
-                    .ok()?;
-                }
-            }
-        }
+        partition_block_pin_cuts(
+            attached_cuts,
+            &pin_cut_bvh,
+            x,
+            xs[i + 1],
+            y,
+            ys[j + 1],
+            p,
+            q,
+            &dedup_boxes,
+            &mut pin_box_bvh,
+            &mut uf,
+            &mut step_budget,
+        )?;
     }
 
     Some(TerminalPartition {

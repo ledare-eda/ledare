@@ -10,13 +10,36 @@ package(
 
 # Each PDK's compiled descriptor, from which the `pdk_names` aspect reads the
 # PDKs' names and families when configured via
-# `--//ledare/lint:pdk_descriptors=//pdks:descriptors` in `.bazelrc`.
+# `--//ledare/lint:pdk_descriptors=//pdks:descriptors` in `.bazelrc`. Depends on
+# the standalone `binary_proto` targets rather than `:descriptor` (which wraps
+# the full `ledare_pdk` rule) so the aspect analyses only the two descriptor
+# rules per configuration.
 filegroup(
     name = "descriptors",
     srcs = [
-        "//pdks/gf180mcuD:descriptor",
-        "//pdks/sky130A:descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+        "//pdks/sky130A:sky130A_descriptor_binpb",
     ],
+)
+
+config_setting(
+    name = "pdk_names_dbg_mode",
+    values = {"compilation_mode": "dbg"},
+    visibility = ["//visibility:private"],
+)
+
+# Fixture for `//ledare/lint:pdk_names_resolves_select_descriptors_in_target_config_test`:
+# selects a descriptor only in `--compilation_mode=dbg` (which `cfg = "exec"`
+# resets to `opt`), verifying that `pdk_names` resolves `pdk_descriptors` in the
+# build's target configuration.
+filegroup(
+    name = "pdk_descriptors_select_fixture",
+    srcs = select({
+        ":pdk_names_dbg_mode": ["//pdks/sky130A:sky130A_descriptor_binpb"],
+        "//conditions:default": [],
+    }),
+    tags = ["manual"],
+    visibility = ["//ledare/lint:__pkg__"],
 )
 
 # Each PDK's compiled subcircuit cell-devices file, for tests that run

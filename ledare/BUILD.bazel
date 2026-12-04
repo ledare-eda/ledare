@@ -48,6 +48,7 @@ exports_files(
         "language_versions.bzl",
         "ledare.bzl",
         "pdk.bzl",
+        "pdk_checks.bzl",
         "values.bzl",
         "verification.bzl",
     ],

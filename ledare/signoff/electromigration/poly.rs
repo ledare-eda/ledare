@@ -335,6 +335,142 @@ struct Measurement {
     units: Units,
 }
 
+/// Connected-component slice and precomputed poly-run metadata shared across
+/// all resistance corners and exits of that component.
+struct ComponentTarget<'a> {
+    component: &'a [usize],
+    member: &'a [bool],
+    on: &'a [usize],
+    here: &'a [usize],
+    inside: &'a [usize],
+    run_rows: &'a [&'a [usize]],
+    poly_overhead: usize,
+}
+
+fn poly_readout_overhead(n_sec: usize, n_cut: usize, inside_len: usize) -> usize {
+    let max_rows = n_sec.max(n_cut).max(inside_len);
+    let max_temp = n_sec.max(n_cut).saturating_mul(2).max(inside_len);
+    // Include `Names::add`'s `sizes` scratch (`1` double/col) when nonempty.
+    if max_rows > 0 {
+        max_rows
+            .saturating_add(max_temp)
+            .saturating_add(1)
+            .saturating_mul(std::mem::size_of::<f64>())
+    } else {
+        0
+    }
+}
+
+fn poly_run_drop_mv(
+    solved: &Solved,
+    pot_chunk: &[f64],
+    local: usize,
+    run: &[usize],
+    poly_runs: &PolyRuns<'_>,
+) -> f64 {
+    let mut first_val = true;
+    let mut hi = 0.0;
+    let mut lo = 0.0;
+    let mut has_nan = false;
+    let mut visit = |val: f64| {
+        if has_nan {
+            return;
+        }
+        if val.is_nan() {
+            hi = val;
+            lo = val;
+            has_nan = true;
+        } else if first_val {
+            hi = val;
+            lo = val;
+            first_val = false;
+        } else {
+            if val > hi {
+                hi = val;
+            }
+            if val < lo {
+                lo = val;
+            }
+        }
+    };
+    for &r in run {
+        visit(poly_runs.low[r].iter().fold(0.0, |s, &(n, v)| {
+            s + v * solved.potential_in_chunk(pot_chunk, n, local)
+        }));
+    }
+    for &r in run {
+        visit(poly_runs.high[r].iter().fold(0.0, |s, &(n, v)| {
+            s + v * solved.potential_in_chunk(pot_chunk, n, local)
+        }));
+    }
+    (hi - lo) * 1e3
+}
+
+struct PolyChunkRecorders<'a, 'b> {
+    units: &'a Units,
+    section_names: &'a mut Names,
+    cut_names: &'a mut Names,
+    drops: &'a mut Drops,
+    readout_buf: &'a mut Vec<f64>,
+    sec_rec: &'a mut BatchRecorder<'b>,
+    cut_rec: &'a mut BatchRecorder<'b>,
+    drops_batch: &'a mut DropsBatch,
+}
+
+fn record_poly_chunk(
+    solved: &Solved,
+    pot_chunk: &[f64],
+    count: usize,
+    comp: &ComponentTarget<'_>,
+    poly_runs: &PolyRuns<'_>,
+    rec: &mut PolyChunkRecorders<'_, '_>,
+    of: &impl Fn(usize) -> By,
+) -> Result<(), Refused> {
+    let n_sec = rec.units.per_section.len();
+    let n_cut = rec.units.per_cut.len();
+    let max_rows = n_sec.max(n_cut).max(comp.inside.len());
+    let buf_len = max_rows
+        .checked_mul(count)
+        .ok_or_else(|| Raised::Memory("poly readout size overflow".to_string()))?;
+    rec.readout_buf.clear();
+    if rec.readout_buf.capacity() < buf_len {
+        rec.readout_buf.try_reserve_exact(buf_len).map_err(|_| {
+            Raised::Memory(format!(
+                "Unable to allocate poly readout buffer ({max_rows} x {count})"
+            ))
+        })?;
+    }
+    for s in 0..n_sec {
+        let unit = rec.units.per_section[s];
+        for local in 0..count {
+            rec.readout_buf
+                .push((solved.read_section(pot_chunk, s, local) * unit).abs());
+        }
+    }
+    rec.sec_rec
+        .push(rec.section_names, matrix(rec.readout_buf, n_sec, count))?;
+    rec.readout_buf.clear();
+    for c in 0..n_cut {
+        let unit = rec.units.per_cut[c];
+        for local in 0..count {
+            rec.readout_buf
+                .push((solved.read_cut(pot_chunk, c, local) * unit).abs());
+        }
+    }
+    rec.cut_rec
+        .push(rec.cut_names, matrix(rec.readout_buf, n_cut, count))?;
+    rec.readout_buf.clear();
+    for run in comp.run_rows {
+        for local in 0..count {
+            rec.readout_buf
+                .push(poly_run_drop_mv(solved, pot_chunk, local, run, poly_runs));
+        }
+    }
+    rec.drops_batch
+        .push(rec.drops, comp.inside, rec.readout_buf, count, of)?;
+    Ok(())
+}
+
 impl Measurement {
     fn new(network: &Network, ks: &[usize], group_count: usize) -> Result<Self, Raised> {
         let drops = Drops {
@@ -491,6 +627,37 @@ impl<'a> Net<'a> {
         })
     }
 
+    /// Resolves a component's exit pins, reporting no-pin imbalances and falling
+    /// back to the first carrying feed node when no pin touches the component.
+    fn resolve_component_exits(
+        &self,
+        member: &[bool],
+        on: &[usize],
+        here: &[usize],
+        net_feeds: &NetFeeds,
+        problems: &mut Vec<Problem>,
+    ) -> Result<Vec<Exit>, Raised> {
+        let leaving = measuring::exits(self.network, member)?;
+        if !leaving.is_empty() {
+            return Ok(leaving);
+        }
+        let feeds = &net_feeds.feeds;
+        let into = &net_feeds.into;
+        problems.extend(self.no_pin(feeds, on, here, into, &net_feeds.sizes)?);
+        let first = on
+            .iter()
+            .copied()
+            .find(|&n| here.iter().any(|&j| into[n][j] != 0.0));
+        let Some(first) = first else {
+            let words = "index 0 is out of bounds for axis 0 with size 0";
+            return Err(Raised::Index(words.to_string()));
+        };
+        Ok(vec![Exit {
+            nodes: vec![feeds.nodes[first]],
+            name: "no pin, so what enters it leaves through its other terminals".to_string(),
+        }])
+    }
+
     /// Solves one connected component across all resistance corners and exits,
     /// accumulating worst-case section currents and run voltage drops.
     fn measure_component(
@@ -503,7 +670,6 @@ impl<'a> Net<'a> {
     ) -> Result<(), Refused> {
         let network = self.network;
         let feeds = &net_feeds.feeds;
-        let into = &net_feeds.into;
         let mut member = vec![false; network.nodes];
         for &n in component {
             member[n] = true;
@@ -518,157 +684,108 @@ impl<'a> Net<'a> {
         let inside: Vec<usize> = (0..poly_runs.between.len())
             .filter(|&i| poly_runs.between[i].iter().all(|&n| member[n]))
             .collect();
-        let mut leaving = measuring::exits(network, &member)?;
-        if leaving.is_empty() {
-            problems.extend(self.no_pin(feeds, &on, &here, into, &net_feeds.sizes)?);
-            let first = on
-                .iter()
-                .copied()
-                .find(|&n| here.iter().any(|&j| into[n][j] != 0.0));
-            let Some(first) = first else {
-                let words = "index 0 is out of bounds for axis 0 with size 0";
-                return Err(Raised::Index(words.to_string()).into());
-            };
-            leaving = vec![Exit {
-                nodes: vec![feeds.nodes[first]],
-                name: "no pin, so what enters it leaves through its other terminals".to_string(),
-            }];
-        }
+        let leaving = self.resolve_component_exits(&member, &on, &here, net_feeds, problems)?;
         let run_rows = rows_inside(&poly_runs.rows, &inside);
-        let n_sec = network.sections.len();
-        let n_cut = network.cuts.len();
-        let max_rows = n_sec.max(n_cut).max(inside.len());
-        let max_temp = n_sec.max(n_cut).saturating_mul(2).max(inside.len());
-        // Include `Names::add`'s `sizes` scratch (`1` double/col) when nonempty.
-        let poly_overhead = if max_rows > 0 {
-            max_rows
-                .saturating_add(max_temp)
-                .saturating_add(1)
-                .saturating_mul(std::mem::size_of::<f64>())
-        } else {
-            0
+        let poly_overhead =
+            poly_readout_overhead(network.sections.len(), network.cuts.len(), inside.len());
+        let comp = ComponentTarget {
+            component,
+            member: &member,
+            on: &on,
+            here: &here,
+            inside: &inside,
+            run_rows: &run_rows,
+            poly_overhead,
         };
         for (resistances, named) in RESISTANCES {
             let sheet = Some(self.poly.at(resistances));
             let conductances = measuring::conductances(network, self.tech, resistances, sheet)?;
             for exit in &leaving {
-                let grounded: Vec<usize> = exit.nodes.iter().map(|&n| n as usize).collect();
-                let solved = Solved::of(network, component, &member, &grounded, &conductances)?;
-                let dedup =
-                    solved.deduplicate_selected_columns(&feeds.nodes, &on, here.len(), |n, c| {
-                        into[n][here[c]]
-                    });
-                let first = measurement.by.len() as i64;
-                let mut sec_rec = BatchRecorder::new(
-                    n_sec,
-                    matrix(&measurement.section_limits, n_sec, 1),
-                    first,
+                self.measure_exit(
+                    &comp,
+                    exit,
+                    named,
+                    &conductances,
+                    net_feeds,
+                    poly_runs,
+                    measurement,
                 )?;
-                let mut cut_rec =
-                    BatchRecorder::new(n_cut, matrix(&measurement.cut_limits, n_cut, 1), first)?;
-                let of = |c: usize| (here[dedup.kept[c]], named, exit.name.clone());
-                let mut drops_batch = DropsBatch::new(inside.len());
-                let mut readout_buf: Vec<f64> = Vec::new();
-                solved.solve_chunks_columns(
-                    &dedup,
-                    |n, c| into[n][here[c]],
-                    poly_overhead,
-                    self.options.solve_chunk,
-                    |k_range, pot_chunk| -> Result<(), Refused> {
-                        let count = k_range.len();
-                        let buf_len = max_rows.checked_mul(count).ok_or_else(|| {
-                            Raised::Memory("poly readout size overflow".to_string())
-                        })?;
-                        readout_buf.clear();
-                        if readout_buf.capacity() < buf_len {
-                            readout_buf.try_reserve_exact(buf_len).map_err(|_| {
-                                Raised::Memory(format!(
-                                    "Unable to allocate poly readout buffer ({max_rows} x {count})"
-                                ))
-                            })?;
-                        }
-                        for s in 0..n_sec {
-                            let unit = measurement.units.per_section[s];
-                            for local in 0..count {
-                                readout_buf
-                                    .push((solved.read_section(pot_chunk, s, local) * unit).abs());
-                            }
-                        }
-                        sec_rec.push(
-                            &mut measurement.section.names,
-                            matrix(&readout_buf, n_sec, count),
-                        )?;
-                        readout_buf.clear();
-                        for c in 0..n_cut {
-                            let unit = measurement.units.per_cut[c];
-                            for local in 0..count {
-                                readout_buf
-                                    .push((solved.read_cut(pot_chunk, c, local) * unit).abs());
-                            }
-                        }
-                        cut_rec.push(
-                            &mut measurement.cut.names,
-                            matrix(&readout_buf, n_cut, count),
-                        )?;
-                        readout_buf.clear();
-                        for run in &run_rows {
-                            for local in 0..count {
-                                let mut first_val = true;
-                                let mut hi = 0.0;
-                                let mut lo = 0.0;
-                                let mut has_nan = false;
-                                let mut visit = |val: f64| {
-                                    if has_nan {
-                                        return;
-                                    }
-                                    if val.is_nan() {
-                                        hi = val;
-                                        lo = val;
-                                        has_nan = true;
-                                    } else if first_val {
-                                        hi = val;
-                                        lo = val;
-                                        first_val = false;
-                                    } else {
-                                        if val > hi {
-                                            hi = val;
-                                        }
-                                        if val < lo {
-                                            lo = val;
-                                        }
-                                    }
-                                };
-                                for &r in *run {
-                                    visit(poly_runs.low[r].iter().fold(0.0, |s, &(n, v)| {
-                                        s + v * solved.potential_in_chunk(pot_chunk, n, local)
-                                    }));
-                                }
-                                for &r in *run {
-                                    visit(poly_runs.high[r].iter().fold(0.0, |s, &(n, v)| {
-                                        s + v * solved.potential_in_chunk(pot_chunk, n, local)
-                                    }));
-                                }
-                                readout_buf.push((hi - lo) * 1e3);
-                            }
-                        }
-                        drops_batch.push(
-                            &mut measurement.drops,
-                            &inside,
-                            &readout_buf,
-                            count,
-                            &of,
-                        )?;
-                        Ok(())
-                    },
-                )?;
-                measurement
-                    .by
-                    .extend((dedup.kept.iter()).map(|&c| (here[c], named, exit.name.clone())));
-                sec_rec.finish(measurement.section.kept())?;
-                cut_rec.finish(measurement.cut.kept())?;
-                drops_batch.finish(&mut measurement.drops, &inside, &of);
             }
         }
+        Ok(())
+    }
+
+    /// Solves one resistance corner and exit pin for a component, streaming
+    /// chunks through section, cut, and poly-run voltage-drop recorders.
+    #[allow(clippy::too_many_arguments)]
+    fn measure_exit(
+        &self,
+        comp: &ComponentTarget<'_>,
+        exit: &Exit,
+        named: &'static str,
+        conductances: &[f64],
+        net_feeds: &NetFeeds,
+        poly_runs: &PolyRuns<'_>,
+        measurement: &mut Measurement,
+    ) -> Result<(), Refused> {
+        let network = self.network;
+        let feeds = &net_feeds.feeds;
+        let into = &net_feeds.into;
+        let n_sec = network.sections.len();
+        let n_cut = network.cuts.len();
+        let grounded: Vec<usize> = exit.nodes.iter().map(|&n| n as usize).collect();
+        let solved = Solved::of(
+            network,
+            comp.component,
+            comp.member,
+            &grounded,
+            conductances,
+        )?;
+        let dedup =
+            solved.deduplicate_selected_columns(&feeds.nodes, comp.on, comp.here.len(), |n, c| {
+                into[n][comp.here[c]]
+            });
+        let first = measurement.by.len() as i64;
+        let mut sec_rec =
+            BatchRecorder::new(n_sec, matrix(&measurement.section_limits, n_sec, 1), first)?;
+        let mut cut_rec =
+            BatchRecorder::new(n_cut, matrix(&measurement.cut_limits, n_cut, 1), first)?;
+        let of = |c: usize| (comp.here[dedup.kept[c]], named, exit.name.clone());
+        let mut drops_batch = DropsBatch::new(comp.inside.len());
+        let mut readout_buf: Vec<f64> = Vec::new();
+        let mut recorders = PolyChunkRecorders {
+            units: &measurement.units,
+            section_names: &mut measurement.section.names,
+            cut_names: &mut measurement.cut.names,
+            drops: &mut measurement.drops,
+            readout_buf: &mut readout_buf,
+            sec_rec: &mut sec_rec,
+            cut_rec: &mut cut_rec,
+            drops_batch: &mut drops_batch,
+        };
+        solved.solve_chunks_columns(
+            &dedup,
+            |n, c| into[n][comp.here[c]],
+            comp.poly_overhead,
+            self.options.solve_chunk,
+            |k_range, pot_chunk| {
+                record_poly_chunk(
+                    &solved,
+                    pot_chunk,
+                    k_range.len(),
+                    comp,
+                    poly_runs,
+                    &mut recorders,
+                    &of,
+                )
+            },
+        )?;
+        measurement
+            .by
+            .extend((dedup.kept.iter()).map(|&c| (comp.here[c], named, exit.name.clone())));
+        sec_rec.finish(measurement.section.kept())?;
+        cut_rec.finish(measurement.cut.kept())?;
+        drops_batch.finish(&mut measurement.drops, comp.inside, &of);
         Ok(())
     }
 

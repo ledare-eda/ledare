@@ -4,6 +4,7 @@
 """Analysis tests for `ledare_pdk` validation wiring and `PdkInfo` propagation."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//ledare:listing.bzl", "CHECKS", "ESTIMATES")
 load("//ledare:pdk.bzl", "PdkInfo")
 
 def _pdk_validation_wired_impl(ctx):
@@ -130,4 +131,516 @@ pdk_render_runfiles_test = analysistest.make(
             providers = [PdkInfo],
         ),
     },
+)
+
+def _pdk_list_provider_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    info = target[PdkInfo]
+    actual_checks = [c.key for c in info.checks]
+    actual_pools = [p.kind for p in info.pools]
+    asserts.equals(
+        env,
+        ctx.attr.expected_checks,
+        actual_checks,
+        "PdkInfo.checks keys should preserve declaration order",
+    )
+    asserts.equals(
+        env,
+        ctx.attr.expected_pools,
+        actual_pools,
+        "PdkInfo.pools kinds should preserve declaration order",
+    )
+    list_outputs = target[OutputGroupInfo].list.to_list()
+    asserts.equals(
+        env,
+        [info.list.short_path],
+        [f.short_path for f in list_outputs],
+        "OutputGroupInfo.list should expose PdkInfo.list",
+    )
+    asserts.equals(
+        env,
+        [info.descriptor.short_path],
+        [f.short_path for f in target[DefaultInfo].files.to_list()],
+        "DefaultInfo.files should remain descriptor-only when checks and pools are set",
+    )
+    return analysistest.end(env)
+
+pdk_list_provider_test = analysistest.make(
+    _pdk_list_provider_impl,
+    attrs = {
+        "expected_checks": attr.string_list(mandatory = True),
+        "expected_pools": attr.string_list(mandatory = True),
+    },
+)
+
+# Transitional metadata writer for `pdk_lists_agreement_test` (deleted in step
+# 2.18 when `CHECKS` and the catalogue go).
+def _checks_metadata_file_impl(ctx):
+    lines = []
+    for key, spec in sorted(CHECKS.items()):
+        lines.append("check|%s|%d|%d|%d|%s|%d|%d|%d" % (
+            key,
+            1 if spec.figure else 0,
+            1 if spec.layout else 0,
+            1 if spec.opt_out else 0,
+            spec.opt_out_follows,
+            1 if spec.deck else 0,
+            1 if spec.spec else 0,
+            1 if spec.unfinished else 0,
+        ))
+    for name, spec in sorted(ESTIMATES.items()):
+        if spec.plans:
+            lines.append("planned_estimate|" + name)
+    for pdk_name, target in sorted(ctx.attr.pdks.items()):
+        info = target[PdkInfo]
+        lines.append("pdk_estimates|%s|%s" % (pdk_name, ",".join(info.estimates)))
+        lines.append("pdk_guideline_checks|%s|%s" % (pdk_name, ",".join(info.guideline_checks)))
+    out = ctx.actions.declare_file(ctx.label.name + ".txt")
+    ctx.actions.write(out, "\n".join(lines) + "\n")
+    return [DefaultInfo(files = depset([out]), runfiles = ctx.runfiles(files = [out]))]
+
+checks_metadata_file = rule(
+    implementation = _checks_metadata_file_impl,
+    attrs = {
+        "pdks": attr.string_keyed_label_dict(
+            mandatory = True,
+            providers = [PdkInfo],
+        ),
+    },
+)
+
+# Expected toolbox tool traits matching `ledare/layout/layout.bzl` and
+# `_POOL_CHECKS` / `_CIRCUIT_POOL_CHECKS` in `ledare/ledare.bzl`.
+_EXPECTED_POOL_TOOL_TRAITS = {
+    "diode_bias": struct(
+        answers_set = "voltages",
+        circuit_mode = True,
+        memory_mb = 512,
+        mnemonic = "LedareDiodeBiasReport",
+        plans_pool = "",
+        program_attr = "_expected_diode_bias_report",
+        progress_message = "Holding the diodes of %{label} reverse-biased",
+        reads_cells = False,
+        reads_children = False,
+        reads_circuit = True,
+        reads_periods = True,
+        reads_pools = ["electromigration"],
+        reads_signoff = True,
+    ),
+    "electromigration": struct(
+        answers_set = "electromigration",
+        circuit_mode = False,
+        memory_mb = 1024,
+        mnemonic = "LedareElectromigrationReport",
+        plans_pool = "electromigration",
+        program_attr = "_expected_electromigration_report",
+        progress_message = "Measuring the current in the wires of %{label}",
+        reads_cells = True,
+        reads_children = True,
+        reads_circuit = True,
+        reads_periods = True,
+        reads_pools = ["electromigration"],
+        reads_signoff = False,
+    ),
+    "high_voltage_wells": struct(
+        answers_set = "",
+        circuit_mode = False,
+        memory_mb = 512,
+        mnemonic = "LedareHighVoltageWellsReport",
+        plans_pool = "",
+        program_attr = "_expected_high_voltage_wells_report",
+        progress_message = "Measuring the voltages of the wells of %{label}",
+        reads_cells = True,
+        reads_children = False,
+        reads_circuit = True,
+        reads_periods = True,
+        reads_pools = ["electromigration"],
+        reads_signoff = True,
+    ),
+    "hot_carriers": struct(
+        answers_set = "hot_carriers",
+        circuit_mode = True,
+        memory_mb = 512,
+        mnemonic = "LedareHotCarriersReport",
+        plans_pool = "",
+        program_attr = "_expected_hot_carriers_report",
+        progress_message = "Holding the least-length MOSFETs of %{label} to hot carriers' figures",
+        reads_cells = False,
+        reads_children = False,
+        reads_circuit = True,
+        reads_periods = False,
+        reads_pools = ["electromigration", "channel"],
+        reads_signoff = False,
+    ),
+    "narrow_poly": struct(
+        answers_set = "narrow_poly",
+        circuit_mode = False,
+        memory_mb = 1024,
+        mnemonic = "LedareNarrowPolyReport",
+        plans_pool = "",
+        program_attr = "_expected_narrow_poly_report",
+        progress_message = "Measuring the width and the DC drop of the poly of %{label}",
+        reads_cells = True,
+        reads_children = False,
+        reads_circuit = True,
+        reads_periods = False,
+        reads_pools = ["electromigration"],
+        reads_signoff = False,
+    ),
+    "poly_currents": struct(
+        answers_set = "poly_currents",
+        circuit_mode = False,
+        memory_mb = 1024,
+        mnemonic = "LedarePolyCurrentsReport",
+        plans_pool = "",
+        program_attr = "_expected_poly_currents_report",
+        progress_message = "Measuring the current in the poly of %{label}",
+        reads_cells = True,
+        reads_children = False,
+        reads_circuit = True,
+        reads_periods = False,
+        reads_pools = ["electromigration"],
+        reads_signoff = False,
+    ),
+    "preferred_resistor_currents": struct(
+        answers_set = "",
+        circuit_mode = True,
+        memory_mb = 512,
+        mnemonic = "LedarePreferredResistorCurrentsReport",
+        plans_pool = "",
+        program_attr = "_expected_preferred_resistor_currents_report",
+        progress_message = "Holding the resistors of %{label} to the current that the PDK prefers",
+        reads_cells = False,
+        reads_children = False,
+        reads_circuit = True,
+        reads_periods = True,
+        reads_pools = ["electromigration"],
+        reads_signoff = True,
+    ),
+    "resistor_currents": struct(
+        answers_set = "",
+        circuit_mode = True,
+        memory_mb = 512,
+        mnemonic = "LedareResistorCurrentsReport",
+        plans_pool = "",
+        program_attr = "_expected_resistor_currents_report",
+        progress_message = "Measuring the current in the resistors of %{label}",
+        reads_cells = False,
+        reads_children = False,
+        reads_circuit = True,
+        reads_periods = True,
+        reads_pools = ["electromigration"],
+        reads_signoff = True,
+    ),
+    "voltages": struct(
+        answers_set = "voltages",
+        circuit_mode = True,
+        memory_mb = 512,
+        mnemonic = "LedareVoltagesReport",
+        plans_pool = "",
+        program_attr = "_expected_voltages_report",
+        progress_message = "Measuring the voltages across the devices of %{label}",
+        reads_cells = False,
+        reads_children = False,
+        reads_circuit = True,
+        reads_periods = True,
+        reads_pools = ["electromigration"],
+        reads_signoff = False,
+    ),
+}
+
+_TOOLS_AGREEMENT_ATTRS = {
+    "_expected_channel_planner": attr.label(
+        cfg = "exec",
+        default = "//ledare/signoff/hot_carriers:plan_rust",
+        executable = True,
+    ),
+    "_expected_diode_bias_report": attr.label(
+        cfg = "exec",
+        default = "//ledare/signoff/diode_bias:diode_bias_report",
+        executable = True,
+    ),
+    "_expected_drc_adapt": attr.label(
+        cfg = "exec",
+        default = "//ledare/signoff/drc:drc_adapt",
+        executable = True,
+    ),
+    "_expected_drc_check": attr.label(
+        cfg = "exec",
+        default = "//third_party/drc:check",
+        executable = True,
+    ),
+    "_expected_electromigration_planner": attr.label(
+        cfg = "exec",
+        default = "//ledare/signoff/electromigration:plan_rust",
+        executable = True,
+    ),
+    "_expected_electromigration_report": attr.label(
+        cfg = "exec",
+        default = "//ledare/signoff/electromigration:electromigration_report",
+        executable = True,
+    ),
+    "_expected_high_voltage_wells_report": attr.label(
+        cfg = "exec",
+        default = "//ledare/signoff/high_voltage_wells:high_voltage_wells_report",
+        executable = True,
+    ),
+    "_expected_hot_carriers_report": attr.label(
+        cfg = "exec",
+        default = "//ledare/signoff/hot_carriers:hot_carriers_report",
+        executable = True,
+    ),
+    "_expected_narrow_poly_report": attr.label(
+        cfg = "exec",
+        default = "//ledare/signoff/poly_currents:narrow_poly_report",
+        executable = True,
+    ),
+    "_expected_poly_currents_report": attr.label(
+        cfg = "exec",
+        default = "//ledare/signoff/poly_currents:poly_currents_report",
+        executable = True,
+    ),
+    "_expected_pool_readings": attr.label(
+        cfg = "exec",
+        default = "//ledare/signoff:pool_readings_rust",
+        executable = True,
+    ),
+    "_expected_preferred_resistor_currents_report": attr.label(
+        cfg = "exec",
+        default = "//ledare/signoff/resistor_currents:preferred_resistor_currents_report",
+        executable = True,
+    ),
+    "_expected_resistor_currents_report": attr.label(
+        cfg = "exec",
+        default = "//ledare/signoff/resistor_currents:resistor_currents_report",
+        executable = True,
+    ),
+    "_expected_signoff_report": attr.label(
+        cfg = "exec",
+        default = "//ledare/signoff:report",
+        executable = True,
+    ),
+    "_expected_voltages_report": attr.label(
+        cfg = "exec",
+        default = "//ledare/signoff/voltages:voltages_report",
+        executable = True,
+    ),
+}
+
+def _check_eq(errors, what, expected, actual):
+    if actual != expected:
+        errors.append("%s mismatch: got %r, expected %r" % (what, actual, expected))
+
+def _check_executable(errors, what, files_to_run, expected_file):
+    if files_to_run == None or files_to_run.executable == None:
+        errors.append("%s must set executable (expected %s)" % (what, expected_file.owner))
+        return
+    actual = files_to_run.executable
+    if actual.owner != expected_file.owner or actual.short_path != expected_file.short_path:
+        errors.append(
+            "%s executable mismatch: got %s (%s), expected %s (%s)" % (
+                what,
+                actual.owner,
+                actual.short_path,
+                expected_file.owner,
+                expected_file.short_path,
+            ),
+        )
+
+def _pdk_tools_agreement_errors(ctx, info):
+    errors = []
+    planned_estimates = sorted([e for e in info.estimates if ESTIMATES[e].plans])
+    _check_eq(errors, "pool kinds", ["electromigration", "channel"], [p.kind for p in info.pools])
+    if len(info.pools) == 2:
+        em_pool = info.pools[0]
+        _check_eq(errors, "electromigration pool opt_out_key", "electromigration", em_pool.opt_out_key)
+        _check_eq(errors, "electromigration pool estimates", planned_estimates, em_pool.estimates)
+        _check_eq(
+            errors,
+            "electromigration pool figures",
+            [info.answers["pool"].short_path],
+            [f.short_path for f in em_pool.figures.to_list()],
+        )
+        _check_executable(
+            errors,
+            "electromigration pool planner",
+            em_pool.planner,
+            ctx.executable._expected_electromigration_planner,
+        )
+        _check_executable(
+            errors,
+            "electromigration pool readings_program",
+            em_pool.readings_program,
+            ctx.executable._expected_pool_readings,
+        )
+
+        ch_pool = info.pools[1]
+        _check_eq(errors, "channel pool opt_out_key", "", ch_pool.opt_out_key)
+        _check_eq(errors, "channel pool estimates", planned_estimates, ch_pool.estimates)
+        _check_eq(
+            errors,
+            "channel pool figures",
+            [info.answers["pool"].short_path],
+            [f.short_path for f in ch_pool.figures.to_list()],
+        )
+        _check_executable(
+            errors,
+            "channel pool planner",
+            ch_pool.planner,
+            ctx.executable._expected_channel_planner,
+        )
+        _check_eq(errors, "channel pool readings_program", None, ch_pool.readings_program)
+
+    for check in info.checks:
+        if check.kind != "tool":
+            continue
+        tool = check.tool
+        if tool.shape == "drc":
+            _check_eq(errors, "%s mnemonic" % check.key, "LedareDrc", tool.mnemonic)
+            _check_eq(
+                errors,
+                "%s progress_message" % check.key,
+                "Checking the layout of %{label} by its PDK's DRC decks",
+                tool.progress_message,
+            )
+            _check_eq(errors, "%s adapter_mnemonic" % check.key, "LedareDrcAdapt", tool.adapter_mnemonic)
+            _check_eq(
+                errors,
+                "%s adapter_progress_message" % check.key,
+                "Adapting the DRC report of %{label}",
+                tool.adapter_progress_message,
+            )
+            _check_executable(
+                errors,
+                "%s program" % check.key,
+                tool.program,
+                ctx.executable._expected_drc_check,
+            )
+            _check_executable(
+                errors,
+                "%s adapter" % check.key,
+                tool.adapter,
+                ctx.executable._expected_drc_adapt,
+            )
+            _check_eq(errors, "%s reads_cells" % check.key, True, tool.reads_cells)
+            _check_eq(errors, "%s reads_circuit" % check.key, False, tool.reads_circuit)
+            _check_eq(errors, "%s circuit_mode" % check.key, False, tool.circuit_mode)
+            _check_eq(
+                errors,
+                "%s config" % check.key,
+                [],
+                [f.short_path for f in tool.config.to_list()],
+            )
+        elif tool.shape == "signoff":
+            _check_eq(errors, "%s mnemonic" % check.key, "LedareSignoff", tool.mnemonic)
+            _check_eq(
+                errors,
+                "%s progress_message" % check.key,
+                "Checking the cells of %{label} for what sign-off checks",
+                tool.progress_message,
+            )
+            _check_eq(errors, "%s circuit_mode" % check.key, True, tool.circuit_mode)
+            _check_eq(errors, "%s circuit_mnemonic" % check.key, "LedareCircuitSignoff", tool.circuit_mnemonic)
+            _check_eq(
+                errors,
+                "%s circuit_progress_message" % check.key,
+                "Checking the circuit of %{label} for what sign-off checks without a layout",
+                tool.circuit_progress_message,
+            )
+            _check_executable(
+                errors,
+                "%s program" % check.key,
+                tool.program,
+                ctx.executable._expected_signoff_report,
+            )
+            _check_eq(errors, "%s reads_cells" % check.key, True, tool.reads_cells)
+            _check_eq(errors, "%s reads_circuit" % check.key, True, tool.reads_circuit)
+            _check_eq(
+                errors,
+                "%s config" % check.key,
+                [info.answers["signoff"].short_path],
+                [f.short_path for f in tool.config.to_list()],
+            )
+        elif tool.shape == "pool_check":
+            if check.key not in _EXPECTED_POOL_TOOL_TRAITS:
+                errors.append("unexpected pool_check key %r" % check.key)
+                continue
+            exp = _EXPECTED_POOL_TOOL_TRAITS[check.key]
+            _check_executable(
+                errors,
+                "%s program" % check.key,
+                tool.program,
+                getattr(ctx.executable, exp.program_attr),
+            )
+            _check_eq(errors, "%s mnemonic" % check.key, exp.mnemonic, tool.mnemonic)
+            _check_eq(errors, "%s progress_message" % check.key, exp.progress_message, tool.progress_message)
+            _check_eq(errors, "%s memory_mb" % check.key, exp.memory_mb, tool.memory_mb)
+            _check_eq(errors, "%s reads_pools" % check.key, exp.reads_pools, tool.reads_pools)
+            _check_eq(errors, "%s plans_pool" % check.key, exp.plans_pool, tool.plans_pool)
+            _check_eq(errors, "%s reads_cells" % check.key, exp.reads_cells, tool.reads_cells)
+            _check_eq(errors, "%s reads_children" % check.key, exp.reads_children, tool.reads_children)
+            _check_eq(errors, "%s reads_circuit" % check.key, exp.reads_circuit, tool.reads_circuit)
+            _check_eq(errors, "%s reads_periods" % check.key, exp.reads_periods, tool.reads_periods)
+            _check_eq(errors, "%s reads_signoff" % check.key, exp.reads_signoff, tool.reads_signoff)
+            _check_eq(errors, "%s answers_set" % check.key, exp.answers_set, tool.answers_set)
+            _check_eq(errors, "%s circuit_mode" % check.key, exp.circuit_mode, tool.circuit_mode)
+            expected_config = []
+            if exp.reads_signoff:
+                expected_config.append(info.signoff.short_path)
+            if exp.answers_set:
+                expected_config.append(info.answers[exp.answers_set].short_path)
+            _check_eq(
+                errors,
+                "%s config" % check.key,
+                sorted(expected_config),
+                sorted([f.short_path for f in tool.config.to_list()]),
+            )
+
+    return errors
+
+def _pdk_tools_agreement_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    info = target[PdkInfo]
+    asserts.true(env, len(info.checks) > 0, "expected at least one declared check")
+    errors = _pdk_tools_agreement_errors(ctx, info)
+    asserts.equals(env, [], errors, "tool/pool agreement errors:\n" + "\n".join(errors))
+    return analysistest.end(env)
+
+pdk_tools_agreement_test = analysistest.make(
+    _pdk_tools_agreement_impl,
+    attrs = _TOOLS_AGREEMENT_ATTRS,
+)
+
+def _pdk_tools_agreement_rejects_swapped_planners_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    info = target[PdkInfo]
+    errors = _pdk_tools_agreement_errors(ctx, info)
+    asserts.equals(
+        env,
+        2,
+        len(errors),
+        "expected exactly 2 swapped-planner errors, got: %r" % errors,
+    )
+    asserts.true(
+        env,
+        errors[0].startswith("electromigration pool planner executable mismatch:") and
+        "hot_carriers:plan_rust" in errors[0] and
+        "electromigration:plan_rust" in errors[0],
+        "unexpected electromigration planner error: %r" % errors[0],
+    )
+    asserts.true(
+        env,
+        errors[1].startswith("channel pool planner executable mismatch:") and
+        "electromigration:plan_rust" in errors[1] and
+        "hot_carriers:plan_rust" in errors[1],
+        "unexpected channel planner error: %r" % errors[1],
+    )
+    return analysistest.end(env)
+
+pdk_tools_agreement_rejects_swapped_planners_test = analysistest.make(
+    _pdk_tools_agreement_rejects_swapped_planners_impl,
+    attrs = _TOOLS_AGREEMENT_ATTRS,
 )

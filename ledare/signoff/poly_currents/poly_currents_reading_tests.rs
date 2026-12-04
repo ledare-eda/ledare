@@ -978,7 +978,7 @@ fn an_override_of_the_drop() {
     assert_eq!(
         problems,
         [
-            "a's poly is over its figure, which known_violations doesn't list on gf180mcuD: a, 2: \
+            "a's poly is over its figure, which guideline_decline doesn't list on gf180mcuD: a, 2: \
              0.18 um, narrower than 0.36 um: 500 uA/um (100 uA across 0.18 um, 0.18 um at its \
              narrowest) at (0, 0) um;  at ,  resistances, "
         ]

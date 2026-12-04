@@ -1626,6 +1626,139 @@ enum PlanCutsOutcome<'a> {
     BudgetExceeded(String),
 }
 
+struct GroupedCuts<'a> {
+    by_layer: BTreeMap<(String, String), Vec<usize>>,
+    below_info: HashMap<usize, (Option<usize>, &'a str)>,
+}
+
+fn map_piece_mesh_error<'a>(
+    net: &str,
+    layer: &'a str,
+    budget: &mut NetBudget<'_, 'a>,
+    err: MeshError,
+) -> Raised {
+    match err {
+        MeshError::Raised(raised) => raised,
+        MeshError::Memory(mem) => match mem {
+            MeshMemoryError::Lines { .. } | MeshMemoryError::Blocks { .. } => Raised::Memory(
+                format!("net {net}, layer {layer}: {}", mem.format_standalone()),
+            ),
+            MeshMemoryError::Cells {
+                counted,
+                blocks,
+                x_lines,
+                y_lines,
+                bound,
+                shapes,
+                cuts,
+                ..
+            } => Raised::Memory(budget.format_cells_refusal(
+                net, layer, bound, shapes, cuts, counted, blocks, x_lines, y_lines,
+            )),
+            MeshMemoryError::Diagonal {
+                message,
+                bound,
+                shapes,
+                cuts,
+                mesh,
+            } => budget.map_diagonal_error(
+                net,
+                layer,
+                RefusalScope::Piece(bound),
+                shapes,
+                Some(cuts),
+                mesh,
+                Raised::Memory(message),
+            ),
+        },
+    }
+}
+
+fn add_piece_place(
+    places: &mut Index,
+    net: &str,
+    layer: &str,
+    piece_idx: usize,
+    meta: &PieceMeta,
+    mesh: &Mesh,
+) -> Result<(), Raised> {
+    places.add(piece_idx, &meta.bound).map_err(|err| {
+        map_index_error(
+            || {
+                format!(
+                    "net {net}, layer {layer}, piece {} ({} shapes, {} cuts; {}, piece index)",
+                    meta.bound,
+                    meta.shapes,
+                    meta.cuts,
+                    PieceMeshCounts::from_mesh(mesh).format(),
+                )
+            },
+            err,
+        )
+    })
+}
+
+type LayerPinExit = ((f64, f64), (i128, i128));
+
+struct LayerFootprintEvaluation {
+    shape_to_candidate: HashMap<usize, usize>,
+    shape_to_attached: HashMap<usize, usize>,
+    pin_exits_layer: Vec<LayerPinExit>,
+    pin_bvh: footprint::PointBvh,
+    candidate_accepted: Vec<bool>,
+    accepted_by_piece: Vec<Vec<usize>>,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_piece_pins_budgeted(
+    piece: &[Rect],
+    bound: &Rect,
+    base_under: &[usize],
+    joining_cuts: &[Rect],
+    pin_exits_layer: &[LayerPinExit],
+    pin_bvh: &footprint::PointBvh,
+    layer_shape_bvh: &footprint::RectBvh,
+    shape_to_piece: &[usize],
+    g_idx: usize,
+    pin_candidates: &mut Vec<usize>,
+) -> Option<Vec<(f64, f64)>> {
+    if piece
+        .iter()
+        .any(footprint::is_near_footprint_f64_limit_rect)
+        || base_under
+            .iter()
+            .any(|&ji| footprint::is_near_footprint_f64_limit_rect(&joining_cuts[ji]))
+    {
+        return None;
+    }
+    let mut pins_p: Vec<(f64, f64)> = Vec::new();
+    let mut pin_collect_budget = footprint::MAX_PARTITION_STEPS;
+    pin_candidates.clear();
+    pin_bvh
+        .collect_in_closed_box_budgeted(&rect_f64(bound), &mut pin_collect_budget, pin_candidates)
+        .ok()?;
+    pin_candidates.sort_unstable();
+    for &idx in pin_candidates.iter() {
+        let (rounded, exact) = pin_exits_layer[idx];
+        let hit = layer_shape_bvh
+            .any_closed_contains_f64_budgeted(
+                rounded.0,
+                rounded.1,
+                &mut pin_collect_budget,
+                |tag| tag != g_idx,
+                |_, si| shape_to_piece[si] == g_idx,
+            )
+            .ok()?;
+        if hit {
+            if footprint::is_near_footprint_f64_limit_point(rounded, exact) {
+                return None;
+            }
+            pins_p.push(rounded);
+        }
+    }
+    Some(pins_p)
+}
+
 impl<'a> Builder<'a> {
     fn layer_sections(&self, layer: &str) -> LayerSections {
         layer_section_mode(self.default_sections, self.section_overrides, layer)
@@ -1804,49 +1937,6 @@ impl<'a> Builder<'a> {
         Ok(builder)
     }
 
-    fn map_mesh_error(
-        net: &str,
-        layer: &str,
-        budget: &mut NetBudget<'_, '_>,
-        err: MeshError,
-    ) -> Raised {
-        match err {
-            MeshError::Raised(raised) => raised,
-            MeshError::Memory(mem) => match mem {
-                MeshMemoryError::Lines { .. } | MeshMemoryError::Blocks { .. } => Raised::Memory(
-                    format!("net {net}, layer {layer}: {}", mem.format_standalone()),
-                ),
-                MeshMemoryError::Cells {
-                    counted,
-                    blocks,
-                    x_lines,
-                    y_lines,
-                    bound,
-                    shapes,
-                    cuts,
-                    ..
-                } => Raised::Memory(budget.format_cells_refusal(
-                    net, layer, bound, shapes, cuts, counted, blocks, x_lines, y_lines,
-                )),
-                MeshMemoryError::Diagonal {
-                    message,
-                    bound,
-                    shapes,
-                    cuts,
-                    mesh,
-                } => budget.map_diagonal_error(
-                    net,
-                    layer,
-                    RefusalScope::Piece(bound),
-                    shapes,
-                    Some(cuts),
-                    mesh,
-                    Raised::Memory(message),
-                ),
-            },
-        }
-    }
-
     #[allow(clippy::too_many_arguments)]
     fn collect_piece_cuts_bounded(
         net: &str,
@@ -1932,6 +2022,600 @@ impl<'a> Builder<'a> {
         Ok((by_piece, distinct_hits))
     }
 
+    #[allow(clippy::too_many_arguments)]
+    fn record_meshed_piece(
+        &mut self,
+        layer: &'a str,
+        raw: RawMesh,
+        meta: PieceMeta,
+        budget: &mut NetBudget<'_, 'a>,
+        layer_piece_meta: &mut Vec<PieceMeta>,
+        layer_meshes: &mut Vec<(RawMesh, usize)>,
+    ) -> Result<(), Raised> {
+        budget.record_piece_cells(layer, raw.mesh.cells.len());
+        // A piece whose grid lines all round to one float has no
+        // cell, where network.py took its first node's index.
+        if raw.mesh.cells.is_empty() {
+            return Err(Raised::Index("list index out of range".to_string()));
+        }
+        let first = self.nodes.parent.len();
+        for _ in &raw.mesh.cells {
+            self.nodes.add();
+        }
+        let places = self.places.entry(layer).or_default();
+        add_piece_place(
+            places,
+            self.net,
+            layer,
+            layer_meshes.len(),
+            &meta,
+            &raw.mesh,
+        )?;
+        layer_piece_meta.push(meta);
+        layer_meshes.push((raw, first));
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn mesh_layer_raw(
+        &mut self,
+        layer: &'a str,
+        piece_rects: &[Rect],
+        groups: Vec<Vec<usize>>,
+        joining_cuts: &[Rect],
+        layer_shape_bvh: &footprint::RectBvh,
+        cell_size: f64,
+        aspect: f64,
+        layer_sections: LayerSections,
+        charge_canonical: bool,
+        layer_obstacles: &mut LazyRectTree<'_>,
+        budget: &mut NetBudget<'_, 'a>,
+    ) -> Result<(), Raised> {
+        let (under_by_piece, distinct_cuts) = Self::collect_piece_cuts_bounded(
+            self.net,
+            layer,
+            groups.len(),
+            piece_rects.len(),
+            joining_cuts.len(),
+            layer_shape_bvh,
+            joining_cuts,
+            0..joining_cuts.len(),
+        )?;
+        let mut layer_meshes = Vec::new();
+        let mut layer_piece_meta = Vec::new();
+        for (group, under) in groups.into_iter().zip(under_by_piece) {
+            let piece: Vec<Rect> = group.iter().map(|&k| piece_rects[k]).collect();
+            let cuts: Vec<Rect> = under.iter().map(|&ji| joining_cuts[ji]).collect();
+            let bound = Rect::bounding(piece.iter().copied()).expect("a piece has shapes");
+            let most = budget.most_cells();
+            let raw = mesh::meshed_raw_detailed(
+                &piece,
+                cell_size,
+                aspect,
+                &cuts,
+                layer_obstacles,
+                most,
+                layer_sections,
+                charge_canonical,
+                &mut budget.diag,
+            )
+            .map_err(|err| map_piece_mesh_error(self.net, layer, budget, err))?;
+            let meta = PieceMeta {
+                bound,
+                shapes: piece.len(),
+                cuts: cuts.len(),
+            };
+            self.record_meshed_piece(
+                layer,
+                raw,
+                meta,
+                budget,
+                &mut layer_piece_meta,
+                &mut layer_meshes,
+            )?;
+        }
+        self.meshes.insert(layer, layer_meshes);
+        self.layer_meta.insert(
+            layer,
+            LayerMeta {
+                pieces: layer_piece_meta,
+                distinct_cuts,
+            },
+        );
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn evaluate_layer_footprint_candidates(
+        &self,
+        layer: &str,
+        piece_count: usize,
+        attached_arrays: &[usize],
+        candidate_arrays: &[usize],
+        joining_indices: &[usize],
+        layer_shape_bvh: &footprint::RectBvh,
+        shape_to_piece: &[usize],
+    ) -> LayerFootprintEvaluation {
+        let planned_slice = self.planned_cuts.as_deref().unwrap_or(&[]);
+        let mut shape_to_candidate: HashMap<usize, usize> = HashMap::new();
+        for (cid, &pi) in candidate_arrays.iter().enumerate() {
+            for &k in &planned_slice[pi].shapes {
+                shape_to_candidate.insert(k, cid);
+            }
+        }
+        let mut shape_to_attached: HashMap<usize, usize> = HashMap::new();
+        for (ai, &pi) in attached_arrays.iter().enumerate() {
+            for &k in &planned_slice[pi].shapes {
+                shape_to_attached.insert(k, ai);
+            }
+        }
+        // Obstacle spatial index: all non-candidate raw projected cuts on
+        // `layer` (singletons, unattached raw cuts, cuts attached to a
+        // different `below_layer`) plus every candidate compact array's
+        // bounding box `B'`.
+        let mut obstacle_items: Vec<(Rect, usize, usize)> =
+            Vec::with_capacity(candidate_arrays.len() + joining_indices.len());
+        for (cid, &pi) in candidate_arrays.iter().enumerate() {
+            obstacle_items.push((planned_slice[pi].bound, cid, cid));
+        }
+        for &k in joining_indices {
+            if !shape_to_candidate.contains_key(&k) {
+                obstacle_items.push((self.shapes[k].rect, usize::MAX, usize::MAX));
+            }
+        }
+        let obstacle_bvh = footprint::RectBvh::build_tagged(obstacle_items);
+
+        let mut pin_exits_layer: Vec<((f64, f64), (i128, i128))> = Vec::new();
+        for pin in &self.pins {
+            if &*pin.layer == layer {
+                for (rounded, exact, _) in pin_exits(&pin.rect) {
+                    pin_exits_layer.push((rounded, exact));
+                }
+            }
+        }
+        let pin_rounded: Vec<(f64, f64)> = pin_exits_layer.iter().map(|&(pt, _)| pt).collect();
+        let pin_bvh = footprint::PointBvh::build(&pin_rounded);
+
+        let mut candidate_accepted = vec![false; candidate_arrays.len()];
+        let mut accepted_by_piece: Vec<Vec<usize>> = vec![Vec::new(); piece_count];
+        let mut cut_rects_buf: Vec<Rect> = Vec::new();
+        let mut eval_visit_budget = MOST_ENTRIES;
+        for (cid, &pi) in candidate_arrays.iter().enumerate() {
+            let planned = &planned_slice[pi];
+            let bound = planned.bound;
+            if footprint::is_near_footprint_f64_limit_rect(&bound)
+                || planned
+                    .shapes
+                    .iter()
+                    .any(|&k| footprint::is_near_footprint_f64_limit_rect(&self.shapes[k].rect))
+            {
+                continue;
+            }
+            match pin_bvh.any_in_closed_box_budgeted(&rect_f64(&bound), &mut eval_visit_budget) {
+                Ok(true) => continue,
+                Ok(false) => {}
+                Err(()) => break,
+            }
+            match obstacle_bvh.any_overlapping_budgeted(
+                &bound,
+                &mut eval_visit_budget,
+                |tag| tag == cid,
+                |_, owner, _| owner != cid,
+            ) {
+                Ok(true) => continue,
+                Ok(false) => {}
+                Err(()) => break,
+            }
+            let g_idx = match footprint::single_piece_containment_budgeted(
+                bound,
+                layer_shape_bvh,
+                shape_to_piece,
+                &mut eval_visit_budget,
+            ) {
+                Ok(Some(idx)) => idx,
+                Ok(None) => continue,
+                Err(()) => break,
+            };
+            cut_rects_buf.clear();
+            cut_rects_buf.extend(planned.shapes.iter().map(|&k| self.shapes[k].rect));
+            if !footprint::distance_cover(bound, &cut_rects_buf, planned.gap) {
+                continue;
+            }
+            candidate_accepted[cid] = true;
+            accepted_by_piece[g_idx].push(cid);
+        }
+
+        LayerFootprintEvaluation {
+            shape_to_candidate,
+            shape_to_attached,
+            pin_exits_layer,
+            pin_bvh,
+            candidate_accepted,
+            accepted_by_piece,
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn verify_piece_footprints_partition(
+        &self,
+        g_idx: usize,
+        piece: &[Rect],
+        pins_p: &[(f64, f64)],
+        base_under: &[usize],
+        piece_accepted: &[usize],
+        candidate_arrays: &[usize],
+        joining_indices: &[usize],
+        joining_cuts: &[Rect],
+        joining_pos: &HashMap<usize, usize>,
+        shape_to_attached: &HashMap<usize, usize>,
+        prepared_fp: &mesh::PreparedGrid,
+        cell_size: f64,
+        aspect: f64,
+        layer_shape_bvh: &footprint::RectBvh,
+        shape_to_piece: &[usize],
+    ) -> bool {
+        if pins_p.is_empty() {
+            return true;
+        }
+        let planned_slice = self.planned_cuts.as_deref().unwrap_or(&[]);
+        let mut raw_under = base_under.to_vec();
+        for &cid in piece_accepted {
+            for &k in &planned_slice[candidate_arrays[cid]].shapes {
+                if let Some(&ji) = joining_pos.get(&k) {
+                    raw_under.push(ji);
+                }
+            }
+        }
+        raw_under.sort_unstable();
+        raw_under.dedup();
+        let raw_cuts_p: Vec<Rect> = raw_under.iter().map(|&ji| joining_cuts[ji]).collect();
+        let mut unfp_rects: Vec<Vec<Rect>> = Vec::new();
+        let mut unfp_slot: HashMap<usize, usize> = HashMap::new();
+        for &ji in base_under {
+            let k = joining_indices[ji];
+            if let Some(&ai) = shape_to_attached.get(&k) {
+                let slot = *unfp_slot.entry(ai).or_insert_with(|| {
+                    unfp_rects.push(Vec::new());
+                    unfp_rects.len() - 1
+                });
+                unfp_rects[slot].push(joining_cuts[ji]);
+            }
+        }
+        let mut attached_fp: Vec<footprint::AttachedTerminal> =
+            Vec::with_capacity(unfp_rects.len() + piece_accepted.len());
+        let mut attached_raw: Vec<footprint::AttachedTerminal> =
+            Vec::with_capacity(unfp_rects.len() + piece_accepted.len());
+        for rects in unfp_rects {
+            attached_fp.push(footprint::AttachedTerminal::from_rects(
+                rects.clone(),
+                false,
+            ));
+            attached_raw.push(footprint::AttachedTerminal::from_rects(rects, false));
+        }
+        for &cid in piece_accepted {
+            let planned = &planned_slice[candidate_arrays[cid]];
+            attached_fp.push(footprint::AttachedTerminal {
+                rects: vec![planned.bound],
+                bound: planned.bound,
+                proven_disjoint: true,
+            });
+            attached_raw.push(footprint::AttachedTerminal {
+                rects: planned
+                    .shapes
+                    .iter()
+                    .map(|&k| self.shapes[k].rect)
+                    .collect(),
+                bound: planned.bound,
+                proven_disjoint: true,
+            });
+        }
+        footprint::verify_piece_terminal_partition(
+            piece,
+            pins_p,
+            &attached_fp,
+            &attached_raw,
+            &raw_cuts_p,
+            prepared_fp,
+            cell_size,
+            aspect,
+            layer_shape_bvh,
+            shape_to_piece,
+            g_idx,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn try_mesh_piece_with_footprints(
+        &mut self,
+        layer: &'a str,
+        g_idx: usize,
+        piece: &[Rect],
+        bound: &Rect,
+        base_under: &[usize],
+        piece_accepted: &[usize],
+        candidate_arrays: &[usize],
+        joining_indices: &[usize],
+        joining_cuts: &[Rect],
+        joining_pos: &HashMap<usize, usize>,
+        eval: &LayerFootprintEvaluation,
+        layer_shape_bvh: &footprint::RectBvh,
+        shape_to_piece: &[usize],
+        cell_size: f64,
+        aspect: f64,
+        most: usize,
+        layer_sections: LayerSections,
+        charge_canonical: bool,
+        layer_obstacles: &mut LazyRectTree<'_>,
+        budget: &mut NetBudget<'_, 'a>,
+        pin_candidates: &mut Vec<usize>,
+    ) -> Result<Option<(RawMesh, usize)>, Raised> {
+        let Some(pins_p) = collect_piece_pins_budgeted(
+            piece,
+            bound,
+            base_under,
+            joining_cuts,
+            &eval.pin_exits_layer,
+            &eval.pin_bvh,
+            layer_shape_bvh,
+            shape_to_piece,
+            g_idx,
+            pin_candidates,
+        ) else {
+            return Ok(None);
+        };
+        let planned_slice = self.planned_cuts.as_deref().unwrap_or(&[]);
+        let mut fp_cuts: Vec<Rect> = Vec::with_capacity(base_under.len() + piece_accepted.len());
+        fp_cuts.extend(base_under.iter().map(|&ji| joining_cuts[ji]));
+        fp_cuts.extend(
+            piece_accepted
+                .iter()
+                .map(|&cid| planned_slice[candidate_arrays[cid]].bound),
+        );
+        let saved_diag = budget.diag;
+        let Ok(prepared_fp) = mesh::prepare_grid(
+            piece,
+            cell_size,
+            aspect,
+            &fp_cuts,
+            most,
+            charge_canonical,
+            &mut budget.diag,
+        ) else {
+            // Any speculative `M_fp` preparation failure falls back cleanly to
+            // raw meshing so diagnostics describe the raw attempt without
+            // charging discarded cells or `DiagonalBudget`.
+            budget.diag = saved_diag;
+            return Ok(None);
+        };
+        let partition_ok = self.verify_piece_footprints_partition(
+            g_idx,
+            piece,
+            &pins_p,
+            base_under,
+            piece_accepted,
+            candidate_arrays,
+            joining_indices,
+            joining_cuts,
+            joining_pos,
+            &eval.shape_to_attached,
+            &prepared_fp,
+            cell_size,
+            aspect,
+            layer_shape_bvh,
+            shape_to_piece,
+        );
+        if !partition_ok {
+            budget.diag = saved_diag;
+            return Ok(None);
+        }
+        let raw = mesh::finish_prepared_grid(
+            prepared_fp,
+            piece,
+            &fp_cuts,
+            layer_obstacles,
+            layer_sections,
+            &mut budget.diag,
+        )
+        .map_err(|err| map_piece_mesh_error(self.net, layer, budget, err))?;
+        if let Some(planned_mut) = self.planned_cuts.as_mut() {
+            for &cid in piece_accepted {
+                planned_mut[candidate_arrays[cid]].mark_footprinted_on(layer);
+            }
+        }
+        Ok(Some((raw, fp_cuts.len())))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn mesh_piece_raw_fallback(
+        &self,
+        layer: &'a str,
+        piece: &[Rect],
+        mut raw_under: Vec<usize>,
+        piece_accepted: &[usize],
+        candidate_arrays: &[usize],
+        joining_cuts: &[Rect],
+        joining_pos: &HashMap<usize, usize>,
+        seen_raw_cuts: &mut [bool],
+        cell_size: f64,
+        aspect: f64,
+        most: usize,
+        layer_sections: LayerSections,
+        charge_canonical: bool,
+        layer_obstacles: &mut LazyRectTree<'_>,
+        budget: &mut NetBudget<'_, 'a>,
+    ) -> Result<(RawMesh, usize), Raised> {
+        let planned_slice = self.planned_cuts.as_deref().unwrap_or(&[]);
+        for &cid in piece_accepted {
+            for &k in &planned_slice[candidate_arrays[cid]].shapes {
+                if let Some(&ji) = joining_pos.get(&k) {
+                    raw_under.push(ji);
+                }
+            }
+        }
+        raw_under.sort_unstable();
+        raw_under.dedup();
+        for &ji in &raw_under {
+            seen_raw_cuts[ji] = true;
+        }
+        let raw_cuts: Vec<Rect> = raw_under.iter().map(|&ji| joining_cuts[ji]).collect();
+        let raw = mesh::meshed_raw_detailed(
+            piece,
+            cell_size,
+            aspect,
+            &raw_cuts,
+            layer_obstacles,
+            most,
+            layer_sections,
+            charge_canonical,
+            &mut budget.diag,
+        )
+        .map_err(|err| map_piece_mesh_error(self.net, layer, budget, err))?;
+        Ok((raw, raw_cuts.len()))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn mesh_layer_with_candidates(
+        &mut self,
+        layer: &'a str,
+        piece_rects: &[Rect],
+        groups: Vec<Vec<usize>>,
+        attached_arrays: &[usize],
+        candidate_arrays: &[usize],
+        joining_indices: &[usize],
+        joining_cuts: &[Rect],
+        layer_shape_bvh: &footprint::RectBvh,
+        shape_to_piece: &[usize],
+        cell_size: f64,
+        aspect: f64,
+        layer_sections: LayerSections,
+        charge_canonical: bool,
+        layer_obstacles: &mut LazyRectTree<'_>,
+        budget: &mut NetBudget<'_, 'a>,
+    ) -> Result<(), Raised> {
+        let eval = self.evaluate_layer_footprint_candidates(
+            layer,
+            groups.len(),
+            attached_arrays,
+            candidate_arrays,
+            joining_indices,
+            layer_shape_bvh,
+            shape_to_piece,
+        );
+        let non_accepted_indices = joining_indices.iter().enumerate().filter_map(|(ji, &k)| {
+            let is_accepted = eval
+                .shape_to_candidate
+                .get(&k)
+                .is_some_and(|&cid| eval.candidate_accepted[cid]);
+            (!is_accepted).then_some(ji)
+        });
+        let (base_under_by_piece, _) = Self::collect_piece_cuts_bounded(
+            self.net,
+            layer,
+            groups.len(),
+            piece_rects.len(),
+            joining_cuts.len(),
+            layer_shape_bvh,
+            joining_cuts,
+            non_accepted_indices,
+        )?;
+        let joining_pos: HashMap<usize, usize> = joining_indices
+            .iter()
+            .enumerate()
+            .map(|(ji, &k)| (k, ji))
+            .collect();
+        let mut layer_meshes = Vec::new();
+        let mut layer_piece_meta = Vec::new();
+        let mut seen_raw_cuts = vec![false; joining_cuts.len()];
+        let mut accepted_footprints_total = 0usize;
+        let mut pin_candidates: Vec<usize> = Vec::new();
+
+        for (g_idx, (group, base_under)) in groups.into_iter().zip(base_under_by_piece).enumerate()
+        {
+            let piece: Vec<Rect> = group.iter().map(|&k| piece_rects[k]).collect();
+            let bound = Rect::bounding(piece.iter().copied()).expect("a piece has shapes");
+            let most = budget.most_cells();
+            let piece_accepted = &eval.accepted_by_piece[g_idx];
+            let used_fp_result = if piece_accepted.is_empty() {
+                None
+            } else {
+                self.try_mesh_piece_with_footprints(
+                    layer,
+                    g_idx,
+                    &piece,
+                    &bound,
+                    &base_under,
+                    piece_accepted,
+                    candidate_arrays,
+                    joining_indices,
+                    joining_cuts,
+                    &joining_pos,
+                    &eval,
+                    layer_shape_bvh,
+                    shape_to_piece,
+                    cell_size,
+                    aspect,
+                    most,
+                    layer_sections,
+                    charge_canonical,
+                    layer_obstacles,
+                    budget,
+                    &mut pin_candidates,
+                )?
+            };
+            let (raw, piece_cut_count) = match used_fp_result {
+                Some(res) => {
+                    for &ji in &base_under {
+                        seen_raw_cuts[ji] = true;
+                    }
+                    accepted_footprints_total += piece_accepted.len();
+                    res
+                }
+                None => self.mesh_piece_raw_fallback(
+                    layer,
+                    &piece,
+                    base_under,
+                    piece_accepted,
+                    candidate_arrays,
+                    joining_cuts,
+                    &joining_pos,
+                    &mut seen_raw_cuts,
+                    cell_size,
+                    aspect,
+                    most,
+                    layer_sections,
+                    charge_canonical,
+                    layer_obstacles,
+                    budget,
+                )?,
+            };
+            let meta = PieceMeta {
+                bound,
+                shapes: piece.len(),
+                cuts: piece_cut_count,
+            };
+            self.record_meshed_piece(
+                layer,
+                raw,
+                meta,
+                budget,
+                &mut layer_piece_meta,
+                &mut layer_meshes,
+            )?;
+        }
+
+        self.meshes.insert(layer, layer_meshes);
+        let distinct_cuts =
+            seen_raw_cuts.into_iter().filter(|&seen| seen).count() + accepted_footprints_total;
+        self.layer_meta.insert(
+            layer,
+            LayerMeta {
+                pieces: layer_piece_meta,
+                distinct_cuts,
+            },
+        );
+        Ok(())
+    }
+
     fn mesh_layer(
         &mut self,
         layer: &'a str,
@@ -1972,8 +2656,6 @@ impl<'a> Builder<'a> {
         let layer_faces = obstacles.faces.get(layer).map(Vec::as_slice).unwrap_or(&[]);
         let layer_pins = obstacles.pins.get(layer).map(Vec::as_slice).unwrap_or(&[]);
         let mut layer_obstacles = build_layer_obstacles(layer_sections, layer_faces, layer_pins);
-        let mut layer_meshes = Vec::new();
-        let mut layer_piece_meta = Vec::new();
         let cell_size = least as f64 * config.size;
         let charge_canonical = layer_sections.has_sections() || budget.cell.config.streaming;
 
@@ -1993,476 +2675,37 @@ impl<'a> Builder<'a> {
         );
 
         if candidate_arrays.is_empty() {
-            let (under_by_piece, distinct_cuts) = Self::collect_piece_cuts_bounded(
-                self.net,
+            return self.mesh_layer_raw(
                 layer,
-                groups.len(),
-                piece_rects.len(),
-                joining_cuts.len(),
-                &layer_shape_bvh,
+                &piece_rects,
+                groups,
                 &joining_cuts,
-                0..joining_cuts.len(),
-            )?;
-            let places = self.places.entry(layer).or_default();
-            for (group, under) in groups.into_iter().zip(under_by_piece) {
-                let piece: Vec<Rect> = group.iter().map(|&k| piece_rects[k]).collect();
-                let cuts: Vec<Rect> = under.iter().map(|&ji| joining_cuts[ji]).collect();
-                let bound = Rect::bounding(piece.iter().copied()).expect("a piece has shapes");
-                let most = budget.most_cells();
-                let raw = mesh::meshed_raw_detailed(
-                    &piece,
-                    cell_size,
-                    config.aspect,
-                    &cuts,
-                    &mut layer_obstacles,
-                    most,
-                    layer_sections,
-                    charge_canonical,
-                    &mut budget.diag,
-                )
-                .map_err(|err| Self::map_mesh_error(self.net, layer, budget, err))?;
-                budget.record_piece_cells(layer, raw.mesh.cells.len());
-                // A piece whose grid lines all round to one float has no
-                // cell, where network.py took its first node's index.
-                if raw.mesh.cells.is_empty() {
-                    return Err(Raised::Index("list index out of range".to_string()));
-                }
-                let first = self.nodes.parent.len();
-                for _ in &raw.mesh.cells {
-                    self.nodes.add();
-                }
-                places.add(layer_meshes.len(), &bound).map_err(|err| {
-                    map_index_error(
-                        || {
-                            format!(
-                                "net {}, layer {}, piece {bound} ({} shapes, {} cuts; {}, piece index)",
-                                self.net,
-                                layer,
-                                piece.len(),
-                                cuts.len(),
-                                PieceMeshCounts::from_mesh(&raw.mesh).format(),
-                            )
-                        },
-                        err,
-                    )
-                })?;
-                layer_piece_meta.push(PieceMeta {
-                    bound,
-                    shapes: piece.len(),
-                    cuts: cuts.len(),
-                });
-                layer_meshes.push((raw, first));
-            }
-            self.meshes.insert(layer, layer_meshes);
-            self.layer_meta.insert(
-                layer,
-                LayerMeta {
-                    pieces: layer_piece_meta,
-                    distinct_cuts,
-                },
-            );
-            return Ok(());
-        }
-
-        // Evaluate compact cut-array footprinting on this wire layer.
-        let mut shape_to_candidate: HashMap<usize, usize> = HashMap::new();
-        for (cid, &pi) in candidate_arrays.iter().enumerate() {
-            for &k in &planned_slice[pi].shapes {
-                shape_to_candidate.insert(k, cid);
-            }
-        }
-        let mut shape_to_attached: HashMap<usize, usize> = HashMap::new();
-        for (ai, &pi) in attached_arrays.iter().enumerate() {
-            for &k in &planned_slice[pi].shapes {
-                shape_to_attached.insert(k, ai);
-            }
-        }
-
-        // Obstacle spatial index: all non-candidate raw projected cuts on
-        // `layer` (singletons, unattached raw cuts, cuts attached to a
-        // different `below_layer`) plus every candidate compact array's
-        // bounding box `B'`.
-        let mut obstacle_items: Vec<(Rect, usize, usize)> =
-            Vec::with_capacity(candidate_arrays.len() + joining_indices.len());
-        for (cid, &pi) in candidate_arrays.iter().enumerate() {
-            obstacle_items.push((planned_slice[pi].bound, cid, cid));
-        }
-        for &k in &joining_indices {
-            if !shape_to_candidate.contains_key(&k) {
-                obstacle_items.push((self.shapes[k].rect, usize::MAX, usize::MAX));
-            }
-        }
-        let obstacle_bvh = footprint::RectBvh::build_tagged(obstacle_items);
-
-        // Pin-exit spatial index on `(net, layer)` in rounded `f64` and exact
-        // doubled integer coordinates.
-        let mut pin_exits_layer: Vec<((f64, f64), (i128, i128))> = Vec::new();
-        for pin in &self.pins {
-            if &*pin.layer == layer {
-                for (rounded, exact, _) in pin_exits(&pin.rect) {
-                    pin_exits_layer.push((rounded, exact));
-                }
-            }
-        }
-        let pin_rounded: Vec<(f64, f64)> = pin_exits_layer.iter().map(|&(pt, _)| pt).collect();
-        let pin_bvh = footprint::PointBvh::build(&pin_rounded);
-
-        // Evaluate candidate compact arrays against coordinate-precision,
-        // pin-exit exclusion, obstacle disjointness, piece containment, and
-        // L_∞ distance-cover checks under a hard BVH node-visit budget.
-        let mut candidate_accepted = vec![false; candidate_arrays.len()];
-        let mut accepted_by_piece: Vec<Vec<usize>> = vec![Vec::new(); groups.len()];
-        let mut cut_rects_buf: Vec<Rect> = Vec::new();
-        let mut eval_visit_budget = MOST_ENTRIES;
-        for (cid, &pi) in candidate_arrays.iter().enumerate() {
-            let planned = &planned_slice[pi];
-            let bound = planned.bound;
-            // Reject coordinates >= 2^52 nm on `B` or `A.shapes`, or any pin
-            // exit on `(net, layer)` in closed `f64` `B`.
-            if footprint::is_near_footprint_f64_limit_rect(&bound)
-                || planned
-                    .shapes
-                    .iter()
-                    .any(|&k| footprint::is_near_footprint_f64_limit_rect(&self.shapes[k].rect))
-            {
-                continue;
-            }
-            match pin_bvh.any_in_closed_box_budgeted(&rect_f64(&bound), &mut eval_visit_budget) {
-                Ok(true) => continue,
-                Ok(false) => {}
-                Err(()) => break,
-            }
-            // Symmetric disjointness from every other cut obstacle and
-            // candidate footprint `B'` on `layer`.
-            match obstacle_bvh.any_overlapping_budgeted(
-                &bound,
-                &mut eval_visit_budget,
-                |tag| tag == cid,
-                |_, owner, _| owner != cid,
-            ) {
-                Ok(true) => continue,
-                Ok(false) => {}
-                Err(()) => break,
-            }
-            // Exact `u128` whole containment inside one connected piece.
-            let g_idx = match footprint::single_piece_containment_budgeted(
-                bound,
                 &layer_shape_bvh,
-                &shape_to_piece,
-                &mut eval_visit_budget,
-            ) {
-                Ok(Some(idx)) => idx,
-                Ok(None) => continue,
-                Err(()) => break,
-            };
-            // Exact `i128`/`u128` `L_∞` `ceil(gap / 2)` distance cover.
-            cut_rects_buf.clear();
-            cut_rects_buf.extend(planned.shapes.iter().map(|&k| self.shapes[k].rect));
-            if !footprint::distance_cover(bound, &cut_rects_buf, planned.gap) {
-                continue;
-            }
-            candidate_accepted[cid] = true;
-            accepted_by_piece[g_idx].push(cid);
+                cell_size,
+                config.aspect,
+                layer_sections,
+                charge_canonical,
+                &mut layer_obstacles,
+                budget,
+            );
         }
-
-        // Assign non-accepted raw cuts directly to distinct overlapping pieces
-        // in one bounded pass (deduplicating during collection, avoiding S * C
-        // duplicates on overlapping metal shapes). Accepted candidates are
-        // already mapped directly to their unique containing piece.
-        let non_accepted_indices = joining_indices.iter().enumerate().filter_map(|(ji, &k)| {
-            let is_accepted = shape_to_candidate
-                .get(&k)
-                .is_some_and(|&cid| candidate_accepted[cid]);
-            (!is_accepted).then_some(ji)
-        });
-        let (base_under_by_piece, _) = Self::collect_piece_cuts_bounded(
-            self.net,
+        self.mesh_layer_with_candidates(
             layer,
-            groups.len(),
-            piece_rects.len(),
-            joining_cuts.len(),
-            &layer_shape_bvh,
+            &piece_rects,
+            groups,
+            &attached_arrays,
+            &candidate_arrays,
+            &joining_indices,
             &joining_cuts,
-            non_accepted_indices,
-        )?;
-        let joining_pos: HashMap<usize, usize> = joining_indices
-            .iter()
-            .enumerate()
-            .map(|(ji, &k)| (k, ji))
-            .collect();
-
-        let mut seen_raw_cuts = vec![false; joining_cuts.len()];
-        let mut accepted_footprints_total = 0usize;
-        let mut pin_candidates: Vec<usize> = Vec::new();
-
-        for (g_idx, (group, base_under)) in groups.into_iter().zip(base_under_by_piece).enumerate()
-        {
-            let piece: Vec<Rect> = group.iter().map(|&k| piece_rects[k]).collect();
-            let bound = Rect::bounding(piece.iter().copied()).expect("a piece has shapes");
-            let most = budget.most_cells();
-
-            let piece_accepted = &accepted_by_piece[g_idx];
-            let mut used_fp_result: Option<(RawMesh, usize)> = None;
-
-            if !piece_accepted.is_empty() {
-                let mut piece_pin_limit_hit = piece
-                    .iter()
-                    .any(footprint::is_near_footprint_f64_limit_rect)
-                    || base_under
-                        .iter()
-                        .any(|&ji| footprint::is_near_footprint_f64_limit_rect(&joining_cuts[ji]));
-                let mut pins_p: Vec<(f64, f64)> = Vec::new();
-                if !piece_pin_limit_hit {
-                    let mut pin_collect_budget = footprint::MAX_PARTITION_STEPS;
-                    pin_candidates.clear();
-                    if pin_bvh
-                        .collect_in_closed_box_budgeted(
-                            &rect_f64(&bound),
-                            &mut pin_collect_budget,
-                            &mut pin_candidates,
-                        )
-                        .is_err()
-                    {
-                        piece_pin_limit_hit = true;
-                    } else {
-                        pin_candidates.sort_unstable();
-                        for &idx in &pin_candidates {
-                            let (rounded, exact) = pin_exits_layer[idx];
-                            match layer_shape_bvh.any_closed_contains_f64_budgeted(
-                                rounded.0,
-                                rounded.1,
-                                &mut pin_collect_budget,
-                                |tag| tag != g_idx,
-                                |_, si| shape_to_piece[si] == g_idx,
-                            ) {
-                                Ok(true) => {
-                                    if footprint::is_near_footprint_f64_limit_point(rounded, exact)
-                                    {
-                                        piece_pin_limit_hit = true;
-                                        break;
-                                    }
-                                    pins_p.push(rounded);
-                                }
-                                Ok(false) => {}
-                                Err(()) => {
-                                    piece_pin_limit_hit = true;
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if !piece_pin_limit_hit {
-                    let planned_slice = self.planned_cuts.as_deref().unwrap_or(&[]);
-                    let mut fp_cuts: Vec<Rect> =
-                        Vec::with_capacity(base_under.len() + piece_accepted.len());
-                    fp_cuts.extend(base_under.iter().map(|&ji| joining_cuts[ji]));
-                    fp_cuts.extend(
-                        piece_accepted
-                            .iter()
-                            .map(|&cid| planned_slice[candidate_arrays[cid]].bound),
-                    );
-                    let saved_diag = budget.diag;
-                    match mesh::prepare_grid(
-                        &piece,
-                        cell_size,
-                        config.aspect,
-                        &fp_cuts,
-                        most,
-                        charge_canonical,
-                        &mut budget.diag,
-                    ) {
-                        Ok(prepared_fp) => {
-                            let partition_ok = if pins_p.is_empty() {
-                                true
-                            } else {
-                                let mut raw_under = base_under.clone();
-                                for &cid in piece_accepted {
-                                    for &k in &planned_slice[candidate_arrays[cid]].shapes {
-                                        if let Some(&ji) = joining_pos.get(&k) {
-                                            raw_under.push(ji);
-                                        }
-                                    }
-                                }
-                                raw_under.sort_unstable();
-                                raw_under.dedup();
-                                let raw_cuts_p: Vec<Rect> =
-                                    raw_under.iter().map(|&ji| joining_cuts[ji]).collect();
-
-                                let mut unfp_rects: Vec<Vec<Rect>> = Vec::new();
-                                let mut unfp_slot: HashMap<usize, usize> = HashMap::new();
-                                for &ji in &base_under {
-                                    let k = joining_indices[ji];
-                                    if let Some(&ai) = shape_to_attached.get(&k) {
-                                        let slot = *unfp_slot.entry(ai).or_insert_with(|| {
-                                            unfp_rects.push(Vec::new());
-                                            unfp_rects.len() - 1
-                                        });
-                                        unfp_rects[slot].push(joining_cuts[ji]);
-                                    }
-                                }
-                                let mut attached_fp: Vec<footprint::AttachedTerminal> =
-                                    Vec::with_capacity(unfp_rects.len() + piece_accepted.len());
-                                let mut attached_raw: Vec<footprint::AttachedTerminal> =
-                                    Vec::with_capacity(unfp_rects.len() + piece_accepted.len());
-                                for rects in unfp_rects {
-                                    attached_fp.push(footprint::AttachedTerminal::from_rects(
-                                        rects.clone(),
-                                        false,
-                                    ));
-                                    attached_raw.push(footprint::AttachedTerminal::from_rects(
-                                        rects, false,
-                                    ));
-                                }
-                                for &cid in piece_accepted {
-                                    let planned = &planned_slice[candidate_arrays[cid]];
-                                    attached_fp.push(footprint::AttachedTerminal {
-                                        rects: vec![planned.bound],
-                                        bound: planned.bound,
-                                        proven_disjoint: true,
-                                    });
-                                    attached_raw.push(footprint::AttachedTerminal {
-                                        rects: planned
-                                            .shapes
-                                            .iter()
-                                            .map(|&k| self.shapes[k].rect)
-                                            .collect(),
-                                        bound: planned.bound,
-                                        proven_disjoint: true,
-                                    });
-                                }
-                                footprint::verify_piece_terminal_partition(
-                                    &piece,
-                                    &pins_p,
-                                    &attached_fp,
-                                    &attached_raw,
-                                    &raw_cuts_p,
-                                    &prepared_fp,
-                                    cell_size,
-                                    config.aspect,
-                                    &layer_shape_bvh,
-                                    &shape_to_piece,
-                                    g_idx,
-                                )
-                            };
-                            if partition_ok {
-                                let raw = mesh::finish_prepared_grid(
-                                    prepared_fp,
-                                    &piece,
-                                    &fp_cuts,
-                                    &mut layer_obstacles,
-                                    layer_sections,
-                                    &mut budget.diag,
-                                )
-                                .map_err(|err| {
-                                    Self::map_mesh_error(self.net, layer, budget, err)
-                                })?;
-                                for &ji in &base_under {
-                                    seen_raw_cuts[ji] = true;
-                                }
-                                accepted_footprints_total += piece_accepted.len();
-                                if let Some(planned_mut) = self.planned_cuts.as_mut() {
-                                    for &cid in piece_accepted {
-                                        planned_mut[candidate_arrays[cid]]
-                                            .mark_footprinted_on(layer);
-                                    }
-                                }
-                                used_fp_result = Some((raw, fp_cuts.len()));
-                            } else {
-                                budget.diag = saved_diag;
-                            }
-                        }
-                        Err(_) => {
-                            // Any speculative `M_fp` preparation failure falls back
-                            // cleanly to raw meshing so diagnostics describe the raw
-                            // attempt without charging discarded cells or `DiagonalBudget`.
-                            budget.diag = saved_diag;
-                        }
-                    }
-                }
-            }
-
-            let (raw, piece_cut_count) = match used_fp_result {
-                Some(res) => res,
-                None => {
-                    let planned_slice = self.planned_cuts.as_deref().unwrap_or(&[]);
-                    let mut raw_under = base_under;
-                    for &cid in piece_accepted {
-                        for &k in &planned_slice[candidate_arrays[cid]].shapes {
-                            if let Some(&ji) = joining_pos.get(&k) {
-                                raw_under.push(ji);
-                            }
-                        }
-                    }
-                    raw_under.sort_unstable();
-                    raw_under.dedup();
-                    for &ji in &raw_under {
-                        seen_raw_cuts[ji] = true;
-                    }
-                    let raw_cuts: Vec<Rect> =
-                        raw_under.iter().map(|&ji| joining_cuts[ji]).collect();
-                    let raw = mesh::meshed_raw_detailed(
-                        &piece,
-                        cell_size,
-                        config.aspect,
-                        &raw_cuts,
-                        &mut layer_obstacles,
-                        most,
-                        layer_sections,
-                        charge_canonical,
-                        &mut budget.diag,
-                    )
-                    .map_err(|err| Self::map_mesh_error(self.net, layer, budget, err))?;
-                    (raw, raw_cuts.len())
-                }
-            };
-
-            budget.record_piece_cells(layer, raw.mesh.cells.len());
-            // A piece whose grid lines all round to one float has no
-            // cell, where network.py took its first node's index.
-            if raw.mesh.cells.is_empty() {
-                return Err(Raised::Index("list index out of range".to_string()));
-            }
-            let first = self.nodes.parent.len();
-            for _ in &raw.mesh.cells {
-                self.nodes.add();
-            }
-            let places = self.places.entry(layer).or_default();
-            places.add(layer_meshes.len(), &bound).map_err(|err| {
-                map_index_error(
-                    || {
-                        format!(
-                            "net {}, layer {}, piece {bound} ({} shapes, {} cuts; {}, piece index)",
-                            self.net,
-                            layer,
-                            piece.len(),
-                            piece_cut_count,
-                            PieceMeshCounts::from_mesh(&raw.mesh).format(),
-                        )
-                    },
-                    err,
-                )
-            })?;
-            layer_piece_meta.push(PieceMeta {
-                bound,
-                shapes: piece.len(),
-                cuts: piece_cut_count,
-            });
-            layer_meshes.push((raw, first));
-        }
-
-        self.meshes.insert(layer, layer_meshes);
-        let distinct_cuts =
-            seen_raw_cuts.into_iter().filter(|&seen| seen).count() + accepted_footprints_total;
-        self.layer_meta.insert(
-            layer,
-            LayerMeta {
-                pieces: layer_piece_meta,
-                distinct_cuts,
-            },
-        );
-        Ok(())
+            &layer_shape_bvh,
+            &shape_to_piece,
+            cell_size,
+            config.aspect,
+            layer_sections,
+            charge_canonical,
+            &mut layer_obstacles,
+            budget,
+        )
     }
 
     /// `_joining`: indices of the net's raw cut shapes that join wire layer
@@ -2561,6 +2804,127 @@ impl<'a> Builder<'a> {
         Ok(found[0].to_string())
     }
 
+    fn cut_planning_budget_error(
+        &self,
+        layer: &str,
+        cuts: usize,
+        max_visits: usize,
+    ) -> PlanCutsOutcome<'a> {
+        PlanCutsOutcome::BudgetExceeded(format!(
+            "net {}, layer {layer} (0 shapes, {cuts} cuts, cut planning): too many spatial \
+             visits (more than {max_visits} visits)",
+            self.net,
+        ))
+    }
+
+    fn group_cuts_by_layer(
+        &self,
+        cut_members: &[usize],
+        layer_bvhs: &HashMap<&'a str, footprint::RectBvh>,
+        visit_budget: &mut usize,
+    ) -> Result<GroupedCuts<'a>, &'a str> {
+        let mut by_layer: BTreeMap<(String, String), Vec<usize>> = BTreeMap::new();
+        let mut below_info: HashMap<usize, (Option<usize>, &'a str)> = HashMap::new();
+        for &k in cut_members {
+            let layer: &'a str = &self.shapes[k].layer;
+            let cut = &self.rules.cuts[layer];
+            let rect = self.shapes[k].rect;
+            let Some(above_bvh) = layer_bvhs.get(cut.above.as_str()) else {
+                continue;
+            };
+            let has_above = above_bvh
+                .any_overlapping_budgeted(&rect, visit_budget, |_| false, |_, _, _| true)
+                .map_err(|()| layer)?;
+            if !has_above {
+                continue;
+            }
+            let mut below_found: Option<(Option<usize>, &'a str)> = None;
+            for b in &cut.below {
+                let b_str: &'a str = b.as_str();
+                if !self.node_layers.contains(&b_str) {
+                    continue;
+                }
+                let Some(bvh) = layer_bvhs.get(b_str) else {
+                    continue;
+                };
+                if let Some(j) = bvh
+                    .min_overlapping_item_budgeted(&rect, visit_budget)
+                    .map_err(|()| layer)?
+                {
+                    below_found = Some((Some(self.region_of[&j]), b_str));
+                    break;
+                }
+            }
+            if below_found.is_none() {
+                for b in &cut.below {
+                    let b_str: &'a str = b.as_str();
+                    if self.node_layers.contains(&b_str) {
+                        continue;
+                    }
+                    let Some(bvh) = layer_bvhs.get(b_str) else {
+                        continue;
+                    };
+                    if bvh
+                        .any_overlapping_budgeted(&rect, visit_budget, |_| false, |_, _, _| true)
+                        .map_err(|()| layer)?
+                    {
+                        below_found = Some((None, b_str));
+                        break;
+                    }
+                }
+            }
+            let Some((below_region, below_layer)) = below_found else {
+                continue;
+            };
+            below_info.insert(k, (below_region, below_layer));
+            let key = match below_region {
+                Some(region) => format!("region {region}"),
+                None => below_layer.to_string(),
+            };
+            by_layer
+                .entry((layer.to_string(), key))
+                .or_default()
+                .push(k);
+        }
+        Ok(GroupedCuts {
+            by_layer,
+            below_info,
+        })
+    }
+
+    fn compact_cut_cluster(
+        &self,
+        cluster: Vec<usize>,
+        cut: &CutRule,
+        layer_bvhs: &HashMap<&'a str, footprint::RectBvh>,
+        visit_budget: &mut usize,
+    ) -> Result<Vec<Vec<usize>>, ()> {
+        if cluster.len() <= 1 {
+            return Ok(vec![cluster]);
+        }
+        let bound =
+            Rect::bounding(cluster.iter().map(|&k| self.shapes[k].rect)).expect("cluster cuts");
+        let (w, h) = bound.spans();
+        let need = w.max(h) as u64;
+        for &k in &cluster {
+            let cut_rect = self.shapes[k].rect;
+            for layer_name in cut
+                .below
+                .iter()
+                .map(String::as_str)
+                .chain(std::iter::once(cut.above.as_str()))
+            {
+                let Some(bvh) = layer_bvhs.get(layer_name) else {
+                    continue;
+                };
+                if bvh.any_overlapping_with_min_span_budgeted(&cut_rect, need, visit_budget)? {
+                    return Ok(vec![cluster]);
+                }
+            }
+        }
+        Ok(cluster.into_iter().map(|k| vec![k]).collect())
+    }
+
     /// Runs cut grouping (`by_layer`), `checked_grown` + dual-tree BVH
     /// clustering, and compaction once before meshing under a hard spatial
     /// visit budget, recording `Vec<PlannedCutArray>` in exact `by_layer` /
@@ -2604,89 +2968,15 @@ impl<'a> Builder<'a> {
             .collect();
 
         let mut visit_budget = max_visits;
-        let budget_error = |layer: &str, cuts: usize| {
-            PlanCutsOutcome::BudgetExceeded(format!(
-                "net {}, layer {layer} (0 shapes, {cuts} cuts, cut planning): too many spatial \
-                 visits (more than {max_visits} visits)",
-                self.net,
-            ))
+        let GroupedCuts {
+            by_layer,
+            below_info,
+        } = match self.group_cuts_by_layer(&cut_members, &layer_bvhs, &mut visit_budget) {
+            Ok(grouped) => grouped,
+            Err(layer) => {
+                return Ok(self.cut_planning_budget_error(layer, cut_members.len(), max_visits));
+            }
         };
-
-        let mut by_layer: BTreeMap<(String, String), Vec<usize>> = BTreeMap::new();
-        let mut below_info: HashMap<usize, (Option<usize>, &'a str)> = HashMap::new();
-        for &k in &cut_members {
-            let layer = &*self.shapes[k].layer;
-            let cut = &self.rules.cuts[layer];
-            let rect = self.shapes[k].rect;
-            let Some(above_bvh) = layer_bvhs.get(cut.above.as_str()) else {
-                continue;
-            };
-            match above_bvh.any_overlapping_budgeted(
-                &rect,
-                &mut visit_budget,
-                |_| false,
-                |_, _, _| true,
-            ) {
-                Ok(true) => {}
-                Ok(false) => continue,
-                Err(()) => return Ok(budget_error(layer, cut_members.len())),
-            }
-
-            let mut below_found: Option<(Option<usize>, &'a str)> = None;
-            for b in &cut.below {
-                let b_str: &'a str = b.as_str();
-                if !self.node_layers.contains(&b_str) {
-                    continue;
-                }
-                let Some(bvh) = layer_bvhs.get(b_str) else {
-                    continue;
-                };
-                match bvh.min_overlapping_item_budgeted(&rect, &mut visit_budget) {
-                    Ok(Some(j)) => {
-                        below_found = Some((Some(self.region_of[&j]), b_str));
-                        break;
-                    }
-                    Ok(None) => {}
-                    Err(()) => return Ok(budget_error(layer, cut_members.len())),
-                }
-            }
-            if below_found.is_none() {
-                for b in &cut.below {
-                    let b_str: &'a str = b.as_str();
-                    if self.node_layers.contains(&b_str) {
-                        continue;
-                    }
-                    let Some(bvh) = layer_bvhs.get(b_str) else {
-                        continue;
-                    };
-                    match bvh.any_overlapping_budgeted(
-                        &rect,
-                        &mut visit_budget,
-                        |_| false,
-                        |_, _, _| true,
-                    ) {
-                        Ok(true) => {
-                            below_found = Some((None, b_str));
-                            break;
-                        }
-                        Ok(false) => {}
-                        Err(()) => return Ok(budget_error(layer, cut_members.len())),
-                    }
-                }
-            }
-            let Some((below_region, below_layer)) = below_found else {
-                continue;
-            };
-            below_info.insert(k, (below_region, below_layer));
-            let key = match below_region {
-                Some(region) => format!("region {region}"),
-                None => below_layer.to_string(),
-            };
-            by_layer
-                .entry((layer.to_string(), key))
-                .or_default()
-                .push(k);
-        }
 
         let mut planned_cuts = Vec::new();
         for ((layer, _), ks) in by_layer {
@@ -2696,7 +2986,7 @@ impl<'a> Builder<'a> {
             let Some(mut arrays) =
                 footprint::cluster_rects_within_gap(&cut_rects, gap, &mut visit_budget)?
             else {
-                return Ok(budget_error(&layer, ks.len()));
+                return Ok(self.cut_planning_budget_error(&layer, ks.len(), max_visits));
             };
             let mut clusters: Vec<Vec<usize>> = Vec::new();
             let mut cluster_of: HashMap<usize, usize> = HashMap::new();
@@ -2710,44 +3000,10 @@ impl<'a> Builder<'a> {
             }
             let above_layer: &'a str = cut.above.as_str();
             for cluster in clusters {
-                let arrays_out = if cluster.len() <= 1 {
-                    vec![cluster]
-                } else {
-                    let bound = Rect::bounding(cluster.iter().map(|&k| self.shapes[k].rect))
-                        .expect("a cluster has cuts");
-                    let (w, h) = bound.spans();
-                    let need = w.max(h) as u64;
-                    let mut wide_enough = false;
-                    'compact_check: for &k in &cluster {
-                        let cut_rect = self.shapes[k].rect;
-                        for layer_name in cut
-                            .below
-                            .iter()
-                            .map(String::as_str)
-                            .chain(std::iter::once(above_layer))
-                        {
-                            let Some(bvh) = layer_bvhs.get(layer_name) else {
-                                continue;
-                            };
-                            match bvh.any_overlapping_with_min_span_budgeted(
-                                &cut_rect,
-                                need,
-                                &mut visit_budget,
-                            ) {
-                                Ok(true) => {
-                                    wide_enough = true;
-                                    break 'compact_check;
-                                }
-                                Ok(false) => {}
-                                Err(()) => return Ok(budget_error(&layer, ks.len())),
-                            }
-                        }
-                    }
-                    if wide_enough {
-                        vec![cluster]
-                    } else {
-                        cluster.into_iter().map(|k| vec![k]).collect()
-                    }
+                let Ok(arrays_out) =
+                    self.compact_cut_cluster(cluster, cut, &layer_bvhs, &mut visit_budget)
+                else {
+                    return Ok(self.cut_planning_budget_error(&layer, ks.len(), max_visits));
                 };
                 for array in arrays_out {
                     let first = array[0];

@@ -5292,8 +5292,8 @@ build action that writes its report, ...").
 * `name_<pdk>_narrow_poly`: the same test of each run of poly whose DC
   drop is critical against a width below which it is narrow, a
   guideline (`Signoff.narrow_poly`, GF180MCU's 5.3 item 4, at Ledare's
-  estimates of the width and the drop), for the nets that
-  `known_violations` lists for `narrow_poly`, with what the block takes
+  estimates of the width and the drop), for the nets that a
+  `guideline_decline` lists for `narrow_poly`, with what the block takes
   of the estimates. It reads
   the PolyCurrentsReport of `name_<pdk>_narrow_poly_report`, which its
   own program writes (`name_<pdk>_narrow_poly_tool`).

@@ -1,0 +1,188 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// A PDK's list of sign-off checks and simulation pools, written by `ledare_pdk`
+// (ledare/pdk.bzl) from its `checks` (`ledare_check`) and `pools`
+// (`ledare_pool`) targets.
+//
+// Carries metadata only (no execution-root or runfiles paths), so one compiled
+// `<name>_list.binpb` serves both build actions (exceptions extraction,
+// sign-off tables and views, sign-off judge) and tests (rules index
+// validation), and edits to a tool's binary or configuration files do not
+// invalidate the list.
+
+syntax = "proto3";
+
+package ledare;
+
+import "ledare/spec/holds.proto";
+
+// Whether a check's items are foundry rules or guidelines.
+enum CheckBasis {
+  CHECK_BASIS_UNSPECIFIED = 0;
+  CHECK_BASIS_RULE = 1;
+  CHECK_BASIS_GUIDELINE = 2;
+}
+
+// The closed set of toolbox check-tool shapes in step 2.
+enum CheckToolShape {
+  CHECK_TOOL_SHAPE_UNSPECIFIED = 0;
+  CHECK_TOOL_SHAPE_DRC = 1;
+  CHECK_TOOL_SHAPE_SIGNOFF = 2;
+  CHECK_TOOL_SHAPE_POOL_CHECK = 3;
+}
+
+// The toolbox's layout simulation pool kinds.
+enum PoolKind {
+  POOL_KIND_UNSPECIFIED = 0;
+  POOL_KIND_ELECTROMIGRATION = 1;
+  POOL_KIND_CHANNEL = 2;
+}
+
+// Guideline purpose category for spec-held guideline entries, mirroring
+// `drc.GuidelinePurpose` without coupling `list.proto` to `third_party/drc`.
+enum SpecHeldPurposeKind {
+  SPEC_HELD_PURPOSE_UNSPECIFIED = 0;
+  SPEC_HELD_PURPOSE_MANUFACTURING_YIELD = 1;
+  SPEC_HELD_PURPOSE_MATCHING_VARIATION = 2;
+  SPEC_HELD_PURPOSE_ELECTRICAL_PERFORMANCE = 3;
+  SPEC_HELD_PURPOSE_RELIABILITY = 4;
+  SPEC_HELD_PURPOSE_RF_NOISE = 5;
+  SPEC_HELD_PURPOSE_OTHER = 6;
+}
+
+// How a spec-held guideline's purpose was attributed.
+enum SpecHeldPurposeSource {
+  SPEC_HELD_PURPOSE_SOURCE_UNSPECIFIED = 0;
+  SPEC_HELD_PURPOSE_SOURCE_STATED = 1;
+  SPEC_HELD_PURPOSE_SOURCE_PACKAGE_READING = 2;
+}
+
+// One purpose attribution of a spec-held guideline entry.
+message SpecHeldPurpose {
+  SpecHeldPurposeKind purpose = 1;
+  SpecHeldPurposeSource source = 2;
+  // Why the package assigns a purpose not stated in the manual
+  // (`SPEC_HELD_PURPOSE_SOURCE_PACKAGE_READING`).
+  string reason = 3;
+  // Short phrase from the manual stating the purpose
+  // (`SPEC_HELD_PURPOSE_SOURCE_STATED`), if any.
+  string manual_words = 4;
+}
+
+// What an implemented check (or one of Ledare's invariant checks) leaves out
+// of the PDK's sources, with why, shown on its line in the sign-off table.
+message CheckOmission {
+  // Subject of `reason`'s sentence, e.g. "Density" or "MP.6".
+  string what = 1;
+  // Rest of the sentence, e.g. "isn't checked: ...".
+  string reason = 2;
+  // True when the omitted source item is a guideline rather than a rule.
+  bool guideline = 3;
+}
+
+// Omissions that a PDK records for one of Ledare's own invariant checks
+// (such as `matching`), which no `ledare_check` entry may declare.
+message InvariantOmissions {
+  // Key of the Ledare invariant (for example "matching").
+  string key = 1;
+  // Omissions shown on that invariant's line in the sign-off table.
+  repeated CheckOmission left_out = 2;
+}
+
+// Metadata of the `ledare_check_tool` target that answers an implemented check.
+message CheckTool {
+  // Canonical label of the `ledare_check_tool` target; entries sharing one
+  // tool label share one run.
+  string label = 1;
+  CheckToolShape shape = 2;
+  // Pool kinds whose readings this tool reads (empty for non-pool shapes).
+  repeated PoolKind reads_pools = 3;
+  // Pool kind that this tool's check plans, if any.
+  PoolKind plans_pool = 4;
+  // Whether the tool supports circuit-only mode (no-layout sweeps).
+  bool circuit_mode = 5;
+}
+
+// A check that the PDK says matters, with nothing checking it yet.
+message UnimplementedCheck {
+  // Why nothing checks it, shown in the sign-off table.
+  string reason = 1;
+}
+
+// A PDK guideline held by a limit of the block's spec, with no tool of its own.
+message SpecHeldCheck {
+  // Which spec `holds` tag satisfies this guideline.
+  Holds holds = 1;
+  // Citation of the guideline in the PDK's documentation.
+  string source = 2;
+  // Key in the DRC package's manual ledger, if any.
+  string ledger_key = 3;
+  // Purpose attributions for the sign-off table's Guidelines part.
+  repeated SpecHeldPurpose purposes = 4;
+}
+
+// One entry in a PDK's list of checks (`ledare_check`).
+message CheckEntry {
+  // Exceptions key by which blocks name this check (defaults to target name).
+  string key = 1;
+  // Human-readable title for the sign-off table.
+  string title = 2;
+  // Whether an accepted shortfall states `at_most`, a ratio to a PDK figure.
+  bool shortfall_uses_figure = 3;
+  // Whether this check reads a layout (so a no-layout block lists none of it).
+  bool reads_layout = 4;
+  // Whether this check reads the spec's reports.
+  bool reads_spec = 5;
+  // Whether a block may opt out of this check in `unchecked`.
+  bool opt_out = 6;
+  // Key of the check or pool opt-out whose `unchecked` entry opts out of this
+  // check too, or empty if none.
+  string opt_out_follows = 7;
+  // Whether a listed shortfall of this check marks a block unfinished.
+  bool unfinished = 8;
+  // Whether this entry is answered in circuit-only mode (no-layout sweeps).
+  bool circuit_mode = 9;
+  // Default basis for items of this check (`RULE` or `GUIDELINE`).
+  CheckBasis basis = 10;
+  // Per-item basis overrides for checks whose items mix rules and guidelines.
+  map<string, CheckBasis> item_basis = 11;
+  // Source citation for this entry, if stated on `ledare_check`.
+  string source = 12;
+  // What this check leaves out of the PDK's sources, shown in the sign-off
+  // table.
+  repeated CheckOmission left_out = 13;
+
+  oneof kind {
+    CheckTool tool = 14;
+    UnimplementedCheck unimplemented = 15;
+    SpecHeldCheck spec_held = 16;
+  }
+}
+
+// One simulation pool listed by a PDK (`ledare_pool`).
+message PoolEntry {
+  // Canonical label of the `ledare_pool` target.
+  string label = 1;
+  PoolKind kind = 2;
+  // Exceptions key by which a block opts out of this pool, or empty if none.
+  string opt_out_key = 3;
+  // Sorted names of estimates that this pool's planning reads.
+  repeated string estimates = 4;
+}
+
+// A PDK's complete list of checks and pools, in declaration order.
+message PdkList {
+  // The PDK's short name (`PdkInfo.name`).
+  string name = 1;
+  // Check entries in the order declared on `ledare_pdk.checks` (sign-off table
+  // line order).
+  repeated CheckEntry checks = 2;
+  // Simulation pools in the order declared on `ledare_pdk.pools`.
+  repeated PoolEntry pools = 3;
+  // Sorted names of estimates that this PDK declares (`PdkInfo.estimates`).
+  repeated string estimates = 4;
+  // Omissions recorded by this PDK on Ledare's own invariant checks (such as
+  // `matching`), ordered by invariant key.
+  repeated InvariantOmissions invariant_left_out = 5;
+}
