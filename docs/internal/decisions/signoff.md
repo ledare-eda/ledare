@@ -4706,20 +4706,22 @@ chunk's solution overflow cannot mask a later column's non-finite RHS), and
 solves chunks of width `B = (SOLVE_BUDGET_BYTES / per_col).clamp(1, kept)` via
 `sparse::Factored::solve_columns_with` with `SOLVE_BUDGET_BYTES = 64 MiB` and
 `per_col` accounting for the chunk RHS, faer's solve workspace
-(`2 * size.next_multiple_of(64) * 8`), and per-column DC readout/recorder
-buffers (`3 * max(n_sec, n_cut) * 8`, plus `2 * active_runs * 8` for poly).
-`worst::BatchRecorder` and `poly::DropsBatch` keep full-batch rounding-band,
-`NaN`, and fallback semantics exact across chunks while streaming into
-`Names::add`. Switching passes read currents into one flat `regions × points`
-buffer via `Derive::amperes_flat` (`StoredEntering::amperes_flat` reads Arrow
-series for all matching inlets including quiet ones so read errors match
-`regions()`, skips quiet accumulation immediately, and falls back on mismatched
-lengths before calling `times()`), `figures::over_periods_seen` skips
-deduplication key allocation when `periods.len() == 1`, `no_pin` streams full
-`&feeds.regions` validation in 16-region chunks into three 1D `times`-length
-accumulators, and switching `response` evaluation tiles concatenated
-`sections ++ cuts` rows in 4-row-aligned tiles (`LANES = 4`) sized by
-`RESPONSE_BUDGET_BYTES = 256 MiB` and
+(`2 * size.next_multiple_of(64) * 8`), and the single reused per-column DC
+readout buffer plus temporary `BatchRecorder`/`DropsBatch` matrices
+(`3 * max(n_sec, n_cut) * 8` for EM;
+`(max(n_sec, n_cut, active_runs) + max(2 * max(n_sec, n_cut), active_runs)) * 8`
+for poly). `worst::BatchRecorder` and `poly::DropsBatch` keep full-batch
+rounding-band, `NaN`, and fallback semantics exact across chunks while streaming
+into `Names::add`. Switching passes read currents into one flat
+`regions × points` buffer via `Derive::amperes_flat`
+(`StoredEntering::amperes_flat` reads Arrow series for all matching inlets
+including quiet ones so read errors match `regions()`, skips quiet accumulation
+immediately, and falls back on mismatched lengths before calling `times()`),
+`figures::over_periods_seen` skips deduplication key allocation when
+`periods.len() == 1`, `no_pin` streams full `&feeds.regions` validation in
+16-region chunks into three 1D `times`-length accumulators, and switching
+`response` evaluation tiles concatenated `sections ++ cuts` rows in
+4-row-aligned tiles (`LANES = 4`) sized by `RESPONSE_BUDGET_BYTES = 256 MiB` and
 `bytes_per_row = (regions + 2 * FIGURES * n_act) * 8` so both the response
 matrix and per-tile four-figure outputs stay bounded, recording into
 `Store::record_range`. *Rejected:* dense `nodes × regions` feed tables and dense

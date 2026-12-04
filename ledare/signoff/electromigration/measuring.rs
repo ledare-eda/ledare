@@ -1489,65 +1489,52 @@ fn measure_net(
                             matrix(&net.dc_cut_limits, n_cut, 1),
                             first,
                         )?;
-                        let mut sec_buf = Vec::new();
-                        let mut cut_buf = Vec::new();
-                        let dc_overhead = n_sec
-                            .max(n_cut)
-                            .saturating_mul(3 * std::mem::size_of::<f64>());
+                        let mut readout_buf = Vec::new();
+                        let max_rows = n_sec.max(n_cut);
+                        let dc_overhead = max_rows.saturating_mul(3 * std::mem::size_of::<f64>());
                         solved.solve_chunks_with_overhead(
                             &dedup,
                             dc_overhead,
                             options.solve_chunk,
                             |k_range, pot_chunk| -> Result<(), Refused> {
                                 let count = k_range.len();
-                                let sec_len = n_sec.checked_mul(count).ok_or_else(|| {
-                                    Raised::Memory("section readout size overflow".to_string())
+                                let buf_len = max_rows.checked_mul(count).ok_or_else(|| {
+                                    Raised::Memory("DC readout size overflow".to_string())
                                 })?;
-                                sec_buf.clear();
-                                if sec_buf.capacity() < sec_len {
-                                    sec_buf
-                                        .try_reserve_exact(sec_len - sec_buf.len())
-                                        .map_err(|_| {
-                                            Raised::Memory(format!(
-                                                "Unable to allocate section readout buffer ({n_sec} x {count})"
-                                            ))
-                                        })?;
+                                readout_buf.clear();
+                                if readout_buf.capacity() < buf_len {
+                                    readout_buf.try_reserve_exact(buf_len).map_err(|_| {
+                                        Raised::Memory(format!(
+                                            "Unable to allocate DC readout buffer ({max_rows} x \
+                                             {count})"
+                                        ))
+                                    })?;
                                 }
                                 for s in 0..n_sec {
                                     let unit = net.units.per_section[s];
                                     for local in 0..count {
-                                        sec_buf.push(
+                                        readout_buf.push(
                                             (solved.read_section(pot_chunk, s, local) * unit).abs(),
                                         );
                                     }
                                 }
                                 sec_rec.push(
                                     &mut worst.section.names,
-                                    matrix(&sec_buf, n_sec, count),
+                                    matrix(&readout_buf, n_sec, count),
                                 )?;
-                                let cut_len = n_cut.checked_mul(count).ok_or_else(|| {
-                                    Raised::Memory("cut readout size overflow".to_string())
-                                })?;
-                                cut_buf.clear();
-                                if cut_buf.capacity() < cut_len {
-                                    cut_buf
-                                        .try_reserve_exact(cut_len - cut_buf.len())
-                                        .map_err(|_| {
-                                            Raised::Memory(format!(
-                                                "Unable to allocate cut readout buffer ({n_cut} x {count})"
-                                            ))
-                                        })?;
-                                }
+                                readout_buf.clear();
                                 for c in 0..n_cut {
                                     let unit = net.units.per_cut[c];
                                     for local in 0..count {
-                                        cut_buf.push(
+                                        readout_buf.push(
                                             (solved.read_cut(pot_chunk, c, local) * unit).abs(),
                                         );
                                     }
                                 }
-                                cut_rec
-                                    .push(&mut worst.cut.names, matrix(&cut_buf, n_cut, count))?;
+                                cut_rec.push(
+                                    &mut worst.cut.names,
+                                    matrix(&readout_buf, n_cut, count),
+                                )?;
                                 Ok(())
                             },
                         )?;

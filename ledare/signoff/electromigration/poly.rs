@@ -537,9 +537,11 @@ impl<'a> Net<'a> {
         let run_rows = rows_inside(&poly_runs.rows, &inside);
         let n_sec = network.sections.len();
         let n_cut = network.cuts.len();
-        let mut sec_buf: Vec<f64> = Vec::new();
-        let mut cut_buf: Vec<f64> = Vec::new();
-        let mut spreads_buf: Vec<f64> = Vec::new();
+        let max_rows = n_sec.max(n_cut).max(inside.len());
+        let max_temp = n_sec.max(n_cut).saturating_mul(2).max(inside.len());
+        let poly_overhead = max_rows
+            .saturating_add(max_temp)
+            .saturating_mul(std::mem::size_of::<f64>());
         let mut each_buf: Vec<f64> = Vec::new();
         for (resistances, named) in RESISTANCES {
             let sheet = Some(self.poly.at(resistances));
@@ -559,74 +561,48 @@ impl<'a> Net<'a> {
                     BatchRecorder::new(n_cut, matrix(&measurement.cut_limits, n_cut, 1), first)?;
                 let of = |c: usize| (here[dedup.kept[c]], named, exit.name.clone());
                 let mut drops_batch = DropsBatch::new(inside.len());
-                let poly_overhead = n_sec
-                    .max(n_cut)
-                    .saturating_mul(3 * std::mem::size_of::<f64>())
-                    .saturating_add(inside.len().saturating_mul(2 * std::mem::size_of::<f64>()));
+                let mut readout_buf: Vec<f64> = Vec::new();
                 solved.solve_chunks_with_overhead(
                     &dedup,
                     poly_overhead,
                     self.options.solve_chunk,
                     |k_range, pot_chunk| -> Result<(), Refused> {
                         let count = k_range.len();
-                        let sec_len = n_sec.checked_mul(count).ok_or_else(|| {
-                            Raised::Memory("poly section readout size overflow".to_string())
+                        let buf_len = max_rows.checked_mul(count).ok_or_else(|| {
+                            Raised::Memory("poly readout size overflow".to_string())
                         })?;
-                        sec_buf.clear();
-                        if sec_buf.capacity() < sec_len {
-                            sec_buf
-                                .try_reserve_exact(sec_len - sec_buf.len())
-                                .map_err(|_| {
-                                    Raised::Memory(format!(
-                                        "Unable to allocate poly section readout buffer ({n_sec} x {count})"
-                                    ))
-                                })?;
+                        readout_buf.clear();
+                        if readout_buf.capacity() < buf_len {
+                            readout_buf.try_reserve_exact(buf_len).map_err(|_| {
+                                Raised::Memory(format!(
+                                    "Unable to allocate poly readout buffer ({max_rows} x {count})"
+                                ))
+                            })?;
                         }
                         for s in 0..n_sec {
                             let unit = measurement.units.per_section[s];
                             for local in 0..count {
-                                sec_buf
+                                readout_buf
                                     .push((solved.read_section(pot_chunk, s, local) * unit).abs());
                             }
                         }
                         sec_rec.push(
                             &mut measurement.section.names,
-                            matrix(&sec_buf, n_sec, count),
+                            matrix(&readout_buf, n_sec, count),
                         )?;
-                        let cut_len = n_cut.checked_mul(count).ok_or_else(|| {
-                            Raised::Memory("poly cut readout size overflow".to_string())
-                        })?;
-                        cut_buf.clear();
-                        if cut_buf.capacity() < cut_len {
-                            cut_buf
-                                .try_reserve_exact(cut_len - cut_buf.len())
-                                .map_err(|_| {
-                                    Raised::Memory(format!(
-                                        "Unable to allocate poly cut readout buffer ({n_cut} x {count})"
-                                    ))
-                                })?;
-                        }
+                        readout_buf.clear();
                         for c in 0..n_cut {
                             let unit = measurement.units.per_cut[c];
                             for local in 0..count {
-                                cut_buf.push((solved.read_cut(pot_chunk, c, local) * unit).abs());
+                                readout_buf
+                                    .push((solved.read_cut(pot_chunk, c, local) * unit).abs());
                             }
                         }
-                        cut_rec.push(&mut measurement.cut.names, matrix(&cut_buf, n_cut, count))?;
-                        let spreads_len = inside.len().checked_mul(count).ok_or_else(|| {
-                            Raised::Memory("poly drop spreads size overflow".to_string())
-                        })?;
-                        spreads_buf.clear();
-                        if spreads_buf.capacity() < spreads_len {
-                            spreads_buf
-                                .try_reserve_exact(spreads_len - spreads_buf.len())
-                                .map_err(|_| {
-                                    Raised::Memory(format!(
-                                        "Unable to allocate poly drop spreads buffer ({} x {count})",
-                                        inside.len()
-                                    ))
-                                })?;
-                        }
+                        cut_rec.push(
+                            &mut measurement.cut.names,
+                            matrix(&readout_buf, n_cut, count),
+                        )?;
+                        readout_buf.clear();
                         for run in &run_rows {
                             for local in 0..count {
                                 each_buf.clear();
@@ -646,7 +622,7 @@ impl<'a> Net<'a> {
                                         },
                                     ));
                                 }
-                                spreads_buf.push(
+                                readout_buf.push(
                                     (extreme(&each_buf, true) - extreme(&each_buf, false)) * 1e3,
                                 );
                             }
@@ -654,7 +630,7 @@ impl<'a> Net<'a> {
                         drops_batch.push(
                             &mut measurement.drops,
                             &inside,
-                            &spreads_buf,
+                            &readout_buf,
                             count,
                             &of,
                         )?;
