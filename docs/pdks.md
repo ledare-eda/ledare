@@ -509,8 +509,8 @@ the PDK's package and compiled to binary with `binary_proto`, as above:
 # proto-message: ledare.toolbox.fill.FillConfig
 
 klayout {
-  script: "my_pdk/libs.tech/klayout/drc/fill_all.rb"
-  run_in_script_dir: true
+  script: "my_pdk/libs.tech/klayout/tech/scripts/fill_all.rb"
+  variables { name: "no_scribe_line" value: "true" }
 }
 ```
 

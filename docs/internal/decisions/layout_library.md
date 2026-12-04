@@ -2804,7 +2804,7 @@ relative to `PDK_ROOT` and empty, absolute, or `..` paths refused), while the
 fill policy (`layers`, `marks`, `mirrored`, `reading`) stays in the descriptor
 (`Verification.fill`; its now-unused generator fields remain byte-unchanged
 until the descriptor is stripped and are held equal to `PdkInfo.fill.config` by
-`//ledare/toolbox/fill:fill_config_agreement_test`). The fill tool fills the
+`//ledare/toolbox/fill:descriptor_agreement_test`). The fill tool fills the
 block's cell in an action after the layout's (ledare/toolbox/fill/fill.rs,
 mirrored.rs for a mirrored block), so that its extraction, its specs and its
 checks include its fill, which proposals/done/signoff.md had left to the chip,

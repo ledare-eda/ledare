@@ -7,7 +7,7 @@ load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
-load(":fill_config_test.bzl", "pdk_fill_tool_config")
+load(":fill_config_test.bzl", "doc_textproto_binpb", "pdk_fill_tool_config")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
@@ -191,9 +191,9 @@ rust_library(
 # relative to `PDK_ROOT`, and verifies the referenced file exists under
 # `PDK_ROOT` in `PdkInfo.fill.files`.
 rust_test(
-    name = "fill_config_agreement_test",
+    name = "descriptor_agreement_test",
     size = "small",
-    srcs = ["fill_config_agreement_test.rs"],
+    srcs = ["descriptor_agreement_test.rs"],
     args = ["--test-threads=1"],
     data = [
         target
@@ -227,6 +227,34 @@ rust_test(
     ],
 )
 
+# Extracts and compiles the `FillConfig` textproto example in `docs/pdks.md`
+# with `binary_proto`, then checks that `fill::validate_config` accepts it.
+doc_textproto_binpb(
+    name = "pdks_doc_fill_example_binpb",
+    testonly = True,
+    doc = "//docs:pdks.md",
+    message = "ledare.toolbox.fill.FillConfig",
+    proto = ":config_proto",
+)
+
+rust_test(
+    name = "fill_doc_example_test",
+    size = "small",
+    srcs = ["fill_doc_example_test.rs"],
+    args = ["--test-threads=1"],
+    data = [":pdks_doc_fill_example_binpb"],
+    edition = RUST_EDITION,
+    env = {
+        "DOC_EXAMPLE_BINPB": "$(rlocationpath :pdks_doc_fill_example_binpb)",
+    },
+    deps = [
+        ":config_rust_proto",
+        ":fill_rust",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # The runfiles that a test of the fill on a PDK's own generator runs and
 # reads, by the names that fill_testing.rs reads them by.
 _FILL_TEST_DATA = [
@@ -239,11 +267,14 @@ _FILL_TEST_DATA = [
 # A block's fill by each PDK's own generator, on small fixtures: its ring,
 # marks, mirrored fill, the boundaries that a mirrored fill's
 # images would hide, a parent's, and a placed block's under its placers'
-# metal (fill_generators_test.rs). Small: 13 s on either PDK.
+# metal (fill_generators_test.rs). Medium: 23 to 28 s (gf180mcuD) and 25 to 35 s
+# (sky130A) beside other jobs on an 18-core Mac, and up to 59 s (gf180mcuD) /
+# 58 s (sky130A) under parallel load on Linux (timed out at small's 60 s limit,
+# 2026-12-04).
 [
     rust_test(
         name = "fill_generators_test_" + pdk,
-        size = "small",
+        size = "medium",
         srcs = ["fill_generators_test.rs"],
         # One thread, as every test uses one CPU unless it declares more
         # (decisions/netlists_and_simulation.md).

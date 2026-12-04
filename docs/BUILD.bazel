@@ -11,6 +11,7 @@ package(default_package_metadata = ["//LICENSES:apache_2_0"])
 
 exports_files([
     "layout_coverage.md",
+    "pdks.md",
     "proposals/done/pdk_rules.md",
 ])
 
