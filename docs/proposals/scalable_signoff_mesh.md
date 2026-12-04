@@ -10,20 +10,22 @@ matching-report solver/memory improvements and PR #80's diagonal cross-section
 support). Revised after Sol xhigh's reviews of `98ac35ef3` (round 1),
 `a7368d5a7` (round 2), `cc6bc8ae4` (round 3), `c79cc0da7` (round 4), `6abe57979`
 (round 5), `a4c80ebac` (round 6), `44c482497` (round 7), `45d1f09e9` (round 8),
-`40b945588` (round 9), and `1aea5b861` (round 10), closing: Stage-1
-`Derive::amperes_flat` quiet-inlet skip order, exact `wave()` error precedence,
-`places[k] == None` handling, and full-scope bounded streaming `no_pin`; Stage-2
-open-channel via-grid physics and bidirectional `Π_fp == Π_raw`; Stage-3
-synchronous snapshot-round adaptive pin-`Face` refinement (with symmetric 4-way
-square splits on the no-size-refinement path and verified 1,024-unit GF180MCU
-counts of `119,227` `top`-net / `452,091` total cells), separated geometric
-pin-`Face` isolation vs. final-root readout eligibility, piece-local
-`Builder::faces()` overlap areas, emitted-edge dyadic world bound
-`2^(53 - q_emit)` using `v_2(p)` across all `aspect` split counts `p`, dynamic
-`4 * 2^(m + p_max)` `i128` scale, chord-wide `poly` clearance and Neumann
-stencil, reflection-equivariant whole-section `{D_L, D_H}` diagonal tie handling
-and sign-symmetric `±∂_G(R)` diagonal pruning certificates, Criterion 5 exact
-ordered replay across `worst` and `over` paths + verdict invariance conditions,
+`40b945588` (round 9), `1aea5b861` (round 10), and `1967660ad` (round 11),
+closing: Stage-1 `Derive::amperes_flat` quiet-inlet skip order, exact `wave()`
+error precedence, `places[k] == None` handling, and full-scope bounded streaming
+`no_pin`; Stage-2 open-channel via-grid physics and bidirectional
+`Π_fp == Π_raw`; Stage-3 synchronous snapshot-round adaptive pin-`Face`
+refinement (with symmetric 4-way square splits on the no-size-refinement path
+and verified 1,024-unit GF180MCU counts of `119,227` `top`-net / `452,091` total
+cells), separated geometric pin-`Face` isolation vs. final-root readout
+eligibility, piece-local `Builder::faces()` overlap areas, emitted-edge dyadic
+world bound `2^(53 - q_emit)` using `v_2(p)` across all `aspect` split counts
+`p`, dynamic `4 * 2^(m + p_max)` `i128` scale, chord-wide `poly` clearance and
+Neumann stencil, reflection-equivariant whole-section `{D_L, D_H}` diagonal tie
+handling, sign-symmetric `±∂_G(R)` pruning evaluated over full `{D_L, D_H}` and
+collapsed `{C_L, C_H}` equivalence pairs under orientation-invariant cardinality
+caps (`MAX_PRUNE_WITNESSES`, `MAX_PRUNE_ROOTS`, `MAX_PRUNE_HOPS`,
+`MAX_PRUNED_DIAGONALS`), Criterion 5 exact ordered replay + verdict invariance,
 and full Criteria 2–7 gating on PR 5. No production code has been changed yet;
 the 1,024-unit cell counts match independent integer-coordinate simulations of
 the exact specified quadtree and canonical `∂U`/`∂B_k`/`∂F_k` clipping rules
@@ -1460,34 +1462,81 @@ a full orthogonal section. Stage 3 integrates PR #80 cleanly and soundly:
      faces `e = (root(a), root(b))`), after all `Span::Axis` sections and final
      diagonal candidate readouts `faces(D)` are known:
    - **Conservative sufficient policy (sign-symmetric single-subset boundary
-     identity):** Each emitted diagonal variant `D` (`D_L`, and `D_H` when not
-     collapsed below) may be pruned by a set of **actually emitted**
-     `Span::Axis` sections `{S_1, ..., S_k}` **if**:
-     1. There exists a single finite subset `R` of vertices (final electrical
-        roots) of `G` such that **every root `u ∈ R` is strictly source-free**
-        (not in `cut_roots`, not in `pin_roots`, and touched by zero `Face`
-        contacts);
-     2. In `G`, the exact signed edge coboundary **`±∂_G(R)`** (accepting either
-        sign `s_R ∈ {+1, -1}` so reflecting `D` preserves the exact same
-        certificate on the same source-free subset `R`!) equals
-        `faces(D) ⊔ (- ∑_i s_i · faces(S_i))` (`s_i ∈ {+1, -1}`) with **zero
-        unexplained residual edges** (equivalently
-        `s_D · faces(D) - ∑_i s_i · faces(S_i) == ∂_G(R)` for some
-        `s_D, s_i ∈ {+1, -1}`); and
-     3. The reported lengths of `{S_1, ..., S_k}` satisfy
-        `cutset_fits(sum_i S_i.length(), multi_factor, D.length())` (preserving
-        PR #80's bidirectional `1 + steady / reversing` switching inflation).
-        *(This single-subset test is sufficient, not necessary: two source-free
-        branches can satisfy `∂{u} - ∂{v}` without being the boundary of a
-        single vertex subset `R`. Any variant failing this conservative test
-        simply declines pruning and is finalized as a diagonal section.)*
-   - **Budget isolation:** Charge pruning certificate searches against a
-     **separate per-candidate / pruning step allowance** (`pruning_steps_left`)
-     so abandoning a costly pruning attempt never starves `diagonal_run`
-     finalization. If the main `DiagonalBudget` itself (`diagonals_left`,
-     `faces_left`, `steps_left`) is exhausted during discovery or finalization,
-     refuse cleanly with `Raised::Memory` (never silently dropping a required
-     diagonal).
+     identity over full equivalence pairs):**
+     - **Collapsed equivalence pairs evaluated before discarding
+       representatives:** When a diagonal pair `{D_L, D_H}` satisfies the
+       Section 3.6 item 3 collapse test (making `D_L` and `D_H` KCL-equivalent
+       on every electrical solution), decide pruning **before** discarding
+       `D_H`: the collapsed pair is pruned if **either** `D_L` **or** `D_H`
+       admits a valid certificate (so X/Y reflection swapping `D_L ↔ D_H` always
+       reaches the same prune/keep decision!). When `{D_L, D_H}` does not
+       collapse, each emitted variant `D_v ∈ {D_L, D_H}` is evaluated
+       independently. Symmetrically, for every collapsed `Span::Axis` section
+       `S_i` (where `{C_L, C_H}` collapsed to `C_L` in Section 3.5), retain
+       **both** KCL-equivalent face sets `{faces(C_L), faces(C_H)}` as the
+       witness family for `S_i` (with the identical reported length
+       `S_i.length()`), allowing a certificate to use either `C_L` or `C_H` for
+       `S_i`.
+     - **Certificate definition:** A diagonal variant `D` is certified by a set
+       of `1 <= k <= MAX_PRUNE_K` (default `MAX_PRUNE_K = 2`) **actually
+       emitted** `Span::Axis` sections `{S_1, ..., S_k}` (choosing one
+       KCL-equivalent face set `F_i ∈ {faces(C_{L,i}), faces(C_{H,i})}` per
+       witness `S_i`) **if**:
+       1. There exists a single finite subset `R` of vertices (final electrical
+          roots) of `G` with `|R| <= MAX_PRUNE_ROOTS` (default `64`) such that
+          **every root `u ∈ R` is strictly source-free** (not in `cut_roots`,
+          not in `pin_roots`, and touched by zero `Face` contacts);
+       2. In `G`, the exact signed edge coboundary **`±∂_G(R)`** (accepting
+          either sign `s_R ∈ {+1, -1}` so reflecting `D` preserves the exact
+          same certificate on the same source-free subset `R`) equals
+          `faces(D) ⊔ (- ∑_i s_i · F_i)` (`s_i ∈ {+1, -1}`) with **zero
+          unexplained residual edges** (uniquely checked in `O(|R|)` time by BFS
+          over `G \ supp(E_target)` from the forced endpoints of `E_target`,
+          verifying every edge weight `∈ {-1, +1}`, every reached root
+          source-free, `|R| <= MAX_PRUNE_ROOTS`, and zero leftover edges); and
+       3. The reported lengths of `{S_1, ..., S_k}` satisfy
+          `cutset_fits(sum_i S_i.length(), multi_factor, D.length())`
+          (preserving PR #80's bidirectional `1 + steady / reversing` switching
+          inflation). *(This single-subset test is sufficient, not necessary;
+          any candidate failing it simply declines pruning and is finalized as a
+          diagonal section.)*
+   - **Orientation-invariant symmetric search bounds (no `Span::cmp_key`
+     order-dependent truncation, and zero `DiagonalBudget` starvation):** Never
+     truncate a pruning loop mid-scan in coordinate (`Span::cmp_key`) order or
+     via a cross-diagonal step counter that reverses under reflection. Instead,
+     bound pruning work strictly with **rotation- and reflection-invariant
+     cardinality pre-checks** isolated from `DiagonalBudget`:
+     1. **Piece-level pre-check:** If
+        `piece_diagonals.len() > MAX_PRUNED_DIAGONALS` (default `4,096`), skip
+        pruning uniformly for **all** diagonals on that piece (keeping all of
+        them).
+     2. **Per-variant symmetric pre-check:** For a diagonal variant `D`, form
+        its local source-free BFS ball `B(D)` starting from all **source-free**
+        roots incident to `faces(D)` (hop `0`) and expanding up to
+        `MAX_PRUNE_HOPS` (default `8`) across source-free roots in `G` (stopping
+        early only if `|B(D)|` exceeds `MAX_PRUNE_ROOTS = 64`—a pure cardinality
+        predicate independent of traversal order!). Using a per-piece
+        root-to-section adjacency map built once over all emitted `Span::Axis`
+        sections (indexing **both** `C_L` and `C_H` faces for every collapsed
+        axis section so membership is reflection-invariant), collect the full
+        eligible witness set `W(D)` of emitted `Span::Axis` sections with at
+        least one face of `C_L` or `C_H` incident to `B(D)` whose individual
+        length satisfies `cutset_fits(S.length(), multi_factor, D.length())`
+        (stopping early only if `|W(D)|` exceeds `MAX_PRUNE_WITNESSES = 16`). If
+        `|B(D)| > MAX_PRUNE_ROOTS` **or** `|W(D)| > MAX_PRUNE_WITNESSES`,
+        decline pruning for `D` immediately before searching (keep `D`).
+     3. **Exhaustive within bounds:** Whenever the symmetric pre-checks pass,
+        exhaustively test **every** `1 <= k <= MAX_PRUNE_K` subset of `W(D)`
+        fitting `cutset_fits` (at most `16 + 120 = 136` subsets) with no
+        mid-loop cutoff. Because `piece_diagonals.len()`, `|B(D)|`, `|W(D)|`,
+        the witness family `{C_L, C_H}`, and the pair `{D_L, D_H}` are all
+        invariant under 90° rotation and X/Y reflection, **the prune/keep
+        decision is 100% orientation- and reflection-invariant both below and
+        above every cap**, and pruning never touches `DiagonalBudget`. If the
+        main `DiagonalBudget` itself (`diagonals_left`, `faces_left`,
+        `steps_left`) is exhausted during discovery or finalization, refuse
+        cleanly with `Raised::Memory` (never silently dropping a required
+        diagonal).
 3. **`collect_specials` and reflection-equivariant `diagonal_run` on quadtree
    cells:** Generalize `SpecialNode` and `diagonal_run` from `(i, j)` Cartesian
    block indices to piece-local cell bounding boxes and quadtree overlap queries
@@ -1503,16 +1552,17 @@ a full orthogonal section. Stage 3 integrates PR #80 cleanly and soundly:
      `D_L ↔ D_H` identically). Let `R_reassigned` be the set of final roots
      assigned to `Low` in `D_L` and to `High` in `D_H` after root-level
      deformation. When `R_reassigned` is empty (`D_L == D_H`), emit the single
-     section; otherwise collapse `{D_L, D_H}` to `D_L` **if and only if** the
-     layer is non-`poly`, every root `u ∈ R_reassigned` is strictly source-free
-     (no `Face`, cut, or pin injection), and
+     section; otherwise mark `{D_L, D_H}` as **collapsible** **if and only if**
+     the layer is non-`poly`, every root `u ∈ R_reassigned` is strictly
+     source-free (no `Face`, cut, or pin injection), and
      `faces(D_H) - faces(D_L) == ±∂_G(R_reassigned)` with zero leftover edges.
-     Whenever any condition fails (such as a stepped neck with a `Face`
-     injecting into a diagonal-centered tied cell), emit **both** `{D_L, D_H}`
-     (each evaluated independently by the sign-symmetric `±∂_G(R)` pruning rule
-     above and `mesh.rs:2186-2204` unshorted-face validation), keeping diagonal
-     readouts and pruning decisions 100% reflection-equivariant. Charge every
-     discovery, deformation, and face-storage visit to `DiagonalBudget`.
+     Run item 2's pruning test **before** discarding `D_H` on collapsible pairs
+     (pruning the pair if either `D_L` or `D_H` certifies, else emitting the
+     single representative `D_L`); when non-collapsible (such as a stepped neck
+     with a `Face` injecting into a diagonal-centered tied cell), evaluate `D_L`
+     and `D_H` independently for pruning and `mesh.rs:2186-2204` unshorted-face
+     validation, emitting every surviving variant. Charge every discovery,
+     deformation, and face-storage visit to `DiagonalBudget`.
 
 ### 3.7 `matching` (`same_wiring`) symmetry and phase-invariance
 
@@ -1671,13 +1721,15 @@ Each stage ships as one or two focused PRs with clean rollback boundaries:
      `faces(C_H) - faces(C_L) == ±∂_G(R_reassigned)` collapse rule).
    - Port PR #80 concave corners and `TrapezoidMap` visibility directly onto
      `H_strips`; replace legacy Cartesian pre-cut pruning with conservative
-     sign-symmetric final-electrical-graph `±∂_G(R)` KCL certificates under an
-     isolated `pruning_steps_left` budget; generalize `collect_specials` and
-     `diagonal_run` to quadtree cells with reflection-equivariant whole-section
-     `{D_L, D_H}` tie handling; switch `poly` `Span::Axis` averaging to
-     consistent fixed-offset `x_c ± d` `SectionEnds` (with chord-wide
-     `H_strips`/`V_strips` clearance and the one-sided Neumann boundary
-     stencil).
+     sign-symmetric final-electrical-graph `±∂_G(R)` KCL certificates evaluated
+     over full collapsible `{D_L, D_H}` and `{C_L, C_H}` pairs under
+     orientation-invariant cardinality caps (`MAX_PRUNE_WITNESSES`,
+     `MAX_PRUNE_ROOTS`, `MAX_PRUNE_HOPS`, `MAX_PRUNED_DIAGONALS`); generalize
+     `collect_specials` and `diagonal_run` to quadtree cells with
+     reflection-equivariant whole-section `{D_L, D_H}` tie handling; switch
+     `poly` `Span::Axis` averaging to consistent fixed-offset `x_c ± d`
+     `SectionEnds` (with chord-wide `H_strips`/`V_strips` clearance and the
+     one-sided Neumann boundary stencil).
    - Benchmark `K = 3` vs. `K = 4` (with `W_FACTOR = 4`) across all
      `//blocks/...` (`electromigration`, `poly_currents`, `narrow_poly`,
      `matching`), mesh-halving, rotation/reflection invariance, and
@@ -1821,10 +1873,17 @@ Per-stage merge gates:
      diagonal reflection fixtures: (i) a stepped neck with a `Face` injecting
      into a diagonal-centered (`side == 0`) tied cell and the exit on the
      original `Low` side, verifying that `{D_L, D_H}` exchanges bijectively with
-     identical DC raw readouts under `x → -x`; and (ii) a path `a → r → b` with
-     only `r` source-free, axis section `S` on `(a, r)`, and diagonal `D` on
+     identical DC raw readouts under `x → -x`; (ii) a path `a → r → b` with only
+     `r` source-free, axis section `S` on `(a, r)`, and diagonal `D` on
      `(r, b)`, verifying that sign-symmetric `±∂_G({r})` makes the identical
-     prune/keep decision in both orientations.
+     prune/keep decision in both orientations; (iii) the 9-cell unit mesh
+     `{(3,1), (2,2), (3,2), (4,2), (2,3), (3,3), (2,4), (3,4), (3,5)}` with
+     diagonal `(3,5) → (4,2)` and only `(3,3)` and `(2,4)` source-free,
+     verifying that evaluating pruning on both `{D_L, D_H}` before collapse
+     prunes identically under X reflection (plus an analogous collapsed axis
+     witness `{C_L, C_H}` test); and (iv) a pruning-cap fixture with one fitting
+     witness and enough distractors to exercise `MAX_PRUNE_WITNESSES` (below and
+     above the cap), verifying identical prune/keep decisions under reflection.
    - **Report-level ordered selection replay and provenance (covering both
      `LayerCurrent.worst` and `LayerCurrent.over`):** Because the existing
      report selectors are intentionally preserved unchanged and reflection
@@ -1927,9 +1986,10 @@ When implemented, this proposal updates two entries in
     electrical graph).
   - Records the streaming per-net (`MOST_NET_CELLS`) vs. cumulative work
     (`MOST_TOTAL_CELLS`) budgets, per-net vs. cumulative `DiagonalBudget`
-    splits, isolated `pruning_steps_left`, `MOST_ORTHO_STEPS` /
-    `MOST_SECTION_FACES`, and the bounded chunked-solve / `O(times)` `no_pin` /
-    output-figure-aware row-tiled memory model.
+    splits, orientation-invariant diagonal pruning caps (`MAX_PRUNE_WITNESSES`,
+    `MAX_PRUNE_ROOTS`, `MAX_PRUNE_HOPS`, `MAX_PRUNED_DIAGONALS`),
+    `MOST_ORTHO_STEPS` / `MOST_SECTION_FACES`, and the bounded chunked-solve /
+    `O(times)` `no_pin` / output-figure-aware row-tiled memory model.
 - **[The poly checks](../internal/decisions/signoff.md#the-poly-checks):**
   - Notes that all `poly` `Span::Axis` cross-sections use consistent
     fixed-offset (`x_c ± d`) length-weighted `SectionEnds` potential averaging
