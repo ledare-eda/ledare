@@ -504,10 +504,9 @@ fn a_missing_descriptor_in_the_python_s_words() {
         ..Default::default()
     };
     let refused = descriptor(&given).unwrap_err();
-    let path = ledare_runfiles::own_path("pdks/gf180mcuD/gf180mcuD.binpb");
     assert_eq!(
         failed(&refused),
-        format!("FileNotFoundError: {path} is not in the runfiles; is the PDK a dependency?")
+        "FileNotFoundError: descriptor of 'gf180mcuD' is not in the runfiles; is the PDK a dependency?"
     );
 }
 

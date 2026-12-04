@@ -1288,7 +1288,6 @@ rust_library(
         "//ledare:literals_rust",
         "//ledare:os_error_rust",
         "//ledare:python_format_rust",
-        "//ledare:runfiles_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/pdk:descriptor_answers_rust_proto",
@@ -1297,7 +1296,6 @@ rust_library(
         "//ledare/quantity:quantity_rust_proto",
         "//ledare/signoff/command",
         "@crates//:buffa",
-        "@rules_rust//rust/runfiles",
     ],
 )
 

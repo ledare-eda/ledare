@@ -241,8 +241,7 @@ class RunTest(unittest.TestCase):
             )
         self.assertEqual(
             str(raised.exception),
-            own_path("ledare/pdk/review-unknown-pdk.binpb")
-            + " is not in the runfiles; is the "
+            "descriptor of 'review-unknown-pdk' is not in the runfiles; is the "
             "PDK a dependency?",
         )
 
