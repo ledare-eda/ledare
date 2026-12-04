@@ -222,8 +222,10 @@ framework-level layout baselines:
    ([decisions/signoff.md](decisions/signoff.md), "Ledare's extraction is tested
    against a PDK's extraction rules, ..."). Where its Magic tech file
    contradicts them, a patch of the extraction's copy (`extraction_patches` of
-   its `ciel_pdk`, and `extraction_magicrc` in its descriptor) may bring it to
-   them ([decisions/signoff.md](decisions/signoff.md), "The parasitic extraction
+   its `ciel_pdk`, and the copy's rc file as the `magicrc` of its extraction
+   tool's configuration, `<pdk>_extraction.txtpb`, and as `extraction_magicrc`
+   in its descriptor while the descriptor keeps it) may bring it to them
+   ([decisions/signoff.md](decisions/signoff.md), "The parasitic extraction
    reads a copy of a PDK's Magic tech file, ...").
 4. Run `//ledare/layout/...`: on the new PDK, the tests place rows of every
    kind, draw via stacks, resistors and capacitors and check them with its DRC

@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+# proto-file: ledare/toolbox/extraction/config.proto
+# proto-message: ledare.toolbox.extraction.ExtractionConfig
+
+# The configuration of sky130A's parasitic extraction tool (:extraction), its
+# paths relative to the PDK's root. Magic starts with the rc file of the
+# copy of the PDK's tech files that the parasitic extraction reads, which
+# third_party/pdk/ciel.bzl writes and patches in the pinned PDK
+# (decisions/signoff.md, "The parasitic extraction reads a copy of a PDK's
+# Magic tech file, ...").
+magicrc: "sky130A/libs.tech/magic_extraction/sky130A.magicrc"

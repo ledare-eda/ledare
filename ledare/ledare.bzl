@@ -7827,12 +7827,16 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         netgen_report = name + "_lvs.report",
         visibility = private,
     )
+
+    # framework_tests reads every block's extraction, its text and its typed
+    # result, which it holds to each other
+    # (framework_tests/private/extraction_message_test.rs).
     layout_extraction(
         name = name + "_extraction",
         testonly = testonly,
         layout = layout,
         extracted = name + "_extracted.spice",
-        visibility = private,
+        visibility = [Label("//framework_tests/private:__pkg__")] + private,
     )
 
     # An image of the layout, for people and agents to look at. Built

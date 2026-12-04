@@ -406,18 +406,19 @@ its extraction for LVS and netgen's comparison by LVS's program
 and which signoff/lvs/lvs_check.py runs as a process for a sweep (verified.py's
 `extract_verified`) and the tests; and the extraction with parasitics, its
 flattened layout and Magic's runs, by the extraction's program
-(layout/extraction/extract_main.rs, of the crate `extraction`, step 11), which
-`LedareExtract` runs and which layout/extraction_check.py runs as a process for
-a sweep and the tests. The extension includes type stubs for its public types.
-*Rejected:* porting only the rows' placement, with the rules and geometry it
-shares written again in Rust (two implementations of shared rules, which tests
-of a sample of inputs don't hold together); the core ported beside Python and
-switched whole at the end, the lowering aside (each piece would be in both
-languages for the whole port); the lowering in stages behind the extension
-(above); a subprocess for each geometry call (repeats setup on a fine-grained
-API); moving before the model stabilizes (requires porting it twice); staying in
-Python for good (enumeration and a solver need the speed, and Rust's types show
-what Python's don't, such as which stage changes data that other stages read).
+(toolbox/extraction/extract_main.rs, of the crate `extraction`'s steps, step 11;
+the toolbox's since proposals/pdk_packages.md's step 3), which `LedareExtract`
+runs and which layout/extraction_check.py runs as a process for a sweep and the
+tests. The extension includes type stubs for its public types. *Rejected:*
+porting only the rows' placement, with the rules and geometry it shares written
+again in Rust (two implementations of shared rules, which tests of a sample of
+inputs don't hold together); the core ported beside Python and switched whole at
+the end, the lowering aside (each piece would be in both languages for the whole
+port); the lowering in stages behind the extension (above); a subprocess for
+each geometry call (repeats setup on a fine-grained API); moving before the
+model stabilizes (requires porting it twice); staying in Python for good
+(enumeration and a solver need the speed, and Rust's types show what Python's
+don't, such as which stage changes data that other stages read).
 
 **The drawing program draws into the cells file's message, buffa's generated
 `Geometry`, with step 5's state beside it, and gives a crate that reads the cell
@@ -1020,15 +1021,17 @@ checks (unending churn for behavior no block build depends on).
   resolved `@` argument files as raw `OsStr`/`PathBuf`, validates UTF-8 on every
   occurrence of data flags and `@<rlocation>` / argument-file contents, and
   quotes unexpected arguments with `{:?}`.
-- **`extract_program`** (`ledare/layout/extraction/extract_main.rs`; step
+- **`extract_program`** (`ledare/toolbox/extraction/extract_main.rs`; step
   19e-L3): parses arguments on `@crates//:lexopt` strictly as `--flag=value`,
   keeping filesystem path flags (`--gds`, `--cells`, `--dummies`, `--circuit`,
-  `--descriptor`, `--magic`, `--out`, `--workdir`) as raw `OsString` bytes and
-  validating UTF-8 on every occurrence of `--pdk`, while refusing `-h`/`--help`
-  (all forms), `--flag value`, prefix abbreviations, `--`, short options,
-  unexpected positionals, missing required flags, and missing or combined
-  `--pdk`/`--descriptor` with two-line `usage:` / `extract_program: error:`
-  stderr and exit 2, quoting unexpected arguments with `{:?}`.
+  `--pdk-manifest`, `--descriptor`, `--pdk-root`, `--config`, `--magicrc`,
+  `--magic`, `--out`, `--extraction`, `--workdir`) as raw `OsString` bytes,
+  while refusing `-h`/`--help` (all forms), `--flag value`, prefix
+  abbreviations, `--`, short options, unexpected positionals, missing required
+  flags, missing or combined `--config`/`--magicrc`, and missing or combined
+  `--pdk-manifest`/`--descriptor` and `--pdk-root` with two-line `usage:` /
+  `extract_program: error:` stderr and exit 2, quoting unexpected arguments with
+  `{:?}`.
 - **`lower`** (`ledare/layout/routing/lowering/program/lower.rs`; step 19e-L4):
   parses arguments on `@crates//:lexopt` strictly as `--flag=value`, keeping
   `-h`/`--help` printing help and exiting 0, bare `-` for stdin/stdout, and `--`

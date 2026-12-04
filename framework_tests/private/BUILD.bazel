@@ -157,6 +157,75 @@ rust_test(
     ],
 )
 
+# Every block's extraction: its typed result, of the output group
+# `extraction` of its `<block>_<pdk>_extraction` target, beside the SPICE text
+# that the target's file is.
+_EXTRACTIONS = [
+    (
+        "//blocks/%s:%s_%s_extraction" % (package, target, pdk),
+        "%s_%s_%s_extraction_message" % (package, target, pdk),
+    )
+    for package, targets in _GDS_LAYOUTS.items()
+    for target, pdks in targets.items()
+    for pdk in pdks
+]
+
+[
+    filegroup(
+        name = message,
+        testonly = True,
+        srcs = [extraction],
+        output_group = "extraction",
+    )
+    for extraction, message in _EXTRACTIONS
+]
+
+# Every block's extraction's SPICE text is the text that the card writer
+# writes of its typed result, byte for byte, and its cards as the grammar
+# parses them the message's (ledare/circuit/extraction_cards.rs's `spice`),
+# lines and all: what the deck compiler will read of the message is what it
+# reads of the text (proposals/pdk_packages.md, step 3). The files are held
+# to `:gds_layouts`, each layout's extraction's two. Small: it parses the
+# 60 netlists, the largest of some 3,000 lines, in a second.
+rust_test(
+    name = "extraction_message_test",
+    size = "small",
+    srcs = ["extraction_message_test.rs"],
+    args = ["--layouts=$(rlocationpath :gds_layouts)"] + [
+        "--descriptor=%s=$(rlocationpath %s)" % (
+            pdk,
+            PDK_TARGETS[pdk].descriptor_binpb,
+        )
+        for pdk in _PDKS
+    ] + [
+        "$(rlocationpath %s)" % file
+        for pair in _EXTRACTIONS
+        for file in (
+            pair[0],
+            ":" + pair[1],
+        )
+    ],
+    data = [":gds_layouts"] + [PDK_TARGETS[pdk].descriptor_binpb for pdk in _PDKS] + [
+        file
+        for pair in _EXTRACTIONS
+        for file in (
+            pair[0],
+            ":" + pair[1],
+        )
+    ],
+    edition = RUST_EDITION,
+    use_libtest_harness = False,
+    deps = [
+        "//ledare:runfiles_rust",
+        "//ledare/circuit:external_spice_rust",
+        "//ledare/circuit:extraction_cards_rust",
+        "//ledare/circuit:extraction_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # The blocks whose diagrams state the techniques that `finish` checks on
 # the drawn cell, each with the label of its drawing lines on the PDK that
 # stated_techniques_test draws it on: the rows kept clear (`clear`), five,

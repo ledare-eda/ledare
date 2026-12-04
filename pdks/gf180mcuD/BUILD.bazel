@@ -300,8 +300,20 @@ filegroup(
     for key in ANSWERS
 ]
 
+# The parasitic extraction tool's configuration
+# (//ledare/toolbox/extraction:config.proto), which names the PDK's files that
+# it reads by their paths under the PDK's root.
+binary_proto(
+    name = "gf180mcuD_extraction_binpb",
+    src = "gf180mcuD_extraction.txtpb",
+    out = "gf180mcuD_extraction.binpb",
+    message = "ledare.toolbox.extraction.ExtractionConfig",
+    proto = "//ledare/toolbox/extraction:config_proto",
+)
+
 magic_extraction(
     name = "extraction",
+    config = ":gf180mcuD_extraction_binpb",
     files = [
         "@gf180mcu//:PDK_ROOT",
         "@gf180mcu//:gf180mcuD_magic",

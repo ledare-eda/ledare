@@ -91,10 +91,12 @@ rust_library(
     crate_name = "net_names",
     crate_root = "net_names.rs",
     edition = RUST_EDITION,
-    # Its readers alone: the symmetry check and the extraction.
+    # Its readers alone: the symmetry check and the extraction, the crate's
+    # and the toolbox's program's.
     visibility = [
         "//ledare/layout/extraction:__pkg__",
         "//ledare/signoff/symmetry:__pkg__",
+        "//ledare/toolbox/extraction:__pkg__",
     ],
     deps = [
         ":circuit_rust",
@@ -110,6 +112,58 @@ rust_test(
     size = "small",
     args = ["--test-threads=1"],
     crate = ":net_names_rust",
+    edition = RUST_EDITION,
+)
+
+# The typed result of a layout's extraction (extraction.proto), a format of
+# the framework's, as the framework's code reads it: the block under test,
+# the deck compiler and the symmetry check (proposals/pdk_packages.md, step
+# 3; decisions/signoff.md, "The extraction writes a typed result, ...").
+proto_library(
+    name = "extraction_proto",
+    srcs = ["extraction.proto"],
+)
+
+buffa_rust_library(
+    name = "extraction_rust_proto",
+    proto = ":extraction_proto",
+)
+
+py_proto_library(
+    name = "extraction_py_pb2",
+    deps = [":extraction_proto"],
+)
+
+# The card writer of the extraction's result (extraction_cards.rs): its
+# cards as the grammar parses a netlist, the SPICE text written of them,
+# and the message of a netlist that the extraction parsed and named, which
+# the extraction's program writes its text by and the deck compiler will
+# build its cards by.
+rust_library(
+    name = "extraction_cards_rust",
+    srcs = [
+        "extraction_cards.rs",
+        "extraction_cards_tests.rs",
+    ],
+    crate_name = "extraction_cards",
+    crate_root = "extraction_cards.rs",
+    edition = RUST_EDITION,
+    deps = [
+        ":external_spice_rust",
+        ":extraction_rust_proto",
+        "//ledare:literals_rust",
+        "//ledare:python_format_rust",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "extraction_cards_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":extraction_cards_rust",
     edition = RUST_EDITION,
 )
 

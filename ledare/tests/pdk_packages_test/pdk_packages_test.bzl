@@ -922,7 +922,12 @@ def _pdk_layout_tools_agreement_impl(ctx):
             _check_exec_executable(errors, "extraction.tools[magic]", ext.tools["magic"], ctx.executable._expected_magic)
         ext_files = sorted({f.short_path: True for f in ext.files.to_list()}.keys())
         _check_eq(errors, "extraction.files", expected_extraction_files, ext_files)
-        _check_eq(errors, "extraction.config", [], [f.short_path for f in ext.config.to_list()])
+        _check_eq(
+            errors,
+            "extraction.config",
+            [ctx.file.expected_extraction_config.short_path],
+            [f.short_path for f in ext.config.to_list()],
+        )
         for path in ext_files:
             if path in forbidden_paths:
                 errors.append("extraction.files carries forbidden %s (%s)" % (forbidden_paths[path], path))
@@ -979,12 +984,14 @@ def _pdk_layout_tools_agreement_impl(ctx):
 pdk_layout_tools_agreement_test = analysistest.make(
     _pdk_layout_tools_agreement_impl,
     attrs = {
+        # The extraction tool's configuration, its one `config` file.
+        "expected_extraction_config": attr.label(allow_single_file = True, mandatory = True),
         "expected_extraction_files": attr.label_list(allow_files = True, mandatory = True),
         "expected_fill_files": attr.label_list(allow_files = True, mandatory = True),
         "expected_lvs_files": attr.label_list(allow_files = True, mandatory = True),
         "_expected_extract": attr.label(
             cfg = "exec",
-            default = "//ledare/layout/extraction:extract_program",
+            default = "//ledare/toolbox/extraction:extract_program",
             executable = True,
         ),
         "_expected_fill": attr.label(
@@ -1049,6 +1056,14 @@ def _layout_tool_action_impl(ctx):
                 expected_arg in action.argv,
                 "%s argv %s should contain %s" % (ctx.attr.mnemonic, action.argv, expected_arg),
             )
+        for flag, file_target in sorted(ctx.attr.expected_file_flags.items()):
+            for f in file_target.files.to_list():
+                expected_arg = flag + "=" + f.path
+                asserts.true(
+                    env,
+                    expected_arg in action.argv,
+                    "%s argv %s should contain %s" % (ctx.attr.mnemonic, action.argv, expected_arg),
+                )
         inputs = {f.short_path: True for f in action.inputs.to_list()}
         for f in ctx.files.expected_inputs:
             asserts.true(
@@ -1067,6 +1082,9 @@ def _layout_tool_action_impl(ctx):
 layout_tool_action_test = analysistest.make(
     _layout_tool_action_impl,
     attrs = {
+        # Flags whose value is a file's path, each the file of its target:
+        # the extraction's `--config`.
+        "expected_file_flags": attr.string_keyed_label_dict(allow_files = True),
         "expected_inputs": attr.label_list(allow_files = True),
         "expected_program": attr.label(cfg = "exec", executable = True, mandatory = True),
         "expected_tool_flags": attr.string_keyed_label_dict(cfg = "exec"),

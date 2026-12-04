@@ -121,7 +121,10 @@ LedareExtractionInfo = provider(
     doc = """The netlist extracted from a block's layout, as
 `layout_extraction` extracts it, with the layout that it is of.""",
     fields = {
-        "extracted": "The File of the extracted netlist.",
+        "extracted": "The File of the extracted netlist, the SPICE text that the extraction writes of its message.",
+        "extraction": """The File of the extraction's typed result, a binary
+`ledare.Extraction` (ledare/circuit/extraction.proto), of which the extraction
+writes `extracted`.""",
         "layout": """The LedareLayoutInfo of the layout that it is
 extracted from, against which a check that reads both checks it
 (`extracted_netlist`).""",
@@ -1565,11 +1568,19 @@ def _layout_extraction_impl(ctx):
     layout = ctx.attr.layout[LedareLayoutInfo]
     pdk_info = layout.pdk_info
     extraction_tool = _require_layout_tool(ctx, pdk_info, "extraction")
+    if pdk_info.root == None:
+        fail("%s: PDK %s (%s) names no `root`, the PDK_ROOT marker under which its extraction tool's configuration names its files" % (
+            ctx.label,
+            pdk_info.name,
+            pdk_info.label,
+        ))
     magic = extraction_tool.tools["magic"]
+
+    # `ledare_layout_tool` holds an extraction tool to one file of
+    # configuration.
+    config = extraction_tool.config.to_list()[0]
     extracted = ctx.outputs.extracted
-    direct_inputs = [layout.gds, layout.cells, layout.circuit, pdk_info.manifest, pdk_info.descriptor]
-    if pdk_info.root != None:
-        direct_inputs.append(pdk_info.root)
+    extraction = ctx.actions.declare_file(ctx.label.name + ".binpb")
     ctx.actions.run(
         executable = extraction_tool.program,
         tools = [magic],
@@ -1577,26 +1588,37 @@ def _layout_extraction_impl(ctx):
             "--gds=" + layout.gds.path,
             "--cells=" + layout.cells.path,
             "--circuit=" + layout.circuit.path,
-            "--pdk-manifest=" + pdk_info.manifest.path,
+            "--descriptor=" + pdk_info.descriptor.path,
+            "--pdk-root=" + pdk_info.root.dirname,
+            "--config=" + config.path,
             "--magic=" + magic.executable.path,
             "--out=" + extracted.path,
+            "--extraction=" + extraction.path,
         ],
-        inputs = depset(direct_inputs, transitive = [extraction_tool.files]),
-        outputs = [extracted],
+        inputs = depset(
+            [layout.gds, layout.cells, layout.circuit, pdk_info.descriptor, pdk_info.root, config],
+            transitive = [extraction_tool.files],
+        ),
+        outputs = [extracted, extraction],
         use_default_shell_env = True,
         mnemonic = extraction_tool.mnemonic,
         progress_message = extraction_tool.progress_message or "Extracting the layout of %{label}",
     )
     return [
+        # The text alone, as before the message, so that a reader of the
+        # target's files reads what it read.
         DefaultInfo(files = depset([extracted]), data_runfiles = ctx.runfiles(files = [extracted])),
-        LedareExtractionInfo(extracted = extracted, layout = layout),
+        LedareExtractionInfo(extracted = extracted, extraction = extraction, layout = layout),
+        OutputGroupInfo(extraction = depset([extraction])),
     ]
 
 # The netlist extracted from a layout, with parasitic capacitances and wire
 # resistance, and with the schematic's net names, `name_<pdk>_extraction`,
-# running the PDK's `extraction` layout tool (`PdkInfo.extraction`) as
-# LedareExtractionInfo with the layout that it is of. It runs at the same time
-# as LVS.
+# running the PDK's `extraction` layout tool (`PdkInfo.extraction`) with its
+# configuration, as LedareExtractionInfo with the layout that it is of: the
+# extraction's typed result, `name_<pdk>_extraction.binpb`, in the output
+# group `extraction`, and the SPICE text written of it, `extracted`, the
+# target's file. It runs at the same time as LVS.
 layout_extraction = rule(
     implementation = _layout_extraction_impl,
     attrs = {

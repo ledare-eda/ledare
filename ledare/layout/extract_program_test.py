@@ -1,9 +1,11 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""The extraction's program in Rust (extraction/extract_main.rs) run as a
-process, by Magic, on a layout of two wires: of a working directory given
-relative to where it runs, which Magic, run in it, reads its paths from."""
+"""The extraction's program in Rust (toolbox/extraction/extract_main.rs) run
+as a process, by Magic, on a layout of two wires, with its PDK's extraction
+tool's configuration: of a working directory given relative to where it
+runs, which Magic, run in it, reads its paths from; and the extraction's
+message written beside its text."""
 
 from __future__ import annotations
 
@@ -17,7 +19,7 @@ from pathlib import Path
 import gdstk
 from python.runfiles import runfiles
 
-from ledare.circuit import circuit_pb2
+from ledare.circuit import circuit_pb2, extraction_pb2
 from ledare.layout import cell_pb2
 from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
@@ -74,6 +76,7 @@ class RelativeWorkdirTest(unittest.TestCase):
     def test_a_relative_workdir_is_where_magic_reads_its_files(self) -> None:
         magic = Path(_runfile(sys.argv[1])).absolute()
         manifest = Path(_runfile(sys.argv[2])).absolute()
+        config = Path(_runfile(sys.argv[3])).absolute()
         with tempfile.TemporaryDirectory() as root:
             here = Path(root)
             _wire(here / "wire.gds")
@@ -86,13 +89,15 @@ class RelativeWorkdirTest(unittest.TestCase):
             (here / "cells.binpb").write_bytes(cell_pb2.Library().SerializeToString())
             result = subprocess.run(
                 [
-                    _runfile(own_path("ledare/layout/extraction/extract_program")),
+                    _runfile(own_path("ledare/toolbox/extraction/extract_program")),
                     "--gds=wire.gds",
                     "--cells=cells.binpb",
                     "--circuit=circuit.binpb",
                     f"--pdk-manifest={manifest}",
+                    f"--config={config}",
                     f"--magic={magic}",
                     "--out=out.spice",
+                    "--extraction=out.binpb",
                     "--workdir=relative",
                 ],
                 cwd=here,
@@ -107,7 +112,21 @@ class RelativeWorkdirTest(unittest.TestCase):
             netlist = (here / "out.spice").read_text()
             self.assertTrue(netlist.startswith("* ledare: extracted from the GDS"))
             self.assertIn(".subckt wire", netlist)
-            self.assertTrue((here / "relative" / "extracted.spice").exists())
+            self.assertEqual(
+                (here / "relative" / "extracted.spice").read_text(), netlist
+            )
+            # The message of which the text is written: the subcircuit and
+            # its ports, in the schematic's order, and the GDS's hash that
+            # the text's first line gives.
+            message = extraction_pb2.Extraction.FromString(
+                (here / "out.binpb").read_bytes()
+            )
+            self.assertEqual(message.subcircuit, "wire")
+            self.assertEqual(list(message.ports), ["a", "b"])
+            self.assertEqual(
+                netlist.splitlines()[0],
+                f"* ledare: extracted from the GDS with sha256 {message.gds_sha256}",
+            )
 
 
 if __name__ == "__main__":
