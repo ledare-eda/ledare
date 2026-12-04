@@ -903,8 +903,9 @@ layout_action_test(
     arguments = [],
     block = "//ledare/tests/known_failure_test:mismatched",
     environment = {"PATH": "/bin:/usr/bin:/usr/local/bin"},
-    executable = "ledare/layout/fill/fill_program",
+    executable = "ledare/toolbox/fill/fill_program",
     input_targets = {
+        "--config": PDK_TARGETS["gf180mcuD"].fill_config,
         "--pdk-manifest": PDK_TARGETS["gf180mcuD"].manifest,
     },
     inputs = {

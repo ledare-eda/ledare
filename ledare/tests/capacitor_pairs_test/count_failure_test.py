@@ -123,6 +123,7 @@ class CountFailureTest(unittest.TestCase):
         cells_by_pdk = _parse_kv(_ARGS.cells)
         circuit_by_pdk = _parse_kv(_ARGS.circuit)
         removed_by_pdk = _parse_kv(_ARGS.fill_removed)
+        fill_configs_by_pdk = _parse_kv(_ARGS.fill_config)
         answers_by_pdk = _parse_kv(_ARGS.answers)
         manifests_by_pdk = _parse_kv(_ARGS.pdk_manifest)
         signoff_args_by_pdk = _parse_kv(_ARGS.signoff_args)
@@ -145,6 +146,7 @@ class CountFailureTest(unittest.TestCase):
                 cells = _located(cells_by_pdk[pdk])
                 circuit = _located(circuit_by_pdk[pdk])
                 removed = _located(removed_by_pdk[pdk])
+                fill_config = _located(fill_configs_by_pdk[pdk])
                 answers = _located(answers_by_pdk[pdk])
                 manifest = _located(manifests_by_pdk[pdk])
 
@@ -161,6 +163,7 @@ class CountFailureTest(unittest.TestCase):
                         f"--cells={cells}",
                         f"--circuit={circuit}",
                         f"--pdk-manifest={manifest}",
+                        f"--config={fill_config}",
                         f"--klayout={fail_tool}",
                         f"--magic={fail_tool}",
                         f"--mirrored={mirrored_out}",
@@ -175,6 +178,7 @@ class CountFailureTest(unittest.TestCase):
                         f"--cells={cells}",
                         f"--circuit={circuit}",
                         f"--pdk-manifest={manifest}",
+                        f"--config={fill_config}",
                         f"--klayout={fail_tool}",
                         f"--magic={fail_tool}",
                         f"--mirrored={mirrored_out_2}",
@@ -209,6 +213,7 @@ class CountFailureTest(unittest.TestCase):
                         f"--cells={cells}",
                         f"--circuit={circuit}",
                         f"--pdk-manifest={manifest}",
+                        f"--config={fill_config}",
                         f"--klayout={missing_tool}",
                         f"--magic={missing_tool}",
                         f"--mirrored={work / f'{pdk}_missing.binpb'}",
@@ -235,6 +240,7 @@ class CountFailureTest(unittest.TestCase):
                         f"--cells={cells}",
                         f"--circuit={circuit}",
                         f"--pdk-manifest={manifest}",
+                        f"--config={fill_config}",
                         f"--klayout={fail_tool}",
                         f"--magic={fail_tool}",
                         f"--mirrored={work / f'{pdk}_bad.binpb'}",
@@ -438,6 +444,7 @@ def _parse_args() -> tuple[argparse.Namespace, list[str]]:
     parser.add_argument("--cells", action="append", default=[])
     parser.add_argument("--circuit", action="append", default=[])
     parser.add_argument("--fill-removed", action="append", default=[])
+    parser.add_argument("--fill-config", action="append", default=[])
     parser.add_argument("--answers", action="append", default=[])
     parser.add_argument("--pdk-manifest", action="append", default=[])
     parser.add_argument("--signoff-args", action="append", default=[])

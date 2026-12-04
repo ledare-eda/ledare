@@ -3100,6 +3100,7 @@ pdk_layout_tools_agreement_test(
         "@sky130//:sky130A_magic_extraction",
         "@sky130//:sky130A_netgen",
     ],
+    expected_fill_config = "//pdks/sky130A:sky130A_fill_binpb",
     expected_fill_files = [
         "@sky130//:PDK_ROOT",
         "@sky130//:sky130A_magic",
@@ -3123,6 +3124,7 @@ pdk_layout_tools_agreement_test(
         "@gf180mcu//:gf180mcuD_magic_extraction",
         "@gf180mcu//:gf180mcuD_netgen",
     ],
+    expected_fill_config = "//pdks/gf180mcuD:gf180mcuD_fill_binpb",
     expected_fill_files = [
         "@gf180mcu//:PDK_ROOT",
         "@gf180mcu//:gf180mcuD_klayout_fill",
@@ -3251,26 +3253,38 @@ layout_extraction(
 
 layout_tool_action_test(
     name = "custom_fill_action_wired_test",
-    expected_inputs = ["parameters.txtpb"],
+    expected_file_flags = {
+        "--config": "child.bench",
+    },
+    expected_inputs = [
+        "child.bench",
+        "parameters.txtpb",
+    ],
     expected_program = ":fixture_fill_bin",
     expected_tool_flags = {
         "--klayout": ":fixture_klayout_bin",
         "--magic": ":fixture_magic_bin",
     },
-    forbidden_inputs = ["child.bench"],
+    forbidden_inputs = ["parent.proto"],
     mnemonic = "FixtureFill",
     target_under_test = ":custom_layout_tools_layout",
 )
 
 layout_tool_action_test(
     name = "custom_fill_mirrored_action_wired_test",
-    expected_inputs = ["parameters.txtpb"],
+    expected_file_flags = {
+        "--config": "child.bench",
+    },
+    expected_inputs = [
+        "child.bench",
+        "parameters.txtpb",
+    ],
     expected_program = ":fixture_fill_mirrored_bin",
     expected_tool_flags = {
         "--klayout": ":fixture_klayout_bin",
         "--magic": ":fixture_magic_bin",
     },
-    forbidden_inputs = ["child.bench"],
+    forbidden_inputs = ["parent.proto"],
     mnemonic = "FixtureFillMirrored",
     target_under_test = ":custom_layout_tools_layout",
 )
@@ -3776,6 +3790,50 @@ fails_to_build_test(
     name = "layout_tool_fill_missing_klayout_refused_test",
     message = "kind \"fill\" requires tools klayout, magic (missing: klayout)",
     target_under_test = ":bad_fill_missing_klayout",
+)
+
+ledare_layout_tool(
+    name = "bad_fill_without_config",
+    kind = "fill",
+    mirrored_mnemonic = "LedareFillMirrored",
+    mirrored_program = ":fixture_fill_mirrored_bin",
+    mnemonic = "LedareFill",
+    program = ":fixture_fill_bin",
+    tags = ["manual"],
+    tools = {
+        "klayout": ":fixture_klayout_bin",
+        "magic": ":fixture_magic_bin",
+    },
+)
+
+fails_to_build_test(
+    name = "layout_tool_fill_without_config_refused_test",
+    message = "kind \"fill\" requires exactly one `config` file, its configuration (got 0)",
+    target_under_test = ":bad_fill_without_config",
+)
+
+ledare_layout_tool(
+    name = "bad_fill_two_configs",
+    config = [
+        "child.bench",
+        "child.spec",
+    ],
+    kind = "fill",
+    mirrored_mnemonic = "LedareFillMirrored",
+    mirrored_program = ":fixture_fill_mirrored_bin",
+    mnemonic = "LedareFill",
+    program = ":fixture_fill_bin",
+    tags = ["manual"],
+    tools = {
+        "klayout": ":fixture_klayout_bin",
+        "magic": ":fixture_magic_bin",
+    },
+)
+
+fails_to_build_test(
+    name = "layout_tool_fill_two_configs_refused_test",
+    message = "kind \"fill\" requires exactly one `config` file, its configuration (got 2)",
+    target_under_test = ":bad_fill_two_configs",
 )
 
 py_library(

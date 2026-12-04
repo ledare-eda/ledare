@@ -5,15 +5,17 @@
 //! that keep a chip's fill off the block once it is filled
 //! (decisions/layout_library.md, "A block carries its own fill, ...").
 //!
-//! The PDK's generator (`Verification.fill`: GF180MCU's fill_all.rb, which
-//! KLayout runs, or SKY130's Magic fill style, wafflefill) fills each block's
-//! cell, bottom up, on the PDK's own lattice: the cell placed in a runner of
-//! its own, `ledare_fill_run`, with each fill layer's `block` drawn where the
-//! block's fill may not go, a ring inside the box. What the generator adds is
-//! the cell's fill: the polygons on the fill layers of its output, flat, each as its
-//! integer points from its lowest-left, turning anticlockwise (`Key`), but
-//! those that the runner held already. A block whose schematic declares
-//! mirror images, where the PDK asks for it, is filled as mirrored.rs says.
+//! The PDK's generator (`FillConfig`, `ledare/toolbox/fill/config.proto`:
+//! GF180MCU's fill_all.rb, which KLayout runs, or SKY130's Magic fill style,
+//! wafflefill) fills each block's cell, bottom up, on the PDK's own lattice:
+//! the cell placed in a runner of its own, `ledare_fill_run`, with each fill
+//! layer's `block` from the descriptor's policy (`Verification.fill`) drawn
+//! where the block's fill may not go, a ring inside the box. What the
+//! generator adds is the cell's fill: the polygons on the fill layers of its
+//! output, flat, each as its integer points from its lowest-left, turning
+//! anticlockwise (`Key`), but those that the runner held already. A block
+//! whose schematic declares mirror images, where the PDK asks for it, is
+//! filled as mirrored.rs says.
 //!
 //! The fill works in two stages. While the generator runs, what a cell gets
 //! is a cell of its own, the cell's name with `_fill`, placed at the origin
@@ -59,10 +61,11 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ffi::OsString;
 use std::fmt;
 use std::os::unix::ffi::OsStrExt;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use cell_rust_proto::ledare::{Cell, Geometry, Library as Cells, cell};
 use circuit_rust_proto::ledare::{Package, module};
+use config_rust_proto::ledare::toolbox::fill::{FillConfig, fill_config as generator};
 use fill_mirrored_rust_proto::ledare::fill::{FillMirrored, MirroredLayer};
 use fill_removed_rust_proto::ledare::fill::{FillRemoved, LayerCount, PlacedFill};
 use gds::{
@@ -70,7 +73,7 @@ use gds::{
     Units,
 };
 use gdstk_repetition::Repetition;
-use pdk_rust_proto::ledare::{Fill, FillLayer, KlayoutFill, MagicFill, Pdk, fill as generator};
+use pdk_rust_proto::ledare::{Fill, FillLayer, KlayoutFill, MagicFill, Pdk};
 
 mod mirrored;
 mod pruned;
@@ -260,17 +263,57 @@ fn drawn_elsewhere(cell: &Cell) -> bool {
     matches!(&cell.body, Some(cell::Body::ExternalGds(_)))
 }
 
-/// The PDK's KLayout fill script, where its generator is one.
-fn klayout(spec: &Fill) -> Option<&KlayoutFill> {
-    match &spec.generator {
+/// Validates a path in `FillConfig` as a non-empty relative path under
+/// `PDK_ROOT`, refusing empty, absolute, or parent-traversing (`..`) paths.
+pub fn relative_pdk_path<'a>(field: &str, value: &'a str) -> Result<&'a str, FillError> {
+    if value.is_empty() {
+        return Err(failed(format!("FillConfig.{field} is empty")));
+    }
+    let path = Path::new(value);
+    if path.is_absolute()
+        || path.components().any(|component| {
+            matches!(
+                component,
+                Component::ParentDir | Component::RootDir | Component::Prefix(_)
+            )
+        })
+    {
+        return Err(failed(format!(
+            "FillConfig.{field} must be relative to PDK_ROOT, not {}",
+            ledare_literals::quoted(value)
+        )));
+    }
+    Ok(value)
+}
+
+/// Validates `config`, requiring a generator (`klayout` or `magic`) whose
+/// PDK file path (`klayout.script` or `magic.tech`) is non-empty and
+/// relative to `PDK_ROOT`.
+pub fn validate_config(config: &FillConfig) -> Result<(), FillError> {
+    match &config.generator {
+        Some(generator::Generator::Klayout(found)) => {
+            relative_pdk_path("klayout.script", &found.script)?;
+            Ok(())
+        }
+        Some(generator::Generator::Magic(found)) => {
+            relative_pdk_path("magic.tech", &found.tech)?;
+            Ok(())
+        }
+        None => Err(failed("FillConfig names no fill generator")),
+    }
+}
+
+/// The PDK's KLayout fill script, where the fill tool's configuration is one.
+fn klayout(config: &FillConfig) -> Option<&KlayoutFill> {
+    match &config.generator {
         Some(generator::Generator::Klayout(found)) => Some(found),
         _ => None,
     }
 }
 
-/// The PDK's Magic fill style, where its generator is one.
-fn magic(spec: &Fill) -> Option<&MagicFill> {
-    match &spec.generator {
+/// The PDK's Magic fill style, where the fill tool's configuration is one.
+fn magic(config: &FillConfig) -> Option<&MagicFill> {
+    match &config.generator {
         Some(generator::Generator::Magic(found)) => Some(found),
         _ => None,
     }
@@ -359,14 +402,13 @@ pub fn fill(
     drawn: &[u8],
     name: &str,
     pdk: &Pdk,
+    config: &FillConfig,
     tools: &Tools,
     planned: &BTreeMap<String, Plan>,
     places: &Places,
 ) -> Result<Filled, Failure> {
+    validate_config(config)?;
     let spec: &Fill = &pdk.verification.fill;
-    if klayout(spec).is_none() && magic(spec).is_none() {
-        return Err(failed(format!("{}'s descriptor names no fill generator", pdk.name)).into());
-    }
     let read = gds::read(drawn).map_err(|error| failed(format!("{name}: {error}")))?;
     let mut library = as_gdstk_wrote(read, name)?;
     let tops: Vec<String> = library.tops().iter().map(|s| s.name.clone()).collect();
@@ -376,7 +418,7 @@ pub fn fill(
     let top = top.clone();
     std::fs::create_dir_all(&places.workdir)
         .map_err(|error| failed(format!("{}: {error}", places.workdir.display())))?;
-    let tech = if let Some(style) = magic(spec) {
+    let tech = if let Some(style) = magic(config) {
         magic_tech(&places.pdk_root, style, &places.workdir)?
     } else {
         PathBuf::new()
@@ -414,6 +456,7 @@ pub fn fill(
                 plan: &plan,
                 pdk,
                 spec,
+                config,
                 tools,
                 places,
                 tech: &tech,
@@ -611,6 +654,7 @@ fn axis_comparison(
     top_plan: &Plan,
     pdk: &Pdk,
     spec: &Fill,
+    config: &FillConfig,
     tools: &Tools,
     planned: &BTreeMap<String, Plan>,
     places: &Places,
@@ -634,6 +678,7 @@ fn axis_comparison(
                 plan: &plan,
                 pdk,
                 spec,
+                config,
                 tools,
                 places,
                 tech,
@@ -681,6 +726,7 @@ fn axis_comparison(
         plan: &axis_plan,
         pdk,
         spec,
+        config,
         tools,
         places,
         tech,
@@ -702,15 +748,16 @@ fn axis_comparison(
 /// `FillMirrored` without running any generator when the top cell's plan does
 /// not set `across_middle`.
 ///
-/// Setup, missing-tool, input, tech-file, and I/O faults (unreadable or
-/// invalid GDS, missing `<top>_fill`, missing fill generator in the
-/// descriptor, cyclic hierarchy, unreadable Magic tech file, missing or
-/// unexecutable tool, scratch I/O) return `Err`. Only when the comparison's
-/// generator ran and failed (or the axis-only mirrored fill refused the
-/// layout) does it return `Ok` with `across_middle` true, the top cell's
-/// actual counts from `filled_gds` in `layers`, and a fixed deterministic
-/// `comparison_error` sentence (no paths, timestamps, PIDs, or log text),
-/// plus the detailed diagnostic in [`Counted::diagnostic`] for stderr.
+/// Setup, missing-tool, input, tech-file, configuration, and I/O faults
+/// (unreadable or invalid GDS, missing `<top>_fill`, missing or invalid fill
+/// generator configuration, cyclic hierarchy, unreadable Magic tech file,
+/// missing or unexecutable tool, scratch I/O) return `Err`. Only when the
+/// comparison's generator ran and failed (or the axis-only mirrored fill
+/// refused the layout) does it return `Ok` with `across_middle` true, the top
+/// cell's actual counts from `filled_gds` in `layers`, and a fixed
+/// deterministic `comparison_error` sentence (no paths, timestamps, PIDs, or
+/// log text), plus the detailed diagnostic in [`Counted::diagnostic`] for
+/// stderr.
 #[allow(clippy::too_many_arguments)]
 pub fn count_mirrored(
     drawn: &[u8],
@@ -718,10 +765,12 @@ pub fn count_mirrored(
     drawn_name: &str,
     filled_name: &str,
     pdk: &Pdk,
+    config: &FillConfig,
     tools: &Tools,
     planned: &BTreeMap<String, Plan>,
     places: &Places,
 ) -> Result<Counted, Failure> {
+    validate_config(config)?;
     let read = gds::read(drawn).map_err(|error| failed(format!("{drawn_name}: {error}")))?;
     let mut library = as_gdstk_wrote(read, drawn_name)?;
     let tops: Vec<String> = library.tops().iter().map(|s| s.name.clone()).collect();
@@ -737,9 +786,6 @@ pub fn count_mirrored(
         });
     }
     let spec: &Fill = &pdk.verification.fill;
-    if klayout(spec).is_none() && magic(spec).is_none() {
-        return Err(failed(format!("{}'s descriptor names no fill generator", pdk.name)).into());
-    }
     let filled_lib =
         gds::read(filled_gds).map_err(|error| failed(format!("{filled_name}: {error}")))?;
     let holder_name = format!("{top}{SUFFIX}");
@@ -794,7 +840,7 @@ pub fn count_mirrored(
     };
     // Prepare Magic's tech file before entering the comparison catch so an
     // unreadable or invalid PDK tech file stays fatal.
-    let tech = if let Some(style) = magic(spec) {
+    let tech = if let Some(style) = magic(config) {
         magic_tech(&places.pdk_root, style, &places.workdir)?
     } else {
         PathBuf::new()
@@ -807,6 +853,7 @@ pub fn count_mirrored(
         &top_plan,
         pdk,
         spec,
+        config,
         tools,
         planned,
         places,
@@ -1177,7 +1224,8 @@ pub fn magic_tech(
     magic: &MagicFill,
     workdir: &Path,
 ) -> Result<PathBuf, FillError> {
-    let source = pdk_root.join(&magic.tech);
+    let tech = relative_pdk_path("magic.tech", &magic.tech)?;
+    let source = pdk_root.join(tech);
     let text = std::fs::read_to_string(&source)
         .map_err(|error| failed(format!("{}: {error}", source.display())))?;
     let lines: Vec<&str> = text.lines().collect();
@@ -1742,6 +1790,7 @@ struct Run<'r> {
     plan: &'r Plan,
     pdk: &'r Pdk,
     spec: &'r Fill,
+    config: &'r FillConfig,
     tools: &'r Tools,
     places: &'r Places,
     tech: &'r Path,
@@ -1898,8 +1947,9 @@ impl Run<'_> {
             _ => {}
         }
         let words = format!("{}'s fill of {}", self.pdk.name, self.cell);
-        let is_klayout = klayout(self.spec).is_some();
-        let before = if let Some(klayout) = klayout(self.spec) {
+        let is_klayout = klayout(self.config).is_some();
+        let before = if let Some(klayout) = klayout(self.config) {
+            let script_rel = relative_pdk_path("klayout.script", &klayout.script)?;
             // The paths' bytes as they are, as Python gave KLayout them.
             let mut variables: BTreeMap<String, OsString> = (klayout.variables.iter())
                 .map(|v| (v.name.clone(), OsString::from(&v.value)))
@@ -1907,7 +1957,7 @@ impl Run<'_> {
             variables.insert("input".to_string(), source.clone().into_os_string());
             variables.insert("output".to_string(), result.clone().into_os_string());
             variables.insert("threads".to_string(), OsString::from("1"));
-            let script = eda::pathlib(self.places.pdk_root.join(&klayout.script).as_os_str());
+            let script = eda::pathlib(self.places.pdk_root.join(script_rel).as_os_str());
             eda::run_klayout_exit(
                 &self.tools.klayout,
                 &self.places.runfiles,
@@ -1921,7 +1971,7 @@ impl Run<'_> {
         } else {
             // The script as Python wrote it, the paths' bytes as they are.
             let quoted = |value: &[u8]| eda::tcl_string(value).map_err(failed);
-            let style = magic(self.spec)
+            let style = magic(self.config)
                 .map(|m| m.style.clone())
                 .unwrap_or_default();
             let script = [

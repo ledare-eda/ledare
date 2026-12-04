@@ -125,8 +125,8 @@ fn mark(name: &str, layer: i32, keeps: &[&str], stripped: bool) -> FillMark {
     }
 }
 
-fn spec(marks: Vec<FillMark>) -> Fill {
-    Fill {
+fn klayout_config() -> FillConfig {
+    FillConfig {
         generator: Some(generator::Generator::Klayout(Box::new(KlayoutFill {
             script: "fill.rb".to_string(),
             variables: vec![Param {
@@ -136,6 +136,12 @@ fn spec(marks: Vec<FillMark>) -> Fill {
             }],
             ..Default::default()
         }))),
+        ..Default::default()
+    }
+}
+
+fn spec(marks: Vec<FillMark>) -> Fill {
+    Fill {
         layers: vec![FillLayer {
             gds: GdsLayer {
                 layer: 34,
@@ -465,6 +471,7 @@ fn a_fill_holds_the_generators_squares_and_the_marks_after_the_drawn_cells() {
         &drawn.write().unwrap(),
         "t.gds",
         &pdk,
+        &klayout_config(),
         &tools,
         &planned,
         &places,
@@ -594,9 +601,17 @@ fn a_pdk_without_a_generator_and_a_layout_of_two_tops_are_refused() {
     let drawn = library(vec![structure("a", vec![]), structure("b", vec![])]);
     let bytes = drawn.write().unwrap();
     assert_eq!(
-        fill(&bytes, "x.gds", &pdk, &tools, &BTreeMap::new(), &places),
+        fill(
+            &bytes,
+            "x.gds",
+            &pdk,
+            &FillConfig::default(),
+            &tools,
+            &BTreeMap::new(),
+            &places
+        ),
         Err(Failure::Fill(FillError(
-            "none's descriptor names no fill generator".to_string()
+            "FillConfig names no fill generator".to_string()
         )))
     );
     let with_fill = Pdk {
@@ -612,6 +627,7 @@ fn a_pdk_without_a_generator_and_a_layout_of_two_tops_are_refused() {
             &bytes,
             "x.gds",
             &with_fill,
+            &klayout_config(),
             &tools,
             &BTreeMap::new(),
             &places
@@ -667,7 +683,16 @@ fn filled_in(at: &Path, drawn: &[u8], tool: PathBuf, edge_nm: i64) -> Result<Vec
         pdk_root: at.to_path_buf(),
         runfiles: Vec::new(),
     };
-    fill(drawn, "t.gds", &pdk, &tools, &planned, &places).map(|filled| filled.gds)
+    fill(
+        drawn,
+        "t.gds",
+        &pdk,
+        &klayout_config(),
+        &tools,
+        &planned,
+        &places,
+    )
+    .map(|filled| filled.gds)
 }
 
 #[test]
@@ -1121,6 +1146,7 @@ fn a_mirrored_fills_edge_past_64_bits_is_refused() {
             &drawn.write().unwrap(),
             "t.gds",
             &pdk,
+            &klayout_config(),
             &tools,
             &planned,
             &places
@@ -1386,6 +1412,7 @@ fn pruned_mirroring(
         &drawn.write().unwrap(),
         &format!("{top}.gds"),
         &pruning_pdk(),
+        &klayout_config(),
         &tools,
         &planned,
         &places,
@@ -1998,11 +2025,6 @@ fn count_mirrored_distinguishes_generator_failures_from_setup_and_io_faults() {
         name: "sky130A".to_string(),
         verification: pdk_rust_proto::ledare::Verification {
             fill: Fill {
-                generator: Some(generator::Generator::Magic(Box::new(MagicFill {
-                    tech: "missing.tech".to_string(),
-                    style: "gdsfill".to_string(),
-                    ..Default::default()
-                }))),
                 layers: spec(vec![]).layers,
                 ..Default::default()
             }
@@ -2012,6 +2034,15 @@ fn count_mirrored_distinguishes_generator_failures_from_setup_and_io_faults() {
         .into(),
         ..Default::default()
     };
+    let magic_config = FillConfig {
+        generator: Some(generator::Generator::Magic(Box::new(MagicFill {
+            tech: "missing.tech".to_string(),
+            style: "gdsfill".to_string(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let cfg = klayout_config();
     let noop = write_stub("noop.sh", "#!/bin/sh\nexit 0\n");
     let magic_err = count_mirrored(
         &drawn_bytes,
@@ -2019,6 +2050,7 @@ fn count_mirrored_distinguishes_generator_failures_from_setup_and_io_faults() {
         "drawn.gds",
         "filled.gds",
         &magic_pdk,
+        &magic_config,
         &Tools {
             klayout: noop.clone(),
             magic: noop.clone(),
@@ -2043,6 +2075,7 @@ fn count_mirrored_distinguishes_generator_failures_from_setup_and_io_faults() {
         "drawn.gds",
         "filled.gds",
         &klayout_pdk,
+        &cfg,
         &Tools {
             klayout: at.join("no_such_klayout"),
             magic: noop.clone(),
@@ -2068,6 +2101,7 @@ fn count_mirrored_distinguishes_generator_failures_from_setup_and_io_faults() {
         "drawn.gds",
         "filled.gds",
         &klayout_pdk,
+        &cfg,
         &Tools {
             klayout: failing.clone(),
             magic: noop.clone(),
@@ -2086,6 +2120,7 @@ fn count_mirrored_distinguishes_generator_failures_from_setup_and_io_faults() {
         "drawn.gds",
         "filled.gds",
         &klayout_pdk,
+        &cfg,
         &Tools {
             klayout: failing,
             magic: noop.clone(),
@@ -2115,6 +2150,7 @@ fn count_mirrored_distinguishes_generator_failures_from_setup_and_io_faults() {
         "drawn.gds",
         "filled.gds",
         &klayout_pdk,
+        &cfg,
         &Tools {
             klayout: noop.clone(),
             magic: noop.clone(),
@@ -2144,6 +2180,7 @@ fn count_mirrored_distinguishes_generator_failures_from_setup_and_io_faults() {
         "drawn.gds",
         "filled.gds",
         &klayout_pdk,
+        &cfg,
         &Tools {
             klayout: bad_out,
             magic: noop.clone(),
@@ -2200,6 +2237,7 @@ fn count_mirrored_distinguishes_generator_failures_from_setup_and_io_faults() {
         "drawn.gds",
         "filled.gds",
         &boundary_pdk,
+        &cfg,
         &Tools {
             klayout: noop.clone(),
             magic: noop.clone(),
@@ -2237,6 +2275,7 @@ fn count_mirrored_distinguishes_generator_failures_from_setup_and_io_faults() {
         &drawn_bytes,
         "drawn.gds",
         &klayout_pdk,
+        &cfg,
         &Tools {
             klayout: unreadable.clone(),
             magic: noop.clone(),
@@ -2254,6 +2293,7 @@ fn count_mirrored_distinguishes_generator_failures_from_setup_and_io_faults() {
         "drawn.gds",
         "filled.gds",
         &klayout_pdk,
+        &cfg,
         &Tools {
             klayout: unreadable,
             magic: noop.clone(),
@@ -2288,6 +2328,7 @@ fn count_mirrored_distinguishes_generator_failures_from_setup_and_io_faults() {
         "drawn.gds",
         "filled.gds",
         &klayout_pdk,
+        &cfg,
         &Tools {
             klayout: signalled,
             magic: noop,
@@ -2303,5 +2344,117 @@ fn count_mirrored_distinguishes_generator_failures_from_setup_and_io_faults() {
     assert!(
         sig_err.to_string().contains("failed; see "),
         "unexpected error: {sig_err}"
+    );
+}
+
+#[test]
+fn fill_config_path_validation_refuses_empty_absolute_and_parent_paths() {
+    assert_eq!(
+        relative_pdk_path("klayout.script", "gf180mcuD/libs.tech/fill.rb"),
+        Ok("gf180mcuD/libs.tech/fill.rb")
+    );
+    assert_eq!(
+        relative_pdk_path("klayout.script", ""),
+        Err(FillError("FillConfig.klayout.script is empty".to_string()))
+    );
+    assert_eq!(
+        relative_pdk_path("klayout.script", "/etc/fill.rb"),
+        Err(FillError(
+            "FillConfig.klayout.script must be relative to PDK_ROOT, not '/etc/fill.rb'"
+                .to_string()
+        ))
+    );
+    assert_eq!(
+        relative_pdk_path("magic.tech", "../sky130A-GDS.tech"),
+        Err(FillError(
+            "FillConfig.magic.tech must be relative to PDK_ROOT, not '../sky130A-GDS.tech'"
+                .to_string()
+        ))
+    );
+    assert_eq!(
+        relative_pdk_path("magic.tech", "sky130A/libs.tech/../../outside/tech"),
+        Err(FillError(
+            "FillConfig.magic.tech must be relative to PDK_ROOT, not \
+             'sky130A/libs.tech/../../outside/tech'"
+                .to_string()
+        ))
+    );
+    let root = directory("bad_tech");
+    let bad_magic = MagicFill {
+        tech: "../outside.tech".to_string(),
+        style: "wafflefill()".to_string(),
+        ..Default::default()
+    };
+    assert_eq!(
+        magic_tech(&root, &bad_magic, &root),
+        Err(FillError(
+            "FillConfig.magic.tech must be relative to PDK_ROOT, not '../outside.tech'".to_string()
+        ))
+    );
+}
+
+#[test]
+fn fill_reads_generator_from_config_not_descriptor() {
+    let at = directory("config_over_descriptor");
+    let drawn = library(vec![structure(
+        "t",
+        vec![square(1, 0, 1000, 1000, 16_000, 16_000)],
+    )]);
+    let filled_out = library(vec![structure(
+        "ledare_fill_run",
+        vec![square(34, 4, 2000, 2000, 2500, 2500)],
+    )]);
+    let filled_path = at.join("fake_filled.gds");
+    std::fs::write(&filled_path, filled_out.write().unwrap()).unwrap();
+    let tool = fake_klayout(&at, &filled_path);
+    // Descriptor intentionally carries a bogus Magic generator; `fill()` must
+    // ignore it completely and run the KLayout generator from `FillConfig`.
+    let pdk = Pdk {
+        name: "gf180mcuD".to_string(),
+        verification: pdk_rust_proto::ledare::Verification {
+            fill: Fill {
+                generator: Some(pdk_rust_proto::ledare::fill::Generator::Magic(Box::new(
+                    MagicFill {
+                        tech: "/nonexistent/should_not_be_read.tech".to_string(),
+                        style: "bogus()".to_string(),
+                        ..Default::default()
+                    },
+                ))),
+                ..spec(vec![])
+            }
+            .into(),
+            ..Default::default()
+        }
+        .into(),
+        ..Default::default()
+    };
+    let planned = BTreeMap::from([("t".to_string(), Plan::default())]);
+    let tools = Tools {
+        klayout: tool,
+        magic: PathBuf::from("/no/magic"),
+    };
+    let places = Places {
+        workdir: at.join("work"),
+        pdk_root: at.clone(),
+        runfiles: Vec::new(),
+    };
+    let done = fill(
+        &drawn.write().unwrap(),
+        "t.gds",
+        &pdk,
+        &klayout_config(),
+        &tools,
+        &planned,
+        &places,
+    )
+    .expect("fill must read generator from FillConfig and ignore descriptor generator");
+    let written = gds::read(&done.gds).unwrap();
+    assert_eq!(
+        written
+            .structures
+            .iter()
+            .map(|s| s.name.as_str())
+            .collect::<Vec<_>>(),
+        ["t", "t_fill"]
     );
 }

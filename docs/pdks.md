@@ -343,8 +343,9 @@ Each layout tool is a `ledare_layout_tool` target (loaded from
 - **`config`**: the tool's configuration: for `extraction`, exactly one file,
   the extraction tool's configuration
   ([below](#the-extraction-tools-configuration)); for `lvs`, exactly one file,
-  the LVS tool's configuration ([below](#the-lvs-tools-configuration)); none yet
-  for `fill`.
+  the LVS tool's configuration ([below](#the-lvs-tools-configuration)); for
+  `fill`, exactly one file, the fill tool's configuration
+  ([below](#the-fill-tools-configuration)).
 - **`mnemonic`**, **`progress_message`** (and **`reference_netlist_mnemonic`**,
   **`reference_netlist_progress_message`** for `kind = "lvs"`,
   **`mirrored_mnemonic`**, **`mirrored_progress_message`** for `kind = "fill"`):
@@ -357,14 +358,13 @@ the default execution platform; a build on more than one kind of execution
 platform isn't supported yet.
 
 Ledare's toolbox provides thin macros wrapping its bundled executables so a PDK
-package passes only its PDK files and, for extraction and LVS, its
-configuration:
+package passes only its PDK files and tool configuration:
 
 | Macro | Package | Kind | Purpose |
 | -- | -- | -- | -- |
 | `magic_extraction` | `@ledare//ledare/toolbox/extraction:defs.bzl` | `extraction` | Wraps Ledare's Magic parasitic extraction executable and Magic, with the tool's configuration, `config` |
 | `netgen_lvs` | `@ledare//ledare/toolbox/lvs:defs.bzl` | `lvs` | Wraps Ledare's reference-netlist writer, Magic + netgen LVS executable, Magic, and netgen, with the tool's configuration, `config` |
-| `pdk_fill` | `@ledare//ledare/toolbox/fill:defs.bzl` | `fill` | Wraps Ledare's fill and mirrored-fill executables, KLayout, and Magic |
+| `pdk_fill` | `@ledare//ledare/toolbox/fill:defs.bzl` | `fill` | Wraps Ledare's fill and mirrored-fill executables, KLayout, and Magic, with the tool's configuration, `config` |
 
 Example declaration in a PDK package:
 
@@ -410,8 +410,17 @@ netgen_lvs(
     ],
 )
 
+binary_proto(
+    name = "my_pdk_fill_binpb",
+    src = "my_pdk_fill.txtpb",
+    out = "my_pdk_fill.binpb",
+    message = "ledare.toolbox.fill.FillConfig",
+    proto = "@ledare//ledare/toolbox/fill:config_proto",
+)
+
 pdk_fill(
     name = "fill",
+    config = ":my_pdk_fill_binpb",
     files = [
         "@my_pdk//:PDK_ROOT",
         "@my_pdk//:fill_scripts",
@@ -488,3 +497,27 @@ only the files that the tool lists, under the root.
 LVS runs as two build actions on the layout target's drawn circuit: writing the
 reference netlist (`<block>_<pdk>.spice`) and comparing the layout against it to
 write `<block>_<pdk>_lvs_report.binpb` and `<block>_<pdk>_lvs.report`.
+
+### The fill tool's configuration
+
+The fill tool's `config` is a `ledare.toolbox.fill.FillConfig`
+(`@ledare//ledare/toolbox/fill:config.proto`), written as `<pdk>_fill.txtpb` in
+the PDK's package and compiled to binary with `binary_proto`, as above:
+
+```textproto
+# proto-file: ledare/toolbox/fill/config.proto
+# proto-message: ledare.toolbox.fill.FillConfig
+
+klayout {
+  script: "my_pdk/libs.tech/klayout/tech/scripts/fill_all.rb"
+  variables { name: "no_scribe_line" value: "true" }
+}
+```
+
+- **`klayout`** or **`magic`**: the PDK's fill generator (`ledare.KlayoutFill`
+  or `ledare.MagicFill`). Its paths (`klayout.script` or `magic.tech`) are
+  relative to `PDK_ROOT`; empty, absolute, and `..` paths are refused. Name the
+  PDK's generator files by label in the tool's `files`; never copy them into the
+  PDK's package.
+- Fill policy (`layers`, `marks`, `mirrored`, `reading`) stays in the PDK
+  descriptor (`Verification.fill`).

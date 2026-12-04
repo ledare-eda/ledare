@@ -474,23 +474,25 @@ re-exported from `ledare/pdk.bzl`) declare a layout tool closed by `kind`
 `tools` (`magic`, `netgen`, `klayout`, each `cfg = "exec"`), `files` (the PDK
 files the tool reads), `config` (for `extraction`, exactly one file since step
 3.2, its `ExtractionConfig`; for `lvs`, exactly one file since step 3.5, its
-`LvsConfig`; empty for `fill` until it reads its own configuration), and action
-mnemonics and progress messages. `ledare_pdk` takes optional `extraction`,
-`lvs`, and `fill` attributes—validating each target's `kind` at analysis—and
-exposes them on `PdkInfo` in place of the removed `physical_verification` and
-`fill_files` fields; a circuit-only PDK needs none, while `block_layout`,
-`layout_lvs`, and `layout_extraction` fail at analysis naming the PDK and
-missing kind if their tool is unset. Thin toolbox macros (`magic_extraction` in
-`ledare/toolbox/extraction/defs.bzl`, `netgen_lvs` in
+`LvsConfig`; for `fill`, exactly one file since step 3.6, its `FillConfig`), and
+action mnemonics and progress messages. `ledare_pdk` takes optional
+`extraction`, `lvs`, and `fill` attributes—validating each target's `kind` at
+analysis—and exposes them on `PdkInfo` in place of the removed
+`physical_verification` and `fill_files` fields; a circuit-only PDK needs none,
+while `block_layout`, `layout_lvs`, and `layout_extraction` fail at analysis
+naming the PDK and missing kind if their tool is unset. Thin toolbox macros
+(`magic_extraction` in `ledare/toolbox/extraction/defs.bzl`, `netgen_lvs` in
 `ledare/toolbox/lvs/defs.bzl`, and `pdk_fill` in `ledare/toolbox/fill/defs.bzl`)
 default to public aliases of today's executables so executable paths, command
 lines, inputs, outputs, and `actionKey`s remain unchanged while removing every
 private tool attribute from `ledare/layout/layout.bzl`; extraction's program is
 the toolbox's own binary since step 3.2 (signoff.md, "The extraction writes a
-typed result, ..."), and LVS's programs (`lvs_program` and `reference_netlist`)
-are the toolbox's own binaries since step 3.5 (signoff.md, "LVS is Magic
-extraction and netgen."). *Rejected:* keeping private fixed tool attributes on
-the layout rules (couples the framework to toolbox targets and prevents a PDK
+typed result, ..."), LVS's programs (`lvs_program` and `reference_netlist`) are
+the toolbox's own binaries since step 3.5 (signoff.md, "LVS is Magic extraction
+and netgen."), and fill's programs (`fill_program` and `fill_mirrored_program`)
+are the toolbox's own binaries since step 3.6 (layout_library.md, "A block
+carries its own fill, ..."). *Rejected:* keeping private fixed tool attributes
+on the layout rules (couples the framework to toolbox targets and prevents a PDK
 from naming its own tools); Bazel toolchain resolution
 (`proposals/pdk_packages.md`, decision 1: `ledare_pdk` returning `PdkInfo`
 supports per-target multi-PDK builds without global flags); defining an open
@@ -550,7 +552,10 @@ sandbox and every simulating test's runfiles).
 **Ledare patches a PDK's fill generator and Magic's reading of its marks where
 they misread what the PDK publishes, each patch a finding with a test that fails
 without it, until upstream takes it.** A block's own fill runs the PDK's
-generator, and its marks must keep a stock fill off the block, and leave LVS and
+generator through the PDK's fill tool (`pdk_fill` in
+`ledare/toolbox/fill/defs.bzl`, executing `ledare/toolbox/fill`'s programs with
+the PDK's `<pdk>_fill.txtpb` `FillConfig` and generator files referenced by
+label), and its marks must keep a stock fill off the block, and leave LVS and
 extraction as they were. Each patch in third_party/pdk that serves it is a
 finding of third_party/drc/upstream_bugs.txtpb, status `not_reported` until
 reported, with the patch as its `workaround` and a test of the patched file that
@@ -577,15 +582,16 @@ only their compile (asked for by the user, 2026-10-31: "It sounds like this
 textproto, and maybe also others, should be compiled to a binary proto and then
 other actions should read that instead").** `//tools/proto:binary_proto`
 (tools/proto/binary_proto.bzl) parses `<pdk>.txtpb` and `<pdk>_signoff.txtpb`
-(and `<pdk>_cell_devices.txtpb` and `<pdk>_estimates.txtpb`) with protobuf's own
-C++ text-format parser and writes `<pdk>.binpb` and `<pdk>_signoff.binpb`,
-deterministically, with no Python on the build path, which `pdk.load`,
-`signoff.load` and the models' action read, so that no program's runfiles hold
-the textprotos. An edit of a comment writes the same bytes, so that no action
-that reads them runs again: in a build of every sign-off table, one in
-gf180mcuD.txtpb reran 1,054 actions, 0.98 h of action time, every layout,
-planning, DRC, LVS, extraction and check of the PDK, and one in
-gf180mcuD_signoff.txtpb 149, every sign-off, matching, resistor current and
+(and `<pdk>_cell_devices.txtpb`, `<pdk>_estimates.txtpb`,
+`<pdk>_extraction.txtpb`, `<pdk>_lvs.txtpb`, and `<pdk>_fill.txtpb`) with
+protobuf's own C++ text-format parser and writes `<pdk>.binpb` and
+`<pdk>_signoff.binpb`, deterministically, with no Python on the build path,
+which `pdk.load`, `signoff.load` and the models' action read, so that no
+program's runfiles hold the textprotos. An edit of a comment writes the same
+bytes, so that no action that reads them runs again: in a build of every
+sign-off table, one in gf180mcuD.txtpb reran 1,054 actions, 0.98 h of action
+time, every layout, planning, DRC, LVS, extraction and check of the PDK, and one
+in gf180mcuD_signoff.txtpb 149, every sign-off, matching, resistor current and
 high-voltage wells' report (the poly checks' have read it since), where each now
 reruns its compile alone (commit 333a32fbf). A file that doesn't parse fails at
 its compile, naming the textproto, the line and the column, including a

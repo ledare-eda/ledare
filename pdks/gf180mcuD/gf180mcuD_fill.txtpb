@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+# proto-file: ledare/toolbox/fill/config.proto
+# proto-message: ledare.toolbox.fill.FillConfig
+#
+# Fill generator configuration for gf180mcuD. Paths are relative to PDK_ROOT
+# (`@gf180mcu//:PDK_ROOT`).
+#
+# The PDK's KLayout fill scripts, filling to the block's box: without
+# `no_scribe_line` they leave the 26 um of a scribe line empty at its edges.
+# third_party/pdk patches them to take their thread count as a number and to
+# leave no unplaced fill cell, and to keep out of the blockages in the
+# descriptor's fill policy (proposals/done/block_fill.md).
+
+klayout {
+  script: "gf180mcuD/libs.tech/klayout/tech/scripts/fill_all.rb"
+  variables { name: "no_scribe_line" value: "true" }
+}

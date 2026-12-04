@@ -397,28 +397,28 @@ of them: ..."), and the build's programs draw and finish it in Rust. A block's
 drawn and filled layouts are written to GDS in Rust: a cell's file by the crate
 `cell_gds` (step 2), which gds.py calls through `_core` for what Python still
 draws, and the filled layout by the fill's program
-(ledare/layout/fill/fill_main.rs, step 10b) on `gds/`. The external tools that
-the fill and LVS need are run by Rust programs on the crate `eda`
-(ledare/layout/eda.rs): the PDKs' fill generators, KLayout's and Magic's, by the
-fill's program, which the layout's fill action and a sweep run; and batch Magic,
-its extraction for LVS and netgen's comparison by LVS's program
-(toolbox/lvs/lvs_main.rs, of the crate `lvs`, step 11a), which `LedareLvs` runs
-and which toolbox/lvs/lvs_check.py runs as a process for a sweep (verified.py's
-`extract_verified`) and the tests; and the extraction with parasitics, its
-flattened layout and Magic's runs, by the extraction's program
-(toolbox/extraction/extract_main.rs, of the crate `extraction`'s steps, step 11;
-the toolbox's since proposals/pdk_packages.md's step 3), which `LedareExtract`
-runs and which layout/extraction_check.py runs as a process for a sweep and the
-tests. The extension includes type stubs for its public types. *Rejected:*
-porting only the rows' placement, with the rules and geometry it shares written
-again in Rust (two implementations of shared rules, which tests of a sample of
-inputs don't hold together); the core ported beside Python and switched whole at
-the end, the lowering aside (each piece would be in both languages for the whole
-port); the lowering in stages behind the extension (above); a subprocess for
-each geometry call (repeats setup on a fine-grained API); moving before the
-model stabilizes (requires porting it twice); staying in Python for good
-(enumeration and a solver need the speed, and Rust's types show what Python's
-don't, such as which stage changes data that other stages read).
+(ledare/toolbox/fill/fill_main.rs, moved from ledare/layout/fill in step 3.6 of
+proposals/pdk_packages.md) on `gds/`. The external tools that the fill and LVS
+need are run by Rust programs on the crate `eda` (ledare/layout/eda.rs): the
+PDKs' fill generators, KLayout's and Magic's, by the fill's program, which the
+layout's fill action and a sweep run; and batch Magic, its extraction for LVS
+and netgen's comparison by LVS's program (toolbox/lvs/lvs_main.rs, of the crate
+`lvs`, step 11a), which `LedareLvs` runs and which toolbox/lvs/lvs_check.py runs
+as a process for a sweep (verified.py's `extract_verified`) and the tests; and
+the extraction with parasitics, its flattened layout and Magic's runs, by the
+extraction's program (toolbox/extraction/extract_main.rs, of the crate
+`extraction`'s steps, step 11; the toolbox's since proposals/pdk_packages.md's
+step 3), which `LedareExtract` runs and which layout/extraction_check.py runs as
+a process for a sweep and the tests. The extension includes type stubs for its
+public types. *Rejected:* porting only the rows' placement, with the rules and
+geometry it shares written again in Rust (two implementations of shared rules,
+which tests of a sample of inputs don't hold together); the core ported beside
+Python and switched whole at the end, the lowering aside (each piece would be in
+both languages for the whole port); the lowering in stages behind the extension
+(above); a subprocess for each geometry call (repeats setup on a fine-grained
+API); moving before the model stabilizes (requires porting it twice); staying in
+Python for good (enumeration and a solver need the speed, and Rust's types show
+what Python's don't, such as which stage changes data that other stages read).
 
 **The drawing program draws into the cells file's message, buffa's generated
 `Geometry`, with step 5's state beside it, and gives a crate that reads the cell
@@ -2795,56 +2795,64 @@ tracks across every column, and `m4` is the parent's).
 
 **A block carries its own fill, its PDK's generator's, and marks over its box
 that keep a parent's fill and a chip's off it; a parent routes over a block on
-`m1` to `m5`, where the block's fill gives way to its metal.** The generator
-that the descriptor names (`Verification.fill`: GF180MCU's KLayout scripts,
-SkyWater's Magic fill style as Ledare runs it) fills the block's cell in an
-action after the layout's (ledare/layout/fill/fill.rs, mirrored.rs for a
-mirrored block), so that its extraction, its specs and its checks include its
-fill, which proposals/done/signoff.md had left to the chip, and a chip's fill
-can't come between its wires once delivered. While the generator runs, a ring
-inside the box keeps the block's fill as far from whatever stands outside as the
-generator keeps its fill from anything a block draws (`FillLayer.edge_nm`: on
-GF180MCU 4 µm for dummy COMP, DCF.6b; 29.7 µm for dummy poly2, DPF.11; 6 µm for
-dummy metal, DM.8; on SKY130 5 nm, which the style grows by its pass's space),
-so that the block needs nothing of its neighbours. Once filled, the box gets the
-PDK's marks (`Fill.marks`): SkyWater's seven waffle drops, which x.15a allows in
-the die; GF180MCU's `Metal1_BLK` to `MetalT_BLK` and `PR_bndry`, its EDA marks,
-and `COMP_BLK` 22:5 and `Poly2_BLK` 30:5 for its diffusion and poly fill, which
-its manual doesn't define and which a parent's fill strips from its blocks, and
-an integrator's from the top. A parent fills its blocks first, bottom up, then
-its own area around them, and each placement of a block then gives way to the
-metal that its placers draw over it, in a fill cell of its own where it does ("A
-placed block's fill gives way to the metal that its placers draw over it, ..."
-and "What the fill writes is one hierarchy of fill cells, ..."), so a parent
-routes over a block on the metals that blocks route on (`LayoutRules.metals`,
-`m1` to `m5` on both PDKs) and states nothing for it: its drawing is the
-statement, and its sign-off table lists the squares that each placement gave up
-("A layout's fill action writes what it removed of each placement's fill, ...").
-A parent's shape over a block's fill on another layer that the PDK fills, its
-diffusion, its poly, and sky130A's li, beyond the ring and the block's own
-shapes and pins, and two blocks whose boxes overlap, are errors of the parent's
-`finish` naming both (`fill_exclusion::over_reserved`, given the metals that it
-doesn't hold); on `m1` to `m5` a short with the block's own shapes is the
-connection check's, and a space to them DRC's, and the lowering keeps the
-routing its space from a cell's own shapes there (routing.md, "A row of cells'
-cells' own shapes on `m1` to `m5` are objects of their layer and their net,
-..."), as proposals/done/fill_under_parents.md's step 2 brought in. No metal is
-held off a block's MIM capacitors either: where a PDK's rules cap the top plate
-over one merged bottom plate, `finish` measures every join of capacitors' bottom
-plates, through a block or around it, as the PDK's deck measures it ("A layout's
-merged bottom plates hold no more top plate than its PDK's rule allows, ..."),
-so the passives fixture's `two_rc`, `rc_and_r` and `crossed` run their ports'
-tracks over `rc` on m4 on both PDKs. Every block has its fill on every layer
-that the PDK fills, in its own GDS and in every placement, and its marks over
-its box, but the marks that a parent's fill strips (`FillMark.stripped`,
-GF180MCU's `COMP_BLK` and `Poly2_BLK`), which only the top's fill cell keeps;
-and it states nothing for its parents. Step 3 took away the statement, a stick
-diagram's or a procedural layout's, by which a block left a layer open, with no
-squares and no mark there, and the rule that a block leaves open only what every
-block that it places leaves open too (`fill_exclusion::open_over_blocks`); the
-inverter, which left `m3` and `m4` open for the buffer, gained its marks there.
-Where a block declares mirror images, its fill is mirrored across the axis (over
-the symmetric band), and across the middle row too where the layout asks for it
+`m1` to `m5`, where the block's fill gives way to its metal.** The generator is
+the fill tool's configuration (`FillConfig` in
+`ledare/toolbox/fill/config.proto`, authored as `<pdk>_fill.txtpb`, compiled to
+binary, and exposed through `PdkInfo.fill.config`; GF180MCU's KLayout scripts or
+SkyWater's Magic fill style as Ledare runs it, with generator file paths
+relative to `PDK_ROOT` and empty, absolute, or `..` paths refused), while the
+fill policy (`layers`, `marks`, `mirrored`, `reading`) stays in the descriptor
+(`Verification.fill`; its now-unused generator fields remain byte-unchanged
+until the descriptor is stripped and are held equal to `PdkInfo.fill.config` by
+`//ledare/toolbox/fill:descriptor_agreement_test`). The fill tool fills the
+block's cell in an action after the layout's (ledare/toolbox/fill/fill.rs,
+mirrored.rs for a mirrored block), so that its extraction, its specs and its
+checks include its fill, which proposals/done/signoff.md had left to the chip,
+and a chip's fill can't come between its wires once delivered. While the
+generator runs, a ring inside the box keeps the block's fill as far from
+whatever stands outside as the generator keeps its fill from anything a block
+draws (`FillLayer.edge_nm`: on GF180MCU 4 µm for dummy COMP, DCF.6b; 29.7 µm for
+dummy poly2, DPF.11; 6 µm for dummy metal, DM.8; on SKY130 5 nm, which the style
+grows by its pass's space), so that the block needs nothing of its neighbours.
+Once filled, the box gets the PDK's marks (`Fill.marks`): SkyWater's seven
+waffle drops, which x.15a allows in the die; GF180MCU's `Metal1_BLK` to
+`MetalT_BLK` and `PR_bndry`, its EDA marks, and `COMP_BLK` 22:5 and `Poly2_BLK`
+30:5 for its diffusion and poly fill, which its manual doesn't define and which
+a parent's fill strips from its blocks, and an integrator's from the top. A
+parent fills its blocks first, bottom up, then its own area around them, and
+each placement of a block then gives way to the metal that its placers draw over
+it, in a fill cell of its own where it does ("A placed block's fill gives way to
+the metal that its placers draw over it, ..." and "What the fill writes is one
+hierarchy of fill cells, ..."), so a parent routes over a block on the metals
+that blocks route on (`LayoutRules.metals`, `m1` to `m5` on both PDKs) and
+states nothing for it: its drawing is the statement, and its sign-off table
+lists the squares that each placement gave up ("A layout's fill action writes
+what it removed of each placement's fill, ..."). A parent's shape over a block's
+fill on another layer that the PDK fills, its diffusion, its poly, and sky130A's
+li, beyond the ring and the block's own shapes and pins, and two blocks whose
+boxes overlap, are errors of the parent's `finish` naming both
+(`fill_exclusion::over_reserved`, given the metals that it doesn't hold); on
+`m1` to `m5` a short with the block's own shapes is the connection check's, and
+a space to them DRC's, and the lowering keeps the routing its space from a
+cell's own shapes there (routing.md, "A row of cells' cells' own shapes on `m1`
+to `m5` are objects of their layer and their net, ..."), as
+proposals/done/fill_under_parents.md's step 2 brought in. No metal is held off a
+block's MIM capacitors either: where a PDK's rules cap the top plate over one
+merged bottom plate, `finish` measures every join of capacitors' bottom plates,
+through a block or around it, as the PDK's deck measures it ("A layout's merged
+bottom plates hold no more top plate than its PDK's rule allows, ..."), so the
+passives fixture's `two_rc`, `rc_and_r` and `crossed` run their ports' tracks
+over `rc` on m4 on both PDKs. Every block has its fill on every layer that the
+PDK fills, in its own GDS and in every placement, and its marks over its box,
+but the marks that a parent's fill strips (`FillMark.stripped`, GF180MCU's
+`COMP_BLK` and `Poly2_BLK`), which only the top's fill cell keeps; and it states
+nothing for its parents. Step 3 took away the statement, a stick diagram's or a
+procedural layout's, by which a block left a layer open, with no squares and no
+mark there, and the rule that a block leaves open only what every block that it
+places leaves open too (`fill_exclusion::open_over_blocks`); the inverter, which
+left `m3` and `m4` open for the buffer, gained its marks there. Where a block
+declares mirror images, its fill is mirrored across the axis (over the symmetric
+band), and across the middle row too where the layout asks for it
 (`Fill.mirrored`, `Cell.top_to_bottom`; below): a stick diagram of one frame
 with a `mirror_y` without `within`, or a script that states `top_to_bottom`,
 which its expansion or its host says (`Expanded.top_to_bottom`) and the drawing
@@ -2858,24 +2866,25 @@ thick-oxide region): where an image's union with the shapes, or with another
 image, takes such a boundary inside it, around which the generator keeps
 nothing, the fill blocks the part of that boundary's ring that the generator
 misses, so a drawing that is its own image there fills as before
-(ledare/layout/fill/fill_generators_test.rs, layout/fill/fill_pattern_test.rs).
-The sky130A fill is the style's coarser passes, each metal's kept from the
-metals beside it (`MagicFill`): with every pass its squares filled gaps between
-wires and moved the StrongARM's outputs by 28 % and its threshold scan. The
-PDK's tools are patched where they misread the marks (pdks_and_tools.md, "Ledare
-patches a PDK's fill generator and Magic's reading of its marks, ..."). The
-program fills as fill.py, which it replaced, filled, to the byte, and refuses by
-name what fill.py read through gdstk and no layout that Ledare draws holds
-(fill.rs's opening): a drawn GDS of another unit than 1 nm, a path, an array
-that gdstk wrote otherwise, a polygon that gdstk dropped or cut, a placement
-magnified, turned otherwise than by 0, 90, 180 or 270 degrees, as Ledare's
-writer turns one (gdstk takes another multiple of 90 degrees in radians), or of
-a fractional pitch, a cell that places itself, a descriptor whose numbers take
-the fill past 64 bits (a fill layer's edge that takes a block's box past them, a
-space whose negation, which halves into a mirrored fill's gap from the axis and
-the row, is past them, or a boundary's measures that take its ring past them), a
-mirrored block's boundary shape that isn't rectilinear, whose ring the regions
-of rectangles don't take; in a group of a boundary's parts joined at edges or
+(ledare/toolbox/fill/fill_generators_test.rs,
+toolbox/fill/fill_pattern_test.rs). The sky130A fill is the style's coarser
+passes, each metal's kept from the metals beside it (`MagicFill` in
+`FillConfig`): with every pass its squares filled gaps between wires and moved
+the StrongARM's outputs by 28 % and its threshold scan. The PDK's tools are
+patched where they misread the marks (pdks_and_tools.md, "Ledare patches a PDK's
+fill generator and Magic's reading of its marks, ..."). The program fills as
+fill.py, which it replaced, filled, to the byte, and refuses by name what
+fill.py read through gdstk and no layout that Ledare draws holds (fill.rs's
+opening): a drawn GDS of another unit than 1 nm, a path, an array that gdstk
+wrote otherwise, a polygon that gdstk dropped or cut, a placement magnified,
+turned otherwise than by 0, 90, 180 or 270 degrees, as Ledare's writer turns one
+(gdstk takes another multiple of 90 degrees in radians), or of a fractional
+pitch, a cell that places itself, a descriptor whose numbers take the fill past
+64 bits (a fill layer's edge that takes a block's box past them, a space whose
+negation, which halves into a mirrored fill's gap from the axis and the row, is
+past them, or a boundary's measures that take its ring past them), a mirrored
+block's boundary shape that isn't rectilinear, whose ring the regions of
+rectangles don't take; in a group of a boundary's parts joined at edges or
 corners that reaches across the axis or the middle row, a shape that isn't a
 rectangle reaching past it, where a polygon of gdstk's union could keep to one
 side of it (mirrored.rs's `unsure` gives the argument, from Clipper's contours,
@@ -2934,7 +2943,7 @@ statements, and the rule would be in two languages).
 is the fill that the block has in its placer's own layout, less the squares that
 the generator leaves out when it sees that metal.** For the placement of a block
 at the end of a way down from the layout's top cell, the fill action
-(ledare/layout/fill/pruned.rs) takes the shapes on the metals that blocks route
+(ledare/toolbox/fill/pruned.rs) takes the shapes on the metals that blocks route
 on (`LayoutRules.metals`, `m1` to `m5` on both PDKs) that every cell along the
 way draws within the block's box, brought into its frame, and gives the
 generator, of each metal, the union of those shapes within the box as rectangles
@@ -2959,11 +2968,11 @@ reaches `MARGIN_NM`, 40 µm, past all that the block's own run holds, its box
 among it, so what the cut loses stands farther from every square, each inside
 the box, than any distance that the generators keep from metal (3 µm at most,
 sky130A's); and the runner of a pruning run has the box of its block's own run
-(layout/fill/fill_tests.rs). Where the frame widened with a part's image, the
+(toolbox/fill/fill_tests.rs). Where the frame widened with a part's image, the
 review of step 1 found GF180MCU's scripts give a mirrored block other dummy
 diffusion, which the fill refused; that specimen now fills
-(layout/fill/fill_generators_test.rs). Each shape is first its own region
-(ledare/layout/fill/region_rects.rs's `Shapes::add`): of a rectilinear shape,
+(toolbox/fill/fill_generators_test.rs). Each shape is first its own region
+(ledare/toolbox/fill/region_rects.rs's `Shapes::add`): of a rectilinear shape,
 what its own vertical edges wind other than zero, each cut to the box's ys, one
 left of the box moved to its left side, one right of it left out, the nonzero
 rule by which KLayout and Magic read a boundary, so that a boundary traced twice
@@ -2978,7 +2987,7 @@ give covers is covered, each region counted once, as the generators take the
 union of their shapes, so that no shape cancels another's metal: a boundary of
 two squares wound against each other, of no area in all, beside a square of its
 own over one of them, is both squares either way round, as through the fill on
-both PDKs (ledare/layout/fill/fill_generators_test.rs), where summing every
+both PDKs (ledare/toolbox/fill/fill_generators_test.rs), where summing every
 shape's winding had cancelled the square. A shape's region and the union are
 each given as runs carried up while they stay the same (`Shapes::union`): at
 each y, the maximal runs along x that are covered, each a rectangle from the y
@@ -3019,7 +3028,7 @@ review's 19,999 combs of 198 vertices with a rectangle across them, one cluster,
 10,000 columns each wound both ways twice with 10,000 strips across, which had
 made the tree descend to every column while every shape's winding was summed, 11
 ms; and 20,000 staircases of 199 vertices over each other, 464 ms
-(layout/fill/region_rects_tests.rs's `bench_region_rects`). The review measured
+(toolbox/fill/region_rects_tests.rs's `bench_region_rects`). The review measured
 two that go past those figures: 12,000 shapes of two crossed combs each, under a
 rectangle across them all, peaked at 963 MiB, and 10,000 columns across 2,000
 strips, whose union holds a rectangle for each piece between them, at 616 MiB.
@@ -3030,10 +3039,10 @@ without keeping it, which only such inputs would need. The generators read the
 rectangles as the region that they cover, as KLayout's regions and Magic's tile
 planes merge what touches on a layer: a parent's U of `m3` over a block gives
 the fill that the U drawn in the block as one polygon gives, on both PDKs
-(ledare/layout/fill/fill_generators_test.rs). A pruning run takes the same input
-as the block's own run, its blocks' fill and marks in it, with the shapes beside
-it, and the generator runs once for each block and each distinct view of the
-metal over it, whatever the placements that share it. Only the fill that the
+(ledare/toolbox/fill/fill_generators_test.rs). A pruning run takes the same
+input as the block's own run, its blocks' fill and marks in it, with the shapes
+beside it, and the generator runs once for each block and each distinct view of
+the metal over it, whatever the placements that share it. Only the fill that the
 extraction reads as a conductor is pruned (`FillLayer.extracted_as`: the
 metals', and on sky130A `li`'s and poly's); where the generator with the metal
 in view gives other fill on another fill layer, the dummy diffusion or

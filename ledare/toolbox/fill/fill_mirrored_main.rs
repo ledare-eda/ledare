@@ -13,12 +13,15 @@
 //!     fill_mirrored_program --drawn=<path> --filled=<path> --cells=<path>
 //!         --circuit=<path>
 //!         (--pdk-manifest=<path> | --descriptor=<path> --pdk-root=<path>)
-//!         --klayout=<strmrun> --magic=<path> --mirrored=<out.binpb>
-//!         [--workdir=<path>]
+//!         --config=<path> --klayout=<strmrun> --magic=<path>
+//!         --mirrored=<out.binpb> [--workdir=<path>]
 //!
+//! `--config` is a binary `ledare.toolbox.fill.FillConfig`
+//! (`ledare/toolbox/fill/config.proto`) naming the PDK's fill generator, with
+//! paths relative to `PDK_ROOT`; empty, absolute, or `..` paths are refused.
 //! Where the top cell's plan does not mirror its fill across the middle row,
-//! writes an empty `FillMirrored` (0 bytes) immediately without reading either
-//! GDS or running any generator.
+//! writes an empty `FillMirrored` (0 bytes) immediately after validating
+//! `--config` without reading either GDS or running any generator.
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
@@ -29,6 +32,7 @@ use std::process::ExitCode;
 use buffa::Message;
 use cell_rust_proto::ledare::Library as Cells;
 use circuit_rust_proto::ledare::Package;
+use config_rust_proto::ledare::toolbox::fill::FillConfig;
 use fill::{Failure, FillError, Places, Tools};
 use fill_mirrored_rust_proto::ledare::fill::FillMirrored;
 use pdk_manifest::{Error as ManifestError, LoadedManifest};
@@ -36,7 +40,7 @@ use pdk_rust_proto::ledare::Pdk;
 
 /// The program's path in Ledare's repository, by which it tells its runfiles
 /// from a caller's.
-const OWN: &str = "ledare/layout/fill/fill_mirrored_program";
+const OWN: &str = "ledare/toolbox/fill/fill_mirrored_program";
 
 /// The arguments of `given`, the program's but its own path, by name, each
 /// given once as `--name=value`, each value as the system gave it.
@@ -44,7 +48,7 @@ fn arguments(
     given: impl IntoIterator<Item = OsString>,
 ) -> Result<BTreeMap<String, OsString>, String> {
     let names = [
-        "drawn", "filled", "cells", "circuit", "klayout", "magic", "mirrored",
+        "drawn", "filled", "cells", "circuit", "config", "klayout", "magic", "mirrored",
     ];
     let optional = ["pdk-manifest", "descriptor", "pdk-root", "workdir"];
     let mut found = BTreeMap::new();
@@ -152,8 +156,21 @@ fn write_stderr(message: &str) {
     let _ = writeln!(std::io::stderr().lock(), "{message}");
 }
 
+fn load_config(path: &Path) -> Result<FillConfig, Stop> {
+    let config = FillConfig::decode_from_slice(&read(path.as_os_str())?)
+        .map_err(|error| format!("{}: {error}", path.display()))?;
+    fill::validate_config(&config).map_err(|FillError(words)| {
+        Stop::Raised(eda::Raised {
+            class: "ValueError",
+            words: format!("{}: {words}", path.display()),
+        })
+    })?;
+    Ok(config)
+}
+
 fn run() -> Result<(), Stop> {
     let given = arguments(std::env::args_os().skip(1))?;
+    let config = load_config(Path::new(&given["config"]))?;
     let loaded_manifest = match given.get("pdk-manifest") {
         Some(manifest_path) => {
             Some(LoadedManifest::load(Path::new(manifest_path)).map_err(manifest_stop)?)
@@ -214,6 +231,7 @@ fn run() -> Result<(), Stop> {
         &drawn_path.display().to_string(),
         &filled_path.display().to_string(),
         &pdk,
+        &config,
         &tools,
         &planned,
         &places,
@@ -268,6 +286,8 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use config_rust_proto::ledare::toolbox::fill::fill_config::Generator;
+    use pdk_rust_proto::ledare::{KlayoutFill, MagicFill};
     use std::os::unix::ffi::OsStringExt;
 
     #[test]
@@ -278,6 +298,7 @@ mod tests {
             "filled",
             "cells",
             "circuit",
+            "config",
             "pdk-manifest",
             "klayout",
             "magic",
@@ -291,8 +312,17 @@ mod tests {
         let found = given(&refs).expect("read");
         assert_eq!(found["drawn"].as_bytes(), b"bad-\xff.gds");
         assert_eq!(
-            given(&refs[..7]),
+            given(&refs[..8]),
             Err("the following argument is required: --drawn".to_string())
+        );
+        let without_config: Vec<&[u8]> = refs
+            .iter()
+            .filter(|r| !r.starts_with(b"--config="))
+            .copied()
+            .collect();
+        assert_eq!(
+            given(&without_config),
+            Err("the following argument is required: --config".to_string())
         );
         assert_eq!(
             given(&[b"--other=1"]),
@@ -322,5 +352,145 @@ mod tests {
             given(&both),
             Err("--pdk-manifest cannot be combined with --descriptor or --pdk-root".to_string())
         );
+    }
+
+    #[test]
+    fn load_config_refuses_missing_empty_absolute_and_parent_paths() {
+        let dir = std::env::var_os("TEST_TMPDIR")
+            .map_or_else(std::env::temp_dir, PathBuf::from)
+            .join("fill_mirrored_main_bad_config");
+        std::fs::create_dir_all(&dir).expect("create test dir");
+
+        let cases: &[(&str, FillConfig, &str)] = &[
+            (
+                "empty_gen",
+                FillConfig::default(),
+                "names no fill generator",
+            ),
+            (
+                "abs_klayout",
+                FillConfig {
+                    generator: Some(Generator::Klayout(Box::new(KlayoutFill {
+                        script: "/etc/fill_all.rb".to_string(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                "must be relative to PDK_ROOT, not '/etc/fill_all.rb'",
+            ),
+            (
+                "parent_klayout",
+                FillConfig {
+                    generator: Some(Generator::Klayout(Box::new(KlayoutFill {
+                        script: "../fill_all.rb".to_string(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                "must be relative to PDK_ROOT, not '../fill_all.rb'",
+            ),
+            (
+                "abs_magic",
+                FillConfig {
+                    generator: Some(Generator::Magic(Box::new(MagicFill {
+                        tech: "/etc/sky130A-GDS.tech".to_string(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                "must be relative to PDK_ROOT, not '/etc/sky130A-GDS.tech'",
+            ),
+            (
+                "parent_magic",
+                FillConfig {
+                    generator: Some(Generator::Magic(Box::new(MagicFill {
+                        tech: "sky130A/libs.tech/../../outside/sky130A-GDS.tech".to_string(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                "must be relative to PDK_ROOT, not 'sky130A/libs.tech/../../outside/sky130A-GDS.tech'",
+            ),
+        ];
+
+        for (label, config, expected) in cases {
+            let path = dir.join(format!("{label}.binpb"));
+            std::fs::write(&path, config.encode_to_vec()).expect("write config");
+            let err = match load_config(&path) {
+                Ok(_) => panic!("{label}: expected error"),
+                Err(stop) => stop,
+            };
+            let Stop::Raised(raised) = err else {
+                panic!("{label}: expected ValueError, got non-raised error");
+            };
+            assert_eq!(raised.class, "ValueError", "{label}");
+            let path_text = path.display().to_string();
+            assert!(
+                raised.words.contains(&path_text) && raised.words.contains(expected),
+                "{label}: got {:?}",
+                raised.words
+            );
+        }
+    }
+
+    #[test]
+    fn cli_refuses_bad_config_before_reading_gds() {
+        let rf = runfiles::Runfiles::create().expect("runfiles");
+        let bin = rf
+            .rlocation(std::env::var("FILL_MIRRORED_PROGRAM").expect("FILL_MIRRORED_PROGRAM"))
+            .expect("fill_mirrored_program in runfiles");
+        let dir = std::env::var_os("TEST_TMPDIR")
+            .map_or_else(std::env::temp_dir, PathBuf::from)
+            .join("fill_mirrored_main_cli_bad_config");
+        std::fs::create_dir_all(&dir).expect("create test dir");
+
+        for (label, config, expected) in [
+            (
+                "abs_script",
+                FillConfig {
+                    generator: Some(Generator::Klayout(Box::new(KlayoutFill {
+                        script: "/etc/fill_all.rb".to_string(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                "/etc/fill_all.rb",
+            ),
+            (
+                "parent_tech",
+                FillConfig {
+                    generator: Some(Generator::Magic(Box::new(MagicFill {
+                        tech: "../outside.tech".to_string(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                "../outside.tech",
+            ),
+        ] {
+            let cfg_path = dir.join(format!("{label}.binpb"));
+            std::fs::write(&cfg_path, config.encode_to_vec()).expect("write config");
+            let out = std::process::Command::new(&bin)
+                .arg("--drawn=/no/such/drawn.gds")
+                .arg("--filled=/no/such/filled.gds")
+                .arg("--cells=/no/such/cells.binpb")
+                .arg("--circuit=/no/such/circuit.binpb")
+                .arg("--descriptor=/no/such/pdk.binpb")
+                .arg("--pdk-root=/no/such/pdk")
+                .arg(format!("--config={}", cfg_path.display()))
+                .arg("--klayout=/no/such/klayout")
+                .arg("--magic=/no/such/magic")
+                .arg(format!("--mirrored={}", dir.join("out.binpb").display()))
+                .output()
+                .expect("run fill_mirrored_program");
+            assert!(!out.status.success(), "{label}: expected failure");
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            assert!(
+                stderr.contains("ValueError:")
+                    && stderr.contains(&cfg_path.display().to_string())
+                    && stderr.contains(expected),
+                "{label}: unexpected stderr: {stderr}"
+            );
+        }
     }
 }

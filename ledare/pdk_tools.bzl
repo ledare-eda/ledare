@@ -37,14 +37,15 @@ _REQUIRED_TOOLS = {
 
 # The kinds whose program reads its tool's configuration, one file, which a
 # tool of the kind must give: extraction's
-# (`//ledare/toolbox/extraction:config.proto`) and LVS's
-# (`//ledare/toolbox/lvs:config.proto`). Fill reads none yet.
-_CONFIGURED = ["extraction", "lvs"]
+# (`//ledare/toolbox/extraction:config.proto`), LVS's
+# (`//ledare/toolbox/lvs:config.proto`), and fill's
+# (`//ledare/toolbox/fill:config.proto`).
+_CONFIGURED = ["extraction", "lvs", "fill"]
 
 PdkLayoutToolInfo = provider(
     doc = "A configured layout tool (`extraction`, `lvs`, or `fill`) returned by `ledare_layout_tool`.",
     fields = {
-        "config": "Depset of configuration Files carried by this tool: for `extraction` and `lvs`, exactly one, the tool's configuration, which its action passes as `--config`; empty for `fill` until it reads its own.",
+        "config": "Depset of configuration Files carried by this tool: exactly one, the tool's configuration, which its actions pass as `--config`.",
         "files": "Depset of PDK Files that this tool reads.",
         "kind": "Closed layout tool kind: one of `\"extraction\"`, `\"lvs\"`, or `\"fill\"`.",
         "label": "Canonical Label of the `ledare_layout_tool` target.",
@@ -151,8 +152,8 @@ def _ledare_layout_tool_impl(ctx):
             ", ".join(extra),
         ))
 
-    # Extraction and LVS each read their configuration, one file, which their
-    # program is given as `--config`; fill reads none yet.
+    # Every layout tool kind reads its configuration, one file, which its
+    # programs are given as `--config`.
     if kind in _CONFIGURED and len(ctx.files.config) != 1:
         fail("%s: kind %r requires exactly one `config` file, its configuration (got %d)" % (
             ctx.label,
@@ -193,7 +194,7 @@ action metadata.
     attrs = {
         "config": attr.label_list(
             allow_files = True,
-            doc = "Tool-specific configuration files: for `extraction`, exactly one binary `ledare.toolbox.extraction.ExtractionConfig`, and for `lvs`, exactly one binary `ledare.toolbox.lvs.LvsConfig`, whose paths are relative to the PDK's root; empty for `fill` until it reads its own.",
+            doc = "Tool-specific configuration files: for `extraction`, exactly one binary `ledare.toolbox.extraction.ExtractionConfig`, for `lvs`, exactly one binary `ledare.toolbox.lvs.LvsConfig`, and for `fill`, exactly one binary `ledare.toolbox.fill.FillConfig`, each with paths relative to the PDK's root.",
         ),
         "files": attr.label_list(
             allow_files = True,

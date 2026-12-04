@@ -1,0 +1,30 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Configuration of Ledare's fill tool (`pdk_fill`), compiled from a PDK's
+// `<pdk>_fill.txtpb` into `<pdk>_fill.binpb` and passed to `fill_program` and
+// `fill_mirrored_program` via `--config` (docs/pdks.md, "Layout tools").
+//
+// Its paths (`klayout.script` and `magic.tech`) are relative to the PDK's root
+// (`PDK_ROOT`) and name the PDK's files where they live, never a copy in the
+// PDK's package; the programs refuse an empty path, an absolute path, or a
+// path traversing `..`, which would name a file outside the tool's `files`
+// that Bazel tracks.
+//
+// Reuses `ledare.KlayoutFill` and `ledare.MagicFill` from `pdk.proto` until
+// the descriptor loses `Verification`'s tool fields, when those messages move
+// here keeping field numbers 1 and 2. The fill's policy (`layers`, `marks`,
+// `mirrored`, `reading`) stays in the descriptor (`Verification.fill`).
+
+syntax = "proto3";
+
+package ledare.toolbox.fill;
+
+import "ledare/pdk/pdk.proto";
+
+message FillConfig {
+  oneof generator {
+    ledare.KlayoutFill klayout = 1;
+    ledare.MagicFill magic = 2;
+  }
+}

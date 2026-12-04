@@ -393,7 +393,7 @@ fn peak_mib() -> f64 {
 
 #[test]
 #[ignore = "a benchmark, to run in an optimized build: bazel test -c opt \
-            //ledare/layout/fill:fill_rust_test --test_arg=--ignored \
+            //ledare/toolbox/fill:fill_rust_test --test_arg=--ignored \
             --test_arg=region_rects --test_output=all"]
 fn bench_region_rects() {
     // Each case's polygons, made first; then timed, each polygon's own

@@ -57,7 +57,7 @@ placement of a block's fill under its placers' metal, a binary FillRemoved
 None of a layout that no fill action wrote.""",
         "gds": """The File of the layout, GDS: as drawn, with the PDK's
 own fill and the marks that keep a chip's fill off it
-(layout/fill/fill.rs).""",
+(toolbox/fill/fill.rs).""",
         "pdk": "The process, one of the block's.",
         "pdk_info": "The `PdkInfo` provider of the layout's process.",
     },
@@ -1282,6 +1282,17 @@ def _reference_netlist(ctx, descriptor, drawn_circuit, spice, lvs_tool):
         progress_message = lvs_tool.reference_netlist_progress_message or "Writing the netlist that LVS compares the layout of %{label} with",
     )
 
+def _require_fill_config(ctx, fill_tool):
+    """Returns `fill_tool`'s single FillConfig file, failing at analysis otherwise."""
+    config_files = fill_tool.config.to_list()
+    if len(config_files) != 1:
+        fail("%s: fill layout tool %s must declare exactly one config file (got %d)" % (
+            ctx.label,
+            fill_tool.label,
+            len(config_files),
+        ))
+    return config_files[0]
+
 def _fill(ctx, pdk_info, fill_tool, drawn, fill_removed):
     """The action that fills the drawn layout with the PDK's fill.
 
@@ -1291,7 +1302,8 @@ def _fill(ctx, pdk_info, fill_tool, drawn, fill_removed):
     """
     klayout = fill_tool.tools["klayout"]
     magic = fill_tool.tools["magic"]
-    direct_inputs = [drawn, ctx.outputs.cells, ctx.outputs.circuit, pdk_info.manifest, pdk_info.descriptor]
+    config = _require_fill_config(ctx, fill_tool)
+    direct_inputs = [drawn, ctx.outputs.cells, ctx.outputs.circuit, pdk_info.manifest, pdk_info.descriptor, config]
     if pdk_info.root != None:
         direct_inputs.append(pdk_info.root)
     ctx.actions.run(
@@ -1302,6 +1314,7 @@ def _fill(ctx, pdk_info, fill_tool, drawn, fill_removed):
             "--cells=" + ctx.outputs.cells.path,
             "--circuit=" + ctx.outputs.circuit.path,
             "--pdk-manifest=" + pdk_info.manifest.path,
+            "--config=" + config.path,
             "--klayout=" + klayout.executable.path,
             "--magic=" + magic.executable.path,
             "--gds=" + ctx.outputs.gds.path,
@@ -1327,7 +1340,8 @@ def _fill_mirrored(ctx, pdk_info, fill_tool, drawn, fill_mirrored):
     """
     klayout = fill_tool.tools["klayout"]
     magic = fill_tool.tools["magic"]
-    direct_inputs = [drawn, ctx.outputs.gds, ctx.outputs.cells, ctx.outputs.circuit, pdk_info.manifest, pdk_info.descriptor]
+    config = _require_fill_config(ctx, fill_tool)
+    direct_inputs = [drawn, ctx.outputs.gds, ctx.outputs.cells, ctx.outputs.circuit, pdk_info.manifest, pdk_info.descriptor, config]
     if pdk_info.root != None:
         direct_inputs.append(pdk_info.root)
     ctx.actions.run(
@@ -1339,6 +1353,7 @@ def _fill_mirrored(ctx, pdk_info, fill_tool, drawn, fill_mirrored):
             "--cells=" + ctx.outputs.cells.path,
             "--circuit=" + ctx.outputs.circuit.path,
             "--pdk-manifest=" + pdk_info.manifest.path,
+            "--config=" + config.path,
             "--klayout=" + klayout.executable.path,
             "--magic=" + magic.executable.path,
             "--mirrored=" + fill_mirrored.path,
@@ -1360,7 +1375,7 @@ def _fill_mirrored(ctx, pdk_info, fill_tool, drawn, fill_mirrored):
 # their modules (child_cells.py), never drawing them again: the
 # LedareBlockInfo's `children` has them. The GDS is the drawn layout filled
 # by a second action with the PDK's own fill, and its box marked so that a
-# chip's fill keeps off it (layout/fill/fill_main.rs), which every check
+# chip's fill keeps off it (toolbox/fill/fill_main.rs), which every check
 # reads. Its outputs are named by the macro that makes it, so that
 # other targets name them as files. A layout that can't be drawn or filled
 # fails its action, and with it every check that reads the layout.

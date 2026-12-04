@@ -1,0 +1,49 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+# proto-file: ledare/toolbox/fill/config.proto
+# proto-message: ledare.toolbox.fill.FillConfig
+#
+# Fill generator configuration for sky130A. Paths are relative to PDK_ROOT
+# (`@sky130//:PDK_ROOT`).
+#
+# Open_PDKs' Magic fill style, of the tech file that reads every layout layer
+# as drawn (sky130A-GDS.tech), run on the flattened block whole rather than in
+# tiles: all diffusion and poly passes, plus coarse and medium li1 and metal
+# passes kept from adjacent layers (proposals/done/block_fill.md, "As built").
+
+magic {
+  tech: "sky130A/libs.tech/magic/sky130A-GDS.tech"
+  style: "wafflefill()"
+  passes: [
+    "fomfill_pass1",   "fomfill_pass2",   "fomfill_coarse",  "fomfill_fine",
+    "polyfill_pass1",  "polyfill_coarse", "polyfill_medium", "polyfill_fine",
+    "lifill_coarse",   "lifill_medium",   "met1fill_coarse", "met1fill_medium",
+    "met2fill_coarse", "met2fill_medium", "met3fill_coarse", "met3fill_medium",
+    "met4fill_coarse", "met4fill_medium", "met5fill_coarse", "met5fill_medium"
+  ]
+  keep_outs {
+    type: "ALLLI"
+    also: [ "ALLM1" ]
+  }
+  keep_outs {
+    type: "ALLM1"
+    also: [ "ALLLI", "ALLM2" ]
+  }
+  keep_outs {
+    type: "ALLM2"
+    also: [ "ALLM1", "ALLM3" ]
+  }
+  keep_outs {
+    type: "ALLM3"
+    also: [ "ALLM2", "ALLM4" ]
+  }
+  keep_outs {
+    type: "ALLM4"
+    also: [ "ALLM3", "ALLM5" ]
+  }
+  keep_outs {
+    type: "ALLM5"
+    also: [ "ALLM4" ]
+  }
+}
