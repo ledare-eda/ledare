@@ -304,11 +304,20 @@ class OfExtractionTest(unittest.TestCase):
         self.extraction.points.add(device="C0", x_nm=5, y_nm=0)
         self.extraction.estimated_squares.estimated = 1
         self.extraction.estimated_squares.transistors = 3
-        self.extraction.estimated_squares.ohms = 52.25
         self.extraction.own_fill.squares = 4
         self.extraction.own_fill.stated_exclusions = 2
-        for tail in ([""], [], ["* after", ""], ["* after"]):
-            with self.subTest(tail=tail):
+        # The text's mark writes the most that the estimate adds to six
+        # figures, which 0.05250001 rounds to 0.0525, whose two figures
+        # are 0.052 where its own are 0.053.
+        for ohms, tail in (
+            (52.25, [""]),
+            (52.25, []),
+            (52.25, ["* after", ""]),
+            (52.25, ["* after"]),
+            (0.05250001, [""]),
+        ):
+            with self.subTest(ohms=ohms, tail=tail):
+                self.extraction.estimated_squares.ohms = ohms
                 self.extraction.text.tail[:] = tail
                 made = extracted.of_extraction(
                     self.schematic, self.extraction, self.lvs, self.pdk

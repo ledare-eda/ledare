@@ -171,8 +171,10 @@ class Extracted:
     cards, the card writer's netlist of the message, parsed and renamed to
     the module, which are those that the grammar parses of the module's
     text; the points of its transistors' channels, in nm, by device; how
-    many transistors' squares rest on Ledare's estimate, None of a netlist
-    without transistors; the block's own fill that it took out; and the
+    many transistors' squares rest on Ledare's estimate, and the most that
+    it adds to a terminal to six figures, as the text's mark has it, None of
+    a netlist without transistors; the block's own fill that it took out;
+    and the
     message, `extraction`, which the block under test carries beside its
     module (`Annotated.extraction`)."""
 
@@ -220,7 +222,14 @@ def of_extraction(
         points={point.device: (point.x_nm, point.y_nm) for point in extraction.points},
         estimated_squares=(
             extracted_marks.EstimatedSquares(
-                squares.estimated, squares.transistors, squares.ohms
+                squares.estimated,
+                squares.transistors,
+                # As the text's mark writes it, to six figures (the card
+                # writer's `estimated_squares_line`, by python_format's
+                # `format_general`, Python's ".6g"), so that the words that
+                # round it again (ledare/spec/dut/block.py, `_ohms`) are
+                # those of the text: 0.05250001 is 0.0525, 52 mΩ, not 53.
+                float(f"{squares.ohms:.6g}"),
             )
             if extraction.HasField("estimated_squares")
             else None

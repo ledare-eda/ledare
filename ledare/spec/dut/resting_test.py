@@ -402,6 +402,14 @@ class RestingTest(unittest.TestCase):
         self.assertEqual(len(expected.resting), 3)
         self.assertEqual([chosen.fingers for chosen in expected.stressed], [1])
         self.assertEqual(report(made.block, made), expected)
+        # Its words round the most that the estimate adds as of the text,
+        # whose mark has six figures: 0.05250001 ohms, 0.0525 in the mark,
+        # is 52 mΩ, where its own two figures would be 53.
+        found.estimated_squares.ohms = 0.05250001
+        made = extracted.of_extraction(schematic, found, lvs, pdk)
+        expected = report(made.block, None)
+        self.assertIn("adding at most 52 mΩ a terminal", expected.resting[0])
+        self.assertEqual(report(made.block, made), expected)
         # Its fields and cards, not its text's marks and cards.
         other = replace(
             made,

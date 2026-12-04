@@ -45,7 +45,8 @@ py_proto_library(
 # netlist as extraction.py's but its diffusions, whose marks are the fields
 # of the extraction's typed result. It moved here from ledare/layout/extraction
 # when the symmetry check no longer linked it (proposals/pdk_packages.md,
-# step 3).
+# step 3). The package's own: its program, its tests and its probe link it,
+# and no other package of Ledare's or downstream may.
 rust_library(
     name = "extraction",
     srcs = [
@@ -64,6 +65,7 @@ rust_library(
     ],
     crate_root = "extraction.rs",
     edition = RUST_EDITION,
+    visibility = ["//visibility:private"],
     deps = [
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
@@ -176,11 +178,12 @@ rust_test(
 
 # Each transistor's diffusion of a layout, as the crate figures it, for the
 # test that holds it to the fingers' SA and SB
-# (//ledare/layout:extraction_fingers_test).
+# (//ledare/layout:extraction_fingers_test), which alone may run it.
 rust_binary(
     name = "diffusion_probe",
     srcs = ["diffusion_probe.rs"],
     edition = RUST_EDITION,
+    visibility = ["//ledare/layout:__pkg__"],
     deps = [
         ":extraction",
         "//ledare:literals_rust",
@@ -199,12 +202,14 @@ proto_library(
     name = "python_cases_proto",
     testonly = True,
     srcs = ["python_cases.proto"],
+    visibility = ["//visibility:private"],
 )
 
 buffa_rust_library(
     name = "python_cases_rust_proto",
     testonly = True,
     proto = ":python_cases_proto",
+    visibility = ["//visibility:private"],
 )
 
 binary_proto(
@@ -214,6 +219,7 @@ binary_proto(
     out = "python_cases.binpb",
     message = "ledare.toolbox.extraction.PythonCases",
     proto = ":python_cases_proto",
+    visibility = ["//visibility:private"],
 )
 
 # The descriptor's fields of the parasitic extraction's Magic rc file,
