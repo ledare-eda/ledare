@@ -248,6 +248,11 @@ At analysis time, `ledare_check_tool` and `ledare_pdk` enforce that:
 - Every pool lists the same `estimates` and `figures`, as a block's pools and
   their readings share one answers file of the pools' programs, filled from
   those estimates.
+- Every estimate with `plans = True` is named by a listed pool, so that a
+  block's decline or override of it reaches that answers file.
+- The `electromigration` pool's readings program reads the results of every pool
+  that the listed `pool_check` tools' readings need: `hot_carriers`'s need the
+  `channel` pool's too.
 - A pool's `opt_out_key` is only used as a check's key when that check's tool
   plans that pool.
 

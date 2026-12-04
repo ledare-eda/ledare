@@ -15,6 +15,7 @@ load(
     ":pdk_names_analysis_test.bzl",
     "pdk_names_refused_test",
     "pdk_names_refuses_pdk_dep_test",
+    "pdk_names_refuses_toolbox_dep_as_descriptors_test",
     "pdk_names_refuses_toolbox_dep_test",
     "pdk_names_refuses_toolbox_dep_unset_test",
     "pdk_names_scanned_test",
@@ -666,9 +667,9 @@ pdk_names_select_descriptors_test(
 )
 
 # Non-testonly targets of ledare outside ledare/toolbox may not depend on the
-# toolbox, directly, through a target outside `ledare/`, or with the
-# descriptors' flag unset; testonly targets may (proposals/pdk_packages.md,
-# "The dependency test").
+# toolbox, directly, through a target outside `ledare/`, with the descriptors'
+# flag unset, or as the target that the flag selects; testonly targets may
+# (proposals/pdk_packages.md, "The dependency test").
 py_library(
     name = "toolbox_dep_fixture_non_testonly",
     srcs = ["testdata/names_no_pdk.py"],
@@ -703,6 +704,13 @@ pdk_names_refuses_toolbox_dep_test(
 
 pdk_names_refuses_toolbox_dep_unset_test(
     name = "pdk_names_refuses_toolbox_dep_when_flag_unset_test",
+    target_under_test = ":toolbox_dep_fixture_non_testonly",
+)
+
+# The target that the descriptors' flag selects, which the PDK check exempts,
+# is held to the toolbox's rule as under the flag's other values.
+pdk_names_refuses_toolbox_dep_as_descriptors_test(
+    name = "pdk_names_refuses_toolbox_dep_of_selected_descriptors_test",
     target_under_test = ":toolbox_dep_fixture_non_testonly",
 )
 

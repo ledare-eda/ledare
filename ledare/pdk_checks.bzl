@@ -241,6 +241,7 @@ PdkPoolInfo = provider(
         "opt_out_key": "Exceptions key by which a block opts out of this pool, or empty string.",
         "planner": "DefaultInfo.files_to_run of the pool's planner, which plans pools of its `kind` (`PdkPoolProgramInfo.plans`) and which the pool's rounds run.",
         "readings_program": "Of an `electromigration` pool, DefaultInfo.files_to_run of the readings' program, which reads the pools' results (`PdkPoolProgramInfo.reads`) and which a block's readings action runs; None of a `channel` pool.",
+        "readings_reads": "Of an `electromigration` pool, the pool kinds whose results its `readings_program` reads (`PdkPoolProgramInfo.reads`), which `ledare_pdk` holds to those that its listed checks' readings need; empty of a `channel` pool.",
     },
 )
 
@@ -696,6 +697,7 @@ def _ledare_pool_impl(ctx):
             repr(plans) if plans else "no",
             kind,
         ))
+    reads = []
     if kind == "electromigration":
         if ctx.attr.readings_program == None:
             fail("%s: an electromigration pool requires `readings_program`, which a block's readings action runs" % ctx.label)
@@ -714,6 +716,7 @@ def _ledare_pool_impl(ctx):
             opt_out_key = opt_out_key,
             planner = ctx.attr.planner[DefaultInfo].files_to_run,
             readings_program = ctx.attr.readings_program[DefaultInfo].files_to_run if ctx.attr.readings_program != None else None,
+            readings_reads = sorted(reads),
         ),
     ]
 
@@ -1225,6 +1228,13 @@ def validate_pdk_checks_and_pools(ctx, checks, pools, estimates):
     - every `opt_out_follows` names either a declared pool's `opt_out_key` or
       an implemented check with `opt_out = True` and no `opt_out_follows` of
       its own (no follow chains, no unimplemented targets);
+    - every estimate that sets `plans = True` is named by a listed pool, whose
+      planning reads it, as a block's answers file of the pools' programs is
+      filled from the estimates that the pools name, so that a block's
+      decline of a planned estimate always finds it there;
+    - the electromigration pool's readings program reads every pool kind that
+      the readings of the listed `pool_check` tools need (`POOL_READINGS_POOLS`),
+      as the block's readings action gives it those pools' results;
     - every signoff estimate's `readers` name either Ledare's `"matching"`
       invariant, an implemented check key in `checks`, or (when `plans = True`)
       a declared pool's `opt_out_key`.
@@ -1384,6 +1394,37 @@ def validate_pdk_checks_and_pools(ctx, checks, pools, estimates):
                 est.label,
                 reader,
             ))
+
+    # A planned estimate that no pool names would be in no block's answers
+    # file of the pools' programs, which their entries' estimates fill
+    # (`pool_answers_inputs` in ledare/pdk/answers.bzl), though a block may
+    # decline or override it, as one that the planning reads.
+    named = {name: True for pool in pools for name in pool.estimates}
+    for est in estimates:
+        if est.plans and est.name not in named:
+            fail("%s: estimate %r (%s) sets `plans = True`, but no pool of `pools` names it in its `estimates`, so no pool's planning reads it" % (
+                ctx.label,
+                est.name,
+                est.label,
+            ))
+
+    # The readings action gives the electromigration pool's readings program
+    # the results of each pool that a listed check's readings need.
+    em_pool = pools_by_kind.get("electromigration")
+    if em_pool != None:
+        for check in checks:
+            if check.tool == None or check.tool.shape != "pool_check" or "electromigration" not in check.tool.reads_pools:
+                continue
+            for kind in POOL_READINGS_POOLS[check.tool.readings]:
+                if kind not in em_pool.readings_reads:
+                    fail("%s: check %r reads the %r readings, of the %s pools' results, but the electromigration pool's `readings_program` (%s) reads no %r pool's results" % (
+                        ctx.label,
+                        check.key,
+                        check.tool.readings,
+                        " and ".join([repr(k) for k in POOL_READINGS_POOLS[check.tool.readings]]),
+                        em_pool.label,
+                        kind,
+                    ))
 
 def _append_omissions(lines, indent, omissions):
     for omission in omissions:

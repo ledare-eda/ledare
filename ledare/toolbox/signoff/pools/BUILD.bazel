@@ -262,14 +262,21 @@ no_dependency_test(
 )
 
 # Nor any PDK's file or copy of its models, which they don't read, nor what
-# draws a layout, as each block's `name_check_imports_test` holds its checks'
-# programs (decisions/blocks.md, "A block's layout code is apart from its
+# draws a layout, nor any block's layout file, a stick diagram or a procedural
+# layout of whatever package, nor any file of the blocks' tree, as each
+# block's `name_check_imports_test` holds its checks' programs to its own
+# layout file (decisions/blocks.md, "A block's layout code is apart from its
 # other code, ..."; decisions/pdks_and_tools.md, "DRC, LVS and extraction
 # depend on the PDK's files that their tools read, ...").
 no_dependency_test(
     name = "pool_programs_check_imports_test",
     size = "small",
+    forbidden_directories = ["blocks/"],
     forbidden_pdks = "//ledare/tests:all_pdks",
+    forbidden_suffixes = [
+        ".stk",
+        ".stk.star",
+    ],
     forbidden_targets = [
         "//ledare/layout/procedural:script",
         "//ledare/layout/routing/lowering",
@@ -277,7 +284,7 @@ no_dependency_test(
         "//ledare/layout/stick:diagram",
     ],
     programs = _PROGRAMS,
-    why = "The layout pools' programs read what a layout's action drew and draw nothing: they depend on no PDK file nor copy of the models, nor on the drawing (decisions/blocks.md, \"A block's layout code is apart from its other code, ...\")",
+    why = "The layout pools' programs read what a layout's action drew and draw nothing: they depend on no PDK file nor copy of the models, nor on the drawing or any block's layout file (decisions/blocks.md, \"A block's layout code is apart from its other code, ...\")",
 )
 
 license_check(name = "license_query")

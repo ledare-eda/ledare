@@ -340,19 +340,32 @@ makes, which are in the blocks' packages, where the aspect exempts them, so
 `//ledare/lint:toolbox_bzl_labels_test` refuses a label of the toolbox, as a
 literal private default, in every non-test `.bzl` file of `ledare` outside the
 toolbox, with `pdk_bzl_names_test`'s exemptions (`ledare/lint/bzl_sources.py`);
-a docstring, a `doc` argument and a comment may name it. Its limits: a label
-that a rule computes escapes the literal scan, and the aspect sees an alias's
-resolved destination, so the toolbox's aliases of programs that are still the
-framework's (`//ledare/toolbox/signoff:voltages_report` and the other report
-programs, until each family moves) are no toolbox edges. So the framework runs
-no toolbox program of its own choosing: the layout pools' rounds and the
-readings action take the planner and the readings' program from the PDK's pool
-entry (`PdkPoolInfo`, ledare/spec/simulation.bzl's `listed_pool`), which
-`ledare_pool` holds to the pool's kind by what each program states
-(`PdkPoolProgramInfo`, ledare/pdk_checks.bzl; the toolbox's `pool_program`).
-LVS's and the extraction's Python fronts, `//ledare/layout:verified` and
-`:extraction_check`, which run the toolbox's programs, are `testonly`, as only
-tests use them. A reader can run the rule's query:
+a docstring, a `doc` argument and a comment may name it. The toolbox's rule
+exempts no target that `//ledare/lint:pdk_descriptors` selects, nor the flag and
+its runtime, which the PDK's rule exempts as a PDK's files by their purpose. Its
+limits: a label that a rule computes escapes the literal scan; the aspect sees
+an alias's resolved destination, so the toolbox's aliases of programs that are
+still the framework's (`//ledare/toolbox/signoff:voltages_report` and the other
+report programs, until each family moves) are no toolbox edges; and it follows
+no toolchain, as an aspect follows a resolved toolchain only of a type that it
+names (`toolchains_aspects`, whose function is given a rule's kind and
+attributes, not its toolchain types) and no framework rule resolves one, a PDK's
+tools reaching the framework by `PdkInfo` (the user's decision 1): a framework
+rule of a toolbox toolchain type would name its label, which the `.bzl` test
+refuses, and a toolchain that the toolbox implemented of another type is the
+hole. So the framework runs no toolbox program of its own choosing: the layout
+pools' rounds and the readings action take the planner and the readings' program
+from the PDK's pool entry (`PdkPoolInfo`, ledare/spec/simulation.bzl's
+`listed_pool`), which `ledare_pool` holds to the pool's kind by what each
+program states (`PdkPoolProgramInfo`, ledare/pdk_checks.bzl; the toolbox's
+`pool_program`), and `ledare_pdk` holds the readings program to the pools that
+its listed checks' readings need (`POOL_READINGS_POOLS`); a block's answers file
+of the pools' programs is filled from the estimates that the pool entries name,
+and `ledare_pdk` refuses a planned estimate that no pool names, whose decline by
+a block would otherwise fail the block's answers action, which loads no such
+estimate. LVS's and the extraction's Python fronts, `//ledare/layout:verified`
+and `:extraction_check`, which run the toolbox's programs, are `testonly`, as
+only tests use them. A reader can run the rule's query:
 `attr(testonly, 0, kind(rule, //ledare/... - //ledare/toolbox/...)) intersect rdeps(//ledare/..., //ledare/toolbox/...)`,
 which gives only `manual` fixtures that fail to build by design. Step 2 lists no
 exceptions; step 4 names the conditions and the symmetry calibration, which read

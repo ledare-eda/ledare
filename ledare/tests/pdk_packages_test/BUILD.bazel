@@ -36,6 +36,7 @@ load(
     "checks_metadata_file",
     "direct_answers_action_test",
     "dut_action_excludes_pdk_list_test",
+    "fixture_pool_program",
     "layout_tool_action_test",
     "pdk_default_runfiles_test",
     "pdk_estimate_files_validated_test",
@@ -4678,6 +4679,91 @@ fails_to_build_test(
     name = "pdk_hot_carriers_missing_channel_pool_refused_test",
     message = "`readings` \"hot_carriers\" requires pool \"channel\" in `reads_pools`",
     target_under_test = ":hot_carriers_missing_channel_pdk",
+)
+
+# A planned estimate that no listed pool names is refused: a block's answers
+# file of the pools' programs holds the estimates that the pools name, so a
+# block's decline of it would find nothing to decline (#141's review: sky130A's
+# `estimated_electromigration_at_125c`, declared, left out of both pools'
+# lists, and declined by a block).
+ledare_pool(
+    name = "unnamed_planned_em_pool",
+    figures = ["//pdks/sky130A:sky130A_pool_answers"],
+    kind = "electromigration",
+    opt_out_key = "electromigration",
+    planner = "//ledare/toolbox/signoff:electromigration_planner",
+    readings_program = "//ledare/toolbox/signoff:pool_readings",
+    tags = ["manual"],
+)
+
+ledare_pool(
+    name = "unnamed_planned_channel_pool",
+    figures = ["//pdks/sky130A:sky130A_pool_answers"],
+    kind = "channel",
+    planner = "//ledare/toolbox/signoff:channel_planner",
+    tags = ["manual"],
+)
+
+ledare_pdk(
+    name = "unnamed_planned_estimate_pdk",
+    checks = [":voltages"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
+    pdk_name = "sky130A",
+    pools = [
+        ":unnamed_planned_em_pool",
+        ":unnamed_planned_channel_pool",
+    ],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "unnamed_planned_estimate_refused_test",
+    message = "sets `plans = True`, but no pool of `pools` names it in its `estimates`",
+    target_under_test = ":unnamed_planned_estimate_pdk",
+)
+
+# A readings program that reads no channel pool is refused where a listed
+# check's readings need it, as the hot carrier check's do: the readings
+# action would give it the channel pool's results and a hot carriers file
+# (#141's review). `list_fixture_pdk` lists the same check with the toolbox's
+# readings program, which reads both pools.
+fixture_pool_program(
+    name = "electromigration_only_readings",
+    reads = ["electromigration"],
+    tags = ["manual"],
+)
+
+ledare_pool(
+    name = "electromigration_only_readings_em_pool",
+    estimates = ["estimated_electromigration_at_125c"],
+    kind = "electromigration",
+    opt_out_key = "electromigration",
+    planner = "//ledare/toolbox/signoff:electromigration_planner",
+    readings_program = ":electromigration_only_readings",
+    tags = ["manual"],
+)
+
+ledare_pdk(
+    name = "electromigration_only_readings_pdk",
+    checks = [":hot_carriers"],
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    estimates = [
+        "//pdks/sky130A:estimated_electromigration_at_125c",
+        "//pdks/gf180mcuD:estimated_hot_carriers",
+    ],
+    pdk_name = "gf180mcuD",
+    pools = [
+        ":electromigration_only_readings_em_pool",
+        ":fixture_channel_pool",
+    ],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "electromigration_only_readings_refused_test",
+    message = "reads no \"channel\" pool's results",
+    target_under_test = ":electromigration_only_readings_pdk",
 )
 
 # 18e. `answers` and `pool_answers` accept a direct source `.binpb` file on the

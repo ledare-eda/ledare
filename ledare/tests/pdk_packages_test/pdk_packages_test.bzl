@@ -7,6 +7,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ledare:block_info.bzl", "LedareBlockInfo")
 load("//ledare:listing.bzl", "CHECKS")
 load("//ledare:pdk.bzl", "PdkInfo")
+load("//ledare:pdk_checks.bzl", "PdkPoolProgramInfo")
 load("//ledare:signoff_reports.bzl", "LedareReadingsInfo")
 load("//ledare/spec:simulation.bzl", "SimulationsInfo")
 
@@ -1215,4 +1216,24 @@ direct_answers_action_test = analysistest.make(
         "flag": attr.string(mandatory = True),
         "mnemonic": attr.string(mandatory = True),
     },
+)
+
+def _fixture_pool_program_impl(ctx):
+    executable = ctx.actions.declare_file(ctx.label.name + ".sh")
+    ctx.actions.write(executable, "#!/bin/sh\nexit 1\n", is_executable = True)
+    return [
+        DefaultInfo(executable = executable),
+        PdkPoolProgramInfo(plans = ctx.attr.plans, reads = ctx.attr.reads),
+    ]
+
+# A layout pool's program of a PDK's own, which states what it does of the
+# pools as the toolbox's do (`PdkPoolProgramInfo`), for `ledare_pool`'s and
+# `ledare_pdk`'s refusals; it runs nothing.
+fixture_pool_program = rule(
+    implementation = _fixture_pool_program_impl,
+    attrs = {
+        "plans": attr.string(),
+        "reads": attr.string_list(),
+    },
+    executable = True,
 )

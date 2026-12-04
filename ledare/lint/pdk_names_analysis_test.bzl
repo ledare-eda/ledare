@@ -125,6 +125,19 @@ def pdk_names_refuses_toolbox_dep_unset_test(**kwargs):
     """Tests that `pdk_names` refuses a toolbox dep with `pdk_descriptors` unset too."""
     _pdk_names_refuses_toolbox_dep_unset_test(**_with_skip_tag(kwargs))
 
+_pdk_names_refuses_toolbox_dep_as_descriptors_test = analysistest.make(
+    _refused_toolbox_dep_impl,
+    config_settings = {
+        str(Label("//ledare/lint:pdk_descriptors")): str(Label("//ledare/lint:toolbox_dep_fixture_non_testonly")),
+    },
+    expect_failure = True,
+    extra_target_under_test_aspects = [pdk_names],
+)
+
+def pdk_names_refuses_toolbox_dep_as_descriptors_test(**kwargs):
+    """Tests that `pdk_names` refuses a toolbox dep of the target that `pdk_descriptors` selects."""
+    _pdk_names_refuses_toolbox_dep_as_descriptors_test(**_with_skip_tag(kwargs))
+
 # Minimal test rule (`test = True`) with `data`, used both with `testonly = False`
 # (a rule whose kind ends in `_test` that production targets may depend on) and
 # with default `testonly = True` (a repo-defined Starlark test rule that still
