@@ -596,8 +596,15 @@ fn unspread(unit: &PassiveUnit) -> String {
 }
 
 /// A terminal on a net of the extracted netlist: the schematic device's
-/// name, `M1a+M1b` for devices in parallel, its label and its node.
-type OnNet = (String, String, String);
+/// name, `M1a+M1b` for devices in parallel, its representative label, each
+/// matched schematic device's name and own label on this net (in device-name
+/// order), and its node.
+struct OnNet {
+    name: String,
+    label: &'static str,
+    members: Vec<(String, &'static str)>,
+    node: String,
+}
 
 /// What the comparison of a package's groups reads, once (the setup of
 /// `compare_groups`).
@@ -656,24 +663,24 @@ impl Context<'_> {
         // what the devices' terminals there draw, each copy its share.
         let mut injected: Vec<(&str, f64)> = Vec::new();
         let mut at_node: HashMap<&str, usize> = HashMap::new();
-        for (name, label, node) in on_net {
-            let amperes = builtin_sum(name.split('+').map(|device| {
+        for terminal in on_net {
+            let amperes = builtin_sum(terminal.members.iter().map(|(device, label)| {
                 at.currents
                     .get(device)
-                    .and_then(|terminals| terminals.get(label))
+                    .and_then(|terminals| terminals.get(*label))
                     .copied()
                     .unwrap_or(0.0)
             }));
-            let k = *at_node.entry(node.as_str()).or_insert_with(|| {
-                injected.push((node.as_str(), 0.0));
+            let k = *at_node.entry(terminal.node.as_str()).or_insert_with(|| {
+                injected.push((terminal.node.as_str(), 0.0));
                 injected.len() - 1
             });
-            injected[k].1 -= amperes / self.copies[name] as f64;
+            injected[k].1 -= amperes / self.copies[&terminal.name] as f64;
         }
         let reference = if self.ports.contains(net) {
             net
         } else {
-            on_net[0].2.as_str()
+            on_net[0].node.as_str()
         };
         let none = Vec::new();
         let volts = networks::potentials(
@@ -702,8 +709,8 @@ fn mean_of(
 ) -> Result<f64, Raised> {
     let values: Vec<f64> = on_net
         .iter()
-        .filter(|(name, found, _)| name == member && found == label)
-        .map(|(_, _, node)| at[node])
+        .filter(|terminal| terminal.name == member && terminal.label == label)
+        .map(|terminal| at[&terminal.node])
         .collect();
     if values.is_empty() {
         return Err(Raised::new(
@@ -943,15 +950,16 @@ fn passive_drops(cx: &Context<'_>, members: &[&Device]) -> Result<RuleComparison
         if !cx.ports.contains(net) {
             let others: Vec<f64> = on_net
                 .iter()
-                .filter(|(name, label, _)| {
-                    !names_of.contains(name.as_str()) || (label != end_a && label != end_b)
+                .filter(|terminal| {
+                    !names_of.contains(terminal.name.as_str())
+                        || (terminal.label != end_a && terminal.label != end_b)
                 })
-                .map(|(_, _, node)| found[node])
+                .map(|terminal| found[&terminal.node])
                 .collect();
             let group: Vec<f64> = on_net
                 .iter()
-                .filter(|(name, _, _)| names_of.contains(name.as_str()))
-                .map(|(_, _, node)| found[node])
+                .filter(|terminal| names_of.contains(terminal.name.as_str()))
+                .map(|terminal| found[&terminal.node])
                 .collect();
             let middle = mean(if others.is_empty() { &group } else { &others });
             for value in found.values_mut() {
@@ -1138,17 +1146,18 @@ pub fn compare_groups(
     let mut copies: HashMap<String, usize> = HashMap::new();
     let mut order: Vec<String> = Vec::new();
     let mut terminals: HashMap<String, Vec<OnNet>> = HashMap::new();
-    for (name, on_nets) in &extracted {
+    for (name, on_nets) in extracted {
         *copies.entry(name.clone()).or_insert_with(|| {
             order.push(name.clone());
             0
         }) += 1;
-        for (label, node, net) in on_nets {
-            terminals.entry(net.clone()).or_default().push((
-                name.clone(),
-                label.clone(),
-                node.clone(),
-            ));
+        for terminal in on_nets {
+            terminals.entry(terminal.net).or_default().push(OnNet {
+                name: name.clone(),
+                label: terminal.label,
+                members: terminal.members,
+                node: terminal.node,
+            });
         }
     }
     let capacitances: HashMap<BTreeSet<String>, f64> = parasitics::capacitances(cards, &known)?

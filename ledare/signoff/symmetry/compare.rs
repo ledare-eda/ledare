@@ -350,13 +350,61 @@ pub fn required(
 }
 
 /// A terminal of an extracted device that is a schematic device: its
-/// label, its node and its net.
-pub type Terminal = (String, String, String);
+/// representative label (the first matched schematic device's, as pairs'
+/// resistance descriptions name it), each matched schematic device's name and
+/// its own terminal label on this net (in device-name order, so parallel
+/// devices wired opposite ways each resolve their own terminal), its node and
+/// its net.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Terminal {
+    pub label: &'static str,
+    pub members: Vec<(String, &'static str)>,
+    pub node: String,
+    pub net: String,
+}
+
+/// The terminal labels of one schematic `device` in the pin order of the
+/// `extracted` device it matched, with `""` for a MOSFET's bulk.
+fn device_labels(
+    extracted: &names::Device,
+    device: &names::Device,
+    mosfets: &HashSet<String>,
+    diodes: &HashSet<String>,
+) -> Result<Vec<&'static str>, Raised> {
+    let (mut labels, ends): (Vec<&'static str>, Option<(usize, usize)>) =
+        if mosfets.contains(&device.cell) && device.nets.len() == 4 {
+            (vec!["d", "g", "s", ""], Some((0, 2)))
+        } else if diodes.contains(&device.cell) {
+            // Its anode and cathode, in order, which `matched` holds.
+            (vec!["a", "c"], None)
+        } else {
+            let all = ["a", "b", "body"];
+            (all[..device.nets.len().min(3)].to_vec(), Some((0, 1)))
+        };
+    // Magic writes the ends (a MOSFET's source and drain, or a passive's a
+    // and b) either way round; compare against this schematic device's own
+    // pin order so parallel devices wired opposite ways each keep their own
+    // terminal labels.
+    if let Some((first, second)) = ends {
+        let index = || Raised::new("IndexError", "list index out of range");
+        let (Some(at), Some(schematic)) = (extracted.nets.get(first), device.nets.get(first))
+        else {
+            return Err(index());
+        };
+        if at != schematic {
+            if second >= labels.len() {
+                return Err(index());
+            }
+            labels.swap(first, second);
+        }
+    }
+    Ok(labels)
+}
 
 /// Each device of the extracted netlist that is a schematic device: the
-/// schematic device's name, and each of its terminals' label, node and net,
-/// but a MOSFET's bulk; devices in parallel, which can't be told apart, are
-/// one, named `M1a+M1b` (`_extracted_terminals`).
+/// schematic device's name, and each of its terminals' label, per-member
+/// labels, node and net, but a MOSFET's bulk; devices in parallel, which
+/// can't be told apart, are one, named `M1a+M1b` (`_extracted_terminals`).
 pub fn extracted_terminals(
     cards: &[Card<'_>],
     package: &Package,
@@ -366,41 +414,37 @@ pub fn extracted_terminals(
     let diodes = names::diode_cells(package);
     let mut found = Vec::new();
     for (extracted, devices) in names::matched(cards, package, cells)? {
-        let device = &devices[0];
-        let mut sorted: Vec<&str> = devices.iter().map(|d| d.name.as_str()).collect();
-        sorted.sort_unstable();
-        let name = sorted.join("+");
-        let (mut labels, ends): (Vec<&str>, Option<(usize, usize)>) =
-            if mosfets.contains(&device.cell) && device.nets.len() == 4 {
-                (vec!["d", "g", "s", ""], Some((0, 2)))
-            } else if diodes.contains(&device.cell) {
-                // Its anode and cathode, in order, which `matched` holds.
-                (vec!["a", "c"], None)
-            } else {
-                let all = ["a", "b", "body"];
-                (all[..device.nets.len().min(3)].to_vec(), Some((0, 1)))
-            };
-        // Magic writes the ends (a MOSFET's source and drain) either way
-        // round.
-        if let Some((first, second)) = ends {
-            let index = || Raised::new("IndexError", "list index out of range");
-            let (Some(at), Some(schematic)) = (extracted.nets.get(first), device.nets.get(first))
-            else {
-                return Err(index());
-            };
-            if at != schematic {
-                if second >= labels.len() {
-                    return Err(index());
-                }
-                labels.swap(first, second);
-            }
-        }
-        let terminals = labels
+        let mut by_member: Vec<(&names::Device, Vec<&'static str>)> = devices
             .iter()
+            .map(|d| Ok((d, device_labels(&extracted, d, &mosfets, &diodes)?)))
+            .collect::<Result<_, Raised>>()?;
+        let primary = by_member[0].1.clone();
+        by_member.sort_by(|(a, _), (b, _)| a.name.cmp(&b.name));
+        let name = by_member
+            .iter()
+            .map(|(d, _)| d.name.as_str())
+            .collect::<Vec<_>>()
+            .join("+");
+        let terminals = primary
+            .iter()
+            .enumerate()
             .zip(&extracted.nodes)
             .zip(&extracted.nets)
-            .filter(|((label, _), _)| !label.is_empty())
-            .map(|((label, node), net)| (label.to_string(), node.clone(), net.clone()))
+            .filter(|(((_, label), _), _)| !label.is_empty())
+            .map(|(((i, &label), node), net)| Terminal {
+                label,
+                members: by_member
+                    .iter()
+                    .filter_map(|(d, labels)| {
+                        labels
+                            .get(i)
+                            .filter(|l| !l.is_empty())
+                            .map(|&l| (d.name.clone(), l))
+                    })
+                    .collect(),
+                node: node.clone(),
+                net: net.clone(),
+            })
             .collect();
         found.push((name, terminals));
     }
@@ -571,12 +615,14 @@ pub fn compare(
     let mut terminals: Vec<(&str, Vec<(Named<'_>, &str)>)> = Vec::new();
     let mut at: HashMap<&str, usize> = HashMap::new();
     for (name, on_nets) in &extracted {
-        for (label, node, net) in on_nets {
-            let k = *at.entry(net).or_insert_with(|| {
-                terminals.push((net, Vec::new()));
+        for terminal in on_nets {
+            let k = *at.entry(terminal.net.as_str()).or_insert_with(|| {
+                terminals.push((terminal.net.as_str(), Vec::new()));
                 terminals.len() - 1
             });
-            terminals[k].1.push(((name, label), node));
+            terminals[k]
+                .1
+                .push(((name, terminal.label), terminal.node.as_str()));
         }
     }
     let networks = networks::networks(cards, &known)?;
