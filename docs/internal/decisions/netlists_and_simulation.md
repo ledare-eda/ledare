@@ -2285,19 +2285,21 @@ can't keep the hashes of the files that it reaches. The first was the metered
 transient's solver (the entry "An activity's metered transient solves on SPARSE
 ..."), which moved the readings of an activity's period: by the solvers' last
 digits in the fixtures' recordings, at most 2e-13 of a series' largest figure,
-and by more where a circuit amplifies that difference, in the double-tail
-comparator's, as its latch decides, by up to 1.2e-6 of a series' largest on
-sky130A (28 pA of 13 µA, on x86), where both solvers' currents balance to their
-rounding (measured on arm64) and the transient's tolerance is 1e-3. Such files'
-hashes are recorded again, on x86, of what the programs then write, and each
-says so beside it, with the change that moved it (python_baselines.proto's
-`Readings.rerecorded`, and the comment of fixture_pools_test.py's
-`_DIODE_BOTH`); the files that the change doesn't reach keep the Python's
-hashes, and the parsed recordings that it reaches are recorded again by their
-packages' recorders, on x86 too. *Rejected:* dropping the moved files from the
-tests (nothing would then hold them on x86, where a change of a byte that
-nothing meant shows); a tolerance on x86 in place of the bytes (the bytes are
-what the hashes hold).
+and by more in the double-tail comparator's, up to 1.2e-6 of a series' largest
+figure on sky130A, on x86, where a current of 13 µA moved by 28 pA, 2.1e-6 of
+itself, at the time that its latch decides. That is read as the latch amplifying
+the solvers' last-digit difference, which no measurement here shows directly:
+the two solvers' times are the same, both balance that transient's currents to
+their rounding (on arm64), and the move is a thousandth of the transient's
+tolerance, 1e-3. Such files' hashes are recorded again, on x86, of what the
+programs then write, and each says so beside it, with the change that moved it
+(python_baselines.proto's `Readings.rerecorded`, and the comment of
+fixture_pools_test.py's `_DIODE_BOTH`); the files that the change doesn't reach
+keep the Python's hashes, and the parsed recordings that it reaches are recorded
+again by their packages' recorders, on x86 too. *Rejected:* dropping the moved
+files from the tests (nothing would then hold them on x86, where a change of a
+byte that nothing meant shows); a tolerance on x86 in place of the bytes (the
+bytes are what the hashes hold).
 
 ## Test sizes
 
