@@ -4744,18 +4744,25 @@ per-row output buffers (under-bounds memory on high-activity low-region nets).
 **Compact cut arrays are planned before meshing and replaced by their
 bounding-box footprint on each wire layer where four exact soundness guards
 hold, keeping `Cut.shapes` and `Builder::cuts()` order unchanged.** Before
-meshing any wire layer, `Builder::plan_cuts` runs the exact `by_layer` grouping,
-`checked_grown` clustering, and `Builder::compact` split once in
-`Builder::new_with_budget` and records `Vec<PlannedCutArray>` in exact
-`Builder::cuts()` order (`cut_layer`, `below_layer`, `above_layer`,
-`below_region`, `shapes`, `bound`, `gap`), keeping raw projected cut obstacles
-(`joining_indices(L)`, including unattached raw cuts and cuts attached to a
-different `below_layer`) distinct from attached arrays. For each candidate
+meshing any wire layer, `Builder::plan_cuts_with_budget` runs the exact
+`by_layer` grouping, `checked_grown` validation plus bottom-up dual-tree BVH
+clustering (`footprint::cluster_rects_within_gap`, which prunes subtrees sharing
+a cluster root or separated beyond `gap` under exact monotone `Rect::distance`),
+and compaction once in `Builder::new_with_budget` under a `MOST_ENTRIES`
+spatial-visit cap, recording `Vec<PlannedCutArray>` in exact `Builder::cuts()`
+order (`cut_layer`, `below_layer`, `above_layer`, `below_region`, `shapes`,
+`bound`, `gap`) while keeping raw projected cut obstacles (`joining_indices(L)`,
+including unattached raw cuts and cuts attached to a different `below_layer`)
+distinct from attached arrays. If pre-mesh planning exhausts its spatial-visit
+budget, meshing proceeds directly on individual cuts (so fast mesh refusals such
+as `MOST_LINES` still fire ahead of cut planning) and `Builder::cuts()` reports
+the deferred spatial-budget refusal only if meshing succeeds. For each candidate
 compact array `A` (`A.shapes.len() >= 2`, bounding box `B = A.bound`) attached
 to a wire layer `L` (checked independently on `A.below_layer` when it is a wire
 layer and on `A.above_layer`), `Builder::mesh_layer` replaces `A.shapes` with
 `[B]` in the mesh grid and joins `under(L, &B)` in `Builder::side_planned` only
-when all four exact soundness guards pass (`footprint.rs`), while preserving
+when all four exact soundness guards pass (`footprint.rs`) within a
+`MOST_ENTRIES` candidate-evaluation visit budget, while preserving
 `Cut.shapes = A.shapes` so cut counts, resistance division, EM cut limits,
 midpoints, and `Drawn::holder` attribution remain unchanged:
 
@@ -4776,23 +4783,30 @@ midpoints, and `Drawn::holder` attribution remain unchanged:
   coordinate of `B` or `A.shapes` reaches `>= 2^52 nm` (`FOOTPRINT_F64_LIMIT`)
   or any pin exit on `(net, L)` lies in closed `f64` `B` (queried via
   `PointBvh`); rejects footprinting on piece `P` if any shape of `P`, any
-  unfootprinted cut on `P`, or any pin exit on `P` reaches `>= 2^52 nm`; and,
-  whenever `P` has accepted footprints and at least one pin exit, runs
-  `mesh::prepare_grid` for `M_fp` before `finish_prepared_grid` (before diagonal
-  discovery or `CellBudgets` recording) and verifies exact bidirectional
-  equivalence `Π_fp == Π_raw` (both canonical equivalence roots and per-terminal
-  presence, so a footprint that drops a pin exit through sub-cell rounding
-  cannot match a present singleton) over all terminals `T_P` (every pin exit on
-  `P` plus every attached cut array on `P`), computing `Π_raw` on 1D raw grid
-  lines (`mesh::build_1d_grid_lines`) and `O(log p + log q)` local block
-  subdivisions without ever allocating a 2D raw `inside` grid, with uniform-tag
-  BVH pruning and a hard overlap operation budget (`MAX_PARTITION_STEPS`)
-  (conservatively falling back to individual cuts on `P` if `MOST_LINES`,
-  `MAX_PARTITION_STEPS`, any grid check, or speculative `prepare_grid` for
-  `M_fp` fails, so diagnostics describe the raw attempt without charging
-  discarded `M_fp` cells to `CellBudgets` or spending `DiagonalBudget`).
-  Piece-cut overlap collection also deduplicates during traversal via tagged
-  `RectBvh` queries bounded by `MOST_ENTRIES`.
+  unfootprinted cut on `P`, or any pin exit on `P` reaches `>= 2^52 nm` (or if
+  per-piece pin lookup exceeds `MAX_PARTITION_STEPS`); and, whenever `P` has
+  accepted footprints and at least one pin exit, runs `mesh::prepare_grid` for
+  `M_fp` before `finish_prepared_grid` (before diagonal discovery or
+  `CellBudgets` recording) and verifies exact bidirectional equivalence
+  `Π_fp == Π_raw` (both canonical equivalence roots and per-terminal presence,
+  so a footprint that drops a pin exit through sub-cell rounding cannot match a
+  present singleton) over all terminals `T_P` (every pin exit on `P` plus every
+  attached cut array on `P`), computing `Π_raw` on 1D raw grid lines
+  (`mesh::build_1d_grid_lines`) and `O(log p + log q)` local block subdivisions
+  without ever allocating a 2D raw `inside` grid. Arrays already proven wholly
+  contained and disjoint from every other cut and candidate footprint on `L`
+  (`proven_disjoint`) are excluded from the cut-to-cut overlap pass (while
+  remaining bound-indexed in the pin-to-cut pass, expanding exact cut rectangles
+  whenever a pin block overlaps `B`), so large pinned buses such as a 1,024-unit
+  MIM array (`159,744` cuts) stay well inside `MAX_PARTITION_STEPS` while
+  unfootprinted arrays still use uniform-tag BVH pruning under the same hard
+  operation budget (conservatively falling back to individual cuts on `P` if
+  `MOST_LINES`, `MAX_PARTITION_STEPS`, any grid check, or speculative
+  `prepare_grid` for `M_fp` fails, so diagnostics describe the raw attempt
+  without charging discarded `M_fp` cells to `CellBudgets` or spending
+  `DiagonalBudget`). Piece-cut overlap collection also deduplicates during
+  traversal via tagged `RectBvh` queries bounded by `MOST_ENTRIES` for both
+  emitted pairs and BVH node visits.
 - *Exact `i128`/`u128` `L_∞` distance cover:* grows every cut in `A.shapes` by
   `±ceil(A.gap / 2)` in `i128`, clips to `B`, and verifies
   `exact_union_area_u128 == B.wide_area()` so hollow rings and sparse L-shapes

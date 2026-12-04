@@ -7,9 +7,9 @@ use geometry::Rect;
 
 use super::*;
 use crate::{
-    Builder, Cell, CutRule, DiagonalBudget, Index, LayerSections, MESH_ASPECT, MESH_SIZE,
-    MOST_CELLS, NetworkBudgets, Pin, Raised, Rules, Shape, Stopped, each_network_with_budgets,
-    meshed, networks, regions,
+    Builder, Cell, CellBudgets, CutRule, DiagonalBudget, Index, LayerSections, MESH_ASPECT,
+    MESH_SIZE, MOST_CELLS, MOST_ENTRIES, NetworkBudgets, Pin, Raised, Rules, Shape, Stopped,
+    each_network_with_budgets, meshed, networks, regions,
 };
 
 fn rect(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
@@ -102,6 +102,10 @@ fn build_builder<'a>(
     .expect("builder")
 }
 
+fn planned_cuts<'a>(builder: &'a Builder<'a>) -> &'a [PlannedCutArray<'a>] {
+    builder.planned_cuts.as_deref().expect("planned cuts")
+}
+
 /// Brute-force reference terminal partition computed directly from a full
 /// materialized `Mesh` via `Mesh::at` and `Mesh::over`.
 fn brute_force_mesh_partition(
@@ -173,8 +177,8 @@ fn filled_grid_is_footprinted_and_preserves_cut_shapes() {
     let region_of = regions(&cell.shapes);
     let implants = Index::default();
     let builder = build_builder(&cell, &rules, &region_of, &implants, MESH_SIZE, MESH_ASPECT);
-    assert_eq!(builder.planned_cuts.len(), 1);
-    let planned = &builder.planned_cuts[0];
+    assert_eq!(planned_cuts(&builder).len(), 1);
+    let planned = &planned_cuts(&builder)[0];
     assert_eq!(planned.shapes, via_indices);
     assert!(planned.footprinted_below, "m1 should accept footprint");
     assert!(planned.footprinted_above, "m2 should accept footprint");
@@ -238,10 +242,10 @@ fn hollow_ring_is_rejected_by_distance_cover() {
     let region_of = regions(&cell.shapes);
     let implants = Index::default();
     let builder = build_builder(&cell, &rules, &region_of, &implants, MESH_SIZE, MESH_ASPECT);
-    assert_eq!(builder.planned_cuts.len(), 1);
-    assert_eq!(builder.planned_cuts[0].shapes.len(), 8);
-    assert!(!builder.planned_cuts[0].footprinted_below);
-    assert!(!builder.planned_cuts[0].footprinted_above);
+    assert_eq!(planned_cuts(&builder).len(), 1);
+    assert_eq!(planned_cuts(&builder)[0].shapes.len(), 8);
+    assert!(!planned_cuts(&builder)[0].footprinted_below);
+    assert!(!planned_cuts(&builder)[0].footprinted_above);
 }
 
 /// L-shaped layouts are rejected: (a) an L-shaped via array inside a square pad
@@ -274,9 +278,9 @@ fn l_shapes_are_rejected_by_containment_and_distance_cover() {
         MESH_SIZE,
         MESH_ASPECT,
     );
-    assert_eq!(b.planned_cuts.len(), 1);
-    assert!(!b.planned_cuts[0].footprinted_below);
-    assert!(!b.planned_cuts[0].footprinted_above);
+    assert_eq!(planned_cuts(&b).len(), 1);
+    assert!(!planned_cuts(&b)[0].footprinted_below);
+    assert!(!planned_cuts(&b)[0].footprinted_above);
 
     // (b) L-shaped m1 with a corner cutout inside B (while m2 is full square and
     // cuts cover B under L_inf growth because gap is generous): m1 fails piece
@@ -307,14 +311,14 @@ fn l_shapes_are_rejected_by_containment_and_distance_cover() {
         MESH_SIZE,
         MESH_ASPECT,
     );
-    assert_eq!(b2.planned_cuts.len(), 1);
+    assert_eq!(planned_cuts(&b2).len(), 1);
     assert!(
-        !b2.planned_cuts[0].footprinted_below,
+        !planned_cuts(&b2)[0].footprinted_below,
         "m1 notch inside B must fail piece containment"
     );
     assert!(
-        b2.planned_cuts[0].footprinted_above,
-        "m2 full square must independently pass all guards"
+        planned_cuts(&b2)[0].footprinted_above,
+        "m2 full square must independently pass all checks"
     );
 }
 
@@ -360,8 +364,8 @@ fn staggered_via1_via2_corner_landing_is_symmetrically_rejected() {
         let c = make_cell(via2_first);
         let region_of = regions(&c.shapes);
         let b = build_builder(&c, &rules, &region_of, &implants, MESH_SIZE, MESH_ASPECT);
-        assert_eq!(b.planned_cuts.len(), 2);
-        for p in &b.planned_cuts {
+        assert_eq!(planned_cuts(&b).len(), 2);
+        for p in planned_cuts(&b) {
             if p.cut_layer == "via1" {
                 assert!(
                     !p.footprinted_above,
@@ -387,7 +391,8 @@ fn staggered_via1_via2_corner_landing_is_symmetrically_rejected() {
 
 /// Overlapping candidate footprints `B1` and `B2` on the same layer are
 /// symmetrically rejected regardless of shape/array order — even when both
-/// arrays are filled 2x2 grids that individually pass Guards 1, 3, and 4!
+/// arrays are filled 2x2 grids that individually pass the other footprint
+/// soundness checks!
 #[test]
 fn overlapping_candidate_footprints_reject_symmetrically_independent_of_order() {
     let make_cell = |reverse: bool| {
@@ -430,8 +435,8 @@ fn overlapping_candidate_footprints_reject_symmetrically_independent_of_order() 
         let c = make_cell(reverse);
         let region_of = regions(&c.shapes);
         let b = build_builder(&c, &rules, &region_of, &implants, MESH_SIZE, MESH_ASPECT);
-        assert_eq!(b.planned_cuts.len(), 2);
-        for p in &b.planned_cuts {
+        assert_eq!(planned_cuts(&b).len(), 2);
+        for p in planned_cuts(&b) {
             if p.cut_layer == "via1" {
                 assert!(p.footprinted_below, "via1 on m1 has no conflict");
                 assert!(!p.footprinted_above, "via1 on m2 conflicts with via2 B'");
@@ -475,13 +480,13 @@ fn unattached_and_other_below_raw_cut_obstacles_reject_footprint() {
         MESH_SIZE,
         MESH_ASPECT,
     );
-    assert_eq!(b.planned_cuts.len(), 1);
+    assert_eq!(planned_cuts(&b).len(), 1);
     assert!(
-        b.planned_cuts[0].footprinted_below,
+        planned_cuts(&b)[0].footprinted_below,
         "m1 has no via2 obstacle"
     );
     assert!(
-        !b.planned_cuts[0].footprinted_above,
+        !planned_cuts(&b)[0].footprinted_above,
         "m2 must reject footprint overlapping unattached raw via2"
     );
 
@@ -527,8 +532,7 @@ fn unattached_and_other_below_raw_cut_obstacles_reject_footprint() {
         MESH_SIZE,
         MESH_ASPECT,
     );
-    let poly_array = b2
-        .planned_cuts
+    let poly_array = planned_cuts(&b2)
         .iter()
         .find(|p| p.below_layer == "poly")
         .expect("poly array");
@@ -570,11 +574,11 @@ fn closed_f64_pin_boundary_and_near_f64_limit_reject_footprinting() {
         MESH_ASPECT,
     );
     assert!(
-        !b.planned_cuts[0].footprinted_below,
+        !planned_cuts(&b)[0].footprinted_below,
         "pin exit on closed boundary of B must reject m1 footprint"
     );
     assert!(
-        b.planned_cuts[0].footprinted_above,
+        planned_cuts(&b)[0].footprinted_above,
         "m2 has no pin and must still footprint"
     );
 
@@ -601,8 +605,8 @@ fn closed_f64_pin_boundary_and_near_f64_limit_reject_footprinting() {
         MESH_SIZE,
         MESH_ASPECT,
     );
-    assert!(!b2.planned_cuts[0].footprinted_below);
-    assert!(!b2.planned_cuts[0].footprinted_above);
+    assert!(!planned_cuts(&b2)[0].footprinted_below);
+    assert!(!planned_cuts(&b2)[0].footprinted_above);
 
     // Exact u128 union area and distance cover work without overflow even at i64 extremes.
     let huge = rect(i64::MIN, i64::MIN, i64::MAX, i64::MAX);
@@ -668,11 +672,11 @@ fn pin_partition_7_7_and_9_10_rejects_footprinting_on_merge() {
     let implants = Index::default();
     let b = build_builder(&cell, &rules, &region_of, &implants, MESH_SIZE, MESH_ASPECT);
     assert!(
-        !b.planned_cuts[0].footprinted_below,
+        !planned_cuts(&b)[0].footprinted_below,
         "terminal-partition verification must reject footprinting on m1 for (7,7)+(9,10)"
     );
     assert!(
-        b.planned_cuts[0].footprinted_above,
+        planned_cuts(&b)[0].footprinted_above,
         "m2 has no pins and still footprints"
     );
     let built = networks(&cell, &rules, MESH_SIZE, MESH_ASPECT, None).expect("networks");
@@ -726,8 +730,8 @@ fn pin_partition_8_7_and_8_13_rejects_footprinting_on_merge() {
     let region_of = regions(&cell.shapes);
     let implants = Index::default();
     let b = build_builder(&cell, &rules, &region_of, &implants, MESH_SIZE, MESH_ASPECT);
-    assert!(!b.planned_cuts[0].footprinted_below);
-    assert!(b.planned_cuts[0].footprinted_above);
+    assert!(!planned_cuts(&b)[0].footprinted_below);
+    assert!(planned_cuts(&b)[0].footprinted_above);
     let built = networks(&cell, &rules, MESH_SIZE, MESH_ASPECT, None).expect("networks");
     assert_ne!(built[0].pins[0][0].nodes, built[0].pins[1][0].nodes);
 }
@@ -821,8 +825,7 @@ fn subdivision_merge_and_split_4000x4000_reject_footprinting() {
         MESH_SIZE,
         MESH_ASPECT,
     );
-    let compact_m = b_m
-        .planned_cuts
+    let compact_m = planned_cuts(&b_m)
         .iter()
         .find(|p| p.shapes.len() == 4)
         .expect("compact array");
@@ -842,8 +845,7 @@ fn subdivision_merge_and_split_4000x4000_reject_footprinting() {
         MESH_SIZE,
         MESH_ASPECT,
     );
-    let compact_s = b_s
-        .planned_cuts
+    let compact_s = planned_cuts(&b_s)
         .iter()
         .find(|p| p.shapes.len() == 4)
         .expect("compact array");
@@ -924,8 +926,7 @@ fn multi_array_y_band_projection_is_caught_by_combined_check() {
     let region_of = regions(&cell.shapes);
     let implants = Index::default();
     let builder = build_builder(&cell, &rules, &region_of, &implants, MESH_SIZE, MESH_ASPECT);
-    let compact: Vec<_> = builder
-        .planned_cuts
+    let compact: Vec<_> = planned_cuts(&builder)
         .iter()
         .filter(|p| p.shapes.len() == 4)
         .collect();
@@ -1244,10 +1245,9 @@ fn many_filled_via_arrays_on_bus_collapse_fast_and_preserve_cuts() {
         MESH_SIZE,
         MESH_ASPECT,
     );
-    assert_eq!(builder.planned_cuts.len(), n_arrays as usize);
+    assert_eq!(planned_cuts(&builder).len(), n_arrays as usize);
     assert!(
-        builder
-            .planned_cuts
+        planned_cuts(&builder)
             .iter()
             .all(|p| p.shapes.len() == 16 && p.footprinted_below && p.footprinted_above)
     );
@@ -1395,13 +1395,13 @@ fn terminal_partition_rejects_footprint_that_drops_pin_exit_via_subcell_rounding
     let region_of = regions(&test_cell.shapes);
     let implants = Index::default();
     let builder = build_builder(&test_cell, &rules, &region_of, &implants, 7.0, 3.0);
-    assert_eq!(builder.planned_cuts.len(), 1);
+    assert_eq!(planned_cuts(&builder).len(), 1);
     assert!(
-        !builder.planned_cuts[0].footprinted_below,
+        !planned_cuts(&builder)[0].footprinted_below,
         "terminal-partition verification must reject footprinting on m1 when it drops a pin exit"
     );
     assert!(
-        builder.planned_cuts[0].footprinted_above,
+        planned_cuts(&builder)[0].footprinted_above,
         "m2 has no pins and still footprints the 10-cut array"
     );
     let built = networks(&test_cell, &rules, 7.0, 3.0, None)
@@ -1512,5 +1512,379 @@ fn speculative_footprint_prepare_error_falls_back_to_raw_diagnostic() {
     assert!(
         matches!(err, Raised::Memory(ref msg) if msg.contains("grid lines")),
         "expected raw MOST_LINES MemoryError, not speculative M_fp Overflow; got {err:?}"
+    );
+}
+
+/// A pinned 1,024-unit MIM bus (`16 x 64` arrays of `12 x 13` = `159,744` cuts)
+/// excludes already-proven-disjoint arrays from the cut-to-cut partition pass
+/// while keeping them indexed for pin-to-cut checks, so all 1,024 footprints
+/// are accepted on both `capm` and the pinned `m5` bus without hitting
+/// `MAX_PARTITION_STEPS`.
+#[test]
+fn pinned_1024_unit_mim_bus_accepts_all_footprints_within_partition_budget() {
+    let cols = 16i64;
+    let rows = 64i64;
+    let pitch = 12_000i64;
+    let total_w = cols * pitch;
+    let total_h = rows * pitch;
+    let mut shapes = Vec::with_capacity(1 + (cols * rows) as usize * (1 + 12 * 13));
+    shapes.push(shape("m5", rect(0, 0, total_w, total_h), "a"));
+    for col in 0..cols {
+        for row in 0..rows {
+            let ox = col * pitch + 2_000;
+            let oy = row * pitch + 2_000;
+            shapes.push(shape(
+                "capm",
+                rect(ox - 1_000, oy - 1_000, ox + 7_000, oy + 7_500),
+                "a",
+            ));
+            for ix in 0..12i64 {
+                for iy in 0..13i64 {
+                    let x0 = ox + ix * 520;
+                    let y0 = oy + iy * 520;
+                    shapes.push(shape("capm_via", rect(x0, y0, x0 + 260, y0 + 260), "a"));
+                }
+            }
+        }
+    }
+    assert_eq!(shapes.len(), 1 + 1024 + 1024 * 156);
+    let test_cell = Cell {
+        shapes,
+        // Rectangular pin in the bus margin produces 3 distinct exits on `m5`.
+        pins: vec![pin("a", "m5", rect(0, 200, 1_000, 800))],
+        faces: Vec::new(),
+    };
+    let rules = Rules {
+        wires: vec!["capm".into(), "m5".into()],
+        node_layers: vec!["diff".into(), "tap".into(), "poly".into()],
+        cuts: HashMap::from([(
+            "capm_via".to_string(),
+            CutRule {
+                below: vec!["capm".into()],
+                above: "m5".into(),
+                space_nm: 260,
+                array_space_nm: 260,
+            },
+        )]),
+        min_width_nm: HashMap::from([("capm".to_string(), 10_000), ("m5".to_string(), 12_000)]),
+    };
+    let region_of = regions(&test_cell.shapes);
+    let implants = Index::default();
+    let builder = build_builder(
+        &test_cell,
+        &rules,
+        &region_of,
+        &implants,
+        MESH_SIZE,
+        MESH_ASPECT,
+    );
+    let planned = planned_cuts(&builder);
+    assert_eq!(planned.len(), 1024);
+    assert!(
+        planned
+            .iter()
+            .all(|p| p.shapes.len() == 156 && p.footprinted_below && p.footprinted_above),
+        "all 1,024 MIM arrays must footprint on both capm and the pinned m5 bus"
+    );
+    let m5_mesh = &builder.meshes["m5"][0].0.mesh;
+    assert!(!m5_mesh.xs.contains(&2260.0));
+    assert!(!m5_mesh.ys.contains(&2260.0));
+
+    // Also confirm `proven_disjoint = true` still retains exact pin-to-cut
+    // detection when a pin touches an array's boundary.
+    let piece = [rect(0, 0, 4000, 4000)];
+    let array_cuts = vec![
+        rect(1000, 1000, 1260, 1260),
+        rect(1520, 1000, 1780, 1260),
+        rect(1000, 1520, 1260, 1780),
+        rect(1520, 1520, 1780, 1780),
+    ];
+    let bound = Rect::bounding(array_cuts.iter().copied()).expect("bound");
+    let pins_xy = [(1000.0, 1130.0), (3500.0, 3500.0)];
+    let (xs, ys) = mesh::build_1d_grid_lines(&piece, &array_cuts, 1000.0).expect("grid lines");
+    let bvh = RectBvh::build_tagged(vec![(piece[0], 0, 0)]);
+    let shape_to_piece = [0usize];
+    let with_disjoint = partition_on_grid(
+        &pins_xy,
+        &[AttachedTerminal {
+            rects: array_cuts.clone(),
+            bound,
+            proven_disjoint: true,
+        }],
+        &xs,
+        &ys,
+        3.0,
+        InsideLookup::PieceBvh {
+            layer_shape_bvh: &bvh,
+            shape_to_piece: &shape_to_piece,
+            piece_idx: 0,
+        },
+        &bvh,
+        &shape_to_piece,
+        0,
+        MAX_PARTITION_STEPS,
+    )
+    .expect("proven_disjoint partition");
+    let full = partition_1d_for_test(
+        &piece,
+        &pins_xy,
+        std::slice::from_ref(&array_cuts),
+        &array_cuts,
+        1000.0,
+        3.0,
+    )
+    .expect("full partition");
+    assert_eq!(with_disjoint, full);
+    assert_eq!(with_disjoint.roots[0], with_disjoint.roots[2]);
+    assert_ne!(with_disjoint.roots[1], with_disjoint.roots[2]);
+}
+
+/// Piece-cut collection bounds BVH node visits as well as emitted pairs so
+/// zero-hit queries over diagonal pairs of long horizontal and vertical bars
+/// cannot spend quadratic work before meshing.
+#[test]
+fn piece_cut_collection_bounds_zero_hit_bvh_visits_on_diagonal_cross_bars() {
+    let mut bars = Vec::with_capacity(400);
+    for i in 0..200i64 {
+        let c = 10_000 + 20 * i;
+        bars.push(rect(c - 5_000, c - 1, c + 5_000, c + 1));
+        bars.push(rect(c - 1, c - 5_000, c + 1, c + 5_000));
+    }
+    let groups = geometry::regions(&bars);
+    assert_eq!(groups.len(), 1, "all cross-bar pairs form one piece");
+    let shape_to_piece = vec![0usize; bars.len()];
+    let bvh = RectBvh::build_tagged(
+        bars.iter()
+            .copied()
+            .enumerate()
+            .map(|(si, r)| (r, si, shape_to_piece[si]))
+            .collect(),
+    );
+    // Cuts in the empty lower-right corner `[14_100, 9_000, 14_900, 9_800]`
+    // lie strictly inside every pair's bounding box while missing every bar.
+    let cuts: Vec<Rect> = (0..100i64)
+        .map(|k| rect(14_100 + k * 5, 9_000 + k * 5, 14_104 + k * 5, 9_004 + k * 5))
+        .collect();
+
+    let err = Builder::collect_piece_cuts_with_limits(
+        "a",
+        "m1",
+        groups.len(),
+        bars.len(),
+        cuts.len(),
+        &bvh,
+        &cuts,
+        0..cuts.len(),
+        MOST_ENTRIES,
+        5_000,
+    )
+    .expect_err("zero-hit diagonal cross-bar queries must refuse on visit cap");
+    assert!(
+        matches!(err, Raised::Memory(ref msg) if msg.contains("spatial visits")),
+        "expected spatial-visit MemoryError, got {err:?}"
+    );
+
+    let (by_piece, distinct_hits) = Builder::collect_piece_cuts_with_limits(
+        "a",
+        "m1",
+        groups.len(),
+        bars.len(),
+        cuts.len(),
+        &bvh,
+        &cuts,
+        0..cuts.len(),
+        MOST_ENTRIES,
+        MOST_ENTRIES,
+    )
+    .expect("generous visit cap finishes zero-hit queries");
+    assert_eq!(distinct_hits, 0);
+    assert!(by_piece[0].is_empty());
+}
+
+/// Dual-tree BVH cut clustering matches the exact pairwise Euclidean-distance
+/// clustering relation, handles a dense `200 x 200` grid of 1 nm cuts inside a
+/// single 2,000 nm bucket in bounded visits so fast mesh refusals (`MOST_LINES`)
+/// still fire promptly, and defers planning-budget refusals until after meshing.
+#[test]
+fn dense_cut_grid_clusters_in_bounded_visits_and_preserves_fast_mesh_refusal() {
+    let brute_clusters = |rects: &[Rect], gap: i64| -> Vec<usize> {
+        let mut sets = Sets::default();
+        for _ in rects {
+            sets.add();
+        }
+        if gap >= 0 {
+            let gap_f64 = gap as f64;
+            for i in 0..rects.len() {
+                for j in (i + 1)..rects.len() {
+                    if rects[i].distance(&rects[j]).is_some_and(|d| d <= gap_f64) {
+                        sets.union(i, j);
+                    }
+                }
+            }
+        }
+        (0..rects.len()).map(|i| sets.find(i)).collect()
+    };
+
+    // 1. Exact Euclidean 3-4-5 diagonal boundary & randomized brute-force parity.
+    let diag = [rect(0, 0, 10, 10), rect(13, 14, 23, 24)];
+    let mut budget = MOST_ENTRIES;
+    let mut s5 = cluster_rects_within_gap(&diag, 5, &mut budget)
+        .expect("gap=5")
+        .expect("within budget");
+    assert_eq!(s5.find(0), s5.find(1), "distance 5 <= gap 5 merges");
+    let mut s4 = cluster_rects_within_gap(&diag, 4, &mut budget)
+        .expect("gap=4")
+        .expect("within budget");
+    assert_ne!(s4.find(0), s4.find(1), "distance 5 > gap 4 stays separate");
+    let mut s_neg = cluster_rects_within_gap(&diag, -1, &mut budget)
+        .expect("gap=-1")
+        .expect("within budget");
+    assert_ne!(s_neg.find(0), s_neg.find(1));
+
+    let mut seed: u64 = 0xC105_7E21_9988_7766;
+    let mut next_u64 = || -> u64 {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed
+    };
+    for case in 0..20usize {
+        let n = 10 + (next_u64() % 45) as usize;
+        let gap = [0i64, 5, 10, 50, 200][case % 5];
+        let rects: Vec<Rect> = (0..n)
+            .map(|_| {
+                let x0 = (next_u64() % 400) as i64;
+                let y0 = (next_u64() % 400) as i64;
+                let w = 1 + (next_u64() % 40) as i64;
+                let h = 1 + (next_u64() % 40) as i64;
+                rect(x0, y0, x0 + w, y0 + h)
+            })
+            .collect();
+        let expected = brute_clusters(&rects, gap);
+        let mut b = MOST_ENTRIES;
+        let mut got_sets = cluster_rects_within_gap(&rects, gap, &mut b)
+            .expect("random cluster")
+            .expect("within budget");
+        let got: Vec<usize> = (0..n).map(|i| got_sets.find(i)).collect();
+        assert_eq!(got, expected, "randomized clustering mismatch case {case}");
+    }
+
+    // 2. Dense 200 x 200 grid of 1 nm cuts on 10 nm pitch inside [0, 2000)^2.
+    let mut grid_cuts = Vec::with_capacity(40_000);
+    for ix in 0..200i64 {
+        for iy in 0..200i64 {
+            let x0 = ix * 10;
+            let y0 = iy * 10;
+            grid_cuts.push(rect(x0, y0, x0 + 1, y0 + 1));
+        }
+    }
+    for (gap, expected_clusters) in [(10i64, 1usize), (2000, 1), (5, 40_000)] {
+        let mut b = MOST_ENTRIES;
+        let mut sets = cluster_rects_within_gap(&grid_cuts, gap, &mut b)
+            .expect("dense grid")
+            .expect("dense grid fits easily within visit budget");
+        let mut roots: Vec<usize> = (0..grid_cuts.len()).map(|i| sets.find(i)).collect();
+        roots.sort_unstable();
+        roots.dedup();
+        assert_eq!(
+            roots.len(),
+            expected_clusters,
+            "unexpected cluster count for gap={gap}"
+        );
+    }
+
+    // End-to-end with min_width = 1 and size = 1e-8: refuses promptly at MOST_LINES.
+    let mut dense_shapes = Vec::with_capacity(2 + grid_cuts.len());
+    dense_shapes.push(shape("m1", rect(0, 0, 2000, 2000), "a"));
+    dense_shapes.push(shape("m2", rect(0, 0, 2000, 2000), "a"));
+    for &c in &grid_cuts {
+        dense_shapes.push(shape("via1", c, "a"));
+    }
+    let dense_cell = Cell {
+        shapes: dense_shapes,
+        pins: Vec::new(),
+        faces: Vec::new(),
+    };
+    let dense_rules = base_rules(1, 1, 10);
+    let err = networks(&dense_cell, &dense_rules, 1e-8, MESH_ASPECT, None)
+        .expect_err("size = 1e-8 must refuse at MOST_LINES");
+    assert!(
+        matches!(err, Raised::Memory(ref msg) if msg.contains("grid lines")),
+        "expected MOST_LINES MemoryError, got {err:?}"
+    );
+
+    // 3. Deferred pre-mesh planning budget: fast mesh refusal fires before a
+    //    planning-budget refusal, while a layout that meshes cleanly reports
+    //    the deferred planning refusal when attaching cuts.
+    let small_cell = Cell {
+        shapes: vec![
+            shape("m1", rect(0, 0, 1000, 1000), "a"),
+            shape("m2", rect(0, 0, 1000, 1000), "a"),
+            shape("via1", rect(100, 100, 200, 200), "a"),
+            shape("via1", rect(300, 100, 400, 200), "a"),
+        ],
+        pins: Vec::new(),
+        faces: Vec::new(),
+    };
+    let small_rules = base_rules(1, 1, 200);
+    let region_of = regions(&small_cell.shapes);
+    let implants = Index::default();
+    let members: Vec<usize> = (0..small_cell.shapes.len()).collect();
+    let mut cells_left = MOST_CELLS;
+    let mut diag = DiagonalBudget::default();
+    let mesh_first_err = Builder::new_with_plan_visits(
+        "a",
+        &small_cell,
+        members.clone(),
+        &region_of,
+        Vec::new(),
+        &small_rules,
+        &implants,
+        1e-8,
+        MESH_ASPECT,
+        Vec::new(),
+        LayerSections::CurrentDensity(1.0),
+        None,
+        &mut cells_left,
+        &mut diag,
+        1,
+    )
+    .err()
+    .expect("MOST_LINES must fire before deferred cut-planning refusal");
+    assert!(
+        matches!(mesh_first_err, Raised::Memory(ref msg) if msg.contains("grid lines")),
+        "expected MOST_LINES MemoryError ahead of cut planning, got {mesh_first_err:?}"
+    );
+
+    let mesh_rules = base_rules(1000, 1000, 200);
+    let mut cells_left = MOST_CELLS;
+    let mut diag = DiagonalBudget::default();
+    let builder = Builder::new_with_plan_visits(
+        "a",
+        &small_cell,
+        members,
+        &region_of,
+        Vec::new(),
+        &mesh_rules,
+        &implants,
+        MESH_SIZE,
+        MESH_ASPECT,
+        Vec::new(),
+        LayerSections::CurrentDensity(1.0),
+        None,
+        &mut cells_left,
+        &mut diag,
+        1,
+    )
+    .expect("meshing succeeds when planning budget is deferred");
+    assert!(builder.planned_cuts.is_none());
+    let mut cell_budgets = CellBudgets::new(NetworkBudgets::collecting());
+    let mut net_budget = cell_budgets.start_net("a");
+    let deferred_err = builder
+        .build_with_budget(&mut net_budget)
+        .expect_err("build_with_budget must report deferred cut-planning refusal");
+    assert!(
+        matches!(deferred_err, Raised::Memory(ref msg) if msg.contains("cut planning")),
+        "expected deferred cut-planning MemoryError, got {deferred_err:?}"
     );
 }
