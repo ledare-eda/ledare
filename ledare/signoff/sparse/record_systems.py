@@ -15,7 +15,7 @@ before the program's threads are held to one, its report written to a
 directory of its own. Run it by hand:
 
     bazel build --build_runfile_links --remote_download_outputs=all \\
-        $(bazel query 'kind("_pool_report|_matching_report|_symmetry_report",
+        $(bazel query 'kind("signoff_reports|_matching_report|_symmetry_report",
           //blocks/...)')
     bazel aquery --output=jsonproto \\
         'mnemonic("LedareElectromigrationReport|LedareSymmetryReport|LedareMatchingReport",

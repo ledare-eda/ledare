@@ -23,10 +23,8 @@ visibility(["//framework_tests/...", "//ledare/..."])
 _OUTPUT_ATTRIBUTES = {
     "block_layout": ["cells", "circuit", "drawing", "gds", "spice"],
     "genrule": ["outs"],
-    "layout_drc": ["report"],
     "layout_extraction": ["extracted"],
     "layout_lvs": ["netgen_report", "report"],
-    "layout_signoff": ["report"],
     "layout_view": ["html", "summary"],
     "_bench_view": ["data", "html", "summary"],
     "_block_proto_binary": ["out"],

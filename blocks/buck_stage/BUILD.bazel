@@ -124,14 +124,16 @@ ledare_block(
     ],
 )
 
-# The voltage check's report on gf180mcuD, private to this package as every
-# check's report is, for framework_tests's `buck_stage_forward_bias_test`,
-# which holds the block's statement of MN's drain on it, without it, and
-# with one of MP's drain added (README.md, "Forward bias").
-alias(
+# The voltage check's report on gf180mcuD, the `voltages` output group of its
+# sign-off reports, private to this package as every check's report is, for
+# framework_tests's `buck_stage_forward_bias_test`, which holds the block's
+# statement of MN's drain on it, without it, and with one of MP's drain added
+# (README.md, "Forward bias").
+filegroup(
     name = "buck_stage_gf180mcuD_voltages_report_for_framework_tests",
     testonly = True,
-    actual = ":buck_stage_gf180mcuD_voltages_report",
+    srcs = [":buck_stage_gf180mcuD_signoff_reports"],
+    output_group = "voltages",
     visibility = ["//framework_tests/private:__pkg__"],
 )
 

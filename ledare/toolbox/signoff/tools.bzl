@@ -4,9 +4,18 @@
 """Configured sign-off check tool and simulation pool macros for PDK packages.
 
 Each macro wraps `ledare_check_tool` or `ledare_pool` (`//ledare:pdk.bzl`) with
-the toolbox program and action traits that `ledare/layout/layout.bzl`,
-`ledare/ledare.bzl` and `ledare/spec/simulation.bzl` declare today, so a PDK
-package passes only its configuration files and declared estimates.
+the toolbox program and its action's traits, which a block's sign-off reports
+run (`ledare/signoff_reports.bzl`) and `ledare/spec/simulation.bzl`'s pools
+plan, so a PDK package passes only its configuration files and declared
+estimates.
+
+A pool check's `memory_mb` is what its action reserves: the peaks in Bazel's
+execution log over the repository's reports on 2026-12-03, each reading its
+activities' periods of their plots, were the electromigration check's
+2,327 MB, above the 1,024 MB that it reserves, and the hot carrier check's
+152 MB (beside their macros), the poly checks' 828 MB each, the voltage
+check's 87 MB, the high-voltage wells' 39 MB, the resistor currents' and
+their guideline's 24 MB and the diode bias's 5 MB.
 """
 
 load("//ledare:pdk.bzl", "ledare_check_tool", "ledare_pool")
@@ -54,6 +63,28 @@ def electromigration_tool(name, config = [], **kwargs):
         program = Label("//ledare/toolbox/signoff:electromigration_report"),
         mnemonic = "LedareElectromigrationReport",
         progress_message = "Measuring the current in the wires of %{label}",
+        # Too low: the action's peak in Bazel's execution log, at most
+        # 2,327 MB over the 256 reports (the buck stage's on sky130A,
+        # 2026-12-03; 2,355 MB before the network's solver changed in #78),
+        # is above the 1,024 MB that it reserves. It is the meshing's, as
+        # much before its activities' periods named their plots' rows as
+        # after (of its readings held whole the same report peaked at
+        # 2,355 MB); raising it is a change of its own. Of its periods,
+        # named in their plots' rows, what it allocates of their waveforms
+        # doesn't grow with them: it reduces one period at a time, holding
+        # series of that period's length and none of another period's, as
+        # many for each region that it measures of it as its code makes and
+        # no more for more periods: among them what enters each region
+        # (three sums), a terminal's whole series, its copy scaled by its
+        # part and the sum being replaced as it adds them, and what it
+        # copies of the sums and of the period's times as it lays them out,
+        # carries and integrates them (electromigration/check.rs's
+        # `StoredEntering::regions`, measuring.rs's `wave`, `carried_over`
+        # and `figures_over`). What it keeps of each period does grow, each
+        # plot's metadata, which it keeps mapped, and the period's
+        # reductions (check_memory_test: 5.06 MB at most of one period,
+        # 5.63 MB of 24, about 25 KB a period more, where held whole they
+        # took 5.60 and 24.31 MB).
         memory_mb = 1024,
         reads_pools = ["electromigration"],
         plans_pool = "electromigration",
@@ -180,6 +211,17 @@ def hot_carriers_tool(name, config = [], **kwargs):
         program = Label("//ledare/toolbox/signoff:hot_carriers_report"),
         mnemonic = "LedareHotCarriersReport",
         progress_message = "Holding the least-length MOSFETs of %{label} to hot carriers' figures",
+        # The action's peak in Bazel's execution log, at most 152 MB over
+        # the 264 reports (StrongARM's four tracks on sky130A, 2026-12-03),
+        # the pages of its channels' plots that it maps among it: of its
+        # readings held whole the same report peaked at 106 MB. Of its
+        # channels' periods, named in their plots' rows, its frontier holds
+        # no period's series beyond a record batch of it; what grows with
+        # the periods is each plot's metadata, which it keeps mapped, and
+        # the frontier's candidates, each period's samples that conduct
+        # beyond the tolerance, which it gathers and sorts as before
+        # (hot_carriers_memory_test: 167 KB at most of one period, 293 KB of
+        # 24).
         memory_mb = 512,
         reads_pools = ["electromigration", "channel"],
         reads_circuit = True,

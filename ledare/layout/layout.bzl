@@ -103,7 +103,7 @@ LedareCircuitInfo = provider(
     doc = """A block's circuit on a process from its schematic alone, as
 `name_<pdk>_schematic_circuit` writes it, which the checks of a sweep that
 draws no layout (`ledare_sweep`'s `layout = False`) read in the place of
-LedareLayoutInfo's `circuit`: the circuit's sign-off (`circuit_signoff`) and
+LedareLayoutInfo's `circuit`: the circuit's sign-off (a run of `signoff_reports` of a circuit) and
 the electromigration check's pool, its readings and the checks beside it
 that read no cells (proposals/done/bazel_sweeps.md, the lead's decision 11).
 Its fields are LedareLayoutInfo's of the same names, so that what reads a
@@ -1391,19 +1391,35 @@ block_layout = rule(
     },
 )
 
-def _layout_drc_impl(ctx):
-    layout = ctx.attr.layout[LedareLayoutInfo]
-    report = ctx.outputs.report
-    files = ctx.actions.declare_directory(ctx.attr.files)
+def drc_actions(ctx, layout, name, report, files, runner, adapter, mnemonic, progress_message, adapter_mnemonic, adapter_progress_message, memory = 512):
+    """Declares DRC of a layout: the DRC package's run and its adapting.
 
-    # The run of the decks, the DRC package's own (`//third_party/drc:check`), its top the
-    # GDS's one; its report and its native databases, as the package names
-    # them, which the adapting step reads.
-    run = ctx.actions.declare_file(ctx.label.name + "_run.binpb")
-    run_files = ctx.actions.declare_directory(ctx.label.name + "_run_files")
+    Two actions. The run of the decks, its top the GDS's one, writes the package's report
+    and its native databases, `<name>_run.binpb` and `<name>_run_files`,
+    which the adapting step reads with the cells, writing Ledare's report,
+    `report`, and the decks' files as Ledare names them, `files`. The run
+    reads no tool's configuration: what a deck's rules mean is its judge's.
+
+    Args:
+      ctx: The rule's context.
+      layout: The layout's LedareLayoutInfo, of which the run reads its
+        process, `pdk`, and its GDS, and the adapting its cells.
+      name: The run's outputs' prefix in the package.
+      report: The File of Ledare's DrcReport.
+      files: The directory File of the decks' files as Ledare names them.
+      runner: The DRC package's check, a FilesToRunProvider.
+      adapter: Ledare's adapter, a FilesToRunProvider.
+      mnemonic: The run's mnemonic.
+      progress_message: The run's progress message.
+      adapter_mnemonic: The adapting's mnemonic.
+      adapter_progress_message: The adapting's progress message.
+      memory: What the run reserves, in MB (`single_cpu_action`).
+    """
+    run = ctx.actions.declare_file(name + "_run.binpb")
+    run_files = ctx.actions.declare_directory(name + "_run_files")
     single_cpu_action(
         ctx,
-        runner = ctx.attr._check[DefaultInfo].files_to_run,
+        runner = runner,
         args = [
             "--pdk=" + layout.pdk,
             "--gds=" + layout.gds.path,
@@ -1413,16 +1429,15 @@ def _layout_drc_impl(ctx):
         inputs = [layout.gds],
         outputs = [run, run_files],
         use_default_shell_env = True,
-        mnemonic = "LedareDrc",
-        progress_message = "Checking the layout of %{label} by its PDK's DRC decks",
+        mnemonic = mnemonic,
+        progress_message = progress_message,
+        memory = memory,
     )
 
-    # The run's report adapted for Ledare, with the cells, and its native
-    # databases published in Ledare's names (drc_adapt, adapter.rs): an edit
-    # of the adapter reruns this step alone.
+    # An edit of the adapter (drc_adapt, adapter.rs) reruns this step alone.
     single_cpu_action(
         ctx,
-        runner = ctx.attr._adapt[DefaultInfo].files_to_run,
+        runner = adapter,
         args = [
             "--report=" + run.path,
             "--cells=" + layout.cells.path,
@@ -1432,8 +1447,26 @@ def _layout_drc_impl(ctx):
         ],
         inputs = [run, run_files, layout.cells],
         outputs = [report, files],
-        mnemonic = "LedareDrcAdapt",
-        progress_message = "Adapting the DRC report of %{label}",
+        mnemonic = adapter_mnemonic,
+        progress_message = adapter_progress_message,
+    )
+
+def _layout_drc_impl(ctx):
+    layout = ctx.attr.layout[LedareLayoutInfo]
+    report = ctx.outputs.report
+    files = ctx.actions.declare_directory(ctx.attr.files)
+    drc_actions(
+        ctx,
+        layout,
+        ctx.label.name,
+        report,
+        files,
+        runner = ctx.attr._check[DefaultInfo].files_to_run,
+        adapter = ctx.attr._adapt[DefaultInfo].files_to_run,
+        mnemonic = "LedareDrc",
+        progress_message = "Checking the layout of %{label} by its PDK's DRC decks",
+        adapter_mnemonic = "LedareDrcAdapt",
+        adapter_progress_message = "Adapting the DRC report of %{label}",
     )
     return [
         DefaultInfo(
@@ -1443,12 +1476,14 @@ def _layout_drc_impl(ctx):
         LedareDrcInfo(files = files, report = report),
     ]
 
-# DRC of a layout with the decks that drc configures,
-# `name_<pdk>_drc_report`: two build actions, the DRC package's run of its
-# decks (`//third_party/drc:check`), and the adapting of its report for Ledare
-# (ledare/signoff/drc's `drc_adapt`), which writes the report whether or not
-# the layout passes; the run fails, with the decks' logs, where a deck does.
-# The DRC test reads the report, and so can any other target. On one CPU, as
+# DRC of a layout that no block draws, a test's fixture's
+# (ledare/signoff/drc's `variants_fixture_layout`), with the decks that drc
+# configures: DRC's two actions (`drc_actions`), the DRC package's run of its
+# decks (`//third_party/drc:check`), and the adapting of its report for
+# Ledare (ledare/signoff/drc's `drc_adapt`), which writes the report whether
+# or not the layout passes; the run fails, with the decks' logs, where a deck
+# does. A block's DRC is a run of its sign-off reports (`signoff_reports`,
+# ledare/signoff_reports.bzl), of the same two actions. On one CPU, as
 # Ledare's actions are, KLayout's deck on one thread. The run's tools carry
 # the files of the PDKs that they read, every PDK's, as LVS's do.
 layout_drc = rule(
@@ -1457,101 +1492,11 @@ layout_drc = rule(
         # The name of the directory of what it keeps of the decks' files, in
         # the package.
         "files": attr.string(mandatory = True),
-        # The layout's `name_<pdk>_layout`.
+        # The layout's LedareLayoutInfo.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
         "report": attr.output(mandatory = True),
         "_adapt": attr.label(default = "//ledare/signoff/drc:drc_adapt", executable = True, cfg = "exec"),
         "_check": attr.label(default = "//third_party/drc:check", executable = True, cfg = "exec"),
-    },
-)
-
-def _layout_signoff_impl(ctx):
-    layout = ctx.attr.layout[LedareLayoutInfo]
-    pdk_info = layout.pdk_info
-    answers = pdk_info.answers["signoff"]
-    report = ctx.outputs.report
-
-    # What the fill left out of the blocks' fill, and the counts where the
-    # layout's fill is mirrored across the middle, which the report lists.
-    fill_removed = getattr(layout, "fill_removed", None)
-    removed = [fill_removed] if fill_removed else []
-    fill_mirrored = getattr(layout, "fill_mirrored", None)
-    mirrored = [fill_mirrored] if fill_mirrored else []
-    bins = [pdk_info.model_bins] if pdk_info.model_bins != None else []
-    single_cpu_action(
-        ctx,
-        runner = ctx.attr._signoff[DefaultInfo].files_to_run,
-        args = [
-            "report",
-            "--cells=" + layout.cells.path,
-            "--circuit=" + layout.circuit.path,
-            "--pdk-manifest=" + pdk_info.manifest.path,
-            "--answers=" + answers.path,
-            "--report=" + report.path,
-        ] + ["--fill_removed=" + f.path for f in removed] + ["--fill_mirrored=" + f.path for f in mirrored],
-        inputs = [layout.cells, layout.circuit, answers, pdk_info.manifest, pdk_info.descriptor] + bins + removed + mirrored,
-        outputs = [report],
-        mnemonic = "LedareSignoff",
-        progress_message = "Checking the cells of %{label} for what sign-off checks",
-    )
-    return [DefaultInfo(files = depset([report]), data_runfiles = ctx.runfiles(files = [report]))]
-
-# The sign-off report of a layout, `name_<pdk>_signoff_report` (`report`, the
-# program ledare/signoff/program): the checks of the hazards of the PDK's
-# catalogue that read the cells and the circuit that the layout action drew,
-# the tap distance and the well bias, as a build action, which writes its
-# SignoffReport whether or not the layout passes, without what the block
-# lists, which the test, `name_<pdk>_signoff`, reads; and the placements whose
-# fill gave way under their placers' metal, of the fill's record beside the
-# GDS, which the sign-off table lists. The action passes the PDK's manifest,
-# descriptor, model bins and answers file (`PdkInfo.answers["signoff"]`).
-layout_signoff = rule(
-    implementation = _layout_signoff_impl,
-    attrs = {
-        # The layout's `name_<pdk>_layout`.
-        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
-        "report": attr.output(mandatory = True),
-        "_signoff": attr.label(default = "//ledare/signoff:report", executable = True, cfg = "exec"),
-    },
-)
-
-def _circuit_signoff_impl(ctx):
-    circuit = ctx.attr.circuit[LedareCircuitInfo]
-    pdk_info = circuit.pdk_info
-    answers = pdk_info.answers["signoff"]
-    report = ctx.actions.declare_file(ctx.label.name + ".binpb")
-    bins = [pdk_info.model_bins] if pdk_info.model_bins != None else []
-    single_cpu_action(
-        ctx,
-        runner = ctx.attr._signoff[DefaultInfo].files_to_run,
-        args = [
-            "circuit",
-            "--circuit=" + circuit.circuit.path,
-            "--pdk-manifest=" + pdk_info.manifest.path,
-            "--answers=" + answers.path,
-            "--report=" + report.path,
-        ],
-        inputs = [circuit.circuit, answers, pdk_info.manifest, pdk_info.descriptor] + bins,
-        outputs = [report],
-        mnemonic = "LedareCircuitSignoff",
-        progress_message = "Checking the circuit of %{label} for what sign-off checks without a layout",
-    )
-    return [DefaultInfo(files = depset([report]), data_runfiles = ctx.runfiles(files = [report]))]
-
-# The sign-off report of a circuit alone, `<name>.binpb` (`circuit` of the
-# program ledare/signoff/program, as `layout_signoff` runs its `report`): the
-# checks of the hazards of the PDK's catalogue that read the circuit alone,
-# the well bias, the device sizes, the MOS capacitors' gate area and the
-# speed-critical fanout, with every other hazard that the PDK answers as
-# unchecked, of a sweep's variant that draws no layout (`ledare_sweep`'s
-# `layout = False`), as an in-process `schematic_only` sweep's
-# `circuit_signoff` measures it (ledare/sweep/sweep.py).
-circuit_signoff = rule(
-    implementation = _circuit_signoff_impl,
-    attrs = {
-        # The block's `name_<pdk>_schematic_circuit`.
-        "circuit": attr.label(mandatory = True, providers = [LedareCircuitInfo]),
-        "_signoff": attr.label(default = "//ledare/signoff:report", executable = True, cfg = "exec"),
     },
 )
 

@@ -5778,35 +5778,37 @@ cases); the table lists it under "Spec errors", where `schematic_only` drew the
 layout for it. The circuit-only sign-off reads the circuit from the schematic,
 `name_<pdk>_schematic_circuit`, which returns `LedareCircuitInfo`
 (ledare/layout/layout.bzl), whose block, process and circuit are
-LedareLayoutInfo's fields of the same names: the circuit's sign-off
-(`circuit_signoff`, the sign-off program's `circuit`, as `schematic_only`'s
-`circuit_signoff` ran it), and each check of `_POOL_CHECKS` whose traits state
+LedareLayoutInfo's fields of the same names: the runs of the variant's
+circuit-only sign-off reports, `name_<pdk>_circuit_signoff_reports`
+(`signoff_reports` of a circuit, ledare/signoff_reports.bzl), the circuit's
+sign-off (the sign-off program's `circuit`, as `schematic_only`'s
+`circuit_signoff` ran it), and each tool of a circuit's mode that reads the
+electromigration check's pool, the checks of `_POOL_CHECKS` whose traits state
 `cells = False` (`_circuit_checks`), with the electromigration check's pool and
 the hot carrier check's pool of channels planned from that circuit and their
 readings, as `_layout_checks` makes them of the circuit that a layout drew,
-which is the schematic's too. Those rules, a pool check's report and its test's
-arguments take the circuit in the place of `layout` (`circuit`,
-`drawn_or_circuit` in ledare/spec/simulation.bzl), and a check that reads cells
-refuses it at analysis. Each such attribute, and `without_cells`, is set only
-where it applies, so that every other target's attributes and actions are as
-they were, which the pool gate and `aquery` of the inverter's and the buffer's
-targets showed. The sweep's entries are the spec check before layout, the
-circuit's sign-off as its `signoff`, and each of those checks; its table, given
-`--no-layout`, has no column of a layout's checks, and those checks alone count
-in `volts`. A variant's own sign-off table and views read no circuit-only
-report, as they are a layout's; their arguments take `drawn` too
-(`_signoff_table_arguments`), so that a variant that draws none states no
-`--layout` and its table is a block's without a layout, rather than asking for
-the DRC report that it has none of, which failed each such variant's manual
-`signoff_table_consistency_test` until step 3; every other block's and variant's
-arguments, of `drawn` True, are as they were. *Rejected:* the layout's sign-off
-report alone (decision 6's other option), which draws the layout; the variant's
-`has_layout = False`, which its parameters refuse of a block with a layout, and
-which would run no sign-off; a LedareLayoutInfo without cells in the place of
-the circuit, on which a rule that reads cells would fail on a None, where
-`circuit` names what it is; a table's column dropped where no variant has its
-report, which a drawn sweep whose every DRC report failed to build would lose
-with its `error`.
+which is the schematic's too. Those rules and a pool check's test's arguments
+take the circuit in the place of `layout` (`circuit`, `drawn_or_circuit` in
+ledare/spec/simulation.bzl), and a tool that reads cells has no run of a circuit
+alone. Each such attribute, and `without_cells`, is set only where it applies,
+so that every other target's attributes and actions are as they were, which the
+pool gate and `aquery` of the inverter's and the buffer's targets showed. The
+sweep's entries are the spec check before layout, the circuit's sign-off as its
+`signoff`, and each of those checks; its table, given `--no-layout`, has no
+column of a layout's checks, and those checks alone count in `volts`. A
+variant's own sign-off table and views read no circuit-only report, as they are
+a layout's; their arguments take `drawn` too (`_signoff_table_arguments`), so
+that a variant that draws none states no `--layout` and its table is a block's
+without a layout, rather than asking for the DRC report that it has none of,
+which failed each such variant's manual `signoff_table_consistency_test` until
+step 3; every other block's and variant's arguments, of `drawn` True, are as
+they were. *Rejected:* the layout's sign-off report alone (decision 6's other
+option), which draws the layout; the variant's `has_layout = False`, which its
+parameters refuse of a block with a layout, and which would run no sign-off; a
+LedareLayoutInfo without cells in the place of the circuit, on which a rule that
+reads cells would fail on a None, where `circuit` names what it is; a table's
+column dropped where no variant has its report, which a drawn sweep whose every
+DRC report failed to build would lose with its `error`.
 
 **A sweep of Bazel targets checks the spec's tests that its `tests` names alone,
 `test_<name>`, by the runner's `--test`, which its variants' spec checks' pools

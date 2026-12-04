@@ -310,7 +310,9 @@ one's failure. An entry that Bazel stopped for another reason than a failure, as
   report.
 - Each variant's views, which are its manual targets, as a block's:
   `bazel build //scratch/sweeps/inverter:widths_wn1p2um_wp3p0um_gf180mcuD_signoff_view`,
-  `_parameters_view`, `_verification_view`, `_render`, `_drc_report`.
+  `_parameters_view`, `_verification_view`, `_render`, and `_signoff_reports`,
+  whose output group of a check's key, `--output_groups=drc`, builds that
+  check's report alone.
 - Each variant's complete parameters, `<name>_<variant>_<pdk>_parameters`, whose
   `_parameters_view` shows them.
 
@@ -325,18 +327,17 @@ the table lists under "Spec errors": the runner's words for a block under test
 without a layout's cells, "... has no layout cells, so its spec can't measure
 its layout". Leave such a test out (`tests`, or a `verification` without it), or
 keep the layout. Each variant has a circuit-only sign-off of its circuit from
-its schematic: the circuit's sign-off,
-`<name>_<variant>_<pdk>_circuit_signoff_report`, the well bias, the device
-sizes, the MOS capacitors' gate area and the speed-critical fanout, which the
-table shows as `signoff` (on sky130A, which answers the well bias unchecked,
-against Ledare's rough estimate of it, which the legend names); and the checks
-that read the electromigration check's pool and no drawn cells, the diode bias,
-the hot carriers, the preferred resistor currents, the resistor currents and the
-voltages, the pool simulated from that circuit, which it shows as `volts`. So a
-screening sweep of sizes and bias meets the voltage figures before any layout.
-The table has no size, DRC, LVS, `sym`, `match` or `em` column, and each
-measurement's cell is the schematic's alone. The inverter on gf180mcuD at its
-parameters:
+its schematic, the runs of `<name>_<variant>_<pdk>_circuit_signoff_reports`: the
+circuit's sign-off, the well bias, the device sizes, the MOS capacitors' gate
+area and the speed-critical fanout, which the table shows as `signoff` (on
+sky130A, which answers the well bias unchecked, against Ledare's rough estimate
+of it, which the legend names); and the checks that read the electromigration
+check's pool and no drawn cells, the diode bias, the hot carriers, the preferred
+resistor currents, the resistor currents and the voltages, the pool simulated
+from that circuit, which it shows as `volts`. So a screening sweep of sizes and
+bias meets the voltage figures before any layout. The table has no size, DRC,
+LVS, `sym`, `match` or `em` column, and each measurement's cell is the
+schematic's alone. The inverter on gf180mcuD at its parameters:
 
 ```
 variant  signoff  volts  delay   energy  energy_budget  output_high  output_low  peak_gain  switching_threshold

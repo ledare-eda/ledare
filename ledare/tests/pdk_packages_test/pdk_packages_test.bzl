@@ -210,8 +210,9 @@ checks_metadata_file = rule(
     },
 )
 
-# Expected toolbox tool traits matching `ledare/layout/layout.bzl` and
-# `_POOL_CHECKS` / `_CIRCUIT_POOL_CHECKS` in `ledare/ledare.bzl`.
+# Expected toolbox tool traits: those of the actions that the per-check report
+# targets declared before the sign-off reports ran the tools
+# (`ledare/signoff_reports.bzl`), whose command lines they keep.
 _EXPECTED_POOL_TOOL_TRAITS = {
     "diode_bias": struct(
         answers_set = "voltages",
