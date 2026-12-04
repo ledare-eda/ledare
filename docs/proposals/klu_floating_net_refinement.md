@@ -13,6 +13,11 @@ and is **off by default** (`klu_refine=off`). Neither compiled decks nor
 `ledare/sim` nor any block, bench, limit, or golden is changed; the adoption
 decision follows this study.
 
+An independent review on 2026-12-04 confirmed the study's main measurements and
+found defects in the prototype that must be fixed before it is adopted. They are
+listed under [Review of this study](#review-of-this-study), which also corrects
+some statements below.
+
 ## The question
 
 Does ngspice's double-precision cancellation error on nets with no DC path
@@ -573,10 +578,13 @@ in `NIconvTest` before enabling by default in compiled decks.**
 
 Specifically:
 
-- Restricting `apply` to `CKTmode & (MODEDCOP | MODEDCTRANCURVE | MODEINITTRAN)`
-  (skipping transient time steps, where `0 / 37.76 M` steps needed refinement)
-  eliminates the `1.29×–2.48×` transient slowdown completely while keeping 100%
-  of the convergence and KCL benefits.
+- Restricting `apply` to `CKTmode & MODEDC`, which is
+  `MODEDCOP | MODETRANOP | MODEDCTRANCURVE` (skipping transient time steps,
+  where `0 / 37.76 M` steps needed refinement), is expected to remove the
+  `1.29×–2.48×` transient slowdown while keeping the convergence and KCL
+  benefits. This variant is not built or measured yet. `MODETRANOP` is a
+  transient's initial operating point; `MODEINITTRAN`, which an earlier version
+  of this text named, is its first time step.
 - Because `apply` already evaluates the exact branch-wise KCL residual
   `r = b - A_exact * x` (or can evaluate the nonlinear KCL residual on
   convergence), checking residual consistency — or running `tranop` at
@@ -598,3 +606,84 @@ Specifically:
      `A_dev`/branch-residual GMRES patch behind an option, or may prefer an
      extended-precision (`long double` / quad) matrix assembly; until upstream
      responds, Ledare would carry the patch across ngspice version bumps.
+
+______________________________________________________________________
+
+## Review of this study
+
+An independent review and a separate rerun, both on 2026-12-04 at
+`28e8e090d0453d020d6bad81fdf30d637dfcbb25`, checked the prototype and the
+measurements above.
+
+### What was confirmed
+
+- **Option `off`:** the simulator built with the patch and the one built on
+  `main` wrote identical raw data for `op`, `dc`, `tran` and `ac` under KLU and
+  SPARSE, and for `noise` under SPARSE.
+- **Downstream convergence:** a rerun of all `2,154` downstream decks with a
+  harness written for the purpose gave `119` failing decks (`156` aborted
+  analyses) on `main` and none under `apply`, with the same counts per block
+  group as M4. The gain-control reference currents (`11.999 pA` and
+  `31.07367 µA`) and the converged-current differences (`80.1 pA`, `285.8 pA`)
+  reproduced.
+- **`apply` against an independent reference:** for two off series PMOS with the
+  net between them floating, the net's equilibrium was found on `main` by
+  forcing the net with a source, without wires or series resistance, and
+  locating the zero of the source's current. `apply` on the floating circuit
+  agreed with it to all 12 printed digits for wire resistances from `1 mΩ` to
+  `1 kΩ`, with `nrd = 0` and `nrd = 0.2`. `main` failed 8 of those 14 cases.
+- **The `+32.265 V` case:** on the downstream deck itself, `main` accepts the
+  same state at `reltol = 1e-3` and `1e-4` when the node starts there, and
+  leaves it at `1e-5`. `main` also accepts a similar state on a standalone
+  `gf180mcuD` NMOS. The false convergence therefore belongs to stock ngspice;
+  `apply` makes it reachable from the default start, where `main` reaches the
+  right state by `dyngmin`. The `71.5 nA` residual and the well-conditioned
+  control quoted in M4 were not reproduced, and their scripts were not kept.
+- **Repository rail currents:** `57.4 pA` on `buck_stage` and `15.3–16.3 pA` on
+  `power_switch` reproduced.
+
+### Defects in the prototype
+
+1. **`apply` can make an exact answer worse and report success.** The residual
+   adds each row's branch currents in plain double precision, so two large
+   currents that cancel erase a small term before they cancel. The correction is
+   then accepted without a check that the residual fell. A 1 V source across
+   `1 GΩ`, `1 nΩ` and `−1 nΩ` in parallel gives the exact `−1 nA` under `off`
+   and `−7 nA` under `apply`, with the solve reported as converged. The fix is a
+   compensated sum, and accepting a correction only when the residual improves.
+2. **`measure` can change the solve it measures.** Loading resistors after the
+   other devices changes the order of the sums on a shared node. A deck with a
+   current source, two resistors and a `VCCS` of gain `−2^30` on one node gives
+   `0.75 V` under `off` and `1 V` under `measure`, which reports no correction.
+   A BSIM4 deck with `rbodymod = 2` and no `VCCS` differs in the last bit.
+   `measure` is therefore not a bit-exact baseline in general. M4 and M5 compare
+   against the separate pre-patch binary and do not depend on it; M3's `max_dv`
+   is relative to `measure`'s own assembly.
+
+### Corrections to statements above
+
+- **DC sweep counts.** The harness read `over_points` where the simulator prints
+  `over_pts`, so it counted no sweep point over tolerance whatever the result.
+  The key is fixed. A recount from the kept detailed records confirms
+  `0 / 309,620` for the nominal corpus. The `35,280` mismatch points exist only
+  as a summary and are not recounted.
+- **What the transient counter measures.** "Steps over tolerance" counts
+  accepted steps after time zero on which the last linear solve's voltage
+  correction exceeded `reltol × |v| + vntol`. It leaves out currents, earlier
+  Newton iterations and rejected steps. `0 / 37,763,382` is that count. It does
+  not show that waveforms are unchanged.
+- **Rail currents against tolerance.** The multiples quoted as "× `abstol`"
+  include the relative term of the tolerance. No checked result is shown to
+  change: `power_switch`'s off-current limit reads the load current, which moved
+  by less than `0.001 fA`, and `buck_stage` reads rail current through an energy
+  integral over the last period, which was not evaluated.
+- **The DC-only variant and the convergence check** in the recommendation are
+  proposals. Neither is built, and "keeps every benefit" is not measured. A
+  check of Kirchhoff's current law needs a bound for voltage roundoff: with a
+  milliohm wire, recomputing a wire's current from stored node voltages can
+  leave tens of picoamperes although the solve is right.
+
+### Not rerun
+
+The full M3 corpus, the waveform comparisons of M5, the downstream timings of
+M6, and M7's full suite were not rerun by the review.

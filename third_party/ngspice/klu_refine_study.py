@@ -502,7 +502,7 @@ def _m3_worker(args: tuple[Any, ...]) -> dict[str, Any]:
 
     any_over = any(
         int(k.get("over_tol", 0)) > 0
-        or int(k.get("over_points", 0)) > 0
+        or int(k.get("over_pts", 0)) > 0
         or int(k.get("steps_over_tol", 0)) > 0
         for k in krs
     )
@@ -615,7 +615,7 @@ def _run_m3(
                     )
             elif kind == "dc":
                 dc_pts += int(k.get("points", 0))
-                dc_over += int(k.get("over_points", 0))
+                dc_over += int(k.get("over_pts", 0))
                 dc_max_dv = max(dc_max_dv, dv)
             elif kind == "tran":
                 tran_steps += int(k.get("accepted", 0))
