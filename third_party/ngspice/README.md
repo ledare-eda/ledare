@@ -106,18 +106,39 @@ their mobility is as before, and so is their mismatch, which multiplies it by
 Upstream ngspice's master branch, whose BSIM4 is 4.8.3, has the old code
 (2026-11-08), and no report of it was found on its bug tracker: not reported.
 
-[`op_shunt_and_ncdump.patch`](op_shunt_and_ncdump.patch) fixes five
-operating-point soundness and diagnostic bugs in ngspice 47:
+[`op_shunt_and_ncdump.patch`](op_shunt_and_ncdump.patch) fixes six
+operating-point soundness and diagnostic issues in ngspice 47:
 
-- **Default-off transient operating-point fallback (`src/frontend/init.c`,
-  `src/spicelib/analysis/optran.c`)**: `cp_init` no longer invokes
-  `com_optran("1 1 1 100n 10u 0")`, so `nooptran` stays `TRUE` with no extra
-  startup output unless a deck or init file explicitly enables `optran`. In
-  `optran.c`, `static opiter` is initialized to `FALSE` (matching
-  `TSKnoOpIter = 0`) and `com_optran` always saves `opiter`, `ngminsteps` and
-  `nsrcsteps` when parsing arguments, so `com_optran(NULL)` on circuit reload or
-  `mc_source` preserves explicit `.control` settings instead of flipping
-  `TSKnoOpIter` to `1`.
+- **No transient operating point by construction (`src/frontend/init.c`,
+  `src/spicelib/analysis/cktop.c`, `src/spicelib/analysis/optran.c`)**: unlike
+  stock ngspice 47, which enables `optran 1 1 1 100n 10u 0` on startup in
+  `cp_init` and runs a 10 µs transient when DC stepping fails, this build has no
+  transient operating point at all. `cp_init` no longer calls `com_optran`
+  (leaving stock stepping defaults — direct solve on, 1 gmin step, 1 source step
+  — with zero startup output), `CKTop` never invokes `OPtran`, and `OPtran()`
+  returns `oldconverged` immediately. `com_optran` keeps stock storage semantics
+  (pre-circuit `.spiceinit` settings with step size `0` persist across load and
+  `mc_source` reloads; `.control` settings apply only to the current circuit and
+  do not leak into unrelated circuits or reloads), rejects any non-zero step
+  size with a clear `Error:` on stderr without mutating stepping settings, and
+  keeps step size `0` (such as compiled decks' `optran 1 1 1 0 0 0`) valid with
+  stock output (`Note: Optran is deselected.`).
+- **Entry-less circuit node check (`src/spicelib/analysis/cktsetup.c`)**: in
+  stock ngspice, a netlist node with no matrix entry (such as a node driven only
+  by an independent current source, `I1 0 n 1m`, or two current sources in
+  series) is silently omitted by SPARSE (`TRANSLATE=YES`) and triggers KLU's
+  `NodeCollapsing` compaction in `src/maths/KLU/klusmp.c` (added upstream in
+  `b08eb2266` for VBIC's `Rth = 0` thermal terminal `dt` in
+  `examples/vbic/self-heat-Rth_0.sp`), whose 0-based/1-based indexing bug on
+  `KLUmatrixNodeCollapsingNewToOld` shifts the solution mapping and corrupts
+  healthy nodes when an empty node precedes another node. After `DEVsetup` and
+  `rshunt` allocation and before `SMPconvertCOOtoCSC`, `CKTsetup` now walks all
+  allocated matrix entries (KLU's `KLUmatrixLinkedListCOO` and SPARSE's
+  `FirstInCol` via `IntToExtRowMap`/`IntToExtColMap`) and fails with
+  `E_SINGULAR` and an `Error:` naming each node missing a row or column entry.
+  Device-internal nodes whose names contain `#` other than `#branch` (created by
+  models via `CKTmkVolt`/`CKTmkCur`) are exempted; all netlist-named nodes and
+  `#branch` current equations are checked.
 - **Non-finite iterate rejection (`src/maths/ni/niconv.c`)**: `NIconvTest`
   previously checked only `isnan(new)`, letting `±inf` pass because
   `fabs(inf - old) > inf` is false. It now rejects
@@ -135,19 +156,23 @@ operating-point soundness and diagnostic bugs in ngspice 47:
   GΩ resistors reads 0.5 V before source stepping and 0.47619 V in a following
   plain `op` and during a `tran` whose own operating point was source-stepped.
   The patch restores `CKTgmin` to `gminstart` and `CKTdiagGmin` to `CKTgshunt`
-  in `gillespie_src`. `CKTdoJob` is intentionally not touched: `TSKgshunt` is
-  not yet populated from `.options gshunt` before the first direct solve, so
-  resetting `CKTdiagGmin` from `TSKgshunt` there would clear an explicit
-  `.options gshunt` on the first operating point.
+  in `gillespie_src`. `CKTdoJob` is intentionally not touched: `CKTdoJob`
+  already copies `TSKgshunt` into `CKTgshunt` (leaving `CKTdiagGmin` at `0` for
+  the initial direct solve), so copying `TSKgshunt` into `CKTdiagGmin` there
+  would add a diagonal shunt to the first direct solve and change a 1 mA / 1 kΩ
+  circuit with `.options gshunt=0.001` from 1 V to 0.5 V.
 - **Direct-solve node table (`src/spicelib/analysis/cktop.c`,
   `src/spicelib/analysis/cktncdump.c`, `src/include/ngspice/cktdefs.h`)**: when
-  the first direct `NIiter` call fails (and `!CKTnoOpIter`), `CKTop` snapshots
-  `CKTrhs` and `CKTrhsOld`, frees the snapshots on every exit, and if the whole
-  operating point fails prints a `Direct Solve Node Voltages` table via
-  `CKTncDumpDirect` (sharing row formatting and star rules with `CKTncDump`, and
-  starring non-finite values in both tables) before returning or exiting on
-  `ft_stricterror`. Nothing is printed when the operating point succeeds, and no
-  direct-solve table is printed when `noopiter` skips the direct solve.
+  the first direct `NIiter` call ends at the iteration limit
+  (`converged == E_ITERLIM`, so both `CKTrhs` and `CKTrhsOld` hold valid
+  `SMPsolve` iterates rather than a stamped right-hand side left by a load or
+  factorisation failure), `CKTop` snapshots `CKTrhs` and `CKTrhsOld`, frees the
+  snapshots on every exit, and if the whole operating point fails prints a
+  `Direct Solve Node Voltages` table via `CKTncDumpDirect` (in the same column
+  order and star rules as `CKTncDump`, and starring non-finite values in both
+  tables) before returning or exiting on `ft_stricterror`. No direct-solve table
+  is printed when the operating point succeeds, when `noopiter` skips direct
+  Newton, or when direct `NIiter` fails before solving (such as `E_SINGULAR`).
 - **Failing `dc` sweep node table (`src/spicelib/analysis/dctrcurv.c`)**:
   `DCtrCurv` returned directly when an operating point failed to converge,
   whereas `dcop.c`, `dctran.c`, `acan.c` and `noisean.c` print
@@ -165,10 +190,11 @@ same `gillespie_src` fix, which upstream has not picked up: not reported.
 [`klu_refactor_singleton.patch`](klu_refactor_singleton.patch) fixes a
 singularity check omitted from both singleton (`nk == 1`, unscaled and scaled)
 branches of `KLU_refactor` in `src/maths/KLU/klu_refactor.c` (SuiteSparse 3.7.0,
-`Copyright 2004-2009 Tim Davis`, `LGPL-2.1-or-later`; kept in its own patch file
-separate from the `BSD-3-Clause` ngspice core patch; see
-[ngspice-COPYING.txt](../licenses/ngspice-COPYING.txt)). Both `nk > 1` blocks in
-`klu_refactor.c` and `KLU_factor`'s singleton branch check `IS_ZERO (s)` and
+`Copyright 2004-2009 University of Florida` and `Tim Davis`,
+`LGPL-2.1-or-later`; see SuiteSparse 3.7.0 `KLU/README.txt` and
+[ngspice-COPYING.txt](../licenses/ngspice-COPYING.txt); kept in its own patch
+file separate from the `BSD-3-Clause` ngspice core patch). Both `nk > 1` blocks
+in `klu_refactor.c` and `KLU_factor`'s singleton branch check `IS_ZERO (s)` and
 flag `KLU_SINGULAR` (`numerical_rank`, `singular_col`, and early `FALSE` return
 under `halt_if_singular`), whereas `KLU_refactor`'s singleton branches wrote
 `Udiag [k1] = s` unchecked, allowing a singular 1×1 BTF block (such as a single
@@ -178,12 +204,14 @@ by zero in `KLU_solve` and return `inf`. Upstream ngspice's `pre-master-48` at
 on the same one-node KLU circuit: not fixed upstream, not reported.
 
 [`op_shunt_and_ncdump_test`](op_shunt_and_ncdump_test.py) regresses both
-`op_shunt_and_ncdump.patch` and `klu_refactor_singleton.patch` (default-off
-`optran` and explicit `optran` preservation across reloads, `NIconvTest`
-rejecting `+inf` on SPARSE and KLU, KLU 1-node singularity detection, cross-job
-and within-job source-stepping shunt checks, `.options gshunt` preservation on
-the first direct solve, `Direct Solve Node Voltages` vs `Last Node Voltages`,
-and failing `dc` sweep node tables).
+`op_shunt_and_ncdump.patch` and `klu_refactor_singleton.patch` (no-`OPtran`
+behaviour, non-zero `optran` error, two-circuit and `mc_source` storage
+semantics, SPARSE/KLU parity across the entry-less and no-DC battery,
+`NIconvTest` rejecting `+inf` on SPARSE and KLU, KLU 1-node singularity
+detection, cross-job and within-job source-stepping shunt checks,
+`.options gshunt` first-direct-solve preservation, `Direct Solve Node Voltages`
+on `E_ITERLIM` only vs `Last Node Voltages`, and failing `dc` sweep node
+tables).
 
 [`show_exact.patch`](show_exact.patch) lets `show` print each name whole and
 each real value in 17 significant digits, which read back to the same double,
@@ -301,12 +329,14 @@ its file's own).
    default output fails it: check the difference against an unpatched build of
    the release, and that Ledare's read-back still parses `show_exact`'s output
    (ledare/spec/runner/readback.rs, `shown`), before updating its `_DEFAULT`.
-7. Check whether the release still enables `OPtran` by default in `init.c` (and
-   whether `optran.c` preserves settings across `com_optran(NULL)`), checks
-   `!isfinite` in `NIconvTest` (`niconv.c`), fixes `gillespie_src`'s
-   `CKTdiagGmin` restore in `cktop.c`, snapshots direct-solve iterates in
-   `CKTop`, calls `CKTncDump` on operating-point failure in `dctrcurv.c`, or
-   checks `IS_ZERO (s)` in `KLU_refactor`'s singleton branches
-   (`klu_refactor.c`); drop any hunks it no longer needs from
+7. Check whether the release still enables `OPtran` in `init.c`/`cktop.c`
+   (keeping `OPtran` disabled in this build and `com_optran` rejecting non-zero
+   step size with stock storage semantics), checks for entry-less nodes after
+   setup in `cktsetup.c` (and whether KLU `NodeCollapsing` still mis-maps empty
+   columns), checks `!isfinite` in `NIconvTest` (`niconv.c`), fixes
+   `gillespie_src`'s `CKTdiagGmin` restore in `cktop.c`, snapshots direct-solve
+   iterates on `E_ITERLIM` in `CKTop`, calls `CKTncDump` on operating-point
+   failure in `dctrcurv.c`, or checks `IS_ZERO (s)` in `KLU_refactor`'s
+   singleton branches (`klu_refactor.c`); drop any hunks it no longer needs from
    `op_shunt_and_ncdump.patch` and `klu_refactor_singleton.patch`, and run
    `//third_party/ngspice:op_shunt_and_ncdump_test`.

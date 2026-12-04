@@ -2068,72 +2068,7 @@ fn a_process_that_holds_ngspices_pipes_keeps_the_kernel_to_its_deadline() {
 }
 
 #[test]
-fn transient_op_fallback_is_detected_on_stderr_only() {
-    assert!(transient_op_fallback("Note: Transient op started\n"));
-    assert!(transient_op_fallback(
-        "Circuit: * x\n  Note: Transient op started  \nNote: Transient op finished successfully\n"
-    ));
-    assert!(!transient_op_fallback("Note: Optran is deselected.\n"));
-    assert!(!transient_op_fallback("Circuit: * bench\n"));
-
-    // On stderr, the transient fallback fails the session.
-    let (directory, ngspice) = stand_in(
-        "kernel-optran-fallback",
-        "#!/bin/sh\nset -e\n\
-         cp \"$WHERE/plot.raw\" point.raw\n\
-         echo 'Warning: singular matrix:  check node float_n' >&2\n\
-         echo 'Note: Transient op started' >&2\n\
-         echo 'Note: Transient op finished successfully' >&2\n",
-    );
-    fs::write(directory.join("plot.raw"), raw("today", "x")).unwrap();
-    let solver = Solver {
-        ngspice,
-        environment: vec![
-            ("PATH".into(), std::env::var_os("PATH").unwrap_or_default()),
-            ("WHERE".into(), directory.clone().into()),
-        ],
-        deadline: Some(60),
-    };
-    let files = files_in(&directory.join("session"), &["point.arrow"]);
-    let error = execute(&request("* deck\n"), &directory, &solver, &files).unwrap_err();
-    let Error::Failed(message) = error else {
-        panic!("expected Error::Failed, got {error:?}");
-    };
-    assert!(
-        message.contains("transient fallback") && message.contains("not a DC solution"),
-        "{message}"
-    );
-    assert!(
-        message.contains("singular matrix warnings printed during session: float_n"),
-        "{message}"
-    );
-    assert_eq!(listed(&directory.join("session")), Vec::<String>::new());
-    fs::remove_dir_all(&directory).unwrap();
-
-    // The same text on stdout alone (e.g. `echo Note: Transient op started`)
-    // must not fail a sound session.
-    let (directory, ngspice) = stand_in(
-        "kernel-optran-stdout-ok",
-        "#!/bin/sh\nset -e\n\
-         cp \"$WHERE/plot.raw\" point.raw\n\
-         echo 'Note: Transient op started'\n",
-    );
-    fs::write(directory.join("plot.raw"), raw("today", "x")).unwrap();
-    let solver = Solver {
-        ngspice,
-        environment: vec![
-            ("PATH".into(), std::env::var_os("PATH").unwrap_or_default()),
-            ("WHERE".into(), directory.clone().into()),
-        ],
-        deadline: Some(60),
-    };
-    let files = files_in(&directory.join("session"), &["point.arrow"]);
-    execute(&request("* deck\n"), &directory, &solver, &files).unwrap();
-    fs::remove_dir_all(&directory).unwrap();
-}
-
-#[test]
-fn operating_point_nodes_prefers_direct_solve_and_scopes_to_op_failures() {
+fn operating_point_nodes_prefers_direct_solve_per_failure_and_scopes_to_op_failures() {
     let mut stdout = String::from(
         "Direct Solve Node Voltages\n\
          --------------------------\n\n\
@@ -2164,14 +2099,13 @@ fn operating_point_nodes_prefers_direct_solve_and_scopes_to_op_failures() {
                   Warning: singular matrix:  check node solo_a\n";
 
     let nodes = operating_point_nodes(&stdout, stderr);
-    assert!(nodes.has_direct_table);
-    assert_eq!(nodes.direct_non_converged.len(), 13);
+    assert_eq!(nodes.table, Some(NonConvergedTable::DirectSolve));
+    assert_eq!(nodes.non_converged.len(), 13);
     assert_eq!(
-        nodes.direct_non_converged[0],
+        nodes.non_converged[0],
         "x.xdut.x123.very_long_extracted_node_name_past_30_chars"
     );
-    assert_eq!(nodes.direct_non_converged[1], "v1#branch");
-    assert_eq!(nodes.last_attempt_non_converged, vec!["xdut.vdd.t17"]);
+    assert_eq!(nodes.non_converged[1], "v1#branch");
     assert_eq!(nodes.singular_warnings, vec!["solo_a", "pair_b", "pair_c"]);
 
     let summary = nodes.summary();
@@ -2190,8 +2124,8 @@ fn operating_point_nodes_prefers_direct_solve_and_scopes_to_op_failures() {
     assert!(!summary.contains("xdut.vdd.t17"), "{summary}");
     assert!(!summary.contains("last-attempt"), "{summary}");
 
-    // When `Direct Solve Node Voltages` exists with zero starred rows, do not
-    // present `Last Node Voltages` rows as the cause.
+    // When the first failed OP prints `Direct Solve Node Voltages` with zero
+    // starred rows, do not fall back to `Last Node Voltages` or a later OP.
     let empty_direct_stdout = "Direct Solve Node Voltages\n\
          --------------------------\n\n\
          Node                                   Last Voltage        Previous Iter\n\
@@ -2203,22 +2137,65 @@ fn operating_point_nodes_prefers_direct_solve_and_scopes_to_op_failures() {
          ----                                   ------------        -------------\n\
          xdut.vdd.t17                           0.00153455           0.00153873 *\n\n";
     let empty_direct = operating_point_nodes(empty_direct_stdout, "");
-    assert!(empty_direct.has_direct_table);
-    assert!(empty_direct.direct_non_converged.is_empty());
+    assert_eq!(empty_direct.table, Some(NonConvergedTable::DirectSolve));
+    assert!(empty_direct.non_converged.is_empty());
     assert_eq!(empty_direct.summary(), "");
 
-    // When `Direct Solve Node Voltages` is absent (e.g. `noopiter`), label the
-    // fallback explicitly as last-attempt nodes.
-    let last_only_stdout = "Last Node Voltages\n\
+    // Per-failure precedence (1): first failed OP skipped Newton (only
+    // `Last Node Voltages` starring `bad_first`); second failed OP printed a
+    // `Direct Solve Node Voltages` table starring `bad_second`. The second
+    // failure's direct table must NOT hide `bad_first`.
+    let last_then_direct_stdout = "DC solution failed -\n\n\
+         Last Node Voltages\n\
          ------------------\n\n\
          Node                                   Last Voltage        Previous Iter\n\
          ----                                   ------------        -------------\n\
-         last_bad                                          0                   -1 *\n\n";
-    let last_only = operating_point_nodes(last_only_stdout, "");
-    assert!(!last_only.has_direct_table);
+         bad_first                                         0                   -1 *\n\n\
+         Direct Solve Node Voltages\n\
+         --------------------------\n\n\
+         Node                                   Last Voltage        Previous Iter\n\
+         ----                                   ------------        -------------\n\
+         bad_second                                        1                   -1 *\n\n\
+         DC solution failed -\n\n\
+         Last Node Voltages\n\
+         ------------------\n\n\
+         Node                                   Last Voltage        Previous Iter\n\
+         ----                                   ------------        -------------\n\
+         src_second                                        0                   -1 *\n\n";
+    let last_then_direct = operating_point_nodes(last_then_direct_stdout, "");
+    assert_eq!(last_then_direct.table, Some(NonConvergedTable::LastAttempt));
+    assert_eq!(last_then_direct.non_converged, vec!["bad_first"]);
     assert_eq!(
-        last_only.summary(),
-        "\nlast-attempt non-converged nodes: last_bad"
+        last_then_direct.summary(),
+        "\nlast-attempt non-converged nodes: bad_first"
+    );
+
+    // Per-failure precedence (2): first failed OP printed a direct table for
+    // `bad_first`, second skipped Newton and starred `bad_second` in its
+    // last-attempt table. Only `bad_first` from the first failed OP is reported.
+    let direct_then_last_stdout = "Direct Solve Node Voltages\n\
+         --------------------------\n\n\
+         Node                                   Last Voltage        Previous Iter\n\
+         ----                                   ------------        -------------\n\
+         bad_first                                         1                   -1 *\n\n\
+         DC solution failed -\n\n\
+         Last Node Voltages\n\
+         ------------------\n\n\
+         Node                                   Last Voltage        Previous Iter\n\
+         ----                                   ------------        -------------\n\
+         src_first                                         0                   -1 *\n\n\
+         DC solution failed -\n\n\
+         Last Node Voltages\n\
+         ------------------\n\n\
+         Node                                   Last Voltage        Previous Iter\n\
+         ----                                   ------------        -------------\n\
+         bad_second                                        0                   -1 *\n\n";
+    let direct_then_last = operating_point_nodes(direct_then_last_stdout, "");
+    assert_eq!(direct_then_last.table, Some(NonConvergedTable::DirectSolve));
+    assert_eq!(direct_then_last.non_converged, vec!["bad_first"]);
+    assert_eq!(
+        direct_then_last.summary(),
+        "\ndirect-solve non-converged nodes: bad_first"
     );
 
     // End-to-end through `execute` on an operating-point error: direct-solve

@@ -23,9 +23,8 @@
 //! message's fields in number order.
 //!
 //! It returns UTF-8 text unchanged (`Output.text`) and fails a session if
-//! ngspice printed an error (`reported_error`) or reported a transient
-//! operating-point fallback on stderr (`transient_op_fallback`), even if
-//! ngspice exited 0 and wrote its outputs.
+//! ngspice printed an error (`reported_error`), even if ngspice exited 0 and
+//! wrote its outputs.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
@@ -69,10 +68,6 @@ pub const WRITTEN_TO: &str = ".";
 /// command and that is none, as a deck that a `.title *ng_script` line makes
 /// a script prints for each of its circuit's cards.
 const NO_SUCH_COMMAND: &str = "no such command available in ngspice";
-
-/// The line ngspice prints on stderr when `CKTop` falls back to its transient
-/// operating-point solver (`OPtran`, `src/spicelib/analysis/optran.c`).
-const TRANSIENT_OP_STARTED: &str = "Note: Transient op started";
 
 /// Maximum number of node names listed per category in an operating-point
 /// failure message before summarizing the rest as `(and N more)`.
@@ -1257,16 +1252,6 @@ fn error_message(line: &str) -> bool {
             .is_some_and(|after| word(after) || after.strip_prefix(' ').is_some_and(word))
 }
 
-/// Whether `stderr` shows that ngspice fell back to its transient
-/// operating-point solver (`OPtran`, `src/spicelib/analysis/optran.c`).
-/// Matched on `stderr` alone so a deck echoing the line to `stdout` cannot
-/// fail a sound session.
-pub fn transient_op_fallback(stderr: &str) -> bool {
-    stderr
-        .lines()
-        .any(|line| line.trim() == TRANSIENT_OP_STARTED)
-}
-
 /// Whether a reported error line is an ngspice operating-point failure
 /// (`cktop.c`, `dctran.c`, `noisean.c`).
 fn is_operating_point_error(line: &str) -> bool {
@@ -1276,7 +1261,6 @@ fn is_operating_point_error(line: &str) -> bool {
         || trimmed.starts_with("Error: NOISE operating point failed")
         || trimmed
             .starts_with("Error: AC operating point with variable 'Hertz' for noise sim failed")
-        || trimmed.starts_with("Error: Transient op failed")
 }
 
 /// Whether `stdout` carries ngspice's operating-point failure banner
@@ -1289,26 +1273,31 @@ fn has_operating_point_failure_marker(stdout: &str) -> bool {
     })
 }
 
+/// Which non-converged-node table the first failed operating point printed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NonConvergedTable {
+    /// `Direct Solve Node Voltages` (`CKTncDumpDirect` in `cktop.c`), printed
+    /// when the initial direct Newton solve hit its iteration limit.
+    DirectSolve,
+    /// `Last Node Voltages` (`CKTncDump` in `cktncdump.c`), used when the
+    /// first failed operating point did not produce a direct-solve table (for
+    /// example under `noopiter` or when direct Newton failed before solving).
+    LastAttempt,
+}
+
 /// Nodes named by ngspice when an operating point fails to converge or hits a
 /// singular matrix, read from the full logs so nodes are not lost past
 /// [`tail`].
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct OperatingPointNodes {
-    /// Whether ngspice printed a `Direct Solve Node Voltages` table
-    /// (`CKTncDumpDirect` in `src/spicelib/analysis/cktop.c`). When true,
-    /// [`Self::summary`] reports `direct_non_converged` and never presents
-    /// `last_attempt_non_converged` as the cause.
-    pub has_direct_table: bool,
-    /// Nodes flagged with ` *` in ngspice's `Direct Solve Node Voltages` table,
+    /// Which table the first failed operating point printed, if any.
+    pub table: Option<NonConvergedTable>,
+    /// Nodes flagged with ` *` in that first failed operating point's table,
     /// deduplicated in first-seen order.
-    pub direct_non_converged: Vec<String>,
-    /// Nodes flagged with ` *` in ngspice's `Last Node Voltages` table
-    /// (`CKTncDump` in `src/spicelib/analysis/cktncdump.c`), deduplicated in
-    /// first-seen order.
-    pub last_attempt_non_converged: Vec<String>,
+    pub non_converged: Vec<String>,
     /// Nodes named in `Warning: singular matrix:  check node(s) ...` on
     /// `stderr` (`src/maths/ni/niiter.c`, `niaciter.c`), deduplicated in
-    /// first-seen order.
+    /// first-seen order across the session.
     pub singular_warnings: Vec<String>,
 }
 
@@ -1317,20 +1306,15 @@ impl OperatingPointNodes {
     /// diagnostics, or an empty string if none were reported.
     pub fn summary(&self) -> String {
         let mut out = String::new();
-        if self.has_direct_table {
-            if !self.direct_non_converged.is_empty() {
-                out.push('\n');
-                out.push_str(&format_node_list(
-                    "direct-solve non-converged nodes",
-                    &self.direct_non_converged,
-                ));
-            }
-        } else if !self.last_attempt_non_converged.is_empty() {
+        if let Some(table) = self.table
+            && !self.non_converged.is_empty()
+        {
+            let label = match table {
+                NonConvergedTable::DirectSolve => "direct-solve non-converged nodes",
+                NonConvergedTable::LastAttempt => "last-attempt non-converged nodes",
+            };
             out.push('\n');
-            out.push_str(&format_node_list(
-                "last-attempt non-converged nodes",
-                &self.last_attempt_non_converged,
-            ));
+            out.push_str(&format_node_list(label, &self.non_converged));
         }
         if !self.singular_warnings.is_empty() {
             out.push('\n');
@@ -1379,33 +1363,27 @@ fn singular_matrix_nodes(line: &str) -> Option<(&str, Option<&str>)> {
     None
 }
 
-/// Extracts direct-solve and last-attempt non-converged nodes from `stdout`
-/// (`Direct Solve Node Voltages` and `Last Node Voltages` lines ending in
-/// ` *`) and singular-matrix warnings from `stderr`
+/// Extracts non-converged nodes for the first failed operating point from
+/// `stdout` — using its `Direct Solve Node Voltages` table if it printed one
+/// and otherwise its `Last Node Voltages` table — and session-wide
+/// singular-matrix warnings from `stderr`
 /// (`Warning: singular matrix:  check node(s) ...`).
 pub fn operating_point_nodes(stdout: &str, stderr: &str) -> OperatingPointNodes {
-    #[derive(Clone, Copy)]
-    enum TableKind {
-        Direct,
-        LastAttempt,
-    }
     enum TableState {
         Idle,
-        Header(TableKind, usize),
-        Rows(TableKind),
+        Header(NonConvergedTable, usize),
+        Rows,
     }
 
     let table_heading = |line: &str| match line.trim() {
-        "Direct Solve Node Voltages" => Some(TableKind::Direct),
-        "Last Node Voltages" => Some(TableKind::LastAttempt),
+        "Direct Solve Node Voltages" => Some(NonConvergedTable::DirectSolve),
+        "Last Node Voltages" => Some(NonConvergedTable::LastAttempt),
         _ => None,
     };
 
-    let mut has_direct_table = false;
-    let mut direct_non_converged = Vec::new();
-    let mut seen_direct = HashSet::new();
-    let mut last_attempt_non_converged = Vec::new();
-    let mut seen_last_attempt = HashSet::new();
+    let mut table = None;
+    let mut non_converged = Vec::new();
+    let mut seen_non_converged = HashSet::new();
     let mut singular_warnings = Vec::new();
     let mut seen_singular = HashSet::new();
     let mut state = TableState::Idle;
@@ -1438,38 +1416,29 @@ pub fn operating_point_nodes(stdout: &str, stderr: &str) -> OperatingPointNodes 
                         None
                     )
                 ) {
-                    if matches!(kind, TableKind::Direct) {
-                        has_direct_table = true;
-                    }
-                    state = TableState::Rows(kind);
+                    table = Some(kind);
+                    state = TableState::Rows;
                 } else if seen_lines >= 5 {
                     state = TableState::Idle;
                 } else {
                     state = TableState::Header(kind, seen_lines + 1);
                 }
             }
-            TableState::Rows(kind) => {
+            TableState::Rows => {
                 if line.trim().is_empty() {
-                    state = TableState::Idle;
-                    continue;
+                    // Stop after the first failed operating point's own primary
+                    // table: if it had a direct-solve table, ignore its paired
+                    // Last Node Voltages table and any later failed OP's tables;
+                    // if it had only a Last Node Voltages table, ignore any
+                    // later failed OP's tables.
+                    break;
                 }
                 if let Some(prefix) = line.strip_suffix(" *") {
                     let mut cols = prefix.split_whitespace();
                     if let (Some(node), Some(_last), Some(_prev), None) =
                         (cols.next(), cols.next(), cols.next(), cols.next())
                     {
-                        match kind {
-                            TableKind::Direct => {
-                                push_unique(&mut direct_non_converged, &mut seen_direct, node);
-                            }
-                            TableKind::LastAttempt => {
-                                push_unique(
-                                    &mut last_attempt_non_converged,
-                                    &mut seen_last_attempt,
-                                    node,
-                                );
-                            }
-                        }
+                        push_unique(&mut non_converged, &mut seen_non_converged, node);
                     }
                 }
             }
@@ -1486,9 +1455,8 @@ pub fn operating_point_nodes(stdout: &str, stderr: &str) -> OperatingPointNodes 
     }
 
     OperatingPointNodes {
-        has_direct_table,
-        direct_non_converged,
-        last_attempt_non_converged,
+        table,
+        non_converged,
         singular_warnings,
     }
 }
@@ -1821,12 +1789,6 @@ fn simulated(
                 String::new()
             };
         return failed(format!("ngspice reported an error: {line}{nodes}\n{log}"));
-    }
-    if transient_op_fallback(&stderr_text) {
-        let nodes = operating_point_nodes(&stdout_text, &stderr_text).summary();
-        return failed(format!(
-            "operating point was reached by ngspice's transient fallback, which is not a DC solution:{nodes}\n{log}"
-        ));
     }
     let session = Session::create(files.directory())?;
     let result = outputs(request, directory, targets, &log, &session)?;

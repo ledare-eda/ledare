@@ -849,22 +849,25 @@ class KernelTest(unittest.TestCase):
             ),
         )
 
-    def test_failed_operating_points_and_transient_fallback_fail_the_session(
+    def test_failed_operating_points_and_disabled_optran_fail_the_session(
         self,
     ) -> None:
         """With real patched ngspice:
-        - With no `optran` line, a capacitor-only node fails directly (default
-          fallback is disabled in ngspice).
-        - With explicit `optran 1 1 1 100n 10u 0`, the fallback runs on stderr
-          and is rejected by the kernel's secondary stderr check.
+        - With no `optran` line, a capacitor-only node fails directly.
+        - Explicitly enabling `optran` (non-zero step size) — directly, with
+          `set printinfo`, with `op >& file`, or from `.spiceinit` — always
+          fails the session because this build has no transient operating point.
         - Echoing `Note: Transient op started` on stdout in a sound 1 V deck
           does not fail the session.
         - Under KLU, the one-node capacitor-only circuit fails even when only
           an unrelated finite node is saved.
+        - A healthy 1 mA / 1 kOhm leg beside a singular capacitor leg under KLU
+          does not dump a direct-solve table starring the healthy node.
         - Failing `op`, `tran`, and `dc` analyses report direct-solve
-          non-converged nodes when a direct solve ran (not source-stepping
-          last-attempt nodes), last-attempt nodes under `noopiter`, and
-          singular-matrix warnings printed during the session.
+          non-converged nodes for the first failed OP when its direct solve hit
+          the iteration limit, last-attempt nodes when it did not, and
+          session-wide singular-matrix warnings; a second failed OP's tables do
+          not override the first failed OP's tables.
         - An unrelated error after an earlier recovered singular-matrix warning
           does not attach singular-matrix node diagnostics."""
         # Sound session echoing `Note: Transient op started` to stdout succeeds.
@@ -882,6 +885,15 @@ class KernelTest(unittest.TestCase):
             outputs=[session_pb2.Output(name="0_0.raw", plot_prefix=_OP)],
         )
         self.assertEqual(self.simulate(sound_echo, None, {}, 60), (0, ""))
+
+        direct_vs_last_body = (
+            "V1 sup 0 1\n"
+            "R1 sup 0 1k\n"
+            "B1 direct_bad 0 V = (v(sup) > 0.5) ? ((v(direct_bad) > 0) ? -1 : 1) : 0\n"
+            "R2 direct_bad 0 1k\n"
+            "B2 src_bad 0 V = (v(sup) > 0.0005 && v(sup) < 0.5) ? ((v(src_bad) > 0) ? -1 : 1) : 0\n"
+            "R3 src_bad 0 1k\n"
+        )
 
         cases: list[
             tuple[
@@ -913,7 +925,7 @@ class KernelTest(unittest.TestCase):
                 ("Transient op started",),
             ),
             (
-                "explicit optran rejected on stderr",
+                "explicit enabling optran fails",
                 "* nodc with explicit optran\n"
                 "I1 0 n 1m\n"
                 "C1 n 0 1u\n"
@@ -927,11 +939,67 @@ class KernelTest(unittest.TestCase):
                 [],
                 ("0_0.raw", _OP),
                 (
-                    "transient fallback",
-                    "not a DC solution",
-                    "singular matrix warnings printed during session: n",
+                    "Transient operating point (optran with non-zero step size) is disabled in this build.",
                 ),
-                (),
+                ("Transient op started",),
+            ),
+            (
+                "explicit enabling optran with set printinfo fails",
+                "* nodc with explicit optran and set printinfo\n"
+                "I1 0 n 1m\n"
+                "C1 n 0 1u\n"
+                ".control\n"
+                "set filetype=binary\n"
+                "set printinfo\n"
+                "optran 1 1 1 100n 10u 0\n"
+                "op\n"
+                f"write {kernel.OUTPUT}/0_0.raw all\n"
+                ".endc\n"
+                ".end\n",
+                [],
+                ("0_0.raw", _OP),
+                (
+                    "Transient operating point (optran with non-zero step size) is disabled in this build.",
+                ),
+                ("Transient op started",),
+            ),
+            (
+                "explicit enabling optran with op redirected to file fails",
+                "* nodc with explicit optran and redirected op\n"
+                "I1 0 n 1m\n"
+                "C1 n 0 1u\n"
+                ".control\n"
+                "set filetype=binary\n"
+                "optran 1 1 1 100n 10u 0\n"
+                "op >& ./op.log\n"
+                f"write {kernel.OUTPUT}/0_0.raw all\n"
+                ".endc\n"
+                ".end\n",
+                [],
+                ("0_0.raw", _OP),
+                (
+                    "Transient operating point (optran with non-zero step size) is disabled in this build.",
+                ),
+                ("Transient op started",),
+            ),
+            (
+                "enabling optran in spiceinit fails even with printinfo and redirected op",
+                "* nodc with spiceinit optran\n"
+                "I1 0 n 1m\n"
+                "C1 n 0 1u\n"
+                ".control\n"
+                "set filetype=binary\n"
+                "set printinfo\n"
+                "op >& ./op.log\n"
+                f"write {kernel.OUTPUT}/0_0.raw all\n"
+                ".endc\n"
+                ".end\n",
+                ["optran 1 1 1 100n 10u 0"],
+                ("0_0.raw", _OP),
+                (
+                    "Transient operating point (optran with non-zero step size) is disabled in this build.",
+                ),
+                ("Transient op started",),
             ),
             (
                 "klu one-node fails even when saving only a finite node",
@@ -955,7 +1023,33 @@ class KernelTest(unittest.TestCase):
                     "The operating point could not be simulated successfully.",
                     "singular matrix warnings printed during session: n",
                 ),
-                (),
+                ("direct-solve non-converged nodes",),
+            ),
+            (
+                "klu singular leg beside healthy current-driven leg does not star healthy node",
+                "* singular beside healthy I/R leg\n"
+                ".options klu\n"
+                "I1 0 ok 1m\n"
+                "R1 ok 0 1k\n"
+                "I2 0 n 1m\n"
+                "C1 n 0 1u\n"
+                ".control\n"
+                "set filetype=binary\n"
+                "optran 1 1 1 0 0 0\n"
+                "op\n"
+                f"write {kernel.OUTPUT}/0_0.raw all\n"
+                ".endc\n"
+                ".end\n",
+                [],
+                ("0_0.raw", _OP),
+                (
+                    "The operating point could not be simulated successfully.",
+                    "singular matrix warnings printed during session: n",
+                ),
+                (
+                    "direct-solve non-converged nodes",
+                    "last-attempt non-converged nodes",
+                ),
             ),
             (
                 "tran initial op fails",
@@ -1023,13 +1117,7 @@ class KernelTest(unittest.TestCase):
             ),
             (
                 "direct solve nodes preferred over source-stepping nodes",
-                "* direct_bad vs src_bad\n"
-                "V1 sup 0 1\n"
-                "R1 sup 0 1k\n"
-                "B1 direct_bad 0 V = (v(sup) > 0.5) ? ((v(direct_bad) > 0) ? -1 : 1) : 0\n"
-                "R2 direct_bad 0 1k\n"
-                "B2 src_bad 0 V = (v(sup) > 0.0005 && v(sup) < 0.5) ? ((v(src_bad) > 0) ? -1 : 1) : 0\n"
-                "R3 src_bad 0 1k\n"
+                f"* direct_bad vs src_bad\n{direct_vs_last_body}"
                 ".control\n"
                 "set filetype=binary\n"
                 "optran 1 1 1 0 0 0\n"
@@ -1047,13 +1135,7 @@ class KernelTest(unittest.TestCase):
             ),
             (
                 "noopiter falls back to last-attempt label",
-                "* noopiter last attempt\n"
-                "V1 sup 0 1\n"
-                "R1 sup 0 1k\n"
-                "B1 direct_bad 0 V = (v(sup) > 0.5) ? ((v(direct_bad) > 0) ? -1 : 1) : 0\n"
-                "R2 direct_bad 0 1k\n"
-                "B2 src_bad 0 V = (v(sup) > 0.0005 && v(sup) < 0.5) ? ((v(src_bad) > 0) ? -1 : 1) : 0\n"
-                "R3 src_bad 0 1k\n"
+                f"* noopiter last attempt\n{direct_vs_last_body}"
                 ".control\n"
                 "set filetype=binary\n"
                 "optran 0 1 1 0 0 0\n"
@@ -1068,6 +1150,46 @@ class KernelTest(unittest.TestCase):
                     "last-attempt non-converged nodes: src_bad, b2#branch",
                 ),
                 ("direct-solve non-converged nodes",),
+            ),
+            (
+                "two failed ops: noopiter first then direct reports first failed op",
+                f"* noopiter op then direct op\n{direct_vs_last_body}"
+                ".control\n"
+                "set filetype=binary\n"
+                "optran 0 1 1 0 0 0\n"
+                "op\n"
+                "optran 1 1 1 0 0 0\n"
+                "op\n"
+                f"write {kernel.OUTPUT}/0_0.raw all\n"
+                ".endc\n"
+                ".end\n",
+                [],
+                ("0_0.raw", _OP),
+                (
+                    "The operating point could not be simulated successfully.",
+                    "last-attempt non-converged nodes: src_bad, b2#branch",
+                ),
+                ("direct-solve non-converged nodes",),
+            ),
+            (
+                "two failed ops: direct first then noopiter reports first failed op",
+                f"* direct op then noopiter op\n{direct_vs_last_body}"
+                ".control\n"
+                "set filetype=binary\n"
+                "optran 1 1 1 0 0 0\n"
+                "op\n"
+                "optran 0 1 1 0 0 0\n"
+                "op\n"
+                f"write {kernel.OUTPUT}/0_0.raw all\n"
+                ".endc\n"
+                ".end\n",
+                [],
+                ("0_0.raw", _OP),
+                (
+                    "The operating point could not be simulated successfully.",
+                    "direct-solve non-converged nodes: direct_bad, b1#branch",
+                ),
+                ("last-attempt non-converged nodes",),
             ),
             (
                 "unrelated error after recovered singular warning omits node summary",

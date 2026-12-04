@@ -398,6 +398,46 @@ class IdealCircuitTest(unittest.TestCase):
                 )
                 self.assertNotIn("Transient op started", message)
 
+    def test_dangling_current_source_fails_in_either_card_order(self) -> None:
+        """A compiled deck (KLU) with a healthy 1 V / 1 kOhm leg plus a 1 mA
+        current source into a node `n` that no matrix-stamping device touches
+        fails naming `n` whether the current source is emitted last or first
+        (without corrupting `v(ok)` via KLU node collapsing)."""
+        for order, isrc_name in (("isrc_last", "Z1"), ("isrc_first", "A1")):
+            with self.subTest(order=order):
+                netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+                netlist.add("V1", parts.vsource(1.0), p="ok", n=GROUND)
+                netlist.add("R1", parts.resistor(_R), a="ok", b=GROUND)
+                netlist.add(isrc_name, parts.isource(1e-3), p=GROUND, n="n")
+                bench = netlist.build(f"dangling_{order}", [ground(GROUND)])
+                planned = _compiled(bench, Simulation((Op(),)))
+                deck_lines = planned.request.deck.splitlines()
+                i_idx = next(
+                    idx
+                    for idx, line in enumerate(deck_lines)
+                    if line.startswith(f"I{isrc_name} ")
+                )
+                v_idx = next(
+                    idx
+                    for idx, line in enumerate(deck_lines)
+                    if line.startswith("VV1 ")
+                )
+                r_idx = next(
+                    idx
+                    for idx, line in enumerate(deck_lines)
+                    if line.startswith("RR1 ")
+                )
+                if order == "isrc_last":
+                    self.assertGreater(i_idx, max(v_idx, r_idx))
+                else:
+                    self.assertLess(i_idx, min(v_idx, r_idx))
+                with self.assertRaises(kernel.SimulationError) as raised:
+                    _run(bench, Op())
+                self.assertIn(
+                    "Error: circuit node n has no matrix entry in its row or column.",
+                    str(raised.exception),
+                )
+
 
 class DriveTest(unittest.TestCase):
     def test_a_simulations_drives_set_its_sources(self) -> None:

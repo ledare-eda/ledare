@@ -14,18 +14,25 @@ klu_refactor_singleton.patch, each failing without its fix:
 4. A one-node capacitor-only circuit under `.options klu` fails with a singular
    matrix instead of returning `sim_status = 0` and `v(n) = inf`.
 5. `NIconvTest` rejects a non-finite (`inf`) solution entry instead of accepting
-   it as converged, and both node tables star the non-finite node.
-6. With no `optran` command anywhere, the SPARSE one-node circuit fails rather
-   than falling back to `OPtran` (with no startup optran note printed), while an
-   explicit `optran 1 1 1 100n 10u 0` still returns 0.01 V, and `mc_source`
-   after `optran 1 1 1 0 0 0` keeps direct Newton enabled.
-7. When direct Newton fails and stepping also fails, `CKTop` prints
-   `Direct Solve Node Voltages` starring the direct-solve non-converged node
-   (`direct_bad`) separately from `Last Node Voltages` starring the
-   source-stepping node (`src_bad`), omits `Direct Solve Node Voltages` under
-   `noopiter`, and prints neither table when stepping succeeds.
+   it as converged, and the direct-solve node table stars the non-finite node.
+6. Transient operating-point fallback (`OPtran`) is disabled completely in this
+   build: no `optran` command gives stock stepping defaults (direct solve on,
+   gmin stepping = 1, source stepping = 1) with no startup noise; any non-zero
+   step size produces a clear `Error:` without running `OPtran` or mutating
+   stepping settings; `optran 1 1 1 0 0 0` stays valid; `.control` stepping
+   settings do not leak into unrelated circuits or reloads; and `.spiceinit`
+   stepping settings (step size 0) still apply on load and reload.
+7. `Direct Solve Node Voltages` is printed only when the first direct `NIiter`
+   reaches its iteration limit (`E_ITERLIM`), starring `direct_bad` separately
+   from `Last Node Voltages` (`src_bad`); it is omitted under `noopiter`, on
+   clean stepping recovery, and when direct `NIiter` fails on load or
+   factorisation (e.g. a healthy 1 mA / 1 kOhm leg beside a singular capacitor
+   leg under KLU, so the stamped right-hand side is never shown as a voltage).
 8. `.options gshunt=0.001` keeps stock first-direct-solve behavior (a 1 mA
    source into 1 kOhm reads 1 V on the first direct `op`).
+9. Any netlist node with no matrix entry in its row or in its column fails
+   under both SPARSE and KLU in either card order, naming the node; and every
+   no-DC circuit in the parity battery fails under both solvers.
 """
 
 from __future__ import annotations
@@ -119,29 +126,88 @@ echo status=$sim_status > ./status.txt
 .end
 """
 
-_EXPLICIT_OPTRAN_DECK = """* one capacitor-only node with explicit optran command
+_EXPLICIT_NONZERO_OPTRAN_NODC_DECK = """* one capacitor-only node with non-zero optran step size
 I1 0 n 1m
 C1 n 0 1u
 .control
-set numdgt=12
 optran 1 1 1 100n 10u 0
 op
-print v(n) > ./out.txt
 echo status=$sim_status > ./status.txt
 .endc
 .end
 """
 
-_MC_SOURCE_DIRECT_OP_DECK = """* optran 1 1 1 0 0 0 then mc_source keeps direct Newton enabled
-.param rval=1k
-V1 a 0 1
-R1 a m {rval}
-R2 m 0 1k
+_EXPLICIT_NONZERO_OPTRAN_HEALTHY_DECK = """* non-zero optran step size on a healthy deck still reports an Error
+V1 ok 0 1
+R1 ok 0 1k
 .control
-optran 1 1 1 0 0 0
+optran 0 0 0 100n 10u 0
+op
+print v(ok) > ./out.txt
+.endc
+.end
+"""
+
+_TWO_CIRCUITS_DECK = """* optran 0 0 0 0 0 0 in deck 1 must not leak into unrelated sourced deck 2
+V1 a 0 1
+R1 a 0 1k
+.control
+optran 0 0 0 0 0 0
+op
+echo first=$sim_status > ./first.txt
+source second.cir
+op
+echo second=$sim_status > ./second.txt
+print v(ok) > ./ok.txt
+.endc
+.end
+"""
+
+_SECOND_CIRCUIT = """* unrelated healthy circuit
+V1 ok 0 1
+R1 ok 0 1k
+.end
+"""
+
+_RELOAD_NONDEFAULT_CONTROL_DECK = """* non-default .control optran does not persist across mc_source reload
+.param rval=1k
+V1 ok 0 1
+R1 ok 0 {rval}
+.control
+optran 0 0 0 0 0 0
+op
+echo before=$sim_status > ./before.txt
 mc_source
 op
-print v(m) > ./out.txt
+echo after=$sim_status > ./after.txt
+print v(ok) > ./ok.txt
+.endc
+.end
+"""
+
+_RELOAD_DEFAULT_GMIN_DECK = """* mc_source with no optran keeps stock gmin stepping enabled
+.param p=1
+B1 s 0 I = v(s) * v(s) - {p}
+.control
+set numdgt=12
+mc_source
+op
+echo status=$sim_status > ./status.txt
+print v(s) > ./out.txt
+.endc
+.end
+"""
+
+_RELOAD_SPICEINIT_NONDEFAULT_DECK = """* .spiceinit optran (step size 0) persists across initial load and mc_source
+.param rval=1k
+V1 ok 0 1
+R1 ok 0 {rval}
+.control
+op
+echo first=$sim_status > ./first.txt
+mc_source
+op
+echo second=$sim_status > ./second.txt
 .endc
 .end
 """
@@ -156,6 +222,20 @@ B2 src_bad 0 V = (v(sup) > 0.0005 && v(sup) < 0.5) ? ((v(src_bad) > 0) ? -1 : 1)
 R3 src_bad 0 1k
 .control
 {optran_line}
+op
+echo status=$sim_status > ./status.txt
+.endc
+.end
+"""
+
+_SINGULAR_BESIDE_HEALTHY_I_LEG_DECK = """* factorisation failure must not dump stamped RHS as Direct Solve Node Voltages
+{solver}
+I1 0 ok 1m
+R1 ok 0 1k
+I2 0 n 1m
+C1 n 0 1u
+.control
+optran 1 1 1 0 0 0
 op
 echo status=$sim_status > ./status.txt
 .endc
@@ -184,9 +264,44 @@ print v(a) > ./out.txt
 .end
 """
 
+_HEALTHY_LEG = "V1 ok 0 1\nR1 ok 0 1k\n"
+
+# Circuits with no DC solution (the 10 battery circuits plus controlled-source,
+# behavioural-source and floating-element variations). Each must fail under both
+# SPARSE and KLU.
+_NO_DC_BATTERY: dict[str, tuple[str, str | None]] = {
+    "dangling_isrc_last": (_HEALTHY_LEG + "I1 0 n 1m\n", "n"),
+    "dangling_isrc_first": ("I1 0 n 1m\n" + _HEALTHY_LEG, "n"),
+    "isrc_series": (_HEALTHY_LEG + "I1 0 a 1m\nI2 a 0 1m\n", "a"),
+    "cap_only_one": (_HEALTHY_LEG + "I1 0 n 1m\nC1 n 0 1u\n", None),
+    "cap_only_two": (_HEALTHY_LEG + "I1 0 n 1m\nR2 n m 1\nC1 m 0 1u\n", None),
+    "vsrc_loop": (_HEALTHY_LEG + "V2 a 0 1\nV3 a 0 2\n", None),
+    "sensed_only": (_HEALTHY_LEG + "E1 out 0 ctrl 0 1\nR3 out 0 1k\n", "ctrl"),
+    "inductor_loop": (_HEALTHY_LEG + "L1 a 0 1m\nL2 a 0 1m\nI1 0 a 1m\n", None),
+    "floating_res_pair": (_HEALTHY_LEG + "R4 a b 1k\n", None),
+    "cap_series_mid": (
+        _HEALTHY_LEG + "V4 top 0 1\nC2 top mid 1p\nC3 mid 0 1p\n",
+        None,
+    ),
+    "vccs_dangling": (_HEALTHY_LEG + "G1 f 0 ok 0 1\n", "f"),
+    "vccs_sensed_only": (_HEALTHY_LEG + "G1 out 0 ctrl 0 1\nR3 out 0 1k\n", "ctrl"),
+    "cccs_dangling": (_HEALTHY_LEG + "F1 f 0 V1 1\n", "f"),
+    "asrc_const_isrc": (_HEALTHY_LEG + "B1 f 0 I=1m\n", "f"),
+    "asrc_sensed_only": (_HEALTHY_LEG + "B1 out 0 V=v(ctrl)\nR3 out 0 1k\n", "ctrl"),
+    "floating_vsrc": (_HEALTHY_LEG + "V2 a b 1\n", None),
+    "floating_inductor": (_HEALTHY_LEG + "L1 a b 1m\n", None),
+    "floating_cap": (_HEALTHY_LEG + "C1 a b 1p\n", None),
+    "vsrc_isrc_loop": (_HEALTHY_LEG + "V2 a b 1\nI1 b a 1m\n", None),
+    "inductor_vsrc_short": (_HEALTHY_LEG + "V2 a 0 1\nL1 a 0 1m\n", None),
+    "dangling_isrc_only": ("I1 0 n 1m\n", "n"),
+}
+
 
 def _run_ngspice(
-    deck: str, *, spiceinit: str = ""
+    deck: str,
+    *,
+    spiceinit: str = "",
+    extra_files: dict[str, str] | None = None,
 ) -> tuple[subprocess.CompletedProcess[str], dict[str, str]]:
     files = runfiles.Create()
     assert files is not None
@@ -197,6 +312,9 @@ def _run_ngspice(
         (directory / "deck.cir").write_text(deck)
         if spiceinit:
             (directory / ".spiceinit").write_text(spiceinit)
+        if extra_files:
+            for name, content in extra_files.items():
+                (directory / name).write_text(content)
         ran = subprocess.run(
             [ngspice, "-b", "deck.cir"],
             cwd=directory,
@@ -313,9 +431,9 @@ class OpShuntAndNcdumpTest(unittest.TestCase):
                     ran.stdout,
                 )
 
-    def test_optran_fallback_disabled_by_default_and_explicit_command_works(
-        self,
-    ) -> None:
+    def test_optran_disabled_and_storage_semantics(self) -> None:
+        # With no optran command, the one-node capacitor circuit fails with no
+        # fallback and no startup optran note.
         ran_default, out_default = _run_ngspice(_DEFAULT_NO_OPTRAN_DECK)
         self.assertEqual(out_default["status.txt"].strip(), "status=1")
         self.assertIn(
@@ -325,24 +443,73 @@ class OpShuntAndNcdumpTest(unittest.TestCase):
         self.assertNotIn("Note: Transient op started", ran_default.stderr)
         self.assertNotIn("Note: Optran is deselected.", ran_default.stdout)
 
-        ran_explicit, out_explicit = _run_ngspice(_EXPLICIT_OPTRAN_DECK)
-        self.assertEqual(
-            ran_explicit.returncode, 0, ran_explicit.stdout + ran_explicit.stderr
+        # An explicit enabling optran command is an Error and never runs OPtran.
+        ran_explicit, out_explicit = _run_ngspice(_EXPLICIT_NONZERO_OPTRAN_NODC_DECK)
+        self.assertEqual(out_explicit["status.txt"].strip(), "status=1")
+        self.assertIn(
+            "Error: Transient operating point (optran with non-zero step size) is disabled in this build.",
+            ran_explicit.stderr,
         )
-        self.assertEqual(out_explicit["status.txt"].strip(), "status=0")
-        self.assertIn("Note: Transient op started", ran_explicit.stderr)
+        self.assertNotIn("Note: Transient op started", ran_explicit.stderr)
+
+        # Non-zero step size also prints an Error on a healthy deck and does not
+        # mutate stepping settings (0 0 0 in the rejected command is ignored).
+        ran_healthy, out_healthy = _run_ngspice(_EXPLICIT_NONZERO_OPTRAN_HEALTHY_DECK)
+        self.assertIn(
+            "Error: Transient operating point (optran with non-zero step size) is disabled in this build.",
+            ran_healthy.stderr,
+        )
         self.assertAlmostEqual(
-            _printed_values(out_explicit["out.txt"])["v(n)"], 0.01, places=6
+            _printed_values(out_healthy["out.txt"])["v(ok)"], 1.0, places=10
         )
 
-        # `optran 1 1 1 0 0 0` followed by `mc_source` keeps direct Newton on
-        # (no gmin stepping needed for a plain resistive divider).
-        ran_mc, out_mc = _run_ngspice(_MC_SOURCE_DIRECT_OP_DECK)
-        self.assertEqual(ran_mc.returncode, 0, ran_mc.stdout + ran_mc.stderr)
-        self.assertNotIn("Starting dynamic gmin stepping", ran_mc.stderr)
-        self.assertAlmostEqual(
-            _printed_values(out_mc["out.txt"])["v(m)"], 0.5, places=10
+        # Non-zero step size in .spiceinit also prints an Error and never runs OPtran.
+        ran_init, out_init = _run_ngspice(
+            _DEFAULT_NO_OPTRAN_DECK, spiceinit="optran 1 1 1 100n 10u 0\n"
         )
+        self.assertEqual(out_init["status.txt"].strip(), "status=1")
+        self.assertIn(
+            "Error: Transient operating point (optran with non-zero step size) is disabled in this build.",
+            ran_init.stderr,
+        )
+        self.assertNotIn("Note: Transient op started", ran_init.stderr)
+
+        # Two-circuit isolation: `optran 0 0 0 0 0 0` in deck 1 must not leak
+        # into an unrelated sourced 1 V resistor circuit.
+        ran_two, out_two = _run_ngspice(
+            _TWO_CIRCUITS_DECK, extra_files={"second.cir": _SECOND_CIRCUIT}
+        )
+        self.assertEqual(out_two["first.txt"].strip(), "first=1", ran_two.stderr)
+        self.assertEqual(out_two["second.txt"].strip(), "second=0", ran_two.stderr)
+        self.assertAlmostEqual(
+            _printed_values(out_two["ok.txt"])["v(ok)"], 1.0, places=10
+        )
+
+        # Reload after non-default `.control` stepping (`optran 0 0 0 0 0 0`)
+        # restores stock defaults (direct solve on, no gmin stepping needed).
+        ran_reload, out_reload = _run_ngspice(_RELOAD_NONDEFAULT_CONTROL_DECK)
+        self.assertEqual(out_reload["before.txt"].strip(), "before=1")
+        self.assertEqual(out_reload["after.txt"].strip(), "after=0")
+        self.assertNotIn("Starting dynamic gmin stepping", ran_reload.stderr)
+        self.assertAlmostEqual(
+            _printed_values(out_reload["ok.txt"])["v(ok)"], 1.0, places=10
+        )
+
+        # Reload with no optran command preserves stock gmin stepping (= 1).
+        ran_gmin, out_gmin = _run_ngspice(_RELOAD_DEFAULT_GMIN_DECK)
+        self.assertEqual(out_gmin["status.txt"].strip(), "status=0", ran_gmin.stderr)
+        self.assertIn("Starting dynamic gmin stepping", ran_gmin.stderr)
+        self.assertAlmostEqual(
+            _printed_values(out_gmin["out.txt"])["v(s)"], 1.0, places=6
+        )
+
+        # Stock `.spiceinit` semantics: non-default stepping with step size 0 in
+        # `.spiceinit` applies to initial load and persists across `mc_source`.
+        ran_si, out_si = _run_ngspice(
+            _RELOAD_SPICEINIT_NONDEFAULT_DECK, spiceinit="optran 0 0 0 0 0 0\n"
+        )
+        self.assertEqual(out_si["first.txt"].strip(), "first=1", ran_si.stderr)
+        self.assertEqual(out_si["second.txt"].strip(), "second=1", ran_si.stderr)
 
     def test_direct_solve_table_distinguished_from_last_attempt(self) -> None:
         for solver_name, solver_line in (("sparse", ""), ("klu", ".options klu")):
@@ -376,6 +543,20 @@ class OpShuntAndNcdumpTest(unittest.TestCase):
                     ["src_bad", "b2#branch"],
                     ran.stdout,
                 )
+            with self.subTest(solver=solver_name, mode="singular_no_direct_table"):
+                # Factorisation failure before SMPsolve must not snapshot a
+                # stamped RHS (0.001 A on healthy node `ok`) as a node voltage.
+                ran, outputs = _run_ngspice(
+                    _SINGULAR_BESIDE_HEALTHY_I_LEG_DECK.format(solver=solver_line)
+                )
+                self.assertEqual(outputs["status.txt"].strip(), "status=1")
+                self.assertNotIn("Direct Solve Node Voltages", ran.stdout)
+                self.assertNotIn(
+                    "ok",
+                    _starred_in_table(ran.stdout, "Last Node Voltages"),
+                    ran.stdout,
+                )
+                self.assertIn("Warning: singular matrix:  check node n", ran.stderr)
 
         # No table printed when gmin stepping recovers after a failed direct solve.
         ran_ok, out_ok = _run_ngspice(_GMIN_RECOVERY_DECK)
@@ -393,6 +574,34 @@ class OpShuntAndNcdumpTest(unittest.TestCase):
         self.assertAlmostEqual(
             _printed_values(outputs["out.txt"])["v(a)"], 1.0, places=10
         )
+
+    def test_no_dc_battery_parity_across_sparse_and_klu(self) -> None:
+        for name, (body, entryless_node) in _NO_DC_BATTERY.items():
+            for solver_name, solver_line in (("sparse", ""), ("klu", ".options klu")):
+                with self.subTest(circuit=name, solver=solver_name):
+                    deck = (
+                        f"* {name}\n"
+                        f"{body}"
+                        f"{solver_line}\n"
+                        ".control\n"
+                        "set numdgt=6\n"
+                        "optran 1 1 1 0 0 0\n"
+                        "op\n"
+                        "echo status=$sim_status > ./status.txt\n"
+                        ".endc\n"
+                        ".end\n"
+                    )
+                    ran, outputs = _run_ngspice(deck)
+                    self.assertEqual(
+                        outputs["status.txt"].strip(),
+                        "status=1",
+                        f"{name} [{solver_name}]: stdout={ran.stdout}\nstderr={ran.stderr}",
+                    )
+                    if entryless_node is not None:
+                        self.assertIn(
+                            f"Error: circuit node {entryless_node} has no matrix entry",
+                            ran.stderr,
+                        )
 
 
 if __name__ == "__main__":

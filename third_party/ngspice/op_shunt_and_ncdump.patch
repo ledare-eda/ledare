@@ -9,21 +9,34 @@ Source: ngspice 47.
 
 Fixes operating-point soundness and failure diagnostics in ngspice 47:
 
-1. Disables the transient operating-point fallback (OPtran) by default in
-   src/frontend/init.c: cp_init no longer calls com_optran("1 1 1 100n 10u 0"),
-   so nooptran stays TRUE unless a deck or init file explicitly enables it, and
-   no extra note is printed on startup. In src/spicelib/analysis/optran.c,
-   initialize static opiter to FALSE (matching TSKnoOpIter = 0) and save
-   opiter, ngminsteps and nsrcsteps whenever com_optran parses arguments, so
-   com_optran(NULL) on circuit load / mc_source preserves explicit .control
-   settings instead of setting TSKnoOpIter = 1.
+1. Disables the transient operating-point fallback (OPtran) completely in this
+   build:
+   - src/frontend/init.c: cp_init no longer calls com_optran("1 1 1 100n 10u 0"),
+     leaving stock stepping defaults (direct solve on, 1 gmin step, 1 source
+     step) with no startup output.
+   - src/spicelib/analysis/cktop.c: CKTop no longer invokes OPtran.
+   - src/spicelib/analysis/optran.c: OPtran returns oldconverged immediately;
+     com_optran keeps stock storage semantics (pre-circuit settings apply on
+     load/reload, .control settings apply only to the current circuit and do
+     not leak to other circuits or reloads), rejects any non-zero step size
+     with a clear Error: line on stderr without mutating stepping settings, and
+     continues to accept step size 0 (such as compiled decks' optran 1 1 1 0 0 0).
 
-2. Rejects any non-finite solution entry in src/maths/ni/niconv.c: NIconvTest
+2. Rejects any circuit node that has no matrix entry in its row or in its
+   column after setup (src/spicelib/analysis/cktsetup.c): checks all allocated
+   matrix entries for both KLU (KLUmatrixLinkedListCOO before COO-to-CSC
+   compaction) and SPARSE (FirstInCol via IntToExt maps) against all non-ground,
+   non-device-internal nodes (names without '#', plus '#branch' current
+   equations). Fails with an Error: line naming each missing node and returns
+   E_SINGULAR before any solve or KLU node collapsing can corrupt healthy nodes
+   or silently ignore the node.
+
+3. Rejects any non-finite solution entry in src/maths/ni/niconv.c: NIconvTest
    previously checked only isnan(new), allowing +/-inf to pass because
    fabs(inf - old) > inf is false. Check !isfinite(new) || !isfinite(old), set
    CKTtroubleNode, and return 1.
 
-3. Fixes the source-stepping diagonal shunt leak in
+4. Fixes the source-stepping diagonal shunt leak in
    src/spicelib/analysis/cktop.c: gillespie_src ended with
    `ckt->CKTdiagGmin = ckt->CKTgmin = gminstart;`, leaving CKTdiagGmin at gmin
    (1e-12 S by default) instead of restoring it to CKTgshunt (0 by default), as
@@ -34,14 +47,16 @@ Fixes operating-point soundness and failure diagnostics in ngspice 47:
    session until gmin stepping happened to reset it. Restore CKTgmin to
    gminstart and CKTdiagGmin to CKTgshunt.
 
-4. Preserves the failed direct Newton iterates in CKTop (cktop.c, cktncdump.c,
-   cktdefs.h): when direct NIiter fails (and CKTnoOpIter is false), snapshot
-   CKTrhs and CKTrhsOld, free the snapshots on every exit, and if the whole
-   operating point fails print a "Direct Solve Node Voltages" table in the same
-   format and star rule as CKTncDump (also starring non-finite entries in both
-   tables).
+5. Preserves failed direct Newton iterates in CKTop (cktop.c, cktncdump.c,
+   cktdefs.h): when the first direct NIiter hits the iteration limit
+   (converged == E_ITERLIM, so both CKTrhs and CKTrhsOld hold valid solved
+   iterates rather than a stamped right-hand side from a load or factorisation
+   failure), snapshot CKTrhs and CKTrhsOld, free the snapshots on every exit,
+   and if the whole operating point fails print a "Direct Solve Node Voltages"
+   table in the same order and star rule as CKTncDump (also starring non-finite
+   entries in both tables).
 
-5. Makes failing DC sweep points dump non-converged nodes in
+6. Makes failing DC sweep points dump non-converged nodes in
    src/spicelib/analysis/dctrcurv.c: print "DC solution failed -" and call
    CKTncDump(ckt) before returning on operating-point failure, matching dcop.c,
    dctran.c, acan.c and noisean.c.
@@ -189,11 +204,12 @@ diff --git a/src/spicelib/analysis/cktop.c b/src/spicelib/analysis/cktop.c
  
  #ifdef HAS_PROGREP
      /* If this is called from dc simulation, don't set "op" */
-@@ -46,6 +48,27 @@
+@@ -46,6 +48,28 @@
          converged = NIiter (ckt, iterlim);
          if (converged == 0)
              return converged;   /* successfull */
-+        if (ckt->CKTnodes && ckt->CKTrhs && ckt->CKTrhsOld && ckt->CKTmatrix) {
++        if (converged == E_ITERLIM
++            && ckt->CKTnodes && ckt->CKTrhs && ckt->CKTrhsOld && ckt->CKTmatrix) {
 +            CKTnode *node;
 +            int size = SMPmatSize(ckt->CKTmatrix);
 +            int n_nodes = 0;
@@ -217,7 +233,7 @@ diff --git a/src/spicelib/analysis/cktop.c b/src/spicelib/analysis/cktop.c
      } else {
          converged = 1;          /* the 'go directly to gmin stepping' option */
      }
-@@ -72,8 +95,11 @@
+@@ -72,8 +96,11 @@
          else {
              converged = spice3_gmin(ckt, firstmode, continuemode, iterlim);
          }
@@ -230,7 +246,7 @@ diff --git a/src/spicelib/analysis/cktop.c b/src/spicelib/analysis/cktop.c
      }
  
      /* ... otherwise try stepping sources ...
-@@ -87,8 +113,11 @@
+@@ -87,26 +114,24 @@
              converged = gillespie_src(ckt, firstmode, continuemode, iterlim);
          else
              converged = spice3_src(ckt, firstmode, continuemode, iterlim);
@@ -242,32 +258,32 @@ diff --git a/src/spicelib/analysis/cktop.c b/src/spicelib/analysis/cktop.c
 +        }
      }
  
-     /* If command 'optran' is not given, the function
-@@ -99,13 +128,22 @@
-         fprintf(cp_err, "Error: Transient op failed, timestep too small\n\n");
-     else if (converged != 0 && converged != prevconverged)
-         fprintf(cp_err, "Error: Transient op failed, cause unrecorded\n\n");
+-    /* If command 'optran' is not given, the function
+-       returns immediately with the previous 'converged' */
+-    int prevconverged = converged;
+-    converged = OPtran(ckt, converged);
+-    if (converged == 106)
+-        fprintf(cp_err, "Error: Transient op failed, timestep too small\n\n");
+-    else if (converged != 0 && converged != prevconverged)
+-        fprintf(cp_err, "Error: Transient op failed, cause unrecorded\n\n");
 -    else if (converged == 0)
-+    else if (converged == 0) {
-+            FREE(direct_rhs);
-+            FREE(direct_rhs_old);
-             return converged;
-+    }
- 
+-            return converged;
+-
  #ifdef XSPICE
      /* gtri - wbk - add convergence problem reporting flags */
      ckt->enh->conv_debug.last_NIiter_call = MIF_FALSE;
  #endif
-+
+ 
 +    if (direct_rhs && direct_rhs_old) {
 +        CKTncDumpDirect(ckt, direct_rhs_old, direct_rhs);
 +    }
 +    FREE(direct_rhs);
 +    FREE(direct_rhs_old);
- 
++
      fprintf(cp_err, "\nError: The operating point could not be simulated successfully.\n");
      if (ft_stricterror)
-@@ -640,7 +678,8 @@
+         controlled_exit(1);
+@@ -640,7 +665,8 @@
  
          } while ((raise >= 1e-7) && (ConvFact < 1));
  
@@ -277,6 +293,158 @@ diff --git a/src/spicelib/analysis/cktop.c b/src/spicelib/analysis/cktop.c
          FREE (OldRhsOld);
          FREE (OldCKTstate0);
      }
+diff --git a/src/spicelib/analysis/cktsetup.c b/src/spicelib/analysis/cktsetup.c
+--- a/src/spicelib/analysis/cktsetup.c
++++ b/src/spicelib/analysis/cktsetup.c
+@@ -30,6 +30,8 @@
+             return(E_NOMEM);\
+ }
+ 
++static int check_matrix_node_entries(CKTcircuit *ckt);
++
+ int
+ CKTsetup(CKTcircuit *ckt)
+ {
+@@ -149,6 +151,10 @@
+     /* gtri - end - Setup for adding rshunt option resistors */
+ #endif
+ 
++    error = check_matrix_node_entries(ckt);
++    if (error)
++        return(error);
++
+ #ifdef KLU
+     if (ckt->CKTmatrix->CKTkluMODE)
+     {
+@@ -256,3 +262,128 @@
+ 
+     return OK;
+ }
++
++#define spINSIDE_SPARSE
++#include "maths/sparse/spconfig.h"
++#include "maths/sparse/spdefs.h"
++
++static int
++check_matrix_node_entries(CKTcircuit *ckt)
++{
++    SMPmatrix *matrix = ckt->CKTmatrix;
++    CKTnode *node;
++    int max_node = 0;
++    unsigned char *has_row;
++    unsigned char *has_col;
++    int missing = 0;
++    int reported = 0;
++
++    if (!matrix || !ckt->CKTnodes)
++        return OK;
++
++    for (node = ckt->CKTnodes->next; node; node = node->next) {
++        if (node->number > max_node)
++            max_node = node->number;
++    }
++    if (max_node <= 0)
++        return OK;
++
++    has_row = TMALLOC(unsigned char, max_node + 1);
++    has_col = TMALLOC(unsigned char, max_node + 1);
++    if (!has_row || !has_col) {
++        tfree(has_row);
++        tfree(has_col);
++        return E_NOMEM;
++    }
++
++#ifdef KLU
++    if (matrix->CKTkluMODE) {
++        KluLinkedListCOO *elt = matrix->SMPkluMatrix->KLUmatrixLinkedListCOO;
++        for (; elt != NULL; elt = elt->next) {
++            int r = (int)elt->row + 1;
++            int c = (int)elt->col + 1;
++            if (r >= 1 && r <= max_node)
++                has_row[r] = 1;
++            if (c >= 1 && c <= max_node)
++                has_col[c] = 1;
++        }
++    } else
++#endif
++    if (matrix->SPmatrix) {
++        MatrixPtr sp = matrix->SPmatrix;
++        int col;
++        for (col = 1; col <= sp->Size; col++) {
++            ElementPtr elt;
++#if TRANSLATE
++            int ext_col = sp->IntToExtColMap[col];
++#else
++            int ext_col = col;
++#endif
++            for (elt = sp->FirstInCol[col]; elt != NULL; elt = elt->NextInCol) {
++#if TRANSLATE
++                int ext_row = sp->IntToExtRowMap[elt->Row];
++#else
++                int ext_row = elt->Row;
++#endif
++                if (ext_row >= 1 && ext_row <= max_node)
++                    has_row[ext_row] = 1;
++                if (ext_col >= 1 && ext_col <= max_node)
++                    has_col[ext_col] = 1;
++            }
++        }
++    }
++
++    for (node = ckt->CKTnodes->next; node; node = node->next) {
++        int n = node->number;
++        if (n <= 0 || n > max_node || !node->name)
++            continue;
++        /* Exempt device-internal nodes (names with '#' other than '#branch'). */
++        if (strchr(node->name, '#') && !strstr(node->name, "#branch"))
++            continue;
++        if (!has_row[n] || !has_col[n]) {
++            if (reported < 10) {
++                const char *which;
++                if (!has_row[n] && !has_col[n])
++                    which = "row or column";
++                else if (!has_row[n])
++                    which = "row";
++                else
++                    which = "column";
++                fprintf(stderr,
++                        "Error: circuit node %s has no matrix entry in its %s.\n",
++                        node->name, which);
++                reported++;
++            }
++            missing++;
++        }
++    }
++
++    tfree(has_row);
++    tfree(has_col);
++
++    if (missing > 0) {
++        if (missing > reported) {
++            fprintf(stderr,
++                    "Error: %d additional circuit node(s) have no matrix entry.\n",
++                    missing - reported);
++        }
++#ifdef KLU
++        if (matrix->CKTkluMODE) {
++            KluLinkedListCOO *elt = matrix->SMPkluMatrix->KLUmatrixLinkedListCOO;
++            while (elt != NULL) {
++                KluLinkedListCOO *next = elt->next;
++                free(elt->pointer);
++                free(elt);
++                elt = next;
++            }
++            matrix->SMPkluMatrix->KLUmatrixLinkedListCOO = NULL;
++            matrix->SMPkluMatrix->KLUmatrixLinkedListNZ = 0;
++        }
++#endif
++        if (ft_stricterror)
++            controlled_exit(EXIT_BAD);
++        return E_SINGULAR;
++    }
++
++    return OK;
++}
 diff --git a/src/spicelib/analysis/dctrcurv.c b/src/spicelib/analysis/dctrcurv.c
 --- a/src/spicelib/analysis/dctrcurv.c
 +++ b/src/spicelib/analysis/dctrcurv.c
@@ -340,8 +508,17 @@ diff --git a/src/spicelib/analysis/dctrcurv.c b/src/spicelib/analysis/dctrcurv.c
 diff --git a/src/spicelib/analysis/optran.c b/src/spicelib/analysis/optran.c
 --- a/src/spicelib/analysis/optran.c
 +++ b/src/spicelib/analysis/optran.c
-@@ -77,7 +77,7 @@
+@@ -74,117 +74,110 @@
+     wordlist* wltmp = wl;
+     char* stpstr;
+     int err;
      int optrancom;
++    bool parsed_opiter;
++    int parsed_ngminsteps;
++    int parsed_nsrcsteps;
++    double parsed_stepsize;
++    double parsed_finaltime;
++    double parsed_ramptime;
      static bool dataset = FALSE;
      static bool getdata = FALSE;
 -    static bool opiter = TRUE;
@@ -349,29 +526,67 @@ diff --git a/src/spicelib/analysis/optran.c b/src/spicelib/analysis/optran.c
      static int ngminsteps = 1;
      static int nsrcsteps = 1;
  
-@@ -115,41 +115,33 @@
+     /* current circuit */
+-    if (ft_curckt && dataset && wl == NULL) { /* called from inp.c */
+-        ft_curckt->ci_defTask->TSKnoOpIter = (opiter != 0);
+-        ft_curckt->ci_defTask->TSKnumGminSteps = ngminsteps;
+-        ft_curckt->ci_defTask->TSKnumSrcSteps = nsrcsteps;
+-        getdata = FALSE; /* allow more calls to 'optran' */
+-        return;
+-    }
+-    else if (!ft_curckt && !dataset && wl == NULL) {
+-        fprintf(stderr, "Warning: syntax error with command 'optran'!\n");
+-        fprintf(stderr, "    Command ingnored\n");
+-        return;
+-    }
+-    else if (ft_curckt && !dataset && wl == NULL) {
+-        /* no optran wanted */
+-        return;
+-    }
+-    else if (!ft_curckt && !dataset) { /* called from .spiceinit */
+-        getdata = TRUE;
+-    }
+-
+-    if (!getdata && !ft_curckt) {
+-        /* no circuit, but optran already set */
++    if (wl == NULL) {
++        if (ft_curckt && dataset) { /* called from inp.c */
++            ft_curckt->ci_defTask->TSKnoOpIter = (opiter != 0);
++            ft_curckt->ci_defTask->TSKnumGminSteps = ngminsteps;
++            ft_curckt->ci_defTask->TSKnumSrcSteps = nsrcsteps;
++            getdata = FALSE; /* allow more calls to 'optran' */
++        }
++        else if (!ft_curckt && !dataset) {
++            fprintf(stderr, "Warning: syntax error with command 'optran'!\n");
++            fprintf(stderr, "    Command ingnored\n");
++        }
+         return;
+     }
+ 
+     int saved = errno;
+     errno = 0;
+-    nooptran = FALSE;
+     /* wordlist with 6 parameters */
+     optrancom = (int)strtol(wltmp->wl_word, &stpstr, 10);
      if ((errno == ERANGE) || (*stpstr != '\0'))
          goto bugquit;
-     if (optrancom == 0) {
+-    if (optrancom == 0) {
 -        if (getdata) {
 -            opiter = TRUE;
 -        }
 -        else {
-+        opiter = TRUE;
-+        if (!getdata) {
-             ft_curckt->ci_defTask->TSKnoOpIter = 1;
-         }
-     }
-     else {
+-            ft_curckt->ci_defTask->TSKnoOpIter = 1;
+-        }
+-    }
+-    else {
 -        if (getdata) {
 -            opiter = FALSE;
 -        }
 -        else {
-+        opiter = FALSE;
-+        if (!getdata) {
-             ft_curckt->ci_defTask->TSKnoOpIter = 0;
-         }
-     }
+-            ft_curckt->ci_defTask->TSKnoOpIter = 0;
+-        }
+-    }
++    parsed_opiter = (optrancom == 0);
      wltmp = wltmp->wl_next;
      optrancom = (int)strtol(wltmp->wl_word, &stpstr, 10);
      if ((errno == ERANGE) || (*stpstr != '\0'))
@@ -380,10 +595,9 @@ diff --git a/src/spicelib/analysis/optran.c b/src/spicelib/analysis/optran.c
 -        ngminsteps = optrancom;
 -    }
 -    else {
-+    ngminsteps = optrancom;
-+    if (!getdata) {
-         ft_curckt->ci_defTask->TSKnumGminSteps = optrancom;
-     }
+-        ft_curckt->ci_defTask->TSKnumGminSteps = optrancom;
+-    }
++    parsed_ngminsteps = optrancom;
      wltmp = wltmp->wl_next;
      optrancom = (int)strtol(wltmp->wl_word, &stpstr, 10);
      if ((errno == ERANGE) || (*stpstr != '\0'))
@@ -392,10 +606,91 @@ diff --git a/src/spicelib/analysis/optran.c b/src/spicelib/analysis/optran.c
 -        nsrcsteps = optrancom;
 -    }
 -    else {
-+    nsrcsteps = optrancom;
-+    if (!getdata) {
-         ft_curckt->ci_defTask->TSKnumSrcSteps = optrancom;
-     }
+-        ft_curckt->ci_defTask->TSKnumSrcSteps = optrancom;
+-    }
++    parsed_nsrcsteps = optrancom;
      wltmp = wltmp->wl_next;
      stpstr = wltmp->wl_word;
-     opstepsize = INPevaluate(&stpstr, &err, 1);
+-    opstepsize = INPevaluate(&stpstr, &err, 1);
++    parsed_stepsize = INPevaluate(&stpstr, &err, 1);
+     if (err || (*stpstr != '\0'))
+         goto bugquit;
+     wltmp = wltmp->wl_next;
+     stpstr = wltmp->wl_word;
+-    opfinaltime = INPevaluate(&stpstr, &err, 1);
++    parsed_finaltime = INPevaluate(&stpstr, &err, 1);
+     if (err || (*stpstr != '\0'))
+         goto bugquit;
+     wltmp = wltmp->wl_next;
+     stpstr = wltmp->wl_word;
+-    opramptime = INPevaluate(&stpstr, &err, 1);
++    parsed_ramptime = INPevaluate(&stpstr, &err, 1);
+     /* optran with uic reads initial conditions */
+     if (err || ((*stpstr != '\0') && !strstr(stpstr, "uic")))
+         goto bugquit;
+-    if (opstepsize > opfinaltime) {
++    if (parsed_stepsize != 0.0) {
++        fprintf(stderr, "Error: Transient operating point (optran with non-zero step size) is disabled in this build.\n");
++        if (ft_stricterror)
++            controlled_exit(1);
++        if (errno == 0)
++            errno = saved;
++        return;
++    }
++    if (parsed_stepsize > parsed_finaltime) {
+         fprintf(stderr, "Error: Optran step size larger than final time.\n");
+         goto bugquit;
+     }
+-    if (opstepsize > opfinaltime/50.) {
+-        opstepsize = opfinaltime / 50.;
+-        fprintf(stdout, "Note: Optran step size set to %e, (stepsize = finaltime / 50).\n", opstepsize);
+-    }
+-    if (opramptime > opfinaltime) {
++    if (parsed_ramptime > parsed_finaltime) {
+         fprintf(stderr, "Error: Optran ramp time larger than final time.\n");
+         goto bugquit;
+     }
++    if (!ft_curckt && !dataset) { /* called from .spiceinit */
++        getdata = TRUE;
++    }
++    if (!getdata && !ft_curckt) {
++        /* no circuit, but optran already set */
++        if (errno == 0)
++            errno = saved;
++        return;
++    }
++    if (getdata) {
++        opiter = parsed_opiter;
++        ngminsteps = parsed_ngminsteps;
++        nsrcsteps = parsed_nsrcsteps;
++        dataset = TRUE;
++    }
++    else {
++        ft_curckt->ci_defTask->TSKnoOpIter = parsed_opiter ? 1 : 0;
++        ft_curckt->ci_defTask->TSKnumGminSteps = parsed_ngminsteps;
++        ft_curckt->ci_defTask->TSKnumSrcSteps = parsed_nsrcsteps;
++    }
++    opstepsize = 0.0;
++    opfinaltime = parsed_finaltime;
++    opramptime = parsed_ramptime;
+     /* optran deselected by setting opstepsize to 0 */
+-    if (opstepsize == 0) {
+-        nooptran = TRUE;
+-        fprintf(stdout, "Note: Optran is deselected.\n");
+-    }
++    nooptran = TRUE;
++    fprintf(stdout, "Note: Optran is deselected.\n");
+ 
+-    dataset = TRUE;
+     if (errno == 0)
+         errno = saved;
+     return;
+@@ -318,5 +311,8 @@
+     /* if optran command with step size 0 has been set in in .spiceinit or in .control section,
+        we don't use optran */
++    NG_IGNORE(ckt);
++    return oldconverged;
++
+     if (nooptran)
+         return oldconverged;
+ /*

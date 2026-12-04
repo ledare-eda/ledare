@@ -50,12 +50,13 @@ ngspice_binary(
 )
 
 # Regression tests of op_shunt_and_ncdump.patch and
-# klu_refactor_singleton.patch: default-off OPtran (with explicit optran still
-# honored across reloads), NIconvTest rejecting +/-inf, KLU singleton
-# zero-pivot detection, source stepping leaving no diagonal shunt (while
-# explicit .options gshunt still applies on the first direct solve), direct
-# Newton iterates preserved in `Direct Solve Node Voltages`, and failing `dc`
-# sweep points dumping `Last Node Voltages`.
+# klu_refactor_singleton.patch: no transient operating point (OPtran removed
+# from CKTop, non-zero step size errors in com_optran, stock com_optran storage
+# semantics), entry-less circuit node rejection after CKTsetup and SPARSE/KLU
+# parity battery, NIconvTest rejecting +/-inf, KLU singleton zero-pivot
+# detection, source stepping leaving no diagonal shunt (while .options gshunt
+# keeps stock first-direct-solve behavior), Direct Solve Node Voltages printed
+# only on E_ITERLIM, and failing `dc` sweep points dumping `Last Node Voltages`.
 py_test(
     name = "op_shunt_and_ncdump_test",
     size = "small",

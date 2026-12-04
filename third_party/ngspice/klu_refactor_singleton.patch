@@ -1,9 +1,11 @@
 SPDX-FileCopyrightText: Lumiary AB
+SPDX-FileCopyrightText: 2004-2009 University of Florida
 SPDX-FileCopyrightText: 2004-2009 Tim Davis
 SPDX-License-Identifier: LGPL-2.1-or-later
 
 Source: ngspice 47 (src/maths/KLU/klu_refactor.c, imported from SuiteSparse
-3.7.0; see third_party/licenses/ngspice-COPYING.txt).
+3.7.0; see SuiteSparse 3.7.0 KLU/README.txt and
+third_party/licenses/ngspice-COPYING.txt).
 
 Adds the missing zero-pivot singularity check to both singleton (nk == 1)
 branches of KLU_refactor, mirroring the nk > 1 blocks in the same file and
