@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/pdk/estimate_part.proto
+# proto-message: ledare.EstimatePart
+#
+# Synthetic estimate read-part used to build the `voltages_config` example in
+# docs/pdks.md (`voltages_doc_example_test`).
+
+name: "estimated_gate_body_voltage"
+phrase: "gate-to-body voltage"
+missing: "Not stated in example ratings"
+basis: OTHER_PDK_RULE
+firmness: ROUGH
+source: "Example reference rule"
+signoff {
+  voltages {
+    limits {
+      mosfets {
+        device_class: "core"
+        nmos { gate_body { at_most { value: 1.95 unit: "V" } } }
+        pmos { gate_body { at_most { value: 1.95 unit: "V" } } }
+      }
+    }
+  }
+}

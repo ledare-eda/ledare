@@ -109,12 +109,18 @@ fn place_of(figure: &str, field: &str) -> Vec<String> {
     place
 }
 
+struct PendingFill<'a> {
+    figure: String,
+    field: String,
+    estimate: &'a EstimatePart,
+}
+
 fn earlier_fill<'a>(
-    fills: &'a [EstimatedFigure],
+    fills: &'a [PendingFill<'a>],
     place: &[String],
     whole: bool,
     covering: bool,
-) -> Option<&'a EstimatedFigure> {
+) -> Option<&'a PendingFill<'a>> {
     fills
         .iter()
         .filter(|fill| {
@@ -130,7 +136,7 @@ fn earlier_fill<'a>(
 }
 
 fn refuse_earlier(
-    fills: &[EstimatedFigure],
+    fills: &[PendingFill<'_>],
     figure: &str,
     field: &str,
     estimate: &EstimatePart,
@@ -142,29 +148,31 @@ fn refuse_earlier(
             "{} gives {}, which {} fills already: two estimates fill one figure",
             estimate.name,
             where_text(figure, field),
-            earlier.estimate,
+            earlier.estimate.name,
         ));
     }
     Ok(())
 }
 
-fn fill_figure(
-    mine_slot: &mut MessageField<VoltageFigure, Inline<VoltageFigure>>,
+fn fill_figure<'a>(
+    mine_slot: Option<&mut MessageField<VoltageFigure, Inline<VoltageFigure>>>,
     given_slot: &MessageField<VoltageFigure, Inline<VoltageFigure>>,
     figure: &str,
     field: &str,
-    estimate: &EstimatePart,
-    fills: &mut Vec<EstimatedFigure>,
+    estimate: &'a EstimatePart,
+    fills: &mut Vec<PendingFill<'a>>,
 ) -> Result<(), String> {
     let Some(given) = given_slot.as_option() else {
         return Ok(());
     };
-    let mine = mine_slot.get_or_insert_default();
-    let mine_which = match &mine.figure {
-        Some(Figure::AtMost(_)) => Some("at_most"),
-        Some(Figure::Unchecked(_)) => Some("unchecked"),
-        None => None,
-    };
+    let mine_which = mine_slot
+        .as_deref()
+        .and_then(|slot| slot.as_option())
+        .and_then(|mine| match &mine.figure {
+            Some(Figure::AtMost(_)) => Some("at_most"),
+            Some(Figure::Unchecked(_)) => Some("unchecked"),
+            None => None,
+        });
     if mine_which != Some("unchecked") {
         refuse_earlier(fills, figure, field, estimate, false, true)?;
     }
@@ -191,8 +199,13 @@ fn fill_figure(
     }
     if which == "unchecked" {
         refuse_earlier(fills, figure, field, estimate, true, false)?;
-        *mine = given.clone();
-        fills.push(record_of(estimate, figure, field)?);
+        let slot = mine_slot.expect("unchecked mine_which implies mine_slot is Some");
+        *slot = MessageField::some(given.clone());
+        fills.push(PendingFill {
+            figure: figure.to_string(),
+            field: field.to_string(),
+            estimate,
+        });
         return Ok(());
     }
     Err(format!(
@@ -203,13 +216,19 @@ fn fill_figure(
     ))
 }
 
-fn fill_passives(
+fn fill_passives<'a>(
     kind: &str,
     mine_list: &mut [PassiveVoltages],
     given_list: &[PassiveVoltages],
-    estimate: &EstimatePart,
-    fills: &mut Vec<EstimatedFigure>,
+    estimate: &'a EstimatePart,
+    fills: &mut Vec<PendingFill<'a>>,
 ) -> Result<(), String> {
+    if given_list.is_empty() {
+        return Ok(());
+    }
+    // Repeated fields hold no oneof, so Python `_fill` checks `_refuse_earlier`
+    // before descending into elements (refusing inner fills after a whole-hazard fill).
+    refuse_earlier(fills, "", kind, estimate, false, true)?;
     for given in given_list {
         let Some(mine) = mine_list
             .iter_mut()
@@ -221,7 +240,7 @@ fn fill_passives(
             ));
         };
         fill_figure(
-            &mut mine.across,
+            Some(&mut mine.across),
             &given.across,
             &given.device_class,
             "across",
@@ -232,18 +251,22 @@ fn fill_passives(
     Ok(())
 }
 
-fn fill_limits(
+fn fill_limits<'a>(
     mine: &mut VoltageFigures,
     given: &VoltageFigures,
-    estimate: &EstimatePart,
-    fills: &mut Vec<EstimatedFigure>,
+    estimate: &'a EstimatePart,
+    fills: &mut Vec<PendingFill<'a>>,
 ) -> Result<(), String> {
     if given.kind != VoltageFigures::default().kind {
         refuse_earlier(fills, "", "kind", estimate, false, true)?;
         return Err(format!(
-            "{} gives {HAZARD}: kind {:?}, which the PDK answers: its own figure always wins",
-            estimate.name, given.kind,
+            "{} gives {HAZARD}: kind {}, which the PDK answers: its own figure always wins",
+            estimate.name,
+            given.kind.to_i32(),
         ));
+    }
+    if !given.mosfets.is_empty() {
+        refuse_earlier(fills, "", "mosfets", estimate, false, true)?;
     }
     for given_mos in &given.mosfets {
         let Some(mine_mos) = mine
@@ -263,10 +286,17 @@ fn fill_limits(
             let Some(given_term) = given_term_slot.as_option() else {
                 continue;
             };
-            let mine_term = mine_term_slot.get_or_insert_default();
+            refuse_earlier(
+                fills,
+                &given_mos.device_class,
+                polarity,
+                estimate,
+                false,
+                true,
+            )?;
             let figure = format!("{}: {polarity}", given_mos.device_class);
             fill_figure(
-                &mut mine_term.gate_source,
+                mine_term_slot.as_option_mut().map(|m| &mut m.gate_source),
                 &given_term.gate_source,
                 &figure,
                 "gate_source",
@@ -274,7 +304,7 @@ fn fill_limits(
                 fills,
             )?;
             fill_figure(
-                &mut mine_term.gate_drain,
+                mine_term_slot.as_option_mut().map(|m| &mut m.gate_drain),
                 &given_term.gate_drain,
                 &figure,
                 "gate_drain",
@@ -282,7 +312,7 @@ fn fill_limits(
                 fills,
             )?;
             fill_figure(
-                &mut mine_term.gate_body,
+                mine_term_slot.as_option_mut().map(|m| &mut m.gate_body),
                 &given_term.gate_body,
                 &figure,
                 "gate_body",
@@ -290,7 +320,7 @@ fn fill_limits(
                 fills,
             )?;
             fill_figure(
-                &mut mine_term.drain_source,
+                mine_term_slot.as_option_mut().map(|m| &mut m.drain_source),
                 &given_term.drain_source,
                 &figure,
                 "drain_source",
@@ -298,7 +328,7 @@ fn fill_limits(
                 fills,
             )?;
             fill_figure(
-                &mut mine_term.forward_bias,
+                mine_term_slot.as_option_mut().map(|m| &mut m.forward_bias),
                 &given_term.forward_bias,
                 &figure,
                 "forward_bias",
@@ -306,7 +336,7 @@ fn fill_limits(
                 fills,
             )?;
             fill_figure(
-                &mut mine_term.reverse_bias,
+                mine_term_slot.as_option_mut().map(|m| &mut m.reverse_bias),
                 &given_term.reverse_bias,
                 &figure,
                 "reverse_bias",
@@ -337,7 +367,7 @@ fn fill_limits(
 /// returning the compiled `VoltagesConfig`.
 pub fn fill_voltages(own: &Voltages, estimated: &[EstimatePart]) -> Result<VoltagesConfig, String> {
     let mut answers = own.clone();
-    let mut fills: Vec<EstimatedFigure> = Vec::new();
+    let mut pending_fills: Vec<PendingFill<'_>> = Vec::new();
     for estimate in estimated {
         let Some(Fills::Signoff(signoff)) = &estimate.fills else {
             return Err(format!(
@@ -362,12 +392,84 @@ pub fn fill_voltages(own: &Voltages, estimated: &[EstimatePart]) -> Result<Volta
                 estimate.name
             ));
         }
-        if signoff.matched_cuts.is_set() {
-            return Err(format!(
-                "{} gives matched_cuts, by whose figures the rows draw: no estimate fills a \
-                 figure that drawing reads, so that no layout depends on one",
-                estimate.name
-            ));
+        if let Some(given) = signoff.voltages.as_option() {
+            let mine_which = match &answers.answer {
+                Some(Answer::Limits(_)) => Some("limits"),
+                Some(Answer::Deck(_)) => Some("deck"),
+                Some(Answer::Unchecked(_)) => Some("unchecked"),
+                None => None,
+            };
+            if !matches!(mine_which, Some("unchecked" | "limits")) {
+                refuse_earlier(&pending_fills, "", "", estimate, false, true)?;
+            }
+            let Some(which) = mine_which else {
+                return Err(format!(
+                    "{} gives {HAZARD}, which the PDK doesn't answer: an estimate fills an answer \
+                     that the PDK leaves unchecked, with why",
+                    estimate.name
+                ));
+            };
+            let given_which = match &given.answer {
+                Some(Answer::Limits(_)) => Some("limits"),
+                Some(Answer::Deck(_)) => Some("deck"),
+                Some(Answer::Unchecked(_)) => Some("unchecked"),
+                None => None,
+            };
+            if matches!(given_which, None | Some("unchecked")) {
+                return Err(format!(
+                    "{} gives {HAZARD} as {}: an estimate gives a figure or a rule",
+                    estimate.name,
+                    given_which.unwrap_or("nothing"),
+                ));
+            }
+            match which {
+                "unchecked" => {
+                    refuse_earlier(&pending_fills, "", "", estimate, true, false)?;
+                    answers = given.clone();
+                    pending_fills.push(PendingFill {
+                        figure: String::new(),
+                        field: String::new(),
+                        estimate,
+                    });
+                }
+                "limits" => {
+                    let mut stray: Vec<&str> = Vec::new();
+                    if let Some(other) = given_which
+                        && other != "limits"
+                    {
+                        stray.push(other);
+                    }
+                    if given.guideline {
+                        stray.push("guideline");
+                    }
+                    if !given.source.is_empty() {
+                        stray.push("source");
+                    }
+                    if !stray.is_empty() {
+                        refuse_earlier(&pending_fills, "", "", estimate, false, true)?;
+                        return Err(format!(
+                            "{} gives {HAZARD}'s {}, which the PDK answers by its figures: an \
+                             estimate fills only figures that it leaves out",
+                            estimate.name,
+                            stray.join(", "),
+                        ));
+                    }
+                    let Some(Answer::Limits(mine_limits)) = &mut answers.answer else {
+                        unreachable!("matched limits")
+                    };
+                    let Some(Answer::Limits(given_limits)) = &given.answer else {
+                        unreachable!("checked non-limits above")
+                    };
+                    fill_limits(mine_limits, given_limits, estimate, &mut pending_fills)?;
+                }
+                other => {
+                    return Err(format!(
+                        "{} gives {HAZARD}, which the PDK answers by {other}: an estimate fills \
+                         only what it leaves out, and the PDK's own figure always wins",
+                        estimate.name
+                    ));
+                }
+            }
         }
         if signoff.electromigration.is_set() {
             return Err(format!(
@@ -375,84 +477,18 @@ pub fn fill_voltages(own: &Voltages, estimated: &[EstimatePart]) -> Result<Volta
                 estimate.name
             ));
         }
-        let given = signoff
-            .voltages
-            .as_option()
-            .expect("voltages set when no other descriptor signoff field is set");
-        let mine_which = match &answers.answer {
-            Some(Answer::Limits(_)) => Some("limits"),
-            Some(Answer::Deck(_)) => Some("deck"),
-            Some(Answer::Unchecked(_)) => Some("unchecked"),
-            None => None,
-        };
-        if !matches!(mine_which, Some("unchecked" | "limits")) {
-            refuse_earlier(&fills, "", "", estimate, false, true)?;
-        }
-        let Some(which) = mine_which else {
+        if signoff.matched_cuts.is_set() {
             return Err(format!(
-                "{} gives {HAZARD}, which the PDK doesn't answer: an estimate fills an answer \
-                 that the PDK leaves unchecked, with why",
+                "{} gives matched_cuts, by whose figures the rows draw: no estimate fills a \
+                 figure that drawing reads, so that no layout depends on one",
                 estimate.name
             ));
-        };
-        let given_which = match &given.answer {
-            Some(Answer::Limits(_)) => Some("limits"),
-            Some(Answer::Deck(_)) => Some("deck"),
-            Some(Answer::Unchecked(_)) => Some("unchecked"),
-            None => None,
-        };
-        if matches!(given_which, None | Some("unchecked")) {
-            return Err(format!(
-                "{} gives {HAZARD} as {}: an estimate gives a figure or a rule",
-                estimate.name,
-                given_which.unwrap_or("nothing"),
-            ));
-        }
-        match which {
-            "unchecked" => {
-                refuse_earlier(&fills, "", "", estimate, true, false)?;
-                answers = given.clone();
-                fills.push(record_of(estimate, "", "")?);
-            }
-            "limits" => {
-                let mut stray: Vec<&str> = Vec::new();
-                if let Some(other) = given_which
-                    && other != "limits"
-                {
-                    stray.push(other);
-                }
-                if given.guideline {
-                    stray.push("guideline");
-                }
-                if !given.source.is_empty() {
-                    stray.push("source");
-                }
-                if !stray.is_empty() {
-                    refuse_earlier(&fills, "", "", estimate, false, true)?;
-                    return Err(format!(
-                        "{} gives {HAZARD}'s {}, which the PDK answers by its figures: an \
-                         estimate fills only figures that it leaves out",
-                        estimate.name,
-                        stray.join(", "),
-                    ));
-                }
-                let Some(Answer::Limits(mine_limits)) = &mut answers.answer else {
-                    unreachable!("matched limits")
-                };
-                let Some(Answer::Limits(given_limits)) = &given.answer else {
-                    unreachable!("checked non-limits above")
-                };
-                fill_limits(mine_limits, given_limits, estimate, &mut fills)?;
-            }
-            other => {
-                return Err(format!(
-                    "{} gives {HAZARD}, which the PDK answers by {other}: an estimate fills only \
-                     what it leaves out, and the PDK's own figure always wins",
-                    estimate.name
-                ));
-            }
         }
     }
+    let fills = pending_fills
+        .into_iter()
+        .map(|pending| record_of(pending.estimate, &pending.figure, &pending.field))
+        .collect::<Result<Vec<_>, _>>()?;
     Ok(VoltagesConfig {
         own: MessageField::some(own.clone()),
         answers: MessageField::some(answers),
@@ -787,7 +823,7 @@ mod tests {
     }
 
     #[test]
-    fn fills_whole_unchecked_answer_and_then_inner_unchecked_figure() {
+    fn refuses_inner_figure_after_whole_unchecked_answer_fill() {
         let own = Voltages {
             answer: Some(Answer::Unchecked(Box::new(Unchecked {
                 reason: "none published".to_string(),
@@ -796,14 +832,20 @@ mod tests {
             ..Default::default()
         };
         let whole = make_estimate("estimated_whole", sample_own());
+        let filled_whole =
+            fill_voltages(&own, std::slice::from_ref(&whole)).expect("whole fill alone succeeds");
+        assert_eq!(filled_whole.fills.len(), 1);
+        assert_eq!(filled_whole.fills[0].figure, "");
+        assert_eq!(filled_whole.fills[0].field, "");
+
         let inner = make_estimate(
             "estimated_inner",
             Voltages {
                 answer: Some(Answer::Limits(Box::new(VoltageFigures {
                     mosfets: vec![MosfetVoltages {
                         device_class: "core".to_string(),
-                        nmos: MessageField::some(TerminalVoltages {
-                            gate_body: at_most(2.0),
+                        pmos: MessageField::some(TerminalVoltages {
+                            forward_bias: at_most(0.2),
                             ..Default::default()
                         }),
                         ..Default::default()
@@ -813,11 +855,42 @@ mod tests {
                 ..Default::default()
             },
         );
-        let config = fill_voltages(&own, &[whole, inner]).expect("whole then inner succeeds");
-        assert_eq!(config.fills.len(), 2);
-        assert_eq!(config.fills[0].figure, "");
-        assert_eq!(config.fills[0].field, "");
-        assert_eq!(config.fills[1].figure, "core: nmos");
-        assert_eq!(config.fills[1].field, "gate_body");
+        let err = fill_voltages(&own, &[whole, inner]).unwrap_err();
+        assert!(
+            err.contains("which estimated_whole fills already: two estimates fill one figure"),
+            "unexpected error: {err}"
+        );
+    }
+
+    #[test]
+    fn leaves_absent_polarity_unset_on_empty_estimate_submessage() {
+        let mut own = sample_own();
+        if let Some(Answer::Limits(limits)) = &mut own.answer {
+            limits.mosfets[0].nmos = MessageField::none();
+        }
+        let est = make_estimate(
+            "estimated_pmos_only",
+            Voltages {
+                answer: Some(Answer::Limits(Box::new(VoltageFigures {
+                    mosfets: vec![MosfetVoltages {
+                        device_class: "core".to_string(),
+                        nmos: MessageField::some(TerminalVoltages::default()),
+                        pmos: MessageField::some(TerminalVoltages {
+                            forward_bias: at_most(0.1),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        );
+        let config = fill_voltages(&own, &[est]).expect("pmos fill succeeds");
+        let Some(Answer::Limits(limits)) = &config.answers.answer else {
+            panic!("expected limits");
+        };
+        assert!(!limits.mosfets[0].nmos.is_set());
+        assert_eq!(limits.mosfets[0].pmos.forward_bias, at_most(0.1));
     }
 }

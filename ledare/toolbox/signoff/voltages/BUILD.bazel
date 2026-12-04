@@ -7,13 +7,16 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
+load("//ledare:pdk.bzl", "ledare_estimate")
 load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 load("//ledare/signoff:fixture_pools.bzl", "signoff_fixture_recordings", "signoff_pool_inputs")
 load("//ledare/signoff:program.bzl", "exec_program")
 load("//ledare/tests:pdks.bzl", "pdk_estimate", estimates_read_by = "test_estimates_read_by")
 load("//ledare/toolbox/signoff:check_config_test.bzl", "pdk_check_tool_config")
 load("//ledare/toolbox/signoff:check_program.bzl", "check_program")
+load("//ledare/toolbox/signoff:tools.bzl", "voltages_config", "voltages_tool")
 load("//LICENSES:lint.bzl", "license_check")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
@@ -48,6 +51,100 @@ rust_test(
     crate = ":fill_voltages",
     edition = RUST_EDITION,
     deps = ["//ledare/quantity:quantity_rust_proto"],
+)
+
+# Holds the Rust `fill_voltages` binary to exact merge, field-presence, and
+# refusal parity with Python `check_estimates.filled`.
+py_test(
+    name = "fill_voltages_parity_test",
+    size = "small",
+    srcs = ["fill_voltages_parity_test.py"],
+    data = [
+        ":fill_voltages",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_estimated_forward_bias_read_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_estimated_poly_resistor_voltage_read_binpb",
+        "//pdks/sky130A:sky130A_descriptor_binpb",
+        "//pdks/sky130A:sky130A_estimated_gate_body_voltage_read_binpb",
+    ],
+    env = {
+        "FILL_VOLTAGES": "$(rlocationpath :fill_voltages)",
+        "GF180MCUD_DESCRIPTOR": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
+        "GF180MCUD_EST_FORWARD_BIAS": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_estimated_forward_bias_read_binpb)",
+        "GF180MCUD_EST_POLY_RESISTOR": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_estimated_poly_resistor_voltage_read_binpb)",
+        "SKY130A_DESCRIPTOR": "$(rlocationpath //pdks/sky130A:sky130A_descriptor_binpb)",
+        "SKY130A_EST_GATE_BODY": "$(rlocationpath //pdks/sky130A:sky130A_estimated_gate_body_voltage_read_binpb)",
+    },
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/pdk:check_estimates",
+        "//ledare/pdk:estimate_part_py_pb2",
+        "//ledare/pdk:estimated_figure_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/quantity:quantity_py_pb2",
+        "//ledare/signoff/voltages:voltages_config_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Builds the `voltages_config` and `voltages_tool` example shown in
+# `docs/pdks.md` and holds the doc snippet equal to these real targets.
+binary_proto(
+    name = "my_pdk_estimated_gate_body_voltage_read_binpb",
+    testonly = True,
+    src = "testdata/my_pdk_estimated_gate_body_voltage_read.txtpb",
+    out = "my_pdk_estimated_gate_body_voltage_read.binpb",
+    message = "ledare.EstimatePart",
+    proto = "//ledare/pdk:estimate_part_proto",
+)
+
+ledare_estimate(
+    name = "estimated_gate_body_voltage",
+    testonly = True,
+    figures = [
+        "core: nmos",
+        "core: pmos",
+    ],
+    file = ":my_pdk_estimated_gate_body_voltage_read_binpb",
+    fills = "signoff",
+    readers = ["voltages"],
+    unit = "V",
+)
+
+voltages_config(
+    name = "my_pdk_voltages_config",
+    testonly = True,
+    src = "testdata/my_pdk_voltages.txtpb",
+    estimates = [":estimated_gate_body_voltage"],
+    pdk = "my_pdk",
+)
+
+voltages_tool(
+    name = "my_pdk_voltages_tool",
+    testonly = True,
+    config = [":my_pdk_voltages_config"],
+)
+
+py_test(
+    name = "voltages_doc_example_test",
+    size = "small",
+    srcs = ["voltages_doc_example_test.py"],
+    data = [
+        "BUILD.bazel",
+        ":my_pdk_voltages_config",
+        ":my_pdk_voltages_tool",
+        "//docs:pdks.md",
+    ],
+    env = {
+        "DOC_EXAMPLE_BINPB": "$(rlocationpath :my_pdk_voltages_config)",
+        "PDKS_DOC": "$(rlocationpath //docs:pdks.md)",
+        "VOLTAGES_BUILD": "$(rlocationpath BUILD.bazel)",
+    },
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/signoff/voltages:voltages_config_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 # The voltage check's measuring in Rust, the crate `signoff_voltages`

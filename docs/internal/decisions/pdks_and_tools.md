@@ -1003,12 +1003,13 @@ number and message (pdk_test.py), in a library of its own,
 `//pdks/<pdk>:<pdk>_signoff`, on which only the programs of the checks that read
 it depend (the sign-off checks' of the cell and the circuit,
 `//ledare/signoff:report`, which reads the well bias and lists the unchecked
-hazards, on both PDKs' files, the resistor currents', the high-voltage wells'
-and the poly checks', each block's matching check's, which reads its PDK's
-`matching` and `poly_resistance`, by which the same wiring meshes poly, and the
-sweeps', which carry both files), the tests that judge their reports or print
-their sources, the DRC test, by which it tells a hazard's rules, and Ledare's
-tests. `signoff.load` (ledare/pdk/signoff.py) loads both files into the whole
+hazards, on both PDKs' files, the resistor currents' and the poly checks' (the
+high-voltage wells' program reads its own per-tool `--config` file since 2.14),
+each block's matching check's, which reads its PDK's `matching` and
+`poly_resistance`, by which the same wiring meshes poly, and the sweeps', which
+carry both files), the tests that judge their reports or print their sources,
+the DRC test, by which it tells a hazard's rules, and Ledare's tests.
+`signoff.load` (ledare/pdk/signoff.py) loads both files into the whole
 catalogue, fails, naming that library, where the file isn't in the runfiles, and
 refuses a hazard of the descriptor's answered in the sign-off file
 (`signoff.whole`), which `DescriptorTest` and `pdk_files_test` hold each PDK to;
@@ -2027,8 +2028,9 @@ reports name: the catalogue of those that load the sign-off file
 (signoff_answers.proto), the sign-off checks', the matching check's, the poly
 checks' and the hot carrier check's, and the descriptor's answers of those that
 don't (descriptor_answers.proto, which imports nothing of signoff.proto), the
-voltage and diode bias checks', the pool's programs' and the electromigration
-report's; and the sign-off table's, the catalogue filled from every sign-off
+pool's programs' and the electromigration report's (the voltage and diode bias
+checks read their own per-tool `ledare.VoltagesConfig` via `voltages_config`
+since 2.14); and the sign-off table's, the catalogue filled from every sign-off
 estimate declared by the PDK (`ledare_estimate` with `fills = "signoff"`), which
 the table's binary, the crate `signoff_table`'s, reads as its file (`--answers`;
 proposals/done/signoff_table_in_rust.md, "The answers: a set of the table's
@@ -2036,18 +2038,17 @@ own"), as the table reads every hazard's answer; table.py filled it so in its
 process (`answers_of`) until the crate replaced it. Each action of those
 programs is given its file and reads it in place of filling it; what reads the
 descriptor or the sign-off file itself still does, as the cap of a test's
-supplies, the matching check's poly resistance and the diode bias check's own
-answer. A sweep, which stays Python and runs the checks' Rust programs as
-processes on files (Decided 18), is the one exception: it fills the answers in
-its process through the same functions as the answers actions
-(`check_estimates.filled`, ledare/pdk/planned_estimates.py's `take`) before
-passing them as files. A check's code reads figures as before; its report keeps
-each fill in words (`EstimatedFigure`, estimated_figure.proto, which imports
-nothing) with how many items it held, each item's `estimate`, and, where an
-estimate holds the figure, every item's value, so that a test holds it to a
-block's own figure as the action held it to the estimate's. The cap of a test's
-supplies and the rows read the descriptor alone, and so does the voltage check's
-part 1, the use's highest supply against each class, as the cap does: an
+supplies and the matching check's poly resistance. A sweep, which stays Python
+and runs the checks' Rust programs as processes on files (Decided 18), is the
+one exception: it fills the answers in its process through the same functions as
+the answers actions (`check_estimates.filled`, ledare/pdk/planned_estimates.py's
+`take`) before passing them as files. A check's code reads figures as before;
+its report keeps each fill in words (`EstimatedFigure`, estimated_figure.proto,
+which imports nothing) with how many items it held, each item's `estimate`, and,
+where an estimate holds the figure, every item's value, so that a test holds it
+to a block's own figure as the action held it to the estimate's. The cap of a
+test's supplies and the rows read the descriptor alone, and so does the voltage
+check's part 1, the use's highest supply against each class, as the cap does: an
 estimate holds each device, so sky130A's |V_GB|, the class's V_GS figure,
 changes no part-1 finding, and gf180mcuD's poly resistors' voltage leaves those
 classes' part-1 findings unchecked, as each resistor's own findings hold it, and

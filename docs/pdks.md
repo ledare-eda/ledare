@@ -63,9 +63,9 @@ electromigration_tool(
 
 voltages_config(
     name = "my_pdk_voltages_config",
-    estimates = [":my_pdk_estimated_gate_body_voltage_read_binpb"],
+    estimates = [":estimated_gate_body_voltage"],
     pdk = "my_pdk",
-    voltages = ":my_pdk_voltages_binpb",
+    src = "my_pdk_voltages.txtpb",
 )
 
 voltages_tool(
@@ -237,7 +237,7 @@ estimates:
 | `drc_tool` | `drc` | Wraps Ledare's bundled DRC runner and report adapter; pass the PDK's compiled `drc.Decks` proto in `config` for the sign-off judge's deck verification (the bundled runner currently supports only the repository's bundled PDKs) |
 | `signoff_tool` | `signoff` | Wraps the geometric and circuit sign-off program |
 | `electromigration_tool` | `pool_check` | Wraps the wire and cut current report program; plans the `electromigration` pool |
-| `voltages_config` | rule | Compiles a PDK's `ledare.Voltages` config filled with its `ledare.EstimatePart` files into a `ledare.VoltagesConfig` binary proto |
+| `voltages_config` | rule | Compiles a PDK's `ledare.Voltages` config filled with its `ledare_estimate` targets into a `ledare.VoltagesConfig` binary proto |
 | `voltages_tool` | `pool_check` | Wraps the device terminal voltages report program; pass the PDK's compiled `ledare.VoltagesConfig` in `config` |
 | `resistor_currents_tool` | `pool_check` | Wraps the resistor DC current density report program |
 | `preferred_resistor_currents_tool` | `pool_check` | Wraps the preferred resistor DC current density report program |
