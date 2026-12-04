@@ -10,23 +10,25 @@ matching-report solver/memory improvements and PR #80's diagonal cross-section
 support). Revised after Sol xhigh's reviews of `98ac35ef3` (round 1),
 `a7368d5a7` (round 2), `cc6bc8ae4` (round 3), `c79cc0da7` (round 4), `6abe57979`
 (round 5), `a4c80ebac` (round 6), `44c482497` (round 7), `45d1f09e9` (round 8),
-`40b945588` (round 9), `1aea5b861` (round 10), `1967660ad` (round 11), and
-`9a653f113` (round 12), closing: Stage-1 `Derive::amperes_flat` quiet-inlet skip
-order, exact `wave()` error precedence, `places[k] == None` handling, and
-full-scope bounded streaming `no_pin`; Stage-2 open-channel via-grid physics and
-bidirectional `Π_fp == Π_raw`; Stage-3 synchronous snapshot-round adaptive
-pin-`Face` refinement (with symmetric 4-way square splits on the
-no-size-refinement path and verified 1,024-unit GF180MCU counts of `119,227`
-`top`-net / `452,091` total cells), separated geometric pin-`Face` isolation vs.
-final-root readout eligibility, piece-local `Builder::faces()` overlap areas,
-emitted-edge dyadic world bound `2^(53 - q_emit)` using `v_2(p)` across all
-`aspect` split counts `p`, dynamic `4 * 2^(m + p_max)` `i128` scale, chord-wide
-`poly` clearance and Neumann stencil, reflection-equivariant whole-section
-`{D_L, D_H}` diagonal tie handling, sign-symmetric `±∂_G(R)` pruning evaluated
-over full `{D_L, D_H}` and `{C_L, C_H}` pairs (including direct face-sharing
-witnesses and orientation-invariant incidence/face/scan pre-checks), Criterion 5
-exact ordered replay + verdict invariance, and full Criteria 2–7 gating on PR 5.
-No production code has been changed yet; the 1,024-unit cell counts match
+`40b945588` (round 9), `1aea5b861` (round 10), `1967660ad` (round 11),
+`9a653f113` (round 12), and `4dd232741` (round 13), closing: Stage-1
+`Derive::amperes_flat` quiet-inlet skip order, exact `wave()` error precedence,
+`places[k] == None` handling, and full-scope bounded streaming `no_pin`; Stage-2
+open-channel via-grid physics and bidirectional `Π_fp == Π_raw`; Stage-3
+synchronous snapshot-round adaptive pin-`Face` refinement (with symmetric 4-way
+square splits on the no-size-refinement path and verified 1,024-unit GF180MCU
+counts of `119,227` `top`-net / `452,091` total cells), separated geometric
+pin-`Face` isolation vs. final-root readout eligibility, piece-local
+`Builder::faces()` overlap areas, emitted-edge dyadic world bound
+`2^(53 - q_emit)` using `v_2(p)` across all `aspect` split counts `p`, dynamic
+`4 * 2^(m + p_max)` `i128` scale, chord-wide `poly` clearance and Neumann
+stencil, reflection-equivariant whole-section `{D_L, D_H}` diagonal tie
+handling, sign-symmetric `±∂_G(R)` pruning evaluated over full `{D_L, D_H}` and
+`{C_L, C_H}` pairs (with direct face-sharing witnesses, `MAX_PRUNE_FACES`
+pre-filtering before witness retention/indexing, and orientation-invariant
+`MAX_PRUNE_INDEX_FACES` / incidence / scan pre-checks), Criterion 5 exact
+ordered replay + verdict invariance, and full Criteria 2–7 gating on PR 5. No
+production code has been changed yet; the 1,024-unit cell counts match
 independent integer-coordinate simulations of the exact specified quadtree and
 canonical `∂U`/`∂B_k`/`∂F_k` clipping rules over the concrete fixture geometry.
 
@@ -1471,11 +1473,14 @@ a full orthogonal section. Stage 3 integrates PR #80 cleanly and soundly:
        reaches the same prune/keep decision!). When `{D_L, D_H}` does not
        collapse, each emitted variant `D_v ∈ {D_L, D_H}` is evaluated
        independently. Symmetrically, for every collapsed `Span::Axis` section
-       `S_i` (where `{C_L, C_H}` collapsed to `C_L` in Section 3.5), retain
-       **both** KCL-equivalent face sets `{faces(C_L), faces(C_H)}` as the
-       witness family for `S_i` (with the identical reported length
-       `S_i.length()`), allowing a certificate to use either `C_L` or `C_H` for
-       `S_i`.
+       `S_i` (where `{C_L, C_H}` collapsed to `C_L` in Section 3.5) that passes
+       the symmetric witness face cap `max(|C_L|, |C_H|) <= MAX_PRUNE_FACES`
+       (and the piece-level `MAX_PRUNE_INDEX_FACES` witness-storage pre-check
+       below), retain **both** KCL-equivalent face sets
+       `{faces(C_L), faces(C_H)}` as the witness family for `S_i` (with the
+       identical reported length `S_i.length()`), allowing a certificate to use
+       either `C_L` or `C_H` for `S_i`; sections exceeding `MAX_PRUNE_FACES` on
+       either `C_L` or `C_H` never retain `C_H` and are never indexed.
      - **Certificate definition:** A diagonal variant `D` is certified by a set
        of `1 <= k <= MAX_PRUNE_K` (default `MAX_PRUNE_K = 2`) **actually
        emitted** `Span::Axis` sections `{S_1, ..., S_k}` (choosing one
@@ -1513,10 +1518,22 @@ a full orthogonal section. Stage 3 integrates PR #80 cleanly and soundly:
      that reverses under reflection. Instead, bound every phase of pruning
      strictly with **rotation- and reflection-invariant graph-cardinality and
      incidence pre-checks** isolated from `DiagonalBudget`:
-     1. **Piece-level pre-check:** If
-        `piece_diagonals.len() > MAX_PRUNED_DIAGONALS` (default `4,096`), skip
-        pruning uniformly for **all** diagonals on that piece (keeping all of
-        them).
+     1. **Piece-level diagonal-count and witness-index pre-checks:** Only build
+        witness indexes when `0 < piece_diagonals.len() <= MAX_PRUNED_DIAGONALS`
+        (default `4,096`). Before retaining non-emitted `C_H` face lists or
+        indexing any witness family, apply the symmetric cap
+        `max(|C_L|, |C_H|) <= MAX_PRUNE_FACES` (`256`)—any emitted `Span::Axis`
+        section exceeding `MAX_PRUNE_FACES` on either `C_L` or `C_H` is
+        immediately excluded from witness retention and index construction (so a
+        million-face section never allocates retained `C_H` faces or enters the
+        index). Track `total_witness_faces = ∑_S witness_faces(S)` over those
+        eligible sections (counting `|C_L| + |C_H|` when collapsed with
+        `C_L != C_H`, else `|C_L|`, stopping further `C_H` retention if the
+        monotone sum exceeds `MAX_PRUNE_INDEX_FACES = 1 << 18 = 262,144`). If
+        `piece_diagonals.len() > MAX_PRUNED_DIAGONALS` **or**
+        `total_witness_faces > MAX_PRUNE_INDEX_FACES`, drop any retained `C_H`
+        lists, allocate **no** witness indexes, and skip pruning uniformly for
+        **all** diagonals on that piece (keeping all of them).
      2. **Per-variant symmetric face, ball-incidence, adjacency-scan, and
         witness pre-checks:** For a diagonal variant `D`:
         - **Face-list cap (`MAX_PRUNE_FACES = 256`):** If
@@ -1532,38 +1549,40 @@ a full orthogonal section. Stage 3 integrates PR #80 cleanly and soundly:
           of non-negative graph invariants, so the accept/decline decision is
           100% independent of traversal order and runs in
           `O(MAX_PRUNE_BALL_EDGES)`).
-        - \*\*Adjacency-scan cap (`MAX_PRUNE_SCAN = 256`) and direct
-          face-sharing
-          - `B(D)` witness collection (`MAX_PRUNE_WITNESSES = 16`):\*\* Build
-            once per piece two `O(total_section_faces)` adjacency maps over all
-            emitted `Span::Axis` sections (indexing **both** `C_L` and `C_H`
-            faces for every collapsed axis section): `adj_sec(u)` (sections
-            incident to root `u`) and `edge_sec(e)` (sections sharing graph edge
-            `e`). Before scanning any entries, compute the total incidence
-            length
-            `scan_len = ∑_{u ∈ B(D)} |adj_sec(u)| + ∑_{e ∈ faces(D)} |edge_sec(e)|`
-            in `O(|B(D)| + |faces(D)|)` time; if `scan_len > MAX_PRUNE_SCAN`,
-            decline pruning for `D` immediately without scanning. Otherwise scan
-            those lists to form the full eligible witness set `W(D)` of emitted
-            `Span::Axis` sections that **either** touch `B(D)` **or** share a
-            face directly with `faces(D)` (so a witness canceling a face between
-            two sourced roots, such as `x = 4` on the 9-cell regression, is
-            included!), have `max(|C_L|, |C_H|) <= MAX_PRUNE_FACES`, and satisfy
-            `cutset_fits(S.length(), multi_factor, D.length())`; if
-            `|W(D)| > MAX_PRUNE_WITNESSES`, decline pruning for `D`.
+        - **Adjacency-scan cap (`MAX_PRUNE_SCAN = 256`) and witness collection
+          (`MAX_PRUNE_WITNESSES = 16`):** When piece-level pre-check (1) passes,
+          build once per piece two `O(total_witness_faces)` (strictly
+          `<= MAX_PRUNE_INDEX_FACES`) adjacency maps over only the
+          `max(|C_L|, |C_H|) <= MAX_PRUNE_FACES` witness families (indexing
+          **both** `C_L` and `C_H` faces for every eligible collapsed axis
+          section): `adj_sec(u)` (sections incident to root `u`) and
+          `edge_sec(e)` (sections sharing graph edge `e`). Before scanning any
+          entries, compute the total incidence length
+          `scan_len = ∑_{u ∈ B(D)} |adj_sec(u)| + ∑_{e ∈ faces(D)} |edge_sec(e)|`
+          in `O(|B(D)| + |faces(D)|)` time; if `scan_len > MAX_PRUNE_SCAN`,
+          decline pruning for `D` immediately without scanning. Otherwise scan
+          those lists to form the full eligible witness set `W(D)` of eligible
+          emitted `Span::Axis` sections that **either** touch `B(D)` **or**
+          share a face directly with `faces(D)` (so a witness canceling a face
+          between two sourced roots, such as `x = 4` on the 9-cell regression,
+          is included!) and satisfy
+          `cutset_fits(S.length(), multi_factor, D.length())`; if
+          `|W(D)| > MAX_PRUNE_WITNESSES`, decline pruning for `D`.
      3. **Exhaustive within bounds:** Whenever all symmetric pre-checks pass,
         exhaustively test **every** `1 <= k <= MAX_PRUNE_K` subset of `W(D)`
         fitting `cutset_fits` (at most `16 + 120 = 136` subsets, each running in
         strictly `O(MAX_PRUNE_FACES + MAX_PRUNE_BALL_EDGES)` time) with no
-        mid-loop cutoff. Because `piece_diagonals.len()`, `|faces(D)|`,
-        `|B(D)|`, `∑_{u ∈ B(D)} deg_G(u)`, `scan_len`, `|W(D)|`, the witness
-        family `{C_L, C_H}`, and the pair `{D_L, D_H}` are all invariant under
-        90° rotation and X/Y reflection, **the prune/keep decision is 100%
-        orientation- and reflection-invariant both below and above every cap**,
-        and pruning never touches `DiagonalBudget`. If the main `DiagonalBudget`
-        itself (`diagonals_left`, `faces_left`, `steps_left`) is exhausted
-        during discovery or finalization, refuse cleanly with `Raised::Memory`
-        (never silently dropping a required diagonal).
+        mid-loop cutoff. Because `piece_diagonals.len()`, `total_witness_faces`,
+        `|faces(D)|`, `|B(D)|`, `∑_{u ∈ B(D)} deg_G(u)`, `scan_len`, `|W(D)|`,
+        the eligible witness families `{C_L, C_H}`, and the pair `{D_L, D_H}`
+        are all invariant under 90° rotation and X/Y reflection, **the
+        prune/keep decision is 100% orientation- and reflection-invariant both
+        below and above every cap**, witness-index storage is bounded by
+        `O(MAX_PRUNE_INDEX_FACES)`, and pruning never touches `DiagonalBudget`.
+        If the main `DiagonalBudget` itself (`diagonals_left`, `faces_left`,
+        `steps_left`) is exhausted during discovery or finalization, refuse
+        cleanly with `Raised::Memory` (never silently dropping a required
+        diagonal).
 3. **`collect_specials` and reflection-equivariant `diagonal_run` on quadtree
    cells:** Generalize `SpecialNode` and `diagonal_run` from `(i, j)` Cartesian
    block indices to piece-local cell bounding boxes and quadtree overlap queries
