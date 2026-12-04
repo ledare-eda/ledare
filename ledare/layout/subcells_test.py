@@ -649,8 +649,11 @@ class FlattenedDummiesTest(unittest.TestCase):
 
 
 # subcells.py's flatten as main's Python had it, verbatim but for its
-# helpers' names, its own here: the reference that the flatten, the
-# extension's plan and the records that subcells.py still moves, is held to.
+# helpers' names, its own here, and for its records of turned passives, which
+# it unites by device, turn and mirror, as a capacitor drawn in part stands
+# in several drawings (parallel passives, step 3a): the reference that the
+# flatten, the extension's plan and the records that subcells.py still
+# moves, is held to.
 def _reference_flatten(cell: Cell, module: circuit_pb2.Module) -> list[str]:
     """Flattens each subcell that `cell`, a placer's unfinished cell, whose
     module is `module`, places (`Cell.subcell`), in the order of their
@@ -728,14 +731,30 @@ def _old_moved(cell: Cell, instance: Instance, numbers: Iterable[int]) -> None:
         renamed.CopyFrom(device)
         renamed.name = f"dummy{next(counter)}"
         cell.dummy(renamed)
-    cell.turned = [
-        *cell.turned,
-        *(
-            turned
-            for turned in (_old_turned(r, t) for r in sub.turned)
-            if cell.subcell or turned.rotation % 180
-        ),
-    ]
+    for turned in (_old_turned(r, t) for r in sub.turned):
+        if not (cell.subcell or turned.rotation % 180):
+            continue
+        same = [
+            k
+            for k, held in enumerate(cell.turned)
+            if (held.device, held.rotation, held.mirror)
+            == (turned.device, turned.rotation, turned.mirror)
+        ]
+        if not same:
+            cell.turned = [*cell.turned, turned]
+            continue
+        held = cell.turned[same[0]]
+        plates = tuple(
+            sorted(
+                {*held.plates, *turned.plates},
+                key=lambda p: (p.x0, p.y0, p.x1, p.y1),
+            )
+        )
+        cell.turned = [
+            *cell.turned[: same[0]],
+            dataclasses.replace(held, plates=plates),
+            *cell.turned[same[0] + 1 :],
+        ]
     # A G13 finding's line keeps the drawing that drew it, as a shape
     # does, so that two drawings' findings at one line stay two.
     cell.g13_lines = [

@@ -513,6 +513,43 @@ fn a_subcells_turns_stand_where_its_placement_turns_them() {
 }
 
 #[test]
+fn two_tiles_units_at_one_composed_turn_are_one_record() {
+    // Two tiles of C, one upright placed turned 90, one turned 90 placed
+    // upright: both stand at 90 in the block, one record holding both
+    // plates; a third tile's unit at 270 is a record of its own.
+    use cell_rust_proto::ledare::{Rect as Plate, TurnedDevice};
+    let record = |rotation: i32, x0: i64| TurnedDevice {
+        device: "C".into(),
+        rotation,
+        plates: vec![Plate {
+            x0,
+            y0: 0,
+            x1: x0 + 10,
+            y1: 10,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let at = |x: i64, rotation: i32| Transform {
+        x,
+        y: 0,
+        rotation,
+        mirror: false,
+    };
+    let mut held: Vec<TurnedDevice> = Vec::new();
+    for (own, t) in [
+        (record(0, 0), at(0, 90)),
+        (record(90, 0), at(100, 0)),
+        (record(270, 0), at(200, 0)),
+    ] {
+        let moved = records::turned_moved(&[own], &t, false).expect("moved");
+        records::united(&mut held, moved);
+    }
+    let found: Vec<(i32, usize)> = held.iter().map(|r| (r.rotation, r.plates.len())).collect();
+    assert_eq!(found, [(90, 2), (270, 1)]);
+}
+
+#[test]
 fn an_end_pads_direction_turns_with_a_quarter_turned_subcell() {
     // Its direction as the placer reads it, its cut where the placement
     // puts it, its scope the placer's name of it (`_end_pad_outcome`).

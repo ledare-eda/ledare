@@ -531,6 +531,15 @@ pub fn units_of_with_modules(
                 dummy: r.a == r.b,
             });
         }
+        // Every pair of plate and bottom layers that the PDK declares reads
+        // each shape of its plate layer, and a pair under which a shape is
+        // no capacitor's is refused, even where another pair finds it one.
+        // `finish` reserves a rectangle only for a pair that matches a pool
+        // (layout/draw/finishing_units.rs, `Pools::plates`), so the two agree
+        // only where a PDK declares one bottom layer for each plate layer, as
+        // both shipped PDKs do (decisions/layout_library.md, "A layout
+        // flattens each subcell of its stick diagram as `finish`'s last step,
+        // ...").
         let (plates, wrong) = passive_shapes::plates(&view, &capacitor_layers);
         for (k, p) in wrong {
             problems.push(problem(

@@ -37,12 +37,14 @@ record of a drawing takes it, never by where it stands or how it is named:
   with its own, in the placer's cell, which the block's own `finish` holds
   to its statement of the whole group (`Cell.partial_same_metal`);
 - its records of its MIM capacitors' and resistors' turns, which its own
-  drawing records whatever their turn (`Cell.turned`), each composed with
-  its placement, its plates where it stood: kept in a placer that is a
-  subcell itself, whose own placer composes them again, and else where the
-  composed turn is a quarter, as a cell records the devices that it turns
-  a quarter, which LVS's reference and the extraction read
-  (layout/devices/turned.rs);
+  drawing records whatever their turn (`Cell.turned`), a device once for
+  each turn and mirror, each composed with its placement, its plates where
+  it stood: kept in a placer that is a subcell itself, whose own placer
+  composes them again, and else where the composed turn is a quarter, as a
+  cell records the devices that it turns a quarter, which LVS's reference
+  and the extraction read (layout/devices/turned.rs); each united with the
+  placer's record of its device, turn and mirror, as a capacitor drawn in
+  part stands in several drawings;
 - in its scope (`SubcellScope`), in its frame: its records of rows, taps and
   rings, its statements of the rows' least figures and gaps alike, and its
   statements of single cuts, end pads, least widths and unrelated
@@ -229,12 +231,13 @@ class _Records:
                 else within(path, shape.scope),
             )
 
-        self.turned.extend(
+        _unite(
+            self.turned,
             [
                 turned
                 for turned in (_turned(r, t) for r in sub.turned)
                 if cell.subcell or turned.rotation % 180
-            ]
+            ],
         )
         # A G13 finding's line keeps the drawing that drew it, as a shape
         # does, so that two drawings' findings at one line stay two.
@@ -310,6 +313,27 @@ class _Records:
         cell.no_matched_enclosures = self.no_matched_enclosures
         cell.partial_same_metal = self.partial_same_metal
         cell.subcells = self.subcells
+
+
+def _unite(records: list[TurnedDeviceRecord], added: list[TurnedDeviceRecord]) -> None:
+    """`records`, in place, with each of `added` united with the record of
+    its device, turn and mirror, its plates added, sorted, each once; or
+    added after them where none is."""
+    for record in added:
+        for k, held in enumerate(records):
+            if (held.device, held.rotation, held.mirror) == (
+                record.device,
+                record.rotation,
+                record.mirror,
+            ):
+                plates = sorted(
+                    set(held.plates) | set(record.plates),
+                    key=lambda p: (p.x0, p.y0, p.x1, p.y1),
+                )
+                records[k] = dataclasses.replace(held, plates=tuple(plates))
+                break
+        else:
+            records.append(record)
 
 
 def _end(outcome: EndPadOutcome) -> tuple[str, Rect, str, str]:
