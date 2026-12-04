@@ -4188,23 +4188,25 @@ post-layout DNL was 0.06 LSB on SKY130 instead of 0.005. Its script,
 `cdac.stk.star`, draws the grid as rows of capacitor units
 (decisions/routing.md, "A row of capacitor units is a script's word, ..."): its
 channels are pinned, as the bits stand in the rows in unequal shares, at a
-height that follows from `bits`, a base per PDK and a track's pitch for each
-track of the row with the most nets; each channel's lower shield is held the
-plate's space from the row below with its pads, and its upper shield by its own
-shapes alone, beside the feet; the shields reach the cell's left edge, past the
-top plate's column; and each variant states its own single cuts, the column
-landings, by name. It replaced the Python layout with the user's acceptance
-(2026-11-23) of sign-off figures further from the Python's
-(proposals/done/expressivity_gaps.md, decision 12): the rows' plates 8.98 µm
-apart on gf180mcuD against 8.79, the top plates' wiring spread 49.9 % and 48.3 %
-against 48.7 and 46.3 %, the bits' worst coupling spread 6.22 and 3.12 times its
-limit on sky130A and gf180mcuD against 5.97 and 3.09, sky130A's gain 0.9714
-against 0.9738, CO.6iii's findings outside the matched cuts' scope from the
-tie's contacts, and gf180mcuD's top pin 0.06 µm further in from the cell's edge.
-The spec passes, and each shift is within a rule that already fell short or
-outside its check's scope; a change that moves them further, or takes the gain
-under its limit, is the user's to accept again. *Rejected:* dummy units around
-the array (a top plate over a bottom plate is a capacitor to LVS, and on
+height that follows from `bits`, a base per PDK and a track's pitch, also the
+PDK's, for each track of the row with the most nets (gf180mcuD's is 1.06 µm,
+more than m5's width and space, as a track's landing via keeps its end pad's
+room, a figure that `rules()` doesn't give, so the parameters state it); each
+channel's lower shield is held the plate's space from the row below with its
+pads, and its upper shield by its own shapes alone, beside the feet; the shields
+reach the cell's left edge, past the top plate's column; and each variant states
+its own single cuts, the column landings, by name. It replaced the Python layout
+with the user's acceptance (2026-11-23) of sign-off figures further from the
+Python's (proposals/done/expressivity_gaps.md, decision 12): the rows' plates
+8.98 µm apart on gf180mcuD against 8.79, the top plates' wiring spread 49.9 %
+and 48.3 % against 48.7 and 46.3 %, the bits' worst coupling spread 6.22 and
+3.12 times its limit on sky130A and gf180mcuD against 5.97 and 3.09, sky130A's
+gain 0.9714 against 0.9738, CO.6iii's findings outside the matched cuts' scope
+from the tie's contacts, and gf180mcuD's top pin 0.06 µm further in from the
+cell's edge. The spec passes, and each shift is within a rule that already fell
+short or outside its check's scope; a change that moves them further, or takes
+the gain under its limit, is the user's to accept again. *Rejected:* dummy units
+around the array (a top plate over a bottom plate is a capacitor to LVS, and on
 GF180MCU one without CAP_MK fails MIMTM.7; the schematic would need them);
 routing on the metal below the bottom plates (GF180MCU's MIMTM.10 allows bottom
 plates to be reached only from the metal above); tracks on the bottom plates'
@@ -4215,7 +4217,12 @@ further from alike, for 0.002 of sky130A's gain); shields that end left of the
 array, right of the top plate's column (on sky130A the worst spread of the bits'
 coupling per unit to the top plate rose from 6.9 to 11.3 times its limit); top
 plates' runs twice as wide (their end pads stood the top plate's pin further in
-from the cell's edge, which the DAC comparator's seam reads).
+from the cell's edge, which the DAC comparator's seam reads); a track's pitch
+read from `rules()` as the tracks' metal's width and space (on gf180mcuD it is
+0.11 µm short, which the base's calibration at 5 bits absorbed for four tracks
+and at 6 bits did not: the array did not draw), or a figure for a via's end
+pad's room in `rules()` (it is the lowering's reading of G13's pad, which would
+move with it).
 
 ## Voltage divider
 

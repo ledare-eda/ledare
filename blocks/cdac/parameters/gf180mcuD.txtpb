@@ -12,9 +12,15 @@ bits: 5
 # (pdks/gf180mcuD/gf180mcuD.txtpb).
 unit_width { um: 5 }
 unit_length { um: 5 }
+# A track's pitch in a channel: the lowering keeps the room of its landing
+# via's end pad on m5 (the pad's 0.33 um beyond the via's centre, and the
+# 0.73 um of m5's relaxed space and half its width to the next track), 1.06
+# um, more than m5's 0.95 um of width and space.
+track_pitch { nm: 1060 }
 # The channels' height less their tracks' pitches, the least that the
-# lowering asks at 5 bits, whose rows hold 4 tracks at most.
-channel_base { nm: 3520 }
+# lowering asks at 5 bits, whose rows hold 4 tracks at most; at another
+# number of bits it holds with `track_pitch`, as the lowering's own.
+channel_base { nm: 3080 }
 
 # The vias where a track or a shield lands on its column keep one cut
 # (cdac.stk.star): the columns stand at their least pitch, and so do the

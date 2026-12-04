@@ -11,8 +11,12 @@ bits: 5
 # PDK's smallest unit, 2 um square, would give 0.23.
 unit_width { um: 3 }
 unit_length { um: 3 }
+# A track's pitch in a channel: m4's least width and space, as sky130A asks
+# for no end pad at a via's cut.
+track_pitch { nm: 600 }
 # The channels' height less their tracks' pitches, the least that the
-# lowering asks at 5 bits, whose rows hold 4 tracks at most.
+# lowering asks at 5 bits, whose rows hold 4 tracks at most; at another
+# number of bits it holds with `track_pitch`, as the lowering's own.
 channel_base { nm: 3025 }
 # vss's column, as wide as holds the cell at the SAR ADC's column's width,
 # 37.575 um.

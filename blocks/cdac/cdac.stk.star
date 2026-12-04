@@ -132,14 +132,18 @@ def _common_centroid(bits):
 def _channel_height(grid):
     """The channels' height, which `grid`'s rows are pinned apart by.
 
-    It is the parameters' `channel_base`, and a track's pitch on the tracks'
-    metal, its least width and space, for each track of the row with the
-    most bottom plates' nets, so that it follows from `bits`.
+    It is the parameters' `channel_base`, and their `track_pitch` for each
+    track of the row with the most bottom plates' nets, so that it follows
+    from `bits`. The pitch is a parameter because it is more than the
+    tracks' metal's least width and space where a track's landing via keeps
+    the room of its end pad, as on gf180mcuD, a figure that `rules()` doesn't
+    give.
     """
     r = rules()
+    if p().track_pitch == None:
+        fail("channel_base is set, so track_pitch must be too")
     tracks = max([len({name: None for name in row if name}) for row in grid])
-    pitch = r.width(above_plate) + r.drawn_space(above_plate)
-    return r.snap_up(p().channel_base + tracks * pitch)
+    return r.snap_up(p().channel_base + tracks * p().track_pitch)
 
 def _row(r):
     """The name of the grid's row `r`."""
