@@ -115,7 +115,7 @@ fn a_metered_transient_is_its_periods_on_sparse() {
         for device_currents in [false, true] {
             let metered =
                 metered_transient(&period, &dut, &condition, device_currents).expect("the copy");
-            assert_eq!(metered.plan.analyses, [expected.clone()]);
+            assert_eq!(metered.plan.analyses, std::slice::from_ref(&expected));
             assert_eq!(metered.plan.device_currents, device_currents);
         }
     }
