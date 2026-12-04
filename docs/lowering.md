@@ -1089,6 +1089,23 @@ whole coverage, the block's own metal among it.
 
 ## Lowering boundary and limits
 
+Plan large layouts as [subcells](layout.md#subcells) so each part has its own
+lowering. Work can grow steeply with the number of interacting shapes, the
+separation constraints between them and the choices left open. The metric
+solver's budgets below cover its search. Lowering also spends time building
+constraints and preparing separation proofs and conflict explanations. A device
+count alone gives no reliable size limit.
+
+In one downstream GF180MCU CDAC experiment, the flat 256-unit layout's drawing
+action took 228 seconds, with a profile of lowering dominated by conflict
+explanation work. The tiled version's eight 32-unit subcells each lowered in
+about 0.6 seconds, and the block's own lowering took about 12 seconds. Use these
+figures as a starting point for measurement. Time a representative tile and the
+parent with the intended number of tiles. The parent still places the cells and
+checks its routes against their geometry, so fast tiles can leave a slow parent.
+See
+[Partitioning a large array](procedural_layouts.md#partitioning-a-large-array).
+
 The input graph has explicit connectivity, layers, directions, orders, withins,
 distances and point correspondence. Lowering binds named terminals and objects
 to placed geometry. Coordinates are integer grid values. Difference constraints

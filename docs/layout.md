@@ -276,7 +276,18 @@ alone in its row, `cells(name())`
 target, schematic or module of its own: its part is a cut of the block's
 circuit, and its BUILD names nothing of it but the levels that its subcells
 nest, `ledare_block(subcell_depth = ...)`, 1 by default, where no subcell calls
-another. The build draws, of each variant on each process:
+another.
+
+Use subcells to keep large layouts tractable within one block and one schematic.
+Each subcell lowers its own routing in a separate build action once the subcells
+it places are ready. Independent actions can run in parallel and have separate
+cache entries. The block's own layout places the finished parts and routes
+between their pins in its own lowering. Measure both the parts and their placer
+when choosing the cut. See
+[Lowering boundary and limits](lowering.md#lowering-boundary-and-limits) and
+[Partitioning a large array](procedural_layouts.md#partitioning-a-large-array).
+
+The build draws, of each variant on each process:
 
 1. **declarations**, the front end on the whole diagram, which checks its call
    tree, refuses a call deeper than the block's `subcell_depth`, and writes, for

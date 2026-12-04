@@ -493,6 +493,12 @@ declares and places its rows, routes them and exports its pins. It has no
 schematic, module or target of its own, its devices and nets being its block's,
 and it places subcells of its own as the block does, the calls a tree whose
 levels the block's `subcell_depth` bounds.
+
+For a large layout, use these calls to divide the routing into separate
+lowerings within one block. See
+[Partitioning a large array](#partitioning-a-large-array) for choosing and
+measuring the cuts.
+
 `@ledare//ledare/tests/script_layout_test`'s `drawn_cut.stk.star` draws the
 fixture's pair apart, abridged:
 
@@ -730,6 +736,27 @@ and the attribution of what fails, is the diagram's:
 3. **the block**, `--subcells=<dir>` and `--subcell-cells=<dir>`, level 1's
    parts and the cells that their drawings drew: `layout()` run whole.
 
+### Partitioning a large array
+
+1. Plan the full array's unit pattern, orientations and gaps before choosing
+   cuts. Start with rows or tiles that can route most of their connections
+   locally. Keep all units of each schematic capacitor and both devices of each
+   declared symmetry pair in the same cut. A matched group can span cuts.
+   Preserve the intended centroid and dispersion in the placed array, including
+   the offsets and gaps between tiles. Each tile's lowering works on its local
+   geometry.
+2. Export the nets that cross each cut. Give the pins enough width and length
+   for the parent's via pads, and put the inter-tile routes in the parent's own
+   channels. Plan where shield routes join or continue across the seams and
+   where the fill exclusions must meet the PDK's area and spacing rules. Check
+   the assembled array with DRC, LVS and matching, and use extracted results to
+   check the electrical effects of the shared wiring.
+3. Measure a representative tile with its local routes and pin landings, then
+   measure the parent's placement and drawing at the intended tile count.
+   Candidate pairs and nearby shapes affect the work as well as the number of
+   units. The [lowering timings](lowering.md#lowering-boundary-and-limits) give
+   one GF180MCU example. Recheck both levels when changing the cut.
+
 ### Building a script with subcells
 
 A block whose script places subcells states nothing of them in its BUILD but the
@@ -760,7 +787,8 @@ rows and expansion ([layout.md, Subcells](layout.md#subcells)):
    places) and the drawing program in its script mode (ledare/layout/draw,
    `draw --script --part`), which writes its cells,
    `<block>_<pdk>_layout_script_level_<k>_cells/<subcell>/`, and its Drawing,
-   and nothing else;
+   and nothing else. Independent subcell actions can run in parallel and are
+   cached separately;
 3. **the block's** host run and drawing, given level 1's parts and the cells
    that their drawings drew (`--subcells`, `--subcell-cells`), its drawing
    placing and flattening each subcell, so that the block's GDS, LVS,
