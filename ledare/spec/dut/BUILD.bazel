@@ -7,7 +7,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
-load("//ledare:listing.bzl", "estimates_of")
+load("//ledare/tests:pdks.bzl", estimates_of = "test_estimates_of")
 load("//LICENSES:lint.bzl", "license_check")
 
 # What the runner of benches and specs as data (ledare/spec/runner) reads of
@@ -85,12 +85,12 @@ py_test(
         "//ledare/layout:cells",
         "//ledare/layout:child_cells",
         "//ledare/pdk",
-        "//ledare/pdk:sky130A",
         "//ledare/pdk:testing",
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/schematic/procedural:testing",
         "//ledare/spec:spec_report_py_pb2",
+        "//pdks/sky130A:sky130A_library",
     ],
 )
 
@@ -105,10 +105,10 @@ py_test(
         ":dut",
         "//ledare/layout:extracted",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/signoff:reports_py_pb2",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
     ],
 )
 
@@ -124,12 +124,12 @@ py_test(
         "//ledare/layout:extracted_marks",
         "//ledare/pdk",
         "//ledare/pdk:estimate_part_py_pb2",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
         "//ledare/pdk:testing",
         "//ledare/quantity",
         "//ledare/schematic",
         "//ledare/spec:spec_report_py_pb2",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
     ],
 )
 
@@ -177,15 +177,15 @@ py_test(
     deps = [
         ":dut",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:mismatch_estimates",
-        "//ledare/pdk:sky130A_descriptor",
         "//ledare/pdk:testing",
         "//ledare/signoff/matching:matching_report_py_pb2",
         "//ledare/spec:spec_report_py_pb2",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
         "//third_party/python:protobuf",
     ] + [
-        "//ledare/pdk:%s_%s" % (pdk, name)
+        "//pdks/%s:%s_%s" % (pdk, pdk, name)
         for pdk in ("gf180mcuD", "sky130A")
         for name in estimates_of(pdk, "mismatch")
     ],
@@ -205,12 +205,12 @@ py_binary(
         ":dut",
         ":dut_py_pb2",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:mismatch_estimates",
         "//ledare/pdk:testing",
         "//ledare/spec:preparation_py_pb2",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
     ] + [
-        "//ledare/pdk:gf180mcuD_" + name
+        "//pdks/gf180mcuD:gf180mcuD_" + name
         for name in estimates_of("gf180mcuD", "mismatch")
     ],
 )

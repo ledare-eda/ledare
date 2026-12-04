@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Lumiary AB
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0
 
 # proto-file: ledare/pdk/rules.proto
 # proto-message: ledare.RulesIndex
@@ -2023,7 +2023,7 @@ rules {
     intent { answer: "Ledare's poly_high resistor class" }
     technique {
       answer: "Has: the sky130A descriptor fixes res_high_po_0p35 at 350 nm"
-      refs { file: "ledare/pdk/sky130A.txtpb" }
+      refs { file: "pdks/sky130A/sky130A.txtpb" }
     }
     check {
       answer: "Has: pdk.py rejects other requested widths; `device_sizes` holds each poly_high resistor of the circuit to the 0.35 um that the class allows; LVS compares the extracted resistor class and dimensions with the schematic"

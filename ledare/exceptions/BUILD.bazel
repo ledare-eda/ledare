@@ -80,6 +80,7 @@ no_dependency_test(
     name = "exceptions_extract_imports_test",
     size = "small",
     forbidden = MEASURING,
+    forbidden_pdks = "//ledare/tests:all_pdks",
     forbidden_targets = HEAVY,
     programs = [
         ":exceptions_extract",

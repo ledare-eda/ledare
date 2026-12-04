@@ -9,9 +9,9 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test", "no_judging_test", "no_target_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
-load("//ledare:listing.bzl", "CHECKS", "estimates_of", "estimates_planned", "estimates_read_by")
+load("//ledare:listing.bzl", "CHECKS")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
-load("//ledare/pdk:pdks.bzl", "PDKS")
+load("//ledare/tests:pdks.bzl", "PDKS", estimates_of = "test_estimates_of", estimates_planned = "test_estimates_planned", estimates_read_by = "test_estimates_read_by")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
@@ -399,6 +399,7 @@ no_dependency_test(
     name = "reading_measuring_imports_test",
     size = "small",
     forbidden = MEASURING,
+    forbidden_pdks = "//ledare/tests:all_pdks",
     forbidden_targets = HEAVY,
     programs = [
         "//ledare/signoff/answers_tests:answers_reading",
@@ -413,6 +414,7 @@ no_dependency_test(
     size = "small",
     expected = True,
     forbidden = MEASURING,
+    forbidden_pdks = "//ledare/tests:all_pdks",
     forbidden_targets = HEAVY,
     programs = [
         "//ledare/layout:eda",
@@ -422,8 +424,8 @@ no_dependency_test(
         "//ledare/layout/draw",
         "//ledare/signoff/symmetry:mirror",
         "//ledare/signoff/electromigration",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:sky130A",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "//pdks/sky130A:sky130A_library",
         "//ledare/spec",
         # In-process simulation carries ngspice.
         "//ledare/spec/measurements/framework:sessions",
@@ -562,11 +564,11 @@ py_test(
         "//ledare/layout:subcells",
         "//ledare/layout/devices",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:sky130A_descriptor",
         "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
     ],
 )
 
@@ -649,7 +651,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     data = [
-        "//ledare/pdk:%s_%s_binpb" % (pdk, kind)
+        "//pdks/%s:%s_%s_binpb" % (pdk, pdk, kind)
         for pdk in PDKS
         for kind in ("descriptor", "signoff")
     ] + ["//third_party/drc/%s:decks" % pdk for pdk in PDKS],
@@ -662,7 +664,7 @@ rust_test(
         ]),
         "PDKS": " ".join(PDKS),
     } | {
-        pdk.upper() + "_" + kind.upper(): "$(rlocationpath //ledare/pdk:%s_%s_binpb)" % (pdk, kind)
+        pdk.upper() + "_" + kind.upper(): "$(rlocationpath //pdks/%s:%s_%s_binpb)" % (pdk, pdk, kind)
         for pdk in PDKS
         for kind in ("descriptor", "signoff")
     } | {
@@ -993,7 +995,7 @@ py_library(
 signoff_pool_inputs(
     name = "mirror_pool_inputs",
     library = ":mirror_pools",
-    deps = ["//ledare/pdk:gf180mcuD_descriptor"],
+    deps = ["//pdks/gf180mcuD:gf180mcuD_descriptor"],
 )
 
 # The inverter's pools under the spec diode_both at its nominal supply, and
@@ -1074,11 +1076,11 @@ py_test(
         ":shared_readings",
         "//ledare:runfiles",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:testing",
         "//ledare/signoff/electromigration:inverter_pools",
         "//ledare/signoff/hot_carriers:channel_readings_py_pb2",
         "//ledare/signoff/symmetry:symmetry_readings_py_pb2",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
@@ -1118,9 +1120,9 @@ py_test(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:answers_files",
-        "//ledare/pdk:gf180mcuD",
         "//ledare/pdk:testing",
         "//ledare/signoff/voltages:voltages_program",
+        "//pdks/gf180mcuD:gf180mcuD_library",
         "//third_party/python:protobuf",
     ],
 )
@@ -1145,11 +1147,7 @@ py_test(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
         "//ledare/pdk:check_estimates",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:signoff",
-        "//ledare/pdk:sky130A",
-        "//ledare/pdk:sky130A_signoff",
         "//ledare/pdk:testing",
         "//ledare/signoff/diode_bias:diode_bias_program",
         "//ledare/signoff/diode_bias:diode_bias_report_py_pb2",
@@ -1158,12 +1156,16 @@ py_test(
         "//ledare/signoff/voltages:voltages_program",
         "//ledare/signoff/voltages:voltages_report_py_pb2",
         "//ledare/spec:conditions",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "//pdks/gf180mcuD:gf180mcuD_signoff",
+        "//pdks/sky130A:sky130A_library",
+        "//pdks/sky130A:sky130A_signoff",
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ] + [
         # The estimates that the programs fill from in process, as a
         # sweep's do.
-        "//ledare/pdk:gf180mcuD_%s" % estimate
+        "//pdks/gf180mcuD:gf180mcuD_%s" % estimate
         for estimate in estimates_of("gf180mcuD", "signoff")
     ],
 )
@@ -1425,31 +1427,31 @@ rust_test(
     args = ["--test-threads=1"],
     data = [
         ":conformance_fixture_files",
-        "//ledare/pdk:gf180mcuD_narrow_poly_answers",
-        "//ledare/pdk:gf180mcuD_poly_currents_answers",
-        "//ledare/pdk:gf180mcuD_pool_answers",
-        "//ledare/pdk:gf180mcuD_voltages_answers",
-        "//ledare/pdk:sky130A_pool_answers",
         "//ledare/signoff/high_voltage_wells:high_voltage_wells_report_program",
         "//ledare/signoff/poly_currents:narrow_poly_report_program",
         "//ledare/signoff/poly_currents:poly_currents_report_program",
         "//ledare/signoff/resistor_currents:preferred_resistor_currents_report_program",
         "//ledare/signoff/resistor_currents:resistor_currents_report_program",
         "//ledare/signoff/voltages:voltages_report_program",
+        "//pdks/gf180mcuD:gf180mcuD_narrow_poly_answers",
+        "//pdks/gf180mcuD:gf180mcuD_poly_currents_answers",
+        "//pdks/gf180mcuD:gf180mcuD_pool_answers",
+        "//pdks/gf180mcuD:gf180mcuD_voltages_answers",
+        "//pdks/sky130A:sky130A_pool_answers",
     ],
     edition = RUST_EDITION,
     env = {
         "CONFORMANCE_FIXTURES": "$(rlocationpaths :conformance_fixture_files)",
-        "GF180MCUD_NARROW_POLY_ANSWERS": "$(rlocationpath //ledare/pdk:gf180mcuD_narrow_poly_answers)",
-        "GF180MCUD_POLY_CURRENTS_ANSWERS": "$(rlocationpath //ledare/pdk:gf180mcuD_poly_currents_answers)",
-        "GF180MCUD_POOL_ANSWERS": "$(rlocationpath //ledare/pdk:gf180mcuD_pool_answers)",
-        "GF180MCUD_VOLTAGES_ANSWERS": "$(rlocationpath //ledare/pdk:gf180mcuD_voltages_answers)",
+        "GF180MCUD_NARROW_POLY_ANSWERS": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_narrow_poly_answers)",
+        "GF180MCUD_POLY_CURRENTS_ANSWERS": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_poly_currents_answers)",
+        "GF180MCUD_POOL_ANSWERS": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_pool_answers)",
+        "GF180MCUD_VOLTAGES_ANSWERS": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_voltages_answers)",
         "HIGH_VOLTAGE_WELLS_PROGRAM": "$(rlocationpath //ledare/signoff/high_voltage_wells:high_voltage_wells_report_program)",
         "NARROW_POLY_PROGRAM": "$(rlocationpath //ledare/signoff/poly_currents:narrow_poly_report_program)",
         "POLY_CURRENTS_PROGRAM": "$(rlocationpath //ledare/signoff/poly_currents:poly_currents_report_program)",
         "PREFERRED_RESISTOR_CURRENTS_PROGRAM": "$(rlocationpath //ledare/signoff/resistor_currents:preferred_resistor_currents_report_program)",
         "RESISTOR_CURRENTS_PROGRAM": "$(rlocationpath //ledare/signoff/resistor_currents:resistor_currents_report_program)",
-        "SKY130A_POOL_ANSWERS": "$(rlocationpath //ledare/pdk:sky130A_pool_answers)",
+        "SKY130A_POOL_ANSWERS": "$(rlocationpath //pdks/sky130A:sky130A_pool_answers)",
         "VOLTAGES_PROGRAM": "$(rlocationpath //ledare/signoff/voltages:voltages_report_program)",
     },
     deps = [
@@ -1657,8 +1659,6 @@ py_test(
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cells",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff",
         "//ledare/pdk:testing",
@@ -1674,12 +1674,14 @@ py_test(
         "//ledare/signoff/hot_carriers:channel_readings_py_pb2",
         "//ledare/signoff/voltages:voltages_program",
         "//ledare/spec",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "//pdks/gf180mcuD:gf180mcuD_signoff",
         "//third_party/python:protobuf",
         "@pypi//numpy",
     ] + [
         # The estimates that the programs fill from in process, as a
         # sweep's do.
-        "//ledare/pdk:gf180mcuD_%s" % estimate
+        "//pdks/gf180mcuD:gf180mcuD_%s" % estimate
         for estimate in estimates_of("gf180mcuD", "signoff")
     ],
 )
@@ -1780,10 +1782,10 @@ py_test(
         "//ledare/layout:cells",
         "//ledare/pdk",
         "//ledare/pdk:answers_tool",
-        "//ledare/pdk:sky130A",
-        "//ledare/pdk:sky130A_estimated_electromigration_at_125c",
         "//ledare/pdk:testing",
         "//ledare/quantity",
+        "//pdks/sky130A:sky130A_estimated_electromigration_at_125c",
+        "//pdks/sky130A:sky130A_library",
         "@rules_python//python/runfiles",
     ],
 )
@@ -1939,12 +1941,12 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:check_estimates",
         "//ledare/pdk:estimates_py_pb2",
-        "//ledare/pdk:gf180mcuD_model_bins",
-        "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff",
         "//ledare/pdk:signoff_py_pb2",
         "//ledare/pdk:testing",
+        "//pdks/gf180mcuD:gf180mcuD_model_bins",
+        "//pdks/gf180mcuD:gf180mcuD_signoff",
     ],
 )
 
@@ -1967,7 +1969,7 @@ py_library(
     name = "estimated",
     testonly = True,
     deps = [
-        "//ledare/pdk:%s_%s" % (pdk, estimate)
+        "//pdks/%s:%s_%s" % (pdk, pdk, estimate)
         for pdk in PDKS
         for estimate in estimates_read_by(pdk, "signoff")
     ],
@@ -1981,7 +1983,7 @@ py_library(
     name = "planned",
     testonly = True,
     deps = [
-        "//ledare/pdk:%s_%s" % (pdk, estimate)
+        "//pdks/%s:%s_%s" % (pdk, pdk, estimate)
         for pdk in PDKS
         for estimate in estimates_planned(pdk)
     ],
@@ -2005,13 +2007,13 @@ py_test(
         "//ledare/layout:subcells",
         "//ledare/layout/devices",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:gf180mcuD_model_bins",
-        "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic/procedural:testing",
         "//ledare/signoff:estimated",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_model_bins",
+        "//pdks/gf180mcuD:gf180mcuD_signoff",
     ],
 )
 
@@ -2088,10 +2090,10 @@ py_test(
         "//ledare:units_py_pb2",
         "//ledare/layout:errors",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic/procedural:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
     ],
 )
 
@@ -2147,14 +2149,14 @@ py_library(
         # Each PDK's answers file of the pool's programs, which a pool
         # check's program is given.
         "//ledare/pdk:answers_files",
-        "//ledare/pdk:gf180mcuD_model_bins",
-        "//ledare/pdk:gf180mcuD_signoff",
+        "//pdks/gf180mcuD:gf180mcuD_model_bins",
+        "//pdks/gf180mcuD:gf180mcuD_signoff",
         "//ledare/pdk:model_bins",
         "//ledare/pdk:model_bins_py_pb2",
         "//ledare/pdk:signoff",
         "//ledare/pdk:signoff_py_pb2",
-        "//ledare/pdk:sky130A_model_bins",
-        "//ledare/pdk:sky130A_signoff",
+        "//pdks/sky130A:sky130A_model_bins",
+        "//pdks/sky130A:sky130A_signoff",
         "//ledare/signoff/hot_carriers:channel_readings_py_pb2",
         "//third_party/python:protobuf",
         "//ledare/pdk:testing",
@@ -2178,11 +2180,11 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:model_bins_py_pb2",
         "//ledare/pdk:signoff",
-        "//ledare/pdk:sky130A_signoff",
         "//ledare/pdk:testing",
         "//ledare/signoff/resistor_currents:resistor_currents_program",
         "//ledare/signoff/resistor_currents:resistor_currents_report_py_pb2",
         "//ledare/spec:conditions",
+        "//pdks/sky130A:sky130A_signoff",
     ],
 )
 
@@ -2409,7 +2411,7 @@ py_library(
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/schematic/procedural:testing",
-    ] + ["//ledare/pdk:" + pdk + "_model_bins" for pdk in PDKS],
+    ] + ["//pdks/%s:%s_model_bins" % (pdk, pdk) for pdk in PDKS],
 )
 
 # The conformance suite's fixtures of the hazards that the sign-off program
@@ -2648,8 +2650,8 @@ py_library(
             "//ledare/signoff/voltages:voltages_program",
             "//ledare/signoff/voltages:voltages_report_py_pb2",
             "//ledare/spec:conditions",
-            "//ledare/pdk:" + pdk + "_signoff",
-            "//ledare/pdk:" + pdk + "_physical_verification",
+            "//pdks/%s:%s_signoff" % (pdk, pdk),
+            "//pdks/%s:%s_physical_verification" % (pdk, pdk),
             "//ledare/pdk:check_estimates",
             "//ledare/pdk:electromigration_estimates_listed",
             "//ledare/pdk:estimate_part_py_pb2",
@@ -2665,7 +2667,7 @@ py_library(
         ] + [
             # Ledare's estimates of the checks' figures that the PDK leaves
             # out, which the checks hold, and so the fixtures.
-            "//ledare/pdk:%s_%s" % (pdk, estimate)
+            "//pdks/%s:%s_%s" % (pdk, pdk, estimate)
             for estimate in estimates_of(pdk, "signoff")
         ],
     )

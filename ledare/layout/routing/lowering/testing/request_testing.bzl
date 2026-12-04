@@ -15,18 +15,18 @@ REQUEST_TESTING_DATA = [
     "//ledare/layout/routing/lowering:mim_cells_binpb",
     "//ledare/layout/routing/lowering:room_request_binpb",
     "//ledare/layout/routing/lowering:rows_binpb",
-    "//ledare/pdk:gf180mcuD_descriptor_binpb",
-    "//ledare/pdk:sky130A_descriptor_binpb",
+    "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    "//pdks/sky130A:sky130A_descriptor_binpb",
 ]
 
 REQUEST_TESTING_ENV = {
     "CELLS": "$(rlocationpath //ledare/layout/routing/lowering:cells_binpb)",
     "DRAWING": "$(rlocationpath //ledare/layout/routing/lowering:drawing_binpb)",
-    "GF180MCUD": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
+    "GF180MCUD": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
     "MIM_CELLS": "$(rlocationpath //ledare/layout/routing/lowering:mim_cells_binpb)",
     "ROOM_REQUEST": "$(rlocationpath //ledare/layout/routing/lowering:room_request_binpb)",
     "ROWS": "$(rlocationpath //ledare/layout/routing/lowering:rows_binpb)",
-    "SKY130A": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
+    "SKY130A": "$(rlocationpath //pdks/sky130A:sky130A_descriptor_binpb)",
 }
 
 REQUEST_TESTING_DEPS = [

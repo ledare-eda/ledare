@@ -18,6 +18,14 @@ load("//ledare:listing.bzl", "ESTIMATES", "ESTIMATE_READERS")
 
 visibility(INTERNAL)
 
+def estimate_fills(name):
+    """What `name` fills in `ESTIMATES` (`signoff`, `mismatch`, `stress`, ...)."""
+    return ESTIMATES[name].fills
+
+def estimates_with_fills(names, fills):
+    """Estimate names from `names` whose `ESTIMATES` entry fills `fills`."""
+    return [name for name in names if ESTIMATES[name].fills == fills]
+
 def _tuple(items):
     return "(" + "".join([repr(item) + ", " for item in items]).rstrip(" ") + ")"
 
@@ -28,9 +36,8 @@ def _estimates_listing_python_impl(ctx):
     if reader and reader not in ESTIMATE_READERS:
         fail("reader: %s is no reader of ESTIMATE_READERS in ledare/listing.bzl" % reader)
     entries = [
-        "    %s: (%s, %s, %s, %s, %s),\n" % (
+        "    %s: (%s, %s, %s, %s),\n" % (
             repr(name),
-            _tuple(estimate.pdks),
             repr(estimate.fills),
             repr(estimate.answers),
             _tuple(estimate.figures),
@@ -52,10 +59,9 @@ def _estimates_listing_python_impl(ctx):
     ctx.actions.write(ctx.outputs.out, """\
 # Generated from ESTIMATES in ledare/listing.bzl; edit it there.
 
-# %s: its name, the PDKs that have it, what it
-# fills, the field of the catalogue whose answer it fills, its figures and
-# their unit.
-ESTIMATES: dict[str, tuple[tuple[str, ...], str, str, tuple[str, ...], str]] = {
+# %s: its name, what it fills, the field of the catalogue whose answer it
+# fills, its figures and their unit.
+ESTIMATES: dict[str, tuple[str, str, tuple[str, ...], str]] = {
 """ % which + "".join(entries) + "}\n")
     return [DefaultInfo(files = depset([ctx.outputs.out]))]
 

@@ -11,9 +11,8 @@ that the PDK leaves out is filled from Ledare's estimate ...")."""
 load("//ledare:internal.bzl", "INTERNAL")
 load(
     "//ledare:listing.bzl",
+    "ESTIMATES",
     "ESTIMATE_READERS",
-    "estimates_planned",
-    "estimates_read_by",
     "pdk_estimates_planned",
     "pdk_estimates_read_by",
 )
@@ -63,39 +62,6 @@ ANSWERS = {
     # the voltage check's figure of its junction, read alike.
     "voltages": struct(catalogue = False, readers = ["voltages"], planned = False),
 }
-
-def answers_inputs(pdk, answers):
-    """The labels of what `answers`' file of `pdk` is filled from.
-
-    Args:
-      pdk: The process.
-      answers: A key of `ANSWERS`.
-
-    Returns:
-      A struct of `descriptor`, the PDK's compiled descriptor; `signoff`,
-      its compiled sign-off file, or None; `estimates`, the read parts of
-      the estimates of a check's figures that fill it after those that the
-      pool's planning reads; and `planned`, those of the latter, each list
-      in the order of the estimates' names.
-    """
-    traits = ANSWERS[answers]
-    planned = estimates_planned(pdk) if traits.planned else []
-    read = sorted({
-        name: True
-        for reader in traits.readers
-        for name in estimates_read_by(pdk, reader)
-    })
-    columns = {name: True for name in planned}
-
-    def part(name):
-        return Label("//ledare/pdk:%s_%s_read_binpb" % (pdk, name))
-
-    return struct(
-        descriptor = Label("//ledare/pdk:%s_descriptor_binpb" % pdk),
-        signoff = Label("//ledare/pdk:%s_signoff_binpb" % pdk) if traits.catalogue else None,
-        estimates = [part(name) for name in read if name not in columns],
-        planned = [part(name) for name in planned],
-    )
 
 def answers_inputs_from_pdk(pdk_info, answers):
     """The Files of what `answers`' file of `pdk_info` is filled from.
@@ -187,21 +153,37 @@ _pdk_answers = rule(
     attrs = ANSWERS_ATTRS,
 )
 
-def pdk_answers(name, pdk, answers, **kwargs):
-    """`answers`' file of `pdk`, `<name>.binpb`, as no block takes an estimate.
+def pdk_answers(name, answers, descriptor, signoff = None, estimate_read_files = {}, **kwargs):
+    """`answers`' file of a PDK, `<name>.binpb`, as no block takes an estimate.
 
     Args:
       name: The target.
-      pdk: The process.
       answers: A key of `ANSWERS`.
+      descriptor: Label of the PDK's compiled descriptor `.binpb`.
+      signoff: Label of the PDK's compiled sign-off `.binpb` (required when
+        `ANSWERS[answers].catalogue` is True).
+      estimate_read_files: Dict from estimate name to the PDK's compiled
+        `_read.binpb` label.
       **kwargs: The rule's common attributes.
     """
-    inputs = answers_inputs(pdk, answers)
+    traits = ANSWERS[answers]
+    planned = sorted([
+        est
+        for est in estimate_read_files
+        if ESTIMATES[est].plans
+    ]) if traits.planned else []
+    read = sorted({
+        est: True
+        for reader in traits.readers
+        for est in estimate_read_files
+        if ESTIMATES[est].fills == "signoff" and ESTIMATES[est].answers in ESTIMATE_READERS[reader]
+    })
+    columns = {est: True for est in planned}
     _pdk_answers(
         name = name,
-        descriptor = inputs.descriptor,
-        signoff = inputs.signoff,
-        estimates = inputs.estimates,
-        planned = inputs.planned,
+        descriptor = descriptor,
+        signoff = signoff if traits.catalogue else None,
+        estimates = [estimate_read_files[est] for est in read if est not in columns],
+        planned = [estimate_read_files[est] for est in planned],
         **kwargs
     )

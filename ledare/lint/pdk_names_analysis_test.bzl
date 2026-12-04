@@ -52,3 +52,16 @@ pdk_names_refused_test = analysistest.make(
     expect_failure = True,
     extra_target_under_test_aspects = [pdk_names],
 )
+
+def _refused_pdk_dep_impl(ctx):
+    env = analysistest.begin(ctx)
+    asserts.expect_failure(env, "in a PDK package; only testonly targets of ledare may depend on a PDK package")
+    return analysistest.end(env)
+
+# Tests that the aspect fails the analysis of a non-testonly ledare target that
+# depends on a target under //pdks/....
+pdk_names_refuses_pdk_dep_test = analysistest.make(
+    _refused_pdk_dep_impl,
+    expect_failure = True,
+    extra_target_under_test_aspects = [pdk_names],
+)

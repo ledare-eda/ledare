@@ -758,7 +758,7 @@ class CaptureTest(unittest.TestCase):
             with self.subTest(pdk=name):
                 pdk = pdk_testing.load(name)
                 path = files.Rlocation(
-                    own_path(f"ledare/pdk/{name}_cell_devices.binpb")
+                    own_path(f"pdks/{name}/{name}_cell_devices.binpb")
                 )
                 assert path is not None
                 with open(path, "rb") as file:

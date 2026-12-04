@@ -8,7 +8,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//LICENSES:lint.bzl", "license_check")
 load(":pdk_names.bzl", "BLOCK_CODE")
-load(":pdk_names_analysis_test.bzl", "pdk_names_refused_test", "pdk_names_scanned_test", "pdk_names_unset_test")
+load(":pdk_names_analysis_test.bzl", "pdk_names_refused_test", "pdk_names_refuses_pdk_dep_test", "pdk_names_scanned_test", "pdk_names_unset_test")
 load(":quantity_dimensions.bzl", "every_proto")
 load(":quantity_dimensions_analysis_test.bzl", "quantity_dimensions_reached_test")
 
@@ -78,6 +78,25 @@ py_test(
     deps = [
         ":pdk_names",
         "//ledare/pdk:pdk_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_test(
+    name = "pdk_bzl_names_test",
+    size = "small",
+    srcs = ["pdk_bzl_names_test.py"],
+    data = [
+        "//pdks:descriptors",
+        "@bzl_sources//:files",
+    ],
+    env = {
+        "BZL_SOURCES": "$(rlocationpaths @bzl_sources//:files)",
+        "PDK_DESCRIPTORS": "$(rlocationpaths //pdks:descriptors)",
+    },
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":pdk_names",
         "@rules_python//python/runfiles",
     ],
 )
@@ -247,6 +266,45 @@ pdk_names_unset_test(
 pdk_names_unset_test(
     name = "pdk_names_skips_filegroup_when_flag_unset_test",
     target_under_test = ":pdk_names_fixture_filegroup",
+)
+
+# Non-testonly targets in ledare may not depend on //pdks/...; testonly targets
+# may.
+py_library(
+    name = "pdk_dep_fixture_non_testonly",
+    srcs = ["testdata/names_no_pdk.py"],
+    data = ["//pdks/gf180mcuD:descriptor"],
+    tags = ["manual"],
+)
+
+filegroup(
+    name = "pdk_dep_fixture_filegroup",
+    srcs = ["//pdks/sky130A:descriptor"],
+    tags = ["manual"],
+)
+
+py_library(
+    name = "pdk_dep_fixture_testonly",
+    testonly = True,
+    srcs = ["testdata/names_no_pdk.py"],
+    data = ["//pdks/gf180mcuD:descriptor"],
+    tags = ["manual"],
+)
+
+pdk_names_refuses_pdk_dep_test(
+    name = "pdk_names_refuses_non_testonly_py_pdk_dep_test",
+    target_under_test = ":pdk_dep_fixture_non_testonly",
+)
+
+pdk_names_refuses_pdk_dep_test(
+    name = "pdk_names_refuses_non_testonly_filegroup_pdk_dep_test",
+    target_under_test = ":pdk_dep_fixture_filegroup",
+)
+
+pdk_names_scanned_test(
+    name = "pdk_names_allows_testonly_pdk_dep_test",
+    read = [],
+    target_under_test = ":pdk_dep_fixture_testonly",
 )
 
 license_check(name = "license_query")

@@ -32,8 +32,8 @@ which the tests, the tables and the sign-off view's manual data action
 (`name_<pdk>_signoff_data`) read.
 """
 
-# ledare.bzl and the fixtures of Ledare's own tests load it.
-visibility(["//ledare/..."])
+# ledare.bzl, the PDK packages, and the fixtures of Ledare's own tests load it.
+visibility("//ledare/...")
 
 # What Python's `str.splitlines()`, with which argparse reads a file of
 # arguments, breaks a line at, by name. A Starlark string is bytes, so the
@@ -627,7 +627,6 @@ ESTIMATES = {
     # contacts at CO.2a's space leaves past its end, 0.305 um
     # (proposals/done/pdk_rules.md, decision 7).
     "estimated_contact_coverage": struct(
-        pdks = ["gf180mcuD"],
         fills = "signoff",
         answers = "contact_coverage",
         figures = [],
@@ -647,7 +646,6 @@ ESTIMATES = {
     # diffusion_stress.md, "gf180mcuD's stress, by Ledare's estimate"). A
     # block's own figure scales the coefficients.
     "estimated_diffusion_stress": struct(
-        pdks = ["gf180mcuD"],
         fills = "stress",
         answers = "",
         figures = [],
@@ -655,7 +653,6 @@ ESTIMATES = {
         plans = False,
     ),
     "estimated_electromigration_at_125c": struct(
-        pdks = ["sky130A"],
         fills = "signoff",
         answers = "electromigration",
         figures = [],
@@ -666,7 +663,6 @@ ESTIMATES = {
     # give: SKY130's V_BS ranges, class for class
     # (proposals/done/estimates.md, decision 9).
     "estimated_forward_bias": struct(
-        pdks = ["gf180mcuD"],
         fills = "signoff",
         answers = "voltages",
         figures = ["core: nmos", "core: pmos", "thick_oxide: nmos", "thick_oxide: pmos"],
@@ -678,7 +674,6 @@ ESTIMATES = {
     # any other node of the FET" and IHP's models hold VGB_MAX as VGS_MAX
     # (proposals/done/estimates.md, decision 9).
     "estimated_gate_body_voltage": struct(
-        pdks = ["sky130A"],
         fills = "signoff",
         answers = "voltages",
         figures = ["core: nmos", "core: pmos", "thick_oxide: nmos", "thick_oxide: pmos"],
@@ -691,7 +686,6 @@ ESTIMATES = {
     # guideline, the same, by GF180MCU's rule, whose source and mark of a
     # guideline it gives with the figure (proposals/done/pdk_rules.md, G21).
     "estimated_hot_carriers": struct(
-        pdks = ["gf180mcuD", "sky130A"],
         fills = "signoff",
         answers = "hot_carriers",
         figures = [],
@@ -701,7 +695,6 @@ ESTIMATES = {
     # The current through a channel at or above which it conducts, the
     # constant-current threshold's 100 nA a square, on both PDKs.
     "estimated_hot_carriers_current": struct(
-        pdks = ["gf180mcuD", "sky130A"],
         fills = "signoff",
         answers = "hot_carriers",
         figures = [],
@@ -714,7 +707,6 @@ ESTIMATES = {
     # (proposals/done/estimates.md, decision 9). Its figure is the one at
     # the use's temperature, which a block's own figure replaces.
     "estimated_licon_electromigration": struct(
-        pdks = ["sky130A"],
         fills = "signoff",
         answers = "electromigration",
         figures = [],
@@ -724,7 +716,6 @@ ESTIMATES = {
     # SKY130's matched sizes, which it publishes no guideline of: GF180MCU's
     # MP.9, twice each class's least L and W.
     "estimated_matched_sizes": struct(
-        pdks = ["sky130A"],
         fills = "signoff",
         answers = "matching",
         figures = [],
@@ -737,7 +728,6 @@ ESTIMATES = {
     # 0.1 a cm^2 and a yield loss of 1e-5, Ledare's
     # (proposals/done/pdk_rules.md, G19).
     "estimated_mos_capacitor_area": struct(
-        pdks = ["gf180mcuD", "sky130A"],
         fills = "signoff",
         answers = "mos_capacitor_area",
         figures = [],
@@ -749,7 +739,6 @@ ESTIMATES = {
     # states no such guideline, the same, of its own least, by GF180MCU's
     # rule, whose source and mark of a guideline it gives with the figure.
     "estimated_narrow_poly": struct(
-        pdks = ["gf180mcuD", "sky130A"],
         fills = "signoff",
         answers = "narrow_poly",
         figures = [],
@@ -760,7 +749,6 @@ ESTIMATES = {
     # critical, which 5.3 item 4 names no figure of: 1 mV, a rule of thumb,
     # on both PDKs.
     "estimated_narrow_poly_drop": struct(
-        pdks = ["gf180mcuD", "sky130A"],
         fills = "signoff",
         answers = "narrow_poly",
         figures = [],
@@ -770,7 +758,6 @@ ESTIMATES = {
     # SKY130's poly current limit, which SkyWater publishes none of:
     # GF180MCU's PL.10, 1 mA per um, as licon's takes GF180MCU's contact's.
     "estimated_poly_currents": struct(
-        pdks = ["sky130A"],
         fills = "signoff",
         answers = "poly_currents",
         figures = [],
@@ -781,7 +768,6 @@ ESTIMATES = {
     # specifications don't give: SKY130's res_high_po's, 5.0 V across its
     # terminals, for both of its poly resistor classes.
     "estimated_poly_resistor_voltage": struct(
-        pdks = ["gf180mcuD"],
         fills = "signoff",
         answers = "voltages",
         figures = ["poly_high", "poly_p"],
@@ -789,7 +775,6 @@ ESTIMATES = {
         plans = False,
     ),
     "estimated_resistor_mismatch": struct(
-        pdks = ["gf180mcuD"],
         fills = "mismatch",
         answers = "",
         figures = [],
@@ -800,7 +785,6 @@ ESTIMATES = {
     # gives no guideline on: GF180MCU's 14.1.4.1 c's 10 (proposals/done/
     # pdk_rules.md, G12).
     "estimated_speed_critical_fanout": struct(
-        pdks = ["sky130A"],
         fills = "signoff",
         answers = "speed_critical_fanout",
         figures = [],
@@ -810,7 +794,6 @@ ESTIMATES = {
     # SKY130's tap contacts, under NDA: GF180MCU's LU.7, more than 3 % of
     # the channels' area in each region.
     "estimated_tap_contacts": struct(
-        pdks = ["sky130A"],
         fills = "signoff",
         answers = "tap_contacts",
         figures = [],
@@ -819,7 +802,6 @@ ESTIMATES = {
     ),
     # SKY130's well bias, under NDA: GF180MCU's LU.9 and LU.10, a rule.
     "estimated_well_bias": struct(
-        pdks = ["sky130A"],
         fills = "signoff",
         answers = "well_bias",
         figures = [],
@@ -871,38 +853,6 @@ def pdk_estimates_planned(pdk_info):
         name
         for name in pdk_info.estimates
         if ESTIMATES[name].plans
-    ])
-
-def estimates_of(pdk, fills):
-    """The names of the estimates of `pdk` that fill `fills`, in order."""
-    return sorted([
-        name
-        for name, estimate in ESTIMATES.items()
-        if pdk in estimate.pdks and estimate.fills == fills
-    ])
-
-def estimates_read_by(pdk, reader):
-    """The names of `pdk`'s estimates of a check's figures that `reader` reads.
-
-    `reader` is a key of `ESTIMATE_READERS`; the names are in order.
-    """
-    return sorted([
-        name
-        for name, estimate in ESTIMATES.items()
-        if pdk in estimate.pdks and estimate.fills == "signoff" and estimate.answers in ESTIMATE_READERS[reader]
-    ])
-
-def estimates_planned(pdk):
-    """The names of `pdk`'s estimates that the pool's planning reads, in order.
-
-    Those of `ESTIMATES` whose `plans` is set: every program that plans or
-    reads the electromigration check's pool loads them, as it finds by them
-    whether a use's temperature is covered.
-    """
-    return sorted([
-        name
-        for name, estimate in ESTIMATES.items()
-        if pdk in estimate.pdks and estimate.plans
     ])
 
 def _reads(listed, reads):
@@ -967,40 +917,6 @@ def estimate_spec_extraction_arguments(estimates = ESTIMATES, readers = ESTIMATE
     return [
         "--estimate-spec=%s|%s|%s|%s|%d" % (
             name,
-            listed.fills,
-            ",".join(listed.figures),
-            listed.unit,
-            1 if getattr(listed, "plans", False) else 0,
-        )
-        for name, listed in sorted(estimates.items())
-    ] + [
-        "--estimate-reader=%s|%s" % (reader, ",".join(names))
-        for reader, names in sorted(readers.items())
-    ]
-
-def estimate_extraction_arguments(estimates = ESTIMATES, readers = ESTIMATE_REASON_READERS):
-    """The extraction's arguments of Ledare's estimates and their readers.
-
-    `--estimate=<name>|<pdk>,...|<fills>|<figure>,...|<unit>|<plans>` of
-    each estimate, by which the extraction (ledare/exceptions/) validates
-    an `estimate_decline` and an `estimate_override`: one that the process
-    lacks, of a model's data without a spec, of a finger's stress without
-    a spec and a layout, of a check's figures without a layout, declined
-    and overridden both, a rule overridden, and an override's figures by
-    the estimate's; and `--estimate-reader=<reader>|<estimate>,...` of
-    each reader of the reasons, whose files it writes.
-
-    Args:
-      estimates: `ESTIMATES`, which a test of this replaces with its own.
-      readers: `ESTIMATE_REASON_READERS`, which a test replaces too.
-
-    Returns:
-      A list of arguments.
-    """
-    return [
-        "--estimate=%s|%s|%s|%s|%s|%d" % (
-            name,
-            ",".join(listed.pdks),
             listed.fills,
             ",".join(listed.figures),
             listed.unit,

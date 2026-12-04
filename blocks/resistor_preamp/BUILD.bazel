@@ -164,9 +164,9 @@ py_test(
         "//ledare/layout/procedural:script",
         "//ledare/layout/stick:diagram",
         "//ledare/pdk",
-        "//ledare/pdk:sky130A_descriptor",
         "//ledare/pdk:testing",
         "//ledare/schematic/procedural:testing",
+        "//pdks/sky130A:sky130A_descriptor",
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
@@ -183,8 +183,8 @@ py_test(
         ":resistor_preamp_py_pb2",
         "//ledare:units",
         "//ledare/pdk",
-        "//ledare/pdk:sky130A_descriptor",
         "//ledare/pdk:testing",
+        "//pdks/sky130A:sky130A_descriptor",
     ],
 )
 

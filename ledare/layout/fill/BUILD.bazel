@@ -200,13 +200,13 @@ _FILL_TEST_DATA = [
         # (decisions/netlists_and_simulation.md).
         args = ["--test-threads=1"],
         data = _FILL_TEST_DATA + [
-            "//ledare/pdk:%s_descriptor_binpb" % pdk,
-            "//ledare/pdk:%s_fill_files" % pdk,
+            "//pdks/%s:%s_descriptor_binpb" % (pdk, pdk),
+            "//pdks/%s:%s_fill_files" % (pdk, pdk),
             "//pdks/%s:runfiles_manifest" % pdk,
         ],
         edition = RUST_EDITION,
         env = {
-            "DESCRIPTOR": "$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk,
+            "DESCRIPTOR": "$(rlocationpath //pdks/%s:%s_descriptor_binpb)" % (pdk, pdk),
             "FILL_MIRRORED_PROGRAM": "$(rlocationpath :fill_mirrored_program)",
             "FILL_PROGRAM": "$(rlocationpath :fill_program)",
             "KLAYOUT": "$(rlocationpath //third_party/klayout:strmrun)",
@@ -251,14 +251,14 @@ _PDK_FILL_FILES = {
         # (decisions/netlists_and_simulation.md).
         args = ["--test-threads=1"],
         data = _FILL_TEST_DATA + _PDK_FILL_FILES[pdk] + [
-            "//ledare/pdk:%s_descriptor_binpb" % pdk,
-            "//ledare/pdk:%s_fill_files" % pdk,
+            "//pdks/%s:%s_descriptor_binpb" % (pdk, pdk),
+            "//pdks/%s:%s_fill_files" % (pdk, pdk),
             "//pdks/%s:runfiles_manifest" % pdk,
             _PDK_ROOTS[pdk],
         ],
         edition = RUST_EDITION,
         env = {
-            "DESCRIPTOR": "$(rlocationpath //ledare/pdk:%s_descriptor_binpb)" % pdk,
+            "DESCRIPTOR": "$(rlocationpath //pdks/%s:%s_descriptor_binpb)" % (pdk, pdk),
             "FILL_PROGRAM": "$(rlocationpath :fill_program)",
             "KLAYOUT": "$(rlocationpath //third_party/klayout:strmrun)",
             "MAGIC": "$(rlocationpath //third_party/magic)",
@@ -310,12 +310,12 @@ py_test(
         "//ledare/layout/stick/cases:capacitors",
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:pdk_py_pb2",
-        "//ledare/pdk:sky130A_descriptor",
         "//ledare/pdk:testing",
         "//ledare/schematic",
         "//ledare/schematic/procedural:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
         "//third_party/python:protobuf",
     ],
 )

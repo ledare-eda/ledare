@@ -276,8 +276,7 @@ def recorded(
 def run(
     name: str,
     given: pool.Given,
-    listing: Mapping[str, tuple[tuple[str, ...], str, str, tuple[str, ...], str]]
-    | None,
+    listing: Mapping[str, tuple[str, str, tuple[str, ...], str]] | None,
     reported: tuple[type[BaseException], ...],
     signoff: bytes | None = None,
     cells: bool = False,

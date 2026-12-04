@@ -38,6 +38,9 @@ INTERNAL_BLOCKS = [
 INTERNAL = [
     "//ledare/...",
 ] + INTERNAL_BLOCKS + [
+    # The in-repo PDK packages use the internal PDK build rules until steps 2-4
+    # move the tools into the public toolbox surface.
+    "//pdks/...",
     # The public API tests in a subpackage must exercise external visibility.
     "//framework_tests/private/...",
     "//tools/format",

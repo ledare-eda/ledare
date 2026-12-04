@@ -332,7 +332,6 @@ py_test(
         ":protocol_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:testing",
         "//ledare/quantity",
         "//ledare/schematic",
@@ -345,6 +344,7 @@ py_test(
         "//ledare/spec:preparation_py_pb2",
         "//ledare/spec/measurements/framework:decode",
         "//ledare/spec/measurements/framework:protocol",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
         "@pypi//numpy",
     ],
 )
@@ -356,9 +356,9 @@ py_test(
     size = "small",
     srcs = ["program_test.py"],
     data = [
-        "//ledare/pdk:cell_devices",
         "//ledare/spec/measurements/library:amplifier_offset_description",
         "//ledare/spec/measurements/library:amplifier_offset_program",
+        "//pdks:cell_devices",
     ],
     python_version = PYTHON_VERSION,
     deps = [
@@ -370,7 +370,6 @@ py_test(
         "//ledare:runfiles",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/pdk",
-        "//ledare/pdk:gf180mcuD_descriptor",
         "//ledare/pdk:testing",
         "//ledare/quantity",
         "//ledare/schematic",
@@ -383,6 +382,7 @@ py_test(
         "//ledare/spec/measurements/framework:protocol",
         "//ledare/spec/measurements/library:amplifier_offset_library",
         "//ledare/spec/measurements/library:operating_point_library",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
         "//third_party/python:protobuf",
         "@pypi//numpy",
     ],

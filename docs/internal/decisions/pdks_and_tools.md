@@ -122,8 +122,9 @@ nothing else. Standalone rendering gets its PDK from runfiles through
 `ledare_pdk_render` (`ledare/pdk.bzl`), declared in each PDK's package (such as
 `//pdks/sky130A:render` and `//pdks/gf180mcuD:render`, or
 `@ledare//pdks/<pdk>:render` from a downstream module): its wrapper, a short
-POSIX shell program of Ledare's own that finds the renderer and the manifest by
-their rlocation paths in its caller's runfiles directory or its own, invokes
+POSIX shell program of Ledare's own that tries `$RUNFILES_DIR` first and falls
+back to `$0.runfiles` when `$RUNFILES_DIR` is unset or stale, failing only when
+neither holds both the renderer and the manifest, invokes
 `//ledare/view/layout:render` with `--pdk-manifest` bound to the PDK's
 `RLOCATION_PATH` manifest (which `render.py` refuses to accept more than once,
 so callers cannot override the bound PDK, while keeping `--layer-properties` for
@@ -188,40 +189,53 @@ relative to `PDK_ROOT` in `render.py` (fails under `RUNFILES_MANIFEST_FILE` when
 a PDK's `PDK_ROOT` marker is generated under `bazel-out` while its `.lyp` is a
 checked-in source file in another directory).
 
-**Ledare's Python names no PDK: what differs between PDKs is in their files, so
-that a new PDK is added by data alone, and the build fails on a PDK's name, or
-its family's, in a string of a Python file of Ledare's but its tests' (approved
-by the user, 2026-11-05).** A PDK's facts are in its descriptor, sign-off file,
-estimates and rules index. The index's file names the section of pdk_rules.md's
-inventory that lists its guidance, the inventory's cells that name several rows,
-each flagged ledger entry that a guidance row of another ID answers, and its
-device library's prefix (`inventory`, `groups`, `flagged_rows`,
-`library_prefix`); the sign-off file, the DRC package's guideline IDs that
-Ledare's checks judge in its deck's place, and the two whose findings G13's
-statements and records explain, its relaxed widths' and its end pads'
-(`package_guidelines`). The DRC action, which loads no sign-off file, records
-the provenance of every landing output, a cut's on a conductor, whatever its ID,
-and the readers judge by it the end pads' guideline. The package's own readings,
-a guideline output's title and published ID, are in its ledger, which its report
-carries (signoff.md, "The sign-off table names guideline checks in words in
-Check ..."). The `pdk_names` aspect (ledare/lint/pdk_names.bzl) holds it,
-applied to every build in this repository's `.bazelrc` with its output group, as
-ty's aspect is, so that `bazel test //...` fails on a name, and following
-`deps`, so that building a binary checks its libraries. The aspect reads its
-descriptors from the label flag `//ledare/lint:pdk_descriptors`, which defaults
-to the empty `//ledare/lint:no_pdk_descriptors` (so downstream modules emit no
-actions and incur no PDK dependency without setting anything in their
+**Ledare's non-test code names no PDK or PDK package, and only `testonly`
+targets of `ledare` may depend on a PDK package (approved by the user,
+2026-11-05; extended in proposals/pdk_packages.md, step 1 part 3).** Each PDK is
+a package of its own under `pdks/<pdk>/` (Apache-2.0) holding its descriptor,
+sign-off catalogue, cell devices, estimates, model copies, model bins, answers,
+rules index, and `ledare_pdk` target; `ledare/pdk/` holds only shared protos,
+readers, and rules, and `ledare/pdk/pdks.bzl` is removed. Neither
+`ledare/listing.bzl`'s `ESTIMATES` nor `ledare/pdk/answers.bzl` lists PDK names
+or builds labels from a PDK's name (`pdk_answers` takes explicit targets). A
+PDK's facts are in its descriptor, sign-off file, estimates and rules index. The
+index's file names the section of pdk_rules.md's inventory that lists its
+guidance, the inventory's cells that name several rows, each flagged ledger
+entry that a guidance row of another ID answers, and its device library's prefix
+(`inventory`, `groups`, `flagged_rows`, `library_prefix`); the sign-off file,
+the DRC package's guideline IDs that Ledare's checks judge in its deck's place,
+and the two whose findings G13's statements and records explain, its relaxed
+widths' and its end pads' (`package_guidelines`). The DRC action, which loads no
+sign-off file, records the provenance of every landing output, a cut's on a
+conductor, whatever its ID, and the readers judge by it the end pads' guideline.
+The package's own readings, a guideline output's title and published ID, are in
+its ledger, which its report carries (signoff.md, "The sign-off table names
+guideline checks in words in Check ..."). The `pdk_names` aspect
+(ledare/lint/pdk_names.bzl) holds both the naming and dependency rules, applied
+to every build in this repository's `.bazelrc` with its output group, as ty's
+aspect is, so that `bazel test //...` fails on a name or forbidden dependency,
+and following `deps`, so that building a binary checks its libraries. The aspect
+reads its descriptors from the label flag `//ledare/lint:pdk_descriptors`, which
+defaults to the empty `//ledare/lint:no_pdk_descriptors` (so downstream modules
+emit no actions and incur no PDK dependency without setting anything in their
 `.bazelrc`); this repository's `.bazelrc` sets it to `//pdks:descriptors`. Of a
 target in an ledare package of the main repository, but one that is `testonly`
-or a test or that `ledare_block` tags as a block's code (`block-code`), it reads
-a `py_library`'s or `py_binary`'s own source files in one action, pdk_names.py,
-against the PDKs' names and families from the flag's compiled descriptors, and
-fails a rule of another kind with Python sources at analysis, as they would go
-unread. A docstring, another string that stands alone as a statement, or a
-comment may name a PDK, as pdk.py's example does; so may a test, a `testonly`
-fixture, a block, whose layout may differ on one PDK, and a file that the build
-writes from data, as the estimates' listings from listing.bzl's `ESTIMATES`. Its
-one trade-off: a `manual` target, which `//...` leaves out, is read only when
+or a test or that `ledare_block` tags as a block's code (`block-code`): it fails
+analysis if any rule attribute depends on a target returning `PdkInfo` or in the
+PDK packages given by `//ledare/lint:pdk_descriptors`; and when descriptors are
+set, it reads a `py_library`'s or `py_binary`'s own source files in one action,
+pdk_names.py, against the PDKs' names, families, and package prefixes derived
+from the flag's descriptors, failing a rule of another kind with Python sources
+at analysis, as they would go unread. `//ledare/lint:pdk_bzl_names_test`
+enforces the same naming rule across every non-test `.bzl` file in `ledare/`
+(allowing `ledare/internal.bzl` alone to grant `//pdks/...` visibility while
+still forbidding it from naming any PDK or specific PDK package) and asserts
+that `ledare/pdk/pdks.bzl` does not exist. A docstring, a Starlark `doc = ...`
+keyword argument, another string that stands alone as a statement, or a comment
+may name a PDK, as pdk.py's example does; so may a test, a `testonly` fixture, a
+block, whose layout may differ on one PDK, and a file that the build writes from
+data, as the estimates' listings from listing.bzl's `ESTIMATES`. Its one
+trade-off: a `manual` target, which `//...` leaves out, is read only when
 something builds it. Guideline check and matching-rule sets live on each PDK's
 `ledare_pdk` target (`PdkInfo.guideline_checks` and
 `PdkInfo.guideline_matching_rules`, checked against the PDKs' files by
@@ -232,9 +246,9 @@ every BUILD file is brittle, and its name unclear); a list of the files, or of
 the fixtures, by hand (each new one needs an entry, and a stale one passes
 unseen); the files that the programs reach from a few roots (rules_index.py,
 which only a test loads, is out of their reach); a check of the names in code
-against pdks.bzl's (a new PDK would still edit code for its data); the DRC
-action given the PDK's end pads' guideline (every DRC would rerun on an edit of
-the sign-off file, which only its readers load).
+against a central `pdks.bzl` list (a new PDK would still edit code for its
+data); the DRC action given the PDK's end pads' guideline (every DRC would rerun
+on an edit of the sign-off file, which only its readers load).
 
 **SKY130 and GF180MCU from the start.** Two PDKs keep the framework honest.
 GF180MCU uses the same tools but differs in voltages, metal stacks and model

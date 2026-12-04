@@ -8,11 +8,10 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
-load("//ledare:listing.bzl", "estimates_read_by")
-load("//ledare/pdk:pdks.bzl", "PDKS")
 load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
 load("//ledare/signoff:fixture_pools.bzl", "signoff_fixture_recordings", "signoff_pool_inputs")
 load("//ledare/signoff:program.bzl", "exec_program")
+load("//ledare/tests:pdks.bzl", "PDKS", estimates_read_by = "test_estimates_read_by")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
 
@@ -91,19 +90,19 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":diode_bias_rust",
     data = [
-        "//ledare/pdk:gf180mcuD_descriptor_binpb",
-        "//ledare/pdk:gf180mcuD_signoff_binpb",
-        "//ledare/pdk:gf180mcuD_voltages_answers",
-        "//ledare/pdk:sky130A_descriptor_binpb",
-        "//ledare/pdk:sky130A_signoff_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_signoff_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_voltages_answers",
+        "//pdks/sky130A:sky130A_descriptor_binpb",
+        "//pdks/sky130A:sky130A_signoff_binpb",
     ],
     edition = RUST_EDITION,
     env = {
-        "GF180MCUD_ANSWERS": "$(rlocationpath //ledare/pdk:gf180mcuD_voltages_answers)",
-        "GF180MCUD_DESCRIPTOR": "$(rlocationpath //ledare/pdk:gf180mcuD_descriptor_binpb)",
-        "GF180MCUD_SIGNOFF": "$(rlocationpath //ledare/pdk:gf180mcuD_signoff_binpb)",
-        "SKY130A_DESCRIPTOR": "$(rlocationpath //ledare/pdk:sky130A_descriptor_binpb)",
-        "SKY130A_SIGNOFF": "$(rlocationpath //ledare/pdk:sky130A_signoff_binpb)",
+        "GF180MCUD_ANSWERS": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_voltages_answers)",
+        "GF180MCUD_DESCRIPTOR": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
+        "GF180MCUD_SIGNOFF": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_signoff_binpb)",
+        "SKY130A_DESCRIPTOR": "$(rlocationpath //pdks/sky130A:sky130A_descriptor_binpb)",
+        "SKY130A_SIGNOFF": "$(rlocationpath //pdks/sky130A:sky130A_signoff_binpb)",
     },
     deps = [
         "//ledare/pdk:descriptor_answers_rust_proto",
@@ -214,14 +213,14 @@ py_library(
         "//ledare/pdk",
         # The processes' descriptors, not their models, as the generator
         # simulates nothing: the fixtures' pools simulate (fixture_pools.bzl).
-        "//ledare/pdk:gf180mcuD_descriptor",
-        "//ledare/pdk:gf180mcuD_signoff",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_signoff",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff",
         "//ledare/pdk:testing",
         "//ledare/pdk:signoff_py_pb2",
-        "//ledare/pdk:sky130A_descriptor",
-        "//ledare/pdk:sky130A_signoff",
+        "//pdks/sky130A:sky130A_descriptor",
+        "//pdks/sky130A:sky130A_signoff",
         "//ledare/schematic",
         "//ledare/schematic:parts",
         "//ledare/signoff:fixture_files",
@@ -244,7 +243,7 @@ py_library(
 # each recording to them (fixture_pools.bzl).
 signoff_pool_inputs(
     library = ":diode_bias_fixtures_library",
-    deps = ["//ledare/pdk:gf180mcuD_descriptor"],
+    deps = ["//pdks/gf180mcuD:gf180mcuD_descriptor"],
 )
 
 signoff_fixture_recordings(
@@ -364,8 +363,6 @@ py_test(
         "//ledare/pdk:answers_files",
         "//ledare/pdk:check_estimates",
         "//ledare/pdk:diode_bias_estimates_listed",
-        "//ledare/pdk:gf180mcuD",
-        "//ledare/pdk:gf180mcuD_signoff",
         "//ledare/pdk:pdk_py_pb2",
         "//ledare/pdk:signoff",
         "//ledare/pdk:testing",
@@ -379,13 +376,15 @@ py_test(
         "//ledare/signoff/reading_tests:processes",
         "//ledare/signoff/voltages:voltages_report_py_pb2",
         "//ledare/spec",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "//pdks/gf180mcuD:gf180mcuD_signoff",
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ] + [
         # Each PDK's estimates of the voltage figures that it leaves out,
         # gf180mcuD's junctions' forward bias among them, as the check's
         # program loads them.
-        "//ledare/pdk:%s_%s" % (pdk, estimate)
+        "//pdks/%s:%s_%s" % (pdk, pdk, estimate)
         for pdk in PDKS
         for estimate in estimates_read_by(pdk, "diode_bias")
     ],
@@ -414,15 +413,15 @@ rust_test(
     data = [
         ":diode_bias_report_program",
         ":fixtures",
-        "//ledare/pdk:gf180mcuD_pool_answers",
-        "//ledare/pdk:gf180mcuD_voltages_answers",
+        "//pdks/gf180mcuD:gf180mcuD_pool_answers",
+        "//pdks/gf180mcuD:gf180mcuD_voltages_answers",
     ],
     edition = RUST_EDITION,
     env = {
         "DIODE_BIAS_PROGRAM": "$(rlocationpath :diode_bias_report_program)",
         "FIXTURES": "$(rlocationpaths :fixtures)",
-        "GF180MCUD_POOL_ANSWERS": "$(rlocationpath //ledare/pdk:gf180mcuD_pool_answers)",
-        "GF180MCUD_VOLTAGES_ANSWERS": "$(rlocationpath //ledare/pdk:gf180mcuD_voltages_answers)",
+        "GF180MCUD_POOL_ANSWERS": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_pool_answers)",
+        "GF180MCUD_VOLTAGES_ANSWERS": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_voltages_answers)",
     },
     deps = [
         ":diode_bias_report_rust_proto",

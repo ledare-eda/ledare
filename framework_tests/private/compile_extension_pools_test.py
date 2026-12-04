@@ -81,8 +81,10 @@ class CompileExtensionPoolsSmokeTest(unittest.TestCase):
     ) -> None:
         cli_binary = _resolve(_COMPILER_RUST_RLOC)
         cell_devices_by_pdk = {
-            "gf180mcuD": _resolve(own_path("ledare/pdk/gf180mcuD_cell_devices.binpb")),
-            "sky130A": _resolve(own_path("ledare/pdk/sky130A_cell_devices.binpb")),
+            "gf180mcuD": _resolve(
+                own_path("pdks/gf180mcuD/gf180mcuD_cell_devices.binpb")
+            ),
+            "sky130A": _resolve(own_path("pdks/sky130A/sky130A_cell_devices.binpb")),
         }
         pools = (
             ("ota_gf180mcuD_postlayout", "OTA_GF180MCUD_POSTLAYOUT_FILES", "gf180mcuD"),

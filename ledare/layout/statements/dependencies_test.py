@@ -159,7 +159,7 @@ class DependenciesTest(unittest.TestCase):
         build = (
             'load("@rules_rust//rust:defs.bzl", "rust_library")\n'
             'load("//ledare/layout/rows:dependencies.bzl", "rows_dependencies")\n'
-            'load("//ledare/pdk:pdks.bzl", "PDKS")\n'
+            'load("//ledare/tests:pdks.bzl", "PDKS")\n'
         )
         self.assertEqual(below(loads(build)), ["//ledare/layout/rows:dependencies.bzl"])
 

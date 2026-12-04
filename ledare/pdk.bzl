@@ -458,30 +458,36 @@ palette, is refused; pass the default alone.""",
 def _shell_quoted(text):
     return "'" + text.replace("'", "'\\''") + "'"
 
-# The program that `ledare_pdk_render` writes. It takes the runfiles directory
-# that its caller names, as `bazel test` and a Python caller do, or else its
-# own beside it, as `bazel run` makes; both of its paths are rlocation paths,
-# which name a file of a populated runfiles directory directly. A runfiles
-# manifest alone can't run the renderer, whose Python launcher needs the
-# directory, so it reads none and says so.
+# The program that `ledare_pdk_render` writes. It tries the runfiles directory
+# that its caller names (`RUNFILES_DIR`), as `bazel test` and a Python caller
+# do, and falls back to its own beside it (`$0.runfiles`), as `bazel run` makes,
+# so a stale `RUNFILES_DIR` doesn't hide a populated tree beside the wrapper;
+# both of its paths are rlocation paths, which name a file of a populated
+# runfiles directory directly. A runfiles manifest alone can't run the renderer,
+# whose Python launcher needs the directory, so it reads none and says so.
 _RENDER_WRAPPER = """#!/bin/sh
 set -eu
-dir="${{RUNFILES_DIR:-$0.runfiles}}"
-case "$dir" in
-  /*) ;;
-  *) dir="$PWD/$dir" ;;
-esac
-renderer="$dir/"{renderer}
-manifest="$dir/"{manifest}
-if [ ! -e "$renderer" ] || [ ! -e "$manifest" ]; then
-  echo "$0: runfiles directory not found, or not populated: $dir" >&2
+dir=""
+for candidate in "${{RUNFILES_DIR:-}}" "$0.runfiles"; do
+  [ -n "$candidate" ] || continue
+  case "$candidate" in
+    /*) ;;
+    *) candidate="$PWD/$candidate" ;;
+  esac
+  if [ -e "$candidate/"{renderer} ] && [ -e "$candidate/"{manifest} ]; then
+    dir="$candidate"
+    break
+  fi
+done
+if [ -z "$dir" ]; then
+  echo "$0: runfiles directory not found, or not populated: ${{RUNFILES_DIR:-$0.runfiles}}" >&2
   echo "$0: Ledare's Python programs need one; a runfiles manifest alone, as with --enable_runfiles=no, is not supported" >&2
   exit 1
 fi
 RUNFILES_DIR="$dir"
 export RUNFILES_DIR
 unset RUNFILES_MANIFEST_FILE
-exec "$renderer" "--pdk-manifest=$manifest" "$@"
+exec "$dir/"{renderer} "--pdk-manifest=$dir/"{manifest} "$@"
 """
 
 def _ledare_pdk_render_impl(ctx):
