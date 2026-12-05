@@ -609,7 +609,13 @@ A simulator is a `ledare_simulator` target (loaded from
   `PdkInfo.mismatch_models` and records them in `PdkInfo.installed`.
 - **`cell_devices`**: the PDK's subcircuit cell devices (`ledare.CellDevices`),
   as `.txtpb` (compiled to binary) or `.binpb` (required for
-  `kind = "ngspice"`), also exposed as `PdkInfo.cell_devices`.
+  `kind = "ngspice"`), also exposed as `PdkInfo.cell_devices`. A `.txtpb` is
+  compiled under the simulator target's name (`<simulator>_cell_devices.binpb`),
+  where `ledare_pdk` compiled it under the PDK's (`<pdk>_cell_devices.binpb`).
+  So a PDK that moves an inline textproto from `ledare_pdk` to its simulator
+  changes that file's path in its manifest, and its readers rerun once. To keep
+  the path, compile it with `binary_proto` in the PDK's package under the old
+  name and pass the `.binpb`.
 - **`config`**: simulator configuration files (currently empty).
 - **`estimates`**: the PDK's `"mismatch"` and `"stress"` `ledare_estimate`
   targets (`"signoff"` estimates are refused here). `ledare_pdk` gathers them
