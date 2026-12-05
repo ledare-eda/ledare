@@ -477,10 +477,13 @@ export function tableTextOf(row) {
   const failure = failed ? "✕ " : "";
   const text = { limit, unit, value: "", margin: "" };
   if (!view || view.status === "unchecked") {
-    const why = stageHasError(row, R.stage) ? "" : unsimulatedOf(row);
+    const erred = stageHasError(row, R.stage);
+    const why = erred ? "" : unsimulatedOf(row);
     // A test that the check before layout leaves out, as it needs the
-    // drawn layout.
-    const left = !why && leftToLayout(row, R.stage) && leftToLayoutWords();
+    // drawn layout; its test's error stands before either, as in the
+    // detail pane.
+    const left =
+      !why && !erred && leftToLayout(row, R.stage) && leftToLayoutWords();
     Object.assign(text, {
       value: why ? "unsimulated" : left ? left.value : "not checked",
       valueClass: "dim",

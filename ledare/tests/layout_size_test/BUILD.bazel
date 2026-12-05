@@ -185,8 +185,8 @@ rules_for_tests.sweep(
 # build's programs, refused for its pinned gap; and that its spec check
 # before layout, the variant's own, built with no layout, passes, as its
 # spec test reads it, leaving exactly the area's test to the check after
-# layout (gapped_pinned_test.py). Small: the placement refuses the diagram
-# before the lowering, and the check plans no simulation.
+# layout (gapped_pinned_test.py). Small: the lowering refuses the diagram's
+# contradictory gaps at once (step draw), and the check plans no simulation.
 py_test(
     name = "gapped_pinned_test",
     size = "small",
