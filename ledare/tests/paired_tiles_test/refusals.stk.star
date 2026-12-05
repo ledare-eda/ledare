@@ -1,19 +1,22 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Drawings of paired.schi.star's pair C1 and C2 that the rows refuse
-(parallel passives, step 3b), each case a layout of refusals_test.py's,
-which rewrites `CASE`. Each places `tile`, one unit of each member in a
-mirrored row of units about its axis, routed as paired.stk.star's tiles
-are, beside the rest of the pair's units:
+"""Drawings of a symmetric pair, C1 and C2, that the rows refuse (parallel
+passives, step 3b), each case a layout of refusals_test.py's, which rewrites
+`CASE`. Each places `tile(0)`, one unit of each member in a mirrored row of
+units about its axis, routed as paired.stk.star's tiles are, beside the rest
+of the pair's units:
 
 - "flat": a second tile, `flat`, of one unit of each in a row without an
   axis;
-- "selfish": a second tile, `selfish`, of one unit of each in a mirrored
+- "selfish": a second tile, `selfish`, of two units of each in a mirrored
   row that gives each member itself as its image, `C1 C2 | C2 C1`;
 - "imaged": the block's own rows of one unit of each, which `images`
   pictures top to bottom;
-- "unmirrored": the block's own row of one unit of each, without an axis.
+- "unmirrored": the block's own row of one unit of each, without an axis;
+- "crossed": a second pair, C3 and C4, in a second tile, `tile(1)`, and the
+  block's own mirrored row of one unit of each of the four, which pictures
+  each member of one pair as a member of the other, `C1 C3 | C2 C4`.
 """
 
 plate = "m4"
@@ -22,9 +25,15 @@ column = "m3"
 
 CASE = "flat"
 
+# Each tile's pair, by its number: the members, left and right of its axis,
+# and their bottom plates' nets.
+PAIRS = [("C1", "C2", "bn", "bp"), ("C3", "C4", "cn", "cp")]
+
 def _column(net, stops):
-    """`net`'s column on `column`, from the cell's bottom edge through `stops`
-    to its top edge, as a list of segments."""
+    """`net`'s column on `column`, as a list of segments.
+
+    It runs from the cell's bottom edge through `stops` to its top edge.
+    """
     points = [boundary(net + ".bottom", layer = column, side = "bottom")] + stops
     points.append(boundary(net + ".top", layer = column, side = "top"))
     return [
@@ -38,52 +47,59 @@ def _column(net, stops):
         for k in range(len(points) - 1)
     ]
 
-def tile():
-    """One unit of C1 and one of C2, mirrored about the tile's axis, routed
-    to its columns, its pins."""
-    units = capacitor_units("r", "C1 | C2", legs = "down")
-    exclude_fill("r", why = "the tile's units' fill exclusions, merged across its row (DE.4)")
+def tile(k):
+    """One unit of each member of a pair, mirrored about the tile's axis.
+
+    Each is routed to its columns, the tile's pins.
+
+    Args:
+      k: The tile's number, an index of `PAIRS`, its pair.
+    """
+    left, right, ln, rn = PAIRS[k]
+    row = "r%d" % k
+    units = capacitor_units(row, "%s | %s" % (left, right), legs = "down")
+    exclude_fill(row, why = "the tile's units' fill exclusions, merged across its row (DE.4)")
     place_rows([units])
 
-    pads = contacts("r", "top")
-    segment("r.top.join", pads[0], pads[-1], layer = above_plate, direction = "right")
-    [bn_foot] = contacts("r", "bn")
-    [bp_foot] = contacts("r", "bp")
-    landing = via("r.bn.via", bottom = plate, top = above_plate)
-    stub = segment("r.bn.stub", bn_foot, landing, layer = plate, direction = "down")
-    bn_drop = via("r.bn.drop", bottom = column, top = above_plate)
-    track = segment("r.bn.track", bn_drop, landing, layer = above_plate, direction = "right")
-    bn = _column("bn", [bn_drop])
-    top_drop = via("r.top.drop", bottom = column, top = above_plate)
-    run = segment("r.top.run", top_drop, pads[0], layer = above_plate, direction = "right")
+    pads = contacts(row, "top")
+    segment(row + ".top.join", pads[0], pads[-1], layer = above_plate, direction = "right")
+    [left_foot] = contacts(row, ln)
+    [right_foot] = contacts(row, rn)
+    landing = via(row + ".foot.via", bottom = plate, top = above_plate)
+    stub = segment(row + ".foot.stub", left_foot, landing, layer = plate, direction = "down")
+    drop = via(row + ".foot.drop", bottom = column, top = above_plate)
+    track = segment(row + ".foot.track", drop, landing, layer = above_plate, direction = "right")
+    foot = _column(ln, [drop])
+    top_drop = via(row + ".top.drop", bottom = column, top = above_plate)
+    run = segment(row + ".top.run", top_drop, pads[0], layer = above_plate, direction = "right")
     top = _column("top", [top_drop])
     side = image(
         "right",
-        [landing, stub, bn_drop, track, top_drop, run] + bn + top,
+        [landing, stub, drop, track, top_drop, run] + foot + top,
         kind = "mirror_x",
-        attach = {bn_foot: bp_foot, pads[0]: pads[-1]},
+        attach = {left_foot: right_foot, pads[0]: pads[-1]},
         about = (pads[0], pads[-1]),
     )
-    export("bn", bn[-1], run = True)
-    export("bp", side.counterpart(bn[-1]), run = True)
+    export(ln, foot[-1], run = True)
+    export(rn, side.counterpart(foot[-1]), run = True)
     export("top", top[-1], run = True)
     export("top", side.counterpart(top[-1]), run = True)
-    above(bound("r"), track, name = "r.bn.held")
-    above(bound("r"), side.counterpart(track), name = "r.bp.held")
-    left_of(top[0], bn[0], bound("r"), name = "r.left")
-    left_of(bound("r"), side.counterpart(bn[0]), side.counterpart(top[0]), name = "r.right")
+    above(bound(row), track, name = row + ".left.held")
+    above(bound(row), side.counterpart(track), name = row + ".right.held")
+    left_of(top[0], foot[0], bound(row), name = row + ".left")
+    left_of(bound(row), side.counterpart(foot[0]), side.counterpart(top[0]), name = row + ".right")
 
 def flat():
     """One unit of each member in a row without an axis."""
     place_rows([capacitor_units("r", "C1 C2", legs = "down")])
 
 def selfish():
-    """One unit of each member, each its own image about the axis."""
+    """Two units of each member, each member its own image about the axis."""
     place_rows([capacitor_units("r", "C1 C2 | C2 C1", legs = "down")])
 
 def layout():
-    """`tile` beside the case's other units of the pair, over a tie."""
-    rows = [cells("t0", tile)]
+    """`tile(0)` beside the case's other units of the pair, over a tie."""
+    rows = [cells("t0", subcell(tile, 0))]
     images = []
     if CASE == "flat":
         rows.append(cells("t1", flat))
@@ -95,4 +111,7 @@ def layout():
         images = [("c1", "c2")]
     elif CASE == "unmirrored":
         rows.append(capacitor_units("own", "C1 C2", legs = "down"))
+    elif CASE == "crossed":
+        rows.append(cells("t1", subcell(tile, 1)))
+        rows.append(capacitor_units("own", "C1 C3 | C2 C4", legs = "down"))
     place_rows(rows + [rail("tie", "vss")], images = images)

@@ -2268,25 +2268,29 @@ credited with where its part states that it pictures the pair about its axis
 (`Part.pictured`, the plan's): its own rows that draw units of a member are
 mirrored rows of units, which its own rows' check holds to the pair, and each
 callee that draws units of either pictures it, alone in its row of cells and
-turned no quarter, one of the two at least. Once a subcell that a drawing places
-draws units of a pair's member, every contribution in the drawing pictures the
-pair about the one axis at the drawing's x = 0, each refused naming it: each
-such subcell, by its part; each row of capacitor units that draws units of a
-member, mirrored; and no such row that `images` pictures top to bottom, about an
-axis across the frame, the refusal naming the subcell too. Where no subcell
-draws units of a member, any one row that pictures the pair answers for all, as
-before. The call tree holds that each drawing that draws units of one member
-draws as many of the other ("The rules that hold a call tree of subcells
-together are one crate's, ..."), and the rows' refusal in a subcell's run names
-the subcell, as one function draws several tiles (`tile(g)`) whose source lines
-don't tell them apart. *Rejected:* crediting a subcell that draws a pair in
-part, as one that draws it whole, by owning both members (a placer would trust a
-tile's own rows' check, which reads nothing of the placer's other contributions,
-and the plan's statement is one record that every placer reads); `images` beside
-a tile (the rows' axis across the frame and a tile's at the drawing's x = 0 are
-two axes, whose evidence adds up to no one picture of the pair); a pair whose
-members stand in two tiles, and tiles in a grid about one axis (two subcells are
-two solves, and nothing holds a point of one against one of the other: the
+turned no quarter, one of the two at least. A subcell's credit joins the
+drawing's own images last, so that a member that the drawing's own rows picture
+is held to the schematic's pair as they picture it, whatever a tile pictures: a
+row `C1 C3 | C2 C4` beside tiles of C1 and C2 and of C3 and C4 is refused. Once
+a subcell that a drawing places draws units of a pair's member, every
+contribution in the drawing pictures the pair about the one axis at the
+drawing's x = 0, each refused naming it: each such subcell, by its part; each
+row of capacitor units that draws units of a member, mirrored; and no such row
+that `images` pictures top to bottom, about an axis across the frame, the
+refusal naming the subcell too. Where no subcell draws units of a member, any
+one row that pictures the pair answers for all, as before. The call tree holds
+that each drawing that draws units of one member draws as many of the other
+("The rules that hold a call tree of subcells together are one crate's, ..."),
+and the rows' refusal in a subcell's run names the subcell, as one function
+draws several tiles (`tile(g)`) whose source lines don't tell them apart.
+*Rejected:* crediting a subcell that draws a pair in part, as one that draws it
+whole, by owning both members (a placer would trust a tile's own rows' check,
+which reads nothing of the placer's other contributions, and the plan's
+statement is one record that every placer reads); `images` beside a tile (the
+rows' axis across the frame and a tile's at the drawing's x = 0 are two axes,
+whose evidence adds up to no one picture of the pair); a pair whose members
+stand in two tiles, and tiles in a grid about one axis (two subcells are two
+solves, and nothing holds a point of one against one of the other: the
 proposal's "Left for later"). A subcell's own rows are placed of the block's
 whole circuit and checked against its whole symmetry, its part being a cut of
 it, not a circuit, but not of the block's stated pins (`place_rows --part`). Its
@@ -8286,16 +8290,17 @@ function that a row of cells places, ...", under Procedural layouts).
   refused at its row otherwise, naming both counts, as the rows hold each
   drawing to picture the pair about its axis ("A row of cells places the
   schematic's instances as the cells that their ..."); any other pair, one of a
-  member that a row of its own draws among them, stays in one drawing, refused
-  as split otherwise. *Rejected:* crediting a subcell with its part's count, or
-  with its rows' patterns' (a subcell that draws other than its plan would pass
-  wherever the plan sums right, and one with a plate left out of its shapes
-  wherever its pattern is right); a part that lists a capacitor drawn in part as
-  a device that it owns whole (a net that only the units of one capacitor in two
-  subcells join would cross no cut, silently); a capacitor a tile in the
-  schematic, a device per tile (the schematic would follow the layout, and the
-  decisions that reject a device per unit reject it); the sum checked by each
-  drawing's rows' placement (no drawing's rows see another's count).
+  member that a drawing draws by a row of its own or places as an instance among
+  them, stays in one drawing, refused as split otherwise. *Rejected:* crediting
+  a subcell with its part's count, or with its rows' patterns' (a subcell that
+  draws other than its plan would pass wherever the plan sums right, and one
+  with a plate left out of its shapes wherever its pattern is right); a part
+  that lists a capacitor drawn in part as a device that it owns whole (a net
+  that only the units of one capacitor in two subcells join would cross no cut,
+  silently); a capacitor a tile in the schematic, a device per tile (the
+  schematic would follow the layout, and the decisions that reject a device per
+  unit reject it); the sum checked by each drawing's rows' placement (no
+  drawing's rows see another's count).
 - **Waivers of a matched group across a cut.** A group that several diagrams
   draw is the block's own layout's to waive (`allow_unrelated_conductors`), as
   matching measures it on the block's cell; a subcell waives only a group that

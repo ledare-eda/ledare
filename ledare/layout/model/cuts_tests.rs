@@ -272,6 +272,28 @@ fn a_pair_split_between_two_layouts_is_refused_at_the_later_ones_row() {
 }
 
 #[test]
+fn a_pair_of_instances_split_between_two_layouts_is_refused_at_the_later_ones_row() {
+    // X1 placed by the block's own layout and its image X2 by a subcell,
+    // neither drawn in rows of capacitor units: refused as split, as a
+    // pair of devices is, not counted as a pair in tiles.
+    let mut tree = tree(
+        drawing("layout", &[], &[("X1", "block's row")], &[]),
+        vec![cut("s", drawing("def s", &[], &[("X2", "s's row")], &[]))],
+    );
+    tree.pairs = vec![pair("X1", "X2")];
+    assert_eq!(
+        refusals(&tree),
+        [(
+            "s's row",
+            "the pair \"X1\" and \"X2\" is split between the block's own layout and the subcell \
+             `s`: a pair stands in one diagram, about its axis, as no statement holds a point of \
+             one solve against one of another"
+                .to_string()
+        )]
+    );
+}
+
+#[test]
 fn a_subcell_named_after_a_device_of_the_circuit_is_refused_at_its_name() {
     let mut tree = tree(
         drawing("layout", &[], &[("X1", "cells")], &[]),

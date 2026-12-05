@@ -672,9 +672,13 @@ impl<S: Clone> Tree<S> {
             // every layout that draws either, stands in tiles: each layout
             // draws as many units of one member as of the other, and the
             // rows' pairs check holds each to picture the pair about its
-            // axis (rows/inputs.rs).
+            // axis (rows/inputs.rs). Any other, a pair of devices or of
+            // instances that a layout draws or places whole among them,
+            // stays in one layout.
             let whole = |k: usize| {
-                (drawings[k].devices.iter()).any(|d| d.name == a.as_str() || d.name == b.as_str())
+                (drawings[k].devices.iter())
+                    .chain(&drawings[k].instances)
+                    .any(|d| d.name == a.as_str() || d.name == b.as_str())
             };
             if !layouts.iter().any(|&k| whole(k)) {
                 let count = |k: usize, member: &str| -> i64 {

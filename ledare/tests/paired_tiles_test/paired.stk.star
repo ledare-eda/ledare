@@ -22,8 +22,10 @@ above_plate = "m5"
 column = "m3"
 
 def _column(net, stops):
-    """`net`'s column on `column`, from the cell's bottom edge through `stops`
-    to its top edge, as a list of segments."""
+    """`net`'s column on `column`, as a list of segments.
+
+    It runs from the cell's bottom edge through `stops` to its top edge.
+    """
     points = [boundary(net + ".bottom", layer = column, side = "bottom")] + stops
     points.append(boundary(net + ".top", layer = column, side = "top"))
     return [
@@ -88,8 +90,11 @@ def tile(g):
     )
 
 def _join(rows):
-    """Each net's columns of the tiles of `rows`, top to bottom, joined
-    straight down across the gaps between them; the first's pins exported."""
+    """Each net's columns of the tiles of `rows` joined, top to bottom.
+
+    Each is joined straight down across the gaps between them, and the
+    first tile's pins are the cell's.
+    """
     for net in ("bn", "bp", "top"):
         pins = [contacts(name, net) for name in rows]
         for k in range(len(pins[0])):
@@ -104,8 +109,10 @@ def _join(rows):
             export(net, pins[0][k])
 
 def tiles():
-    """The two tiles in a column, 20 um apart, their columns joined, which
-    the block's own layout places."""
+    """The two tiles in a column, 20 um apart, their columns joined.
+
+    The block's own layout places it.
+    """
     place_rows(
         [cells("t%d" % g, subcell(tile, g)) for g in range(2)],
         gaps = [exact_gap("t0", "t1", 20000)],

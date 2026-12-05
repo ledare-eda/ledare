@@ -446,7 +446,13 @@ pub fn check_pairs_for(
     // (`instances::Subcell::alone`). Any other stands among a row's cells.
     // Of a pair that it draws in part, some units of a member, it mirrors
     // those that its part states it pictures (`Part.pictured`), which every
-    // drawing that draws units of a member does ([`unpictured`]).
+    // drawing that draws units of a member does ([`unpictured`]). Its
+    // credits join the drawing's own images after its rows' capacitors',
+    // so that a member that the drawing's own rows picture is held to the
+    // schematic's pair as they picture it, which a tile's credit doesn't
+    // answer for: a row `C1 C3 | C2 C4` beside tiles of C1 and C2 and of
+    // C3 and C4 pictures the wrong members.
+    let mut credits: Vec<(String, (String, usize))> = Vec::new();
     if !parts.is_empty() {
         let pairs = symmetry::pairs(module)?;
         let mirrors = symmetry::mirrored(module)?;
@@ -479,9 +485,7 @@ pub fn check_pairs_for(
                 };
                 for (a, b) in pairs.iter().chain(&mirrors) {
                     if pictures(part, a, b) {
-                        pictured
-                            .entry(a.clone())
-                            .or_insert((b.clone(), cells.len() + k));
+                        credits.push((a.clone(), (b.clone(), cells.len() + k)));
                     }
                 }
             }
@@ -492,10 +496,11 @@ pub fn check_pairs_for(
     // pairs that a symmetry statement pictures don't switch them on
     // (decisions/rows.md, "A row's axis mirrors the schematic's pairs.").
     let axis = !pictured.is_empty()
+        || !credits.is_empty()
         || passive
             .iter()
             .any(|row| matches!(row, Native::CapacitorUnits(u) if u.right.is_some()));
-    if pictured.is_empty() && passive.is_empty() {
+    if pictured.is_empty() && credits.is_empty() && passive.is_empty() {
         return Ok(());
     }
     let mirrors = "the rows mirror";
@@ -538,6 +543,9 @@ pub fn check_pairs_for(
         pictured
             .entry(device.clone())
             .or_insert((image.clone(), *k));
+    }
+    for (device, credit) in credits {
+        pictured.entry(device).or_insert(credit);
     }
     let declared = symmetry::pairs(module)?;
     let mirrored_pairs = symmetry::mirrored(module)?;

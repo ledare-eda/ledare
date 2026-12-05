@@ -14,7 +14,10 @@ gf180mcuD:
 - the block's own rows of the pair, pictured top to bottom by `images`
   beside the tile, refused naming the row and the tile;
 - the block's own row of the pair without an axis beside the tile, refused
-  naming the row.
+  naming the row;
+- a second pair in a second tile, and the block's own mirrored row that
+  pictures each member of one pair as a member of the other, refused naming
+  the row, whatever the tiles picture.
 
     refusals_test --host=<rlocation> --draw=<rlocation> --descriptors=<rlocation>
         --script=<rlocation> --parameters=<rlocation>
@@ -81,6 +84,27 @@ def three(p: PairedParameters, pdk: Pdk) -> str:
     return _PAIR.replace("{m}", "3")
 
 
+@schematic_script(parameters=PairedParameters)
+def two_pairs(p: PairedParameters, pdk: Pdk) -> str:
+    """C1 and C2, and C3 and C4, two units each, two symmetric pairs."""
+    return """
+    ports([
+        inout("top"),
+        inout("bn"),
+        inout("bp"),
+        inout("cn"),
+        inout("cp"),
+        ground("vss", no_connect = True),
+    ])
+    unit = dict(l = p().unit_length, w = p().unit_width)
+    capacitor("C1", "mim", a = "top", b = "bn", multiplier = 2, **unit)
+    capacitor("C2", "mim", a = "top", b = "bp", multiplier = 2, **unit)
+    capacitor("C3", "mim", a = "top", b = "cn", multiplier = 2, **unit)
+    capacitor("C4", "mim", a = "top", b = "cp", multiplier = 2, **unit)
+    intents([symmetric("C1", "C2"), symmetric("C3", "C4")])
+    """
+
+
 def _drawn(case: str) -> diagram_drawer.DrawnLayout:
     """refusals.stk.star's case `case` drawn on gf180mcuD, of the schematic
     whose multipliers the case's units sum to."""
@@ -94,7 +118,7 @@ def _drawn(case: str) -> diagram_drawer.DrawnLayout:
     script = Path(tempfile.mkdtemp()) / "refusals.stk.star"
     script.write_text(text)
     layout = script_drawer.ScriptLayout(
-        three if case == "selfish" else two,
+        {"selfish": three, "crossed": two_pairs}.get(case, two),
         diagram.Diagram(
             script, _Files.descriptors, ("gf180mcuD",), _BLOCK, script=True
         ),
@@ -121,7 +145,7 @@ class RefusalsTest(unittest.TestCase):
         self._refused(
             "flat",
             'the subcell `flat` draws the pair "C1" and "C2", which the subcell '
-            "`tile` draws, but has no axis",
+            "`tile(0)` draws, but has no axis",
         )
 
     def test_a_second_tile_that_images_each_member_as_itself_is_refused(
@@ -138,7 +162,7 @@ class RefusalsTest(unittest.TestCase):
         self._refused(
             "imaged",
             "capacitor_units('C1', name='c1', legs='up'): `images` pictures C1 top "
-            "to bottom, about an axis across its frame, but the subcell tile "
+            "to bottom, about an axis across its frame, but the subcell tile(0) "
             "pictures the pair C1 and C2 about its axis",
             "capacitor_units('C2', name='c2', legs='down'): `images` pictures C2 top "
             "to bottom",
@@ -148,8 +172,18 @@ class RefusalsTest(unittest.TestCase):
         self._refused(
             "unmirrored",
             "capacitor_units('C1 C2', name='own', legs='down'): C1 is in a row "
-            "without an axis, but the subcell tile pictures the pair C1 and C2 "
+            "without an axis, but the subcell tile(0) pictures the pair C1 and C2 "
             "about its axis",
+        )
+
+    def test_a_row_that_crosses_two_pairs_beside_their_tiles_is_refused(
+        self,
+    ) -> None:
+        self._refused(
+            "crossed",
+            "capacitor_units('C1 C3 | C2 C4', name='own', legs='down'): C1 is "
+            "mirrored to C4, but the schematic pairs it with C2",
+            "C3 is mirrored to C2, but the schematic pairs it with C4",
         )
 
 
