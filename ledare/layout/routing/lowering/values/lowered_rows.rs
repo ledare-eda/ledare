@@ -82,13 +82,51 @@ impl Object {
     /// nets (`spacings::Asked::between`); else its space (`spaces`). None
     /// where it keeps none of its own on `layer`.
     pub fn space_from(&self, layer: &str, net: &str) -> Option<i64> {
-        if !self.net.is_empty()
-            && self.net == net
-            && let Some(&nm) = self.net_spaces.get(layer)
-        {
-            return Some(nm);
+        self.space_on(layer).from(net)
+    }
+
+    /// Its spaces of its own from the routing's shapes on `layer`
+    /// (`space_on`), read once for the layer and then asked of each
+    /// shape's net ([`SpaceOn::from`]), as [`Object::space_from`] asks
+    /// them: a proof reads an object against every shape of the routing,
+    /// and a lookup by the layer's name for each would cost more than the
+    /// rest of what most of them ask.
+    pub fn space_on(&self, layer: &str) -> SpaceOn<'_> {
+        SpaceOn {
+            net: &self.net,
+            own: if self.net.is_empty() {
+                None
+            } else {
+                self.net_spaces.get(layer).copied()
+            },
+            other: self.spaces.get(layer).copied(),
         }
-        self.spaces.get(layer).copied()
+    }
+}
+
+/// An object's spaces of its own on a layer ([`Object::space_on`]): of a
+/// shape of its net, `net`, the less that its own net keeps where it gives
+/// one (`own`), else its space (`other`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SpaceOn<'a> {
+    net: &'a str,
+    own: Option<i64>,
+    other: Option<i64>,
+}
+
+impl SpaceOn<'_> {
+    /// Its space from a shape of `net` ([`Object::space_from`]).
+    pub fn from(&self, net: &str) -> Option<i64> {
+        match self.own {
+            Some(nm) if self.net == net => Some(nm),
+            _ => self.other,
+        }
+    }
+
+    /// Whether it keeps a space above 0 from a shape of some net, which
+    /// one of no net that it gives none from asks nothing of.
+    pub fn any(&self) -> bool {
+        self.own.is_some_and(|nm| nm > 0) || self.other.is_some_and(|nm| nm > 0)
     }
 }
 
