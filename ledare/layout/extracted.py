@@ -170,7 +170,9 @@ class Extracted:
     the module, which are those that the grammar parses of the module's
     text; the points of its transistors' channels, in nm, by device; each
     resistor's and capacitor's width and length, in whole nm, by its card,
-    which the extraction measured in its own unit of length (`Device.size`);
+    which the extraction measured in its own unit of length (`Device.size`),
+    as the typed result gives them, which `places.units` refuses where one
+    isn't above 0;
     how
     many transistors' squares rest on Ledare's estimate, and the most that
     it adds to a terminal to six figures, as the text's mark has it, None of

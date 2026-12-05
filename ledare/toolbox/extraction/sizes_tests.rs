@@ -6,7 +6,7 @@ use extraction_rust_proto::ledare::Extraction;
 use extraction_rust_proto::ledare::extraction::{Card, Device, Parameter, Parasitic, Size, card};
 use pdk_rust_proto::ledare::{CapacitorClass, Pdk, ResistorClass, SpiceGeometry};
 
-use super::sized;
+use super::{sized, unit};
 
 fn geometry(width: &str, length: &str) -> SpiceGeometry {
     SpiceGeometry {
@@ -69,7 +69,7 @@ fn sizes(cards: Vec<Card>) -> Vec<(String, Option<(i64, i64)>)> {
         cards,
         ..Default::default()
     };
-    sized(&mut extraction, &pdk(), 1e-6);
+    sized(&mut extraction, &pdk(), 1e-6).expect("a unit");
     (extraction.cards.iter())
         .map(|found| {
             let size = match &found.element {
@@ -120,12 +120,13 @@ fn a_resistor_of_a_fixed_width_takes_its_classes() {
 fn a_device_whose_card_gives_no_size_has_none() {
     let found = sizes(vec![
         // No length, no width, a word that isn't a number, under a
-        // nanometre, a negative length.
+        // nanometre, a negative width, a length of 0.
         device("X0", "res", &[("w", "1")]),
         device("X1", "res", &[("l", "1")]),
         device("X2", "res", &[("w", "1"), ("l", "1x")]),
         device("X3", "res", &[("w", "1"), ("l", "0.0004")]),
         device("X4", "cap", &[("c_width", "-1"), ("c_length", "1")]),
+        device("X5", "cap", &[("c_width", "1"), ("c_length", "0")]),
     ]);
     assert!(found.iter().all(|(_, size)| size.is_none()), "{found:?}");
 }
@@ -164,7 +165,7 @@ fn a_classes_geometry_without_its_length_gives_no_size() {
         ],
         ..Default::default()
     };
-    sized(&mut extraction, &pdk, 1e-6);
+    sized(&mut extraction, &pdk, 1e-6).expect("a unit");
     for found in &extraction.cards {
         let Some(card::Element::Device(device)) = &found.element else {
             panic!("a device");
@@ -179,10 +180,38 @@ fn a_length_in_metres_is_read_in_metres() {
         cards: vec![device("X0", "res", &[("w", "1e-06"), ("l", "2.5e-06")])],
         ..Default::default()
     };
-    sized(&mut extraction, &pdk(), 1.0);
+    sized(&mut extraction, &pdk(), 1.0).expect("a unit");
     let Some(card::Element::Device(device)) = &extraction.cards[0].element else {
         panic!("a device");
     };
     let size = device.size.as_option().expect("a size");
     assert_eq!((size.width_nm, size.length_nm), (1000, 2500));
+}
+
+#[test]
+fn a_unit_of_length_that_is_none_is_refused_and_sizes_nothing() {
+    for bad in [0.0, -1e-6, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert!(unit(bad).is_err(), "{bad}");
+        // A negative unit and negative parameters would make a positive
+        // size of nothing that the layout has.
+        let mut extraction = Extraction {
+            cards: vec![device("X0", "res", &[("w", "-1"), ("l", "-2")])],
+            ..Default::default()
+        };
+        let refused = sized(&mut extraction, &pdk(), bad).expect_err("refused");
+        assert!(refused.contains("unit of length"), "{refused}");
+        let Some(card::Element::Device(device)) = &extraction.cards[0].element else {
+            panic!("a device");
+        };
+        assert!(device.size.as_option().is_none(), "{bad}");
+    }
+    assert_eq!(unit(1e-6), Ok(1e-6));
+}
+
+#[test]
+fn a_negative_parameter_gives_no_size_whatever_the_unit() {
+    assert_eq!(
+        sizes(vec![device("X0", "res", &[("w", "-1"), ("l", "-2")])]),
+        vec![("X0".to_string(), None)]
+    );
 }

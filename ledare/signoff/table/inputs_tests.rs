@@ -538,6 +538,48 @@ fn the_rust_tables_own_files() {
     assert_eq!(unmatched.matching, MatchingFigures::default());
 }
 
+/// What Ledare's planning reads of the PDK's simulator, where the table is
+/// given it, as read; none of a PDK that names no simulator; refused where
+/// its file can't be read or isn't a `SimulatorFacts`.
+#[test]
+fn the_simulators_facts() {
+    let at = directory("facts");
+    let (block, process) = block_of(&at, &[]);
+    assert_eq!(
+        read_process(&block, &process, &nothing)
+            .expect("read")
+            .facts,
+        SimulatorFacts::default()
+    );
+    let given = SimulatorFacts {
+        samples: 8,
+        mismatch_cells: vec!["drawn_res".to_string()],
+        ..Default::default()
+    };
+    let mut with_facts = process.clone();
+    with_facts.facts = Some(written(&at, "facts.binpb", &given));
+    assert_eq!(
+        read_process(&block, &with_facts, &nothing)
+            .expect("read")
+            .facts,
+        given
+    );
+    let missing = at.join("missing.binpb").to_string_lossy().into_owned();
+    with_facts.facts = Some(missing.clone());
+    assert_eq!(
+        read_process(&block, &with_facts, &nothing),
+        Err(format!("{missing}: No such file or directory (os error 2)"))
+    );
+    let corrupt = at.join("corrupt.binpb");
+    std::fs::write(&corrupt, [0xff_u8, 0xff, 0xff]).expect("written");
+    with_facts.facts = Some(corrupt.to_string_lossy().into_owned());
+    let refused = read_process(&block, &with_facts, &nothing).expect_err("refused");
+    assert!(
+        refused.starts_with(&format!("{} is no SimulatorFacts: ", corrupt.display())),
+        "{refused}"
+    );
+}
+
 /// The first refusal of a process, in table.py's order: what the block
 /// lists (`listing.listed`, before its lines), then the reports, DRC's
 /// before KLayout's rules and KLayout's before LVS's (`read`), then the

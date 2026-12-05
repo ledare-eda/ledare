@@ -292,8 +292,9 @@ def units(
     devices sorted by path, each as many as its multiplier, so every
     schematic unit index is dealt to one card and the pool keeps the same
     set of draws as before layout. Raises a PlacesError if a passive card
-    has no size, has no candidate matching its plates' order or size, or a
-    pool has another number of cards than its multipliers' sum."""
+    has no size or one not above 0, has no candidate matching its plates'
+    order or size, or a pool has another number of cards than its
+    multipliers' sum."""
     varying = set(pdk_lib.simulator_facts_of(pdk).mismatch_cells) | set(estimated)
     found: list[Unit] = []
     fingers: dict[str, list[Place]] = defaultdict(list)
@@ -395,6 +396,13 @@ def units(
             problems.append(
                 f"{device.name} ({device.describe()}) has no size in the "
                 "extraction's typed result"
+            )
+            continue
+        if min(size) <= 0:
+            problems.append(
+                f"{device.name} ({device.describe()}) has a size of {size[0]} by "
+                f"{size[1]} nm in the extraction's typed result, where a size "
+                "is above 0"
             )
             continue
         cand_passives = [

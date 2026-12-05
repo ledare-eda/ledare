@@ -684,41 +684,43 @@ of it. Three facts about the models that any simulator's reader may need are the
 PDK's, not the simulator's, and move to the descriptor's top level:
 `nominal_temperature`, `diffusion_stress` and `diffusion_sheet_resistance` (the
 section "How the descriptor is tied to ngspice" of the proposal). Its readers
-read the file, each passed it by the rule that runs it: the spec's conditions
-and the places of a block's fingers (`conditions.py`, `places.py`, through
-`pdk.simulation_of`, which loads it from the manifest on first use); the deck
-compiler, an input of its own (`--simulation`), not a part of
-`CompileInputs.pdk`, so that the compile's inputs stay the framework's; the
-runner's figures and report, from the `BlockUnderTest` that the DUT writes
-(`simulation`); the spec view (`fill.rs`'s cards) and the sign-off table
-(`spec_held.rs`'s drawn mismatch), each by `--simulation`; Ledare's estimates'
-resting words (`estimates.py`, `estimates.rs`); the grammar of external SPICE
-(`external_spice`'s vocabulary takes the descriptor and the configuration); the
-extraction's and LVS's reading of sizes in the netlists' unit of length
-(`length_unit_m`), from their tools' `simulation`; and the layout and symmetry
-pools, whose identities bind its bytes beside the descriptor's
-(`PoolIdentity.simulation`, and the calibration's `identity_digest`). A spec
-pool's identity is the hash of its first round's calls and compile inputs, which
-no longer carry it; the plan names the sessions that the compile writes with it
-by their digests. The drawing, DRC and fill, which read the descriptor, no
-longer read it, so that an edit of it reruns none of them; the extraction and
-LVS, which read its unit of length, rerun with what simulates. A tool of the
-toolbox's reads it through its own `simulation` and not `PdkInfo.simulator`, as
-reaching the simulator made a layout-only PDK's extraction and LVS fail at
-analysis (the review of the change found it). The same change stripped
-`Verification`'s tool fields, which the tools' configurations replaced in step 3
-("A PDK names its layout tools: ..."). *Rejected:* a format of the toolbox's,
-`ledare/toolbox/ngspice` owning the message (the framework reads seven of its
-facts until step 6 gives each a neutral form, the conditions' corners and
-samples per session, the DUT's places, the estimates' cells, the spec view's
-cards, the table's drawn mismatch and the extraction's and LVS's unit of length,
-each an exception to "Ledare's non-test code names no PDK or PDK package, ...");
-keeping it in the descriptor until step 6 (every edit of a simulator's setting
-would keep rerunning every layout and sign-off of the PDK, and step 6 would
-rerun them all again to move it); the extraction and LVS reading it through
-`PdkInfo.simulator.config` (a PDK of layouts alone would need a simulator to
-extract and check them); a file of each tool's own, `length_unit_m` copied (two
-statements of one unit that could disagree with the simulator's).
+read the file, each passed it by the rule that runs it: the deck compiler, an
+input of its own (`--simulation`), not a part of `CompileInputs.pdk`, so that
+the compile's inputs stay the framework's; the runner's lookup of an extracted
+MOSFET card's parameters, from the `BlockUnderTest` that the DUT writes
+(`simulation`); the spec view (`fill.rs`'s cards), by `--simulation`; Ledare's
+estimates' resting words and mismatch scales (`estimates.py`, `estimates.rs`);
+the grammar of external SPICE (`external_spice`'s vocabulary takes the
+descriptor and the configuration); the extraction's and LVS's reading of sizes
+in the netlists' unit of length (`length_unit_m`), from their tools'
+`simulation`; and the layout and symmetry pools, whose identities bind its bytes
+beside the descriptor's (`PoolIdentity.simulation`, and the calibration's
+`identity_digest`). Until step 6.2 the spec's conditions and the places of a
+block's fingers (`conditions.py`, `places.py`, through `pdk.simulation_of`), the
+runner's report of the added mismatch (`record_chosen`) and the sign-off table's
+drawn mismatch (`spec_held.rs`) read it too; they read the simulator's facts
+now. A spec pool's identity is the hash of its first round's calls and compile
+inputs, which no longer carry it; the plan names the sessions that the compile
+writes with it by their digests. The drawing, DRC and fill, which read the
+descriptor, no longer read it, so that an edit of it reruns none of them; the
+extraction and LVS, which read its unit of length, rerun with what simulates. A
+tool of the toolbox's reads it through its own `simulation` and not
+`PdkInfo.simulator`, as reaching the simulator made a layout-only PDK's
+extraction and LVS fail at analysis (the review of the change found it). The
+same change stripped `Verification`'s tool fields, which the tools'
+configurations replaced in step 3 ("A PDK names its layout tools: ...").
+*Rejected:* a format of the toolbox's, `ledare/toolbox/ngspice` owning the
+message (the framework reads seven of its facts until step 6 gives each a
+neutral form, the conditions' corners and samples per session, the DUT's places,
+the estimates' cells, the spec view's cards, the table's drawn mismatch and the
+extraction's and LVS's unit of length, each an exception to "Ledare's non-test
+code names no PDK or PDK package, ..."); keeping it in the descriptor until step
+6 (every edit of a simulator's setting would keep rerunning every layout and
+sign-off of the PDK, and step 6 would rerun them all again to move it); the
+extraction and LVS reading it through `PdkInfo.simulator.config` (a PDK of
+layouts alone would need a simulator to extract and check them); a file of each
+tool's own, `length_unit_m` copied (two statements of one unit that could
+disagree with the simulator's).
 
 **What Ledare's planning reads of a simulator is `SimulatorFacts`, which the
 simulator's package writes from its configuration (proposals/pdk_packages.md,

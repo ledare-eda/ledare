@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import os
 import re
 import tempfile
@@ -22,6 +23,7 @@ from ledare.pdk import (
     section_files,
     signoff_pb2,
     simulation_pb2,
+    simulator_facts_pb2,
 )
 from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
@@ -319,6 +321,79 @@ class DescriptorSignoffTest(unittest.TestCase):
         one."""
         with self.assertRaisesRegex(text_format.ParseError, 'no field named "aging"'):
             text_format.Parse("signoff { aging {} }", pdk_pb2.Pdk())
+
+
+class SimulatorFactsTest(unittest.TestCase):
+    """What Ledare's planning reads of a PDK's simulator, `SimulatorFacts`,
+    which its manifest names, loaded on first use (`simulator_facts_of`)."""
+
+    def test_each_pdk_s_facts_are_its_configuration_s(self) -> None:
+        """The facts that the ngspice simulator's package writes of the
+        configuration (ledare/toolbox/ngspice/facts) state what the
+        configuration does."""
+        for name in _PDKS:
+            with self.subTest(pdk=name):
+                loaded = pdk_testing.load(name)
+                facts = pdk.simulator_facts_of(loaded)
+                simulation = pdk.simulation_of(loaded)
+                self.assertEqual(facts.samples, simulation.monte_carlo_session or 1)
+                self.assertEqual(
+                    [(c.name, list(c.passive_corners)) for c in facts.corners],
+                    [
+                        (c.name, [p.name for p in c.passive_corners])
+                        for c in simulation.corners
+                    ],
+                )
+                self.assertEqual(
+                    list(facts.mismatch_cells),
+                    [c.cell for c in simulation.mismatch_cells],
+                )
+                self.assertEqual(
+                    [(a.cell, a.coefficient) for a in facts.added],
+                    [
+                        (c.cell, c.added.coefficient)
+                        for c in simulation.mismatch_cells
+                        if c.HasField("added")
+                    ],
+                )
+                # Loaded once: the same message again.
+                self.assertIs(pdk.simulator_facts_of(loaded), facts)
+
+    def test_a_pdk_without_a_simulator_has_no_facts(self) -> None:
+        """A manifest without a simulator names no facts, and a PDK of no
+        manifest has none to load."""
+        descriptor = pdk_pb2.Pdk(name="custom")
+        bare = pdk.Pdk(
+            descriptor,
+            _manifest=manifest_pb2.PdkManifest(
+                name="custom", path_kind=manifest_pb2.PdkManifest.EXEC_PATH
+            ),
+        )
+        with self.assertRaisesRegex(FileNotFoundError, "has no simulator_facts"):
+            pdk.simulator_facts_of(bare)
+        with self.assertRaisesRegex(FileNotFoundError, "has no PDK manifest"):
+            pdk.simulator_facts_of(pdk.Pdk(descriptor))
+
+    def test_a_sample_s_session_is_of_the_facts_samples(self) -> None:
+        """A Monte Carlo sample's session and its place in it
+        (`Condition.monte_carlo_session`) are of the facts' samples a
+        session, 1 where they state none, whatever the configuration
+        says."""
+        loaded = pdk_testing.load("sky130A")
+        for samples, expected in (
+            (3, [(0, 0), (0, 1), (0, 2), (1, 0)]),
+            (0, [(0, 0), (1, 0), (2, 0), (3, 0)]),
+        ):
+            with self.subTest(samples=samples):
+                given = dataclasses.replace(
+                    loaded, _facts=simulator_facts_pb2.SimulatorFacts(samples=samples)
+                )
+                found = [
+                    condition.monte_carlo_session
+                    for condition in conditions.monte_carlo(4).resolve(given)
+                    if condition.sample
+                ]
+                self.assertEqual(found, expected)
 
 
 class ManifestTest(unittest.TestCase):

@@ -323,6 +323,7 @@ py_test(
         ":section_files",
         ":signoff_py_pb2",
         ":simulation_py_pb2",
+        ":simulator_facts_py_pb2",
         ":testing",
         "//ledare:units",
         "//ledare/quantity",

@@ -23,7 +23,12 @@ from ledare.circuit import circuit_pb2, external_spice, extraction_pb2
 from ledare.layout import names
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
-from ledare.signoff.symmetry import symmetry_readings_pb2, symmetry_report_pb2
+from ledare.signoff.symmetry import (
+    group_comparisons,
+    symmetry_program,
+    symmetry_readings_pb2,
+    symmetry_report_pb2,
+)
 
 _PDKS = ("gf180mcuD", "sky130A")
 
@@ -404,6 +409,52 @@ class ParallelResistorDropsTest(unittest.TestCase):
                         res_both.stderr,
                     )
 
+        self.assertEqual(sorted(seen), sorted(_PDKS))
+
+    def test_the_programs_in_process_read_the_typed_results_sizes(self) -> None:
+        """symmetry_program.py's `report_of` and group_comparisons.py's
+        `groups_of`, of the built readings and the extraction's typed
+        result, give the action's report, and each comparison of its groups;
+        without the typed result, the parallel resistors' drops are
+        refused."""
+        seen: list[str] = []
+        for argument in sys.argv[1:]:
+            (
+                pdk_name,
+                circuit_loc,
+                _descriptor_loc,
+                _extracted_loc,
+                extraction_loc,
+                readings_loc,
+                report_loc,
+            ) = argument.split("|")
+            seen.append(pdk_name)
+            with self.subTest(pdk=pdk_name):
+                pdk = pdk_testing.load(pdk_name)
+                circuit = _runfile(circuit_loc)
+                readings = _runfile(readings_loc)
+                extraction = _runfile(extraction_loc)
+                built = symmetry_report_pb2.SymmetryReport.FromString(
+                    _runfile(report_loc).read_bytes()
+                )
+                self.assertEqual(
+                    symmetry_program.report_of(pdk, circuit, readings, extraction),
+                    built,
+                )
+                found = group_comparisons.groups_of(pdk, circuit, readings, extraction)
+                self.assertEqual(
+                    [group.group for group in found],
+                    [group.group for group in built.groups],
+                )
+                self.assertTrue(
+                    any(rule.comparisons for group in found for rule in group.rules)
+                )
+                with self.assertRaisesRegex(
+                    Exception,
+                    "cannot attribute XX1.R\\+XX2.R: extracted card .* has no size "
+                    "in the extraction's typed result",
+                ):
+                    symmetry_program.report_of(pdk, circuit, readings)
         self.assertEqual(sorted(seen), sorted(_PDKS))
 
     def test_parallel_resistors_without_their_typed_sizes_are_refused(

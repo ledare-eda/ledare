@@ -311,6 +311,9 @@ fn run(given: &BTreeMap<&'static str, OsString>) -> Result<(), Stop> {
     };
     let pdk: Pdk = decoded(&read(&descriptor)?, &descriptor)?;
     let simulation: Simulation = decoded(&read(&simulation)?, &simulation)?;
+    // The netlists' unit of length, in which the extraction reads its
+    // passives' sizes, refused before Magic runs where it is none.
+    extraction::sizes::unit(simulation.length_unit_m).map_err(refused)?;
     let package: Option<Package> = match path("circuit") {
         Some(circuit) => Some(decoded(&read(&circuit)?, &circuit)?),
         None => None,
@@ -394,7 +397,7 @@ fn run(given: &BTreeMap<&'static str, OsString>) -> Result<(), Stop> {
     // Each passive's size in nanometres, which its readers take in place of
     // its parameters in the netlists' unit of length, and which its text
     // doesn't hold.
-    extraction::sizes::sized(&mut message, &pdk, simulation.length_unit_m);
+    extraction::sizes::sized(&mut message, &pdk, simulation.length_unit_m).map_err(refused)?;
     let text = extraction_cards::text(&message).map_err(malformed)?;
     eda::write_text(&extracted.netlist, &text)?;
     extract::connected(&extracted.spice, &gds, &extracted.netlist)
@@ -406,6 +409,11 @@ fn run(given: &BTreeMap<&'static str, OsString>) -> Result<(), Stop> {
             .map_err(|error| eda::os_raised(&error, &written))?;
     }
     Ok(())
+}
+
+/// A refusal of the extraction's, in `words`.
+fn refused(words: String) -> Stop {
+    Stop::Raised("refused".to_string(), words)
 }
 
 /// The refusal of a netlist that the extraction's message can't hold as it
@@ -824,6 +832,55 @@ mod tests {
         );
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(stderr.starts_with("FileNotFoundError: "), "{stderr:?}");
+    }
+
+    #[test]
+    fn a_unit_of_length_that_is_none_is_refused_before_any_tool_runs() {
+        // The netlists' unit of length, which the passives' sizes are read
+        // in (sizes.rs): none of 0, below it or not finite, refused after
+        // the configuration of the simulator is read.
+        use std::process::Command;
+
+        let binary =
+            std::env::var_os("EXTRACT_PROGRAM").expect("EXTRACT_PROGRAM set by BUILD.bazel");
+        let dir = std::env::var_os("TEST_TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
+        let descriptor = dir.join("unit_descriptor.binpb");
+        std::fs::write(&descriptor, b"").expect("written");
+        for (name, unit) in [
+            ("zero", 0.0),
+            ("negative", -1e-6),
+            ("infinite", f64::INFINITY),
+        ] {
+            let simulation = dir.join(format!("{name}_simulation.binpb"));
+            let given = Simulation {
+                length_unit_m: unit,
+                ..Default::default()
+            };
+            std::fs::write(&simulation, given.encode_to_vec()).expect("written");
+            let output = Command::new(&binary)
+                .args([
+                    "--gds=g.gds",
+                    "--config=c.binpb",
+                    "--magic=m",
+                    "--out=o.spice",
+                ])
+                .arg(format!("--descriptor={}", descriptor.display()))
+                .arg(format!("--simulation={}", simulation.display()))
+                .arg("--pdk-root=/tmp")
+                .output()
+                .expect("spawn extract_program");
+            assert_eq!(output.status.code(), Some(1), "{name}");
+            assert!(output.stdout.is_empty(), "{name}");
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(
+                stderr.starts_with("refused: the netlists' unit of length is "),
+                "{name}: {stderr:?}"
+            );
+            assert!(
+                stderr.contains("where it is a length above 0"),
+                "{name}: {stderr:?}"
+            );
+        }
     }
 
     #[test]

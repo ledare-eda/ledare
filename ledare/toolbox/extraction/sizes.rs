@@ -60,10 +60,14 @@ fn geometries(pdk: &Pdk) -> HashMap<&str, Geometry> {
 }
 
 /// A length parameter's `value`, in the netlists' unit of length of
-/// `length_unit_m` metres, in whole nanometres, rounded half to even: None
-/// where it isn't a number of the grammar, or isn't at least 1 nm.
+/// `length_unit_m` metres, a length above 0 (`unit`), in whole nanometres,
+/// rounded half to even: None where it isn't a number of the grammar above
+/// 0, or isn't at least 1 nm.
 fn nanometres(value: &str, length_unit_m: f64) -> Option<i64> {
     let read = external_spice::number(value, 0).ok()?;
+    if !(read.is_finite() && read > 0.0) {
+        return None;
+    }
     let scaled = read * length_unit_m * 1e9;
     if !scaled.is_finite() {
         return None;
@@ -107,11 +111,33 @@ fn size_of(device: &Device, geometry: &Geometry, length_unit_m: f64) -> Option<S
     })
 }
 
+/// `length_unit_m`, the netlists' unit of length in metres, where it is
+/// one: finite and above 0.
+///
+/// # Errors
+///
+/// The words of a unit that isn't, which would give no size or a size of
+/// another sign than the parameters'.
+pub fn unit(length_unit_m: f64) -> Result<f64, String> {
+    if length_unit_m.is_finite() && length_unit_m > 0.0 {
+        Ok(length_unit_m)
+    } else {
+        Err(format!(
+            "the netlists' unit of length is {length_unit_m} m, where it is a length above 0"
+        ))
+    }
+}
+
 /// `extraction` with each device of a PDK resistor's or capacitor's cell
 /// of `pdk` given its size (`Device.size`), its parameters read in the
 /// netlists' unit of length, `length_unit_m` metres (`size_of`); each other
 /// device, and one whose parameters give no size, without one.
-pub fn sized(extraction: &mut Extraction, pdk: &Pdk, length_unit_m: f64) {
+///
+/// # Errors
+///
+/// `unit`'s, of a unit of length that isn't one, sizing no device.
+pub fn sized(extraction: &mut Extraction, pdk: &Pdk, length_unit_m: f64) -> Result<(), String> {
+    let length_unit_m = unit(length_unit_m)?;
     let geometries = geometries(pdk);
     for found in &mut extraction.cards {
         let Some(card::Element::Device(device)) = &mut found.element else {
@@ -125,4 +151,5 @@ pub fn sized(extraction: &mut Extraction, pdk: &Pdk, length_unit_m: f64) {
             None => MessageField::none(),
         };
     }
+    Ok(())
 }

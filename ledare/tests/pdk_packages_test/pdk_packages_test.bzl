@@ -1421,6 +1421,13 @@ def _simulator_pool_action_impl(ctx):
                     ctx.file.expected_simulation.short_path in dut_inputs,
                     "LedareBlockUnderTest inputs should include %s, which its manifest names" % ctx.file.expected_simulation.short_path,
                 )
+            if ctx.file.expected_facts != None:
+                dut_inputs = {f.short_path: True for f in duts[0].inputs.to_list()}
+                asserts.true(
+                    env,
+                    ctx.file.expected_facts.short_path in dut_inputs,
+                    "LedareBlockUnderTest inputs should include %s, the simulator's facts, which its manifest names" % ctx.file.expected_facts.short_path,
+                )
     if ctx.attr.expected_solve != None:
         target = analysistest.target_under_test(env)
         sessions = target[sessions_info_for_tests]
@@ -1439,6 +1446,7 @@ simulator_pool_action_test = analysistest.make(
         "expected_cell_devices": attr.label(allow_single_file = True),
         "expected_compile": attr.label(cfg = "exec", executable = True),
         "expected_dut_args": attr.string_list(),
+        "expected_facts": attr.label(allow_single_file = True),
         "expected_merge": attr.label(cfg = "exec", executable = True),
         "expected_mismatch_models": attr.label(allow_single_file = True),
         "expected_models": attr.label(allow_single_file = True),

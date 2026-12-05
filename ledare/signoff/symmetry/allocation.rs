@@ -542,6 +542,19 @@ fn attribute_group(
     let parsed_sizes: Vec<Option<DeviceSize>> = (indices.iter())
         .map(|&idx| sizing.size(&cards[idx].extracted.name))
         .collect();
+    // A size that the typed result gives is above 0 in each dimension, or
+    // it tells no member apart: refused, as a size that it lacks is.
+    let not_positive = (indices.iter().zip(&parsed_sizes)).find_map(|(&idx, size)| {
+        size.filter(|size| size.width_nm <= 0 || size.length_nm <= 0)
+            .map(|size| (idx, size))
+    });
+    if let Some((idx, size)) = not_positive {
+        return Err(format!(
+            "cannot attribute {group_name}: extracted card {} ({schematic_cell}) has a size of \
+             {} by {} nm in the extraction's typed result, where a size is above 0",
+            cards[idx].extracted.name, size.width_nm, size.length_nm
+        ));
+    }
 
     let known_count = parsed_sizes.iter().filter(|s| s.is_some()).count();
     if known_count > 0 && known_count < parsed_sizes.len() {

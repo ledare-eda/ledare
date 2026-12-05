@@ -1074,6 +1074,17 @@ class ParallelPassivesUnitsTest(unittest.TestCase):
                 self.assertIn("X0", joined)
                 self.assertIn("5 by 5.001 um", joined)
                 self.assertIn("5 by 5 um", joined)
+                # A size not above 0, as another extraction tool's typed
+                # result could give, is refused, as a missing one is.
+                for refused in ((0, 0), (5000, 0), (-5000, 5000)):
+                    with self.assertRaises(places.PlacesError) as raised:
+                        places.units(spice, block.package, pdk, (), (), {"X0": refused})
+                    self.assertEqual(
+                        raised.exception.problems[0],
+                        f"X0 ({spec.cell} on top bot) has a size of {refused[0]} by "
+                        f"{refused[1]} nm in the extraction's typed result, where a "
+                        "size is above 0",
+                    )
                 # Without the typed result's sizes, as of a netlist of text:
                 # the card is refused, and its capacitor has no unit.
                 with self.assertRaises(places.PlacesError) as raised:

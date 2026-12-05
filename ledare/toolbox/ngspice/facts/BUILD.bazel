@@ -5,6 +5,8 @@ load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
+load(":facts.bzl", "ngspice_simulator_facts")
 
 # What Ledare's planning reads of the ngspice simulator, its
 # `ledare.SimulatorFacts` (ledare/pdk/simulator_facts.proto), which
@@ -76,6 +78,52 @@ no_dependency_test(
     forbidden_suffixes = [".py"],
     programs = [":simulator_facts"],
     why = "The simulator's facts are written in Rust, with no Python on the build path.",
+)
+
+# The rule of a configuration given as a textproto, which it compiles first,
+# and as its compiled binary, which it reads as it is (`facts_rule_test`).
+binary_proto(
+    name = "fixture_simulation_binpb",
+    testonly = True,
+    src = "testdata/simulation.txtpb",
+    out = "fixture_simulation.binpb",
+    message = "ledare.Simulation",
+    proto = "//ledare/pdk:simulation_proto",
+)
+
+ngspice_simulator_facts(
+    name = "of_txtpb_facts",
+    testonly = True,
+    config = "testdata/simulation.txtpb",
+)
+
+ngspice_simulator_facts(
+    name = "of_binpb_facts",
+    testonly = True,
+    config = ":fixture_simulation_binpb",
+)
+
+rust_test(
+    name = "facts_rule_test",
+    size = "small",
+    srcs = ["facts_rule_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        ":of_binpb_facts",
+        ":of_txtpb_facts",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "BINPB_FACTS": "$(rlocationpath :of_binpb_facts)",
+        "TXTPB_FACTS": "$(rlocationpath :of_txtpb_facts)",
+    },
+    deps = [
+        "//ledare/pdk:simulator_facts_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 license_check(name = "license_query")

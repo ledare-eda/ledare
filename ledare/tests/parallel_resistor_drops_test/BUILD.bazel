@@ -214,6 +214,8 @@ py_test(
         "//ledare/layout:names",
         "//ledare/pdk",
         "//ledare/pdk:testing",
+        "//ledare/signoff/symmetry:group_comparisons",
+        "//ledare/signoff/symmetry:symmetry_program",
         "//ledare/signoff/symmetry:symmetry_readings_py_pb2",
         "//ledare/signoff/symmetry:symmetry_report_py_pb2",
         "@pypi//numpy",

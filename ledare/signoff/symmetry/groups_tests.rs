@@ -1320,7 +1320,8 @@ fn sized_diode(name: &str, a: &str, c: &str, cell: &str, width_nm: i64, length_n
 
 /// Runs `compare_groups` on a matched MOSFET pair `M1`/`M2` sharing `tail`
 /// with `pdk`, `extra_devices`, extracted `lines`, pair bias `pair_i`, and
-/// `extra_currents`, returning the `tail` drop comparison or error.
+/// `extra_currents`, returning the `tail` drop comparison or error; the
+/// cards' sizes as the extraction measures them (`sizes_of`).
 fn pdk_tail_drops(
     pdk: &TestPdk,
     tail_is_port: bool,
@@ -1328,6 +1329,29 @@ fn pdk_tail_drops(
     lines: &[&str],
     pair_i: f64,
     extra_currents: &[(&str, &[(&str, f64)])],
+) -> Result<MemberComparison, Raised> {
+    let measured = sizes_of(pdk, &netlist_of(lines));
+    sized_tail_drops(
+        pdk,
+        tail_is_port,
+        extra_devices,
+        lines,
+        pair_i,
+        extra_currents,
+        &measured,
+    )
+}
+
+/// `pdk_tail_drops`, of the cards' sizes `sizes`, as a typed result gives
+/// them.
+fn sized_tail_drops(
+    pdk: &TestPdk,
+    tail_is_port: bool,
+    extra_devices: Vec<Device>,
+    lines: &[&str],
+    pair_i: f64,
+    extra_currents: &[(&str, &[(&str, f64)])],
+    sizes: &Sizes,
 ) -> Result<MemberComparison, Raised> {
     let nmos_cell = pdk.device_classes[0].nmos.cell.as_str();
     let nets = ["inp", "inn", "outp", "outn", "tail", "vss"];
@@ -1399,13 +1423,7 @@ fn pdk_tail_drops(
         ..Default::default()
     };
     let read = netlist_of(lines);
-    let found = compare_groups(
-        &cards(&read),
-        &package,
-        pdk,
-        &sizes_of(pdk, &read),
-        &calibrated,
-    )?;
+    let found = compare_groups(&cards(&read), &package, pdk, sizes, &calibrated)?;
     Ok(found[0].rules[0].comparisons[0].clone())
 }
 
@@ -2376,4 +2394,49 @@ fn missing_parallel_passive_group_is_refused_loudly() {
             && (mosfet_missing.other_value - 9e-3).abs() < 1e-12,
         "{mosfet_missing:?}"
     );
+}
+
+#[test]
+fn a_size_that_isnt_above_0_is_refused_as_a_missing_one_is() {
+    // A typed result of another extraction tool's could give a size of 0,
+    // which would tell parallel passives apart no better than none.
+    let gf = gf180_pdk();
+    let devices = || {
+        vec![
+            sized_resistor("R1", ["tail", "vss", "vss"], "ppolyf_u_1k", 1000, 10000, 1),
+            sized_resistor("R2", ["tail", "vss", "vss"], "ppolyf_u_1k", 1000, 10000, 1),
+        ]
+    };
+    let lines = [
+        "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+        "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+        "XR1 tail.m1 vss vss ppolyf_u_1k r_width=1u r_length=10u",
+        "XR2 tail.m2 vss vss ppolyf_u_1k r_width=1u r_length=10u",
+        "R_m1 tail tail.m1 10",
+        "R_m2 tail tail.m2 10",
+    ];
+    let currents: &[(&str, &[(&str, f64)])] = &[
+        ("R1", &[("a", 1e-3), ("b", -1e-3)]),
+        ("R2", &[("a", 1e-3), ("b", -1e-3)]),
+    ];
+    for (name, size) in [
+        ("zero", (0, 0)),
+        ("negative width", (-1000, 10000)),
+        ("zero length", (1000, 0)),
+    ] {
+        let given: Sizes = [("XR1".to_string(), size), ("XR2".to_string(), size)].into();
+        let refused =
+            sized_tail_drops(&gf, true, devices(), &lines, 1e-3, currents, &given).expect_err(name);
+        assert_eq!(refused.class, MIRROR_ERROR, "{name}");
+        assert!(
+            refused
+                .words
+                .contains("cannot attribute R1+R2: extracted card XR1 (ppolyf_u_1k) has a size of")
+                && refused.words.contains("where a size is above 0"),
+            "{name}: {}",
+            refused.words
+        );
+    }
+    // The same cards of their measured sizes are attributed.
+    pdk_tail_drops(&gf, true, devices(), &lines, 1e-3, currents).expect("attributed");
 }

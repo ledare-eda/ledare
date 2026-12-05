@@ -5760,6 +5760,7 @@ simulator_pool_action_test(
         "--mismatch-estimate=estimated_resistor_mismatch",
         "--stress-estimate=estimated_diffusion_stress",
     ],
+    expected_facts = "//pdks/sky130A:ngspice_facts",
     expected_merge = ":fixture_merge_bin",
     expected_mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
     expected_models = "//pdks/sky130A:sky130A_models",

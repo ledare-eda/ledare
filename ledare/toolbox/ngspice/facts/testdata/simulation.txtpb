@@ -1,0 +1,43 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/pdk/simulation.proto
+# proto-message: ledare.Simulation
+#
+# A configuration of each kind of fact, as a PDK's package writes one, which
+# `ngspice_simulator_facts` takes as a textproto and as its compiled binary
+# (`facts_rule_test`).
+
+length_unit_m: 1e-6
+monte_carlo_session: 8
+corners {
+  name: "ff"
+  passive_corners { name: "hh" }
+  passive_corners { name: "tt" }
+}
+corners {
+  name: "tt"
+  passive_corners { name: "tt" }
+}
+mismatch_cells { cell: "nfet" parameters: "vth0" }
+mismatch_cells {
+  cell: "mim"
+  parameters: "c_c0"
+  added {
+    parameter: "c_c0"
+    area: "c_area"
+    parallel: "par"
+    coefficient { value: 1.0 unit: "%*um" }
+  }
+}
+mismatch_cells {
+  cell: "ppoly"
+  parameters: "mis_r"
+  restored {
+    parameter: "mis_r"
+    area: "r_l"
+    area: "r_w"
+    parallel: "par"
+    pair_coefficient { value: 0.021 unit: "um" }
+  }
+}

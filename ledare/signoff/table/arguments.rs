@@ -80,8 +80,9 @@ pub struct Estimate {
 /// runfiles; what the block lists there (`--listed`, `--listed-guidelines`,
 /// `--transient-figures`), and what it takes of Ledare's estimates there, its
 /// extraction's file of them (`--estimates`); and, the Rust table's own, the
-/// PDK's descriptor, simulator's configuration and matching configuration,
-/// and the configurations of the runs whose lines read them, by their report
+/// PDK's descriptor, what Ledare's planning reads of its simulator
+/// (`--simulator-facts`) and its matching configuration, and the
+/// configurations of the runs whose lines read them, by their report
 /// families (`--config`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Process {
