@@ -29,7 +29,7 @@ const MAX_EXACT_DOUBLE_INT: u64 = 1u64 << 53;
 /// its sign-off file says so: the non-minimum size, GF180MCU's MP.9.
 const NON_MINIMUM: &str =
     match_properties::geometry(circuit_rust_proto::ledare::match_group::Geometry::NON_MINIMUM_SIZE)
-        .former;
+        .word;
 
 /// One or more syntax or semantic problems in an exceptions file.
 #[derive(Debug, Clone, PartialEq, Eq)]

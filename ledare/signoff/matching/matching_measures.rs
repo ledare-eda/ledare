@@ -80,10 +80,11 @@ pub const UNDER_METALS: [&str; 3] = ["diff", "tap", "poly"];
 /// A MIM capacitor's top plate (`MIM`).
 pub const MIM: &str = "capm";
 
-/// The rule of the geometric property `property`, its name in the crate
-/// `match_properties`.
+/// The rule of the geometric property `property`: its word in the crate
+/// `match_properties`, by which the report and a target's exceptions file
+/// name it.
 const fn rule_name(property: Geometry) -> &'static str {
-    match_properties::geometry(property).former
+    match_properties::geometry(property).word
 }
 
 /// Each rule's name, its property's in the crate `match_properties`.

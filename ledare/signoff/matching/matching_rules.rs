@@ -21,13 +21,13 @@ pub const LEVELS: [&str; 3] = [PRESETS[0].0, PRESETS[1].0, PRESETS[2].0];
 
 /// The rules, in the order they are reported, each with the rank in
 /// `LEVELS` of the lowest level that asks for it (`RULES`): each geometric
-/// property's name in the crate `match_properties`, in the order of their
+/// property's word in the crate `match_properties`, in the order of their
 /// numbers, and its preset.
 pub const RULES: [(&str, usize); 18] = {
     let mut found = [("", 0); 18];
     let mut at = 0;
     while at < GEOMETRY.len() {
-        found[at] = (GEOMETRY[at].former, lowest(GEOMETRY[at].property));
+        found[at] = (GEOMETRY[at].word, lowest(GEOMETRY[at].property));
         at += 1;
     }
     found
@@ -45,6 +45,14 @@ pub fn level_rules(level: usize) -> Vec<&'static str> {
         .iter()
         .filter(|&&(_, lowest)| lowest <= level)
         .map(|&(rule, _)| rule)
+        .collect()
+}
+
+/// The labels of `rules`, as a level's label names them: "same well" of
+/// `same_well`, a rule that names no property itself.
+fn labels<'r>(rules: &[&'r str]) -> Vec<&'r str> {
+    (rules.iter())
+        .map(|&rule| match_properties::label_of(rule).unwrap_or(rule))
         .collect()
 }
 
@@ -99,7 +107,7 @@ pub fn meets(passed: &[(&str, bool)], level: &str, unmeasured: &[&str]) -> Strin
         found = if lacks.is_empty() {
             (*candidate).to_string()
         } else {
-            format!("{candidate}{WITHOUT}{}", in_words(&lacks))
+            format!("{candidate}{WITHOUT}{}", in_words(&labels(&lacks)))
         };
     }
     found

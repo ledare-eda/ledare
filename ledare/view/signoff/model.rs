@@ -115,6 +115,10 @@ impl RichText {
 
 /// Human-readable display label for C1 `Item.accepted_by` / `Acceptance.statement`
 /// tags. Unknown words pass through as-is.
+///
+/// A matched group's rule, an `Item.quantity` of the matching and symmetry
+/// lines, is its intent word, `end_dummies`; `display_quantity` gives its
+/// prose label beside the item.
 #[must_use]
 pub fn display_statement(statement: &str) -> &str {
     match statement {
@@ -135,6 +139,14 @@ pub fn display_statement(statement: &str) -> &str {
         "pad_blocker" => "pad blocker",
         other => other,
     }
+}
+
+/// Human-readable display label for C1 `Item.quantity`: a matched group's
+/// rule, its intent word, `end_dummies`, by its prose label, "end dummies"
+/// (the crate `match_properties`); else as `display_statement` labels it.
+#[must_use]
+pub fn display_quantity(quantity: &str) -> &str {
+    match_properties::label_of(quantity).unwrap_or_else(|| display_statement(quantity))
 }
 
 /// Human-readable display label for C1 `Item.role` tags. Unknown words pass
@@ -3341,7 +3353,7 @@ fn build_item(
     {
         String::new()
     } else {
-        display_statement(&item.quantity).to_owned()
+        display_quantity(&item.quantity).to_owned()
     };
 
     let role_label = if item.role.is_empty() {

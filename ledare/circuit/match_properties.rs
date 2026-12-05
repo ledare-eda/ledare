@@ -1,16 +1,19 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The names of a matched group's properties, stated once: each of
-//! circuit.proto's `MatchGroup.Geometry` and `MatchGroup.Electrical` with
-//! its word, the name by which a schematic states it and the checks, their
-//! reports and a target's exceptions file name it; its label, the word in
-//! prose; and the name by which the matching and symmetry reports named it
-//! before. With them, the presets' geometric intents and the label of a
-//! group's set of them, "minimal without same well" (circuit/intents.py's
-//! `PRESETS` and `geometric_grade`), which the matching and the symmetry
-//! checks report. Every crate that names a property reads it here, the
-//! schematic's words (ledare/schematic/words/groups.rs) too.
+//! The names of a matched group's properties, stated once
+//! (decisions/signoff.md, "The matching and symmetry checks name a group's
+//! rule by its intent word, ..."): each of circuit.proto's
+//! `MatchGroup.Geometry` and `MatchGroup.Electrical` with its word, the
+//! name by which a schematic states it and the checks, their reports and a
+//! target's exceptions file name its rule, an identifier; its label, the
+//! word in prose; and the name by which the matching and symmetry reports
+//! named it before, which a name is refused for. With them, the presets'
+//! geometric intents and the label of a group's set of them, "minimal
+//! without same well" (circuit/intents.py's `PRESETS` and
+//! `geometric_grade`), which the matching and the symmetry checks report.
+//! Every crate that names a property reads it here, the schematic's words
+//! (ledare/schematic/words/groups.rs) too.
 
 use std::collections::BTreeSet;
 
@@ -383,7 +386,7 @@ pub fn grade(properties: &[i32]) -> String {
     }
     let left: Vec<&str> = (preset.difference(&found))
         .filter_map(|&p| geometry_of(p))
-        .map(|named| named.former)
+        .map(|named| named.label)
         .collect();
     if left.is_empty() {
         name.to_string()

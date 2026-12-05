@@ -29,7 +29,7 @@ known_violation {
   target: "over_precise_def"
   why: "a fixture of a subcell's waiver by path: its column of n crosses M1's "
        "gate"
-  item { name: "X1:M1/M2: no unrelated conductors" }
+  item { name: "X1:M1/M2: no_unrelated_conductors" }
 }
 
 known_violation {
@@ -38,7 +38,7 @@ known_violation {
   target: "over_precise_script_unequal"
   why: "a fixture of what the same metal by equal coverage holds: g's column "
        "crosses one member's gate alone"
-  item { name: "X1:M1/M2: same metal" }
+  item { name: "X1:M1/M2: equal_metal_coverage" }
 }
 
 known_violation {
@@ -48,7 +48,7 @@ known_violation {
   target: "over_precise_script_waived"
   why: "a fixture of a parent's waiver by path: its column of n crosses M1's "
        "gate"
-  item { name: "X1:M1/M2: no unrelated conductors" }
+  item { name: "X1:M1/M2: no_unrelated_conductors" }
 }
 
 known_violation {
@@ -58,7 +58,7 @@ known_violation {
   target: "over_precise_def"
   target: "over_precise_script_waived"
   why: "n's column crosses M1's gate alone, and the block states no same metal"
-  item { name: "X1:M1/M2: same metal" }
+  item { name: "X1:M1/M2: equal_metal_coverage" }
 }
 
 known_violation {
@@ -68,7 +68,7 @@ known_violation {
   why: "a fixture of a waiver two levels down: the block's G13 widening strip "
        "on its passed-through pin of n, which its waiver permits, stands over "
        "the edge of M1's gate, past the 1 % limit"
-  item { name: "X3/X1:M1/M2: no unrelated conductors" }
+  item { name: "X3/X1:M1/M2: no_unrelated_conductors" }
 }
 
 known_violation {
@@ -78,7 +78,7 @@ known_violation {
   why: "the block's G13 widening strip on its passed-through pin of n, which "
        "its waiver permits, stands over the edge of M1's gate alone, past the "
        "1 % limit, and the block states no same metal"
-  item { name: "X3/X1:M1/M2: same metal" }
+  item { name: "X3/X1:M1/M2: equal_metal_coverage" }
 }
 
 known_violation {
@@ -87,7 +87,7 @@ known_violation {
   target: "over_precise_script_waived"
   why: "a fixture of a parent's waiver by path: its column of a crosses M1's "
        "gate and its column of n M2's"
-  item { name: "X1:M1/M2: no unrelated conductors" }
+  item { name: "X1:M1/M2: no_unrelated_conductors" }
 }
 
 known_violation {
@@ -96,7 +96,7 @@ known_violation {
   target: "over_precise_waived"
   why: "a fixture of a parent's waiver by path: its column of n crosses M1's "
        "gate"
-  item { name: "X1:M1/M2: no unrelated conductors" }
+  item { name: "X1:M1/M2: no_unrelated_conductors" }
 }
 
 known_violation {
@@ -105,7 +105,7 @@ known_violation {
   target: "over_precise_script_waived"
   why: "a's and n's columns cross M1's and M2's gates by unequal shares, and "
        "the block states no same metal"
-  item { name: "X1:M1/M2: same metal" }
+  item { name: "X1:M1/M2: equal_metal_coverage" }
 }
 
 known_violation {
@@ -114,7 +114,7 @@ known_violation {
   target: "over_precise_waived"
   target: "over_precise_def"
   why: "n's column crosses M1's gate alone, and the block states no same metal"
-  item { name: "X1:M1/M2: same metal" }
+  item { name: "X1:M1/M2: equal_metal_coverage" }
 }
 
 guideline_decline {

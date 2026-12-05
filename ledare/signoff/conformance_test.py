@@ -1177,7 +1177,7 @@ class ConformanceTest(unittest.TestCase):
             filled=check_estimates.Filled(self.answers, ()),
         )
         (group,) = report.groups
-        found = [r for r in group.rules if r.rule == "non-minimum size"]
+        found = [r for r in group.rules if r.rule == "non_minimum_size"]
         if self.answers.matching.sizes.WhichOneof("answer") != "least_multiple":
             self.assertEqual(found, [])
             self.assertEqual(

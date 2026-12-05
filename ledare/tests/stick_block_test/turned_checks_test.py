@@ -84,7 +84,7 @@ def _instance(cell: Cell, name: str) -> Instance:
 
 def _gate_direction(report: matching_report_pb2.MatchingReport) -> str:
     (group,) = [g for g in report.groups if g.name.endswith("M1/M2")]
-    (rule,) = [r for r in group.rules if r.rule == "gate direction"]
+    (rule,) = [r for r in group.rules if r.rule == "gate_direction"]
     assert rule.passed, rule
     return rule.detail
 

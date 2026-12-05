@@ -141,14 +141,12 @@ fn a_grade_is_its_nearest_preset_less_what_it_leaves_out() {
     assert_eq!(grade(&numbers(&MINIMAL)), "minimal");
     assert_eq!(grade(&numbers(&PRECISE)), "precise");
     assert_eq!(grade(&[]), "custom");
+    // The labels of the intents left out, in the order of their numbers.
     let without_well: Vec<i32> = numbers(&MINIMAL)
         .into_iter()
         .filter(|&p| p != Geometry::SAME_WELL as i32)
         .collect();
-    assert_eq!(
-        grade(&without_well),
-        format!("minimal without {}", geometry(Geometry::SAME_WELL).former)
-    );
+    assert_eq!(grade(&without_well), "minimal without same well");
     let mut custom = numbers(&MINIMAL);
     custom.push(Geometry::COMMON_CENTROID as i32);
     assert_eq!(grade(&custom), "custom");
@@ -160,10 +158,11 @@ fn a_grade_is_its_nearest_preset_less_what_it_leaves_out() {
         .collect();
     assert_eq!(
         grade(&two_left),
-        format!(
-            "precise without {} and {}",
-            geometry(Geometry::COMMON_CENTROID).former,
-            geometry(Geometry::COMPACT_PLACEMENT).former
-        )
+        "precise without common centroid and compact placement"
     );
+    let without_mim: Vec<i32> = numbers(&MODERATE)
+        .into_iter()
+        .filter(|&p| p != Geometry::NO_MIM_ABOVE as i32)
+        .collect();
+    assert_eq!(grade(&without_mim), "moderate without no MIM above");
 }

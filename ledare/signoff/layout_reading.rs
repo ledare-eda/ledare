@@ -33,9 +33,9 @@ pub const DROPS_CHECK: &str = "drops";
 
 /// The parasitic rules of matched groups (mirror_rules.py's `DROPS`,
 /// `COUPLING`, `RULES`), their properties' names in the crate
-/// `match_properties`.
-pub const DROPS: &str = match_properties::electrical(Electrical::WIRING_DROP_MATCH).former;
-pub const COUPLING: &str = match_properties::electrical(Electrical::EQUAL_COUPLING_PER_UNIT).former;
+/// `match_properties`, their words.
+pub const DROPS: &str = match_properties::electrical(Electrical::WIRING_DROP_MATCH).word;
+pub const COUPLING: &str = match_properties::electrical(Electrical::EQUAL_COUPLING_PER_UNIT).word;
 
 /// What a drops opt-out's refusal asks of the target's exceptions file.
 const REMOVE_DROPS: &str = "remove it from the target's exceptions file, or, where the file's \

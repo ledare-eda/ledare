@@ -15,10 +15,10 @@ pub type ItemValidator = fn(&str) -> Option<String>;
 
 /// The rules of matched groups that the symmetry test checks, which the
 /// matching test doesn't: the drops (a check of their own) and the coupling
-/// (the symmetry check's), their properties' names in the crate
-/// `match_properties`.
-const DROPS: &str = match_properties::electrical(Electrical::WIRING_DROP_MATCH).former;
-const COUPLING: &str = match_properties::electrical(Electrical::EQUAL_COUPLING_PER_UNIT).former;
+/// (the symmetry check's), their properties' words in the crate
+/// `match_properties`, which name every rule of a matched group.
+const DROPS: &str = match_properties::electrical(Electrical::WIRING_DROP_MATCH).word;
+const COUPLING: &str = match_properties::electrical(Electrical::EQUAL_COUPLING_PER_UNIT).word;
 
 /// How the symmetry test names a parasitic that it compares with its mirror
 /// image's.
@@ -115,23 +115,72 @@ fn group_and_rule(item: &str, check: &str, example: &str) -> Option<String> {
             r#"isn't a matched group and a rule, as the check names them: "{example}""#
         ));
     }
+    if !match_properties::is_word(rule) {
+        return Some(unknown_rule(group, rule, check));
+    }
+    routed(group, rule, check).map(|route| format!("lists `{rule}`, {route}"))
+}
+
+/// Where `rule` of `group`'s, a property's word, is listed where `check`
+/// doesn't hold it: the drops are a check of their own, the coupling the
+/// symmetry check's, and a geometric rule the matching check's; or `None`
+/// where `check` holds it.
+fn routed(group: &str, rule: &str, check: &str) -> Option<String> {
     if rule == DROPS {
         return Some(format!(
-            "lists the same drops, a check of their own: list the group, {group}, under drops"
+            "the drops, a check of their own: list the group, {group}, under drops"
         ));
     }
     if rule == COUPLING && check == "matching" {
+        return Some("which the symmetry check compares: list it under symmetry".to_string());
+    }
+    if check == "symmetry" && match_properties::is_geometric(rule) {
         return Some(
-            "lists the same coupling, which the symmetry check compares: list it under symmetry"
+            "a geometric rule, which the matching test measures: list it under matching"
                 .to_string(),
         );
     }
     None
 }
 
+/// Why `rule` of `group`'s, which is no property's word, is refused: a
+/// report's former name for one, which names the word, and where `check`
+/// doesn't hold it, where it is listed; another spelling of one, which names
+/// the word; else what the check's rules are.
+fn unknown_rule(group: &str, rule: &str, check: &str) -> String {
+    if let Some(word) = match_properties::former(rule) {
+        let report = if match_properties::is_geometric(word) {
+            "matching"
+        } else {
+            "symmetry"
+        };
+        let named =
+            format!("names `{rule}`, which is the {report} report's former name for `{word}`");
+        return match routed(group, word, check) {
+            Some(route) => format!("{named}, {route}"),
+            None => format!(r#"{named}: list "{group}: {word}""#),
+        };
+    }
+    if let Some(word) = match_properties::spelt(rule) {
+        return format!(
+            r#"names `{rule}`, which is no rule's name: a rule is named by its intent's word, "{group}: {word}""#
+        );
+    }
+    let words: Vec<&str> = if check == "matching" {
+        match_properties::GEOMETRY.iter().map(|n| n.word).collect()
+    } else {
+        vec![COUPLING]
+    };
+    format!(
+        "names `{rule}`, which is no rule of the {check} check's: a rule is named by its \
+         intent's word, {}",
+        words.join(", ")
+    )
+}
+
 /// What is wrong with `item` as a matching test's shortfall, or `None`.
 fn matching_item(item: &str) -> Option<String> {
-    group_and_rule(item, "matching", "M1/M2: dummies")
+    group_and_rule(item, "matching", "M1/M2: end_dummies")
 }
 
 /// What is wrong with `item` as a symmetry test's shortfall, or `None`.
@@ -139,12 +188,12 @@ fn symmetry_item(item: &str) -> Option<String> {
     if PARASITICS.iter().any(|prefix| item.starts_with(prefix)) {
         return None;
     }
-    let problem = group_and_rule(item, "symmetry", "M1/M2: same coupling");
+    let problem = group_and_rule(item, "symmetry", "M1/M2: equal_coupling_per_unit");
     if let Some(ref msg) = problem
         && msg.starts_with("isn't")
     {
         return Some(
-            r#"isn't a parasitic as the report names it, "capacitance between M1.d and vss", nor a matched group and a rule, "M1/M2: same coupling""#
+            r#"isn't a parasitic as the report names it, "capacitance between M1.d and vss", nor a matched group and a rule, "M1/M2: equal_coupling_per_unit""#
                 .to_string(),
         );
     }

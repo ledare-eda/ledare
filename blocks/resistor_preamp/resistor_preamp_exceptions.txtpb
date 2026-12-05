@@ -17,7 +17,7 @@ known_violation {
   pdk: "sky130A"
   why: "the loads' row has no dummy strips at its ends, which would be "
        "resistors of the schematic (layout_coverage.md, \"Dummy resistors\")"
-  item { name: "R1/R2: dummies" }
+  item { name: "R1/R2: end_dummies" }
 }
 
 known_violation {
@@ -42,7 +42,7 @@ guideline_decline {
        "matched-pair size guideline; this length and smaller width recover "
        "bandwidth after the Magic/PDK update while clearing the minimum-length "
        "hot-carrier finding (README.md, Magic 8.3.703 qualification)"
-  item { name: "M1/M2: non-minimum size" }
+  item { name: "M1/M2: non_minimum_size" }
 }
 
 guideline_decline {
@@ -52,7 +52,7 @@ guideline_decline {
        "against the 0.70 um of Ledare's rough estimate, GF180MCU's MP.9; "
        "SKY130 publishes res_high_po in five widths, 0.35, 0.69, 1.41, 2.85 "
        "and 5.73 um, of which the descriptor offers only the 0.35 um class"
-  item { name: "R1/R2: non-minimum size" }
+  item { name: "R1/R2: non_minimum_size" }
 }
 
 # SKY130's preferred 100 uA per um of res_high_po, a guideline beside its

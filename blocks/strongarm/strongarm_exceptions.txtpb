@@ -34,7 +34,7 @@ known_violation {
        "specs assume that the plain pair keeps to 1.6 % of its limit, and on "
        "gf180mcuD the pair's six fingers each can't be split between a quad's "
        "four places (README.md, Plain pair or quad)"
-  item { name: "M1/M2: common centroid" }
+  item { name: "M1/M2: common_centroid" }
   item { name: "M1/M2: interdigitation" }
 }
 
@@ -49,7 +49,7 @@ known_violation {
        "other way, and the cell is 22 % larger on sky130A and 26 % on gf180mcuD, "
        "for a decision that the spec times; a parameter and a sweep after layout "
        "would have to show that worth it"
-  item { name: "M1/M2: dummies" }
+  item { name: "M1/M2: end_dummies" }
 }
 
 # The latch, a single finger each side of the axis.
@@ -57,8 +57,8 @@ known_violation {
   check: "matching"
   why: "a single finger each side of the axis, mirrored, so that the two face "
        "opposite ways (README.md, finding 8)"
-  item { name: "M3/M4: current direction" }
-  item { name: "M5/M6: current direction" }
+  item { name: "M3/M4: current_direction" }
+  item { name: "M5/M6: current_direction" }
 }
 
 known_violation {
@@ -67,7 +67,7 @@ known_violation {
        "row's ends and at the axis, where M3's and M4's nets differ: the rows' "
        "dummies at the row's ends, which the layout doesn't choose yet, wouldn't "
        "reach the axis"
-  item { name: "M3/M4: dummies" }
+  item { name: "M3/M4: end_dummies" }
 }
 
 known_violation {
@@ -89,7 +89,7 @@ known_violation {
        "second finger, stepped to that finger's 0.5 um, neither of which the "
        "check counts as a gate beside it; the two are mirror images, alike in "
        "what stands beside them (README.md, \"Dummy switches\")"
-  item { name: "M5/M6: dummies" }
+  item { name: "M5/M6: end_dummies" }
 }
 
 # What the activities' transients put beyond the voltage figures that hold DC
@@ -163,9 +163,9 @@ guideline_decline {
        "its energy (1.94 against 1.89 pJ) and area (323 against 321 um^2) "
        "exceeded their budgets, its decision taking 905 ps rather than 526, "
        "within its 1.5 ns, before layout (proposals/done/signoff.md, step 8b-4)"
-  item { name: "M1/M2: non-minimum size" }
-  item { name: "M3/M4: non-minimum size" }
-  item { name: "M5/M6: non-minimum size" }
+  item { name: "M1/M2: non_minimum_size" }
+  item { name: "M3/M4: non_minimum_size" }
+  item { name: "M5/M6: non_minimum_size" }
 }
 
 # The latch's length against Ledare's rough estimate of matched sizes on
@@ -180,8 +180,8 @@ guideline_decline {
        "which changes no design: a longer L for the latch is a follow-up, which "
        "on gf180mcuD failed its decisions, energy and area "
        "(proposals/done/estimates.md, step 3)"
-  item { name: "M3/M4: non-minimum size" }
-  item { name: "M5/M6: non-minimum size" }
+  item { name: "M3/M4: non_minimum_size" }
+  item { name: "M5/M6: non_minimum_size" }
 }
 
 # The devices at its rows' outer ends whose sources are on their bodies,

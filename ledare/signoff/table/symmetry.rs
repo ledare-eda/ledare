@@ -606,7 +606,8 @@ fn symmetry_line(
 }
 
 /// The groups of each rule but the drops, by rule in the order that they
-/// first come, each group as code, once for each time it asks.
+/// first come, each rule by its label, "the equal coupling per unit of
+/// `M1/M2`", each group as code, once for each time it asks.
 fn rules_of<'a>(groups: impl IntoIterator<Item = (&'a str, &'a str)>) -> String {
     let mut rules: Vec<(&str, Vec<String>)> = Vec::new();
     for (group, rule) in groups {
@@ -617,7 +618,10 @@ fn rules_of<'a>(groups: impl IntoIterator<Item = (&'a str, &'a str)>) -> String 
     }
     let clauses: Vec<String> = rules
         .iter()
-        .map(|(rule, groups)| format!("the {rule} of {}", and(groups)))
+        .map(|(rule, groups)| {
+            let rule = match_properties::label_of(rule).unwrap_or(rule);
+            format!("the {rule} of {}", and(groups))
+        })
         .collect();
     and(&clauses)
 }

@@ -43,9 +43,10 @@ use net_names as names;
 pub(crate) mod tests;
 
 /// The rules' names, as reports and known violations name them
-/// (mirror_rules.py's), their properties' in the crate `match_properties`.
-pub const DROPS: &str = match_properties::electrical(Electrical::WIRING_DROP_MATCH).former;
-pub const COUPLING: &str = match_properties::electrical(Electrical::EQUAL_COUPLING_PER_UNIT).former;
+/// (mirror_rules.py's), their properties' words in the crate
+/// `match_properties`.
+pub const DROPS: &str = match_properties::electrical(Electrical::WIRING_DROP_MATCH).word;
+pub const COUPLING: &str = match_properties::electrical(Electrical::EQUAL_COUPLING_PER_UNIT).word;
 
 /// Two members' drops may differ by this fraction of the random spread of
 /// their gate voltages' difference, or of their values'.

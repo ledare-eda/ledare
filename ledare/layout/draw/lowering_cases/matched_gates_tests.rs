@@ -276,7 +276,7 @@ fn the_solve_places_a_column_for_the_same_share() {
         let rules: Vec<_> = report.groups[0]
             .rules
             .iter()
-            .filter(|r| r.rule == "same metal")
+            .filter(|r| r.rule == "equal_metal_coverage")
             .collect();
         assert_eq!(rules.len(), 1);
         assert_eq!(
@@ -406,7 +406,7 @@ fn the_drawn_cell_meets_the_matching_tests_same_metal() {
         let rules: Vec<_> = report.groups[0]
             .rules
             .iter()
-            .filter(|r| r.rule == "same metal")
+            .filter(|r| r.rule == "equal_metal_coverage")
             .collect();
         assert_eq!(rules.len(), 1, "{pdk}");
         assert_eq!(rules[0].passed, held, "{pdk} held={held}: {rules:?}");
@@ -443,7 +443,7 @@ fn other_nets_routing_stays_off_the_gates_within_the_rule() {
         let rules: Vec<_> = group
             .rules
             .iter()
-            .filter(|r| r.rule == "no unrelated conductors")
+            .filter(|r| r.rule == "no_unrelated_conductors")
             .collect();
         assert_eq!(rules.len(), 1, "{pdk}");
         assert!(rules[0].passed, "{pdk}: {}", rules[0].detail);
@@ -548,7 +548,7 @@ fn the_waiver_lets_the_routing_cross_and_is_reported() {
         let rules: Vec<_> = group
             .rules
             .iter()
-            .filter(|r| r.rule == "no unrelated conductors")
+            .filter(|r| r.rule == "no_unrelated_conductors")
             .collect();
         assert_eq!(rules.len(), 1, "{pdk}");
         assert!(!rules[0].passed, "{pdk}: waived rule should fail");

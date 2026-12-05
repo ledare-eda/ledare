@@ -20,8 +20,8 @@ known_violation {
        "rule, but the pair's rows end on the tail, so their dummies' gates "
        "must be joined to vss, which the diagram doesn't route; a parameter "
        "and a sweep after layout would have to show that worth it"
-  item { name: "M1/M2: dummies" }
-  item { name: "M3/M4: dummies" }
+  item { name: "M1/M2: end_dummies" }
+  item { name: "M3/M4: end_dummies" }
 }
 
 known_violation {
@@ -34,8 +34,8 @@ known_violation {
        "must be joined to vss, which the diagram doesn't route, and their "
        "diffusion would load the tail; a parameter and a sweep after layout "
        "would have to show that worth it"
-  item { name: "M1/M2: dummies" }
-  item { name: "M3/M4: dummies" }
+  item { name: "M1/M2: end_dummies" }
+  item { name: "M3/M4: end_dummies" }
 }
 
 known_violation {
@@ -90,8 +90,8 @@ guideline_decline {
        "the unity-gain frequency fell short of its 194 MHz at one condition "
        "before layout (191 and 190 MHz, from 218 MHz) "
        "(proposals/done/signoff.md, step 8b-4)"
-  item { name: "M1/M2: non-minimum size" }
-  item { name: "M3/M4: non-minimum size" }
+  item { name: "M1/M2: non_minimum_size" }
+  item { name: "M3/M4: non_minimum_size" }
 }
 
 # The devices at its rows' outer ends whose sources are on their bodies, which

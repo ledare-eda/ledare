@@ -1368,9 +1368,10 @@ class IntentsTest(unittest.TestCase):
         self.assertEqual(properties(full, "geometric"), properties(drops, "geometric"))
         self.assertEqual(properties(full, "geometric"), properties(none, "geometric"))
         self.assertEqual(
-            properties(full, "electrical"), {"same drops", "same coupling"}
+            properties(full, "electrical"),
+            {"wiring_drop_match", "equal_coupling_per_unit"},
         )
-        self.assertEqual(properties(drops, "electrical"), {"same drops"})
+        self.assertEqual(properties(drops, "electrical"), {"wiring_drop_match"})
         self.assertEqual(properties(none, "electrical"), set())
         self.assertEqual(len({full.name, drops.name, none.name}), 3)
 
@@ -1383,7 +1384,7 @@ class IntentsTest(unittest.TestCase):
         self.assertEqual(a.package, b.package)
         self.assertEqual(a.name, full.name)
         self.assertEqual(a.package, full.package)
-        item = next(r for r in a.intents if r.property == "same coupling")
+        item = next(r for r in a.intents if r.property == "equal_coupling_per_unit")
         self.assertEqual(item.sources, ("EqualCouplingPerUnit",))
         self.assertIn("precise_match", a.describe_intents())
 
@@ -1395,7 +1396,7 @@ class IntentsTest(unittest.TestCase):
         the same contract as their handwritten declarations, whose module
         has the same name."""
         for helper in (minimal_match, moderate_match, precise_match):
-            for property in ("same well", "same contact positions"):
+            for property in ("same_well", "same_contact_positions"):
                 with self.subTest(helper=helper.__name__, property=property):
                     block = self.build(*helper(("M1", "M2")))
                     same = [r for r in block.intents if r.property == property]
@@ -1436,15 +1437,15 @@ class IntentsTest(unittest.TestCase):
         members = ("M1", "M2")
         block = self.build(*moderate_match(members, without=(SameWell, EndDummies)))
         geometric = {r.property for r in block.intents if r.category == "geometric"}
-        self.assertNotIn("same well", geometric)
-        self.assertNotIn("dummies", geometric)
+        self.assertNotIn("same_well", geometric)
+        self.assertNotIn("end_dummies", geometric)
         self.assertEqual(len(geometric), 11)
         self.assertEqual(
             {r.property for r in block.intents if r.category == "electrical"},
-            {"same drops"},
+            {"wiring_drop_match"},
         )
         self.assertEqual(
-            _groups(block), {members: "MODERATE WITHOUT DUMMIES AND SAME WELL"}
+            _groups(block), {members: "MODERATE WITHOUT END DUMMIES AND SAME WELL"}
         )
         helper = self.build(*minimal_match(members, without=(SameWell,)))
         by_hand = self.build(
@@ -1492,7 +1493,7 @@ class IntentsTest(unittest.TestCase):
             grade(
                 set(circuit_intents.PRECISE) - {G.COMMON_CENTROID, G.COMPACT_PLACEMENT}
             ),
-            "precise without common centroid and compactness",
+            "precise without common centroid and compact placement",
         )
         self.assertEqual(grade({*circuit_intents.MINIMAL, G.COMMON_CENTROID}), "custom")
         self.assertEqual(grade({G.COMMON_CENTROID}), "custom")
@@ -1505,7 +1506,8 @@ class IntentsTest(unittest.TestCase):
         )
         self.assertEqual(grade(precise - (precise - moderate)), "moderate")
         self.assertEqual(
-            grade(precise - {G.EQUAL_SECOND_MOMENTS}), "precise without dispersion"
+            grade(precise - {G.EQUAL_SECOND_MOMENTS}),
+            "precise without equal second moments",
         )
         # Moderate, or precise, less every rule above minimal and one of
         # minimal's: minimal less it.
@@ -1515,7 +1517,7 @@ class IntentsTest(unittest.TestCase):
         )
         self.assertEqual(
             grade(precise - (precise - minimal) - {G.PROXIMITY}),
-            "minimal without distance",
+            "minimal without proximity",
         )
         # Minimal with four of moderate's own and two of precise's own:
         # 6 from minimal, 6 from moderate, 7 from precise; the tie goes to
@@ -1536,7 +1538,7 @@ class IntentsTest(unittest.TestCase):
 
     def test_identical_intents_keep_all_origins(self) -> None:
         block = self.build(*precise_match(("M1", "M2")), CommonCentroid(("M2", "M1")))
-        centroids = [r for r in block.intents if r.property == "common centroid"]
+        centroids = [r for r in block.intents if r.property == "common_centroid"]
         self.assertEqual(len(centroids), 1)
         self.assertEqual(centroids[0].sources, ("CommonCentroid", "precise_match"))
 

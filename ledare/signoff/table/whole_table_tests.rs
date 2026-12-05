@@ -508,7 +508,7 @@ fn toy(pdk: &str) -> ProcessInputs {
                 members: vec!["M1".into(), "M2".into()],
                 level: "precise".into(),
                 rules: vec![MatchingRule {
-                    rule: "dummies".into(),
+                    rule: "end_dummies".into(),
                     passed: true,
                     ..Default::default()
                 }],
@@ -535,12 +535,12 @@ fn toy(pdk: &str) -> ProcessInputs {
             level: "precise".into(),
             rules: vec![
                 ParasiticRule {
-                    rule: "same drops".into(),
+                    rule: "wiring_drop_match".into(),
                     compared: 1,
                     ..Default::default()
                 },
                 ParasiticRule {
-                    rule: "same coupling".into(),
+                    rule: "equal_coupling_per_unit".into(),
                     covered: 1,
                     ..Default::default()
                 },
@@ -976,7 +976,7 @@ fn what_the_block_lists_with_why_and_its_bound() {
     inputs.listed = listed(
         &[
             "drc|M1.1||a stub of the picture's",
-            "matching|M1/M2: dummies||no room",
+            "matching|M1/M2: end_dummies||no room",
             "voltages|M3: V_DS|1.09|kicked past the rail",
             "voltages|M4: V_DS|1.09|kicked past the rail",
         ],
@@ -994,7 +994,7 @@ fn what_the_block_lists_with_why_and_its_bound() {
     assert_eq!(
         of(&found, "Matching").result,
         format!(
-            "Every other rule met. Accepts `M1/M2: dummies`: no room. `X1/X2` not checked: its \
+            "Every other rule met. Accepts `M1/M2: end_dummies`: no room. `X1/X2` not checked: its \
              members are instances. {SIZES}"
         )
     );
@@ -1389,7 +1389,7 @@ fn estimated() -> ProcessInputs {
     );
     let matching = inputs.reports.matching.as_mut().expect("a report");
     matching.groups[0].rules.push(MatchingRule {
-        rule: "non-minimum size".into(),
+        rule: "non_minimum_size".into(),
         value: 3.33,
         limit: 2.0,
         passed: true,
@@ -1453,11 +1453,11 @@ fn a_not_ok_line_is_against_an_estimate_where_its_items_fall_short() {
     let rules = &mut inputs.reports.matching.as_mut().expect("a report").groups[0].rules;
     rules
         .iter_mut()
-        .find(|r| r.rule == "dummies")
-        .expect("dummies")
+        .find(|r| r.rule == "end_dummies")
+        .expect("end_dummies")
         .passed = false;
     inputs.listed = listed(
-        &["matching|M1/M2: dummies||a test's"],
+        &["matching|M1/M2: end_dummies||a test's"],
         &[],
         Taken::default(),
     );
@@ -1483,13 +1483,13 @@ fn a_not_ok_line_is_against_an_estimate_where_its_items_fall_short() {
     let rules = &mut inputs.reports.matching.as_mut().expect("a report").groups[0].rules;
     rules
         .iter_mut()
-        .find(|r| r.rule == "non-minimum size")
+        .find(|r| r.rule == "non_minimum_size")
         .expect("the size")
         .passed = false;
     inputs.listed = listed(
         &[
-            "matching|M1/M2: dummies||a test's",
-            "matching|M1/M2: non-minimum size||a test's",
+            "matching|M1/M2: end_dummies||a test's",
+            "matching|M1/M2: non_minimum_size||a test's",
         ],
         &[],
         Taken::default(),
@@ -1635,14 +1635,14 @@ fn rendered_table_uses_not_ok_in_rules_and_not_followed_in_guidelines() {
     let mut inputs = estimated();
     let rules = &mut inputs.reports.matching.as_mut().expect("a report").groups[0].rules;
     for rule in rules.iter_mut() {
-        if rule.rule == "dummies" || rule.rule == "non-minimum size" {
+        if rule.rule == "end_dummies" || rule.rule == "non_minimum_size" {
             rule.passed = false;
         }
     }
     inputs.listed = listed(
         &[
-            "matching|M1/M2: dummies||a rule's",
-            "matching|M1/M2: non-minimum size||a guideline's",
+            "matching|M1/M2: end_dummies||a rule's",
+            "matching|M1/M2: non_minimum_size||a guideline's",
         ],
         &[],
         Taken::default(),

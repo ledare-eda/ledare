@@ -37,16 +37,16 @@ from ledare.spec import reading as spec_reading
 # As in mismatched_exceptions.txtpb: the block's shortfalls, which its tests
 # read, and its target's opt-outs.
 _MATCHING = [
-    "matching|M2/M1: common centroid||a test of known mismatches: the pair's "
+    "matching|M2/M1: common_centroid||a test of known mismatches: the pair's "
     "halves side by side",
-    "matching|M2/M1: current direction||the pair shares its source, between its halves",
-    "matching|M2/M1: dummies||nothing beside the row's ends",
+    "matching|M2/M1: current_direction||the pair shares its source, between its halves",
+    "matching|M2/M1: end_dummies||nothing beside the row's ends",
     "matching|M2/M1: interdigitation||the same as common centroid, with $ and | "
     "and ' in its reason",
-    "matching|M2/M1: non-minimum size||a test of known mismatches at the least length",
+    "matching|M2/M1: non_minimum_size||a test of known mismatches at the least length",
 ]
 _SYMMETRY = [
-    "symmetry|M2/M1: same coupling||side by side, the halves' drains couple "
+    "symmetry|M2/M1: equal_coupling_per_unit||side by side, the halves' drains couple "
     "unalike to the source they share",
 ]
 _NO_DROPS = (
@@ -146,24 +146,24 @@ class ReportsTest(unittest.TestCase):
 
         code, printed = test(*_MATCHING)
         self.assertEqual(code, 0, printed)
-        code, printed = test(*_MATCHING, "matching|M1/M2: distance||why")
+        code, printed = test(*_MATCHING, "matching|M1/M2: proximity||why")
         self.assertEqual(code, 1, printed)
         self.assertIn(
-            "known_violations lists M1/M2: distance for matching, which M1/M2 meets",
+            "known_violations lists M1/M2: proximity for matching, which M1/M2 meets",
             printed,
         )
         code, printed = test(*_MATCHING[1:])
         self.assertEqual(code, 1, printed)
         # The item as known_violations takes it, which an author copies.
         self.assertIn(
-            "M1/M2: common centroid falls short, which known_violations doesn't "
+            "M1/M2: common_centroid falls short, which known_violations doesn't "
             "list for matching on gf180mcuD",
             printed,
         )
-        code, printed = test(*_MATCHING, "matching|M1/M3: dummies||misspelt")
+        code, printed = test(*_MATCHING, "matching|M1/M3: end_dummies||misspelt")
         self.assertEqual(code, 1, printed)
         self.assertIn(
-            "known_violations lists M1/M3: dummies for matching, but M1/M3 is no "
+            "known_violations lists M1/M3: end_dummies for matching, but M1/M3 is no "
             "matched group",
             printed,
         )
@@ -186,19 +186,19 @@ class ReportsTest(unittest.TestCase):
 
         code, printed = test(*_SYMMETRY)
         self.assertEqual(code, 0, printed)
-        self.assertIn(f"same drops: unchecked: {_NO_DROPS}", printed)
+        self.assertIn(f"wiring_drop_match: unchecked: {_NO_DROPS}", printed)
         code, printed = test()
         self.assertEqual(code, 1, printed)
         self.assertIn(
-            "M1/M2: same coupling falls short, which known_violations doesn't list "
+            "M1/M2: equal_coupling_per_unit falls short, which known_violations doesn't list "
             "for symmetry on gf180mcuD",
             printed,
         )
         # A group in two orders is one item, which no target lists twice.
         with self.assertRaisesRegex(
-            ValueError, "symmetry lists M1/M2: same coupling twice"
+            ValueError, "symmetry lists M1/M2: equal_coupling_per_unit twice"
         ):
-            test(*_SYMMETRY, "symmetry|M1/M2: same coupling||again")
+            test(*_SYMMETRY, "symmetry|M1/M2: equal_coupling_per_unit||again")
 
         # Without the opt-out, the drops of the group, which asks for them,
         # have nothing to read: the test asks for it, by the spec's refusal

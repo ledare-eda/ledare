@@ -36,7 +36,7 @@ fn a_group_is_graded_as_intents_py_grades_it() {
     let nearer: Vec<i32> = MINIMAL.iter().copied().chain([4, 5, 6, 7, 8]).collect();
     assert_eq!(
         grade(&nearer),
-        "moderate without no MIM above, non-minimum size and same wiring"
+        "moderate without no MIM above, non-minimum size and equal wiring"
     );
     // An intent that circuit.proto doesn't number makes it custom.
     assert_eq!(grade(&[1, 99]), "custom");
@@ -55,8 +55,8 @@ fn a_traceback_s_last_line_names_its_class_alone_of_no_words() {
         Fault::Raised("KeyError: ('resistor', 'rp')".to_string())
     );
     assert_eq!(
-        measuring(Measuring::Rule("dummies".to_string())),
-        Fault::Raised("KeyError: 'dummies'".to_string())
+        measuring(Measuring::Rule("end_dummies".to_string())),
+        Fault::Raised("KeyError: 'end_dummies'".to_string())
     );
 }
 
@@ -2548,7 +2548,7 @@ fn mosfet_dev(name: &str, g: &str, s: &str, d: &str, pmos: bool, fingers: i32) -
 /// `passive_units`, `Nets`, `Flat` and `inlets_holding`) to the pre-4b
 /// per-sibling rebuild across 200 seeded parents with distinct tested
 /// siblings, untested siblings, repeated placements, nested subcells,
-/// passives, `same wiring`, duplicate module names, external cells,
+/// passives, `equal_wiring`, duplicate module names, external cells,
 /// missing/non-netlist modules, channel/count/passive/wiring errors, and
 /// parent-vs-alone failing rules.
 #[test]
@@ -3389,18 +3389,20 @@ fn repeated_tested_child_reads_and_alone_measures_are_deduplicated() {
             .find(|r| r.rule == name)
             .unwrap()
     };
-    assert!(!rule_of(0, "distance").passed && rule_of(0, "distance").inner);
+    assert!(!rule_of(0, "proximity").passed && rule_of(0, "proximity").inner);
     assert!(!rule_of(0, SAME_WIRING).passed && rule_of(0, SAME_WIRING).inner);
-    assert!(rule_of(0, "no unrelated conductors").passed);
+    assert!(rule_of(0, "no_unrelated_conductors").passed);
     assert!(
-        !rule_of(1, "no unrelated conductors").passed
-            && !rule_of(1, "no unrelated conductors").inner
+        !rule_of(1, "no_unrelated_conductors").passed
+            && !rule_of(1, "no_unrelated_conductors").inner
     );
-    assert!(!rule_of(1, "same metal").passed && !rule_of(1, "same metal").inner);
+    assert!(
+        !rule_of(1, "equal_metal_coverage").passed && !rule_of(1, "equal_metal_coverage").inner
+    );
     assert!(!rule_of(1, SAME_WIRING).passed && rule_of(1, SAME_WIRING).inner);
     assert!(
-        !rule_of(3, "no unrelated conductors").passed
-            && !rule_of(3, "no unrelated conductors").inner
+        !rule_of(3, "no_unrelated_conductors").passed
+            && !rule_of(3, "no_unrelated_conductors").inner
     );
 
     // 4 placements of `leaf`, but read ONCE and each of the 4 distinct failing
@@ -4007,7 +4009,7 @@ fn same_wiring_keeps_child_resistors_separate_when_parent_ties_ports() {
     let same_wiring = group
         .rules
         .iter()
-        .find(|r| r.rule == "same wiring")
+        .find(|r| r.rule == "equal_wiring")
         .expect("same wiring rule");
     assert!(
         !same_wiring.passed,

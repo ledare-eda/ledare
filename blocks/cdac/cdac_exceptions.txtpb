@@ -36,7 +36,7 @@ known_violation {
        "group, one unit at a corner of the grid "
        "(cdac.stk.star's `_common_centroid`), where the other bits' centroids meet "
        "at its centre"
-  item { name: "C0/C1/C2/C3/C4/CD: common centroid" }
+  item { name: "C0/C1/C2/C3/C4/CD: common_centroid" }
   item { name: "C0/C1/C2/C3/C4/CD: interdigitation" }
 }
 
@@ -44,7 +44,7 @@ known_violation {
   check: "matching"
   why: "C0 is one unit, at the grid's centre, and CD one at a corner: no one "
        "unit spreads as the larger bits' units do"
-  item { name: "C0/C1/C2/C3/C4/CD: dispersion" }
+  item { name: "C0/C1/C2/C3/C4/CD: equal_second_moments" }
 }
 
 known_violation {
@@ -52,7 +52,7 @@ known_violation {
   why: "the grid has no dummy units around it, which would be capacitors of "
        "the schematic (layout_coverage.md, \"Dummy units around an array\"), "
        "so its outer units have none beside them outside it"
-  item { name: "C0/C1/C2/C3/C4/CD: dummies" }
+  item { name: "C0/C1/C2/C3/C4/CD: end_dummies" }
 }
 
 known_violation {
@@ -61,7 +61,7 @@ known_violation {
   why: "each row's channel, which holds a track for each bottom plate's net in "
        "the row and a shield at either edge, stands 8.98 um between the rows' "
        "plates, past Ledare's 5 um tolerance"
-  item { name: "C0/C1/C2/C3/C4/CD: compactness" }
+  item { name: "C0/C1/C2/C3/C4/CD: compact_placement" }
 }
 
 known_violation {
@@ -73,7 +73,7 @@ known_violation {
        "grid's centre, 5.69 ohms a plate, and CD's, at a corner, 11.4; for "
        "them to match, the top plates would be fed from both sides of the "
        "array or from its centre, which the layout doesn't draw"
-  item { name: "C0/C1/C2/C3/C4/CD: same wiring" }
+  item { name: "C0/C1/C2/C3/C4/CD: equal_wiring" }
 }
 
 known_violation {
@@ -82,7 +82,7 @@ known_violation {
   why: "each row's channel, which holds a track for each bottom plate's net in "
        "the row and a shield at either edge, stands 6.03 um between the rows' "
        "plates, past Ledare's 5 um tolerance"
-  item { name: "C0/C1/C2/C3/C4/CD: compactness" }
+  item { name: "C0/C1/C2/C3/C4/CD: compact_placement" }
 }
 
 known_violation {
@@ -94,7 +94,7 @@ known_violation {
        "grid's centre, 2.77 ohms a plate, and CD's, at a corner, 5.35; for "
        "them to match, the top plates would be fed from both sides of the "
        "array or from its centre, which the layout doesn't draw"
-  item { name: "C0/C1/C2/C3/C4/CD: same wiring" }
+  item { name: "C0/C1/C2/C3/C4/CD: equal_wiring" }
 }
 
 # The same coupling of the units' group that the array falls short of, as the
@@ -112,7 +112,7 @@ known_violation {
        "two 54.5 fF units' 1.5 % spread, and less between larger bits; the "
        "spec holds the steps after layout, a DNL of 0.006 LSB against its 0.05 "
        "LSB"
-  item { name: "C0/C1/C2/C3/C4/CD: same coupling" }
+  item { name: "C0/C1/C2/C3/C4/CD: equal_coupling_per_unit" }
 }
 
 known_violation {
@@ -124,7 +124,7 @@ known_violation {
        "between two bits of one unit, a tenth of two 20 fF units' 1.2 % "
        "spread, and less between larger bits; the spec holds the steps after "
        "layout, a DNL of 0.011 LSB against its 0.05 LSB"
-  item { name: "C0/C1/C2/C3/C4/CD: same coupling" }
+  item { name: "C0/C1/C2/C3/C4/CD: equal_coupling_per_unit" }
 }
 
 # The units' size against GF180MCU's MP.9, twice the least, a guideline, and
@@ -135,7 +135,7 @@ guideline_decline {
   why: "the units are 5 um square, gf180mcuD's least MIM, half the 10 um of "
        "MP.9's twice it; 32 units 10 um square, at 2 fF per um^2, would be 6.4 "
        "pF, past the 2 pF stage load that the SAR ADC gives the array"
-  item { name: "C0/C1/C2/C3/C4/CD: non-minimum size" }
+  item { name: "C0/C1/C2/C3/C4/CD: non_minimum_size" }
 }
 
 guideline_decline {
@@ -146,7 +146,7 @@ guideline_decline {
        "SkyWater publishes no matched-pair size guideline; 32 units 4 um "
        "square, at 2 fF per um^2, would be 1.02 pF, past the 1 pF stage load "
        "that the SAR ADC gives the array"
-  item { name: "C0/C1/C2/C3/C4/CD: non-minimum size" }
+  item { name: "C0/C1/C2/C3/C4/CD: non_minimum_size" }
 }
 
 # Single cuts stated in the parameters, by the vias' names (`single_cuts`' `at`,

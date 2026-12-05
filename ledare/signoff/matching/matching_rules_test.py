@@ -70,8 +70,8 @@ class CopyTest(unittest.TestCase):
             *matching_rules.LEVELS,
             "custom",
             "minimal without same well",
-            "moderate without dummies and same metal",
-            "precise without unit devices, gate direction and distance",
+            "moderate without end dummies and equal metal coverage",
+            "precise without unit devices, gate direction and proximity",
         ]
         cases = []
         for _ in range(3000):

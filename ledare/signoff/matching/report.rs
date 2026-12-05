@@ -201,9 +201,9 @@ fn wiring_fault(failure: WiringFailure) -> Fault {
 }
 
 /// The rule of each geometric intent, by its number in circuit.proto's
-/// `MatchGroup.Geometry`, its name in the crate `match_properties`.
+/// `MatchGroup.Geometry`: its word in the crate `match_properties`.
 fn rule_of(property: i32) -> Option<&'static str> {
-    match_properties::geometry_of(property).map(|named| named.former)
+    match_properties::geometry_of(property).map(|named| named.word)
 }
 
 /// A display label of a group's geometric intents, `properties`
@@ -572,6 +572,9 @@ fn unchecked(group: &Group<'_>, layout: Option<&LayoutRules>) -> String {
     if others.is_empty() || asked.is_empty() {
         return String::new();
     }
+    let asked: Vec<&str> = (asked.iter())
+        .map(|&rule| match_properties::label_of(rule).unwrap_or(rule))
+        .collect();
     format!(
         "its members are resistors of {}, whose {} no rule measures on a strip",
         in_words(&others),

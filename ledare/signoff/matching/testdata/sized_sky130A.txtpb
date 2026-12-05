@@ -18,14 +18,14 @@ groups {
   members: "MA"
   members: "MB"
   rules {
-    rule: "unit devices"
+    rule: "unit_devices"
     unit: "um"
     passed: true
     detail: "every finger 1 x 0.5 um"
   }
-  rules { rule: "gate direction" passed: true detail: "every gate along y" }
+  rules { rule: "gate_direction" passed: true detail: "every gate along y" }
   rules {
-    rule: "distance"
+    rule: "proximity"
     value: 2.2
     limit: 20.0
     unit: "um"
@@ -33,7 +33,7 @@ groups {
     detail: "their nearest fingers 2.2 um apart"
   }
   rules {
-    rule: "current direction"
+    rule: "current_direction"
     value: 100.0
     unit: "%"
     detail: "sources on the left: 1 of MA\'s 1 finger and 0 of MB\'s 1, 100 % apart"
@@ -45,48 +45,48 @@ groups {
     detail: "centroids 2.7 um apart along x, 1.00 of the group\'s extent there (2.7 um)"
   }
   rules {
-    rule: "dummies"
+    rule: "end_dummies"
     value: 2.0
     detail: "at a diffusion\'s end: 1 of MA\'s 1 finger and 1 of MB\'s 1"
   }
   rules {
-    rule: "same diffusion lengths"
+    rule: "equal_diffusion_lengths"
     limit: 2.0
     unit: "%"
     passed: true
     detail: "1/(SA + L/2) + 1/(SB + L/2): MA 2.35 and MB 2.35 per um, 0 % apart"
   }
   rules {
-    rule: "same metal"
+    rule: "equal_metal_coverage"
     limit: 1.0
     unit: "%"
     passed: true
     detail: "no metal over the gates"
   }
   rules {
-    rule: "no MIM above"
+    rule: "no_mim_above"
     unit: "%"
     passed: true
     detail: "no MIM over the gates"
   }
   rules {
-    rule: "non-minimum size"
+    rule: "non_minimum_size"
     value: 2.380952380952381
     limit: 2.0
     passed: true
     detail: "every finger\'s L and W at least 2 times its class\'s least: the nearest, MA\'s W 1 um, 2.38 times 0.42 um"
     estimate: "estimated_matched_sizes"
   }
-  rules { rule: "same well" passed: true detail: "every finger in no n-well" }
+  rules { rule: "same_well" passed: true detail: "every finger in no n-well" }
   rules {
-    rule: "same wiring"
+    rule: "equal_wiring"
     limit: 10.0
     unit: "%"
     passed: true
     detail: "nothing but the members on g and s"
   }
   rules {
-    rule: "same contact positions"
+    rule: "same_contact_positions"
     limit: 0.01
     unit: "um"
     passed: true

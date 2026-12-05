@@ -74,7 +74,7 @@ fn a_listing_by_parasitic_rule_and_drops() {
     let found = listing_of(
         &pairs(&[
             ("capacitance between M1.d and vss", "a"),
-            ("M2/M1: same coupling", "b"),
+            ("M2/M1: equal_coupling_per_unit", "b"),
         ]),
         &pairs(&[("M2/M1", "c")]),
     )
@@ -86,7 +86,7 @@ fn a_listing_by_parasitic_rule_and_drops() {
     assert_eq!(
         found.rules,
         [(
-            ("M1/M2".to_string(), "same coupling".to_string()),
+            ("M1/M2".to_string(), "equal_coupling_per_unit".to_string()),
             "b".to_string()
         )]
     );
@@ -148,8 +148,8 @@ fn the_rules_their_marks_and_their_refusals() {
     );
     let refused = |rule: &str| rule_problems(&report(), &listed(rule), &mut Vec::new());
     assert_eq!(
-        refused("dummies")[0],
-        "known_violations lists M1/M2: dummies for symmetry, but dummies is a geometric rule, \
+        refused("end_dummies")[0],
+        "known_violations lists M1/M2: end_dummies for symmetry, but end_dummies is a geometric rule, \
          which the matching test measures: list it under matching"
     );
     assert_eq!(
@@ -159,14 +159,14 @@ fn the_rules_their_marks_and_their_refusals() {
     );
     assert_eq!(
         refused(DROPS)[0],
-        "known_violations lists M1/M2: same drops for symmetry, but the drops are a check of \
+        "known_violations lists M1/M2: wiring_drop_match for symmetry, but the drops are a check of \
          their own: list M1/M2 under drops"
     );
     // Unlisted, the coupling falls short.
     assert_eq!(
         rule_problems(&report(), &[], &mut Vec::new()),
         [
-            "M1/M2: same coupling falls short, which known_violations doesn't list for symmetry on \
+            "M1/M2: equal_coupling_per_unit falls short, which known_violations doesn't list for symmetry on \
           sky130A"
         ]
     );

@@ -536,7 +536,7 @@ fn synthetic_1024_unit_gf180mcu_mim_array_meets_cell_and_rss_gates() {
     let same_wiring = group
         .rules
         .iter()
-        .find(|r| r.rule == "same wiring")
+        .find(|r| r.rule == "equal_wiring")
         .unwrap_or_else(|| {
             panic!(
                 "expected same wiring rule to be measured, got: {:?}",

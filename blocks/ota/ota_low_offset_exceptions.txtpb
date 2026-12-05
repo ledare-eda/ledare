@@ -18,7 +18,7 @@ known_violation {
        "but its rows end on the tail, so the dummies' gates, on vss, would "
        "need routing that the diagram doesn't draw; a parameter and a sweep "
        "after layout would have to show that worth its area"
-  item { name: "M1/M2: dummies" }
+  item { name: "M1/M2: end_dummies" }
 }
 
 known_violation {
@@ -30,7 +30,7 @@ known_violation {
        "layout doesn't choose yet, wouldn't reach the axis, and the rows end "
        "on x and out, so their gates, on vdd, would need routing that the "
        "diagram doesn't draw"
-  item { name: "M3/M4: dummies" }
+  item { name: "M3/M4: end_dummies" }
 }
 
 known_violation {
@@ -41,7 +41,7 @@ known_violation {
        "column's gate poly is one M3 finger's and one M4 finger's, and M4's "
        "drains aren't on x: M3's gates 2.50 ohms a finger from that node "
        "against M4's 2.89; no DC current crosses the gates"
-  item { name: "M3/M4: same wiring" }
+  item { name: "M3/M4: equal_wiring" }
 }
 
 known_violation {
@@ -55,7 +55,7 @@ known_violation {
        "as the load's rows set its width, 43 % of the room that the area limit "
        "leaves, for what no model here simulates; a parameter and a sweep "
        "after layout would have to show that worth it (README.md, Matching)"
-  item { name: "M3/M4: dummies" }
+  item { name: "M3/M4: end_dummies" }
 }
 
 # The devices at its rows' outer ends whose sources are on their bodies, which

@@ -24,16 +24,16 @@ fn report() -> Report {
             level: "moderate".into(),
             meets: "minimal".into(),
             rules: vec![
-                rule("unit devices", true),
+                rule("unit_devices", true),
                 Rule {
                     detail: "1 of 2 sides".into(),
                     limit: 2.0,
                     unit: "um".into(),
-                    ..rule("dummies", false)
+                    ..rule("end_dummies", false)
                 },
                 Rule {
                     inapplicable: "a capacitor".into(),
-                    ..rule("current direction", true)
+                    ..rule("current_direction", true)
                 },
             ],
             ..Default::default()
@@ -71,15 +71,18 @@ fn listed(rules: &[(&str, &str)]) -> Vec<(String, String)> {
 #[test]
 fn entries_by_group_then_rule() {
     let known = rules_of(&listed(&[
-        ("M2/M1: dummies", "w"),
-        ("X1:M2/M1: same metal", "x"),
+        ("M2/M1: end_dummies", "w"),
+        ("X1:M2/M1: equal_metal_coverage", "x"),
     ]))
     .unwrap();
     assert_eq!(
         known,
         vec![
-            ("M1/M2".to_string(), listed(&[("dummies", "w")])),
-            ("X1:M1/M2".to_string(), listed(&[("same metal", "x")])),
+            ("M1/M2".to_string(), listed(&[("end_dummies", "w")])),
+            (
+                "X1:M1/M2".to_string(),
+                listed(&[("equal_metal_coverage", "x")])
+            ),
         ]
     );
     // Two rules of one group, its members spelt in two orders that are one
@@ -87,18 +90,21 @@ fn entries_by_group_then_rule() {
     // dict of groups held them.
     assert_eq!(
         rules_of(&listed(&[
-            ("M2/M1: dummies", "w"),
-            ("M1/M2: distance", "x")
+            ("M2/M1: end_dummies", "w"),
+            ("M1/M2: proximity", "x")
         ]))
         .unwrap(),
         vec![(
             "M1/M2".to_string(),
-            listed(&[("dummies", "w"), ("distance", "x")])
+            listed(&[("end_dummies", "w"), ("proximity", "x")])
         )]
     );
     assert_eq!(
-        rules_of(&listed(&[("M1/M2: dummies", ""), ("M2/M1: dummies", "")])),
-        Err("matching lists M1/M2: dummies twice".to_string())
+        rules_of(&listed(&[
+            ("M1/M2: end_dummies", ""),
+            ("M2/M1: end_dummies", "")
+        ])),
+        Err("matching lists M1/M2: end_dummies twice".to_string())
     );
     assert_eq!(
         rules_of(&listed(&[("M1 dummies", "")])),
@@ -112,16 +118,16 @@ fn a_listed_rule_is_marked_or_named_unknown() {
         (
             "M2/M1".to_string(),
             listed(&[
-                ("dummies", "on purpose"),
-                ("same coupling", "w"),
-                ("same drops", "w"),
+                ("end_dummies", "on purpose"),
+                ("equal_coupling_per_unit", "w"),
+                ("wiring_drop_match", "w"),
                 ("bogus", "w"),
-                ("compactness", "w"),
-                ("current direction", "w"),
-                ("unit devices", " \x1c"),
+                ("compact_placement", "w"),
+                ("current_direction", "w"),
+                ("unit_devices", " \x1c"),
             ]),
         ),
-        ("M7/M8".to_string(), listed(&[("dummies", "w")])),
+        ("M7/M8".to_string(), listed(&[("end_dummies", "w")])),
     ];
     let marked = mark_known(&report(), &known);
     assert_eq!(
@@ -129,30 +135,30 @@ fn a_listed_rule_is_marked_or_named_unknown() {
         [
             "M1/M2: bogus for matching, but 'bogus' is no rule of the check's (see \
              matching_rules.RULES)",
-            "M1/M2: compactness for matching, which M1/M2's intents don't ask for",
-            "M1/M2: current direction for matching, which doesn't apply to M1/M2: a capacitor",
+            "M1/M2: compact_placement for matching, which M1/M2's intents don't ask for",
+            "M1/M2: current_direction for matching, which doesn't apply to M1/M2: a capacitor",
             "known: group 0, rule 1: on purpose",
-            "M1/M2: same coupling for matching, which the symmetry test checks: list it under \
+            "M1/M2: equal_coupling_per_unit for matching, which the symmetry test checks: list it under \
              symmetry",
-            "M1/M2: same drops for matching, which the symmetry test checks: list it under drops \
+            "M1/M2: unit_devices for matching, with no reason",
+            "M1/M2: wiring_drop_match for matching, which the symmetry test checks: list it under drops \
              as M1/M2",
-            "M1/M2: unit devices for matching, with no reason",
-            "M7/M8: dummies for matching, but M7/M8 is no matched group of pair",
+            "M7/M8: end_dummies for matching, but M7/M8 is no matched group of pair",
         ]
     );
     // A superscript or other non-ASCII character is plain text, not an error.
     let marked = mark_known(
         &report(),
         &[
-            ("M1/M2".to_string(), listed(&[("dummies", "w")])),
-            ("²".to_string(), listed(&[("dummies", "w")])),
+            ("M1/M2".to_string(), listed(&[("end_dummies", "w")])),
+            ("²".to_string(), listed(&[("end_dummies", "w")])),
         ],
     );
     assert_eq!(
         shown(&marked),
         [
             "known: group 0, rule 1: w",
-            "²: dummies for matching, but ² is no matched group of pair",
+            "²: end_dummies for matching, but ² is no matched group of pair",
         ]
     );
 }
@@ -188,7 +194,7 @@ fn a_figure_of_the_block_s_holds_its_rule() {
         value: 1.5,
         limit: 2.0,
         detail: "1.50 times".into(),
-        ..rule("non-minimum size", false)
+        ..rule("non_minimum_size", false)
     });
     found.estimated.push(Default::default());
     found.estimated[0].estimate = "e".into();
@@ -256,14 +262,14 @@ fn the_summary_and_the_problems() {
     assert_eq!(
         summary(&found),
         "Matching of pair on sky130A: 1 of 1 groups fall short of their level\n  M1/M2 \
-         (moderate): meets minimal; dummies: 1 of 2 sides (limit 2 um), known:\n    on purpose"
+         (moderate): meets minimal; end_dummies: 1 of 2 sides (limit 2 um),\n    known: on purpose"
     );
     assert!(problems(&found).is_empty());
     found.groups[0].rules[1].known.clear();
     assert_eq!(
         problems(&found),
         [
-            "M1/M2: dummies falls short, which known_violations doesn't list for matching on \
+            "M1/M2: end_dummies falls short, which known_violations doesn't list for matching on \
           sky130A"
         ]
     );
@@ -305,11 +311,11 @@ fn the_level_met_is_of_a_rule_s_last() {
     let group = &mut found.groups[0];
     group.level = "custom".into();
     group.rules = vec![
-        rule("dummies", false),
-        rule("dummies", true),
+        rule("end_dummies", false),
+        rule("end_dummies", true),
         Rule {
             estimate: "e".into(),
-            ..rule("same metal", false)
+            ..rule("equal_metal_coverage", false)
         },
     ];
     let mut taken = Taken::default();
@@ -325,11 +331,14 @@ fn the_level_met_is_of_a_rule_s_last() {
 fn a_rule_is_marked_in_the_last_group_of_its_name() {
     let mut found = report();
     let mut second = found.groups[0].clone();
-    second.rules = vec![rule("same metal", false)];
+    second.rules = vec![rule("equal_metal_coverage", false)];
     found.groups.push(second);
     let marked = mark_known(
         &found,
-        &[("M1/M2".to_string(), listed(&[("same metal", "w")]))],
+        &[(
+            "M1/M2".to_string(),
+            listed(&[("equal_metal_coverage", "w")]),
+        )],
     );
     assert_eq!(shown(&marked), ["known: group 1, rule 0: w"]);
 }
@@ -347,7 +356,7 @@ fn a_number_keeps_its_unit_on_its_line() {
     assert_eq!(
         summary(&found).lines().skip(1).collect::<Vec<_>>(),
         [
-            "  M1/M2 (moderate): meets minimal; dummies: xxxxxxxxxxxxxxxxxxxxxxx (limit",
+            "  M1/M2 (moderate): meets minimal; end_dummies: xxxxxxxxxxxxxxxxxxxxxxx (limit",
             "    2 um)",
         ]
     );
@@ -385,7 +394,7 @@ fn the_takings_are_set_as_the_python_sets_them() {
             .iter()
             .map(|r| r.rule.as_str())
             .collect::<Vec<_>>(),
-        ["dummies", "current direction"]
+        ["end_dummies", "current_direction"]
     );
     assert_eq!(
         (
@@ -433,9 +442,9 @@ fn the_marks_are_set_in_their_order() {
         &[
             (
                 "M1/M2".to_string(),
-                listed(&[("dummies", "on purpose"), ("bogus", "w")]),
+                listed(&[("end_dummies", "on purpose"), ("bogus", "w")]),
             ),
-            ("M7/M8".to_string(), listed(&[("dummies", "w")])),
+            ("M7/M8".to_string(), listed(&[("end_dummies", "w")])),
         ],
     );
     apply_known(&mut found, &known).unwrap();
@@ -445,22 +454,22 @@ fn the_marks_are_set_in_their_order() {
         [
             "M1/M2: bogus for matching, but 'bogus' is no rule of the check's (see \
              matching_rules.RULES)",
-            "M7/M8: dummies for matching, but M7/M8 is no matched group of pair",
+            "M7/M8: end_dummies for matching, but M7/M8 is no matched group of pair",
         ]
     );
     let mut marked = report();
     let known = mark_known(
         &marked,
         &[
-            ("M1/M2".to_string(), listed(&[("dummies", "w")])),
-            ("²".to_string(), listed(&[("dummies", "w")])),
+            ("M1/M2".to_string(), listed(&[("end_dummies", "w")])),
+            ("²".to_string(), listed(&[("end_dummies", "w")])),
         ],
     );
     apply_known(&mut marked, &known).unwrap();
     assert_eq!(marked.groups[0].rules[1].known, "w");
     assert_eq!(
         marked.unknown,
-        ["²: dummies for matching, but ² is no matched group of pair"]
+        ["²: end_dummies for matching, but ² is no matched group of pair"]
     );
 }
 
@@ -518,7 +527,7 @@ fn an_index_past_the_rules_is_refused_where_the_python_raises() {
     };
     assert_eq!(
         rules(0),
-        ["current direction", "unit devices", "unit devices"],
+        ["current_direction", "unit_devices", "unit_devices"],
         "kept twice, a rule twice"
     );
     assert_eq!(rules(1).len(), 3);
@@ -736,8 +745,8 @@ fn moderate_report(held: i32) -> Report {
         .collect();
     let size = rules
         .iter_mut()
-        .find(|r| r.rule == "non-minimum size")
-        .expect("non-minimum size");
+        .find(|r| r.rule == "non_minimum_size")
+        .expect("non_minimum_size");
     size.value = 1.5;
     size.limit = 2.0;
     size.passed = false;
@@ -789,7 +798,7 @@ fn a_decline_drops_the_rule_and_its_level_is_met() {
     assert_eq!(found.groups.len(), 1);
     let group = &found.groups[0];
     assert!(
-        group.rules.iter().all(|r| r.rule != "non-minimum size"),
+        group.rules.iter().all(|r| r.rule != "non_minimum_size"),
         "{:?}",
         group.rules
     );
@@ -812,7 +821,7 @@ fn an_override_holds_the_rule_to_the_blocks_figure() {
     let sizes: Vec<_> = group
         .rules
         .iter()
-        .filter(|r| r.rule == "non-minimum size")
+        .filter(|r| r.rule == "non_minimum_size")
         .collect();
     assert_eq!(sizes.len(), 1);
     let size = sizes[0];
@@ -837,7 +846,7 @@ fn an_override_holds_the_rule_to_the_blocks_figure() {
     let stricter_sizes: Vec<_> = stricter_group
         .rules
         .iter()
-        .filter(|r| r.rule == "non-minimum size")
+        .filter(|r| r.rule == "non_minimum_size")
         .collect();
     assert_eq!(stricter_sizes.len(), 1);
     let size = stricter_sizes[0];
@@ -878,24 +887,24 @@ fn the_rules_and_their_levels_are_held() {
     assert_eq!(
         matching_rules::RULES,
         [
-            ("unit devices", 0),
-            ("gate direction", 0),
-            ("distance", 0),
-            ("current direction", 1),
+            ("unit_devices", 0),
+            ("gate_direction", 0),
+            ("proximity", 0),
+            ("current_direction", 1),
             ("interdigitation", 1),
-            ("dummies", 1),
-            ("same diffusion lengths", 1),
-            ("same metal", 1),
-            ("common centroid", 2),
-            ("dispersion", 2),
-            ("compactness", 2),
-            ("same well edges", 2),
-            ("no unrelated conductors", 2),
-            ("no MIM above", 1),
-            ("non-minimum size", 1),
-            ("same well", 0),
-            ("same wiring", 1),
-            ("same contact positions", 0),
+            ("end_dummies", 1),
+            ("equal_diffusion_lengths", 1),
+            ("equal_metal_coverage", 1),
+            ("common_centroid", 2),
+            ("equal_second_moments", 2),
+            ("compact_placement", 2),
+            ("equal_well_edges", 2),
+            ("no_unrelated_conductors", 2),
+            ("no_mim_above", 1),
+            ("non_minimum_size", 1),
+            ("same_well", 0),
+            ("equal_wiring", 1),
+            ("same_contact_positions", 0),
         ]
     );
 }
@@ -937,24 +946,24 @@ fn the_level_met_handles_without_and_unmeasured() {
             .collect()
     };
     let mut moderate_without = all(1);
-    moderate_without.retain(|(r, _)| *r != "dummies" && *r != "same metal");
+    moderate_without.retain(|(r, _)| *r != "end_dummies" && *r != "equal_metal_coverage");
     assert_eq!(
         meets(
             &moderate_without,
-            "moderate without dummies and same metal",
+            "moderate without end dummies and equal metal coverage",
             &[]
         ),
-        "moderate without dummies and same metal"
+        "moderate without end dummies and equal metal coverage"
     );
     let mut precise_without = all(2);
-    precise_without.retain(|(r, _)| !["unit devices", "gate direction", "distance"].contains(r));
+    precise_without.retain(|(r, _)| !["unit_devices", "gate_direction", "proximity"].contains(r));
     assert_eq!(
         meets(
             &precise_without,
-            "precise without unit devices, gate direction and distance",
+            "precise without unit devices, gate direction and proximity",
             &[]
         ),
-        "precise without unit devices, gate direction and distance"
+        "precise without unit devices, gate direction and proximity"
     );
     // A level whose every measured rule the group leaves out asks for nothing
     // of it and is skipped: a moderate group without all minimal rules meets
@@ -965,7 +974,7 @@ fn the_level_met_handles_without_and_unmeasured() {
     only_moderate.retain(|(r, _)| !minimal_rules.contains(r));
     assert_eq!(
         meets(&only_moderate, "moderate without minimal", &[]),
-        "moderate without unit devices, gate direction, distance, same well and same contact \
+        "moderate without unit devices, gate direction, proximity, same well and same contact \
          positions"
     );
     only_moderate[0].1 = false;
@@ -978,26 +987,26 @@ fn the_level_met_handles_without_and_unmeasured() {
     // Mixed measured and unmeasured: a custom group with an unmeasured rule and
     // a failing measured rule meets "none", not "custom".
     assert_eq!(
-        meets(&[("no MIM above", false)], "custom", &["unit devices"]),
+        meets(&[("no_mim_above", false)], "custom", &["unit_devices"]),
         "none"
     );
     assert_eq!(
-        meets(&[("no MIM above", true)], "custom", &["unit devices"]),
+        meets(&[("no_mim_above", true)], "custom", &["unit_devices"]),
         "custom"
     );
     let minimal_measured: Vec<(&str, bool)> = minimal_rules
         .iter()
-        .filter(|&&r| r != "unit devices")
+        .filter(|&&r| r != "unit_devices")
         .map(|&r| (r, true))
         .collect();
     assert_eq!(
-        meets(&minimal_measured, "minimal", &["unit devices"]),
+        meets(&minimal_measured, "minimal", &["unit_devices"]),
         "minimal"
     );
     let mut minimal_failing = minimal_measured;
     minimal_failing[0].1 = false;
     assert_eq!(
-        meets(&minimal_failing, "minimal", &["unit devices"]),
+        meets(&minimal_failing, "minimal", &["unit_devices"]),
         "none"
     );
 }

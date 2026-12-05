@@ -131,7 +131,7 @@ fn a_pair_s_report_holds_both_comparisons() {
     );
     assert_eq!(group.members, ["M1", "M2"]);
     let (drops, coupling) = (&group.rules[0], &group.rules[1]);
-    assert_eq!(drops.rule, "same drops");
+    assert_eq!(drops.rule, "wiring_drop_match");
     assert_eq!(
         drops.not_checked,
         "the block's spec declares DC states, but none was measured"

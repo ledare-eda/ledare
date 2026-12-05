@@ -80,7 +80,7 @@ def _group(
 
 
 def _crossings(group: matching_report_pb2.MatchingGroup) -> dict[str, float]:
-    (rule,) = [r for r in group.rules if r.rule == "no unrelated conductors"]
+    (rule,) = [r for r in group.rules if r.rule == "no_unrelated_conductors"]
     return {c.drawing: c.percent for c in rule.crossings}
 
 

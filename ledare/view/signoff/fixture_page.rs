@@ -259,7 +259,7 @@ fn fixture_matching_line(
             members: vec!["M1".into(), "M2".into()],
             level: "precise".into(),
             rules: vec![MatchingRule {
-                rule: "no unrelated conductors".into(),
+                rule: "no_unrelated_conductors".into(),
                 passed: true,
                 crossings: vec![MatchingCrossing {
                     drawing: "first".into(),
@@ -463,7 +463,7 @@ fn fixture_symmetry_lines(
                 members: vec!["M1".into(), "M2".into()],
                 level: "precise".into(),
                 rules: vec![ParasiticRule {
-                    rule: "same drops".into(),
+                    rule: "wiring_drop_match".into(),
                     ..ParasiticRule::default()
                 }],
                 ..GroupParasitics::default()
@@ -473,7 +473,7 @@ fn fixture_symmetry_lines(
                 members: vec!["M3".into(), "M4".into()],
                 level: "moderate".into(),
                 rules: vec![ParasiticRule {
-                    rule: "same drops".into(),
+                    rule: "wiring_drop_match".into(),
                     ..ParasiticRule::default()
                 }],
                 ..GroupParasitics::default()

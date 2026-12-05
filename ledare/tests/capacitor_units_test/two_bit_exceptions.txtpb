@@ -29,8 +29,8 @@ known_violation {
        "each, C1 in both, so no centroid meets the others' and nothing "
        "interdigitates them, and no dummy unit stands around them"
   item { name: "C0/C1/CD: interdigitation" }
-  item { name: "C0/C1/CD: common centroid" }
-  item { name: "C0/C1/CD: dummies" }
+  item { name: "C0/C1/CD: common_centroid" }
+  item { name: "C0/C1/CD: end_dummies" }
 }
 
 known_violation {
@@ -40,7 +40,7 @@ known_violation {
        "so a unit's route to the pin is the longer the farther right it "
        "stands, CD's the farthest; the reports measure 19.2 % apart on "
        "gf180mcuD and 23.8 % on sky130A"
-  item { name: "C0/C1/CD: same wiring" }
+  item { name: "C0/C1/CD: equal_wiring" }
 }
 
 known_violation {
@@ -48,7 +48,7 @@ known_violation {
   pdk: "gf180mcuD"
   why: "the channel between the rows holds two tracks and their pads the "
        "plate's space from both rows, past Ledare's 5 um tolerance"
-  item { name: "C0/C1/CD: compactness" }
+  item { name: "C0/C1/CD: compact_placement" }
 }
 
 guideline_decline {
@@ -56,12 +56,12 @@ guideline_decline {
   pdk: "gf180mcuD"
   why: "the units are gf180mcuD's least MIM length, as small as a fixture of "
        "rows of units can be"
-  item { name: "C0/C1/CD: non-minimum size" }
+  item { name: "C0/C1/CD: non_minimum_size" }
 }
 
 known_violation {
   check: "symmetry"
   why: "each bit's units couple to top through their own rows' and tracks' "
        "places, which a fixture of two rows doesn't balance"
-  item { name: "C0/C1/CD: same coupling" }
+  item { name: "C0/C1/CD: equal_coupling_per_unit" }
 }

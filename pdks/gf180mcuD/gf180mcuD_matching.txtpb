@@ -16,15 +16,15 @@
 # same-well, contact-position and MIM-overlap checks on every PDK.
 # These intents are named here for the sign-off table.
 guideline_rules {
-  name: "no MIM above"
+  name: "no_mim_above"
   source: "GF180MCU design manual, G.MIM and G.MIMTM"
 }
 guideline_rules {
-  name: "same well"
+  name: "same_well"
   source: "GF180MCU design manual, 10.6.2 (MP.13)"
 }
 guideline_rules {
-  name: "same contact positions"
+  name: "same_contact_positions"
   source: "GF180MCU design manual, 5.2 (DFM.10)"
 }
 sizes {

@@ -152,6 +152,54 @@ fn a_presets_refusals_are_in_a_scripts_words() {
          equal_metal_coverage, no_mim_above, non_minimum_size, equal_wiring, common_centroid, \
          equal_second_moments, compact_placement, equal_well_edges, no_unrelated_conductors"
     );
+    // A spelling of a word with spaces, or a report's former name for one,
+    // names the word to write, before the list.
+    const EVERY: &str = "they are unit_devices, gate_direction, proximity, same_well, \
+                         same_contact_positions, current_direction, interdigitation, \
+                         end_dummies, equal_diffusion_lengths, equal_metal_coverage, \
+                         no_mim_above, non_minimum_size, equal_wiring, common_centroid, \
+                         equal_second_moments, compact_placement, equal_well_edges, \
+                         no_unrelated_conductors";
+    assert_eq!(
+        refused(minimal(&["end dummies"], None)),
+        format!(
+            "minimal_match: `without` names `end dummies`, which is no geometric intent: write \
+             `end_dummies`; {EVERY}"
+        )
+    );
+    assert_eq!(
+        refused(minimal(&["No MIM above"], None)),
+        format!(
+            "minimal_match: `without` names `No MIM above`, which is no geometric intent: write \
+             `no_mim_above`; {EVERY}"
+        )
+    );
+    assert_eq!(
+        refused(minimal(&["distance"], None)),
+        format!(
+            "minimal_match: `without` names `distance`, which is no geometric intent but the \
+             matching report's former name for `proximity`: write `proximity`; {EVERY}"
+        )
+    );
+    // A former name of an electrical intent in `without` names no word: it
+    // is none of the geometric.
+    assert_eq!(
+        refused(minimal(&["same drops"], None)),
+        format!(
+            "minimal_match: `without` names `same drops`, which is no geometric intent: {EVERY}"
+        )
+    );
+    assert_eq!(
+        refused(minimal(&[], Some(&["same coupling"]))),
+        "minimal_match: `electrical` names `same coupling`, which is no electrical intent but \
+         the symmetry report's former name for `equal_coupling_per_unit`: write \
+         `equal_coupling_per_unit`; they are wiring_drop_match and equal_coupling_per_unit"
+    );
+    assert_eq!(
+        refused(minimal(&[], Some(&["wiring drop match"]))),
+        "minimal_match: `electrical` names `wiring drop match`, which is no electrical intent: \
+         write `wiring_drop_match`; they are wiring_drop_match and equal_coupling_per_unit"
+    );
     assert_eq!(
         refused(minimal(&["common_centroid"], None)),
         "minimal_match: `without` names `common_centroid`, which isn't one of its geometric \

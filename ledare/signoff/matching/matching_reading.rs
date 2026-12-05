@@ -43,16 +43,16 @@ fn parasitic(rule: &str) -> Option<&'static str> {
 }
 
 /// The rules of matched groups that the symmetry test checks: the drops'
-/// and the coupling's, their names in the crate `match_properties`.
-const DROPS: &str = match_properties::electrical(Electrical::WIRING_DROP_MATCH).former;
-const COUPLING: &str = match_properties::electrical(Electrical::EQUAL_COUPLING_PER_UNIT).former;
+/// and the coupling's, their words in the crate `match_properties`.
+const DROPS: &str = match_properties::electrical(Electrical::WIRING_DROP_MATCH).word;
+const COUPLING: &str = match_properties::electrical(Electrical::EQUAL_COUPLING_PER_UNIT).word;
 
 /// The rules whose figure an estimate may give, each a least that a
 /// group's value must reach (`_LEAST`).
-const LEAST: [&str; 1] = [match_properties::geometry(Geometry::NON_MINIMUM_SIZE).former];
+const LEAST: [&str; 1] = [match_properties::geometry(Geometry::NON_MINIMUM_SIZE).word];
 
 /// How `known_violations` names a group's rule for the check (`item`):
-/// "M1/M2: dummies".
+/// "M1/M2: end_dummies".
 pub fn item(group: &str, rule: &str) -> String {
     format!("{group}: {rule}")
 }

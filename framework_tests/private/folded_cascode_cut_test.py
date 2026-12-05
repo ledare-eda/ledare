@@ -245,7 +245,7 @@ class FoldedCascodeCutTest(unittest.TestCase):
                 group = groups[name]
                 self.assertEqual([w.drawing for w in group.waivers], ["", subcell])
                 (rule,) = (
-                    r for r in group.rules if r.rule == "no unrelated conductors"
+                    r for r in group.rules if r.rule == "no_unrelated_conductors"
                 )
                 shares = {c.drawing: c.percent for c in rule.crossings}
                 self.assertEqual(sorted(shares), ["", subcell])

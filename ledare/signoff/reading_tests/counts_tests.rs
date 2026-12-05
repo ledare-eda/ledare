@@ -588,15 +588,15 @@ fn the_symmetry_report_s_measured_rules_that_fall_short() {
             GroupParasitics {
                 group: "M3/M4".into(),
                 not_checked: "of resistors".into(),
-                rules: vec![rule("same coupling", 2, 1, "")],
+                rules: vec![rule("equal_coupling_per_unit", 2, 1, "")],
                 ..Default::default()
             },
             GroupParasitics {
                 group: "M1/M2".into(),
                 rules: vec![
-                    rule("same coupling", 2, 1, ""),
-                    rule("same drops", 2, 1, "no operating point"),
-                    rule("same wiring", 0, 0, ""),
+                    rule("equal_coupling_per_unit", 2, 1, ""),
+                    rule("wiring_drop_match", 2, 1, "no operating point"),
+                    rule("equal_wiring", 0, 0, ""),
                 ],
                 ..Default::default()
             },
@@ -604,24 +604,24 @@ fn the_symmetry_report_s_measured_rules_that_fall_short() {
         ..Default::default()
     };
     let found = counted("symmetry", &report.encode_to_vec(), &none).unwrap();
-    assert_eq!(found.keys, ["M1/M2: same coupling"]);
+    assert_eq!(found.keys, ["M1/M2: equal_coupling_per_unit"]);
     assert!(found.compared);
     // Of measured rules that compared none, none compared; a rule that the
     // check didn't measure, which compared two, doesn't count.
     let mut uncompared = report.clone();
-    uncompared.groups[1].rules[0] = rule("same coupling", 0, 0, "");
+    uncompared.groups[1].rules[0] = rule("equal_coupling_per_unit", 0, 0, "");
     let found = counted("symmetry", &uncompared.encode_to_vec(), &none).unwrap();
     assert_eq!((found.keys.len(), found.compared), (0, false));
     // A rule that compared one member is compared, as Python's truth of the
     // count.
     let mut once = uncompared.clone();
-    once.groups[1].rules[2] = rule("same wiring", 1, 0, "");
+    once.groups[1].rules[2] = rule("equal_wiring", 1, 0, "");
     let found = counted("symmetry", &once.encode_to_vec(), &none).unwrap();
     assert_eq!((found.keys.len(), found.compared), (0, true));
     // `keys` alone gives the same keys.
     assert_eq!(
         keys("symmetry", &report.encode_to_vec(), &none).unwrap(),
-        ["M1/M2: same coupling"]
+        ["M1/M2: equal_coupling_per_unit"]
     );
 }
 
@@ -645,16 +645,16 @@ fn the_matching_report_s_shortfalls() {
             MatchingGroup {
                 name: "M5/M6".into(),
                 unchecked: "of instances".into(),
-                rules: vec![rule("dummies", false, false)],
+                rules: vec![rule("end_dummies", false, false)],
                 ..Default::default()
             },
             MatchingGroup {
                 name: "M1/M2".into(),
                 rules: vec![
-                    rule("dummies", false, false),
-                    rule("unit devices", true, false),
-                    rule("same metal", false, true),
-                    rule("compactness", false, false),
+                    rule("end_dummies", false, false),
+                    rule("unit_devices", true, false),
+                    rule("equal_metal_coverage", false, true),
+                    rule("compact_placement", false, false),
                 ],
                 ..Default::default()
             },
@@ -662,6 +662,9 @@ fn the_matching_report_s_shortfalls() {
         ..Default::default()
     };
     let found = counted("matching", &report.encode_to_vec(), &none).unwrap();
-    assert_eq!(found.keys, ["M1/M2: dummies", "M1/M2: compactness"]);
+    assert_eq!(
+        found.keys,
+        ["M1/M2: end_dummies", "M1/M2: compact_placement"]
+    );
     assert!(!found.compared);
 }

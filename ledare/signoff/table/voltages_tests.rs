@@ -1643,7 +1643,7 @@ fn the_hooks_are_held_of_the_families_that_write_them() {
             members: vec!["M1".into(), "M2".into()],
             level: "precise".into(),
             rules: vec![ParasiticRule {
-                rule: "same drops".into(),
+                rule: "wiring_drop_match".into(),
                 compared: 1,
                 ..ParasiticRule::default()
             }],

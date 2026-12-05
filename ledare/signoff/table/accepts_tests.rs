@@ -41,7 +41,7 @@ fn what_the_block_lists_with_why_and_its_bound() {
     let listed = listed(
         &[
             "drc|M1.1||a stub of the picture's",
-            "matching|M1/M2: dummies||no room",
+            "matching|M1/M2: end_dummies||no room",
             "voltages|M3: V_DS|1.09|kicked past the rail",
             "voltages|M4: V_DS|1.09|kicked past the rail",
         ],
@@ -57,7 +57,7 @@ fn what_the_block_lists_with_why_and_its_bound() {
         ]
     );
     let matching = listing("matching", &listed, &HashMap::new(), false).unwrap();
-    assert_eq!(words(&matching), ["Accepts `M1/M2: dummies`: no room"]);
+    assert_eq!(words(&matching), ["Accepts `M1/M2: end_dummies`: no room"]);
     let voltages = listing("voltages", &listed, &HashMap::new(), false).unwrap();
     assert_eq!(
         words(&voltages),
@@ -78,16 +78,17 @@ fn what_the_block_lists_with_why_and_its_bound() {
 /// unfinished", here the matching test's, as if it did.
 #[test]
 fn every_listing_says_whether_it_marks_the_block_unfinished() {
-    let listed = listed(&["matching|M1/M2: dummies||no room"], &["matching"]);
+    let listed = listed(&["matching|M1/M2: end_dummies||no room"], &["matching"]);
     let sentences = listing("matching", &listed, &HashMap::new(), false).unwrap();
     assert!(
-        crate::words::join(&words(&sentences))
-            .contains("Accepts `M1/M2: dummies`: no room. Listing it marks the block unfinished")
+        crate::words::join(&words(&sentences)).contains(
+            "Accepts `M1/M2: end_dummies`: no room. Listing it marks the block unfinished"
+        )
     );
     let listed = self::listed(
         &[
-            "matching|M1/M2: dummies||no room",
-            "matching|M3/M4: dummies||no room",
+            "matching|M1/M2: end_dummies||no room",
+            "matching|M3/M4: end_dummies||no room",
         ],
         &["matching"],
     );

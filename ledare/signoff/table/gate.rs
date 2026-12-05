@@ -784,7 +784,7 @@ fn alias_fits(line: &Line, item: &Item) -> bool {
             }
             crate::matching::CROSSING => {
                 item.accepted_by == crate::matching::WAIVER
-                    && item.item == format!("{alias}: no unrelated conductors")
+                    && item.item == format!("{alias}: {}", crate::matching::NO_UNRELATED)
             }
             _ => false,
         },
