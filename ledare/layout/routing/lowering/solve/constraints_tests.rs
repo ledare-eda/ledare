@@ -406,6 +406,46 @@ fn distances_by_tied_classes_are_the_longest_paths() {
 }
 
 #[test]
+fn distances_asked_as_differences_are_added_are_those_of_all_of_them() {
+    // Differences added one at a time, each distance asked in between, as
+    // the completion asks them and states its orders: one that closes no
+    // cycle grows the paths kept, one that ties two variables or closes a
+    // cycle finds them again; every distance, and the cycle's conflict, is
+    // what differences given all at once give.
+    let steps: [(&str, &str, i64); 9] = [
+        ("$zero", "a", 0),
+        ("a", "b", 3),
+        ("b", "c", 2),
+        ("c", "$row.top", 1),
+        ("$zero", "d", 4),
+        ("d", "c", 1),
+        ("c", "b", -2),
+        ("a", "c", 6),
+        ("c", "a", -5),
+    ];
+    let all = ["$zero", "$row.top", "a", "b", "c", "d"];
+    let mut c = constraints(1, &[]);
+    for (k, &(a, b, d)) in steps.iter().enumerate() {
+        add(&mut c, a, b, d, "a step");
+        let mut fresh = constraints(1, &[]);
+        for &(a, b, d) in &steps[..=k] {
+            add(&mut fresh, a, b, d, "a step");
+        }
+        for before in all {
+            for after in all {
+                assert_eq!(
+                    c.distance(before, after),
+                    fresh.distance(before, after),
+                    "step {k}: {before} to {after}"
+                );
+            }
+        }
+    }
+    // c - a >= 6 and a - c >= -5 add up to more than nothing.
+    assert!(c.distance("a", "b").is_err());
+}
+
+#[test]
 fn least_with_a_reflection_takes_its_objective_then_each_tie_in_turn() {
     // least takes its objective first, c, then each tie in turn, a, then b.
     // a+b=2c with b>=a>=100 gives c>=100; at c=100 both endpoints

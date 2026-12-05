@@ -128,7 +128,84 @@ fn tied_paths_match_named_paths_across_feasible_systems() {
 }
 
 #[test]
-fn indexed_class_paths_keep_sums_wider_than_an_edge() {
+fn grown_tied_paths_match_paths_found_again() {
+    // The random feasible systems' edges added one at a time to classes
+    // tied of the first few, each asked between additions so that its
+    // kept paths grow: each edge that ties no classes grows them, an edge
+    // back by as much as one already held finds them again, as
+    // `Constraints::add` does, and every distance is the longest path of
+    // the edges so far, the larger of two between the same variables.
+    for case in 0..100 {
+        let mut numbers = Numbers(case * 2_654_435_761 + 7);
+        let count = 2 + (numbers.next() % 20) as usize;
+        let names: Vec<_> = (0..count).map(|i| format!("v{i}")).collect();
+        let potentials: Vec<_> = (0..count)
+            .map(|_| (numbers.next() % 2_001) as i64 - 1_000)
+            .collect();
+        let mut edges = Vec::new();
+        for i in (0..count - 1).step_by(3) {
+            let distance = potentials[i + 1] - potentials[i];
+            edges.push((i, i + 1, distance));
+            edges.push((i + 1, i, -distance));
+        }
+        for _ in 0..3 * count {
+            let before = (numbers.next() % count as u64) as usize;
+            let after = (numbers.next() % count as u64) as usize;
+            let distance = potentials[after] - potentials[before] - (numbers.next() % 3) as i64;
+            edges.push((before, after, distance));
+        }
+        let first = edges.len().min(4);
+        let mut held: Ordered<(String, String), i64> = Ordered::new();
+        let hold = |held: &mut Ordered<(String, String), i64>, (a, b, d): (usize, usize, i64)| {
+            let key = (names[a].clone(), names[b].clone());
+            if held.get(&key).is_none_or(|&known| known < d) {
+                held.insert(key, d);
+            }
+        };
+        let as_edges = |held: &Ordered<(String, String), i64>| -> Vec<(String, String, i64)> {
+            held.iter()
+                .map(|((a, b), &d)| (a.clone(), b.clone(), d))
+                .collect()
+        };
+        for &edge in &edges[..first] {
+            hold(&mut held, edge);
+        }
+        let mut tied = Tied::new(&as_edges(&held));
+        let mut rebuilt = 0;
+        for &(a, b, d) in &edges[first..] {
+            let back = held.get(&(names[b].clone(), names[a].clone())).copied();
+            let ties = a == b || back.is_some_and(|back| back + d >= 0);
+            hold(&mut held, (a, b, d));
+            if ties {
+                tied = Tied::new(&as_edges(&held));
+                rebuilt += 1;
+            } else {
+                tied.grow(&names[a], &names[b], d);
+            }
+            let mut out: Adjacency<String> = Ordered::new();
+            for ((x, y), &e) in held.iter() {
+                out.setdefault(x.clone(), Ordered::new)
+                    .insert(y.clone(), i128::from(e));
+            }
+            for before in &names {
+                let paths = longest(before, &out);
+                for after in &names {
+                    for anchor in [false, true] {
+                        assert_eq!(
+                            tied.distance(before, after, anchor),
+                            paths.get(after).copied(),
+                            "case {case}, {before} -> {after}, anchor {anchor}"
+                        );
+                    }
+                }
+            }
+        }
+        assert!(rebuilt < edges.len() - first, "case {case} grew some");
+    }
+}
+
+#[test]
+fn tied_class_paths_keep_sums_wider_than_an_edge() {
     let edges = [
         ("a", "b", i64::MAX),
         ("b", "a", -i64::MAX),

@@ -4307,27 +4307,35 @@ objects that the reason names, so that `draw` can say where a diagram draws each
 that shows the contradiction. A constraint that lowering adds needs both, as a
 report would otherwise name it without saying where to look. The difference
 solve's conflict is the cycle that Bellman-Ford's predecessors lead to, which a
-simple positive cycle makes irreducible at no cost. The predecessors are those
-that all its passes, one per variable, would leave, as `draw` turns the orders
-that a conflict names and another cycle could draw another layout: the check
-stops once its passes repeat, with a period of up to 32 passes, where the rest
-would change no predecessor (`differences::positive_cycle`). A period whose
-passes repeat but some margin of which changes its sign by the last pass is
-taken only once none does, and isn't tried again, nor its multiples, before the
-pass at which the first does, which the margins' growth gives: a fault in that
-pass could only mistime the trying. With periods of up to 4, the check ran every
-pass of the folded cascode's contradictions whose period is longer, over a third
-of its draw (commit 2227d3f1e). The metric solve's comes from a deletion filter
-(drop rows, a chunk at a time, keeping each drop where the rest still can't
-hold), from the smallest group of rows sharing variables that can't hold, then
-the rows that CP-SAT's assumptions single out of it (a core: each row enforced
-by a literal that the solve assumes), all in one call of the native solver ("The
-metric solve runs CP-SAT, ..."), its solves in integers, which also catch a
-contradiction on the grid alone (a free centre between two points an odd number
-of grid steps apart). Every solve of the narrowing is so guarded, its own form,
-in which its first solve finds the core, so that each of its solves takes the
-same path. Only the first solve's rows can be in a conflict: the fixed rows of
-the solves after it (the wire length, the extent, the tie-breaks) are the
+simple positive cycle makes irreducible at no cost. A difference added to
+differences already checked, as the completion states its orders one at a time,
+is checked by the longest path back across it, which the paths kept between the
+tied classes give and which then grow by it (`Constraints::still_checked`,
+`Tied::grow`); only one that could close such a cycle or tie two variables runs
+the check again, on all of them, so that the conflict is the cycle that the
+whole check finds. *Rejected:* the check and the classes' paths found again
+after every difference added (on the 8-bit `blocks/cdac`, the decide pass's
+completion took 37 s so, and takes 7 s with the paths kept). The predecessors
+are those that all its passes, one per variable, would leave, as `draw` turns
+the orders that a conflict names and another cycle could draw another layout:
+the check stops once its passes repeat, with a period of up to 32 passes, where
+the rest would change no predecessor (`differences::positive_cycle`). A period
+whose passes repeat but some margin of which changes its sign by the last pass
+is taken only once none does, and isn't tried again, nor its multiples, before
+the pass at which the first does, which the margins' growth gives: a fault in
+that pass could only mistime the trying. With periods of up to 4, the check ran
+every pass of the folded cascode's contradictions whose period is longer, over a
+third of its draw (commit 2227d3f1e). The metric solve's comes from a deletion
+filter (drop rows, a chunk at a time, keeping each drop where the rest still
+can't hold), from the smallest group of rows sharing variables that can't hold,
+then the rows that CP-SAT's assumptions single out of it (a core: each row
+enforced by a literal that the solve assumes), all in one call of the native
+solver ("The metric solve runs CP-SAT, ..."), its solves in integers, which also
+catch a contradiction on the grid alone (a free centre between two points an odd
+number of grid steps apart). Every solve of the narrowing is so guarded, its own
+form, in which its first solve finds the core, so that each of its solves takes
+the same path. Only the first solve's rows can be in a conflict: the fixed rows
+of the solves after it (the wire length, the extent, the tie-breaks) are the
 solver's own, and an infeasible verdict there stays its fault. The origin is
 left out at 0, and an equality's two differences of one reason are one unit,
 kept or dropped together: a half kept alone and shown as the equality would
