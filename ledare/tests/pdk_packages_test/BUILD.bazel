@@ -1958,6 +1958,8 @@ pdk_tools_agreement_test(
     ],
     expected_drc_config = ["//third_party/drc/sky130A:decks"],
     expected_high_voltage_wells_config = ["//pdks/sky130A:sky130A_high_voltage_wells_binpb"],
+    expected_preferred_resistor_currents_config = ["//pdks/sky130A:sky130A_preferred_resistor_currents_config"],
+    expected_resistor_currents_config = ["//pdks/sky130A:sky130A_resistor_currents_config"],
     expected_voltages_config = ["//pdks/sky130A:sky130A_voltages_config"],
     target_under_test = "//pdks/sky130A",
 )
@@ -1969,6 +1971,7 @@ pdk_tools_agreement_test(
         "//pdks/gf180mcuD:gf180mcuD_voltages_config",
     ],
     expected_drc_config = ["//third_party/drc/gf180mcuD:decks"],
+    expected_resistor_currents_config = ["//pdks/gf180mcuD:gf180mcuD_resistor_currents_config"],
     expected_voltages_config = ["//pdks/gf180mcuD:gf180mcuD_voltages_config"],
     target_under_test = "//pdks/gf180mcuD",
 )
@@ -2967,6 +2970,42 @@ fails_to_build_test(
     name = "tool_pool_wrapped_foreign_readings_refused_test",
     message = "voltages_report, reads the \"voltages\" readings, not \"resistor_currents\"",
     target_under_test = ":tool_pool_wrapped_foreign_readings",
+)
+
+ledare_check_tool(
+    name = "tool_pool_resistor_currents_foreign_readings",
+    mnemonic = "LedareResistorCurrentsReport",
+    program = "//ledare/toolbox/signoff:resistor_currents_report",
+    readings = "voltages",
+    reads_circuit = True,
+    reads_periods = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "tool_pool_resistor_currents_foreign_readings_refused_test",
+    message = "resistor_currents_report, reads the \"resistor_currents\" readings, not \"voltages\"",
+    target_under_test = ":tool_pool_resistor_currents_foreign_readings",
+)
+
+ledare_check_tool(
+    name = "tool_pool_preferred_resistor_currents_foreign_readings",
+    mnemonic = "LedarePreferredResistorCurrentsReport",
+    program = "//ledare/toolbox/signoff:preferred_resistor_currents_report",
+    readings = "resistor_currents",
+    reads_circuit = True,
+    reads_periods = True,
+    reads_pools = ["electromigration"],
+    shape = "pool_check",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "tool_pool_preferred_resistor_currents_foreign_readings_refused_test",
+    message = "preferred_resistor_currents_report, reads the \"preferred_resistor_currents\" readings, not \"resistor_currents\"",
+    target_under_test = ":tool_pool_preferred_resistor_currents_foreign_readings",
 )
 
 # A pool check's tool states the readings that its program reads.

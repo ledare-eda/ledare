@@ -39,7 +39,7 @@ process before step 16j:
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import assert_never
 
@@ -76,14 +76,14 @@ from ledare.signoff.readings import (
     voltages_part,
 )
 from ledare.signoff.readings_pb2 import PoolReadings
-from ledare.signoff.resistor_currents import (
-    preferred_resistor_currents_program,
-    resistor_currents_program,
-)
 from ledare.signoff.voltages import voltages_report_pb2
 from ledare.spec.conditions import SUPPLY_CLASS, Condition
 from ledare.toolbox.signoff import config_files
 from ledare.toolbox.signoff.high_voltage_wells import high_voltage_wells_program
+from ledare.toolbox.signoff.resistor_currents import (
+    preferred_resistor_currents_program,
+    resistor_currents_program,
+)
 from ledare.toolbox.signoff.voltages import voltages_program
 
 
@@ -517,6 +517,28 @@ def _hv_wells_configs(fixture: PoolFixture) -> Sequence[bytes | Path]:
         )
 
 
+def _resistor_currents_configs(
+    hazard: str,
+) -> Callable[[PoolFixture], Sequence[bytes | Path]]:
+    reader = (
+        config_files.resistor_currents
+        if hazard == resistor_currents_program.HAZARD
+        else config_files.preferred_resistor_currents
+    )
+
+    def configs(fixture: PoolFixture) -> Sequence[bytes | Path]:
+        if fixture.signoff is not None:
+            return (getattr(fixture.signoff, hazard).SerializeToString(),)
+        try:
+            return (reader(fixture.pdk.name),)
+        except FileNotFoundError:
+            return (
+                getattr(signoff_lib.file_of(fixture.pdk), hazard).SerializeToString(),
+            )
+
+    return configs
+
+
 def _voltages_configs(fixture: PoolFixture) -> Sequence[bytes | Path]:
     if fixture.answers is not None:
         return (fixture.answers.SerializeToString(),)
@@ -526,12 +548,14 @@ def _voltages_configs(fixture: PoolFixture) -> Sequence[bytes | Path]:
 PROGRAMS: Mapping[str, Program] = {
     resistor_currents_program.HAZARD: Program(
         resistor_currents_program.PROGRAM,
-        signoff=True,
+        signoff=False,
+        configs=_resistor_currents_configs(resistor_currents_program.HAZARD),
         report=resistor_currents_program.REPORT,
     ),
     preferred_resistor_currents_program.HAZARD: Program(
         preferred_resistor_currents_program.PROGRAM,
-        signoff=True,
+        signoff=False,
+        configs=_resistor_currents_configs(preferred_resistor_currents_program.HAZARD),
         report=preferred_resistor_currents_program.REPORT,
     ),
     high_voltage_wells_program.HAZARD: Program(

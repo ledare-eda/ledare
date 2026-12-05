@@ -22,6 +22,9 @@ load(
     "channel_pool",
     "drc_tool",
     "electromigration_pool",
+    "preferred_resistor_currents_tool",
+    "resistor_currents_config",
+    "resistor_currents_tool",
     "signoff_tool",
 )
 load("//LICENSES:lint.bzl", "license_check")
@@ -177,6 +180,24 @@ signoff_tool(
     estimates = ["//pdks/gf180mcuD:estimated_mos_capacitor_area"],
 )
 
+resistor_currents_config(
+    name = "public_resistor_currents_config",
+    testonly = True,
+    src = "public_resistor_currents.txtpb",
+)
+
+resistor_currents_tool(
+    name = "public_resistor_currents_tool",
+    testonly = True,
+    config = [":public_resistor_currents_config"],
+)
+
+preferred_resistor_currents_tool(
+    name = "public_preferred_resistor_currents_tool",
+    testonly = True,
+    config = [":public_resistor_currents_config"],
+)
+
 electromigration_pool(
     name = "public_electromigration_pool",
     testonly = True,
@@ -216,6 +237,9 @@ build_test(
         ":public_magic_extraction",
         ":public_netgen_lvs",
         ":public_pdk_fill",
+        ":public_preferred_resistor_currents_tool",
+        ":public_resistor_currents_config",
+        ":public_resistor_currents_tool",
         ":public_signoff_tool",
         ":public_signoff_tool_config",
         "//ledare/toolbox/fill:config_proto",

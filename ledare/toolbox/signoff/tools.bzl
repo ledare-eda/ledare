@@ -20,10 +20,12 @@ their guideline's 24 MB and the diode bias's 5 MB.
 
 load("//ledare:pdk.bzl", "ledare_check_tool", "ledare_pool")
 load("//ledare/toolbox/signoff/program:config.bzl", "signoff_tool_config")
+load("//ledare/toolbox/signoff/resistor_currents:config.bzl", _resistor_currents_config = "resistor_currents_config")
 load("//ledare/toolbox/signoff/voltages:config.bzl", _voltages_config = "voltages_config")
 
 visibility("public")
 
+resistor_currents_config = _resistor_currents_config
 voltages_config = _voltages_config
 
 def drc_tool(name, config = [], **kwargs):
@@ -159,7 +161,6 @@ def resistor_currents_tool(name, config = [], **kwargs):
         reads_pools = ["electromigration"],
         reads_circuit = True,
         reads_periods = True,
-        reads_signoff = True,
         circuit_mode = True,
         config = config,
         **kwargs
@@ -178,7 +179,6 @@ def preferred_resistor_currents_tool(name, config = [], **kwargs):
         reads_pools = ["electromigration"],
         reads_circuit = True,
         reads_periods = True,
-        reads_signoff = True,
         circuit_mode = True,
         config = config,
         **kwargs

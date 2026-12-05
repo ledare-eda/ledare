@@ -23,17 +23,18 @@ from ledare.signoff import fixture_files
 from ledare.signoff.fixture_files import Fixture, PoolFixture, Program
 from ledare.signoff.readings import condition_part
 from ledare.signoff.readings_pb2 import PoolReadings
-from ledare.signoff.resistor_currents import (
-    resistor_currents_program,
-    resistor_currents_report_pb2,
-)
+from ledare.signoff.resistor_currents import resistor_currents_report_pb2
 from ledare.spec.conditions import Condition
+from ledare.toolbox.signoff import config_files
+from ledare.toolbox.signoff.resistor_currents import resistor_currents_program
 
-# The resistor current check's program, which reads the sign-off file.
+# The resistor current check's program, which reads its `ResistorCurrents`
+# configuration via `--config`.
 _PROGRAMS = {
     "resistor_currents": Program(
         resistor_currents_program.PROGRAM,
-        signoff=True,
+        signoff=False,
+        configs=lambda fixture: (config_files.resistor_currents(fixture.pdk.name),),
         report=resistor_currents_program.REPORT,
     )
 }

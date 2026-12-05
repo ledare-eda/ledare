@@ -40,14 +40,14 @@ from ledare.signoff.diode_bias import diode_bias_report_pb2
 from ledare.signoff.electromigration.shapes import ElectromigrationError
 from ledare.signoff.readings import Readings
 from ledare.signoff.readings_pb2 import PoolReadings
-from ledare.signoff.resistor_currents import (
-    preferred_resistor_currents_program,
-    resistor_currents_program,
-)
 from ledare.signoff.voltages import voltages_report_pb2
 from ledare.spec.conditions import Condition
 from ledare.toolbox.signoff import config_files
 from ledare.toolbox.signoff.diode_bias import diode_bias_program
+from ledare.toolbox.signoff.resistor_currents import (
+    preferred_resistor_currents_program,
+    resistor_currents_program,
+)
 from ledare.toolbox.signoff.voltages import voltages_program
 
 GF180 = pdk_testing.load("gf180mcuD")
@@ -375,10 +375,17 @@ class PartTest(unittest.TestCase):
         if stale:
             message.MergeFrom(currents)
             currents = PoolReadings()
-        for program in (resistor_currents_program, preferred_resistor_currents_program):
+        for program, config_reader in (
+            (resistor_currents_program, config_files.resistor_currents),
+            (
+                preferred_resistor_currents_program,
+                config_files.preferred_resistor_currents,
+            ),
+        ):
 
             def run_resistor(
                 program: Any = program,
+                config_reader: Any = config_reader,
                 package: circuit_pb2.Package = package,
                 message: PoolReadings = message,
                 part: PoolReadings = currents,
@@ -393,15 +400,20 @@ class PartTest(unittest.TestCase):
                 )
                 found = program.measure(given).SerializeToString()
                 # The program run directly on the readings' file, as its
-                # action runs it, apart from the sweep's Python that the
-                # other side runs it through (commit 77d849af8).
+                # action runs it, by the PDK's compiled tool configuration,
+                # apart from the sweep's Python that the other side runs it
+                # through (commit 77d849af8).
                 fixture = fixture_files.PoolFixture(
                     package, SKY130, _written(message, part), target="//t:b"
                 )
                 expected = fixture_files.pool_report(
                     program.HAZARD,
                     fixture,
-                    fixture_files.Program(program.PROGRAM, signoff=True),
+                    fixture_files.Program(
+                        program.PROGRAM,
+                        signoff=False,
+                        configs=lambda f, reader=config_reader: (reader(f.pdk.name),),
+                    ),
                 )
                 return found, expected
 

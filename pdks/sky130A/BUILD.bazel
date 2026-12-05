@@ -28,6 +28,7 @@ load(
     "narrow_poly_tool",
     "poly_currents_tool",
     "preferred_resistor_currents_tool",
+    "resistor_currents_config",
     "resistor_currents_tool",
     "signoff_tool",
     "voltages_config",
@@ -54,6 +55,8 @@ exports_files(
         "sky130A_fill.txtpb",
         "sky130A_high_voltage_wells.txtpb",
         "sky130A_lvs.txtpb",
+        "sky130A_preferred_resistor_currents.txtpb",
+        "sky130A_resistor_currents.txtpb",
         "sky130A_signoff.txtpb",
         "sky130A_signoff_tool.txtpb",
         "sky130A_voltages.txtpb",
@@ -423,14 +426,24 @@ voltages_tool(
     config = [":sky130A_voltages_config"],
 )
 
+resistor_currents_config(
+    name = "sky130A_resistor_currents_config",
+    src = "sky130A_resistor_currents.txtpb",
+)
+
 resistor_currents_tool(
     name = "resistor_currents_tool",
-    config = [":sky130A_signoff_binpb"],
+    config = [":sky130A_resistor_currents_config"],
+)
+
+resistor_currents_config(
+    name = "sky130A_preferred_resistor_currents_config",
+    src = "sky130A_preferred_resistor_currents.txtpb",
 )
 
 preferred_resistor_currents_tool(
     name = "preferred_resistor_currents_tool",
-    config = [":sky130A_signoff_binpb"],
+    config = [":sky130A_preferred_resistor_currents_config"],
 )
 
 binary_proto(

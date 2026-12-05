@@ -145,8 +145,6 @@ _LEDARE_POOL_PROGRAMS = {
     Label("//ledare/signoff/hot_carriers:hot_carriers_report"): "hot_carriers",
     Label("//ledare/signoff/poly_currents:narrow_poly_report"): "narrow_poly",
     Label("//ledare/signoff/poly_currents:poly_currents_report"): "poly_currents",
-    Label("//ledare/signoff/resistor_currents:preferred_resistor_currents_report"): "preferred_resistor_currents",
-    Label("//ledare/signoff/resistor_currents:resistor_currents_report"): "resistor_currents",
 }
 
 # The readings that the pools' readings program writes, a file of each

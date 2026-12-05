@@ -26,6 +26,7 @@ load(
     "hot_carriers_tool",
     "narrow_poly_tool",
     "poly_currents_tool",
+    "resistor_currents_config",
     "resistor_currents_tool",
     "signoff_tool",
     "voltages_config",
@@ -51,6 +52,7 @@ exports_files(
         "gf180mcuD_estimates.txtpb",
         "gf180mcuD_fill.txtpb",
         "gf180mcuD_lvs.txtpb",
+        "gf180mcuD_resistor_currents.txtpb",
         "gf180mcuD_signoff.txtpb",
         "gf180mcuD_signoff_tool.txtpb",
         "gf180mcuD_voltages.txtpb",
@@ -405,9 +407,14 @@ voltages_tool(
     config = [":gf180mcuD_voltages_config"],
 )
 
+resistor_currents_config(
+    name = "gf180mcuD_resistor_currents_config",
+    src = "gf180mcuD_resistor_currents.txtpb",
+)
+
 resistor_currents_tool(
     name = "resistor_currents_tool",
-    config = [":gf180mcuD_signoff_binpb"],
+    config = [":gf180mcuD_resistor_currents_config"],
 )
 
 poly_currents_tool(

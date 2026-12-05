@@ -5,10 +5,10 @@
 # proto-message: ledare.ReportGoldens
 #
 # The reports of the fixtures of
-#   //ledare/signoff/resistor_currents:resistor_currents_pool_reports_golden_test
+#   //ledare/toolbox/signoff/resistor_currents:resistor_currents_pool_reports_golden_test
 # whole, as their checks' programs wrote them. After a change that is meant
 # to change them, update this file with
-#   bazel run //ledare/signoff/resistor_currents:resistor_currents_pool_reports_golden_test -- --update
+#   bazel run //ledare/toolbox/signoff/resistor_currents:resistor_currents_pool_reports_golden_test -- --update
 reports {
   name: "decked_gf180mcuD:preferred_resistor_currents"
   resistor_currents {

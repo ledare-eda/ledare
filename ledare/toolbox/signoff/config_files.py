@@ -38,3 +38,14 @@ def diode_bias(pdk: str) -> Path:
 def high_voltage_wells(pdk: str) -> Path:
     """`pdk`'s compiled `HighVoltageWells` (`<pdk>_high_voltage_wells.binpb`)."""
     return _path(pdk, "high_voltage_wells")
+
+
+def resistor_currents(pdk: str) -> Path:
+    """`pdk`'s compiled `ResistorCurrents` (`<pdk>_resistor_currents_config.binpb`)."""
+    return _path(pdk, "resistor_currents_config")
+
+
+def preferred_resistor_currents(pdk: str) -> Path:
+    """`pdk`'s compiled preferred `ResistorCurrents`
+    (`<pdk>_preferred_resistor_currents_config.binpb`)."""
+    return _path(pdk, "preferred_resistor_currents_config")
