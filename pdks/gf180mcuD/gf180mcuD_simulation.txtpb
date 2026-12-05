@@ -1,0 +1,441 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+# proto-file: ledare/pdk/simulation.proto
+# proto-message: ledare.Simulation
+#
+# The ngspice simulator's configuration for gf180mcuD, which
+# `ngspice_simulator(config = ...)` takes: the files and sections of the
+# PDK's models that a deck includes, how its netlists write the PDK's
+# cells, and how Ledare's copies of the models deal their mismatch and
+# write its estimate of the stress. Paths are relative to the PDK's root.
+# The descriptor, gf180mcuD.txtpb, keeps the facts about the models that stay
+# the PDK's (decisions/pdks_and_tools.md, "`Simulation` is a file of its
+# own, ...").
+
+# The "fets_mm" section (loaded by every corner) wraps each MOSFET model in
+# a subcircuit of the same name, which adds mismatch; M devices would bypass
+# it.
+mosfet_form: SUBCIRCUIT
+length_unit_m: 1
+includes: "gf180mcuD/libs.tech/ngspice/design.ngspice"
+# The MIM capacitors' models, whose sizes the passive corners' "mimcap_*"
+# sections set.
+always {
+  file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+  section: "cap_mim"
+}
+
+# The diodes' models at their typical corner, at every corner: GF gives
+# its diodes corners of their own ("diode_ss", "diode_ff"), which pair
+# with none of the MOSFETs' or the passives'.
+diodes {
+  file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+  section: "diode_typical"
+}
+# Each MOSFET corner's section holds its MOSFETs alone. GF180MCU gives
+# its resistors' ("res_*") corners and its MIM capacitors' ("mimcap_*")
+# apart, "ss" for the high resistance or capacitance and "ff" for the low,
+# so each passive corner, as SKY130 pairs them, is a resistors' section
+# and a capacitors', the same with every MOSFET corner. The resistors'
+# sections load the resistors' models (res_* includes the "res" section
+# of sm141064.spice): loading the "res" section of sm141064.ngspice as
+# well breaks them.
+corners {
+  name: "ff"
+  libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "ff" }
+  passive_corners {
+    name: "hh"
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "res_ss"
+    }
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "mimcap_ss"
+    }
+  }
+  passive_corners {
+    name: "hl"
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "res_ss"
+    }
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "mimcap_ff"
+    }
+  }
+  passive_corners {
+    name: "lh"
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "res_ff"
+    }
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "mimcap_ss"
+    }
+  }
+  passive_corners {
+    name: "ll"
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "res_ff"
+    }
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "mimcap_ff"
+    }
+  }
+  passive_corners {
+    name: "tt"
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "res_typical"
+    }
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "mimcap_typical"
+    }
+  }
+}
+corners {
+  name: "fs"
+  libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "fs" }
+  passive_corners {
+    name: "hh"
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "res_ss"
+    }
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "mimcap_ss"
+    }
+  }
+  passive_corners {
+    name: "hl"
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "res_ss"
+    }
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "mimcap_ff"
+    }
+  }
+  passive_corners {
+    name: "lh"
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "res_ff"
+    }
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "mimcap_ss"
+    }
+  }
+  passive_corners {
+    name: "ll"
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "res_ff"
+    }
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "mimcap_ff"
+    }
+  }
+  passive_corners {
+    name: "tt"
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "res_typical"
+    }
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "mimcap_typical"
+    }
+  }
+}
+corners {
+  name: "sf"
+  libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "sf" }
+  passive_corners {
+    name: "hh"
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "res_ss"
+    }
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "mimcap_ss"
+    }
+  }
+  passive_corners {
+    name: "hl"
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "res_ss"
+    }
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "mimcap_ff"
+    }
+  }
+  passive_corners {
+    name: "lh"
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "res_ff"
+    }
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "mimcap_ss"
+    }
+  }
+  passive_corners {
+    name: "ll"
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "res_ff"
+    }
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "mimcap_ff"
+    }
+  }
+  passive_corners {
+    name: "tt"
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "res_typical"
+    }
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "mimcap_typical"
+    }
+  }
+}
+corners {
+  name: "ss"
+  libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "ss" }
+  passive_corners {
+    name: "hh"
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "res_ss"
+    }
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "mimcap_ss"
+    }
+  }
+  passive_corners {
+    name: "hl"
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "res_ss"
+    }
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "mimcap_ff"
+    }
+  }
+  passive_corners {
+    name: "lh"
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "res_ff"
+    }
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "mimcap_ss"
+    }
+  }
+  passive_corners {
+    name: "ll"
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "res_ff"
+    }
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "mimcap_ff"
+    }
+  }
+  passive_corners {
+    name: "tt"
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "res_typical"
+    }
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "mimcap_typical"
+    }
+  }
+}
+corners {
+  name: "tt"
+  libs {
+    file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+    section: "typical"
+  }
+  passive_corners {
+    name: "hh"
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "res_ss"
+    }
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "mimcap_ss"
+    }
+  }
+  passive_corners {
+    name: "hl"
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "res_ss"
+    }
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "mimcap_ff"
+    }
+  }
+  passive_corners {
+    name: "lh"
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "res_ff"
+    }
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "mimcap_ss"
+    }
+  }
+  passive_corners {
+    name: "ll"
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "res_ff"
+    }
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "mimcap_ff"
+    }
+  }
+  passive_corners {
+    name: "tt"
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "res_typical"
+    }
+    libs {
+      file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice"
+      section: "mimcap_typical"
+    }
+  }
+}
+mismatch_params { name: "sw_stat_mismatch" value: "1" }
+process_params { name: "sw_stat_global" value: "1" }
+# Scales mismatch for parallel devices (m).
+mosfet_parallel_param: "par"
+# What an extracted netlist's MOSFET may carry: Magic's w, l, ad, as, pd
+# and ps, and the extraction's nrd, nrs, sa and sb.
+mosfet_parameters: [
+  "w",
+  "l",
+  "ad",
+  "as",
+  "pd",
+  "ps",
+  "nrd",
+  "nrs",
+  "sa",
+  "sb"
+]
+# The "fets_mm" section, which every MOSFET corner's section and
+# "statistical" load from sm141064.spice, wraps each MOSFET model in the
+# subcircuit that the netlists call, which shifts its instance by
+# `delvto` and `mulu0` for its mismatch; Ledare's copies of the models
+# add its estimate of the diffusion's stress to both
+# (gf180mcuD_estimates.txtpb,
+# ledare/toolbox/ngspice/models/stress_models.py).
+stress_subcircuits {
+  section {
+    file: "gf180mcuD/libs.tech/ngspice/sm141064.spice"
+    section: "fets_mm"
+  }
+  delvto: "mis_vth*sw_stat_mismatch"
+  mulu0: "1-mis_k*sw_stat_mismatch"
+}
+# Loading the models takes about 0.01 s, but each session is a solver
+# action, whose start, the kernel's, takes about 0.15 s, most of a
+# sample's time; mc_source takes milliseconds.
+monte_carlo_session: 8
+# The random parameters of each cell that varies, in its definition,
+# which the copy of the models for Monte Carlo samples takes from each
+# instance. GF's ngspice models draw no resistor's mismatch, but the
+# copy draws `poly_p`'s, ppolyf_u's, as GF's Xyce models do (below).
+# ppolyf_u_1k, `poly_high`, has none in either, as GF's model document
+# marks its local statistical model N (table 1.4.4): its mismatch is
+# Ledare's estimate (gf180mcuD_estimates.txtpb).
+mismatch_cells {
+  cell: "nfet_03v3"
+  parameters: [ "mis_k", "mis_vth" ]
+}
+mismatch_cells {
+  cell: "pfet_03v3"
+  parameters: [ "mis_k", "mis_vth" ]
+}
+mismatch_cells {
+  cell: "nfet_06v0"
+  parameters: [ "mis_k", "mis_vth" ]
+}
+mismatch_cells {
+  cell: "pfet_06v0"
+  parameters: [ "mis_k", "mis_vth" ]
+}
+# The models vary the MIM capacitors with the die alone
+# (mc_c_cox_2p0ff), so the copy adds their mismatch. The PDK's electrical
+# specification gives only "Matching (adjacent capacitors), C = 1 pF: at
+# most 1 %" (section 6.2, MIM Capacitor, the same for every option),
+# which Ledare reads as 3 sigma of the two capacitors' difference: a
+# sigma of 1/3 % / sqrt(2) = 0.236 % for one of 500 um^2, 1 pF at
+# 2 fF/um^2, so A = 0.236 % x sqrt(500 um^2) = 5.27 % um: pessimistic
+# if the 1 % is a limit that the capacitors' spread keeps well within
+# (decisions/netlists_and_simulation.md).
+mismatch_cells {
+  cell: "cap_mim_2f0fF"
+  added {
+    parameter: "c_c0"
+    area: "c_area"
+    parallel: "par"
+    coefficient { value: 5.27 unit: "%*um" }
+  }
+}
+# GF's model document gives ppolyf_u a local statistical model (table
+# 1.4.4, Y), and its Xyce models draw its body's mismatch from a pair's
+# coefficient, par_r = 0.021 (libs.tech/xyce/sm141064.xyce, line 38370):
+# mis_r = agauss(0, 0.7071*par_r*1e-06/sqrt(par*(r_l)*(r_w)), 1), and
+# the body's resistance times 1 + mis_r, a unit's 1.48 % um. Its ngspice
+# models set mis_r to 0, as they have since their first release (commit
+# 92ec4b2e5e, 2022-07-20), for no reason that is known, so the copy puts
+# GF's back (decisions/netlists_and_simulation.md, "A cell whose models
+# set to 0 a mismatch that the PDK's other models draw ..."). The Xyce
+# models draw nplus_u's, pplus_u's and npolyf_u's alike; no class names
+# them.
+mismatch_cells {
+  cell: "ppolyf_u"
+  restored {
+    parameter: "mis_r"
+    area: [ "r_l", "r_w" ]
+    parallel: "par"
+    pair_coefficient { value: 0.021 unit: "um" }
+  }
+}
+# As the PDK's xschem examples recommend.
+spiceinit: "set ngbehavior=hsa"

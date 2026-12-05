@@ -45,8 +45,8 @@ pub const USAGE: &str = "usage: bench_view --bench=<file.bench> --spec=<file.spe
     --descriptors=<FileDescriptorSet> --parameters-type=<full name> \
     --requirements-type=<full name> [--type=<name>=<description>]... \
     --circuit=<schematic_circuit.binpb> --parameters=<binpb> --requirements=<binpb> \
-    --pdk-descriptor=<binpb> [--scenes-dir=<dir>] --block=<name> --pdk=<name> \
-    [--bench-name=<path>] [--spec-name=<path>] \
+    --pdk-descriptor=<binpb> --simulation=<binpb> [--scenes-dir=<dir>] \
+    --block=<name> --pdk=<name> [--bench-name=<path>] [--spec-name=<path>] \
     [--output=<page.html>] [--summary=<summary.txt>] [--data=<view.binpb>] \
     [--report=<schematic|postlayout>=<report.binpb>]... \
     [--calls=<schematic|postlayout>=<extracted.binpb>]... \

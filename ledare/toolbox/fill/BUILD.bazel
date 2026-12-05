@@ -21,19 +21,17 @@ exports_files(
 
 # Configuration schema for Ledare's fill tool (`pdk_fill`): the PDK's fill
 # generator (KLayout script or Magic fill style), with paths relative to
-# `PDK_ROOT`. Reuses `ledare.KlayoutFill` and `ledare.MagicFill` from
-# `pdk.proto` until the descriptor is stripped.
+# `PDK_ROOT`, which the descriptor held until step 4 of
+# proposals/pdk_packages.md.
 proto_library(
     name = "config_proto",
     srcs = ["config.proto"],
     visibility = ["//visibility:public"],
-    deps = ["//ledare/pdk:pdk_proto"],
 )
 
 buffa_rust_library(
     name = "config_rust_proto",
     proto = ":config_proto",
-    deps = ["//ledare/pdk:pdk_rust_proto"],
 )
 
 # Each block's own fill, from its PDK's generator (`FillConfig`), and the marks
@@ -178,7 +176,7 @@ rust_library(
 )
 
 # Exposes each built-in PDK's `FillConfig` via `PdkInfo.fill.config` (not a
-# hard-coded label) for the agreement test and generator tests.
+# hard-coded label) for the generator tests.
 [
     pdk_fill_tool_config(
         name = pdk + "_fill_tool_config",
@@ -187,47 +185,6 @@ rust_library(
     )
     for pdk in PDKS
 ]
-
-# Holds each built-in PDK's `PdkInfo.fill.config` (`FillConfig`) equal to the
-# still-retained `Pdk.verification.fill` generator fields, validates its path
-# relative to `PDK_ROOT`, and verifies the referenced file exists under
-# `PDK_ROOT` in `PdkInfo.fill.files`.
-rust_test(
-    name = "descriptor_agreement_test",
-    size = "small",
-    srcs = ["descriptor_agreement_test.rs"],
-    args = ["--test-threads=1"],
-    data = [
-        target
-        for pdk in PDKS
-        for target in (
-            PDK_TARGETS[pdk].descriptor_binpb,
-            PDK_TARGETS[pdk].runfiles_manifest,
-            ":" + pdk + "_fill_tool_config",
-        )
-    ],
-    edition = RUST_EDITION,
-    env = {
-        "PDKS": ",".join(sorted(PDKS)),
-    } | {
-        pdk.upper() + "_DESCRIPTOR": "$(rlocationpath %s)" % PDK_TARGETS[pdk].descriptor_binpb
-        for pdk in PDKS
-    } | {
-        pdk.upper() + "_FILL_CONFIG": "$(rlocationpath :%s_fill_tool_config)" % pdk
-        for pdk in PDKS
-    } | {
-        pdk.upper() + "_MANIFEST": "$(rlocationpath %s)" % PDK_TARGETS[pdk].runfiles_manifest
-        for pdk in PDKS
-    },
-    deps = [
-        ":config_rust_proto",
-        ":fill_rust",
-        "//ledare/pdk:manifest_rust",
-        "//ledare/pdk:pdk_rust_proto",
-        "@crates//:buffa",
-        "@rules_rust//rust/runfiles",
-    ],
-)
 
 # Extracts and compiles the `FillConfig` textproto example in `docs/pdks.md`
 # with `binary_proto`, then checks that `fill::validate_config` accepts it.
@@ -299,6 +256,7 @@ _FILL_TEST_DATA = [
             "PDK_MANIFEST": "$(rlocationpath %s)" % PDK_TARGETS[pdk].runfiles_manifest,
         },
         deps = [
+            ":config_rust_proto",
             ":fill_testing_rust",
             "//ledare/layout/gds",
             "//ledare/pdk:pdk_rust_proto",

@@ -132,7 +132,7 @@ def _evaluated(lines: list[str], given: dict[str, float]) -> dict[str, float]:
 def _parsed(text: str) -> external_spice.Spice:
     """`text`, a module's on gf180mcuD, as the grammar parses it."""
     pdk = pdk_testing.load("gf180mcuD")
-    return external_spice.parse("c", text, external_spice.vocabulary(pdk.descriptor))
+    return external_spice.parse("c", text, external_spice.vocabulary(pdk))
 
 
 class FingersTest(unittest.TestCase):

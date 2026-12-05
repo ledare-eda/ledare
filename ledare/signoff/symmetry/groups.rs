@@ -29,6 +29,7 @@ use circuit_rust_proto::ledare::{
     module::Body,
 };
 use pdk_rust_proto::ledare::Pdk;
+use simulation_rust_proto::ledare::Simulation;
 
 use crate::Raised;
 use crate::allocation::{self, Sizing};
@@ -1139,6 +1140,7 @@ pub fn compare_groups(
     cards: &[Card<'_>],
     package: &Package,
     pdk: &Pdk,
+    simulation: &Simulation,
     calibrated: &Calibrated,
 ) -> Result<Vec<GroupComparison>, Raised> {
     let found = groups(package)?;
@@ -1160,7 +1162,7 @@ pub fn compare_groups(
     let ports: HashSet<&str> = top.ports.iter().map(|p| p.name.as_str()).collect();
     let mirrors = Mirrors::of(package)?;
     let known = names::flat_nets(package)?;
-    let sizing = Sizing::of(pdk);
+    let sizing = Sizing::of(pdk, simulation);
     let extracted = compare::extracted_cards(cards, package, &sizing.extracted_cells)?;
     let allocated = allocation::allocate_cards(&extracted, package, &sizing)?;
     let mut seen: HashSet<String> = HashSet::new();

@@ -570,7 +570,7 @@ def check(outcome: Outcome, directory: Path, magic: Path, netgen: Path) -> Outco
         reference_netlist.netlist(
             layout.schematic.package,
             dummies.by_module(layout.cell),
-            pdk.descriptor,
+            pdk,
             turned.by_module(layout.cell.library(outcome.variant.pdk)),
         )
     )

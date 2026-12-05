@@ -12,18 +12,31 @@
 
 use buffa::Message;
 use pdk_rust_proto::ledare::Pdk;
+use simulation_rust_proto::ledare::Simulation;
 
 use super::*;
 
-/// A PDK's descriptor, which the build compiled, by its name.
-fn descriptor(name: &str) -> Pdk {
+/// The bytes of the file that the variable `variable` names by its
+/// rlocation path.
+fn built(variable: &str) -> Vec<u8> {
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
-    let path = std::env::var(name.to_uppercase()).expect("the descriptor's rlocation path");
+    let path = std::env::var(variable).expect("the file's rlocation path");
     let file = runfiles
         .rlocation(&path)
         .unwrap_or_else(|| panic!("{path} is not in the runfiles"));
-    let bytes = std::fs::read(file).expect("the descriptor's bytes");
-    Pdk::decode_from_slice(&bytes).expect("the descriptor decodes")
+    std::fs::read(file).expect("the file's bytes")
+}
+
+/// A PDK's descriptor, which the build compiled, by its name.
+fn descriptor(name: &str) -> Pdk {
+    Pdk::decode_from_slice(&built(&name.to_uppercase())).expect("the descriptor decodes")
+}
+
+/// A PDK's simulator's configuration, which the build compiled, by its
+/// name.
+fn simulation(name: &str) -> Simulation {
+    Simulation::decode_from_slice(&built(&format!("{}_SIMULATION", name.to_uppercase())))
+        .expect("the configuration decodes")
 }
 
 /// A cell of a MIM capacitor 5 um wide and 8 um long of two top plates,
@@ -131,7 +144,7 @@ fn config_paths_must_be_nonempty_and_relative_to_pdk_root() {
 fn a_reference_that_swaps_a_turned_capacitor_matches() {
     for (pdk, _, [extracted, _, swapped]) in pdks() {
         assert_eq!(
-            unlike(extracted, swapped, &descriptor(pdk)),
+            unlike(extracted, swapped, &descriptor(pdk), &simulation(pdk)),
             Ok(vec![]),
             "{pdk}"
         );
@@ -142,7 +155,7 @@ fn a_reference_that_swaps_a_turned_capacitor_matches() {
 fn one_that_doesnt_is_unlike() {
     for (pdk, cell, [extracted, unswapped, _]) in pdks() {
         assert_eq!(
-            unlike(extracted, unswapped, &descriptor(pdk)),
+            unlike(extracted, unswapped, &descriptor(pdk), &simulation(pdk)),
             Ok(vec![format!(
                 "cap: its MIM capacitors on a, b are 2 x {cell} 8 by 5 um as extracted, but 2 x \
                  {cell} 5 by 8 um in the schematic"
@@ -160,7 +173,13 @@ XC1 a b sky130_fd_pr__cap_mim_m3_1 w=8 l=5 m=1
 .ends cap
 ";
     // One capacitor where Magic extracted two: unlike.
-    let found = unlike(SKY130_EXTRACTED, one, &descriptor("sky130A")).expect("compared");
+    let found = unlike(
+        SKY130_EXTRACTED,
+        one,
+        &descriptor("sky130A"),
+        &simulation("sky130A"),
+    )
+    .expect("compared");
     assert_eq!(
         found,
         [
@@ -183,7 +202,12 @@ fn capacitors_that_exchange_their_sizes_are_unlike() {
          mf=1\n.ends cap\n"
     );
     assert_eq!(
-        unlike(&extracted, &reference, &descriptor("sky130A")),
+        unlike(
+            &extracted,
+            &reference,
+            &descriptor("sky130A"),
+            &simulation("sky130A")
+        ),
         Ok(vec![
             format!(
                 "cap: its MIM capacitors on a, b are 1 x {cell} 5 by 8 um as extracted, but 1 x \
@@ -203,7 +227,12 @@ fn a_capacitor_on_other_nets_is_unlike() {
     // capacitor of the schematic's.
     let moved = GF180_EXTRACTED.replace("X1 a b", "X1 a n1");
     assert_eq!(
-        unlike(&moved, GF180_SWAPPED, &descriptor("gf180mcuD")),
+        unlike(
+            &moved,
+            GF180_SWAPPED,
+            &descriptor("gf180mcuD"),
+            &simulation("gf180mcuD")
+        ),
         Ok(vec![
             "cap: its MIM capacitors on a, b are 1 x cap_mim_2f0fF 8 by 5 um as extracted, but \
              2 x cap_mim_2f0fF 8 by 5 um in the schematic"
@@ -218,11 +247,12 @@ fn a_capacitor_on_other_nets_is_unlike() {
 #[test]
 fn a_cell_that_magic_didnt_extract_cant_be_compared() {
     let pdk = descriptor("gf180mcuD");
+    let configuration = simulation("gf180mcuD");
     let other = GF180_SWAPPED
         .replace(".subckt cap", ".subckt other")
         .replace(".ends cap", ".ends other");
     assert_eq!(
-        unlike(GF180_EXTRACTED, &other, &pdk),
+        unlike(GF180_EXTRACTED, &other, &pdk, &configuration),
         Ok(vec![
             "other: its MIM capacitors, 2 x cap_mim_2f0fF 8 by 5 um on a, b in the schematic, \
              can't be compared: Magic extracted no cell of its name"
@@ -232,12 +262,16 @@ fn a_cell_that_magic_didnt_extract_cant_be_compared() {
     // A cell of the layout's that the reference doesn't have, with no
     // capacitor of the schematic's to account for, is no difference.
     let spare = format!("{GF180_EXTRACTED}{}", other.replace("other", "spare"));
-    assert_eq!(unlike(&spare, GF180_SWAPPED, &pdk), Ok(vec![]));
+    assert_eq!(
+        unlike(&spare, GF180_SWAPPED, &pdk, &configuration),
+        Ok(vec![])
+    );
 }
 
 #[test]
 fn sizes_and_counts_are_read_as_the_python_read_them() {
     let pdk = descriptor("sky130A");
+    let configuration = simulation("sky130A");
     let cell = "sky130_fd_pr__cap_mim_m3_1";
     // A count of nought is no capacitor to compare, but is written; a
     // size that isn't a number is -1 nm; an `m` that isn't one counts one;
@@ -252,7 +286,7 @@ fn sizes_and_counts_are_read_as_the_python_read_them() {
         ".subckt cap a b\nXC1 a b {cell} W=x L=5\nXC2 a b {cell} w=8 l=5 m=1e+30\n.ends cap\n"
     );
     assert_eq!(
-        unlike(&extracted, &reference, &pdk),
+        unlike(&extracted, &reference, &pdk, &configuration),
         Ok(vec![format!(
             "cap: its MIM capacitors on a, b are 1 x {cell} -0.001 by 5 um, 0 x {cell} 8 by 5 um \
              as extracted, but 1 x {cell} -0.001 by 5 um, 1000000000000000019884624838656 x \
@@ -263,7 +297,7 @@ fn sizes_and_counts_are_read_as_the_python_read_them() {
     let halves = format!(".subckt cap a b\nX0 a b {cell} w=0.0005 l=0.0015\n.ends\n");
     let stated = format!(".subckt cap a b\nXC1 a b {cell} w=0.001 l=0.001\n.ends\n");
     assert_eq!(
-        unlike(&halves, &stated, &pdk),
+        unlike(&halves, &stated, &pdk, &configuration),
         Ok(vec![format!(
             "cap: its MIM capacitors on a, b are 1 x {cell} 0 by 0.002 um as extracted, but 1 x \
              {cell} 0.001 by 0.001 um in the schematic"
@@ -272,10 +306,10 @@ fn sizes_and_counts_are_read_as_the_python_read_them() {
     // A count of nought alone is none to compare with none.
     let nought = format!(".subckt cap a b\nX0 a b {cell} w=8 l=5 m=0\n.ends\n");
     let other = format!(".subckt cap a b\nXC1 a c {cell} w=8 l=5 m=0\n.ends\n");
-    assert_eq!(unlike(&nought, &other, &pdk), Ok(vec![]));
+    assert_eq!(unlike(&nought, &other, &pdk, &configuration), Ok(vec![]));
     // An X card of parameters alone is Python's IndexError.
     assert_eq!(
-        unlike(".subckt cap\nx=1\n.ends\n", "", &pdk),
+        unlike(".subckt cap\nx=1\n.ends\n", "", &pdk, &configuration),
         Err(Raised {
             class: "IndexError",
             words: "list index out of range".to_string(),

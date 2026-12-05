@@ -36,8 +36,8 @@ them (stress_models.py), or if a card sets an option but those that it
 knows to change nothing of what ngspice stores of a transient stored from a
 later time, or measures a simulation (ledare/toolbox/ngspice/compile/stored.rs).
 
-    models --descriptor=<pdk>.binpb --root=<PDK_ROOT's directory>
-        --variant=<pdk> --output=<directory>
+    models --descriptor=<pdk>.binpb --simulation=<pdk>_simulation.binpb
+        --root=<PDK_ROOT's directory> --variant=<pdk> --output=<directory>
         [--stress=<pdk>_<name>_coefficients.binpb]
         [--mismatch [--estimate=<pdk>_<name>.binpb ...]]
 """
@@ -52,7 +52,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from ledare.pdk import estimate_part_pb2, pdk_pb2, section_files
+from ledare.pdk import estimate_part_pb2, pdk_pb2, section_files, simulation_pb2
 from ledare.toolbox.ngspice.models import model_cards, sections
 from ledare.toolbox.ngspice.models.mismatch_models import Dealing
 from ledare.toolbox.ngspice.models.stress_models import Stressing
@@ -241,6 +241,9 @@ def copy(
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--descriptor", required=True)
+    # The simulator's configuration (ledare/pdk/simulation.proto), which
+    # names the libraries' sections and includes that the copy holds.
+    parser.add_argument("--simulation", required=True)
     parser.add_argument("--root", required=True)
     parser.add_argument("--variant", required=True)
     parser.add_argument("--output", required=True)
@@ -264,7 +267,9 @@ def main(argv: Sequence[str]) -> int:
         estimate_part_pb2.EstimatePart.FromString(Path(path).read_bytes())
         for path in args.stress
     ]
-    simulation = descriptor.simulation
+    simulation = simulation_pb2.Simulation.FromString(
+        Path(args.simulation).read_bytes()
+    )
     named = [
         (library.file, library.section)
         for library in [
@@ -283,10 +288,10 @@ def main(argv: Sequence[str]) -> int:
         Path(args.root),
         args.variant,
         Path(args.output),
-        Dealing.of(descriptor, estimated) if args.mismatch else None,
+        Dealing.of(descriptor, simulation, estimated) if args.mismatch else None,
         named,
         list(simulation.includes),
-        Stressing.of(descriptor, stressed),
+        Stressing.of(descriptor, simulation, stressed),
         model_cards.ngbehavior(simulation.spiceinit),
     )
     return 0

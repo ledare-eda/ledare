@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Sessions' results for the Rust tests of their readers, written as the
-//! kernel (ledare/sim/solver) writes them, of outputs that a test makes:
+//! kernel (toolbox/ngspice/solver) writes them, of outputs that a test makes:
 //! a raw plot's Arrow file (`write_plot`), read back (`plot`), and a
 //! session's directory of its protobuf and its plots' files
 //! (`write_session`); and the kernel run into a session's directory as a

@@ -27,8 +27,10 @@ use protocol_rust_proto::ledare::measurements::{
 };
 use sim_compile::adapt::{self, ExtractedFixture};
 use sim_compile::deck;
+use sim_compile::process::Process;
 use sim_compile::readback;
 use sim_compile::spice_writer::SpiceCache;
+use simulation_rust_proto::ledare::Simulation;
 
 /// Wire tag for `Responses.responses` (field 1, wire type 2 = length-delimited).
 pub const RESPONSES_FIELD_TAG: u8 = (1 << 3) | 2;
@@ -140,10 +142,12 @@ fn get_or_extract_fixture<'a>(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn compile_planned_simulations(
     stage: &Planned,
     call: &CompileCall,
     compile_inputs: &CompileInputs,
+    process: Option<&Process>,
     fixture_cache: &mut HashMap<String, Result<ExtractedFixture, String>>,
     read_back: readback::Source,
     cell_devices: Option<&HashMap<String, Vec<String>>>,
@@ -158,7 +162,7 @@ fn compile_planned_simulations(
     if stage.plans.is_empty() {
         return Err("a stage must plan simulations".to_string());
     }
-    let Some(pdk) = compile_inputs.pdk.as_option() else {
+    let Some(pdk) = process else {
         return Err("compile inputs name no PDK".to_string());
     };
     let condition = adapt::condition_of(cond_proto)?;
@@ -206,12 +210,15 @@ fn compile_planned_simulations(
     })
 }
 
-/// Compiles a single response, passing `done` and `error` through unchanged
-/// and isolating per-call compilation errors in `Response.error`.
+/// Compiles a single response, on `process`, the PDK of `compile_inputs`
+/// with its simulator's configuration, passing `done` and `error` through
+/// unchanged and isolating per-call compilation errors in `Response.error`.
+#[allow(clippy::too_many_arguments)]
 pub fn compile_one_response(
     resp: &Response,
     call: &CompileCall,
     compile_inputs: &CompileInputs,
+    process: Option<&Process>,
     fixture_cache: &mut HashMap<String, Result<ExtractedFixture, String>>,
     read_back: readback::Source,
     cell_devices: Option<&HashMap<String, Vec<String>>>,
@@ -224,6 +231,7 @@ pub fn compile_one_response(
                 stage,
                 call,
                 compile_inputs,
+                process,
                 fixture_cache,
                 read_back,
                 cell_devices,
@@ -261,14 +269,37 @@ pub fn compile_one_response(
     }
 }
 
+/// The PDK that `compile_inputs` names, with `simulation`, its simulator's
+/// configuration, which the deck compiler takes as an input of its own
+/// (`--simulation`), not through the compile inputs; None where they name
+/// no PDK. Refuses a PDK without its configuration.
+pub fn process_of(
+    compile_inputs: &CompileInputs,
+    simulation: Option<&Simulation>,
+) -> Result<Option<Process>, String> {
+    let Some(pdk) = compile_inputs.pdk.as_option() else {
+        return Ok(None);
+    };
+    let simulation = simulation.ok_or_else(|| {
+        format!(
+            "{} has no simulator's configuration; pass the PDK's `ledare.Simulation`",
+            pdk.name
+        )
+    })?;
+    Ok(Some(Process::new(pdk.clone(), simulation.clone())))
+}
+
 /// Pairs calls, validates upfront requirements, compiles each response in
-/// order, and passes it to `on_response`.
+/// order, on the PDK of `compile_inputs` with `simulation`, its simulator's
+/// configuration, and passes it to `on_response`.
 ///
-/// Refuses upfront (before calling `on_response`) if pairing fails or if any
+/// Refuses upfront (before calling `on_response`) if pairing fails, if
+/// `compile_inputs` names a PDK and `simulation` is `None`, or if any
 /// planned simulation contains a `Noise` analysis while `compile_inputs` names
 /// a PDK and `cell_devices` is `None`.
 pub fn compile_each<E>(
     compile_inputs: &CompileInputs,
+    simulation: Option<&Simulation>,
     plans: &Responses,
     read_back: readback::Source,
     cell_devices: Option<&HashMap<String, Vec<String>>>,
@@ -276,6 +307,7 @@ pub fn compile_each<E>(
     mut on_response: impl FnMut(&Response) -> Result<(), E>,
 ) -> Result<(), CompileEachError<E>> {
     let pairs = pair_calls(compile_inputs, plans, subset).map_err(CompileEachError::Protocol)?;
+    let process = process_of(compile_inputs, simulation).map_err(CompileEachError::Protocol)?;
     if cell_devices.is_none()
         && let Some(pdk) = compile_inputs.pdk.as_option()
         && needs_cell_devices(plans)
@@ -293,6 +325,7 @@ pub fn compile_each<E>(
             resp,
             call,
             compile_inputs,
+            process.as_ref(),
             &mut fixture_cache,
             read_back,
             cell_devices,
@@ -360,6 +393,7 @@ mod tests {
     use preparation_rust_proto::ledare::spec::{PreparedSession, WorkflowState};
     use quantity_rust_proto::ledare::Quantity;
     use session_buffa_proto::ledare::sim::{Output, SessionRequest};
+    use simulation_rust_proto::ledare::Simulation as SimulatorConfig;
 
     use super::*;
 
@@ -474,6 +508,16 @@ mod tests {
         build_decode::decode::<Pdk>(&bytes).expect("decode Pdk")
     }
 
+    /// gf180mcuD's ngspice simulator's configuration.
+    fn gf_simulation() -> SimulatorConfig {
+        let r = runfiles::Runfiles::create().expect("runfiles");
+        let rlocation =
+            std::env::var("GF180MCUD_SIMULATION").expect("GF180MCUD_SIMULATION env var");
+        let path: PathBuf = runfiles::rlocation!(r, rlocation).expect("rlocation");
+        let bytes = fs::read(&path).expect("read the simulator's configuration");
+        SimulatorConfig::decode_from_slice(&bytes).expect("decode Simulation")
+    }
+
     fn nominal_condition() -> Condition {
         Condition {
             corner: "tt".to_string(),
@@ -563,6 +607,7 @@ mod tests {
         let mut out = Vec::new();
         compile_each(
             inputs,
+            Some(&gf_simulation()),
             plans,
             readback::Source::Shown,
             Some(&HashMap::new()),
@@ -837,6 +882,9 @@ mod tests {
             },
             &make_call("done_on_missing", "missing"),
             &inputs,
+            process_of(&inputs, Some(&gf_simulation()))
+                .unwrap()
+                .as_ref(),
             &mut fixture_cache,
             readback::Source::Shown,
             Some(&empty_cd),
@@ -858,6 +906,9 @@ mod tests {
             &make_plan("miss_1"),
             &make_call("miss_1", "missing"),
             &inputs,
+            process_of(&inputs, Some(&gf_simulation()))
+                .unwrap()
+                .as_ref(),
             &mut fixture_cache,
             readback::Source::Shown,
             Some(&empty_cd),
@@ -881,6 +932,9 @@ mod tests {
             &make_plan("miss_2"),
             &make_call("miss_2", "missing"),
             &repaired_inputs,
+            process_of(&repaired_inputs, Some(&gf_simulation()))
+                .unwrap()
+                .as_ref(),
             &mut fixture_cache,
             readback::Source::Shown,
             Some(&empty_cd),
@@ -903,6 +957,9 @@ mod tests {
             &make_plan("empty_1"),
             &make_call("empty_1", "empty_tb"),
             &inputs,
+            process_of(&inputs, Some(&gf_simulation()))
+                .unwrap()
+                .as_ref(),
             &mut fixture_cache,
             readback::Source::Shown,
             Some(&empty_cd),
@@ -925,6 +982,9 @@ mod tests {
             &make_plan("empty_2"),
             &make_call("empty_2", "empty_tb"),
             &repaired_inputs,
+            process_of(&repaired_inputs, Some(&gf_simulation()))
+                .unwrap()
+                .as_ref(),
             &mut fixture_cache,
             readback::Source::Shown,
             Some(&empty_cd),
@@ -956,6 +1016,9 @@ mod tests {
             &make_plan("ok_1"),
             &make_call("ok_1", "bench"),
             &valid_inputs,
+            process_of(&valid_inputs, Some(&gf_simulation()))
+                .unwrap()
+                .as_ref(),
             &mut fixture_cache,
             readback::Source::Shown,
             Some(&empty_cd),
@@ -967,6 +1030,9 @@ mod tests {
             &make_plan("ok_2"),
             &make_call("ok_2", "bench"),
             &valid_inputs,
+            process_of(&valid_inputs, Some(&gf_simulation()))
+                .unwrap()
+                .as_ref(),
             &mut fixture_cache,
             readback::Source::Shown,
             Some(&empty_cd),
@@ -995,6 +1061,40 @@ mod tests {
                 ..Default::default()
             }
         );
+    }
+
+    /// A PDK compiles with its simulator's configuration: compile inputs that
+    /// name a PDK, given none, are refused before any response is compiled.
+    #[test]
+    fn compile_each_refuses_a_pdk_without_its_simulators_configuration() {
+        let inputs = CompileInputs {
+            pdk: MessageField::some(gf_pdk()),
+            ..Default::default()
+        };
+        let mut emitted = 0usize;
+        let err = compile_each(
+            &inputs,
+            None,
+            &Responses::default(),
+            readback::Source::Shown,
+            Some(&HashMap::new()),
+            false,
+            |_| -> Result<(), std::convert::Infallible> {
+                emitted += 1;
+                Ok(())
+            },
+        )
+        .expect_err("a PDK without its configuration");
+        let msg = match err {
+            CompileEachError::Protocol(msg) => msg,
+            CompileEachError::Sink(never) => match never {},
+        };
+        assert_eq!(
+            msg,
+            "gf180mcuD has no simulator's configuration; pass the PDK's `ledare.Simulation`"
+        );
+        assert_eq!(emitted, 0);
+        assert_eq!(process_of(&CompileInputs::default(), None), Ok(None));
     }
 
     /// Replaces Python `compile.py::_CompileInputs.condition` /
@@ -1372,6 +1472,7 @@ mod tests {
             let mut emitted = 0usize;
             let err = compile_each(
                 &inputs,
+                Some(&gf_simulation()),
                 &plans,
                 readback::Source::Shown,
                 Some(&HashMap::new()),

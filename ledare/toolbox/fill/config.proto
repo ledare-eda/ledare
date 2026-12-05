@@ -11,20 +11,60 @@
 // path traversing `..`, which would name a file outside the tool's `files`
 // that Bazel tracks.
 //
-// Reuses `ledare.KlayoutFill` and `ledare.MagicFill` from `pdk.proto` until
-// the descriptor loses `Verification`'s tool fields, when those messages move
-// here keeping field numbers 1 and 2. The fill's policy (`layers`, `marks`,
-// `mirrored`, `reading`) stays in the descriptor (`Verification.fill`).
+// `KlayoutFill`, `MagicFill` and `MagicKeepOut` were pdk.proto's, the
+// descriptor's `Verification.fill.generator`, until step 4 of
+// proposals/pdk_packages.md moved them here, keeping their field numbers,
+// so that a compiled configuration keeps its bytes. The fill's policy
+// (`layers`, `marks`, `mirrored`, `reading`) stays in the descriptor
+// (`Verification.fill`), which the drawing and the extraction read.
 
 syntax = "proto3";
 
 package ledare.toolbox.fill;
 
-import "ledare/pdk/pdk.proto";
-
 message FillConfig {
   oneof generator {
-    ledare.KlayoutFill klayout = 1;
-    ledare.MagicFill magic = 2;
+    KlayoutFill klayout = 1;
+    MagicFill magic = 2;
   }
+}
+
+// A KLayout script of the PDK's that reads a layout from $input, writes it
+// with its fill to $output, on $threads threads (one, as every action
+// runs), with `variables` as its other globals.
+message KlayoutFill {
+  // Relative to the PDK root.
+  string script = 1;
+  repeated Variable variables = 2;
+}
+
+// A global of a KLayout fill script, by its name, with its value.
+message Variable {
+  string name = 1;
+  string value = 2;
+}
+
+// A CIF output style of one of the PDK's Magic tech files that writes the
+// fill of the flattened cell that it is run on, as Ledare runs it: the
+// fill passes that it keeps, and the types that their obstructions take
+// besides the style's (a copy of the style, which the fill writes).
+message MagicFill {
+  // The tech file, relative to the PDK root.
+  string tech = 1;
+  // The style, with its variant, e.g. "wafflefill()".
+  string style = 2;
+  // The style's fill passes that the fill keeps, each a templayer of
+  // which its output layers are made; every pass where empty.
+  repeated string passes = 3;
+  // Types that the obstructions of a type take besides.
+  repeated MagicKeepOut keep_outs = 4;
+}
+
+// Of a Magic fill style: the lines of its obstructions that name `type`
+// take `also` too, grown as it is, so that its fill keeps from them as
+// from it.
+message MagicKeepOut {
+  // A type of the style's, e.g. "ALLM1".
+  string type = 1;
+  repeated string also = 2;
 }

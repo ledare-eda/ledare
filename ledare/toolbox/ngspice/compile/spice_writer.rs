@@ -21,7 +21,10 @@ use circuit_rust_proto::ledare::{
 };
 use external_spice::{Spice, Vocabulary};
 use ledare_literals::quoted;
-use pdk_rust_proto::ledare::{DiodeSpice, Pdk, Simulation, SourceDrain, SpiceGeometry, simulation};
+use pdk_rust_proto::ledare::{DiodeSpice, SourceDrain, SpiceGeometry};
+use simulation_rust_proto::ledare::{Simulation, simulation};
+
+use crate::process::Process;
 
 use crate::extracted::Extracted;
 use crate::gradient::{self, Gradient, Parameter, Place, Polarity, Shifted};
@@ -273,7 +276,7 @@ fn spice_prefix(kind: Kind) -> &'static str {
     }
 }
 
-fn diode_spice<'a>(diode: &PdkDiode, pdk: Option<&'a Pdk>) -> Result<&'a DiodeSpice, String> {
+fn diode_spice<'a>(diode: &PdkDiode, pdk: Option<&'a Process>) -> Result<&'a DiodeSpice, String> {
     let pdk = pdk.ok_or_else(|| format!("diode {} needs a PDK", diode.cell))?;
     pdk.diode_classes
         .iter()
@@ -284,7 +287,7 @@ fn diode_spice<'a>(diode: &PdkDiode, pdk: Option<&'a Pdk>) -> Result<&'a DiodeSp
 
 /// The SPICE name of a device, e.g. `"XMP"` for MOSFET `MP` in
 /// SKY130. Matches [`Kind`] exhaustively.
-pub fn spice_name(device: &Device, pdk: Option<&Pdk>) -> Result<String, String> {
+pub fn spice_name(device: &Device, pdk: Option<&Process>) -> Result<String, String> {
     let kind = device_kind(device)?;
     let prefix = match kind {
         Kind::Mosfet => {
@@ -321,11 +324,11 @@ pub fn mosfet_line(
     name: &str,
     nets: &str,
     m: &Mosfet,
-    pdk: &Pdk,
+    pdk: &Process,
     one_finger: bool,
     scale: f64,
 ) -> Result<String, String> {
-    let simulation = &*pdk.simulation;
+    let simulation = &pdk.simulation;
     let finger_width = i128::from(m.finger_width_nm);
     let m_fingers = i128::from(m.fingers);
     let m_mult = i128::from(m.multiplier);
@@ -371,7 +374,7 @@ pub fn mosfet_line(
 pub fn finger_lines<'s>(
     device: &Device,
     net: &HashMap<String, String>,
-    pdk: &Pdk,
+    pdk: &Process,
     places: &[&Place],
     gradient: &Gradient,
     net_names: &mut Names,
@@ -469,7 +472,7 @@ fn passive_line(
 pub fn device_line(
     device: &Device,
     net: &HashMap<String, String>,
-    pdk: Option<&Pdk>,
+    pdk: Option<&Process>,
 ) -> Result<String, String> {
     let kind = device_kind(device)?;
     let name = spice_name(device, pdk)?;
@@ -841,7 +844,7 @@ impl SpiceCache {
         &mut self,
         module: &str,
         spice: &str,
-        pdk: Option<&Pdk>,
+        pdk: Option<&Process>,
     ) -> Result<Arc<Spice>, String> {
         let parsed = self.parse(module, spice, pdk)?;
         let Some(found) = (self.extracted.get(module)).filter(|found| found.text == spice) else {
@@ -868,9 +871,9 @@ impl SpiceCache {
         &mut self,
         module: &str,
         spice: &str,
-        pdk: Option<&Pdk>,
+        pdk: Option<&Process>,
     ) -> Result<Arc<Spice>, String> {
-        let vocab = external_spice::vocabulary(pdk)?;
+        let vocab = external_spice::vocabulary(pdk.map(Process::parts))?;
         let text_hash = fnv1a_pair(module, spice);
         if let Some(pos) = self.entries.iter().position(|e| {
             e.text_hash == text_hash && e.module == module && e.spice == spice && e.vocab == vocab
@@ -906,13 +909,13 @@ impl SpiceCache {
 pub fn parsed(
     module: &str,
     spice: &str,
-    pdk: Option<&Pdk>,
+    pdk: Option<&Process>,
     cache: Option<&mut SpiceCache>,
 ) -> Result<Arc<Spice>, String> {
     if let Some(cache) = cache {
         return cache.get_or_parse(module, spice, pdk);
     }
-    let vocab = external_spice::vocabulary(pdk)?;
+    let vocab = external_spice::vocabulary(pdk.map(Process::parts))?;
     let parsed = external_spice::parse(module, spice, &vocab, false).map_err(|e| e.to_string())?;
     Ok(Arc::new(parsed))
 }
@@ -1001,7 +1004,7 @@ pub struct ModuleLinesContext<'a> {
 /// The SPICE lines of `module`.
 pub fn module_lines(
     module: &Module,
-    pdk: Option<&Pdk>,
+    pdk: Option<&Process>,
     ports: &HashMap<String, Vec<String>>,
     subckts: &HashMap<String, String>,
     top: bool,
@@ -1241,7 +1244,7 @@ pub fn module_lines(
 /// subcircuit.
 pub fn subcircuits(
     package: &Package,
-    pdk: &Pdk,
+    pdk: &Process,
     mut cache: Option<&mut SpiceCache>,
 ) -> Result<String, String> {
     let ideal: Vec<&str> = package

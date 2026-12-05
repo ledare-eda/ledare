@@ -38,6 +38,7 @@ from ledare.layout import child_cells, places
 from ledare.layout.child_cells import Drawer
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
+from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import Netlist, ground
 from ledare.toolbox.ngspice.compile import netlister_testing
@@ -95,7 +96,7 @@ def _identities(
     before = {
         unit
         for draw in netlister_testing.dealt(
-            bench.build("units", [ground("gnd")]).package, pdk.descriptor
+            bench.build("units", [ground("gnd")]).package, pdk
         )
         for unit in draw
     }
@@ -103,7 +104,7 @@ def _identities(
     fingers = places.drawn(cell, schematic.package)
     parameters = {
         c.cell: [*c.parameters, *([c.added.parameter] if c.HasField("added") else [])]
-        for c in pdk.descriptor.simulation.mismatch_cells
+        for c in pdk_lib.simulation_of(pdk).mismatch_cells
     }
     after = {
         # A unit's identity, as mismatch.rs's `unit` names it: the device's

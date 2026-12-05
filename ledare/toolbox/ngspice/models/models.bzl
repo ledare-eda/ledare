@@ -18,6 +18,7 @@ def _pdk_models_impl(ctx):
         executable = ctx.executable._tool,
         arguments = [
             "--descriptor=" + ctx.file.descriptor.path,
+            "--simulation=" + ctx.file.simulation.path,
             "--root=" + root,
             "--variant=" + ctx.attr.variant,
             "--output=" + output.path,
@@ -25,7 +26,7 @@ def _pdk_models_impl(ctx):
             "--estimate=" + estimate.path
             for estimate in ctx.files.estimates
         ],
-        inputs = depset([ctx.file.descriptor, ctx.file.root] + ctx.files.estimates + ctx.files.stress, transitive = [ctx.attr.models[DefaultInfo].files]),
+        inputs = depset([ctx.file.descriptor, ctx.file.simulation, ctx.file.root] + ctx.files.estimates + ctx.files.stress, transitive = [ctx.attr.models[DefaultInfo].files]),
         outputs = [output],
         mnemonic = "LedareModels",
         progress_message = "Copying the models of %{label}",
@@ -33,15 +34,16 @@ def _pdk_models_impl(ctx):
     return [DefaultInfo(files = depset([output]), runfiles = ctx.runfiles(files = [output]))]
 
 # The models of `variant`, from `models` under the directory of `root` (its
-# PDK_ROOT), each section of their libraries in a file of its own, and with
-# `mismatch` the cells that `descriptor` lists taking their mismatch from
-# each instance, and those of `estimates`, the binaries of Ledare's
-# estimates of a mismatch that the models don't draw, by each estimate's
-# form, which reads no coefficient; and in both, the estimate of each
-# finger's stress of `stress`, the part of each of Ledare's estimates of it
-# that holds its coefficients, written into the subcircuits that the
-# descriptor names: a directory laid out as the PDK's root, whose files
-# simulations include.
+# PDK_ROOT), each section of their libraries that `simulation`, the
+# simulator's compiled configuration, names in a file of its own, and with
+# `mismatch` the cells that it lists taking their mismatch from each
+# instance, and those of `estimates`, the binaries of Ledare's estimates of
+# a mismatch that the models don't draw, by each estimate's form, which
+# reads no coefficient; and in both, the estimate of each finger's stress of
+# `stress`, the part of each of Ledare's estimates of it that holds its
+# coefficients, written into the subcircuits that the configuration names,
+# for the MOSFET classes of `descriptor`: a directory laid out as the PDK's
+# root, whose files simulations include.
 pdk_models = rule(
     implementation = _pdk_models_impl,
     attrs = {
@@ -50,6 +52,7 @@ pdk_models = rule(
         "mismatch": attr.bool(default = False),
         "models": attr.label(mandatory = True),
         "root": attr.label(allow_single_file = True, mandatory = True),
+        "simulation": attr.label(allow_single_file = True, mandatory = True),
         "stress": attr.label_list(allow_files = [".binpb"]),
         "variant": attr.string(mandatory = True),
         "_tool": attr.label(default = "//ledare/toolbox/ngspice/models:models_tool", executable = True, cfg = "exec"),

@@ -23,6 +23,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use pdk_rust_proto::ledare::Pdk;
+use simulation_rust_proto::ledare::Simulation;
 
 #[cfg(test)]
 #[path = "external_spice_tests.rs"]
@@ -66,15 +67,16 @@ pub struct Vocabulary {
 
 /// The cells and the parameters of the descriptor `pdk`'s classes, as an
 /// extracted netlist writes them (external_spice.py's `vocabulary`): each
-/// MOSFET class's cells with `Simulation.mosfet_parameters`, each
+/// MOSFET class's cells with the `mosfet_parameters` of the simulator's
+/// configuration that comes with it (ledare/pdk/simulation.proto), each
 /// resistor's cell and each capacitor's, and its extracted cell, with
 /// their `SpiceGeometry`'s width and length, and each diode's cell with its
 /// `DiodeSpice`'s area and perimeter, a subcircuit's or a model's. None
 /// without a PDK. The words of the ValueError of a cell that may be given a
 /// parameter of the netlister's own, the first of the cells in the order
 /// that the Python's dicts kept them, and of its parameters in their order.
-pub fn vocabulary(pdk: Option<&Pdk>) -> Result<Vocabulary, String> {
-    let Some(pdk) = pdk else {
+pub fn vocabulary(pdk: Option<(&Pdk, &Simulation)>) -> Result<Vocabulary, String> {
+    let Some((pdk, simulation)) = pdk else {
         return Ok(Vocabulary::default());
     };
     let mut found = Vocabulary::default();
@@ -97,7 +99,7 @@ pub fn vocabulary(pdk: Option<&Pdk>) -> Result<Vocabulary, String> {
             order.push((model, cell.to_string()));
         }
     };
-    let mosfets: BTreeSet<String> = pdk.simulation.mosfet_parameters.iter().cloned().collect();
+    let mosfets: BTreeSet<String> = simulation.mosfet_parameters.iter().cloned().collect();
     for class in &pdk.device_classes {
         for mosfet in [&class.nmos, &class.pmos] {
             put(false, &mosfet.cell, mosfets.clone());

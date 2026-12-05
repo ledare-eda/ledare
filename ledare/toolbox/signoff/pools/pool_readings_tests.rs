@@ -1614,6 +1614,7 @@ impl Program {
             block: "//t:mirror".to_string(),
             pdk: "gf180mcuD".to_string(),
             descriptor: runfile_path("GF180MCUD_DESCRIPTOR"),
+            simulation: runfile_path("GF180MCUD_SIMULATION"),
             circuit: at("circuit.binpb"),
             spec: None,
             parameters: at("parameters.binpb"),
@@ -1660,6 +1661,7 @@ impl Program {
             "--block=//t:mirror".to_string(),
             "--pdk=gf180mcuD".to_string(),
             format!("--descriptor={}", paths.descriptor.display()),
+            format!("--simulation={}", paths.simulation.display()),
             format!("--circuit={}", path("circuit.binpb")),
             format!("--parameters-file={}", path("parameters.binpb")),
             format!("--pool-answers={}", paths.answers.display()),
@@ -2073,7 +2075,7 @@ fn the_programs_files_and_what_fails_them() {
 
     // `--child`'s order: the variant first, its target names both.
     let mut swapped = Program::new("swapped_children");
-    let (a, b) = (8, 9);
+    let (a, b) = (9, 10);
     assert!(swapped.argv[a].starts_with("--child=amplifier|"));
     swapped.argv.swap(a, b);
     let files = swapped.written();

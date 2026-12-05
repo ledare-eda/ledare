@@ -19,10 +19,12 @@ use circuit_rust_proto::ledare::{
     VoltageSource, device, module, piecewise_linear, port, source_value,
 };
 use external_spice::Spice;
-use pdk_rust_proto::ledare::{Pdk, Simulation, SourceDrain, simulation};
+use pdk_rust_proto::ledare::{Pdk, SourceDrain};
 use runfiles::Runfiles;
+use simulation_rust_proto::ledare::{Simulation, simulation};
 
 use crate::gradient::{Gradient, Parameter, Place, Polarity};
+use crate::process::Process;
 use crate::spice_writer::{
     ModuleLinesContext, Names, Sample, SpiceCache, area, check_nets, device_line, device_units,
     finger_lines, length, micrometers, module_lines, mosfet_line, parsed, round_half_to_even_i128,
@@ -31,7 +33,21 @@ use crate::spice_writer::{
 };
 use crate::stress::{Mosfets, Stressed};
 
-fn load_pdk(env_var: &str) -> Pdk {
+/// The PDK whose descriptor the variable `env_var` names, `<PDK>_PDK`,
+/// with its simulator's configuration, which `<PDK>_SIMULATION` names.
+fn load_pdk(env_var: &str) -> Process {
+    let simulation = env_var.replace("_PDK", "_SIMULATION");
+    Process::new(load_descriptor(env_var), load_simulation(&simulation))
+}
+
+fn load_simulation(env_var: &str) -> Simulation {
+    let r = runfiles::Runfiles::create().expect("runfiles");
+    let path = runfiles::rlocation!(r, std::env::var(env_var).expect("env")).expect("path");
+    Simulation::decode_from_slice(&std::fs::read(path).expect("read simulation"))
+        .expect("decode simulation")
+}
+
+fn load_descriptor(env_var: &str) -> Pdk {
     let r = Runfiles::create().expect("runfiles");
     let rloc = std::env::var(env_var).expect("PDK rlocation env var");
     let path = runfiles::rlocation!(r, rloc).expect("locate PDK descriptor");
@@ -375,8 +391,7 @@ fn all_device_kinds_mosfets_passives_diodes_and_refusals() {
         );
     }
     let mut gf_model = gf.clone();
-    gf_model.simulation.get_or_insert_default().mosfet_form =
-        EnumValue::Known(simulation::MosfetForm::MODEL);
+    gf_model.simulation.mosfet_form = EnumValue::Known(simulation::MosfetForm::MODEL);
     assert!(
         subcircuits(&inverter_pkg(1, 1, 150), &gf_model, None)
             .unwrap()

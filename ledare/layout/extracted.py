@@ -122,9 +122,7 @@ def _parsed(module: str, spice: str, pdk: Pdk) -> Spice:
     (ledare/circuit/external_spice.py), which refuses anything else;
     ExtractedError, naming the line, where it isn't."""
     try:
-        return external_spice.parse(
-            module, spice, external_spice.vocabulary(pdk.descriptor)
-        )
+        return external_spice.parse(module, spice, external_spice.vocabulary(pdk))
     except external_spice.SpiceError as error:
         raise ExtractedError(str(error)) from None
 

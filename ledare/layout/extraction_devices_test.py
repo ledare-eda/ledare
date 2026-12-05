@@ -3,7 +3,7 @@
 
 """Tests that the parasitic extraction finds the devices that LVS's
 extraction does, on each PDK, as the two read different tech files where
-the PDK's has an extraction copy (`Verification.extraction_magicrc`): of
+the PDK's has an extraction copy (its extraction tool's `ExtractionConfig`): of
 every device class of the descriptor, each in a layout of its own, the
 same devices, by their cells, the nets on their terminals and their sizes
 (decisions/signoff.md, "The parasitic extraction reads a copy of a
@@ -210,7 +210,7 @@ class ExtractionDevicesTest(unittest.TestCase):
             yield c.name, plates
 
     def test_the_parasitic_extraction_has_lvs_devices(self) -> None:
-        unit = self.pdk.descriptor.simulation.length_unit_m
+        unit = pdk_lib.simulation_of(self.pdk).length_unit_m
         mosfets = frozenset(
             cell
             for c in self.pdk.descriptor.device_classes

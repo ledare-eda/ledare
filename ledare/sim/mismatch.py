@@ -9,11 +9,11 @@ the order in which it expands the netlist's devices, and an extracted
 netlist lists its fingers in Magic's order: a layout that keeps every
 device but moves one deals the same numbers to other fingers, a fresh draw
 of the whole sample. So Ledare deals them itself, in the deck compiler
-(ledare/sim/compile/mismatch.rs and netlister.rs). A copy of each PDK's
-models takes every random value of a cell that varies as an instance
-parameter, `mm_<parameter>`, a standard normal value
-(ledare/pdk/mismatch_models.py), and the netlist gives each device its
-own, from a hash of the seed and the device's units:
+(ledare/toolbox/ngspice/compile/mismatch.rs and netlister.rs). A copy of
+each PDK's models takes every random value of a cell that varies as an
+instance parameter, `mm_<parameter>`, a standard normal value
+(ledare/toolbox/ngspice/models/mismatch_models.py), and the netlist gives
+each device its own, from a hash of the seed and the device's units:
 
 * A unit is one of a device's parallel parts, each of which varies on its
   own: a MOSFET's finger, of `fingers` times `multiplier`, or one of a
@@ -63,7 +63,7 @@ class Estimated:
     """Ledare's estimate of a mismatch that a cell's models don't draw,
     which a Monte Carlo sample's netlist deals: the copy of the models
     multiplies the cell's `parameter` by 1 + mm_<parameter> / sqrt(area n)
-    (ledare/pdk/mismatch_models.py), and the netlist writes
+    (ledare/toolbox/ngspice/models/mismatch_models.py), and the netlist writes
     mm_<parameter> as `scale` times the unit's standard normal value, and
     n, how many units the instance is, as `parallel`; or, where the block
     declines the estimate, `scale` None, nothing, as for a dummy."""

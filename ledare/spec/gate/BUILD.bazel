@@ -55,6 +55,7 @@ rust_library(
         ":dealt_mc",
         ":gate_rust_proto",
         "//ledare:build_decode_rust",
+        "//ledare/signoff/symmetry:calibration_rust_proto",
         "//ledare/sim:session_rust_proto",
         "//ledare/sim/compile:session_buffa_proto",
         "//ledare/spec/runner:preparation_rust_proto",

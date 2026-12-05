@@ -30,6 +30,7 @@ from ledare.pdk import (
     pdk_pb2,
     stress_estimates,
 )
+from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.runfiles import own_path
@@ -83,8 +84,8 @@ def _hooks(spec: str) -> str:
 
 class _Files:
     """The inverter's layout, circuit, parameters and requirements, and
-    gf180mcuD's descriptor, written where a target's arguments would name
-    them, each as its action is given it."""
+    gf180mcuD's descriptor and simulator's configuration, written where a
+    target's arguments would name them, each as its action is given it."""
 
     def __init__(self, directory: Path) -> None:
         cell, package = drawn_inverter()
@@ -95,6 +96,10 @@ class _Files:
         self.descriptor = directory / "gf180mcuD.binpb"
         self.descriptor.write_bytes(
             pdk_testing.load("gf180mcuD").descriptor.SerializeToString()
+        )
+        self.simulation = directory / "gf180mcuD_simulation.binpb"
+        self.simulation.write_bytes(
+            pdk_lib.simulation_of(pdk_testing.load("gf180mcuD")).SerializeToString()
         )
         self.parameters = directory / "parameters.binpb"
         self.parameters.write_bytes(units.um(2).SerializeToString(deterministic=True))
@@ -111,6 +116,7 @@ class _Files:
             "--block=//t:inverter",
             "--pdk=gf180mcuD",
             f"--descriptor={self.descriptor}",
+            f"--simulation={self.simulation}",
             f"--circuit={self.circuit}",
             f"--spec-file={_hooks(spec)}",
             f"--parameters-file={self.parameters}",

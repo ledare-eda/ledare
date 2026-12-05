@@ -15,11 +15,10 @@ use estimate_part_rust_proto::ledare::estimate_part::Fills;
 use estimate_part_rust_proto::ledare::{
     ClassStress, DiffusionStress, EstimatePart, Firmness, MismatchEstimate,
 };
-use pdk_rust_proto::ledare::mismatch_cell::Form;
-use pdk_rust_proto::ledare::{
-    CapacitorClass, DeviceClass, MismatchCell, MosfetCell, Pdk, Simulation,
-};
+use pdk_rust_proto::ledare::{CapacitorClass, DeviceClass, MosfetCell, Pdk};
 use quantity_rust_proto::ledare::Quantity;
+use simulation_rust_proto::ledare::mismatch_cell::Form;
+use simulation_rust_proto::ledare::{MismatchCell, Simulation};
 
 use super::*;
 
@@ -484,26 +483,32 @@ fn pdk() -> Pdk {
                 ..Default::default()
             },
         ],
-        simulation: MessageField::some(Simulation {
-            mismatch_cells: vec![
-                MismatchCell {
-                    cell: "ppolyf_u".to_string(),
-                    form: Some(Form::Restored(Box::default())),
-                    ..Default::default()
-                },
-                MismatchCell {
-                    cell: "Cap_Mim".to_string(),
-                    form: Some(Form::Added(Box::default())),
-                    ..Default::default()
-                },
-                MismatchCell {
-                    cell: "cap_bare".to_string(),
-                    form: Some(Form::Added(Box::default())),
-                    ..Default::default()
-                },
-            ],
-            ..Default::default()
-        }),
+        ..Default::default()
+    }
+}
+
+/// The test PDK's simulator's configuration: a cell whose mismatch it
+/// restores and two whose mismatch it adds, one of them the first
+/// capacitor class's cell in another case.
+fn simulation() -> Simulation {
+    Simulation {
+        mismatch_cells: vec![
+            MismatchCell {
+                cell: "ppolyf_u".to_string(),
+                form: Some(Form::Restored(Box::default())),
+                ..Default::default()
+            },
+            MismatchCell {
+                cell: "Cap_Mim".to_string(),
+                form: Some(Form::Added(Box::default())),
+                ..Default::default()
+            },
+            MismatchCell {
+                cell: "cap_bare".to_string(),
+                form: Some(Form::Added(Box::default())),
+                ..Default::default()
+            },
+        ],
         ..Default::default()
     }
 }
@@ -528,6 +533,7 @@ fn resting_of_a_cell_as_the_block_takes_its_estimate() {
     let resting = |cell: &str, declined: &[&str], overridden: &[&str]| {
         resting_of_cell(
             &pdk(),
+            &simulation(),
             cell,
             &estimated,
             &names(declined),
@@ -582,7 +588,14 @@ fn resting_of_a_cell_refuses_an_estimate_without_a_firmness() {
     let mut unstated = mismatch("estimated_unstated", "cell", quantity(1.0, "%*um"));
     unstated.firmness = EnumValue::Known(Firmness::FIRMNESS_UNSPECIFIED);
     assert_eq!(
-        resting_of_cell(&pdk(), "cell", &[unstated], &names(&[]), &names(&[])),
+        resting_of_cell(
+            &pdk(),
+            &simulation(),
+            "cell",
+            &[unstated],
+            &names(&[]),
+            &names(&[])
+        ),
         Err(estimate_error(
             "estimated_unstated states no firmness, which its words name"
         ))

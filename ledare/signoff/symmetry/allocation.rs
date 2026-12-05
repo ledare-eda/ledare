@@ -7,7 +7,8 @@
 //!
 //! - **Parallel schematic passives (`A+B`):** on a configured PDK (or whenever
 //!   schematic sizes differ), each extracted card's whole-nanometer geometry is
-//!   read from its SPICE parameters per the PDK descriptor (and, for a
+//!   read from its SPICE parameters per the PDK descriptor, in the netlists'
+//!   unit of length of the PDK's `ledare.Simulation` (and, for a
 //!   capacitor, its ordered flat plate nets `(top, bottom)`). Cards are matched
 //!   to their schematic sub-pool, each sub-pool's card count is verified
 //!   against the sum of its members' schematic multipliers, and each card takes
@@ -32,6 +33,7 @@ use circuit::devices;
 use circuit_rust_proto::ledare::{Device as ProtoDevice, Module, Package, device, module::Body};
 use net_names::{self as names, Card as _, LEVELS};
 use pdk_rust_proto::ledare::Pdk;
+use simulation_rust_proto::ledare::Simulation;
 
 use crate::Raised;
 use crate::cards::Card;
@@ -62,7 +64,8 @@ struct CapacitorSpec {
     length_param: String,
 }
 
-/// How extracted passive cards of a PDK carry device sizes, derived from `Pdk`.
+/// How extracted passive cards of a PDK carry device sizes, derived from its
+/// descriptor and its `ledare.Simulation`.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Sizing {
     pub(crate) extracted_cells: HashMap<String, String>,
@@ -72,8 +75,11 @@ pub(crate) struct Sizing {
 }
 
 impl Sizing {
-    /// Extracts passive SPICE card geometry rules and extracted-cell mappings from `pdk`.
-    pub(crate) fn of(pdk: &Pdk) -> Sizing {
+    /// Extracts passive SPICE card geometry rules and extracted-cell mappings
+    /// from `pdk`, its sizes in the netlists' unit of length of `simulation`,
+    /// the PDK's `ledare.Simulation` (decisions/pdks_and_tools.md,
+    /// "`Simulation` is a file of its own, ...").
+    pub(crate) fn of(pdk: &Pdk, simulation: &Simulation) -> Sizing {
         let extracted_cells = crate::report::extracted_cells(pdk);
         let resistors = pdk
             .resistor_classes
@@ -104,13 +110,14 @@ impl Sizing {
             .collect();
         Sizing {
             extracted_cells,
-            length_unit_m: pdk.simulation.length_unit_m,
+            length_unit_m: simulation.length_unit_m,
             resistors,
             capacitors,
         }
     }
 
-    /// Whether a real PDK length scale is configured (false for empty test `Pdk::default()`).
+    /// Whether a real PDK length scale is configured (false for an empty test
+    /// `Simulation::default()`).
     fn is_configured(&self) -> bool {
         self.length_unit_m > 0.0 && self.length_unit_m.is_finite()
     }

@@ -146,6 +146,7 @@ class BenchTest(unittest.TestCase):
                         )
                     ]
                 ),
+                pdk=dac.pdk,
             ).responses
             assert compiled_resp.WhichOneof("outcome") == "planned", compiled_resp
             (compiled_sim,) = compiled_resp.planned.simulations
@@ -163,7 +164,7 @@ class BenchTest(unittest.TestCase):
                     compiled_sim.session,
                     Path(directory),
                     fixture_msg,
-                    planned.compile_inputs.pdk,
+                    dac.pdk,
                     compiled_sim.probes,
                 )
                 (point,) = results_of([decoded], WorkflowState()).sessions[0]

@@ -153,7 +153,7 @@ class DoubleTailProceduralVariantsCheckTest(unittest.TestCase):
                 gds.write(cell, Tech(pdk), drawing)
                 spice.write_text(
                     reference_netlist.netlist(
-                        block.package, dummies.by_module(cell), pdk.descriptor
+                        block.package, dummies.by_module(cell), pdk
                     )
                 )
                 drc = drc_check.drc_report(pdk, drawing, directory / "drc")

@@ -2252,6 +2252,13 @@ def _bench_view_impl(ctx):
     # `name_<pdk>_requirements_binary` (`binary_proto`).
     requirements = ctx.file.requirements_binary
     pdk_descriptor = info.pdks[pdk].descriptor
+
+    # The PDK's simulator's configuration, by which the view names a
+    # MOSFET's card as the netlister writes it.
+    simulator = info.pdks[pdk].simulator
+    if simulator == None:
+        fail("%s: PDK %r names no simulator, whose configuration the bench view reads" % (ctx.label, pdk))
+    simulation = simulator.config
     out = ctx.outputs
     block = ctx.label.name.removesuffix(ctx.attr.suffix).removesuffix("_" + pdk)
     checked = _view_checks(ctx)
@@ -2268,6 +2275,7 @@ def _bench_view_impl(ctx):
         "--parameters=" + ctx.file.parameters_binary.path,
         "--requirements=" + requirements.path,
         "--pdk-descriptor=" + pdk_descriptor.path,
+        "--simulation=" + simulation.path,
         "--scenes-dir=" + scenes.scenes_dir.path,
         "--block=" + block,
         "--pdk=" + pdk,
@@ -2311,6 +2319,7 @@ def _bench_view_impl(ctx):
         ctx.file.parameters_binary,
         requirements,
         pdk_descriptor,
+        simulation,
         scenes.scenes_dir,
     ] + [found.description for found in data.types] + checked.inputs + layout + scene
     single_cpu_action(
@@ -7964,6 +7973,19 @@ def _symmetry_report_impl(ctx):
     report = ctx.actions.declare_file(ctx.label.name + ".binpb")
     readings = ctx.file.readings
     descriptor = layout.pdk_info.descriptor
+
+    # The PDK's `ledare.Simulation`, in whose unit of length the extracted
+    # cards in the readings state the passives' sizes that the drops share
+    # currents by: the extraction tool's, which wrote them, the simulator's
+    # too where the PDK has one (decisions/pdks_and_tools.md, "`Simulation`
+    # is a file of its own, ...").
+    if layout.pdk_info.extraction == None:
+        fail("%s: PDK %s (%s) names no `extraction` tool, whose `ledare.Simulation` the symmetry report reads" % (
+            ctx.label,
+            layout.pdk_info.name,
+            layout.pdk_info.label,
+        ))
+    simulation = layout.pdk_info.extraction.simulation
     single_cpu_action(
         ctx,
         runner = ctx.attr.runner[DefaultInfo].files_to_run,
@@ -7972,10 +7994,11 @@ def _symmetry_report_impl(ctx):
             "--circuit=" + layout.circuit.path,
             "--pdk=" + layout.pdk,
             "--descriptor=" + descriptor.path,
+            "--simulation=" + simulation.path,
             "--readings=" + readings.path,
             "--report=" + report.path,
         ],
-        inputs = [layout.circuit, descriptor, readings],
+        inputs = [layout.circuit, descriptor, simulation, readings],
         outputs = [report],
         mnemonic = "LedareSymmetryReport",
         progress_message = "Comparing the parasitics of %{label}",
@@ -10635,9 +10658,13 @@ def _signoff_table_arguments_impl(ctx):
         args.append("--process=" + pdk)
         pdk_info = info.pdks[pdk]
 
-        # The PDK's answers as the table's set fills them, and its
-        # descriptor.
-        for flag, file in (("--answers", pdk_info.answers["table"]), ("--descriptor", pdk_info.descriptor)):
+        # The PDK's answers as the table's set fills them, its descriptor,
+        # and its simulator's configuration, whose cells with modelled
+        # mismatch a spec-held guideline's line reads.
+        pdk_files = [("--answers", pdk_info.answers["table"]), ("--descriptor", pdk_info.descriptor)]
+        if pdk_info.simulator:
+            pdk_files.append(("--simulation", pdk_info.simulator.config))
+        for flag, file in pdk_files:
             args.append("%s=%s" % (flag, path_of(ctx, file)))
             files.append(file)
         for key, target in ctx.attr.reports.items():

@@ -22,6 +22,7 @@ package ledare.dut;
 
 import "ledare/circuit/circuit.proto";
 import "ledare/pdk/pdk.proto";
+import "ledare/pdk/simulation.proto";
 import "ledare/quantity/quantity.proto";
 import "ledare/sim/compile/compile.proto";
 import "ledare/spec/spec_report.proto";
@@ -98,6 +99,12 @@ message BlockUnderTest {
   // (decisions/specs.md, "A spec's expressions read the layout's coupling
   // into a sensitive net, ...").
   map<string, Coupling> coupling = 15;
+  // The PDK's simulator's configuration (ledare/pdk/simulation.proto,
+  // `PdkInfo.simulator.config`), which the descriptor held until step 4 of
+  // proposals/pdk_packages.md, as `pdk` the descriptor: the runner reads
+  // the cells whose mismatch the models draw and the parameters of an
+  // extracted MOSFET's card of it.
+  ledare.Simulation simulation = 16;
 }
 
 // The capacitance coupled into a net, by each aggressor's net.

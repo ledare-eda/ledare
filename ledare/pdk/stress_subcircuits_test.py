@@ -47,7 +47,7 @@ from pathlib import Path
 
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import pdk_pb2, section_files, stress_estimates
+from ledare.pdk import pdk_pb2, section_files, simulation_pb2, stress_estimates
 from ledare.pdk import testing as pdk_testing
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground
@@ -87,7 +87,7 @@ def _decks(pdk: pdk_lib.Pdk) -> Iterator[tuple[str, list[str]]]:
     """Each deck that the descriptor makes, by its corners, and the files
     that it includes from a copy of the models, as the deck compiler
     includes them (ledare/toolbox/ngspice/compile/deck.rs)."""
-    simulation = pdk.descriptor.simulation
+    simulation = pdk_lib.simulation_of(pdk)
     for corner in simulation.corners:
         for passives in corner.passive_corners:
             libraries = [
@@ -169,7 +169,7 @@ def _lengths(pdk: pdk_lib.Pdk, w_nm: int, l_nm: int, sa_nm: int) -> str:
     """The parameters of a finger `w_nm` wide and `l_nm` long, its diffusion
     `sa_nm` on each side of its gate, in the netlists' unit of length, of
     one finger, as the subcircuit's `nf` is by default."""
-    unit = 1e-9 / pdk.descriptor.simulation.length_unit_m
+    unit = 1e-9 / pdk_lib.simulation_of(pdk).length_unit_m
     w, l, sa = (f"{nm * unit!r}" for nm in (w_nm, l_nm, sa_nm))
     return f"w={w} l={l} sa={sa} sb={sa}"
 
@@ -239,23 +239,25 @@ def _without_subcircuits(
     may then instantiate (ledare/circuit/external_spice.py)."""
     descriptor = pdk_pb2.Pdk()
     descriptor.CopyFrom(pdk.descriptor)
-    descriptor.simulation.ClearField("stress_subcircuits")
-    descriptor.simulation.includes.append(str(library))
+    simulation = simulation_pb2.Simulation()
+    simulation.CopyFrom(pdk_lib.simulation_of(pdk))
+    simulation.ClearField("stress_subcircuits")
+    simulation.includes.append(str(library))
     for cell in cells:
         added = descriptor.device_classes.add(name=cell)
         added.nmos.cell = added.pmos.cell = cell
-    return dataclasses.replace(pdk, descriptor=descriptor)
+    return dataclasses.replace(pdk, descriptor=descriptor, _simulation=simulation)
 
 
 def _statistical(pdk: pdk_lib.Pdk) -> pdk_lib.Pdk:
     """`pdk` with its typical corner's section of the MOSFETs replaced by
     the same library's "statistical", which loads the stress's section too."""
-    descriptor = pdk_pb2.Pdk()
-    descriptor.CopyFrom(pdk.descriptor)
-    (typical,) = [c for c in descriptor.simulation.corners if c.name == "tt"]
+    simulation = simulation_pb2.Simulation()
+    simulation.CopyFrom(pdk_lib.simulation_of(pdk))
+    (typical,) = [c for c in simulation.corners if c.name == "tt"]
     (library,) = typical.libs
     library.section = "statistical"
-    return dataclasses.replace(pdk, descriptor=descriptor)
+    return dataclasses.replace(pdk, _simulation=simulation)
 
 
 def setUpModule() -> None:
@@ -272,7 +274,7 @@ class StressSubcircuitsTest(unittest.TestCase):
     def test_every_deck_loads_the_subcircuits_with_the_estimate(self) -> None:
         for name in _PDKS:
             pdk = pdk_testing.load(name)
-            simulation = pdk.descriptor.simulation
+            simulation = pdk_lib.simulation_of(pdk)
             stated = simulation.stress_subcircuits
             for root in (pdk_lib.models_root(pdk), pdk_lib.mismatch_root(pdk)):
                 for deck, files in _decks(pdk):
@@ -318,7 +320,7 @@ class StressSubcircuitsTest(unittest.TestCase):
         conditions = [
             *(
                 dataclasses.replace(condition, corner=c.name)
-                for c in pdk.descriptor.simulation.corners
+                for c in pdk_lib.simulation_of(pdk).corners
             ),
             dataclasses.replace(condition, pdk=_statistical(pdk)),
         ]

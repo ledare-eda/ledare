@@ -2327,7 +2327,7 @@ class SymmetryProgramTest(unittest.TestCase):
         descriptor = pdk_pb2.Pdk()
         descriptor.CopyFrom(self.pdk.descriptor)
         descriptor.name = "été{PDK}"
-        renamed = pdk_lib.Pdk(descriptor)
+        renamed = pdk_lib.with_simulation(descriptor, pdk_lib.simulation_of(self.pdk))
         report = symmetry_program.symmetry_report(
             renamed, self.spice, self.bank.package, spec_class=None
         )

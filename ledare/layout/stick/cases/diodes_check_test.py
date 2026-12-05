@@ -73,7 +73,7 @@ class DiodesCheckTest(unittest.TestCase):
         has each class's diodes as many as the schematic does, each at the
         area and perimeter that the schematic's netlist writes, a class's
         diodes of one size in each case."""
-        written = subcircuits(block.package, pdk.descriptor).lower()
+        written = subcircuits(block.package, pdk).lower()
         for c in pdk.descriptor.diode_classes:
             cell = c.cell.lower()
             schematic = {
@@ -113,7 +113,7 @@ class DiodesCheckTest(unittest.TestCase):
         each diode's two swapped exactly the diodes are no schematic device,
         which the check refuses (the reviewer's swapped-terminal case). Both
         by `names.matched`, apart from the extraction's own verdict."""
-        vocabulary = external_spice.vocabulary(pdk.descriptor)
+        vocabulary = external_spice.vocabulary(pdk)
         cells = {
             c.extracted_cell: c.cell
             for c in pdk.descriptor.capacitor_classes
@@ -185,7 +185,7 @@ class DiodesCheckTest(unittest.TestCase):
                 spice = directory / "schematic.spice"
                 spice.write_text(
                     reference_netlist.netlist(
-                        block.package, dummies.by_module(cell), pdk.descriptor
+                        block.package, dummies.by_module(cell), pdk
                     )
                 )
                 lvs = lvs_check.lvs_report(

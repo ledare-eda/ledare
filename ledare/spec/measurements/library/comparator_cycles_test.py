@@ -253,7 +253,7 @@ def _synthetic_fixture() -> Fixture:
     return Fixture(
         fixture_view(
             fixture_proto(built),
-            _PDK.descriptor,
+            _PDK,
             ("DUT.n1", "DUT.n2", "DUT.n3"),
         )
     )
@@ -559,7 +559,7 @@ class ComparatorCyclesTest(unittest.TestCase):
         """A transient of two cycles' fixture that ends before the second
         cycle's outputs are read, rather than its last sample's value read
         in their place."""
-        fixture = Fixture(fixture_view(fixture_proto(_comparator()), _PDK.descriptor))
+        fixture = Fixture(fixture_view(fixture_proto(_comparator()), _PDK))
         timing = comparator.clock(fixture, Source(name="VCLK"))
         t = np.linspace(0.0, 1.5 * _T, 301)
         result = _synthetic_result(

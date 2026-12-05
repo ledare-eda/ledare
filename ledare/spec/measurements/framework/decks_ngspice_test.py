@@ -48,7 +48,7 @@ import numpy as np
 from ledare.circuit import circuit_pb2
 from ledare.parameters_pb2 import NoParameters
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import stress_estimates
+from ledare.pdk import simulation_pb2, stress_estimates
 from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import Quantity
@@ -965,12 +965,12 @@ class NoiseTest(unittest.TestCase):
         expected_output = expected_input / np.sqrt(
             1.0 + (2.0 * math.pi * expected_freq * _TAU) ** 2
         )
-        squared = type(_GF.descriptor)()
-        squared.CopyFrom(_GF.descriptor)
-        squared.simulation.spiceinit.append("set sqrnoise")
-        for pdk in (_GF, replace(_GF, descriptor=squared)):
+        squared = simulation_pb2.Simulation()
+        squared.CopyFrom(pdk_lib.simulation_of(_GF))
+        squared.spiceinit.append("set sqrnoise")
+        for pdk in (_GF, replace(_GF, _simulation=squared)):
             with self.subTest(
-                sqrnoise="set sqrnoise" in pdk.descriptor.simulation.spiceinit
+                sqrnoise="set sqrnoise" in pdk_lib.simulation_of(pdk).spiceinit
             ):
                 (result,) = _run(
                     _rc(),

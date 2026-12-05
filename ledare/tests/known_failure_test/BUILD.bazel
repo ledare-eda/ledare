@@ -1290,6 +1290,7 @@ check_arguments_test(
             "--process=" + pdk,
             "--answers=$(rlocationpath %s)" % pdk_answers_target(pdk, "table"),
             "--descriptor=$(rlocationpath %s)" % PDK_TARGETS[pdk].descriptor_binpb,
+            "--simulation=$(rlocationpath %s)" % PDK_TARGETS[pdk].simulation_binpb,
         ] + [
             (
                 ("--report=%s|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_signoff_table_arguments_%s_%s_report_0.binpb") % (check, pdk, check) if check in ("spec", "postlayout") else ("--report=%s|" + LEDARE_REPOSITORY + "/ledare/tests/known_failure_test/unfinished_%s_%s") % (check, pdk, file)
@@ -1313,6 +1314,7 @@ check_arguments_test(
             pdk_answers_target(pdk, "table"),
             PDK_TARGETS[pdk].descriptor_binpb,
             PDK_TARGETS[pdk].list,
+            PDK_TARGETS[pdk].simulation_binpb,
         )
     ],
     files = [
@@ -1323,6 +1325,7 @@ check_arguments_test(
         "--listed",
         "--listed-guidelines",
         "--report",
+        "--simulation",
         "--transient-figures",
     ],
     target_under_test = ":unfinished_signoff_table_arguments",

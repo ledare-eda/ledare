@@ -197,6 +197,12 @@ impl LoadedManifest {
     pub fn layer_properties_path(&self) -> Result<PathBuf, Error> {
         self.resolve(&self.manifest.layer_properties, "layer_properties")
     }
+
+    /// Resolves the compiled `ledare.Simulation` `.binpb`, the PDK's
+    /// simulator's configuration (`PdkInfo.simulator.config`).
+    pub fn simulation_path(&self) -> Result<PathBuf, Error> {
+        self.resolve(&self.manifest.simulation, "simulation")
+    }
 }
 
 #[cfg(test)]

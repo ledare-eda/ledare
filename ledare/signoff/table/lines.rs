@@ -683,7 +683,7 @@ pub fn slots(block: &Block, inputs: &ProcessInputs) -> Result<Vec<Slot>, String>
             let held = spec_held_lines(
                 &spec_held,
                 need(&reports.circuit, "circuit")?,
-                &inputs.descriptor,
+                &inputs.simulation,
                 &reports.spec,
                 &reports.postlayout,
                 &inputs.listed,

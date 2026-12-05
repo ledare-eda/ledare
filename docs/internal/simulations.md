@@ -239,18 +239,27 @@ output, and a scope with no active pool (writing no listing).
 For each pool, `list` records its rule kind, decodes every stage's merged
 `stage_<n>.binpb` (`ledare.spec.Preparation`), writes `Preparation.identity` on
 its own line apart from the SHA-256 of the decoded plan with `identity` cleared,
-and hashes each file in `requests_<n>` and `mismatch_requests_<n>` named by that
-stage's merged plan without scanning directories in `bazel-bin`. The output is a
-deterministic, sorted `ledare.spec.gate.PoolListing` textproto
+writes the SHA-256 of the plan without what else binds it to its identity
+(`unbound_plan_sha256`: a symmetry pool's `ledare.CalibrationState` carries a
+digest of the PDK, the circuit and the extracted netlist, and its batch a digest
+of that plan), and hashes each file in `requests_<n>` and
+`mismatch_requests_<n>` named by that stage's merged plan without scanning
+directories in `bazel-bin`. The output is a deterministic, sorted
+`ledare.spec.gate.PoolListing` textproto
 ([gate.proto](../../ledare/spec/gate/gate.proto)).
 
 `compare` refuses empty listings, pools with no stages, and any pool whose
 stages disagree on `Preparation.identity` (a pool's identity must match across
 all of its stages). It reports every request whose bytes differ, every stage
 plan that differs apart from `Preparation.identity`, and each pool's pool-wide
-identity change on its own line. It exits 0 only when the listings match, or
-when only pool-wide identity changes occurred in pool kinds explicitly permitted
-by `--allow-identity-changes=<scope>`:
+identity change on its own line. A stage plan that differs only where it binds
+its pool's identity (both listings record `unbound_plan_sha256`, and the two
+agree) it reports apart, as
+`plan changed only where it binds its pool's identity`. It exits 0 only when the
+listings match, or when only pool-wide identity changes, and plans that differ
+only where they bind the changed identity, occurred in pool kinds explicitly
+permitted by `--allow-identity-changes=<scope>`; a plan that binds another
+identity while its pool's identity stays fails:
 
 - `--allow-identity-changes=spec` permits `spec_simulations` pools (step 3 of
   [measurement_api.md](../proposals/done/measurement_api.md#the-steps), where

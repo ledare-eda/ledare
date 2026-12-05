@@ -11,7 +11,8 @@
 //! text today (proposals/pdk_packages.md, step 3). Its arguments are
 //! `--layouts=` the rlocation path of a file that lists every block's layout
 //! target, one label a line, as the build's query finds them, `--descriptor=`
-//! each PDK's descriptor's, `<pdk>=<rlocation>`, then each extraction's two
+//! each PDK's descriptor's, `<pdk>=<rlocation>`, `--simulation=` its ngspice
+//! simulator's configuration's, alike, then each extraction's two
 //! files' rlocation paths: the files must be those of the layouts listed, so
 //! that a layout left out of the test's list fails it.
 
@@ -22,6 +23,7 @@ use std::time::Instant;
 use buffa::Message;
 use extraction_rust_proto::ledare::Extraction;
 use pdk_rust_proto::ledare::Pdk;
+use simulation_rust_proto::ledare::Simulation;
 
 const TEXT: &str = "_extracted.spice";
 const MESSAGE: &str = "_extraction.binpb";
@@ -119,6 +121,7 @@ fn main() -> ExitCode {
     let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
     let mut layouts = None;
     let mut descriptors: BTreeMap<String, String> = BTreeMap::new();
+    let mut simulations: BTreeMap<String, String> = BTreeMap::new();
     let mut files = Vec::new();
     for arg in std::env::args().skip(1) {
         if let Some(value) = arg.strip_prefix("--layouts=") {
@@ -129,6 +132,12 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             };
             descriptors.insert(pdk.to_string(), rlocation.to_string());
+        } else if let Some(value) = arg.strip_prefix("--simulation=") {
+            let Some((pdk, rlocation)) = value.split_once('=') else {
+                eprintln!("{arg}: not --simulation=<pdk>=<rlocation>");
+                return ExitCode::FAILURE;
+            };
+            simulations.insert(pdk.to_string(), rlocation.to_string());
         } else {
             files.push(arg);
         }
@@ -136,7 +145,8 @@ fn main() -> ExitCode {
     let Some(layouts) = layouts else {
         eprintln!(
             "usage: extraction_message_test --layouts=<rlocation> \
-             [--descriptor=<pdk>=<rlocation>]... <rlocation>..."
+             [--descriptor=<pdk>=<rlocation>]... [--simulation=<pdk>=<rlocation>]... \
+             <rlocation>..."
         );
         return ExitCode::FAILURE;
     };
@@ -180,11 +190,22 @@ fn main() -> ExitCode {
     }
     let mut vocabularies = BTreeMap::new();
     for (pdk, rlocation) in &descriptors {
+        let simulation = simulations
+            .get(pdk)
+            .ok_or_else(|| format!("{pdk}: no --simulation= of its simulator's configuration"))
+            .and_then(|found| {
+                read(&runfiles, found).and_then(|bytes| {
+                    Simulation::decode_from_slice(&bytes).map_err(|e| format!("{found}: {e}"))
+                })
+            });
         let vocabulary = read(&runfiles, rlocation)
             .and_then(|bytes| {
                 Pdk::decode_from_slice(&bytes).map_err(|e| format!("{rlocation}: {e}"))
             })
-            .and_then(|pdk| external_spice::vocabulary(Some(&pdk)));
+            .and_then(|descriptor| Ok((descriptor, simulation.clone()?)))
+            .and_then(|(descriptor, simulation)| {
+                external_spice::vocabulary(Some((&descriptor, &simulation)))
+            });
         match vocabulary {
             Ok(vocabulary) => {
                 vocabularies.insert(pdk.clone(), vocabulary);

@@ -1760,21 +1760,21 @@ turns a quarter, ..."). Magic's rc file and netgen's setup file come from the
 LVS tool's own configuration (`<pdk>_lvs.txtpb`, compiled as
 `ledare.toolbox.lvs.LvsConfig` in `ledare/toolbox/lvs/config.proto`, paths
 relative to `--pdk-root`, refusing absolute paths and `..`), rather than from
-`Pdk.verification`; `layout_lvs` passes `--descriptor`, `--pdk-root` (requiring
-`ledare_pdk`'s `root` marker), and `--config`, and an agreement test
-(`//ledare/toolbox/lvs:descriptor_agreement_test`) holds the descriptor's
-retained `Verification` fields equal to each built-in PDK's `PdkInfo.lvs.config`
-and checks that both referenced files exist in `PdkInfo.lvs.files` until the
-descriptor fields are removed (while test harnesses that invoke `lvs_check.py`
-without an explicit `config` default to its `descriptor_config`). The reference
-netlist that LVS compares the layout with is written in `layout_lvs`'s own run
-(`LedareReferenceNetlist`, `//ledare/toolbox/lvs:reference_netlist`) as the
-first of LVS's two actions, reading the drawn circuit exposed on
-`LedareLayoutInfo`, rather than in `block_layout`. *Rejected:* keeping
-`LedareReferenceNetlist` in `block_layout` (ties a layout rule that doesn't run
-LVS to the LVS tool's reference-netlist format); removing `Verification.magicrc`
-and `netgen_setup` from `pdk.proto` in the same change (would alter the compiled
-descriptor bytes and rerun ~12,900 downstream actions).
+`Pdk.verification`, whose fields for them step 4.3b of proposals/pdk_packages.md
+removed (pdks_and_tools.md, "A PDK names its layout tools: ..."); `layout_lvs`
+passes `--descriptor`, `--simulation` (the simulator's configuration, whose unit
+of length the capacitors' sizes are read in), `--pdk-root` (requiring
+`ledare_pdk`'s `root` marker), and `--config`, and a test harness that invokes
+`lvs_check.py` without an explicit `config` takes its PDK's
+`PdkInfo.lvs.config`. The reference netlist that LVS compares the layout with is
+written in `layout_lvs`'s own run (`LedareReferenceNetlist`,
+`//ledare/toolbox/lvs:reference_netlist`) as the first of LVS's two actions,
+reading the drawn circuit exposed on `LedareLayoutInfo`, rather than in
+`block_layout`. *Rejected:* keeping `LedareReferenceNetlist` in `block_layout`
+(ties a layout rule that doesn't run LVS to the LVS tool's reference-netlist
+format); removing `Verification.magicrc` and `netgen_setup` from `pdk.proto` in
+the same change (would alter the compiled descriptor bytes and rerun ~12,900
+downstream actions).
 
 **The devices that Ledare draws are held to each PDK's rules of device
 recognition by fixtures of Ledare's own, which the PDK's own KLayout LVS deck
@@ -2740,38 +2740,38 @@ it, a local build could reuse an extraction after it changed and a remote worker
 could lack it. A test that loads a changed copy of the rc file, as check_test's
 scaled technology does, gives the program the copy by its own path, `--magicrc`,
 in place of a configuration, which no extraction's action passes
-(`unfinished_extraction_test` holds it absent). The descriptor still names it
-(`Verification.extraction_magicrc`), as no program of the extraction reads it
-now but removing it would change the descriptor's bytes, which some 12,900
-actions read: `//ledare/toolbox/extraction:descriptor_agreement_test` holds it
-to each PDK's configuration until the user decides when the descriptor loses its
-tools' fields, and the tests' harnesses that run Magic themselves, or the
-program without a configuration, still read it (magic_testing.py's `parasitics`,
-extraction_check.py's `descriptor_config`). A patch may change a figure or a
-reading of the pinned file only where: an upstream finding of the DRC package's
-names the PDK's own figure or rule that the pinned file contradicts, and the
-patch as its `workaround`; a fixture of `extraction_rules_test` shows the
-patched extraction holding it; and the patch goes when upstream fixes the file.
-So SKY130's copy gives diffusion 1 mohm a square, its resistance the models'
-through each transistor's nrs and nrd (SR.diff.1, SR.diff.2), its contacts the
-models' figures (CT.licon.1, CT.licon.3), li and the metals the models' width
-biases (SR.X; "A wire's resistance a square is of its width as made, ...",
-below), li no fringe to a gate within 0.055 um of it (mos.2), and a precision
-resistor's head poly of a type of its own, without capacitance, with `xpc` over
-its cut alone (res.6 to res.8); GF180MCU's gives diffusion the same, a contact
-on poly GF's 5.9 ohms where it had 8.0, and the n-channel gates and varactors,
-whose poly is n+, GF's n+ poly, 6.8 ohms a square, where all poly had p+ poly's
-7.3 (Wide N+ Poly, gf180-magic-npoly-sheet): a gate's resistance from its
-contact to its channel's middle holds it, 273.9 ohms on its fixture where it had
-294.1, and each n-channel gate of the blocks lost 0.02 to 5.4 % of its
-resistance, at most 3.6 ohms. Poly outside the channels keeps 7.3, n+ poly's
-too, 7.4 % high. The patches change the nominal extraction style alone, the one
-that Ledare's extraction runs, and the descriptors' resistances of the contacts,
-which the electromigration check reads, follow the copies. Two copies of a tech
-file can disagree on the devices that they find, so `extraction_devices_test`
-extracts a device of every class that Ledare draws, on each PDK, both ways and
-holds the parasitic netlist's devices to LVS's: the same cells, terminals and
-sizes, a transistor's bulk aside, which no patch touches; the names check
+(`unfinished_extraction_test` holds it absent). The descriptor named it too
+(`Verification.extraction_magicrc`) until step 4.3b of proposals/pdk_packages.md
+removed it with the descriptor's other tools' fields, in the one rerun of every
+reader of the descriptor that moving `Simulation` out took (pdks_and_tools.md,
+"`Simulation` is a file of its own, ..."); the tests' harnesses that run Magic
+themselves, or the program without a configuration, read the PDK's extraction
+configuration (magic_testing.py's `extraction_config`, which extraction_check.py
+passes the program). A patch may change a figure or a reading of the pinned file
+only where: an upstream finding of the DRC package's names the PDK's own figure
+or rule that the pinned file contradicts, and the patch as its `workaround`; a
+fixture of `extraction_rules_test` shows the patched extraction holding it; and
+the patch goes when upstream fixes the file. So SKY130's copy gives diffusion 1
+mohm a square, its resistance the models' through each transistor's nrs and nrd
+(SR.diff.1, SR.diff.2), its contacts the models' figures (CT.licon.1,
+CT.licon.3), li and the metals the models' width biases (SR.X; "A wire's
+resistance a square is of its width as made, ...", below), li no fringe to a
+gate within 0.055 um of it (mos.2), and a precision resistor's head poly of a
+type of its own, without capacitance, with `xpc` over its cut alone (res.6 to
+res.8); GF180MCU's gives diffusion the same, a contact on poly GF's 5.9 ohms
+where it had 8.0, and the n-channel gates and varactors, whose poly is n+, GF's
+n+ poly, 6.8 ohms a square, where all poly had p+ poly's 7.3 (Wide N+ Poly,
+gf180-magic-npoly-sheet): a gate's resistance from its contact to its channel's
+middle holds it, 273.9 ohms on its fixture where it had 294.1, and each
+n-channel gate of the blocks lost 0.02 to 5.4 % of its resistance, at most 3.6
+ohms. Poly outside the channels keeps 7.3, n+ poly's too, 7.4 % high. The
+patches change the nominal extraction style alone, the one that Ledare's
+extraction runs, and the descriptors' resistances of the contacts, which the
+electromigration check reads, follow the copies. Two copies of a tech file can
+disagree on the devices that they find, so `extraction_devices_test` extracts a
+device of every class that Ledare draws, on each PDK, both ways and holds the
+parasitic netlist's devices to LVS's: the same cells, terminals and sizes, a
+transistor's bulk aside, which no patch touches; the names check
 (ledare/circuit/net_names.rs) compares only cells and nets with the schematic's.
 Where the tech file has no syntax for a figure, a patch to Magic's source adds
 it, and the copy gives the figure: a width bias (`widthbias`,
@@ -3639,15 +3639,18 @@ parallel `gf180mcuD` MIM capacitors of different plate areas, whose model has a
 DC leakage conductance proportional to plate area (`sky130A`'s MIM has no DC
 path). `ledare/signoff/symmetry/allocation.rs` (`allocate_cards`, read by
 `groups::compare_groups` from the PDK descriptor's `ResistorClass` /
-`CapacitorClass` `SpiceGeometry` and `Simulation.length_unit_m`, including
-`sky130A` fixed-width resistors) scopes this attribution strictly to PDK
-resistors and PDK capacitors; MOSFETs and diodes keep the prior equal-share
-allocation unchanged. For parallel passives (`A+B`), `allocate_cards` seeds
-validation from the schematic's parallel passive groups on the flat nets (using
-the same pool keys as `net_names::matched`), partitions each group's schematic
-members into sub-pools by whole-nanometer `(width, length)` and, for capacitors,
-ordered flat `(top, bottom)` plate nets, verifies that each sub-pool's extracted
-card count equals the sum of its members' schematic multipliers (as
+`CapacitorClass` `SpiceGeometry` and the netlists' unit of length of the PDK's
+`ledare.Simulation`, `length_unit_m`, which the symmetry report's action gives
+its program as `--simulation`, the extraction tool's (pdks_and_tools.md,
+"`Simulation` is a file of its own, ..."), including `sky130A` fixed-width
+resistors) scopes this attribution strictly to PDK resistors and PDK capacitors;
+MOSFETs and diodes keep the prior equal-share allocation unchanged. For parallel
+passives (`A+B`), `allocate_cards` seeds validation from the schematic's
+parallel passive groups on the flat nets (using the same pool keys as
+`net_names::matched`), partitions each group's schematic members into sub-pools
+by whole-nanometer `(width, length)` and, for capacitors, ordered flat
+`(top, bottom)` plate nets, verifies that each sub-pool's extracted card count
+equals the sum of its members' schematic multipliers (as
 `ledare/layout/places.py` does), and injects each sub-pool's own simulated
 operating-point current across its own extracted cards with direct
 `amperes / copies` division, preserving bit-identical reports for uniform-unit

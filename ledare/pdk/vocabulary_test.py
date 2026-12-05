@@ -132,7 +132,7 @@ class VocabularyTest(unittest.TestCase):
     def test_each_cells_parameters_are_its_interfaces_in_both_copies(self) -> None:
         for name in _PDKS:
             pdk = pdk_testing.load(name)
-            vocabulary = external_spice.vocabulary(pdk.descriptor)
+            vocabulary = external_spice.vocabulary(pdk)
             for copy, root in (
                 ("models", pdk_lib.models_root(pdk)),
                 ("mismatch_models", pdk_lib.mismatch_root(pdk)),

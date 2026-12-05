@@ -19,7 +19,10 @@ use circuit::canonical;
 use circuit_rust_proto::ledare::{Device, Module, Package, SourceValue, device, module, port};
 use external_spice::{Item, Spice};
 use ledare_literals::quoted;
-use pdk_rust_proto::ledare::{Corner, PassiveCorner, Pdk, ResistorClass};
+use pdk_rust_proto::ledare::ResistorClass;
+use simulation_rust_proto::ledare::{Corner, PassiveCorner};
+
+use crate::process::Process;
 use session_buffa_proto::ledare::sim::{Output, SessionRequest};
 use sha2::{Digest as _, Sha256};
 
@@ -267,7 +270,7 @@ pub fn shares(analyses: &[Analysis]) -> bool {
 /// Looks up `corner` and `passive_corner` in `pdk`'s
 /// descriptor.
 pub fn corner_sections<'a>(
-    pdk: &'a Pdk,
+    pdk: &'a Process,
     corner: &str,
     passive_corner: &str,
 ) -> Result<(&'a Corner, &'a PassiveCorner), String> {
@@ -341,7 +344,11 @@ pub fn pdk_passives(package: &Package) -> bool {
 /// Whether `package` holds one of `pdk`'s diodes:
 /// any `pdk_diode` device or any `X`/`D` card in an `external_spice` module
 /// naming one of `pdk.diode_classes`'s exact cells.
-pub fn pdk_diodes(package: &Package, pdk: &Pdk, cache: &mut SpiceCache) -> Result<bool, String> {
+pub fn pdk_diodes(
+    package: &Package,
+    pdk: &Process,
+    cache: &mut SpiceCache,
+) -> Result<bool, String> {
     let cells: HashSet<&str> = pdk.diode_classes.iter().map(|c| c.cell.as_str()).collect();
     for module in &package.modules {
         match &module.body {
@@ -557,7 +564,7 @@ pub fn check_noise(top_module: &Module, output: &str, source: &str) -> Result<()
 /// noise.
 pub fn check_noise_resistors(
     package: &Package,
-    pdk: &Pdk,
+    pdk: &Process,
     cache: &mut SpiceCache,
 ) -> Result<(), String> {
     let mut by_cell: HashMap<String, &ResistorClass> = HashMap::new();
@@ -667,7 +674,7 @@ fn spice_nodes_from(spice: &Spice) -> HashSet<String> {
 pub fn saved(
     package: &Package,
     probes: &[String],
-    pdk: Option<&Pdk>,
+    pdk: Option<&Process>,
     cache: &mut SpiceCache,
 ) -> Result<Vec<String>, String> {
     let Some(top) = package.modules.iter().find(|m| m.name == package.top) else {
@@ -779,7 +786,7 @@ fn nets_within(
 /// capture.
 pub fn inner_nets(
     fixture: &ExtractedFixture,
-    pdk: Option<&Pdk>,
+    pdk: Option<&Process>,
     cache: &mut SpiceCache,
 ) -> Result<Vec<String>, String> {
     cache.extracted(&fixture.extracted);
@@ -804,7 +811,7 @@ pub fn inner_nets(
         path: &mut Vec<String>,
         modules: &HashMap<&str, &Module>,
         schematics: &HashMap<String, Package>,
-        pdk: Option<&Pdk>,
+        pdk: Option<&Process>,
         cache: &mut SpiceCache,
         vectors: &mut Vec<String>,
     ) -> Result<(), String> {
@@ -937,7 +944,7 @@ pub fn captured(
 }
 
 fn readback_for(
-    pdk: Option<&Pdk>,
+    pdk: Option<&Process>,
     read_back: Option<readback::Source>,
 ) -> Result<Option<readback::Source>, String> {
     let Some(pdk) = pdk else {
@@ -985,7 +992,7 @@ pub fn emit_deck(
     device_currents: bool,
     directory: &str,
     root: &str,
-    pdk: Option<&Pdk>,
+    pdk: Option<&Process>,
     read_back: Option<readback::Source>,
     cell_devices: Option<&HashMap<String, Vec<String>>>,
     stressed: &mut Vec<Stressed>,
@@ -1355,7 +1362,7 @@ pub fn lowered(
     analyses: &[Analysis],
     probes: &[String],
     device_currents: bool,
-    pdk: Option<&Pdk>,
+    pdk: Option<&Process>,
     read_back: Option<readback::Source>,
     cell_devices: Option<&HashMap<String, Vec<String>>>,
     cache: &mut SpiceCache,
@@ -1489,7 +1496,7 @@ pub fn compile_simulation(
     fixture: &ExtractedFixture,
     condition: &Condition,
     simulation: &Simulation,
-    pdk: &Pdk,
+    pdk: &Process,
     read_back: Option<readback::Source>,
     cell_devices: Option<&HashMap<String, Vec<String>>>,
     cache: &mut SpiceCache,

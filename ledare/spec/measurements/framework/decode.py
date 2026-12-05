@@ -29,7 +29,7 @@ from google.protobuf import symbol_database
 from google.protobuf.message import Message
 
 from ledare.circuit import circuit_pb2
-from ledare.pdk import pdk_pb2
+from ledare.pdk import pdk as pdk_lib
 from ledare.sim.compile import compile_pb2
 from ledare.spec import preparation_pb2
 from ledare.spec.measurements import protocol_pb2
@@ -97,11 +97,22 @@ def _owned(prefix: str = "ledare-session-") -> Iterator[_Owned]:
         yield _Owned(session)
 
 
+def _process(pdk: pdk_lib.Pdk | None) -> tuple[bytes | None, bytes | None]:
+    """`pdk`'s descriptor and its simulator's configuration
+    (`pdk.simulation_of`), each serialized, or neither without a PDK."""
+    if pdk is None:
+        return (None, None)
+    return (
+        pdk.descriptor.SerializeToString(deterministic=True),
+        pdk_lib.simulation_of(pdk).SerializeToString(deterministic=True),
+    )
+
+
 def simulation_result(
     session: preparation_pb2.PreparedSession,
     result: _Owned | Path,
     fixture: compile_pb2.Fixture,
-    pdk: pdk_pb2.Pdk | None = None,
+    pdk: pdk_lib.Pdk | None = None,
     probes: Sequence[str] = (),
 ) -> protocol_pb2.SimulationResult:
     """The decoded results of the simulation that `session` plans, from the
@@ -127,7 +138,7 @@ def _decoded(
     session: preparation_pb2.PreparedSession,
     directory: Path,
     fixture: compile_pb2.Fixture,
-    pdk: pdk_pb2.Pdk | None,
+    pdk: pdk_lib.Pdk | None,
     probes: Sequence[str],
     *,
     in_place: bool,
@@ -140,7 +151,7 @@ def _decoded(
             session.SerializeToString(deterministic=True),
             directory,
             fixture.SerializeToString(deterministic=True),
-            pdk.SerializeToString(deterministic=True) if pdk is not None else None,
+            *_process(pdk),
             list(probes),
             in_place=in_place,
         )
@@ -152,7 +163,7 @@ def _decoded(
 def probed(
     package: circuit_pb2.Package,
     probe: str,
-    pdk: pdk_pb2.Pdk | None = None,
+    pdk: pdk_lib.Pdk | None = None,
 ) -> Probed:
     """Resolves `probe` inside `package` (on `pdk`, for external SPICE
     modules) through the runner's Rust probe walk, returning a `Probed`."""
@@ -160,7 +171,7 @@ def probed(
         inside, net, vector = _decode.probed(
             package.SerializeToString(deterministic=True),
             probe,
-            pdk.SerializeToString(deterministic=True) if pdk is not None else None,
+            *_process(pdk),
         )
     except ValueError as error:
         raise ProtocolError(str(error)) from None
@@ -169,7 +180,7 @@ def probed(
 
 def fixture_view(
     fixture: compile_pb2.Fixture,
-    pdk: pdk_pb2.Pdk | None = None,
+    pdk: pdk_lib.Pdk | None = None,
     probes: Sequence[str] = (),
 ) -> protocol_pb2.FixtureView:
     """Builds the `FixtureView` of `fixture` (on `pdk`, for external SPICE
@@ -179,7 +190,7 @@ def fixture_view(
     try:
         raw = _decode.fixture_view(
             fixture.SerializeToString(deterministic=True),
-            pdk.SerializeToString(deterministic=True) if pdk is not None else None,
+            *_process(pdk),
             list(probes),
         )
     except ValueError as error:

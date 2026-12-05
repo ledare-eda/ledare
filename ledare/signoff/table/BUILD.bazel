@@ -119,6 +119,7 @@ rust_library(
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/pdk:signoff_answers_rust_proto",
         "//ledare/pdk:signoff_rust_proto",
+        "//ledare/pdk:simulation_rust_proto",
         "//ledare/quantity:quantity_rust",
         "//ledare/signoff:answers_reading_rust",
         "//ledare/signoff:argument_files_rust",

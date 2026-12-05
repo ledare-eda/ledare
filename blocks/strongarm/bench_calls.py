@@ -149,6 +149,7 @@ def call(
             },
             calls=[picked_compile],
         ),
+        simulation=planned_type.simulation,
     )
 
 

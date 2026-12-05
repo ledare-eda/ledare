@@ -25,8 +25,9 @@ property errors for `w=2 nf=2`. The netlister writes `w = finger width × nf`
 picks a SKY130 model bin by total width but evaluates it per finger: `w=8 nf=2`
 gave 16 times the current of `w=4 nf=1`, and other sizes fail the model check.
 For SKY130 the netlister writes `w = finger width, m = fingers × multiplier`
-(`fingers_as_devices` in the PDK descriptor). GF180MCU handles `nf` correctly
-and keeps it. LVS is unaffected, since netgen merges parallel devices.
+(`fingers_as_devices` in the PDK's simulator's configuration). GF180MCU handles
+`nf` correctly and keeps it. LVS is unaffected, since netgen merges parallel
+devices.
 
 **Parallel MOSFETs tell the mismatch model their number.** The instance
 multiplier `m` multiplies one device, random draw and all, so `m=4` gets the
@@ -121,51 +122,52 @@ MOSFET subcircuits in Ledare's copies of its models, and each extracted finger
 takes it at the scale that the netlister writes on its instance from the block's
 choice, after layout alone; what holds it is what ngspice simulated, read back
 from ngspice's state after each seed's analyses, and the netlister's guard and
-the copies' matching of the text give early errors.** The descriptor names the
-section that wraps each MOSFET model in the subcircuit that the netlists call
-(`Simulation.stress_subcircuits`), GF's `fets_mm`, which every MOSFET corner's
-section and `statistical` load, whose model's instance shifts its threshold by
-`delvto` and its mobility by `mulu0` for its mismatch. Both copies of the
-models, the one that Monte Carlo samples simulate with too, add the estimate's
-rise of Vth0 to that `delvto` and multiply its mobility's factor into that
-`mulu0`, in BSIM4's form (pdks_and_tools.md, "gf180mcuD's diffusion's stress is
-Ledare's rough estimate, ..."), as expressions of the subcircuit's `w`, `l`,
-`sa`, `sb` and `nf` and of `ledare_stress`, the scale of the coefficients, with
-no shift where `sa` or `sb` is 0 or `nf` isn't 1, as BSIM4 takes the stress
-(ledare/sim/stress.py, ledare/toolbox/ngspice/models/stress_models.py); its
-default, 0, serves a schematic's instances alone, whose `sa` and `sb` are 0.
-ngspice adds `delvto` to a card's Vth0 of either polarity as BSIM4 adds its
-stress's, and multiplies `mulu0` into the mobility alone
-(third_party/ngspice/README.md, "Patches"), so a finger's charges and noise are
-those of the device so moved; the estimate leaves out KVSAT's own factor on the
-saturation velocity, as neither gives it. The copy matches the PDK's cards
-strictly, as ngspice reads them (the entry "Ledare reads the PDKs' model text
-with ngspice's own reader, ..."), and fails the build on any difference, a
-section, a subcircuit or its model's instance not found or found twice, a
-parameter that the expressions read not passed on as it is, `delvto` or `mulu0`
-not as the descriptor states them, or a `.subckt` card or a model's instance
-continued, across comment lines of any form and blank lines, or with an
-end-of-line comment, so that a change of the PDK's models stops the build rather
-than simulating the estimate otherwise. The descriptor names the section in the
-file that the corners' sections load it from, so that each deck loads the edited
-subcircuits, which a test holds of every deck that the descriptor makes in
-either copy (ledare/pdk/stress_subcircuits_test.py). The copies read the
-estimate's coefficients alone (`<pdk>_<name>_coefficients.binpb`), so an edit of
-its words reruns no simulation, and an edit of a coefficient reruns every
-simulation of the PDK, those before layout too, whose results it leaves as they
-were. The netlister writes `ledare_stress=<scale>` on each instance of a cell of
-the PDK's MOSFET classes in an extracted module whose block has a scale
-(`Block.stress_scale`), which the spec checks and the sweeps give the extracted
-block from the record of the block's choice that its report keeps, 1 the
-estimate's own, 0 a decline's, or the block's own scale (`with_stress` and
-`chosen_stress`, ledare/spec/dut/block.py), from which its Spec line says it, so
-that the two can't disagree; a tool that simulates a checked netlist again, as a
-block's characterisation, takes the choice that the check's or the sweep's
-report records (`with_recorded_stress`), and `extracted.diagnostic` keeps it. On
-a PDK whose subcircuits take the scale, the netlister refuses, naming the module
-and the line, an extracted MOSFET's instance without one, as the subcircuits
-would take 0 for it, the PDK's models without the estimate, whatever the block
-chose, and a module whose subcircuit is named as a class's cell
+the copies' matching of the text give early errors.** The PDK's simulator's
+configuration names the section that wraps each MOSFET model in the subcircuit
+that the netlists call (`Simulation.stress_subcircuits`), GF's `fets_mm`, which
+every MOSFET corner's section and `statistical` load, whose model's instance
+shifts its threshold by `delvto` and its mobility by `mulu0` for its mismatch.
+Both copies of the models, the one that Monte Carlo samples simulate with too,
+add the estimate's rise of Vth0 to that `delvto` and multiply its mobility's
+factor into that `mulu0`, in BSIM4's form (pdks_and_tools.md, "gf180mcuD's
+diffusion's stress is Ledare's rough estimate, ..."), as expressions of the
+subcircuit's `w`, `l`, `sa`, `sb` and `nf` and of `ledare_stress`, the scale of
+the coefficients, with no shift where `sa` or `sb` is 0 or `nf` isn't 1, as
+BSIM4 takes the stress (ledare/sim/stress.py,
+ledare/toolbox/ngspice/models/stress_models.py); its default, 0, serves a
+schematic's instances alone, whose `sa` and `sb` are 0. ngspice adds `delvto` to
+a card's Vth0 of either polarity as BSIM4 adds its stress's, and multiplies
+`mulu0` into the mobility alone (third_party/ngspice/README.md, "Patches"), so a
+finger's charges and noise are those of the device so moved; the estimate leaves
+out KVSAT's own factor on the saturation velocity, as neither gives it. The copy
+matches the PDK's cards strictly, as ngspice reads them (the entry "Ledare reads
+the PDKs' model text with ngspice's own reader, ..."), and fails the build on
+any difference, a section, a subcircuit or its model's instance not found or
+found twice, a parameter that the expressions read not passed on as it is,
+`delvto` or `mulu0` not as the configuration states them, or a `.subckt` card or
+a model's instance continued, across comment lines of any form and blank lines,
+or with an end-of-line comment, so that a change of the PDK's models stops the
+build rather than simulating the estimate otherwise. The configuration names the
+section in the file that the corners' sections load it from, so that each deck
+loads the edited subcircuits, which a test holds of every deck that the
+configuration makes in either copy (ledare/pdk/stress_subcircuits_test.py). The
+copies read the estimate's coefficients alone
+(`<pdk>_<name>_coefficients.binpb`), so an edit of its words reruns no
+simulation, and an edit of a coefficient reruns every simulation of the PDK,
+those before layout too, whose results it leaves as they were. The netlister
+writes `ledare_stress=<scale>` on each instance of a cell of the PDK's MOSFET
+classes in an extracted module whose block has a scale (`Block.stress_scale`),
+which the spec checks and the sweeps give the extracted block from the record of
+the block's choice that its report keeps, 1 the estimate's own, 0 a decline's,
+or the block's own scale (`with_stress` and `chosen_stress`,
+ledare/spec/dut/block.py), from which its Spec line says it, so that the two
+can't disagree; a tool that simulates a checked netlist again, as a block's
+characterisation, takes the choice that the check's or the sweep's report
+records (`with_recorded_stress`), and `extracted.diagnostic` keeps it. On a PDK
+whose subcircuits take the scale, the netlister refuses, naming the module and
+the line, an extracted MOSFET's instance without one, as the subcircuits would
+take 0 for it, the PDK's models without the estimate, whatever the block chose,
+and a module whose subcircuit is named as a class's cell
 (ledare/toolbox/ngspice/compile/stress.rs); the grammar that it parses a
 module's text by refuses an M device of a class's models, which would bypass the
 subcircuit, a scale on a card, which only the netlister writes, and any
@@ -513,7 +515,8 @@ a caller must know every card of a part of a file, a card of another file there,
 or a comment that ngspice made of another line, as of an include's. The include
 forms' test holds the cards to what ngspice simulates
 (third_party/ngspice/cards_ngspice_test.py), and the stress forms' test the
-stress copy's edit (ledare/pdk/stress_models_ngspice_test.py). A card's words
+stress copy's edit
+(ledare/toolbox/ngspice/models/stress_models_ngspice_test.py). A card's words
 are Ledare's own reading (`model_cards.element`), which ngspice splits in a
 later step, bounded by its refusals and by the read-back of what ngspice
 simulated of the stress copy's edit. *Rejected:* a port of ngspice's reading
@@ -539,11 +542,11 @@ own, in Ledare's copy of the PDK's models.** With \`.lib "<file>"
 sections includes, before it keeps the one section, and each of SKY130's 51
 sections includes one corner's models. So Ledare's copies of the models
 (`<pdk>_models`, and `<pdk>_mismatch_models` for Monte Carlo samples:
-ledare/toolbox/ngspice/models/models.py) hold each section in a file of its own beside its
-library, each `.lib` reference an `.include` of one (sections.py, which
-lists what a copy refuses rather than load a whole library), and solver
-actions take a copy as their models. A deck includes the files of the
-sections that the descriptor gives every corner, its MOSFET corner, and
+ledare/toolbox/ngspice/models/models.py) hold each section in a file of its
+own beside its library, each `.lib` reference an `.include` of one
+(sections.py, which lists what a copy refuses rather than load a whole
+library), and solver actions take a copy as their models. A deck includes the
+files of the sections that the simulator's configuration gives every corner, its MOSFET corner, and
 then that corner's passive corner (pdks_and_tools.md, "Corners vary MOSFETs
 only; ..."). A sky130A session's loading fell from 6.6 s of CPU to 1.0 s,
 with results the same to the bit, which a conformance case checks at every
@@ -553,7 +556,7 @@ sections that they refer to, 168 kB in each of its requests, which would
 then differ between the two copies); a library of each corner's sections
 alone, which a build action extracts (a section's includes are relative to
 its library, so only a directory that holds the models can hold it, and a
-descriptor that a tool changes, as the Miller OTA's passive sweep did,
+configuration that a tool changes, as the Miller OTA's passive sweep did,
 would name sections that it lacks); keeping `.lib` for a library whose
 sections include no files, GF180MCU's (a rule per library, under which one
 that came to include them would load slowly without a word); patching
@@ -725,17 +728,18 @@ effect on `agauss` in the netlist, and results differ from run to run.
 `.option seed` works but is re-applied by every `mc_source`, so all samples of a
 session would be identical. Running `setseed k` and `mc_source` for every sample
 gives reproducible values that do not depend on which session a sample runs in;
-sessions of several samples (`monte_carlo_session` in the PDK descriptor, eight
-on both PDKs) then only save time, loading the models and starting a solver
-action, which on gf180mcuD is most of a sample's. The seed still draws process
-variation, which is the die's; mismatch Ledare deals itself (next entry).
+sessions of several samples (`monte_carlo_session` in the PDK's simulator's
+configuration, eight on both PDKs) then only save time, loading the models and
+starting a solver action, which on gf180mcuD is most of a sample's. The seed
+still draws process variation, which is the die's; mismatch Ledare deals itself
+(next entry).
 
 **Mismatch is dealt by device: a device's random values in sample k depend on k
 and its identity alone.** ngspice draws the models' `agauss` from one sequence
 in the order in which it expands the netlist, and an extracted netlist lists its
 fingers in Magic's order, so a layout change that kept every device redealt the
-whole sample, and its statistics moved by their sampling error. So each
-descriptor lists the cells that vary and their random parameters
+whole sample, and its statistics moved by their sampling error. So each PDK's
+simulator's configuration lists the cells that vary and their random parameters
 (`Simulation.mismatch_cells`), and a copy of the pinned models
 (`<pdk>_mismatch_models`, ledare/toolbox/ngspice/models/mismatch_models.py)
 takes each as an instance parameter, `mm_<parameter>`: `agauss(mu, alpha, n)`
@@ -842,35 +846,37 @@ a sample's netlist writes.** Where the PDK's other models draw it, the copy puts
 theirs back (next entry). GF180MCU's models vary its MIM capacitor with the die
 alone (`mc_c_cox_2p0ff`), which moves a DAC's gain and not its steps, so the
 CDAC's 3-sigma DNL and INL on gf180mcuD were 0 and passed, measuring nothing.
-The descriptor states a Pelgrom coefficient A with its source
+The simulator's configuration states a Pelgrom coefficient A with its source
 (`MismatchCell.added`), and the copy of the models multiplies the cell's value
 by 1 + A / sqrt(area n) times `mm_<parameter>`, in its definitions and in those
 of the cell that Magic extracts it as; n, the units that an instance is, is the
 definition's unused `par`, which only a Monte Carlo sample's netlist writes, as
 LVS reports it as a property error. The copy fails to build if a definition
 assigns the value otherwise than once, as one expression, or uses `par`, and if
-the models come to draw a mismatch of the cell that the descriptor doesn't list,
-so that the two don't add up unnoticed. GF's electrical specification gives only
-that adjacent 1 pF capacitors match to at most 1 %; Ledare reads that as 3 sigma
-of their difference, A = 5.27 % µm, a 5 µm unit's 1.05 %. That reading stays the
-PDK's answer, in the descriptor, as the user decided on 2026-10-31 ("the most
-conservative reading results in a matching figure that's much worse than other
-examples we found, so it makes sense to keep the actual number"), and the
-results that rest on it name it, "the mismatch that Ledare reads from the PDK's
-documented matching" (specs.md, "A spec check's report names the mismatches of
-Ledare's choosing ..."). GF's models draw no mismatch of its 1 kOhm a square
-poly resistor, ppolyf_u_1k, either, and GF documents none (its model document
-marks its local statistical model N, table 1.4.4), so a statistic of resistors
-alone was refused and one of MOSFETs and resistors under-reported its spread
-(commit 22a235d3c): Ledare estimates it (pdks_and_tools.md, "Estimates"), 3.47 %
-µm a device, of the body alone, SKY130's res_high_po's and res_xhigh_po's, as
-the user decided (proposals/done/estimates.md, decision 9). The estimate's form,
-which parameter varies over which area, is the estimate's, as it is Ledare's
-choice (`MismatchEstimate`, decision 7): for ppolyf_u_1k, `r_rsh0`, its body's
-sheet resistance, over `r_l` times `r_w`, the effective area that GF's Xyce
-models vary their other poly resistors' bodies over; its heads are elements of a
-model card of their own, which the copy can't multiply. The copy multiplies the
-value by 1 + `mm_<parameter>` / sqrt(area n), and a sample's netlist writes
+the models come to draw a mismatch of the cell that the configuration doesn't
+list, so that the two don't add up unnoticed. GF's electrical specification
+gives only that adjacent 1 pF capacitors match to at most 1 %; Ledare reads that
+as 3 sigma of their difference, A = 5.27 % µm, a 5 µm unit's 1.05 %. That
+reading stays the PDK's answer, in the simulator's configuration (the
+descriptor's until step 4.3b of proposals/pdk_packages.md), as the user decided
+on 2026-10-31 ("the most conservative reading results in a matching figure
+that's much worse than other examples we found, so it makes sense to keep the
+actual number"), and the results that rest on it name it, "the mismatch that
+Ledare reads from the PDK's documented matching" (specs.md, "A spec check's
+report names the mismatches of Ledare's choosing ..."). GF's models draw no
+mismatch of its 1 kOhm a square poly resistor, ppolyf_u_1k, either, and GF
+documents none (its model document marks its local statistical model N, table
+1.4.4), so a statistic of resistors alone was refused and one of MOSFETs and
+resistors under-reported its spread (commit 22a235d3c): Ledare estimates it
+(pdks_and_tools.md, "Estimates"), 3.47 % µm a device, of the body alone,
+SKY130's res_high_po's and res_xhigh_po's, as the user decided
+(proposals/done/estimates.md, decision 9). The estimate's form, which parameter
+varies over which area, is the estimate's, as it is Ledare's choice
+(`MismatchEstimate`, decision 7): for ppolyf_u_1k, `r_rsh0`, its body's sheet
+resistance, over `r_l` times `r_w`, the effective area that GF's Xyce models
+vary their other poly resistors' bodies over; its heads are elements of a model
+card of their own, which the copy can't multiply. The copy multiplies the value
+by 1 + `mm_<parameter>` / sqrt(area n), and a sample's netlist writes
 `mm_<parameter>` as A, in the netlists' unit of length, times the unit's value
 ("{3.47e-08\*ledare_mm_7}"), so that the coefficient reaches only the requests
 of circuits that have the cell, where `added`'s is in the copy, on which every
@@ -882,10 +888,10 @@ block declines one of Ledare's estimates ..."). The netlist's dealer keeps which
 of the two kinds the circuit has units of, dealt or, declined, not
 (`note_declined`), which the plan records of each session
 (`PreparedSession.estimates` and `added`). A unit's index after layout is its
-rank among its device's, as for the cells that the descriptor lists
+rank among its device's, as for the cells that the configuration lists
 (`places.units`, given the estimates' cells). The conformance test holds an
 estimated resistor's spread to the estimate's coefficient, its body's share of
-the resistance alone, as it holds the MIM's to the descriptor's. *Rejected:*
+the resistance alone, as it holds the MIM's to the configuration's. *Rejected:*
 reading GF's MIM figure as one sigma (A = 16 % µm, for a figure in a column of
 maxima; the CDAC's units would need about nine times the area for the same DNL);
 for the MIM, a coefficient from other processes' MIM capacitors (not this PDK's,
@@ -894,9 +900,9 @@ estimate's basis); the instance's width scaled by its value (it would scale the
 sidewall's capacitance and the leakage too, and an extracted netlist's widths
 are Magic's); a capacitor beside each instance (a device that neither the
 schematic nor the extracted netlist has); the estimate's form in the
-descriptor's `mismatch_cells` (the descriptor would say how to vary a cell that
-its PDK doesn't vary, decision 7); the estimate's coefficient in the copy, as
-`added`'s (an edit of it would rerun every Monte Carlo solver action of the
+configuration's `mismatch_cells` (the PDK's files would say how to vary a cell
+that its PDK doesn't vary, decision 7); the estimate's coefficient in the copy,
+as `added`'s (an edit of it would rerun every Monte Carlo solver action of the
 PDK).
 
 **A cell whose models set to 0 a mismatch that the PDK's other models draw gets
@@ -908,10 +914,10 @@ document give is the PDK's, ...", which gives GF180MCU's facts): its Xyce models
 draw ppolyf_u's body as
 `mis_r = agauss(0, 0.7071*par_r*1e-06/sqrt(par*(r_l)*(r_w)), 1)`, the body's
 resistance times 1 + `mis_r`, where its ngspice models declare `mis_r=0`. The
-descriptor states the form and GF's figure (`MismatchCell.restored`: the
-parameter, its area's parameters, the count of units and the pair's coefficient
-as GF gives it), and the copy replaces the definition's `mis_r=0` with the Xyce
-models' expression times `mm_mis_r`,
+simulator's configuration states the form and GF's figure
+(`MismatchCell.restored`: the parameter, its area's parameters, the count of
+units and the pair's coefficient as GF gives it), and the copy replaces the
+definition's `mis_r=0` with the Xyce models' expression times `mm_mis_r`,
 `0.7071*0.021*1e-06/sqrt(par*(r_l)*(r_w))*mm_mis_r` for ppolyf_u, gf180mcuD's
 `poly_p`: what the copy makes of an `agauss(0, var_r, 1)`. A sample's netlist
 deals `mm_mis_r` as a MOSFET's, a standard normal value per unit, and writes
@@ -921,21 +927,21 @@ its area or declare its count of units, uses that count, or comes to draw the
 parameter, so that the PDK's two forms never add up unnoticed. The figure is the
 PDK's, so the results that rest on it don't name it, as they name no model's own
 mismatch, and it stays in the copy, as an `agauss`'s coefficient does: it
-changes only with the PDK. The descriptor's test holds the figure and the form
-to the Xyce models' line (`pdk_test`), so that a release that changes either
-shows; the conformance test holds how far each sample moves `poly_p`, alone and
-four in parallel, against the value that it dealt the resistor's units, to its
-body's share times a unit's coefficient over the square root of its area, and
-half that for the four. Only a cell that a class names is listed: nplus_u,
-pplus_u and npolyf_u keep their 0 until a class names one. *Rejected:* GF's
-figure as an `added` mismatch, 0.7071 `par_r` on `r_rsh0` (ppolyf_u assigns its
-parameters on its .subckt line, which `added` doesn't multiply, and the
-definition's own `mis_r` would stay beside a second form of the same mismatch,
-which a later release of the models could set); its coefficient in a sample's
-netlist, as an estimate's (the figure changes only with the PDK, as the copy
-does, and a block declines or overrides an estimate, not a PDK's figure); an
-estimate that rests on the Xyce figure, the same PDK's figure (decision 1's (b),
-which the user didn't take).
+changes only with the PDK. The PDK's test holds the figure and the form to the
+Xyce models' line (`pdk_test`), so that a release that changes either shows; the
+conformance test holds how far each sample moves `poly_p`, alone and four in
+parallel, against the value that it dealt the resistor's units, to its body's
+share times a unit's coefficient over the square root of its area, and half that
+for the four. Only a cell that a class names is listed: nplus_u, pplus_u and
+npolyf_u keep their 0 until a class names one. *Rejected:* GF's figure as an
+`added` mismatch, 0.7071 `par_r` on `r_rsh0` (ppolyf_u assigns its parameters on
+its .subckt line, which `added` doesn't multiply, and the definition's own
+`mis_r` would stay beside a second form of the same mismatch, which a later
+release of the models could set); its coefficient in a sample's netlist, as an
+estimate's (the figure changes only with the PDK, as the copy does, and a block
+declines or overrides an estimate, not a PDK's figure); an estimate that rests
+on the Xyce figure, the same PDK's figure (decision 1's (b), which the user
+didn't take).
 
 **Every deck selects the KLU solver, and each analysis its tolerance, which an
 `Op`'s and a `Dc`'s under a gradient tighten further.** ngspice is built with

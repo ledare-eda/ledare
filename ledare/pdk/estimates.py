@@ -220,7 +220,8 @@ def dealt(
 ) -> tuple[mismatch.Estimated, ...]:
     """`estimated`, estimates of a mismatch, as a Monte Carlo sample's
     netlist deals them, in their order: each one's coefficient in the
-    netlists' unit of length (`Simulation.length_unit_m`), or, where the
+    netlists' unit of length (the simulator's configuration's
+    `length_unit_m`, `pdk.simulation_of`), or, where the
     block gives its own in its place (`overrides`, in % um), the block's;
     or none of those that it declines (`declined`), whose units the netlist
     leaves at their nominal values. Each own figure is taken as a float, as
@@ -230,7 +231,7 @@ def dealt(
     the unit isn't above 0, and QuantityError for a coefficient that
     doesn't convert (the crate `estimates`)."""
     found = _estimates.dealt(
-        pdk.descriptor.simulation.length_unit_m,
+        pdk_lib.simulation_of(pdk).length_unit_m,
         _parts(estimated),
         set(declined),
         dict(overrides),
@@ -262,6 +263,7 @@ def resting(
     firmness. The crate `estimates`' words, which the spec checks' give."""
     return _estimates.resting(
         pdk.descriptor.SerializeToString(),
+        pdk_lib.simulation_of(pdk).SerializeToString(),
         cell,
         _parts(estimated),
         set(declined),

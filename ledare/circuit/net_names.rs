@@ -10,7 +10,7 @@
 //! extracted device matched with the schematic devices that it can be
 //! (`matched`), and the check that the netlist names its nets as the
 //! schematic does (`check`). The symmetry check reads it
-//! (ledare/signoff/symmetry), and the extraction (ledare/layout/extraction).
+//! (ledare/signoff/symmetry), and the extraction (ledare/toolbox/extraction).
 //!
 //! It reads an extracted netlist's element cards through `Card`, whatever
 //! holds them: the external SPICE crate's, as the extraction parses Magic's

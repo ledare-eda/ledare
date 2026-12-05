@@ -69,6 +69,7 @@ exports_files(
         "sky130A_resistor_currents.txtpb",
         "sky130A_signoff.txtpb",
         "sky130A_signoff_tool.txtpb",
+        "sky130A_simulation.txtpb",
         "sky130A_voltages.txtpb",
     ],
     visibility = ["//visibility:private"],
@@ -110,6 +111,18 @@ binary_proto(
     out = "sky130A_signoff.binpb",
     message = "ledare.Signoff",
     proto = "//ledare/pdk:signoff_proto",
+)
+
+# The ngspice simulator's configuration (ledare/pdk/simulation.proto), which
+# the descriptor held until step 4 of proposals/pdk_packages.md, so that an
+# edit of it reruns no layout drawing (decisions/pdks_and_tools.md,
+# "`Simulation` is a file of its own, ...").
+binary_proto(
+    name = "sky130A_simulation_binpb",
+    src = "sky130A_simulation.txtpb",
+    out = "sky130A_simulation.binpb",
+    message = "ledare.Simulation",
+    proto = "//ledare/pdk:simulation_proto",
 )
 
 binary_proto(
@@ -317,6 +330,7 @@ _SIGNOFF_ESTIMATE_TARGETS = [
         mismatch = mismatch,
         models = "@sky130//:sky130A_simulation",
         root = "@sky130//:PDK_ROOT",
+        simulation = ":sky130A_simulation_binpb",
         stress = [
             ":sky130A_" + name + "_coefficients.binpb"
             for name in _STRESS_ESTIMATES
@@ -334,11 +348,13 @@ pdk_model_bins(
     out = "sky130A_model_bins.binpb",
     descriptor = ":sky130A_descriptor_binpb",
     models = ":sky130A_models",
+    simulation = ":sky130A_simulation_binpb",
 )
 
 ngspice_simulator(
     name = "ngspice",
     cell_devices = ":sky130A_cell_devices_binpb",
+    config = ":sky130A_simulation_binpb",
     estimates = _SIMULATOR_ESTIMATE_TARGETS,
     mismatch_models = ":sky130A_mismatch_models",
     models = ":sky130A_models",
@@ -380,6 +396,7 @@ magic_extraction(
         "@sky130//:sky130A_magic_extraction",
         "@sky130//:sky130A_netgen",
     ],
+    simulation = ":sky130A_simulation_binpb",
 )
 
 # The Magic + netgen LVS tool's configuration
@@ -402,6 +419,7 @@ netgen_lvs(
         "@sky130//:sky130A_magic_extraction",
         "@sky130//:sky130A_netgen",
     ],
+    simulation = ":sky130A_simulation_binpb",
 )
 
 binary_proto(
@@ -912,13 +930,17 @@ py_library(
         ":descriptor",
         ":list",
         ":runfiles_manifest",
+        ":sky130A_simulation_binpb",
     ],
 )
 
 py_library(
     name = "sky130A_descriptor",
     testonly = True,
-    data = [":sky130A_descriptor_binpb"],
+    data = [
+        ":sky130A_descriptor_binpb",
+        ":sky130A_simulation_binpb",
+    ],
     deps = ["//ledare/pdk"],
 )
 

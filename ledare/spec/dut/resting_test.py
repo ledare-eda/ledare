@@ -196,9 +196,7 @@ class RestingTest(unittest.TestCase):
         for name, words in expected.items():
             pdk = pdk_testing.load(name)
             with self.subTest(pdk=name):
-                self.assertEqual(
-                    pdk.descriptor.simulation.diffusion_stress, bool(words)
-                )
+                self.assertEqual(pdk.descriptor.diffusion_stress, bool(words))
                 self.assertEqual(_recorded(pdk, _schematic(pdk, True), False), words)
                 self.assertEqual(_recorded(pdk, _schematic(pdk, False), False), [])
 

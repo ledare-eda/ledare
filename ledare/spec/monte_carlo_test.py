@@ -7,6 +7,7 @@ in its session, and simulated by the solver."""
 
 from __future__ import annotations
 
+import dataclasses
 import tempfile
 import unittest
 from pathlib import Path
@@ -15,6 +16,7 @@ from unittest import mock
 from ledare.circuit import circuit_pb2
 from ledare.parallel import map_conditions
 from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import simulation_pb2
 from ledare.pdk import testing as pdk_testing
 from ledare.schematic import parts
 from ledare.schematic.schematic import GROUND, Block, Netlist, ground
@@ -101,10 +103,16 @@ class MonteCarloTest(unittest.TestCase):
         tenth = _compiled(list(monte_carlo(10).resolve(sky130))[9])
         self.assertEqual((tenth.session.seed, _seeds(tenth)), (10, tuple(range(9, 17))))
         # A descriptor that sets no session simulates one sample per session.
-        descriptor = type(self.pdk.descriptor)()
-        descriptor.CopyFrom(self.pdk.descriptor)
-        descriptor.simulation.ClearField("monte_carlo_session")
-        alone = _compiled(list(monte_carlo(3).resolve(pdk_lib.Pdk(descriptor)))[1])
+        simulation = simulation_pb2.Simulation()
+        simulation.CopyFrom(pdk_lib.simulation_of(self.pdk))
+        simulation.ClearField("monte_carlo_session")
+        alone = _compiled(
+            list(
+                monte_carlo(3).resolve(
+                    dataclasses.replace(self.pdk, _simulation=simulation)
+                )
+            )[1]
+        )
         self.assertEqual((alone.session.seed, _seeds(alone)), (2, (2,)))
 
     def test_a_sky130_population_in_whole_sessions_of_its_seeds(self) -> None:

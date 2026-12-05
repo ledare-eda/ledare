@@ -27,6 +27,8 @@ use sha2::{Digest, Sha256};
 use signoff_measure::extract::Analysis;
 use signoff_measure::hooks::condition_proto;
 use signoff_readings::{Class, Condition, Raised};
+use sim_compile::process::Process;
+use simulation_rust_proto::ledare::Simulation as SimulatorConfig;
 use spec_decode::results::{Results, SessionFiles, Unread};
 use spec_runner::readback::Coefficients;
 
@@ -34,7 +36,7 @@ use super::{
     Cells, Fault, Measurement, Next, Simulation, Stage, Start, cells, check_read_back, last_stage,
     plan_stage, unread, validate, write_requests,
 };
-use crate::stage_testing::{Scratch, gf180, operating_point, runfile, write_result};
+use crate::stage_testing::{Scratch, gf180, gf180_process, operating_point, runfile, write_result};
 use crate::testing::{analysis, bench, dc, fed, mirror, package, vsource};
 use compile_rust_proto::ledare::sim as compile;
 
@@ -441,7 +443,7 @@ fn planned(
     plan_stage(
         fake,
         "pool",
-        &gf180(),
+        &gf180_process(),
         previous,
         &mut results,
         cells,
@@ -954,14 +956,15 @@ fn seeds_of(request: &[u8]) -> Vec<u32> {
 /// seed; each sample's session of its own seed, with the models that deal
 /// mismatch, between 15 seams; samples 1 to 8 in a session of seeds 1 to 8
 /// and samples 9 to 12 in one of seeds 9 to 16, whole, as sky130A's
-/// descriptor takes sessions of eight (`monte_carlo_session`).
+/// simulator's configuration takes sessions of eight (`monte_carlo_session`).
 #[test]
 fn a_sky130_population_in_whole_sessions_of_its_seeds() {
-    let sky130 = Pdk::decode_from_slice(&runfile("SKY130A_DESCRIPTOR")).expect("the descriptor");
-    assert_eq!(
-        sky130.simulation.as_option().map(|s| s.monte_carlo_session),
-        Some(8)
+    let sky130 = Process::new(
+        Pdk::decode_from_slice(&runfile("SKY130A_DESCRIPTOR")).expect("the descriptor"),
+        SimulatorConfig::decode_from_slice(&runfile("SKY130A_SIMULATION"))
+            .expect("the simulator's configuration"),
     );
+    assert_eq!(sky130.simulation.monte_carlo_session, 8);
     let fake = Fake::of(
         POPULATION
             .iter()

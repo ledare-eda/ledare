@@ -12,7 +12,8 @@
 //!
 //!     extract_program --gds=<path> [--cells=<path>] [--dummies=<path>]
 //!         [--circuit=<path>]
-//!         (--pdk-manifest=<path> | --descriptor=<path> --pdk-root=<path>)
+//!         (--pdk-manifest=<path> |
+//!          --descriptor=<path> --simulation=<path> --pdk-root=<path>)
 //!         (--config=<path> | --magicrc=<path>) --magic=<path>
 //!         --out=<extracted.spice> [--extraction=<extraction.binpb>]
 //!         [--workdir=<path>]
@@ -39,9 +40,11 @@
 //! action reads, which Bazel doesn't track. `--magicrc`, in its place, is the
 //! rc file by its own path, anywhere: for a test that starts Magic with a
 //! changed copy of the PDK's (ledare/layout/check_test.py's scaled
-//! technology), which no action does. The PDK's descriptor and root are resolved
-//! from `--pdk-manifest` (a binary `ledare.PdkManifest`), or given directly by
-//! `--descriptor` and `--pdk-root`, as the extraction's action gives them.
+//! technology), which no action does. The PDK's descriptor, its simulator's
+//! configuration (a binary `ledare.Simulation`, in whose unit of length the
+//! netlist states sizes) and its root are resolved from `--pdk-manifest` (a
+//! binary `ledare.PdkManifest`), or given directly by `--descriptor`,
+//! `--simulation` and `--pdk-root`, as the extraction's action gives them.
 //! Magic runs in `--workdir`, which is kept; else in a temporary
 //! directory of the owner's alone, removed after, whose logs it prints where a
 //! tool fails, as extract.py printed them. The GDS is resolved as Python's
@@ -66,6 +69,7 @@ use extraction::extract::{self, Schematic, Stop, Tools, reported_dummies};
 use lexopt::Arg;
 use pdk_manifest::{Error as ManifestError, LoadedManifest};
 use pdk_rust_proto::ledare::Pdk;
+use simulation_rust_proto::ledare::Simulation;
 
 /// The program's path in Ledare's repository, by which it tells its runfiles
 /// from a caller's.
@@ -76,7 +80,8 @@ const TOOL_ERROR: &str = "ledare.layout.eda.ToolError";
 
 const USAGE: &str = "usage: extract_program --gds=GDS [--cells=CELLS] [--dummies=DUMMIES] \
                      [--circuit=CIRCUIT] (--pdk-manifest=MANIFEST | --descriptor=DESCRIPTOR \
-                     --pdk-root=PDK_ROOT) (--config=CONFIG | --magicrc=MAGICRC) \
+                     --simulation=SIMULATION --pdk-root=PDK_ROOT) \
+                     (--config=CONFIG | --magicrc=MAGICRC) \
                      --magic=MAGIC --out=OUT [--extraction=EXTRACTION] [--workdir=WORKDIR]";
 
 const REQUIRED: [&str; 3] = ["gds", "magic", "out"];
@@ -107,6 +112,7 @@ fn arguments(argv: &[OsString]) -> Result<BTreeMap<&'static str, OsString>, Stri
                     "circuit" => "circuit",
                     "pdk-manifest" => "pdk-manifest",
                     "descriptor" => "descriptor",
+                    "simulation" => "simulation",
                     "pdk-root" => "pdk-root",
                     "config" => "config",
                     "magicrc" => "magicrc",
@@ -153,15 +159,27 @@ fn arguments(argv: &[OsString]) -> Result<BTreeMap<&'static str, OsString>, Stri
         options.contains_key("descriptor"),
         options.contains_key("pdk-root"),
     ) {
-        (true, false, false) | (false, true, true) => Ok(options),
+        (true, false, false) | (false, true, true) => {}
         (true, _, _) => {
-            Err("--pdk-manifest cannot be combined with --descriptor or --pdk-root".to_string())
+            return Err(
+                "--pdk-manifest cannot be combined with --descriptor or --pdk-root".to_string(),
+            );
         }
         (false, false, false) => {
-            Err("missing --pdk-manifest or --descriptor and --pdk-root".to_string())
+            return Err("missing --pdk-manifest or --descriptor and --pdk-root".to_string());
         }
-        (false, true, false) => Err("missing --pdk-root".to_string()),
-        (false, false, true) => Err("missing --descriptor".to_string()),
+        (false, true, false) => return Err("missing --pdk-root".to_string()),
+        (false, false, true) => return Err("missing --descriptor".to_string()),
+    }
+    // The simulator's configuration goes with the descriptor, as the
+    // manifest names both.
+    match (
+        options.contains_key("pdk-manifest"),
+        options.contains_key("simulation"),
+    ) {
+        (true, true) => Err("--pdk-manifest cannot be combined with --simulation".to_string()),
+        (false, false) => Err("missing --simulation".to_string()),
+        _ => Ok(options),
     }
 }
 
@@ -277,19 +295,22 @@ fn user_path(raw: &OsStr) -> PathBuf {
 
 fn run(given: &BTreeMap<&'static str, OsString>) -> Result<(), Stop> {
     let path = |name: &str| given.get(name).map(|value| user_path(value.as_os_str()));
-    let (descriptor, pdk_root) = if let Some(manifest_path) = path("pdk-manifest") {
+    let (descriptor, simulation, pdk_root) = if let Some(manifest_path) = path("pdk-manifest") {
         let manifest = LoadedManifest::load(&manifest_path).map_err(manifest_stop)?;
         (
             manifest.descriptor_path().map_err(manifest_stop)?,
+            manifest.simulation_path().map_err(manifest_stop)?,
             manifest.root_dir().map_err(manifest_stop)?,
         )
     } else {
         (
             path("descriptor").expect("required"),
+            path("simulation").expect("required"),
             path("pdk-root").expect("required"),
         )
     };
     let pdk: Pdk = decoded(&read(&descriptor)?, &descriptor)?;
+    let simulation: Simulation = decoded(&read(&simulation)?, &simulation)?;
     let package: Option<Package> = match path("circuit") {
         Some(circuit) => Some(decoded(&read(&circuit)?, &circuit)?),
         None => None,
@@ -345,8 +366,9 @@ fn run(given: &BTreeMap<&'static str, OsString>) -> Result<(), Stop> {
             temporary: true,
         },
     };
-    let extracted = extract::extract_parasitics(&tools, &pdk, &gds, &place.path, &schematic)
-        .map_err(|stop| logged(stop, &place))?;
+    let extracted =
+        extract::extract_parasitics(&tools, &pdk, &simulation, &gds, &place.path, &schematic)
+            .map_err(|stop| logged(stop, &place))?;
     // The message first, its ports in the schematic's order where it has
     // them, then its text, which replaces Magic's netlist where Magic wrote
     // it, so that the pins' refusal names it as before.
@@ -473,6 +495,7 @@ mod tests {
             b"--magic=-a b",
             b"--out=",
             b"--descriptor=d-\xff.binpb",
+            b"--simulation=s-\xfd.binpb",
             b"--pdk-root=r-\xfe",
             b"--workdir=w-\xff",
             b"--dummies=u-\xff.binpb",
@@ -484,6 +507,7 @@ mod tests {
         assert_eq!(found["magic"], "-a b");
         assert_eq!(found["out"], "");
         assert_eq!(found["descriptor"].as_bytes(), b"d-\xff.binpb");
+        assert_eq!(found["simulation"].as_bytes(), b"s-\xfd.binpb");
         assert_eq!(found["pdk-root"].as_bytes(), b"r-\xfe");
         assert_eq!(found["workdir"].as_bytes(), b"w-\xff");
         assert_eq!(found["dummies"].as_bytes(), b"u-\xff.binpb");
@@ -559,6 +583,30 @@ mod tests {
                 b"--pdk-root=r"
             ]),
             Err("missing --descriptor".to_string())
+        );
+        // The simulator's configuration with the descriptor and the root,
+        // and not with the manifest, which names it.
+        assert_eq!(
+            given(&[
+                b"--gds=g",
+                b"--config=c",
+                b"--magic=m",
+                b"--out=o",
+                b"--descriptor=d",
+                b"--pdk-root=r"
+            ]),
+            Err("missing --simulation".to_string())
+        );
+        assert_eq!(
+            given(&[
+                b"--gds=g",
+                b"--config=c",
+                b"--magic=m",
+                b"--out=o",
+                b"--pdk-manifest=m",
+                b"--simulation=s"
+            ]),
+            Err("--pdk-manifest cannot be combined with --simulation".to_string())
         );
         // The tool's configuration or an rc file of its own path, one of
         // them, whatever names the PDK.
@@ -761,6 +809,7 @@ mod tests {
             b"--magic=m",
             b"--out=o.spice",
             descriptor_arg.as_bytes(),
+            b"--simulation=s.binpb",
             b"--pdk-root=/tmp",
         ]);
         assert_eq!(output.status.code(), Some(1));

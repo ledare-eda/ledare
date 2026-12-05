@@ -81,14 +81,15 @@ enum Firmness {
   ROUGH = 2;
 }
 
-// How the copy of the models varies a cell whose models draw no mismatch,
-// and by how much: its value times 1 + mm_<parameter> / sqrt(area n),
-// where a Monte Carlo sample's netlist writes mm_<parameter> as the
-// coefficient, in the netlists' unit of length, times the unit's dealt
-// standard normal value, and n, the units, as `parallel`
-// (ledare/pdk/mismatch_models.py, ledare/sim/compile/netlister.rs). So the
-// copy reads its form alone, and only the requests of circuits that have
-// the cell read its coefficient.
+// How the copy of the models varies a cell whose models draw no mismatch, and
+// by how much: its value times 1 + mm_<parameter> / sqrt(area n), where a Monte
+// Carlo sample's netlist writes mm_<parameter> as the coefficient, in the
+// netlists' unit of length, times the unit's dealt standard normal value, and
+// n, the units, as `parallel`
+// (ledare/toolbox/ngspice/models/mismatch_models.py,
+// ledare/toolbox/ngspice/compile/netlister.rs). So the copy reads its form
+// alone, and only the requests of circuits that have the cell read its
+// coefficient.
 message MismatchEstimate {
   // As the netlists name it, "ppolyf_u_1k".
   string cell = 1;

@@ -12,8 +12,8 @@ def ngspice_simulator(
         models,
         mismatch_models,
         cell_devices,
+        config,
         estimates = [],
-        config = [],
         compile = Label("//ledare/toolbox/ngspice:compile"),
         merge = Label("//ledare/toolbox/ngspice:merge"),
         solve = Label("//ledare/toolbox/ngspice:kernel"),
@@ -27,9 +27,10 @@ def ngspice_simulator(
         models.
       cell_devices: Compiled `ledare.CellDevices` `.binpb` (or `.txtpb`) file
         for the PDK's subcircuit cell devices.
+      config: The simulator's configuration, the PDK's
+        `<pdk>_simulation.txtpb` (`ledare.Simulation`,
+        ledare/pdk/simulation.proto), or its compiled `.binpb`.
       estimates: The PDK's mismatch and stress `ledare_estimate` targets.
-      config: Simulator configuration files (empty until the simulator reads
-        its own configuration).
       compile: The deck compiler executable.
       merge: The stage merge executable.
       solve: The solver kernel executable.

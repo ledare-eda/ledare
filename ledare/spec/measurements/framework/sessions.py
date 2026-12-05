@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Protocol
 
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import pdk_pb2, stress_estimates
+from ledare.pdk import stress_estimates
 from ledare.sim import kernel, session_pb2
 from ledare.sim.compile import compile_pb2
 from ledare.spec import preparation
@@ -47,7 +47,7 @@ def simulated(
     planned: Sequence[protocol_pb2.PlannedSimulation],
     fixture: compile_pb2.Fixture,
     pdk: pdk_lib.Pdk,
-    descriptor: pdk_pb2.Pdk | None,
+    decoded_on: pdk_lib.Pdk | None,
     invocation: str,
     *,
     execute: Execute,
@@ -62,7 +62,8 @@ def simulated(
     back of Ledare's estimate of each finger's stress, of every seed that the
     session simulated, as its outputs name them (`preparation.
     check_read_back`), naming the call `invocation`; and decoded of `fixture`
-    on `descriptor` by the runner's decoder. Raises kernel.SimulationError
+    on `decoded_on`, a PDK's descriptor and its simulator's configuration,
+    by the runner's decoder. Raises kernel.SimulationError
     where a session fails, and readback.ReadbackError where ngspice simulated
     a finger otherwise than its netlist states, or read nothing back of
     it."""
@@ -101,7 +102,7 @@ def simulated(
                     simulation.session,
                     directory,
                     fixture,
-                    descriptor,
+                    decoded_on,
                     simulation.probes,
                 )
             )

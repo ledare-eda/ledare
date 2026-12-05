@@ -162,34 +162,42 @@ class NetlisterTestingTest(unittest.TestCase):
                 pdk = pdk_testing.load(name)
                 package = _bench(_cell(pdk))
                 self.assertEqual(
-                    netlister_testing.circuit(package, pdk.descriptor),
+                    netlister_testing.circuit(package, pdk),
                     _golden(f"netlister_cell_{name}"),
                 )
-                self.assertEqual(
-                    netlister_testing.dealt(package, pdk.descriptor), _DRAWS[name]
-                )
+                self.assertEqual(netlister_testing.dealt(package, pdk), _DRAWS[name])
 
     def test_ideal_parts_on_no_pdk(self) -> None:
         self.assertEqual(netlister_testing.circuit(_ideal(), None), _IDEAL)
 
     def test_a_module_of_spice_text_at_a_scale_of_stress(self) -> None:
-        descriptor = pdk_testing.load("gf180mcuD").descriptor
+        pdk = pdk_testing.load("gf180mcuD")
         self.assertEqual(
-            netlister_testing.circuit(_extracted(), descriptor, {"ext": 0.5}),
+            netlister_testing.circuit(_extracted(), pdk, {"ext": 0.5}),
             _golden("netlister_stressed_gf180mcuD"),
         )
         with self.assertRaises(ValueError) as raised:
-            netlister_testing.circuit(_extracted(), descriptor)
+            netlister_testing.circuit(_extracted(), pdk)
         self.assertEqual(str(raised.exception), _UNSCALED)
 
     def test_messages_that_dont_decode_are_refused(self) -> None:
-        descriptor = pdk_testing.load("gf180mcuD").descriptor.SerializeToString()
+        pdk = pdk_testing.load("gf180mcuD")
+        descriptor = pdk.descriptor.SerializeToString()
+        simulation = pdk_lib.simulation_of(pdk).SerializeToString()
         with self.assertRaisesRegex(ValueError, "^the circuit doesn't decode: "):
-            _netlister.circuit(b"\x0a", descriptor)
+            _netlister.circuit(b"\x0a", descriptor, simulation)
         with self.assertRaisesRegex(
             ValueError, "^the PDK's descriptor doesn't decode: "
         ):
-            _netlister.circuit(_ideal().SerializeToString(), b"\x0a")
+            _netlister.circuit(_ideal().SerializeToString(), b"\x0a", simulation)
+        with self.assertRaisesRegex(
+            ValueError, "^the PDK's simulator's configuration doesn't decode: "
+        ):
+            _netlister.circuit(_ideal().SerializeToString(), descriptor, b"\x0a")
+        with self.assertRaisesRegex(
+            ValueError, "^a PDK's descriptor goes with its simulator's configuration"
+        ):
+            _netlister.circuit(_ideal().SerializeToString(), descriptor)
 
 
 if __name__ == "__main__":

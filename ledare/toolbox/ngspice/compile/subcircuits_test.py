@@ -149,7 +149,7 @@ class SubcircuitsTest(unittest.TestCase):
             with self.subTest(pdk=name):
                 pdk = pdk_testing.load(name)
                 self.assertEqual(
-                    subcircuits(cell(pdk), pdk.descriptor),
+                    subcircuits(cell(pdk), pdk),
                     _golden(f"subcircuits_{name}"),
                 )
 
@@ -168,7 +168,7 @@ class SubcircuitsTest(unittest.TestCase):
             ):
                 with self.subTest(pdk=name, case=case):
                     self.assertEqual(
-                        subcircuits(package, pdk.descriptor),
+                        subcircuits(package, pdk),
                         _golden(f"{case}_{name}"),
                     )
 
@@ -182,7 +182,7 @@ class SubcircuitsTest(unittest.TestCase):
         (mosfet,) = [d for d in top.netlist.devices if d.name == "MN"]
         mosfet.mosfet.fingers = -1
         with self.assertRaises(ValueError) as raised:
-            subcircuits(package, pdk.descriptor)
+            subcircuits(package, pdk)
         self.assertEqual(str(raised.exception), _REFUSED_FINGERS)
 
     def test_a_module_that_cant_be_manufactured_is_refused(self) -> None:
@@ -190,20 +190,26 @@ class SubcircuitsTest(unittest.TestCase):
         package = cell(pdk)
         package.modules[0].kind = circuit_pb2.Module.TESTBENCH
         with self.assertRaises(ValueError) as raised:
-            subcircuits(package, pdk.descriptor)
+            subcircuits(package, pdk)
         self.assertEqual(
             str(raised.exception), f"{package.modules[0].name} cannot be manufactured"
         )
 
     def test_messages_that_dont_decode_are_refused(self) -> None:
-        descriptor = pdk_testing.load("gf180mcuD").descriptor.SerializeToString()
+        pdk = pdk_testing.load("gf180mcuD")
+        descriptor = pdk.descriptor.SerializeToString()
+        simulation = pdk_lib.simulation_of(pdk).SerializeToString()
         with self.assertRaisesRegex(ValueError, "^the circuit doesn't decode: "):
-            _subcircuits.subcircuits(b"\x0a", descriptor)
-        package = cell(pdk_testing.load("gf180mcuD")).SerializeToString()
+            _subcircuits.subcircuits(b"\x0a", descriptor, simulation)
+        package = cell(pdk).SerializeToString()
         with self.assertRaisesRegex(
             ValueError, "^the PDK's descriptor doesn't decode: "
         ):
-            _subcircuits.subcircuits(package, b"\x0a")
+            _subcircuits.subcircuits(package, b"\x0a", simulation)
+        with self.assertRaisesRegex(
+            ValueError, "^the PDK's simulator's configuration doesn't decode: "
+        ):
+            _subcircuits.subcircuits(package, descriptor, b"\x0a")
 
 
 if __name__ == "__main__":

@@ -88,7 +88,7 @@ from dataclasses import dataclass, field
 from typing import assert_never
 
 from ledare.circuit import devices
-from ledare.pdk import estimate_part_pb2, pdk_pb2
+from ledare.pdk import estimate_part_pb2, pdk_pb2, simulation_pb2
 from ledare.quantity import quantity
 from ledare.toolbox.ngspice.models import model_cards
 
@@ -120,7 +120,9 @@ class Added:
     scale: float | None
 
     @staticmethod
-    def of(cell: str, added: pdk_pb2.AddedMismatch, length_unit_m: float) -> Added:
+    def of(
+        cell: str, added: simulation_pb2.AddedMismatch, length_unit_m: float
+    ) -> Added:
         """`added`, the mismatch of `cell`, its coefficient in % um taken to
         the netlists' unit."""
         names = (added.parameter, added.area, added.parallel)
@@ -171,7 +173,7 @@ class Restored:
 
     @staticmethod
     def of(
-        cell: str, restored: pdk_pb2.RestoredMismatch, length_unit_m: float
+        cell: str, restored: simulation_pb2.RestoredMismatch, length_unit_m: float
     ) -> Restored:
         """`restored`, the mismatch of `cell`, in netlists whose unit of
         length is `length_unit_m`."""
@@ -651,13 +653,14 @@ class Dealing:
     @staticmethod
     def of(
         descriptor: pdk_pb2.Pdk,
+        simulation: simulation_pb2.Simulation,
         estimated: Sequence[estimate_part_pb2.EstimatePart] = (),
     ) -> Dealing:
-        """What `descriptor` lists as varying (`Simulation.mismatch_cells`),
-        the cells that Magic extracts its capacitors as alike, the cells of
-        `estimated`, Ledare's estimates of a mismatch that the PDK's models
-        don't draw, and the other cells of its classes."""
-        simulation = descriptor.simulation
+        """What `simulation`, the simulator's configuration, lists as varying
+        (`Simulation.mismatch_cells`), the cells that Magic extracts
+        `descriptor`'s capacitors as alike, the cells of `estimated`,
+        Ledare's estimates of a mismatch that the PDK's models don't draw,
+        and the other cells of `descriptor`'s classes."""
         cells = {c.cell: list(c.parameters) for c in simulation.mismatch_cells}
         added: dict[str, Added | Restored] = {}
         for c in simulation.mismatch_cells:

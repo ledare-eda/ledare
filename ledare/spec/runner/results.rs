@@ -12,7 +12,7 @@
 //! data doesn't give is apart from one that the filesystem failed to read
 //! (`Unread`).
 //!
-//! A session's directory, as the kernel writes it (ledare/sim/solver), is
+//! A session's directory, as the kernel writes it (toolbox/ngspice/solver), is
 //! its protobuf, `session.binpb`, of the request's digest and its text
 //! outputs, and each plot's Arrow file, its output's name with `.raw`
 //! replaced by `.arrow`. A plot is read through a map of its file
@@ -660,11 +660,11 @@ fn required_series(
 /// - For `Op`, `Dc`, `Ac` and `Tran`, decodes `sweep`, every net in
 ///   `lookup.nets`, every voltage source in `lookup.sources`, and every probe
 ///   in `lookup.probes`, setting `ground = lookup.ground`. The deck compiler
-///   (ledare/sim/compile/deck.rs) writes `saved` onto the analyses' `save`
-///   lines (`analysis_saves`, one line, or lines of 40 past ngspice's 1,000
-///   arguments) with no 500-character filter (`saves` filters only the extra
-///   noise-total and operating-point capture vectors, which are not decoded
-///   here), so every vector in `lookup` is required regardless of length and
+///   (ledare/toolbox/ngspice/compile/deck.rs) writes `saved` onto the
+///   analyses' `save` lines (`analysis_saves`, one line, or lines of 40 past
+///   ngspice's 1,000 arguments) with no 500-character filter (`saves`
+///   filters only the extra noise-total and operating-point capture vectors,
+///   which are not decoded here), so every vector in `lookup` is required regardless of length and
 ///   refused if missing, while any extra vectors in the plot are omitted.
 ///
 /// It reads the vectors that it decodes alone.

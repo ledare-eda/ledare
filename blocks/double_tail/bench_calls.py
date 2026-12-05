@@ -154,6 +154,7 @@ def call(
             },
             calls=[picked_compile],
         ),
+        simulation=planned_type.simulation,
     )
 
 
@@ -195,7 +196,7 @@ def on_fixture_of(
     pdk = of.compile_inputs.pdk if of.compile_inputs.HasField("pdk") else None
     view = fixture_view(
         of.compile_inputs.fixtures[other.fixture],
-        pdk,
+        pdk_lib.with_simulation(pdk, of.simulation) if pdk is not None else None,
         packed_bound_probes(moved.parameters),
     )
     return data_run.PlannedCalls(
@@ -208,4 +209,5 @@ def on_fixture_of(
             fixtures={other.fixture: of.compile_inputs.fixtures[other.fixture]},
             calls=[moved_compile],
         ),
+        simulation=of.simulation,
     )

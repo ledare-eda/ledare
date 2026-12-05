@@ -73,6 +73,7 @@ rust_library(
         "//ledare/pdk:descriptor_answers_rust_proto",
         "//ledare/pdk:estimate_part_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:simulation_rust_proto",
         "//ledare/quantity:quantity_rust",
         "//ledare/quantity:quantity_rust_proto",
         "//ledare/schematic/procedural:declarations_rust_proto",
@@ -157,6 +158,7 @@ pool_program(
 _LAYOUT_POOLS_TEST_DATA = {
     "GF180MCUD_DESCRIPTOR": "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
     "GF180MCUD_POOL_ANSWERS": "//pdks/gf180mcuD:gf180mcuD_pool_answers",
+    "GF180MCUD_SIMULATION": "//pdks/gf180mcuD:gf180mcuD_simulation_binpb",
 }
 
 _LAYOUT_POOLS_TEST_DEPS = [

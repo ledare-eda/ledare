@@ -21,9 +21,9 @@
 //!         [--simulation-stages=<n>] [--simulation-final]
 
 use circuit_rust_proto::ledare::Package;
-use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::WorkflowState;
 use signoff_readings::Condition;
+use sim_compile::process::Process;
 
 use crate::em_plan::{conditions, held, metered_transient, no_spec, period};
 use crate::layout_pool::{
@@ -74,7 +74,7 @@ pub fn pooled(
     hooks: Option<&dyn HooksSource>,
     dut: &Package,
     conditions: &[Condition],
-    pdk: &Pdk,
+    pdk: &Process,
 ) -> Pooled {
     layout_pool::pooled(
         catalog(hooks, conditions),

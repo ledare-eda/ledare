@@ -283,12 +283,14 @@ magic_extraction(
     name = "public_magic_extraction",
     testonly = True,
     config = "//pdks/gf180mcuD:gf180mcuD_extraction_binpb",
+    simulation = "//pdks/gf180mcuD:gf180mcuD_simulation_binpb",
 )
 
 netgen_lvs(
     name = "public_netgen_lvs",
     testonly = True,
     config = "//pdks/gf180mcuD:gf180mcuD_lvs_binpb",
+    simulation = "//pdks/gf180mcuD:gf180mcuD_simulation_binpb",
 )
 
 pdk_fill(
@@ -301,6 +303,7 @@ ngspice_simulator(
     name = "public_ngspice_simulator",
     testonly = True,
     cell_devices = "//pdks/gf180mcuD:gf180mcuD_cell_devices_binpb",
+    config = "//pdks/gf180mcuD:gf180mcuD_simulation_binpb",
     mismatch_models = "//pdks/gf180mcuD:gf180mcuD_mismatch_models",
     models = "//pdks/gf180mcuD:gf180mcuD_models",
 )

@@ -272,7 +272,7 @@ fn main() -> ExitCode {
 mod tests {
     use super::*;
     use config_rust_proto::ledare::toolbox::fill::fill_config::Generator;
-    use pdk_rust_proto::ledare::{KlayoutFill, MagicFill};
+    use config_rust_proto::ledare::toolbox::fill::{KlayoutFill, MagicFill};
     use std::os::unix::ffi::OsStringExt;
 
     #[test]

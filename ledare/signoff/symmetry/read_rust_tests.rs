@@ -22,10 +22,11 @@ fn argv(words: &[&str]) -> Vec<OsString> {
 }
 
 /// The options that the program requires.
-const REQUIRED: [&str; 8] = [
+const REQUIRED: [&str; 9] = [
     "--block=//b:b",
     "--pdk=gf180mcuD",
     "--descriptor=d",
+    "--simulation=n",
     "--extracted=e",
     "--circuit=c",
     "--parameters-file=p",
@@ -48,6 +49,7 @@ fn its_command_line_is_read_strictly() {
                 block: "//b:b".to_string(),
                 pdk: "gf180mcuD".to_string(),
                 descriptor: path("d"),
+                simulation: path("n"),
                 extracted: Extracted::Text(path("e")),
                 circuit: path("c"),
                 parameters: path("p"),
@@ -59,7 +61,7 @@ fn its_command_line_is_read_strictly() {
             readings: path("o"),
         }
     );
-    let refused = arguments(&argv(&REQUIRED[..7])).unwrap_err().printed();
+    let refused = arguments(&argv(&REQUIRED[..8])).unwrap_err().printed();
     assert!(
         refused.starts_with("usage: read_rust --block=BLOCK"),
         "{refused}"
@@ -70,7 +72,7 @@ fn its_command_line_is_read_strictly() {
     );
     // A block's extraction in place of a fixture's text, and one of them.
     let mut words = REQUIRED.to_vec();
-    words[3] = "--extraction=x";
+    words[4] = "--extraction=x";
     let found = arguments(&argv(&words)).unwrap();
     assert_eq!(found.files.extracted, Extracted::Extraction(path("x")));
     for (words, refusal) in [
@@ -79,7 +81,7 @@ fn its_command_line_is_read_strictly() {
             "read_rust: error: give one of --extraction and --extracted, not both",
         ),
         (
-            [&REQUIRED[..3], &REQUIRED[4..]].concat(),
+            [&REQUIRED[..4], &REQUIRED[5..]].concat(),
             "read_rust: error: missing --extraction or --extracted",
         ),
     ] {
@@ -129,6 +131,8 @@ fn a_netlist_that_isnt_named_as_the_schematic() {
     std::fs::create_dir_all(&here).unwrap();
     let descriptor = here.join("descriptor.binpb");
     std::fs::write(&descriptor, runfile("GF180MCUD_DESCRIPTOR")).unwrap();
+    let simulation = here.join("simulation.binpb");
+    std::fs::write(&simulation, runfile("GF180MCUD_SIMULATION")).unwrap();
     let text = here.join("extracted.spice");
     std::fs::write(
         &text,
@@ -146,6 +150,7 @@ fn a_netlist_that_isnt_named_as_the_schematic() {
                 block: "//b:b".to_string(),
                 pdk: "gf180mcuD".to_string(),
                 descriptor: descriptor.clone(),
+                simulation: simulation.clone(),
                 extracted,
                 circuit: unread.clone(),
                 parameters: unread.clone(),

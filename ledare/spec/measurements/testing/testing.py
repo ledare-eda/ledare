@@ -102,8 +102,8 @@ def fixture_view(
     probes: Sequence[str] = (),
 ) -> _protocol_pb2.FixtureView:
     """The `FixtureView` proto for `testbench`."""
-    descriptor = _pdk_testing.load(pdk).descriptor if pdk is not None else None
-    return _decode_fixture_view(_fixture_proto(testbench), descriptor, probes)
+    loaded = _pdk_testing.load(pdk) if pdk is not None else None
+    return _decode_fixture_view(_fixture_proto(testbench), loaded, probes)
 
 
 def fixture(
@@ -139,7 +139,7 @@ def call(
         sent.CopyFrom(request)
         sent.fixture = name
     requests = _protocol_pb2.Requests(
-        views={name: _decode_fixture_view(proto, loaded.descriptor, probes)},
+        views={name: _decode_fixture_view(proto, loaded, probes)},
         requests=[sent],
     )
     responses = _run(_program(program_path), requests)
@@ -193,7 +193,7 @@ def simulate(
                     simulation.session,
                     directory,
                     proto,
-                    loaded.descriptor,
+                    loaded,
                     simulation.probes,
                 )
             )

@@ -19,6 +19,8 @@ from unittest import mock
 from python.runfiles import runfiles
 
 from ledare.circuit import external_spice_parity
+from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import simulation_pb2
 from ledare.pdk import testing as pdk_testing
 from ledare.runfiles import own_path
 
@@ -48,12 +50,10 @@ class ParityTest(unittest.TestCase):
                 self.assertEqual(
                     {case.generated for case in found.cases}, {False, True}
                 )
-                descriptor = pdk_testing.load(pdk).descriptor
-                self.assertEqual(
-                    external_spice_parity.differences(found, descriptor), []
-                )
+                loaded = pdk_testing.load(pdk)
+                self.assertEqual(external_spice_parity.differences(found, loaded), [])
                 # Some of them parse, and some are refused.
-                readings = external_spice_parity.python_readings(found, descriptor)
+                readings = external_spice_parity.python_readings(found, loaded)
                 kinds = {reading.WhichOneof("result") for reading in readings.readings}
                 self.assertEqual(kinds, {"parsed", "error"})
 
@@ -64,14 +64,15 @@ class ParityTest(unittest.TestCase):
         )
         self.assertEqual(external_spice_parity.differences(found, None), [])
 
-    def test_a_descriptor_that_gives_the_netlisters_parameter(self) -> None:
+    def test_a_configuration_that_gives_the_netlisters_parameter(self) -> None:
         sky130 = pdk_testing.load("sky130A")
-        descriptor = type(sky130.descriptor)()
-        descriptor.CopyFrom(sky130.descriptor)
-        descriptor.simulation.mosfet_parameters.append("Ledare_Stress_on")
+        simulation = simulation_pb2.Simulation()
+        simulation.CopyFrom(pdk_lib.simulation_of(sky130))
+        simulation.mosfet_parameters.append("Ledare_Stress_on")
+        given = pdk_lib.with_simulation(sky130.descriptor, simulation)
         found = external_spice_parity.probe("m", [""], [])
-        self.assertEqual(external_spice_parity.differences(found, descriptor), [])
-        readings = external_spice_parity.python_readings(found, descriptor)
+        self.assertEqual(external_spice_parity.differences(found, given), [])
+        readings = external_spice_parity.python_readings(found, given)
         self.assertIn("Ledare_Stress_on", readings.vocabulary.error)
 
     def test_a_file_of_other_line_ends_end_to_end(self) -> None:
@@ -100,15 +101,13 @@ class ParityTest(unittest.TestCase):
                 found = external_spice_parity.probe(
                     "pair", [text.replace("\n", ends)], []
                 )
-                descriptor = pdk_testing.load("sky130A").descriptor
-                readings = external_spice_parity.python_readings(found, descriptor)
+                loaded = pdk_testing.load("sky130A")
+                readings = external_spice_parity.python_readings(found, loaded)
                 self.assertEqual(
                     {reading.WhichOneof("result") for reading in readings.readings},
                     {"error"},
                 )
-                self.assertEqual(
-                    external_spice_parity.differences(found, descriptor), []
-                )
+                self.assertEqual(external_spice_parity.differences(found, loaded), [])
 
     def test_the_harness_tells_a_difference(self) -> None:
         found = external_spice_parity.probe("m", ["* only a comment"], ["1"])

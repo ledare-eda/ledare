@@ -330,6 +330,7 @@ pub(crate) fn made_of_options(
             parameters,
             requirements,
             pdk: pdk(),
+            simulation: Default::default(),
             scenes,
             schematic,
             extracted,

@@ -8,10 +8,9 @@
 use super::*;
 use cell_rust_proto::ledare::Placement;
 use circuit_rust_proto::ledare::{Intent, Module, Netlist, SymmetryPair, intent};
+use config_rust_proto::ledare::toolbox::fill::{KlayoutFill, MagicKeepOut, Variable};
 use fill_removed_rust_proto::ledare::fill::{ArrayMember, PathStep};
-use pdk_rust_proto::ledare::{
-    FillMark, GdsLayer, KlayoutFill, Layer, LayoutRules, MagicKeepOut, Param,
-};
+use pdk_rust_proto::ledare::{FillMark, GdsLayer, Layer, LayoutRules};
 use std::os::unix::fs::PermissionsExt;
 
 /// A new directory of the test's own, in Bazel's TEST_TMPDIR.
@@ -129,7 +128,7 @@ fn klayout_config() -> FillConfig {
     FillConfig {
         generator: Some(generator::Generator::Klayout(Box::new(KlayoutFill {
             script: "fill.rb".to_string(),
-            variables: vec![Param {
+            variables: vec![Variable {
                 name: "no_scribe_line".to_string(),
                 value: "true".to_string(),
                 ..Default::default()
@@ -1978,7 +1977,7 @@ fn a_pruning_run_fills_the_frame_of_the_blocks_own_run() {
 
 #[test]
 fn count_mirrored_distinguishes_generator_failures_from_setup_and_io_faults() {
-    use pdk_rust_proto::ledare::{FillBoundary, MagicFill};
+    use pdk_rust_proto::ledare::FillBoundary;
 
     let at = directory("count_errors");
     let drawn = library(vec![structure(
@@ -2394,7 +2393,7 @@ fn fill_config_path_validation_refuses_empty_absolute_and_parent_paths() {
 }
 
 #[test]
-fn fill_reads_generator_from_config_not_descriptor() {
+fn fill_runs_the_configured_generator() {
     let at = directory("config_over_descriptor");
     let drawn = library(vec![structure(
         "t",
@@ -2407,22 +2406,12 @@ fn fill_reads_generator_from_config_not_descriptor() {
     let filled_path = at.join("fake_filled.gds");
     std::fs::write(&filled_path, filled_out.write().unwrap()).unwrap();
     let tool = fake_klayout(&at, &filled_path);
-    // Descriptor intentionally carries a bogus Magic generator; `fill()` must
-    // ignore it completely and run the KLayout generator from `FillConfig`.
+    // The descriptor holds the fill's policy alone; `fill()` runs the
+    // KLayout generator of the tool's configuration, `FillConfig`.
     let pdk = Pdk {
         name: "gf180mcuD".to_string(),
         verification: pdk_rust_proto::ledare::Verification {
-            fill: Fill {
-                generator: Some(pdk_rust_proto::ledare::fill::Generator::Magic(Box::new(
-                    MagicFill {
-                        tech: "/nonexistent/should_not_be_read.tech".to_string(),
-                        style: "bogus()".to_string(),
-                        ..Default::default()
-                    },
-                ))),
-                ..spec(vec![])
-            }
-            .into(),
+            fill: spec(vec![]).into(),
             ..Default::default()
         }
         .into(),
@@ -2447,7 +2436,7 @@ fn fill_reads_generator_from_config_not_descriptor() {
         &planned,
         &places,
     )
-    .expect("fill must read generator from FillConfig and ignore descriptor generator");
+    .expect("fill runs the generator of its FillConfig");
     let written = gds::read(&done.gds).unwrap();
     assert_eq!(
         written

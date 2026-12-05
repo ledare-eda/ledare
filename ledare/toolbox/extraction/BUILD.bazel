@@ -79,6 +79,7 @@ rust_library(
         "//ledare/layout/gds",
         "//ledare/layout/gds:gdstk_held",
         "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:simulation_rust_proto",
         "//ledare/quantity:quantity_rust",
         "//ledare/quantity:quantity_rust_proto",
         "//third_party/cpython:math",
@@ -100,12 +101,18 @@ rust_test(
         "testdata/python_strips.binpb",
         ":python_cases",
     ] + [PDK_TARGETS[pdk].descriptor_binpb for pdk in PDKS] + [
+        PDK_TARGETS[pdk].simulation_binpb
+        for pdk in PDKS
+    ] + [
         PDK_TARGETS[pdk].magic_extraction
         for pdk in PDKS
     ],
     edition = RUST_EDITION,
     env = {
         pdk.upper(): "$(rlocationpath %s)" % PDK_TARGETS[pdk].descriptor_binpb
+        for pdk in PDKS
+    } | {
+        pdk.upper() + "_SIMULATION": "$(rlocationpath %s)" % PDK_TARGETS[pdk].simulation_binpb
         for pdk in PDKS
     } | {
         "PYTHON_CASES": "$(rlocationpath :python_cases)",
@@ -149,6 +156,7 @@ rust_binary(
         "//ledare/layout/gds",
         "//ledare/pdk:manifest_rust",
         "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:simulation_rust_proto",
         "//ledare/quantity:quantity_rust",
         "//ledare/quantity:quantity_rust_proto",
         "@crates//:buffa",
@@ -222,38 +230,6 @@ binary_proto(
     message = "ledare.toolbox.extraction.PythonCases",
     proto = ":python_cases_proto",
     visibility = ["//visibility:private"],
-)
-
-# The descriptor's fields of the parasitic extraction's Magic rc file,
-# `Verification.extraction_magicrc` and `magicrc`, which the extraction's
-# program no longer reads, held to each PDK's extraction tool's
-# configuration while the descriptor keeps them: removing them would change
-# the descriptor's bytes, which some 12,900 actions read, so they go when the
-# user decides (proposals/pdk_packages.md, step 3; decisions/signoff.md, "The
-# parasitic extraction reads a copy of a PDK's Magic tech file, ...").
-rust_test(
-    name = "descriptor_agreement_test",
-    size = "small",
-    srcs = ["descriptor_agreement_test.rs"],
-    data = [PDK_TARGETS[pdk].descriptor_binpb for pdk in PDKS] + [
-        PDK_TARGETS[pdk].extraction_config
-        for pdk in PDKS
-    ],
-    edition = RUST_EDITION,
-    env = {
-        "PDKS": " ".join(PDKS),
-    } | {
-        pdk.upper() + "_DESCRIPTOR": "$(rootpath %s)" % PDK_TARGETS[pdk].descriptor_binpb
-        for pdk in PDKS
-    } | {
-        pdk.upper() + "_EXTRACTION": "$(rootpath %s)" % PDK_TARGETS[pdk].extraction_config
-        for pdk in PDKS
-    },
-    deps = [
-        ":config_rust_proto",
-        "//ledare/pdk:pdk_rust_proto",
-        "@crates//:buffa",
-    ],
 )
 
 license_check(name = "license_query")

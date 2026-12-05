@@ -3,7 +3,7 @@
 
 """Gradients across a block: where its MOSFET fingers are, and the gradient
 that a condition may carry, by which the deck compiler's netlist shifts each
-finger (ledare/sim/compile/gradient.rs).
+finger (ledare/toolbox/ngspice/compile/gradient.rs).
 
 A process gradient changes a threshold voltage or a current factor steadily
 with position across the die, so that devices far apart differ

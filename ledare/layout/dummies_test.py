@@ -98,14 +98,14 @@ class DummiesTest(unittest.TestCase):
         original = next(m for m in self.block.package.modules if m.name == self.leaf)
         self.assertEqual(len(original.netlist.devices), 2)
         spice = reference_netlist.netlist(
-            self.block.package, dummies.by_module(self._cells()), self.pdk.descriptor
+            self.block.package, dummies.by_module(self._cells()), self.pdk
         )
         dummy = next(line for line in spice.splitlines() if "dummy1" in line)
         self.assertRegex(dummy, r"^Xdummy1 d s d s ")
         # Without dummies, the schematic's netlist.
         self.assertEqual(
-            reference_netlist.netlist(self.block.package, {}, self.pdk.descriptor),
-            subcircuits(self.block.package, self.pdk.descriptor),
+            reference_netlist.netlist(self.block.package, {}, self.pdk),
+            subcircuits(self.block.package, self.pdk),
         )
 
     def test_dummies_of_no_module_or_named_as_a_device(self) -> None:

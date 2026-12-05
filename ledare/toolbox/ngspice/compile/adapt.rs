@@ -12,13 +12,13 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use crate::process::Process;
 use buffa::{EnumValue, MessageField};
 use circuit::canonical;
 use circuit::devices::Kind as DeviceKind;
 use circuit_rust_proto::ledare::{Module, Package, SourceValue, device, module};
 use compile_rust_proto::ledare::sim as compile;
 use ledare_literals::quoted;
-use pdk_rust_proto::ledare::Pdk;
 use quantity_rust_proto::ledare::Quantity;
 
 use crate::extracted::{Extracted, extracted};
@@ -144,7 +144,7 @@ impl Condition {
     }
 
     /// The Monte Carlo session size for `pdk` (`conditions.py`'s `_session_size`).
-    fn session_size(pdk: &Pdk) -> Result<u32, String> {
+    fn session_size(pdk: &Process) -> Result<u32, String> {
         let raw = pdk.simulation.monte_carlo_session;
         if raw < 0 {
             return Err(format!(
@@ -156,7 +156,7 @@ impl Condition {
 
     /// For a Monte Carlo sample: `(session_index, position_in_session)`; `(0, 0)`
     /// when `sample == 0` (`conditions.py`'s `Condition.monte_carlo_session`).
-    pub fn monte_carlo_session(&self, pdk: &Pdk) -> Result<(u32, u32), String> {
+    pub fn monte_carlo_session(&self, pdk: &Process) -> Result<(u32, u32), String> {
         if self.sample == 0 {
             return Ok((0, 0));
         }
@@ -170,7 +170,7 @@ impl Condition {
     /// session is its `session_seeds` where the condition gives them, as
     /// the symmetry calibration's planner gives its own (symmetry_plan.rs's
     /// `session_seeds`), and otherwise the PDK's chunk that holds the sample.
-    pub fn simulator_config(&self, pdk: &Pdk) -> Result<SimulatorConfig, String> {
+    pub fn simulator_config(&self, pdk: &Process) -> Result<SimulatorConfig, String> {
         let simulation = &pdk.simulation;
         let mut params = Vec::new();
         if self.mismatch {
@@ -249,7 +249,7 @@ impl Condition {
 
     /// The seeds of the session of the PDK's size that holds the sample
     /// (as conditions.py's `Condition._simulator` gave them).
-    fn pdk_session_seeds(&self, pdk: &Pdk) -> Result<Vec<u32>, String> {
+    fn pdk_session_seeds(&self, pdk: &Process) -> Result<Vec<u32>, String> {
         let size = u64::from(Self::session_size(pdk)?);
         let (session, _) = self.monte_carlo_session(pdk)?;
         let session = u64::from(session);

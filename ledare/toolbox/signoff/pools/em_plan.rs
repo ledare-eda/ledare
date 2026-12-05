@@ -41,11 +41,11 @@ use crate::layout_pool::{
     self, Entry, Given, Measure, Measuring, Planning, Pooled, entries, main_of, planned,
     value_error_class,
 };
-use pdk_rust_proto::ledare::Pdk;
 use signoff_measure::extract::{Analysis, read_currents, read_voltages};
 use signoff_measure::hooks::{HooksSource, condition_proto, conditions_of};
 use signoff_measure::identity::pool_identity::Kind;
 use signoff_measure::transform::{current_probes, held_devices, metered};
+use sim_compile::process::Process;
 
 /// What the planner says where its last stage would plan more.
 pub const EXCEEDED: &str =
@@ -122,7 +122,7 @@ pub fn pooled(
     hooks: Option<&dyn HooksSource>,
     dut: &Package,
     conditions: &[Condition],
-    pdk: &Pdk,
+    pdk: &Process,
 ) -> Pooled {
     layout_pool::pooled(
         catalog(hooks, conditions),

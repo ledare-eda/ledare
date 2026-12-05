@@ -30,7 +30,15 @@ def _external_spice_parity_impl(target, ctx):
             "--pdk-manifest=" + pdk_info.manifest.path,
             "--out=" + same.path,
         ],
-        inputs = [info.extracted, pdk_info.manifest, pdk_info.descriptor],
+        # The manifest names the descriptor and the PDK's
+        # `ledare.Simulation`, the one that its extraction tool takes, which
+        # the vocabulary reads too.
+        inputs = [
+            info.extracted,
+            pdk_info.manifest,
+            pdk_info.descriptor,
+            pdk_info.extraction.simulation,
+        ],
         outputs = [same],
         mnemonic = "LedareExternalSpiceParity",
         progress_message = "Parsing the extracted netlist of %{label} by both grammars",

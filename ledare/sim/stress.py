@@ -5,9 +5,10 @@
 diffusion, for a PDK whose models leave it out: BSIM4's stress form, with
 another PDK's coefficients, as a shift of the finger's threshold and a
 factor of its mobility, which Ledare's copy of the PDK's models writes into
-the subcircuits that wrap its MOSFET models (ledare/pdk/stress_models.py),
-scaled by an instance parameter, `PARAMETER`, which the netlister writes on
-each extracted finger (ledare/sim/compile/stress.rs).
+the subcircuits that wrap its MOSFET models
+(ledare/toolbox/ngspice/models/stress_models.py), scaled by an instance
+parameter, `PARAMETER`, which the netlister writes on each extracted finger
+(ledare/toolbox/ngspice/compile/stress.rs).
 
 An extracted netlist gives each finger its SA and SB, how far its active
 area runs from its gate's edge on each side (ledare/layout/extraction.py),
@@ -36,15 +37,14 @@ from dataclasses import dataclass
 
 from ledare.circuit import external_spice
 
-# The instance parameter of each MOSFET subcircuit of Ledare's copy of a
-# PDK's models that the estimate is written into: the scale of its
-# coefficients, which the netlister writes on each extracted finger from the
-# block's choice, 1 the estimate's own, 0 a decline's, or the block's own
-# scale, and refuses an extracted finger without
-# (ledare/sim/compile/stress.rs); the grammar of a module's text refuses it,
-# and every name that begins with it, on a card (external_spice.NETLISTER).
-# Its default, 0, serves a schematic's instances alone, whose sa and sb are
-# 0, where the shift is none at any scale.
+# The instance parameter of each MOSFET subcircuit of Ledare's copy of a PDK's
+# models that the estimate is written into: the scale of its coefficients, which
+# the netlister writes on each extracted finger from the block's choice, 1 the
+# estimate's own, 0 a decline's, or the block's own scale, and refuses an
+# extracted finger without (ledare/toolbox/ngspice/compile/stress.rs); the
+# grammar of a module's text refuses it, and every name that begins with it, on
+# a card (external_spice.NETLISTER). Its default, 0, serves a schematic's
+# instances alone, whose sa and sb are 0, where the shift is none at any scale.
 PARAMETER = "ledare_stress"
 # The subcircuit's parameters that `lines` assigns, which its model's
 # `delvto` adds and its `mulu0` multiplies: the rise of a card's Vth0, in

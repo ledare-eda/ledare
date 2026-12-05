@@ -9,7 +9,8 @@
 //!     --descriptors=<FileDescriptorSet> --parameters-type=<full name>
 //!     --requirements-type=<full name> [--type=<name>=<description>]...
 //!     --circuit=<schematic_circuit.binpb> --parameters=<binpb>
-//!     --requirements=<binpb> --pdk-descriptor=<binpb> [--scenes-dir=<dir>]
+//!     --requirements=<binpb> --pdk-descriptor=<binpb> --simulation=<binpb>
+//!     [--scenes-dir=<dir>]
 //!     --block=<name> --pdk=<name> [--bench-name=<path>] [--spec-name=<path>]
 //!     [--output=<page.html>] [--summary=<summary.txt>] [--data=<view.binpb>]
 //!     [--report=<check>=<report.binpb>]... [--calls=<check>=<extracted.binpb>]
@@ -50,6 +51,7 @@ use buffa::Message;
 use circuit_rust_proto::ledare::Package;
 use pdk_rust_proto::ledare::Pdk;
 use schematic_geometry::scene_proto::Scene;
+use simulation_rust_proto::ledare::Simulation;
 use spec_fixtures::BlockUnderTest;
 use spec_fixtures::load::Text;
 use spec_format::{FileDescriptorSet, MeasurementType};
@@ -65,6 +67,7 @@ const VALUED: &[&str] = &[
     "--parameters",
     "--requirements",
     "--pdk-descriptor",
+    "--simulation",
     "--scenes-dir",
     "--block",
     "--pdk",
@@ -234,6 +237,9 @@ fn run() -> Result<(), String> {
     let pdk_path = one("--pdk-descriptor")?;
     let pdk = build_decode::decode::<Pdk>(&read(pdk_path)?)
         .map_err(|error| format!("{pdk_path}: {error}"))?;
+    let simulation_path = one("--simulation")?;
+    let simulation = build_decode::decode::<Simulation>(&read(simulation_path)?)
+        .map_err(|error| format!("{simulation_path}: {error}"))?;
     let mut scenes = BTreeMap::new();
     if let Some(dir) = optional("--scenes-dir")? {
         let entries = std::fs::read_dir(dir).map_err(|error| format!("{dir}: {error}"))?;
@@ -425,6 +431,7 @@ fn run() -> Result<(), String> {
         parameters: read(one("--parameters")?)?,
         requirements: read(one("--requirements")?)?,
         pdk,
+        simulation,
         scenes,
         schematic,
         extracted,

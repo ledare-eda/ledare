@@ -23,7 +23,6 @@ use calibration_rust_proto::ledare::{CalibrationBatch, CalibrationPlan, Calibrat
 use circuit_rust_proto::ledare::match_group::Electrical;
 use circuit_rust_proto::ledare::{Device, Package, module};
 use compile_rust_proto::ledare::sim as compile;
-use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::WorkflowState;
 use quantity_rust_proto::ledare::Quantity;
 use spec_decode::results::Results;
@@ -38,6 +37,7 @@ use crate::symmetry_testing::{
     Fixed, Hooks, a_sample_a_session, array, bank, bank_currents, chain, fed, given, lower, mirror,
     mirror_bank, operating_point, pdk, poly, raw, runfile, terminals, unit_of_member, words,
 };
+use signoff_prepared::Process;
 use signoff_prepared::upb_maps::upb_order;
 use signoff_prepared::{
     Cells, Measurement, Next, Simulation, Stage, Start, data_of, plan_stage, value_error,
@@ -46,7 +46,7 @@ use signoff_prepared::{
 /// The calibration of `package`, extracted as `spice`, on `pdk`, of the
 /// spec's `hooks`, `samples` samples a unit, Ledare's estimates `estimates`.
 fn calibration(
-    pdk: &Pdk,
+    pdk: &Process,
     package: &Package,
     spice: &str,
     hooks: Option<Hooks>,
@@ -70,7 +70,7 @@ fn gf180_estimates() -> Vec<Vec<u8>> {
 }
 
 /// The first stage of `next` on `pdk`.
-fn first_stage(next: Next, pdk: &Pdk) -> Stage {
+fn first_stage(next: Next, pdk: &Process) -> Stage {
     plan_stage(
         &Fixed(next),
         "identity",
@@ -193,7 +193,8 @@ fn requests_are_deduplicated_and_comparisons_are_unchanged() {
         ..Default::default()
     };
     calibration_part(&reduced, &mut readings);
-    let report = signoff_symmetry::report::report(&bank, &pdk, &readings, None).unwrap();
+    let report =
+        signoff_symmetry::report::report(&bank, &pdk, &pdk.simulation, &readings, None).unwrap();
     let held: Vec<(String, f64, f64)> = report
         .groups
         .iter()
@@ -334,7 +335,7 @@ fn sky130_samples_are_three_complete_sessions() {
     let pdk = pdk("sky130A");
     for (sample, first) in [(1, 1), (32, 1), (33, 33), (64, 33), (65, 65), (67, 65)] {
         assert_eq!(
-            session_seeds(&pdk, sample),
+            session_seeds(&pdk.simulation, sample),
             (first..first + 32).collect::<Vec<u32>>()
         );
     }
@@ -782,10 +783,10 @@ fn unbatched_and_larger_pdk_sessions_are_kept() {
         (64, 64, 65..=128),
     ] {
         let mut pdk = base.clone();
-        pdk.simulation.get_or_insert_default().monte_carlo_session = size;
-        assert_eq!(session_size(&pdk), expected, "{size}");
+        pdk.simulation.monte_carlo_session = size;
+        assert_eq!(session_size(&pdk.simulation), expected, "{size}");
         assert_eq!(
-            session_seeds(&pdk, 65),
+            session_seeds(&pdk.simulation, 65),
             seeds.collect::<Vec<u32>>(),
             "{size}"
         );
@@ -1056,7 +1057,8 @@ fn planner_report(
             .push(((item.unit.encode_to_vec(), item.amperes), 5e-3));
     }
     calibration_part(&reduced, &mut readings);
-    signoff_symmetry::report::report(bank, &pdk, &readings, None).map_err(crate::of_symmetry)
+    signoff_symmetry::report::report(bank, &pdk, &pdk.simulation, &readings, None)
+        .map_err(crate::of_symmetry)
 }
 
 /// Replaces mirror_test.py's `PlannerTest.test_what_the_pairs_refuse_is_the_reports`:

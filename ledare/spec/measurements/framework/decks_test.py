@@ -30,6 +30,7 @@ from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
 from ledare.parameters_pb2 import NoParameters
+from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.runfiles import own_path
@@ -400,7 +401,7 @@ class DecksTest(unittest.TestCase):
         )
         for pdk in (_GF, _SKY):
             with self.subTest(pdk=pdk.name):
-                spiceinit = pdk.descriptor.simulation.spiceinit
+                spiceinit = pdk_lib.simulation_of(pdk).spiceinit
                 self.assertNotIn("vntol", " ".join(spiceinit).lower())
 
     def test_the_tolerances_that_the_checks_read_are_the_decks(self) -> None:

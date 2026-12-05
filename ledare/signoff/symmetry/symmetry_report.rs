@@ -6,9 +6,12 @@
 //! check.py's `symmetry-report` was (proposals/done/layout_in_rust.md, step 16h):
 //!
 //!     symmetry_report report --circuit=<path> --pdk=gf180mcuD
-//!         --descriptor=<path> --readings=<path> --report=<path>
+//!         --descriptor=<path> --simulation=<path> --readings=<path>
+//!         --report=<path>
 //!
-//! It reads the PDK's descriptor, which its action gives, so that the
+//! It reads the PDK's descriptor and its `ledare.Simulation`, in whose unit
+//! of length the extracted cards state the passives' sizes that the drops
+//! attribute currents by, which its action gives, so that the
 //! program, which every block's action of every PDK runs, carries none;
 //! the circuit that the block's layout action drew; and the check's
 //! readings (symmetry_readings.proto), the extracted netlist's cards among
@@ -45,6 +48,7 @@ use circuit_rust_proto::ledare::Package;
 use signoff_command::{Help, Option_, Program, Refused, Stored, Style, parse_with};
 use signoff_pool_program::{Arguments, DEFERRED, descriptor, failed, message, write};
 use signoff_symmetry::calibration::{Asked, Asking, InProcess, PassiveUnit};
+use simulation_rust_proto::ledare::Simulation;
 use symmetry_readings_rust_proto::ledare::SymmetryReadings;
 use symmetry_readings_rust_proto::ledare::symmetry_readings::{Sigma, Unit};
 
@@ -70,6 +74,7 @@ fn options(_: &str) -> Vec<Option_> {
         path("--circuit", true),
         Option_::stored("--pdk", true).nonempty(),
         path("--descriptor", true),
+        path("--simulation", true),
         path("--readings", true),
         path("--report", true),
         path("--calibration", false).together("calibration"),
@@ -85,6 +90,7 @@ struct Given {
     circuit: PathBuf,
     pdk: String,
     descriptor: PathBuf,
+    simulation: PathBuf,
     readings: PathBuf,
     report: PathBuf,
     calibration: Option<PathBuf>,
@@ -100,6 +106,7 @@ fn arguments(argv: &[OsString]) -> Result<Given, Refused> {
         circuit: path("--circuit").unwrap_or_default(),
         pdk: given.one("--pdk").to_string(),
         descriptor: path("--descriptor").unwrap_or_default(),
+        simulation: path("--simulation").unwrap_or_default(),
         readings: path("--readings").unwrap_or_default(),
         report: path("--report").unwrap_or_default(),
         calibration: path("--calibration"),
@@ -189,6 +196,7 @@ fn report(given: &Given) -> Result<Ended, String> {
         ..Default::default()
     };
     let pdk = descriptor(&named).map_err(|raised| failed(&raised))?;
+    let simulation: Simulation = message(&given.simulation).map_err(|raised| failed(&raised))?;
     let package: Package = message(&given.circuit).map_err(|raised| failed(&raised))?;
     let readings: SymmetryReadings = message(&given.readings).map_err(|raised| failed(&raised))?;
     let in_process = match (&given.calibration, &given.asked) {
@@ -208,6 +216,7 @@ fn report(given: &Given) -> Result<Ended, String> {
     let found = signoff_symmetry::report::report(
         &package,
         &pdk,
+        &simulation,
         &readings,
         in_process.as_ref().map(|(given, _)| given),
     );
@@ -259,8 +268,8 @@ mod tests {
     }
 
     const USAGE: &str = "usage: symmetry_report report --circuit=CIRCUIT --pdk=PDK \
-                         --descriptor=DESCRIPTOR --readings=READINGS --report=REPORT \
-                         [--calibration=CALIBRATION --asked=ASKED]\n";
+                         --descriptor=DESCRIPTOR --simulation=SIMULATION --readings=READINGS \
+                         --report=REPORT [--calibration=CALIBRATION --asked=ASKED]\n";
 
     /// The two lines of a refused command line, its usage and why.
     fn why(argv: &[OsString]) -> String {
@@ -271,11 +280,12 @@ mod tests {
         format!("{USAGE}symmetry_report report: error: {words}\n")
     }
 
-    const FILES: [&str; 6] = [
+    const FILES: [&str; 7] = [
         "report",
         "--circuit=c",
         "--pdk=p",
         "--descriptor=d",
+        "--simulation=s",
         "--readings=r",
         "--report=o",
     ];
@@ -289,6 +299,7 @@ mod tests {
                 circuit: PathBuf::from("c"),
                 pdk: "p".to_string(),
                 descriptor: PathBuf::from("d"),
+                simulation: PathBuf::from("s"),
                 readings: PathBuf::from("r"),
                 report: PathBuf::from("o"),
                 calibration: None,
@@ -314,7 +325,7 @@ mod tests {
         );
         assert_eq!(
             why(&argv(&["report", "--pdk=p"])),
-            error("missing --circuit, --descriptor, --readings, --report")
+            error("missing --circuit, --descriptor, --simulation, --readings, --report")
         );
         assert_eq!(
             why(&argv(&[&FILES[..], &["--asked=a"]].concat())),
@@ -336,7 +347,7 @@ mod tests {
         use std::os::unix::ffi::{OsStrExt, OsStringExt};
         let bytes = |word: &[u8]| OsString::from_vec(word.to_vec());
         let mut words = argv(&FILES);
-        words[4] = bytes(b"--readings=r\xff");
+        words[5] = bytes(b"--readings=r\xff");
         words.extend([bytes(b"--calibration=k\xfe"), bytes(b"--asked=a\xfd")]);
         let found = arguments(&words).unwrap();
         assert_eq!(found.readings.as_os_str().as_bytes(), b"r\xff");

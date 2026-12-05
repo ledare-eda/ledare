@@ -3,7 +3,8 @@
 
 """PDK lowering contract test for third_party/ngspice/klu_refine.patch.
 
-Reads each PDK's compiled `ledare.Pdk` descriptor, instantiates every drawable
+Reads each PDK's compiled `ledare.Pdk` descriptor and its simulator's
+configuration (`ledare.Simulation`), instantiates every drawable
 cell declared in `device_classes`, `resistor_classes`, `capacitor_classes`
 (including `extracted_cell`), and `diode_classes` against Ledare's simulation
 model copy (`models_root`), and runs ngspice under `.options klu
@@ -27,7 +28,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import pdk_pb2, section_files, testing
+from ledare.pdk import pdk_pb2, section_files, simulation_pb2, testing
 
 _KV_RE = re.compile(r"([a-zA-Z0-9_]+)=([^\s]+)")
 _ABORT_RE = re.compile(r"simulation\(s\)\s+aborted", re.IGNORECASE)
@@ -71,9 +72,8 @@ def _format_length(nm: int, unit_m: float) -> str:
 
 
 def _build_drawable_cells_deck(
-    descriptor: pdk_pb2.Pdk, models_root: Path
+    descriptor: pdk_pb2.Pdk, sim: simulation_pb2.Simulation, models_root: Path
 ) -> tuple[str, set[str]]:
-    sim = descriptor.simulation
     unit_m = sim.length_unit_m or 1.0
     lines: list[str] = [
         f"* All drawable cells of {descriptor.name} under klu_refine=apply",
@@ -113,7 +113,9 @@ def _build_drawable_cells_deck(
     instantiated: set[str] = set()
     idx = 0
     mos_prefix = (
-        "X" if sim.mosfet_form == pdk_pb2.Simulation.MosfetForm.SUBCIRCUIT else "M"
+        "X"
+        if sim.mosfet_form == simulation_pb2.Simulation.MosfetForm.SUBCIRCUIT
+        else "M"
     )
     for dc in descriptor.device_classes:
         for polarity, cell_msg in (("n", dc.nmos), ("p", dc.pmos)):
@@ -208,9 +210,12 @@ class KluRefineLoweringTest(unittest.TestCase):
             with self.subTest(pdk=variant):
                 loaded = testing.load(variant)
                 descriptor = loaded.descriptor
+                simulation = pdk_lib.simulation_of(loaded)
                 models_root = pdk_lib.models_root(loaded)
 
-                deck, instantiated = _build_drawable_cells_deck(descriptor, models_root)
+                deck, instantiated = _build_drawable_cells_deck(
+                    descriptor, simulation, models_root
+                )
                 expected_cells = _declared_drawable_cells(descriptor)
                 self.assertTrue(expected_cells, f"{variant}: empty drawable cell set")
                 self.assertEqual(
@@ -221,9 +226,9 @@ class KluRefineLoweringTest(unittest.TestCase):
 
                 with tempfile.TemporaryDirectory() as temporary:
                     workdir = Path(temporary)
-                    if descriptor.simulation.spiceinit:
+                    if simulation.spiceinit:
                         (workdir / ".spiceinit").write_text(
-                            "\n".join(descriptor.simulation.spiceinit) + "\n"
+                            "\n".join(simulation.spiceinit) + "\n"
                         )
                     (workdir / "deck.cir").write_text(deck)
                     ran = subprocess.run(

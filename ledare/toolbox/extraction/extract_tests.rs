@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 
 use external_spice::{Card as Parsed, Item, Spice, Vocabulary};
 use pdk_rust_proto::ledare::{CapacitorClass, DiodeClass, DiodeSpice, Pdk, SpiceGeometry};
+use simulation_rust_proto::ledare::Simulation;
 
 use crate::extract::{in_netlist_units, stated_exclusions, unconnected_pins};
 use crate::{floating, named, readers};
@@ -88,9 +89,16 @@ device mosfet nfet 5 5 4 2 \"vss\" \"g\" \"a\" 1
     );
 }
 
+/// A simulator's configuration whose netlists' lengths are in µm.
+fn simulation() -> Simulation {
+    Simulation {
+        length_unit_m: 1e-6,
+        ..Default::default()
+    }
+}
+
 fn pdk() -> Pdk {
     let mut pdk = Pdk::default();
-    pdk.simulation.get_or_insert_default().length_unit_m = 1e-6;
     pdk.capacitor_classes.push(CapacitorClass {
         cell: "cap_mim".into(),
         extracted_cell: "cap_x".into(),
@@ -136,7 +144,8 @@ device subckt cap_x 2 4 10 20 \"sub\" \"a\" 1 \"b\" 1
             "XC0 a b cap_x w=3 l=4",
         ],
     );
-    let found = readers::plate_points(&netlist, ext, res_ext, 0.5, &pdk()).expect("plates");
+    let found =
+        readers::plate_points(&netlist, ext, res_ext, 0.5, &pdk(), &simulation()).expect("plates");
     let mut found: Vec<_> = found.into_iter().collect();
     found.sort();
     assert_eq!(
@@ -694,7 +703,7 @@ equiv \"b\" \"a\"
 fn a_mim_capacitor_without_its_size_is_refused() {
     let netlist = spice("a b", &["XC1 a b cap_x w=3 l=4"]);
     let ext = "device csubckt cap_x 2 4 10 20 w=6 \"sub\" \"a\" 1 \"b\" 1\n";
-    let refused = readers::plate_points(&netlist, ext, "", 0.5, &pdk()).unwrap_err();
+    let refused = readers::plate_points(&netlist, ext, "", 0.5, &pdk(), &simulation()).unwrap_err();
     assert!(
         refused.words.contains("without its width and length"),
         "{}",

@@ -8,7 +8,7 @@
 //!
 //! The crate `raw_plot`, for the tools that show what a simulation saved
 //! (the spec views' curves, ledare/view/spec); the solver's kernel, which
-//! checks a plot's header as it normalizes it (ledare/sim/solver), never
+//! checks a plot's header as it normalizes it (toolbox/ngspice/solver), never
 //! depends on it, so that an edit here reruns no simulation
 //! (decisions/netlists_and_simulation.md, "ngspice's raw plots are read for
 //! the tools by the crate `raw_plot` of ledare/sim, ...").

@@ -23,7 +23,8 @@ use raw_plot::Plot;
 use signoff_measure::extract::Analysis;
 use signoff_measure::hooks::{DeclaredSpec, HooksSource, Period, State};
 
-use signoff_prepared::{Fault, Measurement, Next, Start};
+use signoff_prepared::{Fault, Measurement, Next, Process, Start};
+use simulation_rust_proto::ledare::Simulation as SimulatorConfig;
 
 use crate::symmetry_plan::Given;
 
@@ -35,17 +36,22 @@ pub fn runfile(variable: &str) -> Vec<u8> {
     std::fs::read(found).expect("the runfile's bytes")
 }
 
-/// The descriptor of the PDK `name`, "gf180mcuD" or "sky130A".
-pub fn pdk(name: &str) -> Pdk {
-    let variable = format!("{}_DESCRIPTOR", name.to_uppercase());
-    Pdk::decode_from_slice(&runfile(&variable)).expect("the descriptor")
+/// The PDK `name`, "gf180mcuD" or "sky130A": its descriptor with its
+/// simulator's configuration.
+pub fn pdk(name: &str) -> Process {
+    let descriptor = format!("{}_DESCRIPTOR", name.to_uppercase());
+    let simulation = format!("{}_SIMULATION", name.to_uppercase());
+    Process::new(
+        Pdk::decode_from_slice(&runfile(&descriptor)).expect("the descriptor"),
+        SimulatorConfig::decode_from_slice(&runfile(&simulation)).expect("the configuration"),
+    )
 }
 
 /// `pdk` with each Monte Carlo sample in a session of its own, as a
-/// descriptor that sets no `monte_carlo_session` has them.
-pub fn a_sample_a_session(pdk: &Pdk) -> Pdk {
+/// simulator's configuration that sets no `monte_carlo_session` has them.
+pub fn a_sample_a_session(pdk: &Process) -> Process {
     let mut found = pdk.clone();
-    found.simulation.get_or_insert_default().monte_carlo_session = 0;
+    found.simulation.monte_carlo_session = 0;
     found
 }
 
@@ -324,13 +330,14 @@ pub fn chain(pdk: &Pdk) -> (Package, String) {
     (found, lines.join("\n"))
 }
 
-/// What a pool of `package`, extracted as `spice`, on the PDK of
-/// `descriptor` is of, without a spec, and of Ledare's estimates
-/// `estimates`, each a part's bytes.
-pub fn given(pdk: &Pdk, package: &Package, spice: &str, estimates: Vec<Vec<u8>>) -> Given {
+/// What a pool of `package`, extracted as `spice`, on the PDK `pdk` is of,
+/// without a spec, and of Ledare's estimates `estimates`, each a part's
+/// bytes.
+pub fn given(pdk: &Process, package: &Package, spice: &str, estimates: Vec<Vec<u8>>) -> Given {
     Given {
         block: format!("//tests:{}", package.top),
-        pdk: pdk.encode_to_vec(),
+        pdk: pdk.descriptor.encode_to_vec(),
+        simulation: pdk.simulation.encode_to_vec(),
         circuit: package.encode_to_vec(),
         extracted: spice.to_string(),
         estimates,

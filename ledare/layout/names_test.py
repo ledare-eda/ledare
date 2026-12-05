@@ -18,7 +18,7 @@ def _parsed(pdk: pdk_lib.Pdk, name: str, pins: str, cards: list[str]) -> Spice:
     """Subcircuit `name` with `pins` of `cards`, an extracted netlist, as
     the grammar parses it with the cells of `pdk`'s classes."""
     text = "\n".join([f".subckt {name} {pins}", *cards, ".ends"]) + "\n"
-    return external_spice.parse(name, text, external_spice.vocabulary(pdk.descriptor))
+    return external_spice.parse(name, text, external_spice.vocabulary(pdk))
 
 
 def _stack(pdk: pdk_lib.Pdk) -> Block:

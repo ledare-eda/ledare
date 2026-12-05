@@ -150,19 +150,19 @@ fn a_text_outside_the_grammar_is_refused_in_the_pythons_words() {
 }
 
 #[test]
-fn a_descriptor_that_gives_a_cell_the_netlisters_parameter_is_refused() {
+fn a_configuration_that_gives_a_cell_the_netlisters_parameter_is_refused() {
     assert_eq!(vocabulary(None), Ok(Vocabulary::default()));
     let mut pdk = Pdk {
         name: "p".into(),
         ..Default::default()
     };
-    pdk.simulation
-        .get_or_insert_default()
-        .mosfet_parameters
-        .push("Ledare_Stress_x".into());
+    let simulation = Simulation {
+        mosfet_parameters: vec!["Ledare_Stress_x".into()],
+        ..Default::default()
+    };
     pdk.device_classes.push(Default::default());
     assert_eq!(
-        vocabulary(Some(&pdk)),
+        vocabulary(Some((&pdk, &simulation))),
         Err(
             "p:  may be given Ledare_Stress_x, but only the netlister writes a parameter whose \
              name begins with ledare_stress"

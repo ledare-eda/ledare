@@ -8,7 +8,7 @@
 //! reference's transform as it wrote it back (`held_transform`), and the
 //! dates that it writes (`DATES`).
 //!
-//! The extraction's flattening reads them (ledare/layout/extraction). The
+//! The extraction's flattening reads them (ledare/toolbox/extraction). The
 //! fill shares the real-number codec in `//third_party/gdstk:gdsii`, with
 //! its own exponent handling.
 

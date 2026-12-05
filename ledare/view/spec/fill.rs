@@ -22,6 +22,7 @@ use circuit_rust_proto::ledare::Package;
 use pdk_rust_proto::ledare::Pdk;
 use quantity::evaluator::Value;
 use schematic_geometry::scene_proto::Scene;
+use simulation_rust_proto::ledare::Simulation;
 use spec_fixtures::conditions::{Condition, resolve};
 use spec_fixtures::load::{Block, Loaded, Text, loaded};
 use spec_fixtures::scope::{Scope, evaluated};
@@ -55,6 +56,9 @@ pub struct Inputs<'a> {
     pub parameters: Vec<u8>,
     pub requirements: Vec<u8>,
     pub pdk: Pdk,
+    /// The PDK's simulator's configuration (ledare/pdk/simulation.proto),
+    /// by which the netlister writes a MOSFET's card.
+    pub simulation: Simulation,
     /// Each fixture's checked picture, by its name, as `bench_scenes`
     /// writes it.
     pub scenes: BTreeMap<String, Scene>,
@@ -246,10 +250,11 @@ pub unsafe fn view(inputs: Inputs) -> Result<proto::BenchView, Vec<String>> {
     // The schematic's own devices and instances, whose operating points a
     // check before layout joins by their cards (`op::Join::schematic`), and
     // its nets.
-    let (cards, nets) = top_elements(&inputs.circuit, &inputs.pdk);
-    let modules = module_cards(&inputs.circuit, &inputs.pdk);
+    let (cards, nets) = top_elements(&inputs.circuit, &inputs.pdk, &inputs.simulation);
+    let modules = module_cards(&inputs.circuit, &inputs.pdk, &inputs.simulation);
     let block = BlockUnderTest {
         pdk: MessageField::some(inputs.pdk.clone()),
+        simulation: MessageField::some(inputs.simulation.clone()),
         dut: MessageField::some(compile::Fixture {
             testbench: MessageField::some(inputs.circuit.clone()),
             ..Default::default()
@@ -662,7 +667,11 @@ pub(crate) fn budget_member_samples(
 
 /// The cards of the instances and devices of `circuit`'s top module, each
 /// `(card, part)` (`card`), and its nets.
-fn top_elements(circuit: &Package, pdk: &Pdk) -> (Vec<(String, String)>, Vec<String>) {
+fn top_elements(
+    circuit: &Package,
+    pdk: &Pdk,
+    simulation: &Simulation,
+) -> (Vec<(String, String)>, Vec<String>) {
     let Some(netlist) = circuit
         .modules
         .iter()
@@ -682,7 +691,7 @@ fn top_elements(circuit: &Package, pdk: &Pdk) -> (Vec<(String, String)>, Vec<Str
             netlist
                 .devices
                 .iter()
-                .filter_map(|d| card(d, pdk).map(|c| (c, d.name.clone()))),
+                .filter_map(|d| card(d, pdk, simulation).map(|c| (c, d.name.clone()))),
         )
         .collect();
     (cards, netlist.nets.clone())
@@ -694,6 +703,7 @@ fn top_elements(circuit: &Package, pdk: &Pdk) -> (Vec<(String, String)>, Vec<Str
 fn module_cards(
     circuit: &Package,
     pdk: &Pdk,
+    simulation: &Simulation,
 ) -> (String, BTreeMap<String, crate::op::ModuleCards>) {
     let modules = circuit
         .modules
@@ -716,7 +726,8 @@ fn module_cards(
                         .devices
                         .iter()
                         .filter_map(|d| {
-                            card(d, pdk).map(|c| (c.to_ascii_lowercase(), d.name.clone()))
+                            card(d, pdk, simulation)
+                                .map(|c| (c.to_ascii_lowercase(), d.name.clone()))
                         })
                         .collect(),
                     nets: netlist
@@ -732,23 +743,26 @@ fn module_cards(
     (circuit.top.clone(), modules)
 }
 
-/// A device's card as the netlister writes it (ledare/sim/compile/spice_writer.rs,
-/// `spice_name`, which names its branch currents and parameters in the
-/// results too): its kind's letter before its name (devices.py's
-/// `spice_prefix`), "X" of a MOSFET where the PDK simulates MOSFETs as
-/// subcircuits and of a PDK diode whose cell is one; "M", "D" else; "X" of
+/// A device's card as the netlister writes it
+/// (ledare/toolbox/ngspice/compile/spice_writer.rs, `spice_name`, which
+/// names its branch currents and parameters in the results too): its
+/// kind's letter before its name (devices.py's `spice_prefix`), "X" of a
+/// MOSFET where the PDK's simulator's configuration, `simulation`,
+/// simulates MOSFETs as subcircuits and of a PDK diode whose cell is one of
+/// `pdk`'s; "M", "D" else; "X" of
 /// a PDK resistor and capacitor; "R", "C", "L", "V", "I", "E", "G" of the
 /// ideal elements. None of a device of no kind, or of a diode of a cell
 /// that the PDK has none of, which the netlister refuses.
-pub fn card(device: &circuit_rust_proto::ledare::Device, pdk: &Pdk) -> Option<String> {
+pub fn card(
+    device: &circuit_rust_proto::ledare::Device,
+    pdk: &Pdk,
+    simulation: &Simulation,
+) -> Option<String> {
     use circuit_rust_proto::ledare::device::Kind;
-    use pdk_rust_proto::ledare::simulation::MosfetForm;
+    use simulation_rust_proto::ledare::simulation::MosfetForm;
     let letter = match device.kind.as_ref()? {
         Kind::Mosfet(_) => {
-            let subcircuit = pdk
-                .simulation
-                .as_option()
-                .is_some_and(|s| s.mosfet_form.as_known() == Some(MosfetForm::SUBCIRCUIT));
+            let subcircuit = simulation.mosfet_form.as_known() == Some(MosfetForm::SUBCIRCUIT);
             if subcircuit { "X" } else { "M" }
         }
         Kind::PdkDiode(diode) => {

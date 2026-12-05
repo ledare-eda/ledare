@@ -297,7 +297,7 @@ class LatchTest(unittest.TestCase):
             with self.subTest(gate_source=source):
                 testbench = _clocked(dac=False, gate_source=source)
                 fixture = fixture_proto(testbench)
-                view = fixture_view(fixture, _PDK.descriptor)
+                view = fixture_view(fixture, _PDK)
                 plan_requests = protocol_pb2.Requests(
                     views={"fixture": view},
                     requests=[
@@ -321,7 +321,7 @@ class LatchTest(unittest.TestCase):
                     ],
                 )
                 (plan,) = compile_responses(
-                    compile_inputs, run(path, plan_requests)
+                    compile_inputs, run(path, plan_requests), pdk=_PDK
                 ).responses
                 self.assertEqual(plan.WhichOneof("outcome"), "planned")
                 sim_results = [
@@ -436,9 +436,7 @@ class LatchTest(unittest.TestCase):
             span=Quantity(value=3.0, unit="V"), steps=4
         )
         _bound(parameters)
-        fixture = Fixture(
-            fixture_view(fixture_proto(_clocked(dac=False)), _PDK.descriptor)
-        )
+        fixture = Fixture(fixture_view(fixture_proto(_clocked(dac=False)), _PDK))
         measurement = ComparatorOffset()
         width = _T / 2 - _EDGE
         # Sample each of 4 cycles at its rising edge and evaluation end.
@@ -600,7 +598,7 @@ def _decoded(
             simulation.session,
             Path(directory),
             fixture,
-            _PDK.descriptor,
+            _PDK,
             simulation.probes,
         )
 

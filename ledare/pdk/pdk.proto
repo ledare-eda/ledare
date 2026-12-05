@@ -1,9 +1,12 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Describes a PDK to Ledare: its device classes, rules, simulation setup and
-// physical verification files. One textproto per PDK variant, in ledare/pdk/,
-// compiled to the binary proto that programs load (`pdk.load`).
+// Describes a PDK to Ledare: its device classes, its rules and the facts
+// about its models that Ledare's drawing and planning read. One textproto
+// per PDK variant, `pdks/<pdk>/<pdk>.txtpb`, compiled to the binary proto
+// that programs load through the PDK's manifest (`pdk.from_manifest`). How
+// the PDK's tools run is each tool's configuration: the simulator's in
+// ledare/pdk/simulation.proto, the layout tools' in ledare/toolbox.
 //
 // Blocks ask for devices by class (e.g. "core") rather than by cell name, so
 // that the framework never assumes a particular PDK.
@@ -37,8 +40,31 @@ message Pdk {
   repeated CapacitorClass capacitor_classes = 6;
   repeated DiodeClass diode_classes = 14;
 
-  Simulation simulation = 7;
+  // Was the simulation's setup, now the simulator's configuration, a file
+  // of its own (ledare/pdk/simulation.proto, `PdkInfo.simulator.config`).
+  reserved 7;
   Verification verification = 8;
+
+  // The facts about the PDK's models that stay the PDK's, whichever
+  // simulator reads them (proposals/pdk_packages.md, "How the descriptor is
+  // tied to ngspice").
+  //
+  // The temperature the models are nominally characterized at.
+  ledare.Quantity nominal_temperature = 15 [(ledare.dimension) = "degC"];
+  // Whether the MOSFETs' models have BSIM4's stress from the diffusion's
+  // length, which reads each transistor's sa and sb: SKY130's do (kvth0,
+  // ku0 and kvsat against saref and sbref), GF180MCU's have it at 0. The
+  // extraction gives each finger its sa and sb, a schematic's netlist none,
+  // so that the spec's results before layout leave it out where the
+  // models have it, which their sign-off line says (each PDK's conformance
+  // test holds it).
+  bool diffusion_stress = 16;
+  // BSIM4's rsh of the MOSFETs' models, a square's resistance, which turns
+  // a terminal's nrs or nrd into its series resistance, by which the
+  // extraction says how much Ledare's estimate of the squares adds to a
+  // terminal (ledare/toolbox/extraction/extract.rs). Each PDK's conformance
+  // test holds it against the models, in ohm/sq.
+  ledare.Quantity diffusion_sheet_resistance = 17 [(ledare.dimension) = "ohm/sq"];
 
   SourceDrain source_drain = 9;
 
@@ -122,7 +148,7 @@ message ResistorClass {
   // Whether the model has the resistance of the resistor's heads, the
   // conductor at each end of the body with its contacts, which extraction
   // then leaves out of the nets' resistor networks (see
-  // ledare/layout/eda.py).
+  // ledare/toolbox/extraction/extract.rs).
   bool heads_in_model = 10;
   int64 min_width_nm = 5;
   int64 min_length_nm = 6;
@@ -159,7 +185,8 @@ message CapacitorClass {
 // "Diodes"). It simulates by the models that the PDK's corners' sections
 // load, or, where the PDK gives its diodes corners of their own that pair
 // with none of the MOSFETs' or the passives', at their typical corner at
-// every corner (`Simulation.diodes`, GF180MCU's).
+// every corner (the simulator's configuration's `diodes`, GF180MCU's;
+// ledare/pdk/simulation.proto).
 message DiodeClass {
   enum Junction {
     JUNCTION_UNSPECIFIED = 0;
@@ -190,10 +217,12 @@ message DiodeClass {
 // How a netlist writes a diode of a cell, as the PDK's schematic symbols
 // do, so that netgen compares it with what Magic extracts: its two nets,
 // anode first, then the cell and its junction's area and perimeter, in the
-// netlists' unit of length (`Simulation.length_unit_m`) squared and in it,
-// as the models take them. A card of an extracted netlist, an X card of a
+// netlists' unit of length (the simulator's configuration's
+// `length_unit_m`, ledare/pdk/simulation.proto) squared and in it, as the
+// models take them. A card of an extracted netlist, an X card of a
 // subcircuit's or a D card of a model's, may give it these two and no
-// other parameter (`Simulation.mosfet_parameters`).
+// other parameter (as the configuration's `mosfet_parameters` says a
+// MOSFET's).
 message DiodeSpice {
   // Whether the cell is a subcircuit, an X device (SKY130's), rather than
   // a model, a D device (GF180MCU's).
@@ -203,12 +232,11 @@ message DiodeSpice {
   string perimeter = 3;
   // What Magic's extraction multiplies the area and the perimeter by, 1
   // or more, which LVS and the extraction divide out of what it writes
-  // (signoff/lvs/lvs.rs's `in_netlist_units`, and eda.py's): SKY130's
-  // diodes' "bizarre units", 1e12 and 1e6 (sky130A.tech, "device
+  // (toolbox/lvs/lvs.rs's `in_netlist_units`, and the extraction's):
+  // SKY130's diodes' "bizarre units", 1e12 and 1e6 (sky130A.tech, "device
   // msubcircuit sky130_fd_pr__diode_pw2nd_05v5 ... a=area*1E12
-  // p=perim*1E6"), at
-  // which ngspice, which takes a diode's area as it is, gives its junction
-  // 1e12 times its leakage and capacitance.
+  // p=perim*1E6"), at which ngspice, which takes a diode's area as it is,
+  // gives its junction 1e12 times its leakage and capacitance.
   int64 extracted_area_factor = 4;
   int64 extracted_perimeter_factor = 5;
 }
@@ -217,8 +245,9 @@ message DiodeSpice {
 // Netlists write a passive as the PDK's schematic symbols do, so that netgen
 // compares it with what Magic extracts. An X card of a module of SPICE text
 // may give its cell, and a capacitor's `CapacitorClass.extracted_cell`, the
-// width and the length, and no other parameter
-// (`Simulation.mosfet_parameters`).
+// width and the length, and no other parameter (as the simulator's
+// configuration's `mosfet_parameters` says a MOSFET's,
+// ledare/pdk/simulation.proto).
 //
 // Parallel devices (a multiplier) are always written with the instance
 // multiplier `m`: the PDKs' own multiplier parameters ("par", "mult", "mf")
@@ -234,270 +263,16 @@ message SpiceGeometry {
   string parallel = 3;
 }
 
-message Simulation {
-  enum MosfetForm {
-    MOSFET_FORM_UNSPECIFIED = 0;
-    // Cells are subcircuits, instantiated as X devices.
-    SUBCIRCUIT = 1;
-    // Cells are (binned) models, instantiated as M devices.
-    MODEL = 2;
-  }
-  MosfetForm mosfet_form = 1;
-
-  // The unit of geometry in netlists, in meters: 1e-6 when the models set
-  // ".option scale=1u" (SKY130), 1 when they expect meters (GF180MCU). A
-  // setting of the netlists' format, an exact power of ten that every
-  // netlister and copy of the models scales by, not a figure, so a number.
-  double length_unit_m = 2;
-
-  // Files to .include before the libraries, relative to the PDK root.
-  repeated string includes = 3;
-  // Library sections loaded at every corner.
-  repeated LibSection always = 4;
-  // The MOSFETs' corners, sorted by name: "ff", "fs", "sf", "ss" and "tt",
-  // the same on every PDK, NMOS first ("fs" is a fast NMOS with a slow
-  // PMOS); each with the corners of the resistors and capacitors.
-  repeated Corner corners = 5;
-
-  // Parameters that turn on Monte Carlo variation.
-  repeated Param mismatch_params = 6;
-  repeated Param process_params = 7;
-
-  // The temperature the models are nominally characterized at.
-  ledare.Quantity nominal_temperature = 8 [(ledare.dimension) = "degC"];
-
-  // Write MOSFET fingers as parallel devices of one finger's width (m)
-  // instead of with nf. SKY130's binned models give wrong results with nf > 1
-  // in ngspice (bins are selected by total width but evaluated per finger).
-  // LVS is unaffected, since netgen merges parallel devices.
-  bool fingers_as_devices = 9;
-
-  // ngspice commands for the .spiceinit file, read before the netlist, e.g.
-  // "set ngbehavior=hsa" for models written for HSPICE.
-  repeated string spiceinit = 10;
-
-  // Monte Carlo samples simulated per ngspice session (default 1). Later
-  // samples of a session are drawn with `mc_source`, which avoids loading the
-  // models again: worth it when loading is slow. A sample's random values do
-  // not depend on its session.
-  int32 monte_carlo_session = 11;
-
-  // The MOSFET subcircuit parameter that tells the mismatch model how many
-  // devices are in parallel ("mult" in SKY130, "par" in GF180MCU). The
-  // instance multiplier m multiplies one device, random draw and all, so
-  // without this parallel devices get the mismatch of a single one.
-  string mosfet_parallel_param = 12;
-
-  // The parameters that an X card of an extracted netlist may give a
-  // MOSFET, of the cell of any of `Pdk.device_classes`: the w, l, ad, as,
-  // pd and ps that Magic writes, and the nrd, nrs, sa and sb that the
-  // extraction adds (ledare/layout/extraction.py). The grammar of a
-  // module of SPICE text refuses any other on such a card, as
-  // `SpiceGeometry` and `DiodeSpice` say a passive's and a diode's
-  // (ledare/circuit/external_spice.py, `vocabulary`): ngspice takes an
-  // instance's parameter in place of any of the subcircuit's own of its
-  // name, which the cell may compute for itself. Each is one that each
-  // class's cell's subcircuit declares, in both of Ledare's copies of the
-  // models (ledare/pdk/vocabulary_test.py).
-  repeated string mosfet_parameters = 18;
-
-  // The cells whose mismatch the models draw, and how, or the copy of them
-  // adds (`MismatchCell.added`) or puts back (`MismatchCell.restored`):
-  // Ledare deals each device's random values itself, from the sample's
-  // seed and the device's identity, and simulates Monte Carlo samples with
-  // a copy of the models in which each of these cells takes them as
-  // instance parameters (ledare/pdk/mismatch_models.py,
-  // ledare/sim/mismatch.py). A cell
-  // of the classes (`extracted_cell` too) whose models draw a random number
-  // but that isn't listed fails the copy's build, as it would draw from
-  // ngspice's sequence, in the netlist's order; so does a listed cell that
-  // draws with another function than agauss, or twice in one assignment.
-  repeated MismatchCell mismatch_cells = 13;
-
-  // Library sections of the diodes' models, which a deck includes after
-  // `always` where its circuit has a PDK diode, or a module of SPICE text
-  // that names a diode class's cell, as an extracted netlist does
-  // (ledare/sim/compile/deck.rs, `pdk_diodes`): GF180MCU's, whose models
-  // no corner's sections load, and none on SKY130, whose corners' sections
-  // load its diodes' with its MOSFETs'. A deck of a circuit without one
-  // is then as it was without diode classes.
-  repeated LibSection diodes = 14;
-
-  // Whether the MOSFETs' models have BSIM4's stress from the diffusion's
-  // length, which reads each transistor's sa and sb: SKY130's do (kvth0,
-  // ku0 and kvsat against saref and sbref), GF180MCU's have it at 0. The
-  // extraction gives each finger its sa and sb, a schematic's netlist none,
-  // so that the spec's results before layout leave it out where the
-  // models have it, which their sign-off line says (each PDK's conformance
-  // test holds it).
-  bool diffusion_stress = 15;
-
-  // BSIM4's rsh of the MOSFETs' models, a square's resistance, which turns
-  // a terminal's nrs or nrd into its series resistance, by which the
-  // extraction says how much Ledare's estimate of the squares adds to a
-  // terminal (ledare/layout/extraction.py). Each PDK's conformance test
-  // holds it against the models, in ohm/sq.
-  ledare.Quantity diffusion_sheet_resistance = 16 [(ledare.dimension) = "ohm/sq"];
-
-  // Where the subcircuits that wrap the MOSFETs' models are, into which
-  // Ledare's copies of the models write its estimate of each finger's
-  // stress from the length of its diffusion, where the models leave it out
-  // (ledare/pdk/stress_models.py): GF180MCU's. Unset where the PDK has
-  // no such estimate (`PdkEstimate.stress`).
-  StressSubcircuits stress_subcircuits = 17;
-}
-
-// The section of a PDK's models that defines a subcircuit for the cell of
-// each of the descriptor's MOSFET classes, of either polarity, in which the
-// model's instance shifts its threshold by `delvto` and multiplies its
-// mobility by `mulu0`, as the PDK writes them for its mismatch: the copy of
-// the models adds Ledare's estimate of the stress to the one and multiplies
-// it into the other, scaled by an instance parameter of its own, which the
-// netlister writes on each extracted finger, refusing one without it
-// (ledare/sim/stress.py, ledare/sim/compile/stress.rs). The copy fails to build where a
-// subcircuit, its model's instance or either expression isn't as stated
-// here, or a subcircuit has a continuation line, so that a change of the
-// PDK's models stops the build rather than simulating otherwise.
-message StressSubcircuits {
-  // The library and its section, as a corner names one, in the file that
-  // the corners' sections load it from, which the copy writes it into:
-  // every deck that loads one of the subcircuits loads it from there.
-  LibSection section = 1;
-  // The values of the model's instance's `delvto` and `mulu0` in each
-  // subcircuit, as the PDK writes them, without their quotes:
-  // "mis_vth*sw_stat_mismatch" and "1-mis_k*sw_stat_mismatch".
-  string delvto = 2;
-  string mulu0 = 3;
-}
-
-message MismatchCell {
-  // As the netlists name it, e.g. "sky130_fd_pr__nfet_01v8".
-  string cell = 1;
-  // The parameters of its definition whose values the models draw with
-  // `agauss`, e.g. "toxe", "vth0" and "voff": each is the instance parameter
-  // mm_<name>, a standard normal value, in the copy of the models.
-  repeated string parameters = 2;
-  oneof form {
-    // A mismatch that the models don't draw, which the copy adds to the
-    // cell's definitions and to those of the cell that Magic extracts it
-    // as: GF180MCU's MIM capacitor, which they vary with the die alone.
-    AddedMismatch added = 3;
-    // A mismatch that the PDK publishes but that the models set to 0,
-    // which the copy puts back: GF180MCU's unsalicided p+ poly
-    // resistor's, ppolyf_u's, as its Xyce models draw it.
-    RestoredMismatch restored = 4;
-  }
-}
-
-// A Pelgrom mismatch of a capacitor's value, from its documented matching,
-// for a cell whose models draw none: its value times 1 + A / sqrt(area * n)
-// times the standard normal mm_<parameter>, where n is how many units the
-// instance stands for. The netlists of Monte Carlo samples write n
-// (`parallel`) beside mm_<parameter>, and only they: the parameter may be
-// one that LVS doesn't know.
-message AddedMismatch {
-  // The parameter of the definition whose value varies, e.g. "c_c0".
-  string parameter = 1;
-  // The definition's parameter of the area, in the netlists' unit of
-  // length squared (`Simulation.length_unit_m`), e.g. "c_area".
-  string area = 2;
-  // The definition's parameter that counts the units in parallel, e.g.
-  // "par", which the definition declares and doesn't otherwise use.
-  string parallel = 3;
-  // A: the standard deviation of a unit's relative deviation times the
-  // square root of its area: `{ value: 1.0 unit: "%*um" }`.
-  ledare.Quantity coefficient = 4 [(ledare.dimension) = "%*um"];
-}
-
-// A mismatch of a resistor's body that the PDK publishes, in other models
-// of its own and its model document, but that the models that Ledare
-// simulates set to 0: GF180MCU's Xyce models draw nplus_u's, pplus_u's,
-// npolyf_u's and ppolyf_u's as
-//
-//   mis_r = agauss(0, 0.7071 * par_r * 1e-06 / sqrt(par * r_l * r_w), 1)
-//
-// and multiply the body's resistance by 1 + mis_r, where its ngspice models
-// declare `mis_r=0`. The copy replaces the definition's 0 with that
-// expression times the standard normal mm_<parameter>, as it deals an
-// `agauss` (`MismatchCell.parameters`), its coefficient in the netlists'
-// unit of length. The netlists of Monte Carlo samples write n (`parallel`)
-// beside mm_<parameter>, and only they.
-message RestoredMismatch {
-  // The definition's parameter that the models set to 0, e.g. "mis_r".
-  string parameter = 1;
-  // The definition's parameters whose product is a unit's area, in the
-  // netlists' unit of length squared, e.g. "r_l" and "r_w": its effective
-  // length and width.
-  repeated string area = 2;
-  // The definition's parameter that counts the units in parallel, e.g.
-  // "par", which the definition declares and doesn't otherwise use.
-  string parallel = 3;
-  // A pair's coefficient, as the PDK gives it, GF's `par_r`: the standard
-  // deviation of two units' relative difference times the square root of a
-  // unit's area, `{ value: 0.021 unit: "um" }`, 2.1 % um. A unit's is
-  // 0.7071 times it.
-  ledare.Quantity pair_coefficient = 4 [(ledare.dimension) = "%*um"];
-}
-
-// A section of a model library, which a deck includes from its own file in
-// Ledare's copies of the models (ledare/pdk/sections.py), not with
-// `.lib`, with which ngspice reads every section of the library and every
-// file that they include.
-message LibSection {
-  // Relative to the PDK root.
-  string file = 1;
-  string section = 2;
-}
-
-// A MOSFET corner of the models, and the corners of their resistors and
-// capacitors with it: a deck at a MOSFET corner and a passive corner
-// includes the MOSFET corner's sections, then the passive corner's
-// (ledare/sim/compile/deck.rs).
-message Corner {
-  string name = 1;
-  // The sections of the MOSFETs' models at this corner, where a library
-  // holds them in a section of their own (GF180MCU's "ff"), which a deck
-  // includes at every passive corner.
-  repeated LibSection libs = 2;
-  // The corners of the resistors and capacitors with this MOSFET corner,
-  // sorted by name: "hh", "hl", "lh", "ll" and "tt", the same on every PDK
-  // and at every MOSFET corner, each two letters, the resistance's and
-  // then the capacitance's, h for high, l for low and t for typical, as
-  // SKY130's library pairs them ("hl": high resistance, low capacitance).
-  // A passive corner varies the resistors and capacitors alone.
-  repeated PassiveCorner passive_corners = 3;
-}
-
-// A corner of the resistors and capacitors with a MOSFET corner.
-message PassiveCorner {
-  string name = 1;
-  // Its sections, which a deck includes after the MOSFET corner's: the
-  // library's section of the two corners together, where it pairs them
-  // (SKY130's "ff_hl", which includes ff's MOSFETs' files and hl's
-  // resistors' and capacitors'), or the sections of the resistors and of
-  // the capacitors at this corner, where it holds each apart (GF180MCU's
-  // "res_ss" and "mimcap_ff").
-  repeated LibSection libs = 2;
-}
-
-message Param {
-  string name = 1;
-  string value = 2;
-}
-
 message Verification {
-  // Relative to the PDK root; extraction and LVS keep these files.
-  string magicrc = 1;
-  string netgen_setup = 2;
-  reserved 3, 4, 5;
-  // The magicrc of the parasitic extraction, where it reads a patched copy
-  // of the PDK's Magic tech file, which no other tool reads
-  // (decisions/signoff.md, "The parasitic extraction reads a copy of a
-  // PDK's Magic tech file, ..."); empty for `magicrc`.
-  string extraction_magicrc = 6;
-  // The PDK's own generator of dummy fill, with which each block's layout
-  // is filled, and the marks that keep a chip's fill off the block once it
-  // is (proposals/done/block_fill.md).
+  // 1, 2 and 6 were Magic's and netgen's files, now the extraction's and
+  // LVS's configurations (`ExtractionConfig`, `LvsConfig`); 3 to 5 the DRC
+  // decks'.
+  reserved 1, 2, 3, 4, 5, 6;
+  // The fill's policy, which the drawing, the fill's planning and the
+  // extraction read: the layers that the PDK's generator fills, the marks
+  // that keep a chip's fill off the block once it is filled
+  // (proposals/done/block_fill.md). The generator itself is the fill
+  // tool's configuration (ledare/toolbox/fill/config.proto).
   Fill fill = 7;
 }
 
@@ -506,10 +281,9 @@ message Verification {
 // exclusions and of its children's marks, and the block's box then gets
 // `marks`, which the PDK's fill, run over a chip or a parent, keeps out of.
 message Fill {
-  oneof generator {
-    KlayoutFill klayout = 1;
-    MagicFill magic = 2;
-  }
+  // Were the generator, a KLayout script or a Magic fill style, now the
+  // fill tool's configuration (`FillConfig`, ledare/toolbox/fill).
+  reserved 1, 2;
   // The layers that the generator draws its squares on.
   repeated FillLayer layers = 3;
   // What the block's box gets once it is filled, each over the whole box.
@@ -526,40 +300,6 @@ message Fill {
   // The fill as the sign-off's Spec line names it: "squares of <this>"
   // ("GF180MCU's fill scripts").
   string reading = 6;
-}
-
-// A KLayout script of the PDK's that reads a layout from $input, writes it
-// with its fill to $output, on $threads threads (one, as every action
-// runs), with `variables` as its other globals.
-message KlayoutFill {
-  // Relative to the PDK root.
-  string script = 1;
-  repeated Param variables = 2;
-}
-
-// A CIF output style of one of the PDK's Magic tech files that writes the
-// fill of the flattened cell that it is run on, as Ledare runs it: the
-// fill passes that it keeps, and the types that their obstructions take
-// besides the style's (a copy of the style, which the fill writes).
-message MagicFill {
-  // The tech file, relative to the PDK root.
-  string tech = 1;
-  // The style, with its variant, e.g. "wafflefill()".
-  string style = 2;
-  // The style's fill passes that the fill keeps, each a templayer of
-  // which its output layers are made; every pass where empty.
-  repeated string passes = 3;
-  // Types that the obstructions of a type take besides.
-  repeated MagicKeepOut keep_outs = 4;
-}
-
-// Of a Magic fill style: the lines of its obstructions that name `type`
-// take `also` too, grown as it is, so that its fill keeps from them as
-// from it.
-message MagicKeepOut {
-  // A type of the style's, e.g. "ALLM1".
-  string type = 1;
-  repeated string also = 2;
 }
 
 message FillLayer {

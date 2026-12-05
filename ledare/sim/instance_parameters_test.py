@@ -159,12 +159,13 @@ def _cells(descriptor: pdk_pb2.Pdk) -> set[str]:
     return cells
 
 
-def _written(descriptor: pdk_pb2.Pdk) -> dict[str, set[str]]:
+def _written(pdk: pdk_lib.Pdk) -> dict[str, set[str]]:
     """The instance parameters that the netlister writes for each class's
-    cell, by the cell's name in lower case."""
+    cell, on `pdk`, by the cell's name in lower case."""
+    descriptor = pdk.descriptor
     cells = _cells(descriptor)
     written: dict[str, set[str]] = {}
-    for line in subcircuits(_package(descriptor), descriptor).splitlines():
+    for line in subcircuits(_package(descriptor), pdk).splitlines():
         words = line.split()
         cell = next((w.lower() for w in words if w.lower() in cells), None)
         if cell is not None:
@@ -178,11 +179,10 @@ class InstanceParametersTest(unittest.TestCase):
         for name in _PDKS:
             loaded = pdk_testing.load(name)
             descriptor = loaded.descriptor
-            self.assertEqual(
-                descriptor.simulation.mosfet_form, descriptor.simulation.SUBCIRCUIT
-            )
+            simulation = pdk_lib.simulation_of(loaded)
+            self.assertEqual(simulation.mosfet_form, simulation.SUBCIRCUIT)
             declared = _declared(pdk_lib.root(loaded), name)
-            written = _written(descriptor)
+            written = _written(loaded)
             # Each class's cell written, none skipped unchecked.
             self.assertEqual(set(written), _cells(descriptor))
             for cell, parameters in sorted(written.items()):
@@ -201,7 +201,14 @@ class InstanceParametersTest(unittest.TestCase):
         descriptor.CopyFrom(pdk_testing.load("sky130A").descriptor)
         descriptor.capacitor_classes[0].spice.parallel = "multiplier"
         cell = descriptor.capacitor_classes[0].cell.lower()
-        self.assertIn("multiplier", _written(descriptor)[cell])
+        self.assertIn(
+            "multiplier",
+            _written(
+                pdk_lib.with_simulation(
+                    descriptor, pdk_lib.simulation_of(pdk_testing.load("sky130A"))
+                )
+            )[cell],
+        )
         declared = _declared(pdk_lib.root(pdk_testing.load("sky130A")), "sky130A")
         self.assertNotIn("multiplier", declared[cell])
 

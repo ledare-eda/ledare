@@ -39,7 +39,7 @@ from pathlib import Path
 
 from ledare.circuit import circuit_pb2
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import pdk_pb2, section_files, stress_estimates
+from ledare.pdk import pdk_pb2, section_files, simulation_pb2, stress_estimates
 from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.schematic import parts
@@ -75,7 +75,7 @@ def _definition(condition: Condition, cell: str) -> list[str]:
     """The lines of `cell`'s subcircuit, from its .subckt line to its .ends,
     that the deck of `condition` loads from Ledare's copy of the models."""
     pdk = condition.pdk
-    simulation = pdk.descriptor.simulation
+    simulation = pdk_lib.simulation_of(pdk)
     (corner,) = [c for c in simulation.corners if c.name == condition.corner]
     (passives,) = [
         p for p in corner.passive_corners if p.name == condition.passive_corner
@@ -134,8 +134,8 @@ def _stressed(
             ".endl fets",
         ]
     )
-    stated = pdk_pb2.StressSubcircuits(
-        section=pdk_pb2.LibSection(file="test.spice", section="fets"),
+    stated = simulation_pb2.StressSubcircuits(
+        section=simulation_pb2.LibSection(file="test.spice", section="fets"),
         delvto=_DELVTO,
         mulu0=_MULU0,
     )
@@ -144,7 +144,7 @@ def _stressed(
         "test.spice",
         stated,
         {_CELL: coefficients},
-        condition.pdk.descriptor.simulation.length_unit_m,
+        pdk_lib.simulation_of(condition.pdk).length_unit_m,
     )
     return "\n".join(written.split("\n")[1:-1]) + "\n"
 
@@ -168,7 +168,7 @@ def _currents(
     each a class's cell, which a module's text may then instantiate."""
     pdk = condition.pdk
     core = pdk.device_class("core")
-    simulation = pdk.descriptor.simulation
+    simulation = pdk_lib.simulation_of(pdk)
     unit = 1e-9 / simulation.length_unit_m
     w, l = 4 * core.min_width_nm * unit, _LENGTH_NM * unit
     cell = getattr(core.descriptor, polarity).cell
@@ -226,12 +226,17 @@ def _currents(
         )
         descriptor = pdk_pb2.Pdk()
         descriptor.CopyFrom(pdk.descriptor)
-        descriptor.simulation.includes.append(str(library))
+        configuration = simulation_pb2.Simulation()
+        configuration.CopyFrom(simulation)
+        configuration.includes.append(str(library))
         for named in cells.values():
             added = descriptor.device_classes.add(name=named)
             added.nmos.cell = added.pmos.cell = named
         including = dataclasses.replace(
-            condition, pdk=dataclasses.replace(pdk, descriptor=descriptor)
+            condition,
+            pdk=dataclasses.replace(
+                pdk, descriptor=descriptor, _simulation=configuration
+            ),
         )
         (result,) = analysed(bench.build("stress", [ground("gnd")]), [Op()], including)
     return {name: abs(result.scalar_i(f"V{name}")) for name in cases}
@@ -256,7 +261,7 @@ def _scaled(text: str, cell: str, scale: float) -> str:
 class StressBsim4Test(unittest.TestCase):
     def test_the_estimate_moves_a_finger_as_bsim4_does(self) -> None:
         native = pdk_testing.load("sky130A")
-        self.assertTrue(native.descriptor.simulation.diffusion_stress)
+        self.assertTrue(native.descriptor.diffusion_stress)
         estimated = pdk_testing.load("gf180mcuD")
         (estimate,) = stress_estimates.load(estimated)
         (condition,) = nominal.resolve(native)

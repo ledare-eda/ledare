@@ -17,6 +17,7 @@ use circuit_rust_proto::ledare::{
 use compile_rust_proto::ledare::sim as compile;
 use pdk_rust_proto::ledare::Pdk;
 use quantity_rust_proto::ledare::Quantity;
+use simulation_rust_proto::ledare::Simulation as SimulationFile;
 
 use crate::adapt::{
     Analysis, Condition, Drive, IntegrationMethod, MatrixSolver, NOISE_MAX_HZ, NOISE_MIN_HZ,
@@ -24,8 +25,23 @@ use crate::adapt::{
 };
 use crate::gradient::{Gradient, Parameter, Place, Polarity};
 use crate::mismatch::{Estimated, Unit};
+use crate::process::Process;
 
-fn load_pdk(env_var: &str) -> Pdk {
+/// The PDK whose descriptor the variable `env_var` names, `<PDK>_PDK`,
+/// with its simulator's configuration, which `<PDK>_SIMULATION` names.
+fn load_pdk(env_var: &str) -> Process {
+    let simulation = env_var.replace("_PDK", "_SIMULATION");
+    Process::new(load_descriptor(env_var), load_simulation(&simulation))
+}
+
+fn load_simulation(env_var: &str) -> SimulationFile {
+    let r = runfiles::Runfiles::create().expect("runfiles");
+    let path = runfiles::rlocation!(r, std::env::var(env_var).expect("env")).expect("path");
+    SimulationFile::decode_from_slice(&std::fs::read(path).expect("read simulation"))
+        .expect("decode simulation")
+}
+
+fn load_descriptor(env_var: &str) -> Pdk {
     let r = runfiles::Runfiles::create().expect("runfiles");
     let rlocation = std::env::var(env_var).expect("PDK env var set");
     let path: PathBuf = runfiles::rlocation!(r, rlocation).expect("rlocation");
@@ -428,11 +444,8 @@ fn simulator_config_maps_params_and_monte_carlo_sessions_on_both_pdks() {
     }
 
     // Zero monte_carlo_session defaults to 1; negative refused.
-    let mut custom_pdk = Pdk::default();
-    custom_pdk
-        .simulation
-        .get_or_insert_default()
-        .monte_carlo_session = 0;
+    let mut custom_pdk = Process::default();
+    custom_pdk.simulation.monte_carlo_session = 0;
     let cond = condition_of(&compile::Condition {
         sample: 4,
         ..nominal_condition_proto()
@@ -443,10 +456,7 @@ fn simulator_config_maps_params_and_monte_carlo_sessions_on_both_pdks() {
         cond.simulator_config(&custom_pdk).unwrap().session_seeds,
         vec![4]
     );
-    custom_pdk
-        .simulation
-        .get_or_insert_default()
-        .monte_carlo_session = -2;
+    custom_pdk.simulation.monte_carlo_session = -2;
     assert!(cond.simulator_config(&custom_pdk).is_err());
 }
 

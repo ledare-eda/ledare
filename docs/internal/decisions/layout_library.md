@@ -2888,57 +2888,56 @@ binary, and exposed through `PdkInfo.fill.config`; GF180MCU's KLayout scripts or
 SkyWater's Magic fill style as Ledare runs it, with generator file paths
 relative to `PDK_ROOT` and empty, absolute, or `..` paths refused), while the
 fill policy (`layers`, `marks`, `mirrored`, `reading`) stays in the descriptor
-(`Verification.fill`; its now-unused generator fields remain byte-unchanged
-until the descriptor is stripped and are held equal to `PdkInfo.fill.config` by
-`//ledare/toolbox/fill:descriptor_agreement_test`). The fill tool fills the
-block's cell in an action after the layout's (ledare/toolbox/fill/fill.rs,
-mirrored.rs for a mirrored block), so that its extraction, its specs and its
-checks include its fill, which proposals/done/signoff.md had left to the chip,
-and a chip's fill can't come between its wires once delivered. While the
-generator runs, a ring inside the box keeps the block's fill as far from
-whatever stands outside as the generator keeps its fill from anything a block
-draws (`FillLayer.edge_nm`: on GF180MCU 4 µm for dummy COMP, DCF.6b; 29.7 µm for
-dummy poly2, DPF.11; 6 µm for dummy metal, DM.8; on SKY130 5 nm, which the style
-grows by its pass's space), so that the block needs nothing of its neighbours.
-Once filled, the box gets the PDK's marks (`Fill.marks`): SkyWater's seven
-waffle drops, which x.15a allows in the die; GF180MCU's `Metal1_BLK` to
-`MetalT_BLK` and `PR_bndry`, its EDA marks, and `COMP_BLK` 22:5 and `Poly2_BLK`
-30:5 for its diffusion and poly fill, which its manual doesn't define and which
-a parent's fill strips from its blocks, and an integrator's from the top. A
-parent fills its blocks first, bottom up, then its own area around them, and
-each placement of a block then gives way to the metal that its placers draw over
-it, in a fill cell of its own where it does ("A placed block's fill gives way to
-the metal that its placers draw over it, ..." and "What the fill writes is one
-hierarchy of fill cells, ..."), so a parent routes over a block on the metals
-that blocks route on (`LayoutRules.metals`, `m1` to `m5` on both PDKs) and
-states nothing for it: its drawing is the statement, and its sign-off table
-lists the squares that each placement gave up ("A layout's fill action writes
-what it removed of each placement's fill, ..."). A parent's shape over a block's
-fill on another layer that the PDK fills, its diffusion, its poly, and sky130A's
-li, beyond the ring and the block's own shapes and pins, and two blocks whose
-boxes overlap, are errors of the parent's `finish` naming both
-(`fill_exclusion::over_reserved`, given the metals that it doesn't hold); on
-`m1` to `m5` a short with the block's own shapes is the connection check's, and
-a space to them DRC's, and the lowering keeps the routing its space from a
-cell's own shapes there (routing.md, "A row of cells' cells' own shapes on `m1`
-to `m5` are objects of their layer and their net, ..."), as
-proposals/done/fill_under_parents.md's step 2 brought in. No metal is held off a
-block's MIM capacitors either: where a PDK's rules cap the top plate over one
-merged bottom plate, `finish` measures every join of capacitors' bottom plates,
-through a block or around it, as the PDK's deck measures it ("A layout's merged
-bottom plates hold no more top plate than its PDK's rule allows, ..."), so the
-passives fixture's `two_rc`, `rc_and_r` and `crossed` run their ports' tracks
-over `rc` on m4 on both PDKs. Every block has its fill on every layer that the
-PDK fills, in its own GDS and in every placement, and its marks over its box,
-but the marks that a parent's fill strips (`FillMark.stripped`, GF180MCU's
-`COMP_BLK` and `Poly2_BLK`), which only the top's fill cell keeps; and it states
-nothing for its parents. Step 3 took away the statement, a stick diagram's or a
-procedural layout's, by which a block left a layer open, with no squares and no
-mark there, and the rule that a block leaves open only what every block that it
-places leaves open too (`fill_exclusion::open_over_blocks`); the inverter, which
-left `m3` and `m4` open for the buffer, gained its marks there. Where a block
-declares mirror images, its fill is mirrored across the axis (over the symmetric
-band), and across the middle row too where the layout asks for it
+(`Verification.fill`, whose generator fields step 4.3b of
+proposals/pdk_packages.md removed, `KlayoutFill` and `MagicFill` the fill
+configuration's own messages since). The fill tool fills the block's cell in an
+action after the layout's (ledare/toolbox/fill/fill.rs, mirrored.rs for a
+mirrored block), so that its extraction, its specs and its checks include its
+fill, which proposals/done/signoff.md had left to the chip, and a chip's fill
+can't come between its wires once delivered. While the generator runs, a ring
+inside the box keeps the block's fill as far from whatever stands outside as the
+generator keeps its fill from anything a block draws (`FillLayer.edge_nm`: on
+GF180MCU 4 µm for dummy COMP, DCF.6b; 29.7 µm for dummy poly2, DPF.11; 6 µm for
+dummy metal, DM.8; on SKY130 5 nm, which the style grows by its pass's space),
+so that the block needs nothing of its neighbours. Once filled, the box gets the
+PDK's marks (`Fill.marks`): SkyWater's seven waffle drops, which x.15a allows in
+the die; GF180MCU's `Metal1_BLK` to `MetalT_BLK` and `PR_bndry`, its EDA marks,
+and `COMP_BLK` 22:5 and `Poly2_BLK` 30:5 for its diffusion and poly fill, which
+its manual doesn't define and which a parent's fill strips from its blocks, and
+an integrator's from the top. A parent fills its blocks first, bottom up, then
+its own area around them, and each placement of a block then gives way to the
+metal that its placers draw over it, in a fill cell of its own where it does ("A
+placed block's fill gives way to the metal that its placers draw over it, ..."
+and "What the fill writes is one hierarchy of fill cells, ..."), so a parent
+routes over a block on the metals that blocks route on (`LayoutRules.metals`,
+`m1` to `m5` on both PDKs) and states nothing for it: its drawing is the
+statement, and its sign-off table lists the squares that each placement gave up
+("A layout's fill action writes what it removed of each placement's fill, ...").
+A parent's shape over a block's fill on another layer that the PDK fills, its
+diffusion, its poly, and sky130A's li, beyond the ring and the block's own
+shapes and pins, and two blocks whose boxes overlap, are errors of the parent's
+`finish` naming both (`fill_exclusion::over_reserved`, given the metals that it
+doesn't hold); on `m1` to `m5` a short with the block's own shapes is the
+connection check's, and a space to them DRC's, and the lowering keeps the
+routing its space from a cell's own shapes there (routing.md, "A row of cells'
+cells' own shapes on `m1` to `m5` are objects of their layer and their net,
+..."), as proposals/done/fill_under_parents.md's step 2 brought in. No metal is
+held off a block's MIM capacitors either: where a PDK's rules cap the top plate
+over one merged bottom plate, `finish` measures every join of capacitors' bottom
+plates, through a block or around it, as the PDK's deck measures it ("A layout's
+merged bottom plates hold no more top plate than its PDK's rule allows, ..."),
+so the passives fixture's `two_rc`, `rc_and_r` and `crossed` run their ports'
+tracks over `rc` on m4 on both PDKs. Every block has its fill on every layer
+that the PDK fills, in its own GDS and in every placement, and its marks over
+its box, but the marks that a parent's fill strips (`FillMark.stripped`,
+GF180MCU's `COMP_BLK` and `Poly2_BLK`), which only the top's fill cell keeps;
+and it states nothing for its parents. Step 3 took away the statement, a stick
+diagram's or a procedural layout's, by which a block left a layer open, with no
+squares and no mark there, and the rule that a block leaves open only what every
+block that it places leaves open too (`fill_exclusion::open_over_blocks`); the
+inverter, which left `m3` and `m4` open for the buffer, gained its marks there.
+Where a block declares mirror images, its fill is mirrored across the axis (over
+the symmetric band), and across the middle row too where the layout asks for it
 (`Fill.mirrored`, `Cell.top_to_bottom`; below): a stick diagram of one frame
 with a `mirror_y` without `within`, or a script that states `top_to_bottom`,
 which its expansion or its host says (`Expanded.top_to_bottom`) and the drawing

@@ -74,7 +74,7 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from ledare.pdk import estimate_part_pb2, pdk_pb2
+from ledare.pdk import estimate_part_pb2, pdk_pb2, simulation_pb2
 from ledare.quantity import quantity
 from ledare.sim import stress
 from ledare.toolbox.ngspice.models import model_cards
@@ -122,7 +122,7 @@ def _subcircuit(
     lines: list[str],
     cell: str,
     coefficients: stress.Coefficients,
-    stated: pdk_pb2.StressSubcircuits,
+    stated: simulation_pb2.StressSubcircuits,
     length_unit_m: float,
 ) -> dict[int, list[str]]:
     """The lines that replace each line, by its index in `lines`, the
@@ -262,7 +262,7 @@ def _section(
 def transform(
     reading: model_cards.Reading,
     name: str,
-    stated: pdk_pb2.StressSubcircuits,
+    stated: simulation_pb2.StressSubcircuits,
     cells: Mapping[str, stress.Coefficients],
     length_unit_m: float,
 ) -> str:
@@ -328,7 +328,7 @@ class Stressing:
     MOSFET classes' cells, and whether a file of the models was that
     library."""
 
-    stated: pdk_pb2.StressSubcircuits
+    stated: simulation_pb2.StressSubcircuits
     cells: Mapping[str, stress.Coefficients]
     length_unit_m: float
     written: bool = False
@@ -336,13 +336,14 @@ class Stressing:
     @staticmethod
     def of(
         descriptor: pdk_pb2.Pdk,
+        simulation: simulation_pb2.Simulation,
         estimated: Sequence[estimate_part_pb2.EstimatePart],
     ) -> Stressing | None:
-        """What `descriptor` and `estimated`, Ledare's estimates of a
-        finger's stress that the PDK's models leave out, write into the
-        copy: None where the descriptor names no subcircuits and there is
+        """What `simulation`, the simulator's configuration, for the
+        MOSFET classes of `descriptor`, and `estimated`, Ledare's estimates
+        of a finger's stress that the PDK's models leave out, write into the
+        copy: None where the configuration names no subcircuits and there is
         no estimate."""
-        simulation = descriptor.simulation
         stated = simulation.stress_subcircuits
         named = simulation.HasField("stress_subcircuits")
         if not estimated and not named:

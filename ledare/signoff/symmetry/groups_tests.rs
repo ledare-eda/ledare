@@ -12,8 +12,7 @@ use circuit_rust_proto::ledare::{
     Polarity, Port, SymmetryPair, intent, match_group,
 };
 use pdk_rust_proto::ledare::{
-    CapacitorClass, DeviceClass, DiodeClass, DiodeSpice, MosfetCell, ResistorClass, Simulation,
-    SpiceGeometry,
+    CapacitorClass, DeviceClass, DiodeClass, DiodeSpice, MosfetCell, ResistorClass, SpiceGeometry,
 };
 use symmetry_readings_rust_proto::ledare::SymmetryReadings;
 use symmetry_readings_rust_proto::ledare::symmetry_readings::{
@@ -349,6 +348,7 @@ fn a_pair_s_group_is_compared_as_mirror_py_compares_it() {
         &cards(&read),
         &pair(&[&["M2", "M1"], &["X1"]]),
         &Pdk::default(),
+        &Simulation::default(),
         &uncalibrated,
     )
     .unwrap();
@@ -404,6 +404,7 @@ fn a_pair_s_group_is_compared_as_mirror_py_compares_it() {
         &cards(&read),
         &pair(&[&["M1", "M2"]]),
         &Pdk::default(),
+        &Simulation::default(),
         &calibrated,
     )
     .unwrap();
@@ -438,6 +439,7 @@ fn a_pair_s_group_is_compared_as_mirror_py_compares_it() {
         &cards(&read),
         &pair(&[&["M1", "M2"]]),
         &Pdk::default(),
+        &Simulation::default(),
         &off,
     )
     .unwrap_err();
@@ -581,6 +583,7 @@ fn drops_of(
         &cards(&netlist),
         &package,
         &Pdk::default(),
+        &Simulation::default(),
         &calibrated_at(&names, amperes, per_finger),
     )?;
     Ok(found[0].rules[0].clone())
@@ -799,7 +802,14 @@ fn tail_drops(
         ..Default::default()
     };
     let read = netlist_of(lines);
-    let found = compare_groups(&cards(&read), &package, &Pdk::default(), &calibrated).unwrap();
+    let found = compare_groups(
+        &cards(&read),
+        &package,
+        &Pdk::default(),
+        &Simulation::default(),
+        &calibrated,
+    )
+    .unwrap();
     found[0].rules[0].comparisons[0].clone()
 }
 
@@ -1031,87 +1041,113 @@ fn back_to_back_parallel_capacitors_with_dc_leakage_add_currents() {
     );
 }
 
-fn gf180_pdk() -> Pdk {
-    Pdk {
-        name: "gf180mcuD".into(),
-        simulation: MessageField::some(Simulation {
-            length_unit_m: 1.0,
-            ..Default::default()
-        }),
-        device_classes: vec![DeviceClass {
-            name: "core".into(),
-            nmos: MessageField::some(MosfetCell {
-                cell: "nfet_03v3".into(),
-                ..Default::default()
-            }),
-            ..Default::default()
-        }],
-        resistor_classes: vec![ResistorClass {
-            name: "poly_high".into(),
-            cell: "ppolyf_u_1k".into(),
-            spice: MessageField::some(SpiceGeometry {
-                width: "r_width".into(),
-                length: "r_length".into(),
-                ..Default::default()
-            }),
-            ..Default::default()
-        }],
-        capacitor_classes: vec![CapacitorClass {
-            name: "mim".into(),
-            // Matches pdks/gf180mcuD/gf180mcuD.txtpb: schematic cell is
-            // `cap_mim_2f0fF` and Magic extracts `cap_mim_2f0_m4m5_noshield`.
-            cell: "cap_mim_2f0fF".into(),
-            extracted_cell: "cap_mim_2f0_m4m5_noshield".into(),
-            spice: MessageField::some(SpiceGeometry {
-                width: "c_width".into(),
-                length: "c_length".into(),
-                ..Default::default()
-            }),
-            ..Default::default()
-        }],
-        diode_classes: vec![DiodeClass {
-            name: "ndiode".into(),
-            cell: "diode_nd2ps_03v3".into(),
-            spice: MessageField::some(DiodeSpice {
-                area: "area".into(),
-                perimeter: "pj".into(),
-                extracted_area_factor: 1,
-                extracted_perimeter_factor: 1,
-                ..Default::default()
-            }),
-            ..Default::default()
-        }],
-        ..Default::default()
+/// A test PDK: its descriptor and its `ledare.Simulation`, whose unit of
+/// length the extracted cards state the passives' sizes in; it derefs to
+/// the descriptor.
+struct TestPdk {
+    descriptor: Pdk,
+    simulation: Simulation,
+}
+
+impl std::ops::Deref for TestPdk {
+    type Target = Pdk;
+
+    fn deref(&self) -> &Pdk {
+        &self.descriptor
     }
 }
 
-fn sky130_pdk() -> Pdk {
-    Pdk {
-        name: "sky130A".into(),
-        simulation: MessageField::some(Simulation {
+impl std::ops::DerefMut for TestPdk {
+    fn deref_mut(&mut self) -> &mut Pdk {
+        &mut self.descriptor
+    }
+}
+
+fn gf180_pdk() -> TestPdk {
+    TestPdk {
+        simulation: Simulation {
+            length_unit_m: 1.0,
+            ..Default::default()
+        },
+        descriptor: Pdk {
+            name: "gf180mcuD".into(),
+            device_classes: vec![DeviceClass {
+                name: "core".into(),
+                nmos: MessageField::some(MosfetCell {
+                    cell: "nfet_03v3".into(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            resistor_classes: vec![ResistorClass {
+                name: "poly_high".into(),
+                cell: "ppolyf_u_1k".into(),
+                spice: MessageField::some(SpiceGeometry {
+                    width: "r_width".into(),
+                    length: "r_length".into(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            capacitor_classes: vec![CapacitorClass {
+                name: "mim".into(),
+                // Matches pdks/gf180mcuD/gf180mcuD.txtpb: schematic cell is
+                // `cap_mim_2f0fF` and Magic extracts `cap_mim_2f0_m4m5_noshield`.
+                cell: "cap_mim_2f0fF".into(),
+                extracted_cell: "cap_mim_2f0_m4m5_noshield".into(),
+                spice: MessageField::some(SpiceGeometry {
+                    width: "c_width".into(),
+                    length: "c_length".into(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            diode_classes: vec![DiodeClass {
+                name: "ndiode".into(),
+                cell: "diode_nd2ps_03v3".into(),
+                spice: MessageField::some(DiodeSpice {
+                    area: "area".into(),
+                    perimeter: "pj".into(),
+                    extracted_area_factor: 1,
+                    extracted_perimeter_factor: 1,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    }
+}
+
+fn sky130_pdk() -> TestPdk {
+    TestPdk {
+        simulation: Simulation {
             length_unit_m: 1e-6,
             ..Default::default()
-        }),
-        device_classes: vec![DeviceClass {
-            name: "core".into(),
-            nmos: MessageField::some(MosfetCell {
-                cell: "sky130_fd_pr__nfet_01v8".into(),
+        },
+        descriptor: Pdk {
+            name: "sky130A".into(),
+            device_classes: vec![DeviceClass {
+                name: "core".into(),
+                nmos: MessageField::some(MosfetCell {
+                    cell: "sky130_fd_pr__nfet_01v8".into(),
+                    ..Default::default()
+                }),
                 ..Default::default()
-            }),
-            ..Default::default()
-        }],
-        resistor_classes: vec![ResistorClass {
-            name: "poly_high".into(),
-            cell: "sky130_fd_pr__res_high_po_0p35".into(),
-            fixed_width_nm: 350,
-            spice: MessageField::some(SpiceGeometry {
-                width: String::new(),
-                length: "l".into(),
+            }],
+            resistor_classes: vec![ResistorClass {
+                name: "poly_high".into(),
+                cell: "sky130_fd_pr__res_high_po_0p35".into(),
+                fixed_width_nm: 350,
+                spice: MessageField::some(SpiceGeometry {
+                    width: String::new(),
+                    length: "l".into(),
+                    ..Default::default()
+                }),
                 ..Default::default()
-            }),
+            }],
             ..Default::default()
-        }],
-        ..Default::default()
+        },
     }
 }
 
@@ -1209,7 +1245,7 @@ fn sized_diode(name: &str, a: &str, c: &str, cell: &str, width_nm: i64, length_n
 /// with `pdk`, `extra_devices`, extracted `lines`, pair bias `pair_i`, and
 /// `extra_currents`, returning the `tail` drop comparison or error.
 fn pdk_tail_drops(
-    pdk: &Pdk,
+    pdk: &TestPdk,
     tail_is_port: bool,
     extra_devices: Vec<Device>,
     lines: &[&str],
@@ -1286,7 +1322,7 @@ fn pdk_tail_drops(
         ..Default::default()
     };
     let read = netlist_of(lines);
-    let found = compare_groups(&cards(&read), &package, pdk, &calibrated)?;
+    let found = compare_groups(&cards(&read), &package, pdk, &pdk.simulation, &calibrated)?;
     Ok(found[0].rules[0].comparisons[0].clone())
 }
 

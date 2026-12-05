@@ -919,6 +919,18 @@ def _check_exec_executable(errors, what, files_to_run, expected_file):
             ),
         )
 
+def _check_simulation(errors, what, tool, info, expected):
+    """Holds `tool`'s `ledare.Simulation` to the simulator's, `expected`.
+
+    The file is the one that the PDK's simulator takes as its configuration,
+    so that the extraction and LVS read the cells and the unit of length that
+    the simulator reads."""
+    _check_eq(errors, what + ".simulation", expected.short_path, tool.simulation.short_path if tool.simulation != None else None)
+    if info.simulator == None:
+        errors.append("PdkInfo.simulator must be set")
+    elif tool.simulation != info.simulator.config:
+        errors.append("%s.simulation is not the simulator's config (%s)" % (what, info.simulator.config.short_path))
+
 def _pdk_layout_tools_agreement_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
@@ -970,6 +982,7 @@ def _pdk_layout_tools_agreement_impl(ctx):
         for path in ext_files:
             if path in forbidden_paths:
                 errors.append("extraction.files carries forbidden %s (%s)" % (forbidden_paths[path], path))
+        _check_simulation(errors, "extraction", ext, info, ctx.file.expected_simulation)
 
     if info.lvs == None:
         errors.append("PdkInfo.lvs must be set")
@@ -1001,11 +1014,13 @@ def _pdk_layout_tools_agreement_impl(ctx):
         for path in lvs_files:
             if path in forbidden_paths:
                 errors.append("lvs.files carries forbidden %s (%s)" % (forbidden_paths[path], path))
+        _check_simulation(errors, "lvs", lvs, info, ctx.file.expected_simulation)
 
     if info.fill == None:
         errors.append("PdkInfo.fill must be set")
     else:
         fill = info.fill
+        _check_eq(errors, "fill.simulation", None, fill.simulation)
         _check_eq(errors, "fill.kind", "fill", fill.kind)
         _check_eq(errors, "fill.mnemonic", "LedareFill", fill.mnemonic)
         _check_eq(errors, "fill.progress_message", "Filling the layout of %{label} with its PDK's fill", fill.progress_message)
@@ -1048,6 +1063,9 @@ pdk_layout_tools_agreement_test = analysistest.make(
         # The LVS tool's configuration, its one `config` file.
         "expected_lvs_config": attr.label(allow_single_file = True, mandatory = True),
         "expected_lvs_files": attr.label_list(allow_files = True, mandatory = True),
+        # The PDK's `ledare.Simulation`, which its simulator and its
+        # extraction and LVS tools take, the one file.
+        "expected_simulation": attr.label(allow_single_file = True, mandatory = True),
         "_expected_extract": attr.label(
             cfg = "exec",
             default = "//ledare/toolbox/extraction:extract_program",
@@ -1354,7 +1372,7 @@ def _pdk_simulator_agreement_impl(ctx):
         _check_eq(errors, "PdkInfo.mismatch_models", sim.mismatch_models, info.mismatch_models)
         _check_eq(errors, "simulator.cell_devices", ctx.file.expected_cell_devices.short_path, sim.cell_devices.short_path if sim.cell_devices else None)
         _check_eq(errors, "PdkInfo.cell_devices", sim.cell_devices, info.cell_devices)
-        _check_eq(errors, "simulator.config", [], [f.short_path for f in sim.config.to_list()])
+        _check_eq(errors, "simulator.config", ctx.file.expected_config.short_path, sim.config.short_path if sim.config else None)
         _check_eq(errors, "simulator.estimates", sorted(ctx.attr.expected_simulator_estimates), [e.name for e in sim.estimates])
         _check_eq(errors, "PdkInfo.estimates", sorted(ctx.attr.expected_all_estimates), [e.name for e in info.estimates])
         _check_eq(errors, "PdkInfo.stress_coefficients", sorted(ctx.attr.expected_stress_estimates), sorted(info.stress_coefficients.keys()))
@@ -1373,6 +1391,7 @@ pdk_simulator_agreement_test = analysistest.make(
     attrs = {
         "expected_all_estimates": attr.string_list(mandatory = True),
         "expected_cell_devices": attr.label(allow_single_file = True, mandatory = True),
+        "expected_config": attr.label(allow_single_file = True, mandatory = True),
         "expected_mismatch_models": attr.label(allow_single_file = True, mandatory = True),
         "expected_models": attr.label(allow_single_file = True, mandatory = True),
         "expected_simulator_estimates": attr.string_list(mandatory = True),
@@ -1436,6 +1455,18 @@ def _simulator_pool_action_impl(ctx):
                     ctx.file.expected_cell_devices.short_path in inputs,
                     "LedareMeasurementCompile inputs should include %s" % ctx.file.expected_cell_devices.short_path,
                 )
+            if ctx.file.expected_simulation != None:
+                expected_flag = "--simulation=" + ctx.file.expected_simulation.path
+                asserts.true(
+                    env,
+                    expected_flag in action.argv,
+                    "LedareMeasurementCompile argv %s should contain %s" % (action.argv, expected_flag),
+                )
+                asserts.true(
+                    env,
+                    ctx.file.expected_simulation.short_path in inputs,
+                    "LedareMeasurementCompile inputs should include %s" % ctx.file.expected_simulation.short_path,
+                )
     if ctx.attr.expected_dut_args:
         duts = [a for a in actions if a.mnemonic == "LedareBlockUnderTest"]
         asserts.equals(env, 1, len(duts), "expected one LedareBlockUnderTest action, got %d" % len(duts))
@@ -1445,6 +1476,13 @@ def _simulator_pool_action_impl(ctx):
                     env,
                     arg in duts[0].argv,
                     "LedareBlockUnderTest argv %s should contain %s" % (duts[0].argv, arg),
+                )
+            if ctx.file.expected_simulation != None:
+                dut_inputs = {f.short_path: True for f in duts[0].inputs.to_list()}
+                asserts.true(
+                    env,
+                    ctx.file.expected_simulation.short_path in dut_inputs,
+                    "LedareBlockUnderTest inputs should include %s, which its manifest names" % ctx.file.expected_simulation.short_path,
                 )
     if ctx.attr.expected_solve != None:
         target = analysistest.target_under_test(env)
@@ -1467,6 +1505,7 @@ simulator_pool_action_test = analysistest.make(
         "expected_merge": attr.label(cfg = "exec", executable = True),
         "expected_mismatch_models": attr.label(allow_single_file = True),
         "expected_models": attr.label(allow_single_file = True),
+        "expected_simulation": attr.label(allow_single_file = True),
         "expected_solve": attr.label(cfg = "exec", executable = True),
     },
 )
@@ -1480,6 +1519,11 @@ def _simulator_txtpb_compiled_impl(ctx):
         asserts.equals(env, "binpb", sim.cell_devices.extension, "txtpb cell_devices must compile to .binpb")
         writers = [a for a in analysistest.target_actions(env) if sim.cell_devices in a.outputs.to_list()]
         asserts.equals(env, 1, len(writers), "expected one action compiling cell_devices")
+    asserts.true(env, sim.config != None, "config must be set")
+    if sim.config != None:
+        asserts.equals(env, "binpb", sim.config.extension, "txtpb config must compile to .binpb")
+        writers = [a for a in analysistest.target_actions(env) if sim.config in a.outputs.to_list()]
+        asserts.equals(env, 1, len(writers), "expected one action compiling config")
     return analysistest.end(env)
 
 simulator_txtpb_compiled_test = analysistest.make(_simulator_txtpb_compiled_impl)

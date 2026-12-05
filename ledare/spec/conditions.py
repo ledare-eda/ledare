@@ -38,6 +38,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
 
+from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import pdk_pb2
 from ledare.pdk.pdk import Pdk
 from ledare.quantity import quantity
@@ -55,7 +56,7 @@ ALL_PASSIVE_CORNERS = ("tt", "ll", "hh", "hl", "lh")
 # The passive corner of typical resistors and capacitors, at which a
 # condition that names none simulates, as does a circuit without the PDK's
 # resistors and capacitors at every passive corner (the deck compiler's
-# `corner_sections`, ledare/sim/compile/deck.rs).
+# `corner_sections`, ledare/toolbox/ngspice/compile/deck.rs).
 TYPICAL_PASSIVE_CORNER = "tt"
 
 
@@ -119,7 +120,7 @@ class Condition:
 
     @property
     def _session_size(self) -> int:
-        return self.pdk.descriptor.simulation.monte_carlo_session or 1
+        return pdk_lib.simulation_of(self.pdk).monte_carlo_session or 1
 
     @property
     def monte_carlo_session(self) -> tuple[int, int]:

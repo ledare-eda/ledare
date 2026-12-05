@@ -35,7 +35,7 @@ import unittest
 from collections.abc import Iterator
 from pathlib import Path
 
-from ledare.pdk import estimate_part_pb2, pdk_pb2
+from ledare.pdk import estimate_part_pb2, pdk_pb2, simulation_pb2
 from ledare.quantity.quantity import Quantity
 from ledare.sim import kernel, stress
 from ledare.toolbox.ngspice.models import model_cards, stress_models
@@ -263,16 +263,21 @@ def _subcircuit_forms() -> Iterator[tuple[str, list[str]]]:
 
 def _descriptor() -> pdk_pb2.Pdk:
     descriptor = pdk_pb2.Pdk()
-    descriptor.simulation.length_unit_m = 1
-    stated = descriptor.simulation.stress_subcircuits
-    stated.section.file = "lib.spice"
-    stated.section.section = "fets"
-    stated.delvto = _DELVTO
-    stated.mulu0 = _MULU0
     core = descriptor.device_classes.add(name="core")
     core.nmos.cell = "nf"
     core.pmos.cell = "pf"
     return descriptor
+
+
+def _simulation() -> simulation_pb2.Simulation:
+    simulation = simulation_pb2.Simulation()
+    simulation.length_unit_m = 1
+    stated = simulation.stress_subcircuits
+    stated.section.file = "lib.spice"
+    stated.section.section = "fets"
+    stated.delvto = _DELVTO
+    stated.mulu0 = _MULU0
+    return simulation
 
 
 def _estimate() -> estimate_part_pb2.EstimatePart:
@@ -310,7 +315,9 @@ class SubcircuitNgspiceTest(unittest.TestCase):
                     "",
                 ]
             )
-            stressing = stress_models.Stressing.of(_descriptor(), [_estimate()])
+            stressing = stress_models.Stressing.of(
+                _descriptor(), _simulation(), [_estimate()]
+            )
             assert stressing is not None
             with self.subTest(form=label, lines=lines):
                 try:

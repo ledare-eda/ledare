@@ -29,10 +29,11 @@ fn argv(words: &[&str]) -> Vec<OsString> {
 }
 
 /// The options that the program requires.
-const REQUIRED: [&str; 8] = [
+const REQUIRED: [&str; 9] = [
     "--block=//b:b",
     "--pdk=gf180mcuD",
     "--descriptor=d",
+    "--simulation=n",
     "--extracted=e",
     "--circuit=c",
     "--parameters-file=p",
@@ -75,6 +76,7 @@ fn its_command_line_is_read_strictly() {
                 block: "//b:b".to_string(),
                 pdk: "gf180mcuD".to_string(),
                 descriptor: path("d"),
+                simulation: path("n"),
                 extracted: Extracted::Text(path("e")),
                 circuit: path("c"),
                 parameters: path("p"),
@@ -209,6 +211,7 @@ fn planned(here: &Path, spice: &str, last: bool) -> Given {
             block: "//tests:array".to_string(),
             pdk: "gf180mcuD".to_string(),
             descriptor: file("descriptor.binpb", &runfile("GF180MCUD_DESCRIPTOR")),
+            simulation: file("simulation.binpb", &runfile("GF180MCUD_SIMULATION")),
             extracted: Extracted::Text(file("extracted.spice", spice.as_bytes())),
             circuit: file("circuit.binpb", &array.encode_to_vec()),
             parameters: file("parameters.binpb", b""),

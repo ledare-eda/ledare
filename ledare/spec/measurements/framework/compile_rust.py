@@ -17,7 +17,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from ledare.pdk import cell_devices_pb2
+from ledare.pdk import cell_devices_pb2, simulation_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.protocol import ProtocolError
@@ -73,16 +73,23 @@ def compile_bytes(
     read_back: str = _DEFAULT_READ_BACK,
     cell_devices: CellDevicesInput = None,
     pdk: pdk_lib.Pdk | None = None,
+    simulation: simulation_pb2.Simulation | None = None,
     subset: bool = False,
 ) -> bytes:
     """Byte-in, byte-out Rust deck compilation for in-process runners.
 
     Resolves `<pdk>_cell_devices.binpb` from Bazel runfiles (or `pdk`'s
     manifest when provided) only when `cell_devices` is `None` and `plans`
-    contains a `Noise` analysis. Raises `ProtocolError` on invalid
-    `read_back`, undecodable protobufs, or call-id pairing failures, and
-    `FileNotFoundError` if a required `cell_devices` file is missing.
+    contains a `Noise` analysis. Compiles on `simulation`, the PDK's
+    simulator's configuration, else `pdk`'s (`pdk.simulation_of`), which
+    the compiler takes beside the compile inputs' descriptor. Raises
+    `ProtocolError` on invalid `read_back`, undecodable protobufs, call-id
+    pairing failures, or compile inputs that name a PDK without a
+    configuration, and `FileNotFoundError` if a required `cell_devices`
+    file is missing.
     """
+    if simulation is None and pdk is not None:
+        simulation = pdk_lib.simulation_of(pdk)
     try:
         cell_devices_bytes = _serialize_cell_devices(
             cell_devices, compile_inputs, plans, pdk=pdk
@@ -92,6 +99,11 @@ def compile_bytes(
             plans,
             read_back=read_back,
             cell_devices=cell_devices_bytes,
+            simulation=(
+                simulation.SerializeToString(deterministic=True)
+                if simulation is not None
+                else None
+            ),
             subset=subset,
         )
     except ValueError as error:
@@ -105,6 +117,7 @@ def compile_responses(
     read_back: str = _DEFAULT_READ_BACK,
     cell_devices: CellDevicesInput = None,
     pdk: pdk_lib.Pdk | None = None,
+    simulation: simulation_pb2.Simulation | None = None,
     subset: bool = False,
 ) -> protocol_pb2.Responses:
     """Compiles every planned response in `plans` against `compile_inputs` into
@@ -115,6 +128,7 @@ def compile_responses(
         read_back=read_back,
         cell_devices=cell_devices,
         pdk=pdk,
+        simulation=simulation,
         subset=subset,
     )
     return protocol_pb2.Responses.FromString(compiled)

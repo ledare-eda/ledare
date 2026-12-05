@@ -132,7 +132,7 @@ def _answers(
     fixture = fixture_proto(bench or _testbench())
     given = protocol_pb2.Requests(
         requests=requests,
-        views={"divider": fixture_view(fixture, _PDK.descriptor)},
+        views={"divider": fixture_view(fixture, _PDK)},
     )
     responses = program.respond(measurement_type, given)
     if compile_plans:
@@ -577,8 +577,7 @@ class DriveTest(unittest.TestCase):
             "B": fixture_proto(_testbench(parts.vsource(2.0))),
         }
         views = {
-            name: fixture_view(fixture, _PDK.descriptor)
-            for name, fixture in fixtures.items()
+            name: fixture_view(fixture, _PDK) for name, fixture in fixtures.items()
         }
         requests = [_request(_offset()) for _ in ("A", "B", "A")]
         for index, (request, name) in enumerate(zip(requests, ("A", "B", "A"))):
@@ -597,7 +596,7 @@ class DriveTest(unittest.TestCase):
             ],
         )
         kept = compile_responses(
-            batch_inputs, program.respond(_Keeps(), batch)
+            batch_inputs, program.respond(_Keeps(), batch), pdk=_PDK
         ).responses
         for request, found in zip(requests, kept):
             with self.subTest(request=request.id, fixture=request.fixture):
@@ -617,7 +616,7 @@ class DriveTest(unittest.TestCase):
                     ],
                 )
                 (alone,) = compile_responses(
-                    single_inputs, program.respond(AmplifierOffset(), single)
+                    single_inputs, program.respond(AmplifierOffset(), single), pdk=_PDK
                 ).responses
                 self.assertEqual(found, alone)
         self.assertEqual(
@@ -1006,7 +1005,7 @@ class ServeTest(unittest.TestCase):
     def test_the_responses_are_the_requests_in_their_order(self) -> None:
         fixture = fixture_proto(_testbench())
         requests = protocol_pb2.Requests(
-            views={"divider": fixture_view(fixture, _PDK.descriptor)},
+            views={"divider": fixture_view(fixture, _PDK)},
             requests=[
                 _request(_offset()),
                 _request(_offset(held="nowhere")),
@@ -1051,7 +1050,7 @@ class ServeTest(unittest.TestCase):
             found.responses[2].planned.plans,
         )
         self.assertEqual(len(found.responses[0].planned.simulations), 0)
-        compiled = compile_responses(compile_inputs, found)
+        compiled = compile_responses(compile_inputs, found, pdk=_PDK)
         self.assertEqual(
             compiled.responses[0].planned.simulations[0].request,
             compiled.responses[2].planned.simulations[0].request,

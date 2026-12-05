@@ -34,7 +34,6 @@ from python.runfiles import runfiles
 from ledare import runfiles as ledare_runfiles
 from ledare.circuit import external_spice, external_spice_probe_pb2
 from ledare.pdk import pdk as pdk_lib
-from ledare.pdk import pdk_pb2
 
 # The probe program, in the runfiles, as its target builds it.
 PROGRAM = ledare_runfiles.own_path("ledare/circuit/external_spice_probe")
@@ -258,13 +257,14 @@ def _cells(
 
 
 def python_readings(
-    found: external_spice_probe_pb2.SpiceProbe, descriptor: pdk_pb2.Pdk | None
+    found: external_spice_probe_pb2.SpiceProbe, pdk: pdk_lib.Pdk | None
 ) -> external_spice_probe_pb2.SpiceProbeReadings:
     """What external_spice.py makes of `found`'s texts and values, and of
-    the descriptor's vocabulary."""
+    the vocabulary of `pdk`, its descriptor and its simulator's
+    configuration."""
     readings = external_spice_probe_pb2.SpiceProbeReadings()
     try:
-        vocabulary = external_spice.vocabulary(descriptor)
+        vocabulary = external_spice.vocabulary(pdk)
     except ValueError as error:
         readings.vocabulary.error = str(error)
         vocabulary = external_spice.Vocabulary({}, {})
@@ -314,7 +314,7 @@ def python_readings(
 
 
 def rust_readings(
-    found: external_spice_probe_pb2.SpiceProbe, descriptor: pdk_pb2.Pdk | None
+    found: external_spice_probe_pb2.SpiceProbe, pdk: pdk_lib.Pdk | None
 ) -> external_spice_probe_pb2.SpiceProbeReadings:
     """What the crate makes of them, by its probe program; a RuntimeError
     with what it wrote where it fails."""
@@ -326,9 +326,13 @@ def rust_readings(
         root = Path(directory)
         (root / "cases.binpb").write_bytes(found.SerializeToString())
         command = [program, f"--cases={root / 'cases.binpb'}", f"--out={root / 'out'}"]
-        if descriptor is not None:
-            (root / "descriptor.binpb").write_bytes(descriptor.SerializeToString())
+        if pdk is not None:
+            (root / "descriptor.binpb").write_bytes(pdk.descriptor.SerializeToString())
             command.append(f"--descriptor={root / 'descriptor.binpb'}")
+            (root / "simulation.binpb").write_bytes(
+                pdk_lib.simulation_of(pdk).SerializeToString()
+            )
+            command.append(f"--simulation={root / 'simulation.binpb'}")
         done = subprocess.run(command, capture_output=True, check=False)
         if done.returncode != 0:
             raise RuntimeError(
@@ -339,12 +343,12 @@ def rust_readings(
 
 
 def differences(
-    found: external_spice_probe_pb2.SpiceProbe, descriptor: pdk_pb2.Pdk | None
+    found: external_spice_probe_pb2.SpiceProbe, pdk: pdk_lib.Pdk | None
 ) -> list[str]:
     """Where the two differ, each a line naming the case or the value, at
     most ten."""
-    python = python_readings(found, descriptor)
-    rust = rust_readings(found, descriptor)
+    python = python_readings(found, pdk)
+    rust = rust_readings(found, pdk)
     unlike: list[str] = []
     if python.vocabulary != rust.vocabulary:
         unlike.append(f"the vocabulary: {python.vocabulary} against {rust.vocabulary}")
@@ -376,9 +380,7 @@ def main(argv: Sequence[str]) -> int:
         found.cases.add(
             module=path.stem, path=str(path.absolute()), generated=generated
         )
-    unlike = differences(
-        found, pdk_lib.from_manifest(Path(args.pdk_manifest)).descriptor
-    )
+    unlike = differences(found, pdk_lib.from_manifest(Path(args.pdk_manifest)))
     if unlike:
         print(f"{path}: the crate differs from external_spice.py:", file=sys.stderr)
         for line in unlike:

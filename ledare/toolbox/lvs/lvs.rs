@@ -46,6 +46,7 @@ use lvs_report_rust_proto::ledare::LvsReport;
 use num_bigint::BigInt;
 use pdk_rust_proto::ledare::{CapacitorClass, DiodeSpice, Pdk};
 use sha2::{Digest, Sha256};
+use simulation_rust_proto::ledare::Simulation;
 
 #[cfg(test)]
 #[path = "lvs_tests.rs"]
@@ -110,6 +111,7 @@ pub fn gds_sha256(gds: &Path) -> Result<String, Raised> {
 pub fn lvs_report(
     tools: &Tools,
     pdk: &Pdk,
+    simulation: &Simulation,
     config: &LvsConfig,
     gds: &Path,
     spice: &Path,
@@ -130,7 +132,7 @@ pub fn lvs_report(
     )?;
     let layout = eda::read_text(&netlist).map_err(Failure::Raised)?;
     let reference = eda::read_text(spice).map_err(Failure::Raised)?;
-    let unlike_sizes = unlike(&layout, &reference, pdk).map_err(Failure::Raised)?;
+    let unlike_sizes = unlike(&layout, &reference, pdk, simulation).map_err(Failure::Raised)?;
     Ok(LvsReport {
         cell,
         pdk: pdk.name.clone(),
@@ -484,12 +486,17 @@ fn cards(text: &str) -> Vec<Vec<&str>> {
 /// The MIM capacitors of each subcircuit of the netlist `text`, by the
 /// subcircuit's name, then by their class and their nets: X cards whose
 /// cell is a capacitor class's, or the cell that Magic extracts it as,
-/// their width and length read in the netlist's unit of length
-/// (`Simulation.length_unit_m`), each counted as many times as its `m`
+/// their width and length read in the netlist's unit of length (the
+/// simulator's configuration's `length_unit_m`, `simulation`'s), each
+/// counted as many times as its `m`
 /// (mim_sizes.py's `_capacitors`). Neither Magic's netlists for LVS nor the
 /// reference states an `.option scale`, which would change that unit. An X
 /// card of no word but its parameters is Python's IndexError.
-fn capacitors(text: &str, pdk: &Pdk) -> Result<BTreeMap<String, BTreeMap<Place, Counts>>, Raised> {
+fn capacitors(
+    text: &str,
+    pdk: &Pdk,
+    simulation: &Simulation,
+) -> Result<BTreeMap<String, BTreeMap<Place, Counts>>, Raised> {
     let mut classes: HashMap<&str, &CapacitorClass> = HashMap::new();
     for class in &pdk.capacitor_classes {
         classes.insert(&class.cell, class);
@@ -497,7 +504,7 @@ fn capacitors(text: &str, pdk: &Pdk) -> Result<BTreeMap<String, BTreeMap<Place, 
             classes.insert(&class.extracted_cell, class);
         }
     }
-    let unit = pdk.simulation.length_unit_m;
+    let unit = simulation.length_unit_m;
     let mut found: BTreeMap<String, BTreeMap<Place, Counts>> = BTreeMap::new();
     let mut subckt = String::new();
     for words in cards(text) {
@@ -596,9 +603,14 @@ fn listed(capacitors: &BTreeMap<Place, Counts>) -> String {
 /// each a line that names the subcircuit, the capacitors' nets and the
 /// sizes that each netlist gives them there, or the subcircuit that Magic
 /// didn't extract (mim_sizes.py's `unlike`).
-pub fn unlike(layout: &str, reference: &str, pdk: &Pdk) -> Result<Vec<String>, Raised> {
-    let found = capacitors(layout, pdk)?;
-    let stated = capacitors(reference, pdk)?;
+pub fn unlike(
+    layout: &str,
+    reference: &str,
+    pdk: &Pdk,
+    simulation: &Simulation,
+) -> Result<Vec<String>, Raised> {
+    let found = capacitors(layout, pdk, simulation)?;
+    let stated = capacitors(reference, pdk, simulation)?;
     let mut problems = Vec::new();
     for (subckt, wanted) in &stated {
         if wanted.is_empty() {

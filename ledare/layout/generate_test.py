@@ -116,7 +116,7 @@ class GenerateTest(unittest.TestCase):
                     reference_netlist.netlist(
                         drawn.schematic.package,
                         dummies.by_module(drawn.cell),
-                        pdk.descriptor,
+                        pdk,
                         turned.by_module(library),
                     ),
                 )

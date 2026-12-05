@@ -158,6 +158,7 @@ def _write_manifest(
         models,
         mismatch_models,
         layer_properties,
+        simulation,
         estimate_read_files,
         stress_coefficients):
     out = ctx.actions.declare_file(ctx.label.name + suffix + ".binpb")
@@ -174,6 +175,7 @@ def _write_manifest(
         ("models_root", models),
         ("mismatch_models_root", mismatch_models),
         ("layer_properties", layer_properties),
+        ("simulation", simulation),
     ]:
         if file != None:
             lines.append("%s: %s" % (field_name, _textproto_str(path_of(file))))
@@ -259,6 +261,7 @@ def _ledare_pdk_impl(ctx):
     cell_devices = simulator.cell_devices if simulator != None else None
     models = simulator.models if simulator != None else None
     mismatch_models = simulator.mismatch_models if simulator != None else None
+    simulation = simulator.config if simulator != None else None
 
     estimates_by_name = {}
     for target in ctx.attr.estimates:
@@ -337,6 +340,27 @@ def _ledare_pdk_impl(ctx):
     lvs = _validate_pdk_layout_tool(ctx, "lvs", ctx.attr.lvs, "lvs")
     fill = _validate_pdk_layout_tool(ctx, "fill", ctx.attr.fill, "fill")
 
+    # The PDK's facts of its cells and the netlists' unit of length are one
+    # `ledare.Simulation`, which its simulator and its extraction and LVS
+    # tools each take (decisions/pdks_and_tools.md, "`Simulation` is a file
+    # of its own, ..."): one file, as the extraction writes the netlists
+    # that the simulator reads in that unit. A PDK without a simulator names
+    # its tools' in its manifest.
+    for name, tool in [("extraction", extraction), ("lvs", lvs)]:
+        if tool == None:
+            continue
+        if simulation == None:
+            simulation = tool.simulation
+        elif tool.simulation != simulation:
+            fail(("%s: `%s` (%s) takes %s as its `simulation`, where the PDK's simulator " +
+                  "and its other tools take %s; give each the one `ledare.Simulation`") % (
+                ctx.label,
+                name,
+                tool.label,
+                tool.simulation.short_path,
+                simulation.short_path,
+            ))
+
     checks = [target[_PdkCheckInfo] for target in ctx.attr.checks]
     pools = [target[_PdkPoolInfo] for target in ctx.attr.pools]
     _validate_pdk_checks_and_pools(ctx, checks, pools, estimates)
@@ -373,6 +397,7 @@ def _ledare_pdk_impl(ctx):
         models,
         mismatch_models,
         layer_properties_file,
+        simulation,
         estimate_read_files,
         stress_coefficients,
     )
@@ -390,6 +415,7 @@ def _ledare_pdk_impl(ctx):
         models,
         mismatch_models,
         layer_properties_file,
+        simulation,
         estimate_read_files,
         stress_coefficients,
     )

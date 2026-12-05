@@ -40,6 +40,7 @@ rust_library(
         "mismatch_tests.rs",
         "netlister.rs",
         "netlister_tests.rs",
+        "process.rs",
         "readback.rs",
         "spice_writer.rs",
         "spice_writer_tests.rs",
@@ -62,6 +63,7 @@ rust_library(
         "//ledare/circuit:extraction_rust_proto",
         "//ledare/pdk:cell_devices_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:simulation_rust_proto",
         "//ledare/quantity:quantity_rust",
         "//ledare/quantity:quantity_rust_proto",
         "//ledare/sim/compile:compile_rust_proto",
@@ -83,15 +85,19 @@ rust_test(
     data = [
         "//pdks/gf180mcuD:gf180mcuD_cell_devices_binpb",
         "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_simulation_binpb",
         "//pdks/sky130A:sky130A_cell_devices_binpb",
         "//pdks/sky130A:sky130A_descriptor_binpb",
+        "//pdks/sky130A:sky130A_simulation_binpb",
     ],
     edition = RUST_EDITION,
     env = {
         "GF180MCUD_CELL_DEVICES": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_cell_devices_binpb)",
         "GF180MCUD_PDK": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
+        "GF180MCUD_SIMULATION": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_simulation_binpb)",
         "SKY130A_CELL_DEVICES": "$(rlocationpath //pdks/sky130A:sky130A_cell_devices_binpb)",
         "SKY130A_PDK": "$(rlocationpath //pdks/sky130A:sky130A_descriptor_binpb)",
+        "SKY130A_SIMULATION": "$(rlocationpath //pdks/sky130A:sky130A_simulation_binpb)",
     },
     deps = ["@rules_rust//rust/runfiles"],
 )
@@ -135,6 +141,7 @@ rust_library(
         "//ledare:build_decode_rust",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
+        "//ledare/pdk:simulation_rust_proto",
         "//ledare/sim/compile:compile_rust_proto",
         "//ledare/spec/runner:preparation_rust_proto",
         "//ledare/spec/runner:protocol_rust_proto",
@@ -149,14 +156,19 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":compile_protocol",
-    data = ["//pdks/gf180mcuD:gf180mcuD_descriptor_binpb"],
+    data = [
+        "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_simulation_binpb",
+    ],
     edition = RUST_EDITION,
     env = {
         "GF180MCUD_PDK": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
+        "GF180MCUD_SIMULATION": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_simulation_binpb)",
     },
     deps = [
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:simulation_rust_proto",
         "//ledare/quantity:quantity_rust_proto",
         "//ledare/sim/compile:session_buffa_proto",
         "@rules_rust//rust/runfiles",
@@ -174,6 +186,7 @@ rust_binary(
         ":compile",
         ":compile_protocol",
         "//ledare:build_decode_rust",
+        "//ledare/pdk:simulation_rust_proto",
         "//ledare/spec/runner:protocol_rust_proto",
         "@crates//:buffa",
         "@crates//:lexopt",
@@ -203,6 +216,7 @@ pyo3_module(
         ":compile",
         ":compile_protocol",
         "//ledare:build_decode_rust",
+        "//ledare/pdk:simulation_rust_proto",
         "//ledare/spec/runner:protocol_rust_proto",
         "@crates//:buffa",
     ],
@@ -224,6 +238,7 @@ pyo3_module(
         "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:simulation_rust_proto",
         "@crates//:buffa",
     ],
 )
@@ -234,7 +249,7 @@ py_library(
     deps = [
         ":subcircuits_extension",
         "//ledare/circuit:circuit_py_pb2",
-        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk",
     ],
 )
 
@@ -251,6 +266,7 @@ pyo3_module(
         ":compile",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:simulation_rust_proto",
         "@crates//:buffa",
     ],
 )
@@ -262,8 +278,9 @@ py_library(
     deps = [
         ":netlister_testing_extension",
         "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
         "//ledare/pdk:cell_devices_py_pb2",
-        "//ledare/pdk:pdk_py_pb2",
+        "//third_party/python:protobuf",
     ],
 )
 

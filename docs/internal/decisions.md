@@ -106,17 +106,21 @@ simulator's deck compiler ([PDKs](decisions/pdks_and_tools.md#pdks), "Ledare's
 non-test code names no PDK or PDK package, ..."): the layout tools
 (`extraction`, `lvs`, `fill`), the sign-off checks' programs (`signoff`), and
 the ngspice simulator (`ngspice`: its deck compiler, merge and solver's kernel,
-and the rules that copy a PDK's models). The DRC package lives in
-`third_party/drc/` and depends on no circuit or framework package, nor names any
-of its users, Ledare included; its runner names no PDK either, taking each PDK's
-`drc_config` as input. Ledare's DRC runner alias, report adapter, and `drc_tool`
-macro live in `ledare/toolbox/drc`, while `DrcReport` and `drc_actions` stay in
-the framework. Internal framework targets default to `//ledare:internal`, while
-the public block-authoring, measurement, formatting, and tool surface is
-explicitly `//visibility:public`. `ledare_block` and `ledare_variant` are
-symbolic macros, with typed attributes, whose every target states its
-visibility, with the calling package, and is visible to //ledare, which defines
-them. [Details](decisions/blocks.md#all-blocks).
+and the rules that copy a PDK's models). The simulator's configuration,
+`ledare.Simulation`, is a file of each PDK's own, `<pdk>_simulation.txtpb`, in a
+framework format until step 6, so that the framework's readers of it need no
+exception and an edit of it reruns no drawing, DRC or fill
+([PDKs](decisions/pdks_and_tools.md#pdks), "`Simulation` is a file of its own,
+..."). The DRC package lives in `third_party/drc/` and depends on no circuit or
+framework package, nor names any of its users, Ledare included; its runner names
+no PDK either, taking each PDK's `drc_config` as input. Ledare's DRC runner
+alias, report adapter, and `drc_tool` macro live in `ledare/toolbox/drc`, while
+`DrcReport` and `drc_actions` stay in the framework. Internal framework targets
+default to `//ledare:internal`, while the public block-authoring, measurement,
+formatting, and tool surface is explicitly `//visibility:public`. `ledare_block`
+and `ledare_variant` are symbolic macros, with typed attributes, whose every
+target states its visibility, with the calling package, and is visible to
+//ledare, which defines them. [Details](decisions/blocks.md#all-blocks).
 
 **Ledare is a Bazel module that other projects use, so none of its tools, rules,
 macros, visibility or checks names or requires this repository's conventions
@@ -497,8 +501,10 @@ and `pdk_fill` in `ledare/toolbox/{extraction,lvs,fill}` with their own
 (`drc_tool` in `ledare/toolbox/drc`, with `decks` taking a
 `third_party/drc/<pdk>:drc_config` for the PDK-independent runner separately
 from judge-only `config`), and its simulator (`ledare_simulator` /
-`PdkSimulatorInfo`, wrapped by `ngspice_simulator` in `ledare/toolbox/ngspice`)
-on `ledare_pdk`. [Details](decisions/pdks_and_tools.md).
+`PdkSimulatorInfo`, wrapped by `ngspice_simulator` in `ledare/toolbox/ngspice`,
+with its configuration, the PDK's `ledare.Simulation`, as `config`) on
+`ledare_pdk`; the descriptor holds none of the tools' or the simulator's
+settings. [Details](decisions/pdks_and_tools.md).
 
 ## Layout
 

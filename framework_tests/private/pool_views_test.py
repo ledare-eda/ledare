@@ -35,7 +35,7 @@ from python.runfiles import runfiles
 
 from blocks.strongarm.measurements import decision_threshold_pb2
 from ledare.circuit import circuit_pb2
-from ledare.pdk import pdk_pb2
+from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.sim.compile import compile_pb2
 from ledare.spec.measurements import protocol_pb2
@@ -345,7 +345,7 @@ class PoolViewsTest(unittest.TestCase):
     def _assert_walks(
         self,
         package: circuit_pb2.Package,
-        pdk: pdk_pb2.Pdk,
+        pdk: pdk_lib.Pdk,
         walks: dict[str, Probed | str],
         label: str,
     ) -> None:
@@ -406,7 +406,15 @@ class PoolViewsTest(unittest.TestCase):
                     self.assertEqual(
                         walks[path], Probed(*_BOUND[block][path], f"v(x{path})")
                     )
-                self._assert_walks(fixture.testbench, inputs.pdk, walks, label)
+                self._assert_walks(
+                    fixture.testbench,
+                    pdk_lib.with_simulation(
+                        inputs.pdk,
+                        pdk_lib.simulation_of(pdk_testing.load(inputs.pdk.name)),
+                    ),
+                    walks,
+                    label,
+                )
         registered: set[str] = set()
         for message in _PARAMETER_MESSAGES:
             assert message.DESCRIPTOR is not None
@@ -427,7 +435,7 @@ class PoolViewsTest(unittest.TestCase):
             schematic = circuit_pb2.Package.FromString(
                 _located(os.environ[f"{prefix}_SCHEMATIC"]).read_bytes()
             )
-            pdk = pdk_testing.load(pdk_name).descriptor
+            pdk = pdk_testing.load(pdk_name)
             for wrapped in (False, True):
                 fixture = _dac_comparator(spice, schematic, wrapped=wrapped)
                 at = "XWRAP.DUT" if wrapped else "DUT"

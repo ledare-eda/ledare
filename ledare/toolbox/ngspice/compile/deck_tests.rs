@@ -20,6 +20,7 @@ use compile_rust_proto::ledare::sim as compile;
 use pdk_rust_proto::ledare::Pdk;
 use quantity_rust_proto::ledare::Quantity;
 use session_buffa_proto::ledare::sim::{Output, SessionRequest};
+use simulation_rust_proto::ledare::Simulation as SimulationFile;
 
 use crate::adapt::{
     Analysis, Condition, Drive, ExtractedFixture, IntegrationMethod, MatrixSolver, Simulation,
@@ -32,6 +33,7 @@ use crate::deck::{
     pdk_diodes, pdk_passives, request_digest, saves, section_file, shares, structure,
 };
 use crate::gradient::{Gradient, Parameter, Place, Polarity};
+use crate::process::Process;
 use crate::readback;
 use crate::spice_writer::SpiceCache;
 use crate::tolerances::{
@@ -45,7 +47,21 @@ fn runfile(env_var: &str) -> PathBuf {
     runfiles::rlocation!(r, rpath).expect("rlocation")
 }
 
-fn load_pdk(env_var: &str) -> Pdk {
+/// The PDK whose descriptor the variable `env_var` names, `<PDK>_PDK`,
+/// with its simulator's configuration, which `<PDK>_SIMULATION` names.
+fn load_pdk(env_var: &str) -> Process {
+    let simulation = env_var.replace("_PDK", "_SIMULATION");
+    Process::new(load_descriptor(env_var), load_simulation(&simulation))
+}
+
+fn load_simulation(env_var: &str) -> SimulationFile {
+    let r = runfiles::Runfiles::create().expect("runfiles");
+    let path = runfiles::rlocation!(r, std::env::var(env_var).expect("env")).expect("path");
+    SimulationFile::decode_from_slice(&std::fs::read(path).expect("read simulation"))
+        .expect("decode simulation")
+}
+
+fn load_descriptor(env_var: &str) -> Pdk {
     let bytes = fs::read(runfile(env_var)).expect("read pdk");
     Pdk::decode_from_slice(&bytes).expect("decode pdk")
 }
@@ -429,7 +445,7 @@ fn section_files_corners_passives_diodes_and_soacheck() {
     );
 
     // Helper building a bench with an ideal resistor or a PDK resistor.
-    let bench_with_resistor = |pdk: &Pdk, is_pdk: bool| -> ExtractedFixture {
+    let bench_with_resistor = |pdk: &Process, is_pdk: bool| -> ExtractedFixture {
         let res = if is_pdk {
             let rc = pdk
                 .resistor_classes
@@ -644,11 +660,7 @@ fn section_files_corners_passives_diodes_and_soacheck() {
     // does NOT match).
     for line in ["set SOACHECK", "set \u{017f}oacheck", "set soachec\u{212a}"] {
         let mut bad_pdk = gf.clone();
-        bad_pdk
-            .simulation
-            .get_or_insert_default()
-            .spiceinit
-            .push(line.to_string());
+        bad_pdk.simulation.spiceinit.push(line.to_string());
         assert_eq!(
             lowered(
                 &rc_fixture(),
@@ -677,7 +689,7 @@ fn section_files_corners_passives_diodes_and_soacheck() {
         method: IntegrationMethod::Trapezoidal,
         solver: MatrixSolver::Klu,
     }];
-    let deck_of = |pdk: &Pdk, cache: &mut SpiceCache| {
+    let deck_of = |pdk: &Process, cache: &mut SpiceCache| {
         lowered(
             &rc_fixture(),
             &default_sim(),
@@ -701,11 +713,7 @@ fn section_files_corners_passives_diodes_and_soacheck() {
         "set autostop",
     ] {
         let mut stores_whole = gf.clone();
-        stores_whole
-            .simulation
-            .get_or_insert_default()
-            .spiceinit
-            .push(line.to_string());
+        stores_whole.simulation.spiceinit.push(line.to_string());
         assert!(
             deck_of(&stores_whole, &mut cache).contains("\ntran 1e-09 1e-06\n"),
             "{line}"
@@ -714,7 +722,6 @@ fn section_files_corners_passives_diodes_and_soacheck() {
     let mut non_matching_pdk = gf.clone();
     non_matching_pdk
         .simulation
-        .get_or_insert_default()
         .spiceinit
         .push("set \u{00df}oacheck".to_string());
     assert!(
@@ -1843,10 +1850,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
     // checks `Compiled.seed == 2`, `stress_<s|sn>.show` outputs, `alterparam ledare_sign=-1`,
     // drives, and `cell_devices` with Noise.
     let mut gf_small_chunk = gf.clone();
-    gf_small_chunk
-        .simulation
-        .get_or_insert_default()
-        .monte_carlo_session = 2;
+    gf_small_chunk.simulation.monte_carlo_session = 2;
     let cond = Condition {
         corner: "tt".to_string(),
         passive_corner: "tt".to_string(),

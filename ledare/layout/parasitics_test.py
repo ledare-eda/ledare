@@ -17,7 +17,7 @@ def _parsed(cards: str) -> Spice:
     """`cards`, an extracted netlist's, as gf180mcuD's grammar parses them."""
     text = f".subckt t a\n{cards}.ends\n"
     pdk = pdk_testing.load("gf180mcuD")
-    return external_spice.parse("t", text, external_spice.vocabulary(pdk.descriptor))
+    return external_spice.parse("t", text, external_spice.vocabulary(pdk))
 
 
 class CapacitancesTest(unittest.TestCase):

@@ -142,14 +142,15 @@ message Annotated {
   // Of an extracted block, its source schematic's circuit
   // (`Block.schematic`), whose nets every deck's capture of the operating
   // point keeps by the nodes that the extraction names them by
-  // (ledare/sim/compile/deck.rs); unset where it has none.
+  // (ledare/toolbox/ngspice/compile/deck.rs); unset where it has none.
   ledare.Package schematic = 5;
   // Of a block extracted from its layout, the extraction's typed result
-  // (ledare/circuit/extraction.proto), whose cards the netlister writes of
-  // the module, an external SPICE module whose text is the card writer's of
-  // them, renamed to the module and its ports (ledare/sim/compile/extracted.rs;
-  // decisions/netlists_and_simulation.md, "Code that reads an extracted
-  // netlist reads its typed result, ..."); unset where it has none.
+  // (ledare/circuit/extraction.proto), whose cards the netlister writes of the
+  // module, an external SPICE module whose text is the card writer's of them,
+  // renamed to the module and its ports
+  // (ledare/toolbox/ngspice/compile/extracted.rs;
+  // decisions/netlists_and_simulation.md, "Code that reads an extracted netlist
+  // reads its typed result, ..."); unset where it has none.
   ledare.Extraction extraction = 6;
 }
 

@@ -10,7 +10,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use buffa::{MessageField, MessageName};
 use circuit_rust_proto::ledare::{Device, Package, PdkResistor, device, module};
 use dc_terminals_rust_proto::ledare::DcTerminalsState;
-use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::WorkflowState;
 use signoff_measure::extract::Analysis;
 use signoff_measure::hooks::condition_proto;
@@ -18,6 +17,7 @@ use signoff_measure::identity::PoolIdentity;
 use signoff_measure::identity::pool_identity::Kind;
 use signoff_prepared::{Cells, Fault, Measurement, Next, Simulation, Stage, Start, plan_stage};
 use signoff_readings::{Class, Condition, Raised};
+use sim_compile::process::Process;
 use spec_decode::results::Results;
 use spec_fixtures::compile;
 use spec_fixtures::conditions::ALL_PASSIVE_CORNERS;
@@ -27,7 +27,7 @@ use super::{
 };
 use crate::channels_plan;
 use crate::em_plan::{self, Electromigration, conditions};
-use crate::pools_testing::{Fixed, gf180, gf180_without, given, lifetime};
+use crate::pools_testing::{Fixed, gf180_process, gf180_without, given, lifetime};
 use crate::testing::{fed, mirror};
 use signoff_measure::transform::held_devices;
 use sim_compile::deck;
@@ -45,6 +45,7 @@ fn a_planners_command_line() {
         "--block=//t:mirror",
         "--pdk=gf180mcuD",
         "--descriptor=d.binpb",
+        "--simulation=n.binpb",
         "--circuit=c.binpb",
         "--parameters-file=p.binpb",
         "--answers=a.binpb",
@@ -80,6 +81,7 @@ fn a_planners_command_line() {
     assert_eq!(run.paths.stress, paths(&["one.binpb", "two.binpb"]));
     assert_eq!(run.paths.max_conditions, Some(2));
     assert_eq!(run.paths.requirements, Some("r.binpb".into()));
+    assert_eq!(run.paths.simulation, std::path::PathBuf::from("n.binpb"));
     let refused = |extra: &[&str], answers: &str| {
         let mut given = base.to_vec();
         given.extend(extra);
@@ -296,7 +298,7 @@ fn a_bench_without_a_pdk_passive_stores_one_entry_of_its_passive_corners() {
     let hooks = Fixed::of(&["rest"], &["cycling"]);
     let at = use_of(&hooks);
     assert_eq!(at.len(), 25);
-    let pooled = em_plan::pooled(Some(&hooks), &mirror(), &at, &gf180());
+    let pooled = em_plan::pooled(Some(&hooks), &mirror(), &at, &gf180_process());
     assert_eq!(pooled.logical, em_plan::catalog(Some(&hooks), &at));
     assert_eq!((pooled.logical.len(), pooled.stored.len()), (50, 10));
     assert_eq!(pooled.ids(), (0..10).map(stored_id).collect::<Vec<_>>());
@@ -320,7 +322,7 @@ fn a_bench_without_a_pdk_passive_stores_one_entry_of_its_passive_corners() {
             assert_eq!(kept(&entry.condition), kept(&own.condition));
         }
     }
-    let channels = channels_plan::pooled(Some(&hooks), &mirror(), &at, &gf180());
+    let channels = channels_plan::pooled(Some(&hooks), &mirror(), &at, &gf180_process());
     assert_eq!(channels.logical, channels_plan::catalog(Some(&hooks), &at));
     assert_eq!((channels.logical.len(), channels.stored.len()), (25, 5));
     let owns: Vec<String> = (0..5).map(|k| channels.own(k).id.clone()).collect();
@@ -338,9 +340,9 @@ fn a_bench_without_a_pdk_passive_stores_one_entry_of_its_passive_corners() {
 fn a_bench_with_a_pdk_passive_stores_an_entry_each() {
     let hooks = with_resistor(Fixed::of(&["rest"], &["cycling"]));
     let at = use_of(&hooks);
-    let pooled = em_plan::pooled(Some(&hooks), &mirror(), &at, &gf180());
+    let pooled = em_plan::pooled(Some(&hooks), &mirror(), &at, &gf180_process());
     assert_eq!(pooled, Pooled::apart(em_plan::catalog(Some(&hooks), &at)));
-    let channels = channels_plan::pooled(Some(&hooks), &mirror(), &at, &gf180());
+    let channels = channels_plan::pooled(Some(&hooks), &mirror(), &at, &gf180_process());
     assert_eq!(
         channels,
         Pooled::apart(channels_plan::catalog(Some(&hooks), &at))
@@ -349,7 +351,7 @@ fn a_bench_with_a_pdk_passive_stores_an_entry_each() {
     // metered testbench's.
     for (states, activities) in [(&["rest"][..], &[][..]), (&[], &["cycling"])] {
         let hooks = with_resistor(Fixed::of(states, activities));
-        let pooled = em_plan::pooled(Some(&hooks), &mirror(), &at, &gf180());
+        let pooled = em_plan::pooled(Some(&hooks), &mirror(), &at, &gf180_process());
         assert_eq!(pooled.stored.len(), 25, "{states:?} {activities:?}");
     }
 }
@@ -366,7 +368,7 @@ fn conditions_of_other_supplies_store_an_entry_each() {
     let at = use_of(&hooks);
     assert_eq!(at.len(), 75);
     let dut = mirror();
-    let pooled = em_plan::pooled(Some(&hooks), &dut, &at, &gf180());
+    let pooled = em_plan::pooled(Some(&hooks), &dut, &at, &gf180_process());
     assert_eq!((pooled.logical.len(), pooled.stored.len()), (150, 30));
     for members in &pooled.stored {
         let supplies: BTreeSet<u64> = members
@@ -408,7 +410,7 @@ fn conditions_of_other_supplies_store_an_entry_each() {
 }
 
 /// The first stage of `catalog`, of the mirror's spec `hooks`, on `pdk`.
-fn first_stage(catalog: &Pooled, hooks: Fixed, pdk: &Pdk) -> Result<Stage, Fault> {
+fn first_stage(catalog: &Pooled, hooks: Fixed, pdk: &Process) -> Result<Stage, Fault> {
     let dut = mirror();
     let measured = Electromigration {
         hooks: Some(Box::new(hooks)),
@@ -463,7 +465,7 @@ fn grouping_reports_nothing_where_the_pdk_lacks_a_passive_corner() {
     // before.
     let mut odd = at.clone();
     odd[1].passive_corner = "xx".to_string();
-    let pdk = gf180();
+    let pdk = gf180_process();
     let grouped = em_plan::pooled(Some(&hooks()), &dut, &odd, &pdk);
     assert_eq!(grouped.stored.len(), 10 + 4 * 2);
     let found = first_stage(&grouped, hooks(), &pdk).err();
@@ -557,7 +559,7 @@ fn a_groups_logical_entries_compile_to_its_stored_entrys_sessions() {
     let hooks = Fixed::of(&["rest"], &["cycling"]);
     let at = use_of(&hooks);
     let dut = mirror();
-    let pdk = gf180();
+    let pdk = gf180_process();
     let pooled = em_plan::pooled(Some(&hooks), &dut, &at, &pdk);
     let apart = Pooled::apart(pooled.logical.clone());
     let measured = Electromigration {

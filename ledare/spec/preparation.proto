@@ -16,9 +16,10 @@ message PreparedSession {
   repeated string commands = 3;
   repeated string plot_prefixes = 4;
   // The session simulates with the copy of the PDK's models that takes each
-  // device's mismatch from its instance (ledare/pdk/mismatch_models.py),
-  // not with the PDK's own. With the digest, it names the session's result:
-  // the request doesn't say which models it simulates with.
+  // device's mismatch from its instance
+  // (ledare/toolbox/ngspice/models/mismatch_models.py), not with the PDK's own.
+  // With the digest, it names the session's result: the request doesn't say
+  // which models it simulates with.
   bool mismatch_models = 5;
   // The length of its request's deck's lines that the requests of
   // testbenches that differ from its own only in their own sources' DC
@@ -53,27 +54,27 @@ message PreparedSession {
   // finger's stress is its invocation's (`PreparedInvocation.stressed`).
   reserved 9;
   reserved "stressed";
-  // The source by which its deck reads back what ngspice simulated of
-  // Ledare's estimate of each finger's stress after each seed's analyses
-  // (ledare/sim/compile/readback.rs, `Source::name`), by which a reader parses
-  // what it wrote; "" where it reads nothing back.
+  // The source by which its deck reads back what ngspice simulated of Ledare's
+  // estimate of each finger's stress after each seed's analyses
+  // (ledare/toolbox/ngspice/compile/readback.rs, `Source::name`), by which a
+  // reader parses what it wrote; "" where it reads nothing back.
   string read_back = 10;
-  // How many MOSFET instances its netlist writes, each module's times the
-  // times that it is placed, and of them, the fingers that Ledare's estimate
-  // of each finger's stress applies to, sa and sb above 0 and nf 1
-  // (ledare/sim/compile/stress.rs, `Mosfets`), to which a reader holds
-  // ngspice's counts of what it read back, so that a finger whose geometry
-  // didn't reach ngspice fails.
+  // How many MOSFET instances its netlist writes, each module's times the times
+  // that it is placed, and of them, the fingers that Ledare's estimate of each
+  // finger's stress applies to, sa and sb above 0 and nf 1
+  // (ledare/toolbox/ngspice/compile/stress.rs, `Mosfets`), to which a reader
+  // holds ngspice's counts of what it read back, so that a finger whose
+  // geometry didn't reach ngspice fails.
   uint32 mosfets = 11;
   uint32 fingers = 12;
 }
 
 // A session that an invocation's stage simulated whose netlist's modules of
 // SPICE text, an extracted netlist's, have instances of the PDK's MOSFET
-// classes' cells: by its request's digest and its models, as
-// `PreparedSession` names it, what they have of Ledare's estimate of each
-// finger's stress, as the netlister wrote them (ledare/sim/compile/stress.rs,
-// `Stressed`), each module by its name.
+// classes' cells: by its request's digest and its models, as `PreparedSession`
+// names it, what they have of Ledare's estimate of each finger's stress, as the
+// netlister wrote them (ledare/toolbox/ngspice/compile/stress.rs, `Stressed`),
+// each module by its name.
 message StressedSession {
   string digest = 1;
   bool mismatch_models = 2;

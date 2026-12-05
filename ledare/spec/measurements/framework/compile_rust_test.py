@@ -40,7 +40,8 @@ from pathlib import Path
 from google.protobuf import text_format
 
 from ledare.circuit import circuit_pb2
-from ledare.pdk import cell_devices_pb2, pdk_pb2
+from ledare.pdk import cell_devices_pb2, pdk_pb2, simulation_pb2
+from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.quantity.quantity import Quantity
@@ -158,6 +159,7 @@ def _run_compile_rust(
     *,
     read_back: str = "show",
     cell_devices: Path | None = None,
+    simulation: simulation_pb2.Simulation | None = None,
     subset: bool = False,
 ) -> subprocess.CompletedProcess[str]:
     binary = found_program(_COMPILER_RUST)
@@ -166,8 +168,14 @@ def _run_compile_rust(
         inputs_path = Path(temporary, "compile_inputs.binpb")
         plans_path = Path(temporary, "plans.binpb")
         out_path = Path(temporary, "responses.binpb")
+        simulation_path = Path(temporary, "simulation.binpb")
         inputs_path.write_bytes(compile_inputs.SerializeToString(deterministic=True))
         plans_path.write_bytes(plans.SerializeToString(deterministic=True))
+        simulation_path.write_bytes(
+            _simulation_of(compile_inputs, simulation).SerializeToString(
+                deterministic=True
+            )
+        )
         argv = [
             str(binary),
             f"--inputs={inputs_path}",
@@ -175,6 +183,7 @@ def _run_compile_rust(
             f"--responses={out_path}",
             f"--read-back={read_back}",
             f"--cell-devices={devices_path}",
+            f"--simulation={simulation_path}",
         ]
         if subset:
             argv.append("--subset")
@@ -199,6 +208,7 @@ def _compile_rust_with_bytes(
     *,
     read_back: str = "show",
     cell_devices: Path | None = None,
+    simulation: simulation_pb2.Simulation | None = None,
     subset: bool = False,
 ) -> tuple[bytes, protocol_pb2.Responses]:
     completed = _run_compile_rust(
@@ -206,6 +216,7 @@ def _compile_rust_with_bytes(
         plans,
         read_back=read_back,
         cell_devices=cell_devices,
+        simulation=simulation,
         subset=subset,
     )
     assert completed.returncode == 0, completed.stderr
@@ -236,7 +247,7 @@ def _load_golden(filename: str) -> protocol_pb2.Responses:
     return text_format.Parse(path.read_text(encoding="utf-8"), protocol_pb2.Responses())
 
 
-def _minimal_pdk(*, mc_session: int = 8) -> pdk_pb2.Pdk:
+def _minimal_pdk() -> pdk_pb2.Pdk:
     """Synthetic PDK mirroring `compare_test.py::_minimal_pdk` for the ported
     Monte Carlo and two-drive `StressedSession` integration tests."""
     return pdk_pb2.Pdk(
@@ -264,31 +275,53 @@ def _minimal_pdk(*, mc_session: int = 8) -> pdk_pb2.Pdk:
             ),
         ],
         source_drain=pdk_pb2.SourceDrain(shared_nm=280, end_nm=265),
-        simulation=pdk_pb2.Simulation(
-            mosfet_form=pdk_pb2.Simulation.SUBCIRCUIT,
-            length_unit_m=1e-6,
-            corners=[
-                pdk_pb2.Corner(
-                    name="tt",
-                    passive_corners=[pdk_pb2.PassiveCorner(name="tt")],
-                )
-            ],
-            monte_carlo_session=mc_session,
-            mosfet_parameters=["w", "l", "sa", "sb"],
-            mismatch_cells=[
-                pdk_pb2.MismatchCell(cell="nfet", parameters=["vth0", "u0"]),
-                pdk_pb2.MismatchCell(
-                    cell="cap_mim",
-                    added=pdk_pb2.AddedMismatch(
-                        parameter="c0",
-                        area="c_area",
-                        parallel="par",
-                        coefficient=Quantity(value=1.0, unit="%*um"),
-                    ),
+    )
+
+
+def _minimal_simulation(*, mc_session: int = 8) -> simulation_pb2.Simulation:
+    """`_minimal_pdk`'s simulator's configuration."""
+    return simulation_pb2.Simulation(
+        mosfet_form=simulation_pb2.Simulation.SUBCIRCUIT,
+        length_unit_m=1e-6,
+        corners=[
+            simulation_pb2.Corner(
+                name="tt",
+                passive_corners=[simulation_pb2.PassiveCorner(name="tt")],
+            )
+        ],
+        monte_carlo_session=mc_session,
+        mosfet_parameters=["w", "l", "sa", "sb"],
+        mismatch_cells=[
+            simulation_pb2.MismatchCell(cell="nfet", parameters=["vth0", "u0"]),
+            simulation_pb2.MismatchCell(
+                cell="cap_mim",
+                added=simulation_pb2.AddedMismatch(
+                    parameter="c0",
+                    area="c_area",
+                    parallel="par",
+                    coefficient=Quantity(value=1.0, unit="%*um"),
                 ),
-            ],
-            stress_subcircuits=pdk_pb2.StressSubcircuits(),
-        ),
+            ),
+        ],
+        stress_subcircuits=simulation_pb2.StressSubcircuits(),
+    )
+
+
+def _simulation_of(
+    compile_inputs: protocol_pb2.CompileInputs,
+    simulation: simulation_pb2.Simulation | None,
+) -> simulation_pb2.Simulation:
+    """The simulator's configuration that the compiler takes beside
+    `compile_inputs`: `simulation` where given, else that of the PDK that
+    they name, of the two PDKs' own, else none."""
+    if simulation is not None:
+        return simulation
+    by_name = {pdk.name: pdk for pdk in (_GF, _SKY)}
+    named = by_name.get(compile_inputs.pdk.name)
+    return (
+        pdk_lib.simulation_of(named)
+        if named is not None
+        else simulation_pb2.Simulation()
     )
 
 
@@ -433,7 +466,7 @@ class CompileRustEndToEndTest(unittest.TestCase):
         (base,) = nominal.resolve(_GF)
         fixture_msg = fixture_proto(bench)
         requests = protocol_pb2.Requests(
-            views={"bench": fixture_view(fixture_msg, _GF.descriptor)},
+            views={"bench": fixture_view(fixture_msg, _GF)},
             requests=[
                 protocol_pb2.Request(
                     id="amp",
@@ -529,7 +562,7 @@ class CompileRustEndToEndTest(unittest.TestCase):
             ("gradient", grad_condition, (Simulation((Op(),)),)),
         ]
 
-        view_msg = fixture_view(fixture_msg, _GF.descriptor)
+        view_msg = fixture_view(fixture_msg, _GF)
         compile_inputs = protocol_pb2.CompileInputs(
             pdk=_GF.descriptor,
             fixtures={"bench": fixture_msg},
@@ -590,7 +623,7 @@ class CompileRustEndToEndTest(unittest.TestCase):
             name="est_declined", cell="cap_cell", parameter="c", parallel="m"
         )
         compile_inputs = protocol_pb2.CompileInputs(
-            pdk=_minimal_pdk(mc_session=8),
+            pdk=_minimal_pdk(),
             fixtures={"f_mc": fixture},
             calls=[protocol_pb2.CompileCall(id="mc30", fixture="f_mc", condition=cond)],
         )
@@ -608,7 +641,9 @@ class CompileRustEndToEndTest(unittest.TestCase):
                 )
             ]
         )
-        raw_bytes, compiled = _compile_rust_with_bytes(compile_inputs, plans)
+        raw_bytes, compiled = _compile_rust_with_bytes(
+            compile_inputs, plans, simulation=_minimal_simulation(mc_session=8)
+        )
         self._assert_matches_golden(raw_bytes, compiled, "mc_sample30_golden.txtpb")
         (sim,) = compiled.responses[0].planned.simulations
         self.assertEqual(sim.session.seed, 30)
@@ -642,9 +677,10 @@ class CompileRustEndToEndTest(unittest.TestCase):
         same session window keep their distinct sample ids while producing one
         shared request and digest, matching the golden recorded from Python
         `:compile` at main commit 80b087723fe6608e6b5b79f70e36e302ab79fc0a."""
-        pdk = _minimal_pdk(mc_session=2)
+        pdk = _minimal_pdk()
         pdk.resistor_classes[0].noise.thermal = True
-        pdk.simulation.spiceinit.append("set ngbehavior=hs")
+        simulation = _minimal_simulation(mc_session=2)
+        simulation.spiceinit.append("set ngbehavior=hs")
         dut_ext_spice = (
             ".subckt dut a y\n"
             "XM1 mid a y y nfet w=1 l=0.28 sa=0.265 sb=0.265\n"
@@ -770,7 +806,9 @@ class CompileRustEndToEndTest(unittest.TestCase):
                 ),
             ]
         )
-        raw_bytes, compiled = _compile_rust_with_bytes(compile_inputs, plans)
+        raw_bytes, compiled = _compile_rust_with_bytes(
+            compile_inputs, plans, simulation=simulation
+        )
         self._assert_matches_golden(
             raw_bytes, compiled, "mc_shared_digest_golden.txtpb"
         )
@@ -836,7 +874,7 @@ class CompileRustEndToEndTest(unittest.TestCase):
             ],
         )
         compile_inputs = protocol_pb2.CompileInputs(
-            pdk=_minimal_pdk(mc_session=2),
+            pdk=_minimal_pdk(),
             fixtures={"ext": fixture},
             calls=[
                 protocol_pb2.CompileCall(
@@ -854,7 +892,9 @@ class CompileRustEndToEndTest(unittest.TestCase):
                 )
             ]
         )
-        raw_bytes, compiled = _compile_rust_with_bytes(compile_inputs, plans)
+        raw_bytes, compiled = _compile_rust_with_bytes(
+            compile_inputs, plans, simulation=_minimal_simulation(mc_session=2)
+        )
         self._assert_matches_golden(
             raw_bytes, compiled, "two_drive_stressed_golden.txtpb"
         )
@@ -882,7 +922,7 @@ class CompileRustExplicitInputsTest(unittest.TestCase):
         (sky_cond,) = nominal.resolve(_SKY)
         sky_fixture = fixture_proto(bench)
         sky_req = protocol_pb2.Requests(
-            views={"bench": fixture_view(sky_fixture, _SKY.descriptor)},
+            views={"bench": fixture_view(sky_fixture, _SKY)},
             requests=[
                 protocol_pb2.Request(
                     id="sky",
@@ -920,7 +960,7 @@ class CompileRustExplicitInputsTest(unittest.TestCase):
         (base,) = nominal.resolve(_GF)
         fixture_msg = fixture_proto(bench)
         requests = protocol_pb2.Requests(
-            views={"bench": fixture_view(fixture_msg, _GF.descriptor)},
+            views={"bench": fixture_view(fixture_msg, _GF)},
             requests=[
                 protocol_pb2.Request(
                     id="n",
@@ -1050,7 +1090,7 @@ class CompileRustIsolationPairingAndExitCodesTest(unittest.TestCase):
         (base,) = nominal.resolve(_GF)
         search = _TwoStageSearch()
         fixture_msg = fixture_proto(bench)
-        view_msg = fixture_view(fixture_msg, _GF.descriptor)
+        view_msg = fixture_view(fixture_msg, _GF)
         compile_inputs = protocol_pb2.CompileInputs(
             pdk=_GF.descriptor,
             fixtures={"bench": fixture_msg},
@@ -1396,8 +1436,12 @@ class CompileRustIsolationPairingAndExitCodesTest(unittest.TestCase):
             out = root / "out.binpb"
             corrupt = root / "corrupt.binpb"
             out_dir = root / "existing_dir"
+            # A simulator's configuration of nothing, as compile inputs
+            # without a PDK compile on none of it.
+            empty_sim = root / "simulation.binpb"
             empty_in.write_bytes(b"")
             empty_pl.write_bytes(b"")
+            empty_sim.write_bytes(b"")
             corrupt.write_bytes(b"\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff")
             out_dir.mkdir()
 
@@ -1407,6 +1451,7 @@ class CompileRustIsolationPairingAndExitCodesTest(unittest.TestCase):
                 f"--plans={empty_pl}",
                 f"--responses={out}",
                 "--read-back=show",
+                f"--simulation={empty_sim}",
                 f"--cell-devices={gf_cd}",
             ]
 
@@ -1418,6 +1463,22 @@ class CompileRustIsolationPairingAndExitCodesTest(unittest.TestCase):
             error_invocations: list[tuple[str, list[str]]] = [
                 ("no args", [str(binary)]),
                 ("missing --cell-devices", base_argv[:-1]),
+                (
+                    "missing --simulation",
+                    [a for a in base_argv if not a.startswith("--simulation=")],
+                ),
+                (
+                    "missing simulation file",
+                    [
+                        *base_argv[:-2],
+                        f"--simulation={root / 'missing.binpb'}",
+                        base_argv[-1],
+                    ],
+                ),
+                (
+                    "corrupt simulation framing",
+                    [*base_argv[:-2], f"--simulation={corrupt}", base_argv[-1]],
+                ),
                 ("unknown long option", [*base_argv, "--unknown=1"]),
                 ("unknown short option", [*base_argv, "-z"]),
                 ("unexpected positional", [*base_argv, "extra"]),
@@ -1431,6 +1492,8 @@ class CompileRustIsolationPairingAndExitCodesTest(unittest.TestCase):
                         f"--plans={empty_pl}",
                         f"--responses={out}",
                         "--read-back=show",
+                        f"--simulation={empty_sim}",
+                        f"--simulation={empty_sim}",
                         f"--cell-devices={gf_cd}",
                     ],
                 ),
@@ -1442,6 +1505,8 @@ class CompileRustIsolationPairingAndExitCodesTest(unittest.TestCase):
                         f"--plans={root / 'missing.binpb'}",
                         f"--responses={out}",
                         "--read-back=show",
+                        f"--simulation={empty_sim}",
+                        f"--simulation={empty_sim}",
                         f"--cell-devices={gf_cd}",
                     ],
                 ),
@@ -1453,6 +1518,8 @@ class CompileRustIsolationPairingAndExitCodesTest(unittest.TestCase):
                         f"--plans={empty_pl}",
                         f"--responses={out}",
                         "--read-back=show",
+                        f"--simulation={empty_sim}",
+                        f"--simulation={empty_sim}",
                         f"--cell-devices={root / 'missing.binpb'}",
                     ],
                 ),
@@ -1464,6 +1531,8 @@ class CompileRustIsolationPairingAndExitCodesTest(unittest.TestCase):
                         f"--plans={empty_pl}",
                         f"--responses={out}",
                         "--read-back=show",
+                        f"--simulation={empty_sim}",
+                        f"--simulation={empty_sim}",
                         f"--cell-devices={gf_cd}",
                     ],
                 ),
@@ -1475,6 +1544,8 @@ class CompileRustIsolationPairingAndExitCodesTest(unittest.TestCase):
                         f"--plans={corrupt}",
                         f"--responses={out}",
                         "--read-back=show",
+                        f"--simulation={empty_sim}",
+                        f"--simulation={empty_sim}",
                         f"--cell-devices={gf_cd}",
                     ],
                 ),
@@ -1486,6 +1557,8 @@ class CompileRustIsolationPairingAndExitCodesTest(unittest.TestCase):
                         f"--plans={empty_pl}",
                         f"--responses={out}",
                         "--read-back=show",
+                        f"--simulation={empty_sim}",
+                        f"--simulation={empty_sim}",
                         f"--cell-devices={corrupt}",
                     ],
                 ),
@@ -1497,6 +1570,8 @@ class CompileRustIsolationPairingAndExitCodesTest(unittest.TestCase):
                         f"--plans={empty_pl}",
                         f"--responses={out_dir}",
                         "--read-back=show",
+                        f"--simulation={empty_sim}",
+                        f"--simulation={empty_sim}",
                         f"--cell-devices={gf_cd}",
                     ],
                 ),

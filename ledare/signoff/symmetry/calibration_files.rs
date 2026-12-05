@@ -5,7 +5,8 @@
 //! (plan_rust.rs) and its readings' writer (read_rust.rs), read of their
 //! command lines and of their files, each as plan.py and read.py read
 //! theirs, a file named by its path: the block's target, the PDK by its
-//! name and its descriptor, the circuit that the layout action drew, the
+//! name, its descriptor and its simulator's configuration, the circuit that
+//! the layout action drew, the
 //! extracted netlist, a block's extraction's typed result or a fixture's
 //! text (`extracted`), the block's parameters, its spec of data's hooks and
 //! its use's requirements, together; Ledare's estimates of a mismatch on
@@ -25,7 +26,8 @@ use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::CombinedSession;
 use signoff_command::{Arguments, Option_};
 use signoff_pool_program as program;
-use signoff_prepared::{Cells, Fault, cells, decoded, value_error};
+use signoff_prepared::{Cells, Fault, Process, cells, decoded, value_error};
+use simulation_rust_proto::ledare::Simulation;
 use spec_decode::results::Results;
 use symmetry_measure::symmetry_plan::{Given, text};
 
@@ -37,6 +39,7 @@ pub fn block_options() -> Vec<Option_> {
         Option_::stored("--block", true).nonempty(),
         Option_::stored("--pdk", true).nonempty(),
         path("--descriptor", true),
+        path("--simulation", true),
         path("--extraction", false).one_of("extracted"),
         path("--extracted", false).one_of("extracted"),
         path("--circuit", true),
@@ -73,6 +76,7 @@ pub struct Files {
     pub block: String,
     pub pdk: String,
     pub descriptor: PathBuf,
+    pub simulation: PathBuf,
     pub extracted: Extracted,
     pub circuit: PathBuf,
     pub parameters: PathBuf,
@@ -93,6 +97,7 @@ pub fn files(given: &Arguments) -> Files {
         block: given.one("--block").to_string(),
         pdk: given.one("--pdk").to_string(),
         descriptor: path("--descriptor").unwrap_or_default(),
+        simulation: path("--simulation").unwrap_or_default(),
         extracted: match path("--extraction") {
             Some(found) => Extracted::Extraction(found),
             None => Extracted::Text(path("--extracted").unwrap_or_default()),
@@ -115,16 +120,23 @@ pub fn read(path: &std::path::Path) -> Result<Vec<u8>, Fault> {
     program::read(path).map_err(Fault::Raised)
 }
 
-/// The PDK's descriptor of `files` and its bytes, as read: of the PDK that
-/// it names, else the FileNotFoundError of pdk.py's `load`.
-pub fn pdk(files: &Files) -> Result<(Pdk, Vec<u8>), Fault> {
-    let found = program::descriptor(&program::Arguments {
+/// The PDK of `files`, its descriptor with its simulator's configuration,
+/// and the bytes of each, as read: of the PDK that it names, else the
+/// FileNotFoundError of pdk.py's `load`.
+pub fn pdk(files: &Files) -> Result<(Process, Vec<u8>, Vec<u8>), Fault> {
+    let found: Pdk = program::descriptor(&program::Arguments {
         pdk: files.pdk.clone(),
         descriptor: files.descriptor.clone(),
         ..Default::default()
     })
     .map_err(Fault::Raised)?;
-    Ok((found, read(&files.descriptor)?))
+    let simulation_bytes = read(&files.simulation)?;
+    let simulation: Simulation = decoded(&simulation_bytes)?;
+    Ok((
+        Process::new(found, simulation),
+        read(&files.descriptor)?,
+        simulation_bytes,
+    ))
 }
 
 /// The circuit that the layout action drew, and its bytes, as read.
@@ -193,12 +205,14 @@ pub fn taken(paths: &[PathBuf]) -> Result<(Vec<String>, Vec<String>), Fault> {
     Ok((declined, overrides))
 }
 
-/// What the pool is of, of `files`, whose descriptor, circuit and
-/// extracted netlist are `pdk`, `circuit` and `spice`, and of a block, its
-/// extraction, `extraction`, which `spice` is the text of.
+/// What the pool is of, of `files`, whose descriptor, simulator's
+/// configuration, circuit and extracted netlist are `pdk`, `simulation`,
+/// `circuit` and `spice`, and of a block, its extraction, `extraction`,
+/// which `spice` is the text of.
 pub fn given(
     files: &Files,
     pdk: Vec<u8>,
+    simulation: Vec<u8>,
     circuit: Vec<u8>,
     spice: &str,
     extraction: Option<Extraction>,
@@ -207,6 +221,7 @@ pub fn given(
     Ok(Given {
         block: files.block.clone(),
         pdk,
+        simulation,
         circuit,
         extracted: spice.to_string(),
         extraction,
