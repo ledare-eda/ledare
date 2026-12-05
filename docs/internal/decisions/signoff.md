@@ -5131,8 +5131,10 @@ and 270° concave corners) under explicit pre-allocation budgets
   bounds and local sliver aspect subdivision evaluate strip areas, exact
   IEEE-754 aspect ratios, and subdivision ceilings in exact `U384` integer
   arithmetic (using `U384::checked_mul` for exact two-axis cell products and
-  `CellCountAccum` falling back to the commutative, associative
-  `max(2^384, max_term)` lower bound once any term or sum exceeds `U384`),
+  exact provable `CellCount::AtLeastPow2(exp)` power-of-two lower bounds
+  formatted as `2^exp`, combined via `CellCountAccum` commutatively and
+  associatively once any division, product, or sum exceeds `U384`, so refusal
+  diagnostics never overstate the true count or drift under reflection),
   retaining exact `U384` values inside `MeshMemoryError::Cells`
   (`CellCount::Exact`) so preflight decisions, aspect subdivision, and
   diagnostic counts stay exact past `2^53` and bit-for-bit invariant under
@@ -5181,16 +5183,20 @@ and 270° concave corners) under explicit pre-allocation budgets
   standalone and network refusals—and final mesh clipping under
   `MOST_CLIP_WORK`) before allocating emitted cells or sorting; empty nodes
   disjoint from `U` are discarded immediately via the smaller of
-  `H_strips`/`V_strips`. Also, layer-level diagonal section ordering (charging
-  partition + sort work for every `>= 1` diagonal before partitioning diagonal
-  buffers), piece-atomic section-end node remapping (charging all orthogonal
-  ends together and all diagonal ends together across the piece before remapping
-  any end), and visibility `ShadowEnvelope` line sorting precharge
-  order-independent `sort_step_cost(n)` bounds so diagonal and orthogonal step
-  refusal stays invariant under `D_4` reflection and transposition; diagonal
-  finalization relies solely on exact `i64` endpoints without casting endpoints
-  to `f64` for collapse checks. Intersecting nodes with `H > h_fine` subdivide
-  when `H > h_coarse = 2^K * h_fine`, when `w_local(Q) < W_FACTOR * H` (queried
+  `H_strips`/`V_strips`. Also, per-layer feature-assignment `WorldRectBvh`
+  construction precharges `symmetric_bvh_build_steps(piece_rects.len())` against
+  `MOST_ENTRIES` in both `check_layer_feature_visit_minima` and
+  `assign_layer_features_to_pieces` before collecting BVH input or allocating
+  nodes; layer-level diagonal section ordering (charging partition + sort work
+  for every `>= 1` diagonal before partitioning diagonal buffers), piece-atomic
+  section-end node remapping (charging all orthogonal ends together and all
+  diagonal ends together across the piece before remapping any end), and
+  visibility `ShadowEnvelope` line sorting precharge order-independent
+  `sort_step_cost(n)` bounds so diagonal and orthogonal step refusal stays
+  invariant under `D_4` reflection and transposition; diagonal finalization
+  relies solely on exact `i64` endpoints without casting endpoints to `f64` for
+  collapse checks. Intersecting nodes with `H > h_fine` subdivide when
+  `H > h_coarse = 2^K * h_fine`, when `w_local(Q) < W_FACTOR * H` (queried
   symmetrically from `H_strips` and `V_strips` BVHs annotated with subtree
   minimum strip width), or within fixed physical halos: `h_fine` around pin
   exits and concave union corners, size-adaptive `h_cut(B)` around cut-footprint

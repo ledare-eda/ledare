@@ -233,24 +233,40 @@ impl DiagonalBudget {
     }
 }
 
-/// Formats a non-negative integer-valued float count deterministically: exact
-/// decimal digits up to 2^53, else Ledare's portable `format_g`.
-fn format_float_count(count: f64) -> String {
-    if count.is_finite() && count >= 0.0 && count <= ((1u64 << 53) as f64) {
-        (count as u64).to_string()
-    } else if count.is_finite() {
-        python_format::format_g(count)
-    } else {
-        "overflow".to_string()
+/// Cell-count lower bound carried by `MeshMemoryError::Cells`: either an exact
+/// `U384` integer count (`< 2^384`) or a provable exact power-of-two lower
+/// bound `2^exp` (`exp >= 64`) when division, multiplication, or summation
+/// exceeds `U384`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CellCount {
+    Exact(crate::exact::U384),
+    AtLeastPow2(u32),
+}
+
+impl Ord for CellCount {
+    fn cmp(&self, other: &Self) -> Ordering {
+        match (*self, *other) {
+            (Self::Exact(a), Self::Exact(b)) => a.cmp(&b),
+            (Self::Exact(a), Self::AtLeastPow2(e)) => {
+                if e >= 384 {
+                    Ordering::Less
+                } else {
+                    a.cmp(&crate::exact::U384::ONE.shl(e))
+                        .then(Ordering::Greater)
+                }
+            }
+            (Self::AtLeastPow2(e), Self::Exact(b)) => {
+                Self::Exact(b).cmp(&Self::AtLeastPow2(e)).reverse()
+            }
+            (Self::AtLeastPow2(a), Self::AtLeastPow2(b)) => a.cmp(&b),
+        }
     }
 }
 
-/// Cell-count lower bound carried by `MeshMemoryError::Cells`, preserving exact
-/// `U384` integer counts past `2^53` alongside floating-point subdivision bounds.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum CellCount {
-    Exact(crate::exact::U384),
-    Approx(f64),
+impl PartialOrd for CellCount {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
 }
 
 impl CellCount {
@@ -264,58 +280,45 @@ impl CellCount {
         Self::Exact(v)
     }
 
-    pub(crate) fn from_f64(v: f64) -> Self {
-        Self::Approx(v)
-    }
-
-    pub(crate) fn to_f64_approx(self) -> f64 {
-        match self {
-            Self::Exact(v) => v.to_f64(),
-            Self::Approx(v) => v,
-        }
+    pub(crate) fn at_least_pow2(exp: u32) -> Self {
+        Self::AtLeastPow2(exp)
     }
 
     pub(crate) fn to_usize_exact(self) -> Option<usize> {
         match self {
             Self::Exact(v) => v.to_u128().and_then(|n| usize::try_from(n).ok()),
-            Self::Approx(_) => None,
+            Self::AtLeastPow2(_) => None,
         }
     }
 
     pub(crate) fn mul(self, other: Self) -> Self {
         match (self, other) {
-            (Self::Exact(a), Self::Exact(b)) => a
-                .checked_mul(b)
-                .map_or_else(|| Self::Approx(a.to_f64() * b.to_f64()), Self::Exact),
-            (a, b) => Self::Approx(a.to_f64_approx() * b.to_f64_approx()),
-        }
-    }
-
-    pub(crate) fn max(self, other: Self) -> Self {
-        match (self, other) {
-            (Self::Exact(a), Self::Exact(b)) => Self::Exact(a.max(b)),
-            (Self::Exact(a), Self::Approx(b)) => {
-                if cmp_u384_f64(a, b) != Ordering::Less {
-                    Self::Exact(a)
+            (Self::Exact(a), Self::Exact(b)) => a.checked_mul(b).map_or_else(
+                || {
+                    let exp = a
+                        .bit_len()
+                        .saturating_add(b.bit_len())
+                        .saturating_sub(2)
+                        .max(384);
+                    Self::AtLeastPow2(exp)
+                },
+                Self::Exact,
+            ),
+            (Self::Exact(a), Self::AtLeastPow2(e)) | (Self::AtLeastPow2(e), Self::Exact(a)) => {
+                if a.is_zero() {
+                    Self::ZERO
                 } else {
-                    Self::Approx(b)
+                    Self::AtLeastPow2(e.saturating_add(a.bit_len() - 1))
                 }
             }
-            (Self::Approx(a), Self::Exact(b)) => {
-                if cmp_u384_f64(b, a) != Ordering::Less {
-                    Self::Exact(b)
-                } else {
-                    Self::Approx(a)
-                }
-            }
-            (Self::Approx(a), Self::Approx(b)) => Self::Approx(a.max(b)),
+            (Self::AtLeastPow2(a), Self::AtLeastPow2(b)) => Self::AtLeastPow2(a.saturating_add(b)),
         }
     }
 
     pub(crate) fn exceeds_usize(self, limit: usize) -> bool {
         match self {
             Self::Exact(v) => v > crate::exact::U384::from_u64(limit as u64),
-            Self::Approx(v) => v > limit as f64,
+            Self::AtLeastPow2(e) => e >= usize::BITS || (1usize << e) > limit,
         }
     }
 
@@ -323,110 +326,63 @@ impl CellCount {
         match self {
             Self::Exact(v) => v
                 .checked_add(crate::exact::U384::from_u64(used as u64))
-                .map_or_else(|| Self::Approx(2.0_f64.powi(384)), Self::Exact),
-            Self::Approx(v) => {
-                if v.is_finite() && v >= 0.0 && v <= ((1u64 << 53) as f64) {
-                    Self::Exact(crate::exact::U384::from_u128(used as u128 + v as u128))
-                } else {
-                    Self::Approx(used as f64 + v)
-                }
-            }
+                .map_or(Self::AtLeastPow2(384), Self::Exact),
+            Self::AtLeastPow2(e) => Self::AtLeastPow2(e),
         }
     }
 
     pub(crate) fn to_u128_bounded(self) -> Option<u128> {
         match self {
             Self::Exact(v) => v.to_u128().filter(|&n| n <= u128::MAX / 2),
-            Self::Approx(v) => {
-                (v.is_finite() && v >= 0.0 && v <= (u128::MAX / 2) as f64).then_some(v as u128)
-            }
+            Self::AtLeastPow2(e) => (e < 127).then(|| 1u128 << e),
         }
     }
 
     pub(crate) fn format(self) -> String {
         match self {
             Self::Exact(v) => v.to_decimal_string(),
-            Self::Approx(v) => format_float_count(v),
+            Self::AtLeastPow2(e) => format!("2^{e}"),
         }
     }
 }
 
-fn cmp_u384_f64(a: crate::exact::U384, b: f64) -> Ordering {
-    if b.is_nan() || b < 0.0 {
-        return Ordering::Greater;
-    }
-    if b == 0.0 {
-        return if a.is_zero() {
-            Ordering::Equal
-        } else {
-            Ordering::Greater
-        };
-    }
-    if b.is_infinite() {
-        return Ordering::Less;
-    }
-    if b < 1.0 {
-        return if a.is_zero() {
-            Ordering::Less
-        } else {
-            Ordering::Greater
-        };
-    }
-    let bits = b.to_bits();
-    let exp = (((bits >> 52) & 0x7ff) as i32) - 1023;
-    if exp >= 384 {
-        return Ordering::Less;
-    }
-    let mant = (1u64 << 52) | (bits & ((1u64 << 52) - 1));
-    let shift = exp - 52;
-    let (b_floor, has_frac) = if shift >= 0 {
-        (crate::exact::U384::from_u64(mant).shl(shift as u32), false)
-    } else {
-        let down = (-shift) as u32;
-        let floor = mant >> down;
-        let frac = (mant & ((1u64 << down) - 1)) != 0;
-        (crate::exact::U384::from_u64(floor), frac)
-    };
-    match a.cmp(&b_floor) {
-        Ordering::Equal => {
-            if has_frac {
-                Ordering::Less
-            } else {
-                Ordering::Equal
-            }
-        }
-        ord => ord,
-    }
-}
-
-/// Order-independent cell-count accumulator: tracks the exact `U384` sum while
-/// it fits in 384 bits, and falls back to the exact commutative and associative
-/// lower bound `max(2^384, max_term)` once any term or partial sum exceeds
-/// `U384`.
+/// Order-independent cell-count accumulator: tracks the exact `U384` sum of
+/// all exact terms while they fit in 384 bits, and falls back to a commutative,
+/// associative, mathematically provable lower bound (`max` over `max_term` and
+/// `exact_terms_sum`, or `2^384` when the exact terms alone exceed `U384`).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct CellCountAccum {
-    exact_sum: Option<crate::exact::U384>,
+    exact_terms_sum: Option<crate::exact::U384>,
+    saw_pow2: bool,
     max_term: CellCount,
 }
 
 impl CellCountAccum {
     pub(crate) const ZERO: Self = Self {
-        exact_sum: Some(crate::exact::U384::ZERO),
+        exact_terms_sum: Some(crate::exact::U384::ZERO),
+        saw_pow2: false,
         max_term: CellCount::ZERO,
     };
 
     pub(crate) fn add(&mut self, term: CellCount) {
         self.max_term = self.max_term.max(term);
-        self.exact_sum = match (self.exact_sum, term) {
-            (Some(sum), CellCount::Exact(v)) => sum.checked_add(v),
-            _ => None,
-        };
+        match term {
+            CellCount::Exact(v) => {
+                if let Some(sum) = self.exact_terms_sum {
+                    self.exact_terms_sum = sum.checked_add(v);
+                }
+            }
+            CellCount::AtLeastPow2(_) => {
+                self.saw_pow2 = true;
+            }
+        }
     }
 
     pub(crate) fn finish(self) -> CellCount {
-        match self.exact_sum {
-            Some(sum) => CellCount::Exact(sum),
-            None => self.max_term.max(CellCount::Approx(2.0_f64.powi(384))),
+        match (self.exact_terms_sum, self.saw_pow2) {
+            (Some(sum), false) => CellCount::Exact(sum),
+            (Some(sum), true) => self.max_term.max(CellCount::Exact(sum)),
+            (None, _) => self.max_term.max(CellCount::AtLeastPow2(384)),
         }
     }
 }

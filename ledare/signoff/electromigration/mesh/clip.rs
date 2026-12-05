@@ -99,7 +99,14 @@ fn exact_divisions(long_s: U384, short_s: U384, aspect: f64) -> Result<CellCount
             }
         } else {
             let ratio = (long_s.to_f64() / short_s.to_f64()) / aspect;
-            Ok(CellCount::from_f64(ceil_count(ratio)?))
+            let _ = ceil_count(ratio)?;
+            // `long_s >= 2^(L - 1)` and `denom_base < 2^D`, so
+            // `ceil(long_s * 2^k / denom_base) > 2^(L + k - D - 1)` (>= 2^192).
+            let lb_exp = long_s
+                .bit_len()
+                .saturating_add(k)
+                .saturating_sub(denom_base.bit_len().saturating_add(1));
+            Ok(CellCount::at_least_pow2(lb_exp))
         }
     }
 }

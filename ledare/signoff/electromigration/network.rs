@@ -1608,7 +1608,12 @@ fn check_layer_feature_visit_minima(
         }
         for (layer, _) in wire_layers {
             let (shape_count, face_count, pin_count, min_visits) = counts[layer];
-            if min_visits > limit {
+            let bvh_cost = if face_count > 0 || pin_count > 0 {
+                exact::symmetric_bvh_build_steps(shape_count)
+            } else {
+                0
+            };
+            if bvh_cost.saturating_add(min_visits) > limit {
                 if pin_count > 0 {
                     return Err(Raised::Memory(format!(
                         "net {net}, layer {layer} ({shape_count} shapes, {pin_count} pins, piece-pin \
@@ -1818,31 +1823,78 @@ struct AssignedLayerFeatures {
 }
 
 #[allow(clippy::too_many_arguments)]
+fn build_layer_assign_bvh(
+    net: &str,
+    layer: &str,
+    piece_rects: &[Rect],
+    shape_to_piece: &[usize],
+    face_count: usize,
+    pin_count: usize,
+    visits_left: &mut usize,
+    visit_limit: usize,
+) -> Result<mesh::WorldRectBvh, Raised> {
+    let build_cost = exact::symmetric_bvh_build_steps(piece_rects.len());
+    if build_cost > *visits_left {
+        let kind = if pin_count > 0 {
+            format!("{pin_count} pins, piece-pin assignment")
+        } else {
+            format!("{face_count} faces, piece-face assignment")
+        };
+        return Err(Raised::Memory(format!(
+            "net {net}, layer {layer} ({} shapes, {kind}): too many spatial visits \
+             (more than {visit_limit} visits)",
+            piece_rects.len(),
+        )));
+    }
+    *visits_left -= build_cost;
+    Ok(mesh::WorldRectBvh::build(
+        piece_rects
+            .iter()
+            .copied()
+            .enumerate()
+            .map(|(si, r)| (r, shape_to_piece[si]))
+            .collect(),
+    ))
+}
+
+#[allow(clippy::too_many_arguments)]
 fn assign_layer_features_to_pieces(
     net: &str,
     layer: &str,
     piece_count: usize,
-    shape_count: usize,
-    layer_shape_bvh: &mesh::WorldRectBvh,
+    piece_rects: &[Rect],
+    shape_to_piece: &[usize],
     faces: &[&Face],
     pins: &[&Pin],
     layer_faces: &[usize],
     layer_pins: &[usize],
+    visit_limit: usize,
     face_pieces: &mut HashMap<usize, Vec<usize>>,
     pin_has_under: &mut HashSet<usize>,
     pin_exit_pieces: &mut HashMap<usize, [Vec<usize>; 3]>,
 ) -> Result<AssignedLayerFeatures, Raised> {
-    let mut faces_by_piece: Vec<Vec<Rect>> = vec![Vec::new(); piece_count];
-    let mut pins_by_piece: Vec<Vec<(i128, i128)>> = vec![Vec::new(); piece_count];
     if layer_faces.is_empty() && layer_pins.is_empty() {
         return Ok(AssignedLayerFeatures {
-            faces_by_piece,
-            pins_by_piece,
+            faces_by_piece: vec![Vec::new(); piece_count],
+            pins_by_piece: vec![Vec::new(); piece_count],
         });
     }
-    let mut tag_stamped = vec![0usize; piece_count];
-    let mut visits_left = MOST_ENTRIES;
+    let shape_count = piece_rects.len();
+    let mut visits_left = visit_limit;
     let mut pairs_left = MOST_ENTRIES;
+    let layer_shape_bvh = build_layer_assign_bvh(
+        net,
+        layer,
+        piece_rects,
+        shape_to_piece,
+        layer_faces.len(),
+        layer_pins.len(),
+        &mut visits_left,
+        visit_limit,
+    )?;
+    let mut faces_by_piece: Vec<Vec<Rect>> = vec![Vec::new(); piece_count];
+    let mut pins_by_piece: Vec<Vec<(i128, i128)>> = vec![Vec::new(); piece_count];
+    let mut tag_stamped = vec![0usize; piece_count];
     let mut hit_pieces = Vec::new();
     let mut stamp = 0usize;
 
@@ -1862,7 +1914,7 @@ fn assign_layer_features_to_pieces(
             .map_err(|err| match err {
                 footprint::OverlapBudgetExceeded::Visits => Raised::Memory(format!(
                     "net {net}, layer {layer} ({shape_count} shapes, {} faces, piece-face \
-                     assignment): too many spatial visits (more than {MOST_ENTRIES} visits)",
+                     assignment): too many spatial visits (more than {visit_limit} visits)",
                     layer_faces.len(),
                 )),
                 footprint::OverlapBudgetExceeded::Pairs => Raised::Memory(format!(
@@ -1887,7 +1939,7 @@ fn assign_layer_features_to_pieces(
             .map_err(|_| {
                 Raised::Memory(format!(
                     "net {net}, layer {layer} ({shape_count} shapes, {} pins, piece-pin \
-                     assignment): too many spatial visits (more than {MOST_ENTRIES} visits)",
+                     assignment): too many spatial visits (more than {visit_limit} visits)",
                     layer_pins.len(),
                 ))
             })?
@@ -1916,7 +1968,7 @@ fn assign_layer_features_to_pieces(
                 .map_err(|err| match err {
                     footprint::OverlapBudgetExceeded::Visits => Raised::Memory(format!(
                         "net {net}, layer {layer} ({shape_count} shapes, {exit_count} pin exits, \
-                         piece-pin assignment): too many spatial visits (more than {MOST_ENTRIES} \
+                         piece-pin assignment): too many spatial visits (more than {visit_limit} \
                          visits)",
                     )),
                     footprint::OverlapBudgetExceeded::Pairs => Raised::Memory(format!(
@@ -2753,35 +2805,21 @@ impl<'a> Builder<'a> {
         } else {
             Vec::new()
         };
-        let assigned = if need_assign {
-            let assign_bvh = mesh::WorldRectBvh::build(
-                piece_rects
-                    .iter()
-                    .copied()
-                    .enumerate()
-                    .map(|(si, r)| (r, shape_to_piece[si]))
-                    .collect(),
-            );
-            assign_layer_features_to_pieces(
-                self.net,
-                layer,
-                groups.len(),
-                piece_rects.len(),
-                &assign_bvh,
-                &self.faces,
-                &self.pins,
-                layer_faces,
-                layer_pins,
-                &mut self.face_pieces,
-                &mut self.pin_has_under,
-                &mut self.pin_exit_pieces,
-            )?
-        } else {
-            AssignedLayerFeatures {
-                faces_by_piece: vec![Vec::new(); groups.len()],
-                pins_by_piece: vec![Vec::new(); groups.len()],
-            }
-        };
+        let assigned = assign_layer_features_to_pieces(
+            self.net,
+            layer,
+            groups.len(),
+            &piece_rects,
+            &shape_to_piece,
+            &self.faces,
+            &self.pins,
+            layer_faces,
+            layer_pins,
+            MOST_ENTRIES,
+            &mut self.face_pieces,
+            &mut self.pin_has_under,
+            &mut self.pin_exit_pieces,
+        )?;
         let layer_shape_bvh = if !candidate_arrays.is_empty() {
             Some(footprint::RectBvh::build_tagged(
                 piece_rects

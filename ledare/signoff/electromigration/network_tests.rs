@@ -2981,18 +2981,21 @@ fn attachment_distinguishes_visit_and_contact_budget_refusals() {
         rect: rect(0, 0, 10, 10),
     };
     let five_pins = vec![&valid_pin; 5];
+    let one_shape_bvh = exact::symmetric_bvh_build_steps(1);
+    assert_eq!(one_shape_bvh, 3);
     assert!(
-        check_layer_feature_visit_minima("a", &wire_layers, &[], &five_pins, 20).is_ok(),
-        "5 valid pins require 20 visits and must fit limit=20"
+        check_layer_feature_visit_minima("a", &wire_layers, &[], &five_pins, one_shape_bvh + 20)
+            .is_ok(),
+        "1 shape BVH (3) + 5 valid pins (20) require 23 visits and must fit limit=23"
     );
     let Err(Raised::Memory(pre_msg)) =
-        check_layer_feature_visit_minima("a", &wire_layers, &[], &five_pins, 19)
+        check_layer_feature_visit_minima("a", &wire_layers, &[], &five_pins, one_shape_bvh + 19)
     else {
-        panic!("5 valid pins (20 minimum visits) must refuse at limit=19");
+        panic!("1 shape BVH (3) + 5 valid pins (20) must refuse at limit=22");
     };
     assert!(
         pre_msg.contains("piece-pin assignment")
-            && pre_msg.contains("too many spatial visits (more than 19 visits)"),
+            && pre_msg.contains("too many spatial visits (more than 22 visits)"),
         "unexpected pre-check diagnostic: {pre_msg}"
     );
     const { assert!((MOST_ENTRIES / 4 + 1) * 4 > MOST_ENTRIES) };
@@ -3468,4 +3471,121 @@ fn append_layer_refuses_zero_budget_before_allocating_diagonal_buffers() {
         .append_layer("m1", one_diag(), &mut b_one)
         .expect("single diagonal succeeds at steps_left = 1");
     assert_eq!(b_one.steps_left, 0);
+}
+
+/// Per-layer feature-assignment BVH construction must precharge
+/// `symmetric_bvh_build_steps(piece_rects.len())` against the assignment visit
+/// budget before collecting BVH input or allocating BVH nodes (and before
+/// building the layer BVH in `check_layer_feature_visit_minima`).
+#[test]
+fn layer_feature_assignment_bvh_charges_build_before_allocating() {
+    let face = Face {
+        key: 0,
+        plate: 0,
+        layer: "m1".into(),
+        rect: rect(0, 0, 1, 1),
+    };
+    let faces = [&face];
+
+    // 1. Exact `1024 x 1024 = 1,048,576` nested boxes `(0, 0, i, j)` with one
+    //    face at `(0, 0)-(1, 1)` exceed `MOST_ENTRIES` during BVH construction
+    //    and refuse in both pre-check and `assign_layer_features_to_pieces`
+    //    before allocating BVH buffers.
+    let big_count = 1_024 * 1_024usize;
+    let wire_layers = vec![("m1", (0..big_count).collect::<Vec<usize>>())];
+    let Err(Raised::Memory(pre_msg)) =
+        check_layer_feature_visit_minima("a", &wire_layers, &faces, &[], MOST_ENTRIES)
+    else {
+        panic!("1,048,576 shapes + 1 face must refuse in pre-check against MOST_ENTRIES");
+    };
+    assert!(
+        pre_msg.contains("piece-face assignment") && pre_msg.contains(&MOST_ENTRIES.to_string()),
+        "unexpected pre-check message: {pre_msg}"
+    );
+
+    let mut big_rects = Vec::with_capacity(big_count);
+    for i in 1..=1_024i64 {
+        for j in 1..=1_024i64 {
+            big_rects.push(rect(0, 0, i, j));
+        }
+    }
+    let big_stp = vec![0usize; big_count];
+    let mut face_pieces = HashMap::new();
+    let mut pin_has_under = HashSet::new();
+    let mut pin_exit_pieces = HashMap::new();
+    let (res, held) = peak_of(|| {
+        assign_layer_features_to_pieces(
+            "a",
+            "m1",
+            1,
+            &big_rects,
+            &big_stp,
+            &faces,
+            &[],
+            &[0],
+            &[],
+            MOST_ENTRIES,
+            &mut face_pieces,
+            &mut pin_has_under,
+            &mut pin_exit_pieces,
+        )
+    });
+    assert!(
+        matches!(res, Err(Raised::Memory(ref msg)) if msg.contains("piece-face assignment")),
+        "expected Memory refusal before building 1M-shape assignment BVH, got {:?}",
+        res.err()
+    );
+    assert!(
+        held < 4 << 10,
+        "must not allocate assignment BVH buffers before budget check, allocated {held} bytes"
+    );
+
+    // 2. Tight boundary on 32 shapes + 1 face: `build_cost - 1` refuses before
+    //    allocating BVH buffers; `build_cost` deducts build cost leaving 0
+    //    visits so the first face query refuses.
+    let small_rects: Vec<Rect> = (1..=32i64).map(|i| rect(0, 0, i, i)).collect();
+    let small_stp = vec![0usize; 32];
+    let build_cost = exact::symmetric_bvh_build_steps(32);
+    let (res_short, held_short) = peak_of(|| {
+        assign_layer_features_to_pieces(
+            "a",
+            "m1",
+            1,
+            &small_rects,
+            &small_stp,
+            &faces,
+            &[],
+            &[0],
+            &[],
+            build_cost - 1,
+            &mut face_pieces,
+            &mut pin_has_under,
+            &mut pin_exit_pieces,
+        )
+    });
+    assert!(matches!(res_short, Err(Raised::Memory(_))));
+    assert!(
+        held_short < 4 << 10,
+        "must not allocate BVH at build_cost - 1, allocated {held_short} bytes"
+    );
+
+    let res_zero_query = assign_layer_features_to_pieces(
+        "a",
+        "m1",
+        1,
+        &small_rects,
+        &small_stp,
+        &faces,
+        &[],
+        &[0],
+        &[],
+        build_cost,
+        &mut face_pieces,
+        &mut pin_has_under,
+        &mut pin_exit_pieces,
+    );
+    assert!(
+        matches!(res_zero_query, Err(Raised::Memory(_))),
+        "build_cost alone leaves 0 visits for the face query and must refuse"
+    );
 }

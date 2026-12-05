@@ -9251,13 +9251,20 @@ fn reflected_overflow_aspect_refusal_prints_identical_cell_count() {
         acc_ba.add(t);
     }
     assert_eq!(acc_ab.finish(), acc_ba.finish());
+    assert_eq!(acc_ab.finish(), crate::mesh::CellCount::at_least_pow2(384));
+
+    // Mixing an `AtLeastPow2(200)` term with exact terms below `2^200` must
+    // preserve `2^200` rather than inflating to `2^384`.
+    let mut acc_mixed = crate::mesh::CellCountAccum::ZERO;
+    acc_mixed.add(crate::mesh::CellCount::from_usize(100));
+    acc_mixed.add(crate::mesh::CellCount::at_least_pow2(200));
     assert_eq!(
-        acc_ab.finish(),
-        crate::mesh::CellCount::from_f64(2.0_f64.powi(384))
+        acc_mixed.finish(),
+        crate::mesh::CellCount::at_least_pow2(200)
     );
 
-    // Adding `used` past `U384::MAX` degrades safely to `Approx(2^384)` without
-    // panicking or wrapping.
+    // Adding `used` past `U384::MAX` degrades safely to `AtLeastPow2(384)`
+    // without panicking or wrapping.
     let max_u384 = crate::exact::U384::ZERO
         .checked_add(crate::exact::U384::ONE.shl(383))
         .expect("2^383")
@@ -9267,5 +9274,27 @@ fn reflected_overflow_aspect_refusal_prints_identical_cell_count() {
                 .sub(crate::exact::U384::ONE),
         );
     let added = crate::mesh::CellCount::from_u384(max_u384).add_usize(1);
-    assert_eq!(added, crate::mesh::CellCount::from_f64(2.0_f64.powi(384)));
+    assert_eq!(added, crate::mesh::CellCount::at_least_pow2(384));
+
+    // A `1 x 1` unbounded square at `aspect = 5 * 2^-200` requires exactly
+    // `ceil(2^200 / 5)^2 ~ 1.0329e119` cells (> `2^394`); both overflow
+    // multiplication and diagnostic formatting must report a provable lower
+    // bound (`2^394`), never exceeding the true count.
+    let unit = [rect(0, 0, 1, 1)];
+    let tiny_aspect = 5.0 * 2.0_f64.powi(-200);
+    let unit_u = build_piece_union(&unit, &mut DiagonalBudget::default()).expect("unit union");
+    let unit_f = build_piece_features(&unit_u, &[], &[], &[], None, 3, 1).expect("unit feat");
+    let unit_qt = build_quadtree(&unit_u, &unit_f, None, tiny_aspect, 1, 3, None).expect("unit qt");
+    match crate::mesh::clip_and_build_mesh(&unit_qt, &unit_f, 1, false) {
+        Err(crate::mesh::MeshError::Memory(
+            err @ crate::mesh::MeshMemoryError::Cells { most, counted, .. },
+        )) => {
+            assert_eq!(most, 1);
+            assert_eq!(counted, crate::mesh::CellCount::at_least_pow2(394));
+            let msg = err.format_standalone();
+            assert!(msg.contains("at least 2^394 cells"), "{msg}");
+        }
+        Err(other) => panic!("expected provable 2^394 lower-bound refusal, got {other:?}"),
+        Ok(_) => panic!("expected Cells refusal at most = 1"),
+    }
 }
