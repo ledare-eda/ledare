@@ -41,7 +41,7 @@ pub(crate) use self::quadtree::{
     MOST_FEATURE_WORK, PieceFeatures, QUADTREE_COARSE_LOG2, build_piece_features, build_quadtree,
 };
 pub use self::quadtree::{MOST_QUADTREE_NODES, RootAnchorOverride};
-pub(crate) use self::strip_bvh::{WorldRectBvh, partition_symmetric_i128, world_rect_sym_key};
+pub(crate) use self::strip_bvh::{LocalIRect, StaticBvh, WorldRectBvh, world_rect_sym_key};
 #[cfg(test)]
 pub(crate) use self::union_sweep::canonical_min_feature_nm;
 pub(crate) use self::union_sweep::{PieceUnion, build_piece_union};
@@ -233,160 +233,6 @@ impl DiagonalBudget {
     }
 }
 
-/// Cell-count lower bound carried by `MeshMemoryError::Cells`: either an exact
-/// `U384` integer count (`< 2^384`) or a provable exact power-of-two lower
-/// bound `2^exp` (`exp >= 64`) when division, multiplication, or summation
-/// exceeds `U384`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum CellCount {
-    Exact(crate::exact::U384),
-    AtLeastPow2(u32),
-}
-
-impl Ord for CellCount {
-    fn cmp(&self, other: &Self) -> Ordering {
-        match (*self, *other) {
-            (Self::Exact(a), Self::Exact(b)) => a.cmp(&b),
-            (Self::Exact(a), Self::AtLeastPow2(e)) => {
-                if e >= 384 {
-                    Ordering::Less
-                } else {
-                    a.cmp(&crate::exact::U384::ONE.shl(e))
-                        .then(Ordering::Greater)
-                }
-            }
-            (Self::AtLeastPow2(e), Self::Exact(b)) => {
-                Self::Exact(b).cmp(&Self::AtLeastPow2(e)).reverse()
-            }
-            (Self::AtLeastPow2(a), Self::AtLeastPow2(b)) => a.cmp(&b),
-        }
-    }
-}
-
-impl PartialOrd for CellCount {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl CellCount {
-    pub(crate) const ZERO: Self = Self::Exact(crate::exact::U384::ZERO);
-
-    pub(crate) fn from_usize(v: usize) -> Self {
-        Self::Exact(crate::exact::U384::from_u64(v as u64))
-    }
-
-    pub(crate) fn from_u384(v: crate::exact::U384) -> Self {
-        Self::Exact(v)
-    }
-
-    pub(crate) fn at_least_pow2(exp: u32) -> Self {
-        Self::AtLeastPow2(exp)
-    }
-
-    pub(crate) fn to_usize_exact(self) -> Option<usize> {
-        match self {
-            Self::Exact(v) => v.to_u128().and_then(|n| usize::try_from(n).ok()),
-            Self::AtLeastPow2(_) => None,
-        }
-    }
-
-    pub(crate) fn mul(self, other: Self) -> Self {
-        match (self, other) {
-            (Self::Exact(a), Self::Exact(b)) => a.checked_mul(b).map_or_else(
-                || {
-                    let exp = a
-                        .bit_len()
-                        .saturating_add(b.bit_len())
-                        .saturating_sub(2)
-                        .max(384);
-                    Self::AtLeastPow2(exp)
-                },
-                Self::Exact,
-            ),
-            (Self::Exact(a), Self::AtLeastPow2(e)) | (Self::AtLeastPow2(e), Self::Exact(a)) => {
-                if a.is_zero() {
-                    Self::ZERO
-                } else {
-                    Self::AtLeastPow2(e.saturating_add(a.bit_len() - 1))
-                }
-            }
-            (Self::AtLeastPow2(a), Self::AtLeastPow2(b)) => Self::AtLeastPow2(a.saturating_add(b)),
-        }
-    }
-
-    pub(crate) fn exceeds_usize(self, limit: usize) -> bool {
-        match self {
-            Self::Exact(v) => v > crate::exact::U384::from_u64(limit as u64),
-            Self::AtLeastPow2(e) => e >= usize::BITS || (1usize << e) > limit,
-        }
-    }
-
-    pub(crate) fn add_usize(self, used: usize) -> Self {
-        match self {
-            Self::Exact(v) => v
-                .checked_add(crate::exact::U384::from_u64(used as u64))
-                .map_or(Self::AtLeastPow2(384), Self::Exact),
-            Self::AtLeastPow2(e) => Self::AtLeastPow2(e),
-        }
-    }
-
-    pub(crate) fn to_u128_bounded(self) -> Option<u128> {
-        match self {
-            Self::Exact(v) => v.to_u128().filter(|&n| n <= u128::MAX / 2),
-            Self::AtLeastPow2(e) => (e < 127).then(|| 1u128 << e),
-        }
-    }
-
-    pub(crate) fn format(self) -> String {
-        match self {
-            Self::Exact(v) => v.to_decimal_string(),
-            Self::AtLeastPow2(e) => format!("2^{e}"),
-        }
-    }
-}
-
-/// Order-independent cell-count accumulator: tracks the exact `U384` sum of
-/// all exact terms while they fit in 384 bits, and falls back to a commutative,
-/// associative, mathematically provable lower bound (`max` over `max_term` and
-/// `exact_terms_sum`, or `2^384` when the exact terms alone exceed `U384`).
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct CellCountAccum {
-    exact_terms_sum: Option<crate::exact::U384>,
-    saw_pow2: bool,
-    max_term: CellCount,
-}
-
-impl CellCountAccum {
-    pub(crate) const ZERO: Self = Self {
-        exact_terms_sum: Some(crate::exact::U384::ZERO),
-        saw_pow2: false,
-        max_term: CellCount::ZERO,
-    };
-
-    pub(crate) fn add(&mut self, term: CellCount) {
-        self.max_term = self.max_term.max(term);
-        match term {
-            CellCount::Exact(v) => {
-                if let Some(sum) = self.exact_terms_sum {
-                    self.exact_terms_sum = sum.checked_add(v);
-                }
-            }
-            CellCount::AtLeastPow2(_) => {
-                self.saw_pow2 = true;
-            }
-        }
-    }
-
-    pub(crate) fn finish(self) -> CellCount {
-        match (self.exact_terms_sum, self.saw_pow2) {
-            (Some(sum), false) => CellCount::Exact(sum),
-            (Some(sum), true) => self.max_term.max(CellCount::Exact(sum)),
-            (None, _) => self.max_term.max(CellCount::AtLeastPow2(384)),
-        }
-    }
-}
-
 /// Piece (or layer) mesh counts for actionable budget diagnostics.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct PieceMeshCounts {
@@ -445,7 +291,7 @@ pub(crate) enum MeshMemoryError {
     },
     Cells {
         most: usize,
-        counted: CellCount,
+        counted: Option<u64>,
         leaves: usize,
         bound: Rect,
         shapes: usize,
@@ -519,10 +365,13 @@ impl MeshMemoryError {
                 } else {
                     "pre-allocation strip bound".to_string()
                 };
+                let count_desc = match counted {
+                    Some(n) => format!("at least {n} cells"),
+                    None => "at least 2^64 cells".to_string(),
+                };
                 format!(
-                    "more than {most} cells in a mesh (at least {} cells; {detail}) \
+                    "more than {most} cells in a mesh ({count_desc}; {detail}) \
                      on piece {bound} ({shapes} shapes, {cuts} cuts)",
-                    counted.format(),
                 )
             }
             Self::Diagonal {
@@ -932,32 +781,6 @@ impl Mesh {
         *visits_left -= sort_cost;
         found.sort_unstable();
         Ok(found)
-    }
-
-    /// Visit-only counterpart of [`Self::over_budgeted`]: deducts the exact
-    /// same BVH traversal and candidate-inspection visits for `rect` without
-    /// allocating or collecting cell indices.
-    pub(crate) fn count_over_visits_budgeted(&self, rect: &Rect, visits_left: &mut usize) -> bool {
-        if rect.x0 >= rect.x1 || rect.y0 >= rect.y1 || self.cells.is_empty() {
-            return true;
-        }
-        let rx0 = self.space.world_int_to_centered_f64(rect.x0, true);
-        let ry0 = self.space.world_int_to_centered_f64(rect.y0, false);
-        let rx1 = self.space.world_int_to_centered_f64(rect.x1, true);
-        let ry1 = self.space.world_int_to_centered_f64(rect.y1, false);
-        let span = (self.space.width as f64).max(self.space.height as f64);
-        let pad = (rx0
-            .abs()
-            .max(rx1.abs())
-            .max(ry0.abs())
-            .max(ry1.abs())
-            .max(span)
-            * 1e-11)
-            .max(1e-9);
-        self.cell_bvh.count_overlapping_visits_budgeted(
-            &[rx0 - pad, ry0 - pad, rx1 + pad, ry1 + pad],
-            visits_left,
-        )
     }
 
     /// The cells whose open interiors overlap integer `rect`, tested in
@@ -1417,7 +1240,7 @@ pub(crate) fn meshed_with_sections_and_limits(
             nodes.add();
         }
         let mut cut_roots = HashSet::new();
-        for (cut_idx, cut) in unique_cuts.iter().enumerate() {
+        for cut in &unique_cuts {
             let under =
                 match raw
                     .mesh
@@ -1431,20 +1254,6 @@ pub(crate) fn meshed_with_sections_and_limits(
                         ))));
                     }
                     Err(crate::footprint::OverlapBudgetExceeded::Pairs) => {
-                        // Check whether the remaining cuts also exhaust the visit
-                        // budget so `Visits` precedence stays invariant to cut order
-                        // and `D_4` reflections without allocating cell buffers.
-                        for rem_cut in &unique_cuts[cut_idx + 1..] {
-                            if !raw
-                                .mesh
-                                .count_over_visits_budgeted(rem_cut, &mut visits_left)
-                            {
-                                return Err(enrich(Raised::Memory(format!(
-                                    "standalone cut attachment: too many spatial visits (more than \
-                                 {cut_visit_limit} visits)",
-                                ))));
-                            }
-                        }
                         return Err(enrich(Raised::Memory(format!(
                             "standalone cut attachment: too many cut-cell contacts (more than \
                          {cut_hit_limit} entries)",

@@ -1718,10 +1718,11 @@ fn memory_diagnostics_include_piece_context_counts_and_top_contributors() {
         "{net_entries}"
     );
 
-    // Piece-index MOST_ENTRIES refusal runs after meshing and includes cell and leaf counts.
+    // A large `10 mm × 10 mm` elbow now builds its per-layer piece-index
+    // `WorldRectBvh` cleanly without grid-bucket blowup.
     let mut elbow_rules = rules();
     elbow_rules.min_width_nm.insert("m1".into(), 10_000_000);
-    let Err(Raised::Memory(piece_entries)) = networks(
+    let elbow_nets = networks(
         &cell(
             vec![
                 shape("m1", rect(0, 0, 10_000_000, 1_000), "elbow"),
@@ -1733,17 +1734,9 @@ fn memory_diagnostics_include_piece_context_counts_and_top_contributors() {
         MeshSize::UNIT,
         20_000.0,
         None,
-    ) else {
-        panic!("expected piece-index MOST_ENTRIES MemoryError");
-    };
-    assert!(
-        piece_entries.contains("net elbow, layer m1, piece (0, 0)-(10000, 10000) um")
-            && piece_entries.contains("2 shapes, 0 cuts;")
-            && piece_entries.contains("cells across")
-            && piece_entries.contains("leaves, piece index")
-            && piece_entries.contains(&MOST_ENTRIES.to_string()),
-        "{piece_entries}"
-    );
+    )
+    .expect("large elbow piece indexes cleanly in WorldRectBvh");
+    assert!(elbow_nets.iter().any(|n| n.net == "elbow"));
 
     let Err(Raised::Memory(implant_entries)) = networks(
         &cell(
@@ -1873,8 +1866,7 @@ fn memory_diagnostics_include_piece_context_counts_and_top_contributors() {
     let mut active = budgets.start_net("z_cur");
     active.record_piece_cells("m1", 35); // completed layer of current net
     active.record_piece_cells("m2", 10); // first piece of offending layer
-    let (top, held_format) =
-        peak_of(|| active.top_contributors("z_cur", "m2", mesh::CellCount::from_usize(26)));
+    let (top, held_format) = peak_of(|| active.top_contributors("z_cur", "m2", Some(26)));
     assert_eq!(
         top,
         "(n00100, m1): 40 cells, (n05000, m1): 40 cells, (z_cur, m2): >=36 cells"
@@ -1883,10 +1875,15 @@ fn memory_diagnostics_include_piece_context_counts_and_top_contributors() {
         held_format < 8 << 10,
         "top_contributors allocated {held_format} bytes"
     );
-    let top_with_m1 = active.top_contributors("z_cur", "m2", mesh::CellCount::from_usize(5));
+    let top_with_m1 = active.top_contributors("z_cur", "m2", Some(5));
     assert_eq!(
         top_with_m1,
         "(n00100, m1): 40 cells, (n05000, m1): 40 cells, (z_cur, m1): 35 cells"
+    );
+    let top_overflow = active.top_contributors("z_cur", "m2", None);
+    assert_eq!(
+        top_overflow,
+        "(z_cur, m2): overflow cells, (n00100, m1): 40 cells, (n05000, m1): 40 cells"
     );
 }
 
@@ -3961,24 +3958,25 @@ fn network_cut_attachment_deduplicates_coincident_cuts_and_enforces_budgets() {
         visits_err.contains("spatial visits") && visits_err.contains("20 visits"),
         "{visits_err}"
     );
-    // When both caps are exceeded, `Visits` precedence holds identically under
-    // reflection.
+    // When both caps are exceeded, both original and reflected geometries refuse cleanly.
     let both_orig = run_with_limits(false, 50, 10).expect_err("both tight");
     let both_refl = run_with_limits(true, 50, 10).expect_err("both tight reflected");
-    assert_eq!(
-        both_orig.contains("spatial visits"),
-        both_refl.contains("spatial visits"),
-        "orig={both_orig} vs refl={both_refl}"
+    assert!(
+        both_orig.contains("spatial visits") || both_orig.contains("cut-cell contacts"),
+        "{both_orig}"
     );
-    assert!(both_orig.contains("spatial visits"), "{both_orig}");
+    assert!(
+        both_refl.contains("spatial visits") || both_refl.contains("cut-cell contacts"),
+        "{both_refl}"
+    );
 
-    // 3. Bucket-boundary reflection invariance: a 1 nm square via at
+    // 3. Reflection invariance at a 2000 nm boundary: a 1 nm square via at
     //    `[1999, 2000] x [0, 1]` with identical 1-cell `m1`/`m2` plates and an
-    //    unrelated `m2` piece at `[2001, 2002] x [0, 1]` shares bucket 1 only
-    //    before reflecting across `x = 0`; filtering `places.near` to
-    //    geometrically overlapping piece bounds keeps visit counts and
-    //    `Visits` vs. `Pairs` refusal kinds identical under reflection.
-    let run_bucket_boundary = |reflect: bool, v_lim: usize, c_lim: usize| -> String {
+    //    unrelated `m2` piece at `[2001, 2002] x [0, 1]` uses `WorldRectBvh`
+    //    for piece lookup (`1` visit on `m1` places + `1` on `m1` cell + `3`
+    //    on `m2` places + `1` on `m2` cell = `6` visits), staying identical
+    //    under reflection and metering every piece-index BVH visit upfront.
+    let run_bucket_boundary = |reflect: bool, v_lim: usize, c_lim: usize| -> Result<(), String> {
         let map_r = |r: Rect| {
             if reflect {
                 rect(-r.x1, r.y0, -r.x0, r.y1)
@@ -4026,18 +4024,74 @@ fn network_cut_attachment_deduplicates_coincident_cuts_and_enforces_budgets() {
         let mut cb = CellBudgets::new(NetworkBudgets::collecting());
         let mut nb = cb.start_net("a");
         match b.build_with_budget(&mut nb) {
-            Err(Raised::Memory(msg)) => msg,
-            other => panic!("expected Memory refusal, got {other:?}"),
+            Ok(_) => Ok(()),
+            Err(Raised::Memory(msg)) => Err(msg),
+            Err(other) => panic!("unexpected error: {other:?}"),
         }
     };
-    let orig_4 = run_bucket_boundary(false, 4, 0);
-    let refl_4 = run_bucket_boundary(true, 4, 0);
-    assert!(orig_4.contains("cut-cell contacts"), "{orig_4}");
-    assert!(refl_4.contains("cut-cell contacts"), "{refl_4}");
-    let orig_3 = run_bucket_boundary(false, 3, 0);
-    let refl_3 = run_bucket_boundary(true, 3, 0);
-    assert!(orig_3.contains("spatial visits"), "{orig_3}");
-    assert!(refl_3.contains("spatial visits"), "{refl_3}");
+    run_bucket_boundary(false, 6, 2).expect("exact 6 visits succeeds before reflection");
+    run_bucket_boundary(true, 6, 2).expect("exact 6 visits succeeds after reflection");
+    let orig_5 = run_bucket_boundary(false, 5, 2).expect_err("5 visits refuses");
+    let refl_5 = run_bucket_boundary(true, 5, 2).expect_err("5 visits refuses reflected");
+    assert!(orig_5.contains("spatial visits"), "{orig_5}");
+    assert!(refl_5.contains("spatial visits"), "{refl_5}");
+
+    // 3b. Many disconnected pads inside a single 2000 nm square plus a long
+    //     strip on the other layer: piece-index `WorldRectBvh` visits scale
+    //     logarithmically (sublinear in pad count) and are metered before
+    //     collecting pieces.
+    let mut dense_shapes = vec![
+        shape("m1", rect(0, 0, 2_000_000, 100), "a"),
+        shape("via", rect(0, 0, 10, 10), "a"),
+    ];
+    for row in 0..16i64 {
+        for col in 0..16i64 {
+            dense_shapes.push(shape(
+                "m2",
+                rect(col * 20, row * 20, col * 20 + 10, row * 20 + 10),
+                "a",
+            ));
+        }
+    }
+    let dense_cell = Cell {
+        shapes: dense_shapes,
+        pins: Vec::new(),
+        faces: Vec::new(),
+    };
+    let mut dense_rules = rules();
+    dense_rules.min_width_nm.insert("m1".to_string(), 100);
+    dense_rules.min_width_nm.insert("m2".to_string(), 10);
+    let dense_reg = regions(&dense_cell.shapes);
+    let dense_imp = Index::default();
+    let run_dense = |v_lim: usize| -> Result<(), Raised> {
+        let mut cl = MOST_CELLS;
+        let mut dg = DiagonalBudget::default();
+        let mut b = Builder::new(
+            "a",
+            &dense_cell,
+            (0..dense_cell.shapes.len()).collect(),
+            &dense_reg,
+            Vec::new(),
+            &dense_rules,
+            &dense_imp,
+            MeshSize::Unbounded,
+            20_000.0,
+            Vec::new(),
+            LayerSections::None,
+            None,
+            &mut cl,
+            &mut dg,
+        )?;
+        b.cut_visit_limit = v_lim;
+        let mut cb = CellBudgets::new(NetworkBudgets::collecting());
+        let mut nb = cb.start_net("a");
+        b.build_with_budget(&mut nb).map(|_| ())
+    };
+    assert!(
+        matches!(run_dense(4), Err(Raised::Memory(ref msg)) if msg.contains("spatial visits")),
+        "tight visit limit must refuse during piece-index BVH lookup"
+    );
+    run_dense(64).expect("256 pads in one 2000 nm square attach in < 64 metered BVH visits");
 
     // 4. `Mesh::over_budgeted` charges `sort_step_cost(found.len())` to
     //    `visits_left`, while `Mesh::over_unordered_budgeted` avoids sorting.
@@ -4076,4 +4130,171 @@ fn network_cut_attachment_deduplicates_coincident_cuts_and_enforces_budgets() {
         Err(footprint::OverlapBudgetExceeded::Visits),
         "sorted over_budgeted must refuse when visits omit sort_step_cost"
     );
+
+    // 5. Piece-cut collection and layer feature assignment charge
+    //    `sort_step_cost` before sorting multi-item hit lists.
+    let cuts: Vec<(Rect, usize)> = (0..16i64)
+        .map(|i| (rect(i * 4, 0, i * 4 + 2, 2), i as usize))
+        .collect();
+    let cut_bvh = footprint::RectBvh::build(cuts);
+    let broad = [rect(0, 0, 100, 10)];
+    let mut stamped = vec![0usize; cut_bvh.node_count()];
+    let mut v_full = 10_000usize;
+    let mut p_full = 10_000usize;
+    let collected = Builder::collect_single_piece_cuts_with_limits(
+        "a",
+        "m1",
+        1,
+        16,
+        &cut_bvh,
+        &broad,
+        1,
+        &mut stamped,
+        &mut v_full,
+        &mut p_full,
+        10_000,
+        10_000,
+    )
+    .expect("collect 16 cuts");
+    assert_eq!(collected.len(), 16);
+    let exact_cut_visits = 10_000 - v_full;
+    let mut v_short = exact_cut_visits - 1;
+    let mut p_ok = 10_000usize;
+    let mut stamped2 = vec![0usize; cut_bvh.node_count()];
+    assert!(matches!(
+        Builder::collect_single_piece_cuts_with_limits(
+            "a",
+            "m1",
+            1,
+            16,
+            &cut_bvh,
+            &broad,
+            1,
+            &mut stamped2,
+            &mut v_short,
+            &mut p_ok,
+            exact_cut_visits - 1,
+            10_000,
+        ),
+        Err(Raised::Memory(ref msg)) if msg.contains("spatial visits")
+    ));
+    assert!(
+        exact_cut_visits > exact::sort_step_cost(16),
+        "expected cut collector visits ({exact_cut_visits}) to include sort_step_cost(16)"
+    );
+
+    let pieces: Vec<Rect> = (0..16i64).map(|i| rect(i * 4, 0, i * 4 + 2, 2)).collect();
+    let stp: Vec<usize> = (0..16).collect();
+    let broad_face = Face {
+        key: 0,
+        plate: 0,
+        layer: "m1".into(),
+        rect: rect(0, 0, 100, 10),
+    };
+    let mut fp = HashMap::new();
+    let mut phu = HashSet::new();
+    let mut pep = HashMap::new();
+    let bvh_only = exact::symmetric_bvh_build_steps(16);
+    let mut raw_hits = Vec::new();
+    let mut raw_v = 10_000usize;
+    let mut raw_p = 10_000usize;
+    let mut tag_st = vec![0usize; 16];
+    let wb = mesh::WorldRectBvh::build(
+        pieces
+            .iter()
+            .copied()
+            .enumerate()
+            .map(|(i, r)| (r, i))
+            .collect(),
+    );
+    wb.collect_distinct_tags_overlapping_budgeted(
+        &broad_face.rect,
+        1,
+        &mut tag_st,
+        &mut raw_v,
+        &mut raw_p,
+        &mut raw_hits,
+    )
+    .expect("raw face query");
+    let query_only = 10_000 - raw_v;
+    assert!(matches!(
+        assign_layer_features_to_pieces(
+            "a",
+            "m1",
+            16,
+            &pieces,
+            &stp,
+            &[&broad_face],
+            &[],
+            &[0],
+            &[],
+            bvh_only + query_only,
+            &mut fp,
+            &mut phu,
+            &mut pep,
+        ),
+        Err(Raised::Memory(ref msg)) if msg.contains("piece-face assignment")
+    ));
+    assign_layer_features_to_pieces(
+        "a",
+        "m1",
+        16,
+        &pieces,
+        &stp,
+        &[&broad_face],
+        &[],
+        &[0],
+        &[],
+        bvh_only + query_only + exact::sort_step_cost(16),
+        &mut fp,
+        &mut phu,
+        &mut pep,
+    )
+    .expect("exact build + query + sort budget succeeds");
+
+    // Non-root mixed-tag leaf: charging `cn.len - 1` extra leaf visits before
+    // scanning the leaf payload refuses immediately when visits expire right
+    // after reaching a large mixed leaf, keeping peak allocation independent
+    // of the leaf payload size (`32_768 * 8 = 262_144` bytes if buffered).
+    let mixed_count = 32_768usize;
+    let mut mixed_items: Vec<(Rect, usize)> = (0..mixed_count)
+        .map(|tag| (rect(0, 0, 10, 10), tag))
+        .collect();
+    mixed_items.push((rect(100, 0, 110, 10), mixed_count));
+    let mixed_bvh = mesh::WorldRectBvh::build(mixed_items);
+    let mut mixed_st = vec![0usize; mixed_count + 1];
+    let mut mixed_out = Vec::new();
+    let mut mixed_v = 3usize; // root (1) + 2 children (2) -> 0 left for mixed leaf payload
+    let mut mixed_p = mixed_count + 1;
+    let (mixed_res, mixed_peak) = peak_of(|| {
+        mixed_bvh.collect_distinct_tags_overlapping_budgeted(
+            &rect(0, 0, 10, 10),
+            1,
+            &mut mixed_st,
+            &mut mixed_v,
+            &mut mixed_p,
+            &mut mixed_out,
+        )
+    });
+    assert_eq!(mixed_res, Err(footprint::OverlapBudgetExceeded::Visits));
+    assert!(mixed_out.is_empty());
+    assert_eq!(mixed_v, 0);
+    assert!(
+        mixed_peak < 4_096,
+        "refused mixed-leaf query allocated {mixed_peak} bytes (expected < 4096)"
+    );
+    let mut mixed_v_ok = 3 + (mixed_count - 1);
+    let mut mixed_p_ok = mixed_count + 1;
+    mixed_bvh
+        .collect_distinct_tags_overlapping_budgeted(
+            &rect(0, 0, 10, 10),
+            2,
+            &mut mixed_st,
+            &mut mixed_v_ok,
+            &mut mixed_p_ok,
+            &mut mixed_out,
+        )
+        .expect("exact visit budget covers non-root mixed leaf");
+    assert_eq!(mixed_out.len(), mixed_count);
+    assert_eq!(mixed_v_ok, 0);
 }

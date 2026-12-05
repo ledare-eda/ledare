@@ -808,17 +808,27 @@ pub(super) fn validate_aspect(aspect: f64) -> Result<(), Raised> {
     Ok(())
 }
 
+/// Outcome of checking the exact `U384` pre-allocation strip-area cell lower
+/// bound against the caller's cell cap `most`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum StripCellLowerBound {
+    /// The lower bound is at most `most`.
+    WithinLimit,
+    /// The lower bound exceeds `most` and fits in `u64`.
+    Exceeds(u64),
+    /// The lower bound exceeds `most` and is at least `2^64`.
+    ExceedsU64,
+}
+
 /// Exact `U384` pre-allocation cell lower bound over `H_strips` and `V_strips`:
 /// every cell overlapping a strip `s` has area `<= h_max(w(s))^2`, so
-/// `ceil(max(sum_H, sum_V) * 4^m / (k^2 * 4^K)) <= #emitted_cells`. Uses exact
-/// integer summation and comparison so the preflight decision and reported
-/// lower bound stay bit-for-bit invariant under all `D_4` symmetries.
-fn strip_cell_lower_bound_exceeds(
+/// `ceil(max(sum_H, sum_V) * 4^m / (k^2 * 4^K)) <= #emitted_cells`.
+fn check_strip_cell_lower_bound(
     union: &PieceUnion,
     dyadic: Dyadic,
     coarse_log2: u8,
     most: usize,
-) -> Option<U384> {
+) -> StripCellLowerBound {
     let mut sum_h = U384::ZERO;
     for r in &union.h_strips {
         let wx = (i128::from(r.x1) - i128::from(r.x0)) as u128;
@@ -841,9 +851,12 @@ fn strip_cell_lower_bound_exceeds(
     let den = k.mul(k).shl(2 * u32::from(coarse_log2));
     let rhs = U384::from_u64(most as u64).mul(den);
     if lhs <= rhs {
-        return None;
+        return StripCellLowerBound::WithinLimit;
     }
-    Some(lhs.div_ceil(den))
+    match lhs.div_ceil(den).to_u64() {
+        Some(n) => StripCellLowerBound::Exceeds(n),
+        None => StripCellLowerBound::ExceedsU64,
+    }
 }
 
 /// Exact scaled-`i128` root coordinate frame for a dyadic `h_fine`, reusing
@@ -2070,7 +2083,7 @@ fn check_no_size_live_cells(
     if live > most {
         return Err(MeshError::Memory(MeshMemoryError::Cells {
             most,
-            counted: super::CellCount::from_usize(live),
+            counted: Some(live as u64),
             leaves: live,
             bound: features.bound,
             shapes: features.shapes_count,
@@ -2434,15 +2447,20 @@ fn build_quadtree_with_isolation_work(
         return build_no_size_refinement(features, aspect, most, isolation_work_left);
     };
 
-    if let Some(lb) = strip_cell_lower_bound_exceeds(union, dyadic, coarse_log2, most) {
-        return Err(MeshError::Memory(MeshMemoryError::Cells {
+    let cells_err = |counted| {
+        MeshError::Memory(MeshMemoryError::Cells {
             most,
-            counted: super::CellCount::from_u384(lb),
+            counted,
             leaves: 0,
             bound: features.bound,
             shapes: features.shapes_count,
             cuts: features.cuts_count,
-        }));
+        })
+    };
+    match check_strip_cell_lower_bound(union, dyadic, coarse_log2, most) {
+        StripCellLowerBound::WithinLimit => {}
+        StripCellLowerBound::Exceeds(n) => return Err(cells_err(Some(n))),
+        StripCellLowerBound::ExceedsU64 => return Err(cells_err(None)),
     }
 
     let mut frame =

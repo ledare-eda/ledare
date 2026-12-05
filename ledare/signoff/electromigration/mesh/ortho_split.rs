@@ -28,7 +28,7 @@ use super::ortho::{
 };
 use super::pruning::MAX_PRUNE_INDEX_FACES;
 use super::quadtree::PieceFeatures;
-use super::strip_bvh::partition_symmetric_f64;
+use super::strip_bvh::StaticBvh;
 use super::{Axis, MOST_RAW_DIAGONALS, Mesh, SpecialNode};
 use crate::Raised;
 use crate::exact::{next_up_pos, sign_side_doubled};
@@ -99,21 +99,17 @@ struct SourcedRoot {
     any_pin: bool,
 }
 
-struct SourcedTreeNode {
+#[derive(Clone, Copy)]
+struct SourcedSummary {
     bbox: [f64; 4],
     span_x: (LineKey, LineKey),
     span_y: (LineKey, LineKey),
     any_pin: bool,
-    start: u32,
-    len: u32,
-    is_leaf: bool,
 }
 
 struct SourcedTree {
     roots: Vec<SourcedRoot>,
-    nodes: Vec<SourcedTreeNode>,
-    child_pool: Vec<usize>,
-    leaf_items: Vec<usize>,
+    tree: StaticBvh<SourcedSummary, usize>,
 }
 
 impl SourcedTree {
@@ -164,93 +160,38 @@ impl SourcedTree {
                 });
             }
         }
-        let mut order: Vec<usize> = (0..roots.len()).collect();
-        let mut nodes = Vec::with_capacity(roots.len().saturating_mul(2));
-        let mut child_pool = Vec::with_capacity(roots.len().saturating_mul(2));
-        let mut leaf_items = Vec::with_capacity(roots.len());
-        if !order.is_empty() {
-            Self::build_slice(
-                &roots,
-                &mut order,
-                &mut nodes,
-                &mut child_pool,
-                &mut leaf_items,
-            );
-        }
-        Some(Self {
-            roots,
-            nodes,
-            child_pool,
-            leaf_items,
-        })
-    }
-
-    fn build_slice(
-        roots: &[SourcedRoot],
-        order: &mut [usize],
-        nodes: &mut Vec<SourcedTreeNode>,
-        child_pool: &mut Vec<usize>,
-        leaf_items: &mut Vec<usize>,
-    ) -> usize {
-        let first = &roots[order[0]];
-        let mut bbox = first.centered_box;
-        let mut span_x = first.span_x;
-        let mut span_y = first.span_y;
-        let mut any_pin = first.any_pin;
-        for &k in &order[1..] {
-            let r = &roots[k];
-            bbox = box_union_f64(&bbox, &r.centered_box);
-            span_x.0 = span_x.0.min(r.span_x.0);
-            span_x.1 = span_x.1.max(r.span_x.1);
-            span_y.0 = span_y.0.min(r.span_y.0);
-            span_y.1 = span_y.1.max(r.span_y.1);
-            any_pin |= r.any_pin;
-        }
-        let (ranges, n_ranges) = if order.len() <= 1 {
-            let mut r = [(0usize, 0usize); 9];
-            r[0] = (0, order.len());
-            (r, 1)
-        } else {
-            partition_symmetric_f64(order, |&k| {
+        let order: Vec<usize> = (0..roots.len()).collect();
+        let tree = StaticBvh::build_f64(
+            order,
+            |slice| {
+                let first = &roots[slice[0]];
+                let mut bbox = first.centered_box;
+                let mut span_x = first.span_x;
+                let mut span_y = first.span_y;
+                let mut any_pin = first.any_pin;
+                for &k in &slice[1..] {
+                    let r = &roots[k];
+                    bbox = box_union_f64(&bbox, &r.centered_box);
+                    span_x.0 = span_x.0.min(r.span_x.0);
+                    span_x.1 = span_x.1.max(r.span_x.1);
+                    span_y.0 = span_y.0.min(r.span_y.0);
+                    span_y.1 = span_y.1.max(r.span_y.1);
+                    any_pin |= r.any_pin;
+                }
+                SourcedSummary {
+                    bbox,
+                    span_x,
+                    span_y,
+                    any_pin,
+                }
+            },
+            |&k| {
                 let b = roots[k].centered_box;
                 [b[0] + b[2], b[1] + b[3], b[2] - b[0], b[3] - b[1]]
-            })
-        };
-        if n_ranges <= 1 {
-            let start = leaf_items.len() as u32;
-            leaf_items.extend_from_slice(order);
-            let idx = nodes.len();
-            nodes.push(SourcedTreeNode {
-                bbox,
-                span_x,
-                span_y,
-                any_pin,
-                start,
-                len: order.len() as u32,
-                is_leaf: true,
-            });
-            return idx;
-        }
-        let idx = nodes.len();
-        nodes.push(SourcedTreeNode {
-            bbox,
-            span_x,
-            span_y,
-            any_pin,
-            start: 0,
-            len: 0,
-            is_leaf: false,
-        });
-        let mut children = [0usize; 9];
-        for (ci, &(lo, hi)) in ranges[..n_ranges].iter().enumerate() {
-            children[ci] =
-                Self::build_slice(roots, &mut order[lo..hi], nodes, child_pool, leaf_items);
-        }
-        let start = child_pool.len() as u32;
-        child_pool.extend_from_slice(&children[..n_ranges]);
-        nodes[idx].start = start;
-        nodes[idx].len = n_ranges as u32;
-        idx
+            },
+            |k| k,
+        );
+        Some(Self { roots, tree })
     }
 }
 
@@ -534,7 +475,7 @@ fn compute_split_windows(
         y_lo: box_keys[1],
         y_hi: box_keys[3],
     };
-    if tree.nodes.is_empty() {
+    if tree.tree.is_empty() {
         return Some(win);
     }
     let mut member_budget = MAX_SPLIT_MEMBER_VISITS;
@@ -545,28 +486,29 @@ fn compute_split_windows(
             return None;
         }
         member_budget -= 1;
-        let node = &tree.nodes[idx];
-        if !(node.span_x.0 < box_keys[2]
-            && box_keys[0] < node.span_x.1
-            && node.span_y.0 < box_keys[3]
-            && box_keys[1] < node.span_y.1)
+        let node = tree.tree.node(idx);
+        let s = node.summary;
+        if !(s.span_x.0 < box_keys[2]
+            && box_keys[0] < s.span_x.1
+            && s.span_y.0 < box_keys[3]
+            && box_keys[1] < s.span_y.1)
         {
             continue;
         }
-        let wholly_in_b = box_keys[0] <= node.span_x.0
-            && node.span_x.1 <= box_keys[2]
-            && box_keys[1] <= node.span_y.0
-            && node.span_y.1 <= box_keys[3];
-        if !node.any_pin && wholly_in_b {
-            if line.box_strictly_low(&node.bbox) {
-                win.update_side(-1, node.span_x, node.span_y, diag.rising);
+        let wholly_in_b = box_keys[0] <= s.span_x.0
+            && s.span_x.1 <= box_keys[2]
+            && box_keys[1] <= s.span_y.0
+            && s.span_y.1 <= box_keys[3];
+        if !s.any_pin && wholly_in_b {
+            if line.box_strictly_low(&s.bbox) {
+                win.update_side(-1, s.span_x, s.span_y, diag.rising);
                 if win.both_empty() {
                     return None;
                 }
                 continue;
             }
-            if line.box_strictly_high(&node.bbox) {
-                win.update_side(1, node.span_x, node.span_y, diag.rising);
+            if line.box_strictly_high(&s.bbox) {
+                win.update_side(1, s.span_x, s.span_y, diag.rising);
                 if win.both_empty() {
                     return None;
                 }
@@ -574,8 +516,7 @@ fn compute_split_windows(
             }
         }
         if node.is_leaf {
-            let items = &tree.leaf_items[node.start as usize..(node.start + node.len) as usize];
-            for &item in items {
+            for &item in tree.tree.leaf_items(node) {
                 let sr = &tree.roots[item];
                 if let Some(target) = leaf_unambiguous_side(sr, box_keys, line, diag.rising) {
                     if member_budget == 0 {
@@ -600,10 +541,7 @@ fn compute_split_windows(
                 }
             }
         } else {
-            let children = &tree.child_pool[node.start as usize..(node.start + node.len) as usize];
-            for &child in children.iter().rev() {
-                stack.push(child);
-            }
+            tree.tree.push_children_rev(node, &mut stack);
         }
     }
     Some(win)

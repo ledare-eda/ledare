@@ -31,17 +31,6 @@ impl U384 {
         self.0 == [0; 6]
     }
 
-    pub(crate) fn checked_add(self, other: Self) -> Option<Self> {
-        let mut out = [0u64; 6];
-        let mut carry = 0u128;
-        for (o, (&a, &b)) in out.iter_mut().zip(self.0.iter().zip(&other.0)) {
-            let s = u128::from(a) + u128::from(b) + carry;
-            *o = s as u64;
-            carry = s >> 64;
-        }
-        (carry == 0).then_some(Self(out))
-    }
-
     pub(crate) fn bit_len(self) -> u32 {
         for i in (0..6).rev() {
             if self.0[i] != 0 {
@@ -109,36 +98,12 @@ impl U384 {
         Self(out)
     }
 
-    pub(crate) fn to_u128(self) -> Option<u128> {
-        if self.0[2] == 0 && self.0[3] == 0 && self.0[4] == 0 && self.0[5] == 0 {
-            Some(u128::from(self.0[0]) | (u128::from(self.0[1]) << 64))
+    pub(crate) fn to_u64(self) -> Option<u64> {
+        if self.0[1] == 0 && self.0[2] == 0 && self.0[3] == 0 && self.0[4] == 0 && self.0[5] == 0 {
+            Some(self.0[0])
         } else {
             None
         }
-    }
-
-    pub(crate) fn to_decimal_string(self) -> String {
-        if let Some(v) = self.to_u128() {
-            return v.to_string();
-        }
-        const BASE: u128 = 1_000_000_000;
-        let mut cur = self;
-        let mut chunks: Vec<u32> = Vec::new();
-        while !cur.is_zero() {
-            let mut rem = 0u128;
-            for limb in cur.0.iter_mut().rev() {
-                let val = (rem << 64) | u128::from(*limb);
-                *limb = (val / BASE) as u64;
-                rem = val % BASE;
-            }
-            chunks.push(rem as u32);
-        }
-        let mut out = chunks.pop().expect("non-zero").to_string();
-        for chunk in chunks.into_iter().rev() {
-            use std::fmt::Write;
-            let _ = write!(&mut out, "{chunk:09}");
-        }
-        out
     }
 
     /// Exact integer division `(quotient, remainder)` for `0 < divisor < 2^383`.
@@ -167,10 +132,13 @@ impl U384 {
     }
 
     /// Correctly rounded (round-to-nearest-even) IEEE-754 `f64` quotient
-    /// `num / den` for positive `num, den < 2^255` (normal finite result).
+    /// `num / den` for positive `num < 2^383` and `den < 2^330`.
+    /// Because `1 <= num, den < 2^384`, any non-zero ratio has unbiased
+    /// exponent in `[-384, 383]`, well inside normal finite `f64` range
+    /// `[-1022, 1023]`.
     pub(crate) fn div_to_f64(num: Self, den: Self) -> f64 {
         debug_assert!(!den.is_zero(), "U384 division by zero");
-        debug_assert!(num.bit_len() <= 255 && den.bit_len() <= 255);
+        debug_assert!(num.bit_len() <= 383 && den.bit_len() <= 330);
         if num.is_zero() {
             return 0.0;
         }
@@ -182,6 +150,16 @@ impl U384 {
         };
         if less {
             exp -= 1;
+        }
+        debug_assert!(
+            (-1022..=1023).contains(&exp),
+            "U384 ratio exponent {exp} outside normal f64 range"
+        );
+        if exp < -1022 {
+            return 0.0;
+        }
+        if exp > 1023 {
+            return f64::INFINITY;
         }
         let shift = 52 - exp;
         let (a, b) = if shift >= 0 {
@@ -200,34 +178,12 @@ impl U384 {
             q >>= 1;
             exp += 1;
         }
+        if exp > 1023 {
+            return f64::INFINITY;
+        }
         let exp_bits = ((exp + 1023) as u64) << 52;
         let frac_bits = q & ((1u64 << 52) - 1);
         f64::from_bits(exp_bits | frac_bits)
-    }
-
-    pub(crate) fn checked_mul(self, other: Self) -> Option<Self> {
-        let mut out = [0u64; 6];
-        for i in 0..6 {
-            let ai = u128::from(self.0[i]);
-            if ai == 0 {
-                continue;
-            }
-            let mut carry = 0u128;
-            for j in 0..6 {
-                let bj = u128::from(other.0[j]);
-                if i + j < 6 {
-                    let prod = ai * bj + u128::from(out[i + j]) + carry;
-                    out[i + j] = prod as u64;
-                    carry = prod >> 64;
-                } else if bj != 0 || carry != 0 {
-                    return None;
-                }
-            }
-            if carry != 0 {
-                return None;
-            }
-        }
-        Some(Self(out))
     }
 
     pub(crate) fn mul(self, other: Self) -> Self {
