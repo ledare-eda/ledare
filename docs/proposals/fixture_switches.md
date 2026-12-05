@@ -81,17 +81,23 @@ code that the loop would have converted.
   `width` outside 1 nV to 1 MV or below 1e-9 of the threshold's magnitude. A
   simulator's compiler that can't write a switch within those bounds to its law
   refuses it where it compiles the deck, naming the element.
-- **Its accuracy has two parts,** which a simulator's tests hold apart. The
-  card's own arithmetic is the law's to a relative figure, 1e-8 for ngspice's
-  card [below](#the-simulator). And the control's place in the band is known no
-  better than the numbers that make it: a simulator reads the control's value
-  and the threshold from decimal numbers and solves the control's node, each to
-  a last place of a double, so the place is out by some last places of the
-  greater of the two over the width, four for ngspice as measured. That is far
-  below the arithmetic for a band of 0.1 V at 3.3 V, and 2 in 100,000 of the
-  conductance at the bounds' worst, a band a billionth of a threshold near 1 MV
-  with resistances twenty-one decades apart. On the plateaus only the arithmetic
-  counts.
+- **Its accuracy is step 2's to establish and to hold by a test.** What is
+  measured here ([below](#the-card-at-its-values-bounds)) is of ngspice's card
+  with the control's low pin grounded, against two allowances that a test can
+  keep apart: 1e-8 of the law's for the card's arithmetic, and what four last
+  places of the control move the law by, as a simulator reads the control's
+  value and the threshold from decimal numbers and solves the control's node,
+  each to a last place of a double. Every one of 2,750 cases is within them, the
+  worst 2 in 100,000 from the law's current. That is not the accuracy that a
+  fixture may rely on. The second allowance grows with the control's level over
+  the width, to 6 in 100,000 at a legal band at 524,288.001 V; and where both
+  control pins stand at a level the solve loses that level's last places too,
+  which the grounded cases don't show: with both pins at 3.3 V and no difference
+  between them, a band of 1 nV gave a current through the switch 3.2e-6 from the
+  law's, where the card's own current was the law's and with both pins grounded
+  it was within 5e-11; with both at 1 MV it was wrong altogether. A comparator's
+  band of 20 µV between pins at 3.3 V is twenty thousand times wider than that
+  band.
 - **`vcvs(gain)`** and **`vccs(transconductance)`** have pins `p`, `n`, `cp` and
   `cn`, as parts.py's and circuit.proto's `Vcvs` and `Vccs` have.
 - The control is a net, never a waveform of the element's own. A fixture's
@@ -120,8 +126,8 @@ parent.
   transconductance from the control, `v(a, b)` times the conductance's slope,
   which is 0 outside the band and where no voltage is across the switch.
   Measured: a switch that is on, 1 kΩ into 2 pF with 1 MΩ beside it, has a
-  resistor's gain and phase at their corner, 0.7067533164 and -44.9713664
-  degrees each.
+  resistor's gain and phase at 79.5774715 MHz, the corner of 1 kΩ and 2 pF
+  alone, 0.7067533164 and -44.9713664 degrees each.
 - **In a noise analysis it is noiseless,** as the controlled sources are.
   Measured, on SPARSE as a `Noise` analysis solves: 4.071372 nV/√Hz at 1 kHz
   from a 1 kΩ resistor at 27 °C, and 0 from the switch held on at 1 kΩ. A
@@ -132,18 +138,18 @@ parent.
 
 ### The loop around a logic block
 
-The three elements are enough for the downstream loop, at 24 elements beside the
-fixture's own:
+The three elements are enough for the downstream loop: 24 elements in place of
+the source that drove `cmp`, 23 more than the fixture has:
 
 - the DAC is twelve `vcvs` in series, of gains 2^i / 4096;
 - the input is held by a switch that the block's `sample` closes, into the
   sampler's capacitance;
 - the comparator is a pair of switches, one from the supply and one from ground
   to a node, controlled by `v(vin, vdac)` and by `v(vdac, vin)`;
-- its decision is taken at the falling edge of the block's `cmp_clk` and held
-  until the next by two switches into two capacitors, the first closed while
+- the falling edge of the block's `cmp_clk` passes its decision on for the
+  block's read, through two switches into two capacitors, the first closed while
   `cmp_clk` is high and the second while it is low, each buffered by a `vcvs` of
-  gain 1.
+  gain 1; it is not held from one edge to the next (the conditions below).
 
 **What the comparator needs.** A decision is the one that `vin > vdac` gives
 where three things hold, each of which the bench states and none of which the
@@ -260,15 +266,16 @@ whose exact answer is 3.3 V:
 #### The card at its values' bounds
 
 The card's current with 1 V across the switch, and its control's
-transconductance, at DC and in an AC analysis, against the law computed apart
-from the card in 60 digits, of the control that the deck states
-(`scratch/fixture_switch/limits.py`). A case's tolerance is the two parts
-[above](#what), kept apart: 1e-8 of the law's for the card's arithmetic, and
-what four last places of the control move the law by, computed from the law and
-not estimated. The transconductance's is 1e-8 of the law's and of the
-conductance's times the resistances' span over the width, so that it is defined
-where the law's slope is 0, and what those last places move the law's slope by.
-A figure that is missing or not finite fails.
+transconductance, at DC and in an AC analysis, with the control's low pin
+grounded, against the law computed apart from the card in 60 digits, of the
+control that the deck states (`scratch/fixture_switch/limits.py`). A case's
+tolerance is the two allowances [above](#what), kept apart: 1e-8 of the law's
+for the card's arithmetic, and what four last places of the control move the law
+by, computed from the law at the control moved by as much either way, not
+estimated. The transconductance's is 1e-8 of the law's and of the conductance's
+times the resistances' span over the width, so that it is defined where the
+law's slope is 0, and what those last places move the law's slope by. A figure
+that is missing or not finite fails.
 
 How ngspice reads 305 numbers of many digits, which is where the last places
 come from:
@@ -282,7 +289,7 @@ come from:
 | Cases | Outside their tolerance | Within 1e-8 of the law's current | The worst current, of the law's | The worst, of its tolerance: current, transconductance |
 | -- | -- | -- | -- | -- |
 | 750 at the bounds' corners | 0 | 569 | 2.0e-5 off, in a band of 1.001 mV at -999,999.123456789 V with 1 µΩ and 1e15 Ω | 0.78, 0.50 |
-| 2,000 drawn within the bounds, every figure of many digits | 0 | 1,954 | 1.6e-6 off | 0.53, 0.49 |
+| 2,000 drawn within the bounds, values of many digits among them | 0 | 1,954 | 1.6e-6 off | 0.53, 0.49 |
 
 The corners are five pairs of resistances (the widest, 1 kΩ and 1 TΩ, and three
 a factor of 2 apart, at the bounds' two ends and between) in fifteen bands from
@@ -311,6 +318,21 @@ word:
 
 They are the reviews' findings, and they are why the bounds are the format's and
 not left to a simulator.
+
+Both control pins at one level, the difference between them 0, with a band of 1
+nV at 0 V (a review's `review5_differential.py`):
+
+| Switch | Both pins at | The card's own current | The current through the switch | Transconductance |
+| -- | -- | -- | -- | -- |
+| 1 kΩ and 1 TΩ | 0 V | the law's within 5e-11 | the law's within 5e-11 | the law's |
+| 1 kΩ and 1 TΩ | 3.3 V | the same | 3.2e-6 below the law's | the law's |
+| 1 µΩ and 1e15 Ω | 1 MV | the law's within 1e-10 | 3.3 times the law's | the law's |
+
+So the card is right and the circuit's solve is not: the control's
+transconductance, 983 S in the first two rows, multiplies each pin's voltage,
+and the two products cancel to the last places of the pins' level. The 2,750
+cases, whose low pin is grounded, don't show it, and step 2's accuracy is of the
+pins' levels as well as of their difference.
 
 #### The transition's law
 
@@ -487,11 +509,16 @@ Not measured anywhere: a switch in a Monte Carlo deck.
    contract: a deck with one stays in the refinement's scope (beside
    `decks_ngspice_test.py`'s, on ngspice's debug line), an on switch is a
    resistor in an AC analysis, it is noiseless, and its current and its
-   control's transconductance are the law's, at DC and in an AC analysis, at the
-   bounds' corners and in cases drawn within them, thresholds of many digits
-   among them, each against a reference computed apart from the card and within
-   the two parts of its tolerance, as
-   [measured here](#the-card-at-its-values-bounds).
+   control's transconductance are the law's, at DC and in an AC analysis, within
+   an accuracy that this step states and bench_format.md repeats. Its regression
+   is against a reference computed apart from the card, at the bounds' corners
+   and in cases drawn within them, thresholds of many digits among them, as
+   [measured here](#the-card-at-its-values-bounds) with the control's low pin
+   grounded, and with both control pins at a level, which that measurement
+   lacks. Where its allowance is of an interval of the control it takes the
+   law's greatest excursion over the interval, an extremum inside it included,
+   where the probe here takes the interval's two ends. A combination that the
+   card can't hold to that accuracy is refused where the deck is compiled.
 3. **The format:** the three words in roles.rs's `ElementKind` and
    format.proto's `Element`; the reader, the checker (each value's dimension:
    ohm, V, V/V, S) and the printer; walk.rs's walk of a fixture's expressions
@@ -540,9 +567,10 @@ Steps 1 and 2 change no existing deck: no fixture has the element until step 4.
 
 ## Open
 
-- **A fixture of 24 more elements** is the cost of the loop in one drawing.
-  specs.md rejected a bench's own module, `block(...)`, until a program
-  generates fixtures; the loop is a case for it, not a reason to build it here.
+- **A fixture of 23 more elements,** 24 in place of one source, is the cost of
+  the loop in one drawing. specs.md rejected a bench's own module, `block(...)`,
+  until a program generates fixtures; the loop is a case for it, not a reason to
+  build it here.
 
 ## Rejected
 
