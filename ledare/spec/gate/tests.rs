@@ -162,8 +162,11 @@ fn query_expression_handles_default_narrowing_and_exclusions() {
     let narrowed = query_expression(&strings(&["//blocks/ota/...", "//blocks/strongarm/..."]));
     assert_eq!(
         narrowed,
-        r#"kind("^(spec|symmetry|electromigration|channel)_simulations rule$", (//blocks/ota/... + //blocks/strongarm/...)) - deps(kind("fails_to_build_test rule", (//blocks/ota/... + //blocks/strongarm/...)), 1) - attr(tags, "(^|\[|, )no-pool-gate(\]|,|$)", (//blocks/ota/... + //blocks/strongarm/...))"#
+        r#"kind("^(spec|symmetry|electromigration|channel)_simulations rule$", (//blocks/ota/... + //blocks/strongarm/...)) - deps(kind("fails_to_build_test rule", (//blocks/ota/... + //blocks/strongarm/...)), 1) - attr(tags, "(^|\[|, )no-pool-gate(\]|,|$)", filter("^(@@)?//ledare/tests/", (//blocks/ota/... + //blocks/strongarm/...)))"#
     );
+    // The tag excludes only fixtures under //ledare/tests/: elsewhere the
+    // pool stays in the query, where the gate's aspect refuses the tag.
+    assert!(default.contains(r#"filter("^(@@)?//ledare/tests/", "#));
 
     let excluded = query_expression(&strings(&["-//ledare/..."]));
     assert!(excluded.contains(&format!("({DEFAULT_SCOPE} - //ledare/...)")));
@@ -5477,6 +5480,30 @@ fn parse_build_events_skips_unlisted_pool_and_refuses_active_missing_plan() {
     .unwrap();
     let err = parse_build_events(&contradiction, &strings(&["//a:p"])).unwrap_err();
     assert!(err.contains("marked unlisted"), "{err}");
+
+    // 6. Contradiction: marked unlisted AND any default output at all, even
+    //    one beside the pool's directory rather than a stage plan in it.
+    let stray = dir.path().join("stray.json");
+    fs::write(
+        &stray,
+        [
+            r#"{"id":{"namedSet":{"id":"s"}},"namedSetOfFiles":{"files":[{"name":"a/p.txt","uri":"file:///out/a/p.txt"}]}}"#.to_string(),
+            format!(
+                r#"{{"id":{{"namedSet":{{"id":"u"}}}},"namedSetOfFiles":{{"files":[{{"name":"a/p/{UNLISTED_MARKER_FILENAME}","uri":"file:///out/a/p/{UNLISTED_MARKER_FILENAME}"}}]}}}}"#
+            ),
+            r#"{"id":{"targetCompleted":{"label":"//a:p"}},"completed":{"success":true,"outputGroup":[{"name":"default","fileSets":[{"id":"s"}]}]}}"#.to_string(),
+            format!(
+                r#"{{"id":{{"targetCompleted":{{"label":"//a:p","aspect":"{UNLISTED_ASPECT}"}}}},"completed":{{"success":true,"outputGroup":[{{"name":"{UNLISTED_OUTPUT_GROUP}","fileSets":[{{"id":"u"}}]}}]}}}}"#
+            ),
+        ]
+        .join("\n"),
+    )
+    .unwrap();
+    let err = parse_build_events(&stray, &strings(&["//a:p"])).unwrap_err();
+    assert!(
+        err.contains(r#"marked unlisted by //ledare/spec/gate:unlisted.bzl%unlisted_pool but produced default output "a/p.txt""#),
+        "{err}"
+    );
 }
 
 #[test]
@@ -5560,6 +5587,32 @@ fn parse_build_events_pairing_skips_unlisted_pool_and_refuses_active_missing_pla
     .unwrap();
     let err = parse_build_events_pairing(&bad_results, &strings(&["//a:unlisted"])).unwrap_err();
     assert!(err.contains("marked unlisted"), "{err}");
+
+    // 4. Contradiction: unlisted pool with a default output outside its
+    //    directory and outside the solver's, which the pairing parse keeps
+    //    no record of for an active pool, is refused too.
+    let stray = dir.path().join("unlisted_stray_pairing.json");
+    fs::write(
+        &stray,
+        [
+            r#"{"id":{"started":{}},"started":{"uuid":"uuid-stray"}}"#.to_string(),
+            format!(
+                r#"{{"id":{{"namedSet":{{"id":"u"}}}},"namedSetOfFiles":{{"files":[{{"name":"a/unlisted/{UNLISTED_MARKER_FILENAME}","uri":"file:///out/a/unlisted/{UNLISTED_MARKER_FILENAME}"}}]}}}}"#
+            ),
+            r#"{"id":{"namedSet":{"id":"d"}},"namedSetOfFiles":{"files":[{"name":"a/unlisted.txt","uri":"file:///out/a/unlisted.txt"}]}}"#.to_string(),
+            r#"{"id":{"targetCompleted":{"label":"//a:unlisted"}},"completed":{"success":true,"outputGroup":[{"name":"default","fileSets":[{"id":"d"}]}]}}"#.to_string(),
+            format!(
+                r#"{{"id":{{"targetCompleted":{{"label":"//a:unlisted","aspect":"{UNLISTED_ASPECT}"}}}},"completed":{{"success":true,"outputGroup":[{{"name":"{UNLISTED_OUTPUT_GROUP}","fileSets":[{{"id":"u"}}]}}]}}}}"#
+            ),
+        ]
+        .join("\n"),
+    )
+    .unwrap();
+    let err = parse_build_events_pairing(&stray, &strings(&["//a:unlisted"])).unwrap_err();
+    assert!(
+        err.contains(r#"but produced default output "a/unlisted.txt""#),
+        "{err}"
+    );
 }
 
 #[test]
@@ -5587,6 +5640,8 @@ if [ "$cmd" = "query" ]; then
   if [ "$1" = "--output=label_kind" ]; then
     if [ "${{FAKE_MODE:-mixed}}" = "missing_active" ]; then
       printf '%s\n' "spec_simulations rule //blocks/ota:missing_plan_pool"
+    elif [ "${{FAKE_MODE:-mixed}}" = "all_unlisted" ]; then
+      printf '%s\n' "electromigration_simulations rule //blocks/ota:unlisted_em_pool"
     else
       printf '%s\n' "spec_simulations rule //blocks/ota:ota_simulations" "electromigration_simulations rule //blocks/ota:unlisted_em_pool"
     fi
@@ -5621,6 +5676,12 @@ if [ "$cmd" = "build" ]; then
   if [ "${{FAKE_MODE:-mixed}}" = "missing_active" ]; then
     cat > "$bep" <<'EOF'
 {{"id":{{"started":{{}}}},"started":{{"uuid":"uuid-missing"}}}}{nl}{{"id":{{"targetCompleted":{{"label":"//blocks/ota:missing_plan_pool"}}}},"completed":{{"success":true,"outputGroup":[{{"name":"gate_artifacts"}}]}}}}{nl}{{"id":{{"targetCompleted":{{"label":"//blocks/ota:missing_plan_pool","aspect":"{aspect}"}}}},"completed":{{"success":true}}}}
+EOF
+    exit 0
+  fi
+  if [ "${{FAKE_MODE:-mixed}}" = "all_unlisted" ]; then
+    cat > "$bep" <<'EOF'
+{{"id":{{"started":{{}}}},"started":{{"uuid":"uuid-all-unlisted"}}}}{nl}{{"id":{{"namedSet":{{"id":"u"}}}},"namedSetOfFiles":{{"files":[{{"name":"blocks/ota/unlisted_em_pool/{marker}","uri":"file://{out}/blocks/ota/unlisted_em_pool/{marker}"}}]}}}}{nl}{{"id":{{"targetCompleted":{{"label":"//blocks/ota:unlisted_em_pool_results_0"}}}},"completed":{{"success":true}}}}{nl}{{"id":{{"targetCompleted":{{"label":"//blocks/ota:unlisted_em_pool"}}}},"completed":{{"success":true}}}}{nl}{{"id":{{"targetCompleted":{{"label":"//blocks/ota:unlisted_em_pool","aspect":"{aspect}"}}}},"completed":{{"success":true,"outputGroup":[{{"name":"{og}","fileSets":[{{"id":"u"}}]}}]}}}}
 EOF
     exit 0
   fi
@@ -5754,4 +5815,46 @@ exit 9
         String::from_utf8_lossy(&err_missing_pair)
     );
     assert!(!workdir.join("missing_pair.binpb").exists());
+
+    // 4. A scope whose every pool is unlisted is refused in both modes,
+    //    writing no listing that `compare` would refuse as empty.
+    let all_unlisted_env = [(OsString::from("FAKE_MODE"), OsString::from("all_unlisted"))];
+    let all_unlisted_ctx = Context {
+        workspace: Some(dir.path().join("ws")),
+        working_dir: workdir.clone(),
+        bazel: fake_bazel.as_os_str().to_os_string(),
+        extra_env: &all_unlisted_env,
+        kill_grace: Duration::from_secs(5),
+    };
+    for (args, output) in [
+        (
+            &["list", "--output=none_strict.txtpb"][..],
+            "none_strict.txtpb",
+        ),
+        (
+            &["list", "--pairing", "--output=none_pair.binpb"][..],
+            "none_pair.binpb",
+        ),
+    ] {
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        assert_eq!(
+            execute(&os_strings(args), &all_unlisted_ctx, &mut out, &mut err),
+            1,
+            "{args:?}"
+        );
+        assert!(
+            String::from_utf8_lossy(&out)
+                .contains("Skipped unlisted pool: //blocks/ota:unlisted_em_pool\n"),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out)
+        );
+        assert!(
+            String::from_utf8_lossy(&err)
+                .contains("No active simulation pools found (1 unlisted skipped)"),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&err)
+        );
+        assert!(!workdir.join(output).exists(), "{args:?}");
+    }
 }

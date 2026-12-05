@@ -62,11 +62,13 @@ Commands:
            caller-supplied --execution_log_* flag after '--').
            Defaults to //blocks/... + //ledare/... + //framework_tests/...,
            excluding negative fails_to_build_test fixtures and wiring-only
-           fixtures tagged 'no-pool-gate'; exclusions start with -//... .
+           fixtures under //ledare/tests/ tagged 'no-pool-gate' (refused
+           elsewhere); exclusions start with -//... .
            Unlisted layout pools (SimulationsInfo.listed == False, signalled
            via //ledare/spec/gate:unlisted.bzl%unlisted_pool) are skipped and
-           reported on stdout; active pools that emit no stage plan are
-           refused. Pass Bazel build flags after '--'.
+           reported on stdout; active pools that emit no stage plan, and a
+           scope with no active pool, are refused. Pass Bazel build flags
+           after '--'.
            --timeout defaults to 3600 s and stops Bazel with SIGINT.
   compare  Compare two non-empty listings (.txtpb or .binpb). Refuses empty
            listings, pools with no stages, or pools whose stages disagree on
@@ -573,6 +575,17 @@ pub fn execute(
     }
 }
 
+/// Refuses a scope whose pools are all unlisted, before `list` writes a
+/// listing that `compare` would refuse as empty.
+fn no_active_pools(empty: bool, skipped: usize, expr: &str) -> Result<(), String> {
+    if empty {
+        return Err(format!(
+            "No active simulation pools found ({skipped} unlisted skipped) for: {expr}"
+        ));
+    }
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)]
 fn run_list(
     workspace: &Path,
@@ -685,11 +698,12 @@ fn run_list(
 
     if pairing {
         let bep = parse_build_events_pairing(&events_file, &targets)?;
-        let listed_targets: Vec<String> = bep.pools.keys().cloned().collect();
-        let exec_log = parse_execution_log(&exec_log_file, &bep.invocation_id, &listed_targets)?;
         for skipped in &bep.skipped_unlisted {
             let _ = writeln!(stdout, "Skipped unlisted pool: {skipped}");
         }
+        no_active_pools(bep.pools.is_empty(), bep.skipped_unlisted.len(), &expr)?;
+        let listed_targets: Vec<String> = bep.pools.keys().cloned().collect();
+        let exec_log = parse_execution_log(&exec_log_file, &bep.invocation_id, &listed_targets)?;
         let mut pools = Vec::with_capacity(bep.pools.len());
         let mut total_stages = 0usize;
         let mut total_requests = 0usize;
@@ -744,6 +758,7 @@ fn run_list(
     for skipped in &bep.skipped_unlisted {
         let _ = writeln!(stdout, "Skipped unlisted pool: {skipped}");
     }
+    no_active_pools(bep.pools.is_empty(), bep.skipped_unlisted.len(), &expr)?;
     let mut pools = Vec::with_capacity(bep.pools.len());
     let mut total_stages = 0usize;
     let mut total_requests = 0usize;

@@ -60,8 +60,14 @@ pub const DEFAULT_SCOPE: &str = "//blocks/... + //ledare/... + //framework_tests
 pub const POOL_RULE_KIND: &str = "^(spec|symmetry|electromigration|channel)_simulations rule$";
 
 /// Bazel tag excluding wiring-only test fixtures (whose stand-in planners or
-/// mergers are never executed) from `pool_gate` queries.
+/// mergers are never executed) from `pool_gate` queries. It excludes only
+/// targets under `EXCLUDE_TAG_PACKAGES`; elsewhere the pool stays listed and
+/// `UNLISTED_ASPECT` refuses the tag, so it can't hide a block's pool.
 pub const EXCLUDE_TAG: &str = "no-pool-gate";
+
+/// The label prefix of the packages whose pools `EXCLUDE_TAG` may exclude,
+/// matching `_EXCLUDE_TAG_PACKAGE` in `ledare/spec/gate/unlisted.bzl`.
+pub const EXCLUDE_TAG_PACKAGES: &str = "//ledare/tests/";
 
 /// Starlark aspect passed to `bazel build` so unlisted layout pools
 /// (`SimulationsInfo.listed == False`) declare an explicit BEP output group
@@ -136,12 +142,12 @@ const DECK_END: &str = ".endc\n.end\n";
 
 /// Builds the `bazel query` expression for `patterns`: all simulation pools by
 /// rule kind in the selected scope, minus negative analysis-test targets held
-/// under `fails_to_build_test` and wiring-only fixtures tagged `EXCLUDE_TAG`
-/// (`no-pool-gate`).
+/// under `fails_to_build_test` and wiring-only fixtures under
+/// `EXCLUDE_TAG_PACKAGES` tagged `EXCLUDE_TAG` (`no-pool-gate`).
 pub fn query_expression(patterns: &[String]) -> String {
     let scope = scope_expression(patterns);
     format!(
-        r#"kind("{POOL_RULE_KIND}", ({scope})) - deps(kind("fails_to_build_test rule", ({scope})), 1) - attr(tags, "(^|\[|, ){EXCLUDE_TAG}(\]|,|$)", ({scope}))"#
+        r#"kind("{POOL_RULE_KIND}", ({scope})) - deps(kind("fails_to_build_test rule", ({scope})), 1) - attr(tags, "(^|\[|, ){EXCLUDE_TAG}(\]|,|$)", filter("^(@@)?{EXCLUDE_TAG_PACKAGES}", ({scope})))"#
     )
 }
 
@@ -513,6 +519,9 @@ struct NamedSet {
     child_sets: Vec<String>,
     stage_files: Vec<(String, String)>,
     unlisted_markers: Vec<String>,
+    /// The set's first file of any name, so that a pool marked unlisted
+    /// is refused for any default output, not only a stage plan.
+    first_file: Option<String>,
 }
 
 struct CompletedTarget {
@@ -580,6 +589,9 @@ pub fn parse_build_events(events_path: &Path, targets: &[String]) -> Result<Buil
                     let Some(name) = file_val.get("name").and_then(Value::as_str) else {
                         continue;
                     };
+                    if entry.first_file.is_none() {
+                        entry.first_file = Some(name.to_string());
+                    }
                     let basename = name.rsplit('/').next().unwrap_or(name);
                     if parse_stage_filename(basename).is_some()
                         && let Some(uri) = file_val.get("uri").and_then(Value::as_str)
@@ -706,6 +718,7 @@ pub fn parse_build_events(events_path: &Path, targets: &[String]) -> Result<Buil
         let mut pending: Vec<&str> = done.default_file_sets.iter().map(String::as_str).collect();
         let mut visited: HashSet<&str> = HashSet::new();
         let mut matched: BTreeMap<u32, PathBuf> = BTreeMap::new();
+        let mut default_file: Option<&str> = None;
 
         while let Some(set_id) = pending.pop() {
             if !visited.insert(set_id) {
@@ -716,6 +729,9 @@ pub fn parse_build_events(events_path: &Path, targets: &[String]) -> Result<Buil
             };
             for child in &set.child_sets {
                 pending.push(child.as_str());
+            }
+            if default_file.is_none() {
+                default_file = set.first_file.as_deref();
             }
             for (name, uri) in &set.stage_files {
                 let Some(rest) = name.strip_prefix(&prefix) else {
@@ -745,10 +761,11 @@ pub fn parse_build_events(events_path: &Path, targets: &[String]) -> Result<Buil
         }
 
         if is_unlisted {
-            if !matched.is_empty() {
+            // An unlisted pool declares no actions, so it has no default
+            // output at all, wherever it lies.
+            if let Some(name) = default_file {
                 return Err(format!(
-                    "{target}: marked unlisted by {UNLISTED_ASPECT} but produced {} stage_<N>.binpb output(s)",
-                    matched.len()
+                    "{target}: marked unlisted by {UNLISTED_ASPECT} but produced default output {name:?}"
                 ));
             }
             skipped_unlisted.insert(target.to_string());
@@ -886,6 +903,10 @@ struct BepRawFile {
 struct PairingNamedSet {
     child_sets: Vec<String>,
     files: Vec<BepRawFile>,
+    /// The set's first file of any name, before `files` keeps only the
+    /// pools' and the solver's, so that a pool marked unlisted is refused
+    /// for any output.
+    first_file: Option<String>,
 }
 
 struct PairingCompletedTarget {
@@ -1011,6 +1032,9 @@ pub fn parse_build_events_pairing(
                 let Some(name) = f.name else {
                     continue;
                 };
+                if entry.first_file.is_none() {
+                    entry.first_file = Some(name.clone());
+                }
                 if matches_any_pool_prefix(&name, &wanted_prefixes)
                     || name.starts_with(SOLVER_OUTPUT_PREFIX)
                 {
@@ -1147,7 +1171,8 @@ pub fn parse_build_events_pairing(
 
         if is_unlisted {
             // Verify that an unlisted pool produced no default, gate_artifacts,
-            // or stage-result outputs.
+            // or stage-result outputs at all, wherever they lie: it declares
+            // no actions.
             for (group_name, roots) in [
                 ("default", &done.default_file_sets),
                 ("gate_artifacts", &done.gate_file_sets),
@@ -1164,10 +1189,9 @@ pub fn parse_build_events_pairing(
                     for child in &set.child_sets {
                         pending.push(child.as_str());
                     }
-                    if let Some(f) = set.files.iter().find(|f| f.name.starts_with(&prefix)) {
+                    if let Some(name) = &set.first_file {
                         return Err(format!(
-                            "{target}: marked unlisted by {UNLISTED_ASPECT} but produced {group_name} output {:?}",
-                            f.name
+                            "{target}: marked unlisted by {UNLISTED_ASPECT} but produced {group_name} output {name:?}"
                         ));
                     }
                 }
@@ -1191,10 +1215,9 @@ pub fn parse_build_events_pairing(
                             ));
                         };
                         pending.extend(set.child_sets.iter().map(String::as_str));
-                        if let Some(f) = set.files.first() {
+                        if let Some(name) = &set.first_file {
                             return Err(format!(
-                                "{target}: marked unlisted by {UNLISTED_ASPECT} but {results_target} produced output {:?}",
-                                f.name
+                                "{target}: marked unlisted by {UNLISTED_ASPECT} but {results_target} produced output {name:?}"
                             ));
                         }
                     }
