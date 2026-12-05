@@ -433,6 +433,15 @@ export function unsimulatedOf(row) {
   return matched.length ? joinSentences(describeUnsimulated(matched)) : "";
 }
 
+// Whether `stage`'s check, before layout, left `row.test` to the check after
+// layout, as it needs the drawn layout (`data.results[stage].lt`).
+export function leftToLayout(row, stage) {
+  if (!row || !stage) return false;
+  const left =
+    (data.results && data.results[stage] && data.results[stage].lt) || [];
+  return left.includes(row.test);
+}
+
 // Whether `stage`'s report recorded a test-level error for `row.test`
 // (`data.results[stage].err`, matching `summary.rs` and `live.rs`).
 export function stageHasError(row, stage) {

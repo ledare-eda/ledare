@@ -105,6 +105,11 @@ message Results {
   // its panel, side and axis, without its curves or markers, so the view
   // still knows a line's limit at every condition.
   repeated CallFigurePlaces dropped_figure_places = 11;
+  // Of a check before layout, the tests that it leaves to the check after
+  // layout, as they need the drawn layout, as the report names them,
+  // "test_area" (`SpecReport.left_to_layout`): their lines are Unchecked
+  // here, which a note says why.
+  repeated string left_to_layout = 12;
 }
 
 // The operating points of a check's calls (op.rs; docs/simulations.md, "What

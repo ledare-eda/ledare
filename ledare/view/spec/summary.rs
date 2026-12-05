@@ -448,6 +448,13 @@ fn results_text(view: &BenchView, results: &proto::Results) -> String {
             && let Some(why) = crate::fill::test_unsimulated(view, &line.test)
         {
             verdict = format!("unsimulated: {why}");
+        } else if !line.checked
+            && results
+                .left_to_layout
+                .iter()
+                .any(|test| test == &line.test || test.strip_prefix("test_") == Some(&line.test))
+        {
+            verdict = "left to the check after layout".to_string();
         }
         let _ = writeln!(
             out,

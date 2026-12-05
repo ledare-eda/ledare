@@ -2068,14 +2068,16 @@ mod reading {
             }
         }
 
-        // An expression the view cannot evaluate (reads layout().area before layout)
-        // produces a plain note rather than a red runner error, even on a real
-        // runner report produced when layout().area was present.
+        // An expression the view cannot evaluate (reads the layout's
+        // coupling, which the view's block doesn't carry) produces a plain
+        // note rather than a red runner error, even on a real runner report.
+        // A statistic reads no layout().area, which a test of measures
+        // doesn't read (spec_format's checker).
         let layout_spec: &'static str = Box::leak(
             crate::testing::SPEC
                 .replace(
                     "        \"area\": test(",
-                    "        \"layout_mc\": test(\n            measures = [m := monte_carlo(bench().gain, samples = 3)],\n            expect = [at_most(mean(m.high * layout().area), q(\"1 V*m^2\"), label = \"lay_mean\")],\n        ),\n        \"area\": test(",
+                    "        \"layout_mc\": test(\n            measures = [m := monte_carlo(bench().gain, samples = 3)],\n            expect = [at_most(mean(m.high * layout().coupling[\"inp\"][\"out\"]), q(\"1 V*F\"), label = \"lay_mean\")],\n        ),\n        \"area\": test(",
                 )
                 .into_boxed_str(),
         );
@@ -2084,7 +2086,7 @@ mod reading {
             ("layout_mc/0/m/1", probe_result(2.0, 0.4, &[])),
             ("layout_mc/0/m/2", probe_result(2.0, 0.6, &[])),
         ]);
-        let lay_check = evaluated_check_with_area(
+        let lay_check = evaluated_check_allowing_errors(
             layout_spec,
             "layout_mc",
             lay_extracted,

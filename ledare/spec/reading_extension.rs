@@ -178,6 +178,13 @@ mod _reading {
         words::describe_unsimulated(&left_out).map_err(listed)
     }
 
+    /// Each test that `report` leaves to the check after layout, a line
+    /// each.
+    #[pyfunction]
+    fn describe_left_to_layout(report: &[u8]) -> PyResult<Vec<String>> {
+        Ok(words::describe_left_to_layout(&self::report(report)?))
+    }
+
     /// What fails `report` of what its target takes of Ledare's estimates.
     #[pyfunction]
     fn estimate_problems(report: &[u8]) -> PyResult<Vec<String>> {

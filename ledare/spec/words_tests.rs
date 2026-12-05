@@ -10,7 +10,9 @@
 use buffa::{EnumValue, MessageField};
 use measurement_rust_proto::ledare::{Every, EveryMember, NamedQuantity, Range, Sampled};
 use quantity_rust_proto::ledare::Quantity;
-use spec_report_rust_proto::ledare::{CappedTest, ChosenStress, SupplyCap, TestError};
+use spec_report_rust_proto::ledare::{
+    CappedTest, ChosenStress, LeftToLayout, SupplyCap, TestError,
+};
 
 use super::*;
 
@@ -584,6 +586,38 @@ fn the_summary_is_printed_line_by_line() {
         lines,
         ["Spec report for //blocks/ota:ota on sky130A (ota_0123), before layout:"]
     );
+}
+
+#[test]
+fn a_test_left_to_the_check_after_layout_is_a_line_of_its_own() {
+    let mut before = report(Netlist::SCHEMATIC);
+    before.errors.clear();
+    before.left_to_layout = vec![LeftToLayout {
+        test: "test_area".to_owned(),
+        labels: vec!["area".to_owned()],
+        why: "it reads the drawn cell's size, layout().area or layout().width".to_owned(),
+        ..Default::default()
+    }];
+    assert_eq!(
+        describe_left_to_layout(&before),
+        ["test_area is left to the check after layout: it reads the drawn cell's size, \
+          layout().area or layout().width"]
+    );
+    let mut lines = Vec::new();
+    let printed = print_summary(&before, &Listed::new(), &HashMap::new(), &mut |line| {
+        lines.push(line)
+    });
+    assert_eq!(printed, Ok(()));
+    assert_eq!(
+        lines.last().map(String::as_str),
+        Some(
+            "  UNCHECKED test_area is left to the check after layout: it reads the drawn \
+             cell's size, layout().area or layout().width"
+        )
+    );
+    // It fails nothing.
+    before.measurements.retain(|m| m.passed);
+    assert_eq!(problems(&before, &Listed::new(), &[]), Ok(Vec::new()));
 }
 
 fn left_out(pairs: &[(&str, &str)]) -> Vec<(String, String)> {

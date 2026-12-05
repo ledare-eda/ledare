@@ -388,7 +388,7 @@ spec(
         "unreadable": test(
             measures = [m := monte_carlo(bench().gain, samples = 3)],
             expect = [
-                at_most(mean(m.high * layout().area), q("1 V*m^2"), label = "lay_mean"),
+                at_most(mean(m.high * layout().coupling["inp"]["out"]), q("1 V*F"), label = "lay_mean"),
             ],
         ),
         "spread": test(
@@ -756,8 +756,8 @@ fn build_fixes_view(descriptors: FileDescriptorSet) -> proto::BenchView {
     let extracted_bytes = responses.encode_to_vec();
 
     // Run real spec_runner Evaluation for all 9 tests (including `unreadable`,
-    // giving the runner `layout().area` while leaving it out of the view's
-    // `Check.block_under_test` below).
+    // which reads the layout's coupling, which the view's
+    // `Check.block_under_test` below doesn't carry).
     let block = spec_fixtures::BlockUnderTest {
         pdk: MessageField::some(pdk.clone()),
         dut: MessageField::some(spec_fixtures::compile::Fixture {
@@ -768,6 +768,15 @@ fn build_fixes_view(descriptors: FileDescriptorSet) -> proto::BenchView {
         requirements: requirements.clone(),
         schematic: MessageField::some(package.clone()),
         area: MessageField::some(q(1.0, "m^2")),
+        coupling: [(
+            "inp".to_string(),
+            spec_fixtures::Coupling {
+                aggressors: [("out".to_string(), q(1.0, "F"))].into_iter().collect(),
+                ..Default::default()
+            },
+        )]
+        .into_iter()
+        .collect(),
         ..Default::default()
     };
     let loaded_spec = loaded(

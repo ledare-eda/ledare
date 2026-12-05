@@ -232,6 +232,16 @@ def describe_unsimulated(left_out: Mapping[str, str]) -> list[str]:
     return _reading.describe_unsimulated(list(left_out.items()))
 
 
+def describe_left_to_layout(report: spec_report_pb2.SpecReport) -> list[str]:
+    """Each test that `report`, of a check before layout, leaves to the check
+    after layout, as it needs the drawn layout, a line each, as the spec test
+    prints it and the tables say it: "test_area is left to the check after
+    layout: it reads the drawn cell's size, layout().area or
+    layout().width". The expectation core writes it
+    (ledare/spec/words.rs)."""
+    return _reading.describe_left_to_layout(report.SerializeToString())
+
+
 def merge(
     reports: Sequence[spec_report_pb2.SpecReport],
 ) -> list[spec_report_pb2.SpecReport]:

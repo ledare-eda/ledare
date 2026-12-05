@@ -1224,6 +1224,7 @@ impl Filler<'_> {
             true,
         ));
         notes.extend(report.resting.iter().cloned());
+        notes.extend(reading::words::describe_left_to_layout(report));
         if !unjoined.is_empty() {
             return Err(unjoined);
         }
@@ -1236,6 +1237,11 @@ impl Filler<'_> {
             returned,
             samples,
             figures: on_page(figures(&check.figures)?, view),
+            left_to_layout: report
+                .left_to_layout
+                .iter()
+                .map(|left| left.test.clone())
+                .collect(),
             ..Default::default()
         })
     }

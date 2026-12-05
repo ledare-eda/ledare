@@ -35,6 +35,7 @@ from ledare.spec import measurement_pb2, prefixes, spec_report_pb2
 from ledare.spec.reading import (
     describe_chosen,
     describe_condition,
+    describe_left_to_layout,
     describe_supply_cap,
     describe_unsimulated,
     merge,
@@ -100,7 +101,9 @@ def render(
     spec checks leave out the tests of the kinds of `unsimulated`, with why,
     as `reading.unsimulated` gives them: they have no rows, which the
     datasheet says (decisions/specs.md, "A target may leave its spec's tests
-    of Monte Carlo samples ..."). A row whose test rests on a mismatch of
+    of Monte Carlo samples ..."). A test that a check before layout leaves to
+    the check after layout (`SpecReport.left_to_layout`) has its rows, its
+    cell in that check's column Unchecked, which a note says. A row whose test rests on a mismatch of
     Ledare's choosing, an estimate of Ledare's or its reading of the PDK's
     documented matching, or would but for the block's decline or its own
     figure, is marked, the mark's sentence a note after the table
@@ -131,6 +134,19 @@ def render(
             rows.setdefault((summary.test, summary.label), {})[_column(report)] = (
                 summary
             )
+    # Each test that a check before layout leaves to the check after layout,
+    # Unchecked in its column: its rows, by the labels that the spec gives
+    # them, where no other report has a row of the test (decisions/specs.md,
+    # "A spec check before layout reads none of the block's layout, ...").
+    left = {
+        (_column(report), found.test): found
+        for report in reports
+        for found in report.left_to_layout
+    }
+    for (_, test), found in left.items():
+        if not any(row_test == test for row_test, _ in rows):
+            for label in found.labels:
+                rows.setdefault((test, label), {})
     # Each mismatch of Ledare's choosing that a test's results rest on, its
     # sentence a note, which marks each row of the test (decisions/specs.md,
     # "A spec check's report names the mismatches of Ledare's choosing
@@ -156,6 +172,9 @@ def render(
         for report in reports:
             summary = by_column.get(_column(report))
             if summary is None:
+                if (_column(report), test) in left:
+                    cells.append("Unchecked: left to the check after layout")
+                    continue
                 cells.append(
                     "**ERROR**" if any(e.test == test for e in report.errors) else ""
                 )
@@ -190,6 +209,21 @@ def render(
         "an expectation holds to its limit, it gives how many there are and the "
         "one nearest failing, by its key or position: the worst of 8, at [3]."
     )
+    if left:
+        lines.append("")
+        lines.append(
+            "Unchecked before layout: the check before layout reads none of the "
+            "block's layout, so it leaves the tests that need the drawn layout to "
+            "the check after layout, which judges them: "
+            + "; ".join(
+                dict.fromkeys(
+                    f"on {report.pdk}, {sentence}"
+                    for report in reports
+                    for sentence in describe_left_to_layout(report)
+                )
+            )
+            + "."
+        )
     if unsimulated:
         lines.append("")
         lines.append(

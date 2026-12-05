@@ -160,6 +160,35 @@ fn a_block_without_a_layout() {
     assert!(line.joined && line.resting.is_empty() && line.items.is_empty());
 }
 
+/// A test that the check before layout leaves to the check after layout,
+/// which judges it: the line counts it and says so, its rating as the
+/// check after layout gives it; and a check before layout that leaves every
+/// test so is no failure.
+#[test]
+fn a_test_left_to_the_check_after_layout() {
+    let (mut before, mut after) = reports();
+    before[0].left_to_layout = vec![spec_report_rust_proto::ledare::LeftToLayout {
+        test: "test_area".to_string(),
+        labels: vec!["area".to_string()],
+        why: "it reads the drawn cell's size, layout().area or layout().width".to_string(),
+        ..Default::default()
+    }];
+    let mut area = after[0].measurements[0].clone();
+    area.test = "test_area".to_string();
+    area.label = "area".to_string();
+    after[0].measurements.push(area);
+    let line = spec_line(&before, &after, &none(), true).unwrap();
+    assert_eq!(line.rating.as_known(), Some(Rating::OK));
+    assert_eq!(
+        line.result,
+        "All 2 expectations met, before and after layout. Before layout, `area` waits for the \
+         check after layout, as it needs the drawn layout"
+    );
+    before[0].measurements.clear();
+    let line = spec_line(&before, &after, &none(), true).unwrap();
+    assert_eq!(line.rating.as_known(), Some(Rating::OK), "{}", line.result);
+}
+
 /// table_test.py's "tests that the spec checks leave out": Unchecked, with
 /// why, a reason a sentence, and that leaving them out marks the block
 /// unfinished; Not OK where it lists a shortfall after layout too; and the

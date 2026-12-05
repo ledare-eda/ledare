@@ -943,6 +943,24 @@ pub fn table(
         lines.push(String::new());
         lines.push(found);
     }
+    // The tests that the checks before layout leave to the checks after
+    // layout, each once, which are no spec errors.
+    let left = once(
+        report
+            .variants
+            .iter()
+            .flat_map(|variant| words::describe_left_to_layout(&variant.schematic))
+            .map(|said| format!("  {said}")),
+    );
+    if !left.is_empty() {
+        lines.extend([
+            String::new(),
+            "Unchecked before layout: the checks before layout read none of the layout, so they \
+             leave the tests that need the drawn layout to the checks after layout:"
+                .to_owned(),
+        ]);
+        lines.extend(left);
+    }
     lines.extend(errors);
     lines.extend(instances);
     Ok(lines.join("\n"))

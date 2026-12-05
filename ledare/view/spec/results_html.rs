@@ -507,6 +507,16 @@ pub fn json(view: &BenchView, out: &mut String, saved_curves: bool) {
             .map(|n| js(&display::text(n)))
             .collect();
         let _ = write!(out, "],\"notes\":[{}]", notes.join(","));
+        // The tests that a check before layout leaves to the check after
+        // layout, by their names without `test_`, only where it leaves any.
+        if !results.left_to_layout.is_empty() {
+            let left: Vec<String> = results
+                .left_to_layout
+                .iter()
+                .map(|test| js(test.strip_prefix("test_").unwrap_or(test)))
+                .collect();
+            let _ = write!(out, ",\"lt\":[{}]", left.join(","));
+        }
         // Calls whose type gave a figure with at least one panel: their saved
         // curves are omitted unless `saved_curves` is requested. A panel-less
         // figure draws no plot of its own, so its saved vectors stay.
