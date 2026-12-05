@@ -1019,7 +1019,7 @@ pub fn emit_deck(
 
     let mut lines: Vec<String> = vec![
         format!("* ledare testbench {}", package.top),
-        ".options klu".to_string(),
+        ".options klu klu_refine=apply klu_refine_kcl=on".to_string(),
     ];
 
     if let Some(pdk) = pdk {

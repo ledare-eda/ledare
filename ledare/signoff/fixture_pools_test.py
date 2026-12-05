@@ -55,56 +55,52 @@ _PACKAGE = "ledare/signoff"
 # Each check's readings of the inverter under the spec diode_both, at the
 # 25 conditions of its use at 125 °C: each file's SHA-256 and size, as six
 # of them are 755 kB. The checks that read the same parts of the pool and
-# the spec have the same bytes. Those of narrow_poly and poly_currents,
-# which hold the DC state alone, are as the Python read them in process
-# (`pool_readings.in_process`), recorded at main 42ba7b2ea on x86_64 before
-# step 8 of proposals/done/measurement_api.md deleted it. The other seven
-# hold the activity's period too, which the metered transient's solver
-# moved (SPARSE; decisions/netlists_and_simulation.md, "An activity's
-# metered transient solves on SPARSE ..."), so they are recorded again, on
-# x86_64, of the Rust programs' readings at commit 433c9912f of pull
-# request #111 (the same file's "Historical simulation byte hashes ..."):
-# each DC state's reading still the Python's bytes, and each period's
-# figures within 1.9e-15 of their series' largest of the Python's in the
-# voltages (diode_bias, high_voltage_wells, voltages), 1.82e-13 in the
-# currents (electromigration, preferred_resistor_currents,
-# resistor_currents) and 5.18e-15 in the hot carrier check's channels, the
-# times the same.
+# the spec have the same bytes. Recorded on x86_64 from the Rust programs'
+# readings after PR #111 (SPARSE metered transients) and updated again when
+# every compiled deck enabled `klu_refine=apply klu_refine_kcl=on` for DC KLU
+# solves (docs/internal/decisions/netlists_and_simulation.md, "Every deck
+# enables DC KLU residual refinement ..."): sizes are unchanged, activity
+# periods stayed byte-identical, and DC-state figures moved by at most
+# 1.42e-12 of a field's largest figure in voltages and hot_carriers
+# (`diode_bias`, `high_voltage_wells`, `hot_carriers`, `voltages`) and
+# 5.19e-13 in currents (`electromigration`, `narrow_poly`, `poly_currents`,
+# `preferred_resistor_currents`, `resistor_currents`); `mirror` symmetry
+# readings moved by at most 3.17e-13.
 _DIODE_BOTH = {
     "diode_bias": (
-        "56a1be00a7329da0773c8cb9d2441b475499bd3ee7771d36cfc8f19d892a8840",
+        "9665a2d1a2dec3f299a9f30bb707ade902d7b5564083810bcd664a7dbf996227",
         754687,
     ),
     "electromigration": (
-        "c1c441370ae625f7cf10b9b4cb2f70e5bfbce7e8c251f3d27ef79c40f93cece2",
+        "d37bce6d05f6224a9ece331941b9001dfd54577bdc7147b6ee1a6a16be526e42",
         754469,
     ),
     "high_voltage_wells": (
-        "56a1be00a7329da0773c8cb9d2441b475499bd3ee7771d36cfc8f19d892a8840",
+        "9665a2d1a2dec3f299a9f30bb707ade902d7b5564083810bcd664a7dbf996227",
         754687,
     ),
     "hot_carriers": (
-        "0d7cfbb67c41660c70fe94675f4a8b2ab01f195800312a318e87ed212c0b0d5e",
+        "632704aa3102c40addf0a5d4ea1b6ba39e8502ae438afb8acb0003e95ae257c1",
         592475,
     ),
     "narrow_poly": (
-        "e5d570834dfceea2e694ef261f422f7812c1b0d7755d55acdf60a15b5e4e8814",
+        "fb02aeb9d2bc4991c47264857e7c771992e1e9e10c70da239a9bde0907f57ff0",
         5759,
     ),
     "poly_currents": (
-        "e5d570834dfceea2e694ef261f422f7812c1b0d7755d55acdf60a15b5e4e8814",
+        "fb02aeb9d2bc4991c47264857e7c771992e1e9e10c70da239a9bde0907f57ff0",
         5759,
     ),
     "preferred_resistor_currents": (
-        "599245852fbba5c3f225cb7bc5a941cc925c501291845a8b9359e1aa408a7013",
+        "3ca6b3a9f2bff38de8dc52b19529753316bb9c602f4df4e08e4dfdc9b0bdfae5",
         754687,
     ),
     "resistor_currents": (
-        "599245852fbba5c3f225cb7bc5a941cc925c501291845a8b9359e1aa408a7013",
+        "3ca6b3a9f2bff38de8dc52b19529753316bb9c602f4df4e08e4dfdc9b0bdfae5",
         754687,
     ),
     "voltages": (
-        "56a1be00a7329da0773c8cb9d2441b475499bd3ee7771d36cfc8f19d892a8840",
+        "9665a2d1a2dec3f299a9f30bb707ade902d7b5564083810bcd664a7dbf996227",
         754687,
     ),
 }

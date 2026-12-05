@@ -301,7 +301,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 0.0
-      values: 0.7078864500888672
+      values: 0.7078864500888665
       values: 0.9
       values: 0.0
     }
@@ -312,7 +312,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 1.8
-      values: 0.7078864500888672
+      values: 0.7078864500888665
       values: 0.9
       values: 1.8
     }
@@ -329,7 +329,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 0.0
-      values: 0.7078864500888672
+      values: 0.7078864500888665
       values: 0.9
       values: 0.0
     }
@@ -340,7 +340,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 1.8
-      values: 0.7078864500888672
+      values: 0.7078864500888665
       values: 0.9
       values: 1.8
     }
@@ -357,7 +357,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 0.0
-      values: 0.7078864500888672
+      values: 0.7078864500888665
       values: 0.9
       values: 0.0
     }
@@ -368,7 +368,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 1.8
-      values: 0.7078864500888672
+      values: 0.7078864500888665
       values: 0.9
       values: 1.8
     }
@@ -385,7 +385,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 0.0
-      values: 0.7078864500888672
+      values: 0.7078864500888665
       values: 0.9
       values: 0.0
     }
@@ -396,7 +396,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 1.8
-      values: 0.7078864500888672
+      values: 0.7078864500888665
       values: 0.9
       values: 1.8
     }
@@ -413,7 +413,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 0.0
-      values: 0.7078864500888672
+      values: 0.7078864500888665
       values: 0.9
       values: 0.0
     }
@@ -424,7 +424,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 1.8
-      values: 0.7078864500888672
+      values: 0.7078864500888665
       values: 0.9
       values: 1.8
     }
@@ -441,7 +441,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 0.0
-      values: 0.7441186534265464
+      values: 0.7441186534265485
       values: 0.9
       values: 0.0
     }
@@ -452,7 +452,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 1.8
-      values: 0.7441186534265464
+      values: 0.7441186534265485
       values: 0.9
       values: 1.8
     }
@@ -469,7 +469,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 0.0
-      values: 0.7441186534265464
+      values: 0.7441186534265485
       values: 0.9
       values: 0.0
     }
@@ -480,7 +480,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 1.8
-      values: 0.7441186534265464
+      values: 0.7441186534265485
       values: 0.9
       values: 1.8
     }
@@ -497,7 +497,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 0.0
-      values: 0.7441186534265464
+      values: 0.7441186534265485
       values: 0.9
       values: 0.0
     }
@@ -508,7 +508,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 1.8
-      values: 0.7441186534265464
+      values: 0.7441186534265485
       values: 0.9
       values: 1.8
     }
@@ -525,7 +525,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 0.0
-      values: 0.7441186534265464
+      values: 0.7441186534265485
       values: 0.9
       values: 0.0
     }
@@ -536,7 +536,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 1.8
-      values: 0.7441186534265464
+      values: 0.7441186534265485
       values: 0.9
       values: 1.8
     }
@@ -553,7 +553,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 0.0
-      values: 0.7441186534265464
+      values: 0.7441186534265485
       values: 0.9
       values: 0.0
     }
@@ -564,7 +564,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 1.8
-      values: 0.7441186534265464
+      values: 0.7441186534265485
       values: 0.9
       values: 1.8
     }
@@ -581,7 +581,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 0.0
-      values: 0.6526736862210792
+      values: 0.6526736862210808
       values: 0.9
       values: 0.0
     }
@@ -592,7 +592,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 1.8
-      values: 0.6526736862210792
+      values: 0.6526736862210808
       values: 0.9
       values: 1.8
     }
@@ -609,7 +609,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 0.0
-      values: 0.6526736862210792
+      values: 0.6526736862210808
       values: 0.9
       values: 0.0
     }
@@ -620,7 +620,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 1.8
-      values: 0.6526736862210792
+      values: 0.6526736862210808
       values: 0.9
       values: 1.8
     }
@@ -637,7 +637,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 0.0
-      values: 0.6526736862210792
+      values: 0.6526736862210808
       values: 0.9
       values: 0.0
     }
@@ -648,7 +648,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 1.8
-      values: 0.6526736862210792
+      values: 0.6526736862210808
       values: 0.9
       values: 1.8
     }
@@ -665,7 +665,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 0.0
-      values: 0.6526736862210792
+      values: 0.6526736862210808
       values: 0.9
       values: 0.0
     }
@@ -676,7 +676,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 1.8
-      values: 0.6526736862210792
+      values: 0.6526736862210808
       values: 0.9
       values: 1.8
     }
@@ -693,7 +693,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 0.0
-      values: 0.6526736862210792
+      values: 0.6526736862210808
       values: 0.9
       values: 0.0
     }
@@ -704,7 +704,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 1.8
-      values: 0.6526736862210792
+      values: 0.6526736862210808
       values: 0.9
       values: 1.8
     }
@@ -721,7 +721,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 0.0
-      values: 0.0759967934365519
+      values: 0.07599679343656171
       values: 0.9
       values: 0.0
     }
@@ -732,7 +732,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 1.8
-      values: 0.0759967934365519
+      values: 0.07599679343656171
       values: 0.9
       values: 1.8
     }
@@ -749,7 +749,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 0.0
-      values: 0.0759967934365519
+      values: 0.07599679343656171
       values: 0.9
       values: 0.0
     }
@@ -760,7 +760,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 1.8
-      values: 0.0759967934365519
+      values: 0.07599679343656171
       values: 0.9
       values: 1.8
     }
@@ -777,7 +777,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 0.0
-      values: 0.0759967934365519
+      values: 0.07599679343656171
       values: 0.9
       values: 0.0
     }
@@ -788,7 +788,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 1.8
-      values: 0.0759967934365519
+      values: 0.07599679343656171
       values: 0.9
       values: 1.8
     }
@@ -805,7 +805,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 0.0
-      values: 0.0759967934365519
+      values: 0.07599679343656171
       values: 0.9
       values: 0.0
     }
@@ -816,7 +816,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 1.8
-      values: 0.0759967934365519
+      values: 0.07599679343656171
       values: 0.9
       values: 1.8
     }
@@ -833,7 +833,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 0.0
-      values: 0.0759967934365519
+      values: 0.07599679343656171
       values: 0.9
       values: 0.0
     }
@@ -844,7 +844,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 1.8
-      values: 0.0759967934365519
+      values: 0.07599679343656171
       values: 0.9
       values: 1.8
     }
@@ -861,7 +861,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 0.0
-      values: 1.6399220211568006
+      values: 1.6399220211567047
       values: 0.9
       values: 0.0
     }
@@ -872,7 +872,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 1.8
-      values: 1.6399220211568006
+      values: 1.6399220211567047
       values: 0.9
       values: 1.8
     }
@@ -889,7 +889,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 0.0
-      values: 1.6399220211568006
+      values: 1.6399220211567047
       values: 0.9
       values: 0.0
     }
@@ -900,7 +900,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 1.8
-      values: 1.6399220211568006
+      values: 1.6399220211567047
       values: 0.9
       values: 1.8
     }
@@ -917,7 +917,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 0.0
-      values: 1.6399220211568006
+      values: 1.6399220211567047
       values: 0.9
       values: 0.0
     }
@@ -928,7 +928,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 1.8
-      values: 1.6399220211568006
+      values: 1.6399220211567047
       values: 0.9
       values: 1.8
     }
@@ -945,7 +945,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 0.0
-      values: 1.6399220211568006
+      values: 1.6399220211567047
       values: 0.9
       values: 0.0
     }
@@ -956,7 +956,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 1.8
-      values: 1.6399220211568006
+      values: 1.6399220211567047
       values: 0.9
       values: 1.8
     }
@@ -973,7 +973,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 0.0
-      values: 1.6399220211568006
+      values: 1.6399220211567047
       values: 0.9
       values: 0.0
     }
@@ -984,7 +984,7 @@ voltages {
       terminals: "g"
       terminals: "s"
       values: 1.8
-      values: 1.6399220211568006
+      values: 1.6399220211567047
       values: 0.9
       values: 1.8
     }

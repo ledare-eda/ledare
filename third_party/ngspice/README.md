@@ -204,6 +204,177 @@ source-stepping shunt checks at default `gshunt = 0`, stock-equivalence checks
 across four explicit `.options gshunt=0.001` paths, and `.options gshunt`
 first-direct-solve preservation).
 
+[`klu_refine.patch`](klu_refine.patch) adds opt-in branch-wise compensated
+residual refinement for real DC solves under `.options klu`, scoped by a
+setup-time device-type check to the examined 14-device Ledare allowlist (and
+failing closed under `USE_OMP`), with compensated double-double (`TwoSum`)
+accumulation on every matrix write in every in-scope DC device loader,
+unconditional branch-wise deferral of handled linear conductance elements, a
+single same-mode no-replay stock-compatibility fallback, and a separately gated
+nonlinear KCL/KVL convergence check. It is controlled by `klu_refine` (`off` or
+`apply`; default `off`), `klu_refine_kcl` (`off` or `on`; default `off`, active
+only when `klu_refine=apply`), and an optional diagnostic flag
+`klu_refine_debug` (off by default; `apply` emits nothing to stderr unless
+`klu_refine_debug` is set). An unknown value of `klu_refine` or `klu_refine_kcl`
+prints an error and leaves the option at its previous value; ngspice carries on
+and exits 0, so a misspelt value is not rejected. When a floating or weakly held
+net carries low-resistance wire branches, controlled conductances, or
+MOSFET/diode internal ohmic series conductances `G` alongside tiny device
+conductances `g` (typically `gmin = 1e-12` S), forming `G + g` in double
+precision inside `KLUmatrixAx` discards `g`'s low bits and shifts the net's
+common-mode voltage. With `klu_refine=off` (the default), `CKTload`, the device
+loaders, `NIiter`, and `NIconvTest` execute the unmodified stock code path with
+identical results and no diagnostic output. Every transient time step,
+`tran ... uic`, `MODEINITSMSIG` small-signal load, SPARSE solve, complex
+`ac`/`noise` solve, and circuit containing any device outside the examined
+14-device allowlist always takes the unmodified stock load and solve path. When
+`klu_refine=apply` is enabled under `.options klu`:
+
+- **Setup-time device-type scope check (`src/spicelib/analysis/cktsetup.c`,
+  `src/maths/ni/niklurefine.c`)**: `CKTkluRefineCheckScope` runs after circuit
+  setup and allows refinement only when OpenMP (`USE_OMP`) is not enabled and
+  every instantiated device type (ignoring unused `.model` cards) is on the
+  examined 14-device allowlist — `ASRC` (used by ngspice's lowering of PDK
+  voltage-dependent poly resistors), `BSIM4v5`, `BSIM4v6`, `Capacitor`, `CCCS`,
+  `CCVS`, `Diode`, `Inductor`, `mutual`, `Isource`, `Resistor`, `VCCS`, `VCVS`,
+  and non-RF-port `Vsource` (excluding `RFSPICE` instances with
+  `VSRCisPort || VSRCportNum > 0`). Off-list circuits (such as `SW`, `CSW`,
+  `MOS1`, `VDMOS`, `BJT`, XSPICE code models, or RF ports) — and builds with
+  `USE_OMP` — run the unmodified stock path bit-for-bit and emit
+  `klu_refine: scope=off reason=<name>` once per circuit lifetime under
+  `klu_refine_debug`.
+- **Compensated double-double matrix accumulation across all in-scope DC loaders
+  (`src/include/ngspice/cktdefs.h`, `src/spicelib/analysis/cktload.c`,
+  `src/maths/ni/niklurefine.c`, and the 12 non-empty in-scope DC loaders:
+  `asrc/asrcload.c`, `bsim4v5/b4v5ld.c`, `bsim4v6/b4v6ld.c`, `cap/capload.c`,
+  `cccs/cccsload.c`, `ccvs/ccvsload.c`, `dio/dioload.c`, `ind/indload.c`,
+  `res/resload.c`, `vccs/vccsload.c`, `vcvs/vcvsload.c`, `vsrc/vsrcload.c`)**:
+  `CKTkluRefineBeginLoad` decides activation once per `CKTload` (active only
+  when `CKTmode & MODEDC`, excluding `MODEINITSMSIG` and
+  `MODETRANOP && MODEUIC`, in scope, and inactive after a fallback in the
+  current `NIiter` call) and sets `ckt->CKTkluRefineActive` and `in_load`. Every
+  non-OMP matrix write in the DC load path of all 14 in-scope device types
+  routes through `KLU_REFINE_ADD` / `KLU_REFINE_SUB` (calling out-of-line
+  `CKTkluRefineAddEntry` with FP contraction disabled when active, and executing
+  the verbatim stock `*(ptr) += val` / `*(ptr) -= val` statement when inactive
+  or declined) or `KLU_REFINE_BRANCH` / `KLU_REFINE_QUAD`. Handled linear
+  conductance elements — `RES`, `VCCS`, `rshunt`, `CKTdiagGmin`, and the linear
+  internal ohmic branches reachable in the pinned PDKs (`bsim4v5` `gdpr`/`gspr`
+  when `rdsMod == 0` plus `rbodyMod` body resistors, `bsim4v6` `gdpr`/`gspr`
+  when `rdsMod == 0`, and `dio` `gspr` without self-heating) — are always
+  deferred in stock load order into normalized double-double `F` and `quads[]`
+  (preserving branch-wise cancellation and `row_iohm` for `klu_refine_kcl=on`).
+  Every other matrix write by an in-scope device loader adds into `Ax` with its
+  exact Knuth `TwoSum` rounding error accumulated in double-double `comp` (after
+  checking `in_load` and pointer membership in `KLUmatrixAx[0..KLUmatrixNnz-1]`,
+  so device loads outside `CKTload` such as `.dc` resistor sweeps or `.sens`,
+  and ground pointers, decline cleanly to the stock write). Because every matrix
+  write by every in-scope device is compensated directly, there is no
+  keep-apart-vs-in-place split, no `|Ax| <= |Ax + F|` detector, and no `fb_inv`
+  fallback. At the end of `CKTload`, `CKTkluRefineSnapshotAndStamp` snapshots
+  `Ax + comp`, adds `CKTdiagGmin` in double-double, and writes
+  `rounded(Ax + comp + F + CKTdiagGmin)` once into `KLUmatrixAx`. `.nodeset`/
+  `.ic` row overrides are mirrored into `A_dev` (clearing row compensation) with
+  `CKTdiagGmin` re-applied to match stock `LoadGmin_CSC`.
+- **Single same-mode no-replay stock-compatibility fallback
+  (`src/maths/ni/niiter.c`, `src/maths/ni/niklurefine.c`)**: if KLU
+  factorization reports `E_SINGULAR` (`fb_sing`), or the solve yields a
+  non-finite entry in `CKTrhs` (`fb_nonfin`, including `KLU_refactor`'s silent
+  1x1 zero-pivot path), `NIkluRefineFallback` leaves `CKTrhs = CKTrhsOld`, sets
+  `CKTnoncon = 1` and `NISHOULDREORDER`, and switches the rest of the current
+  `NIiter` call to the unmodified stock path. `niiter.c` decrements `iterno`,
+  charges the abandoned load to `STATnumIter`, and continues directly to the top
+  of the loop without advancing `CKTmode`, `iterno`, `ipass`, or `CKTrhsOld`, so
+  a `MODEINITJCT` fallback repeats `MODEINITJCT` on stock and an iter-1
+  continuation-call fallback still requires at least two stock iterations.
+  Device limiting state is not snapshotted or restored, so outside `MODEINITJCT`
+  the repeated iteration is a valid Newton iteration on stock rather than
+  bit-identical to `main`.
+- **Compensated branch-wise residual and restarted GMRES
+  (`src/maths/ni/niklurefine.c`, `src/maths/ni/niiter.c`)**: after `SMPsolve`,
+  `NIkluRefineSolve` evaluates
+  `r = b - (A_dev + comp) * x - diag(CKTdiagGmin) * x - sum_q g_q * (x_cpos - x_cneg)`
+  using Knuth `TwoSum` and Dekker/C99-`fma` `TwoProd` double-double summation
+  per row (with FP contraction disabled under both Clang and GCC and `#error`
+  under `-ffast-math`), computing each branch current once and adding opposite
+  signs to its two rows. If the plain KLU solution's first preconditioned
+  correction `z_0 = M^-1 r_0` and excess residual are already within stopping
+  tolerance, GMRES is skipped immediately. Otherwise left-preconditioned
+  restarted GMRES (`M = 32`, up to 6 outer cycles, twice-is-enough MGS with
+  overflow-safe scaled norms and dot products, KLU's existing LU as
+  preconditioner, `vntol`/`abstol` scaling for current equations) refines the
+  solve and writes a candidate back into `CKTrhs` only when it strictly improves
+  `(r_eff, z_tol)` over the plain solution. Under `klu_refine_debug`, `NIiter`
+  emits one summary line per active call (`mode`, `status`, `err`, `iters`,
+  `solves`, `skipped`, `gmres_steps`, `fb_sing`, `fb_nonfin`, `kcl`,
+  `kcl_rejects`, `kcl_nonfinite`, `eval_fail`, running maxima `max_dv`/`max_di`,
+  `reltol`, `vntol`), where `kcl=on|off` reports whether the KCL guard is
+  active.
+- **Opt-in nonlinear KCL/KVL convergence guard (`src/maths/ni/niconv.c`,
+  `src/maths/ni/niklurefine.c`)**: active only when both `klu_refine=apply` and
+  `klu_refine_kcl=on` are set. After iterate-difference and device convergence
+  tests pass in `NIconvTest`, `NIkluRefineConvTest` evaluates
+  `F(x_old) = b(x_old) - A_exact(x_old) * x_old` in double-double arithmetic and
+  rejects any non-overridden row whose residual exceeds
+  `abstol + reltol * I_ohm + 64 * DBL_EPSILON * M_i` (voltage rows, where
+  `I_ohm` sums deferred handled linear branch currents and current-unknown
+  columns, so transistor-only rows tighten to `abstol + 64 * DBL_EPSILON * M_i`
+  regardless of `reltol`) or `vntol + reltol * |b_i| + 64 * DBL_EPSILON * M_i`
+  (current rows). If the residual or tolerance is non-finite, it increments
+  `kcl_nonfinite` and falls back to the stock `NIconvTest` verdict rather than
+  rejecting.
+
+Every matrix write made by an in-scope device loader during an active `MODEDC`
+load enters the linear operator `(Ax + comp + F + CKTdiagGmin)` exact to
+double-double precision (~106 bits), removing v5's device-written-sum rounding
+limit (all three v5 review decks — `6.7%`, `33%`, and `selfshort_xfirst` — and
+`mixed_res` now return `-1.0 V`). `klu_refine=apply` is still not claimed to be
+"never worse than stock" result by result: arithmetic inside a device loader
+before the matrix write, accumulation into the RHS vector `b` (`CKTrhs`), entry
+sums spanning more than ~106 bits (`dd-range.cir`), unrestored device limiting
+state after a fallback redo outside `MODEINITJCT`, and severe preconditioner
+corruption are not eliminated. A deck from the v6 review, with ampere-scale
+currents cancelling at a node held by about `1 pS`, has stock exact and `apply`
+11% off through the right-hand side's rounding; it is pinned in
+`klu_refine_test` as a known limit. So is a deck on which rounding makes the
+matrix that KLU factors singular where the exact one is not: `apply` falls back
+to stock there and returns stock's wrong answer. See the
+[proposal](../../docs/proposals/done/klu_floating_net_refinement.md#exactness-and-limits).
+
+[`klu_refine_test`](klu_refine_test.py) regresses `klu_refine.patch` across the
+setup-time scope check (off-list `Switch`, `CSwitch`, `Mos1`, `VDMOS`, `BJT`,
+XSPICE `gain`, and RF port `Vsource:port` binary `.raw` parity and single
+`scope=off` diagnostic; unused `.model` cards; full 14-device in-scope deck),
+linear chains, meshes, cancelling/VCCS/resistor-overflow counterexamples,
+compensated accumulation (`inplace_twosum`, `mixed_res`, and the v5 review's
+three cancelling device-sum decks at `6.7%`, `33%`, and `selfshort_xfirst`, all
+recovering `-1.0 V`), v3 and v4 review decks (`dd.cir`, `exact.cir`,
+`alias.cir`, `hole.cir`, `parity.cir`, `dd-range.cir`, `device-parity.cir`,
+scope-off switch decks), `.dc` resistor sweeps and `.sens` outside `CKTload`,
+both list-only same-mode fallback redo paths (`BSIM4v5 ic=1,3,0` iter-1
+`fb_sing`, continuation-call iter-1 redo, linear and nonlinear-diode `fb_sing`,
+and list-only iter-3 `fb_nonfin` via `ASRC` + `VCCS`), pure device-only
+`bsim4v5` `rbodyMod=1`, `bsim4v6` `gdpr`/`gspr`, and `dio` `rs` checks, the
+14-point two-PMOS grid against a stock forced-source bisection reference,
+DC-only isolation, `klu_refine_kcl=off|on` (including `kcl=off|on` on the debug
+line, `diode.cir`, `rail.cir`, the BSIM4v5 non-root trap, and non-finite stock
+fallback), `dc`/`.nodeset`/`.ic`/`rshunt`/`gshunt`/inductor, runtime toggling &
+re-source state isolation, the error message for unknown option values, and
+SPARSE pass-through. [`klu_refine_sources_test`](klu_refine_sources_test.py)
+reads the patched `@ngspice` sources of all 14 in-scope devices and fails if the
+text that a DC load can reach names a matrix pointer field, a binding field, the
+circuit matrix or a sparse-matrix call outside the `KLU_REFINE_*` macros, or if
+`CKTkluRefineCheckScope` drops the `USE_OMP` rejection or diverges from the
+audited allowlist. It reads text and does not prove that no write is left.
+[`klu_refine_pdk_cards_test`](klu_refine_pdk_cards_test.py) scans every `.model`
+card in both pinned PDKs (`gf180mcuD` and `sky130A`) and fails if any card
+outside the explicit allowlist of non-Ledare-drawable `sky130A` RF/HV/SONOS/
+special devices uses an uncovered model version or series-resistance mode, and
+`//ledare/pdk:klu_refine_lowering_test` instantiates every drawable cell
+declared in both PDK descriptors under ngspice to verify live lowering stays
+inside the examined 14-device allowlist. Like `op_soundness.patch`, this patch
+changes the simulator binary; not upstreamed.
+
 [`show_exact.patch`](show_exact.patch) lets `show` print each name whole and
 each real value in 17 significant digits, which read back to the same double,
 after `set show_exact`. `show` lists the instances of the circuit's state, each
@@ -328,3 +499,13 @@ its file's own).
    assigns `gminstart` to `CKTdiagGmin` on exit from `gillespie_src` in
    `cktop.c`; drop any hunks it no longer needs from `op_soundness.patch`, and
    run `//third_party/ngspice:op_soundness_test`.
+8. Check that `klu_refine.patch` still applies cleanly on top of
+   `op_soundness.patch` (especially `cktdefs.h`, `cktload.c`, `niiter.c`,
+   `niconv.c`, and all 12 patched in-scope DC device loaders: `asrc`, `bsim4v5`,
+   `bsim4v6`, `cap`, `cccs`, `ccvs`, `dio`, `ind`, `res`, `vccs`, `vcvs`,
+   `vsrc`), verify `niklurefine.c` is included in `ngspice.BUILD.bazel` or its
+   glob, and run `//third_party/ngspice:klu_refine_sources_test` (which fails if
+   an upstream edit adds a matrix write that names a pointer field in an
+   in-scope DC loader), `//third_party/ngspice:klu_refine_test`,
+   `//third_party/ngspice:klu_refine_pdk_cards_test`, and
+   `//ledare/pdk:klu_refine_lowering_test`.

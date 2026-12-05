@@ -64,10 +64,10 @@ currents {
   terminals: "d"
   terminals: "g"
   terminals: "s"
-  values: -9.39757665169965e-13
-  values: 1.0000000000000595e-05
+  values: -9.397576651699561e-13
+  values: 9.999999999999999e-06
   values: -0.0
-  values: -9.999999060242938e-06
+  values: -9.999999060242335e-06
 }
 currents {
   device: "M2"
@@ -75,10 +75,10 @@ currents {
   terminals: "d"
   terminals: "g"
   terminals: "s"
-  values: -4.0997800095626716e-11
-  values: 2.0336683480863326e-05
+  values: -4.0997800095626574e-11
+  values: 2.033668348086212e-05
   values: -0.0
-  values: -2.0336642483063228e-05
+  values: -2.0336642483062022e-05
 }
 voltages {
   device: "M1"
@@ -87,8 +87,8 @@ voltages {
   terminals: "g"
   terminals: "s"
   values: 0.0
-  values: 0.9397546144241836
-  values: 0.9397546144241836
+  values: 0.9397546144241746
+  values: 0.9397546144241746
   values: 0.0
 }
 voltages {
@@ -99,11 +99,11 @@ voltages {
   terminals: "s"
   values: 0.0
   values: 1.65
-  values: 0.9397546144241836
+  values: 0.9397546144241746
   values: 0.0
 }
 sigmas {
   unit: "*\tnfet_03v32\004core8\001@\320\017H\350\007P\001X\001"
-  amperes: 1.0112227826954641e-05
-  sigma: 0.005074643327172399
+  amperes: 1.011222782695404e-05
+  sigma: 0.005074643327174005
 }

@@ -2,7 +2,7 @@
 * SPDX-License-Identifier: GPL-3.0-only
 
 * ledare testbench inverters_bb68904f2278
-.options klu
+.options klu klu_refine=apply klu_refine_kcl=on
 .include "@LEDARE_MODELS@/sky130A/libs.tech/ngspice/sky130.lib.spice.tt.section"
 .temp 27.0
 

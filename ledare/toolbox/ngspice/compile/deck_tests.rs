@@ -965,7 +965,10 @@ fn a_transient_on_sparse_and_the_point_kept_after_it_restore_klu() {
             cache,
         )
         .unwrap();
-        assert_eq!(emitted.text.lines().nth(1), Some(".options klu"));
+        assert_eq!(
+            emitted.text.lines().nth(1),
+            Some(".options klu klu_refine=apply klu_refine_kcl=on")
+        );
         emitted
             .text
             .split_once(".control\n")

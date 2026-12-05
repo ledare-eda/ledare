@@ -193,20 +193,20 @@ _CASES: dict[
         tuple[str, int, int, int, list[int]],
     ],
 ] = {
-    "sources_op": (_sources, (Op(),), Condition(_GF), (), ("show", 0, 0, 751, [])),
+    "sources_op": (_sources, (Op(),), Condition(_GF), (), ("show", 0, 0, 786, [])),
     "sources_op_ac": (
         _sources,
         (Op(), Ac(1, 10)),
         Condition(_GF),
         (),
-        ("show", 0, 0, 751, []),
+        ("show", 0, 0, 786, []),
     ),
     "sources_op_ac_sample": (
         _sources,
         (Op(), Ac(1, 10)),
         _SAMPLE,
         (1, 2),
-        ("show", 0, 0, 843, [1668, 1975, 2800]),
+        ("show", 0, 0, 878, [1703, 2010, 2835]),
     ),
     "sources_op_tran": (
         lambda: _sources(1.25),
@@ -243,7 +243,7 @@ _CASES: dict[
         (),
         ("", 2, 0, 0, []),
     ),
-    "inverters_gradient_op": (_inverters, (Op(),), _GRADIENTS, (), ("", 2, 0, 672, [])),
+    "inverters_gradient_op": (_inverters, (Op(),), _GRADIENTS, (), ("", 2, 0, 707, [])),
     # A gradient's AC analysis alone, and its transient alone: neither sets
     # vntol, which only its `Op` and `Dc` tighten.
     "inverters_gradient_ac": (
@@ -251,7 +251,7 @@ _CASES: dict[
         (Ac(1e3, 1e6),),
         _GRADIENTS,
         (),
-        ("", 2, 0, 672, []),
+        ("", 2, 0, 707, []),
     ),
     "inverters_gradient_tran": (
         _inverters,
@@ -265,35 +265,35 @@ _CASES: dict[
         (Op(),),
         Condition(_GF),
         (),
-        ("show", 2, 0, 922, []),
+        ("show", 2, 0, 957, []),
     ),
     "pair_gf_sample": (
         lambda: _pair(_GF),
         (Op(),),
         Condition(_GF, sample=1, mismatch=True),
         (1, 2),
-        ("show", 2, 0, 1395, [2165, 2659, 3429]),
+        ("show", 2, 0, 1430, [2200, 2694, 3464]),
     ),
     "pair_sky": (
         lambda: _pair(_SKY),
         (Op(),),
         Condition(_SKY),
         (),
-        ("", 2, 0, 592, []),
+        ("", 2, 0, 627, []),
     ),
     "fingers_gf": (
         lambda: _fingers(_GF),
         (Op(),),
         Condition(_GF),
         (),
-        ("show", 2, 2, 787, []),
+        ("show", 2, 2, 822, []),
     ),
     "pairs_gf": (
         lambda: _pairs(_GF),
         (Op(),),
         Condition(_GF),
         (),
-        ("show", 7, 4, 1072, []),
+        ("show", 7, 4, 1107, []),
     ),
 }
 
@@ -361,7 +361,10 @@ class DecksTest(unittest.TestCase):
         for case, (bench, analyses, condition, seeds, _) in _CASES.items():
             with self.subTest(case=case):
                 deck = _compiled(bench(), analyses, condition, seeds).request.deck
-                self.assertEqual(deck.splitlines()[1], ".options klu")
+                self.assertEqual(
+                    deck.splitlines()[1],
+                    ".options klu klu_refine=apply klu_refine_kcl=on",
+                )
                 self.assertNotRegex(deck, r"(?im)^\.lib\b")
                 includes = [
                     line for line in deck.splitlines() if line.startswith(".include")

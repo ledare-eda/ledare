@@ -972,33 +972,120 @@ gradient, which a session may simulate after it (decks_ngspice_test.py, of
 ledare/spec/measurements/framework, simulates such a session). Every other
 analysis is as it was. No check that holds a value within its analysis's
 tolerance (signoff/holding.rs) simulates under a gradient. The deck says
-`.options klu` after its title, which `mc_source` reads again with the circuit;
-each analysis's command says `option reltol=...` first, as ngspice keeps it
-across analyses, as a transient says its method (next entry). A `Noise` analysis
-runs on SPARSE and restores KLU (`option sparse` before the analysis and
-`option klu` after it), as ngspice 47 refuses noise simulation with KLU (entry
-below), and so does an activity's metered transient, whose currents KLU leaves
-out of balance (the entry "An activity's metered transient solves on SPARSE
-..."). A test checks that ngspice reports KLU as its solver, as it ignores an
-option that it doesn't know, and SPARSE for `Noise` followed by KLU for an
-analysis after it. *Rejected:* KLU at the default tolerance throughout (above);
-the gradient's tolerances for every `Op` and `Dc` (every static solver action
-would rerun, the sign-off checks' tolerances, which read the `Op`'s, would move,
-and its cost on extracted netlists, as the low-offset OTA's DC sweeps of over
-900 s, is unmeasured); SPARSE under a gradient (KLU's speed on extracted
-netlists, above); restoring `vntol` before each other analysis of a deck under a
-gradient (a request without a gradient that a session simulates after it kept
-the gradient's, which changed 73 of 201 operating points' bits, found in
-review); a higher ceiling in `ota_gradient_test` (the error reaches the plain
-pair's own figures, so that no ceiling would tell them apart); ngspice the same
-to the bit on every machine (fused multiply-adds turned off left the Mac's
-figures apart from Linux's, its libm being Apple's, and any change of a deck
-would draw another error); `reltol=1e-6` throughout (it bounds a transient's
-error per step too, and moved transients' figures well beyond the solvers'
-difference, the same with SPARSE: the mirror bank's settling after layout to 1 %
-from 53 to 71 ns on gf180mcuD, failing its test that a finer step changes it by
-under 0.5 %); selecting KLU in the PDKs' `.spiceinit` (the matrix solver is no
-PDK's choice, and every deck, with a PDK or without, is simulated alike).
+`.options klu klu_refine=apply klu_refine_kcl=on` after its title (next entry),
+which `mc_source` reads again with the circuit; each analysis's command says
+`option reltol=...` first, as ngspice keeps it across analyses, as a transient
+says its method (next entry). A `Noise` analysis runs on SPARSE and restores KLU
+(`option sparse` before the analysis and `option klu` after it), as ngspice 47
+refuses noise simulation with KLU (entry below), and so does an activity's
+metered transient, whose currents KLU leaves out of balance (the entry "An
+activity's metered transient solves on SPARSE ..."). A test checks that ngspice
+reports KLU as its solver, as it ignores an option that it doesn't know, and
+SPARSE for `Noise` followed by KLU for an analysis after it. *Rejected:* KLU at
+the default tolerance throughout (above); the gradient's tolerances for every
+`Op` and `Dc` (every static solver action would rerun, the sign-off checks'
+tolerances, which read the `Op`'s, would move, and its cost on extracted
+netlists, as the low-offset OTA's DC sweeps of over 900 s, is unmeasured);
+SPARSE under a gradient (KLU's speed on extracted netlists, above); restoring
+`vntol` before each other analysis of a deck under a gradient (a request without
+a gradient that a session simulates after it kept the gradient's, which changed
+73 of 201 operating points' bits, found in review); a higher ceiling in
+`ota_gradient_test` (the error reaches the plain pair's own figures, so that no
+ceiling would tell them apart); ngspice the same to the bit on every machine
+(fused multiply-adds turned off left the Mac's figures apart from Linux's, its
+libm being Apple's, and any change of a deck would draw another error);
+`reltol=1e-6` throughout (it bounds a transient's error per step too, and moved
+transients' figures well beyond the solvers' difference, the same with SPARSE:
+the mirror bank's settling after layout to 1 % from 53 to 71 ns on gf180mcuD,
+failing its test that a finer step changes it by under 0.5 %); selecting KLU in
+the PDKs' `.spiceinit` (the matrix solver is no PDK's choice, and every deck,
+with a PDK or without, is simulated alike).
+
+**Every deck enables DC KLU residual refinement and nonlinear KCL checking
+(`klu_refine=apply klu_refine_kcl=on`), by a patch of ngspice that is adopted to
+make switched-capacitor circuits simulable now and is to be revisited before a
+tapeout, by the user's decision of 2026-12-05.** On a net with no DC path,
+ngspice adds the conductance of a wire, or of a transistor's or a diode's series
+resistance, and the `gmin`-sized conductance that holds the net into one double,
+where the smaller is rounded away: the net's voltage comes out wrong, or
+Newton's iteration does not converge. With ngspice's transient operating point
+gone (next entry), 119 of the 2,154 extracted decks of a downstream 12-bit SAR
+ADC failed their operating points on `main`, and 3 reported a node above 32 V
+without an error. `klu_refine.patch` (third_party/ngspice/README.md) sums every
+matrix write of a DC-type load under KLU exactly, in two doubles, factors the
+rounded sum, and corrects KLU's solution against the unrounded equations where
+it is outside tolerance; `klu_refine_kcl=on` has `NIconvTest` also require each
+row's residual within tolerance (a voltage row's is
+`abstol + reltol * I_ohm + 64 eps M`, about 1 pA on a row with no linear branch,
+and a current row's `vntol + reltol * |b| + 64 eps M`; a row that a `.nodeset`
+or an `.ic` overrides is left out), which is what refuses the 32 V state. With
+both, none of the 2,154 decks fails and none exceeds 10 V, and of this
+repository's tests only the decks' text and digests and the recordings that are
+exact to the bit moved (the entry on recording again, below): no block's spec,
+limit or sign-off check failed. Its cost is simulation time, 1.15 times `main`'s
+over the repository's requests and about twice on a long DC sweep, and a patch
+of 3,586 lines over 24 of ngspice's files, the BSIM4 loaders among them, to
+carry across each release of ngspice (README, the upgrade's steps): the patched
+binary is no longer the ngspice that a foundry's qualification of ngspice would
+cover. The design, the reviews and the measurements are in
+[klu_floating_net_refinement.md](../../proposals/done/klu_floating_net_refinement.md).
+
+The correction applies to a circuit whose every device is one of the 14 types
+whose loaders the patch converts (`Vsource` other than an RF port, `Isource`,
+`Resistor`, `Capacitor`, `Inductor`, `Mutual`, `VCVS`, `VCCS`, `CCVS`, `CCCS`,
+`ASRC`, `Diode`, `BSIM4v5`, `BSIM4v6`); any other circuit, and every transient
+step, AC, noise and SPARSE solve, is solved by ngspice's own code, unchanged. An
+AC analysis's and a transient's results still move where their operating point,
+a DC solve under KLU, is corrected; the operating points of a `Noise` analysis
+and of an activity's metered transient are solved on SPARSE and are not
+corrected. The deck's line survives `option sparse` and `option klu`, which set
+the solver alone, and `mc_source` reads it again with the circuit.
+`decks_ngspice_test.py` (of ledare/spec/measurements/framework) asserts on
+ngspice's own debug line that both options took effect, on decks of ideal parts,
+of each PDK, after a `Noise`, after a transient on SPARSE and under `mc_source`,
+as ngspice ignores an option's name that it doesn't know and goes on past a
+value that it doesn't know. Three tests guard the patch's scope:
+`klu_refine_sources_test` fails if the text that a DC load of an in-scope device
+can reach names a matrix pointer outside the patch's macros (it reads text, so
+it does not prove that no write is left), `klu_refine_pdk_cards_test` if a
+pinned model card uses a model version or a resistance mode that the patch
+doesn't cover, and `//ledare/pdk:klu_refine_lowering_test` if ngspice lowers a
+drawable cell to a device outside the 14.
+
+*Limits:* what a loader computes before it writes, and the right-hand side, are
+still rounded in doubles, so that the correction is not "never worse than
+`main`": a deck of behavioural and controlled sources, with currents of amperes
+cancelling at a node held by 1 pS, has `main` exact and the correction 11 % off
+(klu_refine_test.py pins it). A sum beyond 106 bits loses its low bits. When KLU
+cannot factor the rounded sum, or the solution is not finite, the iteration is
+repeated on ngspice's own path without restoring the devices' limiting state,
+which no multistable circuit has tried; rounding can make that sum singular
+where the exact one is not, and the correction then does nothing (a 1 mΩ wire
+with 7 TΩ across it and 7 TΩ to ground gives 0.625 V for 1 V on `main` and with
+the correction alike, which klu_refine_test.py pins too). Nothing was run on
+macOS.
+
+*Rejected:* leaving it off (the 119 decks and the 32 V state, above); the
+correction without the KCL check (4 decks kept the 32 V state); writing each
+extracted wire as a branch equation in the netlist, a 0 V source and a
+current-controlled voltage source, which leaves ngspice as it is (exact on a
+linear reproducer with unpatched ngspice, but 21 of the first 23 of the failing
+decks still failed on it, and with the solve's correction alone 329 of 1,965
+decks failed in their transients, the time step too small on the wires'
+currents, at 2.1 times `main`'s time); writing the transistors' series
+resistance as resistors outside the model, so that the patch need not edit BSIM4
+(all 2,154 decks solved, within 2e-14 A of the patch, but it instantiates the
+foundry's model otherwise than its cards say, and the patch edits those loaders
+for their other writes anyway); another simulator, VACASK 0.3.4 (its matrix is
+the same doubles: 3.3026 V for 3.3 V on the linear reproducer, as ngspice's with
+KLU; it is closer than ngspice on a nonlinear one, 1.65024 V for 1.65 V where
+ngspice gives 1.7485 V, but stops converging with milliohm wires at a current
+tolerance of 1e-13 A, and it runs BSIM4 4.8 in Verilog-A, not the 4.5 and 4.6
+code that these PDKs' cards run on); an option that a block sets (every deck is
+simulated alike, entry above, and a block that set it would make each block that
+contains it need it); waiting for ngspice (its head of 2026-12-02 gives 3.055 V
+on its default solver and 3.3026 V on KLU for the reproducer's 3.3 V, and a
+patch of this size, for 14 device types and KLU alone, is unlikely to be taken).
 
 **The pinned ngspice binary has no transient operating point by construction,
 rejects entry-less circuit equations at setup, rejects non-finite iterates, and
@@ -2062,18 +2149,19 @@ on sky130A as it was, to the bit, and moved gf180mcuD's Monte Carlo figures by
 up to 8e-6 of a value, most below 1e-8, by the reading of `alter`'s number below
 (the merge request that made the change measured them). Transients and DC sweeps
 simulate alone: their pulses scale with the supply, and a long sweep (the
-low-offset OTA's extracted DC sweeps, 51 s each on sky130A) would hold up the
-others. The trade: a session is cached for its group, so that a change to one
-request simulates its group's others again, and a group's membership is the
-stage's, not the request's (proposals/done/electromigration.md, step 9, gives
-the gain). A group has no bound: each operating point adds 12 to 44 ms to its
-session (the current DAC's after layout on sky130A, 0.1 to 0.35 s a transfer of
-eight), so a group of thousands, as a DAC of 256 codes at a corner's supplies
-and outputs would make, would be a session of minutes that holds up its pool and
-simulates whole again on any change; no pool has one, the largest the current
-DAC's 120, its codes at 15 conditions, and a cap, chunking a group's requests in
-their order or bucketing them by their digests, is how to lift it. Later changes
-keep the rule that makes a request's results its own: an operating point's or AC
+low-offset OTA's extracted DC sweeps, 51 s each on sky130A when measured, and
+about twice that since decks enable DC refinement) would hold up the others. The
+trade: a session is cached for its group, so that a change to one request
+simulates its group's others again, and a group's membership is the stage's, not
+the request's (proposals/done/electromigration.md, step 9, gives the gain). A
+group has no bound: each operating point adds 12 to 44 ms to its session (the
+current DAC's after layout on sky130A, 0.1 to 0.35 s a transfer of eight), so a
+group of thousands, as a DAC of 256 codes at a corner's supplies and outputs
+would make, would be a session of minutes that holds up its pool and simulates
+whole again on any change; no pool has one, the largest the current DAC's 120,
+its codes at 15 conditions, and a cap, chunking a group's requests in their
+order or bucketing them by their digests, is how to lift it. Later changes keep
+the rule that makes a request's results its own: an operating point's or AC
 analysis's deck's own lines set every piece of the solver's state that they
 touch, its sources and each analysis's options, and only its testbench's own
 independent sources' DC values leave its netlist; a value or an option that they
@@ -2499,11 +2587,18 @@ itself, at the time that its latch decides. That is read as the latch amplifying
 the solvers' last-digit difference, which no measurement here shows directly:
 the two solvers' times are the same, both balance that transient's currents to
 their rounding (on arm64), and the move is a thousandth of the transient's
-tolerance, 1e-3. Such files' hashes are recorded again, on x86, of what the
-programs then write, and each says so beside it, with the change that moved it
-(python_baselines.proto's `Readings.rerecorded`, and the comment of
-fixture_pools_test.py's `_DIODE_BOTH`); the files that the change doesn't reach
-keep the Python's hashes, and the parsed recordings that it reaches are recorded
+tolerance, 1e-3. The second was DC KLU residual refinement and nonlinear KCL
+checking (the entry "Every deck enables DC KLU residual refinement ..."), which
+moved only KLU DC-state outputs (leaving SPARSE activity periods, `double_tail`,
+`voltage_divider`, and `cdac` baselines unchanged): OTA baseline voltages by up
+to 1.56 µV on sky130A and 41.8 nV on gf180mcuD, sign-off fixture recordings by
+up to 1.96e-11 relative (`voltages` pool golden by up to 3.17e-12 V), and
+`captured_test` rawfiles by up to 4.92e-10. Such files' hashes are recorded
+again, on x86, of what the programs then write, and each says so beside it, with
+the change that moved it (python_baselines.proto's `Readings.rerecorded`, the
+comment of fixture_pools_test.py's `_DIODE_BOTH`, and the comment of
+captured_test.py's `_RECORDED`); the files that the change doesn't reach keep
+the Python's hashes, and the parsed recordings that it reaches are recorded
 again by their packages' recorders, on x86 too. *Rejected:* dropping the moved
 files from the tests (nothing would then hold them on x86, where a change of a
 byte that nothing meant shows); a tolerance on x86 in place of the bytes (the

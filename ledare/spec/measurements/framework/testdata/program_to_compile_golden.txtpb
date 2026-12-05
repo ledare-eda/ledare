@@ -13,7 +13,7 @@ responses {
   planned {
     simulations {
       request {
-        deck: "* ledare testbench bench_17e87ec30ffb\n.options klu\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/design.ngspice\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.cap_mim.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.typical.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.res_typical.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.mimcap_typical.section\"\n.temp 27.0\n\n.subckt stage_extracted g d s\nX0 d g s s nfet_03v3 w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7 ledare_stress=0.75\n.ends stage_extracted\n\n.subckt sub_divider_70bbfb123d3e a b\nRR1 a mid 1000.0\nRR2 mid b 1000.0\n.ends sub_divider_70bbfb123d3e\n\n* testbench bench_17e87ec30ffb\nXXDIV inp 0 sub_divider_70bbfb123d3e\nXXM inp vdd 0 stage_extracted\nRR1 inp out 1000.0\nVVDD vdd 0 DC 0.0\nVVIN inp 0 DC 0.0 AC 1.0 0.0\n\n.control\nset filetype=binary\noptran 1 1 1 0 0 0\nsave v(inp) v(out) v(vdd) i(VVDD) i(VVIN)\nalter VVDD dc = 1.8\nalter VVIN dc = 0.9\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/0_0.raw all\ndestroy all\nsave v(xXDIV.mid)\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/0_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/0_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndelete all\nsave v(inp) v(out) v(vdd) i(VVDD) i(VVIN)\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_0.show\n.endc\n.end\n"
+        deck: "* ledare testbench bench_17e87ec30ffb\n.options klu klu_refine=apply klu_refine_kcl=on\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/design.ngspice\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.cap_mim.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.typical.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.res_typical.section\"\n.include \"@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/sm141064.ngspice.mimcap_typical.section\"\n.temp 27.0\n\n.subckt stage_extracted g d s\nX0 d g s s nfet_03v3 w=1e-6 l=2.8e-7 sa=3e-7 sb=4.4e-7 ledare_stress=0.75\n.ends stage_extracted\n\n.subckt sub_divider_70bbfb123d3e a b\nRR1 a mid 1000.0\nRR2 mid b 1000.0\n.ends sub_divider_70bbfb123d3e\n\n* testbench bench_17e87ec30ffb\nXXDIV inp 0 sub_divider_70bbfb123d3e\nXXM inp vdd 0 stage_extracted\nRR1 inp out 1000.0\nVVDD vdd 0 DC 0.0\nVVIN inp 0 DC 0.0 AC 1.0 0.0\n\n.control\nset filetype=binary\noptran 1 1 1 0 0 0\nsave v(inp) v(out) v(vdd) i(VVDD) i(VVIN)\nalter VVDD dc = 1.8\nalter VVIN dc = 0.9\ndestroy all\noption reltol=1e-6\nop\nwrite @LEDARE_OUTPUT@/0_0.raw all\ndestroy all\nsave v(xXDIV.mid)\nset ledare_status = $sim_status\nset ledare_point = @LEDARE_OUTPUT@/0_op.raw\nset ledare_listed = @LEDARE_OUTPUT@/0_devices.show\noption reltol=1e-6\nop >& ledare_capture.log\nif $sim_status = 0\nwrite $ledare_point all\nset show_exact\nshow m : id vgs vds vbs vth vdsat gm gds gmbs cgg cgs cgd , d : id vd gd cd , b : i v , v : i , i : v , e : i v , g : i v , l : i > $ledare_listed\nunset show_exact\nelse\nlet no_operating_point = 1\nsetscale no_operating_point\nwrite $ledare_point no_operating_point\necho no operating point > $ledare_listed\nend\nset sim_status = $ledare_status\nunset ledare_status ledare_point ledare_listed\ndelete all\nsave v(inp) v(out) v(vdd) i(VVDD) i(VVIN)\ndestroy all\nset show_exact\nshow m : w l sa sb nf delvto mulu0 > @LEDARE_OUTPUT@/stress_0.show\n.endc\n.end\n"
         spiceinit: "set ngbehavior=hsa"
         outputs {
           name: "0_0.raw"
@@ -33,16 +33,16 @@ responses {
         }
       }
       session {
-        digest: "d4ad196205c7633b4d28f08d6432397d51b1e8e64b5fc2e942d60075157acf78"
+        digest: "70085f87cd9675ca0dd2af39c0cb9636586ac0f87a7639dc8634d41071f27898"
         commands: "option reltol=1e-6\nop"
         plot_prefixes: "operating point"
-        shared: 981
+        shared: 1016
         read_back: "show"
         mosfets: 1
         fingers: 1
       }
       stressed {
-        digest: "d4ad196205c7633b4d28f08d6432397d51b1e8e64b5fc2e942d60075157acf78"
+        digest: "70085f87cd9675ca0dd2af39c0cb9636586ac0f87a7639dc8634d41071f27898"
         modules {
           module: "stage_extracted"
           instances: 1

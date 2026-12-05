@@ -54,11 +54,11 @@ reports {
       device_class: "core"
       kind: "nmos"
       quantity: "V_GD"
-      volts: 1.3015711903903084
+      volts: 1.3015711903903082
       state: "midway"
       condition: "fs, 125 °C, vdd 3.3 V"
       limit_v: 3.63
-      ratio: 0.3585595565813522
+      ratio: 0.35855955658135213
       sources: "GF180MCU design manual, 14.1"
     }
     terminals {
@@ -80,11 +80,11 @@ reports {
       device_class: "core"
       kind: "nmos"
       quantity: "V_DS"
-      volts: 2.2276055959962493
+      volts: 2.2276055959994165
       state: "midway"
       condition: "sf, 125 °C, vdd 3.3 V"
       limit_v: 3.63
-      ratio: 0.6136654534424929
+      ratio: 0.6136654534433654
       sources: "GF180MCU design manual, 14.1"
     }
     terminals {
@@ -108,7 +108,7 @@ reports {
       state: "midway"
       condition: "tt, 125 °C, vdd 3.3 V"
       limit_v: 0.3
-      beyond_v: -2.3484288096096914e-06
+      beyond_v: -2.348428809609692e-06
       estimate: "estimated_forward_bias"
     }
     terminals {
@@ -127,7 +127,7 @@ reports {
       device_class: "core"
       kind: "nmos"
       quantity: "reverse V_DB"
-      volts: 2.2276055959962493
+      volts: 2.2276055959994165
       state: "midway"
       condition: "sf, 125 °C, vdd 3.3 V"
       unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"
@@ -151,11 +151,11 @@ reports {
       device_class: "core"
       kind: "pmos"
       quantity: "V_GD"
-      volts: 1.3015711903903084
+      volts: 1.3015711903903082
       state: "midway"
       condition: "fs, 125 °C, vdd 3.3 V"
       limit_v: 3.63
-      ratio: 0.3585595565813522
+      ratio: 0.35855955658135213
       sources: "GF180MCU design manual, 14.1"
     }
     terminals {
@@ -177,11 +177,11 @@ reports {
       device_class: "core"
       kind: "pmos"
       quantity: "V_DS"
-      volts: 2.9515711903903084
+      volts: 2.951571190390308
       state: "midway"
       condition: "fs, 125 °C, vdd 3.3 V"
       limit_v: 3.63
-      ratio: 0.8131050111268068
+      ratio: 0.8131050111268067
       sources: "GF180MCU design manual, 14.1"
     }
     terminals {
@@ -227,7 +227,7 @@ reports {
       device_class: "core"
       kind: "pmos"
       quantity: "reverse V_DB"
-      volts: 2.9515711903903084
+      volts: 2.951571190390308
       state: "midway"
       condition: "fs, 125 °C, vdd 3.3 V"
       unchecked: "GF180MCU\'s design manual gives no figure for a junction\'s bias"

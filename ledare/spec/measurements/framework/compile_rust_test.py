@@ -779,7 +779,7 @@ class CompileRustEndToEndTest(unittest.TestCase):
         self.assertEqual((s1.session.seed, s2.session.seed), (1, 2))
         self.assertEqual(
             s1.session.digest,
-            "c9fa225275cbe9f18936facf327630708f1454d8850cdf94936e94d86ce2390f",
+            "06ad761cd1eab0f70b611ac509caa86b890a4200029a48e1896d2a71d1a9129c",
         )
         self.assertEqual(s1.session.digest, s2.session.digest)
         self.assertEqual(s1.request, s2.request)
@@ -861,8 +861,8 @@ class CompileRustEndToEndTest(unittest.TestCase):
         self.assertEqual(
             [s.stressed.digest for s in compiled.responses[0].planned.simulations],
             [
-                "4037beb85955feadb3e5789bd9db4e3690382d2265697eb752049d947cfae6b7",
-                "aaaab5a72d3b959762faef6b0f85ae13f74f329e97311ca9c923ac299b31f994",
+                "5b82fdcc2ed3098d9315aec49c945871dcc3350f0dd048201c2342c58d3ba8e7",
+                "c9ccfe43b3f9af7e874f191e341619f91a68be4e9f37b0bcfb7b25b7739d8935",
             ],
         )
 

@@ -4,6 +4,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_license//rules:license.bzl", "license")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
@@ -28,6 +29,7 @@ exports_files([
     "bsim4_mulu0_stress.patch",
     "cards.c",
     "keep_lines.patch",
+    "klu_refine.patch",
     "ngspice.sh.tpl",
     "op_soundness.patch",
     "show_exact.patch",
@@ -75,6 +77,88 @@ py_test(
     data = [":ngspice"],
     env = {"NGSPICE_RLOCATION": "$(rlocationpath :ngspice)"},
     python_version = PYTHON_VERSION,
+    deps = ["@rules_python//python/runfiles"],
+)
+
+# Regression tests of klu_refine.patch (v6, DC-only KLU refinement): setup-time
+# 14-device scope check (off-list devices, RF port Vsource exclusion, unused
+# models, full 14-device deck), compensated double-double matrix accumulation
+# across every matrix write of all in-scope DC loaders (`CKTkluRefineAddEntry`),
+# unconditional deferral of handled linear conductances, branch-wise residual
+# refinement, same-mode no-replay stock-compatibility fallback (`fb_sing`,
+# `fb_nonfin`, including BSIM4v5 `ic=1,3,0` and continuation-call iter-1 redo),
+# linear chains and meshes, v3/v4/v5 review decks (`dd-range.cir`,
+# `device-parity.cir`, scope-off switch parity, `mixed_res`, and the v5
+# device-sum decks at 6.7%, 33%, and `selfshort_xfirst`), `.dc` resistor sweep
+# and `.sens` outside-`CKTload` safety, reachable PDK device-internal ohmic
+# branches (bsim4v5 rbodyMod, bsim4v6 gdpr/gspr, dio rs), independent
+# forced-source two-PMOS grid, DC-only isolation, opt-in nonlinear KCL/KVL guard
+# (`klu_refine_kcl=off|on`, echoed as `kcl=off|on` under `klu_refine_debug`),
+# quiet default, the error message for unknown option values, SPARSE
+# pass-through, and two known limits from review (rounding in the right-hand
+# side, and a rounded matrix that is singular where the exact one is not).
+# Measured 7 s uncached on Linux x86_64.
+py_test(
+    name = "klu_refine_test",
+    size = "small",
+    srcs = ["klu_refine_test.py"],
+    data = [":ngspice"],
+    env = {"NGSPICE_RLOCATION": "$(rlocationpath :ngspice)"},
+    python_version = PYTHON_VERSION,
+    deps = ["@rules_python//python/runfiles"],
+)
+
+# Pinned-PDK model-card coverage test for klu_refine.patch: fails if any
+# MOSFET or diode `.model` card in gf180mcuD or sky130A uses a model version or
+# linear series resistance mode outside the patched loaders (bsim4v5, bsim4v6,
+# dio) and the explicit allowlist of non-Ledare-drawable sky130A RF/HV/SONOS/
+# special cards. Paired with //ledare/pdk:klu_refine_lowering_test, which
+# instantiates every drawable PDK cell under ngspice to verify live lowering
+# stays inside the examined 14-device allowlist. Measured 3 to 5 s uncached on
+# Linux x86_64.
+py_test(
+    name = "klu_refine_pdk_cards_test",
+    size = "small",
+    srcs = ["klu_refine_pdk_cards_test.py"],
+    data = [
+        "@gf180mcu//:gf180mcuD_simulation",
+        "@sky130//:sky130A_simulation",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = ["@rules_python//python/runfiles"],
+)
+
+# Textual source guard over the patched @ngspice sources: fails if the text that
+# a DC load of an in-scope device type can reach names a matrix pointer field, a
+# binding field, the circuit matrix or a sparse-matrix call outside
+# KLU_REFINE_ADD / KLU_REFINE_SUB / KLU_REFINE_BRANCH / KLU_REFINE_QUAD, or if
+# niklurefine.c's scope allowlist diverges from the audited devices or fails to
+# reject USE_OMP. It reads text and does not prove that no write is left.
+# Measured 0.7 s on Linux x86_64.
+py_test(
+    name = "klu_refine_sources_test",
+    size = "small",
+    srcs = ["klu_refine_sources_test.py"],
+    data = ["@ngspice//:klu_refine_in_scope_sources"],
+    env = {
+        "KLU_REFINE_SOURCES": "$(rlocationpaths @ngspice//:klu_refine_in_scope_sources)",
+    },
+    python_version = PYTHON_VERSION,
+    deps = ["@rules_python//python/runfiles"],
+)
+
+# Reproducible repo-only measurement harness for the klu_refine v6 study
+# (known-answer checks, merged-plan repo request comparison, and quiet cost
+# benchmarks). Defaults to 1 worker to respect Bazel's 1-CPU action budget
+# unless overridden. Manual so `//...` does not force a target-configuration
+# ngspice build beyond the existing tests.
+py_binary(
+    name = "klu_refine_study",
+    srcs = ["klu_refine_study.py"],
+    data = [":ngspice"],
+    env = {"NGSPICE_RLOCATION": "$(rlocationpath :ngspice)"},
+    python_version = PYTHON_VERSION,
+    tags = ["manual"],
     deps = ["@rules_python//python/runfiles"],
 )
 

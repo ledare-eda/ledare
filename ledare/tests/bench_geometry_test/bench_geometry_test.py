@@ -68,8 +68,14 @@ _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 #   operating-point fallback: the manifest names each session by its request's
 #   digest and `shared` offset, both of which cover the deck. The planned
 #   operating_point requests and the hooks' spec kept their bytes.
+# - `_EXPECTED_MANIFEST_SHA256` was recorded again when every compiled deck's
+#   `.options` line gained `klu_refine=apply klu_refine_kcl=on` for branch-wise
+#   DC KLU residual refinement and KCL checking: the manifest names each
+#   session by its request's digest and `shared` offset, both of which cover
+#   the deck. The planned operating_point requests and the hooks' spec kept
+#   their bytes.
 _EXPECTED_MANIFEST_SHA256 = (
-    "d9151c84700f5d9b5ddd33c16b4e78768bedd2db325bb33f9331dcedf372c92c"
+    "0aa4001fabf11945da5fc6c7bcb2f0770964ac6a606d58780f0b8325345a66d5"
 )
 _EXPECTED_OPERATING_POINT_REQUESTS_SHA256 = (
     "7bfa0dc5d2a7edbc021fbc48c7c698222ae604229d67643e97deef2a5141a1c9"
