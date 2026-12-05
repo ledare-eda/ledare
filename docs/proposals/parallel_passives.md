@@ -573,31 +573,33 @@ whose rules place its members across y, as the decision has it.
 
 - **Every drawing's guard counts what stands in its rows,** a script's in the
   procedural host and a diagram's in Stick's expansion, which share the check
-  (`ledare/layout/rows/centroids.rs`): a row of transistors' and a row of units'
-  places, as today; a row of cells' subcells' subtree counts, of a capacitor its
-  units and of a MOSFET that the subtree draws its fingers, fingers times
-  multiplier; and a whole capacitor's row's units. Stick's expansion reads a row
-  of cells' subcell's part, which the diagram's resolution carries, and each
-  device's fingers or units from the circuit. A MOSFET stands whole in one
-  drawing, and the guard reads each member's share of its own count, so a member
-  is never counted in places in one row and in fingers in another. So where a
-  drawing's subtree holds every unit of a group, in a block or a subcell that
-  places tiles, a gap between its rows that the lowering derives is refused
-  where the members stand on its two sides in unequal shares, as between two
-  rows of units today.
+  (`ledare/layout/rows/centroids.rs`): in both, a row of transistors' places, as
+  today, a row of cells' subcells' subtree counts and a whole capacitor's row's
+  units; and in the host alone, as a diagram has no rows of capacitor units, a
+  row of units' places, as today. A subcell's subtree count is, of a capacitor,
+  its units, and of a MOSFET that the subtree draws, its fingers times its
+  multiplier. Stick's expansion reads a row of cells' subcell's part, which the
+  diagram's resolution carries, and each device's fingers or units from the
+  circuit. A MOSFET stands whole in one drawing, and the guard reads each
+  member's share of its own count, so a member is never counted in places in one
+  row and in fingers in another. So where a drawing's subtree holds every unit
+  of a group, in a block or a subcell that places tiles, a gap between its rows
+  that the lowering derives is refused where the members stand on its two sides
+  in unequal shares, as between two rows of units today.
 - **The groups that it covers** are groups of capacitors and of MOSFETs, in one
   drawing or split across subcells; a group of two kinds is refused by the
   intents' validation already. A group of resistors stays unguarded, as on
   `main`, even inside one drawing, as no guard counts a row of resistors: the
   host gives the guard a row of transistors' places and a row of capacitor
   units' and no other row's (`ledare/layout/procedural/centroids.rs`, lines 124
-  and 129 at `ad321d8c2`), and Stick's guard reads a diagram's rows of
-  transistors alone (`ledare/layout/stick/expansion/symmetry.rs`,
-  `check_centroids`, line 1214). A probe on the host's fixture circuit shows it:
-  R0 and R1, a group that asks for a common centroid, in two rows of resistors
-  across a gap that the lowering derives, are accepted, where M1 and M2 in two
-  rows of transistors so are refused. A guard of resistor rows is
-  [left for later](#left-for-later).
+  and 129 at `ad321d8c2`), and Stick's guard, before step 3a, read a diagram's
+  rows of transistors alone (`ledare/layout/stick/expansion/symmetry.rs`,
+  `check_centroids`, line 1214 at `ad321d8c2`); step 3a adds rows of cells and
+  whole capacitors' rows to it, and no row of resistors. A probe on the host's
+  fixture circuit shows it: R0 and R1, a group that asks for a common centroid,
+  in two rows of resistors across a gap that the lowering derives, are accepted,
+  where M1 and M2 in two rows of transistors so are refused. A guard of resistor
+  rows is [left for later](#left-for-later).
 - **A subcell whose subtree holds some of a group's units and not all of them
   pins every gap between its rows,** and is of one frame, a group of capacitors
   or of MOSFETs alike. Its own guard can't judge a gap: it moves the subcell's
