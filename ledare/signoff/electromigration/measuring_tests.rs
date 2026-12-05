@@ -6440,3 +6440,269 @@ fn hand_constructed_sections_preserve_sub_ulp_reflection_symmetry_and_run_new() 
     run.set_span(next_span);
     assert_eq!(run.span(), next_span);
 }
+
+/// BVH-indexed `Drawn::crossed` and `Drawn::holder` match linear-scan
+/// semantics (exact shapes in original layer order, exact single-vs-multiple
+/// owner attribution) across axis sections (including exact `> 2^53 nm`
+/// coordinates), positive- and negative-slope diagonal sections, coincident
+/// duplicates, and large layers with thousands of shapes.
+#[test]
+fn drawn_bvh_matches_linear_crossed_and_holder_across_axis_diagonal_and_large_layers() {
+    let linear_crossed = |rects: &[Rect], sec: &Section| -> Vec<Rect> {
+        rects.iter().copied().filter(|r| crosses(sec, r)).collect()
+    };
+    let linear_holder =
+        |rects: &[Rect], ks: &[usize], owners: &[Holder], sec: &Section| -> Holder {
+            let none = Holder::default();
+            let found: HashSet<&Holder> = rects
+                .iter()
+                .zip(ks)
+                .filter(|(r, _)| crosses(sec, r))
+                .map(|(_, &k)| owners.get(k).unwrap_or(&none))
+                .collect();
+            only(found)
+        };
+
+    // 1. Mixed overlapping, abutting, coincident, and far shapes with
+    //    multiple owners across Axis::X, Axis::Y, and +/- slope Diagonals.
+    let raw_rects = vec![
+        Rect {
+            x0: 0,
+            y0: 0,
+            x1: 100,
+            y1: 100,
+        },
+        Rect {
+            x0: 100,
+            y0: 0,
+            x1: 200,
+            y1: 100,
+        },
+        Rect {
+            x0: 50,
+            y0: 50,
+            x1: 150,
+            y1: 150,
+        },
+        Rect {
+            x0: 50,
+            y0: 50,
+            x1: 150,
+            y1: 150,
+        }, // coincident duplicate
+        Rect {
+            x0: 200,
+            y0: 100,
+            x1: 300,
+            y1: 200,
+        },
+        Rect {
+            x0: -50,
+            y0: 120,
+            x1: 20,
+            y1: 180,
+        },
+    ];
+    let owners: Vec<Holder> = vec![
+        ("X0".into(), "n0".into()),
+        ("X1".into(), "n1".into()),
+        ("X2".into(), "n2".into()),
+        ("X2".into(), "n2".into()), // same owner on coincident duplicate
+        ("X3".into(), "n3".into()),
+        ("X0".into(), "n0".into()),
+    ];
+    let cell = Cell {
+        shapes: raw_rects
+            .iter()
+            .map(|&rect| crate::Shape {
+                layer: "m1".into(),
+                rect,
+                net: "a".into(),
+            })
+            .collect(),
+        pins: Vec::new(),
+        faces: Vec::new(),
+    };
+    let ks: Vec<usize> = (0..raw_rects.len()).collect();
+    let net = Network {
+        net: "a".to_string(),
+        shapes: vec![("m1".to_string(), ks.clone())],
+        ..Default::default()
+    };
+    let drawn = Drawn::of(&net, &cell, &owners);
+    let make_sec = |span: Span| Section::new("m1", span);
+    let sections = [
+        // Axis::X on shared edge x = 100 (hits 0, 1, 2, 3 -> multiple owners)
+        make_sec(Span::Axis {
+            axis: Axis::X,
+            at: 100.0,
+            low: 0,
+            high: 150,
+        }),
+        // Axis::X hitting only coincident pair (2, 3 -> single owner X2)
+        make_sec(Span::Axis {
+            axis: Axis::X,
+            at: 120.0,
+            low: 110,
+            high: 140,
+        }),
+        // Axis::X hitting nothing
+        make_sec(Span::Axis {
+            axis: Axis::X,
+            at: 500.0,
+            low: 0,
+            high: 200,
+        }),
+        // Axis::Y hitting 0 & 1
+        make_sec(Span::Axis {
+            axis: Axis::Y,
+            at: 25.0,
+            low: 10,
+            high: 150,
+        }),
+        // Axis::Y hitting only 5 (owner X0)
+        make_sec(Span::Axis {
+            axis: Axis::Y,
+            at: 150.0,
+            low: -60,
+            high: 0,
+        }),
+        // Positive-slope Diagonal crossing 0, 2, 3, 4
+        make_sec(Span::Diagonal {
+            x0: 10,
+            y0: 10,
+            x1: 250,
+            y1: 190,
+        }),
+        // Positive-slope Diagonal touching only corner/exterior
+        make_sec(Span::Diagonal {
+            x0: 100,
+            y0: 150,
+            x1: 200,
+            y1: 250,
+        }),
+        // Negative-slope Diagonal crossing 2, 3, 1
+        make_sec(Span::Diagonal {
+            x0: 60,
+            y0: 140,
+            x1: 180,
+            y1: 20,
+        }),
+        // Negative-slope Diagonal hitting only 4
+        make_sec(Span::Diagonal {
+            x0: 210,
+            y0: 190,
+            x1: 290,
+            y1: 110,
+        }),
+    ];
+    for sec in &sections {
+        assert_eq!(
+            drawn.crossed(sec),
+            linear_crossed(&raw_rects, sec),
+            "crossed mismatch for {:?}",
+            sec.span
+        );
+        assert_eq!(
+            drawn.holder(sec),
+            linear_holder(&raw_rects, &ks, &owners, sec),
+            "holder mismatch for {:?}",
+            sec.span
+        );
+    }
+
+    // 2. Exact > 2^53 nm longitudinal coordinate preservation.
+    let base: i64 = (1i64 << 54) + 1;
+    let hi_rects = [
+        Rect {
+            x0: base,
+            y0: 0,
+            x1: base + 2,
+            y1: 10,
+        },
+        Rect {
+            x0: base + 2,
+            y0: 0,
+            x1: base + 4,
+            y1: 10,
+        },
+    ];
+    let hi_owners = [("H0".into(), "a".into()), ("H1".into(), "b".into())];
+    let hi_cell = Cell {
+        shapes: hi_rects
+            .iter()
+            .map(|&rect| crate::Shape {
+                layer: "m1".into(),
+                rect,
+                net: "a".into(),
+            })
+            .collect(),
+        pins: Vec::new(),
+        faces: Vec::new(),
+    };
+    let hi_net = Network {
+        net: "a".to_string(),
+        shapes: vec![("m1".to_string(), vec![0, 1])],
+        ..Default::default()
+    };
+    let hi_drawn = Drawn::of(&hi_net, &hi_cell, &hi_owners);
+    let mut sec_exact = Section::new(
+        "m1",
+        Span::Axis {
+            axis: Axis::X,
+            at: base as f64,
+            low: 0,
+            high: 10,
+        },
+    );
+    sec_exact.exact_at = Some(crate::mesh::ExactWorldCoord {
+        floor: i128::from(base) + 1,
+        rem: 0,
+        den: 1,
+    });
+    assert_eq!(hi_drawn.crossed(&sec_exact), vec![hi_rects[0]]);
+    assert_eq!(hi_drawn.holder(&sec_exact), hi_owners[0]);
+
+    // 3. Large layer scaling: 4,096 disjoint shapes × 4,096 queries.
+    let n = 4_096usize;
+    let large_rects: Vec<Rect> = (0..n)
+        .map(|i| {
+            let x = (i as i64) * 100;
+            Rect {
+                x0: x,
+                y0: 0,
+                x1: x + 40,
+                y1: 40,
+            }
+        })
+        .collect();
+    let large_owners: Vec<Holder> = (0..n).map(|i| (format!("U{i}"), "n".to_string())).collect();
+    let large_cell = Cell {
+        shapes: large_rects
+            .iter()
+            .map(|&rect| crate::Shape {
+                layer: "m1".into(),
+                rect,
+                net: "a".into(),
+            })
+            .collect(),
+        pins: Vec::new(),
+        faces: Vec::new(),
+    };
+    let large_net = Network {
+        net: "a".to_string(),
+        shapes: vec![("m1".to_string(), (0..n).collect())],
+        ..Default::default()
+    };
+    let large_drawn = Drawn::of(&large_net, &large_cell, &large_owners);
+    for (i, &expected_rect) in large_rects.iter().enumerate() {
+        let sec = make_sec(Span::Axis {
+            axis: Axis::X,
+            at: (expected_rect.x0 + 20) as f64,
+            low: 0,
+            high: 40,
+        });
+        assert_eq!(large_drawn.crossed(&sec), vec![expected_rect]);
+        assert_eq!(large_drawn.holder(&sec), large_owners[i]);
+    }
+}

@@ -775,21 +775,108 @@ fn a_pin_s_end_past_64_bits_raises_as_rect_did() {
     );
 }
 
-/// An index refuses more entries than its bound, before it adds any; and
-/// a rectangle over more squares than it holds finds the same as each of
-/// its squares would.
+/// The BVH-backed `Index` refuses insertions past its build-step bound before
+/// mutating, indexes many `1 mm × 1 mm` boxes without bucket blowup, stays
+/// invariant under 1 nm translation across `2000 nm` boundaries, and matches
+/// brute-force closed-box intersection and metered strict-overlap queries.
 #[test]
 fn the_index_is_bounded_and_finds_the_same_either_way() {
-    let mut index = Index::default();
-    let huge = rect(0, 0, 1 << 40, 1 << 40);
-    assert!(matches!(index.add(0, &huge), Err(Raised::Memory(_))));
-    assert_eq!(index.entries, 0);
-    index.add(1, &rect(0, 0, 10, 10)).expect("added");
-    index
+    // 1. Cap enforced before mutation; cached BVH invalidates if mutated later.
+    let mut capped = Index::with_limit(exact::symmetric_bvh_build_steps(2));
+    capped.add(1, &rect(0, 0, 10, 10)).expect("first");
+    capped
         .add(2, &rect(10_000, 10_000, 10_010, 10_010))
-        .expect("added");
-    assert_eq!(index.near(&huge), vec![1, 2]);
-    assert_eq!(index.near(&rect(0, 0, 3000, 3000)), vec![1]);
+        .expect("second");
+    assert_eq!(capped.near(&rect(0, 0, 3000, 3000)), vec![1]);
+    assert!(matches!(
+        capped.add(3, &rect(20_000, 20_000, 20_010, 20_010)),
+        Err(Raised::Memory(_))
+    ));
+    assert_eq!(capped.len(), 2);
+
+    // 2. 100 boxes of `1 mm × 1 mm` (`1_000_000 × 1_000_000 nm`) succeed
+    //    cleanly (legacy 2000 nm buckets tripped `MOST_ENTRIES` at 67 boxes)
+    //    and huge query rectangles return every overlapping entry sorted.
+    let mut wide = Index::default();
+    let mm = 1_000_000i64;
+    for i in 0..100usize {
+        let x0 = (i as i64) * (mm + 1_000);
+        wide.add(i, &rect(x0, 0, x0 + mm, mm)).expect("1 mm box");
+    }
+    assert_eq!(wide.len(), 100);
+    let huge = rect(0, 0, 1 << 40, 1 << 40);
+    assert_eq!(wide.near(&huge), (0..100).collect::<Vec<usize>>());
+    assert_eq!(wide.near(&rect(mm, 0, mm + 500, mm)), vec![0]);
+
+    // 3. 1 nm translation invariance across a 2000 nm boundary and exact
+    //    parity with brute-force closed-box intersection.
+    let boxes = [
+        rect(1990, 0, 1999, 10),
+        rect(1999, 0, 2000, 10),
+        rect(2000, 0, 2010, 10),
+        rect(2001, 0, 2011, 10),
+        rect(1999, 0, 2000, 10),
+    ];
+    let query = rect(1999, 2, 2000, 8);
+    let mut base_idx = Index::default();
+    let mut shifted_idx = Index::default();
+    for (i, &b) in boxes.iter().enumerate() {
+        base_idx.add(i, &b).expect("base");
+        let s = rect(b.x0 + 1, b.y0 + 1, b.x1 + 1, b.y1 + 1);
+        shifted_idx.add(i, &s).expect("shifted");
+    }
+    let expected: Vec<usize> = boxes
+        .iter()
+        .enumerate()
+        .filter(|(_, b)| {
+            b.x0 <= query.x1 && query.x0 <= b.x1 && b.y0 <= query.y1 && query.y0 <= b.y1
+        })
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(base_idx.near(&query), expected);
+    assert_eq!(
+        shifted_idx.near(&rect(
+            query.x0 + 1,
+            query.y0 + 1,
+            query.x1 + 1,
+            query.y1 + 1
+        )),
+        expected
+    );
+
+    // 4. Budgeted strict-overlap query meters level-atomic BFS visits upfront,
+    //    excludes edge-only touches (`boxes[0]` and `boxes[2]`), and uses
+    //    identical visit counts under X reflection and 90° rotation.
+    let mut strict_hits = Vec::new();
+    let mut visits = 100usize;
+    assert!(base_idx.collect_overlapping_budgeted(&query, &mut strict_hits, &mut visits));
+    strict_hits.sort_unstable();
+    assert_eq!(strict_hits, vec![1, 4]);
+    let spent = 100 - visits;
+    let mut tight_out = Vec::new();
+    let mut tight_v = spent - 1;
+    assert!(!base_idx.collect_overlapping_budgeted(&query, &mut tight_out, &mut tight_v));
+    assert_eq!(tight_v, 0);
+
+    let reflect_x = |r: &Rect| rect(-r.x1, r.y0, -r.x0, r.y1);
+    let rot90 = |r: &Rect| rect(-r.y1, r.x0, -r.y0, r.x1);
+    for transform in [reflect_x as fn(&Rect) -> Rect, rot90 as fn(&Rect) -> Rect] {
+        let mut xform_idx = Index::default();
+        for (i, b) in boxes.iter().enumerate() {
+            xform_idx.add(i, &transform(b)).expect("transformed");
+        }
+        let xq = transform(&query);
+        let mut xhits = Vec::new();
+        let mut xv = 100usize;
+        assert!(xform_idx.collect_overlapping_budgeted(&xq, &mut xhits, &mut xv));
+        xhits.sort_unstable();
+        assert_eq!(xhits, vec![1, 4]);
+        assert_eq!(100 - xv, spent);
+        let mut xtight = Vec::new();
+        let mut xtv = spent - 1;
+        assert!(!xform_idx.collect_overlapping_budgeted(&xq, &mut xtight, &mut xtv));
+        assert_eq!(xtv, 0);
+    }
 }
 
 /// A cut's side on a layer that has no cell under it raises the Python's
@@ -1738,7 +1825,10 @@ fn memory_diagnostics_include_piece_context_counts_and_top_contributors() {
     .expect("large elbow piece indexes cleanly in WorldRectBvh");
     assert!(elbow_nets.iter().any(|n| n.net == "elbow"));
 
-    let Err(Raised::Memory(implant_entries)) = networks(
+    // A single giant `nplus` implant shape now indexes in O(1) BVH nodes
+    // without bucket blowup, while `Builder::implant` meters spatial visits
+    // against `cut_visit_limit`.
+    let huge_implant_nets = networks(
         &cell(
             vec![shape("nplus", rect(0, 0, 1 << 40, 1 << 40), "")],
             Vec::new(),
@@ -1747,15 +1837,58 @@ fn memory_diagnostics_include_piece_context_counts_and_top_contributors() {
         MeshSize::UNIT,
         3.0,
         None,
-    ) else {
-        panic!("expected implant MOST_ENTRIES MemoryError");
+    )
+    .expect("large single implant box indexes cleanly in BVH");
+    assert!(huge_implant_nets.is_empty());
+
+    let mut imp_shapes = vec![
+        shape("diff", rect(0, 0, 1000, 1000), "a"),
+        shape("m1", rect(0, 0, 1000, 1000), "a"),
+        shape("contact", rect(100, 100, 300, 300), "a"),
+    ];
+    for i in 0..64i64 {
+        imp_shapes.push(shape("nplus", rect(i * 2000, 0, i * 2000 + 1500, 1500), ""));
+    }
+    let imp_cell = cell(imp_shapes, Vec::new());
+    let imp_reg = regions(&imp_cell.shapes);
+    let mut imp_index = Index::default();
+    for (k, s) in imp_cell.shapes.iter().enumerate() {
+        if &*s.layer == "nplus" {
+            imp_index.add(k, &s.rect).expect("implant");
+        }
+    }
+    let imp_rules = rules();
+    let run_imp = |v_lim: usize| -> Result<Network, Raised> {
+        let mut cl = MOST_CELLS;
+        let mut dg = DiagonalBudget::default();
+        let mut b = Builder::new(
+            "a",
+            &imp_cell,
+            vec![0, 1, 2],
+            &imp_reg,
+            Vec::new(),
+            &imp_rules,
+            &imp_index,
+            MeshSize::UNIT,
+            MESH_ASPECT,
+            Vec::new(),
+            LayerSections::None,
+            None,
+            &mut cl,
+            &mut dg,
+        )?;
+        b.cut_visit_limit = v_lim;
+        let mut cb = CellBudgets::new(NetworkBudgets::collecting());
+        let mut nb = cb.start_net("a");
+        b.build_with_budget(&mut nb)
     };
     assert!(
-        implant_entries.contains("implant layer nplus")
-            && implant_entries.contains(&MOST_ENTRIES.to_string())
-            && implant_entries.contains(" um"),
-        "{implant_entries}"
+        matches!(run_imp(2), Err(Raised::Memory(ref msg)) if msg.contains("spatial visits")),
+        "tight visit cap must refuse during implant BVH lookup"
     );
+    let imp_net = run_imp(64).expect("64 implants attach cleanly within metered BVH visits");
+    assert_eq!(imp_net.cuts[0].below, "diff");
+    assert_eq!(imp_net.cuts[0].implant, "nplus");
 
     // Top-3 `(net, layer)` contributors with deterministic tie-breaking:
     // min_width_nm = 100 on m1 and m2; a=36 (6x6), b=36 (6x6, tied with a),

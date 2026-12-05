@@ -32,6 +32,7 @@
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::{Hash, Hasher};
+use std::sync::OnceLock;
 
 use electromigration_report_rust_proto::ledare::{LayerCurrent, NetCurrent, WireCurrent};
 use geometry::Rect;
@@ -44,7 +45,7 @@ pub use crate::diagonal_groups::MOST_GROUPING_STEPS;
 use crate::diagonal_groups::{DiagSeg, group_diagonals};
 use crate::exact::next_up_pos;
 use crate::figures::{FIGURES, Period, over_periods, period_carried};
-use crate::mesh::{Axis, Span};
+use crate::mesh::{Axis, Span, StaticBvh, world_rect_sym_key};
 use crate::solve::{self, Factored};
 use crate::worst::{self, Kept, Matrix, Named, Names};
 use crate::{
@@ -542,8 +543,38 @@ pub fn exits(network: &Network, member: &[bool]) -> Result<Vec<Exit>, Raised> {
 /// A net's shapes as the report names them: each layer's rectangles, and
 /// which instance one level down holds each (`Flat.held`); and which holds
 /// each of the cell's shapes, `none` for any it doesn't say.
+struct DrawnLayer {
+    rects: Vec<Rect>,
+    ks: Vec<usize>,
+    bvh: OnceLock<StaticBvh<Rect, usize>>,
+}
+
+impl DrawnLayer {
+    fn bvh(&self) -> &StaticBvh<Rect, usize> {
+        self.bvh.get_or_init(|| {
+            StaticBvh::build_i128(
+                self.rects
+                    .iter()
+                    .copied()
+                    .enumerate()
+                    .map(|(i, r)| (r, i))
+                    .collect(),
+                |slice| {
+                    let mut bbox = slice[0].0;
+                    for &(r, _) in &slice[1..] {
+                        bbox = bbox.union(&r);
+                    }
+                    bbox
+                },
+                |it| world_rect_sym_key(&it.0),
+                |it| it.1,
+            )
+        })
+    }
+}
+
 pub struct Drawn<'a> {
-    shapes: HashMap<String, (Vec<Rect>, Vec<usize>)>,
+    shapes: HashMap<String, DrawnLayer>,
     owners: &'a [Holder],
     none: Holder,
 }
@@ -561,7 +592,14 @@ impl<'a> Drawn<'a> {
             shapes: (network.shapes.iter())
                 .map(|(layer, ks)| {
                     let rects = ks.iter().map(|&k| cell.shapes[k].rect).collect();
-                    (layer.clone(), (rects, ks.clone()))
+                    (
+                        layer.clone(),
+                        DrawnLayer {
+                            rects,
+                            ks: ks.clone(),
+                            bvh: OnceLock::new(),
+                        },
+                    )
                 })
                 .collect(),
             owners,
@@ -576,28 +614,59 @@ impl<'a> Drawn<'a> {
 
     /// The net's drawn shapes on `layer`.
     pub fn rects(&self, layer: &str) -> &[Rect] {
-        self.shapes.get(layer).map_or(&[], |(r, _)| r.as_slice())
+        self.shapes.get(layer).map_or(&[], |l| l.rects.as_slice())
     }
 
-    /// network.py's `crossed`: the drawn shapes that `section` crosses.
+    /// network.py's `crossed`: the drawn shapes that `section` crosses, in the
+    /// layer's original shape order.
     pub fn crossed(&self, section: &Section) -> Vec<Rect> {
-        (self.rects(&section.layer).iter())
-            .copied()
-            .filter(|r| crosses(section, r))
-            .collect()
+        let Some(layer) = self.shapes.get(&section.layer) else {
+            return Vec::new();
+        };
+        if layer.rects.is_empty() {
+            return Vec::new();
+        }
+        let mut indices = Vec::new();
+        let mut unlimited = usize::MAX;
+        let _ = layer.bvh().collect_dfs_budgeted(
+            |bbox| crosses(section, bbox),
+            &mut indices,
+            &mut unlimited,
+        );
+        indices.sort_unstable();
+        indices.into_iter().map(|i| layer.rects[i]).collect()
     }
 
     /// network.py's `holder`: the instance that holds every shape that
     /// `section` crosses, "" and "" where they are of more than one.
     pub fn holder(&self, section: &Section) -> (String, String) {
-        let Some((rects, ks)) = self.shapes.get(&section.layer) else {
+        let Some(layer) = self.shapes.get(&section.layer) else {
             return Default::default();
         };
-        let found: HashSet<&(String, String)> = (rects.iter().zip(ks))
-            .filter(|(r, _)| crosses(section, r))
-            .map(|(_, &k)| self.owner(k))
-            .collect();
-        only(found)
+        if layer.rects.is_empty() {
+            return Default::default();
+        }
+        let mut found: Option<&Holder> = None;
+        let mut no_charge = |_: usize| -> Result<(), ()> { Ok(()) };
+        let res = layer.bvh().for_each_leaf_dfs_with_charge(
+            |bbox| crosses(section, bbox),
+            &mut no_charge,
+            |_, items, _| {
+                for &i in items {
+                    let owner = self.owner(layer.ks[i]);
+                    match found {
+                        None => found = Some(owner),
+                        Some(first) if first == owner => {}
+                        Some(_) => return Err(()),
+                    }
+                }
+                Ok(())
+            },
+        );
+        match (res, found) {
+            (Ok(()), Some(owner)) => owner.clone(),
+            _ => Default::default(),
+        }
     }
 }
 

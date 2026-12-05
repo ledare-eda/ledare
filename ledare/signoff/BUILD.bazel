@@ -27,6 +27,7 @@ load("//tools/pyo3:defs.bzl", "pyo3_module")
 load(":check_fixtures.bzl", "check_fixtures")
 load(":fixture_pools.bzl", "POOL_CHECKS", "fixture_spec", "signoff_fixture_pools", "signoff_fixture_symmetry", "signoff_pool_inputs")
 load(":heavy.bzl", "HEAVY", "MEASURING")
+load(":program.bzl", "exec_program")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
@@ -2677,5 +2678,76 @@ py_library(
     )
     for pdk in PDKS
 ]
+
+# Helper binary for `mim_array_scaling_test`, wrapped in `exec_program` so
+# exact emitted cell counting on the 1,024-unit MIM array runs optimized.
+rust_binary(
+    name = "mim_array_cell_counts",
+    testonly = True,
+    srcs = ["mim_array_cell_counts.rs"],
+    crate_root = "mim_array_cell_counts.rs",
+    edition = RUST_EDITION,
+    rustc_flags = ["-Coverflow-checks=on"],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/signoff/electromigration:check_rust",
+        "//ledare/signoff/electromigration:network_rust",
+        "@crates//:buffa",
+    ],
+)
+
+exec_program(
+    name = "mim_array_cell_counts_program",
+    testonly = True,
+    program = ":mim_array_cell_counts",
+)
+
+# Synthetic 1,024-unit GF180MCU MIM array scaling test verifying emitted cell
+# counts (`top` < 250,000, full cell < 500,000), `electromigration_report` peak
+# RSS (< 1 GiB) and CPU runtime guard, and `matching_report` peak RSS
+# (< 1 GiB). Medium: 50.8 s alone and 54.1 s alongside `network_rust_test` at
+# low load; four times its time exceeds small's 60 s and fits medium's 300 s
+# (decisions/netlists_and_simulation.md, "Test sizes").
+rust_test(
+    name = "mim_array_scaling_test",
+    size = "medium",
+    srcs = ["mim_array_scaling_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        ":mim_array_cell_counts_program",
+        "//ledare/signoff/matching:matching_report_program",
+        "//ledare/toolbox/signoff/electromigration:electromigration_report_program",
+        "//ledare/toolbox/signoff/electromigration:gf180mcuD_filled_config",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_matching_answers",
+        "//pdks/gf180mcuD:gf180mcuD_signoff_binpb",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "ELECTROMIGRATION_PROGRAM": "$(rlocationpath //ledare/toolbox/signoff/electromigration:electromigration_report_program)",
+        "GF180MCUD_DESCRIPTOR": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
+        "GF180MCUD_ELECTROMIGRATION_CONFIG": "$(rlocationpath //ledare/toolbox/signoff/electromigration:gf180mcuD_filled_config)",
+        "GF180MCUD_MATCHING_ANSWERS": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_matching_answers)",
+        "GF180MCUD_SIGNOFF": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_signoff_binpb)",
+        "MATCHING_PROGRAM": "$(rlocationpath //ledare/signoff/matching:matching_report_program)",
+        "MIM_CELL_COUNTS_PROGRAM": "$(rlocationpath :mim_array_cell_counts_program)",
+    },
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/signoff:readings_rust_proto",
+        "//ledare/signoff/electromigration:electromigration_report_rust_proto",
+        "//ledare/signoff/matching:matching_report_rust_proto",
+        "@crates//:buffa",
+        "@crates//:libc",
+        "@rules_rust//rust/runfiles",
+    ],
+)
 
 license_check(name = "license_query")

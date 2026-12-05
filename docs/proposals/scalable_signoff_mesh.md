@@ -2067,6 +2067,24 @@ Per-stage merge gates:
      separately) and `matching_report`.
    - Single-CPU wall time `< 60 s` for `electromigration_report` (excluding
      ngspice simulation).
+   - *Measured results (`//ledare/signoff:mim_array_scaling_test`):*
+     - Shared `top` net (`m5` comb + 1,024 `capm` plates): **`119,230` emitted
+       cells** (`73,798` final nodes; gate `< 250,000`, vs. `119,227`
+       simulated).
+     - Full cell (all 17 nets, 4 wire layers): **`452,190` emitted cells**
+       (`381,334` final nodes; gate `< 500,000`, vs. `452,091` simulated).
+     - Cell-count probe (`mim_array_cell_counts`, optimized): **`2.24 s`** CPU
+       (`2.24 s` wall), peak RSS **`218.8 MiB`**.
+     - Production `electromigration_report` (optimized, 32-step switching period
+       across all 1,024 units): **`45.91 s`** standalone wall time (`49.76 s`
+       CPU / `49.77 s` wall running beside `network_rust_test`), peak RSS
+       **`345.8–381.5 MiB`** (gates: `< 60 s` single-CPU, `< 1 GiB`). The
+       automated Bazel test asserts exact cell counts, `< 1 GiB` peak RSS, and a
+       load-tolerant `180 s` CPU regression guard for parallel
+       `bazel test //...` runs.
+     - Production `matching_report` (optimized, `C00..C15` `m = 64` with
+       `UNIT_DEVICES`, `PROXIMITY`, and `EQUAL_WIRING`): **`1.84 s`** CPU
+       (`1.83–1.90 s` wall), peak RSS **`190.2–191.9 MiB`** (gate `< 1 GiB`).
 7. **Full repo gates:** `bazel test //ledare/signoff/... //framework_tests/...`,
    `bazel build --config=lint //...`, and
    `bazel build //tools/lint:markdown_links`.
@@ -2167,10 +2185,14 @@ contraction, LRU factor cache, and single-RHS solve).
 4. **Replacing `Index` and indexing `Drawn.shapes` with a BVH:** Should
    replacing the `BUCKET = 2000` nm `Index` in `network.rs` and
    `measuring.rs::wires` (and indexing `Drawn.shapes`) ride in PR 5 or wait
-   until a millimetre-scale block approaches `MOST_ENTRIES`? Recommendation:
-   measure peak `Index` entries and `Drawn`/`wires` runtime on the 1,024-unit
-   fixture in PR 5 and replace both if they show measurable pressure (or drop
-   the Stage-3 BVH in cleanly once built).
+   until a millimetre-scale block approaches `MOST_ENTRIES`? *Resolved in PR 5:*
+   production `wires()` already moved to `WireSweepIndex` in PR 4; PR 5 replaces
+   `network.rs`'s `Index` (backing cell implants and removing the throwaway
+   per-net bucket index in `index_members`) and indexes `Drawn.shapes` in
+   `measuring.rs` with lazy `D_4`-symmetric `StaticBvh<Rect, usize>` trees.
+   Recommendation: measure peak `Index` entries and `Drawn`/`wires` runtime on
+   the 1,024-unit fixture in PR 5 and replace both if they show measurable
+   pressure (or drop the Stage-3 BVH in cleanly once built).
 
 ## Not chosen and deferred
 
