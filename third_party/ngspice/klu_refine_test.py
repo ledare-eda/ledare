@@ -92,6 +92,10 @@ the single same-mode no-replay stock-compatibility fallback (`fb_sing`,
     so `apply` returns `-2^-9 * 8/9 V` on a deck where `off` returns the exact
     `-2^-9 V`.
 
+13. Known limit (review of the adopted PR): rounding can make the matrix that
+    KLU factors singular where the exact one is not; `apply` then falls back to
+    stock and returns stock's `0.625 V` for an exact `1 V`.
+
 No test depends on PDK files. The tests have been run on Linux x86_64 only.
 """
 
@@ -1609,6 +1613,53 @@ quit
                 self.assertEqual(recs[0]["status"], "ok")
                 for key in ("fb_sing", "fb_nonfin", "kcl_rejects"):
                     self.assertEqual(int(recs[0][key]), 0, key)
+
+    def test_known_limit_rounded_matrix_singular_where_the_exact_one_is_not(
+        self,
+    ) -> None:
+        # A known limit, pinned so that it stays documented: KLU factors the
+        # rounded sum, and rounding can make that singular where the exact
+        # operator is not. Here each of the three entries is 1024 S plus less
+        # than 1.25 ulp and rounds to 1024 S plus one ulp, so the rounded
+        # matrix is singular; the exact one holds a and b by 1.42e-13 S and
+        # gives 1 V on both. `apply` then falls back to stock for the whole
+        # solve (fb_sing = 1, no refined solve) and returns stock's 0.625 V.
+        # If `apply` ever returns 1 V here, the limit stated in the README and
+        # the proposal needs revisiting.
+        limit_tmpl = """* Rounded matrix singular where the exact one is not
+.options klu {opt} gminsteps=0 srcsteps=0
+I1 0 a 1.4210854715202004e-13
+Rleak a 0 7036874417766.4
+Rsmall a b 7036874417766.4
+Rwire a b 0.0009765625
+.control
+set numdgt=17
+op
+print v(a) v(b) > ./out.txt
+quit
+.endc
+.end
+"""
+        ran_off, out_off = _run_ngspice(limit_tmpl.format(opt="klu_refine=off"))
+        self.assertEqual(ran_off.returncode, 0, ran_off.stdout + ran_off.stderr)
+        vals_off = _printed_values(out_off["out.txt"])
+        self.assertAlmostEqual(vals_off["v(a)"], 0.625, delta=1e-12)
+        self.assertAlmostEqual(vals_off["v(b)"], 0.625, delta=1e-12)
+        for kcl in ("off", "on"):
+            with self.subTest(kcl=kcl):
+                ran_app, out_app = _run_ngspice(
+                    limit_tmpl.format(
+                        opt=f"klu_refine=apply klu_refine_kcl={kcl} klu_refine_debug"
+                    )
+                )
+                self.assertEqual(ran_app.returncode, 0, ran_app.stdout + ran_app.stderr)
+                self.assertEqual(_printed_values(out_app["out.txt"]), vals_off)
+                recs = _parse_klu_refine_lines(ran_app.stderr)
+                self.assertEqual(len(recs), 1, ran_app.stderr)
+                self.assertEqual(recs[0]["status"], "ok")
+                self.assertEqual(int(recs[0]["fb_sing"]), 1)
+                self.assertEqual(int(recs[0]["fb_nonfin"]), 0)
+                self.assertEqual(int(recs[0]["solves"]), 0)
 
     def test_device_internal_ohmic_branches_without_wire_resistors(self) -> None:
         # 1. dio/dioload.c gspr: two identical reverse-biased diodes (rs=1m),

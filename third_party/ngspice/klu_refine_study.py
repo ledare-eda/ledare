@@ -51,6 +51,30 @@ from python.runfiles import runfiles
 
 _KV_RE = re.compile(r"([a-zA-Z0-9_]+)=([^\s]+)")
 _ABORT_RE = re.compile(r"simulation\(s\)\s+aborted", re.IGNORECASE)
+_KLU_OPTIONS_RE = re.compile(r"^\.options klu\b[^\n]*$", re.MULTILINE)
+_REFINE_TOKEN_RE = re.compile(r"\s+klu_refine\w*(?:=\S+)?")
+
+
+def _with_refine_options(deck: str, settings: str) -> str:
+    """Return `deck` with the refinement settings of its `.options klu` line replaced.
+
+    A deck compiled since the correction was adopted already says
+    `klu_refine=apply klu_refine_kcl=on`, and ngspice keeps an option's first
+    assignment, so a setting that is only added beside it does not take
+    effect: every variant states its own settings and no others. Empty
+    `settings` leaves `.options klu` alone, as for a simulator without the
+    patch.
+    """
+
+    def _replace(m: re.Match[str]) -> str:
+        return f"{_REFINE_TOKEN_RE.sub('', m.group(0)).rstrip()} {settings}".rstrip()
+
+    out, count = _KLU_OPTIONS_RE.subn(_replace, deck, count=1)
+    if count != 1:
+        raise SystemExit("Error: deck has no `.options klu` line to set klu_refine on")
+    return out
+
+
 _WRITE_RAW_RE = re.compile(r"^\s*write\s+(\S+\.raw)\b", re.IGNORECASE)
 _OPT_PARAM_RE = re.compile(
     r"\b(reltol|vntol|abstol)\s*=\s*([0-9eE.+\-]+)", re.IGNORECASE
@@ -959,9 +983,7 @@ def _repo_worker(args: tuple[Any, ...]) -> dict[str, Any]:
     ) = args
     deck, spiceinit = _decode_session_request(Path(path_str))
     expected_raws, tols_by_raw = _extract_expected_raws_and_tols(deck)
-    inject_apply = (
-        f"klu_refine=apply klu_refine_kcl={kcl}" if kcl == "on" else "klu_refine=apply"
-    )
+    inject_apply = f"klu_refine=apply klu_refine_kcl={kcl}"
 
     with (
         tempfile.TemporaryDirectory() as td_base,
@@ -970,7 +992,7 @@ def _repo_worker(args: tuple[Any, ...]) -> dict[str, Any]:
         pa, pb = Path(td_base), Path(td_app)
         runs: dict[str, dict[str, Any]] = {}
         for tag, binary, td_p, inject in (
-            ("baseline", baseline, pa, None),
+            ("baseline", baseline, pa, ""),
             ("apply", ngspice, pb, inject_apply),
         ):
             if spiceinit:
@@ -978,8 +1000,7 @@ def _repo_worker(args: tuple[Any, ...]) -> dict[str, Any]:
             d_cur = deck.replace("@LEDARE_MODELS@", model_root).replace(
                 "@LEDARE_OUTPUT@", "."
             )
-            if inject and ".options klu" in d_cur:
-                d_cur = d_cur.replace(".options klu", f".options klu {inject}", 1)
+            d_cur = _with_refine_options(d_cur, inject)
             (td_p / "deck.sp").write_text(d_cur)
             env = {**base_env, "HOME": str(td_p), "PATH": "/usr/bin:/bin"}
             t0 = time.monotonic()
@@ -1166,21 +1187,21 @@ def _run_cost(
             "@LEDARE_OUTPUT@", "."
         )
         variants: list[tuple[str, str, str]] = [
-            ("baseline", baseline, d_plain),
-            ("off", ngspice, d_plain),
+            ("baseline", baseline, _with_refine_options(d_plain, "")),
+            (
+                "off",
+                ngspice,
+                _with_refine_options(d_plain, "klu_refine=off klu_refine_kcl=off"),
+            ),
             (
                 "apply_kcl_off",
                 ngspice,
-                d_plain.replace(".options klu", ".options klu klu_refine=apply", 1),
+                _with_refine_options(d_plain, "klu_refine=apply klu_refine_kcl=off"),
             ),
             (
                 "apply_kcl_on",
                 ngspice,
-                d_plain.replace(
-                    ".options klu",
-                    ".options klu klu_refine=apply klu_refine_kcl=on",
-                    1,
-                ),
+                _with_refine_options(d_plain, "klu_refine=apply klu_refine_kcl=on"),
             ),
         ]
 
@@ -1232,10 +1253,8 @@ def _run_cost(
         # Separate debug passes (outside timing) for solver counters.
         debug_summary: dict[str, dict[str, int]] = {}
         for kcl in ("off", "on"):
-            d_dbg = d_plain.replace(
-                ".options klu",
-                f".options klu klu_refine=apply klu_refine_kcl={kcl} klu_refine_debug",
-                1,
+            d_dbg = _with_refine_options(
+                d_plain, f"klu_refine=apply klu_refine_kcl={kcl} klu_refine_debug"
             )
             with tempfile.TemporaryDirectory() as td:
                 td_p = Path(td)
@@ -1253,6 +1272,12 @@ def _run_cost(
                     check=False,
                 )
                 recs = _parse_klu_refine(p_dbg.stderr)
+                wrong = [r for r in recs if r.get("kcl", kcl) != kcl]
+                if wrong:
+                    raise SystemExit(
+                        f"Error: debug run asked for klu_refine_kcl={kcl} on {p} "
+                        f"but ngspice reports kcl={wrong[0].get('kcl')}"
+                    )
                 debug_summary[f"kcl_{kcl}"] = {
                     "scope_off": sum(1 for r in recs if r.get("scope") == "off"),
                     "niiter_calls": sum(1 for r in recs if r.get("scope") != "off"),

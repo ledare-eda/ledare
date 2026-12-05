@@ -336,7 +336,9 @@ state after a fallback redo outside `MODEINITJCT`, and severe preconditioner
 corruption are not eliminated. A deck from the v6 review, with ampere-scale
 currents cancelling at a node held by about `1 pS`, has stock exact and `apply`
 11% off through the right-hand side's rounding; it is pinned in
-`klu_refine_test` as a known limit. See the
+`klu_refine_test` as a known limit. So is a deck on which rounding makes the
+matrix that KLU factors singular where the exact one is not: `apply` falls back
+to stock there and returns stock's wrong answer. See the
 [proposal](../../docs/proposals/done/klu_floating_net_refinement.md#exactness-and-limits).
 
 [`klu_refine_test`](klu_refine_test.py) regresses `klu_refine.patch` across the

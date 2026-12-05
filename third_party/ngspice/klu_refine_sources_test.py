@@ -56,7 +56,7 @@ _DEV_INFO_TO_DIR: dict[str, str] = {
 }
 
 # The four macros through which a DC loader may reach the matrix.
-_MACRO_CALL_RE = re.compile(r"\bKLU_REFINE_(?:ADD|SUB|BRANCH|QUAD)\s*\(")
+_MACRO_CALL_RE = re.compile(r"\bKLU_REFINE_(ADD|SUB|BRANCH|QUAD)\s*\(")
 
 # Anything else that can reach a matrix entry from device code: a matrix pointer
 # field (`...Ptr`, indexed or not), a KLU binding field (`...Binding`, whose
@@ -98,55 +98,90 @@ def _strip_c_comments(text: str) -> str:
     return re.sub(r"/\*.*?\*/|//[^\n]*", _blank, text, flags=re.S)
 
 
-def _strip_omp_only_blocks(text: str) -> str:
-    """Blank out lines compiled only when USE_OMP is defined (preserving line numbers).
+_DEFINED_RE = re.compile(r"defined\s*(?:\(\s*(\w+)\s*\)|(\w+))")
 
-    Tracks nested preprocessor conditionals (`#ifdef`, `#ifndef`, `#if`,
-    `#elif`, `#else`, `#endif`). When an `#ifdef USE_OMP` (or `#if ...
-    defined(USE_OMP)` without `!defined(USE_OMP)`) branch is active, its lines
-    are replaced with empty lines; its `#else` branch is kept.
+
+def _condition_value(expr: str) -> bool | None:
+    """Evaluate a preprocessor condition for the build that the correction runs in.
+
+    That build defines KLU and does not define USE_OMP. Returns True or False
+    when the condition has that value whatever else is defined, and None when
+    it depends on another macro or is not a plain `defined` expression.
+    """
+    unknown: list[str] = []
+
+    def _sub(m: re.Match[str]) -> str:
+        name = m.group(1) or m.group(2)
+        if name == "KLU":
+            return " True "
+        if name == "USE_OMP":
+            return " False "
+        if name not in unknown:
+            unknown.append(name)
+        return f" u{unknown.index(name)} "
+
+    py = _DEFINED_RE.sub(_sub, expr)
+    py = py.replace("&&", " and ").replace("||", " or ")
+    py = re.sub(r"!(?!=)", " not ", py)
+    if (
+        not re.fullmatch(r"(?:\s|True|False|u\d+|and|or|not|\(|\))+", py)
+        or len(unknown) > 6
+    ):
+        return None
+    values: set[bool] = set()
+    for bits in range(1 << len(unknown)):
+        env = {f"u{i}": bool(bits >> i & 1) for i in range(len(unknown))}
+        try:
+            values.add(bool(eval(py, {"__builtins__": {}}, env)))  # noqa: S307
+        except SyntaxError:
+            return None
+    return values.pop() if len(values) == 1 else None
+
+
+def _strip_omp_only_blocks(text: str) -> str:
+    """Blank the lines that this build does not compile (preserving line numbers).
+
+    The build defines KLU and not USE_OMP. A branch is blanked only when its
+    condition is false, or an earlier branch of its conditional is true,
+    whatever else is defined: `#ifdef USE_OMP`, `#if !defined(KLU) ||
+    defined(USE_OMP)` and the `#else` of `#if defined(KLU) &&
+    !defined(USE_OMP)` go, while `#if defined(USE_OMP) || defined(KLU)` and
+    anything that depends on another macro stay and are scanned.
     """
     out: list[str] = []
-    # Stack entries: (is_omp_cond, currently_skipping)
-    stack: list[tuple[bool, bool]] = []
+    # One frame per open conditional: [an earlier branch is always taken, skip this branch].
+    stack: list[list[bool]] = []
     for line in text.splitlines():
         s = line.strip()
         if s.startswith("#"):
             m_ifdef = re.match(r"^#\s*ifdef\s+(\w+)", s)
             m_ifndef = re.match(r"^#\s*ifndef\s+(\w+)", s)
             m_if = re.match(r"^#\s*if\b(.*)", s)
-            m_else = re.match(r"^#\s*else\b", s)
             m_elif = re.match(r"^#\s*elif\b(.*)", s)
-            m_endif = re.match(r"^#\s*endif\b", s)
-            if m_ifdef:
-                is_omp = m_ifdef.group(1) == "USE_OMP"
-                stack.append((is_omp, is_omp))
-            elif m_ifndef:
-                is_omp = m_ifndef.group(1) == "USE_OMP"
-                stack.append((is_omp, False))
-            elif m_if:
-                expr = m_if.group(1)
-                is_omp_only = "USE_OMP" in expr and "!defined(USE_OMP)" not in expr
-                stack.append((is_omp_only, is_omp_only))
+            if m_ifdef or m_ifndef or m_if:
+                if m_ifdef:
+                    value = _condition_value(f"defined({m_ifdef.group(1)})")
+                elif m_ifndef:
+                    value = _condition_value(f"!defined({m_ifndef.group(1)})")
+                else:
+                    assert m_if is not None
+                    value = _condition_value(m_if.group(1))
+                stack.append([value is True, value is False])
             elif m_elif:
                 assert stack, f"Unmatched #elif: {line}"
-                expr = m_elif.group(1)
-                is_omp_only = "USE_OMP" in expr and "!defined(USE_OMP)" not in expr
-                stack[-1] = (is_omp_only, is_omp_only)
-            elif m_else:
+                value = _condition_value(m_elif.group(1))
+                taken = stack[-1][0]
+                stack[-1] = [taken or value is True, taken or value is False]
+            elif re.match(r"^#\s*else\b", s):
                 assert stack, f"Unmatched #else: {line}"
-                is_omp, skipping = stack[-1]
-                stack[-1] = (is_omp, (not skipping) if is_omp else False)
-            elif m_endif:
+                stack[-1] = [True, stack[-1][0]]
+            elif re.match(r"^#\s*endif\b", s):
                 assert stack, f"Unmatched #endif: {line}"
                 stack.pop()
             out.append(line)
             continue
 
-        if any(skipping for _, skipping in stack):
-            out.append("")
-        else:
-            out.append(line)
+        out.append("" if any(skip for _, skip in stack) else line)
     assert not stack, f"Unclosed preprocessor conditionals: {stack}"
     return "\n".join(out)
 
@@ -185,25 +220,137 @@ def _blank(text: str, start: int, end: int) -> str:
     )
 
 
-def _blank_macro_calls(text: str) -> str:
-    """Blank every KLU_REFINE_ADD/SUB/BRANCH/QUAD call, arguments included."""
+# The macros of `cktdefs.h`, pinned: every converted write depends on them, so a
+# change to them is a change to review, and this text changes with it.
+_MACROS = r"""#if defined(KLU) && !defined(USE_OMP)
+#define KLU_REFINE_ADD(ckt, ptr, val) \
+    do { \
+        if ((ckt)->CKTkluRefineActive) { \
+            double *_klu_p = (ptr); \
+            double _klu_v = (val); \
+            if (!CKTkluRefineAddEntry((ckt), _klu_p, _klu_v)) \
+                *(_klu_p) += _klu_v; \
+        } else { \
+            *(ptr) += (val); \
+        } \
+    } while (0)
+#define KLU_REFINE_SUB(ckt, ptr, val) \
+    do { \
+        if ((ckt)->CKTkluRefineActive) { \
+            double *_klu_p = (ptr); \
+            double _klu_v = (val); \
+            if (!CKTkluRefineAddEntry((ckt), _klu_p, -(_klu_v))) \
+                *(_klu_p) -= _klu_v; \
+        } else { \
+            *(ptr) -= (val); \
+        } \
+    } while (0)
+#define KLU_REFINE_BRANCH(ckt, n1, n2, g, p11, p22, p12, p21) \
+    do { \
+        if (!(ckt)->CKTkluRefineActive || \
+            !CKTkluRefineDeferBranch((ckt), (n1), (n2), (g), \
+                                     (p11), (p22), (p12), (p21))) { \
+            *(p11) += (g); \
+            *(p22) += (g); \
+            *(p12) -= (g); \
+            *(p21) -= (g); \
+        } \
+    } while (0)
+#define KLU_REFINE_QUAD(ckt, pos, neg, cpos, cneg, g, pp, nn, pn, np) \
+    do { \
+        if (!(ckt)->CKTkluRefineActive || \
+            !CKTkluRefineDeferQuad((ckt), (pos), (neg), (cpos), (cneg), (g), \
+                                   (pp), (nn), (pn), (np))) { \
+            *(pp) += (g); \
+            *(pn) -= (g); \
+            *(np) -= (g); \
+            *(nn) += (g); \
+        } \
+    } while (0)
+#else
+#define KLU_REFINE_ADD(ckt, ptr, val) (*(ptr) += (val))
+#define KLU_REFINE_SUB(ckt, ptr, val) (*(ptr) -= (val))
+#define KLU_REFINE_BRANCH(ckt, n1, n2, g, p11, p22, p12, p21) \
+    do { \
+        *(p11) += (g); \
+        *(p22) += (g); \
+        *(p12) -= (g); \
+        *(p21) -= (g); \
+    } while (0)
+#define KLU_REFINE_QUAD(ckt, pos, neg, cpos, cneg, g, pp, nn, pn, np) \
+    do { \
+        *(pp) += (g); \
+        *(pn) -= (g); \
+        *(np) -= (g); \
+        *(nn) += (g); \
+    } while (0)
+#endif
+"""
+
+
+# Which arguments of each macro are matrix pointers.
+_POINTER_ARGS: dict[str, tuple[int, ...]] = {
+    "ADD": (1,),
+    "SUB": (1,),
+    "BRANCH": (4, 5, 6, 7),
+    "QUAD": (6, 7, 8, 9),
+}
+_ARG_COUNT = {"ADD": 3, "SUB": 3, "BRANCH": 8, "QUAD": 10}
+
+# A pointer argument names one pointer field of an instance and nothing else,
+# optionally indexed by a plain counter as ASRC's pointer array is.
+_POINTER_ARG_RE = re.compile(
+    r"\s*[A-Za-z_]\w*\s*->\s*[A-Za-z_]\w*Ptr\w*(?:\s*\[\s*[A-Za-z_]\w*(?:\+\+)?\s*\])?\s*"
+)
+
+
+def _blank_macro_calls(text: str, rel: str, violations: list[str]) -> str:
+    """Blank the name and the pointer arguments of every KLU_REFINE_* call.
+
+    The other arguments, the value above all, stay in the text and are scanned
+    with the rest, so a write tucked into a value expression is still seen. A
+    pointer argument that is more than a plain pointer field is a violation.
+    """
     pos = 0
     while True:
         m = _MACRO_CALL_RE.search(text, pos)
         if m is None:
             return text
+        kind = m.group(1)
+        lineno = text.count("\n", 0, m.start()) + 1
         depth = 0
         i = m.end() - 1
+        arg_start = m.end()
+        spans: list[tuple[int, int]] = []
         while i < len(text):
-            if text[i] == "(":
+            ch = text[i]
+            if ch in "([":
                 depth += 1
-            elif text[i] == ")":
+            elif ch in ")]":
                 depth -= 1
                 if depth == 0:
+                    spans.append((arg_start, i))
                     break
+            elif ch == "," and depth == 1:
+                spans.append((arg_start, i))
+                arg_start = i + 1
             i += 1
-        assert depth == 0, f"Unclosed macro call at offset {m.start()}"
-        text = _blank(text, m.start(), i + 1)
+        assert depth == 0, f"{rel}:{lineno}: unclosed KLU_REFINE_{kind} call"
+        if len(spans) != _ARG_COUNT[kind]:
+            violations.append(
+                f"{rel}:{lineno}: KLU_REFINE_{kind} with {len(spans)} arguments"
+            )
+        text = _blank(text, m.start(), m.end() - 1)
+        for index in _POINTER_ARGS[kind]:
+            if index >= len(spans):
+                continue
+            a, b = spans[index]
+            if _POINTER_ARG_RE.fullmatch(text[a:b]) is None:
+                violations.append(
+                    f"{rel}:{lineno}: KLU_REFINE_{kind} pointer argument "
+                    f"`{' '.join(text[a:b].split())}`"
+                )
+            text = _blank(text, a, b)
         pos = i + 1
 
 
@@ -307,10 +454,22 @@ def _scan_in_scope_dirs(
                 offset = cleaned.index(body)
                 assert cleaned.count("\n", 0, offset) + 1 == start_line
                 cleaned = _blank(cleaned, offset, offset + len(body))
-            cleaned = _blank_macro_calls(cleaned)
+            cleaned = _blank_macro_calls(cleaned, rel, violations)
             for m in _MATRIX_ACCESS_RE.finditer(cleaned):
                 lineno = cleaned.count("\n", 0, m.start()) + 1
                 violations.append(f"{rel}:{lineno}: {m.group(0).strip()}")
+            # A DC-reachable function must not call one that was left out.
+            if other_funcs:
+                calls = re.compile(
+                    r"\b("
+                    + "|".join(re.escape(fn) for fn in sorted(other_funcs))
+                    + r")\s*\("
+                )
+                for m in calls.finditer(cleaned):
+                    lineno = cleaned.count("\n", 0, m.start()) + 1
+                    violations.append(
+                        f"{rel}:{lineno}: call of non-DC function {m.group(1)}"
+                    )
         missing = dc_funcs - found_dc
         assert not missing, (
             f"Could not locate definition of {sorted(missing)} in {dev_dir}/"
@@ -344,12 +503,24 @@ class KluRefineSourcesGuardTest(unittest.TestCase):
         # defined(KLU) && !defined(USE_OMP) and raw stock statements otherwise.
         cktdefs = files["src/include/ngspice/cktdefs.h"].read_text()
         self.assertIn("extern int CKTkluRefineAddEntry(", cktdefs)
-        self.assertIn("#if defined(KLU) && !defined(USE_OMP)", cktdefs)
-        self.assertIn("#define KLU_REFINE_ADD(", cktdefs)
-        self.assertIn("#define KLU_REFINE_SUB(", cktdefs)
-        self.assertIn("#define KLU_REFINE_BRANCH(", cktdefs)
-        self.assertIn("#define KLU_REFINE_QUAD(", cktdefs)
-        self.assertIn("CKTkluRefineAddEntry(", cktdefs)
+
+        def squeeze(text: str) -> str:
+            return " ".join(text.replace("\\\n", " ").split())
+
+        self.assertIn(
+            squeeze(_MACROS),
+            squeeze(cktdefs),
+            "cktdefs.h's KLU_REFINE_* macros differ from the pinned text",
+        )
+        self.assertEqual(
+            len(
+                re.findall(
+                    r"#\s*define\s+KLU_REFINE_(?:ADD|SUB|BRANCH|QUAD)\b", cktdefs
+                )
+            ),
+            8,
+            "cktdefs.h defines a KLU_REFINE_* macro outside the pinned block",
+        )
 
     def test_no_raw_matrix_writes_in_any_in_scope_dc_loader(self) -> None:
         files = _source_files()
@@ -427,6 +598,25 @@ FOOsetup(SMPmatrix *matrix, GENmodel *inModel, CKTcircuit *ckt, int *states)
         for line in in_load:
             with self.subTest(line=line.strip()):
                 self.assertNotEqual(scan(clean.replace(marker, line + marker)), [])
+        # A raw write that this build compiles although its condition names USE_OMP.
+        klu_or_omp = "#if defined(USE_OMP) || defined(KLU)\n    *(here->FOOposPtr) += g;\n#endif\n"
+        self.assertNotEqual(scan(clean.replace(marker, klu_or_omp + marker)), [])
+        # One that only a build without KLU, or with USE_OMP, compiles is left out.
+        not_this_build = "#if !defined(KLU) || defined(USE_OMP)\n    *(here->FOOposPtr) += g;\n#endif\n"
+        self.assertEqual(scan(clean.replace(marker, not_this_build + marker)), [])
+        # A write inside a macro call's value, and a pointer argument that is
+        # more than a field.
+        in_value = (
+            "    KLU_REFINE_ADD(ckt, here->FOOposPtr, (*(here->FOOnegPtr) += g, g));\n"
+        )
+        self.assertNotEqual(scan(clean.replace(marker, in_value + marker)), [])
+        in_pointer = (
+            "    KLU_REFINE_ADD(ckt, (*(here->FOOnegPtr) += g, here->FOOposPtr), g);\n"
+        )
+        self.assertNotEqual(scan(clean.replace(marker, in_pointer + marker)), [])
+        # A DC loader that calls a function registered in another slot.
+        calls_ac = "    FOOacLoad(inModel, ckt);\n"
+        self.assertNotEqual(scan(clean.replace(marker, calls_ac + marker)), [])
         helper = "static void foo_helper(FOOinstance *here, double g)\n{ *(here->FOOposPtr) += g; }\n"
         self.assertNotEqual(scan(helper + clean), [])
         other_file, checked = _scan_in_scope_dirs(

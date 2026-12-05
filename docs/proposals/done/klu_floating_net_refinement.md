@@ -295,11 +295,25 @@ writes `rounded(Ax + comp + F + CKTdiagGmin)` once into `KLUmatrixAx`.
    state is not snapshotted or restored (see below), so outside `MODEINITJCT`
    the repeated iteration is a valid stock Newton step rather than a
    bit-identical replay of `main` (not tested on a multistable circuit).
-5. **Preconditioner corruption and residual tolerance floor:** strict-Pareto
-   GMRES guarantees published updates never worsen `(r_eff, z_tol)` of the
-   patch's own operator `A_exact` against `b`, down to `64 * DBL_EPSILON * M_i`,
-   and cannot recover if KLU's binary64 LU preconditioner `M` is too corrupted
-   for 6 × 32 restarted GMRES iterations to converge.
+5. **Preconditioner corruption and what GMRES's acceptance bounds:** GMRES
+   publishes a candidate only when neither of two global, tolerance-scaled
+   measures of the patch's own operator `A_exact` against `b` (`r_eff` and
+   `z_tol`) gets worse and one improves. The row allowance inside `r_eff`
+   depends on the candidate, so this bounds neither the raw residual's size nor
+   any single row's, and it cannot recover if KLU's binary64 LU preconditioner
+   `M` is too corrupted for 6 × 32 restarted GMRES iterations to converge.
+6. **A rounded matrix that KLU cannot factor:** KLU factors the rounded sum, and
+   rounding can make that singular where the exact operator is not. The fallback
+   then repeats the iteration on stock, so the correction does nothing there. A
+   review's two-node deck shows it: a `1/1024 Ω` wire from `a` to `b` with a
+   `7.04 TΩ` resistor across it, `7.04 TΩ` from `a` to ground and `0.142 pA`
+   into `a`. The exact answer is `1 V` on both nodes; each rounded entry is
+   `1024 S` plus one ulp, the rounded matrix is singular, and `main` and `apply`
+   (`fb_sing = 1`, `solves = 0`) both return `0.625 V`. It takes a holding
+   conductance below about an ulp of the wire's conductance, here `1.4e-13 S`
+   against `1024 S`; `gmin = 1e-12 S` at a junction is above that for a wire of
+   `1 mΩ` or more. Pinned as a known limit by
+   `test_known_limit_rounded_matrix_singular_where_the_exact_one_is_not`.
 
 ### Single same-mode no-replay fallback rule
 
@@ -360,12 +374,13 @@ zero-pivot path):
   current unknowns scaled by `vntol / abstol`, KLU's existing LU as
   preconditioner) writes a candidate back into `CKTrhs` **only** on strict
   Pareto improvement of `(r_eff, z_tol)` computed against `x_best`-fixed
-  tolerances, or exact `r_max == 0`. This guarantees published updates never
-  worsen the compensated residual or preconditioned norm **of the patch's own
-  operator** and never publish non-finite values; it does **not** guarantee
-  convergence or a forward-error bound if KLU's preconditioner `M` is severely
-  corrupted by cancellation, nor does it detect roundoff already inside
-  pre-write expressions or `b`, or residuals below `64 * DBL_EPSILON * M_i`.
+  tolerances, or exact `r_max == 0`. So a published update worsens neither of
+  those two tolerance-scaled measures **of the patch's own operator**, and is
+  never non-finite; the measures are global, so no single row's raw residual is
+  bounded, and it does **not** guarantee convergence or a forward-error bound if
+  KLU's preconditioner `M` is severely corrupted by cancellation, nor does it
+  detect roundoff already inside pre-write expressions or `b`, or residuals
+  below `64 * DBL_EPSILON * M_i`.
 - **Separately gated nonlinear KCL/KVL convergence guard
   (`klu_refine_kcl=off|on`, default `off`; `niconv.c`, `niklurefine.c`):**
   active only when both `klu_refine=apply` and `klu_refine_kcl=on` are set, the
@@ -392,10 +407,13 @@ zero-pivot path):
     `vntol + reltol * |rhs_b[i]| + 64 * DBL_EPSILON * M_i`.
   - **Non-finite fallback:** non-finite residual or tolerance increments
     `kcl_nonfinite` and falls back to stock `NIconvTest` rather than rejecting.
-  - **Limits:** does not catch genuine alternate DC equilibria on bistable nets,
-    imbalances below `abstol + reltol * row_iohm[i] + 64 * eps * M_i` (e.g.
-    `~14.2 nA` on a `1 µΩ`, `1 V` rail), compact-model spurious zero crossings,
-    or out-of-scope / non-KLU / non-DC solves.
+  - **Limits:** it tests the last load's stamps at the previous iterate, which
+    carry the devices' limiting and bypass as that load applied them, so it is a
+    test of that linearisation's balance; it does not catch genuine alternate DC
+    equilibria on bistable nets, imbalances below
+    `abstol + reltol * row_iohm[i] + 64 * eps * M_i` (e.g. `~14.2 nA` on a
+    `1 µΩ`, `1 V` rail), compact-model spurious zero crossings, or out-of-scope
+    / non-KLU / non-DC solves.
 - **Minimal per-`NIiter` diagnostics (`klu_refine_debug`, off by default):**
   `cktop.c` and `dctrcurv.c` remain **completely untouched**. Under
   `klu_refine_debug`, out-of-scope circuits (and `USE_OMP` builds) log one
@@ -1097,7 +1115,18 @@ code:
 | **Right-hand-side limit reproduced:** a deck of `ASRC`, `VCCS` and current sources on which `main` is exact and `apply` is 11% off, with no fallback and no KCL reject. | Stated with its mechanism under limit 2 and pinned by `test_known_limit_rounding_in_the_right_hand_side`. |
 | **Wrong or stale text:** the decision record's description of the KCL guard; `CKTdiagGmin` said to be in `quads[]` and `BSIM4v6` body resistances said to be pulled out; the two macro signatures; "0 FMA instructions in the binary"; commit ids that a squash removes; the deck test's "without a PDK"; a DC sweep's time measured before adoption; "each step refines by GMRES"; corpus results inside the decision entry; three test targets without a measured time. | Corrected here, in the README, the patch's comment block, the BUILD files, the deck test and the decision record. |
 
-The review found sound: the write coverage of all 13 `DEVload` bodies, the
+A further independent review of the adopted PR was stopped by its provider
+before it finished and left four findings, all answered in this revision without
+a change to the patch's code:
+
+| Review item | Resolution |
+| -- | -- |
+| **The study harness mislabels its runs on a deck compiled since adoption:** such a deck already sets both options, and ngspice keeps an option's first assignment, so the timed `off` and `kcl=off` runs ran with the KCL check on. The reported corpus figures predate adoption and are not affected. | `klu_refine_study.py` now rewrites the deck's own settings for every variant, and its debug pass stops if ngspice reports another `kcl=` than was asked for. |
+| **The static guard still had gaps:** a raw write under `#if defined(USE_OMP) \|\| defined(KLU)` was skipped as OpenMP-only; a write inside a macro call's value expression, and a DC loader calling a registered AC loader, escaped; the macros' own text was checked only by name. | Conditions are now evaluated for this build (KLU defined, `USE_OMP` not); only a macro call's pointer arguments are blanked, and each must be a plain pointer field; a call of a function left out is reported; the macros' text is pinned. Each case is in the guard's own test. |
+| **The fallback's trigger was misdescribed:** it is KLU failing to factor the rounded matrix, not the exact operator being singular, and a two-node deck shows the rounded matrix singular where the exact one is not, so that `apply` falls back and returns stock's `0.625 V` for an exact `1 V`. | Stated as limit 6 under [Exactness and limits](#exactness-and-limits), corrected in the decision record, and pinned by a test. |
+| **The acceptance rule and the KCL check were described too strongly.** | Limit 5, the GMRES bullet, the KCL check's limits and the patch's comments now say what the two measures bound and what the check tests. |
+
+The v6 review found sound: the write coverage of all 13 `DEVload` bodies, the
 compensated add and its reset on every abort and fallback path, the
 `.nodeset`/`.ic` overrides, byte parity with `main` on every inactive path, the
 KCL guard on real gf180mcuD and sky130A transistors at each tolerance that
@@ -1135,10 +1164,11 @@ ______________________________________________________________________
   handled linear conductances (`RES`, `VCCS`, `rshunt`, `CKTdiagGmin`, and
   `BSIM4v5`/`BSIM4v6`/`Diode` internal series/body resistances) are always
   deferred for branch-wise residual evaluation and `row_iohm` tracking, and
-  strict-Pareto GMRES never publishes a worse residual of that operator. This
-  eliminates the floating-net cancellation, milliohm-rail errors, and v5's
-  device-written-sum rounding limit (`6.7%`, `33%`, `selfshort_xfirst`, and
-  `mixed_res` all return exact `−1.0 V`).
+  GMRES publishes a candidate only when neither of its two tolerance-scaled
+  residual measures of that operator gets worse. This eliminates the
+  floating-net cancellation, milliohm-rail errors, and v5's device-written-sum
+  rounding limit (`6.7%`, `33%`, `selfshort_xfirst`, and `mixed_res` all return
+  exact `−1.0 V`).
 - **Does not hold:** `apply` is still not claimed to be "never worse than
   `main`" on every circuit, because pre-write binary64 device expressions, RHS
   vector `b` accumulation, dynamic ranges above ~106 bits (`dd-range.cir`),

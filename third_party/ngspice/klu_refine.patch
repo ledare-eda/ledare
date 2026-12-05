@@ -484,14 +484,14 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 + *     3. Cancellation spanning more than ~106 bits (double-double range).
 + *     4. Fallback redo does not snapshot or restore device limiting state
 + *        (CKTstate0) outside MODEINITJCT.
-+ *     5. GMRES acceptance guarantees published updates never worsen the
-+ *        compensated residual of this operator, but cannot recover if KLU's
-+ *        preconditioner is severely corrupted or if b or a pre-write
-+ *        expression already lost precision; apply is not claimed to be
-+ *        strictly closer than stock on every constructed input.
++ *     5. GMRES publishes a candidate only if neither of two tolerance-scaled
++ *        measures of this operator's residual (r_eff, z_tol) gets worse and
++ *        one improves. That bounds no single row's raw residual and cannot
++ *        recover from a badly rounded preconditioner or from precision lost
++ *        in b or before a write: apply is not always closer than stock.
 + *
 + * Single fallback rule (same-mode redo, no CKTload replay / state restore):
-+ *   When KLU factorization reports E_SINGULAR (fb_sing) or the solve yields a
++ *   When KLU cannot factor the rounded sum (fb_sing) or the solve yields a
 + *   non-finite entry in CKTrhs (fb_nonfin): the abandoned iteration leaves
 + *   CKTrhsOld, CKTmode, iterno, and ipass unchanged, forces a reorder,
 + *   switches the rest of this NIiter call to the unmodified stock path
@@ -2237,7 +2237,7 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +
 +    st->iter_gmres_steps += total_gmres_steps;
 +
-+    /* Publish x_best ONLY if residual strictly improved over x_plain. */
++    /* Publish x_best only if (r_eff, z_tol) improved over x_plain's. */
 +    if (have_improved) {
 +        if (ckt->CKTkluRefineDebug) {
 +            for (i = 1; i <= n; i++) {
@@ -2260,8 +2260,8 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 + * Optional nonlinear KCL/KVL residual convergence check called from NIconvTest
 + * when both klu_refine=apply and klu_refine_kcl=on are set.
 + *
-+ * Evaluates F(x_old) = b(x_old) - A_exact(x_old) * x_old in double-double
-+ * arithmetic. Tolerance per non-overridden row:
++ * Evaluates F(x_old) = b(x_old) - A_exact(x_old) * x_old from the last load's
++ * stamps (limiting and bypass as applied). Tolerance per non-overridden row:
 + *   - voltage rows: abstol + reltol * row_iohm[i] + 64 * DBL_EPSILON * M_i
 + *   - current rows: vntol  + reltol * |rhs_b[i]|  + 64 * DBL_EPSILON * M_i
 + * where row_iohm[i] sums deferred handled linear branch currents plus

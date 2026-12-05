@@ -1053,10 +1053,14 @@ device outside the 14.
 still rounded in doubles, so that the correction is not "never worse than
 `main`": a deck of behavioural and controlled sources, with currents of amperes
 cancelling at a node held by 1 pS, has `main` exact and the correction 11 % off
-(klu_refine_test.py pins it). A sum beyond 106 bits loses its low bits. When the
-exact matrix is singular or its solution is not finite, the iteration is
+(klu_refine_test.py pins it). A sum beyond 106 bits loses its low bits. When KLU
+cannot factor the rounded sum, or the solution is not finite, the iteration is
 repeated on ngspice's own path without restoring the devices' limiting state,
-which no multistable circuit has tried. Nothing was run on macOS.
+which no multistable circuit has tried; rounding can make that sum singular
+where the exact one is not, and the correction then does nothing (a 1 mΩ wire
+with 7 TΩ across it and 7 TΩ to ground gives 0.625 V for 1 V on `main` and with
+the correction alike, which klu_refine_test.py pins too). Nothing was run on
+macOS.
 
 *Rejected:* leaving it off (the 119 decks and the 32 V state, above); the
 correction without the KCL check (4 decks kept the 32 V state); writing each
