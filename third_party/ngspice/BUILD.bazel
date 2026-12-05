@@ -80,14 +80,18 @@ py_test(
     deps = ["@rules_python//python/runfiles"],
 )
 
-# Regression tests of klu_refine.patch (v3, DC-only KLU refinement): exact
-# double-double LU accumulation, branch-wise residual refinement, stock retry
-# on exact-zero LU cancellation, linear chains and meshes, switch/CSW/VCCS/
-# cancellation/overflow regressions, reachable PDK device-internal ohmic
-# branches (bsim4v5 rbodyMod, bsim4v6 gdpr/gspr, dio rs), independent forced-
-# source two-PMOS grid, DC-only isolation, opt-in nonlinear KCL/KVL guard
-# (`klu_refine_kcl=off|on` including non-finite stock fallback), quiet default,
-# unknown-mode rejection, and SPARSE pass-through. Measured ~1 s on Linux x86_64.
+# Regression tests of klu_refine.patch (v5, DC-only KLU refinement): setup-time
+# 14-device scope check (off-list devices, RF port Vsource exclusion, unused
+# models, full 14-device deck), exact double-double LU accumulation with TwoSum
+# in-place compensation, branch-wise residual refinement, same-mode no-replay
+# stock-compatibility fallback (`fb_inv`, `fb_sing`, `fb_nonfin`, including
+# BSIM4v5 `ic=1,3,0` and continuation-call iter-1 redo), linear chains and
+# meshes, v3/v4 review decks (`dd-range.cir`, `device-parity.cir`, scope-off
+# switch parity), reachable PDK device-internal ohmic branches (bsim4v5
+# rbodyMod, bsim4v6 gdpr/gspr, dio rs), independent forced-source two-PMOS
+# grid, DC-only isolation, opt-in nonlinear KCL/KVL guard
+# (`klu_refine_kcl=off|on`), quiet default, unknown-mode rejection, and SPARSE
+# pass-through.
 py_test(
     name = "klu_refine_test",
     size = "small",
@@ -102,7 +106,9 @@ py_test(
 # MOSFET or diode `.model` card in gf180mcuD or sky130A uses a model version or
 # linear series resistance mode outside the patched loaders (bsim4v5, bsim4v6,
 # dio) and the explicit allowlist of non-Ledare-drawable sky130A RF/HV/SONOS/
-# special cards. Measured ~0.3 s on Linux x86_64.
+# special cards. Paired with //ledare/pdk:klu_refine_lowering_test, which
+# instantiates every drawable PDK cell under ngspice to verify live lowering
+# stays inside the examined 14-device allowlist. Measured ~0.3 s on Linux x86_64.
 py_test(
     name = "klu_refine_pdk_cards_test",
     size = "small",
@@ -115,7 +121,7 @@ py_test(
     deps = ["@rules_python//python/runfiles"],
 )
 
-# Reproducible repo-only measurement harness for the klu_refine v3 study
+# Reproducible repo-only measurement harness for the klu_refine v5 study
 # (known-answer checks, merged-plan repo request comparison, and quiet cost
 # benchmarks). Defaults to 1 worker to respect Bazel's 1-CPU action budget
 # unless overridden. Manual so `//...` does not force a target-configuration

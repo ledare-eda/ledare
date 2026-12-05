@@ -1,10 +1,8 @@
 SPDX-FileCopyrightText: Lumiary AB
 SPDX-FileCopyrightText: 1985 Thomas L. Quarles
-SPDX-FileCopyrightText: 1985 Gordon Jacobs
 SPDX-FileCopyrightText: 1990, 2005, 2006 Regents of the University of California
 SPDX-FileCopyrightText: 2000 AlansFixes
 SPDX-FileCopyrightText: 2000, 2003 Paolo Nenzi
-SPDX-FileCopyrightText: 2001 Jon Engelbert
 SPDX-FileCopyrightText: 2012 Dietmar Warning
 SPDX-FileCopyrightText: 2025 Arpad Buermen
 SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-BSIM4-Legacy
@@ -12,9 +10,10 @@ SPDX-License-Identifier: BSD-3-Clause AND LicenseRef-BSIM4-Legacy
 Source: ngspice 47. The bsim4v5 and bsim4v6 files carry the terms in
 B4TERMS_OF_USE; see third_party/licenses/BSIM4-Legacy-Terms.txt.
 
-Adds opt-in DC-only branch-wise compensated residual refinement with an online
-running-value invariant, exact double-double LU matrix accumulation for handled
-linear conductance elements, a single no-replay stock fallback, and an optional
+Adds opt-in DC-only branch-wise compensated residual refinement scoped to
+examined device types (checked at CKTsetup), exact double-double LU matrix
+accumulation with TwoSum in-place compensation for handled linear conductance
+elements, a single same-mode no-replay stock fallback, and an optional
 nonlinear KCL/KVL convergence check for real DC solves under .options klu:
 
 - .options klu_refine=off|apply (default off; unknown values error with
@@ -26,7 +25,7 @@ nonlinear KCL/KVL convergence check for real DC solves under .options klu:
 diff --git a/src/include/ngspice/cktdefs.h b/src/include/ngspice/cktdefs.h
 --- a/src/include/ngspice/cktdefs.h
 +++ b/src/include/ngspice/cktdefs.h
-@@ -327,9 +327,47 @@
+@@ -327,9 +327,52 @@
  #ifdef KLU
      unsigned int CKTkluMODE:1;
      double CKTkluMemGrowFactor ;
@@ -34,6 +33,10 @@ diff --git a/src/include/ngspice/cktdefs.h b/src/include/ngspice/cktdefs.h
 +    int CKTkluRefineKcl;
 +    int CKTkluRefineDebug;
 +    int CKTkluRefineActive;
++    int CKTkluRefineScopeChecked;
++    int CKTkluRefineScopeOk;
++    int CKTkluRefineScopeLogged;
++    const char *CKTkluRefineScopeReason;
 +    struct KLUrefineState *CKTkluRefineState;
  #endif
  };
@@ -46,6 +49,7 @@ diff --git a/src/include/ngspice/cktdefs.h b/src/include/ngspice/cktdefs.h
 +#define KLU_REFINE_FB_NONFIN 3
 +
 +struct KLUrefineState;
++extern void CKTkluRefineCheckScope(CKTcircuit *ckt);
 +extern void NIkluRefineFree(CKTcircuit *ckt);
 +extern void NIkluRefineBeginIter(CKTcircuit *ckt);
 +extern int NIkluRefineInvariantBroken(const CKTcircuit *ckt);
@@ -285,7 +289,7 @@ diff --git a/src/maths/ni/niiter.c b/src/maths/ni/niiter.c
              startTime = SPfrontEnd->IFseconds();
              SMPsolve(ckt->CKTmatrix, ckt->CKTrhs, ckt->CKTrhsSpare);
              ckt->CKTstat->STATsolveTime +=
-@@ -267,6 +308,22 @@
+@@ -267,6 +308,27 @@
              ckt->CKTrhs[0] = 0;
              ckt->CKTrhsSpare[0] = 0;
              ckt->CKTrhsOld[0] = 0;
@@ -304,11 +308,16 @@ diff --git a/src/maths/ni/niiter.c b/src/maths/ni/niiter.c
 +            }
 +            }
 +            }
++            if (klu_fallback) {
++                iterno--;
++                ckt->CKTstat->STATnumIter++;
++                continue;
++            }
 +#endif
  
              if (iterno > maxIter) {
                  ckt->CKTstat->STATnumIter += iterno;
-@@ -281,6 +338,7 @@
+@@ -281,6 +343,7 @@
                      FREE(errMsg);
                  }
                  FREE(OldCKTstate0);
@@ -316,7 +325,7 @@ diff --git a/src/maths/ni/niiter.c b/src/maths/ni/niiter.c
                  return(E_ITERLIM);
              }
  
-@@ -332,6 +390,7 @@
+@@ -332,6 +395,7 @@
              if (ckt->CKTnoncon == 0) {
                  ckt->CKTstat->STATnumIter += iterno;
                  FREE(OldCKTstate0);
@@ -324,7 +333,7 @@ diff --git a/src/maths/ni/niiter.c b/src/maths/ni/niiter.c
                  return(OK);
              }
          } else if (ckt->CKTmode & MODEINITJCT) {
-@@ -355,6 +414,7 @@
+@@ -355,6 +419,7 @@
              printf("bad initf state \n");
  #endif
              FREE(OldCKTstate0);
@@ -332,7 +341,7 @@ diff --git a/src/maths/ni/niiter.c b/src/maths/ni/niiter.c
              return(E_INTERN);
              /* impossible - no such INITF flag! */
          }
-@@ -367,6 +427,24 @@
+@@ -367,6 +432,24 @@
      /*NOTREACHED*/
  }
  
@@ -360,58 +369,77 @@ diff --git a/src/maths/ni/niiter.c b/src/maths/ni/niiter.c
 diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 --- /dev/null
 +++ b/src/maths/ni/niklurefine.c
-@@ -0,0 +1,1790 @@
+@@ -0,0 +1,1988 @@
 +/*
 + * SPDX-FileCopyrightText: Lumiary AB
 + * SPDX-License-Identifier: BSD-3-Clause
 + */
 +
 +/*
-+ * Online running-value invariant, branch-wise compensated residual evaluation,
-+ * exact double-double LU matrix accumulation for handled linear conductance
-+ * elements, KLU-preconditioned restarted GMRES iterative refinement, single
++ * Opt-in DC-only branch-wise compensated residual refinement, exact
++ * double-double LU matrix accumulation with TwoSum in-place compensation for
++ * handled linear conductance elements, setup-time device-type scope check,
++ * KLU-preconditioned restarted GMRES iterative refinement, single same-mode
 + * no-replay stock fallback, and an optional nonlinear KCL/KVL convergence
 + * check for real DC solves under KLU.
 + *
-+ * Running-value property when active (klu_refine=apply on MODEDC solves,
-+ * excluding MODEINITSMSIG and MODETRANOP && MODEUIC):
-+ *   Every device stamp is added to a running value no larger in magnitude than
-+ *   on stock main, and every handled stamp is exact.
++ * Scope (checked once at CKTsetup):
++ *   Active under .options klu when klu_refine=apply on real MODEDC solves
++ *   (excluding MODEINITSMSIG and MODETRANOP && MODEUIC) ONLY if every device
++ *   type with instances in the circuit is on the examined 14-device list:
++ *     ASRC, BSIM4v5, BSIM4v6, Capacitor, CCCS, CCVS, Diode, Inductor,
++ *     mutual, Isource, Resistor, VCCS, VCVS, Vsource (excluding RFSPICE
++ *     port sources with VSRCisPort / VSRCportNum > 0, which write node-to-node
++ *     conductances after Resistor and VCCS).
++ *   For any circuit containing an instance outside this list, klu_refine=apply
++ *   runs the unmodified stock path bit-for-bit and logs scope=off once under
++ *   klu_refine_debug.
 + *
-+ * Construction:
++ * What is exact, what is proven under a stated premise, and what is detected:
 + *   For each CSC matrix entry k during CKTload, let Ax[k] be the value written
 + *   in place by device loaders (and any in-place handled stamps) so far, F[k]
-+ *   the exact double-double sum of handled stamps kept apart so far, and
-+ *   comp[k] the exact double-double sum of Knuth TwoSum rounding errors from
-+ *   handled stamps added in place to Ax[k]. On stock main the running value is
-+ *   Ax[k] + F[k] (up to stock's own rounding). The online invariant is
-+ *       |Ax[k]| <= |Ax[k] + F[k]|.
-+ *   - At each handled stamp g, in stock load order: first check the invariant
-+ *     on every matrix entry touched by the stamp. Keep an entry's stamp apart
-+ *     (F += val, exact) if |Ax| <= |Ax + F + val| still holds afterwards.
-+ *     Otherwise add it in place to Ax (as stock main does), accumulate its
-+ *     exact TwoSum rounding error into comp, and verify that |Ax| <= |Ax + F|
-+ *     still holds.
-+ *   - At the end of CKTload (after all devices and rshunt, before CKTdiagGmin):
-+ *     check |Ax[k]| <= |Ax[k] + F[k]| on every entry with a non-zero F[k].
-+ *   - The operator entry is Ax[k] + comp[k] + F[k] (+ CKTdiagGmin on diagonals)
-+ *     in double-double; the matrix factored by KLU is its single rounded value.
-+ *   - Why the end-of-load check suffices for unhandled device stamps arriving
-+ *     between two handled stamps: if a large device stamp arrives and cancels
-+ *     F, and a small device stamp then arrives and is rounded away in Ax while
-+ *     main keeps it, no subsequent large device stamp can restore
-+ *     |Ax| <= |Ax + F| without main rounding away that same small stamp too.
-+ *     So any unsafe cancellation remains visible at the next check.
-+ *   - What this does NOT cover: cases where stock main's own rounding errors
-+ *     happen to cancel each other, so removing one of them leaves the other.
++ *   the exact normalized double-double sum of handled stamps kept apart so
++ *   far, and comp[k] the lazily allocated double-double sum of Knuth TwoSum
++ *   rounding errors from handled stamps added in place to Ax[k].
++ *   1. Exact (up to double-double precision, ~106 bits): every handled stamp
++ *      enters the linear operator (Ax + comp + F + diagGmin) either kept apart
++ *      in F or added in place to Ax with its Knuth TwoSum rounding error in
++ *      comp; the matrix factored by KLU is its single rounded value.
++ *   2. Proven under a stated premise: on the allowed 14-device list, ASRC
++ *      loads first (when F == 0 everywhere), and Resistor, VCCS, rshunt, and
++ *      CKTdiagGmin load after every device that writes node-to-node entries.
++ *      The only handled stamps that later device stamps can follow are the
++ *      internal series/body resistances of BSIM4v5, BSIM4v6, and Diode, whose
++ *      shared external entries are node diagonals with positive F > 0. If
++ *      every device stamp added to an entry after a kept-apart handled stamp
++ *      has the same sign as F (which holds for conductances on a node diagonal
++ *      at a physical operating point, and can fail for a negative differential
++ *      conductance at an intermediate Newton iterate), then it is added to a
++ *      running value Ax no larger in magnitude than on stock main.
++ *   3. Detected, not proven: at each handled stamp and at end-of-load (before
++ *      CKTdiagGmin), invariant_holds_fast checks that Ax and F are finite and
++ *      |Ax| <= |Ax + F| (computed in double-double precision, with a fast path
++ *      when Ax == 0, F == 0, or Ax and F share a sign well below overflow). A
++ *      handled stamp is kept apart in F only when |Ax| <= |Ax + F| holds for
++ *      the updated F, and is otherwise added in place with TwoSum compensation
++ *      into comp. Any detector failure triggers the fallback below. Because a
++ *      single load pass cannot observe individual device writes, this is a
++ *      detector rather than a proof for cases outside the premise (e.g. a kept
++ *      F = -1024 followed by unchecked device writes +1024, +2^-43, -512 loses
++ *      +2^-43 in Ax yet ends at Ax = +512, Ax + F = -512 with |Ax| <= |Ax + F|).
 + *
-+ * Single fallback rule (stock-compatibility policy, no CKTload replay):
-+ *   When the invariant is found broken at any check, or the corrected matrix
-+ *   cannot be factored (E_SINGULAR), or the solve yields a non-finite entry in
-+ *   CKTrhs: this iteration leaves the solution unchanged (CKTrhs = CKTrhsOld),
-+ *   marks the iteration not converged (CKTnoncon = 1), forces a reorder, and
-+ *   runs the rest of this NIiter call on the unmodified stock path (stock load,
-+ *   stock factorization with stock diagonal gmin, no refinement, no KCL test).
++ * Single fallback rule (same-mode redo, no CKTload replay / state restore):
++ *   When the detector fails (fb_inv), KLU factorization reports E_SINGULAR
++ *   (fb_sing), or the solve yields a non-finite entry in CKTrhs (fb_nonfin):
++ *   the abandoned iteration leaves CKTrhsOld, CKTmode, iterno, and ipass
++ *   unchanged, forces a reorder, switches the rest of this NIiter call to the
++ *   unmodified stock path (stock_for_iter = 1), and redoes the iteration on
++ *   stock in the same mode (so a fallback in MODEINITJCT runs a stock
++ *   MODEINITJCT load/solve, and a stock solve at iterno == 1 still cannot
++ *   report convergence). Device state is not snapshotted or restored: the
++ *   abandoned load has already advanced devices' limiting state, so outside
++ *   MODEINITJCT the repeated iteration is a valid Newton iteration but not
++ *   bit-identical to main's.
 + */
 +
 +#if defined(__FAST_MATH__)
@@ -430,10 +458,26 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +
 +#include "ngspice/ngspice.h"
 +#include "ngspice/cktdefs.h"
++#include "ngspice/devdefs.h"
 +#include "ngspice/smpdefs.h"
 +#include "ngspice/sperror.h"
 +
 +#ifdef KLU
++
++#include "asrc/asrcitf.h"
++#include "bsim4v5/bsim4v5itf.h"
++#include "bsim4v6/bsim4v6itf.h"
++#include "cap/capitf.h"
++#include "cccs/cccsitf.h"
++#include "ccvs/ccvsitf.h"
++#include "dio/dioitf.h"
++#include "ind/inditf.h"
++#include "isrc/isrcitf.h"
++#include "res/resitf.h"
++#include "vccs/vccsitf.h"
++#include "vcvs/vcvsitf.h"
++#include "vsrc/vsrcitf.h"
++#include "vsrc/vsrcdefs.h"
 +
 +#include <float.h>
 +#include <math.h>
@@ -532,6 +576,82 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +    double iter_max_di;
 +};
 +
++static int
++klu_refine_is_allowed_dev(const SPICEdev *dev)
++{
++    return dev == get_asrc_info() ||
++           dev == get_bsim4v5_info() ||
++           dev == get_bsim4v6_info() ||
++           dev == get_cap_info() ||
++           dev == get_cccs_info() ||
++           dev == get_ccvs_info() ||
++           dev == get_dio_info() ||
++           dev == get_ind_info() ||
++           dev == get_mut_info() ||
++           dev == get_isrc_info() ||
++           dev == get_res_info() ||
++           dev == get_vccs_info() ||
++           dev == get_vcvs_info() ||
++           dev == get_vsrc_info();
++}
++
++void
++CKTkluRefineCheckScope(CKTcircuit *ckt)
++{
++    int i;
++    const SPICEdev *vsrc_info;
++
++    if (!ckt)
++        return;
++
++    vsrc_info = get_vsrc_info();
++    ckt->CKTkluRefineScopeChecked = 1;
++    ckt->CKTkluRefineScopeOk = 1;
++    ckt->CKTkluRefineScopeReason = NULL;
++
++    for (i = 0; i < DEVmaxnum; i++) {
++        GENmodel *mod = ckt->CKThead[i];
++        int has_inst = 0;
++        for (; mod != NULL; mod = mod->GENnextModel) {
++            if (mod->GENinstances != NULL) {
++                has_inst = 1;
++                break;
++            }
++        }
++        if (!has_inst)
++            continue;
++
++        if (!DEVices[i] || !klu_refine_is_allowed_dev(DEVices[i])) {
++            ckt->CKTkluRefineScopeOk = 0;
++            ckt->CKTkluRefineScopeReason =
++                (DEVices[i] && DEVices[i]->DEVpublic.name)
++                    ? DEVices[i]->DEVpublic.name
++                    : "unknown";
++            return;
++        }
++#ifdef RFSPICE
++        if (DEVices[i] == vsrc_info) {
++            VSRCmodel *vm;
++            for (vm = (VSRCmodel *)ckt->CKThead[i]; vm != NULL;
++                 vm = VSRCnextModel(vm)) {
++                VSRCinstance *vh;
++                for (vh = VSRCinstances(vm); vh != NULL;
++                     vh = VSRCnextInstance(vh)) {
++                    if (vh->VSRCisPort || vh->VSRCportNum > 0) {
++                        ckt->CKTkluRefineScopeOk = 0;
++                        ckt->CKTkluRefineScopeReason = "Vsource:port";
++                        return;
++                    }
++                }
++            }
++        }
++#else
++        (void)vsrc_info;
++#endif
++    }
++    ckt->CKTkluRefineScopeLogged = 0;
++}
++
 +/*
 + * Knuth TwoSum + full TwoSum renormalization into double-double (*hi, *lo).
 + * Using TwoSum for renormalization preserves strict non-overlapping
@@ -552,36 +672,63 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +}
 +
 +/*
-+ * Exact overflow- and underflow-safe check of |a| <= |a + (f_hi + f_lo)|
-+ * for finite double a and strictly normalized double-double (f_hi, f_lo).
++ * Check |a| <= |a + (f_hi + f_lo)| in double-double precision without overflow
++ * or cancellation loss. Returns 1 iff a, f_hi, f_lo and the sum are finite and
++ * |a| <= |a + F|.
 + */
-+static inline int
++static int
 +invariant_holds_dd(double a, double f_hi, double f_lo)
 +{
-+    double aa, fh, fl;
++    double sh, sl, abs_a, abs_sh;
++
 +    if (!isfinite(a) || !isfinite(f_hi) || !isfinite(f_lo))
 +        return 0;
-+    if (a == 0.0 || (f_hi == 0.0 && f_lo == 0.0))
-+        return 1;
-+    if (f_hi == 0.0)
-+        return 0;
-+    if ((a > 0.0) == (f_hi > 0.0))
++    if (a == 0.0)
 +        return 1;
 +
-+    /* Opposite signs: |a| <= |a + f|  iff  |f| >= 2 * |a|. */
-+    aa = fabs(a);
-+    if (aa > 0.5 * DBL_MAX)
++    sh = f_hi;
++    sl = f_lo;
++    dd_add(&sh, &sl, a);
++    if (!isfinite(sh) || !isfinite(sl))
 +        return 0;
-+    fh = fabs(f_hi);
-+    {
-+        double two_a = 2.0 * aa;
-+        if (fh > two_a)
++
++    abs_a = fabs(a);
++    abs_sh = fabs(sh);
++    if (abs_sh > abs_a)
++        return 1;
++    if (abs_sh < abs_a)
++        return 0;
++    if (sh > 0.0)
++        return sl >= 0.0;
++    if (sh < 0.0)
++        return sl <= 0.0;
++    return 0;
++}
++
++/*
++ * Fast-path wrapper for invariant_holds_dd(a, f_hi, f_lo):
++ *   - a == 0: holds iff F is finite.
++ *   - f_hi == 0 && f_lo == 0: holds iff a is finite.
++ *   - same non-zero sign with |a + f_hi| < 1e300: since dd_add keeps
++ *     |f_lo| <= 0.5 * ulp(f_hi), sign(f_hi + f_lo) == sign(f_hi) == sign(a),
++ *     so |a + F| > |a| and finite is guaranteed without calling dd_add.
++ *   - otherwise falls back to exact invariant_holds_dd.
++ */
++static inline int
++invariant_holds_fast(double a, double f_hi, double f_lo)
++{
++    if (a == 0.0)
++        return isfinite(f_hi) && isfinite(f_lo);
++    if (!isfinite(a))
++        return 0;
++    if (f_hi == 0.0)
++        return (f_lo == 0.0) ? 1 : invariant_holds_dd(a, f_hi, f_lo);
++    if ((a > 0.0) == (f_hi > 0.0) && isfinite(f_lo)) {
++        double s = a + f_hi;
++        if (isfinite(s) && fabs(s) < 1e300)
 +            return 1;
-+        if (fh < two_a)
-+            return 0;
 +    }
-+    fl = (f_hi > 0.0) ? f_lo : -f_lo;
-+    return (fl >= 0.0);
++    return invariant_holds_dd(a, f_hi, f_lo);
 +}
 +
 +/*
@@ -929,6 +1076,9 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +    if (!ckt)
 +        return;
 +    ckt->CKTkluRefineActive = 0;
++    ckt->CKTkluRefineScopeChecked = 0;
++    ckt->CKTkluRefineScopeOk = 0;
++    ckt->CKTkluRefineScopeReason = NULL;
 +    if (!ckt->CKTkluRefineState)
 +        return;
 +    st = ckt->CKTkluRefineState;
@@ -956,6 +1106,12 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +    struct KLUrefineState *st;
 +    if (!ckt || ckt->CKTkluRefine == KLU_REFINE_OFF || !ckt->CKTkluMODE)
 +        return;
++    if (!ckt->CKTkluRefineScopeChecked)
++        CKTkluRefineCheckScope(ckt);
++    if (!ckt->CKTkluRefineScopeOk) {
++        ckt->CKTkluRefineActive = 0;
++        return;
++    }
 +    st = ensure_state(ckt, 0, 0);
 +    if (!st)
 +        return;
@@ -987,9 +1143,10 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +}
 +
 +/*
-+ * Single fallback rule: leave CKTrhs equal to CKTrhsOld (unchanged iterate),
-+ * mark the iteration not converged (CKTnoncon = 1), request matrix reorder,
-+ * and switch the rest of this NIiter call to the unmodified stock path.
++ * Single fallback rule (called before ni_iter_core redoes this iteration on
++ * stock in the same mode): clear refinement state, copy CKTrhsOld into CKTrhs,
++ * mark CKTnoncon = 1, force reorder, and switch the rest of this NIiter call
++ * to the unmodified stock path.
 + */
 +void
 +NIkluRefineFallback(CKTcircuit *ckt, int reason)
@@ -1070,8 +1227,8 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +
 +/*
 + * Single per-load activation decision. Returns 1 if active for this CKTload,
-+ * 0 if inactive (stock path, including after a fallback in this NIiter call),
-+ * or -1 on OOM.
++ * 0 if inactive (stock path, including out-of-scope circuits or after a
++ * fallback in this NIiter call), or -1 on OOM.
 + */
 +int
 +CKTkluRefineBeginLoad(CKTcircuit *ckt)
@@ -1081,17 +1238,6 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +
 +    if (!ckt)
 +        return 0;
-+
-+    if (ckt->CKTkluRefineState && ckt->CKTkluRefineState->stock_for_iter) {
-+        ckt->CKTkluRefineActive = 0;
-+        ckt->CKTkluRefineState->ax_dev_valid = 0;
-+        ckt->CKTkluRefineState->in_load = 0;
-+        ckt->CKTkluRefineState->invariant_broken = 0;
-+        ckt->CKTkluRefineState->quad_len = 0;
-+        ckt->CKTkluRefineState->oom = 0;
-+        reset_load_accumulators(ckt->CKTkluRefineState);
-+        return 0;
-+    }
 +
 +    if (!should_activate(ckt)) {
 +        ckt->CKTkluRefineActive = 0;
@@ -1103,6 +1249,33 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +            ckt->CKTkluRefineState->oom = 0;
 +            reset_load_accumulators(ckt->CKTkluRefineState);
 +        }
++        return 0;
++    }
++
++    if (!ckt->CKTkluRefineScopeChecked)
++        CKTkluRefineCheckScope(ckt);
++
++    if (!ckt->CKTkluRefineScopeOk) {
++        ckt->CKTkluRefineActive = 0;
++        if (ckt->CKTkluRefineDebug && !ckt->CKTkluRefineScopeLogged) {
++            fprintf(stderr, "klu_refine: scope=off reason=%s\n",
++                    ckt->CKTkluRefineScopeReason
++                        ? ckt->CKTkluRefineScopeReason
++                        : "unknown");
++            fflush(stderr);
++            ckt->CKTkluRefineScopeLogged = 1;
++        }
++        return 0;
++    }
++
++    if (ckt->CKTkluRefineState && ckt->CKTkluRefineState->stock_for_iter) {
++        ckt->CKTkluRefineActive = 0;
++        ckt->CKTkluRefineState->ax_dev_valid = 0;
++        ckt->CKTkluRefineState->in_load = 0;
++        ckt->CKTkluRefineState->invariant_broken = 0;
++        ckt->CKTkluRefineState->quad_len = 0;
++        ckt->CKTkluRefineState->oom = 0;
++        reset_load_accumulators(ckt->CKTkluRefineState);
 +        return 0;
 +    }
 +
@@ -1153,12 +1326,14 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +
 +/*
 + * Handle a linear conductance quad in stock load order:
-+ *  - First check |Ax| <= |Ax + F| on every matrix entry touched by the quad.
-+ *  - Keep an entry's stamp apart in F (exact double-double) while
-+ *    |Ax| <= |Ax + F + val| continues to hold.
-+ *  - Otherwise add that entry's stamp in place to Ax with Knuth TwoSum error
-+ *    accumulated in comp, and verify |Ax| <= |Ax + F| afterwards.
-+ * Returns 1 if handled (caller skips stock stamp), 0 on OOM/inactive.
++ *  - Pre-check invariant_holds_fast(Ax, F) on touched entries where both Ax and F are
++ *    non-zero (when !touched_mark[k], F == 0 so no prior F exists to check or
++ *    add to; when Ax == 0, |Ax| <= |Ax + F| and sign checks hold trivially).
++ *  - Keep an entry's stamp apart in F (exact double-double) when invariant_holds_fast
++ *    holds for the updated F; otherwise add that entry's stamp in place to Ax
++ *    with Knuth TwoSum error accumulated into comp and verify invariant_holds_fast
++ *    afterwards.
++ * Returns 1 if handled (caller skips stock stamp), 0 on inactive.
 + */
 +int
 +CKTkluRefineDeferQuad(CKTcircuit *ckt, int pos, int neg, int cpos, int cneg,
@@ -1208,7 +1383,7 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +    for (m = 0; m < 4; m++) {
 +        ptrdiff_t off;
 +        size_t k;
-+        double hi, lo;
++        double a;
 +        if (!ptrs[m]) {
 +            valid[m] = 0;
 +            continue;
@@ -1222,22 +1397,43 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +        valid[m] = 1;
 +        any_valid = 1;
 +        idx[m] = k;
++        a = ax[k];
 +
-+        /* Pre-check: ensure prior unhandled device stamps did not break |Ax| <= |Ax + F|. */
-+        if (!invariant_holds_dd(ax[k], st->acc_hi[k], st->acc_lo[k])) {
-+            st->invariant_broken = 1;
-+            return 1;
++        if (!st->touched_mark[k]) {
++            /* F[k] == 0: skip dd_add and skip pre-check unless a is non-finite. */
++            new_hi[m] = vals[m];
++            new_lo[m] = 0.0;
++            if (a == 0.0) {
++                keep[m] = 1;
++            } else if (!isfinite(a)) {
++                st->invariant_broken = 1;
++                return 1;
++            } else {
++                keep[m] = invariant_holds_fast(a, vals[m], 0.0);
++                if (!keep[m])
++                    all_keep = 0;
++            }
++        } else {
++            double fh = st->acc_hi[k];
++            double fl = st->acc_lo[k];
++            double hi, lo;
++            if (a != 0.0 && !invariant_holds_fast(a, fh, fl)) {
++                st->invariant_broken = 1;
++                return 1;
++            }
++            hi = fh;
++            lo = fl;
++            dd_add(&hi, &lo, vals[m]);
++            if (!isfinite(hi) || !isfinite(lo)) {
++                st->invariant_broken = 1;
++                return 1;
++            }
++            new_hi[m] = hi;
++            new_lo[m] = lo;
++            keep[m] = invariant_holds_fast(a, hi, lo);
++            if (!keep[m])
++                all_keep = 0;
 +        }
-+
-+        /* Test whether keeping vals[m] apart in F preserves |Ax| <= |Ax + F + val|. */
-+        hi = st->acc_hi[k];
-+        lo = st->acc_lo[k];
-+        dd_add(&hi, &lo, vals[m]);
-+        new_hi[m] = hi;
-+        new_lo[m] = lo;
-+        keep[m] = invariant_holds_dd(ax[k], hi, lo);
-+        if (!keep[m])
-+            all_keep = 0;
 +    }
 +
 +    if (!any_valid)
@@ -1249,15 +1445,21 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +        for (m = 0; m < 4; m++) {
 +            if (valid[m]) {
 +                size_t k = idx[m];
-+                mark_touched(st, k);
-+                st->acc_hi[k] = new_hi[m];
-+                st->acc_lo[k] = new_lo[m];
++                if (!st->touched_mark[k]) {
++                    st->touched_mark[k] = 1;
++                    st->touched_idx[st->n_touched++] = k;
++                    st->acc_hi[k] = new_hi[m];
++                } else {
++                    st->acc_hi[k] = new_hi[m];
++                    if (new_lo[m] != 0.0 || st->acc_lo[k] != 0.0)
++                        st->acc_lo[k] = new_lo[m];
++                }
 +            }
 +        }
 +        return 1;
 +    }
 +
-+    /* Mixed or in-place quad: add cancelling entries in place with exact TwoSum compensation. */
++    /* Mixed or in-place quad: add opposite-sign entries in place with TwoSum compensation. */
 +    for (m = 0; m < 4; m++) {
 +        size_t k;
 +        if (!valid[m])
@@ -1286,7 +1488,7 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +                mark_comp(st, k);
 +                dd_add(&st->comp_hi[k], &st->comp_lo[k], e);
 +            }
-+            if (!invariant_holds_dd(ax[k], st->acc_hi[k], st->acc_lo[k])) {
++            if (!invariant_holds_fast(ax[k], st->acc_hi[k], st->acc_lo[k])) {
 +                st->invariant_broken = 1;
 +                return 1;
 +            }
@@ -1355,11 +1557,13 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +    nz = (size_t)klu->KLUmatrixNZ;
 +    ax = klu->KLUmatrixAx;
 +
-+    /* End-of-load invariant check on every entry with a non-zero F. */
++    /* End-of-load |Ax| <= |Ax + F| detector on entries with both Ax and F non-zero. */
 +    if (!st->invariant_broken) {
 +        for (i = 0; i < st->n_touched; i++) {
 +            size_t k = st->touched_idx[i];
-+            if (!invariant_holds_dd(ax[k], st->acc_hi[k], st->acc_lo[k])) {
++            double a = ax[k];
++            double fh = st->acc_hi[k];
++            if (a != 0.0 && fh != 0.0 && !invariant_holds_fast(a, fh, st->acc_lo[k])) {
 +                st->invariant_broken = 1;
 +                break;
 +            }
@@ -1417,14 +1621,17 @@ diff --git a/src/maths/ni/niklurefine.c b/src/maths/ni/niklurefine.c
 +    /* Form each touched entry once as rounded(Ax + comp + F + diagGmin) and reset. */
 +    for (i = 0; i < st->n_touched; i++) {
 +        size_t k = st->touched_idx[i];
++        double a = st->ax_dev[k];
 +        double hi = st->acc_hi[k];
 +        double lo = st->acc_lo[k];
-+        dd_add(&hi, &lo, st->ax_dev[k]);
++        if (a != 0.0)
++            dd_add(&hi, &lo, a);
 +        if (st->has_ax_dev_lo && st->ax_dev_lo[k] != 0.0)
 +            dd_add(&hi, &lo, st->ax_dev_lo[k]);
 +        ax[k] = hi + lo;
 +        st->acc_hi[k] = 0.0;
-+        st->acc_lo[k] = 0.0;
++        if (st->acc_lo[k] != 0.0)
++            st->acc_lo[k] = 0.0;
 +        st->touched_mark[k] = 0;
 +    }
 +    st->n_touched = 0;
@@ -2302,7 +2509,17 @@ diff --git a/src/spicelib/analysis/cktntask.c b/src/spicelib/analysis/cktntask.c
 diff --git a/src/spicelib/analysis/cktsetup.c b/src/spicelib/analysis/cktsetup.c
 --- a/src/spicelib/analysis/cktsetup.c
 +++ b/src/spicelib/analysis/cktsetup.c
-@@ -253,6 +253,9 @@
+@@ -212,6 +212,9 @@
+         if(error) return(error);
+     }
+ 
++#ifdef KLU
++    CKTkluRefineCheckScope(ckt);
++#endif
+     return(OK);
+ }
+ 
+@@ -253,6 +256,9 @@
      ckt->CKTisSetup = 0;
      if(error) return(error);
  
@@ -2565,24 +2782,6 @@ diff --git a/src/spicelib/devices/bsim4v6/b4v6ld.c b/src/spicelib/devices/bsim4v
  
  
             if (here->BSIM4v6rbodyMod)
-diff --git a/src/spicelib/devices/csw/cswload.c b/src/spicelib/devices/csw/cswload.c
---- a/src/spicelib/devices/csw/cswload.c
-+++ b/src/spicelib/devices/csw/cswload.c
-@@ -140,6 +140,14 @@
- 
-             here->CSWcond = g_now;
- 
-+#ifdef KLU
-+            if (ckt->CKTkluRefineActive &&
-+                CKTkluRefineDeferBranch(ckt, here->CSWposNode, here->CSWnegNode,
-+                                        g_now,
-+                                        here->CSWposPosPtr, here->CSWnegNegPtr,
-+                                        here->CSWposNegPtr, here->CSWnegPosPtr))
-+                continue;
-+#endif
-             *(here->CSWposPosPtr) += g_now;
-             *(here->CSWposNegPtr) -= g_now;
-             *(here->CSWnegPosPtr) -= g_now;
 diff --git a/src/spicelib/devices/dio/dioload.c b/src/spicelib/devices/dio/dioload.c
 --- a/src/spicelib/devices/dio/dioload.c
 +++ b/src/spicelib/devices/dio/dioload.c
@@ -2638,24 +2837,6 @@ diff --git a/src/spicelib/devices/res/resload.c b/src/spicelib/devices/res/reslo
              *(here->RESposPosPtr) += here->RESconduct;
              *(here->RESnegNegPtr) += here->RESconduct;
              *(here->RESposNegPtr) -= here->RESconduct;
-diff --git a/src/spicelib/devices/sw/swload.c b/src/spicelib/devices/sw/swload.c
---- a/src/spicelib/devices/sw/swload.c
-+++ b/src/spicelib/devices/sw/swload.c
-@@ -139,6 +139,14 @@
- 
-             here->SWcond = g_now;
- 
-+#ifdef KLU
-+            if (ckt->CKTkluRefineActive &&
-+                CKTkluRefineDeferBranch(ckt, here->SWposNode, here->SWnegNode,
-+                                        g_now,
-+                                        here->SWposPosPtr, here->SWnegNegPtr,
-+                                        here->SWposNegPtr, here->SWnegPosPtr))
-+                continue;
-+#endif
-             *(here->SWposPosPtr) += g_now;
-             *(here->SWposNegPtr) -= g_now;
-             *(here->SWnegPosPtr) -= g_now;
 diff --git a/src/spicelib/devices/vccs/vccsload.c b/src/spicelib/devices/vccs/vccsload.c
 --- a/src/spicelib/devices/vccs/vccsload.c
 +++ b/src/spicelib/devices/vccs/vccsload.c

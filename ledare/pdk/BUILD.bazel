@@ -1022,6 +1022,27 @@ py_test(
     ],
 )
 
+# Live PDK lowering contract test for third_party/ngspice/klu_refine.patch:
+# instantiates every drawable cell declared in every PDK descriptor against
+# Ledare's simulation model copy (`models_root`) and runs ngspice under
+# `klu_refine=apply klu_refine_debug`. Fails if ngspice lowers any drawable
+# cell to a device type outside the examined 14-device allowlist (`scope=off`).
+py_test(
+    name = "klu_refine_lowering_test",
+    size = "small",
+    srcs = ["klu_refine_lowering_test.py"],
+    args = list(PDKS),
+    data = ["//third_party/ngspice"],
+    env = {"NGSPICE_RLOCATION": "$(rlocationpath //third_party/ngspice)"},
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":pdk",
+        ":pdk_py_pb2",
+        ":section_files",
+        ":testing",
+        "@rules_python//python/runfiles",
+    ] + [PDK_TARGETS[pdk].library for pdk in PDKS],
+)
 # Physical invariants every PDK must satisfy as described and simulated by
 # Ledare; see conformance_test.py.
 [

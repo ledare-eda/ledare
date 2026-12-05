@@ -1,15 +1,15 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: Apache-2.0
 
-"""Regression tests for klu_refine.patch (v4, DC-only KLU refinement).
+"""Regression tests for klu_refine.patch (v5, DC-only KLU refinement).
 
-Verifies the online running-value invariant (`|Ax| <= |Ax + F|`), exact
-double-double LU matrix accumulation with TwoSum in-place compensation,
-branch-wise double-double residual evaluation, KLU-preconditioned restarted
-GMRES with strict residual-improvement acceptance, the single no-replay
-stock-compatibility fallback (`fb_inv`, `fb_sing`, `fb_nonfin`), and the opt-in
-nonlinear KCL/KVL convergence guard (`klu_refine_kcl=off|on`) under
-`.options klu`:
+Verifies the setup-time 14-device scope check (with RF port voltage source
+exclusion), exact double-double LU matrix accumulation with TwoSum in-place
+compensation, branch-wise double-double residual evaluation, KLU-preconditioned
+restarted GMRES with strict residual-improvement acceptance, the single
+same-mode no-replay stock-compatibility fallback (`fb_inv`, `fb_sing`,
+`fb_nonfin`), and the opt-in nonlinear KCL/KVL convergence guard
+(`klu_refine_kcl=off|on`) under `.options klu`:
 
 1. Linear floating chains (`1 mOhm` to `100 Ohm` and five `1 mOhm` wires in
    series, exact answer `3.3 V`): `apply` recovers `3.3 V` to `1e-10 V` with
@@ -18,68 +18,61 @@ nonlinear KCL/KVL convergence guard (`klu_refine_kcl=off|on`) under
 2. Floating resistor meshes (`10x10` at `1 mOhm`, `30x30` at `10 mOhm` and
    `1 Ohm`, exact corner voltage `2.64 V`): `apply` recovers `2.64 V` to
    `1e-10 V`.
-3. Review counterexamples and online running-value invariant:
-   - `cancel.cir`: cancelling `±1 nOhm` resistors on a `1 V` rail (`-1 nA`).
+3. Setup-time device-type scope check:
+   - Off-list devices (`Switch`, `CSwitch`, `Mos1`, `VDMOS`, `BJT`, XSPICE
+     `gain`, and RF port `Vsource:port`): `apply` produces byte-identical
+     binary `.raw` output to `off`, emits zero stderr without debug, and logs
+     `klu_refine: scope=off reason=<name>` once per circuit lifetime across
+     repeated `op` calls under `klu_refine_debug`.
+   - Unused off-list `.model` cards do not disable scope.
+   - A deck instantiating all 14 examined device types stays in scope.
+4. Review counterexamples, exact operator accumulation, and v4 reviewer decks:
+   - `cancel.cir`: cancelling `+-1 nOhm` resistors on a `1 V` rail (`-1 nA`).
    - `order-active.cir`: netlist-order-invariant `2^-30 Ohm` + `-2^30 S` VCCS.
-   - `switch.cir` and `csw.cir`: closed positive-resistance `SW` and `CSW`
-     linking weakly held nodes (exact `1.0 V`; no spurious singularity).
-   - `switchdiode.cir`: closed `SW` + reverse-biased diode (exact `-1.0 V`,
-     matching stock `off` without erasing diode `gmin` in `A_dev`).
-   - `mixed.cir` and `mixed_with_1ohm.cir`: behavioral `-1024 S` + closed CSW
-     `+1024 S` + diode `gmin = 2^-44` + `2^-43 S` hold (alone and coupled by a
-     `1 Ohm` resistor to a second weakly held node `b`); online invariant check
-     adds CSW in place (`inplace > 0`, zero fallbacks) so diode `gmin` survives
-     and both decks recover `-1.0 V`.
-   - `inplace_twosum`: in-place handled stamp with non-zero TwoSum rounding
-     error (`B1=-1024`, `G1=1+2^-52`, `G2=1023`): stock `off` aborts singular
-     while `apply` keeps the `2^-52` compensation exact (`1.0 V`, `inplace > 0`,
-     zero fallbacks).
+   - Earlier switch decks (`switch.cir`, `csw.cir`, `switchdiode.cir`,
+     `overflow.cir`, `mixed.cir`, `mixed_with_1ohm`): out of scope under v5,
+     matching `off` byte-for-byte in binary `.raw` with `scope=off`.
+   - In-scope resistor equivalents (`overflow_res.cir` at `1e306 V`,
+     `mixed_res.cir` with `ASRC + DIO + RES`, and `inplace_twosum` with
+     non-zero TwoSum compensation `2^-52`).
    - `dd.cir`, `exact.cir`, `alias.cir`, `hole.cir`, `parity.cir`: v3 review
      decks exercising three-scale double-double cancellation, aliased self/
      controlled stamps with multiplied temperature-dependent resistors,
      entry-less node rejection preserved under `apply`, and default-off binary
      raw parity.
+   - `dd-range.cir` and `device-parity.cir`: v4 review decks documenting
+     double-double's 106-bit range limit across a 180-bit span and verifying
+     default-off binary `.raw` parity across BSIM4v5 (`rbodyMod=1`), BSIM4v6,
+     and Diode DC sweeps.
    - `newwrong.cir`, `wrong-answer.cir`, `newsingular.cir`: active VCCS +
      resistor cancellation cases (exact `1.0 V`).
-   - `overflow.cir`: closed `SW` at `1e306 V` (finite exact `1e306 V` under
-     both `klu_refine_kcl=off` and `klu_refine_kcl=on`, zero overflow).
-4. Single no-replay stock-compatibility fallback (`fb_inv`, `fb_sing`,
-   `fb_nonfin`):
-   - Invariant-broken fallback (`fb_inv > 0`) in nonlinear circuits using
-     built-in devices in ngspice load order (`VCCS` before `VDMOS`, and `CSW`
-     before `MOS1`), checking finite output matching `off` within tolerance.
+5. Single same-mode no-replay stock-compatibility fallback (`fb_inv`,
+   `fb_sing`, `fb_nonfin`) built purely from the 14 examined devices:
+   - `BSIM4v5 ic=1,3,0` iter-1 `MODEINITJCT` fallback redo (`fb_inv` and
+     `fb_sing`), repeating iter 1 on stock with unchanged `CKTmode`, `iterno`,
+     and `CKTrhsOld` to match `off` to solver tolerance with `totiter =
+     off_totiter + 1`.
+   - Continuation-call (`dc` sweep) iter-1 fallback redo, proving point 2
+     still takes two stock solves (`iters == 2`) instead of prematurely
+     converging in one.
    - Stock-compatibility singular fallback (`fb_sing > 0`) on the inconsistent
-     `0*x = 1e-15` equation (linear and with a nonlinear diode), verifying that
-     after fallback the rest of `NIiter` runs stock and matches `off` within
-     tolerance.
-   - Non-finite solve fallback (`fb_nonfin > 0`) via KLU's 1x1 `klu_refactor`
-     zero-pivot path, checking finite output matching `off`.
-5. Reachable PDK device-internal ohmic deferrals with zero external wire
-   resistors:
-   - `dioload.c` (`dio` `rs=1m` symmetric reverse-biased pair: exact `1.65 V`).
-   - `b4v6ld.c` (`bsim4v6` `gdpr`/`gspr` two off PMOS: matches stock
-     forced-source reference where `off` aborts).
-   - `b4v5ld.c` (`bsim4v5` `rbodyMod=1` floating bulk: matches stock
-     forced-source reference where `off` aborts).
-6. Independent two-PMOS grid (`nrd in {0, 0.2}`, 5 wires `1 mOhm..1 kOhm`):
+     `0*x = 1e-15` equation (linear and with a nonlinear diode).
+   - List-only iter-3 non-finite solve fallback (`fb_nonfin > 0`) via `ASRC` +
+     cancelling `+-2^53` `VCCS` triggering KLU's 1x1 `klu_refactor` zero-pivot
+     path.
+6. Reachable PDK device-internal ohmic deferrals with zero external wire
+   resistors (`dioload.c`, `b4v6ld.c`, `b4v5ld.c` `rbodyMod=1`).
+7. Independent two-PMOS grid (`nrd in {0, 0.2}`, 5 wires `1 mOhm..1 kOhm`):
    verifies `off` aborts on 12 of 14 cases while `apply` solves all 14 to the
    stock forced-source bisection reference.
-7. DC-only isolation: `tran` refines only `tranop`, `tran ... uic` emits zero
+8. DC-only isolation: `tran` refines only `tranop`, `tran ... uic` emits zero
    debug lines and matches `off` verbatim, and `ac` small-signal loads are
    untouched.
-8. Nonlinear KCL/KVL guard (`klu_refine_kcl=off|on`):
-   - `diode.cir`: default `klu_refine_kcl=off` matches `off` identically;
-     `klu_refine_kcl=on` tightens KCL with `kcl_rejects > 0`.
-   - `rail.cir`: `klu_refine_kcl=on` passes with `kcl_rejects == 0` and exact
-     `-50 pA`.
-   - Hermetic BSIM4v5 non-root trap at `reltol=1e-3`: `klu_refine_kcl=on`
-     rejects the `+31.1 V` non-root state and converges to `0 V`.
-   - `nonfinite_kcl.cir`: cancelling `±1e10 S` VCCSs at `1e306 V` overflow the
-     KCL residual; `klu_refine_kcl=on` increments `kcl_nonfinite > 0` and falls
-     back to stock `NIconvTest` instead of rejecting.
-9. `dc` sweep, `.nodeset`, `.ic`, `rshunt`, `gshunt`, `VCCS`, inductor,
-   runtime toggling & re-source state isolation, unknown-mode rejection for
-   both `klu_refine` and `klu_refine_kcl`, and SPARSE pass-through.
+9. Nonlinear KCL/KVL guard (`klu_refine_kcl=off|on`): `diode.cir`, `rail.cir`,
+   hermetic BSIM4v5 non-root trap at `reltol=1e-3`, and `nonfinite_kcl.cir`.
+10. `dc` sweep, `.nodeset`, `.ic`, `rshunt`, `gshunt`, `VCCS`, inductor,
+    runtime toggling & re-source state isolation, unknown-mode rejection for
+    both `klu_refine` and `klu_refine_kcl`, and SPARSE pass-through.
 
 No test depends on PDK files, so results hold across platforms.
 """
@@ -99,11 +92,24 @@ from python.runfiles import runfiles
 
 _KV_RE = re.compile(r"([a-zA-Z0-9_]+)=([^\s]+)")
 _ABORT_RE = re.compile(r"simulation\(s\)\s+aborted", re.IGNORECASE)
+_RAW_DATE_RE = re.compile(rb"^Date:[^\n]*\n", re.MULTILINE)
+_TOTITER_RE = re.compile(r"Total iterations\s*=\s*(\d+)")
 
 
-def _run_ngspice(
+def _normalize_raw(data: bytes) -> bytes:
+    """Normalize only the ASCII Date header line of an ngspice binary raw file."""
+    marker = data.find(b"\nBinary:\n")
+    if marker < 0:
+        marker = data.find(b"\nValues:\n")
+    if marker < 0:
+        return _RAW_DATE_RE.sub(b"Date: <normalized>\n", data, count=1)
+    header = _RAW_DATE_RE.sub(b"Date: <normalized>\n", data[:marker], count=1)
+    return header + data[marker:]
+
+
+def _run_ngspice_with_raw(
     deck: str, extra_files: dict[str, str] | None = None
-) -> tuple[subprocess.CompletedProcess[str], dict[str, str]]:
+) -> tuple[subprocess.CompletedProcess[str], dict[str, str], dict[str, bytes]]:
     files = runfiles.Create()
     assert files is not None
     ngspice = files.Rlocation(os.environ["NGSPICE_RLOCATION"])
@@ -131,7 +137,25 @@ def _run_ngspice(
             for path in directory.iterdir()
             if path.suffix == ".txt"
         }
+        raw_outputs = {
+            path.name: _normalize_raw(path.read_bytes())
+            for path in directory.iterdir()
+            if path.suffix == ".raw"
+        }
+    return ran, outputs, raw_outputs
+
+
+def _run_ngspice(
+    deck: str, extra_files: dict[str, str] | None = None
+) -> tuple[subprocess.CompletedProcess[str], dict[str, str]]:
+    ran, outputs, _ = _run_ngspice_with_raw(deck, extra_files=extra_files)
     return ran, outputs
+
+
+def _totiter(stdout: str) -> int:
+    match = _TOTITER_RE.search(stdout)
+    assert match is not None, f"Missing Total iterations in stdout:\n{stdout}"
+    return int(match.group(1))
 
 
 def _printed_values(text: str) -> dict[str, float]:
@@ -306,6 +330,254 @@ class KluRefineTest(unittest.TestCase):
                 for node, val in app_vals.items():
                     self.assertAlmostEqual(val, exact, delta=1e-10, msg=node)
 
+    def test_scope_check_off_list_devices_unused_models_and_full_allowlist(
+        self,
+    ) -> None:
+        # 1. Off-list devices (SW, CSW, MOS1, VDMOS, BJT, XSPICE gain, and RF
+        #    port Vsource): apply must match off byte-for-byte in binary .raw,
+        #    stay silent without debug, and emit scope=off exactly once across
+        #    two op calls under klu_refine_debug.
+        off_list_cases: list[tuple[str, str, str]] = [
+            (
+                "sw",
+                "Switch",
+                """* SW off-list scope check
+.options klu {opt}
+V1 in 0 1
+Vc ctrl 0 2
+S1 in out ctrl 0 smod
+R1 out 0 1k
+.model smod sw(vt=1 vh=0 ron=1m roff=1g)
+.control
+op
+set filetype=binary
+write out.raw
+op
+quit
+.endc
+.end
+""",
+            ),
+            (
+                "csw",
+                "CSwitch",
+                """* CSW off-list scope check
+.options klu {opt}
+V1 in 0 1
+Vc ctrl 0 1
+Rc ctrl 0 1
+W1 in out Vc wmod
+R1 out 0 1k
+.model wmod csw(it=0.5 ih=0 ron=1m roff=1g)
+.control
+op
+set filetype=binary
+write out.raw
+op
+quit
+.endc
+.end
+""",
+            ),
+            (
+                "mos1",
+                "Mos1",
+                """* MOS1 off-list scope check
+.options klu {opt}
+Vd d 0 2
+Vg g 0 1.5
+M1 d g 0 0 m1 w=10u l=1u
+.model m1 nmos level=1 vto=0.5 kp=100u
+.control
+op
+set filetype=binary
+write out.raw
+op
+quit
+.endc
+.end
+""",
+            ),
+            (
+                "vdmos",
+                "VDMOS",
+                """* VDMOS off-list scope check
+.options klu {opt}
+Vd d 0 5
+Vg g 0 3
+Rs s 0 1
+M1 d g s mmod
+.model mmod VDMOS(Vto=1 Kp=1)
+.control
+op
+set filetype=binary
+write out.raw
+op
+quit
+.endc
+.end
+""",
+            ),
+            (
+                "bjt",
+                "BJT",
+                """* BJT off-list scope check
+.options klu {opt}
+Vcc cc 0 5
+Rc cc c 1k
+Rb cc b 100k
+Q1 c b 0 qmod
+.model qmod NPN(IS=1e-14 BF=100)
+.control
+op
+set filetype=binary
+write out.raw
+op
+quit
+.endc
+.end
+""",
+            ),
+            (
+                "xspice_gain",
+                "gain",
+                """* XSPICE analog gain off-list scope check
+.options klu {opt}
+V1 in 0 1
+a1 in out gmod
+.model gmod gain(gain=2)
+R1 out 0 1k
+.control
+op
+set filetype=binary
+write out.raw
+op
+quit
+.endc
+.end
+""",
+            ),
+            (
+                "rf_port_vsource",
+                "Vsource:port",
+                """* RFSPICE RF port Vsource off-list scope check
+.options klu {opt}
+V1 a 0 dc 1 portnum 1 z0 50
+R1 a 0 100
+.control
+op
+set filetype=binary
+write out.raw
+op
+quit
+.endc
+.end
+""",
+            ),
+        ]
+        for label, expected_reason, tmpl in off_list_cases:
+            with self.subTest(case=label):
+                ran_off, _, raw_off = _run_ngspice_with_raw(
+                    tmpl.format(opt="klu_refine=off")
+                )
+                ran_app, _, raw_app = _run_ngspice_with_raw(
+                    tmpl.format(opt="klu_refine=apply")
+                )
+                ran_dbg, _, raw_dbg = _run_ngspice_with_raw(
+                    tmpl.format(opt="klu_refine=apply klu_refine_debug")
+                )
+                for tag, ran in (
+                    ("off", ran_off),
+                    ("apply", ran_app),
+                    ("debug", ran_dbg),
+                ):
+                    self.assertEqual(
+                        ran.returncode, 0, f"{label}/{tag}: {ran.stdout}\n{ran.stderr}"
+                    )
+                self.assertEqual(ran_app.stderr.strip(), "")
+                self.assertEqual(raw_off["out.raw"], raw_app["out.raw"])
+                self.assertEqual(raw_off["out.raw"], raw_dbg["out.raw"])
+                recs = _parse_klu_refine_lines(ran_dbg.stderr)
+                self.assertEqual(len(recs), 1, ran_dbg.stderr)
+                self.assertEqual(recs[0].get("scope"), "off")
+                self.assertEqual(recs[0].get("reason"), expected_reason)
+
+        # 2. Unused off-list .model cards must not disable scope.
+        unused_model_deck = """* Unused SW and BJT model cards leave circuit in scope
+.options klu klu_refine=apply klu_refine_debug
+V1 src 0 3.3
+Rbias src n0 500G
+Rw n0 n1 1m
+.model swmod sw(ron=1m roff=1e12 vt=0.5)
+.model qmod NPN(IS=1e-14 BF=100)
+.control
+set numdgt=15
+option reltol=1e-6
+op
+print v(n0) v(n1) > ./out.txt
+quit
+.endc
+.end
+"""
+        ran_um, out_um = _run_ngspice(unused_model_deck)
+        self.assertEqual(ran_um.returncode, 0, ran_um.stdout + ran_um.stderr)
+        vals_um = _printed_values(out_um["out.txt"])
+        self.assertAlmostEqual(vals_um["v(n0)"], 3.3, delta=1e-10)
+        self.assertAlmostEqual(vals_um["v(n1)"], 3.3, delta=1e-10)
+        recs_um = _parse_klu_refine_lines(ran_um.stderr)
+        self.assertEqual(len(recs_um), 1, ran_um.stderr)
+        self.assertNotIn("scope", recs_um[0])
+        self.assertEqual(recs_um[0]["mode"], "op")
+        self.assertEqual(recs_um[0]["status"], "ok")
+
+        # 3. All 14 examined device types instantiated together stay in scope.
+        all14_deck = """* All 14 examined device types in one in-scope circuit
+.options klu klu_refine=apply klu_refine_debug
+V1 vdd 0 1.8
+I1 0 n_i 10u
+R1 n_i 0 100k
+C1 n_i 0 1p
+L1 vdd n_l1 1u
+R_l1 n_l1 0 1k
+L2 n_l2 0 1u
+R_l2 n_l2 0 1k
+K1 L1 L2 0.5
+G1 n_g 0 n_i 0 1m
+R_g n_g 0 1k
+E1 n_e 0 n_i 0 0.5
+R_e n_e 0 1k
+Vsense vdd n_vs 0
+R_vs n_vs 0 1k
+F1 n_f 0 Vsense 0.2
+R_f n_f 0 1k
+H1 n_h 0 Vsense 100
+R_h n_h 0 1k
+B1 n_b 0 I=1e-4*v(n_b)
+R_b vdd n_b 10k
+D1 n_d 0 dmod
+R_d vdd n_d 10k
+.model dmod d(is=1e-14 rs=2)
+M5 d5 n_i 0 0 nm45 w=4u l=0.5u nrd=0.2 nrs=0.2
+Rd5 vdd d5 1k
+.model nm45 nmos level=54 version=4.5 vth0=0.45 rsh=10 rdsmod=0 rbodymod=1 rbpb=10 rbpd=10 rbps=10 rbdb=10 rbsb=10
+M6 d6 n_i 0 0 nm46 w=4u l=0.5u nrd=0.2 nrs=0.2
+Rd6 vdd d6 1k
+.model nm46 nmos level=54 version=4.6 vth0=0.42 rsh=10 rdsmod=0
+.control
+op
+print v(d5) v(d6) v(n_d) > ./out.txt
+quit
+.endc
+.end
+"""
+        ran_14, _ = _run_ngspice(all14_deck)
+        self.assertEqual(ran_14.returncode, 0, ran_14.stdout + ran_14.stderr)
+        recs_14 = _parse_klu_refine_lines(ran_14.stderr)
+        self.assertEqual(len(recs_14), 1, ran_14.stderr)
+        self.assertNotIn("scope", recs_14[0])
+        self.assertEqual(recs_14[0]["mode"], "op")
+        self.assertEqual(recs_14[0]["status"], "ok")
+
     def test_review_counterexamples_exact_accumulation_and_switches(self) -> None:
         # 1. cancel.cir: cancelling +-1 nOhm branches across 1 V rail -> -1 nA.
         cancel_deck = """* Driven rail with cancelling resistors (cancel.cir)
@@ -361,42 +633,35 @@ quit
                     _printed_values(out_o["out.txt"])["v(n)"], 1.0, delta=1e-12
                 )
 
-        # 3. switch.cir: closed SW + two 2^43 Ohm hold resistors -> exact 1.0 V.
-        for label, stepping in (
-            ("direct_only", "gminsteps=0 srcsteps=0"),
-            ("default", ""),
-        ):
-            with self.subTest(case="switch", stepping=label):
-                switch_deck = f"""* Passive switch and two parallel hold resistors (switch.cir)
+        # 3-5, 7. Earlier switch decks (switch.cir, csw.cir, switchdiode.cir,
+        #         overflow.cir): SW and CSW are outside the v5 14-device list,
+        #         so apply switches off at setup time and matches off
+        #         byte-for-byte in binary .raw.
+        scope_off_switch_decks: list[tuple[str, str, str]] = [
+            (
+                "switch",
+                "Switch",
+                """* Passive switch and two parallel hold resistors (switch.cir)
 Vctrl c 0 1
 S1 n m c 0 swmod ON
 .model swmod sw (ron=0.0009765625 roff=1e12 vt=0.5)
 R1 n 0 8796093022208
 R2 n 0 8796093022208
 I1 0 n 2.2737367544323206e-13
-.options klu klu_refine=apply klu_refine_debug {stepping}
+.options klu {opt} gminsteps=0 srcsteps=0
 .control
-set numdgt=16
 op
-print v(n) v(m) > ./out.txt
+set filetype=binary
+write out.raw
 quit
 .endc
 .end
-"""
-                ran_sw, out_sw = _run_ngspice(switch_deck)
-                self.assertEqual(ran_sw.returncode, 0, ran_sw.stdout + ran_sw.stderr)
-                vals_sw = _printed_values(out_sw["out.txt"])
-                self.assertAlmostEqual(vals_sw["v(n)"], 1.0, delta=1e-12)
-                self.assertAlmostEqual(vals_sw["v(m)"], 1.0, delta=1e-12)
-                recs = _parse_klu_refine_lines(ran_sw.stderr)
-                self.assertEqual(len(recs), 1, ran_sw.stderr)
-                self.assertEqual(int(recs[0]["inplace"]), 0)
-                self.assertEqual(int(recs[0]["fb_inv"]), 0)
-                self.assertEqual(int(recs[0]["fb_sing"]), 0)
-                self.assertEqual(int(recs[0]["fb_nonfin"]), 0)
-
-        # 4. csw.cir: closed CSW + two 2^43 Ohm hold resistors -> exact 1.0 V.
-        csw_deck = """* Current-controlled switch with two parallel hold resistors
+""",
+            ),
+            (
+                "csw",
+                "CSwitch",
+                """* Current-controlled switch with two parallel hold resistors (csw.cir)
 Vctrl c 0 1
 Rctrl c 0 1
 W1 n m Vctrl cswmod ON
@@ -404,23 +669,20 @@ W1 n m Vctrl cswmod ON
 R1 n 0 8796093022208
 R2 n 0 8796093022208
 I1 0 n 2.2737367544323206e-13
-.options klu klu_refine=apply gminsteps=0 srcsteps=0
+.options klu {opt} gminsteps=0 srcsteps=0
 .control
-set numdgt=16
 op
-print v(n) v(m) > ./out.txt
+set filetype=binary
+write out.raw
 quit
 .endc
 .end
-"""
-        ran_csw, out_csw = _run_ngspice(csw_deck)
-        self.assertEqual(ran_csw.returncode, 0, ran_csw.stdout + ran_csw.stderr)
-        vals_csw = _printed_values(out_csw["out.txt"])
-        self.assertAlmostEqual(vals_csw["v(n)"], 1.0, delta=1e-12)
-        self.assertAlmostEqual(vals_csw["v(m)"], 1.0, delta=1e-12)
-
-        # 5. switchdiode.cir: closed SW + reverse-biased diode -> exact -1.0 V.
-        switchdiode_deck = """* Passive switch and diode leakage (switchdiode.cir)
+""",
+            ),
+            (
+                "switchdiode",
+                "Switch",
+                """* Passive switch and diode leakage (switchdiode.cir)
 Vctl c 0 1
 S1 n m c 0 swmod ON
 .model swmod sw(ron=0.0009765625 roff=1e12 vt=0.5)
@@ -428,21 +690,51 @@ D1 n 0 dmod
 .model dmod d(is=1e-30)
 R1 n 0 2706490160679.3848
 I1 n 0 4.5474735088646412e-13
-.options klu klu_refine=apply gmin=8.526512829121202e-14 gminsteps=0 srcsteps=0
+.options klu {opt} gmin=8.526512829121202e-14 gminsteps=0 srcsteps=0
 .control
-set numdgt=16
 op
-print v(n) v(m) > ./out.txt
+set filetype=binary
+write out.raw
 quit
 .endc
 .end
-"""
-        ran_sd, out_sd = _run_ngspice(switchdiode_deck)
-        self.assertEqual(ran_sd.returncode, 0, ran_sd.stdout + ran_sd.stderr)
-        self.assertEqual(ran_sd.stderr.strip(), "")
-        vals_sd = _printed_values(out_sd["out.txt"])
-        self.assertAlmostEqual(vals_sd["v(n)"], -1.0, delta=1e-12)
-        self.assertAlmostEqual(vals_sd["v(m)"], -1.0, delta=1e-12)
+""",
+            ),
+            (
+                "overflow_sw",
+                "Switch",
+                """* Equal voltages at 1e306 V across closed switch (overflow.cir)
+Vctl c 0 1
+S1 n m c 0 swmod ON
+.model swmod sw(ron=0.0009765625 roff=1e12 vt=0.5)
+R1 n 0 1
+I1 0 n 1e306
+.options klu {opt} gminsteps=0 srcsteps=0
+.control
+op
+set filetype=binary
+write out.raw
+quit
+.endc
+.end
+""",
+            ),
+        ]
+        for label, expected_reason, tmpl in scope_off_switch_decks:
+            with self.subTest(case=label):
+                ran_off, _, raw_off = _run_ngspice_with_raw(
+                    tmpl.format(opt="klu_refine=off")
+                )
+                ran_app, _, raw_app = _run_ngspice_with_raw(
+                    tmpl.format(opt="klu_refine=apply klu_refine_debug")
+                )
+                self.assertEqual(ran_off.returncode, 0, ran_off.stdout + ran_off.stderr)
+                self.assertEqual(ran_app.returncode, 0, ran_app.stdout + ran_app.stderr)
+                self.assertEqual(raw_off.get("out.raw"), raw_app.get("out.raw"))
+                recs = _parse_klu_refine_lines(ran_app.stderr)
+                self.assertEqual(len(recs), 1, ran_app.stderr)
+                self.assertEqual(recs[0].get("scope"), "off")
+                self.assertEqual(recs[0].get("reason"), expected_reason)
 
         # 6. newwrong.cir, wrong-answer.cir, newsingular.cir -> exact 1.0 V.
         vccs_cases = {
@@ -485,13 +777,12 @@ quit
                     _printed_values(out_v["out.txt"])["v(n)"], 1.0, delta=1e-12
                 )
 
-        # 7. overflow.cir: closed SW at 1e306 V passes under kcl=off and kcl=on.
+        # 7b. overflow_res.cir: in-scope 1/1024 Ohm resistor at 1e306 V passes
+        #     under both kcl=off and kcl=on with zero overflow.
         for kcl in ("off", "on"):
-            with self.subTest(case="overflow", kcl=kcl):
-                ov_deck = f"""* Equal voltages at 1e306 V across closed switch (overflow.cir)
-Vctl c 0 1
-S1 n m c 0 swmod ON
-.model swmod sw(ron=0.0009765625 roff=1e12 vt=0.5)
+            with self.subTest(case="overflow_res", kcl=kcl):
+                ov_deck = f"""* Equal voltages at 1e306 V across 1/1024 Ohm resistor
+Rw n m 0.0009765625
 R1 n 0 1
 I1 0 n 1e306
 .options klu klu_refine=apply klu_refine_kcl={kcl} klu_refine_debug gminsteps=0 srcsteps=0
@@ -510,14 +801,18 @@ quit
                 self.assertAlmostEqual(vals_ov["v(m)"] / 1e306, 1.0, delta=1e-12)
                 recs_ov = _parse_klu_refine_lines(ran_ov.stderr)
                 self.assertEqual(len(recs_ov), 1, ran_ov.stderr)
+                self.assertNotIn("scope", recs_ov[0])
                 self.assertEqual(int(recs_ov[0]["kcl_rejects"]), 0)
                 self.assertEqual(int(recs_ov[0]["kcl_nonfinite"]), 0)
 
-    def test_running_value_invariant_and_v3_review_decks(self) -> None:
-        # 1. mixed.cir (v3 review Blocking 1): behavioral -1024 S + closed CSW
-        #    +1024 S + diode gmin=2^-44 + 2^-43 S hold -> exact -1.0 V with CSW
-        #    added in place (inplace > 0) and zero fallbacks.
-        mixed_tmpl = """* A-dev accumulation with a current-controlled switch (mixed.cir)
+    def test_running_value_invariant_and_v3_v4_review_decks(self) -> None:
+        # 1. mixed.cir and mixed_with_1ohm (v3 review CSW decks): CSW is outside
+        #    the v5 14-device list, so apply runs the stock path byte-for-byte
+        #    with scope=off reason=CSwitch.
+        mixed_csw_cases: list[tuple[str, str]] = [
+            (
+                "mixed_csw",
+                """* A-dev accumulation with a current-controlled switch (mixed.cir)
 .options klu gmin=5.6843418860808015e-14 itl2=0 itl6=0 {opt}
 B1 a 0 I=-1024*v(a)
 W1 a 0 Vsense wmod ON
@@ -529,41 +824,17 @@ D1 a 0 dmod
 R1 a 0 8796093022208
 I1 a 0 1.7053025658242404e-13
 .control
-set numdgt=16
 op
-print v(a) > ./out.txt
+set filetype=binary
+write out.raw
 quit
 .endc
 .end
-"""
-        ran_moff, out_moff = _run_ngspice(mixed_tmpl.format(opt="klu_refine=off"))
-        self.assertEqual(ran_moff.returncode, 0, ran_moff.stdout + ran_moff.stderr)
-        v_moff = _printed_values(out_moff["out.txt"])["v(a)"]
-        self.assertAlmostEqual(v_moff, -1.0, delta=1e-12)
-        for kcl in ("off", "on"):
-            with self.subTest(case="mixed", kcl=kcl):
-                ran_m, out_m = _run_ngspice(
-                    mixed_tmpl.format(
-                        opt=f"klu_refine=apply klu_refine_kcl={kcl} klu_refine_debug"
-                    )
-                )
-                self.assertEqual(ran_m.returncode, 0, ran_m.stdout + ran_m.stderr)
-                self.assertAlmostEqual(
-                    _printed_values(out_m["out.txt"])["v(a)"], -1.0, delta=1e-12
-                )
-                recs_m = _parse_klu_refine_lines(ran_m.stderr)
-                self.assertEqual(len(recs_m), 1, ran_m.stderr)
-                self.assertGreater(int(recs_m[0]["inplace"]), 0)
-                self.assertEqual(int(recs_m[0]["fb_inv"]), 0)
-                self.assertEqual(int(recs_m[0]["fb_sing"]), 0)
-                self.assertEqual(int(recs_m[0]["fb_nonfin"]), 0)
-
-        # 2. mixed_with_1ohm: same deck with a 1 Ohm resistor from `a` to a
-        #    second node `b` with its own weak hold to ground. The final entry
-        #    on `a` is ~1 S rather than small, so a final-entry-only check would
-        #    miss the lost diode gmin and give -1.25 V; online checking keeps
-        #    diode gmin and recovers -1.0 V on both nodes with zero fallbacks.
-        mixed_1ohm_tmpl = """* A-dev accumulation with CSW and 1-ohm coupled second node
+""",
+            ),
+            (
+                "mixed_with_1ohm_csw",
+                """* A-dev accumulation with CSW and 1-ohm coupled second node
 .options klu gmin=5.6843418860808015e-14 itl2=0 itl6=0 {opt}
 B1 a 0 I=-1024*v(a)
 W1 a 0 Vsense wmod ON
@@ -578,37 +849,73 @@ R2 a b 1
 R3 b 0 8796093022208
 I2 b 0 1.1368683772161603e-13
 .control
+op
+set filetype=binary
+write out.raw
+quit
+.endc
+.end
+""",
+            ),
+        ]
+        for label, tmpl in mixed_csw_cases:
+            with self.subTest(case=label):
+                ran_off, _, raw_off = _run_ngspice_with_raw(
+                    tmpl.format(opt="klu_refine=off")
+                )
+                ran_app, _, raw_app = _run_ngspice_with_raw(
+                    tmpl.format(opt="klu_refine=apply klu_refine_debug")
+                )
+                self.assertEqual(ran_off.returncode, 0, ran_off.stdout + ran_off.stderr)
+                self.assertEqual(ran_app.returncode, 0, ran_app.stdout + ran_app.stderr)
+                self.assertEqual(raw_off["out.raw"], raw_app["out.raw"])
+                recs = _parse_klu_refine_lines(ran_app.stderr)
+                self.assertEqual(len(recs), 1, ran_app.stderr)
+                self.assertEqual(recs[0].get("scope"), "off")
+                self.assertEqual(recs[0].get("reason"), "CSwitch")
+
+        # 2. mixed_res.cir: in-scope resistor equivalent (ASRC + DIO + RES)
+        #    replacing CSW with a 1/1024 Ohm resistor. Resistor loads after
+        #    Diode, so both stock and apply match at -1.5 V with inplace > 0
+        #    and zero fallbacks.
+        mixed_res_tmpl = """* In-scope ASRC + Diode + cancelling 1/1024 Ohm resistor
+.options klu gmin=5.6843418860808015e-14 itl2=0 itl6=0 {opt}
+B1 a 0 I=-1024*v(a)
+Rw a 0 0.0009765625
+D1 a 0 dmod
+.model dmod D(is=1e-30)
+R1 a 0 8796093022208
+I1 a 0 1.7053025658242404e-13
+.control
 set numdgt=16
 op
-print v(a) v(b) > ./out.txt
+print v(a) > ./out.txt
 quit
 .endc
 .end
 """
-        ran_m1off, out_m1off = _run_ngspice(
-            mixed_1ohm_tmpl.format(opt="klu_refine=off")
-        )
-        self.assertEqual(ran_m1off.returncode, 0, ran_m1off.stdout + ran_m1off.stderr)
-        vals_m1off = _printed_values(out_m1off["out.txt"])
-        self.assertAlmostEqual(vals_m1off["v(a)"], -1.0, delta=1e-10)
-        self.assertAlmostEqual(vals_m1off["v(b)"], -1.0, delta=1e-10)
+        ran_mroff, out_mroff = _run_ngspice(mixed_res_tmpl.format(opt="klu_refine=off"))
+        self.assertEqual(ran_mroff.returncode, 0, ran_mroff.stdout + ran_mroff.stderr)
+        v_mroff = _printed_values(out_mroff["out.txt"])["v(a)"]
+        self.assertAlmostEqual(v_mroff, -1.5, delta=1e-12)
         for kcl in ("off", "on"):
-            with self.subTest(case="mixed_with_1ohm", kcl=kcl):
-                ran_m1, out_m1 = _run_ngspice(
-                    mixed_1ohm_tmpl.format(
+            with self.subTest(case="mixed_res", kcl=kcl):
+                ran_mr, out_mr = _run_ngspice(
+                    mixed_res_tmpl.format(
                         opt=f"klu_refine=apply klu_refine_kcl={kcl} klu_refine_debug"
                     )
                 )
-                self.assertEqual(ran_m1.returncode, 0, ran_m1.stdout + ran_m1.stderr)
-                vals_m1 = _printed_values(out_m1["out.txt"])
-                self.assertAlmostEqual(vals_m1["v(a)"], -1.0, delta=1e-10)
-                self.assertAlmostEqual(vals_m1["v(b)"], -1.0, delta=1e-10)
-                recs_m1 = _parse_klu_refine_lines(ran_m1.stderr)
-                self.assertEqual(len(recs_m1), 1, ran_m1.stderr)
-                self.assertGreater(int(recs_m1[0]["inplace"]), 0)
-                self.assertEqual(int(recs_m1[0]["fb_inv"]), 0)
-                self.assertEqual(int(recs_m1[0]["fb_sing"]), 0)
-                self.assertEqual(int(recs_m1[0]["fb_nonfin"]), 0)
+                self.assertEqual(ran_mr.returncode, 0, ran_mr.stdout + ran_mr.stderr)
+                self.assertAlmostEqual(
+                    _printed_values(out_mr["out.txt"])["v(a)"], v_mroff, delta=1e-12
+                )
+                recs_mr = _parse_klu_refine_lines(ran_mr.stderr)
+                self.assertEqual(len(recs_mr), 1, ran_mr.stderr)
+                self.assertNotIn("scope", recs_mr[0])
+                self.assertGreater(int(recs_mr[0]["inplace"]), 0)
+                self.assertEqual(int(recs_mr[0]["fb_inv"]), 0)
+                self.assertEqual(int(recs_mr[0]["fb_sing"]), 0)
+                self.assertEqual(int(recs_mr[0]["fb_nonfin"]), 0)
 
         # 3. inplace_twosum: in-place handled stamp with non-zero TwoSum error.
         #    Stock computes (-1024 + (1 + 2^-52)) + 1023 = 0 and aborts singular;
@@ -809,63 +1116,144 @@ quit
         self.assertEqual(ran_poff.stderr.strip(), "")
         self.assertEqual(out_pdef["out.txt"], out_poff["out.txt"])
 
+        # 9. dd-range.cir (v4 review deck): three VCCS scales separated by 60
+        #    bits each (2^60, 1, 2^-120 — a 180-bit span exceeding double-double's
+        #    106-bit significand). Documents the 106-bit range limit explicitly:
+        #    exact is 1.0 V, stock off gives -2^-119 V, apply gives 2.0 V.
+        dd_range_tmpl = """* Three terms separated by 60 exponent bits, all handled VCCS (dd-range.cir)
+.options klu gminsteps=0 srcsteps=0 {opt}
+I1 0 a 1.504632769052528e-36
+G6 a 0 a 0 7.52316384526264e-37
+G5 a 0 a 0 -1
+G4 a 0 a 0 -1152921504606846976
+G3 a 0 a 0 7.52316384526264e-37
+G2 a 0 a 0 1
+G1 a 0 a 0 1152921504606846976
+.control
+set numdgt=17
+op
+print v(a) > ./out.txt
+quit
+.endc
+.end
+"""
+        ran_droff, out_droff = _run_ngspice(dd_range_tmpl.format(opt="klu_refine=off"))
+        ran_drapp, out_drapp = _run_ngspice(
+            dd_range_tmpl.format(opt="klu_refine=apply klu_refine_debug")
+        )
+        self.assertEqual(ran_droff.returncode, 0, ran_droff.stderr)
+        self.assertEqual(ran_drapp.returncode, 0, ran_drapp.stderr)
+        self.assertAlmostEqual(
+            _printed_values(out_droff["out.txt"])["v(a)"],
+            -1.504632769052528e-36,
+            delta=1e-48,
+        )
+        self.assertAlmostEqual(
+            _printed_values(out_drapp["out.txt"])["v(a)"], 2.0, delta=1e-12
+        )
+        recs_dr = _parse_klu_refine_lines(ran_drapp.stderr)
+        self.assertEqual(len(recs_dr), 1, ran_drapp.stderr)
+        self.assertEqual(int(recs_dr[0]["fb_inv"]), 0)
+        self.assertEqual(int(recs_dr[0]["fb_sing"]), 0)
+        self.assertEqual(int(recs_dr[0]["fb_nonfin"]), 0)
+
+        # 10. device-parity.cir (v4 review deck): default-off binary .raw parity
+        #     across BSIM4v5 (rbodyMod=1), BSIM4v6, and Diode in a DC sweep.
+        dev_parity_tmpl = """* Default-option parity across BSIM4 4.5, 4.6 and diode series branches
+.options klu {opt}
+Vd rail 0 0
+Vg gate 0 0.85
+R5 rail d5 500
+R6 rail d6 830
+Rd rail dd 1k
+Rs5 s5 0 200
+Rs6 s6 0 300
+Rb b5 0 4k
+M5 d5 gate s5 b5 nm5 w=8u l=0.5u nrd=0.4 nrs=0.7 ad=3p as=3p pd=7u ps=7u m=2
+M6 d6 gate s6 0 nm6 w=7u l=0.65u nrd=0.6 nrs=0.8 ad=4p as=4p pd=9u ps=9u m=3
+D1 dd 0 dio area=2
+.model nm5 nmos level=54 version=4.5 vth0=0.45 rsh=12 rdsmod=0 rbodymod=1 rbpb=13 rbpd=17 rbps=19 rbdb=23 rbsb=29
+.model nm6 nmos level=54 version=4.6 vth0=0.42 rsh=20 rdsmod=0
+.model dio d(is=1e-14 rs=2.3)
+.control
+save all
+dc Vd 0.1 1.6 0.05
+set filetype=binary
+write result.raw
+quit
+.endc
+.end
+"""
+        ran_dp_def, _, raw_dp_def = _run_ngspice_with_raw(
+            dev_parity_tmpl.format(opt="")
+        )
+        ran_dp_off, _, raw_dp_off = _run_ngspice_with_raw(
+            dev_parity_tmpl.format(
+                opt="klu_refine=off klu_refine_kcl=on klu_refine_debug"
+            )
+        )
+        self.assertEqual(ran_dp_def.returncode, 0, ran_dp_def.stderr)
+        self.assertEqual(ran_dp_off.returncode, 0, ran_dp_off.stderr)
+        self.assertEqual(ran_dp_def.stderr.strip(), "")
+        self.assertEqual(ran_dp_off.stderr.strip(), "")
+        self.assertEqual(raw_dp_def["result.raw"], raw_dp_off["result.raw"])
+
     def test_single_fallback_inv_sing_and_nonfin_stock_compatibility(self) -> None:
-        # 1. Invariant-broken fallback (fb_inv > 0) in nonlinear circuits built
-        #    from standard ngspice devices whose load order stamps an opposite-
-        #    sign unhandled device entry after a kept-apart handled stamp:
-        #      a) VCCS (load order 192) before VDMOS (load order 195) on (s, g)
-        #      b) CSW  (load order 165) before MOS1  (load order 181) on (d, g)
-        inv_cases: list[tuple[str, str, str]] = [
-            (
-                "vccs_before_vdmos",
-                """* Invariant violation via VCCS before VDMOS
+        # 1. Same-mode iter-1 MODEINITJCT fallback redo (fb_inv and fb_sing)
+        #    built purely from listed devices with BSIM4v5 ic=1,3,0.
+        #    When fallback fires on iter 1, v5 repeats iter 1 on stock with
+        #    unchanged CKTmode (MODEINITJCT), iterno, ipass, and CKTrhsOld,
+        #    charging the abandoned load to STATnumIter so totiter ==
+        #    off_totiter + 1 and the solution matches stock off to <1e-12 V.
+        ic_fbinv_tmpl = """* BSIM4v5 ic=1,3,0 iter-1 fb_inv purely from listed devices
 .options klu {opt}
-Vd d 0 5
-Vg g 0 3
-Rs s 0 1
-M1 d g s mmod
-.model mmod VDMOS(Vto=1 Kp=1)
-G1 s 0 g 0 2
-.control
-set numdgt=16
-op
-print v(s) i(vd) > ./out.txt
-quit
-.endc
-.end
-""",
-                "v(s)",
-            ),
-            (
-                "csw_before_mos1",
-                """* Invariant violation via CSW before MOS1
-.options klu {opt}
-Vdd vdd 0 5
-Vg g 0 3
+Vdd vdd 0 1.8
+Vg g 0 1.2
 Rd vdd d 100
-M1 d g 0 0 mmod W=1e-3 L=1e-6
-.model mmod NMOS(level=1 vto=0.7 kp=2e-4)
-W1 d g Vsense wmod ON
-.model wmod csw(ron=10 roff=1e12 it=0 ih=1)
-Vsense b 0 0
-Ictrl 0 b 2
+G2 d 0 d 0 0.010
+G1 d 0 d 0 -0.015
+M1 d g 0 0 nm45 w=10u l=0.5u ic=1,3,0
+.model nm45 nmos level=54 version=4.5 vth0=0.45
 .control
 set numdgt=16
 op
-print v(d) v(g) > ./out.txt
+print v(d) > ./out.txt
+rusage totiter
 quit
 .endc
 .end
-""",
-                "v(d)",
-            ),
-        ]
-        for name, tmpl, key_node in inv_cases:
+"""
+        ic_fbsing_tmpl = """* BSIM4v5 ic=1,3,0 iter-1 fb_sing purely from listed devices
+.options klu {opt}
+Vdd vdd 0 1.8
+Vg g 0 1.2
+Rd vdd d 100
+M1 d g 0 0 nm45 w=10u l=0.5u ic=1,3,0
+.model nm45 nmos level=54 version=4.5 vth0=0.45
+I1 0 a 1e-15
+R1 a 0 1
+R2 a 0 9007199254740992
+G1 a 0 a 0 -1
+G2 a 0 a 0 -1.1102230246251565404236316680908203125e-16
+.control
+set numdgt=16
+op
+print v(d) v(a) > ./out.txt
+rusage totiter
+quit
+.endc
+.end
+"""
+        for label, tmpl, fb_key in (
+            ("bsim4v5_ic_iter1_fbinv", ic_fbinv_tmpl, "fb_inv"),
+            ("bsim4v5_ic_iter1_fbsing", ic_fbsing_tmpl, "fb_sing"),
+        ):
             ran_off, out_off = _run_ngspice(tmpl.format(opt="klu_refine=off"))
             self.assertEqual(ran_off.returncode, 0, ran_off.stdout + ran_off.stderr)
             vals_off = _printed_values(out_off["out.txt"])
+            off_totiter = _totiter(ran_off.stdout)
             for kcl in ("off", "on"):
-                with self.subTest(case=name, kcl=kcl):
+                with self.subTest(case=label, kcl=kcl):
                     ran_app, out_app = _run_ngspice(
                         tmpl.format(
                             opt=f"klu_refine=apply klu_refine_kcl={kcl} klu_refine_debug"
@@ -877,25 +1265,63 @@ quit
                     vals_app = _printed_values(out_app["out.txt"])
                     for k, v_off in vals_off.items():
                         v_app = vals_app[k]
-                        self.assertTrue(math.isfinite(v_app), f"{name} {k}={v_app}")
-                        tol = 1e-3 * max(abs(v_off), abs(v_app)) + 1e-6
+                        self.assertTrue(math.isfinite(v_app), f"{label} {k}={v_app}")
+                        tol = 1e-12 * max(1.0, abs(v_off))
                         self.assertAlmostEqual(v_app, v_off, delta=tol, msg=k)
-                    self.assertIn(key_node, vals_app)
+                    self.assertEqual(_totiter(ran_app.stdout), off_totiter + 1)
                     recs = _parse_klu_refine_lines(ran_app.stderr)
                     self.assertEqual(len(recs), 1, ran_app.stderr)
                     self.assertEqual(recs[0]["status"], "ok")
-                    self.assertEqual(int(recs[0]["fb_inv"]), 1)
-                    self.assertEqual(int(recs[0]["fb_sing"]), 0)
-                    self.assertEqual(int(recs[0]["fb_nonfin"]), 0)
+                    self.assertEqual(int(recs[0]["solves"]), 0)
+                    self.assertEqual(int(recs[0]["iters"]), off_totiter)
+                    self.assertEqual(int(recs[0][fb_key]), 1)
+                    for other_key in ("fb_inv", "fb_sing", "fb_nonfin"):
+                        if other_key != fb_key:
+                            self.assertEqual(int(recs[0][other_key]), 0)
 
-        # 2. Stock-compatibility singular fallback (fb_sing > 0):
+        # 2. Continuation-call iter-1 fallback redo (2-point DC sweep with a
+        #    1e-12 V step so point 2 starts inside tolerance of its answer):
+        #    repeating iter 1 with unchanged iterno/ipass ensures point 2 still
+        #    executes 2 stock solves (not 1) and matches stock off.
+        cont_tmpl = """* Continuation-call iter-1 fallback redo
+.options klu {opt} gminsteps=0 srcsteps=0
+V1 in 0 1
+R1 in a 100
+B1 a 0 i=0.01*v(a)
+G2 a 0 a 0 0.010
+G1 a 0 a 0 -0.025
+.control
+set numdgt=16
+dc V1 1 1.000000000001 1e-12
+print v(a)[0] v(a)[1] > ./out.txt
+rusage totiter
+quit
+.endc
+.end
+"""
+        ran_coff, out_coff = _run_ngspice(cont_tmpl.format(opt="klu_refine=off"))
+        ran_capp, out_capp = _run_ngspice(
+            cont_tmpl.format(opt="klu_refine=apply klu_refine_debug")
+        )
+        self.assertEqual(ran_coff.returncode, 0, ran_coff.stdout + ran_coff.stderr)
+        self.assertEqual(ran_capp.returncode, 0, ran_capp.stdout + ran_capp.stderr)
+        self.assertEqual(out_coff["out.txt"], out_capp["out.txt"])
+        coff_totiter = _totiter(ran_coff.stdout)
+        self.assertEqual(_totiter(ran_capp.stdout), coff_totiter + 2)
+        recs_c = _parse_klu_refine_lines(ran_capp.stderr)
+        self.assertEqual(len(recs_c), 2, ran_capp.stderr)
+        for rec in recs_c:
+            self.assertEqual(rec["status"], "ok")
+            self.assertEqual(int(rec["fb_inv"]), 1)
+            self.assertEqual(int(rec["solves"]), 0)
+        self.assertEqual(int(recs_c[1]["iters"]), 2)
+
+        # 3. Stock-compatibility singular fallback (fb_sing > 0):
         #    An explicitly inconsistent equation (0*x = 1e-15 A) whose exact
         #    double-double sum is 0 while stock sequential rounding retains
-        #    -2^-53. This is a stock-compatibility policy test (not a claim of
-        #    solving an inconsistent equation): after one fallback without
-        #    replay, the rest of NIiter runs on stock and returns finite values
-        #    matching stock `off` within tolerance, both linearly and alongside
-        #    a nonlinear diode.
+        #    -2^-53. Built purely from listed devices (I, R, G, V, D): after
+        #    same-mode fallback without replay, NIiter finishes on stock and
+        #    matches stock off within tolerance.
         sing_tmpl = """* Stock-compatibility singular fallback test (0*x = 1e-15)
 .options klu {opt}
 I1 0 a 1e-15
@@ -948,44 +1374,52 @@ quit
                 self.assertEqual(int(recs[0]["fb_nonfin"]), 0)
                 self.assertEqual(int(recs[0]["solves"]), 0)
 
-        # 3. Non-finite solve fallback (fb_nonfin > 0):
-        #    Iteration 1 factors a nonsingular 1x1 block (+2 - 1 = +1 S with S1
-        #    OFF); once Vctrl closes S1 (+1 S), the exact sum cancels to 0 so
-        #    KLU_refactor returns OK with a 0 pivot and SMPsolve writes +Inf.
-        #    v4 triggers FB_NONFIN without replay and finishes NIiter on stock,
-        #    matching stock `off` finitely.
-        nonfin_tmpl = """* Non-finite solve fallback via 1x1 klu_refactor zero pivot
+        # 4. List-only iter-3 non-finite solve fallback (fb_nonfin > 0):
+        #    Built purely from I, B (ASRC), and G (VCCS). Iterations 1-2 have
+        #    positive ASRC slope while G1..G4 cancel exactly to 0 (stock keeps
+        #    +1 S). On iter 3, min(...) clamps so dI/dv = 0 and the exact 1x1
+        #    matrix is 0; KLU_refactor returns OK with a 0 pivot and SMPsolve
+        #    writes +Inf. v5 triggers fb_nonfin=1 on iter 3, repeats iter 3 on
+        #    stock, and finishes finitely matching stock off.
+        nonfin_tmpl = """* List-only iter-3 fb_nonfin via ASRC + cancelling +-2^53 VCCS
 .options klu gmin=0 gminsteps=0 srcsteps=0 itl2=0 itl6=0 {opt}
-Vctrl ctrl 0 2
-S1 a 0 ctrl 0 smod
-.model smod sw(vt=1 vh=0.1 ron=1 roff=0.5)
-G1 a 0 a 0 -1
-G2 a 0 a 0 -9007199254740992
+I1 0 a 0.6
+B1 a 0 i=min(sqrt(v(a) + 1) - 1, 0.5)
+G4 a 0 a 0 1
 G3 a 0 a 0 9007199254740992
-I1 0 a 1e-3
+G2 a 0 a 0 -1
+G1 a 0 a 0 -9007199254740992
 .control
 set numdgt=16
 op
-print v(a) v(ctrl) > ./out.txt
+print v(a) > ./out.txt
 quit
 .endc
 .end
 """
         ran_nfoff, out_nfoff = _run_ngspice(nonfin_tmpl.format(opt="klu_refine=off"))
-        ran_nfapp, out_nfapp = _run_ngspice(
-            nonfin_tmpl.format(
-                opt="klu_refine=apply klu_refine_kcl=on klu_refine_debug"
-            )
-        )
         self.assertEqual(ran_nfoff.returncode, 0, ran_nfoff.stdout + ran_nfoff.stderr)
-        self.assertEqual(ran_nfapp.returncode, 0, ran_nfapp.stdout + ran_nfapp.stderr)
-        self.assertEqual(out_nfoff["out.txt"], out_nfapp["out.txt"])
-        recs_nf = _parse_klu_refine_lines(ran_nfapp.stderr)
-        self.assertEqual(len(recs_nf), 1, ran_nfapp.stderr)
-        self.assertEqual(recs_nf[0]["status"], "ok")
-        self.assertEqual(int(recs_nf[0]["fb_inv"]), 0)
-        self.assertEqual(int(recs_nf[0]["fb_sing"]), 0)
-        self.assertEqual(int(recs_nf[0]["fb_nonfin"]), 1)
+        v_nfoff = _printed_values(out_nfoff["out.txt"])["v(a)"]
+        for kcl in ("off", "on"):
+            with self.subTest(case="list_only_fb_nonfin", kcl=kcl):
+                ran_nfapp, out_nfapp = _run_ngspice(
+                    nonfin_tmpl.format(
+                        opt=f"klu_refine=apply klu_refine_kcl={kcl} klu_refine_debug"
+                    )
+                )
+                self.assertEqual(
+                    ran_nfapp.returncode, 0, ran_nfapp.stdout + ran_nfapp.stderr
+                )
+                v_nfapp = _printed_values(out_nfapp["out.txt"])["v(a)"]
+                self.assertTrue(math.isfinite(v_nfapp))
+                self.assertAlmostEqual(v_nfapp, v_nfoff, delta=1e-6)
+                recs_nf = _parse_klu_refine_lines(ran_nfapp.stderr)
+                self.assertEqual(len(recs_nf), 1, ran_nfapp.stderr)
+                self.assertEqual(recs_nf[0]["status"], "ok")
+                self.assertGreater(int(recs_nf[0]["solves"]), 0)
+                self.assertEqual(int(recs_nf[0]["fb_inv"]), 0)
+                self.assertEqual(int(recs_nf[0]["fb_sing"]), 0)
+                self.assertEqual(int(recs_nf[0]["fb_nonfin"]), 1)
 
     def test_device_internal_ohmic_branches_without_wire_resistors(self) -> None:
         # 1. dio/dioload.c gspr: two identical reverse-biased diodes (rs=1m),

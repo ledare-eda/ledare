@@ -1,14 +1,11 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: Apache-2.0
 
-"""Repo-only measurement harness for the v4 klu_refine study.
+"""Repo-only measurement harness for the v5 klu_refine study.
 
 Reproduces the repository-contained measurements without touching any private
 downstream decks:
-  - known: linear floating chains, floating resistor meshes, review
-    counterexamples (`mixed`, `mixed_with_1ohm`, `switch`, `csw`,
-    `switchdiode`, `newwrong`, `wrong_answer`, `newsingular`, `overflow`,
-    `dd`, `exact`, `alias`, `diode`, `cancel`, `order`), and the 14-point
+  - known: linear floating chains, floating resistor meshes, and the 14-point
     two-PMOS grid against an independent stock forced-source bisection
     reference.
   - repo:  all post-layout and sign-off (`electromigration`, `hot_carriers`,
@@ -24,7 +21,7 @@ downstream decks:
     `apply_kcl_off`, `apply_kcl_on`), running each contender in its own
     temporary directory and validating exit status, zero aborts, and complete
     output sets on every repetition, plus a separate debug pass for solver
-    counters.
+    counters (including `scope_off`).
 
 Run via:
   bazel run //third_party/ngspice:klu_refine_study -- known
@@ -1257,7 +1254,8 @@ def _run_cost(
                 )
                 recs = _parse_klu_refine(p_dbg.stderr)
                 debug_summary[f"kcl_{kcl}"] = {
-                    "niiter_calls": len(recs),
+                    "scope_off": sum(1 for r in recs if r.get("scope") == "off"),
+                    "niiter_calls": sum(1 for r in recs if r.get("scope") != "off"),
                     "iters": sum(int(r.get("iters", "0")) for r in recs),
                     "solves": sum(int(r.get("solves", "0")) for r in recs),
                     "skipped": sum(int(r.get("skipped", "0")) for r in recs),
@@ -1304,7 +1302,7 @@ def _run_cost(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ngspice", default=None, help="Override v4 ngspice binary")
+    parser.add_argument("--ngspice", default=None, help="Override v5 ngspice binary")
     parser.add_argument(
         "--baseline",
         default=None,
