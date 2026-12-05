@@ -10,7 +10,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use buffa::{EnumValue, Message, MessageField};
-use calibration_rust_proto::ledare::calibration_plan::{TerminalCurrents, TerminalVoltages};
+use calibration_rust_proto::ledare::calibration_batch::Difference;
+use calibration_rust_proto::ledare::calibration_plan::{
+    Calibration as CalibrationUnit, TerminalCurrents, TerminalVoltages,
+};
 use calibration_rust_proto::ledare::{CalibrationBatch, CalibrationPlan, CalibrationState};
 use circuit_rust_proto::ledare::Package;
 use gate_rust_proto::ledare::spec::gate::{
@@ -5948,13 +5951,15 @@ fn unbound_plan_digest_ignores_only_what_binds_a_calibration_to_its_identity() {
     let mut other_rebound = plan.clone();
     other_rebound.invocations[1] = other_invocation(b"another identity");
     assert_ne!(unbound(&plan), unbound(&other_rebound));
-    // A calibration state that doesn't decode, its plan longer than its
-    // bytes, is kept as it is.
+    // A calibration state that doesn't decode (its plan longer than its
+    // bytes) is refused rather than silently skipped.
     let mut garbled = plan.clone();
     garbled.invocations[0].state.get_or_insert_default().payload = vec![0x12, 0x05, 0x01];
-    let mut garbled_too = garbled.clone();
-    garbled_too.identity.clear();
-    assert_eq!(unbound(&garbled), sha256_hex(&garbled_too.encode_to_vec()));
+    let garbled_err = plan_without_bound_identity_sha256(&garbled).unwrap_err();
+    assert!(
+        garbled_err.contains("invocation symmetry/0: cannot decode ledare.CalibrationState"),
+        "{garbled_err}"
+    );
 }
 
 /// A rebound plan beside a batch that kept the previous plan's digest,
@@ -6271,6 +6276,351 @@ fn calibration_batch_digest_hashes_merged_plan_as_symmetry_reader_does() {
         spice,
     )
     .unwrap();
+}
+
+/// Whenever a stage embeds `Stage.plan`, `validate_listing` and `compare` must
+/// recompute both `plan_sha256` and `unbound_plan_sha256` from the embedded
+/// plan and refuse a mismatch with either recorded value — even in strict
+/// comparison or with `--allow-identity-changes=signoff`.
+#[test]
+fn strict_compare_refuses_stale_plan_sha256_and_unbound_plan_sha256() {
+    let make_listing =
+        |identity: &str, plan: Preparation, plan_sha: String, unbound_sha: String| {
+            let stage = Stage {
+                stage: Some(0),
+                identity: identity.to_string(),
+                plan_sha256: plan_sha,
+                unbound_plan_sha256: unbound_sha,
+                plan: MessageField::some(plan),
+                ..Default::default()
+            };
+            let pool = make_pool(
+                "//blocks/b:b_symmetry_simulations",
+                PoolKind::SYMMETRY_SIMULATIONS,
+                vec![stage],
+            );
+            make_pairing_listing(vec![pool], "inv-hashes", vec![])
+        };
+
+    let mut before_plan = calibration_plan(b"identity a", 2);
+    before_plan.identity.clear();
+    let before_plan_sha = sha256_hex(&before_plan.encode_to_vec());
+    let before_unbound_sha = plan_without_bound_identity_sha256(&before_plan).unwrap();
+    let before = make_listing(
+        "id-before",
+        before_plan,
+        before_plan_sha.clone(),
+        before_unbound_sha.clone(),
+    );
+
+    let mut after_plan = calibration_plan(b"identity b", 3);
+    after_plan.identity.clear();
+    let after_plan_sha = sha256_hex(&after_plan.encode_to_vec());
+    let after_unbound_sha = plan_without_bound_identity_sha256(&after_plan).unwrap();
+    assert_ne!(before_plan_sha, after_plan_sha);
+    assert_ne!(before_unbound_sha, after_unbound_sha);
+
+    // Case 1: 2 -> 3 samples with updated batch digest and plan_sha256, but
+    // stale unbound_plan_sha256 and changed pool identity. Must be refused, not
+    // accepted as identity-only under --allow-identity-changes=signoff.
+    let stale_unbound = make_listing(
+        "id-after",
+        after_plan.clone(),
+        after_plan_sha.clone(),
+        before_unbound_sha.clone(),
+    );
+    let err = compare_listings(
+        &before,
+        &stale_unbound,
+        &allow_scopes(&["signoff"]),
+        &AllowDealtMismatch::none(),
+    )
+    .unwrap_err();
+    assert!(
+        err.contains("differs from unbound_plan_sha256"),
+        "expected stale unbound_plan_sha256 refusal, got: {err}"
+    );
+
+    // Case 2: 2 -> 3 samples with stale plan_sha256 (matching `before`'s).
+    // Must be refused in ordinary strict comparison instead of hidden.
+    let stale_plan_hash = make_listing("id-before", after_plan, before_plan_sha, after_unbound_sha);
+    let err = compare_listings(
+        &before,
+        &stale_plan_hash,
+        &AllowIdentityChanges::none(),
+        &AllowDealtMismatch::none(),
+    )
+    .unwrap_err();
+    assert!(
+        err.contains("differs from plan_sha256"),
+        "expected stale plan_sha256 refusal, got: {err}"
+    );
+}
+
+/// Calibration states that the symmetry reader rejects — undecodable payloads
+/// (such as a truncated varint inside `CalibrationState.batch`) and batches
+/// failing `symmetry_readings::reduce`'s batch/sample/operating-point checks —
+/// must also be refused by `pool_gate`, including when compared with themselves
+/// in strict or pairing mode.
+#[test]
+fn calibration_state_decode_errors_and_invalid_batch_are_refused() {
+    use signoff_prepared::Process;
+    use symmetry_measure::symmetry_plan::{
+        calibration_state, identity_digest, plan_digest as reader_plan_digest,
+    };
+    use symmetry_measure::symmetry_readings::reduce;
+
+    let process = Process::default();
+    let package = Package::default();
+    let spice = "";
+    let expected_identity = identity_digest(&process, &package, spice);
+
+    let make_listing_from_payload = |payload: Vec<u8>| -> (Preparation, PoolListing) {
+        let inv = PreparedInvocation {
+            id: "symmetry/0".to_string(),
+            state: MessageField::some(WorkflowState {
+                type_name: CALIBRATION_STATE.to_string(),
+                payload,
+                ..Default::default()
+            }),
+            complete: true,
+            stages: 1,
+            ..Default::default()
+        };
+        let mut plan = sample_plan("", &[], &[], vec![], vec![inv]);
+        plan.identity.clear();
+        let plan_sha = sha256_hex(&plan.encode_to_vec());
+        let stage = Stage {
+            stage: Some(0),
+            identity: "id-sym".to_string(),
+            plan_sha256: plan_sha,
+            plan: MessageField::some(plan.clone()),
+            ..Default::default()
+        };
+        let pool = make_pool(
+            "//blocks/b:b_symmetry_simulations",
+            PoolKind::SYMMETRY_SIMULATIONS,
+            vec![stage],
+        );
+        (
+            plan,
+            make_pairing_listing(vec![pool], "inv-bad-cal", vec![]),
+        )
+    };
+
+    // 1. Truncated varint inside `CalibrationState.batch` (field 3):
+    //    phase = 3, then field 3 (len 2) containing batch_index field tag (2 << 3)
+    //    followed by a dangling continuation byte 0x80.
+    let truncated_batch_payload = vec![1 << 3, 3, 3 << 3 | 2, 2, 2 << 3, 0x80];
+    let (trunc_plan, trunc_listing) = make_listing_from_payload(truncated_batch_payload.clone());
+    assert!(
+        calibration_state(&WorkflowState {
+            type_name: CALIBRATION_STATE.to_string(),
+            payload: truncated_batch_payload,
+            ..Default::default()
+        })
+        .is_err()
+    );
+    let err = plan_without_bound_identity_sha256(&trunc_plan).unwrap_err();
+    assert!(
+        err.contains("cannot decode ledare.CalibrationState"),
+        "{err}"
+    );
+    assert!(
+        compare_listings(
+            &trunc_listing,
+            &trunc_listing,
+            &AllowIdentityChanges::none(),
+            &AllowDealtMismatch::none(),
+        )
+        .unwrap_err()
+        .contains("cannot decode ledare.CalibrationState")
+    );
+    assert!(
+        compare_listings(
+            &trunc_listing,
+            &trunc_listing,
+            &AllowIdentityChanges::none(),
+            &allow_dealt(&["symmetry"]),
+        )
+        .unwrap_err()
+        .contains("cannot decode ledare.CalibrationState")
+    );
+
+    // Helper: build a CalibrationState whose batch carries the valid plan_digest
+    // for `cal_plan`, then assert both the gate and `symmetry_readings::reduce`
+    // refuse it with `expected_err`.
+    let assert_both_refuse =
+        |cal_plan: CalibrationPlan, mut batch: CalibrationBatch, expected_err: &str| {
+            batch.plan_digest = reader_plan_digest(&cal_plan);
+            let state = CalibrationState {
+                phase: 3,
+                plan: MessageField::some(cal_plan.clone()),
+                batch: MessageField::some(batch.clone()),
+                ..Default::default()
+            };
+            let reader_err = reduce(&cal_plan, &[batch], &process, &package, spice)
+                .unwrap_err()
+                .to_string();
+            assert!(
+                reader_err.contains(expected_err),
+                "reader: expected {expected_err:?}, got {reader_err:?}"
+            );
+            let (prep, listing) = make_listing_from_payload(state.encode_to_vec());
+            let gate_err = plan_without_bound_identity_sha256(&prep).unwrap_err();
+            assert!(
+                gate_err.contains(expected_err),
+                "gate: expected {expected_err:?}, got {gate_err:?}"
+            );
+            assert!(
+                compare_listings(
+                    &listing,
+                    &listing,
+                    &AllowIdentityChanges::none(),
+                    &AllowDealtMismatch::none(),
+                )
+                .unwrap_err()
+                .contains(expected_err)
+            );
+            assert!(
+                compare_listings(
+                    &listing,
+                    &listing,
+                    &AllowIdentityChanges::none(),
+                    &allow_dealt(&["symmetry"]),
+                )
+                .unwrap_err()
+                .contains(expected_err)
+            );
+        };
+
+    let base_plan = || CalibrationPlan {
+        identity_digest: expected_identity.clone(),
+        samples: 2,
+        ..Default::default()
+    };
+
+    // 2. Correctly hashed batch with batch_index == 1 and batch_count == 1.
+    assert_both_refuse(
+        base_plan(),
+        CalibrationBatch {
+            batch_index: 1,
+            batch_count: 1,
+            ..Default::default()
+        },
+        "inconsistent calibration batch coordinates",
+    );
+
+    // 3. batch_count == 0 (missing batches).
+    assert_both_refuse(
+        base_plan(),
+        CalibrationBatch {
+            batch_index: 0,
+            batch_count: 0,
+            ..Default::default()
+        },
+        "invalid calibration plan or missing batches",
+    );
+
+    // 4. batch_count == 2 with a single batch in CalibrationState (missing batch 1).
+    assert_both_refuse(
+        base_plan(),
+        CalibrationBatch {
+            batch_index: 0,
+            batch_count: 2,
+            ..Default::default()
+        },
+        "missing calibration batches",
+    );
+
+    // 5. samples < 2.
+    assert_both_refuse(
+        CalibrationPlan {
+            samples: 1,
+            ..base_plan()
+        },
+        CalibrationBatch {
+            batch_index: 0,
+            batch_count: 1,
+            ..Default::default()
+        },
+        "invalid calibration plan or missing batches",
+    );
+
+    // 6. Out-of-range sample index.
+    assert_both_refuse(
+        base_plan(),
+        CalibrationBatch {
+            batch_index: 0,
+            batch_count: 1,
+            differences: vec![Difference {
+                calibration_index: 0,
+                sample: 1,
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        "unexpected calibration sample",
+    );
+
+    // 7. Duplicate sample.
+    let one_unit_plan = CalibrationPlan {
+        has_operating_point: true,
+        calibrations: vec![CalibrationUnit::default()],
+        ..base_plan()
+    };
+    assert_both_refuse(
+        one_unit_plan.clone(),
+        CalibrationBatch {
+            batch_index: 0,
+            batch_count: 1,
+            differences: vec![
+                Difference {
+                    calibration_index: 0,
+                    sample: 1,
+                    ..Default::default()
+                },
+                Difference {
+                    calibration_index: 0,
+                    sample: 1,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+        "duplicate or misassigned calibration sample",
+    );
+
+    // 8. Missing sample (only sample 1 of 2 present).
+    assert_both_refuse(
+        one_unit_plan,
+        CalibrationBatch {
+            batch_index: 0,
+            batch_count: 1,
+            differences: vec![Difference {
+                calibration_index: 0,
+                sample: 1,
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        "missing calibration samples",
+    );
+
+    // 9. Calibration data (currents) without an operating point.
+    assert_both_refuse(
+        CalibrationPlan {
+            has_operating_point: false,
+            currents: BTreeMap::from([("M1".to_string(), TerminalCurrents::default())]),
+            ..base_plan()
+        },
+        CalibrationBatch {
+            batch_index: 0,
+            batch_count: 1,
+            ..Default::default()
+        },
+        "calibration data without an operating point",
+    );
 }
 
 #[test]

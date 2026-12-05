@@ -174,13 +174,13 @@ pub fn plan_digest(plan: &CalibrationPlan) -> Vec<u8> {
 }
 
 /// The encoding of `plan` as Python's protobuf writes it deterministically,
-/// so that the pool's state is the Python's bytes: its fields in their
-/// numbers' order, as buffa writes them, but its maps' entries in upb's
-/// order (`signoff_prepared::upb_maps`), which isn't a BTreeMap's: a key
-/// that extends another, of which the other is a proper prefix, sorts
-/// before it, "body" before "b". It writes the fields that it knows alone:
-/// a field unknown to `CalibrationPlan`, or to the terminals' messages of
-/// its maps, is dropped.
+/// so that the pool's state is the Python's bytes: fields in number order
+/// with maps in upb's order (`signoff_prepared::upb_maps`, longer key before
+/// proper prefix: "body" before "b"), dropping unknown fields. Keep in sync
+/// with `ledare/spec/gate/lib.rs::calibration_plan_bytes` — any change to
+/// either must update the other (verified by
+/// `calibration_batch_digest_hashes_merged_plan_as_symmetry_reader_does` in
+/// `ledare/spec/gate/tests.rs`).
 pub fn plan_bytes(plan: &CalibrationPlan) -> Vec<u8> {
     let mut found = Vec::new();
     if !plan.identity_digest.is_empty() {
