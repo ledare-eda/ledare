@@ -52,10 +52,12 @@ def _case_clashes(names: Iterable[str]) -> list[tuple[str, str]]:
     """Each of `names` that differs from an earlier one only in ASCII case,
     once, after the first of its spellings: SPICE reads the two as one."""
     first: dict[str, str] = {}
+    clashing: set[str] = set()
     clashes: list[tuple[str, str]] = []
     for name in names:
         earlier = first.setdefault(name.translate(_ASCII_LOWER), name)
-        if earlier != name and all(name != later for _, later in clashes):
+        if earlier != name and name not in clashing:
+            clashing.add(name)
             clashes.append((earlier, name))
     return clashes
 

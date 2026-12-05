@@ -97,10 +97,11 @@ fn duplicates<'n>(names: impl IntoIterator<Item = &'n str>) -> Vec<&'n str> {
 /// all the same.
 fn case_clashes<'n>(names: impl IntoIterator<Item = &'n str>) -> Vec<(&'n str, &'n str)> {
     let mut first: HashMap<String, &'n str> = HashMap::new();
+    let mut clashing: HashSet<&'n str> = HashSet::new();
     let mut clashes: Vec<(&'n str, &'n str)> = Vec::new();
     for name in names {
         let earlier = *first.entry(name.to_ascii_lowercase()).or_insert(name);
-        if earlier != name && clashes.iter().all(|(_, later)| *later != name) {
+        if earlier != name && clashing.insert(name) {
             clashes.push((earlier, name));
         }
     }
