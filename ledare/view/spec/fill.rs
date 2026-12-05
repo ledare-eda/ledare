@@ -1644,6 +1644,13 @@ impl Filler<'_> {
                             written: gate,
                             ..Default::default()
                         });
+                        if let Some(input) = driver.input.as_option() {
+                            values.push(proto::Valued {
+                                name: "input".to_string(),
+                                written: format!("{:?}", input.name),
+                                ..Default::default()
+                            });
+                        }
                         "driver"
                     }
                     None => "",

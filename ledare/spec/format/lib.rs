@@ -80,13 +80,14 @@ pub use expression::{
 };
 pub use formulas::{Expanded, Factor, Formulas, MOST_AXES, Values, placed};
 pub use geometry::{
-    Axis, connectivity_input, driver_symbol, fixture_places, fixture_scene, format_element_value,
-    infer_dut_ports, resolve_geometry_fixture, shift_bench, strip_fixture_geometry,
+    Axis, circuit_port_kind, connectivity_input, driver_symbol, fixture_places, fixture_scene,
+    format_element_value, infer_dut_ports, resolve_geometry_fixture, shift_bench,
+    strip_fixture_geometry,
 };
 pub use names::keyed_read;
 pub use print::{WIDTH, canonical_expression, format, print_bench, print_spec};
 pub use read::{MOST_LENGTH, MOST_NESTING, MOST_OPERATORS, read_bench, read_spec};
-pub use roles::{Binds, DRIVER_INTERFACE, DRIVER_PINS, ElementKind, ROLES, Role, port_words, role};
+pub use roles::{Binds, ElementKind, ROLES, Role, chained_input, driver_pins, port_words, role};
 pub use schema::{
     ELEMENT_NAME, FieldType, Integer, LENGTH, MeasurementType, NANOMETRES, PortKinds, Schema,
     TypeRole, field_type, is_nanometres, named_elements,

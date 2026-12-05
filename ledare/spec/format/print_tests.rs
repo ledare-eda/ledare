@@ -1686,6 +1686,12 @@ impl Maker {
                     },
                     ..Default::default()
                 }),
+                input: if self.chance(50) {
+                    let port = self.string();
+                    MessageField::some(self.reference(port))
+                } else {
+                    MessageField::none()
+                },
                 ..Default::default()
             })),
         };

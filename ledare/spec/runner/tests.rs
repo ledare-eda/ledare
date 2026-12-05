@@ -139,16 +139,432 @@ fn a_driver_chains_copies_of_a_gate_as_its_interface_states() {
     let chain = crate::testbench::driver(
         &gate(port::Direction::INPUT, port::Direction::OUTPUT),
         "gate",
+        None,
     )
     .expect("a chain");
     assert!(chain.name.starts_with("logic_driver_"));
     assert_eq!(
-        crate::testbench::driver(&gate(port::Direction::OUTPUT, port::Direction::INPUT), "gate")
-            .err(),
+        crate::testbench::driver(
+            &gate(port::Direction::OUTPUT, port::Direction::INPUT),
+            "gate",
+            None
+        )
+        .err(),
         Some(
             "a driver chains copies of gate as a logic gate, a an input, y an output, vdd a supply and vss a ground, and its a is an output and its y is an input"
                 .to_string()
         )
+    );
+}
+
+#[test]
+fn a_driver_chains_a_gate_of_several_inputs_through_the_one_that_it_names() {
+    // A two-input gate's copies chained through a, or through b: the
+    // chain's ports are the gate's, its inputs first, and each copy's other
+    // input is on the chain's port of its name, which the fixture holds as
+    // it holds the block's.
+    let port = |name: &str, direction: port::Direction, role: port::Role| Port {
+        name: name.to_string(),
+        direction: buffa::EnumValue::from(direction),
+        role: buffa::EnumValue::from(role),
+        ..Default::default()
+    };
+    let gate = Package {
+        top: "nand2".to_string(),
+        modules: vec![Module {
+            name: "nand2".to_string(),
+            kind: buffa::EnumValue::from(module::Kind::MANUFACTURABLE),
+            // In another order than a driver's pins', which is its inputs'
+            // and then y, vdd and vss.
+            ports: vec![
+                port("vdd", port::Direction::INOUT, port::Role::SUPPLY),
+                port("a", port::Direction::INPUT, port::Role::SIGNAL),
+                port("y", port::Direction::OUTPUT, port::Role::SIGNAL),
+                port("b", port::Direction::INPUT, port::Role::SIGNAL),
+                port("vss", port::Direction::INOUT, port::Role::GROUND),
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let wired = |chain: &Module| -> Vec<Vec<(String, String)>> {
+        let Some(module::Body::Netlist(copies)) = &chain.body else {
+            panic!("a chain of no netlist");
+        };
+        copies
+            .instances
+            .iter()
+            .map(|copy| {
+                copy.connections
+                    .iter()
+                    .map(|c| (c.port.clone(), c.net.clone()))
+                    .collect()
+            })
+            .collect()
+    };
+    let pairs = |list: &[(&str, &str)]| -> Vec<(String, String)> {
+        list.iter()
+            .map(|(port, net)| (port.to_string(), net.to_string()))
+            .collect()
+    };
+    let through_a = crate::testbench::driver(&gate, "nand2", Some("a")).expect("a chain");
+    let ports: Vec<&str> = through_a.ports.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(ports, ["a", "b", "y", "vdd", "vss"]);
+    assert_eq!(
+        wired(&through_a)[0],
+        pairs(&[
+            ("a", "a"),
+            ("b", "b"),
+            ("vdd", "vdd"),
+            ("vss", "vss"),
+            ("y", "n1")
+        ])
+    );
+    assert_eq!(
+        wired(&through_a)[3],
+        pairs(&[
+            ("a", "n3"),
+            ("b", "b"),
+            ("vdd", "vdd"),
+            ("vss", "vss"),
+            ("y", "y")
+        ])
+    );
+    let through_b = crate::testbench::driver(&gate, "nand2", Some("b")).expect("a chain");
+    assert_eq!(
+        wired(&through_b)[1],
+        pairs(&[
+            ("a", "a"),
+            ("b", "n1"),
+            ("vdd", "vdd"),
+            ("vss", "vss"),
+            ("y", "n2")
+        ])
+    );
+    assert_ne!(through_a.name, through_b.name);
+    // A gate of several inputs names the one; and it is an input of its.
+    for (input, why) in [
+        (
+            None,
+            "a driver chains copies of nand2 through one input, and nand2's inputs are a and b: name the one that the copies chain, as input = \"a\"",
+        ),
+        (
+            Some("c"),
+            "a driver chains copies of nand2 through c, which isn't among nand2's inputs, a and b",
+        ),
+        (
+            Some("y"),
+            "a driver chains copies of nand2 through y, which is a logic gate's output: its copies chain through one of its inputs, a and b",
+        ),
+    ] {
+        assert_eq!(
+            crate::testbench::driver(&gate, "nand2", input).err(),
+            Some(why.to_string())
+        );
+    }
+}
+
+#[test]
+fn a_chains_nets_are_named_apart_from_its_gates_ports_in_any_case() {
+    // A gate's input N1 is the net n1 to ngspice, which lowercases its
+    // deck: the chain's first net between copies is named past it.
+    let port = |name: &str, direction: port::Direction, role: port::Role| Port {
+        name: name.to_string(),
+        direction: buffa::EnumValue::from(direction),
+        role: buffa::EnumValue::from(role),
+        ..Default::default()
+    };
+    let gate = Package {
+        top: "nand2".to_string(),
+        modules: vec![Module {
+            name: "nand2".to_string(),
+            kind: buffa::EnumValue::from(module::Kind::MANUFACTURABLE),
+            ports: vec![
+                port("a", port::Direction::INPUT, port::Role::SIGNAL),
+                port("N1", port::Direction::INPUT, port::Role::SIGNAL),
+                port("y", port::Direction::OUTPUT, port::Role::SIGNAL),
+                port("vdd", port::Direction::INOUT, port::Role::SUPPLY),
+                port("vss", port::Direction::INOUT, port::Role::GROUND),
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let chain = crate::testbench::driver(&gate, "nand2", Some("a")).expect("a chain");
+    let Some(module::Body::Netlist(copies)) = &chain.body else {
+        panic!("a chain of no netlist");
+    };
+    assert_eq!(
+        copies.nets,
+        ["N1", "a", "n1_", "n2", "n3", "vdd", "vss", "y"]
+    );
+    let lowered: std::collections::BTreeSet<String> =
+        copies.nets.iter().map(|net| net.to_lowercase()).collect();
+    assert_eq!(lowered.len(), copies.nets.len());
+}
+
+#[test]
+fn a_testbench_refuses_a_driver_that_names_no_input_before_its_open_pins() {
+    // A NAND's driver of the earlier spelling, `driver(dut())`, its copies'
+    // b left open: the runner says to name the input, as the checker does,
+    // rather than only that b is on no net.
+    let nand = Module {
+        name: "nand2_0123456789ab".to_string(),
+        kind: buffa::EnumValue::from(module::Kind::MANUFACTURABLE),
+        ports: ["a", "b", "y", "vdd", "vss"]
+            .map(|name| Port {
+                name: name.to_string(),
+                ..Default::default()
+            })
+            .to_vec(),
+        body: Some(module::Body::Netlist(Box::default())),
+        ..Default::default()
+    };
+    let dut = compile::Fixture {
+        testbench: MessageField::some(Package {
+            top: nand.name.clone(),
+            modules: vec![nand],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let text = r#"driven = fixture(
+    ground = "vss",
+    elements = {
+        "VDD": vsource(q("1 V"), at = (4, 4)),
+        "VIN": vsource(q("0 V"), at = (4, 14)),
+        "XDRIVER": driver(dut(), at = (16, 10)),
+        "DUT": dut(at = (28, 10)),
+    },
+    wires = [
+        wire("src", ["VIN.p", "XDRIVER.a"]),
+        wire("a", ["XDRIVER.y", x(22), "DUT.a"]),
+    ],
+    labels = [
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "XDRIVER.vdd"),
+        label("vdd", at = "DUT.vdd"),
+        label("vdd", at = "DUT.b"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "XDRIVER.vss"),
+        label("vss", at = "DUT.vss"),
+        label("y", at = "DUT.y"),
+    ],
+)
+
+bench(
+    measurements = {
+        "levels": operating_point(driven, voltages = ["y"]),
+    },
+)
+"#;
+    let bench = read_bench(text).expect("the bench reads");
+    let pool = pool();
+    let messages = messages(&pool);
+    let none = BTreeMap::new();
+    let formulas = no_formulas();
+    let values = Values::new(&formulas, "test.bench");
+    let at = condition("tt", 1.0);
+    let scope = Scope {
+        messages: &messages,
+        condition: &at,
+        vdd: 1.0,
+        local: &none,
+        formulas: &values,
+        block: None,
+    };
+    assert_eq!(
+        built(&bench.fixtures[0], &scope, &dut, "test.bench").err(),
+        Some(
+            "test.bench: driven's XDRIVER: a driver chains copies of nand2_0123456789ab through one input, and nand2_0123456789ab's inputs are a and b: name the one that the copies chain, as input = \"a\""
+                .to_string()
+        )
+    );
+}
+
+#[test]
+fn a_testbench_chains_a_childs_copies_through_the_childs_own_ports() {
+    // A block of ports a, y, vdd and vss whose child X1 is a gate of two
+    // inputs, a and b: `driver(dut("X1"), input = "b")` chains the child's
+    // module by the child's ports, the driver's pins a, b, y, vdd and vss,
+    // its a held where the fixture holds it, not the block's four.
+    let port = |name: &str| Port {
+        name: name.to_string(),
+        direction: buffa::EnumValue::from(match name {
+            "y" => port::Direction::OUTPUT,
+            "vdd" | "vss" => port::Direction::INOUT,
+            _ => port::Direction::INPUT,
+        }),
+        role: buffa::EnumValue::from(match name {
+            "vdd" => port::Role::SUPPLY,
+            "vss" => port::Role::GROUND,
+            _ => port::Role::SIGNAL,
+        }),
+        ..Default::default()
+    };
+    let gate = Module {
+        name: "nand2_0123456789ab".to_string(),
+        kind: buffa::EnumValue::from(module::Kind::MANUFACTURABLE),
+        ports: ["a", "b", "y", "vdd", "vss"].map(port).to_vec(),
+        body: Some(module::Body::Netlist(Box::default())),
+        ..Default::default()
+    };
+    let parent = Module {
+        name: "and2_0123456789ab".to_string(),
+        kind: buffa::EnumValue::from(module::Kind::MANUFACTURABLE),
+        ports: ["a", "y", "vdd", "vss"].map(port).to_vec(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            instances: vec![Instance {
+                name: "X1".to_string(),
+                module: gate.name.clone(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let dut = compile::Fixture {
+        testbench: MessageField::some(Package {
+            top: parent.name.clone(),
+            modules: vec![gate, parent],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let text = r#"driven = fixture(
+    ground = "vss",
+    elements = {
+        "VDD": vsource(q("1 V"), at = (4, 4)),
+        "VIN": vsource(q("0 V"), at = (4, 14)),
+        "XDRIVER": driver(dut("X1"), input = "b", at = (16, 10)),
+        "DUT": dut(at = (28, 10)),
+    },
+    wires = [
+        wire("src", ["VIN.p", "XDRIVER.b"]),
+        wire("a", ["XDRIVER.y", x(22), "DUT.a"]),
+    ],
+    labels = [
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "XDRIVER.vdd"),
+        label("vdd", at = "XDRIVER.a"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "XDRIVER.vss"),
+        label("vss", at = "DUT.vss"),
+        label("y", at = "DUT.y"),
+    ],
+)
+
+bench(
+    measurements = {
+        "levels": operating_point(driven, voltages = ["y"]),
+    },
+)
+"#;
+    let bench = read_bench(text).expect("the bench reads");
+    let pool = pool();
+    let messages = messages(&pool);
+    let none = BTreeMap::new();
+    let formulas = no_formulas();
+    let values = Values::new(&formulas, "test.bench");
+    let at = condition("tt", 1.0);
+    let scope = Scope {
+        messages: &messages,
+        condition: &at,
+        vdd: 1.0,
+        local: &none,
+        formulas: &values,
+        block: None,
+    };
+    let found = built(&bench.fixtures[0], &scope, &dut, "test.bench").expect("the testbench");
+    let package = found.testbench.as_option().expect("a testbench");
+    let top = package
+        .modules
+        .iter()
+        .find(|found| found.name == package.top)
+        .expect("its top");
+    let placed = netlist(top)
+        .instances
+        .iter()
+        .find(|instance| instance.name == "XDRIVER")
+        .expect("the driver");
+    let pins: Vec<(&str, &str)> = placed
+        .connections
+        .iter()
+        .map(|c| (c.port.as_str(), c.net.as_str()))
+        .collect();
+    assert_eq!(
+        pins,
+        [
+            ("a", "vdd"),
+            ("b", "src"),
+            ("vdd", "vdd"),
+            ("vss", GROUND),
+            ("y", "a")
+        ]
+    );
+    let chain = package
+        .modules
+        .iter()
+        .find(|found| found.name == placed.module)
+        .expect("the chain");
+    let ports: Vec<&str> = chain.ports.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(ports, ["a", "b", "y", "vdd", "vss"]);
+    assert!(
+        netlist(chain)
+            .instances
+            .iter()
+            .all(|copy| copy.module == "nand2_0123456789ab")
+    );
+}
+
+#[test]
+fn an_inverters_chain_is_the_module_that_it_was() {
+    // Its ports a, y, vdd and vss, its copies on a, n1, n2, n3 and y: the
+    // chain of a gate of one input, named or not, is one module, so that an
+    // inverter's testbench is what it was before a driver took an input.
+    let port = |name: &str, direction: port::Direction, role: port::Role| Port {
+        name: name.to_string(),
+        direction: buffa::EnumValue::from(direction),
+        role: buffa::EnumValue::from(role),
+        ..Default::default()
+    };
+    let gate = Package {
+        top: "gate".to_string(),
+        modules: vec![Module {
+            name: "gate".to_string(),
+            kind: buffa::EnumValue::from(module::Kind::MANUFACTURABLE),
+            ports: vec![
+                port("a", port::Direction::INPUT, port::Role::SIGNAL),
+                port("y", port::Direction::OUTPUT, port::Role::SIGNAL),
+                port("vdd", port::Direction::INOUT, port::Role::SUPPLY),
+                port("vss", port::Direction::INOUT, port::Role::GROUND),
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let chain = crate::testbench::driver(&gate, "gate", None).expect("a chain");
+    let ports: Vec<&str> = chain.ports.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(ports, ["a", "y", "vdd", "vss"]);
+    let Some(module::Body::Netlist(copies)) = &chain.body else {
+        panic!("a chain of no netlist");
+    };
+    assert_eq!(copies.nets, ["a", "n1", "n2", "n3", "vdd", "vss", "y"]);
+    let first: Vec<(&str, &str)> = copies.instances[0]
+        .connections
+        .iter()
+        .map(|c| (c.port.as_str(), c.net.as_str()))
+        .collect();
+    assert_eq!(
+        first,
+        [("a", "a"), ("vdd", "vdd"), ("vss", "vss"), ("y", "n1")]
+    );
+    assert_eq!(
+        crate::testbench::driver(&gate, "gate", Some("a")).expect("a chain"),
+        chain
     );
 }
 
@@ -200,7 +616,7 @@ fn a_drivers_gate_is_the_block_or_a_child_that_it_places() {
         gate("X9"),
         Err("the block under test places no child X9: its children are X1".to_string())
     );
-    let chain = crate::testbench::driver(&parent, "gate").expect("a chain");
+    let chain = crate::testbench::driver(&parent, "gate", None).expect("a chain");
     let Some(module::Body::Netlist(copies)) = &chain.body else {
         panic!("a chain of no netlist");
     };

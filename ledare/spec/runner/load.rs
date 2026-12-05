@@ -185,14 +185,11 @@ pub fn mosfets(package: &Package) -> BTreeMap<String, i32> {
 }
 
 /// `port`'s name, direction and role, by circuit.proto's names, `INPUT`
-/// and `SIGNAL`, as a schema carries them (`Schema::with_port_kinds`).
+/// and `SIGNAL`, as a schema carries them (`Schema::with_port_kinds`): the
+/// format's conversion, which a picture holds a driver's gate to too
+/// (`spec_format::circuit_port_kind`).
 pub fn port_kind(port: &Port) -> (String, String, String) {
-    let name = |known: Option<String>| known.unwrap_or_else(|| "UNKNOWN".to_string());
-    (
-        port.name.clone(),
-        name(port.direction.as_known().map(|found| format!("{found:?}"))),
-        name(port.role.as_known().map(|found| format!("{found:?}"))),
-    )
+    spec_format::circuit_port_kind(port)
 }
 
 /// The children of `package`'s top module, the instances that it places,

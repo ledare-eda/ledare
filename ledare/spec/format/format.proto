@@ -249,9 +249,11 @@ message Element {
     Passive resistor = 6;
     Passive capacitor = 7;
     Passive inductor = 8;
-    // Pins a, y, vdd and vss: a chain of copies of a logic gate, the first
-    // taking its input at a and the last driving y, which drives a logic
-    // block's input in its activity, `driver(dut())`.
+    // Its gate's pins, an inverter's a, y, vdd and vss: a chain of copies
+    // of a logic gate, the first taking its input and the last driving y,
+    // which drives a logic block's input in its activity, `driver(dut())`,
+    // and through one input of a gate of several,
+    // `driver(dut(), input = "a")`.
     Driver driver = 10;
   }
   string doc = 9;
@@ -270,9 +272,13 @@ message Dut {
 }
 
 // The gate whose copies drive: the block under test, `dut()`, or a child
-// of it, `dut("X1")`.
+// of it, `dut("X1")`; and, of a gate of several inputs, the input that its
+// copies chain, `input = "a"`, each copy's output driving the next one's.
+// The driver's pins are the gate's ports, so that its fixture holds the
+// gate's other inputs as it holds the block's.
 message Driver {
   Dut gate = 1;
+  Reference input = 2;
 }
 
 // A source's DC value, and its AC analysis's magnitude where it drives one,

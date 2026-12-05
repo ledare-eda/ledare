@@ -89,8 +89,36 @@ pub fn built(
     for element in &fixture.elements {
         let _ = kind(element).ok_or_else(|| format!("{name}'s {} has no kind", element.name))?;
     }
-    let connectivity =
-        spec_format::resolve_geometry_fixture(fixture, &ports, true).map_err(|errors| {
+    // Each driver's chain, before the fixture's nets: a gate that it can't
+    // chain, one of several inputs that names none among them, is refused
+    // with what to write, as the checker refuses it, rather than as the
+    // pins that its fixture leaves open.
+    let mut chains_by_element: BTreeMap<String, Module> = BTreeMap::new();
+    for element in &fixture.elements {
+        if let Some(element::Kind::Driver(found)) = &element.kind {
+            let child = found
+                .gate
+                .as_option()
+                .map_or("", |gate| gate.child.as_str());
+            let gate = gate_module(package, child)
+                .map_err(|why| format!("{file}: {name}'s {}: {why}", element.name))?;
+            let chain = driver(
+                package,
+                &gate,
+                found.input.as_option().map(|input| input.name.as_str()),
+            )
+            .map_err(|why| format!("{file}: {name}'s {}: {why}", element.name))?;
+            chains_by_element.insert(element.name.clone(), chain);
+        }
+    }
+    // A driver's pins are its gate's ports, the block's or its child's.
+    let gates = |child: &str| -> Option<Vec<String>> {
+        let gate = gate_module(package, child).ok()?;
+        let found = package.modules.iter().find(|found| found.name == gate)?;
+        Some(found.ports.iter().map(|port| port.name.clone()).collect())
+    };
+    let connectivity = spec_format::resolve_geometry_fixture(fixture, &ports, &gates, true)
+        .map_err(|errors| {
             let messages: Vec<String> = errors.into_iter().map(|e| e.message).collect();
             format!(
                 "{file}: {name}'s geometry fixture fails connectivity:\n  {}",
@@ -147,20 +175,15 @@ pub fn built(
                     ..Default::default()
                 });
             }
-            Some(element::Kind::Driver(found)) => {
-                let child = found
-                    .gate
-                    .as_option()
-                    .map_or("", |gate| gate.child.as_str());
-                let gate = gate_module(package, child)
-                    .map_err(|why| format!("{file}: {name}'s {}: {why}", element.name))?;
-                let chain = driver(package, &gate)
-                    .map_err(|why| format!("{file}: {name}'s {}: {why}", element.name))?;
+            Some(element::Kind::Driver(_)) => {
+                let chain = chains_by_element
+                    .remove(&element.name)
+                    .expect("each driver's chain is built before the fixture's nets");
                 let mut connections = Vec::new();
-                for pin in spec_format::DRIVER_PINS {
+                for pin in &chain.ports {
                     connections.push(Connection {
-                        port: pin.to_string(),
-                        net: on(pin)?,
+                        port: pin.name.clone(),
+                        net: on(&pin.name)?,
                         ..Default::default()
                     });
                 }
@@ -556,88 +579,84 @@ pub fn gate_module(package: &Package, child: &str) -> Result<String, String> {
 }
 
 /// The chain of `COPIES` copies of `gate`, a module of `package` whose
-/// ports are a logic gate's, its input `a`, its output `y`, its supply
-/// `vdd` and its ground `vss`, each of its direction and role
-/// (`spec_format::DRIVER_INTERFACE`), each copy's
-/// output driving the next one's input: a module of kind MANUFACTURABLE
-/// with the gate's ports, its `a` the first copy's and its `y` the last
-/// one's, as `Netlist.build` builds one of `COPIES` instances placed so,
-/// `X1` to `X4` on nets `a`, `n1`, ..., `y`: its ports in that order, an
-/// input, an output, a supply and a ground, its nets sorted, and named
-/// `logic_driver_` and the first twelve digits of the hash of its content
-/// with the gate's modules; or why there is none, a gate of other ports, or
-/// of ports of other directions or roles, whose copies would chain
-/// otherwise than a gate's output driving the next one's input.
-pub fn driver(package: &Package, gate: &str) -> Result<Module, String> {
+/// ports are a logic gate's, its output `y`, its supply `vdd`, its ground
+/// `vss` and its inputs, each of its direction and role, each copy's output
+/// driving the next one's `input`, or its one input where `input` names
+/// none (`spec_format::chained_input`): a module of kind MANUFACTURABLE
+/// with the gate's ports, its inputs in their order, then `y`, `vdd` and
+/// `vss` (`spec_format::driver_pins`), the chained input the first copy's
+/// and `y` the last one's output, and each other input every copy's, which
+/// the fixture holds as it holds the block's; as `Netlist.build` builds one
+/// of `COPIES` instances placed so, `X1` to `X4`, an inverter's on nets `a`,
+/// `n1`, ..., `y`: its nets sorted, and named `logic_driver_` and the first
+/// twelve digits of the hash of its content with the gate's modules; or why
+/// there is none, a gate of other ports, or of ports of other directions or
+/// roles, whose copies would chain otherwise than a gate's output driving
+/// the next one's input.
+pub fn driver(package: &Package, gate: &str, input: Option<&str>) -> Result<Module, String> {
     let found = package
         .modules
         .iter()
         .find(|found| found.name == gate)
         .ok_or_else(|| format!("the block's package has no module {gate}"))?;
-    let mut ports: Vec<&str> = found.ports.iter().map(|port| port.name.as_str()).collect();
-    ports.sort_unstable();
-    let mut pins = spec_format::DRIVER_PINS;
-    pins.sort_unstable();
-    if ports != pins {
-        return Err(format!(
-            "a driver chains copies of a logic gate by its ports {}, and {gate}'s are {}",
-            spec_format::DRIVER_PINS.join(", "),
-            ports.join(", ")
-        ));
-    }
-    let otherwise: Vec<String> = found
+    let ports: Vec<String> = found.ports.iter().map(|port| port.name.clone()).collect();
+    let kinds: BTreeMap<String, (String, String)> = found
         .ports
         .iter()
         .map(crate::load::port_kind)
-        .filter_map(|(name, is, as_)| {
-            let (pin, direction, role) = spec_format::DRIVER_INTERFACE
-                .iter()
-                .find(|(pin, _, _)| *pin == name)?;
-            (is != *direction || as_ != *role)
-                .then(|| format!("its {pin} is {}", spec_format::port_words(&is, &as_)))
-        })
+        .map(|(name, direction, role)| (name, (direction, role)))
         .collect();
-    if !otherwise.is_empty() {
-        let interface: Vec<String> = spec_format::DRIVER_INTERFACE
-            .iter()
-            .map(|(pin, direction, role)| {
-                format!("{pin} {}", spec_format::port_words(direction, role))
-            })
-            .collect();
-        let [first, second, third, fourth] = &interface[..] else {
-            unreachable!("a gate's interface is of four ports");
-        };
-        return Err(format!(
-            "a driver chains copies of {gate} as a logic gate, {first}, {second}, {third} and {fourth}, and {}",
-            otherwise.join(" and ")
-        ));
-    }
-    let chained: Vec<String> = std::iter::once("a".to_string())
-        .chain((1..COPIES).map(|k| format!("n{k}")))
+    let input = spec_format::chained_input(
+        "a driver",
+        gate,
+        &format!("{gate}'s"),
+        &ports,
+        &kinds,
+        input,
+    )?;
+    let pins = spec_format::driver_pins(&ports);
+    // The nets between the copies, `n1` to `n3`, each named apart from the
+    // gate's ports, which are the chain's, as SPICE reads names, whatever
+    // their case: a port `N1` is the net `n1` to ngspice, which lowercases
+    // its deck.
+    let between = |k: usize| {
+        let mut net = format!("n{k}");
+        while pins.iter().any(|pin| pin.to_lowercase() == net) {
+            net.push('_');
+        }
+        net
+    };
+    let chained: Vec<String> = std::iter::once(input.clone())
+        .chain((1..COPIES).map(between))
         .chain(std::iter::once("y".to_string()))
         .collect();
     let instances = (0..COPIES)
-        .map(|k| Instance {
-            name: format!("X{}", k + 1),
-            module: gate.to_string(),
-            connections: [
-                ("a", chained[k].as_str()),
-                ("vdd", "vdd"),
-                ("vss", "vss"),
-                ("y", chained[k + 1].as_str()),
-            ]
-            .into_iter()
-            .map(|(port, net)| Connection {
-                port: port.to_string(),
-                net: net.to_string(),
+        .map(|k| {
+            let mut connections: Vec<Connection> = pins
+                .iter()
+                .map(|pin| Connection {
+                    port: pin.clone(),
+                    net: if *pin == input {
+                        chained[k].clone()
+                    } else if pin == "y" {
+                        chained[k + 1].clone()
+                    } else {
+                        pin.clone()
+                    },
+                    ..Default::default()
+                })
+                .collect();
+            connections.sort_by(|a, b| a.port.cmp(&b.port));
+            Instance {
+                name: format!("X{}", k + 1),
+                module: gate.to_string(),
+                connections,
                 ..Default::default()
-            })
-            .collect(),
-            ..Default::default()
+            }
         })
         .collect();
-    let mut nets = chained.clone();
-    nets.extend(["vdd".to_string(), "vss".to_string()]);
+    let mut nets: Vec<String> = pins.clone();
+    nets.extend(chained[1..COPIES].iter().cloned());
     nets.sort();
     let port = |name: &str, direction: port::Direction, role: port::Role| Port {
         name: name.to_string(),
@@ -648,12 +667,15 @@ pub fn driver(package: &Package, gate: &str) -> Result<Module, String> {
     let mut module = Module {
         name: String::new(),
         kind: EnumValue::from(module::Kind::MANUFACTURABLE),
-        ports: vec![
-            port("a", port::Direction::INPUT, port::Role::SIGNAL),
-            port("y", port::Direction::OUTPUT, port::Role::SIGNAL),
-            port("vdd", port::Direction::INOUT, port::Role::SUPPLY),
-            port("vss", port::Direction::INOUT, port::Role::GROUND),
-        ],
+        ports: pins
+            .iter()
+            .map(|pin| match pin.as_str() {
+                "y" => port(pin, port::Direction::OUTPUT, port::Role::SIGNAL),
+                "vdd" => port(pin, port::Direction::INOUT, port::Role::SUPPLY),
+                "vss" => port(pin, port::Direction::INOUT, port::Role::GROUND),
+                _ => port(pin, port::Direction::INPUT, port::Role::SIGNAL),
+            })
+            .collect(),
         body: Some(module::Body::Netlist(Box::new(Netlist {
             nets,
             instances,
