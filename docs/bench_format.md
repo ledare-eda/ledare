@@ -406,6 +406,37 @@ follower = fixture(
   `testbench(...)` is no entry, so each of its keywords is a parameter of its
   fixture's, a `doc` too.
 
+#### What a fixture doesn't model
+
+A fixture's elements are linear and the same throughout a simulation: none
+changes its conductance during a transient, and none is controlled by a net's
+voltage. There is no switch, no controlled source and no behavioural source. So
+a fixture can't hold a neighbour of the block that switches or decides, as a
+sampling switch that opens, or a comparator and a DAC around a logic block. Two
+forms stand in for one:
+
+- **A node that is driven, then left to itself:** a resistor whose value is a
+  parameter of its fixture, measured once at the switch's on resistance and once
+  at a resistance whose time constant with the node's capacitance is far longer
+  than the transient, `testbench(sampled, resistance = q("1 kohm"))` and
+  `testbench(sampled, resistance = q("100e6 ohm"))`. The large resistor gives
+  the node its level at DC and leaves it to itself in the transient. Neither run
+  simulates the moment of opening, and the open run starts from its own
+  operating point, not from the state in which the other run ends.
+- **A loop through a neighbour:** a type of the block's own drives the block's
+  input with the decisions that the ideal neighbour would make if the block were
+  right ([measurement_types.md](measurement_types.md), "Drives"), and its
+  `extract` checks, at each decision's time, that the neighbour, given what the
+  block's simulated outputs present then, decides what was driven. Where every
+  decision agrees, the run is the closed loop's, as the circuit is
+  deterministic. Where one disagrees, the result says where the run left the
+  loop, not what the loop would have done after it. A search of several stages
+  ([measurement_types.md](measurement_types.md#a-search-of-several-stages)) can
+  drive each stage from the last one's results instead.
+
+The real neighbour is in the parent block that places both, whose bench measures
+them together.
+
 ### A source's waveform
 
 A source's value in a transient analysis is its fixture's, as its DC value is:
