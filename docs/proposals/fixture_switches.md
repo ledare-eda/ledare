@@ -74,13 +74,14 @@ code that the loop would have converted.
   logarithm goes from `off`'s to `on`'s as `3 s^2 - 2 s^3`, so that its slope is
   0 at both ends ([The transition's law](#the-transitions-law)). Each of the
   four is written; none has a default.
-- **Its values are bounded,** so that every simulator can realise the law and
-  none approximates it unseen ([measured](#the-card-at-its-values-bounds)). The
-  validators refuse a value that isn't finite, a resistance outside 1 µΩ to 1e15
-  Ω, an `off` less than twice `on`, a threshold more than 1 MV from 0, and a
-  `width` outside 1 nV to 1 MV or below 1e-9 of the threshold's magnitude. A
-  simulator's compiler that can't write a switch within those bounds to its law
-  refuses it where it compiles the deck, naming the element.
+- **Its values are bounded,** to avoid the lowering's known failures
+  ([measured](#the-card-at-its-values-bounds)), not as a promise that every
+  value within them is realised. The validators refuse a value that isn't
+  finite, a resistance outside 1 µΩ to 1e15 Ω, an `off` less than twice `on`, a
+  threshold more than 1 MV from 0, and a `width` outside 1 nV to 1 MV or below
+  1e-9 of the threshold's magnitude. A simulator's compiler that can't hold a
+  switch within those bounds to the accuracy that it states refuses it where it
+  compiles the deck, naming the element.
 - **Its accuracy is step 2's to establish and to hold by a test.** What is
   measured here ([below](#the-card-at-its-values-bounds)) is of ngspice's card
   with the control's low pin grounded, against two allowances that a test can
@@ -119,9 +120,10 @@ parent.
 
 - **At DC and in a transient** it is the law above of its control at that
   instant. It has no state, so no hysteresis, and no charge. At an operating
-  point it is in the state that its control's DC value gives, so a fixture that
-  opens a switch during a transient has one run whose start is the tracking
-  state.
+  point it is in the state that its control's DC value gives. So where that
+  value puts the switch on, a run that opens it in its transient starts from the
+  tracking state; where it doesn't, the run starts with the switch as that value
+  leaves it.
 - **In an AC analysis** it is its linearisation at the operating point: the
   conductance that the control's DC value gives, from `a` to `b`, and a
   transconductance from the control, `v(a, b)` times the conductance's slope,
@@ -129,13 +131,14 @@ parent.
   Measured: a switch that is on, 1 kΩ into 2 pF with 1 MΩ beside it, has a
   resistor's gain and phase at 79.5774715 MHz, the corner of 1 kΩ and 2 pF
   alone, 0.7067533164 and -44.9713664 degrees each.
-- **In a noise analysis it is noiseless,** as the controlled sources are.
-  Measured, on SPARSE as a `Noise` analysis solves: 4.071372 nV/√Hz at 1 kHz
-  from a 1 kΩ resistor at 27 °C, and 0 from the switch held on at 1 kΩ. A
-  fixture that wants its on resistance's noise puts a `resistor` in series and
-  gives the switch a small `on`. bench_format.md says so where it describes the
-  element, and a test holds it (step 2).
-- **In a Monte Carlo run** it has no mismatch, as no ideal element has.
+- **In a noise analysis it is noiseless.** Measured, on SPARSE as a `Noise`
+  analysis solves: 4.071372 nV/√Hz at 1 kHz from a 1 kΩ resistor at 27 °C, and 0
+  from the switch held on at 1 kΩ. A fixture that wants its on resistance's
+  noise puts a `resistor` in series and gives the switch a small `on`.
+  bench_format.md says so where it describes the element, and a test holds it
+  (step 2).
+- **In a Monte Carlo run** it is to have no mismatch, as an ideal element. No
+  Monte Carlo deck with one was run here.
 
 ### The loop around a logic block
 
@@ -159,8 +162,8 @@ elements check:
 - **Through the sampling aperture the difference keeps its sign and stays at
   least half the band from zero,** the difference that the nodes have, not the
   input's nominal one. The aperture runs until the clock has left the first
-  hold's band, when that hold is off, not until the clock's middle: a difference
-  that reverses while the hold still conducts is the one that is held. With the
+  hold's band, when that hold is off, not until the clock's middle: a reversal
+  while the first hold still conducts can change the held decision. With the
   clock's fall slowed to 20 ms and the input reversed 0.1 ms after its middle,
   where the difference was 1 mV for a decision of 3.3 V and the first hold stood
   at 3.3 V, the decision passed on was 27.8 nV. At half the band or more one
@@ -176,9 +179,9 @@ elements check:
   a level that is a valid one and the other decision's fails it. The transfer
   takes some time constants after the first hold is off. The two holds are no
   latch: while the clock is inside their bands both conduct, and each leaks
-  through its `off`, so the level is not held from one fall to the next whatever
-  the clock does. With the clock's rise slowed to 20 ms, a decision of 3.3 V
-  that stood through its read went to 3.3 nV on that rise, before the next fall.
+  through its `off`, so nothing holds the level from one fall to the next. With
+  the clock's rise slowed to 20 ms, a decision of 3.3 V that stood through its
+  read went to 3.3 nV on that rise, before the next fall.
 
 Measured on the pair and one hold alone, with the previous decision the opposite
 one, a band of 20 µV, switches of 1 kΩ and a hold capacitor of 100 fF, the level
@@ -193,11 +196,11 @@ held of a supply of 3.3 V where the new decision is 0 V:
 | 10 µV, half the band | 3.3 nV, decided | 3.3 nV, decided |
 
 So half the band is where the plateaus are certain, not where deciding starts:
-at 8 µV the pair already decides, and below that the held level is in part the
-previous decision, more of it the shorter the tracking. A band of 2 µV gives the
-same figures at a tenth of each difference, and no run rejects a time point. An
-ideal comparator's `vin > vdac` at equality is no requirement that this one can
-meet.
+at 8 µV the pair already decides, and at 2 µV and below the held level is in
+part the previous decision, more of it at the shorter tracking. A band of 2 µV
+gives the same figures at a tenth of each difference, and no run rejects a time
+point. An ideal comparator's `vin > vdac` at equality is no requirement that
+this one can meet.
 
 **The downstream SAR logic in this loop** ([measured](#the-sar-logics-loop))
 converts the bench's four inputs to their four codes, and inputs 0.02 LSB either
@@ -213,9 +216,9 @@ decisions and checks them stays valid, and
 the 14 device types of the solver's DC refinement, so one `S` card in a deck
 turns the refinement off for the whole deck
 ([ngspice decisions](../../ledare/toolbox/ngspice/docs/decisions.md), "Every
-deck enables DC KLU residual refinement and nonlinear KCL checking ..."). That
-refinement is what solves the downstream converter's extracted decks, the
-comparator's among them.
+deck enables DC KLU residual refinement and nonlinear KCL checking ...").
+Without that refinement 119 of the downstream converter's 2,154 extracted decks
+failed their operating points, by the same decision.
 
 The netlister instead writes the switch as a behavioural current source, a
 conductance that is a function of the control, which ngspice holds as `ASRC`,
@@ -233,8 +236,8 @@ needn't:
 - **The threshold stands in two numbers** because ngspice rewrites each number
   of a `B` card to eleven digits, with the startup line of the decks measured
   here and without it. A threshold of π V in one number, with a band of 3.2 nV,
-  gave 0.906 of the law's current at the band's middle; in two it is read as a
-  source's value is, to a last place.
+  gave 0.906 of the law's current at the band's middle; in two, each of 305
+  numbers was read to a last place, as a source's value was.
 - **The place is taken from the band's centre,** never from its low end, which a
   narrow band's threshold absorbs.
 - **The logarithms are taken apart,** and `off` is at least twice `on`, so that
@@ -242,11 +245,11 @@ needn't:
   kΩ gave 1.56 times the law's transconductance.
 
 What the eleven digits cost the width's and the logarithms' numbers is the
-card's arithmetic, within the 1e-8 [above](#what).
+card's arithmetic, which stayed within the 1e-8 [above](#what) in the cases
+measured.
 
 The law is circuit.proto's, stated on the device's message, and each simulator's
-compiler writes it in its own words, so that a fixture means the same on another
-simulator.
+compiler writes it in its own words, so that the law is not one simulator's.
 
 ### What was measured
 
@@ -267,15 +270,18 @@ whose exact answer is 3.3 V:
 
 #### The card at its values' bounds
 
-The card's current with 1 V across the switch, and its control's
-transconductance, at DC and in an AC analysis, with the control's low pin
-grounded, against the law computed apart from the card in 60 digits, of the
-control that the deck states (`scratch/fixture_switch/limits.py`). A case's
-tolerance is the two allowances [above](#what), kept apart: 1e-8 of the law's
-for the card's arithmetic, and what four last places of the control move the law
-by, computed from the law at the control moved by as much either way, not
-estimated. The transconductance's is 1e-8 of the law's and of the conductance's
-times the resistances' span over the width, so that it is defined where the
+Two readings a case, with the control's low pin grounded
+(`scratch/fixture_switch/limits.py`): at a DC operating point, the current
+through the switch with 1 V across it, read as the current of the source that
+holds that voltage; and in an AC analysis at 1 kHz with a unit AC drive on the
+control, the control's transconductance, read as the current of the source on
+the switch's other pin. Each is held against the law computed apart from the
+card in 60 digits, of the control that the deck states. A case's tolerance is
+the two allowances [above](#what), kept apart: 1e-8 of the law's for the card's
+arithmetic, and what four last places of the control move the law by, computed
+from the law at the control moved by as much either way, not estimated. The
+transconductance's is 1e-8 of the law's, 1e-8 of `G ln(off / on) / width`, where
+`G` is the law's conductance at that control, so that it is defined where the
 law's slope is 0, and what those last places move the law's slope by. A figure
 that is missing or not finite fails.
 
@@ -331,11 +337,12 @@ nV at 0 V (a review's `review5_differential.py`):
 | 1 kΩ and 1 TΩ | 3.3 V | the same | 3.2e-6 below the law's | the law's |
 | 1 µΩ and 1e15 Ω | 1 MV | the law's within 1e-10 | 3.3 times the law's | the law's |
 
-So the card is right and the circuit's solve is not: the control's
-transconductance, 983 S in the first two rows, multiplies each pin's voltage,
-and the two products cancel to the last places of the pins' level. The 2,750
-cases, whose low pin is grounded, don't show it, and step 2's accuracy is of the
-pins' levels as well as of their difference.
+So the card's own current is right where the current through the switch is not.
+That fits a solve in which the control's transconductance, 983 S in the first
+two rows, multiplies each pin's voltage and the two products cancel to the last
+places of the pins' level; the cause wasn't traced further. The 2,750 cases,
+whose low pin is grounded, don't show it, and step 2's accuracy is of the pins'
+levels as well as of their difference.
 
 #### The transition's law
 
@@ -344,24 +351,26 @@ with a clamp at each end (`clamp`), the cubic above (`cubic`), the quintic
 `10 s^3 - 15 s^4 + 6 s^5`, and a `tanh` scaled to be within 3.4e-4 of its ends
 at the band's ends (`tanh4`) or closer (`tanh8`); and ngspice's `S` beside them.
 
-- **Where the control is a source,** the laws agree. A 100 kHz sine tracked into
-  2 pF and held, the control's edge 10 ps, 100 ps and 10 ns and the band 0.1, 1
-  and 3 V: `clamp`, `cubic` and `tanh4` hold within about 0.02 mV of each other
-  where the edge is 10 ps or 100 ps. Where it is 10 ns, the law sets when in the
-  edge the switch opens, and they differ by 0.3 mV at a band of 1 V and 1.9 mV
-  at 3 V. None rejects a time point; `S` rejects 3 to 5.
+- **Where the control is a source,** the laws differ only where its edge is
+  slow. A 100 kHz sine tracked into 2 pF and held, the control's edge 10 ps, 100
+  ps and 10 ns and the band 0.1, 1 and 3 V: `clamp`, `cubic` and `tanh4` hold
+  within about 0.02 mV of each other where the edge is 10 ps or 100 ps. Where it
+  is 10 ns, the law sets when in the edge the switch opens, and they differ by
+  0.3 mV at a band of 1 V and 1.9 mV at 3 V. None rejects a time point; `S`
+  rejects 3 to 5.
 
 - **A `tanh` that isn't scaled is wrong.** One that is 0.12 and 0.88 at the
   band's ends holds 2.0086 V for 2.0212 V with a band of 3 V: its switch is 7.9
   kΩ where the bench wrote 1 kΩ.
 
-- **Where the switch is in a loop, the clamp fails.** A switch from the supply
-  to a loaded node, closed where the node is below a reference, over 75 cases:
-  bands of 20 µV to 0.1 V, five references and loads of 10 kΩ to 100 MΩ. In 70
-  of them the operating point is inside the band; in the other 5 the switch is
-  on and the node below its reference. An `op` and a transient are a deck each.
-  A start is direct where ngspice's first Newton solve converges, else by its
-  gmin stepping, else by its source stepping, else there is none:
+- **Where the switch is in a loop, 16 of the clamp's transients don't start.** A
+  switch from the supply to a loaded node, closed where the node is below a
+  reference, over 75 cases: bands of 20 µV to 0.1 V, five references and loads
+  of 10 kΩ to 100 MΩ. In 70 of them the operating point is inside the band; in
+  the other 5 the switch is on and the node below its reference. An `op` and a
+  transient are a deck each. A start is direct where ngspice's first Newton
+  solve converges, else by its gmin stepping, else by its source stepping, else
+  there is none:
 
   | Law | `op`: direct, gmin, source, none | Transient's start: direct, gmin, source, none | Iterations, median: `op`, transient |
   | -- | -- | -- | -- |
@@ -372,18 +381,18 @@ at the band's ends (`tanh4`) or closer (`tanh8`); and ngspice's `S` beside them.
   | `tanh8` | 5, 65, 5, 0 | 5, 65, 5, 0 | 1,016, 1,430 |
   | `S` | 5, 0, 0, 70 | 5, 0, 0, 70 | 2,964, 2,964 |
 
-  So every law needs stepping wherever the point is in the band. The clamp's
-  `op` always finds one, but 16 of its transients don't start, and it needs
-  source stepping in 48 cases for the cubic's 9 and `tanh4`'s 5. `S` has no
-  operating point in any of the 70.
+  So each law needs stepping in 70 cases, as many as have their point in the
+  band. The clamp's `op` found a point in all 75, but 16 of its transients don't
+  start, and it needs source stepping in 48 cases for the cubic's 9 and
+  `tanh4`'s 5. `S` has no operating point in any of the 70.
 
-The cubic is chosen. Its every deck started, it is `on` and `off` exactly
-outside the band, so that a bench's figures are the switch's, and it is what
-other simulators' smooth switches do: SIMetrix's and Simscape's references give
-the same cubic of the logarithm, and LTspice's describes "a low order polynomial
-fit to the logarithm of the switch's conduction". `tanh4` needed source stepping
-in 4 cases fewer and 5 to 8 % fewer iterations, but is 0.7 % above `on` at the
-band's end. The quintic gained nothing over the cubic.
+The cubic is chosen. Every one of its decks here started, it is `on` and `off`
+exactly outside the band, so that a bench's figures are the switch's, and it is
+what other simulators' smooth switches do: SIMetrix's and Simscape's references
+give the same cubic of the logarithm, and LTspice's describes "a low order
+polynomial fit to the logarithm of the switch's conduction". `tanh4` needed
+source stepping in 4 cases fewer and 5 to 8 % fewer iterations, but is 0.7 %
+above `on` at the band's end. The quintic gained nothing over the cubic.
 
 #### The SAR logic's loop
 
@@ -401,9 +410,9 @@ on this repository's ngspice and models), as its type drives `cmp` and with
 | The loop | 2048.5, 2047.5, 1.5, 3003.5 | 2048, 2047, 1, 3003 | in scope | 48,394, 943 | 150,102 |
 
 Each code is the ideal converter's of its input, the floor of its level in LSB
-within 0 and 4095. A code is read once, half a period into the next conversion's
-first period, each of `d0`...`d11` within a tenth of the supply of a rail and
-`eoc` high.
+within 0 and 4095. A code is read once, half a period after the start of the
+clock's rising edge that begins the next conversion, each of `d0`...`d11` within
+a tenth of the supply of a rail and `eoc` high.
 
 The three conditions [above](#the-loop-around-a-logic-block), read from the
 loop's waveforms over the twelve trials of each of the four runs' four
@@ -419,7 +428,8 @@ it (`sar_loop.py`'s `margins`):
   input stood at its own, so a bench's margin is of the difference that its run
   shows.
 - **The settling before it:** `cmp_clk` was high for 6.47 ns before each trial's
-  edge, where the time constants are 0.1 ns.
+  edge, where the time constants, of 1 kΩ and 100 fF or less, are 0.1 ns or
+  less.
 - **The level at the read:** `cmp` was last more than 1 % of the supply from its
   rail 0.504 ns after the edge's middle at most. The block reads at `clk`'s next
   rising edge, 31.5 ns after, and over the 2 ns before that, its `cmp_setup`,
@@ -437,8 +447,8 @@ outputs' settling and stability and the control waveforms' timing.
 #### The double tail's decks
 
 Three requests of the double tail at ss and 125 °C, each with its `RRDP` and
-`RRDN` of 100 MΩ as they are and as cubic switches that a source opens over 100
-ps:
+`RRDN` of 100 MΩ as they are and as cubic switches whose control a source drives
+with a falling edge of 100 ps:
 
 - the schematic's ComparatorCycles, five cycles of 5 ns
   (`//blocks/double_tail:double_tail_gf180mcuD_simulations_plan_0`);
@@ -566,8 +576,9 @@ Steps 1 and 2 change no existing deck: no fixture has the element until step 4.
   default. With 2 pF that is a time constant of 2 s, and 1 GΩ would droop a 1 V
   difference by 0.5 mV in a microsecond, more than half an LSB of 12 bits at 3.3
   V, so the bench states it.
-- **The switch is noiseless,** as every ideal element but a resistor is
-  ([above](#the-switch-in-each-analysis)).
+- **The switch is noiseless** ([above](#the-switch-in-each-analysis)): a `B`
+  source has no noise to give, and a `resistor` in series states it where a
+  fixture wants it.
 
 ## Open
 
@@ -583,13 +594,14 @@ Steps 1 and 2 change no existing deck: no fixture has the element until step 4.
   bench, or node voltages and time added to the bench's own typed expressions; a
   discontinuous expression is the bench author's convergence problem; and a
   wrong model of a neighbour is an error inside a spec that no check reads. The
-  switch and the controlled sources draw both reports' fixtures.
+  switch and the controlled sources draw the second report's loop, measured
+  here, whose sampler is the first report's switch.
 - **ngspice's `S` switch**, above: outside the refinement, and with no operating
   point in the 70 regulator cases whose point is in its band.
 - **The logarithm linear across the band, clamped at its ends,** this proposal's
   first form: 16 of 75 transients didn't start with the switch in a loop. **A
-  `tanh`:** never `on` or `off`, so that a bench's resistances aren't the
-  switch's.
+  `tanh`:** not `on` or `off` at the band's ends, so that a bench's resistances
+  aren't the switch's there.
 - **A switch with the on resistance's noise.** A `B` source has none to give,
   and a resistor in series states it where a fixture wants it.
 - **A resistor whose value a waveform gives.** Its control would be a waveform
