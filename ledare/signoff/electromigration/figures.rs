@@ -28,14 +28,22 @@ const LANES: usize = 4;
 /// How many figures of a current each row has (figures.py's `FIGURES`).
 pub const FIGURES: usize = 4;
 
-/// Relative peak-separation margin, row-scale margin, directional-average
-/// difference threshold, and dead-stub ratio threshold used by
-/// [`over_periods_checked`] to flag rows whose grouped-solve peak direction
-/// cannot be certified immune to solver/readout rounding.
+/// Relative peak-separation margin for [`over_periods_checked`]: rows whose
+/// positive and negative peaks are closer than this fraction of peak magnitude
+/// fall back to the ungrouped solve when directional averages differ.
 const GROUPED_PEAK_REL_MARGIN: f64 = 1e-5;
+/// Scale-based peak-separation margin multiplied by `(row_scale * largest).max(part_l1)`
+/// to catch cancellation rows whose peak is much smaller than individual terms.
 const GROUPED_PEAK_SCALE_MARGIN: f64 = 1e-10;
+/// Relative directional-average difference below which `up` and `down` are
+/// treated as symmetric (when `GROUPED_SCALE_LIMIT_RATIO` also holds).
 const GROUPED_DIRECTION_DIFF_REL: f64 = 1e-14;
+/// Maximum ratio of `max(up, down)` to `bi_limit` treated as a dead stub
+/// (when `GROUPED_SCALE_LIMIT_RATIO` also holds).
 const GROUPED_DEAD_STUB_REL: f64 = 1e-12;
+/// Maximum ratio of `GROUPED_PEAK_SCALE_MARGIN * scale` to `bi_limit` allowed
+/// before disabling the dead-stub and symmetric-direction shortcuts so large
+/// cancellation cannot mask a limit crossing.
 const GROUPED_SCALE_LIMIT_RATIO: f64 = 1e-3;
 
 /// Per-row parameters for certifying grouped bidirectional peak direction in

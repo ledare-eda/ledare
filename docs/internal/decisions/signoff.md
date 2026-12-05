@@ -5771,50 +5771,59 @@ region's unsigned contribution).
 
 **Switching solves collapse regions with identical ordered inlet signatures into
 one combined right-hand side basis column per group before solving, with
-exact-arithmetic safeguards at cutoff and peak-tie boundaries.** In
-`check.rs::measure`, `region_groups_of(&Inlets)` groups regions that share the
-exact same non-empty ordered sequence of `(device, terminal, part, parts)`
-inlets (requiring finite `part`, finite nonzero `parts`, finite `part / parts`,
-and bitwise equality of `part` and `parts`), such as equal-area plates of one
-MIM capacitor, fingers of one MOSFET, or strips of one resistor. Because both
-`entering_of` (`State::Held`) and `StoredEntering` (`State::Derived`) evaluate
-each inlet solely from `(device, terminal, part, parts)` and device-level quiet
-status in `inlets` order, regions with the same signature carry bit-for-bit
-identical `amperes`, `gross`, and `left_out` waveforms in every state. Passing
-one `RegionGroups` built from `Inlets` into
-`measuring::measure_states_with_groups` gives both `State::Held` and
-`State::Derived` identical grouping, preserving exact bit-for-bit
-held-vs-derived report equality. Representative-only reads for `State::Derived`
-require an explicit opt-in via `Derive::representative_reads_preserve_errors`
-(enabled on `StoredEntering`, whose `of` constructor pre-scans and validates
-every terminal against the immutable plot; custom readers default to `false` and
-receive full uncollapsed region slices so batch validation and error precedence
-stay unchanged). For each switching component, `build_switching_basis` combines
-each multi-region group's component-local feed shares into one sorted sparse
-right-hand side column `b_group = Σ b_c`; any component containing a non-finite
-share stays completely ungrouped so `Solved::validate_rhs_sparse` reports the
-exact original column and row error, and any finite group whose sum overflows
-stays ungrouped in its original `comp.here` order without reordering interleaved
-regions. In `collect_switching_waves`, `figures::period_carried_weighted`
-multiplies each representative's same-sign current by its group multiplicity,
-falling back to exact-order `figures::period_carried_indexed` over the
-already-loaded compact waveforms whenever `most` is non-finite or lies within
-`[0.5 * FLOOR, 2 * FLOOR]` so rounding cannot flip the 1 pA net cutoff or skip
-`no_pin`. In `measure_exit_switching`, `figures::over_periods_checked` certifies
-grouped peak directions for rows with a bidirectional limit (checking peak
-separation against both peak magnitude and `(row_scale * largest).max(part_l1)`
-without letting large cancellation scales skip fallback when directional
-averages differ) and falls back to the original ungrouped solve for any
-uncertified row, dropping the outer grouped response buffer and deducting live
-figure bytes from `RESPONSE_BUDGET_BYTES` before tiling fallback recomputation
-and patching those rows before recording into `Worst`. Components without any
-group of size at least two stay on the exact ungrouped fast path, and `no_pin`
-remains on the original regions. *Rejected:* grouping `State::Derived` alone
-(breaks bit-for-bit `State::Held == State::Derived` parity); grouping without
-peak-direction certification (combined-response rounding can break a peak tie
-and flip a bidirectional verdict); weighted multiplication alone at the 1 pA
-cutoff (can drop a net and skip `no_pin`); representative reads for arbitrary
-`Derive` readers without opt-in (can reorder storage-order errors); grouping by
+exact-order fallback at the 1 pA cutoff and conservative margin fallback near
+bidirectional peak ties.** Multi-unit devices such as large MIM capacitor arrays
+and multi-finger MOSFETs otherwise perform `O(units)` redundant linear
+back-substitutions, Arrow reads, response-tile allocations, and transient
+integrations (collapsing them cuts the 1,024-unit MIM array report from 45.9 s
+and 382 MiB to 7.2 s and 230 MiB, and `buck_stage_sky130A` from 90.2 s to 19.7
+s). In `check.rs::measure`, `region_groups_of(&Inlets)` groups regions that
+share the exact same non-empty ordered sequence of
+`(device, terminal, part, parts)` inlets (requiring finite `part`, finite
+nonzero `parts`, finite `part / parts`, and bitwise equality of `part` and
+`parts`), such as equal-area plates of one MIM capacitor, fingers of one MOSFET,
+or strips of one resistor. Because both `entering_of` (`State::Held`) and
+`StoredEntering` (`State::Derived`) evaluate each inlet solely from
+`(device, terminal, part, parts)` and device-level quiet status in `inlets`
+order, regions with the same signature carry bit-for-bit identical `amperes`,
+`gross`, and `left_out` waveforms in every state. Passing one `RegionGroups`
+built from `Inlets` into `measuring::measure_states_with_groups` gives both
+`State::Held` and `State::Derived` identical grouping, preserving exact
+bit-for-bit held-vs-derived report equality. Representative-only reads for
+`State::Derived` require an explicit opt-in via
+`Derive::representative_reads_preserve_errors` (enabled on `StoredEntering`,
+whose `of` constructor pre-scans and validates every terminal against the
+immutable plot; custom readers default to `false` and receive full uncollapsed
+region slices so batch validation and error precedence stay unchanged). For each
+switching component, `build_switching_basis` combines each multi-region group's
+component-local feed shares into one sorted sparse right-hand side column
+`b_group = Σ b_c`; any component containing a non-finite share stays completely
+ungrouped so `Solved::validate_rhs_sparse` reports the exact original column and
+row error, and any finite group whose sum overflows stays ungrouped in its
+original `comp.here` order without reordering interleaved regions. In
+`collect_switching_waves`, `figures::period_carried_weighted` multiplies each
+representative's same-sign current by its group multiplicity, falling back to
+exact-order `figures::period_carried_indexed` over the already-loaded compact
+waveforms whenever `most` is non-finite or lies within
+`[0.5 * FLOOR, 2 * FLOOR]`; because same-sign summation cannot err by a factor
+of two, this fallback keeps the 1 pA net cutoff and `no_pin` activation exact.
+In `measure_exit_switching`, `figures::over_periods_checked` applies a
+conservative floating-point margin check for rows with a bidirectional limit —
+testing peak separation against `1e-5 * peak + 1e-10 * scale` where
+`scale = (unit * here_count * largest).max(part_l1)` covers typical solver and
+readout rounding and large-scale cancellation (with `1e-14` symmetric-direction
+and `1e-12` dead-stub shortcuts gated on `1e-10 * scale <= 1e-3 * bi_limit`) —
+and falls back to the original ungrouped solve for any uncertified row, dropping
+the outer grouped response buffer and deducting live figure bytes from
+`RESPONSE_BUDGET_BYTES` before tiling fallback recomputation and patching those
+rows before recording into `Worst`. Components without any group of size at
+least two stay on the exact ungrouped fast path, and `no_pin` remains on the
+original regions. *Rejected:* grouping `State::Derived` alone (breaks
+bit-for-bit `State::Held == State::Derived` parity); grouping without a peak-tie
+margin fallback (combined-response rounding can break a peak tie and flip a
+bidirectional verdict); weighted multiplication alone at the 1 pA cutoff (can
+drop a net and skip `no_pin`); representative reads for arbitrary `Derive`
+readers without opt-in (can reorder storage-order errors); grouping by
 approximate waveform similarity; and grouping `no_pin` balance checks (already
 O(times) memory via 16-region streaming chunks).
 
