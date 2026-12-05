@@ -1012,29 +1012,29 @@ falls short of the current direction instead. Neither has been through DRC, LVS
 and the spec, so what it would cost the bandwidth isn't known.
 
 The low-offset OTA's quads meet every rule of their level but dummies, and, on
-gf180mcuD, the load's same wiring: common centroid (0 nm apart), dispersion,
-compactness, the same well edges and no unrelated conductors pass, as nothing
-but each quad's own nets' metal crosses it, which its diagram states (`clear`).
-On gf180mcuD the pair's compactness holds by a statement of the diagram's
-(`cuts = "two_x"` on the feeds' gate joins, the picture's `cut_statements`): the
-lower pair row's four gate accesses take their two cuts along x, across their
-lines, where the lowering's pads' line ends would stand them along y and part
-the pair's rows, its widest gap between rows 5.3 µm against the rule's 5 µm;
-with the statement it is 4.78 µm, the cell 36.08 µm tall rather than 36.86, and
-42 cuts go without the end pads that DMF.5 asks for, against 38 without the
-statement and 44 before the lowering's one solve (step 3 of
-[proposals/done/lowering.md](../../docs/proposals/done/lowering.md)), measured
-on the picture. `x` has no pin, so the same wiring takes its node to be its
-other terminals, among them M3's own drains, the diode's, which `x.sd+g` straps
-to each load row's gates, so M3's gates are nearer it than M4's: 13.5 % apart on
-gf180mcuD, against the rule's 10 %, and 9.86 % on sky130A, within it. The rows'
-end fingers have no dummies, and on gf180mcuD, where the load has one finger a
-place, each half of the load's rows is a run of diffusion of its own, which also
-ends at the axis, where `x`'s drains face `out`'s: there every one of the load's
-fingers is at a diffusion's end, and dummies at the rows' ends would leave half
-of them so. As a plain pair in the quads' places, each side's fingers one
-member's, the pair would fall short of interdigitation and common centroid too,
-its centroids 10.1 / 42.2 µm apart (finding 10).
+gf180mcuD, the load's equal wiring: common centroid (0 nm apart), equal second
+moments, compact placement, equal well edges and no unrelated conductors pass,
+as nothing but each quad's own nets' metal crosses it, which its diagram states
+(`clear`). On gf180mcuD the pair's compactness holds by a statement of the
+diagram's (`cuts = "two_x"` on the feeds' gate joins, the picture's
+`cut_statements`): the lower pair row's four gate accesses take their two cuts
+along x, across their lines, where the lowering's pads' line ends would stand
+them along y and part the pair's rows, its widest gap between rows 5.3 µm
+against the rule's 5 µm; with the statement it is 4.78 µm, the cell 36.08 µm
+tall rather than 36.86, and 42 cuts go without the end pads that DMF.5 asks for,
+against 38 without the statement and 44 before the lowering's one solve (step 3
+of [proposals/done/lowering.md](../../docs/proposals/done/lowering.md)),
+measured on the picture. `x` has no pin, so the same wiring takes its node to be
+its other terminals, among them M3's own drains, the diode's, which `x.sd+g`
+straps to each load row's gates, so M3's gates are nearer it than M4's: 13.5 %
+apart on gf180mcuD, against the rule's 10 %, and 9.86 % on sky130A, within it.
+The rows' end fingers have no dummies, and on gf180mcuD, where the load has one
+finger a place, each half of the load's rows is a run of diffusion of its own,
+which also ends at the axis, where `x`'s drains face `out`'s: there every one of
+the load's fingers is at a diffusion's end, and dummies at the rows' ends would
+leave half of them so. As a plain pair in the quads' places, each side's fingers
+one member's, the pair would fall short of interdigitation and common centroid
+too, its centroids 10.1 / 42.2 µm apart (finding 10).
 
 After layout, the symmetry test (`:<block>_<pdk>_symmetry`) compares each
 group's members by the parasitic rules of its level, at the typical DC state

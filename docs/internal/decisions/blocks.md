@@ -1463,8 +1463,8 @@ mismatch is a fair part of an offset; minimal for tail and bias mirrors that set
 only a current, cascodes and reset switches. Each README's "Matching" says why
 each group has its level and what its layout meets. The layouts are as they
 were: what they fall short of is in their targets' exceptions files, under
-`matching` and `symmetry`, rule by rule (`M3/M4: dummies`), with a reason of its
-own (which nets' columns, which end of which run of diffusion, which layout
+`matching` and `symmetry`, rule by rule (`M3/M4: end_dummies`), with a reason of
+its own (which nets' columns, which end of which run of diffusion, which layout
 would meet the rule and what it cost), and every matching test passes. The
 parasitic rules of step 5, which came before this step, hold the groups too: the
 spec of each block with a DC operating point declares the one that its tests
@@ -3275,11 +3275,11 @@ through DRC, LVS and the spec. A spacing, `spacing("ibias", "outd", times=k)`,
 took nothing on sky130A up to 16 times; on gf180mcuD, at 12 times, it took a
 little more than the shield (5.44 against 5.47 fF, 50.5 against 50.9 ns), in a
 cell 1.1 % larger and with larger gradient sensitivities after layout. Neither
-changes `same metal`, as the columns stand beside the rows (the README's "The
-shield"). *Rejected:* neither (the gains above are small, but no block would
-then exercise a layout's shield); a spacing instead (nothing on sky130A, as
-little as the shield on gf180mcuD in a larger cell, and the StrongARM's picture
-already exercises `spacing`).
+changes `equal_metal_coverage`, as the columns stand beside the rows (the
+README's "The shield"). *Rejected:* neither (the gains above are small, but no
+block would then exercise a layout's shield); a spacing instead (nothing on
+sky130A, as little as the shield on gf180mcuD in a larger cell, and the
+StrongARM's picture already exercises `spacing`).
 
 ## Miller OTA
 
@@ -3605,7 +3605,7 @@ tall as the others (0.52 µm taller for a rail that carries nothing).
 **The Miller OTA's input pair is 0.56 µm long on gf180mcuD, twice the least, as
 GF180MCU's MP.9 asks of a matched group from moderate up, its width kept
 (decided by the user, 2026-10-30).** The matching test holds MP.9 as its
-"non-minimum size" (signoff.md, "A matched group from moderate up asks for
+`non_minimum_size` (signoff.md, "A matched group from moderate up asks for
 non-minimum sizes, ..."), which the pair, 0.5 µm long, 1.79 times GF180MCU's
 0.28 µm, fell short of; the mirror, 1 µm, meets it, and the bias mirror is
 minimal, which doesn't ask for it. At 0.56 µm every expectation of the spec
