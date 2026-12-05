@@ -16,6 +16,7 @@ load("//ledare/pdk:models.bzl", "pdk_models")
 load("//ledare/toolbox/extraction:defs.bzl", "magic_extraction")
 load("//ledare/toolbox/fill:defs.bzl", "pdk_fill")
 load("//ledare/toolbox/lvs:defs.bzl", "netgen_lvs")
+load("//ledare/toolbox/ngspice:defs.bzl", "ngspice_simulator")
 load(
     "//ledare/toolbox/signoff:tools.bzl",
     "channel_pool",
@@ -281,6 +282,18 @@ ledare_estimate(
 
 _ESTIMATE_TARGETS = [":" + name for name in _ESTIMATES]
 
+_SIMULATOR_ESTIMATE_TARGETS = [
+    ":" + name
+    for name, fills in _ESTIMATES.items()
+    if fills in ("mismatch", "stress")
+]
+
+_SIGNOFF_ESTIMATE_TARGETS = [
+    ":" + name
+    for name, fills in _ESTIMATES.items()
+    if fills == "signoff"
+]
+
 [
     pdk_models(
         name = "sky130A" + suffix,
@@ -308,6 +321,14 @@ pdk_model_bins(
     name = "sky130A_model_bins_binpb",
     out = "sky130A_model_bins.binpb",
     descriptor = ":sky130A_descriptor_binpb",
+    models = ":sky130A_models",
+)
+
+ngspice_simulator(
+    name = "ngspice",
+    cell_devices = ":sky130A_cell_devices_binpb",
+    estimates = _SIMULATOR_ESTIMATE_TARGETS,
+    mismatch_models = ":sky130A_mismatch_models",
     models = ":sky130A_models",
 )
 
@@ -732,7 +753,6 @@ ledare_pdk(
         key: ":sky130A_%s_answers" % key
         for key in ANSWERS
     },
-    cell_devices = ":sky130A_cell_devices_binpb",
     # Sign-off table line order: DRC, then each hazard in Signoff field order.
     checks = [
         ":drc",
@@ -767,22 +787,21 @@ ledare_pdk(
         ":substrate_injection",
     ],
     descriptor = ":sky130A_descriptor_binpb",
-    estimates = _ESTIMATE_TARGETS,
+    estimates = _SIGNOFF_ESTIMATE_TARGETS,
     extraction = ":extraction",
     fill = ":fill",
     guideline_matching_rules = [],
     installed = ["@sky130//:sky130A"],
     layer_properties = [":sky130A_klayout_layer_files"],
     lvs = ":lvs",
-    mismatch_models = ":sky130A_mismatch_models",
     model_bins = ":sky130A_model_bins_binpb",
-    models = ":sky130A_models",
     pools = [
         ":electromigration_pool",
         ":channel_pool",
     ],
     root = "@sky130//:PDK_ROOT",
     signoff = ":sky130A_signoff_binpb",
+    simulator = ":ngspice",
 )
 
 ledare_pdk_render(

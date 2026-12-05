@@ -482,6 +482,10 @@ plot's file, or None for an unlisted layout pool.""",
     },
 )
 
+# Exposed for analysis tests in `//ledare/tests/...` to inspect a pool round's
+# solve executable and model sets without exposing `_SessionsInfo` publicly.
+sessions_info_for_tests = _SessionsInfo
+
 _SolvedInfo = provider(
     doc = "The solver target's linked requests and results of a round's sessions, or all None for an unlisted layout pool.",
     fields = {
@@ -766,14 +770,25 @@ def _round_of(ctx, schedule, of):
         **found
     )
 
-def _merged_stage(ctx, round, manifest, requests):
+def _require_simulator(ctx, pdk_info):
+    if pdk_info.simulator == None:
+        fail("%s: PDK %s (%s) names no simulator; set `simulator` on `ledare_pdk`" % (
+            ctx.label,
+            pdk_info.name,
+            pdk_info.label,
+        ))
+    return pdk_info.simulator
+
+def _merged_stage(ctx, round, manifest, requests, pdk_info):
     """A pool's stage's merge (ledare/spec/merge, `LedareMerge`).
 
     Args:
-      ctx: The round's rule's context, with `_merge`.
+      ctx: The round's rule's context.
       round: The round (`_round_of`).
       manifest: The File of the stage's plan.
       requests: The directory of the stage's requests.
+      pdk_info: The process's `PdkInfo` provider, whose `simulator.merge`
+        runs the merge.
 
     Returns:
       The merged plan, `<pool>/stage_<stage>.binpb`, and the directories of
@@ -785,13 +800,14 @@ def _merged_stage(ctx, round, manifest, requests):
       session's plots, of either models, `<pool>/plots_<stage>`, which the
       merge always writes, though it be empty.
     """
+    simulator = _require_simulator(ctx, pdk_info)
     merged = ctx.actions.declare_file(round.name + "/stage_%d.binpb" % round.stage)
     unique = ctx.actions.declare_directory(round.name + "/requests_%d" % round.stage)
     dealt = ctx.actions.declare_directory(round.name + "/mismatch_requests_%d" % round.stage)
     plots = ctx.actions.declare_directory(round.name + "/plots_%d" % round.stage)
     single_cpu_action(
         ctx,
-        runner = ctx.attr._merge[DefaultInfo].files_to_run,
+        runner = simulator.merge,
         args = ["--manifest=" + manifest.path, "--requests=" + requests.path, "--output=" + merged.path, "--requests-output=" + unique.path, "--mismatch-requests-output=" + dealt.path, "--plots-output=" + plots.path],
         inputs = [manifest, requests],
         outputs = [merged, unique, dealt, plots],
@@ -819,7 +835,8 @@ def _planned(ctx, round, manifest, requests, pdk_info, runner = None):
       as the pool's readers read them, and its `gate_artifacts`
       (docs/internal/simulations.md, "Comparing pools across commits").
     """
-    merged, unique, dealt, plots = _merged_stage(ctx, round, manifest, requests)
+    simulator = _require_simulator(ctx, pdk_info)
+    merged, unique, dealt, plots = _merged_stage(ctx, round, manifest, requests, pdk_info)
     manifests = round.manifests + [merged]
     request_dirs = round.request_dirs + [unique]
     mismatch_request_dirs = round.mismatch_request_dirs + [dealt]
@@ -843,10 +860,10 @@ def _planned(ctx, round, manifest, requests, pdk_info, runner = None):
             runner = runner,
         ),
         _SessionsInfo(
-            kernel = ctx.attr._kernel[DefaultInfo].files_to_run,
+            kernel = simulator.solve,
             label = "%s, stage %d" % (round.label, round.stage),
-            models = pdk_info.models,
-            mismatch_models = pdk_info.mismatch_models,
+            models = simulator.models,
+            mismatch_models = simulator.mismatch_models,
             plots = plots,
             requests = unique,
             mismatch_requests = dealt,
@@ -867,6 +884,7 @@ def _pool(ctx, *, runner, args, files, schedule, of, pdk_info):
       of: Whose schedule it is (`_round_of`).
       pdk_info: The process's `PdkInfo` provider.
     """
+    _require_simulator(ctx, pdk_info)
     round = _round_of(ctx, schedule, of)
 
     # One planning action a stage, whose time is almost all its start
@@ -986,20 +1004,12 @@ def _pool_targets(name, stages, planning, final, testonly, tags, visibility, **k
         **kwargs
     )
 
-# What every pool's round has: Ledare's copies of the PDK's models, which
-# other sessions and Monte Carlo samples simulate with (ledare/pdk/models.py,
-# each a directory laid out as the PDK's root), and the tools that plan,
-# merge plans and simulate, which its sessions' `_SessionsInfo` gives the
-# solver target. The merge tool (ledare/spec/merge) and the kernel
-# (ledare/sim/solver) are Rust, so a `LedareMerge` or `LedareSimulate`
-# action runs no Python and its sandbox links no interpreter's runfiles
-# (decisions/netlists_and_simulation.md, "Merging is a Rust program, ..."
-# and "A solver action runs the kernel alone, ..."), and so is the planning
-# tool, which runs the planner only where a round has work to plan. The
-# runner's pool has them too (ledare/spec/runner).
+# What every pool's round carries as a framework tool: the planning tool, which
+# copies a round whose previous plan is complete and runs the planner only
+# where a round has work to plan. The merge, deck compiler and solve programs,
+# and the ordinary and mismatch model sets, come from the PDK's `PdkInfo.simulator`
+# (`ledare/pdk_simulator.bzl`).
 POOL_ATTRS = {
-    "_kernel": attr.label(default = "//ledare/sim/solver:kernel", executable = True, cfg = "exec"),
-    "_merge": attr.label(default = "//ledare/spec/merge:preparation_merge", executable = True, cfg = "exec"),
     "_plan": attr.label(default = "//ledare/spec/merge:preparation_plan", executable = True, cfg = "exec"),
 }
 
@@ -1035,7 +1045,7 @@ def _answered(ctx, found, requests, path):
     )
     return answered
 
-def _compiled(ctx, found, compile_inputs, plans, path, cell_devices, subset = False):
+def _compiled(ctx, found, compile_inputs, plans, path, pdk_info, subset = False):
     """The deck compiler's responses to a type's round's plans.
 
     Compiles each planned simulation in `plans` from `compile_inputs`'s
@@ -1044,20 +1054,23 @@ def _compiled(ctx, found, compile_inputs, plans, path, cell_devices, subset = Fa
     responses file without starting the deck compiler where `plans` is empty.
 
     Args:
-      ctx: The pool's rule's context, with `_answer` and `_compiler`.
+      ctx: The pool's rule's context, with `_answer`.
       found: The type's LedareMeasurementInfo.
       compile_inputs: The File of the type's first round's `CompileInputs`.
       plans: The File of the type's program's plan responses for this round.
       path: The compiled responses' path in the rule's outputs.
-      cell_devices: The File of the PDK's compiled `CellDevices`.
+      pdk_info: The process's `PdkInfo` provider, whose `simulator.compile`
+        and `simulator.cell_devices` compile the decks.
       subset: Whether `plans` may hold a subset of `compile_inputs`'s calls
         (True for advance rounds after round 0; False for round 0's 1:1 join).
 
     Returns:
       The File of the compiled responses.
     """
+    simulator = _require_simulator(ctx, pdk_info)
     compiled = ctx.actions.declare_file(path)
-    compiler = ctx.attr._compiler[DefaultInfo].files_to_run
+    compiler = simulator.compile
+    cell_devices = simulator.cell_devices
     single_cpu_action(
         ctx,
         runner = ctx.attr._answer[DefaultInfo].files_to_run,
@@ -1264,16 +1277,17 @@ def _runner_round(ctx, info, of_data, pdk, cells):
     the check's `dut` program, and each type's calls of the first round,
     `spec_runner plan`'s (`_runner_first`); each round's calls are
     answered by each type's program with its plans and compiled by the
-    framework's deck compiler (`_compiler`, `LedareMeasurementCompile`),
-    then gathered into the round's plan and requests by the runner through
-    the planning tool, which copies a round whose previous plan is
-    complete, merged and simulated as a sign-off check's pool's, under the
-    same paths, and a search's advances between; and after the last round,
-    each call's extraction from its last stage's results.
+    PDK simulator's deck compiler (`PdkInfo.simulator.compile`,
+    `LedareMeasurementCompile`), then gathered into the round's plan and
+    requests by the runner through the planning tool, which copies a round
+    whose previous plan is complete, merged and simulated as a sign-off
+    check's pool's, under the same paths, and a search's advances between;
+    and after the last round, each call's extraction from its last stage's
+    results.
 
     Args:
-      ctx: The rule's context, with `dut`, `cell_devices`, `_runner`,
-        `_compiler`, `_answer` and `_ROUND_ATTRS`.
+      ctx: The rule's context, with `dut`, `_runner`, `_answer` and
+        `_ROUND_ATTRS`.
       info: The block's LedareBlockInfo.
       of_data: The spec of data that it checks the block against, and the
         module of its gradients (`spec_data_of`).
@@ -1284,6 +1298,8 @@ def _runner_round(ctx, info, of_data, pdk, cells):
       The round's providers (`_planned`), and of the last the pool's
       RunnerPoolInfo for its reports.
     """
+    pdk_info = info.pdks[pdk]
+    _require_simulator(ctx, pdk_info)
     round = _round_of(ctx, info.simulations, info.block)
     name = round.name
     stage = round.stage
@@ -1357,7 +1373,6 @@ def _runner_round(ctx, info, of_data, pdk, cells):
     }
     if stage < stages:
         stage_plans = stage_plans + [plans.values()]
-    pdk_info = info.pdks[pdk]
     responses = {
         found.name: _compiled(
             ctx,
@@ -1365,7 +1380,7 @@ def _runner_round(ctx, info, of_data, pdk, cells):
             compile_inputs[found.name],
             plans[found.name],
             "%s/round_%d/%s_responses.binpb" % (name, stage, found.name),
-            pdk_info.cell_devices,
+            pdk_info,
             subset = stage > 0,
         )
         for found in types
@@ -1529,11 +1544,6 @@ _SPEC_POOL_ATTRS = dict(POOL_ATTRS, **{
     "without_cells": attr.bool(),
     "_answer": attr.label(
         default = "//ledare/spec/runner:answer",
-        executable = True,
-        cfg = "exec",
-    ),
-    "_compiler": attr.label(
-        default = "//ledare/spec/measurements/framework:compile_rust",
         executable = True,
         cfg = "exec",
     ),

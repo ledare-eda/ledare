@@ -27,6 +27,11 @@ load(
     _write_pdk_list = "write_pdk_list",
 )
 load(
+    "//ledare:pdk_simulator.bzl",
+    _PdkSimulatorInfo = "PdkSimulatorInfo",
+    _ledare_simulator = "ledare_simulator",
+)
+load(
     "//ledare:pdk_tools.bzl",
     _PdkLayoutToolInfo = "PdkLayoutToolInfo",
     _ledare_layout_tool = "ledare_layout_tool",
@@ -39,18 +44,20 @@ load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_ac
 visibility("public")
 
 # Re-exported so a PDK package can load `ledare_pdk`, `ledare_check`,
-# `ledare_check_tool`, `ledare_pool`, `ledare_estimate`, and
-# `ledare_layout_tool` from `//ledare:pdk.bzl`.
+# `ledare_check_tool`, `ledare_pool`, `ledare_estimate`,
+# `ledare_layout_tool`, and `ledare_simulator` from `//ledare:pdk.bzl`.
 PdkCheckInfo = _PdkCheckInfo
 PdkCheckToolInfo = _PdkCheckToolInfo
 PdkEstimateInfo = _PdkEstimateInfo
 PdkLayoutToolInfo = _PdkLayoutToolInfo
 PdkPoolInfo = _PdkPoolInfo
+PdkSimulatorInfo = _PdkSimulatorInfo
 ledare_check = _ledare_check
 ledare_check_tool = _ledare_check_tool
 ledare_estimate = _ledare_estimate
 ledare_layout_tool = _ledare_layout_tool
 ledare_pool = _ledare_pool
+ledare_simulator = _ledare_simulator
 
 _LEDARE_REPO = Label("//ledare:internal").repo_name
 
@@ -58,11 +65,11 @@ PdkInfo = provider(
     doc = "A PDK's compiled files, models, answers, check list and metadata, returned by `ledare_pdk`.",
     fields = {
         "answers": "Dict from `ANSWERS` key to compiled answers `.binpb` File.",
-        "cell_devices": "Compiled `ledare.CellDevices` `.binpb` File, or None.",
+        "cell_devices": "Compiled `ledare.CellDevices` `.binpb` File (from `simulator`), or None.",
         "checks": "List of `PdkCheckInfo` providers in the order declared on `ledare_pdk.checks`.",
         "descriptor": "Compiled `ledare.Pdk` `.binpb` File.",
         "estimate_read_files": "Dict from estimate name to its `_read.binpb` File.",
-        "estimates": "Sorted list of `PdkEstimateInfo` providers declared on `ledare_pdk.estimates` (ordered by estimate name).",
+        "estimates": "Sorted list of `PdkEstimateInfo` providers gathered from `ledare_pdk.estimates` and `simulator.estimates` (ordered by estimate name).",
         "extraction": "Optional `PdkLayoutToolInfo` (`kind == \"extraction\"`) for parasitic layout extraction, or None.",
         "fill": "Optional `PdkLayoutToolInfo` (`kind == \"fill\"`) for layout fill and mirrored-fill counting, or None.",
         "guideline_matching_rules": "Sorted list of matching rule names whose published basis is a guideline on this PDK.",
@@ -74,14 +81,15 @@ PdkInfo = provider(
         "list": "Compiled `ledare.PdkList` `.binpb` File for this PDK's checks and pools.",
         "lvs": "Optional `PdkLayoutToolInfo` (`kind == \"lvs\"`) for layout-versus-schematic verification, or None.",
         "manifest": "Compiled `ledare.PdkManifest` `.binpb` File with `EXEC_PATH` paths for build actions.",
-        "mismatch_models": "Directory File of Ledare's mismatch copy of the PDK's models, or None.",
+        "mismatch_models": "Directory File of Ledare's mismatch copy of the PDK's models (from `simulator`), or None.",
         "model_bins": "Compiled `ledare.ModelBins` `.binpb` File, or None.",
-        "models": "Directory File of Ledare's copy of the PDK's models, or None.",
+        "models": "Directory File of Ledare's copy of the PDK's models (from `simulator`), or None.",
         "name": "The PDK's short name (`pdk_name`, defaulting to the target's name), held equal to the descriptor's `name` field by a validation action.",
         "pools": "List of `PdkPoolInfo` providers in the order declared on `ledare_pdk.pools`.",
         "root": "The PDK's `PDK_ROOT` marker File, or None.",
         "runfiles_manifest": "Compiled `ledare.PdkManifest` `.binpb` File with `RLOCATION_PATH` paths for tests and `bazel run` binaries.",
         "signoff": "Compiled `ledare.Signoff` `.binpb` File, or None.",
+        "simulator": "Optional `PdkSimulatorInfo` for circuit simulation, or None.",
         "stress_coefficients": "Dict from stress estimate name to its `_coefficients.binpb` File.",
         "validation": "Depset of validation Files for this PDK (the descriptor-name check).",
     },
@@ -243,13 +251,10 @@ def _ledare_pdk_impl(ctx):
         "ledare.Signoff",
         ctx.attr._signoff_proto,
     )
-    cell_devices = _compile_or_keep(
-        ctx,
-        ctx.file.cell_devices,
-        ctx.label.name + "_cell_devices.binpb",
-        "ledare.CellDevices",
-        ctx.attr._cell_devices_proto,
-    )
+    simulator = ctx.attr.simulator[_PdkSimulatorInfo] if ctx.attr.simulator != None else None
+    cell_devices = simulator.cell_devices if simulator != None else None
+    models = simulator.models if simulator != None else None
+    mismatch_models = simulator.mismatch_models if simulator != None else None
 
     estimates_by_name = {}
     for target in ctx.attr.estimates:
@@ -262,6 +267,17 @@ def _ledare_pdk_impl(ctx):
                 est.label,
             ))
         estimates_by_name[est.name] = est
+    if simulator != None:
+        for est in simulator.estimates:
+            if est.name in estimates_by_name:
+                fail("%s: estimate %r is listed on both ledare_pdk.estimates (%s) and simulator %s (%s)" % (
+                    ctx.label,
+                    est.name,
+                    estimates_by_name[est.name].label,
+                    simulator.label,
+                    est.label,
+                ))
+            estimates_by_name[est.name] = est
     estimates = [estimates_by_name[name] for name in sorted(estimates_by_name)]
     estimate_read_files = {est.name: est.file for est in estimates}
     stress_coefficients = {est.name: est.coefficients for est in estimates if est.fills == "stress"}
@@ -299,16 +315,17 @@ def _ledare_pdk_impl(ctx):
         struct(label = _canonical_name(target.label), files = _target_files(target))
         for target in ctx.attr.installed
     ]
-    if ctx.attr.models != None:
-        installed.append(struct(
-            label = _canonical_name(ctx.attr.models.label),
-            files = depset([ctx.file.models]),
-        ))
-    if ctx.attr.mismatch_models != None:
-        installed.append(struct(
-            label = _canonical_name(ctx.attr.mismatch_models.label),
-            files = depset([ctx.file.mismatch_models]),
-        ))
+    if simulator != None:
+        if models != None:
+            installed.append(struct(
+                label = _canonical_name(simulator.models_label),
+                files = depset([models]),
+            ))
+        if mismatch_models != None:
+            installed.append(struct(
+                label = _canonical_name(simulator.mismatch_models_label),
+                files = depset([mismatch_models]),
+            ))
 
     layer_properties_file = _layer_properties_file(ctx)
 
@@ -349,8 +366,8 @@ def _ledare_pdk_impl(ctx):
         cell_devices,
         ctx.file.model_bins,
         ctx.file.root,
-        ctx.file.models,
-        ctx.file.mismatch_models,
+        models,
+        mismatch_models,
         layer_properties_file,
         estimate_read_files,
         stress_coefficients,
@@ -366,8 +383,8 @@ def _ledare_pdk_impl(ctx):
         cell_devices,
         ctx.file.model_bins,
         ctx.file.root,
-        ctx.file.models,
-        ctx.file.mismatch_models,
+        models,
+        mismatch_models,
         layer_properties_file,
         estimate_read_files,
         stress_coefficients,
@@ -403,14 +420,15 @@ def _ledare_pdk_impl(ctx):
             list = pdk_list,
             lvs = lvs,
             manifest = manifest,
-            mismatch_models = ctx.file.mismatch_models,
+            mismatch_models = mismatch_models,
             model_bins = ctx.file.model_bins,
-            models = ctx.file.models,
+            models = models,
             name = pdk_name,
             pools = pools,
             root = ctx.file.root,
             runfiles_manifest = runfiles_manifest,
             signoff = signoff,
+            simulator = simulator,
             stress_coefficients = stress_coefficients,
             validation = depset([validated]),
         ),
@@ -420,19 +438,15 @@ ledare_pdk = rule(
     implementation = _ledare_pdk_impl,
     doc = """Declares a PDK target returning `PdkInfo`.
 
-Compiles `.txtpb` descriptor, sign-off and cell-devices inputs to binary protos
-(or accepts already-compiled `.binpb` files), validates that the descriptor's
-`name` field matches `pdk_name` (by default the target's name), and exposes the
-PDK's files, models, answers, estimates and guideline basis through `PdkInfo`.
+Compiles `.txtpb` descriptor and sign-off inputs to binary protos (or accepts
+already-compiled `.binpb` files), validates that the descriptor's `name` field
+matches `pdk_name` (by default the target's name), and exposes the PDK's files,
+simulator, answers, estimates and guideline basis through `PdkInfo`.
 """,
     attrs = {
         "answers": attr.string_keyed_label_dict(
             allow_files = [".binpb"],
             doc = "Compiled per-reader answers `.binpb` files, keyed by `ANSWERS` set name.",
-        ),
-        "cell_devices": attr.label(
-            allow_single_file = [".txtpb", ".binpb"],
-            doc = "The PDK's subcircuit cell devices (`ledare.CellDevices`), `.txtpb` or `.binpb`.",
         ),
         "checks": attr.label_list(
             providers = [_PdkCheckInfo],
@@ -445,7 +459,7 @@ PDK's files, models, answers, estimates and guideline basis through `PdkInfo`.
         ),
         "estimates": attr.label_list(
             providers = [_PdkEstimateInfo],
-            doc = "The PDK package's estimates (`ledare_estimate`).",
+            doc = "The PDK package's estimates (`ledare_estimate`), combined with `simulator.estimates`.",
         ),
         "extraction": attr.label(
             providers = [_PdkLayoutToolInfo],
@@ -479,17 +493,9 @@ palette, is refused; pass the default alone.""",
         "matching_left_out_guidelines": attr.string_dict(
             doc = "Guideline-level omissions shown on Ledare's `matching` invariant line in the sign-off table, mapping subject (`what`) to rest of sentence (`reason`).",
         ),
-        "mismatch_models": attr.label(
-            allow_single_file = True,
-            doc = "Directory of Ledare's mismatch copy of the PDK's models.",
-        ),
         "model_bins": attr.label(
             allow_single_file = [".binpb"],
             doc = "Compiled `ledare.ModelBins` `.binpb` file.",
-        ),
-        "models": attr.label(
-            allow_single_file = True,
-            doc = "Directory of Ledare's copy of the PDK's models.",
         ),
         "pdk_name": attr.string(
             doc = "The PDK's short name. Defaults to the target's name (`ctx.label.name`).",
@@ -506,11 +512,11 @@ palette, is refused; pass the default alone.""",
             allow_single_file = [".txtpb", ".binpb"],
             doc = "The PDK's sign-off catalogue (`ledare.Signoff`), `.txtpb` or `.binpb`.",
         ),
-        "_binary_proto_compiler": BINARY_PROTO_COMPILER,
-        "_cell_devices_proto": attr.label(
-            default = "//ledare/pdk:cell_devices_proto",
-            providers = [ProtoInfo],
+        "simulator": attr.label(
+            providers = [_PdkSimulatorInfo],
+            doc = "Optional circuit simulator (`ledare_simulator`).",
         ),
+        "_binary_proto_compiler": BINARY_PROTO_COMPILER,
         "_list_proto": attr.label(
             default = "//ledare/pdk:list_proto",
             providers = [ProtoInfo],

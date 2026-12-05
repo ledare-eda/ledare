@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//visibility:public"],
+)
+
+exports_files(["defs.bzl"])
+
+# Public toolbox aliases for Ledare's ngspice simulator executables. Exporting
+# them here keeps the underlying targets inside `//ledare:internal` without
+# changing executable paths until steps 4.2 and 4.3a move the programs.
+alias(
+    name = "kernel",
+    actual = "//ledare/sim/solver:kernel",
+)
+
+alias(
+    name = "compile",
+    actual = "//ledare/spec/measurements/framework:compile_rust",
+)
+
+alias(
+    name = "merge",
+    actual = "//ledare/spec/merge:preparation_merge",
+)
+
+license_check(name = "license_query")

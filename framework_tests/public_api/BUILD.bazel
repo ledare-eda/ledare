@@ -17,6 +17,7 @@ load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
 load("//ledare/toolbox/extraction:defs.bzl", "magic_extraction")
 load("//ledare/toolbox/fill:defs.bzl", "pdk_fill")
 load("//ledare/toolbox/lvs:defs.bzl", "netgen_lvs")
+load("//ledare/toolbox/ngspice:defs.bzl", "ngspice_simulator")
 load(
     "//ledare/toolbox/signoff:tools.bzl",
     "channel_pool",
@@ -207,6 +208,14 @@ pdk_fill(
     config = "//pdks/gf180mcuD:gf180mcuD_fill_binpb",
 )
 
+ngspice_simulator(
+    name = "public_ngspice_simulator",
+    testonly = True,
+    cell_devices = "//pdks/gf180mcuD:gf180mcuD_cell_devices_binpb",
+    mismatch_models = "//pdks/gf180mcuD:gf180mcuD_mismatch_models",
+    models = "//pdks/gf180mcuD:gf180mcuD_models",
+)
+
 build_test(
     name = "toolbox_signoff_public_api_test",
     targets = [
@@ -215,11 +224,14 @@ build_test(
         ":public_electromigration_pool",
         ":public_magic_extraction",
         ":public_netgen_lvs",
+        ":public_ngspice_simulator",
         ":public_pdk_fill",
         ":public_signoff_tool",
         ":public_signoff_tool_config",
         "//ledare/toolbox/fill:config_proto",
         "//ledare/toolbox/lvs:config_proto",
+        "//pdks/gf180mcuD:ngspice",
+        "//pdks/sky130A:ngspice",
     ],
 )
 

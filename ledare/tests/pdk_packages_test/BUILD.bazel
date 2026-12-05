@@ -17,13 +17,13 @@ load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:layout_check_test.bzl", "check_arguments_test")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_pdk", "ledare_variant", "ledare_verification", "rules_for_tests")
-load("//ledare:pdk.bzl", "ledare_check", "ledare_check_tool", "ledare_estimate", "ledare_layout_tool", "ledare_pool")
+load("//ledare:pdk.bzl", "ledare_check", "ledare_check_tool", "ledare_estimate", "ledare_layout_tool", "ledare_pool", "ledare_simulator")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:values.bzl", "ledare_values")
 load("//ledare/layout:layout.bzl", "block_layout", "layout_extraction", "layout_lvs")
 load("//ledare/pdk:answers.bzl", "ANSWERS", "pdk_answers")
 load("//ledare/signoff:program.bzl", "exec_program")
-load("//ledare/spec:simulation.bzl", "channel_pool", "electromigration_pool")
+load("//ledare/spec:simulation.bzl", "channel_pool", "electromigration_pool", "spec_pool", "symmetry_pool")
 load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//ledare/tests:pdks.bzl", "PDKS", "PDK_ESTIMATES", "PDK_TARGETS")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
@@ -43,10 +43,13 @@ load(
     "pdk_layout_tools_agreement_test",
     "pdk_list_provider_test",
     "pdk_render_runfiles_test",
+    "pdk_simulator_agreement_test",
     "pdk_tools_agreement_test",
     "pdk_validation_wired_test",
     "pool_readings_outputs_test",
     "signoff_runs_test",
+    "simulator_pool_action_test",
+    "simulator_txtpb_compiled_test",
     "sweep_key_entry_projection_test",
     "unlisted_pool_target_test",
 )
@@ -2073,7 +2076,6 @@ ledare_pdk(
         key: "//pdks/sky130A:sky130A_%s_answers" % key
         for key in ANSWERS
     },
-    cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
     checks = [
         "//pdks/sky130A:drc",
         "//pdks/sky130A:antenna",
@@ -2117,9 +2119,7 @@ ledare_pdk(
     installed = ["@sky130//:sky130A"],
     layer_properties = ["//pdks/sky130A:sky130A_klayout_layer_files"],
     lvs = "//pdks/sky130A:lvs",
-    mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
     model_bins = "//pdks/sky130A:sky130A_model_bins_binpb",
-    models = "//pdks/sky130A:sky130A_models",
     pdk_name = "sky130A",
     pools = [
         "//pdks/sky130A:electromigration_pool",
@@ -2127,6 +2127,7 @@ ledare_pdk(
     ],
     root = "@sky130//:PDK_ROOT",
     signoff = "//pdks/sky130A:sky130A_signoff_binpb",
+    simulator = "//pdks/sky130A:ngspice",
 )
 
 ledare_block(
@@ -2511,7 +2512,6 @@ _FIXTURE_ENTRY_KEYS = {
             key: "//pdks/sky130A:sky130A_%s_answers" % key
             for key in ANSWERS
         },
-        cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
         checks = checks,
         descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
         estimates = [
@@ -2535,9 +2535,7 @@ _FIXTURE_ENTRY_KEYS = {
         installed = ["@sky130//:sky130A"],
         layer_properties = ["//pdks/sky130A:sky130A_klayout_layer_files"],
         lvs = "//pdks/sky130A:lvs",
-        mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
         model_bins = "//pdks/sky130A:sky130A_model_bins_binpb",
-        models = "//pdks/sky130A:sky130A_models",
         pdk_name = "sky130A",
         pools = [
             "//pdks/sky130A:electromigration_pool",
@@ -2545,6 +2543,7 @@ _FIXTURE_ENTRY_KEYS = {
         ],
         root = "@sky130//:PDK_ROOT",
         signoff = "//pdks/sky130A:sky130A_signoff_binpb",
+        simulator = "//pdks/sky130A:ngspice",
     )
     for name, checks in [
         (
@@ -2998,7 +2997,6 @@ ledare_pdk(
         key: "//pdks/sky130A:sky130A_%s_answers" % key
         for key in ANSWERS
     },
-    cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
     checks = [
         "//pdks/sky130A:drc",
         "//pdks/sky130A:antenna",
@@ -3011,9 +3009,7 @@ ledare_pdk(
     installed = ["@sky130//:sky130A"],
     layer_properties = ["//pdks/sky130A:sky130A_klayout_layer_files"],
     lvs = "//pdks/sky130A:lvs",
-    mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
     model_bins = "//pdks/sky130A:sky130A_model_bins_binpb",
-    models = "//pdks/sky130A:sky130A_models",
     pdk_name = "sky130A",
     pools = [
         "//pdks/sky130A:electromigration_pool",
@@ -3021,6 +3017,7 @@ ledare_pdk(
     ],
     root = "@sky130//:PDK_ROOT",
     signoff = "//pdks/sky130A:sky130A_signoff_binpb",
+    simulator = "//pdks/sky130A:ngspice",
 )
 
 block_with_pdk(
@@ -4329,7 +4326,6 @@ ledare_pdk(
         key: "//pdks/sky130A:sky130A_%s_answers" % key
         for key in ANSWERS
     },
-    cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
     checks = ["//pdks/sky130A:voltages"],
     descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
     estimates = [
@@ -4346,13 +4342,12 @@ ledare_pdk(
     installed = ["@sky130//:sky130A"],
     layer_properties = ["//pdks/sky130A:sky130A_klayout_layer_files"],
     lvs = "//pdks/sky130A:lvs",
-    mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
     model_bins = "//pdks/sky130A:sky130A_model_bins_binpb",
-    models = "//pdks/sky130A:sky130A_models",
     pdk_name = "sky130A",
     pools = ["//pdks/sky130A:electromigration_pool"],
     root = "@sky130//:PDK_ROOT",
     signoff = "//pdks/sky130A:sky130A_signoff_binpb",
+    simulator = "//pdks/sky130A:ngspice",
 )
 
 ledare_verification(
@@ -4451,7 +4446,6 @@ ledare_pdk(
         key: "//pdks/sky130A:sky130A_%s_answers" % key
         for key in ANSWERS
     },
-    cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
     checks = ["//pdks/sky130A:well_bias"],
     descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
     estimates = [
@@ -4465,13 +4459,12 @@ ledare_pdk(
     installed = ["@sky130//:sky130A"],
     layer_properties = ["//pdks/sky130A:sky130A_klayout_layer_files"],
     lvs = "//pdks/sky130A:lvs",
-    mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
     model_bins = "//pdks/sky130A:sky130A_model_bins_binpb",
-    models = "//pdks/sky130A:sky130A_models",
     pdk_name = "sky130A",
     pools = [],
     root = "@sky130//:PDK_ROOT",
     signoff = "//pdks/sky130A:sky130A_signoff_binpb",
+    simulator = "//pdks/sky130A:ngspice",
 )
 
 ledare_block(
@@ -5038,6 +5031,380 @@ rust_test(
         "//ledare/sweep:sweep_table_rust",
         "@rules_rust//rust/runfiles",
     ],
+)
+
+# 19. Step 4.1: `ledare_simulator`, `PdkSimulatorInfo`, `PdkInfo.simulator`,
+# real-PDK agreement, custom-simulator pool wiring, missing-simulator refusals,
+# and intrinsic `ledare_simulator` / `ledare_pdk` estimate validation.
+pdk_simulator_agreement_test(
+    name = "sky130A_simulator_agreement_test",
+    expected_all_estimates = PDK_ESTIMATES["sky130A"],
+    expected_cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
+    expected_mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
+    expected_models = "//pdks/sky130A:sky130A_models",
+    expected_simulator_estimates = [],
+    expected_stress_estimates = [],
+    target_under_test = "//pdks/sky130A",
+)
+
+pdk_simulator_agreement_test(
+    name = "gf180mcuD_simulator_agreement_test",
+    expected_all_estimates = PDK_ESTIMATES["gf180mcuD"],
+    expected_cell_devices = "//pdks/gf180mcuD:gf180mcuD_cell_devices_binpb",
+    expected_mismatch_models = "//pdks/gf180mcuD:gf180mcuD_mismatch_models",
+    expected_models = "//pdks/gf180mcuD:gf180mcuD_models",
+    expected_simulator_estimates = [
+        "estimated_diffusion_stress",
+        "estimated_resistor_mismatch",
+    ],
+    expected_stress_estimates = ["estimated_diffusion_stress"],
+    target_under_test = "//pdks/gf180mcuD",
+)
+
+[
+    py_binary(
+        name = bin_name,
+        srcs = ["dummy.py"],
+        main = "dummy.py",
+        python_version = PYTHON_VERSION,
+        tags = ["manual"],
+    )
+    for bin_name in (
+        "fixture_compile_bin",
+        "fixture_dut_bin",
+        "fixture_merge_bin",
+        "fixture_solve_bin",
+    )
+]
+
+ledare_simulator(
+    name = "custom_simulator",
+    cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
+    compile = ":fixture_compile_bin",
+    estimates = [
+        "//pdks/gf180mcuD:estimated_diffusion_stress",
+        "//pdks/gf180mcuD:estimated_resistor_mismatch",
+    ],
+    kind = "ngspice",
+    merge = ":fixture_merge_bin",
+    mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
+    models = "//pdks/sky130A:sky130A_models",
+    solve = ":fixture_solve_bin",
+    tags = ["manual"],
+)
+
+ledare_simulator(
+    name = "txtpb_cell_devices_simulator",
+    cell_devices = "parameters.txtpb",
+    compile = ":fixture_compile_bin",
+    kind = "ngspice",
+    merge = ":fixture_merge_bin",
+    mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
+    models = "//pdks/sky130A:sky130A_models",
+    solve = ":fixture_solve_bin",
+    tags = ["manual"],
+)
+
+simulator_txtpb_compiled_test(
+    name = "simulator_txtpb_cell_devices_compiled_test",
+    target_under_test = ":txtpb_cell_devices_simulator",
+)
+
+ledare_pdk(
+    name = "custom_simulator_pdk",
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
+    pdk_name = "sky130A",
+    pools = [
+        "//pdks/sky130A:electromigration_pool",
+        "//pdks/sky130A:channel_pool",
+    ],
+    simulator = ":custom_simulator",
+    tags = ["manual"],
+)
+
+block_with_pdk(
+    name = "custom_simulator_block",
+    block = ":voltages_pool_block",
+    pdk = ":custom_simulator_pdk",
+    tags = ["manual"],
+)
+
+spec_pool(
+    name = "custom_simulator_spec_pool",
+    block = ":custom_simulator_block",
+    dut = ":fixture_dut_bin",
+    layout = ":voltages_pool_block_sky130A_layout",
+    pdk = "sky130A",
+    stages = 1,
+    tags = ["manual"],
+)
+
+symmetry_pool(
+    name = "custom_simulator_symmetry_pool",
+    block = ":custom_simulator_block",
+    extraction = ":voltages_pool_block_sky130A_extraction",
+    layout = ":voltages_pool_block_sky130A_layout",
+    tags = ["manual"],
+)
+
+electromigration_pool(
+    name = "custom_simulator_em_pool",
+    block = ":custom_simulator_block",
+    layout = ":voltages_pool_block_sky130A_layout",
+    tags = ["manual"],
+)
+
+channel_pool(
+    name = "custom_simulator_channel_pool",
+    block = ":custom_simulator_block",
+    layout = ":voltages_pool_block_sky130A_layout",
+    tags = ["manual"],
+)
+
+simulator_pool_action_test(
+    name = "custom_simulator_spec_pool_wired_test",
+    expected_cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
+    expected_compile = ":fixture_compile_bin",
+    expected_dut_args = [
+        "--mismatch-estimate=estimated_resistor_mismatch",
+        "--stress-estimate=estimated_diffusion_stress",
+    ],
+    expected_merge = ":fixture_merge_bin",
+    expected_mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
+    expected_models = "//pdks/sky130A:sky130A_models",
+    expected_solve = ":fixture_solve_bin",
+    target_under_test = ":custom_simulator_spec_pool_plan_0",
+)
+
+[
+    simulator_pool_action_test(
+        name = "custom_simulator_" + pool_kind + "_pool_wired_test",
+        expected_merge = ":fixture_merge_bin",
+        expected_mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
+        expected_models = "//pdks/sky130A:sky130A_models",
+        expected_solve = ":fixture_solve_bin",
+        target_under_test = ":custom_simulator_" + pool_kind + "_pool_plan_0",
+    )
+    for pool_kind in ("symmetry", "em", "channel")
+]
+
+# A pool on a PDK that names no simulator fails at analysis, naming the PDK.
+ledare_pdk(
+    name = "no_simulator_pdk",
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = ["//pdks/sky130A:estimated_electromigration_at_125c"],
+    pdk_name = "sky130A",
+    pools = [
+        "//pdks/sky130A:electromigration_pool",
+        "//pdks/sky130A:channel_pool",
+    ],
+    tags = ["manual"],
+)
+
+block_with_pdk(
+    name = "no_simulator_block",
+    block = ":voltages_pool_block",
+    pdk = ":no_simulator_pdk",
+    tags = ["manual"],
+)
+
+spec_pool(
+    name = "no_simulator_spec_pool",
+    block = ":no_simulator_block",
+    dut = ":fixture_dut_bin",
+    layout = ":voltages_pool_block_sky130A_layout",
+    pdk = "sky130A",
+    stages = 1,
+    tags = ["manual"],
+)
+
+symmetry_pool(
+    name = "no_simulator_symmetry_pool",
+    block = ":no_simulator_block",
+    extraction = ":voltages_pool_block_sky130A_extraction",
+    layout = ":voltages_pool_block_sky130A_layout",
+    tags = ["manual"],
+)
+
+electromigration_pool(
+    name = "no_simulator_em_pool",
+    block = ":no_simulator_block",
+    layout = ":voltages_pool_block_sky130A_layout",
+    tags = ["manual"],
+)
+
+channel_pool(
+    name = "no_simulator_channel_pool",
+    block = ":no_simulator_block",
+    layout = ":voltages_pool_block_sky130A_layout",
+    tags = ["manual"],
+)
+
+[
+    fails_to_build_test(
+        name = "no_simulator_" + pool_kind + "_" + (suffix.removeprefix("_") or "final") + "_refused_test",
+        message = "PDK sky130A (@@//ledare/tests/pdk_packages_test:no_simulator_pdk) names no simulator",
+        target_under_test = ":no_simulator_" + pool_kind + "_pool" + suffix,
+    )
+    for pool_kind in ("spec", "symmetry", "em", "channel")
+    for suffix in ("_plan_0", "")
+]
+
+# Unlisted layout pools on a PDK with no simulator still declare zero actions.
+ledare_pdk(
+    name = "no_simulator_no_pools_pdk",
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    pdk_name = "sky130A",
+    pools = [],
+    tags = ["manual"],
+)
+
+block_with_pdk(
+    name = "no_simulator_no_pools_block",
+    block = ":voltages_pool_block",
+    pdk = ":no_simulator_no_pools_pdk",
+    tags = ["manual"],
+)
+
+electromigration_pool(
+    name = "no_simulator_unlisted_em_pool",
+    block = ":no_simulator_no_pools_block",
+    layout = ":voltages_pool_block_sky130A_layout",
+    tags = ["manual"],
+)
+
+channel_pool(
+    name = "no_simulator_unlisted_channel_pool",
+    block = ":no_simulator_no_pools_block",
+    layout = ":voltages_pool_block_sky130A_layout",
+    tags = ["manual"],
+)
+
+[
+    unlisted_pool_target_test(
+        name = "no_simulator_unlisted_" + pool_kind + "_zero_actions_test",
+        target_under_test = ":no_simulator_unlisted_" + pool_kind + "_pool",
+    )
+    for pool_kind in ("em", "channel")
+]
+
+# Intrinsic `ledare_simulator` and `ledare_pdk` validation refusals.
+ledare_simulator(
+    name = "simulator_missing_models",
+    cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
+    compile = ":fixture_compile_bin",
+    kind = "ngspice",
+    merge = ":fixture_merge_bin",
+    mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
+    solve = ":fixture_solve_bin",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "simulator_missing_models_refused_test",
+    message = 'kind "ngspice" requires `models`',
+    target_under_test = ":simulator_missing_models",
+)
+
+ledare_simulator(
+    name = "simulator_missing_mismatch_models",
+    cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
+    compile = ":fixture_compile_bin",
+    kind = "ngspice",
+    merge = ":fixture_merge_bin",
+    models = "//pdks/sky130A:sky130A_models",
+    solve = ":fixture_solve_bin",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "simulator_missing_mismatch_models_refused_test",
+    message = 'kind "ngspice" requires `mismatch_models`',
+    target_under_test = ":simulator_missing_mismatch_models",
+)
+
+ledare_simulator(
+    name = "simulator_missing_cell_devices",
+    compile = ":fixture_compile_bin",
+    kind = "ngspice",
+    merge = ":fixture_merge_bin",
+    mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
+    models = "//pdks/sky130A:sky130A_models",
+    solve = ":fixture_solve_bin",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "simulator_missing_cell_devices_refused_test",
+    message = 'kind "ngspice" requires `cell_devices`',
+    target_under_test = ":simulator_missing_cell_devices",
+)
+
+ledare_simulator(
+    name = "simulator_signoff_estimate",
+    cell_devices = "//pdks/sky130A:sky130A_cell_devices_binpb",
+    compile = ":fixture_compile_bin",
+    estimates = ["//pdks/sky130A:estimated_well_bias"],
+    kind = "ngspice",
+    merge = ":fixture_merge_bin",
+    mismatch_models = "//pdks/sky130A:sky130A_mismatch_models",
+    models = "//pdks/sky130A:sky130A_models",
+    solve = ":fixture_solve_bin",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "simulator_signoff_estimate_refused_test",
+    message = 'simulator estimates must fill "mismatch" or "stress"',
+    target_under_test = ":simulator_signoff_estimate",
+)
+
+ledare_estimate(
+    name = "dup_resistor_mismatch_estimate",
+    estimate_name = "estimated_resistor_mismatch",
+    file = "//pdks/gf180mcuD:gf180mcuD_estimated_resistor_mismatch_read_binpb",
+    fills = "mismatch",
+    readers = ["simulator"],
+    tags = ["manual"],
+    unit = "% um",
+)
+
+ledare_simulator(
+    name = "simulator_duplicate_estimate",
+    cell_devices = "//pdks/gf180mcuD:gf180mcuD_cell_devices_binpb",
+    compile = ":fixture_compile_bin",
+    estimates = [
+        "//pdks/gf180mcuD:estimated_resistor_mismatch",
+        ":dup_resistor_mismatch_estimate",
+    ],
+    kind = "ngspice",
+    merge = ":fixture_merge_bin",
+    mismatch_models = "//pdks/gf180mcuD:gf180mcuD_mismatch_models",
+    models = "//pdks/gf180mcuD:gf180mcuD_models",
+    solve = ":fixture_solve_bin",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "simulator_duplicate_estimate_refused_test",
+    message = 'estimates lists "estimated_resistor_mismatch" more than once',
+    target_under_test = ":simulator_duplicate_estimate",
+)
+
+ledare_pdk(
+    name = "duplicate_simulator_estimate_pdk",
+    descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+    estimates = ["//pdks/gf180mcuD:estimated_resistor_mismatch"],
+    pdk_name = "gf180mcuD",
+    simulator = "//pdks/gf180mcuD:ngspice",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "duplicate_simulator_estimate_pdk_refused_test",
+    message = 'estimate "estimated_resistor_mismatch" is listed on both ledare_pdk.estimates',
+    target_under_test = ":duplicate_simulator_estimate_pdk",
 )
 
 license_check(name = "license_query")

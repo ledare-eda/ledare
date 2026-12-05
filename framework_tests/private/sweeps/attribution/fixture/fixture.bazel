@@ -325,11 +325,6 @@ _GF180_ANSWERS = {
     for key in ANSWERS
 }
 
-_GF180_SIMULATOR_ESTIMATES = [
-    "//pdks/gf180mcuD:estimated_diffusion_stress",
-    "//pdks/gf180mcuD:estimated_resistor_mismatch",
-]
-
 _GF180_POOLS = [
     "//pdks/gf180mcuD:electromigration_pool",
     "//pdks/gf180mcuD:channel_pool",
@@ -346,10 +341,8 @@ _COMMON_HEALTHY_CHECKS = [
     ledare_pdk(
         name = pdk_target,
         answers = _GF180_ANSWERS,
-        cell_devices = "//pdks/gf180mcuD:gf180mcuD_cell_devices_binpb",
         checks = checks,
         descriptor = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
-        estimates = _GF180_SIMULATOR_ESTIMATES,
         extraction = "//pdks/gf180mcuD:extraction",
         fill = "//pdks/gf180mcuD:fill",
         guideline_matching_rules = [
@@ -360,13 +353,12 @@ _COMMON_HEALTHY_CHECKS = [
         installed = ["@gf180mcu//:gf180mcuD"],
         layer_properties = ["//pdks/gf180mcuD:gf180mcuD_klayout_layer_files"],
         lvs = "//pdks/gf180mcuD:lvs",
-        mismatch_models = "//pdks/gf180mcuD:gf180mcuD_mismatch_models",
         model_bins = "//pdks/gf180mcuD:gf180mcuD_model_bins_binpb",
-        models = "//pdks/gf180mcuD:gf180mcuD_models",
         pdk_name = "gf180mcuD",
         pools = pools,
         root = "@gf180mcu//:PDK_ROOT",
         signoff = "//pdks/gf180mcuD:gf180mcuD_signoff_binpb",
+        simulator = "//pdks/gf180mcuD:ngspice",
         tags = ["manual"],
     )
     for pdk_target, checks, pools in [

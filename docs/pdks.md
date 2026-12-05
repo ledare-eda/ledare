@@ -317,7 +317,10 @@ nine.
 
 Where a foundry publishes no figure or model data, a PDK package may declare
 named estimates as `ledare_estimate` targets (loaded from
-`@ledare//ledare:pdk.bzl`) and list them in `ledare_pdk.estimates`:
+`@ledare//ledare:pdk.bzl`). List `"signoff"` estimates in `ledare_pdk.estimates`
+and `"mismatch"` / `"stress"` estimates in `ledare_simulator.estimates`
+([below](#simulator)); `ledare_pdk` gathers both into `PdkInfo.estimates` and
+refuses any estimate listed on both:
 
 ```starlark
 ledare_estimate(
@@ -583,3 +586,76 @@ klayout {
   PDK's package.
 - Fill policy (`layers`, `marks`, `mirrored`, `reading`) stays in the PDK
   descriptor (`Verification.fill`).
+
+## Simulator
+
+A PDK that runs circuit simulations declares its simulator on `ledare_pdk`
+through the optional `simulator` attribute (exposed as `PdkInfo.simulator`). A
+PDK that only renders layouts or runs non-simulating checks needs none; any
+active simulation pool (`spec_pool`, `symmetry_pool`, or a listed layout pool
+such as `electromigration_pool` or `channel_pool`) on a PDK that omits
+`simulator` fails at analysis, naming the PDK, while unlisted layout pools still
+declare zero actions.
+
+A simulator is a `ledare_simulator` target (loaded from
+`@ledare//ledare:pdk.bzl`, returning `PdkSimulatorInfo`), closed by `kind`
+(`"ngspice"`):
+
+- **`compile`**, **`merge`**, and **`solve`**: the simulator's deck compiler,
+  stage merge, and solver executables, each in exec configuration.
+- **`models`** and **`mismatch_models`**: directories holding the ordinary and
+  mismatch copies of the PDK's models (required for `kind = "ngspice"`).
+  `ledare_pdk` also exposes them as `PdkInfo.models` and
+  `PdkInfo.mismatch_models` and records them in `PdkInfo.installed`.
+- **`cell_devices`**: the PDK's subcircuit cell devices (`ledare.CellDevices`),
+  as `.txtpb` (compiled to binary) or `.binpb` (required for
+  `kind = "ngspice"`), also exposed as `PdkInfo.cell_devices`. A `.txtpb` is
+  compiled under the simulator target's name (`<simulator>_cell_devices.binpb`),
+  where `ledare_pdk` compiled it under the PDK's (`<pdk>_cell_devices.binpb`).
+  So a PDK that moves an inline textproto from `ledare_pdk` to its simulator
+  changes that file's path in its manifest, and its readers rerun once. To keep
+  the path, compile it with `binary_proto` in the PDK's package under the old
+  name and pass the `.binpb`.
+- **`config`**: simulator configuration files (currently empty).
+- **`estimates`**: the PDK's `"mismatch"` and `"stress"` `ledare_estimate`
+  targets (`"signoff"` estimates are refused here). `ledare_pdk` gathers them
+  alongside `ledare_pdk.estimates` into `PdkInfo.estimates` (ordered by name)
+  and `PdkInfo.stress_coefficients`, and refuses any estimate listed on both.
+
+A simulator's executables are built for the simulator target's execution
+platform, while the pool actions run them on the pool target's. Leave
+`exec_compatible_with` unset on a `ledare_simulator` target, so that both are
+the default execution platform; a build on more than one kind of execution
+platform isn't supported yet.
+
+Ledare's toolbox provides `ngspice_simulator` in
+`@ledare//ledare/toolbox/ngspice:defs.bzl`, wrapping the bundled `:compile`,
+`:merge`, and `:kernel` executables so a PDK package passes only its model sets,
+cell devices, and mismatch/stress estimates:
+
+```starlark
+load("@ledare//ledare:pdk.bzl", "ledare_pdk")
+load("@ledare//ledare/toolbox/ngspice:defs.bzl", "ngspice_simulator")
+
+ngspice_simulator(
+    name = "ngspice",
+    cell_devices = ":my_pdk_cell_devices_binpb",
+    estimates = [
+        ":estimated_diffusion_stress",
+        ":estimated_resistor_mismatch",
+    ],
+    mismatch_models = ":my_pdk_mismatch_models",
+    models = ":my_pdk_models",
+)
+
+ledare_pdk(
+    name = "my_pdk",
+    descriptor = ":my_pdk_descriptor_binpb",
+    estimates = [":estimated_well_bias"],
+    simulator = ":ngspice",
+    ...
+)
+```
+
+Declare `:ngspice` with public visibility if downstream projects derive custom
+`ledare_pdk` targets that reuse your PDK's simulator.

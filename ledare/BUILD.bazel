@@ -49,6 +49,7 @@ exports_files(
         "ledare.bzl",
         "pdk.bzl",
         "pdk_checks.bzl",
+        "pdk_simulator.bzl",
         "pdk_tools.bzl",
         "values.bzl",
         "verification.bzl",
