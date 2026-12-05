@@ -1660,15 +1660,17 @@ pub fn within_point_differences(
 }
 
 /// The two differences that `distance` states of its items' points, at the
-/// variables `first` and `second`, its first item's x and its second's
+/// variables `first` and `second`, its first item's x and its second's, or
+/// their y where it holds them across y (`Distance.across_y`)
 /// (`distance_differences`): each at most `most` past the other, `most`
 /// rounded down to `grid`, on which the points stand, so that a bound off
 /// the grid holds the points within it rather than past it; the first's
 /// row, then the second's, each naming both items, as `Constraints::add`
-/// takes them. Neither keeps anything apart: each is an upper bound of
-/// the points' distance, of either sign, which no separation reads but as
-/// the difference that it is (decisions/routing.md, "Two items of the
-/// graph are held at most a distance apart across x by the IR's own
+/// takes them, its reason saying "left of" across x and "below" across y.
+/// Neither keeps anything apart: each is an upper bound of the points'
+/// distance, of either sign, which no separation reads but as the
+/// difference that it is (decisions/routing.md, "Two items of the graph are
+/// held at most a distance apart, across x or across y, by the IR's own
 /// relation, ...").
 pub fn distance_differences(
     distance: &Distance,
@@ -1681,15 +1683,20 @@ pub fn distance_differences(
     let most = floor_div_wide(i128::from(distance.most), grid) * grid;
     let (a, b) = (&distance.first, &distance.second);
     let names = vec![a.clone(), b.clone()];
+    let side = if distance.across_y {
+        "below"
+    } else {
+        "left of"
+    };
     let reason = |left: &str, right: &str| {
         format!(
-            "{label}: {left} at most {} nm left of {right}, by their points",
+            "{label}: {left} at most {} nm {side} {right}, by their points",
             distance.most
         )
     };
     vec![
         // first.x >= second.x - most: the first at most `most` left of
-        // the second.
+        // the second, or across y, first.y >= second.y - most, below it.
         Wide {
             before: second.into(),
             after: first.into(),

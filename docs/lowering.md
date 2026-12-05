@@ -303,27 +303,38 @@ rows name the item and the object, and the within as their source
 such as a column held within a row whose metal of another net it must cross,
 raises `Unproven`, naming the pair.
 
-A distance holds two items at most a distance apart across x, by their points:
-graph.py's `Distance(name, first, second, most, label)`, which a client puts in
-the graph's `distances` (no client's word states one yet). Each item is a via, a
-junction or a pin, whose point it holds, a pin's where the graph's segments meet
-it, within its terminal, or a vertical segment, whose two ends' points share an
-x; the solve holds each point's x at most `most` nm past the other's, `most`
-rounded down to the grid, on which the points stand, so
-`Distance("d", "a", "b", 1497)` holds them at most 1495 nm apart on a 5 nm grid.
-As a within by its points, it depends on no width and no room for a via's cuts,
-so every pass holds it alike, the discovery problem too, and the orders that the
-lowering completes take it into account; it keeps nothing apart, so the
-separation proof takes from it only what its differences prove. A bound that the
-drawing without it meets draws the same cell. The lowering refuses a distance
-whose name is empty or another shares, under 0, of one item twice, or of an item
-that is a horizontal segment, a boundary or none of the graph's. One that
-contradicts another relation, as a window that keeps one item further from the
-other, raises `ConstraintError`, whose rows name the two items, and the distance
-as their source (`Row.source`), its label in their reasons; one that leaves two
-shapes no relation that keeps them apart, as two columns held nearer than their
-metal's space, raises `Unproven`, naming the pair, the distance's row among the
-rows that rule out each relation.
+A distance holds two items at most a distance apart, across x or, where
+`across_y` is set, up and down across y, by their points: graph.py's
+`Distance(name, first, second, most, label, across_y)`, which a client puts in
+the graph's `distances`, as a stick diagram's and a procedural layout's
+`most_gap` do. Each item is a via, a junction or a pin, whose point it holds, a
+pin's where the graph's segments meet it, within its terminal, or a segment
+whose two ends' points share the coordinate that it holds, across x a vertical
+one and across y a horizontal one; the solve holds each point's x, or y, at most
+`most` nm past the other's, `most` rounded down to the grid, on which the points
+stand, so `Distance("d", "a", "b", 1497)` holds them at most 1495 nm apart on a
+5 nm grid. As a within by its points, it depends on no width and no room for a
+via's cuts, so every pass holds it alike, the discovery problem too, and the
+orders that the lowering completes take it into account; it keeps nothing apart,
+so the separation proof takes from it only what its differences prove. A bound
+that the drawing without it meets draws the same cell. The lowering refuses a
+distance whose name is empty or another shares, under 0, of one item twice, or
+of an item that is a segment the other way, a horizontal one across x or a
+vertical one across y, a boundary or none of the graph's. One that contradicts
+another relation, as a window that keeps one item further from the other, raises
+`ConstraintError`, whose rows name the two items, and the distance as their
+source (`Row.source`), its label in their reasons, which say "left of" across x
+and "below" across y; one that leaves two shapes no relation that keeps them
+apart, as two columns held nearer than their metal's space, raises `Unproven`,
+naming the pair, the distance's row among the rows that rule out each relation.
+
+Across y, the points of things in two rows, or in two frames, stand where their
+rows' offsets put them, as every relation of theirs does: where the layout lets
+a gap widen, the lowering widens it as far as a distance needs, and where it
+pins the gap, the error's room says how wide the gap must be. A distance that
+only a narrower gap than the rows stand at would meet raises `ConstraintError`
+whatever the gaps, as no room narrows a gap below where it is placed; its rows
+name the distance.
 
 A spacing keeps two sets of nets further apart than the rules do, a statement of
 the layout's, `spacing(["clk"], ["outp", "outn"], times = 2)`, or the graph's

@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """A distance that a drawing meets draws the same cell (decisions/routing.md,
-"Two items of the graph are held at most a distance apart across x by the
-IR's own relation, ..."), on Ledare's cases on Stick whose solve leaves
-rooms, orders and gaps open (`CASES`), each on the PDKs that it draws on.
+"Two items of the graph are held at most a distance apart, across x or
+across y, by the IR's own relation, ..."), on Ledare's cases on Stick whose
+solve leaves rooms, orders and gaps open (`CASES`), each on the PDKs that it
+draws on.
 
 Each case is drawn, then again with two distances added to each graph that
 it lowers, of pairs of its columns measured on the first drawing: its first

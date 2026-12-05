@@ -307,22 +307,29 @@ message Within {
   bool points = 7;
 }
 
-// Two items of the graph held at most a distance apart across x, by their
-// points (graph.py's `Distance`): each point's x at most `most` nm past the
-// other's, `most` rounded down to the grid. An item is a via, a junction or
-// a pin, whose point it holds, a pin's where the graph's segments meet it,
-// within its terminal, or a vertical segment, whose two ends' points share
-// an x. It keeps nothing apart.
+// Two items of the graph held at most a distance apart across x, or across
+// y where `across_y` is set, by their points (graph.py's `Distance`): each
+// point's x, or y, at most `most` nm past the other's, `most` rounded down
+// to the grid. An item is a via, a junction or a pin, whose point it holds,
+// a pin's where the graph's segments meet it, within its terminal, or a
+// segment whose two ends' points share the coordinate that it holds: across
+// x a vertical one, across y a horizontal one. It keeps nothing apart.
 message Distance {
   // Nonempty: its rows name it as their source.
   string name = 1;
-  // The two items, a via, a junction, a pin or a vertical segment each, by
-  // name.
+  // The two items, a via, a junction, a pin or a segment each, by name: a
+  // vertical segment across x, a horizontal one across y.
   string first = 2;
   string second = 3;
-  // The most that their points' x stand apart, in nm, at least 0.
+  // The most that their points stand apart across the axis, in nm, at
+  // least 0.
   int64 most = 4;
   // How the lowering names it in its reasons, as its client gives it;
   // empty for its own.
   string label = 5;
+  // Set: it holds the points' y, up and down; unset, their x, so that a
+  // message that leaves it unset bounds across x, as every distance did
+  // before it. A bool rather than an enum, whose zero would be UNSPECIFIED,
+  // which the graph refuses, as `Within.points` is.
+  bool across_y = 6;
 }
