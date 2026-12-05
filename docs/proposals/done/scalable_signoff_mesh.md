@@ -5,35 +5,24 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: scalable sign-off mesh and streaming electromigration measurement
 
-Status: proposed on 2026-12-03, based on `main` at `334c78472` (after PR #78's
-matching-report solver/memory improvements and PR #80's diagonal cross-section
-support). Revised after Sol xhigh's reviews of `98ac35ef3` (round 1),
-`a7368d5a7` (round 2), `cc6bc8ae4` (round 3), `c79cc0da7` (round 4), `6abe57979`
-(round 5), `a4c80ebac` (round 6), `44c482497` (round 7), `45d1f09e9` (round 8),
-`40b945588` (round 9), `1aea5b861` (round 10), `1967660ad` (round 11),
-`9a653f113` (round 12), and `4dd232741` (round 13), closing: Stage-1
-`Derive::amperes_flat` quiet-inlet skip order, exact `wave()` error precedence,
-`places[k] == None` handling, and full-scope bounded streaming `no_pin`; Stage-2
-open-channel via-grid physics and bidirectional `Π_fp == Π_raw`; Stage-3
-synchronous snapshot-round adaptive pin-`Face` refinement (with symmetric 4-way
-square splits on the no-size-refinement path and verified 1,024-unit GF180MCU
-counts of `119,227` `top`-net / `452,091` total cells), separated geometric
-pin-`Face` isolation vs. final-root readout eligibility, piece-local
-`Builder::faces()` overlap areas, emitted-edge dyadic world bound
-`2^(53 - q_emit)` using `v_2(p)` across all `aspect` split counts `p`, dynamic
-`4 * 2^(m + p_max)` `i128` scale, chord-wide `poly` clearance and Neumann
-stencil, reflection-equivariant whole-section `{D_L, D_H}` diagonal tie
-handling, sign-symmetric `±∂_G(R)` pruning evaluated over full `{D_L, D_H}` and
-`{C_L, C_H}` pairs (with direct face-sharing witnesses, `MAX_PRUNE_FACES`
-pre-filtering before witness retention/indexing, and orientation-invariant
-`MAX_PRUNE_INDEX_FACES` / incidence / scan pre-checks), Criterion 5 exact
-ordered replay + verdict invariance, and full Criteria 2–7 gating on PR 5.
-Stages 1–3a have landed on `main` (with all-block qualification and convergence
-measurements under Criteria 2–4); Stage 3b implements the in-tree 1,024-unit
-GF180MCU MIM scaling fixture (measuring `119,230` `top`-net / `452,190`
-full-cell emitted cells against the `119,227` / `452,091` pre-implementation
-integer-coordinate simulations) and lazy `StaticBvh` indexing for `Index` and
-`Drawn.shapes`.
+Status: implemented on 2026-12-05, landed in PRs #94 (Stage 1a: net streaming,
+per-net vs. cumulative budgets, and enriched memory diagnostics), #98 (Stage 1b:
+sparse `Feeds`, chunked solves, flat derived waves, streaming `no_pin`, and
+tiled `response`), #102 (Stage 2: compact cut-array footprinting before
+meshing), #125 (Stage 3a: balanced piece-local quadtree mesh, final-root
+coboundaries, `H_strips` diagonals, `WireSweepIndex`, and fixed-offset `poly`
+sampling), #168 (unified 2D `StaticBvh` and simplified mesh refusal paths), and
+#173 (Stage 3b: lazy `StaticBvh` for `Index` and size/query-amortized per-layer
+`Drawn.shapes`, plus `//ledare/signoff:mim_array_scaling_test` measuring
+`119,230` `top`-net / `452,190` full-cell emitted cells against the `119,227` /
+`452,091` pre-implementation simulations). Originally proposed on 2026-12-03 in
+PR #90, based on `main` at `334c78472` (after PR #78's matching-report
+solver/memory improvements and PR #80's diagonal cross-section support), and
+revised after Sol xhigh's reviews of `98ac35ef3` (round 1), `a7368d5a7` (round
+2), `cc6bc8ae4` (round 3), `c79cc0da7` (round 4), `6abe57979` (round 5),
+`a4c80ebac` (round 6), `44c482497` (round 7), `45d1f09e9` (round 8), `40b945588`
+(round 9), `1aea5b861` (round 10), `1967660ad` (round 11), `9a653f113` (round
+12), and `4dd232741` (round 13).
 
 ## What
 
@@ -1839,7 +1828,7 @@ Per-stage merge gates:
    mesh-halving pass `size = 0.5`):
    - Every block's worst wire and cut figures move by at most the existing EM
      mesh-halving tolerance documented in
-     [signoff.md](../internal/decisions/signoff.md#the-electromigration-test)
+     [signoff.md](../../internal/decisions/signoff.md#the-electromigration-test)
      (`<= 0.015` of limit overall, and `<= 2.7%` relative for figures `>= 0.1`
      of limit), with zero unexpected pass/fail verdict flips (any near-threshold
      change inspected individually).
@@ -1935,8 +1924,8 @@ Per-stage merge gates:
    - All `//blocks/...` matching spreads stay within `<= 0.5` percentage points
      of current values with no verdict flips (noting the tightest existing block
      margins in
-     [signoff.md](../internal/decisions/signoff.md#the-matching-test): `8.58%`
-     and `9.84%` vs. the `10%` limit).
+     [signoff.md](../../internal/decisions/signoff.md#the-matching-test):
+     `8.58%` and `9.84%` vs. the `10%` limit).
      - *Accepted coarse-baseline delta (measured four-size
        `1.0 / 0.5 / 0.25 / 0.125` convergence):* On `dac_comparator_sky130A`
        `XN`/`XP:C0..CD`, the quadtree moves from `47.397%` to `53.103%`
@@ -2102,9 +2091,9 @@ Per-stage merge gates:
 ## What it changes of the decisions
 
 When implemented, this proposal updates two entries in
-[docs/internal/decisions/signoff.md](../internal/decisions/signoff.md):
+[docs/internal/decisions/signoff.md](../../internal/decisions/signoff.md):
 
-- **[The electromigration test](../internal/decisions/signoff.md#the-electromigration-test)
+- **[The electromigration test](../../internal/decisions/signoff.md#the-electromigration-test)
   ("Each net's current is split over a mesh of its drawn metal..."):**
   - Supersedes the piece-global Cartesian grid built on every raw shape and raw
     cut edge with: (i) Stage-2 compact cut-array footprinting under the four
@@ -2126,7 +2115,7 @@ When implemented, this proposal updates two entries in
     `MAX_PRUNE_ROOTS`, `MAX_PRUNE_HOPS`, `MAX_PRUNED_DIAGONALS`),
     `MOST_ORTHO_STEPS` / `MOST_SECTION_FACES`, and the bounded chunked-solve /
     `O(times)` `no_pin` / output-figure-aware row-tiled memory model.
-- **[The poly checks](../internal/decisions/signoff.md#the-poly-checks):**
+- **[The poly checks](../../internal/decisions/signoff.md#the-poly-checks):**
   - Notes that all `poly` `Span::Axis` cross-sections use consistent
     fixed-offset (`x_c ± d`) length-weighted `SectionEnds` potential averaging
     with a one-sided zero-flux Neumann boundary stencil (matching diagonal
@@ -2195,14 +2184,12 @@ contraction, LRU factor cache, and single-RHS solve).
 4. **Replacing `Index` and indexing `Drawn.shapes` with a BVH:** Should
    replacing the `BUCKET = 2000` nm `Index` in `network.rs` and
    `measuring.rs::wires` (and indexing `Drawn.shapes`) ride in PR 5 or wait
-   until a millimetre-scale block approaches `MOST_ENTRIES`? *Resolved in PR 5:*
-   production `wires()` already moved to `WireSweepIndex` in PR 4; PR 5 replaces
-   `network.rs`'s `Index` (backing cell implants and removing the throwaway
-   per-net bucket index in `index_members`) and indexes `Drawn.shapes` in
-   `measuring.rs` with lazy `D_4`-symmetric `StaticBvh<Rect, usize>` trees.
-   Recommendation: measure peak `Index` entries and `Drawn`/`wires` runtime on
-   the 1,024-unit fixture in PR 5 and replace both if they show measurable
-   pressure (or drop the Stage-3 BVH in cleanly once built).
+   until a millimetre-scale block approaches `MOST_ENTRIES`? *Resolved in PR
+   #173:* production `wires()` already moved to `WireSweepIndex` in PR #125; PR
+   #173 replaces `network.rs`'s `Index` (backing cell implants and removing the
+   throwaway per-net bucket index in `index_members`) and adds
+   size/query-amortized lazy `StaticBvh<Rect, usize>` indexing for
+   `Drawn.shapes` in `measuring.rs`.
 
 ## Not chosen and deferred
 
@@ -2214,7 +2201,7 @@ contraction, LRU factor cache, and single-RHS solve).
   minimum-width wires and corners equally with wide plates, breaking current
   splitting on minimum-width routes and failing mesh-halving accuracy.
 - **Fixed-axis slab decomposition:** Already rejected in
-  [signoff.md](../internal/decisions/signoff.md#the-electromigration-test)
+  [signoff.md](../../internal/decisions/signoff.md#the-electromigration-test)
   because horizontal vs. vertical slabs diverged by 17.5% on `power_switch` and
   11.4% on `miller_ota`.
 - **Global 1-span splitting across wide pads:** Splitting only along edges that

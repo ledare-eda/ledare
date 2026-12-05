@@ -5667,7 +5667,7 @@ unclipped-face discretization artifacts. Full all-block qualification, `K = 3`
 vs. `K = 4` sweep, mesh-halving, four-size convergence, symmetry, anchor-offset,
 and 1,024-unit GF180MCU MIM array scaling measurements
 (`//ledare/signoff:mim_array_scaling_test`) are recorded in
-[scalable_signoff_mesh.md](../../proposals/scalable_signoff_mesh.md#acceptance-criteria-and-benchmarks).
+[scalable_signoff_mesh.md](../../proposals/done/scalable_signoff_mesh.md#acceptance-criteria-and-benchmarks).
 
 *Rejected:* retaining the piece-global Cartesian grid and raising `MOST_CELLS`
 alone (keeps quadratic line-projection memory and slow solves on large arrays);

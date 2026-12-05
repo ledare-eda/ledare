@@ -1742,8 +1742,9 @@ every one of them; the judge, the table and the sign-off view reach none:
 Splitting what the matching check uses out of the two electromigration crates,
 or the hazards' checks out of `cells`, edits a crate that the matching program
 links, and reruns every matching report (261). The electromigration crates are
-the mesh stream's too ([scalable_signoff_mesh.md](scalable_signoff_mesh.md)).
-Each split is a change of its own, after step 2
+the mesh stream's too
+([scalable_signoff_mesh.md](done/scalable_signoff_mesh.md)). Each split is a
+change of its own, after step 2
 ([What is left to decide](#what-is-left-to-decide), 3).
 
 A family keeps two packages: `ledare/signoff/<family>`, of its format, its words
