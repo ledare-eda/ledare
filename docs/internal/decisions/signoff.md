@@ -3579,12 +3579,12 @@ schematic device's terminal currents separately (`held_devices`). Parallel
 resistors or capacitors on the same flat nets (`A+B` in `net_names::matched`)
 may differ in size or, for capacitors, in plate order (`top` vs `bottom`);
 giving every extracted card an equal share of the combined current shifts the
-wiring drops seen by any other matched group sharing that net whenever parallel
-resistors carry unequal DC currents or parallel `gf180mcuD` MIM capacitors
-(whose model has a DC leakage conductance proportional to plate area, whereas
-`sky130A`'s MIM has no DC path, and whose capacitance also has a perimeter term)
-differ in size. `ledare/signoff/symmetry/allocation.rs` (`allocate_cards`, read
-by `groups::compare_groups` from the PDK descriptor's `ResistorClass` /
+wiring drops seen by any other matched group sharing that net whenever the
+members carry unequal DC currents: parallel resistors of different sizes, or
+parallel `gf180mcuD` MIM capacitors of different plate areas, whose model has a
+DC leakage conductance proportional to plate area (`sky130A`'s MIM has no DC
+path). `ledare/signoff/symmetry/allocation.rs` (`allocate_cards`, read by
+`groups::compare_groups` from the PDK descriptor's `ResistorClass` /
 `CapacitorClass` `SpiceGeometry` and `Simulation.length_unit_m`, including
 `sky130A` fixed-width resistors) scopes this attribution strictly to PDK
 resistors and PDK capacitors; MOSFETs and diodes keep the prior equal-share
