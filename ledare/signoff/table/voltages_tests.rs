@@ -2153,6 +2153,102 @@ fn an_estimate_error_shared_by_quantities_appears_once_on_its_row() {
     );
 }
 
+/// A row of two figures of one estimate, of which the block gives its own
+/// for one and the estimate's own, refused, for the other: the first is the
+/// block's, in the row's words and in its structured estimates, and the
+/// second the estimate's in both.
+#[test]
+fn a_row_of_an_applied_and_a_refused_own_figure_says_each_apart() {
+    let name = "estimated_forward_bias";
+    let mut report = Report {
+        pdk: "gf180mcuD".into(),
+        device_count: 2,
+        declared: vec!["the DC state midway".into()],
+        states: vec!["midway".into()],
+        ..Report::default()
+    };
+    for (device, kind) in [("MN", "nmos"), ("MP", "pmos")] {
+        report.terminals.push(Finding {
+            device: device.into(),
+            item: format!("{device}: forward V_DB"),
+            kind: kind.into(),
+            device_class: "core".into(),
+            quantity: "forward V_DB".into(),
+            estimate: name.into(),
+            limit_v: 0.3,
+            volts: 0.32,
+            beyond_v: 0.32,
+            ratio: 0.32 / 0.3,
+            over: true,
+            ..Finding::default()
+        });
+        report.estimated.push(EstimatedFigure {
+            hazard: "voltages".into(),
+            figure: format!("core: {kind}"),
+            field: "forward_bias".into(),
+            estimate: name.into(),
+            firmness: "Ledare's rough estimate".into(),
+            held: 1,
+            ..EstimatedFigure::default()
+        });
+    }
+    let mut taken = Taken::default();
+    taken.overridden.set(name, "the block's claim".to_string());
+    let mut own = Dict::new();
+    own.set("core: nmos", 0.35);
+    own.set("core: pmos", 0.3);
+    taken.figures.set(name, own);
+    let line = voltages_lines(&report, &forward_block(), &listed(&[], taken), None)
+        .unwrap()
+        .into_iter()
+        .find(|line| line.part == "junctions")
+        .unwrap();
+    assert!(
+        line.result
+            .contains("gives estimated_forward_bias's own figure of 'core: pmos', 0.3 V"),
+        "{}",
+        line.result
+    );
+    assert!(
+        line.by
+            .contains("`core: nmos` by the block's own figure, in place of"),
+        "{}",
+        line.by
+    );
+    assert!(
+        line.by
+            .contains("`core: pmos` by the PDK package's rough estimate"),
+        "{}",
+        line.by
+    );
+    let names =
+        |figures: &[Figure]| -> Vec<String> { figures.iter().map(|f| f.name.clone()).collect() };
+    let structured: Vec<(bool, Vec<String>, Vec<String>)> = line
+        .checked_by
+        .estimates
+        .iter()
+        .map(|e| {
+            (
+                e.taken == held_estimate::Taken::OVERRIDDEN,
+                names(&e.ledares),
+                names(&e.blocks),
+            )
+        })
+        .collect();
+    assert_eq!(
+        structured,
+        [
+            (false, vec!["core: pmos".to_string()], Vec::new()),
+            (
+                true,
+                vec!["core: nmos".to_string()],
+                vec!["core: nmos".to_string()]
+            ),
+        ]
+    );
+    assert_eq!(inconsistent(&line), Vec::<String>::new());
+}
+
 /// table_test.py's "a whole voltage error fails every applicable row": of
 /// the circuit's inventory, a MOSFET's three rows and a capacitor's.
 #[test]

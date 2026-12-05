@@ -1411,12 +1411,13 @@ with what is missing. The rest:
 So the sign-off table doesn't show "unchecked" beside a check that covers the
 row. A row that the PDK answers unchecked is estimated where anything gives a
 basis ("Estimates", below): SKY130's well bias, tap contacts, |V_GB| and matched
-sizes by GF180MCU's rules, which the PDK's answers leave unchecked, and
-GF180MCU's junctions' forward bias and its poly resistors' voltage by SKY130's
-ranges where its models are valid; GF180MCU's reverse bias stays unchecked, as
-proposals/done/estimates.md's decision 9 gives it no estimate. *Rejected:* a
-field per row (several are one PDK's, or a figure of another hazard); none for
-them (the table would have nothing to show).
+sizes by GF180MCU's rules, which the PDK's answers leave unchecked, GF180MCU's
+junctions' forward bias by GF's own junction model ("gf180mcuD's forward bias is
+0.3 V for every class and polarity, ...", below), and its poly resistors'
+voltage by SKY130's range where its models are valid; GF180MCU's reverse bias
+stays unchecked, as proposals/done/estimates.md's decision 9 gives it no
+estimate. *Rejected:* a field per row (several are one PDK's, or a figure of
+another hazard); none for them (the table would have nothing to show).
 
 **A PDK's tap distance is per device class: rules of steps by the diffusion's
 space to an n-well, each a figure that the PDK publishes for the class.**
@@ -2445,9 +2446,9 @@ this that's absurdly conservative just invites instinctive bypass":
 - 0.1 V is where SKY130's pfet_01v8 model stops being fitted, neither a physical
   threshold nor GF's; the split by polarity and class is an artifact of those
   fitting ranges.
-- A downstream ADC project's small logic library met the 0.1 V PMOS figure in
-  four cells (a NOR2's series PMOS node, two flip-flops, a divider), each a kick
-  through a gate's overlap 0.12 to 0.24 V above the supply for tens of
+- A downstream ADC project's small logic library exceeded the 0.1 V PMOS figure
+  in four cells (a NOR2's series PMOS node, two flip-flops, a divider), each a
+  kick through a gate's overlap 0.12 to 0.24 V above the supply for tens of
   picoseconds, and each took the same `estimate_override`, 0.3 V. Ledare's own
   inverter sat at 0.107 V and the buffer at 0.103 V on gf180mcuD, passing only
   within the transient's 7.4 mV tolerance: a figure that a minimal inverter

@@ -398,14 +398,17 @@ pub fn voltages_line(
         }
     }
     // An override is per class/polarity figure. An estimate can still hold
-    // another class on this row, or on another row, at its original figure.
+    // another class on this row, or on another row, at its original figure;
+    // and a figure that the block gives and the holding refused, the
+    // estimate's own, holds nothing (`own_figure` unset), so that the row
+    // says and structures it as the estimate's, beside one that is applied.
     let mut row_figures: Dict<Dict<f64>> = Dict::new();
     for (estimate, figures) in &taken.figures.items {
         let mut held_here = Dict::new();
         for (figure, value) in &figures.items {
             if found
                 .iter()
-                .any(|f| f.estimate == *estimate && figure_of(f) == *figure)
+                .any(|f| f.estimate == *estimate && figure_of(f) == *figure && f.own_figure)
             {
                 held_here.set(figure, *value);
             }
