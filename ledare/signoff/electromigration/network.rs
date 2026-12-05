@@ -3689,7 +3689,7 @@ impl AssembledSections {
             .iter()
             .filter(|item| matches!(item.span, Span::Diagonal { .. }))
             .count();
-        if diag_count > 1 {
+        if diag_count > 0 {
             diagonal_budget
                 .take_steps(diag_count.saturating_add(exact::sort_step_cost(diag_count)))?;
         }

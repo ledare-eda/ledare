@@ -3431,4 +3431,41 @@ fn append_layer_refuses_zero_budget_before_allocating_diagonal_buffers() {
         held < 4 << 10,
         "must not allocate diagonal buffers before checking budget, allocated {held} bytes"
     );
+
+    // A single diagonal section must also charge its 1-step partition debit
+    // before allocating or returning `Ok`.
+    let one_diag = || {
+        vec![BuiltSection {
+            span: Span::Diagonal {
+                x0: 0,
+                y0: 0,
+                x1: 1,
+                y1: 1,
+            },
+            exact_at: None,
+            faces: Vec::new(),
+            ends: None,
+        }]
+    };
+    let mut out_zero = AssembledSections::default();
+    let mut b_zero = DiagonalBudget {
+        steps_left: 0,
+        ..DiagonalBudget::default()
+    };
+    assert!(
+        matches!(
+            out_zero.append_layer("m1", one_diag(), &mut b_zero),
+            Err(Raised::Memory(_))
+        ),
+        "single diagonal must refuse at steps_left = 0"
+    );
+    let mut out_one = AssembledSections::default();
+    let mut b_one = DiagonalBudget {
+        steps_left: 1,
+        ..DiagonalBudget::default()
+    };
+    out_one
+        .append_layer("m1", one_diag(), &mut b_one)
+        .expect("single diagonal succeeds at steps_left = 1");
+    assert_eq!(b_one.steps_left, 0);
 }

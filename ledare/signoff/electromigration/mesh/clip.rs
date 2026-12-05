@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use super::coords::{CoordSpace, Dyadic, ExactCoord, LineKey, LocalCell, LocalCellBvh};
 use super::quadtree::{BuiltQuadtree, LeafBox, MOST_QUADTREE_NODES, PieceFeatures};
 use super::strip_bvh::sort_step_cost;
-use super::{Axis, CellCount, Mesh, MeshError, MeshMemoryError};
+use super::{Axis, CellCount, CellCountAccum, Mesh, MeshError, MeshMemoryError};
 use crate::Raised;
 use crate::exact::{U384, binary_search_steps};
 
@@ -1091,7 +1091,7 @@ fn clip_one_leaf(
     // up front so neither pass runs once `work_left` reaches zero and refusal
     // budgets stay invariant to `retain_budget` under `D_4`.
     charge_subrect_work(work_left, subs.count().saturating_mul(2)).map_err(map_clip)?;
-    let mut leaf_cells = CellCount::ZERO;
+    let mut leaf_cells = CellCountAccum::ZERO;
     subs.try_for_each(|sub| {
         let (pc, qc) = subrect_divisions_exact(
             sub[2] - sub[0],
@@ -1101,9 +1101,10 @@ fn clip_one_leaf(
             qt.aspect,
         )
         .map_err(LeafClipErr::Raised)?;
-        leaf_cells = leaf_cells.add(pc.mul(qc));
+        leaf_cells.add(pc.mul(qc));
         Ok(())
     })?;
+    let leaf_cells = leaf_cells.finish();
     if leaf_cells.exceeds_usize(leaf_cap) {
         return Err(LeafClipErr::Cells(leaf_cells));
     }

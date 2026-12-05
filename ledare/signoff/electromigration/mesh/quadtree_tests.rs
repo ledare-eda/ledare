@@ -9220,3 +9220,52 @@ fn unbounded_odd_span_rescale_charges_all_boxes_and_slots_before_shifting() {
     assert_eq!(slot_space.scale_shift, 3);
     assert_eq!(slots[1], Some([200, 0, 208, 8]));
 }
+
+/// Reflecting a plate whose clipped subrectangle cell products overflow `U384`
+/// must report an identical cell count lower bound in its refusal message
+/// (never drifting with non-associative `f64` traversal-order summation).
+#[test]
+fn reflected_overflow_aspect_refusal_prints_identical_cell_count() {
+    let plate = [rect(0, 0, 5, 1)];
+    let aspect = f64::from_bits(0x339c_67f8_b20f_c467);
+    let err_orig = meshed(&plate, MeshSize::int(16), aspect, &[rect(1, 0, 2, 1)], 3)
+        .expect_err("orig must refuse");
+    let err_refl = meshed(&plate, MeshSize::int(16), aspect, &[rect(3, 0, 4, 1)], 3)
+        .expect_err("reflected must refuse");
+    assert_eq!(
+        format!("{err_orig:?}"),
+        format!("{err_refl:?}"),
+        "refusal messages must match identically under reflection"
+    );
+
+    // Three exact `U384` terms whose sum exceeds `2^384` must also yield the
+    // exact same lower bound regardless of accumulation order.
+    let big_a = crate::mesh::CellCount::from_u384(crate::exact::U384::ONE.shl(383));
+    let big_b = crate::mesh::CellCount::from_u384(crate::exact::U384::ONE.shl(382));
+    let mut acc_ab = crate::mesh::CellCountAccum::ZERO;
+    for t in [big_a, big_a, big_b] {
+        acc_ab.add(t);
+    }
+    let mut acc_ba = crate::mesh::CellCountAccum::ZERO;
+    for t in [big_b, big_a, big_a] {
+        acc_ba.add(t);
+    }
+    assert_eq!(acc_ab.finish(), acc_ba.finish());
+    assert_eq!(
+        acc_ab.finish(),
+        crate::mesh::CellCount::from_f64(2.0_f64.powi(384))
+    );
+
+    // Adding `used` past `U384::MAX` degrades safely to `Approx(2^384)` without
+    // panicking or wrapping.
+    let max_u384 = crate::exact::U384::ZERO
+        .checked_add(crate::exact::U384::ONE.shl(383))
+        .expect("2^383")
+        .add(
+            crate::exact::U384::ONE
+                .shl(383)
+                .sub(crate::exact::U384::ONE),
+        );
+    let added = crate::mesh::CellCount::from_u384(max_u384).add_usize(1);
+    assert_eq!(added, crate::mesh::CellCount::from_f64(2.0_f64.powi(384)));
+}
