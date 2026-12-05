@@ -715,23 +715,23 @@ toolbox/signoff/voltages/voltages_report.rs, the resistor current check's and
 its guideline's toolbox/signoff/resistor_currents/resistor_currents_report.rs,
 each of its hazard, the high-voltage wells'
 toolbox/signoff/high_voltage_wells/high_voltage_wells_report.rs, the poly
-current check's and narrow poly's signoff/poly_currents/poly_currents_report.rs,
-each of its hazard, and the hot carrier check's
-signoff/hot_carriers/hot_carriers_report.rs, and each imports its own report's
-module; their Python wrappers, which run them as processes for the tests, share
-signoff/pool.py, which holds what they measure from (`Given`), and no check's
-code. The voltage check reads the electromigration check's pool through its
-readings, which the pool's readings action writes of it (`_pool_readings`),
-apart from the rest of that check, whose report it doesn't load ("The voltage
-check reads the electromigration check's simulations, ..."). So an edit of a
-check's report or its code reruns its own check's actions and the tests and
-sweep that read reports, no other check's action, no layout and no spec check;
-and its pool's planning only where the pool's planner carries the edited code,
-as each planner is a program apart from its report's
-(proposals/done/layout_in_rust.md, step 16b; "The symmetry, matching and
-electromigration checks' simulations, reports and arguments are rules ..."). An
-edit of code or a message that only the report's program carries reruns no
-planning (each of the electromigration and hot carrier checks'
+current check's and narrow poly's
+toolbox/signoff/poly_currents/poly_currents_report.rs, each of its hazard, and
+the hot carrier check's signoff/hot_carriers/hot_carriers_report.rs, and each
+imports its own report's module; their Python wrappers, which run them as
+processes for the tests, share signoff/pool.py, which holds what they measure
+from (`Given`), and no check's code. The voltage check reads the
+electromigration check's pool through its readings, which the pool's readings
+action writes of it (`_pool_readings`), apart from the rest of that check, whose
+report it doesn't load ("The voltage check reads the electromigration check's
+simulations, ..."). So an edit of a check's report or its code reruns its own
+check's actions and the tests and sweep that read reports, no other check's
+action, no layout and no spec check; and its pool's planning only where the
+pool's planner carries the edited code, as each planner is a program apart from
+its report's (proposals/done/layout_in_rust.md, step 16b; "The symmetry,
+matching and electromigration checks' simulations, reports and arguments are
+rules ..."). An edit of code or a message that only the report's program carries
+reruns no planning (each of the electromigration and hot carrier checks'
 `pool_programs_crates_test` names what its planner and the readings' program
 don't link); one of code that both carry, as the crate of the readings that the
 planners and the reports share (`signoff_readings`) or the symmetry check's
@@ -6467,17 +6467,19 @@ width by a check of its own beside the resistor current check, with poly meshed
 as metal is in each net's network of the electromigration check's code, at the
 DC states of that check's pool, at every condition of it; the activities are
 reported unchecked.** Its action, `<block>_<pdk>_poly_currents_report.binpb` of
-`:<block>_<pdk>_signoff_reports` (ledare/signoff/poly_currents/poly_currents.rs;
-its program signoff/poly_currents/poly_currents_report.rs, which a sweep and the
-tests run as a process through signoff/poly_currents/poly_currents_program.py),
-with its test, `:<block>_<pdk>_poly_currents`, reads the cells and the circuit
-that the layout action drew, the PDK's answer to the hazard and its poly's
-resistance (pdks_and_tools.md, "A PDK's poly figures are a most current per µm
-of a run's width and a least width of a run whose DC drop is critical, ...") and
-the pool's results, simulating nothing (ledare/signoff/electromigration/poly.rs,
-a crate apart from the electromigration package's, which the electromigration
-check's program doesn't contain, so that an edit of it reruns the poly checks
-alone):
+`:<block>_<pdk>_signoff_reports`
+(ledare/toolbox/signoff/poly_currents/poly_currents.rs; its program
+toolbox/signoff/poly_currents/poly_currents_report.rs, reading its per-tool
+`--config` file `PolyCurrentsConfig`, which a sweep and the tests run as a
+process through toolbox/signoff/poly_currents/poly_currents_program.py), with
+its test, `:<block>_<pdk>_poly_currents`, reads the cells and the circuit that
+the layout action drew, the PDK's answer to the hazard and its poly's resistance
+(pdks_and_tools.md, "A PDK's poly figures are a most current per µm of a run's
+width and a least width of a run whose DC drop is critical, ...") and the pool's
+results, simulating nothing (ledare/toolbox/signoff/poly_currents/poly.rs, a
+crate apart from the electromigration package's, linking framework
+`electromigration:network_rust`, which the electromigration check's program
+doesn't contain, so that an edit of it reruns the poly checks alone):
 
 - poly is a wire of the network, meshed at the layer's least width, at the
   catalogue's resistance per square of poly, typical, high and low
@@ -6541,7 +6543,7 @@ rough estimates fill them (`estimated_narrow_poly` and
 ..."). A run's DC drop is the spread along it of the mean potentials on either
 side of its cross-sections, from the network's solved potentials, its worst over
 the DC states, the conditions, the sets of resistances and the exits
-(signoff/electromigration/poly.rs's `Run`). Every `poly` `Span::Axis`
+(toolbox/signoff/poly_currents/poly.rs's `Run`). Every `poly` `Span::Axis`
 cross-section (whether extracted from a natural collinear face chain or
 completed via final-root coboundary) records length-weighted `SectionEnds` along
 consistent fixed physical sampling lines `x_c ± d`
@@ -6569,10 +6571,11 @@ current that a PDK prefers in a resistor is a hazard of its own, ..."): the
 catalogue marks a guideline by its answer, and the table rates each on a line of
 its own. Its action, `<block>_<pdk>_narrow_poly_report.binpb` of
 `:<block>_<pdk>_signoff_reports`, runs
-signoff/poly_currents/poly_currents_report.rs built of its hazard, which a sweep
-and the tests run through signoff/poly_currents/narrow_poly_program.py, given
-Ledare's estimates of its figures, and writes a `PolyCurrentsReport` marked a
-guideline, with the estimates (`estimated`); its test,
+toolbox/signoff/poly_currents/poly_currents_report.rs built of its hazard,
+reading its per-tool `--config` file (`PolyCurrentsConfig`), which a sweep and
+the tests run through toolbox/signoff/poly_currents/narrow_poly_program.py,
+given Ledare's estimates of its figures, and writes a `PolyCurrentsReport`
+marked a guideline, with the estimates (`estimated`); its test,
 `:<block>_<pdk>_narrow_poly`, judges it by
 signoff/poly_currents/poly_currents_reading.rs's verdict under its own key, with
 what the block declines or overrides of either estimate, the width a multiple of

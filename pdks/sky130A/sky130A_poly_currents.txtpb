@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+# proto-file: ledare/pdk/signoff.proto
+# proto-message: ledare.PolyCurrents
+#
+# Poly currents check configuration for sky130A. Held equal to
+# `poly_currents` in `sky130A_signoff.txtpb` until 2.18 drops the
+# catalogue's copy.
+
+unchecked {
+  reason: "SkyWater publishes no current limit for poly: periphery rule x.4 "
+          "leaves electromigration to electrical design rules that it doesn't "
+          "publish, and its standard cells' tech LEF, the source of its metals' "
+          "limits, has no poly layer"
+}

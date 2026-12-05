@@ -15,6 +15,24 @@ _HAZARDS = [
     "preferred_resistor_currents",
 ]
 
+def _intermediate_file(ctx, stem):
+    """Declares an intermediate `.binpb` in `_<name>/`, which `out` may not use."""
+    return ctx.actions.declare_file("_%s/%s.binpb" % (ctx.label.name, stem))
+
+def _check_out(ctx):
+    """Refuses an `out` that is `_<name>` or lies in that directory.
+
+    The rule's intermediates are there. The attribute's own package-relative
+    path is compared, so the check holds in another module too.
+    """
+    reserved = "_" + ctx.label.name
+    if ctx.attr.out == reserved or ctx.attr.out.startswith(reserved + "/"):
+        fail("%s: `out` %r is in %r, which holds the rule's intermediate files; name another" % (
+            ctx.label,
+            ctx.attr.out,
+            reserved + "/",
+        ))
+
 def _resistor_currents_config_impl(ctx):
     hazard = ctx.attr.hazard
     estimates = sorted(
@@ -34,9 +52,12 @@ def _resistor_currents_config_impl(ctx):
                 hint,
             ))
 
+    _check_out(ctx)
+    out = ctx.actions.declare_file(ctx.attr.out or (ctx.label.name + ".binpb"))
+
     own = ctx.file.src
     if own.extension == "txtpb":
-        compiled = ctx.actions.declare_file(ctx.label.name + "_own.binpb")
+        compiled = _intermediate_file(ctx, "own")
         binary_proto_action(
             ctx,
             src = own,
@@ -47,7 +68,6 @@ def _resistor_currents_config_impl(ctx):
         own = compiled
 
     estimate_files = [est.file for est in estimates]
-    out = ctx.actions.declare_file(ctx.attr.out or (ctx.label.name + ".binpb"))
     single_cpu_action(
         ctx,
         runner = ctx.attr._filler[DefaultInfo].files_to_run,

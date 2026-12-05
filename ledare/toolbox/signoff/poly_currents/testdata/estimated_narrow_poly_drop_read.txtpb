@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/pdk/estimates.proto
+# proto-message: ledare.PdkEstimate
+#
+# Synthetic sign-off estimate filling `narrow_poly.limits.drop` at 1 mV
+# (`fill_poly_currents_parity_test`).
+
+name: "estimated_narrow_poly_drop"
+phrase: "critical DC drop"
+missing: "Synthetic PDK states no critical DC drop"
+basis: RULE_OF_THUMB
+firmness: ROUGH
+source: "a tenth of a small matched pair's random offset"
+signoff { narrow_poly { limits { drop { drop { value: 1 unit: "mV" } } } } }

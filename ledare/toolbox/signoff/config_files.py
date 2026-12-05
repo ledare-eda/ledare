@@ -49,3 +49,15 @@ def preferred_resistor_currents(pdk: str) -> Path:
     """`pdk`'s compiled preferred `ResistorCurrents`
     (`<pdk>_preferred_resistor_currents_config.binpb`)."""
     return _path(pdk, "preferred_resistor_currents_config")
+
+
+def poly_currents(pdk: str) -> Path:
+    """`pdk`'s compiled `PolyCurrentsConfig` for `poly_currents`
+    (`<pdk>_poly_currents_config.binpb`)."""
+    return _path(pdk, "poly_currents_config")
+
+
+def narrow_poly(pdk: str) -> Path:
+    """`pdk`'s compiled `PolyCurrentsConfig` for `narrow_poly`
+    (`<pdk>_narrow_poly_config.binpb`)."""
+    return _path(pdk, "narrow_poly_config")

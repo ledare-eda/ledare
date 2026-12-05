@@ -26,6 +26,7 @@ load(
     "electromigration_tool",
     "hot_carriers_tool",
     "narrow_poly_tool",
+    "poly_currents_config",
     "poly_currents_tool",
     "resistor_currents_config",
     "resistor_currents_tool",
@@ -53,6 +54,9 @@ exports_files(
         "gf180mcuD_estimates.txtpb",
         "gf180mcuD_fill.txtpb",
         "gf180mcuD_lvs.txtpb",
+        "gf180mcuD_narrow_poly.txtpb",
+        "gf180mcuD_poly_currents.txtpb",
+        "gf180mcuD_poly_resistance.txtpb",
         "gf180mcuD_resistor_currents.txtpb",
         "gf180mcuD_signoff.txtpb",
         "gf180mcuD_signoff_tool.txtpb",
@@ -439,14 +443,31 @@ resistor_currents_tool(
     config = [":gf180mcuD_resistor_currents_config"],
 )
 
+poly_currents_config(
+    name = "gf180mcuD_poly_currents_config",
+    src = "gf180mcuD_poly_currents.txtpb",
+    poly_resistance = "gf180mcuD_poly_resistance.txtpb",
+)
+
 poly_currents_tool(
     name = "poly_currents_tool",
-    config = [":gf180mcuD_poly_currents_answers"],
+    config = [":gf180mcuD_poly_currents_config"],
+)
+
+poly_currents_config(
+    name = "gf180mcuD_narrow_poly_config",
+    src = "gf180mcuD_narrow_poly.txtpb",
+    estimates = [
+        ":estimated_narrow_poly",
+        ":estimated_narrow_poly_drop",
+    ],
+    hazard = "narrow_poly",
+    poly_resistance = "gf180mcuD_poly_resistance.txtpb",
 )
 
 narrow_poly_tool(
     name = "narrow_poly_tool",
-    config = [":gf180mcuD_narrow_poly_answers"],
+    config = [":gf180mcuD_narrow_poly_config"],
 )
 
 hot_carriers_tool(

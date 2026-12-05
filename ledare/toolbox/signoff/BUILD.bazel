@@ -61,6 +61,8 @@ py_library(
             "high_voltage_wells_config",
             "resistor_currents_config",
             "preferred_resistor_currents_config",
+            "poly_currents_config",
+            "narrow_poly_config",
         )
         if hasattr(targets, field)
     ],
@@ -113,12 +115,12 @@ alias(
 
 alias(
     name = "poly_currents_report",
-    actual = "//ledare/signoff/poly_currents:poly_currents_report",
+    actual = "//ledare/toolbox/signoff/poly_currents:poly_currents_report",
 )
 
 alias(
     name = "narrow_poly_report",
-    actual = "//ledare/signoff/poly_currents:narrow_poly_report",
+    actual = "//ledare/toolbox/signoff/poly_currents:narrow_poly_report",
 )
 
 alias(

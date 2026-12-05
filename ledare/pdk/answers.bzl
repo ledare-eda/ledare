@@ -55,8 +55,9 @@ ANSWERS = {
     "hot_carriers": struct(catalogue = True, answers_fields = ("hot_carriers",), all_signoff = False, planned = False),
     # The matching check's.
     "matching": struct(catalogue = True, answers_fields = ("matching",), all_signoff = False, planned = False),
-    # The poly checks', each of its own guideline or figure.
-    "narrow_poly": struct(catalogue = True, answers_fields = ("narrow_poly",), all_signoff = False, planned = False),
+    # Kept only for `signoff_table_rust_test` (`whole_table_tests.rs`, which
+    # reads a minimal answers set) until 2.18 drops `ANSWERS`; the poly
+    # checks read their own `PolyCurrentsConfig` since step 2.15b.
     "poly_currents": struct(catalogue = True, answers_fields = ("poly_currents",), all_signoff = False, planned = False),
     # The pool's planning, the electromigration check's and the hot carrier
     # check's, and every check that reads the pool, which find a use's

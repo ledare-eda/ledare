@@ -43,7 +43,6 @@ _PDKS = ("gf180mcuD", "sky130A")
 _SETS: dict[str, tuple[bool, tuple[str, ...] | None, bool]] = {
     "signoff": (True, check_estimates.SIGNOFF_ANSWERS, False),
     "matching": (True, ("matching",), False),
-    "narrow_poly": (True, ("narrow_poly",), False),
     "poly_currents": (True, ("poly_currents",), False),
     "hot_carriers": (True, ("hot_carriers",), False),
     "pool": (False, (), True),

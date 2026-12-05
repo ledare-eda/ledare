@@ -29,7 +29,7 @@ use signoff_readings::{
 };
 use signoff_rust_proto::ledare::poly_currents::Answer;
 use signoff_rust_proto::ledare::poly_figure::Figure;
-use signoff_rust_proto::ledare::{PolyCurrents, PolyFigure, PolyFigures, Signoff};
+use signoff_rust_proto::ledare::{PolyCurrents, PolyFigure, PolyFigures};
 use tech::Tech;
 
 #[cfg(test)]
@@ -319,10 +319,12 @@ pub fn held(
     Ok(found)
 }
 
-/// The answers filled from Ledare's estimates, as an answers file keeps
-/// them: the catalogue, and the hazard of each fill, in their order.
+/// The check's configuration filled from Ledare's estimates, as a
+/// `PolyCurrentsConfig` file keeps them: the hazard's filled answer, poly's
+/// resistance per square, and the hazard of each fill, in their order.
 pub struct Filled<'a> {
-    pub answers: &'a Signoff,
+    pub answer: &'a PolyCurrents,
+    pub poly_resistance: &'a LayerResistance,
     pub hazards: Vec<&'a str>,
 }
 
@@ -408,13 +410,7 @@ where
         pdk: pdk.name.clone(),
         ..Default::default()
     };
-    let unset = PolyCurrents::default();
-    let answer = if hazard == NARROW {
-        filled.answers.narrow_poly.as_option()
-    } else {
-        filled.answers.poly_currents.as_option()
-    }
-    .unwrap_or(&unset);
+    let answer = filled.answer;
     let declared = pool_measuring::declared(&readings);
     report.declared = declared.declared.clone();
     report.no_operating_point = declared.no_operating_point.clone();
@@ -498,15 +494,7 @@ where
             Given::Reason(_) => 0.0,
         })
         .collect();
-    let empty_resistance = LayerResistance::default();
-    let poly = resistances(
-        filled
-            .answers
-            .poly_resistance
-            .as_option()
-            .unwrap_or(&empty_resistance),
-        &pdk.name,
-    )?;
+    let poly = resistances(filled.poly_resistance, &pdk.name)?;
     report.poly_typical_ohms = poly.typical;
     report.poly_high_ohms = poly.high;
     report.poly_low_ohms = poly.low;

@@ -1551,19 +1551,29 @@ limit takes GF180MCU's contact's, though SKY130's poly, at 48.2 Ω a square, is
 6.6 times as resistive as GF180MCU's; `estimated_narrow_poly`, 5.3 item 4 whole,
 at MP.9's 2 of poly.1a's 0.15 µm, 0.30 µm; and `estimated_narrow_poly_drop`, 1
 mV, as on gf180mcuD. Its poly's resistance is Magic's `allpolynonres` too, 48.2
-Ω a square, 55.8 high and 42.2 low. `DescriptorTest` requires each answer's own
-figures or a reason each, `narrow_poly`'s marked a guideline, and poly's
-resistance of every PDK. *Rejected:* PL.10 in the descriptor's electromigration
-limits, a figure in each column (it states no temperature, and its form is
-HRES.11's, not the electromigration tables'); one hazard of both figures (the
-catalogue marks a guideline by its answer); poly's resistance in each answer, as
-it was (two copies of one figure, which could disagree, and an answer that a PDK
-leaves unchecked whole, as sky130A's, has none to give); a width of each class
-of devices, 3.3 V and 5 and 6 V (the guideline is of the layer, and twice the 5
-and 6 V least is within MP.9's range of the 3.3 V one's); SKY130's poly left
-unchecked, as SkyWater's own (each latch-up guideline that SkyWater doesn't
-publish is estimated from GF180MCU's, and a check that holds no figure on a PDK
-finds nothing there).
+Ω a square, 55.8 high and 42.2 low. Since step 2's 2.15b, the report programs
+read each hazard's `ledare.PolyCurrentsConfig`
+(`ledare/signoff/poly_currents/poly_currents_config.proto`) directly via
+`--config` (`<pdk>_poly_currents.txtpb` or `<pdk>_narrow_poly.txtpb` bundled
+with `<pdk>_poly_resistance.txtpb`, compiled and filled from the PDK package's
+`ledare_estimate` targets by `poly_currents_config` via
+`//ledare/toolbox/signoff/poly_currents:fill_poly_currents`), while the PDKs'
+sign-off catalogues keep their copies (`poly_resistance` is still read from the
+catalogue by the matching check until 2.18 gives matching a framework-owned
+configuration), held equal to the catalogues and `table` answers by
+`//ledare/toolbox/signoff/poly_currents:config_agreement_test`. `DescriptorTest`
+requires each answer's own figures or a reason each, `narrow_poly`'s marked a
+guideline, and poly's resistance of every PDK. *Rejected:* PL.10 in the
+descriptor's electromigration limits, a figure in each column (it states no
+temperature, and its form is HRES.11's, not the electromigration tables'); one
+hazard of both figures (the catalogue marks a guideline by its answer); poly's
+resistance in each answer, as it was (two copies of one figure, which could
+disagree, and an answer that a PDK leaves unchecked whole, as sky130A's, has
+none to give); a width of each class of devices, 3.3 V and 5 and 6 V (the
+guideline is of the layer, and twice the 5 and 6 V least is within MP.9's range
+of the 3.3 V one's); SKY130's poly left unchecked, as SkyWater's own (each
+latch-up guideline that SkyWater doesn't publish is estimated from GF180MCU's,
+and a check that holds no figure on a PDK finds nothing there).
 
 **A PDK's tap contacts figure is a least fraction of the channels' area, which
 each region's taps' contacts must exceed: GF180MCU's LU.7, 3 %, a guideline;

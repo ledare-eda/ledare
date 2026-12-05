@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/pdk/estimates.proto
+# proto-message: ledare.PdkEstimate
+#
+# Synthetic sign-off estimate filling `narrow_poly` whole while leaving `drop`
+# unchecked for a second estimate (`fill_poly_currents_parity_test`).
+
+name: "estimated_narrow_poly"
+phrase: "narrow poly"
+missing: "Synthetic PDK states no narrow poly guideline"
+basis: OTHER_PDK_RULE
+firmness: ROUGH
+source: "Another PDK's narrow poly guideline"
+signoff {
+  narrow_poly {
+    source: "Another PDK's narrow poly guideline"
+    guideline: true
+    limits {
+      figure { least_width_multiple: 2 }
+      drop { unchecked { reason: "Another PDK gives no critical DC drop" } }
+    }
+  }
+}

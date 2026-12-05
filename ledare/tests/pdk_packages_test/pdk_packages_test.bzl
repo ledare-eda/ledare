@@ -393,8 +393,9 @@ _EXPECTED_POOL_TOOL_TRAITS = {
         reads_signoff = False,
     ),
     "narrow_poly": struct(
-        answers_set = "narrow_poly",
+        answers_set = "",
         circuit_mode = False,
+        config_attr = "expected_narrow_poly_config",
         memory_mb = 1024,
         mnemonic = "LedareNarrowPolyReport",
         plans_pool = "",
@@ -408,8 +409,9 @@ _EXPECTED_POOL_TOOL_TRAITS = {
         reads_signoff = False,
     ),
     "poly_currents": struct(
-        answers_set = "poly_currents",
+        answers_set = "",
         circuit_mode = False,
+        config_attr = "expected_poly_currents_config",
         memory_mb = 1024,
         mnemonic = "LedarePolyCurrentsReport",
         plans_pool = "",
@@ -477,6 +479,8 @@ _TOOLS_AGREEMENT_ATTRS = {
     "expected_drc_config": attr.label_list(allow_files = True),
     "expected_drc_decks": attr.label(providers = [DrcConfigInfo]),
     "expected_high_voltage_wells_config": attr.label_list(allow_files = True),
+    "expected_narrow_poly_config": attr.label_list(allow_files = True),
+    "expected_poly_currents_config": attr.label_list(allow_files = True),
     "expected_preferred_resistor_currents_config": attr.label_list(allow_files = True),
     "expected_resistor_currents_config": attr.label_list(allow_files = True),
     "expected_voltages_config": attr.label_list(allow_files = True),
@@ -522,12 +526,12 @@ _TOOLS_AGREEMENT_ATTRS = {
     ),
     "_expected_narrow_poly_report": attr.label(
         cfg = "exec",
-        default = "//ledare/signoff/poly_currents:narrow_poly_report",
+        default = "//ledare/toolbox/signoff:narrow_poly_report",
         executable = True,
     ),
     "_expected_poly_currents_report": attr.label(
         cfg = "exec",
-        default = "//ledare/signoff/poly_currents:poly_currents_report",
+        default = "//ledare/toolbox/signoff:poly_currents_report",
         executable = True,
     ),
     "_expected_pool_readings": attr.label(

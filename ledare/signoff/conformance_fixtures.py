@@ -62,11 +62,7 @@ from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Currents
 from ledare.signoff.fixture_files import Fixture, PoolFixture, Program
 from ledare.signoff.flat_devices import flat_devices
-from ledare.signoff.poly_currents import (
-    poly_currents,
-    poly_currents_program,
-    poly_currents_report_pb2,
-)
+from ledare.signoff.poly_currents import poly_currents_report_pb2
 from ledare.signoff.readings import (
     VoltageReadings,
     Voltages,
@@ -80,6 +76,7 @@ from ledare.signoff.voltages import voltages_report_pb2
 from ledare.spec.conditions import SUPPLY_CLASS, Condition
 from ledare.toolbox.signoff import config_files
 from ledare.toolbox.signoff.high_voltage_wells import high_voltage_wells_program
+from ledare.toolbox.signoff.poly_currents import poly_currents, poly_currents_program
 from ledare.toolbox.signoff.resistor_currents import (
     preferred_resistor_currents_program,
     resistor_currents_program,
@@ -539,6 +536,23 @@ def _resistor_currents_configs(
     return configs
 
 
+def _poly_currents_configs(
+    hazard: str,
+) -> Callable[[PoolFixture], Sequence[bytes | Path]]:
+    reader = (
+        config_files.poly_currents
+        if hazard == poly_currents.CURRENTS
+        else config_files.narrow_poly
+    )
+
+    def configs(fixture: PoolFixture) -> Sequence[bytes | Path]:
+        if fixture.answers is not None:
+            return (fixture.answers.SerializeToString(),)
+        return (reader(fixture.pdk.name),)
+
+    return configs
+
+
 def _voltages_configs(fixture: PoolFixture) -> Sequence[bytes | Path]:
     if fixture.answers is not None:
         return (fixture.answers.SerializeToString(),)
@@ -570,7 +584,7 @@ PROGRAMS: Mapping[str, Program] = {
             poly_currents_program.PROGRAMS[hazard],
             signoff=False,
             cells=True,
-            answers=hazard,
+            configs=_poly_currents_configs(hazard),
             report=poly_currents_report_pb2.PolyCurrentsReport,
         )
         for hazard in (poly_currents.CURRENTS, poly_currents.NARROW)

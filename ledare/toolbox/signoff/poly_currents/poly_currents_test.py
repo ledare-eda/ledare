@@ -29,7 +29,7 @@ from ledare.circuit import circuit_pb2
 from ledare.layout.cell import Cell
 from ledare.layout.devices import passives
 from ledare.layout.tech import Tech
-from ledare.pdk import answers_files, check_estimates, signoff_answers_pb2, signoff_pb2
+from ledare.pdk import answers_files, check_estimates, signoff_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import signoff as signoff_lib
 from ledare.pdk import testing as pdk_testing
@@ -50,16 +50,20 @@ from ledare.signoff.electromigration.inverter_pools import POOLS
 from ledare.signoff.electromigration.testing import inverter_layout, lifetime
 from ledare.signoff.electromigration.testing_pb2 import Use
 from ledare.signoff.poly_currents import (
-    narrow_poly_program,
-    poly_currents_program,
+    poly_currents_config_pb2,
     poly_currents_report_pb2,
 )
-from ledare.signoff.poly_currents.poly_currents import CURRENTS, NARROW
-from ledare.signoff.poly_currents.poly_currents_program import PROGRAMS
 from ledare.signoff.readings import Readings
 from ledare.spec import spec as spec_lib
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Activity, Spec
+from ledare.toolbox.signoff import config_files
+from ledare.toolbox.signoff.poly_currents import (
+    narrow_poly_program,
+    poly_currents_program,
+)
+from ledare.toolbox.signoff.poly_currents.poly_currents import CURRENTS, NARROW
+from ledare.toolbox.signoff.poly_currents.poly_currents_program import PROGRAMS
 
 GF180 = pdk_testing.load("gf180mcuD")
 
@@ -248,10 +252,14 @@ def _given(
         if answers is not None:
             records, unmade = pool_program.recorded(answers.fills)
             assert not unmade, unmade
-            path = Path(directory) / "answers.binpb"
+            own = signoff_lib.load(pdk)
+            path = Path(directory) / "config.binpb"
             path.write_bytes(
-                signoff_answers_pb2.SignoffAnswers(
-                    answers=answers.answers, fills=records
+                poly_currents_config_pb2.PolyCurrentsConfig(
+                    own=getattr(own, hazard),
+                    answers=getattr(answers.answers, hazard),
+                    poly_resistance=answers.answers.poly_resistance,
+                    fills=records,
                 ).SerializeToString()
             )
         given = pool.Given(
@@ -461,8 +469,15 @@ def _run(hazard: str) -> poly_currents_report_pb2.PolyCurrentsReport:
         readings = Path(directory) / "readings.binpb"
         readings.write_bytes(
             fixture_pools.readings(
-                "ledare/signoff/poly_currents", "nominal_90_gf180mcuD_pool", hazard
+                "ledare/toolbox/signoff/poly_currents",
+                "nominal_90_gf180mcuD_pool",
+                hazard,
             )
+        )
+        config_path = (
+            config_files.poly_currents("gf180mcuD")
+            if hazard == CURRENTS
+            else config_files.narrow_poly("gf180mcuD")
         )
         written = programs.run(
             PROGRAMS[hazard],
@@ -475,7 +490,7 @@ def _run(hazard: str) -> poly_currents_report_pb2.PolyCurrentsReport:
                 "--block=//t",
                 "--readings={readings}",
                 "--pool-answers={pool_answers}",
-                "--answers={answers}",
+                "--config={config}",
                 "--report={report}",
             ],
             {
@@ -484,7 +499,7 @@ def _run(hazard: str) -> poly_currents_report_pb2.PolyCurrentsReport:
                 "descriptor": GF180.descriptor.SerializeToString(),
                 "readings": readings,
                 "pool_answers": Path(answers_files.path("gf180mcuD", "pool")),
-                "answers": Path(answers_files.path("gf180mcuD", hazard)),
+                "config": config_path,
             },
             ["report"],
         )["report"]
