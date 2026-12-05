@@ -571,8 +571,14 @@ action mnemonics and progress messages. `ledare_pdk` takes optional
 analysis—and exposes them on `PdkInfo` in place of the removed
 `physical_verification` and `fill_files` fields; a circuit-only PDK needs none,
 while `block_layout`, `layout_lvs`, and `layout_extraction` fail at analysis
-naming the PDK and missing kind if their tool is unset. Thin toolbox macros
-(`magic_extraction` in `ledare/toolbox/extraction/defs.bzl`, `netgen_lvs` in
+naming the PDK and missing kind if their tool is unset. `ledare_layout_tool`
+refuses `exec_compatible_with` at analysis (step 3.8): a layout tool's
+executables are exec-configured for the tool target's execution platform while
+the layout actions run on the layout target's, so setting `exec_compatible_with`
+on the tool target could silently split execution platforms on a mixed fleet
+until exec-platform alignment (such as matching exec groups or toolchain
+resolution) is supported. Thin toolbox macros (`magic_extraction` in
+`ledare/toolbox/extraction/defs.bzl`, `netgen_lvs` in
 `ledare/toolbox/lvs/defs.bzl`, and `pdk_fill` in `ledare/toolbox/fill/defs.bzl`)
 default to public aliases of today's executables so executable paths, command
 lines, inputs, outputs, and `actionKey`s remain unchanged while removing every
@@ -582,14 +588,20 @@ typed result, ..."), LVS's programs (`lvs_program` and `reference_netlist`) are
 the toolbox's own binaries since step 3.5 (signoff.md, "LVS is Magic extraction
 and netgen."), and fill's programs (`fill_program` and `fill_mirrored_program`)
 are the toolbox's own binaries since step 3.6 (layout_library.md, "A block
-carries its own fill, ..."). *Rejected:* keeping private fixed tool attributes
-on the layout rules (couples the framework to toolbox targets and prevents a PDK
-from naming its own tools); Bazel toolchain resolution
-(`proposals/pdk_packages.md`, decision 1: `ledare_pdk` returning `PdkInfo`
-supports per-target multi-PDK builds without global flags); defining an open
-layout-tool CLI interface in step 3.1 (today's three programs have distinct
-command lines, and keeping them unchanged avoids reruns until each tool moves
-onto its own configuration).
+carries its own fill, ..."). Until step 4.3b strips `Verification`'s dead tool
+fields (`magicrc`, `netgen_setup`, `extraction_magicrc`, and `fill`'s
+`klayout`/`magic` generator) from `pdk.proto`, `descriptor_agreement_test` in
+`ledare/toolbox/{extraction,lvs,fill}` holds each retained field equal to its
+tool's configuration. *Rejected:* keeping private fixed tool attributes on the
+layout rules (couples the framework to toolbox targets and prevents a PDK from
+naming its own tools); Bazel toolchain resolution (`proposals/pdk_packages.md`,
+decision 1: `ledare_pdk` returning `PdkInfo` supports per-target multi-PDK
+builds without global flags); defining an open layout-tool CLI interface in step
+3.1 (today's three programs have distinct command lines, and keeping them
+unchanged avoids reruns until each tool moves onto its own configuration);
+documenting "leave `exec_compatible_with` unset" without enforcing it at
+analysis (leaves a silent mixed-fleet mismatch where an explicit refusal costs
+no reruns).
 
 **A PDK names its simulator: a closed kind whose compile, merge and solve
 programs and model sets the pool rules take from `PdkInfo`

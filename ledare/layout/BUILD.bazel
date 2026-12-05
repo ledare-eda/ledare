@@ -17,6 +17,7 @@ load("//tools/buffa:defs.bzl", "buffa_rust_library")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
 load("//tools/proto:descriptor_set.bzl", "descriptor_set")
 load("//tools/pyo3:defs.bzl", "pyo3_module")
+load(":magic_testing_configs_test.bzl", "pdk_magic_configs")
 load(":rust_sources.bzl", "rust_sources")
 
 package(
@@ -982,14 +983,28 @@ py_library(
     srcs = ["eda.py"],
 )
 
+# Test-only catalogs mapping each PDK short name to its configured extraction
+# and LVS tool config files (`PdkInfo.extraction.config`, `PdkInfo.lvs.config`),
+# so `magic_testing` reads tool configurations instead of descriptor rc fields.
+pdk_magic_configs(
+    name = "magic_testing_configs",
+    testonly = True,
+    pdks = {pdk: PDK_TARGETS[pdk].pdk for pdk in PDKS},
+)
+
 # Batch Magic for the tests that run its scripts themselves.
 py_library(
     name = "magic_testing",
     testonly = True,
     srcs = ["magic_testing.py"],
+    data = [":magic_testing_configs"],
     deps = [
         ":eda",
+        "//ledare:runfiles",
         "//ledare/pdk",
+        "//ledare/pdk:manifest_py_pb2",
+        "//ledare/toolbox/extraction:config_py_pb2",
+        "//ledare/toolbox/lvs:config_py_pb2",
         "@rules_python//python/runfiles",
     ],
 )

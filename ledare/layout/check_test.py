@@ -989,7 +989,7 @@ extract all
         # `--magicrc`, in place of the extraction tool's configuration, which
         # names its rc file under the PDK's root alone: a copy of the PDK's
         # that loads the scaled technology.
-        rc = Path(extraction_check.descriptor_config(self.pdk).magicrc).name
+        rc = Path(magic_testing.extraction_config(self.pdk).magicrc).name
         script, loads = re.subn(
             r"(?m)^tech load .*$",
             lambda _: f"tech load {magic_testing.tcl_string(str(scaled_tech))}",

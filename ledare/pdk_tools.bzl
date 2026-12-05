@@ -81,6 +81,15 @@ def _check_text(label, attr_name, value, allow_empty = False):
     return value
 
 def _ledare_layout_tool_impl(ctx):
+    if ctx.attr.exec_compatible_with:
+        fail(
+            ("%s: `exec_compatible_with` is not supported on `ledare_layout_tool` (got %s): " +
+             "a layout tool's executables are exec-configured for this target's execution platform " +
+             "while layout actions run on the layout target's; leave `exec_compatible_with` unset") % (
+                ctx.label,
+                ", ".join([str(t.label) for t in ctx.attr.exec_compatible_with]),
+            ),
+        )
     kind = ctx.attr.kind
     mnemonic = _check_text(ctx.label, "mnemonic", ctx.attr.mnemonic)
     progress_message = _check_text(ctx.label, "progress_message", ctx.attr.progress_message, allow_empty = True)

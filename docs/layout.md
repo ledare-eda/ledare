@@ -1796,7 +1796,9 @@ to a net with a tap row of the net, a substrate tie.
 ### Fill
 
 Every layout carries its own fill. After the layout action draws the cell
-(`<block>_<pdk>_drawn.gds`), a second action fills it with the PDK's own
+(`<block>_<pdk>_drawn.gds`), a second action runs the PDK's configured fill tool
+(`ledare_pdk.fill`, configured by `<pdk>_fill.txtpb` while the fill policy stays
+in the descriptor; see [pdks.md](pdks.md#layout-tools)) with the PDK's own
 generator, GF180MCU's KLayout fill scripts or SkyWater's Magic fill style, and
 writes the block's GDS (`<block>_<pdk>.gds`), which every check reads: DRC, LVS,
 extraction and every post-layout spec include the fill, which extraction reads
@@ -2039,14 +2041,25 @@ class adds a fixture.
 Each check below `finish`, DRC and LVS, sign-off, matching, symmetry,
 electromigration, the voltages, the resistors' currents, the poly's currents and
 the high-voltage wells, is a build action that writes its report, whether or not
-the layout passes, `<block>_<pdk>_<check>_report.binpb` in `bazel-bin` (DRC's
-two, the DRC package's run of its decks and Ledare's adapting of its report, so
-that an edit of the adapting reruns no deck), and a small test that reads it and
-judges it by what the block lists. LVS, symmetry and matching have a report and
-test target each (`:<block>_<pdk>_lvs_report` / `:<block>_<pdk>_lvs`, ...). The
-checks that the PDK lists are runs of one reports target on the PDK,
-`:<block>_<pdk>_signoff_reports`, one run of each tool that the PDK lists, with
-an output group of each check that a run answers, named by its key, so that
+the layout passes, `<block>_<pdk>_<check>_report.binpb` in `bazel-bin`, and a
+small test that reads it and judges it by what the block lists. The layout tools
+come from the PDK's `ledare_pdk` target ([pdks.md](pdks.md#layout-tools)): DRC
+runs the PDK's `drc_tool` in two actions—the PDK-independent DRC runner on the
+PDK's `drc_config` (`decks`, separate from judge-only `config`) and Ledare's
+report adapter (`ledare/toolbox/drc`), so that an edit of the adapter reruns no
+deck; LVS (`:<block>_<pdk>_lvs_report`) runs the PDK's `lvs` tool in two actions
+on the layout's drawn circuit, writing the reference netlist
+(`<block>_<pdk>.spice`) and comparing the layout against it
+(`<block>_<pdk>_lvs_report.binpb` and `<block>_<pdk>_lvs.report`); and
+extraction (`:<block>_<pdk>_extraction`) runs the PDK's `extraction` tool to
+write its typed result (`<block>_<pdk>_extraction.binpb`, in the `extraction`
+output group, read by the post-layout spec and symmetry checks) and its SPICE
+text (`<block>_<pdk>_extracted.spice`, as the target's file). LVS, symmetry and
+matching have a report and test target each (`:<block>_<pdk>_lvs_report` /
+`:<block>_<pdk>_lvs`, ...). The checks that the PDK lists are runs of one
+reports target on the PDK, `:<block>_<pdk>_signoff_reports`, one run of each
+tool that the PDK lists, with an output group of each check that a run answers,
+named by its key, so that
 `bazel build :<block>_<pdk>_signoff_reports --output_groups=drc` runs DRC alone
 and `bazel build :<block>_<pdk>_signoff_reports` runs every check; and one small
 test, `:<block>_<pdk>_signoff`, judges every entry of the PDK's list in list
@@ -2503,15 +2516,16 @@ than its fingers times its multiplier in the cell.
 A cell's dummies (see [Dummies](#dummies)) reach the checks that compare its
 devices with the schematic's by the cell: `ledare_block`'s layout writes the
 cells as data beside the GDS (`<block>_<pdk>_cells.binpb`, a `Library`), and the
-netlist that LVS compares the layout with is the schematic's with each cell's
-dummies added to its module's subcircuit (`ledare/layout/dummies.py`), so that
-LVS checks them by their connections and sizes as it checks every device; the
-extraction's names check takes an extracted device on a dummy's nets as that
-dummy, and reports a dummy that isn't extracted; and the symmetry test's
-terminals leave them out, as devices that aren't the schematic's. Post-layout
-simulation has them from extraction, as devices that stay off and load the nets
-of the regions they share. Each pinned layout golden test recognises the fingers
-of every layout it reads or draws (see
+LVS target's first action (`ledare/toolbox/lvs/reference_netlist.rs`;
+`ledare/layout/dummies.py` in tests) writes the reference netlist that LVS
+compares the layout with from the schematic with each cell's dummies added to
+its module's subcircuit, so that LVS checks them by their connections and sizes
+as it checks every device; the extraction's names check takes an extracted
+device on a dummy's nets as that dummy, and reports a dummy that isn't
+extracted; and the symmetry test's terminals leave them out, as devices that
+aren't the schematic's. Post-layout simulation has them from extraction, as
+devices that stay off and load the nets of the regions they share. Each pinned
+layout golden test recognises the fingers of every layout it reads or draws (see
 [Changing what layout code draws](#changing-what-layout-code-draws)).
 
 The cells record the MIM capacitors and resistors that they turn a quarter, by a

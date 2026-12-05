@@ -7,6 +7,7 @@ validation, `ledare_values` process checks, alias/library `_facts`, and
 step 1)."""
 
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
@@ -4027,6 +4028,23 @@ fails_to_build_test(
     name = "layout_tool_non_executable_tool_refused_test",
     message = "tools[\"magic\"] (@@//ledare/tests/pdk_packages_test:non_executable_tool_target) must be an executable target",
     target_under_test = ":bad_tool_non_executable",
+)
+
+ledare_layout_tool(
+    name = "bad_extraction_exec_compatible_with",
+    config = ["child.bench"],
+    exec_compatible_with = HOST_CONSTRAINTS,
+    kind = "extraction",
+    mnemonic = "LedareExtract",
+    program = ":fixture_extract_bin",
+    tags = ["manual"],
+    tools = {"magic": ":fixture_magic_bin"},
+)
+
+fails_to_build_test(
+    name = "layout_tool_exec_compatible_with_refused_test",
+    message = "`exec_compatible_with` is not supported on `ledare_layout_tool`",
+    target_under_test = ":bad_extraction_exec_compatible_with",
 )
 
 # 17. Step 2.12: `ledare_estimate` and `ledare_pdk.estimates` analysis-time
