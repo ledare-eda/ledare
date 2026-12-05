@@ -84,20 +84,21 @@ code that the loop would have converted.
 - **Its accuracy is step 2's to establish and to hold by a test.** What is
   measured here ([below](#the-card-at-its-values-bounds)) is of ngspice's card
   with the control's low pin grounded, against two allowances that a test can
-  keep apart: 1e-8 of the law's for the card's arithmetic, and what four last
-  places of the control move the law by, as a simulator reads the control's
-  value and the threshold from decimal numbers and solves the control's node,
-  each to a last place of a double. Every one of 2,750 cases is within them, the
-  worst 2 in 100,000 from the law's current. That is not the accuracy that a
-  fixture may rely on. The second allowance grows with the control's level over
-  the width, to 6 in 100,000 at a legal band at 524,288.001 V; and where both
-  control pins stand at a level the solve loses that level's last places too,
-  which the grounded cases don't show: with both pins at 3.3 V and no difference
-  between them, a band of 1 nV gave a current through the switch 3.2e-6 from the
-  law's, where the card's own current was the law's and with both pins grounded
-  it was within 5e-11; with both at 1 MV it was wrong altogether. A comparator's
-  band of 20 µV between pins at 3.3 V is twenty thousand times wider than that
-  band.
+  keep apart: 1e-8 of the law's for the card's arithmetic, and what the law
+  moves by where the control moves by four last places of the greater of its own
+  magnitude and the threshold's. The four is what these cases needed, where a
+  source drives the control, with three one is outside; it is no bound on a
+  control that a circuit makes, whose solve can be further out. Every one of
+  2,750 cases is within the two, the worst 2 in 100,000 from the law's current.
+  That is not the accuracy that a fixture may rely on. The second allowance
+  grows with the control's level over the width, to 6 in 100,000 at a legal band
+  at 524,288.001 V; and where both control pins stand at a level the solve loses
+  that level's last places too, which the grounded cases don't show: with both
+  pins at 3.3 V and no difference between them, a band of 1 nV gave a current
+  through the switch 3.2e-6 from the law's, where the card's own current was the
+  law's and with both pins grounded it was within 5e-11; with both at 1 MV it
+  was wrong altogether. A comparator's band of 20 µV between pins at 3.3 V is
+  twenty thousand times wider than that band.
 - **`vcvs(gain)`** and **`vccs(transconductance)`** have pins `p`, `n`, `cp` and
   `cn`, as parts.py's and circuit.proto's `Vcvs` and `Vccs` have.
 - The control is a net, never a waveform of the element's own. A fixture's
@@ -169,14 +170,15 @@ elements check:
 - **The aperture starts a settling time before the clock enters that band:** the
   time that the pair's node and the first hold take to follow the difference,
   some time constants of `on` and their capacitances.
-- **The level that the second hold passes on is within the block's thresholds
-  from its setup before the block reads it until it has read it,** which the
-  bench checks over that window and no longer. The transfer takes some time
-  constants after the first hold is off. The two holds are no latch: while the
-  clock is inside their bands both conduct, and each leaks through its `off`, so
-  the level is not held from one fall to the next whatever the clock does. With
-  the clock's rise slowed to 20 ms, a decision of 3.3 V that stood through its
-  read went to 3.3 nV on that rise, before the next fall.
+- **The level that the second hold passes on meets the block's threshold for the
+  decision that the aperture selected, from its setup before the block reads it
+  until it has read it,** which the bench checks over that window and no longer:
+  a level that is a valid one and the other decision's fails it. The transfer
+  takes some time constants after the first hold is off. The two holds are no
+  latch: while the clock is inside their bands both conduct, and each leaks
+  through its `off`, so the level is not held from one fall to the next whatever
+  the clock does. With the clock's rise slowed to 20 ms, a decision of 3.3 V
+  that stood through its read went to 3.3 nV on that rise, before the next fall.
 
 Measured on the pair and one hold alone, with the previous decision the opposite
 one, a band of 20 µV, switches of 1 kΩ and a hold capacitor of 100 fF, the level
@@ -228,11 +230,11 @@ logarithms are written as numbers, and `high` and `low` are the threshold in two
 numbers, its first ten digits and the rest. The card rounds nowhere that it
 needn't:
 
-- **The threshold stands in two numbers** because ngspice's compatibility pass,
-  which every deck runs under (`set ngbehavior=hsa`), rewrites each number of a
-  `B` card to eleven digits. A threshold of π V in one number, with a band of
-  3.2 nV, gave 0.906 of the law's current at the band's middle; in two it is
-  read as a source's value is, to a last place.
+- **The threshold stands in two numbers** because ngspice rewrites each number
+  of a `B` card to eleven digits, with the startup line of the decks measured
+  here and without it. A threshold of π V in one number, with a band of 3.2 nV,
+  gave 0.906 of the law's current at the band's middle; in two it is read as a
+  source's value is, to a last place.
 - **The place is taken from the band's centre,** never from its low end, which a
   narrow band's threshold absorbs.
 - **The logarithms are taken apart,** and `off` is at least twice `on`, so that
@@ -277,8 +279,9 @@ times the resistances' span over the width, so that it is defined where the
 law's slope is 0, and what those last places move the law's slope by. A figure
 that is missing or not finite fails.
 
-How ngspice reads 305 numbers of many digits, which is where the last places
-come from:
+How ngspice reads 305 numbers of many digits, which is one place that last
+places are lost; the four of the tolerance are what the cases needed, not a sum
+of these:
 
 | Number | Read exactly | The worst |
 | -- | -- | -- |
@@ -446,8 +449,9 @@ ps:
 
 The readings are of the kinds that the spec's types take, not the types' own:
 the inputs 150 ps before the middle of the last cycle's rising edge of the
-clock, the last decision's time from that middle to the outputs' difference
-crossing half the supply, and the supply's charge in the last cycle.
+clock, the last decision's time from that middle to the magnitude of the
+outputs' difference crossing half the supply, and the supply's charge in the
+last cycle.
 
 | Deck | Variant | `inp`, `inn` | Decision's time | Supply's charge | Accepted, rejected |
 | -- | -- | -- | -- | -- | -- |
