@@ -20,6 +20,7 @@ alone, as `ledare_variant` makes a variant's.
 
 load("//ledare:block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
 load("//ledare:listing.bzl", "unsimulated_words")
+load("//ledare:pdk_checks.bzl", "PdkCheckToolInfo")
 load("//ledare:runfiles.bzl", "rlocationpath")
 load("//ledare:single_cpu.bzl", "single_cpu_action")
 
@@ -1419,24 +1420,26 @@ block_layout = rule(
     },
 )
 
-def drc_actions(ctx, layout, name, report, files, runner, adapter, mnemonic, progress_message, adapter_mnemonic, adapter_progress_message, memory = 512):
+def drc_actions(ctx, layout, name, report, files, runner, adapter, decks, mnemonic, progress_message, adapter_mnemonic, adapter_progress_message, memory = 512):
     """Declares DRC of a layout: the DRC package's run and its adapting.
 
     Two actions. The run of the decks, its top the GDS's one, writes the package's report
     and its native databases, `<name>_run.binpb` and `<name>_run_files`,
     which the adapting step reads with the cells, writing Ledare's report,
     `report`, and the decks' files as Ledare names them, `files`. The run
-    reads no tool's configuration: what a deck's rules mean is its judge's.
+    reads `decks` (`DrcConfigInfo`) and none of the tool's judge-only
+    configuration: what a deck's rules mean is its judge's.
 
     Args:
       ctx: The rule's context.
-      layout: The layout's LedareLayoutInfo, of which the run reads its
-        process, `pdk`, and its GDS, and the adapting its cells.
+      layout: The layout's LedareLayoutInfo, of which the run reads its GDS,
+        and the adapting its cells.
       name: The run's outputs' prefix in the package.
       report: The File of Ledare's DrcReport.
       files: The directory File of the decks' files as Ledare names them.
       runner: The DRC package's check, a FilesToRunProvider.
       adapter: Ledare's adapter, a FilesToRunProvider.
+      decks: The PDK's DRC deck configuration (`DrcConfigInfo`).
       mnemonic: The run's mnemonic.
       progress_message: The run's progress message.
       adapter_mnemonic: The adapting's mnemonic.
@@ -1445,16 +1448,25 @@ def drc_actions(ctx, layout, name, report, files, runner, adapter, mnemonic, pro
     """
     run = ctx.actions.declare_file(name + "_run.binpb")
     run_files = ctx.actions.declare_directory(name + "_run_files")
+    args = [
+        "--config=" + decks.decks.path,
+        "--gds=" + layout.gds.path,
+        "--report=" + run.path,
+        "--files=" + run_files.path,
+    ]
+    direct_inputs = [layout.gds, decks.decks]
+    if decks.output_kinds != None:
+        args.append("--output-kinds=" + decks.output_kinds.path)
+        direct_inputs.append(decks.output_kinds)
+    if decks.pdk_root:
+        args.append("--pdk-root=" + decks.pdk_root)
+    if decks.package_root:
+        args.append("--package-root=" + decks.package_root)
     single_cpu_action(
         ctx,
         runner = runner,
-        args = [
-            "--pdk=" + layout.pdk,
-            "--gds=" + layout.gds.path,
-            "--report=" + run.path,
-            "--files=" + run_files.path,
-        ],
-        inputs = [layout.gds],
+        args = args,
+        inputs = depset(direct_inputs, transitive = [decks.own_decks, decks.pdk_files]),
         outputs = [run, run_files],
         use_default_shell_env = True,
         mnemonic = mnemonic,
@@ -1481,6 +1493,9 @@ def drc_actions(ctx, layout, name, report, files, runner, adapter, mnemonic, pro
 
 def _layout_drc_impl(ctx):
     layout = ctx.attr.layout[LedareLayoutInfo]
+    tool = ctx.attr.tool[PdkCheckToolInfo]
+    if tool.shape != "drc":
+        fail("%s: `tool` %s has shape %r, expected \"drc\"" % (ctx.label, tool.label, tool.shape))
     report = ctx.outputs.report
     files = ctx.actions.declare_directory(ctx.attr.files)
     drc_actions(
@@ -1489,12 +1504,14 @@ def _layout_drc_impl(ctx):
         ctx.label.name,
         report,
         files,
-        runner = ctx.attr._check[DefaultInfo].files_to_run,
-        adapter = ctx.attr._adapt[DefaultInfo].files_to_run,
-        mnemonic = "LedareDrc",
-        progress_message = "Checking the layout of %{label} by its PDK's DRC decks",
-        adapter_mnemonic = "LedareDrcAdapt",
-        adapter_progress_message = "Adapting the DRC report of %{label}",
+        runner = tool.program,
+        adapter = tool.adapter,
+        decks = tool.decks,
+        mnemonic = tool.mnemonic,
+        progress_message = tool.progress_message,
+        adapter_mnemonic = tool.adapter_mnemonic,
+        adapter_progress_message = tool.adapter_progress_message,
+        memory = tool.memory_mb or 512,
     )
     return [
         DefaultInfo(
@@ -1505,15 +1522,13 @@ def _layout_drc_impl(ctx):
     ]
 
 # DRC of a layout that no block draws, a test's fixture's
-# (ledare/signoff/drc's `variants_fixture_layout`), with the decks that drc
-# configures: DRC's two actions (`drc_actions`), the DRC package's run of its
-# decks (`//third_party/drc:check`), and the adapting of its report for
-# Ledare (ledare/signoff/drc's `drc_adapt`), which writes the report whether
+# (ledare/signoff/drc's `variants_fixture_layout`), with the DRC tool passed
+# in `tool`: DRC's two actions (`drc_actions`), the runner's run of `tool.decks`,
+# and the adapting of its report for Ledare, which writes the report whether
 # or not the layout passes; the run fails, with the decks' logs, where a deck
 # does. A block's DRC is a run of its sign-off reports (`signoff_reports`,
 # ledare/signoff_reports.bzl), of the same two actions. On one CPU, as
-# Ledare's actions are, KLayout's deck on one thread. The run's tools carry
-# the files of the PDKs that they read, every PDK's, as LVS's do.
+# Ledare's actions are, KLayout's deck on one thread.
 layout_drc = rule(
     implementation = _layout_drc_impl,
     attrs = {
@@ -1523,8 +1538,8 @@ layout_drc = rule(
         # The layout's LedareLayoutInfo.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
         "report": attr.output(mandatory = True),
-        "_adapt": attr.label(default = "//ledare/signoff/drc:drc_adapt", executable = True, cfg = "exec"),
-        "_check": attr.label(default = "//third_party/drc:check", executable = True, cfg = "exec"),
+        # The configured DRC tool (`drc_tool`, `shape = "drc"`).
+        "tool": attr.label(mandatory = True, providers = [PdkCheckToolInfo]),
     },
 )
 

@@ -20,7 +20,7 @@ from pathlib import Path
 from ledare.layout import plate_end_pad_case
 from ledare.layout.geometry import Rect
 from ledare.pdk import testing as pdk_testing
-from ledare.signoff.drc import drc_check
+from ledare.toolbox.drc import drc_check
 
 CHECK = False
 

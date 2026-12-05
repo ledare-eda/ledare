@@ -28,7 +28,7 @@ from python.runfiles import runfiles
 from ledare.layout import dummies, gds, reference_netlist
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.tech import Tech
-from ledare.signoff.drc import drc_check
+from ledare.toolbox.drc import drc_check
 from ledare.toolbox.lvs import lvs_check
 
 PDK = MAGIC = NETGEN = ""

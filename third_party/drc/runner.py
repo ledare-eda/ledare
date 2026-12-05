@@ -17,10 +17,10 @@ import re
 import subprocess
 import xml.etree.ElementTree as ET
 from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_EVEN, Decimal
-from functools import lru_cache
 from pathlib import Path
 
 import klayout.db as kdb
+from google.protobuf.message import DecodeError
 from klayout.rdb import RdbItemValue
 
 from third_party.drc import (
@@ -30,7 +30,7 @@ from third_party.drc import (
     report_pb2,
     rules_pb2,
 )
-from third_party.drc.resources import Resources, locate_package, validate
+from third_party.drc.resources import Resources, validate
 
 _MARK = "DRC_PACKAGE"
 
@@ -77,7 +77,7 @@ def _magic(
             "-dnull",
             "-noconsole",
             "-rcfile",
-            str(resources.pdk_root / setup.magicrc),
+            str(resources.pdk_path(setup.magicrc)),
             "script.tcl",
         ],
         cwd=work,
@@ -99,7 +99,7 @@ def _magic(
     if len(loaded) != 1:
         raise ToolError("Magic did not identify its loaded technology file")
     actual = (work / loaded[0]).resolve()
-    expected = (resources.pdk_root / setup.tech).resolve()
+    expected = resources.pdk_path(setup.tech).resolve()
     if actual != expected:
         try:
             same = (
@@ -157,7 +157,7 @@ foreach {{why boxes}} [drc listall why] {{
     rules = {
         why: report_pb2.Rule(description=why)
         for why in magic_rules.drc_rules(
-            resources.pdk_root / config.setup.tech, config.style, scales[0]
+            resources.pdk_path(config.setup.tech), config.style, scales[0]
         )
     }
     current: report_pb2.Rule | None = None
@@ -624,7 +624,7 @@ puts "{_MARK} AFTER [feedback count]"
     rules = {
         why: report_pb2.Rule(description=why)
         for why in magic_rules.antenna_rules(
-            resources.pdk_root / config.setup.tech, config.style
+            resources.pdk_path(config.setup.tech), config.style
         )
     }
     figures: dict[str, float] = {}
@@ -668,9 +668,8 @@ puts "{_MARK} AFTER [feedback count]"
     return [rules[why] for why in sorted(rules)]
 
 
-@lru_cache(maxsize=2)
 def _output_kinds(
-    pdk: str,
+    path: Path | None,
 ) -> dict[
     tuple[str, str],
     tuple[rules_pb2.RuleKind, tuple[rules_pb2.GuidelinePurpose, ...], str, str],
@@ -680,10 +679,14 @@ def _output_kinds(
     The table is compiled from the PDK's ledger at build time
     (output_kinds.py), so that a run parses no ledger text, and an edit of
     the ledger that changes no output's classification reruns no check.
+    Without a table, every output is a mandatory rule.
     """
-    table = output_kinds_pb2.OutputKinds.FromString(
-        locate_package(f"{pdk}/output_kinds.binpb").read_bytes()
-    )
+    if path is None:
+        return {}
+    try:
+        table = output_kinds_pb2.OutputKinds.FromString(path.read_bytes())
+    except DecodeError as error:
+        raise ValueError(f"cannot decode output kinds {path}: {error}") from error
     return {
         (output.deck, output.name): (
             output.kind,
@@ -741,7 +744,7 @@ def check(
         pdk=config.pdk,
         gds_sha256=hashlib.sha256(gds.read_bytes()).hexdigest(),
     )
-    classifications = _output_kinds(config.pdk)
+    classifications = _output_kinds(resources.output_kinds)
     for deck in config.decks:
         directory = work / deck.id
         kind = deck.WhichOneof("runner")

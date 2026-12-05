@@ -13,6 +13,7 @@ Re-exported from `//ledare:pdk.bzl` so a PDK package needs one `load`.
 
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
 load("//ledare/signoff:program.bzl", "LedareProgramInfo", _PdkCheckProgramInfo = "PdkCheckProgramInfo")
+load("//third_party/drc:defs.bzl", "DrcConfigInfo")
 load("//tools/proto:binary_proto.bzl", "binary_proto_action")
 
 visibility("public")
@@ -224,6 +225,7 @@ PdkCheckToolInfo = provider(
         "circuit_mode": "Whether this tool can run on a schematic circuit without a layout.",
         "circuit_progress_message": "Bazel progress message for circuit-only mode, or empty string.",
         "config": "Depset of configuration Files passed to this tool.",
+        "decks": "DrcConfigInfo of the configured DRC decks (`shape = \"drc\"`), or None.",
         "label": "Canonical Label of the `ledare_check_tool` target.",
         "memory_mb": "Memory reservation in MB as the tool states it: 512 or 1024, or 0 for the runner's default, 512; a block's sign-off reports fault the run of a tool that states another, so that no other run fails with it.",
         "mnemonic": "Bazel action mnemonic for this tool's primary action.",
@@ -485,6 +487,8 @@ def _ledare_check_tool_impl(ctx):
             fail("%s: shape \"drc\" requires `adapter`" % ctx.label)
         if not adapter_mnemonic:
             fail("%s: shape \"drc\" requires `adapter_mnemonic`" % ctx.label)
+        if ctx.attr.decks == None:
+            fail("%s: shape \"drc\" requires `decks`" % ctx.label)
         if reads_pools:
             fail("%s: shape \"drc\" cannot set `reads_pools`" % ctx.label)
         if plans_pool:
@@ -502,6 +506,8 @@ def _ledare_check_tool_impl(ctx):
     elif shape == "signoff":
         if ctx.attr.adapter != None or adapter_mnemonic or adapter_progress_message:
             fail("%s: shape \"signoff\" cannot set `adapter`, `adapter_mnemonic`, or `adapter_progress_message`" % ctx.label)
+        if ctx.attr.decks != None:
+            fail("%s: shape \"signoff\" cannot set `decks`" % ctx.label)
         if reads_pools:
             fail("%s: shape \"signoff\" cannot set `reads_pools`" % ctx.label)
         if plans_pool:
@@ -517,6 +523,8 @@ def _ledare_check_tool_impl(ctx):
     elif shape == "pool_check":
         if ctx.attr.adapter != None or adapter_mnemonic or adapter_progress_message:
             fail("%s: shape \"pool_check\" cannot set `adapter`, `adapter_mnemonic`, or `adapter_progress_message`" % ctx.label)
+        if ctx.attr.decks != None:
+            fail("%s: shape \"pool_check\" cannot set `decks`" % ctx.label)
         if circuit_mnemonic or circuit_progress_message:
             fail("%s: shape \"pool_check\" cannot set `circuit_mnemonic` or `circuit_progress_message`" % ctx.label)
         if not reads_pools:
@@ -571,6 +579,7 @@ def _ledare_check_tool_impl(ctx):
             circuit_mode = ctx.attr.circuit_mode,
             circuit_progress_message = circuit_progress_message,
             config = depset(ctx.files.config),
+            decks = ctx.attr.decks[DrcConfigInfo] if ctx.attr.decks != None else None,
             label = ctx.label,
             memory_mb = ctx.attr.memory_mb,
             mnemonic = mnemonic,
@@ -624,6 +633,10 @@ shapes: `drc`, `signoff`, and `pool_check`.
         "config": attr.label_list(
             allow_files = True,
             doc = "Configuration files (figures, rules, or compiled answers) read by this tool.",
+        ),
+        "decks": attr.label(
+            providers = [DrcConfigInfo],
+            doc = "DRC deck configuration (`DrcConfigInfo` from `drc_config` in `//third_party/drc:defs.bzl`) read by the runner (required for `shape = \"drc\"`, refused otherwise). Separate from `config`, which only the judge reads.",
         ),
         "memory_mb": attr.int(
             default = 0,

@@ -638,10 +638,14 @@ steps 4.2 and 4.3a).
 
 **DRC, LVS and extraction depend on the PDK's files that their tools read, not
 on the PDK's whole tree, nor on Ledare's copies of its models.** DRC reads the
-package's deck configuration and, of the PDK's files, KLayout's decks and
-Magic's setup, which the DRC package names (`//third_party/drc:resources`),
-while extraction, LVS and fill take their PDK files from the PDK's configured
-layout tool targets (`//pdks/<pdk>:extraction`, `:lvs`, `:fill`, exposed on
+PDK's configured `drc_config`
+(`drc_tool(decks = //third_party/drc/<pdk>:drc_config)` in
+`ledare/toolbox/drc/defs.bzl`), which bundles its compiled decks, output kinds,
+own decks, PDK root marker and only the PDK files its decks read—each PDK's
+KLayout DRC decks (not Magic's setup, as SKY130 Magic DRC and antenna are
+retired)—while `//third_party/drc:resources` carries only KLayout and Magic;
+extraction, LVS and fill take their PDK files from the PDK's configured layout
+tool targets (`//pdks/<pdk>:extraction`, `:lvs`, `:fill`, exposed on
 `PdkInfo.{extraction,lvs,fill}.files`): Magic's and netgen's setup
 (`<variant>_magic` and `<variant>_netgen` in third_party/pdk/ciel.bzl) with the
 parasitic extraction's patched copy of the tech file

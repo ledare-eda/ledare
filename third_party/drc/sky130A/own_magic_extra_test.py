@@ -12,9 +12,9 @@ from pathlib import Path
 import gdstk
 
 from third_party.drc import runner
-from third_party.drc.resources import Resources, rule_configuration
 from third_party.drc.sky130A import fixtures as base
 from third_party.drc.sky130A import fixtures_magic_extra as fixture
+from third_party.drc.sky130A import pdk_resources
 
 
 class MagicExtraTest(unittest.TestCase):
@@ -22,10 +22,10 @@ class MagicExtraTest(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.work = Path(temporary.name)
-        self.resources = Resources.for_pdk("sky130A")
+        self.resources = pdk_resources.resources()
         self.own = next(
             deck.klayout_drc
-            for deck in rule_configuration("sky130A").decks
+            for deck in pdk_resources.rule_configuration().decks
             if deck.id == "own"
         )
 

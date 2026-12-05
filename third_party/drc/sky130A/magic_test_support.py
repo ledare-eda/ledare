@@ -12,8 +12,8 @@ from pathlib import Path
 import gdstk
 
 from third_party.drc import report_pb2, runner
-from third_party.drc.resources import Resources, configuration
 from third_party.drc.sky130A import fixtures as f
+from third_party.drc.sky130A import pdk_resources
 
 
 class MagicFixtureTest(unittest.TestCase):
@@ -37,11 +37,11 @@ class MagicFixtureTest(unittest.TestCase):
         f.write(gds, cell)
         try:
             report = runner.check(
-                configuration("sky130A"),
+                pdk_resources.configuration(),
                 gds,
                 "fixture",
                 self.directory / str(self.serial),
-                Resources.for_pdk("sky130A"),
+                pdk_resources.resources(),
             )
         except runner.ToolError as error:
             logs = sorted((self.directory / str(self.serial)).rglob("*.log"))

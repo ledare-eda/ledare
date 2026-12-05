@@ -13,8 +13,7 @@ from pathlib import Path
 import gdstk
 
 from third_party.drc import runner
-from third_party.drc.resources import Resources, rule_configuration
-from third_party.drc.sky130A import beol_batch
+from third_party.drc.sky130A import beol_batch, pdk_resources
 from third_party.drc.sky130A import fixtures_deck_beol as f
 from third_party.python import sharded_unittest
 
@@ -50,11 +49,11 @@ class DeckBeolTest(unittest.TestCase):
         )
         try:
             report = runner.check(
-                rule_configuration("sky130A"),
+                pdk_resources.rule_configuration(),
                 gds,
                 "fixture",
                 self.directory / f"run_{self.serial}",
-                Resources.for_pdk("sky130A"),
+                pdk_resources.resources(),
             )
         except runner.ToolError as error:
             logs = sorted((self.directory / f"run_{self.serial}").rglob("*.log"))

@@ -15,7 +15,7 @@ import gdstk
 from third_party.drc import report_pb2, runner
 from third_party.drc.gf180mcuD import deck_fixtures as f
 from third_party.drc.gf180mcuD import fixtures as cells
-from third_party.drc.resources import Resources, rule_configuration
+from third_party.drc.gf180mcuD import pdk_resources
 from third_party.python import sharded_unittest
 
 
@@ -54,11 +54,11 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.antenna_poly(gds, 299.405 if bad else 299.4)
                 report = runner.check(
-                    rule_configuration("gf180mcuD"),
+                    pdk_resources.rule_configuration(),
                     gds,
                     "fixture",
                     self.directory / name,
-                    Resources.for_pdk("gf180mcuD"),
+                    pdk_resources.resources(),
                 )
                 marked = {r.name for d in report.decks for r in d.rules if r.violations}
                 self.assertEqual(marked, {"ANT.1"} if bad else set())
@@ -80,11 +80,11 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.antenna_metal1(gds, end)
                 report = runner.check(
-                    rule_configuration("gf180mcuD"),
+                    pdk_resources.rule_configuration(),
                     gds,
                     "fixture",
                     self.directory / name,
-                    Resources.for_pdk("gf180mcuD"),
+                    pdk_resources.resources(),
                 )
                 marked = {r.name for d in report.decks for r in d.rules if r.violations}
                 self.assertEqual(marked, marked_expected)
@@ -102,11 +102,11 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.antenna_contacts(gds, bad)
                 report = runner.check(
-                    rule_configuration("gf180mcuD"),
+                    pdk_resources.rule_configuration(),
                     gds,
                     "fixture",
                     self.directory / name,
-                    Resources.for_pdk("gf180mcuD"),
+                    pdk_resources.resources(),
                 )
                 marked = {r.name for d in report.decks for r in d.rules if r.violations}
                 self.assertEqual(marked, {"ANT.8"} if bad else set())
@@ -143,11 +143,11 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.antenna_upper_metal(gds, level, end_at)
                 report = runner.check(
-                    rule_configuration("gf180mcuD"),
+                    pdk_resources.rule_configuration(),
                     gds,
                     "fixture",
                     self.directory / name,
-                    Resources.for_pdk("gf180mcuD"),
+                    pdk_resources.resources(),
                 )
                 marked = {r.name for d in report.decks for r in d.rules if r.violations}
                 self.assertEqual(marked, expected)
@@ -187,11 +187,11 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.antenna_vias(gds, level, height)
                 report = runner.check(
-                    rule_configuration("gf180mcuD"),
+                    pdk_resources.rule_configuration(),
                     gds,
                     "fixture",
                     self.directory / name,
-                    Resources.for_pdk("gf180mcuD"),
+                    pdk_resources.resources(),
                 )
                 marked = {r.name for d in report.decks for r in d.rules if r.violations}
                 self.assertEqual(marked, expected)
@@ -406,11 +406,11 @@ class DeckTest(unittest.TestCase):
 
     def run_decks(self, gds: Path) -> report_pb2.Report:
         return runner.check(
-            rule_configuration("gf180mcuD"),
+            pdk_resources.rule_configuration(),
             gds,
             "fixture",
             self.directory / gds.stem,
-            Resources.for_pdk("gf180mcuD"),
+            pdk_resources.resources(),
         )
 
     def check_geometry(self, kind: str, output: str) -> None:
@@ -420,11 +420,11 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.geometry(gds, kind, bad)
                 report = runner.check(
-                    rule_configuration("gf180mcuD"),
+                    pdk_resources.rule_configuration(),
                     gds,
                     "fixture",
                     self.directory / name,
-                    Resources.for_pdk("gf180mcuD"),
+                    pdk_resources.resources(),
                 )
                 marked = {r.name for d in report.decks for r in d.rules if r.violations}
                 self.assertEqual(marked, {output} if bad else set())
@@ -436,11 +436,11 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.metal(gds, kind, bad)
                 report = runner.check(
-                    rule_configuration("gf180mcuD"),
+                    pdk_resources.rule_configuration(),
                     gds,
                     "fixture",
                     self.directory / name,
-                    Resources.for_pdk("gf180mcuD"),
+                    pdk_resources.resources(),
                 )
                 deck = next(
                     d for d in report.decks if d.configuration.id == "klayout_drc"
@@ -492,11 +492,11 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.metal_hierarchy(gds, bad)
                 report = runner.check(
-                    rule_configuration("gf180mcuD"),
+                    pdk_resources.rule_configuration(),
                     gds,
                     "fixture",
                     self.directory / name,
-                    Resources.for_pdk("gf180mcuD"),
+                    pdk_resources.resources(),
                 )
                 marked = {r.name for d in report.decks for r in d.rules if r.violations}
                 self.assertEqual(marked, {"M1.2a"} if bad else set())
@@ -524,11 +524,11 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.contact(gds, kind, bad)
                 report = runner.check(
-                    rule_configuration("gf180mcuD"),
+                    pdk_resources.rule_configuration(),
                     gds,
                     "fixture",
                     self.directory / name,
-                    Resources.for_pdk("gf180mcuD"),
+                    pdk_resources.resources(),
                 )
                 marked = {r.name for d in report.decks for r in d.rules if r.violations}
                 self.assertEqual(marked, {output} if bad else set())
@@ -583,11 +583,11 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.forbidden_contact(gds, kind, bad)
                 report = runner.check(
-                    rule_configuration("gf180mcuD"),
+                    pdk_resources.rule_configuration(),
                     gds,
                     "fixture",
                     self.directory / name,
-                    Resources.for_pdk("gf180mcuD"),
+                    pdk_resources.resources(),
                 )
                 marked = {r.name for d in report.decks for r in d.rules if r.violations}
                 self.assertEqual(marked, {output} if bad else set())
@@ -625,11 +625,11 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.poly_contact_to_comp(gds, bad)
                 report = runner.check(
-                    rule_configuration("gf180mcuD"),
+                    pdk_resources.rule_configuration(),
                     gds,
                     "fixture",
                     self.directory / name,
-                    Resources.for_pdk("gf180mcuD"),
+                    pdk_resources.resources(),
                 )
                 marked = {r.name for d in report.decks for r in d.rules if r.violations}
                 self.assertEqual(marked, {"CO.8"} if bad else set())
@@ -671,11 +671,11 @@ class DeckTest(unittest.TestCase):
                     gds = self.directory / f"{name}.gds"
                     f.forbidden_contact(gds, kind, False, comp_enclosure=enclosure)
                     report = runner.check(
-                        rule_configuration("gf180mcuD"),
+                        pdk_resources.rule_configuration(),
                         gds,
                         "fixture",
                         self.directory / name,
-                        Resources.for_pdk("gf180mcuD"),
+                        pdk_resources.resources(),
                     )
                     marked = {
                         r.name for d in report.decks for r in d.rules if r.violations
@@ -689,11 +689,11 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.top_metal(gds, kind, bad)
                 report = runner.check(
-                    rule_configuration("gf180mcuD"),
+                    pdk_resources.rule_configuration(),
                     gds,
                     "fixture",
                     self.directory / name,
-                    Resources.for_pdk("gf180mcuD"),
+                    pdk_resources.resources(),
                 )
                 marked = {r.name for d in report.decks for r in d.rules if r.violations}
                 self.assertEqual(marked, {output} if bad else set())
@@ -727,11 +727,11 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.via(gds, kind, bad)
                 report = runner.check(
-                    rule_configuration("gf180mcuD"),
+                    pdk_resources.rule_configuration(),
                     gds,
                     "fixture",
                     self.directory / name,
-                    Resources.for_pdk("gf180mcuD"),
+                    pdk_resources.resources(),
                 )
                 deck = next(
                     d for d in report.decks if d.configuration.id == "klayout_drc"
@@ -833,11 +833,11 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.dummy(gds, kind, relation)
                 report = runner.check(
-                    rule_configuration("gf180mcuD"),
+                    pdk_resources.rule_configuration(),
                     gds,
                     "fixture",
                     self.directory / name,
-                    Resources.for_pdk("gf180mcuD"),
+                    pdk_resources.resources(),
                 )
                 marked = {r.name for d in report.decks for r in d.rules if r.violations}
                 expected = output if relation == "breaking" else set()
@@ -885,11 +885,11 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.dummy_exclude(gds, kind, bad)
                 report = runner.check(
-                    rule_configuration("gf180mcuD"),
+                    pdk_resources.rule_configuration(),
                     gds,
                     "fixture",
                     self.directory / name,
-                    Resources.for_pdk("gf180mcuD"),
+                    pdk_resources.resources(),
                 )
                 marked = {r.name for d in report.decks for r in d.rules if r.violations}
                 expected = (
@@ -984,11 +984,11 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.mim(gds, kind, bad)
                 report = runner.check(
-                    rule_configuration("gf180mcuD"),
+                    pdk_resources.rule_configuration(),
                     gds,
                     "fixture",
                     self.directory / name,
-                    Resources.for_pdk("gf180mcuD"),
+                    pdk_resources.resources(),
                 )
                 marked = {r.name for d in report.decks for r in d.rules if r.violations}
                 expected = (
@@ -1086,11 +1086,11 @@ class DeckTest(unittest.TestCase):
                 else:
                     f.low_resistor(gds, kind, bad)
                 report = runner.check(
-                    rule_configuration("gf180mcuD"),
+                    pdk_resources.rule_configuration(),
                     gds,
                     "fixture",
                     self.directory / name,
-                    Resources.for_pdk("gf180mcuD"),
+                    pdk_resources.resources(),
                 )
                 marked = {r.name for d in report.decks for r in d.rules if r.violations}
                 self.assertEqual(marked, {output} if bad else set())
@@ -1221,11 +1221,11 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.large_res_mark(gds, width, height, gap)
                 report = runner.check(
-                    rule_configuration("gf180mcuD"),
+                    pdk_resources.rule_configuration(),
                     gds,
                     "fixture",
                     self.directory / name,
-                    Resources.for_pdk("gf180mcuD"),
+                    pdk_resources.resources(),
                 )
                 marked = {r.name for d in report.decks for r in d.rules if r.violations}
                 self.assertEqual(marked, expected)
@@ -1237,11 +1237,11 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.high_resistor(gds, kind, bad)
                 report = runner.check(
-                    rule_configuration("gf180mcuD"),
+                    pdk_resources.rule_configuration(),
                     gds,
                     "fixture",
                     self.directory / name,
-                    Resources.for_pdk("gf180mcuD"),
+                    pdk_resources.resources(),
                 )
                 marked = {r.name for d in report.decks for r in d.rules if r.violations}
                 self.assertEqual(marked, {output} if bad else set())
@@ -1257,11 +1257,11 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.high_resistor_pair(gds, kind, bad)
                 report = runner.check(
-                    rule_configuration("gf180mcuD"),
+                    pdk_resources.rule_configuration(),
                     gds,
                     "fixture",
                     self.directory / name,
-                    Resources.for_pdk("gf180mcuD"),
+                    pdk_resources.resources(),
                 )
                 marked = {r.name for d in report.decks for r in d.rules if r.violations}
                 self.assertEqual(marked, {output} if bad else set())
@@ -1332,11 +1332,11 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.transistor(gds, kind, bad, p_channel, medium_voltage)
                 report = runner.check(
-                    rule_configuration("gf180mcuD"),
+                    pdk_resources.rule_configuration(),
                     gds,
                     "fixture",
                     self.directory / name,
-                    Resources.for_pdk("gf180mcuD"),
+                    pdk_resources.resources(),
                 )
                 marked = {r.name for d in report.decks for r in d.rules if r.violations}
                 expected = (
@@ -1395,11 +1395,11 @@ class DeckTest(unittest.TestCase):
                     gds, kind, bad, marker=marker, medium_voltage=medium_voltage
                 )
                 report = runner.check(
-                    rule_configuration("gf180mcuD"),
+                    pdk_resources.rule_configuration(),
                     gds,
                     "fixture",
                     self.directory / name,
-                    Resources.for_pdk("gf180mcuD"),
+                    pdk_resources.resources(),
                 )
                 rule = "PL.4" if kind == "poly_endcap" else "DF.6"
                 voltage = "MV" if medium_voltage else "LV"
@@ -1423,11 +1423,11 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.field_poly_comp(gds, bad)
                 report = runner.check(
-                    rule_configuration("gf180mcuD"),
+                    pdk_resources.rule_configuration(),
                     gds,
                     "fixture",
                     self.directory / name,
-                    Resources.for_pdk("gf180mcuD"),
+                    pdk_resources.resources(),
                 )
                 marked = {r.name for d in report.decks for r in d.rules if r.violations}
                 self.assertEqual(marked, {"PL.5a_LV", "PL.5b_LV"} if bad else set())
@@ -1450,11 +1450,11 @@ class DeckTest(unittest.TestCase):
                             gds, bad, marker=marker, medium_voltage=medium_voltage
                         )
                         report = runner.check(
-                            rule_configuration("gf180mcuD"),
+                            pdk_resources.rule_configuration(),
                             gds,
                             "fixture",
                             self.directory / name,
-                            Resources.for_pdk("gf180mcuD"),
+                            pdk_resources.resources(),
                         )
                         marked = {
                             r.name
@@ -1482,11 +1482,11 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.poly_bend(gds, bad)
                 report = runner.check(
-                    rule_configuration("gf180mcuD"),
+                    pdk_resources.rule_configuration(),
                     gds,
                     "fixture",
                     self.directory / name,
-                    Resources.for_pdk("gf180mcuD"),
+                    pdk_resources.resources(),
                 )
                 marked = {r.name for d in report.decks for r in d.rules if r.violations}
                 self.assertEqual(marked, {"PL.6", "DF.6_LV"} if bad else set())
@@ -1546,11 +1546,11 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.unsalicided_poly_implant(gds, implant, bad)
                 report = runner.check(
-                    rule_configuration("gf180mcuD"),
+                    pdk_resources.rule_configuration(),
                     gds,
                     "fixture",
                     self.directory / name,
-                    Resources.for_pdk("gf180mcuD"),
+                    pdk_resources.resources(),
                 )
                 marked = {r.name for d in report.decks for r in d.rules if r.violations}
                 self.assertEqual(marked, {output} if bad else set())
@@ -1575,11 +1575,11 @@ class DeckTest(unittest.TestCase):
                     gds = self.directory / f"{name}.gds"
                     f.unsalicided_comp_implant(gds, implant, bad)
                     report = runner.check(
-                        rule_configuration("gf180mcuD"),
+                        pdk_resources.rule_configuration(),
                         gds,
                         "fixture",
                         self.directory / name,
-                        Resources.for_pdk("gf180mcuD"),
+                        pdk_resources.resources(),
                     )
                     marked = {
                         r.name for d in report.decks for r in d.rules if r.violations
@@ -1594,11 +1594,11 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.unsalicided_comp_implant(gds, implant, False, outside=True)
                 report = runner.check(
-                    rule_configuration("gf180mcuD"),
+                    pdk_resources.rule_configuration(),
                     gds,
                     "fixture",
                     self.directory / name,
-                    Resources.for_pdk("gf180mcuD"),
+                    pdk_resources.resources(),
                 )
                 pdk = next(
                     deck
@@ -1617,11 +1617,11 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.unsalicided_comp_implant(gds, implant, False, opposite=True)
                 report = runner.check(
-                    rule_configuration("gf180mcuD"),
+                    pdk_resources.rule_configuration(),
                     gds,
                     "fixture",
                     self.directory / name,
-                    Resources.for_pdk("gf180mcuD"),
+                    pdk_resources.resources(),
                 )
                 marked = {r.name for d in report.decks for r in d.rules if r.violations}
                 self.assertNotIn("DF.12", marked)
@@ -1641,11 +1641,11 @@ class DeckTest(unittest.TestCase):
                     gds = self.directory / f"{name}.gds"
                     f.implant_to_opposite_active(gds, pcomp, bad)
                     report = runner.check(
-                        rule_configuration("gf180mcuD"),
+                        pdk_resources.rule_configuration(),
                         gds,
                         "fixture",
                         self.directory / name,
-                        Resources.for_pdk("gf180mcuD"),
+                        pdk_resources.resources(),
                     )
                     marked = {
                         r.name for d in report.decks for r in d.rules if r.violations
@@ -1672,11 +1672,11 @@ class DeckTest(unittest.TestCase):
                     gds = self.directory / f"{name}.gds"
                     f.implant_near_well_active(gds, kind, bad)
                     report = runner.check(
-                        rule_configuration("gf180mcuD"),
+                        pdk_resources.rule_configuration(),
                         gds,
                         "fixture",
                         self.directory / name,
-                        Resources.for_pdk("gf180mcuD"),
+                        pdk_resources.resources(),
                     )
                     marked = {
                         r.name for d in report.decks for r in d.rules if r.violations
@@ -1701,11 +1701,11 @@ class DeckTest(unittest.TestCase):
                     gds = self.directory / f"{name}.gds"
                     f.implant_comp_extension_well(gds, kind, bad)
                     report = runner.check(
-                        rule_configuration("gf180mcuD"),
+                        pdk_resources.rule_configuration(),
                         gds,
                         "fixture",
                         self.directory / name,
-                        Resources.for_pdk("gf180mcuD"),
+                        pdk_resources.resources(),
                     )
                     marked = {
                         r.name for d in report.decks for r in d.rules if r.violations
@@ -1719,11 +1719,11 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.unsalicided_poly_to_implant(gds, implant, bad)
                 report = runner.check(
-                    rule_configuration("gf180mcuD"),
+                    pdk_resources.rule_configuration(),
                     gds,
                     "fixture",
                     self.directory / name,
-                    Resources.for_pdk("gf180mcuD"),
+                    pdk_resources.resources(),
                 )
                 marked = {r.name for d in report.decks for r in d.rules if r.violations}
                 self.assertEqual(marked, {output, "SB.15a"} if bad else set())
@@ -1750,11 +1750,11 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.basic_layer(gds, kind, bad, medium_voltage)
                 report = runner.check(
-                    rule_configuration("gf180mcuD"),
+                    pdk_resources.rule_configuration(),
                     gds,
                     "fixture",
                     self.directory / name,
-                    Resources.for_pdk("gf180mcuD"),
+                    pdk_resources.resources(),
                 )
                 marked = {r.name for d in report.decks for r in d.rules if r.violations}
                 self.assertEqual(marked, {output} if bad else set())
@@ -1863,11 +1863,11 @@ class DeckTest(unittest.TestCase):
                         gds = self.directory / f"{name}.gds"
                         cells.write(gds, draw(length), rotation, True)
                         report = runner.check(
-                            rule_configuration("gf180mcuD"),
+                            pdk_resources.rule_configuration(),
                             gds,
                             "fixture",
                             self.directory / name,
-                            Resources.for_pdk("gf180mcuD"),
+                            pdk_resources.resources(),
                         )
                         marked = {
                             (deck.configuration.id, rule.name)
@@ -1998,11 +1998,11 @@ class DeckTest(unittest.TestCase):
                 gds = self.directory / f"{name}.gds"
                 f.sab(gds, kind, bad)
                 report = runner.check(
-                    rule_configuration("gf180mcuD"),
+                    pdk_resources.rule_configuration(),
                     gds,
                     "fixture",
                     self.directory / name,
-                    Resources.for_pdk("gf180mcuD"),
+                    pdk_resources.resources(),
                 )
                 deck = next(
                     d for d in report.decks if d.configuration.id == "klayout_drc"

@@ -256,9 +256,10 @@ sh_binary(
 
 ledare_check_tool(
     name = "failing_drc_tool",
-    adapter = "//ledare/toolbox/signoff:drc_adapt",
+    adapter = "//ledare/toolbox/drc:drc_adapt",
     adapter_mnemonic = "LedareDrcAdapt",
     adapter_progress_message = "Adapting the DRC report of %{label}",
+    decks = "//third_party/drc/gf180mcuD:drc_config",
     mnemonic = "LedareDrc",
     program = ":failing_drc",
     progress_message = "Checking the layout of %{label} by its PDK's DRC decks",

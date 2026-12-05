@@ -18,8 +18,8 @@ import klayout.db as kdb
 from google.protobuf import text_format
 
 from third_party.drc import runner
-from third_party.drc.resources import Resources, configuration, locate_package
-from third_party.drc.sky130A import library_findings_pb2
+from third_party.drc.resources import locate_package
+from third_party.drc.sky130A import library_findings_pb2, pdk_resources
 
 
 def main() -> None:
@@ -47,8 +47,8 @@ def main() -> None:
     own = [f for f in old.findings if (f.deck or "own") == "own"]
     old.ClearField("findings")
     old.findings.extend(own)
-    resources = Resources.for_pdk("sky130A")
-    deck = next(d for d in configuration("sky130A").decks if d.id == "guidelines")
+    resources = pdk_resources.resources()
+    deck = next(d for d in pdk_resources.configuration().decks if d.id == "guidelines")
     counts: Counter[str] = Counter()
     with tempfile.TemporaryDirectory(prefix="sky-guideline-library-") as temporary:
         for index, cell in enumerate(tops):

@@ -30,7 +30,7 @@ from ledare.layout import cell_pb2
 from ledare.layout.cell import Cell, Shape, from_library
 from ledare.layout.geometry import Rect
 from ledare.signoff import report_pb2 as signoff_report_pb2
-from ledare.signoff.drc import drc_check
+from ledare.toolbox.drc import drc_check
 from third_party.drc import report_pb2, rules_pb2
 
 _CELLS: dict[tuple[str, str], Path] = {}

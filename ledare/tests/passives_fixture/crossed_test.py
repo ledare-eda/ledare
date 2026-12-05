@@ -39,7 +39,7 @@ from ledare.layout.fill import fill_removed_pb2
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.signoff import report_pb2
-from ledare.signoff.drc import drc_check
+from ledare.toolbox.drc import drc_check
 
 # The wire's metal, as the fill's report names it.
 _METAL = "m5"

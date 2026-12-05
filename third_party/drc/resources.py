@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: Apache-2.0
 
-"""Pinned tools, PDK files and deck configurations from Bazel runfiles."""
+"""Pinned tools and deck configuration loading for the DRC runner."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from google.protobuf.message import DecodeError
 from python.runfiles import runfiles
 
 from third_party.drc import decks_pb2
@@ -36,8 +37,13 @@ def _located(files: runfiles.Runfiles | None, path: str) -> Path:
 
 
 def validate(config: decks_pb2.Decks) -> None:
-    if config.pdk not in ("sky130A", "gf180mcuD") or not config.decks:
-        raise ValueError("configuration needs a supported PDK and at least one deck")
+    if (
+        not config.pdk
+        or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", config.pdk)
+        or config.pdk in (".", "..")
+        or not config.decks
+    ):
+        raise ValueError("configuration needs a PDK name and at least one deck")
     seen: set[str] = set()
     for deck in config.decks:
         if not re.fullmatch(r"[a-z][a-z0-9_]*", deck.id) or deck.id in seen:
@@ -74,19 +80,18 @@ def validate(config: decks_pb2.Decks) -> None:
                 raise ValueError(f"invalid PDK path: {path!r}")
 
 
-def configuration(pdk: str) -> decks_pb2.Decks:
-    if pdk not in ("sky130A", "gf180mcuD"):
-        raise ValueError(f"unsupported PDK: {pdk}")
-    config = decks_pb2.Decks.FromString(locate(PATHS[pdk + "_config"]).read_bytes())
+def load_configuration(path: Path) -> decks_pb2.Decks:
+    """Read and validate a compiled `drc.Decks` binary proto from `path`."""
+    try:
+        config = decks_pb2.Decks.FromString(path.read_bytes())
+    except DecodeError as error:
+        raise ValueError(f"cannot decode DRC configuration {path}: {error}") from error
     validate(config)
-    if config.pdk != pdk:
-        raise ValueError(f"configuration is for {config.pdk}, not {pdk}")
     return config
 
 
-def rule_configuration(pdk: str) -> decks_pb2.Decks:
+def rule_decks(config: decks_pb2.Decks) -> decks_pb2.Decks:
     """Select mandatory decks for tests of published and package rule checks."""
-    config = configuration(pdk)
     return decks_pb2.Decks(
         pdk=config.pdk,
         decks=[deck for deck in config.decks if deck.id != "guidelines"],
@@ -95,28 +100,43 @@ def rule_configuration(pdk: str) -> decks_pb2.Decks:
 
 @dataclass(frozen=True)
 class Resources:
-    """Paths supplied by Bazel; tool launchers keep their runfiles siblings."""
+    """Paths supplied by Bazel or the caller; tool launchers keep their runfiles siblings."""
 
-    pdk_root: Path
+    pdk_root: Path | None
     magic: Path
     klayout: Path
     package_root: Path | None = None
+    output_kinds: Path | None = None
 
     @classmethod
-    def for_pdk(cls, pdk: str) -> Resources:
-        configuration(pdk)
+    def pinned(
+        cls,
+        pdk_root: Path | None = None,
+        *,
+        package_root: Path | None = None,
+        output_kinds: Path | None = None,
+    ) -> Resources:
+        """Pinned tool launchers with caller-supplied PDK, deck, and ledger paths."""
         return cls(
-            locate(PATHS[pdk + "_root"]).parent,
-            locate(PATHS["magic"]),
-            locate(PATHS["klayout"]),
-            locate(PATHS["sky130A_own"]).parent.parent,
+            pdk_root=pdk_root,
+            magic=locate(PATHS["magic"]),
+            klayout=locate(PATHS["klayout"]),
+            package_root=package_root,
+            output_kinds=output_kinds,
         )
+
+    def pdk_path(self, relative: str) -> Path:
+        if self.pdk_root is None:
+            raise ValueError("PDK file needs a PDK root")
+        return self.pdk_root / relative
 
     def deck_path(self, config: decks_pb2.KlayoutDrc) -> Path:
         if config.WhichOneof("source") == "package_deck":
             if self.package_root is None:
                 raise ValueError("package deck needs a package root")
             return self.package_root / config.package_deck
+        if self.pdk_root is None:
+            raise ValueError("PDK deck needs a PDK root")
         return self.pdk_root / config.deck
 
     def environment(self, work: Path) -> dict[str, str]:
@@ -126,11 +146,12 @@ class Resources:
         env = {
             "PATH": os.environ.get("PATH", os.defpath),
             "HOME": str(work.absolute()),
-            "PDK_ROOT": str(self.pdk_root),
             "TZ": "UTC",
             "LC_ALL": "C.UTF-8",
             "OMP_NUM_THREADS": "1",
         }
+        if self.pdk_root is not None:
+            env["PDK_ROOT"] = str(self.pdk_root)
         files = runfiles.Create()
         if files is not None:
             env.update(files.EnvVars())

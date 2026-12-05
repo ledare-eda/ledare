@@ -50,6 +50,14 @@ _SOURCE_ATTRS = frozenset(
 _SOURCE_ATTRS_BY_RULE = {
     "alias": {"actual"},
     "directory_path": {"directory"},
+    "drc_config": {
+        "decks",
+        "output_kinds",
+        "own_decks",
+        "package_root",
+        "pdk_files",
+        "pdk_root",
+    },
     "js_binary": {"entry_point"},
     "klayout_binary": {"$launcher", "ruby_stdlib", "strmrun"},
     "native_binary": {"binary"},
@@ -75,13 +83,14 @@ _DEPENDENCY_ATTRS = {
 }
 _DEPENDENCY_ATTRS_BY_RULE = {
     "_buffa_rust_source": {"$codegen"},
-    # DRC inspects the GDS to produce a report.
-    "_drc_check": {"$check", "gds"},
+    # DRC inspects the GDS with the configured decks to produce a report.
+    "_drc_check": {"$check", "config", "gds"},
     "binary_proto": {"$binary_proto_compiler"},
     "config_setting": {"constraint_values", "flag_values"},
     "genquery": {"scope"},
     "markdown_links": {"$checker"},
     "native_clippy": {"crate"},
+    "pdk_files_test": {"target_under_test"},
     "proto_lang_toolchain": {"runtime"},
     "test_suite": {"tests"},
     "textproto_headers": {"$checker"},

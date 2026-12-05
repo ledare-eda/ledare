@@ -48,7 +48,7 @@ from ledare.layout.tech import Tech
 from ledare.pdk import pdk as pdks
 from ledare.pdk import testing as pdk_testing
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out
-from ledare.signoff.drc import drc_check
+from ledare.toolbox.drc import drc_check
 from ledare.toolbox.lvs import lvs_check
 from third_party.python import sharded_unittest
 

@@ -45,7 +45,7 @@ from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.stick.cases.fixture_goldens import Fixture
 from ledare.layout.tech import Tech
 from ledare.pdk import testing as pdk_testing
-from ledare.signoff.drc import drc_check
+from ledare.toolbox.drc import drc_check
 from ledare.toolbox.lvs import lvs_check
 
 PDK = MAGIC = NETGEN = ""

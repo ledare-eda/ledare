@@ -16,9 +16,9 @@ from pathlib import Path
 import klayout.db as kdb
 
 from third_party.drc import runner
-from third_party.drc.resources import Resources, rule_configuration
 from third_party.drc.sky130A import fixtures as f
 from third_party.drc.sky130A import fixtures_magic_denmos as fixture
+from third_party.drc.sky130A import pdk_resources
 
 
 class MagicDenmosTest(unittest.TestCase):
@@ -26,7 +26,7 @@ class MagicDenmosTest(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.work = Path(temporary.name)
-        original = Resources.for_pdk("sky130A")
+        original = pdk_resources.resources()
         assert original.package_root is not None
         own = original.package_root / "sky130A/own.drc"
         alternate = self.work / "sky130A"
@@ -59,7 +59,7 @@ class MagicDenmosTest(unittest.TestCase):
             True,
         )
         report = runner.check(
-            rule_configuration("sky130A"),
+            pdk_resources.rule_configuration(),
             gds,
             "fixture",
             self.work / f"run{self.serial}",
@@ -102,7 +102,7 @@ class MagicDenmosTest(unittest.TestCase):
     def test_pinned_device_library(self) -> None:
         """All 266 device tops, including RF HV cells, remain clean."""
         path = (
-            self.resources.pdk_root
+            pdk_resources.pdk_root()
             / "sky130A/libs.ref/sky130_fd_pr/gds/sky130_fd_pr.gds"
         )
         layout = kdb.Layout()
@@ -111,7 +111,7 @@ class MagicDenmosTest(unittest.TestCase):
         self.assertEqual(len(tops), 266)
         own = next(
             deck.klayout_drc
-            for deck in rule_configuration("sky130A").decks
+            for deck in pdk_resources.rule_configuration().decks
             if deck.id == "own"
         )
         found: dict[str, list[str]] = {}
@@ -138,7 +138,7 @@ class MagicDenmosTest(unittest.TestCase):
         gds = self.work / "no_edid.gds"
         f.write(gds, fixture.device("denmos.1", 1.050, marker=False), 90, True)
         report = runner.check(
-            rule_configuration("sky130A"),
+            pdk_resources.rule_configuration(),
             gds,
             "fixture",
             self.work / "no_edid",

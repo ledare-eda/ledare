@@ -15,12 +15,12 @@ from unittest import mock
 import gdstk
 
 from third_party.drc import report_pb2, runner
-from third_party.drc.resources import Resources, rule_configuration
 from third_party.drc.sky130A import (
     beol_batch,
     deck_beol_test,
     fixtures,
     own_magic_metal_test,
+    pdk_resources,
 )
 from third_party.drc.sky130A import fixtures_deck_beol as f
 
@@ -213,8 +213,8 @@ class BeolBatchTest(unittest.TestCase):
                 beol_batch.write(self.directory / "bad.gds", cells)
 
     def equivalent(self, cells: list[gdstk.Cell]) -> Counter[tuple[int, str, str]]:
-        config = rule_configuration("sky130A")
-        resources = Resources.for_pdk("sky130A")
+        config = pdk_resources.rule_configuration()
+        resources = pdk_resources.resources()
         wanted: Counter[tuple[int, str, str]] = Counter()
         for index, cell in enumerate(cells):
             path = self.directory / f"isolated_{index}.gds"

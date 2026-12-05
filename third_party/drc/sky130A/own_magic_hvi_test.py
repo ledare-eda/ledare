@@ -17,9 +17,9 @@ import gdstk
 import klayout.db as kdb
 
 from third_party.drc import runner
-from third_party.drc.resources import Resources, rule_configuration
 from third_party.drc.sky130A import fixtures as f
 from third_party.drc.sky130A import fixtures_magic_hvi as fixture
+from third_party.drc.sky130A import pdk_resources
 
 
 class MagicHviTest(unittest.TestCase):
@@ -27,7 +27,7 @@ class MagicHviTest(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.work = Path(temporary.name)
-        original_resources = Resources.for_pdk("sky130A")
+        original_resources = pdk_resources.resources()
         assert original_resources.package_root is not None
         original = original_resources.package_root / "sky130A/own.drc"
         alternate = self.work / "sky130A"
@@ -61,7 +61,7 @@ class MagicHviTest(unittest.TestCase):
             f.write(gds, cell, 90, True)
             try:
                 report = runner.check(
-                    rule_configuration("sky130A"),
+                    pdk_resources.rule_configuration(),
                     gds,
                     "fixture",
                     self.work / f"run{index}",
@@ -82,7 +82,7 @@ class MagicHviTest(unittest.TestCase):
     def test_pinned_device_library(self) -> None:
         """All device tops exercise HVI and well edge contexts in PDK cells."""
         path = (
-            self.resources.pdk_root
+            pdk_resources.pdk_root()
             / "sky130A/libs.ref/sky130_fd_pr/gds/sky130_fd_pr.gds"
         )
         layout = kdb.Layout()
@@ -91,7 +91,7 @@ class MagicHviTest(unittest.TestCase):
         self.assertEqual(len(tops), 266)
         own = next(
             deck.klayout_drc
-            for deck in rule_configuration("sky130A").decks
+            for deck in pdk_resources.rule_configuration().decks
             if deck.id == "own"
         )
         found: dict[str, list[str]] = {}

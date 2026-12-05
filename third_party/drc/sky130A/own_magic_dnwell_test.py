@@ -17,9 +17,9 @@ import gdstk
 import klayout.db as kdb
 
 from third_party.drc import runner
-from third_party.drc.resources import Resources, rule_configuration
 from third_party.drc.sky130A import fixtures as f
 from third_party.drc.sky130A import fixtures_magic_dnwell as fixture
+from third_party.drc.sky130A import pdk_resources
 
 
 class MagicDnwellTest(unittest.TestCase):
@@ -27,7 +27,7 @@ class MagicDnwellTest(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.work = Path(temporary.name)
-        resources = Resources.for_pdk("sky130A")
+        resources = pdk_resources.resources()
         assert resources.package_root is not None
         original = resources.package_root / "sky130A/own.drc"
         alternate = self.work / "sky130A"
@@ -56,7 +56,7 @@ class MagicDnwellTest(unittest.TestCase):
         f.write(gds, cell, 90, True)
         try:
             report = runner.check(
-                rule_configuration("sky130A"),
+                pdk_resources.rule_configuration(),
                 gds,
                 "fixture",
                 self.work / f"run{self.serial}",
@@ -103,7 +103,7 @@ class MagicDnwellTest(unittest.TestCase):
         a new finding needs review before being accepted as a real error.
         """
         path = (
-            self.resources.pdk_root
+            pdk_resources.pdk_root()
             / "sky130A/libs.ref/sky130_fd_pr/gds/sky130_fd_pr.gds"
         )
         layout = kdb.Layout()
@@ -112,7 +112,7 @@ class MagicDnwellTest(unittest.TestCase):
         self.assertEqual(len(tops), 266)
         own = next(
             deck.klayout_drc
-            for deck in rule_configuration("sky130A").decks
+            for deck in pdk_resources.rule_configuration().decks
             if deck.id == "own"
         )
         found: dict[str, list[str]] = {}

@@ -14,7 +14,7 @@ from pathlib import Path
 
 from ledare.layout import notch_fill_case
 from ledare.pdk import testing as pdk_testing
-from ledare.signoff.drc import drc_check
+from ledare.toolbox.drc import drc_check
 
 PDK = ""
 

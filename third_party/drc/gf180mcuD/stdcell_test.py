@@ -15,8 +15,8 @@ from pathlib import Path
 import klayout.db as kdb
 
 from third_party.drc import runner
-from third_party.drc.gf180mcuD import library_findings_pb2
-from third_party.drc.resources import Resources, configuration, locate
+from third_party.drc.gf180mcuD import library_findings_pb2, pdk_resources
+from third_party.drc.resources import locate
 
 EXPECTATIONS = sys.argv.pop(1)
 ROOTS = [Path(value) for value in sys.argv[1:] if value.startswith("/")]
@@ -26,9 +26,9 @@ sys.argv[1:] = []
 class StandardCellTest(unittest.TestCase):
     def test_standard_cells(self) -> None:
         """Pin every reviewed top, marker and reason once GDS is present."""
-        resources = Resources.for_pdk("gf180mcuD")
+        resources = pdk_resources.resources()
         roots = ROOTS or [
-            resources.pdk_root / f"gf180mcuD/libs.ref/{name}/gds"
+            pdk_resources.pdk_root() / f"gf180mcuD/libs.ref/{name}/gds"
             for name in ("gf180mcu_fd_sc_mcu7t5v0", "gf180mcu_fd_sc_mcu9t5v0")
         ]
         files = {file.name: file for root in roots for file in root.rglob("*.gds")}
@@ -44,7 +44,7 @@ class StandardCellTest(unittest.TestCase):
         self.assertEqual(set(files), {cell.file for cell in expected.cells})
         decks = [
             deck
-            for deck in configuration("gf180mcuD").decks
+            for deck in pdk_resources.configuration().decks
             if deck.id in ("own", "guidelines")
         ]
         with tempfile.TemporaryDirectory() as temporary:

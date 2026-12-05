@@ -49,9 +49,9 @@ from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import Block, Generator
-from ledare.signoff.drc import drc_check
 from ledare.tests.passives_fixture import testing as passives
 from ledare.tests.passives_fixture.passives_fixture_pb2 import PlatedParameters
+from ledare.toolbox.drc import drc_check
 from ledare.toolbox.lvs import lvs_check
 from ledare.toolbox.ngspice.compile.subcircuits import subcircuits
 

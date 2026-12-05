@@ -28,22 +28,6 @@ visibility("public")
 resistor_currents_config = _resistor_currents_config
 voltages_config = _voltages_config
 
-def drc_tool(name, config = [], **kwargs):
-    """Declares the toolbox DRC tool (`shape = "drc"`)."""
-    ledare_check_tool(
-        name = name,
-        shape = "drc",
-        program = Label("//ledare/toolbox/signoff:drc_check"),
-        mnemonic = "LedareDrc",
-        progress_message = "Checking the layout of %{label} by its PDK's DRC decks",
-        adapter = Label("//ledare/toolbox/signoff:drc_adapt"),
-        adapter_mnemonic = "LedareDrcAdapt",
-        adapter_progress_message = "Adapting the DRC report of %{label}",
-        reads_cells = True,
-        config = config,
-        **kwargs
-    )
-
 def signoff_tool(name, config, descriptor, estimates = [], **kwargs):
     """Declares the toolbox geometric/circuit sign-off program (`shape = "signoff"`).
 

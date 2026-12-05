@@ -72,8 +72,7 @@ py_library(
 )
 
 # Public toolbox aliases for Ledare's sign-off check programs, pool planners,
-# and pool readings runner. Exporting them here keeps internal targets like
-# `//ledare/signoff/drc:drc_adapt` and `//ledare/signoff:report` inside
+# and pool readings runner. Exporting them here keeps internal targets inside
 # `//ledare:internal` while letting PDK packages instantiate toolbox macros
 # from outside `//ledare/...`. The pools' planners and readings' program are
 # the toolbox's own (`pools`), each stating what it does of the pools
@@ -81,16 +80,6 @@ py_library(
 # a pool entry's programs to its kind; so is the sign-off program
 # (`program`), which reads the sign-off tool's own configuration
 # (`signoff_tool` in tools.bzl).
-
-alias(
-    name = "drc_check",
-    actual = "//third_party/drc:check",
-)
-
-alias(
-    name = "drc_adapt",
-    actual = "//ledare/signoff/drc:drc_adapt",
-)
 
 alias(
     name = "signoff_report",

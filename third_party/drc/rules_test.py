@@ -22,17 +22,39 @@ from pathlib import Path
 
 import gdstk
 
-from third_party.drc import coverage, ledger, runner, upstream_bugs_pb2
+from third_party.drc import decks_pb2, ledger, runner, upstream_bugs_pb2
 from third_party.drc import rules_pb2 as pb
-from third_party.drc.resources import Resources, configuration, locate_package
+from third_party.drc.resources import (
+    Resources,
+    load_configuration,
+    locate,
+    locate_package,
+)
+from third_party.drc.tests import coverage
 
 PDK = sys.argv.pop(1)
+CONFIG = sys.argv.pop(1)
+OUTPUT_KINDS = sys.argv.pop(1)
+PDK_ROOT = sys.argv.pop(1)
+OWN = sys.argv.pop(1)
+
+
+def _configuration() -> decks_pb2.Decks:
+    return load_configuration(locate(CONFIG))
+
+
+def _resources() -> Resources:
+    return Resources.pinned(
+        locate(PDK_ROOT).parent,
+        package_root=locate(OWN).parent.parent,
+        output_kinds=locate(OUTPUT_KINDS),
+    )
 
 
 class RulesTest(unittest.TestCase):
     def test_source_rule_reasons_require_evidence(self) -> None:
         data = coverage.ledger(PDK)
-        config = configuration(PDK)
+        config = _configuration()
         unread = coverage.unread(PDK)
         rule = next(
             rule
@@ -68,7 +90,7 @@ class RulesTest(unittest.TestCase):
 
     def test_case_needs_have_drawable_feature_identity(self) -> None:
         data = coverage.ledger(PDK)
-        config = configuration(PDK)
+        config = _configuration()
         unread = coverage.unread(PDK)
         case = next(
             case for rule in data.rules for case in rule.cases if case.HasField("needs")
@@ -181,7 +203,7 @@ class RulesTest(unittest.TestCase):
 
     @unittest.skipUnless(PDK == "gf180mcuD", "GF geometry helper input purposes")
     def test_grid_and_angle_checks_skip_dummy_and_slot_purposes(self) -> None:
-        config, resources = configuration(PDK), Resources.for_pdk(PDK)
+        config, resources = _configuration(), _resources()
         pairs = ((34, 4), (36, 4), (42, 3), (46, 3), (81, 3))
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
@@ -237,7 +259,7 @@ class RulesTest(unittest.TestCase):
 
     @unittest.skipUnless(PDK == "sky130A", "SKY grid purpose omissions")
     def test_grid_check_misses_capm_purpose(self) -> None:
-        config, resources = configuration(PDK), Resources.for_pdk(PDK)
+        config, resources = _configuration(), _resources()
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             for name, layer, datatype in (("met1", 68, 20), ("capm", 89, 44)):
@@ -262,7 +284,7 @@ class RulesTest(unittest.TestCase):
 
     @unittest.skipUnless(PDK == "sky130A", "SKY corner angle semantics")
     def test_nwell_angle_checks_corners_not_edge_directions(self) -> None:
-        config, resources = configuration(PDK), Resources.for_pdk(PDK)
+        config, resources = _configuration(), _resources()
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             for name, points in (
@@ -352,7 +374,7 @@ class RulesTest(unittest.TestCase):
 
     def test_entries_and_unread_list(self) -> None:
         data = coverage.ledger(PDK)
-        ledger.validate_entries(data, configuration(PDK), coverage.unread(PDK))
+        ledger.validate_entries(data, _configuration(), coverage.unread(PDK))
         self.assertEqual(
             sum(
                 rule.source.file.startswith("docs/rules/periphery/")
@@ -696,8 +718,9 @@ class RulesTest(unittest.TestCase):
                 self.assertFalse(rule.cases)
 
     def test_deck_hashes_configuration_and_outputs(self) -> None:
-        data, config = coverage.ledger(PDK), configuration(PDK)
-        resources = Resources.for_pdk(PDK)
+        data, config = coverage.ledger(PDK), _configuration()
+        resources = _resources()
+        assert resources.pdk_root is not None
         pinned = ledger.validate_pins(
             data, config, resources.pdk_root, resources.package_root
         )
@@ -783,7 +806,7 @@ class RulesTest(unittest.TestCase):
     def test_missing_fields_and_invalid_unread_list_fail(self) -> None:
         original, config, pending = (
             coverage.ledger(PDK),
-            configuration(PDK),
+            _configuration(),
             coverage.unread(PDK),
         )
         for status in (pb.full, pb.partial):
@@ -853,7 +876,7 @@ class RulesTest(unittest.TestCase):
     def test_needs_reject_exemption_and_empty_choice(self) -> None:
         original, config, pending = (
             coverage.ledger(PDK),
-            configuration(PDK),
+            _configuration(),
             coverage.unread(PDK),
         )
         data = pb.RuleLedger()
@@ -871,7 +894,7 @@ class RulesTest(unittest.TestCase):
     def test_needs_reject_contradictory_mutations(self) -> None:
         original, config, pending = (
             coverage.ledger(PDK),
-            configuration(PDK),
+            _configuration(),
             coverage.unread(PDK),
         )
         data = pb.RuleLedger()
@@ -965,7 +988,7 @@ class RulesTest(unittest.TestCase):
     def test_padded_strings_fail(self) -> None:
         original, config, pending = (
             coverage.ledger(PDK),
-            configuration(PDK),
+            _configuration(),
             coverage.unread(PDK),
         )
         for whitespace in (" ", "\t", "\n", "\u00a0"):
@@ -1035,7 +1058,7 @@ class RulesTest(unittest.TestCase):
         names its published guideline ID; no other deck's has either."""
         original, config, pending = (
             coverage.ledger(PDK),
-            configuration(PDK),
+            _configuration(),
             coverage.unread(PDK),
         )
         data = pb.RuleLedger()
@@ -1126,7 +1149,7 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(
             coverage.render(coverage.ledger(PDK)),
             locate_package(f"{PDK}/coverage.md").read_text(),
-            "regenerate with bazel run //third_party/drc:coverage",
+            "regenerate with bazel run //third_party/drc/tests:coverage",
         )
 
 

@@ -42,7 +42,7 @@ from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.tech import Tech
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.schematic import Block
-from ledare.signoff.drc import drc_check
+from ledare.toolbox.drc import drc_check
 from ledare.toolbox.lvs import lvs_check
 from ledare.toolbox.ngspice.compile.subcircuits import subcircuits
 

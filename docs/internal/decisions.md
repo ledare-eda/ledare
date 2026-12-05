@@ -108,12 +108,15 @@ non-test code names no PDK or PDK package, ..."): the layout tools
 the ngspice simulator (`ngspice`: its deck compiler, merge and solver's kernel,
 and the rules that copy a PDK's models). The DRC package lives in
 `third_party/drc/` and depends on no circuit or framework package, nor names any
-of its users, Ledare included. Internal framework targets default to
-`//ledare:internal`, while the public block-authoring, measurement, formatting,
-and tool surface is explicitly `//visibility:public`. `ledare_block` and
-`ledare_variant` are symbolic macros, with typed attributes, whose every target
-states its visibility, with the calling package, and is visible to //ledare,
-which defines them. [Details](decisions/blocks.md#all-blocks).
+of its users, Ledare included; its runner names no PDK either, taking each PDK's
+`drc_config` as input. Ledare's DRC runner alias, report adapter, and `drc_tool`
+macro live in `ledare/toolbox/drc`, while `DrcReport` and `drc_actions` stay in
+the framework. Internal framework targets default to `//ledare:internal`, while
+the public block-authoring, measurement, formatting, and tool surface is
+explicitly `//visibility:public`. `ledare_block` and `ledare_variant` are
+symbolic macros, with typed attributes, whose every target states its
+visibility, with the calling package, and is visible to //ledare, which defines
+them. [Details](decisions/blocks.md#all-blocks).
 
 **Ledare is a Bazel module that other projects use, so none of its tools, rules,
 macros, visibility or checks names or requires this repository's conventions

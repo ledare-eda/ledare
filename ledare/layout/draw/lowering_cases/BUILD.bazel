@@ -934,8 +934,8 @@ rust_library(
         "//ledare/layout/model:cell_gds_rust",
         "//ledare/layout/model:tech_rust",
         "//ledare/pdk:pdk_rust_proto",
-        "//ledare/signoff/drc:adapter_rust",
         "//ledare/signoff/drc:drc_report_rust_proto",
+        "//ledare/toolbox/drc:adapter_rust",
         "//third_party/drc:report_rust_proto",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",
@@ -977,6 +977,32 @@ rust_library(
     ],
 )
 
+_DRC_DATA = [
+    "//third_party/drc:check",
+    "//third_party/drc/gf180mcuD:decks",
+    "//third_party/drc/gf180mcuD:drc_config",
+    "//third_party/drc/gf180mcuD:output_kinds",
+    "//third_party/drc/gf180mcuD:own.drc",
+    "//third_party/drc/sky130A:decks",
+    "//third_party/drc/sky130A:drc_config",
+    "//third_party/drc/sky130A:output_kinds",
+    "//third_party/drc/sky130A:own.drc",
+    "@gf180mcu//:PDK_ROOT",
+    "@sky130//:PDK_ROOT",
+]
+
+_DRC_ENV = {
+    "DRC_CHECK": "$(rlocationpath //third_party/drc:check)",
+    "GF180MCUD_DRC_CONFIG": "$(rlocationpath //third_party/drc/gf180mcuD:decks)",
+    "GF180MCUD_DRC_OUTPUT_KINDS": "$(rlocationpath //third_party/drc/gf180mcuD:output_kinds)",
+    "GF180MCUD_DRC_OWN": "$(rlocationpath //third_party/drc/gf180mcuD:own.drc)",
+    "GF180MCUD_PDK_ROOT": "$(rlocationpath @gf180mcu//:PDK_ROOT)",
+    "SKY130A_DRC_CONFIG": "$(rlocationpath //third_party/drc/sky130A:decks)",
+    "SKY130A_DRC_OUTPUT_KINDS": "$(rlocationpath //third_party/drc/sky130A:output_kinds)",
+    "SKY130A_DRC_OWN": "$(rlocationpath //third_party/drc/sky130A:own.drc)",
+    "SKY130A_PDK_ROOT": "$(rlocationpath @sky130//:PDK_ROOT)",
+}
+
 # Each case lowered by the drawing's own lowering and applied, held to what
 # its Python test held of the pads, to the refusal's words whole and to no
 # order found stated, and the drawn cell checked by the DRC package's
@@ -991,11 +1017,9 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate_root = "capacitor_units_tests.rs",
-    data = _DATA + _PROGRAM_DATA + ["//third_party/drc:check"],
+    data = _DATA + _PROGRAM_DATA + _DRC_DATA,
     edition = RUST_EDITION,
-    env = _ENV | _PROGRAM_ENV | {
-        "DRC_CHECK": "$(rlocationpath //third_party/drc:check)",
-    },
+    env = _ENV | _PROGRAM_ENV | _DRC_ENV,
     deps = [
         ":capacitor_units_cases",
         ":drc_cases",
@@ -1046,11 +1070,9 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate_root = "plate_reach_check_tests.rs",
-    data = _DATA + _PROGRAM_DATA + ["//third_party/drc:check"],
+    data = _DATA + _PROGRAM_DATA + _DRC_DATA,
     edition = RUST_EDITION,
-    env = _ENV | _PROGRAM_ENV | {
-        "DRC_CHECK": "$(rlocationpath //third_party/drc:check)",
-    },
+    env = _ENV | _PROGRAM_ENV | _DRC_ENV,
     deps = [
         ":drc_cases",
         ":plate_reach_check_cases",
@@ -1076,7 +1098,7 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate_root = "notch_check_tests.rs",
-    data = _DATA + _PROGRAM_DATA + [
+    data = _DATA + _PROGRAM_DATA + _DRC_DATA + [
         "//ledare/toolbox/lvs:lvs_program",
         "//ledare/toolbox/lvs:reference_netlist",
         "//pdks/gf180mcuD:gf180mcuD_lvs_binpb",
@@ -1085,13 +1107,11 @@ rust_test(
         "//pdks/sky130A:runfiles_manifest",
         "//pdks/sky130A:sky130A_lvs_binpb",
         "//pdks/sky130A:sky130A_physical_verification",
-        "//third_party/drc:check",
         "//third_party/magic",
         "//tools/netgen",
     ],
     edition = RUST_EDITION,
-    env = _ENV | _PROGRAM_ENV | {
-        "DRC_CHECK": "$(rlocationpath //third_party/drc:check)",
+    env = _ENV | _PROGRAM_ENV | _DRC_ENV | {
         "GF180MCUD_LVS_CONFIG": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_lvs_binpb)",
         "GF180MCUD_MANIFEST": "$(rlocationpath //pdks/gf180mcuD:runfiles_manifest)",
         "LVS_PROGRAM": "$(rlocationpath //ledare/toolbox/lvs:lvs_program)",

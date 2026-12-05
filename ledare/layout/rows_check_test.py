@@ -57,7 +57,7 @@ from ledare.schematic.schematic import (
     supply,
 )
 from ledare.signoff import reports_pb2
-from ledare.signoff.drc import drc_check
+from ledare.toolbox.drc import drc_check
 
 PDK = ""
 
