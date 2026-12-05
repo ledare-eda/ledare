@@ -151,6 +151,7 @@ rust_library(
     edition = RUST_EDITION,
     visibility = [
         "//ledare/signoff:__subpackages__",
+        "//ledare/spec/gate:__pkg__",
         "//ledare/toolbox/signoff/pools:__pkg__",
     ],
     deps = [
@@ -226,7 +227,10 @@ rust_library(
     crate_name = "symmetry_measure",
     crate_root = "symmetry_measure.rs",
     edition = RUST_EDITION,
-    visibility = ["//ledare/signoff:__subpackages__"],
+    visibility = [
+        "//ledare/signoff:__subpackages__",
+        "//ledare/spec/gate:__pkg__",
+    ],
     deps = [
         ":measure_rust",
         ":prepared_rust",

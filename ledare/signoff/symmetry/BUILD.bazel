@@ -344,6 +344,16 @@ rust_binary(
     ],
 )
 
+rust_test(
+    name = "group_lines_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":group_lines",
+    edition = RUST_EDITION,
+)
+
 # Every member comparison of the crate's groups, of readings built in
 # process with a test's operating point and units, for the tests
 # (group_comparisons.py).

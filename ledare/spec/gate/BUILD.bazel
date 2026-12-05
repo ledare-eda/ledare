@@ -91,6 +91,11 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":pool_gate_lib",
     edition = RUST_EDITION,
+    deps = [
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/signoff/measure:prepared_rust",
+        "//ledare/signoff/measure:symmetry_measure_rust",
+    ],
 )
 
 license_check(name = "license_query")

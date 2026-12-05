@@ -171,6 +171,7 @@ py_test(
         for pdk in _PDKS
     ],
     data = [
+        "//ledare/signoff/symmetry:group_lines",
         "//ledare/signoff/symmetry:symmetry_report",
     ] + [
         pdk_target(pdk, name)
@@ -187,6 +188,7 @@ py_test(
         )
     ],
     env = {
+        "GROUP_LINES": "$(rlocationpath //ledare/signoff/symmetry:group_lines)",
         "SYMMETRY_REPORT": "$(rlocationpath //ledare/signoff/symmetry:symmetry_report)",
     },
     python_version = PYTHON_VERSION,

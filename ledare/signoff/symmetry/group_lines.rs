@@ -6,8 +6,9 @@
 //! its bits, for the tests to read every member comparison of, which the
 //! report keeps the shortfalls of alone (group_comparisons.py).
 //!
-//!     group_lines <readings> <circuit> [<extracted cell>=<cell> ...]
-//!         [--descriptor=<path> [--simulation=<path>]] [--calibration=<path>]
+//!     group_lines <readings> <circuit> --simulation=<path>
+//!         [<extracted cell>=<cell> ...] [--descriptor=<path>]
+//!         [--calibration=<path>]
 //!
 //! With `--calibration`, a CalibrationAsked (calibration_asked.proto) of
 //! readings built in process, the calibration is its answers, as the
@@ -86,15 +87,14 @@ fn answers(asked: &CalibrationAsked) -> Result<Vec<Asked>, String> {
 /// The lines of `compare_groups` for the readings at
 /// `readings` and the circuit at `circuit`, with the PDK at `descriptor`
 /// (or fallback `<extracted cell>=<cell>` arguments) and its
-/// `ledare.Simulation` at `simulation` (none of fallback cells, nor where
-/// it is left out, its unit of length unset), at the readings'
+/// `ledare.Simulation` at `simulation`, at the readings'
 /// calibration, or at the answers at `asked`.
 fn answered(
     readings: &str,
     circuit: &str,
     cells: &[String],
     descriptor: Option<&str>,
-    simulation: Option<&str>,
+    simulation: &str,
     asked: Option<&str>,
 ) -> Result<Vec<String>, String> {
     let readings: SymmetryReadings = decoded(readings)?;
@@ -103,10 +103,7 @@ fn answered(
         Some(path) => decoded(path)?,
         None => pdk_of_cells(cells)?,
     };
-    let simulation: Simulation = match simulation {
-        Some(path) => decoded(path)?,
-        None => Simulation::default(),
-    };
+    let simulation: Simulation = decoded(simulation)?;
     let netlist = readings.netlist.as_option().cloned().unwrap_or_default();
     let read = cards::cards(&netlist);
     let bits = |value: f64| format!("~{:016x}", value.to_bits());
@@ -212,43 +209,97 @@ fn mirrored(circuit: &str) -> Result<Vec<String>, String> {
     Ok(lines)
 }
 
-fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    if let [mode, circuit] = args.as_slice()
+const USAGE: &str = "usage: group_lines <readings> <circuit> --simulation=<path> \
+                     [<extracted cell>=<cell> ...] [--descriptor=<path>] \
+                     [--calibration=<path>], or group_lines --flat-mirror <circuit>";
+
+#[derive(Debug, PartialEq)]
+enum Command<'a> {
+    FlatMirror(&'a str),
+    Groups {
+        readings: &'a str,
+        circuit: &'a str,
+        cells: Vec<String>,
+        descriptor: Option<&'a str>,
+        simulation: &'a str,
+        asked: Option<&'a str>,
+    },
+}
+
+/// Parses `group_lines`'s command line, requiring `--simulation=<path>` for
+/// group comparisons so `length_unit_m` never defaults to 0.
+fn parse_args(args: &[String]) -> Result<Command<'_>, String> {
+    if let [mode, circuit] = args
         && mode == "--flat-mirror"
     {
-        return printed(mirrored(circuit));
+        return Ok(Command::FlatMirror(circuit));
     }
-    let asked = args
-        .iter()
-        .find_map(|arg| arg.strip_prefix("--calibration="));
-    let descriptor = args
-        .iter()
-        .find_map(|arg| arg.strip_prefix("--descriptor="));
-    let simulation = args
-        .iter()
-        .find_map(|arg| arg.strip_prefix("--simulation="));
-    let positional: Vec<String> = args
-        .iter()
-        .filter(|arg| {
-            !arg.starts_with("--calibration=")
-                && !arg.starts_with("--descriptor=")
-                && !arg.starts_with("--simulation=")
-        })
-        .cloned()
-        .collect();
-    let found = match positional.as_slice() {
-        [readings, circuit, cells @ ..] => {
-            answered(readings, circuit, cells, descriptor, simulation, asked)
+    let mut asked: Option<&str> = None;
+    let mut descriptor: Option<&str> = None;
+    let mut simulation: Option<&str> = None;
+    let mut positional: Vec<&str> = Vec::new();
+    for arg in args {
+        if arg == "--simulation" {
+            return Err("--simulation requires --simulation=<path>".to_string());
         }
-        _ => {
-            eprintln!(
-                "usage: group_lines <readings> <circuit> [<extracted cell>=<cell> ...] \
-                 [--descriptor=<path> [--simulation=<path>]] [--calibration=<path>], \
-                 or group_lines --flat-mirror <circuit>"
-            );
+        if let Some(value) = arg.strip_prefix("--simulation=") {
+            if value.is_empty() {
+                return Err("--simulation=<path> is empty".to_string());
+            }
+            if simulation.replace(value).is_some() {
+                return Err("--simulation given twice".to_string());
+            }
+            continue;
+        }
+        if let Some(value) = arg.strip_prefix("--descriptor=") {
+            if descriptor.replace(value).is_some() {
+                return Err("--descriptor given twice".to_string());
+            }
+            continue;
+        }
+        if let Some(value) = arg.strip_prefix("--calibration=") {
+            if asked.replace(value).is_some() {
+                return Err("--calibration given twice".to_string());
+            }
+            continue;
+        }
+        positional.push(arg);
+    }
+    let [readings, circuit, cells @ ..] = positional.as_slice() else {
+        return Err("expected <readings> <circuit>".to_string());
+    };
+    let Some(simulation) = simulation else {
+        return Err("missing --simulation=<path>".to_string());
+    };
+    Ok(Command::Groups {
+        readings,
+        circuit,
+        cells: cells.iter().map(|c| (*c).to_string()).collect(),
+        descriptor,
+        simulation,
+        asked,
+    })
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let command = match parse_args(&args) {
+        Ok(command) => command,
+        Err(why) => {
+            eprintln!("{USAGE}\ngroup_lines: error: {why}");
             return ExitCode::from(2);
         }
+    };
+    let found = match command {
+        Command::FlatMirror(circuit) => mirrored(circuit),
+        Command::Groups {
+            readings,
+            circuit,
+            cells,
+            descriptor,
+            simulation,
+            asked,
+        } => answered(readings, circuit, &cells, descriptor, simulation, asked),
     };
     printed(found)
 }
@@ -266,5 +317,82 @@ fn printed(found: Result<Vec<String>, String>) -> ExitCode {
             eprintln!("{why}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn words(items: &[&str]) -> Vec<String> {
+        items.iter().map(|s| (*s).to_string()).collect()
+    }
+
+    #[test]
+    fn parses_flat_mirror_and_group_comparison_arguments() {
+        let flat = words(&["--flat-mirror", "circuit.binpb"]);
+        assert_eq!(
+            parse_args(&flat).unwrap(),
+            Command::FlatMirror("circuit.binpb")
+        );
+
+        let full = words(&[
+            "readings.binpb",
+            "circuit.binpb",
+            "ext=cell",
+            "--descriptor=desc.binpb",
+            "--simulation=sim.binpb",
+            "--calibration=cal.binpb",
+        ]);
+        assert_eq!(
+            parse_args(&full).unwrap(),
+            Command::Groups {
+                readings: "readings.binpb",
+                circuit: "circuit.binpb",
+                cells: vec!["ext=cell".to_string()],
+                descriptor: Some("desc.binpb"),
+                simulation: "sim.binpb",
+                asked: Some("cal.binpb"),
+            }
+        );
+    }
+
+    #[test]
+    fn refuses_missing_or_invalid_simulation_flag() {
+        let missing = words(&["readings.binpb", "circuit.binpb", "--descriptor=desc.binpb"]);
+        assert_eq!(
+            parse_args(&missing).unwrap_err(),
+            "missing --simulation=<path>"
+        );
+
+        let empty = words(&[
+            "readings.binpb",
+            "circuit.binpb",
+            "--descriptor=desc.binpb",
+            "--simulation=",
+        ]);
+        assert_eq!(
+            parse_args(&empty).unwrap_err(),
+            "--simulation=<path> is empty"
+        );
+
+        let bare = words(&[
+            "readings.binpb",
+            "circuit.binpb",
+            "--simulation",
+            "sim.binpb",
+        ]);
+        assert_eq!(
+            parse_args(&bare).unwrap_err(),
+            "--simulation requires --simulation=<path>"
+        );
+
+        let dup = words(&[
+            "readings.binpb",
+            "circuit.binpb",
+            "--simulation=a.binpb",
+            "--simulation=b.binpb",
+        ]);
+        assert_eq!(parse_args(&dup).unwrap_err(), "--simulation given twice");
     }
 }

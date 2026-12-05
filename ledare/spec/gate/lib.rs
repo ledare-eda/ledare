@@ -36,7 +36,7 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
 use buffa::{EnumValue, Enumeration, Message, MessageField};
-use calibration_rust_proto::ledare::CalibrationState;
+use calibration_rust_proto::ledare::{CalibrationBatch, CalibrationPlan, CalibrationState};
 use gate_rust_proto::ledare::spec::gate::{
     ExecutionLog, MismatchMember, Pool, PoolKind, PoolListing, RequestDigest, SimulateAction, Stage,
 };
@@ -1833,60 +1833,159 @@ pub fn plan_without_identity_sha256(plan: &Preparation) -> String {
 /// whose batch carries a digest of that plan.
 pub const CALIBRATION_STATE: &str = "ledare.CalibrationState";
 
-/// The bytes of the length-delimited field `number` of the message `data`,
-/// its last where it repeats, as protobuf's wire format has them; None of a
-/// message without it, and an error of bytes that aren't a message's.
-fn raw_field(data: &[u8], number: u64) -> Result<Option<&[u8]>, String> {
-    fn varint(data: &[u8], at: &mut usize) -> Result<u64, String> {
-        let mut value = 0u64;
-        for shift in (0..64).step_by(7) {
-            let byte = *data.get(*at).ok_or("a varint runs past the message")?;
-            *at += 1;
-            value |= u64::from(byte & 0x7f) << shift;
-            if byte & 0x80 == 0 {
-                return Ok(value);
-            }
+/// The order in which upb's deterministic encoding writes two string map keys:
+/// by their bytes as far as the shorter goes, and the longer first where one
+/// is a proper prefix of the other (matching `signoff_prepared::upb_maps::upb_order`).
+fn upb_order(a: &str, b: &str) -> std::cmp::Ordering {
+    let common = a.len().min(b.len());
+    a.as_bytes()[..common]
+        .cmp(&b.as_bytes()[..common])
+        .then_with(|| b.len().cmp(&a.len()))
+}
+
+/// Encodes `plan` in the exact canonical bytes hashed by
+/// `ledare/signoff/measure/symmetry_plan.rs::plan_bytes` (which
+/// `symmetry_readings.rs::reduce` checks via `plan_digest`): fields 1-6 in
+/// field-number order, with map entries sorted in upb's deterministic order
+/// (`upb_order`), not `BTreeMap` lexicographical order.
+///
+/// Keep this encoder in sync with `symmetry_plan::plan_bytes` — any change to
+/// either must update the other (verified by
+/// `calibration_batch_digest_hashes_merged_plan_as_symmetry_reader_does` in
+/// `ledare/spec/gate/tests.rs`).
+fn calibration_plan_bytes(plan: &CalibrationPlan) -> Vec<u8> {
+    fn varint(mut value: u64, out: &mut Vec<u8>) {
+        while value >= 0x80 {
+            out.push((value as u8) | 0x80);
+            value >>= 7;
         }
-        Err("a varint longer than 10 bytes".to_string())
+        out.push(value as u8);
     }
-    let mut found = None;
-    let mut at = 0;
-    while at < data.len() {
-        let key = varint(data, &mut at)?;
-        let skip = match key & 7 {
-            0 => {
-                varint(data, &mut at)?;
-                0
-            }
-            1 => 8,
-            5 => 4,
-            2 => {
-                let length = usize::try_from(varint(data, &mut at)?)
-                    .map_err(|_| "a field longer than memory".to_string())?;
-                if key >> 3 == number {
-                    let end = at.checked_add(length).filter(|end| *end <= data.len());
-                    found = Some(&data[at..end.ok_or("a field runs past the message")?]);
-                }
-                length
-            }
-            other => return Err(format!("wire type {other}")),
-        };
-        at = at
-            .checked_add(skip)
-            .filter(|end| *end <= data.len())
-            .ok_or("a field runs past the message")?;
+    fn delimited(number: u32, bytes: &[u8], out: &mut Vec<u8>) {
+        varint(u64::from(number << 3 | 2), out);
+        varint(bytes.len() as u64, out);
+        out.extend_from_slice(bytes);
     }
-    Ok(found)
+    fn double(number: u32, value: f64, out: &mut Vec<u8>) {
+        varint(u64::from(number << 3 | 1), out);
+        out.extend_from_slice(&value.to_le_bytes());
+    }
+    fn map<V>(
+        number: u32,
+        entries: &BTreeMap<String, V>,
+        mut value: impl FnMut(&V, &mut Vec<u8>),
+        out: &mut Vec<u8>,
+    ) {
+        let mut ordered: Vec<(&String, &V)> = entries.iter().collect();
+        ordered.sort_by(|(a, _), (b, _)| upb_order(a, b));
+        for (key, found) in ordered {
+            let mut entry = Vec::new();
+            delimited(1, key.as_bytes(), &mut entry);
+            value(found, &mut entry);
+            delimited(number, &entry, out);
+        }
+    }
+
+    let mut found = Vec::new();
+    if !plan.identity_digest.is_empty() {
+        delimited(1, &plan.identity_digest, &mut found);
+    }
+    if plan.samples != 0 {
+        varint(2 << 3, &mut found);
+        varint(u64::from(plan.samples), &mut found);
+    }
+    if plan.has_operating_point {
+        varint(3 << 3, &mut found);
+        varint(1, &mut found);
+    }
+    let terminals = |values: &BTreeMap<String, f64>, entry: &mut Vec<u8>| {
+        let mut value = Vec::new();
+        map(1, values, |v, e| double(2, *v, e), &mut value);
+        delimited(2, &value, entry);
+    };
+    map(
+        4,
+        &plan.currents,
+        |found, entry| terminals(&found.amperes, entry),
+        &mut found,
+    );
+    for item in &plan.calibrations {
+        delimited(5, &item.encode_to_vec(), &mut found);
+    }
+    map(
+        6,
+        &plan.voltages,
+        |found, entry| terminals(&found.volts, entry),
+        &mut found,
+    );
+    found
+}
+
+/// Computes the SHA-256 digest of `plan` as `symmetry_readings.rs::reduce`
+/// (`symmetry_plan::plan_digest`) does.
+fn calibration_plan_digest(plan: &CalibrationPlan) -> Vec<u8> {
+    Sha256::digest(calibration_plan_bytes(plan)).to_vec()
+}
+
+/// Validates a `CalibrationState`'s single `CalibrationBatch` against its
+/// merged decoded `CalibrationPlan`, matching the plan and batch invariants
+/// enforced by `ledare/signoff/measure/symmetry_readings.rs::reduce`:
+/// - `plan.samples >= 2` and `batch.batch_count >= 1`;
+/// - `batch.plan_digest` equals `calibration_plan_digest(plan)`;
+/// - `batch.batch_index < batch.batch_count` and (since `CalibrationState`
+///   carries one batch) `batch.batch_count == 1`;
+/// - every sample `(calibration_index, sample)` lies in
+///   `0..plan.calibrations.len()` and `1..=plan.samples` without duplicates,
+///   and all `plan.calibrations.len() * plan.samples` samples are present;
+/// - `plan.has_operating_point` holds whenever `plan.currents` is non-empty or
+///   any calibration item is a MOSFET (`!item.passive.is_set()`).
+fn validate_calibration_batch(
+    plan: &CalibrationPlan,
+    batch: &CalibrationBatch,
+) -> Result<(), String> {
+    if plan.samples < 2 || batch.batch_count < 1 {
+        return Err("invalid calibration plan or missing batches".to_string());
+    }
+    if batch.plan_digest.as_slice() != calibration_plan_digest(plan).as_slice() {
+        return Err(
+            "its calibration batch's plan_digest isn't its plan's: a batch of another plan"
+                .to_string(),
+        );
+    }
+    if batch.batch_index >= batch.batch_count {
+        return Err("inconsistent calibration batch coordinates".to_string());
+    }
+    if batch.batch_count != 1 {
+        return Err("missing calibration batches".to_string());
+    }
+    let units = plan.calibrations.len();
+    let mut seen_samples: BTreeSet<(u32, u32)> = BTreeSet::new();
+    for difference in &batch.differences {
+        let key = (difference.calibration_index, difference.sample);
+        if !((key.0 as usize) < units && 1 <= key.1 && key.1 <= plan.samples) {
+            return Err("unexpected calibration sample".to_string());
+        }
+        if !seen_samples.insert(key) {
+            return Err("duplicate or misassigned calibration sample".to_string());
+        }
+    }
+    if units.checked_mul(plan.samples as usize) != Some(seen_samples.len()) {
+        return Err("missing calibration samples".to_string());
+    }
+    let mosfets = plan.calibrations.iter().any(|item| !item.passive.is_set());
+    if !plan.has_operating_point && (!plan.currents.is_empty() || mosfets) {
+        return Err("calibration data without an operating point".to_string());
+    }
+    Ok(())
 }
 
 /// `plan` without what binds it to its pool's identity: `Preparation.identity`,
 /// and in each invocation's `ledare.CalibrationState`, the plan's
 /// `identity_digest` and the batch's `plan_digest`, each cleared, the state
-/// encoded again. A state that doesn't decode is kept as it is. Refused: a
-/// batch whose `plan_digest` isn't its own plan's, the SHA-256 of the plan's
-/// bytes as the state holds them (symmetry_plan.rs's `plan_digest`), which
-/// the symmetry readings refuse ("calibration batch belongs to another
-/// plan"), so that a rebound plan beside a stale batch isn't taken for one
+/// encoded again. Refused: an undecodable `ledare.CalibrationState`, or a
+/// batch that fails the symmetry reader's plan/batch invariants
+/// (`validate_calibration_batch`, matching `symmetry_readings.rs::reduce`), so
+/// that a malformed or stale calibration state isn't accepted or taken for one
 /// that differs only in its identity.
 pub fn plan_without_bound_identity(plan: &Preparation) -> Result<Preparation, String> {
     let mut stripped = plan.clone();
@@ -1898,21 +1997,16 @@ pub fn plan_without_bound_identity(plan: &Preparation) -> Result<Preparation, St
         if state.type_name != CALIBRATION_STATE {
             continue;
         }
-        let Ok(mut calibration) = build_decode::decode::<CalibrationState>(&state.payload) else {
-            continue;
-        };
-        if let Some(batch) = calibration.batch.as_option() {
-            let plan_bytes = raw_field(&state.payload, 2)
-                .map_err(|err| {
-                    format!("invocation {}: its calibration state: {err}", invocation.id)
-                })?
-                .unwrap_or_default();
-            if batch.plan_digest.as_slice() != Sha256::digest(plan_bytes).as_slice() {
-                return Err(format!(
-                    "invocation {}: its calibration batch's plan_digest isn't its plan's: a batch of another plan",
+        let mut calibration =
+            build_decode::decode::<CalibrationState>(&state.payload).map_err(|err| {
+                format!(
+                    "invocation {}: cannot decode {CALIBRATION_STATE}: {err}",
                     invocation.id
-                ));
-            }
+                )
+            })?;
+        if let Some(batch) = calibration.batch.as_option() {
+            validate_calibration_batch(&calibration.plan, batch)
+                .map_err(|err| format!("invocation {}: {err}", invocation.id))?;
         }
         if let Some(found) = calibration.plan.as_option_mut() {
             found.identity_digest.clear();
@@ -3577,6 +3671,42 @@ pub fn is_pairing_listing(listing: &PoolListing) -> bool {
             .all(|p| !p.stages.is_empty() && p.stages.iter().all(|s| s.plan.as_option().is_some()))
 }
 
+/// Validates an embedded `Stage.plan` against its stage's recorded digests and
+/// symmetry calibration invariants:
+/// - `plan.identity` must be cleared;
+/// - `stage.plan_sha256` must equal the SHA-256 of `plan`'s canonical encoding;
+/// - every embedded `ledare.CalibrationState` must decode and pass the symmetry
+///   reader's batch checks (`plan_without_bound_identity_sha256`);
+/// - when `stage.unbound_plan_sha256` is non-empty, it must equal the
+///   recomputed unbound SHA-256.
+fn validate_embedded_stage_plan(
+    stage_tag: &str,
+    stage: &Stage,
+    plan: &Preparation,
+) -> Result<(), String> {
+    if !plan.identity.is_empty() {
+        return Err(format!(
+            "{stage_tag}: embedded Stage.plan must have Preparation.identity cleared"
+        ));
+    }
+    let actual_plan_sha = sha256_hex(&plan.encode_to_vec());
+    if actual_plan_sha != stage.plan_sha256 {
+        return Err(format!(
+            "{stage_tag}: embedded Stage.plan SHA-256 {actual_plan_sha} differs from plan_sha256 {}",
+            stage.plan_sha256
+        ));
+    }
+    let actual_unbound =
+        plan_without_bound_identity_sha256(plan).map_err(|err| format!("{stage_tag}: {err}"))?;
+    if !stage.unbound_plan_sha256.is_empty() && actual_unbound != stage.unbound_plan_sha256 {
+        return Err(format!(
+            "{stage_tag}: embedded Stage.plan's unbound SHA-256 {actual_unbound} differs from unbound_plan_sha256 {}",
+            stage.unbound_plan_sha256
+        ));
+    }
+    Ok(())
+}
+
 /// Validates a `PoolListing` before comparison:
 /// - must contain at least one pool;
 /// - every pool must have a unique, non-empty label, a known `PoolKind`, and at
@@ -3585,6 +3715,10 @@ pub fn is_pairing_listing(listing: &PoolListing) -> bool {
 ///   identity changes alike in every plan of the pool);
 /// - `Stage.plan` must either be present on every stage (a pairing listing) or
 ///   absent on every stage (a strict listing), never partially populated;
+/// - whenever `Stage.plan` is present, its `identity` must be cleared, its
+///   symmetry calibration states and batches must validate, and both recorded
+///   `plan_sha256` and (when non-empty) `unbound_plan_sha256` must match the
+///   digests recomputed from the embedded plan;
 /// - if `execution_log` is present, its `invocation_id` must match the
 ///   listing's non-empty `invocation_id` and its `queried_pools` must match
 ///   the listing's pool inventory.
@@ -3614,8 +3748,10 @@ pub fn validate_listing(listing: &PoolListing) -> Result<(), String> {
             if stages.insert(num, stage).is_some() {
                 return Err(format!("{}: duplicate stage {num}", pool.label));
             }
-            if stage.plan.as_option().is_some() {
+            if let Some(plan) = stage.plan.as_option() {
                 any_plan = true;
+                let stage_tag = format!("{} stage_{num}", pool.label);
+                validate_embedded_stage_plan(&stage_tag, stage, plan)?;
             } else {
                 any_missing_plan = true;
             }
@@ -3718,28 +3854,7 @@ fn validate_pairing_pool<'a>(pool: &'a Pool) -> Result<ValidatedPairingPool<'a>,
                 "{stage_tag}: missing Stage.plan (required for --allow-dealt-mismatch)"
             ));
         };
-        if !plan.identity.is_empty() {
-            return Err(format!(
-                "{stage_tag}: embedded Stage.plan must have Preparation.identity cleared"
-            ));
-        }
-        let actual_plan_sha = sha256_hex(&plan.encode_to_vec());
-        if actual_plan_sha != stage.plan_sha256 {
-            return Err(format!(
-                "{stage_tag}: embedded Stage.plan SHA-256 {actual_plan_sha} differs from plan_sha256 {}",
-                stage.plan_sha256
-            ));
-        }
-        if !stage.unbound_plan_sha256.is_empty() {
-            let actual_unbound = plan_without_bound_identity_sha256(plan)
-                .map_err(|err| format!("{stage_tag}: {err}"))?;
-            if actual_unbound != stage.unbound_plan_sha256 {
-                return Err(format!(
-                    "{stage_tag}: embedded Stage.plan's unbound SHA-256 {actual_unbound} differs from unbound_plan_sha256 {}",
-                    stage.unbound_plan_sha256
-                ));
-            }
-        }
+        validate_embedded_stage_plan(&stage_tag, stage, plan)?;
 
         // Validate carried-forward `combined` prefix and request inventory on
         // this side independently.

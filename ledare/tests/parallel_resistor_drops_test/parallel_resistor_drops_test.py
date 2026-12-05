@@ -390,6 +390,59 @@ class ParallelResistorDropsTest(unittest.TestCase):
 
         self.assertEqual(sorted(seen), sorted(_PDKS))
 
+    def test_missing_simulation_flag_is_refused(self) -> None:
+        symmetry_report = _runfile(os.environ["SYMMETRY_REPORT"])
+        group_lines = _runfile(os.environ["GROUP_LINES"])
+        seen: list[str] = []
+        for argument in sys.argv[1:]:
+            (
+                pdk_name,
+                circuit_loc,
+                descriptor_loc,
+                _extracted_loc,
+                readings_loc,
+                _report_loc,
+            ) = argument.split("|")
+            seen.append(pdk_name)
+            with self.subTest(pdk=pdk_name), tempfile.TemporaryDirectory() as tmp:
+                circuit_path = _runfile(circuit_loc)
+                descriptor_path = _runfile(descriptor_loc)
+                readings_path = _runfile(readings_loc)
+                out_path = Path(tmp) / "report.binpb"
+
+                res_report = subprocess.run(
+                    [
+                        str(symmetry_report),
+                        "report",
+                        f"--circuit={circuit_path}",
+                        f"--pdk={pdk_name}",
+                        f"--descriptor={descriptor_path}",
+                        f"--readings={readings_path}",
+                        f"--report={out_path}",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(res_report.returncode, 2, res_report.stderr)
+                self.assertIn("missing --simulation", res_report.stderr)
+
+                res_lines = subprocess.run(
+                    [
+                        str(group_lines),
+                        str(readings_path),
+                        str(circuit_path),
+                        f"--descriptor={descriptor_path}",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(res_lines.returncode, 2, res_lines.stderr)
+                self.assertIn("missing --simulation", res_lines.stderr)
+
+        self.assertEqual(sorted(seen), sorted(_PDKS))
+
 
 if __name__ == "__main__":
     unittest.main(argv=sys.argv[:1])
