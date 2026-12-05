@@ -8,7 +8,7 @@
 
 use buffa::Message;
 use pdk_rust_proto::ledare::Pdk;
-use relaxed_room::Bases;
+use relaxed_room::{Bases, DeckPlates, PlateMetal};
 
 use super::*;
 
@@ -54,8 +54,8 @@ fn room(least_spaces: Vec<Relaxation>) -> Room {
         keep_off: vec![],
         capacitor_bases: Bases::default(),
         least_spaces,
-        deck_plates: vec![],
-        plate_metal: vec![],
+        deck_plates: DeckPlates::default(),
+        plate_metal: PlateMetal::default(),
     }
 }
 

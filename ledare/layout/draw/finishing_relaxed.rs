@@ -508,8 +508,8 @@ impl Finishing<'_, '_> {
             keep_off: shared.keep_off.clone(),
             capacitor_bases: relaxed_room::Bases::new(bases),
             least_spaces: shared.spaces.clone(),
-            deck_plates: plates,
-            plate_metal,
+            deck_plates: plates.into(),
+            plate_metal: plate_metal.into(),
         })
     }
 

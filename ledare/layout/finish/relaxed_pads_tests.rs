@@ -12,7 +12,7 @@ use std::convert::Infallible;
 use buffa::Message;
 use pdk_rust_proto::ledare::Pdk;
 use relaxed_fill::{Drawn, Reading};
-use relaxed_room::Bases;
+use relaxed_room::{Bases, DeckPlates, PlateMetal};
 
 use super::*;
 
@@ -62,8 +62,8 @@ fn room(bbox: Rect) -> Room {
         keep_off: vec![],
         capacitor_bases: Bases::default(),
         least_spaces: vec![],
-        deck_plates: vec![],
-        plate_metal: vec![],
+        deck_plates: DeckPlates::default(),
+        plate_metal: PlateMetal::default(),
     }
 }
 
@@ -973,7 +973,7 @@ fn plate_room(tech: &Tech, bbox: Rect, shapes: &[Kept]) -> Room {
             }
         }
     }
-    let plate_metal = (shapes.iter())
+    let plate_metal: Vec<Kept> = (shapes.iter())
         .filter(|k| {
             reaches
                 .iter()
@@ -983,8 +983,8 @@ fn plate_room(tech: &Tech, bbox: Rect, shapes: &[Kept]) -> Room {
         .collect();
     let mut room = room(bbox);
     room.capacitor_bases = bases;
-    room.deck_plates = plates;
-    room.plate_metal = plate_metal;
+    room.deck_plates = plates.into();
+    room.plate_metal = plate_metal.into();
     room
 }
 
