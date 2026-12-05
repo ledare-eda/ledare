@@ -1,0 +1,670 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//ledare:dependency_test.bzl", "no_dependency_test", "no_target_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
+load("//ledare:pdk.bzl", "ledare_check", "ledare_estimate")
+load("//ledare/signoff:check_fixtures.bzl", "check_fixtures")
+load("//ledare/signoff:fixture_pools.bzl", "signoff_fixture_recordings", "signoff_pool_inputs")
+load("//ledare/signoff:program.bzl", "exec_program")
+load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
+load("//ledare/toolbox/signoff:check_config_test.bzl", "pdk_check_tool_config")
+load("//ledare/toolbox/signoff:check_program.bzl", "check_program")
+load("//ledare/toolbox/signoff:tools.bzl", "resistor_currents_config", "resistor_currents_tool")
+load("//LICENSES:lint.bzl", "license_check")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:internal"],
+)
+
+exports_files(["config.bzl"])
+
+# Fills a PDK's `ledare.ResistorCurrents` (`resistor_currents` or
+# `preferred_resistor_currents`) from its `ledare_estimate` read-parts into a
+# compiled `ledare.ResistorCurrents` binary proto (`resistor_currents_config`
+# in config.bzl).
+rust_binary(
+    name = "fill_resistor_currents",
+    srcs = ["fill_resistor_currents.rs"],
+    crate_root = "fill_resistor_currents.rs",
+    edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//ledare/pdk:estimate_part_rust_proto",
+        "//ledare/pdk:estimates_rust",
+        "//ledare/pdk:estimates_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff/command",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "fill_resistor_currents_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":fill_resistor_currents",
+    edition = RUST_EDITION,
+    deps = [
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/quantity:quantity_rust_proto",
+    ],
+)
+
+# Synthetic PDK package estimates filling `resistor_currents` and
+# `preferred_resistor_currents` at 0.5 mA/um over an unchecked own config,
+# tested end to end against `check_estimates.filled` and both report programs.
+binary_proto(
+    name = "estimated_resistor_currents_read_binpb",
+    testonly = True,
+    src = "testdata/estimated_resistor_currents_read.txtpb",
+    out = "estimated_resistor_currents_read.binpb",
+    message = "ledare.PdkEstimate",
+    proto = "//ledare/pdk:estimates_proto",
+)
+
+ledare_estimate(
+    name = "estimated_resistor_currents",
+    testonly = True,
+    file = ":estimated_resistor_currents_read_binpb",
+    fills = "signoff",
+    readers = ["resistor_currents"],
+    unit = "mA/um",
+)
+
+resistor_currents_config(
+    name = "estimated_resistor_currents_config",
+    testonly = True,
+    src = "testdata/estimated_resistor_currents_own.txtpb",
+    estimates = [":estimated_resistor_currents"],
+)
+
+binary_proto(
+    name = "estimated_preferred_resistor_currents_read_binpb",
+    testonly = True,
+    src = "testdata/estimated_preferred_resistor_currents_read.txtpb",
+    out = "estimated_preferred_resistor_currents_read.binpb",
+    message = "ledare.PdkEstimate",
+    proto = "//ledare/pdk:estimates_proto",
+)
+
+ledare_estimate(
+    name = "estimated_preferred_resistor_currents",
+    testonly = True,
+    file = ":estimated_preferred_resistor_currents_read_binpb",
+    fills = "signoff",
+    readers = ["preferred_resistor_currents"],
+    unit = "mA/um",
+)
+
+resistor_currents_config(
+    name = "estimated_preferred_resistor_currents_config",
+    testonly = True,
+    src = "testdata/estimated_resistor_currents_own.txtpb",
+    estimates = [":estimated_preferred_resistor_currents"],
+    hazard = "preferred_resistor_currents",
+)
+
+resistor_currents_config(
+    name = "mismatched_hazard_estimate_config",
+    testonly = True,
+    src = "testdata/estimated_resistor_currents_own.txtpb",
+    estimates = [":estimated_preferred_resistor_currents"],
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "mismatched_hazard_estimate_refused_test",
+    message = "answers \"preferred_resistor_currents\", not \"resistor_currents\"",
+    target_under_test = ":mismatched_hazard_estimate_config",
+)
+
+# Holds the Rust `fill_resistor_currents` binary and `resistor_currents_config`
+# rule to exact raw-byte merge and refusal parity with Python
+# `check_estimates.filled`, and checks both report programs measure against the
+# filled estimates instead of returning `unanswered: true`.
+py_test(
+    name = "fill_resistor_currents_parity_test",
+    size = "small",
+    srcs = ["fill_resistor_currents_parity_test.py"],
+    data = [
+        ":estimated_preferred_resistor_currents_config",
+        ":estimated_preferred_resistor_currents_read_binpb",
+        ":estimated_resistor_currents_config",
+        ":estimated_resistor_currents_read_binpb",
+        ":fill_resistor_currents",
+        "//pdks/gf180mcuD:gf180mcuD_resistor_currents_config",
+        "//pdks/gf180mcuD:gf180mcuD_signoff_binpb",
+        "//pdks/sky130A:sky130A_preferred_resistor_currents_config",
+        "//pdks/sky130A:sky130A_resistor_currents_config",
+        "//pdks/sky130A:sky130A_signoff_binpb",
+    ],
+    env = {
+        "EST_PRC_CONFIG": "$(rlocationpath :estimated_preferred_resistor_currents_config)",
+        "EST_PRC_READ": "$(rlocationpath :estimated_preferred_resistor_currents_read_binpb)",
+        "EST_RC_CONFIG": "$(rlocationpath :estimated_resistor_currents_config)",
+        "EST_RC_READ": "$(rlocationpath :estimated_resistor_currents_read_binpb)",
+        "FILL_RESISTOR_CURRENTS": "$(rlocationpath :fill_resistor_currents)",
+        "GF180MCUD_RC_CONFIG": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_resistor_currents_config)",
+        "GF180MCUD_SIGNOFF": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_signoff_binpb)",
+        "SKY130A_PRC_CONFIG": "$(rlocationpath //pdks/sky130A:sky130A_preferred_resistor_currents_config)",
+        "SKY130A_RC_CONFIG": "$(rlocationpath //pdks/sky130A:sky130A_resistor_currents_config)",
+        "SKY130A_SIGNOFF": "$(rlocationpath //pdks/sky130A:sky130A_signoff_binpb)",
+    },
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":preferred_resistor_currents_program",
+        ":resistor_currents_program",
+        "//ledare/pdk:answers_files",
+        "//ledare/pdk:check_estimates",
+        "//ledare/pdk:estimate_part_py_pb2",
+        "//ledare/pdk:estimates_py_pb2",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/pdk:testing",
+        "//ledare/quantity:quantity_py_pb2",
+        "//ledare/signoff:flat_devices",
+        "//ledare/signoff:pool_readings",
+        "//ledare/signoff:programs",
+        "//ledare/signoff:testing",
+        "//ledare/signoff/electromigration:at",
+        "//ledare/signoff/electromigration:entering",
+        "//ledare/signoff/resistor_currents:resistor_currents_report_py_pb2",
+        "//ledare/spec",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Builds the `resistor_currents_config`, `resistor_currents_tool`, and
+# `ledare_check` example shown in `docs/pdks.md` and holds the doc snippet
+# equal to these real targets.
+resistor_currents_config(
+    name = "my_pdk_resistor_currents_config",
+    testonly = True,
+    src = "testdata/my_pdk_resistor_currents.txtpb",
+)
+
+resistor_currents_tool(
+    name = "resistor_currents_tool",
+    testonly = True,
+    config = [":my_pdk_resistor_currents_config"],
+)
+
+ledare_check(
+    name = "resistor_currents",
+    testonly = True,
+    circuit_mode = True,
+    opt_out = True,
+    opt_out_follows = "electromigration",
+    shortfall_uses_figure = True,
+    title = "Resistor currents",
+    tool = ":resistor_currents_tool",
+)
+
+py_test(
+    name = "resistor_currents_doc_example_test",
+    size = "small",
+    srcs = ["resistor_currents_doc_example_test.py"],
+    data = [
+        "BUILD.bazel",
+        ":my_pdk_resistor_currents_config",
+        ":resistor_currents",
+        ":resistor_currents_tool",
+        "//docs:pdks.md",
+    ],
+    env = {
+        "DOC_EXAMPLE_BINPB": "$(rlocationpath :my_pdk_resistor_currents_config)",
+        "PDKS_DOC": "$(rlocationpath //docs:pdks.md)",
+        "RESISTOR_CURRENTS_BUILD": "$(rlocationpath BUILD.bazel)",
+    },
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/pdk:signoff_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The checks' measuring in Rust, the crate `signoff_resistor_currents`
+# (resistor_currents.rs), which the checks' programs run.
+rust_library(
+    name = "resistor_currents_rust",
+    srcs = [
+        "resistor_currents.rs",
+        "resistor_currents_tests.rs",
+    ],
+    crate_name = "signoff_resistor_currents",
+    crate_root = "resistor_currents.rs",
+    edition = RUST_EDITION,
+    visibility = ["//visibility:private"],
+    deps = [
+        "//ledare/circuit:circuit_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/pdk:figures_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/quantity:quantity_rust",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/signoff:holding_rust",
+        "//ledare/signoff:items_rust",
+        "//ledare/signoff:python_int_rust",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff/resistor_currents:resistor_currents_report_rust_proto",
+        "//ledare/signoff/voltages:devices_rust",
+        "//third_party/numpy:signoff_numpy",
+    ],
+)
+
+# The crate's measuring on plain data, against both PDKs' figures, read from
+# their compiled `ResistorCurrents` tool configurations (and gf180mcuD's
+# sign-off catalogue for its unchecked guideline), plus gf180mcuD's descriptor.
+rust_test(
+    name = "resistor_currents_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":resistor_currents_rust",
+    data = [
+        "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_resistor_currents_config",
+        "//pdks/gf180mcuD:gf180mcuD_signoff_binpb",
+        "//pdks/sky130A:sky130A_preferred_resistor_currents_config",
+        "//pdks/sky130A:sky130A_resistor_currents_config",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "GF180MCUD_DESCRIPTOR": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
+        "GF180MCUD_RESISTOR_CURRENTS_CONFIG": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_resistor_currents_config)",
+        "GF180MCUD_SIGNOFF": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_signoff_binpb)",
+        "SKY130A_PREFERRED_RESISTOR_CURRENTS_CONFIG": "$(rlocationpath //pdks/sky130A:sky130A_preferred_resistor_currents_config)",
+        "SKY130A_RESISTOR_CURRENTS_CONFIG": "$(rlocationpath //pdks/sky130A:sky130A_resistor_currents_config)",
+    },
+    deps = [
+        "//ledare/signoff:readings_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# The resistor current check's program, of blocks'
+# `<block>_<pdk>_resistor_currents_report` actions (ledare/signoff_reports.bzl),
+# one for every block and PDK: resistor_currents_report.rs of its hazard.
+rust_binary(
+    name = "resistor_currents_report_binary",
+    srcs = ["resistor_currents_report.rs"],
+    crate_root = "resistor_currents_report.rs",
+    edition = RUST_EDITION,
+    rustc_env = {
+        "HAZARD": "resistor_currents",
+        "PROGRAM": "resistor_currents_report",
+    },
+    visibility = ["//visibility:private"],
+    deps = [
+        ":resistor_currents_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:descriptor_answers_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:pool_program_rust",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff/voltages:devices_rust",
+        "//ledare/toolbox/signoff:pool_config_rust",
+        "@crates//:buffa",
+    ],
+)
+
+check_program(
+    name = "resistor_currents_report",
+    program = ":resistor_currents_report_binary",
+    readings = "resistor_currents",
+    visibility = ["//visibility:public"],
+)
+
+# The program as its action builds it, which a sweep and a test run
+# (ledare/signoff/program.bzl).
+exec_program(
+    name = "resistor_currents_report_program",
+    program = ":resistor_currents_report",
+)
+
+# The program of its guideline, the current that the PDK prefers, of blocks'
+# `<block>_<pdk>_preferred_resistor_currents_report` actions
+# (ledare/signoff_reports.bzl), one for every block and PDK:
+# resistor_currents_report.rs of its hazard.
+rust_binary(
+    name = "preferred_resistor_currents_report_binary",
+    srcs = ["resistor_currents_report.rs"],
+    crate_root = "resistor_currents_report.rs",
+    edition = RUST_EDITION,
+    rustc_env = {
+        "HAZARD": "preferred_resistor_currents",
+        "PROGRAM": "preferred_resistor_currents_report",
+    },
+    visibility = ["//visibility:private"],
+    deps = [
+        ":resistor_currents_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/pdk:descriptor_answers_rust_proto",
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:pool_program_rust",
+        "//ledare/signoff:readings_rust",
+        "//ledare/signoff/voltages:devices_rust",
+        "//ledare/toolbox/signoff:pool_config_rust",
+        "@crates//:buffa",
+    ],
+)
+
+check_program(
+    name = "preferred_resistor_currents_report",
+    program = ":preferred_resistor_currents_report_binary",
+    readings = "preferred_resistor_currents",
+    visibility = ["//visibility:public"],
+)
+
+# The program as its action builds it, which a sweep and a test run
+# (ledare/signoff/program.bzl).
+exec_program(
+    name = "preferred_resistor_currents_report_program",
+    program = ":preferred_resistor_currents_report",
+)
+
+# The programs as a sweep and a test measure a block with them, run as
+# processes on the files that their actions read.
+py_library(
+    name = "resistor_currents_program",
+    srcs = ["resistor_currents_program.py"],
+    data = [":resistor_currents_report_program"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//ledare:runfiles",
+        "//ledare/pdk:signoff",
+        "//ledare/signoff:pool",
+        "//ledare/signoff:pool_measuring",
+        "//ledare/signoff:pool_program",
+        "//ledare/signoff/resistor_currents:resistor_currents_report_py_pb2",
+    ],
+)
+
+py_library(
+    name = "preferred_resistor_currents_program",
+    srcs = ["preferred_resistor_currents_program.py"],
+    data = [":preferred_resistor_currents_report_program"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":resistor_currents_program",
+        "//ledare:runfiles",
+    ],
+)
+
+# The resistor currents' fixtures, the loaded inverter's readings on
+# gf180mcuD, made up or simulated in process, and an inverter of no
+# resistor's, and the programs' reports of them
+# (resistor_currents_fixtures.py), which the generator writes running the
+# programs as their actions do.
+py_binary(
+    name = "resistor_currents_fixtures",
+    testonly = True,
+    main_module = "ledare.toolbox.signoff.resistor_currents.resistor_currents_fixtures",
+    python_version = PYTHON_VERSION,
+    visibility = ["//visibility:private"],
+    deps = [":resistor_currents_fixtures_library"],
+)
+
+py_library(
+    name = "resistor_currents_fixtures_library",
+    testonly = True,
+    srcs = ["resistor_currents_fixtures.py"],
+    # The readings that the fixtures' pools simulated, recorded
+    # (recordings.py), which it reads in their place.
+    data = glob(["testdata/*.readings.txtpb"]),
+    visibility = ["//visibility:private"],
+    deps = [
+        ":preferred_resistor_currents_program",
+        ":resistor_currents_program",
+        "//ledare:units",
+        "//ledare:units_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:pdk_py_pb2",
+        "//ledare/pdk:signoff",
+        "//ledare/pdk:signoff_py_pb2",
+        "//ledare/pdk:testing",
+        "//ledare/quantity",
+        "//ledare/schematic/procedural:testing",
+        "//ledare/signoff:fixture_files",
+        "//ledare/signoff:flat_devices",
+        "//ledare/signoff:pool_inputs",
+        "//ledare/signoff:pool_readings",
+        "//ledare/signoff:readings_py_pb2",
+        "//ledare/signoff:recordings",
+        "//ledare/signoff:testing",
+        "//ledare/signoff/electromigration:at",
+        "//ledare/signoff/electromigration:entering",
+        "//ledare/spec",
+        "//ledare/toolbox/signoff:config_files",
+        # gf180mcuD's descriptor, not its models, as the generator
+        # simulates nothing: the fixtures' pools simulate (fixture_pools.bzl).
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/gf180mcuD:gf180mcuD_signoff",
+    ],
+)
+
+# The generator of what the simulated fixtures' pools are planned of
+# (pool_inputs.py); their pools, by the pool rules that a block's are, and
+# their readings; their recorder, run by hand on x86; and the test that holds
+# each recording to them (fixture_pools.bzl).
+signoff_pool_inputs(
+    library = ":resistor_currents_fixtures_library",
+    deps = ["//pdks/gf180mcuD:gf180mcuD_descriptor"],
+)
+
+signoff_fixture_recordings(
+    name = "resistor_currents_recordings_test",
+    block = "//t",
+    cases = {
+        "simulated": {
+            "pdks": ["gf180mcuD"],
+            "spec": "inverter_biased",
+        },
+    },
+    check = "resistor_currents",
+    module = "ledare.toolbox.signoff.resistor_currents.resistor_currents_fixtures",
+)
+
+# The fixtures, each on gf180mcuD, as resistor_currents_test.py measured
+# them, by the hazard whose program reports them: the resistor current
+# check's, and its guideline's by an answer made up, a guideline's or a
+# deck's, and by the PDK's own, on the simulated inverter.
+_REPORTED = {
+    "preferred_resistor_currents": [
+        "decked",
+        "guideline",
+        "simulated",
+    ],
+    "resistor_currents": [
+        "loaded",
+        "no_lifetime",
+        "simulated",
+        "unanswered",
+        "unloaded",
+        "unloaded_bare",
+    ],
+}
+
+check_fixtures(
+    name = "fixtures",
+    check = "resistor_currents",
+    generator = ":resistor_currents_fixtures",
+    golden_spdx = "//tools/lint:gpl_3_golden_spdx",
+    messages = {hazard: "ledare.ResistorCurrentsReport" for hazard in _REPORTED},
+    pool_reports = {
+        hazard: ["%s_gf180mcuD" % case for case in cases]
+        for hazard, cases in _REPORTED.items()
+    },
+    pooled = {
+        case: ["gf180mcuD"]
+        for cases in _REPORTED.values()
+        for case in cases
+    },
+)
+
+# The programs' reports of the fixtures, each held to what
+# resistor_currents_test.py held the check to in process, and the
+# programs on the simulated inverter.
+rust_test(
+    name = "resistor_currents_fixtures_test",
+    size = "small",
+    srcs = ["resistor_currents_fixtures_test.rs"],
+    args = ["--test-threads=1"],
+    data = [":fixtures"],
+    edition = RUST_EDITION,
+    deps = [
+        "//ledare/pdk:signoff_rust_proto",
+        "//ledare/signoff:fixture_reading_rust",
+        "//ledare/signoff/resistor_currents:resistor_currents_report_rust_proto",
+    ],
+)
+
+# The program as a sweep runs it, of readings built in process whose block
+# under test names no module of it.
+py_test(
+    name = "resistor_currents_test",
+    size = "small",
+    srcs = ["resistor_currents_test.py"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":resistor_currents_program",
+        "//ledare/pdk",
+        "//ledare/pdk:testing",
+        "//ledare/signoff:flat_devices",
+        "//ledare/signoff:pool",
+        "//ledare/signoff:pool_readings",
+        "//ledare/signoff:testing",
+        "//ledare/signoff/electromigration:at",
+        "//ledare/signoff/electromigration:entering",
+        "//ledare/spec",
+        "//pdks/gf180mcuD:gf180mcuD_library",
+        "//pdks/gf180mcuD:gf180mcuD_signoff",
+    ],
+)
+
+pdk_check_tool_config(
+    name = "gf180mcuD_resistor_currents_tool_config",
+    testonly = True,
+    check = "resistor_currents",
+    pdk = "//pdks/gf180mcuD",
+)
+
+pdk_check_tool_config(
+    name = "sky130A_resistor_currents_tool_config",
+    testonly = True,
+    check = "resistor_currents",
+    pdk = "//pdks/sky130A",
+)
+
+pdk_check_tool_config(
+    name = "sky130A_preferred_resistor_currents_tool_config",
+    testonly = True,
+    check = "preferred_resistor_currents",
+    pdk = "//pdks/sky130A",
+)
+
+# Holds each PDK's `resistor_currents` and `preferred_resistor_currents` tool
+# configs equal to its sign-off catalogue's fields until 2.18 drops the
+# catalogue's copy.
+rust_test(
+    name = "config_agreement_test",
+    size = "small",
+    srcs = ["config_agreement_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        ":gf180mcuD_resistor_currents_tool_config",
+        ":sky130A_preferred_resistor_currents_tool_config",
+        ":sky130A_resistor_currents_tool_config",
+        "//pdks/gf180mcuD:gf180mcuD_signoff_binpb",
+        "//pdks/sky130A:sky130A_signoff_binpb",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "GF180MCUD_RESISTOR_CURRENTS_CONFIG": "$(rlocationpath :gf180mcuD_resistor_currents_tool_config)",
+        "GF180MCUD_SIGNOFF": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_signoff_binpb)",
+        "SKY130A_PREFERRED_RESISTOR_CURRENTS_CONFIG": "$(rlocationpath :sky130A_preferred_resistor_currents_tool_config)",
+        "SKY130A_RESISTOR_CURRENTS_CONFIG": "$(rlocationpath :sky130A_resistor_currents_tool_config)",
+        "SKY130A_SIGNOFF": "$(rlocationpath //pdks/sky130A:sky130A_signoff_binpb)",
+    },
+    deps = [
+        "//ledare/pdk:signoff_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+_PROGRAMS = [
+    ":fill_resistor_currents",
+    ":preferred_resistor_currents_report",
+    ":resistor_currents_report",
+]
+
+# That the checks' programs link none of the voltage check's crate and its
+# report's schema, which an edit of that schema would rerun: what they share
+# with it is the devices' crate (voltages/BUILD.bazel's `devices_rust`).
+no_target_test(
+    name = "resistor_currents_report_crates_test",
+    size = "small",
+    forbidden = [
+        "//ledare/signoff/voltages:voltages_report_proto",
+        "//ledare/signoff/voltages:voltages_report_rust_proto",
+        "//ledare/toolbox/signoff/voltages:voltages_rust",
+    ],
+    programs = _PROGRAMS,
+    why = "The resistor currents' programs may not link the voltage check's crate or its report's schema, so that an edit of that schema reruns none of their actions: what they share is the devices' crate, signoff_devices",
+)
+
+# That the test finds them where a program links them, the voltage check's.
+no_target_test(
+    name = "resistor_currents_report_crates_found_test",
+    size = "small",
+    expected = True,
+    forbidden = [
+        "//ledare/signoff/voltages:voltages_report_proto",
+        "//ledare/signoff/voltages:voltages_report_rust_proto",
+        "//ledare/toolbox/signoff/voltages:voltages_rust",
+    ],
+    programs = ["//ledare/toolbox/signoff/voltages:voltages_report"],
+)
+
+no_dependency_test(
+    name = "resistor_currents_check_imports_test",
+    size = "small",
+    forbidden_directories = ["blocks/"],
+    forbidden_pdks = "//ledare/tests:all_pdks",
+    forbidden_suffixes = [
+        ".stk",
+        ".stk.star",
+    ],
+    forbidden_targets = [
+        "//ledare/layout/procedural:script",
+        "//ledare/layout/routing/lowering",
+        "//ledare/layout/routing/lowering/program:lower",
+        "//ledare/layout/stick:diagram",
+    ],
+    programs = _PROGRAMS,
+    why = "The resistor currents' programs read what a layout's action drew and draw nothing: they depend on no PDK file nor copy of the models, nor on the drawing or any block's layout file (decisions/blocks.md, \"A block's layout code is apart from its other code, ...\")",
+)
+
+license_check(name = "license_query")
+
+# The package's Rust sources, which //ledare/signoff:pool_checks_passive_corner_test
+# holds to naming no passive corner.
+filegroup(
+    name = "rust_sources",
+    testonly = True,
+    srcs = glob(["*.rs"]),
+    visibility = ["//ledare/signoff:__pkg__"],
+)

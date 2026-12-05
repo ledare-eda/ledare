@@ -44,16 +44,18 @@ fn the_voltage_check_treats_passive_corners_alike() {
 fn the_resistor_current_checks_treat_passive_corners_alike() {
     // gf180mcuD answers the guideline unchecked, which reads nothing:
     // sky130A's.
-    for (hazard, program, fixture) in [
+    for (hazard, program, fixture, config) in [
         (
             "resistor_currents",
             "RESISTOR_CURRENTS_PROGRAM",
             ("resistors", "gf180mcuD"),
+            "GF180MCUD_RESISTOR_CURRENTS_CONFIG",
         ),
         (
             "preferred_resistor_currents",
             "PREFERRED_RESISTOR_CURRENTS_PROGRAM",
             ("preferred_resistors", "sky130A"),
+            "SKY130A_PREFERRED_RESISTOR_CURRENTS_CONFIG",
         ),
     ] {
         let check = on_fixture(
@@ -61,8 +63,8 @@ fn the_resistor_current_checks_treat_passive_corners_alike() {
             FIXTURES,
             fixture,
             Reads {
-                signoff: true,
                 pool_answers: pool_answers(fixture.1),
+                configs: vec![runfile(config)],
                 ..Reads::default()
             },
             hazard,

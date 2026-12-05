@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/pdk/signoff.proto
+# proto-message: ledare.ResistorCurrents
+#
+# Synthetic resistor current check configuration used to build the
+# `resistor_currents_config` example in docs/pdks.md
+# (`resistor_currents_doc_example_test`).
+
+source: "Example PDK resistor current limits"
+limits {
+  kind: RELIABILITY
+  resistors {
+    device_class: "poly_high"
+    at_most { value: 1.0 unit: "mA/um" }
+  }
+}

@@ -62,11 +62,16 @@ fn read<M: Message>(variable: &str) -> M {
 }
 
 /// `pdk`'s answer to `hazard`, `resistor_currents` or
-/// `preferred_resistor_currents`, as signoff.py's `load` gives it: its
-/// sign-off file's, as the descriptor answers neither (pdk.py's
-/// `IN_DESCRIPTOR`), and an unset one where the file answers none.
+/// `preferred_resistor_currents`, read from its compiled `ResistorCurrents`
+/// tool configuration where the PDK declares the tool, or from its sign-off
+/// catalogue where it answers the guideline unchecked (`gf180mcuD`).
 fn answer(pdk: &str, hazard: &str) -> ResistorCurrents {
-    let signoff: Signoff = read(&format!("{}_SIGNOFF", pdk.to_uppercase()));
+    let prefix = pdk.to_uppercase();
+    let var = format!("{prefix}_{}_CONFIG", hazard.to_uppercase());
+    if std::env::var_os(&var).is_some() {
+        return read(&var);
+    }
+    let signoff: Signoff = read(&format!("{prefix}_SIGNOFF"));
     let found = if hazard == PREFERRED_RESISTOR_CURRENTS {
         signoff.preferred_resistor_currents
     } else {

@@ -264,10 +264,10 @@ checks' Rust program toolbox/signoff/program, the symmetry check's
 signoff/symmetry/symmetry_report.rs, the matching check's
 signoff/matching/matching_report.rs, the electromigration check's
 signoff/electromigration/electromigration_report.rs, the voltage check's
-signoff/voltages/voltages_report.rs, the resistor current check's and its
-guideline's signoff/resistor_currents/resistor_currents_report.rs, each of its
-hazard, and the high-voltage wells'
-signoff/high_voltage_wells/high_voltage_wells_report.rs, which hold what
+toolbox/signoff/voltages/voltages_report.rs, the resistor current check's and
+its guideline's toolbox/signoff/resistor_currents/resistor_currents_report.rs,
+each of its hazard, and the high-voltage wells'
+toolbox/signoff/high_voltage_wells/high_voltage_wells_report.rs, which hold what
 measures and none of what judges, and the action's report records what a verdict
 needs of the check's code, or a library that both share and that judges nothing
 holds it, as signoff/matching/matching_rules.py and its Rust, matching_rules.rs,
@@ -706,23 +706,24 @@ signoff/drc/adapt.rs, LVS's signoff/lvs/lvs_main.rs, of its crate
 signoff/lvs/lvs.rs, the symmetry check's signoff/symmetry/symmetry_report.rs,
 the matching check's signoff/matching/matching_report.rs, the electromigration
 check's its package's signoff/electromigration/electromigration_report.rs, the
-voltage check's signoff/voltages/voltages_report.rs, the resistor current
-check's and its guideline's
-signoff/resistor_currents/resistor_currents_report.rs, each of its hazard, the
-high-voltage wells' signoff/high_voltage_wells/high_voltage_wells_report.rs, the
-poly current check's and narrow poly's
-signoff/poly_currents/poly_currents_report.rs, each of its hazard, and the hot
-carrier check's signoff/hot_carriers/hot_carriers_report.rs, and each imports
-its own report's module; their Python wrappers, which run them as processes for
-the tests, share signoff/pool.py, which holds what they measure from (`Given`),
-and no check's code. The voltage check reads the electromigration check's pool
-through its readings, which the pool's readings action writes of it
-(`_pool_readings`), apart from the rest of that check, whose report it doesn't
-load ("The voltage check reads the electromigration check's simulations, ...").
-So an edit of a check's report or its code reruns its own check's actions and
-the tests and sweep that read reports, no other check's action, no layout and no
-spec check; and its pool's planning only where the pool's planner carries the
-edited code, as each planner is a program apart from its report's
+voltage check's toolbox/signoff/voltages/voltages_report.rs, the resistor
+current check's and its guideline's
+toolbox/signoff/resistor_currents/resistor_currents_report.rs, each of its
+hazard, the high-voltage wells'
+toolbox/signoff/high_voltage_wells/high_voltage_wells_report.rs, the poly
+current check's and narrow poly's signoff/poly_currents/poly_currents_report.rs,
+each of its hazard, and the hot carrier check's
+signoff/hot_carriers/hot_carriers_report.rs, and each imports its own report's
+module; their Python wrappers, which run them as processes for the tests, share
+signoff/pool.py, which holds what they measure from (`Given`), and no check's
+code. The voltage check reads the electromigration check's pool through its
+readings, which the pool's readings action writes of it (`_pool_readings`),
+apart from the rest of that check, whose report it doesn't load ("The voltage
+check reads the electromigration check's simulations, ..."). So an edit of a
+check's report or its code reruns its own check's actions and the tests and
+sweep that read reports, no other check's action, no layout and no spec check;
+and its pool's planning only where the pool's planner carries the edited code,
+as each planner is a program apart from its report's
 (proposals/done/layout_in_rust.md, step 16b; "The symmetry, matching and
 electromigration checks' simulations, reports and arguments are rules ..."). An
 edit of code or a message that only the report's program carries reruns no
@@ -5981,13 +5982,14 @@ at the DC states of the electromigration check's pool, at every condition of it;
 their peaks over the activities are reported unchecked.** Its action,
 `<block>_<pdk>_resistor_currents_report.binpb` of
 `:<block>_<pdk>_signoff_reports`
-(ledare/signoff/resistor_currents/resistor_currents.rs; its program
-signoff/resistor_currents/resistor_currents_report.rs), which `_layout_checks`
-makes for every block with a layout beside the voltage check's, with its test,
-`:<block>_<pdk>_resistor_currents`, reads the circuit that the layout action
-drew, the PDK's answer to the hazard (pdks_and_tools.md, "A PDK's resistor
-current figures are each resistor class's, ...") and the pool's results,
-simulating nothing (proposals/done/signoff.md, "Resistor current density"):
+(ledare/toolbox/signoff/resistor_currents/resistor_currents.rs; its program
+toolbox/signoff/resistor_currents/resistor_currents_report.rs), which
+`ledare/signoff_reports.bzl` makes for every block with a layout beside the
+voltage check's, with its test, `:<block>_<pdk>_resistor_currents`, reads the
+circuit that the layout action drew, the tool's `ledare.ResistorCurrents`
+configuration via `--config` (pdks_and_tools.md, "A PDK's resistor current
+figures are each resistor class's, ...") and the pool's results, simulating
+nothing (proposals/done/signoff.md, "Resistor current density"):
 
 - a resistor's current is the larger magnitude of its two ends' currents, which
   differ by what leaves through its body, as the pool's DC bench keeps the
@@ -6036,11 +6038,12 @@ a line of its own on sky130A, and a resistor is listed as `R1`. Its answer is a
 (pdks_and_tools.md, "A PDK's resistor current figures are each resistor class's,
 ..."). Its action, `<block>_<pdk>_preferred_resistor_currents_report.binpb` of
 `:<block>_<pdk>_signoff_reports`, runs
-signoff/resistor_currents/resistor_currents_report.rs built of its hazard
-(`preferred_resistor_currents_report`), so it measures as the figure's does, at
-the same DC states and conditions, with the peaks over the activities unchecked,
-and writes a `ResistorCurrentsReport` marked a guideline (`guideline`); its
-test, `:<block>_<pdk>_preferred_resistor_currents`, judges it by
+toolbox/signoff/resistor_currents/resistor_currents_report.rs built of its
+hazard (`preferred_resistor_currents_report`), reading its per-tool `--config`
+file, so it measures as the figure's does, at the same DC states and conditions,
+with the peaks over the activities unchecked, and writes a
+`ResistorCurrentsReport` marked a guideline (`guideline`); its test,
+`:<block>_<pdk>_preferred_resistor_currents`, judges it by
 signoff/resistor_currents/resistor_currents_reading.rs's verdict under its own
 key. A resistor over it fails as over a rule unless the block lists it, `R1`
 with `at_most` of the guideline's figure, a trade-off, as no foundry rejects a

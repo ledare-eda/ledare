@@ -39,7 +39,8 @@ which holds that check's verdict, builds its own.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 from ledare import units, units_pb2
@@ -56,13 +57,14 @@ from ledare.signoff.fixture_files import PoolFixture, Program
 from ledare.signoff.flat_devices import flat_devices
 from ledare.signoff.pool_inputs import Pool
 from ledare.signoff.readings_pb2 import PoolReadings
-from ledare.signoff.resistor_currents import (
-    preferred_resistor_currents_program,
-    resistor_currents_program,
-)
 from ledare.signoff.testing import LoadedSpec, loaded_spec
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec
+from ledare.toolbox.signoff import config_files
+from ledare.toolbox.signoff.resistor_currents import (
+    preferred_resistor_currents_program,
+    resistor_currents_program,
+)
 
 # The check that the readings are of: the guideline reads the same.
 _CHECK = "resistor_currents"
@@ -203,7 +205,7 @@ def _simulated(name: str) -> PoolFixture:
 
 
 # The generator's package, whose testdata holds its recordings.
-PACKAGE = "ledare/signoff/resistor_currents"
+PACKAGE = "ledare/toolbox/signoff/resistor_currents"
 
 
 CASES: Mapping[str, fixture_files.Case] = {
@@ -231,17 +233,40 @@ POOLS: Mapping[str, Pool] = {
     "simulated": Pool(_simulated_spec),
 }
 
-# The checks' programs, each of its hazard, which read the PDK's sign-off
-# file.
+
+def _config(hazard: str) -> Callable[[PoolFixture], Sequence[bytes | Path]]:
+    reader = (
+        config_files.resistor_currents
+        if hazard == resistor_currents_program.HAZARD
+        else config_files.preferred_resistor_currents
+    )
+
+    def configs(fixture: PoolFixture) -> Sequence[bytes | Path]:
+        if fixture.signoff is not None:
+            return (getattr(fixture.signoff, hazard).SerializeToString(),)
+        try:
+            return (reader(fixture.pdk.name),)
+        except FileNotFoundError:
+            return (
+                getattr(signoff_lib.file_of(fixture.pdk), hazard).SerializeToString(),
+            )
+
+    return configs
+
+
+# The checks' programs, each of its hazard, which read their `ResistorCurrents`
+# configuration via `--config`.
 PROGRAMS: Mapping[str, Program] = {
     resistor_currents_program.HAZARD: Program(
         resistor_currents_program.PROGRAM,
-        signoff=True,
+        signoff=False,
+        configs=_config(resistor_currents_program.HAZARD),
         report=resistor_currents_program.REPORT,
     ),
     preferred_resistor_currents_program.HAZARD: Program(
         preferred_resistor_currents_program.PROGRAM,
-        signoff=True,
+        signoff=False,
+        configs=_config(preferred_resistor_currents_program.HAZARD),
         report=preferred_resistor_currents_program.REPORT,
     ),
 }

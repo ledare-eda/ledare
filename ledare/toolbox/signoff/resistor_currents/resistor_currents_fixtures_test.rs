@@ -22,7 +22,7 @@ use resistor_currents_report_rust_proto::ledare::ResistorCurrentsReport;
 use signoff_fixtures::{pool_report, readings, signoff_file};
 use signoff_rust_proto::ledare::resistor_currents::Answer;
 
-const PACKAGE: &str = "ledare/signoff/resistor_currents";
+const PACKAGE: &str = "ledare/toolbox/signoff/resistor_currents";
 const RESISTOR_CURRENTS: &str = "resistor_currents";
 const PREFERRED: &str = "preferred_resistor_currents";
 

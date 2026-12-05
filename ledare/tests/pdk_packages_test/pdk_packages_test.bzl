@@ -423,6 +423,7 @@ _EXPECTED_POOL_TOOL_TRAITS = {
     "preferred_resistor_currents": struct(
         answers_set = "",
         circuit_mode = True,
+        config_attr = "expected_preferred_resistor_currents_config",
         memory_mb = 512,
         mnemonic = "LedarePreferredResistorCurrentsReport",
         plans_pool = "",
@@ -433,11 +434,12 @@ _EXPECTED_POOL_TOOL_TRAITS = {
         reads_circuit = True,
         reads_periods = True,
         reads_pools = ["electromigration"],
-        reads_signoff = True,
+        reads_signoff = False,
     ),
     "resistor_currents": struct(
         answers_set = "",
         circuit_mode = True,
+        config_attr = "expected_resistor_currents_config",
         memory_mb = 512,
         mnemonic = "LedareResistorCurrentsReport",
         plans_pool = "",
@@ -448,7 +450,7 @@ _EXPECTED_POOL_TOOL_TRAITS = {
         reads_circuit = True,
         reads_periods = True,
         reads_pools = ["electromigration"],
-        reads_signoff = True,
+        reads_signoff = False,
     ),
     "voltages": struct(
         answers_set = "",
@@ -472,6 +474,8 @@ _TOOLS_AGREEMENT_ATTRS = {
     "expected_diode_bias_config": attr.label_list(allow_files = True),
     "expected_drc_config": attr.label_list(allow_files = True),
     "expected_high_voltage_wells_config": attr.label_list(allow_files = True),
+    "expected_preferred_resistor_currents_config": attr.label_list(allow_files = True),
+    "expected_resistor_currents_config": attr.label_list(allow_files = True),
     "expected_voltages_config": attr.label_list(allow_files = True),
     "_expected_channel_planner": attr.label(
         cfg = "exec",
@@ -530,12 +534,12 @@ _TOOLS_AGREEMENT_ATTRS = {
     ),
     "_expected_preferred_resistor_currents_report": attr.label(
         cfg = "exec",
-        default = "//ledare/signoff/resistor_currents:preferred_resistor_currents_report",
+        default = "//ledare/toolbox/signoff:preferred_resistor_currents_report",
         executable = True,
     ),
     "_expected_resistor_currents_report": attr.label(
         cfg = "exec",
-        default = "//ledare/signoff/resistor_currents:resistor_currents_report",
+        default = "//ledare/toolbox/signoff:resistor_currents_report",
         executable = True,
     ),
     "_expected_signoff_report": attr.label(

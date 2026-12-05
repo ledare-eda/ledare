@@ -19,10 +19,10 @@ from ledare.signoff import pool, pool_readings
 from ledare.signoff.electromigration.at import At
 from ledare.signoff.electromigration.entering import Measured
 from ledare.signoff.flat_devices import flat_devices
-from ledare.signoff.resistor_currents import resistor_currents_program
 from ledare.signoff.testing import loaded_spec
 from ledare.spec.conditions import Condition
 from ledare.spec.spec import Spec
+from ledare.toolbox.signoff.resistor_currents import resistor_currents_program
 
 GF180 = pdk_testing.load("gf180mcuD")
 

@@ -891,62 +891,68 @@ programs via `PdkCheckProgramInfo` (`check_program`, forwarded through
 executable, its own, by which its run's report is named, so that which entry of
 the tool the list puts first changes no run (signoff.md, "Every check of a
 layout is a build action ..."); moved toolbox pool-check programs (`voltages`,
-`diode_bias`, and `high_voltage_wells`) read their per-tool configuration files
-via `--config` (in the tool's `config` order) in place of `--answers` /
-`--signoff` and `pdk.signoff`, with `voltages_config` filling a PDK's
-`ledare.Voltages` file from its `ledare.EstimatePart` files in Rust
+`diode_bias`, `high_voltage_wells`, `resistor_currents`, and
+`preferred_resistor_currents`) read their per-tool configuration files via
+`--config` (in the tool's `config` order) in place of `--answers` / `--signoff`
+and `pdk.signoff`, with `voltages_config` filling a PDK's `ledare.Voltages` file
+from its `ledare.EstimatePart` files in Rust
 (`//ledare/toolbox/signoff/voltages:fill_voltages`, writing
-`ledare.VoltagesConfig`) and replacing the `"voltages"` `ANSWERS` set, while
-`config_agreement_test` in each toolbox family package holds each PDK's split
-configuration equal to its catalogue and table answers until 2.18 drops the
-catalogue copies; a tool's `memory_mb` is the block's sign-off reports' to
-refuse, that run alone; a generic program interface for a PDK's own checks, a
-per-block-and-PDK manifest (which nothing would read yet), and a public `checks`
-attribute on `ledare_sweep` are deferred. During step 2, every hazard that is
-unchecked today is listed by its PDK as unimplemented (`unimplemented_reason`)
-with today's reason; per decision 27 (2026-12-04), unimplemented entries never
-render as rows among findings and instead appear only in the closed bottom
-section ("Unchecked by the PDK") of the Markdown sign-off table and sign-off
-view, while pruning inapplicable hazards per PDK remains a separate later change
-for review. `narrow_poly` is classified as `basis = "guideline"` on both bundled
-PDKs (`gf180mcuD` and `sky130A`), while a downstream PDK may still declare it as
-a rule (confirmed in decision 30, 2026-12-04, matching
-`Signoff.narrow_poly.guideline = true` and the sign-off table's Guidelines part,
-after confirming that no exceptions file in `blocks/` or `ledare/tests/` listed
-a `narrow_poly` entry), so accepted `narrow_poly` shortfalls use
-`guideline_decline` rather than `known_violation`. The list rules' attribute
-names stand as declared (decision 29, 2026-12-04). Sweep entries stay per key.
-Analysis on `ledare_check`, `ledare_pool` and `ledare_pdk` refuses Ledare's
-reserved keys (`symmetry`, `drops`, `matching`, `matching_guidance`,
-`postlayout`, `lvs`, `extraction`, `layout`, `Layout.finish`, `fill_removed`,
-`fill_mirrored`, `gaps_alike`, `g13`, `g13_end_cap`, `g13_enclosure`,
-`g13_space`, `rows_diff`, `rows_poly`, `spec`, `signoff`, `default`,
-`pdk_names`, `quantity_dimensions`, `ty`, `gate_artifacts`, `guidelines`,
-`transient_figures`), keys beginning with `_` (hidden Bazel output groups) or
-`estimates_` or ending with `_estimates` (colliding with exceptions extraction's
-per-PDK estimate outputs), keys that fail `[a-z][a-z0-9_]*` (such as commas or
-leading `-` that collide with `--test_filter`), duplicate check keys, duplicate
-pool kinds or pool opt-out keys, a pool naming an estimate not declared on its
-`ledare_pdk`, a pool's `opt_out_key` on any check entry that does not plan that
-pool, more than one distinct tool claiming to plan the same pool (while multiple
-entries sharing one configured tool share one run), a tool that reads an
-undeclared pool kind, and invalid `opt_out_follows` targets (dangling keys,
-follow chains, or unimplemented targets). `ledare_pdk` compiles
-`<name>_list.binpb` from Starlark-emitted textproto via
-`//tools/proto:binary_proto` (no Python on the build path) and exposes it on
-`PdkInfo.list` and `OutputGroupInfo.list`, leaving `DefaultInfo` descriptor-only
-and keeping `list.proto` free of execution-root or runfiles paths so one binary
-serves both build actions and tests without invalidating when a tool binary or
-configuration file changes. *Rejected:* adding the list rules to `ledare.bzl`
-(already over 11,000 lines); compiling the list in a new Python program (new
-programs are Rust or Starlark); an open PDK-own tool command-line interface in
-step 2 (would force command-line churn before folding); encoding execution-root
-paths into `PdkList` (would force two files per PDK and couple list metadata to
-tool paths); keeping `spec_held_guidelines` and `left_out` in separate side
-messages (splits a PDK's check metadata across multiple lists); allowing
-`matching` as a `ledare_check` entry to carry its omissions (weakens the
-invariant boundary); pruning unchecked hazards inside step 2 (mixes
-table-content changes with structural migration).
+`ledare.VoltagesConfig`) and replacing the `"voltages"` `ANSWERS` set, and
+`resistor_currents_config` compiling a PDK's `ledare.ResistorCurrents` textproto
+(or `.binpb`) and filling it from its `ledare.PdkEstimate` read-part files in
+Rust (`//ledare/toolbox/signoff/resistor_currents:fill_resistor_currents`, for
+either `resistor_currents` or `preferred_resistor_currents`, parity-tested
+against `check_estimates.filled`) without naming Ledare's internal proto
+targets, while `config_agreement_test` in each toolbox family package holds each
+PDK's split configuration equal to its catalogue and table answers until 2.18
+drops the catalogue copies; a tool's `memory_mb` is the block's sign-off
+reports' to refuse, that run alone; a generic program interface for a PDK's own
+checks, a per-block-and-PDK manifest (which nothing would read yet), and a
+public `checks` attribute on `ledare_sweep` are deferred. During step 2, every
+hazard that is unchecked today is listed by its PDK as unimplemented
+(`unimplemented_reason`) with today's reason; per decision 27 (2026-12-04),
+unimplemented entries never render as rows among findings and instead appear
+only in the closed bottom section ("Unchecked by the PDK") of the Markdown
+sign-off table and sign-off view, while pruning inapplicable hazards per PDK
+remains a separate later change for review. `narrow_poly` is classified as
+`basis = "guideline"` on both bundled PDKs (`gf180mcuD` and `sky130A`), while a
+downstream PDK may still declare it as a rule (confirmed in decision 30,
+2026-12-04, matching `Signoff.narrow_poly.guideline = true` and the sign-off
+table's Guidelines part, after confirming that no exceptions file in `blocks/`
+or `ledare/tests/` listed a `narrow_poly` entry), so accepted `narrow_poly`
+shortfalls use `guideline_decline` rather than `known_violation`. The list
+rules' attribute names stand as declared (decision 29, 2026-12-04). Sweep
+entries stay per key. Analysis on `ledare_check`, `ledare_pool` and `ledare_pdk`
+refuses Ledare's reserved keys (`symmetry`, `drops`, `matching`,
+`matching_guidance`, `postlayout`, `lvs`, `extraction`, `layout`,
+`Layout.finish`, `fill_removed`, `fill_mirrored`, `gaps_alike`, `g13`,
+`g13_end_cap`, `g13_enclosure`, `g13_space`, `rows_diff`, `rows_poly`, `spec`,
+`signoff`, `default`, `pdk_names`, `quantity_dimensions`, `ty`,
+`gate_artifacts`, `guidelines`, `transient_figures`), keys beginning with `_`
+(hidden Bazel output groups) or `estimates_` or ending with `_estimates`
+(colliding with exceptions extraction's per-PDK estimate outputs), keys that
+fail `[a-z][a-z0-9_]*` (such as commas or leading `-` that collide with
+`--test_filter`), duplicate check keys, duplicate pool kinds or pool opt-out
+keys, a pool naming an estimate not declared on its `ledare_pdk`, a pool's
+`opt_out_key` on any check entry that does not plan that pool, more than one
+distinct tool claiming to plan the same pool (while multiple entries sharing one
+configured tool share one run), a tool that reads an undeclared pool kind, and
+invalid `opt_out_follows` targets (dangling keys, follow chains, or
+unimplemented targets). `ledare_pdk` compiles `<name>_list.binpb` from
+Starlark-emitted textproto via `//tools/proto:binary_proto` (no Python on the
+build path) and exposes it on `PdkInfo.list` and `OutputGroupInfo.list`, leaving
+`DefaultInfo` descriptor-only and keeping `list.proto` free of execution-root or
+runfiles paths so one binary serves both build actions and tests without
+invalidating when a tool binary or configuration file changes. *Rejected:*
+adding the list rules to `ledare.bzl` (already over 11,000 lines); compiling the
+list in a new Python program (new programs are Rust or Starlark); an open
+PDK-own tool command-line interface in step 2 (would force command-line churn
+before folding); encoding execution-root paths into `PdkList` (would force two
+files per PDK and couple list metadata to tool paths); keeping
+`spec_held_guidelines` and `left_out` in separate side messages (splits a PDK's
+check metadata across multiple lists); allowing `matching` as a `ledare_check`
+entry to carry its omissions (weakens the invariant boundary); pruning unchecked
+hazards inside step 2 (mixes table-content changes with structural migration).
 
 **Every PDK answers every hazard of `Signoff`: by a deck and its rules, by the
 figures that Ledare's generic check reads, each with its source, or as unchecked
@@ -1039,15 +1045,16 @@ number and message (pdk_test.py), in a library of its own,
 `//pdks/<pdk>:<pdk>_signoff`, on which only the programs of the checks that read
 it depend (the sign-off checks' of the cell and the circuit until step 2's 2.17,
 which read their tool's own configuration since: "The sign-off program reads its
-tool's own configuration, ...", below; the resistor currents' and the poly
-checks' (the high-voltage wells' program reads its own per-tool `--config` file
-since 2.14), each block's matching check's, which reads its PDK's `matching` and
-`poly_resistance`, by which the same wiring meshes poly, and the sweeps', which
-carry both files), the tests that judge their reports or print their sources,
-the DRC test, by which it tells a hazard's rules, and Ledare's tests.
-`signoff.load` (ledare/pdk/signoff.py) loads both files into the whole
-catalogue, fails, naming that library, where the file isn't in the runfiles, and
-refuses a hazard of the descriptor's answered in the sign-off file
+tool's own configuration, ...", below; the poly checks' (the high-voltage wells'
+program reads its own per-tool `--config` file since 2.14, and the resistor
+currents' and preferred resistor currents' programs read their own per-tool
+`--config` files since 2.15a), each block's matching check's, which reads its
+PDK's `matching` and `poly_resistance`, by which the same wiring meshes poly,
+and the sweeps', which carry both files), the tests that judge their reports or
+print their sources, the DRC test, by which it tells a hazard's rules, and
+Ledare's tests. `signoff.load` (ledare/pdk/signoff.py) loads both files into the
+whole catalogue, fails, naming that library, where the file isn't in the
+runfiles, and refuses a hazard of the descriptor's answered in the sign-off file
 (`signoff.whole`), which `DescriptorTest` and `pdk_files_test` hold each PDK to;
 the descriptor's message has no field for another, so that the descriptor's
 compile (`//tools/proto:binary_proto`) fails on one. The messages of the answers
@@ -1415,18 +1422,26 @@ preference that the source states without a reason, within the range where its
 models are valid, as SkyWater says no more of it: its models hold to 500 µA, so
 the 100 µA is no edge of their validity, and nothing says that it bounds a
 resistor's life. gf180mcuD answers it unchecked, as its manual states those
-limits alone. They are in the PDKs' sign-off files. `DescriptorTest` requires a
-figure or a reason of every resistor class, and of no other, in each answer, and
-a preferred figure below the class's figure where both are given. *Rejected:* a
-figure per strip, by its cell's width (a resistor's strips share its current,
-and a block sizes a resistor by their number); one kind for all figures of a PDK
-(a PDK's sources differ by hazard: SKY130's voltage and current figures are both
-its models', but GF180MCU's are its manual's limits); the preferred figure of
-the kind of the figure beside it, `MODEL_VALIDITY`, as commit fb4d76562 first
-had it (the table would say that the models end at 100 µA and that it isn't
-about a resistor's life, neither of which SkyWater says); the preferred figure
-beside the other in `ResistorCurrentFigure` (the catalogue marks a guideline by
-its answer, `guideline`, so each figure would need a mark of its own).
+limits alone. Since step 2's 2.15a, the report programs read each hazard's
+`ledare.ResistorCurrents` directly from its per-tool `--config` file
+(`<pdk>_resistor_currents.txtpb` and, on sky130A,
+`<pdk>_preferred_resistor_currents.txtpb`, compiled and filled from any
+`ledare_estimate` targets by `resistor_currents_config` via
+`//ledare/toolbox/signoff/resistor_currents:fill_resistor_currents`), while the
+PDKs' sign-off catalogues keep their copy held equal by
+`//ledare/toolbox/signoff/resistor_currents:config_agreement_test` until 2.18
+drops the catalogue's copy. `DescriptorTest` requires a figure or a reason of
+every resistor class, and of no other, in each answer, and a preferred figure
+below the class's figure where both are given. *Rejected:* a figure per strip,
+by its cell's width (a resistor's strips share its current, and a block sizes a
+resistor by their number); one kind for all figures of a PDK (a PDK's sources
+differ by hazard: SKY130's voltage and current figures are both its models', but
+GF180MCU's are its manual's limits); the preferred figure of the kind of the
+figure beside it, `MODEL_VALIDITY`, as commit fb4d76562 first had it (the table
+would say that the models end at 100 µA and that it isn't about a resistor's
+life, neither of which SkyWater says); the preferred figure beside the other in
+`ResistorCurrentFigure` (the catalogue marks a guideline by its answer,
+`guideline`, so each figure would need a mark of its own).
 
 **A PDK's poly figures are a most current per µm of a run's width and a least
 width of a run whose DC drop is critical, as a multiple of the poly layer's

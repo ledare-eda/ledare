@@ -8463,19 +8463,19 @@ _POOL_CHECKS = {
         cells = True,
         children = False,
     ),
-    # The current that the PDK prefers in a resistor, a guideline beside
-    # `resistor_currents`' figure, which the same code holds.
+    # Moved to the toolbox in step 2.15a
+    # (`//ledare/toolbox/signoff/resistor_currents`).
     "preferred_resistor_currents": struct(
-        program = Label("//ledare/signoff/resistor_currents:preferred_resistor_currents_program"),
-        binary = Label("//ledare/signoff/resistor_currents:preferred_resistor_currents_report"),
+        module = "ledare.signoff.resistor_currents.preferred_resistor_currents_program",
         plans = False,
         signoff = True,
         cells = False,
         children = False,
     ),
+    # Moved to the toolbox in step 2.15a
+    # (`//ledare/toolbox/signoff/resistor_currents`).
     "resistor_currents": struct(
-        program = Label("//ledare/signoff/resistor_currents:resistor_currents_program"),
-        binary = Label("//ledare/signoff/resistor_currents:resistor_currents_report"),
+        module = "ledare.signoff.resistor_currents.resistor_currents_program",
         plans = False,
         signoff = True,
         cells = False,

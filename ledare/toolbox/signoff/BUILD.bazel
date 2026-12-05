@@ -59,6 +59,8 @@ py_library(
             "voltages_config",
             "diode_bias_config",
             "high_voltage_wells_config",
+            "resistor_currents_config",
+            "preferred_resistor_currents_config",
         )
         if hasattr(targets, field)
     ],
@@ -107,12 +109,12 @@ alias(
 
 alias(
     name = "resistor_currents_report",
-    actual = "//ledare/signoff/resistor_currents:resistor_currents_report",
+    actual = "//ledare/toolbox/signoff/resistor_currents:resistor_currents_report",
 )
 
 alias(
     name = "preferred_resistor_currents_report",
-    actual = "//ledare/signoff/resistor_currents:preferred_resistor_currents_report",
+    actual = "//ledare/toolbox/signoff/resistor_currents:preferred_resistor_currents_report",
 )
 
 alias(

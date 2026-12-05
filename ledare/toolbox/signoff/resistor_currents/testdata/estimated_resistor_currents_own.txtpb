@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/pdk/signoff.proto
+# proto-message: ledare.ResistorCurrents
+#
+# Synthetic PDK configuration leaving resistor currents unchecked, used to test
+# filling from `ledare_estimate` targets (`fill_resistor_currents_parity_test`).
+
+unchecked { reason: "No resistor current density published" }

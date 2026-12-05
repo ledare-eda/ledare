@@ -24,10 +24,11 @@ PDK's compiled files through its `PdkInfo` provider.
 > entry with one JUnit case per entry and `--test_filter=<key>` support (a
 > filter naming no listed key passes). A check that a PDK leaves unimplemented,
 > or doesn't list, has no run and no report; a sweep's entry of its key says its
-> status. The `voltages`, `diode_bias`, and `high_voltage_wells` report programs
-> read their per-tool configurations via `--config`, and so does the sign-off
-> program (`signoff_tool`); remaining report programs still read the PDK's
-> sign-off catalogue until their families move.
+> status. The `voltages`, `diode_bias`, `high_voltage_wells`,
+> `resistor_currents`, and `preferred_resistor_currents` report programs read
+> their per-tool configurations via `--config`, and so does the sign-off program
+> (`signoff_tool`); remaining report programs still read the PDK's sign-off
+> catalogue until their families move.
 
 Ledare's own invariants—shorts, opens and floating conductors (`Layout.finish`),
 LVS (`lvs`), geometric matching (`matching`), electrical symmetry and matched
@@ -47,6 +48,8 @@ load(
     "channel_pool",
     "electromigration_pool",
     "electromigration_tool",
+    "resistor_currents_config",
+    "resistor_currents_tool",
     "signoff_tool",
     "voltages_config",
     "voltages_tool",
@@ -74,6 +77,16 @@ voltages_config(
 voltages_tool(
     name = "voltages_tool",
     config = [":my_pdk_voltages_config"],
+)
+
+resistor_currents_config(
+    name = "my_pdk_resistor_currents_config",
+    src = "my_pdk_resistor_currents.txtpb",
+)
+
+resistor_currents_tool(
+    name = "resistor_currents_tool",
+    config = [":my_pdk_resistor_currents_config"],
 )
 
 electromigration_pool(
@@ -121,6 +134,16 @@ ledare_check(
 )
 
 ledare_check(
+    name = "resistor_currents",
+    circuit_mode = True,
+    opt_out = True,
+    opt_out_follows = "electromigration",
+    shortfall_uses_figure = True,
+    title = "Resistor currents",
+    tool = ":resistor_currents_tool",
+)
+
+ledare_check(
     name = "aging",
     title = "Aging",
     unimplemented_reason = "The foundry publishes no aging model",
@@ -134,6 +157,7 @@ ledare_pdk(
         ":well_bias",
         ":electromigration",
         ":voltages",
+        ":resistor_currents",
         ":aging",
     ],
     pools = [
@@ -210,16 +234,17 @@ circuit-mode variants), input traits (`reads_cells`, `reads_circuit`,
 reads (`readings`, required: one of the pools' readings, and of one of Ledare's
 programs its own, stated on toolbox programs via `PdkCheckProgramInfo`), and any
 `config` files carried on the tool. For `"pool_check"` tools that carry neither
-`reads_signoff` nor `answers_set` (`voltages_tool`, `diode_bias_tool`, and
-`high_voltage_wells_tool`), the report action passes each file in `config` via
-`--config` in declaration order. A `"signoff"` tool's report actions read its
-one `config` file, the sign-off program's configuration (below), via `--config`.
-So changing either kind of tool's `config` reruns its reports. For `"drc"`, the
-sign-off judge reads `config` (the PDK's compiled `drc.Decks` proto) to verify
-which decks ran, so changing `config` never reruns DRC. A `memory_mb` other than
-0, 512 or 1024 fails that tool's runs alone, in each block's sign-off reports.
-Entries that name one configured tool share one run of it, whatever their order
-in `checks`.
+`reads_signoff` nor `answers_set` (`voltages_tool`, `diode_bias_tool`,
+`high_voltage_wells_tool`, `resistor_currents_tool`, and
+`preferred_resistor_currents_tool`), the report action passes each file in
+`config` via `--config` in declaration order. A `"signoff"` tool's report
+actions read its one `config` file, the sign-off program's configuration
+(below), via `--config`. So changing either kind of tool's `config` reruns its
+reports. For `"drc"`, the sign-off judge reads `config` (the PDK's compiled
+`drc.Decks` proto) to verify which decks ran, so changing `config` never reruns
+DRC. A `memory_mb` other than 0, 512 or 1024 fails that tool's runs alone, in
+each block's sign-off reports. Entries that name one configured tool share one
+run of it, whatever their order in `checks`.
 
 `ledare_pool` declares a layout simulation pool's `kind`, optional
 `opt_out_key`, `figures` files, declared `estimates`, its `planner` and, of an
@@ -245,8 +270,9 @@ estimates:
 | `electromigration_tool` | `pool_check` | Wraps the wire and cut current report program; plans the `electromigration` pool |
 | `voltages_config` | rule | Compiles a PDK's `ledare.Voltages` config filled with its `ledare_estimate` targets into a `ledare.VoltagesConfig` binary proto |
 | `voltages_tool` | `pool_check` | Wraps the device terminal voltages report program; pass the PDK's compiled `ledare.VoltagesConfig` in `config` |
-| `resistor_currents_tool` | `pool_check` | Wraps the resistor DC current density report program |
-| `preferred_resistor_currents_tool` | `pool_check` | Wraps the preferred resistor DC current density report program |
+| `resistor_currents_config` | rule | Compiles a PDK's `ledare.ResistorCurrents` textproto (or `.binpb`) and fills it from `estimates` for `hazard` (`resistor_currents` or `preferred_resistor_currents`) into a binary proto for `resistor_currents_tool` or `preferred_resistor_currents_tool` |
+| `resistor_currents_tool` | `pool_check` | Wraps the resistor DC current density report program; pass the PDK's compiled `ledare.ResistorCurrents` in `config` |
+| `preferred_resistor_currents_tool` | `pool_check` | Wraps the preferred resistor DC current density report program; pass the PDK's compiled `ledare.ResistorCurrents` in `config` |
 | `high_voltage_wells_tool` | `pool_check` | Wraps the high-voltage well marker report program; pass the PDK's compiled `ledare.HighVoltageWells` in `config` |
 | `poly_currents_tool` | `pool_check` | Wraps the non-resistor poly DC current density report program |
 | `narrow_poly_tool` | `pool_check` | Wraps the narrow poly width and DC drop report program |
