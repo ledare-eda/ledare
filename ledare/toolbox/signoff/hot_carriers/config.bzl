@@ -4,7 +4,7 @@
 """Compiles and fills a PDK's hot carrier check configuration (`ledare.HotCarriersConfig`)."""
 
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
-load("//ledare:pdk_checks.bzl", "PdkEstimateInfo")
+load("//ledare:pdk_checks.bzl", "PdkCheckConfigInfo", "PdkEstimateInfo")
 load("//ledare:single_cpu.bzl", "single_cpu_action")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
 
@@ -15,11 +15,20 @@ def _hot_carriers_config_impl(ctx):
         [target[PdkEstimateInfo] for target in ctx.attr.estimates],
         key = lambda est: est.name,
     )
+    seen = {}
     for est in estimates:
         if est.fills != "signoff":
             fail("%s: estimate %r fills %r, not \"signoff\"" % (ctx.label, est.name, est.fills))
         if est.answers != "hot_carriers":
             fail("%s: estimate %r answers %r, not \"hot_carriers\"" % (ctx.label, est.name, est.answers))
+        if est.name in seen:
+            fail("%s: estimates lists %r more than once (%s and %s)" % (
+                ctx.label,
+                est.name,
+                seen[est.name].label,
+                est.label,
+            ))
+        seen[est.name] = est
     own = ctx.file.src
     if own.extension == "txtpb":
         compiled = ctx.actions.declare_file(ctx.label.name + "_own.binpb")
@@ -48,6 +57,10 @@ def _hot_carriers_config_impl(ctx):
     return [
         DefaultInfo(files = depset([out]), runfiles = ctx.runfiles(files = [out])),
         OutputGroupInfo(own = depset([own])),
+        PdkCheckConfigInfo(
+            estimates = estimates,
+            hazards = ["hot_carriers"],
+        ),
     ]
 
 hot_carriers_config = rule(

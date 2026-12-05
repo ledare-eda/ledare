@@ -21,6 +21,8 @@ _RUNFILES = runfiles.Create()
 _STARLARK_BLOCK = re.compile(
     r"^```starlark\s*\n(.*?)^```\s*$", re.MULTILINE | re.DOTALL
 )
+_TOOLS_MOD = "@ledare//ledare/toolbox/signoff:tools.bzl"
+_PDK_MOD = "@ledare//ledare:pdk.bzl"
 
 
 def _rlocation(env_var: str) -> Path:
@@ -31,11 +33,15 @@ def _rlocation(env_var: str) -> Path:
     return Path(located)
 
 
-def _calls_by_func(source: str, func_name: str) -> list[dict[str, object]]:
-    """Top-level `func_name(...)` keyword arguments parsed as Python literals."""
+def _parse_starlark(source: str) -> ast.Module:
     # Replace placeholder `...` in doc snippets so the block parses as Starlark/Python.
     cleaned = re.sub(r"^\s*\.\.\.\s*$", "", source, flags=re.MULTILINE)
-    tree = ast.parse(cleaned)
+    return ast.parse(cleaned)
+
+
+def _calls_by_func(source: str, func_name: str) -> list[dict[str, object]]:
+    """Top-level `func_name(...)` keyword arguments parsed as Python literals."""
+    tree = _parse_starlark(source)
     found: list[dict[str, object]] = []
     for node in tree.body:
         if (
@@ -53,94 +59,158 @@ def _calls_by_func(source: str, func_name: str) -> list[dict[str, object]]:
     return found
 
 
+def _loads_by_module(source: str) -> dict[str, dict[str, str]]:
+    """Maps each exact `load(module, ...)` label to `{local_name: exported_symbol}`."""
+    tree = _parse_starlark(source)
+    found: dict[str, dict[str, str]] = {}
+    for node in tree.body:
+        if (
+            isinstance(node, ast.Expr)
+            and isinstance(node.value, ast.Call)
+            and isinstance(node.value.func, ast.Name)
+            and node.value.func.id == "load"
+            and node.value.args
+        ):
+            module = ast.literal_eval(node.value.args[0])
+            if not isinstance(module, str):
+                raise AssertionError(f"non-string load() module: {module!r}")
+            symbols = found.setdefault(module, {})
+            for arg in node.value.args[1:]:
+                sym = ast.literal_eval(arg)
+                if not isinstance(sym, str):
+                    raise AssertionError(f"non-string load() symbol: {sym!r}")
+                symbols[sym] = sym
+            for kw in node.value.keywords:
+                if kw.arg is None:
+                    raise AssertionError("unexpected **kwargs in load()")
+                sym = ast.literal_eval(kw.value)
+                if not isinstance(sym, str):
+                    raise AssertionError(f"non-string load() alias: {sym!r}")
+                symbols[kw.arg] = sym
+    return found
+
+
+def _validate_doc_example(
+    test: unittest.TestCase,
+    doc_text: str,
+    build_text: str,
+) -> None:
+    blocks = _STARLARK_BLOCK.findall(doc_text)
+    doc_configs: list[dict[str, object]] = []
+    doc_tools: list[dict[str, object]] = []
+    doc_estimates: dict[str, dict[str, object]] = {}
+    example_blocks: list[str] = []
+    for block in blocks:
+        block_configs = _calls_by_func(block, "voltages_config")
+        block_tools = _calls_by_func(block, "voltages_tool")
+        if block_configs or block_tools:
+            example_blocks.append(block)
+        doc_configs.extend(block_configs)
+        doc_tools.extend(block_tools)
+        for est in _calls_by_func(block, "ledare_estimate"):
+            name = est.get("name")
+            if isinstance(name, str):
+                doc_estimates[f":{name}"] = est
+
+    test.assertEqual(
+        len(doc_configs),
+        1,
+        f"expected 1 voltages_config(...) example in docs/pdks.md, found {len(doc_configs)}",
+    )
+    test.assertEqual(
+        len(doc_tools),
+        1,
+        f"expected 1 voltages_tool(...) example in docs/pdks.md, found {len(doc_tools)}",
+    )
+    test.assertEqual(
+        len(example_blocks),
+        1,
+        f"expected voltages example in one Starlark block, found {len(example_blocks)}",
+    )
+
+    doc_loads = _loads_by_module(example_blocks[0])
+    test.assertIn(_TOOLS_MOD, doc_loads, f"docs/pdks.md missing load() of {_TOOLS_MOD}")
+    test.assertIn(_PDK_MOD, doc_loads, f"docs/pdks.md missing load() of {_PDK_MOD}")
+    for sym in ("voltages_config", "voltages_tool"):
+        test.assertEqual(
+            doc_loads[_TOOLS_MOD].get(sym),
+            sym,
+            f"docs/pdks.md must load {sym!r} from {_TOOLS_MOD}",
+        )
+    for sym in ("ledare_check", "ledare_estimate", "ledare_pdk"):
+        test.assertEqual(
+            doc_loads[_PDK_MOD].get(sym),
+            sym,
+            f"docs/pdks.md must load {sym!r} from {_PDK_MOD}",
+        )
+
+    doc_cfg = doc_configs[0]
+    doc_tool = doc_tools[0]
+
+    build_configs = _calls_by_func(build_text, "voltages_config")
+    test.assertEqual(len(build_configs), 1)
+    real_cfg = {k: v for k, v in build_configs[0].items() if k != "testonly"}
+
+    # Exact attribute-set and value parity with the real Bazel-built target
+    # (only `src` lives under `testdata/` in this package).
+    test.assertEqual(
+        set(doc_cfg.keys()),
+        set(real_cfg.keys()),
+        f"docs/pdks.md voltages_config attributes {sorted(doc_cfg)} != built {sorted(real_cfg)}",
+    )
+    test.assertEqual(doc_cfg["name"], real_cfg["name"])
+    test.assertEqual(doc_cfg["pdk"], real_cfg["pdk"])
+    test.assertEqual(doc_cfg["estimates"], real_cfg["estimates"])
+    test.assertIsInstance(doc_cfg["src"], str)
+    test.assertIsInstance(real_cfg["src"], str)
+    assert isinstance(doc_cfg["src"], str)
+    assert isinstance(real_cfg["src"], str)
+    test.assertEqual(f"testdata/{doc_cfg['src']}", real_cfg["src"])
+
+    # Every entry in `estimates` must name a `ledare_estimate` target shown
+    # in docs/pdks.md whose full attributes (including `file`) match the
+    # real Bazel-built `ledare_estimate` target in BUILD.bazel.
+    build_estimates: dict[str, dict[str, object]] = {}
+    for est in _calls_by_func(build_text, "ledare_estimate"):
+        name = est.get("name")
+        if isinstance(name, str):
+            build_estimates[f":{name}"] = {
+                k: v for k, v in est.items() if k != "testonly"
+            }
+
+    estimates = doc_cfg["estimates"]
+    assert isinstance(estimates, list)
+    test.assertTrue(estimates)
+    for label in estimates:
+        test.assertIn(
+            label,
+            doc_estimates,
+            f"voltages_config estimate {label!r} is not declared by a ledare_estimate(...) in docs/pdks.md ({sorted(doc_estimates)})",
+        )
+        test.assertIn(
+            label,
+            build_estimates,
+            f"voltages_config estimate {label!r} is not built by BUILD.bazel ({sorted(build_estimates)})",
+        )
+        test.assertEqual(
+            doc_estimates[label],
+            build_estimates[label],
+            f"docs/pdks.md ledare_estimate({label}) attributes do not match built target",
+        )
+
+    # The built voltages_tool matches the documented attributes and config.
+    build_tools = _calls_by_func(build_text, "voltages_tool")
+    test.assertEqual(len(build_tools), 1)
+    real_tool = {k: v for k, v in build_tools[0].items() if k != "testonly"}
+    test.assertEqual(set(doc_tool.keys()), set(real_tool.keys()))
+    test.assertEqual(doc_tool["config"], real_tool["config"])
+
+
 class VoltagesDocExampleTest(unittest.TestCase):
     def test_pdks_doc_voltages_config_example_matches_built_target(self) -> None:
         doc_text = _rlocation("PDKS_DOC").read_text(encoding="utf-8")
         build_text = _rlocation("VOLTAGES_BUILD").read_text(encoding="utf-8")
-
-        blocks = _STARLARK_BLOCK.findall(doc_text)
-        doc_configs: list[dict[str, object]] = []
-        doc_tools: list[dict[str, object]] = []
-        doc_estimates: dict[str, dict[str, object]] = {}
-        for block in blocks:
-            doc_configs.extend(_calls_by_func(block, "voltages_config"))
-            doc_tools.extend(_calls_by_func(block, "voltages_tool"))
-            for est in _calls_by_func(block, "ledare_estimate"):
-                name = est.get("name")
-                if isinstance(name, str):
-                    doc_estimates[f":{name}"] = est
-
-        self.assertEqual(
-            len(doc_configs),
-            1,
-            f"expected 1 voltages_config(...) example in docs/pdks.md, found {len(doc_configs)}",
-        )
-        self.assertEqual(
-            len(doc_tools),
-            1,
-            f"expected 1 voltages_tool(...) example in docs/pdks.md, found {len(doc_tools)}",
-        )
-
-        doc_cfg = doc_configs[0]
-        doc_tool = doc_tools[0]
-
-        build_configs = _calls_by_func(build_text, "voltages_config")
-        self.assertEqual(len(build_configs), 1)
-        real_cfg = {k: v for k, v in build_configs[0].items() if k != "testonly"}
-
-        # Exact attribute-set and value parity with the real Bazel-built target
-        # (only `src` lives under `testdata/` in this package).
-        self.assertEqual(
-            set(doc_cfg.keys()),
-            set(real_cfg.keys()),
-            f"docs/pdks.md voltages_config attributes {sorted(doc_cfg)} != built {sorted(real_cfg)}",
-        )
-        self.assertEqual(doc_cfg["name"], real_cfg["name"])
-        self.assertEqual(doc_cfg["pdk"], real_cfg["pdk"])
-        self.assertEqual(doc_cfg["estimates"], real_cfg["estimates"])
-        self.assertIsInstance(doc_cfg["src"], str)
-        self.assertIsInstance(real_cfg["src"], str)
-        assert isinstance(doc_cfg["src"], str)
-        assert isinstance(real_cfg["src"], str)
-        self.assertEqual(Path(doc_cfg["src"]).name, Path(real_cfg["src"]).name)
-
-        # Every entry in `estimates` must name a `ledare_estimate` target shown
-        # in docs/pdks.md whose full attributes (including `file`) match the
-        # real Bazel-built `ledare_estimate` target in BUILD.bazel.
-        build_estimates: dict[str, dict[str, object]] = {}
-        for est in _calls_by_func(build_text, "ledare_estimate"):
-            name = est.get("name")
-            if isinstance(name, str):
-                build_estimates[f":{name}"] = {
-                    k: v for k, v in est.items() if k != "testonly"
-                }
-
-        estimates = doc_cfg["estimates"]
-        assert isinstance(estimates, list)
-        self.assertTrue(estimates)
-        for label in estimates:
-            self.assertIn(
-                label,
-                doc_estimates,
-                f"voltages_config estimate {label!r} is not declared by a ledare_estimate(...) in docs/pdks.md ({sorted(doc_estimates)})",
-            )
-            self.assertIn(
-                label,
-                build_estimates,
-                f"voltages_config estimate {label!r} is not built by BUILD.bazel ({sorted(build_estimates)})",
-            )
-            self.assertEqual(
-                doc_estimates[label],
-                build_estimates[label],
-                f"docs/pdks.md ledare_estimate({label}) attributes do not match built target",
-            )
-
-        # The built voltages_tool matches the documented attributes and config.
-        build_tools = _calls_by_func(build_text, "voltages_tool")
-        self.assertEqual(len(build_tools), 1)
-        real_tool = {k: v for k, v in build_tools[0].items() if k != "testonly"}
-        self.assertEqual(set(doc_tool.keys()), set(real_tool.keys()))
-        self.assertEqual(doc_tool["config"], real_tool["config"])
+        _validate_doc_example(self, doc_text, build_text)
 
         # And the real voltages_config target actually built and filled both figures.
         built = voltages_config_pb2.VoltagesConfig.FromString(
@@ -153,6 +223,33 @@ class VoltagesDocExampleTest(unittest.TestCase):
                 ("core: pmos", "gate_body", "estimated_gate_body_voltage"),
             ],
         )
+
+    def test_load_without_at_ledare_is_caught(self) -> None:
+        doc_text = _rlocation("PDKS_DOC").read_text(encoding="utf-8")
+        build_text = _rlocation("VOLTAGES_BUILD").read_text(encoding="utf-8")
+        for mod in (_TOOLS_MOD, _PDK_MOD):
+            with self.subTest(module=mod):
+                broken = doc_text.replace(
+                    f'"{mod}"', f'"{mod.removeprefix("@ledare")}"', 1
+                )
+                self.assertNotEqual(broken, doc_text)
+                with self.assertRaises(AssertionError):
+                    _validate_doc_example(self, broken, build_text)
+
+    def test_wrong_source_directory_is_caught(self) -> None:
+        doc_text = _rlocation("PDKS_DOC").read_text(encoding="utf-8")
+        build_text = _rlocation("VOLTAGES_BUILD").read_text(encoding="utf-8")
+        for replacement in (
+            'src = "wrong_dir/my_pdk_voltages.txtpb"',
+            'src = "testdata/my_pdk_voltages.txtpb"',
+        ):
+            with self.subTest(replacement=replacement):
+                broken = doc_text.replace(
+                    'src = "my_pdk_voltages.txtpb"', replacement, 1
+                )
+                self.assertNotEqual(broken, doc_text)
+                with self.assertRaises(AssertionError):
+                    _validate_doc_example(self, broken, build_text)
 
 
 if __name__ == "__main__":

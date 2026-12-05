@@ -4,6 +4,7 @@
 """Compiles a PDK's electromigration check configuration (`ledare.Electromigration`)."""
 
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
+load("//ledare:pdk_checks.bzl", "PdkCheckConfigInfo")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
 
 visibility("public")
@@ -20,7 +21,13 @@ def _electromigration_config_impl(ctx):
             descriptor_sets = ctx.attr._pdk_proto[ProtoInfo].transitive_descriptor_sets,
         )
         own = compiled
-    return [DefaultInfo(files = depset([own]), runfiles = ctx.runfiles(files = [own]))]
+    return [
+        DefaultInfo(files = depset([own]), runfiles = ctx.runfiles(files = [own])),
+        PdkCheckConfigInfo(
+            estimates = [],
+            hazards = ["electromigration"],
+        ),
+    ]
 
 electromigration_config = rule(
     implementation = _electromigration_config_impl,

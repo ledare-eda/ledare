@@ -22,6 +22,7 @@ from ledare.pdk import pdk_pb2
 _RUNFILES = runfiles.Create()
 _STARLARK = re.compile(r"^```starlark\s*\n(.*?)^```\s*$", re.MULTILINE | re.DOTALL)
 _TOOLS = "@ledare//ledare/toolbox/signoff:tools.bzl"
+_PDK = "@ledare//ledare:pdk.bzl"
 
 
 def _rlocation(variable: str) -> Path:
@@ -75,6 +76,8 @@ def _validate(test: unittest.TestCase, doc: str, build: str) -> None:
     snippet = next(block for block in blocks if "electromigration_config(" in block)
     test.assertIn("electromigration_config", _loaded(snippet, _TOOLS))
     test.assertIn("electromigration_tool", _loaded(snippet, _TOOLS))
+    test.assertIn("ledare_check", _loaded(snippet, _PDK))
+    test.assertIn("ledare_pdk", _loaded(snippet, _PDK))
     config = _one(
         test, _calls(snippet, "electromigration_config"), "electromigration_config"
     )
@@ -100,7 +103,9 @@ def _validate(test: unittest.TestCase, doc: str, build: str) -> None:
 
     built = real("electromigration_config", config["name"])
     test.assertEqual(set(config), set(built))
-    test.assertEqual(Path(str(config["src"])).name, Path(str(built["src"])).name)
+    test.assertIsInstance(config["src"], str)
+    test.assertIsInstance(built["src"], str)
+    test.assertEqual(f"testdata/{config['src']}", built["src"])
     test.assertEqual(tool, real("electromigration_tool", tool["name"]))
     test.assertEqual(tool["config"], [f":{config['name']}"])
     test.assertEqual(check, real("ledare_check", "electromigration"))
@@ -137,6 +142,31 @@ class ElectromigrationDocExampleTest(unittest.TestCase):
             self.assertNotEqual(broken, doc)
             with self.subTest(old=old), self.assertRaises(AssertionError):
                 _validate(self, broken, build)
+
+    def test_load_without_at_ledare_is_caught(self) -> None:
+        doc = _rlocation("PDKS_DOC").read_text(encoding="utf-8")
+        build = _rlocation("ELECTROMIGRATION_BUILD").read_text(encoding="utf-8")
+        for mod in (_TOOLS, _PDK):
+            with self.subTest(module=mod):
+                broken = doc.replace(f'"{mod}"', f'"{mod.removeprefix("@ledare")}"', 1)
+                self.assertNotEqual(broken, doc)
+                with self.assertRaises(AssertionError):
+                    _validate(self, broken, build)
+
+    def test_wrong_source_directory_is_caught(self) -> None:
+        doc = _rlocation("PDKS_DOC").read_text(encoding="utf-8")
+        build = _rlocation("ELECTROMIGRATION_BUILD").read_text(encoding="utf-8")
+        for replacement in (
+            'src = "wrong_dir/my_pdk_electromigration.txtpb"',
+            'src = "testdata/my_pdk_electromigration.txtpb"',
+        ):
+            with self.subTest(replacement=replacement):
+                broken = doc.replace(
+                    'src = "my_pdk_electromigration.txtpb"', replacement, 1
+                )
+                self.assertNotEqual(broken, doc)
+                with self.assertRaises(AssertionError):
+                    _validate(self, broken, build)
 
 
 if __name__ == "__main__":

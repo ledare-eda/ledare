@@ -410,6 +410,12 @@ At analysis time, `ledare_check_tool` and `ledare_pdk` enforce that:
   `channel` pool's too.
 - A pool's `opt_out_key` is only used as a check's key when that check's tool
   plans that pool.
+- Every `fills = "signoff"` estimate declared in `ledare_pdk.estimates` is taken
+  by every listed tool whose configuration fills that estimate's hazard
+  (`answers`), counting a `block_filler` tool's planned pool's `estimates` as
+  taken without demanding them twice, and no listed tool's configuration takes
+  an estimate absent from `ledare_pdk.estimates` (or from a different
+  `ledare_estimate` target).
 
 The toolbox's layout pools (`electromigration_simulations`,
 `hot_carriers_simulations`), pool readings (`electromigration_readings`), and

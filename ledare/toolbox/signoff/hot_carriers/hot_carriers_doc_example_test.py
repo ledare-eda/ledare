@@ -21,6 +21,7 @@ from ledare.signoff.hot_carriers import hot_carriers_config_pb2
 _RUNFILES = runfiles.Create()
 _STARLARK = re.compile(r"^```starlark\s*\n(.*?)^```\s*$", re.MULTILINE | re.DOTALL)
 _TOOLS = "@ledare//ledare/toolbox/signoff:tools.bzl"
+_PDK = "@ledare//ledare:pdk.bzl"
 
 
 def _rlocation(variable: str) -> Path:
@@ -74,6 +75,8 @@ def _validate(test: unittest.TestCase, doc: str, build: str) -> None:
     snippet = next(block for block in blocks if "hot_carriers_config(" in block)
     test.assertIn("hot_carriers_config", _loaded(snippet, _TOOLS))
     test.assertIn("hot_carriers_tool", _loaded(snippet, _TOOLS))
+    test.assertIn("ledare_check", _loaded(snippet, _PDK))
+    test.assertIn("ledare_pdk", _loaded(snippet, _PDK))
     config = _one(test, _calls(snippet, "hot_carriers_config"), "hot_carriers_config")
     tool = _one(test, _calls(snippet, "hot_carriers_tool"), "hot_carriers_tool")
     check = _one(
@@ -93,7 +96,9 @@ def _validate(test: unittest.TestCase, doc: str, build: str) -> None:
 
     built = real("hot_carriers_config", config["name"])
     test.assertEqual(set(config), set(built))
-    test.assertEqual(Path(str(config["src"])).name, Path(str(built["src"])).name)
+    test.assertIsInstance(config["src"], str)
+    test.assertIsInstance(built["src"], str)
+    test.assertEqual(f"testdata/{config['src']}", built["src"])
     test.assertEqual(config["estimates"], built["estimates"])
     test.assertEqual(tool, real("hot_carriers_tool", tool["name"]))
     test.assertEqual(tool["config"], [f":{config['name']}"])
@@ -134,6 +139,31 @@ class HotCarriersDocExampleTest(unittest.TestCase):
             self.assertNotEqual(broken, doc)
             with self.subTest(old=old), self.assertRaises(AssertionError):
                 _validate(self, broken, build)
+
+    def test_load_without_at_ledare_is_caught(self) -> None:
+        doc = _rlocation("PDKS_DOC").read_text(encoding="utf-8")
+        build = _rlocation("HOT_CARRIERS_BUILD").read_text(encoding="utf-8")
+        for mod in (_TOOLS, _PDK):
+            with self.subTest(module=mod):
+                broken = doc.replace(f'"{mod}"', f'"{mod.removeprefix("@ledare")}"', 1)
+                self.assertNotEqual(broken, doc)
+                with self.assertRaises(AssertionError):
+                    _validate(self, broken, build)
+
+    def test_wrong_source_directory_is_caught(self) -> None:
+        doc = _rlocation("PDKS_DOC").read_text(encoding="utf-8")
+        build = _rlocation("HOT_CARRIERS_BUILD").read_text(encoding="utf-8")
+        for replacement in (
+            'src = "wrong_dir/my_pdk_hot_carriers.txtpb"',
+            'src = "testdata/my_pdk_hot_carriers.txtpb"',
+        ):
+            with self.subTest(replacement=replacement):
+                broken = doc.replace(
+                    'src = "my_pdk_hot_carriers.txtpb"', replacement, 1
+                )
+                self.assertNotEqual(broken, doc)
+                with self.assertRaises(AssertionError):
+                    _validate(self, broken, build)
 
 
 if __name__ == "__main__":

@@ -14,6 +14,7 @@ mapping short name to `ledare_pdk` label), its facts carry the `PdkInfo` map
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
 load(
     "//ledare:pdk_checks.bzl",
+    _PdkCheckConfigInfo = "PdkCheckConfigInfo",
     _PdkCheckInfo = "PdkCheckInfo",
     _PdkCheckToolInfo = "PdkCheckToolInfo",
     _PdkEstimateInfo = "PdkEstimateInfo",
@@ -46,6 +47,7 @@ visibility("public")
 # Re-exported so a PDK package can load `ledare_pdk`, `ledare_check`,
 # `ledare_check_tool`, `ledare_pool`, `ledare_estimate`,
 # `ledare_layout_tool`, and `ledare_simulator` from `//ledare:pdk.bzl`.
+PdkCheckConfigInfo = _PdkCheckConfigInfo
 PdkCheckInfo = _PdkCheckInfo
 PdkCheckToolInfo = _PdkCheckToolInfo
 PdkEstimateInfo = _PdkEstimateInfo
