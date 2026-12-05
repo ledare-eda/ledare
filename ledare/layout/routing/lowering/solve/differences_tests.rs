@@ -312,6 +312,41 @@ fn an_edge_that_would_grow_the_paths_kept_past_the_bound_drops_them() {
 }
 
 #[test]
+fn edges_added_to_many_paths_kept_that_they_grow_none_of_take_the_work_too() {
+    // 2000 edges apart, each from a variable asked from, so that 2000
+    // paths are kept, each strengthened in turn: each ends where nothing
+    // leads on, so it grows no path, but each path kept is looked at for
+    // each, which runs out of the classes' work, and the classes are
+    // found again rather than looked through 2000 times over.
+    let count = 2000;
+    let names = |i: usize| (format!("a{i}"), format!("b{i}"));
+    let mut edges: Vec<(String, String, i64)> = (0..count)
+        .map(|i| {
+            let (a, b) = names(i);
+            (a, b, 1)
+        })
+        .collect();
+    let mut tied = Tied::new(&edges);
+    for i in 0..count {
+        let (a, b) = names(i);
+        assert_eq!(tied.distance(&a, &b, false), Some(1));
+    }
+    assert_eq!(tied.classes.from.len(), count);
+    let mut rebuilt = 0;
+    for i in 0..count {
+        let (a, b) = names(i);
+        if added(&mut tied, &mut edges, (&a, &b), 2) {
+            rebuilt += 1;
+        }
+    }
+    assert!(rebuilt > 0, "the paths kept, looked at, took the work");
+    for i in 0..count {
+        let (a, b) = names(i);
+        assert_eq!(tied.distance(&a, &b, false), Some(2));
+    }
+}
+
+#[test]
 fn a_search_back_that_would_take_more_than_the_classes_allow_gives_up() {
     // s before each of 4000 variables, v4000 first, by 2i before vi, and
     // a chain of them by -1: a search from s relaxes the chain again from

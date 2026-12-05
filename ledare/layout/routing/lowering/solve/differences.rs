@@ -36,7 +36,7 @@
 
 use std::cell::RefCell;
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet, VecDeque};
+use std::collections::{BinaryHeap, HashMap, HashSet, VecDeque};
 use std::hash::Hash;
 
 use exact::{Ordered, floor_div_wide};
@@ -85,9 +85,10 @@ pub fn longest<K: Clone + Eq + Hash>(start: &K, edges: &Adjacency<K>) -> Ordered
 /// them again only where one does: an edge back by as much as one held,
 /// which `Constraints::add` tells, and where its tie joins two classes.
 /// Between two buildings of its classes, the searches of the path back
-/// across each edge added that no path kept gives (`distance_once`) and
-/// the paths kept grown by each (`grow`) take `KEPT_PER_CLASS`
-/// relaxations for each class, and `KEPT_LEAST` more, in all: past that,
+/// across each edge added that no path kept gives (`distance_once`), the
+/// paths kept grown by each, and each path kept looked at for it (`grow`),
+/// take `KEPT_PER_CLASS` relaxations for each class, and `KEPT_LEAST`
+/// more, in all: past that,
 /// it says so, and its caller finds the classes again where next asked, as
 /// it did after every edge added, so that it never does much more between
 /// two of them than finding them again does. And where the paths kept hold
@@ -275,11 +276,81 @@ pub struct Growing<K> {
     // The longest paths from each variable asked about, by the variable
     // that each reaches; and into each anchor, by the variable that each
     // leaves.
-    from: BTreeMap<usize, HashMap<usize, i128>>,
-    to: BTreeMap<usize, HashMap<usize, i128>>,
+    from: Kept,
+    to: Kept,
     // What a search keeps of each variable as it goes, by its index
     // (`reached`), left empty between searches.
     scratch: RefCell<Scratch>,
+}
+
+/// The paths that `Growing` keeps, each by the index of the variable that
+/// it leads from or into (`Kept`): found by that index, without hashing or
+/// searching a tree, and grown in the order kept, with the entries that
+/// they hold counted as they change.
+#[derive(Clone, Debug, Default)]
+struct Kept {
+    // Each variable's path, by its index, where one is kept.
+    paths: Vec<Option<HashMap<usize, i128>>>,
+    // The variables whose paths are kept, in the order kept.
+    kept: Vec<usize>,
+    // How many entries they hold.
+    entries: usize,
+}
+
+impl Kept {
+    /// The path kept of the variable `at`, if any.
+    fn get(&self, at: usize) -> Option<&HashMap<usize, i128>> {
+        self.paths.get(at)?.as_ref()
+    }
+
+    /// `paths` kept as the variable `at`'s, which has none.
+    fn keep(&mut self, at: usize, paths: HashMap<usize, i128>) {
+        if self.paths.len() <= at {
+            self.paths.resize(at + 1, None);
+        }
+        self.entries += paths.len();
+        self.kept.push(at);
+        self.paths[at] = Some(paths);
+    }
+
+    /// How many paths it keeps (`len`).
+    fn len(&self) -> usize {
+        self.kept.len()
+    }
+
+    /// Each path kept grown by the edges `changed` along `edges`, in the
+    /// order kept, as `lengthen` grows it, in at most `work` relaxations
+    /// in all; false where they take more.
+    fn lengthen(
+        &mut self,
+        changed: &[(usize, usize, i128)],
+        edges: &[Vec<(usize, i128)>],
+        work: &mut usize,
+    ) -> bool {
+        let Kept {
+            paths,
+            kept,
+            entries,
+        } = self;
+        for &at in kept.iter() {
+            let path = paths[at].as_mut().expect("a path kept");
+            let before = path.len();
+            let held = lengthen(path, changed.iter().copied(), edges, work);
+            *entries += path.len() - before;
+            if !held {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Every path dropped (`clear`).
+    fn clear(&mut self) {
+        for at in self.kept.drain(..) {
+            self.paths[at] = None;
+        }
+        self.entries = 0;
+    }
 }
 
 /// What `reached` keeps of each variable, by its index, as it searches:
@@ -304,8 +375,8 @@ impl<K: Clone + Eq + Hash> Growing<K> {
             out: Vec::new(),
             into: Vec::new(),
             places: HashMap::new(),
-            from: BTreeMap::new(),
-            to: BTreeMap::new(),
+            from: Kept::default(),
+            to: Kept::default(),
             scratch: RefCell::default(),
         };
         growing.grow(edges);
@@ -334,8 +405,9 @@ impl<K: Clone + Eq + Hash> Growing<K> {
     /// `grow`, of edges whose distances, as the paths between `Tied`'s
     /// classes add them up, may pass 64 bits; the paths kept grown by at
     /// most `work` relaxations in all, each edge out of a variable whose
-    /// path grew, past which every path kept is dropped instead (`forget`),
-    /// the edges held all the same, and false.
+    /// path grew, and each changed edge looked for in each path kept, past
+    /// which every path kept is dropped instead (`forget`), the edges held
+    /// all the same, and false.
     fn grow_wide(
         &mut self,
         edges: impl IntoIterator<Item = (K, K, i128)>,
@@ -360,15 +432,19 @@ impl<K: Clone + Eq + Hash> Growing<K> {
             grown.push((b, a, distance));
         }
         // Every edge is in place before any path grows, so that a path
-        // grown through one changed edge goes on through the others.
-        let mut held = true;
-        for paths in self.from.values_mut() {
-            held = held && lengthen(paths, grown.iter().copied(), &self.out, work);
-        }
-        for paths in self.to.values_mut() {
-            let changed = grown.iter().map(|&(b, a, d)| (a, b, d));
-            held = held && lengthen(paths, changed, &self.into, work);
-        }
+        // grown through one changed edge goes on through the others. Each
+        // changed edge is looked for in each path kept, which takes as
+        // much work as a relaxation, even where it grows none.
+        let probes = (self.from.len() + self.to.len()).saturating_mul(grown.len());
+        let held = match work.checked_sub(probes) {
+            None => false,
+            Some(left) => {
+                *work = left;
+                let back: Vec<_> = grown.iter().map(|&(b, a, d)| (a, b, d)).collect();
+                self.from.lengthen(&grown, &self.out, work)
+                    && self.to.lengthen(&back, &self.into, work)
+            }
+        };
         if !held {
             self.forget();
         }
@@ -384,20 +460,16 @@ impl<K: Clone + Eq + Hash> Growing<K> {
             // A variable of no edge reaches itself alone.
             return (before == after).then_some(0);
         };
-        let scratch = &self.scratch;
-        if anchor {
-            let into = &self.into;
-            let paths = self.to.entry(a).or_insert_with(|| {
-                reached(a, into, &mut scratch.borrow_mut(), None).expect("unbounded")
-            });
-            paths.get(&b).copied()
+        let (kept, start, end, edges) = if anchor {
+            (&mut self.to, a, b, &self.into)
         } else {
-            let out = &self.out;
-            let paths = self.from.entry(b).or_insert_with(|| {
-                reached(b, out, &mut scratch.borrow_mut(), None).expect("unbounded")
-            });
-            paths.get(&a).copied()
+            (&mut self.from, b, a, &self.out)
+        };
+        if kept.get(start).is_none() {
+            let found = reached(start, edges, &mut self.scratch.borrow_mut(), None);
+            kept.keep(start, found.expect("a search without a bound"));
         }
+        kept.get(start).and_then(|paths| paths.get(&end).copied())
     }
 
     /// `distance`, by a path kept from `before` or into `after`, either,
@@ -413,10 +485,10 @@ impl<K: Clone + Eq + Hash> Growing<K> {
         let (Some(&b), Some(&a)) = (self.index.get(before), self.index.get(after)) else {
             return Some((before == after).then_some(0));
         };
-        if let Some(paths) = self.from.get(&b) {
+        if let Some(paths) = self.from.get(b) {
             return Some(paths.get(&a).copied());
         }
-        if let Some(paths) = self.to.get(&a) {
+        if let Some(paths) = self.to.get(a) {
             return Some(paths.get(&b).copied());
         }
         let mut scratch = self.scratch.borrow_mut();
@@ -434,11 +506,7 @@ impl<K: Clone + Eq + Hash> Growing<K> {
 
     /// How many entries the paths kept hold (`kept`).
     fn kept(&self) -> usize {
-        self.from
-            .values()
-            .chain(self.to.values())
-            .map(HashMap::len)
-            .sum()
+        self.from.entries + self.to.entries
     }
 
     /// How many variables it indexes (`len`).
