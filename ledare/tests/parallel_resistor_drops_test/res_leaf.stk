@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    A single poly_high resistor with full-height m3 pin columns for a on the left and b and vss on
+    the right.
+"""
+
+gf180 = pdk() == "gf180mcuD"
+landing_cuts = "two_x" if gf180 else None
+pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                a_col := column("a", width = pin_width, to = ["top", "bottom"], pin = True),
+                left_end(strip, body),
+                right_end(strip, body),
+                b_col := column("b", width = pin_width, to = ["top", "bottom"], pin = True),
+                vss_col := column("vss", width = pin_width, to = ["top", "bottom"], pin = True),
+            ],
+            rows = [
+                strip := resistors("R", body := rail("vss")),
+            ],
+            straps = [
+                strap("a", a_col, contacts(strip, "a", cuts = landing_cuts), layer = "m2"),
+                strap("b", contacts(strip, "b", cuts = landing_cuts), b_col, layer = "m2"),
+                strap("vss", via(body, cuts = landing_cuts), vss_col, layer = "m2"),
+            ],
+        ),
+    ],
+)

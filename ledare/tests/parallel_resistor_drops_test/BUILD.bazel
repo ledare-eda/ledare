@@ -1,0 +1,193 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("//ledare:ledare.bzl", "ledare_exceptions", "ledare_verification")
+load("//ledare/tests:fixtures.bzl", "fixture_block")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+)
+
+_PDKS = ("gf180mcuD", "sky130A")
+
+_WIDTHS = {
+    "gf180mcuD": {"um": 1.0},
+    "sky130A": {"um": 0.35},
+}
+
+proto_library(
+    name = "parallel_resistor_drops_proto",
+    srcs = ["parallel_resistor_drops.proto"],
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare:units_proto",
+    ],
+)
+
+py_proto_library(
+    name = "parallel_resistor_drops_py_pb2",
+    # For ledare's proto_names_test, which holds every Ledare proto in
+    # one descriptor pool.
+    visibility = ["//ledare:__pkg__"],
+    deps = [":parallel_resistor_drops_proto"],
+)
+
+ledare_exceptions(
+    name = "parallel_resistor_drops_exceptions",
+    src = "parallel_resistor_drops_exceptions.txtpb",
+    targets = [
+        ":res_short",
+        ":res_long",
+    ],
+)
+
+ledare_verification(
+    name = "res_leaf_verification",
+    bench = "res_leaf.bench",
+    parameters_message = "ledare.tests.parallel_resistor_drops_test.ResLeafParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "res_leaf.spec",
+    deps = [
+        ":parallel_resistor_drops_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
+# Two single-resistor leaf blocks of different lengths (4 um vs 20 um), drawn
+# through DRC, LVS and extraction with no leaf-level simulations.
+fixture_block(
+    name = "res_short",
+    exceptions = ":parallel_resistor_drops_exceptions",
+    layout = "res_leaf.stk",
+    parameters = {
+        pdk: {
+            "l": {"um": 4},
+            "w": _WIDTHS[pdk],
+        }
+        for pdk in _PDKS
+    },
+    parameters_message = "ledare.tests.parallel_resistor_drops_test.ResLeafParameters",
+    schematic = "res_leaf.schi.star",
+    verification = ":res_leaf_verification",
+    deps = [":parallel_resistor_drops_py_pb2"],
+)
+
+fixture_block(
+    name = "res_long",
+    exceptions = ":parallel_resistor_drops_exceptions",
+    layout = "res_leaf.stk",
+    parameters = {
+        pdk: {
+            "l": {"um": 20},
+            "w": _WIDTHS[pdk],
+        }
+        for pdk in _PDKS
+    },
+    parameters_message = "ledare.tests.parallel_resistor_drops_test.ResLeafParameters",
+    schematic = "res_leaf.schi.star",
+    verification = ":res_leaf_verification",
+    deps = [":parallel_resistor_drops_py_pb2"],
+)
+
+ledare_verification(
+    name = "parallel_resistor_drops_verification",
+    bench = "parallel_resistor_drops.bench",
+    measurements = ["//ledare/spec/measurements/library:operating_point"],
+    parameters_message = "ledare.tests.parallel_resistor_drops_test.ParallelResistorDropsParameters",
+    requirements_message = "ledare.tests.parallel_resistor_drops_test.ParallelResistorDropsRequirements",
+    spec = "parallel_resistor_drops.spec",
+    deps = [
+        ":parallel_resistor_drops_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
+# Parent block placing matched NMOS pair M1/M2 sharing internal net `tail`,
+# loaded by `res_short` (X1) and `res_long` (X2) wired in parallel on
+# `(tail, vss)`. Runs nominal DC operating point, real Magic extraction,
+# symmetry calibration planning, readings, and report on both PDKs.
+fixture_block(
+    name = "parallel_resistor_drops",
+    children = {
+        "long_res": ":res_long",
+        "short_res": ":res_short",
+    },
+    layout = "parallel_resistor_drops.stk",
+    parameters = {
+        pdk: {
+            "l": {"um": 1},
+            "w": {"um": 4},
+        }
+        for pdk in _PDKS
+    },
+    parameters_message = "ledare.tests.parallel_resistor_drops_test.ParallelResistorDropsParameters",
+    requirements = {
+        pdk: {
+            "lifetime": {
+                "supply_scales": [1.0],
+                "temperature": {
+                    "unit": "degC",
+                    "value": 85,
+                },
+            },
+        }
+        for pdk in _PDKS
+    },
+    requirements_message = "ledare.tests.parallel_resistor_drops_test.ParallelResistorDropsRequirements",
+    schematic = "parallel_resistor_drops.schi.star",
+    verification = ":parallel_resistor_drops_verification",
+    deps = [":parallel_resistor_drops_py_pb2"],
+)
+
+# End-to-end planner-to-report check: reads the real Magic-extracted netlist,
+# SymmetryReadings, and SymmetryReport on gf180mcuD and sky130A, confirming
+# XX1.R+XX2.R are attributed by their real card geometry and that M1/M2's
+# reported wiring drops on `tail` match an independent solve using each
+# resistor's own simulated current (failing under the old equal split).
+# Small (60 s timeout): reads pre-built artifacts and solves a ~10-node
+# linear system per PDK.
+py_test(
+    name = "parallel_resistor_drops_test",
+    size = "small",
+    timeout = "short",
+    srcs = ["parallel_resistor_drops_test.py"],
+    args = [
+        "|".join([
+            pdk,
+            "$(rlocationpath :parallel_resistor_drops_%s_schematic_circuit.binpb)" % pdk,
+            "$(rlocationpath :parallel_resistor_drops_%s_extracted.spice)" % pdk,
+            "$(rlocationpath :parallel_resistor_drops_%s_symmetry_readings)" % pdk,
+            "$(rlocationpath :parallel_resistor_drops_%s_symmetry_report)" % pdk,
+        ])
+        for pdk in _PDKS
+    ],
+    data = [
+        ":parallel_resistor_drops_%s%s" % (pdk, suffix)
+        for pdk in _PDKS
+        for suffix in (
+            "_schematic_circuit.binpb",
+            "_extracted.spice",
+            "_symmetry_readings",
+            "_symmetry_report",
+        )
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/circuit:external_spice",
+        "//ledare/layout:names",
+        "//ledare/pdk:testing",
+        "//ledare/signoff/symmetry:symmetry_readings_py_pb2",
+        "//ledare/signoff/symmetry:symmetry_report_py_pb2",
+        "@pypi//numpy",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+license_check(name = "license_query")

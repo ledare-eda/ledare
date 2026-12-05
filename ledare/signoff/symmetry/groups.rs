@@ -31,7 +31,7 @@ use circuit_rust_proto::ledare::{
 use pdk_rust_proto::ledare::Pdk;
 
 use crate::Raised;
-use crate::allocation::{self, Share, Sizing};
+use crate::allocation::{self, Sizing};
 use crate::calibration::{Calibrated, OperatingPoint, PassiveUnit, Units};
 use crate::cards::Card;
 use crate::compare::{self, Mirrors};
@@ -598,11 +598,11 @@ fn unspread(unit: &PassiveUnit) -> String {
     )
 }
 
-/// Attributed schematic device terminals and share of their combined current
-/// for one extracted card terminal on a net.
+/// Attributed schematic device terminals and identical card count sharing their
+/// combined current (`amperes / copies`) for one extracted card terminal on a net.
 struct TerminalAllocation {
     members: Vec<(String, &'static str)>,
-    share: Share,
+    copies: usize,
 }
 
 /// A terminal on a net of the extracted netlist: the schematic device's
@@ -669,8 +669,8 @@ impl Context<'_> {
                 )
             })?;
         // The current into the net at each node, in the order first met:
-        // what the devices' terminals there draw, each card taking its own
-        // attributed device(s)' current and size-weighted or equal share.
+        // what the devices' terminals there draw, each card taking an equal
+        // share of its own attributed schematic device(s)' simulated current.
         let mut injected: Vec<(&str, f64)> = Vec::new();
         let mut at_node: HashMap<&str, usize> = HashMap::new();
         for terminal in on_net {
@@ -689,7 +689,7 @@ impl Context<'_> {
                 injected.push((terminal.node.as_str(), 0.0));
                 injected.len() - 1
             });
-            injected[k].1 -= allocated.share.of(amperes);
+            injected[k].1 -= amperes / allocated.copies as f64;
         }
         let reference = if self.ports.contains(net) {
             net
@@ -1176,7 +1176,7 @@ pub fn compare_groups(
                         .collect();
                     Ok(TerminalAllocation {
                         members,
-                        share: alloc.share,
+                        copies: alloc.copies,
                     })
                 }
                 Err(why) => Err(Rc::clone(why)),

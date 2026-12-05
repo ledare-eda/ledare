@@ -472,7 +472,7 @@ fn a_member_s_mean_on_a_net_is_numpy_s() {
             label: "s",
             allocation: Ok(TerminalAllocation {
                 members: vec![("M1".to_string(), "s")],
-                share: Share::Equal(1),
+                copies: 1,
             }),
             node: format!("n{k}"),
         })
@@ -1058,8 +1058,10 @@ fn gf180_pdk() -> Pdk {
         }],
         capacitor_classes: vec![CapacitorClass {
             name: "mim".into(),
-            cell: "cap_mim_2f0_m4m5_noshield".into(),
-            extracted_cell: "cap_mim_2f0fF".into(),
+            // Matches pdks/gf180mcuD/gf180mcuD.txtpb: schematic cell is
+            // `cap_mim_2f0fF` and Magic extracts `cap_mim_2f0_m4m5_noshield`.
+            cell: "cap_mim_2f0fF".into(),
+            extracted_cell: "cap_mim_2f0_m4m5_noshield".into(),
             spice: MessageField::some(SpiceGeometry {
                 width: "c_width".into(),
                 length: "c_length".into(),
@@ -1447,30 +1449,14 @@ fn parallel_gf180_mim_capacitors_of_different_sizes_take_their_own_leak_currents
         &gf,
         true,
         vec![
-            sized_capacitor(
-                "C1",
-                "tail",
-                "vss",
-                "cap_mim_2f0_m4m5_noshield",
-                5000,
-                5000,
-                1,
-            ),
-            sized_capacitor(
-                "C2",
-                "tail",
-                "vss",
-                "cap_mim_2f0_m4m5_noshield",
-                10000,
-                10000,
-                1,
-            ),
+            sized_capacitor("C1", "tail", "vss", "cap_mim_2f0fF", 5000, 5000, 1),
+            sized_capacitor("C2", "tail", "vss", "cap_mim_2f0fF", 10000, 10000, 1),
         ],
         &[
             "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
             "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
-            "XC1 tail.m1 vss cap_mim_2f0fF c_width=5u c_length=5u",
-            "XC2 tail.m2 vss cap_mim_2f0fF c_width=10u c_length=10u",
+            "XC1 tail.m1 vss cap_mim_2f0_m4m5_noshield c_width=5u c_length=5u",
+            "XC2 tail.m2 vss cap_mim_2f0_m4m5_noshield c_width=10u c_length=10u",
             "R_m1 tail tail.m1 1000",
             "R_m2 tail tail.m2 1000",
         ],
@@ -1493,30 +1479,14 @@ fn parallel_gf180_mim_capacitors_of_different_sizes_take_their_own_leak_currents
         &gf,
         true,
         vec![
-            sized_capacitor(
-                "C1",
-                "tail",
-                "vss",
-                "cap_mim_2f0_m4m5_noshield",
-                5000,
-                5000,
-                1,
-            ),
-            sized_capacitor(
-                "C2",
-                "vss",
-                "tail",
-                "cap_mim_2f0_m4m5_noshield",
-                10000,
-                10000,
-                1,
-            ),
+            sized_capacitor("C1", "tail", "vss", "cap_mim_2f0fF", 5000, 5000, 1),
+            sized_capacitor("C2", "vss", "tail", "cap_mim_2f0fF", 10000, 10000, 1),
         ],
         &[
             "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
             "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
-            "XC1 tail.m1 vss cap_mim_2f0fF c_width=5u c_length=5u",
-            "XC2 vss tail.m2 cap_mim_2f0fF c_width=10u c_length=10u",
+            "XC1 tail.m1 vss cap_mim_2f0_m4m5_noshield c_width=5u c_length=5u",
+            "XC2 vss tail.m2 cap_mim_2f0_m4m5_noshield c_width=10u c_length=10u",
             "R_m1 tail tail.m1 1000",
             "R_m2 tail tail.m2 1000",
         ],
@@ -1539,30 +1509,14 @@ fn parallel_gf180_mim_capacitors_of_different_sizes_take_their_own_leak_currents
         &gf,
         true,
         vec![
-            sized_capacitor(
-                "C1",
-                "tail",
-                "vss",
-                "cap_mim_2f0_m4m5_noshield",
-                5000,
-                5000,
-                1,
-            ),
-            sized_capacitor(
-                "C2",
-                "vss",
-                "tail",
-                "cap_mim_2f0_m4m5_noshield",
-                5000,
-                5000,
-                1,
-            ),
+            sized_capacitor("C1", "tail", "vss", "cap_mim_2f0fF", 5000, 5000, 1),
+            sized_capacitor("C2", "vss", "tail", "cap_mim_2f0fF", 5000, 5000, 1),
         ],
         &[
             "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
             "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
-            "XC1 tail.m1 vss cap_mim_2f0fF c_width=5u c_length=5u",
-            "XC2 vss tail.m2 cap_mim_2f0fF c_width=5u c_length=5u",
+            "XC1 tail.m1 vss cap_mim_2f0_m4m5_noshield c_width=5u c_length=5u",
+            "XC2 vss tail.m2 cap_mim_2f0_m4m5_noshield c_width=5u c_length=5u",
             "R_m1 tail tail.m1 1000",
             "R_m2 tail tail.m2 1000",
         ],
@@ -1581,11 +1535,21 @@ fn parallel_gf180_mim_capacitors_of_different_sizes_take_their_own_leak_currents
 }
 
 #[test]
-fn single_member_unequal_cards_split_by_physical_weight() {
+fn single_member_unequal_passive_cards_are_refused() {
     let gf = gf180_pdk();
-    // One resistor R1 (4 mA total) extracted as 1u x 10u (G ~ 0.1) and 3u x 10u
-    // (G ~ 0.3) -> 1 mA at tail.m1 (0 mV) and 3 mA at tail.m2 (-20 mV).
-    let res = pdk_tail_drops(
+    let expect_refused = |res: Result<MemberComparison, Raised>| {
+        let err = res.expect_err("unequal cards of one passive must be refused");
+        assert_eq!(err.class, MIRROR_ERROR, "{err:?}");
+        assert!(
+            err.words.contains(
+                "model-based current splitting across unequal cards of one device isn't supported"
+            ),
+            "{err:?}"
+        );
+    };
+
+    // One resistor R1 extracted with two differing card sizes (1u x 10u and 3u x 10u).
+    expect_refused(pdk_tail_drops(
         &gf,
         true,
         vec![sized_resistor(
@@ -1606,23 +1570,17 @@ fn single_member_unequal_cards_split_by_physical_weight() {
         ],
         1e-3,
         &[("R1", &[("a", 4e-3), ("b", -4e-3)])],
-    )
-    .unwrap();
-    assert!(
-        res.value.abs() < 1e-12 && (res.other_value - (-20e-3)).abs() < 1e-12,
-        "{res:?}"
-    );
+    ));
 
-    // One gf180mcuD MIM capacitor C1 (5 nA total leak) extracted as 5u x 5u
-    // (25 um^2 -> 1 nA -> 999 uV) and 10u x 10u (100 um^2 -> 4 nA -> 996 uV).
-    let cap = pdk_tail_drops(
+    // One MIM capacitor C1 extracted with two differing card sizes (5u x 5u and 10u x 10u).
+    expect_refused(pdk_tail_drops(
         &gf,
         true,
         vec![sized_capacitor(
             "C1",
             "tail",
             "vss",
-            "cap_mim_2f0_m4m5_noshield",
+            "cap_mim_2f0fF",
             5000,
             5000,
             2,
@@ -1630,78 +1588,74 @@ fn single_member_unequal_cards_split_by_physical_weight() {
         &[
             "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
             "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
-            "XC1a tail.m1 vss cap_mim_2f0fF c_width=5u c_length=5u",
-            "XC1b tail.m2 vss cap_mim_2f0fF c_width=10u c_length=10u",
+            "XC1a tail.m1 vss cap_mim_2f0_m4m5_noshield c_width=5u c_length=5u",
+            "XC1b tail.m2 vss cap_mim_2f0_m4m5_noshield c_width=10u c_length=10u",
             "R_m1 tail tail.m1 1000",
             "R_m2 tail tail.m2 1000",
         ],
         1e-6,
         &[("C1", &[("a", 5e-9), ("b", -5e-9)])],
-    )
-    .unwrap();
-    assert!(
-        (cap.value - 999e-6).abs() < 1e-12 && (cap.other_value - 996e-6).abs() < 1e-12,
-        "{cap:?}"
-    );
+    ));
+}
 
-    // One MOSFET M3 (4 mA total) extracted as w=2u l=1u (1 mA -> 0 mV) and
-    // w=6u l=1u (3 mA -> -20 mV).
+#[test]
+fn mosfets_and_diodes_keep_prior_allocation() {
+    let gf = gf180_pdk();
+    // Parallel MOSFETs of different sizes keep the prior equal-share allocation
+    // unchanged (total 4 mA / 2 cards = 2 mA each -> net -1 mA -> -10 mV each).
     let mos = pdk_tail_drops(
         &gf,
         true,
-        vec![sized_mosfet(
-            "M3",
-            "tail",
-            "tail",
-            "vss",
-            "nfet_03v3",
-            2000,
-            1000,
-        )],
+        vec![
+            sized_mosfet("M3", "tail", "tail", "vss", "nfet_03v3", 2000, 1000),
+            sized_mosfet("M4", "tail", "tail", "vss", "nfet_03v3", 6000, 1000),
+        ],
         &[
             "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
             "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
-            "XM3a tail.m1 tail.m1 vss vss nfet_03v3 w=2u l=1u",
-            "XM3b tail.m2 tail.m2 vss vss nfet_03v3 w=6u l=1u",
+            "XM3 tail.m1 tail.m1 vss vss nfet_03v3 w=2u l=1u",
+            "XM4 tail.m2 tail.m2 vss vss nfet_03v3 w=6u l=1u",
             "R_m1 tail tail.m1 10",
             "R_m2 tail tail.m2 10",
         ],
         1e-3,
-        &[("M3", &[("d", 4e-3), ("g", 0.0), ("s", -4e-3)])],
+        &[
+            ("M3", &[("d", 1e-3), ("g", 0.0), ("s", -1e-3)]),
+            ("M4", &[("d", 3e-3), ("g", 0.0), ("s", -3e-3)]),
+        ],
     )
     .unwrap();
     assert!(
-        mos.value.abs() < 1e-12 && (mos.other_value - (-20e-3)).abs() < 1e-12,
+        (mos.value - (-10e-3)).abs() < 1e-12 && (mos.other_value - (-10e-3)).abs() < 1e-12,
         "{mos:?}"
     );
 
-    // One diode D1 (4 mA total) extracted as area=1p (1 um^2 -> 1 mA -> 0 mV)
-    // and area=3p (3 um^2 -> 3 mA -> -20 mV).
+    // Parallel diodes of different sizes also keep the prior equal-share
+    // allocation unchanged (total 4 mA / 2 cards = 2 mA each -> -10 mV each).
     let dio = pdk_tail_drops(
         &gf,
         true,
-        vec![sized_diode(
-            "D1",
-            "tail",
-            "vss",
-            "diode_nd2ps_03v3",
-            1000,
-            1000,
-        )],
+        vec![
+            sized_diode("D1", "tail", "vss", "diode_nd2ps_03v3", 1000, 1000),
+            sized_diode("D2", "tail", "vss", "diode_nd2ps_03v3", 3000, 1000),
+        ],
         &[
             "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
             "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
-            "D1a tail.m1 vss diode_nd2ps_03v3 area=1p pj=4u",
-            "D1b tail.m2 vss diode_nd2ps_03v3 area=3p pj=8u",
+            "D1 tail.m1 vss diode_nd2ps_03v3 area=1p pj=4u",
+            "D2 tail.m2 vss diode_nd2ps_03v3 area=3p pj=8u",
             "R_m1 tail tail.m1 10",
             "R_m2 tail tail.m2 10",
         ],
         1e-3,
-        &[("D1", &[("a", 4e-3), ("c", -4e-3)])],
+        &[
+            ("D1", &[("a", 1e-3), ("c", -1e-3)]),
+            ("D2", &[("a", 3e-3), ("c", -3e-3)]),
+        ],
     )
     .unwrap();
     assert!(
-        dio.value.abs() < 1e-12 && (dio.other_value - (-20e-3)).abs() < 1e-12,
+        (dio.value - (-10e-3)).abs() < 1e-12 && (dio.other_value - (-10e-3)).abs() < 1e-12,
         "{dio:?}"
     );
 }
@@ -1709,9 +1663,18 @@ fn single_member_unequal_cards_split_by_physical_weight() {
 #[test]
 fn cards_of_one_size_keep_exact_equal_shares() {
     let gf = gf180_pdk();
-    // Three same-size parallel resistors (non-power-of-two count = 3) keep exact
-    // bit-identical equal division (`amperes / 3.0`), matching a single 3-unit
-    // resistor of the same total current.
+    // 0.01 A over 3 cards: `0.01 / 3.0` and `0.01 * (1.0 / 3.0)` differ by 1 ULP,
+    // so asserting bit equality against a direct `0.01 / 3.0` reference over a
+    // 1-ohm branch catches any reciprocal-multiply rewrite.
+    let direct_per_card = 0.01_f64 / 3.0;
+    let reciprocal_per_card = 0.01_f64 * (1.0_f64 / 3.0);
+    assert_ne!(direct_per_card.to_bits(), reciprocal_per_card.to_bits());
+    let expect_m2 = 1e-3_f64 - direct_per_card;
+    assert_ne!(
+        expect_m2.to_bits(),
+        (1e-3_f64 - reciprocal_per_card).to_bits()
+    );
+
     let parallel_three = pdk_tail_drops(
         &gf,
         true,
@@ -1726,14 +1689,14 @@ fn cards_of_one_size_keep_exact_equal_shares() {
             "XR1 tail.m1 vss vss ppolyf_u_1k r_width=1u r_length=10u",
             "XR2 tail.m1 vss vss ppolyf_u_1k r_width=1u r_length=10u",
             "XR3 tail.m2 vss vss ppolyf_u_1k r_width=1u r_length=10u",
-            "R_m1 tail tail.m1 7",
-            "R_m2 tail tail.m2 13",
+            "R_m1 tail tail.m1 1",
+            "R_m2 tail tail.m2 1",
         ],
         1e-3,
         &[
-            ("R1", &[("a", 0.3e-3), ("b", -0.3e-3)]),
-            ("R2", &[("a", 0.3e-3), ("b", -0.3e-3)]),
-            ("R3", &[("a", 0.4e-3), ("b", -0.4e-3)]),
+            ("R1", &[("a", 0.003), ("b", -0.003)]),
+            ("R2", &[("a", 0.003), ("b", -0.003)]),
+            ("R3", &[("a", 0.004), ("b", -0.004)]),
         ],
     )
     .unwrap();
@@ -1754,24 +1717,16 @@ fn cards_of_one_size_keep_exact_equal_shares() {
             "XR1 tail.m1 vss vss ppolyf_u_1k r_width=1u r_length=10u",
             "XR2 tail.m1 vss vss ppolyf_u_1k r_width=1u r_length=10u",
             "XR3 tail.m2 vss vss ppolyf_u_1k r_width=1u r_length=10u",
-            "R_m1 tail tail.m1 7",
-            "R_m2 tail tail.m2 13",
+            "R_m1 tail tail.m1 1",
+            "R_m2 tail tail.m2 1",
         ],
         1e-3,
-        &[("R1", &[("a", 1.0e-3), ("b", -1.0e-3)])],
+        &[("R1", &[("a", 0.01), ("b", -0.01)])],
     )
     .unwrap();
+    assert_eq!(parallel_three.other_value.to_bits(), expect_m2.to_bits());
+    assert_eq!(single_three.other_value.to_bits(), expect_m2.to_bits());
     assert_eq!(parallel_three.value.to_bits(), single_three.value.to_bits());
-    assert_eq!(
-        parallel_three.other_value.to_bits(),
-        single_three.other_value.to_bits()
-    );
-    // Exact check against direct division by 3.0.
-    let per_card = 1.0e-3 / 3.0;
-    let expect_m1 = (1e-3 - per_card - per_card) * 7.0;
-    let expect_m2 = (1e-3 - per_card) * 13.0;
-    assert!((parallel_three.value - expect_m1).abs() < 1e-15);
-    assert!((parallel_three.other_value - expect_m2).abs() < 1e-15);
 }
 
 #[test]
@@ -1788,7 +1743,89 @@ fn unattributable_cards_are_refused_loudly() {
         );
     };
 
-    // 1. Parallel different-size resistors with no size parameters on extracted cards.
+    // 1. Unsized-card boundary on a configured PDK:
+    //    - A singleton passive card needs no dimensions.
+    //    - Multiple unsized cards of one schematic passive need no dimensions.
+    //    - Parallel passives (same size or different sizes) require dimensions.
+    let unsized_singleton = pdk_tail_drops(
+        &gf,
+        true,
+        vec![sized_resistor(
+            "R1",
+            ["tail", "vss", "vss"],
+            "ppolyf_u_1k",
+            1000,
+            10000,
+            1,
+        )],
+        &[
+            "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+            "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+            "XR1 tail.m1 vss vss ppolyf_u_1k",
+            "R_m1 tail tail.m1 10",
+            "R_m2 tail tail.m2 10",
+        ],
+        1e-3,
+        &[("R1", &[("a", 1e-3), ("b", -1e-3)])],
+    )
+    .unwrap();
+    assert!(
+        unsized_singleton.value.abs() < 1e-12
+            && (unsized_singleton.other_value - 10e-3).abs() < 1e-12,
+        "{unsized_singleton:?}"
+    );
+    let unsized_single_member = pdk_tail_drops(
+        &gf,
+        true,
+        vec![sized_resistor(
+            "R1",
+            ["tail", "vss", "vss"],
+            "ppolyf_u_1k",
+            1000,
+            10000,
+            2,
+        )],
+        &[
+            "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+            "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+            "XR1a tail.m1 vss vss ppolyf_u_1k",
+            "XR1b tail.m2 vss vss ppolyf_u_1k",
+            "R_m1 tail tail.m1 10",
+            "R_m2 tail tail.m2 10",
+        ],
+        1e-3,
+        &[("R1", &[("a", 2e-3), ("b", -2e-3)])],
+    )
+    .unwrap();
+    assert!(
+        unsized_single_member.value.abs() < 1e-12
+            && unsized_single_member.other_value.abs() < 1e-12,
+        "{unsized_single_member:?}"
+    );
+    expect_mirror(
+        pdk_tail_drops(
+            &gf,
+            true,
+            vec![
+                sized_resistor("R1", ["tail", "vss", "vss"], "ppolyf_u_1k", 1000, 10000, 1),
+                sized_resistor("R2", ["tail", "vss", "vss"], "ppolyf_u_1k", 1000, 10000, 1),
+            ],
+            &[
+                "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+                "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+                "XR1 tail.m1 vss vss ppolyf_u_1k",
+                "XR2 tail.m2 vss vss ppolyf_u_1k",
+                "R_m1 tail tail.m1 10",
+                "R_m2 tail tail.m2 10",
+            ],
+            1e-3,
+            &[
+                ("R1", &[("a", 1e-3), ("b", -1e-3)]),
+                ("R2", &[("a", 1e-3), ("b", -1e-3)]),
+            ],
+        ),
+        "has no r_width or r_length",
+    );
     expect_mirror(
         pdk_tail_drops(
             &gf,
@@ -1814,28 +1851,28 @@ fn unattributable_cards_are_refused_loudly() {
         "has no r_width or r_length",
     );
 
-    // 2. Malformed / zero / partial size parameter.
+    // 2. Malformed / zero / partial size parameter on a multi-card or parallel passive.
     expect_mirror(
         pdk_tail_drops(
             &gf,
             true,
-            vec![sized_resistor(
-                "R1",
-                ["tail", "vss", "vss"],
-                "ppolyf_u_1k",
-                1000,
-                10000,
-                1,
-            )],
+            vec![
+                sized_resistor("R1", ["tail", "vss", "vss"], "ppolyf_u_1k", 1000, 10000, 1),
+                sized_resistor("R2", ["tail", "vss", "vss"], "ppolyf_u_1k", 2000, 10000, 1),
+            ],
             &[
                 "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
                 "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
                 "XR1 tail.m1 vss vss ppolyf_u_1k r_width=0u r_length=10u",
+                "XR2 tail.m2 vss vss ppolyf_u_1k r_width=2u r_length=10u",
                 "R_m1 tail tail.m1 10",
                 "R_m2 tail tail.m2 10",
             ],
             1e-3,
-            &[("R1", &[("a", 1e-3), ("b", -1e-3)])],
+            &[
+                ("R1", &[("a", 1e-3), ("b", -1e-3)]),
+                ("R2", &[("a", 2e-3), ("b", -2e-3)]),
+            ],
         ),
         "unreadable r_width=0u",
     );
@@ -1849,22 +1886,23 @@ fn unattributable_cards_are_refused_loudly() {
                 "ppolyf_u_1k",
                 1000,
                 10000,
-                1,
+                2,
             )],
             &[
                 "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
                 "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
-                "XR1 tail.m1 vss vss ppolyf_u_1k r_width=1u",
+                "XR1a tail.m1 vss vss ppolyf_u_1k r_width=1u",
+                "XR1b tail.m2 vss vss ppolyf_u_1k r_width=1u r_length=10u",
                 "R_m1 tail tail.m1 10",
                 "R_m2 tail tail.m2 10",
             ],
             1e-3,
-            &[("R1", &[("a", 1e-3), ("b", -1e-3)])],
+            &[("R1", &[("a", 2e-3), ("b", -2e-3)])],
         ),
         "has no r_length",
     );
 
-    // 3. Unknown cell on a configured PDK for parallel devices.
+    // 3. Unknown cell on a configured PDK for parallel passives.
     expect_mirror(
         pdk_tail_drops(
             &gf,
@@ -1916,7 +1954,33 @@ fn unattributable_cards_are_refused_loudly() {
         "matches no schematic member",
     );
 
-    // 5. Missing extracted card for one parallel schematic member (R2).
+    // 5. Sub-pool card count mismatch against schematic multipliers:
+    //    - Too few cards: R1 has multiplier 2, only 1 extracted card.
+    expect_mirror(
+        pdk_tail_drops(
+            &gf,
+            true,
+            vec![
+                sized_resistor("R1", ["tail", "vss", "vss"], "ppolyf_u_1k", 1000, 10000, 2),
+                sized_resistor("R2", ["tail", "vss", "vss"], "ppolyf_u_1k", 2000, 10000, 1),
+            ],
+            &[
+                "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+                "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+                "XR1 tail.m1 vss vss ppolyf_u_1k r_width=1u r_length=10u",
+                "XR2 tail.m2 vss vss ppolyf_u_1k r_width=2u r_length=10u",
+                "R_m1 tail tail.m1 10",
+                "R_m2 tail tail.m2 10",
+            ],
+            1e-3,
+            &[
+                ("R1", &[("a", 2e-3), ("b", -2e-3)]),
+                ("R2", &[("a", 2e-3), ("b", -2e-3)]),
+            ],
+        ),
+        "R1 (1 by 10 um) has 2 units in the schematic, but 1 in the extracted netlist",
+    );
+    //    - Too many cards: R1 has multiplier 1, 2 extracted cards.
     expect_mirror(
         pdk_tail_drops(
             &gf,
@@ -1924,6 +1988,56 @@ fn unattributable_cards_are_refused_loudly() {
             vec![
                 sized_resistor("R1", ["tail", "vss", "vss"], "ppolyf_u_1k", 1000, 10000, 1),
                 sized_resistor("R2", ["tail", "vss", "vss"], "ppolyf_u_1k", 2000, 10000, 1),
+            ],
+            &[
+                "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+                "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+                "XR1a tail.m1 vss vss ppolyf_u_1k r_width=1u r_length=10u",
+                "XR1b tail.m1 vss vss ppolyf_u_1k r_width=1u r_length=10u",
+                "XR2 tail.m2 vss vss ppolyf_u_1k r_width=2u r_length=10u",
+                "R_m1 tail tail.m1 10",
+                "R_m2 tail tail.m2 10",
+            ],
+            1e-3,
+            &[
+                ("R1", &[("a", 1e-3), ("b", -1e-3)]),
+                ("R2", &[("a", 2e-3), ("b", -2e-3)]),
+            ],
+        ),
+        "R1 (1 by 10 um) has 1 unit in the schematic, but 2 in the extracted netlist",
+    );
+    //    - Zero cards for one parallel member (R2).
+    expect_mirror(
+        pdk_tail_drops(
+            &gf,
+            true,
+            vec![
+                sized_resistor("R1", ["tail", "vss", "vss"], "ppolyf_u_1k", 1000, 10000, 1),
+                sized_resistor("R2", ["tail", "vss", "vss"], "ppolyf_u_1k", 2000, 10000, 1),
+            ],
+            &[
+                "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
+                "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
+                "XR1 tail.m1 vss vss ppolyf_u_1k r_width=1u r_length=10u",
+                "R_m1 tail tail.m1 10",
+                "R_m2 tail tail.m2 10",
+            ],
+            1e-3,
+            &[
+                ("R1", &[("a", 1e-3), ("b", -1e-3)]),
+                ("R2", &[("a", 2e-3), ("b", -2e-3)]),
+            ],
+        ),
+        "R2 (2 by 10 um) has 1 unit in the schematic, but 0 in the extracted netlist",
+    );
+    //    - Combined multiplier mismatch across same-size parallel members (1 + 2 = 3 vs 2).
+    expect_mirror(
+        pdk_tail_drops(
+            &gf,
+            true,
+            vec![
+                sized_resistor("R1", ["tail", "vss", "vss"], "ppolyf_u_1k", 1000, 10000, 1),
+                sized_resistor("R2", ["tail", "vss", "vss"], "ppolyf_u_1k", 1000, 10000, 2),
             ],
             &[
                 "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
@@ -1939,7 +2053,7 @@ fn unattributable_cards_are_refused_loudly() {
                 ("R2", &[("a", 2e-3), ("b", -2e-3)]),
             ],
         ),
-        "R2 (2 by 10 um) has no extracted card",
+        "R1, R2 (1 by 10 um) have 3 units in the schematic, but 2 in the extracted netlist",
     );
 
     // 6. Mixed sized and unsized cards in one group.
@@ -1975,30 +2089,14 @@ fn unattributable_cards_are_refused_loudly() {
             &gf,
             true,
             vec![
-                sized_capacitor(
-                    "C1",
-                    "tail",
-                    "vss",
-                    "cap_mim_2f0_m4m5_noshield",
-                    5000,
-                    5000,
-                    1,
-                ),
-                sized_capacitor(
-                    "C2",
-                    "tail",
-                    "vss",
-                    "cap_mim_2f0_m4m5_noshield",
-                    10000,
-                    10000,
-                    1,
-                ),
+                sized_capacitor("C1", "tail", "vss", "cap_mim_2f0fF", 5000, 5000, 1),
+                sized_capacitor("C2", "tail", "vss", "cap_mim_2f0fF", 10000, 10000, 1),
             ],
             &[
                 "XM1 outp inp tail.m1 vss nfet_03v3 w=2u l=1u",
                 "XM2 outn inn tail.m2 vss nfet_03v3 w=2u l=1u",
-                "XC1 tail.m1 vss cap_mim_2f0fF c_width=5u c_length=5u",
-                "XC2 vss tail.m2 cap_mim_2f0fF c_width=10u c_length=10u",
+                "XC1 tail.m1 vss cap_mim_2f0_m4m5_noshield c_width=5u c_length=5u",
+                "XC2 vss tail.m2 cap_mim_2f0_m4m5_noshield c_width=10u c_length=10u",
                 "R_m1 tail tail.m1 1000",
                 "R_m2 tail tail.m2 1000",
             ],

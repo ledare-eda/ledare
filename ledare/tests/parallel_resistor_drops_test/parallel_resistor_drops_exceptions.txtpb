@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "res_short"
+target: "res_long"
+
+unchecked {
+  check: "electromigration"
+  why: "leaf resistor fixture: biased at DC in its parent block"
+}
