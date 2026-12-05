@@ -2467,16 +2467,19 @@ this that's absurdly conservative just invites instinctive bypass":
   addresses the latchup immunity from the internal substrate current generation
   of MOS devices under normal operation"): the same 1.2/0.28 µm nfet_03v3 at
   V_DS 3.63 V, swept over V_GS, peaks at 3.2 µA of body current at 27 °C and 2.1
-  µA at 125 °C, the pfet_03v3 at 41 nA and 30 nA. So 0.3 V, 1.1 nA at 125 °C, is
-  about 20 times below the PMOS's own body current in normal operation and three
-  decades below the NMOS's; 0.4 V, 20 nA, would be about level with the PMOS's.
+  µA at 125 °C, the pfet_03v3 at 41 nA and 30 nA. So at 0.3 V and 125 °C a
+  PMOS's junction, 1.09 nA, conducts about 28 times less than that PMOS's
+  simulated peak body current, 30 nA, and an NMOS's, 0.94 nA, about 2000 times
+  less than that NMOS's, 2.1 µA; 0.4 V, 20 nA, would be about level with the
+  PMOS's.
 - A NOR2 like the downstream one (ss, 125 °C, 3.63 V, 10 fF load, each series
   PMOS 2.4 µm in two fingers, each NMOS 0.6 µm): a 50 ps input edge kicks the
   series node 0.24 V above the supply, past 0.1 V for 49 ps, and the node's two
   junctions, by their modelled diode, conduct about 7e-21 C an edge, 0.04 of an
   electron's charge; a 20 ps edge kicks it 0.44 V, about 7e-19 C, four
-  electrons. At 0.3 V the device's channel conducts about 20 times its junction
-  (the operating points above), so a kicked node discharges through the channel.
+  electrons. At 0.3 V and 125 °C the device's channel conducts about 18 times
+  its junction (the operating points above, 20 nA at the drain against 1.09 nA
+  at the body), so a kicked node discharges through the channel.
 - GF's words ask for less than the old figure held: 14.3.3 speaks of a diode
   "under dc forward bias" and of "significant over voltage and under voltage
   conditions", and 14.3 of junctions that the circuit "expects ... to be forward
@@ -2493,16 +2496,17 @@ injection with impact ionization's substrate current as triggers of latch-up is
 Ledare's argument, not GF's, and no reliability or latch-up expert has reviewed
 it; the models' junction is an ideal diode (`njs` 1, 1.01 and 1.0541, no
 recombination term visible at a low bias), so the real current at a low bias may
-be higher than modelled, against a margin of two to three decades; the check
-stays a test of the peak voltage, so a very fast edge can pass 0.3 V harmlessly
-and is still refused, and a slow excursion just below it is accepted; and the
-diode bias check reads the same figure, so a diode's anode may now stand up to
-0.3 V above its cathode on gf180mcuD, of either polarity. *Rejected:* SKY130's
-ranges class for class, the previous decision (above); 0.4 V (level with the
-PMOS's own body current in normal operation, no margin); a figure of current
-from GF's diode model at the excursion (the check holds volts, and it would need
-a figure of current and a measurement of its own); a peak-and-duty or charge
-allowance for forward bias, which would pass a fast edge's few electrons
+be higher than modelled, against those margins, about 28 times for a PMOS and
+about 2000 times for an NMOS, each to a simulated peak, not a measured one; the
+check stays a test of the peak voltage, so a very fast edge can pass 0.3 V
+harmlessly and is still refused, and a slow excursion just below it is accepted;
+and the diode bias check reads the same figure, so a diode's anode may now stand
+up to 0.3 V above its cathode on gf180mcuD, of either polarity. *Rejected:*
+SKY130's ranges class for class, the previous decision (above); 0.4 V (level
+with the PMOS's own body current in normal operation, no margin); a figure of
+current from GF's diode model at the excursion (the check holds volts, and it
+would need a figure of current and a measurement of its own); a peak-and-duty or
+charge allowance for forward bias, which would pass a fast edge's few electrons
 (deferred until a block needs one; the transient figure stays without the
 forward bias: signoff.md, "A block may hold its devices' transients to a figure
 of its own, ...").

@@ -704,7 +704,8 @@ pub fn known_issues(
                         format!(
                             "known_violations lists {listed}, which can't accept {} on {pdk}: \
                              {node} puts {} past {} figure, and {latchup_source} asks a block to \
-                             state such a junction (ForwardBiased), so {}",
+                             state such a junction (ForwardBiased): remove it from the list, and \
+                             {}",
                             items.join(", "),
                             if stated.len() == 1 { "it" } else { "them" },
                             if stated.len() == 1 { "its" } else { "their" },
@@ -734,8 +735,21 @@ pub fn known_issues(
                 format!(
                     "known_violations lists {listed}, which can't accept it on {pdk}: it is \
                      forward-biased past its figure, and {latchup_source} asks a block to state \
-                     such a junction (ForwardBiased), so {}",
+                     such a junction (ForwardBiased): remove it from the list, and {}",
                     ways_out(report, &[finding], false)
+                ),
+            ));
+            continue;
+        }
+        if !at(report, k).stated.is_empty() {
+            // The block states it, so its forward bias is the block's and no
+            // entry accepts anything of it: it is not marked known.
+            problems.push((
+                listed.clone(),
+                format!(
+                    "known_violations lists {listed}, which the block states forward-biased \
+                     (ForwardBiased), so that its forward bias past its figure is the block's \
+                     and needs no entry on {pdk}: remove it from the list"
                 ),
             ));
             continue;
@@ -1483,7 +1497,7 @@ fn statement(finding: &Finding) -> Result<String, Raised> {
         format!(" in {}'s module", parts.join(":"))
     };
     Ok(format!(
-        "    ForwardBiased(\"{device}\", \"{terminal}\", \"<why>\"),  # {}{place}",
+        "    forward_biased(\"{device}\", \"{terminal}\", why = \"<why>\"),  # {}{place}",
         describe(finding)
     ))
 }

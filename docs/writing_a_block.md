@@ -1651,10 +1651,10 @@ On gf180mcuD, which marks a forward-biased diffusion, a junction past its
 forward-bias figure that the block doesn't state fails whatever the exceptions
 file lists, and the file's entry for it is refused: a node's
 `fn: PMOS forward bias` or an item's (`M3: forward V_DB`), with any `at_most`,
-as no larger number accepts it. The ways out are to state the junction
-([`forward_biased`](intents.md#forward-biased-junctions), which draws its marker
-and rings it), or, as the figure there is the PDK package's estimate
-(`estimated_forward_bias`), to give the block's own figure in an
+as no larger number accepts it. The ways out are to remove the entry and state
+the junction ([`forward_biased`](intents.md#forward-biased-junctions), which
+draws its marker and rings it), or, as the figure there is the PDK package's
+estimate (`estimated_forward_bias`), to give the block's own figure in an
 `estimate_override` of it, with why, from the block's own evidence of where its
 junctions conduct; a junction that the new figure holds needs no statement, and
 one past it still does.

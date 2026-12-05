@@ -318,6 +318,7 @@ pub fn as_taken(report: &mut Report, taken: &Taken, events: &mut Vec<Event>) -> 
                 finding.limit_v = 0.0;
                 finding.ratio = 0.0;
                 finding.over = false;
+                finding.own_figure = false;
                 events.push(Event::Declined {
                     list,
                     at,
@@ -341,6 +342,9 @@ pub fn as_taken(report: &mut Report, taken: &Taken, events: &mut Vec<Event>) -> 
                     figure: figure_of(finding),
                     quantity: finding.quantity.clone(),
                 });
+                // The estimate's own figure still holds it: no figure of the
+                // block's does, so it stays the estimate's.
+                continue;
             }
             let holds = held_by(finding.volts, figure, finding.beyond_v);
             finding.limit_v = holds.limit;
@@ -525,6 +529,7 @@ pub fn apply_held(report: &mut Report, events: &[Event]) {
                 finding.limit_v = 0.0;
                 finding.ratio = 0.0;
                 finding.over = false;
+                finding.own_figure = false;
             }
             Event::Held {
                 list,

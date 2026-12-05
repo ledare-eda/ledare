@@ -42,9 +42,10 @@ max_area { value: 345e-12 unit: "m^2" }
 # of it they take as it comes. With clkb late at both edges, the internal
 # nodes' junctions are forward-biased on sky130A by 0.075 V at 0.5 % of a
 # period and 0.158 V at 1 %, against SKY130's 0.1 V; on gf180mcuD by 0.046 V
-# and 0.103 V, within the 7.4 mV to which the transient holds Ledare's
-# estimate of 0.1 V. The decisions stay correct with clkb a whole hundredth
-# late. An early clkb, ahead of clk, is neither allowed for nor tested.
+# and 0.103 V, against Ledare's estimate of 0.3 V (0.1 V, SKY130's, when the
+# figure was chosen, which 0.103 V met within the transient's 7.4 mV
+# tolerance). The decisions stay correct with clkb a whole hundredth late. An
+# early clkb, ahead of clk, is neither allowed for nor tested.
 clkb_delay_period_fraction { value: 0.005 unit: "1" }
 
 # The decision threshold without mismatch or gradient, over process,

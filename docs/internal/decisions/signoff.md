@@ -6249,13 +6249,25 @@ and whether a statement is stale:
   covers no item that needs no statement (a node that also puts an item that
   needs none there still accepts that one), naming the items that it would have
   covered, and an item's whatever its `at_most`, which no larger number would
-  help. A node that covers nothing keeps "puts no item over its figure". What
-  the failure suggests to list (`to_list`) is its statement,
-  `ForwardBiased(device, terminal, "<why>")` under a header of its own, a placed
-  block's device in its own module, never a node's entry or an item's, which the
-  test would refuse (`needs_statement`), and, where a figure is an estimate, a
-  line pointing at the `estimate_override`. The figure is Ledare's estimate on
-  gf180mcuD (estimates.md, step 4), or the block's own in its place (an
+  help. Each says to remove the entry as well as to take a way out, as the entry
+  is stale once the junction is stated or within the block's own figure, and
+  would fail the next run; an item's entry that stays beside its junction's
+  statement is refused so too, unmarked, as the statement makes the forward bias
+  the block's and leaves an entry nothing to accept (the entry of a stale
+  statement's item, the evidence that the bench lacks, is read before it and
+  stays accepted). A node that covers nothing keeps "puts no item over its
+  figure". An override that gives the estimate's own figure is refused and holds
+  nothing, so that the finding stays the estimate's and its failure says so, not
+  "the block's own figure" (`own_figure` unset, which a decline clears too).
+  What the failure suggests to list (`to_list`) is its statement as the
+  schematic's sources write it,
+  `forward_biased(device, terminal, why = "<why>")` (schematics.md, "A block
+  states the junctions that its circuit may forward-bias as intents, ..."),
+  under a header of its own, a placed block's device in its own module, never a
+  node's entry or an item's, which the test would refuse (`needs_statement`),
+  and, where a figure is an estimate, a line pointing at the
+  `estimate_override`. The figure is Ledare's estimate on gf180mcuD
+  (estimates.md, step 4), or the block's own in its place (an
   `estimate_override` of its exceptions file), with why: the figure says where a
   junction conducts, so the block's own figure, from its own evidence of where
   its junctions conduct, sets which are forward-biased, past which the statement
