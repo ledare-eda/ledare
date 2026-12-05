@@ -7740,6 +7740,44 @@ fn refine_pin_exit_leaves_gates_reservation_on_budgets() {
         1027,
         "reserve_exact must not double capacity past exact headroom"
     );
+
+    // 1 coarse leaf + 1 fine leaf whose pin query misses + a pin elsewhere:
+    // Pass 1 scan (2) + Pass 2 copy/inspection (2) + 1 pin query (1) = 5 work
+    // units; 3 or 4 units must refuse before allocating `out`, and 5 succeeds
+    // with 0 remaining.
+    let miss_pin = [(15i128, 15i128)];
+    let miss_features =
+        build_piece_features(&union, &[], &[], &miss_pin, dyadic_int(2), 3, 1).expect("miss feat");
+    let two_leaves: Vec<super::QtKey> = vec![(0u32, 0u128, 0u128), (frame.root_depth, 0, 0)];
+    for cap in [3usize, 4] {
+        let mut alloc = 0usize;
+        let mut w = cap;
+        let input = two_leaves.clone();
+        let (res, held) = crate::tests::peak_of(|| {
+            super::refine_pin_exit_leaves(&mut frame, input, &miss_features, &mut alloc, &mut w)
+        });
+        assert!(
+            matches!(
+                res,
+                Err(crate::mesh::MeshError::Memory(
+                    crate::mesh::MeshMemoryError::QuadtreeNodes { .. }
+                ))
+            ),
+            "cap={cap} must refuse 2-pass + 1-probe pin-exit refinement"
+        );
+        assert_eq!(w, 0);
+        assert!(
+            held < 4096,
+            "cap={cap} allocated {held} bytes before refusing second pass"
+        );
+    }
+    let mut alloc5 = 0usize;
+    let mut w5 = 5usize;
+    let ok5 =
+        super::refine_pin_exit_leaves(&mut frame, two_leaves, &miss_features, &mut alloc5, &mut w5)
+            .expect("5 work units cover both passes and 1 missing pin query");
+    assert_eq!(ok5.len(), 2);
+    assert_eq!(w5, 0);
 }
 
 /// Pre-allocation strip cell lower bounds past `2^53` must preserve the exact
@@ -7769,5 +7807,186 @@ fn strip_cell_lower_bound_preserves_exact_integer_past_2_to_53() {
     assert_eq!(
         big.to_decimal_string(),
         "1606938044258990275541962092341162602522202993782792835301376"
+    );
+}
+
+/// Orthogonal cross-section extraction must preserve exact `Steps` vs `Faces`
+/// refusal precedence, error message, and remaining counters across all 8 `D_4`
+/// orientations (including transposition) on both metal and `poly` layers.
+#[test]
+fn ortho_budget_precedence_is_d4_invariant_under_transposition() {
+    let base = [rect(0, 0, 4, 6)];
+    let d4_rect = |r: Rect, op: u8| -> Rect {
+        let mut pts = [(r.x0, r.y0), (r.x1, r.y1)];
+        for (x, y) in &mut pts {
+            if (op & 4) != 0 {
+                *x = -*x;
+            }
+            for _ in 0..(op & 3) {
+                (*x, *y) = (-*y, *x);
+            }
+        }
+        rect(
+            pts[0].0.min(pts[1].0),
+            pts[0].1.min(pts[1].1),
+            pts[0].0.max(pts[1].0),
+            pts[0].1.max(pts[1].1),
+        )
+    };
+    let empty_set = std::collections::HashSet::new();
+    let empty_pins = HashMap::new();
+
+    for poly_mw in [None, Some(1.0)] {
+        // Measure exact step and face counts on op = 0.
+        let run = |op: u8, steps: usize, faces: usize| -> (Result<usize, String>, usize, usize) {
+            let tr: Vec<Rect> = base.iter().map(|&r| d4_rect(r, op)).collect();
+            let raw = meshed_raw_for_test(
+                &tr,
+                MeshSize::int(2),
+                3.0,
+                &[],
+                &[],
+                &[],
+                MOST_CELLS,
+                LayerSections::KeepAllDiagonals,
+                &mut DiagonalBudget::default(),
+            )
+            .expect("raw");
+            let graph = RootGraph::build(
+                &raw.mesh,
+                0,
+                &mut |n| n,
+                &empty_set,
+                &empty_pins,
+                &empty_set,
+            );
+            let mut ob = OrthoBudget {
+                steps_left: steps,
+                faces_left: faces,
+            };
+            let res = crate::mesh::ortho::extract_ortho_sections(
+                &raw.mesh,
+                &raw.face_geom,
+                &raw.x_line_faces,
+                &raw.y_line_faces,
+                &graph,
+                &[],
+                &raw.features,
+                &raw.odd_pin_x_flanks,
+                &raw.odd_pin_y_flanks,
+                0,
+                poly_mw,
+                &mut ob,
+            )
+            .map(|e| e.sections.len())
+            .map_err(|e| format!("{e:?}"));
+            (res, ob.steps_left, ob.faces_left)
+        };
+        let (ok0, rem_s, rem_f) = run(
+            0,
+            crate::mesh::MOST_ORTHO_STEPS,
+            crate::mesh::MOST_SECTION_FACES,
+        );
+        assert!(ok0.is_ok(), "poly_mw={poly_mw:?}: {ok0:?}");
+        let exact_steps = crate::mesh::MOST_ORTHO_STEPS - rem_s;
+        let exact_faces = crate::mesh::MOST_SECTION_FACES - rem_f;
+
+        for (steps, faces) in [
+            (0usize, 2usize),
+            (exact_steps.saturating_sub(1), 2),
+            (exact_steps, 2),
+            (exact_steps, exact_faces.saturating_sub(1)),
+            (exact_steps, exact_faces),
+        ] {
+            let expected = run(0, steps, faces);
+            for op in 1..8u8 {
+                assert_eq!(
+                    run(op, steps, faces),
+                    expected,
+                    "poly_mw={poly_mw:?} steps={steps} faces={faces} drifted at D_4 op={op}"
+                );
+            }
+        }
+    }
+}
+
+/// Leaf clipping must charge strip-to-grid endpoint lookups and sorting before
+/// allocating strip buffers or reporting a single-strip cell refusal, and
+/// `clip_leaf_bucket` must drop retained leaf plans once combined bucket cells
+/// exceed the shared cell cap.
+#[test]
+fn leaf_clipping_charges_strip_prep_and_bucket_caps_retained_plans() {
+    // 1. 3 x 3 square leaf with middle face [1, 0, 2, 3], no pins, max_subrects = 1:
+    //    sweep work budgets from 0..=200 and verify Work refusal always precedes
+    //    Cells(3) whenever remaining work cannot pay for strip endpoint lookups.
+    let piece = [rect(0, 0, 3, 3)];
+    let face = [rect(1, 0, 2, 3)];
+    let union = build_piece_union(&piece, &mut DiagonalBudget::default()).expect("union");
+    let features =
+        build_piece_features(&union, &[], &face, &[], dyadic_int(3), 3, 1).expect("features");
+    assert_eq!(features.h_bvh.len(), 1);
+    assert_eq!(features.v_bvh.len(), 1);
+    let sh = 2u32;
+    let q = [0i128, 0, 3i128 << sh, 3i128 << sh];
+
+    // Measure work consumed by grid-line collection + both 1-strip BVH queries alone.
+    let mut full_work = 10_000usize;
+    let full_res = crate::mesh::clip::clip_leaf_exact_subrects_for_test(
+        q,
+        sh,
+        &features,
+        false,
+        Some(1),
+        &mut full_work,
+    );
+    assert_eq!(full_res, Err(crate::mesh::clip::ClipLimit::Cells(3)));
+    let exact_to_cells = 10_000 - full_work;
+
+    // One unit below `exact_to_cells` must refuse with Work (before strip lookups/alloc).
+    let mut tight_work = exact_to_cells - 1;
+    let tight_res = crate::mesh::clip::clip_leaf_exact_subrects_for_test(
+        q,
+        sh,
+        &features,
+        false,
+        Some(1),
+        &mut tight_work,
+    );
+    assert_eq!(tight_res, Err(crate::mesh::clip::ClipLimit::Work));
+    assert_eq!(tight_work, 0);
+
+    // 2. Four symmetric 1-cell leaves in one bucket with `most = 1`: must report
+    //    Cells(4) while retaining 0 over-cap plans in `per_leaf`.
+    let sq4 = [rect(0, 0, 4, 4)];
+    let sq4_union = build_piece_union(&sq4, &mut DiagonalBudget::default()).expect("sq4 union");
+    let sq4_feat =
+        build_piece_features(&sq4_union, &[], &[], &[], dyadic_int(2), 3, 1).expect("sq4 feat");
+    let qt = build_quadtree(&sq4_union, &sq4_feat, dyadic_int(2), 3.0, 100, 3, None).expect("qt");
+    assert_eq!(qt.leaves.len(), 4);
+    let bucket: Vec<usize> = (0..qt.leaves.len()).collect();
+    let mut b_work = 100_000usize;
+    let (res, retained) = crate::mesh::clip::clip_leaf_bucket_retained_len_for_test(
+        &bucket,
+        &qt,
+        &sq4_feat,
+        1,
+        &mut b_work,
+    );
+    assert!(
+        matches!(
+            res,
+            Err(crate::mesh::MeshError::Memory(
+                crate::mesh::MeshMemoryError::Cells {
+                    most: 1,
+                    counted,
+                    ..
+                }
+            )) if counted == crate::mesh::CellCount::from_usize(4)
+        ),
+        "expected Cells(4) for 4-leaf bucket at most=1, got {res:?}"
+    );
+    assert_eq!(
+        retained, 0,
+        "over-cap bucket must not retain leaf plans in per_leaf"
     );
 }

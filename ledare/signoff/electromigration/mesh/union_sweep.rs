@@ -429,7 +429,9 @@ pub(crate) fn canonical_union_strips(
     };
     let nx = ex.len() - 1;
     let tree_size = nx.saturating_mul(4).max(4);
-    budget.take_steps(tree_size)?;
+    // Precharge cover-tree allocation plus the full level-grouping scan across
+    // `events` before touching any event in the sweep loop.
+    budget.take_steps(tree_size.saturating_add(events.len()))?;
     let depth = ((usize::BITS - nx.saturating_sub(1).leading_zeros()) as usize).max(1);
     let mut tree = vec![UNCOVERED_NODE; tree_size];
     // Disjoint, non-adjacent active maximal covered runs `a0 -> (a1, y_start)`.

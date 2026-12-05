@@ -1288,10 +1288,13 @@ fn refine_pin_exit_leaves(
     if root_leaves == 0 {
         return Ok(leaves);
     }
-    if root_leaves > *work_left {
+    // Charge the second leaf pass (`leaves.len()`) and ensure at least one
+    // work unit per `root_depth` pin-BVH probe before allocating `out`.
+    if leaves.len().saturating_add(root_leaves) > *work_left {
         *work_left = 0;
         return Err(node_budget_err(MOST_QUADTREE_NODES + 1, features));
     }
+    *work_left -= leaves.len();
     let target_d = frame.root_depth + 1;
     let mut out = Vec::with_capacity(leaves.len());
     let mut to_refine = Vec::new();

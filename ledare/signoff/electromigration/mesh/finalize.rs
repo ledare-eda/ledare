@@ -718,22 +718,31 @@ impl RawMesh {
             }
             budget.take_faces(total_poly_faces)?;
         }
-        let mut built = Vec::new();
-        for (idx, item) in pending.into_iter().enumerate() {
-            let (low_end, high_end) = if layer == "poly" {
-                poly_ends[idx].clone()
+        let total_built = pending.iter().map(|p| p.variants.len()).sum();
+        let mut built = Vec::with_capacity(total_built);
+        let mut ends_iter = poly_ends.into_iter();
+        for item in pending {
+            let mut ends = if layer == "poly" {
+                ends_iter.next().expect("poly_ends matches pending")
             } else {
                 (Vec::new(), Vec::new())
             };
+            let mut rem = item.variants.len();
             for (faces, _) in item.variants {
+                rem -= 1;
+                let (low_end, high_end) = if rem == 0 {
+                    std::mem::take(&mut ends)
+                } else {
+                    ends.clone()
+                };
                 built.push(BuiltDiagonal {
                     run: Run {
                         span: item.span,
                         faces,
                         exact_at: None,
                     },
-                    low_end: low_end.clone(),
-                    high_end: high_end.clone(),
+                    low_end,
+                    high_end,
                 });
             }
         }

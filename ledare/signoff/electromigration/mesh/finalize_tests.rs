@@ -856,11 +856,32 @@ fn disjoint_diagonal_candidates_budget_precedence_is_reflection_invariant() {
     assert_eq!(f_orig, f_refl);
 
     // 3. On `poly`, combined open-port face refusal across both candidates
-    //    must match identically across reflection.
+    //    must match identically across reflection, and a succeeding 1-variant
+    //    poly diagonal retains exact-capacity end vectors with zero extra clones.
     let p_orig = run(&raw_orig, &graph_orig, "poly", 10, m1_total + 1);
     let p_refl = run(&raw_refl, &graph_refl, "poly", 10, m1_total + 1);
     assert!(p_orig.0.contains("face entries"), "{}", p_orig.0);
     assert_eq!(p_orig, p_refl);
+
+    let mut ok_poly_b = DiagonalBudget::default();
+    let ok_poly = raw_orig
+        .finalize_diagonals_with_graph(
+            "poly",
+            "a",
+            &graph_orig,
+            &[],
+            &[],
+            false,
+            &empty_clean,
+            &empty_clean,
+            LayerSections::KeepAllDiagonals,
+            &mut ok_poly_b,
+        )
+        .expect("poly ok");
+    for d in &ok_poly {
+        assert_eq!(d.low_end.capacity(), d.low_end.len());
+        assert_eq!(d.high_end.capacity(), d.high_end.len());
+    }
 }
 
 /// Diagonal cut compaction must charge an order-independent worst-case

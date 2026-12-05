@@ -950,4 +950,42 @@ fn union_sweep_charges_collection_pass_on_covered_queries() {
     .expect("4-step budget covers buried level");
     assert_eq!(b4.steps_left, 0);
     assert!(added.is_empty());
+
+    // Event-grouping scan across `events` must be precharged before the sweep
+    // loop reads any event: a unit rectangle spends 10 setup steps + 4 tree
+    // steps + 2 event-scan steps = 16 before `process_y_level`, so 14 or 15
+    // steps must refuse cleanly, and 500 repeated copies must refuse before
+    // grouping all 500 start events when only setup + tree steps remain.
+    let unit = [rect(0, 0, 1, 1)];
+    for cap in [14usize, 15] {
+        let mut b = DiagonalBudget {
+            steps_left: cap,
+            ..DiagonalBudget::default()
+        };
+        assert!(
+            matches!(
+                canonical_union_strips(&unit, &mut b),
+                Err(Raised::Memory(_))
+            ),
+            "cap={cap} must refuse before grouping unit-rect events"
+        );
+    }
+    let repeated = vec![rect(0, 0, 1, 1); 500];
+    let mut probe_b = DiagonalBudget::default();
+    let probe_start = probe_b.steps_left;
+    let (_, evs) = super::build_sweep_events(&repeated, &mut probe_b)
+        .expect("events")
+        .expect("non-empty");
+    let setup_plus_tree = (probe_start - probe_b.steps_left) + 4;
+    let mut tight_rep = DiagonalBudget {
+        steps_left: setup_plus_tree + evs.len() - 1,
+        ..DiagonalBudget::default()
+    };
+    assert!(
+        matches!(
+            canonical_union_strips(&repeated, &mut tight_rep),
+            Err(Raised::Memory(_))
+        ),
+        "repeated-rect budget short of events.len() must refuse before level grouping"
+    );
 }

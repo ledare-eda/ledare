@@ -12,6 +12,7 @@ use super::quadtree::{BuiltQuadtree, LeafBox, MOST_QUADTREE_NODES, PieceFeatures
 use super::strip_bvh::sort_step_cost;
 use super::{Axis, Mesh, MeshError, MeshMemoryError};
 use crate::Raised;
+use crate::exact::binary_search_steps;
 
 /// Piece-local geometric metadata of one emitted FVM face.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -278,6 +279,19 @@ fn finalize_grid_strips(
     (cost, out)
 }
 
+fn exact_grid_strips_prep_cost(xs_len: usize, ys_len: usize, strips_len: usize) -> usize {
+    if strips_len == 0 {
+        return 0;
+    }
+    let lookup_per_strip = binary_search_steps(xs_len)
+        .saturating_add(binary_search_steps(ys_len))
+        .saturating_mul(2)
+        .saturating_add(1);
+    strips_len
+        .saturating_mul(lookup_per_strip)
+        .saturating_add(sort_step_cost(strips_len).saturating_mul(2))
+}
+
 fn build_exact_grid_strips(
     xs: &[i128],
     ys: &[i128],
@@ -451,7 +465,10 @@ fn clip_leaf_exact_subrects(
             ) {
                 return Err(ClipLimit::Work);
             }
-            charge_subrect_work(work_left, sort_step_cost(strips.len()))?;
+            charge_subrect_work(
+                work_left,
+                exact_grid_strips_prep_cost(xs.len(), ys.len(), strips.len()),
+            )?;
             let (_, grid_strips) = build_exact_grid_strips(&xs, &ys, sh, &features.v_bvh, &strips);
             build_occupied_slices(nx, ny, &grid_strips, max_subrects, work_left)?
         }
@@ -468,7 +485,10 @@ fn clip_leaf_exact_subrects(
             ) {
                 return Err(ClipLimit::Work);
             }
-            charge_subrect_work(work_left, sort_step_cost(strips.len()))?;
+            charge_subrect_work(
+                work_left,
+                exact_grid_strips_prep_cost(xs.len(), ys.len(), strips.len()),
+            )?;
             let (_, grid_strips) = build_exact_grid_strips(&xs, &ys, sh, &features.h_bvh, &strips);
             build_occupied_slices(nx, ny, &grid_strips, max_subrects, work_left)?
         }
@@ -494,10 +514,11 @@ fn clip_leaf_exact_subrects(
             ) {
                 return Err(ClipLimit::Work);
             }
-            charge_subrect_work(
-                work_left,
-                sort_step_cost(h_strips.len()).saturating_add(sort_step_cost(v_strips.len())),
-            )?;
+            let prep_cost =
+                exact_grid_strips_prep_cost(xs.len(), ys.len(), h_strips.len()).saturating_add(
+                    exact_grid_strips_prep_cost(xs.len(), ys.len(), v_strips.len()),
+                );
+            charge_subrect_work(work_left, prep_cost)?;
             let h = build_exact_grid_strips(&xs, &ys, sh, &features.h_bvh, &h_strips);
             let v = build_exact_grid_strips(&xs, &ys, sh, &features.v_bvh, &v_strips);
             build_occupied_slices_symmetric(nx, ny, h, v, max_subrects, work_left)?
@@ -947,23 +968,36 @@ fn clip_leaf_bucket(
         let mut max_cells_err: Option<f64> = None;
         let mut pass_done_cells = 0usize;
         let mut pass_total_spent = 0usize;
+        let mut pass_plans: Vec<(usize, Vec<SubRectPlan>)> = Vec::new();
         for &li in &pending {
             let mut w = share;
             match clip_one_leaf(qt.leaves[li], qt, features, rem_cells, &mut w) {
                 Ok((plans, cells)) => {
                     pass_done_cells = pass_done_cells.saturating_add(cells);
                     pass_total_spent = pass_total_spent.saturating_add(share - w);
-                    per_leaf[li] = plans;
+                    if raised_err.is_none()
+                        && max_cells_err.is_none()
+                        && pass_done_cells <= rem_cells
+                    {
+                        pass_plans.push((li, plans));
+                    } else {
+                        pass_plans.clear();
+                        pass_plans.shrink_to_fit();
+                    }
                 }
                 Err(LeafClipErr::Raised(e)) => {
                     pass_total_spent = pass_total_spent.saturating_add(share - w);
                     if raised_err.is_none() {
                         raised_err = Some(e);
                     }
+                    pass_plans.clear();
+                    pass_plans.shrink_to_fit();
                 }
                 Err(LeafClipErr::Cells(extra)) => {
                     pass_total_spent = pass_total_spent.saturating_add(share - w);
                     max_cells_err = Some(max_cells_err.map_or(extra, |m: f64| m.max(extra)));
+                    pass_plans.clear();
+                    pass_plans.shrink_to_fit();
                 }
                 Err(LeafClipErr::Work) => {
                     pass_total_spent = pass_total_spent.saturating_add(share);
@@ -996,6 +1030,9 @@ fn clip_leaf_bucket(
                 cuts: features.cuts_count,
             }));
         }
+        for (li, plans) in pass_plans {
+            per_leaf[li] = plans;
+        }
         *confirmed_cells = next_confirmed;
         logical_rem = logical_rem.saturating_sub(pass_total_spent);
         if next_pending.is_empty() {
@@ -1009,6 +1046,29 @@ fn clip_leaf_bucket(
         prev_share = share;
         pending = next_pending;
     }
+}
+
+#[cfg(test)]
+pub(crate) fn clip_leaf_bucket_retained_len_for_test(
+    bucket: &[usize],
+    qt: &BuiltQuadtree,
+    features: &PieceFeatures,
+    most: usize,
+    work_left: &mut usize,
+) -> (Result<(), MeshError>, usize) {
+    let mut confirmed_cells = 0usize;
+    let mut per_leaf: Vec<Vec<SubRectPlan>> = (0..qt.leaves.len()).map(|_| Vec::new()).collect();
+    let res = clip_leaf_bucket(
+        bucket,
+        qt,
+        features,
+        most,
+        &mut confirmed_cells,
+        work_left,
+        &mut per_leaf,
+    );
+    let retained: usize = per_leaf.iter().map(Vec::len).sum();
+    (res, retained)
 }
 
 fn collect_kept_subrects(
