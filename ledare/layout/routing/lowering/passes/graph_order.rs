@@ -4,16 +4,17 @@
 //! The graph's order, the key that breaks the objective's ties
 //! (decisions/routing.md, "The lowering's objective is
 //! lexicographic: ..."), and the native object that holds a shape drawn
-//! before the routing (`Places`, `places` and `holder`). A key compares by
+//! before the routing (`Places`, `places` and `Holders`). A key compares by
 //! its kind first, then by its fields in turn (`Key`, `ShapeKey`), and a
 //! rectangle in its frame is exact in i128, as a frame's place may take its
 //! edges past 64 bits.
 
+use std::cell::OnceCell;
 use std::collections::HashMap;
 
 use circuit_rust_proto::ledare::module;
 use exact::Ordered;
-use geometry::Rect;
+use geometry::{Intervals, Rect};
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::Graph;
 use lowered_rows::{Object, Role, Rows};
@@ -220,13 +221,13 @@ fn frames_of(placed: &Rows) -> HashMap<String, (i64, i64)> {
 /// holds (`UNHELD`), which no order can name.
 pub const UNHELD: &str = "existing geometry";
 
-/// The native object that holds a shape drawn before the routing
-/// (`holder`): of the objects that stand for the shape's layer and whose
-/// rectangles contain the shape's, the smallest by area, the first by the
-/// native objects' key among those as small, then by name; `UNHELD` where
-/// none does. An object stands for the layers it lists, or for every layer
-/// where it lists none, unless it stands for no layer (`no_layers`, as a row
-/// of cells' bound of no layer would), which holds no
+/// The native object that holds each shape drawn before the routing, of one
+/// set of objects (`Holders::holder`): of the objects that stand for the
+/// shape's layer and whose rectangles contain the shape's, the smallest by
+/// area, the first by the native objects' key among those as small, then by
+/// name; `UNHELD` where none does. An object stands for the layers it lists,
+/// or for every layer where it lists none, unless it stands for no layer
+/// (`no_layers`, as a row of cells' bound of no layer would), which holds no
 /// shape. An object of other layers holds none of the shape's either: an
 /// order that named as the shape's holder an object that faces nothing on
 /// the shape's layer would keep nothing from the shape, though a row's bound
@@ -234,28 +235,122 @@ pub const UNHELD: &str = "existing geometry";
 /// on its m3 plate. An area is exact for every rectangle of 64-bit edges,
 /// the product of two spans below 2^64 in u128, which holds it, so that two
 /// areas compare exactly.
-pub fn holder(objects: &Ordered<String, Object>, shape: &Shape, places: &Places) -> String {
-    let rect = &shape.rect;
-    objects
-        .iter()
-        .filter(|(_, o)| {
-            let b = &o.rect;
-            let of_layer = o.layers.is_empty() || o.layers.contains(&shape.layer);
-            !o.no_layers
-                && of_layer
-                && b.x0 <= rect.x0
-                && b.y0 <= rect.y0
-                && b.x1 >= rect.x1
-                && b.y1 >= rect.y1
-        })
-        .map(|(name, o)| {
-            let b = &o.rect;
-            let span = |low: i64, high: i64| (i128::from(high) - i128::from(low)).unsigned_abs();
-            let area = span(b.x0, b.x1) * span(b.y0, b.y1);
-            (area, places.of(name), name)
-        })
-        .min()
-        .map_or_else(|| UNHELD.to_string(), |(_, _, name)| name.clone())
+///
+/// The objects are kept by the layer that each stands for, those of every
+/// layer apart, each set with its rectangles' ends across x
+/// ([`Intervals`]), which give a shape its candidates: the objects of its
+/// layer that reach across its own ends, and perhaps others, which may be
+/// all of them. Each candidate is then held to the shape's rectangle
+/// exactly. A layout that places blocks has an object for each of their
+/// shapes on the routing's metals, and a shape drawn before the routing
+/// for each of their shapes, few of whose objects reach across it. The
+/// objects are kept so when the first shape asks, so that a reader with no
+/// shape to ask of reads none.
+pub struct Holders<'a> {
+    objects: &'a Ordered<String, Object>,
+    places: &'a Places,
+    kept: OnceCell<Kept<'a>>,
+}
+
+/// The objects as the holders keep them ([`Holders`]).
+struct Kept<'a> {
+    /// The objects that stand for a layer, in their order.
+    objects: Vec<(&'a String, &'a Object)>,
+    /// Those that stand for every layer, listing none.
+    every: Standing,
+    /// Those that list each layer.
+    by_layer: HashMap<&'a str, Standing>,
+}
+
+/// Objects that stand for one layer, or for every layer ([`Kept`]): each
+/// by its place among the kept objects, and their rectangles' ends across
+/// x, by their place here.
+struct Standing {
+    at: Vec<usize>,
+    across: Intervals,
+}
+
+impl Standing {
+    fn of(objects: &[(&String, &Object)], at: Vec<usize>) -> Standing {
+        let across = Intervals::of(at.iter().map(|&k| {
+            let rect = &objects[k].1.rect;
+            (rect.x0, rect.x1)
+        }));
+        Standing { at, across }
+    }
+}
+
+impl<'a> Kept<'a> {
+    fn of(objects: &'a Ordered<String, Object>) -> Kept<'a> {
+        let objects: Vec<(&String, &Object)> =
+            objects.iter().filter(|(_, o)| !o.no_layers).collect();
+        let mut every = Vec::new();
+        let mut listed: HashMap<&str, Vec<usize>> = HashMap::new();
+        for (k, (_, o)) in objects.iter().enumerate() {
+            if o.layers.is_empty() {
+                every.push(k);
+            }
+            for layer in &o.layers {
+                listed.entry(layer.as_str()).or_default().push(k);
+            }
+        }
+        Kept {
+            every: Standing::of(&objects, every),
+            by_layer: listed
+                .into_iter()
+                .map(|(layer, at)| (layer, Standing::of(&objects, at)))
+                .collect(),
+            objects,
+        }
+    }
+}
+
+impl<'a> Holders<'a> {
+    /// The holders among `objects`, each keyed by `places` (`of`).
+    pub fn of(objects: &'a Ordered<String, Object>, places: &'a Places) -> Holders<'a> {
+        Holders {
+            objects,
+            places,
+            kept: OnceCell::new(),
+        }
+    }
+
+    /// The object that holds `shape`, by name, or `UNHELD` (`holder`).
+    pub fn holder(&self, shape: &Shape) -> &'a str {
+        let kept = self.kept.get_or_init(|| Kept::of(self.objects));
+        let rect = &shape.rect;
+        // An object whose rectangle contains the shape's starts no later
+        // than the shape's ends across and ends no sooner: it reaches into
+        // the span a nm past them, whichever way the shape's ends run.
+        let lo = i128::from(rect.x0.min(rect.x1)) - 1;
+        let hi = i128::from(rect.x0.max(rect.x1)) + 1;
+        let mut best: Option<(u128, Key, &'a String)> = None;
+        let standing = [Some(&kept.every), kept.by_layer.get(shape.layer.as_str())];
+        for standing in standing.into_iter().flatten() {
+            standing.across.within(lo, hi, |k| {
+                #[cfg(test)]
+                tests::READ.with(|read| read.set(read.get() + 1));
+                let (name, o) = kept.objects[standing.at[k]];
+                let b = &o.rect;
+                if !(b.x0 <= rect.x0 && b.y0 <= rect.y0 && b.x1 >= rect.x1 && b.y1 >= rect.y1) {
+                    return;
+                }
+                let span =
+                    |low: i64, high: i64| (i128::from(high) - i128::from(low)).unsigned_abs();
+                let area = span(b.x0, b.x1) * span(b.y0, b.y1);
+                // A larger one than the best so far is never the least,
+                // whatever its key.
+                if best.as_ref().is_some_and(|(least, _, _)| area > *least) {
+                    return;
+                }
+                let found = (area, self.places.of(name), name);
+                if best.as_ref().is_none_or(|least| found < *least) {
+                    best = Some(found);
+                }
+            });
+        }
+        best.map_or(UNHELD, |(_, _, name)| name.as_str())
+    }
 }
 
 #[cfg(test)]

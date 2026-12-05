@@ -884,7 +884,7 @@ native_clippy(
 # The graph's order, the key that breaks the objective's ties
 # (decisions/routing.md, "The metric solve breaks its ties in the
 # graph's order"), and the native object that holds a shape drawn before
-# the routing (`Places`, `places`, `holder`), the crate `graph_order`.
+# the routing (`Places`, `places`, `Holders`), the crate `graph_order`.
 rust_library(
     name = "graph_order_rust",
     srcs = [

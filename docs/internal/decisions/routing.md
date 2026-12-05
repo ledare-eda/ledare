@@ -4977,22 +4977,39 @@ metals and the cuts between them alone: neither sky130A nor gf180mcuD, but a
 legal descriptor, on which the cells' shapes there, objects of their own, still
 keep routes from them. Until proposals/done/fill_under_parents.md's step 3 a
 bound also stood for no layer where every cell left every layer open, which no
-cell does now. An object holds a shape drawn before the routing (`holder`) only
-where it stands for the shape's layer, and one of no layer holds none, though a
-row's bound comes first among objects of one rectangle and a cell's `m2` object
-may lie on its `m3` plate: completion orders against a shape's holder, and an
-order against an object that faces nothing on the shape's layer would separate
-nothing. *Rejected:* an order against a row that leaves the shapes off its
-layers free (a picture's columns moved over its rows, no longer where it draws
-them, the authored double tails lacked proofs, and solves slowed); the layers as
-part of `objects`' values (every reader of a row's bound would change);
-inferring a row's layers in the lowering from the shapes inside its bound
-(objects are names for bounds, and the proof reads the shapes); for the notch,
-what "The lowering fills the notch between a pad and the native metal that its
-run leaves" rejects; removing `no_layers` once neither shipped PDK made it (a
-metal-only descriptor still does, where an empty `layers` would keep the whole
-row out of the routing, and a saved request that sets it would change meaning
-silently).
+cell does now. An object holds a shape drawn before the routing
+(`Holders::holder`) only where it stands for the shape's layer, and one of no
+layer holds none, though a row's bound comes first among objects of one
+rectangle and a cell's `m2` object may lie on its `m3` plate: completion orders
+against a shape's holder, and an order against an object that faces nothing on
+the shape's layer would separate nothing. The lowering finds the holders of the
+shapes drawn before the routing through the objects kept by the layer that each
+stands for, those of every layer apart, with their rectangles' ends across
+(`graph_order::Holders`, `geometry::Intervals`), which give a shape its
+candidates, the objects of its layer that reach across its own ends and perhaps
+others, which may be all of them, each then held to the shape's rectangle
+exactly; and the objects are kept so when the first shape asks, so that a reader
+with no shape to ask of, as the array rule's where no cut is drawn before the
+routing, reads none. A layout that places blocks has an object for each of their
+shapes on the routing's metals and a shape drawn before the routing for each of
+their shapes, and a lowering finds every shape's holder several times, so
+reading every object for each shape cost several times their product: a
+downstream capacitor array of sixteen leaves, some 250,000 shapes, spent 99 % of
+its first request there and most of its drawing request, some eight minutes of
+its drawing step's ten, and its two requests take 46 s with the holders, its
+drawing byte for byte the same (graph_order_tests.rs holds the holders to a copy
+of the reading of every object, over generated objects and shapes and at the
+edges, and counts the objects that a shape reads). *Rejected:* an order against
+a row that leaves the shapes off its layers free (a picture's columns moved over
+its rows, no longer where it draws them, the authored double tails lacked
+proofs, and solves slowed); the layers as part of `objects`' values (every
+reader of a row's bound would change); inferring a row's layers in the lowering
+from the shapes inside its bound (objects are names for bounds, and the proof
+reads the shapes); for the notch, what "The lowering fills the notch between a
+pad and the native metal that its run leaves" rejects; removing `no_layers` once
+neither shipped PDK made it (a metal-only descriptor still does, where an empty
+`layers` would keep the whole row out of the routing, and a saved request that
+sets it would change meaning silently).
 
 **An order keeps a shape's wide-metal space from what it faces on its layer, an
 object that stands for that layer too, and an object its own space.** An order

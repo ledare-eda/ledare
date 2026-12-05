@@ -145,8 +145,9 @@ class Before:
     """The cuts drawn before the routing that the arrays' rule holds a via
     apart from on a layer (`Clusters.before`): those that the placed
     objects of ``holders`` hold, by name, "existing geometry" for those
-    that none does (graph_order.rs's `holder`); and whether some of them stand
-    nearer than the array's space among their own (``crowded``)."""
+    that none does (graph_order.rs's `Holders::holder`); and whether some
+    of them stand nearer than the array's space among their own
+    (``crowded``)."""
 
     holders: frozenset[str]
     crowded: bool

@@ -24,7 +24,7 @@ use buffa::EnumValue;
 use constraints::{Constraints, row};
 use exact::{Ordered, floor_div, floor_div_wide};
 use geometry::Rect;
-use graph_order::{Key, Places, UNHELD, holder};
+use graph_order::{Holders, Key, Places, UNHELD};
 use graph_rows::{OrderSpaces, Pair, order_differences, pair};
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::correspondence::Transform;
@@ -1527,13 +1527,14 @@ pub fn opened_orders<S: Solver + Clone>(
         given.joints.len(),
         "a joint of each shape drawn before the routing"
     );
+    let holders = Holders::of(given.objects, given.places);
     let base: Vec<Footprint> = given
         .base_shapes
         .iter()
         .zip(given.joints)
         .map(|(shape, j)| Footprint {
             joins: j.clone(),
-            ..(given.moving)(&holder(given.objects, shape, given.places), shape)
+            ..(given.moving)(holders.holder(shape), shape)
         })
         .collect();
     let pieces = proofs::pin_pieces(given.terminals, given.base_shapes, &[]).0;
@@ -1568,7 +1569,7 @@ pub fn opened_orders<S: Solver + Clone>(
             deck.push((
                 Footprint {
                     joins: given.joints[i].clone(),
-                    ..(given.moving)(&holder(given.objects, shape, given.places), &at)
+                    ..(given.moving)(holders.holder(shape), &at)
                 },
                 plate.space,
             ));
