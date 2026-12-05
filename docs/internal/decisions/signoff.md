@@ -1757,8 +1757,9 @@ ledare/tests/known_failure_test lists gf180mcuD's `M1.1` and `ANT.16_i_ANT.2`
 - the split in the action, its report giving each rule's key (the action would
   judge: which key accepts a rule is the listing's matter, "A check's action
   measures, and its test judges by what the block lists"; and an edit of how
-  rules are split, `claims`, would rerun every layout's DRC, where an edit of an
-  answer reruns them either way, as DRC's program holds the descriptors);
+  rules are split, `claims`, or of an answer would rerun every layout's DRC,
+  where the run reads its decks alone and an edit of the DRC tool's judge
+  configuration reruns none, since step 2's 2.18 of proposals/pdk_packages.md);
 - one key, `drc`, for every rule of DRC's decks (the sign-off table's antenna
   line couldn't say what the block accepts of it, and an antenna, which is often
   the block's wiring's, would read as a gap in Ledare's rules);

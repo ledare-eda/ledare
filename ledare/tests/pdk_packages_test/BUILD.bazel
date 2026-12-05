@@ -18,7 +18,7 @@ load("//ledare:dependency_test.bzl", "no_dependency_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:layout_check_test.bzl", "check_arguments_test")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_pdk", "ledare_variant", "ledare_verification", "rules_for_tests")
-load("//ledare:pdk.bzl", "check_config", "ledare_check", "ledare_check_tool", "ledare_estimate", "ledare_layout_tool", "ledare_pool", "ledare_simulator")
+load("//ledare:pdk.bzl", "check_config", "ledare_check", "ledare_check_tool", "ledare_estimate", "ledare_layout_tool", "ledare_matching_config", "ledare_pool", "ledare_simulator")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:values.bzl", "ledare_values")
 load("//ledare/layout:layout.bzl", "block_layout", "layout_extraction", "layout_lvs")
@@ -4771,6 +4771,112 @@ fails_to_build_test(
     name = "unread_matching_estimate_test",
     message = "the estimates [\"estimated_matched_sizes\"] fill the matching invariant's figures, but the PDK declares no `matching` configuration (`ledare_matching_config`) for them to fill",
     target_under_test = ":unread_matching_estimate_pdk",
+)
+
+# The matching configuration's estimates are the PDK's own estimates of
+# `matching`, each the very target that the PDK declares, as each tool's
+# configuration's are: none missing, none extra, none of another target of the
+# same name; and the configuration takes no estimate of another hazard, nor
+# one name twice.
+ledare_matching_config(
+    name = "unfilled_matching_config",
+    figures = "//pdks/sky130A:matching_figures",
+    tags = ["manual"],
+)
+
+ledare_pdk(
+    name = "missing_matching_estimate_pdk",
+    checks = [":well_bias"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = [PDK_TARGETS["sky130A"].estimate_targets["estimated_matched_sizes"]],
+    matching = ":unfilled_matching_config",
+    pdk_name = "sky130A",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "missing_matching_estimate_test",
+    message = "is filled from the estimates [], but the PDK's estimates of `matching` are [\"estimated_matched_sizes\"]",
+    target_under_test = ":missing_matching_estimate_pdk",
+)
+
+ledare_pdk(
+    name = "extra_matching_estimate_pdk",
+    checks = [":well_bias"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    matching = "//pdks/sky130A:matching_config",
+    pdk_name = "sky130A",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "extra_matching_estimate_test",
+    message = "takes estimate \"estimated_matched_sizes\" (@@//pdks/sky130A:estimated_matched_sizes), which this PDK does not declare in `estimates`",
+    target_under_test = ":extra_matching_estimate_pdk",
+)
+
+# Another target of the same estimate's name, which the matching
+# configuration takes where the PDK declares sky130A's own.
+ledare_estimate(
+    name = "other_matched_sizes",
+    estimate_name = "estimated_matched_sizes",
+    file = "//pdks/sky130A:sky130A_estimated_matched_sizes_read_binpb",
+    fills = "signoff",
+    readers = ["matching"],
+    tags = ["manual"],
+    unit = "times the least",
+)
+
+ledare_matching_config(
+    name = "other_estimate_matching_config",
+    estimates = [":other_matched_sizes"],
+    figures = "//pdks/sky130A:matching_figures",
+    tags = ["manual"],
+)
+
+ledare_pdk(
+    name = "other_matching_estimate_pdk",
+    checks = [":well_bias"],
+    descriptor = "//pdks/sky130A:sky130A_descriptor_binpb",
+    estimates = [PDK_TARGETS["sky130A"].estimate_targets["estimated_matched_sizes"]],
+    matching = ":other_estimate_matching_config",
+    pdk_name = "sky130A",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "other_matching_estimate_test",
+    message = "takes estimate \"estimated_matched_sizes\" from @@//ledare/tests/pdk_packages_test:other_matched_sizes, but this PDK declares @@//pdks/sky130A:estimated_matched_sizes",
+    target_under_test = ":other_matching_estimate_pdk",
+)
+
+ledare_matching_config(
+    name = "twice_matching_config",
+    estimates = [
+        ":other_matched_sizes",
+        PDK_TARGETS["sky130A"].estimate_targets["estimated_matched_sizes"],
+    ],
+    figures = "//pdks/sky130A:matching_figures",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "twice_matching_estimate_test",
+    message = "estimates lists \"estimated_matched_sizes\" more than once",
+    target_under_test = ":twice_matching_config",
+)
+
+ledare_matching_config(
+    name = "well_bias_matching_config",
+    estimates = [PDK_TARGETS["sky130A"].estimate_targets["estimated_well_bias"]],
+    figures = "//pdks/sky130A:matching_figures",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "non_matching_estimate_test",
+    message = "estimate \"estimated_well_bias\" fills \"signoff\" of \"well_bias\", not the figures of `matching`",
+    target_under_test = ":well_bias_matching_config",
 )
 
 # 18. Step 2.9: layout pools that a PDK does not list declare zero actions and

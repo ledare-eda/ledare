@@ -44,7 +44,13 @@ Load the list rules from `@ledare//ledare:pdk.bzl` and the preconfigured toolbox
 macros from `@ledare//ledare/toolbox/signoff:tools.bzl`:
 
 ```starlark
-load("@ledare//ledare:pdk.bzl", "ledare_check", "ledare_estimate", "ledare_pdk")
+load(
+    "@ledare//ledare:pdk.bzl",
+    "ledare_check",
+    "ledare_estimate",
+    "ledare_pdk",
+    "ledare_pool_answers",
+)
 load(
     "@ledare//ledare/toolbox/signoff:tools.bzl",
     "channel_pool",
@@ -122,6 +128,11 @@ hot_carriers_config(
 hot_carriers_tool(
     name = "hot_carriers_tool",
     config = [":my_pdk_hot_carriers_config"],
+)
+
+ledare_pool_answers(
+    name = "my_pdk_pool_answers",
+    descriptor = ":my_pdk_descriptor_binpb",
 )
 
 electromigration_pool(
@@ -332,6 +343,14 @@ refuses a planner of another kind, a program that states nothing, an
 `electromigration` pool without a readings program, and a `channel` pool with
 one. Where no block compiles its own answers, as of a test's fixture, the
 planners and the readings program read the pool's one `figures` file.
+
+That file is the PDK's layout pools' answers, which `ledare_pool_answers`
+(loaded from `@ledare//ledare:pdk.bzl`) writes as `<name>.binpb`, a
+`ledare.DescriptorAnswers`: the descriptor's sign-off figures (`descriptor`, the
+PDK's compiled descriptor) filled from those of `estimates` that the pools'
+planning reads (`plans = True`), as a block that takes every one has them. Each
+block compiles its own answers alike, from what it takes of the same estimates,
+so a PDK passes the same estimates to its pools and to `ledare_pool_answers`.
 
 `@ledare//ledare/toolbox/drc:defs.bzl` wraps `ledare_check_tool(shape = "drc")`
 with Ledare's DRC runner (`//ledare/toolbox/drc:drc_program`, aliasing the

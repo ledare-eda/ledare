@@ -17,6 +17,7 @@ from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ledare.pdk import estimates_pb2, list_pb2, pdk_pb2, signoff_pb2, signoff_tool_pb2
+from ledare.pdk import signoff as signoff_lib
 from ledare.quantity import quantity
 from ledare.runfiles import own_path
 from ledare.signoff.drc import judge_config_pb2
@@ -55,24 +56,6 @@ def _exists(name: str) -> bool:
     files = runfiles.Create()
     path = files.Rlocation(own_path(name)) if files is not None else None
     return path is not None and Path(path).exists()
-
-
-def _purpose(purpose: int, source: int, reason: str) -> drc.PurposeAttribution:
-    """A spec-held entry's purpose of the PDK's list, as the ledger states
-    one (`PurposeAttribution`), by its names."""
-    return drc.PurposeAttribution(
-        purpose=drc.GuidelinePurpose.Value(
-            list_pb2.SpecHeldPurposeKind.Name(purpose)
-            .removeprefix("SPEC_HELD_PURPOSE_")
-            .lower()
-        ),
-        source=drc.PurposeSource.Value(
-            list_pb2.SpecHeldPurposeSource.Name(source)
-            .removeprefix("SPEC_HELD_PURPOSE_SOURCE_")
-            .lower()
-        ),
-        reason=reason,
-    )
 
 
 def _answers(pdk: str) -> tuple[SimpleNamespace, pdk_pb2.Pdk]:
@@ -129,7 +112,7 @@ def _answers(pdk: str) -> tuple[SimpleNamespace, pdk_pb2.Pdk]:
             ledger_key=entry.spec_held.ledger_key,
             holds=entry.spec_held.holds,
             purposes=[
-                _purpose(item.purpose, item.source, item.reason)
+                signoff_lib.purpose_attribution(item)
                 for item in entry.spec_held.purposes
             ],
         )
@@ -307,6 +290,51 @@ class GuidelineBasisTest(unittest.TestCase):
                     self.assertTrue(guideline.title and guideline.source)
                     # Of a kind that a spec states (`Holds`), not unset.
                     self.assertTrue(guideline.holds)
+
+    def test_each_spec_held_purpose_is_the_ledgers_of_its_meaning(self) -> None:
+        """Each purpose and source of the list's spec-held entries is the
+        ledger's of the same meaning, as the table's lines map them, though
+        their names differ: the list's other purpose is the ledger's
+        `other_purpose`, and an unspecified purpose or source the ledger's
+        unspecified one; a value that neither names is unspecified."""
+        for name in list_pb2.SpecHeldPurposeKind.keys():
+            with self.subTest(purpose=name):
+                found = signoff_lib.purpose_attribution(
+                    list_pb2.SpecHeldPurpose(
+                        purpose=list_pb2.SpecHeldPurposeKind.Value(name)
+                    )
+                )
+                expected = {
+                    "SPEC_HELD_PURPOSE_UNSPECIFIED": "purpose_unspecified",
+                    "SPEC_HELD_PURPOSE_OTHER": "other_purpose",
+                }.get(name, name.removeprefix("SPEC_HELD_PURPOSE_").lower())
+                self.assertEqual(drc.GuidelinePurpose.Name(found.purpose), expected)
+        for name in list_pb2.SpecHeldPurposeSource.keys():
+            with self.subTest(source=name):
+                found = signoff_lib.purpose_attribution(
+                    list_pb2.SpecHeldPurpose(
+                        source=list_pb2.SpecHeldPurposeSource.Value(name)
+                    )
+                )
+                expected = {
+                    "SPEC_HELD_PURPOSE_SOURCE_UNSPECIFIED": "purpose_source_unspecified",
+                }.get(name, name.removeprefix("SPEC_HELD_PURPOSE_SOURCE_").lower())
+                self.assertEqual(drc.PurposeSource.Name(found.source), expected)
+        other = signoff_lib.purpose_attribution(
+            list_pb2.SpecHeldPurpose(
+                purpose=list_pb2.SPEC_HELD_PURPOSE_OTHER,
+                source=list_pb2.SPEC_HELD_PURPOSE_SOURCE_PACKAGE_READING,
+                reason="a test's",
+            )
+        )
+        self.assertEqual(other.purpose, drc.other_purpose)
+        self.assertEqual(other.source, drc.package_reading)
+        self.assertEqual(other.reason, "a test's")
+        # Purpose 99, which neither enum names (field 1, varint).
+        unknown = list_pb2.SpecHeldPurpose.FromString(bytes([0x08, 99]))
+        self.assertEqual(
+            signoff_lib.purpose_attribution(unknown).purpose, drc.purpose_unspecified
+        )
 
     def test_judged_guidelines_are_the_ledgers(self) -> None:
         """Each ID of `package_guidelines` is one that the DRC package's

@@ -307,9 +307,12 @@ def _ledare_pdk_impl(ctx):
 
     # The matching configuration is filled from every estimate of the PDK's
     # that answers `matching`, as the `matching` answers set was, and from no
-    # other, so that the figures that the report holds a block to and the
-    # estimates that a block declines are the PDK's.
+    # other, each the very target that the PDK declares, as each tool's
+    # configuration's are (`validate_pdk_checks_and_pools`), so that the
+    # figures that the report holds a block to and the estimates that a block
+    # declines are the PDK's.
     matching = ctx.attr.matching[_PdkMatchingInfo] if ctx.attr.matching else None
+    declared = {est.name: est for est in estimates}
     expected = sorted([est.name for est in estimates if est.fills == "signoff" and est.answers == "matching"])
     if not matching and expected:
         fail("%s: the estimates %s fill the matching invariant's figures, but the PDK declares no `matching` configuration (`ledare_matching_config`) for them to fill" % (
@@ -317,11 +320,28 @@ def _ledare_pdk_impl(ctx):
             expected,
         ))
     if matching:
-        if sorted(matching.estimates) != expected:
+        for est in matching.estimates:
+            if est.name not in declared:
+                fail("%s: matching %s takes estimate %r (%s), which this PDK does not declare in `estimates`" % (
+                    ctx.label,
+                    matching.label,
+                    est.name,
+                    est.label,
+                ))
+            if declared[est.name].label != est.label:
+                fail("%s: matching %s takes estimate %r from %s, but this PDK declares %s" % (
+                    ctx.label,
+                    matching.label,
+                    est.name,
+                    est.label,
+                    declared[est.name].label,
+                ))
+        taken = sorted([est.name for est in matching.estimates])
+        if taken != expected:
             fail("%s: matching %s is filled from the estimates %s, but the PDK's estimates of `matching` are %s" % (
                 ctx.label,
                 matching.label,
-                matching.estimates or "[]",
+                taken or "[]",
                 expected or "[]",
             ))
 

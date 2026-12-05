@@ -4,8 +4,9 @@
 """Validates every PDK's compiled binary protos (`<pdk>.binpb`,
 `<pdk>_cell_devices.binpb`, `<pdk>_estimates.binpb` and its split
 `<pdk>_<name>.binpb` parts, and the configurations of its checks that the
-build compiles: the sign-off tool's own, the high-voltage wells' and the
-matching configuration).
+build compiles: the sign-off tool's own, the matching configuration, and each
+check tool's configuration as the build fills it (`CHECK_CONFIGS`), which the
+PDK's sign-off file held a copy of, validated so, until step 2's 2.18).
 
 The build compiles every PDK textproto with `//tools/proto:binary_proto`, which
 checks protobuf syntax, types and descriptor-pool rules with no Python on the
@@ -45,7 +46,25 @@ from ledare.pdk import (
 )
 from ledare.quantity import quantity
 from ledare.runfiles import own_path
+from ledare.signoff.hot_carriers import hot_carriers_config_pb2
 from ledare.signoff.matching import matching_config_pb2
+from ledare.signoff.poly_currents import poly_currents_config_pb2
+from ledare.signoff.voltages import voltages_config_pb2
+
+# Each check tool's configuration of a PDK, by its kind in the test PDKs'
+# table (ledare/tests/pdks.bzl), with its message: the files that its runs
+# read, filled from the PDK package's estimates where the tool fills them.
+_CHECK_CONFIGS: dict[str, type[Message]] = {
+    "diode_bias_config": signoff_pb2.DiodeBias,
+    "electromigration_config": pdk_pb2.Electromigration,
+    "high_voltage_wells_config": signoff_pb2.HighVoltageWells,
+    "hot_carriers_config": hot_carriers_config_pb2.HotCarriersConfig,
+    "narrow_poly_config": poly_currents_config_pb2.PolyCurrentsConfig,
+    "poly_currents_config": poly_currents_config_pb2.PolyCurrentsConfig,
+    "preferred_resistor_currents_config": signoff_pb2.ResistorCurrents,
+    "resistor_currents_config": signoff_pb2.ResistorCurrents,
+    "voltages_config": voltages_config_pb2.VoltagesConfig,
+}
 
 # Of each message, by its full name, the figures that an answer of it requires
 # where it sets the field before them: a quantity has presence, so that one
@@ -186,6 +205,17 @@ def _read_binpb[M: Message](rlocation: str, message: M) -> M:
     return message
 
 
+def _check_configs() -> list[tuple[str, str, str]]:
+    """Each check tool's configuration that BUILD.bazel gives
+    (`CHECK_CONFIGS`): its PDK, its kind and its path in the runfiles."""
+    found = []
+    for item in os.environ.get("CHECK_CONFIGS", "").split():
+        pdk, kind, rlocation = item.split("|", 2)
+        found.append((pdk, kind, rlocation))
+    assert found, "CHECK_CONFIGS environment variable must list the configurations"
+    return found
+
+
 def _pdks() -> list[str]:
     raw = os.environ.get("PDKS", "")
     pdks = raw.split()
@@ -222,13 +252,14 @@ class CompiledPdkFilesTest(unittest.TestCase):
                 self.assertEqual(
                     validate(matching, f"pdks/{pdk}/{pdk}_matching.txtpb"), []
                 )
-        wells = _read_binpb(
-            own_path("pdks/sky130A/sky130A_high_voltage_wells.binpb"),
-            signoff_pb2.HighVoltageWells(),
-        )
-        self.assertEqual(
-            validate(wells, "pdks/sky130A/sky130A_high_voltage_wells.txtpb"), []
-        )
+        # Each check tool's configuration, of every kind that each PDK has.
+        given = _check_configs()
+        self.assertEqual(sorted({pdk for pdk, _, _ in given}), sorted(_pdks()))
+        for pdk, kind, rlocation in given:
+            with self.subTest(pdk=pdk, config=kind):
+                self.assertIn(kind, _CHECK_CONFIGS)
+                config = _read_binpb(rlocation, _CHECK_CONFIGS[kind]())
+                self.assertEqual(validate(config, rlocation), [])
 
     def test_cell_devices_files_are_valid(self) -> None:
         for pdk in _pdks():
@@ -295,6 +326,27 @@ class ValidatorTest(unittest.TestCase):
                     problems[0],
                 )
                 self.assertIn(wrong, problems[0])
+
+    def test_a_check_configuration_s_figures_are_checked(self) -> None:
+        """A check tool's configuration is held to its fields' dimensions, as
+        the sign-off file was: a resistor's current per µm of width in mA, a
+        current, fails, naming the field."""
+        source = "pdks/toy/toy_resistor_currents.txtpb"
+        figure = 'limits { resistors { device_class: "poly" at_most { %s } } }'
+        valid = text_format.Parse(
+            figure % 'value: 1 unit: "mA/um"', signoff_pb2.ResistorCurrents()
+        )
+        self.assertEqual(validate(valid, source), [])
+        wrong = text_format.Parse(
+            figure % 'value: 1 unit: "mA"', signoff_pb2.ResistorCurrents()
+        )
+        problems = validate(wrong, source)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertTrue(
+            problems[0].startswith(f"{source}: limits.resistors[0].at_most"),
+            problems[0],
+        )
+        self.assertIn('"mA" is no unit of dimension', problems[0])
 
     def test_an_estimate_s_hazard_figures_are_checked(self) -> None:
         source = "ledare/pdk/toy_estimate.txtpb"

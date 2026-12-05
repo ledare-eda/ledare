@@ -181,15 +181,16 @@ framework-level layout baselines:
    by which every deck names their noise, which `//ledare/pdk:cell_devices_test`
    holds to ngspice ([decisions/pdks_and_tools.md](decisions/pdks_and_tools.md),
    "The devices that ngspice builds of each subcircuit cell are a file of their
-   own per PDK, ..."). Its sign-off file's `device_sizes` gives each class's
-   sizes: a MOSFET class by its models' bins, which `<pdk>_model_bins` extracts
-   from the copy of its models that the simulations include, `<pdk>_models`, in
-   `pdks/<pdk>/BUILD.bazel` (`pdk_model_bins`, from the family and the name that
-   its `pdk_models` target gives); a resistor or capacitor class by each size
-   that the PDK publishes for it, in its form, an area as an area, and by its
-   Magic generator's limit for a size of which it publishes no figure. The
-   extraction fails the build on what it can't read as ngspice would, and the
-   conformance suite simulates at the widest bin's edge
+   own per PDK, ..."). Its sign-off tool's configuration's `device_sizes`
+   (`<pdk>_signoff_tool.txtpb`) gives each class's sizes: a MOSFET class by its
+   models' bins, which `<pdk>_model_bins` extracts from the copy of its models
+   that the simulations include, `<pdk>_models`, in `pdks/<pdk>/BUILD.bazel`
+   (`pdk_model_bins`, from the family and the name that its `pdk_models` target
+   gives); a resistor or capacitor class by each size that the PDK publishes for
+   it, in its form, an area as an area, and by its Magic generator's limit for a
+   size of which it publishes no figure. The extraction fails the build on what
+   it can't read as ngspice would, and the conformance suite simulates at the
+   widest bin's edge
    ([decisions/pdks_and_tools.md](decisions/pdks_and_tools.md), "A PDK's device
    sizes are each class's, ...").
 2. Give the PDK's files to the programs that read them, and only to them

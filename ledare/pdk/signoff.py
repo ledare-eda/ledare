@@ -209,7 +209,9 @@ def answers(pdk: pdk_lib.Pdk) -> signoff_pb2.Signoff:
                 source=entry.spec_held.source,
                 ledger_key=entry.spec_held.ledger_key,
                 holds=entry.spec_held.holds,
-                purposes=[_purpose(item) for item in entry.spec_held.purposes],
+                purposes=[
+                    purpose_attribution(item) for item in entry.spec_held.purposes
+                ],
             )
     for invariant in listed.invariant_left_out:
         if invariant.key == "matching":
@@ -222,19 +224,32 @@ def answers(pdk: pdk_lib.Pdk) -> signoff_pb2.Signoff:
     return found
 
 
-def _purpose(item: list_pb2.SpecHeldPurpose) -> rules_pb2.PurposeAttribution:
-    """A spec-held entry's purpose of the PDK's list as the ledger states one."""
+# The ledger's purpose of each of the list's spec-held purposes, and its
+# source of each source, as the table's lines map them
+# (ledare/signoff/table/lines.rs, `purpose_from_list`), not by their names,
+# which differ: `SPEC_HELD_PURPOSE_OTHER` is `other_purpose`.
+_PURPOSES = {
+    list_pb2.SPEC_HELD_PURPOSE_UNSPECIFIED: rules_pb2.purpose_unspecified,
+    list_pb2.SPEC_HELD_PURPOSE_MANUFACTURING_YIELD: rules_pb2.manufacturing_yield,
+    list_pb2.SPEC_HELD_PURPOSE_MATCHING_VARIATION: rules_pb2.matching_variation,
+    list_pb2.SPEC_HELD_PURPOSE_ELECTRICAL_PERFORMANCE: rules_pb2.electrical_performance,
+    list_pb2.SPEC_HELD_PURPOSE_RELIABILITY: rules_pb2.reliability,
+    list_pb2.SPEC_HELD_PURPOSE_RF_NOISE: rules_pb2.rf_noise,
+    list_pb2.SPEC_HELD_PURPOSE_OTHER: rules_pb2.other_purpose,
+}
+_SOURCES = {
+    list_pb2.SPEC_HELD_PURPOSE_SOURCE_UNSPECIFIED: rules_pb2.purpose_source_unspecified,
+    list_pb2.SPEC_HELD_PURPOSE_SOURCE_STATED: rules_pb2.stated,
+    list_pb2.SPEC_HELD_PURPOSE_SOURCE_PACKAGE_READING: rules_pb2.package_reading,
+}
+
+
+def purpose_attribution(item: list_pb2.SpecHeldPurpose) -> rules_pb2.PurposeAttribution:
+    """A spec-held entry's purpose of the PDK's list as the ledger states one;
+    a value that neither enum names is unspecified, as the table reads it."""
     return rules_pb2.PurposeAttribution(
-        purpose=rules_pb2.GuidelinePurpose.Value(
-            list_pb2.SpecHeldPurposeKind.Name(item.purpose)
-            .removeprefix("SPEC_HELD_PURPOSE_")
-            .lower()
-        ),
-        source=rules_pb2.PurposeSource.Value(
-            list_pb2.SpecHeldPurposeSource.Name(item.source)
-            .removeprefix("SPEC_HELD_PURPOSE_SOURCE_")
-            .lower()
-        ),
+        purpose=_PURPOSES.get(item.purpose, rules_pb2.purpose_unspecified),
+        source=_SOURCES.get(item.source, rules_pb2.purpose_source_unspecified),
         reason=item.reason,
         manual_words=item.manual_words,
     )

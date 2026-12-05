@@ -25,7 +25,7 @@ PdkMatchingInfo = provider(
     doc = "A PDK's matching configuration, which `ledare_matching_config` writes.",
     fields = {
         "config": "Compiled `ledare.MatchingConfig` `.binpb` File, its figures filled from the PDK's estimates.",
-        "estimates": "The names of the estimates that fill its figures, in their order.",
+        "estimates": "The `PdkEstimateInfo` providers of the estimates that fill its figures, in their names' order, which `ledare_pdk` holds to its own by name and label.",
         "label": "The Label of the `ledare_matching_config` target.",
     },
 )
@@ -49,7 +49,16 @@ def _ledare_matching_config_impl(ctx):
         [target[PdkEstimateInfo] for target in ctx.attr.estimates],
         key = lambda est: est.name,
     )
+    seen = {}
     for est in estimates:
+        if est.name in seen:
+            fail("%s: estimates lists %r more than once (%s and %s)" % (
+                ctx.label,
+                est.name,
+                seen[est.name].label,
+                est.label,
+            ))
+        seen[est.name] = est
         if est.fills != "signoff" or est.answers != "matching":
             fail("%s: estimate %r fills %r of %r, not the figures of `matching`" % (
                 ctx.label,
@@ -81,7 +90,7 @@ def _ledare_matching_config_impl(ctx):
         OutputGroupInfo(figures = depset([figures])),
         PdkMatchingInfo(
             config = out,
-            estimates = [est.name for est in estimates],
+            estimates = estimates,
             label = ctx.label,
         ),
     ]

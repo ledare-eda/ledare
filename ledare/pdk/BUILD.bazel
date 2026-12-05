@@ -67,6 +67,7 @@ py_test(
         ":estimates_py_pb2",
         ":list_py_pb2",
         ":pdk_py_pb2",
+        ":signoff",
         ":signoff_py_pb2",
         ":signoff_tool_py_pb2",
         "//ledare:runfiles",
@@ -508,6 +509,36 @@ py_library(
     ],
 )
 
+# Each check tool's configuration of a PDK that pdk_files_test validates, as
+# (PDK, its kind in the test PDKs' table `PDK_TARGETS`, its target), where the
+# PDK has one.
+_CHECK_CONFIGS = [
+    (
+        pdk,
+        kind,
+        getattr(
+            PDK_TARGETS[pdk],
+            kind,
+        ),
+    )
+    for pdk in sorted(PDKS)
+    for kind in [
+        "diode_bias_config",
+        "electromigration_config",
+        "high_voltage_wells_config",
+        "hot_carriers_config",
+        "narrow_poly_config",
+        "poly_currents_config",
+        "preferred_resistor_currents_config",
+        "resistor_currents_config",
+        "voltages_config",
+    ]
+    if hasattr(
+        PDK_TARGETS[pdk],
+        kind,
+    )
+]
+
 # Validates every PDK's compiled binary protos and its checks'
 # configurations (quantity dimensions and presence, and conditionally
 # required figures such as `high_voltage_wells.limits.above`), plus unit
@@ -529,8 +560,14 @@ py_test(
     ] + [
         "//pdks/%s:signoff_tool_own" % pdk
         for pdk in PDKS
-    ] + ["//pdks/sky130A:sky130A_high_voltage_wells_binpb"],
-    env = {"PDKS": " ".join(sorted(PDKS))},
+    ] + [target for _, _, target in _CHECK_CONFIGS],
+    env = {
+        "CHECK_CONFIGS": " ".join([
+            "%s|%s|$(rlocationpath %s)" % config
+            for config in _CHECK_CONFIGS
+        ]),
+        "PDKS": " ".join(sorted(PDKS)),
+    },
     python_version = PYTHON_VERSION,
     deps = [
         ":cell_devices_py_pb2",
@@ -542,7 +579,10 @@ py_test(
         ":testing",
         "//ledare:runfiles",
         "//ledare/quantity",
+        "//ledare/signoff/hot_carriers:hot_carriers_config_py_pb2",
         "//ledare/signoff/matching:matching_config_py_pb2",
+        "//ledare/signoff/poly_currents:poly_currents_config_py_pb2",
+        "//ledare/signoff/voltages:voltages_config_py_pb2",
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
