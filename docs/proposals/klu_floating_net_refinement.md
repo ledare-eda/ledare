@@ -10,7 +10,8 @@ Status: **Adopted** on 2026-12-05 on `main` after PR #91
 transient operating-point fallback). The v6 solver patch lives in
 [`third_party/ngspice/klu_refine.patch`](../../third_party/ngspice/klu_refine.patch)
 (`klu_refine=off` and `klu_refine_kcl=off` remain ngspice's own defaults); the
-same PR switches every compiled Ledare deck (`ledare/sim/compile/deck.rs`) to
+same PR switches every compiled Ledare deck
+(`ledare/toolbox/ngspice/compile/deck.rs`) to
 `.options klu klu_refine=apply klu_refine_kcl=on`, adds ngspice-report
 verification in
 [`ledare/spec/measurements/framework/decks_ngspice_test.py`](../../ledare/spec/measurements/framework/decks_ngspice_test.py),
@@ -197,11 +198,11 @@ that builds the field's name, say), and it trusts each `*init.c` for which
 functions are not DC loaders.
 
 **Why `ASRC` is on the allowlist (PDK poly resistors):** Ledare's SPICE
-netlister (`ledare/sim/compile/spice_writer.rs`) never emits `B` cards directly,
-but ngspice's own netlist front end (`src/frontend/inpcom.c`) lowers any
-resistor whose expression depends on node voltages `v(...)` into an `ASRC` (`B`
-source). Both pinned PDKs define every drawable poly resistor with `abs(v(...))`
-voltage coefficients:
+netlister (`ledare/toolbox/ngspice/compile/spice_writer.rs`) never emits `B`
+cards directly, but ngspice's own netlist front end (`src/frontend/inpcom.c`)
+lowers any resistor whose expression depends on node voltages `v(...)` into an
+`ASRC` (`B` source). Both pinned PDKs define every drawable poly resistor with
+`abs(v(...))` voltage coefficients:
 
 - **`gf180mcuD`**: `ppolyf_u` (`min_width_nm = 800`, `min_length_nm = 1000`,
   `374 Ω/sq`, `160 Ω` `RES` heads; body `rb` uses `abs(v(11,21))`) and
@@ -964,7 +965,7 @@ What this proves — and what is bounded by corpus coverage:
 
 ### M7: End-to-end suite (switched-on v6 adoption and golden movements)
 
-1. **Switched-on v6 adoption (`ledare/sim/compile/deck.rs` emitting
+1. **Switched-on v6 adoption (`ledare/toolbox/ngspice/compile/deck.rs` emitting
    `.options klu klu_refine=apply klu_refine_kcl=on`):**
    - Command:
      `timeout -k 60 -s INT 3600 bazel test //... --keep_going --jobs=16`
@@ -1155,8 +1156,8 @@ ______________________________________________________________________
    device-sum rounding limit and `kcl=on|off` diagnostic visibility, and adds a
    textual source guard, `klu_refine_sources_test`.
 2. **Adoption, in the same PR:** enables **both** `klu_refine=apply` and
-   `klu_refine_kcl=on` together in `ledare/sim/compile/deck.rs`, adds
-   `decks_ngspice_test.py` simulator-report verification across PDK, ideal,
+   `klu_refine_kcl=on` together in `ledare/toolbox/ngspice/compile/deck.rs`,
+   adds `decks_ngspice_test.py` simulator-report verification across PDK, ideal,
    SPARSE-toggle, and `mc_source` decks, refreshes all moved deck-text and x86
    exact-recording goldens (`6,216 / 6,216` tests passing, `0` block spec or
    sign-off check failures), and records the decision in
